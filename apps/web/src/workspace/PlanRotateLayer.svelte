@@ -73,10 +73,12 @@
     vector-effect: non-scaling-stroke;
     cursor: grab;
   }
+  @media (hover: hover) and (pointer: fine) {
   .end-handles .grip:hover,
-  .rot-handle .grip:hover {
+.rot-handle .grip:hover {
     fill: var(--frost-50);
   }
+}
   .rot-handle .arrow,
   .rot .pivot-x {
     fill: none;

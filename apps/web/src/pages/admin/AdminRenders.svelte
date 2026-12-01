@@ -340,9 +340,11 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  @media (hover: hover) and (pointer: fine) {
   .info a:hover {
     text-decoration: underline;
   }
+}
   .nutzer {
     font-weight: var(--p-gewicht-betont);
   }

@@ -286,15 +286,23 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .card:hover:not(:disabled) {
     background: var(--salbei-2);
   }
-  .card.selected,
+}
+  .card.selected {
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+    border-radius: var(--r-kasten);
+  }
+  @media (hover: hover) and (pointer: fine) {
   .card.selected:hover {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);
     border-radius: var(--r-kasten);
   }
+}
   .card:disabled {
     opacity: 0.5;
     cursor: not-allowed;

@@ -338,9 +338,11 @@
     cursor: pointer;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .chips button:hover:not(:disabled):not(.on) {
     border-color: var(--tinte);
   }
+}
   .chips button.on {
     border-color: var(--zustand);
     background: var(--v-50);
@@ -489,10 +491,12 @@
     color: var(--v-500);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .more:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   dl {
     margin: 2px 0 0;
     display: grid;

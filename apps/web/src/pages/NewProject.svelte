@@ -603,10 +603,14 @@
     padding: 0.5rem;
     border-radius: var(--r-knopf-s);
   }
-  .result:hover,
   .result.active {
     background: var(--grey-100);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .result:hover {
+    background: var(--grey-100);
+  }
+}
   .result > span {
     display: flex;
     flex-direction: column;
@@ -762,9 +766,11 @@
     padding: 0.25rem;
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .site-bar .icon:hover {
     background: var(--grey-100);
   }
+}
   .site-bar .row {
     flex-basis: 100%;
     text-align: center;
@@ -913,11 +919,16 @@
     border-radius: var(--r-knopf);
     transition: background-color var(--p-dauer-druck) ease, color var(--p-dauer-druck) ease;
   }
-  .skip:hover:not(:disabled),
   .skip:focus-visible {
     background: var(--grey-100);
     color: var(--grey-700);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .skip:hover:not(:disabled) {
+    background: var(--grey-100);
+    color: var(--grey-700);
+  }
+}
   .skip:disabled {
     opacity: 0.5;
   }
@@ -1020,9 +1031,11 @@
     color: var(--grey-500);
     margin-left: auto;
   }
+  @media (hover: hover) and (pointer: fine) {
   .found .icon:hover {
     background: var(--grey-100);
   }
+}
   @keyframes overlay-in {
     from {
       opacity: 0;

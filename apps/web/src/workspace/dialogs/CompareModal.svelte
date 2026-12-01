@@ -282,9 +282,11 @@
   .thumb.eckrahmen i:nth-of-type(2) { right: -6px; top: -6px; }
   .thumb.eckrahmen i:nth-of-type(3) { left: -6px; bottom: -6px; }
   .thumb.eckrahmen i:nth-of-type(4) { right: -6px; bottom: -6px; }
+  @media (hover: hover) and (pointer: fine) {
   .thumb:not(.eckrahmen):hover :global(.mini) {
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
+}
   .title-row {
     margin-top: 10px;
   }
@@ -303,9 +305,11 @@
     color: var(--tinte-2);
     transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .title:hover :global(svg) {
     transform: translate(2px, -2px);
   }
+}
   .title:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -345,10 +349,12 @@
     border-radius: var(--r-marke);
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .ref-btn:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .ref-btn:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

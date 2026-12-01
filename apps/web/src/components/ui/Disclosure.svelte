@@ -56,9 +56,11 @@
     color: var(--ui-text);
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .row:hover .title {
     color: var(--v-500);
   }
+}
   .ico {
     color: var(--ui-text-2);
     display: flex;

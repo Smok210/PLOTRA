@@ -78,9 +78,11 @@
   .lg input:checked + .track .knob {
     transform: translateX(14px);
   }
+  @media (hover: hover) and (pointer: fine) {
   .toggle:hover input:not(:checked):not(:disabled) + .track {
     background: var(--fog-75);
   }
+}
   input:focus-visible + .track {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

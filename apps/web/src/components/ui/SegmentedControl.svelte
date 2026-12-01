@@ -81,22 +81,35 @@
     transition:
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus),
-      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
+  }
+  .segment:active {
+    transform: scale(0.97);
   }
   .medium .segment {
     font-size: var(--p-schrift-13);
     padding: 6px 10px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .segment:hover {
     color: var(--tinte);
   }
-  .seg .active,
+}
+  .seg .active {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+    font-weight: var(--p-gewicht-betont);
+    box-shadow: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
   .seg .active:hover {
     background: var(--zustand);
     color: var(--auf-zustand);
     font-weight: var(--p-gewicht-betont);
     box-shadow: none;
   }
+}
   .segment:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

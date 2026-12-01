@@ -246,9 +246,11 @@
     font-variant-numeric: tabular-nums;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pill:hover {
     color: var(--tinte);
   }
+}
   .pill.active {
     background: var(--white);
     color: var(--tinte);

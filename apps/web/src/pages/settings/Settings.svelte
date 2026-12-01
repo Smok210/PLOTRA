@@ -132,9 +132,11 @@
     text-underline-offset: 3px;
     margin-bottom: 20px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .back:hover {
     text-decoration: underline;
   }
+}
   .me {
     display: flex;
     flex-direction: column;
@@ -177,10 +179,12 @@
   .navItem :global(.nav-icon) {
     color: var(--ui-text-3);
   }
+  @media (hover: hover) and (pointer: fine) {
   .navItem:hover:not(.active) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   /* aktiver Ort: Petrol-10-Grund mit Petrol-Marke links, Text und Symbol Graphit */
   .navItem.active {
     background: var(--v-50);

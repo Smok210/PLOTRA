@@ -835,7 +835,9 @@
     font-weight: var(--p-gewicht-betont);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .scene-btn:hover { background: var(--frost); }
+}
   .scene-btn.wide { padding: 0 10px 0 8px; }
   .panel-reopen {
     position: absolute;
@@ -853,9 +855,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .panel-reopen:hover {
     background: var(--hover);
   }
+}
   /* Zusatz des Schritts (z. B. gewählte Ansicht im Standort): leiser als der Schrittname */
   .reopen-sub {
     font-weight: var(--p-gewicht-betont);
@@ -890,10 +894,12 @@
       box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
       transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .agent-fab:hover {
     transform: translateY(-1px);
     box-shadow: 0 0 0 1px var(--fog-100);
   }
+}
   .agent-fab:focus-visible {
     outline: 2px solid var(--graphite-100);
     outline-offset: 2px;

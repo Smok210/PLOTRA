@@ -611,9 +611,11 @@
     justify-content: center;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .tone:hover {
     background: var(--hover);
   }
+}
   .tone:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -642,9 +644,11 @@
     padding: 2px 2px 2px 8px;
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sk-changed li:hover {
     background: var(--grey-50);
   }
+}
   .sk-changed svg {
     width: 22px;
     height: 14px;

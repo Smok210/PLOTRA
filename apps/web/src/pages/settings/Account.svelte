@@ -219,9 +219,11 @@
     text-decoration: none;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .more:hover {
     text-decoration: underline;
   }
+}
   .fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));

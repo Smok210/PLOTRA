@@ -126,9 +126,11 @@
     color: var(--tinte-2);
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .lg-head:hover {
     color: var(--tinte);
   }
+}
   .lg-head:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -160,9 +162,11 @@
     border-radius: var(--r-knopf-s);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .lrow:hover {
     background: var(--salbei-2);
   }
+}
   .main {
     display: flex;
     align-items: center;

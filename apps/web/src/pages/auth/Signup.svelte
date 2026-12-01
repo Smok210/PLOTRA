@@ -338,9 +338,11 @@
   .option-box strong {
     font-weight: var(--p-gewicht-betont);
   }
+  @media (hover: hover) and (pointer: fine) {
   .option-box:hover:not(.selected) {
     border-color: var(--linie-knopf);
   }
+}
   .option-box span {
     color: var(--tinte-2);
     font-size: var(--p-schrift-12);

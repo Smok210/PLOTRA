@@ -91,9 +91,11 @@
   .detour .row {
     grid-template-columns: 22px minmax(0, 1fr) auto auto;
   }
+  @media (hover: hover) and (pointer: fine) {
   .row:hover {
     background: var(--hover);
   }
+}
   .row.sel {
     background: var(--v-50);
   }

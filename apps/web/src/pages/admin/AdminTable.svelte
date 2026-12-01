@@ -214,9 +214,11 @@
   tr.click {
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   tr.click:hover td {
     background: var(--hover);
   }
+}
   tr.sel td {
     background: var(--v-50);
   }

@@ -196,10 +196,12 @@
     cursor: pointer;
     display: inline-flex;
   }
+  @media (hover: hover) and (pointer: fine) {
   .x:hover {
     background: var(--ui-line);
     color: var(--ui-text);
   }
+}
   .confirm {
     flex-basis: 100%;
     display: flex;

@@ -64,7 +64,8 @@
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       border-color var(--p-dauer-bedien) var(--p-kurve-aus),
       box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
-      color var(--p-dauer-bedien) var(--p-kurve-aus);
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
     flex-shrink: 0;
   }
   .round {
@@ -87,35 +88,50 @@
     width: 40px;
     height: 40px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .ib:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .secondary {
     background: var(--white);
     border: 1px solid var(--fog);
   }
+  @media (hover: hover) and (pointer: fine) {
   .secondary:hover:not(:disabled) {
     background: var(--white);
     border-color: var(--tinte);
   }
+}
   /* Hauptaktion wie der Hauptknopf: Lavendel, Symbol in Bühnengrün (auf Weiß und auf Grün gleich) */
   .primary {
     background: var(--aktion);
     color: var(--auf-aktion);
   }
+  @media (hover: hover) and (pointer: fine) {
   .primary:hover:not(:disabled) {
     background: var(--aktion-hover);
     color: var(--auf-aktion);
   }
+}
   .primary:active:not(:disabled) {
     background: var(--aktion-gedrueckt);
   }
-  .ib.selected,
+  /* Drücken: jeder Knopf gibt nach (Design-System: p-dauer-druck, scale 0.97) */
+  .ib:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .ib.selected {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
   .ib.selected:hover:not(:disabled) {
     background: var(--zustand);
     color: var(--auf-zustand);
   }
+}
   .ib:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

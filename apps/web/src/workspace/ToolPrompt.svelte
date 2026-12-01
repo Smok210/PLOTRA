@@ -188,10 +188,12 @@
       color var(--p-dauer-bedien) var(--p-kurve-aus),
       box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .draw-align button:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .draw-align button.checked {
     background: var(--v-50);
     color: var(--v-500);
@@ -217,10 +219,12 @@
     border-radius: var(--r-knopf-s);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .prompt-dismiss:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   /* Live-Messwerte am Cursor */
   .tool-readout {
     position: fixed;

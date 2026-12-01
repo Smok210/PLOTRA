@@ -823,9 +823,11 @@
     font-variant-numeric: tabular-nums;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .far-num:hover:not(:disabled) {
     border-color: var(--linie-knopf);
   }
+}
   .far-num:focus {
     outline: none;
     border-color: var(--zustand);
@@ -958,13 +960,17 @@
   .text-link :global(svg) {
     transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
+  @media (hover: hover) and (pointer: fine) {
   .text-link:hover :global(svg) {
     transform: translateX(3px);
   }
+}
   .text-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -978,10 +984,12 @@
     text-decoration-color: var(--linie-knopf);
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-link.remove:hover {
     color: var(--tinte);
     text-decoration-color: currentColor;
   }
+}
   .metric {
     display: flex;
     justify-content: space-between;
@@ -1030,9 +1038,11 @@
     font-variant-numeric: tabular-nums;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .mini input:hover {
     border-color: var(--linie-knopf);
   }
+}
   .mini input:focus {
     outline: none;
     border-color: var(--zustand);
@@ -1153,10 +1163,12 @@
     text-align: left;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .variants button:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .variants button.on {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);

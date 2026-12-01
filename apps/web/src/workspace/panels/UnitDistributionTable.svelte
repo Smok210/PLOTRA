@@ -226,9 +226,11 @@
     font-size: var(--fs-wert);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pct input:hover {
     border-color: var(--linie-knopf);
   }
+}
   .pct input:focus {
     outline: none;
     border-color: var(--v-500);
@@ -276,10 +278,12 @@
     color: var(--tinte-2);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .reset:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .reset:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

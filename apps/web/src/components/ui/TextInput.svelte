@@ -78,10 +78,12 @@
     display: flex;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .password-toggle:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .hint {
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);

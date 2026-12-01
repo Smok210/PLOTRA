@@ -209,7 +209,9 @@
     font-weight: var(--p-gewicht-betont);
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .compare-link:hover {
     text-decoration: underline;
   }
+}
 </style>

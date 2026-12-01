@@ -24,10 +24,12 @@
     text-underline-offset: 3px;
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   a:hover {
     color: var(--tinte);
     text-decoration: underline;
   }
+}
   @media (prefers-reduced-motion: reduce) {
     a {
       transition: none;

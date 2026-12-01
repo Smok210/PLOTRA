@@ -135,9 +135,11 @@
     text-decoration: none;
     margin-bottom: 20px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .back:hover {
     text-decoration: underline;
   }
+}
   .me {
     display: flex;
     flex-direction: column;
@@ -175,10 +177,12 @@
   .item :global(.nav-icon) {
     color: var(--ui-text-3);
   }
+  @media (hover: hover) and (pointer: fine) {
   .item:hover:not(.active) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .item.active {
     background: var(--v-50);
     color: var(--tinte);

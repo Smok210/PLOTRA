@@ -369,9 +369,11 @@
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
   }
+  @media (hover: hover) and (pointer: fine) {
   .houses button:hover {
     background: var(--salbei-2);
   }
+}
   .houses button:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -408,7 +410,9 @@
     white-space: nowrap;
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .chips button:hover { color: var(--ink); }
+}
   .chips button.on { color: var(--ink); font-weight: var(--p-gewicht-betont); border-bottom-color: var(--zustand); }
   .floors {
     display: grid;
@@ -427,9 +431,13 @@
     white-space: nowrap;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .floors button:hover { background: var(--frost); color: var(--ink); }
-  .floors button.on,
+}
+  .floors button.on { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
+  @media (hover: hover) and (pointer: fine) {
   .floors button.on:hover { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
+}
   .chips button:focus-visible,
   .floors button:focus-visible {
     outline: 2px solid var(--fokus);
@@ -461,9 +469,11 @@
     font-weight: var(--p-gewicht-betont);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sheet-toggle:hover {
     background: var(--frost);
   }
+}
   .sheet-toggle:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

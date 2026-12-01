@@ -428,10 +428,12 @@
     cursor: pointer;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .drop-zone:hover {
     border-color: var(--tinte-2);
     background-color: var(--salbei-2);
   }
+}
   .drop-zone:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -463,10 +465,12 @@
     color: var(--v-500);
     font-weight: var(--p-gewicht-betont);
   }
+  @media (hover: hover) and (pointer: fine) {
   .drop-zone:hover .browse-link {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .drop-zone-content small {
     font-size: var(--fs-wert);
     color: var(--tinte-2);
@@ -503,9 +507,11 @@
     font-weight: var(--p-gewicht-betont);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .page-badge:hover {
     background-color: var(--hover);
   }
+}
   .drawing-info {
     padding: 12px;
     border-bottom: 1px solid var(--linie);
@@ -565,10 +571,12 @@
     flex-shrink: 0;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .remove-file:hover {
     color: var(--tinte);
     background-color: var(--hover);
   }
+}
   .upload-error {
     color: var(--ui-danger);
     font-size: var(--fs-ui);
@@ -664,9 +672,11 @@
     font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
+  @media (hover: hover) and (pointer: fine) {
   .image-item:hover .thumbnail {
     border-color: var(--linie-knopf);
   }
+}
   .image-item.selected .thumbnail {
     border-color: var(--zustand);
     box-shadow: 0 0 0 1px var(--zustand);

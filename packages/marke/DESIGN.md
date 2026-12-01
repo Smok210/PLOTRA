@@ -83,6 +83,19 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 - Genau ein Hauptknopf je Ansicht (`.ui-knopf--haupt`, Graphit).
 - Svelte-Bausteine der App (`Button`, `SegmentedControl`, `Toggle` …) behalten ihr Markup; ihre Werte kommen über die Aliase aus dem System.
 
+### Interaktion (seit 02.12.2026, gleich in App und Website)
+| Regel | Wie |
+|---|---|
+| Drücken gibt nach | jeder Knopf, jede Kachel, jedes Segment: `:active { transform: scale(0.97) }`, `transform` mit `--p-dauer-druck` im Übergang |
+| Hover nur mit Maus | jede `:hover`-Regel steht in `@media (hover: hover) and (pointer: fine)`; auf Touch-Geräten bleibt sonst der Hover nach dem Tippen hängen |
+| Fokus sichtbar | `:focus-visible` mit 2 px `--p-farbe-fokus`, 2 px Abstand; `outline: none` nur mit Ersatz (Rahmen über `:focus-within`) |
+| Menüs vom Auslöser aus | `transform-origin` an der Seite des Auslösers (base-ui: `var(--transform-origin)`); nur Dialoge bleiben mittig |
+| Nie aus dem Nichts | Einblenden ab `scale(0.95)`–`0.985` mit Deckkraft 0, nie `scale(0)` |
+| Unterbrechbar | was schnell hintereinander kommt (Toasts, Zustände), mit Übergang und `@starting-style`, nicht mit Keyframes |
+| Schließen schneller als Öffnen | Menüfläche 400 → 300 ms, Aufklappfeld 350 → 140 ms |
+| Tastatur ohne Bewegung | was über Tastenkürzel umschaltet, springt; Bewegung nur bei Zeiger und Erstkontakt |
+
 ## Offen
+- Die App lässt das Schritt-Panel beim Umschalten mit den Tasten 1–4 noch 8 px gleiten; nach der Regel „Tastatur ohne Bewegung“ sollte es springen.
 - Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.
 - Abstände sind gerundet, aber noch nicht als Tokens geschrieben (zu viele Stellen); `pruefe-werte.mjs` hält sie auf dem Raster.

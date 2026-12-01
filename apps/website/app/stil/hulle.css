@@ -44,15 +44,23 @@ html { scrollbar-color: var(--g-600) transparent; }
 .hk-logo img { width: 116px; height: auto; }
 .hk-nav { display: none; align-items: center; gap: 4px; position: absolute; left: 50%; transform: translateX(-50%); }
 .hk-nav a, .hk-produkt { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 12px; border: 0; border-radius: var(--p-radius-flaeche); background: none; color: var(--g-text-2); font: var(--p-gewicht-betont) var(--p-schrift-15) var(--schrift); letter-spacing: -0.005em; text-decoration: none; cursor: pointer; transition: color var(--p-dauer-bedien), background-color var(--p-dauer-bedien); }
-.hk-nav a:hover, .hk-produkt:hover, .hk-produkt[aria-expanded="true"] { color: var(--g-text); background: rgba(237, 237, 237, 0.07); }
+.hk-produkt[aria-expanded="true"] { color: var(--g-text); background: rgba(237, 237, 237, 0.07); }
+@media (hover: hover) and (pointer: fine) {
+.hk-nav a:hover,
+.hk-produkt:hover { color: var(--g-text); background: rgba(237, 237, 237, 0.07); }
+}
 .hk-nav a[aria-current="page"], .hk-produkt[data-hier] { color: var(--g-text); }
 .hk-produkt svg { transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus); }
 .hk-produkt[aria-expanded="true"] svg { transform: rotate(180deg); }
 .hk-rechts { display: flex; align-items: center; gap: 6px; }
 .hk-anmelden { display: none; height: 34px; align-items: center; padding: 0 12px; color: var(--g-text); font-size: var(--p-schrift-15); text-decoration: none; border-radius: var(--p-radius-flaeche); }
+@media (hover: hover) and (pointer: fine) {
 .hk-anmelden:hover { color: var(--g-text); background: rgba(237, 237, 237, 0.07); }
+}
 .hk-testen { white-space: nowrap; display: inline-flex; align-items: center; height: 38px; padding: 0 16px; border-radius: var(--p-radius-flaeche); background: var(--aktion); color: var(--auf-aktion); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: background-color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
 .hk-testen:hover { background: var(--aktion-hover); }
+}
 .hk-testen:active { background: var(--aktion-gedrueckt); }
 .hk-menueknopf { display: grid; gap: 4px; place-content: center; width: 38px; height: 38px; border: 0; border-radius: var(--p-radius-flaeche); background: rgba(237, 237, 237, 0.08); cursor: pointer; }
 .hk-menueknopf span { display: block; width: 15px; height: 1.5px; background: var(--ink); transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus); }
@@ -66,7 +74,10 @@ html { scrollbar-color: var(--g-600) transparent; }
 .hk-panel[hidden] { display: none; }
 .hk-panel__liste { list-style: none; margin: 0; padding: 0; display: grid; }
 .hk-panel__liste a { display: grid; gap: 2px; padding: 10px 12px; border-radius: var(--p-radius-flaeche); text-decoration: none; transition: background-color var(--p-dauer-bedien); }
-.hk-panel__liste a[data-gezeigt], .hk-panel__liste a:hover { background: rgba(237, 237, 237, 0.07); }
+.hk-panel__liste a[data-gezeigt] { background: rgba(237, 237, 237, 0.07); }
+@media (hover: hover) and (pointer: fine) {
+.hk-panel__liste a:hover { background: rgba(237, 237, 237, 0.07); }
+}
 .hk-panel__name { color: var(--g-text); font-size: var(--p-schrift-16); font-weight: var(--p-gewicht-betont); letter-spacing: -0.01em; }
 .hk-panel__liste a[aria-current="page"] .hk-panel__name { color: var(--v-300); }
 .hk-panel__zeile { color: var(--g-text-2); font-size: var(--p-schrift-13); line-height: var(--p-zeile-klein); }
@@ -107,7 +118,9 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 .ein-form input::placeholder { color: var(--g-text-2); }
 .ein-form input:focus { outline: none; border-color: var(--v-300); box-shadow: 0 0 0 3px rgba(187, 187, 187, 0.28); }
 .ein-form button { flex: none; height: 50px; padding: 0 20px; border: 0; border-radius: var(--p-radius-flaeche); background: var(--aktion); color: var(--auf-aktion); font: var(--p-gewicht-betont) var(--p-schrift-16) var(--schrift); cursor: pointer; transition: background-color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
 .ein-form button:hover { background: var(--aktion-hover); }
+}
 .ein-form button:active { background: var(--aktion-gedrueckt); }
 .ein-buehne { position: relative; z-index: 1; width: min(1320px, 100% - 2 * var(--rand-x)); margin: clamp(40px, 6vw, 72px) auto 0; perspective: 2000px; }
 @media (min-width: 900px) {
@@ -129,7 +142,9 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 .wb-projekt i { font-style: normal; opacity: 0.5; margin-inline: 4px; }
 .wb-reiter { display: flex; gap: 2px; margin-left: auto; padding: 2px; border-radius: var(--p-radius-flaeche); background: var(--paper); overflow-x: auto; scrollbar-width: none; }
 .wb-reiter button { position: relative; flex: none; padding: 4px 10px; border: 0; border-radius: var(--p-radius-bedien); background: none; color: var(--g-text-2); font: var(--p-gewicht-betont) var(--p-schrift-12) var(--schrift); cursor: pointer; overflow: hidden; }
+@media (hover: hover) and (pointer: fine) {
 .wb-reiter button:hover { color: var(--g-text); }
+}
 .wb-reiter button[aria-selected="true"] { background: var(--ink); color: #fff; }
 /* Schmal: Reiter in eigener Zeile, vier gleiche Spalten, nichts abgeschnitten */
 @media (max-width: 559px) {

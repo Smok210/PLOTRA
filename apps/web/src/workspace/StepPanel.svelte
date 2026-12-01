@@ -282,9 +282,11 @@
     transform: scaleX(0);
     transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sub:hover {
     color: var(--ink);
   }
+}
   .sub.on {
     color: var(--ink);
     font-weight: var(--p-gewicht-betont);

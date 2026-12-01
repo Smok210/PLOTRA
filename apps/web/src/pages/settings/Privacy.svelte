@@ -66,9 +66,11 @@
     font-size: var(--fs-xs);
     color: var(--tinte-2);
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover {
     background: var(--hover);
   }
+}
   @media (prefers-reduced-motion: reduce) {
     .link {
       transition: none;

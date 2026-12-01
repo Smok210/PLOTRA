@@ -93,7 +93,11 @@
     transition:
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus),
-      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
+  }
+  .tile:active:not(:disabled) {
+    transform: scale(0.97);
   }
   /* kompakt überall gleich (Generator und Inspector): feste 40-px-Zellen, linksbündig */
   .picto-picker.compact {
@@ -104,18 +108,27 @@
     padding: 8px 2px;
   }
   /* wie alle Werkzeugknöpfe: Hover ruhig, gewählt = Fliederhauch, 1 px violetter Innenring, violettes Symbol */
+  @media (hover: hover) and (pointer: fine) {
   .tile:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   /* gewählt wie im Mockup (.system-image-choice[aria-pressed]): Weiß mit doppelter Graphit-Kante */
-  .tile.on,
+  .tile.on {
+    background: var(--white);
+    color: var(--ink);
+    border-color: var(--zustand);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
   .tile.on:hover:not(:disabled) {
     background: var(--white);
     color: var(--ink);
     border-color: var(--zustand);
     box-shadow: inset 0 0 0 1px var(--zustand);
   }
+}
   /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EEEEEE, 2 px innen,
      gewähltes Segment weiß mit 1 px violettem Ring statt Fliederfläche */
   .picto-picker.rail {
@@ -135,16 +148,24 @@
     background: transparent;
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .rail .tile:hover:not(:disabled) {
     background: transparent;
     color: var(--tinte);
   }
-  .rail .tile.on,
+}
+  .rail .tile.on {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+    box-shadow: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
   .rail .tile.on:hover:not(:disabled) {
     background: var(--zustand);
     color: var(--auf-zustand);
     box-shadow: none;
   }
+}
   .tile:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

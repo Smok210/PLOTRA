@@ -230,9 +230,13 @@
 }
 
 .hover-accent { transition: color var(--p-dauer-bedien) ease; }
+@media (hover: hover) and (pointer: fine){
 .hover-accent:hover { color: var(--slate); text-decoration: underline; }
+}
 .row-accent { transition: background-color var(--p-dauer-bedien) ease; }
+@media (hover: hover) and (pointer: fine){
 .row-accent:hover { background-color: var(--frost); }
+}
 
 html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has-dot-cursor input {
   cursor: none;
@@ -298,7 +302,10 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 
 
 .site .website-sale, .website-sale { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
-.site .website-sale:hover, .website-sale:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+@media (hover: hover) and (pointer: fine){
+.site .website-sale:hover,
+.website-sale:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+}
 
 /* Zeichnungen der Beispielstudie (Schichten, Grundriss) */
 /* Kartenstil Briefing §11 · fast monochrom, nur das Grundstück orange */
@@ -350,7 +357,8 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 .plan-furn { fill: none; stroke: var(--m-slate); stroke-width: .5; }
 .plan-detailed .plan-label { font-size: 8.5px; font-family: var(--font-mono, monospace); fill: var(--m-ink); paint-order: stroke; stroke: var(--white); stroke-width: 2.5px; stroke-opacity: .8; }
 .plan-detailed .plan-label-muted { fill: var(--m-stone); }
-.plan-room-hit { fill: transparent; cursor: pointer; } .plan-room-hit:hover { fill: var(--white); fill-opacity: .25; }
+.plan-room-hit { fill: transparent; cursor: pointer; } @media (hover: hover) and (pointer: fine){ .plan-room-hit:hover { fill: var(--white); fill-opacity: .25; }
+}
 .plan-room-hit.is-selected { fill: var(--white); fill-opacity: .35; stroke: var(--m-accent-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
 
 .map-parcel-point { fill: var(--white); stroke: var(--m-accent-strong); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
@@ -403,9 +411,13 @@ body { background: var(--paper); color: var(--ink); }
 @layer components {
   .knopf-neu { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--p-radius-flaeche); font-weight: var(--p-gewicht-betont); white-space: nowrap; text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); cursor: pointer; }
   .knopf-neu--haupt { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
+  @media (hover: hover) and (pointer: fine){
   .knopf-neu--haupt:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+  }
   .knopf-neu--zweit { background: var(--white); border: 1px solid var(--hairline); color: var(--ink); }
+  @media (hover: hover) and (pointer: fine){
   .knopf-neu--zweit:hover { background: var(--canvas); color: var(--ink); }
+  }
 }
 
 /* Die bisherigen Seiten (Produkt, Lösungen, Preise, Blog, Glossar, Recht) im neuen System.
@@ -446,9 +458,13 @@ body { background: var(--paper); color: var(--ink); }
 
   .hero-knoepfe { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
   .hero-knopf { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding-inline: 16px; border-radius: var(--p-radius-flaeche); border: 1px solid var(--graphit-linie-stark); color: var(--auf-dunkel); font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-sans); text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien); }
+  @media (hover: hover) and (pointer: fine){
   .hero-knopf:hover { border-color: rgba(255,255,255,.4); }
+  }
   .hero-knopf--haupt { background: var(--signal); border-color: var(--signal); color: var(--graphit); }
+  @media (hover: hover) and (pointer: fine){
   .hero-knopf--haupt:hover { background: var(--signal-hell); border-color: var(--signal-hell); }
+  }
   .hero-knopf:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 
   .hero-protokoll { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--graphit-linie); display: grid; gap: 6px; font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-text) var(--font-mono); color: var(--auf-dunkel-2); }
@@ -505,7 +521,9 @@ body { background: var(--paper); color: var(--ink); }
   .hero-legende-ort { display: flex; flex-direction: column; gap: 10px; align-items: flex-start; }
   .hero-neu-rechnen { display: inline-flex; align-items: center; gap: 6px; padding: 0; background: none; border: 0; cursor: pointer;
     font: var(--p-gewicht-betont) var(--p-schrift-13)/var(--p-zeile-ui) var(--font-mono); color: var(--auf-dunkel); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 4px; transition: opacity var(--p-dauer-bedien), color var(--p-dauer-bedien); }
+  @media (hover: hover) and (pointer: fine){
   .hero-neu-rechnen:hover:not(:disabled) { color: var(--signal-hell); }
+  }
   .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
   .hero-neu-rechnen:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
   .hz-schatten path { stroke: none; }
@@ -526,7 +544,9 @@ body { background: var(--paper); color: var(--ink); }
   .kopf-neu--dunkel { color: var(--auf-dunkel); }
   .kopf-neu--dunkel a:not(.knopf-neu), .kopf-neu--dunkel button { color: var(--auf-dunkel); }
   .kopf-neu--dunkel .knopf-neu--haupt { background: var(--auf-dunkel); border-color: var(--auf-dunkel); color: var(--graphit); }
+  @media (hover: hover) and (pointer: fine){
   .kopf-neu--dunkel .knopf-neu--haupt:hover { background: #fff; border-color: #fff; color: var(--graphit); }
+  }
 }
 @media (prefers-reduced-motion: reduce) {
   .hero-licht { animation: none; }
@@ -597,7 +617,9 @@ main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--
 /* Blog: Themenleiste und Hinweis auf dem dunklen Band */
 .s-bt-zeile { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); }
 .s-bt-zeile a { color: var(--auf-dunkel-2); }
+@media (hover: hover) and (pointer: fine){
 .s-bt-zeile a:hover { color: var(--auf-dunkel); }
+}
 .s-bt-zeile a[aria-current] { background: var(--auf-dunkel); color: var(--graphit); }
 .s-bk .nurhinweis { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); color: var(--auf-dunkel); }
 .s-bk .nurhinweis a { color: var(--signal-hell); }
@@ -635,7 +657,12 @@ main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--
 .prosa a, .rechtstext__inhalt a, .s-bl-haupt a, .s-fr a, .hinweis a {
   color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
 }
-.prosa a:hover, .rechtstext__inhalt a:hover, .s-bl-haupt a:hover, .s-fr a:hover { color: var(--signal-tief); }
+@media (hover: hover) and (pointer: fine){
+.prosa a:hover,
+.rechtstext__inhalt a:hover,
+.s-bl-haupt a:hover,
+.s-fr a:hover { color: var(--signal-tief); }
+}
 .prosa h2 { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); letter-spacing: -.025em; }
 .hinweis { border-color: var(--nebel); }
 .nurhinweis { border-color: var(--nebel); background: var(--frost-neu); }
@@ -749,7 +776,9 @@ main > .artikel:first-child { border-top: 0; }
 .sl-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .sl-karten { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .sl-karte { position: relative; display: grid; gap: 6px; padding: 20px 48px 20px 24px; border-radius: var(--p-radius-flaeche); background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); color: var(--tx); text-decoration: none; transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine){
 .sl-karte:hover { box-shadow: 0 0 0 1px var(--tx); }
+}
 .sl-karte:active { transform: scale(.99); }
 .sl-karte b { font-size: var(--p-schrift-18); font-weight: var(--p-gewicht-betont); letter-spacing: -.015em; }
 .sl-karte span { font-size: var(--p-schrift-13); color: var(--tx2); }

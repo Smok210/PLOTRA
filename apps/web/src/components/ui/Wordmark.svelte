@@ -35,9 +35,11 @@
     color: var(--ink, var(--graphite-100));
     transition: background-color var(--ui-fast) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .marke:hover {
     background: var(--frost);
   }
+}
   .marke:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

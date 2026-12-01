@@ -52,10 +52,12 @@
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .credits:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .n {
     font-family: var(--font-family-mono);
     font-weight: var(--p-gewicht-betont);
@@ -69,9 +71,11 @@
     width: 10rem;
     padding: 4px 0;
   }
+  @media (hover: hover) and (pointer: fine) {
   .withbar:hover {
     background: none;
   }
+}
   .amount {
     line-height: var(--p-zeile-eng);
   }
@@ -90,10 +94,12 @@
   .gruen .n {
     color: var(--g-text);
   }
+  @media (hover: hover) and (pointer: fine) {
   .gruen:hover {
     background: var(--g-hover);
     color: var(--g-text);
   }
+}
   .gruen.low .amount,
   .gruen.low .n {
     color: var(--graphite-100);

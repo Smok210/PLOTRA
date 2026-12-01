@@ -174,10 +174,14 @@
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
-  button.aktiv,
+  button.aktiv {
+    background: var(--v-50);
+  }
+  @media (hover: hover) and (pointer: fine) {
   button:hover {
     background: var(--v-50);
   }
+}
   button:focus-visible {
     outline: 2px solid var(--focus-ring-color);
   }

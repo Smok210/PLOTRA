@@ -153,10 +153,12 @@
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .step:hover:not(.active) {
     background: var(--frost);
     color: var(--ink);
   }
+}
   .done-dot {
     position: absolute;
     top: 6px;
@@ -170,9 +172,11 @@
     background: var(--zustand);
     color: var(--auf-zustand);
   }
+  @media (hover: hover) and (pointer: fine) {
   .step.ahead:not(.active):not(:hover) {
     color: var(--ink-60);
   }
+}
   .nr {
     flex: none;
     display: inline-grid;
@@ -199,11 +203,16 @@
     color: var(--ink-60);
     transition: color var(--ui-fast) var(--kurve, ease-out), background-color var(--ui-fast) var(--kurve, ease-out);
   }
-  .more-btn:hover,
   .more-btn.on {
     color: var(--ink);
     background: var(--frost);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .more-btn:hover {
+    color: var(--ink);
+    background: var(--frost);
+  }
+}
   .more-btn:focus-visible {
     outline: 2px solid var(--fokus);
   }
@@ -227,10 +236,14 @@
     font-size: var(--p-schrift-12);
     text-align: left;
   }
-  .item:hover,
   .item.on {
     background: var(--hover);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .item:hover {
+    background: var(--hover);
+  }
+}
   .item .hint {
     flex: 1;
     color: var(--tinte-2);

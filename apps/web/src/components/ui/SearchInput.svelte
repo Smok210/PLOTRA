@@ -72,9 +72,11 @@
     color: var(--ui-text-3);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .search:hover {
     border-color: var(--linie-knopf);
   }
+}
   .search:focus-within {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
@@ -110,8 +112,10 @@
     border-radius: var(--r-knopf-s);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .clear-button:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
 </style>

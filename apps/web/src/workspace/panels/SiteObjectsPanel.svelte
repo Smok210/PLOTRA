@@ -155,11 +155,15 @@
     opacity: 0;
     transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .group-row:hover > :global(.ib),
   .group-row:focus-within > :global(.ib),
-  .group-row.is-hidden > :global(.ib) {
+.group-row.is-hidden > :global(.ib) {
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .group-row:hover > :global(.ib) {
+    opacity: 1;
+  }
+}
   @media (hover: none) {
     .group-row > :global(.ib) {
       opacity: 1;
@@ -228,9 +232,11 @@
     flex: none;
     color: var(--tinte-2);
   }
+  @media (hover: hover) and (pointer: fine) {
   button.expand:hover {
     background: var(--salbei-2);
   }
+}
   button.expand:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -261,10 +267,12 @@
     color: var(--tinte-2);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .items li button:hover {
     background: var(--salbei-2);
     color: var(--tinte);
   }
+}
   .items li button.active {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);

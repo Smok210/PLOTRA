@@ -218,11 +218,16 @@
   .item :global(svg:last-child:not(:first-child)) {
     color: var(--v-500);
   }
-  .item:hover,
   .item:focus-visible {
     background: var(--hover);
     outline: none;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .item:hover {
+    background: var(--hover);
+    outline: none;
+  }
+}
   .item:focus-visible {
     box-shadow: inset 0 0 0 2px var(--zustand);
   }
@@ -257,10 +262,12 @@
     color: var(--v-500);
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

@@ -163,10 +163,12 @@
     text-decoration: none;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .body :global(a:hover),
-  .body :global(button.link:hover) {
+.body :global(button.link:hover) {
     text-decoration: underline;
   }
+}
   /* Fußzeile an derselben linken Kante wie das Formular (eine Achse) */
   .legal {
     display: flex;
@@ -185,10 +187,12 @@
     text-underline-offset: 3px;
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .legal a:hover {
     color: var(--tinte);
     text-decoration: underline;
   }
+}
   /*
    * Bühne (Nutzer 26.11.2026, Referenz Morrow-Mappe; Marke „Farbfeld“ 01.12.2026): in beiden Farbmodi ein dunkles Farbfeld
    * mit Körnung – Salbei oben links, Blau unten rechts (`--glow`, ui.css) wie die Farbfelder der Website, kein Orange mehr;

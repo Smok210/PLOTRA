@@ -79,9 +79,11 @@
     white-space: nowrap;
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .zones button:hover {
     color: var(--tinte);
   }
+}
   .zones button.on {
     background: var(--white);
     color: var(--tinte);

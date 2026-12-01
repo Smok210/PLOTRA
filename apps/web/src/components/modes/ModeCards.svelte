@@ -68,9 +68,11 @@
     color: var(--tinte);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .card:hover:not(.selected) {
     border-color: var(--linie-knopf);
   }
+}
   .card.selected {
     border-color: var(--zustand);
     background: var(--v-50);

@@ -172,10 +172,12 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-druck) var(--p-kurve-aus), border-color var(--p-dauer-druck) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   button.opt:hover,
-  .opt.other:hover {
+.opt.other:hover {
     background: var(--salbei-2);
   }
+}
   .opt.on {
     border-color: var(--tinte);
     background: var(--salbei-2);

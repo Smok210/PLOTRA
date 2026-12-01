@@ -79,7 +79,9 @@
     padding: 2px;
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .dismiss:hover {
     background: color-mix(in srgb, var(--graphite-100) 6%, transparent);
   }
+}
 </style>

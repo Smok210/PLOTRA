@@ -319,10 +319,12 @@
     font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .reach-link:hover {
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+}
   .reach-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

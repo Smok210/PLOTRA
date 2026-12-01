@@ -204,9 +204,11 @@
     background: var(--grey-100);
     color: var(--tinte);
   }
+  @media (hover: hover) and (pointer: fine) {
   .skip-btn:hover {
     background: var(--grey-150, var(--grey-100));
   }
+}
   .ranking {
     position: absolute;
     top: 122px;
@@ -240,9 +242,11 @@
     color: var(--grey-500);
     align-self: center;
   }
+  @media (hover: hover) and (pointer: fine) {
   .x:hover {
     background: var(--grey-100);
   }
+}
   ol {
     list-style: none;
     margin: 0;
@@ -308,9 +312,11 @@
     background: var(--grey-100);
     color: var(--tinte);
   }
+  @media (hover: hover) and (pointer: fine) {
   .acts button:hover:not(:disabled) {
     background: var(--grey-150, var(--grey-100));
   }
+}
   .acts button:disabled {
     opacity: 0.5;
   }

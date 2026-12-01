@@ -57,7 +57,9 @@
     border-radius: var(--r-knopf-s);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .copy:hover {
     border-color: var(--tinte);
   }
+}
 </style>

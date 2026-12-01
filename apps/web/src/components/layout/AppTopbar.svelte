@@ -134,10 +134,12 @@
     color: var(--g-text-2);
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .topbar :global(.ib:hover:not(:disabled)) {
     background: var(--g-hover);
     color: var(--ink);
   }
+}
   .topbar :global(.ib:disabled) {
     opacity: 0.35;
   }
@@ -159,10 +161,12 @@
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pro:hover {
     background: var(--g-hover);
     border-color: var(--fog);
   }
+}
   .credits {
     display: flex;
     align-items: center;

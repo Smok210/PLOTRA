@@ -17,7 +17,9 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
 [data-theme="dark"] body { background: var(--ff-frost); }
 [data-theme="dark"] .kf--hinterlegt.kf--dunkel, [data-theme="dark"] .kf--hinterlegt { background: color-mix(in oklab, #111516 84%, transparent); border-bottom-color: rgba(255, 255, 255, .08); }
 [data-theme="dark"] .kf-flaeche { background: #151A1B; }
+@media (hover: hover) and (pointer: fine) {
 [data-theme="dark"] .kf-gruppe a:hover { color: #B5C8C3; }
+}
 [data-theme="dark"] .ff-knopf--voll { background: #E8EDEB; color: #111516 !important; }
 @media (hover: hover) and (pointer: fine) {
   [data-theme="dark"] .ff-knopf--voll:hover { background: #fff; }
@@ -31,7 +33,10 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
 
 /* Reiter, Mix, Export, Einstieg */
 [data-theme="dark"] .ff-reiter button { color: rgba(232, 237, 235, .6); }
-[data-theme="dark"] .ff-reiter button[aria-current], [data-theme="dark"] .ff-reiter button:hover { color: #E8EDEB; }
+[data-theme="dark"] .ff-reiter button[aria-current] { color: #E8EDEB; }
+@media (hover: hover) and (pointer: fine) {
+[data-theme="dark"] .ff-reiter button:hover { color: #E8EDEB; }
+}
 [data-theme="dark"] .ff-export-tisch { background: #182022; }
 [data-theme="dark"] .ff-einstieg .ki-schluss { background: #141A1B; }
 [data-theme="dark"] .ff-einstieg .ki-licht { background: radial-gradient(closest-side, rgba(110, 138, 134, .35), rgba(47, 111, 208, .22) 55%, transparent); }
@@ -44,7 +49,9 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
 /* Schalter Hell · Dunkel · System (Menü und Fuß) */
 .ff-modus { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--ff-linie); }
 .ff-modus button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: var(--p-schrift-13); color: var(--ff-grau); cursor: pointer; transition: background-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
 .ff-modus button:hover { color: var(--ff-tinte); }
+}
 .ff-modus button[aria-checked="true"] { background: var(--ff-frost-2); color: var(--ff-tinte); }
 .ff-modus button:focus-visible { outline: 2px solid var(--ff-tinte); outline-offset: 2px; }
 .ff-modus svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -75,7 +82,9 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
 [data-theme="dark"] .ffu-recht .sprache a[aria-current="true"] { background: #E8EDEB; color: #111516; }
 [data-theme="dark"] .kf-start { color: var(--ink-brand) !important; }
 [data-theme="dark"] .ki-anfragen button { background: transparent; border-color: rgba(232, 237, 235, .2); color: #C5CFCC; }
+@media (hover: hover) and (pointer: fine) {
 [data-theme="dark"] .ki-anfragen button:hover { border-color: rgba(232, 237, 235, .45); color: #E8EDEB; }
+}
 [data-theme="dark"] .th-abschnitt--leise { background: #161C1D; }
 [data-theme="dark"] .ki-schluss { background: #141A1B; }
 

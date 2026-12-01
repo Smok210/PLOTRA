@@ -168,10 +168,14 @@
     text-align: left;
     color: var(--ui-text);
   }
-  .item:hover,
   .item.sel {
     background: var(--ui-hover, color-mix(in srgb, var(--zustand) 5%, transparent));
   }
+  @media (hover: hover) and (pointer: fine) {
+  .item:hover {
+    background: var(--ui-hover, color-mix(in srgb, var(--zustand) 5%, transparent));
+  }
+}
   .dot {
     flex: none;
     width: 7px;

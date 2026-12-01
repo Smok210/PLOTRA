@@ -97,16 +97,18 @@
     /* Unterlängen nicht abschneiden */
     padding-block: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) {
     background: var(--btn-bg-hover);
     border-color: var(--btn-border-hover);
   }
+}
   .btn:active:not(:disabled),
   .btn.selected {
     background: var(--btn-bg-active);
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
   .btn.selected {
     border-color: var(--zustand);

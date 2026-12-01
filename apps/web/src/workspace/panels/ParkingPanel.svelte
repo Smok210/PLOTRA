@@ -219,9 +219,11 @@
     color: var(--tinte-2);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .chips button:hover:not(:disabled) {
     color: var(--tinte);
   }
+}
   .chips button.on {
     background: var(--white);
     color: var(--tinte);
@@ -283,10 +285,12 @@
     font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover:not(:disabled) {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -334,10 +338,12 @@
   .opt.best b {
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .opt:hover:not(:disabled) {
     background: var(--segment);
     color: var(--tinte);
   }
+}
   .opt.on {
     background: var(--white);
     color: var(--tinte);

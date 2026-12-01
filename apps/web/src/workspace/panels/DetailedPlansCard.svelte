@@ -651,10 +651,12 @@
     color: var(--v-500);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -690,9 +692,11 @@
   .noise-findings summary::-webkit-details-marker {
     display: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .noise-findings summary:hover {
     color: var(--tinte);
   }
+}
   .noise-findings summary:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -798,9 +802,11 @@
   .sec-warn.on {
     box-shadow: 0 0 0 1px var(--ui-warn);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sec-row:hover {
     background: var(--salbei-2);
   }
+}
   .sec-row.on {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);
@@ -845,9 +851,11 @@
     cursor: pointer;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .type-card:hover {
     border-color: var(--linie-knopf);
   }
+}
   .type-card.on {
     border-color: var(--zustand);
     background: var(--v-50);

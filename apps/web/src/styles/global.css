@@ -111,7 +111,9 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
   transition: border-color var(--transition-control), background-color var(--transition-control), box-shadow var(--transition-control);
 }
 .control::placeholder { color: var(--ui-text-3); }
+@media (hover: hover) and (pointer: fine){
 .control:hover { border-color: var(--linie-knopf); }
+}
 .control:focus { border-color: var(--zustand); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */

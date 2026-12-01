@@ -41,7 +41,9 @@ html.lenis, html.lenis body { height: auto; }
 /* ---------- Fuß als Plankopf (alle Seiten) ---------- */
 .fuss-plan { position: relative; background: var(--graphit); color: var(--auf-dunkel); padding-block: 64px 24px; border-top: 1px solid var(--graphit-linie); }
 .fuss-plan a { color: var(--auf-dunkel); text-decoration: none; transition: color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
 .fuss-plan a:hover { color: #fff; text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--signal); }
+}
 .fp-kopf { display: grid; gap: 48px; padding-bottom: 48px; }
 @media (min-width: 1024px) { .fp-kopf { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); } }
 .fp-marke { display: grid; gap: 16px; align-content: start; color: var(--auf-dunkel); }
@@ -331,11 +333,15 @@ html.lenis, html.lenis body { height: auto; }
 .ki-feld textarea::placeholder { color: var(--tx3); }
 .ki-feld-fuss { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
 .ki-feld button { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding-inline: 16px; border: 0; border-radius: var(--p-radius-flaeche); background: var(--graphit); color: #fff; font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-sans); cursor: pointer; transition: background var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
 .ki-feld button:hover { background: var(--graphite-100); }
+}
 .ki-feld button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .ki-anfragen { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; }
 .ki-anfragen button { padding: 8px 12px; border-radius: 999px; border: 1px solid var(--nebel); background: rgba(255,255,255,.7); color: var(--tx2); font: var(--p-gewicht-normal) var(--p-schrift-13)/var(--p-zeile-eng) var(--font-sans); cursor: pointer; transition: border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
 .ki-anfragen button:hover { border-color: var(--tx3); color: var(--tx); }
+}
 .ki-anfragen button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
 .ki-fuss { margin-top: 24px; font-size: var(--p-schrift-13); color: var(--tx2); }
 .ki-fuss a { color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 3px; }
@@ -370,7 +376,9 @@ html.lenis, html.lenis body { height: auto; }
 .kl-lead { max-width: 34ch; }
 .kl-lead p { color: var(--tx2); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); }
 .kl-mehr { display: inline-block; margin-top: 10px; color: var(--tx); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; }
+@media (hover: hover) and (pointer: fine) {
 .kl-mehr:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--signal); }
+}
 .kl-buehne { border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); padding: clamp(16px, 3vw, 48px); }
 .kl-bild { position: relative; max-width: 860px; margin-inline: auto; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
 .kl-merkmale { list-style: none; margin: clamp(28px, 3vw, 40px) 0 0; padding: 0; display: grid; gap: 24px 40px; grid-template-columns: 1fr; }
@@ -399,7 +407,9 @@ html.lenis, html.lenis body { height: auto; }
 .ex-dateien { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1024px) { .ex-dateien { grid-template-columns: 1fr; } }
 .ex-dateien button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-radius: var(--p-radius-flaeche); background: transparent; color: var(--tx); text-align: left; cursor: pointer; box-shadow: 0 0 0 1px transparent; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
 .ex-dateien button:hover { background: color-mix(in oklab, var(--white) 60%, transparent); }
+}
 .ex-dateien button:active { transform: scale(.99); }
 .ex-dateien button[aria-selected="true"] { background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
 .ex-format { flex: none; display: grid; place-items: center; width: 44px; height: 52px; border-radius: var(--p-radius-flaeche); background: var(--white); box-shadow: inset 0 0 0 1px var(--linie-neu); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); letter-spacing: .02em; color: var(--tx2); }
@@ -417,7 +427,9 @@ html.lenis, html.lenis body { height: auto; }
 .ex-seiten { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-width: calc(760px + 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; padding: 14px clamp(16px, 2.5vw, 32px) 16px; background: var(--frost-10); }
 .ex-seiten button { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--p-radius-flaeche); background: transparent; cursor: pointer; color: var(--tx2); font-size: var(--p-schrift-12); line-height: var(--p-zeile-ui); box-shadow: inset 0 0 0 1px var(--linie-neu); transition: background var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
 .ex-seiten button b { font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-mono); color: var(--tx2); }
+@media (hover: hover) and (pointer: fine) {
 .ex-seiten button:hover { color: var(--tx); background: var(--white); }
+}
 .ex-seiten button[aria-pressed="true"] { color: var(--tx); background: var(--white); box-shadow: inset 0 0 0 1.5px var(--tx); }
 @media (max-width: 640px) { .ex-seiten { grid-template-columns: repeat(5, minmax(0, 1fr)); } .ex-seiten button span { display: none; } .ex-seiten button { justify-items: center; } }
 /* DXF: der ganze Geschossplan hell, schwarze Linien wie ein CAD-Plan */
@@ -450,7 +462,9 @@ html.lenis, html.lenis body { height: auto; }
 .ex-xl-kennzahlen tbody tr.ex-xl-abschnitt:first-child td { padding-top: 0; height: 32px; }
 .ex-reiter { display: flex; gap: 4px; padding: 0 clamp(14px, 2.4vw, 36px); border-top: 1px solid var(--linie-neu); overflow-x: auto; }
 .ex-reiter button { flex: none; padding: 12px 12px 10px; border: 0; background: transparent; color: var(--graphite-75); font-size: var(--p-schrift-13); cursor: pointer; box-shadow: inset 0 0 0 transparent; transition: color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
 .ex-reiter button:hover { color: var(--graphite-100); }
+}
 .ex-reiter button[aria-selected="true"] { color: var(--graphite-100); box-shadow: inset 0 2px 0 var(--graphite-100); }
 
 .ex-pdf { background: var(--frost-10); }

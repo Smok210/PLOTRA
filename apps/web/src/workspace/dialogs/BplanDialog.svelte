@@ -911,9 +911,11 @@
     cursor: pointer;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .chip:hover {
     border-color: var(--tinte-2);
   }
+}
   .chip.on {
     background: var(--zustand);
     border-color: var(--zustand);

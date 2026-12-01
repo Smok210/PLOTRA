@@ -63,7 +63,9 @@
     color: inherit;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .close-button:hover {
     background: color-mix(in srgb, var(--steel) 7%, transparent);
   }
+}
 </style>

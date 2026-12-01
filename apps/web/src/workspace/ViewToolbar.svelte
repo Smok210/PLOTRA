@@ -699,9 +699,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-btn:hover {
     background: var(--hover);
   }
+}
   /* Fassadenschalter: Beschriftung + Zustand, an = Zustandsfläche (Petrol 10) mit Zustandsschrift */
   .facade-switch {
     height: 32px;
@@ -714,9 +716,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .facade-switch:hover:not(:disabled) {
     background: var(--hover);
   }
+}
   .facade-switch .state {
     min-width: 2.2em;
     padding: 2px 4px;
@@ -745,9 +749,11 @@
     align-items: center;
     justify-content: center;
   }
+  @media (hover: hover) and (pointer: fine) {
   .compass:hover {
     background: var(--hover);
   }
+}
   .dial {
     position: relative;
     width: 100%;
@@ -826,9 +832,11 @@
     text-align: left;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .option:hover {
     background-color: var(--hover);
   }
+}
   .option.selected {
     background-color: var(--v-50);
   }

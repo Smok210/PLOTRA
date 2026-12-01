@@ -84,9 +84,11 @@
     height: 40px;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .stepper:hover:not(.disabled) {
     border-color: var(--linie-knopf);
   }
+}
   .stepper:focus-within {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
@@ -103,10 +105,12 @@
     color: var(--tinte-2);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .step-btn:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .step-btn:disabled {
     color: var(--linie-knopf);
     cursor: not-allowed;

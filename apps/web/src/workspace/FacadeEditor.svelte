@@ -1213,7 +1213,9 @@
   li.on { background: var(--blue-100, var(--frost-50)); }
   .pick { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .mini { border: 0; background: none; color: var(--grey-400, var(--graphite-50)); cursor: pointer; font-size: var(--p-schrift-13); padding: 2px 4px; }
+  @media (hover: hover) and (pointer: fine) {
   .mini:hover { color: var(--grey-700, var(--graphite-100)); }
+}
   .pedit { flex: 1; min-width: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 4px; }
   .pe-row { display: flex; gap: 6px; }
   .pe-row .name { flex: 1; }

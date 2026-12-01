@@ -1783,9 +1783,11 @@
     white-space: nowrap;
     transition: background var(--ui-fast) var(--p-kurve-aus), color var(--ui-fast) var(--p-kurve-aus), border-color var(--ui-fast) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pick:hover:not(:disabled) {
     background: var(--ui-hover);
   }
+}
   .pick.on {
     background: var(--ui-accent-soft);
     border-color: var(--ui-accent-line);
@@ -1915,9 +1917,11 @@
     hyphens: auto;
     transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .cv-edit:hover {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 45%, transparent);
   }
+}
   .cv-edit:focus {
     box-shadow: 0 0 0 1.5px var(--white);
   }
@@ -1986,10 +1990,14 @@
     opacity: 0;
     transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .cv-logo:hover .cv-tools,
   .cv-logo:focus-within .cv-tools {
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .cv-logo:hover .cv-tools {
+    opacity: 1;
+  }
+}
   .cv-btn {
     position: relative;
     display: inline-flex;

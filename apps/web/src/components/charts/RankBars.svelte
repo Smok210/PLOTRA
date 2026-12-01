@@ -75,12 +75,16 @@
   button.row {
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   button.row:hover {
     background: var(--hover);
   }
+}
+  @media (hover: hover) and (pointer: fine) {
   button.row:hover .bar {
     background: var(--v-500);
   }
+}
   .row:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

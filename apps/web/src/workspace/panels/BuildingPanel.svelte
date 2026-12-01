@@ -887,9 +887,11 @@
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .detail-link:hover {
     color: var(--tinte);
   }
+}
   /* Website-Sprache (18.11.2026): Feldnamen Geist gedämpft, Werte Geist Mono Variable, Varianten gewählt mit Fliederhauch und
      violettem Innenring, Abschnitte mit Haarlinie, Textlinks Violett. */
   /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */
@@ -940,10 +942,12 @@
     text-underline-offset: 3px;
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus), text-decoration-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-link:hover:not(:disabled) {
     color: var(--tinte);
     text-decoration-color: currentColor;
   }
+}
   .text-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -1023,9 +1027,11 @@
     cursor: pointer;
     transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .variant-card:hover:not(:disabled):not(.checked) .thumb {
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
+}
   .variant-card.checked {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);

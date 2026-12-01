@@ -51,9 +51,16 @@
     color: var(--tinte);
     box-shadow: var(--schatten-schwebe);
   }
+  /* Toasts kommen schnell hintereinander: Übergang statt Keyframes, damit ein neuer Toast eine laufende Bewegung übernimmt */
   @media (prefers-reduced-motion: no-preference) {
     .toast {
-      animation: in var(--p-dauer-wechsel) var(--p-kurve-aus);
+      transition:
+        opacity var(--p-dauer-wechsel) var(--p-kurve-aus),
+        transform var(--p-dauer-wechsel) var(--p-kurve-aus);
+      @starting-style {
+        opacity: 0;
+        transform: translateY(6px);
+      }
     }
   }
   .icon {
@@ -85,11 +92,5 @@
   }
   .text {
     color: var(--tinte-2);
-  }
-  @keyframes in {
-    from {
-      transform: translateY(6px);
-      opacity: 0;
-    }
   }
 </style>

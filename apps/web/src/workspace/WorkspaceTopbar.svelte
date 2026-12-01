@@ -272,11 +272,16 @@
     color: var(--tinte);
     text-decoration: none;
   }
-  .pm-item:hover:not(:disabled),
   .pm-item:focus-visible {
     background: var(--hover);
     outline: none;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .pm-item:hover:not(:disabled) {
+    background: var(--hover);
+    outline: none;
+  }
+}
   .pm-item:disabled {
     opacity: 0.45;
   }
@@ -337,11 +342,13 @@
     top: calc(var(--topbar-height, 44px) + 6px);
     z-index: 60;
   }
+  @media (hover: hover) and (pointer: fine) {
   .project:hover,
-  .scenario:hover {
+.scenario:hover {
     background: var(--g-hover);
     color: var(--g-text);
   }
+}
   .rename {
     font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
@@ -371,11 +378,16 @@
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .mode:hover,
   .mode:focus-within {
     background: var(--g-hover);
     color: var(--g-text);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .mode:hover {
+    background: var(--g-hover);
+    color: var(--g-text);
+  }
+}
   .mode select {
     appearance: none;
     background: transparent;
@@ -422,10 +434,12 @@
   .sync.bad {
     color: var(--ui-danger);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sync:hover {
     background: var(--g-hover);
     color: var(--g-text);
   }
+}
   .actions {
     display: flex;
     align-items: center;

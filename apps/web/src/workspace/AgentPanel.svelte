@@ -797,9 +797,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .example:hover {
     background: var(--salbei-2);
   }
+}
   .example:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -954,9 +956,11 @@
     padding: 2px 8px;
     white-space: nowrap;
   }
+  @media (hover: hover) and (pointer: fine) {
   .compare:hover {
     background: var(--hover);
   }
+}
   .strip {
     list-style: none;
     margin: 0;
@@ -979,11 +983,16 @@
   .thumb.here {
     opacity: 1;
   }
-  .thumb:hover,
   .thumb:focus-visible {
     border-color: var(--linie-knopf);
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .thumb:hover {
+    border-color: var(--linie-knopf);
+    opacity: 1;
+  }
+}
   .thumb-label {
     font: var(--p-gewicht-betont) 10px var(--font-family-mono);
     color: var(--tinte-2);
@@ -1052,9 +1061,11 @@
     border-radius: var(--r-panel);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .composer:hover {
     border-color: var(--linie-knopf);
   }
+}
   .composer:focus-within {
     border-color: var(--fog);
     outline: 2px solid var(--fokus);
@@ -1107,9 +1118,11 @@
     border-radius: var(--p-radius-flaeche);
     color: var(--tinte-2);
   }
+  @media (hover: hover) and (pointer: fine) {
   .focus-chip button:hover {
     background: var(--white);
   }
+}
   .file-input {
     display: none;
   }
@@ -1144,9 +1157,11 @@
     padding: 0 8px;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .mode-pill:hover {
     background: var(--hover);
   }
+}
   .mode-pill:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -1189,11 +1204,16 @@
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
-  .mode-menu button:hover,
   .mode-menu button:focus-visible {
     background: var(--hover);
     outline: none;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .mode-menu button:hover {
+    background: var(--hover);
+    outline: none;
+  }
+}
   .mode-menu .muted {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -1233,10 +1253,12 @@
     text-align: left;
     transition: border-color var(--p-dauer-bedien), background var(--p-dauer-bedien);
   }
+  @media (hover: hover) and (pointer: fine) {
   .next-step:hover {
     border-color: var(--tinte-2);
     background: var(--salbei-2);
   }
+}
   .next-step:focus-visible {
     outline: 2px solid var(--tinte);
     outline-offset: 1px;

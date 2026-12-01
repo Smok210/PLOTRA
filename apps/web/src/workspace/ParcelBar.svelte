@@ -107,9 +107,11 @@
     font-size: var(--fs-wert);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .primary:hover {
     background: var(--aktion-hover);
   }
+}
   .primary:active {
     background: var(--aktion-gedrueckt);
   }
@@ -128,10 +130,12 @@
     color: var(--tinte-2);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .icon:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .hint,
   .hover-info,
   .attribution {
@@ -169,10 +173,12 @@
     color: var(--v-500);
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .spinner {
     width: 12px;
     height: 12px;

@@ -2692,9 +2692,11 @@
     white-space: nowrap;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .back:hover {
     border-color: var(--tinte);
   }
+}
   .back:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -2703,12 +2705,18 @@
     cursor: pointer;
     outline: none;
   }
-  .house:hover .house-hit,
   .house:focus-visible .house-hit {
     stroke: var(--v-500);
     stroke-width: 2;
     fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .house:hover .house-hit {
+    stroke: var(--v-500);
+    stroke-width: 2;
+    fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
+  }
+}
   /* Darstellungsart als schlichter Text; nur der Zwischenstand trägt die Zustandsfarbe */
   .mode-interim {
     color: var(--v-500);
@@ -2881,9 +2889,11 @@
     cursor: pointer;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pct:hover {
     background: var(--hover);
   }
+}
   .pct:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -2904,12 +2914,18 @@
     outline: none;
   }
   /* Hover: 5 % Violett innen, Kante Flieder; die Auswahl selbst zeichnet PlanSelection */
-  .unit:hover .unit-outline,
   .unit:focus-visible .unit-outline {
     stroke: var(--v-300);
     stroke-width: 1.5;
     fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .unit:hover .unit-outline {
+    stroke: var(--v-300);
+    stroke-width: 1.5;
+    fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
+  }
+}
   .attr {
     display: block;
     margin-top: 2px;
@@ -2926,9 +2942,11 @@
     cursor: pointer;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .note-link:hover {
     text-decoration: underline;
   }
+}
   .note-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -3147,9 +3165,11 @@
     cursor: pointer;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .edit-bar .done:hover {
     background: var(--aktion-hover);
   }
+}
   .edit-bar .done:active {
     background: var(--aktion-gedrueckt);
   }

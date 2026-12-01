@@ -30,17 +30,23 @@
 /* Knopf: Zweitknopf weiß mit Kante, Hauptknopf Graphit */
 .ui-knopf { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--p-knopf-luecke) * var(--p-px)); min-height: calc(var(--p-knopf-hoehe) * var(--p-px)); padding: 0 calc(var(--p-knopf-polster) * var(--p-px)); border-radius: var(--p-knopf-radius); border: 1px solid var(--p-knopf-rand); background: var(--p-knopf-grund); color: var(--p-knopf-text); font: var(--p-gewicht-betont) calc(var(--p-knopf-schrift) * var(--p-px)) / 1 var(--p-familie-sans); white-space: nowrap; text-decoration: none; cursor: pointer;
   transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
 .ui-knopf:hover { background: var(--p-knopf-grund-hover); }
+}
 .ui-knopf:active { transform: scale(0.97); }
 .ui-knopf:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .ui-knopf--haupt { border-color: transparent; background: var(--p-knopf-haupt-grund); color: var(--p-knopf-haupt-text); }
+@media (hover: hover) and (pointer: fine) {
 .ui-knopf--haupt:hover { background: var(--p-knopf-haupt-hover); }
+}
 .ui-knopf--klein { min-height: calc(var(--p-knopf-hoehe-klein) * var(--p-px)); padding: 0 calc(var(--p-px) * 12); }
 .ui-knopf--voll { display: flex; width: 100%; }
 
 /* Feld */
 .ui-feld { display: block; width: 100%; height: calc(var(--p-feld-hoehe) * var(--p-px)); padding: 0 calc(var(--p-feld-polster) * var(--p-px)); border: 1px solid var(--p-feld-rand); border-radius: var(--p-feld-radius); background: var(--p-feld-grund); font: var(--p-gewicht-normal) calc(var(--p-feld-schrift) * var(--p-px)) / 1 var(--p-familie-sans); transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
 .ui-feld:hover { border-color: var(--p-feld-rand-hover); }
+}
 .ui-feld:focus { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-feld-rand-fokus); }
 .ui-feld::placeholder { color: var(--p-farbe-text-3); }
 
@@ -48,6 +54,10 @@
 .ui-segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: calc(var(--p-segment-innen) * var(--p-px)); border-radius: var(--p-segment-radius); background: var(--p-segment-spur); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
 .ui-segment > span, .ui-segment > button { all: unset; box-sizing: border-box; padding: calc(var(--p-segment-polster-y) * var(--p-px)) calc(var(--p-segment-polster-x) * var(--p-px)); text-align: center; border-radius: var(--p-segment-radius); color: var(--p-segment-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus); }
 .ui-segment > .ist-an { background: var(--p-segment-an); color: var(--p-segment-auf-an); font-weight: var(--p-gewicht-betont); }
+/* Drücken: echte Knöpfe geben nach (Spans in Szenen nicht) */
+.ui-segment > button, .ui-wahl > button { transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); cursor: pointer; }
+.ui-segment > button:active, .ui-wahl > button:active { transform: scale(0.97); }
+.ui-segment > button:focus-visible, .ui-wahl > button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .ui-segment--leise > .ist-an { background: var(--p-farbe-flaeche); color: var(--p-farbe-text); box-shadow: 0 0 0 1px var(--p-farbe-linie); }
 
 /* Kachelwahl: umrandete Kacheln, optional mit Zeichen; gewählt mit Graphit-Kante (voll: petrol gefüllt) */
@@ -121,7 +131,7 @@
 
 /* Mischbalken (Wohnungsmix) */
 .ui-mix { display: flex; gap: 1px; height: calc(var(--p-px) * 20); }
-.ui-mix span { flex-basis: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; white-space: nowrap; border-radius: 1px; font-size: calc(var(--p-px) * 11); color: var(--p-farbe-text); }
+.ui-mix span { flex-basis: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; white-space: nowrap; border-radius: 1px; font-size: calc(var(--p-px) * 11); color: var(--ink-brand); } /* Datenfarben kippen nicht: feste Tinte */
 
 /* Einblenden nacheinander: Eltern bekommen .ist-an, Kinder --i */
 .ui-folge > * { opacity: 0; transform: translateY(4px); transition: opacity .4s var(--p-kurve-aus), transform .4s var(--p-kurve-aus); transition-delay: calc(var(--i, 0) * .15s); }

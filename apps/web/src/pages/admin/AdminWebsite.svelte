@@ -209,9 +209,11 @@
     text-decoration: none;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .card:hover {
     border-color: var(--tinte-2);
   }
+}
   .card strong {
     font-size: var(--p-schrift-15);
     font-weight: var(--p-gewicht-betont);

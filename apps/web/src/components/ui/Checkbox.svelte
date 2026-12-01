@@ -63,9 +63,11 @@
     height: 100%;
     opacity: 0;
   }
+  @media (hover: hover) and (pointer: fine) {
   .cb:hover .mark {
     border-color: var(--tinte-2);
   }
+}
   input:checked + .mark,
   input:indeterminate + .mark {
     background: var(--zustand);

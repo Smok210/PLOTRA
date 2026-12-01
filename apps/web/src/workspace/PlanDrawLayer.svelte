@@ -151,9 +151,11 @@
     vector-effect: non-scaling-stroke;
     cursor: move;
   }
+  @media (hover: hover) and (pointer: fine) {
   .grip:hover {
     fill: var(--frost-50);
   }
+}
   .grip.t {
     rx: 0;
     stroke-dasharray: 3 1.5;

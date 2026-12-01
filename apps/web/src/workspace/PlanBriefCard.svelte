@@ -213,10 +213,12 @@
     color: var(--tinte-2);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .close:hover {
     background: var(--flaeche);
     color: var(--tinte);
   }
+}
   .state {
     display: flex;
     align-items: center;
@@ -240,9 +242,11 @@
     text-align: left;
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .head:hover {
     background: var(--flaeche-plan);
   }
+}
   .open > .head {
     font-weight: var(--p-gewicht-betont);
   }

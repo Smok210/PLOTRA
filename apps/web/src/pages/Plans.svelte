@@ -329,9 +329,11 @@
     text-decoration: none;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .contact a:hover {
     text-decoration: underline;
   }
+}
 
   /* zwei Spalten: je zwei Tarife teilen fünf Zeilen */
   @media (max-width: 1100px) {

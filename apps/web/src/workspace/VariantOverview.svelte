@@ -314,10 +314,14 @@
     background: var(--white);
     border-radius: var(--r-knopf-s);
   }
-  .card:hover .del,
   .card:focus-within .del {
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .card:hover .del {
+    opacity: 1;
+  }
+}
   .confirm {
     position: absolute;
     inset: 0;

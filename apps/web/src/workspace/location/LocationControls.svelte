@@ -141,16 +141,24 @@
     color: currentColor;
     flex: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .view:hover {
     background: var(--frost);
     color: var(--ink);
   }
-  .view.on,
+}
+  .view.on {
+    background: var(--zustand);
+    border-color: var(--zustand);
+    color: var(--auf-zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
   .view.on:hover {
     background: var(--zustand);
     border-color: var(--zustand);
     color: var(--auf-zustand);
   }
+}
   .view:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

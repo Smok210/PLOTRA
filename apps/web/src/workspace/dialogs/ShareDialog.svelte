@@ -223,10 +223,12 @@
     font-weight: var(--p-gewicht-betont);
     text-decoration: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .manageHint a:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   @media (max-width: 480px) {
     .invite-row,
     .link-row {

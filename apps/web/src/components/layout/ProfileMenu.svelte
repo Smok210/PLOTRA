@@ -108,9 +108,11 @@
     color: var(--g-text);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .clickable:hover :global(.itemCircle) {
     background: var(--g-600);
   }
+}
   .clickable:focus-visible {
     outline: 2px solid var(--fokus);
   }
@@ -231,10 +233,14 @@
   [role='menuitem'] :global(svg) {
     color: var(--tinte-2);
   }
-  [role='menuitem']:hover,
   [role='menuitem']:focus-visible {
     background: var(--hover);
   }
+  @media (hover: hover) and (pointer: fine) {
+  [role='menuitem']:hover {
+    background: var(--hover);
+  }
+}
   .plan-name {
     padding-right: 4px;
     font-weight: var(--p-gewicht-betont);

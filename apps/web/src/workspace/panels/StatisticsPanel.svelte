@@ -455,10 +455,12 @@
     color: var(--tinte-2);
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .tab:hover {
     color: var(--tinte);
     box-shadow: inset 0 0 0 1px var(--tinte);
   }
+}
   .tab.active {
     color: var(--tinte);
     background: var(--v-50);
@@ -577,9 +579,11 @@
     font: inherit;
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .target-input:hover:not(:disabled) {
     border-color: var(--linie-knopf);
   }
+}
   .target-input:focus {
     outline: none;
     border-color: var(--zustand);

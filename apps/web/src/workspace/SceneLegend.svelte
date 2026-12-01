@@ -122,10 +122,12 @@
       color var(--p-dauer-bedien) var(--p-kurve-aus),
       box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .toggle:hover {
     color: var(--tinte);
     background: var(--hover);
   }
+}
   .toggle.on {
     color: var(--v-500);
     background: var(--v-50);
@@ -174,10 +176,12 @@
     color: var(--tinte-2);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .close:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .list {
     display: flex;
     flex-direction: column;

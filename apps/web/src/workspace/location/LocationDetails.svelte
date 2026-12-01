@@ -620,9 +620,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .fold-head:hover {
     background: var(--hover);
   }
+}
   .fold-head:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -713,9 +715,11 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .src-btn:hover {
     color: var(--tinte);
   }
+}
   .src-btn:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

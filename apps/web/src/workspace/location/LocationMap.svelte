@@ -980,8 +980,10 @@
   .lm :global(.pin-h) { fill: none; stroke: var(--m-halo); stroke-width: 4.4; stroke-linejoin: round; }
   .lm :global(.pin-b) { fill: var(--m-surface); stroke: var(--c, var(--pin)); stroke-width: 1.8; stroke-linejoin: round; }
   .lm :global(.pin-i) { color: var(--m-ink); }
-  .lm :global(.pin:hover .pin-b),
   .lm :global(.pin:focus-visible .pin-b) { stroke-width: 2.6; }
+  @media (hover: hover) and (pointer: fine) {
+  .lm :global(.pin:hover .pin-b) { stroke-width: 2.6; }
+}
   .lm :global(.pin:focus-visible .pin-h) { stroke: var(--m-accent-soft); stroke-width: 7; }
   /* gewählt: Kopf bleibt hell (violett gefüllt ist nur das Grundstück), ein violetter Ring außen um den Halo */
   .lm :global(.pin-ring) { fill: none; stroke: var(--m-accent); stroke-width: 7.5; stroke-linejoin: round; }
@@ -992,7 +994,9 @@
   .lm :global(.pin-dot) { fill: var(--c, var(--pin)); stroke: var(--m-halo); stroke-width: 1; }
   .lm :global(.pin-dot-g) { cursor: pointer; }
   .lm :global(.pin-dot-hit) { fill: transparent; stroke: none; }
+  @media (hover: hover) and (pointer: fine) {
   .lm :global(.pin-dot-g:hover .pin-dot) { stroke: var(--m-ink); stroke-width: 1.2; }
+}
   .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */

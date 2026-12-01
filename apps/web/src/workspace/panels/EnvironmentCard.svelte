@@ -361,9 +361,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sec-row:hover {
     background: var(--salbei-2);
   }
+}
   .sec-row.on {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);
@@ -532,10 +534,12 @@
     cursor: pointer;
     flex: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover:not(:disabled) {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

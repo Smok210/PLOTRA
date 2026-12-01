@@ -92,9 +92,11 @@
       box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .trigger:hover {
     border-color: var(--linie-knopf);
   }
+}
   .trigger:focus {
     outline: none;
     border-color: var(--zustand);
@@ -118,11 +120,13 @@
     padding: 0 24px 0 8px;
     background-position: right 8px center;
   }
+  @media (hover: hover) and (pointer: fine) {
   .quiet:hover {
     color: var(--tinte);
     background-color: var(--hover);
     border-color: transparent;
   }
+}
   .quiet:focus {
     border-color: transparent;
     background-color: transparent;

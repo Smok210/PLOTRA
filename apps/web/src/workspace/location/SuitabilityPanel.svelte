@@ -527,9 +527,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .fold-head:hover {
     background: var(--hover);
   }
+}
   .fold-title {
     flex: 1;
     font-size: var(--fs-ui);
@@ -575,9 +577,11 @@
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   button.a-head:hover {
     background: var(--hover);
   }
+}
   .a-name {
     grid-area: name;
     display: flex;
@@ -758,10 +762,12 @@
   .seg:first-child {
     border-left: 0;
   }
+  @media (hover: hover) and (pointer: fine) {
   .seg:hover:not(:disabled) {
     color: var(--tinte);
     background: var(--hover);
   }
+}
   .seg:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: -2px;
@@ -794,9 +800,11 @@
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .cl-edit:hover {
     color: var(--tinte);
   }
+}
   .cl-edit:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

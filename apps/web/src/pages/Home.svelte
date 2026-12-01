@@ -493,14 +493,20 @@
     font-size: var(--p-schrift-13);
     text-decoration: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .rail-link:hover { background: var(--paper); color: var(--ink); }
+}
   .rail-link.is-active { background: var(--white); color: var(--ink); font-weight: var(--p-gewicht-betont); }
   .rail-projects { margin-top: 32px; }
   .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: var(--p-schrift-12); color: var(--ink-60); }
   .rail-plus { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
+  @media (hover: hover) and (pointer: fine) {
   .rail-plus:hover { background: var(--paper); color: var(--ink); }
+}
   .rail-project { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 4px 10px; border-radius: var(--r-knopf-s); color: var(--ink-60); text-decoration: none; font-size: var(--p-schrift-13); }
+  @media (hover: hover) and (pointer: fine) {
   .rail-project:hover { background: var(--paper); color: var(--ink); }
+}
   .rail-project-copy { display: flex; flex-direction: column; min-width: 0; }
   .rail-project-copy small { font: var(--p-schrift-11) var(--font-family-mono); color: var(--ink-60); }
   .project-dot { width: 7px; height: 7px; border: 1px solid var(--fog); border-radius: 50%; flex-shrink: 0; }
@@ -508,7 +514,9 @@
   .upgrade { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 10px 12px; }
   .upgrade p { margin: 0; font-size: var(--p-schrift-12); color: var(--ink-60); line-height: var(--p-zeile-klein); }
   .rail-small { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: var(--r-knopf-s); color: var(--ink-60); font-size: var(--p-schrift-12); text-decoration: none; text-align: left; }
+  @media (hover: hover) and (pointer: fine) {
   .rail-small:hover { background: var(--paper); color: var(--ink); }
+}
   .rail-profile { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hairline); margin-top: 10px; padding: 12px 4px 0; min-width: 0; }
 
   /* ---- Inhalt ---- */
@@ -547,7 +555,9 @@
   }
   .filters { display: flex; gap: 20px; }
   .filters button { height: 32px; padding: 0; border-bottom: 1px solid transparent; color: var(--ink-60); font-size: var(--p-schrift-13); display: flex; align-items: center; gap: 6px; }
+  @media (hover: hover) and (pointer: fine) {
   .filters button:hover { color: var(--ink); }
+}
   .filters button.active { color: var(--ink); border-bottom-color: var(--zustand); font-weight: var(--p-gewicht-betont); }
   .filters .mono { font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-normal); }
   .controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
@@ -556,13 +566,17 @@
   .mode-filter { display: flex; }
   .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
   .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-knopf); color: var(--ink-60); }
+  @media (hover: hover) and (pointer: fine) {
   .seg:hover { background: var(--frost); color: var(--ink); }
+}
   .seg.active { background: var(--zustand); color: var(--auf-zustand); }
 
   /* Kacheln */
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
   .card { position: relative; background: var(--white); border: 1px solid var(--hairline); min-width: 0; display: flex; flex-direction: column; transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+  @media (hover: hover) and (pointer: fine) {
   .card.project:hover { border-color: var(--fog); }
+}
   .card-sk { height: 320px; }
   .card-link { display: block; color: inherit; text-decoration: none; flex: 1; }
   .card-link:focus-visible { outline: none; }
@@ -584,11 +598,16 @@
   .card-footer .datum { margin-left: auto; }
   /* Umbenennen/Löschen erst beim Überfahren oder per Tastatur (30 Symbole auf der Seite waren zu laut); Touch: immer */
   .card-actions { display: flex; gap: 2px; opacity: 0; transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus); }
-  .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
+  .card:focus-within .card-actions { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) {
+  .card:hover .card-actions { opacity: 1; }
+}
   @media (hover: none) { .card-actions { opacity: 1; } }
   /* Platz für das nächste Projekt (01.12.): ruhige weiße Karte mit Haarlinie wie die Projektkarten, ohne Verlauf (Nutzer) */
   .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; background: var(--white); color: var(--ink); cursor: pointer; }
+  @media (hover: hover) and (pointer: fine) {
   .empty-card:hover { border-color: var(--fog); }
+}
   .empty-card strong { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); }
   .empty-card > span:last-child { font-size: var(--p-schrift-12); color: var(--ink-60); }
   .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: var(--r-marke); }
@@ -617,7 +636,9 @@
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .projectRow:last-child td { border-bottom: none; }
+  @media (hover: hover) and (pointer: fine) {
   .projectRow:hover td { background: var(--frost); }
+}
   .projectRow a { color: var(--ink); font-weight: var(--p-gewicht-betont); text-decoration: none; }
   .t-name { min-width: 12rem; }
   .t-name .muted { display: block; margin-top: 2px; color: var(--ink-60); font-size: var(--p-schrift-11); }
@@ -625,13 +646,19 @@
   .t-thumb img, .t-thumb :global(.plotplan) { display: block; width: 64px; height: 44px; object-fit: cover; border: 1px solid var(--hairline); }
   .t-actions { white-space: nowrap; text-align: right; width: 1%; }
   .t-actions :global(button) { opacity: 0; transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus); }
-  .projectRow:hover .t-actions :global(button), .projectRow:focus-within .t-actions :global(button) { opacity: 1; }
+  .projectRow:focus-within .t-actions :global(button) { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) {
+  .projectRow:hover .t-actions :global(button) { opacity: 1; }
+}
   @media (hover: none) { .t-actions :global(button) { opacity: 1; } }
   th.fig, .projectRow td.fig { padding-left: 8px; padding-right: 8px; text-align: right; }
   th.fig { white-space: nowrap; }
   .projectRow td.fig.text-cell { text-align: left; }
   .th-sort { display: inline-flex; align-items: center; gap: 2px; font: inherit; color: inherit; padding: 0; }
-  .th-sort:hover, .th-sort.on { color: var(--ink); }
+  .th-sort.on { color: var(--ink); }
+  @media (hover: hover) and (pointer: fine) {
+  .th-sort:hover { color: var(--ink); }
+}
   .projectRow td.fig { white-space: nowrap; font-family: var(--font-family-mono); font-size: var(--p-schrift-12); font-variant-numeric: tabular-nums; }
   .fig-v { display: flex; align-items: center; justify-content: inherit; gap: 6px; }
   td.fig:not(.text-cell) .fig-v { justify-content: flex-end; }

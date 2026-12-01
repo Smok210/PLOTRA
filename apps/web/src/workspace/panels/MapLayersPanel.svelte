@@ -314,9 +314,11 @@
   .group-head .hk-group-title {
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .group-head:not(.static):hover .hk-group-title {
     color: var(--v-500);
   }
+}
   .group-head:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -354,10 +356,12 @@
     color: var(--v-500);
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .add-plan:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .add-plan:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

@@ -144,9 +144,11 @@
     color: var(--tinte);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .num:hover {
     border-color: var(--linie-knopf);
   }
+}
   .num:focus {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
