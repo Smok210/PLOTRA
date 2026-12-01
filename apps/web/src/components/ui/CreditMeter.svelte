@@ -115,6 +115,7 @@
     background: var(--v-500);
     transition: width 200ms var(--kurve);
   }
+  /* knapp: Warnung in Sunrise (Nutzer 01.12.: Warnungen bleiben orange) */
   .low .fill {
     background: var(--sunrise-100);
   }

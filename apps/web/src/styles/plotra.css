@@ -36,7 +36,7 @@
   /* eine Dauer, eine Kurve */
   --transition-control: 160ms var(--kurve);
 
-  /* Schrift: Geist für alles. Werte (Zahlen mit Einheit, Kennzahlen, Kennungen, Kürzel, Tastenkürzel) früher in Geist Mono;
+  /* Schrift (seit 01.12.2026): Funnel Sans für alles, Überschriften Funnel Display (global.css); vorher Geist. Werte (Zahlen mit Einheit, Kennzahlen, Kennungen, Kürzel, Tastenkürzel) früher in Geist Mono;
      seit 27.11.2026 (Nutzer: keine durchgestrichene Null, Geist Mono hat keine schlichte) ebenfalls Geist – die Ziffern sind
      app-weit Tabellenziffern (html unten), damit Spalten und sich ändernde Werte ruhig stehen. Die Variable bleibt als Name
      für „Wert“. */

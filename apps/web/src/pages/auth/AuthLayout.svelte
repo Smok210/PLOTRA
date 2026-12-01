@@ -13,7 +13,9 @@
   }
   let { title, subtitle, step, children, footer }: Props = $props();
   // Bühne (Redesign 25.11.2026, überarbeitet 26.11.): das Zeichen hell auf seinem Konstruktionsraster, Maßstriche Sunrise
-  const TICKS = [0, 18, 28, 40];
+  // Konstruktion des Zeichens „Farbfeld“ (vier Baufeld-Ecken, Achskreuz): Außenkanten 0/40, Schlitz 18,4–21,6
+  const TICKS = [0, 18.4, 21.6, 40];
+  const ECKE = 'M17.2 14.8V1L20.4 11.6L31 14.8Z';
 </script>
 
 <div class="welcome">
@@ -38,23 +40,36 @@
       {/if}
     </div>
   </main>
-  <!-- Redesign 25.11.2026: Graphit-Bühne, darauf das Zeichen auf seinem Konstruktionsraster und der Leitsatz -->
+  <!-- Redesign 25.11.2026, Marke „Farbfeld“ 01.12.2026: dunkles Farbfeld, darauf das Zeichen (vier Baufeld-Ecken) auf seinem
+       Konstruktionsraster mit Achskreuz und der Leitsatz -->
   <aside class="buehne" aria-hidden="true">
     <svg class="konstruktion" viewBox="-14 -24 94 76">
-      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".045" stroke-width=".15" /></pattern></defs>
-      <rect x="-14" y="-24" width="94" height="76" fill="url(#auth-raster)" />
-      <!-- Maßstriche und Maßzahlen in Sunrise (Nutzer 26.11.), Zeichen hell -->
+      <!-- feines Raster im Maß des Zeichens (4 Einheiten, Kanten 0/20/40 liegen auf Linien), über die ganze Bühne gezogen (Nutzer 01.12.) -->
+      <defs>
+        <pattern id="auth-raster" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".09" stroke-width=".15" /></pattern>
+        <!-- zum Rand hin schwächer: voll um das Zeichen (Achskreuz bei 20/20), weich auslaufend -->
+        <radialGradient id="auth-raster-blende" cx="20" cy="20" r="95" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#fff" /><stop offset=".3" stop-color="#fff" stop-opacity=".85" /><stop offset=".7" stop-color="#fff" stop-opacity=".25" /><stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </radialGradient>
+        <mask id="auth-raster-maske" maskUnits="userSpaceOnUse" x="-400" y="-400" width="800" height="800"><rect x="-400" y="-400" width="800" height="800" fill="url(#auth-raster-blende)" /></mask>
+      </defs>
+      <rect x="-400" y="-400" width="800" height="800" fill="url(#auth-raster)" mask="url(#auth-raster-maske)" />
+      <!-- Maßstriche und Maßzahlen leise in Salbei, Zeichen hell -->
       {#each TICKS as k (k)}
         <g class="mass-linie">
-          <line x1={k} y1="-10" x2={k} y2="50" /><line x1="-12" y1={k === 18 ? 12 : k} x2="52" y2={k === 18 ? 12 : k} />
+          <line x1={k} y1="-10" x2={k} y2="50" /><line x1="-12" y1={k} x2="52" y2={k} />
         </g>
-        <text x={k} y="-12" class="mass" text-anchor="middle">{k}</text>
       {/each}
+      <text x="0" y="-12" class="mass" text-anchor="middle">0</text>
+      <text x="20" y="-12" class="mass" text-anchor="middle">3,2</text>
+      <text x="40" y="-12" class="mass" text-anchor="middle">40</text>
       <g class="mass-linie hilfs">
-        <line x1="-10" y1="-4" x2="36" y2="42" /><line x1="-10" y1="0" x2="34" y2="44" /><line x1="24" y1="-4" x2="52" y2="24" /><line x1="-10" y1="20" x2="18" y2="48" />
+        <line x1="20" y1="-10" x2="20" y2="50" /><line x1="-12" y1="20" x2="52" y2="20" /><line x1="-8" y1="-8" x2="48" y2="48" /><line x1="48" y1="-8" x2="-8" y2="48" />
       </g>
-      <path class="zeichen" d="M0 0H28L40 12V28H22L0 6ZM0 10L18 28V40H10L0 30Z" />
-      <text x="46" y="7" class="mass">45°</text>
+      <g class="zeichen" transform="scale(1.3333) translate(-1 -1)">
+        {#each [0, 90, 180, 270] as w (w)}<path d={ECKE} transform={w ? `rotate(${w} 16 16)` : undefined} />{/each}
+      </g>
+      <text x="46" y="21" class="mass">90°</text>
     </svg>
     <p class="leitsatz">{t('See what a plot can do.')}</p>
   </aside>
@@ -175,8 +190,9 @@
     text-decoration: underline;
   }
   /*
-   * Bühne (Nutzer 26.11.2026, Referenz Morrow-Mappe): in beiden Farbmodi eine fast schwarze Graphitfläche mit Körnung und dem
-   * Sunrise-Glühen unten rechts; Zeichen hell, Maßstriche Sunrise. Feste Werte, damit der dunkle Modus die Bühne nicht umkehrt.
+   * Bühne (Nutzer 26.11.2026, Referenz Morrow-Mappe; Marke „Farbfeld“ 01.12.2026): in beiden Farbmodi ein dunkles Farbfeld
+   * mit Körnung – Salbei oben links, Blau unten rechts (`--glow`, ui.css) wie die Farbfelder der Website, kein Orange mehr;
+   * Zeichen hell, Maßstriche Salbei. Feste Werte, damit der dunkle Modus die Bühne nicht umkehrt.
    */
   .buehne {
     --buehne: #16191a;
@@ -184,7 +200,7 @@
     --buehne-zeichen: #bfcdc9;
     --buehne-schrift: #f9fbfb;
     background-color: var(--buehne);
-    background-image: radial-gradient(75% 65% at 92% 112%, var(--sunrise-100) 0%, color-mix(in srgb, var(--sunrise-100) 55%, transparent) 26%, color-mix(in srgb, var(--sunrise-100) 16%, transparent) 50%, transparent 74%);
+    background-image: var(--glow);
     position: relative;
     isolation: isolate;
     min-height: 100vh;
@@ -214,6 +230,7 @@
   /* Zeichen links bündig mit dem Leitsatz (Zeichen beginnt 14/94 der Breite im Bild) */
   .konstruktion {
     --w: min(70%, 560px);
+    overflow: visible;
     position: absolute;
     z-index: 0;
     top: 9%;
@@ -227,7 +244,7 @@
   }
   /* Maßstriche zart (Nutzer 26.11.: deutlich blasser und dünner) */
   .konstruktion .mass-linie {
-    stroke: var(--sunrise-100);
+    stroke: var(--buehne-zeichen);
     stroke-width: 0.1;
     stroke-opacity: 0.3;
   }
@@ -236,7 +253,7 @@
     stroke-opacity: 0.2;
   }
   .konstruktion .mass {
-    fill: var(--sunrise-100);
+    fill: var(--buehne-zeichen);
     fill-opacity: 0.5;
     font: 2.4px var(--font-family-mono);
   }

@@ -90,6 +90,18 @@ const HEX = {
   night: '#1A1E20',
   nightInk100: '#E6E8E8',
   nightInk75: '#9A9FA1',
+  sage100: '#DDE6E3',
+  sage200: '#CAD6D2',
+  sage600: '#6B807A',
+  sage800: '#3C4D49',
+  sage900: '#25312F',
+  blue800: '#1F4A8C',
+  blue900: '#16305A',
+  ink: '#131919',
+  akzent100: '#EEF39A',
+  akzent50: '#F4F7BC',
+  akzent10: '#FAFBE4',
+  fehler: '#B42318',
 } as const;
 export type PalKey = keyof typeof HEX;
 export const PAL: Readonly<Record<PalKey, string>> = HEX;
@@ -184,6 +196,18 @@ export const PALN: Readonly<Record<PalKey, number>> = {
   night: 0x1a1e20,
   nightInk100: 0xe6e8e8,
   nightInk75: 0x9a9fa1,
+  sage100: 0xdde6e3,
+  sage200: 0xcad6d2,
+  sage600: 0x6b807a,
+  sage800: 0x3c4d49,
+  sage900: 0x25312f,
+  blue800: 0x1f4a8c,
+  blue900: 0x16305a,
+  ink: 0x131919,
+  akzent100: 0xeef39a,
+  akzent50: 0xf4f7bc,
+  akzent10: 0xfafbe4,
+  fehler: 0xb42318,
 };
 /** Markenfarben im dunklen Modus (aus tokens.json `dark`); nicht überschriebene Farben wie hell */
 export const PAL_DARK: Readonly<Record<PalKey, string>> = {
@@ -221,6 +245,9 @@ export const PAL_DARK: Readonly<Record<PalKey, string>> = {
   network: '#8F9EE0',
   networkSoft: '#262C4A',
   networkMinor: '#3C4570',
+  akzent50: '#4A4E25',
+  akzent10: '#24261A',
+  fehler: '#F97066',
 };
 /** Palettenfarbe mit Deckkraft als rgba()-Zeichenkette (Canvas, Mapbox, SVG) */
 export function palA(key: PalKey, alpha: number): string {

@@ -215,7 +215,7 @@
     margin: 0;
   }
   .err {
-    color: var(--sunrise-100);
+    color: var(--fehler);
   }
   @media (max-width: 640px) {
     dl {

@@ -269,6 +269,6 @@
     margin-top: 8px;
   }
   .err {
-    color: var(--sunrise-100);
+    color: var(--fehler);
   }
 </style>

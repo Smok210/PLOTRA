@@ -54,7 +54,7 @@
       <SelectionActions /><span class="grow"></span>
       {#if ws.selected && !ws.readOnly}
         <!-- Assistent zu dieser Auswahl fragen (Dok. 88 §14): öffnet den Chat mit dem Objekt als Bezug -->
-        <IconButton size="small" icon="bot" label={t('Ask the assistant')} description={t('About {name}', { name: objectLabel(ws.selected) })} placement="bottom" onclick={askAbout} />
+        <IconButton size="small" icon="plotra" label={t('Ask the assistant')} description={t('About {name}', { name: objectLabel(ws.selected) })} placement="bottom" onclick={askAbout} />
       {/if}
       <IconButton size="small" icon="x" label={t('Deselect')} description="Esc" onclick={onClear} />
     </div>

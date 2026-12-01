@@ -163,7 +163,7 @@
   }
   .err {
     margin: 0;
-    color: var(--ui-danger, var(--sunrise-100));
+    color: var(--fehler);
     font-size: 13px;
   }
   .wrap {

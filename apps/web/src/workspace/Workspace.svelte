@@ -678,7 +678,7 @@
              Schritten; verschwindet, solange der Assistent offen ist -->
         {#if !floatingOpen && !docked && !ws.readOnly}
           <button class="agent-fab" use:clearOfDock class:phone class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
-            <span class="agent-spark"><Icon name="chat" size={18} /></span>
+            <span class="agent-spark"><Icon name="plotra" size={18} /></span>
             {#if !phone}<span class="fab-label">{t('AI assistant')}</span><kbd>6</kbd>{/if}
           </button>
         {/if}
@@ -853,8 +853,8 @@
   .panel-reopen :global(svg) {
     color: var(--tinte-2);
   }
-  /* KI-Assistent (Nutzer 27.11.2026: hell und ruhig): weiße Leiste wie die übrigen Schwebeleisten, Haarlinie und weicher
-     Schatten; abgehoben nur über das Symbol in Orange */
+  /* KI-Assistent (Nutzer 27.11.2026: hell und ruhig; Marke „Farbfeld“ 01.12.): weiße Leiste wie die übrigen Schwebeleisten,
+     nur Haarlinie, kein Schatten; abgehoben über das Symbol auf hellem Salbei-Blau statt Orange */
   .agent-fab {
     position: absolute;
     /* Lage setzt clearOfDock; vorher (ohne Messung) mittig */
@@ -873,9 +873,7 @@
     font-weight: 600;
     font-family: inherit;
     background: var(--white);
-    box-shadow:
-      var(--ui-float-shadow),
-      0 6px 18px color-mix(in srgb, var(--shadow-ink) 10%, transparent);
+    box-shadow: var(--ui-float-shadow);
     cursor: pointer;
     transition:
       box-shadow 180ms var(--kurve),
@@ -883,9 +881,7 @@
   }
   .agent-fab:hover {
     transform: translateY(-1px);
-    box-shadow:
-      0 0 0 1px var(--orange-300),
-      0 10px 24px color-mix(in srgb, var(--shadow-ink) 14%, transparent);
+    box-shadow: 0 0 0 1px var(--fog-100);
   }
   .agent-fab:focus-visible {
     outline: 2px solid var(--graphite-100);
@@ -897,8 +893,8 @@
     display: grid;
     place-items: center;
     border-radius: var(--ui-r);
-    background: color-mix(in srgb, var(--orange-400) 14%, transparent);
-    color: var(--orange-400);
+    background: color-mix(in srgb, var(--site-select) 12%, var(--sage-100));
+    color: var(--site-select);
   }
   .agent-fab kbd {
     font: 10px var(--font-family-mono);

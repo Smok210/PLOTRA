@@ -63,10 +63,10 @@ img {
   display: block;
 }
 
-/* Titel (Redesign 25.11.2026): Geist 500, eng gesetzt, nie fett */
-h1 { font-size: var(--fs-3xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.035em; color: var(--grey-700); }
-h2 { font-size: var(--fs-2xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.03em; color: var(--grey-700); }
-h3 { font-size: var(--fs-xl); font-weight: 500; line-height: var(--lh-snug); letter-spacing: -0.02em; color: var(--grey-700); }
+/* Titel (Redesign 25.11.2026; Schrift seit 01.12.2026 Funnel Display wie die Website): 500, eng gesetzt, nie fett */
+h1 { font-family: var(--font-family-display); font-size: var(--fs-3xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.025em; color: var(--grey-700); }
+h2 { font-family: var(--font-family-display); font-size: var(--fs-2xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.02em; color: var(--grey-700); }
+h3 { font-family: var(--font-family-display); font-size: var(--fs-xl); font-weight: 500; line-height: var(--lh-snug); letter-spacing: -0.015em; color: var(--grey-700); }
 h4 { font-size: var(--fs-lg); font-weight: 500; line-height: var(--lh-tight); color: var(--grey-700); }
 h5 { font-size: var(--fs-md); font-weight: 500; line-height: var(--lh-snug); color: var(--grey-700); }
 h6 { font-size: var(--fs-h6); font-weight: 600; line-height: var(--lh-snug); color: var(--grey-700); }

@@ -90,5 +90,17 @@ export const MARKE = {
   night: '#1A1E20',
   nightInk100: '#E6E8E8',
   nightInk75: '#9A9FA1',
+  sage100: '#DDE6E3',
+  sage200: '#CAD6D2',
+  sage600: '#6B807A',
+  sage800: '#3C4D49',
+  sage900: '#25312F',
+  blue800: '#1F4A8C',
+  blue900: '#16305A',
+  ink: '#131919',
+  akzent100: '#EEF39A',
+  akzent50: '#F4F7BC',
+  akzent10: '#FAFBE4',
+  fehler: '#B42318',
 } as const;
 export type MarkenFarbe = keyof typeof MARKE;

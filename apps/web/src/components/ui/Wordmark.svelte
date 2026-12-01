@@ -1,9 +1,9 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import { theme } from '../../lib/stores/theme.svelte';
-  // PLOTRA: Logo D (P als Flurstück mit Grenzpunkten) mit dem angepassten DM-Sans-Schriftzug, wie auf plotra.ai.
-  // hell = weiße Fassung für dunkelgrünen Grund (Anmeldeseiten, Kopfleiste).
-  // zeichen = nur das Zeichen in Graphit (Redesign 25.11.2026), 28-px-Fläche mit Hover in Frost.
+  import Mark from './Mark.svelte';
+  // PLOTRA (Marke „Farbfeld“, 01.12.2026, wie der Website-Kopf): Zeichen (vier Baufeld-Ecken als Achskreuz) und Schriftzug
+  // „PLOTRA“ in Funnel Display 500. Beides in currentColor: hell/dunkel folgt der Textfarbe.
+  // hell = weiße Fassung für dunklen Grund. zeichen = nur das Zeichen, 28-px-Fläche mit Hover in Frost.
   interface Props {
     href?: string;
     size?: 'sm' | 'md' | 'lg';
@@ -12,17 +12,16 @@
     zeichen?: boolean;
   }
   let { href = '/', size = 'md', pro = false, hell = false, zeichen = false }: Props = $props();
-  // dunkler Modus (Farbkonzept B): immer die weiße Fassung
-  const weiss = $derived(hell || theme.dark);
-  const src = $derived(zeichen ? (theme.dark ? '/plotra_symbol_weiss.svg' : '/plotra_symbol.svg') : weiss ? '/plotra_logo_weiss.svg' : '/plotra_logo.svg');
 </script>
 
+{#snippet inhalt()}<Mark size="1.2em" /><b class="wort">PLOTRA</b>{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
+
 {#if zeichen}
-  <a href={href || '/'} class="marke" aria-label={t('PLOTRA – home')}><img {src} alt="PLOTRA" /></a>
+  <a href={href || '/'} class="marke" aria-label={t('PLOTRA – home')}><Mark size={20} /></a>
 {:else if href}
-  <a {href} class="wordmark {size}" aria-label={t('PLOTRA – home')}><img {src} alt="PLOTRA" class="logo" />{#if pro}<span class="pro">Pro</span>{/if}</a>
+  <a {href} class="wordmark {size}" class:hell aria-label={t('PLOTRA – home')}>{@render inhalt()}</a>
 {:else}
-  <span class="wordmark {size}"><img {src} alt="PLOTRA" class="logo" />{#if pro}<span class="pro">Pro</span>{/if}</span>
+  <span class="wordmark {size}" class:hell role="img" aria-label="PLOTRA">{@render inhalt()}</span>
 {/if}
 
 <style>
@@ -33,36 +32,33 @@
     height: 28px;
     border-radius: var(--r-knopf-s);
     flex: none;
+    color: var(--ink, var(--graphite-100));
     transition: background-color var(--ui-fast) var(--kurve);
   }
   .marke:hover {
     background: var(--frost);
   }
-  .marke img {
-    width: 18px;
-    height: 18px;
-  }
   .marke:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  /* Höhe des Logos = 0,8 × Schriftgröße; Seitenverhältnis 5424 : 650 (Zeichen + Wortmarke, Redesign 25.11.2026) */
-  .logo {
-    height: 0.8em;
-    width: auto;
-    display: block;
+  /* Schriftzug wie der Website-Kopf (Funnel Display 500, leicht gesperrt); Zeichen 1,2 em, Abstand 0,55 em */
+  .wort {
+    font-family: var(--font-family-display);
+    font-weight: 500;
+    letter-spacing: 0.03em;
   }
   .wordmark {
-    font-family: var(--font);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    color: var(--grey-700);
+    color: var(--ink, var(--graphite-100));
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.5em;
+    gap: 0.55em;
     white-space: nowrap;
     line-height: 1;
+  }
+  .wordmark.hell {
+    color: #fff;
   }
   .sm {
     font-size: 1.1rem;
