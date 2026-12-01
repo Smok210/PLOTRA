@@ -302,7 +302,7 @@
     background: var(--sunrise-50, var(--sunrise-100));
   }
   .status i.bad {
-    background: var(--sunrise-100);
+    background: var(--fehler);
   }
   dl {
     display: grid;
@@ -338,7 +338,7 @@
     background: var(--tinte);
   }
   .bar.voll i {
-    background: var(--sunrise-100);
+    background: var(--fehler);
   }
   .head {
     display: flex;
@@ -380,10 +380,10 @@
     font-size: 12px;
   }
   .warnTxt {
-    color: var(--sunrise-100);
+    color: var(--graphite-100);
     font-weight: 600;
   }
   .err {
-    color: var(--sunrise-100);
+    color: var(--fehler);
   }
 </style>

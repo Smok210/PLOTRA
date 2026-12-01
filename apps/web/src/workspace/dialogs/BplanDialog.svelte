@@ -436,7 +436,7 @@
       {/if}
       {#if !ro && files.length}
         <div class="read">
-          <Button size="small" variant="secondary" icon="bot" loading={reading} disabled={reading || uploading} onclick={readPlan}>{t('Read provisions from the plan')}</Button>
+          <Button size="small" variant="secondary" icon="plotra" loading={reading} disabled={reading || uploading} onclick={readPlan}>{t('Read provisions from the plan')}</Button>
           <span class="note">{reading ? t('Claude is reading the plan – this can take a minute or two.') : t('The documents are sent to Claude (Anthropic) for this. You check every value.')}</span>
         </div>
       {/if}
@@ -920,7 +920,7 @@
     color: var(--auf-zustand);
   }
   .chip.err {
-    border-color: var(--ui-danger, var(--sunrise-100));
+    border-color: var(--ui-danger);
   }
   .chip.add {
     border-style: dashed;

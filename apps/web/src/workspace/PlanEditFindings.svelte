@@ -181,7 +181,7 @@
     transform: translateY(-1px);
   }
   .dot.err {
-    background: var(--ui-danger, var(--sunrise-100));
+    background: var(--ui-danger);
   }
   .ref {
     margin-left: 4px;

@@ -253,7 +253,7 @@
     margin: 0;
   }
   .err {
-    color: var(--sunrise-100);
+    color: var(--fehler);
     font-size: 13px;
     margin: 8px 0 0;
   }

@@ -528,7 +528,7 @@
   ondrop={onDrop}
 >
   <header class="head">
-    <Icon name="chat" size={18} />
+    <Icon name="plotra" size={18} />
     <h2>{t('AI assistant')}</h2>
     <Badge>Beta</Badge>
     <span class="spacer"></span>

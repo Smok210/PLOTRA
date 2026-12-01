@@ -820,6 +820,126 @@
             "cssVar": "--night-ink-75"
           }
         }
+      },
+      "sage100": {
+        "$value": "#DDE6E3",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-100"
+          }
+        }
+      },
+      "sage200": {
+        "$value": "#CAD6D2",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-200"
+          }
+        }
+      },
+      "sage600": {
+        "$value": "#6B807A",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-600"
+          }
+        }
+      },
+      "sage800": {
+        "$value": "#3C4D49",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-800"
+          }
+        }
+      },
+      "sage900": {
+        "$value": "#25312F",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--sage-900"
+          }
+        }
+      },
+      "blue800": {
+        "$value": "#1F4A8C",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-800"
+          }
+        }
+      },
+      "blue900": {
+        "$value": "#16305A",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--blue-900"
+          }
+        }
+      },
+      "ink": {
+        "$value": "#131919",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Salbei-/Blau-Stufen und Tinte der Website; Salbei 100 % = fog100, Blau = siteSelect/apt4/apt5",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--ink-brand"
+          }
+        }
+      },
+      "akzent100": {
+        "$value": "#EEF39A",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Akzent Gelb der Website (Kopfknopf, Auswahlmarke); in der App Hinweis/Verstoß statt Sunrise",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--akzent-100"
+          }
+        }
+      },
+      "akzent50": {
+        "$value": "#F4F7BC",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Akzent Gelb der Website (Kopfknopf, Auswahlmarke); in der App Hinweis/Verstoß statt Sunrise",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--akzent-50"
+          }
+        }
+      },
+      "akzent10": {
+        "$value": "#FAFBE4",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Akzent Gelb der Website (Kopfknopf, Auswahlmarke); in der App Hinweis/Verstoß statt Sunrise",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--akzent-10"
+          }
+        }
+      },
+      "fehler": {
+        "$value": "#B42318",
+        "$type": "color",
+        "$description": "Marke 2026-12: echtes Rot nur für Fehler (statt Sunrise); App --error-color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fehler"
+          }
+        }
       }
     }
   },
@@ -857,6 +977,9 @@
     "color.brand.reachFill": "#5FA3A6",
     "color.brand.network": "#8F9EE0",
     "color.brand.networkSoft": "#262C4A",
-    "color.brand.networkMinor": "#3C4570"
+    "color.brand.networkMinor": "#3C4570",
+    "color.brand.akzent50": "#4A4E25",
+    "color.brand.akzent10": "#24261A",
+    "color.brand.fehler": "#F97066"
   }
 }
