@@ -167,10 +167,21 @@
 
   // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step) –
   // nur wenn noch keine eigene Einfärbung gewählt ist; eine Wahl des Nutzers wird nicht überschrieben (Dok. 74 §8)
+  // Beim Verlassen der Grundrisse wieder die vorherige Ansicht, falls die Wohnungsfarben nur automatisch gesetzt waren und der
+  // Nutzer sie dort nicht geändert hat (Nutzer 01.12.2026: zurück zu Baukörper war immer die Wohnungsgrößen-Ansicht aktiv)
   let lastStep = ws.step;
+  let autoUnitColor = false;
   $effect(() => {
     const st = ws.step;
-    if (st === 'plans' && lastStep !== 'plans' && ws.colorBy === 'none') ws.colorBy = 'unit';
+    untrack(() => {
+      if (st === 'plans' && lastStep !== 'plans' && ws.colorBy === 'none') {
+        ws.colorBy = 'unit';
+        autoUnitColor = true;
+      } else if (st !== 'plans' && lastStep === 'plans') {
+        if (autoUnitColor && ws.colorBy === 'unit') ws.colorBy = 'none';
+        autoUnitColor = false;
+      }
+    });
     lastStep = st;
   });
 

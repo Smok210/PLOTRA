@@ -137,6 +137,10 @@ export class GoogleTiles {
     tiles.addEventListener('tiles-load-end', () => this.onChange());
     // a tile shown or hidden starts a fade → keep rendering until it is done
     tiles.addEventListener('tile-visibility-change', () => (this.busyUntil = performance.now() + FADE_MS));
+    // Die Bibliothek meldet selbst, wann ein neues Bild nötig ist (Fade-Beginn, jeder Fade-Schritt, Fade-Ende). Ohne das blieb
+    // das letzte Bild beim Einschalten mitten im Einblenden stehen: Kacheln geladen, aber unsichtbar bis zur nächsten
+    // Kamerabewegung bzw. bis 3D → 2D → 3D (Nutzer 01.12.2026)
+    tiles.addEventListener('needs-render', () => (this.busyUntil = Math.max(this.busyUntil, performance.now() + 50)));
     tiles.addEventListener('load-error', (e: { error?: Error; url?: string | URL }) => {
       const m = e?.error?.message ?? '';
       // Cesium ion: Token ungültig, abgelaufen oder ohne Zugriff auf das Asset
