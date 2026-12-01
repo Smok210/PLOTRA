@@ -1,7 +1,7 @@
 // Three.js-Szene des Arbeitsbereichs. Koordinaten: lokal (x Ost, y Nord, z oben) → three (x, z, −y).
 import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
-import { GoogleTiles, type ClipAreas } from './googleTiles';
+import { GoogleTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
 import { baseHeight, drape, type HeightFn } from './relief';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -2840,10 +2840,10 @@ export class SceneView {
   // ---------------- Google Photorealistic 3D Tiles ----------------
   private google: GoogleTiles | null = null;
   /** switch the Google 3D tiles on/off; while on, the base map ground and the context buildings are hidden */
-  setGoogleTiles(on: boolean, key: string, ref: [number, number] | null, onNote: (s: string) => void) {
-    if (on && !this.google && key && ref) {
+  setGoogleTiles(on: boolean, source: PhotorealSource | null, ref: [number, number] | null, onNote: (s: string) => void) {
+    if (on && !this.google && source && ref) {
       const g = new GoogleTiles(
-        key,
+        source,
         ref,
         () => {
           this.dirty = true;

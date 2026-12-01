@@ -32,7 +32,9 @@ Vite liest die Umgebung aus der `.env.local` im Repo-Root (`envDir: '../..'`). S
 | `VITE_API_URL` | nein | Basis-URL des API (Default `/api`) |
 | `VITE_EXPORT_GATE` | nein | `plan` (Default: Exporte im Free-Tarif gesperrt) oder `off` |
 | `VITE_MAPBOX_TERRAIN_STYLE` | nein | eigener Mapbox-Studio-Stil für die Bodentextur (Vorlage `mapbox/plotra-terrain.style.json` im Repo-Root); leer → eingebauter Stil |
-| `VITE_GOOGLE_MAPS_API_KEY` | nein | Google Photorealistic 3D Tiles; leer → Option ausgeblendet |
+| `VITE_CESIUM_ION_TOKEN` | nein | Google Photorealistic 3D Tiles über Cesium ion (hat Vorrang; funktioniert auch für Projekte mit Rechnungsadresse im EWR). Token in Cesium ion auf die eigenen Domains beschränken |
+| `VITE_CESIUM_ION_ASSET_ID` | nein | Cesium-ion-Asset der 3D-Kacheln; Default `2275207` (Google Photorealistic 3D Tiles) |
+| `VITE_GOOGLE_MAPS_API_KEY` | nein | Google Photorealistic 3D Tiles direkt über die Map Tiles API (für EWR-Projekte gesperrt, 403); nur ohne Cesium-Token genutzt. Beide leer → Option ausgeblendet |
 | `PLOTRA_API_TARGET` | nein | Ziel des Dev-Proxys (Default `http://localhost:8787`) |
 
 ## Skripte

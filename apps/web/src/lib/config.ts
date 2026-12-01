@@ -1,8 +1,22 @@
 // Laufzeit-Konfiguration (Vite-Env). Mapbox-Token NIE hart codieren.
+import type { PhotorealSource } from './scene/googleTiles';
 export const APP_VERSION = '0.1.0';
 export const MAPBOX_TOKEN = (import.meta.env.VITE_MAPBOX_TOKEN as string | undefined) ?? '';
-/** own Google Maps Platform key for the Map Tiles API (Photorealistic 3D Tiles); empty = option hidden */
+/** own Google Maps Platform key for the Map Tiles API (Photorealistic 3D Tiles) */
 export const GOOGLE_MAPS_KEY = (import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined) ?? '';
+/** Cesium ion token: loads Google's photorealistic tiles via Cesium ion (works for projects billed in the EEA) */
+export const CESIUM_ION_TOKEN = (import.meta.env.VITE_CESIUM_ION_TOKEN as string | undefined) ?? '';
+/** Cesium ion asset for the photorealistic tiles; default 2275207 = Google Photorealistic 3D Tiles */
+export const CESIUM_ION_ASSET_ID = Number(import.meta.env.VITE_CESIUM_ION_ASSET_ID ?? '') || 2275207;
+/**
+ * Quelle der fotorealistischen 3D-Kacheln: Cesium ion hat Vorrang – Googles Map Tiles API sperrt 3D-Kacheln für Projekte
+ * mit Rechnungsadresse im EWR (403). null = Option ausgeblendet.
+ */
+export const PHOTOREAL_SOURCE: PhotorealSource | null = CESIUM_ION_TOKEN
+  ? { kind: 'cesium', token: CESIUM_ION_TOKEN, assetId: CESIUM_ION_ASSET_ID }
+  : GOOGLE_MAPS_KEY
+    ? { kind: 'google', key: GOOGLE_MAPS_KEY }
+    : null;
 
 /**
  * Export-Sperre für den Free-Tarif (rein clientseitig, „Export is a Pro feature“).
