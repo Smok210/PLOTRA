@@ -2109,7 +2109,12 @@ function solitaireZone(c: {
         ...(c.global.blockPlanConfig.hochhausWegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as RegenerateBuildingRequest);
       const bs = r.plotraObjects.filter((o): o is Building => o.type === 'building');
       // Vieleck: Fächerteilung um den Mittelkern (Gebäude bleibt 'basic' mit fan); sonst nur ganz geteilte Gebäude
-      const planned = (b: Building) => b.detailing.type === 'detailed' || (comp.kind === 'vieleck' && b.detailing.type === 'basic' && !!(b.detailing as { fan?: unknown }).fan);
+      // (Nutzer 30.11.2026: nur Windmühle bzw. Kreuz mit vier Wohnungen – nur sie haben Grundrisse)
+      const fourFan = (b: Building) => {
+        const fan = (b.detailing as { fan?: { layout?: string; units: unknown[] } }).fan;
+        return !!fan && (fan.layout === 'pinwheel' || fan.layout === 'cross');
+      };
+      const planned = (b: Building) => b.detailing.type === 'detailed' || (comp.kind === 'vieleck' && b.detailing.type === 'basic' && fourFan(b));
       return r.success && bs.length && bs.every(planned) ? bs : null;
     } catch {
       return null;
@@ -2877,7 +2882,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     }
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
-      const fan = fanDivision(fpIn.polygon, mixIn, basicFl);
+      // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
+      const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
       if (fan) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = decomposePolygon(fpIn.polygon);

@@ -1,3 +1,4 @@
+import { fanDivision } from '../src/fan.js';
 import { describe, expect, it } from 'vitest';
 import { freeIntervals, protectedRadius, referenceDirections, solitaireCompositions } from '../src/solitaer.js';
 import { insetPolygon, pointInPolygon, polygonArea } from '../src/geometry.js';
@@ -199,6 +200,17 @@ describe('Solitär im Generator (generateOnParcel)', () => {
     expect(vs.length).toBeGreaterThan(0);
     for (const v of vs) if (v.footprint.type === 'polygon') {
       for (const [dx, dy] of [[0, 0], [6.4, 0], [-6.4, 0], [0, 6.4], [0, -6.4]]) expect(pointInPolygon({ x: 40 + dx, y: 30 + dy }, v.footprint.polygon)).toBe(false);
+    }
+  });
+
+  it('Vieleck nur in Größen mit vier Wohnungen je Geschoss (Kreuz/Windmühle mit Grundrissen, Nutzer 30.11.2026)', () => {
+    const vs = solitaireCompositions({ ...base, target: 6000, lo: 3, hi: 8 }).filter((c) => c.kind === 'vieleck');
+    expect(vs.length).toBeGreaterThan(0);
+    for (const v of vs) {
+      expect(v.area).toBeLessThan(620);
+      if (v.footprint.type !== 'polygon') continue;
+      const f = fanDivision(v.footprint.polygon, [{ name: '1-bed', percentage: 40 }, { name: '2-bed', percentage: 40 }, { name: '3-bed', percentage: 20 }], undefined, { preferFour: true });
+      expect(f && f.units.length === 4 && (f.layout === 'cross' || f.layout === 'pinwheel')).toBe(true);
     }
   });
 });

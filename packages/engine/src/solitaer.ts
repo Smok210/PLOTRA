@@ -458,7 +458,10 @@ export function solitaireCompositions(inp: SolitaireInput): SolitaireComposition
   return res;
 }
 
-/** Inkreisdurchmesser der Vieleck-Solitäre (m): ab 18 m bekommt jedes eine Fächerteilung (3–6 Wohnungen je Geschoss, fan.ts) */
+/**
+ * Inkreisdurchmesser der Vieleck-Solitäre (m). Gesetzt werden nur Größen, die vier Wohnungen je Geschoss tragen (Windmühle bzw. Kreuz,
+ * mit Detailgrundrissen; Nutzer 30.11.2026: Fächer mit 5–6 Wohnungen haben keine Grundrisse) – die Fläche kommt dann über die Geschosse
+ */
 const POLY_DIAMETERS = [18, 21, 24, 27, 30];
 /** Eckenzahlen: Fünf-, Sechs-, Achteck und Zwölfeck als Näherung des Rundbaus */
 const POLY_CORNERS = [5, 6, 8, 12];
@@ -496,13 +499,14 @@ function polygonSolitaires(inp: SolitaireInput, dirs: Dir[]): (Omit<SolitaireCom
     const k = `${dia}|${n}`;
     if (!memo.has(k)) {
       const R = dia / 2 / Math.cos(Math.PI / n);
-      const f = fanDivision(Array.from({ length: n }, (_, j) => ({ x: R * Math.cos((2 * Math.PI * j) / n), y: R * Math.sin((2 * Math.PI * j) / n) })), [{ name: '2-bed', percentage: 50 }, { name: '3-bed', percentage: 50 }]);
+      const f = fanDivision(Array.from({ length: n }, (_, j) => ({ x: R * Math.cos((2 * Math.PI * j) / n), y: R * Math.sin((2 * Math.PI * j) / n) })), [{ name: '2-bed', percentage: 50 }, { name: '3-bed', percentage: 50 }], undefined, { preferFour: true });
       memo.set(k, !!f && f.units.length === 4 && (f.layout === 'pinwheel' || f.layout === 'cross'));
     }
     return memo.get(k)!;
   };
   for (const dia of POLY_DIAMETERS) {
     for (const n of POLY_CORNERS) {
+      if (!fan4(dia, n)) continue;
       // Umkreisradius: das ganze Vieleck liegt im freien Kreis um den Mittelpunkt
       const R = dia / 2 / Math.cos(Math.PI / n);
       const spots = pts.filter((p) => p.free >= R).slice(0, 3);
@@ -512,7 +516,7 @@ function polygonSolitaires(inp: SolitaireInput, dirs: Dir[]): (Omit<SolitaireCom
           const a0 = (d.deg - 90 - 180 / n) * DEG;
           const polygon = ensureCCW(Array.from({ length: n }, (_, k) => ({ x: c.x + R * Math.cos(a0 + (2 * Math.PI * k) / n), y: c.y + R * Math.sin(a0 + (2 * Math.PI * k) / n) })));
           if (!isCompactOutline(polygon)) continue;
-          out.push({ kind: 'vieleck', corners: n, fan4: fan4(dia, n), footprint: { type: 'polygon', polygon }, bars: [polygon], area: polygonArea(polygon), dirs: [d.deg, d.deg], sources: [d.source, d.source], w: d.weight });
+          out.push({ kind: 'vieleck', corners: n, fan4: true, footprint: { type: 'polygon', polygon }, bars: [polygon], area: polygonArea(polygon), dirs: [d.deg, d.deg], sources: [d.source, d.source], w: d.weight });
         }
       }
     }
