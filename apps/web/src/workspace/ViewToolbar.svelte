@@ -455,6 +455,25 @@
       {planStep ? (plan.sheet ? '2D' : '3D') : ws.viewMode === '3d' ? '3D' : '2D'}
     </button>
   </div>
+  {#if !(planStep && plan.sheet)}
+    <!-- Fassade gut sichtbar ein- und ausschalten (Nutzer 01.12.2026): eigener Schalter neben 3D/2D statt nur im Menü „Prüfen“.
+         Einfache Gebäude bleiben immer weiß mit Wohnungsteilung. -->
+    <div class="group hk-float">
+      <button
+        type="button"
+        class="facade-switch"
+        class:on={ws.showFacade}
+        aria-pressed={ws.showFacade}
+        disabled={early}
+        use:tooltip={{ text: ws.showFacade ? t('Hide facade') : t('Show facade'), description: early ? t('Available from the Massing step') : ws.viewMode !== '3d' ? t('Visible in the 3D view.') : t('Windows, materials and roofs of the detailed buildings; simple buildings stay white.'), placement: 'top' }}
+        onclick={() => { ws.setShowFacade(!ws.showFacade); if (ws.showFacade && ws.viewMode !== '3d' && !planStep) ws.viewMode = '3d'; }}
+      >
+        <Icon name="facade" size={16} />
+        <span>{t('Facade')}</span>
+        <span class="state" aria-hidden="true">{ws.showFacade ? t('On') : t('Off')}</span>
+      </button>
+    </div>
+  {/if}
   <button class="compass" aria-label={t('Turn north up')} use:tooltip={{ text: t('Turn north up'), description: t('Double-click: home view (H)'), placement: 'top' }} onclick={() => ws.view?.northUp()} ondblclick={() => ws.view?.resetView()}>
     <span class="dial" style:transform="rotate({ws.compassDeg}deg)">
       <span class="north">N</span>
@@ -682,6 +701,38 @@
   }
   .text-btn:hover {
     background: var(--hover);
+  }
+  /* Fassadenschalter: Beschriftung + Zustand, an = Zustandsfläche (Petrol 10) mit Zustandsschrift */
+  .facade-switch {
+    height: 32px;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px 0 8px;
+    border-radius: var(--r-knopf);
+    font: 500 12.5px/1 var(--font-family-sans);
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+  }
+  .facade-switch:hover:not(:disabled) {
+    background: var(--hover);
+  }
+  .facade-switch .state {
+    min-width: 2.2em;
+    padding: 3px 5px;
+    border-radius: var(--r-marke);
+    background: var(--segment);
+    color: var(--tinte-2);
+    font-size: 11px;
+    text-align: center;
+  }
+  .facade-switch.on .state {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+  }
+  .facade-switch:disabled {
+    opacity: 0.45;
+    cursor: default;
   }
   /* Zifferblatt: der einzige Kreis der Leiste, auf Leistenhöhe */
   .compass {

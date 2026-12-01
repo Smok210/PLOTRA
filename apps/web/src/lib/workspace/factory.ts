@@ -158,7 +158,7 @@ export function objectLabel(o: PlotraObject): string {
     default: {
       // trimmed name if present, otherwise the type label
       const n = String((o.properties as Record<string, unknown>)?.name ?? '').trim();
-      return n || (o.type === 'imageOverlay' ? t('Image overlay') : o.type === 'cadOverlay' ? t('Drawing') : o.type);
+      return n || (o.type === 'imageOverlay' ? t('Image overlay') : o.type === 'cadOverlay' ? t('Drawing') : o.type === 'modelOverlay' ? t('3D model') : o.type);
     }
   }
 }

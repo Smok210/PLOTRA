@@ -34,7 +34,8 @@
   import { tooltip } from '../../lib/actions/tooltip';
   import { notify } from '../../lib/stores/ui';
   import Toggle from '../../components/ui/Toggle.svelte';
-  import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
+  import type { Alignment, BuildingDetail, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
+  import { buildingDetailOf } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof, roofFlippable } from '../../lib/scene/roofs';
   import { roofOptions } from '../../lib/scene/roofOptions';
   import { ATTIC_MIN_CLEAR, atticOn, atticWinOf, buildingAttic } from '../../lib/scene/attic';
@@ -45,6 +46,8 @@
   const ws = getWorkspace();
 
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
+  /** Darstellung (Nutzer 01.12.2026); Gebäude ohne Angabe (generiert, ältere Projekte) folgen dem Fassadenschalter = „detailliert“ */
+  const detail = $derived<BuildingDetail>(buildingDetailOf(building) ?? 'detailliert');
   const blocks = $derived(det?.blocks ?? []);
   /** angewählter Hausabschnitt (null = alle Abschnitte); bei nur einem Abschnitt ist das Gebäude der Abschnitt */
   const section = $derived(sectionFocus.of(building.id, blocks.length));
@@ -582,6 +585,27 @@
     </div>
   {/if}
 
+  <!-- Darstellung (Nutzer 01.12.2026): einfach = weißer Baukörper mit Wohnungsteilung, detailliert = Fassade und Material -->
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Display')}
+        <span use:tooltip={{ text: t('Display'), description: t('Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+      {#if detail === 'detailliert'}<button type="button" class="detail-link" onclick={() => { ws.viewMode = '3d'; ws.facadeEditorOpen = true; }}>{t('Design facade')} …</button>{/if}
+    </div>
+    <SegmentedControl
+      label={t('Display')}
+      stretch
+      value={detail}
+      onchange={(v) => ws.setBuildingDetail(building.id, v as BuildingDetail)}
+      options={[
+        { value: 'einfach', label: t('Simple') },
+        { value: 'detailliert', label: t('Detailed') }
+      ]}
+    />
+  </div>
+
   <div class="field">
     <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof shapes the building in the scene and the sun simulation and counts for the setback areas (< 70°: one third of its height). It adds floor area only when the roof storey is used.') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
     <PictoPicker
@@ -790,6 +814,15 @@
 </div>
 
 <style>
+  .detail-link {
+    font-size: 12px;
+    color: var(--tinte-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .detail-link:hover {
+    color: var(--tinte);
+  }
   /* Website-Sprache (18.11.2026): Feldnamen Geist gedämpft, Werte Geist Mono Variable, Varianten gewählt mit Fliederhauch und
      violettem Innenring, Abschnitte mit Haarlinie, Textlinks Violett. */
   /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */

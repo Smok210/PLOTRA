@@ -1,0 +1,8 @@
+{
+ "New building": "Edificio nuevo",
+ "Detailed": "Detallado",
+ "Hide facade": "Ocultar fachada",
+ "Show facade": "Mostrar fachada",
+ "Windows, materials and roofs of the detailed buildings; simple buildings stay white.": "Ventanas, materiales y cubiertas de los edificios detallados; los edificios simples quedan en blanco.",
+ "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Simple: volumen blanco con la división de viviendas como línea fina. Detallado: fachada con ventanas y material; visible mientras la fachada está activada."
+}
