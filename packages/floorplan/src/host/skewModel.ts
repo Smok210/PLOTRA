@@ -1135,6 +1135,35 @@ function regenPoly(F: BendFrame, g: Geo, k: number): V2[] {
 const VORSATZ_MAX_M = 0.25;
 /** Pfeiler zwischen zwei Öffnungen einer Wand nach dem Rückdrehen (design.windowPier 0,36 m; kleinere Pfeiler des Plans bleiben) */
 const OPENING_PIER_M = 0.36;
+/** Richtung der längsten Kante der gezeichneten Möbelflächen (Polygone wie in der Prüfregel RECHTWINKLIG; Kreise ausgenommen) */
+function longestEdgeDir(prims: readonly FloorPlanDrawDTO[]): V2 | null {
+  let best: V2 | null = null;
+  let bl = 0.05;
+  for (const d of prims) {
+    if (d.k !== 'poly' || d.p.length < 3 || d.p.length >= 12) continue;
+    for (let i = 0; i < d.p.length; i++) {
+      const v = sub(d.p[(i + 1) % d.p.length]!, d.p[i]!);
+      if (len(v) > bl) {
+        bl = len(v);
+        best = unit(v);
+      }
+    }
+  }
+  return best;
+}
+
+/** Richtung parallel oder senkrecht zu einer Kante des Raums (≥ 0,5 m, wie die Prüfregel), Toleranz 1° */
+function alignsWithRoom(dir: V2, room: readonly V2[]): boolean {
+  const tol = Math.sin((1 * Math.PI) / 180);
+  for (let i = 0; i < room.length; i++) {
+    const e = sub(room[(i + 1) % room.length]!, room[i]!);
+    if (len(e) < 0.5) continue;
+    const u = unit(e);
+    if (Math.abs(cross(u, dir)) < tol || Math.abs(dot(u, dir)) < tol) return true;
+  }
+  return false;
+}
+
 /** Überlappung zweier Möbel, ab der sie als Kollision zählt (m²; Stühle stehen am Tisch auf Stoß) */
 const FURN_OVERLAP_M2 = 0.02;
 /** Abstand der Rückseite von der Wandfläche, bis zu dem ein Möbel an seiner Bezugswand steht (m) */
@@ -1752,6 +1781,27 @@ function build(F: BendFrame, vIn: FloorPlanVariantDTO, model: FloorPlanModelDTO,
       tf = (p) => add(rotV(sub(p, c), th), cN);
       const wn = fm?.refWallId ? wallNew.get(fm.refWallId) : undefined;
       if (wn) slideDir = rotV(wn.dirOld, th);
+    }
+    // Ausgleichsraum (Kanten beider Lagen, z. B. die Diele an der spitzen 84°-Ecke): Bezugswand bzw. Standort können zur anderen Lage
+    // gehören als die Wände, an denen das Möbel steht – es stand dann um Δ gegen jede Wand des Raums gedreht (Prüfregel RECHTWINKLIG,
+    // Stufe 4 verworfen, Rückfall auf den Übergang mit verzogenen Räumen). Dann die Lage, deren Drehung eine Raumkante trifft.
+    // (Gruppen aus zwei Teilen, z. B. m33 an der 84°-Ecke: die Mitte der Gruppe liegt in keinem Raum – dann der Raum eines Teils)
+    const kAt = k >= 0 ? k : prims.map((d) => roomPolyOld(centroidOf(d.p))).find((x) => x >= 0) ?? -1;
+    const roomAt = kAt >= 0 ? R(kAt) : null;
+    if (!rb && roomAt) {
+      const e0 = longestEdgeDir(prims);
+      const fits = (t: number): boolean => !!e0 && alignsWithRoom(rotV(e0, t), roomAt);
+      if (e0 && !fits(th)) {
+        const alt = (['A', 'B'] as const).map((L) => F.th(L)).find((t) => Math.abs(t - th) > 1e-9 && fits(t));
+        if (alt !== undefined) {
+          const t0 = th;
+          const tf0 = tf!;
+          const cN = tf0(c);
+          th = alt;
+          tf = (p) => add(rotV(sub(p, c), th), cN);
+          if (slideDir) slideDir = rotV(slideDir, th - t0);
+        }
+      }
     }
     jobs.push({ e, prims, fm, pts, c, k, room, tf: tf!, th, slideDir });
   }

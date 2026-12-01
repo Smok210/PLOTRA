@@ -7,7 +7,7 @@
  *   node scripts/corner-matrix.mjs [--name=cm] [--only=<Teilstring der Fall-ID>] [--shard=i/n]   (i = 0…n-1)
  *   node scripts/corner-matrix.mjs --summary=<name>   fasst out/cornerMatrix/<name>*.json (alle Shards) zusammen
  *   node scripts/corner-matrix.mjs --list             listet die Fälle
- * Ausgabe: packages/floorplan/out/cornerMatrix/<name>[.shardIofN].json
+ * Ausgabe: packages/floorplan/out/cornerMatrix/<name>[.shardIofN].json (CM_GEOM=<pfad>: Blockgeometrie je Eckabschnitt als <pfad>.<block>.json, z. B. für Testfälle)
  *
  * Eingaben der Engine: die Typologie wird über die Gebäudeformen gewählt (oShapedBuildings = Blockrand/perimeter,
  * lShapedBuildings, uShapedBuildings) und die Gebäudetiefe über oDepth/lDepth/uDepth (Standard 13 m). Ein Eingabefeld
@@ -243,6 +243,7 @@ function measureCorner(c, bIndex, raw, geom, blockIndex, depthM, shape, settings
     };
   }
   const t0 = performance.now();
+  if (process.env.CM_GEOM) fsDump.writeFileSync(`${process.env.CM_GEOM}.${blockIndex}.json`, JSON.stringify(geom));
   const g = blockToGenInputs(geom, settings);
   if (g.ok === false) {
     rec.adapter = { ok: false, reason: g.reason_de };
