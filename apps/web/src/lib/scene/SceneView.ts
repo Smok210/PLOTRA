@@ -4927,6 +4927,8 @@ export class SceneView {
     closed = false,
     opts: {
       zone?: boolean;
+      /** Parkplatz: Asphalt mit Stellplatzmarkierung schon beim Aufspannen (Nutzer 01.12.2026) */
+      parking?: boolean;
       closing?: boolean;
       finishing?: boolean;
       snapped?: boolean;
@@ -4958,7 +4960,8 @@ export class SceneView {
           this.overlay.add(m);
           this.overlay.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: COLORS.selectedHovered })));
         }
-      } else {
+      } else if (opts.parking) this.addParkingPreview(polygon);
+      else {
         const f = flatShape(polygon, 0.25);
         // zone preview uses the generative-zone fill (mint, #b8b8b8 @ 20 %); buildings the selection blue
         if (f)
@@ -5014,6 +5017,29 @@ export class SceneView {
       this.overlay.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS.guide, transparent: true, opacity: 0.6 })));
     }
     this.dirty = true;
+  }
+
+  /** Vorschau eines Parkplatzes beim Zeichnen: Asphalt und weiße Markierung mit den Vorgaben, die das neue Objekt bekommt */
+  private addParkingPreview(polygon: Point2[]) {
+    const f = flatShape(polygon, 0.25);
+    if (f) {
+      const m = new THREE.Mesh(f, new THREE.MeshBasicMaterial({ color: COLORS.asphalt, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+      m.renderOrder = 995;
+      this.overlay.add(m);
+    }
+    const l = parkingLayout(polygon, {});
+    const segs = [...l.markings, ...l.hatching];
+    if (!segs.length) return;
+    const pts: number[] = [];
+    for (const [a, b] of segs) pts.push(a.x, 0.29, -a.y, b.x, 0.29, -b.y);
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pts);
+    const mat = new LineMaterial({ color: PALN.white, linewidth: 1, transparent: true, opacity: 0.95, depthWrite: false });
+    mat.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+    const lines = new LineSegments2(g, mat);
+    lines.raycast = () => {};
+    lines.renderOrder = 996;
+    this.overlay.add(lines);
   }
 
   // ---------------- Sonne ----------------

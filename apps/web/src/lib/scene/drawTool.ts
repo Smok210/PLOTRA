@@ -83,6 +83,8 @@ export class DrawTool {
   getSnapGeometry?: (near?: Point2) => SnapGeometry;
   /** Vorschau der gezeichneten Punkte samt Zeiger (Vegetation: Bäume erscheinen schon beim Zeichnen); [] = keine */
   onPreview?: (pts: Point2[]) => void;
+  /** Zone wird ein Parkplatz: Vorschau mit Stellplätzen statt leerer Fläche */
+  parking = false;
   /** called when ←/↑/→ change the alignment, so the choice outside the tool follows */
   onAlignmentChange?: (a: Alignment) => void;
 
@@ -129,6 +131,7 @@ export class DrawTool {
     this.emit(); // computes the readout (angle → right-angle marker) before drawing
     this.view.drawPreview(this.points, this.phase === 'points' ? this.cursor : null, this.kind === 'road' ? null : fp, h, closed && this.phase === 'height', {
       zone: this.kind === 'zone',
+      parking: this.kind === 'zone' && this.parking,
       closing: this.hoverClosing,
       finishing: this.hoverFinishing,
       snapped: !!this.snapGuide || !!this.snapKind,

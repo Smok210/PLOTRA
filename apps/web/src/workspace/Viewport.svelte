@@ -876,6 +876,7 @@
     // snap to corners/edges of existing objects and visible context buildings (snapping service)
     draw.getSnapGeometry = (near) => snapGeometry(undefined, near);
     if (tool === 'zone' && (zone === 'park' || zone === 'tree-row' || zone === 'tree')) draw.onPreview = (pts) => view?.setVegetationPreview(vegetationPreview(zone, pts));
+    draw.parking = tool === 'zone' && zone === 'parking';
     draw.alignment = untrack(() => ws.drawAlignment);
     draw.onAlignmentChange = (a) => ws.setDrawAlignment(a);
   });
