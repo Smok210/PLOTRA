@@ -28,6 +28,8 @@
   import { blockPolygon, polylineToPolygon } from '../../lib/util/geo';
   import { getWorkspace } from '../../lib/workspace/context';
   import { basicFloors } from '../../lib/workspace/factory';
+  import { DEFAULT_INPUTS, groundFloorHeightOnUseChange } from '@plotra/engine';
+  import { FIRST_FLOOR_HEIGHT } from '../../lib/scene/drawTool';
   import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
   import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import { clampStep, deepClone, formatNumber } from '../../lib/util/math';
@@ -480,7 +482,7 @@
     if (locked || busy || v === groundUse) return;
     if (det) {
       void regenerate((b) => {
-        const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds?: string[] }[] };
+        const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds?: string[]; firstFloorHeight: number; floorHeight: number }[] };
         d.blocks.forEach((bl, i) => {
           if (section !== null && section !== i) return;
           const n = Math.max(1, bl.numberOfFloors);
@@ -488,12 +490,22 @@
           ids[0] = v;
           bl.floorFunctionIds = ids;
         });
+        // EG-Höhe geht mit (Nutzer 01.12.2026: Wohnen im EG so hoch wie die Obergeschosse) – nur wenn danach alle Abschnitte
+        // dieselbe EG-Nutzung haben (Geschosse aneinanderstoßender Abschnitte bleiben auf einer Höhe) und nur voreingestellte Höhen
+        if (d.blocks.every((bl) => (bl.floorFunctionIds?.[0] ?? 'commercial') === v))
+          d.blocks.forEach((bl) => {
+            bl.firstFloorHeight = groundFloorHeightOnUseChange({ current: bl.firstFloorHeight, floorHeight: bl.floorHeight, to: v, commercialHeight: DEFAULT_INPUTS.firstFloorHeight });
+          });
       }, 'floors');
       return;
     }
     ws.update(building.id, (o) => {
       const d = (o as BuildingObject).detailing;
-      if (d.type === 'basic' && d.floors?.length) d.floors[0] = { ...d.floors[0]!, functionId: v };
+      if (d.type === 'basic' && d.floors?.length) {
+        const fh = d.floors[1]?.height ?? 3;
+        const height = groundFloorHeightOnUseChange({ current: d.floors[0]!.height, floorHeight: fh, to: v, commercialHeight: FIRST_FLOOR_HEIGHT });
+        d.floors[0] = { ...d.floors[0]!, functionId: v, height };
+      }
       return o;
     });
   }

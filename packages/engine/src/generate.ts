@@ -20,6 +20,7 @@ import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
+import { groundFloorHeightFor } from './groundFloorHeight.js';
 import {
   add,
   bbox,
@@ -2368,6 +2369,8 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
   }
   const inputs = resolveInputs(req.inputs);
+  // Wohnen im EG (Nutzer 01.12.2026): Erdgeschoss so hoch wie die Obergeschosse, nicht die Gewerbehöhe
+  inputs.firstFloorHeight = groundFloorHeightFor(inputs.groundFloorUse, inputs.firstFloorHeight, inputs.floorHeight);
   if (inputs.stayBelowHighRise) {
     // every section below the high-rise limit: cap the storeys (and the height) accordingly
     const nMax = maxStoreysBelowHighRise(inputs.firstFloorHeight, inputs.floorHeight);
