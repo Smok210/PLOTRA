@@ -184,10 +184,10 @@
     border-radius: var(--r-kasten);
   }
   .preview.warning {
-    background: var(--sunrise-10, var(--frost-50));
+    background: var(--akzent-10);
   }
   .preview.error {
-    background: var(--sunrise-25, var(--frost-100));
+    background: var(--akzent-50);
   }
   .actions,
   .acts {
@@ -236,10 +236,10 @@
     color: var(--tinte);
   }
   .tag.warning {
-    background: var(--sunrise-10, var(--frost-50));
+    background: var(--akzent-10);
   }
   .tag.error {
-    background: var(--sunrise-25, var(--frost-100));
+    background: var(--akzent-50);
   }
   .tag.st-active {
     background: var(--petrol-10);
@@ -253,7 +253,7 @@
     margin: 0;
   }
   .err {
-    color: var(--sunrise-100);
+    color: var(--fehler);
     font-size: 13px;
     margin: 8px 0 0;
   }

@@ -1,6 +1,6 @@
 <script lang="ts">
-  // Ladezeichen (Redesign 25.11.2026, Lovable „MarkLoader“): die zwei Flächen des PLOTRA-Zeichens gleiten entlang der
-  // 45°-Fuge zusammen, die Fuge zeichnet sich dabei ein. Farbe = currentColor (Graphit auf Papier).
+  // Ladezeichen (Marke „Farbfeld“, 01.12.2026): die vier Baufeld-Ecken des Zeichens gleiten nacheinander aus der Diagonale
+  // ins Achskreuz, das Fadenkreuz zeichnet sich dabei leise ein. Farbe = currentColor (Graphit auf Papier).
   // `lit`/`complete` stammen aus dem früheren Grenzpunkt-Zeichen und bleiben als Schnittstelle: complete = Zeichen steht still.
   interface Props {
     lit: number;
@@ -8,12 +8,23 @@
     size?: number;
   }
   let { lit, complete = false, size = 56 }: Props = $props();
+  const ECKE = 'M17.2 14.8V1L20.4 11.6L31 14.8Z';
+  // Ecke oben rechts, unten rechts, unten links, oben links: Richtung, aus der sie kommt
+  const ECKEN = [
+    { w: 0, dx: 1, dy: -1 },
+    { w: 90, dx: 1, dy: 1 },
+    { w: 180, dx: -1, dy: 1 },
+    { w: 270, dx: -1, dy: -1 }
+  ];
 </script>
 
-<svg class="zeichen" class:complete data-lit={lit} style:width="{size}px" viewBox="-6 -6 52 52" aria-hidden="true">
-  <path class="fuge" d="M-4 2L36 42" />
-  <path class="oben" d="M0 0H28L40 12V28H22L0 6Z" />
-  <path class="unten" d="M0 10L18 28V40H10L0 30Z" />
+<svg class="zeichen" class:complete data-lit={lit} style:width="{size}px" viewBox="-4 -4 40 40" aria-hidden="true">
+  <path class="kreuz" d="M16 -2V34M-2 16H34" />
+  {#each ECKEN as e, i (e.w)}
+    <g class="ecke" style:--dx="{e.dx * 2.5}px" style:--dy="{e.dy * 2.5}px" style:--i={i}>
+      <path d={ECKE} transform={e.w ? `rotate(${e.w} 16 16)` : undefined} />
+    </g>
+  {/each}
 </svg>
 
 <style>
@@ -21,38 +32,32 @@
     height: auto;
     overflow: visible;
   }
-  .oben,
-  .unten {
+  .ecke {
     fill: currentColor;
+    animation: ecke 1.8s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+    animation-delay: calc(var(--i) * 90ms);
   }
-  .fuge {
+  .kreuz {
     fill: none;
     stroke: currentColor;
-    stroke-width: 0.6;
-    stroke-dasharray: 60;
-    stroke-dashoffset: 60;
-    opacity: 0.5;
-    animation: fuge 1.8s cubic-bezier(0.6, 0, 0.2, 1) infinite;
+    stroke-width: 0.35;
+    stroke-dasharray: 36;
+    stroke-dashoffset: 36;
+    opacity: 0.4;
+    animation: kreuz 1.8s cubic-bezier(0.6, 0, 0.2, 1) infinite;
   }
-  .oben {
-    animation: oben 1.8s cubic-bezier(0.6, 0, 0.2, 1) infinite;
-  }
-  .unten {
-    animation: unten 1.8s cubic-bezier(0.6, 0, 0.2, 1) infinite;
-  }
-  .complete .oben,
-  .complete .unten {
+  .complete .ecke {
     animation: none;
   }
-  .complete .fuge {
+  .complete .kreuz {
     animation: none;
     opacity: 0;
   }
-  @keyframes oben {
+  @keyframes ecke {
     0%,
     100% {
-      transform: translate(4px, -4px);
-      opacity: 0.35;
+      transform: translate(var(--dx), var(--dy));
+      opacity: 0.3;
     }
     40%,
     70% {
@@ -60,40 +65,24 @@
       opacity: 1;
     }
   }
-  @keyframes unten {
-    0%,
-    100% {
-      transform: translate(-4px, 4px);
-      opacity: 0.35;
-    }
-    40%,
-    70% {
-      transform: none;
-      opacity: 1;
-    }
-  }
-  @keyframes fuge {
+  @keyframes kreuz {
     0% {
-      stroke-dashoffset: 60;
+      stroke-dashoffset: 36;
     }
-    40% {
+    40%,
+    70% {
       stroke-dashoffset: 0;
-      opacity: 0.5;
     }
-    70%,
     100% {
-      stroke-dashoffset: 0;
-      opacity: 0;
+      stroke-dashoffset: -36;
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .oben,
-    .unten,
-    .fuge {
+    .ecke,
+    .kreuz {
       animation: none;
-      opacity: 1;
     }
-    .fuge {
+    .kreuz {
       opacity: 0;
     }
   }

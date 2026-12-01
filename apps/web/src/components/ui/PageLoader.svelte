@@ -46,7 +46,7 @@
     height: 100%;
     min-height: 240px;
     padding: 24px 16px;
-    /* Laden: Verlauf „Horizon“ (Frost 10 % oben, Sunrise-Glühen vom unteren Rand), ganzseitig wie als Füllung eines
+    /* Laden: Verlauf „Horizon“ (Frost 10 % oben, Salbei-Blau-Schein mit Korn vom unteren Rand), ganzseitig wie als Füllung eines
        großen Bereichs (Szenario lädt im Arbeitsbereich). Kleine Kreisel bleiben ohne Verlauf. */
     background: var(--horizon);
     color: var(--ink);

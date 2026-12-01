@@ -23,7 +23,7 @@
 
 {#if groups.length}
   <p class="learned" title={t('Defaults adjusted from corrections of floor plans (version {v}). Can be switched off in the settings under Privacy.', { v: learned?.version ?? '' })}>
-    <Icon name="sparkles" size={13} />
+    <Icon name="plotra" size={13} />
     <span>
       {#each groups as g, i (g.scope)}
         {#if i}<span class="sep"> · </span>{/if}

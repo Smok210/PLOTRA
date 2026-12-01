@@ -163,7 +163,7 @@
   }
   .err {
     margin: 0;
-    color: var(--ui-danger, var(--sunrise-100));
+    color: var(--fehler);
     font-size: 13px;
   }
   .wrap {
@@ -250,10 +250,10 @@
     color: var(--tinte);
   }
   .tag.warn {
-    background: var(--sunrise-10, var(--frost-50));
+    background: var(--akzent-10);
   }
   .tag.bad {
-    background: var(--sunrise-50, var(--frost-100));
+    background: var(--akzent-50);
   }
   .tag.muted {
     color: var(--tinte-2);

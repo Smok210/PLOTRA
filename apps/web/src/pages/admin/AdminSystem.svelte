@@ -299,10 +299,11 @@
     background: var(--petrol-100);
   }
   .status i.warn {
-    background: var(--sunrise-50, var(--sunrise-100));
+    background: var(--akzent-100);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 35%, transparent);
   }
   .status i.bad {
-    background: var(--sunrise-100);
+    background: var(--fehler);
   }
   dl {
     display: grid;
@@ -338,7 +339,7 @@
     background: var(--tinte);
   }
   .bar.voll i {
-    background: var(--sunrise-100);
+    background: var(--fehler);
   }
   .head {
     display: flex;
@@ -380,10 +381,10 @@
     font-size: 12px;
   }
   .warnTxt {
-    color: var(--sunrise-100);
+    color: var(--graphite-100);
     font-weight: 600;
   }
   .err {
-    color: var(--sunrise-100);
+    color: var(--fehler);
   }
 </style>

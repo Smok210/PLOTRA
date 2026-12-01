@@ -18,7 +18,7 @@
 
 {#if !ws.readOnly && !ws.shareToken}
   <span class="fix" use:tooltip={{ text: t('Let the assistant fix it'), description: t('Opens the chat and sends the problem; each change can be undone there'), placement: 'top' }}>
-    <Button size="small" variant="ghost" icon="bot" onclick={() => agentAsk.ask(prompt, { send: true })}>{label ?? t('Fix with assistant')}</Button>
+    <Button size="small" variant="ghost" icon="plotra" onclick={() => agentAsk.ask(prompt, { send: true })}>{label ?? t('Fix with assistant')}</Button>
   </span>
 {/if}
 

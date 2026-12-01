@@ -15,8 +15,8 @@ Leitsatz: **eine Palette, zwei Lautstärken.** Die Website ist laut, die App ist
 - **Ruhe vor Vollständigkeit:** sichtbar ist, was der aktuelle Schritt braucht; der Rest liegt einen Klick entfernt.
 - **Bild vor Wort:** Werkzeuge, Formen, Dächer, Parkarten über Piktogramme, Text im Tooltip.
 - **Eckig und architektonisch** (Formsprache Stufe 3): Flächen ohne Radius, Bedienelemente kaum gerundet, rund nur, wo die Form Bedeutung hat.
-- **Neutral** (Farbkonzept B): Weiß, Grau, Graphit. Farbe trägt Bedeutung – Blau heißt Inhalt (was geplant wird), Petrol heißt Bedienung (gewählt, aktiv), Sunrise heißt Ankommen.
-- **Keine Deko:** kein Glas, kein Glow auf Bedienelementen, keine Emoji, kein Funkeln-Symbol, keine Dachzeilen/Eyebrows über Titeln, keine Versalien-Zeilen, keine Icon-Kachel-Raster, keine Kästen in Kästen. Verläufe nur als Stimmung (siehe Farbe).
+- **Neutral** (Farbkonzept B): Weiß, Grau, Graphit. Farbe trägt Bedeutung – Blau heißt Inhalt (was geplant wird), Petrol heißt Bedienung (gewählt, aktiv), der Salbei-Blau-Schein heißt Ankommen (Marke „Farbfeld“, 01.12.2026; vorher Sunrise).
+- **Keine Deko:** kein Glas, kein Glow auf Bedienelementen, keine Emoji, kein Funkeln als Deko auf Knöpfen (das Markenzeichen – vier Baufeld-Ecken als Achskreuz, Fadenkreuz und KI-Stern zugleich – ist davon ausgenommen, Nutzer 01.12.2026), keine Dachzeilen/Eyebrows über Titeln, keine Versalien-Zeilen, keine Icon-Kachel-Raster, keine Kästen in Kästen. Verläufe nur als Stimmung (siehe Farbe).
 - **Haarlinien statt Karten:** Gruppen trennen Abstand und eine 1-px-Linie.
 
 ## Raster des Arbeitsbereichs
@@ -47,7 +47,9 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | Graphit | 100 `#22292B`, 75 `#5F6669`, 50 `#93989A` | Text, Icons, **Hauptknopf**, Auswahl in der Szene |
 | Blau (Inhalt) | Auswahl `#2F6FD0` (`--site-select`), Wohnungen `apt1–5` `#D3E1F4` `#B0C9EB` `#8AADDD` `#6590CC` `#4372B8` | **Inhalt:** Grundstück, Auswahl, Wohnungen in Szene und Plan |
 | Petrol | 100 `#3E7C80`, 50 `#9FC4C6`, 10 `#E3EFEF` | **nur Zustand der Bedienung** |
-| Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur Stimmung**, Hinweis/Verstoß (10) |
+| Akzent (Gelb) | 100 `#EEF39A`, 50 `#F4F7BC`, 10 `#FAFBE4` | Hinweis/Verstoß (Fläche 10, Marke 100 mit feiner Graphitkante) – Gelb der Website |
+| Fehler | `#B42318` (dunkel `#F97066`) | nur echte Fehler (`--error-color`, Fehlertext) |
+| Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur noch Datenfarbe** (Pocket-Parks, Unterzüge im EG-Plan, Ziegel im Render); in keiner Bedienoberfläche (Nutzer 01.12.2026) |
 | French Gray, Steel, Mist | `#C1CDD5`, `#ADB7BC`, `#EAEEF1` | Karte (Wasser), leise Hilfsflächen |
 
 **Graphit heißt „hier handeln“.** Hauptknopf `--aktion` = Graphit 100, Hover Graphit 75, Schrift `--auf-aktion` hell. Pro Ansicht genau ein Hauptknopf. Auch destruktive Aktionen sind Graphit. Text und Icons sind Graphit (100 für Inhalt, 75 für Namen, Einheiten, Sätze, 50 für Platzhalter und Deaktiviertes).
@@ -66,13 +68,14 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 - Blau hebt sich vom grünlichen Kartengrund ab; Petrol täte das nicht und bleibt deshalb der Bedienung vorbehalten.
 - *Stand Code 29.11.:* die Grundstücksgrenze in der Szene (`--parcel-100`, `SceneView.siteBoundary`, `sitePlan.ts`) ist noch Petrol `#3E7C80` (dunkel `#7FB8BA`). Ob sie auf Blau wechselt, ist offen – erst an einer Szene prüfen.
 
-**Sunrise heißt Ankommen** – nie auf Knöpfen, Reitern, Reglern, Kennzahlen, nie für Inhalte in Szene oder Plan, nie als Text auf Hell:
-- **Stimmung:** die Verläufe `--horizon` und `--glow` (ui.css). `--horizon` = Frost 10 mit leisem Sunrise-Glühen vom unteren Rand. Eingesetzt nur für Ankommen und Warten:
+**Der Salbei-Blau-Schein heißt Ankommen** (Marke „Farbfeld“, 01.12.2026, wie die Farbfelder der Website; Orange ist kein Signal und kein Licht mehr) – nie auf Knöpfen, Reitern, Reglern, Kennzahlen, nie in Arbeitsflächen:
+- **Stimmung:** die Verläufe `--horizon` und `--glow` (ui.css), gebaut aus `--schein` (Salbei `--sage-100`/`--fog-100`, Blau `--apt-4`/`--site-select`) und `--korn` (SVG-feTurbulence, fein). `--horizon` = Frost 10 mit dem Schein vom unteren Rand und Korn; `--glow` = dunkle Bühne der Anmeldung (Salbei oben links, Blau unten rechts, fest in beiden Farbmodi). Feines Raster `--raster` nur auf großen Leerflächen (Einstieg, leere Projektübersicht), zur Mitte bzw. nach unten ausgeblendet. Eingesetzt nur für Ankommen und Warten:
   - Einstieg „Wo möchten Sie bauen?“ (`pages/NewProject.svelte`, `.describe`; das Adressfeld bleibt weiß)
   - Ladebilder: `components/ui/PageLoader.svelte` (ganzseitig und als Füllung großer Bereiche), `workspace/ProjectLoader.svelte` (Projekt öffnen), in `NewProject.svelte` „Projekt wird angelegt“ (`.waiting`) und „Karte wird vorbereitet“ (`.map-loading-overlay`)
-  - Anmeldung und große Leerzustände
+  - Anmeldung (`pages/auth/AuthLayout.svelte`, Bühne) und große Leerzustände (`pages/Home.svelte`: leere Startseite, Kachel „Das nächste Grundstück“)
   - nie für kleine Kreisel (`Spinner`) oder Knöpfe im Ladezustand
-- **Hinweis/Verstoß:** Symbol, Balken oder Fläche in Sunrise 10 (`--ui-warn-soft`), der Text bleibt Graphit.
+- **Hinweis/Verstoß:** Fläche in Akzent 10 (helles Gelb, `--ui-warn-soft`), Marken/Punkte in Akzent 100 mit feiner Graphitkante; der Text bleibt Graphit. Fehler in `--fehler` (Rot). Kein Orange in Bedienoberflächen (Nutzer 01.12.2026); die alten Aliase `--orange-*`, `--yellow-*`, `--warning-color` zeigen auf den Akzent, `--error-color` auf Fehler.
+- **KI-Assistent:** Symbol = Markenzeichen (`Icon name="plotra"`) in Blau auf hellem Salbei, Leiste flach mit Haarlinie (`Workspace.svelte`, `.agent-fab`); auch im Panelkopf, im Inspector („Assistent fragen“), bei „Mit Assistent beheben“, beim B-Plan-Lesen und bei gelernten Vorgaben.
 
 **Weitere Daten- und Themenfarben** (Nutzungen, Raumarten, Sonne, Lärm, Karte, Standort-Themen) sind Projektdaten, keine UI-Farben; sie stehen nur auf Marken in Szene, Plan und Grafik.
 
@@ -82,14 +85,14 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 - Schalter hell / dunkel / wie das System (`lib/stores/theme.svelte.ts`), gesetzt als `data-theme` an `<html>`. `tokens.json` → `dark` überschreibt dieselben Token-Pfade; `gen-tokens.mjs` schreibt jede dadurch geänderte Custom Property nach `:root[data-theme="dark"]`.
 - Frost, Fog, Weiß werden dunkel (Grund Frost 10 `#121516`, Panel „Weiß“ `#1A1E20`), Graphit wird hell (Text `#E6E8E8`). Der Hauptknopf ist dadurch hellgraphiten mit dunkler Schrift (`--on-primary` kippt).
 - Petrol dunkel: 100 `#6FA3A5` (gedämpft, nicht türkis), 50 `#3E6D70`, 10 `#1C2D2F`. Kontrast Petrol 100 gegen Grund `#121516` 6,5 : 1, gegen Panel `#1A1E20` 6,0 : 1, gegen Segmentschiene `#1D2224` 5,7 : 1, gegen Petrol 10 5,1 : 1; dunkle Schrift `#16191A` auf Petrol-Fläche 6,3 : 1.
-- Sunrise und alle Datenfarben kippen nicht. Darum haben `--horizon` und `--glow` eine eigene dunkle Fassung (ui.css): dunkler Frost-Grund, Sunrise nur mit geringer Deckkraft vom unteren Rand.
+- Salbei-Stufen und Datenfarben kippen nicht. Darum hat `--horizon` eine eigene dunkle Fassung (ui.css): dunkler Frost-Grund, Salbei und Blau nur mit geringer Deckkraft vom unteren Rand, helles Korn, Raster leiser. `--glow` ist ohnehin dunkel.
 - Papier bleibt hell: Planblätter, Berichtsblätter, Druck und Export tragen `data-theme="light"`.
 
 ## Typografie
-- **Geist** (variabel, selbst ausgeliefert über `@fontsource-variable/geist`, `main.ts`) für alles: Titel, Beschriftungen, Knöpfe, Fließtext, Werte. Kein Geist Mono mehr (seit 27.11.2026: keine durchgestrichene Null).
+- **Funnel Sans** (seit 01.12.2026, Marke „Farbfeld“, wie die Website; variabel, selbst ausgeliefert über `@fontsource-variable/funnel-sans`, `main.ts`) für Beschriftungen, Knöpfe, Fließtext, Werte. **Funnel Display** (`--font-family-display`, `@fontsource-variable/funnel-display`) für Überschriften h1–h3 (`global.css`). **Geist** bleibt geladen als Rückfall und für die Beschriftung der Planzeichnungen (SVG mit `font-family="Geist Variable …"`). Kein Mono.
 - **Zahlen mit Tabellenziffern** app-weit (`html { font-variant-numeric: tabular-nums }`), damit Spalten und sich ändernde Werte ruhig stehen. `--font-family-mono` / `--font-family-num` bleiben als Namen für „Wert“ und zeigen auf Geist.
 - Stufen: Panel 13 px (`--fs-ui`), Werte 12,5 px (`--fs-wert`), Gruppentitel 11 px Graphit 75 (`.hk-group-title`), Panel-Titel 13,5 px; Seiten 12/13/15/20 px (`--ui-fs-1…4`). Titel Geist 500–600, eng gesetzt, nie fett.
-- **Wertzeile** (`.hk-werte`): Name links Graphit 75, Wert rechts Geist 500 mit Tabellenziffern, Haarlinie Fog 25 dazwischen.
+- **Wertzeile** (`.hk-werte`): Name links Graphit 75, Wert rechts Funnel Sans 500 mit Tabellenziffern, Haarlinie Fog 25 dazwischen.
 - Keine Versalien-Zeilen, keine Dachzeilen; Gruppentitel in normaler Schreibung.
 - Dezimalkomma überall (`formatNumber`). Präsentationsblätter behalten ihre eigene Typografie.
 
@@ -100,14 +103,14 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
   - **50 %** – nur echt Rundes: Avatar, Radio, Reglergriff, Grenzpunkt, Statuspunkt, Ladekreis.
 - **Tiefe:** keine Schatten (`--schatten-schwebe: none`). Schatten nur für echte Overlays: Menüs, Popover (`--schatten-feld`) und Dialoge (`Modal`). Schwebende Flächen grenzen sich mit einer 1-px-Nebelkante ab.
 - **Linien:** Haarlinie 1 px (Rahmen, Trenner, Tabellen, Felder); Icons 1,5 px; Zustand 2 px (Fokusring, Akzentkante).
-- **Knöpfe** (`Button`): 40 px hoch (klein 32, groß 44), Geist 500 13 px. Hauptknopf Graphit; Zweitknopf weiß mit Kante Fog 100, Hover Frost 50; Textknopf (ghost) ohne Kante. Gewählt: Petrolkante.
+- **Knöpfe** (`Button`): 40 px hoch (klein 32, groß 44), Funnel Sans 500 13 px. Hauptknopf Graphit; Zweitknopf weiß mit Kante Fog 100, Hover Frost 50; Textknopf (ghost) ohne Kante. Gewählt: Petrolkante.
 - **Segmentschalter:** Schiene Frost 50, aktives Segment Petrol gefüllt mit heller Schrift, 500.
 - **Kippschalter:** Radius 3 px, aus Fog 50, an Petrol.
 - **Kontrollkästchen:** weiß mit Kante Fog 100, angehakt Petrol.
-- **Regler:** Schiene Frost 50, Füllung Graphit, Griff rund weiß mit Graphit-Ring (`--punkt` 14 px, Rand 2 px). Nie Sunrise.
+- **Regler:** Schiene Frost 50, Füllung Graphit, Griff rund weiß mit Graphit-Ring (`--punkt` 14 px, Rand 2 px). Nie Akzent oder Datenfarbe.
 - **Felder:** weiß, 1-px-Haarlinie, Hover Fog 100, Fokus Petrolkante mit Halo Petrol 50.
-- **Mess- und Mixbalken:** Radius 0, Schiene Frost 50, Füllung Graphit (Fog 100 für Nebenwerte); über dem Grenzwert `--ui-warn` mit Hinweis im Text. Ausnahme Credit-Anzeige: knapp = Sunrise-Füllung (`CreditMeter`).
-- **Prüfhinweis** auf Frost 50; Verstoß auf Sunrise 10, Text Graphit.
+- **Mess- und Mixbalken:** Radius 0, Schiene Frost 50, Füllung Graphit (Fog 100 für Nebenwerte); über dem Grenzwert `--ui-warn` mit Hinweis im Text. Ausnahme Credit-Anzeige: knapp = Akzent-Füllung mit Graphitkante (`CreditMeter`).
+- **Prüfhinweis** auf Frost 50; Verstoß auf Akzent 10, Text Graphit.
 - Gestrichelt heißt „noch nicht“ bzw. „bald“.
 
 ## Bausteine
@@ -122,7 +125,7 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | `Slider`, `RangeSlider` | Füllung Graphit, runder Griff |
 | `PictoPicker` | Einzel- oder Mehrfachwahl über Piktogramm-Knöpfe ohne Rahmen (`compact` = nur Bild) |
 | `Disclosure` | aufklappbare Regelgruppe mit Piktogramm, Titel und Kurzfassung; Zustand je id gespeichert |
-| `Callout` | Hinweis (Frost), Verstoß (Sunrise 10, Text Graphit), „bald“ (gestrichelt) |
+| `Callout` | Hinweis (Frost), Verstoß (Akzent 10, Text Graphit), „bald“ (gestrichelt) |
 | `Badge` | kleine Marke, Radius 3 px |
 | `Modal` | Dialog, Radius 0, einziger Ort mit großem Schatten |
 | `Spinner` | kleiner Ladekreis: Fog-Ring, Petrol-Bogen; ohne Verlauf |
@@ -142,13 +145,16 @@ Dieselbe Palette, dieselbe Schrift – andere Lautstärke. Die Website wirbt und
 
 | | Website plotra.ai | App |
 |---|---|---|
-| **Orange** (Sunrise `#FF7A45`) | Marke: Hauptknopf, Licht/Glühen, Fokus, Schrittfortschritt, Hero-Zeichnung | nur Stimmung (Verlauf beim Einstieg und Laden) |
+| **Salbei + Blau** (Farbfeld) | körnige Farbfelder, Kopfbänder, Fuß | Schein beim Einstieg, Laden, in der Anmeldung und auf großen Leerflächen |
+| **Gelb** (`#EEF39A`) | kleiner Akzent (Kopfknopf, Auswahlmarke) | Hinweis/Verstoß (Akzent 10/100) |
+| **Orange** (Sunrise) | nicht mehr (Nutzer 30.11.2026) | nur noch Datenfarben, keine Bedienoberfläche (01.12.2026) |
 | **Blau** (`#2F6FD0`, Wohnungen `apt1–4`) | in den App-Abbildern: Grundstück, Auswahl, Wohnungen | Inhalt: Grundstück, Auswahl, Wohnungen |
 | **Petrol** (`#3E7C80`) | nur in Bedienelementen der App-Abbilder | Zustand der Bedienung |
 | **Graphit** (`#22292B`) | Text, dunkle Abschnitte, Hauptknopf in App-Abbildern | Hauptknopf |
-| **Zahlen** | Geist mit Tabellenziffern | Geist mit Tabellenziffern |
+| **Schrift** | Funnel Display + Funnel Sans | Funnel Display (Überschriften) + Funnel Sans, Planzeichnungen Geist |
+| **Zahlen** | Tabellenziffern | Funnel Sans mit Tabellenziffern |
 
-**Orange ist die Marke und heißt in der App Ankommen, Blau ist das Produkt.** Wer von der Website in die App wechselt, erkennt das Orange im Verlauf des Einstiegs und der Ladebilder wieder und das Blau der Wohnungen und Grundstücke aus den App-Abbildern der Website. Handeln heißt in der App Graphit. Orange und Blau stehen fast nie zusammen im Bild: auf der Website lebt Orange in den dunklen Bändern, Blau in den hellen App-Fenstern. Website-Gegenstück: `apps/website/DESIGN.md` im Website-Repo.
+**Salbei und Blau sind die Marke (Farbfeld, 01.12.2026), Blau ist zugleich das Produkt.** Wer von der Website in die App wechselt, erkennt die körnigen Salbei-Blau-Felder im Einstieg, in der Anmeldung und in den Ladebildern wieder. Handeln heißt in der App Graphit. Website-Gegenstück: `apps/website/DESIGN.md` im Website-Repo.
 
 ## Grafiken
 - Eigene SVG/HTML-Bausteine, keine Diagramm-Bibliothek.
@@ -183,3 +189,8 @@ Sie stehen mit dem Hinweis „bald“ (gestrichelter Rahmen) in der Oberfläche,
 - 120–200 ms mit `--kurve` = `cubic-bezier(0.16, 1, 0.3, 1)` (`--ui-fast` 160 ms), nur für Zustandswechsel und Auf-/Zuklappen.
 - Panels gleiten herein; Dialoge öffnen mit Deckkraft und 4 px Versatz (160 ms). Ladebilder blenden kurz verzögert ein, damit schnelle Wechsel nicht aufblitzen.
 - Reduzierte Fassung: `prefers-reduced-motion` schaltet Bewegung global ab (`global.css`); Ladezeichen stehen dann fertig.
+
+## Zeichen (Marke „Farbfeld“, 01.12.2026)
+- Vier Baufeld-Ecken bilden ein Achskreuz, die Schlitze sind die Flurstücksgrenzen – Fadenkreuz und KI-Stern in einem; gleich der Website (`komponenten/neu/Marke.tsx`).
+- App: `components/ui/Mark.svelte` (currentColor), Schriftzug `Wordmark.svelte` = Zeichen + „PLOTRA“ in Funnel Display 500, `public/favicon.svg` und `plotra_symbol*.svg`; Ladezeichen `LoaderMark.svelte` (Ecken gleiten nacheinander ins Kreuz); Anmeldebühne zeigt das Zeichen auf seinem Konstruktionsraster.
+- `public/plotra_logo*.svg` (alte Fläche mit 45°-Schräge) werden in der App nicht mehr verwendet.

@@ -856,8 +856,9 @@
       transform: translateX(250%);
     }
   }
-  /* Einstieg (Dok. 88 §14): Frage mittig auf dem Verlauf „Horizon“ (29.11.2026: Ankommen = leises Sunrise-Glühen vom
-     unteren Rand; deckt die Karte, die erst im nächsten Schritt gebraucht wird). Das Adressfeld bleibt weiß. */
+  /* Einstieg (Dok. 88 §14): Frage mittig auf dem Verlauf „Horizon“ (01.12.2026, Marke „Farbfeld“: ruhiger Schein aus
+     Salbei und Blau mit Korn; deckt die Karte, die erst im nächsten Schritt gebraucht wird). Darüber ein feines Raster,
+     zur Mitte hin ausgeblendet. Das Adressfeld bleibt weiß. */
   .describe {
     position: absolute;
     inset: 0;
@@ -867,6 +868,16 @@
     justify-content: center;
     padding: 1rem;
     background: var(--horizon);
+    isolation: isolate;
+  }
+  .describe::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--raster);
+    mask-image: radial-gradient(75% 70% at 50% 42%, transparent 18%, #000 75%);
+    pointer-events: none;
   }
   .describe-inner {
     width: min(44rem, 100%);

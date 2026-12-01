@@ -3282,12 +3282,12 @@
     border-left: 2px solid var(--ui-line);
   }
   .env-list li.high {
-    border-left-color: var(--ui-danger, var(--sunrise-100));
+    border-left-color: var(--ui-danger);
   }
   .env-list li.medium,
   .env-list li.failed,
   .env-list li.bad {
-    border-left-color: var(--ui-warn, var(--sunrise-100));
+    border-left-color: var(--ui-warn);
   }
   .env-list li.st {
     color: var(--ui-text-2);

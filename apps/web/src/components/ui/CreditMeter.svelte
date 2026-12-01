@@ -115,8 +115,10 @@
     background: var(--v-500);
     transition: width 200ms var(--kurve);
   }
+  /* knapp: Gelb-Akzent mit feiner Graphitkante (Marke „Farbfeld“, kein Orange) */
   .low .fill {
-    background: var(--sunrise-100);
+    background: var(--akzent-100);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 30%, transparent);
   }
   .empty .fill {
     background: var(--ui-danger);

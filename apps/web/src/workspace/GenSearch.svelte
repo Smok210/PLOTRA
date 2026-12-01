@@ -191,7 +191,8 @@
     background: var(--zustand);
   }
   .legend i.bad {
-    background: var(--sunrise-100);
+    background: var(--akzent-100);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 35%, transparent);
   }
   .legend i.skip {
     background: var(--graphite-50);
