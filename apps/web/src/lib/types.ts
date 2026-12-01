@@ -33,6 +33,17 @@ export type Footprint = PolygonFootprint | PolylineFootprint;
 export interface BaseProperties { isLocked: boolean; isVisible: boolean; [k: string]: unknown }
 
 /**
+ * Darstellung eines Gebäudes (Nutzer 01.12.2026, in `properties.darstellung`): „einfach“ = weißer Baukörper ohne Fassade mit der
+ * Wohnungsteilung als feiner Linie, „detailliert“ = Fassade und Material (`properties.facadeDesign`). Fehlt die Angabe (ältere
+ * Projekte), folgt das Gebäude wie bisher dem Fassadenschalter.
+ */
+export type BuildingDetail = 'einfach' | 'detailliert';
+export const buildingDetailOf = (o: { properties?: Record<string, unknown> }): BuildingDetail | null => {
+  const v = o.properties?.darstellung;
+  return v === 'einfach' || v === 'detailliert' ? v : null;
+};
+
+/**
  * Dachgeschoss (Planimetric-Idee, Dok. 85): den Dachraum eines geneigten Dachs als Geschoss nutzen (`attic`) – Fläche mit lichter
  * Höhe ≥ 1,5 m zählt als Dachgeschoss in den Kennzahlen (web `lib/scene/attic.ts`); `atticWin`: Gauben oder Dachflächenfenster
  * je Fensterachse der Fassade (Standard Gauben).
@@ -225,7 +236,7 @@ export interface ParkObject {
 
 export interface GenericObject {
   id: string;
-  type: 'imageOverlay' | 'linearNoise' | 'cadOverlay';
+  type: 'imageOverlay' | 'linearNoise' | 'cadOverlay' | 'modelOverlay';
   footprint?: Footprint;
   transformation: Transformation2D;
   properties: BaseProperties;

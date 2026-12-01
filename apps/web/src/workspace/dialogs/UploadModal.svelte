@@ -16,6 +16,8 @@
   import { isCadFile, readCadFile } from '../../lib/cad';
   import { placeDrawing } from '../../lib/cad/cadOverlay';
   import type { CadDrawing } from '../../lib/cad/drawing';
+  import { georefPlacement, guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit } from '../../lib/scene/modelImport';
+  import { uid, formatNumber } from '../../lib/util/math';
 
   const ws = getWorkspace();
   let input: HTMLInputElement | undefined = $state();
@@ -31,6 +33,8 @@
   let failed = $state(false);
   /** gelesene Zeichnung (DXF/KML/KMZ), bleibt im Browser */
   let drawing = $state.raw<CadDrawing | null>(null);
+  /** 3D-Modell (IFC, OBJ; Nutzer 01.12.2026): hochgeladen und im Browser geladen, um die Größe zu kennen */
+  let model = $state.raw<{ url: string; format: 'ifc' | 'obj'; fileName: string; unit: ModelUnit; loaded: LoadedModel } | null>(null);
 
   const pageCount = $derived(uploaded?.urls.length ?? 0);
   const choosing = $derived(pageCount > 1 && !pageChosen);
@@ -45,8 +49,12 @@
       void readDrawing(file);
       return;
     }
+    if (modelFormatOf(file.name)) {
+      void readModel(file);
+      return;
+    }
     if (!/^image\/(png|jpeg)$|^application\/pdf$/.test(file.type)) {
-      notify.error(t('Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML or KMZ file.'));
+      notify.error(t('Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML, KMZ, IFC or OBJ file.'));
       return;
     }
     try {
@@ -86,6 +94,78 @@
     }
   }
 
+  /** 3D-Modell hochladen und im Browser laden (Größe, Einheit bei OBJ geraten) */
+  async function readModel(file: File) {
+    try {
+      uploading = true;
+      failed = false;
+      fileName = file.name;
+      const res = (await miscApi.upload(file, ws.projectId)) as { url: string; format?: 'ifc' | 'obj' };
+      const format = res.format ?? modelFormatOf(file.name)!;
+      let unit: ModelUnit = 'm';
+      let loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up: 'y', base: 0 });
+      if (format === 'obj') {
+        const guess = guessObjUnit(Math.max(loaded.size.x, loaded.size.y, loaded.size.z));
+        if (guess !== 'm') {
+          unit = guess;
+          loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up: 'y', base: 0 });
+        }
+      }
+      if (!loaded.meshes) throw new Error('The model contains no geometry.');
+      baseName = file.name.split('.').slice(0, -1).join('.') || file.name;
+      name = baseName;
+      model = { url: res.url, format, fileName: file.name, unit, loaded };
+    } catch (e) {
+      console.error('Failed to read model:', e);
+      notify.error(e instanceof Error && e.message === 'The model contains no geometry.' ? t(e.message) : t('The file could not be read.'));
+      fileName = '';
+      failed = true;
+    } finally {
+      uploading = false;
+    }
+  }
+
+  /** Lage aus der IFC-Georeferenz (null: keine; error: nicht umrechenbar; far: weiter als 30 km vom Projekt) */
+  const MAX_GEO_DISTANCE = 30_000;
+  const geo = $derived.by(() => {
+    if (!model) return null;
+    const g = georefPlacement(model.loaded, ws.referencePoint);
+    if (!g) return null;
+    if ('error' in g) return { state: 'crs' as const, crs: g.crs };
+    if (g.distance > MAX_GEO_DISTANCE) return { state: 'far' as const, crs: g.crs, place: g };
+    return { state: 'ok' as const, crs: g.crs, place: g };
+  });
+
+  /** Modell als Objekt „modelOverlay“ an seine Koordinaten (IFC-Georeferenz) oder mittig in die Ansicht setzen und auswählen */
+  function importModel() {
+    if (!model) return;
+    const center = ws.view?.getTargetLocal() ?? { x: 0, y: 0 };
+    const placed = geo?.state === 'ok' ? geo.place : null;
+    const { size } = model.loaded;
+    const obj: ModelOverlayObject = {
+      id: uid(),
+      type: 'modelOverlay',
+      footprint: { type: 'polygon', polygon: modelFootprint(size.x, size.z) },
+      transformation: placed ? { position: { x: placed.position.x, y: placed.position.y }, rotation: placed.rotation } : { position: { x: center.x, y: center.y }, rotation: 0 },
+      properties: {
+        isLocked: false,
+        isVisible: true,
+        name: (name.trim() || baseName).slice(0, 100),
+        model: { url: model.url, format: model.format, fileName: model.fileName, unit: model.unit, up: 'y', base: Math.max(0.5, size.x), elevation: 0, georef: placed ? placed.kind : null }
+      }
+    };
+    ws.add([obj as never]);
+    ws.selectedId = obj.id;
+    ws.setTool('select');
+    if (ws.viewMode !== '3d') ws.viewMode = '3d';
+    if (placed) {
+      notify.success(t('3D model placed at its coordinates.'));
+      ws.view?.focusPoint(placed.position);
+    } else if (geo?.state === 'far') notify.info(t('The coordinates of the model are far away from the project. It was placed in the middle of the view.'));
+    else notify.success(t('3D model placed in the middle of the view. Move, rotate or scale it at the corners.'));
+    close();
+  }
+
   function importDrawing() {
     if (!drawing) return;
     try {
@@ -111,6 +191,7 @@
 
   function reset() {
     drawing = null;
+    model = null;
     uploaded = null;
     fileName = '';
     baseName = '';
@@ -166,8 +247,32 @@
   {/snippet}
   <div class="body">
     <div class="upload-form">
-      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf, .dxf, .dwg, .kml, .kmz" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
-      {#if drawing}
+      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf, .dxf, .dwg, .kml, .kmz, .ifc, .obj" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
+      {#if model}
+        {@const s = model.loaded.size}
+        <div class="file-card">
+          <div class="drawing-info">
+            <p>{t('3D model ({format}) · {w} × {d} m, {h} m high', { format: model.format.toUpperCase(), w: formatNumber(s.x, 1), d: formatNumber(s.z, 1), h: formatNumber(s.y, 1) })}</p>
+            <p class="muted">
+              {geo?.state === 'ok'
+                ? t('Georeferenced ({crs}): placed at its coordinates.', { crs: geo.crs ?? (geo.place.kind === 'site' ? t('latitude/longitude of the site') : 'UTM') })
+                : geo?.state === 'crs'
+                  ? t('The coordinate system {crs} is not supported (only UTM/ETRS89). Placed in the middle of the view.', { crs: geo.crs ?? '?' })
+                  : geo?.state === 'far'
+                    ? t('The coordinates of the model are far away from the project. It was placed in the middle of the view.')
+                    : model.format === 'ifc'
+                ? t('Placed in the middle of the view. Move and rotate it to its position; the corners change the size.')
+                : t('OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.', { unit: model.unit })}
+            </p>
+          </div>
+          <div class="file-row">
+            <div class="file-icon"><Icon name="file" size={16} /></div>
+            <span class="file-name">{fileName}</span>
+            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} /></button>
+          </div>
+        </div>
+        <TextInput label={t('Name')} bind:value={name} placeholder={baseName} />
+      {:else if drawing}
         {@const visible = drawing.layers.filter((l) => l.visible).length}
         <div class="file-card">
           <div class="drawing-info">
@@ -217,7 +322,7 @@
             <div class="drop-zone-content">
               <Icon name="upload" size={28} />
               <p>{dropText[0]}<span class="browse-link">{t('browse')}</span>{dropText[1] ?? ''}</p>
-              <small>{t('Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ')}</small>
+              <small>{t('Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ')}</small>
             </div>
           {/if}
         </div>
@@ -266,7 +371,9 @@
   </div>
   {#snippet footer()}
     <div class="foot">
-      {#if drawing}
+      {#if model}
+        <Button variant="primary" onclick={importModel}>{t('Import')}</Button>
+      {:else if drawing}
         <Button variant="primary" onclick={importDrawing}>{t('Import')}</Button>
       {:else}
         <Button variant="primary" loading={importing} disabled={!uploaded || choosing} onclick={importRef}>{t('Import')}</Button>

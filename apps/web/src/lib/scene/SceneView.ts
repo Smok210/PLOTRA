@@ -13,6 +13,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
+import { buildingDetailOf } from '../types';
 import { scenarioTrees, type PlacedTree } from '../workspace/vegetation';
 import { outdoorPlans, type OutdoorPoly } from '../workspace/outdoor';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
@@ -38,6 +39,7 @@ import { buildingStoreyLevels, type StoreyLevels } from './explode';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
 import { cadScale, isCadOverlay } from '../cad/cadOverlay';
+import { isModelOverlay, loadModel, loadedModel, modelScale } from './modelImport';
 export const COLORS = {
   // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
   background: PALN.mapGreen25,
@@ -719,6 +721,8 @@ function outlinePrism(md: MeshData): { geometry: THREE.BufferGeometry; rings: Ri
 
 function disposeObject(o: THREE.Object3D) {
   o.traverse((c) => {
+    // importierte 3D-Modelle: Geometrie und Material gehören dem Ladespeicher (modelImport.ts), nicht der Gruppe
+    if (c.userData.sharedModel) return;
     const any = c as THREE.Mesh;
     any.geometry?.dispose?.();
     const mat = any.material as THREE.Material | THREE.Material[] | undefined;
@@ -2772,6 +2776,7 @@ export class SceneView {
       }
       else if (o.type === 'imageOverlay') this.buildImageOverlay(grp, o, sel, hov);
       else if (o.type === 'cadOverlay') this.buildCadOverlay(grp, o, sel, hov);
+      else if (o.type === 'modelOverlay') this.buildModelOverlay(grp, o, sel, hov);
       else if (o.type === 'treeRow') this.buildTreeRow(grp, o, sel, hov);
       else this.buildFlat(grp, o, sel, hov);
       this.objects.add(grp);
@@ -3207,8 +3212,10 @@ export class SceneView {
     const facade = this.hasVisibleFacade(grp);
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
-    const wall = SceneView.lambert(planWall());
-    const roof = SceneView.lambert(planRoof());
+    // einfaches Gebäude (Nutzer 01.12.2026): in jeder Modellart weiß
+    const white = !!grp.userData.plainWhite;
+    const wall = SceneView.lambert(white ? '#FFFFFF' : planWall());
+    const roof = SceneView.lambert(white ? '#FFFFFF' : planRoof());
     const core = SceneView.coreMaterial();
     grp.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -3357,6 +3364,11 @@ export class SceneView {
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
+    // einfaches Gebäude (Nutzer 01.12.2026): weißer Baukörper auch in der Karte (dort sonst Ahorn), Wohnungsteilung als feine Linie
+    const plainWhite = buildingDetailOf(b) === 'einfach';
+    grp.userData.plainWhite = plainWhite;
+    const planWall = () => (plainWhite ? '#FFFFFF' : sceneTheme.planWall);
+    const planRoof = () => (plainWhite ? '#FFFFFF' : sceneTheme.planRoof);
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
     // Einfärbungen (Wohnungsgrößen, Nutzung): Flächen ungeschattet im exakten Tokenwert – Oberseite = Seite (Nutzer 25.11.)
     const tinted = colorBy === 'unit' || colorBy === 'function' || colorBy === 'unitSun';
@@ -4039,6 +4051,59 @@ export class SceneView {
     }
   }
 
+  /**
+   * Importiertes 3D-Modell (IFC/OBJ, Nutzer 01.12.2026): das geladene Modell (geteilte Geometrie) in die Gruppe, skaliert über die
+   * Breite des Umrisses; noch nicht geladen → laden und nachreichen, solange die Gruppe noch aktuell ist. Auswahl wie bei
+   * Zeichnungen über den Umriss am Boden; Klicks auf das Modell selbst wählen es ebenfalls.
+   */
+  private buildModelOverlay(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
+    if (!isModelOverlay(o)) return;
+    const m = o.properties.model;
+    const attach = (root: THREE.Object3D) => {
+      const inst = root.clone();
+      const s = modelScale(o);
+      inst.scale.setScalar(s);
+      inst.position.y = m.elevation ?? 0;
+      inst.traverse((x) => {
+        x.userData.objectId = o.id;
+        x.userData.category = 'model-overlay';
+        x.userData.noTint = true;
+        x.userData.sharedModel = true;
+        // Auswahl über die Grundfläche (unten): große IFC-Modelle hätten sonst bei jeder Mausbewegung Millionen Dreiecke zu prüfen
+        if ((x as THREE.Mesh).isMesh) x.raycast = () => {};
+      });
+      grp.add(inst);
+    };
+    const ready = loadedModel(m);
+    if (ready) attach(ready.root);
+    else
+      void loadModel(m)
+        .then((r) => {
+          if (this.objectGroups.get(o.id) !== grp) return;
+          attach(r.root);
+          this.dirty = true;
+        })
+        .catch((e) => console.error('3D model could not be loaded', e));
+    const corners = o.footprint.polygon.slice(0, 4);
+    if (corners.length < 4) return;
+    const [a, b, c, d] = corners;
+    const py = 0.02;
+    const pick = new THREE.BufferGeometry();
+    pick.setAttribute('position', new THREE.BufferAttribute(new Float32Array([a.x, py, -a.y, b.x, py, -b.y, c.x, py, -c.y, d.x, py, -d.y]), 3));
+    pick.setIndex([0, 3, 2, 0, 2, 1]);
+    const hit = new THREE.Mesh(pick, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    hit.userData.category = 'model-overlay';
+    hit.userData.objectId = o.id;
+    hit.userData.noTint = true;
+    grp.add(hit);
+    if (sel || hov) {
+      const l = lineLoop(corners, 0.11, sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov, false);
+      l.userData.category = 'cad-overlay-outline';
+      l.renderOrder = 50;
+      grp.add(l);
+    }
+  }
+
   /** Set live opacity of an image overlay without recreating it. */
   setImageOverlayOpacity(id: string, opacity: number) {
     this.objectGroups.get(id)?.traverse((m) => {
@@ -4061,6 +4126,16 @@ export class SceneView {
   getTargetLocal(): Point2 {
     const t = this.controls.target;
     return { x: t.x, y: -t.z };
+  }
+
+  /** Blick auf einen Punkt (lokale Meter) verschieben, Abstand und Richtung bleiben (z. B. georeferenziertes 3D-Modell) */
+  focusPoint(p: Point2) {
+    const t = this.controls.target;
+    const d = new THREE.Vector3(p.x - t.x, 0, -p.y - t.z);
+    t.add(d);
+    this.camera.position.add(d);
+    this.controls.update();
+    this.dirty = true;
   }
 
   private hovered: string | null = null;

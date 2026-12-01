@@ -146,10 +146,15 @@ export function createApp(ctx: Ctx) {
   });
   // Hochgeladene und erzeugte Dateien: nur Bilder und PDF, in einer Sandbox ohne Skripte (gleiche Origin wie die App)
   api.use('/files', (req, res, next) => {
-    if (!/\.(png|jpe?g|pdf)$/i.test(req.path)) throw new HttpError(404, 'Not found');
+    if (!/\.(png|jpe?g|pdf|ifc|obj)$/i.test(req.path)) throw new HttpError(404, 'Not found');
     res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (/\.pdf$/i.test(req.path)) res.setHeader('Content-Disposition', 'attachment');
+    // 3D-Modelle (IFC, OBJ): nur als Daten für die App, nie als Seite darstellen
+    if (/\.(ifc|obj)$/i.test(req.path)) {
+      res.setHeader('Content-Disposition', 'attachment');
+      res.type('application/octet-stream');
+    }
     next();
   });
   api.use('/files', express.static(ctx.cfg.filesDir, { index: false, fallthrough: false, maxAge: '1h', dotfiles: 'deny' }));

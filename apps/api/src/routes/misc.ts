@@ -228,15 +228,26 @@ export function miscRouter(ctx: Ctx): Router {
 
   /* ---------------- file upload + references ---------------- */
 
-  /** PNG, JPEG oder PDF an den Magic Bytes erkennen */
-  function sniffUpload(b: Buffer): { ext: 'png' | 'jpg' | 'pdf'; mime: string } | null {
+  /**
+   * PNG, JPEG oder PDF an den Magic Bytes erkennen; 3D-Modelle (Nutzer 01.12.2026): IFC an der STEP-Kopfzeile, OBJ als Text mit
+   * Eckpunktzeilen („v x y z“) und Endung .obj
+   */
+  function sniffUpload(b: Buffer, name = ''): { ext: 'png' | 'jpg' | 'pdf' | 'ifc' | 'obj'; mime: string } | null {
+    const head = b.subarray(0, 64).toString('latin1').replace(/^\uFEFF/, '').trimStart();
+    if (head.startsWith('ISO-10303-21;')) return { ext: 'ifc', mime: 'application/x-step' };
+    if (/\.obj$/i.test(name)) {
+      const txt = b.subarray(0, 256 * 1024).toString('latin1');
+      // nur Text (keine Steuerzeichen außer Zeilenumbruch/Tab) und mindestens ein Eckpunkt
+      if (!/[\x00-\x08\x0e-\x1f]/.test(txt) && /^v\s+-?[\d.]/m.test(txt)) return { ext: 'obj', mime: 'model/obj' };
+    }
     if (b.length >= 8 && b.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]))) return { ext: 'png', mime: 'image/png' };
     if (b.length >= 3 && b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return { ext: 'jpg', mime: 'image/jpeg' };
     if (b.length >= 5 && b.subarray(0, 5).toString('latin1') === '%PDF-') return { ext: 'pdf', mime: 'application/pdf' };
     return null;
   }
 
-  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 50 * 1024 * 1024 } });
+  // 3D-Modelle (IFC) sind größer als Pläne
+  const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 150 * 1024 * 1024 } });
   /** Upload → {fileId, originalFileName, type, urls[]}: one image URL per PDF page (rendered server-side) or the image itself. */
   r.post('/file-upload/upload', auth, upload.single('file'), async (req, res) => {
     const { user } = authOf(req);
@@ -245,8 +256,10 @@ export function miscRouter(ctx: Ctx): Router {
     const file = req.file;
     if (!file) throw new HttpError(400, 'file is required');
     // Typ aus den ersten Bytes, nicht aus der Angabe des Browsers; Dateiname vom Server (keine .html/.svg/.js)
-    const kind = sniffUpload(file.buffer);
+    const kind = sniffUpload(file.buffer, file.originalname);
     if (!kind) throw new HttpError(400, 'Invalid file type. Please upload a PNG, JPEG, or PDF file.');
+    const isModel = kind.ext === 'ifc' || kind.ext === 'obj';
+    if (!isModel && file.size > 50 * 1024 * 1024) throw new HttpError(413, 'File too large');
     const fileId = objectId();
     // zufälliges Verzeichnis: Dateien sind ohne Anmeldung abrufbar (img-src), also darf der Pfad nicht erratbar sein
     const dir = path.posix.join(projectId, 'uploads', `${fileId}-${randomToken(18)}`);
@@ -273,7 +286,7 @@ export function miscRouter(ctx: Ctx): Router {
     ctx.db
       .prepare('INSERT INTO files (id, project_id, user_id, original_name, mime_type, size, rel_path, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
       .run(fileId, projectId, user.id, file.originalname, kind.mime, file.size, rel, nowIso());
-    res.json({ fileId, originalFileName: file.originalname, type: isPdf ? 'pdf' : 'image', urls, url: urls[0], mimeType: kind.mime, size: file.size });
+    res.json({ fileId, originalFileName: file.originalname, type: isModel ? 'model' : isPdf ? 'pdf' : 'image', ...(isModel ? { format: kind.ext } : {}), urls, url: urls[0], mimeType: kind.mime, size: file.size });
   });
 
   interface RefRow {
