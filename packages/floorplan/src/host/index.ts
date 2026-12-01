@@ -278,8 +278,12 @@ const PACKAGE_VERSION = '0.1.0';
 /* 59 (Dok. 97 Stufe 1, Nutzer 30.11.2026: Eckgrundrisse neu zeichnen statt verzerren) = Eckwohnung im Keil neu gezogen (keilRedraw):
  *    Raumfolge der Platte, jede Wand als Gerade in Rahmen B oder A (Räume an der Wand zum Fuß), Ecken als Schnittpunkte; die schräge
  *    Ecke nimmt der Raum, an dem die Richtungen wechseln (Geometrie, nicht Nutzung). Hält das die Regeln nicht: gestaucht, dann Ränder.
+ * 60 (Dok. 97 Stufe 2) = Fugenwohnung A neu gezogen (fugeRedraw): Wände im Rahmen A, Zeilen des Fußes senkrecht gestreckt, Ende auf Wand
+ *    an der Eckwohnung / Seite des Treppenhauses / Senkrechte durch P1, Tür mittig im Podestende, Wandzeilen am Ende nach Fläche
+ *    verschoben (kein Keil unter der Seite des Treppenhauses); Möbel, die der Umriss anschneiden würde, entfallen. Gewählt wird die
+ *    regelkonforme Fassung mit den wenigsten Befunden (neu gezogen mit/ohne verschobene Zeilen, bisherige Abbildung).
  */
-const DTO_REVISION = 59;
+const DTO_REVISION = 60;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

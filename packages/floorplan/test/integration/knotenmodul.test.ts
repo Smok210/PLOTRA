@@ -122,4 +122,35 @@ describe('Knotenmodul „Kern im Keil“ (Dok. 70)', () => {
     };
     for (const w of v.walls.filter((x) => x.kind === 'inner' && Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y) > 0.3)) expect(dev(w)).toBeLessThan(0.5);
   }, 600_000);
+
+  // Dok. 97 Stufe 2: die Fugenwohnung A daneben (Fuß unter dem Treppenhaus) wird ebenso neu gezogen – vorher knickten Kern- und
+  // Innenwände um 12°, die Diele lief unter der Seite des Treppenhauses als Streifen aus, das Bad wurde zum Trapez.
+  it('Winkelbau 102° (Nutzermeldung): Fugenwohnung A neu gezogen – Wände im Rahmen A, Tür im Podestende, bearbeitbar', () => {
+    const b = JSON.parse(readFileSync(new URL('../fixtures/winkel102-keil.json', import.meta.url), 'utf8')).building;
+    const geom = blocksOfBuilding(b)[1]!;
+    const knot = (geom.teilung as { knot?: { kind: string; P2: { x: number; y: number }; P2s: { x: number; y: number }; origin: { x: number; y: number }; ex: { x: number; y: number }; ey: { x: number; y: number } } }).knot!;
+    expect(knot.kind).toBe('fuge');
+    const gi = blockToGenInputs(geom, { state: 'SN', effort: 'normal', nVariants: 10 } as never);
+    expect(gi.ok).toBe(true);
+    if (!gi.ok) return;
+    const part = gi.parts[0]!;
+    resetDeriveMemo();
+    const r = generate({ ...part.input, pipeline: 'v2' }, { caches: newCaches() });
+    const dto = placeDTO<FloorPlanDTO>(resultToDTO(r, IDENTITY_FRAME, { buildingId: 'b', blockIndex: 1, attribution: null, maxVariants: 5 }), part.frame, part.skew);
+    const v = dto.variants[0]!;
+    expect(v).toBeTruthy();
+    const counts = countByRule(checkPlanDTO(v));
+    expect(counts.WAND).toBe(0);
+    expect(counts.STREIFEN).toBe(0);
+    expect(counts.RECHTWINKLIG).toBe(0);
+    // ein Raum mit dem Winkel des Treppenhauses (die Diele am Podestende, Regel 3)
+    expect(counts.TRAPEZ).toBeLessThanOrEqual(1);
+    expect(v.model?.[0]?.skew?.rectified).toBe(false);
+    // Wohnungstür im Podestende (P2 → P2s, Rahmen A)
+    const toA = (q: { x: number; y: number }) => ({ x: (q.x - knot.origin.x) * knot.ex.x + (q.y - knot.origin.y) * knot.ex.y, y: (q.x - knot.origin.x) * knot.ey.x + (q.y - knot.origin.y) * knot.ey.y });
+    const door = v.doors.find((d) => d.kind === 'entrance')!;
+    const m = toA({ x: (door.a.x + door.b.x) / 2, y: (door.a.y + door.b.y) / 2 });
+    expect(m.x).toBeGreaterThan(Math.min(knot.P2.x, knot.P2s.x) - 0.1);
+    expect(m.x).toBeLessThan(Math.max(knot.P2.x, knot.P2s.x) + 0.1);
+  }, 600_000);
 });
