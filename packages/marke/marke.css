@@ -90,6 +90,14 @@
   --night: #1A1E20;
   --night-ink-100: #E6E8E8;
   --night-ink-75: #9A9FA1;
+  --sage-100: #DDE6E3;
+  --sage-200: #CAD6D2;
+  --sage-600: #6B807A;
+  --sage-800: #3C4D49;
+  --sage-900: #25312F;
+  --blue-800: #1F4A8C;
+  --blue-900: #16305A;
+  --ink-brand: #131919;
 }
 
 [data-theme="dark"] {

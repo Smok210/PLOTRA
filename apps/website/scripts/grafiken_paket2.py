@@ -31,7 +31,7 @@ def titel_bau_turbo():
     # zusätzliches Geschoss (Abweichung) violett
     P = lambda a, b, c: iso(a, b, c, s, ox, oy)
     o.append(poly([P(0, 14, 12), P(24, 14, 12), P(24, 14, 15), P(0, 14, 15)], FLIEDER_HELL, VIOLETT, 1.6))
-    o.append(poly([P(24, 0, 12), P(24, 14, 12), P(24, 14, 15), P(24, 0, 15)], '#FFDED1', VIOLETT, 1.6))
+    o.append(poly([P(24, 0, 12), P(24, 14, 12), P(24, 14, 15), P(24, 0, 15)], '#D3E1F4', VIOLETT, 1.6))
     o.append(poly([P(0, 0, 15), P(24, 0, 15), P(24, 14, 15), P(0, 14, 15)], FLIEDER_HELLST, VIOLETT, 1.6))
     x, y = P(24, 0, 15)
     o.append(signal(x + 14, y - 8))

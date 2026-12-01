@@ -4,6 +4,7 @@ import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
 import { SpracheRahmen } from '@/komponenten/sprache';
 import { schriftKlassen } from '@/komponenten/schriften';
+import { FARBMODUS_SKRIPT } from '@/komponenten/farbmodus-skript';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import '../stil/neu.css';
 
@@ -18,7 +19,11 @@ export const metadata: Metadata = {
 
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" className={schriftKlassen}>
+    <html lang="en" className={schriftKlassen} suppressHydrationWarning>
+      <head>
+        {/* Farbmodus vor dem ersten Bild setzen (wie in der App) */}
+        <script dangerouslySetInnerHTML={{ __html: FARBMODUS_SKRIPT }} />
+      </head>
       <body>
         <Piktogramme />
         <SpracheRahmen lang="en">

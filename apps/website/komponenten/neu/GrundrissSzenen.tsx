@@ -91,58 +91,68 @@ const trennstuecke = (a: P, c: P, b: number): P[][] => {
   }
   return teile;
 };
-// Trennlinien aus den Wohnungskanten und den Kanten der Treppenhäuser (Wohnung–Treppenhaus)
-const TRENNLINIEN: P[][] = [
-  ...GESCHOSS.flatMap((w) => w.k.flatMap(([a, c]) => trennstuecke(a, c, w.b))),
-  ...KERNE.flatMap((k, b) => k.flatMap((a, i) => trennstuecke(a, k[(i + 1) % k.length], b))),
-];
 const schwer = (p: P[]): P => p.reduce<P>((s, [x, y]) => [s[0] + x / p.length, s[1] + y / p.length], [0, 0]);
 const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l));
 const MIX = [1, 2, 3, 4].map((zi) => GESCHOSS.filter((w) => w.zi === zi).length);
 
-function Geschoss({ q }: { q: number }) {
+/* Trennlinien je Abschnitt, damit jeder Abschnitt für sich bewegt werden kann (Lage wie im Detailplan) */
+const TRENN_JE: P[][][] = BLOCKRAND.map((_, b) => [
+  ...GESCHOSS.filter((w) => w.b === b).flatMap((w) => w.k.flatMap(([a, c]) => trennstuecke(a, c, b))),
+  ...KERNE[b].flatMap((a, i) => trennstuecke(a, KERNE[b][(i + 1) % KERNE[b].length], b)),
+]);
+
+/** Lage der Abschnitte: matrizen je Abschnitt (wie GesamtPlan anlegt) und Ausschnitt; ohne Angabe die Studie wie sie ist */
+export type GeschossLage = { matrizen: number[][]; rahmen: string; umrisse: P[][] };
+
+function Geschoss({ q, lage }: { q: number; lage?: GeschossLage }) {
   const fmt = useZahl();
   const t = useT();
   const wege = glatt(seg(q, 0.42, 0.78));
   const fazit = ein(q, 0.84, 0.95);
+  const id = lage ? 'gl' : 'g';
   return (
     <>
       <Karte className="nh-geschoss">
-        <svg viewBox={GESCHOSS_VB} aria-hidden="true">
-          <defs>{BLOCKRAND.map((b, i) => <clipPath key={i} id={`g-umriss-${i}`}><path d={pfad(b.fp)} /></clipPath>)}</defs>
-          {BLOCKRAND.map((b, i) => <path key={i} d={pfad(b.fp)} className="nh-g-block" style={{ opacity: ein(q, 0, 0.08) }} />)}
-          {GESCHOSS.map((w, i) => (
-            <g key={`f${i}`} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>
-              {FUELL_ZELLEN[i].map((r, j) => <path key={j} d={pfad(r)} style={{ fill: ZI_FARBE[w.zi] }} />)}
+        <svg viewBox={lage?.rahmen ?? GESCHOSS_VB} aria-hidden="true">
+          {BLOCKRAND.map((blk, b) => (
+            <g key={b} transform={lage ? `matrix(${lage.matrizen[b].join(' ')})` : undefined}>
+              {/* mit Lage: Umriss des Generators (wie der Detailplan), sonst der Studie */}
+              <defs><clipPath id={`${id}-umriss-${b}`}><path d={pfad(lage?.umrisse[b] ?? blk.fp)} /></clipPath></defs>
+              <path d={pfad(lage?.umrisse[b] ?? blk.fp)} className="nh-g-block" style={{ opacity: ein(q, 0, 0.08) }} />
+              {GESCHOSS.map((w, i) => w.b !== b ? null : (
+                <g key={`f${i}`} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#${id}-umriss-${b})`}>
+                  {FUELL_ZELLEN[i].map((r, j) => <path key={j} d={pfad(r)} style={{ fill: ZI_FARBE[w.zi] }} />)}
+                </g>
+              ))}
+              <path d={pfad(FUELL_KERNE[b])} className="nh-g-kern" clipPath={`url(#${id}-umriss-${b})`} style={{ opacity: ein(q, 0.3, 0.4) }} />
+              {GESCHOSS.map((w, i) => w.b !== b ? null : (
+                // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck bis an die Außenwand gezogen und beschnitten
+                <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#${id}-umriss-${b})`}>
+                  {ZELLEN[i].map((r, j) => <path key={j} d={pfad(r)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
+                </g>
+              ))}
+              <path d={pfad(KERN_ZELLEN[b])} className="nh-g-kern" clipPath={`url(#${id}-umriss-${b})`} style={{ opacity: ein(q, 0.3, 0.4) }} />
+              <g style={{ opacity: ein(q, 0.3, 0.4) }}>{TRENN_JE[b].map((k, i) => <path key={i} d={linie(k)} className="nh-g-trenn" />)}</g>
+              {GESCHOSS.map((w, i) => {
+                if (w.b !== b) return null;
+                const tw = seg(wege, (i % 6) * 0.06, (i % 6) * 0.06 + 0.6);
+                if (tw <= 0) return null;
+                // Schema: von der Wohnung (zwischen Schwerpunkt und entferntestem Punkt) zum Treppenraum
+                const [cx, cy] = schwer(w.r.flat());
+                const a: P = [cx + (w.weg[0][0] - cx) * 0.55, cy + (w.weg[0][1] - cy) * 0.55];
+                return (
+                  <g key={`w${i}`}>
+                    <path d={linie([a, w.weg[1]])} className="nh-g-weg" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - tw} />
+                    <circle cx={a[0]} cy={a[1]} r={0.6} className="nh-g-start" style={{ opacity: tw }} />
+                  </g>
+                );
+              })}
+              {GESCHOSS.filter((w) => w.b === b && w.l === MAX_WEG).map((w, i) => {
+                const [cx, cy] = schwer(w.r.flat());
+                return <text key={`m${i}`} x={cx} y={cy - 2} className="nh-g-mass" textAnchor="middle" style={{ opacity: ein(q, 0.72, 0.82) }}>{fmt(w.l)} m</text>;
+              })}
             </g>
           ))}
-          {FUELL_KERNE.map((k, i) => <path key={`fk${i}`} d={pfad(k)} className="nh-g-kern" clipPath={`url(#g-umriss-${i})`} style={{ opacity: ein(q, 0.3, 0.4) }} />)}
-          {GESCHOSS.map((w, i) => (
-            // Wohnungen über Eck: die Teilung arbeitet mit Rechtecken, am schiefen Eck bis an die Außenwand gezogen und beschnitten
-            <g key={i} style={{ opacity: ein(q, 0.02 + i * 0.012, 0.14 + i * 0.012) }} clipPath={`url(#g-umriss-${w.b})`}>
-              {ZELLEN[i].map((r, j) => <path key={j} d={pfad(r)} className="nh-g-wohnung" style={{ fill: ZI_FARBE[w.zi], stroke: ZI_FARBE[w.zi] }} />)}
-            </g>
-          ))}
-          {KERNE.map((k, i) => <path key={i} d={pfad(KERN_ZELLEN[i])} className="nh-g-kern" clipPath={`url(#g-umriss-${i})`} style={{ opacity: ein(q, 0.3, 0.4) }} />)}
-          <g style={{ opacity: ein(q, 0.3, 0.4) }}>{TRENNLINIEN.map((k, i) => <path key={i} d={linie(k)} className="nh-g-trenn" />)}</g>
-          {GESCHOSS.map((w, i) => {
-            const t = seg(wege, (i % 6) * 0.06, (i % 6) * 0.06 + 0.6);
-            if (t <= 0) return null;
-            // Schema: von der Wohnung (zwischen Schwerpunkt und entferntestem Punkt) zum Treppenraum
-            const [cx, cy] = schwer(w.r.flat());
-            const a: P = [cx + (w.weg[0][0] - cx) * 0.55, cy + (w.weg[0][1] - cy) * 0.55];
-            const z = w.weg[1];
-            return (
-              <g key={i}>
-                <path d={linie([a, z])} className="nh-g-weg" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - t} />
-                <circle cx={a[0]} cy={a[1]} r={0.6} className="nh-g-start" style={{ opacity: t }} />
-              </g>
-            );
-          })}
-          {GESCHOSS.filter((w) => w.l === MAX_WEG).map((w, i) => {
-            const [cx, cy] = schwer(w.r.flat());
-            return <text key={i} x={cx} y={cy - 2} className="nh-g-mass" textAnchor="middle" style={{ opacity: ein(q, 0.72, 0.82) }}>{fmt(w.l)} m</text>;
-          })}
         </svg>
       </Karte>
       <Karte className="nh-legende">
@@ -432,10 +442,10 @@ function Bearbeiten({ q }: { q: number }) {
   );
 }
 
-type SzenenProps = { q: number; still: boolean };
+type SzenenProps = { q: number; still: boolean; lage?: GeschossLage };
 const SZENEN: ((p: SzenenProps) => ReactNode)[] = [Geschoss, Generieren, Wohnung, Bearbeiten];
 
-export function GrundrissSzene({ i, q, still }: { i: number; q: number; still: boolean }) {
+export function GrundrissSzene({ i, q, still, lage }: { i: number; q: number; still: boolean; lage?: GeschossLage }) {
   const S = SZENEN[i] ?? Geschoss;
-  return <S q={q} still={still} />;
+  return <S q={q} still={still} lage={lage} />;
 }

@@ -6,7 +6,7 @@ Zeichnungen für Blog und Glossar (SVG) im PLOTRA-Bildstil.
 
 Regeln (Startseite, Konzept 86): weiße Fläche, Graphit-Tinte #22292B, geplante Gebäude weiß mit dunkler Kante,
 Bestand hellgrau #EAEEED, Signal-Orange nur für Grundstücksgrenze, Auswahl und Prüfungen (z. B. Abstandsflächen),
-sonst Petrol. Seit 29.11.2026 Farben aus packages/marke: gewählte Baukörper Frost mit Graphitkante statt Orange,
+sonst Petrol. Seit 12/2026 (Marke „Farbfeld“) ist das Signal Blau statt Orange, Schrift Funnel Sans. Seit 29.11.2026 Farben aus packages/marke: gewählte Baukörper Frost mit Graphitkante statt Orange,
 Wohnungstypen in apt-1 … apt-4 (Blau wie in der App), kein Rasterhintergrund. Signal als Punkt mit Ring. Unterscheidung über Schraffuren und Helligkeit, nicht über weitere Farben.
 Beschriftete Zeichnungen gibt es je Sprache (-de/-en), Titelbilder ohne Text für beide Sprachen.
 """
@@ -22,14 +22,14 @@ LINIE = '#E8EAEA'
 RASTER = '#E8EAEA'
 GB_HELL = '#9FC4C6'      # petrol-50
 GB = '#3E7C80'           # petrol-100
-VIOLETT = '#FF7A45'      # Signal: Grundstücksgrenze, Auswahl, Prüfungen (Name bleibt für die Paket-Skripte)
-FLIEDER = '#FFBDA2'
-FLIEDER_HELL = '#FFDED1'
-FLIEDER_HELLST = '#FFF2EC'
+VIOLETT = '#2F6FD0'      # Signal (seit 12/2026 Blau statt Orange): Grundstücksgrenze, Auswahl, Prüfungen (Name bleibt für die Paket-Skripte)
+FLIEDER = '#B0C9EB'
+FLIEDER_HELL = '#D3E1F4'
+FLIEDER_HELLST = '#EAF1FA'
 BESTAND = '#EAEEED'
-GELB = '#FF7A45'
-SCHRIFT = "Geist, system-ui, -apple-system, 'Segoe UI', sans-serif"
-MONO = "Geist Mono, ui-monospace, Menlo, monospace"
+GELB = '#2F6FD0'
+SCHRIFT = "'Funnel Sans', system-ui, -apple-system, 'Segoe UI', sans-serif"
+MONO = "'Funnel Sans', system-ui, sans-serif"  # keine Mono-Schrift mehr (12/2026)
 
 
 def esc(s):

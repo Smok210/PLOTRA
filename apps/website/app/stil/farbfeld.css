@@ -1,0 +1,482 @@
+/* =====================================================================
+   Marke „Farbfeld“ (Dezember 2026): körnige Farbfelder in Salbei und Blau, helles Gelb (nach Figma Weave) als seltener Akzent, kein Orange (Nutzer 30.11.2026),
+   Funnel Display für Überschriften und Zahlen, Funnel Sans für alles andere (keine Mono-Schrift).
+   Ohne Ebene, damit es die alten Stile sicher überschreibt. Startseite unter .ff, Kopf .kf, Fuß .ffu.
+   Lenis und Korn bleiben (Bewegung.tsx, --ff-korn).
+   ===================================================================== */
+:root {
+  --ff-frost: #F4F6F5; --ff-frost-2: #E8EDEB;
+  --ff-tinte: var(--ink-brand); --ff-tinte-2: #3A4644; --ff-grau: #56625F; --ff-linie: rgba(19, 25, 25, .12);
+  --ff-akzent: #EEF39A; --ff-akzent-hover: #F4F7BC;
+  --ff-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
+  --ff-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --ff-rand: clamp(20px, 2.8vw, 40px);
+  --ff-aus: cubic-bezier(.23, 1, .32, 1);
+  --ff-korn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+html { accent-color: var(--site-select); }
+::selection { background: color-mix(in oklab, var(--site-select) 22%, transparent); color: inherit; }
+
+/* ---------- Bausteine ---------- */
+.ff-wrap { max-width: 1440px; margin: 0 auto; padding: 0 var(--ff-rand); }
+.ff-korn { position: relative; isolation: isolate; }
+.ff-korn::after { content: ""; position: absolute; inset: 0; background-image: var(--ff-korn); background-size: 240px; mix-blend-mode: overlay; opacity: .55; pointer-events: none; z-index: 1; }
+.ff-feld { position: absolute; inset: -120px; filter: blur(70px); z-index: -1; pointer-events: none; }
+
+/* ---------- Kopf ---------- */
+.kf { position: fixed; inset: 0 0 auto; z-index: 50; display: flex; align-items: stretch; height: 64px; color: var(--ff-tinte); transition: background-color .3s, color .3s, border-color .3s; border-bottom: 1px solid transparent; font-family: var(--ff-sans); }
+.kf--dunkel { color: #fff; }
+.kf--hinterlegt { background: color-mix(in oklab, var(--ff-frost) 92%, transparent); backdrop-filter: blur(10px); border-bottom-color: var(--ff-linie); }
+.kf--hinterlegt.kf--dunkel { background: color-mix(in oklab, #131919 82%, transparent); border-bottom-color: rgba(255,255,255,.1); }
+.kf a { color: inherit; text-decoration: none; }
+.kf-marke { display: flex; align-items: center; gap: 11px; padding-left: var(--ff-rand); }
+.kf-marke svg { width: 24px; height: 24px; }
+.kf-marke b { font-family: var(--ff-display); font-weight: 500; font-size: 19px; letter-spacing: .03em; }
+.kf-menue { display: flex; align-items: center; gap: 10px; margin-left: auto; padding: 0 28px; border: 0; background: none; color: inherit; font: 400 18px/1 var(--ff-display); letter-spacing: -.01em; cursor: pointer; }
+.kf-menue-wort { position: relative; display: inline-grid; overflow: hidden; height: 1.2em; align-items: center; }
+.kf-menue-wort > span { grid-area: 1 / 1; display: block; }
+.kf-menue-plus { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.kf-menue:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; }
+.kf-anmelden { display: flex; align-items: center; padding-right: 28px; font-size: 15px; opacity: .84; transition: opacity .16s; }
+.kf-anmelden:hover { opacity: 1; }
+.kf-start { display: flex; align-items: center; background: var(--ff-akzent); color: var(--ff-tinte) !important; font-family: var(--ff-display); font-size: 20px; letter-spacing: -.01em; padding: 0 32px; transition: background-color .16s; }
+.kf-start:hover { background: var(--ff-akzent-hover); }
+.kf-start:active { background: #E4EA86; }
+.kf--offen { background: transparent !important; border-bottom-color: transparent !important; }
+
+/* Menü: helle, ruhige Fläche mit vier Linkgruppen (nur Themen, die nicht auf der Startseite stehen) */
+.kf-flaeche { position: fixed; inset: 0; z-index: 49; overflow-y: auto; color: var(--ff-tinte); background: #EEF2F0; }
+.kf-flaeche-innen { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 120px var(--ff-rand) 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px 32px; align-content: start; }
+.kf-gruppe p { font-size: 15px; color: var(--ff-grau); margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ff-linie); }
+.kf-gruppe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; }
+.kf-gruppe a { font-family: var(--ff-display); font-size: 24px; letter-spacing: -.015em; line-height: 1.2; color: var(--ff-tinte); text-decoration: none; transition: color .16s; }
+.kf-gruppe a:hover { color: var(--sage-600); }
+.kf-gruppe a:focus-visible { outline: 2px solid var(--ff-tinte); outline-offset: 3px; border-radius: 2px; }
+/* ---------- Startseite (ruhige Fassung: Überschrift mittig, genau eine Farbfläche je Abschnitt) ---------- */
+.ff { background: var(--ff-frost); color: var(--ff-tinte); font-family: var(--ff-sans); font-size: 17px; line-height: 1.5; overflow-x: clip; }
+.ff a:not(.nh-szene *) { color: inherit; text-decoration: none; }
+.ff :where(h1, h2, h3):not(.nh-szene *) { font-family: var(--ff-display); font-weight: 400; }
+.ff .nh-szene { font-size: 16px; line-height: 1.4; }
+.ff-titel { font-size: clamp(36px, 3.6vw, 52px); line-height: 1.05; letter-spacing: -.035em; text-wrap: balance; }
+.ff-titel span { color: var(--sage-600); }
+.ff-text { margin-top: 14px; color: var(--ff-grau); font-size: 17px; line-height: 1.55; max-width: 46ch; text-wrap: pretty; }
+.ff-kopf { display: grid; justify-items: center; text-align: center; margin: 0 auto 48px; max-width: 900px; }
+
+/* Farbfläche: eine Fläche, kein Rahmen, kein Schatten; der Inhalt steht direkt darauf */
+.ff-flaeche { position: relative; overflow: hidden; border-radius: 24px; isolation: isolate; }
+.ff-flaeche .ff-feld { inset: -100px; filter: blur(60px); }
+.ff-flaeche-inhalt { position: relative; z-index: 2; padding: clamp(24px, 5vw, 72px); }
+.ff-flaeche--salbei .ff-feld { background: radial-gradient(45% 50% at 15% 15%, var(--sage-100), transparent 70%), radial-gradient(50% 55% at 90% 90%, #9CB4D8, transparent 70%), radial-gradient(40% 40% at 80% 15%, #95ABA5, transparent 70%), var(--fog-100); }
+.ff-flaeche--blau .ff-feld { background: radial-gradient(45% 45% at 12% 15%, #6E8A86, transparent 70%), radial-gradient(55% 50% at 90% 20%, var(--site-select), transparent 70%), radial-gradient(60% 45% at 25% 100%, var(--apt-5), transparent 70%), linear-gradient(180deg, #2C4258, #24518F); }
+.ff-flaeche--nebel .ff-feld { background: radial-gradient(45% 55% at 85% 20%, var(--sage-100), transparent 70%), radial-gradient(50% 60% at 10% 90%, var(--apt-4), transparent 70%), radial-gradient(40% 40% at 30% 10%, #93A8A2, transparent 70%), var(--fog-100); }
+.ff-flaeche--tief .ff-feld { background:
+  radial-gradient(42% 34% at 18% 10%, var(--fog-100) 0%, transparent 70%),
+  radial-gradient(38% 30% at 85% 8%, #8FA7A1 0%, transparent 70%),
+  radial-gradient(60% 26% at 50% 48%, #1E2D33 0%, transparent 75%),
+  radial-gradient(55% 40% at 25% 100%, var(--site-select) 0%, transparent 72%),
+  radial-gradient(45% 40% at 88% 96%, #2759A8 0%, transparent 70%),
+  linear-gradient(180deg, #6E8A86 0%, #34504F 34%, #1E2D33 55%, #244B85 82%, #2A5FB4 100%); }
+.ff-flaeche--tief.ff-korn::after { opacity: .75; }
+
+/* Hero */
+.ff-hero { padding: 148px var(--ff-rand) 0; max-width: 1440px; margin: 0 auto; }
+.ff-hero-text { display: grid; justify-items: center; text-align: center; }
+.ff-hero h1 { margin: 0; font-size: clamp(44px, 5.6vw, 80px); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
+.ff-hero h1 span { color: var(--sage-600); }
+.ff-hero-text p { margin-top: 18px; max-width: 44ch; color: var(--ff-grau); font-size: 18px; line-height: 1.5; }
+.ff-knoepfe { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px; margin-top: 28px; }
+.ff-knopf { display: inline-flex; align-items: center; height: 48px; padding: 0 22px; font-family: var(--ff-display); font-size: 17px; letter-spacing: -.005em; border-radius: 999px; transition: background-color .16s, color .16s, transform .16s var(--ff-aus); }
+.ff-knopf:active { transform: scale(.97); }
+.ff-knopf--voll { background: var(--ff-tinte); color: #fff !important; }
+.ff-knopf--leise { color: var(--ff-tinte); }
+@media (hover: hover) and (pointer: fine) {
+  .ff-knopf--voll:hover { background: #2A3332; }
+  .ff-knopf--leise:hover { background: var(--ff-frost-2); }
+}
+.ff-hero-flaeche { margin-top: 56px; }
+.ff-hero-flaeche .ff-flaeche-inhalt { display: grid; justify-items: center; padding: clamp(24px, 6vw, 88px) clamp(16px, 6vw, 88px) 28px; }
+
+/* App-Fenster (eine weiße Fläche auf der Farbfläche) */
+.ff-app { width: min(100%, 1040px); border-radius: 12px; overflow: hidden; background: #fff; box-shadow: 0 30px 60px -40px rgba(5,15,25,.45); }
+.ff-app-leiste { display: flex; align-items: center; gap: 14px; height: 36px; padding: 0 14px; border-bottom: 1px solid var(--ff-linie); font-size: 12.5px; color: var(--ff-grau); }
+.ff-app-punkte { display: flex; gap: 6px; } .ff-app-punkte i { width: 9px; height: 9px; border-radius: 50%; background: #DDE3E1; }
+.ff-app-bild { position: relative; aspect-ratio: 16 / 10; overflow: hidden; container-type: inline-size; background: var(--fog-10); }
+.ff-app-ebene { position: absolute; inset: 0; }
+.ff-app-bild .nh-szene, .kl-bild .nh-szene { pointer-events: none; }
+
+/* Reiter unter einer Szene: Name und eine feine Linie, die sich füllt */
+.ff-reiter { list-style: none; margin: 24px auto 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; width: min(100%, 1040px); }
+.ff-reiter button { all: unset; box-sizing: border-box; display: grid; gap: 10px; width: 100%; padding: 4px 0; color: rgba(19,25,25,.55); font-size: 14px; cursor: pointer; transition: color .2s ease; }
+.ff-reiter button[aria-current], .ff-reiter button:hover { color: var(--ff-tinte); }
+.ff-reiter button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
+.ff-reiter-linie { position: relative; display: block; height: 2px; background: rgba(19,25,25,.14); overflow: hidden; }
+.ff-reiter-linie i { position: absolute; inset: 0; background: currentColor; transform-origin: 0 50%; }
+.ff-reiter--hell button { color: rgba(255,255,255,.66); }
+.ff-reiter--hell button[aria-current], .ff-reiter--hell button:hover { color: #fff; }
+.ff-reiter--hell .ff-reiter-linie { background: rgba(255,255,255,.24); }
+
+/* Kapitel */
+.ff-kapitel { padding: 136px 0 0; }
+.ff-szene-breit { max-width: 980px; margin: 0 auto; }
+.ff-kopf--links { justify-items: start; text-align: left; margin: 0; }
+.ff-geteilt-raster { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 80px); align-items: center; }
+.ff-geteilt--gespiegelt .ff-geteilt-raster { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.ff-geteilt .ff-flaeche-inhalt { padding: clamp(20px, 3.5vw, 48px); }
+.ff-geteilt .ff-app { width: 100%; }
+.ff-flaeche--plan .ff-flaeche-inhalt { padding: clamp(20px, 3.5vw, 48px); }
+.ff-plan { aspect-ratio: 120 / 112; max-height: 560px; margin: 0 auto; background: #fff; border-radius: 6px; overflow: hidden; }
+.ff-plan > svg { width: 100%; height: 100%; display: block; }
+.ff-liste-ruhig { margin: 32px 0 0; }
+.ff-liste-ruhig div { padding: 18px 0; border-top: 1px solid var(--ff-linie); }
+.ff-liste-ruhig dt { font-family: var(--ff-display); font-size: 20px; letter-spacing: -.01em; }
+.ff-liste-ruhig dd { margin: 6px 0 0; color: var(--ff-grau); font-size: 15.5px; line-height: 1.5; max-width: 42ch; }
+
+/* Standort: Karten flach, ohne Schatten */
+.ff-flaeche--karten .ff-flaeche-inhalt { padding: clamp(16px, 3vw, 40px); }
+.ff-standort-karten .st2-karte { border-radius: 14px; box-shadow: none; background: var(--fog-10); }
+.ff-standort-karten .ub-text { padding: 18px 22px 22px; }
+.ff-standort-karten .ub-name { font-family: var(--ff-display); font-weight: 400; font-size: 20px; }
+.ff-standort-karten .ub-satz { font-size: 14.5px; }
+.ff-quellen { margin-top: 14px; text-align: center; font-size: 12.5px; color: var(--ff-grau); }
+
+/* Export: zwei Blätter direkt auf der Fläche, Formate als eine Zeile */
+.ff-blaetter { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; max-width: 1080px; margin: 0 auto; }
+.ff-blatt { background: #fff; border-radius: 3px; overflow: hidden; }
+.ff-formate { list-style: none; margin: 28px auto 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; max-width: 1080px; }
+.ff-formate li { display: grid; gap: 4px; padding-top: 14px; border-top: 1px solid var(--ff-linie); }
+.ff-formate b { font-family: var(--ff-display); font-weight: 400; font-size: 22px; letter-spacing: -.01em; }
+.ff-formate span { font-size: 14px; color: var(--ff-grau); }
+
+/* Für wen: eine Zeile mit drei Links */
+.ff-fuer { padding: 136px 0 32px; }
+.ff-fuer .ff-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 8px 28px; font-family: var(--ff-display); font-size: clamp(28px, 3.4vw, 48px); letter-spacing: -.03em; line-height: 1.15; }
+.ff-fuer p { color: var(--sage-600); }
+.ff-fuer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 28px; }
+.ff-fuer a { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size .35s var(--ff-aus); }
+.ff-fuer a:hover, .ff-fuer a:focus-visible { background-size: 100% 1px; }
+
+/* Einstieg wie in der App: helles Feld, weiches Licht von unten (Salbei und Blau statt Orange) */
+.ff-einstieg .ki-schluss { --signal: var(--site-select); background: #FBFCFB; border-top: 0; }
+.ff-einstieg .ki-licht { background: radial-gradient(closest-side, rgba(170,188,183,.42), rgba(176,201,235,.28) 55%, transparent); }
+.ff-einstieg .ki-h2 { font-family: var(--ff-display); font-weight: 400; letter-spacing: -.04em; max-width: 20ch; }
+.ff-einstieg .ki-feld button { font-family: var(--ff-sans); transition: background-color .16s, transform .16s var(--ff-aus); }
+.ff-einstieg .ki-feld button:active { transform: scale(.97); }
+.ff-einstieg .ki-anfragen button { transition: border-color .16s, color .16s, transform .16s var(--ff-aus); }
+.ff-einstieg .ki-anfragen button:active { transform: scale(.97); }
+
+/* ---------- Fuß A: ruhiges Band, große Wortmarke am unteren Rand angeschnitten ---------- */
+.ffu { position: relative; overflow: hidden; background: #E9EEEC; color: var(--ff-tinte); font-family: var(--ff-sans); }
+.ffu::after { content: ""; position: absolute; inset: 0; background-image: var(--ff-korn); background-size: 220px; mix-blend-mode: multiply; opacity: .12; pointer-events: none; }
+.ffu a { color: inherit; text-decoration: none; }
+.ffu-innen { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 80px var(--ff-rand) 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 64px; }
+.ffu-marke a { display: inline-flex; align-items: center; gap: 10px; }
+.ffu-marke svg { width: 22px; height: 22px; }
+.ffu-marke b { font-family: var(--ff-display); font-weight: 500; font-size: 18px; letter-spacing: .03em; }
+.ffu-marke p { margin-top: 14px; font-family: var(--ff-display); font-size: 22px; letter-spacing: -.015em; color: var(--sage-600); max-width: 16ch; }
+.ffu-spalten { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px; }
+.ffu-spalten p { font-size: 14px; color: var(--ff-grau); margin-bottom: 12px; }
+.ffu-spalten ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: 15px; }
+.ffu-spalten a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ffu-recht { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 18px var(--ff-rand); display: flex; flex-wrap: wrap; align-items: center; gap: 24px; font-size: 13px; color: var(--ff-grau); border-top: 1px solid var(--ff-linie); }
+.ffu-recht .sprache { margin-left: auto; border: 1px solid rgba(19,25,25,.25); border-radius: 6px; background: none; }
+.ffu-recht .sprache a { padding: 4px 10px; font: 500 12px/1.4 var(--ff-sans); color: var(--ff-grau); }
+.ffu-recht .sprache a[aria-current="true"] { background: var(--ff-tinte); color: #fff; }
+.ffu-wortmarke { position: relative; z-index: 0; display: block; margin: 8px 0 0; padding: 0 var(--ff-rand); font-family: var(--ff-display); font-weight: 500; font-size: 25.5vw; line-height: .74; letter-spacing: -.05em; color: #DCE3E0; text-align: center; white-space: nowrap; height: .76em; overflow: hidden; user-select: none; }
+
+/* Kornlicht: dieselbe Körnung wie das Feld, um den Cursor verstärkt (Maske folgt dem Cursor) */
+.ff-kornlicht { position: absolute; inset: 0; z-index: 1; pointer-events: none; background-image: var(--ff-korn); background-size: 180px; mix-blend-mode: overlay; filter: contrast(1.6) brightness(1.25); }
+
+/* ---------- Schmal ---------- */
+@media (max-width: 1100px) {
+  .ff-hero { padding-top: 112px; }
+  .ff-hero-flaeche .ff-flaeche-inhalt { padding: 16px 12px 20px; }
+  .ff-reiter { gap: 8px; margin-top: 16px; }
+  .ff-reiter button { font-size: 12px; gap: 8px; }
+  .ff-reiter button:not([aria-current]) { color: transparent !important; }
+  .ff-kapitel { padding-top: 96px; }
+  .ff-geteilt-raster, .ff-geteilt--gespiegelt .ff-geteilt-raster { grid-template-columns: 1fr; }
+  .ff-geteilt--gespiegelt .ff-geteilt-raster > :first-child { order: 2; }
+  .ff-blaetter { grid-template-columns: 1fr; }
+  .ff-blatt:nth-child(2) { display: none; }
+  .ff-formate { grid-template-columns: 1fr 1fr; }
+  .ff-fuer { padding-top: 96px; }
+  .ffu-innen { grid-template-columns: 1fr; gap: 40px; padding-top: 56px; }
+  .ffu-spalten { grid-template-columns: 1fr 1fr; row-gap: 32px; }
+  .ffu-wortmarke { font-size: 23vw; }
+}
+
+/* ---------- Unterseiten: dunkle Kopfbänder werden Farbfelder; Signal ist Blau statt Orange ----------
+   (doppelte Selektoren, weil der Unterseiten-Block in neu.css ebenfalls ohne Ebene und später steht) */
+:root:root { --graphit: #18232A; --signal: var(--site-select); --signal-tief: var(--blue-800); --signal-hell: var(--apt-4); --v-100: #EAF1FA; --v-300: var(--apt-4); --v-500: var(--site-select); --s-flieder: #EAF1FA; }
+html .s-sk, html .seitenkopf[data-ton="dunkel"] { background:
+  radial-gradient(48% 70% at 12% 0%, color-mix(in oklab, var(--fog-100) 70%, transparent) 0%, transparent 72%),
+  radial-gradient(42% 60% at 92% 8%, rgba(143,167,161,.55) 0%, transparent 70%),
+  radial-gradient(70% 55% at 30% 115%, var(--site-select) 0%, transparent 70%),
+  radial-gradient(50% 50% at 95% 110%, #2759A8 0%, transparent 70%),
+  linear-gradient(180deg, #4F6A68 0%, #26383C 42%, #1E3550 75%, #24518F 100%);
+  background-repeat: no-repeat; background-size: 100% 100%; background-position: 0 0; background-origin: border-box; background-clip: border-box; background-color: #26383C; }
+html .s-sk::before, html .seitenkopf[data-ton="dunkel"]::before { background-image: var(--ff-korn); background-size: 240px; mix-blend-mode: overlay; opacity: .6; }
+html .s-sk::after, html .seitenkopf[data-ton="dunkel"]::after { background: radial-gradient(closest-side, rgba(101,144,204,.4), rgba(170,188,183,.16) 50%, transparent); }
+html .s-sk, html .s-le, html .seitenkopf[data-ton="dunkel"] { --auf-dunkel: #fff; --auf-dunkel-2: rgba(255,255,255,.84); }
+html .s-sk-titel span { color: var(--sage-200); }
+html .s-sk-titel, html .seitenkopf[data-ton="dunkel"] .hauptzeile { font-family: var(--ff-display); font-weight: 400; letter-spacing: -.035em; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ff *, .ffu *, .kf * { transition-duration: 0s !important; }
+}
+
+
+/* Kopf: Fortschrittslinie beim Scrollen */
+.kf-fortschritt { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: currentColor; opacity: .55; transform-origin: 0 50%; pointer-events: none; }
+.kf--offen .kf-fortschritt { opacity: 0; }
+
+/* Unterseiten: Kopfband öffnet sich einmal (Titel steigt aus seiner Zeile, Satz und Bühne folgen) */
+@media (prefers-reduced-motion: no-preference) {
+  html.js .s-sk-titel, html.js .seitenkopf[data-ton="dunkel"] .hauptzeile { animation: ff-titel-auf .5s var(--ff-aus) both; }
+  html.js .s-sk-satz, html.js .seitenkopf[data-ton="dunkel"] .vorspann { animation: ff-ein .5s var(--ff-aus) .08s both; }
+  html.js .s-sk-buehne { animation: ff-hoch .6s var(--ff-aus) .16s both; }
+}
+@keyframes ff-titel-auf { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ff-ein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ff-hoch { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+html .s-sk > .ff-kornlicht, html .seitenkopf > .ff-kornlicht { position: absolute; z-index: 0; }
+.ff-szene-frei { position: relative; aspect-ratio: 16 / 11; container-type: inline-size; }
+.ff-szene-frei .nh-szene { pointer-events: none; }
+
+/* =====================================================================
+   Unterseiten im Farbfeld-System (12/2026): weniger kleine Schrift, Display-Überschriften, flache Flächen.
+   Fließtext mindestens 16 px, Metatext mindestens 15 px; nachgebaute App-Oberflächen (.wb, .nh-szene, .xb) bleiben klein.
+   ===================================================================== */
+/* Überschriften wie auf der Startseite: Funnel Display 400, enge Laufweite, zweiter Teil in Salbei */
+main :where(.ub-titel, .s-sk-titel, .hauptzeile, .s-kap-titel, .eg-titel, .s-pf-titel, .s-faq-titel) { font-family: var(--ff-display); font-weight: 400; letter-spacing: -.035em; }
+html .ub-titel span { color: var(--sage-600); }
+html .ub-name, html .kl-merkmale h3 { font-family: var(--ff-display); font-weight: 400; font-size: 21px; letter-spacing: -.01em; }
+
+/* Fließtext und Begleittexte */
+html :is(.ub-satz, .kl-merkmale p, .ub-lead, .kl-lead p, .s-sk-satz, .seitenkopf .vorspann) { font-size: 17px; line-height: 1.55; }
+html :is(.s-kn-anschrift, .s-kn-felder dd, .s-kn-zeile, .sl-karte, .eg-gruppe-name, .s-bt-zeile, .s-pt, td.s-pt) { font-size: 16px; }
+html :is(.s-bz-meta, .s-bz-datum, .s-bz-entwurf, .s-kt-gruppe, .eg-gruppe, .s-pt-gruppe, th.s-pt-gruppe, .krumen, .s-bl-fuss, .s-vv-fuss, .ki-fuss, .ki-fuss a, .ex-typ, .ex-reiter) { font-size: 15px; }
+html .ki-anfragen button { font-size: 15px; padding: 9px 16px; }
+html .ffu-spalten p { font-size: 15px; }
+html .ffu-spalten ul { font-size: 16px; }
+html .ffu-recht { font-size: 14px; }
+html .ff-quellen { font-size: 14px; }
+html .ff-reiter button { font-size: 15px; }
+html .ff-formate span { font-size: 15px; }
+
+/* Flächen statt Karten mit Kontur: Kapitel und Karten der Unterseiten ohne Ring und Schatten */
+html :is(.ub-karte, .st2-karte, .kl-buehne) { box-shadow: none; background: #EAEFED; border-radius: 20px; }
+html .kapitel-linear, html .standort-zwei { border-bottom: 0; }
+html .ub-text { padding: 8px 28px 30px; }
+/* stärkere Selektoren, wo die alten Regeln Kindelemente direkt setzen */
+html body :is(.s-kt-gruppe, .eg-gruppe, .s-pt-gruppe, .s-kn-zeile) :is(span, dt, th, b, i, small), html body :is(.s-kt-gruppe, .eg-gruppe, th.s-pt-gruppe, .s-kn-zeile) { font-size: 15px; }
+html body :is(.s-pt, .s-bt-zeile, .eg-gruppe-name) :is(span, td, a, small), html body :is(td.s-pt, a.s-bt-zeile, .sl-karte, .eg-gruppe-name) { font-size: 16px; }
+
+/* Lösungsseiten: Kennzahlen als offene Zahlenreihe statt Kachelgitter, Schrittlinks als Textzeilen statt Karten */
+html .eg-wert, html .eg-kacheln dl > div { padding: 14px 0 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--ff-linie); }
+html .eg-wert small, html .eg-kacheln dt, html .eg-karte dt { font-size: 15px; }
+html .eg-wert b, html .eg-kacheln dd { font-family: var(--ff-display); font-weight: 400; font-size: clamp(32px, 3.2vw, 48px); letter-spacing: -.03em; }
+html .eg-kacheln dl { gap: 12px 32px; }
+html .eg-karte { background: #EAEFED; box-shadow: none; border-radius: 20px; }
+html .eg-karte dd { font-family: var(--ff-display); font-weight: 400; }
+html .sl-karten { gap: 0 32px; }
+html .sl-karte { padding: 18px 40px 18px 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--ff-tinte); }
+html .sl-karte:hover { box-shadow: none; }
+html .sl-karte b { font-family: var(--ff-display); font-weight: 400; font-size: 24px; letter-spacing: -.02em; }
+html .sl-karte span { font-size: 16px; }
+html .begriffe__eintrag .klein, html dd.klein { font-size: 16px; line-height: 1.5; }
+@media (max-width: 640px) { html .eg-kacheln dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* =====================================================================
+   Grafikflächen (12/2026, Vorbild synaps.app): Bildbereich der Karten auf Papier mit feinem Korn und gestricheltem Raster,
+   Text darunter auf ruhiger Fläche. Gilt für Karten der Unterseiten, Lösungs- und Themenseiten.
+   ===================================================================== */
+:root {
+  --ff-papier: #E7ECE9;
+  --ff-raster: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><path d='M0 .5H96M.5 0V96' fill='none' stroke='%2325312F' stroke-opacity='.13' stroke-dasharray='3 4'/></svg>");
+}
+html :is(.st2-bild, .ub-bild:not(.ff-szene-frei), .kl-buehne) { background-color: var(--ff-papier); background-image: var(--ff-raster); background-size: 96px 96px; background-position: -1px -1px; }
+html :is(.st2-bild, .ub-bild:not(.ff-szene-frei), .kl-buehne) { position: relative; isolation: isolate; }
+html :is(.st2-bild, .ub-bild:not(.ff-szene-frei), .kl-buehne)::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background-image: var(--ff-korn); background-size: 200px; mix-blend-mode: multiply; opacity: .14; }
+html :is(.st2-karte, .ub-karte) { background: #F0F3F1; border-radius: 20px; overflow: hidden; }
+html :is(.st2-karte, .ub-karte) .ub-text { padding: 26px 32px 32px; }
+.ff .ff-standort-karten .st2-karte { background: #F0F3F1; }
+
+/* Kopfband-Bühne der Produktseiten: das App-Fenster ohne harten Rand, leichter Schatten */
+html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5, 15, 25, .55); }
+
+/* Themenseiten */
+.th-abschnitt { background: var(--hell, #F9FBFB); padding-block: clamp(88px, 9vw, 136px); }
+.th-abschnitt--leise { background: #EEF2F0; }
+.th-zwei { display: grid; gap: 40px 64px; }
+@media (min-width: 960px) { .th-zwei { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; } }
+.th-liste div { padding: 20px 0; border-top: 1px solid var(--ff-linie); }
+.th-liste dt { font-family: var(--ff-display); font-size: 22px; letter-spacing: -.015em; }
+.th-liste dd { margin: 6px 0 0; font-size: 17px; line-height: 1.55; color: var(--ff-grau); max-width: 52ch; }
+.th-fragen details { border-top: 1px solid var(--ff-linie); }
+.th-fragen details:last-child { border-bottom: 1px solid var(--ff-linie); }
+.th-fragen summary { display: flex; justify-content: space-between; gap: 24px; padding: 20px 0; cursor: pointer; list-style: none; font-family: var(--ff-display); font-size: 21px; letter-spacing: -.01em; }
+.th-fragen summary::-webkit-details-marker { display: none; }
+.th-fragen summary::after { content: "+"; flex: none; font-family: var(--ff-sans); font-weight: 300; font-size: 24px; line-height: 1; transition: transform .2s var(--ff-aus); }
+.th-fragen details[open] summary::after { transform: rotate(45deg); }
+.th-fragen p { margin: 0 0 22px; max-width: 60ch; font-size: 17px; line-height: 1.55; color: var(--ff-grau); }
+.th-lesen { list-style: none; margin: 0; padding: 0; }
+.th-lesen a { display: grid; gap: 6px; padding: 20px 32px 20px 0; border-top: 1px solid var(--ff-linie); color: var(--ff-tinte); text-decoration: none; position: relative; }
+.th-lesen a::after { content: "→"; position: absolute; right: 0; top: 22px; transition: transform .2s var(--ff-aus); }
+.th-lesen a:hover::after { transform: translateX(4px); }
+.th-lesen b { font-family: var(--ff-display); font-weight: 400; font-size: 21px; letter-spacing: -.01em; }
+.th-lesen span { font-size: 16px; color: var(--ff-grau); line-height: 1.5; }
+
+/* Grundrisse: ganzes Geschoss mit Legende */
+.ff-gr-buehne { position: relative; min-height: 0; }
+.ff-gr-ebene { width: 100%; }
+.ff-geschoss { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 40px; align-items: center; max-width: 1080px; margin: 0 auto; }
+.ff-geschoss-plan { background: #fff; border-radius: 6px; padding: 24px; aspect-ratio: 4 / 3; display: grid; place-items: center; }
+.ff-geschoss-plan svg { width: 100%; height: 100%; }
+.ff-geschoss-titel { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--ff-display); font-size: 22px; letter-spacing: -.015em; padding-bottom: 12px; border-bottom: 1px solid var(--ff-linie); }
+.ff-geschoss-titel span { font-family: var(--ff-sans); font-size: 15px; color: var(--ff-grau); }
+.ff-geschoss-legende ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ff-geschoss-legende li { display: grid; grid-template-columns: 14px 1fr auto 64px; gap: 12px; align-items: center; padding: 10px 0; border-bottom: 1px solid var(--ff-linie); font-size: 16px; }
+.ff-geschoss-legende li i { width: 14px; height: 14px; border-radius: 3px; }
+.ff-geschoss-legende li b { font-family: var(--ff-display); font-weight: 400; font-size: 20px; font-variant-numeric: tabular-nums; }
+.ff-geschoss-legende li em { font-style: normal; color: var(--ff-grau); text-align: right; font-variant-numeric: tabular-nums; }
+.ff-geschoss-satz { margin-top: 16px; font-size: 16px; line-height: 1.5; color: var(--ff-grau); }
+
+/* Baurecht: drei Prüfungen zum Wählen, die Grafik wechselt */
+.ff-plan { position: relative; }
+.ff-plan-ebene { position: absolute; inset: 0; }
+.ff-plan-ebene > svg { width: 100%; height: 100%; display: block; }
+.ff-plan-szene { position: absolute; inset: 0; max-width: none; aspect-ratio: auto; }
+.ff-pruefungen { list-style: none; margin: 28px 0 0; padding: 0; }
+.ff-pruefungen li { border-top: 1px solid var(--ff-linie); }
+.ff-pruefungen li:last-child { border-bottom: 1px solid var(--ff-linie); }
+.ff-pruefungen button { all: unset; box-sizing: border-box; display: grid; gap: 6px; width: 100%; padding: 18px 16px; margin: 0 -16px; border-radius: 12px; cursor: pointer; transition: background-color .2s ease; }
+.ff-pruefungen button[aria-pressed="true"] { background: #E6ECE9; }
+.ff-pruefungen button:hover { background: #ECF0EE; }
+.ff-pruefungen button:focus-visible { outline: 2px solid var(--ff-tinte); outline-offset: 2px; }
+.ff-pruefung-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.ff-pruefung-kopf b { font-family: var(--ff-display); font-weight: 400; font-size: 21px; letter-spacing: -.01em; }
+.ff-pruefung-kopf em { font-style: normal; font-family: var(--ff-display); font-size: 21px; color: var(--sage-600); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-pruefung-text { font-size: 16px; line-height: 1.5; color: var(--ff-grau); max-width: 44ch; }
+.ff-pruefungen button[aria-pressed="false"] .ff-pruefung-text { display: none; }
+@media (max-width: 1100px) {
+  .ff-geschoss { grid-template-columns: 1fr; gap: 24px; }
+}
+
+/* Baurecht · Rettungswege: Szene flach auf dem Papier, keine Karte in der Karte, Legende steht schon bei den Grundrissen */
+.ff-plan-szene .nh-karte { box-shadow: none; background: transparent; }
+.ff-plan-szene .nh-legende { display: none; }
+.ff-plan-szene .nh-pruefung { box-shadow: 0 0 0 1px var(--ff-linie); }
+
+/* ===== Runde 8 (1.12.): Scroll-Erzählung, Höhenansicht, abwechselnde Abschnitte, feines Raster aus der App ===== */
+:root:root {
+  /* dasselbe feine Raster wie in der App (48 px, 1 px, Nebelton) */
+  --ff-gitter:
+    linear-gradient(rgba(122, 146, 140, .16) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(122, 146, 140, .16) 1px, transparent 1px) 0 0 / 48px 48px;
+  --ff-gitter-hell:
+    linear-gradient(rgba(220, 230, 227, .07) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(220, 230, 227, .07) 1px, transparent 1px) 0 0 / 48px 48px;
+}
+/* Raster hinter dem Hero, zur Mitte ausgeblendet wie im App-Einstieg */
+.ff-hero { position: relative; isolation: isolate; }
+.ff-hero::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: var(--ff-gitter); mask-image: radial-gradient(70% 60% at 50% 30%, transparent 20%, #000 80%); pointer-events: none; }
+
+/* Erzählung: Kopf und Schritte in einer Spalte, Bild haftet daneben */
+.ff-erz-raster { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(32px, 6vw, 96px); }
+.ff-erz-kopf { grid-column: 1; grid-row: 1; padding-top: 12vh; }
+.ff-erz-schritte { grid-column: 1; grid-row: 2; list-style: none; margin: 0; padding: 0 0 18vh; }
+.ff-erz-bild { grid-column: 2; grid-row: 1 / 3; }
+.ff-erz--gespiegelt .ff-erz-raster { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.ff-erz--gespiegelt .ff-erz-kopf, .ff-erz--gespiegelt .ff-erz-schritte { grid-column: 2; }
+.ff-erz--gespiegelt .ff-erz-bild { grid-column: 1; }
+.ff-erz-haft { position: sticky; top: 0; height: 100vh; height: 100dvh; display: grid; align-content: center; gap: 18px; padding: 88px 0 24px; }
+.ff-erz-schritt { min-height: 68vh; display: grid; align-content: center; gap: 10px; opacity: .32; transition: opacity .35s ease; }
+.ff-erz-schritt[data-aktiv="true"] { opacity: 1; }
+.ff-erz-nr { font-size: 15px; color: var(--ff-grau); font-variant-numeric: tabular-nums; }
+.ff-erz-schritt h3 { margin: 0; font-family: var(--ff-display); font-weight: 400; font-size: clamp(28px, 2.6vw, 38px); line-height: 1.1; letter-spacing: -.025em; }
+.ff-erz-wert { margin: 0; font-family: var(--ff-display); font-size: clamp(22px, 2vw, 28px); color: var(--sage-600); font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
+.ff-erz-text { margin: 4px 0 0; font-size: 17px; line-height: 1.55; color: var(--ff-grau); max-width: 40ch; text-wrap: pretty; }
+.ff-erz-fortschritt { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-width: 360px; width: 100%; justify-self: center; }
+.ff-erz-fortschritt span { height: 2px; background: var(--ff-linie); overflow: hidden; border-radius: 2px; }
+.ff-erz-fortschritt i { display: block; height: 100%; background: var(--ff-tinte); transform-origin: left; }
+
+/* Bühne im Bild: Papier mit dem App-Raster, Szenen liegen übereinander und blenden über */
+.ff-flaeche--erz .ff-flaeche-inhalt { padding: clamp(16px, 3vw, 40px); }
+.ff-erz-buehne { position: relative; aspect-ratio: 120 / 104; max-height: calc(100dvh - 190px); margin: 0 auto; width: 100%; }
+.ff-erz-ebene { position: absolute; inset: 0; }
+.ff-erz-papier { position: absolute; inset: 0; background: #fff; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
+.ff-erz-papier::before { content: ""; position: absolute; inset: 0; background: var(--ff-gitter); opacity: .6; pointer-events: none; }
+.ff-erz-papier > * { position: relative; }
+.ff-erz-papier > svg { width: 100%; height: 100%; display: block; }
+.ff-erz-papier--plan { padding: 6%; }
+.ff-erz-papier--plan > svg { width: 100%; height: 100%; }
+.ff-erz-szene { position: absolute; inset: 0; max-width: none; aspect-ratio: auto; margin: 0; border-radius: 8px; }
+.ff-erz-papier .ff-plan-szene { position: absolute; inset: 0; }
+.ff-erz-papier .xb-lageplan .xb-grund { fill: transparent; }
+
+/* Wohnungsmix im ersten Schritt */
+.ff-mix { list-style: none; margin: 14px 0 0; padding: 0; max-width: 380px; }
+.ff-mix li { display: grid; grid-template-columns: 14px 1fr auto 72px; gap: 12px; align-items: center; padding: 9px 0; border-bottom: 1px solid var(--ff-linie); font-size: 16px; }
+.ff-mix li:first-child { border-top: 1px solid var(--ff-linie); }
+.ff-mix i { width: 14px; height: 14px; border-radius: 3px; }
+.ff-mix b { font-family: var(--ff-display); font-weight: 400; font-size: 20px; font-variant-numeric: tabular-nums; }
+.ff-mix em { font-style: normal; color: var(--ff-grau); text-align: right; font-variant-numeric: tabular-nums; }
+
+.ff-erz-karte { border-radius: 14px; overflow: hidden; }
+
+/* Höhenansicht */
+
+/* Standort: Farbfläche über die ganze Breite, Kopf zweispaltig darin */
+.ff-standort { padding-top: 136px; }
+.ff-flaeche--randlos { border-radius: 0; }
+.ff-flaeche--randlos > .ff-flaeche-inhalt { padding: clamp(64px, 9vw, 128px) 0 clamp(40px, 5vw, 64px); }
+.ff-flaeche--randlos::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--ff-gitter-hell); pointer-events: none; }
+.ff-standort-kopf { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: end; margin-bottom: clamp(32px, 4vw, 56px); }
+.ff-standort .ff-titel { color: #F4F6F5; font-size: clamp(40px, 5vw, 72px); }
+.ff-standort .ff-titel span { color: #B5C8E6; }
+.ff-standort .ff-text { color: #DCE6F3; margin: 0; }
+.ff-standort .ff-quellen { color: #B5C8E6; text-align: left; margin-top: 20px; }
+
+/* Export: Formate als große Schrift links, Blätter rechts auf dem Raster */
+.ff-export-raster { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.ff-formate-gross { list-style: none; margin: 36px 0 0; padding: 0; }
+.ff-formate-gross li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 14px 0; border-bottom: 1px solid var(--ff-linie); }
+.ff-formate-gross li:first-child { border-top: 1px solid var(--ff-linie); }
+.ff-formate-gross b { font-family: var(--ff-display); font-weight: 400; font-size: clamp(36px, 4vw, 56px); line-height: 1; letter-spacing: -.035em; }
+.ff-formate-gross span { font-size: 16px; color: var(--ff-grau); text-align: right; }
+.ff-export-tisch { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: clamp(24px, 4vw, 56px); border-radius: 24px; background: var(--ff-frost-2); isolation: isolate; overflow: hidden; }
+.ff-export-tisch::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ff-gitter); }
+.ff-export-tisch .ff-blatt:nth-child(2) { transform: translateY(32px); }
+.ff-export-tisch .ff-blatt { box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 12px 32px -12px rgba(19, 25, 25, .18); }
+
+@media (max-width: 899px) {
+  /* eine Spalte: Kopf, dann das Bild haftet oben, die Schritte laufen darunter durch */
+  .ff-erz-raster, .ff-erz--gespiegelt .ff-erz-raster { display: block; }
+  .ff-erz-kopf { padding-top: 0; margin-bottom: 20px; }
+  .ff-erz-bild { display: contents; }
+  .ff-erz-haft { top: 60px; height: auto; z-index: 3; padding: 8px 0 12px; background: var(--ff-frost); }
+  .ff-erz-buehne { max-height: 46vh; aspect-ratio: 120 / 104; width: auto; }
+  .ff-erz-schritt { min-height: 46vh; }
+  .ff-erz-schritte { padding-bottom: 8vh; }
+  .ff-standort-kopf, .ff-export-raster { grid-template-columns: 1fr; }
+  .ff-export-tisch .ff-blatt:nth-child(2) { display: block; transform: translateY(16px); }
+}
+:root:root { --ff-gitter-hell:
+    linear-gradient(rgba(220, 230, 227, .05) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(220, 230, 227, .05) 1px, transparent 1px) 0 0 / 48px 48px; }
+/* Szenen in ihrem eigenen Format, mittig in der Bühne */
+.ff-erz--grundrisse .ff-erz-buehne { aspect-ratio: 4 / 3; }
+.ff-erz-szene { inset: auto 0; top: 50%; transform: translateY(-50%); aspect-ratio: 16 / 10.5; width: 100%; }
+/* Kopf auf schmalen Bildschirmen: Anmelden steht im Menü, der gelbe Knopf wird kürzer */
+@media (max-width: 599px) {
+  .kf-anmelden { display: none; }
+  .kf-start { font-size: 16px; padding: 0 16px; white-space: nowrap; }
+  .kf-menue { margin-left: auto; padding-right: 16px; }
+}
+@media (max-width: 599px) { .kf-menue { font-size: 16px; gap: 8px; } .kf-menue-wort { min-width: 2.7em; } }
+/* Aufbau des Geschosses: Plan groß und mittig im Papier, Fazit unten mittig */
+.ff-erz--grundrisse .ff-plan-szene .nh-geschoss { left: 50%; top: 47%; height: 90%; transform: translate(-50%, -50%); padding: 0; }
+/* Grundrisse generieren: Plan in genau dem Rahmen der Rettungsweg-Zeichnung (gleiche Lage, gleiche Größe) */
+.ff-erz-geschoss { position: absolute; left: 50%; top: 47%; height: 90%; aspect-ratio: 84 / 96; transform: translate(-50%, -50%); }
+.ff-erz-geschoss > svg { width: 100%; height: 100%; display: block; }

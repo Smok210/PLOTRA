@@ -2,10 +2,14 @@ import type { ReactNode } from 'react';
 
 /* Zeichen, Wortmarke und kleine Linien-Icons der Neugestaltung (25.11.2026, Lovable-Entwurf „farblos“). */
 
+/** Zeichen der Marke „Farbfeld“ (12/2026): vier Baufeld-Ecken bilden ein Achskreuz, die Schlitze sind die Flurstücksgrenzen. */
 export function Mark({ className = 'size-5' }: { className?: string }) {
+  const ecke = 'M17.2 14.8V1L20.4 11.6L31 14.8Z';
   return (
-    <svg viewBox="0 0 40 40" className={className} aria-hidden="true">
-      <path d="M0 0H28L40 12V28H22L0 6ZM0 10L18 28V40H10L0 30Z" fill="currentColor" />
+    <svg viewBox="0 0 32 32" className={className} aria-hidden="true">
+      <g fill="currentColor">
+        {[0, 90, 180, 270].map((w) => <path key={w} d={ecke} transform={w ? `rotate(${w} 16 16)` : undefined} />)}
+      </g>
     </svg>
   );
 }

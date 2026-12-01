@@ -1,6 +1,7 @@
 'use client';
 
-import { memo, useRef } from 'react';
+import { memo, useRef, type PointerEvent as ReactPointerEvent } from 'react';
+import { motion, useMotionValue, useSpring, useTransform } from 'motion/react';
 import { KENNZAHLEN } from '@/inhalt/beispiel';
 import { useEinmalAbspielen } from './abspielen';
 import { STANDORT as D } from './standort-daten';
@@ -154,11 +155,22 @@ const KARTEN_EN = [
     beschreibung: `Three outlines around the plot: ${D.anzahl[0]} destinations within 5 minutes, ${D.anzahl[1]} within 10 and ${D.anzahl[2]} within 15 minutes on foot.` },
 ];
 
-function StandortKarte({ i, titel, satz, beschreibung, Szene }: (typeof KARTEN)[number] & { i: number }) {
+function StandortKarte({ i, titel, satz, beschreibung, Szene, neigen = false }: (typeof KARTEN)[number] & { i: number; neigen?: boolean }) {
   const bild = useRef<HTMLDivElement>(null);
   const { q } = useEinmalAbspielen(bild, i * 300, 3200);
+  // Neigung zur Maus (Marke „Farbfeld“): höchstens 3°, Feder ohne Überschwingen, nur mit feinem Zeiger
+  const mx = useMotionValue(0), my = useMotionValue(0);
+  const rx = useSpring(useTransform(my, [-0.5, 0.5], [3, -3]), { stiffness: 160, damping: 24 });
+  const ry = useSpring(useTransform(mx, [-0.5, 0.5], [-3, 3]), { stiffness: 160, damping: 24 });
+  const bewegen = (e: ReactPointerEvent<HTMLLIElement>) => {
+    if (!neigen || e.pointerType !== 'mouse') return;
+    const r = e.currentTarget.getBoundingClientRect();
+    mx.set((e.clientX - r.left) / r.width - 0.5); my.set((e.clientY - r.top) / r.height - 0.5);
+  };
+  const verlassen = () => { mx.set(0); my.set(0); };
   return (
-    <li className="st2-karte">
+    <motion.li className="st2-karte" onPointerMove={bewegen} onPointerLeave={verlassen}
+      style={neigen ? { rotateX: rx, rotateY: ry, transformPerspective: 1100 } : undefined}>
       <div ref={bild} className="st2-bild" aria-hidden="true">
         <div className="nh-szene"><Szene q={q} /></div>
       </div>
@@ -167,7 +179,7 @@ function StandortKarte({ i, titel, satz, beschreibung, Szene }: (typeof KARTEN)[
         <p className="ub-satz">{satz}</p>
         <p className="nur-vorlesen">{beschreibung}</p>
       </div>
-    </li>
+    </motion.li>
   );
 }
 
@@ -187,5 +199,15 @@ export function Standort() {
         <p className="st2-quelle">{t('Daten', 'Data')}: {t('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}, {t('Landeshauptstadt Dresden', 'City of Dresden')}, BORIS Sachsen, {t('Zensus 2022', 'Census 2022')}, {t('Fahrplan', 'timetable')} gtfs.de/DELFI e.V. (CC BY 4.0).</p>
       </div>
     </section>
+  );
+}
+
+/** Nur die beiden Karten (Stellplätze, Erreichbarkeit), für die Startseite der Marke „Farbfeld“ im blauen Band */
+export function StandortKarten() {
+  const karten = useSprache() === 'en' ? KARTEN_EN : KARTEN;
+  return (
+    <ol className="st2-karten">
+      {karten.map((k, i) => <StandortKarte key={k.titel} i={i} {...k} />)}
+    </ol>
   );
 }

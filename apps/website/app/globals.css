@@ -23,8 +23,9 @@
   --akzent: var(--fog-100); /* Gelborange aus der App (Hinweisfarbe): nur für den Hauptknopf der Startseite und kleine Marken */
   --linie: var(--frost-100);
 
-  --schrift: var(--font-geist), "Geist", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --mono: var(--font-geist), "Geist", system-ui, sans-serif; /* Werte: Geist mit Tabellenziffern (wie App), seit 29.11.2026 */
+  --schrift: var(--font-funnel-sans), "Funnel Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif; /* Werte: Geist mit Tabellenziffern (wie App), seit 29.11.2026 */
 
   --r-knopf: calc(6 * var(--px));
   --r-karte: calc(10 * var(--px));

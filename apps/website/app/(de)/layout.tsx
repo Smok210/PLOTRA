@@ -3,6 +3,7 @@ import { Fuss } from '@/komponenten/Fuss';
 import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
 import { schriftKlassen } from '@/komponenten/schriften';
+import { FARBMODUS_SKRIPT } from '@/komponenten/farbmodus-skript';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
 import '../stil/neu.css';
 
@@ -21,6 +22,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <head>
         {/* Klasse js vor dem ersten Bild: Startanimationen dürfen nur verbergen, wenn JavaScript läuft */}
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
+        {/* Farbmodus vor dem ersten Bild setzen (wie in der App) */}
+        <script dangerouslySetInnerHTML={{ __html: FARBMODUS_SKRIPT }} />
       </head>
       <body>
         <Piktogramme />

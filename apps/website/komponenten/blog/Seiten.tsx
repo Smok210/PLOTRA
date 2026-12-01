@@ -18,6 +18,7 @@ import {
   Rechtshinweis, Seitenwahl, Themenleiste, Titel, type Krume,
 } from './Bausteine';
 import { NurHinweis } from './NurHinweis';
+import { Kornlicht } from '../farbfeld/Kornlicht';
 
 /**
  * „output: export“ verlangt mindestens einen Parameter je dynamischer Route. Solange eine Liste leer ist,
@@ -156,6 +157,7 @@ export async function ArtikelAnsicht({ lang, slug }: { lang: Sprache; slug: stri
   return (
     <article className="artikel">
       <header className="seitenkopf artikelkopf" data-ton="dunkel">
+        <Kornlicht radius={460} staerke={0.8} start={[0.75, 0.35]} />
         <div className="rahmen">
           <div className="seitenkopf__text artikelkopf__text">
             <Brotkrumen lang={lang} pfad={[...krumenBlog(lang), { name: CLUSTER[a.cluster][lang].name, href: PFAD.thema(lang, a.cluster) }, { name: a.title, href: PFAD.artikel(lang, a.slug) }]} />
@@ -245,6 +247,7 @@ export function GlossarUebersicht({ lang }: { lang: Sprache }) {
   return (
     <>
       <section className="seitenkopf" data-ton="dunkel">
+        <Kornlicht radius={460} staerke={0.8} start={[0.75, 0.35]} />
         <div className="rahmen">
           <div className="seitenkopf__text">
             <Brotkrumen lang={lang} pfad={krumenGlossar(lang)} />
@@ -300,6 +303,7 @@ export async function BegriffAnsicht({ lang, slug }: { lang: Sprache; slug: stri
   return (
     <article className="artikel begriffseite">
       <header className="seitenkopf artikelkopf" data-ton="dunkel">
+        <Kornlicht radius={460} staerke={0.8} start={[0.75, 0.35]} />
         <div className="rahmen">
           <div className="seitenkopf__text artikelkopf__text">
             <Brotkrumen lang={lang} pfad={[...krumenGlossar(lang), { name: b.term, href: PFAD.begriff(lang, b.slug) }]} />

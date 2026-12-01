@@ -25,6 +25,13 @@ export function scrollZu(ziel: number | HTMLElement, offset = 0) {
   window.scrollTo({ top: y, behavior: bewegungErlaubt() ? 'smooth' : 'auto' });
 }
 
+/** Sperrt das Scrollen (Menü offen) und gibt es wieder frei; mit Lenis über stop/start, sonst über overflow. */
+export function scrollSperre(an: boolean) {
+  if (typeof document === 'undefined') return;
+  document.documentElement.style.overflow = an ? 'hidden' : '';
+  if (lenisAktiv) { if (an) lenisAktiv.stop(); else lenisAktiv.start(); }
+}
+
 /** Startet Lenis und verbindet es mit ScrollTrigger. Einmal je Seite einbinden. */
 export function Bewegung() {
   useEffect(() => {

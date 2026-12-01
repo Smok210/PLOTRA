@@ -9,8 +9,8 @@ import { useSprache } from '../sprache';
  * Bauteil 2 und 3 sind sie um knapp 6° gegeneinander gedreht. Für die Darstellung wird jeder Bauteil starr an seinen Nachbarn
  * gelegt (vom mittleren Bauteil aus nach außen: drehen, bis die zugewandten Kanten parallel sind, dann bündig schieben).
  * So liegen die Trennwände aufeinander, ohne Fugenflächen oder doppelte Außenkanten. Daten beim ersten Öffnen nachgeladen. */
-type Pt = [number, number];
-type Matrix = [number, number, number, number, number, number]; // x' = a·x + c·y + e, y' = b·x + d·y + f
+export type Pt = [number, number];
+export type Matrix = [number, number, number, number, number, number]; // x' = a·x + c·y + e, y' = b·x + d·y + f
 const EINHEIT: Matrix = [1, 0, 0, 1, 0, 0];
 const anwenden = (m: Matrix, [x, y]: Pt): Pt => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
 const verketten = (n: Matrix, m: Matrix): Matrix => [
@@ -72,36 +72,61 @@ const mittelpunkt = (pts: Pt[]): Pt => {
 const fmtM2 = (v: number, en = false) => Math.round(v).toLocaleString(en ? 'en-GB' : 'de-DE');
 
 /** Ganzer Geschossplan; mit `wohnungen` farbig nach Zimmerzahl und mit Typ und Fläche je Wohnung (Exposé-Blatt Grundriss) */
-export function GesamtPlan({ bauteile, wohnungen = false }: { bauteile: (GBauteil | null)[] | null; wohnungen?: boolean }) {
+/* Rangfolge beim Aufbau wie im Generator: erst Wände, dann Öffnungen und Räume, zuletzt Möbel */
+const rang = (s: string) => (s.startsWith('wall') ? 0 : s === 'furniture' ? 2 : 1);
+const klemmen = (x: number) => Math.min(1, Math.max(0, x));
+
+/** Lage aller Bauteile wie im Plan (angelegt) und der passende Ausschnitt; auch für die Rettungsweg-Zeichnung der Startseite */
+export function planLage(liste: GBauteil[]): { matrizen: Matrix[]; rahmen: string; umrisse: Pt[][] } {
+  const matrizen = ausrichten(liste.map((b) => b.umriss as Pt[]));
+  const alle = liste.flatMap((b, i) => b.umriss.map((q) => anwenden(matrizen[i], q as Pt)));
+  const umrisse = liste.map((b) => b.umriss as Pt[]);
+  if (!alle.length) return { matrizen, rahmen: '0 0 10 10', umrisse };
+  const xs = alle.map((q) => q[0]), ys = alle.map((q) => q[1]), rand = 1.5;
+  const x = Math.min(...xs) - rand, y = Math.min(...ys) - rand;
+  return { matrizen, rahmen: `${x} ${y} ${Math.max(...xs) - x + rand} ${Math.max(...ys) - y + rand}`, umrisse };
+}
+
+/**
+ * aufbau (0 … 1, optional): Startseite „Grundrisse generieren“ wie in der App. Zu Beginn nur die Wohnungsumrisse mit Typ und
+ * Fläche (Vorschau), dann rechnet ein Bauteil nach dem anderen: Wände, Öffnungen, Möbel; die Flächen werden dabei heller.
+ */
+export function GesamtPlan({ bauteile, wohnungen = false, aufbau }: { bauteile: (GBauteil | null)[] | null; wohnungen?: boolean; aufbau?: number }) {
   const id = useId().replace(/:/g, '');
   const en = useSprache() === 'en';
   const liste = useMemo(() => (bauteile ?? []).filter((b): b is GBauteil => !!b), [bauteile]);
-  const bewegung = useMemo(() => ausrichten(liste.map((b) => b.umriss as Pt[])), [liste]);
+  const { matrizen: bewegung, rahmen } = useMemo(() => planLage(liste), [liste]);
   if (!liste.length) return <svg viewBox="0 0 10 10" aria-hidden="true" className="ex-plan" />;
-  const alle = liste.flatMap((b, i) => b.umriss.map((q) => anwenden(bewegung[i], q as Pt)));
-  const xs = alle.map((q) => q[0]), ys = alle.map((q) => q[1]), rand = 1.5;
-  const box = { x: Math.min(...xs) - rand, y: Math.min(...ys) - rand, w: Math.max(...xs) - Math.min(...xs) + 2 * rand, h: Math.max(...ys) - Math.min(...ys) + 2 * rand };
+  // Fortschritt je Bauteil (gestaffelt) und Zeichnung in Aufbau-Reihenfolge
+  const lokal = (i: number) => (aufbau === undefined ? 1 : klemmen((aufbau - i * 0.09) / 0.5));
+  const zeichnung = (bt: GBauteil) => (aufbau === undefined ? bt.zeichnung : [...bt.zeichnung].sort((a, b) => rang(a.s) - rang(b.s)));
   return (
-    <svg viewBox={`${box.x} ${box.y} ${box.w} ${box.h}`} preserveAspectRatio="xMidYMid meet" aria-hidden="true" className={`ex-plan ${wohnungen ? 'ex-plan--wohnungen' : ''}`}>
+    <svg viewBox={rahmen} preserveAspectRatio="xMidYMid meet" aria-hidden="true" className={`ex-plan ${wohnungen || aufbau !== undefined ? 'ex-plan--wohnungen' : ''} ${aufbau !== undefined ? 'ex-plan--aufbau' : ''}`}>
       <defs>{liste.map((bt, i) => <clipPath key={i} id={`${id}-bt${i}`}><path d={zug(bt.umriss as Pt[], true)} /></clipPath>)}</defs>
       {liste.map((bt, i) => (
         <g key={bt.key ?? i} transform={`matrix(${bewegung[i].join(' ')})`}>
           <path d={zug(bt.umriss as Pt[], true)} className="ex-plan-grund" />
           <g clipPath={`url(#${id}-bt${i})`}>
-            {wohnungen && bt.wohnungen.map((w) => <path key={`w${w.w}`} d={zug(w.p, true)} fill={WOHNUNG_FARBE[Math.min(4, Math.max(0, w.zi - 1))]} fillOpacity={0.75} />)}
-            {bt.zeichnung.map((st, j) => {
+            {(wohnungen || aufbau !== undefined) && bt.wohnungen.map((w) => <path key={`w${w.w}`} d={zug(w.p, true)} fill={WOHNUNG_FARBE[Math.min(4, Math.max(0, w.zi - 1))]} fillOpacity={aufbau === undefined ? 0.75 : 0.75 - 0.45 * lokal(i)} className={aufbau === undefined ? undefined : 'ex-plan-umriss'} />)}
+            {zeichnung(bt).map((st, j, alle) => {
               if (st.s.startsWith('wall') && st.k === 'l') return null;
               if (wohnungen && st.s === 'furniture') return null;
               const cls = st.s.startsWith('wall') ? 'pl-wand' : `pl-${st.s}`;
-              return <path key={j} d={zug(zuPunkte(st.p), st.k === 'p')} className={`${cls} ${st.k === 'l' ? 'pl-linie' : ''}`} />;
+              if (aufbau === undefined) return <path key={j} d={zug(zuPunkte(st.p), st.k === 'p')} className={`${cls} ${st.k === 'l' ? 'pl-linie' : ''}`} />;
+              // Linie läuft durch den Grundriss (Strich zeichnet sich), danach füllt sich die Wand
+              // jede Linie braucht 15 % des Bauteil-Fortschritts, so laufen viele gleichzeitig
+              const e = klemmen((lokal(i) * 1.15 - j / alle.length) / 0.15);
+              if (e <= 0) return null;
+              return <path key={j} d={zug(zuPunkte(st.p), st.k === 'p')} className={`${cls} ${st.k === 'l' ? 'pl-linie' : ''} ex-plan-lauf`}
+                pathLength={1} strokeDasharray="1" strokeDashoffset={1 - e} style={e < 1 ? { fillOpacity: e * e } : undefined} />;
             })}
           </g>
         </g>
       ))}
-      {wohnungen && liste.flatMap((bt, i) => bt.wohnungen.map((w) => {
+      {(wohnungen || aufbau !== undefined) && liste.flatMap((bt, i) => bt.wohnungen.map((w) => {
         const [x, y] = anwenden(bewegung[i], mittelpunkt(w.p));
         return (
-          <g key={`${i}-${w.w}`} className="ex-plan-wohnung">
+          <g key={`${i}-${w.w}`} className="ex-plan-wohnung" style={aufbau === undefined ? undefined : { opacity: 1 - klemmen(lokal(i) * 3 - 0.4) }}>
             <text x={x} y={y - 0.1} textAnchor="middle">{en ? `${w.zi}-room` : `${w.zi}-Zi.`}</text>
             <text x={x} y={y + 0.8} textAnchor="middle" className="ex-plan-m2">{fmtM2(w.m2, en)} m²</text>
           </g>

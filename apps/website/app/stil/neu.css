@@ -15,6 +15,10 @@
 @import "./start.css" layer(alt);
 @import "./seiten.css" layer(alt);
 @import "./startseite.css" layer(components);
+/* Marke „Farbfeld“ (12/2026): Startseite, Kopf und Fuß – ohne Ebene, gewinnt gegen alle Ebenen */
+@import "./farbfeld.css";
+@import "./farbmodus.css";
+@import "./farbmodus-inseln.css";
 
 @theme inline {
   --radius-sm: 4px;
@@ -77,9 +81,9 @@
   --color-salbei: var(--salbei);
   --color-signal: var(--signal);
 
-  --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
-  --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
-  --font-mono: var(--font-geist), "Geist", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
+  --font-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
+  --font-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --font-mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
 }
 
 /* Grundpalette der Website, seit 29.11.2026 aus der Marke (marke.css): Frost, Fog, Graphit statt neutralem Grau. */
@@ -383,9 +387,9 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 
 /* ---------- Ergänzungen für die Website ---------- */
 :root {
-  --font-display: var(--font-geist), "Geist", system-ui, sans-serif;
-  --font-sans: var(--font-geist), "Geist", system-ui, sans-serif;
-  --font-mono: var(--font-geist), "Geist", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
+  --font-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
+  --font-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --font-mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
   --dwelling-one: var(--fog-10);
 }
 html { scroll-padding-top: 72px; font-variant-numeric: tabular-nums; }
@@ -756,3 +760,4 @@ main > .artikel:first-child { border-top: 0; }
 .s-lageplan { aspect-ratio: 720 / 520; background: var(--frost-25); }
 .s-lageplan > svg { display: block; width: 100%; height: 100%; }
 .s-fe-flaeche > .sb-bild.s-szene-feld { max-width: none; width: 100%; }
+

@@ -1,5 +1,6 @@
 import type { CSSProperties, ReactNode } from 'react';
 import type { Crop } from './seiten/bilder';
+import { Kornlicht } from './farbfeld/Kornlicht';
 
 /*
  * Bausteine der Unterseiten (Neugestaltung 17.11.2026). Jede Produktseite öffnet „ihren“ Reiter der App:
@@ -21,6 +22,7 @@ export function Ausschnitt({ c, alt, eager, k, an }: { c: Crop; alt: string; eag
 export function Kopfband({ titel, grau, satz, children, nachSatz }: { titel: ReactNode; grau?: ReactNode; satz: string; children?: ReactNode; nachSatz?: ReactNode }) {
   return (
     <section className={children ? 's-sk s-sk--buehne' : 's-sk'} data-ton="dunkel">
+      <Kornlicht radius={460} staerke={0.8} start={[0.75, 0.35]} />
       <div className="s-sk-kopf">
         <h1 className="s-sk-titel">{titel}{grau ? <> <span>{grau}</span></> : null}</h1>
         <div className="s-sk-rechts">

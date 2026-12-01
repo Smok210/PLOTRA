@@ -27,7 +27,7 @@ def titel_aufstockung():
     o = [quader(-24, 2, 12, 14, 15, s, ox, oy, bestand=True), quader(0, 0, 26, 13, 12.5, s, ox, oy, bestand=True)]
     for z0 in (12.5, 15.5):
         o.append(poly([P(0, 13, z0), P(26, 13, z0), P(26, 13, z0 + 3), P(0, 13, z0 + 3)], FLIEDER_HELL, VIOLETT, 1.4))
-        o.append(poly([P(26, 0, z0), P(26, 13, z0), P(26, 13, z0 + 3), P(26, 0, z0 + 3)], '#FFDED1', VIOLETT, 1.4))
+        o.append(poly([P(26, 0, z0), P(26, 13, z0), P(26, 13, z0 + 3), P(26, 0, z0 + 3)], '#D3E1F4', VIOLETT, 1.4))
     o.append(poly([P(0, 0, 18.5), P(26, 0, 18.5), P(26, 13, 18.5), P(0, 13, 18.5)], FLIEDER_HELLST, VIOLETT, 1.6))
     o.append(quader(30, 3, 12, 12, 9, s, ox, oy, bestand=True))
     x, y = P(26, 0, 18.5)
