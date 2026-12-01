@@ -31,6 +31,7 @@ import {
   clipPolygon,
   dist,
   distToPolygonBoundary,
+  distPointSegment,
   dominantAngle,
   ensureCCW,
   insetPolygon,
@@ -1089,6 +1090,36 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  * Zone planen. Bei der Bauform L-Winkel zusätzlich der frei stehende Winkelbau (solitaireZone 'wings'): er gilt, wenn die Winkel an
  * den Zonenkanten keine Bebauung ergeben, mehr Abstandsflächen-Verstöße haben oder das Ziel deutlich schlechter treffen.
  */
+/** Abstand bis zu dem ein Abschnitt als „an der Straße“ gilt: halbe Gebäudetiefe + Vorzone (Baulinie, Vorgarten) */
+const STREET_FRONT_REACH = 12;
+
+/**
+ * Erdgeschossnutzung eines Abschnitts (GenerateOnParcelInputs.groundFloorUse): 'street' gibt Gewerbe nur, wenn die Mittellinie
+ * höchstens halbe Tiefe + 12 m von einer Straßenkante entfernt ist; ohne Straßenkanten Gewerbe wie bisher.
+ */
+export function groundFloorFunctionFor(
+  use: GenerateOnParcelInputs['groundFloorUse'],
+  centerline: readonly V[],
+  width: number,
+  streets: readonly { a: V; b: V; half: number }[] | undefined,
+): 'commercial' | 'apartments' {
+  if (use === 'commercial') return 'commercial';
+  if (use === 'apartments') return 'apartments';
+  if (!streets?.length) return 'commercial';
+  const reach = width / 2 + STREET_FRONT_REACH;
+  const pts: V[] = [];
+  for (let i = 0; i < centerline.length; i++) {
+    pts.push(centerline[i]!);
+    if (i + 1 < centerline.length) {
+      const a = centerline[i]!;
+      const b = centerline[i + 1]!;
+      const n = Math.max(1, Math.ceil(dist(a, b) / 2));
+      for (let k = 1; k < n; k++) pts.push(add(a, mul(sub(b, a), k / n)));
+    }
+  }
+  return pts.some((p) => streets.some((s) => s.half > 0 && distPointSegment(p, s.a, s.b) <= reach)) ? 'commercial' : 'apartments';
+}
+
 function generateZone(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
@@ -1472,7 +1503,8 @@ function generateZoneCore(
         points: b.points.map(toWorld),
         width: b.width,
         blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
-          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors };
+          const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
+          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: [eg] };
           return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
         }),
         firstFloorHeight: inputs.firstFloorHeight,
@@ -2148,13 +2180,16 @@ function solitaireZone(c: {
     const ptsW = (fp.type === 'polygon' ? fp.polygon : fp.points).map(toWorld);
     const center = roundPt(centroid(fp.type === 'polygon' ? ptsW : ptsW), 3);
     const rel = ptsW.map((p) => roundPt(sub(p, center), 3));
+    // Solitär: Erdgeschoss wie die übrigen Bauformen (Vorgabe nur an der Straße); bisher immer Wohnen
+    const egPts = fp.type === 'polygon' ? [...fp.polygon, fp.polygon[0]!] : fp.points;
+    const eg = groundFloorFunctionFor(inputs.groundFloorUse, egPts, fp.type === 'polygon' ? 0 : fp.width, inputs.accessStreets);
     const basic: Building = {
       id,
       type: 'building',
       footprint: fp.type === 'polygon' ? { type: 'polygon', polygon: rel } : { type: 'polyline', points: rel, width: fp.width, alignment: 'center' },
       detailing: {
         type: 'basic',
-        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: 'apartments' })),
+        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: i === 0 ? eg : 'apartments' })),
         niaToGfaRatio: 0.8,
         ...(inputs.roof && inputs.roof.type !== 'flat' ? { roof: inputs.roof } : {}),
       },

@@ -5099,6 +5099,14 @@ const dict: Record<string, string> = {
   "Placed at the coordinates from the IFC file.": "Placerad på koordinaterna från IFC-filen.",
   "The IFC file has coordinates; the model was moved by hand.": "IFC-filen har koordinater; modellen har flyttats för hand.",
   "Place at coordinates": "Placera på koordinater",
-  "{h} m high": "{h} m hög"
+  "{h} m high": "{h} m hög",
+  "The 3D model of the surroundings is loading and will appear shortly.": "3D-modellen av omgivningen laddas och visas strax.",
+  "Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.": "Användning av bottenvåningen: lokaler eller bostäder. Med en vald sektion ändras bara den, annars alla. Lägenhetsindelningen uppdateras.",
+  "mixed": "blandat",
+  "Ground floor use": "Bottenvåningens användning",
+  "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Mot gatan: lokaler bara i sektioner längs en gatukant i zonen, bostäder mot gården. Utan kända gatukanter får varje bottenvåning lokaler.",
+  "On the street": "Mot gatan",
+  "residential ground floor": "BV bostäder",
+  "commercial ground floor": "BV lokaler"
 };
 export default dict;

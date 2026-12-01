@@ -497,6 +497,8 @@ export interface GenerateOnParcelInputs {
   protectTrees?: boolean;
   /** „Plastizität“ (Dok. 68 §5.4): Vor- und Rücksprünge an Wohnungsgrenzen; fehlt = aus */
   plasticity?: 'off' | 'light' | 'strong';
+  /** Nutzung im Erdgeschoss (Nutzer 01.12.2026): Gewerbe nur an Straßenkanten (fehlt = so), überall Gewerbe oder überall Wohnen */
+  groundFloorUse?: 'street' | 'commercial' | 'apartments';
   /** high point as a raised section ('section') or a free-standing point house with inner core ('point') */
   accentShape?: 'section' | 'point';
   /** keep the top floor level ≤ 22 m (high-rise limit SächsBO § 2 (4) Nr. 1) */

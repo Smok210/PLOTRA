@@ -360,11 +360,18 @@ export interface GlobalInputs {
 
 export type VolumePriority = 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
 export type ParkingSolution = 'parkingGarage' | 'undergroundParking' | 'groundParking' | 'underCourtyardParking';
+export type GroundFloorUse = 'commercial' | 'apartments' | 'street';
 export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m' | 'pointHouse24m';
 
 export interface GenerateOnParcelInputs {
   /** Plastische Fassade der erzeugten Gebäude (Dok. 68 §5.4): aus | leicht | stark; fehlt = aus */
   plasticity?: import('./relief.js').Plasticity;
+  /**
+   * Nutzung im Erdgeschoss der erzeugten Gebäude (Nutzer 01.12.2026, „nicht alle Gebäude sollen Gewerbe im EG haben“):
+   * 'commercial' überall Gewerbe, 'apartments' überall Wohnen, 'street' (fehlt = so) Gewerbe nur in Abschnitten an einer
+   * Straßenkante der Zone, Wohnen im Hof; ohne bekannte Straßenkanten wie 'commercial'
+   */
+  groundFloorUse?: GroundFloorUse;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;
