@@ -5069,6 +5069,25 @@ const dict: Record<string, string> = {
   "Hide facade": "Masquer la façade",
   "Show facade": "Afficher la façade",
   "Windows, materials and roofs of the detailed buildings; simple buildings stay white.": "Fenêtres, matériaux et toitures des bâtiments détaillés ; les bâtiments simples restent blancs.",
-  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Simple : volume blanc avec la division des logements en trait fin. Détaillé : façade avec fenêtres et matériau ; visible tant que la façade est activée."
+  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Simple : volume blanc avec la division des logements en trait fin. Détaillé : façade avec fenêtres et matériau ; visible tant que la façade est activée.",
+  "Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML, KMZ, IFC or OBJ file.": "Type de fichier non valide. Veuillez importer un fichier PNG, JPEG, PDF, DXF, KML, KMZ, IFC ou OBJ.",
+  "The model contains no geometry.": "Le modèle ne contient aucune géométrie.",
+  "3D model placed in the middle of the view. Move, rotate or scale it at the corners.": "Modèle 3D placé au centre de la vue. Déplacez-le, faites-le pivoter ou redimensionnez-le par les coins.",
+  "3D model ({format}) · {w} × {d} m, {h} m high": "Modèle 3D ({format}) · {w} × {d} m, {h} m de haut",
+  "Placed in the middle of the view. Move and rotate it to its position; the corners change the size.": "Placé au centre de la vue. Déplacez-le et faites-le pivoter à sa position ; les coins modifient la taille.",
+  "OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.": "OBJ sans unité : {unit} supposé. L’unité et l’axe vertical se modifient dans les propriétés.",
+  "Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ": "Formats pris en charge : PNG, JPEG, PDF, DXF, KML, KMZ – modèles 3D : IFC, OBJ",
+  "3D model ({format}) from “{file}”.": "Modèle 3D ({format}) issu de « {file} ».",
+  "{h} m high · {n} parts": "{h} m de haut · {n} parties",
+  "Height above ground": "Hauteur au-dessus du sol",
+  "Unit of the file": "Unité du fichier",
+  "Up axis": "Axe vertical",
+  "Y up": "Y vers le haut",
+  "Z up": "Z vers le haut",
+  "If the model lies on its side, switch the up axis; if it is far too big or small, the unit.": "Si le modèle est couché, changez l’axe vertical ; s’il est bien trop grand ou petit, l’unité.",
+  "Move and rotate it like other objects; the corners change the size.": "Déplacez-le et faites-le pivoter comme les autres objets ; les coins modifient la taille.",
+  "3D models": "Modèles 3D",
+  "No 3D models": "Aucun modèle 3D",
+  "3D model": "Modèle 3D"
 };
 export default dict;

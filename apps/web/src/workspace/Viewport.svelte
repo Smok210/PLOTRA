@@ -63,6 +63,7 @@
   import PlanScaleOverlay from './PlanScaleOverlay.svelte';
   import { planFitter } from '../lib/workspace/planFit.svelte';
   import { cadWorldPaths, closedPathAt, isCadOverlay, type CadOverlayObject } from '../lib/cad/cadOverlay';
+  import { isModelOverlay } from '../lib/scene/modelImport';
   import { cadTools } from '../lib/cad/cadTools.svelte';
   import PlanBriefCard from './PlanBriefCard.svelte';
   import { planBrief } from '../lib/workspace/planBrief.svelte';
@@ -1185,7 +1186,7 @@
         // planned garage: grip on the ramp entrance (wall side), drag along the garage edge
         const r = transformPoints((sel as ParkingObject).properties.garage!.ramp!, sel.transformation);
         hs.push({ kind: 'ramp', at: { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }, z: 0.4, objectId: sel.id });
-      } else if (isImageOverlay(sel) || isCadOverlay(sel)) {
+      } else if (isImageOverlay(sel) || isCadOverlay(sel) || isModelOverlay(sel)) {
         // hochgeladener Plan bzw. importierte Zeichnung: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
         overlayCorners(sel as ImageOverlayObject).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       } else if (sel.type === 'zone') {
@@ -1306,7 +1307,7 @@
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+      if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
         const io = o as ImageOverlayObject;
         const { f, anchor } = cornerScale(io, h.index!, raw);
         const n = { ...io, ...scaleOverlay(io, f, anchor) } as ImageOverlayObject;
@@ -1428,7 +1429,7 @@
       view.previewOutline(null);
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+      if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
         const { f, anchor } = cornerScale(o as ImageOverlayObject, h.index!, vertex);
         ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f, anchor) }) as typeof x);
         return;

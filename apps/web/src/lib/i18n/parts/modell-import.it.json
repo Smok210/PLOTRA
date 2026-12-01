@@ -1,0 +1,21 @@
+{
+ "Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML, KMZ, IFC or OBJ file.": "Tipo di file non valido. Carica un file PNG, JPEG, PDF, DXF, KML, KMZ, IFC o OBJ.",
+ "The model contains no geometry.": "Il modello non contiene geometria.",
+ "3D model placed in the middle of the view. Move, rotate or scale it at the corners.": "Modello 3D posizionato al centro della vista. Spostalo, ruotalo o scalalo dagli angoli.",
+ "3D model ({format}) · {w} × {d} m, {h} m high": "Modello 3D ({format}) · {w} × {d} m, alto {h} m",
+ "Placed in the middle of the view. Move and rotate it to its position; the corners change the size.": "Viene posizionato al centro della vista. Spostalo e ruotalo nella sua posizione; gli angoli cambiano la dimensione.",
+ "OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.": "OBJ senza unità: si assume {unit}. Unità e asse verticale si possono cambiare nelle proprietà.",
+ "Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ": "Formati supportati: PNG, JPEG, PDF, DXF, KML, KMZ – modelli 3D: IFC, OBJ",
+ "3D model ({format}) from “{file}”.": "Modello 3D ({format}) da «{file}».",
+ "{h} m high · {n} parts": "alto {h} m · {n} parti",
+ "Height above ground": "Altezza dal suolo",
+ "Unit of the file": "Unità del file",
+ "Up axis": "Asse verticale",
+ "Y up": "Y in alto",
+ "Z up": "Z in alto",
+ "If the model lies on its side, switch the up axis; if it is far too big or small, the unit.": "Se il modello è coricato, cambia l’asse verticale; se è troppo grande o piccolo, l’unità.",
+ "Move and rotate it like other objects; the corners change the size.": "Spostalo e ruotalo come gli altri oggetti; gli angoli cambiano la dimensione.",
+ "3D models": "Modelli 3D",
+ "No 3D models": "Nessun modello 3D",
+ "3D model": "Modello 3D"
+}

@@ -5069,6 +5069,25 @@ const dict: Record<string, string> = {
   "Hide facade": "Dölj fasad",
   "Show facade": "Visa fasad",
   "Windows, materials and roofs of the detailed buildings; simple buildings stay white.": "Fönster, material och tak på de detaljerade byggnaderna; enkla byggnader förblir vita.",
-  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Enkel: vit volym med lägenhetsindelningen som tunn linje. Detaljerad: fasad med fönster och material; syns så länge fasaden är påslagen."
+  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Enkel: vit volym med lägenhetsindelningen som tunn linje. Detaljerad: fasad med fönster och material; syns så länge fasaden är påslagen.",
+  "Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML, KMZ, IFC or OBJ file.": "Ogiltig filtyp. Ladda upp en PNG-, JPEG-, PDF-, DXF-, KML-, KMZ-, IFC- eller OBJ-fil.",
+  "The model contains no geometry.": "Modellen innehåller ingen geometri.",
+  "3D model placed in the middle of the view. Move, rotate or scale it at the corners.": "3D-modellen placerades mitt i vyn. Flytta, rotera eller skala den i hörnen.",
+  "3D model ({format}) · {w} × {d} m, {h} m high": "3D-modell ({format}) · {w} × {d} m, {h} m hög",
+  "Placed in the middle of the view. Move and rotate it to its position; the corners change the size.": "Placeras mitt i vyn. Flytta och rotera den till sin plats; hörnen ändrar storleken.",
+  "OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.": "OBJ utan enhet: {unit} antas. Enhet och uppåtaxel kan ändras i egenskaperna.",
+  "Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ": "Format som stöds: PNG, JPEG, PDF, DXF, KML, KMZ – 3D-modeller: IFC, OBJ",
+  "3D model ({format}) from “{file}”.": "3D-modell ({format}) från ”{file}”.",
+  "{h} m high · {n} parts": "{h} m hög · {n} delar",
+  "Height above ground": "Höjd över mark",
+  "Unit of the file": "Filens enhet",
+  "Up axis": "Uppåtaxel",
+  "Y up": "Y uppåt",
+  "Z up": "Z uppåt",
+  "If the model lies on its side, switch the up axis; if it is far too big or small, the unit.": "Ligger modellen på sidan, byt uppåtaxel; är den alldeles för stor eller liten, byt enhet.",
+  "Move and rotate it like other objects; the corners change the size.": "Flytta och rotera som andra objekt; hörnen ändrar storleken.",
+  "3D models": "3D-modeller",
+  "No 3D models": "Inga 3D-modeller",
+  "3D model": "3D-modell"
 };
 export default dict;

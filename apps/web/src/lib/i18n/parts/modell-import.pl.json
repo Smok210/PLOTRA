@@ -1,0 +1,21 @@
+{
+ "Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML, KMZ, IFC or OBJ file.": "Nieprawidłowy typ pliku. Prześlij plik PNG, JPEG, PDF, DXF, KML, KMZ, IFC lub OBJ.",
+ "The model contains no geometry.": "Model nie zawiera geometrii.",
+ "3D model placed in the middle of the view. Move, rotate or scale it at the corners.": "Model 3D umieszczono na środku widoku. Przesuń, obróć lub skaluj go narożnikami.",
+ "3D model ({format}) · {w} × {d} m, {h} m high": "Model 3D ({format}) · {w} × {d} m, wysokość {h} m",
+ "Placed in the middle of the view. Move and rotate it to its position; the corners change the size.": "Zostanie umieszczony na środku widoku. Przesuń i obróć go na miejsce; narożniki zmieniają rozmiar.",
+ "OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.": "OBJ bez jednostki: przyjęto {unit}. Jednostkę i oś pionową można zmienić we właściwościach.",
+ "Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ": "Obsługiwane formaty: PNG, JPEG, PDF, DXF, KML, KMZ – modele 3D: IFC, OBJ",
+ "3D model ({format}) from “{file}”.": "Model 3D ({format}) z „{file}”.",
+ "{h} m high · {n} parts": "wysokość {h} m · {n} części",
+ "Height above ground": "Wysokość nad terenem",
+ "Unit of the file": "Jednostka pliku",
+ "Up axis": "Oś pionowa",
+ "Y up": "Y w górę",
+ "Z up": "Z w górę",
+ "If the model lies on its side, switch the up axis; if it is far too big or small, the unit.": "Jeśli model leży na boku, zmień oś pionową; jeśli jest za duży lub za mały – jednostkę.",
+ "Move and rotate it like other objects; the corners change the size.": "Przesuwaj i obracaj jak inne obiekty; narożniki zmieniają rozmiar.",
+ "3D models": "Modele 3D",
+ "No 3D models": "Brak modeli 3D",
+ "3D model": "Model 3D"
+}
