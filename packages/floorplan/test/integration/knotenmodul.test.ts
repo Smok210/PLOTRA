@@ -9,7 +9,8 @@
 import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
-import { blockToGenInputs, blocksOfBuilding, generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, type FloorPlanDTO } from '@/host';
+import { readFileSync } from 'node:fs';
+import { blockToGenInputs, blocksOfBuilding, checkPlanDTO, countByRule, facadeDirections, generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, type FloorPlanDTO } from '@/host';
 
 function winkel(deg: number, leg = 30) {
   const t = ((180 - deg) * Math.PI) / 180;
@@ -84,7 +85,41 @@ describe('Knotenmodul „Kern im Keil“ (Dok. 70)', () => {
         expect(sum(v.units[0]!.rooms)).toBeGreaterThan(0.85 * sum(before.units[0]!.rooms));
         // Umriss = Keil ohne Fuß: größer als die rechtwinklig geplante Eckwohnung
         expect(ringArea(v.outline)).toBeGreaterThan(ringArea(before.outline));
+        // Bauteilmodell im Gebäuderahmen (bearbeitbar), wenigstens für die beste Variante
+        expect(v.model?.[0]?.skew?.rectified).toBe(false);
       });
     }, 900_000);
   }
+
+  // Nutzermeldung 30.11.2026: Winkelbau mit 102° Innenwinkel, 13 m tief – Abstellraum unter der Wand zum Fuß lief als Splitter aus,
+  // Wände knickten, die Ecke ließ sich nicht bearbeiten. Dok. 97 Stufe 1: die Eckwohnung wird neu gezogen (Raumfolge der Platte, Wände
+  // als Geraden in Rahmen B bzw. A).
+  it('Winkelbau 102° (Nutzermeldung): Eckwohnung neu gezogen – kein Splitter, keine Knicke, rechte Winkel in beiden Rahmen, bearbeitbar', () => {
+    const b = JSON.parse(readFileSync(new URL('../fixtures/winkel102-keil.json', import.meta.url), 'utf8')).building;
+    const geom = blocksOfBuilding(b)[2]!;
+    expect((geom.teilung as { knot?: { kind: string } }).knot?.kind).toBe('keil');
+    const gi = blockToGenInputs(geom, { state: 'SN', effort: 'normal', nVariants: 10 } as never);
+    expect(gi.ok).toBe(true);
+    if (!gi.ok) return;
+    const part = gi.parts[0]!;
+    resetDeriveMemo();
+    const r = generate({ ...part.input, pipeline: 'v2' }, { caches: newCaches() });
+    const dto = placeDTO<FloorPlanDTO>(resultToDTO(r, IDENTITY_FRAME, { buildingId: 'b', blockIndex: 2, attribution: null, maxVariants: 5 }), part.frame, part.skew);
+    const v = dto.variants[0]!;
+    expect(v).toBeTruthy();
+    const counts = countByRule(checkPlanDTO(v));
+    expect(counts.WAND).toBe(0);
+    expect(counts.STREIFEN).toBe(0);
+    expect(counts.RECHTWINKLIG).toBe(0);
+    // höchstens ein Raum mit dem Winkel zwischen den Flügeln (der Raum an der Wand zum Fuß, Regel 3)
+    expect(counts.TRAPEZ).toBeLessThanOrEqual(1);
+    expect(v.model?.[0]?.skew?.rectified).toBe(false);
+    // jede Innenwand läuft in Richtung Flügel A oder B (rechtwinklig oder parallel zu einer Fassade)
+    const dirs = facadeDirections(v.outline);
+    const dev = (w: { a: { x: number; y: number }; b: { x: number; y: number } }) => {
+      const d = ((Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x) * 180) / Math.PI + 360) % 90;
+      return Math.min(...dirs.map((x) => Math.min(Math.abs(d - x), 90 - Math.abs(d - x))));
+    };
+    for (const w of v.walls.filter((x) => x.kind === 'inner' && Math.hypot(x.b.x - x.a.x, x.b.y - x.a.y) > 0.3)) expect(dev(w)).toBeLessThan(0.5);
+  }, 600_000);
 });

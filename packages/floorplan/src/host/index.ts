@@ -275,7 +275,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    bisherige Abbildung, wenn die Regeln sonst nicht halten); Bauteilmodell von Keil und Fugenwohnung A im Gebäuderahmen wie Stufe 3
  *    (Wände der Oberkante an der Podestecke geteilt) – der Editor nimmt sie an.
  */
-const DTO_REVISION = 58;
+/* 59 (Dok. 97 Stufe 1, Nutzer 30.11.2026: Eckgrundrisse neu zeichnen statt verzerren) = Eckwohnung im Keil neu gezogen (keilRedraw):
+ *    Raumfolge der Platte, jede Wand als Gerade in Rahmen B oder A (Räume an der Wand zum Fuß), Ecken als Schnittpunkte; die schräge
+ *    Ecke nimmt der Raum, an dem die Richtungen wechseln (Geometrie, nicht Nutzung). Hält das die Regeln nicht: gestaucht, dann Ränder.
+ */
+const DTO_REVISION = 59;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
