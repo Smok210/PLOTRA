@@ -419,9 +419,11 @@
       untrack(() => projectLoad.start('context'));
       // „Umgebung“ ist erst fertig, wenn die Gebäude in der Szene stehen (Nutzer 22.11.2026: nach dem Ladebild müssen
       // Karte, Bäume und Gebäude sofort sichtbar sein) – das meldet der Darstellungs-Effekt; ohne Gebäude hier
-      void loadContext(b, ref).finally(() => {
-        if (!ws.contextBuildings.entities.length && !contextBuildings.length) projectLoad.done('context');
-      });
+      void loadContext(b, ref)
+        .catch(() => false)
+        .then((waitingForLod2) => {
+          if (!waitingForLod2 && !ws.contextBuildings.entities.length && !contextBuildings.length) projectLoad.done('context');
+        });
     }
   });
 
@@ -467,7 +469,8 @@
     }
   }
 
-  async function loadContext(b: [number, number, number, number], ref: [number, number]) {
+  /** lädt Gebäude und Bäume der Umgebung; true = das amtliche LoD2-Modell wird noch geholt (Ladebild wartet darauf) */
+  async function loadContext(b: [number, number, number, number], ref: [number, number]): Promise<boolean> {
     let raw: unknown[] = [];
     let lod2Pending = false;
     try {
@@ -486,9 +489,17 @@
       contextEditable = !ws.shareToken && !ws.readOnly;
     } else if (lod2Pending) {
       // amtliches LoD2-Modell wird noch geholt: kein Mapbox-Ersatz (LoD1) zeigen, nur Gelände und Karte; die Gebäude kommen über
-      // pollContextTrees bzw. die Meldung „contextBuildingsUpdated“
-      projectLoad.done('context');
-      notify.info(t('The 3D model of the surroundings is loading and will appear shortly.'));
+      // pollContextTrees bzw. die Meldung „contextBuildingsUpdated“. Das Ladebild wartet darauf (Nutzer 01.12.2026: Projekt öffnete
+      // ohne Bäume und Umgebung) – „Umgebung“ meldet der Darstellungs-Effekt fertig, sobald Gebäude in der Szene stehen; bleibt
+      // LoD2 länger aus, gibt die Obergrenze in projectLoad den Arbeitsbereich frei, dann mit Hinweis
+      const iv = setInterval(() => {
+        if (!view || ws.contextBuildings.entities.length || contextBuildings.length) return clearInterval(iv);
+        if (!projectLoad.open) {
+          clearInterval(iv);
+          notify.info(t('The 3D model of the surroundings is loading and will appear shortly.'));
+        }
+      }, 500);
+      return true;
     } else {
       // fallback without stored context (e.g. no Mapbox token on the server): read-only buildings from vector tiles
       const fallback = await fetchMapboxBuildings(b, ref);
@@ -498,6 +509,7 @@
       projectLoad.done('context');
       onContextLoaded?.(fallback);
     }
+    return false;
   }
 
   // ---- Kontextgebäude + Bäume: Darstellung aus den Stores (Höhenvorschau, Ausblenden-Vorschau) ----
