@@ -1,0 +1,9 @@
+{
+ "Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.": "Usage du rez-de-chaussée : commerces ou logements. Avec une section sélectionnée, seule celle-ci change, sinon toutes. La division en logements est mise à jour.",
+ "mixed": "mixte",
+ "Ground floor use": "Usage du rez-de-chaussée",
+ "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Sur rue : commerces uniquement dans les sections le long d’une rue de la zone, logements côté cour. Sans rues connues, chaque rez-de-chaussée est commercial.",
+ "On the street": "Sur rue",
+ "residential ground floor": "RDC logements",
+ "commercial ground floor": "RDC commerces"
+}

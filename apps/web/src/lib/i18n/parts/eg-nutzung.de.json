@@ -1,0 +1,9 @@
+{
+ "Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.": "Nutzung im Erdgeschoss: Gewerbe oder Wohnungen. Mit gewähltem Hausabschnitt ändert sich nur dieser, sonst alle Abschnitte. Die Wohnungsteilung wird angepasst.",
+ "mixed": "gemischt",
+ "Ground floor use": "Erdgeschoss",
+ "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "An der Straße: Gewerbe nur in Abschnitten an einer Straßenkante der Zone, Wohnungen im Hof. Ohne bekannte Straßenkanten bekommt jedes Erdgeschoss Gewerbe.",
+ "On the street": "An der Straße",
+ "residential ground floor": "EG Wohnen",
+ "commercial ground floor": "EG Gewerbe"
+}

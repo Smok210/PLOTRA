@@ -711,6 +711,7 @@ const generateInput = z
       .object({ type: z.enum(['undergroundGarage', 'surface', 'surfaceAndGarage', 'courtyardDeck', 'none']), spotsPerUnit: z.number().min(0).max(3).optional(), maxBasementLevels: z.number().int().min(1).max(6).optional() })
       .strict(),
     plasticity: z.enum(['off', 'light', 'strong']).optional(),
+    groundFloorUse: z.enum(['street', 'commercial', 'apartments']).optional(),
     access: z.enum(['auto', 'gallery', 'corridor']).optional(),
     accessVariant: z.string().regex(/^KX-/).optional(),
   })
@@ -738,6 +739,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       setbacks: { type: 'boolean', description: 'Keep the Abstandsflächen (default true).' },
       protectTrees: { type: 'boolean', description: 'Keep existing trees free (crown + 1.5 m, DIN 18920; estimated trees of wooded areas excluded). Default true.' },
       plasticity: { type: 'string', enum: ['off', 'light', 'strong'], description: 'Plastic facade (Dok. 68): projections/recesses at unit boundaries – light: one unit per section 0.9 m forward, alternating sides (~1 step per 20–25 m, Swiss median); strong: plus one unit 1.0 m back as balcony niche (~1 step per 10 m). Default off.' },
+      groundFloorUse: { type: 'string', enum: ['street', 'commercial', 'apartments'], description: 'Use of the ground floor of the generated buildings: street (default) – commercial units only in sections along a street edge of the zone, apartments in the courtyard; commercial – every ground floor commercial; apartments – no commercial units.' },
       highPoint: {
         type: 'object',
         description: 'High point (Hochpunkt): one section gets exactly these floors (even if it exceeds the Abstandsflächen – then reported), the others keep the floor range. Where: corner (two street names – the section nearest to the corner where they meet takes it; preferred whenever the user names streets), at (metres east/north of the site centre) or direction (compass; N = up on the map). corner and at win over direction. The result reports highPoint.placed and the distance to the target – check it.',
@@ -817,6 +819,7 @@ const generateZone: ToolSpec<typeof generateInput> = {
       ...(i.roof && i.roof.type !== 'flat' ? { roof: toRoof(i.roof) } : {}),
       setbackRules: { enabled: i.setbacks ?? true, factor: 0.4, minDepth: 3 },
       ...(i.plasticity && i.plasticity !== 'off' ? { plasticity: i.plasticity } : {}),
+      ...(i.groundFloorUse && i.groundFloorUse !== 'street' ? { groundFloorUse: i.groundFloorUse } : {}),
       ...(i.protectTrees === false ? { protectTrees: false } : {}),
       ...(i.highPoint ? { accentFloors: i.highPoint.floors, accentShape: i.highPoint.shape ?? 'section', ...(i.highPoint.direction && !aim ? { accentDirection: i.highPoint.direction } : {}), ...(aim ? { accentPoint: aim } : {}) } : { heightAccent: 0 }),
       ...parkingInputs(i.parking),

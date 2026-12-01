@@ -5100,6 +5100,13 @@ const dict: Record<string, string> = {
   "The IFC file has coordinates; the model was moved by hand.": "Die IFC-Datei hat Koordinaten; das Modell wurde von Hand verschoben.",
   "Place at coordinates": "An Koordinaten setzen",
   "{h} m high": "{h} m hoch",
-  "The 3D model of the surroundings is loading and will appear shortly.": "Das 3D-Modell der Umgebung wird geladen und erscheint gleich."
+  "The 3D model of the surroundings is loading and will appear shortly.": "Das 3D-Modell der Umgebung wird geladen und erscheint gleich.",
+  "Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.": "Nutzung im Erdgeschoss: Gewerbe oder Wohnungen. Mit gewähltem Hausabschnitt ändert sich nur dieser, sonst alle Abschnitte. Die Wohnungsteilung wird angepasst.",
+  "mixed": "gemischt",
+  "Ground floor use": "Erdgeschoss",
+  "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "An der Straße: Gewerbe nur in Abschnitten an einer Straßenkante der Zone, Wohnungen im Hof. Ohne bekannte Straßenkanten bekommt jedes Erdgeschoss Gewerbe.",
+  "On the street": "An der Straße",
+  "residential ground floor": "EG Wohnen",
+  "commercial ground floor": "EG Gewerbe"
 };
 export default dict;

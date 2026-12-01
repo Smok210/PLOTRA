@@ -463,6 +463,41 @@
       });
   }
 
+  /**
+   * Nutzung im Erdgeschoss (Nutzer 01.12.2026, „nicht alle Gebäude sollen Gewerbe im EG haben“): detaillierte Gebäude je Abschnitt
+   * (floorFunctionIds[0], ohne Angabe Gewerbe wie in der Engine) – gewählter Abschnitt oder alle –, einfache im ersten Geschoss
+   */
+  const groundUse = $derived.by((): 'commercial' | 'apartments' | 'mixed' => {
+    if (det) {
+      const own = (section !== null ? [blocks[section]] : blocks).filter(Boolean);
+      const uses = new Set(own.map((bl) => bl!.floorFunctionIds?.[0] ?? 'commercial'));
+      return uses.size > 1 ? 'mixed' : uses.has('apartments') ? 'apartments' : 'commercial';
+    }
+    const fl = building.detailing.type === 'basic' ? building.detailing.floors?.[0] : undefined;
+    return fl?.functionId === 'commercial' ? 'commercial' : 'apartments';
+  });
+  function setGroundUse(v: 'commercial' | 'apartments') {
+    if (locked || busy || v === groundUse) return;
+    if (det) {
+      void regenerate((b) => {
+        const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds?: string[] }[] };
+        d.blocks.forEach((bl, i) => {
+          if (section !== null && section !== i) return;
+          const n = Math.max(1, bl.numberOfFloors);
+          const ids = Array.from({ length: n }, (_, k) => bl.floorFunctionIds?.[k] ?? (k === 0 ? 'commercial' : 'apartments'));
+          ids[0] = v;
+          bl.floorFunctionIds = ids;
+        });
+      }, 'floors');
+      return;
+    }
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing;
+      if (d.type === 'basic' && d.floors?.length) d.floors[0] = { ...d.floors[0]!, functionId: v };
+      return o;
+    });
+  }
+
   /** ganzer Verbund gewählt bzw. Umriss des Verbunds in Bearbeitung (Dok. 69) */
   const wholeComplex = $derived(ws.selectedComplex.some((p) => p.id === building.id));
   const outlineEditing = $derived(ws.outlineEdit?.id === building.id);
@@ -635,6 +670,26 @@
         { value: 'off', label: t('Off') },
         { value: 'light', label: t('Slight') },
         { value: 'strong', label: t('Strong') }
+      ]}
+    />
+  </div>
+
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Ground floor')}
+        <span use:tooltip={{ text: t('Ground floor'), description: t('Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+      {#if groundUse === 'mixed'}<span class="pick-val">{t('mixed')}</span>{/if}
+    </div>
+    <SegmentedControl
+      label={t('Ground floor')}
+      stretch
+      value={groundUse === 'mixed' ? '' : groundUse}
+      onchange={(v) => setGroundUse(v as 'commercial' | 'apartments')}
+      options={[
+        { value: 'apartments', label: t('Residential') },
+        { value: 'commercial', label: t('Commercial') }
       ]}
     />
   </div>

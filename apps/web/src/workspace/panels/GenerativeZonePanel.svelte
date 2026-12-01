@@ -582,7 +582,7 @@
       {/if}
     </Disclosure>
 
-    <Disclosure defaultOpen id="gz-building" icon="building" title={t('Buildings')} summary={[ACCESS_LABEL[accessPick], roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : ''].filter(Boolean).join(' · ')}>
+    <Disclosure defaultOpen id="gz-building" icon="building" title={t('Buildings')} summary={[ACCESS_LABEL[accessPick], roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : '', inputs.groundFloorUse === 'apartments' ? t('residential ground floor') : inputs.groundFloorUse === 'commercial' ? t('commercial ground floor') : ''].filter(Boolean).join(' · ')}>
       <span class="sub">{t('Access')}</span>
       <PictoPicker
         label={t('Access')}
@@ -621,6 +621,18 @@
           { value: 'off', label: t('Off') },
           { value: 'light', label: t('Slight') },
           { value: 'strong', label: t('Strong') }
+        ]}
+      />
+      <span class="sub" use:tooltip={{ text: t('Ground floor use'), description: t('On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.') }}>{t('Ground floor use')}</span>
+      <SegmentedControl
+        label={t('Ground floor use')}
+        stretch
+        value={inputs.groundFloorUse ?? 'street'}
+        onchange={(v) => (inputs.groundFloorUse = v === 'street' ? undefined : (v as 'commercial' | 'apartments'))}
+        options={[
+          { value: 'street', label: t('On the street') },
+          { value: 'commercial', label: t('Commercial') },
+          { value: 'apartments', label: t('Residential') }
         ]}
       />
       <div class="box-head">
