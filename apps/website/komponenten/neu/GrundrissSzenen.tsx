@@ -53,37 +53,33 @@ const fuellen = (r: P[], b: number): P[] => {
 };
 const FUELL_ZELLEN = GESCHOSS.map((w, i) => ZELLEN[i].map((r) => fuellen(r, w.b)));
 const FUELL_KERNE = KERN_ZELLEN.map((k, b) => fuellen(k, b));
-// Trennlinien nur zwischen zwei verschiedenen Wohnungen bzw. Wohnung und Kern desselben Abschnitts
-/** wie findIndex, aber die zuletzt gezeichnete (oben liegende) Wohnung */
+/*
+ * Trennlinien genau dort, wo die sichtbare Farbe wechselt. „Sichtbar“ heißt in der Malreihenfolge der Zeichnung:
+ * Treppenraum oben, dann die bis zur Wand gezogenen Zellen (spätere über früheren), darunter die Füllschicht.
+ * Geprüft wird stückweise (25 cm) entlang aller Zellkanten, je 15 cm links und rechts der Kante.
+ */
 const zuletzt = (f: (w: (typeof GESCHOSS)[number], j: number) => boolean): number => {
   for (let j = GESCHOSS.length - 1; j >= 0; j--) if (f(GESCHOSS[j], j)) return j;
   return -1;
 };
-const zelleBei = (p: P, b: number): number => {
-  // Besitzer eines Punkts: zuerst die echten Rechtecke der Teilung (sie überlappen nicht), dann die bis zur Wand gezogenen Zellen,
-  // zuletzt die Füllschicht, jeweils in Zeichenreihenfolge (Kern über Wohnung, spätere Wohnung über frühere); so trennen Linien
-  // nur zwei sichtbar verschiedene Flächen und nie eine Wohnung von ihrem eigenen Keil
+const sichtbar = (p: P, b: number): number => {
   if (!imVieleck(p, BLOCKRAND[b].fp)) return -2;
-  if (imVieleck(p, KERNE[b])) return -1;
-  let i = GESCHOSS.findIndex((w) => w.b === b && w.r.some((r) => imVieleck(p, r)));
-  if (i >= 0) return i;
   if (imVieleck(p, KERN_ZELLEN[b])) return -1;
-  i = zuletzt((w, j) => w.b === b && ZELLEN[j].some((r) => imVieleck(p, r)));
+  const i = zuletzt((w, j) => w.b === b && ZELLEN[j].some((r) => imVieleck(p, r)));
   if (i >= 0) return i;
   if (imVieleck(p, FUELL_KERNE[b])) return -1;
   return zuletzt((w, j) => w.b === b && FUELL_ZELLEN[j].some((r) => imVieleck(p, r)));
 };
-/** Kante a–c stückweise (rund 40 cm) prüfen: gezeichnet wird nur, wo links und rechts verschiedene Besitzer im Bauteil liegen */
 const trennstuecke = (a: P, c: P, b: number): P[][] => {
   const dx = c[0] - a[0], dy = c[1] - a[1], l = Math.hypot(dx, dy) || 1;
-  const nx = -dy / l, ny = dx / l, n = Math.max(1, Math.ceil(l / 0.4));
+  const nx = -dy / l, ny = dx / l, n = Math.max(1, Math.ceil(l / 0.25));
   const teile: P[][] = [];
   let start = -1;
   for (let i = 0; i <= n; i++) {
     let an = false;
     if (i < n) {
       const t = (i + 0.5) / n, m: P = [a[0] + dx * t, a[1] + dy * t];
-      const z1 = zelleBei([m[0] + nx * 0.4, m[1] + ny * 0.4], b), z2 = zelleBei([m[0] - nx * 0.4, m[1] - ny * 0.4], b);
+      const z1 = sichtbar([m[0] + nx * 0.15, m[1] + ny * 0.15], b), z2 = sichtbar([m[0] - nx * 0.15, m[1] - ny * 0.15], b);
       an = z1 !== z2 && z1 !== -2 && z2 !== -2;
     }
     if (an && start < 0) start = i;
@@ -91,15 +87,28 @@ const trennstuecke = (a: P, c: P, b: number): P[][] => {
   }
   return teile;
 };
+const kanten = (r: P[]): [P, P][] => r.map((a, i) => [a, r[(i + 1) % r.length]]);
+/** gleiche Stücke (aus deckungsgleichen Kanten zweier Zellen) nur einmal zeichnen */
+const einmal = (stuecke: P[][]): P[][] => {
+  const gesehen = new Set<string>();
+  return stuecke.filter((s) => {
+    // Stummel an Ecken (unter 0,5 m) sind Rechenreste, keine Wand
+    if (Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]) < 0.5) return false;
+    const k = s.map(([x, y]) => `${x.toFixed(2)},${y.toFixed(2)}`).sort().join('|');
+    if (gesehen.has(k)) return false;
+    gesehen.add(k);
+    return true;
+  });
+};
 const schwer = (p: P[]): P => p.reduce<P>((s, [x, y]) => [s[0] + x / p.length, s[1] + y / p.length], [0, 0]);
 const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l));
 const MIX = [1, 2, 3, 4].map((zi) => GESCHOSS.filter((w) => w.zi === zi).length);
 
 /* Trennlinien je Abschnitt, damit jeder Abschnitt für sich bewegt werden kann (Lage wie im Detailplan) */
-const TRENN_JE: P[][][] = BLOCKRAND.map((_, b) => [
-  ...GESCHOSS.filter((w) => w.b === b).flatMap((w) => w.k.flatMap(([a, c]) => trennstuecke(a, c, b))),
-  ...KERNE[b].flatMap((a, i) => trennstuecke(a, KERNE[b][(i + 1) % KERNE[b].length], b)),
-]);
+const TRENN_JE: P[][][] = BLOCKRAND.map((_, b) => einmal([
+  ...GESCHOSS.flatMap((w, i) => (w.b !== b ? [] : ZELLEN[i].flatMap((r) => kanten(r).flatMap(([a, c]) => trennstuecke(a, c, b))))),
+  ...kanten(KERN_ZELLEN[b]).flatMap(([a, c]) => trennstuecke(a, c, b)),
+]));
 
 /** Lage der Abschnitte: matrizen je Abschnitt (wie GesamtPlan anlegt) und Ausschnitt; ohne Angabe die Studie wie sie ist */
 export type GeschossLage = { matrizen: number[][]; rahmen: string; umrisse: P[][] };
@@ -143,7 +152,9 @@ function Geschoss({ q, lage }: { q: number; lage?: GeschossLage }) {
                 return (
                   <g key={`w${i}`}>
                     <path d={linie([a, w.weg[1]])} className="nh-g-weg" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - tw} />
-                    <circle cx={a[0]} cy={a[1]} r={0.6} className="nh-g-start" style={{ opacity: tw }} />
+                    {/* fertig gezeichnet: Striche laufen von der Wohnung zum Treppenraum */}
+                    {tw >= 1 && <path d={linie([a, w.weg[1]])} className="nh-g-fluss" />}
+                    <circle cx={a[0]} cy={a[1]} r={0.38} className="nh-g-start" style={{ opacity: tw }} />
                   </g>
                 );
               })}

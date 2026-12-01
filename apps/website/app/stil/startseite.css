@@ -539,3 +539,8 @@ html.lenis, html.lenis body { height: auto; }
 .xb-mixbalken { width: 30%; }
 .xb-mixbalken b { display: block; height: 1cqw; border-radius: 1px; }
 .xb-summe td { font-weight: 600; border-bottom: 0; border-top: 1px solid var(--graphite-25); }
+/* Rettungswege fein (1.12.): dünne Linie, darauf laufende Striche Richtung Treppenraum */
+.nh-szene .nh-g-weg { stroke-width: .2; opacity: .5; }
+.nh-szene .nh-g-fluss { fill: none; stroke: var(--graphit); stroke-width: .24; stroke-linecap: round; stroke-dasharray: .7 1; animation: nh-fluss 1.4s linear infinite; }
+@keyframes nh-fluss { to { stroke-dashoffset: -1.7; } }
+@media (prefers-reduced-motion: reduce) { .nh-szene .nh-g-fluss { animation: none; } }
