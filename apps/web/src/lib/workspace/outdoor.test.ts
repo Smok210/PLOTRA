@@ -157,6 +157,20 @@ describe('Außenanlagen', () => {
     expect(inAny({ x: 17, y: 50 }, p.green)).toBe(true);
   });
 
+  it('Kern in der Innenecke, „mit Wegen“: Tür rückt aus der Ecke, Stich erreicht den Ringweg', () => {
+    // Winkel mit Innenecke bei (32, 42); Kern 3 × 3 m in der Ecke reicht an beide Innenfassaden
+    const L: Point2[] = [{ x: 20, y: 30 }, { x: 60, y: 30 }, { x: 60, y: 42 }, { x: 32, y: 42 }, { x: 32, y: 66 }, { x: 20, y: 66 }];
+    for (const core of [rect(32.2, 38.8, 35.2, 41.8), rect(29, 42.2, 31.8, 45.2)]) {
+      const h = house('h', L, []);
+      (h as any).detailing = { type: 'detailed', facadeAlignment: 'center', blocks: [{ centerline: [], teilung: { fields: [], cores: [{ id: 'k', rect: core }] } }] };
+      const objs = [plot(), h];
+      const p = outdoorPlan(objs[0] as ZoneObject, objs)!;
+      // der Stich vor der Tür hängt am Ringweg (Westseite x ≈ 17), ist kein abgeschnittenes Stück
+      expect(p.paved.length).toBe(1);
+      expect(pointInPolygon({ x: 17, y: 50 }, p.paved[0].outer)).toBe(true);
+    }
+  });
+
   it('Gebäude verschieben: Bäume fern davon bleiben stehen', () => {
     const a = [plot(), house('h', rect(20, 50, 40, 62))];
     const b = [plot(), house('h', rect(25, 50, 45, 62))];

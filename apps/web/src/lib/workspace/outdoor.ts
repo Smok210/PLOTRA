@@ -161,6 +161,42 @@ function blockedBy(line: Point2[], others: Point2[][]): boolean {
   return false;
 }
 
+/** Tür so weit von der Kernmitte weg, wie sie höchstens rutschen darf (m) */
+const DOOR_SLIDE = 6;
+/**
+ * Türpunkt auf einer Fassadenkante: am Kern (nächster Punkt zur Kernmitte). Liefe der Stich vor der Tür in ein Gebäude –
+ * Kern in der Innenecke eines Winkels, der Stich läuft dann in den Nachbarflügel –, rückt die Tür in 0,5-m-Schritten an
+ * der Kante entlang, bis der Stich auf ganzer Breite frei ist (höchstens 6 m).
+ */
+function doorOnEdge(from: Point2, a: Point2, b: Point2, n: Point2, s: OutdoorSettings, blockers: Point2[][]): Point2 {
+  const e0 = closestOnSegment(from, a, b);
+  const L = dist(a, b);
+  const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+  const half = s.entrance / 2;
+  const reach = s.fringe + s.ring / 2;
+  const at = (t: number) => ({ x: a.x + u.x * t, y: a.y + u.y * t });
+  const free = (e: Point2) => {
+    for (let d = 0.5; d <= reach + 1e-6; d += 0.5)
+      for (const off of [-half + 0.05, 0, half - 0.05]) {
+        const q = { x: e.x + n.x * d + u.x * off, y: e.y + n.y * d + u.y * off };
+        if (blockers.some((r) => pointInPolygon(q, r) && distToRing(q, r) > 0.05)) return false;
+      }
+    return true;
+  };
+  if (free(e0)) return e0;
+  const t0 = (e0.x - a.x) * u.x + (e0.y - a.y) * u.y;
+  const lo = Math.min(half, L / 2);
+  const hi = Math.max(L - half, L / 2);
+  for (let k = 1; k <= DOOR_SLIDE / 0.5; k++)
+    for (const sign of [1, -1]) {
+      const t = t0 + sign * k * 0.5;
+      if (t < lo || t > hi) continue;
+      const e = at(t);
+      if (free(e)) return e;
+    }
+  return e0;
+}
+
 function entranceLine(from: Point2, core: Point2[] | null, outline: Point2[], streets: [Point2, Point2][], s: OutdoorSettings, blockers: Point2[][]): Point2[] | null {
   if (!streets.length || outline.length < 3) return null;
   let target = streets[0][0];
@@ -188,7 +224,7 @@ function entranceLine(from: Point2, core: Point2[] | null, outline: Point2[], st
     if (L < 2) continue;
     const n = ccw ? { x: (b.y - a.y) / L, y: -(b.x - a.x) / L } : { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
     const facing = (n.x * toT.x + n.y * toT.y) / tl;
-    const e = closestOnSegment(from, a, b);
+    const e = doorOnEdge(from, a, b, n, s, blockers);
     if (core && coreToEdge(core, a, b) <= CORE_AT_FACADE) atCore.push({ e, n, score: -facing });
     if (facing >= 0.2) cands.push({ e, n, score: dist(e, from) - facing * 4 });
   }
