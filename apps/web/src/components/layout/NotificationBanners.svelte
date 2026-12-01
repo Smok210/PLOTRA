@@ -45,12 +45,12 @@
   .warning {
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
-    border-bottom-color: var(--akzent-50);
+    border-bottom-color: var(--sunrise-50);
   }
   .error {
     background: var(--ui-danger-soft);
     color: var(--ui-danger);
-    border-bottom-color: var(--akzent-50);
+    border-bottom-color: var(--sunrise-50);
   }
   .close-button {
     position: absolute;

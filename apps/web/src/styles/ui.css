@@ -66,7 +66,7 @@
   --auswahl: var(--graphite-100);
   --auswahl-flaeche: var(--graphite-10);
   --fokus: var(--zustand);
-  --hinweis-flaeche: var(--akzent-10); /* Marke „Farbfeld“ 01.12.: Gelb-Akzent statt Sunrise */
+  --hinweis-flaeche: var(--sunrise-10); /* Warnungen bleiben Sunrise (Nutzer 01.12.2026) */
   --hinweis-kante: var(--graphite-100);
   /* Verläufe – nur Login, Laden, große Leerzustände (Marke „Farbfeld“, 01.12.2026): ruhiger Schein aus Salbei und Blau
      wie auf der Website, kein Orange mehr. Korn und feines Raster liegen als eigene Ebenen obenauf (`--korn`, `--raster`);
@@ -160,11 +160,11 @@
   --ui-select-soft: var(--graphite-10);
 
   /* Signale: Sunrise für Symbol und Fläche, Text Graphite */
-  --ui-warn: var(--graphite-100); /* Symbol Graphite auf heller Gelbfläche (Akzent 10) */
-  --ui-warn-text: var(--graphite-100); /* Verstoß als Text bleibt Graphite; Gelb (Akzent) nur für Fläche, Balken, Ring – kein Orange mehr */
-  --ui-warn-soft: var(--akzent-10);
+  --ui-warn: var(--graphite-100); /* Symbol Graphite auf Sunrise-10-%-Fläche */
+  --ui-warn-text: var(--graphite-100); /* Verstoß als Text bleibt Graphite; Sunrise nur für Warnfläche, Balken, Ring (Nutzer 01.12.: Warnungen orange) */
+  --ui-warn-soft: var(--sunrise-10);
   --ui-danger: var(--graphite-100);
-  --ui-danger-soft: var(--akzent-10);
+  --ui-danger-soft: var(--sunrise-10);
   --ui-ok: var(--g-600);
 
   /* Form */

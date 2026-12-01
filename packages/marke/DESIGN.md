@@ -20,9 +20,9 @@ Stand 2026-11-29. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 | Blau | `--site-select`, `--apt-1 … --apt-5` | Inhalt: Grundstück, Auswahl, Wohnungen nach Zimmerzahl |
 | Salbei | `--sage-100`, `-200`, `-600`, `-800`, `-900` | Marke „Farbfeld“ (01.12.2026): Farbfelder, Schein, dunkle Flächen |
 | Blau dunkel, Tinte | `--blue-800`, `--blue-900`, `--ink-brand` | Farbfelder und Text der Website, dunkle Bühne der App |
-| Akzent | `--akzent-100`, `-50`, `-10` | Gelb der Website (Kopfknopf); App: Hinweis/Verstoß |
+| Akzent | `--akzent-100`, `-50`, `-10` | Gelb der Website (Kopfknopf, Auswahlmarke) |
 | Fehler | `--fehler` | nur echte Fehler |
-| Sunrise | `--sunrise-100 … --sunrise-10` | nicht mehr Marke/Licht (Nutzer 30.11.2026); nur Datenfarben, in keiner Bedienoberfläche |
+| Sunrise | `--sunrise-100 … --sunrise-10` | nicht mehr Marke/Licht (Nutzer 30.11.2026); in der App nur noch Warnungen (Hinweis/Verstoß) und Datenfarben |
 | Daten | Karte, Nutzungen, Raumarten, Sonne, Lärm, Standort-Themen | nur auf Marken in Szene, Plan, Karte, Grafik |
 
 ## Gemeinsame Regeln

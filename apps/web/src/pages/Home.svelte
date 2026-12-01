@@ -586,10 +586,9 @@
   .card-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 160ms var(--kurve); }
   .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
   @media (hover: none) { .card-actions { opacity: 1; } }
-  /* Platz für das nächste Projekt (Marke „Farbfeld“ 01.12.): ruhiges Farbfeld aus Salbei und Blau mit Korn statt gestrichelter Kante */
-  .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; border-color: transparent; background: var(--horizon); color: var(--ink); cursor: pointer; }
+  /* Platz für das nächste Projekt (01.12.): ruhige weiße Karte mit Haarlinie wie die Projektkarten, ohne Verlauf (Nutzer) */
+  .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; background: var(--white); color: var(--ink); cursor: pointer; }
   .empty-card:hover { border-color: var(--fog); }
-  .empty-card .add-icon { background: var(--white); }
   .empty-card strong { font-size: 13px; font-weight: 500; }
   .empty-card > span:last-child { font-size: 12px; color: var(--ink-60); }
   .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: var(--r-marke); }
@@ -642,7 +641,7 @@
   /* Prüfergebnis: Punkt vor dem Wert */
   .tone { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
   .tone.ok { background: var(--petrol-100); }
-  .tone.warn { background: var(--akzent-100); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 35%, transparent); }
+  .tone.warn { background: var(--sunrise-100); }
   .mode-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--r-marke); font-size: 11px; }
   .stack { display: inline-flex; }
   .stack :global(.itemCircle + .itemCircle) { margin-left: -6px; }

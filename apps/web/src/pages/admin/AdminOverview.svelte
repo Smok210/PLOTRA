@@ -164,8 +164,7 @@
     background: var(--fehler);
   }
   .hinweise li.warn i {
-    background: var(--akzent-100);
-    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 35%, transparent);
+    background: var(--sunrise-50, var(--sunrise-100));
   }
   .hinweise span {
     flex: 1;

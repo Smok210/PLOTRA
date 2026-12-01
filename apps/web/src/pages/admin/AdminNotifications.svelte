@@ -184,10 +184,10 @@
     border-radius: var(--r-kasten);
   }
   .preview.warning {
-    background: var(--akzent-10);
+    background: var(--sunrise-10, var(--frost-50));
   }
   .preview.error {
-    background: var(--akzent-50);
+    background: var(--sunrise-25, var(--frost-100));
   }
   .actions,
   .acts {
@@ -236,10 +236,10 @@
     color: var(--tinte);
   }
   .tag.warning {
-    background: var(--akzent-10);
+    background: var(--sunrise-10, var(--frost-50));
   }
   .tag.error {
-    background: var(--akzent-50);
+    background: var(--sunrise-25, var(--frost-100));
   }
   .tag.st-active {
     background: var(--petrol-10);

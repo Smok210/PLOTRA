@@ -47,9 +47,9 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | Graphit | 100 `#22292B`, 75 `#5F6669`, 50 `#93989A` | Text, Icons, **Hauptknopf**, Auswahl in der Szene |
 | Blau (Inhalt) | Auswahl `#2F6FD0` (`--site-select`), Wohnungen `apt1–5` `#D3E1F4` `#B0C9EB` `#8AADDD` `#6590CC` `#4372B8` | **Inhalt:** Grundstück, Auswahl, Wohnungen in Szene und Plan |
 | Petrol | 100 `#3E7C80`, 50 `#9FC4C6`, 10 `#E3EFEF` | **nur Zustand der Bedienung** |
-| Akzent (Gelb) | 100 `#EEF39A`, 50 `#F4F7BC`, 10 `#FAFBE4` | Hinweis/Verstoß (Fläche 10, Marke 100 mit feiner Graphitkante) – Gelb der Website |
+| Akzent (Gelb) | 100 `#EEF39A`, 50 `#F4F7BC`, 10 `#FAFBE4` | Gelb der Website; in der App derzeit nicht verwendet |
 | Fehler | `#B42318` (dunkel `#F97066`) | nur echte Fehler (`--error-color`, Fehlertext) |
-| Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur noch Datenfarbe** (Pocket-Parks, Unterzüge im EG-Plan, Ziegel im Render); in keiner Bedienoberfläche (Nutzer 01.12.2026) |
+| Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur Warnungen** (Hinweis/Verstoß: Fläche 10, Marke/Balken 100) und Datenfarben; kein Licht, kein Verlauf, kein Akzent (Nutzer 01.12.2026: Warnungen in Orange besser als in Gelb) |
 | French Gray, Steel, Mist | `#C1CDD5`, `#ADB7BC`, `#EAEEF1` | Karte (Wasser), leise Hilfsflächen |
 
 **Graphit heißt „hier handeln“.** Hauptknopf `--aktion` = Graphit 100, Hover Graphit 75, Schrift `--auf-aktion` hell. Pro Ansicht genau ein Hauptknopf. Auch destruktive Aktionen sind Graphit. Text und Icons sind Graphit (100 für Inhalt, 75 für Namen, Einheiten, Sätze, 50 für Platzhalter und Deaktiviertes).
@@ -74,7 +74,7 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
   - Ladebilder: `components/ui/PageLoader.svelte` (ganzseitig und als Füllung großer Bereiche), `workspace/ProjectLoader.svelte` (Projekt öffnen), in `NewProject.svelte` „Projekt wird angelegt“ (`.waiting`) und „Karte wird vorbereitet“ (`.map-loading-overlay`)
   - Anmeldung (`pages/auth/AuthLayout.svelte`, Bühne) und große Leerzustände (`pages/Home.svelte`: leere Startseite, Kachel „Das nächste Grundstück“)
   - nie für kleine Kreisel (`Spinner`) oder Knöpfe im Ladezustand
-- **Hinweis/Verstoß:** Fläche in Akzent 10 (helles Gelb, `--ui-warn-soft`), Marken/Punkte in Akzent 100 mit feiner Graphitkante; der Text bleibt Graphit. Fehler in `--fehler` (Rot). Kein Orange in Bedienoberflächen (Nutzer 01.12.2026); die alten Aliase `--orange-*`, `--yellow-*`, `--warning-color` zeigen auf den Akzent, `--error-color` auf Fehler.
+- **Hinweis/Verstoß:** Fläche in Sunrise 10 (`--ui-warn-soft`), Marken/Punkte/Balken in Sunrise 100; der Text bleibt Graphit (Nutzer 01.12.2026: Warnungen bleiben orange, sonst kein Orange in der Bedienung). Echte Fehler in `--fehler` (Rot, `--error-color`); Fokusring Graphit.
 - **KI-Assistent:** Symbol = Markenzeichen (`Icon name="plotra"`) in Blau auf hellem Salbei, Leiste flach mit Haarlinie (`Workspace.svelte`, `.agent-fab`); auch im Panelkopf, im Inspector („Assistent fragen“), bei „Mit Assistent beheben“, beim B-Plan-Lesen und bei gelernten Vorgaben.
 
 **Weitere Daten- und Themenfarben** (Nutzungen, Raumarten, Sonne, Lärm, Karte, Standort-Themen) sind Projektdaten, keine UI-Farben; sie stehen nur auf Marken in Szene, Plan und Grafik.
@@ -107,10 +107,10 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 - **Segmentschalter:** Schiene Frost 50, aktives Segment Petrol gefüllt mit heller Schrift, 500.
 - **Kippschalter:** Radius 3 px, aus Fog 50, an Petrol.
 - **Kontrollkästchen:** weiß mit Kante Fog 100, angehakt Petrol.
-- **Regler:** Schiene Frost 50, Füllung Graphit, Griff rund weiß mit Graphit-Ring (`--punkt` 14 px, Rand 2 px). Nie Akzent oder Datenfarbe.
+- **Regler:** Schiene Frost 50, Füllung Graphit, Griff rund weiß mit Graphit-Ring (`--punkt` 14 px, Rand 2 px). Nie Sunrise oder Datenfarbe.
 - **Felder:** weiß, 1-px-Haarlinie, Hover Fog 100, Fokus Petrolkante mit Halo Petrol 50.
-- **Mess- und Mixbalken:** Radius 0, Schiene Frost 50, Füllung Graphit (Fog 100 für Nebenwerte); über dem Grenzwert `--ui-warn` mit Hinweis im Text. Ausnahme Credit-Anzeige: knapp = Akzent-Füllung mit Graphitkante (`CreditMeter`).
-- **Prüfhinweis** auf Frost 50; Verstoß auf Akzent 10, Text Graphit.
+- **Mess- und Mixbalken:** Radius 0, Schiene Frost 50, Füllung Graphit (Fog 100 für Nebenwerte); über dem Grenzwert `--ui-warn` mit Hinweis im Text. Ausnahme Credit-Anzeige: knapp = Sunrise-Füllung (Warnung, `CreditMeter`).
+- **Prüfhinweis** auf Frost 50; Verstoß auf Sunrise 10, Text Graphit.
 - Gestrichelt heißt „noch nicht“ bzw. „bald“.
 
 ## Bausteine
@@ -125,7 +125,7 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | `Slider`, `RangeSlider` | Füllung Graphit, runder Griff |
 | `PictoPicker` | Einzel- oder Mehrfachwahl über Piktogramm-Knöpfe ohne Rahmen (`compact` = nur Bild) |
 | `Disclosure` | aufklappbare Regelgruppe mit Piktogramm, Titel und Kurzfassung; Zustand je id gespeichert |
-| `Callout` | Hinweis (Frost), Verstoß (Akzent 10, Text Graphit), „bald“ (gestrichelt) |
+| `Callout` | Hinweis (Frost), Verstoß (Sunrise 10, Text Graphit), „bald“ (gestrichelt) |
 | `Badge` | kleine Marke, Radius 3 px |
 | `Modal` | Dialog, Radius 0, einziger Ort mit großem Schatten |
 | `Spinner` | kleiner Ladekreis: Fog-Ring, Petrol-Bogen; ohne Verlauf |
@@ -146,8 +146,8 @@ Dieselbe Palette, dieselbe Schrift – andere Lautstärke. Die Website wirbt und
 | | Website plotra.ai | App |
 |---|---|---|
 | **Salbei + Blau** (Farbfeld) | körnige Farbfelder, Kopfbänder, Fuß | Schein beim Einstieg, Laden, in der Anmeldung und auf großen Leerflächen |
-| **Gelb** (`#EEF39A`) | kleiner Akzent (Kopfknopf, Auswahlmarke) | Hinweis/Verstoß (Akzent 10/100) |
-| **Orange** (Sunrise) | nicht mehr (Nutzer 30.11.2026) | nur noch Datenfarben, keine Bedienoberfläche (01.12.2026) |
+| **Gelb** (`#EEF39A`) | kleiner Akzent (Kopfknopf, Auswahlmarke) | – |
+| **Orange** (Sunrise) | nicht mehr (Nutzer 30.11.2026) | nur Warnungen und Datenfarben (01.12.2026) |
 | **Blau** (`#2F6FD0`, Wohnungen `apt1–4`) | in den App-Abbildern: Grundstück, Auswahl, Wohnungen | Inhalt: Grundstück, Auswahl, Wohnungen |
 | **Petrol** (`#3E7C80`) | nur in Bedienelementen der App-Abbilder | Zustand der Bedienung |
 | **Graphit** (`#22292B`) | Text, dunkle Abschnitte, Hauptknopf in App-Abbildern | Hauptknopf |

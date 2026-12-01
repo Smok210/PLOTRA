@@ -250,10 +250,10 @@
     color: var(--tinte);
   }
   .tag.warn {
-    background: var(--akzent-10);
+    background: var(--sunrise-10, var(--frost-50));
   }
   .tag.bad {
-    background: var(--akzent-50);
+    background: var(--sunrise-50, var(--frost-100));
   }
   .tag.muted {
     color: var(--tinte-2);

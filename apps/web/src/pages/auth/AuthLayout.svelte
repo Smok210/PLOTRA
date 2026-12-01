@@ -44,8 +44,16 @@
        Konstruktionsraster mit Achskreuz und der Leitsatz -->
   <aside class="buehne" aria-hidden="true">
     <svg class="konstruktion" viewBox="-14 -24 94 76">
-      <defs><pattern id="auth-raster" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".045" stroke-width=".15" /></pattern></defs>
-      <rect x="-14" y="-24" width="94" height="76" fill="url(#auth-raster)" />
+      <!-- feines Raster im Maß des Zeichens (4 Einheiten, Kanten 0/20/40 liegen auf Linien), über die ganze Bühne gezogen (Nutzer 01.12.) -->
+      <defs>
+        <pattern id="auth-raster" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".09" stroke-width=".15" /></pattern>
+        <!-- zum Rand hin schwächer: voll um das Zeichen (Achskreuz bei 20/20), weich auslaufend -->
+        <radialGradient id="auth-raster-blende" cx="20" cy="20" r="95" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#fff" /><stop offset=".3" stop-color="#fff" stop-opacity=".85" /><stop offset=".7" stop-color="#fff" stop-opacity=".25" /><stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </radialGradient>
+        <mask id="auth-raster-maske" maskUnits="userSpaceOnUse" x="-400" y="-400" width="800" height="800"><rect x="-400" y="-400" width="800" height="800" fill="url(#auth-raster-blende)" /></mask>
+      </defs>
+      <rect x="-400" y="-400" width="800" height="800" fill="url(#auth-raster)" mask="url(#auth-raster-maske)" />
       <!-- Maßstriche und Maßzahlen leise in Salbei, Zeichen hell -->
       {#each TICKS as k (k)}
         <g class="mass-linie">
@@ -222,6 +230,7 @@
   /* Zeichen links bündig mit dem Leitsatz (Zeichen beginnt 14/94 der Breite im Bild) */
   .konstruktion {
     --w: min(70%, 560px);
+    overflow: visible;
     position: absolute;
     z-index: 0;
     top: 9%;

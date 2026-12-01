@@ -56,7 +56,7 @@
       <rect x="0" y={-sk.widthM / 2} width={sk.lengthM} height={sk.widthM} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.25" />
       {#each sk.access as a, i (i)}<path d={path(a)} fill={PAL.fog10} stroke={PAL.graphite75} stroke-width="0.08" />{/each}
       {#each sk.fields as f, i (i)}
-        {#each f.rects as r, j (j)}<path d={path(r)} fill={f.ok ? FILL[f.type] ?? PAL.fog50 : PAL.akzent50} stroke={PAL.graphite100} stroke-width="0.1" />{/each}
+        {#each f.rects as r, j (j)}<path d={path(r)} fill={f.ok ? FILL[f.type] ?? PAL.fog50 : PAL.sunrise25} stroke={PAL.graphite100} stroke-width="0.1" />{/each}
         {@const c = center(f.rects)}
         <text x={c.x} y={c.y} font-size="1.4" text-anchor="middle" dominant-baseline="middle" fill={PAL.graphite100}>{ZI[f.type] ?? '?'}</text>
       {/each}
