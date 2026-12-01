@@ -5099,6 +5099,7 @@ const dict: Record<string, string> = {
   "Placed at the coordinates from the IFC file.": "Placerad på koordinaterna från IFC-filen.",
   "The IFC file has coordinates; the model was moved by hand.": "IFC-filen har koordinater; modellen har flyttats för hand.",
   "Place at coordinates": "Placera på koordinater",
-  "{h} m high": "{h} m hög"
+  "{h} m high": "{h} m hög",
+  "The 3D model of the surroundings is loading and will appear shortly.": "3D-modellen av omgivningen laddas och visas strax."
 };
 export default dict;

@@ -5099,6 +5099,7 @@ const dict: Record<string, string> = {
   "Placed at the coordinates from the IFC file.": "Colocado en las coordenadas del archivo IFC.",
   "The IFC file has coordinates; the model was moved by hand.": "El archivo IFC tiene coordenadas; el modelo se ha movido a mano.",
   "Place at coordinates": "Colocar en coordenadas",
-  "{h} m high": "{h} m de altura"
+  "{h} m high": "{h} m de altura",
+  "The 3D model of the surroundings is loading and will appear shortly.": "El modelo 3D del entorno se está cargando y aparecerá en breve."
 };
 export default dict;

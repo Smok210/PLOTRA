@@ -1,6 +1,6 @@
 import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildingBlocks, buildingDate, fromUtm33, gmlFromZip, gridTiles, lod2Tiles, looksLikeCityGml, parseInspireBuilding, parseLod2Buildings, toUtm, toUtm33 } from '../src/lib/lod2.js';
+import { LOD2_PARTS_REV, parseLod2Building, buildingBlocks, buildingDate, fromUtm33, gmlFromZip, gridTiles, lod2Tiles, looksLikeCityGml, parseInspireBuilding, parseLod2Buildings, toUtm, toUtm33 } from '../src/lib/lod2.js';
 import { lod2Attribution, lod2CitiesFor, lod2StatesFor } from '../src/lib/lod2Providers.js';
 
 const ring = (pts: number[][]) => `<gml:exterior><gml:LinearRing><gml:posList>${[...pts, pts[0]].flat().join(' ')}</gml:posList></gml:LinearRing></gml:exterior>`;
@@ -34,6 +34,42 @@ function building(id: string, x: number, y: number) {
 }
 
 describe('LoD2 (GeoSN CityGML)', () => {
+  it('keeps building parts without GroundSurface (tower spire) and stacked parts at their height (Garnisonkirche, 01.12.2026)', () => {
+    const [x, y] = toUtm33(13.7595, 51.0745);
+    const g = 135;
+    const ground = (x0: number, y0: number, z: number, w = 6) => [[x0, y0, z], [x0 + w, y0, z], [x0 + w, y0 + w, z], [x0, y0 + w, z]];
+    const wallSet = (x0: number, y0: number, z0: number, z1: number, w = 6) => [
+      [[x0, y0, z0], [x0 + w, y0, z0], [x0 + w, y0, z1], [x0, y0, z1]],
+      [[x0 + w, y0, z0], [x0 + w, y0 + w, z0], [x0 + w, y0 + w, z1], [x0 + w, y0, z1]],
+      [[x0 + w, y0 + w, z0], [x0, y0 + w, z0], [x0, y0 + w, z1], [x0 + w, y0 + w, z1]],
+      [[x0, y0 + w, z0], [x0, y0, z0], [x0, y0, z1], [x0, y0 + w, z1]],
+    ];
+    const surf = (kind: string, pts: number[][]) => `<bldg:boundedBy><bldg:${kind}><gml:Polygon>${ring(pts)}</gml:Polygon></bldg:${kind}></bldg:boundedBy>`;
+    // Teil 1: Turmschaft am Boden (mit GroundSurface) 0–30 m; Teil 2: aufgesetztes Geschoss mit GroundSurface auf 30 m (bis 40 m);
+    // Teil 3: Helm ohne GroundSurface 40–77 m
+    const part1 = surf('GroundSurface', ground(x, y, g)) + wallSet(x, y, g, g + 30).map((w) => surf('WallSurface', w)).join('');
+    const part2 = surf('GroundSurface', ground(x, y, g + 30)) + wallSet(x, y, g + 30, g + 40).map((w) => surf('WallSurface', w)).join('');
+    const part3 = [[[x, y, g + 40], [x + 6, y, g + 40], [x + 3, y + 3, g + 77]], [[x + 6, y, g + 40], [x + 6, y + 6, g + 40], [x + 3, y + 3, g + 77]], [[x + 6, y + 6, g + 40], [x, y + 6, g + 40], [x + 3, y + 3, g + 77]], [[x, y + 6, g + 40], [x, y, g + 40], [x + 3, y + 3, g + 77]]].map((t) => surf('RoofSurface', t)).join('');
+    const body = `<bldg:Building gml:id="KIRCHE"><bldg:function>31001_3041</bldg:function>
+<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id="P1">${part1}</bldg:BuildingPart></bldg:consistsOfBuildingPart>
+<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id="P2">${part2}</bldg:BuildingPart></bldg:consistsOfBuildingPart>
+<bldg:consistsOfBuildingPart><bldg:BuildingPart gml:id="P3">${part3}</bldg:BuildingPart></bldg:consistsOfBuildingPart>
+</bldg:Building>`;
+    const b = parseLod2Building(body, 33)!;
+    expect(b.partsRev).toBe(LOD2_PARTS_REV);
+    expect(b.parts.length).toBe(3);
+    const lowest = b.parts.map((p) => Math.min(...p.lod2.surfaces.flatMap((sf) => sf.ring.filter((_, i) => i % 3 === 2))));
+    const highest = b.parts.map((p) => p.height);
+    expect(lowest[0]).toBeCloseTo(0, 1);
+    // aufgesetztes Geschoss bleibt auf 30 m statt auf den Boden zu rutschen
+    expect(lowest[1]).toBeCloseTo(30, 1);
+    expect(highest[1]).toBeCloseTo(40, 1);
+    // Helm ohne GroundSurface: übernommen, von 40 bis 77 m, Grundriss aus der untersten Kante
+    expect(lowest[2]).toBeCloseTo(40, 1);
+    expect(highest[2]).toBeCloseTo(77, 1);
+    expect(b.parts[2].footprints[0][0].length).toBe(5);
+  });
+
   it('UTM 33 round trip and tile names (2 km, even km)', () => {
     const [x, y] = toUtm33(13.7358, 51.0638);
     expect(x).toBeCloseTo(411415, -1);

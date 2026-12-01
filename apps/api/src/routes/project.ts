@@ -10,6 +10,7 @@ import { osmGapBuildings } from '../lib/osmBuildings.js';
 import { overtureGapBuildings } from '../lib/overtureBuildings.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
 import { computeLod2Buildings, hasLod2Source, lod2Attribution } from '../lib/lod2Providers.js';
+import { LOD2_PARTS_REV } from '../lib/lod2.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
@@ -487,11 +488,16 @@ export function projectRouter(ctx: Ctx): Router {
   const osmFillTried = new Set<string>();
   /** Projekte, deren Kontext schon mit Overture ergänzt wurde (oder gerade wird) */
   const overtureFillTried = new Set<string>();
+  /** Projekte, deren LoD2-Teile schon neu gelesen wurden (oder gerade werden), siehe LOD2_PARTS_REV */
+  const partsRevTried = new Set<string>();
   r.get('/project/:projectId/context', async (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
     const p = access.project;
-    if (p.context_status === 'READY' && fromJson<unknown[]>(p.context_buildings, []).length === 0 && !contextTried.has(p.id)) {
+    // Wo es ein amtliches LoD2-Modell gibt, zuerst gar keine Mapbox-Klötze (LoD1) speichern und zeigen (Nutzer 01.12.2026: in Dresden
+    // erschien erst ein fehlerhaftes LoD1 ohne Bäume, LoD2 deutlich später) – Mapbox nur noch als Rückfall, wenn LoD2 ausbleibt.
+    const lod2First = !ctx.cfg.offlineLayers && hasLod2Source(fromJson<number[]>(p.context_bounds, []));
+    if (p.context_status === 'READY' && fromJson<unknown[]>(p.context_buildings, []).length === 0 && !contextTried.has(p.id) && !lod2First) {
       contextTried.add(p.id);
       const buildings = await computeContextBuildings(fromJson<number[]>(p.context_bounds, []), ctx.cfg);
       if (buildings.length) {
@@ -506,16 +512,31 @@ export function projectRouter(ctx: Ctx): Router {
     if (p.context_status === 'READY' && !ctx.cfg.offlineLayers && hasLod2Source(bounds) && untouchedMapboxContext(stored) && !lod2Tried.has(p.id)) {
       lod2Tried.add(p.id);
       const id = p.id;
+      // Rückfall ohne LoD2-Ergebnis: Mapbox-Gebäude, aber nur, wenn noch nichts gespeichert ist
+      const mapboxFallback = async () => {
+        const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+        if (fromJson<unknown[]>(row?.context_buildings, []).length) return;
+        contextTried.add(id);
+        const mb = await computeContextBuildings(bounds, ctx.cfg);
+        if (mb.length) ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(mb), id);
+      };
       const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
         .then(async (bs) => {
-          if (!bs?.length) return;
+          if (!bs?.length) return mapboxFallback();
           // Lücken des LoD2 (Laserscan 2016) mit aktuellen OSM-Gebäuden füllen
           const gaps = await osmGapBuildings(bounds, bs);
           if (gaps) osmFillTried.add(id);
           ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...bs, ...(gaps ?? [])]), id);
         })
-        .catch((e) => console.warn('[api] LoD2 failed', (e as Error).message))
-        .finally(() => lod2Jobs.delete(id));
+        .catch(async (e) => {
+          console.warn('[api] LoD2 failed', (e as Error).message);
+          await mapboxFallback().catch(() => undefined);
+        })
+        .finally(() => {
+          lod2Jobs.delete(id);
+          // die App sofort benachrichtigen (statt auf die nächste Abfrage zu warten)
+          ctx.rt.toProject(id, 'contextBuildingsUpdated', { projectId: id, source: 'lod2' });
+        });
       lod2Jobs.set(id, job);
     }
     // LoD2 contexts imported before the storey count was read get it once from the cached tiles (by gmlId);
@@ -533,6 +554,38 @@ export function projectRouter(ctx: Ctx): Router {
           ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(next), id);
         })
         .catch((e) => console.warn('[api] LoD2 storeys failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    // LoD2-Kontexte von vor dem 01.12.2026: Gebäudeteile einmal neu aus den (gespeicherten) Kacheln lesen – vorher fehlten Teile
+    // ohne GroundSurface (Kirchtürme) und aufgesetzte Teile rutschten auf den Boden. Nur `parts` je gmlId; ausgeblendete,
+    // in der Höhe geänderte oder verschobene Gebäude behalten ihre Nutzeränderungen (heightDelta, hidden, … bleiben).
+    if (stored.some((b) => b?.source === 'lod2' && (b as { partsRev?: number }).partsRev !== LOD2_PARTS_REV) && !partsRevTried.has(p.id) && !lod2Jobs.has(p.id) && !ctx.cfg.offlineLayers) {
+      partsRevTried.add(p.id);
+      const id = p.id;
+      const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
+        .then((bs) => {
+          if (!bs) return;
+          const byGml = new Map(bs.map((b) => [b.gmlId, b]));
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          const cur = fromJson<Record<string, unknown>[]>(row?.context_buildings, []);
+          let changed = 0;
+          const next = cur.map((b) => {
+            if (b.source !== 'lod2' || b.partsRev === LOD2_PARTS_REV) return b;
+            const fresh = byGml.get(String(b.gmlId));
+            // nur unveränderte Gebäude: jeder gespeicherte Teil-Grundriss kommt so auch in der neuen Auslese vor (sonst hat der
+            // Nutzer den Grundriss bearbeitet – dann nur markieren)
+            const ringKey = (pt: { footprints?: number[][][][] }) => JSON.stringify(pt.footprints?.[0]?.[0] ?? null);
+            const freshKeys = new Set((fresh?.parts ?? []).map(ringKey));
+            const old = (b.parts as { footprints?: number[][][][] }[] | undefined) ?? [];
+            if (!fresh || !old.length || !old.every((pt) => freshKeys.has(ringKey(pt)))) return { ...b, partsRev: LOD2_PARTS_REV };
+            changed++;
+            return { ...b, parts: fresh.parts, partsRev: LOD2_PARTS_REV };
+          });
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(next), id);
+          if (changed) ctx.rt.toProject(id, 'contextBuildingsUpdated', { projectId: id, source: 'lod2' });
+        })
+        .catch((e) => console.warn('[api] LoD2 parts refresh failed', (e as Error).message))
         .finally(() => lod2Jobs.delete(id));
       lod2Jobs.set(id, job);
     }
@@ -600,7 +653,14 @@ export function projectRouter(ctx: Ctx): Router {
     if (p.context_status === 'READY' && fromJson<unknown[]>(p.context_trees, []).length === 0 && !treesTried.has(p.id)) {
       treesTried.add(p.id);
       const id = p.id;
-      const job = computeContextTrees(fromJson<number[]>(p.context_bounds, []), ctx.cfg, fromJson(p.context_buildings, []))
+      // Bäume auf den endgültigen Gebäuden (LoD2) rechnen: läuft der LoD2-Abruf noch, erst darauf warten, dann die Gebäude neu lesen
+      const before = lod2Jobs.get(id) ?? Promise.resolve();
+      const job = before
+        .catch(() => undefined)
+        .then(() => {
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          return computeContextTrees(fromJson<number[]>(p.context_bounds, []), ctx.cfg, fromJson(row?.context_buildings ?? p.context_buildings, []));
+        })
         .then(({ trees }) => {
           if (trees.length) ctx.db.prepare('UPDATE projects SET context_trees = ? WHERE id = ?').run(toJson(trees), id);
         })

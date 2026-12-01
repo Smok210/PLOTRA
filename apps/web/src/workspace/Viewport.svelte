@@ -434,6 +434,7 @@
   async function pollContextTrees() {
     // anfangs häufiger nachfragen (Bäume sind oft nach wenigen Sekunden fertig), danach alle 3 s; große LoD2-Kacheln
     // (bis 160 MB) oder langsame Landesdienste brauchen beim ersten Abruf mehrere Minuten
+    let errors = 0;
     for (let i = 0; i < 100; i++) {
       await new Promise((r) => setTimeout(r, i < 3 ? 1000 : 3000));
       if (!view) return;
@@ -446,29 +447,36 @@
         if (Array.isArray(ctx?.buildingAttribution)) ws.contextBuildings.attribution = ctx.buildingAttribution;
         // LoD2 ersetzt die Mapbox-Gebäude (amtliches Modell des Landes), danach füllen OSM- und Overture-Gebäude die Lücken: jeweils einmal nachladen
         const count = (list: { source?: string }[], src: string) => list.filter((x) => x?.source === src).length;
+        // LoD2 sofort zeigen, sobald es da ist (nicht erst nach dem Overture-Lückenfüller, Nutzer 01.12.2026); ebenso den Mapbox-Rückfall,
+        // falls LoD2 ausblieb und noch gar nichts zu sehen ist
+        const firstLod2 = blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2');
+        const firstAny = blds.length > 0 && !ws.contextBuildings.entities.length;
         if (
-          !ctx?.buildingsPending &&
           Array.isArray(blds) &&
-          ((blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) || count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm') || count(blds, 'overture') > count(ws.contextBuildings.entities, 'overture'))
+          (firstLod2 || firstAny || (!ctx?.buildingsPending && (count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm') || count(blds, 'overture') > count(ws.contextBuildings.entities, 'overture'))))
         ) {
           ws.contextBuildings.load(blds);
           contextEditable = !ws.shareToken && !ws.readOnly;
         }
         if (!ctx?.treesPending && !ctx?.buildingsPending) return;
+        errors = 0;
       } catch {
-        return;
+        // einzelne Fehler (Netz, Neustart des Servers) nicht als Ende werten
+        if (++errors >= 5) return;
       }
     }
   }
 
   async function loadContext(b: [number, number, number, number], ref: [number, number]) {
     let raw: unknown[] = [];
+    let lod2Pending = false;
     try {
       const ctx: any = ws.shareToken ? (await shareApi.sharedProject(ws.shareToken))?.context : await projectApi.context(ws.projectId);
       raw = ctx?.context?.buildings ?? ctx?.contextBuildings ?? ctx?.buildings ?? [];
       ws.contextBuildings.attribution = Array.isArray(ctx?.buildingAttribution) ? ctx.buildingAttribution : [];
       ws.contextTrees.load(ctx?.context?.trees ?? ctx?.contextTrees ?? ctx?.trees ?? []);
       contextTrees = normalizeContextTrees(ws.contextTrees.entities, ref);
+      lod2Pending = !!ctx?.buildingsPending && !ws.shareToken;
       if ((ctx?.treesPending || ctx?.buildingsPending) && !ws.shareToken) void pollContextTrees();
     } catch {
       /* Kontext optional */
@@ -476,6 +484,11 @@
     if (Array.isArray(raw) && raw.length) {
       ws.contextBuildings.load(raw);
       contextEditable = !ws.shareToken && !ws.readOnly;
+    } else if (lod2Pending) {
+      // amtliches LoD2-Modell wird noch geholt: kein Mapbox-Ersatz (LoD1) zeigen, nur Gelände und Karte; die Gebäude kommen über
+      // pollContextTrees bzw. die Meldung „contextBuildingsUpdated“
+      projectLoad.done('context');
+      notify.info(t('The 3D model of the surroundings is loading and will appear shortly.'));
     } else {
       // fallback without stored context (e.g. no Mapbox token on the server): read-only buildings from vector tiles
       const fallback = await fetchMapboxBuildings(b, ref);
