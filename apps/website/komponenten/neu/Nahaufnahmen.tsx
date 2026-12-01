@@ -271,7 +271,7 @@ function Minikarte({ v, k, pruef }: { v: (typeof VARIANTEN_PRUEFUNG)[number]; k:
 const BEST = { we: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.we)), gfz: Math.max(...VARIANTEN_PRUEFUNG.map((v) => v.gfz)), grz: Math.min(...VARIANTEN_PRUEFUNG.map((v) => v.grz)) };
 const zwei = (x: number, en = false) => x.toLocaleString(en ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2 });
 /* Englische Namen der Bauformen und Stärken (Begriffe der App) */
-const VAR_EN: Record<string, [string, string, string]> = {
+export const VAR_EN: Record<string, [string, string, string]> = {
   'Punkthäuser': ['Point houses', 'Most open space', 'GRZ 0.19'],
   'Zeilen': ['Rows', 'Most 1-room units', '16 units'],
   'Winkel': ['L-shape', 'Best unit mix', '93 % of target mix'],
@@ -279,7 +279,7 @@ const VAR_EN: Record<string, [string, string, string]> = {
   'U-Form mit Hochpunkt': ['U-shape with high point', 'Best area efficiency', 'NIA 79 % of GFA'],
 };
 const ROEM = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X'];
-const geschosse = (v: (typeof VARIANTEN_PRUEFUNG)[number]) => {
+export const geschosse = (v: (typeof VARIANTEN_PRUEFUNG)[number]) => {
   const g = v.bloecke.map((b) => b.g);
   const lo = Math.min(...g), hi = Math.max(...g);
   return lo === hi ? ROEM[lo - 1] : `${ROEM[lo - 1]}–${ROEM[hi - 1]}`;

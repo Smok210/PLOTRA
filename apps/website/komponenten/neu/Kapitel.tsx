@@ -239,7 +239,7 @@ function useTipper(an: boolean) {
   return text;
 }
 
-export function Abschluss() {
+export function Abschluss({ oben }: { oben?: React.ReactNode } = {}) {
   const t = useT();
   const lang = useSprache();
   const KENNZAHLEN = useKennzahlen();
@@ -262,6 +262,7 @@ export function Abschluss() {
     <section ref={ref} id="assistent" className="ki-schluss" data-ton="hell" aria-labelledby="ki-titel">
       <div className="ki-licht" aria-hidden="true" />
       <div className="site-container ki-innen">
+        {oben}
         <Titel id="ki-titel" text={t('Womit fangen Sie an?', 'Where do you start?')} className="ki-h2" />
         <p className="ki-lead">{t('Mit einer Adresse. Oder mit einem Satz zu Ihrem Vorhaben.', 'With an address. Or with one sentence about your project.')}</p>
         <form className="ki-feld" action={`${APP_URL}project/new`} method="get" onSubmit={absenden}>

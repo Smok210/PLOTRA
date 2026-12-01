@@ -480,3 +480,156 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 /* Grundrisse generieren: Plan in genau dem Rahmen der Rettungsweg-Zeichnung (gleiche Lage, gleiche Größe) */
 .ff-erz-geschoss { position: absolute; left: 50%; top: 47%; height: 90%; aspect-ratio: 84 / 96; transform: translate(-50%, -50%); }
 .ff-erz-geschoss > svg { width: 100%; height: 100%; display: block; }
+
+/* ===== Runde 10 (1.12.): Dramaturgie nach Dok. 101 – zeigen, erklären, vertiefen; Gelb nur für „Kostenlos starten“ ===== */
+.ff-kapitel { padding-top: 120px; }
+.ff-knopf--gelb { background: var(--ff-akzent); color: var(--ff-tinte) !important; box-shadow: inset 0 0 0 1px rgba(19, 25, 25, .08); }
+@media (hover: hover) and (pointer: fine) { .ff-knopf--gelb:hover { background: var(--ff-akzent-hover); } }
+.ff-einstieg .ki-feld button { background: var(--ff-akzent); color: var(--ff-tinte); border-radius: 999px; font-family: var(--ff-display); font-size: 16px; box-shadow: inset 0 0 0 1px rgba(19, 25, 25, .08); }
+.ff-einstieg .ki-feld button:hover { background: var(--ff-akzent-hover); }
+.ff-einstieg .ki-feld button:focus-visible { outline: 2px solid var(--ff-tinte); }
+
+/* Reiter auf hellem Grund (Ebenen, Generator, Sortierung, Zielgruppen) */
+.ff-reiter--dunkel { margin-top: 28px; }
+.ff-geteilt .ff-reiter { justify-content: flex-start; margin-left: -12px; }
+@media (max-width: 1100px) { .ff-reiter--dunkel button:not([aria-current]) { color: rgba(19, 25, 25, .55) !important; } }
+@media (max-width: 899px) { html .ff-reiter--dunkel button:not([aria-current]) { color: rgba(19, 25, 25, .55) !important; } }
+
+/* Kennzahlen, Häkchen in Abschnitten ausserhalb einer Szene */
+.ff :is(.ff-nutzen-pruef, .ff-var-pruef) .nh-haken { width: 16px; height: 16px; stroke: var(--sage-600); }
+
+/* 2 Nutzen */
+.ff-nutzen-spalten { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); }
+.ff-nutzen-spalten li { display: grid; align-content: start; gap: 10px; }
+.ff-nutzen-spalten h3 { margin: 10px 0 0; font-size: 22px; letter-spacing: -.015em; line-height: 1.2; }
+.ff-nutzen-spalten p { margin: 0; color: var(--ff-grau); font-size: 16px; line-height: 1.5; max-width: 36ch; }
+.ff-nutzen-bild { height: 176px; border-radius: 18px; background: var(--ff-papier); padding: 22px; display: grid; align-content: center; overflow: hidden; }
+.ff-nutzen-zahlen { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 14px 18px; }
+.ff-nutzen-zahlen dt { font-size: 13px; color: var(--ff-grau); }
+.ff-nutzen-zahlen dd { margin: 2px 0 0; font-family: var(--ff-display); font-size: 26px; letter-spacing: -.02em; line-height: 1.1; font-variant-numeric: tabular-nums; }
+.ff-nutzen-pruef { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; font-size: 15px; }
+.ff-nutzen-pruef li { display: flex; align-items: center; gap: 10px; }
+.ff-nutzen-pruef span { color: var(--ff-grau); }
+.ff-nutzen-pruef b { margin-left: auto; font-family: var(--ff-display); font-weight: 400; font-size: 18px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-nutzen-streifen { display: flex; gap: 3px; height: 100%; min-height: 120px; }
+.ff-nutzen-streifen span { flex-basis: 0; min-width: 0; border-radius: 4px; padding: 8px; display: grid; align-content: end; gap: 2px; color: #131919; }
+.ff-nutzen-streifen b { font-weight: 500; font-size: 13px; white-space: nowrap; }
+.ff-nutzen-streifen em { font-style: normal; font-size: 12px; opacity: .75; white-space: nowrap; }
+.ff-nutzen .ff-knoepfe { margin-top: 48px; }
+
+/* 3 So funktioniert's */
+.ff-flaeche--ablauf .ff-flaeche-inhalt { display: grid; justify-items: center; padding: clamp(32px, 5vw, 72px) clamp(12px, 4vw, 56px); }
+.ff-kopf--hell { margin-bottom: 24px; }
+.ff-kopf--hell .ff-titel { color: #F4F6F5; }
+.ff-kopf--hell .ff-titel span { color: #B5C8E6; }
+.ff-ablauf .ff-reiter { margin-top: 0; }
+.ff-ablauf-satz { margin: 18px auto 28px; max-width: 56ch; min-height: 3.1em; text-align: center; color: #DCE6F3; font-size: 17px; line-height: 1.55; text-wrap: balance; }
+.ff-ablauf-fenster { width: min(100%, 1040px); display: grid; justify-items: center; }
+.ff-ablauf-mitte { position: absolute; inset: 0; display: grid; place-items: center; padding: 3%; }
+.ff-ablauf-mitte .st2-bild { width: 96%; border-radius: 8px; }
+.ff-ablauf-mitte .ff-ablauf-plan { width: 96%; max-width: none; border-radius: 8px; }
+.ff-ablauf-blatt { width: 62%; box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 14px 36px -14px rgba(19, 25, 25, .25); }
+
+/* 4 Generator (gleiche Größen wie die Chat-Szene, in cqi der Bühne) */
+.ff-gen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 70%; padding: 3cqi 3.2cqi; border-radius: 1.4cqi; background: #fff; color: #131919; box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 1.8cqi 4cqi -1.6cqi rgba(19, 25, 25, .25); font-size: 1.9cqi; line-height: 1.35; }
+.ff-gen-kopf { display: flex; justify-content: space-between; gap: 2cqi; margin: 0 0 1.6cqi; }
+.ff-gen-kopf span { color: #56625F; }
+.ff-gen dl { margin: 0; }
+.ff-gen dl div { display: flex; justify-content: space-between; gap: 2cqi; padding: 1.1cqi 0; border-top: 1px solid rgba(19, 25, 25, .1); }
+.ff-gen dt { color: #56625F; }
+.ff-gen dd { margin: 0; font-family: var(--ff-display); }
+.ff-gen-label { margin: 1.6cqi 0 .8cqi; color: #56625F; }
+.ff-gen-mix { display: flex; gap: .4cqi; height: 3.6cqi; }
+.ff-gen-mix span { flex-basis: 0; display: grid; place-items: center; border-radius: .6cqi; font-size: 1.6cqi; }
+.ff-gen-legende { display: flex; gap: 2cqi; margin: .9cqi 0 0; font-size: 1.6cqi; color: #56625F; }
+.ff-gen-legende span { display: inline-flex; align-items: center; gap: .6cqi; }
+.ff-gen-legende i { width: 1.4cqi; height: 1.4cqi; border-radius: .3cqi; }
+.ff-gen-knopf { display: table; margin: 2cqi 0 0 auto; padding: 1cqi 2.2cqi; border-radius: 99px; background: #131919; color: #fff; font-size: 1.8cqi; }
+
+/* 5 Varianten */
+.ff-flaeche--varianten .ff-kopf { margin-bottom: 8px; }
+.ff-flaeche--varianten .ff-text { color: var(--sage-900); }
+.ff-flaeche--varianten .ff-reiter { margin-top: 20px; }
+.ff-var-liste { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
+.ff-var { position: relative; display: grid; align-content: start; gap: 10px; padding: 14px; border-radius: 16px; background: #fff; color: #131919; }
+.ff-var.ist-erst { box-shadow: inset 0 0 0 2px #131919; }
+.ff-var-rang { position: absolute; top: 12px; left: 12px; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #E8EDEB; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.ff-var.ist-erst .ff-var-rang { background: #131919; color: #fff; }
+.ff-var-bild { aspect-ratio: 1; border-radius: 10px; background: #F2F5F4; }
+.ff-var-bild svg { width: 100%; height: 100%; display: block; }
+.ff-var-name { margin: 2px 0 0; font-family: var(--ff-display); font-size: 18px; letter-spacing: -.01em; line-height: 1.2; }
+.ff-var-werte { margin: 0; display: grid; gap: 4px; font-size: 14px; }
+.ff-var-werte div { display: flex; justify-content: space-between; gap: 8px; }
+.ff-var-werte dt { color: #56625F; }
+.ff-var-werte dd { margin: 0; font-family: var(--ff-display); font-variant-numeric: tabular-nums; }
+.ff-var-pruef { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #56625F; }
+@media (max-width: 1100px) { .ff-var-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 640px) { .ff-var-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ff-var-name { font-size: 16px; } .ff-var-werte { font-size: 13px; } }
+
+/* 6 Grundstück in Ebenen */
+.ff-eb-bild { display: grid; place-items: center; }
+.ff-eb-svg { width: 100%; max-height: 600px; overflow: visible; }
+.ff-eb-satz { min-height: 4.7em; }
+.ff-eb-ebene { fill: #fff; stroke: rgba(19, 25, 25, .16); stroke-width: .6; }
+.ff-eb-ebene.ist-an { stroke: rgba(19, 25, 25, .45); }
+.ff-eb-flur { fill: none; stroke: #A9B6B2; stroke-width: .5; }
+.ff-eb-flur.ist-wahl { fill: rgba(47, 111, 208, .18); }
+.ff-eb-grenze { fill: none; stroke: var(--site-select); stroke-width: 1.6; stroke-linejoin: round; }
+.ff-eb-grenze--leise { stroke-width: 1; opacity: .55; }
+.ff-eb-bplan-feld { fill: url(#ff-eb-schraffur); opacity: .55; }
+.ff-eb-schraffur-linie { stroke: var(--sage-600); stroke-width: .7; }
+.ff-eb-baugrenze { fill: none; stroke: var(--sage-800); stroke-width: 1; stroke-dasharray: 4 3; }
+.ff-eb-laerm--1 { fill: var(--apt-2); opacity: .5; }
+.ff-eb-laerm--2 { fill: var(--apt-4); opacity: .45; }
+.ff-eb-wasser { fill: var(--apt-1); }
+.ff-eb-plan { fill: none; stroke: var(--sage-800); stroke-width: .5; }
+
+/* 9 Außerdem in PLOTRA */
+.ff-kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.ff-kachel { position: relative; isolation: isolate; overflow: hidden; grid-column: span 2; min-height: 184px; padding: 24px; border-radius: 20px; display: grid; align-content: end; gap: 6px; background: var(--ff-frost-2); }
+.ff-kachel:nth-child(-n+2) { grid-column: span 3; }
+.ff-kachel h3 { margin: 0; font-size: 22px; letter-spacing: -.015em; line-height: 1.2; }
+.ff-kachel p { margin: 0; color: var(--ff-grau); font-size: 16px; line-height: 1.5; max-width: 42ch; }
+.ff-kachel .ff-feld { position: absolute; inset: -60px; z-index: -2; filter: blur(48px); }
+.ff-kachel--gross .ff-feld { background: radial-gradient(45% 55% at 85% 20%, var(--sage-100), transparent 70%), radial-gradient(50% 60% at 10% 90%, var(--apt-4), transparent 70%), radial-gradient(40% 40% at 30% 10%, #93A8A2, transparent 70%), var(--fog-100); }
+.ff-kachel--feld .ff-feld { background: radial-gradient(45% 50% at 15% 15%, var(--sage-100), transparent 70%), radial-gradient(50% 55% at 90% 90%, #9CB4D8, transparent 70%), var(--fog-100); }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld)::after { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--ff-korn); background-size: 220px; mix-blend-mode: overlay; opacity: .55; pointer-events: none; }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) p { color: var(--sage-900); }
+@media (max-width: 899px) { .ff-kacheln { grid-template-columns: 1fr; } .ff-kachel, .ff-kachel:nth-child(-n+2) { grid-column: auto; min-height: 150px; } }
+
+/* 11 Für wen und Start */
+.ff-fuer-oben { display: grid; justify-items: center; gap: 12px; margin-bottom: 48px; }
+.ff-fuer-oben .ff-reiter { margin-top: 0; }
+.ff-fuer-satz { margin: 0; max-width: 54ch; min-height: 3.1em; text-align: center; color: var(--ff-grau); font-size: 17px; line-height: 1.55; text-wrap: balance; }
+.ff-fuer-satz a { color: var(--ff-tinte); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+/* Grundrisse: einzige Scroll-Erzählung, vier Schritte à etwa 400 px */
+.ff-erz--grundrisse .ff-erz-schritt { min-height: 44vh; }
+.ff-erz--grundrisse .ff-erz-kopf { padding-top: 8vh; }
+.ff-erz--grundrisse .ff-erz-schritte { padding-bottom: 10vh; }
+
+@media (max-width: 1100px) {
+  .ff-kapitel { padding-top: 88px; }
+  .ff-nutzen-spalten { grid-template-columns: 1fr; gap: 32px; }
+}
+
+/* Längenbudget (Dok. 101: Grenze 10.800 px bei 1440 × 900) */
+.ff-kapitel { padding-top: 104px; }
+.ff-standort { padding-top: 104px; }
+.ff-ablauf-fenster, .ff-ablauf .ff-app { width: min(100%, 920px); }
+.ff-var-bild { aspect-ratio: 4 / 3; }
+.ff-erz--grundrisse .ff-erz-schritt { min-height: 38vh; }
+.ff-erz--grundrisse .ff-erz-kopf { padding-top: 4vh; }
+.ff-erz--grundrisse .ff-erz-schritte { padding-bottom: 6vh; }
+.ff-einstieg .ki-schluss { padding-block: clamp(88px, 8vw, 120px); }
+.ff-kachel { min-height: 168px; }
+.ff-hero { padding-top: 128px; }
+.ff-hero-flaeche { margin-top: 40px; }
+@media (min-width: 1101px) { .ff-hero-flaeche .ff-flaeche-inhalt { padding-top: 64px; } }
+.ff-standort .ff-flaeche-inhalt { padding-block: clamp(32px, 4vw, 56px); }
+.ff-erz--grundrisse .ff-erz-schritt { min-height: 35vh; }
+.ff-fuer-oben { margin-bottom: 32px; }
+/* Gelb und Farbfelder behalten im Dunkelmodus dunkle Schrift */
+.ff .ff-knopf--gelb, .ff-einstieg .ki-feld button { color: #131919 !important; }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) h3 { color: #131919; }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) p { color: #25312F; }
