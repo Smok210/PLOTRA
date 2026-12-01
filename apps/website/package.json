@@ -17,6 +17,7 @@
     "cms": "PLOTRA_CMS=1 next dev"
   },
   "dependencies": {
+    "@base-ui/react": "1.9.0",
     "@mdx-js/loader": "^3.1.1",
     "@mdx-js/react": "^3.1.1",
     "@next/mdx": "^16.4.6",

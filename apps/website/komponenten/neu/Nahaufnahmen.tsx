@@ -150,7 +150,7 @@ function Flurstuecke({ q }: { q: number }) {
       </Karte>
       <Zeiger q={q} klicks={[...KLICK, 0.9]} sichtbar={[0, 0.98]}
         wege={[{ t: 0, x: 52, y: 62 }, { t: KLICK[0] - 0.02, x: ziele[0][0], y: ziele[0][1] }, { t: KLICK[1] - 0.02, x: ziele[1][0], y: ziele[1][1] },
-          { t: KLICK[2] - 0.02, x: ziele[2][0], y: ziele[2][1] }, { t: 0.86, x: 84, y: 73 }]} />
+          { t: KLICK[2] - 0.02, x: ziele[2][0], y: ziele[2][1] }, { t: 0.86, x: 85, y: 45.6 }]} />
     </>
   );
 }

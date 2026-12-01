@@ -1,28 +1,27 @@
 'use client';
 
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { AnimatePresence, LayoutGroup, MotionConfig, motion, useInView, useMotionValueEvent, useReducedMotion, useScroll } from 'motion/react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { AnimatePresence, MotionConfig, motion, useInView, useReducedMotion } from 'motion/react';
 import { useKennzahlen, useSprache, useT } from '@/komponenten/sprache';
 import { APP_URL } from '@/inhalt/seiten';
 import { ExposeBlaetter } from '@/komponenten/neu/ExposeBlaetter';
-import { ABLAUF_BUEHNE, AblaufSzene, Haken, VAR_EN, geschosse } from '@/komponenten/neu/Nahaufnahmen';
+import { ABLAUF_BUEHNE, AblaufSzene, Haken } from '@/komponenten/neu/Nahaufnahmen';
 import { FLURSTUECKE, VARIANTEN_PRUEFUNG } from '@/komponenten/neu/ablauf-daten';
-import { PARZELLE, UMGEBUNG, pfad, type P } from '@/komponenten/neu/geometrie';
-import { GrundrissSzene } from '@/komponenten/neu/GrundrissSzenen';
-import { GesamtPlan, WOHNUNG_FARBE, planLage } from '@/komponenten/neu/GesamtPlan';
-import type { GBauteil } from '@/komponenten/neu/gebaeude-daten';
-import { BLOCKRAND } from '@/komponenten/neu/geometrie';
-import { GESCHOSS } from '@/komponenten/neu/grundriss-daten';
-import { Erreichbarkeit, StandortKarten } from '@/komponenten/neu/Standort';
+import { PARZELLE, blickFuer, pfad, type P } from '@/komponenten/neu/geometrie';
+import { Szene } from '@/komponenten/neu/Modell';
+import { GrundrissPlan, GrundrissSzene } from '@/komponenten/neu/GrundrissSzenen';
+import { WOHNUNG_FARBE } from '@/komponenten/neu/GesamtPlan';
 import { Abschluss } from '@/komponenten/neu/Kapitel';
+import { Gruppe, Kachelwahl, Knopf, Liste, Marke, Marken, Panel, Regler, Reiter, Schalter, Segment, Zahlen, Zeile, Ziel } from '@/komponenten/ui';
 import { Kornlicht } from './Kornlicht';
+import { Clip, hatClip } from './Clip';
+import type { ClipName } from '@/inhalt/clips';
 
 /*
  * Startseite der Marke „Farbfeld“ (12/2026), Dramaturgie nach Dok. 101 (Hektar, Synaps): erst zeigen, dann erklären, dann vertiefen.
- * Einstieg (App in Aktion) · Nutzen (drei Aussagen, Knopfzeile) · So funktioniert's (die fünf App-Schritte als Reiter) ·
- * Beschreiben oder einstellen · Varianten nebeneinander · Grundstück in Ebenen · Standort · Grundrisse (einzige Scroll-Erzählung) ·
- * Außerdem in PLOTRA · Export · Für wen und Start. Längenbudget 10.800 px bei 1440 × 900. Gelb nur für „Kostenlos starten“.
- * Bewegung ruhig: Eintritt nur Deckkraft und 8 px, keine Unschärfe; je Kapitel spielt eine Szene einmal ab, sonst steht alles.
+ * Nichts muss umgeschaltet werden, es gibt keine Schrittreiter: Einstieg (App-Demo läuft in Schleife: Adresse, Flurstücke, Assistent,
+ * Varianten) · Nutzen (drei Aussagen) · So funktioniert's (fünf App-Schritte gleichzeitig als Bilder) · Werkzeuge (fünf Kacheln) ·
+ * Export · Start. Alle Grafiken sind Code, nach dem Verhalten und der Optik der App (staging) nachgebaut.
  */
 
 const AUS = [0.23, 1, 0.32, 1] as const;
@@ -48,47 +47,33 @@ function Kopf({ id, titel, grau, satz, mitte = true }: { id: string; titel: stri
 }
 
 /* Spielt eine Folge von Szenen einmal ab, sobald sie sichtbar ist. weiter=false: nur die gewählte, ohne weiterzuschalten. */
-function useAbfolge(ref: React.RefObject<HTMLElement | null>, dauern: number[], weiter = true) {
+function useAbfolge(ref: React.RefObject<HTMLElement | null>, dauern: number[], weiter = true, schleife = false) {
   const ruhig = useReducedMotion() ?? false;
   const imBild = useInView(ref, { amount: 0.35 });
   const [index, setIndex] = useState(0);
   const [q, setQ] = useState(0);
   const [laeuft, setLaeuft] = useState(true);
+  const schluessel = dauern.join(',');
   useEffect(() => {
     if (ruhig || !laeuft || !imBild) return;
+    const dauer = Number(schluessel.split(',')[index]);
+    const anzahl = schluessel.split(',').length;
     let raf = 0, start = 0;
     const lauf = (t: number) => {
       if (!start) start = t;
-      const k = Math.min(1, (t - start) / dauern[index]);
+      const k = Math.min(1, (t - start) / dauer);
       setQ(Math.round(k * 300) / 300);
       if (k < 1) { raf = requestAnimationFrame(lauf); return; }
-      if (weiter && index < dauern.length - 1) { setIndex(index + 1); setQ(0); }
+      if (weiter && index < anzahl - 1) { setIndex(index + 1); setQ(0); }
+      else if (schleife) { setIndex(0); setQ(0); }
       else setLaeuft(false);
     };
     raf = requestAnimationFrame(lauf);
     return () => cancelAnimationFrame(raf);
-  }, [index, laeuft, imBild, ruhig, dauern, weiter]);
+  }, [index, laeuft, imBild, ruhig, schluessel, weiter, schleife]);
   const springe = (i: number) => { setIndex(i); setQ(0); setLaeuft(true); };
   if (ruhig) return { index: weiter && laeuft && index === 0 ? dauern.length - 1 : index, q: 1, springe: (i: number) => { setIndex(i); setLaeuft(false); }, still: true };
   return { index, q, springe, still: false };
-}
-
-/* Reiter als ruhige Schaltflächen: die gewählte Szene trägt eine weiche Fläche, die beim Wechsel hinübergleitet. Kein Balken. */
-function Reiter({ namen, aktiv, springe, hell = false, gruppe }: { namen: string[]; aktiv: number; springe: (i: number) => void; hell?: boolean; gruppe: string }) {
-  return (
-    <LayoutGroup id={gruppe}>
-    <ol className={`ff-reiter ${hell ? 'ff-reiter--hell' : 'ff-reiter--dunkel'}`}>
-      {namen.map((n, i) => (
-        <li key={n}>
-          <button type="button" aria-current={i === aktiv ? 'step' : undefined} onClick={() => springe(i)}>
-            {i === aktiv && <motion.span layoutId="ff-reiter-wahl" className="ff-reiter-wahl" transition={{ type: 'spring', duration: 0.45, bounce: 0 }} />}
-            <span className="ff-reiter-name">{n}</span>
-          </button>
-        </li>
-      ))}
-    </ol>
-    </LayoutGroup>
-  );
 }
 
 /* Ein Fenster der App mit wechselnder Szene (Überblenden nur zwischen verschiedenen Bühnen) */
@@ -109,13 +94,14 @@ function AppFenster({ buehne, children, titel }: { buehne: string; children: Rea
 
 /* ---------- 1 Vom Grundstück zum Grundriss ---------- */
 
-const HERO_SZENEN = [0, 1, 4];
-const HERO_DAUER = [3600, 3900, 5100];
+// Adresse · Flurstücke · Vorhaben mit dem KI-Assistenten beschreiben (Rückfragen, Freigabe, Bauformen rechnen) · Varianten
+const HERO_SZENEN = [0, 1, 3, 4];
+const HERO_DAUER = [3600, 3900, 6200, 5100];
 
 function Hero() {
   const t = useT();
   const fenster = useRef<HTMLDivElement>(null);
-  const { index, q, springe, still } = useAbfolge(fenster, HERO_DAUER);
+  const { index, q, still } = useAbfolge(fenster, HERO_DAUER, true, true);
   const szene = HERO_SZENEN[index];
   return (
     <section className="ff-hero" aria-labelledby="ff-h1">
@@ -126,17 +112,17 @@ function Hero() {
         <motion.p {...EIN} transition={{ duration: 0.5, ease: AUS, delay: 0.08 }}>
           {t('Baukörper, möblierte Grundrisse und Kennzahlen aus einer Adresse, geprüft nach Landesbauordnung.', 'Massing, furnished floor plans and statistics from one address, checked against state building law.')}
         </motion.p>
-        <motion.div className="ff-knoepfe" {...EIN} transition={{ duration: 0.5, ease: AUS, delay: 0.16 }}>
-          <a className="ff-knopf ff-knopf--gelb" href={APP_URL}>{t('Kostenlos starten', 'Start for free')}</a>
-          <a className="ff-knopf ff-knopf--leise" href="#so-funktionierts">{t('So funktioniert\'s', 'How it works')}</a>
-        </motion.div>
+        <motion.form className="ff-adresse" action={`${APP_URL}project/new`} method="get" {...EIN} transition={{ duration: 0.5, ease: AUS, delay: 0.16 }}>
+          <label htmlFor="ff-adresse" className="nur-vorlesen">{t('Adresse oder Flurstück', 'Address or parcel')}</label>
+          <input id="ff-adresse" name="adresse" type="text" autoComplete="street-address" placeholder={t('Adresse oder Flurstück', 'Address or parcel')} />
+          <button type="submit">{t('Kostenlos starten', 'Start for free')}</button>
+        </motion.form>
       </div>
       <motion.div ref={fenster} className="ff-hero-flaeche" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, ease: 'easeOut', delay: 0.2 }}>
         <Flaeche ton="tief">
-          <AppFenster buehne={ABLAUF_BUEHNE(szene)} titel="Leipziger Straße 1, Dresden">
-            <div className={`nh-szene nh-ablauf-${szene}`}><AblaufSzene i={szene} q={q} still={still} /></div>
+          <AppFenster buehne={hatClip('hero') ? 'clip' : ABLAUF_BUEHNE(szene)} titel="Leipziger Straße 1, Dresden">
+            <Clip name="hero" ersatz={<div className={`nh-szene nh-ablauf-${szene}`}><AblaufSzene i={szene} q={q} still={still} /></div>} />
           </AppFenster>
-          <Reiter hell gruppe="hero" namen={[t('Adresse eingeben', 'Enter address'), t('Flurstücke wählen', 'Choose parcels'), t('Varianten vergleichen', 'Compare scenarios')]} aktiv={index} springe={springe} />
         </Flaeche>
       </motion.div>
     </section>
@@ -145,59 +131,36 @@ function Hero() {
 
 /* ---------- 2 Nutzen: drei Aussagen mit echten Einblicken, darunter die Knopfzeile ---------- */
 
-function Knopfzeile() {
-  const t = useT();
-  return (
-    <div className="ff-knoepfe">
-      <a className="ff-knopf ff-knopf--gelb" href={APP_URL}>{t('Kostenlos starten', 'Start for free')}</a>
-      <a className="ff-knopf ff-knopf--leise" href="#so-funktionierts">{t('So funktioniert\'s', 'How it works')}</a>
-    </div>
-  );
-}
-
 function Nutzen() {
   const t = useT();
   const K = useKennzahlen();
   const ref = useRef<HTMLUListElement>(null);
   const sichtbar = useInView(ref, { once: true, amount: 0.3 });
-  // ein Streifen des 1. OG: fünf Wohnungen nebeneinander, Breite nach Wohnfläche
-  const streifen = GESCHOSS.slice(0, 5);
   const spalten = [
     {
       titel: t('Zahlen aus der Geometrie', 'Numbers from the geometry'),
-      satz: t('BGF, Nutzfläche, Wohnungen und Stellplätze rechnet PLOTRA aus dem Modell.', 'PLOTRA computes GFA, usable area, units and parking spots from the model.'),
       bild: (
-        <dl className="ff-nutzen-zahlen">
-          <div><dt>{t('BGF', 'GFA')}</dt><dd>{K.bgf}</dd></div>
-          <div><dt>{t('Wohnungen', 'Units')}</dt><dd>{K.wohnungen}</dd></div>
-          <div><dt>{t('GFZ', 'FAR')}</dt><dd>{K.gfz}</dd></div>
-          <div><dt>{t('Nutzfläche', 'Usable area')}</dt><dd>{K.nuf}</dd></div>
-        </dl>
+        <Panel art="karte" titel={t('Kennzahlen', 'Statistics')}>
+          <Zahlen werte={[{ wert: K.bgf.replace(' m²', ''), einheit: `m² ${t('BGF', 'GFA')}` }, { wert: K.wohnungen, einheit: t('Wohnungen', 'Units') }]} />
+          <Ziel name={t('GFZ', 'FAR')} wert={K.gfz} ziel={t('Ziel 3,00', 'Target 3.00')} anteil={sichtbar ? 66 : 0} marken={[66.7]} />
+        </Panel>
       ),
     },
     {
       titel: t('Geprüft nach Landesrecht', 'Checked against state law'),
-      satz: t('Abstandsflächen, Rettungswege und Stellplätze nach der Bauordnung Ihres Landes.', 'Setback areas, escape routes and parking spots under the building code of your state.'),
       bild: (
-        <ul className="ff-nutzen-pruef">
-          <li><Haken /><span>{t('Abstandsflächen', 'Setback areas')}</span><b>{K.abstandsflaechen} {t('von', 'of')} {K.abstandsflaechen}</b></li>
-          <li><Haken /><span>{t('Rettungsweg', 'Escape route')}</span><b>{t('21,7 von 35 m', '21.7 of 35 m')}</b></li>
-          <li><Haken /><span>{t('Stellplätze', 'Parking spots')}</span><b>{K.stellplaetze} · {t('Bedarf', 'need')} {K.stellplatzBedarf}</b></li>
-        </ul>
+        <Panel art="karte" titel={t('Prüfungen', 'Checks')} zusatz="SächsBO">
+          <Liste dunkel eintraege={[
+            { zeichen: <Haken />, name: t('Abstandsflächen', 'Setback areas'), wert: `${K.abstandsflaechen}/${K.abstandsflaechen}` },
+            { zeichen: <Haken />, name: t('Rettungsweg', 'Escape route'), wert: t('21,7 / 35 m', '21.7 / 35 m') },
+            { zeichen: <Haken />, name: t('Stellplätze', 'Parking'), wert: `${K.stellplaetze} / ${K.stellplatzBedarf}` },
+          ]} />
+        </Panel>
       ),
     },
     {
       titel: t('Grundrisse mit Möbeln', 'Floor plans with furniture'),
-      satz: t('Wohnungen, Wände, Türen und Möbel in jedem Geschoss.', 'Units, walls, doors and furniture on every floor.'),
-      bild: (
-        <div className="ff-nutzen-streifen">
-          {streifen.map((w, i) => (
-            <span key={i} style={{ flexGrow: w.m2, background: WOHNUNG_FARBE[w.zi - 1] }}>
-              <b>{w.zi} {t('Zi.', 'rm')}</b><em>{w.m2} m²</em>
-            </span>
-          ))}
-        </div>
-      ),
+      bild: <div className="ff-nk-plan ui-panel--karte"><GrundrissPlan /></div>,
     },
   ];
   return (
@@ -209,178 +172,146 @@ function Nutzen() {
             <motion.li key={s.titel} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.08 }}>
               <div className="ff-nutzen-bild" aria-hidden="true">{s.bild}</div>
               <h3>{s.titel}</h3>
-              <p>{s.satz}</p>
             </motion.li>
           ))}
         </ul>
-        <Knopfzeile />
       </div>
     </section>
   );
 }
 
-/* ---------- 3 So funktioniert's: die fünf Schritte der App als Reiter, eine Bühne ---------- */
+/* ---------- 3 So funktioniert's: die fünf Schritte der App untereinander, Bild und Satz im Wechsel ---------- */
 
-const SCHRITT_DAUER = [5200, 4400, 6400, 4200, 3600];
+const SCHRITT_DAUER = [5200, 6400, 7200, 5200, 3600];
 
 function SchrittBild({ i, q, still }: { i: number; q: number; still: boolean }) {
-  if (i === 0) return <div className="nh-szene nh-ablauf-1"><AblaufSzene i={1} q={q} still={still} /></div>;
-  if (i === 1) return <div className="ff-ablauf-mitte"><div className="st2-bild"><div className="nh-szene"><Erreichbarkeit q={q} /></div></div></div>;
-  if (i === 2) return <div className="nh-szene nh-ablauf-4"><AblaufSzene i={4} q={q} still={still} /></div>;
-  if (i === 3) return <div className="ff-ablauf-mitte"><div className="kl-bild ff-ablauf-plan"><div className="nh-szene nh-grundrisse-2"><GrundrissSzene i={2} q={q} still={still} /></div></div></div>;
-  return <div className="ff-ablauf-mitte"><div className="ff-blatt ff-ablauf-blatt"><ExposeBlaetter blatt={3} /></div></div>;
+  return <Clip name={`ablauf-${i}` as `ablauf-${0 | 1 | 2 | 3 | 4}`} ersatz={<SchrittSzene i={i} q={q} still={still} />} />;
 }
 
-function SoFunktionierts() {
+/* Grundstück wie im Schritt Grundstück der App: Flurstücke aus dem ALKIS, die drei gewählten färben sich nacheinander,
+ * im Panel die Liste mit Fläche und die Summe. */
+const GEWAEHLT = FLURSTUECKE.filter((f) => f.wahl);
+function GrundstueckBild({ q }: { q: number }) {
   const t = useT();
-  const fenster = useRef<HTMLDivElement>(null);
-  const { index, q, springe, still } = useAbfolge(fenster, SCHRITT_DAUER);
-  const schritte = [
-    { name: t('Grundstück', 'Site'), satz: t('Sie geben eine Adresse ein und klicken die Flurstücke an. PLOTRA zeigt Grenze und Fläche.', 'Enter an address and click the parcels. PLOTRA shows the boundary and the area.') },
-    { name: t('Standort', 'Location'), satz: t('Karten zeigen, was in 5, 10 und 15 Minuten zu Fuß erreichbar ist, und wo die nächste Haltestelle liegt.', 'Maps show what is within 5, 10 and 15 minutes on foot and where the nearest stop is.') },
-    { name: t('Baukörper', 'Massing'), satz: t('Sie beschreiben das Vorhaben oder stellen es ein. PLOTRA rechnet Varianten mit Kennzahlen.', 'Describe the project or set it up yourself. PLOTRA calculates scenarios with their statistics.') },
-    { name: t('Grundrisse', 'Floor plans'), satz: t('Aus der Wohnungsteilung rechnet PLOTRA möblierte Grundrisse, die Sie im Plan ändern können.', 'From the unit layout PLOTRA computes furnished floor plans that you can change in the plan.') },
-    { name: t('Auswerten', 'Review'), satz: t('Kennzahlen stehen neben Ihren Zielen. Von hier aus erstellen Sie Mappe und Exporte.', 'Statistics sit next to your targets. From here you create the brochure and exports.') },
-  ];
+  const zahl = (n: number) => n.toLocaleString(t('de-DE', 'en-GB'));
+  const an = GEWAEHLT.map((_, i) => q > 0.15 + i * 0.2);
+  const summe = GEWAEHLT.reduce((s, f, i) => s + (an[i] ? f.m2 : 0), 0);
   return (
-    <section className="ff-kapitel ff-ablauf" id="so-funktionierts" aria-labelledby="ff-sf">
-      <div className="ff-wrap">
-        <Flaeche ton="blau" className="ff-flaeche--ablauf">
-          <div className="ff-kopf ff-kopf--hell">
-            <h2 id="ff-sf" className="ff-titel">{t('So funktioniert\'s.', 'How it works.')} <span>{t('In fünf Schritten.', 'In five steps.')}</span></h2>
-          </div>
-          <Reiter hell gruppe="ablauf" namen={schritte.map((s) => s.name)} aktiv={index} springe={springe} />
-          <AnimatePresence initial={false} mode="wait">
-            <motion.p key={index} className="ff-ablauf-satz" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.25 }} aria-live="polite">
-              {schritte[index].satz}
-            </motion.p>
-          </AnimatePresence>
-          <div ref={fenster} className="ff-ablauf-fenster">
-            <AppFenster buehne={`s${index}`} titel="Leipziger Straße 1, Dresden">
-              <SchrittBild i={index} q={q} still={still} />
-            </AppFenster>
-          </div>
-        </Flaeche>
+    <div className="ff-ausw">
+      <Panel art="seite" titel={t('Grundstück', 'Site')} zusatz="ALKIS Sachsen">
+        <Segment optionen={[t('Flurstücke', 'Parcels'), t('Zeichnen', 'Draw'), t('Import', 'Import')]} />
+        <Liste dunkel eintraege={GEWAEHLT.map((f, i) => ({ name: `${t('Flurstück', 'Parcel')} ${f.nr}`, wert: `${zahl(f.m2)} m²`, style: { opacity: an[i] ? 1 : 0.35 } }))} />
+        <Zahlen werte={[{ wert: zahl(summe), einheit: t('m² Grundstück', 'm² site') }, { wert: an.filter(Boolean).length, einheit: t('Flurstücke', 'parcels') }]} />
+      </Panel>
+      <div className="ff-ausw-modell ff-gs-karte">
+        <svg viewBox="-120 -80 240 160" aria-hidden="true">
+          {FLURSTUECKE.map((f) => {
+            const k = GEWAEHLT.indexOf(f);
+            return <path key={f.nr} d={pfad(f.p)} className={`ff-gs-flur ${k >= 0 && an[k] ? 'ist-wahl' : ''}`} />;
+          })}
+          {an.every(Boolean) && <path d={pfad(PARZELLE)} className="ff-gs-grenze" />}
+        </svg>
       </div>
-    </section>
-  );
-}
-
-/* ---------- 4 Beschreiben oder einstellen: Assistent und Generator als zwei Wege zum selben Baukörper ---------- */
-
-const ASSISTENT_DAUER = [4800, 4800];
-const U_FORM = VARIANTEN_PRUEFUNG.find((v) => v.name === 'U-Form mit Hochpunkt') ?? VARIANTEN_PRUEFUNG[VARIANTEN_PRUEFUNG.length - 1];
-
-/* Generator mit den Vorgaben der Beispielstudie (wie im Gespräch: Hochpunkt bis VIII, GFZ etwa 3,0, Gewerbe im EG, Tiefgarage) */
-function Generator() {
-  const t = useT();
-  const zeilen: [string, string][] = [
-    [t('Bauform', 'Building type'), t('U-Form mit Hochpunkt', 'U-shape with high point')],
-    [t('Geschosse', 'Floors'), 'IV–VIII'],
-    [t('Ziel-GFZ', 'Target FAR'), t('3,0', '3.0')],
-    [t('Erdgeschoss', 'Ground floor'), t('Gewerbe', 'Commercial')],
-    [t('Stellplätze', 'Parking'), t('Tiefgarage', 'Underground garage')],
-  ];
-  return (
-    <div className="ff-gen">
-      <p className="ff-gen-kopf"><b>{t('Generator', 'Generator')}</b><span>Leipziger Straße 1 · {t('Variante 1', 'Scenario 1')}</span></p>
-      <dl>
-        {zeilen.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
-      </dl>
-      <p className="ff-gen-label">{t('Wohnungsmix', 'Unit mix')}</p>
-      <div className="ff-gen-mix">
-        {U_FORM.mix.map((n, i) => <span key={i} style={{ flexGrow: n, background: WOHNUNG_FARBE[i] }}>{n}</span>)}
-      </div>
-      <p className="ff-gen-legende">{[1, 2, 3, 4].map((z) => <span key={z}><i style={{ background: WOHNUNG_FARBE[z - 1] }} />{z} {t('Zi.', 'rm')}</span>)}</p>
-      <span className="ff-gen-knopf">{t('Varianten rechnen', 'Calculate scenarios')}</span>
     </div>
   );
 }
 
-function BeschreibenEinstellen() {
+function SchrittSzene({ i, q, still }: { i: number; q: number; still: boolean }) {
+  if (i === 0) return <GrundstueckBild q={still ? 1 : q} />;
+  if (i === 1) return <div className="ff-ablauf-ebenen"><EbenenBild q={still ? 1 : q} /></div>;
+  if (i === 2) return (
+    <div className="ff-ausw">
+      <Generator />
+      <div className="ff-ausw-modell ff-modell"><Szene p={1} fassade={0} blick={BLICK_NULL} still masse={false} label="" /></div>
+    </div>
+  );
+  if (i === 3) return <div className="nh-szene nh-grundrisse-1"><GrundrissSzene i={1} q={q} still={still} /></div>;
+  return <AuswertenBild q={q} />;
+}
+
+/* Auswerten wie in der App: links das Panel „Kennzahlen“ (große Zahlen, GFZ und GRZ gegen das Ziel), rechts das Modell */
+function AuswertenBild({ q }: { q: number }) {
   const t = useT();
-  const bild = useRef<HTMLDivElement>(null);
-  const [modus, setModus] = useState(0);
-  const { index, q, still } = useAbfolge(bild, ASSISTENT_DAUER);
-  const szene = index + 2;
+  const K = useKennzahlen();
+  const k = Math.min(1, q * 1.4);
   return (
-    <section className="ff-kapitel ff-geteilt" id="beschreiben" aria-labelledby="ff-be">
-      <div className="ff-wrap ff-geteilt-raster">
-        <div>
-          <Kopf mitte={false} id="ff-be" titel={t('Beschreiben', 'Describe it')} grau={t('oder einstellen.', 'or set it up.')}
-            satz={t('Sagen Sie PLOTRA in einem Satz, was Sie vorhaben. Oder stellen Sie Geschosse, Bauform und Wohnungsmix im Generator selbst ein.',
-              'Tell PLOTRA in one sentence what you have in mind. Or set floors, building type and unit mix yourself in the generator.')} />
-          <Reiter gruppe="modus" namen={[t('Mit PLOTRA', 'With PLOTRA'), t('Im Generator', 'In the generator')]} aktiv={modus} springe={setModus} />
-        </div>
-        <div ref={bild}>
-          <Flaeche ton="nebel">
-            <div className="ub-bild ff-szene-frei" aria-hidden="true">
-              <AnimatePresence initial={false} mode="popLayout">
-                <motion.div key={modus === 0 ? `a${szene}` : 'gen'} className="ff-app-ebene" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
-                  {modus === 0
-                    ? <div className={`nh-szene nh-ablauf-${szene}`}><AblaufSzene i={szene} q={q} still={still} /></div>
-                    : <Generator />}
-                </motion.div>
-              </AnimatePresence>
-            </div>
-          </Flaeche>
-        </div>
+    <div className="ff-ausw">
+      <Panel art="seite" titel={t('Auswerten', 'Review')}>
+        <Reiter optionen={[t('Kennzahlen', 'Statistics'), t('Sonne', 'Sun'), t('Bilder', 'Images')]} />
+        <Zahlen werte={[
+          { wert: K.bgf.replace(' m²', ''), einheit: `m² ${t('BGF', 'GFA')}` }, { wert: K.nuf.replace(' m²', ''), einheit: `m² ${t('NUF', 'NIA')}` },
+          { wert: K.wohnungen, einheit: t('Wohnungen', 'Units') }, { wert: K.stellplaetze, einheit: t('Stellplätze', 'Parking') },
+        ]} />
+        <Ziel name={t('GFZ', 'FAR')} wert={K.gfz} ziel={t('Ziel 3,00', 'Target 3.00')} anteil={k * 66} marken={[66.7]} />
+        <Ziel name="GRZ" wert={K.grz} ziel={t('Ziel 0,25–0,60', 'Target 0.25–0.60')} anteil={k * 57} marken={[25, 60]} />
+      </Panel>
+      <div className="ff-ausw-modell ff-modell"><Szene p={1} fassade={0} blick={BLICK_NULL} still masse={false} label="" /></div>
+    </div>
+  );
+}
+
+function SchrittZeile({ i, name, satz }: { i: number; name: string; satz: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const { q, still } = useAbfolge(ref, [SCHRITT_DAUER[i]], false);
+  const toene = ['nebel', 'salbei', 'blau', 'nebel', 'salbei'] as const;
+  return (
+    <li className={`ff-schritt ${i % 2 ? 'ff-schritt--rechts' : ''}`}>
+      <div className="ff-schritt-text">
+        <h3>{name}</h3>
+        <p>{satz}</p>
       </div>
-    </section>
-  );
-}
-
-/* ---------- 5 Varianten nebeneinander: die fünf Bauformen der Beispielstudie, sortierbar ---------- */
-
-type Pruefvariante = (typeof VARIANTEN_PRUEFUNG)[number];
-const SORTIERUNG: ((a: Pruefvariante, b: Pruefvariante) => number)[] = [
-  (a, b) => b.we - a.we,
-  (a, b) => b.gfz - a.gfz,
-  (a, b) => a.grz - b.grz,
-];
-
-function VariantenBild({ v }: { v: Pruefvariante }) {
-  return (
-    <svg viewBox="-50 -52 100 100" aria-hidden="true">
-      <path d={pfad(PARZELLE)} className="nh-v-parzelle" />
-      {v.abstand.map((a, i) => <path key={`a${i}`} d={pfad(a)} className="nh-v-abstand" />)}
-      {v.bloecke.map((b, i) => <path key={i} d={pfad(b.p)} className="nh-v-block" style={{ fill: `color-mix(in oklab, var(--graphit) ${12 + (b.g / 8) * 46}%, #fff)` }} />)}
-    </svg>
-  );
-}
-
-function VariantenVergleich() {
-  const t = useT();
-  const en = useSprache() === 'en';
-  const [sortierung, setSortierung] = useState(0);
-  const liste = useMemo(() => [...VARIANTEN_PRUEFUNG].sort(SORTIERUNG[sortierung]), [sortierung]);
-  const zahl = (x: number) => x.toLocaleString(en ? 'en-GB' : 'de-DE', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-  return (
-    <section className="ff-kapitel" id="varianten" aria-labelledby="ff-va">
-      <div className="ff-wrap">
-        <Flaeche ton="salbei" className="ff-flaeche--varianten">
-          <Kopf id="ff-va" titel={t('Varianten nebeneinander,', 'Scenarios side by side,')} grau={t('in Ihrer Rangfolge.', 'in your order.')}
-            satz={t('Jede Variante mit denselben Kennzahlen. Sie wählen, wonach sortiert wird.', 'Every scenario with the same statistics. You choose what they are sorted by.')} />
-          <Reiter gruppe="sortierung" namen={[t('nach Wohnungen', 'by units'), t('nach GFZ', 'by FAR'), t('nach Freifläche', 'by open space')]} aktiv={sortierung} springe={setSortierung} />
-          <ol className="ff-var-liste">
-            {liste.map((v, i) => (
-              <motion.li layout key={v.name} className={`ff-var ${i === 0 ? 'ist-erst' : ''}`} transition={{ type: 'spring', duration: 0.5, bounce: 0 }}>
-                <span className="ff-var-rang">{i + 1}</span>
-                <div className="ff-var-bild"><VariantenBild v={v} /></div>
-                <p className="ff-var-name">{en ? VAR_EN[v.name]?.[0] ?? v.name : v.name}</p>
-                <dl className="ff-var-werte">
-                  <div><dt>{t('Wohnungen', 'Units')}</dt><dd>{v.we}</dd></div>
-                  <div><dt>{t('GFZ', 'FAR')}</dt><dd>{zahl(v.gfz)}</dd></div>
-                  <div><dt>{t('GRZ', 'Site coverage')}</dt><dd>{zahl(v.grz)}</dd></div>
-                  <div><dt>{t('Geschosse', 'Floors')}</dt><dd>{geschosse(v)}</dd></div>
-                </dl>
-                <p className="ff-var-pruef"><Haken />{v.flaechen - v.verstoesse} {t('von', 'of')} {v.flaechen} {t('Abstandsflächen', 'setback areas')}</p>
-              </motion.li>
-            ))}
-          </ol>
+      <div ref={ref} className="ff-schritt-bild">
+        <Flaeche ton={toene[i]}>
+          <AppFenster buehne={`s${i}`} titel="Leipziger Straße 1, Dresden"><SchrittBild i={i} q={q} still={still} /></AppFenster>
         </Flaeche>
       </div>
+    </li>
+  );
+}
+
+/* Die fünf App-Schritte untereinander, Bild und Text abwechselnd links und rechts; jede Szene spielt beim Hereinscrollen */
+function SoFunktionierts() {
+  const t = useT();
+  const schritte = [
+    [t('Grundstück', 'Site'), t('Flurstücke wählen. Grenzen und Fläche kommen aus dem Kataster.', 'Pick the parcels. Boundaries and area come from the cadastre.')],
+    [t('Standort', 'Location'), t('Bebauungsplan, Lärm, Hochwasser, Gelände und Fußwege auf einer Karte.', 'Zoning plan, noise, flood risk, terrain and walking distances on one map.')],
+    [t('Baukörper', 'Massing'), t('Bauform, Dichte und Geschosse einstellen. PLOTRA rechnet die Baukörper.', 'Set building type, density and floors. PLOTRA generates the massing.')],
+    [t('Grundrisse', 'Floor plans'), t('Jedes Geschoss in Wohnungen geteilt, möbliert und geprüft.', 'Every floor split into units, furnished and checked.')],
+    [t('Auswerten', 'Review'), t('Flächen, Wohnungen und Stellplätze gegen die Zielwerte.', 'Areas, units and parking against the targets.')],
+  ];
+  return (
+    <section className="ff-kapitel ff-ablauf" id="so-funktionierts" aria-labelledby="ff-sf">
+      <div className="ff-wrap">
+        <Kopf id="ff-sf" titel={t('So funktioniert\'s.', 'How it works.')} grau={t('In fünf Schritten.', 'In five steps.')} />
+        <ol className="ff-schritte">{schritte.map(([n, s], i) => <SchrittZeile key={n} i={i} name={n} satz={s} />)}</ol>
+      </div>
     </section>
+  );
+}
+
+/* ---------- 4 Generator wie im Schritt Baukörper der App ---------- */
+
+const U_FORM = VARIANTEN_PRUEFUNG.find((v) => v.name === 'U-Form mit Hochpunkt') ?? VARIANTEN_PRUEFUNG[VARIANTEN_PRUEFUNG.length - 1];
+
+/* Generator wie im Schritt Baukörper der App (staging): Reiter Ziel · Regeln · Gestalt, Bauformen als Kacheln, GFZ-Regler,
+ * Geschossbereich, Wohnungsmix, „Generieren“. Werte der Beispielstudie (GFZ 3,0, IV–VIII, Mix 7/43/39/11). */
+const BAUFORMEN: [string, string, string][] = [
+  ['Punkt', 'Point', 'M7 7h10v10H7z'], ['Zeile', 'Row', 'M4 10h16v4H4z'], ['L-Form', 'L-shape', 'M6 4v16h12v-4H10V4z'],
+  ['U-Form', 'U-shape', 'M5 5v14h14V5h-4v10H9V5z'], ['O-Form', 'O-shape', 'M5 5h14v14H5zM9 9v6h6V9z'], ['Solitär', 'Solitaire', 'M9 4h6l5 5v6l-5 5H9l-5-5V9z'],
+];
+function Generator() {
+  const t = useT();
+  const en = useSprache() === 'en';
+  return (
+    <Panel art="seite" titel={t('Baukörper', 'Massing')} zusatz="3.566 m²">
+      <Segment optionen={[t('Ziel', 'Target'), t('Regeln', 'Rules'), t('Gestalt', 'Form')]} />
+      <Gruppe>{t('Bauformen', 'Building types')}</Gruppe>
+      <Kachelwahl an={3} optionen={BAUFORMEN.map(([de, enName, d]) => ({ name: en ? enName : de, zeichen: d }))} />
+      <div><Zeile name={t('GFZ', 'FAR')} wert={t('3,0', '3.0')} /><Regler bis={62} /></div>
+      <div><Zeile name={t('Ø Geschosse', 'Avg. floors')} wert="IV–VIII" /><Regler von={38} bis={68} /></div>
+      <div className="ui-mix">{U_FORM.mix.map((n, i) => <span key={i} style={{ flexGrow: n, background: WOHNUNG_FARBE[i] }}>{n} %</span>)}</div>
+      <Knopf>{t('Generieren', 'Generate')}</Knopf>
+    </Panel>
   );
 }
 
@@ -388,8 +319,19 @@ function VariantenVergleich() {
 
 // Lageplan isometrisch: x' = (x − y) · cos 30°, y' = (x + y) · sin 30°
 const ISO = 'matrix(0.866 0.5 -0.866 0.5 0 0)';
-const EBENE_ABSTAND = 54;
+const EBENE_ABSTAND = 30;
 const EBENE_RAHMEN = 'M-96 -66H96V62H-96Z';
+/* Elbe und Überflutungsfläche (vereinfacht, im Nordwesten des Ausschnitts) */
+const ELBE = 'M-96 -40C-60 -52 -30 -66 -6 -66H-60C-74 -58 -86 -50 -96 -46Z';
+const UEBERFLUTUNG = 'M-96 -22C-56 -34 -20 -52 8 -66H-12C-34 -58 -64 -44 -96 -36Z';
+/* Straße an der Südostseite, Lärm in drei Pegeln */
+const STRASSE = 'M-96 40L96 -6';
+
+/* Ziele zu Fuß (vereinfacht): Punkte in Gruppen Mobilität, Versorgung, Grün, Bildung, Freizeit */
+const ZIELE: [number, number, number][] = Array.from({ length: 34 }, (_, n) => {
+  const w = n * 2.39996, r = 14 + ((n * 37) % 52);
+  return [Math.round(Math.cos(w) * r * 13) / 10, Math.round(Math.sin(w) * r * 9) / 10, n % 5];
+});
 
 function EbeneInhalt({ i }: { i: number }) {
   if (i === 0) return (
@@ -400,39 +342,58 @@ function EbeneInhalt({ i }: { i: number }) {
   );
   if (i === 1) return (
     <>
-      <path d="M-90 -60H90V56H-90Z" className="ff-eb-bplan-feld" />
-      <path d={pfad(PARZELLE.map(([x, y]): P => [x * 1.25, y * 1.25]))} className="ff-eb-baugrenze" />
+      <path d="M-96 -66H96V62H-96Z" className="ff-eb-bp-wa" />
+      <path d="M30 -66H96V20L30 40Z" className="ff-eb-bp-mi" />
+      <path d="M-96 20L-30 2V62H-96Z" className="ff-eb-bp-gruen" />
+      <path d={STRASSE} className="ff-eb-bp-strasse" />
+      <path d={pfad(PARZELLE.map(([x, y]): P => [x * 1.18, y * 1.18]))} className="ff-eb-baugrenze" />
+      <text x="-60" y="-30" className="ff-eb-text">WA</text><text x="54" y="-30" className="ff-eb-text">MI</text>
       <path d={pfad(PARZELLE)} className="ff-eb-grenze ff-eb-grenze--leise" />
     </>
   );
   if (i === 2) return (
     <>
-      <path d="M-96 18L96 -40V-12L-96 46Z" className="ff-eb-laerm ff-eb-laerm--1" />
-      <path d="M-96 28L96 -30V-22L-96 36Z" className="ff-eb-laerm ff-eb-laerm--2" />
-      <circle cx="-58" cy="-38" r="26" className="ff-eb-wasser" />
+      {[34, 22, 12].map((b, n) => <path key={b} d={STRASSE} className={`ff-eb-laerm ff-eb-laerm--${n + 1}`} style={{ strokeWidth: b * 2 }} />)}
+      <path d={STRASSE} className="ff-eb-bp-strasse" />
       <path d={pfad(PARZELLE)} className="ff-eb-grenze ff-eb-grenze--leise" />
+    </>
+  );
+  if (i === 3) return (
+    <>
+      <path d={UEBERFLUTUNG} className="ff-eb-flut" />
+      <path d={ELBE} className="ff-eb-wasser" />
+      <path d={pfad(PARZELLE)} className="ff-eb-grenze ff-eb-grenze--leise" />
+    </>
+  );
+  if (i === 5) return (
+    <>
+      {[66, 44, 24].map((r, n) => <circle key={r} cx={0} cy={0} r={r} className={`ff-eb-iso ff-eb-iso--${n + 1}`} />)}
+      {ZIELE.map(([x, y, g], n) => <circle key={n} cx={x} cy={y} r={2.6} className={`ff-eb-ziel ff-eb-ziel--${g}`} />)}
+      <path d={pfad(PARZELLE)} className="ff-eb-grenze" />
     </>
   );
   return (
     <>
-      {UMGEBUNG.map((k, n) => <path key={n} d={pfad(k.fp)} className="ff-eb-plan" />)}
+      <path d={EBENE_RAHMEN} fill="url(#ff-eb-relief)" />
+      {[0, 1, 2, 3, 4, 5].map((n) => <path key={n} d={`M-96 ${-50 + n * 20}C-40 ${-62 + n * 22} 20 ${-38 + n * 18} 96 ${-58 + n * 21}`} className="ff-eb-hoehe" />)}
       <path d={pfad(PARZELLE)} className="ff-eb-grenze ff-eb-grenze--leise" />
     </>
   );
 }
 
 function EbenenStapel({ aktiv }: { aktiv: number }) {
+  const roh = useId().replace(/:/g, '');
   return (
-    <svg viewBox="-150 -100 300 330" className="ff-eb-svg" aria-hidden="true">
+    <svg viewBox="-150 -92 300 342" className="ff-eb-svg" aria-hidden="true">
       <defs>
-        <clipPath id="ff-eb-clip"><path d={EBENE_RAHMEN} /></clipPath>
-        <pattern id="ff-eb-schraffur" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 0V6" className="ff-eb-schraffur-linie" /></pattern>
+        <clipPath id={`${roh}-c`}><path d={EBENE_RAHMEN} /></clipPath>
+        <linearGradient id="ff-eb-relief" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E6EBE4" /><stop offset="1" stopColor="#C9D3C6" /></linearGradient>
       </defs>
-      {[3, 2, 1, 0].map((i) => (
-        <motion.g key={i} initial={false} animate={{ y: i * EBENE_ABSTAND + (i > aktiv ? 22 : 0), opacity: i === aktiv ? 1 : 0.42 }} transition={{ type: 'spring', duration: 0.5, bounce: 0 }}>
+      {[5, 4, 3, 2, 1, 0].map((i) => (
+        <motion.g key={i} initial={false} animate={{ y: i * EBENE_ABSTAND + (i > aktiv ? 14 : 0), opacity: i === aktiv || i === 0 ? 1 : 0.55 }} transition={{ type: 'spring', duration: 0.5, bounce: 0 }}>
           <g transform={ISO}>
             <path d={EBENE_RAHMEN} className={`ff-eb-ebene ${i === aktiv ? 'ist-an' : ''}`} />
-            <g clipPath="url(#ff-eb-clip)"><EbeneInhalt i={i} /></g>
+            <g clipPath={`url(#${roh}-c)`}><EbeneInhalt i={i} /></g>
           </g>
         </motion.g>
       ))}
@@ -440,205 +401,273 @@ function EbenenStapel({ aktiv }: { aktiv: number }) {
   );
 }
 
-function Ebenen() {
+/* ---------- 6 Werkzeuge im Einzelnen: sechs Kacheln, je eine Aufnahme aus der App (bis dahin die nachgebaute Szene) ---------- */
+
+
+/* Flache Funktionsgrafiken (statt der 3D-Szene, die beim Animieren zitterte): je ein vereinfachtes Panel der App plus ein
+ * plakatives Diagramm. Bewegung nur über SVG-Pfade und CSS, gestartet beim Hereinscrollen; bei reduzierter Bewegung steht alles. */
+const BLICK_NULL = blickFuer(0);
+
+function useSichtbar() {
+  const ref = useRef<HTMLDivElement>(null);
+  const sichtbar = useInView(ref, { once: true, amount: 0.4 });
+  const ruhig = useReducedMotion() ?? false;
+  return { ref, an: sichtbar && !ruhig, ruhig };
+}
+
+/* U-Form der Beispielstudie als Piktogramm (Draufsicht, Norden oben) */
+const U_PLAN = 'M74 50h52v42h-16V64H90v28H74z';
+
+function SonneBild() {
   const t = useT();
-  const [aktiv, setAktiv] = useState(0);
-  const ebenen = [
-    { name: t('Kataster', 'Cadastre'), satz: t('Grenzen und Fläche kommen aus dem Kataster (ALKIS). Mehrere Flurstücke lassen sich zu einem Grundstück zusammenlegen.', 'Boundaries and area come from the cadastre (ALKIS). Several parcels can be merged into one plot.') },
-    { name: t('B-Plan', 'Zoning plan'), satz: t('Bebauungspläne der Umgebung blenden Sie als Ebene über der Karte ein.', 'Show the zoning plans of the surroundings as a layer over the map.') },
-    { name: t('Umwelt', 'Environment'), satz: t('Umweltkarten wie Lärm, Hochwasser und Schutzgebiete legen Sie dazu.', 'Add environmental maps such as noise, flooding and protected areas.') },
-    { name: t('Eigener Plan', 'Your own plan'), satz: t('Laden Sie einen Plan als PDF oder CAD hoch, passen Sie ihn maßstäblich ein und zeichnen Sie daran entlang.', 'Upload a plan as PDF or CAD, fit it to scale and draw along it.') },
-  ];
+  const { ref, an } = useSichtbar();
+  const bahn = 'M158 70 A58 58 0 0 1 42 70';
   return (
-    <section className="ff-kapitel ff-geteilt ff-geteilt--gespiegelt" id="grundstueck" aria-labelledby="ff-eb">
-      <div className="ff-wrap ff-geteilt-raster">
-        <div className="ff-eb-bild">
-          <EbenenStapel aktiv={aktiv} />
-        </div>
-        <div>
-          <Kopf mitte={false} id="ff-eb" titel={t('Das Grundstück', 'The plot')} grau={t('in allen Ebenen.', 'in every layer.')}
-            satz={t('Blenden Sie Kataster, Bebauungspläne, Umweltkarten und Ihren eigenen Plan über dem Grundstück ein.', 'Show cadastre, zoning plans, environmental maps and your own plan over the plot.')} />
-          <Reiter gruppe="ebenen" namen={ebenen.map((e) => e.name)} aktiv={aktiv} springe={setAktiv} />
-          <AnimatePresence initial={false} mode="wait">
-            <motion.p key={aktiv} className="ff-text ff-eb-satz" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-              {ebenen[aktiv].satz}
-            </motion.p>
-          </AnimatePresence>
-        </div>
-      </div>
-    </section>
+    <div ref={ref} className={`ff-kachel-papier ff-fkt ${an ? 'ist-an' : ''}`}>
+      <Panel art="seite" titel={t('Sonne', 'Sun')}>
+        <Segment optionen={[t('Schatten', 'Shadows'), t('Stunden', 'Hours'), t('Himmel', 'Sky')]} />
+        <p className="ui-leise">{t('21. März', '21 March')}</p>
+        <Segment leise optionen={[t('Frühling', 'Spring'), t('Sommer', 'Summer'), t('Winter', 'Winter')]} />
+        <Regler bis={50} wandert={an} />
+      </Panel>
+      <svg viewBox="0 0 200 140" className="ff-fkt-bild" aria-hidden="true">
+        {/* Draufsicht, Norden oben: Sonne läuft von Ost über Süd nach West, der Schatten dreht gegenläufig nach Norden */}
+        <circle cx="100" cy="70" r="58" className="ff-fkt-bahn" />
+        <text x="100" y="8" className="ff-fkt-nord" textAnchor="middle">N</text>
+        <g>
+          <path d={U_PLAN} transform="translate(0 -22)" className="ff-fkt-schatten" />
+          {an
+            ? <animateTransform attributeName="transform" type="rotate" values="-80 100 70;80 100 70" dur="6s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1" />
+            : null}
+        </g>
+        <path d={U_PLAN} className="ff-fkt-haus" />
+        <circle r="7" cx={an ? 0 : 100} cy={an ? 0 : 128} className="ff-fkt-sonne">
+          {an && <animateMotion dur="6s" repeatCount="indefinite" path={bahn} calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1" />}
+        </circle>
+      </svg>
+    </div>
   );
 }
 
-/* ---------- 9 Außerdem in PLOTRA: Kacheln für alles ohne eigenen Abschnitt ---------- */
+function FassadeBild() {
+  const t = useT();
+  const { ref, an, ruhig } = useSichtbar();
+  const geschosse = 6, achsen = 8;
+  return (
+    <div ref={ref} className={`ff-kachel-papier ff-fkt ${an || ruhig ? 'ist-an' : ''}`}>
+      <Panel art="seite" titel={t('Fassade', 'Facade')}>
+        <Schalter name={t('Fassade', 'Facade')} an={an || ruhig} />
+        <Liste eintraege={[
+          { name: t('Raster', 'Grid'), wert: t('2,70 m', '2.70 m') },
+          { name: t('Fenster', 'Window'), wert: t('1,35 m', '1.35 m') },
+          { name: t('Sockel', 'Base'), wert: t('Gewerbe', 'Retail') },
+        ]} />
+      </Panel>
+      <svg viewBox="0 0 200 140" className="ff-fkt-bild" aria-hidden="true">
+        <path d="M14 124H186" className="ff-fkt-horizont" />
+        <rect x="36" y="24" width="128" height="100" className="ff-fas-wand" />
+        {Array.from({ length: geschosse }, (_, g) => Array.from({ length: achsen }, (_, a) => {
+          const eg = g === geschosse - 1;
+          return <rect key={`${g}-${a}`} x={42 + a * 15.5} y={eg ? 106 : 30 + g * 15} width={eg ? 12.5 : 7} height={eg ? 16 : 9}
+            className={eg ? 'ff-fas-fenster ff-fas-fenster--eg' : 'ff-fas-fenster'} style={{ ['--r' as string]: geschosse - 1 - g }} />;
+        }))}
+        <path d="M36 24H164" className="ff-fas-attika" />
+      </svg>
+    </div>
+  );
+}
+
+/* Kleine Isometrie ohne Bewegung: weiße Nachbarn (LoD2), Gelände als Höhenlinien, geplanter Bau holzfarben */
+const ISO_C = 0.866;
+function isoQuader(x: number, y: number, w: number, d: number, h: number) {
+  const p = (px: number, py: number, pz: number) => `${(100 + (px - py) * ISO_C).toFixed(1)},${(52 + (px + py) * 0.5 - pz).toFixed(1)}`;
+  return {
+    dach: [p(x, y, h), p(x + w, y, h), p(x + w, y + d, h), p(x, y + d, h)].join(' '),
+    links: [p(x, y + d, 0), p(x + w, y + d, 0), p(x + w, y + d, h), p(x, y + d, h)].join(' '),
+    rechts: [p(x + w, y, 0), p(x + w, y + d, 0), p(x + w, y + d, h), p(x + w, y, h)].join(' '),
+  };
+}
+const NACHBARN: [number, number, number, number, number][] = [[-58, -40, 22, 50, 16], [-30, -58, 40, 14, 18], [32, -50, 16, 34, 22], [-54, 26, 30, 16, 14], [34, 22, 14, 40, 26], [-8, 44, 34, 14, 12]];
+const PLANUNG: [number, number, number, number, number][] = [[-14, -18, 12, 40, 24], [-2, 10, 30, 12, 24], [16, -18, 12, 28, 30]];
+
+function UmgebungBild() {
+  const t = useT();
+  const { ref, an, ruhig } = useSichtbar();
+  return (
+    <div ref={ref} className={`ff-kachel-papier ff-fkt ff-fkt--breit ${an || ruhig ? 'ist-an' : ''}`}>
+      <svg viewBox="0 0 200 140" className="ff-fkt-bild" aria-hidden="true">
+        {[0, 1, 2, 3].map((i) => <ellipse key={i} cx={100} cy={84} rx={92 - i * 18} ry={(92 - i * 18) * 0.42} className="ff-geo-linie" />)}
+        {[...NACHBARN.map((q) => ({ q, plan: false })), ...PLANUNG.map((q) => ({ q, plan: true }))]
+          .sort((a, b) => (a.q[0] + a.q[1]) - (b.q[0] + b.q[1]))
+          .map(({ q, plan }, i) => {
+            const f = isoQuader(...q);
+            return (
+              <g key={i} className={plan ? 'ff-geo-plan' : 'ff-geo-bestand'} style={{ ['--i' as string]: i }}>
+                <polygon points={f.links} className="ff-geo-l" /><polygon points={f.rechts} className="ff-geo-r" /><polygon points={f.dach} className="ff-geo-d" />
+              </g>
+            );
+          })}
+      </svg>
+      <Marken folge className="ff-fkt-chips" namen={[t('LoD2-Gebäude', 'LoD2 buildings'), t('Gelände DGM1', 'Terrain DGM1'), 'IFC · OBJ']} />
+    </div>
+  );
+}
+
+/* Grundstück in Ebenen wie im Schritt Grundstück der App: Panel „Karten & Analysen“ mit Schaltern je Kartendienst
+ * (Namen und Quellen wie auf staging), die nacheinander einschalten; daneben hebt sich die passende Ebene im Stapel. */
+const EBENEN_LISTE: { gruppe: string; name: string; quelle: string; ebene: number }[] = [
+  { gruppe: 'Planungsrecht', name: 'Bebauungspläne Dresden', quelle: 'Landeshauptstadt Dresden', ebene: 1 },
+  { gruppe: 'Umwelt & Risiken', name: 'Straßenlärm Lden', quelle: 'Umweltbundesamt', ebene: 2 },
+  { gruppe: 'Umwelt & Risiken', name: 'Hochwassergefahrenflächen', quelle: 'BfG', ebene: 3 },
+  { gruppe: 'Gelände', name: 'Digitales Geländemodell DGM1', quelle: 'GeoSN Sachsen', ebene: 4 },
+  { gruppe: 'Standort', name: 'Erreichbarkeit zu Fuß', quelle: '14 · 113 · 268 Ziele', ebene: 5 },
+];
+function EbenenBild({ q }: { q: number }) {
+  const t = useT();
+  const an = EBENEN_LISTE.map((_, i) => q > 0.08 + i * 0.16);
+  const zuletzt = an.lastIndexOf(true);
+  const aktiv = zuletzt < 0 ? 0 : EBENEN_LISTE[zuletzt].ebene;
+  return (
+    <div className="ff-kachel-papier ff-eb-kachel">
+      <Panel art="seite" titel={t('Karten & Analysen', 'Maps & analyses')}>
+        <div className="ui-liste">
+          {EBENEN_LISTE.map((e, i) => {
+            const kopf = i === 0 || e.gruppe !== EBENEN_LISTE[i - 1].gruppe ? e.gruppe : null;
+            return [kopf && <Gruppe key={`g${i}`}>{kopf}</Gruppe>, <Schalter key={e.name} name={e.name} quelle={e.quelle} an={an[i]} />];
+          })}
+        </div>
+      </Panel>
+      <div className="ff-eb-stapel"><EbenenStapel aktiv={aktiv} /></div>
+    </div>
+  );
+}
+
+/* Visualisieren: Vorher-Nachher-Schieber wie bei Hektar. Beide Bilder stammen aus der App (gleiche Kamera, Variante 1):
+ * Konzeptmodell und Holzmodell. Der Schieber zeigt sich beim Hereinscrollen einmal hin und her und lässt sich ziehen. */
+function Vergleich() {
+  const t = useT();
+  const ref = useRef<HTMLDivElement>(null);
+  const sichtbar = useInView(ref, { once: true, amount: 0.5 });
+  const ruhig = useReducedMotion() ?? false;
+  const [pos, setPos] = useState(50);
+  const [gezogen, setGezogen] = useState(false);
+  useEffect(() => {
+    if (!sichtbar || ruhig || gezogen) return;
+    let raf = 0, start = 0;
+    const lauf = (z: number) => {
+      if (!start) start = z;
+      const k = Math.min(1, (z - start) / 3200);
+      setPos(50 + Math.sin(k * Math.PI * 2) * 22);
+      if (k < 1) raf = requestAnimationFrame(lauf);
+    };
+    raf = requestAnimationFrame(lauf);
+    return () => cancelAnimationFrame(raf);
+  }, [sichtbar, ruhig, gezogen]);
+  const ziehen = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (e.type === 'pointermove' && e.buttons !== 1 && e.pointerType === 'mouse') return;
+    const r = e.currentTarget.getBoundingClientRect();
+    setGezogen(true);
+    setPos(Math.max(4, Math.min(96, ((e.clientX - r.left) / r.width) * 100)));
+  };
+  return (
+    <div ref={ref} className="ff-vgl" style={{ ['--pos' as string]: `${pos}%` }} onPointerDown={ziehen} onPointerMove={ziehen}
+      role="slider" aria-label={t('Darstellung vergleichen', 'Compare styles')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pos)} tabIndex={0}
+      onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { setGezogen(true); setPos((p) => Math.max(4, Math.min(96, p + (e.key === 'ArrowLeft' ? -5 : 5)))); } }}>
+      <img src="/img/app-neu/darstellung-holz.jpg" alt="" className="ff-vgl-bild" draggable={false} />
+      <img src="/img/app-neu/darstellung-konzept.jpg" alt="" className="ff-vgl-bild ff-vgl-oben" draggable={false} />
+      <Marke className="ff-vgl-marke ff-vgl-marke--links">{t('Konzept', 'Concept')}</Marke>
+      <Marke className="ff-vgl-marke ff-vgl-marke--rechts">{t('Holzmodell', 'Wood model')}</Marke>
+      <span className="ff-vgl-griff" aria-hidden="true"><i /></span>
+    </div>
+  );
+}
+
+/* Parken wie das Parkplatz-Werkzeug der App (staging): Fläche aufspannen, rechts das Panel mit Bauart (Oberirdisch, Tiefgarage,
+ * Parkhaus, unter Gebäude), Anordnung „Umlaufend“ und Stellplatzmaßen; die Fläche füllt sich umlaufend mit Stellplätzen.
+ * Bilanz wie im Probelauf auf staging: 87 Stellplätze auf 2.539 m², 221 m Fahrweg. */
+function parkplaetze() {
+  const r: { x: number; y: number; w: number; h: number }[] = [];
+  const X0 = 24, Y0 = 26, X1 = 176, Y1 = 118, T = 16, B = 7.2;
+  for (let x = X0 + T; x + B <= X1 - T; x += B) r.push({ x, y: Y0, w: B - .8, h: T });
+  for (let y = Y0 + T; y + B <= Y1 - T; y += B) r.push({ x: X1 - T, y, w: T, h: B - .8 });
+  for (let x = X1 - T - B; x >= X0 + T; x -= B) r.push({ x, y: Y1 - T, w: B - .8, h: T });
+  for (let y = Y1 - T - B; y >= Y0 + T; y -= B) r.push({ x: X0, y, w: T, h: B - .8 });
+  return r;
+}
+const PLAETZE = parkplaetze();
+
+function ParkenBild() {
+  const t = useT();
+  const { ref, an, ruhig } = useSichtbar();
+  return (
+    <div ref={ref} className={`ff-kachel-papier ff-fkt ff-fkt--rechts ${an || ruhig ? 'ist-an' : ''}`}>
+      <svg viewBox="0 0 200 140" className="ff-fkt-bild" aria-hidden="true">
+        <path d="M24 26H176V118H24Z" className="ff-park-flaeche" />
+        <path d="M40 42H160V102H40Z" className="ff-park-gasse" />
+        <path d="M56 58H144V86H56Z" className="ff-park-insel" />
+        {PLAETZE.map((p, i) => <rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} className="ff-park-platz" style={{ ['--i' as string]: i }} />)}
+        {[[24, 26], [176, 26], [176, 118], [24, 118]].map(([x, y]) => <circle key={`${x}${y}`} cx={x} cy={y} r="3" className="ff-park-punkt" />)}
+      </svg>
+      <Panel art="seite-rechts" titel={t('Parken', 'Parking')}>
+        <Kachelwahl optionen={[{ name: t('Oberirdisch', 'Surface') }, { name: t('Tiefgarage', 'Underground') }, { name: t('Parkhaus', 'Car park') }]} />
+        <Segment optionen={[t('Umlaufend', 'Perimeter'), t('Doppelreihen', 'Double rows'), t('Frei', 'Free')]} />
+        <p className="ui-leise">{t('90° · 2,5 × 5,0 m', '90° · 2.5 × 5.0 m')}</p>
+        <Zahlen werte={[{ wert: 87, einheit: t('Stellplätze', 'spots') }, { wert: '221 m', einheit: t('Fahrweg', 'aisle') }]} />
+      </Panel>
+    </div>
+  );
+}
 
 function Werkzeuge() {
   const t = useT();
-  const kacheln: { titel: string; satz: string; art: 'gross' | 'hell' | 'feld' }[] = [
-    { titel: t('Umgebung in 3D', 'Surroundings in 3D'), satz: t('Gebäude aus LoD2, Gelände aus DGM1. IFC- und OBJ-Modelle setzen Sie georeferenziert ein.', 'Buildings from LoD2, terrain from DGM1. Place IFC and OBJ models with their georeference.'), art: 'gross' },
-    { titel: t('Sonne und Belichtung', 'Sun and daylight'), satz: t('Schattenwurf und Belichtung für Datum und Uhrzeit Ihrer Wahl.', 'Shadows and daylight for the date and time you choose.'), art: 'hell' },
-    { titel: t('Fassaden', 'Facades'), satz: t('Fensterraster und Fassadenformate je Bauteil.', 'Window grids and facade formats for each building part.'), art: 'hell' },
-    { titel: t('Erdgeschoss und Keller', 'Ground floor and basement'), satz: t('Gewerbe oder Wohnungen im Erdgeschoss, darunter Keller und Tiefgarage.', 'Commercial or housing on the ground floor, with basement and underground garage below.'), art: 'hell' },
-    { titel: t('Visualisierung', 'Visualisation'), satz: t('Ein Bild des Modells für den Termin.', 'An image of the model for the meeting.'), art: 'feld' },
+  const kacheln: { name: ClipName; titel: string; satz: string; ersatz?: React.ReactNode; breit?: boolean }[] = [
+    { name: 'werkzeug-visualisierung', titel: t('Visualisieren', 'Visualise'), breit: true,
+      satz: t('Dasselbe Modell in anderer Darstellung, ein Schieber zum Vergleichen.', 'The same model in another style, one slider to compare.'),
+      ersatz: <Vergleich /> },
+    { name: 'werkzeug-parken', titel: t('Parken', 'Parking'),
+      satz: t('Stellplätze parametrisch: Maße einstellen, PLOTRA füllt die Fläche.', 'Parametric parking: set the sizes, PLOTRA fills the area.'),
+      ersatz: <ParkenBild /> },
+    { name: 'werkzeug-sonne', titel: t('Sonne und Belichtung', 'Sun and daylight'), satz: t('Schatten und Belichtung zu jeder Uhrzeit.', 'Shadows and daylight at any time.'), ersatz: <SonneBild /> },
+    { name: 'werkzeug-fassaden', titel: t('Fassaden', 'Facades'), satz: t('Fensterraster und Formate je Bauteil.', 'Window grids and formats per building part.'), ersatz: <FassadeBild /> },
+    { name: 'werkzeug-umgebung', titel: t('Umgebung in 3D', 'Surroundings in 3D'), satz: t('LoD2-Gebäude, Gelände, eigene IFC- und OBJ-Modelle.', 'LoD2 buildings, terrain, your own IFC and OBJ models.'), ersatz: <UmgebungBild /> },
   ];
+
   const ref = useRef<HTMLUListElement>(null);
-  const sichtbar = useInView(ref, { once: true, amount: 0.25 });
+  const sichtbar = useInView(ref, { once: true, amount: 0.2 });
   return (
-    <section className="ff-kapitel ff-werkzeuge" aria-labelledby="ff-wz">
+    <section className="ff-kapitel ff-werkzeuge" id="werkzeuge" aria-labelledby="ff-wz">
       <div className="ff-wrap">
-        <Kopf id="ff-wz" titel={t('Außerdem', 'Also')} grau={t('in PLOTRA.', 'in PLOTRA.')} />
+        <Kopf id="ff-wz" titel={t('Alles aus', 'Everything from')} grau={t('einem Modell.', 'one model.')} />
         <ul ref={ref} className="ff-kacheln">
-          {kacheln.map((k, i) => (
-            <motion.li key={k.titel} className={`ff-kachel ff-kachel--${k.art}`} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.06 }}>
-              {k.art !== 'hell' && <div className="ff-feld" aria-hidden="true" />}
-              <h3>{k.titel}</h3>
-              <p>{k.satz}</p>
-            </motion.li>
-          ))}
+          {kacheln.map((k, i) => {
+            const bild = hatClip(k.name) || k.ersatz;
+            return (
+              <motion.li key={k.name} className={`ff-kachel ${bild ? 'ff-kachel--bild' : 'ff-kachel--text'} ${k.breit ? 'ff-kachel--breit' : ''}`} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.05 }}>
+                {bild && <div className="ff-kachel-bild" aria-hidden="true"><Clip name={k.name} ersatz={k.ersatz} /></div>}
+                <h3>{k.titel}</h3>
+                <p>{k.satz}</p>
+              </motion.li>
+            );
+          })}
         </ul>
+        <p className="ff-quellen">{t('Daten', 'Data')}: {t('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}, {t('Landeshauptstadt Dresden', 'City of Dresden')}, BORIS Sachsen, {t('Zensus 2022', 'Census 2022')}, {t('Fahrplan', 'timetable')} gtfs.de/DELFI e.V. (CC BY 4.0).</p>
       </div>
     </section>
-  );
-}
-
-/* ---------- Scroll-Erzählung (Vorbild retool.com): Schritte laufen am Text vorbei, das Bild steht daneben still ---------- */
-
-/* Fortschritt über alle Schritte: aktiver Schritt und q (0–1) innerhalb des Schritts, damit Szenen mit dem Scrollen laufen */
-function useSchritte(ref: React.RefObject<HTMLElement | null>, n: number) {
-  const ruhig = useReducedMotion() ?? false;
-  const { scrollYProgress } = useScroll({ target: ref, offset: ['start 0.62', 'end 0.62'] });
-  const [p, setP] = useState(0);
-  useMotionValueEvent(scrollYProgress, 'change', (v) => setP(Math.round(v * 500) / 500));
-  const x = Math.min(n - 0.0001, Math.max(0, p * n));
-  const aktiv = Math.floor(x);
-  // die Szene ist fertig, bevor der nächste Schritt kommt: das letzte Viertel steht still
-  const q = ruhig ? 1 : Math.min(1, (x - aktiv) / 0.75);
-  return { aktiv, q, still: ruhig };
-}
-
-type Schritt = { titel: string; wert?: string; text: string; mehr?: React.ReactNode };
-
-function Erzaehlung({ id, klasse = '', kopf, schritte, bild, rahmen }: {
-  id?: string; klasse?: string; kopf: React.ReactNode; schritte: Schritt[];
-  bild: (aktiv: number, q: number, still: boolean) => React.ReactNode; rahmen: (inhalt: React.ReactNode) => React.ReactNode;
-}) {
-  const liste = useRef<HTMLOListElement>(null);
-  const { aktiv, q, still } = useSchritte(liste, schritte.length);
-  return (
-    <section className={`ff-kapitel ff-erz ${klasse}`} id={id}>
-      <div className="ff-wrap ff-erz-raster">
-        <div className="ff-erz-kopf">{kopf}</div>
-        <div className="ff-erz-bild">
-          <div className="ff-erz-haft">
-            {rahmen(
-              <div className="ff-erz-buehne" aria-hidden="true">
-                <AnimatePresence initial={false} mode="popLayout">
-                  <motion.div key={aktiv} className="ff-erz-ebene" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.35, ease: 'easeOut' }}>
-                    {bild(aktiv, q, still)}
-                  </motion.div>
-                </AnimatePresence>
-              </div>,
-            )}
-          </div>
-        </div>
-        <ol ref={liste} className="ff-erz-schritte">
-          {schritte.map((s, i) => (
-            <li key={s.titel} className="ff-erz-schritt" data-aktiv={i === aktiv}>
-              <h3>{s.titel}</h3>
-              {s.wert && <p className="ff-erz-wert">{s.wert}</p>}
-              <p className="ff-erz-text">{s.text}</p>
-              {s.mehr}
-            </li>
-          ))}
-        </ol>
-      </div>
-    </section>
-  );
-}
-
-/* ---------- 3 Grundrisse bis zum Möbel ---------- */
-
-/* Wohnungsmix des 1. OG der U-Form aus denselben Daten wie der Plan */
-const MIX = [1, 2, 3, 4].map((zi) => {
-  const w = GESCHOSS.filter((x) => x.zi === zi);
-  return { zi, anzahl: w.length, m2: w.length ? Math.round(w.reduce((s, x) => s + x.m2, 0) / w.length) : 0 };
-}).filter((x) => x.anzahl > 0);
-
-function Mix() {
-  const t = useT();
-  return (
-    <ul className="ff-mix">
-      {MIX.map((m) => (
-        <li key={m.zi}><i style={{ background: WOHNUNG_FARBE[m.zi - 1] }} /><span>{m.zi} {t('Zimmer', m.zi === 1 ? 'room' : 'rooms')}</span><b>{m.anzahl}</b><em>Ø {m.m2} m²</em></li>
-      ))}
-    </ul>
-  );
-}
-
-/* Detaillierte Grundrisse für das ganze Geschoss, wie in der App aus den Wohnungsumrissen gerechnet */
-function Generieren({ bauteile, q }: { bauteile: GBauteil[] | null; q: number }) {
-  // im selben Rahmen und an derselben Stelle wie die Rettungsweg-Zeichnung davor, damit der Plan dort weiterwächst
-  return <div className="ff-erz-papier"><div className="ff-erz-geschoss"><GesamtPlan bauteile={bauteile} aufbau={q} /></div></div>;
-}
-
-/* Plandaten (nachgeladen) und Lage der Abschnitte wie im Detailplan: Rettungswege und Grundrisse liegen so deckungsgleich */
-function usePlan() {
-  const [bauteile, setBauteile] = useState<GBauteil[] | null>(null);
-  useEffect(() => {
-    let aus = false;
-    import('@/komponenten/neu/gebaeude-daten').then((m) => { if (!aus) setBauteile(m.BAUTEILE.filter((b): b is GBauteil => !!b)); });
-    return () => { aus = true; };
-  }, []);
-  const lage = useMemo(() => (bauteile && bauteile.length === BLOCKRAND.length ? planLage(bauteile) : undefined), [bauteile]);
-  return { bauteile, lage };
-}
-
-/* Vier Schritte wie in der App: Geschoss mit Abschnitten, Kernen und Rettungswegen · Detailgrundriss mit Möbeln · eine Wohnung · im Plan ändern */
-function Grundrisse() {
-  const t = useT();
-  const { bauteile, lage } = usePlan();
-  const schritte: Schritt[] = [
-    { titel: t('Abschnitte teilen, Kerne setzen', 'Sections and cores'), wert: t('21,7 von 35 m', '21.7 of 35 m'), text: t(`Der Baukörper wird in Abschnitte mit je einem Treppenraum geteilt, so dass jeder Rettungsweg unter 35 m bleibt. ${GESCHOSS.length} Wohnungen im 1. Obergeschoss, nach Ihrem Mix.`, `The building is split into sections, each with its own staircase, so that every escape route stays below 35 m. ${GESCHOSS.length} units on the first floor, to your mix.`), mehr: <Mix /> },
-    { titel: t('Grundrisse generieren', 'Generate floor plans'), text: t('Aus den Wohnungsumrissen rechnet PLOTRA Abschnitt für Abschnitt Wände, Türen, Fenster und Möbel, geprüft nach Landesbauordnung.', 'From the unit outlines PLOTRA computes walls, doors, windows and furniture section by section, checked against state building law.') },
-    { titel: t('Jede Wohnung im Detail', 'Every unit in detail'), text: t('Ein Klick zeigt Zimmer, Wohnfläche und jeden Raum mit seiner Fläche.', 'One click shows rooms, floor area and every room with its size.') },
-    { titel: t('Im Plan ändern', 'Change it in the plan'), text: t('Wand verschieben, Räume zusammenlegen: Flächen und Prüfungen rechnen sofort mit.', 'Move a wall, merge rooms: areas and checks update right away.') },
-  ];
-  return (
-    <Erzaehlung id="grundrisse" klasse="ff-erz--grundrisse" schritte={schritte}
-      kopf={<Kopf mitte={false} id="ff-gr" titel={t('Grundrisse', 'Floor plans')} grau={t('bis zum Möbel.', 'down to the furniture.')} />}
-      rahmen={(inhalt) => <Flaeche ton="nebel" className="ff-flaeche--erz">{inhalt}</Flaeche>}
-      bild={(aktiv, q, still) => aktiv === 0
-        ? <div className="ff-erz-papier"><div className="kl-bild ff-plan-szene"><div className="nh-szene nh-grundrisse-0"><GrundrissSzene i={0} q={q} still={still} lage={lage} /></div></div></div>
-        : aktiv === 1 ? <Generieren bauteile={bauteile} q={still ? 1 : q} />
-        : <div className="kl-bild ff-erz-szene"><div className={`nh-szene nh-grundrisse-${aktiv}`}><GrundrissSzene i={aktiv} q={q} still={still} /></div></div>} />
   );
 }
 
 /* ---------- 5 Standort, 6 Export, Für wen ---------- */
 
-function Standort() {
-  const t = useT();
-  return (
-    <section className="ff-kapitel ff-standort" id="standort" aria-labelledby="ff-st">
-      <Flaeche ton="blau" className="ff-flaeche--randlos">
-        <div className="ff-wrap">
-          <div className="ff-standort-kopf">
-            <h2 id="ff-st" className="ff-titel">{t('Der Standort', 'The location')} <span>{t('rechnet mit.', 'counts.')}</span></h2>
-            <p className="ff-text">{t('Stellplatzsatzung, Fahrplan und Wegenetz aus öffentlichen Daten.', 'Parking bylaw, timetable and path network from public data.')}</p>
-          </div>
-          <div className="ff-standort-karten"><StandortKarten /></div>
-          <p className="ff-quellen">{t('Daten', 'Data')}: {t('OpenStreetMap-Mitwirkende', 'OpenStreetMap contributors')}, {t('Landeshauptstadt Dresden', 'City of Dresden')}, BORIS Sachsen, {t('Zensus 2022', 'Census 2022')}, {t('Fahrplan', 'timetable')} gtfs.de/DELFI e.V. (CC BY 4.0).</p>
-        </div>
-      </Flaeche>
-    </section>
-  );
-}
-
 function Export() {
   const t = useT();
   const ref = useRef<HTMLDivElement>(null);
   const sichtbar = useInView(ref, { once: true, amount: 0.3 });
-  const formate: [string, string, string][] = [['PDF', 'Exposé A3 oder A4', 'Brochure A3 or A4'], ['DXF', 'Pläne fürs CAD', 'Drawings for CAD'], ['3DM', 'Modell für Rhino', 'Model for Rhino'], ['XLSX', 'Flächen und Mix', 'Areas and mix']];
+  // wie im Export-Dialog der App (staging 358298e0): Mappe, Pläne und Tabellen, Bild und 3D
+  const formate: [string, string, string][] = [
+    ['PDF', 'Exposé', 'Brochure'], ['DXF', 'Lageplan und Grundrisse', 'Site plan and floor plans'], ['SVG', 'Lageplan', 'Site plan'],
+    ['XLSX', 'Kennzahlen und Listen', 'Key figures and lists'], ['IFC', 'BIM-Modell', 'BIM model'], ['3DM', 'Rhino', 'Rhino'],
+    ['GLB', '3D mit Farben', '3D with colours'], ['OBJ', '3D-Netz', '3D mesh'], ['PNG', 'Bild', 'Image'],
+  ];
   return (
     <section className="ff-kapitel ff-export" id="export" aria-labelledby="ff-ex">
       <div className="ff-wrap ff-export-raster">
@@ -653,7 +682,7 @@ function Export() {
           </ul>
         </div>
         <div ref={ref} className="ff-export-tisch">
-          {[0, 3].map((blatt, i) => (
+          {[0, 4].map((blatt, i) => (
             <motion.div key={blatt} className="ff-blatt" initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.1 }}>
               <ExposeBlaetter blatt={blatt} />
             </motion.div>
@@ -664,33 +693,9 @@ function Export() {
   );
 }
 
-/* Für wen und Start in einem Abschnitt: die Zielgruppe wählt den Satz über dem Eingabefeld */
+/* Start: Eingabefeld mit Beispielfragen */
 function FuerWenStart() {
-  const t = useT();
-  const en = useSprache() === 'en';
-  const [i, setI] = useState(0);
-  const ziele = [
-    { name: t('Architekturbüros', 'Architects'), href: en ? '/en/solutions/architects/' : '/loesungen/architekturbueros/',
-      satz: t('Der Bauherr fragt: „Wie viel geht da drauf?“ Mit PLOTRA bringen Sie Studie, Grundrisse und Mappe ins Erstgespräch.', 'The client asks: “How much fits on it?” With PLOTRA you bring the study, floor plans and brochure to the first meeting.') },
-    { name: t('Projektentwicklung', 'Developers'), href: en ? '/en/solutions/developers/' : '/loesungen/projektentwicklung/',
-      satz: t('Vor dem Ankauf sehen Sie, wie viele Wohnungen das Grundstück trägt, mit Stellplätzen und Prüfung nach Landesrecht.', 'Before you buy, you see how many units the plot can carry, with parking spots and a check against state law.') },
-    { name: t('Kommunen', 'Municipalities'), href: en ? '/en/solutions/municipalities/' : '/loesungen/stadtplanung-kommunen/',
-      satz: t('Rechnen Sie Baulücken und Bebauungspläne durch, bevor ein Vorhaben auf dem Tisch liegt.', 'Test vacant plots and zoning plans before a project lands on your desk.') },
-  ];
-  return (
-    <div className="ff-einstieg">
-      <Abschluss oben={
-        <div className="ff-fuer-oben">
-          <Reiter gruppe="fuer" namen={ziele.map((z) => z.name)} aktiv={i} springe={setI} />
-          <AnimatePresence initial={false} mode="wait">
-            <motion.p key={i} className="ff-fuer-satz" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }}>
-              {ziele[i].satz} <a href={ziele[i].href}>{t('Mehr dazu', 'Read more')}</a>
-            </motion.p>
-          </AnimatePresence>
-        </div>
-      } />
-    </div>
-  );
+  return <div className="ff-einstieg"><Abschluss /></div>;
 }
 
 export function FarbfeldStart() {
@@ -700,11 +705,6 @@ export function FarbfeldStart() {
         <Hero />
         <Nutzen />
         <SoFunktionierts />
-        <BeschreibenEinstellen />
-        <VariantenVergleich />
-        <Ebenen />
-        <Standort />
-        <Grundrisse />
         <Werkzeuge />
         <Export />
         <FuerWenStart />

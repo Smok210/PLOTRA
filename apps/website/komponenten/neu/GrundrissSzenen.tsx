@@ -460,3 +460,8 @@ export function GrundrissSzene({ i, q, still, lage }: { i: number; q: number; st
   const S = SZENEN[i] ?? Geschoss;
   return <S q={q} still={still} lage={lage} />;
 }
+
+/* Nur der möblierte Plan von Bauteil 1, ohne Karten und Zeiger (Nutzen-Kachel der Startseite) */
+export function GrundrissPlan() {
+  return <Plan v={VOLL} />;
+}

@@ -19,6 +19,8 @@
 @import "./farbfeld.css";
 @import "./farbmodus.css";
 @import "./farbmodus-inseln.css";
+/* Bausteine in der Optik der App (komponenten/ui), zuletzt */
+@import "./ui.css";
 
 @theme inline {
   --radius-sm: 4px;

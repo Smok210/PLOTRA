@@ -35,9 +35,10 @@ const UMLAUF = Math.sign(PARZELLE.reduce((s, a, i) => { const b = PARZELLE[(i + 
 const WOHNUNGSFARBEN = ['#DCE4E1', '#B9C9C4', '#8FA6A0', '#5E7772'];
 const MIX_FOLGE = [1, 2, 0, 1, 2, 1, 0, 2, 1, 3, 1, 2, 0, 1, 2, 1, 0, 2, 1, 2, 1, 0];
 
-function Schatten({ p, blick }: { p: number; still: boolean; blick: Blick }) {
-  // Nachmittagssonne aus Westsüdwest: Schatten nach Ostnordost (−18°); fest, damit die Seite nicht dauernd neu zeichnet
-  const azimut = (-18 * Math.PI) / 180;
+function Schatten({ p, blick, sonne = -18 }: { p: number; still: boolean; blick: Blick; sonne?: number }) {
+  // Standard: Nachmittagssonne aus Westsüdwest, Schatten nach Ostnordost (−18°). `sonne` dreht die Schattenrichtung (Grad),
+  // z. B. für den Tageslauf in der Nahaufnahme „Sonne und Belichtung“.
+  const azimut = (sonne * Math.PI) / 180;
   return (
     <g className="hz-schatten" pointerEvents="none" opacity={glatt(abschnitt(p, 0.05, 0.2))}>
       {/* Einzelne Teilflächen statt eines Pfads: gegenläufige Umläufe würden sonst Löcher stanzen. */}
@@ -320,9 +321,11 @@ type SzeneProps = {
   oeffnen?: number;
   /** Klick auf das Haus (öffnen oder schließen) */
   onHaus?: () => void;
+  /** Schattenrichtung in Grad (Standard −18°, Nachmittag) */
+  sonne?: number;
 };
 
-export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0, oeffnen = 0, onHaus }: SzeneProps) {
+export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, masse = true, className, label, fassade = 0, oeffnen = 0, onHaus, sonne }: SzeneProps) {
   const zahl = useZahl();
   const roh = useId().replace(/:/g, '');
   const id = (n: string) => `${roh}-${n}`;
@@ -420,7 +423,7 @@ export function Szene({ p, blick, still, modus = 'modell', interaktiv = false, m
         </g>
       )}
 
-      <Schatten p={p} still={still} blick={blick} />
+      <Schatten p={p} still={still} blick={blick} sonne={sonne} />
       {szenenfolge.map((e, i) => e.baum ? (() => {
         const [x, y, r, h] = e.baum;
         const [bx, by] = iso(x, y, 0);

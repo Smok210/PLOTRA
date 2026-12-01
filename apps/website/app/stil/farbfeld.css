@@ -30,7 +30,7 @@ html { accent-color: var(--site-select); }
 .kf--hinterlegt.kf--dunkel { background: color-mix(in oklab, #131919 82%, transparent); border-bottom-color: rgba(255,255,255,.1); }
 .kf a { color: inherit; text-decoration: none; }
 .kf-marke { display: flex; align-items: center; gap: 11px; padding-left: var(--ff-rand); }
-.kf-marke svg { width: 24px; height: 24px; }
+.kf-marke svg { width: 30px; height: 30px; }
 .kf-marke b { font-family: var(--ff-display); font-weight: 500; font-size: 19px; letter-spacing: .03em; }
 .kf-menue { display: flex; align-items: center; gap: 10px; margin-left: auto; padding: 0 28px; border: 0; background: none; color: inherit; font: 400 18px/1 var(--ff-display); letter-spacing: -.01em; cursor: pointer; }
 .kf-menue-wort { position: relative; display: inline-grid; overflow: hidden; height: 1.2em; align-items: center; }
@@ -105,10 +105,6 @@ html { accent-color: var(--site-select); }
 .ff-app-bild .nh-szene, .kl-bild .nh-szene { pointer-events: none; }
 
 /* Reiter unter einer Szene: Name und eine feine Linie, die sich füllt */
-.ff-reiter { list-style: none; margin: 24px auto 0; padding: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; width: min(100%, 1040px); }
-.ff-reiter button { all: unset; box-sizing: border-box; display: grid; gap: 10px; width: 100%; padding: 4px 0; color: rgba(19,25,25,.55); font-size: 14px; cursor: pointer; transition: color .2s ease; }
-.ff-reiter button[aria-current], .ff-reiter button:hover { color: var(--ff-tinte); }
-.ff-reiter button:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; border-radius: 2px; }
 .ff-reiter-linie { position: relative; display: block; height: 2px; background: rgba(19,25,25,.14); overflow: hidden; }
 .ff-reiter-linie i { position: absolute; inset: 0; background: currentColor; transform-origin: 0 50%; }
 .ff-reiter--hell button { color: rgba(255,255,255,.66); }
@@ -190,10 +186,7 @@ html { accent-color: var(--site-select); }
 @media (max-width: 1100px) {
   .ff-hero { padding-top: 112px; }
   .ff-hero-flaeche .ff-flaeche-inhalt { padding: 16px 12px 20px; }
-  .ff-reiter { gap: 8px; margin-top: 16px; }
-  .ff-reiter button { font-size: 12px; gap: 8px; }
-  .ff-reiter button:not([aria-current]) { color: transparent !important; }
-  .ff-kapitel { padding-top: 96px; }
+        .ff-kapitel { padding-top: 96px; }
   .ff-geteilt-raster, .ff-geteilt--gespiegelt .ff-geteilt-raster { grid-template-columns: 1fr; }
   .ff-geteilt--gespiegelt .ff-geteilt-raster > :first-child { order: 2; }
   .ff-blaetter { grid-template-columns: 1fr; }
@@ -224,7 +217,6 @@ html .s-sk-titel, html .seitenkopf[data-ton="dunkel"] .hauptzeile { font-family:
 @media (prefers-reduced-motion: reduce) {
   .ff *, .ffu *, .kf * { transition-duration: 0s !important; }
 }
-
 
 /* Kopf: Fortschrittslinie beim Scrollen */
 .kf-fortschritt { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: currentColor; opacity: .55; transform-origin: 0 50%; pointer-events: none; }
@@ -261,7 +253,6 @@ html .ffu-spalten p { font-size: 15px; }
 html .ffu-spalten ul { font-size: 16px; }
 html .ffu-recht { font-size: 14px; }
 html .ff-quellen { font-size: 14px; }
-html .ff-reiter button { font-size: 15px; }
 html .ff-formate span { font-size: 15px; }
 
 /* Flächen statt Karten mit Kontur: Kapitel und Karten der Unterseiten ohne Ring und Schatten */
@@ -383,37 +374,9 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 .ff-hero::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: var(--ff-gitter); mask-image: radial-gradient(70% 60% at 50% 30%, transparent 20%, #000 80%); pointer-events: none; }
 
 /* Erzählung: Kopf und Schritte in einer Spalte, Bild haftet daneben */
-.ff-erz-raster { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); grid-template-rows: auto 1fr; column-gap: clamp(32px, 6vw, 96px); }
-.ff-erz-kopf { grid-column: 1; grid-row: 1; padding-top: 12vh; }
-.ff-erz-schritte { grid-column: 1; grid-row: 2; list-style: none; margin: 0; padding: 0 0 18vh; }
-.ff-erz-bild { grid-column: 2; grid-row: 1 / 3; }
-.ff-erz--gespiegelt .ff-erz-raster { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
-.ff-erz--gespiegelt .ff-erz-kopf, .ff-erz--gespiegelt .ff-erz-schritte { grid-column: 2; }
-.ff-erz--gespiegelt .ff-erz-bild { grid-column: 1; }
-.ff-erz-haft { position: sticky; top: 0; height: 100vh; height: 100dvh; display: grid; align-content: center; gap: 18px; padding: 88px 0 24px; }
-.ff-erz-schritt { min-height: 68vh; display: grid; align-content: center; gap: 10px; opacity: .32; transition: opacity .35s ease; }
-.ff-erz-schritt[data-aktiv="true"] { opacity: 1; }
-.ff-erz-nr { font-size: 15px; color: var(--ff-grau); font-variant-numeric: tabular-nums; }
-.ff-erz-schritt h3 { margin: 0; font-family: var(--ff-display); font-weight: 400; font-size: clamp(28px, 2.6vw, 38px); line-height: 1.1; letter-spacing: -.025em; }
-.ff-erz-wert { margin: 0; font-family: var(--ff-display); font-size: clamp(22px, 2vw, 28px); color: var(--sage-600); font-variant-numeric: tabular-nums; letter-spacing: -.015em; }
-.ff-erz-text { margin: 4px 0 0; font-size: 17px; line-height: 1.55; color: var(--ff-grau); max-width: 40ch; text-wrap: pretty; }
-.ff-erz-fortschritt { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 8px; max-width: 360px; width: 100%; justify-self: center; }
-.ff-erz-fortschritt span { height: 2px; background: var(--ff-linie); overflow: hidden; border-radius: 2px; }
-.ff-erz-fortschritt i { display: block; height: 100%; background: var(--ff-tinte); transform-origin: left; }
 
 /* Bühne im Bild: Papier mit dem App-Raster, Szenen liegen übereinander und blenden über */
 .ff-flaeche--erz .ff-flaeche-inhalt { padding: clamp(16px, 3vw, 40px); }
-.ff-erz-buehne { position: relative; aspect-ratio: 120 / 104; max-height: calc(100dvh - 190px); margin: 0 auto; width: 100%; }
-.ff-erz-ebene { position: absolute; inset: 0; }
-.ff-erz-papier { position: absolute; inset: 0; background: #fff; border-radius: 8px; overflow: hidden; display: grid; place-items: center; }
-.ff-erz-papier::before { content: ""; position: absolute; inset: 0; background: var(--ff-gitter); opacity: .6; pointer-events: none; }
-.ff-erz-papier > * { position: relative; }
-.ff-erz-papier > svg { width: 100%; height: 100%; display: block; }
-.ff-erz-papier--plan { padding: 6%; }
-.ff-erz-papier--plan > svg { width: 100%; height: 100%; }
-.ff-erz-szene { position: absolute; inset: 0; max-width: none; aspect-ratio: auto; margin: 0; border-radius: 8px; }
-.ff-erz-papier .ff-plan-szene { position: absolute; inset: 0; }
-.ff-erz-papier .xb-lageplan .xb-grund { fill: transparent; }
 
 /* Wohnungsmix im ersten Schritt */
 .ff-mix { list-style: none; margin: 14px 0 0; padding: 0; max-width: 380px; }
@@ -422,8 +385,6 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 .ff-mix i { width: 14px; height: 14px; border-radius: 3px; }
 .ff-mix b { font-family: var(--ff-display); font-weight: 400; font-size: 20px; font-variant-numeric: tabular-nums; }
 .ff-mix em { font-style: normal; color: var(--ff-grau); text-align: right; font-variant-numeric: tabular-nums; }
-
-.ff-erz-karte { border-radius: 14px; overflow: hidden; }
 
 /* Höhenansicht */
 
@@ -452,22 +413,13 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 
 @media (max-width: 899px) {
   /* eine Spalte: Kopf, dann das Bild haftet oben, die Schritte laufen darunter durch */
-  .ff-erz-raster, .ff-erz--gespiegelt .ff-erz-raster { display: block; }
-  .ff-erz-kopf { padding-top: 0; margin-bottom: 20px; }
-  .ff-erz-bild { display: contents; }
-  .ff-erz-haft { top: 60px; height: auto; z-index: 3; padding: 8px 0 12px; background: var(--ff-frost); }
-  .ff-erz-buehne { max-height: 46vh; aspect-ratio: 120 / 104; width: auto; }
-  .ff-erz-schritt { min-height: 46vh; }
-  .ff-erz-schritte { padding-bottom: 8vh; }
-  .ff-standort-kopf, .ff-export-raster { grid-template-columns: 1fr; }
+                .ff-standort-kopf, .ff-export-raster { grid-template-columns: 1fr; }
   .ff-export-tisch .ff-blatt:nth-child(2) { display: block; transform: translateY(16px); }
 }
 :root:root { --ff-gitter-hell:
     linear-gradient(rgba(220, 230, 227, .05) 1px, transparent 1px) 0 0 / 48px 48px,
     linear-gradient(90deg, rgba(220, 230, 227, .05) 1px, transparent 1px) 0 0 / 48px 48px; }
 /* Szenen in ihrem eigenen Format, mittig in der Bühne */
-.ff-erz--grundrisse .ff-erz-buehne { aspect-ratio: 4 / 3; }
-.ff-erz-szene { inset: auto 0; top: 50%; transform: translateY(-50%); aspect-ratio: 16 / 10.5; width: 100%; }
 /* Kopf auf schmalen Bildschirmen: Anmelden steht im Menü, der gelbe Knopf wird kürzer */
 @media (max-width: 599px) {
   .kf-anmelden { display: none; }
@@ -476,10 +428,7 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 }
 @media (max-width: 599px) { .kf-menue { font-size: 16px; gap: 8px; } .kf-menue-wort { min-width: 2.7em; } }
 /* Aufbau des Geschosses: Plan groß und mittig im Papier, Fazit unten mittig */
-.ff-erz--grundrisse .ff-plan-szene .nh-geschoss { left: 50%; top: 47%; height: 90%; transform: translate(-50%, -50%); padding: 0; }
 /* Grundrisse generieren: Plan in genau dem Rahmen der Rettungsweg-Zeichnung (gleiche Lage, gleiche Größe) */
-.ff-erz-geschoss { position: absolute; left: 50%; top: 47%; height: 90%; aspect-ratio: 84 / 96; transform: translate(-50%, -50%); }
-.ff-erz-geschoss > svg { width: 100%; height: 100%; display: block; }
 
 /* ===== Runde 10 (1.12.): Dramaturgie nach Dok. 101 – zeigen, erklären, vertiefen; Gelb nur für „Kostenlos starten“ ===== */
 .ff-kapitel { padding-top: 120px; }
@@ -491,12 +440,10 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 
 /* Reiter auf hellem Grund (Ebenen, Generator, Sortierung, Zielgruppen) */
 .ff-reiter--dunkel { margin-top: 28px; }
-.ff-geteilt .ff-reiter { justify-content: flex-start; margin-left: -12px; }
 @media (max-width: 1100px) { .ff-reiter--dunkel button:not([aria-current]) { color: rgba(19, 25, 25, .55) !important; } }
 @media (max-width: 899px) { html .ff-reiter--dunkel button:not([aria-current]) { color: rgba(19, 25, 25, .55) !important; } }
 
 /* Kennzahlen, Häkchen in Abschnitten ausserhalb einer Szene */
-.ff :is(.ff-nutzen-pruef, .ff-var-pruef) .nh-haken { width: 16px; height: 16px; stroke: var(--sage-600); }
 
 /* 2 Nutzen */
 .ff-nutzen-spalten { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 40px); }
@@ -518,53 +465,17 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 .ff-nutzen .ff-knoepfe { margin-top: 48px; }
 
 /* 3 So funktioniert's */
-.ff-flaeche--ablauf .ff-flaeche-inhalt { display: grid; justify-items: center; padding: clamp(32px, 5vw, 72px) clamp(12px, 4vw, 56px); }
 .ff-kopf--hell { margin-bottom: 24px; }
 .ff-kopf--hell .ff-titel { color: #F4F6F5; }
 .ff-kopf--hell .ff-titel span { color: #B5C8E6; }
-.ff-ablauf .ff-reiter { margin-top: 0; }
 .ff-ablauf-satz { margin: 18px auto 28px; max-width: 56ch; min-height: 3.1em; text-align: center; color: #DCE6F3; font-size: 17px; line-height: 1.55; text-wrap: balance; }
-.ff-ablauf-fenster { width: min(100%, 1040px); display: grid; justify-items: center; }
-.ff-ablauf-mitte { position: absolute; inset: 0; display: grid; place-items: center; padding: 3%; }
-.ff-ablauf-mitte .st2-bild { width: 96%; border-radius: 8px; }
-.ff-ablauf-mitte .ff-ablauf-plan { width: 96%; max-width: none; border-radius: 8px; }
 .ff-ablauf-blatt { width: 62%; box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 14px 36px -14px rgba(19, 25, 25, .25); }
 
 /* 4 Generator (gleiche Größen wie die Chat-Szene, in cqi der Bühne) */
-.ff-gen { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 70%; padding: 3cqi 3.2cqi; border-radius: 1.4cqi; background: #fff; color: #131919; box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 1.8cqi 4cqi -1.6cqi rgba(19, 25, 25, .25); font-size: 1.9cqi; line-height: 1.35; }
-.ff-gen-kopf { display: flex; justify-content: space-between; gap: 2cqi; margin: 0 0 1.6cqi; }
-.ff-gen-kopf span { color: #56625F; }
-.ff-gen dl { margin: 0; }
-.ff-gen dl div { display: flex; justify-content: space-between; gap: 2cqi; padding: 1.1cqi 0; border-top: 1px solid rgba(19, 25, 25, .1); }
-.ff-gen dt { color: #56625F; }
-.ff-gen dd { margin: 0; font-family: var(--ff-display); }
-.ff-gen-label { margin: 1.6cqi 0 .8cqi; color: #56625F; }
-.ff-gen-mix { display: flex; gap: .4cqi; height: 3.6cqi; }
-.ff-gen-mix span { flex-basis: 0; display: grid; place-items: center; border-radius: .6cqi; font-size: 1.6cqi; }
-.ff-gen-legende { display: flex; gap: 2cqi; margin: .9cqi 0 0; font-size: 1.6cqi; color: #56625F; }
-.ff-gen-legende span { display: inline-flex; align-items: center; gap: .6cqi; }
-.ff-gen-legende i { width: 1.4cqi; height: 1.4cqi; border-radius: .3cqi; }
-.ff-gen-knopf { display: table; margin: 2cqi 0 0 auto; padding: 1cqi 2.2cqi; border-radius: 99px; background: #131919; color: #fff; font-size: 1.8cqi; }
 
 /* 5 Varianten */
 .ff-flaeche--varianten .ff-kopf { margin-bottom: 8px; }
 .ff-flaeche--varianten .ff-text { color: var(--sage-900); }
-.ff-flaeche--varianten .ff-reiter { margin-top: 20px; }
-.ff-var-liste { list-style: none; margin: 32px 0 0; padding: 0; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; }
-.ff-var { position: relative; display: grid; align-content: start; gap: 10px; padding: 14px; border-radius: 16px; background: #fff; color: #131919; }
-.ff-var.ist-erst { box-shadow: inset 0 0 0 2px #131919; }
-.ff-var-rang { position: absolute; top: 12px; left: 12px; z-index: 1; display: grid; place-items: center; width: 26px; height: 26px; border-radius: 50%; background: #E8EDEB; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; }
-.ff-var.ist-erst .ff-var-rang { background: #131919; color: #fff; }
-.ff-var-bild { aspect-ratio: 1; border-radius: 10px; background: #F2F5F4; }
-.ff-var-bild svg { width: 100%; height: 100%; display: block; }
-.ff-var-name { margin: 2px 0 0; font-family: var(--ff-display); font-size: 18px; letter-spacing: -.01em; line-height: 1.2; }
-.ff-var-werte { margin: 0; display: grid; gap: 4px; font-size: 14px; }
-.ff-var-werte div { display: flex; justify-content: space-between; gap: 8px; }
-.ff-var-werte dt { color: #56625F; }
-.ff-var-werte dd { margin: 0; font-family: var(--ff-display); font-variant-numeric: tabular-nums; }
-.ff-var-pruef { margin: 4px 0 0; display: flex; align-items: center; gap: 6px; font-size: 13px; color: #56625F; }
-@media (max-width: 1100px) { .ff-var-liste { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@media (max-width: 640px) { .ff-var-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } .ff-var-name { font-size: 16px; } .ff-var-werte { font-size: 13px; } }
 
 /* 6 Grundstück in Ebenen */
 .ff-eb-bild { display: grid; place-items: center; }
@@ -599,14 +510,10 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 
 /* 11 Für wen und Start */
 .ff-fuer-oben { display: grid; justify-items: center; gap: 12px; margin-bottom: 48px; }
-.ff-fuer-oben .ff-reiter { margin-top: 0; }
 .ff-fuer-satz { margin: 0; max-width: 54ch; min-height: 3.1em; text-align: center; color: var(--ff-grau); font-size: 17px; line-height: 1.55; text-wrap: balance; }
 .ff-fuer-satz a { color: var(--ff-tinte); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
 
 /* Grundrisse: einzige Scroll-Erzählung, vier Schritte à etwa 400 px */
-.ff-erz--grundrisse .ff-erz-schritt { min-height: 44vh; }
-.ff-erz--grundrisse .ff-erz-kopf { padding-top: 8vh; }
-.ff-erz--grundrisse .ff-erz-schritte { padding-bottom: 10vh; }
 
 @media (max-width: 1100px) {
   .ff-kapitel { padding-top: 88px; }
@@ -616,20 +523,583 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 /* Längenbudget (Dok. 101: Grenze 10.800 px bei 1440 × 900) */
 .ff-kapitel { padding-top: 104px; }
 .ff-standort { padding-top: 104px; }
-.ff-ablauf-fenster, .ff-ablauf .ff-app { width: min(100%, 920px); }
-.ff-var-bild { aspect-ratio: 4 / 3; }
-.ff-erz--grundrisse .ff-erz-schritt { min-height: 38vh; }
-.ff-erz--grundrisse .ff-erz-kopf { padding-top: 4vh; }
-.ff-erz--grundrisse .ff-erz-schritte { padding-bottom: 6vh; }
 .ff-einstieg .ki-schluss { padding-block: clamp(88px, 8vw, 120px); }
 .ff-kachel { min-height: 168px; }
 .ff-hero { padding-top: 128px; }
 .ff-hero-flaeche { margin-top: 40px; }
 @media (min-width: 1101px) { .ff-hero-flaeche .ff-flaeche-inhalt { padding-top: 64px; } }
 .ff-standort .ff-flaeche-inhalt { padding-block: clamp(32px, 4vw, 56px); }
-.ff-erz--grundrisse .ff-erz-schritt { min-height: 35vh; }
 .ff-fuer-oben { margin-bottom: 32px; }
 /* Gelb und Farbfelder behalten im Dunkelmodus dunkle Schrift */
 .ff .ff-knopf--gelb, .ff-einstieg .ki-feld button { color: #131919 !important; }
 .ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) h3 { color: #131919; }
 .ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) p { color: #25312F; }
+
+/* ===== Runde 11 (1.12.): ausgedünnt, Aufnahmen aus der App (Clip) mit nachgebauter Szene als Ersatz ===== */
+.ff-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: var(--ff-papier); }
+.ff-kacheln { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ff-kachel, .ff-kachel:nth-child(-n+2) { grid-column: auto; }
+.ff-kachel--bild { align-content: start; min-height: 0; padding: 14px 14px 22px; background: var(--ff-frost-2); }
+.ff-kachel--bild h3, .ff-kachel--bild p { padding: 0 8px; }
+.ff-kachel-bild { position: relative; aspect-ratio: 16 / 10; margin-bottom: 12px; border-radius: 12px; overflow: hidden; background: var(--ff-papier); container-type: inline-size; }
+.ff-kachel-bild > :not(video) { position: absolute; inset: 0; }
+.ff-kachel-papier { position: absolute; inset: 0; display: grid; place-items: center; padding: 6%; background: var(--ff-papier); }
+.ff-kachel-papier .ff-eb-svg { height: 100%; width: auto; max-width: 100%; }
+.ff-kachel-papier.ff-szene-frei { aspect-ratio: auto; }
+.ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio: auto; }
+.ff-kachel--text { min-height: 168px; }
+.ff-werkzeuge .ff-quellen { margin-top: 18px; }
+@media (max-width: 1100px) { .ff-kacheln { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .ff-kacheln { grid-template-columns: 1fr; } }
+html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio: auto; }
+
+/* ===== Runde 12 (1.12.): Abstands- und Schriftsystem, ein einziger gelber Knopf (Kopf), Adressfeld im Hero ===== */
+/* Abstände: 4er-Raster, benannte Stufen. Nur diese Werte für Lücken, Innenabstände und Kapitelabstände verwenden. */
+:root {
+  --ff-a-1: 4px; --ff-a-2: 8px; --ff-a-3: 12px; --ff-a-4: 16px; --ff-a-5: 24px;
+  --ff-a-6: 32px; --ff-a-7: 48px; --ff-a-8: 64px; --ff-a-9: 96px; --ff-a-10: 128px;
+  /* Schrift: Stufen mit Verhältnis ≈ 1,25, große Stufen fließend zwischen 390 und 1440 px Breite */
+  --ff-s-klein: 13px;   /* Etiketten in Karten */
+  --ff-s-meta: 15px;    /* Quellen, Nebeninfos */
+  --ff-s-text: 17px;    /* Fließtext */
+  --ff-s-lead: clamp(18px, 1.2vw + 13px, 20px);
+  --ff-s-h3: clamp(20px, 0.8vw + 16px, 24px);
+  --ff-s-zahl: clamp(26px, 1.2vw + 20px, 34px);
+  --ff-s-h2: clamp(34px, 2.6vw + 24px, 56px);
+  --ff-s-h1: clamp(44px, 4vw + 28px, 84px);
+}
+.ff-titel { font-size: var(--ff-s-h2); }
+.ff-hero h1 { font-size: var(--ff-s-h1); }
+.ff-hero-text p { font-size: var(--ff-s-lead); margin-top: var(--ff-a-4); }
+.ff-text { font-size: var(--ff-s-text); margin-top: var(--ff-a-3); }
+.ff-kopf { margin-bottom: var(--ff-a-7); }
+.ff-kapitel, .ff-standort { padding-top: var(--ff-a-9); }
+.ff-nutzen-spalten h3, .ff-kachel h3 { font-size: var(--ff-s-h3); }
+.ff-nutzen-zahlen dd { font-size: var(--ff-s-zahl); }
+.ff-kachel p { font-size: var(--ff-s-text); }
+.ff-quellen { font-size: var(--ff-s-meta); }
+.ff-nutzen-spalten, .ff-kacheln { gap: var(--ff-a-5); }
+.ff-nutzen-bild { margin-bottom: var(--ff-a-2); }
+@media (max-width: 1100px) { .ff-kapitel, .ff-standort { padding-top: var(--ff-a-8); } }
+
+/* Nur ein gelber Knopf: „Kostenlos testen“ im Kopf. Alle anderen Hauptknöpfe Graphit. */
+.ff-einstieg .ki-feld button, .ff-adresse button { background: var(--ff-tinte); color: #fff !important; box-shadow: none; }
+.ff-einstieg .ki-feld button:hover, .ff-adresse button:hover { background: #2A3332; }
+[data-theme="dark"] :is(.ff-einstieg .ki-feld button, .ff-adresse button) { background: #E8EDEB; color: #131919 !important; }
+
+/* Adressfeld im Hero */
+.ff-adresse { display: flex; align-items: center; gap: var(--ff-a-2); width: min(100%, 520px); margin-top: var(--ff-a-6); padding: 6px 6px 6px var(--ff-a-5); border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--ff-linie), 0 12px 32px -18px rgba(19, 25, 25, .35); }
+.ff-adresse input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; font: 400 var(--ff-s-text)/1 var(--ff-sans); color: #131919; }
+.ff-adresse input::placeholder { color: #8A9592; }
+.ff-adresse button { flex: none; height: 44px; padding: 0 var(--ff-a-5); border: 0; border-radius: 999px; font: 400 16px/1 var(--ff-display); cursor: pointer; transition: background-color .16s, transform .16s var(--ff-aus); }
+.ff-adresse button:active { transform: scale(.97); }
+.ff-adresse:focus-within { box-shadow: 0 0 0 2px var(--ff-tinte), 0 12px 32px -18px rgba(19, 25, 25, .35); }
+@media (max-width: 480px) { .ff-adresse button { padding: 0 var(--ff-a-4); font-size: 15px; } }
+
+/* Export: neun Formate als ruhiges Raster */
+.ff-formate-gross { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--ff-a-5); margin-top: var(--ff-a-6); }
+.ff-formate-gross li, .ff-formate-gross li:first-child { display: grid; gap: var(--ff-a-1); justify-content: start; padding: var(--ff-a-3) 0; border-top: 1px solid var(--ff-linie); border-bottom: 0; }
+.ff-formate-gross b { font-size: var(--ff-s-zahl); }
+.ff-formate-gross span { text-align: left; font-size: var(--ff-s-meta); }
+@media (max-width: 480px) { .ff-formate-gross { grid-template-columns: 1fr 1fr; } }
+
+/* ===== Runde 13 (1.12.): kein Gelb; Leiste mit Aufklappfeld (Muster amplemarket.com); Haarlinien-Raster (Muster mora.com) ===== */
+:root { --ff-akzent: var(--ff-tinte); --ff-akzent-hover: #2A3332; }
+.kf-start { margin: 12px var(--ff-rand) 12px 0; padding: 0 var(--ff-a-4); border-radius: 999px; background: #131919; color: #fff !important; font-size: 15px; font-family: var(--ff-sans); font-weight: 500; letter-spacing: 0; }
+.kf-start:hover { background: #2A3332; }
+.kf-start:active { background: #2A3332; transform: scale(.97); }
+.kf--dunkel .kf-start { background: #fff; color: #131919 !important; }
+.kf-anmelden { margin: 12px var(--ff-a-2) 12px 0; padding: 0 var(--ff-a-4); border-radius: 999px; background: rgba(19, 25, 25, .06); font-size: 15px; font-weight: 500; opacity: 1; transition: background-color .16s; }
+.kf-anmelden:hover { background: rgba(19, 25, 25, .1); }
+.kf--dunkel .kf-anmelden { background: rgba(255, 255, 255, .12); }
+.kf-marke { padding-right: var(--ff-a-6); }
+
+.kf-leiste { position: relative; display: flex; align-items: center; }
+.kf-panel { position: absolute; top: calc(100% + 6px); z-index: 60; padding: var(--ff-a-2); border-radius: 16px; background: #fff; color: #131919; box-shadow: 0 0 0 1px rgba(19, 25, 25, .08), 0 18px 40px -18px rgba(19, 25, 25, .35); transform-origin: top left; overflow: hidden; }
+.kf-panel-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 260px; }
+.kf-panel-liste--zwei { grid-template-columns: repeat(2, 260px); }
+.kf-panel-liste a { display: grid; gap: 2px; padding: var(--ff-a-3) var(--ff-a-4); border-radius: 10px; color: #131919; text-decoration: none; transition: background-color .14s; }
+.kf-panel-liste a:hover, .kf-panel-liste a:focus-visible { background: #F1F4F3; outline: none; }
+.kf-panel-liste b { font-weight: 500; font-size: 15px; }
+.kf-panel-liste span { font-size: 13px; color: #56625F; }
+[data-theme="dark"] .kf-panel { background: #1D2524; color: #E6E8E8; box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 18px 40px -18px rgba(0, 0, 0, .6); }
+[data-theme="dark"] .kf-panel-liste a { color: #E6E8E8; }
+[data-theme="dark"] .kf-panel-liste a:hover { background: #283033; }
+[data-theme="dark"] .kf-panel-liste span { color: #9AA6A3; }
+@media (min-width: 1000px) { .kf-menue { display: none; } .kf-anmelden { margin-left: auto; } }
+@media (max-width: 999px) { .kf-leiste { display: none; } }
+@media (max-width: 599px) { .kf-start { margin-right: 0; } }
+
+/* Haarlinien-Raster (Muster mora.com): zwei senkrechte Linien rahmen die Inhaltsspalte über die ganze Seite,
+   waagerechte Linien trennen die Abschnitte über die volle Breite, Zellen statt Abstände in Nutzen und Werkzeugen. */
+:root { --ff-spalte: 1440px; --ff-haar: rgba(19, 25, 25, .09); }
+[data-theme="dark"] { --ff-haar: rgba(230, 232, 232, .09); }
+.ff { position: relative; isolation: isolate; }
+.ff::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: max(0px, calc(50% - var(--ff-spalte) / 2)); right: max(0px, calc(50% - var(--ff-spalte) / 2)); border-inline: 1px solid var(--ff-haar); pointer-events: none; }
+.ff > :is(section, div):not(:first-child) { border-top: 1px solid var(--ff-haar); }
+.ff-kapitel { padding-block: var(--ff-a-8); }
+.ff-hero { padding-bottom: var(--ff-a-8); }
+@media (max-width: 1100px) { .ff-kapitel { padding-block: var(--ff-a-7); } }
+
+/* Nutzen: drei Zellen mit senkrechten Linien */
+.ff-nutzen-spalten { gap: 0; }
+.ff-nutzen-spalten li { padding: 0 var(--ff-a-5); border-left: 1px solid var(--ff-haar); }
+.ff-nutzen-spalten li:first-child { border-left: 0; padding-left: 0; }
+.ff-nutzen-spalten li:last-child { padding-right: 0; }
+@media (max-width: 1100px) { .ff-nutzen-spalten li { padding: var(--ff-a-5) 0 0; border-left: 0; border-top: 1px solid var(--ff-haar); } .ff-nutzen-spalten li:first-child { border-top: 0; padding-top: 0; } }
+
+/* Werkzeuge: Zellen auf einem 1-px-Raster statt Kacheln mit Abstand */
+.ff-kacheln { gap: 1px; background: var(--ff-haar); border: 1px solid var(--ff-haar); border-radius: 0; }
+.ff-kachel, .ff-kachel--bild, .ff-kachel--text { border-radius: 0; background: var(--ff-frost); padding: var(--ff-a-5); }
+.ff-kachel--bild h3, .ff-kachel--bild p { padding: 0; }
+.ff-kachel-bild { border-radius: 8px; margin-bottom: var(--ff-a-4); }
+.ff-kachel--text { align-content: end; }
+[data-theme="dark"] .ff-kachel { background: #141A1A; }
+
+/* ===== Runde 14 (1.12.): Radien wie in der App (staging: --radius-control/--r-knopf 3px, große Flächen 0) ===== */
+:root { --ff-r: 3px; --ff-r-flaeche: 0px; }
+/* große Flächen: eckig */
+.ff-flaeche, .ff-export-tisch, .ff-kacheln, .ff-kachel { border-radius: var(--ff-r-flaeche); }
+/* Karten, Fenster, Felder, Bilder: 3 px */
+.ff-app, .ff-nutzen-bild, .ff-kachel-bild, .ff-blatt, .kf-panel,
+.ff-standort-karten .st2-karte, .ff-nutzen-streifen span,
+.ff-einstieg .ki-feld { border-radius: var(--ff-r); }
+/* Knöpfe, Eingaben, Reiter, Menüpunkte: 3 px statt Pille */
+.ff-knopf, .ff-adresse, .ff-adresse button, .ff-reiter-wahl, .ff-einstieg .ki-feld button, .ff-einstieg .ki-anfragen button,
+.kf-start, .kf-anmelden, .kf-reiter, .kf-panel-liste a, .ff-modus, .ff-modus button { border-radius: var(--ff-r); }
+.ff-adresse { padding-left: var(--ff-a-4); padding: 4px 4px 4px var(--ff-a-4); }
+.ff-adresse button { height: 40px; }
+/* farbmodus.css steht später in der Kaskade: hier mit höherer Spezifität */
+
+/* ===== Runde 15 (1.12.): eine Inhaltsbreite für Kopf, Abschnitte und Rahmenlinien, auf das 48-px-Hintergrundraster eingerastet ===== */
+:root {
+  --ff-raster-schritt: 48px;
+  /* Inhaltsbreite: ein Vielfaches des Rasters, höchstens 28 Felder (1344 px), mit mindestens 16 px Rand */
+  --ff-inhalt: min(1344px, round(down, 100vw - 32px, var(--ff-raster-schritt)));
+  --ff-inhalt-links: calc((100vw - var(--ff-inhalt)) / 2);
+  --ff-r-flaeche: 6px;
+}
+@supports not (width: round(down, 100px, 48px)) { :root { --ff-inhalt: min(1344px, calc(100vw - 32px)); } }
+
+/* Abschnitte und Hero auf genau diese Breite */
+.ff-wrap { max-width: none; width: var(--ff-inhalt); padding-inline: 0; margin-inline: auto; }
+.ff-hero { max-width: none; width: var(--ff-inhalt); padding-inline: 0; margin-inline: auto; }
+
+/* Rahmenlinien genau an den Kanten des Inhalts */
+.ff::before { left: var(--ff-inhalt-links); right: var(--ff-inhalt-links); }
+
+/* Hintergrundraster des Hero beginnt an der linken Inhaltskante: die Rahmenlinien liegen auf Rasterlinien */
+.ff-hero::before { inset: 0 calc(50% - 50vw); background:
+  linear-gradient(rgba(122, 146, 140, .16) 1px, transparent 1px),
+  linear-gradient(90deg, rgba(122, 146, 140, .16) 1px, transparent 1px);
+  background-size: var(--ff-raster-schritt) var(--ff-raster-schritt);
+  background-position: var(--ff-inhalt-links) 0; }
+
+/* Kopf: Zeichen und Knöpfe auf denselben Kanten, das Aufklappfeld im selben Rahmen */
+.kf { padding-inline: var(--ff-inhalt-links); }
+.kf-marke { padding-left: 0; }
+html .kf-start { margin-right: 0; }
+@media (max-width: 999px) { .kf-menue { padding-right: var(--ff-a-4); } }
+
+/* Flächen mit kleinem Radius */
+.ff-flaeche, .ff-export-tisch, .ff-kacheln { border-radius: var(--ff-r-flaeche); }
+.ff-kacheln { overflow: hidden; }
+
+/* ===== Runde 16 (1.12.): Kopf verdichtet sich beim Scrollen (Muster amplemarket.com) =====
+   Oben: Leiste über die Inhaltsbreite, ohne Grund. Ab 40 px Scrollen: 880 px breit, mittig, heller Grund mit Unschärfe,
+   kleiner Radius, feiner Schatten, Wortmarke klappt aufs Zeichen zusammen. 0,25 s, Kurve --ff-aus. */
+.kf { height: auto; padding: var(--ff-a-3) var(--ff-inhalt-links) 0; background: transparent !important; border-bottom: 0 !important; backdrop-filter: none !important; pointer-events: none; }
+.kf-innen { pointer-events: auto; display: flex; align-items: center; height: 52px; width: 100%; max-width: var(--ff-inhalt); margin: 0 auto; padding: 0; border-radius: var(--ff-r-flaeche); background: transparent; box-shadow: none;
+  transition: max-width .25s var(--ff-aus), padding .25s var(--ff-aus), background-color .25s var(--ff-aus), box-shadow .25s var(--ff-aus); }
+.kf--klein .kf-innen { max-width: 880px; padding: 4px 4px 4px var(--ff-a-4); background: rgba(251, 252, 251, .85); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px rgba(19, 25, 25, .06), 0 1px 3px rgba(19, 25, 25, .05), 0 8px 24px -12px rgba(19, 25, 25, .18); color: var(--ff-tinte); }
+.kf-innen .kf-start, .kf-innen .kf-anmelden { margin-block: 0; height: 40px; }
+.kf-wort { display: inline-block; overflow: hidden; max-width: 8ch; white-space: nowrap; transition: max-width .25s var(--ff-aus), opacity .2s var(--ff-aus); }
+.kf--klein .kf-wort { max-width: 0; opacity: 0; }
+.kf--klein .kf-marke { gap: 0; padding-right: var(--ff-a-4); }
+.kf-marke { transition: gap .25s var(--ff-aus), padding .25s var(--ff-aus); }
+.kf-fortschritt { display: none; }
+.kf-panel { top: calc(100% + 8px); }
+[data-theme="dark"] .kf--klein .kf-innen { background: rgba(26, 32, 34, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 8px 24px -12px rgba(0, 0, 0, .6); color: #E6E8E8; }
+[data-theme="dark"] .kf--klein .kf-start { background: #E8EDEB; color: #131919 !important; }
+@media (max-width: 999px) { .kf--klein .kf-innen { max-width: var(--ff-inhalt); } }
+@media (prefers-reduced-motion: reduce) { .kf-innen, .kf-wort, .kf-marke { transition: none; } }
+
+/* ===== Runde 17 (1.12.): Abgleich – jede Schriftgröße und jeder Abstand auf eine Stufe des Systems ===== */
+:root {
+  /* Schrift: 13 · 15 · 17 · 21 · 26 · 33 · 52 · 68 (Verhältnis ≈ 1,25; große Stufen fließend) */
+  --ff-s-klein: 13px; --ff-s-meta: 15px; --ff-s-text: 17px;
+  --ff-s-lead: clamp(19px, .4vw + 15.5px, 21px);
+  --ff-s-h3: clamp(22px, .4vw + 18px, 26px);
+  --ff-s-zahl: clamp(28px, .5vw + 24px, 33px);
+  --ff-s-h2: clamp(34px, 1.8vw + 26px, 52px);
+  --ff-s-h1: clamp(42px, 2.6vw + 30px, 68px);
+  /* Zeilenhöhen */
+  --ff-z-titel: 1.05; --ff-z-h3: 1.2; --ff-z-text: 1.5; --ff-z-klein: 1.4;
+}
+/* Titel */
+html .ff-hero h1 { font-size: var(--ff-s-h1); line-height: var(--ff-z-titel); }
+html .ff-titel, html .ff-einstieg .ki-h2 { line-height: var(--ff-z-titel); }
+html .ff-titel, html .ff-einstieg .ki-h2 { font-size: var(--ff-s-h2); }
+/* Fließtext und Lead */
+html .ff-hero-text p { font-size: var(--ff-s-lead); line-height: var(--ff-z-text); }
+/* Zahlen */
+html .ff .ff-nutzen-pruef b { font-size: var(--ff-s-text); }
+/* Meta und klein */
+html .kf-panel-liste span { font-size: var(--ff-s-klein); }
+/* Knöpfe, Reiter, Leiste: eine Größe */
+html :is(.kf-start, .kf-anmelden, .ff-adresse button, .ff-einstieg .ki-feld button) { padding-inline: var(--ff-a-4); gap: var(--ff-a-2); }
+
+/* Abstände auf die Stufen 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96 */
+html .ff .ff-flaeche-inhalt { padding: var(--ff-a-8) var(--ff-a-7); }
+html .ff .ff-hero-flaeche .ff-flaeche-inhalt { padding: var(--ff-a-8) var(--ff-a-7) var(--ff-a-6); }
+html .ff .ff-hero-flaeche { margin-top: var(--ff-a-7); }
+html .ff .ff-adresse { margin-top: var(--ff-a-6); }
+html .ff .ff-kopf { margin-bottom: var(--ff-a-7); }
+html .ff .ff-flaeche--varianten .ff-kopf { margin-bottom: 0; }
+html .ff .ff-nutzen-bild { height: 192px; padding: var(--ff-a-5); margin-bottom: var(--ff-a-4); }
+html .ff .ff-nutzen-spalten li { gap: 0; }
+html .ff .ff-nutzen-zahlen { gap: var(--ff-a-4) var(--ff-a-5); }
+html .ff .ff-nutzen-pruef { gap: var(--ff-a-3); }
+html .ff .ff-kachel { gap: var(--ff-a-2); }
+html .ff .ff-kachel-bild { margin-bottom: var(--ff-a-4); }
+html .ff .ff-quellen { margin-top: var(--ff-a-4); }
+html .ff .ff-mix { margin-top: var(--ff-a-4); }
+html .ff .ff-export-tisch { padding: var(--ff-a-7); gap: var(--ff-a-5); }
+html .ff .ff-app-leiste { gap: var(--ff-a-3); padding-inline: var(--ff-a-3); }
+ html .ff .ff-nutzen-pruef li { gap: var(--ff-a-2); }
+html .ff-einstieg .ki-schluss { padding-block: var(--ff-a-9); }
+html .ff-einstieg .ki-lead { margin-top: var(--ff-a-4); }
+html .ff-einstieg .ki-feld { margin-top: var(--ff-a-6); padding: var(--ff-a-4); }
+html .ff-einstieg .ki-feld textarea { padding: var(--ff-a-1) var(--ff-a-2); }
+html .ff-einstieg .ki-anfragen { margin-top: var(--ff-a-5); gap: var(--ff-a-2); }
+html .ff-einstieg .ki-anfragen button { padding: var(--ff-a-2) var(--ff-a-3); }
+html .ff-einstieg .ki-fuss { margin-top: var(--ff-a-5); }
+html .kf-marke { gap: var(--ff-a-3); }
+@media (max-width: 1100px) {
+  html .ff .ff-flaeche-inhalt, html .ff .ff-hero-flaeche .ff-flaeche-inhalt { padding: var(--ff-a-5) var(--ff-a-4); }
+    html .ff .ff-export-tisch { padding: var(--ff-a-5); }
+  html .ff-einstieg .ki-schluss { padding-block: var(--ff-a-8); }
+}
+html .ff .ff-mix li { padding-block: var(--ff-a-2); }
+html .ff .ff-mix :is(span, em) { font-size: var(--ff-s-meta); }
+html .ff .ff-mix b { font-size: var(--ff-s-text); }
+html .ff .ff-app-leiste { font-size: var(--ff-s-klein); }
+html .kf-menue { font-size: var(--ff-s-meta); font-family: var(--ff-sans); font-weight: 500; }
+html .ff .ff-export-raster { row-gap: var(--ff-a-6); }
+
+/* ===== Runde 18 (1.12.): Funnel Display nur für Überschriften, alles andere Funnel Sans (ganze Website) =====
+   Ausnahme: die Wortmarke „PLOTRA“ im Kopf und im Fuß. */
+html body :not(h1, h2, h3, h4, h1 *, h2 *, h3 *, h4 *, .ff-titel, .ff-titel *, .kf-marke b, .ffu-wortmarke, .ffu-wortmarke *) { font-family: var(--ff-sans) !important; }
+html body :is(h1, h2, h3, h4, .ff-titel) { font-family: var(--ff-display) !important; }
+/* Zahlen in Sans: ruhige Ziffern gleicher Breite */
+/* Nachtrag: Display nur für Seitentitel und Abschnittstitel (H1, H2). Zwischentitel (H3, H4) in Sans 500. */
+html body :is(h3, h4, h3 *, h4 *):not(#_) { font-family: var(--ff-sans) !important; font-weight: 500; letter-spacing: -.01em; }
+html body :is(h1, h2, .ff-titel) { font-family: var(--ff-display) !important; }
+
+/* ===== Runde 19 (1.12.): Raster läuft nicht mehr unter die Schrift =====
+   Freie Zone fest um den Textblock (nicht in Prozent der Hero-Höhe), dazu ein weicher Schein in Hintergrundfarbe hinter Titel,
+   Satz und Adressfeld, damit die Linien vor der Schrift ausblenden. */
+.ff-hero::before { mask-image: radial-gradient(ellipse min(1100px, 120vw) 380px at 50% 250px, transparent 45%, #000 100%); -webkit-mask-image: radial-gradient(ellipse min(1100px, 120vw) 380px at 50% 250px, transparent 45%, #000 100%); }
+.ff-hero-text { position: relative; isolation: isolate; }
+.ff-hero-text::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--ff-a-7)) calc(-1 * var(--ff-a-9)); background: radial-gradient(closest-side, var(--ff-frost) 55%, color-mix(in oklab, var(--ff-frost) 0%, transparent) 100%); pointer-events: none; }
+[data-theme="dark"] .ff-hero-text::before { background: radial-gradient(closest-side, #141A1A 55%, transparent 100%); }
+@media (max-width: 640px) { .ff-hero-text::before { inset: calc(-1 * var(--ff-a-6)) calc(-1 * var(--ff-a-5)); } .ff-hero::before { mask-image: radial-gradient(ellipse 140vw 420px at 50% 230px, transparent 50%, #000 100%); -webkit-mask-image: radial-gradient(ellipse 140vw 420px at 50% 230px, transparent 50%, #000 100%); } }
+.kf-wort { max-width: 10ch; }
+.kf-marke, .kf-wort { flex: none; }
+.kf-wort { max-width: 120px; }
+.kf--klein .kf-wort { max-width: 0; }
+/* Raster endet nicht mitten in einer Zelle: es rastet an der Unterkante des Hero ein, dort schließt die Abschnittslinie ab */
+.ff-hero::before { background-position: var(--ff-inhalt-links) 100%; }
+
+/* ===== Runde 20 (1.12.): Skala nach den Referenzen (gemessen bei 1440 px: Synaps, Hektar, Mora, Amplemarket) =====
+   H1 ≈ 56–64 · H2 ≈ 40 · Zwischentitel 18–24 · Text 16 · Knöpfe 14–16 · Abschnitte 84–100.
+   Neu: 13 · 15 · 16 · 18 · 20 · 28 · 40 · 60. Untergrenzen bleiben: Fließtext ≥ 16, Metatext ≥ 15 (klein nur in Karten). */
+:root {
+  --ff-s-klein: 13px; --ff-s-meta: 15px; --ff-s-text: 16px;
+  --ff-s-lead: clamp(17px, .2vw + 15px, 18px);
+  --ff-s-h3: clamp(18px, .2vw + 16px, 20px);
+  --ff-s-zahl: clamp(24px, .4vw + 20px, 28px);
+  --ff-s-h2: clamp(30px, 1vw + 25.6px, 40px);
+  --ff-s-h1: clamp(40px, 2vw + 31.2px, 60px);
+}
+html body :is(h3, h4, h3 *, h4 *):not(#_) { font-weight: 500; letter-spacing: -.005em; }
+html .ff .ff-kapitel { padding-block: var(--ff-a-9); }
+html .ff .ff-kopf { margin-bottom: var(--ff-a-7); }
+@media (max-width: 1100px) { html .ff .ff-kapitel { padding-block: var(--ff-a-8); } }
+
+/* ===== Runde 21 (1.12.): Radien aus einem Guss – zwei Werte wie in der App =====
+   6 px: große Flächen (Farbfelder, Kachelraster, Exporttisch, verdichteter Kopf).
+   3 px: alles darin (Karten, Fenster, Knöpfe, Felder, Schalter) – auch in den nachgebauten Szenen.
+   Rund (50 %) nur für Punkte. */
+html body :is(.nh-szene, .st2-bild, .xb, .ff-blatt) :is(.nh-karte, .nh-knopf, .ist-an, .st-zahlen, .st-legende, .nh-pruefung, .nh-chat, .nh-eingabe, .nh-suche, .nh-liste, .nh-auswahl, .nh-variante, .nh-freigabe, .nh-frage, .nh-antwort, .nh-fragen li, .nh-werkzeug) { border-radius: 3px !important; }
+html body :is(.ff-modus, .ff-modus button, .sprache, .sprache a, .ffu-modus, .ffu-modus button) { border-radius: 3px !important; }
+
+/* Nahaufnahmen auf dem Modell (Sonne, Fassade, 3D): Modell füllt die Kachel, oben links eine Marke wie in der App */
+.ff-modell { padding: 0; }
+.ff-modell > svg { width: 100%; height: 100%; display: block; }
+/* Modell in der Optik der App (staging, Schritt Auswerten): weiße Umgebung mit feinen Kanten, weiche Schatten,
+   geplanter Bau holzfarben, mit Fassade grau mit Fenstern und Ziegelsockel, Grenze petrol, Bäume salbei */
+html .ff-modell { background: #F1F3F2; }
+html .ff-modell .hz-raster, html .ff-modell .hz-masstext, html .ff-modell .hz-mass { display: none; }
+html .ff-modell .hz-umgebung .hz-wand { fill: #FFFFFF; stroke: #B7C1BE; stroke-width: .6; }
+html .ff-modell .hz-umgebung .hz-wand--licht { fill: #F4F6F5; }
+html .ff-modell .hz-umgebung .hz-dach { fill: #FFFFFF; stroke: #B7C1BE; stroke-width: .6; }
+html .ff-modell .hz-haus .hz-wand { fill: #C9A27A; stroke: #9A7653; stroke-width: .7; }
+html .ff-modell .hz-haus .hz-wand--licht { fill: #D8B78F; }
+html .ff-modell .hz-haus .hz-dach { fill: #E3C8A2; stroke: #9A7653; stroke-width: .7; }
+html .ff-modell .hz-geschoss { stroke: rgba(122, 88, 55, .35); }
+html .ff-modell--fassade .hz-haus .hz-wand { fill: #B9BDBB; stroke: #6F7674; }
+html .ff-modell--fassade .hz-haus .hz-wand--licht { fill: #CDD1CF; }
+html .ff-modell--fassade .hz-haus .hz-dach { fill: #9EA3A1; stroke: #6F7674; }
+html .ff-modell--fassade .hz-geschoss { stroke: rgba(40, 46, 44, .25); }
+html .ff-modell .hz-fenster { fill: #4E5654; }
+html .ff-modell .hz-fenster--eg { fill: #A4503A; }
+html .ff-modell .hz-schatten-umgebung, html .ff-modell .hz-schatten-haus { opacity: .32; }
+html .ff-modell .hz-schatten path { fill: #7F8C89; }
+html .ff-modell .hz-grenze { stroke: #2F6E70; stroke-width: 1.2; }
+html .ff-modell .hz-krone { fill: #5F8E82; stroke: none; }
+html .ff-modell .hz-stamm { stroke: #5F8E82; }
+
+/* ===== Runde 22 (1.12.): Nahaufnahmen in der Optik der App (Tokens von staging: Graphit #22292B, gedämpft #5F6669,
+   Linie #E8EAEA, Fläche #F3F6F5, Zustand Petrol #3E7C80 auf #E3EFEF, Auswahl #2F6FD0) ===== */
+:root { --app-tinte: #22292B; --app-grau: #5F6669; --app-linie: #E8EAEA; --app-flaeche: #F3F6F5; --app-petrol: #3E7C80; --app-petrol-hell: #E3EFEF; }
+
+/* Generator (Schritt Baukörper) */
+
+/* Auswerten (Schritt 5): Panel links, Modell rechts */
+.ff-ausw { position: absolute; inset: 0; display: grid; grid-template-columns: 34% 1fr; background: var(--app-flaeche); color: var(--app-tinte); font-size: 1.35cqi; }
+.ff-ausw-modell { position: relative; overflow: hidden; }
+.ff-ausw-modell > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Ebenen-Kachel: Panel wie in der App (Schalter petrol), daneben der Stapel */
+.ff-eb-kachel { display: grid; grid-template-columns: 52% 1fr; place-items: stretch; padding: 0; background: var(--app-flaeche); font-size: 2.3cqi; color: var(--app-tinte); }
+.ff-eb-stapel { display: grid; place-items: center; padding: 3%; }
+.ff-eb-stapel .ff-eb-svg { width: 100%; height: 100%; }
+
+/* Variantenkarten wie im Variantenvergleich der App: Linienplan oben, Werte mit Abweichung gegenüber dem Bezug */
+/* Suchfeld in den Szenen mit Fokusrahmen in Petrol wie „Wo möchten Sie bauen?“ */
+html body .nh-szene .nh-suche { box-shadow: 0 0 0 1.5px var(--app-petrol), 0 0 0 .5cqi var(--app-petrol-hell) !important; }
+
+/* ===== Runde 23 (1.12.): flache Funktionsgrafiken (Sonne, Fassade, 3D) – Panel links, Diagramm rechts, ruhige Bewegung ===== */
+.ff-fkt { display: grid; grid-template-columns: 44% 1fr; align-items: stretch; padding: 0; background: var(--app-flaeche); color: var(--app-tinte); font-size: 2.3cqi; }
+.ff-fkt--breit { grid-template-columns: 1fr; }
+
+.ff-fkt-bild { width: 100%; height: 100%; display: block; }
+.ff-fkt-horizont { fill: none; stroke: #C9D0CE; stroke-width: 1; }
+.ff-fkt-bahn { fill: none; stroke: #C9D0CE; stroke-width: 1; stroke-dasharray: 3 3; }
+.ff-fkt-sonne { fill: #F2B544; stroke: #fff; stroke-width: 2; }
+.ff-fkt-haus { fill: #C9A27A; stroke: #8E6C4B; stroke-width: 1; }
+.ff-fkt-schatten { fill: #7F8C89; opacity: .28; }
+.ff-sonne-schatten { transform-box: fill-box; transform-origin: 50% 0; transform: skewX(0deg) scaleY(.6); }
+.ff-fkt.ist-an .ff-sonne-schatten { animation: ff-schatten 6s cubic-bezier(.45, 0, .55, 1) infinite; }
+@keyframes ff-schatten { 0% { transform: skewX(60deg) scaleY(1.4); } 50% { transform: skewX(0deg) scaleY(.6); } 100% { transform: skewX(-60deg) scaleY(1.4); } }
+
+/* Fassade */
+.ff-fas-wand { fill: #D9DDDB; stroke: #6F7674; stroke-width: 1; }
+.ff-fas-attika { stroke: #6F7674; stroke-width: 3; }
+.ff-fas-fenster { fill: #4E5654; opacity: 0; }
+.ff-fas-fenster--eg { fill: #A4503A; }
+.ff-fkt.ist-an .ff-fas-fenster { animation: ff-fenster .35s var(--ff-aus) forwards; animation-delay: calc(.3s + var(--r) * .22s); }
+@keyframes ff-fenster { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ff-fas-fenster { opacity: 1; animation: none !important; } }
+
+/* 3D-Umgebung als ruhige Isometrie */
+.ff-geo-linie { fill: none; stroke: #C9D3D0; stroke-width: .8; }
+.ff-geo-bestand .ff-geo-d { fill: #fff; } .ff-geo-bestand .ff-geo-l { fill: #F1F3F2; } .ff-geo-bestand .ff-geo-r { fill: #E2E6E4; }
+.ff-geo-bestand polygon { stroke: #A9B4B1; stroke-width: .6; stroke-linejoin: round; }
+.ff-geo-plan .ff-geo-d { fill: #E3C8A2; } .ff-geo-plan .ff-geo-l { fill: #D8B78F; } .ff-geo-plan .ff-geo-r { fill: #C9A27A; }
+.ff-geo-plan polygon { stroke: #8E6C4B; stroke-width: .6; stroke-linejoin: round; }
+.ff-fkt-chips { position: absolute; left: 2.4cqi; bottom: 2.4cqi; }
+@media (prefers-reduced-motion: reduce) { .ff-fkt * { animation: none !important; } }
+html .ff .ff-kachel-papier.ff-fkt { place-items: stretch; padding: 0; }
+html .ff .ff-fkt .ff-fkt-bild { padding: 6% 4%; }
+.ff-fkt-nord { font-size: 9px; fill: var(--app-grau); font-family: var(--ff-sans); }
+.ff-fkt .ff-fkt-schatten { fill: #7F8C89; opacity: .3; }
+.ff-sonne-schatten { animation: none !important; }
+
+/* ===== Runde 24 (1.12.): obere Werkzeugreihe – Visualisieren (Schieber, breit) und Parken ===== */
+html .ff .ff-kachel--breit { grid-column: span 2; }
+html .ff .ff-kachel--breit .ff-kachel-bild { aspect-ratio: auto; height: calc(100% - 64px); min-height: 0; }
+html .ff .ff-kacheln > .ff-kachel--breit { display: grid; grid-template-rows: 1fr auto auto; }
+@media (max-width: 1100px) { html .ff .ff-kachel--breit { grid-column: span 2; } }
+@media (max-width: 640px) { html .ff .ff-kachel--breit { grid-column: auto; } html .ff .ff-kachel--breit .ff-kachel-bild { aspect-ratio: 16 / 10; height: auto; } }
+.ff-vgl { position: absolute; inset: 0; cursor: ew-resize; user-select: none; touch-action: pan-y; outline: none; }
+.ff-vgl:focus-visible { box-shadow: inset 0 0 0 2px var(--app-petrol); }
+.ff-vgl-bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.ff-vgl-oben { clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+.ff-vgl-griff { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(19, 25, 25, .15); }
+.ff-vgl-griff i { position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgba(19, 25, 25, .12), 0 4px 12px -4px rgba(19, 25, 25, .35); }
+.ff-vgl-griff i::before, .ff-vgl-griff i::after { content: ""; position: absolute; top: 50%; width: 0; height: 0; border-block: 4px solid transparent; transform: translateY(-50%); }
+.ff-vgl-griff i::before { left: 7px; border-right: 5px solid var(--app-tinte); }
+.ff-vgl-griff i::after { right: 7px; border-left: 5px solid var(--app-tinte); }
+/* Parken */
+.ff-park-flaeche { fill: #fff; stroke: #A9B4B1; stroke-width: 1; }
+.ff-park-gasse { fill: #EEF1F0; }
+.ff-park-mitte { stroke: #C9D0CE; stroke-width: 1; stroke-dasharray: 4 4; }
+.ff-park-platz { fill: var(--app-petrol-hell); stroke: var(--app-petrol); stroke-width: .8; opacity: 0; }
+.ff-fkt.ist-an .ff-park-platz { animation: ff-fenster .3s var(--ff-aus) forwards; animation-delay: calc(.3s + var(--i) * .06s); }
+@media (prefers-reduced-motion: reduce) { .ff-park-platz { opacity: 1; } }
+/* Ebenen-Panel im Ablauf-Fenster: Schrift auf die Fenstergröße */
+.ff-ablauf-ebenen { position: absolute; inset: 0; container-type: inline-size; }
+.ff-ablauf-ebenen .ff-eb-kachel { font-size: 1.6cqi; grid-template-columns: 34% 1fr; }
+/* Grundrisse: Kopfleiste über dem Plan wie in der App */
+
+/* Funktionskacheln: Panelschrift lesbar */
+html .ff .ff-fkt { font-size: 2.9cqi; }
+
+/* ===== Runde 25 (1.12.): nichts muss umgeschaltet werden ===== */
+/* Hero: stille Schrittanzeige statt Reiter */
+/* So funktioniert's: fünf Karten, oben zwei, unten drei */
+
+/* Varianten: Bestwert je Kennzahl markiert */
+
+/* ===== Runde 26 (1.12.): Kartenebenen reicher – Kataster, B-Plan, Lärm, Hochwasser, Gelände ===== */
+.ff-eb-bp-wa { fill: #F4DCD7; }
+.ff-eb-bp-mi { fill: #EBD9B9; }
+.ff-eb-bp-gruen { fill: #D7E7CC; }
+.ff-eb-bp-strasse { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: butt; }
+.ff-eb-text { font-size: 9px; fill: #8A6A5E; font-family: var(--ff-sans); font-weight: 600; }
+html .ff-eb-baugrenze { stroke: #4E5654; stroke-width: 1; stroke-dasharray: 5 2 1 2; }
+.ff-eb-laerm { fill: none; stroke-linecap: butt; }
+html .ff-eb-laerm--1 { stroke: #D7D1EC; opacity: 1; fill: none; }
+html .ff-eb-laerm--2 { stroke: #A99BD6; opacity: 1; fill: none; }
+html .ff-eb-laerm--3 { stroke: #6E5AA8; opacity: 1; fill: none; }
+html .ff-eb-wasser { fill: #7FA8DB; }
+.ff-eb-flut { fill: #C9DCF2; }
+.ff-eb-hoehe { fill: none; stroke: #8FA38C; stroke-width: .7; }
+
+/* ===== Runde 27 (1.12.): Parken wie das Werkzeug der App, Standort-Panel, Nutzen-Kacheln als App-Karten ===== */
+.ff-fkt--rechts { grid-template-columns: 1fr 44%; }
+.ff-park-flaeche { fill: #8E918F; stroke: #6F7674; stroke-width: 1; }
+.ff-park-gasse { fill: #9FA3A1; }
+.ff-park-insel { fill: #E6EBE6; stroke: #B7C1BE; stroke-width: .8; }
+html .ff-park-platz { fill: none; stroke: #fff; stroke-width: .9; opacity: 0; }
+.ff-fkt.ist-an .ff-park-platz { animation: ff-fenster .25s var(--ff-aus) forwards; animation-delay: calc(.2s + var(--i) * .03s); }
+.ff-park-punkt { fill: #fff; stroke: var(--app-tinte); stroke-width: 1; }
+
+/* Standort im Ablauf: Panel links, Karte rechts */
+
+/* Nutzen: weiße App-Karten auf der Fläche */
+html .ff .ff-nutzen-bild { height: 208px; padding: var(--ff-a-4); background: var(--app-flaeche); display: grid; align-items: stretch; }
+.ff-nk-plan { position: relative; border-radius: 3px; overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--app-linie); }
+html .ff .ff-nutzen-bild { grid-template-rows: 1fr; }
+html .ff .ff-nk-plan { height: 100%; min-height: 160px; }
+
+/* ===== Runde 28 (1.12.): Bausteine aus komponenten/ui (ui.css); hier nur noch Anordnung und Schriftgröße je Rahmen =====
+ * Die Bausteine messen in em: Panels in Szenen erben die cqi-Schrift ihres Rahmens, auf der Seite die Kleinschrift. */
+.ff-ausw > .ui-panel, .ff-eb-kachel > .ui-panel, .ff-fkt > .ui-panel { overflow: hidden; }
+.ff-ausw { font-size: 1.6cqi; }
+.ff-ablauf-ebenen .ff-eb-kachel { font-size: 1.6cqi; grid-template-columns: 36% 1fr; }
+.ui-liste > .ui-gruppe { border-bottom: 0; padding-bottom: 0; margin-top: .5em; }
+.ui-mix { display: flex; gap: 1px; height: 1.5em; }
+.ui-mix span { flex-basis: 0; display: grid; place-items: center; border-radius: 1px; font-size: .8em; color: var(--ui-tinte); }
+.ff-vgl-marke { position: absolute; top: var(--ff-a-3); font-size: var(--ff-s-klein); }
+.ff-vgl-marke--links { left: var(--ff-a-3); } .ff-vgl-marke--rechts { right: var(--ff-a-3); }
+/* Nutzen: weiße App-Karten auf grauer Fläche, Schrift der Seite */
+.ff-nutzen-bild { font-size: var(--ff-s-klein); }
+.ff-nutzen-bild > .ui-panel { height: 100%; }
+.ff-nk-plan { display: grid; place-items: center; padding: var(--ff-a-2); }
+.ff-nk-plan .nh-planbild { width: 100%; height: 100%; }
+/* Grundstück: Flurstücke von oben */
+.ff-gs-karte { background: #EEF1EF; }
+.ff-gs-karte svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ff-gs-flur { fill: #fff; stroke: #B9C2BF; stroke-width: .5; transition: fill .4s var(--ff-aus), stroke .4s; }
+.ff-gs-flur.ist-wahl { fill: var(--app-petrol-hell); stroke: var(--app-petrol); stroke-width: .8; }
+.ff-gs-grenze { fill: none; stroke: var(--app-tinte); stroke-width: 1.2; }
+/* Erreichbarkeit als oberste Kartenschicht */
+.ff-eb-iso { fill: var(--app-petrol); stroke: var(--app-petrol); stroke-width: .8; }
+.ff-eb-iso--1 { fill-opacity: .08; } .ff-eb-iso--2 { fill-opacity: .12; } .ff-eb-iso--3 { fill-opacity: .18; }
+.ff-eb-ziel { stroke: #fff; stroke-width: .6; }
+.ff-eb-ziel--0 { fill: #3E7C80; } .ff-eb-ziel--1 { fill: #C98A3D; } .ff-eb-ziel--2 { fill: #6E9A5B; } .ff-eb-ziel--3 { fill: #5A6FB0; } .ff-eb-ziel--4 { fill: #A9657F; }
+
+/* So funktioniert's: fünf Zeilen, Bild breit auf farbiger Fläche, Text daneben, Seiten im Wechsel */
+.ff-schritte { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ff-a-9); }
+.ff-schritt { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--ff-a-8); align-items: center; }
+.ff-schritt--rechts { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
+.ff-schritt--rechts .ff-schritt-text { order: 2; }
+.ff-schritt-text { display: grid; gap: var(--ff-a-3); max-width: 34ch; }
+html .ff .ff-schritt-text h3:not(#_) { margin: 0; font-size: var(--ff-s-zahl); line-height: var(--ff-z-h3); font-family: var(--ff-sans); font-weight: 500; letter-spacing: -.01em; }
+html .ff .ff-schritt-text p:not(#_) { margin: 0; font-size: var(--ff-s-lead); line-height: var(--ff-z-text); color: var(--ff-grau); }
+html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-7); }
+.ff-schritt-bild .ff-app { width: 100%; }
+@media (max-width: 900px) {
+  .ff-schritte { gap: var(--ff-a-8); }
+  .ff-schritt, .ff-schritt--rechts { grid-template-columns: 1fr; gap: var(--ff-a-4); }
+  .ff-schritt--rechts .ff-schritt-text { order: 0; }
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-4); }
+}
+/* Parken: Panel breiter, damit „Umlaufend“ und „Doppelreihen“ ganz stehen */
+html .ff .ff-fkt--rechts { grid-template-columns: 1fr 54%; }
+.ff-fkt--rechts .ui-segment, .ff-fkt--rechts .ui-wahl { font-size: .78em; }
+
+/* ===== Runde 29 (1.12.): Nutzen – drei gleiche Zellen zwischen Haarlinien (Muster mora.com) =====
+ * Jede Spalte gleich eingerückt, damit die Rahmenlinien frei bleiben; Karte und Titel stehen bündig auf derselben Kante. */
+html .ff .ff-nutzen-spalten > li:not(#_) { padding: 0 var(--ff-a-5); }
+html .ff .ff-nutzen-bild:not(#_) { height: 200px; padding: 0; margin-bottom: var(--ff-a-4); background: none; }
+html .ff .ff-nutzen-bild > :is(.ui-panel, .ff-nk-plan) { height: 100%; min-height: 0; box-sizing: border-box; }
+html .ff .ff-nutzen-spalten h3:not(#_) { margin: 0; }
+@media (max-width: 1100px) {
+  html .ff .ff-nutzen-spalten > li:not(#_) { padding: var(--ff-a-5) var(--ff-a-4) 0; }
+  html .ff .ff-nutzen-spalten > li:first-child:not(#_) { padding-top: 0; }
+}
+
+/* ===== Runde 30 (2.12.): Leiste auf base-ui (Navigation Menu) =====
+ * Muster amplemarket.com wie bisher: das Feld wandert mit dem Reiter (Positioner: top/left), passt Breite und Höhe an
+ * (Popup: --popup-width/--popup-height), der Inhalt gleitet in Richtung des Wechsels (data-activation-direction). */
+.kf-leiste-liste { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--ff-a-1); }
+.kf-reiter { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ff-a-2); height: 36px; padding: 0 var(--ff-a-3); border-radius: var(--ff-r); font-size: 15px; cursor: pointer; transition: background-color .16s; }
+.kf-reiter:hover, .kf-reiter[data-popup-open] { background: rgba(19, 25, 25, .06); }
+.kf--dunkel .kf-reiter:hover, .kf--dunkel .kf-reiter[data-popup-open] { background: rgba(255, 255, 255, .12); }
+.kf-reiter:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.kf-reiter-pfeil { display: inline-flex; transition: transform .2s var(--ff-aus); }
+.kf-reiter-pfeil svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.kf-reiter-pfeil[data-popup-open] { transform: rotate(180deg); }
+.kf-positioner { z-index: 60; --kf-dauer: .35s; --kf-kurve: cubic-bezier(.22, 1, .36, 1); transition: top var(--kf-dauer) var(--kf-kurve), left var(--kf-dauer) var(--kf-kurve); }
+.kf-positioner[data-instant] { transition: none; }
+html .kf-panel { position: relative; top: auto; box-sizing: border-box; width: var(--popup-width); height: var(--popup-height); padding: 0; border-radius: var(--ff-r-flaeche); transform-origin: var(--transform-origin);
+  transition: opacity var(--kf-dauer) var(--kf-kurve), transform var(--kf-dauer) var(--kf-kurve), width var(--kf-dauer) var(--kf-kurve), height var(--kf-dauer) var(--kf-kurve); }
+html .kf-panel:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translateY(-6px) scale(.98); }
+html .kf-panel[data-ending-style] { transition-duration: .14s; }
+.kf-viewport { position: relative; overflow: hidden; width: 100%; height: 100%; }
+.kf-inhalt { box-sizing: border-box; width: max-content; padding: var(--ff-a-2); transition: opacity calc(var(--kf-dauer) * .5) ease, transform var(--kf-dauer) var(--kf-kurve); }
+.kf-inhalt:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+.kf-inhalt[data-starting-style][data-activation-direction="right"], .kf-inhalt[data-ending-style][data-activation-direction="left"] { transform: translateX(28px); }
+.kf-inhalt[data-starting-style][data-activation-direction="left"], .kf-inhalt[data-ending-style][data-activation-direction="right"] { transform: translateX(-28px); }
+@media (prefers-reduced-motion: reduce) { .kf-positioner, html .kf-panel, .kf-inhalt, .kf-reiter-pfeil { transition: none; } }
+@media (max-width: 999px) { html .kf-leiste { display: none; } }
+
+/* ===== Runde 31 (2.12.): Handy-Menü auf base-ui (Dialog) =====
+ * Wie bisher: die Fläche öffnet sich von oben (clip-path), der Inhalt blendet etwas später ein; Schließen geht schneller.
+ * base-ui setzt data-starting-style/data-ending-style und wartet das Ende des Übergangs ab, bevor es die Fläche entfernt. */
+.kf-flaeche { outline: none; clip-path: inset(0% 0% 0% 0%); transition: clip-path .45s cubic-bezier(.77, 0, .175, 1); }
+.kf-flaeche:is([data-starting-style], [data-ending-style]) { clip-path: inset(0% 0% 100% 0%); }
+.kf-flaeche[data-ending-style] { transition-duration: .3s; }
+.kf-flaeche-innen { transition: opacity .3s ease .15s; }
+.kf-flaeche:is([data-starting-style], [data-ending-style]) .kf-flaeche-innen { opacity: 0; }
+.kf-flaeche[data-ending-style] .kf-flaeche-innen { transition: opacity .12s ease; }
+html .kf-unten { justify-content: space-between; align-items: center; gap: var(--ff-a-4); }
+.kf-schliessen { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; height: 36px; padding: 0 var(--ff-a-3); border-radius: var(--ff-r); font-size: var(--ff-s-meta); font-weight: 500; cursor: pointer; background: rgba(19, 25, 25, .06); transition: background-color .16s; }
+.kf-schliessen:hover { background: rgba(19, 25, 25, .1); }
+.kf-schliessen:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+[data-theme="dark"] .kf-schliessen { background: rgba(255, 255, 255, .1); }
+@media (prefers-reduced-motion: reduce) { .kf-flaeche, .kf-flaeche-innen { transition: none; } }
+/* Handy: Marke, „Menü“ und „Kostenlos testen“ passen nebeneinander (bei 375 px waren es 386 px auf 336 px) */
+@media (max-width: 599px) {
+  html .kf-innen .kf-marke { padding-right: 0; }
+  html .kf-innen .kf-menue { padding: 0 var(--ff-a-3); }
+  html .kf-innen .kf-start { margin-right: 0; padding: 0 var(--ff-a-3); font-size: 14px; white-space: nowrap; }
+}
+/* Menüfläche schmal: zwei Spalten unter 1000 px, eine unter 600 px (vorher immer vier, die Einträge liefen ineinander) */
+@media (max-width: 999px) { html .kf-flaeche-innen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ff-a-7) var(--ff-a-5); padding-top: 104px; } }
+@media (max-width: 599px) {
+  html .kf-flaeche-innen { grid-template-columns: 1fr; gap: var(--ff-a-6); padding: 96px var(--ff-a-5) var(--ff-a-6); }
+  html .kf-gruppe a { font-size: 20px; }
+  html .kf-gruppe ul { gap: var(--ff-a-2); }
+  /* offen: „Schließen“ ist länger als „Menü“, der Schriftzug weicht, das Zeichen bleibt */
+  html .kf--offen .kf-wort { display: none; }
+  html .kf-menue { flex-shrink: 0; }
+}
+/* offen und gescrollt: die Einträge laufen nicht unter den Kopf, er bekommt den Grund der Menüfläche */
+@media (max-width: 999px) {
+  html .kf.kf--offen { background: #EEF2F0 !important; }
+  html[data-theme="dark"] .kf.kf--offen { background: #151A1B !important; }
+}

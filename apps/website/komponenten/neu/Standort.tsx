@@ -55,7 +55,7 @@ export function Erreichbarkeit({ q }: { q: number }) {
         <KartenGrund vx={vx} vy={vy} w={w} h={h} k={k} />
         {[...ringe].reverse().map((r) => (
           <g key={r.min}>
-            <path d={r.d} fill={MARKE.reachFill} fillOpacity={0.07 * sanft(r.zug)} />
+            <path d={r.d} fill={MARKE.reachFill} fillOpacity={0.13 * sanft(r.zug)} />
             <path d={r.d} fill="none" stroke={MARKE.reachLine} strokeWidth={5 * k} strokeLinejoin="round" pathLength={1} strokeDasharray="1" strokeDashoffset={1 - r.zug} />
           </g>
         ))}
@@ -63,7 +63,7 @@ export function Erreichbarkeit({ q }: { q: number }) {
           const t = ab(ringe[band].punkte, (i % 23) / 40, 0.4);
           return t > 0 ? <circle key={i} cx={x} cy={y} r={8 * k * sanft(t)} fill={GRUPPE[g] ?? '#777'} /> : null;
         })}
-        <path d={D.grundstueck} fill={MARKE.siteSelect} stroke="#24589F" strokeWidth={2 * k} />
+        <path d={D.grundstueck} fill={MARKE.reachLine} stroke={MARKE.reachLine} strokeWidth={2 * k} />
       </svg>
       {ringe.map((r) => r.zug > 0.85 && <span key={r.min} className="st-ring-text" style={{ ...pos(r.oben[0], r.oben[1]), opacity: ab(r.zug, 0.85, 0.15) }}>{r.min} min</span>)}
       <div className="st-zahlen">

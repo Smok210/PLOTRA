@@ -210,11 +210,6 @@ export function Mappe() {
 
 /* ---------- Abschluss: der KI-Assistent als Einstieg ---------- */
 
-// Beispielanfragen aus der App (Assistent, Vorschläge je Modus)
-const ANFRAGEN = {
-  de: ['Wie viel Wohnfläche passt auf das Grundstück?', 'Sind die Abstandsflächen eingehalten?', 'Soll ich eine Variante mit mehr Zweizimmerwohnungen rechnen?', 'Erkläre BGF und Nutzungsfläche nach DIN 277'],
-  en: ['How much living area fits on the plot?', 'Are the setback areas met?', 'Should I calculate a scenario with more two-room units?', 'Explain GFA and usable floor area under DIN 277'],
-};
 const BEISPIELE_ALLE = {
   de: ['Leipziger Straße 1, Dresden: rund 100 Wohnungen, Gewerbe im Erdgeschoss …', 'Rechne mir eine Variante mit Punkthäusern und GFZ 2,0 …', 'Wie viele Stellplätze braucht das Projekt?'],
   en: ['Leipziger Straße 1, Dresden: around 100 units, commercial on the ground floor …', 'Calculate a scenario with point houses and FAR 2.0 …', 'How many parking spots does the project need?'],
@@ -241,7 +236,6 @@ function useTipper(an: boolean) {
 
 export function Abschluss({ oben }: { oben?: React.ReactNode } = {}) {
   const t = useT();
-  const lang = useSprache();
   const KENNZAHLEN = useKennzahlen();
   const ref = useRef<HTMLElement>(null);
   const [sichtbar, setSichtbar] = useState(false);
@@ -272,10 +266,6 @@ export function Abschluss({ oben }: { oben?: React.ReactNode } = {}) {
             <button type="submit">{t('Kostenlos starten', 'Start for free')}<PfeilRechts className="size-4" /></button>
           </div>
         </form>
-        <ul className="ki-anfragen" aria-label={t('Beispielanfragen', 'Example requests')}>
-          {ANFRAGEN[lang].map((a) => <li key={a}><button type="button" onClick={() => setWert(a)}>{a}</button></li>)}
-        </ul>
-        <p className="ki-fuss">{t('Tarif Free: ein Projekt, 50 Credits im Monat.', 'Free plan: one project, 50 credits per month.')} <a href={lang === 'en' ? '/en/pricing/' : '/preise/'}>{t('Alle Tarife', 'All plans')}</a></p>
       </div>
     </section>
   );
