@@ -13,6 +13,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
+import { buildingDetailOf } from '../types';
 import { scenarioTrees, type PlacedTree } from '../workspace/vegetation';
 import { outdoorPlans, type OutdoorPoly } from '../workspace/outdoor';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
@@ -3207,8 +3208,10 @@ export class SceneView {
     const facade = this.hasVisibleFacade(grp);
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
-    const wall = SceneView.lambert(planWall());
-    const roof = SceneView.lambert(planRoof());
+    // einfaches Gebäude (Nutzer 01.12.2026): in jeder Modellart weiß
+    const white = !!grp.userData.plainWhite;
+    const wall = SceneView.lambert(white ? '#FFFFFF' : planWall());
+    const roof = SceneView.lambert(white ? '#FFFFFF' : planRoof());
     const core = SceneView.coreMaterial();
     grp.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -3357,6 +3360,11 @@ export class SceneView {
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
+    // einfaches Gebäude (Nutzer 01.12.2026): weißer Baukörper auch in der Karte (dort sonst Ahorn), Wohnungsteilung als feine Linie
+    const plainWhite = buildingDetailOf(b) === 'einfach';
+    grp.userData.plainWhite = plainWhite;
+    const planWall = () => (plainWhite ? '#FFFFFF' : sceneTheme.planWall);
+    const planRoof = () => (plainWhite ? '#FFFFFF' : sceneTheme.planRoof);
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
     // Einfärbungen (Wohnungsgrößen, Nutzung): Flächen ungeschattet im exakten Tokenwert – Oberseite = Seite (Nutzer 25.11.)
     const tinted = colorBy === 'unit' || colorBy === 'function' || colorBy === 'unitSun';

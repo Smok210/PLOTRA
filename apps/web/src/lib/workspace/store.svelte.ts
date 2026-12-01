@@ -35,7 +35,8 @@ import type {
   ComputeResult,
   GenTrace,
   GenTraceEntry,
-  GenRequest
+  GenRequest,
+  BuildingDetail
 } from '../types';
 import { computeApi, evaluationApi, projectApi, type ContextSolidJson, type SetbackCheckJson } from '../api/endpoints';
 import { fetchMapboxRoads, normalizeContextBuildings, normalizeContextTrees } from '../scene/contextData';
@@ -263,6 +264,31 @@ export class WorkspaceStore {
     const at = ring.length ? centroid(ring) : zone.transformation.position;
     const id = pref === 'site' ? (suggestStyles(siteFacts(at, this.contextSolids(), detailedPlans.law?.land ?? null))[0]?.id ?? 'render') : pref;
     return designOfStyle(id) as Record<string, unknown>;
+  }
+  /**
+   * Darstellung neu gezeichneter Gebäude (Nutzer 01.12.2026): „einfach“ = weißer Baukörper ohne Fassade, Wohnungsteilung als feine
+   * Linie (wie Hektar); „detailliert“ = mit Fassade und Material. Gemerkt je Browser; je Gebäude in `properties.darstellung`.
+   */
+  drawDetail = $state<BuildingDetail>(storage.get<BuildingDetail>('drawDetail', 'einfach'));
+  setDrawDetail(v: BuildingDetail) {
+    this.drawDetail = v;
+    storage.set('drawDetail', v);
+  }
+  /** Gestaltung für ein neues detailliertes Gebäude: die der übrigen gestalteten Gebäude, sonst der Stil passend zum Ort */
+  designForNewBuilding(at: Point2): Record<string, unknown> {
+    const other = this.objects.find((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign);
+    if (other) return structuredClone($state.snapshot((other.properties as Record<string, unknown>).facadeDesign)) as Record<string, unknown>;
+    const pref = this.facadeOnGenerate;
+    const id = pref === 'none' || pref === 'site' ? (suggestStyles(siteFacts(at, this.contextSolids(), detailedPlans.law?.land ?? null))[0]?.id ?? 'render') : pref;
+    return designOfStyle(id) as Record<string, unknown>;
+  }
+  /** Darstellung eines Gebäudes umschalten; „detailliert“ bringt eine Gestaltung mit und schaltet die Fassade sichtbar */
+  setBuildingDetail(id: string, v: BuildingDetail) {
+    const o = this.objects.find((x) => x.id === id);
+    if (!o || o.type !== 'building') return;
+    const design = v === 'detailliert' && !(o.properties as Record<string, unknown>).facadeDesign ? this.designForNewBuilding(o.transformation.position) : null;
+    this.update(id, (b) => ({ ...b, properties: { ...b.properties, darstellung: v, ...(design ? { facadeDesign: design } : {}) } }) as PlotraObject);
+    if (v === 'detailliert' && !this.showFacade) this.setShowFacade(true);
   }
   /** Fassade gestalten (Fenstersymbole, Dok. 76): Editor über der Szene offen */
   facadeEditorOpen = $state(false);

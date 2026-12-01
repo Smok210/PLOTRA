@@ -3,6 +3,8 @@
   // Keine Text-Menüs mehr: jede Zonenart ist ein eigenes Werkzeug. Tooltip = Name + Taste.
   // Verschieben/Drehen/Löschen stehen seit Dok. 74 Stufe 2 im Kopf der Eigenschaften (SelectionActions); Messen hier.
   import IconButton from '../components/ui/IconButton.svelte';
+  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
+  import type { BuildingDetail } from '../lib/types';
   import { getWorkspace } from '../lib/workspace/context';
   import { ZONE_LABEL } from '../lib/workspace/factory';
   import { isVegetationTool, type VegetationTool, type ZoneTool } from '../lib/workspace/store.svelte';
@@ -93,6 +95,14 @@
     <div class="group sub hk-float" role="toolbar" aria-label={t('Building footprint mode')}>
       <IconButton shape="square" size="small" icon="polyline" label={t('Line')} description="L" placement="top" selected={ws.buildingMode === 'polyline'} pressed={ws.buildingMode === 'polyline'} onclick={() => ws.setBuildingMode('polyline')} />
       <IconButton shape="square" size="small" icon="polygon" label={t('Freeform polygon')} description="P" placement="top" selected={ws.buildingMode === 'polygon'} pressed={ws.buildingMode === 'polygon'} onclick={() => ws.setBuildingMode('polygon')} />
+      <span class="sep" aria-hidden="true"></span>
+      <!-- Darstellung des neuen Gebäudes (Nutzer 01.12.2026): einfach = weiß mit Wohnungsteilung, detailliert = Fassade und Material -->
+      <SegmentedControl
+        value={ws.drawDetail}
+        label={t('New building')}
+        options={[{ value: 'einfach', label: t('Simple') }, { value: 'detailliert', label: t('Detailed') }] as { value: BuildingDetail; label: string }[]}
+        onchange={(v) => ws.setDrawDetail(v)}
+      />
     </div>
   {/if}
   {#if vegActive}

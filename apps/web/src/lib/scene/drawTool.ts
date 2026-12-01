@@ -79,7 +79,8 @@ export class DrawTool {
   /** exact 90° at the last vertex → right-angle marker (tolerance 0.001°) */
   rightAngle = false;
   /** optional provider of object corners/edges to snap to */
-  getSnapGeometry?: () => SnapGeometry;
+  /** `near`: Zeigerposition im Gelände – Quellen mit sehr vielen Punkten (importierte Pläne) liefern nur die Umgebung */
+  getSnapGeometry?: (near?: Point2) => SnapGeometry;
   /** Vorschau der gezeichneten Punkte samt Zeiger (Vegetation: Bäume erscheinen schon beim Zeichnen); [] = keine */
   onPreview?: (pts: Point2[]) => void;
   /** called when ←/↑/→ change the alignment, so the choice outside the tool follows */
@@ -211,10 +212,16 @@ export class DrawTool {
     if ((this.closedShape || lineRing) && first && n >= MIN_POLYGON_POINTS) offer({ p: { ...first }, d: px(first), rank: 2, id: 'closing' });
     const minPts = this.closedShape ? MIN_POLYGON_POINTS : 2;
     if (last && n >= minPts) offer({ p: { ...last }, d: px(last), rank: 2, id: 'finishing' });
-    const geo = this.getSnapGeometry?.();
+    const geo = this.getSnapGeometry?.(raw);
     if (geo) {
-      for (const q of geo.points) offer({ p: q, d: px(q), rank: 1, id: 'point' });
+      // Vorfilter in Metern (importierte Pläne bringen zehntausende Punkte): nur Kandidaten in der Nähe auf den Bildschirm rechnen
+      const r0 = this.view.toScreen(raw);
+      const pxPerM = Math.min(Math.hypot(this.view.toScreen({ x: raw.x + 1, y: raw.y }).x - r0.x, this.view.toScreen({ x: raw.x + 1, y: raw.y }).y - r0.y), Math.hypot(this.view.toScreen({ x: raw.x, y: raw.y + 1 }).x - r0.x, this.view.toScreen({ x: raw.x, y: raw.y + 1 }).y - r0.y));
+      const reach = pxPerM > 1e-6 ? (SNAP_PX * 4) / pxPerM : Infinity;
+      const far = (q: Point2) => Math.abs(q.x - raw.x) > reach || Math.abs(q.y - raw.y) > reach;
+      for (const q of geo.points) if (!far(q)) offer({ p: q, d: px(q), rank: 1, id: 'point' });
       for (const [a2, b2] of geo.segments) {
+        if ((a2.x < raw.x - reach && b2.x < raw.x - reach) || (a2.x > raw.x + reach && b2.x > raw.x + reach) || (a2.y < raw.y - reach && b2.y < raw.y - reach) || (a2.y > raw.y + reach && b2.y > raw.y + reach)) continue;
         const dx = b2.x - a2.x;
         const dy = b2.y - a2.y;
         const l2 = dx * dx + dy * dy;

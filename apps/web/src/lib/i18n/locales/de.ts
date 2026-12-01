@@ -5063,6 +5063,12 @@ const dict: Record<string, string> = {
   "The buildings were joined into a building complex.": "Die Gebäude wurden zu einem Gebäudeverbund verbunden.",
   "The buildings were joined into one.": "Die Gebäude wurden zu einem verbunden.",
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Diese Gebäude würden einen Hof umschließen, der sich aus ihren Umrissen nicht bilden lässt; sie bleiben getrennt.",
-  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Diese Gebäude treffen in zu spitzem Winkel aufeinander; sie bleiben getrennt."
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Diese Gebäude treffen in zu spitzem Winkel aufeinander; sie bleiben getrennt.",
+  "New building": "Neues Gebäude",
+  "Detailed": "Detailliert",
+  "Hide facade": "Fassade ausblenden",
+  "Show facade": "Fassade einblenden",
+  "Windows, materials and roofs of the detailed buildings; simple buildings stay white.": "Fenster, Material und Dächer der detaillierten Gebäude; einfache Gebäude bleiben weiß.",
+  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Einfach: weißer Baukörper mit der Wohnungsteilung als feiner Linie. Detailliert: Fassade mit Fenstern und Material; sichtbar, solange die Fassade eingeschaltet ist."
 };
 export default dict;

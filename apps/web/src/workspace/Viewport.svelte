@@ -13,6 +13,7 @@
   import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
+  import { buildingDetailOf } from '../lib/types';
   import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
   import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
@@ -61,7 +62,7 @@
   import MeasureOverlay from './MeasureOverlay.svelte';
   import PlanScaleOverlay from './PlanScaleOverlay.svelte';
   import { planFitter } from '../lib/workspace/planFit.svelte';
-  import { closedPathAt, isCadOverlay } from '../lib/cad/cadOverlay';
+  import { cadWorldPaths, closedPathAt, isCadOverlay, type CadOverlayObject } from '../lib/cad/cadOverlay';
   import { cadTools } from '../lib/cad/cadTools.svelte';
   import PlanBriefCard from './PlanBriefCard.svelte';
   import { planBrief } from '../lib/workspace/planBrief.svelte';
@@ -591,7 +592,8 @@
       const d = o.detailing;
       const plans = d.type === 'detailed' ? effectivePlans(o) : [];
       if (plans.length) withPlans++;
-      if (!on) continue;
+      // einfaches Gebäude (Nutzer 01.12.2026): nie mit Fassade – weißer Baukörper, Wohnungsteilung als feine Linie bleibt sichtbar
+      if (!on || buildingDetailOf(o) === 'einfach') continue;
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
       const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
@@ -846,7 +848,7 @@
       (m) => ws.setBuildingMode(m)
     );
     // snap to corners/edges of existing objects and visible context buildings (snapping service)
-    draw.getSnapGeometry = () => snapGeometry();
+    draw.getSnapGeometry = (near) => snapGeometry(undefined, near);
     if (tool === 'zone' && (zone === 'park' || zone === 'tree-row' || zone === 'tree')) draw.onPreview = (pts) => view?.setVegetationPreview(vegetationPreview(zone, pts));
     draw.alignment = untrack(() => ws.drawAlignment);
     draw.onAlignmentChange = (a) => ws.setDrawAlignment(a);
@@ -923,7 +925,54 @@
     view.setParcels(parcels.length ? { parcels, selectedIds, hoverId } : null);
   });
 
-  function snapGeometry(exclude?: string | string[]) {
+  /*
+   * Fangen an importierten Plänen (Nutzer 01.12.2026): Eckpunkte und Linien der platzierten PDF-Pläne (Vektordaten vom Server,
+   * /reference/:id/plan-info) und der CAD-Zeichnungen. Je Plan einmal ins Gelände gerechnet und gemerkt (Schlüssel: Lage der Ecken
+   * bzw. Zeichnung); beim Zeichnen nur die Punkte im Umkreis des Zeigers, weil ein Plan zehntausende Punkte bringen kann.
+   */
+  const PLAN_SNAP_REACH = 40;
+  const planSnapCache = new Map<string, { key: string; points: Point2[]; segments: [Point2, Point2][] }>();
+  function planSnapOf(o: ImageOverlayObject | CadOverlayObject): { points: Point2[]; segments: [Point2, Point2][] } | null {
+    if (isCadOverlay(o)) {
+      const key = JSON.stringify(o.transformation) + '|' + JSON.stringify(o.properties.cad.layers.map((l) => l.v)) + '|' + o.properties.cad.paths.length + '|' + JSON.stringify((o.properties.cad as { scale?: unknown }).scale ?? null);
+      const hit = planSnapCache.get(o.id);
+      if (hit?.key === key) return hit;
+      const points: Point2[] = [];
+      const segments: [Point2, Point2][] = [];
+      for (const q of cadWorldPaths(o)) {
+        q.pts.forEach((p, i) => {
+          points.push(p);
+          const nx = q.pts[i + 1] ?? (q.closed ? q.pts[0] : undefined);
+          if (nx) segments.push([p, nx]);
+        });
+      }
+      const v = { key, points, segments };
+      planSnapCache.set(o.id, v);
+      return v;
+    }
+    if (!(o.id in planFitter.info)) {
+      void untrack(() => planFitter.loadInfo(o.id));
+      return null;
+    }
+    const info = planFitter.info[o.id];
+    if (!info || (!info.snap?.length && !info.lines?.length)) return null;
+    const [nw, ne, , sw] = overlayCorners(o);
+    const key = [nw, ne, sw].map((p) => p.x.toFixed(3) + ',' + p.y.toFixed(3)).join(';') + '|' + info.snap.length + '|' + (info.lines?.length ?? 0);
+    const hit = planSnapCache.get(o.id);
+    if (hit?.key === key) return hit;
+    const w = (u: number, v: number): Point2 => ({ x: nw.x + u * (ne.x - nw.x) + v * (sw.x - nw.x), y: nw.y + u * (ne.y - nw.y) + v * (sw.y - nw.y) });
+    const points: Point2[] = [];
+    for (let k = 0; k + 1 < info.snap.length; k += 2) points.push(w(info.snap[k], info.snap[k + 1]));
+    const segments: [Point2, Point2][] = [];
+    for (const l of info.lines ?? []) {
+      for (let k = 0; k + 3 < l.length; k += 2) segments.push([w(l[k], l[k + 1]), w(l[k + 2], l[k + 3])]);
+    }
+    const v = { key, points, segments };
+    planSnapCache.set(o.id, v);
+    return v;
+  }
+
+  function snapGeometry(exclude?: string | string[], near?: Point2) {
     const skip = new Set(exclude === undefined ? [] : Array.isArray(exclude) ? exclude : [exclude]);
     const points: Point2[] = [];
     const segments: [Point2, Point2][] = [];
@@ -938,6 +987,23 @@
       if (skip.has(o.id) || o.properties?.isVisible === false || !('footprint' in o) || !o.footprint) continue;
       if (o.type !== 'building' && o.type !== 'zone' && o.type !== 'parking' && o.type !== 'park') continue;
       addRing(transformPoints(footprintPolygon(o.footprint), o.transformation));
+    }
+    // importierte Pläne (PDF, CAD): nur in der Nähe des Zeigers
+    if (near) {
+      const r = PLAN_SNAP_REACH;
+      const inReach = (p: Point2) => Math.abs(p.x - near.x) <= r && Math.abs(p.y - near.y) <= r;
+      for (const o of ws.objects) {
+        if (skip.has(o.id) || o.properties?.isVisible === false || !(isImageOverlay(o) || isCadOverlay(o))) continue;
+        const g = planSnapOf(o as ImageOverlayObject | CadOverlayObject);
+        if (!g) continue;
+        for (const p of g.points) if (inReach(p)) points.push(p);
+        // Linie über den Umkreis hinweg (lange Wand): Rechteck der Linie schneidet das Fangquadrat
+        for (const sg of g.segments) {
+          const [a, b] = sg;
+          if (Math.max(a.x, b.x) < near.x - r || Math.min(a.x, b.x) > near.x + r || Math.max(a.y, b.y) < near.y - r || Math.min(a.y, b.y) > near.y + r) continue;
+          segments.push(sg);
+        }
+      }
     }
     // building lines: facades (≥ 6 m) of the visible surrounding buildings
     const alignLines: [Point2, Point2][] = [];
@@ -985,6 +1051,12 @@
       }
     }
     const obj = createFromDraw(r, ws.zoneTool, ws.objects, ws.vegetationDefaults);
+    // Darstellung aus der Unterleiste (Nutzer 01.12.2026): einfach = weiß mit Wohnungsteilung, detailliert = Fassade und Material
+    if (obj.type === 'building') {
+      const detail = ws.drawDetail;
+      obj.properties = { ...obj.properties, darstellung: detail, ...(detail === 'detailliert' ? { facadeDesign: ws.designForNewBuilding(obj.transformation.position) } : {}) };
+      if (detail === 'detailliert' && !ws.showFacade) ws.setShowFacade(true);
+    }
     ws.add([obj]);
     // Einzelbäume: das Werkzeug bleibt aktiv, jeder Klick setzt einen weiteren Baum (Esc beendet)
     if (r.kind === 'point') return;
@@ -1262,7 +1334,7 @@
         return Math.hypot(s2.x - e.clientX, s2.y - e.clientY);
       };
       // Alt held: free placement without snapping
-      const s = e.altKey ? { p: raw, kind: null, guides: [] } : snapDraggedCorner(raw, px, snapGeometry(o.id), neighbours, base[i]);
+      const s = e.altKey ? { p: raw, kind: null, guides: [] } : snapDraggedCorner(raw, px, snapGeometry(o.id, raw), neighbours, base[i]);
       const p = s.p;
       handleDrag.vertex = p;
       const snapFb = { p, snapped: s.kind !== null, guides: s.guides };
@@ -1489,7 +1561,7 @@
       const s2 = view!.toScreen(q);
       return Math.hypot(s2.x - e.clientX, s2.y - e.clientY);
     };
-    const s = snapDraggedCorner(raw, px, snapGeometry(exclude), []);
+    const s = snapDraggedCorner(raw, px, snapGeometry(exclude, raw), []);
     return { p: s.p, snapped: s.kind !== null, guides: s.guides };
   }
   const angleTo = (c: Point2, p: Point2) => Math.atan2(p.y - c.y, p.x - c.x);

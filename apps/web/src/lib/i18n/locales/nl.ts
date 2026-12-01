@@ -5063,6 +5063,12 @@ const dict: Record<string, string> = {
   "The buildings were joined into a building complex.": "De gebouwen zijn tot een gebouwcomplex verbonden.",
   "The buildings were joined into one.": "De gebouwen zijn tot één verbonden.",
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Deze gebouwen zouden een binnenplaats insluiten die uit hun omtrekken niet te vormen is; ze blijven gescheiden.",
-  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Deze gebouwen raken elkaar onder een te scherpe hoek; ze blijven gescheiden."
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Deze gebouwen raken elkaar onder een te scherpe hoek; ze blijven gescheiden.",
+  "New building": "Nieuw gebouw",
+  "Detailed": "Gedetailleerd",
+  "Hide facade": "Gevel verbergen",
+  "Show facade": "Gevel tonen",
+  "Windows, materials and roofs of the detailed buildings; simple buildings stay white.": "Ramen, materialen en daken van de gedetailleerde gebouwen; eenvoudige gebouwen blijven wit.",
+  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Eenvoudig: wit volume met de woningindeling als fijne lijn. Gedetailleerd: gevel met ramen en materiaal; zichtbaar zolang de gevel is ingeschakeld."
 };
 export default dict;

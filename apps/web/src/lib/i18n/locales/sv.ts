@@ -5063,6 +5063,12 @@ const dict: Record<string, string> = {
   "The buildings were joined into a building complex.": "Byggnaderna förenades till ett byggnadskomplex.",
   "The buildings were joined into one.": "Byggnaderna förenades till en.",
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Byggnaderna skulle omsluta en gård som inte kan bildas av deras konturer; de förblir åtskilda.",
-  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Byggnaderna möts i för spetsig vinkel för att förenas; de förblir åtskilda."
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Byggnaderna möts i för spetsig vinkel för att förenas; de förblir åtskilda.",
+  "New building": "Ny byggnad",
+  "Detailed": "Detaljerad",
+  "Hide facade": "Dölj fasad",
+  "Show facade": "Visa fasad",
+  "Windows, materials and roofs of the detailed buildings; simple buildings stay white.": "Fönster, material och tak på de detaljerade byggnaderna; enkla byggnader förblir vita.",
+  "Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.": "Enkel: vit volym med lägenhetsindelningen som tunn linje. Detaljerad: fasad med fönster och material; syns så länge fasaden är påslagen."
 };
 export default dict;
