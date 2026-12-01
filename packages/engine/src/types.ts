@@ -253,6 +253,8 @@ export interface ParkingProperties extends ObjectBaseProperties {
   typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
   /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
   requiredSpots?: number;
+  /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen, Gebäude/Stellplätze/Bäume halten die Fläche frei */
+  drawn?: boolean;
   /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */
   demand?: import('./parkingDemand.js').ParkingDemand;
   /** Underground garage planned by the generator (object-relative coordinates) */
@@ -401,6 +403,8 @@ export interface GenerateOnParcelInputs {
   /** Abstandsflächen (MBO/SächsBO § 6) – enabled by default, see abstand.ts */
   /** intern: Straßenkanten der Zone (aus streetHalfWidths) – Zufahrt der Tiefgarage nur von dort */
   accessStreets?: { a: Point2; b: Point2; half: number }[];
+  /** intern: gezeichnete Parkplätze in der Zone (Zonenkoordinaten) – werden freigehalten, nicht überbaut */
+  reservedAreas?: Point2[][];
   setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean; boundaryBuilding?: boolean };
   /** Take up the building lines (Fluchten) of the neighbours along the streets (default on) */
   alignToContext?: boolean;

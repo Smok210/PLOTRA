@@ -324,7 +324,7 @@
 
   function clearZone() {
     const keep = ws.objects.filter((o) => {
-      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked || (o.type === 'tree' && o.properties.planted)) return true;
+      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked || (o.type === 'tree' && o.properties.planted) || (o.type === 'parking' && o.properties.drawn)) return true;
       const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
       return !pointInPolygon(c, zonePoly);
     });

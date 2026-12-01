@@ -193,6 +193,8 @@ export interface ParkingObject {
     typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel' | null;
     /** required spots of the zone (units × parking ratio) on the zone's first generated parking */
     requiredSpots?: number;
+    /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen und wird freigehalten */
+    drawn?: boolean;
     /** Herleitung des Bedarfs nach Ortsrecht (Engine parkingDemand), wenn er aus einer Regel stammt */
     demand?: import('@plotra/engine/parkingDemand').ParkingDemand;
     /** underground garage planned by the generator (object-relative coordinates) */

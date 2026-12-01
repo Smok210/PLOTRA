@@ -1216,7 +1216,8 @@ function generateZoneCore(
   const areaObstacles = rules.enabled && existing.length ? setbackAreas(existing, rules).map((a) => a.polygon).filter(touches) : [];
   // Bestandsbäume (DIN 18920) als Hindernisse: Schutzkreis als 12-Eck
   const treeObstacles = trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) })));
-  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles, ...treeObstacles.filter((q) => insideOverlap(zone, q) > 0.5)];
+  const reserved = inputs.reservedAreas ?? [];
+  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles, ...treeObstacles.filter((q) => insideOverlap(zone, q) > 0.5), ...reserved];
   // the neighbours' areas are cut out of the zone: their edge then acts like a plot boundary, the usual inset by the own
   // setback depth keeps the areas apart, and the building shapes adapt to the remaining land (instead of dropping every
   // building that touches an area)
@@ -1685,6 +1686,7 @@ function generateZoneCore(
     partQuads: best.buildings.flatMap((b) => b.parts.map((p) => p.quad)),
     unitAreas: assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => u.area))),
     keepFree: treeObstacles,
+    standing: existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0),
   });
   // trees
   const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0);
@@ -1878,9 +1880,13 @@ function planZoneParking(c: {
   unitAreas: number[];
   /** Schutzbereiche von Bestandsbäumen (Zonenkoordinaten): keine Stellplätze, keine Tiefgarage darin */
   keepFree?: V[][];
+  /** stehen bleibende Bestandsgebäude (Zonenkoordinaten): oberirdische Stellplätze halten Abstand wie zu geplanten Gebäuden */
+  standing?: V[][];
 }): V[][] {
   const { zone: zone0, zoneArea, frame, toWorld, inputs, global, rules, rng, objects, messages } = c;
   const keepFree = c.keepFree ?? [];
+  // gezeichnete Parkplätze: keine weiteren Stellplätze darauf, keine Bäume (die Tiefgarage darf darunter liegen)
+  const reserved = inputs.reservedAreas ?? [];
   // Tiefgarage: Schutzbereiche am Rand werden aus der Garagenfläche geschnitten; liegt einer innen (ein Loch), bleibt die Fläche und es
   // gibt einen Hinweis (die Garage kennt nur Umrisse ohne Löcher)
   let zone = zone0;
@@ -1932,7 +1938,7 @@ function planZoneParking(c: {
       firstObj = false;
     };
     if (wantSurface) {
-      const sp = planSurfaceParking(zone0, c.partQuads, required, lp, 3, keepFree);
+      const sp = planSurfaceParking(zone0, c.partQuads, required, lp, 3, [...keepFree, ...reserved], c.standing ?? []);
       for (const poly of sp.polygons)
         push(poly, { type: 'ground-parking', name: 'Surface parking', areaPerParkingSpot: global.parkingConfig.parkingSizeGround, ...lp });
       provided += sp.spots;
@@ -1959,7 +1965,7 @@ function planZoneParking(c: {
       };
       if (garageJobSink) garageJobSink.push(job);
       else finishGarage(job, c.buildings, rng, objects, messages);
-      return blocked;
+      return [...blocked, ...reserved];
     }
     if (wantGarage && rootsInside > 0) messages.push({ message: `Parking: the underground garage may reach under the root zone of ${rootsInside} protected tree(s); please check.` });
     messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
@@ -1990,7 +1996,7 @@ function planZoneParking(c: {
     }
   }
 
-  return blocked;
+  return [...blocked, ...reserved];
 }
 
 /**
@@ -2297,6 +2303,7 @@ function solitaireZone(c: {
     partQuads: best.comp.bars,
     unitAreas,
     keepFree: c.trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) }))),
+    standing: c.existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(c.zone, q) > 0),
   });
   // Bäume auf der freien Fläche wie bei den übrigen Bauformen
   const parts = best.comp.bars.map((quad) => ({ quad, dir: { x: 1, y: 0 } }));
@@ -2407,6 +2414,11 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
   const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
   const localContext = (req.contextBuildings ?? []).map((c) => ({ id: c.id, polygon: c.polygon.map(toLocal), height: c.height }));
   const existing = contextSolids(localContext, [poly]);
+  // gezeichnete Parkplätze (Nutzer 01.12.2026): bleiben stehen und werden wie Hindernisse freigehalten
+  inputs.reservedAreas = (req.plotraObjects ?? [])
+    .filter((o): o is Parking => o.type === 'parking' && (o as Parking).properties?.drawn === true && o.properties?.isVisible !== false && (o as Parking).footprint?.type === 'polygon')
+    .map((o) => (o.footprint as { polygon: V[] }).polygon.map((p) => toLocal(add(o.transformation.position, rotate(p, o.transformation.rotation ?? 0)))))
+    .filter((q) => q.length >= 3 && insideOverlap(poly, q) > 0);
   // wider radius for building lines and heights along the streets
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);

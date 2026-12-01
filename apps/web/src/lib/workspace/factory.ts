@@ -98,7 +98,7 @@ export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: Plot
       type: 'parking',
       footprint,
       transformation,
-      properties: { ...props, type: 'ground-parking', name: nextName('Parking', existing, 'parking'), areaPerParkingSpot: 25 }
+      properties: { ...props, type: 'ground-parking', name: nextName('Parking', existing, 'parking'), areaPerParkingSpot: 25, drawn: true }
     };
     return p;
   }
