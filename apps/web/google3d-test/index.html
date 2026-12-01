@@ -1,0 +1,248 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Google 3D Maps – Test</title>
+  <!--
+    Testseite (nur im Vite-Dev-Server, nicht Teil des Builds): Läuft Google 3D Maps (Maps JavaScript API, Map3DElement)
+    mit unserem Schlüssel im EWR? Lassen sich eigene glTF-Modelle setzen und der Bestand per gmp-flattener entfernen?
+    Aufruf: npm run dev -w apps/web → http://localhost:5173/google3d-test/
+    Schlüssel: VITE_GOOGLE_MAPS_API_KEY aus .env.local im Repo-Root, sonst Eingabefeld (bleibt nur in diesem Browser).
+    Parameter: ?lat=..&lng=.. setzt den Startpunkt.
+  -->
+  <style>
+    :root { --bg: #f4f4f2; --fg: #1d1d1b; --mut: #6b6b66; --line: #d6d6d0; --ok: #2f7d4a; --err: #b3361f; --warn: #b26a00; }
+    @media (prefers-color-scheme: dark) { :root { --bg: #1b1c1e; --fg: #ececea; --mut: #a0a09a; --line: #3a3b3e; --ok: #6cc08a; --err: #f08a74; --warn: #f0b45a; } }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); font: 13px/1.4 system-ui, sans-serif; }
+    body { display: grid; grid-template-columns: 320px 1fr; }
+    aside { padding: 12px; overflow: auto; border-right: 1px solid var(--line); }
+    main { position: relative; min-height: 0; }
+    gmp-map-3d { position: absolute; inset: 0; }
+    h1 { font-size: 15px; margin: 0 0 8px; }
+    fieldset { border: 1px solid var(--line); border-radius: 6px; margin: 0 0 10px; padding: 8px; }
+    legend { color: var(--mut); padding: 0 4px; }
+    label { display: flex; align-items: center; gap: 6px; margin: 4px 0; }
+    label > span { width: 92px; color: var(--mut); flex: none; }
+    input[type=text], input[type=number], input[type=password], select { flex: 1; min-width: 0; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: inherit; }
+    button { padding: 4px 10px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: inherit; cursor: pointer; }
+    #log { font: 12px/1.45 ui-monospace, monospace; white-space: pre-wrap; margin: 0; }
+    .ok { color: var(--ok); } .err { color: var(--err); } .warn { color: var(--warn); }
+    .hint { color: var(--mut); font-size: 12px; margin: 4px 0; }
+    #nokey { position: absolute; inset: 0; display: grid; place-items: center; color: var(--mut); }
+    @media (max-width: 700px) { body { grid-template-columns: 1fr; grid-template-rows: auto 60vh; } aside { border-right: 0; border-bottom: 1px solid var(--line); } }
+  </style>
+</head>
+<body>
+  <aside>
+    <h1>Google 3D Maps – Test</h1>
+    <fieldset id="keybox" hidden>
+      <legend>Schlüssel</legend>
+      <label><span>API-Schlüssel</span><input id="key" type="password" autocomplete="off" /></label>
+      <button id="keygo">Laden</button>
+      <p class="hint">Kein VITE_GOOGLE_MAPS_API_KEY gefunden. Der Schlüssel bleibt nur in diesem Browser (localStorage).</p>
+    </fieldset>
+    <fieldset>
+      <legend>Ort</legend>
+      <label><span>Lat, Lng</span><input id="ll" type="text" placeholder="49.7377, 10.1625" /></label>
+      <button id="go">Hinfliegen</button>
+      <p class="hint">Klick in die Karte setzt das Modell an diese Stelle.</p>
+    </fieldset>
+    <fieldset>
+      <legend>Modell (glTF/GLB)</legend>
+      <label><span>Datei</span><input id="file" type="file" accept=".glb,.gltf" /></label>
+      <p class="hint">Standard: Testquader 12 × 15 m, 10 m hoch. Eigener Export aus PLOTRA: Export → glTF.</p>
+      <label><span>Anzeigen</span><input id="modelOn" type="checkbox" checked /></label>
+      <label><span>Heading °</span><input id="heading" type="number" value="0" step="5" /></label>
+      <label><span>Tilt °</span><input id="tilt" type="number" value="270" step="90" /></label>
+      <label><span>Roll °</span><input id="roll" type="number" value="0" step="90" /></label>
+      <label><span>Maßstab</span><input id="scale" type="number" value="1" step="0.1" /></label>
+      <p class="hint">Liegt das Modell auf der Seite, Tilt/Roll in 90°-Schritten ändern (Googles Beispiel nutzt Tilt 270, Roll 90).</p>
+    </fieldset>
+    <fieldset>
+      <legend>Bestand entfernen (gmp-flattener)</legend>
+      <label><span>Aktiv</span><input id="flatOn" type="checkbox" checked /></label>
+      <label><span>Rand m</span><input id="margin" type="number" value="3" step="1" min="0" /></label>
+    </fieldset>
+    <fieldset>
+      <legend>Darstellung</legend>
+      <label><span>Modus</span><select id="mode"><option>SATELLITE</option><option>HYBRID</option></select></label>
+    </fieldset>
+    <pre id="log"></pre>
+  </aside>
+  <main><div id="nokey">Karte wird geladen …</div></main>
+
+  <script type="module">
+    const logEl = document.getElementById('log');
+    const log = (msg, cls = '') => {
+      const line = document.createElement('div');
+      line.textContent = `${new Date().toLocaleTimeString()}  ${msg}`;
+      if (cls) line.className = cls;
+      logEl.prepend(line);
+      console.log('[google3d-test]', msg);
+    };
+    window.addEventListener('error', (e) => log(`Fehler: ${e.message}`, 'err'));
+    window.addEventListener('unhandledrejection', (e) => log(`Fehler: ${e.reason?.message ?? e.reason}`, 'err'));
+    // Google meldet Schlüssel-/Abrechnungsfehler nur über die Konsole und diesen Hook
+    window.gm_authFailure = () => log('Google: Authentifizierung fehlgeschlagen (Schlüssel, Referrer-Beschränkung oder API nicht freigegeben). Details in der Browser-Konsole.', 'err');
+    const origErr = console.error.bind(console);
+    console.error = (...a) => { const s = a.map(String).join(' '); if (/google|maps|3d/i.test(s)) log(`Konsole: ${s.slice(0, 300)}`, 'err'); origErr(...a); };
+
+    const $ = (id) => document.getElementById(id);
+    const qs = new URLSearchParams(location.search);
+    let pos = { lat: Number(qs.get('lat') ?? 49.7377), lng: Number(qs.get('lng') ?? 10.1625) };
+    $('ll').value = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+
+    let modelSrc = new URL('./box.glb', location.href).href;
+    let footprint = { w: 12, d: 15 };
+
+    // import.meta.env gibt es nur im Vite-Dev-Server; direkt geöffnet (file://, anderer Server) gilt das Eingabefeld
+    const envKey = (import.meta.env && import.meta.env.VITE_GOOGLE_MAPS_API_KEY) || '';
+    let storedKey = '';
+    try { storedKey = localStorage.getItem('plotra-google3d-test-key') ?? ''; } catch {}
+
+    function loadGoogle(key) {
+      // offizieller Bootstrap-Loader von Google (dynamic library import), Kanal "weekly"
+      ((g) => { var h, a, k, p = 'The Google Maps JavaScript API', c = 'google', l = 'importLibrary', q = '__ib__', m = document, b = window; b = b[c] || (b[c] = {}); var d = b.maps || (b.maps = {}), r = new Set(), e = new URLSearchParams(), u = () => h || (h = new Promise(async (f, n) => { await (a = m.createElement('script')); e.set('libraries', [...r] + ''); for (k in g) e.set(k.replace(/[A-Z]/g, (t) => '_' + t[0].toLowerCase()), g[k]); e.set('callback', c + '.maps.' + q); a.src = `https://maps.${c}apis.com/maps/api/js?` + e; d[q] = f; a.onerror = () => (h = n(Error(p + ' could not load.'))); a.nonce = m.querySelector('script[nonce]')?.nonce || ''; m.head.append(a); })); d[l] ? console.warn(p + ' only loads once. Ignoring:', g) : (d[l] = (f, ...n) => r.add(f) && u().then(() => d[l](f, ...n))); })({ key, v: 'weekly' });
+    }
+
+    let map, model, flattener, Model3DElement, Flattener;
+
+    async function start(key) {
+      $('keybox').hidden = true;
+      loadGoogle(key);
+      let lib;
+      try {
+        lib = await google.maps.importLibrary('maps3d');
+      } catch (e) {
+        log(`maps3d-Bibliothek nicht geladen: ${e.message}`, 'err');
+        return;
+      }
+      log(`Maps JavaScript API ${google.maps.version} geladen`, 'ok');
+      log(`maps3d enthält: ${Object.keys(lib).filter((k) => /Element$/.test(k)).join(', ')}`);
+      const { Map3DElement } = lib;
+      Model3DElement = lib.Model3DElement;
+      Flattener = lib.FlattenerElement ?? customElements.get('gmp-flattener');
+      if (!Model3DElement) log('Model3DElement fehlt in dieser Version/für dieses Projekt.', 'err');
+      if (!Flattener) log('gmp-flattener ist nicht verfügbar (weder FlattenerElement noch das HTML-Element).', 'warn');
+
+      map = new Map3DElement({ center: { ...pos, altitude: 0 }, range: 260, tilt: 62, heading: 20, mode: $('mode').value });
+      $('nokey').remove();
+      document.querySelector('main').append(map);
+      log('Map3DElement angelegt – erscheinen Gebäude in Fotoqualität, ist 3D Maps für dieses Projekt freigeschaltet.');
+
+      let firstSteady = true;
+      map.addEventListener('gmp-steadychange', (e) => {
+        if (e.isSteady && firstSteady) { firstSteady = false; log('Karte vollständig geladen (steady).', 'ok'); }
+      });
+      map.addEventListener('gmp-error', (e) => log(`gmp-error: ${e.message ?? e.detail ?? 'unbekannt'}`, 'err'));
+      map.addEventListener('gmp-click', (e) => {
+        const p = e.position;
+        if (!p) return;
+        pos = { lat: p.lat, lng: p.lng };
+        $('ll').value = `${pos.lat.toFixed(6)}, ${pos.lng.toFixed(6)}`;
+        log(`Modell nach ${$('ll').value}`);
+        place();
+      });
+      place();
+    }
+
+    /** Quadrat um die Modellmitte, gedreht wie das Modell – deckt jede Achsenlage des Modells ab */
+    function flattenPath() {
+      const s = (Math.max(footprint.w, footprint.d) * Number($('scale').value || 1)) / 2 + Number($('margin').value || 0);
+      const h = (Number($('heading').value || 0) * Math.PI) / 180;
+      const mLat = 111320, mLng = 111320 * Math.cos((pos.lat * Math.PI) / 180);
+      return [[-s, -s], [s, -s], [s, s], [-s, s]].map(([x, y]) => {
+        const e = x * Math.cos(h) + y * Math.sin(h), n = -x * Math.sin(h) + y * Math.cos(h);
+        return { lat: pos.lat + n / mLat, lng: pos.lng + e / mLng, altitude: 500 };
+      });
+    }
+
+    function place() {
+      if (!map) return;
+      model?.remove(); model = null;
+      flattener?.remove(); flattener = null;
+      if ($('flatOn').checked && Flattener) {
+        const path = flattenPath();
+        try { flattener = new Flattener({ path }); } catch (e) { log(`Flattener-Konstruktor: ${e.message} – nutze das HTML-Element`, 'warn'); }
+        if (!flattener) flattener = document.createElement('gmp-flattener');
+        // Attribut zusätzlich setzen: Wird der Konstruktor des HTML-Elements genutzt, ignoriert er die Optionen
+        flattener.setAttribute('path', path.map((p) => `${p.lat},${p.lng},${p.altitude}`).join(' '));
+        map.append(flattener);
+      }
+      if ($('modelOn').checked && Model3DElement) {
+        model = new Model3DElement({
+          src: modelSrc,
+          position: { ...pos, altitude: 0 },
+          altitudeMode: 'CLAMP_TO_GROUND',
+          orientation: { heading: Number($('heading').value), tilt: Number($('tilt').value), roll: Number($('roll').value) },
+          scale: Number($('scale').value) || 1,
+        });
+        model.addEventListener('gmp-error', (e) => log(`Modell-Fehler: ${e.message ?? 'unbekannt'}`, 'err'));
+        map.append(model);
+      }
+    }
+
+    /** liest den JSON-Teil einer GLB-Datei: Erweiterungen (3D Maps erlaubt keine) und grobe Grundfläche */
+    function inspectGlb(buf) {
+      const dv = new DataView(buf);
+      if (dv.getUint32(0, true) !== 0x46546c67) return null;
+      const len = dv.getUint32(12, true);
+      const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, len)));
+      let min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (const m of json.meshes ?? []) for (const p of m.primitives ?? []) {
+        const a = json.accessors?.[p.attributes?.POSITION];
+        if (a?.min && a?.max) for (let i = 0; i < 3; i++) { min[i] = Math.min(min[i], a.min[i]); max[i] = Math.max(max[i], a.max[i]); }
+      }
+      return { ext: [...(json.extensionsUsed ?? [])], size: max.map((v, i) => v - min[i]) };
+    }
+
+    $('file').addEventListener('change', async () => {
+      const f = $('file').files?.[0];
+      if (!f) return;
+      const buf = await f.arrayBuffer();
+      const info = f.name.toLowerCase().endsWith('.glb') ? inspectGlb(buf) : null;
+      if (info) {
+        if (info.ext.length) log(`Achtung: Datei nutzt glTF-Erweiterungen (${info.ext.join(', ')}) – 3D Maps unterstützt keine Erweiterungen.`, 'warn');
+        else log('Datei nutzt keine glTF-Erweiterungen.', 'ok');
+        const [sx, sy, sz] = info.size.map((v) => (Number.isFinite(v) ? v : 0));
+        log(`Ausdehnung (ohne Knotentransformationen): ${sx.toFixed(1)} × ${sy.toFixed(1)} × ${sz.toFixed(1)} m`);
+        footprint = { w: sx, d: sz || sy };
+      }
+      if (modelSrc.startsWith('blob:')) URL.revokeObjectURL(modelSrc);
+      modelSrc = URL.createObjectURL(new Blob([buf], { type: 'model/gltf-binary' }));
+      log(`Modell „${f.name}“ als blob:-URL geladen. Bleibt es unsichtbar, lädt 3D Maps keine blob:-URLs – dann die Datei in diesen Ordner legen und ?model=dateiname.glb anhängen.`);
+      place();
+    });
+    if (qs.get('model')) { modelSrc = new URL(qs.get('model'), location.href).href; footprint = { w: 30, d: 30 }; }
+
+    for (const id of ['modelOn', 'heading', 'tilt', 'roll', 'scale', 'flatOn', 'margin']) $(id).addEventListener('change', place);
+    $('mode').addEventListener('change', () => map && (map.mode = $('mode').value));
+    $('go').addEventListener('click', () => {
+      const m = $('ll').value.match(/(-?\d+(?:\.\d+)?)\s*[,; ]\s*(-?\d+(?:\.\d+)?)/);
+      if (!m) return log('Bitte „Breite, Länge“ eingeben, z. B. 49.7377, 10.1625', 'warn');
+      pos = { lat: Number(m[1]), lng: Number(m[2]) };
+      if (map) map.flyCameraTo({ endCamera: { center: { ...pos, altitude: 0 }, range: 260, tilt: 62, heading: map.heading ?? 20 }, durationMillis: 1500 });
+      place();
+    });
+
+    // Google prüft die Website-Beschränkung gegen diese Adresse – so muss sie im Schlüssel eingetragen sein
+    log(`Seitenadresse für die Website-Beschränkung: ${location.origin}/*`);
+    const key = envKey || storedKey;
+    if (key) {
+      log(envKey ? 'Schlüssel aus VITE_GOOGLE_MAPS_API_KEY' : 'Schlüssel aus diesem Browser');
+      start(key);
+    } else {
+      $('keybox').hidden = false;
+      $('nokey').textContent = 'Bitte API-Schlüssel eingeben.';
+      $('keygo').addEventListener('click', () => {
+        const k = $('key').value.trim();
+        if (!k) return;
+        try { localStorage.setItem('plotra-google3d-test-key', k); } catch {}
+        start(k);
+      });
+    }
+  </script>
+</body>
+</html>

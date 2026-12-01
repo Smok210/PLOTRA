@@ -3,7 +3,7 @@
   import { UNIT_SUN_COLORS } from '../lib/workspace/unitSun';
   import { PAL } from '../lib/palette.gen';
   import { unitTypeEntries } from '../lib/workspace/legends';
-  import { GOOGLE_MAPS_KEY } from '../lib/config';
+  import { PHOTOREAL_SOURCE } from '../lib/config';
   // Unten rechts: „3D“ · „Colour buildings by“ · „View options“ · Kompass „Turn north up“.
   import IconButton from '../components/ui/IconButton.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
@@ -264,7 +264,7 @@
         </div>
       {/if}
       <!-- Google 3D gehört zur Darstellung, nicht zu den Prüfungen (Nutzer 29.11.2026) -->
-      {#if GOOGLE_MAPS_KEY}
+      {#if PHOTOREAL_SOURCE}
         <div class="lrow google-row"><Icon name="google" size={18} /><Toggle checked={ws.showGoogle3d} label={t('Google 3D (photorealistic)')} onchange={(v) => (ws.showGoogle3d = v)} /></div>
         {#if ws.showGoogle3d && ws.google3dNote.startsWith('Google 3D')}<span class="note bad google-note">{t(ws.google3dNote)}</span>{/if}
       {/if}

@@ -6,7 +6,7 @@
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import { GOOGLE_MAPS_KEY } from '../../lib/config';
+  import { PHOTOREAL_SOURCE } from '../../lib/config';
   import PanelHeader from './PanelHeader.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -164,7 +164,7 @@
   let confirmDelete = $state(false);
 
   // Rendering mit echter Umgebung: Google 3D beim Öffnen automatisch an, beim Verlassen wieder in den vorigen Zustand
-  const googleAvailable = !!GOOGLE_MAPS_KEY;
+  const googleAvailable = !!PHOTOREAL_SOURCE;
   let switchedGoogleOn = false;
   onMount(() => {
     if (googleAvailable && !ws.showGoogle3d) {

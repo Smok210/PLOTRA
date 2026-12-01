@@ -1,4 +1,5 @@
-// Google Photorealistic 3D Tiles – Map Tiles API with the user's own key (VITE_GOOGLE_MAPS_API_KEY).
+// Google Photorealistic 3D Tiles – über Cesium ion (VITE_CESIUM_ION_TOKEN, Nutzer 1.12.2026) oder direkt von der Map Tiles API
+// mit eigenem Schlüssel (VITE_GOOGLE_MAPS_API_KEY; im EWR gesperrt).
 // The tiles are re-centred on the project's reference point (ReorientationPlugin: +Y up, Z north, X west) and turned by
 // 180° about Y into the scene frame (X east, −Z north). Their ground height is matched to the scene's ground by rays
 // down around the reference point while the tiles load (see calibrate). Tiles are streamed only (no caching beyond the
@@ -12,8 +13,14 @@
 import * as THREE from 'three';
 import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js';
 import { TilesRenderer } from '3d-tiles-renderer';
-import { GLTFExtensionsPlugin, GoogleCloudAuthPlugin, ReorientationPlugin, TilesFadePlugin } from '3d-tiles-renderer/plugins';
+import { CesiumIonAuthPlugin, GLTFExtensionsPlugin, GoogleCloudAuthPlugin, ReorientationPlugin, TilesFadePlugin } from '3d-tiles-renderer/plugins';
 import type { Point2 } from '../types';
+
+/**
+ * Woher die fotorealistischen Kacheln kommen: direkt von der Map Tiles API (eigener Google-Schlüssel – für Projekte mit
+ * Rechnungsadresse im EWR seit 8.7.2025 gesperrt, 403) oder über Cesium ion (Google-Asset 2275207 mit Cesiums Zugang).
+ */
+export type PhotorealSource = { kind: 'google'; key: string } | { kind: 'cesium'; token: string; assetId: number };
 
 import { PAL, PALN } from '../palette.gen';
 const DEG = Math.PI / 180;
@@ -95,18 +102,24 @@ export class GoogleTiles {
   error: string | null = null;
 
   constructor(
-    key: string,
+    private source: PhotorealSource,
     ref: [number, number],
     private onChange: () => void,
     /** scene ground height at local (x, y) – the 3D terrain if on, else 0 */
     private groundAt: (x: number, y: number) => number = () => 0,
   ) {
     const tiles = new TilesRenderer();
-    tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: key, autoRefreshToken: true }));
+    // Cesium ion löst das Google-Asset in die Map-Tiles-URL mit Cesiums eigenem Schlüssel auf und hängt das
+    // GoogleCloudAuthPlugin selbst an – unser Google-Schlüssel wird dann nicht gebraucht
+    if (source.kind === 'cesium') tiles.registerPlugin(new CesiumIonAuthPlugin({ apiToken: source.token, assetId: String(source.assetId), autoRefreshToken: true }));
+    else tiles.registerPlugin(new GoogleCloudAuthPlugin({ apiToken: source.key, autoRefreshToken: true }));
     tiles.registerPlugin(new GLTFExtensionsPlugin({ dracoLoader: this.draco }));
     tiles.registerPlugin(new TilesFadePlugin({ fadeDuration: FADE_MS - 100 }));
     tiles.registerPlugin(new ReorientationPlugin({ lat: ref[1] * DEG, lon: ref[0] * DEG, height: 0, recenter: true }));
     tiles.errorTarget = 8;
+    // Über Cesium ion hängt das Google-Plugin sich erst beim Laden des Root-Tilesets an und setzt dabei seine empfohlene
+    // Detailstufe (errorTarget 20) – danach wieder auf unsere setzen
+    tiles.addEventListener('load-root-tileset', () => (tiles.errorTarget = 8));
     this.tiles = tiles;
     this.root.name = 'google-3d-tiles';
     this.root.rotation.y = Math.PI;
@@ -124,8 +137,14 @@ export class GoogleTiles {
     tiles.addEventListener('tiles-load-end', () => this.onChange());
     // a tile shown or hidden starts a fade → keep rendering until it is done
     tiles.addEventListener('tile-visibility-change', () => (this.busyUntil = performance.now() + FADE_MS));
-    tiles.addEventListener('load-error', (e: { error?: Error }) => {
+    tiles.addEventListener('load-error', (e: { error?: Error; url?: string | URL }) => {
       const m = e?.error?.message ?? '';
+      // Cesium ion: Token ungültig, abgelaufen oder ohne Zugriff auf das Asset
+      if (source.kind === 'cesium' && /api\.cesium\.com/.test(String(e?.url ?? '')) && /40[0-4]/.test(m)) {
+        this.error = 'Google 3D: the Cesium ion token is invalid or has no access to the asset.';
+        this.onChange();
+        return;
+      }
       // 403 seit Ende 2026 meist: Google liefert 3D-Kacheln an Konten im EWR nicht mehr aus (Map Tiles API, EEA-Regeln)
       this.error = /403/.test(m)
         ? 'Google 3D: access denied (403) – Google currently does not offer 3D tiles for accounts in the EEA. Context buildings are shown instead.'
@@ -320,10 +339,10 @@ export class GoogleTiles {
   /** attribution text required by Google (copyright strings of the visible tiles) */
   attributions(): string {
     const list = this.tiles.getAttributions();
-    return list
-      .filter((a) => a.type === 'string')
-      .map((a) => String(a.value))
-      .join('; ');
+    const parts = list.filter((a) => a.type === 'string').map((a) => String(a.value));
+    // Cesium ion verlangt, als Quelle genannt zu werden; seine Attributionen kommen als HTML (Logo, Links)
+    if (this.source.kind === 'cesium' && parts.length) parts.push('Cesium ion');
+    return [...new Set(parts)].join('; ');
   }
 
   dispose() {

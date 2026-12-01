@@ -480,6 +480,7 @@
   "Google 3D tiles could not be loaded.": "Les tuiles 3D Google n’ont pas pu être chargées.",
   "Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.": "Google 3D : accès refusé (403) – activez la Map Tiles API pour cette clé dans la Google Cloud Console et vérifiez ses restrictions.",
   "Google 3D: the API key is invalid.": "Google 3D : la clé API n’est pas valide.",
+  "Google 3D: the Cesium ion token is invalid or has no access to the asset.": "Google 3D : le jeton Cesium ion n’est pas valide ou n’a pas accès à la ressource.",
   "Gradient in %": "Pente en %",
   "Green area [m²]": "Espaces verts [m²]",
   "Gross floor area (DIN 277): sum of all floor areas incl. external and internal walls. Equals the GFA here.": "Surface de plancher brute (DIN 277) : somme de toutes les surfaces de plancher, murs extérieurs et intérieurs inclus. Équivaut ici à la SDP.",

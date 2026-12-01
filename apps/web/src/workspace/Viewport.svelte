@@ -17,7 +17,7 @@
   import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
   import { streetViewpoint } from '../lib/workspace/streetView';
-  import { GOOGLE_MAPS_KEY } from '../lib/config';
+  import { PHOTOREAL_SOURCE } from '../lib/config';
   import { composeGroundTexture } from '../lib/scene/mapTiles';
   import { loadOrthoTexture } from '../lib/scene/orthoTexture';
   import { loadBridgeDecks, loadOfficialDem } from '../lib/scene/officialDem';
@@ -661,7 +661,7 @@
     const on = ws.showGoogle3d;
     const ref = ws.referencePoint;
     if (!view) return;
-    untrack(() => view?.setGoogleTiles(on, GOOGLE_MAPS_KEY, ref ?? null, (s) => (ws.google3dNote = s)));
+    untrack(() => view?.setGoogleTiles(on, PHOTOREAL_SOURCE, ref ?? null, (s) => (ws.google3dNote = s)));
   });
 
   // Google 3D zeigt den heutigen Bestand (Nutzer 20.11.2026). Es folgt der Sichtbarkeit in unserem Modell:

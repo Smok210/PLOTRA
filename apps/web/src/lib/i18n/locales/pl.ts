@@ -1528,6 +1528,7 @@ const dict: Record<string, string> = {
   "Google 3D tiles could not be loaded.": "Nie udało się wczytać kafli 3D Google.",
   "Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.": "Google 3D: odmowa dostępu (403) – włącz Map Tiles API dla tego klucza w Google Cloud Console i sprawdź ograniczenia.",
   "Google 3D: the API key is invalid.": "Google 3D: klucz API jest nieprawidłowy.",
+  "Google 3D: the Cesium ion token is invalid or has no access to the asset.": "Google 3D: token Cesium ion jest nieprawidłowy lub nie ma dostępu do zasobu.",
   "Gradient in %": "Spadek w %",
   "Gradient on everyday routes": "Nachylenie na codziennych trasach",
   "Green": "Zieleń",

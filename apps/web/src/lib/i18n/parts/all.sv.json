@@ -480,6 +480,7 @@
   "Google 3D tiles could not be loaded.": "Google 3D-rutor kunde inte laddas.",
   "Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.": "Google 3D: åtkomst nekad (403) – aktivera Map Tiles API för nyckeln i Google Cloud Console och kontrollera begränsningarna.",
   "Google 3D: the API key is invalid.": "Google 3D: API-nyckeln är ogiltig.",
+  "Google 3D: the Cesium ion token is invalid or has no access to the asset.": "Google 3D: Cesium ion-token är ogiltig eller saknar åtkomst till tillgången.",
   "Gradient in %": "Lutning i %",
   "Green area [m²]": "Grönyta [m²]",
   "Gross floor area (DIN 277): sum of all floor areas incl. external and internal walls. Equals the GFA here.": "Bruttoarea (DIN 277): summan av alla våningsplan inkl. ytter- och innerväggar. Motsvarar BTA här.",

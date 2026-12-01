@@ -1238,6 +1238,7 @@
  "Google 3D tiles could not be loaded.",
  "Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.",
  "Google 3D: the API key is invalid.",
+ "Google 3D: the Cesium ion token is invalid or has no access to the asset.",
  "Gradient in %",
  "Gradient on everyday routes",
  "Green",

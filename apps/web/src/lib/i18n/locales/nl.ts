@@ -1528,6 +1528,7 @@ const dict: Record<string, string> = {
   "Google 3D tiles could not be loaded.": "Google 3D-tegels konden niet worden geladen.",
   "Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.": "Google 3D: toegang geweigerd (403) – activeer de Map Tiles API voor deze sleutel in de Google Cloud Console en controleer de beperkingen.",
   "Google 3D: the API key is invalid.": "Google 3D: de API-sleutel is ongeldig.",
+  "Google 3D: the Cesium ion token is invalid or has no access to the asset.": "Google 3D: het Cesium ion-token is ongeldig of heeft geen toegang tot de asset.",
   "Gradient in %": "Helling in %",
   "Gradient on everyday routes": "Helling op dagelijkse routes",
   "Green": "Groen",

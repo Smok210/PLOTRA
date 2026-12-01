@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <title>PLOTRA 3D-Kacheln – Test</title>
+  <!-- Testseite (nur Dev-Server): lädt die fotorealistischen Kacheln mit PLOTRAs eigener Klasse (googleTiles.ts) und der
+       Quelle aus der Konfiguration (Cesium ion vor Google). ?lat=..&lng=.. setzt den Bezugspunkt. -->
+  <style>
+    html, body { margin: 0; height: 100%; background: #dfe3e6; font: 12px system-ui, sans-serif; }
+    #info { position: absolute; left: 8px; top: 8px; background: #fffc; padding: 6px 8px; border-radius: 4px; max-width: 60vw; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <div id="info">lade …</div>
+  <script>
+    // ?bg=1: Bild-Frames über Timer statt requestAnimationFrame – in einem ausgeblendeten Browser pausiert rAF, und damit
+    // auch die Download-Warteschlange des Tile-Renderers
+    if (new URLSearchParams(location.search).has('bg')) {
+      window.requestAnimationFrame = (cb) => setTimeout(() => cb(performance.now()), 16);
+      window.cancelAnimationFrame = (id) => clearTimeout(id);
+    }
+  </script>
+  <script type="module">
+    import * as THREE from 'three';
+    import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+    import { GoogleTiles } from '/src/lib/scene/googleTiles.ts';
+    import { PHOTOREAL_SOURCE } from '/src/lib/config.ts';
+
+    const info = document.getElementById('info');
+    const qs = new URLSearchParams(location.search);
+    const ref = [Number(qs.get('lng') ?? 10.1625), Number(qs.get('lat') ?? 49.7377)];
+    if (!PHOTOREAL_SOURCE) { info.textContent = 'Keine Quelle: weder VITE_CESIUM_ION_TOKEN noch VITE_GOOGLE_MAPS_API_KEY gesetzt.'; throw new Error('no source'); }
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(devicePixelRatio);
+    document.body.append(renderer.domElement);
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color(0xdfe3e6);
+    scene.add(new THREE.HemisphereLight(0xffffff, 0x888888, 2.5));
+    const camera = new THREE.PerspectiveCamera(50, innerWidth / innerHeight, 1, 20000);
+    // Start über dem Gelände (Kacheln liegen auf Ellipsoidhöhe, bis googleTiles.ts sie auf den Szenenboden kalibriert)
+    camera.position.set(250, 700, 320);
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.target.set(0, 0, 0);
+    controls.update();
+
+    const t0 = performance.now();
+    const g = new GoogleTiles(PHOTOREAL_SOURCE, ref, () => {
+      info.textContent = `Quelle: ${PHOTOREAL_SOURCE.kind}\n` + (g.error ? `FEHLER: ${g.error}` : `Attribution: ${g.attributions() || '–'}\n${g.loading ? 'lädt …' : 'geladen'} (${((performance.now() - t0) / 1000).toFixed(1)} s)`);
+    });
+    scene.add(g.root, g.fill);
+    // zum Prüfen von außen (z. B. wenn der Browser im Hintergrund keine Frames zeichnet)
+    window.__tiles = g;
+    window.__frame = () => { g.update(camera, renderer); renderer.render(scene, camera); };
+    addEventListener('resize', () => { renderer.setSize(innerWidth, innerHeight); camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); });
+    renderer.setAnimationLoop(() => { g.update(camera, renderer); renderer.render(scene, camera); });
+  </script>
+</body>
+</html>
