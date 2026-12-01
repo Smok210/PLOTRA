@@ -1,0 +1,107 @@
+<?xml version='1.0' encoding='utf-8'?><wfs:FeatureCollection xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3" xmlns="http://inspire.ec.europa.eu/schemas/cp/4.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" timeStamp="2026-11-28T17:46:58.640+01:00" numberReturned="3" numberMatched="unknown" xsi:schemaLocation="http://inspire.ec.europa.eu/schemas/cp/4.0 http://download.lgln.niedersachsen.de/aaa-suite/schema/inspire.ec.europa.eu/schemas/cp/4.0/CadastralParcels.xsd http://www.opengis.net/wfs/2.0 http://download.lgln.niedersachsen.de/aaa-suite/schema/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://download.lgln.niedersachsen.de/aaa-suite/schema/ogc/gml/3.2.1/gml.xsd">
+<wfs:boundedBy>
+<gml:Envelope srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:lowerCorner>52.37396788 9.73438559</gml:lowerCorner>
+<gml:upperCorner>52.37538837 9.73943494</gml:upperCorner>
+</gml:Envelope>
+</wfs:boundedBy>
+<wfs:member>
+<CadastralParcel gml:id="CadastralParcel_034880045000170006__">
+<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis/CadastralParcel_034880045000170006__</gml:identifier>
+<areaValue uom="m2">1424.0</areaValue>
+<beginLifespanVersion>2024-10-02T14:16:18Z</beginLifespanVersion>
+<endLifespanVersion nilReason="other:unpopulated" xsi:nil="true"/>
+<geometry>
+<gml:Polygon gml:id="o11001.id.482590508.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.37445341 9.73438559 52.37427899 9.73446340 52.37428941 9.73447142 52.37432327 9.73468257 52.37433867 9.73489768 52.37433866 9.73489787 52.37433970 9.73491239 52.37433097 9.73515865 52.37432948 9.73517309 52.37429663 9.73546073 52.37428210 9.73556279 52.37423979 9.73586144 52.37433353 9.73591409 52.37439322 9.73549249 52.37441510 9.73533679 52.37444588 9.73534833 52.37448016 9.73519557 52.37449851 9.73520654 52.37450465 9.73517820 52.37450807 9.73516093 52.37451087 9.73514296 52.37452426 9.73507597 52.37446773 9.73485806 52.37443149 9.73463118 52.37443834 9.73462689 52.37443066 9.73443191 52.37443069 9.73443118 52.37443109 9.73442594 52.37443178 9.73442107 52.37443268 9.73441663 52.37443375 9.73441259 52.37443494 9.73440897 52.37443621 9.73440572 52.37443753 9.73440284 52.37443896 9.73440012 52.37444063 9.73439739 52.37444254 9.73439471 52.37444472 9.73439213 52.37444718 9.73438973 52.37444993 9.73438758 52.37445298 9.73438580 52.37445341 9.73438559</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</geometry>
+<inspireId>
+<base:Identifier>
+<base:localId>CadastralParcel_034880045000170006__</base:localId>
+<base:namespace>https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis</base:namespace>
+</base:Identifier>
+</inspireId>
+<label>17/6</label>
+<nationalCadastralReference>034880045000170006__</nationalCadastralReference>
+<referencePoint>
+<gml:Point gml:id="o11001.id.482590508.ST_PointOnSurface__T_.position__.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:pos>52.37436736 9.73506275</gml:pos>
+</gml:Point>
+</referencePoint>
+<validFrom>1974-01-01</validFrom>
+<validTo nilReason="other:unpopulated" xsi:nil="true"/>
+<zoning xlink:href="https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis/CadastralZoning_034880045"/>
+</CadastralParcel>
+</wfs:member>
+<wfs:member>
+<CadastralParcel gml:id="CadastralParcel_03488004300064______">
+<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis/CadastralParcel_03488004300064______</gml:identifier>
+<areaValue uom="m2">231.0</areaValue>
+<beginLifespanVersion>2024-03-21T01:46:26Z</beginLifespanVersion>
+<endLifespanVersion nilReason="other:unpopulated" xsi:nil="true"/>
+<geometry>
+<gml:Polygon gml:id="o11001.id.482756500.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.37528453 9.73819235 52.37522747 9.73845057 52.37532533 9.73850837 52.37533208 9.73851234 52.37538837 9.73825336 52.37528453 9.73819235</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</geometry>
+<inspireId>
+<base:Identifier>
+<base:localId>CadastralParcel_03488004300064______</base:localId>
+<base:namespace>https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis</base:namespace>
+</base:Identifier>
+</inspireId>
+<label>64</label>
+<nationalCadastralReference>03488004300064______</nationalCadastralReference>
+<referencePoint>
+<gml:Point gml:id="o11001.id.482756500.ST_PointOnSurface__T_.position__.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:pos>52.37530493 9.73835033</gml:pos>
+</gml:Point>
+</referencePoint>
+<validFrom>1876-01-01</validFrom>
+<validTo nilReason="other:unpopulated" xsi:nil="true"/>
+<zoning xlink:href="https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis/CadastralZoning_034880043"/>
+</CadastralParcel>
+</wfs:member>
+<wfs:member>
+<CadastralParcel gml:id="CadastralParcel_034880045002110026__">
+<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis/CadastralParcel_034880045002110026__</gml:identifier>
+<areaValue uom="m2">37.0</areaValue>
+<beginLifespanVersion>2025-04-02T12:09:39Z</beginLifespanVersion>
+<endLifespanVersion nilReason="other:unpopulated" xsi:nil="true"/>
+<geometry>
+<gml:Polygon gml:id="o11001.id.482757055.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.37407299 9.73930890 52.37396788 9.73940273 52.37397873 9.73943494 52.37400105 9.73941504 52.37400255 9.73941962 52.37408543 9.73934582 52.37407299 9.73930890</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</geometry>
+<inspireId>
+<base:Identifier>
+<base:localId>CadastralParcel_034880045002110026__</base:localId>
+<base:namespace>https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis</base:namespace>
+</base:Identifier>
+</inspireId>
+<label>211/26</label>
+<nationalCadastralReference>034880045002110026__</nationalCadastralReference>
+<referencePoint>
+<gml:Point gml:id="o11001.id.482757055.ST_PointOnSurface__T_.position__.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:pos>52.37403777 9.73936430</gml:pos>
+</gml:Point>
+</referencePoint>
+<validFrom>1976-01-01</validFrom>
+<validTo nilReason="other:unpopulated" xsi:nil="true"/>
+<zoning xlink:href="https://registry.gdi-de.org/id/de.ni.land.geobasisdaten.inspire.cp.alkis/CadastralZoning_034880045"/>
+</CadastralParcel>
+</wfs:member>
+</wfs:FeatureCollection>

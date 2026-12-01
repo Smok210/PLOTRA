@@ -1,0 +1,339 @@
+// Amtliche Höhenmodelle (DGM1 Gelände, DOM1 Oberfläche) für den Projektausschnitt, Prototyp 29.11.2026.
+// Die Länder geben 1-m-Raster als Kacheln (GeoTIFF in ZIP o. ä.) in ETRS89/UTM heraus. Die Kacheln werden einmal geholt
+// und unter data/dgm zwischengespeichert, dann auf ein Lon/Lat-Raster über die Projektgrenzen (Pixelmitten, ≈ 1 m)
+// umgerechnet. Das Gelände geht als Float32-Datei an die Szene (routes/terrain.ts), das DOM bleibt auf dem Server und
+// liefert nur die Deckhöhen der Brücken (bridges.ts).
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+import { fromArrayBuffer } from 'geotiff';
+import type { AppConfig } from '../config.js';
+import { bridgeDecks, fetchBridgeOsm, type BridgeDeck, type HeightGrid } from './bridges.js';
+import { stateAt, type StateCode } from './germanStates.js';
+import { fromUtm, toUtm, utmBox, zipDirectory, zipEntries, zipEntryData } from './lod2.js';
+
+export type Bounds = [number, number, number, number];
+
+export interface DemSource {
+  id: string;
+  state: StateCode;
+  label: string;
+  attribution: string;
+  license: string;
+  zone: 32 | 33;
+  /** Kachelkante in m */
+  tileM: number;
+  /** URL der Kachel mit der linken unteren Ecke (E, N) in km */
+  dgmUrl: (e: number, n: number) => string;
+  domUrl?: (e: number, n: number) => string;
+  domLabel?: string;
+}
+
+/** ein UTM-Raster: Höhen zeilenweise, Norden oben, Pixelmitten */
+export interface UtmRaster {
+  data: Float32Array;
+  width: number;
+  height: number;
+  /** linke obere Ecke (Pixelkante) und Pixelgröße in m */
+  x0: number;
+  y0: number;
+  res: number;
+  nodata: number | null;
+}
+
+// Freigabe-Token der GeoCloud (Nextcloud) – ändern sich, wenn GeoSN die Freigaben neu anlegt; dann hier nachtragen
+const SN_DGM = process.env.SN_DGM1_SHARE ?? 'https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/JCcXyifaNdLDnxZ';
+const SN_DOM = process.env.SN_DOM1_SHARE ?? 'https://geocloud.landesvermessung.sachsen.de/public.php/dav/files/S6wwnFwX7882sZm';
+const nrwWcs = (cov: 'nw_dgm' | 'nw_dom') => (e: number, n: number) =>
+  `https://www.wcs.nrw.de/geobasis/wcs_${cov}?SERVICE=WCS&VERSION=2.0.1&REQUEST=GetCoverage&COVERAGEID=${cov}&FORMAT=image/tiff&SUBSET=x(${e * 1000},${(e + 1) * 1000})&SUBSET=y(${n * 1000},${(n + 1) * 1000})`;
+
+export const SOURCES: DemSource[] = [
+  {
+    // 2-km-Kacheln, Float32-GeoTIFF (LZW) im ZIP, Befliegung Nov. 2024
+    id: 'sn',
+    state: 'SN',
+    label: 'Sachsen – DGM1 (GeoSN, 1 m)',
+    attribution: 'Quelle: GeoSN, dl-de/by-2-0',
+    license: 'dl-de/by-2-0',
+    zone: 33,
+    tileM: 2000,
+    dgmUrl: (e, n) => `${SN_DGM}/dgm1_33${e}_${n}_2_sn_tiff.zip`,
+    domUrl: (e, n) => `${SN_DOM}/dom1_33${e}_${n}_2_sn_tiff.zip`,
+    domLabel: 'DOM1 Sachsen (GeoSN), dl-de/by-2-0',
+  },
+  {
+    // WCS 2.0.1, beliebiger Ausschnitt bis 2 × 2 km – hier je 1-km-Kachel abgefragt
+    id: 'nw',
+    state: 'NW',
+    label: 'Nordrhein-Westfalen – DGM1 (Geobasis NRW, 1 m)',
+    attribution: '© Geobasis NRW',
+    license: 'dl-de/zero-2-0',
+    zone: 32,
+    tileM: 1000,
+    dgmUrl: nrwWcs('nw_dgm'),
+    domUrl: nrwWcs('nw_dom'),
+    domLabel: 'DOM1 NRW (Geobasis NRW), dl-de/zero-2-0',
+  },
+  {
+    // 1-km-Kacheln; ein offenes DOM gibt es in Bayern nicht → Brückenhöhe nur aus den Widerlagern
+    id: 'by',
+    state: 'BY',
+    label: 'Bayern – DGM1 (Bayerische Vermessungsverwaltung, 1 m)',
+    attribution: '© Bayerische Vermessungsverwaltung – www.geodaten.bayern.de',
+    license: 'CC BY 4.0',
+    zone: 32,
+    tileM: 1000,
+    dgmUrl: (e, n) => `https://download1.bayernwolke.de/a/dgm/dgm1/${e}_${n}.tif`,
+  },
+];
+
+export const demSourceFor = (b: Bounds): DemSource | null => {
+  const st = stateAt([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2]);
+  return SOURCES.find((s) => s.state === st) ?? null;
+};
+
+const UA = 'plotra/0.1 (terrain model)';
+
+/* ---------------- Kacheln holen und lesen ---------------- */
+
+// Die GeoCloud bricht bei vielen gleichzeitigen Abrufen einzelne ab (Staging 29.11.: nur 1 von 4 DOM-Kacheln kam an):
+// höchstens zwei Downloads zugleich, jeder bis zu dreimal mit Pause
+const MAX_PARALLEL = 2;
+let running = 0;
+const queue: (() => void)[] = [];
+async function slot<T>(fn: () => Promise<T>): Promise<T> {
+  if (running >= MAX_PARALLEL) await new Promise<void>((r) => queue.push(r));
+  running++;
+  try {
+    return await fn();
+  } finally {
+    running--;
+    queue.shift()?.();
+  }
+}
+
+async function download(url: string): Promise<Buffer | null> {
+  for (let attempt = 0; attempt < 3; attempt++) {
+    if (attempt) await new Promise((r) => setTimeout(r, 2000 * attempt));
+    const buf = await slot(async () => {
+      try {
+        const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: AbortSignal.timeout(300_000) });
+        if (r.status === 404) return 'missing' as const;
+        if (!r.ok) return null;
+        return Buffer.from(await r.arrayBuffer());
+      } catch {
+        return null;
+      }
+    });
+    if (buf === 'missing') return null;
+    if (buf) return buf;
+  }
+  return null;
+}
+
+/** erstes GeoTIFF eines ZIP-Archivs (oder die Datei selbst, wenn sie schon ein TIFF ist) */
+export function tiffFromPayload(buf: Buffer): Buffer | null {
+  const isTiff = (b: Buffer) => b.length > 4 && ((b[0] === 0x49 && b[1] === 0x49) || (b[0] === 0x4d && b[1] === 0x4d));
+  if (isTiff(buf)) return buf;
+  if (buf.readUInt32LE(0) !== 0x04034b50) return null;
+  const tailOffset = Math.max(0, buf.length - 66_000);
+  const { cdOffset, cdSize } = zipDirectory(buf.subarray(tailOffset), tailOffset);
+  const e = zipEntries(buf.subarray(cdOffset, cdOffset + cdSize)).find((x) => /\.tiff?$/i.test(x.name));
+  return e ? zipEntryData(e, buf.subarray(e.local)) : null;
+}
+
+/** GeoTIFF → UTM-Raster (eine Bandebene, Float) */
+export async function readTiff(buf: Buffer): Promise<UtmRaster | null> {
+  const tiff = await fromArrayBuffer(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength) as ArrayBuffer);
+  const img = await tiff.getImage();
+  const [ox, oy] = img.getOrigin();
+  const [rx] = img.getResolution();
+  const rast = (await img.readRasters({ interleave: true })) as unknown as ArrayLike<number>;
+  const nd = img.getGDALNoData();
+  const width = img.getWidth();
+  const height = img.getHeight();
+  const data = rast instanceof Float32Array ? rast : Float32Array.from(rast);
+  return { data, width, height, x0: ox!, y0: oy!, res: Math.abs(rx!), nodata: nd };
+}
+
+/** Kachel aus dem Zwischenspeicher (data/dgm/<id>/<kind>_<E>_<N>.tif) oder vom Landesdienst */
+async function tile(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', e: number, n: number): Promise<UtmRaster | null> {
+  const url = kind === 'dgm' ? src.dgmUrl(e, n) : src.domUrl?.(e, n);
+  if (!url) return null;
+  const dir = path.join(cacheDir, src.id);
+  const file = path.join(dir, `${kind}_${e}_${n}.tif`);
+  const none = `${file}.none`;
+  if (fs.existsSync(none)) return null;
+  let tif: Buffer | null = fs.existsSync(file) ? fs.readFileSync(file) : null;
+  if (!tif) {
+    const raw = await download(url);
+    if (!raw) return null; // Dienst gestört: nicht merken
+    tif = tiffFromPayload(raw);
+    fs.mkdirSync(dir, { recursive: true });
+    if (!tif) {
+      fs.writeFileSync(none, '');
+      return null;
+    }
+    fs.writeFileSync(file, tif);
+  }
+  try {
+    return await readTiff(tif);
+  } catch {
+    return null;
+  }
+}
+
+/** Kacheln (linke untere Ecke in km) für einen UTM-Kasten */
+function tilesFor(box: [number, number, number, number], tileM: number): [number, number][] {
+  const out: [number, number][] = [];
+  const k = tileM / 1000;
+  for (let x = Math.floor(box[0] / tileM) * k; x * 1000 <= box[2]; x += k)
+    for (let y = Math.floor(box[1] / tileM) * k; y * 1000 <= box[3]; y += k) out.push([Math.round(x), Math.round(y)]);
+  return out;
+}
+
+/** bilineare Höhe an UTM (x, y) aus mehreren Kacheln; NaN außerhalb oder bei NoData */
+function utmSampler(tiles: UtmRaster[]) {
+  return (x: number, y: number): number => {
+    for (const t of tiles) {
+      const fx = (x - t.x0) / t.res - 0.5;
+      const fy = (t.y0 - y) / t.res - 0.5;
+      if (fx < -0.5 || fy < -0.5 || fx > t.width - 0.5 || fy > t.height - 0.5) continue;
+      const x0 = Math.max(0, Math.min(t.width - 2, Math.floor(fx)));
+      const y0 = Math.max(0, Math.min(t.height - 2, Math.floor(fy)));
+      const tx = Math.max(0, Math.min(1, fx - x0));
+      const ty = Math.max(0, Math.min(1, fy - y0));
+      const H = (i: number, j: number) => {
+        const v = t.data[j * t.width + i]!;
+        return t.nodata != null && v === t.nodata ? NaN : v < -1000 ? NaN : v;
+      };
+      return (H(x0, y0) * (1 - tx) + H(x0 + 1, y0) * tx) * (1 - ty) + (H(x0, y0 + 1) * (1 - tx) + H(x0 + 1, y0 + 1) * tx) * ty;
+    }
+    return NaN;
+  };
+}
+
+const M_LAT = (6378137 * Math.PI) / 180;
+
+/** Rastergröße für die Projektgrenzen bei `res` m (höchstens maxPx je Seite) */
+function gridSize(b: Bounds, res: number, maxPx = 2048) {
+  const lat = (b[1] + b[3]) / 2;
+  const wM = (b[2] - b[0]) * M_LAT * Math.cos((lat * Math.PI) / 180);
+  const hM = (b[3] - b[1]) * M_LAT;
+  const r = Math.max(res, wM / maxPx, hM / maxPx);
+  return { width: Math.max(2, Math.round(wM / r)), height: Math.max(2, Math.round(hM / r)), res: r };
+}
+
+/** Höhenraster (Lon/Lat, Pixelmitten) über den Projektgrenzen aus den Kacheln einer Art */
+export async function heightGrid(cacheDir: string, src: DemSource, kind: 'dgm' | 'dom', b: Bounds, res = 1): Promise<HeightGrid | null> {
+  const box = utmBox(b, src.zone);
+  const keys = tilesFor([box[0] - 2, box[1] - 2, box[2] + 2, box[3] + 2], src.tileM);
+  if (keys.length > 16) return null;
+  const tiles = (await Promise.all(keys.map(([e, n]) => tile(cacheDir, src, kind, e, n)))).filter((t): t is UtmRaster => !!t);
+  if (!tiles.length) return null;
+  const at = utmSampler(tiles);
+  const { width, height } = gridSize(b, res);
+  const data = new Float32Array(width * height);
+  let missing = 0;
+  for (let j = 0; j < height; j++) {
+    const lat = b[3] - ((j + 0.5) / height) * (b[3] - b[1]);
+    for (let i = 0; i < width; i++) {
+      const lon = b[0] + ((i + 0.5) / width) * (b[2] - b[0]);
+      const [x, y] = toUtm(lon, lat, src.zone);
+      const v = at(x, y);
+      if (!Number.isFinite(v)) missing++;
+      data[j * width + i] = v;
+    }
+  }
+  if (missing > width * height * 0.2) return null;
+  if (missing) fillGaps(data, width, height);
+  return { data, width, height, bounds: b };
+}
+
+/** Lücken (NaN) zeilen- und spaltenweise linear füllen, Ränder mit dem nächsten Wert */
+function fillGaps(d: Float32Array, w: number, h: number) {
+  const pass = (len: number, get: (k: number) => number, set: (k: number, v: number) => void) => {
+    let last = -1;
+    for (let k = 0; k < len; k++) {
+      if (!Number.isFinite(get(k))) continue;
+      if (last < 0) for (let q = 0; q < k; q++) set(q, get(k));
+      else if (k - last > 1) for (let q = last + 1; q < k; q++) set(q, get(last) + ((get(k) - get(last)) * (q - last)) / (k - last));
+      last = k;
+    }
+    if (last >= 0) for (let q = last + 1; q < len; q++) set(q, get(last));
+  };
+  for (let j = 0; j < h; j++) pass(w, (i) => d[j * w + i]!, (i, v) => (d[j * w + i] = v));
+  for (let i = 0; i < w; i++) pass(h, (j) => d[j * w + i]!, (j, v) => (d[j * w + i] = v));
+}
+
+/* ---------------- Projekt: Gelände-Datei und Brückendecks ---------------- */
+
+export interface DgmMeta {
+  url: string;
+  width: number;
+  height: number;
+  bounds: Bounds;
+  min: number;
+  max: number;
+  resolutionM: number;
+  source: { id: string; label: string; attribution: string; license: string };
+}
+
+const cacheDirOf = (cfg: AppConfig) => path.join(path.dirname(cfg.filesDir), 'dgm');
+const hash = (s: string) => crypto.createHash('sha1').update(s).digest('hex').slice(0, 16);
+const info = (s: DemSource) => ({ id: s.id, label: s.label, attribution: s.attribution, license: s.license });
+
+/** Gelände des Projektausschnitts als Float32-Datei (files/dgm/<hash>.f32 + .json) */
+export async function projectDgm(cfg: AppConfig, b: Bounds): Promise<DgmMeta | null> {
+  const src = demSourceFor(b);
+  if (!src) return null;
+  const rel = `dgm/${hash(`${src.id}|${b.map((v) => v.toFixed(7)).join(',')}`)}`;
+  const abs = path.join(cfg.filesDir, rel);
+  try {
+    const meta = JSON.parse(fs.readFileSync(`${abs}.json`, 'utf8')) as DgmMeta;
+    if (fs.existsSync(`${abs}.f32`)) return meta;
+  } catch {
+    /* noch nicht abgelegt */
+  }
+  const g = await heightGrid(cacheDirOf(cfg), src, 'dgm', b);
+  if (!g) return null;
+  let min = Infinity;
+  let max = -Infinity;
+  for (const v of g.data) {
+    if (v < min) min = v;
+    if (v > max) max = v;
+  }
+  fs.mkdirSync(path.dirname(abs), { recursive: true });
+  fs.writeFileSync(`${abs}.f32`, Buffer.from(g.data.buffer, g.data.byteOffset, g.data.byteLength));
+  const meta: DgmMeta = { url: `/api/files/${rel}.f32`, width: g.width, height: g.height, bounds: b, min, max, resolutionM: gridSize(b, 1).res, source: info(src) };
+  fs.writeFileSync(`${abs}.json`, JSON.stringify(meta));
+  return meta;
+}
+
+/** Brückendecks des Projektausschnitts (files/dgm/<hash>.bridges.json) */
+export async function projectBridges(cfg: AppConfig, b: Bounds): Promise<{ decks: BridgeDeck[]; source: { dem: ReturnType<typeof info> | null; dom: string | null; osm: string } | null }> {
+  const src = demSourceFor(b);
+  if (!src) return { decks: [], source: null };
+  const abs = path.join(cfg.filesDir, `dgm/${hash(`${src.id}|${b.map((v) => v.toFixed(7)).join(',')}`)}.bridges.json`);
+  try {
+    return JSON.parse(fs.readFileSync(abs, 'utf8'));
+  } catch {
+    /* neu berechnen */
+  }
+  const cache = cacheDirOf(cfg);
+  // etwas Rand, damit Brücken an der Kante ihre Widerlager finden
+  const pad = 0.0006;
+  const bb: Bounds = [b[0] - pad, b[1] - pad, b[2] + pad, b[3] + pad];
+  const [dgm, dom, osm] = await Promise.all([heightGrid(cache, src, 'dgm', bb), heightGrid(cache, src, 'dom', bb), fetchBridgeOsm(b)]);
+  if (!dgm || !osm) return { decks: [], source: null };
+  const decks = bridgeDecks(osm, dgm, dom, bb);
+  const out = { decks, source: { dem: info(src), dom: dom ? src.domLabel ?? null : null, osm: '© OpenStreetMap-Mitwirkende, ODbL' } };
+  // ohne DOM, obwohl das Land eins hat (Download gestört): ausliefern, aber nicht merken – beim nächsten Mal neu
+  if (dom || !src.domUrl) {
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, JSON.stringify(out));
+  }
+  return out;
+}
+
+export { fromUtm };

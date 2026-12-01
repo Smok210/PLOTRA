@@ -1,0 +1,115 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<wfs:FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0 https://geodienste.hamburg.de/WFS_HH_ALKIS_vereinfacht?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B+version%3D3.2&amp;TYPENAME=ave:Flurstueck&amp;NAMESPACES=xmlns(ave,http%3A%2F%2Frepository.gdi-de.org%2Fschemas%2Fadv%2Fprodukt%2Falkis-vereinfacht%2F2.0)" xmlns:wfs="http://www.opengis.net/wfs/2.0" timeStamp="2026-11-28T16:43:55Z" xmlns:gml="http://www.opengis.net/gml/3.2" numberMatched="unknown" numberReturned="0">
+  <!--NOTE: numberReturned attribute should be 'unknown' as well, but this would not validate against the current version of the WFS 2.0 schema (change upcoming). See change request (CR 144): https://portal.opengeospatial.org/files?artifact_id=43925.-->
+  <wfs:member>
+    <ave:Flurstueck xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" gml:id="AVE_FLURSTUECK_62714">
+      <ave:oid>DEHHALKAJ0000L41FL</ave:oid>
+      <ave:aktualit>2017-12-27Z</ave:aktualit>
+      <ave:idflurst>DEHHALKAJ0000L41</ave:idflurst>
+      <ave:flaeche>938.0</ave:flaeche>
+      <ave:flstkennz>020101___01636______</ave:flstkennz>
+      <ave:land>Hamburg</ave:land>
+      <ave:landschl>02</ave:landschl>
+      <ave:gemarkung>Altstadt Nord</ave:gemarkung>
+      <ave:gemaschl>020101</ave:gemaschl>
+      <ave:flurschl>020101___</ave:flurschl>
+      <ave:flstnrzae>1636</ave:flstnrzae>
+      <ave:regbezirk>Hamburg</ave:regbezirk>
+      <ave:regbezschl>020</ave:regbezschl>
+      <ave:kreis>Hamburg</ave:kreis>
+      <ave:kreisschl>02000</ave:kreisschl>
+      <ave:gemeinde>Freie und Hansestadt Hamburg</ave:gemeinde>
+      <ave:gmdschl>02000000</ave:gmdschl>
+      <ave:lagebeztxt>Domstraße 14; Pelzerstraße 13</ave:lagebeztxt>
+      <ave:tntxt>Industrie Und Gewerbeflaeche/Handel und Dienstleistung;938</ave:tntxt>
+      <ave:geometrie>
+        <!--Inlined geometry 'AVE_FLURSTUECK_62714_AVE_GEOMETRIE'-->
+        <gml:MultiSurface gml:id="AVE_FLURSTUECK_62714_AVE_GEOMETRIE" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_bac9fe14-f941-4ad8-80bc-a63e990f249a" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>53.549146 9.995224 53.549132 9.995348 53.549180 9.995363 53.549163 9.995576 53.549160 9.995610 53.549149 9.995588 53.549138 9.995567 53.549126 9.995545 53.549115 9.995524 53.549104 9.995503 53.549092 9.995481 53.549081 9.995460 53.549069 9.995439 53.549058 9.995418 53.549046 9.995397 53.549034 9.995376 53.549022 9.995355 53.549011 9.995335 53.548999 9.995314 53.549038 9.994739 53.549256 9.994850 53.549254 9.994859 53.549217 9.995060 53.549215 9.995070 53.549212 9.995095 53.549208 9.995124 53.549191 9.995237 53.549146 9.995224</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </ave:geometrie>
+    </ave:Flurstueck>
+  </wfs:member>
+  <wfs:member>
+    <ave:Flurstueck xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" gml:id="AVE_FLURSTUECK_63532">
+      <ave:oid>DEHHALKAJ0000GDKFL</ave:oid>
+      <ave:aktualit>2017-12-27Z</ave:aktualit>
+      <ave:idflurst>DEHHALKAJ0000GDK</ave:idflurst>
+      <ave:flaeche>213.0</ave:flaeche>
+      <ave:flstkennz>020101___01219______</ave:flstkennz>
+      <ave:land>Hamburg</ave:land>
+      <ave:landschl>02</ave:landschl>
+      <ave:gemarkung>Altstadt Nord</ave:gemarkung>
+      <ave:gemaschl>020101</ave:gemaschl>
+      <ave:flurschl>020101___</ave:flurschl>
+      <ave:flstnrzae>1219</ave:flstnrzae>
+      <ave:regbezirk>Hamburg</ave:regbezirk>
+      <ave:regbezschl>020</ave:regbezschl>
+      <ave:kreis>Hamburg</ave:kreis>
+      <ave:kreisschl>02000</ave:kreisschl>
+      <ave:gemeinde>Freie und Hansestadt Hamburg</ave:gemeinde>
+      <ave:gmdschl>02000000</ave:gmdschl>
+      <ave:lagebeztxt>Schauenburgerstraße 55</ave:lagebeztxt>
+      <ave:tntxt>Industrie Und Gewerbeflaeche/Handel und Dienstleistung;213</ave:tntxt>
+      <ave:geometrie>
+        <!--Inlined geometry 'AVE_FLURSTUECK_63532_AVE_GEOMETRIE'-->
+        <gml:MultiSurface gml:id="AVE_FLURSTUECK_63532_AVE_GEOMETRIE" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_2419461d-1fb9-4f63-9440-9df64c19ce8f" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>53.549286 9.992724 53.549327 9.992727 53.549328 9.992727 53.549352 9.992728 53.549453 9.992735 53.549448 9.992908 53.549282 9.992897 53.549286 9.992724</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </ave:geometrie>
+    </ave:Flurstueck>
+  </wfs:member>
+  <wfs:member>
+    <ave:Flurstueck xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" gml:id="AVE_FLURSTUECK_69168">
+      <ave:oid>DEHHALKAJ0000FlUFL</ave:oid>
+      <ave:aktualit>2017-12-27Z</ave:aktualit>
+      <ave:idflurst>DEHHALKAJ0000FlU</ave:idflurst>
+      <ave:flaeche>510.0</ave:flaeche>
+      <ave:flstkennz>020101___01208______</ave:flstkennz>
+      <ave:land>Hamburg</ave:land>
+      <ave:landschl>02</ave:landschl>
+      <ave:gemarkung>Altstadt Nord</ave:gemarkung>
+      <ave:gemaschl>020101</ave:gemaschl>
+      <ave:flurschl>020101___</ave:flurschl>
+      <ave:flstnrzae>1208</ave:flstnrzae>
+      <ave:regbezirk>Hamburg</ave:regbezirk>
+      <ave:regbezschl>020</ave:regbezschl>
+      <ave:kreis>Hamburg</ave:kreis>
+      <ave:kreisschl>02000</ave:kreisschl>
+      <ave:gemeinde>Freie und Hansestadt Hamburg</ave:gemeinde>
+      <ave:gmdschl>02000000</ave:gmdschl>
+      <ave:lagebeztxt>Große Bäckerstraße 9</ave:lagebeztxt>
+      <ave:tntxt>Industrie Und Gewerbeflaeche/Handel und Dienstleistung;510</ave:tntxt>
+      <ave:geometrie>
+        <!--Inlined geometry 'AVE_FLURSTUECK_69168_AVE_GEOMETRIE'-->
+        <gml:MultiSurface gml:id="AVE_FLURSTUECK_69168_AVE_GEOMETRIE" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_d18d91c2-7698-4794-9f1c-015273540a8c" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>53.549039 9.992851 53.549282 9.992897 53.549280 9.992975 53.549277 9.993094 53.549275 9.993175 53.549253 9.993171 53.549022 9.993128 53.549025 9.993082 53.549029 9.993020 53.549030 9.992998 53.549039 9.992851</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </ave:geometrie>
+    </ave:Flurstueck>
+  </wfs:member>
+</wfs:FeatureCollection>

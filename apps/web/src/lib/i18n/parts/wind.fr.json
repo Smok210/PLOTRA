@@ -1,0 +1,13 @@
+{
+  "from the north-north-east": "du nord-nord-est",
+  "from the east-north-east": "de l’est-nord-est",
+  "from the east-south-east": "de l’est-sud-est",
+  "from the south-south-east": "du sud-sud-est",
+  "from the south-south-west": "du sud-sud-ouest",
+  "from the west-north-west": "de l’ouest-nord-ouest",
+  "from the north-north-west": "du nord-nord-ouest",
+  "Determining the wind direction …": "Détermination de la direction du vent …",
+  "{dir} (wind rose of DWD station {station}, {km} km, {period})": "{dir} (rose des vents de la station DWD {station}, {km} km, {period})",
+  "{dir} (wind roses of {n} DWD stations, nearest: {station}, {km} km, {period})": "{dir} (roses des vents de {n} stations DWD, la plus proche : {station}, {km} km, {period})",
+  "The wind here also often blows {dir}. The calculation uses the main direction – you can change it.": "Ici, le vent souffle aussi souvent {dir}. Le calcul utilise la direction principale – vous pouvez la modifier."
+}

@@ -11,7 +11,12 @@
 </script>
 
 <div class="validation {level}" role={level === 'error' ? 'alert' : 'status'}>
-  <Icon name={level === 'info' || level === 'neutral' ? 'info' : 'alert'} size={16} />
+  {#if level === 'info' || level === 'neutral'}
+    <!-- Statusring wie im Prüfprotokoll der Website: voll = erfüllt, gestrichelt = Hinweis -->
+    <span class="ring" aria-hidden="true"></span>
+  {:else}
+    <Icon name="alert" size={15} />
+  {/if}
   <div class="txt">{@render children()}</div>
   {#if ondismiss}
     <button class="dismiss" aria-label={t('Dismiss')} onclick={ondismiss}><Icon name="x" size={14} /></button>
@@ -19,39 +24,62 @@
 </div>
 
 <style>
+  /* Website-Sprache: Prüfhinweis auf Salbei (info), Hinweis offen (neutral), Verstoß gelborange und Fehler rot als
+     App-Ausnahme. Getönte Fläche ohne Rahmen, Radius 6. */
   .validation {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: flex-start;
-    font-size: var(--fs-xs);
+    font-size: 12px;
     line-height: 1.4;
-    padding: 0.6rem 0.75rem;
-    border-radius: var(--radius-md);
-    border: 2px solid transparent;
+    padding: 8px 10px;
+    border-radius: var(--r-kasten);
+  }
+  .validation > :global(svg) {
+    flex: none;
+    margin-top: 1px;
+  }
+  .ring {
+    flex: none;
+    width: 9px;
+    height: 9px;
+    margin-top: 4px;
+    border-radius: 50%;
+    border: 1.5px solid var(--tinte); /* Statusring zeichnet wie ein Icon: 1,5 px */
   }
   .txt {
     flex: 1;
+    min-width: 0;
   }
   .warning {
-    color: var(--yellow-600);
-    background: var(--yellow-50);
-    border-color: var(--yellow-400);
+    color: var(--ui-warn-text);
+    background: var(--ui-warn-soft);
+  }
+  .warning > :global(svg) {
+    color: var(--ui-warn);
   }
   .error {
-    color: var(--pink-400);
-    background: var(--pink-50);
-    border-color: var(--pink-400);
+    color: var(--ui-danger);
+    background: var(--ui-danger-soft);
   }
   .info {
-    color: var(--teal-500);
-    background: var(--teal-50);
+    color: var(--tinte);
+    background: var(--salbei);
   }
   .neutral {
-    color: var(--grey-500);
-    background: var(--grey-100);
+    color: var(--tinte-2);
+    background: var(--flaeche-plan);
+  }
+  .neutral .ring {
+    border: 1.5px dashed var(--tinte-2);
   }
   .dismiss {
     color: inherit;
     display: flex;
+    padding: 2px;
+    border-radius: var(--r-marke);
+  }
+  .dismiss:hover {
+    background: color-mix(in srgb, var(--graphite-100) 6%, transparent);
   }
 </style>

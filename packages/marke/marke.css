@@ -51,23 +51,23 @@
   --parcel-10: #E3EFEF;
   --indigo-10: #E6E9F6;
   --use-residential: #FFBDA2;
-  --use-office: #8E98C8;
-  --use-retail: #E2C4A5;
-  --use-civic: #9DC1A3;
-  --use-special: #DCDCC2;
-  --use-technical: #AEB3A9;
+  --use-office: #99A3D0;
+  --use-retail: #3E7C80;
+  --use-civic: #C8D7CC;
+  --use-special: #CCD1E7;
+  --use-technical: #93989A;
   --apt-1: #D3E1F4;
   --apt-2: #B0C9EB;
   --apt-3: #8AADDD;
   --apt-4: #6590CC;
   --apt-5: #4372B8;
-  --room-living: #E4EEE8;
-  --room-kitchen: #EEDFCF;
-  --room-sleeping: #E2DDEE;
-  --room-bath: #D3DDEC;
-  --room-hall: #F7F7F0;
-  --room-storage: #EAEADA;
-  --room-outdoor: #DCE7DD;
+  --room-living: #F6E4CE;
+  --room-kitchen: #EEC8A6;
+  --room-sleeping: #E6DEF1;
+  --room-bath: #B4D9E3;
+  --room-hall: #F3F3EF;
+  --room-storage: #DCD9CB;
+  --room-outdoor: #C6DCB0;
   --sun-1: #8F8678;
   --sun-2: #A89E8E;
   --sun-3: #C7B98F;
@@ -98,6 +98,10 @@
   --blue-800: #1F4A8C;
   --blue-900: #16305A;
   --ink-brand: #131919;
+  --akzent-100: #EEF39A;
+  --akzent-50: #F4F7BC;
+  --akzent-10: #FAFBE4;
+  --fehler: #B42318;
 }
 
 [data-theme="dark"] {
@@ -134,4 +138,7 @@
   --network: #8F9EE0;
   --network-soft: #262C4A;
   --network-minor: #3C4570;
+  --akzent-50: #4A4E25;
+  --akzent-10: #24261A;
+  --fehler: #F97066;
 }

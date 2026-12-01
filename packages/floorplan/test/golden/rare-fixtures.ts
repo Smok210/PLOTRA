@@ -9,6 +9,7 @@
  */
 import type { GenInput, MixTarget, Polygon, StateId } from '@/model';
 import { MODEL_SCHEMA_VERSION } from '@/model';
+import { fundingOf } from '../fixtures/builders';
 
 export type RareGoldenId = 'G7-SPITZ-40x12.5' | 'G8-KNICK15-2x20' | 'G9-TIEF-36x16' | 'G10-KOPF-24x13' | 'G11-RUND-R8';
 export const RARE_GOLDEN_IDS: readonly RareGoldenId[] = ['G7-SPITZ-40x12.5', 'G8-KNICK15-2x20', 'G9-TIEF-36x16', 'G10-KOPF-24x13', 'G11-RUND-R8'];
@@ -40,7 +41,7 @@ function base(state: StateId, outline: Polygon, storeys: number, m: MixTarget[],
     outline,
     northDeg: 0,
     state,
-    funding: state,
+    funding: fundingOf(state),
     mode: 'standard',
     building: { storeys, storeyHeight: 3000, slabThickness: 250, topFloorFFL: (storeys - 1) * 3000 },
     mix: m,
@@ -114,10 +115,7 @@ const RARE_GAPS: Partial<Record<`${RareGoldenId}|${StateId}` | RareGoldenId, Rar
   'G7-SPITZ-40x12.5': [{ key: 'noN1', reason_de: GAP_N1 }, { key: 'residualShare', reason_de: GAP_RESIDUAL }],
   'G11-RUND-R8': [{ key: 'residualShare', reason_de: GAP_RESIDUAL }],
   'G8-KNICK15-2x20': [{ key: 'minVariants', reason_de: `${GAP_OTHER}; Knick 15° zerfällt in 17 Arme, Ausklammern verlöre > 25 % – braucht je Arm einen eigenen Rahmen (lokale Raster)` }],
-  // NUTZER 05.11.2026: G9 wird gesondert als Sechsspänner neu gefasst (anderer Chat); unter der harten Höchstfläche
-  // liefern die 15,3 m tiefen Zwei-/Dreispänner-Slots kaum zulässige Wohnungen – bis dahin bekannte Lücke
-  'G9-TIEF-36x16': [{ key: 'minVariants', reason_de: 'harte Höchstfläche 05.11.2026; G9 wird als Sechsspänner neu gefasst (Nutzer 05.11.2026)' }],
-  'G7-SPITZ-40x12.5|BY': [{ key: 'minVariants', reason_de: 'harte Höchstfläche 05.11.2026: nur eine Variante innerhalb der Höchstflächen (Teilungs-Rückfall offen)' }],
+  // 19.11.2026: G9 (SN/BY) und G7/BY erreichen wieder ≥ 3 Varianten – Lücken 'minVariants' entfernt
 };
 
 export function rareGoldenCase(id: RareGoldenId, state: StateId = 'SN'): RareGoldenCase {

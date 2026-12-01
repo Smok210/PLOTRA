@@ -152,6 +152,8 @@ const ROAD_CLASSES = new Set(['motorway', 'motorway_link', 'trunk', 'trunk_link'
 export interface RoadLine {
   line: Point2[];
   cls: string;
+  /** Straßenname (deutsch, sonst Ortsname), für den Assistenten (Dok. 88) */
+  name?: string;
 }
 
 const roadCache = new Map<string, Promise<RoadLine[]>>();
@@ -200,7 +202,8 @@ async function loadRoads(bounds: [number, number, number, number], ref: [number,
                   const lat = (180 / Math.PI) * Math.atan(0.5 * (Math.exp(yy) - Math.exp(-yy)));
                   return lonLatToLocal(lon, lat, ref);
                 });
-                if (line.length >= 2) out.push({ line, cls });
+                const name = String(f.properties.name_de ?? f.properties.name ?? '').trim();
+                if (line.length >= 2) out.push({ line, cls, ...(name ? { name } : {}) });
               }
             }
           } catch {

@@ -1,7 +1,9 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
   interface Props {
-    tone?: 'green' | 'grey' | 'dark' | 'blue';
+    /** value = Wertmarke (Violett, Geist Mono Variable, nur an Auswahl) · code = Kürzel/Norm/Format (Salbei, Geist Mono Variable)
+     *  blue = Tarifmarke („Pro“) · grey = ruhig · green = Status auf Salbei · dark = veraltet, wie blue */
+    tone?: 'green' | 'grey' | 'dark' | 'blue' | 'value' | 'code';
     children: Snippet;
   }
   let { tone = 'green', children }: Props = $props();
@@ -13,29 +15,41 @@
   .badge {
     display: inline-flex;
     align-items: center;
-    font-size: var(--fs-2xs);
-    font-weight: 600;
+    font: 500 12px/1.35 var(--font-family-sans);
     padding: 2px 7px;
-    border-radius: var(--radius-xs);
-    line-height: 1.4;
+    border-radius: var(--r-marke);
     white-space: nowrap;
   }
   .green {
-    background: var(--green-100);
-    color: var(--green-600);
+    background: var(--salbei);
+    color: var(--tinte);
   }
   .grey {
-    background: var(--grey-100);
-    color: var(--grey-500);
+    background: var(--segment);
+    color: var(--tinte-2);
   }
+  /* Tarifmarke */
+  .blue,
   .dark {
-    background: var(--green-600);
-    color: var(--green-50);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    background: var(--v-100);
+    color: var(--v-500);
+    font-weight: 600;
+    padding: 3px 8px;
+    line-height: 1.2;
   }
-  .blue {
-    background: var(--blue-50);
-    color: var(--blue-500);
+  /* Wertmarke: sitzt an Auswahlrahmen, Maß/Fläche des Gewählten */
+  .value {
+    background: var(--v-500);
+    color: var(--white);
+    font: 500 11.5px/1.3 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    padding: 3px 7px;
+  }
+  /* Kürzel/Format/Norm: DIN 277, § 6 SächsBO, DXF, PDF */
+  .code {
+    background: var(--salbei);
+    color: var(--tinte);
+    font: 500 11.5px/1.4 var(--font-family-mono);
+    padding: 1px 6px;
   }
 </style>

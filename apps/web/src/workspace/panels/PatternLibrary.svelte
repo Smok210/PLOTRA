@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   // Grundrissbibliothek (Prinzip wie die Typenbibliotheken anderer Planungswerkzeuge, Inhalt ausschließlich unsere
   // eigenen Muster aus @plotra/floorplan): durchsuchbar, gefiltert nach Wohnungstyp und Feldart, je Muster
   // Beschreibung, Anwendungsbereich und – soweit vorhanden – ein vom Generator abgeleiteter Beispielgrundriss.
@@ -6,9 +7,14 @@
   import Modal from '../../components/ui/Modal.svelte';
   import SearchInput from '../../components/ui/SearchInput.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
-  import { floorPlanApi } from '../../lib/api/endpoints';
+  import { accessVariantApi, floorPlanApi, unitPatternApi } from '../../lib/api/endpoints';
+  import AccessVariantCard from '../agent/AccessVariantCard.svelte';
+  import { officeAccessVariants } from '../../lib/workspace/accessVariants.svelte';
+  import type { AccessVariant } from '../../lib/workspace/accessVariants';
+  import Badge from '../../components/ui/Badge.svelte';
+  import Button from '../../components/ui/Button.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, previewBounds, roomArea, roomGroup, type CatalogPattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
+  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -28,6 +34,52 @@
   let slotKind = $state<string | null>(null);
   let onlyPreview = $state(false);
   let openId = $state<string | null>(null);
+
+  /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
+  let office = $state<OfficePattern[]>([]);
+  let officeBusy = $state<string | null>(null);
+  $effect(() => {
+    if (!open) return;
+    unitPatternApi
+      .list()
+      .then((r) => (office = r.patterns))
+      .catch(() => (office = []));
+  });
+  async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
+    officeBusy = p.id;
+    try {
+      if (s === 'delete') {
+        await unitPatternApi.remove(p.id);
+        office = office.filter((x) => x.id !== p.id);
+      } else {
+        const n = await unitPatternApi.setStatus(p.id, s);
+        office = office.map((x) => (x.id === p.id ? n : x));
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Erschließungsvarianten des Büros */
+  let access = $state<AccessVariant[]>([]);
+  $effect(() => {
+    if (!open) return;
+    accessVariantApi
+      .list()
+      .then((r) => (access = r.variants))
+      .catch(() => (access = []));
+  });
+  async function removeAccess(v: AccessVariant) {
+    try {
+      await accessVariantApi.remove(v.id);
+      access = access.filter((x) => x.id !== v.id);
+      await officeAccessVariants.load(true);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const officeList = $derived(filterPatterns(office.map(officeAsCatalog), { query, unitType, slotKind }).map((c) => office.find((o) => o.id === c.id)!));
 
   $effect(() => {
     if (!open || catalog || loading) return;
@@ -67,12 +119,12 @@
   const barM = $derived(scaleBarMetres(frame.w));
 
   const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
-    live: '#f3e3b5',
-    kitchen: '#f6d7b0',
-    sleep: '#cfe3d4',
-    wet: '#cfdcf1',
-    circ: '#ece9e2',
-    store: '#e2dfe9'
+    live: PAL.frost50,
+    kitchen: PAL.frost25,
+    sleep: PAL.fog10,
+    wet: PAL.frost50,
+    circ: PAL.fog50,
+    store: PAL.fog75
   };
   const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
     ['live', 'Living rooms'],
@@ -93,18 +145,18 @@
       <path d={rectPath(r.rects)} fill={COLORS[roomGroup(r.type)]} />
     {/each}
     {#each pv.voids as v, i (i)}
-      <path d={rectPath([v])} fill="#d9dedc" />
+      <path d={rectPath([v])} fill={PAL.fog50} />
     {/each}
     {#each pv.shafts as s, i (i)}
-      <path d={rectPath([s])} fill="#1d3b36" opacity="0.8" />
+      <path d={rectPath([s])} fill={PAL.graphite100} opacity="0.8" />
     {/each}
     {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill="none" stroke="#1d3b36" stroke-width="0.11" stroke-linejoin="miter" />
+      <path d={rectPath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linejoin="miter" />
     {/each}
-    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke="#1d3b36" stroke-width="0.3" />
+    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke={PAL.graphite100} stroke-width="0.3" />
     <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">
-      <rect width={barM} height={vb.h * 0.02} fill="#1d3b36" />
-      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill="#5c706c">{barM} m</text>
+      <rect width={barM} height={vb.h * 0.02} fill={PAL.graphite100} />
+      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill={PAL.graphite75}>{barM} m</text>
     </g>
   </svg>
 {/snippet}
@@ -140,6 +192,52 @@
       <p class="warn">{t('Example plans are from library version {a}, the library is at {b} – regenerate the previews.', { a: catalog.previewsVersion ?? '–', b: catalog.handLibraryVersion })}</p>
     {/if}
 
+    {#if access.length}
+      <h3 class="sec">{t('Access variants of your office')}</h3>
+      <p class="muted">{t('Designed with the assistant: own numbers of units per section, unit types, depths and lengths on the access types of the generator. Active variants are used by every generation of your office where they fit.')}</p>
+      <ul class="grid">
+        {#each access as v (v.id)}
+          <li class="acard">
+            <AccessVariantCard variant={v} />
+            <Button size="small" variant="ghost" onclick={() => removeAccess(v)}>{t('Delete')}</Button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if officeList.length}
+      <h3 class="sec">{t('Patterns of your office')}</h3>
+      <p class="muted">{t('Designed with the assistant and checked on the test bench of the generator. Active patterns are used by every floor plan calculation of your office next to the built-in ones.')}</p>
+      <ul class="grid">
+        {#each officeList as o (o.id)}
+          {@const p = officeAsCatalog(o)}
+          <li class="card">
+            <div class="fig" class:none={!p.preview}>
+              {#if p.preview}{@render plan(p)}{:else}<div class="nofig">{t('No example plan')}</div>{/if}
+            </div>
+            <div class="body">
+              <div class="head">
+                <span class="tags">
+                  {#if o.status === 'active'}<Badge tone="green">{t('active for the office')}</Badge>{:else if o.status === 'off'}<Badge tone="grey">{t('switched off')}</Badge>{:else}<Badge tone="grey">{t('draft')}</Badge>{/if}
+                  <span class="tag">{zi(o.unitType)}</span>
+                  {#each o.slotKinds as k (k)}<span class="tag soft">{kindLabel(k)}</span>{/each}
+                </span>
+              </div>
+              <p class="label">{o.label}</p>
+              <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              <div class="oact">
+                {#if o.status === 'active'}
+                  <Button size="small" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'off')}>{t('Switch off')}</Button>
+                {:else if o.bench.passes}
+                  <Button size="small" variant="primary" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'active')}>{t('Activate for the office')}</Button>
+                {/if}
+                <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'delete')}>{t('Delete')}</Button>
+              </div>
+            </div>
+          </li>
+        {/each}
+      </ul>
+      <h3 class="sec">{t('Built-in patterns')}</h3>
+    {/if}
     <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>
     <ul class="grid">
       {#each list as p (p.id)}
@@ -185,6 +283,24 @@
 </div>
 
 <style>
+  .sec {
+    margin: 12px 0 4px;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .acard {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .oact {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
   .center {
     display: grid;
     place-items: center;
@@ -193,10 +309,10 @@
   .err,
   .warn {
     font-size: var(--ui-fs-2);
-    color: var(--ui-danger, #a33a3a);
+    color: var(--ui-danger);
   }
   .warn {
-    color: var(--ui-warn, #8a6d1f);
+    color: var(--ui-warn-text);
   }
   .bar {
     margin-bottom: 8px;
@@ -208,27 +324,40 @@
     gap: 4px;
     margin-bottom: 6px;
   }
+  /* Filter: Zweitknopf klein (Haarlinie var(--fog-75)), gewählt = Fliederhauch mit violetter Kante */
   .chips button {
-    padding: 3px 9px;
-    border: 1px solid var(--ui-line);
-    border-radius: 999px;
-    background: var(--ui-surface);
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: var(--r-knopf-s);
+    background: var(--white);
     font: inherit;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte);
     cursor: pointer;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+  }
+  .chips button:hover:not(:disabled):not(.on) {
+    border-color: var(--tinte);
   }
   .chips button.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
-    color: var(--ui-text);
+    border-color: var(--zustand);
+    background: var(--v-50);
+    color: var(--tinte);
+    font-weight: 600;
+  }
+  .chips button:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .chips button:disabled {
     opacity: 0.45;
     cursor: default;
   }
   .chips .n {
-    color: var(--ui-text-3, var(--ui-text-2));
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .only {
@@ -253,10 +382,10 @@
     gap: 4px;
   }
   .legend i {
-    width: 10px;
-    height: 10px;
-    border-radius: 2px;
-    border: 1px solid rgba(0, 0, 0, 0.15);
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
   .count {
     font-size: var(--ui-fs-1);
@@ -274,13 +403,14 @@
   .card {
     display: flex;
     flex-direction: column;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-panel);
     overflow: hidden;
-    background: var(--ui-surface);
+    background: var(--white);
   }
   .fig {
-    background: var(--ui-sunken);
+    background: var(--flaeche-plan);
+    border-bottom: 1px solid var(--linie-2);
     aspect-ratio: 4 / 3;
   }
   .fig.none {
@@ -313,8 +443,8 @@
     justify-content: space-between;
   }
   .id {
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte);
   }
   .mono {
     font-family: var(--font-family-mono);
@@ -326,15 +456,16 @@
     gap: 3px;
   }
   .tag {
-    padding: 0 6px;
-    border-radius: 999px;
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-ink, var(--ui-text));
-    font-size: var(--ui-fs-1);
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
+    font-size: 11.5px;
+    font-weight: 500;
   }
   .tag.soft {
-    background: var(--ui-sunken);
-    color: var(--ui-text-2);
+    background: var(--segment);
+    color: var(--tinte-2);
   }
   .label {
     margin: 0;
@@ -354,9 +485,13 @@
     padding: 0;
     font: inherit;
     font-size: var(--ui-fs-1);
-    color: var(--ui-accent-ink, var(--ui-accent));
-    text-decoration: underline;
+    font-weight: 600;
+    color: var(--v-500);
     cursor: pointer;
+  }
+  .more:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   dl {
     margin: 2px 0 0;
@@ -367,8 +502,8 @@
     color: var(--ui-text-2);
   }
   dt {
-    font-weight: 600;
-    color: var(--ui-text);
+    font-weight: 500;
+    color: var(--tinte);
   }
   dd {
     margin: 0;

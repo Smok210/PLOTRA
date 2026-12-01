@@ -2,6 +2,7 @@
  * Export file names: 'BKG-H_V03_SN_2026-10-30.dxf' (module-contracts §4.11).
  * The date is always passed in by the caller (UI) – export never reads the clock.
  */
+import { stateLaw, stateProfileIds } from '@/core';
 import type { StateId, Variant } from '@/model';
 import type { ExportDataSource } from './meta';
 
@@ -19,20 +20,20 @@ const pad2 = (n: number): string => (n < 10 ? `0${n}` : String(n));
 
 /**
  * Bundesland of a variant without `Variant.state` (older results, RFC 007): inferred from the statute citations of
- * the report provenance (SächsBO ⇒ SN, BayBO ⇒ BY). exportFilename prefers `v.state`.
+ * the report provenance (pattern per profile from the data: SächsBO ⇒ SN, BayBO ⇒ BY, MBO ⇒ MBO). exportFilename prefers `v.state`.
  */
 export function inferState(v: Variant): StateId | null {
   const all = [...v.report.hard, ...v.report.warnings, ...v.report.info, ...v.report.notCheckable, ...v.report.passed];
-  let sn = 0;
-  let by = 0;
+  // Erkennungsmuster je Profil aus den Daten (lawTexts.refPattern); bei Gleichstand gewinnt das frühere Profil der Datei
+  const profiles = stateProfileIds().map((id) => ({ id, re: stateLaw(id).texts.refPattern })).filter((p) => p.re).map((p) => ({ id: p.id, re: new RegExp(p.re), n: 0 }));
   for (const f of all) {
     for (const p of f.provenance) {
-      if (/Sächs|SächsBO|Sachsen/.test(p.ref)) sn++;
-      if (/BayBO|Bayer|Bayern/.test(p.ref)) by++;
+      for (const pr of profiles) if (pr.re.test(p.ref)) pr.n++;
     }
   }
-  if (sn === 0 && by === 0) return null;
-  return sn >= by ? 'SN' : 'BY';
+  let best: { id: StateId; n: number } | null = null;
+  for (const pr of profiles) if (pr.n > 0 && (!best || pr.n > best.n)) best = pr;
+  return best ? best.id : null;
 }
 
 function normDate(isoDate: string): string {

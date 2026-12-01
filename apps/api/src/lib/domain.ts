@@ -13,6 +13,22 @@ import {
 import { boundsCenter, centroid, outerRing, round, toLocal, type LonLat, type Point2 } from './geo.js';
 import { nowIso, objectId } from './ids.js';
 import { accessFor, type ProjectRow } from './permissions.js';
+import { effectiveProjectMode, modeFromRole } from './modes.js';
+import { parseGeneratorTargets, type GeneratorTargets } from './generatorTargets.js';
+
+/**
+ * Stil-Fassung der Übersichtsbilder (Isometrie, captureIso im Browser). Steht im Dateinamen (iso-<Fassung>-…jpg); die Übersicht
+ * zeigt nur Bilder der aktuellen Fassung, ältere erst wieder nach einer neuen Aufnahme (Projekt öffnen). Bei geändertem Bildstil erhöhen.
+ * v2 (30.11.2026): helle Karte im Kartenmodell, Nutzungsfarben, ohne Fassadenstruktur und Auswahl.
+ * v3 (30.11.2026): wie v2 ohne Nutzungsfarben – zeichnete im Kartenmodell Ahorn statt weiß.
+ * v4 (30.11.2026): Weißmodell auf heller Karte, Gebäude weiß (Nutzer).
+ * v5 (30.11.2026): dazu Bäume weiß, ohne Holzmaserung (Nutzer).
+ * v6 (30.11.2026): Rahmen über die ganzen Gebäude (hohe Teile wurden oben angeschnitten).
+ * v7 (30.11.2026): Gelände flach, ohne Relief (Nutzer).
+ * v8 (30.11.2026): kräftigere Kanten (geplante Baukörper voll, Umgebung leise) – Weiß auf heller Karte war zu blass.
+ */
+export const ISO_STYLE = 'v8';
+export const isCurrentIsoStyle = (rel: string) => rel.split('/').pop()?.startsWith(`iso-${ISO_STYLE}-`) ?? false;
 
 /* ---------------- users ---------------- */
 
@@ -58,6 +74,8 @@ export function userToJson(ctx: Ctx, u: UserRow) {
     hasPassword: !!u.password_hash,
     authProviders: [{ provider: 'local' }],
     settings: userSettings(u),
+    /** Arbeitsmodus-Vorauswahl aus der Rolle (Dok. 61 §3.2) für die einmalige Auswahl, solange settings.mode fehlt */
+    suggestedMode: modeFromRole(u.job_title),
     credits: getCredits(ctx, u.id),
     createdAt: u.created_at,
     updatedAt: u.updated_at,
@@ -159,7 +177,14 @@ export function projectToJson(ctx: Ctx, p: ProjectRow, userId: string | null, op
     userRole: access?.role ?? null,
     thumbnail: p.thumbnail ?? null,
     zoomedThumbnail: p.zoomed_thumbnail ?? null,
+    /** Isometrie der geplanten Gebäude (Projektübersicht); null = noch keine */
+    // nur Bilder der aktuellen Stil-Fassung (ISO_STYLE): ältere zeigt die Übersicht nicht, bis das Projekt neu aufgenommen ist
+    isoImage: p.iso_image && isCurrentIsoStyle(p.iso_image) ? `/api/files/${p.iso_image}` : null,
     imageOverlays: fromJson(p.image_overlays, [] as unknown[]),
+    /** Arbeitsmodus am Projekt (Dok. 61 §4); null = Modus des Erstellers */
+    mode: p.mode ?? null,
+    /** wirksamer Modus: am Projekt gesetzt, sonst der des Erstellers */
+    effectiveMode: effectiveProjectMode(p.mode, getUser(ctx, p.creator_id)),
   };
 }
 
@@ -226,6 +251,8 @@ export interface EvaluationRow {
   plotra_objects: string;
   reference_point: string;
   config: string;
+  /** JSON GeneratorTargets (Arbeitsmodi Stufe 3); NULL = keine gespeicherten Ziele (ältere Varianten: Ziele lagen im Browser) */
+  generator_targets?: string | null;
   checksum: string;
   version: number;
   invalid: number;
@@ -278,6 +305,8 @@ export function evaluationFull(ctx: Ctx, e: EvaluationRow, userId: string | null
     // Kennzahlen, die der Browser beim Speichern aus der vollen Geometrie berechnet hat (Variantenliste/-vergleich: nicht geöffnete
     // Varianten – aus den gespeicherten Objekten fehlen die Geometriedaten der detaillierten Gebäude)
     statisticsRaw: e.statistics_raw ? fromJson<unknown>(e.statistics_raw, null) : null,
+    // Generator-Ziele je Zone (Ziel-GFZ, Geschosse → GRZ-Spanne, Mix); lib/generatorTargets.ts
+    generatorTargets: parseGeneratorTargets(e.generator_targets),
   };
 }
 
@@ -292,6 +321,8 @@ export interface InsertEvaluationInput {
   statisticsRaw?: unknown;
   imgUrl?: string | null;
   seed?: number;
+  /** Generator-Ziele übernehmen (weitere Variante, Kopie) */
+  generatorTargets?: GeneratorTargets | null;
 }
 
 export function insertEvaluation(ctx: Ctx, input: InsertEvaluationInput): EvaluationRow {
@@ -300,8 +331,8 @@ export function insertEvaluation(ctx: Ctx, input: InsertEvaluationInput): Evalua
   ctx.db
     .prepare(
       `INSERT INTO evaluations (id, project_id, name, statistics, statistics_raw, seed, img_url, creator_id, plotra_objects,
-        reference_point, config, checksum, version, invalid, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?)`,
+        reference_point, config, checksum, version, invalid, created_at, updated_at, generator_targets)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, 0, ?, ?, ?)`,
     )
     .run(
       id,
@@ -318,6 +349,7 @@ export function insertEvaluation(ctx: Ctx, input: InsertEvaluationInput): Evalua
       computeChecksum(input.plotraObjects, input.config),
       now,
       now,
+      input.generatorTargets && Object.keys(input.generatorTargets.zones).length ? toJson(input.generatorTargets) : null,
     );
   touchProject(ctx, input.projectId);
   return ctx.db.prepare('SELECT * FROM evaluations WHERE id = ?').get(id) as EvaluationRow;
@@ -333,19 +365,19 @@ export function nextScenarioName(ctx: Ctx, projectId: string): string {
   return `Scenario ${i}`;
 }
 
-/** Zonen, die eine weitere Variante übernimmt: Grundstück, generative Zonen und Statistik-Zonen. */
-export const VARIANT_BASE_ZONE_TYPES = ['site-boundary', 'generative-zone', 'statistics-zone'] as const;
+/** Zonen, die eine weitere Variante übernimmt: Grundstück, generative Zonen, Statistik-Zonen und Google-3D-Ausblendflächen (Bestand). */
+export const VARIANT_BASE_ZONE_TYPES = ['site-boundary', 'generative-zone', 'statistics-zone', 'google-clip'] as const;
 
 /**
  * Grundlage einer weiteren Variante (Vergleichbarkeit): Kopie der Grundstücks-, generativen und Statistik-Zonen sowie
- * der Referenzbilder (imageOverlay) – ohne Bebauung, Stellplätze, Bäume, Straßen und Parks. Die IDs bleiben gleich,
+ * der Referenzbilder (imageOverlay) und importierten Zeichnungen (cadOverlay) – ohne Bebauung, Stellplätze, Bäume, Straßen und Parks. Die IDs bleiben gleich,
  * damit die im Browser je Zone gespeicherten Generator-Eingaben weiter gelten. Tiefe Kopie, Eingabe bleibt unverändert.
  */
 export function variantBaseObjects(objects: unknown[]): unknown[] {
   const keep = (o: unknown): boolean => {
     if (!o || typeof o !== 'object') return false;
     const obj = o as { type?: unknown; properties?: { type?: unknown } };
-    if (obj.type === 'imageOverlay') return true;
+    if (obj.type === 'imageOverlay' || obj.type === 'cadOverlay' || obj.type === 'modelOverlay') return true;
     return obj.type === 'zone' && (VARIANT_BASE_ZONE_TYPES as readonly unknown[]).includes(obj.properties?.type);
   };
   return objects.filter(keep).map((o) => structuredClone(o));

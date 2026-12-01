@@ -4,10 +4,11 @@
  */
 import { PLAN } from './defaults.js';
 import { add, dist, mul, norm, signedArea, sub, type V } from './geometry.js';
-import { CORNER_IDS, GENERIC_ID, chooseFamily, isLaubengangId, usesGeneric } from './typologies.js';
+import { CORNER_IDS, GENERIC_ID, chooseFamily, isDeepPointBlock, isLaubengangId, usesGeneric } from './typologies.js';
 import { lgSectionPlannable } from './laubengang.js';
 import { lgSectionGreen } from './lgGreen.js';
 import type { BlockPlanConfig } from './types.js';
+import { FUGE_A_LENS, FUGE_ID, FUGE_LEN, FUGE_LENS, KEIL_ID, isKnotTurn, keilExtension, keilHalf } from './knot.js';
 
 export interface SegBlock {
   centerline: V[];
@@ -25,6 +26,48 @@ export interface SegBlock {
   /** Laubengang-Eckabschnitt (Regel LG-7a): Galerie des zweiten Arms an der Außenseite der Drehung (der erste läuft bis an die
    * Außenecke, seine Galerie liegt immer an der Innenseite) */
   lgArmBOuter?: boolean;
+  /**
+   * Gelenk (Dok. 68 §5.2): halber Knickwinkel (Grad, Vorzeichen = Drehsinn) am Anfang bzw. Ende eines geraden Abschnitts, der an
+   * einem flachen Knick stumpf an den Nachbarabschnitt stößt. Die Fuge liegt auf der Winkelhalbierenden.
+   */
+  mitre?: { start?: number; end?: number };
+}
+
+/** fast gerade Punkte einer Mittellinie (Drehung darunter, Grad) entfallen */
+export const STRAIGHT_MAX_DEG = 2;
+/** flache Knicke bis hierher (Drehung, Grad) werden Gelenke statt Eckabschnitte (SD v3: Knick-Median 22,5°, Dok. 68 §3.1) */
+export const GELENK_MAX_DEG = 20;
+
+/**
+ * Knotenmodul (Dok. 69 §10): stumpfe Ecken mit 12–60° Abweichung vom rechten Winkel plant der Generator rechtwinklig und dreht den
+ * Plan danach zurück (host/skew.ts rectifyBends, floorplan.ts cornerSkew). Gedreht wird Schenkel B starr um die Außenecke: die
+ * Außenfassaden bleiben unverändert, die Innenecke rückt in der rechtwinkligen Fassung zurück, und der Keil zwischen beiden Lagen
+ * geht beim Zurückdrehen in die Räume des Gelenks (sie werden größer, keiner kleiner). Eine Drehung um die Innenecke (wie bei den
+ * leicht schiefen Ecken) machte das Gelenk zum Drachenviereck mit nur tan(Drehung/2) der Fläche (bei 120° Innenwinkel 58 %) – die
+ * Eckwohnung verlor bis zur Hälfte ihrer Fläche.
+ * In der rechtwinkligen Fassung ist jeder Schenkel damit um `obtuseLegGrowth` (negativ) kürzer als in der echten Mittellinie, bei
+ * 120° und 13 m Tiefe je 2,75 m. Die Segmentierung misst die Schenkel in der rechtwinkligen Fassung (Fenster cornerLegMaxFirst/
+ * -Second, Sollmaß) und rechnet sie erst beim Bilden der Blöcke um – sonst passen die Fenster der Eckteilung nicht.
+ */
+// abgeschaltet (21.11.2026, Dok. 69 §11): längere Eckschenkel nur mit planbarem Knotenmodul; wieder einschalten: 12
+const KNOT_MIN_DEV_DEG = 90;
+const KNOT_MAX_DEV_DEG = 60;
+export function obtuseLegGrowth(dPrev: V, dNext: V, hPrev: number, hNext: number): { prev: number; next: number } {
+  const cos = Math.max(-1, Math.min(1, dPrev.x * dNext.x + dPrev.y * dNext.y));
+  const turn = (Math.acos(cos) * 180) / Math.PI;
+  if (turn > GELENK_MAX_DEG + 1e-6 && turn < 90 - KNOT_MIN_DEV_DEG - 1e-6 && turn >= 90 - KNOT_MAX_DEV_DEG - 1e-6) {
+    const s = dPrev.x * dNext.y - dPrev.y * dNext.x > 0 ? 1 : -1;
+    // echte Außenecke relativ zum Knick: Schnitt der Außenfassaden (Außenseite = gegen den Drehsinn)
+    const p = { x: s * dPrev.y * hPrev, y: -s * dPrev.x * hPrev };
+    const q = { x: s * dNext.y * hNext, y: -s * dNext.x * hNext };
+    const den = dPrev.x * dNext.y - dPrev.y * dNext.x;
+    const t = ((q.x - p.x) * dNext.y - (q.y - p.y) * dNext.x) / den;
+    const Po = { x: p.x + dPrev.x * t, y: p.y + dPrev.y * t };
+    // rechtwinklige Fassung um die Außenecke: der Schenkel davor endet eine halbe Tiefe des anderen vor ihr, der danach beginnt eine
+    // halbe Tiefe des ersten hinter ihr (die Drehung erhält den Abstand der Achse von der Außenecke)
+    return { prev: Po.x * dPrev.x + Po.y * dPrev.y - hNext, next: -(Po.x * dNext.x + Po.y * dNext.y) - hPrev };
+  }
+  return { prev: 0, next: 0 };
 }
 
 /** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
@@ -198,18 +241,242 @@ export function segmentRun(
   width: number,
   cfg: BlockPlanConfig,
   gables = { start: true, end: true },
+  opts: Parameters<typeof segmentRunCore>[5] = {},
+): SegBlock[] | null {
+  const n0 = pts.length;
+  const sides0 = closed ? n0 : n0 - 1;
+  if (sides0 < 2 || pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return segmentRunCore(pts, closed, width, cfg, gables, opts);
+  const turnAt = (P: V[], v: number, cl: boolean): number => {
+    const m = P.length;
+    if (!cl && (v === 0 || v === m - 1)) return 180;
+    const a = P[(v - 1 + m) % m];
+    const b = P[v];
+    const c = P[(v + 1) % m];
+    const d1 = norm(sub(b, a));
+    const d2 = norm(sub(c, b));
+    return (Math.atan2(d1.x * d2.y - d1.y * d2.x, d1.x * d2.x + d1.y * d2.y) * 180) / Math.PI;
+  };
+  // Seitenattribute je Seite mitführen (Tiefe, Laubengang, Galerieseite)
+  type Side = { w?: number; lg?: boolean; gc?: boolean | null };
+  const sideAttr = (k: number): Side => ({
+    w: opts.widths?.[k],
+    lg: Array.isArray(opts.laubengang) ? !!(opts.laubengang as readonly boolean[])[k] : undefined,
+    gc: opts.galleryCourt?.[k],
+  });
+  let P = [...pts];
+  let S: Side[] = Array.from({ length: sides0 }, (_, k) => sideAttr(k));
+  // 1) fast gerade Punkte entfallen (die Seite danach geht in der davor auf)
+  for (let changed = true; changed && P.length > (closed ? 3 : 2); ) {
+    changed = false;
+    for (let v = closed ? 0 : 1; v < (closed ? P.length : P.length - 1); v++) {
+      if (Math.abs(turnAt(P, v, closed)) >= STRAIGHT_MAX_DEG) continue;
+      const prev = (v - 1 + S.length) % S.length;
+      const next = v % S.length;
+      if (S[prev].w !== S[next].w && S[prev].w !== undefined && S[next].w !== undefined) continue; // andere Tiefe: Knick bleibt
+      P = P.filter((_, k) => k !== v);
+      S = S.filter((_, k) => k !== next);
+      changed = true;
+      break;
+    }
+  }
+  const optsOf = (side: Side[]): Parameters<typeof segmentRunCore>[5] => ({
+    ...opts,
+    ...(opts.widths ? { widths: side.map((x) => x.w ?? width) } : {}),
+    ...(Array.isArray(opts.laubengang) ? { laubengang: side.map((x) => !!x.lg) } : {}),
+    ...(opts.galleryCourt ? { galleryCourt: side.map((x) => x.gc) } : {}),
+  });
+  // 1b) Knotenmodul (Dok. 70): stumpfe Ecken (100–150° Innenwinkel) als Keil mit Fugenabschnitten, die Läufe dazwischen gerade
+  if (!opts.noKnots) {
+    const kn = segmentKnots(P, S.map((x) => x.w ?? width), S.map((x) => !!x.lg), closed, width, cfg, gables, (side) => optsOf(side.map((i) => S[i]!)), opts.knotCoreD ?? KNOT_CORE_D);
+    if (kn) return kn;
+  }
+  // 2) Gelenke an flachen Knicken
+  const m = P.length;
+  const joints: number[] = [];
+  for (let v = closed ? 0 : 1; v < (closed ? m : m - 1); v++) {
+    const t = Math.abs(turnAt(P, v, closed));
+    if (t >= STRAIGHT_MAX_DEG && t <= GELENK_MAX_DEG) joints.push(v);
+  }
+  if (!joints.length) return segmentRunCore(P, closed, width, cfg, gables, optsOf(S));
+  // Läufe zwischen den Gelenken (beim Ring vom ersten Gelenk aus ringsum)
+  const runs: { from: number; to: number }[] = [];
+  if (closed) for (let k = 0; k < joints.length; k++) runs.push({ from: joints[k], to: joints[(k + 1) % joints.length] + (k + 1 === joints.length ? m : 0) });
+  else {
+    let from = 0;
+    for (const j of joints) {
+      runs.push({ from, to: j });
+      from = j;
+    }
+    runs.push({ from, to: m - 1 });
+  }
+  const out: SegBlock[] = [];
+  for (const r of runs) {
+    const pts2: V[] = [];
+    const side2: Side[] = [];
+    for (let k = r.from; k <= r.to; k++) pts2.push(P[k % m]);
+    for (let k = r.from; k < r.to; k++) side2.push(S[k % S.length]);
+    const startJoint = closed || r.from !== 0;
+    const endJoint = closed || r.to !== m - 1;
+    const segs = segmentRunCore(pts2, false, width, cfg, { start: startJoint ? false : gables.start, end: endJoint ? false : gables.end }, optsOf(side2));
+    // ein Lauf lässt sich nicht teilen (zu kurz): wie bisher mit Eckabschnitten an allen Knicken
+    if (!segs?.length) return segmentRunCore(P, closed, width, cfg, gables, optsOf(S));
+    if (startJoint) segs[0].mitre = { ...(segs[0].mitre ?? {}), start: turnAt(P, r.from % m, closed) / 2 };
+    if (endJoint) segs[segs.length - 1].mitre = { ...(segs[segs.length - 1].mitre ?? {}), end: turnAt(P, r.to % m, closed) / 2 };
+    out.push(...segs);
+  }
+  return out;
+}
+
+/** Kerntiefe, mit der die Segmentierung die Verlängerung des Keils bemisst, ohne Angabe (opts.knotCoreD): 3,0 m Geschosshöhe, kleiner Aufzug */
+const KNOT_CORE_D = 5.5;
+
+/**
+ * Knotenmodul „Kern im Keil“ (Dok. 70, knot.ts): jede stumpfe Ecke (Drehung KNOT_MIN_TURN_DEG…KNOT_MAX_TURN_DEG) gleicher Tiefe ohne
+ * Laubengang wird zu Fugenabschnitt A – Keil – Fugenabschnitt B; die Läufe dazwischen (bis zur nächsten solchen Ecke oder zum Ende)
+ * segmentieren wie bisher (segmentRun ohne Knoten). Der Keil beginnt t + s vor dem Knick (Schnitt A' senkrecht zu Flügel A, s =
+ * Verlängerung bei engen Ecken) und endet t dahinter (Schnitt B durch die Innenecke); die Fugenabschnitte sind FUGE_LEN lang.
+ * null: keine Knotenecke oder ein Lauf lässt sich so nicht teilen (dann wie bisher, Eckmodul).
+ */
+function segmentKnots(
+  P: V[],
+  ws: readonly number[],
+  lgs: readonly boolean[],
+  closed: boolean,
+  width: number,
+  cfg: BlockPlanConfig,
+  gables: { start: boolean; end: boolean },
+  optsFor: (sides: number[]) => Parameters<typeof segmentRunCore>[5],
+  coreD: number,
+): SegBlock[] | null {
+  const m = P.length;
+  const sides = closed ? m : m - 1;
+  if (sides < 2) return null;
+  const knots: { v: number; dA: V; dB: V; w: number; t: number; s: number }[] = [];
+  for (let v = closed ? 0 : 1; v < (closed ? m : m - 1); v++) {
+    const prev = (v - 1 + sides) % sides;
+    const next = v % sides;
+    const w = ws[prev] ?? width;
+    if (Math.abs((ws[next] ?? width) - w) > 1e-6 || lgs[prev] || lgs[next] || usesGeneric(w)) continue;
+    const dA = norm(sub(P[v]!, P[(v - 1 + m) % m]!));
+    const dB = norm(sub(P[(v + 1) % m]!, P[v]!));
+    const turn = (Math.acos(Math.max(-1, Math.min(1, dA.x * dB.x + dA.y * dB.y))) * 180) / Math.PI;
+    if (!isKnotTurn(turn)) continue;
+    const s = keilExtension(dA, dB, w, coreD);
+    if (s === null) continue;
+    knots.push({ v, dA, dB, w, t: keilHalf(w, (turn * Math.PI) / 180), s });
+  }
+  if (!knots.length) return null;
+  const isKnot = new Map(knots.map((k) => [k.v, k]));
+  // Läufe von Knoten zu Knoten (offen: auch vom Anfang bzw. bis zum Ende)
+  const runs: { from: number; to: number }[] = [];
+  const kv = knots.map((k) => k.v);
+  if (closed) for (let i = 0; i < kv.length; i++) runs.push({ from: kv[i]!, to: kv[(i + 1) % kv.length]! + (i + 1 === kv.length ? m : 0) });
+  else {
+    let from = 0;
+    for (const v of kv) {
+      runs.push({ from, to: v });
+      from = v;
+    }
+    runs.push({ from, to: m - 1 });
+  }
+  const out: SegBlock[] = [];
+  /** Länge der Fugenabschnitte je Knoten (A vor dem Keil, B dahinter), je nach Lauf gewählt */
+  const lenA = new Map<number, number>();
+  const lenB = new Map<number, number>();
+  const knotBlocks = (k: (typeof knots)[number]): SegBlock[] => {
+    const K = P[k.v]!;
+    const la = lenA.get(k.v) ?? FUGE_LEN;
+    const lb = lenB.get(k.v) ?? FUGE_LEN;
+    const a1 = sub(K, mul(k.dA, k.t + k.s));
+    const a0 = sub(a1, mul(k.dA, la));
+    const b0 = add(K, mul(k.dB, k.t));
+    const b1 = add(b0, mul(k.dB, lb));
+    return [
+      { centerline: [a0, a1], widths: [k.w], corner: false, startGable: false, endGable: false, typologyId: FUGE_ID, length: la },
+      { centerline: [a1, K, b0], widths: [k.w, k.w], corner: true, startGable: false, endGable: false, typologyId: KEIL_ID, length: 2 * k.t + k.s },
+      { centerline: [b0, b1], widths: [k.w], corner: false, startGable: false, endGable: false, typologyId: FUGE_ID, length: lb },
+    ];
+  };
+  const runSegs: SegBlock[][] = [];
+  for (let r = 0; r < runs.length; r++) {
+    const { from, to } = runs[r]!;
+    const pts0: V[] = [];
+    const sideIdx: number[] = [];
+    for (let k = from; k <= to; k++) pts0.push(P[k % m]!);
+    for (let k = from; k < to; k++) sideIdx.push(k % sides);
+    const kFrom = isKnot.get(from % m);
+    const kTo = isKnot.get(to % m);
+    // Länge der Fugenabschnitte: zuerst FUGE_LEN, sonst die nächste, mit der sich der Lauf dazwischen teilen lässt
+    const cand = [FUGE_LEN, ...FUGE_LENS.filter((x) => x !== FUGE_LEN)];
+    let found: SegBlock[] | null = null;
+    // Fugenabschnitt A (mit dem Fuß unter dem Treppenhaus): kürzer, der Lauf davor nimmt den Platz (Nutzer 21.11.2026, Dok. 70 §14)
+    const candA = kTo ? [...FUGE_A_LENS, ...cand.filter((x) => !(FUGE_A_LENS as readonly number[]).includes(x))] : [0];
+    for (const lf of kFrom ? cand : [0]) {
+      for (const lt of candA) {
+        const pts = pts0.slice();
+        // vom Knoten am Anfang: hinter Keil und Fugenabschnitt B; zum Knoten am Ende: vor Fugenabschnitt A und Keil
+        if (kFrom) {
+          const d = kFrom.t + lf;
+          if (dist(pts[0]!, pts[1]!) <= d + 1) continue;
+          pts[0] = add(pts[0]!, mul(kFrom.dB, d));
+        }
+        if (kTo) {
+          const d = kTo.t + kTo.s + lt;
+          const n = pts.length;
+          if (dist(pts[n - 2]!, pts[n - 1]!) <= d + 1) continue;
+          pts[n - 1] = sub(pts[n - 1]!, mul(kTo.dA, d));
+        }
+        const segs = segmentRun(pts, false, width, cfg, { start: kFrom ? false : gables.start, end: kTo ? false : gables.end }, { ...optsFor(sideIdx), noKnots: true });
+        if (!segs?.length) continue;
+        found = segs;
+        if (kFrom) lenB.set(kFrom.v, lf);
+        if (kTo) lenA.set(kTo.v, lt);
+        break;
+      }
+      if (found) break;
+    }
+    if (!found) return null;
+    runSegs.push(found);
+  }
+  for (let r = 0; r < runs.length; r++) {
+    out.push(...runSegs[r]!);
+    const kTo = isKnot.get(runs[r]!.to % m);
+    if (kTo) out.push(...knotBlocks(kTo));
+  }
+  // geschlossener Ring: der Lauf vor dem ersten Knoten endet mit dessen Keil (oben), der erste Lauf beginnt dahinter – fertig
+  return out;
+}
+
+function segmentRunCore(
+  pts: V[],
+  closed: boolean,
+  width: number,
+  cfg: BlockPlanConfig,
+  gables = { start: true, end: true },
   opts: {
+    /** Knotenmodul aus (Teilläufe zwischen Knoten, segmentKnots) */
+    noKnots?: boolean;
+    /** Kerntiefe des Eckkerns im Keil (knot.ts keilCoreDepth nach Geschossen); fehlt = KNOT_CORE_D */
+    knotCoreD?: number;
     /** Laubengang für alle Seiten oder je Seite (Index wie `widths`) */
     laubengang?: boolean | readonly boolean[];
     /** Tiefe je Seite (Footprint-Segment; Tiefe je Schenkel, Nutzer 14.11.2026); fehlt = `width` überall */
     widths?: readonly number[];
     /** Nordrichtung im Rahmen der Punkte (Galerieseite des Laubengangs je Arm, Regel LG-7) */
     north?: V;
+    /**
+     * vorgegebene Galerieseite je Seite (true = Hof, false = Straße, null/fehlend = frei; Index wie `widths`), nur im Laubengang-Lauf
+     * mit Stoß-Ecken bzw. Laubengang-Eckabschnitten (Regel LG-1/LG-7, Lärmfassung UMW-L12 in noiseAlternative.ts). Die Vorgabe ist
+     * hart: lässt sie keine Belegung nach Regel LG-2 zu (an jedem Stoß ein Arm mit Hofgalerie), gibt es keine Segmentierung (null)
+     */
+    galleryCourt?: readonly (boolean | null | undefined)[];
   } = {},
 ): SegBlock[] | null {
   const n = pts.length;
   const sides = closed ? n : n - 1;
   if (sides < 1) return null;
+  // Punkte oder Tiefe ohne Zahlenwert (NaN aus einer kaputten Eingabe): keine Segmentierung statt RangeError bei der Abschnittszahl
+  if (!Number.isFinite(width) || pts.some((p) => !Number.isFinite(p.x) || !Number.isFinite(p.y))) return null;
   const wOf = (k: number): number => {
     const v = opts.widths?.[((k % sides) + sides) % sides];
     return v !== undefined && v > 0 ? v : width;
@@ -223,7 +490,7 @@ export function segmentRun(
   let uniform = true;
   for (let k = 1; k < sides; k++) if (Math.abs(wOf(k) - w0) > 1e-6 || lgOf(k) !== lg0) uniform = false;
   if (!uniform) return segmentRunPerSide(pts, closed, width, cfg, gables, wOf, lgOf);
-  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}) });
+  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}) });
   if (!segs) return null;
   for (const b of segs) {
     b.widths = b.centerline.slice(1).map(() => w0);
@@ -233,7 +500,7 @@ export function segmentRun(
 }
 
 /** Lauf mit einer Tiefe und einem Laubengang-Schalter für alle Seiten (siehe segmentRun) */
-function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V }): SegBlock[] | null {
+function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }): SegBlock[] | null {
   const segs = segmentRunWith(pts, closed, width, cfg, gables, opts, false);
   // Regel LG-2d (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m): ab 11 m Tiefe sind die Ecken eines Laubengangs Spänner-Eckmodule.
   // Verlangt eine Seite zwischen zwei Ecken Eckschenkel, die der Generator nicht plant (spaennerLegsPlannable: 32,5-m-Seite mit zwei
@@ -261,8 +528,10 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 }
 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
-function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V }, lgButtDeep: boolean): SegBlock[] | null {
-  const generic = usesGeneric(width);
+function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }, lgButtDeep: boolean): SegBlock[] | null {
+  // tiefes Punkthaus (typologies.isDeepPointBlock): ein gerader Abschnitt mit zwei Giebeln bleibt ein Abschnitt mit Teilung
+  const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && isDeepPointBlock(width, dist(pts[0]!, pts[1]!));
+  const generic = usesGeneric(width) && !deepPoint;
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
   // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum
   // Hof und Kern, Regel LG-2)
@@ -295,6 +564,18 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     const b = pts[(k + 1) % n];
     dirs.push(norm(sub(b, a)));
     lens.push(dist(a, b));
+  }
+  // Knotenmodul (stumpfe Ecken, siehe obtuseLegGrowth): Seitenlängen und Schenkel in der rechtwinkligen Fassung, beim Bilden der
+  // Blöcke zurück (knotIn = rechtwinklig − echt am Ende der ankommenden Seite, knotOut = am Anfang der abgehenden)
+  const knotIn = new Array<number>(sides).fill(0);
+  const knotOut = new Array<number>(sides).fill(0);
+  if (!generic) {
+    for (let v = closed ? 0 : 1; v < sides; v++) {
+      const g = obtuseLegGrowth(dirs[(v - 1 + sides) % sides], dirs[v], width / 2, width / 2);
+      knotIn[v] = g.prev;
+      knotOut[v] = g.next;
+    }
+    for (let k = 0; k < sides; k++) lens[k] += knotOut[k] + (closed || k < sides - 1 ? knotIn[(k + 1) % sides] : 0);
   }
   // Laubengang-Ecke als Stoß (Regel LG-2, Prüfung 15.11.2026): an rechtwinkligen (bis LG_BUTT_MAX_DEG) Ecken, die zum Hof drehen,
   // entsteht kein Eckabschnitt, sondern zwei gerade Laubengang-Abschnitte. Ein Arm läuft bis an die Außenecke durch (sein Ende ist
@@ -370,16 +651,21 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     // Stoß weg, zwei 20-m-Schenkel passten nicht auf die Seite und der Blockrand bildete sich nicht
     // fest vorgegebene Galerieseiten: ein zu kurzer Arm wird an seiner Stoß-Ecke zum durchlaufenden (Galerie zum Hof, der andere Arm
     // zur Straße), wenn er dadurch lang genug wird (Leipziger Zone 15.11.2026: 32,5-m-Seite zwischen Stoß- und schiefer Ecke)
-    const fixed = new Array<boolean | undefined>(sides).fill(undefined);
+    // Vorgabe des Aufrufers (opts.galleryCourt, Regel LG-1: eine Galerieseite je Seite) ist hart, die eigenen Vorgaben unten nicht
+    const given = Array.from({ length: sides }, (_, k): boolean | undefined => opts.galleryCourt?.[k] ?? undefined);
+    const hasGiven = given.some((x) => x !== undefined);
+    const fixed = given.slice();
     const north = opts.north ?? { x: 0, y: 1 };
     for (let changed = true; changed; ) {
       changed = false;
       lgTurn = lgCornerTurns();
       court = turnSign !== 0 ? assignGalleries(dirs, closed, butt, turnSign, north, fixed, lgTurn) : null;
       if (turnSign !== 0 && !court) {
-        // widersprüchliche Vorgaben: ohne sie neu belegen (die betroffenen Stöße fallen unten weg)
-        fixed.fill(undefined);
+        // widersprüchliche Vorgaben: ohne die eigenen neu belegen (die betroffenen Stöße fallen unten weg); die des Aufrufers bleiben,
+        // lassen sie keine Belegung zu, gibt es keine Segmentierung (keine Galerie, die im Schenkel die Seite wechselt)
+        for (let k = 0; k < sides; k++) fixed[k] = given[k];
         court = assignGalleries(dirs, closed, butt, turnSign, north, fixed, lgTurn);
+        if (!court && hasGiven) return null;
       }
       for (let k = 0; k < sides; k++) {
         const cs = closed || k > 0;
@@ -504,7 +790,7 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     const lgShort = lg && generic && r < LG_BLOCK.min - 1e-6 && r >= PLAN.minBlockRelaxed - 1e-6 ? 1 : null;
     // (Regel LG-5: Laubengang auch bei 12 m Tiefe zwischen zwei Ecken – der Nutzer hat ihn gewählt; was die verankerte Teilung
     // dort nicht plant, fängt die Rückfallebene der freien Suche an derselben Galerie auf)
-    let cnt = (lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic);
+    let cnt = deepPoint ? 1 : (lg ? splitCount(r, generic, true, width) : null) ?? lgShort ?? splitCount(r, generic);
     if (cnt === null) return null;
     // Regel LG-8 (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m: 43,8 m zwischen zwei Spänner-Ecken als zwei Abschnitte von 21,9 m –
     // keine Wohnungsfolge mit lauter planbaren Feldern, die freie Suche setzte zwei Kerne je Abschnitt, 3D zeigte einen): trägt die
@@ -634,8 +920,8 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
       if (!inner(prev) && inner(v % sides)) rev[v % sides] = true;
       lgArmBOuter = rev[v % sides] ? !inner(prev) : !inner(v % sides);
     }
-    const a = sub(p, mul(dirs[prev], legEnd[prev]));
-    const b = add(p, mul(dirs[v % sides], legStart[v % sides]));
+    const a = sub(p, mul(dirs[prev], legEnd[prev] - knotIn[v % sides]));
+    const b = add(p, mul(dirs[v % sides], legStart[v % sides] - knotOut[v % sides]));
     blocks.push({
       centerline: rev[v % sides] ? [b, p, a] : [a, p, b],
       widths: [width, width],
@@ -648,13 +934,13 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
           ? chooseFamily({ width, length: legEnd[prev] + legStart[v % sides], startGable: false, endGable: false, corner: true, laubengang: true }, cfg)
           : GENERIC_ID
         : CORNER_IDS[cornerToggle++ % 2],
-      length: legEnd[prev] + legStart[v % sides],
+      length: legEnd[prev] + legStart[v % sides] - knotIn[v % sides] - knotOut[v % sides],
       ...(lgArmBOuter !== undefined ? { lgArmBOuter } : {}),
     });
   };
   for (let k = 0; k < sides; k++) {
     if ((closed || k > 0) && !butt[k]) cornerBlock(k);
-    let cur = add(pts[k], mul(dirs[k], legStart[k]));
+    let cur = add(pts[k], mul(dirs[k], legStart[k] - knotOut[k]));
     // Stoß: das Ende des durchlaufenden Arms an der Außenecke ist Giebel (Straßenfassade)
     const endsInButt = (closed || k < sides - 1) && butt[(k + 1) % sides] && inThrough((k + 1) % sides);
     const startsInButt = (closed || k > 0) && butt[k] && !inThrough(k);
@@ -804,7 +1090,18 @@ function segmentRunPerSide(
     const isCorner = closed ? true : v > 0 && v < sides;
     return isCorner ? (wOf(vv - 1) - wOf(vv)) / 2 : 0;
   });
-  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1]);
+  // Knotenmodul (stumpfe Ecken, siehe obtuseLegGrowth): Schenkel und Seitenlängen ebenso in der rechtwinkligen Fassung, beim Bilden
+  // der Blöcke zurück (knotIn = rechtwinklig − echt am Ende der ankommenden Seite, knotOut = am Anfang der abgehenden)
+  const knotIn = new Array<number>(sides + 1).fill(0);
+  const knotOut = new Array<number>(sides + 1).fill(0);
+  for (let v = closed ? 0 : 1; v < sides; v++) {
+    if (genCorner(v)) continue;
+    const g = obtuseLegGrowth(dirs[(v - 1 + sides) % sides], dirs[v], wOf(v - 1) / 2, wOf(v) / 2);
+    knotIn[v] = g.prev;
+    knotOut[v] = g.next;
+  }
+  if (closed) knotIn[sides] = knotIn[0];
+  const lensEq = lens.map((l, k) => l - delta[k] + delta[k + 1] + knotOut[k] + knotIn[k + 1]);
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -1025,6 +1322,10 @@ function segmentRunPerSide(
     if (!(closed || (v > 0 && v < sides)) || Math.abs(delta[v]) < 1e-9) continue;
     legEnd[(v - 1 + sides) % sides] -= delta[v];
     legStart[v] += delta[v];
+  }
+  for (let v = 0; v < sides; v++) {
+    legEnd[(v - 1 + sides) % sides] -= knotIn[v];
+    legStart[v] -= knotOut[v];
   }
   const blocks: SegBlock[] = [];
   let cornerToggle = 0;

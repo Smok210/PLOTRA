@@ -2,6 +2,7 @@
 import { tileUrl } from '../util/mapbox';
 import { MAPBOX_TOKEN } from '../config';
 
+import { PAL } from '../palette.gen';
 const TILE = 512; // logische Kachelgröße
 const SCALE = 2; // @2x → 1024 px pro Kachel
 
@@ -54,7 +55,7 @@ export async function composeGroundTexture(
   const sy = canvas.height / h;
   const ctx = canvas.getContext('2d');
   if (!ctx) return null;
-  ctx.fillStyle = '#f1f2f0';
+  ctx.fillStyle = PAL.frost50;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   const jobs: Promise<void>[] = [];
   const n = Math.pow(2, z);

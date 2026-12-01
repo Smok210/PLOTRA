@@ -1,0 +1,25 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<FeatureCollection xmlns="http://www.opengis.net/wfs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:gml="http://www.opengis.net/gml" xsi:schemaLocation="http://www.opengis.net/wfs http://schemas.opengis.net/wfs/1.0.0/WFS-basic.xsd http://www.deegree.org/app https://geodienste.bremen.de/wms_kulturdenkmale?request=GetFeatureInfoSchema&amp;layers=einzeldenkmale,ensembles,bestandteile">
+  <gml:boundedBy>
+    <gml:Box srsName="EPSG:25832">
+      <gml:coordinates decimal="." cs="," ts=" ">980296.029,6996870.158 980576.395,6997132.226</gml:coordinates>
+    </gml:Box>
+  </gml:boundedBy>
+  <gml:featureMember>
+    <app:ensembles xmlns:app="http://www.deegree.org/app" fid="APP_ENSEMBLES_11">
+      <app:d_9427>1973</app:d_9427>
+      <app:d_5080>Gotik &amp; Renaissance &amp; Barock u. Rokoko &amp; Historismus &amp;</app:d_5080>
+      <app:d_5202>Bremer Marktplatz</app:d_5202>
+      <app:quelle>Ensembles</app:quelle>
+      <app:bezirk>Mitte</app:bezirk>
+      <app:ortsteil>Altstadt</app:ortsteil>
+      <app:strasse>Am Markt</app:strasse>
+      <app:hausnr>1-21</app:hausnr>
+      <app:objdoknr>00000065</app:objdoknr>
+      <app:stadt>Bremen</app:stadt>
+      <app:stadtteil>Mitte</app:stadtteil>
+      <app:typ>Ensemble</app:typ>
+      <app:link>https://denkmalpflege.bremen.de/sixcms/detail.php?template=20_denkmal_wrapper_d&amp;obj=00000065</app:link>
+    </app:ensembles>
+  </gml:featureMember>
+</FeatureCollection>

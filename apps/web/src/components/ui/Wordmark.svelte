@@ -1,36 +1,64 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // PLOTRA: Symbol plus Schriftzug in der Textschrift, Gewicht 600, Laufweite 0,06 em.
+  import Mark from './Mark.svelte';
+  // PLOTRA (Marke „Farbfeld“, 01.12.2026, wie der Website-Kopf): Zeichen (vier Baufeld-Ecken als Achskreuz) und Schriftzug
+  // „PLOTRA“ in Funnel Display 500. Beides in currentColor: hell/dunkel folgt der Textfarbe.
+  // hell = weiße Fassung für dunklen Grund. zeichen = nur das Zeichen, 28-px-Fläche mit Hover in Frost.
   interface Props {
     href?: string;
     size?: 'sm' | 'md' | 'lg';
     pro?: boolean;
+    hell?: boolean;
+    zeichen?: boolean;
   }
-  let { href = '/', size = 'md', pro = false }: Props = $props();
+  let { href = '/', size = 'md', pro = false, hell = false, zeichen = false }: Props = $props();
 </script>
 
-{#if href}
-  <a {href} class="wordmark {size}" aria-label={t('PLOTRA – home')}><img src="/plotra_symbol.svg" alt="" class="symbol" />PLOTRA{#if pro}<span class="pro">Pro</span>{/if}</a>
+{#snippet inhalt()}<Mark size="1.2em" /><b class="wort">PLOTRA</b>{#if pro}<span class="pro">Pro</span>{/if}{/snippet}
+
+{#if zeichen}
+  <a href={href || '/'} class="marke" aria-label={t('PLOTRA – home')}><Mark size={20} /></a>
+{:else if href}
+  <a {href} class="wordmark {size}" class:hell aria-label={t('PLOTRA – home')}>{@render inhalt()}</a>
 {:else}
-  <span class="wordmark {size}"><img src="/plotra_symbol.svg" alt="" class="symbol" />PLOTRA{#if pro}<span class="pro">Pro</span>{/if}</span>
+  <span class="wordmark {size}" class:hell role="img" aria-label="PLOTRA">{@render inhalt()}</span>
 {/if}
 
 <style>
-  .symbol {
-    height: 1.15em;
-    width: auto;
+  .marke {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-knopf-s);
+    flex: none;
+    color: var(--ink, var(--graphite-100));
+    transition: background-color var(--ui-fast) var(--kurve);
+  }
+  .marke:hover {
+    background: var(--frost);
+  }
+  .marke:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  /* Schriftzug wie der Website-Kopf (Funnel Display 500, leicht gesperrt); Zeichen 1,2 em, Abstand 0,55 em */
+  .wort {
+    font-family: var(--font-family-display);
+    font-weight: 500;
+    letter-spacing: 0.03em;
   }
   .wordmark {
-    font-family: var(--font);
-    font-weight: 600;
-    letter-spacing: 0.06em;
-    color: var(--grey-700);
+    color: var(--ink, var(--graphite-100));
     text-decoration: none;
     display: inline-flex;
     align-items: center;
-    gap: 0.5em;
+    gap: 0.55em;
     white-space: nowrap;
     line-height: 1;
+  }
+  .wordmark.hell {
+    color: #fff;
   }
   .sm {
     font-size: 1.1rem;
@@ -41,12 +69,11 @@
   .lg {
     font-size: 2rem;
   }
+  /* „Pro“ als Text ohne Rahmen (17.11.): die Auszeichnung tragen die Eckpunkte der Tarifkarte */
   .pro {
-    font-size: 0.55em;
-    background: var(--green-600);
-    color: var(--green-50);
-    border-radius: 4px;
-    padding: 2px 5px;
+    font-size: 0.6em;
+    color: var(--v-500);
+    font-weight: 600;
     letter-spacing: 0;
   }
 </style>

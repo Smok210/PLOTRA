@@ -1,0 +1,29 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2075",
+          "Shape": "Punkt",
+          "OBJECTID": "2075",
+          "Id_1": "3839",
+          "strhn_1": "Kaltenbachstraße 15",
+          "text_1": "Kaltenbachstraße 15, Miets- und Geschäftshaus, 1893-1894 von Carl Schultheiß, Umbau und Sanierung 1986 (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572620,805",
+          "Y_1": "5455620,157",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      }
+    ]
+  }
+  

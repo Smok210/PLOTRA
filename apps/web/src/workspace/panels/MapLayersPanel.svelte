@@ -15,6 +15,8 @@
   import { miscApi } from '../../lib/api/endpoints';
   import { LAYER_GROUPS, type CatalogSceneLayer, type ImportedSceneLayer, type LayerGroup } from '../../lib/scene/layers/sceneLayers.svelte';
   import { isImageOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
+  import { layerLegends } from '../../lib/scene/layers/layerLegends.svelte';
+  import { layerLegendModel, type LegendModel } from '../../lib/workspace/legends';
   import { storage, notify } from '../../lib/stores/ui';
   import { t, tServer } from '../../lib/i18n/index.svelte';
 
@@ -27,6 +29,7 @@
     cadastre: { label: 'Cadastre', icon: 'parcel' },
     planning: { label: 'Planning law', icon: 'zone-site' },
     value: { label: 'Land values', icon: 'receipt' },
+    demography: { label: 'Population & housing', icon: 'users' },
     environment: { label: 'Environment & risks', icon: 'alert' },
     protection: { label: 'Protected areas & monuments', icon: 'shield' }
   };
@@ -87,11 +90,29 @@
 
   /* ---------- auf-/zuklappen (je Thema gemerkt; Themen mit aktiven Karten starten offen) ---------- */
   let open = $state<Record<string, boolean>>(untrack(() => storage.get<Record<string, boolean>>('mapLayersOpen', {})));
-  const isOpen = (g: string, list: Row[]) => open[g] ?? (g === 'uploads' || list.some(isOn) || g === 'base' || g === 'cadastre' || g === 'planning');
+  const isOpen = (g: string, list: Row[]) => open[g] ?? (g === 'uploads' || list.some(isOn) || g === 'planning' || g === 'environment');
   function toggleGroup(g: string, list: Row[]) {
     open = { ...open, [g]: !isOpen(g, list) };
     storage.set('mapLayersOpen', open);
   }
+
+  /* ---------- Legenden (Nutzer 17.11.2026): bei jeder eingeschalteten Karte, aufklappbar; Zustand je Karte gemerkt ---------- */
+  $effect(() => {
+    const ids = rows.filter((r) => isOn(r) && (r.cat || r.imp?.available)).map((r) => r.key);
+    untrack(() => void layerLegends.ensure(ids));
+  });
+  let legendOpen = $state<Record<string, boolean>>(untrack(() => storage.get<Record<string, boolean>>('mapLayerLegendOpen', {})));
+  function toggleLegend(key: string) {
+    legendOpen = { ...legendOpen, [key]: !legendOpen[key] };
+    storage.set('mapLayerLegendOpen', legendOpen);
+    // ein gescheiterter Abruf wird beim Aufklappen noch einmal versucht
+    if (legendOpen[key]) void layerLegends.ensure([key], true);
+  }
+  const legendOf = (r: Row): LegendModel | 'loading' | 'error' | null => {
+    const s = layerLegends.of(r.key);
+    if (!s) return null;
+    return s.status === 'done' ? layerLegendModel(r.name, s.legend) : s.status;
+  };
 
   /* ---------- Aktionen ---------- */
   async function setOn(r: Row, on: boolean) {
@@ -217,6 +238,9 @@
               onRefresh={canEdit && r.imp && r.imp.type !== 'live' ? () => void layers.refreshLayer(r.imp!).catch(() => notify.error(t('Failed to load layer image “{name}”.', { name: r.name }))) : undefined}
               onRemove={canEdit && r.imp ? () => void layers.removeLayer(r.imp!) : undefined}
               removeLabel={t('Remove from project')}
+              legend={legendOf(r)}
+              legendOpen={!!legendOpen[r.key]}
+              onToggleLegend={() => toggleLegend(r.key)}
             />
           {/each}
         </ul>
@@ -259,6 +283,8 @@
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Gruppen zwischen Haarlinien, Gruppentitel 13/600, Zähler Geist Mono Variable (aktiv violett),
+     Textlink violett. */
   .loading {
     display: flex;
     justify-content: center;
@@ -268,12 +294,12 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .group {
-    border-top: 1px solid var(--ui-line);
+    border-top: 1px solid var(--linie-2);
   }
   .group-head {
     display: flex;
@@ -281,25 +307,32 @@
     gap: 8px;
     width: 100%;
     padding: 10px 2px;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     text-align: left;
+    border-radius: var(--r-knopf-s);
+  }
+  .group-head .hk-group-title {
+    transition: color 160ms var(--kurve);
   }
   .group-head:not(.static):hover .hk-group-title {
-    color: var(--ui-accent-ink);
+    color: var(--v-500);
+  }
+  .group-head:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .count {
     margin-left: auto;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .count.active {
-    color: var(--ui-accent-ink);
-    font-weight: 600;
+    color: var(--v-500);
   }
   .chev {
     display: flex;
-    color: var(--ui-text-3);
-    transition: transform var(--ui-fast) var(--ui-ease);
+    color: var(--tinte-2);
+    transition: transform 160ms var(--kurve);
   }
   .chev.open {
     transform: rotate(180deg);
@@ -315,23 +348,30 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    padding: 6px 4px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-accent-ink);
+    padding: 6px;
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
+    border-radius: var(--r-marke);
   }
   .add-plan:hover {
     text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .add-plan:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .empty {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     margin-top: 12px;
   }
   .credits {
-    border-top: 1px solid var(--ui-line);
+    border-top: 1px solid var(--linie-2);
     margin-top: 4px;
-    padding-top: 8px;
-    font-size: 11px;
+    padding-top: 10px;
+    font-size: 11.5px;
     line-height: 1.45;
     color: var(--ui-text-3);
   }
@@ -339,10 +379,11 @@
     margin: 0 0 4px;
   }
   .credits .lbl {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .confirm-text {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text-2);
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--tinte-2);
   }
 </style>

@@ -1,12 +1,15 @@
 <script lang="ts">
+  import { expandable } from '../../../lib/actions/expandable';
   // Eine Zeile im Kartenebenen-Panel: Schalter, Name, Gebiet · Quelle, Zustand (lädt / Fehler / Dienst ungeprüft).
   // Ist die Karte an, klappt darunter die Deckkraft samt Neu-laden/Entfernen auf. Keine Vorschaubilder.
   import Icon from '../../../components/ui/Icon.svelte';
   import Toggle from '../../../components/ui/Toggle.svelte';
   import Spinner from '../../../components/ui/Spinner.svelte';
   import IconButton from '../../../components/ui/IconButton.svelte';
+  import Legend from '../../../components/ui/Legend.svelte';
   import { tooltip } from '../../../lib/actions/tooltip';
   import { t } from '../../../lib/i18n/index.svelte';
+  import type { LegendModel } from '../../../lib/workspace/legends';
 
   interface Props {
     name: string;
@@ -26,17 +29,24 @@
     onRefresh?: () => void;
     onRemove?: () => void;
     onToggleLock?: () => void;
+    /** Legende der eingeschalteten Karte: 'loading' solange sie geholt wird, 'error' wenn der Abruf scheiterte, null = keine Zeile */
+    legend?: LegendModel | 'loading' | 'error' | null;
+    legendOpen?: boolean;
+    onToggleLegend?: () => void;
   }
-  let { name, meta, description, on, opacity = 1, busy = false, failed = false, unknown = false, disabled = false, locked, removeLabel, onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock }: Props = $props();
+  let {
+    name, meta, description, on, opacity = 1, busy = false, failed = false, unknown = false, disabled = false, locked, removeLabel,
+    onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock, legend = null, legendOpen = false, onToggleLegend
+  }: Props = $props();
   const pct = $derived(Math.round(opacity * 100));
+  const legendId = `lg-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
 <li class="lrow" class:on>
   <div class="main">
-    <Toggle checked={on} label={name} hideLabel {disabled} onchange={(v) => onToggle?.(v)} />
     <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
-      <span class="name">{name}</span>
-      {#if meta}<span class="meta">{meta}</span>{/if}
+      <span class="name" use:expandable>{name}</span>
+      {#if meta}<span class="meta" use:expandable>{meta}</span>{/if}
     </div>
     {#if busy}
       <span class="state" aria-label={t('Loading…')}><Spinner size={13} /></span>
@@ -48,6 +58,8 @@
     {#if !on && onRemove && !onOpacityInput}
       <IconButton size="small" icon="trash" label={removeLabel ?? t('Delete')} onclick={onRemove} />
     {/if}
+    <!-- Kippschalter rechts wie in der Ebenenliste der Website (Name links, Schalter rechts) -->
+    <Toggle checked={on} label={name} hideLabel {disabled} onchange={(v) => onToggle?.(v)} />
   </div>
   {#if on && (onOpacityInput || onRemove)}
     <div class="more">
@@ -77,34 +89,97 @@
       {/if}
     </div>
   {/if}
+  {#if on && legend}
+    <!-- Legende der eingeschalteten Karte: aufklappbar, zurückhaltend -->
+    <div class="lg">
+      <button type="button" class="lg-head" aria-expanded={legendOpen} aria-controls={legendId} onclick={() => onToggleLegend?.()}>
+        <span class="chev" class:open={legendOpen}><Icon name="chevron-right" size={12} /></span>
+        {t('Legend')}
+      </button>
+      {#if legendOpen}
+        <div class="lg-body" id={legendId}>
+          {#if legend === 'loading'}
+            <span class="lg-state"><Spinner size={12} /> {t('Loading legend…')}</span>
+          {:else if legend === 'error'}
+            <span class="lg-state">{t('The legend could not be loaded.')}</span>
+          {:else}
+            <Legend {legend} />
+          {/if}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </li>
 
 <style>
+  /* Ebenenzeile wie `.s-fp-ebenen` (Website-Sprache 18.11.2026): 8/6 px, Radius 6, Hover Salbei hell, Name 12,5/500,
+     Nebenzeile 11 px gedämpft, Kippschalter rechts; Deckkraft-Regler als Ringgriff mit violetter Füllung (harter Stopp). */
+  .lg {
+    padding: 0 6px 2px;
+  }
+  .lg-head {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 2px 4px 2px 0;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    border-radius: var(--r-marke);
+  }
+  .lg-head:hover {
+    color: var(--tinte);
+  }
+  .lg-head:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  .lg-head .chev {
+    display: flex;
+    transition: transform 160ms var(--kurve);
+  }
+  .lg-head .chev.open {
+    transform: rotate(90deg);
+  }
+  .lg-body {
+    padding: 4px 0 6px;
+    max-height: 320px;
+    overflow: auto;
+  }
+  .lg-state {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+  }
   .lrow {
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    padding: 5px 2px 5px 4px;
-    border-radius: var(--ui-r-sm);
+    padding: 8px 6px;
+    border-radius: var(--r-knopf-s);
+    transition: background-color 160ms var(--kurve);
   }
   .lrow:hover {
-    background: var(--ui-sunken);
+    background: var(--salbei-2);
   }
   .main {
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 30px;
+    min-height: 28px;
   }
   .text {
     display: flex;
     flex-direction: column;
+    gap: 1px;
     min-width: 0;
     flex: 1;
   }
   .name {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -114,17 +189,17 @@
   }
   .meta {
     font-size: 11px;
-    color: var(--ui-text-3);
+    color: var(--tinte-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .state {
     display: flex;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .state.warn {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .state.dim {
     color: var(--ui-text-3);
@@ -133,7 +208,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    padding: 2px 0 2px 46px;
+    padding: 6px 0 2px;
   }
   .opacity {
     appearance: none;
@@ -142,41 +217,41 @@
     background: transparent;
     cursor: pointer;
   }
+  /* harter Stopp = Füllung der Schiene, kein Verlauf */
   .opacity::-webkit-slider-runnable-track {
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent) var(--pct), var(--ui-line-strong) var(--pct));
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .opacity::-moz-range-track {
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent) var(--pct), var(--ui-line-strong) var(--pct));
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .opacity::-webkit-slider-thumb {
     appearance: none;
-    width: 12px;
-    height: 12px;
-    margin-top: -4.5px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
+    margin-top: -5px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 1.5px solid var(--ui-accent-strong);
+    background: var(--white);
+    border: 1px solid var(--v-500);
+    transition: box-shadow 160ms var(--kurve);
   }
   .opacity::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 1.5px solid var(--ui-accent-strong);
-  }
-  .opacity:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
-    outline-offset: 2px;
+    background: var(--white);
+    border: 1px solid var(--v-500);
   }
   .pct {
     min-width: 44px;
     white-space: nowrap;
     text-align: right;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
   }
 </style>

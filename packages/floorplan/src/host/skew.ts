@@ -20,6 +20,20 @@ import { clipIntersection, polygonArea } from '@/geom';
 
 /** größte Abweichung vom rechten Winkel, die über eine Trapezwohnung ausgeglichen wird (darüber: Ecke teilen) */
 export const MAX_SKEW_DEG = 12;
+/**
+ * Knotenmodul (Dok. 69 §10, Nutzer 21.11.2026: Gelenke wie Ecken, Kern im unbelichteten Gelenk; stumpfe Winkel über 100° belichten
+ * besser): stumpfe Ecken bis 150° Innenwinkel werden ebenso rechtwinklig geplant und zurückgedreht – um die Außenecke (`knot`,
+ * knot.ts): Fassaden bleiben, der Keil zur Innenecke vergrößert die Räume des Gelenks. Spitze Ecken bleiben bei MAX_SKEW_DEG.
+ */
+// Abgeschaltet (21.11.2026): das Zurückdrehen stumpfer Ecken über 12° verwirft alle Varianten (Prüfregeln WAND/TUER, Bad- und
+// Dielenbreiten); bis zum Knotenmodul mit Kern im Keil (Dok. 69 §11) gilt wie bisher MAX_SKEW_DEG. Wieder einschalten: 60.
+export const MAX_OBTUSE_SKEW_DEG = 12;
+/** größte zulässige Abweichung für einen Knick mit dieser Drehung (Grad; < 90 = stumpfe Ecke) */
+/** kürzester Arm (m) einer stumpfen Ecke des Knotenmoduls über das Eckquadrat hinaus, in der rechtwinkligen Fassung */
+const KNOT_MIN_ARM = 3;
+/** Knotenmodul ab dieser Abweichung einer stumpfen Ecke (Grad); darunter wie die leicht schiefen Ecken um die Innenecke */
+export const KNOT_MIN_DEV_DEG = MAX_SKEW_DEG;
+export const maxSkewFor = (turnDeg: number): number => (turnDeg < 90 ? MAX_OBTUSE_SKEW_DEG : MAX_SKEW_DEG);
 /** wie oft die Lagenwahl ohne zu stark verlierende Ausgleichsräume neu gesucht wird */
 const SKEW_RECUT = 4;
 /** kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig) */
@@ -47,8 +61,14 @@ export interface SkewBend {
   hB?: number;
   /** Verkürzung des rektifizierten Schenkels B (m) = h·tan|Δ| (frühere Fassung, nur noch Information) */
   c: number;
-  /** echte Innenecke = Drehpunkt rechtwinklig ↔ echt (gebäudelokale Meter) */
+  /** Drehpunkt rechtwinklig ↔ echt (gebäudelokale Meter): die echte Innenecke; beim Knotenmodul (`knot`) die Außenecke */
   P: PtM;
+  /**
+   * Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): Schenkel B dreht starr um die Außenecke `P`, die Außenfassaden bleiben.
+   * `inner` = echte Innenecke, `innerRect` = Innenecke der rechtwinkligen Fassung (Ecke des Gelenks 2h × 2hB); das Zurückdrehen
+   * (skewLegacy.ts knotMap) verteilt den Keil zwischen beiden auf die Räume des Gelenks.
+   */
+  knot?: { inner: PtM; innerRect: PtM };
   /** Profil-Eingaben des Plans (Land, Förderung, Modus, Überschreibungen): daraus kommen die Schwellen der Regelprüfung */
   profile?: Record<string, unknown>;
 }
@@ -85,9 +105,9 @@ export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bend
     const cross = dA.x * dB.y - dA.y * dB.x;
     const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
     const dev = Math.abs(turnDeg - 90);
-    if (turnDeg < 45) continue; // (nahezu) gerade – kein Eckknick
+    if (turnDeg < Math.min(45, 90 - MAX_OBTUSE_SKEW_DEG - 1e-6)) continue; // (nahezu) gerade – kein Eckknick (Gelenk der Engine)
     if (dev < MIN_SKEW_DEG) continue;
-    if (dev > MAX_SKEW_DEG) return null;
+    if (dev > maxSkewFor(turnDeg)) return null;
     const sgn = cross > 0 ? 1 : -1;
     const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
     const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
@@ -97,13 +117,25 @@ export function rectifyBends(block: BlockGeometry): { block: BlockGeometry; bend
     // echte Innenecke: Schnitt der Innenlinien beider Schenkel (Innenseite = Drehsinn)
     const nA = { x: -sgn * dA.y, y: sgn * dA.x };
     const nB = { x: -sgn * dB.y, y: sgn * dB.x };
-    const P = lineX({ x: K.x + nA.x * h, y: K.y + nA.y * h }, dA, { x: K.x + nB.x * hB, y: K.y + nB.y * hB }, dB);
-    // Schenkel B (alle folgenden Punkte): um −Δ um Pi drehen; der Knickpunkt der rechtwinkligen Fassung liegt auf der Achse von A
+    const Pi = lineX({ x: K.x + nA.x * h, y: K.y + nA.y * h }, dA, { x: K.x + nB.x * hB, y: K.y + nB.y * hB }, dB);
+    // Knotenmodul (stumpf über MAX_SKEW_DEG): Drehpunkt ist die echte Außenecke (Schnitt der Außenfassaden) – um die Innenecke gedreht
+    // würde das Gelenk zum Drachenviereck mit tan(Drehung/2) der Fläche (bei 120° Innenwinkel 58 %), die Eckwohnung verlöre bis zur
+    // Hälfte ihrer Fläche; um die Außenecke bleiben die Fassaden und der Keil vergrößert die Räume des Gelenks
+    const knot = turnDeg < 90 && dev > KNOT_MIN_DEV_DEG;
+    const P = knot ? lineX({ x: K.x - nA.x * h, y: K.y - nA.y * h }, dA, { x: K.x - nB.x * hB, y: K.y - nB.y * hB }, dB) : Pi;
+    // Schenkel B (alle folgenden Punkte): um −Δ um P drehen; der Knickpunkt der rechtwinkligen Fassung liegt auf der Achse von A
     const qNext = rot(pts[k + 1]!, P, -delta);
     const Kr = lineX(K, dA, qNext, dBrect);
+    // Knotenmodul: eine stumpfe Ecke über MAX_SKEW_DEG nur, wenn in der rechtwinkligen Fassung beide Arme mindestens KNOT_MIN_ARM über
+    // das Eckquadrat hinausreichen (ein kurzes Reststück an einem flachen Knick fällt wie bisher beim Teilen weg). Gemessen in der
+    // Fassung, nicht an der echten Mittellinie: die Engine kürzt die echten Schenkel stumpfer Ecken um den Zuschlag der Drehung
+    // (segmentation.ts obtuseLegGrowth, bei 120° und 13 m Tiefe je 2,75 m)
+    if (knot && (Math.hypot(Kr.x - pts[k - 1]!.x, Kr.y - pts[k - 1]!.y) < hB + KNOT_MIN_ARM || Math.hypot(qNext.x - Kr.x, qNext.y - Kr.y) < h + KNOT_MIN_ARM)) return null;
     for (let j = k + 1; j < pts.length; j++) pts[j] = round3(rot(pts[j]!, P, -delta));
     pts[k] = round3(Kr);
-    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, ...(Math.abs(hB - h) > 1e-9 ? { hB } : {}), c, P: round3(P) });
+    // Innenecke der rechtwinkligen Fassung: eine halbe Tiefe von B vor dem Knick, eine halbe Tiefe von A zur Innenseite
+    const knotData = knot ? { knot: { inner: round3(Pi), innerRect: round3({ x: Kr.x - dA.x * hB + dBrect.x * h, y: Kr.y - dA.y * hB + dBrect.y * h }) } } : {};
+    raw.push({ index: k, K: { ...K }, dA, dBrect, delta, h, ...(Math.abs(hB - h) > 1e-9 ? { hB } : {}), c, P: round3(P), ...knotData });
   }
   if (!raw.length) return null;
   const cl = pts.map((p) => ({ ...p }));
@@ -895,6 +927,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   };
   type WI = {
     w: Seg; dir: PtM; len: number; F: Fr; conflict: boolean; a1: PtM; b1: PtM; shiftA: number; shiftB: number; core: boolean;
+    /** Anteil der Verschiebung aus dem Schließen der Knoten (Dok. 56 G3), für Zeichnungen, die nicht placeWallPts folgen (Kernwände) */
+    closeA: number; closeB: number;
     slides: { o0: number; o1: number; s: number }[];
     /** starre Abbildung der Wand: Richtung ihrer Lage, Lage der Achse aus der Gelenkabbildung ihrer Mitte */
     pos: (q: PtM) => PtM;
@@ -954,8 +988,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       // Kernwände starr mit ihrem Kern; sonst Achse durch das Abbild der Wandmitte
       const fr = w.kind === 'core' ? frameOf([w.a, w.b]) : null;
       const pos = fr ? (q: PtM) => rigid(q, fr) : placeFor(F, [w.a, w.b]);
-      return { w, dir, len, F, conflict, a1: pos(w.a), b1: pos(w.b), shiftA: 0, shiftB: 0, core: w.kind === 'core', slides: [], pos, d1: Tdir(F, dir) };
+      return { w, dir, len, F, conflict, a1: pos(w.a), b1: pos(w.b), shiftA: 0, shiftB: 0, closeA: 0, closeB: 0, core: w.kind === 'core', slides: [], pos, d1: Tdir(F, dir) };
     });
+    /** Stöße: Ende `end` der Wand x trifft die Achse der Wand y */
+    const joins: { x: WI; end: 'a' | 'b'; y: WI }[] = [];
     for (const x of wi) {
       if (x.len < 1e-6) continue;
       const d1 = x.d1;
@@ -984,9 +1020,36 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
         if (Math.abs(sh) > SHIFT_MAX) continue;
         if (end === 'a') x.shiftA = sh;
         else x.shiftB = sh;
+        joins.push({ x, end, y: best });
       }
-      x.a1 = round({ x: x.a1.x + d1.x * x.shiftA, y: x.a1.y + d1.y * x.shiftA });
-      x.b1 = round({ x: x.b1.x + d1.x * x.shiftB, y: x.b1.y + d1.y * x.shiftB });
+    }
+    // Knoten schließen (Dok. 56 G3): enden mehrere Wände am Ende einer Wand y (T-Stoß mit zwei fluchtenden Wänden verschiedener Lage,
+    // z. B. Wand Wohnen/Diele in Lage B, Wand Wohnen/Bad in Lage A, quer dazu die Wand Bad/Diele), trifft jede ihre Achse auf der Achse
+    // von y – aber nur eine im Endpunkt von y. Die übrigen Schnitte lagen bisher neben dem Ende (Lücke bis 15 cm, Loch im Modell).
+    // y wird deshalb bis zum äußersten Schnitt verlängert (höchstens CLOSE_MAX; darüber bleibt der Knoten offen, das Modell gilt dann
+    // als nicht verbunden, siehe rectifyModel).
+    const CLOSE_MAX = 0.5;
+    // zwei Durchgänge: eine verlängerte Wand kann selbst am Ende einer anderen stoßen
+    for (let pass = 0; pass < 2; pass++) for (const { x, end, y } of joins) {
+      const e = x.w[end];
+      const ye = Math.hypot(e.x - y.w.a.x, e.y - y.w.a.y) <= Math.hypot(e.x - y.w.b.x, e.y - y.w.b.y) ? 'a' : 'b';
+      const tolE = Math.max(x.w.thicknessM, y.w.thicknessM) / 2 + 0.05;
+      if (Math.hypot(e.x - y.w[ye].x, e.y - y.w[ye].y) > tolE) continue; // Ende von x liegt mitten auf y: T-Stoß, nichts zu verlängern
+      const pa = x.pos(x.w.a);
+      const p = end === 'a' ? { x: pa.x + x.d1.x * x.shiftA, y: pa.y + x.d1.y * x.shiftA } : (() => { const pb = x.pos(x.w.b); return { x: pb.x + x.d1.x * x.shiftB, y: pb.y + x.d1.y * x.shiftB }; })();
+      // Lage des Schnitts längs der abgebildeten Achse von y (ab dem abgebildeten Anfang, ohne Verschiebung)
+      const s = dot(sub(p, y.pos(y.w.a)), y.d1);
+      if (ye === 'b') {
+        const over = s - (y.len + y.shiftB);
+        if (over > 1e-4 && over <= CLOSE_MAX) { y.shiftB += over; y.closeB += over; }
+      } else {
+        const over = y.shiftA - s;
+        if (over > 1e-4 && over <= CLOSE_MAX) { y.shiftA -= over; y.closeA -= over; }
+      }
+    }
+    for (const x of wi) {
+      x.a1 = round({ x: x.a1.x + x.d1.x * x.shiftA, y: x.a1.y + x.d1.y * x.shiftA });
+      x.b1 = round({ x: x.b1.x + x.d1.x * x.shiftB, y: x.b1.y + x.d1.y * x.shiftB });
     }
     return wi;
   };
@@ -1064,6 +1127,25 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const walls = (Array.isArray(v['walls']) ? v['walls'] : []).filter(isSegment) as Seg[];
     const wi = solveWalls(walls);
     // Kernwände (Trapezkern) und Schachtwände dürfen zwischen beiden Lagen liegen; jede andere Wand hätte einen Keil
+    // Kernwandlinie bleibt eine Linie (Nutzer 23.11.2026: „Kern sieht unten versetzt aus“): stoßen zwei Kernwandstücke in einer
+    // Flucht aneinander (eine Wohnungstrennwand trifft die Kernwand) und liegen ihre Räume in verschiedenen Lagen, stünden die Stücke
+    // nach dem Drehen versetzt (bis ≈ 0,25 m). Dann ist die Variante hier nicht starr lösbar – die nächste Stufe (Diele/Flur als
+    // Trapez bzw. das Bauteilmodell) hält die Kernwand gerade.
+    for (let i = 0; i < wi.length; i++) {
+      const x = wi[i]!;
+      if (!x.core || x.len < 1e-6) continue;
+      for (let j = i + 1; j < wi.length; j++) {
+        const y = wi[j]!;
+        if (!y.core || y.len < 1e-6 || Math.abs(x.dir.x * y.dir.y - x.dir.y * y.dir.x) > 0.02) continue;
+        for (const [pe, pi] of [[x.w.a, x.a1], [x.w.b, x.b1]] as const) {
+          for (const [qe, qi] of [[y.w.a, y.a1], [y.w.b, y.b1]] as const) {
+            if (Math.hypot(pe.x - qe.x, pe.y - qe.y) > 0.01) continue;
+            const off = Math.hypot(pi.x - qi.x, pi.y - qi.y);
+            if (off > 0.03) unsafe(`Kernwand versetzt (${off.toFixed(2)} m bei ${r3(pe.x)}/${r3(pe.y)})`);
+          }
+        }
+      }
+    }
     for (const x of wi) if (x.conflict && x.w.kind !== 'core' && x.w.kind !== 'shaft') unsafe(`Wand zwischen Räumen beider Lagen (${x.w.kind ?? ''}, ${x.len.toFixed(2)} m bei ${r3((x.w.a.x + x.w.b.x) / 2)}/${r3((x.w.a.y + x.w.b.y) / 2)})`);
     const doorsIn = (Array.isArray(v['doors']) ? v['doors'] : []) as Seg[];
     const openingWall = (o: { a: PtM; b: PtM }): WI | null => {
@@ -1491,7 +1573,30 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       }
       if ((o.s === 'core' || o.s === 'wallCore') && isPtList(o.p)) {
         const fr = frameOf(o.p);
-        if (fr) return { ...o, p: o.p.map((q) => (trapezPairs.size ? map(q) : rigid(q, fr))) };
+        if (fr) {
+          // Kernwand, deren Ende beim Schließen eines Knotens verlängert wurde (Dok. 56 G3): die Zeichnung mit ihr
+          // Stück dieser Wand: alle Punkte im Wandkörper (auch kurze, fast quadratische Stücke am Wandende)
+          const pts = o.p as PtM[];
+          const x = o.s === 'wallCore' && rig
+            ? ((rig as Rig).walls.find((y) => y.core && (y.closeA || y.closeB) && pts.every((q) => {
+                const al = dot(sub(q, y.w.a), y.dir);
+                return Math.abs(cross2(y.dir, sub(q, y.w.a))) <= y.w.thicknessM / 2 + 0.02 && al >= -y.w.thicknessM / 2 - 0.05 && al <= y.len + y.w.thicknessM / 2 + 0.05;
+              })) ?? null)
+            : null;
+          // nur Punkte am bzw. jenseits des Wandendes (Kopf); die Fläche davor bleibt (Anschluss an die Querwand)
+          const thr = 0.005;
+          return {
+            ...o,
+            p: pts.map((q) => {
+              // Trapezkern: Punkt für Punkt (Ecken an Räumen der anderen Lage gehen mit ihnen), sonst starr mit dem Kern
+              const r = trapezPairs.size ? map(q) : rigid(q, fr);
+              if (!x || !x.core || (!x.closeA && !x.closeB)) return r;
+              const al = dot(sub(q, x.w.a), x.dir);
+              const sh = al <= thr ? x.closeA : al >= x.len - thr ? x.closeB : 0;
+              return sh ? round({ x: r.x + x.d1.x * sh, y: r.y + x.d1.y * sh }) : r;
+            }),
+          };
+        }
       }
       // Podest als Erschließungsfläche: starr mit dem Kern (der Keil zum Trapezkern kommt als eigene Fläche dazu)
       const oc = v as { kind?: unknown; polygon?: unknown };
@@ -1569,7 +1674,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
 export function skewRoomMinScale(bends: readonly SkewBend[]): number {
   let k = 1;
   for (const b of bends) {
-    if (!b.P) continue;
+    // Knotenmodul: das Gelenk wächst beim Zurückdrehen um die Außenecke, keine Reserve
+    if (!b.P || b.knot) continue;
     const aDir = { x: -b.dA.x, y: -b.dA.y };
     const H2 = 2 * b.h;
     const H2v = 2 * (b.hB ?? b.h);
@@ -1686,9 +1792,17 @@ export function rectifyTeilung(teilung: Teilung, block: BlockGeometry, bends: re
     const isAfter = (c: PtM): boolean => nearestSeg(c) >= k && dot(sub(c, b.P), dB) > 0.05;
     // Eckpunkte des Schenkels B: um −Δ um die Innenecke drehen (wie die Mittellinie in rectifyBends)
     const turn = (pts: PtM[]): PtM[] => pts.map((p) => round3(rot(p, b.P, -b.delta)));
-    cores = cores.map((c) => (isAfter(centroid(c.rect)) ? { ...c, rect: turn(c.rect) } : c));
+    if (!b.knot) cores = cores.map((c) => (isAfter(centroid(c.rect)) ? { ...c, rect: turn(c.rect) } : c));
     // je Rechteck: ein Rechteck gehört zum Schenkel B, wenn sein Schwerpunkt dort liegt; Rechtecke im Gelenk bleiben (ein
     // L-Feld mit Bein neben dem Kern wird so nicht als Ganzes gedreht, nur weil sein Schwerpunkt jenseits des Gelenks liegt)
+    // Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): die Engine schreibt Kerne und Felder schon in der rechtwinkligen
+    // Fassung (floorplan.ts layoutCorner, wideSkew) – nichts drehen
+    const wide = !!b.knot;
+    if (wide) {
+      const Kw = lineX(K, b.dA, rot(cl[k + 1]!, b.P, -b.delta), b.dBrect);
+      cl = cl.map((p, j) => (j < k ? p : j === k ? round3(Kw) : round3(rot(p, b.P, -b.delta))));
+      continue;
+    }
     fields = fields.map((f) => {
       const cs = f.rects.filter((r) => r.length).map(centroid);
       return cs.length && isAfter(centroid(cs)) ? { ...f, rects: f.rects.map(turn) } : f;

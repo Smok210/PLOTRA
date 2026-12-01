@@ -1,0 +1,101 @@
+<?xml version='1.0' encoding='utf-8'?><wfs:FeatureCollection xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3" xmlns="http://inspire.ec.europa.eu/schemas/elu/4.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" timeStamp="2026-11-28T18:26:51.642+01:00" numberReturned="3" numberMatched="unknown" xsi:schemaLocation="http://inspire.ec.europa.eu/schemas/elu/4.0 http://download.lgln.niedersachsen.de/aaa-suite/schema/inspire.ec.europa.eu/schemas/elu/4.0/ExistingLandUse.xsd http://www.opengis.net/wfs/2.0 http://download.lgln.niedersachsen.de/aaa-suite/schema/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://download.lgln.niedersachsen.de/aaa-suite/schema/ogc/gml/3.2.1/gml.xsd">
+<wfs:boundedBy>
+<gml:Envelope srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:lowerCorner>52.37235258 9.73484886</gml:lowerCorner>
+<gml:upperCorner>52.37553421 9.73782189</gml:upperCorner>
+</gml:Envelope>
+</wfs:boundedBy>
+<wfs:member>
+<ExistingLandUseObject gml:id="ExistingLandUseObject_DENIAL430001jB7V">
+<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.____/ExistingLandUseObject_DENIAL430001jB7V</gml:identifier>
+<inspireId>
+<base:Identifier>
+<base:localId>ExistingLandUseObject_DENIAL430001jB7V</base:localId>
+<base:namespace>https://registry.gdi-de.org/id/de.____/</base:namespace>
+</base:Identifier>
+</inspireId>
+<beginLifespanVersion>2022-11-07T10:50:43Z</beginLifespanVersion>
+<geometry>
+<gml:MultiSurface gml:id="V.vrt_o41001.id.485876546.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="V.vrt_o41001.id.485876546.position.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.37548868 9.73749004 52.37538028 9.73756418 52.37524560 9.73765613 52.37515827 9.73771668 52.37517656 9.73778615 52.37517723 9.73778588 52.37518025 9.73778512 52.37518312 9.73778506 52.37518580 9.73778557 52.37518824 9.73778654 52.37519042 9.73778785 52.37519235 9.73778940 52.37519404 9.73779111 52.37519550 9.73779290 52.37519686 9.73779489 52.37519822 9.73779725 52.37519953 9.73780003 52.37520074 9.73780327 52.37520181 9.73780698 52.37520264 9.73781117 52.37520317 9.73781579 52.37520331 9.73782078 52.37520329 9.73782189 52.37521533 9.73781430 52.37523457 9.73781512 52.37528766 9.73781253 52.37528918 9.73781246 52.37542454 9.73780522 52.37544027 9.73773068 52.37547817 9.73770643 52.37553421 9.73767058 52.37548868 9.73749004</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometry>
+<hilucsLandUse xlink:href="http://inspire.ec.europa.eu/codelist/HILUCSValue/5_1_PermanentResidentialUse"/>
+<hilucsPresence nilReason="other:unpopulated" xsi:nil="true"/>
+<specificLandUse xsi:nil="true" nilReason="other:unpopulated"/>
+<specificPresence nilReason="other:unpopulated" xsi:nil="true"/>
+<observationDate>2023-11-30Z</observationDate>
+<dataset nilReason="other:unpopulated"/>
+</ExistingLandUseObject>
+</wfs:member>
+<wfs:member>
+<ExistingLandUseObject gml:id="ExistingLandUseObject_DENIAL430000anZm">
+<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.____/ExistingLandUseObject_DENIAL430000anZm</gml:identifier>
+<inspireId>
+<base:Identifier>
+<base:localId>ExistingLandUseObject_DENIAL430000anZm</base:localId>
+<base:namespace>https://registry.gdi-de.org/id/de.____/</base:namespace>
+</base:Identifier>
+</inspireId>
+<beginLifespanVersion>2023-01-19T08:22:43Z</beginLifespanVersion>
+<geometry>
+<gml:MultiSurface gml:id="V.vrt_o41002.id.485916440.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="V.vrt_o41002.id.485916440.position.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.37353663 9.73484886 52.37342540 9.73487380 52.37342598 9.73488100 52.37332616 9.73490348 52.37316734 9.73493910 52.37305120 9.73498611 52.37301166 9.73500210 52.37296503 9.73502907 52.37274613 9.73515550 52.37260964 9.73526891 52.37249942 9.73536162 52.37250806 9.73538760 52.37247413 9.73542374 52.37245669 9.73544228 52.37245278 9.73544643 52.37244296 9.73542174 52.37235258 9.73551770 52.37246673 9.73581668 52.37255383 9.73604487 52.37255029 9.73604951 52.37263271 9.73620757 52.37271850 9.73635599 52.37281773 9.73651213 52.37303323 9.73677386 52.37317981 9.73647063 52.37319248 9.73644280 52.37322447 9.73636949 52.37324591 9.73631817 52.37338179 9.73588818 52.37341159 9.73579380 52.37345141 9.73568063 52.37348440 9.73555429 52.37352070 9.73541523 52.37351658 9.73541237 52.37353067 9.73535915 52.37353434 9.73536185 52.37354221 9.73505484 52.37353663 9.73484886</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometry>
+<hilucsLandUse xlink:href="http://inspire.ec.europa.eu/codelist/HILUCSValue/3_TertiaryProduction"/>
+<hilucsPresence nilReason="other:unpopulated" xsi:nil="true"/>
+<specificLandUse xsi:nil="true" nilReason="other:unpopulated"/>
+<specificPresence nilReason="other:unpopulated" xsi:nil="true"/>
+<observationDate>2023-11-30Z</observationDate>
+<dataset nilReason="other:unpopulated"/>
+</ExistingLandUseObject>
+</wfs:member>
+<wfs:member>
+<ExistingLandUseObject gml:id="ExistingLandUseObject_DENIAL430000ao0X">
+<gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.____/ExistingLandUseObject_DENIAL430000ao0X</gml:identifier>
+<inspireId>
+<base:Identifier>
+<base:localId>ExistingLandUseObject_DENIAL430000ao0X</base:localId>
+<base:namespace>https://registry.gdi-de.org/id/de.____/</base:namespace>
+</base:Identifier>
+</inspireId>
+<beginLifespanVersion>2023-01-11T12:19:56Z</beginLifespanVersion>
+<geometry>
+<gml:MultiSurface gml:id="V.vrt_o41002.id.485916719.position.Geom_0" srsName="http://www.opengis.net/def/crs/epsg/0/4258" srsDimension="2">
+<gml:surfaceMember>
+<gml:Polygon gml:id="V.vrt_o41002.id.485916719.position.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.37367170 9.73560162 52.37352667 9.73614663 52.37346594 9.73611067 52.37345852 9.73610627 52.37343006 9.73618847 52.37341194 9.73624074 52.37338329 9.73622381 52.37331590 9.73642195 52.37329540 9.73648225 52.37327314 9.73653561 52.37326724 9.73652921 52.37316665 9.73676364 52.37326373 9.73691944 52.37326525 9.73692108 52.37328074 9.73692971 52.37342853 9.73701102 52.37354590 9.73705972 52.37363021 9.73709470 52.37372957 9.73712851 52.37373803 9.73713182 52.37379143 9.73715260 52.37387172 9.73718977 52.37396798 9.73724950 52.37396981 9.73724177 52.37404847 9.73690653 52.37405439 9.73687772 52.37413171 9.73654506 52.37414019 9.73650895 52.37412909 9.73650230 52.37424100 9.73599464 52.37421971 9.73598215 52.37417402 9.73595535 52.37407114 9.73589525 52.37399628 9.73585151 52.37396243 9.73583171 52.37391677 9.73580497 52.37392625 9.73576170 52.37392860 9.73575098 52.37379351 9.73567243 52.37367170 9.73560162</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometry>
+<hilucsLandUse xlink:href="http://inspire.ec.europa.eu/codelist/HILUCSValue/3_TertiaryProduction"/>
+<hilucsPresence nilReason="other:unpopulated" xsi:nil="true"/>
+<specificLandUse xsi:nil="true" nilReason="other:unpopulated"/>
+<specificPresence nilReason="other:unpopulated" xsi:nil="true"/>
+<observationDate>2023-11-30Z</observationDate>
+<dataset nilReason="other:unpopulated"/>
+</ExistingLandUseObject>
+</wfs:member>
+</wfs:FeatureCollection>

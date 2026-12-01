@@ -5,7 +5,7 @@
  */
 import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
-import { sharedCoreDepth, sharedGalleryDepth } from '@plotra/engine';
+import { hochhausCore, sharedCoreDepth, sharedGalleryDepth } from '@plotra/engine';
 import { initData } from '@/host';
 import { profileView, resolveProfile } from '@/rules';
 import { buildCoreBaustein } from '@/gen/floor/coreBaustein';
@@ -27,6 +27,18 @@ describe('Kern-Vertrag Engine ↔ Generator', () => {
         expect(g.w).toBe(q.w);
       });
     }
+  }
+  // Dok. 78 G2: Hochhauskerne K2-F2 / K2-T1 – Außenmaß einschließlich Flurstreifen, je Geschosshöhe gleich
+  for (const h of [2800, 2900, 3000, 3100, 3200, 3300, 3400]) {
+    it(`Hochhauskerne, Geschosshöhe ${h / 1000} m`, () => {
+      const b: any = { storeys: 12, storeyHeight: h, slabThickness: 250 };
+      for (const [kind, ek] of [['stairHH-flach', 'flach'], ['stairHH-tief', 'tief'], ['stairHH-A', 'gang'], ['stairHH-AM', 'mittel'], ['stairHH-C', 'flach'], ['stairHH-CT', 'treppe'], ['stairHH-CG', 'gangTreppe'], ['stairHH-CS', 'schere']] as const) {
+        const cb = buildCoreBaustein(kind as any, P, b, 'standard' as any);
+        const e = hochhausCore(ek, h / 1000);
+        expect(e.w).toBeCloseTo(cb.w / 1000, 6);
+        expect(e.d).toBeCloseTo(cb.d / 1000, 6);
+      }
+    });
   }
   it('Laubengang: Galerie 1,50 m ab Wandachse = Generator design.gallery', () => {
     expect(sharedGalleryDepth()).toBeCloseTo(1.35, 6);

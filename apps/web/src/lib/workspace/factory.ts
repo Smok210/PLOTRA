@@ -1,5 +1,6 @@
 // Erzeugung neuer PlotraObjects aus Zeichenergebnissen.
-import type { BuildingObject, PlotraObject, ParkObject, ParkingObject, Point2, RoadObject, ZoneObject } from '../types';
+import type { BuildingObject, PlotraObject, ParkObject, ParkingObject, Point2, RoadObject, TreeObject, TreeRowObject, ZoneObject } from '../types';
+import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { DrawResult } from '../scene/drawTool';
 import { FIRST_FLOOR_HEIGHT, FLOOR_HEIGHT } from '../scene/drawTool';
 import { centroid } from '../util/geo';
@@ -14,10 +15,21 @@ export const ZONE_LABEL: Record<ZoneTool, string> = {
   'site-boundary': 'Site boundary',
   'generative-zone': 'Generative zone',
   'statistics-zone': 'Statistics zone',
+  'google-clip': 'Hide in Google 3D',
   parking: 'Parking',
   road: 'Road',
-  park: 'Park'
+  park: 'Park',
+  'tree-row': 'Tree row',
+  tree: 'Single tree'
 };
+
+/** Werte für neue Vegetationsobjekte (aus dem Werkzeug-Panel) */
+export interface VegetationDefaults {
+  park: ParkSettings;
+  row: RowSettings;
+  tree: TreeSettings;
+}
+const VEG_DEFAULTS: VegetationDefaults = { park: PARK_DEFAULTS, row: ROW_DEFAULTS, tree: TREE_DEFAULTS };
 
 export function basicFloors(n: number) {
   return Array.from({ length: Math.max(1, n) }, (_, i) => ({
@@ -26,8 +38,17 @@ export function basicFloors(n: number) {
   }));
 }
 
-export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: PlotraObject[]): PlotraObject {
+export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: PlotraObject[], veg: VegetationDefaults = VEG_DEFAULTS): PlotraObject {
   const props = { isLocked: false, isVisible: true };
+  if (r.kind === 'point') {
+    const tree: TreeObject = {
+      id: uid(),
+      type: 'tree',
+      transformation: { position: { x: +r.point.x.toFixed(3), y: +r.point.y.toFixed(3) }, rotation: 0 },
+      properties: { ...props, planted: true, treeHeight: veg.tree.height, crownDiameter: veg.tree.crown }
+    };
+    return tree;
+  }
   if (r.kind === 'building') {
     const pts = r.mode === 'polyline' ? r.points : r.polygon;
     const c = centroid(pts);
@@ -44,6 +65,18 @@ export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: Plot
       properties: { ...props }
     };
     return b;
+  }
+  if (r.kind === 'road' && zoneTool === 'tree-row') {
+    const c = centroid(r.points);
+    const row: TreeRowObject = {
+      id: uid(),
+      type: 'treeRow',
+      // Breite = Krone: Auswahl/Treffer und Lageplan zeigen das Band, das die Reihe einnimmt
+      footprint: { type: 'polyline', points: rel(r.points, c), width: Math.max(2, +(veg.row.height * 0.6).toFixed(1)), alignment: 'center' },
+      transformation: { position: c, rotation: 0 },
+      properties: { ...props, name: nextName(t('Tree row'), existing, 'treeRow'), treeSpacing: veg.row.spacing, treeHeight: veg.row.height }
+    };
+    return row;
   }
   if (r.kind === 'road') {
     const c = centroid(r.points);
@@ -65,12 +98,19 @@ export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: Plot
       type: 'parking',
       footprint,
       transformation,
-      properties: { ...props, type: 'ground-parking', name: nextName('Parking', existing, 'parking'), areaPerParkingSpot: 25 }
+      properties: { ...props, type: 'ground-parking', name: nextName('Parking', existing, 'parking'), areaPerParkingSpot: 25, drawn: true }
     };
     return p;
   }
   if (zoneTool === 'park') {
-    const p: ParkObject = { id: uid(), type: 'park', footprint, transformation, properties: { ...props, name: nextName('Park', existing, 'park') } };
+    const d = veg.park;
+    const p: ParkObject = {
+      id: uid(),
+      type: 'park',
+      footprint,
+      transformation,
+      properties: { ...props, name: nextName('Park', existing, 'park'), treeSpacing: d.spacing, treeHeight: d.height, heightVariation: d.variation, edgeDistance: d.edge, seed: d.seed }
+    };
     return p;
   }
   const z: ZoneObject = {
@@ -111,12 +151,14 @@ export function objectLabel(o: PlotraObject): string {
       return String(o.properties.name ?? t('Road'));
     case 'park':
       return String(o.properties.name ?? t('Park'));
+    case 'treeRow':
+      return String(o.properties.name ?? t('Tree row'));
     case 'tree':
-      return t('Tree');
+      return o.properties.planted ? t('Single tree') : t('Tree');
     default: {
       // trimmed name if present, otherwise the type label
       const n = String((o.properties as Record<string, unknown>)?.name ?? '').trim();
-      return n || (o.type === 'imageOverlay' ? t('Image overlay') : o.type);
+      return n || (o.type === 'imageOverlay' ? t('Image overlay') : o.type === 'cadOverlay' ? t('Drawing') : o.type === 'modelOverlay' ? t('3D model') : o.type);
     }
   }
 }

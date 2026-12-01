@@ -1,0 +1,286 @@
+<script lang="ts">
+  // Entscheidungsvorlage, Blätter „Nachbarschaft“ und „Belange“ (Dok. 75 §4.4). Eine Grafik bzw. acht Kennwerte je Blatt,
+  // keine Fließtexte (Blattregeln Dok. 61). Die Werte kommen aus Statistik, Standort-Plan und Eignung; das Blatt wertet nicht.
+  import { CONCERN_LIMITS, storeyBars, type Concern, type ConcernKey } from '../lib/workspace/bplanSheet';
+  import type { Surroundings } from '../lib/workspace/bplanCompare';
+  import { roman } from '../lib/workspace/bplanForm';
+  import { formatNumber } from '../lib/util/math';
+  import { t } from '../lib/i18n/index.svelte';
+
+  interface Props {
+    kind: 'neighbours' | 'concerns';
+    around?: Surroundings | null;
+    designStoreys?: number;
+    designHeight?: number;
+    setbackLine?: string;
+    list?: Concern[];
+  }
+  let { kind, around = null, designStoreys, designHeight, setbackLine = '', list = [] }: Props = $props();
+
+  const bars = $derived(storeyBars(around?.levels ?? [], designStoreys));
+  const peak = $derived(Math.max(1, ...bars.map((b) => b.count)));
+
+  const LABEL: Record<ConcernKey, () => string> = {
+    noise: () => t('Noise'),
+    transit: () => t('Public transport'),
+    stop: () => t('Nearest stop'),
+    school: () => t('Primary school'),
+    kita: () => t('Day care'),
+    supply: () => t('Supermarket'),
+    mix: () => t('Family apartments'),
+    parking: () => t('Parking spots'),
+  };
+  const UNIT: Record<ConcernKey, () => string> = {
+    noise: () => 'dB',
+    transit: () => t('dep./h'),
+    stop: () => t('min on foot'),
+    school: () => t('min on foot'),
+    kita: () => t('min on foot'),
+    supply: () => t('min on foot'),
+    mix: () => '%',
+    parking: () => '',
+  };
+  function value(c: Concern): string {
+    if (c.value === null) return '–';
+    if (c.key === 'mix') return formatNumber(c.value * 100, 0);
+    if (c.key === 'noise') return `${c.below ? '< ' : ''}${formatNumber(c.value, 0)}`;
+    return formatNumber(c.value, 0);
+  }
+  function sub(c: Concern): string {
+    const L = CONCERN_LIMITS;
+    if (c.value === null) return t('not determined');
+    switch (c.key) {
+      case 'noise':
+        return c.below ? t('below the mapping threshold') : t('Lden at the plot; look closer from {n} dB', { n: L.noiseLden });
+      case 'transit':
+        return t('departures per hour nearby; look closer below {n}', { n: L.transitPerHour });
+      case 'stop':
+        return t('look closer above {n} min', { n: L.stopMin });
+      case 'school':
+        return t('look closer above {n} min', { n: L.schoolMin });
+      case 'kita':
+        return t('look closer above {n} min', { n: L.kitaMin });
+      case 'supply':
+        return t('look closer above {n} min', { n: L.supplyMin });
+      case 'mix':
+        return t('apartments with three or more rooms');
+      case 'parking':
+        return c.extra === undefined ? t('no demand calculated') : t('demand {n}', { n: formatNumber(c.extra, 0) });
+    }
+  }
+</script>
+
+{#if kind === 'neighbours'}
+  <div class="nb" data-testid="report-bplan-neighbours">
+    <section class="nb-main">
+      <h3>{t('Storeys in the surroundings')}<span>{around ? t('{n} buildings in the block and across the street, {l} with a storey count.', { n: around.count, l: around.withLevels }) : ''}</span></h3>
+      {#if bars.length}
+        <div class="hist" role="img" aria-label={t('Storeys in the surroundings')}>
+          {#each bars as b (b.storeys)}
+            <div class="col" class:design={b.design}>
+              <span class="n">{b.count || ''}</span>
+              <i class="bar" style:height={`${(b.count / peak) * 100}%`}></i>
+              {#if b.design}<i class="tag">{t('Design')}</i>{/if}
+              <span class="x">{roman(b.storeys)}</span>
+            </div>
+          {/each}
+        </div>
+        <p class="axis">{t('Full storeys')} · {t('number of buildings above each bar')}</p>
+      {:else}
+        <p class="empty">{t('No storey counts known for the surroundings')}</p>
+      {/if}
+    </section>
+    <section class="nb-side">
+      <div class="fig">
+        <span class="k">{t('Design')}</span>
+        <span class="v">{designStoreys === undefined ? '–' : roman(designStoreys)}</span>
+        <span class="s">{designHeight === undefined ? '' : t('{h} m building height', { h: formatNumber(designHeight, 1) })}</span>
+      </div>
+      <div class="fig">
+        <span class="k">{t('Surroundings')}</span>
+        <span class="v">{around?.storeysMin === undefined ? '–' : around.storeysMin === around.storeysMax ? roman(around.storeysMax ?? 0) : `${roman(around.storeysMin)}–${roman(around.storeysMax ?? 0)}`}</span>
+        <span class="s">{around?.footprintMax === undefined ? '' : t('footprints up to {a} m²', { a: formatNumber(around.footprintMax, 0) })}</span>
+      </div>
+      <div class="fig">
+        <span class="k">{t('Setback areas')}</span>
+        <span class="line">{setbackLine}</span>
+      </div>
+      <p class="ref">{t('Storey counts from OpenStreetMap; buildings without a count are missing in the chart. Sunlight on neighbouring buildings is not calculated on this sheet.')}</p>
+    </section>
+  </div>
+{:else}
+  <div class="cn" data-testid="report-bplan-concerns">
+    <section class="cn-figs">
+      {#each list as c (c.key)}
+        <div class="fig" class:flag={c.flag} class:missing={c.value === null}>
+          <span class="k">{LABEL[c.key]()}</span>
+          <span class="v">{value(c)}{#if c.value !== null && UNIT[c.key]()}<small>{UNIT[c.key]()}</small>{/if}</span>
+          <span class="s">{sub(c)}</span>
+        </div>
+      {/each}
+    </section>
+    <p class="ref">{t('Guide values of PLOTRA for a closer look, not limits. Walking times along the path network at 4.8 km/h; noise and public transport from the suitability profile.')}</p>
+  </div>
+{/if}
+
+<style>
+  .nb {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    gap: 72px;
+    padding-top: 18px;
+  }
+  .nb-main {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+  }
+  h3 {
+    margin: 0 0 18px;
+    display: flex;
+    align-items: baseline;
+    gap: 14px;
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--ui-text);
+  }
+  h3 span {
+    font-weight: 400;
+    font-size: 13px;
+    color: var(--ui-text-2);
+  }
+  .hist {
+    flex: 1;
+    min-height: 260px;
+    max-height: 420px;
+    display: flex;
+    align-items: stretch;
+    gap: 10px;
+    padding-top: 34px;
+    border-bottom: 1px solid var(--ui-line-strong);
+  }
+  .col {
+    position: relative;
+    flex: 1;
+    max-width: 90px;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    align-items: center;
+  }
+  .n {
+    font: 500 15px/1.4 var(--font-family-mono);
+    color: var(--ui-text-2);
+  }
+  .bar {
+    width: 100%;
+    min-height: 2px;
+    border-radius: var(--r-balken);
+    background: var(--grey-300, var(--fog-50));
+  }
+  .col.design .bar {
+    background: var(--v-300, var(--fog-100));
+    min-height: 6px;
+  }
+  .tag {
+    position: absolute;
+    top: -30px;
+    font-style: normal;
+    font-size: 13px;
+    font-weight: 600;
+    color: var(--tinte);
+    white-space: nowrap;
+  }
+  .col.design::before {
+    content: '';
+    position: absolute;
+    top: -10px;
+    bottom: 0;
+    width: 2px;
+    background: var(--tinte);
+    opacity: 0.25;
+  }
+  .x {
+    position: absolute;
+    bottom: -28px;
+    font: 500 15px/1 var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .axis {
+    margin: 40px 0 0;
+    font-size: 13px;
+    color: var(--ui-text-2);
+  }
+  .empty {
+    margin: 0;
+    font-size: 17px;
+    color: var(--ui-text-2);
+  }
+  .nb-side {
+    width: 460px;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 30px;
+  }
+  .fig {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding-left: 18px;
+    border-left: 2px solid var(--grey-300, var(--fog-50));
+  }
+  .fig.flag {
+    border-left-color: var(--ui-warn);
+  }
+  .k {
+    font-size: 15px;
+    color: var(--ui-text-2);
+  }
+  .v {
+    font: 500 52px/1 var(--font-family-mono);
+    letter-spacing: -0.03em;
+    color: var(--tinte);
+  }
+  .v small {
+    margin-left: 8px;
+    font: 400 17px/1 var(--font-family-sans, inherit);
+    letter-spacing: 0;
+    color: var(--ui-text-2);
+  }
+  .fig.missing .v {
+    color: var(--grey-400, var(--fog-100));
+  }
+  .s {
+    font-size: 13px;
+    line-height: 1.35;
+    color: var(--ui-text-2);
+  }
+  .line {
+    font-size: 19px;
+    font-weight: 500;
+    line-height: 1.3;
+    color: var(--tinte);
+  }
+  .ref {
+    margin: auto 0 0;
+    font-size: 13px;
+    line-height: 1.4;
+    color: var(--ui-text-2);
+  }
+  .cn {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: 28px;
+  }
+  .cn-figs {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    column-gap: 48px;
+    row-gap: 54px;
+  }
+</style>

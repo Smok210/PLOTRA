@@ -39,7 +39,8 @@ export const DEFAULT_INPUTS: GenerateOnParcelInputs = {
   streetWidth: 15,
   typicalBlockSideLengthTop: 120,
   typicalBlockSideLengthBot: 60,
-  parkingSolution: ['underCourtyardParking', 'undergroundParking'],
+  // Nutzer 21.11.2026: Tiefgarage als Standard (vorher Hofgarage mit Tiefgarage)
+  parkingSolution: ['undergroundParking'],
   firstFloorHeight: 4,
   floorHeight: 3, // Nutzer 13.11.2026: Standard 3,0 m (einstellbar; Treppe/Kern folgen, coreDepth.ts)
   pointHouseBuildings: false,
@@ -97,7 +98,7 @@ export const PLAN = {
    * und Aufzugsart wie der Grundrissgenerator (Nutzer 13.11.2026).
    */
   laengsCoreLength: 2.525,
-  /** Aufzug für Krankentragen, wenn der Fußboden des obersten Geschosses höher liegt (m; § 39 Abs. 4 SächsBO, Art. 37 Abs. 4 BayBO) */
+  /** Aufzug für Krankentragen, wenn der Fußboden des obersten Geschosses höher liegt (m; § 39 Abs. 4 MBO, § 39 Abs. 4 SächsBO, Art. 37 Abs. 4 BayBO) */
   stretcherLiftAboveM: 13,
   /** Der Längskern braucht hinter sich mindestens so viel Tiefe (m) bis zur Gegenfassade; sonst bleibt der Querkern */
   laengsMinRest: 2.5,

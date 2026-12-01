@@ -1,17 +1,29 @@
 <script lang="ts">
+  import { environmentData } from '../../lib/workspace/environmentData.svelte';
+  import { environmentAllowed } from '../../lib/stores/session';
   // Schritt „Grundrisse“ (Redesign 2026-11-09): Gebäude und Geschoss wählen, Wohnungsteilung lesen und neu aufteilen,
   // Raumzonierung (Stufe 1) prüfen. Vorbereitet, Technik folgt: Möblierung, WoFlV, Tageslicht, Fassade, PDF/DXF.
   import Icon from '../../components/ui/Icon.svelte';
-  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import Button from '../../components/ui/Button.svelte';
   import Toggle from '../../components/ui/Toggle.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import DetailedPlansCard from './DetailedPlansCard.svelte';
+  import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
+  import { floorPlansAllowed } from '../../lib/stores/session';
+  import { openUpgrade } from '../../lib/stores/ui';
+  import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
+  import PlanEditorCard from './PlanEditorCard.svelte';
+  import { hasEdits } from '../../lib/workspace/effectivePlans.svelte';
   import EnvironmentCard from './EnvironmentCard.svelte';
+  import BasementCard from './BasementCard.svelte';
+  import CellarSwitch from './CellarSwitch.svelte';
+  import GroundFloorCard from './GroundFloorCard.svelte';
+  import { basementLevels } from '../../lib/workspace/basementPlan';
+  import { floorName } from '../../lib/workspace/floorName';
   import PatternLibrary from './PatternLibrary.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { objectLabel } from '../../lib/workspace/factory';
-  import { extractFloor, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, pinwheelFan, roomSchema, unitFloors, type Issue, type PlanUnit } from '../../lib/workspace/floorPlan';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { untrack } from 'svelte';
@@ -24,10 +36,14 @@
 
   const ws = getWorkspace();
   let libraryOpen = $state(false);
-  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
+  const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
+  /** Punkthäuser mit Fächer aus 3, 5 oder 6 Wohnungen: geteilt, aber ohne Grundrisse (nur Kreuz/Windmühle mit vier Wohnungen) */
+  const fanOnly = $derived(
+    ws.objects.some((o) => o.type === 'building' && !hasPlanDivision(o as BuildingObject) && (o as BuildingObject).detailing.type === 'basic' && !!((o as BuildingObject).detailing as { fan?: { units?: unknown[] } }).fan?.units?.length)
+  );
   const building = $derived.by(() => {
     const s = ws.selected;
-    if (s && s.type === 'building' && s.detailing.type === 'detailed') return s as BuildingObject;
+    if (s && s.type === 'building' && hasPlanDivision(s as BuildingObject)) return s as BuildingObject;
     // Nutzer 11.11.2026: mehrere Häuser – zuerst alle zeigen (Übersicht), ein Klick öffnet ein Haus
     return buildings.find((b) => b.id === plan.buildingId) ?? (buildings.length === 1 ? buildings[0] : undefined);
   });
@@ -50,8 +66,26 @@
     plan.unitKey = null;
     if (ws.selectedId !== id) ws.selectedId = null;
   }
-  const floors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
+  /** Untergeschosse des gewählten Hauses (Tiefgarage darunter) als negative Geschosse: −1 = UG, −2 = 2. UG (Nutzer 20.11.2026) */
+  const basements = $derived(building ? basementLevels(building, ws.objects) : Math.max(0, ...buildings.map((b) => basementLevels(b, ws.objects))));
+  const aboveFloors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
+  const floors = $derived(aboveFloors.length ? [...Array.from({ length: basements }, (_, i) => -(basements - i)), ...aboveFloors] : aboveFloors);
+  const basement = $derived(plan.floor < 0 && floors.includes(plan.floor));
   /** je Haus: Wohnungen und Fläche des gewählten Geschosses (Übersicht) */
+  // ---- alle Häuser auf einmal berechnen (nacheinander, wie je Haus in DetailedPlansCard) ----
+  const allCurrent = $derived(buildings.length > 0 && buildings.every((b) => detailedPlans.isCurrent(b)));
+  const anyRunning = $derived(buildings.some((b) => detailedPlans.running(b.id)));
+  async function calcAll() {
+    if (!$floorPlansAllowed) return openUpgrade('floor_plans');
+    const todo = allCurrent ? buildings : buildings.filter((b) => !detailedPlans.isCurrent(b));
+    for (const b of todo) {
+      await detailedPlans.start(ws.projectId, b, 'normal', scenarioPrismsBody(ws.objects, b.id), {
+        adopt: (nb) => ws.update(b.id, () => nb),
+        current: () => ws.objects.find((o) => o.id === b.id) as BuildingObject | undefined,
+        userProjectDefaults: ws.globalInputs
+      });
+    }
+  }
   const houseRows = $derived(
     overview
       ? buildings.map((b) => {
@@ -61,9 +95,11 @@
       : []
   );
   $effect(() => {
-    if (floors.length && !floors.includes(plan.floor)) plan.floor = floors[Math.min(1, floors.length - 1)];
+    if (floors.length && !floors.includes(plan.floor)) plan.floor = aboveFloors[Math.min(1, aboveFloors.length - 1)];
   });
   const fp = $derived(building ? extractFloor(building, plan.floor) : null);
+  /** Windmühlen-Punkthaus (Dok. 69 §13): eine Wohnung je Grundriss-Block */
+  const pinwheel = $derived(!!building && !!pinwheelFan(building));
   const order = $derived(ws.unitAreaSpans.map((a) => a.name));
 
   const mix = $derived.by(() => {
@@ -91,7 +127,7 @@
   const unit = $derived(fp?.units.find((u) => u.key === plan.unitKey) ?? null);
   const unitSchema = $derived(unit && fp ? roomSchema(unit, fp) : null);
 
-  const floorLabel = (f: number) => (f === 0 ? t('GF') : t('{n}. fl.', { n: f }));
+  const floorLabel = floorName;
   const busy = $derived(ws.computing === 'building');
   const issueText = (i: Issue) =>
     i.kind === 'facade' ? t('no facade') : i.kind === 'width' ? t('{room} {w} m wide', { room: t(i.room ?? ''), w: formatNumber(i.value ?? 0, 2) }) : t('{room} {a} m²', { room: t(i.room ?? ''), a: formatNumber(i.value ?? 0, 1) });
@@ -104,21 +140,36 @@
       targetUnitDistribution: { targetDistribution: building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION }
     });
   }
-</script>
 
-{#snippet soon(icon: string, label: string, hint: string)}
-  <div class="soon" use:tooltip={{ text: label, description: hint, placement: 'right' }}>
-    <Icon name={icon} size={16} />
-    <span class="soon-label">{label}</span>
-    <span class="soon-badge">{t('soon')}</span>
-  </div>
-{/snippet}
+  // Umweltdaten (Lärm, Sonne je Fassade) laden sich beim Öffnen eines Hauses von selbst – kostenlos und auf dem Server
+  // zwischengespeichert; der eigene Knopf „Umweltdaten laden“ entfällt (Dok. 74 Stufe 5, Entscheidung F)
+  $effect(() => {
+    const b = building;
+    if (!b || ws.readOnly || ws.shareToken || !$environmentAllowed) return;
+    const e = environmentData.entries[b.id];
+    if (!e) void environmentData.load(ws.projectId, b);
+  });
+  const envSummary = $derived.by(() => {
+    const b = building;
+    if (!b) return '';
+    const e = environmentData.entries[b.id];
+    if (!$environmentAllowed) return 'Pro';
+    if (e?.status === 'loading') return t('Loading…');
+    if (e?.status === 'error') return t('Error');
+    if (environmentData.bandMode !== 'off') return environmentData.bandMode === 'noise' ? t('Noise') : t('Sun');
+    return e?.status === 'done' ? t('Loaded') : '';
+  });
+</script>
 
 {#if !buildings.length}
   <div class="empty">
-    <div class="picto" aria-hidden="true"><Icon name="step-plans" size={44} strokeWidth={1.2} /></div>
-    <p class="empty-title">{t('No unit division yet')}</p>
-    <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
+    {#if fanOnly}
+      <p class="empty-title">{t('No floor plans for this division yet')}</p>
+      <p class="empty-text">{t('Point houses with more than four units per floor do not get floor plans yet. Make the outline smaller (about 600 m² at most) or generate the building again in the massing step.')}</p>
+    {:else}
+      <p class="empty-title">{t('No unit division yet')}</p>
+      <p class="empty-text">{t('Generate buildings in the massing step – their unit division is the base for the floor plans.')}</p>
+    {/if}
     <Button variant="primary" size="small" icon="step-design" onclick={() => ws.setStep('design')}>{t('To massing')}</Button>
   </div>
 {:else}
@@ -138,9 +189,9 @@
     </button>
   </div>
   {#if floors.length}
-    <div class="floors" role="radiogroup" aria-label={t('Floor')}>
+    <div class="floors" role="radiogroup" aria-label={t('Floor')} style:--n={Math.min(floors.length, 10)}>
       {#each floors as f (f)}
-        <button role="radio" aria-checked={plan.floor === f} class:on={plan.floor === f} onclick={() => ((plan.floor = f), (plan.unitKey = null))}>{floorLabel(f)}</button>
+        <button role="radio" aria-checked={plan.floor === f} aria-label={floorLabel(f)} title={floorLabel(f)} class:on={plan.floor === f} onclick={() => ((plan.floor = f), (plan.unitKey = null))}>{f > 0 ? f : floorLabel(f)}</button>
       {/each}
     </div>
   {:else}
@@ -158,6 +209,7 @@
           <button onclick={() => openHouse(h.b.id)}>
             <Icon name="building" size={16} />
             <span class="house-name">{objectLabel(h.b)}</span>
+            {#if hasEdits(h.b.id)}<span class="edited">{t('Edited')}</span>{/if}
             <span class="house-n"><span class="hk-num">{h.n}</span> {t('units')}</span>
             <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
             <Icon name="chevron-right" size={14} />
@@ -165,30 +217,43 @@
         </li>
       {/each}
     </ul>
-    <p class="hint">{t('Click a house – in the plan or here – to see its unit division and calculate floor plans.')}</p>
+    <!-- Nutzer 27.11.2026: Grundrisse auch für alle Häuser auf einmal berechnen -->
+    <Button variant={allCurrent ? 'secondary' : 'primary'} icon={$floorPlansAllowed ? 'refresh' : 'lock'} stretch disabled={ws.readOnly || anyRunning || !buildings.length} onclick={calcAll}>
+      {allCurrent ? t('Calculate all again') : t('Calculate all houses')}
+    </Button>
+    <p class="cost">{$floorPlansAllowed ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   </div>
+  {:else if basement}
+  <BasementCard {building} level={-plan.floor} />
+  {#if building}<CellarSwitch {building} />{/if}
   {:else}
-  <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
-  <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} />
-
+  {#if building && plan.floor === 0}<GroundFloorCard {building} />{/if}
+  {#if building && plan.floor === 0}<CellarSwitch {building} />{/if}
+  <!-- Ablauf von oben nach unten (Dok. 74 Stufe 5): Wohnungsteilung → Grundrisse berechnen → Bearbeiten; Umwelt als Gruppe -->
   <!-- unit division of this floor -->
   <div class="group">
-    <div class="row-head">
-      <span class="hk-group-title">{t('Unit division')}</span>
-      <span class="sum"><span class="hk-num">{fp?.units.length ?? 0}</span> {t('units')} · <span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span>
-    </div>
+    <span class="hk-group-title">{t('Unit division')}</span>
+    <!-- große Zahl wie im Mockup: Wohnungen des Geschosses, daneben die Fläche -->
+    <div class="big"><strong>{fp?.units.length ?? 0}</strong><span>{t('units')}</span><span class="big-a">{formatNumber(totalNia, 0)} m²</span></div>
     <ul class="mix">
       {#each mix as [type, e] (type)}
         <li>
-          <Glyph kind="unit" value={unitRooms(type)} color={unitTypeColor(type, order)} size={22} />
+          <span class="mix-sw" style:background={unitTypeColor(type, order)} aria-hidden="true"></span>
           <span class="mix-name">{t(type)}</span>
           <span class="mix-n hk-num">{e.n}×</span>
-          <span class="mix-a"><span class="hk-num">Ø {formatNumber(e.nia / e.n, 0)}</span> <span class="hk-unit">m²</span></span>
         </li>
       {/each}
     </ul>
-    <Button size="small" icon="refresh" stretch loading={busy} disabled={ws.readOnly || building.footprint.type !== 'polyline'} onclick={redivide}>{t('Divide again')}</Button>
+    <Button size="small" variant="ghost" icon="refresh" loading={busy} disabled={ws.readOnly || (building.footprint.type !== 'polyline' && !pinwheel)} onclick={redivide}>{t('Divide again')}</Button>
   </div>
+
+  <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
+  {#if pinwheel}
+    <!-- Windmühle (Dok. 69 §13): Editor, Fassade aus dem Grundriss und Umweltwerte je Fassade arbeiten mit Hausabschnitten (detailing.blocks) -->
+    <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
+  {:else}
+    <PlanEditorCard {building} readOnly={ws.readOnly} />
+  {/if}
 
   {#if unit}
     <div class="unit-card">
@@ -197,7 +262,7 @@
         <span class="sum"><span class="hk-num">{formatNumber(unit.nia, 1)}</span> <span class="hk-unit">m² {t('NIA')}</span></span>
       </div>
       {#if unit.fit}
-        <p class="hint"><span class="dot" style:background={unit.fit.ok ? '#2e8b57' : '#c0392b'}></span> {unit.fit.ok ? t('plannable') : fitText(unit.fit)}</p>
+        <p class="hint"><span class="dot" style:background={unit.fit.ok ? 'var(--ui-ok)' : 'var(--ui-warn)'}></span> {unit.fit.ok ? t('plannable') : fitText(unit.fit)}</p>
       {/if}
       {#if unitSchema}
         <ul class="rooms">
@@ -216,20 +281,19 @@
   {/if}
 
   <div class="rules">
-    <div class="lib"><Button size="small" icon="layout" stretch onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
-    <Disclosure id="fp-rooms" icon="units" title={t('Floor plans')} summary={plan.layers.rooms ? t('Room zoning') : t('Off')}>
-      <div class="opt"><span>{t('Room zoning (schematic)')}</span><Toggle checked={plan.layers.rooms} label={t('Room zoning (schematic)')} hideLabel onchange={(v) => (plan.layers.rooms = v)} /></div>
-      <div class="opt"><span>{t('Room labels')}</span><Toggle checked={plan.layers.labels} label={t('Room labels')} hideLabel onchange={(v) => (plan.layers.labels = v)} /></div>
-      {@render soon('furniture', t('Furniture'), t('Standard furniture with movement areas (DIN 18040 optional).'))}
-      {@render soon('dimension', t('Dimensions'), t('Axes, room and wall dimensions.'))}
-    </Disclosure>
+    <div class="lib"><Button size="small" variant="ghost" icon="layout" onclick={() => (libraryOpen = true)}>{t('Floor plan library')}</Button></div>
+    {#if !pinwheel}
+      <Disclosure id="fp-env" icon="sun" title={t('Environment')} summary={envSummary}>
+        <EnvironmentCard {building} projectId={ws.projectId} readOnly={ws.readOnly} bare />
+      </Disclosure>
+    {/if}
 
     <Disclosure id="fp-quality" icon="step-check" title={t('Quality')} summary={notPlannable.length ? t('{n} not plannable', { n: notPlannable.length }) : issues.length ? t('{n} to check', { n: issues.length }) : t('OK')} tone={notPlannable.length || issues.length ? 'warn' : 'default'}>
       {#if notPlannable.length}
         <p class="hint">{t('For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.')}</p>
         <ul class="issues">
           {#each notPlannable as u (u.key)}
-            <li><button onclick={() => (plan.unitKey = u.key)}><span class="dot" style:background="#c0392b"></span>{t(u.type)} · {fitText(u.fit!)}</button></li>
+            <li><button onclick={() => (plan.unitKey = u.key)}><span class="dot" style:background="var(--ui-warn)"></span>{t(u.type)} · {fitText(u.fit!)}</button></li>
           {/each}
         </ul>
       {/if}
@@ -243,17 +307,6 @@
         <p class="hint">{t('Minimum widths and areas met in all zoned units.')}</p>
       {/if}
       {#if free}<p class="hint">{t('{n} free-form units are not zoned yet.', { n: free })}</p>{/if}
-      {@render soon('daylight', t('Daylight per unit'), t('Daylight and direct sun per unit and room, from the sun simulation.'))}
-    </Disclosure>
-
-    <Disclosure id="fp-areas" icon="chart" title={t('Areas')} summary={`${formatNumber(totalNia, 0)} m² ${t('NIA')}`}>
-      <div class="opt"><span>{t('Net floor area (engine)')}</span><span><span class="hk-num">{formatNumber(totalNia, 0)}</span> <span class="hk-unit">m²</span></span></div>
-      {@render soon('area', t('Living area (WoFlV)'), t('Room areas, balconies ¼ / ½, wall deductions – per unit and as a list.'))}
-    </Disclosure>
-
-    <Disclosure id="fp-output" icon="download" title={t('Output')} summary="SVG · DXF · PDF">
-      <p class="hint">{t('SVG and DXF of this building: in the plan, top right. PDF sheet and lists: step "Review" → presentation sheets and export.')}</p>
-      {@render soon('facade', t('Facade from floor plan'), t('Windows and balconies from the rooms back to the 3D model (LOD 300).'))}
     </Disclosure>
   </div>
   {/if}
@@ -262,101 +315,128 @@
 <PatternLibrary bind:open={libraryOpen} />
 
 <style>
+  /* Website-Sprache (18.11.2026): Haus- und Geschosswahl als Segmentschiene (#EEEEEE, gewählt weiß mit violettem
+     Ring), Häuser als Zeilen zwischen Haarlinien statt Kästen, Werte in Geist Mono Variable, Abschnitte mit Haarlinie. */
   .empty {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    text-align: center;
-    padding: 40px 12px;
-    gap: 8px;
-  }
-  .picto {
-    width: 88px;
-    height: 88px;
-    border-radius: 50%;
-    display: grid;
-    place-items: center;
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent);
-    margin-bottom: 8px;
+    align-items: flex-start;
+    padding: 8px 0;
+    gap: 6px;
   }
   .empty-title {
-    font-size: var(--ui-fs-3);
+    font-size: var(--ui-fs-titel);
     font-weight: 600;
-    color: var(--ui-text);
+    letter-spacing: -0.01em;
+    color: var(--tinte);
   }
   .empty-text {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text-2);
-    max-width: 30ch;
-    margin-bottom: 10px;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--tinte-2);
+    max-width: 34ch;
+    margin-bottom: 8px;
   }
   .houses {
     list-style: none;
-    margin: 0 0 8px;
+    margin: 0 0 4px;
     padding: 0;
     display: grid;
-    gap: 4px;
+  }
+  .houses li + li {
+    border-top: 1px solid var(--linie-2);
   }
   .houses button {
     width: 100%;
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 8px 10px;
-    border: 1px solid var(--ui-line);
-    border-radius: 8px;
-    color: var(--ui-text);
-    font-size: var(--ui-fs-2);
+    padding: 8px 6px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte);
+    font-size: var(--fs-wert);
     text-align: left;
+    transition: background-color 160ms var(--kurve);
+  }
+  .houses button :global(svg) {
+    color: var(--tinte-2);
+    flex: none;
+  }
+  .houses .edited {
+    font-size: 11px;
+    padding: 1px 7px;
+    border-radius: var(--r-marke);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn);
   }
   .houses button:hover {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
+    background: var(--salbei-2);
+  }
+  .houses button:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .house-name {
     font-weight: 600;
     flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   .house-n,
   .house-a {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     white-space: nowrap;
   }
-  .chips,
-  .floors {
+  /* Häuser als Textreiter mit Unterstrich (Mockup `Tabs`), Geschosse als Raster gleich breiter Felder in Mono
+     (Mockup `.project-floor-list`): gewählt schwarz gefüllt – eine Zeile, nichts springt */
+  .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 14px;
+    gap: 4px 16px;
+    margin: -4px 0 16px;
+    border-bottom: 1px solid var(--hairline);
   }
   .chips button {
-    font-size: var(--ui-fs-1);
-    padding: 4px 9px;
-    border-radius: 999px;
-    border: 1px solid var(--ui-line);
-    color: var(--ui-text-2);
+    height: 32px;
+    padding: 0;
+    margin-bottom: -1px;
+    border-bottom: 1px solid transparent;
+    color: var(--ink-60);
+    font-size: 12px;
+    white-space: nowrap;
+    transition: color 160ms var(--kurve), border-color 160ms var(--kurve);
+  }
+  .chips button:hover { color: var(--ink); }
+  .chips button.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--zustand); }
+  .floors {
+    display: grid;
+    grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
+    gap: 3px;
+    margin-bottom: 16px;
   }
   .floors button {
-    min-width: 38px;
     height: 30px;
-    padding: 0 8px;
-    border-radius: 8px;
-    border: 1px solid var(--ui-line);
-    font-size: var(--ui-fs-2);
-    font-variant-numeric: tabular-nums;
-    color: var(--ui-text-2);
+    padding: 0 4px;
+    border: 1px solid var(--hairline);
+    border-radius: var(--r-knopf);
+    background: var(--white);
+    color: var(--slate);
+    font: 400 11px var(--font-family-mono);
+    white-space: nowrap;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), border-color 160ms var(--kurve);
   }
-  .chips button.on,
-  .floors button.on {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-ink);
-    font-weight: 600;
+  .floors button:hover { background: var(--frost); color: var(--ink); }
+  .floors button.on,
+  .floors button.on:hover { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
+  .chips button:focus-visible,
+  .floors button:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .floor-head,
-  .row-head,
-  .opt {
+  .row-head {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -365,72 +445,94 @@
   .floor-head {
     margin-bottom: 8px;
   }
-  .opt {
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-  }
+  /* Ansicht Plan / 3D: Zweitknopf klein (weiß, Haarlinie var(--fog-75)), „3D“ ist ein Kürzel */
   .sheet-toggle {
     display: inline-flex;
     align-items: center;
     gap: 5px;
-    font-size: var(--ui-fs-1);
+    height: 28px;
+    font-size: var(--fs-wert);
     font-weight: 600;
-    color: var(--ui-text-2);
-    padding: 3px 8px;
-    border-radius: 7px;
-    border: 1px solid var(--ui-line);
+    color: var(--tinte);
+    padding: 0 10px;
+    border-radius: var(--r-knopf-s);
+    border: 1px solid var(--fog);
+    background: var(--white);
+    font-weight: 500;
+    transition: background-color 160ms var(--kurve);
   }
   .sheet-toggle:hover {
-    color: var(--ui-text);
-    border-color: var(--ui-line-strong);
+    background: var(--frost);
+  }
+  .sheet-toggle:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 8px;
-    margin-bottom: 16px;
+    gap: 10px;
+    padding: 18px 18px 0;
+    margin: 18px -18px 0;
+    border-top: 1px solid var(--fog);
+  }
+  .floor-head + .floors + .group,
+  .floors + .group,
+  .hint + .group {
+    margin-top: 0;
+  }
+  .group > :global(.btn) {
+    align-self: flex-start;
   }
   .sum {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
+  .big { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; }
+  .big strong { font-size: 32px; font-weight: 500; line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .big span { font-size: 12px; color: var(--ink-60); }
+  .big .big-a { margin-left: auto; font: 11px var(--font-family-mono); }
   .mix,
   .rooms,
   .issues {
     list-style: none;
     padding: 0;
+    margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 2px;
   }
   .mix li {
     display: grid;
-    grid-template-columns: 12px 1fr auto 5.5rem;
+    grid-template-columns: 14px 1fr auto;
     align-items: center;
     gap: 8px;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-    padding: 3px 0;
+    font-size: var(--fs-wert);
+    color: var(--tinte);
+    padding: 5px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .mix li:last-child {
+    border-bottom: 0;
   }
   .mix-n {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
-  .mix-a {
-    text-align: right;
+  .mix-sw {
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
   }
   .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
     display: inline-block;
     flex-shrink: 0;
-    box-shadow: inset 0 0 0 1px rgba(27, 24, 24, 0.12);
   }
   .unit-card {
-    padding: 12px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
-    margin-bottom: 16px;
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -439,20 +541,21 @@
     display: inline-flex;
     align-items: center;
     gap: 7px;
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .rooms li {
     display: grid;
     grid-template-columns: 14px 1fr auto auto;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
+    padding: 3px 0;
   }
   .rooms li :global(.icon) {
-    color: var(--ui-ok);
+    color: var(--g-600);
   }
   .rooms li.bad,
   .rooms li.bad :global(.icon) {
@@ -464,38 +567,25 @@
     gap: 7px;
     text-align: left;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
     padding: 3px 0;
   }
   .rules {
-    border-bottom: 1px solid var(--ui-line);
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
+    border-bottom: 1px solid var(--linie-2);
   }
   .lib {
-    margin-bottom: 10px;
+    margin-bottom: 8px;
   }
-  .hint {
+  .hint,
+  .cost {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.4;
+    color: var(--tinte-2);
+    line-height: 1.45;
   }
-  .soon {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    color: var(--ui-text-3);
-    font-size: var(--ui-fs-2);
-    cursor: default;
-  }
-  .soon-label {
-    flex: 1;
-  }
-  .soon-badge {
-    font-size: 10px;
-    font-weight: 600;
-    letter-spacing: 0.02em;
-    padding: 1px 6px;
-    border-radius: 999px;
-    border: 1px dashed var(--ui-line-strong);
-    color: var(--ui-text-2);
+  .cost {
+    margin: 6px 0 0;
   }
 </style>

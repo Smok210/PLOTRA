@@ -1,11 +1,15 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Topbar (60 px): links Wortmarke (+ optionale Gruppe), Mitte Titel, rechts Credits · Get Pro · Avatar.
+  // Kopfleiste (Redesign 25.11.2026): Weiß mit Haarlinie, Text Graphit, Nebentext Grau – wie der Editor-Kopf im Lovable-Stand.
+  // links Marke (+ optionale Gruppe), Mitte Titel oder Schritt-Reiter, rechts Credits · Pro · Avatar.
+  // 52 px auf den Seiten, 48 px im Arbeitsbereich (--topbar-height setzt Workspace). Kein Hauptknopf in der Leiste:
+  // „Pro“ ist ein ruhiger Rahmenknopf, der eine Hauptknopf der Ansicht liegt im Inhalt.
+  // Die Bauteile in der Leiste lesen die Rollen --g-* (früher „auf Bühnengrün“); .topbar setzt sie auf die helle Fassung.
   // Responsiv ohne Überlauf: Mitte schrumpft mit Ellipsis, Credits werden < 1024 px ausgeblendet.
   import type { Snippet } from 'svelte';
   import Wordmark from '../ui/Wordmark.svelte';
   import CreditMeter from '../ui/CreditMeter.svelte';
-  import Button from '../ui/Button.svelte';
+  import Icon from '../ui/Icon.svelte';
   import ProfileMenu from './ProfileMenu.svelte';
   import { planType, authStatus } from '../../lib/stores/session';
 
@@ -16,16 +20,22 @@
     title?: string;
     showCredits?: boolean;
     leading?: Snippet;
-    /** workspace: compact upgrade link instead of the filled button */
+    /** Arbeitsbereich: kurzer „Pro“-Knopf statt „Pro holen“ */
     quietPro?: boolean;
+    /** Arbeitsbereich: 44-px-Leiste, Marke als Zeichen in der Kachel */
+    kompakt?: boolean;
+    /** Arbeitsbereich: Eintrag „Tastenkürzel“ im Profilmenü */
+    onShortcuts?: () => void;
+    /** Arbeitsbereich: kein „Pro“-Knopf in der Leiste (Tarife stehen im Profilmenü, Briefing 83 §3.1) */
+    hidePro?: boolean;
   }
-  let { left, center, right, title, showCredits = true, leading, quietPro = false }: Props = $props();
+  let { left, center, right, title, showCredits = true, leading, quietPro = false, kompakt = false, onShortcuts, hidePro = false }: Props = $props();
 </script>
 
-<header class="topbar">
+<header class="topbar" class:kompakt>
   <div class="left">
     {@render leading?.()}
-    <span class="logo"><Wordmark /></span>
+    <span class="logo">{#if kompakt}<Wordmark zeichen />{:else}<Wordmark size="sm" />{/if}</span>
     {@render left?.()}
   </div>
   <div class="center">
@@ -38,11 +48,11 @@
   <div class="right">
     {@render right?.()}
     {#if $authStatus === 'authenticated'}
-      {#if showCredits}<span class="credits"><CreditMeter compact={quietPro} /></span>{/if}
-      {#if $planType === 'FREE'}
-        {#if quietPro}<a class="pro-link" href="/plans">Pro</a>{:else}<span class="getpro"><Button variant="primary" size="small" iconRight="arrow-up-right" href="/plans">{t('Get Pro')}</Button></span>{/if}
+      {#if showCredits}<span class="credits"><CreditMeter /></span>{/if}
+      {#if $planType === 'FREE' && !hidePro}
+        <a class="pro" class:quiet={quietPro} href="/plans">{#if quietPro}Pro{:else}{t('Get Pro')}<Icon name="arrow-up-right" size={14} />{/if}</a>
       {/if}
-      <ProfileMenu />
+      <ProfileMenu {onShortcuts} />
     {/if}
   </div>
 </header>
@@ -53,25 +63,53 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
     align-items: center;
-    gap: 0.75rem;
-    padding: 0 1.25rem 0 1.5rem;
-    border-bottom: 1px solid var(--grey-200);
+    gap: 14px;
+    padding: 0 20px 0 24px;
+    /* helle Fassung der Rollen „auf dunklem Grund“ für alles, was in der Leiste sitzt */
+    --g-800: var(--white);
+    --g-700: var(--frost);
+    --g-text: var(--ink);
+    --g-text-2: var(--ink-60);
+    --g-hover: color-mix(in srgb, var(--graphite-100) 5%, transparent);
+    --g-linie: var(--hairline);
+    --g-linie-stark: var(--hairline);
+    --v-300: var(--ink);
+    border-bottom: 1px solid var(--hairline);
     background: var(--white);
+    color: var(--ink);
     position: relative;
     z-index: var(--z-topbar);
+  }
+  .topbar.kompakt {
+    padding: 0 10px;
+    border-bottom-color: var(--fog);
+    gap: 10px;
+  }
+  .topbar.kompakt .left { gap: 4px; }
+  .topbar.kompakt .right { gap: 4px; }
+  .topbar ::selection {
+    background: var(--hairline);
+    color: var(--ink);
+  }
+  .topbar :global(:focus-visible) {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .left,
   .right {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
+    gap: 14px;
     min-width: 0;
   }
   .right {
     justify-content: flex-end;
+    gap: 10px;
   }
   .logo {
     flex-shrink: 0;
+    display: flex;
+    align-items: center;
   }
   .center {
     min-width: 0;
@@ -80,30 +118,54 @@
     overflow: hidden;
   }
   .title {
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    color: var(--grey-700);
+    font-size: 13.5px;
+    font-weight: 600;
+    line-height: 1.2;
+    color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
-    letter-spacing: 0;
+    letter-spacing: -0.01em;
   }
-  .pro-link {
-    font-size: var(--ui-fs-1);
+  /* Werkzeugknöpfe in der Leiste: Grau, Hover Frost */
+  .topbar :global(.ib) {
+    width: 32px;
+    height: 32px;
+    color: var(--g-text-2);
+    border-radius: var(--r-knopf-s);
+  }
+  .topbar :global(.ib:hover:not(:disabled)) {
+    background: var(--g-hover);
+    color: var(--ink);
+  }
+  .topbar :global(.ib:disabled) {
+    opacity: 0.35;
+  }
+  /* „Pro“ / „Pro holen“: ruhiger Rahmenknopf mit Haarlinie */
+  .pro {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--g-linie-stark);
+    border-radius: var(--r-knopf-s);
+    color: var(--g-text);
+    font-size: 12.5px;
     font-weight: 600;
-    color: var(--ui-accent-ink);
     text-decoration: none;
-    padding: 3px 8px;
-    border-radius: 999px;
-    border: 1px solid var(--ui-accent-line);
+    white-space: nowrap;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
   }
-  .pro-link:hover {
-    background: var(--ui-accent-soft);
+  .pro:hover {
+    background: var(--g-hover);
+    border-color: var(--fog);
   }
-  .getpro :global(.btn) {
-    font-size: var(--fs-sm);
-    padding: 7px 14px 7px 16px;
-    min-height: 33px;
+  .credits {
+    display: flex;
+    align-items: center;
   }
   @media (max-width: 1024px) {
     .credits {
@@ -111,12 +173,13 @@
     }
   }
   @media (max-width: 576px) {
-    .topbar {
-      padding: 0 0.75rem;
-      gap: 0.5rem;
+    .topbar,
+    .topbar.kompakt {
+      padding: 0 12px;
+      gap: 8px;
       grid-template-columns: auto minmax(0, 1fr) auto;
     }
-    .getpro {
+    .pro:not(.quiet) {
       display: none;
     }
   }

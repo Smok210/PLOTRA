@@ -14,6 +14,11 @@
 // - BfS Radon (WMS radonpotential, Feld grp_pb_; radonvorsorgegebiete, Stand 22.06.2021, ohne rechtliche Verbindlichkeit).
 // - LfULG Sachsen, Betriebsbereiche nach Störfall-Verordnung (ArcGIS REST query im Umkreis 3 km, nächster Betriebsbereich).
 //   Die Klasse nach KAS-18 (Stoffe) liefert der Dienst nicht – ein Achtungsabstand ist daher nicht bekannt.
+// - Stufe 4 (Dok. 60, 19.11.2026 live geprüft): Hamburg BUE, Störfallbetriebe (WFS 2.0, Punkte, GeoJSON in lat/lon-Reihenfolge) und
+//   Saarland LUA, Seveso-Betriebsbereiche (OGC API Features, Flächen, mit Achtungsabstand ACHT_ABSTAND). Ein bundesweiter Dienst
+//   fehlt (UBA ohne Dienst; EEA IED_SiteMap has_seveso nur bei ≈ 315 von ≈ 4.000 Betriebsbereichen gesetzt, unbrauchbar).
+//   Abgefragt wird nur, wenn jedes Land im Umkreis von SEVESO_STATE_BUFFER_M einen Dienst hat (germanStates.ts) – sonst könnte ein
+//   näherer Betriebsbereich im Nachbarland fehlen, und „kein Betriebsbereich“ wäre falsch.
 // Ausfälle: je Abfrage eine Wiederholung, danach gilt der Dienst als ausgefallen (weitere Abfragen entfallen); der Grund
 // steht in den Quellen, die übrigen Dienste zählen weiter. Alle Dienste zusammen haben ein Zeitbudget (HAZARDS_BUDGET_MS):
 // Ein langsamer, aber nicht ausgefallener Dienst gilt nach Ablauf als ausgefallen, damit die Gesamtzeitgrenze der
@@ -24,13 +29,15 @@
 // Ohne Landesdienst bleibt die Festsetzung offen (undefined).
 
 import { toLocal, type LonLat, type Point2 } from '../geo.js';
+import { statesNear, type StateCode } from '../germanStates.js';
 import type { BlockHazards, EnvDeps, EnvQuery, EnvSource, ProviderResult, SiteHazards } from './types.js';
 
 /**
  * 1 = erste Abfrage der Dienste (BfG, LfULG, LfU, BKG, BfS, Störfall Sachsen);
- * 2 = Zeitbudget für alle Dienste, floodDesignated false bei Antwort eines Landesdienstes ohne Festsetzung
+ * 2 = Zeitbudget für alle Dienste, floodDesignated false bei Antwort eines Landesdienstes ohne Festsetzung;
+ * 3 = Störfall auch Hamburg und Saarland (Stufe 4), Land aus den Ländergrenzen statt Rechteck, Name des Betriebsbereichs
  */
-export const HAZARDS_REVISION = 2;
+export const HAZARDS_REVISION = 3;
 
 /** Zeitgrenze je Einzelabfrage (ms) */
 export const HAZARD_QUERY_TIMEOUT_MS = 12_000;
@@ -40,6 +47,8 @@ export const HAZARDS_BUDGET_MS = 30_000;
 const CONCURRENCY = 6;
 /** Suchradius Störfall-Betriebsbereiche (m); der größte Achtungsabstand nach KAS-18 ohne Detailkenntnisse ist 1.500 m */
 export const SEVESO_SEARCH_M = 3000;
+/** Länder in diesem Umkreis (m) müssen einen Störfalldienst haben (ab 1.500 m volle Note im Eignungsprofil, größter Achtungsabstand) */
+export const SEVESO_STATE_BUFFER_M = 1500;
 
 export const URLS = {
   bfg: 'https://geoportal.bafg.de/arcgis1/services/INSPIRE/NZ/MapServer/WMSServer',
@@ -48,6 +57,8 @@ export const URLS = {
   rain: 'https://sgx.geodatenzentrum.de/wms_starkregen',
   radon: 'https://www.imis.bfs.de/geoserver-public/opendata/wms',
   snSeveso: 'https://luis.sachsen.de/arcgis/rest/services/luft/betriebsbereiche_wms/MapServer',
+  hhSeveso: 'https://geodienste.hamburg.de/HH_WFS_Stoerfallbetriebe',
+  slSeveso: 'https://geoportal.saarland.de/spatial-objects/237/collections/Immissionsschutz:Seveso_Betriebsbereiche/items',
 } as const;
 
 const ATTRIBUTION = {
@@ -57,7 +68,12 @@ const ATTRIBUTION = {
   rain: '© BKG, dl-de/by-2-0, Datenquellen: https://sgx.geodatenzentrum.de/web_public/gdz/datenquellen/datenquellen_hwk_srg.pdf',
   radon: '© Bundesamt für Strahlenschutz (BfS), dl-de/by-2-0',
   snSeveso: '© LfULG Sachsen, dl-de/by-2-0',
+  hhSeveso: 'Freie und Hansestadt Hamburg, Behörde für Umwelt und Energie, dl-de/by-2-0',
+  slSeveso: '© Landesamt für Umwelt- und Arbeitsschutz Saarland (GDI-SL), ohne Nutzungsbedingungen',
 } as const;
+
+/** Länder mit angebundenem Störfalldienst */
+export const SEVESO_STATES: readonly StateCode[] = ['SN', 'HH', 'SL'];
 
 /** grobe Landesgrenzen (lon/lat) für die Landesdienste; außerhalb antworten die Dienste ohnehin ohne Treffer */
 const SN_BBOX = [11.85, 50.15, 15.05, 51.7] as const;
@@ -172,7 +188,7 @@ export function arcgisQueryUrl(base: string, layer: number, geometry: { rings: L
  * Ein Dienst mit Ausfallzustand: nach dem ersten endgültigen Fehler entfallen weitere Abfragen. `deadline` (Date.now()-Wert)
  * ist das Ende des gemeinsamen Zeitbudgets; danach gilt der Dienst als ausgefallen.
  */
-class Service {
+export class Service {
   failed: string | null = null;
   constructor(readonly id: string, private readonly deps: EnvDeps, private readonly deadline: number, private readonly budgetMs: number) {}
 
@@ -233,7 +249,7 @@ class Service {
   }
 }
 
-async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
+export async function mapLimit<T, R>(items: readonly T[], limit: number, fn: (x: T) => Promise<R>): Promise<R[]> {
   const out = new Array<R>(items.length);
   let next = 0;
   const worker = async () => {
@@ -402,7 +418,100 @@ async function queryRadon(svc: Service, center: LonLat): Promise<{ potential: nu
   return { potential: parseRadonPotential(pj), area: parseRadonArea(aj) };
 }
 
-interface SevesoHit { distanceM: number; name: string; klasse: string }
+interface SevesoHit { distanceM: number; name: string; klasse: string; guidanceM?: number }
+
+const nearer = (a: SevesoHit | null, b: SevesoHit | null) => (!a ? b : !b ? a : b.distanceM < a.distanceM ? b : a);
+
+/** Abstand (m) einer Fläche (Projekt-Koordinaten) zu den Grundflächen: 0 bei Überlappung, sonst kleinster Kanten-/Eckabstand */
+export function polygonDistance(poly: Point2[], rings: Point2[][]): number {
+  if (poly.length < 3) return poly.length ? Math.min(...poly.map((p) => distanceToRings(p, rings))) : Infinity;
+  let best = Infinity;
+  for (const p of poly) best = Math.min(best, distanceToRings(p, rings));
+  for (const r of rings) for (const q of r) best = Math.min(best, inRing(q, poly) ? 0 : distanceToRings(q, [poly]));
+  return best;
+}
+
+/** Umkreis als lat/lon-Rechteck (WFS 2.0 mit urn:ogc:def:crs:EPSG::4326) bzw. lon/lat (OGC API) */
+function searchBox(center: LonLat, m: number): { minLon: number; minLat: number; maxLon: number; maxLat: number } {
+  const dLat = m / 111_320;
+  const dLon = m / (111_320 * Math.cos((center[1] * Math.PI) / 180));
+  const r = (v: number) => Math.round(v * 1e5) / 1e5;
+  return { minLon: r(center[0] - dLon), minLat: r(center[1] - dLat), maxLon: r(center[0] + dLon), maxLat: r(center[1] + dLat) };
+}
+
+/** WFS-2.0-Abfrage Hamburg (Rechteck um den Mittelpunkt) */
+export function hhSevesoUrl(center: LonLat, m = SEVESO_SEARCH_M): string {
+  const b = searchBox(center, m);
+  const qs = new URLSearchParams({
+    SERVICE: 'WFS', VERSION: '2.0.0', REQUEST: 'GetFeature', TYPENAMES: 'app:stoerfallbetrieb',
+    BBOX: `${b.minLat},${b.minLon},${b.maxLat},${b.maxLon},urn:ogc:def:crs:EPSG::4326`, SRSNAME: 'urn:ogc:def:crs:EPSG::4326', OUTPUTFORMAT: 'application/geo+json',
+  });
+  return `${URLS.hhSeveso}?${qs.toString()}`;
+}
+
+/** OGC-API-Abfrage Saarland (Rechteck lon/lat; limit nur 1/5/10/20/50/100/… erlaubt) */
+export function slSevesoUrl(center: LonLat, m = SEVESO_SEARCH_M): string {
+  const b = searchBox(center, m);
+  return `${URLS.slSeveso}?f=json&limit=100&bbox=${b.minLon},${b.minLat},${b.maxLon},${b.maxLat}`;
+}
+
+type GeoJsonGeometry = { type?: string; coordinates?: unknown } | null | undefined;
+interface GeoJsonFeatures { features?: { properties?: Record<string, unknown> | null; geometry?: GeoJsonGeometry }[] }
+
+/** Außenringe einer GeoJSON-Geometrie als [lon, lat]-Listen (Punkt = ein Punkt); `latLon`: Reihenfolge in der Antwort vertauscht */
+export function geometryRings(g: GeoJsonGeometry, latLon = false): LonLat[][] {
+  if (!g || !g.coordinates) return [];
+  const pt = (c: unknown): LonLat | null => (Array.isArray(c) && typeof c[0] === 'number' && typeof c[1] === 'number' ? (latLon ? [c[1], c[0]] : [c[0], c[1]]) : null);
+  const ring = (r: unknown): LonLat[] => (Array.isArray(r) ? r.map(pt).filter((x): x is LonLat => !!x) : []);
+  const c = g.coordinates as unknown[];
+  switch (g.type) {
+    case 'Point': { const p = pt(c); return p ? [[p]] : []; }
+    case 'MultiPoint': case 'LineString': return [ring(c)];
+    case 'MultiLineString': case 'Polygon': return c.map(ring).slice(0, g.type === 'Polygon' ? 1 : undefined);
+    case 'MultiPolygon': return c.map((poly) => ring((poly as unknown[])[0]));
+    default: return [];
+  }
+}
+
+/** Hamburg (GeoJSON, Punkte in lat/lon): nächster Betriebsbereich zu den Grundflächen */
+export function parseHhSeveso(json: unknown, rings: Point2[][], ref: LonLat): SevesoHit | null {
+  let best: SevesoHit | null = null;
+  for (const f of (json as GeoJsonFeatures | null)?.features ?? []) {
+    // die Antwort nennt lat/lon (urn-Koordinatensystem); in Deutschland ist die Breite immer größer als die Länge
+    const c = (f.geometry?.coordinates ?? []) as number[];
+    const latLon = typeof c[0] === 'number' && typeof c[1] === 'number' && c[0] > c[1];
+    const pts = geometryRings(f.geometry, latLon).flat();
+    if (!pts.length) continue;
+    const d = Math.min(...pts.map((p) => distanceToRings(toLocal(p, ref), rings)));
+    best = nearer(best, { distanceM: Math.round(d), name: String(f.properties?.['standort'] ?? 'Betriebsbereich').trim(), klasse: '' });
+  }
+  return best;
+}
+
+/** Saarland (GeoJSON, Flächen in lon/lat, Achtungsabstand ACHT_ABSTAND in m) */
+export function parseSlSeveso(json: unknown, rings: Point2[][], ref: LonLat): SevesoHit | null {
+  let best: SevesoHit | null = null;
+  for (const f of (json as GeoJsonFeatures | null)?.features ?? []) {
+    const polys = geometryRings(f.geometry);
+    if (!polys.length) continue;
+    const d = Math.min(...polys.map((poly) => polygonDistance(poly.map((p) => toLocal(p, ref)), rings)));
+    const g = Number(f.properties?.['ACHT_ABSTAND']);
+    best = nearer(best, { distanceM: Math.round(d), name: String(f.properties?.['NAME'] ?? 'Betriebsbereich').trim(), klasse: '', ...(Number.isFinite(g) && g > 0 ? { guidanceM: g } : {}) });
+  }
+  return best;
+}
+
+async function queryHhSeveso(svc: Service, center: LonLat, rings: Point2[][], ref: LonLat): Promise<SevesoHit | 'none' | null> {
+  const j = await svc.json<unknown>(hhSevesoUrl(center));
+  if (svc.failed) return null;
+  return parseHhSeveso(j, rings, ref) ?? 'none';
+}
+
+async function querySlSeveso(svc: Service, center: LonLat, rings: Point2[][], ref: LonLat): Promise<SevesoHit | 'none' | null> {
+  const j = await svc.json<unknown>(slSevesoUrl(center));
+  if (svc.failed) return null;
+  return parseSlSeveso(j, rings, ref) ?? 'none';
+}
 
 async function querySeveso(svc: Service, center: LonLat, rings: Point2[][], ref: LonLat): Promise<SevesoHit | 'none' | null> {
   const res = await Promise.all([0, 1, 2, 3].map((layer) =>
@@ -439,13 +548,47 @@ const clip = (s: string) => (s.length <= 300 ? s : `${s.slice(0, 297)}…`);
  * Zeitbudget aller Dienste zusammen (Tests setzen es klein).
  */
 export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: number = HAZARDS_BUDGET_MS): Promise<ProviderResult<SiteHazards>> {
-  const probes = blockProbes(q);
+  return hazardsForProbes(blockProbes(q), q.ref, deps, budgetMs);
+}
+
+/**
+ * Stützpunkte eines Grundstücks (Eignungsprofil, Dok. 60): der Ring als eine Fläche (blockIndex 0), abgefragt am Schwerpunkt, an
+ * den Ecken und Kantenmitten (höchstens `maxPoints`, gleichmäßig verteilt). `ring` in Metern um `ref` (geo.toLocal).
+ */
+export function plotProbes(ring: Point2[], ref: LonLat, maxPoints = 12): BlockProbe[] {
+  if (ring.length < 3) return [];
+  const cand: Point2[] = [{ x: ring.reduce((s, p) => s + p.x, 0) / ring.length, y: ring.reduce((s, p) => s + p.y, 0) / ring.length }];
+  const edge: Point2[] = [];
+  ring.forEach((p, i) => {
+    const q = ring[(i + 1) % ring.length]!;
+    edge.push(p, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 });
+  });
+  const step = Math.max(1, edge.length / Math.max(1, maxPoints - 1));
+  for (let i = 0; i < edge.length && cand.length < maxPoints; i += step) cand.push(edge[Math.floor(i)]!);
+  const seen = new Set<string>();
+  const points: LonLat[] = [];
+  for (const p of cand) {
+    const k = `${Math.round(p.x)}:${Math.round(p.y)}`;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    points.push(toLonLat(p, ref));
+  }
+  return [{ blockIndex: 0, rings: [ring], points }];
+}
+
+/** Standortgefahren an gegebenen Stützpunkten (Baukörper: blockProbes, Grundstück: plotProbes) */
+export async function hazardsForProbes(probes: BlockProbe[], ref: LonLat, deps: EnvDeps, budgetMs: number = HAZARDS_BUDGET_MS): Promise<ProviderResult<SiteHazards>> {
   if (!probes.length) return { sources: [] };
+  const q = { ref };
   const allRings = probes.flatMap((b) => b.rings);
   const allPts = allRings.flat();
   const center = toLonLat({ x: allPts.reduce((s, p) => s + p.x, 0) / allPts.length, y: allPts.reduce((s, p) => s + p.y, 0) / allPts.length }, q.ref);
   const inSN = probes.some((b) => b.points.some((p) => inBox(p, SN_BBOX)));
   const inBY = probes.some((b) => b.points.some((p) => inBox(p, BY_BBOX)));
+  // Störfall: alle Länder im Umkreis brauchen einen Dienst (sonst fehlt der Wert, statt „keiner“ zu behaupten)
+  const sevesoNear = statesNear(center, SEVESO_STATE_BUFFER_M).near;
+  const sevesoOn = sevesoNear.length > 0 && sevesoNear.every((s) => SEVESO_STATES.includes(s));
+  const sevesoIn = (s: StateCode) => sevesoOn && sevesoNear.includes(s);
   const today = fmtDate(new Date());
 
   const deadline = Date.now() + budgetMs;
@@ -457,15 +600,28 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: numbe
     rain: mk('hazards-starkregen'),
     radon: mk('hazards-radon'),
     snSeveso: mk('hazards-sn-stoerfall'),
+    hhSeveso: mk('hazards-hh-stoerfall'),
+    slSeveso: mk('hazards-sl-stoerfall'),
   };
-  const [bfg, sn, by, rain, radon, seveso] = await Promise.all([
+  const [bfg, sn, by, rain, radon, snSeveso, hhSeveso, slSeveso] = await Promise.all([
     queryBfg(svc.bfg, probes),
     inSN ? querySaxonyUeg(svc.snUeg, probes, q.ref) : Promise.resolve(null),
     inBY ? queryBavariaUeg(svc.byUeg, probes) : Promise.resolve(null),
     queryRain(svc.rain, probes),
     queryRadon(svc.radon, center),
-    inSN ? querySeveso(svc.snSeveso, center, allRings, q.ref) : Promise.resolve(null),
+    sevesoIn('SN') ? querySeveso(svc.snSeveso, center, allRings, q.ref) : Promise.resolve(null),
+    sevesoIn('HH') ? queryHhSeveso(svc.hhSeveso, center, allRings, q.ref) : Promise.resolve(null),
+    sevesoIn('SL') ? querySlSeveso(svc.slSeveso, center, allRings, q.ref) : Promise.resolve(null),
   ]);
+  // nächster Betriebsbereich aller befragten Länder; fällt einer der nötigen Dienste aus, fehlt der Wert (null)
+  const sevesoAsked = (['SN', 'HH', 'SL'] as const).filter(sevesoIn);
+  const sevesoRes = { SN: snSeveso, HH: hhSeveso, SL: slSeveso };
+  const seveso: SevesoHit | 'none' | null = sevesoAsked.length && sevesoAsked.every((s) => sevesoRes[s] !== null)
+    ? sevesoAsked.reduce<SevesoHit | 'none'>((acc, s) => {
+      const r = sevesoRes[s]!;
+      return r === 'none' ? acc : acc === 'none' ? r : nearer(acc, r)!;
+    }, 'none')
+    : null;
 
   const sources: EnvSource[] = [];
   const sources_de: string[] = [];
@@ -482,7 +638,9 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: numbe
   if (by) src(svc.byUeg, `LfU Bayern, Überschwemmungsgebiete und Hochwassergefahrenflächen, Datenbezug ${today}`, ATTRIBUTION.byUeg, true);
   src(svc.rain, `BKG Starkregengefahrenhinweiskarte (Überflutungstiefe Szenario extrem), Datenbezug ${today}`, ATTRIBUTION.rain, true);
   src(svc.radon, 'BfS Radonpotenzial und Radonvorsorgegebiete (Stand 22.06.2021, ohne rechtliche Verbindlichkeit)', ATTRIBUTION.radon, true);
-  if (inSN) src(svc.snSeveso, `LfULG Sachsen, Betriebsbereiche nach Störfall-Verordnung, Datenbezug ${today}`, ATTRIBUTION.snSeveso, true);
+  if (sevesoIn('SN')) src(svc.snSeveso, `LfULG Sachsen, Betriebsbereiche nach Störfall-Verordnung, Datenbezug ${today}`, ATTRIBUTION.snSeveso, true);
+  if (sevesoIn('HH')) src(svc.hhSeveso, `Hamburg BUE, Störfallbetriebe (Betriebsbereiche nach Störfall-Verordnung), Datenbezug ${today}`, ATTRIBUTION.hhSeveso, true);
+  if (sevesoIn('SL')) src(svc.slSeveso, `Saarland LUA, Seveso-Betriebsbereiche mit Achtungsabstand, Datenbezug ${today}`, ATTRIBUTION.slSeveso, true);
 
   // Hochwasser je Block: Treffer eines Dienstes genügt; „nein“ nur, wenn mindestens ein Hochwasserdienst geantwortet hat
   const floodServices = [{ s: svc.bfg, m: bfg }, ...(sn ? [{ s: svc.snUeg, m: sn.flags }] : []), ...(by ? [{ s: svc.byUeg, m: by }] : [])];
@@ -516,7 +674,7 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: numbe
   if (radon && (radon.potential !== null || radon.area !== null)) {
     value.radon = { ...(radon.potential !== null ? { potential: radon.potential } : {}), precautionArea: radon.area !== null };
   }
-  if (seveso && seveso !== 'none') value.seveso = { distanceM: seveso.distanceM };
+  if (seveso && seveso !== 'none') value.seveso = { distanceM: seveso.distanceM, ...(seveso.name ? { name: seveso.name } : {}), ...(seveso.guidanceM ? { guidanceDistanceM: seveso.guidanceM } : {}) };
   if (blocks.some((b) => Object.keys(b).length > 1)) value.blocks = blocks;
 
   // Hinweise für Bericht und Diagnose
@@ -538,7 +696,7 @@ export async function hazardsForSite(q: EnvQuery, deps: EnvDeps, budgetMs: numbe
     notes_de.push(`Radon: ${radon?.area ? `Radonvorsorgegebiet (${radon.area})` : 'kein Radonvorsorgegebiet'}${value.radon.potential !== undefined ? `, Radonpotenzial ${String(value.radon.potential).replace('.', ',')}` : ''} – ${ORIENT}.`);
   }
   if (seveso === 'none') notes_de.push(`Störfall: kein Betriebsbereich nach Störfall-Verordnung im Umkreis von ${SEVESO_SEARCH_M / 1000} km.`);
-  else if (seveso) notes_de.push(`Störfall: nächster Betriebsbereich ${seveso.name}${seveso.klasse ? ` (${seveso.klasse})` : ''} in ${seveso.distanceM} m – Klasse nach KAS-18 nicht bekannt, ${ORIENT}.`);
+  else if (seveso) notes_de.push(`Störfall: nächster Betriebsbereich ${seveso.name}${seveso.klasse ? ` (${seveso.klasse})` : ''} in ${seveso.distanceM} m – ${seveso.guidanceM ? `Achtungsabstand laut Land ${seveso.guidanceM} m` : 'Klasse nach KAS-18 nicht bekannt'}, ${ORIENT}.`);
 
   if (sources_de.length) value.sources_de = sources_de;
   return { ...(Object.keys(value).length ? { value } : {}), sources, notes_de };

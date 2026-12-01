@@ -1,7 +1,8 @@
 <script lang="ts">
   // /project/:id → zuletzt genutztes Szenario.
   import { onMount } from 'svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import { evaluationApi, projectApi } from '../lib/api/endpoints';
   import { navigate } from '../lib/router';
   import { storage, notify } from '../lib/stores/ui';
@@ -29,13 +30,7 @@
   });
 </script>
 
-<div class="c"><Spinner size={32} label={t('Opening project')} /></div>
-
-<style>
-  .c {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-</style>
+<!-- das Ladebild (App.svelte) liegt darüber; das allgemeine Ladebild ist nur der Rückfall -->
+{#if !projectLoad.open}
+  <PageLoader label={t('Opening project')} />
+{/if}

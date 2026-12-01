@@ -27,27 +27,43 @@
     position: relative;
     z-index: 9999;
   }
+  /* Keine Vollfarb-Balken: Info auf Salbei, Verstoß gelborange hell, Fehler rot hell; Haarlinie unten */
   .notificationBanner {
     display: flex;
     align-items: center;
     justify-content: center;
-    gap: 0.75rem;
-    background: var(--grey-600);
-    color: var(--white);
-    font-size: var(--fs-xs);
-    padding: 0.4rem 2.5rem;
+    gap: 12px;
+    min-height: 40px;
+    background: var(--salbei);
+    color: var(--tinte);
+    border-bottom: 1px solid var(--linie);
+    font-size: 13px;
+    line-height: 1.4;
+    padding: 8px 44px;
     position: relative;
   }
-  .error {
-    background: var(--pink-600);
-  }
   .warning {
-    background: var(--yellow-600);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn-text);
+    border-bottom-color: var(--sunrise-50);
+  }
+  .error {
+    background: var(--ui-danger-soft);
+    color: var(--ui-danger);
+    border-bottom-color: var(--sunrise-50);
   }
   .close-button {
     position: absolute;
-    right: 0.75rem;
+    right: 10px;
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-knopf-s);
     color: inherit;
-    display: flex;
+    transition: background-color 160ms var(--kurve);
+  }
+  .close-button:hover {
+    background: color-mix(in srgb, var(--steel) 7%, transparent);
   }
 </style>

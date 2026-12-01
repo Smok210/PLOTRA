@@ -75,7 +75,10 @@ const mix = (...xs: [MixTarget['unitType'], number][]): MixTarget[] => xs.map(([
  * GenInput of a golden fixture. Common: seed 20261030, nVariants 15, effort 'normal', preset 'Default',
  * storeyHeight 3000, slab 250, plan-up = north. `state` defaults to 'SN'; funding follows the state.
  */
-export function makeGenInput(id: GoldenId, state: StateId = 'SN', funding: FundingId = state): GenInput {
+/** Förderprofil der Testfälle: SN und BY haben eigene Förderregeln; jedes andere Profil (MBO) rechnet frei finanziert. */
+export const fundingOf = (state: StateId): FundingId => (state === 'SN' || state === 'BY' ? state : 'free');
+
+export function makeGenInput(id: GoldenId, state: StateId = 'SN', funding: FundingId = fundingOf(state)): GenInput {
   const base = (outline: Polygon, storeys: number, mixT: MixTarget[], facadeTags?: GenInput['facadeTags']): GenInput => {
     const g: GenInput = {
       schemaVersion: MODEL_SCHEMA_VERSION,
@@ -109,7 +112,8 @@ export function makeGenInput(id: GoldenId, state: StateId = 'SN', funding: Fundi
     case 'G5-PH-22x22':
       return base(poly([[0, 0], [22000, 0], [22000, 22000], [0, 22000]]), 6, mix(['3Zi', 0.5], ['4Zi', 0.5]));
     case 'G6-IMPOSSIBLE':
-      return base(poly([[0, 0], [25000, 0], [25000, 19000], [0, 19000]]), 10, mix(['5Zi', 1.0]));
+      // Dok. 78 G3: Weg B (Sprinkler) ist gebaut – der Fall bleibt unlösbar mit dem gewünschten Weg A (ohne Sprinkler, Kern K1 = Paket G4)
+      return { ...base(poly([[0, 0], [25000, 0], [25000, 19000], [0, 19000]]), 10, mix(['5Zi', 1.0])), options: { fireRoute: 'A' } };
   }
 }
 
@@ -194,7 +198,9 @@ function fundingCaps(state: StateId, funding: FundingId): ReturnType<NonNullable
 const PARAM_SPECS: Record<ParamKey, Spec> = {
   'law.gk': { cat: 'law', src: [c('gebaeudeklassen')] },
   'law.hochhausAbove': { cat: 'law', src: [c('hochhausAbove')] },
+  'law.hochhaus': { cat: 'law', src: [s('hochhaus')] },
   'law.elevator.requiredAbove': { cat: 'law', src: [c('elevatorRequiredAbove')] },
+  'law.elevator.requiredAboveStoreys': { cat: 'law', src: [s('elevatorRequiredAboveStoreys'), k(0)] },
   'law.elevator.car': { cat: 'law', src: [c('elevatorCar')] },
   'law.elevator.exceptions': { cat: 'law', src: [s('elevatorExceptions')] },
   'law.unitEntryDoor.withElevator': { cat: 'law', src: [c('unitEntryDoorWhenElevator')] },
@@ -321,7 +327,7 @@ function resolveOne(key: ParamKey, spec: Spec, state: StateId, funding: FundingI
       chain.push({ source: 'base', layerId: 'rules.json', ref: `Regelwerk ${src.path}`, verified: false, level: 'score', value: v });
     } else {
       const block = src.layer === 'common' ? SP.common : SP[state];
-      const p = block[src.path];
+      const p = block?.[src.path];
       if (!p || typeof p !== 'object' || !('value' in p)) continue;
       const v = src.pick ? src.pick(p.value) : p.value;
       if (v === undefined) continue;
@@ -361,7 +367,7 @@ function resolveOne(key: ParamKey, spec: Spec, state: StateId, funding: FundingI
 }
 
 /** Plain-data resolved profile built from the real JSON files (stub of rules/profile.resolveProfile). */
-export function makeProfileData(state: StateId = 'SN', mode: Mode = 'standard', funding: FundingId = state): ResolvedProfileData {
+export function makeProfileData(state: StateId = 'SN', mode: Mode = 'standard', funding: FundingId = fundingOf(state)): ResolvedProfileData {
   const params: ResolvedProfileData['params'] = {};
   const gaps: ResolvedProfileData['gaps'] = [];
   for (const key of (Object.keys(PARAM_SPECS) as ParamKey[]).sort()) {
@@ -448,7 +454,7 @@ function viewOf(data: ResolvedProfileData, onRead?: (k: ParamKey) => void): Prof
  * sources of module-contracts §6 – no project overrides, no rule overrides.
  * TODO(A2): switch to `@/rules` (resolveProfile + profileView) once A2's resolver is stable.
  */
-export function makeProfileView(state: StateId = 'SN', mode: Mode = 'standard', funding: FundingId = state): ProfileView {
+export function makeProfileView(state: StateId = 'SN', mode: Mode = 'standard', funding: FundingId = fundingOf(state)): ProfileView {
   return viewOf(makeProfileData(state, mode, funding));
 }
 

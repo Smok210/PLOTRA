@@ -12,13 +12,14 @@ import type { ImageOverlayObject } from './imageOverlays';
 
 export type LayerType = 'static' | 'live' | 'staticWithFeatures';
 
-/** Themen in Panel-Reihenfolge (oben → unten). */
-export const LAYER_GROUPS = ['base', 'cadastre', 'planning', 'value', 'environment', 'protection'] as const;
+/** Themen in Panel-Reihenfolge (oben → unten); Analysekarten (Planungsrecht, Umwelt) zuerst (Nutzer 27.11.2026) */
+export const LAYER_GROUPS = ['planning', 'environment', 'protection', 'cadastre', 'value', 'demography', 'base'] as const;
 export type LayerGroup = (typeof LAYER_GROUPS)[number];
 
 /** Zeichenreihenfolge im Stapel (unten → oben): Grundlage zuunterst, Linien (Kataster) und eigene Pläne obenauf. */
 export const STACK_RANK: Record<LayerGroup | 'reference', number> = {
   base: 0,
+  demography: 1,
   environment: 1,
   protection: 2,
   value: 3,
@@ -100,7 +101,8 @@ interface Overlay {
 const EM = 4096;
 const STATE_DEBOUNCE_MS = 1000; // `xa(1)`
 const EARTH_CIRCUMFERENCE = 40075016.7;
-const OVERLAY_LIFT = 0.1;
+const OVERLAY_LIFT = 0.05;
+const OVERLAY_STEP = 0.005;
 
 /** Image size: long side 4096 px. */
 export function imageSize(aspect: number) {
@@ -159,6 +161,31 @@ export function rankedOrder(entries: { id: string; kind: 'wms' | 'reference'; la
     .map((x) => x.e.id);
 }
 
+/**
+ * Vorgeladene Kartenbilder (Dok. 56 §3): Der Server legt alle Ebenen mit Daten unsichtbar im Projekt ab; der Browser lädt und
+ * dekodiert ihre Bilder in Leerlaufzeiten vor, damit das Einschalten sofort zeigt. Gehalten wird nur das dekodierte Bild – die
+ * Textur entsteht erst beim Einschalten (15 Texturen à 4096² würden über 1 GB Grafikspeicher belegen).
+ */
+const imageCache = new Map<string, Promise<HTMLImageElement>>();
+const IMAGE_CACHE_MAX = 40;
+
+function cachedImage(src: string): Promise<HTMLImageElement> {
+  let p = imageCache.get(src);
+  if (!p) {
+    p = loadImage(src).then(async (img) => {
+      await img.decode?.().catch(() => undefined);
+      return img;
+    });
+    p.catch(() => imageCache.delete(src));
+    imageCache.set(src, p);
+    while (imageCache.size > IMAGE_CACHE_MAX) imageCache.delete(imageCache.keys().next().value!);
+  }
+  return p;
+}
+
+const idle = (fn: () => void) =>
+  typeof (globalThis as any).requestIdleCallback === 'function' ? (globalThis as any).requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 200);
+
 function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
@@ -207,6 +234,8 @@ export class SceneLayers {
   ) {
     this.group.name = 'map-layers';
     view.scene.add(this.group);
+    // Kartenebenen liegen auf dem 3D-Gelände (22.11.2026, wie Hektar): die Szene legt sie mit dem Relief auf
+    view.drapedRoots.push(this.group);
   }
 
   /* ---------------- lifecycle ---------------- */
@@ -230,6 +259,7 @@ export class SceneLayers {
     for (const d of this.disposers) d();
     this.disposeOverlays();
     this.view.scene.remove(this.group);
+    this.view.drapedRoots = this.view.drapedRoots.filter((g) => g !== this.group);
   }
 
   /** Called by the viewport whenever the terrain (ground plane) changes. */
@@ -306,6 +336,26 @@ export class SceneLayers {
     this.imported = [...list].sort((a, b) => a.stackIndex - b.stackIndex);
     this.publishAvailable();
     this.applyStack();
+    this.schedulePrefetch();
+  }
+
+  private prefetching = false;
+  /** Bilder unsichtbarer (vorgeladener) Ebenen nacheinander in Leerlaufzeiten laden und dekodieren */
+  private schedulePrefetch() {
+    if (this.prefetching || this.disposed) return;
+    const next = this.imported.find((l) => l.type !== 'live' && l.imageUrl && !imageCache.has(l.imageUrl) && !this.failedUrls.has(l.imageUrl));
+    if (!next?.imageUrl) return;
+    this.prefetching = true;
+    const url = next.imageUrl;
+    idle(() => {
+      void cachedImage(url)
+        // fehlgeschlagene Bilder merken – sonst fordert die nächste Leerlaufrunde dieselbe URL endlos neu an
+        .catch(() => void this.failedUrls.add(url))
+        .finally(() => {
+          this.prefetching = false;
+          if (!this.disposed) this.schedulePrefetch();
+        });
+    });
   }
 
   private publishAvailable() {
@@ -392,12 +442,23 @@ export class SceneLayers {
     const have = this.imported.find((l) => l.layerId === c.id);
     if (have) {
       this.setVisible(have.projectLayerId, true);
+      // vorgeladene Ebenen kommen parallel an – Stapel beim ersten Einschalten nach Thema ordnen
+      this.autoOrder();
       return;
     }
     if (this.activating.has(c.id)) return;
     this.activating = new Set(this.activating).add(c.id);
     try {
-      await this.importLayer(c);
+      try {
+        await this.importLayer(c);
+      } catch (e) {
+        // Der Server hat die Ebene inzwischen vorgeladen (409): Liste neu holen und nur sichtbar schalten
+        if ((e as { status?: number })?.status !== 409) throw e;
+        await this.applyServerLayers();
+        const got = this.imported.find((l) => l.layerId === c.id);
+        if (got) this.setVisible(got.projectLayerId, true);
+        return;
+      }
       this.autoOrder();
     } finally {
       const next = new Set(this.activating);
@@ -555,7 +616,9 @@ export class SceneLayers {
   private applyStackPosition(o: Overlay, pos: number) {
     o.material.polygonOffsetFactor = -1 - pos;
     o.material.polygonOffsetUnits = -1 - pos;
-    o.mesh.position.y = OVERLAY_LIFT * (pos + 1);
+    // Höhe nur als kleiner Abstand (22.11.2026): 10 cm je Ebene ließen bei 18 importierten Ebenen eine Karte bis zu 1,8 m über
+    // dem Gelände schweben. Die Reihenfolge regeln renderOrder und polygonOffset.
+    o.mesh.position.y = OVERLAY_LIFT + OVERLAY_STEP * pos;
     o.mesh.renderOrder = 1 + pos;
   }
 
@@ -602,7 +665,7 @@ export class SceneLayers {
       if (l.type === 'live') tex = await this.compositeLiveTexture(l, t);
       else {
         if (!l.imageUrl) throw new Error('no image');
-        tex = new THREE.Texture(await loadImage(l.imageUrl));
+        tex = new THREE.Texture(await cachedImage(l.imageUrl));
         tex.needsUpdate = true;
       }
       tex.colorSpace = THREE.SRGBColorSpace;
@@ -668,8 +731,11 @@ export class SceneLayers {
   private mountOverlay(l: ImportedSceneLayer, t: Terrain, texture: THREE.Texture) {
     this.discardOverlay(l.projectLayerId);
     const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, opacity: this.getState(l.projectLayerId).opacity, depthWrite: false, polygonOffset: true });
-    const geometry = new THREE.PlaneGeometry(t.w, t.h);
+    // Raster wie das Geländenetz (≈ 3 m), damit die Ebene beim Auflegen dem Relief folgt; flache Lage bleibt gespeichert
+    const geometry = new THREE.PlaneGeometry(t.w, t.h, Math.max(1, Math.min(320, Math.round(t.w / 3))), Math.max(1, Math.min(320, Math.round(t.h / 3))));
     geometry.rotateX(-Math.PI / 2);
+    geometry.userData.noSubdivide = true;
+    geometry.userData.keepFlat = true;
     const mesh = new THREE.Mesh(geometry, material);
     mesh.castShadow = false;
     mesh.receiveShadow = false;

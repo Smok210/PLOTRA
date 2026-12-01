@@ -1,0 +1,12 @@
+{
+  "Visible in the 3D view.": "Visible dans la vue 3D.",
+  "No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.": "Pas encore de plans – calculez d’abord des plans détaillés à l’étape « Plans ».",
+  "Windows, doors and balconies of the selected floor plans on {n} building(s).": "Fenêtres, portes et balcons des plans choisis sur {n} bâtiment(s).",
+  "Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.": "Fenêtres, portes, balcons et loggias des plans choisis sur la maquette 3D, étage par étage.",
+  "Display": "Affichage",
+  "Eye height": "Hauteur des yeux",
+  "Two-point perspective": "Perspective à deux points de fuite",
+  "End pedestrian view": "Quitter la vue piéton",
+  "Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.": "Les arêtes verticales restent verticales : la caméra reste horizontale et l’image est décalée comme avec un objectif à décentrement. Pas pour les vues plongeantes.",
+  "Windows, doors and balconies from the floor plans": "Fenêtres, portes et balcons issus des plans"
+}

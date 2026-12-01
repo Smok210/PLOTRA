@@ -41,6 +41,11 @@ export function navigate(to: string, opts: { replace?: boolean } = {}) {
   window.scrollTo(0, 0);
 }
 
+/** Ziel aus ?redirect=… nur als Pfad dieser App (kein //andere-seite oder https://…), sonst die Projekte */
+export function safeRedirect(to: string | null | undefined): string {
+  return to && to.startsWith('/') && !to.startsWith('//') && !to.startsWith('/\\') ? to : '/';
+}
+
 export function currentPath() {
   return get(pathname);
 }

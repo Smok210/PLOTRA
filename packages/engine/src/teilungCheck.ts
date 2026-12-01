@@ -116,7 +116,7 @@ export function classifyField(i: TeilungCheckInput, field: Teilung['fields'][num
 /** Schreibt `fit` an jedes Feld der Teilung, für das eine Messung vorliegt (Gebäudetiefe im gemessenen Bereich). */
 export function annotateTeilungFit(i: TeilungCheckInput): void {
   // Laubengang: die Messungen gelten für Spänner-Felder (Kern am Podest), nicht für Wohnungen an der Galerie
-  if (i.teilung.access === 'laubengang') return;
+  if (i.teilung.access === 'laubengang' || i.teilung.access === 'mittelgang') return;
   if (i.centerline.length === 3) {
     // Eckabschnitte: regelkonforme Eckteilung (cornerDivision, Regeln A–D) plant der Generator (Eckprüfstand 5/5);
     // nur die Rückfall-Teilung mit verletzten Eckregeln bekommt die rote Ampel
@@ -139,7 +139,7 @@ export function annotateTeilungFit(i: TeilungCheckInput): void {
 /** Anzahl der Felder, für die nach Messung kein Grundriss gefunden wird (0 = alle geprüften Felder machbar). */
 export function teilungInfeasibleFields(i: TeilungCheckInput): number {
   // Laubengang: die Ampel steht schon am Feld (planBlock, Messung laubengang.ts)
-  if (i.teilung.access === 'laubengang') return i.teilung.fields.filter((f) => f.fit && !f.fit.ok).length;
+  if (i.teilung.access === 'laubengang' || i.teilung.access === 'mittelgang') return i.teilung.fields.filter((f) => f.fit && !f.fit.ok).length;
   const measured = i.width >= SECTION_ATLAS_WIDTH[0] - 1e-6 && i.width <= SECTION_ATLAS_WIDTH[1] + 1e-6;
   let bad = 0;
   for (const f of i.teilung.fields) {
@@ -156,4 +156,68 @@ export function teilungInfeasibleFields(i: TeilungCheckInput): number {
     if (range === null || c.widthM < range[0] - ATLAS_GRID / 2 || c.widthM > range[1] + ATLAS_GRID / 2) bad++;
   }
   return bad;
+}
+
+/** Block mit Laubengang-Teilung für galleryLegConflicts (Mittellinie und Teilung samt Ersatzteilungen, gebäudelokale Meter) */
+export interface GalleryCheckBlock {
+  centerline: readonly P2[];
+  laubengang: boolean;
+  teilung?: Teilung;
+}
+
+/** Galerieseite je Stück der Mittellinie: Richtung, Lage und Normale zur Galerie (Einheitsvektoren) */
+function galleryLegs(b: GalleryCheckBlock): { a: P2; d: P2; n: P2 }[] {
+  let t: Teilung | undefined = b.teilung;
+  while (t && !t.galleries?.length) t = t.alt;
+  const cl = b.centerline;
+  const out: { a: P2; d: P2; n: P2; k: number }[] = [];
+  for (const g of t?.galleries ?? []) {
+    const r = g.rect;
+    if (r.length < 3) continue;
+    const c = { x: r.reduce((s, p) => s + p.x, 0) / r.length, y: r.reduce((s, p) => s + p.y, 0) / r.length };
+    const e0 = { x: r[1]!.x - r[0]!.x, y: r[1]!.y - r[0]!.y };
+    const e1 = { x: r[2]!.x - r[1]!.x, y: r[2]!.y - r[1]!.y };
+    const long = Math.hypot(e0.x, e0.y) >= Math.hypot(e1.x, e1.y) ? e0 : e1;
+    const ll = Math.hypot(long.x, long.y) || 1;
+    // Stück der Mittellinie, an dem die Galerie liegt: parallel zur Galerie und am nächsten (sonst das nächste überhaupt)
+    let best: { dd: number; par: boolean; a: P2; d: P2; n: P2; k: number } | null = null;
+    for (let k = 0; k + 1 < cl.length; k++) {
+      const a = cl[k]!;
+      const v = { x: cl[k + 1]!.x - a.x, y: cl[k + 1]!.y - a.y };
+      const l = Math.hypot(v.x, v.y);
+      if (l < 1e-6) continue;
+      const d = { x: v.x / l, y: v.y / l };
+      const par = Math.abs((d.x * long.x + d.y * long.y) / ll) > 0.9;
+      const u = Math.max(0, Math.min(l, (c.x - a.x) * d.x + (c.y - a.y) * d.y));
+      const dd = Math.hypot(c.x - a.x - d.x * u, c.y - a.y - d.y * u);
+      const side = Math.sign(d.x * (c.y - a.y) - d.y * (c.x - a.x)) || 1;
+      if (!best || (par && !best.par) || (par === best.par && dd < best.dd)) best = { dd, par, a, d, n: { x: -d.y * side, y: d.x * side }, k };
+    }
+    if (best && !out.some((o) => o.k === best!.k && o.n.x * best!.n.x + o.n.y * best!.n.y > 0)) out.push(best);
+  }
+  return out;
+}
+
+/**
+ * Regel LG-1 (Prüfung 18.11.2026, Dok. 56 §1.1): alle Laubengang-Abschnitte eines Schenkels haben die Galerie an derselben Seite –
+ * gerade Abschnitte und die Arme der Laubengang-Eckabschnitte. Ein Schenkel sind die Stücke der Mittellinien auf einer Geraden
+ * (parallel bis ≈ 6°, Abstand höchstens 0,5 m). Ergebnis: Paare von Blockindizes, deren Galerien im selben Schenkel an
+ * verschiedenen Seiten liegen (leer = Regel erfüllt). Blöcke ohne Galerien (keine Teilung, Spänner) zählen nicht.
+ */
+export function galleryLegConflicts(blocks: readonly GalleryCheckBlock[]): [number, number][] {
+  const legs = blocks.flatMap((b, i) => (b.laubengang ? galleryLegs(b).map((g) => ({ ...g, i })) : []));
+  const out: [number, number][] = [];
+  for (let x = 0; x < legs.length; x++) {
+    for (let y = x + 1; y < legs.length; y++) {
+      const p = legs[x]!;
+      const q = legs[y]!;
+      if (Math.abs(p.d.x * q.d.y - p.d.y * q.d.x) > 0.1) continue;
+      // Abstand des Anfangs von q zur Geraden von p
+      if (Math.abs(p.d.x * (q.a.y - p.a.y) - p.d.y * (q.a.x - p.a.x)) > 0.5) continue;
+      if (p.n.x * q.n.x + p.n.y * q.n.y >= 0) continue;
+      const pair: [number, number] = [Math.min(p.i, q.i), Math.max(p.i, q.i)];
+      if (!out.some(([a, b]) => a === pair[0] && b === pair[1])) out.push(pair);
+    }
+  }
+  return out;
 }

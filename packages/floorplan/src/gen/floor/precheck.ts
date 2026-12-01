@@ -6,11 +6,12 @@
  *         lichte Höhe unter law.clearHeight
  * info  : Gebäudeklasse, Aufzugspflicht, Tiefe > 18 m (A-14), Hochhaus-Nähe
  */
-import type { Arm, Finding, GenInput, M2, PlateContext, PrecheckResult, ProfileView, Typology } from '@/model';
-import { cmpStr, fmtM, fmtM2, fmtNum, mm, resolveProjectOptions, roundScore, toM } from '@/core';
+import type { Arm, Finding, GenInput, HochhausAssessment, M2, PlateContext, PrecheckResult, ProfileView, Typology } from '@/model';
+import { cmpStr, fmtM, fmtM2, fmtNum, liftRuleText, mm, resolveProjectOptions, roundScore, toM } from '@/core';
 import { areaMm2, polygonArea } from '@/geom';
 import { buildCoreBaustein, liftPlannedFor, liftRequiredFor, topFloorFFL } from './coreBaustein';
 import { floorFinding } from './findings';
+import { assessHochhaus, ROUTE_A_FORMS, ROUTE_LABEL_DE, tierLabel, tierLowerLimit } from './hochhaus';
 import { fixedJointCore, typologyRestriction } from './plate';
 import { capFor, mixMeanMin, mixMeanTarget, mixShares, unitBand, roomsOf, minUnitWidth } from './util';
 
@@ -95,6 +96,48 @@ export function unitsFor(arm: Arm, typology: Typology, cores: number, meanTarget
   }
 }
 
+/** Text zu LBO-HOCHHAUS: Stufe, Weg und warum (noch) kein Grundriss entsteht. */
+function hochhausMessage(P: ProfileView, ffl: number, hh: number, hoch: HochhausAssessment | null, mittelgang = false): string {
+  const head = `Fußboden des obersten Geschosses ${fmtM(ffl)} über Gelände > ${fmtM(hh)}: Hochhaus`;
+  if (!hoch) return `${head} – Hochhausrichtlinie im Landesprofil fehlt, außerhalb des Anwendungsbereichs.`;
+  const law = P.get('law.hochhaus');
+  const stufe = `Stufe ${tierLabel(hoch.tier, law)}`;
+  if (hoch.tier === 'ueber60') return `${head}, ${stufe}. Über 60 m plant PLOTRA noch keine Grundrisse (zwei Sicherheitstreppenräume nötig, Nr. 4.2.2).`;
+  if (!hoch.route) return `${head}, ${stufe}. Kein zulässiger Brandschutzweg.`;
+  const req = hoch.requested !== 'auto' && hoch.requested !== hoch.route
+    ? ` Gewünscht war „${ROUTE_LABEL_DE[hoch.requested]}“; das ist hier nicht zulässig.` : '';
+  const weg = `Brandschutzweg „${ROUTE_LABEL_DE[hoch.route]}“.${req}`;
+  if (hoch.built && hoch.route === 'A') {
+    return `${head}, ${stufe}, ${weg} Geplant mit ${mittelgang ? 'Kern K1-M im Mittelgang: offener Gang als Nische an der Fassade, Sicherheitstreppenraum und Feuerwehraufzug am Gang, Durchgang vom Mittelgang zum Gang' : 'Kern K1-G am Laubengang: Sicherheitstreppenraum und Feuerwehraufzug am offenen Gang'}, zweiter Aufzug mit Vorraum, ohne Druckbelüftung; Wohnungen als Brandzellen mit 1 m Brüstung je Geschoss.`;
+  }
+  if (hoch.built) {
+    return `${head}, ${stufe}, ${weg} Geplant mit Hochhauskern (Sicherheitstreppenraum mit Vorraum, Feuerwehraufzug, zweiter Aufzug) am notwendigen Flur; Erschließung Mittelgang.`;
+  }
+  if (hoch.preview) {
+    return `${head}, ${stufe}, ${weg} Vorschau: geplant mit dem Kern eines Gebäudes unter der Grenze – Sicherheitstreppenraum, Feuerwehraufzug und notwendiger Flur fehlen noch.`;
+  }
+  return `${head}, ${stufe}, ${weg} Hochhausgrundrisse plant PLOTRA noch nicht: es fehlen Kerne mit Sicherheitstreppenraum, Feuerwehraufzug, zweitem Aufzug und notwendigem Flur.`;
+}
+
+/** HH-W-RESERVE (Dok. 78 § 6.1): bis ein Geschoss über einer Stufengrenze spart ein Geschoss weniger die Stufe. */
+function hochhausReserveFindings(P: ProfileView, ffl: number, hh: number, hoch: HochhausAssessment, storeyHeight: number): Finding[] {
+  const law = P.get('law.hochhaus');
+  const lower = tierLowerLimit(hoch.tier, hh, law);
+  const over = ffl - mm(lower);
+  if (over > storeyHeight) return [];
+  const what = lower === hh ? 'entfällt die Einstufung als Hochhaus' : `gilt die Stufe bis ${fmtNum(lower, 0)} m`;
+  return [
+    floorFinding(P, 'HH-W-RESERVE', {
+      status: 'fail',
+      message_de: `Oberster Fußboden ${fmtM(ffl)} liegt nur ${fmtM(over)} über der Grenze ${fmtM(mm(lower))}: mit einem Geschoss weniger ${what}.`,
+      measured: toM(ffl),
+      required: lower,
+      unit: 'm',
+      idSuffix: 'precheck',
+    }),
+  ];
+}
+
 /** S2: precheck. */
 export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): PrecheckResult {
   const fatal: Finding[] = [];
@@ -106,17 +149,38 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   // --- GK, Hochhaus, Aufzug -----------------------------------------------------------------------------------------
   const gk = gkOf(P, ffl);
   const hh = mm(P.get('law.hochhausAbove'));
+  const opts = resolveProjectOptions(input.options);
+  // Dok. 81 Phase E: Weg A baut der Generator am Laubengang (Kern K1-G); Voreinstellung dort A, sonst B
+  const restr = typologyRestriction(input);
+  // (die Galerieseite der Teilung – Fassadenmarke 'gallery' – lässt nur den Laubengang zu, typologiesForDepth)
+  const galleryTagged = (input.facadeTags ?? []).some((f) => f.tags.includes('gallery'));
+  // Mittelgang (Dok. 81 §11): die Teilung der Engine ist ein Mittelgang – Kern K1-M mit offenem Gang an der Nordfassade
+  // (nur mit Teilung der Engine, die den Kern K1-M reserviert: hochhausRoute 'A'; reicht der Stichflur durch den Durchgang nicht,
+  // reserviert sie K2-F2 = 'B'; ältere Teilungen ohne Angabe und die freie Suche bleiben bei Weg B)
+  const mgA = input.anchoredDivision?.access === 'Mittelgang' && input.anchoredDivision.hochhausRoute === 'A';
+  // Weg C (Dok. 81 Phase G, §18): die Teilung der Engine reserviert zwei Treppenräume im Mittelgang bzw. an der Galerie des Laubengangs
+  // (hochhausRoute 'C', zwei feste Kerne) – dann nicht Weg A, auch wenn die Galerie ihn trüge
+  // Dok. 81 §21–22: auch das Punkthaus (Flurring, access 'Flur'): ein Kern K3-S mit Scherentreppenhaus (oder K3-F + K3-T)
+  const formsC = (input.anchoredDivision?.access === 'Mittelgang' || input.anchoredDivision?.access === 'Flur' || (!input.anchoredDivision?.access && galleryTagged)) && input.anchoredDivision?.hochhausRoute === 'C'
+    && ((input.fixedCores?.length ?? 0) === 2 || (input.anchoredDivision?.access === 'Flur' && (input.fixedCores?.length ?? 0) === 1)
+      // Dok. 81 §24: Laubengang mit drei Kernen (K3-GT, K1-G, K3-GT)
+      || (input.anchoredDivision?.access !== 'Mittelgang' && input.anchoredDivision?.access !== 'Flur' && (input.fixedCores?.length ?? 0) === 3));
+  const formsA = !formsC && (galleryTagged || mgA || (!!restr?.length && restr.every((t) => ROUTE_A_FORMS.includes(t))));
+  const hoch = gk === 'Hochhaus' ? assessHochhaus(P, ffl, opts.fireRoute ?? 'auto', opts.highRisePreview === true, formsA, formsC) : null;
+  if (hoch) hoch.storeyHeight = input.building.storeyHeight;
   if (gk === 'Hochhaus') {
-    fatal.push(
+    const blocking = !hoch || hoch.tier === 'ueber60' || !hoch.route || (!hoch.built && !hoch.preview);
+    (blocking ? fatal : hoch?.built ? info : warnings).push(
       floorFinding(P, 'LBO-HOCHHAUS', {
         status: 'fail',
-        message_de: `Fußboden des obersten Geschosses ${fmtM(ffl)} über Gelände > ${fmtM(hh)}: Hochhaus – außerhalb des Anwendungsbereichs.`,
+        message_de: hochhausMessage(P, ffl, hh, hoch, !galleryTagged && (mgA || !!restr?.includes('Mittelgang'))),
         measured: toM(ffl),
         required: toM(hh),
         unit: 'm',
         idSuffix: 'precheck',
       }),
     );
+    if (hoch) info.push(...hochhausReserveFindings(P, ffl, hh, hoch, b.storeyHeight));
   } else {
     if (ffl > hh - 1000) {
       info.push(
@@ -145,7 +209,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
     info.push(
       floorFinding(P, 'LBO-AUFZUG', {
         status: 'pass',
-        message_de: `FFB oben ${fmtM(ffl)} > ${fmtM(mm(P.get('law.elevator.requiredAbove')))}: Aufzug mit Krankentragenmaß wird in jedem Kern vorgesehen.`,
+        message_de: `${liftRuleText(P, b.storeys, ffl)}: Aufzug mit Krankentragenmaß wird in jedem Kern vorgesehen.`,
         measured: toM(ffl),
         required: P.get('law.elevator.requiredAbove'),
         unit: 'm',
@@ -154,13 +218,13 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
     );
   }
   // RFC 017 (E3): office option „Aufzug ab n Geschossen“ – a lift in every core without Aufzugspflicht
-  const liftFrom = resolveProjectOptions(input.options).liftFromStoreys;
+  const liftFrom = opts.liftFromStoreys;
   const liftPlanned = liftPlannedFor(P, b, liftFrom);
   if (liftPlanned && !liftRequired) {
     info.push(
       floorFinding(P, 'BUERO-AUFZUG', {
         status: 'pass',
-        message_de: `Aufzug nach Büroregel „ab ${liftFrom} Geschossen“ (${b.storeys} Geschosse); gesetzlich erst bei FFB oben > ${fmtM(mm(P.get('law.elevator.requiredAbove')))} (hier ${fmtM(ffl)}).`,
+        message_de: `Aufzug nach Büroregel „ab ${liftFrom} Geschossen“ (${b.storeys} Geschosse); gesetzlich nicht gefordert (${liftRuleText(P, b.storeys, ffl)}).`,
         measured: b.storeys,
         required: liftFrom ?? undefined,
         idSuffix: 'precheck',
@@ -297,7 +361,10 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
 
   // --- keine Typologie --------------------------------------------------------------------------------------------------
   const anyTypology = estimates.length > 0;
-  if (!anyTypology) {
+  // Knotenmodul (Dok. 70): Stück ohne eigenen Kern, erschlossen vom Kern jenseits der Trennwand – die Wohnungen stehen als Felder der
+  // Teilung fest (Fugenwohnung, Eckwohnung im Keil), eine Typologie aus der Tiefe braucht es nicht
+  const externalOnly = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && !!input.fixedCores?.length && input.fixedCores.every((c) => c.external);
+  if (!anyTypology && !externalOnly) {
     fatal.push(
       floorFinding(P, 'A-14', {
         status: 'fail',
@@ -342,6 +409,7 @@ export function precheck(plate: PlateContext, input: GenInput, P: ProfileView): 
   const sortF = (fs: Finding[]) => fs.sort((a, b) => cmpStr(a.ruleId, b.ruleId) || cmpStr(a.id, b.id));
   return {
     ok: fatal.length === 0,
+    ...(hoch ? { hochhaus: hoch } : {}),
     fatal: sortF(fatal),
     warnings: sortF(warnings),
     info: sortF(info),

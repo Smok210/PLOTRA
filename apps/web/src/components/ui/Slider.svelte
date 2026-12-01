@@ -1,9 +1,8 @@
 <script lang="ts">
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, decimalSeparator } from '../../lib/i18n/index.svelte';
   // Slider mit Wertefeld (wie „Floor height [m]  3,2“).
-  import { clampStep } from '../../lib/util/math';
+  import { clampStep, normalizeNumberInput } from '../../lib/util/math';
   import type { Snippet } from 'svelte';
-  import Icon from './Icon.svelte';
 
   interface Props {
     value: number;
@@ -15,7 +14,7 @@
     decimals?: number;
     showInput?: boolean;
     disabled?: boolean;
-    /** pictogram in front of the label */
+    /** deprecated: static pictograms before labels are no longer shown */
     icon?: string;
     /** live pictogram in front of the label (e.g. a Glyph that follows the value) */
     lead?: Snippet;
@@ -32,7 +31,6 @@
     decimals = 1,
     showInput = true,
     disabled = false,
-    icon,
     lead,
     oninput,
     onchange
@@ -43,7 +41,7 @@
 
   function commitDraft() {
     if (draft === null) return;
-    const n = parseFloat(draft.replace(',', '.'));
+    const n = parseFloat(normalizeNumberInput(draft));
     draft = null;
     if (Number.isNaN(n)) return;
     value = clampStep(n, min, max, step);
@@ -56,21 +54,24 @@
     <div class="value-wrapper">
       {#if label}
         <label class="slider-text" for={id}>
-          {#if lead}<span class="lead">{@render lead()}</span>{:else if icon}<span class="lead"><Icon name={icon} size={18} /></span>{/if}
-          <span>{label}{#if unit}<span class="unit"> {unit}</span>{/if}</span>
+          <!-- Symbole vor Beschriftungen nur, wenn sie den Wert zeigen (lead, z. B. Dachneigung); statische Icons entfallen (Runde 2) -->
+          {#if lead}<span class="lead">{@render lead()}</span>{/if}
+          <span>{label}{#if unit && !showInput}<span class="unit"> {unit}</span>{/if}</span>
         </label>
       {/if}
       {#if showInput}
+        <span class="field">
         <input
           class="num tabular"
           aria-label={label ?? t('Value')}
           inputmode="decimal"
           {disabled}
-          value={draft ?? value.toFixed(decimals)}
+          value={draft ?? value.toFixed(decimals).replace('.', decimalSeparator())}
           oninput={(e) => (draft = (e.currentTarget as HTMLInputElement).value)}
           onblur={commitDraft}
           onkeydown={(e) => e.key === 'Enter' && (e.currentTarget as HTMLInputElement).blur()}
-        />
+        />{#if unit}<span class="unit">{unit}</span>{/if}
+        </span>
       {/if}
     </div>
   {/if}
@@ -117,23 +118,39 @@
     display: inline-flex;
     color: var(--ui-text);
   }
+  /* Einheit als Suffix am Wertefeld, in --ui-text-3 (DESIGN.md) */
+  .field {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    flex: none;
+  }
+  /* Wert und Einheit in Geist Mono Variable */
   .unit {
-    margin-left: 4px;
-    color: var(--ui-text-3);
+    min-width: 1.4em;
+    font: 400 11.5px/1 var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .num {
     width: 3.6rem;
+    height: 28px;
     text-align: right;
-    font-size: var(--ui-fs-1);
-    padding: 3px 6px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
-    color: var(--ui-text);
+    font: 500 12.5px/1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    padding: 0 7px;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: var(--white);
+    color: var(--tinte);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .num:hover {
+    border-color: var(--linie-knopf);
   }
   .num:focus {
-    outline: none;
-    border-color: var(--ui-accent-line);
+    border-color: var(--zustand);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .slider {
     appearance: none;
@@ -142,37 +159,47 @@
     background: transparent;
     cursor: pointer;
   }
+  /* Website-Sprache: Schiene 4 px var(--frost-50), Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
   .slider::-webkit-slider-runnable-track {
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent-strong) var(--pct), var(--ui-line) var(--pct));
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .slider::-moz-range-track {
-    height: 3px;
-    border-radius: 2px;
-    background: linear-gradient(to right, var(--ui-accent-strong) var(--pct), var(--ui-line) var(--pct));
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
   }
   .slider::-webkit-slider-thumb {
     appearance: none;
+    box-sizing: border-box;
     width: 14px;
     height: 14px;
-    margin-top: -5.5px;
+    margin-top: -5px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 2px solid var(--ui-accent-strong);
-    box-shadow: var(--shadow-xs);
+    background: var(--white);
+    border: 1px solid var(--v-500);
   }
   .slider::-moz-range-thumb {
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
-    background: var(--ui-surface);
-    border: 2px solid var(--ui-accent-strong);
+    background: var(--white);
+    border: 1px solid var(--v-500);
   }
   .disabled .slider {
     cursor: default;
   }
+  .disabled .slider::-webkit-slider-runnable-track {
+    background: linear-gradient(to right, var(--linie-knopf) var(--pct), var(--segment) var(--pct));
+  }
   .disabled .slider::-webkit-slider-thumb {
-    border-color: var(--ui-text-3);
+    border-color: var(--grey-400);
+    box-shadow: none;
+  }
+  .disabled .slider::-moz-range-thumb {
+    border-color: var(--grey-400);
+    box-shadow: none;
   }
 </style>

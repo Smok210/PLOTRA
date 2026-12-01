@@ -64,39 +64,43 @@
 
 <style>
   .h {
-    font-size: var(--fs-xl);
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
   }
   .sub {
-    color: var(--grey-400);
-    margin: 0.5rem 0 1.5rem;
-    max-width: 44rem;
+    color: var(--tinte-2);
+    font-size: 15px;
+    line-height: 1.55;
+    margin: 10px 0 28px;
+    max-width: 34em;
   }
   .empty {
-    color: var(--grey-400);
-    font-style: italic;
+    color: var(--tinte-2);
+    font-size: var(--fs-sm);
   }
   .list {
     list-style: none;
     padding: 0;
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
+    margin: 0;
     max-width: 48rem;
+    border-bottom: 1px solid var(--linie-2);
   }
   .item {
     display: flex;
     gap: 1rem;
-    align-items: center;
-    border: 2px solid var(--grey-200);
-    border-radius: var(--radius-lg);
-    padding: 0.75rem;
+    align-items: flex-start;
+    border-top: 1px solid var(--linie-2);
+    padding: 1rem 0;
     flex-wrap: wrap;
   }
   .thumb {
-    width: 80px;
-    height: 56px;
-    background: var(--grey-100);
-    border-radius: var(--radius-sm);
+    width: 72px;
+    height: 48px;
+    background: var(--hover);
+    border: 1px solid var(--linie-2);
+    border-radius: var(--r-kasten);
     overflow: hidden;
   }
   .thumb img {
@@ -114,5 +118,6 @@
   }
   .muted {
     font-size: var(--fs-xs);
+    color: var(--tinte-2);
   }
 </style>

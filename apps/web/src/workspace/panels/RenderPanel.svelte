@@ -1,6 +1,12 @@
 <script lang="ts">
-  // KI-Render: Stil/Material/Wetter/Leute/Notizen → POST /api/render/image mit farbcodiertem PNG der Szene.
+  import { PAL } from '../../lib/palette.gen';
+  import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
+  import { maskPreference } from '../../lib/scene/renderMask';
+  // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
+  // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
+  import { onDestroy, onMount, tick } from 'svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
+  import { PHOTOREAL_SOURCE } from '../../lib/config';
   import PanelHeader from './PanelHeader.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -8,6 +14,7 @@
   import Icon from '../../components/ui/Icon.svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { renderApi } from '../../lib/api/endpoints';
   import { ApiError, Status } from '../../lib/api/http';
@@ -21,20 +28,153 @@
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
   import { t, tServer, intlLocale } from '../../lib/i18n/index.svelte';
+  import { objectLabel } from '../../lib/workspace/factory';
 
   const ws = getWorkspace();
   const client = useQueryClient();
   const renders = createQuery({ queryKey: qk.renders(ws.evaluationId), queryFn: () => renderApi.list(ws.evaluationId) });
+  // Bildgrößen mit Credits; im Gratis-Tarif nur 1K, Monatsdeckel und Wasserzeichen (Dok. 64)
+  const quota = createQuery({ queryKey: qk.renderQuota(), queryFn: () => renderApi.quota() });
+  let size = $state<'1K' | '2K' | '4K' | null>(null);
+  /** Referenzbild als JPEG-Data-URL (siehe pickReference) */
+  let reference = $state<string | null>(null);
+  // Modell (Dok. 64 Stufe 2): „Standard“ = Qwen-Image-Edit (günstiger), „Premium“ = Gemini; Gratis-Tarif nur Gemini
+  let provider = $state<'gemini' | 'qwen'>('gemini');
+  const qwenAvailable = $derived(!!$quota.data?.providers?.find((p) => p.id === 'qwen' && p.available));
+  // mit Google-3D-Umgebung rendert immer Premium: Standard (Qwen) gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.)
+  // ebenso mit Referenzbild (Nutzer 29.11.2026: nur Gemini)
+  const standardViaPremium = $derived(provider === 'qwen' && qwenAvailable && (ws.showGoogle3d || !!reference));
+  const activeProvider = $derived(provider === 'qwen' && qwenAvailable && !ws.showGoogle3d && !reference ? 'qwen' : 'gemini');
+  const providerSizes = $derived($quota.data?.providers?.find((p) => p.id === activeProvider)?.sizes ?? $quota.data?.sizes ?? []);
+  const chosenSize = $derived.by(() => {
+    const want = size ?? $quota.data?.defaultSize ?? '1K';
+    return providerSizes.some((x) => x.size === want) ? want : (providerSizes.at(-1)?.size ?? '1K');
+  });
+  const sizeCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  const freeQuota = $derived($quota.data?.free ?? null);
+  const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
+  const blockedFree = $derived(!!freeQuota && (freeLeft === 0 || freeQuota.paused));
 
   let style = $state('photorealistic');
   let advanced = $state(false);
   let facadeMaterial = $state('mixed');
+  // Material je Gebäude (Dok. 64): gespeichert an der Variante als `properties.renderFacade` je Gebäude (normales Speichern mit Undo)
+  const renderBuildings = $derived(ws.objects.filter((o) => o.type === 'building' && o.properties?.isVisible !== false));
+  const savedFacade = (o: { properties?: Record<string, unknown> }) => {
+    const v = o.properties?.renderFacade;
+    return typeof v === 'string' && FACADE_OPTIONS.some(([k]) => k === v) ? v : null;
+  };
+  // eingeschaltet, sobald ein Gebäude ein eigenes Material hat; Ausschalten entfernt die gespeicherten Materialien
+  let perBuilding = $state(false);
+  let perBuildingInit = false;
+  $effect(() => {
+    if (perBuildingInit || !ws.objects.length) return;
+    perBuildingInit = true;
+    perBuilding = ws.objects.some((o) => o.type === 'building' && savedFacade(o));
+  });
+  function setPerBuilding(on: boolean) {
+    perBuilding = on;
+    if (on || ws.readOnly) return;
+    if (!ws.objects.some((o) => o.type === 'building' && savedFacade(o))) return;
+    ws.commit(
+      ws.objects.map((o) => {
+        if (o.type !== 'building' || !('renderFacade' in (o.properties ?? {}))) return o;
+        const { renderFacade: _r, ...rest } = o.properties as Record<string, unknown>;
+        return { ...o, properties: rest } as typeof o;
+      })
+    );
+  }
+  function setBuildingFacade(id: string, v: string) {
+    ws.update(id, (o) => ({ ...o, properties: { ...o.properties, renderFacade: v } }) as typeof o);
+  }
+  const FACADE_OPTIONS = [
+    ['mixed', 'Mixed'],
+    ['redBrick', 'Red brick'],
+    ['lightBrick', 'Light brick'],
+    ['whiteRender', 'White render'],
+    ['woodCladding', 'Wood cladding'],
+    ['glassAndSteel', 'Glass and steel'],
+    ['zinc', 'Zinc'],
+    ['concrete', 'Concrete']
+  ];
+  /**
+   * Gebäude mit eigener Fassadengestaltung (Dok. 76 §15): Die Materialauswahl hier gilt für sie nicht. Sie gehen als „wie
+   * gestaltet“ ans Modell; welches Material wo sitzt, sagt die Materialkarte aus dem Capture.
+   */
+  const AS_MODELLED = 'asModelled';
+  const designOf = (o: { properties?: Record<string, unknown> } | undefined) => (o?.properties?.facadeDesign ? resolveDesign(o.properties.facadeDesign as FacadeDesign) : null);
+  const designMat = (o: { properties?: Record<string, unknown> } | undefined): string | null => (o?.properties?.facadeDesign ? AS_MODELLED : null);
+  const designedCount = $derived(renderBuildings.filter((o) => designMat(o)).length);
+  const allDesigned = $derived(renderBuildings.length > 0 && designedCount === renderBuildings.length);
+  const matOf = (id: string) => {
+    const b = ws.objects.find((o) => o.id === id);
+    const own = designMat(b);
+    if (own) return own;
+    if (!perBuilding) return facadeMaterial;
+    return (b && savedFacade(b)) ?? facadeMaterial;
+  };
+  let roof = $state('auto');
+  let windowFrames = $state('auto');
+  let groundFloor = $state('auto');
+  let background = $state('auto');
+  let vegetation = $state('auto');
+  let light = $state('auto');
+  let season = $state('auto');
+  let mood = $state('natural');
   let weather = $state('partlyCloudy');
   let people = $state(true);
   let notes = $state('');
   let loading = $state(false);
+
+  // Referenzbild (Nutzer 29.11.2026): eigenes Foto als Vorlage für Bestand/Straßenraum oder für die Stimmung. Wird im Browser
+  // auf 1536 px verkleinert und als JPEG neu kodiert (entfernt dabei auch Metadaten wie GPS); geht als letztes Bild ans Modell.
+  let referenceName = $state('');
+  let referencePurpose = $state<'surroundings' | 'mood'>('surroundings');
+  let referenceInput = $state<HTMLInputElement | null>(null);
+  const REFERENCE_MAX_BYTES = 20 * 1024 * 1024;
+  async function pickReference(e: Event) {
+    const input = e.currentTarget as HTMLInputElement;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return notify.error(t('Please choose a JPEG, PNG or WebP image.'));
+    if (file.size > REFERENCE_MAX_BYTES) return notify.error(t('The image is too large (max. 20 MB).'));
+    try {
+      const bmp = await createImageBitmap(file);
+      const scale = Math.min(1, 1536 / Math.max(bmp.width, bmp.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(bmp.width * scale));
+      c.height = Math.max(1, Math.round(bmp.height * scale));
+      const g = c.getContext('2d')!;
+      g.fillStyle = '#fff';
+      g.fillRect(0, 0, c.width, c.height);
+      g.drawImage(bmp, 0, 0, c.width, c.height);
+      bmp.close();
+      reference = c.toDataURL('image/jpeg', 0.88);
+      referenceName = file.name;
+    } catch {
+      notify.error(t("Couldn't read the image."));
+    }
+  }
+  function clearReference() {
+    reference = null;
+    referenceName = '';
+  }
   let lightbox = $state<Render | null>(null);
   let confirmDelete = $state(false);
+
+  // Rendering mit echter Umgebung: Google 3D beim Öffnen automatisch an, beim Verlassen wieder in den vorigen Zustand
+  const googleAvailable = !!PHOTOREAL_SOURCE;
+  let switchedGoogleOn = false;
+  onMount(() => {
+    if (googleAvailable && !ws.showGoogle3d) {
+      ws.showGoogle3d = true;
+      switchedGoogleOn = true;
+    }
+  });
+  onDestroy(() => {
+    if (switchedGoogleOn) ws.showGoogle3d = false;
+  });
 
   function functionsPayload() {
     const view = ws.view;
@@ -64,37 +204,167 @@
     return list;
   }
 
+  /** Grundfarbe der geplanten Gebäude im Capture je Fassadenmaterial (das Modell veredelt nur, die Farbe gibt die Richtung vor) */
+  const FACADE_COLOR: Record<string, string> = {
+    mixed: PAL.fog25,
+    redBrick: PAL.sunrise100,
+    lightBrick: PAL.sunrise50,
+    whiteRender: PAL.frost50,
+    woodCladding: PAL.sunrise100,
+    glassAndSteel: PAL.graphite50,
+    zinc: PAL.graphite50,
+    concrete: PAL.fog100
+  };
+  /** Seitenverhältnisse des Bildmodells (wie apps/api/src/lib/renderPrompts.ts) */
+  const RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] as const;
+  function nearestRatio(w: number, h: number) {
+    const r = w / Math.max(1, h);
+    let best: (typeof RATIOS)[number] = '4:3';
+    let diff = Infinity;
+    for (const a of RATIOS) {
+      const [x, y] = a.split(':').map(Number);
+      const d = Math.abs(Math.log(r / (x / y)));
+      if (d < diff) [best, diff] = [a, d];
+    }
+    return best;
+  }
+  const frames = () => new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+
+  /** Einstellungen, die den Prompt bestimmen (für Rendering und Test-Capture) */
+  function settings(withPhoto: boolean, aspectRatio: string) {
+    return {
+      style,
+      roof,
+      windowFrames,
+      groundFloor,
+      background,
+      vegetation,
+      light,
+      season,
+      mood,
+      aspectRatio,
+      hasFacades: ws.facadeCount > 0,
+      googleBackdrop: withPhoto,
+      weather,
+      timeOfDayMinutes: ws.sun.minutes,
+      dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
+      showPeopleAndCars: people,
+      facadeMaterial,
+      notes: notes.trim().slice(0, 300),
+      floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
+      buildingFunctions: functionsPayload(),
+      ...(ws.view?.cameraParams() ?? {})
+    };
+  }
+
+  /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
+  async function shoot() {
+    const view = ws.view!;
+    const facadesWereOff = !ws.showFacade;
+    try {
+      if (facadesWereOff) {
+        ws.showFacade = true;
+        await tick();
+        await frames();
+      }
+      const withPhoto = !!(ws.showGoogle3d && (await view.waitForGoogleTiles()));
+      // sichtbarer Teil des Canvas: ohne den Streifen unter dem Seitenpanel (das Canvas reicht darunter)
+      const rect = view.renderer.domElement.getBoundingClientRect();
+      const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
+      const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
+      const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
+      const aspectRatio = nearestRatio(vis.w, vis.h);
+      const [rw, rh] = aspectRatio.split(':').map(Number);
+      // auf das Seitenverhältnis zuschneiden (mittig im sichtbaren Teil)
+      const cw = Math.min(vis.w, (vis.h * rw) / rh);
+      const ch = Math.min(vis.h, (vis.w * rh) / rw);
+      const crop = { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch };
+      const long = 1536;
+      const width = rw >= rh ? long : Math.round((long * rw) / rh);
+      const height = rw >= rh ? Math.round((long * rh) / rw) : long;
+      const each = perBuilding || designedCount > 0;
+      // gestaltete Gebäude: Baukörper in der Wandfarbe der Gestaltung (die Wandschicht liegt davor), sonst die Farbe des gewählten Materials
+      const colorOf = (b: (typeof renderBuildings)[number]) => {
+        const d = designOf(b);
+        return d ? facadeMatOf(d.wall).color : (FACADE_COLOR[matOf(b.id)] ?? FACADE_COLOR.mixed);
+      };
+      const buildingColors = each ? Object.fromEntries(renderBuildings.map((b) => [b.id, colorOf(b)])) : undefined;
+      const designs = renderBuildings.flatMap((b) => designOf(b) ?? []);
+      const shot = view.captureForRender({
+        width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
+        maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined
+      });
+      // Material je Gebäude mit Bildposition (nur Gebäude, die im Bild sind)
+      const buildingMaterials = each
+        ? renderBuildings.filter((b) => shot.positions[b.id]).map((b) => ({ material: matOf(b.id), ...shot.positions[b.id] }))
+        : undefined;
+      return { shot, ...settings(withPhoto, aspectRatio), buildingMaterials, materialLegend: shot.mask && shot.maskLegend.length ? shot.maskLegend : undefined };
+    } finally {
+      if (facadesWereOff) ws.showFacade = false;
+    }
+  }
+
+  // Admin: Test-Capture – Eingabebild, Linienzeichnung und Prompt ansehen, ohne das Modell aufzurufen
+  let testShot = $state<{ image: string; lines: string; mask?: string; prompt: string; model: string } | null>(null);
+  async function testCapture() {
+    if (!ws.view) return;
+    try {
+      const { shot, ...body } = await shoot();
+      const p = await renderApi.preview(reference ? { ...body, referencePurpose } : body);
+      testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, prompt: p.prompt, model: p.model };
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    }
+  }
+
   async function generate() {
-    const view = ws.view;
-    if (!view) return;
+    if (!ws.view) return;
     loading = true;
     try {
-      const colorCoded = view.captureColorCoded(1024, 768).replace(/^data:image\/png;base64,/, '');
+      const { shot, ...body } = await shoot();
+      const b64 = (u: string) => u.replace(/^data:image\/png;base64,/, '');
       const res = await renderApi.create({
         evaluationId: ws.evaluationId,
-        style,
-        weather,
-        timeOfDayMinutes: ws.sun.minutes,
-        dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
-        showPeopleAndCars: people,
+        ...body,
+        outputSize: chosenSize,
+        provider: activeProvider,
         backdrop: 'studio',
-        facadeMaterial,
-        notes: notes.slice(0, 300),
-        colorCoded,
-        floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
-        buildingFunctions: functionsPayload(),
-        ...view.cameraParams()
+        capture: b64(shot.image),
+        lineDrawing: b64(shot.lines),
+        ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
+        ...(reference ? { referenceImage: reference, referencePurpose } : {})
       });
-      spendCredits(3);
+      spendCredits(sizeCost);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
     } catch (e) {
       const err = e as ApiError;
-      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      const reason = err.body?.reason;
+      if (err.status === Status.RequiresPlanUpgrade && (reason === 'FREE_RENDERS_USED' || reason === 'RENDER_SIZE_PLAN')) {
+        notify.error(tServer(err.message));
+        openUpgrade(ws.creditTrigger());
+      } else if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else if (err.status === 429 && err.message !== 'The render limit has been reached.') notify.error(tServer(err.message));
       else if (err.status === 429) notify.error(t('The render limit has been reached.'));
       else notify.error(tServer(err.message) || t('Failed to generate the render.'));
     } finally {
       loading = false;
+      client.invalidateQueries({ queryKey: qk.renderQuota() });
+    }
+  }
+
+  let comparing = $state(false);
+  /** `materialMap`: dasselbe Modell mit bzw. ohne Materialkarte neu rechnen (Vergleich der Kantentreue, Dok. 76 §15) */
+  async function compare(r: Render, materialMap?: boolean) {
+    comparing = true;
+    try {
+      const res = await renderApi.compare(r._id, materialMap === undefined ? {} : { materialMap });
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (e) {
+      notify.error(tServer((e as Error).message) || t('Failed to generate the render.'));
+    } finally {
+      comparing = false;
     }
   }
 
@@ -132,40 +402,208 @@
       { value: 'collage', label: t('Collage') }
     ]}
   />
-  <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('Advanced')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
+  {#if style !== 'physicalModel'}
+    {#if !allDesigned}
+      <Select
+        label={perBuilding || designedCount ? t('Facade material (other buildings)') : t('Facade material')}
+        stretch
+        bind:value={facadeMaterial}
+        options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
+      />
+    {/if}
+    {#if designedCount}
+      <p class="design-note">{allDesigned ? t('The materials come from the facade design of the buildings.') : t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
+    {/if}
+    {#if renderBuildings.length - designedCount > 1}
+      <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
+      {#if perBuilding}
+        <div class="per-building">
+          {#each renderBuildings.filter((x) => !designMat(x)) as b (b.id)}
+            <Select
+              label={objectLabel(b)}
+              stretch
+              value={matOf(b.id)}
+              disabled={ws.readOnly}
+              onchange={(v: string) => setBuildingFacade(b.id, v)}
+              options={FACADE_OPTIONS.map(([value, label]) => ({ value, label: t(label) }))}
+            />
+          {/each}
+        </div>
+      {/if}
+    {/if}
+  {/if}
+  <div class="reference">
+    <span class="label">{t('Reference image')} <span class="optional">{t('optional')}</span></span>
+    <input bind:this={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={pickReference} />
+    {#if reference}
+      <div class="ref-card">
+        <img src={reference} alt={t('Reference image')} />
+        <span class="ref-name" title={referenceName}>{referenceName}</span>
+        <IconButton icon="trash" label={t('Remove reference image')} variant="ghost" onclick={clearReference} />
+      </div>
+      <SegmentedControl
+        value={referencePurpose}
+        label={t('Use the reference for')}
+        stretch
+        options={[
+          { value: 'surroundings', label: t('Surroundings') },
+          { value: 'mood', label: t('Mood and style') }
+        ]}
+        onchange={(v) => (referencePurpose = v as 'surroundings' | 'mood')}
+      />
+      <p class="design-note">
+        {referencePurpose === 'surroundings' ? t('Guides the character of the existing buildings and the street.') : t('Guides light, colours and atmosphere.')}
+      </p>
+    {:else}
+      <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{t('Upload reference image')}</Button>
+    {/if}
+  </div>
+  <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
-    <Select
-      label={t('Facade material')}
-      stretch
-      bind:value={facadeMaterial}
-      options={[
-        ['mixed', 'Mixed'],
-        ['redBrick', 'Red brick'],
-        ['lightBrick', 'Light brick'],
-        ['whiteRender', 'White render'],
-        ['woodCladding', 'Wood cladding'],
-        ['glassAndSteel', 'Glass and steel'],
-        ['zinc', 'Zinc'],
-        ['concrete', 'Concrete']
-      ].map(([value, label]) => ({ value, label: t(label) }))}
-    />
-    <Select
-      label={t('Weather')}
-      stretch
-      bind:value={weather}
-      options={[
-        ['clear', 'Clear'],
-        ['partlyCloudy', 'Partly cloudy'],
-        ['overcast', 'Overcast'],
-        ['rain', 'Rain'],
-        ['snow', 'Snow']
-      ].map(([value, label]) => ({ value, label: t(label) }))}
-    />
-    <Checkbox bind:checked={people} label={t('Show people & cars')} />
+    {#if style !== 'physicalModel'}
+      <Select
+        label={t('Roof')}
+        stretch
+        bind:value={roof}
+        options={[
+          ['auto', 'Automatic'],
+          ['gravel', 'Gravel'],
+          ['green', 'Green roof'],
+          ['solar', 'Solar panels'],
+          ['clayTile', 'Clay tiles'],
+          ['standingSeam', 'Standing-seam metal']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Window frames')}
+        stretch
+        bind:value={windowFrames}
+        options={[
+          ['auto', 'Automatic'],
+          ['anthracite', 'Anthracite'],
+          ['white', 'White'],
+          ['timber', 'Timber'],
+          ['aluminium', 'Aluminium']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Ground floor')}
+        stretch
+        bind:value={groundFloor}
+        options={[
+          ['auto', 'From the building uses'],
+          ['shops', 'Shops and cafés'],
+          ['residential', 'Apartments with front gardens'],
+          ['office', 'Offices']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      {#if !ws.showGoogle3d}
+        <Select
+          label={t('Surroundings')}
+          stretch
+          bind:value={background}
+          options={[
+            ['auto', 'From the 3D context'],
+            ['urban', 'City quarter'],
+            ['suburban', 'Suburb'],
+            ['rural', 'Countryside'],
+            ['studio', 'Plain backdrop']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+      {/if}
+      <Select
+        label={t('Planting')}
+        stretch
+        bind:value={vegetation}
+        options={[
+          ['auto', 'Automatic'],
+          ['streetTrees', 'Trees'],
+          ['meadow', 'Wild meadow'],
+          ['lawn', 'Lawn and shrubs'],
+          ['none', 'No added planting']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Time of day')}
+        stretch
+        bind:value={light}
+        options={[
+          ['auto', 'From the sun position'],
+          ['morning', 'Morning'],
+          ['noon', 'Midday'],
+          ['afternoon', 'Afternoon'],
+          ['evening', 'Golden hour'],
+          ['dusk', 'Blue hour'],
+          ['night', 'Night']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Season')}
+        stretch
+        bind:value={season}
+        options={[
+          ['auto', 'From the sun date'],
+          ['spring', 'Spring'],
+          ['summer', 'Summer'],
+          ['autumn', 'Autumn'],
+          ['winter', 'Winter']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Light mood')}
+        stretch
+        bind:value={mood}
+        options={[
+          ['natural', 'Natural'],
+          ['warm', 'Warm and inviting'],
+          ['crisp', 'Bright and crisp'],
+          ['soft', 'Soft and calm'],
+          ['dramatic', 'Dramatic'],
+          ['hazy', 'Hazy and atmospheric']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Select
+        label={t('Weather')}
+        stretch
+        bind:value={weather}
+        options={[
+          ['clear', 'Clear'],
+          ['partlyCloudy', 'Partly cloudy'],
+          ['overcast', 'Overcast'],
+          ['rain', 'Rain'],
+          ['snow', 'Snow'],
+          ['fog', 'Fog']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      <Checkbox bind:checked={people} label={t('Show people & cars')} />
+    {/if}
     <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
   {/if}
-  <Button variant="primary" stretch icon="sparkles" {loading} disabled={ws.readOnly} onclick={generate}>{t('Generate render')}</Button>
+  {#if $quota.data}
+    <!-- Modellwahl entfällt (Dok. 74 §12): gerendert wird mit Premium -->
+    <Select
+      label={t('Image size')}
+      stretch
+      value={chosenSize}
+      onchange={(v: string) => (size = v as '1K' | '2K' | '4K')}
+      options={providerSizes.map((x) => ({
+        value: x.size,
+        label: t('{size} · {credits} credits', { size: x.size, credits: x.credits }),
+        disabled: !($quota.data?.sizes.find((y) => y.size === x.size)?.allowed ?? true)
+      }))}
+    />
+    {#if freeQuota}
+      <p class="env-note">
+        {#if freeQuota.paused}{t('Free renders are paused for today. Please try again tomorrow or upgrade your plan.')}
+        {:else}{t('{left} of {limit} free renders left this month · 1K with watermark', { left: freeLeft ?? 0, limit: freeQuota.limit })}{/if}
+        <button type="button" class="link" onclick={() => openUpgrade(ws.creditTrigger())}>{t('Upgrade for 2K/4K without watermark')}</button>
+      </p>
+    {/if}
+  {/if}
+  {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
+  <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree} onclick={generate}>{t('Generate render')}</Button>
+  {#if $quota.data?.admin}<Button stretch onclick={testCapture}>{t('Test capture (admin)')}</Button>{/if}
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
     <div class="gallery">
@@ -178,7 +616,7 @@
   {/if}
 </div>
 
-<Modal open={!!lightbox} onclose={() => (lightbox = null)} variant="lightbox" width="min(1100px, 94vw)" padded={false}>
+<Modal open={!!lightbox} onclose={() => (lightbox = null)} variant="lightbox" width="96vw" padded={false}>
   {#if lightbox}
     <div class="result-frame">
       <img src={lightbox.imageUrl} alt={t('AI render of the scenario')} />
@@ -187,6 +625,28 @@
         <IconButton icon="trash" label={t('Delete render')} variant="secondary" onclick={() => (confirmDelete = true)} />
       </div>
     </div>
+    {#if $quota.data?.admin && lightbox.prompt}
+      <details class="admin">
+        <summary>{t('Prompt and check (admin)')}</summary>
+        <p class="meta">{lightbox.model} · {t('Edge fidelity')} {lightbox.fidelity ?? '–'} · {t('Attempts')} {lightbox.attempts ?? 1} · {Math.round(Number(lightbox.elapsedMs ?? 0) / 100) / 10} s</p>
+        <pre>{lightbox.prompt}</pre>
+        <Button loading={comparing} onclick={() => lightbox && compare(lightbox)}>{lightbox.provider === 'qwen' ? t('Render again with Premium (Gemini)') : t('Render again with Standard (Qwen)')}</Button>
+        {#if lightbox.materialMap !== undefined && lightbox.provider !== 'qwen'}
+          <Button loading={comparing} onclick={() => lightbox && compare(lightbox, !lightbox.materialMap)}>{lightbox.materialMap ? t('Render again without the material map') : t('Render again with the material map')}</Button>
+        {/if}
+      </details>
+    {/if}
+  {/if}
+</Modal>
+<Modal open={!!testShot} onclose={() => (testShot = null)} title={t('Test capture (admin)')} width="min(1100px, 94vw)">
+  {#if testShot}
+    <div class="test-shots">
+      <figure><img src={testShot.image} alt={t('Input image for the model')} /><figcaption>{t('Input image for the model')}</figcaption></figure>
+      <figure><img src={testShot.lines} alt={t('Line drawing for the edge check')} /><figcaption>{t('Line drawing for the edge check')}</figcaption></figure>
+      {#if testShot.mask}<figure><img src={testShot.mask} alt={t('Material map for the model')} /><figcaption>{t('Material map for the model')}</figcaption></figure>{/if}
+    </div>
+    <p class="meta">{testShot.model} · {testShot.prompt.length} {t('characters')}</p>
+    <pre class="test-prompt">{testShot.prompt}</pre>
   {/if}
 </Modal>
 <Modal bind:open={confirmDelete} title={t('Delete render')} width="24rem">
@@ -198,18 +658,83 @@
 </Modal>
 
 <style>
+  .design-note {
+    margin: 0;
+    font-size: 12px;
+    color: var(--grey-500, var(--graphite-75));
+  }
+  .reference {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+  .reference .label {
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .reference .optional {
+    font-weight: 400;
+    color: var(--tinte-2);
+  }
+  .ref-card {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-width: 0;
+    padding: 6px;
+    border-radius: var(--r-kasten);
+    box-shadow: inset 0 0 0 1px var(--linie);
+  }
+  .ref-card img {
+    flex: none;
+    width: 64px;
+    height: 48px;
+    object-fit: cover;
+    border-radius: var(--r-balken);
+  }
+  .ref-name {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 12px;
+    color: var(--tinte-2);
+  }
+  .env-note {
+    margin: 0;
+    font-size: 0.8rem;
+    color: var(--tinte-2);
+  }
+  .env-note .link {
+    display: block;
+    margin-top: 2px;
+    font-size: 0.8rem;
+    color: var(--v-600, var(--tinte));
+    text-decoration: underline;
+  }
+  /* Website-Sprache (18.11.2026): Bilder mit Radius 8 auf Arbeitsfläche, Aufklapper 13/600. */
   .form {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 14px;
   }
   .collapsible {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
-    font-weight: 500;
+    gap: 4px;
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    font-weight: 600;
+    border-radius: var(--r-marke);
+  }
+  .collapsible :global(svg) {
+    color: var(--tinte-2);
+  }
+  .collapsible:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   textarea {
     resize: vertical;
@@ -220,13 +745,18 @@
   .gallery {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 0.4rem;
+    gap: 8px;
   }
   .thumb {
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-kasten);
     overflow: hidden;
     aspect-ratio: 4 / 3;
-    background: var(--grey-100);
+    background: var(--flaeche);
+    box-shadow: inset 0 0 0 1px var(--linie);
+  }
+  .thumb:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .thumb img {
     width: 100%;
@@ -236,15 +766,82 @@
   .result-frame {
     position: relative;
   }
+  /* Vollbild: so groß, wie das Fenster erlaubt, ohne Beschnitt und ohne Rollen */
+  .result-frame {
+    width: fit-content;
+    max-width: 100%;
+    margin: 0 auto;
+  }
   .result-frame img {
+    display: block;
+    max-width: 100%;
+    max-height: 88vh;
+    width: auto;
+    height: auto;
+    object-fit: contain;
+    border-radius: var(--r-kasten);
+  }
+  .test-shots {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+    gap: 12px;
+  }
+  .test-shots figure {
+    margin: 0;
+  }
+  .test-shots img {
     width: 100%;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-kasten);
+    box-shadow: inset 0 0 0 1px var(--linie);
+  }
+  .test-shots figcaption,
+  .meta {
+    font-size: 0.8rem;
+    color: var(--tinte-2);
+  }
+  .test-prompt {
+    white-space: pre-wrap;
+    max-height: 16rem;
+    overflow: auto;
+    padding: 10px;
+    border-radius: var(--r-kasten);
+    background: var(--flaeche);
+    font-size: 0.75rem;
+  }
+  .per-building {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    padding-left: 12px;
+    border-left: 2px solid var(--linie);
+  }
+  .admin {
+    margin-top: 10px;
+    font-size: 0.8rem;
+    color: var(--tinte-2);
+  }
+  .admin summary {
+    cursor: pointer;
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .admin .meta {
+    margin: 6px 0;
+  }
+  .admin pre {
+    white-space: pre-wrap;
+    max-height: 18rem;
+    overflow: auto;
+    padding: 10px;
+    border-radius: var(--r-kasten);
+    background: var(--flaeche);
+    font-size: 0.75rem;
   }
   .result-actions {
     position: absolute;
-    right: 0.75rem;
-    bottom: 0.75rem;
+    right: 12px;
+    bottom: 12px;
     display: flex;
-    gap: 0.4rem;
+    gap: 6px;
   }
 </style>

@@ -1,21 +1,26 @@
+<script lang="ts" module>
+  import { unitTypeColor } from '../../lib/scene/SceneView';
+  import { persisted as persistedStore } from '../../lib/stores/ui';
+  /** Grafik oder Tabelle – geteilt mit StepPanel, das danach den Hauptknopf der Ansicht wählt. */
+  export const statisticsView = persistedStore<'charts' | 'table'>('statisticsView', 'charts');
+</script>
+
 <script lang="ts">
   // Kennzahlen: zuerst als Grafik (Kacheln, Messbalken, Anteile, Rangfolgen), auf Wunsch als Tabelle (Lauf 2, 2026-11-10).
   import StatTable from './StatTable.svelte';
+  import BplanCompareBlock from './BplanCompareBlock.svelte';
   import Select from '../../components/ui/Select.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { UNIT_TYPES, mixCompliance, statRows, type StatNorm } from '../../lib/workspace/statistics';
   import Button from '../../components/ui/Button.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
-  import StatTile from '../../components/charts/StatTile.svelte';
   import Meter from '../../components/charts/Meter.svelte';
   import SegmentBar from '../../components/charts/SegmentBar.svelte';
   import RankBars from '../../components/charts/RankBars.svelte';
   import { buildReport, buildingBars, chainBars, mixBars, niceMax, parkingDemand } from '../../lib/workspace/report';
-  import { unitTypeColor } from '../../lib/scene/SceneView';
   import { formatNumber } from '../../lib/util/math';
-  import { persisted, storage } from '../../lib/stores/ui';
+  import { persisted } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
@@ -55,10 +60,9 @@
   }
 
   // Grafik oder Tabelle
-  const mode = persisted<'charts' | 'table'>('statisticsView', 'charts');
-  const order = $derived(ws.unitAreaSpans.map((a) => a.name));
+  const mode = statisticsView;
   const report = $derived(
-    buildReport(scope, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: storage.get<any[]>('buildableAreasInputs', []), zoneId: zoneId === 'all' ? undefined : zoneId })
+    buildReport(scope, ws.stats, { norm: $norm, mixTarget: ws.mixTarget, objects: ws.objects, saved: ws.savedZoneInputs, zoneId: zoneId === 'all' ? undefined : zoneId })
   );
   const A = $derived(report.areas);
   const Q = $derived(report.quantities);
@@ -66,7 +70,9 @@
   const T = $derived(report.term);
   const chain = $derived(chainBars(report));
   const houses = $derived(buildingBars(report, 8));
-  const mixRowsChart = $derived(mixBars(report, (ty) => unitTypeColor(ty, order)));
+  // eine Farbe für „Ist“: die Abstufung nach Wohnungsgröße trägt hier keine Information
+  // Stufe 5: Wohnungsmix in den Wohnungsfarben (Lavendel), wie Plan und Legende
+  const mixRowsChart = $derived(mixBars(report, (ty) => unitTypeColor(ty, ws.unitAreaSpans.map((a) => a.name))));
   const parking = $derived(parkingDemand(report));
   const farMax = $derived(niceMax(Math.max(R.floorAreaRatio ?? 0, report.targets?.far ?? 0, 0.1) * 1.1));
   const scrMax = $derived(Math.min(1, niceMax(Math.max(R.siteCoverageRatio ?? 0, report.targets?.scrMax ?? 0, 0.1) * 1.1)));
@@ -88,48 +94,49 @@
     ]}
   />
   <span class="spacer"></span>
-  <Select
-    size="small"
-    variant="pill"
-    ariaLabel={t('Statistics terms')}
-    value={$norm}
-    onchange={(v) => norm.set(v as StatNorm)}
-    options={[
-      { value: 'din', label: 'DIN 277' },
-      { value: 'intl', label: 'GFA/NIA' }
-    ]}
-  />
-  <Select
-    size="small"
-    variant="pill"
-    ariaLabel={t('Statistics zone')}
-    bind:value={zoneId}
-    options={[{ value: 'all', label: t('Zones {n}/{total}', { n: zoneId === 'all' ? 0 : zones.findIndex((z) => z.zoneId === zoneId) + 1, total: zones.length }) }, ...zones.map((z) => ({ value: z.zoneId, label: z.name }))]}
-  />
+  <!-- Flächennorm DIN 277 / GFA-NIA: Einstellungen › Konto (Dok. 74 §12) -->
+  {#if zones.length > 1}
+    <!-- Zonenwahl nur, wenn es etwas zu wählen gibt -->
+    <Select
+      size="small"
+      variant="quiet"
+      ariaLabel={t('Statistics zone')}
+      bind:value={zoneId}
+      options={[{ value: 'all', label: t('All zones') }, ...zones.map((z) => ({ value: z.zoneId, label: z.name }))]}
+    />
+  {/if}
 </div>
 
 {#if $mode === 'charts'}
   {#if !hasBuildings}
     <div class="empty">
-      <Icon name="chart" size={28} />
       <p>{t('No buildings yet.')}</p>
       <p class="note">{t('Generate or draw buildings in the step "Massing" to see the figures here.')}</p>
     </div>
   {:else}
-    <div class="tiles">
-      <StatTile icon="area" label={T.gfa} title={t('Gross floor area')} value={formatNumber(A.grossFloorArea, 0)} unit="m²" sub={t('{n} buildings · avg. {f} floors', { n: Q.numberOfBuildings, f: formatNumber(Q.averageFloors, 1) })} />
-      <StatTile icon="layout" label={T.nia} title={t('Net internal area')} value={formatNumber(A.netInternalArea, 0)} unit="m²" sub={R.niaGfaRatio === undefined ? undefined : t('{pct} of the {term}', { pct: `${pct(R.niaGfaRatio)} %`, term: T.gfa })} />
-      <StatTile icon="units" label={t('Apartments')} value={formatNumber(Q.numberOfUnits, 0)} sub={Q.numberOfUnits ? t('avg. {a} m²', { a: formatNumber(A.averageUnitSize, 0) }) : undefined} />
-      <StatTile icon="car" label={t('Parking spots')} value={formatNumber(Q.numberOfParkingSpots, 0)} sub={R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) })} />
-    </div>
+    <!-- Kennzahlen als Wertzeilen wie im Panel auf plotra.ai: Name gedämpft links, Wert rechts in Geist Mono Variable;
+         die Nebenangabe als leise Zeile darunter (17.11.: statt 2×2-Großzahlen). -->
+    <dl class="kennzahlen">
+      {#each [
+        { label: T.gfa, title: t('Gross floor area'), value: formatNumber(A.grossFloorArea, 0), unit: 'm²', sub: t('{n} buildings · avg. {f} floors', { n: Q.numberOfBuildings, f: formatNumber(Q.averageFloors, 1) }) },
+        { label: T.nia, title: t('Net internal area'), value: formatNumber(A.netInternalArea, 0), unit: 'm²', sub: R.niaGfaRatio === undefined ? undefined : t('{pct} of the {term}', { pct: `${pct(R.niaGfaRatio)} %`, term: T.gfa }) },
+        { label: t('Apartments'), title: undefined, value: formatNumber(Q.numberOfUnits, 0), unit: undefined, sub: Q.numberOfUnits ? t('avg. {a} m²', { a: formatNumber(A.averageUnitSize, 0) }) : undefined },
+        { label: t('Parking spots'), title: undefined, value: formatNumber(Q.numberOfParkingSpots, 0), unit: undefined, sub: R.parkingPerApartment === undefined ? undefined : t('{r} per apartment', { r: formatNumber(R.parkingPerApartment, 2) }) }
+      ] as k (k.label)}
+        <div class="kz">
+          <dd class="wert">{k.value}</dd>
+          <dt title={k.title}>{k.unit ? `${k.unit} ${k.label}` : k.label}</dt>
+          {#if k.sub}<dd class="kz-sub">{k.sub}</dd>{/if}
+        </div>
+      {/each}
+    </dl>
 
     <section class="block" aria-label={t('Site potential')}>
-      <h4><Icon name="potential" size={16} />{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside">{formatNumber(A.siteArea, 0)} m²</span>{/if}</h4>
+      <h4>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h4>
       {#if A.siteArea === undefined}
         <p class="note">{t('Draw a site boundary to see the ratios and the use of the plot.')}</p>
       {:else}
         <Meter
-          icon="floors"
           label={T.far}
           description={t('Floor area ratio: gross floor area / site area.')}
           value={R.floorAreaRatio}
@@ -137,7 +144,6 @@
           target={report.targets?.far}
         />
         <Meter
-          icon="zone-site"
           label={T.scr}
           description={t('Site coverage ratio: built-up area / site area.')}
           value={R.siteCoverageRatio}
@@ -149,8 +155,11 @@
       {/if}
     </section>
 
+    <!-- Soll-Ist-Vergleich mit dem Bebauungsplan bzw. der Umgebung (Dok. 75 §4.1); gilt für das ganze Grundstück -->
+    {#if zoneId === 'all'}<BplanCompareBlock />{/if}
+
     <section class="block" aria-label={t('Floor areas')}>
-      <h4><Icon name="area" size={16} />{t('Floor areas')}</h4>
+      <h4>{t('Floor areas')}</h4>
       <RankBars rows={chain} label={t('From gross to usable floor area')} labelWidth="6.6rem" />
       {#if houses.rows.length > 1}
         <div class="sub-title">{t('{term} per building', { term: T.gfa })}</div>
@@ -161,7 +170,7 @@
 
     <section class="block" aria-label={t('Unit mix')}>
       <h4>
-        <Icon name="mix" size={16} />{t('Unit mix')}
+        {t('Unit mix')}
         {#if mix.total}
           <span class="aside" class:warn={mix.compliance < 0.7}>
             {#if mix.compliance < 0.7}<Icon name="alert" size={13} />{/if}{t('{pct} % on target', { pct: pct(mix.compliance) })}
@@ -171,23 +180,21 @@
       {#if !mix.total}
         <p class="note">{t('No apartments yet.')}</p>
       {:else}
-        <RankBars rows={mixRowsChart} label={t('Unit mix: actual share and target')} labelWidth="5.4rem">
-          {#snippet lead(r)}<Glyph kind="unit" value={unitRooms(r.key)} color={r.color} size={18} />{/snippet}
-        </RankBars>
+        <RankBars rows={mixRowsChart} label={t('Unit mix: actual share and target')} labelWidth="5.4rem" barHeight={24} />
         <div class="key" aria-hidden="true">
           <span><i class="k-bar"></i>{t('Actual')}</span>
           <span><i class="k-mark"></i>{t('Target')}</span>
           <span class="k-n">{t('Share · number')}</span>
         </div>
         <div class="actions">
-          <Button size="small" variant="secondary" icon="sparkles" loading={optimizing} disabled={optimizing || ws.readOnly} onclick={optimize}>{t('Optimise unit mix')}</Button>
+          <Button size="small" variant="secondary" loading={optimizing} disabled={optimizing || ws.readOnly} onclick={optimize}>{t('Optimise unit mix')}</Button>
           <Button size="small" variant="ghost" icon="target" onclick={editTargets}>{t('Edit targets')}</Button>
         </div>
       {/if}
     </section>
 
     <section class="block" aria-label={t('Parking')}>
-      <h4><Icon name="car" size={16} />{t('Parking')}</h4>
+      <h4>{t('Parking')}</h4>
       <Meter
         label={t('Parking spots')}
         value={parking.spots}
@@ -260,7 +267,7 @@
         </tbody>
       </table>
       {#if targetSum !== 100}<p class="warn">{t('The target shares add up to {n} % instead of 100 %.', { n: targetSum })}</p>{/if}
-      <Button size="small" variant="primary" icon="sparkles" loading={optimizing} disabled={optimizing || ws.readOnly} onclick={optimize}>{t('Optimise unit mix')}</Button>
+      <Button size="small" variant="primary" loading={optimizing} disabled={optimizing || ws.readOnly} onclick={optimize}>{t('Optimise unit mix')}</Button>
       <p class="note">{t('Target: taken from the generation settings, editable here. The optimiser picks other unit layouts per building section; buildings stay in place.')}</p>
     {/if}
   </section>
@@ -272,37 +279,69 @@
 
 
 <style>
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Werte in Geist Mono Variable, Tabellen wie `.gr-mix__tabelle`,
+     Balken Radius 2 in Fliedertönen; Verstoß gelborange. */
   .controls {
     display: flex;
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 12px;
+    margin-bottom: 14px;
   }
   .spacer {
     flex: 1;
   }
-  .tiles {
+  /* Kennzahlen als 2 × 2 große Zahlen (Lovable-Mockup Auswerten): Zahl groß in Geist, Einheit und Name klein darunter */
+  .kennzahlen {
+    margin: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 8px;
+    gap: 18px 14px;
+  }
+  .kz {
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    min-width: 0;
+  }
+  .kz .wert {
+    order: -1;
+    margin: 0;
+    font-family: var(--font-family-sans);
+    font-size: 26px;
+    font-weight: 500;
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    font-variant-numeric: tabular-nums;
+    color: var(--ink);
+    white-space: nowrap;
+  }
+  .kz dt {
+    font-size: 11px;
+    color: var(--ink-60);
+  }
+  .kz-sub {
+    margin: 0;
+    font: 10px/1.35 var(--font-family-mono);
+    color: var(--ink-60);
   }
   .block {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin-top: 16px;
-    padding-top: 14px;
-    border-top: 1px solid var(--ui-line);
+    margin: 18px -18px 0;
+    padding: 18px 18px 0;
+    border-top: 1px solid var(--fog);
   }
   h4 {
     display: flex;
     align-items: center;
-    gap: 7px;
-    margin: 0;
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
-    color: var(--ui-text);
+    gap: 8px;
+    margin: 0 0 2px;
+    font-size: 11px;
+    font-weight: 400;
+    letter-spacing: 0;
+    color: var(--ink-60);
   }
   .aside {
     margin-left: auto;
@@ -311,8 +350,21 @@
     gap: 4px;
     font-size: var(--ui-fs-1);
     font-weight: 400;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
+  }
+  /* reiner Wert (Grundstücksfläche) in Geist Mono Variable */
+  .num-aside {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .num-aside .u {
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
+  }
+  .aside.warn {
+    color: var(--ui-warn-text);
   }
   .aside.warn :global(svg),
   .note.warn :global(svg) {
@@ -321,14 +373,14 @@
   .sub-title {
     margin-top: 4px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .key {
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 11px;
-    color: var(--ui-text-3);
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .key span {
     display: inline-flex;
@@ -341,137 +393,159 @@
   .k-bar {
     width: 12px;
     height: 6px;
-    border-radius: 0 3px 3px 0;
-    background: var(--ui-text-3);
+    border-radius: var(--r-balken);
+    background: var(--v-300);
   }
   .k-mark {
-    width: 2px;
+    width: 1.5px;
     height: 12px;
-    border-radius: 1px;
-    background: var(--ui-text);
+    background: var(--tinte);
   }
   .actions {
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
   }
+  /* leerer Zustand: Satz, kein Symbol */
   .empty {
     display: flex;
     flex-direction: column;
-    align-items: center;
-    gap: 6px;
-    padding: 28px 12px;
-    text-align: center;
-    color: var(--ui-text-3);
+    gap: 4px;
+    padding: 8px 0;
   }
   .empty p {
     margin: 0;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
+    color: var(--tinte);
+    font-size: var(--ui-fs-titel);
+    font-weight: 600;
+    letter-spacing: -0.01em;
   }
   .note,
   .empty .note {
     margin: 0;
     font-size: var(--ui-fs-1);
+    font-weight: 400;
+    letter-spacing: 0;
     line-height: 1.45;
-    color: var(--ui-text-3);
+    color: var(--tinte-2);
   }
   .note.warn {
     display: flex;
     align-items: center;
     gap: 5px;
-    color: var(--ui-text-2);
+    color: var(--ui-warn-text);
   }
 
   /* Tabellenansicht */
+  /* Filter als kleine Umschalter (Mehrfachwahl): gewählt = Fliederhauch mit violettem Innenring */
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 4px;
-    margin-bottom: 12px;
+    gap: 6px;
+    margin-bottom: 14px;
   }
   .tab {
-    padding: 4px 10px;
-    border: 1px solid var(--ui-line);
-    border-radius: 999px;
+    height: 26px;
+    padding: 0 9px;
+    border-radius: var(--r-knopf-s);
+    box-shadow: inset 0 0 0 1px var(--linie-knopf);
+    background: var(--white);
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    background: var(--ui-surface);
+    font-weight: 500;
+    color: var(--tinte-2);
+    transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .tab:hover {
-    background: var(--ui-hover);
+    color: var(--tinte);
+    box-shadow: inset 0 0 0 1px var(--tinte);
   }
   .tab.active {
-    border-color: var(--ui-accent-line);
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-ink);
+    color: var(--tinte);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  .tab:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .mix {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-bottom: 1rem;
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
+  }
+  .mix:first-child {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
   }
   .score {
     display: flex;
     align-items: baseline;
     gap: 8px;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   .score .value {
-    font-size: var(--ui-fs-4);
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 20px/1.15 var(--font-family-mono);
+    letter-spacing: -0.03em;
+    color: var(--tinte);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
   }
   .score.bad .value {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .meter {
     height: 6px;
-    border-radius: 3px;
-    background: var(--ui-sunken);
+    border-radius: var(--r-balken);
+    background: var(--segment);
     overflow: hidden;
   }
   .meter span {
     display: block;
     height: 100%;
-    border-radius: 3px;
-    background: var(--ui-accent);
+    border-radius: var(--r-balken);
+    background: var(--v-300);
+  }
+  .score.bad + .meter span {
+    background: var(--ui-warn);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-ui);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    color: var(--ui-text-3);
-    padding: 4px 0;
-    border-bottom: 1px solid var(--ui-line);
+    font-size: var(--ui-fs-1);
+    font-weight: 400;
+    color: var(--tinte-2);
+    padding: 0 0 6px;
+    border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 4px 0;
-    color: var(--ui-text);
+    padding: 7px 0;
+    color: var(--tinte);
+    border-bottom: 1px solid var(--linie-2);
   }
   .num {
     text-align: right;
     white-space: nowrap;
+    font: 500 var(--fs-wert) / 14px var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
+  }
+  th.num {
+    font: 400 var(--ui-fs-1) var(--font-family-sans);
   }
   td.off {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .count {
-    color: var(--ui-text-3);
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .bars {
     width: 34%;
@@ -481,37 +555,46 @@
     display: block;
     height: 4px;
     min-width: 1px;
-    border-radius: 0 2px 2px 0;
+    border-radius: var(--r-balken);
   }
   .bar.target {
-    background: var(--ui-line-strong);
+    background: var(--v-200);
     margin-bottom: 2px;
   }
   .bar.actual {
-    background: var(--ui-accent);
+    background: var(--v-500);
   }
   .target-input {
     width: 3.2rem;
-    padding: 2px 4px;
+    height: 26px;
+    box-sizing: border-box;
+    padding: 0 6px;
     text-align: right;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    background: var(--white);
     color: inherit;
     font: inherit;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .target-input:hover:not(:disabled) {
+    border-color: var(--linie-knopf);
   }
   .target-input:focus {
     outline: none;
-    border-color: var(--ui-accent-line);
+    border-color: var(--zustand);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .warn {
     margin: 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .approx {
     margin: 14px 0 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-3);
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
 </style>

@@ -1,0 +1,16 @@
+{
+ "Report": "Rapport",
+ "Files": "Filer",
+ "Wind": "Vind",
+ "Loading environmental data…": "Miljödata laddas…",
+ "Loaded": "Laddat",
+ "Sky view (VSC)": "Himmelsandel (VSC)",
+ "Image and 3D": "Bild och 3D",
+ "Plans and tables": "Ritningar och tabeller",
+ "Site plan and floor plans": "Situationsplan och planritningar",
+ "For CAD: site plan with plot, zones, buildings, parking and trees; floor plans of all floors as a second file. Layers, in metres.": "För CAD: situationsplan med tomt, zoner, byggnader, parkering och träd; planritningar för alla våningar som en andra fil. På lager, i meter.",
+ "Building and apartment lists": "Byggnads- och lägenhetslistor",
+ "Two files: one row per building, one row per apartment.": "Två filer: en rad per byggnad, en rad per lägenhet.",
+ "Sun hours": "Soltimmar",
+ "Files to continue working in other programs. Presentation sheets: “Report” in the Review step.": "Filer för att arbeta vidare i andra program. Presentationsblad: ”Rapport” i steget Utvärdera."
+}

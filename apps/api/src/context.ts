@@ -34,6 +34,8 @@ export interface Ctx {
   mailer?: import('./lib/mail.js').Mailer;
   /** test hook: scripted model instead of the Claude API (see lib/agent/llm.ts) */
   llm?: import('./lib/agent/llm.js').AgentLLM;
+  /** Eignung für die Projektübersicht im Hintergrund (lib/suitabilityBackground.ts); null = aus, fehlt = noch nicht angelegt */
+  suitabilityQueue?: import('./lib/suitabilityBackground.js').SuitabilityQueue | null;
 }
 
 /** setTimeout that is tracked so tests / shutdown can cancel pending background work. */

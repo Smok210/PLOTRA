@@ -1,0 +1,16 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "Datum_der_Erfassung": "28.05.2026",
+          "OBJECTID": "3385"
+        },
+        "layerName": "unterirdischehohlraeume"	
+      }
+    ]
+  }
+  

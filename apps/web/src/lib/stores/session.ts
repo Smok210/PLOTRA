@@ -5,6 +5,7 @@ import { writable, derived, get } from 'svelte/store';
 import { authApi, userApi, miscApi } from '../api/endpoints';
 import { ApiError, refreshAccessToken, setAccessToken, setRefreshFailedHandler, Status } from '../api/http';
 import type { Credits, User, UserSettings } from '../types';
+import type { WorkMode } from '../modes/presets';
 import { connectSocket, disconnectSocket } from '../socket';
 import { queryClient } from '../query';
 import { banners, storage, toast } from './ui';
@@ -15,9 +16,17 @@ export const authStatus = writable<AuthStatus>('loading');
 export const user = writable<User | null>(null);
 export const credits = writable<Credits>({});
 export const userSettings = writable<UserSettings>({});
+/** Einstellungen vom Server geladen (vorher ist `userSettings` leer – z. B. fehlt `mode` dann nur scheinbar) */
+export const settingsLoaded = writable(false);
 
 export const FREE_MAX_CREDITS = 50;
 export const planType = derived(user, (u) => String(u?.planType ?? u?.plan ?? 'FREE').toUpperCase());
+/** Tarife mit Grundrissen (Studio, Enterprise, 7-Tage-Test von Studio) – gleich mit FLOORPLAN_PLANS der API */
+export const FLOORPLAN_PLANS: ReadonlySet<string> = new Set(['STUDIO', 'ENTERPRISE', 'TRIAL']);
+/** Tarife mit Umweltdaten: ab Pro – gleich mit ENVIRONMENT_PLANS der API */
+export const ENVIRONMENT_PLANS: ReadonlySet<string> = new Set(['PRO', 'STUDIO', 'ENTERPRISE', 'TRIAL']);
+export const floorPlansAllowed = derived(planType, (p) => FLOORPLAN_PLANS.has(p));
+export const environmentAllowed = derived(planType, (p) => ENVIRONMENT_PLANS.has(p));
 export const creditInfo = derived([credits, planType], ([c, plan]) => {
   const isFree = plan === 'FREE';
   const remaining = Number((isFree ? c.free : c.license ?? c.free) ?? 0);
@@ -47,19 +56,24 @@ async function loadInitialData() {
     loadCredits(),
     userApi.settings().then((s) => {
       userSettings.set(s ?? {});
+      settingsLoaded.set(true);
       // account language applies on this device unless a language was chosen here explicitly
       if (s?.uiLanguage && isLocale(s.uiLanguage) && !hasStoredLocale()) void setLocale(s.uiLanguage, false);
     }),
-    miscApi.notifications().then((n) => {
-      const removed = storage.get<string[]>('REMOVED_NOTIFICATION_IDS', [], 'session');
-      const list = Array.isArray(n) ? n : [];
-      banners.set(
-        list
-          .filter((b: any) => !removed.includes(String(b._id)))
-          .map((b: any) => ({ id: String(b._id), level: b.level ?? 'INFO', text: String(b.text ?? b.message ?? '') }))
-      );
-    })
+    loadBanners()
   ]);
+}
+
+/** Mitteilungen der Verwaltung als Banner (beim Start und bei onNotificationsChanged); weggeklickte bleiben in dieser Sitzung weg */
+export async function loadBanners() {
+  const n = await miscApi.notifications();
+  const removed = storage.get<string[]>('REMOVED_NOTIFICATION_IDS', [], 'session');
+  const list = Array.isArray(n) ? n : [];
+  banners.set(
+    list
+      .filter((b: any) => !removed.includes(String(b._id)))
+      .map((b: any) => ({ id: String(b._id), level: b.level ?? 'INFO', text: String(b.text ?? b.message ?? '') }))
+  );
 }
 
 export async function validateSession(): Promise<boolean> {
@@ -115,6 +129,7 @@ function resetLocal() {
   user.set(null);
   credits.set({});
   userSettings.set({});
+  settingsLoaded.set(false);
   disconnectSocket();
   queryClient.clear();
 }
@@ -173,3 +188,11 @@ export async function retryPendingEvaluationSave() {
 
 export const displayName = derived(user, (u) => [u?.firstName, u?.lastName].filter(Boolean).join(' ') || u?.email || '');
 export const initials = derived(user, (u) => (u?.firstName?.[0] ?? u?.email?.[0] ?? '?').toUpperCase());
+
+/** Arbeitsmodus des Nutzers setzen (Dok. 61): Standard für neue Projekte und Spalten der Projektübersicht */
+export async function setUserMode(mode: WorkMode) {
+  const s = await userApi.updateSettings({ mode });
+  userSettings.update((x) => ({ ...x, ...(s ?? {}), mode }));
+  settingsLoaded.set(true);
+  void queryClient.invalidateQueries({ queryKey: ['projects'] });
+}

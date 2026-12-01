@@ -20,6 +20,8 @@
   import { setAccessToken } from '../../lib/api/http';
   import { ApiError } from '../../lib/api/http';
   import { t, tServer } from '../../lib/i18n/index.svelte';
+  import ModeCards from '../../components/modes/ModeCards.svelte';
+  import { isWorkMode, modeFromRole, type WorkMode } from '../../lib/modes/presets';
 
   let { params = {} }: { params?: Record<string, string> } = $props();
 
@@ -33,7 +35,9 @@
     company: string;
     role: string;
     intent: string;
-    scale: string;
+    /** Arbeitsmodus (Dok. 61 §3.2, ersetzt „Maßstab“); `modeTouched`: selbst gewählt, sonst Vorauswahl aus der Rolle */
+    mode: string;
+    modeTouched: boolean;
     agreedToTermsAndPrivacyPolicy: boolean;
     addToNewsletter: boolean;
     personalizedEmailsOptIn: boolean;
@@ -48,7 +52,8 @@
     company: '',
     role: '',
     intent: '',
-    scale: '',
+    mode: '',
+    modeTouched: false,
     agreedToTermsAndPrivacyPolicy: false,
     addToNewsletter: false,
     personalizedEmailsOptIn: false
@@ -69,9 +74,62 @@
   const step = $derived(params.step ?? '');
   const stepIndex = $derived(Math.max(1, STEPS.indexOf(step) + 1));
 
+  // „Womit starten Sie?“: Vorauswahl aus der Rolle des vorigen Schritts, solange nicht selbst gewählt
+  $effect(() => {
+    if (step === 'intent' && (!s.modeTouched || !isWorkMode(s.mode))) s.mode = modeFromRole(s.role);
+  });
+  const mode = $derived<WorkMode>(isWorkMode(s.mode) ? s.mode : modeFromRole(s.role));
+
   let error = $state<string | null>(null);
   let loading = $state(false);
   let confirm = $state('');
+
+  // Cloudflare Turnstile vor „Konto erstellen“ (nur wenn der Server einen Site-Key meldet; Dok. 64)
+  let turnstileSiteKey = $state<string | null>(null);
+  let turnstileToken = $state('');
+  let turnstileEl = $state<HTMLDivElement | null>(null);
+  let turnstileWidget: string | null = null;
+  type TurnstileApi = { render: (el: HTMLElement, o: Record<string, unknown>) => string; reset: (id?: string) => void; remove: (id: string) => void };
+  const turnstile = () => (window as unknown as { turnstile?: TurnstileApi }).turnstile;
+  authApi
+    .signupConfig()
+    .then((c) => (turnstileSiteKey = c.turnstileSiteKey))
+    .catch(() => undefined);
+  function loadTurnstile(): Promise<void> {
+    if (turnstile()) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      el.async = true;
+      el.onload = () => resolve();
+      el.onerror = () => reject(new Error('turnstile'));
+      document.head.appendChild(el);
+    });
+  }
+  $effect(() => {
+    if (step !== 'intent' || !turnstileSiteKey || !turnstileEl) return;
+    const el = turnstileEl;
+    let cancelled = false;
+    loadTurnstile()
+      .then(() => {
+        if (cancelled || !turnstile()) return;
+        turnstileWidget = turnstile()!.render(el, {
+          sitekey: turnstileSiteKey,
+          action: 'signup',
+          callback: (tok: string) => (turnstileToken = tok),
+          'expired-callback': () => (turnstileToken = ''),
+          'error-callback': () => (turnstileToken = ''),
+          theme: 'light'
+        });
+      })
+      .catch(() => (error = t('The security check could not be loaded. Please check your connection or disable content blockers.')));
+    return () => {
+      cancelled = true;
+      if (turnstileWidget) turnstile()?.remove(turnstileWidget);
+      turnstileWidget = null;
+      turnstileToken = '';
+    };
+  });
 
   async function next(e?: Event) {
     e?.preventDefault();
@@ -82,6 +140,9 @@
         case '': {
           if (!isEmail(s.email)) throw new Error(t('Please enter a valid email.'));
           s.email = s.email.trim().toLowerCase();
+          // Wegwerf-Adressen früh ablehnen (der Server prüft beim Anlegen noch einmal)
+          const check = await authApi.validateEmail(s.email).catch(() => null);
+          if (check?.disposable) throw new Error(t('Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.'));
           navigate('/signup/password');
           break;
         }
@@ -107,7 +168,9 @@
             navigate('/signup/password');
             throw new Error(t('Please set your password again.'));
           }
-          await authApi.signup({
+          if (turnstileSiteKey && !turnstileToken) throw new Error(t('Please complete the security check.'));
+          await authApi
+            .signup({
             email: s.email,
             password: s.password,
             firstName: s.firstName,
@@ -116,8 +179,16 @@
             agreedToTermsAndPrivacyPolicy: true,
             addToNewsletter: s.addToNewsletter,
             personalizedEmailsOptIn: s.personalizedEmailsOptIn,
-            partnerOptIn: false
-          });
+            partnerOptIn: false,
+            mode,
+            turnstileToken: turnstileToken || undefined
+          })
+            .catch((e) => {
+              // Token ist nur einmal gültig – nach einem Fehler neu ausstellen lassen
+              turnstileToken = '';
+              if (turnstileWidget) turnstile()?.reset(turnstileWidget);
+              throw e;
+            });
           navigate('/signup/confirm-email');
           break;
         }
@@ -129,6 +200,8 @@
             await userApi
               .updateProfile({ firstName: s.firstName, lastName: s.lastName, country: s.country, jobTitle: s.role || undefined, company: s.company ? { name: s.company } : undefined })
               .catch(() => undefined);
+            // Modus auch nachtragen, falls er bei /auth/signup nicht ankam (ältere API); Fehler: einmalige Auswahl beim Start
+            await userApi.updateSettings({ mode }).catch(() => undefined);
             await validateSession();
           } else {
             await loginWithPassword(s.email, s.password).catch(() => undefined);
@@ -169,7 +242,7 @@
 <AuthLayout title={titles[step]?.[0] ?? t('Sign up')} subtitle={titles[step]?.[1]} step={{ index: stepIndex, total: STEPS.length }}>
   <form onsubmit={next} novalidate>
     {#if step === ''}
-      <TextInput bind:value={s.email} type="email" label={t('Work email')} placeholder="name@work-email.com" autocomplete="email" />
+      <TextInput bind:value={s.email} type="email" label={t('Work email')} placeholder={t('name@company.com')} autocomplete="email" />
     {:else if step === 'confirm-email'}
       <OtpInput bind:value={s.code} />
       <button type="button" class="link" onclick={resend}>{t('Resend code')}</button>
@@ -204,12 +277,15 @@
           </button>
         {/each}
       </div>
-      <span class="label">{t('Scale')}</span>
-      <div class="scales">
-        {#each ['Urban', 'Parcel', 'Type Plan'] as sc (sc)}
-          <button type="button" class="option-box small" class:selected={s.scale === sc} aria-pressed={s.scale === sc} onclick={() => (s.scale = sc)}>{t(sc)}</button>
-        {/each}
-      </div>
+      <span class="label">{t('What would you like to start with?')}</span>
+      <ModeCards
+        value={mode}
+        onchange={(m) => {
+          s.mode = m;
+          s.modeTouched = true;
+        }}
+      />
+      <p class="hint">{t('You can switch the mode at any time at the top of a project or in the settings.')}</p>
       <Checkbox bind:checked={s.agreedToTermsAndPrivacyPolicy}>
         <span
           >{@html t('I agree to the {terms} and {privacy}', {
@@ -220,6 +296,7 @@
       </Checkbox>
       <Checkbox bind:checked={s.addToNewsletter} label={t('I want to receive updates and news from PLOTRA')} />
       <Checkbox bind:checked={s.personalizedEmailsOptIn} label={t('I agree to receive personalized emails based on my usage')} />
+      {#if turnstileSiteKey}<div class="turnstile" bind:this={turnstileEl}></div>{/if}
     {/if}
     {#if error}<div class="field-error" role="alert">{error}</div>{/if}
     <Button type="submit" variant="primary" stretch {loading}>{step === 'intent' ? t('Create account') : step === 'confirm-email' ? t('Confirm email') : t('Continue')}</Button>
@@ -234,46 +311,57 @@
     gap: 0.85rem;
   }
   .link {
-    font-size: var(--fs-xs);
-    color: var(--green-600);
-    text-decoration: underline;
+    font-size: 13px;
     align-self: flex-start;
   }
   .options {
     display: grid;
     gap: 0.5rem;
   }
+  .turnstile {
+    min-height: 65px;
+  }
+  /* Wahlfelder: Haarlinie, gewählt = Auswahlkante violett mit Fliederhauch */
   .option-box {
-    border: 2px solid var(--grey-200);
-    border-radius: var(--radius-md);
-    padding: 0.75rem 1rem;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    padding: 12px 14px;
     text-align: left;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
-    font-size: var(--fs-sm);
+    gap: 2px;
+    font-size: 14px;
+    color: var(--tinte);
+    background: var(--white);
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .option-box strong {
+    font-weight: 600;
+  }
+  .option-box:hover:not(.selected) {
+    border-color: var(--linie-knopf);
   }
   .option-box span {
-    color: var(--grey-400);
-    font-size: var(--fs-xs);
+    color: var(--tinte-2);
+    font-size: 12.5px;
   }
   .option-box.selected {
-    border-color: var(--green-300);
-    background: var(--green-50);
+    border-color: var(--zustand);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
-  .option-box.small {
-    padding: 0.5rem 0.75rem;
-    flex: 1;
-    text-align: center;
-    align-items: center;
-  }
-  .scales {
-    display: flex;
-    gap: 0.5rem;
+  .hint {
+    margin: -4px 0 0;
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .alt {
-    text-align: center;
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
+    font-size: 13px;
+    color: var(--tinte-2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .option-box {
+      transition: none;
+    }
   }
 </style>

@@ -25,4 +25,26 @@ describe('EnginePool', () => {
     await expect(pool.run('scenarioSetbackCheck', [])).rejects.toThrow(/Rechenprozess/);
     await expect(pool.run('generateOnParcel', [{ ms: 10, tag: 'danach' }])).resolves.toEqual({ tag: 'danach', success: true });
   }, 10_000);
+
+  it('bricht ab: wartende Aufrufe fallen aus der Schlange, laufende beenden ihren Prozess (22.11.2026)', async () => {
+    await pool.run('generateOnParcel', [{ ms: 10 }]);
+    const a = new AbortController();
+    const b = new AbortController();
+    const t0 = Date.now();
+    const running = pool.run('generateOnParcel', [{ ms: 1200, tag: 'lang' }], a.signal);
+    const other = pool.run('generateOnParcel', [{ ms: 1200, tag: 'lang2' }]);
+    const queued = pool.run('generateOnParcel', [{ ms: 50, tag: 'wartet' }], b.signal);
+    expect(pool.load()).toEqual({ running: 2, queued: 1 });
+    b.abort();
+    await expect(queued).rejects.toMatchObject({ code: 'POOL_ABORTED' });
+    expect(pool.load().queued).toBe(0);
+    a.abort();
+    await expect(running).rejects.toMatchObject({ code: 'POOL_ABORTED' });
+    expect(Date.now() - t0).toBeLessThan(600);
+    // der andere läuft weiter, der ersetzte Prozess rechnet danach wieder
+    await expect(other).resolves.toEqual({ tag: 'lang2', success: true });
+    await expect(pool.run('generateOnParcel', [{ ms: 10, tag: 'danach' }])).resolves.toEqual({ tag: 'danach', success: true });
+    // schon abgebrochen → sofort abgelehnt
+    await expect(pool.run('generateOnParcel', [{ ms: 10 }], a.signal)).rejects.toMatchObject({ code: 'POOL_ABORTED' });
+  }, 10_000);
 });

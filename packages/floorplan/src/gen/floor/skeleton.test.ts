@@ -10,7 +10,8 @@ import { enumerateSkeletons } from './skeleton';
 
 function skeletonsOf(id: GoldenId, state: StateId = 'SN') {
   // Aufzugsregel aus (Büro: Aufzug ab 4 Geschossen): die Tests prüfen die Skelette ohne Aufzug (Schlüssel …|stair2|…)
-  const input = { ...makeGenInput(id, state), options: { liftFromStoreys: null } };
+  const base = makeGenInput(id, state);
+  const input = { ...base, options: { ...base.options, liftFromStoreys: null } };
   const P = makeProfileView(state);
   const plate = analysePlate(input, P);
   const pre = precheck(plate, input, P);

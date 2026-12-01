@@ -1,0 +1,109 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<wfs:FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd http://inspire.ec.europa.eu/schemas/cp/4.0 https://geoportal.saarland.de/gdi-sl/inspirewfs_Flurstuecke_Grundstuecke_ALKIS?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B+version%3D3.2&amp;TYPENAME=cp:CadastralParcel&amp;NAMESPACES=xmlns(cp,http%3A%2F%2Finspire.ec.europa.eu%2Fschemas%2Fcp%2F4.0)" xmlns:wfs="http://www.opengis.net/wfs/2.0" timeStamp="2026-11-28T16:44:03Z" xmlns:gml="http://www.opengis.net/gml/3.2" numberMatched="unknown" numberReturned="0">
+  <!--NOTE: numberReturned attribute should be 'unknown' as well, but this would not validate against the current version of the WFS 2.0 schema (change upcoming). See change request (CR 144): https://portal.opengeospatial.org/files?artifact_id=43925.-->
+  <wfs:member>
+    <cp:CadastralParcel xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0" gml:id="CadastralParcel_101014002008190045__">
+      <gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.sl.inspire.alkis.cp/CadastralParcel_101014002008190045__</gml:identifier>
+      <cp:areaValue uom="m2">128</cp:areaValue>
+      <cp:beginLifespanVersion>2016-11-03T18:33:24</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="other:unpopulated"/>
+      <cp:geometry>
+        <!--Inlined geometry 'CadastralParcel_101014002008190045___CP_GEOMETRY'-->
+        <gml:Polygon gml:id="CadastralParcel_101014002008190045___CP_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>49.235515 6.995778 49.235396 6.995997 49.235440 6.996046 49.235550 6.995847 49.235559 6.995831 49.235515 6.995778</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </cp:geometry>
+      <cp:inspireId>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>CadastralParcel_101014002008190045__</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sl.inspire.alkis.cp/</base:namespace>
+        </base:Identifier>
+      </cp:inspireId>
+      <cp:label>819/45</cp:label>
+      <cp:nationalCadastralReference>101014002008190045__</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <!--Inlined geometry 'CadastralParcel_101014002008190045___CP_REFERENCEPOINT'-->
+        <gml:Point gml:id="CadastralParcel_101014002008190045___CP_REFERENCEPOINT" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:pos>49.235477 6.995913</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+      <cp:validFrom>1898-07-01T00:00:00</cp:validFrom>
+      <cp:validTo xsi:nil="true" nilReason="other:unpopulated"/>
+      <cp:zoning xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#CadastralZoning_101014002"/>
+    </cp:CadastralParcel>
+  </wfs:member>
+  <wfs:member>
+    <cp:CadastralParcel xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0" gml:id="CadastralParcel_101014001017730127__">
+      <gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.sl.inspire.alkis.cp/CadastralParcel_101014001017730127__</gml:identifier>
+      <cp:areaValue uom="m2">358</cp:areaValue>
+      <cp:beginLifespanVersion>2017-03-23T11:18:20</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="other:unpopulated"/>
+      <cp:geometry>
+        <!--Inlined geometry 'CadastralParcel_101014001017730127___CP_GEOMETRY'-->
+        <gml:Polygon gml:id="CadastralParcel_101014001017730127___CP_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>49.234498 6.998211 49.234444 6.998354 49.234539 6.998440 49.234548 6.998448 49.234583 6.998480 49.234602 6.998497 49.234682 6.998512 49.234722 6.998519 49.234727 6.998458 49.234734 6.998387 49.234679 6.998376 49.234660 6.998359 49.234638 6.998339 49.234595 6.998299 49.234498 6.998211</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </cp:geometry>
+      <cp:inspireId>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>CadastralParcel_101014001017730127__</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sl.inspire.alkis.cp/</base:namespace>
+        </base:Identifier>
+      </cp:inspireId>
+      <cp:label>1773/127</cp:label>
+      <cp:nationalCadastralReference>101014001017730127__</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <!--Inlined geometry 'CadastralParcel_101014001017730127___CP_REFERENCEPOINT'-->
+        <gml:Point gml:id="CadastralParcel_101014001017730127___CP_REFERENCEPOINT" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:pos>49.234589 6.998390</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+      <cp:validFrom>1930-07-01T00:00:00</cp:validFrom>
+      <cp:validTo xsi:nil="true" nilReason="other:unpopulated"/>
+      <cp:zoning xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#CadastralZoning_101014001"/>
+    </cp:CadastralParcel>
+  </wfs:member>
+  <wfs:member>
+    <cp:CadastralParcel xmlns:cp="http://inspire.ec.europa.eu/schemas/cp/4.0" gml:id="CadastralParcel_101014001001670004__">
+      <gml:identifier codeSpace="http://inspire.ec.europa.eu/ids">https://registry.gdi-de.org/id/de.sl.inspire.alkis.cp/CadastralParcel_101014001001670004__</gml:identifier>
+      <cp:areaValue uom="m2">5</cp:areaValue>
+      <cp:beginLifespanVersion>2016-11-03T18:33:24</cp:beginLifespanVersion>
+      <cp:endLifespanVersion xsi:nil="true" nilReason="other:unpopulated"/>
+      <cp:geometry>
+        <!--Inlined geometry 'CadastralParcel_101014001001670004___CP_GEOMETRY'-->
+        <gml:Polygon gml:id="CadastralParcel_101014001001670004___CP_GEOMETRY" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:exterior>
+            <gml:LinearRing>
+              <gml:posList>49.234036 6.997027 49.233980 6.997026 49.234031 6.997051 49.234036 6.997027</gml:posList>
+            </gml:LinearRing>
+          </gml:exterior>
+        </gml:Polygon>
+      </cp:geometry>
+      <cp:inspireId>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>CadastralParcel_101014001001670004__</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sl.inspire.alkis.cp/</base:namespace>
+        </base:Identifier>
+      </cp:inspireId>
+      <cp:label>167/4</cp:label>
+      <cp:nationalCadastralReference>101014001001670004__</cp:nationalCadastralReference>
+      <cp:referencePoint>
+        <!--Inlined geometry 'CadastralParcel_101014001001670004___CP_REFERENCEPOINT'-->
+        <gml:Point gml:id="CadastralParcel_101014001001670004___CP_REFERENCEPOINT" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:pos>49.234005 6.997032</gml:pos>
+        </gml:Point>
+      </cp:referencePoint>
+      <cp:validFrom>1993-07-01T00:00:00</cp:validFrom>
+      <cp:validTo xsi:nil="true" nilReason="other:unpopulated"/>
+      <cp:zoning xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="#CadastralZoning_101014001"/>
+    </cp:CadastralParcel>
+  </wfs:member>
+</wfs:FeatureCollection>

@@ -105,5 +105,12 @@
  "single-aspect unit": "eenzijdig georiënteerde woning",
  "single-aspect unit at the gable": "eenzijdig georiënteerde woning aan de gevel",
  "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Voor deze woningen vindt de plattegrondgenerator geen indeling. Wijzig het woningtype of de indeling voordat je plattegronden berekent.",
- "Corner section: no rule-compliant corner division (leg too long for one core)": "Hoeksectie: geen regelconforme hoekverdeling (vleugel te lang voor één kern)"
+ "Corner section: no rule-compliant corner division (leg too long for one core)": "Hoeksectie: geen regelconforme hoekverdeling (vleugel te lang voor één kern)",
+ "Latest project": "Nieuwste project",
+ "No design yet": "Nog geen ontwerp",
+ "Parking spaces": "Parkeerplaatsen",
+ "Average unit size": "Gem. woninggrootte",
+ "Violations": "Afwijkingen",
+ "No selection": "Geen selectie",
+ "{lat}° N · {lon}° E": "{lat}° N · {lon}° O"
 }

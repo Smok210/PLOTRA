@@ -3,6 +3,7 @@
 // area, not in the statistics) – but it counts for the Abstandsflächen (engine `roofAddition`).
 // Geometry: the cross-section profile is swept along the centreline with mitred corners (see `roofTriangles`).
 import * as THREE from 'three';
+import { ROOF_DEFAULT_ANGLE, roofBays, roofChain, roofEndInsets, roofProfile } from '@plotra/engine';
 import type { Point2, Roof } from '../types';
 import { offsetPolyline } from '../util/geo';
 
@@ -11,6 +12,8 @@ export const ROOF_DEFAULTS = { gableAngle: 42, monopitchAngle: 10, capHeight: 3,
 
 export function defaultRoof(type: Roof['type']): Roof {
   switch (type) {
+    case 'flat':
+      return { type: 'flat' };
     case 'gable':
       return { type: 'gable', angle: ROOF_DEFAULTS.gableAngle, rotated: false };
     case 'truncatedGable':
@@ -18,26 +21,16 @@ export function defaultRoof(type: Roof['type']): Roof {
     case 'monopitch':
       return { type: 'monopitch', angle: ROOF_DEFAULTS.monopitchAngle, flipped: false };
     default:
-      return { type: 'flat' };
+      return { type, angle: ROOF_DEFAULT_ANGLE[type] };
   }
 }
 
-/** Cross-section profile (u across the extrusion, z up), closed, counter-clockwise, base at z = 0. */
-function profile(roof: Roof, span: number): [number, number][] | null {
-  const h = span / 2;
-  if (roof.type === 'flat') return null;
-  const t = Math.tan((Math.min(ROOF_DEFAULTS.maxAngle, Math.max(1, roof.angle)) * Math.PI) / 180);
-  if (roof.type === 'gable') return [[-h, 0], [h, 0], [0, h * t]];
-  if (roof.type === 'truncatedGable') {
-    const full = h * t;
-    const c = Math.min(roof.capHeight, full);
-    if (c >= full - 1e-6) return [[-h, 0], [h, 0], [0, full]];
-    const run = c / t;
-    return [[-h, 0], [h, 0], [h - run, c], [-h + run, c]];
-  }
-  // monopitch: rises over the whole span towards one facade
-  const top = span * t;
-  return roof.flipped ? [[-h, 0], [h, 0], [-h, top]] : [[-h, 0], [h, 0], [h, top]];
+/** Dachformen mit Richtung (Pult, versetztes Pult, Shed): „Neigung umkehren“ */
+export const roofFlippable = (type: Roof['type']): boolean => type === 'monopitch' || type === 'splitMonopitch' || type === 'sawtooth';
+
+/** Cross-section profile (u across the extrusion, z up), closed, counter-clockwise, base at z = 0 – engine roofProfile.ts. */
+function profile(roof: Roof, span: number, bays?: number): [number, number][] | null {
+  return roofProfile(roof, span, bays);
 }
 
 type P3 = [number, number, number];
@@ -52,9 +45,34 @@ function tri(out: number[], a: P3, b: P3, c: P3, hint: P3) {
   out.push(...a, ...(flip ? c : b), ...(flip ? b : c));
 }
 
-/** Convex planar polygon as a triangle fan. */
-function fan(out: number[], pts: P3[], hint: P3) {
-  for (let k = 1; k + 1 < pts.length; k++) tri(out, pts[0], pts[k], pts[k + 1], hint);
+/**
+ * End face of a swept roof. Gable (no insets): vertical strips under each edge of the top outline – works for any profile
+ * (butterfly, sawtooth, parallel). Hip ends: ladder between the left and right side of the outline (symmetric profiles).
+ */
+function capFace(out: number[], pts: P3[], prof: readonly [number, number][], hipped: boolean, hint: P3) {
+  const { idx } = roofChain(prof);
+  const c = idx.map((i) => pts[i]);
+  if (!hipped) {
+    for (let k = 0; k + 1 < c.length; k++) {
+      const a = c[k], b = c[k + 1];
+      const fa: P3 = [a[0], a[1], 0], fb: P3 = [b[0], b[1], 0];
+      tri(out, fa, fb, b, hint);
+      tri(out, fa, b, a, hint);
+    }
+    return;
+  }
+  let lo = 0, hi = c.length - 1;
+  while (hi - lo >= 2) {
+    const up: P3 = [hint[0], hint[1], 1];
+    if (hi - lo === 2) {
+      tri(out, c[lo], c[hi], c[lo + 1], up);
+      break;
+    }
+    tri(out, c[lo], c[hi], c[hi - 1], up);
+    tri(out, c[lo], c[hi - 1], c[lo + 1], up);
+    lo++;
+    hi--;
+  }
 }
 
 const isClosed = (pts: Point2[]) => pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;
@@ -117,21 +135,41 @@ export function roofTriangles(centerIn: Point2[], widthIn: number | readonly num
         tri(out, l[k], r[k], r[k + 1], hint);
         tri(out, l[k], r[k + 1], l[k + 1], hint);
       }
-      fan(out, l, [-d.y, d.x, 0]);
-      fan(out, r, [d.y, -d.x, 0]);
+      capFace(out, prof.map((_, k) => l[roofChain(prof).idx.indexOf(k)]), prof, false, [-d.y, d.x, 0]);
+      capFace(out, prof.map((_, k) => r[roofChain(prof).idx.indexOf(k)]), prof, false, [d.y, -d.x, 0]);
     }
     return out.length ? out : null;
   }
 
   // Querschnitt je Segment mit dessen Tiefe (gleiche Dachneigung: der tiefere Schenkel hat den höheren First); jeder Profilpunkt
   // läuft auf der Versatzlinie mit seinem Abstand u je Segment, an Knicken auf dem Schnitt der beiden Versatzlinien
-  const raw = ws.map((w) => profile(roof, w));
+  // Shed/Parallel: gleiche Felderzahl auf allen Schenkeln (aus dem ersten), sonst passen die Querschnitte nicht aufeinander
+  const bays = roofBays(roof, ws[0]);
+  const raw = ws.map((w) => profile(roof, w, bays));
   // Krüppelwalm: wo die Kappe den First nicht erreicht, ist der Querschnitt ein Dreieck – auf vier Punkte ergänzen (doppelter First)
   const nMax = Math.max(...raw.map((p) => p?.length ?? 0));
   const profs = raw.map((p) => (p && p.length === 3 && nMax === 4 ? [p[0], p[1], p[2], p[2]] : p));
   const prof = profs[0];
   if (!prof || profs.some((p) => !p || p.length !== prof.length)) return null;
   const lines = prof.map(([u], k) => offsetPolyline(center, uniform ? u : profs.map((p) => p![k][0])));
+  // Walm an freien Enden: Profilpunkte längs nach innen ziehen (Walm-, Zelt-, Krüppelwalm-, Fußwalm-, Mansardwalmdach)
+  const hipStart = !closed && capStart ? roofEndInsets(roof, profs[0]!) : null;
+  const hipEnd = !closed && capEnd ? roofEndInsets(roof, profs[m - 1]!) : null;
+  const reach = (seg: number, both: boolean) => dirs[seg].len * (m === 1 && both ? 0.5 : 0.95);
+  if (hipStart) {
+    const lim = reach(0, !!hipEnd);
+    lines.forEach((ln, k) => {
+      const d = Math.min(hipStart[k], lim);
+      if (d > 0) ln[0] = { x: ln[0].x + dirs[0].x * d, y: ln[0].y + dirs[0].y * d };
+    });
+  }
+  if (hipEnd) {
+    const lim = reach(m - 1, !!hipStart);
+    lines.forEach((ln, k) => {
+      const d = Math.min(hipEnd[k], lim);
+      if (d > 0) ln[m] = { x: ln[m].x - dirs[m - 1].x * d, y: ln[m].y - dirs[m - 1].y * d };
+    });
+  }
   for (let k = 0; k < prof.length; k++) {
     const k1 = (k + 1) % prof.length;
     for (let i = 0; i < m; i++) {
@@ -153,15 +191,18 @@ export function roofTriangles(centerIn: Point2[], widthIn: number | readonly num
   for (let i = closed ? 0 : 1; i < m; i++) {
     const before = (i - 1 + m) % m;
     if (Math.abs(ws[before] - ws[i]) < 1e-9) continue;
-    fan(out, cap(i, before), [dirs[before].x, dirs[before].y, 0]);
-    fan(out, cap(i, i), [-dirs[i].x, -dirs[i].y, 0]);
+    capFace(out, cap(i, before), profs[before]!, false, [dirs[before].x, dirs[before].y, 0]);
+    capFace(out, cap(i, i), profs[i]!, false, [-dirs[i].x, -dirs[i].y, 0]);
   }
   if (!closed) {
-    if (capStart) fan(out, cap(0, 0), [-dirs[0].x, -dirs[0].y, 0]);
-    if (capEnd) fan(out, cap(m, m - 1), [dirs[m - 1].x, dirs[m - 1].y, 0]);
+    if (capStart) capFace(out, cap(0, 0), profs[0]!, !!hipStart, [-dirs[0].x, -dirs[0].y, 0]);
+    if (capEnd) capFace(out, cap(m, m - 1), profs[m - 1]!, !!hipEnd, [dirs[m - 1].x, dirs[m - 1].y, 0]);
   }
   return out.length ? out : null;
 }
+
+/** Dachform ohne Dachgeschoss-Angaben (attic.ts): ein genutztes Dachgeschoss ändert die Form nicht, das Dach läuft durch */
+export const roofShapeKey = (r: Roof | undefined): string => JSON.stringify(r ? { ...r, attic: undefined, atticWin: undefined } : null);
 
 /**
  * Which ends of the sections' roofs need a gable wall: none where the neighbouring section continues the same roof at
@@ -176,7 +217,7 @@ export function roofCaps(blocks: { centerline: Point2[]; roof?: Roof; top: numbe
     const pa = a.centerline;
     const pb = b.centerline;
     if (pa.length < 2 || pb.length < 2 || Math.abs(a.top - b.top) > 1e-3) return false;
-    if (JSON.stringify(a.roof ?? null) !== JSON.stringify(b.roof ?? null)) return false;
+    if (roofShapeKey(a.roof) !== roofShapeKey(b.roof)) return false;
     const e = pa[pa.length - 1];
     const e0 = pa[pa.length - 2];
     if (Math.hypot(e.x - pb[0].x, e.y - pb[0].y) > 0.05) return false;

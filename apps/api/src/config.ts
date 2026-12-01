@@ -6,6 +6,8 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 /** apps/api (works from src/ via tsx and from dist/ after tsc) */
 export const API_ROOT = path.resolve(here, '..');
 
+export type RenderSize = '1K' | '2K' | '4K';
+
 export interface AppConfig {
   port: number;
   jwtSecret: string;
@@ -14,13 +16,16 @@ export interface AppConfig {
   refreshCookieName: string;
   cookieSecure: boolean;
   corsOrigins: string[];
+  /** Website-Adressen, die sich zum Newsletter anmelden dürfen (CORS nur für /api/newsletter, NEWSLETTER_ORIGINS) */
+  newsletterOrigins: string[];
   /** Origin of the web app – used for share-link URLs and WMS proxy URLs */
   publicBaseUrl: string;
   dbPath: string;
   filesDir: string;
   /** Feature flag `charge-on-save`: 1 credit per scenario save */
   chargeOnSave: boolean;
-  freeDailyCredits: number;
+  /** Free-Tarif: Credits je Kalendermonat (UTC), Nutzerentscheidung 18.11.2026 – vorher 50 je Tag */
+  freeMonthlyCredits: number;
   freeProjectLimit: number;
   saveCost: number;
   renderCost: number;
@@ -29,7 +34,55 @@ export interface AppConfig {
   anthropicApiKey: string | null;
   /** Claude model for the agent */
   agentModel: string;
+  /** Modell für das Lesen von Bebauungsplänen (Dok. 75 Stufe 2) */
+  bplanModel: string;
+  /** kleines Modell: Ort aus der Projektbeschreibung lesen (Dok. 88 §14) */
+  locateModel: string;
+  /** Modell für „Stil aus Referenzfoto“ (Dok. 76 §16) */
+  facadeModel: string;
   renderLimitPerHour: number;
+  /**
+   * Schutz der KI-Renderings im Gratis-Tarif (20.11.2026, Dok. 64): höchstens so viele Renders je Kalendermonat (UTC), nur 1K und
+   * mit Wasserzeichen; je Netz (IP bzw. IPv6-/64) und Tag höchstens freeRendersPerNetPerDay Gratis-Renders über alle Konten.
+   */
+  freeMonthlyRenders: number;
+  freeRendersPerNetPerDay: number;
+  /** Tagesbudget (USD, UTC-Tag) für alle Gratis-Renders zusammen; erreicht → Gratis-Renders pausiert, Meldung an ADMIN_EMAILS. 0 = keine Gratis-Renders */
+  freeRenderDailyBudgetUsd: number;
+  /** Credits je Bildgröße (Gemini rechnet 1K/2K gleich ab, 4K teurer) */
+  renderCosts: Record<RenderSize, number>;
+  /** geschätzte Kosten je Bild beim Bilddienst (USD) – für das Tagesbudget */
+  renderCostUsd: Record<RenderSize, number>;
+  /** Cloudflare Turnstile bei der Registrierung: Site-Key (öffentlich) und Secret (nur Server); ohne Secret keine Prüfung */
+  turnstileSiteKey: string | null;
+  turnstileSecret: string | null;
+  /** Frontend-Hostnamen, die siteverify melden darf (TURNSTILE_HOSTNAMES, sonst Host von PUBLIC_BASE_URL); in Produktion nie localhost */
+  turnstileHostnames: string[];
+  /** neue Konten je Netz (IP bzw. IPv6-/64) und 24 h */
+  signupsPerNetPerDay: number;
+  /** zusätzliche Wegwerf-Mail-Domains (kommagetrennt, ergänzt die eingebaute Liste) */
+  extraDisposableDomains: string[];
+  /** KI-Rendering über Google Gemini: Schlüssel (env oder .env.local, nie geloggt); leer → Funktion aus */
+  geminiApiKey: string | null;
+  /** Gemini-Bildmodell für Renderings */
+  geminiImageModel: string;
+  /** Sampling des Bildmodells (Vorform nutzt 1 / 0,95) */
+  renderTemperature: number;
+  renderTopP: number;
+  /**
+   * Treueprüfung (Kanten des Ergebnisses ↔ Linienzeichnung, 0–1): liegt der Wert darunter, wird für zahlende Konten einmal mit neuem
+   * Seed neu gerendert und das bessere Bild behalten. 0 = nur messen. Standard 0,7 (Vergleich 20.11.: Gemini zoomte heran → 0,65, Qwen 0,81).
+   */
+  renderFidelityRetryBelow: number;
+  /** Materialkarte gestalteter Gebäude als zweites Bild an Gemini geben (Dok. 76 §15); aus = nur Text */
+  renderMaterialMask: boolean;
+  /** Stufe 2: Qwen-Image-Edit-2511 über fal.ai (FAL_KEY nur serverseitig; leer → Modell „Standard“ nicht wählbar) */
+  falKey: string | null;
+  qwenModel: string;
+  qwenSteps: number;
+  qwenGuidance: number;
+  /** Credits je Größe für Qwen (günstiger als Gemini: ca. 0,03–0,09 $ je Bild) */
+  renderCostsQwen: Record<'1K' | '2K', number>;
   /** Express „trust proxy“: 'loopback' (Standard, Proxy auf demselben Rechner) oder Zahl der Proxy-Stufen (Docker: 1) */
   trustProxy: string | number;
   /** Grundrisse: Rechenprozesse (0 = automatisch: Kerne − 1), Credits je Gebäude, Jobs je Nutzer und Stunde */
@@ -72,6 +125,29 @@ export interface AppConfig {
   offlineLayers: boolean;
   /** TopoExport API key (TOPOEXPORT_API_KEY, .env.local in the repo root, never logged) – worldwide context trees; empty → not used */
   topoexportApiKey: string | null;
+  /**
+   * Zensus-Datenbank (ergebnisse.zensus2022.de, GENESIS REST 2020) für Gemeinde-/Kreiswerte im Markt-Block des Eignungsprofils:
+   * Nutzername bzw. API-Token (ZENSUS_DB_USER) und Passwort (ZENSUS_DB_PASSWORD, bei Token leer). Nur Server-Umgebung oder .env.local,
+   * nie geloggt; leer → Vergleich „Zugang zur Zensus-Datenbank nicht eingerichtet“.
+   */
+  zensusDbUser: string | null;
+  zensusDbPassword: string | null;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3): Admins = Nutzer mit einer dieser E-Mail-Adressen (ADMIN_EMAILS, kommagetrennt). Sie bekommen
+   * die Meldungen zum stillen Nachjustieren per Mail und dürfen Präferenzversionen zurücknehmen.
+   */
+  adminEmails: string[];
+  /** Entprellung der Auswertung nach einem protokollierten Signal (ms) */
+  learningDebounceMs: number;
+  /** Benchmark-Gate vor globalen Anpassungen (Probelauf des Generators an Referenzblöcken); LEARNING_GATE=off schaltet es ab */
+  learningGate: boolean;
+  /**
+   * Eignung für die Projektübersicht im Hintergrund rechnen (Dok. 61 Stufe 2), wenn die Liste Eignungs-, ÖPNV- oder Lärmspalten zeigt
+   * und die Kurzform fehlt oder veraltet ist. SUITABILITY_BACKGROUND=off schaltet ab; in Tests (VITEST) aus, außer ausdrücklich gesetzt.
+   */
+  suitabilityBackground: boolean;
+  /** gleichzeitige Hintergrund-Läufe (1–2; die Läufe fragen öffentliche Dienste ab) */
+  suitabilityBackgroundConcurrency: number;
 }
 
 /** Read a key from .env.local in the repo root (gitignored) without printing it. */
@@ -82,6 +158,14 @@ function readEnvLocal(key: string): string | null {
     return line ? line.slice(key.length + 1).trim().replace(/^["']|["']$/g, '') || null : null;
   } catch {
     return null;
+  }
+}
+
+function hostOf(url: string): string {
+  try {
+    return new URL(url).hostname;
+  } catch {
+    return '';
   }
 }
 
@@ -100,19 +184,48 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     refreshCookieName: 'plotra_refresh',
     cookieSecure: flag(env.COOKIE_SECURE, env.NODE_ENV === 'production'),
     corsOrigins: (env.CORS_ORIGINS ?? 'http://localhost:5173').split(',').map((s) => s.trim()).filter(Boolean),
+    newsletterOrigins: (env.NEWSLETTER_ORIGINS ?? 'https://plotra.ai,https://www.plotra.ai').split(',').map((s) => s.trim()).filter(Boolean),
     publicBaseUrl: env.PUBLIC_BASE_URL ?? 'http://localhost:5173',
     dbPath: env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite'),
     filesDir: env.FILES_DIR ?? path.join(API_ROOT, 'data', 'files'),
     chargeOnSave: flag(env.FEATURE_CHARGE_ON_SAVE, true),
-    // local test account: daily free credits configurable (FREE_DAILY_CREDITS in env or .env.local), default 50
-    freeDailyCredits: Number(env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
+    // Free-Tarif: 50 Credits je Monat; lokal einstellbar (FREE_MONTHLY_CREDITS, älterer Name FREE_DAILY_CREDITS, in env oder .env.local)
+    freeMonthlyCredits:
+      Number(env.FREE_MONTHLY_CREDITS ?? readEnvLocal('FREE_MONTHLY_CREDITS') ?? env.FREE_DAILY_CREDITS ?? readEnvLocal('FREE_DAILY_CREDITS') ?? 50) || 50,
     freeProjectLimit: 1,
     saveCost: 1,
     renderCost: 3,
     chatCost: 1,
     anthropicApiKey: env.ANTHROPIC_API_KEY ?? readEnvLocal('ANTHROPIC_API_KEY'),
     agentModel: env.AGENT_MODEL ?? readEnvLocal('AGENT_MODEL') ?? 'claude-sonnet-5-5',
+    bplanModel: env.BPLAN_MODEL ?? readEnvLocal('BPLAN_MODEL') ?? 'claude-opus-5-5',
+    locateModel: env.LOCATE_MODEL ?? readEnvLocal('LOCATE_MODEL') ?? 'claude-haiku-5-5',
+    facadeModel: env.FACADE_MODEL ?? readEnvLocal('FACADE_MODEL') ?? 'claude-opus-5-5',
     renderLimitPerHour: Number(env.RENDER_LIMIT_PER_HOUR ?? 20),
+    freeMonthlyRenders: Number(env.FREE_MONTHLY_RENDERS ?? readEnvLocal('FREE_MONTHLY_RENDERS') ?? 3),
+    freeRendersPerNetPerDay: Number(env.FREE_RENDERS_PER_NET_PER_DAY ?? 5),
+    freeRenderDailyBudgetUsd: Number(env.FREE_RENDER_DAILY_BUDGET_USD ?? readEnvLocal('FREE_RENDER_DAILY_BUDGET_USD') ?? 20),
+    renderCosts: { '1K': 3, '2K': 3, '4K': 6 },
+    renderCostUsd: { '1K': 0.134, '2K': 0.134, '4K': 0.24 },
+    turnstileSiteKey: env.TURNSTILE_SITE_KEY || readEnvLocal('TURNSTILE_SITE_KEY') || null,
+    turnstileSecret: env.TURNSTILE_SECRET_KEY || readEnvLocal('TURNSTILE_SECRET_KEY') || null,
+    turnstileHostnames: (env.TURNSTILE_HOSTNAMES ?? readEnvLocal('TURNSTILE_HOSTNAMES') ?? hostOf(env.PUBLIC_BASE_URL ?? 'http://localhost:5173'))
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+    signupsPerNetPerDay: Number(env.SIGNUPS_PER_NET_PER_DAY ?? 3),
+    extraDisposableDomains: (env.DISPOSABLE_EMAIL_DOMAINS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    geminiApiKey: env.GEMINI_API_KEY || readEnvLocal('GEMINI_API_KEY') || null,
+    geminiImageModel: env.GEMINI_IMAGE_MODEL || readEnvLocal('GEMINI_IMAGE_MODEL') || 'gemini-3-pro-image-preview',
+    renderTemperature: Number(env.RENDER_TEMPERATURE ?? 1),
+    renderTopP: Number(env.RENDER_TOP_P ?? 0.95),
+    renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0.7),
+    renderMaterialMask: (env.RENDER_MATERIAL_MASK ?? '1') !== '0',
+    falKey: env.FAL_KEY || readEnvLocal('FAL_KEY') || null,
+    qwenModel: env.QWEN_MODEL || 'fal-ai/qwen-image-edit-2511',
+    qwenSteps: Number(env.QWEN_STEPS ?? 28),
+    qwenGuidance: Number(env.QWEN_GUIDANCE ?? 4.5),
+    renderCostsQwen: { '1K': 1, '2K': 2 },
     trustProxy: env.TRUST_PROXY ? (/^\d+$/.test(env.TRUST_PROXY) ? Number(env.TRUST_PROXY) : env.TRUST_PROXY) : 'loopback',
     floorplanWorkers: Number(env.FLOORPLAN_WORKERS ?? 0),
     floorplanUnitCache: env.FLOORPLAN_UNIT_CACHE === 'off' ? '' : (env.FLOORPLAN_UNIT_CACHE ?? path.join(path.dirname(env.DB_PATH ?? path.join(API_ROOT, 'data.sqlite')), 'floorplan-units.sqlite')),
@@ -148,6 +261,13 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     mapboxPublicToken: [env.VITE_MAPBOX_TOKEN, readEnvLocal('VITE_MAPBOX_TOKEN'), env.MAPBOX_TOKEN].find((t) => t?.startsWith('pk.')) ?? null,
     offlineLayers: flag(env.OFFLINE_LAYERS, false),
     topoexportApiKey: env.TOPOEXPORT_API_KEY ?? readEnvLocal('TOPOEXPORT_API_KEY'),
+    zensusDbUser: env.ZENSUS_DB_USER || readEnvLocal('ZENSUS_DB_USER') || null,
+    zensusDbPassword: env.ZENSUS_DB_PASSWORD || readEnvLocal('ZENSUS_DB_PASSWORD') || null,
+    adminEmails: (env.ADMIN_EMAILS ?? '').split(',').map((s) => s.trim().toLowerCase()).filter(Boolean),
+    learningDebounceMs: Number(env.LEARNING_DEBOUNCE_MS ?? 5000),
+    learningGate: (env.LEARNING_GATE ?? 'on') !== 'off',
+    suitabilityBackground: flag(env.SUITABILITY_BACKGROUND, !env.VITEST),
+    suitabilityBackgroundConcurrency: Math.max(1, Math.min(2, Number(env.SUITABILITY_BACKGROUND_CONCURRENCY ?? 1) || 1)),
     ...overrides,
   };
   return cfg;

@@ -4,11 +4,13 @@
  * staircase meshes → staircases). Basic/volume buildings use the client formulas.
  */
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
-import { garageLayout } from './garage.js';
+import { garageLevels, type MeshesOf } from './basement.js';
 import { parkingLayout } from './parking.js';
 import { planBlock } from './floorplan.js';
 import { add, polygonArea, polylineLength, pointInPolygon, rotate } from './geometry.js';
 import { GENERIC_ID, getFamily, getVariant } from './typologies.js';
+import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from './stack.js';
+import { fanMatches } from './fan.js';
 import type { Building, DetailedDetailing, PlotraObject, MeshData, Parking, Statistic, StatisticName, Zone } from './types.js';
 
 interface Totals {
@@ -84,6 +86,8 @@ export function detailedMeshes(b: Building): MeshData[] {
     const units = bl.typologyId === GENERIC_ID || !fam ? [] : getVariant(bl.typologyId, bl.variantId).units;
     const plan = planBlock({
       centerline: bl.centerline,
+      ...(bl.mitre ? { mitre: bl.mitre } : {}),
+      ...(bl.relief?.length ? { relief: bl.relief } : {}),
       width: bl.widths?.[0] ?? width,
       ...(bl.widths?.length ? { widths: bl.widths } : {}),
       typologyId: bl.typologyId,
@@ -108,12 +112,30 @@ export function detailedMeshes(b: Building): MeshData[] {
 export function buildingTotals(b: Building): Totals {
   const t = zero();
   const d = b.detailing;
+  const wall = DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness;
   if (d.type === 'detailed') {
-    addMeshes(t, detailedMeshes(b));
+    addMeshes(t, stackAdjustedMeshes(b, detailedMeshes(b), wall));
+    return t;
+  }
+  const fan = d.type === 'basic' && b.footprint.type === 'polygon' && fanMatches(d.fan, b.footprint.polygon) ? d.fan : undefined;
+  if (fan?.units.length && d.type === 'basic') {
+    // Vieleck-Punkthaus (Dok. 68 §5.3): Wohnungen je Wohngeschoss aus der Fächerteilung; veränderte Stapel-Geschosse ohne Wohnungen
+    const s = stackParts(b);
+    const aptFloors = d.floors.filter((f, k) => f.functionId === 'apartments' && (!s || s.rotation || !s.parts.some((p) => p.modified && k >= p.floorFrom && k <= p.floorTo))).length;
+    t.units += fan.units.length * aptFloors;
+    t.apartmentNia += fan.units.reduce((sum, u) => sum + u.netArea, 0) * aptFloors;
+  }
+  const st = stackedSimpleTotals(b, wall);
+  if (st) {
+    // Geschossstapel (Dok. 68): jedes Geschoss mit seinem Umriss
+    t.footprint = st.footprint;
+    t.gfa = st.gfa;
+    t.gia = st.gia;
+    t.nia = st.gfa * (d.type === 'basic' ? d.niaToGfaRatio : 0.79);
+    t.facade = st.facade;
     return t;
   }
   const { area, perimeter } = footprintArea(b);
-  const wall = DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness;
   if (d.type === 'basic') {
     const floors = d.floors.length;
     const height = d.floors.reduce((s, f) => s + f.height, 0);
@@ -195,7 +217,7 @@ function stat(name: StatisticName, value: number, unit: string, decimalPlaces: n
 const worldPolygon = (z: { footprint: { type: string; polygon?: { x: number; y: number }[] }; transformation: { position: { x: number; y: number }; rotation: number } }) =>
   (z.footprint.polygon ?? []).map((p) => add(z.transformation.position, rotate(p, z.transformation.rotation ?? 0)));
 
-function parkingSpots(p: Parking): { spots: number; area: number } {
+function parkingSpots(p: Parking, objects: PlotraObject[], meshesOf: MeshesOf): { spots: number; area: number } {
   const fp = p.footprint;
   const area = fp.type === 'polygon' ? polygonArea(fp.polygon) : polylineLength(fp.points) * fp.width;
   const per = p.properties.areaPerParkingSpot;
@@ -210,11 +232,9 @@ function parkingSpots(p: Parking): { spots: number; area: number } {
         spots: parkingLayout(toW(fp.polygon), { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, maxSpotsPerRow: pr.maxSpotsPerRow, spotAngle: pr.spotAngle, typology: (pr.typology ?? null) as any }).spotCount,
         area,
       };
-    if (pr.garage) {
-      const g = pr.garage;
-      const n = garageLayout(toW(fp.polygon), g.cores.map(toW), g.ramp ? toW(g.ramp) : null, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth }).spots.length;
-      return { spots: n * storeys, area: area * storeys };
-    }
+    // garage: 1st basement without the cellar zone of the buildings above (basement.ts – the same as the UG plan)
+    const gl = pr.garage ? garageLevels(p, objects, meshesOf) : null;
+    if (gl) return { spots: gl.spots, area: area * storeys };
   }
   return { spots: per <= 0 ? 0 : (area / per) * storeys, area: area * storeys };
 }
@@ -241,10 +261,13 @@ export function computeStatistics(objects: PlotraObject[], siteArea?: number): S
     for (const k of Object.keys(t) as (keyof Totals)[]) t[k] += bt[k];
   }
   const parkings = objects.filter((o): o is Parking => o.type === 'parking');
+  // meshes recomputed once per building for the cellar zones of the garages (stripped on save)
+  const meshMemo = new Map<Building, MeshData[]>();
+  const meshesOf = (b: Building) => meshMemo.get(b) ?? meshMemo.set(b, detailedMeshes(b)).get(b)!;
   const spots: Record<string, number> = { 'ground-parking': 0, 'parking-house': 0, 'underground-parking': 0, 'elevated-courtyard-parking': 0 };
   let parkingArea = 0;
   for (const p of parkings) {
-    const s = parkingSpots(p);
+    const s = parkingSpots(p, objects, meshesOf);
     spots[p.properties.type] = (spots[p.properties.type] ?? 0) + s.spots;
     parkingArea += s.area;
   }

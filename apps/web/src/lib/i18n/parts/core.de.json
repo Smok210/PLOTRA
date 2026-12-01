@@ -127,6 +127,7 @@
   "Google 3D (photorealistic)": "Google 3D (fotorealistisch)",
   "Google 3D: access denied (403) – enable the Map Tiles API for this key in the Google Cloud Console and check its restrictions.": "Google 3D: Zugriff verweigert (403) – bitte in der Google Cloud Console die Map Tiles API für diesen Schlüssel aktivieren und seine Beschränkungen prüfen.",
   "Google 3D: the API key is invalid.": "Google 3D: Der API-Schlüssel ist ungültig.",
+  "Google 3D: the Cesium ion token is invalid or has no access to the asset.": "Google 3D: Das Cesium-ion-Token ist ungültig oder hat keinen Zugriff auf das Asset.",
   "Google 3D tiles could not be loaded.": "Google-3D-Kacheln konnten nicht geladen werden.",
   "High point as point house": "Hochpunkt als Punkthaus",
   "The high point is split off the block as a free-standing point house with a rectangular or square footprint and an inner core, deepened towards the courtyard where the Abstandsflächen allow it.": "Der Hochpunkt wird als freistehendes Punkthaus mit rechteckiger oder quadratischer Grundfläche und innenliegendem Kern aus dem Block gelöst und zum Hof hin vertieft, soweit die Abstandsflächen es zulassen.",

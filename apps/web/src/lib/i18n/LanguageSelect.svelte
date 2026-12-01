@@ -3,8 +3,11 @@
   import { LOCALES, locale, setLocale, isLocale, t } from './index.svelte';
   import { userApi } from '../api/endpoints';
   import { authStatus, userSettings } from '../stores/session';
+  import Select from '../../components/ui/Select.svelte';
 
   let { compact = false }: { compact?: boolean } = $props();
+
+  const options = LOCALES.map((l) => ({ value: l.code as string, label: l.name }));
 
   async function choose(v: string) {
     if (!isLocale(v)) return;
@@ -20,43 +23,9 @@
   }
 </script>
 
-<label class="lang" class:compact>
-  {#if !compact}<span class="label">{t('Language')}</span>{/if}
-  <select aria-label={t('Language')} value={locale.current} onchange={(e) => choose((e.currentTarget as HTMLSelectElement).value)}>
-    {#each LOCALES as l (l.code)}
-      <option value={l.code}>{l.name}</option>
-    {/each}
-  </select>
-</label>
-
-<style>
-  .lang {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 13px;
-  }
-  .lang.compact {
-    flex-direction: row;
-    align-items: center;
-  }
-  .label {
-    color: var(--color-text-secondary, #6b6b6b);
-    font-size: 12px;
-  }
-  select {
-    height: 36px;
-    padding: 0 10px;
-    border: 1px solid var(--color-border, #e2e2e2);
-    border-radius: 8px;
-    background: var(--color-bg, #fff);
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-  }
-  .compact select {
-    height: 28px;
-    font-size: 12px;
-    padding: 0 6px;
-  }
-</style>
+<!-- Gleicher Baustein wie alle Auswahlen der App (Select.svelte): kompakt als ruhige Auswahl ohne Rahmen -->
+{#if compact}
+  <Select value={locale.current as string} {options} ariaLabel={t('Language')} variant="quiet" size="small" onchange={(v) => choose(v)} />
+{:else}
+  <Select value={locale.current as string} {options} label={t('Language')} stretch onchange={(v) => choose(v)} />
+{/if}

@@ -1,0 +1,73 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2034",
+          "Shape": "Punkt",
+          "OBJECTID": "2034",
+          "Id_1": "3848",
+          "strhn_1": "Kappenstraße 14",
+          "text_1": "Kappenstraße 14, Wohnhaus, 1. Viertel 18. Jh., Umbau 1872 (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572636,747",
+          "Y_1": "5455604,637",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2079",
+          "Shape": "Punkt",
+          "OBJECTID": "2079",
+          "Id_1": "3851",
+          "strhn_1": "Kappenstraße 7",
+          "text_1": "Kappenstraße 7, Wohnhaus, 3. Viertel 19. Jh., Umbauten und Entkernung 1975 und 1986-1987 (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572641,384",
+          "Y_1": "5455593,25",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2081",
+          "Shape": "Punkt",
+          "OBJECTID": "2081",
+          "Id_1": "3845",
+          "strhn_1": "Kappenstraße 9",
+          "text_1": "Kappenstraße 9, Wohn- und Geschäftshaus, um 1893, seit 1896 Gaststätte, Umbau 1984-1985 (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572648,724",
+          "Y_1": "5455599,546",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      }
+    ]
+  }
+  

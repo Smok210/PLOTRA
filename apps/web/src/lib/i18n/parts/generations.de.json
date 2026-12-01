@@ -1,0 +1,17 @@
+{
+  "Recent generations": "Letzte Generierungen",
+  "The last results of Generate on this zone. Click one to put it back (undo with Ctrl/⌘ + Z). Kept until the page is reloaded.": "Die letzten Ergebnisse von „Generieren“ auf dieser Zone. Klick setzt eines wieder ein (rückgängig mit Ctrl/⌘ + Z). Bleibt bis zum Neuladen der Seite.",
+  "Ring": "Ring",
+  "{n} rings": "{n} Ringe",
+  "Row": "Zeile",
+  "{n} rows": "{n} Zeilen",
+  "Block": "Block",
+  "{n} blocks": "{n} Blöcke",
+  "{n} buildings · BGF {gfa} m²": "{n} Gebäude · BGF {gfa} m²",
+  "Generated at {time} · seed {seed}": "Erzeugt um {time} · Seed {seed}",
+  "Height gradient": "Höhenverlauf",
+  "Storeys rise across the zone (direction drawn per click); neighbouring sections differ by at most one storey. The target floor area keeps priority. Without a setting a weak gradient appears now and then.": "Die Geschosse steigen über die Zone an (Richtung je Klick neu); benachbarte Abschnitte unterscheiden sich um höchstens ein Geschoss. Die Ziel-Geschossfläche hat Vorrang. Ohne Einstellung entsteht gelegentlich ein schwacher Verlauf.",
+  "rising": "ansteigend",
+  "Passages": "Durchgänge",
+  "Generate may open courtyard rings and long buildings with a passage (at least 8 m or the gable distance) and set split-off rows back by 2–4 m.": "„Generieren“ darf Höfe und lange Gebäude mit einem Durchgang öffnen (mindestens 8 m bzw. Giebelabstand) und abgetrennte Zeilen um 2–4 m zurücksetzen."
+}

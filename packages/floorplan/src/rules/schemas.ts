@@ -239,11 +239,17 @@ export const profileParamSchema = z.looseObject({
 
 export const profileBlockSchema = z.record(z.string(), profileParamSchema);
 
-export const stateProfilesSchema = z.looseObject({
+/**
+ * common + ein Block je Profil. Pflicht sind das Rückfallprofil MBO (Nutzerentscheidung 17.11.2026) und die beiden
+ * ausgelieferten Länder SN und BY; jeder weitere Block (künftige Länder) wird wie ein Profilblock geprüft – ein neues
+ * Land braucht hier keine Änderung.
+ */
+export const stateProfilesSchema = z.object({
   common: profileBlockSchema,
   SN: profileBlockSchema,
   BY: profileBlockSchema,
-});
+  MBO: profileBlockSchema,
+}).catchall(profileBlockSchema);
 
 // ---------------------------------------------------------------------------------------------------------------------
 // Data-derived priors (RFC 010 §3 + §8, model.ts §18) – research/derived via scripts/copy-data.mjs → src/data/derived

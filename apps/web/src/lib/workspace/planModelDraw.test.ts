@@ -1,11 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { drawFromModel, wallPieces } from './planModelDraw';
-import type { FpDraw, FpModel, FpVariant, PtM } from './floorPlanDto';
+import { parseFpModel, type FpDraw, type FpModel, type FpVariant, type PtM } from './floorPlanDto';
+import { isEditableWall, wallChain, wallMoveRange } from './planWall';
+import { applyPlanOps, toModel } from './planEdit';
 
 type Fx = Pick<FpVariant, 'model' | 'drawing'> & { skewStage: number | null };
 const fx = (name: string): Fx => JSON.parse(readFileSync(new URL(`./__fixtures__/${name}.json`, import.meta.url), 'utf8')) as Fx;
 const dist = (a: PtM, b: PtM) => Math.hypot(a.x - b.x, a.y - b.y);
+const pointIn = (p: PtM, ring: readonly PtM[]) => { let c = false; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) { const a = ring[i], b = ring[j]; if (a.y > p.y !== b.y > p.y && p.x < ((b.x - a.x) * (p.y - a.y)) / (b.y - a.y) + a.x) c = !c; } return c; };
+const edgeDist = (p: PtM, ring: readonly PtM[]) => Math.min(...ring.map((a, i) => { const b = ring[(i + 1) % ring.length]; const ex = b.x - a.x, ey = b.y - a.y, l2 = ex * ex + ey * ey; const t = l2 > 0 ? Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.y - a.y) * ey) / l2)) : 0; return Math.hypot(p.x - a.x - ex * t, p.y - a.y - ey * t); }));
 const same = (a: readonly PtM[], b: readonly PtM[], tol: number) => a.length === b.length && a.every((p) => b.some((q) => dist(p, q) <= tol));
 
 /** Einheitsrahmen: lokal = gebäudelokal */
@@ -22,6 +26,21 @@ describe('wallPieces', () => {
   });
   it('Öffnung bis ans Wandende lässt kein Reststück', () => {
     expect(wallPieces(3, 0.2, [{ lo: 2, hi: 3.1 }])).toEqual([[-0.1, 2]]);
+  });
+});
+
+// Nutzer 29.11.2026: Fahrschacht-Schiebetüren und Treppenraumtür des Hochhauskerns sind nicht im Modell – sie kommen aus `drawing`
+describe('drawFromModel: Kerntüren ohne Bauteil', () => {
+  const unitDoor: FpDraw = { s: 'door', k: 'line', e: 'd1', p: [{ x: 5, y: 5 }, { x: 5, y: 6 }] };
+  const liftDoor: FpDraw = { s: 'door', k: 'line', p: [{ x: 1, y: 2 }, { x: 2, y: 2 }] };
+  it('mit Türverweisen in der Zeichnung: Tür ohne Verweis gehört zum Kern', () => {
+    const out = drawFromModel({ model: [model({})], drawing: [CORE, unitDoor, liftDoor] })!;
+    expect(out.core).toContainEqual(liftDoor);
+    expect(out.core).not.toContainEqual(unitDoor);
+  });
+  it('ältere Zeichnung ohne jeden Türverweis: keine Kerntüren (sonst doppelt zum Modell)', () => {
+    const out = drawFromModel({ model: [model({})], drawing: [CORE, liftDoor] })!;
+    expect(out.core).not.toContainEqual(liftDoor);
   });
 });
 
@@ -127,9 +146,22 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       const polys = dr.filter((d) => d.k === 'poly' && d.s.startsWith('wall'));
       // gerade und Modellstufe: auf 3 mm; Stufe 1/2: das Modell folgt den Wandachsen des Plans, einzelne Stücke weichen bis 2 cm ab
       const wallTol = stage === 2 ? 0.02 : 0.003;
-      for (const w of pm.walls) expect(polys.some((d) => d.e === w.id && same(w.ring, d.p, wallTol)), `Wandstück ${w.id}`).toBe(true);
-      expect(pm.walls.length + pm.extraWalls.length).toBe(polys.length);
-      expect(pm.walls.length / polys.length).toBeGreaterThan(0.7);
+      // Dok. 56: Wände mit Eckanschluss aus dem Modell – jedes Modellstück liegt in den gezeichneten Wandflächen, jede gezeichnete
+      // Wandfläche ist vom Modell bzw. den übrig gebliebenen gezeichneten Stücken abgedeckt (Abtastung, Toleranz wie wallTol + 1 cm)
+      const inAny = (q: PtM, rings: readonly (readonly PtM[])[]) => rings.some((r) => pointIn(q, r) || edgeDist(q, r) <= wallTol + 0.01);
+      const samples = (r: readonly PtM[]) => { const out: PtM[] = []; for (let i = 1; i + 1 < r.length; i++) for (let a = 0; a <= 8; a++) for (let b = 0; a + b <= 8; b++) { const u = a / 8, v = b / 8, w0 = 1 - u - v; out.push({ x: r[0].x * w0 + r[i].x * u + r[i + 1].x * v, y: r[0].y * w0 + r[i].y * u + r[i + 1].y * v }); } return out; };
+      const drawnRings = polys.map((d) => d.p);
+      for (const w of pm.walls) expect(samples(w.ring).every((q) => inAny(q, drawnRings)), `Wandstück ${w.id}`).toBe(true);
+      const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
+      // Ausnahme: Innenwand-Stücke, die eine tragende Wand durchqueren, enden an deren Außenseite (kein Stummel in der Nachbarwohnung)
+      const heavy = pm.walls.filter((w) => w.dark).map((w) => w.ring);
+      const crossesHeavy = (d: FpDraw) => d.s === 'wallInner' && samples(d.p).some((q) => heavy.some((r) => pointIn(q, r)));
+      // schräge Stöße enden aus dem Modell verschnitten (Gehrung bzw. Fläche der querenden Wand); das rechtwinklige Ende des Generators
+      // ragt an schiefen Ecken bis 10 cm über die Flächen hinaus – diese Spitzen entfallen (Nutzer 28.11.2026). Gerade Pläne: 3 cm
+      const inShown = (q: PtM) => shown.some((r) => pointIn(q, r) || edgeDist(q, r) <= wallTol + (stage ? 0.1 : 0.03));
+      for (const d of polys) if (!crossesHeavy(d)) expect(samples(d.p).every(inShown), `gezeichnet ${d.e}`).toBe(true);
+      // ältere Fixtures (vor G3, Modell an Ecken nicht geschlossen) behalten einzelne Stücke aus der Zeichnung
+      expect(pm.extraWalls.filter((d) => d.e).length / polys.length).toBeLessThan(0.3);
       // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)
       const drawnDoors = new Set(dr.filter((d) => d.s === 'door' && d.e).map((d) => d.e));
       expect(pm.doors.length).toBe(drawnDoors.size);
@@ -156,11 +188,16 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       expect(pm.looseFurniture).toHaveLength(0);
       const drawnFurn = dr.filter((d) => d.s === 'furniture');
       expect(pm.symbols.reduce((n, s) => n + s.shapes.length, 0)).toBe(drawnFurn.length);
+      // Glieder einer Gruppe (Stühle, Couchtisch) sind eigene Symbole; ihre Linien stehen in der Zeichnung beim Hauptmöbel
+      expect(pm.symbols.some((s) => s.group)).toBe(true);
+      const used = new Set<FpDraw>();
       for (const s of pm.symbols) {
-        const own = drawnFurn.filter((d) => d.e === s.id);
-        s.shapes.forEach((sh, i) => {
+        const own = drawnFurn.filter((d) => d.e === (s.group ?? s.id));
+        s.shapes.forEach((sh) => {
           const back = sh.p.map(([x, y]) => ({ x: s.o.x + s.ux.x * x + s.uy.x * y, y: s.o.y + s.ux.y * x + s.uy.y * y }));
-          back.forEach((p, k) => expect(dist(p, own[i].p[k]), `Symbol ${s.id}`).toBeLessThan(1e-6));
+          const hit = own.find((d) => !used.has(d) && d.p.length === back.length && back.every((p, k) => dist(p, d.p[k]) < 1e-6));
+          expect(hit, `Symbol ${s.id}`).toBeTruthy();
+          used.add(hit!);
         });
         // Rahmen des Objekts rechtwinklig und unverzerrt
         expect(Math.hypot(s.ux.x, s.ux.y)).toBeCloseTo(1, 3);
@@ -173,5 +210,150 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
     const v = fx('planModel-stufe1');
     expect(v.skewStage).toBe(1);
     expect(drawFromModel(v)).toBeNull();
+  });
+});
+
+describe('drawFromModel nach Bearbeitung (E0): keine Altstücke unter dem Modell', () => {
+  // Messung aus Dok. 56 §1.3: jede verschiebbare Wand um 0,5 m (soweit zulässig); kein gezeichnetes Stück der Ausgangsfassung darf im
+  // Band der alten Wandlage liegen bleiben (vorher 4 von 41 Verschiebungen in diesem Abschnitt, 17 von 282 im Szenario)
+  const v = JSON.parse(readFileSync(new URL('./__fixtures__/planModel-staging-848a.json', import.meta.url), 'utf8')) as FpVariant;
+  const parts = parseFpModel(v)!;
+  it('+0,5 m an jeder verschiebbaren Wand: 0 Altstücke im Band der alten Lage, nichts Neues aus der Zeichnung', () => {
+    const base = drawFromModel(v)!;
+    let moves = 0;
+    const ghosts: string[] = [];
+    for (const p of parts) for (const w of p.walls) {
+      if (!isEditableWall(w)) continue;
+      const c = wallChain(p, w.id);
+      if (!c) continue;
+      const [lo, hi] = wallMoveRange(p, c);
+      const d = hi >= 0.5 ? 0.5 : lo <= -0.5 ? -0.5 : 0;
+      if (!d) continue;
+      const r = applyPlanOps(v as FpVariant, [{ op: 'wall.move', id: w.id, delta: d }]);
+      if (r.skipped) continue;
+      moves++;
+      const m = drawFromModel(v, { parts: r.parts!, touchedWalls: r.touchedWalls, removed: r.removed, catalog: r.catalog })!;
+      expect(m.extraWalls.length).toBeLessThanOrEqual(base.extraWalls.length);
+      const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      const inOldBand = (q: PtM) => {
+        const [mx, my] = toModel(p.frame, q);
+        const t = ((mx - w.a[0]) * (w.b[0] - w.a[0]) + (my - w.a[1]) * (w.b[1] - w.a[1])) / L;
+        const o = (-(mx - w.a[0]) * (w.b[1] - w.a[1]) + (my - w.a[1]) * (w.b[0] - w.a[0])) / L;
+        return t > 0.05 && t < L - 0.05 && Math.abs(o) <= w.thickness / 2 + 0.01;
+      };
+      for (const x of m.extraWalls) if (x.p.some(inOldBand)) ghosts.push(`${w.id}: ${x.e ?? 'ohne Bauteil'}`);
+      // die verschobene Wand selbst steht in der neuen Lage
+      const now = r.parts!.flatMap((q) => q.walls).find((x) => x.id === w.id)!;
+      expect(m.walls.some((x) => x.id === w.id)).toBe(Math.abs(now.thickness) > 0);
+    }
+    expect(moves).toBeGreaterThan(30);
+    expect(ghosts).toEqual([]);
+  });
+  it('vollständiges Modell: nach einer Bearbeitung ganz aus dem Modell, auch Stücke, die der Generator nicht zeichnet', () => {
+    const wall = { id: 'w1', a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.2, kind: 'innen' as const, tragend: false, roomLeft: 'r1', roomRight: 'r2' };
+    const wall2 = { ...wall, id: 'w2', a: [0, 3] as [number, number], b: [4, 3] as [number, number] };
+    const piece = (id: string, y: number): FpDraw => ({ s: 'wallInner', k: 'poly', e: id, p: [{ x: -0.1, y: y - 0.1 }, { x: 4.1, y: y - 0.1 }, { x: 4.1, y: y + 0.1 }, { x: -0.1, y: y + 0.1 }] });
+    const md = model({ walls: [wall, wall2] });
+    const v2 = { model: [md], drawing: [CORE, piece('w1', 0), piece('w2', 3)] };
+    const moved = { ...md, walls: [{ ...wall, a: [0, 0.5] as [number, number], b: [4, 0.5] as [number, number] }, wall2] };
+    const r = drawFromModel(v2, { parts: [moved], touchedWalls: new Set(['w1']), removed: new Set() })!;
+    expect(r.extraWalls).toHaveLength(0);
+    expect(r.walls.map((w) => w.id).sort()).toEqual(['w1', 'w2']);
+    expect(r.walls.find((w) => w.id === 'w1')!.ring[0].y).toBeCloseTo(0.4, 6);
+  });
+  it('Nachbar am berührten Knoten: abweichend gezeichnetes Stück der Kernwand entfällt, die Kernwand kommt aus dem Modell', () => {
+    // Innenwand w1 endet bei (4,0) an der Kernwand w2 (senkrecht); der Generator zeichnet w2 über den Knoten hinaus verlängert
+    const w1 = { id: 'w1', a: [0, 0] as [number, number], b: [4, 0] as [number, number], thickness: 0.1, kind: 'innen' as const, tragend: false };
+    const w2 = { id: 'w2', a: [4, -3] as [number, number], b: [4, 0] as [number, number], thickness: 0.25, kind: 'kern' as const, tragend: true };
+    const longCore: FpDraw = { s: 'wallCore', k: 'poly', e: 'w2', p: [{ x: 3.875, y: -3.125 }, { x: 4.125, y: -3.125 }, { x: 4.125, y: 1.2 }, { x: 3.875, y: 1.2 }] };
+    const md = model({ walls: [w1, w2] });
+    const moved = { ...md, walls: [{ ...w1, b: [4, 0] as [number, number], a: [1, 0] as [number, number] }, w2] };
+    const r = drawFromModel({ model: [md], drawing: [CORE, longCore] }, { parts: [moved], touchedWalls: new Set(['w1']), removed: new Set() })!;
+    expect(r.extraWalls).toHaveLength(0);
+    const core = r.walls.filter((w) => w.id === 'w2');
+    expect(core).toHaveLength(1);
+    // Eckanschluss: die Kernwand reicht bis zur abgewandten Fläche der Innenwand, die Innenwand um die halbe Kernwandstärke darüber
+    expect(Math.max(...core[0].ring.map((p) => p.y))).toBeCloseTo(0.05, 6);
+    expect(Math.max(...r.walls.filter((w) => w.id === 'w1')[0].ring.map((p) => p.x))).toBeCloseTo(4.125, 6);
+  });
+});
+
+describe('Dok. 56 G3: Eckanschlüsse und Vorsatzschalen', () => {
+  const g3 = (name: string) => JSON.parse(readFileSync(new URL(`./__fixtures__/planModel-g3-${name}.json`, import.meta.url), 'utf8')) as FpVariant;
+  for (const name of ['block2-ecke-84grad', 'block3-gebaeudefuge']) {
+    it(`${name}: keine Ersatzstücke mit Modellbezug aus der Zeichnung (vorher 14 bzw. 13)`, () => {
+      const v = g3(name);
+      const m = drawFromModel(v)!;
+      const ids = new Set(parseFpModel(v)!.flatMap((p) => p.walls.map((w) => w.id)));
+      expect(m.extraWalls.filter((d) => d.e && ids.has(d.e))).toEqual([]);
+    });
+  }
+  it('Block 2: die drei Keile kommen aus model.linings, die gezeichneten Vorsatzflächen entfallen', () => {
+    const v = g3('block2-ecke-84grad');
+    const m = drawFromModel(v)!;
+    const lin = m.walls.filter((w) => w.lining);
+    expect(lin.map((w) => w.id).sort()).toEqual(['v1', 'v2', 'v3']);
+    const drawn = v.drawing!.filter((d) => d.art === 'vorsatz');
+    for (const w of lin) expect(same(w.ring, drawn.find((d) => d.e === w.id)!.p, 0.002), w.id).toBe(true);
+    expect(m.extraWalls.some((d) => d.art === 'vorsatz')).toBe(false);
+  });
+  it('Block 2: verschiebt sich die Wand eines Keils, wandert der Keil mit; entfällt sie, entfällt er', () => {
+    const v = g3('block2-ecke-84grad');
+    const md = parseFpModel(v)![0]!;
+    const l = md.linings!.find((x) => x.id === 'v1')!;
+    const w = md.walls.find((x) => x.id === l.wallId)!;
+    const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+    const n: [number, number] = [-(w.b[1] - w.a[1]) / L * 0.2, (w.b[0] - w.a[0]) / L * 0.2];
+    const moved = { ...md, walls: md.walls.map((x) => (x.id === w.id ? { ...x, a: [x.a[0] + n[0], x.a[1] + n[1]] as [number, number], b: [x.b[0] + n[0], x.b[1] + n[1]] as [number, number] } : x)) };
+    const r = drawFromModel(v, { parts: [moved], touchedWalls: new Set([w.id]), removed: new Set() })!;
+    const before = drawFromModel(v)!.walls.find((x) => x.id === 'v1')!.ring[0];
+    const after = r.walls.find((x) => x.id === 'v1')!.ring[0];
+    expect(Math.hypot(after.x - before.x, after.y - before.y)).toBeCloseTo(0.2, 3);
+    const gone = drawFromModel(v, { parts: [{ ...md, walls: md.walls.filter((x) => x.id !== w.id) }], touchedWalls: new Set(), removed: new Set() })!;
+    expect(gone.walls.some((x) => x.id === 'v1')).toBe(false);
+    expect(gone.extraWalls.some((d) => d.e === 'v1')).toBe(false);
+  });
+  it('Block 2: nach der Knotenverschiebung an der 84°-Ecke ragt die Keilspitze v3 nicht in die Diele (wie die Flächenrechnung)', () => {
+    const v = g3('block2-ecke-84grad');
+    const r = applyPlanOps(v, [{ op: 'node.move', id: 'w11', p: [6.8675, -28.9693], to: [6.4675, -28.9693] }]);
+    expect(r.skipped).toBe(0);
+    const m = drawFromModel(v, { parts: r.parts!, touchedWalls: r.touchedWalls, removed: r.removed, catalog: r.catalog })!;
+    const diele = r.variant.units.flatMap((u) => u.rooms).filter((x) => x.type === 'DIELE');
+    const inside = (q: PtM, poly: readonly PtM[]): boolean => {
+      let c = false;
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+        const a = poly[i]!, b = poly[j]!;
+        if ((a.y > q.y) !== (b.y > q.y) && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+      }
+      return c;
+    };
+    const edge = (q: PtM, poly: readonly PtM[]): number => Math.min(...poly.map((a, i) => {
+      const b = poly[(i + 1) % poly.length]!, dx = b.x - a.x, dy = b.y - a.y, L = dx * dx + dy * dy || 1;
+      const t = Math.max(0, Math.min(1, ((q.x - a.x) * dx + (q.y - a.y) * dy) / L));
+      return Math.hypot(q.x - a.x - t * dx, q.y - a.y - t * dy);
+    }));
+    const v3 = m.walls.filter((w) => w.lining && w.id.startsWith('v3'));
+    expect(v3.length).toBeGreaterThan(0);
+    // Punkte entlang der Keilkanten (die alte Spitze selbst lag knapp außerhalb, ihre Kante schnitt durch die Diele)
+    for (const w of v3) for (let i = 0; i < w.ring.length; i++) {
+      const a = w.ring[i]!, b = w.ring[(i + 1) % w.ring.length]!;
+      for (let k = 0; k <= 20; k++) {
+        const q = { x: a.x + ((b.x - a.x) * k) / 20, y: a.y + ((b.y - a.y) * k) / 20 };
+        for (const d of diele) expect(inside(q, d.polygon) && edge(q, d.polygon) > 0.01).toBe(false);
+      }
+    }
+  });
+});
+
+describe('drawFromModel: Innenwand-Stücke enden an tragenden Wänden', () => {
+  // Zeichnung des Generators führt Innenwände bis zum Rand eines ausgeblendeten Schachts – quer durch die Trennwand in die Nachbarwohnung
+  it('planModel-stufe2 w25: kein Stummel jenseits der Trennwand', () => {
+    const v = fx('planModel-stufe2');
+    const pm = drawFromModel(v)!;
+    const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
+    expect(pm.extraWalls.some((d) => d.e === 'w25')).toBe(true);
+    // das freie Ende des gezeichneten Stücks liegt 10 cm jenseits der Trennwand: nicht mehr gezeichnet
+    const far = { x: (49.74 + 49.73) / 2 + 0.02, y: (-23.78 + -23.68) / 2 };
+    expect(shown.some((r) => pointIn(far, r))).toBe(false);
   });
 });

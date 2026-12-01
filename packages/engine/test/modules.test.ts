@@ -219,7 +219,10 @@ describe('floor plan per block', () => {
   });
   it('every apartment touches a staircase core (all families, lengths, corner blocks)', () => {
     const cases: { cl: { x: number; y: number }[]; w: number; units: string[]; id: string }[] = [];
-    for (const f of FAMILIES) {
+    // Mittelgang (Dok. 63): die Wohnungen gegenüber dem Kern liegen am Flur, nicht am Kern
+    // (Eckkern mit Laubengängen, Nutzer 29.11.2026: die Armwohnungen liegen an der Galerie ab Eckkern – geprüft mit dem Generator,
+    // packages/floorplan test/integration/eckkernLaubengang.test.ts)
+    for (const f of FAMILIES.filter((x) => !x.mittelgang && !x.eckkern)) {
       for (const r of f.ranges) {
         const w = (r.w[0] + r.w[1]) / 2;
         for (const L of [r.L[0], (r.L[0] + r.L[1]) / 2, r.L[1]]) {

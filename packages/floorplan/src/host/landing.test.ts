@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, skewAcceptor, type BlockFrame, type FloorPlanDTO, type FloorPlanVariantDTO, type SkewBend } from '@/host';
-import { extendLiftWalls, mergeLandings } from './landing';
+import { extendLiftWalls, fitLiftsToSlantedWalls, mergeLandings } from './landing';
 
 type P = { x: number; y: number };
 const rect = (x0: number, y0: number, x1: number, y1: number): P[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
@@ -122,6 +122,82 @@ describe('extendLiftWalls: Aufzugswand zur Treppe bis an die Treppenhauswand', (
     const ang = Math.atan2(e[1]!.y - e[0]!.y, e[1]!.x - e[0]!.x);
     expect(Math.cos(ang - (Math.PI + 0.1))).toBeCloseTo(1, 4);
     expect(Math.hypot(e[1]!.x - e[0]!.x, e[1]!.y - e[0]!.y)).toBeCloseTo(2, 2);
+  });
+});
+
+describe('fitLiftsToSlantedWalls: schräge Kernwand wird Schachtwand (Eckkern im Gelenk)', () => {
+  // Aufzug 2 × 3 m mit der Unterkante auf der Innenfläche einer Kernwand (Achse y = −0,125, 0,25 m stark); die Wand um Δ um die
+  // linke Aufzugsecke gedreht (Eckkern im Gelenk: Kerninneres in der einen, Wand in der anderen Lage). Schachtwände 0,2 m wie dto.ts.
+  const lift = rect(1, 0, 3, 3);
+  const stair = rect(3, 0, 6, 4);
+  const rot = (delta: number) => (q: P): P => ({ x: 1 + (q.x - 1) * Math.cos(delta) - q.y * Math.sin(delta), y: (q.x - 1) * Math.sin(delta) + q.y * Math.cos(delta) });
+  const wallAt = (delta: number): FloorPlanVariantDTO['walls'][number] => ({ a: rot(delta)({ x: -1, y: -0.125 }), b: rot(delta)({ x: 7, y: -0.125 }), thicknessM: 0.25, kind: 'core' });
+  const shaftBottom = rect(1.2, 0, 2.8, 0.2);
+  const shaftWalls = [rect(1, 0, 1.2, 3), rect(2.8, 0, 3, 3), shaftBottom, rect(1.2, 2.8, 2.8, 3)];
+  const base = (delta: number, extra: Partial<FloorPlanVariantDTO> = {}): FloorPlanVariantDTO => variant({
+    cores: [{ stair, landing: rect(3, 4, 6, 5.5), lift }],
+    walls: [wallAt(delta), ...(extra.walls ?? [])],
+    drawing: [{ s: 'core', k: 'poly', p: stair }, ...shaftWalls.map((p) => ({ s: 'wallCore' as const, k: 'poly' as const, p })), ...(extra.drawing ?? [])],
+  });
+  const has = (v: FloorPlanVariantDTO, r: readonly P[]): boolean => v.drawing!.some((d) => d.k === 'poly' && d.p.length === r.length && d.p.every((q, k) => Math.hypot(q.x - r[k]!.x, q.y - r[k]!.y) < 1e-9));
+  it('Wand um −0,1 rad gedreht: eigene Schachtwand an der Wand entfällt, Seitenwand am offenen Ende läuft bis an die Wandfläche', () => {
+    const v = fitLiftsToSlantedWalls(base(-0.1));
+    expect(has(v, shaftBottom)).toBe(false);
+    for (const r of shaftWalls.filter((r) => r !== shaftBottom)) expect(has(v, r)).toBe(true);
+    const added = v.drawing!.slice(1 + shaftWalls.length - 1);
+    expect(added).toHaveLength(1);
+    const ring = added[0]!.p;
+    // an der rechten Ecke (x = 3), 0,2 m breit, bis ≈ 2 · tan 0,1 unter die Aufzugskante
+    expect(Math.max(...ring.map((q) => q.x))).toBeCloseTo(3, 3);
+    expect(Math.min(...ring.map((q) => q.x))).toBeCloseTo(2.8, 2);
+    expect(Math.min(...ring.map((q) => q.y))).toBeCloseTo(-2 * Math.tan(0.1) - 0.01, 2);
+  });
+  it('Wand um +0,05 rad: sie überdeckt die Schachtwand, die entfällt; keine Verlängerung nötig', () => {
+    const v = fitLiftsToSlantedWalls(base(0.05));
+    expect(has(v, shaftBottom)).toBe(false);
+    expect(v.drawing).toHaveLength(1 + shaftWalls.length - 1);
+  });
+  it('Wand schneidet in den lichten Schacht (+0,1 rad über 2 m = 0,2 m), parallel oder ohne Kontakt: unverändert', () => {
+    for (const v of [base(0.1), base(0)]) expect(fitLiftsToSlantedWalls(v)).toBe(v);
+    const off = variant({ cores: [{ stair, landing: rect(3, 4, 6, 5.5), lift: rect(1, 1, 3, 4) }], walls: [wallAt(-0.1)], drawing: [{ s: 'core', k: 'poly', p: stair }] });
+    expect(fitLiftsToSlantedWalls(off)).toBe(off);
+  });
+  it('Kern- oder Schachtwand, die kurz vor der schrägen Wand endet, wird bis an deren Achse verlängert (keine Kerbe)', () => {
+    const side = { a: { x: 4, y: 0.3 }, b: { x: 4, y: 4 }, thicknessM: 0.1, kind: 'shaft' as const };
+    const v = fitLiftsToSlantedWalls(base(-0.1, { walls: [side], drawing: [{ s: 'wallCore', k: 'poly', p: rect(3.875, 0.3, 4.125, 4) }] }));
+    // Achse der Wand bei x = 4
+    const a = wallAt(-0.1).a, b = wallAt(-0.1).b;
+    const axisY = a.y + ((4 - a.x) / (b.x - a.x)) * (b.y - a.y);
+    const inPoly = (p: P, r: readonly P[]) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) { const pi = r[i]!, pj = r[j]!; if ((pi.y > p.y) !== (pj.y > p.y) && p.x < ((pj.x - pi.x) * (p.y - pi.y)) / (pj.y - pi.y) + pi.x) c = !c; } return c; };
+    const ext = v.drawing!.filter((d) => d.k === 'poly' && inPoly({ x: 4, y: axisY + 0.01 }, d.p));
+    expect(ext).toHaveLength(1);
+    expect(inPoly({ x: 4, y: 0.29 }, ext[0]!.p)).toBe(true);
+    expect(inPoly({ x: 3.9, y: axisY + 0.02 }, ext[0]!.p) && inPoly({ x: 4.1, y: axisY + 0.02 }, ext[0]!.p)).toBe(true);
+  });
+});
+
+describe('fitLiftsToSlantedWalls: Ecke des Treppenhauses', () => {
+  // wie oben: Aufzug 2 × 3 m, schräge Kernwand um −0,1 rad; links davon die senkrechte Treppenhauswand x = 0,5, deren Ende in der
+  // schrägen Wand liegt. Ein Stück der schrägen Wand reicht über sie hinaus bis x = −0,1 (wie bis zur Dielenwand der Nachbarwohnung).
+  const delta = -0.1;
+  const rot = (q: P): P => ({ x: 1 + (q.x - 1) * Math.cos(delta) - q.y * Math.sin(delta), y: (q.x - 1) * Math.sin(delta) + q.y * Math.cos(delta) });
+  const slant = { a: rot({ x: 0.5, y: -0.125 }), b: rot({ x: 7, y: -0.125 }), thicknessM: 0.25, kind: 'core' as const };
+  const left = { a: { x: 0.5, y: 3 }, b: { x: 0.5, y: rot({ x: 0.5, y: -0.125 }).y }, thicknessM: 0.25, kind: 'core' as const };
+  const piece = [rot({ x: -0.1, y: 0 }), rot({ x: 0.6, y: 0 }), rot({ x: 0.6, y: -0.25 }), rot({ x: -0.1, y: -0.25 })];
+  const room = [rot({ x: -0.1, y: -0.25 }), rot({ x: 0.6, y: -0.25 }), rot({ x: 0.6, y: -2 }), rot({ x: -0.1, y: -2 })];
+  const v0 = variant({
+    cores: [{ stair: rect(3, 0, 6, 4), landing: rect(3, 4, 6, 5.5), lift: rect(1, 0, 3, 3) }],
+    walls: [slant, left],
+    units: [{ index: 0, unitType: '2Zi', woflvM2: 50, persons: 2, polygon: room, rooms: [{ type: 'DIELE', label: 'Diele', areaM2: 1.23, polygon: room }], freisitze: [] }] as unknown as FloorPlanVariantDTO['units'],
+    drawing: [{ s: 'wallCore', k: 'poly', p: rect(1, 0, 1.2, 3) }, { s: 'wallCore', k: 'poly', p: rect(0.375, 0, 0.625, 3) }, { s: 'wallParty', k: 'poly', p: piece }],
+  });
+  it('die schräge Wand endet an der Außenfläche der senkrechten Wand; die Fläche dahinter geht an den Raum', () => {
+    const v = fitLiftsToSlantedWalls(v0);
+    const p = v.drawing!.find((d) => d.s === 'wallParty')!.p;
+    expect(Math.min(...p.map((q) => q.x))).toBeGreaterThan(0.36);
+    const rm = v.units[0]!.rooms[0]!;
+    expect(rm.areaM2).toBeCloseTo(1.23 + 0.475 * 0.25, 1);
+    expect(Math.max(...rm.polygon.map((q) => q.y))).toBeGreaterThan(-0.05);
   });
 });
 

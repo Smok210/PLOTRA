@@ -1,0 +1,215 @@
+/**
+ * Verwaltung (lib/admin.ts): nur für ADMIN_EMAILS.
+ *   GET   /api/admin/status                 → { admin }            (angemeldet; zeigt der App, ob die Verwaltung erscheint)
+ *   GET   /api/admin/overview               → Kennzahlen
+ *   GET   /api/admin/meta                   → Tarife, Status, Lizenzstatus (Auswahllisten)
+ *   GET   /api/admin/users?q&plan&status&sort&dir&limit&offset
+ *   GET   /api/admin/users/:id
+ *   PATCH /api/admin/users/:id              { plan?, status?, licenseStatus?, emailConfirmed?, resetCredits? }
+ *   POST  /api/admin/users/:id/credits      { pool, amount, reason }
+ *   POST  /api/admin/users/:id/signout
+ *   GET   /api/admin/projects?q&owner&deleted&sort&dir&limit&offset
+ *   GET   /api/admin/flags · PUT /api/admin/flags/:key { enabled }
+ *   GET   /api/admin/audit?limit&offset&action&target
+ *   GET   /api/admin/users.csv?… · POST /api/admin/users/:id/reset-mail · PUT /api/admin/users/:id/note { note }
+ *   GET   /api/admin/projects/:id · POST /api/admin/projects/:id/shares/:shareId/revoke
+ *   GET   /api/admin/system · GET/POST /api/admin/backups
+ *   GET/POST /api/admin/notifications · PATCH/DELETE /api/admin/notifications/:id
+ *   GET   /api/admin/agent/script-errors?limit → gesammelte Skriptfehler des Assistenten und gepflegte Hinweise (Dok. 88 Stufe 5)
+ */
+import { listScriptErrors, SCRIPT_API_VERSION, SCRIPT_HINTS } from '../lib/agent/script/scriptLog.js';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { z } from 'zod';
+import type { Ctx } from '../context.js';
+import { authOf, requireAuth } from '../lib/auth.js';
+import { PLANS } from '../lib/catalog.js';
+import { HttpError } from '../lib/errors.js';
+import {
+  adjustCredits,
+  adminSearch,
+  auditCsv,
+  csvCell,
+  isAdmin,
+  LICENSE_STATUSES,
+  listAudit,
+  listFlags,
+  listProjects,
+  listUsers,
+  overview,
+  PLAN_TYPES,
+  projectDetail,
+  restoreProject,
+  revokeSession,
+  revokeShare,
+  sendResetMail,
+  setFlag,
+  setNote,
+  signOutUser,
+  type ListQuery,
+  updateUser,
+  USER_STATUSES,
+  userDetail,
+  usersCsv,
+} from '../lib/admin.js';
+import { AUDIENCES, backupNow, createNotification, deleteNotification, LEVELS, listBackups, listNotifications, sendTestMail, systemStatus, updateNotification } from '../lib/adminSystem.js';
+import { listRenders, parseRenderQuery } from '../lib/adminRenders.js';
+import { clearServerErrors, listServerErrors } from '../lib/serverErrors.js';
+import { metricsSnapshot } from '../lib/metrics.js';
+import { listCredits, parseCreditQuery } from '../lib/adminCredits.js';
+import { exportUserData } from '../lib/adminExport.js';
+import { adminUnsubscribe, listNewsletter, newsletterCsv } from '../lib/newsletter.js';
+import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
+import { parse } from '../lib/validate.js';
+
+const listQuery = (req: Request, filters: string[]): ListQuery => {
+  const s = (k: string) => (typeof req.query[k] === 'string' ? (req.query[k] as string) : undefined);
+  return {
+    q: s('q'),
+    sort: s('sort'),
+    dir: s('dir') === 'asc' ? 'asc' : 'desc',
+    limit: Number(s('limit')) || undefined,
+    offset: Number(s('offset')) || undefined,
+    filters: Object.fromEntries(filters.map((f) => [f, s(f)])),
+  };
+};
+
+export function adminRouter(ctx: Ctx): Router {
+  const r = Router();
+  r.get('/admin/status', requireAuth(ctx), (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    res.json({ admin: isAdmin(ctx, authOf(req).user) });
+  });
+  // alles weitere unter /admin nur für Verwalter (auch /admin/learning, das learningRouter bedient)
+  r.use('/admin', requireAuth(ctx), (req: Request, res: Response, next: NextFunction) => {
+    if (!isAdmin(ctx, authOf(req).user)) throw new HttpError(403, 'Only administrators can use the administration.');
+    res.setHeader('Cache-Control', 'no-store');
+    next();
+  });
+
+  r.get('/admin/overview', (_req, res) => res.json(overview(ctx)));
+  // Lernendes API-Gedächtnis des Assistenten (Dok. 88 Stufe 5): gesammelte Skriptfehler, häufigste zuerst
+  r.get('/admin/agent/script-errors', (req, res) => res.json({ apiVersion: SCRIPT_API_VERSION, hints: SCRIPT_HINTS, errors: listScriptErrors(ctx, Number(req.query.limit ?? 100) || 100) }));
+  r.get('/admin/meta', (_req, res) =>
+    res.json({ plans: PLANS.map((p) => ({ planType: p.planType, title: p.title, credits: p.credits })), planTypes: PLAN_TYPES, statuses: USER_STATUSES, licenseStatuses: LICENSE_STATUSES }),
+  );
+
+  r.get('/admin/search', (req, res) => res.json(adminSearch(ctx, typeof req.query.q === 'string' ? req.query.q : '')));
+  r.get('/admin/users', (req, res) => res.json(listUsers(ctx, listQuery(req, ['plan', 'status']))));
+  // vor /admin/users/:id: CSV mit denselben Filtern
+  r.get('/admin/users.csv', (req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-nutzer-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(usersCsv(ctx, listQuery(req, ['plan', 'status'])));
+  });
+  r.get('/admin/users/:id/export', (req, res) => {
+    const id = String(req.params.id);
+    const daten = exportUserData(ctx, authOf(req).user, id);
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-auskunft-${id}-${new Date().toISOString().slice(0, 10)}.json"`);
+    res.json(daten);
+  });
+  r.get('/admin/users/:id', (req, res) => res.json(userDetail(ctx, String(req.params.id))));
+  r.patch('/admin/users/:id', (req, res) => {
+    const body = parse(
+      z.object({
+        plan: z.enum(PLAN_TYPES).optional(),
+        status: z.enum(USER_STATUSES).optional(),
+        licenseStatus: z.enum(LICENSE_STATUSES).optional(),
+        emailConfirmed: z.boolean().optional(),
+        resetCredits: z.boolean().optional(),
+      }),
+      req.body,
+    );
+    res.json(updateUser(ctx, authOf(req).user, String(req.params.id), body));
+  });
+  r.post('/admin/users/:id/credits', (req, res) => {
+    const body = parse(z.object({ pool: z.enum(['free', 'license']), amount: z.number().int().min(-1_000_000).max(1_000_000), reason: z.string().max(200).default('') }), req.body);
+    res.json(adjustCredits(ctx, authOf(req).user, String(req.params.id), body.pool, body.amount, body.reason));
+  });
+  r.post('/admin/users/:id/sessions/:sid/revoke', (req, res) => res.json(revokeSession(ctx, authOf(req).user, String(req.params.id), String(req.params.sid))));
+  r.post('/admin/users/:id/signout', (req, res) => res.json(signOutUser(ctx, authOf(req).user, String(req.params.id))));
+  r.post('/admin/users/:id/reset-mail', (req, res) => res.json(sendResetMail(ctx, authOf(req).user, String(req.params.id))));
+  r.put('/admin/users/:id/note', (req, res) => {
+    const body = parse(z.object({ note: z.string().max(4000) }), req.body);
+    res.json(setNote(ctx, authOf(req).user, String(req.params.id), body.note));
+  });
+
+  r.get('/admin/projects', (req, res) => res.json(listProjects(ctx, listQuery(req, ['owner', 'deleted']))));
+  r.get('/admin/projects/:id', (req, res) => res.json(projectDetail(ctx, String(req.params.id))));
+  r.post('/admin/projects/:id/restore', (req, res) => res.json(restoreProject(ctx, authOf(req).user, String(req.params.id))));
+  r.post('/admin/projects/:id/shares/:shareId/revoke', (req, res) => res.json(revokeShare(ctx, authOf(req).user, String(req.params.id), String(req.params.shareId))));
+
+  r.get('/admin/renders', (req, res) => res.json(listRenders(ctx, parseRenderQuery(req.query as Record<string, unknown>))));
+
+  r.get('/admin/requests', (req, res) => res.json(listContactRequests(ctx, typeof req.query.status === 'string' ? req.query.status : undefined)));
+  r.patch('/admin/requests/:id', (req, res) =>
+    res.json(updateContactRequest(ctx, authOf(req).user, String(req.params.id), parse(z.object({ status: z.enum(REQUEST_STATUS).optional(), note: z.string().max(2000).optional() }), req.body))),
+  );
+  r.get('/admin/newsletter', (req, res) =>
+    res.json(
+      listNewsletter(ctx, {
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        q: typeof req.query.q === 'string' ? req.query.q : undefined,
+        limit: Number(req.query.limit) || 100,
+        offset: Number(req.query.offset) || 0,
+      }),
+    ),
+  );
+  r.get('/admin/newsletter.csv', (req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-newsletter-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(newsletterCsv(ctx, authOf(req).user, csvCell));
+  });
+  r.post('/admin/newsletter/:id/unsubscribe', (req, res) => {
+    adminUnsubscribe(ctx, authOf(req).user, String(req.params.id));
+    res.json({ ok: true });
+  });
+  r.get('/admin/credits', (req, res) => res.json(listCredits(ctx, parseCreditQuery(req.query as Record<string, unknown>))));
+  r.get('/admin/metrics', (_req, res) => res.json(metricsSnapshot()));
+  r.get('/admin/errors', (req, res) => res.json(listServerErrors(ctx, Number(req.query.days ?? 7))));
+  r.delete('/admin/errors', (req, res) => res.json({ deleted: clearServerErrors(ctx, authOf(req).user) }));
+
+  r.get('/admin/system', async (_req, res) => res.json(await systemStatus(ctx)));
+  r.post('/admin/mail-test', async (req, res) => res.json(await sendTestMail(ctx, authOf(req).user)));
+  r.get('/admin/backups', (_req, res) => res.json(listBackups(ctx)));
+  r.post('/admin/backups', async (req, res) => res.json(await backupNow(ctx, authOf(req).user)));
+
+  const notification = z.object({
+    level: z.enum(LEVELS),
+    message: z.string().trim().min(1, 'Message must not be empty').max(500),
+    activeFrom: z.string().nullable().optional(),
+    activeUntil: z.string().nullable().optional(),
+    audience: z.enum(AUDIENCES).optional(),
+  });
+  r.get('/admin/notifications', (_req, res) => res.json({ notifications: listNotifications(ctx) }));
+  r.post('/admin/notifications', (req, res) => res.json({ notifications: createNotification(ctx, authOf(req).user, parse(notification, req.body)) }));
+  r.patch('/admin/notifications/:id', (req, res) =>
+    res.json({ notifications: updateNotification(ctx, authOf(req).user, String(req.params.id), parse(notification.partial(), req.body)) }),
+  );
+  r.delete('/admin/notifications/:id', (req, res) => res.json({ notifications: deleteNotification(ctx, authOf(req).user, String(req.params.id)) }));
+
+  r.get('/admin/flags', (_req, res) => res.json({ flags: listFlags(ctx) }));
+  r.put('/admin/flags/:key', (req, res) => {
+    const body = parse(z.object({ enabled: z.boolean() }), req.body);
+    res.json({ flags: setFlag(ctx, authOf(req).user, String(req.params.key), body.enabled) });
+  });
+
+  r.get('/admin/audit.csv', (req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-protokoll-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(
+      auditCsv(ctx, {
+        action: typeof req.query.action === 'string' ? req.query.action : undefined,
+        target: typeof req.query.target === 'string' ? req.query.target : undefined,
+      }),
+    );
+  });
+  r.get('/admin/audit', (req, res) =>
+    res.json({
+      rows: listAudit(ctx, Number(req.query.limit) || 100, Number(req.query.offset) || 0, {
+        action: typeof req.query.action === 'string' ? req.query.action : undefined,
+        target: typeof req.query.target === 'string' ? req.query.target : undefined,
+      }),
+    }),
+  );
+  return r;
+}

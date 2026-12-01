@@ -71,15 +71,16 @@
     left: 0;
     right: 0;
     top: 9px;
-    height: 3px;
-    background: var(--grey-300);
-    border-radius: 2px;
+    height: 4px;
+    background: var(--segment);
+    border-radius: var(--r-balken);
+    overflow: hidden;
   }
   .fill {
     position: absolute;
     top: 0;
     bottom: 0;
-    background: var(--green-500);
+    background: var(--v-500);
   }
   input {
     position: absolute;
@@ -95,21 +96,23 @@
   input::-webkit-slider-thumb {
     appearance: none;
     pointer-events: all;
+    box-sizing: border-box;
     width: 14px;
     height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--green-500);
-    box-shadow: var(--shadow-xs);
+    border: 1px solid var(--v-500);
     cursor: pointer;
+    transition: box-shadow 160ms var(--kurve);
   }
   input::-moz-range-thumb {
     pointer-events: all;
-    width: 12px;
-    height: 12px;
+    box-sizing: border-box;
+    width: 14px;
+    height: 14px;
     border-radius: 50%;
     background: var(--white);
-    border: 2px solid var(--green-500);
+    border: 1px solid var(--v-500);
     cursor: pointer;
   }
   .ticks {
@@ -117,8 +120,9 @@
     left: 0;
     right: 0;
     top: 22px;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    font: 400 11px/1.3 var(--font-family-mono);
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
   }
   .ticks span {
     position: absolute;

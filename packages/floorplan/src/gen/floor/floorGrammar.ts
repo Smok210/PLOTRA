@@ -11,7 +11,7 @@ import type { Arm, JointCell, MixTarget, PlateContext, PrecheckResult, ProfileVi
 import { toM } from '@/core';
 import { roomsOf } from './util';
 
-export interface FloorGuardCtx { arm?: Arm; joint?: JointCell; plate: PlateContext; pre: PrecheckResult; P: ProfileView; mix: MixTarget[] }
+export interface FloorGuardCtx { arm?: Arm; joint?: JointCell; plate: PlateContext; pre: PrecheckResult; P: ProfileView; mix: MixTarget[]; /** Teilung verlangt den Mittelgang (Dok. 63) */ anchoredMittelgang?: boolean }
 
 export interface FloorProduction {
   id: string;
@@ -94,7 +94,9 @@ export const FLOOR_PRODUCTIONS: readonly FloorProduction[] = [
   {
     id: 'BAY_MG',
     lhs: 'Bay',
-    guard: (ctx) => !!ctx.arm && ctx.arm.typologyCandidates.includes('Mittelgang') && gablesWindowable(ctx),
+    // Dok. 63: verlangt die Teilung den Mittelgang, auch ohne Fenster an den Giebeln (Abschnitt im langen Riegel: die Endwohnungen
+    // sind dann einseitig zur Längsfassade belichtet, die Teilung hat ihre Typen danach gewählt)
+    guard: (ctx) => !!ctx.arm && ctx.arm.typologyCandidates.includes('Mittelgang') && (gablesWindowable(ctx) || !!ctx.anchoredMittelgang),
     rhs: 'Bay → Slot(Ecke N)² · Kern ⊕ Flur · Slot(Ecke S)² ⊕ Slot(einseitig S)^m',
     refs: ['A-14', 'D-04', 'RFC-022'],
     why_de: 'Giebelspänner (RFC 022): tiefer Riegel mit Fenstern an beiden Giebeln – Kern an der Nordfassade, kurzer Flur in der Tiefenmitte, Eckwohnungen über Eck zu den Giebeln, einseitige Wohnungen nur nach Süden (keine reinen Nordwohnungen)',

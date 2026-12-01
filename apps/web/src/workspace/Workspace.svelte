@@ -1,35 +1,62 @@
 <script lang="ts">
+  import { untrack } from 'svelte';
   // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
   import { sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy } from 'svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import WorkspaceTopbar from './WorkspaceTopbar.svelte';
   import AgentPanel from './AgentPanel.svelte';
+  import { intakeFiles, readPlansFor } from '../lib/workspace/intake';
+  import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import Viewport from './Viewport.svelte';
   import BottomToolbar from './BottomToolbar.svelte';
   import ToolPrompt from './ToolPrompt.svelte';
   import ParcelBar from './ParcelBar.svelte';
   import ViewToolbar from './ViewToolbar.svelte';
+  import SceneLegend from './SceneLegend.svelte';
+  import GenSearch from './GenSearch.svelte';
+  import SceneFigures from './SceneFigures.svelte';
+  import { objectLabel } from '../lib/workspace/factory';
+  import MergePrompt from './MergePrompt.svelte';
+  import { formatNumber } from '../lib/util/math';
   import StepPanel from './StepPanel.svelte';
   import Inspector from './Inspector.svelte';
   import PlanSheet from './PlanSheet.svelte';
+  import LocationSheet from './location/LocationSheet.svelte';
+  import { siteMap, viewLabel } from '../lib/workspace/siteMap.svelte';
   import { plan } from '../lib/workspace/planState.svelte';
   import UploadModal from './dialogs/UploadModal.svelte';
   import ShareDialog from './dialogs/ShareDialog.svelte';
+  import BplanDialog from './dialogs/BplanDialog.svelte';
   import ProjectInfoDialog from './dialogs/ProjectInfoDialog.svelte';
   import EditProjectDialog from './dialogs/EditProjectDialog.svelte';
   import ExportDialog from './dialogs/ExportDialog.svelte';
   import ReportSheets from './ReportSheets.svelte';
   import CompareModal from './dialogs/CompareModal.svelte';
   import ShortcutsModal from './dialogs/ShortcutsModal.svelte';
+  import FacadeEditor from './FacadeEditor.svelte';
+  import ComplexDeleteDialog from './dialogs/ComplexDeleteDialog.svelte';
   import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import Button from '../components/ui/Button.svelte';
   import Icon from '../components/ui/Icon.svelte';
-  import { WorkspaceStore } from '../lib/workspace/store.svelte';
+  import { WorkspaceStore, type Step } from '../lib/workspace/store.svelte';
+  import { isStepKey, keyForStep, stepAfterKey, stepName } from '../lib/modes/stepBar';
   import { setWorkspace } from '../lib/workspace/context';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { adoptionBlocks } from '../lib/workspace/adoptPlan';
-  import { persisted, notify } from '../lib/stores/ui';
+  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { planEditor } from '../lib/workspace/planEditor.svelte';
+  import { planEditApiFor } from '../lib/workspace/planEditApi';
+  import { setFloorPlanBasement, setFloorPlanDetail } from '../lib/export/dxf';
+  import { basementPlan } from '../lib/workspace/basementPlan';
+  import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
+  import BasementSheet from './BasementSheet.svelte';
+  import GroundFloorSheet from './GroundFloorSheet.svelte';
+  import { hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
+  import { persisted, notify, storage } from '../lib/stores/ui';
+  import { projectStepKey, startViewFor } from '../lib/modes/startView';
   import { tooltip } from '../lib/actions/tooltip';
   import { user } from '../lib/stores/session';
   import { joinProjectRoom, leaveProjectRoom, on } from '../lib/socket';
@@ -37,13 +64,16 @@
   import { miscApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { variantName } from '../lib/workspace/variants';
+  import { markProjectOpened } from '../lib/stores/recentProjects';
   import { uid, deepClone } from '../lib/util/math';
-  import type { ContextBuildingNormalized, PlotraObject } from '../lib/types';
+  import type { BuildingObject, ContextBuildingNormalized, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
   let { params }: { params: Record<string, string> } = $props();
   const ws = new WorkspaceStore(params.projectId, params.evaluationId);
   setWorkspace(ws);
+  // Projektübersicht „Zuletzt geöffnet“ (geteilte Ansichten zählen nicht)
+  if (!ws.shareToken) markProjectOpened(params.projectId);
   const client = useQueryClient();
 
   // redesign 2026-11-09: the agent starts closed (new key, so existing layouts do not reopen it)
@@ -73,14 +103,54 @@
 
   // Grundriss → 3D und Kennzahlen (Engine adoptFloorplan): nach der Berechnung und bei jeder Variantenwahl tragen die Volumen die
   // Wohnungen (und bei der freien Suche die Kerne) des gewählten detaillierten Grundrisses – auch wenn der Dienst eine Ersatzteilung
-  // oder die freie Suche geplant hat, und unabhängig davon, ob die Karte „Detaillierte Grundrisse“ angezeigt wird
+  // oder die freie Suche geplant hat, und unabhängig davon, ob die Karte „Detaillierte Grundrisse“ angezeigt wird.
+  // Bearbeitete Abschnitte (Dok. 52 E3): es gilt der wirksame Plan (effectivePlans: gespeicherter Stand ohne Vorschau, Wohnflächen neu
+  // berechnet); der Schlüssel enthält den Bearbeitungsstand, so wird nach jedem Schritt neu übernommen
   $effect(() => {
     if (ws.readOnly) return;
     for (const o of ws.objects) {
       if (o.type !== 'building' || detailedPlans.running(o.id)) continue;
-      const todo = adoptionBlocks(o, detailedPlans.selected(o));
+      const todo = adoptionBlocks(o, effectivePlans(o));
       if (todo.length) void ws.adoptFloorplan(o, todo);
     }
+  });
+  // gespeicherte Bearbeitungen laden, auch ohne geöffnetes Plan-Blatt (3D, Kennzahlen und Export folgen dem bearbeiteten Plan)
+  $effect(() => {
+    if (ws.projectId && ws.evaluationId) void planEditor.connect(ws.projectId, ws.evaluationId, planEditApiFor(ws.shareToken), ws.readOnly || !!ws.shareToken);
+  });
+  // Landesrecht des Standorts auch ohne geöffnete Grundriss-Karte ermitteln (Prüfung bearbeiteter Pläne braucht es)
+  $effect(() => {
+    const ref = ws.referencePoint;
+    const id = ws.projectId;
+    if (id && !ws.shareToken) untrack(() => void detailedPlans.setSite(id, ref));
+  });
+  // Prüfung bearbeiteter Pläne nach dem Landesrecht des Standorts: neu prüfen, sobald es feststeht oder sich ändert
+  $effect(() => {
+    void detailedPlans.legalState;
+    untrack(() => planEditor.recheckAll());
+  });
+  // DXF-Export der Grundrisse: Räume und Wände aus dem wirksamen detaillierten Plan (lib/export/dxf.ts)
+  setFloorPlanDetail((b) => effectivePlans(b));
+  // … und die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
+  setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
+  // Dok. 96: Erdgeschoss mit Gewerbe – eigenes Blatt, sobald ein Gewerbe-Abschnitt einen Detailgrundriss hat
+  const groundSheet = $derived.by(() => {
+    const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
+    return !!b && hasGroundFloorPlan(b, effectivePlans(b));
+  });
+  onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
+  // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
+  // (properties.cellarUnits), damit Garage, Statistik und UG-Plan – auch auf dem Server – dasselbe rechnen. Ohne Eintrag in
+  // der Rückgängig-Liste; ohne Detailgrundriss bleibt die Angabe, wie sie ist.
+  $effect(() => {
+    if (ws.readOnly || ws.shareToken) return;
+    const changes: [string, number][] = [];
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
+      const n = cellarUnitsFromPlans(o, effectivePlans(o));
+      if (n !== null && n !== (o.properties as { cellarUnits?: number }).cellarUnits) changes.push([o.id, n]);
+    }
+    if (changes.length) untrack(() => changes.forEach(([id, n]) => ws.update(id, (x) => ({ ...x, properties: { ...x.properties, cellarUnits: n } }) as typeof x, { record: false })));
   });
 
   $effect(() => {
@@ -95,16 +165,76 @@
     }
   });
 
-  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step)
+  // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step) –
+  // nur wenn noch keine eigene Einfärbung gewählt ist; eine Wahl des Nutzers wird nicht überschrieben (Dok. 74 §8)
+  // Beim Verlassen der Grundrisse wieder die vorherige Ansicht, falls die Wohnungsfarben nur automatisch gesetzt waren und der
+  // Nutzer sie dort nicht geändert hat (Nutzer 01.12.2026: zurück zu Baukörper war immer die Wohnungsgrößen-Ansicht aktiv)
   let lastStep = ws.step;
+  let autoUnitColor = false;
   $effect(() => {
     const st = ws.step;
-    if (st === 'plans' && lastStep !== 'plans') ws.colorBy = 'unit';
+    untrack(() => {
+      if (st === 'plans' && lastStep !== 'plans' && ws.colorBy === 'none') {
+        ws.colorBy = 'unit';
+        autoUnitColor = true;
+      } else if (st !== 'plans' && lastStep === 'plans') {
+        if (autoUnitColor && ws.colorBy === 'unit') ws.colorBy = 'none';
+        autoUnitColor = false;
+      }
+    });
     lastStep = st;
   });
 
+  // Leiste des eingeklappten Panels: Name des Schritts im Arbeitsmodus (Städtebau: Gebiet, Bebauung), Taste 1–5 (lib/modes/stepBar.ts)
+  const workMode = $derived(ws.project?.effectiveMode);
+  const stepLabel = (s: Step) => stepName(s, workMode);
+  /** Zusatz im Chip des eingeklappten Panels, wenn der Schritt einen hat („Standort · Erreichbarkeit“); sonst nur der Schrittname */
+  const stepSubtitle = (s: Step): string | null => (s === 'location' ? viewLabel(siteMap.view) : null);
+  const chipSub = $derived(stepSubtitle(ws.step));
+
+  // Startansicht je Arbeitsmodus (Dok. 61 §5.2): einmal je Öffnen, sobald das Projekt (und sein Modus) geladen ist – nur ohne
+  // gemerkten Schritt des Projekts (lib/modes/startView.ts); danach gilt die eigene Navigation
+  let startApplied = false;
+  $effect(() => {
+    if (startApplied || ws.loading || ws.loadError || !ws.project) return;
+    startApplied = true;
+    untrack(() => {
+      const start = startViewFor(ws.project?.effectiveMode, storage.get<string | null>(projectStepKey(ws.projectId), null), !!ws.shareToken);
+      if (!start) return;
+      if (ws.step !== start.step) ws.setStep(start.step, false);
+      else storage.set(projectStepKey(ws.projectId), start.step);
+      if (!start.fromMode) return;
+      // Ansicht und Reiter des Standort-Plans ohne die gespeicherte Vorliebe zu überschreiben
+      if (start.mapView && siteMap.view !== start.mapView) {
+        siteMap.view = start.mapView;
+        siteMap.selectedPoi = null;
+      }
+      if (start.detailTab) siteMap.detailTab = start.detailTab;
+    });
+  });
+
+  // Standort-Tool (Dok. 59): Speicher öffnen, sobald das Projekt geladen ist (lädt den Analyseplan im Hintergrund, der
+  // Plan im Schritt „Standort“ ist dann meist schon fertig); beim Verlassen des Arbeitsbereichs schließen
+  $effect(() => {
+    if (ws.loading || ws.loadError || !ws.projectId) return;
+    const canEdit = !ws.readOnly && !ws.shareToken;
+    const shared = !!ws.shareToken;
+    const scenario = ws.evaluationId || null;
+    untrack(() => siteMap.open(ws.projectId, canEdit, shared, scenario, ws.shareToken));
+  });
+  // Plan beim Betreten des Schritts „Standort“ (und vor Reichweiten in 3D) erneut abfragen: der Server rechnet neu, wenn
+  // sich das Grundstück geändert hat; „noch kein Grundstück“ bleibt so nicht bis zum Neuladen der Seite stehen
+  $effect(() => {
+    const st = ws.step;
+    if (st === 'location' || (st === 'design' && siteMap.scene.on)) untrack(() => siteMap.revalidate());
+  });
+  onDestroy(() => siteMap.close());
+  onDestroy(() => projectLoad.cancel());
+
   const offs: (() => void)[] = [];
   onMount(() => {
+    // Ladebild (App.svelte) nur beim Öffnen des Projekts; Variantenwechsel und Neuladen zeigen den kleinen Kreisel
+    projectLoad.begin(ws.projectId);
     void ws.load();
     joinProjectRoom(ws.projectId);
     offs.push(
@@ -118,7 +248,15 @@
         void ws.reloadEvaluation('remote');
       }),
       on('evaluationCreated', () => client.invalidateQueries({ queryKey: qk.evaluations(ws.projectId) })),
-      on('projectUpdated', () => void ws.load(ws.evaluationId)),
+      on('projectUpdated', (p) => {
+        // Projekt oder geöffnete Variante gelöscht, Zugang entzogen: neu laden (zeigt den Fehler); sonst still das Projekt holen
+        const gone = p?.deleted || p?.removed || (Array.isArray(p?.deletedEvaluationIds) && p.deletedEvaluationIds.includes(ws.evaluationId));
+        if (gone) void ws.load(ws.evaluationId);
+        else void ws.refreshProject();
+      }),
+      on('contextBuildingsUpdated', (p) => {
+        if (p?.projectId === ws.projectId) void ws.reloadContextBuildings();
+      }),
       on('projectLayersUpdated', () => client.invalidateQueries({ queryKey: qk.layers(ws.projectId) }))
     );
     setLeaveGuard(() => {
@@ -150,9 +288,59 @@
     return !!el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable);
   }
 
+  function pickStep(step: Step) {
+    if (ws.step === step) ws.setPanelOpen(!ws.panelOpen);
+    else ws.setStep(step);
+  }
+
+  /** Tasten im Schritt „Standort“; true = behandelt oder bewusst ignoriert (nicht an die 3D-Szene weiterreichen) */
+  function locationKey(e: KeyboardEvent, mod: boolean): boolean {
+    const k = e.key;
+    if (mod && (k === 's' || k === 'S')) return false;
+    // Rückgängig/Wiederholen der Plan-Änderungen (Skizzen, Achsen, Grünzüge). Der Plan behandelt die Tasten selbst, solange
+    // sein Skizzen-Werkzeug eingehängt ist (dann kommen sie hier nicht an); in den Schichten fehlt es – dann hier.
+    if (mod && !e.defaultPrevented && (k === 'z' || k === 'Z' || k === 'y' || k === 'Y')) {
+      e.preventDefault();
+      if ((k === 'z' || k === 'Z') && !e.shiftKey) siteMap.undoEdits();
+      else siteMap.redoEdits();
+      return true;
+    }
+    if (mod) return true;
+    if (['1', '2', '3', '4', '5', '6', '?'].includes(k) && !e.altKey) return false;
+    if (k === 'Escape') {
+      // erst Werkzeug, dann Auswahl aufheben (der Plan kann dieselbe Taste schon behandelt haben: dann ist nichts mehr zu tun)
+      if (siteMap.tool !== 'select') siteMap.tool = 'select';
+      else if (siteMap.selectedShape) siteMap.selectedShape = null;
+      else if (siteMap.selectedPoi) siteMap.selectPoi(null);
+      return true;
+    }
+    if ((k === 'Delete' || k === 'Backspace') && siteMap.selectedShape && siteMap.canEdit) {
+      e.preventDefault();
+      siteMap.removeShape(siteMap.selectedShape);
+      siteMap.selectedShape = null;
+      return true;
+    }
+    return true;
+  }
+
   function onKeydown(e: KeyboardEvent) {
     if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude.
+    // Ausnahme Ziffern 1–5: nutzt der Editor sie nicht (Maßeingabe → defaultPrevented), wechseln sie den Schritt wie sonst. Erst nach
+    // dem Ende der Auslieferung entscheiden – der Editor hört ebenfalls am Fenster und kann nach uns an der Reihe sein.
+    if (plan.editing && ws.step === 'plans') {
+      if (isStepKey(e)) {
+        const key = e.key;
+        setTimeout(() => {
+          const target = stepAfterKey(workMode, key, { consumed: e.defaultPrevented });
+          if (target) pickStep(target);
+        });
+      }
+      return;
+    }
     const mod = e.metaKey || e.ctrlKey;
+    // Schritt „Standort“: das Blatt deckt die Szene ab – Kamera-, Objekt- und Rückgängig-Tasten der 3D-Szene greifen nicht
+    if (ws.step === 'location' && locationKey(e, mod)) return;
     if (viewport?.handleKey(e)) {
       e.preventDefault();
       return;
@@ -173,6 +361,8 @@
       const copy = deepClone(clipboard);
       copy.id = uid();
       copy.transformation = { ...copy.transformation, position: { ...copy.transformation.position, x: copy.transformation.position.x + 10, y: copy.transformation.position.y - 10 } };
+      // die Kopie eines Verbundteils (Dok. 69) steht für sich, sie gehört nicht zum Verbund des Originals
+      if (copy.properties && 'complexId' in copy.properties) delete (copy.properties as Record<string, unknown>).complexId;
       ws.add([copy]);
       ws.selectedId = copy.id;
     } else if (k === '?') {
@@ -188,17 +378,18 @@
       else if (sectionFocus.of(ws.selectedId) !== null) sectionFocus.clear(); // erst den Abschnitt, dann das Gebäude abwählen
       else {
         ws.selectedId = null;
+        ws.selectPartOnly();
         contextSelection = null;
         ws.contextBuildings.select(null);
         ws.contextTrees.select(null);
       }
     } else if (k === 'Enter' && ws.tool === 'select' && !mod) {
       ws.setTool(ws.lastTool);
-    } else if (['1', '2', '3', '4'].includes(k) && !mod && !e.altKey) {
-      const step = (['site', 'design', 'plans', 'review'] as const)[Number(k) - 1];
-      if (ws.step === step) ws.setPanelOpen(!ws.panelOpen);
-      else ws.setStep(step);
-    } else if (k === '5' && !mod && !e.altKey) {
+    } else if (isStepKey(e)) {
+      // Tasten je Arbeitsmodus: 1–4 = sichtbare Leiste, 5 = eingeklappter/ausgeblendeter Schritt (Entwurf: 1–5 wie bisher)
+      const target = stepAfterKey(workMode, k);
+      if (target) pickStep(target);
+    } else if (k === '6' && !mod && !e.altKey) {
       // KI-Assistent klappt wie die Schritt-Panels ein und aus
       toggleAgent();
     } else if ((k === 'b' || k === 'B') && !mod && !ws.readOnly) {
@@ -216,7 +407,8 @@
       ws.transformMode = ws.transformMode === 'rotate' ? 'none' : 'rotate';
     } else if ((k === 'Delete' || k === 'Backspace') && ws.selectedId && !ws.readOnly) {
       e.preventDefault();
-      ws.remove(ws.selectedId);
+      // Teil eines Gebäudeverbunds: Rückfrage, ob der ganze Verbund gemeint ist (ComplexDeleteDialog)
+      ws.requestRemove(ws.selectedId);
     } else if ((k === 'Delete' || k === 'Backspace') && ws.contextBuildings.selectedId !== null && !ws.readOnly) {
       e.preventDefault();
       ws.contextBuildings.remove(ws.contextBuildings.selectedId);
@@ -234,6 +426,9 @@
       ws.view.northUp();
     } else if ((k === 'h' || k === 'H') && ws.view && !mod) {
       ws.view.resetView();
+    } else if ((k === 'x' || k === 'X') && ws.view && !mod && !e.altKey) {
+      // Explosionsaxonometrie an/aus (Planimetric-Taste X)
+      ws.setExplode(!ws.explode);
     } else if (k.startsWith('Arrow') && ws.view && ws.tool === 'select') {
       e.preventDefault();
       const step = Math.PI / 18;
@@ -248,20 +443,146 @@
   const phone = $derived(width < 640);
   // Auf Telefonen ist das angedockte Panel ausgeblendet (nicht persistiert) – Öffnen erfolgt schwebend
   let phoneAgent = $state(false);
-  const docked = $derived($chatLayout.open && !$chatLayout.floating && !phone);
-  const floatingOpen = $derived(phone ? phoneAgent : $chatLayout.open && !!$chatLayout.floating);
+  // Projektbeschreibung aus der Grundstücksauswahl (Dok. 88): Assistent öffnen und die Beschreibung als erste Nachricht senden
+  const intakeKey = `plotra.intake.${params.projectId}`;
+  let intakePrompt = $state<string | null>(null);
+  /** Einstieg über die Adresse (Nutzer 28.11.2026): Assistent offen und fragt, was gebaut werden soll; erste Nachricht = Beschreibung */
+  let intakeAsk = $state(false);
+  try {
+    const raw = typeof sessionStorage !== 'undefined' ? sessionStorage.getItem(intakeKey) : null;
+    const v = raw ? (JSON.parse(raw) as { prompt?: string; ask?: boolean; at?: number }) : null;
+    const fresh = !!v && Date.now() - (v.at ?? 0) < 30 * 60_000;
+    if (fresh && v?.prompt) intakePrompt = v.prompt;
+    else if (fresh && v?.ask) intakeAsk = true;
+    else if (raw) sessionStorage.removeItem(intakeKey);
+  } catch {
+    /* kein Speicher */
+  }
+  // mit Beschreibung: im Schritt „Baukörper“ starten, Panel zu – die Szene zeigt, was der Assistent baut
+  if (intakePrompt || intakeAsk) {
+    ws.setStep('design', false);
+    // nur für diesen Einstieg zu (nicht gespeichert): Chat links, Szene groß; das Panel bleibt einen Klick entfernt
+    ws.panelOpen = false;
+  }
+  $effect(() => {
+    if (!intakePrompt && !intakeAsk) return;
+    if (typeof window !== 'undefined' && window.innerWidth < 768) phoneAgent = true;
+    else chatLayout.update((c) => (c.open && !c.floating ? c : { ...c, open: true, floating: false, width: Math.max(c.width, 360) }));
+  });
+  // nur Planunterlagen ohne Beschreibung (Dok. 88 §14): nach dem Laden den Steckbrief öffnen und lesen lassen – ohne Chat
+  let intakePlans: File[] = intakePrompt ? [] : intakeFiles.take(params.projectId);
+  $effect(() => {
+    if (!intakePlans.length || ws.loading || ws.loadError) return;
+    const files = intakePlans;
+    intakePlans = [];
+    void readPlansFor(params.projectId, files);
+  });
+  // Alternative als eigene Variante (Generator-Rangliste): nach dem Laden der Kopie dort erzeugen
+  let pickTaken = false;
+  $effect(() => {
+    if (pickTaken || ws.loading || ws.loadError) return;
+    pickTaken = true;
+    untrack(() => void ws.takePendingPick());
+  });
+  // „Assistent fragen“ / „Beheben lassen“ (Dok. 88 §14): Chatfenster öffnen; die Anfrage übernimmt der Chat selbst
+  $effect(() => {
+    if (!agentAsk.request || ws.readOnly) return;
+    if (phone) phoneAgent = true;
+    else chatLayout.update((c) => (c.open ? c : { ...c, open: true }));
+  });
+  function consumeIntake() {
+    intakePrompt = null;
+    intakeAsk = false;
+    try {
+      sessionStorage.removeItem(intakeKey);
+    } catch {
+      /* kein Speicher */
+    }
+  }
+  const openCompare = (ids: string[]) => {
+    compareIds = ids;
+    compareOpen = true;
+  };
+  // Dok. 74 Stufe 2: am Desktop immer angedockt (kein Abdocken, kein Seitenwechsel mehr); schwebend nur auf dem Telefon
+  const docked = $derived($chatLayout.open && !phone);
+  const floatingOpen = $derived(phone && phoneAgent);
+
+  // Statuszeile unter der Szene (Lovable-Entwurf `.project-status`): Koordinaten in Mono, Auswahl, Variante und Modus
+  const coords = $derived.by(() => {
+    const [lon, lat] = ws.referencePoint;
+    if (!lon && !lat) return '';
+    return t('{lat}° N · {lon}° E', { lat: formatNumber(lat, 3), lon: formatNumber(lon, 3) });
+  });
+  /** Grundrissblatt deckt die Szene ganz ab: Szenen-Werkzeuge ausblenden */
+  const planSheetOpen = $derived(ws.step === 'plans' && !!plan.sheet);
+  const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
+
+  /**
+   * KI-Knopf: mittig in der freien Szene, aber nie über der Werkzeugleiste unten links oder der Ansichtsleiste unten rechts.
+   * Reicht der Platz dazwischen nicht (Panel rechts offen, schmales Fenster), zeigt er nur das Symbol.
+   */
+  function clearOfDock(node: HTMLElement) {
+    const main = node.parentElement!;
+    const place = () => {
+      if (node.classList.contains('phone')) {
+        node.style.left = '';
+        return;
+      }
+      const mr = main.getBoundingClientRect();
+      const dr = main.querySelector<HTMLElement>('.dock')?.getBoundingClientRect();
+      const vr = main.querySelector<HTMLElement>('.view-toolbar')?.getBoundingClientRect();
+      const lo = (dr && dr.width ? dr.right - mr.left : 0) + 12;
+      const hi = (vr && vr.width ? vr.left - mr.left : mr.width) - 12;
+      const cs = getComputedStyle(node);
+      const wl = parseFloat(cs.getPropertyValue('--ws-left')) || 0;
+      const wr = parseFloat(cs.getPropertyValue('--ws-right')) || 0;
+      node.classList.remove('compact');
+      let w = node.offsetWidth;
+      if (w > hi - lo) {
+        node.classList.add('compact');
+        w = node.offsetWidth;
+      }
+      const centre = (wl + mr.width - wr) / 2;
+      node.style.left = `${Math.max(lo, Math.min(hi - w, centre - w / 2))}px`;
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Leisten gleiten beim Öffnen der Panels: nach der Bewegung noch einmal setzen
+    const later = () => {
+      place();
+      clearTimeout(timer);
+      timer = setTimeout(place, 320);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(main);
+    for (const sel of ['.dock', '.view-toolbar']) {
+      const el = main.querySelector(sel);
+      if (el) ro.observe(el);
+    }
+    const mo = new MutationObserver(later);
+    mo.observe(main, { attributes: true, attributeFilter: ['class', 'style'] });
+    later();
+    return {
+      destroy: () => {
+        ro.disconnect();
+        mo.disconnect();
+        clearTimeout(timer);
+      }
+    };
+  }
 </script>
 
 <svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
 
 <div class="scene-page">
-  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} />
+  <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
   {#if narrow && !phone}
     <div class="desktop-hint" role="status">{t('Use PLOTRA on desktop to generate more scenarios')}</div>
   {/if}
 
-  {#if ws.loading}
-    <div class="center"><Spinner size={32} label={t('Loading scenario')} /><p class="muted">{t('Setting up your project')}</p></div>
+  {#if ws.loading && projectLoad.open}
+    <div class="center"></div>
+  {:else if ws.loading}
+    <div class="center laden"><PageLoader fixed={false} label={t('Loading scenario')} /></div>
   {:else if ws.loadError}
     <div class="center">
       <p>{tServer(ws.loadError)}</p>
@@ -277,28 +598,47 @@
           onMinimize={() => chatLayout.update((c) => ({ ...c, open: false }))}
           onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
           onFloat={() => chatLayout.update((c) => ({ ...c, floating: true }))}
+          initialPrompt={intakePrompt}
+          {intakeAsk}
+          onInitialConsumed={consumeIntake}
+          onCompare={openCompare}
         />
       {/if}
-      <main class="viewport" aria-label={t('Scenario viewport')}>
+      <main class="viewport" class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
           <StepPanel
             {contextBuildings}
             onClose={() => ws.setPanelOpen(false)}
-            onCompare={(ids) => {
-              compareIds = ids;
-              compareOpen = true;
-            }}
             onExport={() => (exportOpen = true)}
-            onLayouts={() => (reportOpen = true)}
-            onShare={() => (shareOpen = true)}
+            onReport={() => (reportOpen = true)}
           />
         {/if}
-        {#if ws.step === 'plans' && plan.sheet}
-          <PlanSheet />
+        {#if ws.step !== 'location'}
+          <!-- Kopfzeile der Szene: eingeklapptes Panel. Kein Pfad „Variante / Schritt“ mehr – beides steht schon in der Kopfzeile (Nutzer 30.11.) -->
+          <div class="scene-top">
+            {#if !ws.panelOpen}
+              <button class="scene-btn wide" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'bottom' }} onclick={() => ws.setPanelOpen(true)}>
+                <Icon name="panel" size={16} /><span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
+              </button>
+            {/if}
+          </div>
+        {:else if !ws.panelOpen}
+          <button class="panel-reopen hk-float" aria-expanded="false" use:tooltip={{ text: t('Show panel'), shortcut: keyForStep(workMode, ws.step), placement: 'right' }} onclick={() => ws.setPanelOpen(true)}>
+            <span>{stepLabel(ws.step)}{#if chipSub}<span class="reopen-sub"> · {chipSub}</span>{/if}</span>
+            <Icon name="chevron-right" size={16} />
+          </button>
         {/if}
-        {#if width >= 768}
+        {#if ws.step === 'plans' && plan.sheet}
+          <!-- Untergeschosse (negative Geschossnummern): eigenes, vereinfachtes Blatt ohne Editor -->
+          {#if plan.floor < 0}<BasementSheet />{:else if plan.floor === 0 && groundSheet}<GroundFloorSheet />{:else}<PlanSheet />{/if}
+        {/if}
+        {#if ws.step === 'location'}
+          <LocationSheet />
+        {/if}
+        <!-- Schritt „Standort“: kein Inspektor, keine Szenen-Werkzeuge – das Blatt deckt die Szene ab -->
+        {#if width >= 768 && ws.step !== 'location'}
           <Inspector
             {contextSelection}
             onClear={() => {
@@ -311,12 +651,24 @@
           />
         {/if}
 
-        {#if !ws.readOnly}
+        {#if !ws.readOnly && ws.step !== 'location'}
           <ToolPrompt />
           <ParcelBar />
-          <BottomToolbar />
+          <!-- Grundrissblatt offen: es füllt die Fläche, die Szenen-Werkzeuge gelten dort nicht (Nutzer 30.11.) -->
+          {#if !planSheetOpen}<BottomToolbar />{/if}
         {/if}
-        <ViewToolbar onShortcuts={() => (shortcutsOpen = true)} />
+        {#if ws.facadeEditorOpen && ws.step !== 'location'}
+          <FacadeEditor />
+        {/if}
+        {#if ws.step !== 'location'}
+          <!-- in „Auswerten“ stehen dieselben Kennzahlen im Panel: dort keine zweite Box in der Szene (Nutzer 30.11.) -->
+          {#if !(ws.step === 'review' && ws.panelOpen)}<SceneFigures shifted={!ws.panelOpen} />{/if}
+          <GenSearch />
+          {#if !planSheetOpen}
+            <ViewToolbar />
+            <SceneLegend />
+          {/if}
+        {/if}
 
         {#if floatingOpen}
           <AgentPanel
@@ -327,18 +679,34 @@
             onMinimize={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, open: false })))}
             onResize={(w) => chatLayout.update((c) => ({ ...c, width: w }))}
             onFloat={() => (phone ? (phoneAgent = false) : chatLayout.update((c) => ({ ...c, floating: false })))}
+            initialPrompt={intakePrompt}
+            {intakeAsk}
+            onInitialConsumed={consumeIntake}
+            onCompare={openCompare}
           />
         {/if}
-        {#if !docked && !floatingOpen}
-          <button class="agent-fab hk-float" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: `${t('Ask, explain, change the scenario')} · 5`, placement: 'top' }} onclick={toggleAgent}>
-            <Icon name="funke" size={20} />
+        <!-- KI-Assistent (Nutzer 27.11.2026: Kernfunktion, soll sich abheben): eigener Akzent-Knopf unten mittig in der Szene, in allen
+             Schritten; verschwindet, solange der Assistent offen ist -->
+        {#if !floatingOpen && !docked && !ws.readOnly}
+          <button class="agent-fab" use:clearOfDock class:phone class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
+            <span class="agent-spark"><Icon name="plotra" size={18} /></span>
+            {#if !phone}<span class="fab-label">{t('AI assistant')}</span><kbd>6</kbd>{/if}
           </button>
         {/if}
+        {#if ws.mergeAsk && !ws.computing}<MergePrompt />{/if}
         {#if ws.computing === 'generate'}
           <div class="computing" role="status"><Spinner size={20} /> {t('Generating buildings…')}</div>
+        {:else if Object.keys(ws.garagePending).length}
+          <div class="computing" role="status"><Spinner size={20} /> {t('Planning the underground garage…')}</div>
         {/if}
       </main>
     </div>
+    <!-- Statusleiste nur mit der Auswahl; Koordinaten nur beim Messen, die Variante steht schon in der Kopfzeile (Nutzer 30.11.) -->
+    <footer class="status-line" aria-label={t('Status')}>
+      <span class="mono">{ws.tool === 'measure' ? coords : ''}</span>
+      <span>{ws.tool === 'measure' ? t('Measure') : selectionText}</span>
+      <span></span>
+    </footer>
   {/if}
 </div>
 
@@ -355,6 +723,8 @@
 <ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
 <ShortcutsModal bind:open={shortcutsOpen} />
+<ComplexDeleteDialog />
+<BplanDialog />
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}
 
 <style>
@@ -366,9 +736,9 @@
     overflow: hidden;
   }
   .desktop-hint {
-    background: var(--grey-600);
-    color: var(--white);
-    font-size: var(--fs-xs);
+    background: var(--g-900);
+    color: var(--g-text);
+    font-size: 12px;
     text-align: center;
     padding: 0.35rem 1rem;
   }
@@ -382,59 +752,229 @@
     padding: 16px;
     text-align: center;
   }
+  /* Wechsel der Variante: das Ladebild füllt den Bereich unter der Kopfleiste */
+  .center.laden {
+    align-items: stretch;
+    padding: 0;
+  }
+  /* Lovable-Editor-Rahmen (25.11.2026 abends): Chat-Spalte links auf dem Seitengrund, die Szene rechts daneben als
+     gerundete Karte mit kleinem Abstand zum Fensterrand */
   .body {
     flex: 1;
     display: flex;
+    gap: 0;
     min-height: 0;
     position: relative;
   }
   .body.dock-right {
     flex-direction: row-reverse;
   }
+  /* --ws-left: Breite, die das angedockte Schritt-Panel links belegt. Die Schwebeelemente (Assistent, Legende,
+     Werkzeugleisten, Hinweise) lesen sie, damit sie auf der freien Arbeitsfläche liegen. */
   .viewport {
+    --ws-left: 0px;
     position: relative;
     flex: 1;
     min-width: 0;
     overflow: hidden;
+    background: var(--paper);
+    isolation: isolate;
   }
+  @media (max-width: 640px) {
+    .body {
+      padding: 0;
+    }
+    .viewport {
+      border: 0;
+      border-radius: 0;
+    }
+  }
+  .viewport.panel-open {
+    --ws-left: var(--ws-panel-w);
+  }
+  /* Inspector rechts als eigene Spalte: die Ansichtsleiste rückt daneben */
+  .viewport.insp-open {
+    --ws-right: 272px;
+  }
+  @media (max-width: 640px) {
+    .viewport.panel-open {
+      --ws-left: 0px;
+    }
+  }
+  /* 44-px-Leiste wie das App-Fenster der Website, Arbeitsfläche #F5F5F5 */
   .scene-page {
-    --topbar-height: 56px;
-    background: var(--ui-app);
+    --topbar-height: 48px;
+    background: var(--flaeche);
   }
+  .scene-top {
+    position: absolute;
+    top: 12px;
+    left: calc(var(--ws-left) + 14px);
+    z-index: 21;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 11px;
+    color: var(--ink-60);
+    pointer-events: none;
+  }
+  .scene-top > * { pointer-events: auto; }
+  .scene-btn {
+    height: 30px;
+    min-width: 30px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    padding: 0 7px;
+    background: var(--white);
+    border: 1px solid var(--fog);
+    border-radius: var(--r-knopf);
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 500;
+    transition: background-color 160ms var(--kurve);
+  }
+  .scene-btn:hover { background: var(--frost); }
+  .scene-btn.wide { padding: 0 10px 0 8px; }
+  .panel-reopen {
+    position: absolute;
+    top: var(--ws-gap);
+    left: var(--ws-gap);
+    z-index: 20;
+    height: 32px;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 8px 0 12px;
+    border-radius: var(--r-knopf);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--tinte);
+    transition: background-color 160ms var(--kurve);
+  }
+  .panel-reopen:hover {
+    background: var(--hover);
+  }
+  /* Zusatz des Schritts (z. B. gewählte Ansicht im Standort): leiser als der Schrittname */
+  .reopen-sub {
+    font-weight: 500;
+    color: var(--tinte-2);
+  }
+  .panel-reopen :global(svg) {
+    color: var(--tinte-2);
+  }
+  /* KI-Assistent (Nutzer 27.11.2026: hell und ruhig; Marke „Farbfeld“ 01.12.): weiße Leiste wie die übrigen Schwebeleisten,
+     nur Haarlinie, kein Schatten; abgehoben über das Symbol auf hellem Salbei-Blau statt Orange */
   .agent-fab {
     position: absolute;
-    left: var(--ws-gap);
-    bottom: var(--ws-gap);
+    /* Lage setzt clearOfDock; vorher (ohne Messung) mittig */
+    left: calc(50% + var(--ws-left, 0px) / 2 - var(--ws-right, 0px) / 2 - 75px);
+    bottom: 16px;
     z-index: 30;
-    width: 48px;
-    height: 48px;
-    display: grid;
-    place-items: center;
-    border-radius: 50%;
-    color: var(--ui-accent-strong);
-    transition: transform var(--ui-fast) var(--ui-ease), background var(--ui-fast);
+    height: 40px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 0 10px 0 6px;
+    border-radius: var(--ui-r);
+    border: 0;
+    color: var(--graphite-100);
+    font-size: var(--ui-fs-2);
+    font-weight: 600;
+    font-family: inherit;
+    background: var(--white);
+    box-shadow: var(--ui-float-shadow);
+    cursor: pointer;
+    transition:
+      box-shadow 180ms var(--kurve),
+      transform 180ms var(--kurve);
   }
   .agent-fab:hover {
-    background: var(--ui-accent-soft);
+    transform: translateY(-1px);
+    box-shadow: 0 0 0 1px var(--fog-100);
+  }
+  .agent-fab:focus-visible {
+    outline: 2px solid var(--graphite-100);
+    outline-offset: 2px;
+  }
+  .agent-spark {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--ui-r);
+    background: color-mix(in srgb, var(--site-select) 12%, var(--sage-100));
+    color: var(--site-select);
+  }
+  .agent-fab kbd {
+    font: 10px var(--font-family-mono);
+    padding: 1px 5px;
+    border-radius: var(--ui-r-sm);
+    background: var(--fog);
+    color: var(--ink-60);
+  }
+  .agent-fab:global(.compact) {
+    padding: 0 6px;
+  }
+  .agent-fab:global(.compact) .fab-label,
+  .agent-fab:global(.compact) kbd {
+    display: none;
+  }
+  .agent-fab.phone {
+    padding: 0 6px;
+    left: auto;
+    right: 16px;
   }
 
+  /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Linie, Mono-Kleintext */
+  .status-line {
+    flex: none;
+    height: 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 0 15px;
+    background: var(--white);
+    border-top: 1px solid var(--fog);
+    color: var(--ink-60);
+    font: 10px var(--font-family-mono);
+    white-space: nowrap;
+  }
+  .status-line > span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  .status-line .mono {
+    font-family: var(--font-family-mono);
+    font-size: 10px;
+  }
+  @media (max-width: 640px) {
+    .status-line {
+      display: none;
+    }
+  }
   .computing {
     position: absolute;
-    top: 1rem;
-    left: 50%;
+    top: var(--ws-gap);
+    left: calc(50% + var(--ws-left) / 2);
     transform: translateX(-50%);
     z-index: 30;
     background: var(--white);
-    padding: 0.5rem 1rem;
-    border-radius: 999px;
-    box-shadow: var(--shadow-md);
+    padding: 8px 14px;
+    border: 1px solid var(--fog);
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: center;
-    font-size: var(--fs-xs);
+    font-size: 13px;
+    color: var(--tinte);
   }
+  /* schmal: über der unteren Werkzeugleiste. Im Schritt „Standort“ gibt es keine – der Knopf bleibt unten in der Ecke, wo
+     das Blatt ihm Platz lässt (LocationSheet: --loc-safe-bottom-left) */
   @media (max-width: 640px) {
-    .agent-fab {
+    .agent-fab:not(.on-sheet) {
       bottom: 4.5rem;
     }
   }

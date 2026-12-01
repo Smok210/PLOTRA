@@ -16,13 +16,15 @@ export interface Lod2PartData {
 export interface RawContextBuilding {
   mapboxBuildingId: number;
   parts: { footprints: number[][][][]; height: number; lod2?: Lod2PartData }[];
-  /** 'lod2' = official GeoSN LoD2 model (roof shapes) */
+  /** 'lod2' = official LoD2 model of the state (roof shapes), 'osm', 'overture'; absent = Mapbox */
   source?: string;
+  /** state whose LoD2 model the building comes from (absent on older Saxony imports) */
+  state?: string;
   gmlId?: string;
   heightDelta: number;
   elevation: number;
   hidden?: boolean;
-  /** storeys above ground from the cadastre (LoD2 Saxony); null/absent = not recorded → not shown */
+  /** storeys above ground from the cadastre (LoD2, not recorded in every state); null/absent = not recorded → not shown */
   storeysAboveGround?: number | null;
 }
 
@@ -74,6 +76,8 @@ export class ContextBuildingsStore {
   heightPreview = $state<{ id: number; height: number } | null>(null);
   /** hidden building temporarily shown while hovering its row in the list (`previewHidden`) */
   hiddenPreviewId = $state<number | null>(null);
+  /** licence notes of the official LoD2 models in use (from GET /project/:id/context) */
+  attribution = $state<string[]>([]);
 
   private editRevision = 0;
   private persistedRevision = 0;
@@ -145,6 +149,23 @@ export class ContextBuildingsStore {
       undo: () => this.applyPatch(id, { hidden: before })
     });
     if (hidden && this.selectedId === id) this.selectedId = null;
+  }
+
+  /** mehrere Gebäude in einem Schritt aus- oder einblenden (Bestand auf dem Grundstück abreißen), ein Rückgängig-Schritt */
+  setHiddenMany(ids: number[], hidden: boolean) {
+    if (this.readOnly) return;
+    const change = ids.filter((id) => {
+      const b = this.getById(id);
+      return b && !!b.hidden !== hidden;
+    });
+    if (!change.length) return;
+    const set = new Set(change);
+    const apply = (v: boolean) => {
+      this.entities = this.entities.map((b) => (set.has(b.mapboxBuildingId) ? { ...b, hidden: v } : b));
+      this.triggerSave();
+    };
+    this.exec({ title: hidden ? t('Demolish existing buildings') : t('Show existing buildings again'), redo: () => apply(hidden), undo: () => apply(!hidden) });
+    if (hidden && this.selectedId !== null && set.has(this.selectedId)) this.selectedId = null;
   }
 
   /**
@@ -293,7 +314,7 @@ export class ContextBuildingsStore {
     const rev = this.editRevision;
     this.saveInFlight = true;
     try {
-      const buildings = this.entities.map((b) => ({ mapboxBuildingId: b.mapboxBuildingId, parts: b.parts, elevation: b.elevation, heightDelta: b.heightDelta ?? 0, hidden: b.hidden, ...(b.source ? { source: b.source, gmlId: b.gmlId } : {}), ...(b.storeysAboveGround !== undefined ? { storeysAboveGround: b.storeysAboveGround } : {}) }));
+      const buildings = this.entities.map((b) => ({ mapboxBuildingId: b.mapboxBuildingId, parts: b.parts, elevation: b.elevation, heightDelta: b.heightDelta ?? 0, hidden: b.hidden, ...(b.source ? { source: b.source, gmlId: b.gmlId } : {}), ...(b.storeysAboveGround !== undefined ? { storeysAboveGround: b.storeysAboveGround } : {}), ...((b as { partsRev?: number }).partsRev !== undefined ? { partsRev: (b as { partsRev?: number }).partsRev } : {}) }));
       await projectApi.updateContextBuildings(this.projectId, { buildings });
       this.persistedRevision = rev;
       this.saveFailing = false;

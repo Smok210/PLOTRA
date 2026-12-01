@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   import LanguageSelect from '../../lib/i18n/LanguageSelect.svelte';
   import type { Snippet } from 'svelte';
   import Wordmark from '../../components/ui/Wordmark.svelte';
@@ -11,14 +12,21 @@
     footer?: Snippet;
   }
   let { title, subtitle, step, children, footer }: Props = $props();
+  // Bühne (Redesign 25.11.2026, überarbeitet 26.11.): das Zeichen hell auf seinem Konstruktionsraster, Maßstriche Sunrise
+  // Konstruktion des Zeichens „Farbfeld“ (vier Baufeld-Ecken, Achskreuz): Außenkanten 0/40, Schlitz 18,4–21,6
+  const TICKS = [0, 18.4, 21.6, 40];
+  const ECKE = 'M17.2 14.8V1L20.4 11.6L31 14.8Z';
 </script>
 
 <div class="welcome">
   <main class="content">
     <div class="top"><Wordmark href="/login" /><LanguageSelect compact /></div>
     {#if step}
+      <!-- Fortschritt als Balken: erledigt/aktuell Graphit, offen Frost -->
       <div class="steps" role="progressbar" aria-valuemin="1" aria-valuemax={step.total} aria-valuenow={step.index} aria-label={t('Sign-up progress')}>
-        <span style:width="{(step.index / step.total) * 100}%"></span>
+        {#each Array.from({ length: step.total }) as _, i (i)}
+          <span class="stufe" class:voll={i < step.index}></span>
+        {/each}
       </div>
     {/if}
     <div class="inner">
@@ -28,13 +36,42 @@
     </div>
     <div class="legal">
       {#if footer}{@render footer()}{:else}
-        <a href="/terms-and-conditions">{t('Terms & conditions')}</a> | <a href="/privacy-policy">{t('Privacy policy')}</a>
+        <a href="/terms-and-conditions">{t('Terms & conditions')}</a><a href="/privacy-policy">{t('Privacy policy')}</a>
       {/if}
     </div>
   </main>
-  <aside class="video-panel" aria-hidden="true">
-    <!-- PLOTRA: Lageplan eines fiktiven Grundstücks, erzeugt mit plotra_website/mockups/_gen/plan.py -->
-    <img src="/anmeldung.svg" alt="" />
+  <!-- Redesign 25.11.2026, Marke „Farbfeld“ 01.12.2026: dunkles Farbfeld, darauf das Zeichen (vier Baufeld-Ecken) auf seinem
+       Konstruktionsraster mit Achskreuz und der Leitsatz -->
+  <aside class="buehne" aria-hidden="true">
+    <svg class="konstruktion" viewBox="-14 -24 94 76">
+      <!-- feines Raster im Maß des Zeichens (4 Einheiten, Kanten 0/20/40 liegen auf Linien), über die ganze Bühne gezogen (Nutzer 01.12.) -->
+      <defs>
+        <pattern id="auth-raster" x="0" y="0" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M4 0H0V4" fill="none" stroke={PAL.frost10} stroke-opacity=".09" stroke-width=".15" /></pattern>
+        <!-- zum Rand hin schwächer: voll um das Zeichen (Achskreuz bei 20/20), weich auslaufend -->
+        <radialGradient id="auth-raster-blende" cx="20" cy="20" r="95" gradientUnits="userSpaceOnUse">
+          <stop offset="0" stop-color="#fff" /><stop offset=".3" stop-color="#fff" stop-opacity=".85" /><stop offset=".7" stop-color="#fff" stop-opacity=".25" /><stop offset="1" stop-color="#fff" stop-opacity="0" />
+        </radialGradient>
+        <mask id="auth-raster-maske" maskUnits="userSpaceOnUse" x="-400" y="-400" width="800" height="800"><rect x="-400" y="-400" width="800" height="800" fill="url(#auth-raster-blende)" /></mask>
+      </defs>
+      <rect x="-400" y="-400" width="800" height="800" fill="url(#auth-raster)" mask="url(#auth-raster-maske)" />
+      <!-- Maßstriche und Maßzahlen leise in Salbei, Zeichen hell -->
+      {#each TICKS as k (k)}
+        <g class="mass-linie">
+          <line x1={k} y1="-10" x2={k} y2="50" /><line x1="-12" y1={k} x2="52" y2={k} />
+        </g>
+      {/each}
+      <text x="0" y="-12" class="mass" text-anchor="middle">0</text>
+      <text x="20" y="-12" class="mass" text-anchor="middle">3,2</text>
+      <text x="40" y="-12" class="mass" text-anchor="middle">40</text>
+      <g class="mass-linie hilfs">
+        <line x1="20" y1="-10" x2="20" y2="50" /><line x1="-12" y1="20" x2="52" y2="20" /><line x1="-8" y1="-8" x2="48" y2="48" /><line x1="48" y1="-8" x2="-8" y2="48" />
+      </g>
+      <g class="zeichen" transform="scale(1.3333) translate(-1 -1)">
+        {#each [0, 90, 180, 270] as w (w)}<path d={ECKE} transform={w ? `rotate(${w} 16 16)` : undefined} />{/each}
+      </g>
+      <text x="46" y="21" class="mass">90°</text>
+    </svg>
+    <p class="leitsatz">{t('See what a plot can do.')}</p>
   </aside>
 </div>
 
@@ -45,86 +82,217 @@
     justify-content: space-between;
     gap: 12px;
   }
+  /* Papierhälfte bündig an der Graphit-Bühne: keine Karte auf Hintergrund */
   .welcome {
     min-height: 100vh;
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    gap: 1rem;
-    padding: 1rem;
+    background-color: var(--ink);
   }
   .content {
+    background: var(--paper);
     display: flex;
     flex-direction: column;
-    padding: 1rem 1.5rem;
+    padding: 24px clamp(24px, 3vw, 40px);
     min-width: 0;
   }
   .steps {
-    height: 4px;
-    background: var(--grey-200);
-    border-radius: 2px;
-    margin-top: 1.25rem;
-    overflow: hidden;
+    display: flex;
+    gap: 2px;
+    width: 100%;
+    max-width: 340px;
+    margin: 0 auto;
+    padding-top: 12vh;
   }
-  .steps span {
-    display: block;
-    height: 100%;
-    background: var(--green-500);
-    transition: width 0.3s;
+  .stufe {
+    flex: 1;
+    height: 4px;
+    border-radius: var(--r-balken);
+    background: var(--segment);
+    transition: background-color 240ms var(--kurve);
+  }
+  .stufe.voll {
+    background: var(--zustand); /* Fortschritt: Petrol (Zustand) */
   }
   .inner {
     flex: 1;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    max-width: 24rem;
+    max-width: 340px;
     width: 100%;
     margin: 0 auto;
-    text-align: center;
-    padding: 2rem 0;
+    padding: 64px 0;
+  }
+  .steps + .inner {
+    justify-content: flex-start;
+    padding-top: 28px;
   }
   h2 {
-    font-size: var(--fs-xl);
-    color: var(--grey-600);
+    font-size: 28px;
+    font-weight: 500;
+    line-height: 1.1;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    text-wrap: balance;
   }
   .sub {
-    color: var(--grey-400);
-    margin-top: 0.75rem;
+    color: var(--tinte-2);
+    margin-top: 10px;
+    font-size: 15px;
     white-space: pre-line;
+    line-height: 1.5;
   }
   .body {
-    margin-top: 1.75rem;
+    margin-top: 32px;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
-    text-align: left;
+    gap: 12px;
   }
+  /* Anmeldeseiten: Knöpfe und Felder 44 px wie die Panelknöpfe der Website */
+  .body :global(.btn.medium),
+  .body :global(.control),
+  .body :global(.trigger.medium) {
+    min-height: 44px;
+  }
+  /* Links: Graphit ohne Unterstreichung, Unterstreichung erst bei Hover */
+  .body :global(a),
+  .body :global(button.link) {
+    color: var(--ink);
+    font-weight: 500;
+    text-decoration: none;
+    text-underline-offset: 3px;
+  }
+  .body :global(a:hover),
+  .body :global(button.link:hover) {
+    text-decoration: underline;
+  }
+  /* Fußzeile an derselben linken Kante wie das Formular (eine Achse) */
   .legal {
-    text-align: center;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    display: flex;
+    justify-content: flex-start;
+    max-width: 340px;
+    width: 100%;
+    margin: 0 auto;
+    gap: 4px 20px;
+    flex-wrap: wrap;
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .legal a {
-    color: var(--grey-400);
+    color: var(--tinte-2);
+    text-decoration: none;
+    text-underline-offset: 3px;
+    transition: color 160ms var(--kurve);
   }
-  .video-panel {
-    border-radius: var(--radius-xl);
+  .legal a:hover {
+    color: var(--tinte);
+    text-decoration: underline;
+  }
+  /*
+   * Bühne (Nutzer 26.11.2026, Referenz Morrow-Mappe; Marke „Farbfeld“ 01.12.2026): in beiden Farbmodi ein dunkles Farbfeld
+   * mit Körnung – Salbei oben links, Blau unten rechts (`--glow`, ui.css) wie die Farbfelder der Website, kein Orange mehr;
+   * Zeichen hell, Maßstriche Salbei. Feste Werte, damit der dunkle Modus die Bühne nicht umkehrt.
+   */
+  .buehne {
+    --buehne: #16191a;
+    /* fest, nicht vom Farbmodus umgekehrt (Nutzer 26.11.): Zeichen Fog 75, Leitsatz Frost 10 */
+    --buehne-zeichen: #bfcdc9;
+    --buehne-schrift: #f9fbfb;
+    background-color: var(--buehne);
+    background-image: var(--glow);
+    position: relative;
+    isolation: isolate;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    gap: 24px;
+    padding: 56px;
     overflow: hidden;
-    background: var(--white);
-    border: 1px solid var(--grey-200);
-    min-height: calc(100vh - 2rem);
   }
-  .video-panel img {
-    width: 100%;
-    height: 100%;
-    max-width: none;
-    display: block;
-    object-fit: cover;
+  /* Körnung wie Karton: feines Rauschen über Fläche und Glühen */
+  .buehne::after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: 1;
+    pointer-events: none;
+    background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='k'><feTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23k)'/></svg>");
+    background-size: 240px 240px;
+    mix-blend-mode: overlay;
+    opacity: 0.45;
+  }
+  .buehne ::selection {
+    background: var(--slate);
+    color: var(--white);
+  }
+  /* Zeichen links bündig mit dem Leitsatz (Zeichen beginnt 14/94 der Breite im Bild) */
+  .konstruktion {
+    --w: min(70%, 560px);
+    overflow: visible;
+    position: absolute;
+    z-index: 0;
+    top: 9%;
+    left: calc(56px - var(--w) * 0.149);
+    width: var(--w);
+    height: auto;
+    animation: konstruktion-in 700ms var(--kurve) both;
+  }
+  .konstruktion .zeichen {
+    fill: var(--buehne-zeichen);
+  }
+  /* Maßstriche zart (Nutzer 26.11.: deutlich blasser und dünner) */
+  .konstruktion .mass-linie {
+    stroke: var(--buehne-zeichen);
+    stroke-width: 0.1;
+    stroke-opacity: 0.3;
+  }
+  .konstruktion .mass-linie.hilfs {
+    stroke-dasharray: 1 1;
+    stroke-opacity: 0.2;
+  }
+  .konstruktion .mass {
+    fill: var(--buehne-zeichen);
+    fill-opacity: 0.5;
+    font: 2.4px var(--font-family-mono);
+  }
+  @keyframes konstruktion-in {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  .leitsatz {
+    margin: 0;
+    max-width: 12em;
+    color: var(--buehne-schrift);
+    position: relative;
+    z-index: 2;
+    font-size: 44px;
+    line-height: 1.02;
+    font-weight: 500;
+    letter-spacing: -0.04em;
+    text-wrap: balance;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stufe,
+    .legal a {
+      transition: none;
+    }
+    .konstruktion {
+      animation: none;
+    }
   }
   @media (max-width: 900px) {
     .welcome {
       grid-template-columns: 1fr;
     }
-    .video-panel {
+    .content {
+      min-height: 100vh;
+      padding: 20px 16px;
+    }
+    .buehne {
       display: none;
     }
   }

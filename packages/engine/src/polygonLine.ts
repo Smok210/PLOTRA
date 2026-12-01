@@ -1,0 +1,166 @@
+/**
+ * Polygon → Liniengebäude (Dok. 68 §5.2, Stufe 3): Ein gezeichnetes oder aus dem Chat stammendes Polygon wird, wenn es
+ * riegelartig ist (L, U, abgeknickt, Trapez, schiefe Enden, ungefähr gleiche Tiefe je Schenkel), in eine Mittellinie mit
+ * Tiefe je Schenkel umgewandelt. Danach läuft die vorhandene Pipeline (Teilung, Kerne, Grundrisse) unverändert.
+ *
+ * Verfahren: Zwei nicht benachbarte Kanten werden als Giebel angenommen; die beiden Ketten dazwischen sind die
+ * Längsfassaden. Haben beide gleich viele Kanten und liegen die Kantenpaare fast parallel (≤ 12°), ergibt je Paar die
+ * Mitte einen Schenkel (Tiefe = Abstand der Fassaden), die Schenkel treffen sich im Schnitt ihrer Mittellinien. Von allen
+ * Giebelpaaren gilt das mit der besten Deckung (Schnitt/Vereinigung von Polygon und neuem Umriss, Rasterprobe).
+ * SD v3 (Dok. 68 §3): 24 % der Mehrfamilienhaus-Pläne sind Knicke oder schiefe Kanten, fast nie Kurven oder spitze Ecken.
+ */
+import { add, dist, ensureCCW, mul, norm, polygonArea, pointInPolygon, sub, dot, type V } from './geometry.js';
+import { footprintOutline } from './stack.js';
+import type { PolylineFootprint } from './types.js';
+
+export interface PolygonLineResult {
+  footprint: PolylineFootprint;
+  /** Deckung Schnitt/Vereinigung (0–1) */
+  iou: number;
+}
+
+export interface PolygonLineOptions {
+  minDepth?: number;
+  maxDepth?: number;
+  minIou?: number;
+  maxSkewDeg?: number;
+}
+
+const DEFAULTS: Required<PolygonLineOptions> = { minDepth: 7, maxDepth: 25, minIou: 0.93, maxSkewDeg: 12 };
+
+/** Doppelte Punkte und (fast) gerade Ecken (< 2,5°, wie die Begradigung der Segmentierung unter 2°) entfernen */
+function clean(polyIn: V[]): V[] {
+  let P = ensureCCW(polyIn).filter((p, i, a) => dist(p, a[(i + 1) % a.length]) > 0.2);
+  let changed = true;
+  while (changed && P.length > 3) {
+    changed = false;
+    for (let i = 0; i < P.length; i++) {
+      const a = P[(i - 1 + P.length) % P.length];
+      const b = P[i];
+      const c = P[(i + 1) % P.length];
+      const d1 = norm(sub(b, a));
+      const d2 = norm(sub(c, b));
+      if (dot(d1, d2) > Math.cos((2.5 * Math.PI) / 180)) {
+        P = P.filter((_, k) => k !== i);
+        changed = true;
+        break;
+      }
+    }
+  }
+  return P;
+}
+
+const lineDist = (p: V, a: V, d: V): number => Math.abs((p.x - a.x) * d.y - (p.y - a.y) * d.x);
+
+function intersect(p: V, d: V, q: V, e: V): V | null {
+  const den = d.x * e.y - d.y * e.x;
+  if (Math.abs(den) < 1e-9) return null;
+  const w = sub(q, p);
+  const t = (w.x * e.y - w.y * e.x) / den;
+  return add(p, mul(d, t));
+}
+
+const project = (p: V, a: V, d: V): V => add(a, mul(d, dot(sub(p, a), d)));
+
+/** Deckung Schnitt/Vereinigung zweier einfacher Polygone über eine Rasterprobe */
+export function rasterIou(a: V[], b: V[]): number {
+  const pts = [...a, ...b];
+  const x0 = Math.min(...pts.map((p) => p.x));
+  const x1 = Math.max(...pts.map((p) => p.x));
+  const y0 = Math.min(...pts.map((p) => p.y));
+  const y1 = Math.max(...pts.map((p) => p.y));
+  const step = Math.max(0.2, Math.min(1, Math.sqrt(polygonArea(a)) / 80));
+  let inter = 0;
+  let uni = 0;
+  for (let x = x0 + step / 2; x < x1; x += step)
+    for (let y = y0 + step / 2; y < y1; y += step) {
+      const p = { x, y };
+      const ia = pointInPolygon(p, a);
+      const ib = pointInPolygon(p, b);
+      if (ia || ib) uni++;
+      if (ia && ib) inter++;
+    }
+  return uni ? inter / uni : 0;
+}
+
+/** Kandidat für die Giebel i und j (Kantenindizes, Kante k läuft von P[k] nach P[k+1]) */
+function candidate(P: V[], i: number, j: number, o: Required<PolygonLineOptions>): PolylineFootprint | null {
+  const n = P.length;
+  const edge = (k: number) => [P[((k % n) + n) % n], P[(((k + 1) % n) + n) % n]] as const;
+  // Kette A: Kanten i+1 … j−1 (in Polygonrichtung), Kette B: Kanten j+1 … i−1, rückwärts gelesen (gleiche Laufrichtung wie A)
+  const A: (readonly [V, V])[] = [];
+  for (let k = i + 1; k < j; k++) A.push(edge(k));
+  const Bfwd: (readonly [V, V])[] = [];
+  for (let k = j + 1; k < i + n; k++) Bfwd.push(edge(k));
+  const B = Bfwd.reverse().map(([a, b]) => [b, a] as const);
+  if (!A.length || A.length !== B.length) return null;
+  const cosMax = Math.cos((o.maxSkewDeg * Math.PI) / 180);
+  const mids: { p: V; d: V; w: number }[] = [];
+  for (let m = 0; m < A.length; m++) {
+    const [a0, a1] = A[m];
+    const [b0, b1] = B[m];
+    const da = norm(sub(a1, a0));
+    const db = norm(sub(b1, b0));
+    if (dot(da, db) < cosMax) return null;
+    const w = (lineDist(b0, a0, da) + lineDist(b1, a0, da) + lineDist(a0, b0, db) + lineDist(a1, b0, db)) / 4;
+    if (w < o.minDepth || w > o.maxDepth) return null;
+    const d = norm(add(da, db));
+    const p = mul(add(mul(add(a0, a1), 0.5), mul(add(b0, b1), 0.5)), 0.5);
+    mids.push({ p, d, w });
+  }
+  // gleichgerichtete Nachbarschenkel (Knick < 1°) zusammenfassen
+  const legs: { p: V; d: V; w: number }[] = [];
+  for (const m of mids) {
+    const last = legs[legs.length - 1];
+    if (last && dot(last.d, m.d) > Math.cos(Math.PI / 180)) {
+      last.w = (last.w + m.w) / 2;
+      continue;
+    }
+    legs.push({ ...m });
+  }
+  const g0 = mul(add(...edge(i)), 0.5);
+  const g1 = mul(add(...edge(j)), 0.5);
+  const pts: V[] = [project(g0, legs[0].p, legs[0].d)];
+  for (let m = 1; m < legs.length; m++) {
+    const x = intersect(legs[m - 1].p, legs[m - 1].d, legs[m].p, legs[m].d);
+    if (!x) return null;
+    pts.push(x);
+  }
+  pts.push(project(g1, legs[legs.length - 1].p, legs[legs.length - 1].d));
+  // Schenkel in Laufrichtung, mindestens 4 m
+  for (let m = 0; m + 1 < pts.length; m++) {
+    const seg = sub(pts[m + 1], pts[m]);
+    if (Math.hypot(seg.x, seg.y) < 4 || dot(seg, legs[m].d) <= 0) return null;
+  }
+  const widths = legs.map((l) => Math.round(l.w * 100) / 100);
+  const width = Math.max(...widths);
+  const same = widths.every((w) => Math.abs(w - widths[0]) < 0.05);
+  return { type: 'polyline', points: pts.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), width, alignment: 'center', ...(same ? {} : { widths }) };
+}
+
+/**
+ * Polygon (lokale Koordinaten) → Liniengebäude, oder null, wenn es nicht riegelartig ist (Punkthaus, Vieleck, sehr tief,
+ * Sägezahn, Innenhof). Ringe (geschlossene Blockränder) bleiben außen vor – ein einfaches Polygon hat keinen Hof.
+ */
+export function polygonToLine(poly: V[], opts: PolygonLineOptions = {}): PolygonLineResult | null {
+  const o = { ...DEFAULTS, ...opts };
+  const P = clean(poly);
+  const n = P.length;
+  if (n < 4 || n > 40) return null;
+  let best: (PolygonLineResult & { ratio: number }) | null = null;
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const fp = candidate(P, i, j, o);
+      if (!fp) continue;
+      const out = footprintOutline(fp);
+      if (out.length < 4) continue;
+      const iou = rasterIou(P, out);
+      // bei gleicher Deckung die längere Achse (ein 12 × 23 m großes Rechteck ist ein 23 m langer Riegel, nicht ein 12 m langer,
+      // 23 m tiefer)
+      const len = fp.points.reduce((sum, p, k) => (k ? sum + dist(fp.points[k - 1]!, p) : 0), 0);
+      const ratio = len / Math.max(1, fp.width);
+      if (!best || iou > best.iou + 0.005 || (Math.abs(iou - best.iou) <= 0.005 && ratio > best.ratio + 1e-6)) best = { footprint: fp, iou, ratio };
+    }
+  return best && best.iou >= o.minIou ? { footprint: best.footprint, iou: best.iou } : null;
+}

@@ -23,6 +23,35 @@ const MAX_WINDOWS_PER_CONTACT = 4;
 export interface WindowOptions {
   /** wall id of a facade (default `wall:outer:<facadeId>`) */
   wallIdFor?: (f: FacadeEdge) => Id;
+  /**
+   * Fassadenraster (Dok. 94 §7 Schritt 1, ProjectOptions.facadeGrid): Fenster sitzen auf den Mitten eines Feldrasters je
+   * Fassadenlinie statt auf der Achse nächst der Raummitte, Breiten nur aus der Formatfamilie. Braucht ein Raum mehr Licht,
+   * bekommt er ein zweites Fenster im nächsten Feld statt eines breiteren. Passt in einen Raum kein Feld, gilt das Achsraster.
+   */
+  facadeGrid?: { fieldMm: Mm; widthsMm: readonly Mm[] };
+}
+
+/**
+ * Feldmitten je Fassadenlinie (Dok. 94 P1): alle Fassadenkanten mit derselben Richtung und Flucht bilden eine Linie; das Raster
+ * liegt symmetrisch auf ihr (Rest zu gleichen Teilen an den Enden, P9) und auf dem 125-mm-Raster. Gleiche Linie in allen
+ * Wohnungen und Geschossen desselben Abschnitts – die Fenster stehen dadurch in einer Flucht.
+ */
+export function fieldCentres(facades: readonly FacadeEdge[], f: FacadeEdge, fieldMm: Mm): Mm[] {
+  const horiz = f.seg.a.y === f.seg.b.y;
+  const line = horiz ? f.seg.a.y : f.seg.a.x;
+  let lo = Infinity, hi = -Infinity;
+  for (const g of facades) {
+    if ((g.seg.a.y === g.seg.b.y) !== horiz) continue;
+    if (Math.abs((horiz ? g.seg.a.y : g.seg.a.x) - line) > 1) continue;
+    const a = horiz ? g.seg.a.x : g.seg.a.y, b = horiz ? g.seg.b.x : g.seg.b.y;
+    lo = Math.min(lo, a, b);
+    hi = Math.max(hi, a, b);
+  }
+  if (!(hi > lo) || fieldMm < 500) return [];
+  const n = Math.floor((hi - lo) / fieldMm);
+  if (n < 1) return [];
+  const off = lo + ((hi - lo) - n * fieldMm) / 2;
+  return Array.from({ length: n }, (_, k) => Math.round((off + fieldMm * (k + 0.5)) / GRID_MM) * GRID_MM);
 }
 
 interface Placement { w: Window; contact: FacadeContact; lo: Mm; hi: Mm; room: Room }
@@ -100,6 +129,8 @@ export function placeWindows(
   const frenchMin = mm(win.frenchDoorMin);
   const wallIdFor = opts.wallIdFor ?? ((f: FacadeEdge) => `wall:outer:${f.id}`);
   const usable = facades.filter((f) => !f.tags.includes('noWindows'));
+  const fg = opts.facadeGrid && opts.facadeGrid.widthsMm.length ? opts.facadeGrid : null;
+  const family = fg ? [...fg.widthsMm].sort((a, b) => a - b) : null;
 
   const placements: Placement[] = [];
   for (const room of u.rooms) {
@@ -165,7 +196,10 @@ export function placeWindows(
       const isFrench = !frenchDone && !gallery && fsContact(c);
       const mid = (c.lo + c.hi) / 2;
       const prefer = isFrench && fs ? ((c.side === 'S' || c.side === 'N' ? fs.rect.x0 + fs.rect.x1 : fs.rect.y0 + fs.rect.y1) / 2) : mid;
-      let positions = gridFor(f, axisGrid).filter((p) => p > lo && p < hi);
+      // Fassadenraster: Feldmitten, in die ein Fenster der kleinsten Familienbreite passt; sonst das Achsraster
+      const fields = fg && family ? fieldCentres(usable, f, fg.fieldMm).filter((p) => p - (family[0] as Mm) / 2 >= lo && p + (family[0] as Mm) / 2 <= hi) : [];
+      const onField = fields.length > 0;
+      let positions = onField ? fields : gridFor(f, axisGrid).filter((p) => p > lo && p < hi);
       if (!positions.length) positions = [Math.round(mid / GRID_MM) * GRID_MM];
       positions.sort((a, b) => Math.abs(a - prefer) - Math.abs(b - prefer) || a - b);
       const taken: { lo: Mm; hi: Mm }[] = [];
@@ -177,7 +211,8 @@ export function placeWindows(
         const h = head - wSill;
         const max = maxWidthAt(p, lo, hi, taken, pier);
         const need = Math.ceil((goal - achieved) / h);
-        const w = pickWidth(widths, need, max, french ? frenchMin : 0);
+        // auf dem Feld nur Breiten der Familie (zweites Fenster im nächsten Feld statt eines breiteren)
+        const w = onField && family ? pickWidth(family, need, max, french ? Math.min(frenchMin, family[family.length - 1] as Mm) : 0) : pickWidth(widths, need, max, french ? frenchMin : 0);
         if (w === null) continue;
         const k = placements.filter((x) => x.room.id === room.id).length;
         const window: Window = {

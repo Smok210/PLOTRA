@@ -1,0 +1,6 @@
+{
+  "Model Building Code": "Wzorcowe prawo budowlane",
+  "Model Building Code (MBO)": "Wzorcowe prawo budowlane (MBO)",
+  "{law} (no state profile for {land} yet)": "{law} (brak jeszcze profilu kraju związkowego {land})",
+  "There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.": "Dla kraju związkowego {land} nie ma jeszcze profilu prawa budowlanego – obliczenia opierają się na wzorcowym prawie budowlanym (MBO), na którym wzorują się przepisy krajów związkowych. Poszczególne przepisy w {land} mogą się różnić."
+}

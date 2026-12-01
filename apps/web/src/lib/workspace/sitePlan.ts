@@ -1,8 +1,10 @@
 // Lageplan des Szenarios als 2D-Modell (Lauf 2, 2026-11-10): eine Quelle für die Grafik im Auswerten-Schritt,
 // die Präsentationsblätter, den SVG-Export und den DXF-Export. Lokale Meter, x = Ost, y = Nord.
+import { scenarioTrees } from './vegetation';
 import type { ContextBuildingNormalized, PlotraObject, Point2 } from '../types';
 import { centroid, footprintPolygon, polygonArea, transformPoints } from '../util/geo';
 
+import { PAL } from '../palette.gen';
 export type PlanLayer = 'context' | 'road' | 'park' | 'parking' | 'zone' | 'building' | 'site';
 
 export interface PlanShape {
@@ -70,16 +72,15 @@ export function sitePlanModel(objects: PlotraObject[], opts: { floors?: Map<stri
   const trees: Point2[] = [];
   for (const o of objects) {
     if (o.properties?.isVisible === false) continue;
-    if (o.type === 'tree') {
-      trees.push({ x: o.transformation.position.x, y: o.transformation.position.y });
-      continue;
-    }
+    if (o.type === 'tree' || o.type === 'treeRow') continue;
     const layer = layerOf(o);
     if (!layer || !('footprint' in o) || !o.footprint) continue;
     const pts = transformPoints(footprintPolygon(o.footprint), o.transformation);
     if (pts.length < 3) continue;
     shapes.push({ id: o.id, layer, pts, floors: layer === 'building' ? opts.floors?.get(o.id) : undefined, name: typeof o.properties.name === 'string' ? o.properties.name : undefined });
   }
+  // Bäume: Generator, Einzelbäume, Baumreihen und die Verteilung der Parks (Vegetation)
+  for (const tr of scenarioTrees(objects)) trees.push({ x: tr.pos.x, y: tr.pos.y });
   const site = shapes.filter((s) => s.layer === 'site');
   const own = site.length ? site : shapes;
   const empty = !own.length;
@@ -147,19 +148,22 @@ export function roman(n: number): string {
 }
 
 export const PLAN_COLORS = {
-  paper: '#ffffff',
-  context: '#eceeed',
-  road: '#dde0de',
-  park: '#bfddd3',
-  parking: '#e6e0f4',
-  parkingLine: '#5b4ba3',
-  zone: '#5b4ba3',
-  building: '#9c8ad0',
-  buildingLine: '#5b4ba3',
-  site: '#16332f',
-  tree: '#2c7a6e',
-  ink: '#16332f',
-  ink2: '#5c706c'
+  // Stufe 5: Land Weave-Grün 25 %, Straßen weiß, Grün Weave-Grün, Bäume Weave-Grün mit Fog-Kontur,
+  // alle Gebäude weiß (geplant Graphite-Kontur), Grundstück Sunrise
+  paper: PAL.mapGreen25,
+  context: PAL.white,
+  contextLine: PAL.fog75,
+  road: PAL.white,
+  park: PAL.mapGreen50,
+  parking: PAL.mapGreen50,
+  parkingLine: PAL.graphite75,
+  zone: PAL.parcel100,
+  building: PAL.white,
+  buildingLine: PAL.graphite100,
+  site: PAL.parcel100,
+  tree: PAL.mapGreen,
+  ink: PAL.graphite100,
+  ink2: PAL.graphite75
 } as const;
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -218,14 +222,24 @@ export interface SitePlanSvgOptions {
   standalone?: boolean;
   /** highlighted building */
   selectedId?: string | null;
+  /**
+   * Abstandsflächen über Zonen, unter den Gebäuden (Berichtsblatt „Abstandsflächen“): frei schraffiert dunkelgrün, Bestand
+   * gestrichelt grau, Konflikt flächig rot – wie die Schicht in der Szene (SETBACK_STYLE). Der Ausschnitt wächst mit.
+   */
+  setbacks?: { pts: Point2[]; kind: 'free' | 'existing' | 'conflict' | 'street' }[];
 }
+
+/** Farben der Abstandsflächen im Plan (gleich SETBACK_STYLE der Szene) */
+export const SETBACK_COLORS = { free: PAL.graphite50, existing: PAL.graphite25, conflict: PAL.graphite100, street: PAL.graphite75 } as const;
 
 /**
  * Lageplan als SVG-Text. Norden oben, Maßstabsbalken in Metern; alle Farben stehen als Attribute im SVG,
  * damit Druck, Export und eingebettete Grafik gleich aussehen.
  */
 export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): string {
-  const win = planWindow(m.bounds, o.aspect ?? 1.4);
+  const sb = o.setbacks?.filter((x) => x.pts.length >= 3) ?? [];
+  const bounds = sb.length ? boundsOf([[{ x: m.bounds.minX, y: m.bounds.minY }, { x: m.bounds.maxX, y: m.bounds.maxY }], ...sb.map((x) => x.pts)]) : m.bounds;
+  const win = planWindow(bounds, o.aspect ?? 1.4, sb.length ? 0.06 : 0.14);
   const u = win.w / 100; // 1 % of the width – lettering and line weights follow the window
   const Y = (y: number) => -y;
   const vb = `${n2(win.x)} ${n2(Y(win.y + win.h))} ${n2(win.w)} ${n2(win.h)}`;
@@ -234,7 +248,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
   const out: string[] = [];
   const size = o.standalone ? ` width="${n2(Math.min(400, win.w))}mm" height="${n2((Math.min(400, win.w) * win.h) / win.w)}mm"` : '';
   out.push(
-    `<svg${o.standalone ? ' xmlns="http://www.w3.org/2000/svg"' : ''}${size} viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" font-family="DM Sans Variable, DM Sans, Helvetica, Arial, sans-serif"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`
+    `<svg${o.standalone ? ' xmlns="http://www.w3.org/2000/svg"' : ''}${size} viewBox="${vb}" preserveAspectRatio="xMidYMid meet" role="img" font-family="Geist Variable, Geist, Helvetica, Arial, sans-serif"${o.title ? ` aria-label="${esc(o.title)}"` : ''}>`
   );
   if (o.title) out.push(`<title>${esc(o.title)}</title>`);
   out.push(`<rect x="${n2(win.x)}" y="${n2(Y(win.y + win.h))}" width="${n2(win.w)}" height="${n2(win.h)}" fill="${C.paper}"/>`);
@@ -245,7 +259,7 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     for (const s of list) out.push(`<path d="${d(s.pts)}"${extra ? extra(s) : ''}/>`);
     out.push('</g>');
   };
-  group('context', `fill="${C.context}" stroke="none"`);
+  group('context', `fill="${C.context}" stroke="${C.contextLine}" stroke-width="0.6"`);
   group('road', `fill="${C.road}" stroke="none"`);
   group('park', `fill="${C.park}" stroke="none"`);
   group('parking', `fill="${C.parking}" stroke="${C.parkingLine}" stroke-width="${n2(u * 0.14)}"`);
@@ -255,12 +269,45 @@ export function sitePlanSVG(m: SitePlanModel, o: SitePlanSvgOptions = {}): strin
     for (const p of m.trees) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(Math.max(2.2, u * 0.9))}"/>`);
     out.push('</g>');
   }
+  if (sb.length) {
+    const S = SETBACK_COLORS;
+    const gap = Math.max(0.8, u * 0.9);
+    out.push(
+      `<defs><pattern id="sb-hatch" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.free}" stroke-opacity="0.45" stroke-width="${n2(u * 0.09)}"/></pattern>` +
+        `<pattern id="sb-hatch-st" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.street}" stroke-opacity="0.55" stroke-width="${n2(u * 0.09)}"/></pattern>` +
+        `<pattern id="sb-hatch-ex" patternUnits="userSpaceOnUse" width="${n2(gap)}" height="${n2(gap)}" patternTransform="rotate(-45)"><line x1="0" y1="0" x2="0" y2="${n2(gap)}" stroke="${S.existing}" stroke-opacity="0.5" stroke-width="${n2(u * 0.09)}"/></pattern></defs>`
+    );
+    const layer = (kind: 'free' | 'existing' | 'conflict' | 'street', attrs: string) => {
+      const list = sb.filter((x) => x.kind === kind);
+      if (!list.length) return;
+      out.push(`<g id="setbacks-${kind}" ${attrs}>`);
+      for (const x of list) out.push(`<path d="${d(x.pts)}"/>`);
+      out.push('</g>');
+    };
+    layer('existing', `fill="url(#sb-hatch-ex)" stroke="${S.existing}" stroke-width="${n2(u * 0.1)}" stroke-dasharray="${n2(u * 0.6)} ${n2(u * 0.4)}"`);
+    layer('free', `fill="url(#sb-hatch)" stroke="${S.free}" stroke-opacity="0.9" stroke-width="${n2(u * 0.1)}"`);
+    layer('street', `fill="url(#sb-hatch-st)" stroke="${S.street}" stroke-width="${n2(u * 0.12)}" stroke-dasharray="${n2(u * 0.6)} ${n2(u * 0.4)}"`);
+    layer('conflict', `fill="${S.conflict}" fill-opacity="0.38" stroke="${S.conflict}" stroke-width="${n2(u * 0.18)}"`);
+  }
   group('building', `fill="${C.building}" stroke="${C.buildingLine}" stroke-width="${n2(u * 0.22)}" stroke-linejoin="round"`, (s) =>
     o.selectedId && s.id === o.selectedId ? ` fill="${C.buildingLine}"` : ''
   );
   group('site', `fill="none" stroke="${C.site}" stroke-width="${n2(u * 0.34)}" stroke-linejoin="round" stroke-dasharray="${n2(u * 1.6)} ${n2(u * 0.5)} ${n2(u * 0.3)} ${n2(u * 0.5)}"`);
+  // Grenzpunkte (Designsystem D, wie im Lageplan des Vermessers): Ringe an den Ecken der Grundstücksgrenze, ohne Grenze an
+  // den Ecken der generativen Zone
+  // nur für die gewählte Grenze oder Zone (Nutzer 17.11.2026: Eckpunkte nur bei Auswahl)
+  const cornerShapes = o.selectedId ? m.shapes.filter((x) => (x.layer === 'site' || x.layer === 'zone') && x.id === o.selectedId) : [];
+  if (cornerShapes.length) {
+    // Website-Sprache 18.11.2026: Ringgriffe wie der Auswahlrahmen auf plotra.ai – weiß mit violettem Ring (PLAN_COLORS bleiben)
+    out.push(`<g id="grenzpunkte" fill="${C.paper}" stroke="${C.zone}" stroke-width="${n2(u * 0.2)}">`);
+    for (const sh of cornerShapes) {
+      const pts = sh.pts.length > 1 && sh.pts[0].x === sh.pts[sh.pts.length - 1].x && sh.pts[0].y === sh.pts[sh.pts.length - 1].y ? sh.pts.slice(0, -1) : sh.pts;
+      for (const p of pts) out.push(`<circle cx="${n2(p.x)}" cy="${n2(Y(p.y))}" r="${n2(u * 0.45)}"/>`);
+    }
+    out.push('</g>');
+  }
   if (o.labels !== false) {
-    out.push(`<g id="labels" fill="#16332f" font-weight="600" text-anchor="middle">`);
+    out.push(`<g id="labels" fill="${PAL.graphite100}" font-weight="600" text-anchor="middle">`);
     for (const s of m.shapes) {
       if (s.layer !== 'building' || !s.floors) continue;
       const b = boundsOf([s.pts]);

@@ -39,6 +39,9 @@ nicht deterministisch – nicht cachen.
 
 Recherche-Daten (Quelle von `src/data`) liegen außerhalb des Repos: `PLOTRA_RESEARCH_DIR=/pfad/research`.
 
+Landesrecht: Profile `SN`, `BY` und `MBO` (Musterbauordnung, Rückfall für Länder ohne eigenes Profil) in
+`src/data/state-profiles.json`; ein weiteres Land anlegen: [docs/landesprofil-anlegen.md](docs/landesprofil-anlegen.md).
+
 ## Laufzeiten (10.11.2026, MacBook Air, unter Last durch andere Programme)
 
 | Fall | 1 Prozess | 2 Prozesse | 3 Prozesse | erste Varianten |

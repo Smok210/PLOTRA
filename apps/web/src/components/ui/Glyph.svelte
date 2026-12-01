@@ -11,7 +11,8 @@
 <script lang="ts">
   // Lebende Piktogramme (Lauf 2, 2026-11-10): kleine Schemata im 24er-Raster, die den eingestellten Wert zeigen –
   // Dachneigung, Geländeneigung, Wohnungsgröße, Stellplatzwinkel, Überbauung, Höhenakzent, Abstandsfläche, Geschosse, Kamerawinkel.
-  // Gleiche Strichstärke und Enden wie Icon.svelte; die betonte Größe ist voll gezeichnet, Hilfslinien treten zurück.
+  // Gleiche Strichstärke wie Icon.svelte (1,5 Bildschirmpixel, skaliert nicht mit der Größe); die betonte Größe ist voll
+  // gezeichnet, Hilfslinien treten nur über die Deckkraft zurück, nicht über die Strichstärke.
   type Kind = 'pitch' | 'slope' | 'unit' | 'spot' | 'coverage' | 'skyline' | 'setback' | 'floors' | 'tilt';
   interface Props {
     kind: Kind;
@@ -121,15 +122,15 @@
   {#if kind === 'pitch'}
     <path class="aid" d="M3 20h18M6 20v-7M18 20v-7" />
     <path d={pitch.roof} />
-    {#if pitch.arc}<path class="aid" d={pitch.arc} stroke-width={strokeWidth * 0.8} />{/if}
+    {#if pitch.arc}<path class="aid" d={pitch.arc} />{/if}
   {:else if kind === 'slope'}
     <path class="aid" d="M3 19h18" stroke-dasharray="2.2 2.2" />
     <path d="M3 19 21 {f(19 - slopeRise)}" />
     <path class="aid" d="M21 {f(19 - slopeRise)}V19" />
-    {#if slopeRise > 2.5}<path class="aid" d="M{f(3 + 6)} 19A6 6 0 0 0 {f(3 + 6 * Math.cos(Math.atan2(slopeRise, 18)))} {f(19 - 6 * Math.sin(Math.atan2(slopeRise, 18)))}" stroke-width={strokeWidth * 0.8} />{/if}
+    {#if slopeRise > 2.5}<path class="aid" d="M{f(3 + 6)} 19A6 6 0 0 0 {f(3 + 6 * Math.cos(Math.atan2(slopeRise, 18)))} {f(19 - 6 * Math.sin(Math.atan2(slopeRise, 18)))}" />{/if}
   {:else if kind === 'unit'}
     <rect x="3" y="5" width="18" height="14" rx="1.5" fill={color ?? 'none'} fill-opacity={color ? 0.55 : 0} />
-    {#if unitLines}<path d={unitLines} stroke-width={strokeWidth * 0.85} />{/if}
+    {#if unitLines}<path d={unitLines} />{/if}
     {#if !value}<path class="aid" d="M3.5 18.5 20.5 5.5" />{/if}
   {:else if kind === 'spot'}
     <path class="aid" d="M2.5 21h19" />
@@ -145,6 +146,7 @@
   {:else if kind === 'setback'}
     <path class="aid" d="M2 20h20M3 20V7h5v13" />
     <path class="aid" d="M8 7 {f(8 + setbackDepth)} 20" stroke-dasharray="2.2 2.2" />
+    <!-- Datengrafik: die Abstandstiefe ist der gezeigte Wert und darf als einzige Linie kräftiger sein (1,6 × Grundstrich) -->
     <path d="M8 20h{f(setbackDepth)}" stroke-width={strokeWidth * 1.6} />
   {:else if kind === 'floors'}
     <path class="aid" d="M4 20h16" />
@@ -164,6 +166,9 @@
     display: inline-block;
     vertical-align: middle;
     overflow: visible;
+  }
+  .glyph :global(*) {
+    vector-effect: non-scaling-stroke;
   }
   .aid {
     opacity: 0.5;

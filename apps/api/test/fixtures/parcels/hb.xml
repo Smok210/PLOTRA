@@ -1,0 +1,124 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<wfs:FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd http://www.deegree.org/app https://geodienste.bremen.de/wfs_hduk2958loah3976niun?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B+version%3D3.2&amp;TYPENAME=app:flurstuecke&amp;NAMESPACES=xmlns(app,http%3A%2F%2Fwww.deegree.org%2Fapp)" xmlns:wfs="http://www.opengis.net/wfs/2.0" timeStamp="2026-11-28T16:45:14Z" xmlns:gml="http://www.opengis.net/gml/3.2" numberMatched="unknown" numberReturned="0">
+  <!--NOTE: numberReturned attribute should be 'unknown' as well, but this would not validate against the current version of the WFS 2.0 schema (change upcoming). See change request (CR 144): https://portal.opengeospatial.org/files?artifact_id=43925.-->
+  <wfs:member>
+    <app:flurstuecke xmlns:app="http://www.deegree.org/app" gml:id="APP_FLURSTUECKE_85882">
+      <app:oid>DEHB01ALh000056xFL</app:oid>
+      <app:aktualit>2014-11-06Z</app:aktualit>
+      <app:idflurst>DEHB01ALh000056x</app:idflurst>
+      <app:flaeche>21.0</app:flaeche>
+      <app:flstkennz>041004004002950003__</app:flstkennz>
+      <app:land>Bremen</app:land>
+      <app:landschl>04</app:landschl>
+      <app:gemarkung>Altstadt 4</app:gemarkung>
+      <app:gemaschl>041004</app:gemaschl>
+      <app:flur>004</app:flur>
+      <app:flurschl>041004004</app:flurschl>
+      <app:flstnrzae>295</app:flstnrzae>
+      <app:flstnrnen>3</app:flstnrnen>
+      <app:regbezirk>Freie Hansestadt Bremen</app:regbezirk>
+      <app:regbezschl>040</app:regbezschl>
+      <app:kreis>Kreisfreie Stadt Bremen</app:kreis>
+      <app:kreisschl>04011</app:kreisschl>
+      <app:gemeinde>Stadtgemeinde Bremen</app:gemeinde>
+      <app:gmdschl>04011000</app:gmdschl>
+      <app:abwrecht>Kein abweichender Rechtszustand</app:abwrecht>
+      <app:lagebeztxt>Domshof 21a; Schüsselkorb 36, 37, 38</app:lagebeztxt>
+      <app:tntxt>Weg; 21</app:tntxt>
+      <app:geom>
+        <!--Inlined geometry 'APP_FLURSTUECKE_85882_APP_GEOM'-->
+        <gml:MultiSurface gml:id="APP_FLURSTUECKE_85882_APP_GEOM" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_2194b70e-4e3c-408c-a061-77aca76b5de8" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>53.077012 8.809708 53.077012 8.809708 53.077083 8.809573 53.077092 8.809584 53.077098 8.809591 53.077021 8.809722 53.077018 8.809719 53.077011 8.809710 53.077011 8.809710 53.077012 8.809708</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </app:geom>
+    </app:flurstuecke>
+  </wfs:member>
+  <wfs:member>
+    <app:flurstuecke xmlns:app="http://www.deegree.org/app" gml:id="APP_FLURSTUECKE_81614">
+      <app:oid>DEHB01ALh00005QfFL</app:oid>
+      <app:aktualit>2018-03-20Z</app:aktualit>
+      <app:idflurst>DEHB01ALh00005Qf</app:idflurst>
+      <app:flaeche>1189.0</app:flaeche>
+      <app:flstkennz>041004004002170006__</app:flstkennz>
+      <app:land>Bremen</app:land>
+      <app:landschl>04</app:landschl>
+      <app:gemarkung>Altstadt 4</app:gemarkung>
+      <app:gemaschl>041004</app:gemaschl>
+      <app:flur>004</app:flur>
+      <app:flurschl>041004004</app:flurschl>
+      <app:flstnrzae>217</app:flstnrzae>
+      <app:flstnrnen>6</app:flstnrnen>
+      <app:regbezirk>Freie Hansestadt Bremen</app:regbezirk>
+      <app:regbezschl>040</app:regbezschl>
+      <app:kreis>Kreisfreie Stadt Bremen</app:kreis>
+      <app:kreisschl>04011</app:kreisschl>
+      <app:gemeinde>Stadtgemeinde Bremen</app:gemeinde>
+      <app:gmdschl>04011000</app:gmdschl>
+      <app:abwrecht>Kein abweichender Rechtszustand</app:abwrecht>
+      <app:lagebeztxt>Katharinenstraße</app:lagebeztxt>
+      <app:tntxt>Strassenverkehr; 1189</app:tntxt>
+      <app:geom>
+        <!--Inlined geometry 'APP_FLURSTUECKE_81614_APP_GEOM'-->
+        <gml:MultiSurface gml:id="APP_FLURSTUECKE_81614_APP_GEOM" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_9899e165-dc37-4938-9c3d-469897294799" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>53.077600 8.809091 53.077597 8.809088 53.077600 8.809080 53.077578 8.809054 53.077575 8.809061 53.077573 8.809059 53.077574 8.809058 53.077572 8.809056 53.077572 8.809057 53.077560 8.809044 53.077561 8.809043 53.077559 8.809041 53.077559 8.809042 53.077557 8.809040 53.077561 8.809033 53.077539 8.809006 53.077535 8.809014 53.077533 8.809011 53.077533 8.809010 53.077523 8.809002 53.077528 8.808985 53.077354 8.808831 53.077348 8.808847 53.077338 8.808838 53.077354 8.808802 53.077354 8.808802 53.077352 8.808799 53.077352 8.808799 53.077348 8.808795 53.077348 8.808795 53.077340 8.808787 53.077311 8.808756 53.077311 8.808755 53.077311 8.808745 53.077298 8.808731 53.077292 8.808734 53.077292 8.808735 53.077290 8.808733 53.077249 8.808689 53.077249 8.808688 53.077239 8.808677 53.077226 8.808659 53.077225 8.808659 53.077206 8.808631 53.077206 8.808631 53.077192 8.808611 53.077189 8.808606 53.077189 8.808606 53.077174 8.808582 53.077174 8.808583 53.077172 8.808580 53.077173 8.808578 53.077157 8.808553 53.077156 8.808555 53.077154 8.808552 53.077154 8.808551 53.077138 8.808528 53.077138 8.808528 53.077134 8.808521 53.077107 8.808481 53.077107 8.808481 53.077069 8.808414 53.077068 8.808415 53.077057 8.808395 53.077007 8.808309 53.077006 8.808307 53.077004 8.808304 53.076987 8.808273 53.076984 8.808269 53.076918 8.808154 53.076919 8.808153 53.076917 8.808148 53.076850 8.808036 53.076833 8.808007 53.076831 8.808005 53.076830 8.808003 53.076828 8.808002 53.076826 8.808000 53.076825 8.807999 53.076823 8.807998 53.076821 8.807997 53.076820 8.807997 53.076819 8.807996 53.076817 8.807996 53.076816 8.807995 53.076814 8.807995 53.076814 8.807995 53.076814 8.807995 53.076813 8.807995 53.076813 8.807995 53.076813 8.807995 53.076813 8.807995 53.076872 8.807945 53.076879 8.807957 53.076942 8.808071 53.076950 8.808059 53.076962 8.808041 53.077011 8.808118 53.077089 8.808244 53.077260 8.808519 53.077270 8.808534 53.077277 8.808544 53.077283 8.808554 53.077290 8.808563 53.077298 8.808572 53.077305 8.808581 53.077307 8.808576 53.077334 8.808608 53.077331 8.808613 53.077332 8.808614 53.077335 8.808617 53.077384 8.808674 53.077634 8.808966 53.077764 8.808965 53.077803 8.809143 53.077765 8.809134 53.077642 8.809103 53.077601 8.809092 53.077600 8.809091</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </app:geom>
+    </app:flurstuecke>
+  </wfs:member>
+  <wfs:member>
+    <app:flurstuecke xmlns:app="http://www.deegree.org/app" gml:id="APP_FLURSTUECKE_182819">
+      <app:oid>DEHB01ALh00005P3FL</app:oid>
+      <app:aktualit>2025-12-15Z</app:aktualit>
+      <app:idflurst>DEHB01ALh00005P3</app:idflurst>
+      <app:flaeche>1.0</app:flaeche>
+      <app:flstkennz>041004004002850008__</app:flstkennz>
+      <app:land>Bremen</app:land>
+      <app:landschl>04</app:landschl>
+      <app:gemarkung>Altstadt 4</app:gemarkung>
+      <app:gemaschl>041004</app:gemaschl>
+      <app:flur>004</app:flur>
+      <app:flurschl>041004004</app:flurschl>
+      <app:flstnrzae>285</app:flstnrzae>
+      <app:flstnrnen>8</app:flstnrnen>
+      <app:regbezirk>Freie Hansestadt Bremen</app:regbezirk>
+      <app:regbezschl>040</app:regbezschl>
+      <app:kreis>Kreisfreie Stadt Bremen</app:kreis>
+      <app:kreisschl>04011</app:kreisschl>
+      <app:gemeinde>Stadtgemeinde Bremen</app:gemeinde>
+      <app:gmdschl>04011000</app:gmdschl>
+      <app:abwrecht>Kein abweichender Rechtszustand</app:abwrecht>
+      <app:lagebeztxt>Domshof 26; Katharinenstraße 1, 2, 4; Unser Lieben Frauen Kirchhof 6</app:lagebeztxt>
+      <app:tntxt>Flaeche Besonderer Funktionaler Praegung; 1</app:tntxt>
+      <app:geom>
+        <!--Inlined geometry 'APP_FLURSTUECKE_182819_APP_GEOM'-->
+        <gml:MultiSurface gml:id="APP_FLURSTUECKE_182819_APP_GEOM" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_f3b1f615-25d3-4fec-8c51-03ca1edebb54" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>53.077011 8.808677 53.077010 8.808676 53.077039 8.808610 53.077042 8.808603 53.077073 8.808545 53.077073 8.808546 53.077039 8.808610 53.077011 8.808677</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </app:geom>
+    </app:flurstuecke>
+  </wfs:member>
+</wfs:FeatureCollection>

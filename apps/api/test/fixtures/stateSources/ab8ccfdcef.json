@@ -1,0 +1,38 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID": "88",
+          "Bezeichnung": "historischer Stadtkern Magdeburg einschließlich der historischen Festungsanlagen",
+          "DenkmaltypID": "4",
+          "Denkmaltyp": "Archäologisches Flächendenkmal"
+        },
+        "layerName": "Archäologisches Flächendenkmal"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "ObjectID": "16011",
+          "ObjID": "09406290000000000000",
+          "Objektnummer": "09406290",
+          "Ausweisungsart": "Baudenkmal",
+          "Ausweisungsmerkmale": "geschichtlich; kultisch; kulturell-künstlerisch; städtebaulich",
+          "Sachbegriff": "Dom",
+          "Bauwerksname": "Dom St. Mauritius und St. Katharina",
+          "Lage": "Domfreiheit in der Südostecke der Magdburger Altstadt über dem Domfelsen zur Elbe, an der Südflanke des Domplatzes, ehem. Neuer Markt und Schloßplatz \nFlur: 145, Flurstücke: 10224 (Dom), 10210 (Klausu",
+          "Gemeinde": "Magdeburg",
+          "Ortsteil": "Altstadt",
+          "Kreis": "Kreisfreie Stadt Magdeburg",
+          "DenkmaltypID": "1",
+          "Denkmaltyp": "Baudenkmal"
+        },
+        "layerName": "Baudenkmal"	
+      }
+    ]
+  }
+  

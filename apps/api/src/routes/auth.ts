@@ -16,13 +16,21 @@ import {
   type UserRow,
 } from '../lib/auth.js';
 import { CONTRACTS, DEFAULT_MARKETING_CONSENT, DEFAULT_USER_SETTINGS } from '../lib/defaults.js';
+import { confirmUserNewsletter, syncUserNewsletter } from '../lib/newsletter.js';
 import { getUser, getUserByEmail, userToJson } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256, sixDigitCode } from '../lib/ids.js';
+import { WORK_MODES } from '../lib/modes.js';
 import { lowercaseEmail, parse, sanitizedName, securePassword, sixDigit } from '../lib/validate.js';
 import { mails, sendMail } from '../lib/mail.js';
+import { freeCreditPeriod } from '../lib/credits.js';
+import { netHash } from '../lib/renderGuard.js';
+import { DISPOSABLE_MESSAGE, checkSignupsPerNet, isDisposableEmail, verifyTurnstile } from '../lib/signupGuard.js';
 
 const CODE_TTL_MS = 30 * 60_000;
+
+/** Kulanzfenster für den eben ersetzten Refresh-Token (zwei Tabs, Neuladen während des Austauschs) */
+const REFRESH_GRACE_MS = 30_000;
 
 export function logCode(ctx: Ctx, kind: string, email: string, code: string) {
   if (ctx.cfg.logCodes) console.log(`[mail] ${kind} code for ${email}: ${code}`);
@@ -79,13 +87,20 @@ export function authRouter(ctx: Ctx): Router {
     res.json({
       exists: !!u,
       isRegistered: !!u,
+      /** Wegwerf-Adresse: Registrierung wird abgelehnt (früh im Formular anzeigen) */
+      disposable: !u && isDisposableEmail(ctx, email),
       emailConfirmed: u ? u.email_confirmed === 1 : false,
       hasPassword: u ? !!u.password_hash : false,
       authProviders: u ? [{ provider: 'local' }] : [],
     });
   });
 
-  r.post('/auth/signup', (req, res) => {
+  /** öffentliche Einstellungen der Registrierung (Turnstile-Site-Key; ohne Schlüssel keine Prüfung) */
+  r.get('/auth/signup-config', (_req, res) => {
+    res.json({ turnstileSiteKey: ctx.cfg.turnstileSecret ? ctx.cfg.turnstileSiteKey : null });
+  });
+
+  r.post('/auth/signup', async (req, res) => {
     const body = parse(
       z.object({
         email: lowercaseEmail,
@@ -99,12 +114,21 @@ export function authRouter(ctx: Ctx): Router {
         personalizedEmailsOptIn: z.boolean().optional(),
         phone: z.string().max(40).optional(),
         utmParameters: z.record(z.string(), z.string()).optional(),
+        /** Arbeitsmodus aus „Womit starten Sie?“ (Dok. 61 §3.2) */
+        mode: z.enum(WORK_MODES).optional(),
+        /** Cloudflare-Turnstile-Token (Pflicht, wenn TURNSTILE_SECRET_KEY gesetzt ist) */
+        turnstileToken: z.string().max(4096).optional(),
       }),
       req.body,
     );
     if (!body.agreedToTermsAndPrivacyPolicy) {
       throw new HttpError(400, 'You must agree to the terms of use and the privacy policy');
     }
+    // Schutz gegen massenhaft angelegte Gratiskonten (Dok. 64): Wegwerf-Adressen, Konten je Netz, Turnstile
+    if (isDisposableEmail(ctx, body.email)) throw new HttpError(400, DISPOSABLE_MESSAGE, { reason: 'DISPOSABLE_EMAIL' });
+    const net = netHash(ctx, req.ip);
+    checkSignupsPerNet(ctx, net);
+    await verifyTurnstile(ctx, body.turnstileToken, req.ip);
     if (getUserByEmail(ctx, body.email)) throw new HttpError(409, 'A user with this email already exists');
     const id = objectId();
     const code = sixDigitCode();
@@ -112,8 +136,8 @@ export function authRouter(ctx: Ctx): Router {
     ctx.db
       .prepare(
         `INSERT INTO users (id, email, password_hash, first_name, last_name, country, phone, utm_parameters, email_confirmed,
-          email_code, email_code_expires_at, settings, marketing_consent, credits_free, credits_free_day, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          email_code, email_code_expires_at, settings, marketing_consent, credits_free, credits_free_day, signup_net, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
       .run(
         id,
@@ -126,19 +150,22 @@ export function authRouter(ctx: Ctx): Router {
         body.utmParameters ? toJson(body.utmParameters) : null,
         sha256(code),
         Date.now() + CODE_TTL_MS,
-        toJson(DEFAULT_USER_SETTINGS),
+        toJson(body.mode ? { ...DEFAULT_USER_SETTINGS, mode: body.mode } : DEFAULT_USER_SETTINGS),
         toJson({
           ...DEFAULT_MARKETING_CONSENT,
           newsletterOptIn: body.addToNewsletter,
           personalizedEmailsOptIn: body.personalizedEmailsOptIn ?? false,
           partnerOptIn: body.partnerOptIn,
         }),
-        ctx.cfg.freeDailyCredits,
-        new Date().toISOString().slice(0, 10),
+        ctx.cfg.freeMonthlyCredits,
+        freeCreditPeriod(),
+        net,
         now,
         now,
       );
     recordAgreement(ctx, id);
+    // Newsletter: Häkchen bei der Registrierung → offen bis zur Bestätigung der E-Mail-Adresse
+    if (body.addToNewsletter) syncUserNewsletter(ctx, { id, email: body.email, email_confirmed: 0 }, true, 'signup');
     logCode(ctx, 'email confirmation', body.email, code);
     sendMail(ctx, mails.confirmEmail(body.email, code, body.firstName));
     res.status(200).json({ success: true, userId: id, message: 'A confirmation code has been sent to your email address.' });
@@ -163,6 +190,7 @@ export function authRouter(ctx: Ctx): Router {
     if (u.email_confirmed === 1) throw new HttpError(409, 'Email already confirmed');
     if (!checkCode(ctx, u, 'email_code', code)) throw new HttpError(400, 'Invalid confirmation code');
     ctx.db.prepare('UPDATE users SET email_confirmed = 1, email_code = NULL, email_code_expires_at = NULL, updated_at = ? WHERE id = ?').run(nowIso(), u.id);
+    confirmUserNewsletter(ctx, u.id);
     res.json(login(ctx, req, res, getUser(ctx, u.id)!));
   });
 
@@ -179,9 +207,14 @@ export function authRouter(ctx: Ctx): Router {
     const c = parseRefreshCookie(ctx, req);
     if (!c) throw new HttpError(401, 'No refresh token provided');
     const s = ctx.db.prepare('SELECT * FROM sessions WHERE id = ?').get(c.sessionId) as
-      | { id: string; user_id: string; refresh_hash: string; revoked_at: string | null; expires_at: number }
+      | { id: string; user_id: string; refresh_hash: string; prev_refresh_hash: string | null; rotated_at: number | null; revoked_at: string | null; expires_at: number }
       | undefined;
-    if (!s || s.revoked_at || s.expires_at < Date.now() || s.refresh_hash !== sha256(c.secret)) {
+    const hash = sha256(c.secret);
+    // Kulanzfenster: zwei Tabs (oder ein Neuladen mitten im Austausch) erneuern gleichzeitig – der zweite kommt mit dem eben
+    // ersetzten Token. Innerhalb von REFRESH_GRACE_MS gilt er noch: neuer Token und neues Cookie (falls die erste Antwort samt
+    // Cookie verloren ging), das Fenster selbst (prev_refresh_hash, rotated_at) verlängert sich dadurch nicht.
+    const kulanz = !!s && !s.revoked_at && s.expires_at >= Date.now() && !!s.prev_refresh_hash && s.prev_refresh_hash === hash && Date.now() - (s.rotated_at ?? 0) <= REFRESH_GRACE_MS;
+    if (!s || s.revoked_at || s.expires_at < Date.now() || (s.refresh_hash !== hash && !kulanz)) {
       clearRefreshCookie(ctx, res);
       throw new HttpError(401, 'Invalid refresh token');
     }
@@ -190,7 +223,12 @@ export function authRouter(ctx: Ctx): Router {
     // rotate refresh secret
     const secret = randomToken(32);
     const expires = Date.now() + ctx.cfg.refreshTtlDays * 86400_000;
-    ctx.db.prepare('UPDATE sessions SET refresh_hash = ?, last_used_at = ?, expires_at = ? WHERE id = ?').run(sha256(secret), nowIso(), expires, s.id);
+    if (kulanz)
+      ctx.db.prepare('UPDATE sessions SET refresh_hash = ?, last_used_at = ?, expires_at = ? WHERE id = ?').run(sha256(secret), nowIso(), expires, s.id);
+    else
+      ctx.db
+        .prepare('UPDATE sessions SET refresh_hash = ?, prev_refresh_hash = ?, rotated_at = ?, last_used_at = ?, expires_at = ? WHERE id = ?')
+        .run(sha256(secret), hash, Date.now(), nowIso(), expires, s.id);
     setRefreshCookie(ctx, res, `${s.id}.${secret}`);
     res.json({ accessToken: issueAccessToken(ctx, u, s.id) });
   });

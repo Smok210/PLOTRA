@@ -5,6 +5,7 @@
  */
 import type { ContextBuilding, ContextFigures, LandUse, PlanningLaw, SiteModel, Sourced, ValueSource, XY } from '@/model';
 import { absArea, centroid, intersect, pointInRing, sumArea } from './metric';
+import { stateLaw } from '@/core';
 import { setbackRuleFor } from './setbacks';
 import { parkingStatuteDefault, STATE_PARKING, statuteFor } from './parking';
 
@@ -39,6 +40,9 @@ export function parkingKey(state: SiteModel['state'], municipality?: string): So
     return S(v, { origin: st.confidence === 'niedrig' ? 'annahme' : 'daten', label_de: `${st.statute} ${st.name}, ${st.ref} (WE ${v.toLocaleString('de-DE')}${t.length > 1 ? ', gestaffelt' : ''})` });
   }
   const r = STATE_PARKING[state];
+  // Recht ohne eigene Zahl (MBO: örtliche Bauvorschrift): begründeter Planungswert aus dem Profil, als ANNAHME ausgewiesen
+  const assumed = stateLaw(state).parking;
+  if (!r && assumed.assumedCarPerUnit != null) return S(assumed.assumedCarPerUnit, ANNAHME(`${assumed.assumption_de} (${assumed.ref})`));
   if (r?.defaultCarPerUnit == null) return S(0, { origin: 'annahme', label_de: `${r?.ref ?? 'Landesrecht'} – Satzung prüfen` });
   return S(r.defaultCarPerUnit, ANNAHME(`${r.ref}`));
 }
@@ -100,6 +104,7 @@ export function frontSetbackDefault(site: SiteModel): Sourced<number> {
 /** Startwerte ohne Plandaten: § 34 ⇒ Werte aus der Umgebung, sonst WA nach § 17 BauNVO. */
 export function lawDefaults(site: SiteModel, fig: ContextFigures | null, partial?: Partial<PlanningLaw>): PlanningLaw {
   const rule = setbackRuleFor(site.state);
+  const lt = stateLaw(site.state);
   const use: LandUse = partial?.landUse?.value ?? 'WA';
   const o = BAUNVO17[use];
   const is34 = (partial?.basis?.value ?? 'innenbereich') === 'innenbereich';
@@ -137,16 +142,14 @@ export function lawDefaults(site: SiteModel, fig: ContextFigures | null, partial
     stackedTop: S(true, ANNAHME('Staffelgeschoss als Nicht-Vollgeschoss zulässig')),
     setbackFactor: S(rule.factor, { origin: 'daten', label_de: rule.ref }),
     setbackMinM: S(rule.minM, { origin: 'daten', label_de: rule.ref }),
-    setbackDeviationM: S(0, ANNAHME(`keine Abweichung – Abstandsflächen bis zur Straßenmitte (${site.state === 'BY' ? 'Art. 6 Abs. 2 BayBO' : '§ 6 Abs. 2 SächsBO'}); darüber nur mit Abweichung (${site.state === 'BY' ? 'Art. 63 BayBO' : '§ 67 SächsBO'})`)),
+    setbackDeviationM: S(0, ANNAHME(`keine Abweichung – Abstandsflächen bis zur Straßenmitte (${lt.texts.setbackStreetCentre}); darüber nur mit Abweichung (${lt.texts.deviation})`)),
     parkingPerUnit: parkingKey(site.state, site.municipality),
     parkingStatute: parkingStatuteDefault(site),
     subsidizedShare: S(0, ANNAHME('frei finanziert (Anteil gefördert 0 %)')),
     transitReduction: S(0, ANNAHME('kein ÖPNV-Abschlag')),
     parkingMode: S('auto', ANNAHME('automatisch: ebenerdig, wenn Platz und § 19 Abs. 4 reichen, sonst Tiefgarage')),
     frontSetbackM: frontSetbackDefault(site),
-    playground: S(site.state === 'SN', site.state === 'SN'
-      ? { origin: 'daten', label_de: '§ 8 Abs. 2 SächsBO (> 3 WE)' }
-      : { origin: 'daten', label_de: 'BayBO: nur mit Gemeindesatzung (> 5 WE)' }),
+    playground: S(lt.playgroundStatutory, { origin: 'daten', label_de: lt.texts.playground }),
     greenShare: S(null, ANNAHME('keine Festsetzung')),
     landValueEurM2: S(null, ANNAHME('Bodenrichtwert unbekannt – BORIS prüfen')),
     notes_de: [],

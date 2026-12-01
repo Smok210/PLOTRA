@@ -10,9 +10,17 @@
 // WMS GetFeatureInfo an 3–5 Stützpunkten je Abschnitt. Alles unter einer Gesamtzeitgrenze (NOISE_BUDGET_MS, unter dem Budget der
 // Route): danach werden offene Abfragen abgebrochen, Seiten ohne vollständige Antwort bleiben ohne Kartenwert (Teilergebnis).
 //
-// Hofseiten eines geschlossenen Rings werden nicht abgefragt: dort zeigt die Karte den Bestand ohne den Neubau. Keine Antwort heißt
-// „nicht kartiert/unter der Kartierungsschwelle“ – nicht „ruhig“: ohne Kartenwert bleibt die bisherige Annahme (Blockrand-Tags,
-// Projekteinstellung Straßenlärm). Zwei Abschirmungen (UMW-L7): Orientierungswerte (levelDbA = La, Lnight, Lden; Planung) mit der
+// Hofseiten eines geschlossenen Rings werden nicht abgefragt: dort zeigt die Karte den Bestand ohne den Neubau.
+//
+// Nichts kartiert (Nutzer 17.11.2026: „Straße immer nach den genauen Werten der Lärmkarte“): Hat der Dienst für eine Fassadenseite
+// vollständig geantwortet und zeigt dort nichts, gilt der Wert der Karte – unter der Kartierungsschwelle (Lden < 55 dB, Lnight < 50 dB,
+// MAP_THRESHOLD_DB). Die Seite bekommt die Klasse „ruhig“ ohne erfundene Pegel (belowThresholdNoise); eine angenommene laute Straße
+// (Blockrand-Tags, Projekteinstellung Straßenlärm) gibt es dann nicht mehr. Die Annahme bleibt nur als Rückfall für Seiten, die der
+// Dienst nicht beantwortet hat (Ausfall, Zeitgrenze) – ausgewiesen in `noise.state` (NoiseMapStatus) und den Hinweisen.
+// Bekannte Einschränkung (Dok. 46, Ursache 4): Außerhalb der Ballungsräume erfasst die EU-Lärmkartierung nur Hauptverkehrsstraßen
+// (über 3 Mio. Kfz/Jahr), Haupteisenbahnstrecken und Großflughäfen – eine nicht kartierte Straße kann dort lauter als 55 dB sein.
+// Ob der Standort in einem kartierten Ballungsraum liegt, sagt die Ebene Ballungsraeume_BZ (2200) desselben Dienstes (eine
+// Punktabfrage); das steht im Hinweistext, die Bewertung folgt in beiden Fällen der Karte. Zwei Abschirmungen (UMW-L7): Orientierungswerte (levelDbA = La, Lnight, Lden; Planung) mit der
 // Näherung nach ISO 9613-2 (Hof −20, Rückseite −10, Stirnseite −3 dB) – ausdrücklich nicht nach DIN 4109; dazu detail.din mit den
 // pauschalen Minderungen nach DIN 4109-2:2018-01, 4.4.5.1 (abgewandte Seite: geschlossene Bebauung/Innenhof −10, offene −5 dB) für
 // La, LPB und R′w,ges der Außenbauteile. Nach DIN 4109-2, 4.4.5.2 (Anm.) sind EU-Lärmkarten zur Ermittlung von La nicht
@@ -20,15 +28,17 @@
 
 import type { Point2 } from '../geo.js';
 import { arcgisIdentify, localToLonLat, settleLimited, wmsGetFeatureInfo, WmsQueryError, type WmsFeature } from './wmsQuery.js';
-import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, FacadeSegment, FacadeSide, Lpb, NoiseClass, ProviderResult, SideNoise } from './types.js';
+import type { BlockEnvironment, EnvDeps, EnvQuery, EnvSource, FacadeSegment, FacadeSide, Lpb, NoiseClass, NoiseMapStatus, ProviderResult, SideNoise } from './types.js';
 
 /**
  * 1 = Lärmkarte UBA 2022 mit Abschirmung und La nach DIN 4109-2 (Dok. 49 U1);
  * 2 = identify-Linie je Blockseite (WMS-Punkte nur ersatzweise), Hauptverkehrs-Ebenen nur ohne Ballungsraum-Treffer,
  *     Gesamtzeitgrenze mit Teilergebnis, Hof bezogen auf die Außenseite desselben Blocks, DIN-4109-Werte (pauschale Minderung) in
- *     detail.din, Orientierungswerte als „nicht nach DIN 4109“ gekennzeichnet (Prüfung 16.11.2026)
+ *     detail.din, Orientierungswerte als „nicht nach DIN 4109“ gekennzeichnet (Prüfung 16.11.2026);
+ * 3 = nichts kartiert bei beantworteter Abfrage → Kartenwert „unter der Kartierungsschwelle“ (Klasse ruhig) statt der Annahme
+ *     „Straße laut“; Ballungsraum-Abfrage (Ebene 2200) für den Hinweistext; Stand der Karte in `noise` (Nutzer 17.11.2026)
  */
-export const NOISE_REVISION = 2;
+export const NOISE_REVISION = 3;
 
 export const UBA_NOISE_WMS = 'https://datahub.uba.de/server/services/VeLa/LK/MapServer/WMSServer';
 /** ArcGIS-REST-Zugang desselben Dienstes (identify mit Liniengeometrie) */
@@ -65,6 +75,13 @@ export const NOISE_LAYER_GROUPS = [
   },
 ] as const;
 export type NoiseLayerGroup = (typeof NOISE_LAYER_GROUPS)[number];
+
+/**
+ * Ebene „Ballungsraeume_BZ“ des UBA-Dienstes (REST-Id): Flächen der kartierten Ballungsräume mit Name und kartierten Quellen
+ * (`applicableSource`, z. B. „agglomerationRoad; agglomerationMajorRoad; …“). Geprüft 17.11.2026: Leipzig, Dresden, Chemnitz liefern
+ * je eine Fläche, ein Punkt im ländlichen Raum (bei Riesa) keine.
+ */
+export const AGGLOMERATION_LAYER = '2200';
 
 /** Ebenennummer → Quelle/Größe (Rückfall, wenn die Antwort keinen layerName trägt) */
 const LAYER_BY_ID: Readonly<Record<string, { source: NoiseSource; metric: NoiseMetric }>> = {
@@ -516,7 +533,57 @@ function maxOver(list: readonly Side[], s: NoiseSource, m: NoiseMetric): number 
 
 const SHIELD_DE = { hof: 'Hofseite', rueckseite: 'Rückseite', stirnseite: 'Stirnseite' } as const;
 
-export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOptions = {}): Promise<ProviderResult<BlockEnvironment[]>> {
+/** Lage des Standorts zur Kartierung: Ballungsraum (Straßenlärm flächig kartiert), außerhalb (nur Hauptlärmquellen), unbekannt */
+export interface NoiseCoverageInfo {
+  coverage: NoiseMapStatus['coverage'];
+  agglomeration?: string;
+}
+
+/** Antwort der Ebene Ballungsraeume_BZ lesen: Ballungsraum mit kartiertem Straßenlärm, sonst „nur Hauptlärmquellen“ */
+export function coverageOfFeatures(fs: readonly WmsFeature[]): NoiseCoverageInfo {
+  for (const f of fs) {
+    const src = String(f.properties['applicableSource'] ?? '');
+    if (!/agglomerationRoad\b/i.test(src)) continue;
+    const name = String(f.properties['agglomerationName_localName'] ?? f.properties['agglomerationName_nameEng'] ?? '').trim();
+    return { coverage: 'agglomeration', ...(name && name.length <= 60 ? { agglomeration: name } : {}) };
+  }
+  return { coverage: 'major-sources' };
+}
+
+const BELOW_DE = `unter ${MAP_THRESHOLD_DB.lden} dB Lden / ${MAP_THRESHOLD_DB.lnight} dB Lnight`;
+
+/**
+ * Wert einer Fassadenseite, an der die beantwortete Lärmkarte nichts zeigt (Nutzer 17.11.2026): der Kartenwert „unter der
+ * Kartierungsschwelle“. Klasse „ruhig“ ohne Pegelangabe – die Karte nennt unter der Schwelle keinen Pegel, und ein angesetzter Wert
+ * (z. B. 54/49 dB → La 62 dB, Lärmpegelbereich III „mäßig“) wäre eine Annahme, die der Generator als lärmbelastet läse. Die Klasse
+ * allein liest der Generator als ruhig (noiseClassOfLevel), die Teilung als „nicht laut“ (sleepNoiseLevel 'ok'). Herkunft ≤ 200
+ * Zeichen (der Generator-Host verwirft längere Texte).
+ */
+export function belowThresholdNoise(kind: 'exposed' | 'hof', cov: NoiseCoverageInfo, extra: Record<string, unknown> = {}): SideNoise {
+  const where = kind === 'hof' ? 'Hofseite, an den Außenfassaden nichts kartiert' : 'nicht kartiert';
+  const source_de =
+    cov.coverage === 'agglomeration'
+      ? `Lärmkarte UBA 2022: ${where} – ${BELOW_DE} (Ballungsraum${cov.agglomeration ? ` ${cov.agglomeration}` : ''}, Straßenlärm flächig kartiert)`
+      : `Lärmkarte UBA 2022: ${where} – laut Karte ${BELOW_DE}; außerhalb der Ballungsräume sind nur Hauptverkehrsstraßen erfasst`;
+  return {
+    class: 'quiet',
+    source_de,
+    detail: {
+      kind,
+      unmapped: true,
+      belowThresholdDb: { ...MAP_THRESHOLD_DB },
+      coverage: cov.coverage,
+      ...(cov.agglomeration ? { agglomeration: cov.agglomeration } : {}),
+      basis_de: 'Kartenwert unter der Kartierungsschwelle der 34. BImSchV (kein Pegel in der Karte); keine angenommene laute Straße',
+      note_de: 'orientierend, ersetzt kein Gutachten',
+      ...extra,
+    },
+  };
+}
+
+export type NoiseResult = ProviderResult<BlockEnvironment[]> & { noise?: NoiseMapStatus };
+
+export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOptions = {}): Promise<NoiseResult> {
   const own = q.footprints;
   const sides = new Map<string, Side>();
   for (const f of q.facades) {
@@ -590,9 +657,19 @@ export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOpt
     }
   };
 
+  // Lage zur Kartierung (nur für den Hinweistext): ein Punkt in der Mitte der Fassaden gegen die Ballungsraum-Flächen; ohne Antwort
+  // „unbekannt“ (kein Grund, die Lärmwerte zu verwerfen)
+  let cov: NoiseCoverageInfo = { coverage: 'unknown' };
+  const mids = exposed.flatMap((s) => s.probes.map((p) => ({ x: (p.f.a.x + p.f.b.x) / 2, y: (p.f.a.y + p.f.b.y) / 2 })));
+  const centre = { x: mids.reduce((a, p) => a + p.x, 0) / mids.length, y: mids.reduce((a, p) => a + p.y, 0) / mids.length };
+  const covTask = arcgisIdentify(deps, { url: UBA_NOISE_REST, layers: [AGGLOMERATION_LAYER], geometry: { point: localToLonLat(centre, q.ref) } }, qo).then(
+    (fs) => { cov = coverageOfFeatures(fs); },
+    () => undefined,
+  );
+
   try {
     const [blr, hlq] = NOISE_LAYER_GROUPS;
-    await runGroup(blr, exposed);
+    await Promise.all([runGroup(blr, exposed), covTask]);
     // Hauptverkehrs-Ebenen nur an Seiten ohne Ballungsraum-Treffer (außerhalb der Ballungsräume)
     const outside = exposed.filter((s) => { const x = s.groups[blr.id]; return x?.state === 'ok' && x.empty; });
     if (outside.length && !ac.signal.aborted) await runGroup(hlq, outside);
@@ -634,32 +711,49 @@ export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOpt
       ok,
       ...(ok
         ? {}
-        : { reason_de: `${st.failed} von ${st.asked} Fassadenseiten ohne Ergebnis (${st.reason})${st.failed === st.asked ? ' – Dienst nicht erreichbar, es gelten die bisherigen Annahmen' : ''}` }),
+        : { reason_de: `${st.failed} von ${st.asked} Fassadenseiten ohne Ergebnis (${st.reason})${st.failed === st.asked ? ' – Dienst nicht erreichbar, Rückfall auf die Annahme (Straße laut bzw. Angabe von Hand)' : ''}` }),
     };
   });
 
   const notes_de: string[] = [];
   const usable = exposed.filter((s) => s.mapped);
   if (timedOut) notes_de.push(`Lärm: Zeitgrenze ${Math.round(budget / 1000)} s erreicht – offene Kartenabfragen abgebrochen (Teilergebnis).`);
-  if (usable.length < exposed.length) notes_de.push(`Lärm: ${exposed.length - usable.length} von ${exposed.length} Außenfassaden ohne vollständige Kartenabfrage – dort gelten die bisherigen Annahmen.`);
+  if (usable.length < exposed.length) {
+    notes_de.push(
+      usable.length
+        ? `Lärm: ${exposed.length - usable.length} von ${exposed.length} Außenfassaden ohne vollständige Kartenabfrage – dort gilt als Rückfall die Annahme (Straße laut bzw. Angabe von Hand).`
+        : 'Lärm: Lärmkarte nicht abrufbar – Rückfall auf die Annahme (Straße laut bzw. Angabe von Hand).',
+    );
+  }
+  // Treffer der Ballungsraum-Ebenen belegen den Ballungsraum auch ohne Antwort der Flächenabfrage
+  if (cov.coverage !== 'agglomeration' && usable.some((s) => { const x = s.groups['uba-lk-ballungsraum']; return x?.state === 'ok' && !x.empty; })) cov = { coverage: 'agglomeration' };
 
-  const anyMapped = usable.some((s) => SOURCES.some((src) => s.map[src]));
+  // Hofseiten ohne Bezugswert sind nur dann „unter der Schwelle“, wenn alle Außenfassaden beantwortet sind (sonst unbekannt)
+  const allAnswered = usable.length === exposed.length;
   const blocks = new Map<number, BlockEnvironment>();
-  if (anyMapped) {
-    for (const s of all) {
-      if (s.kind === 'exposed' && !s.mapped) continue;
-      // Bezug (zugewandte Fassade): Hof – die Außenseiten desselben Blocks (der Block schirmt seinen Hof ab), ohne sie die lauteste
-      // Außenfassade des Gebäudes; Rückseite – die andere Längsseite; Stirnseite – die Längsseiten des Blocks
-      const sameBlock = usable.filter((x) => x.block === s.block && x !== s);
-      const sameMapped = sameBlock.filter((x) => SOURCES.some((src) => x.map[src]));
-      const hofRefs = sameMapped.length ? sameMapped : usable;
-      const peers = sameBlock.filter((x) => x.side === 'left' || x.side === 'right');
-      const refs = { hof: hofRefs, peers };
-      const orient = shieldedLevels(s, refs, SHIELDING_DB);
-      const din = shieldedLevels(s, refs, DIN_SHIELDING_DB);
-      const la = laOfSide(orient.levels);
-      const laDin = laOfSide(din.levels);
-      if (!la || !laDin) continue;
+  let below = 0;
+  for (const s of all) {
+    if (s.kind === 'exposed' && !s.mapped) continue;
+    // Bezug (zugewandte Fassade): Hof – die Außenseiten desselben Blocks (der Block schirmt seinen Hof ab), ohne sie die lauteste
+    // Außenfassade des Gebäudes; Rückseite – die andere Längsseite; Stirnseite – die Längsseiten des Blocks
+    const sameBlock = usable.filter((x) => x.block === s.block && x !== s);
+    const sameMapped = sameBlock.filter((x) => SOURCES.some((src) => x.map[src]));
+    const hofRefs = sameMapped.length ? sameMapped : usable;
+    const peers = sameBlock.filter((x) => x.side === 'left' || x.side === 'right');
+    const refs = { hof: hofRefs, peers };
+    const orient = shieldedLevels(s, refs, SHIELDING_DB);
+    const din = shieldedLevels(s, refs, DIN_SHIELDING_DB);
+    const la = laOfSide(orient.levels);
+    const laDin = laOfSide(din.levels);
+    const via = [...new Set(NOISE_LAYER_GROUPS.map((g) => s.groups[g.id]).filter((x): x is Extract<GroupState, { state: 'ok' }> => x?.state === 'ok').map((x) => x.via))];
+    const abfrage = s.kind === 'hof' ? 'keine (Hofseite)' : via.join('+');
+    let value: SideNoise;
+    if (!la || !laDin) {
+      // nichts kartiert, auch kein Bezugswert: der Kartenwert „unter der Kartierungsschwelle“ – keine angenommene laute Straße
+      if (s.kind === 'hof' && !allAnswered) continue;
+      value = belowThresholdNoise(s.kind, cov, { abfrage, segments: s.probes.length });
+      if (s.kind === 'exposed') below++;
+    } else {
       const lpb = lpbOfLa(la.la);
       const lpbDin = lpbOfLa(laDin.la);
       const rwGesDin = Math.max(K_RAUMART_DB, Math.ceil(laDin.la - K_RAUMART_DB));
@@ -668,8 +762,7 @@ export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOpt
       const refDe = s.kind === 'hof' ? (sameMapped.length ? 'Außenseite desselben Blocks' : 'lauteste Außenfassade des Gebäudes') : sh?.kind === 'rueckseite' ? 'gegenüberliegende Längsseite' : 'lauteste Längsseite des Blocks';
       const shDe = sh ? `, ${SHIELD_DE[sh.kind]} ${sh.db} dB (Näherung ISO 9613-2)` : '';
       const dinDe = sh ? `; nach DIN 4109-2 4.4.5.1 pauschal ${din.shielding?.db ?? 0} dB: La ${fmt(laDin.la)} dB, LPB ${lpbDin}, R′w,ges ${rwGesDin} dB` : `; R′w,ges ${rwGesDin} dB`;
-      const via = [...new Set(NOISE_LAYER_GROUPS.map((g) => s.groups[g.id]).filter((x): x is Extract<GroupState, { state: 'ok' }> => x?.state === 'ok').map((x) => x.via))];
-      const value: SideNoise = {
+      value = {
         levelDbA: la.la,
         ...(la.lnight !== null ? { levelNightDbA: la.lnight } : {}),
         ...(la.lden !== null ? { levelDenDbA: la.lden } : {}),
@@ -693,20 +786,37 @@ export async function noiseForFacades(q: EnvQuery, deps: EnvDeps, opts: NoiseOpt
             minderungDb: din.shielding?.db ?? 0,
             hinweis_de: 'pauschale Minderung abgewandter Seiten nach DIN 4109-2:2018-01, 4.4.5.1; EU-Lärmkarten sind nach 4.4.5.2 zur Ermittlung von La nicht heranzuziehen – Schallgutachten nötig',
           },
-          abfrage: s.kind === 'hof' ? 'keine (Hofseite)' : via.join('+'),
+          abfrage,
           segments: s.probes.length,
           note_de: 'orientierend, ersetzt kein Gutachten',
         },
       };
-      const be = blocks.get(s.block) ?? { blockIndex: s.block, sideNoise: {} };
-      be.sideNoise![s.side] = value;
-      blocks.set(s.block, be);
+    }
+    const be = blocks.get(s.block) ?? { blockIndex: s.block, sideNoise: {} };
+    be.sideNoise![s.side] = value;
+    blocks.set(s.block, be);
+  }
+  if (below) {
+    notes_de.push(
+      `Lärm: an ${below} von ${exposed.length} Außenfassaden zeigt die Lärmkarte nichts – dort gilt der Kartenwert unter der Kartierungsschwelle (Lden < ${MAP_THRESHOLD_DB.lden} dB, Lnight < ${MAP_THRESHOLD_DB.lnight} dB), keine angenommene laute Straße.`,
+    );
+    if (cov.coverage !== 'agglomeration') {
+      notes_de.push(
+        `Lärm: ${cov.coverage === 'major-sources' ? 'Der Standort liegt außerhalb der kartierten Ballungsräume' : 'Ob der Standort in einem kartierten Ballungsraum liegt, ließ sich nicht abfragen'} – außerhalb der Ballungsräume erfasst die Lärmkarte nur Hauptverkehrsstraßen (über 3 Mio. Kfz/Jahr), Haupteisenbahnstrecken und Großflughäfen; eine nicht kartierte Straße kann lauter sein.`,
+      );
     }
   }
-  if (!anyMapped && usable.length) notes_de.push('Lärm: an den Außenfassaden nichts kartiert (unter der Kartierungsschwelle oder nicht kartierte Straßen) – es gelten die bisherigen Annahmen, nicht „ruhig“.');
   notes_de.push(NOISE_DISCLAIMER_DE);
   const value = [...blocks.values()].sort((a, b) => a.blockIndex - b.blockIndex);
-  return { ...(value.length ? { value } : {}), sources, notes_de };
+  const noise: NoiseMapStatus = {
+    state: allAnswered ? 'map' : usable.length ? 'partial' : 'unavailable',
+    coverage: cov.coverage,
+    ...(cov.agglomeration ? { agglomeration: cov.agglomeration } : {}),
+    facades: exposed.length,
+    answered: usable.length,
+    belowThreshold: below,
+  };
+  return { ...(value.length ? { value } : {}), sources, notes_de, noise };
 }
 
 const fmt = (v: number) => (Math.round(v * 10) / 10).toLocaleString('de-DE');

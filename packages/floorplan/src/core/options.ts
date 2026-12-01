@@ -3,7 +3,7 @@
  * against DEFAULT_PROJECT_OPTIONS field by field. Pure, deterministic; stage cache keys must use the RESOLVED value
  * (absent options ≡ explicit defaults).
  */
-import { DEFAULT_PROJECT_OPTIONS, FREISITZ_MODES, SECOND_ESCAPE_MODES, GALLERY_ATTITUDES, STRATEGY_MODES, TEMPLATE_VARIANT_MODES, type KitchenMode, type ProjectOptions, type ProjectOptionsInput, type StorageOptions } from '@/model';
+import { DEFAULT_PROJECT_OPTIONS, FIRE_ROUTES, FREISITZ_MODES, SECOND_ESCAPE_MODES, GALLERY_ATTITUDES, STRATEGY_MODES, TEMPLATE_VARIANT_MODES, type KitchenMode, type FacadeGridOption, type ProjectOptions, type ProjectOptionsInput, type StorageOptions } from '@/model';
 
 const KITCHEN_MODES: readonly KitchenMode[] = ['auto', 'wohnkueche', 'geschlossen'];
 const HWR_MODES: readonly StorageOptions['hwr'][] = ['auto', 'prefer', 'never'];
@@ -16,6 +16,15 @@ function area(v: unknown, fallback: number): number {
 /** Storey count n ≥ 1 (integer) or the fallback. */
 function liftStoreys(v: unknown, fallback: number | null): number | null {
   return typeof v === 'number' && Number.isInteger(v) && v >= 1 ? v : fallback;
+}
+
+/** Fassadenraster prüfen: Feldmaß 1875–6000 mm, 1–3 Breiten 760–3010 mm (aufsteigend, ohne Doppel); sonst keins */
+function facadeGrid(v: unknown): FacadeGridOption | null {
+  if (!v || typeof v !== 'object') return null;
+  const o = v as { fieldMm?: unknown; widthsMm?: unknown };
+  if (typeof o.fieldMm !== 'number' || !Number.isFinite(o.fieldMm) || o.fieldMm < 1875 || o.fieldMm > 6000) return null;
+  const ws = Array.isArray(o.widthsMm) ? [...new Set(o.widthsMm.filter((w): w is number => typeof w === 'number' && Number.isFinite(w) && w >= 760 && w <= 3010 && w < (o.fieldMm as number)).map(Math.round))].sort((a, b) => a - b).slice(0, 3) : [];
+  return ws.length ? { fieldMm: Math.round(o.fieldMm), widthsMm: ws } : null;
 }
 
 /** GenInput.options (partial, possibly from old UI state) → complete ProjectOptions. Invalid values fall back to defaults. */
@@ -54,6 +63,14 @@ export function resolveProjectOptions(input?: ProjectOptionsInput | null): Proje
     // RFC 024 L6: „Laubengang“ ('gewinn' | 'neutral' | 'nachteil'), default 'neutral'
     galleryAttitude: input?.galleryAttitude !== undefined && GALLERY_ATTITUDES.includes(input.galleryAttitude) ? input.galleryAttitude : d.galleryAttitude,
     // spitzes schiefes Eckgelenk (host/skew): Reserve auf die Mindestmaße der Räume, nur wenn gesetzt
+    // Dok. 78 G1: Brandschutzweg und Hochhaus-Vorschau, nur gesetzt, wenn vom Standard abweichend (Hashes stabil)
+    ...(input?.fireRoute !== undefined && input.fireRoute !== 'auto' && FIRE_ROUTES.includes(input.fireRoute) ? { fireRoute: input.fireRoute } : {}),
+    ...(input?.highRisePreview === true ? { highRisePreview: true } : {}),
+    // eigene Muster des Büros (Nutzer 29.11.2026): nur gesetzt, wenn vorhanden
+    ...(Array.isArray(input?.customPatterns) && input.customPatterns.length ? { customPatterns: input.customPatterns } : {}),
+    ...(input?.wheelchairUnits === true ? { wheelchairUnits: true } : {}),
+    // Fassadenraster (Dok. 94): Feld 1,875–6,0 m, bis zu drei Okta-Breiten 0,76–3,01 m; nur gesetzt, wenn gültig (Hashes stabil)
+    ...(facadeGrid(input?.facadeGrid) ? { facadeGrid: facadeGrid(input?.facadeGrid)! } : {}),
     ...(typeof input?.skewRoomMinScale === 'number' && input.skewRoomMinScale > 1.0001 ? { skewRoomMinScale: Math.min(1.15, input.skewRoomMinScale) } : {}),
   };
 }

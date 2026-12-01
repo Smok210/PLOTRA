@@ -8,9 +8,17 @@
  *   Abgebrochene Läufe (Sicherheitsbremse) werden nicht gespeichert.
  * - Aufträge liegen im Speicher (1 h nach Abschluss gelöscht); Ergebnisse überdauern über den Cache.
  */
+import { mitreWarp } from '@plotra/engine/mitre';
+import { reliefDTO } from '@plotra/engine/relief';
+import { reliefPlanModel } from '@plotra/planedit/planRelief';
+import { coverDTO } from '@plotra/engine/decompose';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
+import type { NoiseMapStatus } from './environment/types.js';
+import type { JobWind, WindSource } from './environment/wind.js';
+import type { PlanCheckModule } from './planCheck.js';
+import type { LearnedInfo, LearnedPrefs } from './learning.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -21,6 +29,15 @@ export interface FloorplanDTO { schema: string; buildingId: string; blockIndex: 
 interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean; candidates?: number; skeletons?: number } }
 interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number; partial?: GenResultLike }) => void): () => void; cancel(): void }
 interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => boolean }): HandleLike; dispose(): void }
+
+/**
+ * Landesrecht-Profile, die der Dienst annimmt (= Blöcke in state-profiles.json des Generators, `stateProfileIds()`): alle 16
+ * Länder (Sachsen und Bayern seit 2026-11, die übrigen 14 seit 29.11.2026) und die Musterbauordnung (Rückfall für Standorte ohne
+ * erkanntes Land, Nutzerentscheidung 17.11.2026). Ein Profil wird hier und in der App (siteDefaults.ts) eingetragen – siehe
+ * packages/floorplan/docs/landesprofil-anlegen.md.
+ */
+export const LEGAL_STATES = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH', 'MBO'] as const;
+export type LegalState = (typeof LEGAL_STATES)[number];
 
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
@@ -39,6 +56,16 @@ export interface FloorplanModule {
   /** Musterverzeichnis für die Bibliotheksansicht (nur Lesen); optional (ältere Pakete) */
   patternCatalog?(): unknown;
   IDENTITY_FRAME: unknown;
+  /** Prüfteile für bearbeitete Grundrisse (lib/planCheck.ts); optional (ältere Pakete: Prüfung nicht verfügbar) */
+  checkPlanDTO?: PlanCheckModule['checkPlanDTO'];
+  narrowStrips?: PlanCheckModule['narrowStrips'];
+  initData?: PlanCheckModule['initData'];
+  stateLaw?: PlanCheckModule['stateLaw'];
+  /** eigene Wohnungsmuster (Assistent, Nutzer 29.11.2026); optional (ältere Pakete) */
+  customPatternFromSpec?(spec: unknown, author?: string): { ok: boolean; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; errors: string[] };
+  benchCustomPattern?(pattern: unknown, state?: string): Record<string, unknown> & { bound: boolean; passes: boolean; derived: number; applicable: number };
+  customPatternGuide?(unitType?: string): unknown;
+  validCustomPatterns?(list: unknown): { id: string }[];
 }
 
 /**
@@ -47,6 +74,8 @@ export interface FloorplanModule {
  * LG_CORNER_ALTS); die Kette der Tiefe je Schenkel hat höchstens drei (engine MAX_ALT_CHAIN)
  */
 const MAX_ALT = 4;
+/** Windmühle/Kreuzteilung (Dok. 69 §13–15): Ersatzkette je Wohnung – Türlagen × Platten × Typ, zuletzt mit HWR */
+const FAN_MAX_ALT = 8;
 
 /** Umweltwerte eines Blocks (Dok. 49): Lärm und Besonnung je Seite, Standortgefahren */
 const ENV_FIELDS = ['sideNoise', 'sideSun', 'hazards'] as const;
@@ -139,6 +168,12 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface BlockJob {
   blockIndex: number;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2): gerade Mittellinie und halbe Knickwinkel; der gesetzte Plan wird geschert */
+  mitre?: { line: [Pt, Pt]; start?: number; end?: number };
+  /** Verbund (Dok. 69): verdeckte Fassadenstrecken des Gebäudes – dort keine Fenster/Freisitze (engine coverDTO) */
+  covered?: { a: Pt; b: Pt }[];
+  /** plastische Fassade (Dok. 68 §5.4): Sprünge des Abschnitts, der gesetzte Plan wird angepasst (engine reliefDTO) */
+  relief?: { line: [Pt, Pt]; width: number; jogs: { side: 1 | -1; u0: number; u1: number; d: number }[] };
   status: BlockStatus;
   reason?: string;
   /** schiefe Ecke: in gerade Teilstücke geteilt */
@@ -219,14 +254,32 @@ export interface FloorplanJob {
 
 /**
  * Einstellungen eines Auftrags, wie sie an den Generator gehen: Landesrecht, Hauptwindrichtung (null = keine Windregel), Straßenlärm
- * von Hand (null = keiner) und die Herkunft des Lärms – 'map': Werte der Lärmkarte je Fassade (die Angabe von Hand entfällt),
- * 'manual': Angabe von Hand, 'default': Standardannahme des Generators (Straße laut, Hof ruhig).
+ * von Hand (null = keiner) und die Herkunft des Lärms (Nutzer 17.11.2026: Straße immer nach der Lärmkarte) –
+ * 'map': die Lärmkarte hat alle Außenfassaden beantwortet, es gilt allein die Karte (nichts kartiert = unter der Kartierungsschwelle;
+ * die Angabe von Hand entfällt); 'partial': die Karte hat nur einen Teil beantwortet, für die übrigen Straßenseiten gilt der Rückfall
+ * (streetNoise bzw. Standardannahme); 'manual'/'default': Rückfall, weil die Lärmkarte nicht abrufbar war – Angabe von Hand bzw.
+ * Standardannahme des Generators (Straße laut, Hof ruhig). `noiseMap`: Stand der Karte (Abdeckung, Ballungsraum, Zahl der Fassaden).
  */
 export interface JobSettings {
-  state: 'SN' | 'BY';
+  state: LegalState;
   windFromDeg: number | null;
+  /**
+   * Herkunft der Windrichtung (Nutzer 17.11.2026: aus Daten): 'station' = aus den Windrosen der DWD-Stationen am Bezugspunkt des
+   * Projekts (`wind`: nächste Station, Entfernung, Zeitraum, Quellenvermerk); 'manual' = Übersteuerung des Nutzers (auch „keine
+   * Windregel“, windFromDeg null); 'default' = Annahme 240°, keine Station in der Nähe (environment/wind.ts)
+   */
+  windSource: WindSource;
+  wind?: JobWind;
   streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
-  noiseSource: 'map' | 'manual' | 'default';
+  noiseSource: 'map' | 'partial' | 'manual' | 'default';
+  noiseMap?: NoiseMapStatus;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3): gelernte Präferenzen, mit denen gerechnet wurde (Version, Ebene, Faktoren, Text); fehlt =
+   * ohne (Standard, oder der Nutzer hat das Lernen abgeschaltet)
+   */
+  learned?: LearnedInfo;
+  /** eigene Wohnungsmuster des Büros, mit denen gerechnet wurde (Bezeichnungen); fehlt = ohne */
+  customPatterns?: string[];
 }
 
 /**
@@ -258,7 +311,7 @@ export interface JobRequest {
    * windFromDeg: Hauptwindrichtung (UMW-W1); streetNoise: Lärmstufe der Straßenseite im geschlossenen Blockrand (UMW-L*,
    * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
    */
-  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud' };
+  project: { state: LegalState; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud'; facadeGrid?: { fieldMm: number; widthsMm: number[] } };
   /**
    * Regel UMW-L12: der Server hat die Teilung dieser Blöcke mit den Lärmwerten neu abgeleitet (routes/floorplans.ts, environment/teilung.ts);
    * `alternative`: bewertete Laubengang-Fassung bei sehr hohem Lärm (ohne ihr Gebäude)
@@ -271,6 +324,15 @@ export interface JobRequest {
   adoptBase?: Record<string, unknown>;
   /** Herkunft des Lärms (JobSettings.noiseSource); ohne Angabe aus project.streetNoise abgeleitet ('manual' bzw. 'default') */
   noiseSource?: JobSettings['noiseSource'];
+  /** Stand der Lärmkarte (JobSettings.noiseMap) */
+  noiseMap?: NoiseMapStatus;
+  /** Herkunft der Windrichtung (JobSettings.windSource, .wind); ohne Angabe 'manual' mit project.windFromDeg, sonst keine Windregel */
+  windSource?: WindSource;
+  wind?: JobWind;
+  /** wirksame gelernte Präferenzen des Nutzers (lib/learning.ts effectiveLearned); gehen als ProjectSettings.learned an den Generator */
+  learned?: { settings: LearnedPrefs; info: LearnedInfo } | null;
+  /** freigegebene eigene Wohnungsmuster des Büros (lib/unitPatterns.ts); gehen als ProjectSettings.customPatterns an den Generator */
+  customPatterns?: { patterns: unknown[]; labels: string[] } | null;
 }
 
 /** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
@@ -307,6 +369,13 @@ export class FloorplanService {
     return this.jobs.get(id);
   }
 
+  /** jüngster Auftrag eines Nutzers für ein Gebäude im Projekt (Assistent: Grundrisse lesen) */
+  latestFor(userId: string, projectId: string, buildingId: string): FloorplanJob | undefined {
+    let best: FloorplanJob | undefined;
+    for (const j of this.jobs.values()) if (j.userId === userId && j.projectId === projectId && j.buildingId === buildingId && (!best || j.createdAt >= best.createdAt)) best = j;
+    return best;
+  }
+
   openJobsOf(userId: string): number {
     return [...this.jobs.values()].filter((j) => j.userId === userId && (j.status === 'queued' || j.status === 'running')).length;
   }
@@ -321,16 +390,20 @@ export class FloorplanService {
     if (!mod) throw new Error(`@plotra/floorplan nicht verfügbar${lastError ? `: ${lastError}` : ''}`);
     this.mod = mod;
     const buildingId = String(req.building.id ?? '');
-    const geoms = mod.blocksOfBuilding(req.building);
-    const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding) : null;
+    const geoms = mod.blocksOfBuilding(req.building).map((g, i) => withComplex(req.building, i, g));
+    const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding).map((g, i) => withComplex(req.userBuilding!, i, g)) : null;
     const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
     const settings = {
       state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
       ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
       ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
+      // Fassadenraster (Dok. 94): Fenster auf Feldmitten, Breiten aus der Formatfamilie; steckt im Eingang des Generators und damit im Cache-Schlüssel
+      ...(req.project.facadeGrid ? { facadeGrid: req.project.facadeGrid } : {}),
+      ...(req.learned ? { learned: req.learned.settings } : {}),
+      ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.patterns } : {}),
     };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}) };
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}), ...mitreOf(req.building, blockIndex) };
       if (!this.plan(mod, b, settings)) return b;
       // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
       // die Warteschlange
@@ -355,8 +428,13 @@ export class FloorplanService {
       settings: {
         state: req.project.state,
         windFromDeg: req.project.windFromDeg ?? null,
+        windSource: req.windSource ?? 'manual',
+        ...(req.wind ? { wind: req.wind } : {}),
         streetNoise: req.project.streetNoise ?? null,
         noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
+        ...(req.noiseMap ? { noiseMap: req.noiseMap } : {}),
+        ...(req.learned ? { learned: req.learned.info } : {}),
+        ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.labels } : {}),
       },
       ...(req.noise ? { noise: req.noise } : {}),
       ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),
@@ -369,6 +447,23 @@ export class FloorplanService {
     } else this.emit(job, 'floorPlanReady');
     this.gc();
     return job;
+  }
+
+  /**
+   * Interner Generatorlauf außerhalb der Warteschlange (Benchmark-Gate des Lernens): ein Block, Ergebnis als DTO; rechnet im
+   * selben Pool wie die Aufträge, ohne Cache, ohne Kosten.
+   */
+  async runInternal(block: unknown, settings: Record<string, unknown>): Promise<{ variants: { grade?: string; conform?: boolean; findings?: unknown[] }[]; meta?: { skeletonKey: string | null; accessPreferenceMissed: boolean } } | null> {
+    const mod = await loadFloorplan();
+    if (!mod) return null;
+    const a = mod.blockToGenInputs(block as never, settings as never) as { parts?: { input: unknown }[] } | null;
+    const part = a?.parts?.[0];
+    if (!part) return null;
+    const r = await this.generator(mod).generate(part.input).result;
+    const dto = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: 'learning-gate', blockIndex: 0, attribution: null, maxVariants: 5 }) as unknown as Record<string, unknown>;
+    // für Prüfungen des Assistenten (nicht für die App): gewähltes Skelett und ob ein Erschließungswunsch nicht erfüllbar war
+    const rr = r as unknown as { variants?: { decisionPath?: { skeletonKey?: string } }[]; rejections?: { ruleId?: string; key?: string }[] };
+    return { ...dto, meta: { skeletonKey: rr.variants?.[0]?.decisionPath?.skeletonKey ?? null, accessPreferenceMissed: (rr.rejections ?? []).some((x) => x.ruleId === 'ACCESS-PREF' && x.key === 'accessPreference') } } as never;
   }
 
   cancel(id: string): FloorplanJob | undefined {
@@ -404,6 +499,8 @@ export class FloorplanService {
       error: job.error ?? null,
       // womit gerechnet wird: die App zeigt diese Werte an (erkannt bzw. übersteuert), Server und App laufen nicht auseinander
       settings: job.settings,
+      // Generatorstand (Cache-Schlüssel): der Editor friert ihn mit der Ausgangsfassung ein und erkennt so einen neueren Stand (Dok. 52 E4)
+      generatorVersion: this.mod?.generatorVersion() ?? null,
       // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
       noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
       blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}) })),
@@ -428,7 +525,7 @@ export class FloorplanService {
       const key = hash.digest('hex');
       const hit = this.cacheGet(key);
       const skew = p.skew?.length ? { skew: p.skew } : {};
-      return hit ? { frame: p.frame, ...skew, key, plan: mod.placeDTO(hit, p.frame, p.skew) } : { input: p.input, frame: p.frame, ...skew, key };
+      return hit ? { frame: p.frame, ...skew, key, plan: placeMitred(mod, hit, p.frame, p.skew, b) } : { input: p.input, frame: p.frame, ...skew, key };
     });
     b.split = a.split || undefined;
     if (!b.split) delete b.split;
@@ -465,10 +562,17 @@ export class FloorplanService {
       if (betterStage({ conform, share, noise }, b.best)) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
+      // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis
+      // stehen. Vorher überschrieb „Teilstücke zu kurz“ den eigentlichen Grund des Generators (23.11.2026: Eckabschnitt mit neun
+      // Geschossen, Hochhaus – außerhalb des Anwendungsbereichs).
+      const prev = { status: b.status, plan: b.plan, geom: b.geom, parts: b.parts, split: b.split, quietRetry: b.quietRetry, reserved: b.reserved, reason: b.reason };
       b.status = 'pending';
       delete b.plan;
       b.geom = geom;
-      return this.plan(mod, b, s);
+      if (this.plan(mod, b, s)) return true;
+      Object.assign(b, prev);
+      for (const k of ['plan', 'geom', 'split', 'quietRetry', 'reserved', 'reason'] as const) if (prev[k] === undefined) delete b[k];
+      return false;
     };
     if (!has && b.quietRetry && !b.quietTried) {
       b.quietTried = true;
@@ -484,6 +588,12 @@ export class FloorplanService {
       b.altTried = (b.altTried ?? 0) + 1;
       b.quietTried = false;
       if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
+    }
+    // Windmühle (Dok. 69 §13): Wohnung ohne regelkonformen Grundriss – nächste Platte bzw. ein Typ kleiner (fanArm.alt)
+    const fanAlt = (b.geom?.['fanArm'] as { alt?: unknown } | undefined)?.alt;
+    if ((!b.best || !b.best.conform) && fanAlt && (b.altTried ?? 0) < FAN_MAX_ALT) {
+      b.altTried = (b.altTried ?? 0) + 1;
+      if (restart({ ...b.geom!, fanArm: fanAlt }, settings)) return true;
     }
     if (b.best) {
       // bester gelieferter Plan der Kette
@@ -582,7 +692,7 @@ export class FloorplanService {
           // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
           const hit = this.cacheGet(part.key);
           if (hit) {
-            part.plan = mod.placeDTO(hit, part.frame, part.skew);
+            part.plan = placeMitred(mod, hit, part.frame, part.skew, b);
             continue;
           }
           const accept = mod.skewAcceptor?.(part.frame, part.skew);
@@ -611,7 +721,7 @@ export class FloorplanService {
               try {
                 const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
                 dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
-                const placed = mod.placeDTO(dto, part.frame, part.skew);
+                const placed = placeMitred(mod, dto, part.frame, part.skew, b);
                 const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
                 b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
                 job.progress.previewRev++;
@@ -629,7 +739,7 @@ export class FloorplanService {
           const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
           // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
           if (!r.stats.safetyBrakeHit) this.cachePut(part.key, plan);
-          part.plan = mod.placeDTO(plan, part.frame, part.skew);
+          part.plan = placeMitred(mod, plan, part.frame, part.skew, b);
           fresh = true;
         }
         if ((job.status as JobStatus) === 'cancelled') {
@@ -696,6 +806,92 @@ export class FloorplanService {
  * Punkthaus-Teilung (Windmühle): gerader Abschnitt mit genau einem Kern und vier Feldern, der Kern liegt innen – jede Kernecke
  * bleibt mindestens 2,5 m hinter der Längsfassade (Abstand zur Mittellinie ≤ halbe Tiefe − 2,5 m).
  */
+/**
+ * Verbund (Dok. 69 §8): Fugen und verdeckte Strecken des Gebäudes als Trennwände an den Generator (BlockGeometry.partyEnds und
+ * partySpans, wie Stoß-Ecken im selben Gebäude). So plant er dort von vornherein keine Fenster und Freisitze und legt Kern und
+ * Nebenräume an die Wand, statt dass coverDTO Fenster nachträglich entfernt.
+ */
+export function withComplex(building: Record<string, unknown>, blockIndex: number, g: FloorplanBlockGeometry): FloorplanBlockGeometry {
+  const fp = building.footprint as { type?: string; points?: Pt[]; joints?: { start?: number; end?: number }; covered?: { a: Pt; b: Pt }[] } | undefined;
+  if (!fp || (!fp.joints && !fp.covered?.length)) return g;
+  const cl = g.centerline;
+  const near = (p: Pt, q: Pt | undefined) => !!q && Math.hypot(p.x - q.x, p.y - q.y) <= 0.5;
+  const pts = fp.points ?? [];
+  const pe = (g.partyEnds ?? {}) as { start?: boolean; end?: boolean };
+  const partyEnds = {
+    start: pe.start || (fp.joints?.start !== undefined && near(cl[0]!, pts[0])),
+    end: pe.end || (fp.joints?.end !== undefined && near(cl[cl.length - 1]!, pts[pts.length - 1])),
+  };
+  // verdeckte Strecke (auf der Fassadenlinie) auf die Mittellinie projizieren: Segment, dessen halbe Tiefe passt
+  const spans: { side: 'left' | 'right'; a: Pt; b: Pt }[] = [...((g.partySpans as { side: 'left' | 'right'; a: Pt; b: Pt }[] | undefined) ?? [])];
+  const widths = g.widths as number[] | undefined;
+  for (const c of fp.covered ?? []) {
+    for (let k = 0; k + 1 < cl.length; k++) {
+      const a = cl[k]!;
+      const d = { x: cl[k + 1]!.x - a.x, y: cl[k + 1]!.y - a.y };
+      const L = Math.hypot(d.x, d.y);
+      if (L < 1e-6) continue;
+      const u = { x: d.x / L, y: d.y / L };
+      const half = (widths?.[k] ?? g.width) / 2;
+      const loc = (p: Pt) => ({ s: (p.x - a.x) * u.x + (p.y - a.y) * u.y, n: u.x * (p.y - a.y) - u.y * (p.x - a.x) });
+      const la = loc(c.a);
+      const lb = loc(c.b);
+      if (Math.abs(Math.abs(la.n) - half) > 0.5 || Math.abs(Math.abs(lb.n) - half) > 0.5 || Math.sign(la.n) !== Math.sign(lb.n)) continue;
+      const s0 = Math.max(0, Math.min(la.s, lb.s));
+      const s1 = Math.min(L, Math.max(la.s, lb.s));
+      if (s1 - s0 < 0.5) continue;
+      spans.push({ side: la.n > 0 ? 'left' : 'right', a: { x: a.x + u.x * s0, y: a.y + u.y * s0 }, b: { x: a.x + u.x * s1, y: a.y + u.y * s1 } });
+    }
+  }
+  return { ...g, partyEnds, ...(spans.length ? { partySpans: spans } : {}) };
+}
+
+/** Gelenkdaten eines Blocks (gerade Mittellinie mit `mitre`, engine segmentation.ts) */
+function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre?: BlockJob['mitre']; relief?: BlockJob['relief']; covered?: BlockJob['covered'] } {
+  const bl = ((building.detailing as { blocks?: Record<string, any>[] } | undefined)?.blocks ?? [])[blockIndex];
+  const cov = (building.footprint as { covered?: { a: Pt; b: Pt }[] } | undefined)?.covered;
+  const clr = bl?.centerline as Pt[] | undefined;
+  const jogs = bl?.relief as { side: 1 | -1; u0: number; u1: number; d: number }[] | undefined;
+  const width = Number(bl?.widths?.[0] ?? (building.footprint as { width?: number } | undefined)?.width ?? 0);
+  const relief = {
+    ...(jogs?.length && clr?.length === 2 && width > 0 ? { relief: { line: [clr[0]!, clr[1]!] as [Pt, Pt], width, jogs } } : {}),
+    ...(cov?.length ? { covered: cov } : {}),
+  };
+  const m = bl?.mitre as { start?: number; end?: number } | undefined;
+  const cl = bl?.centerline as Pt[] | undefined;
+  if (!m || !cl || cl.length !== 2 || !(Math.abs(m.start ?? 0) > 1e-6 || Math.abs(m.end ?? 0) > 1e-6)) return relief;
+  return { ...relief, mitre: { line: [cl[0]!, cl[1]!], ...(m.start !== undefined ? { start: m.start } : {}), ...(m.end !== undefined ? { end: m.end } : {}) } };
+}
+
+/** Plan setzen und am Gelenk scheren: jeder Punkt {x, y} des gesetzten Plans (Gebäudekoordinaten) geht durch mitreWarp */
+function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unknown[] | undefined, b: BlockJob): T {
+  const placed0 = mod.placeDTO(dto, frame, skew);
+  // plastische Fassade: Sprünge nach dem Setzen (und nach der Gelenk-Scherung, die die Enden betrifft – Sprünge halten Abstand dazu)
+  // das Bauteilmodell des Editors bekommt dieselben Sprünge (planedit planRelief.ts) – sonst zeichnet und rechnet er in der alten Flucht
+  const placed1 = b.relief ? reliefPlanModel(placed0, reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs), b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
+  // Verbund: an verdeckten Strecken keine Fenster, Freisitz-Türen, Freisitze
+  const placed = b.covered?.length ? coverDTO(placed1, b.covered) : placed1;
+  if (!b.mitre) return placed;
+  const f = mitreWarp(b.mitre.line[0], b.mitre.line[1], b.mitre);
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if (typeof o.x === 'number' && typeof o.y === 'number' && Object.keys(o).every((k) => k === 'x' || k === 'y' || k === 'z')) {
+        const q = f({ x: o.x, y: o.y });
+        return { ...o, x: q.x, y: q.y };
+      }
+      const out: Record<string, unknown> = {};
+      // Bauteilmodell: lokale Punkte über den affinen Rahmen {o, ox, oy} – der Rahmen darf nicht geschert werden (das Modell bliebe
+      // sonst verzerrt); das Modell bleibt am Gelenk rechteckig
+      for (const [k, x] of Object.entries(o)) out[k] = k === 'frame' ? x : walk(x);
+      return out;
+    }
+    return v;
+  };
+  return walk(placed) as T;
+}
+
 function isOldPointTeilung(geom: FloorplanBlockGeometry): boolean {
   const t = geom['teilung'] as { cores?: { rect?: { x: number; y: number }[] }[]; fields?: unknown[] } | undefined;
   const cl = geom.centerline;

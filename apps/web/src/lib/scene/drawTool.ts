@@ -7,7 +7,8 @@ export const FIRST_FLOOR_HEIGHT = 4.5;
 export const FLOOR_HEIGHT = 2.7;
 export const DEFAULT_WIDTH = 12;
 
-export type DrawKind = 'building' | 'zone' | 'road';
+/** 'point': ein Klick setzt ein Objekt (Einzelbaum), das Werkzeug bleibt aktiv */
+export type DrawKind = 'building' | 'zone' | 'road' | 'point';
 export interface DrawHud {
   x: number;
   y: number;
@@ -46,7 +47,8 @@ export type DrawResult =
   | { kind: 'building'; mode: 'polyline'; points: Point2[]; width: number; alignment: Alignment; floors: number }
   | { kind: 'building'; mode: 'polygon'; polygon: Point2[]; floors: number }
   | { kind: 'zone'; polygon: Point2[] }
-  | { kind: 'road'; points: Point2[]; width: number };
+  | { kind: 'road'; points: Point2[]; width: number }
+  | { kind: 'point'; point: Point2 };
 
 export function heightForFloors(n: number) {
   return n <= 0 ? 0 : FIRST_FLOOR_HEIGHT + (n - 1) * FLOOR_HEIGHT;
@@ -77,7 +79,12 @@ export class DrawTool {
   /** exact 90° at the last vertex → right-angle marker (tolerance 0.001°) */
   rightAngle = false;
   /** optional provider of object corners/edges to snap to */
-  getSnapGeometry?: () => SnapGeometry;
+  /** `near`: Zeigerposition im Gelände – Quellen mit sehr vielen Punkten (importierte Pläne) liefern nur die Umgebung */
+  getSnapGeometry?: (near?: Point2) => SnapGeometry;
+  /** Vorschau der gezeichneten Punkte samt Zeiger (Vegetation: Bäume erscheinen schon beim Zeichnen); [] = keine */
+  onPreview?: (pts: Point2[]) => void;
+  /** Zone wird ein Parkplatz: Vorschau mit Stellplätzen statt leerer Fläche */
+  parking = false;
   /** called when ←/↑/→ change the alignment, so the choice outside the tool follows */
   onAlignmentChange?: (a: Alignment) => void;
 
@@ -117,12 +124,14 @@ export class DrawTool {
   }
 
   private redraw() {
+    this.onPreview?.(this.phase === 'points' && this.cursor && !this.hoverClosing && !this.hoverFinishing ? [...this.points, this.cursor] : [...this.points]);
     const fp = this.footprint();
     const h = this.phase === 'height' ? heightForFloors(this.floors) : 0;
     const closed = this.kind === 'zone' || (this.kind === 'building' && this.mode === 'polygon');
     this.emit(); // computes the readout (angle → right-angle marker) before drawing
     this.view.drawPreview(this.points, this.phase === 'points' ? this.cursor : null, this.kind === 'road' ? null : fp, h, closed && this.phase === 'height', {
       zone: this.kind === 'zone',
+      parking: this.kind === 'zone' && this.parking,
       closing: this.hoverClosing,
       finishing: this.hoverFinishing,
       snapped: !!this.snapGuide || !!this.snapKind,
@@ -206,10 +215,16 @@ export class DrawTool {
     if ((this.closedShape || lineRing) && first && n >= MIN_POLYGON_POINTS) offer({ p: { ...first }, d: px(first), rank: 2, id: 'closing' });
     const minPts = this.closedShape ? MIN_POLYGON_POINTS : 2;
     if (last && n >= minPts) offer({ p: { ...last }, d: px(last), rank: 2, id: 'finishing' });
-    const geo = this.getSnapGeometry?.();
+    const geo = this.getSnapGeometry?.(raw);
     if (geo) {
-      for (const q of geo.points) offer({ p: q, d: px(q), rank: 1, id: 'point' });
+      // Vorfilter in Metern (importierte Pläne bringen zehntausende Punkte): nur Kandidaten in der Nähe auf den Bildschirm rechnen
+      const r0 = this.view.toScreen(raw);
+      const pxPerM = Math.min(Math.hypot(this.view.toScreen({ x: raw.x + 1, y: raw.y }).x - r0.x, this.view.toScreen({ x: raw.x + 1, y: raw.y }).y - r0.y), Math.hypot(this.view.toScreen({ x: raw.x, y: raw.y + 1 }).x - r0.x, this.view.toScreen({ x: raw.x, y: raw.y + 1 }).y - r0.y));
+      const reach = pxPerM > 1e-6 ? (SNAP_PX * 4) / pxPerM : Infinity;
+      const far = (q: Point2) => Math.abs(q.x - raw.x) > reach || Math.abs(q.y - raw.y) > reach;
+      for (const q of geo.points) if (!far(q)) offer({ p: q, d: px(q), rank: 1, id: 'point' });
       for (const [a2, b2] of geo.segments) {
+        if ((a2.x < raw.x - reach && b2.x < raw.x - reach) || (a2.x > raw.x + reach && b2.x > raw.x + reach) || (a2.y < raw.y - reach && b2.y < raw.y - reach) || (a2.y > raw.y + reach && b2.y > raw.y + reach)) continue;
         const dx = b2.x - a2.x;
         const dy = b2.y - a2.y;
         const l2 = dx * dx + dy * dy;
@@ -297,6 +312,10 @@ export class DrawTool {
     }
     const p = this.snap(e.clientX, e.clientY);
     if (!p) return;
+    if (this.kind === 'point') {
+      this.onComplete({ kind: 'point', point: p });
+      return;
+    }
     // click on the (snapped) first vertex closes, click on the last vertex finishes
     if (this.hoverClosing || this.hoverFinishing) {
       this.finishPoints();
@@ -443,11 +462,13 @@ export class DrawTool {
     this.phase = 'points';
     this.typed = '';
     this.view.clearOverlay();
+    this.onPreview?.([]);
     this.emit();
   }
 
   dispose() {
     clearTimeout(this.typedTimer);
     this.view.clearOverlay();
+    this.onPreview?.([]);
   }
 }

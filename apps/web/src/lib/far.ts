@@ -104,7 +104,8 @@ export const DEFAULT_GENERATION_INPUTS: GenerateOnParcelInputs = {
   typicalBlockSideLengthTop: 120,
   typicalBlockSideLengthBot: 60,
   targetParkingRatio: 0.3,
-  parkingSolution: ['underCourtyardParking', 'undergroundParking'],
+  // Nutzer 21.11.2026: Tiefgarage als Standard (vorher Hofgarage mit Tiefgarage)
+  parkingSolution: ['undergroundParking'],
   firstFloorHeight: 4,
   floorHeight: 3,
   pointHouseBuildings: false,

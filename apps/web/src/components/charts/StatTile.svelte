@@ -1,5 +1,6 @@
 <script lang="ts">
-  // Kennzahl-Kachel: Piktogramm + Bezeichnung, darunter der Wert; optional eine Nebenzeile.
+  // Kennzahl: Bezeichnung, darunter der Wert; optional eine Nebenzeile. Ohne Rahmen und Fläche (17.11.),
+  // die Kennzahlen stehen als ruhiger Block im Raster; Piktogramm nur noch, wenn ausdrücklich übergeben.
   import Icon from '../ui/Icon.svelte';
   interface Props {
     icon?: string;
@@ -20,47 +21,42 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Bezeichnung Geist gedämpft, Wert Geist Mono Variable 500 (--font-family-num; die
+     Präsentationsblätter setzen sie in `.report` auf Geist zurück), Einheit Geist Mono Variable 400 gedämpft. */
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: 3px;
     min-width: 0;
-    padding: 10px 12px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
   }
   .lbl {
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--chart-fs, var(--ui-fs-1));
     white-space: nowrap;
   }
   .val {
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
+    color: var(--tinte);
+    font-size: var(--chart-fs-value, 20px);
+    font-weight: 500;
+    line-height: 1.15;
     letter-spacing: -0.03em;
-    color: var(--ui-text);
-    font-size: var(--chart-fs-value, var(--ui-fs-4));
-    font-weight: 600;
-    line-height: 1.2;
-    letter-spacing: -0.01em;
     white-space: nowrap;
   }
   .unit {
-    margin-left: 4px;
-    color: var(--ui-text-3);
-    font-size: var(--chart-fs, var(--ui-fs-1));
+    margin-left: 3px;
+    color: var(--tinte-2);
+    font-size: var(--chart-fs, 11.5px);
     font-weight: 400;
     letter-spacing: 0;
   }
   .sub {
     color: var(--ui-text-3);
-    font-size: var(--chart-fs, var(--ui-fs-1));
-    white-space: nowrap;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    font-size: var(--chart-fs, 11.5px);
+    line-height: 1.35;
   }
 </style>

@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { basementBase, buildingBasement, garageLevels, garagePropsOf, zoneObstacles } from '../src/basement.js';
+import { aisleDir, fullAisleOf, garageLayout } from '../src/garage.js';
+import { computeStatistics, detailedMeshes } from '../src/statistics.js';
+import type { Building, Parking, PlotraObject } from '../src/types.js';
+import { rect, run } from './helpers.js';
+import polygonClipping from 'polygon-clipping';
+
+/** exakte Schnittfläche zweier Polygone (Räume sind nach dem Zuschlagen von Resten nicht immer konvex) */
+function overlapArea(a: { x: number; y: number }[], b: { x: number; y: number }[]): number {
+  const r = (q: { x: number; y: number }[]) => [q.map((v) => [v.x, v.y] as [number, number])];
+  let area = 0;
+  for (const pg of polygonClipping.intersection(r(a), r(b)))
+    for (const [k, ring] of pg.entries()) {
+      let s = 0;
+      for (let i = 0; i + 1 < ring.length; i++) s += ring[i]![0] * ring[i + 1]![1] - ring[i + 1]![0] * ring[i]![1];
+      area += (k === 0 ? 1 : -1) * Math.abs(s / 2);
+    }
+  return area;
+}
+
+// Nutzerentscheidung 20.11.2026: Stellplatzzahl der Statistik = UG-Plan. Das 1. UG verliert die Plätze unter der
+// Nebenraumzone (Kellerabteile, Kellergang, Technik, Fahrradraum an den Kernen); tiefere UG behalten das volle Layout.
+const garageOf = (objs: PlotraObject[]) => objs.find((o): o is Parking => o.type === 'parking' && !!(o as Parking).properties.garage)!;
+const stat = (objs: PlotraObject[], n: string) => computeStatistics(objs).find((s) => s.name === n)?.value;
+const strip = (objs: PlotraObject[]) =>
+  objs.map((o) => (o.type === 'building' && o.detailing.type === 'detailed' ? ({ ...o, detailing: { ...o.detailing, meshDatas: undefined } } as unknown as PlotraObject) : o));
+
+describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
+  // Blockrand über einer gemeinsamen Tiefgarage wie Neustadt 848/a (zwei Häuser, mehrere Kerne, eine Garage)
+  const r = run(rect(80, 60), { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } } as never);
+  const objs = r.result.plotraObjects;
+  const p = garageOf(objs);
+
+  it('Statistik = Plan: Kennzahl und Generatormeldung zählen das 1. UG ohne die Nebenraumzone', () => {
+    const gl = garageLevels(p, objs)!;
+    // Hausanschluss und Technik liegen in Restflächen; Kellerabteile gibt es ohne Angabe am Gebäude nicht
+    expect(gl.obstacles.length).toBeGreaterThan(0);
+    expect(gl.displaced).toBeGreaterThanOrEqual(0);
+    expect(gl.spots).toBe(gl.first.spots.length + gl.rest.spots.length * (gl.levels - 1));
+    expect(r.stat('UNDERGROUND_PARKING_SPOTS')).toBe(gl.spots);
+    const [, got] = r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/(\d+) of (\d+)/)!.map(Number);
+    expect(got).toBe(gl.spots);
+    expect(r.result.messages.some((m) => /give way to the cellar zone/.test(m.message))).toBe(gl.displaced > 0);
+    // ohne gespeicherte meshDatas (Server) rechnet die Statistik sie nach: dieselbe Zahl
+    expect(stat(strip(objs), 'UNDERGROUND_PARKING_SPOTS')).toBe(gl.spots);
+  });
+
+  it('kein Stellplatz des 1. UG liegt auf einem Nebenraum, keine Zufahrt läuft hinein', () => {
+    const gl = garageLevels(p, objs)!;
+    // die volle Gasse vor jedem Platz: senkrecht die eingestellte Breite, schräg die Einbahngasse des Winkels
+    const full = fullAisleOf(garagePropsOf(p.properties));
+    for (const s of gl.first.spots) {
+      const n = aisleDir(s);
+      const a = full(s);
+      const front = [s[0], s[1], { x: s[1].x + n.x * a, y: s[1].y + n.y * a }, { x: s[0].x + n.x * a, y: s[0].y + n.y * a }];
+      for (const o of gl.obstacles) {
+        expect(overlapArea(s, o)).toBeLessThan(0.02);
+        expect(overlapArea(front, o)).toBeLessThan(0.02);
+      }
+    }
+  });
+
+  it('Mehr-Ebenen-Garage: nur das 1. UG verdrängt, tiefere UG = volles Layout', () => {
+    const gl = garageLevels(p, objs)!;
+    const tw = (q: { x: number; y: number }[]) => q.map((v) => ({ x: v.x + p.transformation.position.x, y: v.y + p.transformation.position.y }));
+    const pr = p.properties;
+    const full = garageLayout(tw(p.footprint.type === 'polygon' ? p.footprint.polygon : []), pr.garage!.cores.map(tw), pr.garage!.ramp ? tw(pr.garage!.ramp) : null, pr);
+    expect(gl.rest.spots.length).toBe(full.spots.length);
+    expect(gl.first.spots.length).toBeLessThanOrEqual(full.spots.length);
+  });
+
+  it('Kellerabteile nur für Wohnungen ohne Abstellraum (cellarUnits am Gebäude); sie liegen in Restflächen, bevor Stellplätze weichen', () => {
+    const bs = objs.filter((o): o is Building => o.type === 'building');
+    // ohne Angabe: kein Abteil
+    for (const b of bs) {
+      const bb = buildingBasement(b, objs);
+      if (bb) expect(bb.zone.cellars).toEqual({ needed: 0, placed: 0 });
+    }
+    // alle Wohnungen ohne Abstellraum: je Wohnung ein Abteil, alle untergebracht
+    const all = objs.map((o) => (o.type === 'building' ? ({ ...o, properties: { ...o.properties, cellarUnits: 9999 } } as PlotraObject) : o));
+    const p2 = garageOf(all);
+    const withUg = all.filter((o): o is Building => o.type === 'building').map((b) => buildingBasement(b, all)).filter((x) => !!x);
+    expect(withUg.length).toBeGreaterThan(0);
+    for (const bb of withUg) expect(bb!.zone.cellars.needed).toBe(bb!.units);
+    const units = withUg.reduce((n, bb) => n + bb!.units, 0);
+    expect(withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0)).toBe(units);
+    const gl = garageLevels(p2, all)!;
+    const none = garageLevels(p, objs)!;
+    // das volle Layout bleibt, im 1. UG weichen höchstens so viele Plätze, wie Abteile fehlen (zwei je Platz)
+    expect(gl.rest.spots.length).toBe(none.rest.spots.length);
+    expect(gl.displaced).toBeLessThanOrEqual(Math.ceil(units / 2));
+    // kein Raum auf einem Stellplatz des 1. UG, und jeder Stellplatz bleibt erreichbar (Teilmenge des vollen Layouts)
+    for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(overlapArea(s0, o)).toBeLessThan(0.02);
+    // detailedMeshes (Server) und gespeicherte meshDatas ergeben dieselbe Grundlage
+    const b = bs[0]!;
+    expect(basementBase(detailedMeshes(b))?.units).toBe(basementBase((b.detailing as { meshDatas?: never }).meshDatas)?.units);
+  });
+
+  it('ohne Gebäude darüber: 1. UG = volles Layout (Zahl unverändert)', () => {
+    const alone = objs.filter((o) => o.type !== 'building');
+    const gl = garageLevels(p, alone)!;
+    expect(gl.displaced).toBe(0);
+    expect(gl.spots).toBe(gl.rest.spots.length * gl.levels);
+    expect(stat(alone, 'UNDERGROUND_PARKING_SPOTS')).toBe(gl.spots);
+  });
+});
+
+describe('ohne Tiefgarage unverändert', () => {
+  it('ebenerdige Stellplätze zählen wie bisher; UG nur als Keller (ohne Stellplätze, ohne Fahrradraum), „Keller aus“ ohne UG', () => {
+    const r = run(rect(120, 80), { plannedParking: true, parkingSolution: ['groundParking'], targetParkingRatio: 0.5, targetFloorAreaRatio: 1.2, setbackRules: { enabled: false } } as never);
+    const objs = r.result.plotraObjects;
+    expect(objs.some((o) => o.type === 'parking' && (o as Parking).properties.garage)).toBe(false);
+    for (const b of objs.filter((o): o is Building => o.type === 'building')) {
+      // Dok. 96: Keller ist Vorgabe – UG unter dem Gebäude ohne Garage, Hausanschluss und Technik unten, Fahrradraum im EG
+      const bb = buildingBasement(b, objs);
+      expect(bb).not.toBeNull();
+      expect(bb!.garages).toEqual([]);
+      expect(bb!.zone.technical).toBe(true);
+      expect(bb!.zone.bikes.placed).toBe(0);
+      expect(buildingBasement({ ...b, properties: { ...b.properties, cellar: false } } as Building, objs)).toBeNull();
+    }
+    const [, got] = r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/(\d+) of (\d+)/)!.map(Number);
+    expect(r.stat('GROUND_PARKING_SPOTS')).toBe(got);
+    expect(r.result.messages.some((m) => /cellar zone/.test(m.message))).toBe(false);
+  });
+});
+
+describe('Stellplatzbedarf nach Ortsrecht im Generator', () => {
+  const base = { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } };
+  const required = (r: ReturnType<typeof run>) => Number(r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/of (\d+)/)![1]);
+  const unitsOf = (r: ReturnType<typeof run>) => computeStatistics(r.result.plotraObjects).find((s) => s.name === 'NUMBER_OF_APTS')!.value;
+
+  it('rechnet mit der Regel statt mit dem Schlüssel und legt die Herleitung am Parkobjekt ab', () => {
+    const plain = run(rect(80, 60), base as never);
+    const rule = run(rect(80, 60), { ...base, parkingDemand: { ruleId: 'dresden' }, garageLand: 'SN' } as never);
+    const n = unitsOf(rule);
+    expect(unitsOf(plain)).toBe(n);
+    expect(required(plain)).toBe(n);
+    expect(required(rule)).toBe(Math.ceil(n * 0.8 - 1e-6));
+    const p = rule.result.plotraObjects.find((o) => o.type === 'parking' && (o.properties as { demand?: unknown }).demand) as { properties: { requiredSpots: number; demand: { ruleId: string; required: number } } };
+    expect(p.properties.demand.ruleId).toBe('dresden');
+    expect(p.properties.requiredSpots).toBe(p.properties.demand.required);
+    expect(rule.result.messages.some((m) => /^Parking: demand \d+ spot\(s\) by Dresden \(.+; base [\d.]+, reduction 0 %\)\.$/.test(m.message))).toBe(true);
+  });
+
+  it('Minderung und Carsharing-Stellplätze: weniger notwendige, die Carsharing-Plätze werden mitgebaut', () => {
+    const r = run(rect(80, 60), { ...base, parkingDemand: { ruleId: 'dresden', choices: { reductions: { 'oepnv-1-300': true, carsharing: 2 } } } } as never);
+    const n = unitsOf(r);
+    expect(required(r)).toBe(Math.ceil(n * 0.8 * 0.7 - 10 - 1e-6) + 2);
+  });
+
+  it('unbekannte Regel: Rückfall auf den Schlüssel; zu schmale Fahrgasse wird gegen die Garagenverordnung gemeldet', () => {
+    const r = run(rect(80, 60), { ...base, parkingDemand: { ruleId: 'gibt-es-nicht' }, garageLand: 'BY', parkingLayout: { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 5.5 } } as never);
+    expect(required(r)).toBe(unitsOf(r));
+    expect(r.result.messages.some((m) => /^Garage: aisle width 5\.5 m is below the minimum 6 m \(GaStellV .+\)\.$/.test(m.message))).toBe(true);
+    const sn = run(rect(80, 60), { ...base, garageLand: 'SN', parkingLayout: { spotAngle: 90, spotWidth: 2.5, spotDepth: 5, aisleWidth: 5.5 } } as never);
+    expect(sn.result.messages.some((m) => /^Garage: aisle width/.test(m.message))).toBe(false);
+  });
+});

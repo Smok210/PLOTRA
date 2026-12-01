@@ -1,14 +1,22 @@
 export * from './types.js';
 export {
   generateOnParcel,
+  planDeferredGarage,
+  type GarageJob,
   regenerateBuilding,
   generateOnBlock,
   createDetailedBuilding,
   createStreetNetwork,
   subdividePolygon,
   TOO_SMALL_MESSAGE,
+  HIGH_RISE_LEVEL,
+  topFloorLevel,
+  maxStoreysBelowHighRise,
 } from './generate.js';
 export { computeStatistics, buildingTotals } from './statistics.js';
+export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
+export { polygonToLine } from './polygonLine.js';
+export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';
 export {
   getBlockPlanTypologies,
   getVariants,
@@ -26,11 +34,15 @@ export {
   fieldFacades,
   variantInfeasibleFields,
 } from './typologies.js';
+export { CUSTOM_FAMILY_PREFIX, CUSTOM_FAMILY_LIMITS, customFamilyErrors, customFamilyId, parseCustomFamilyId, familyOf, type CustomFamilySpec, type CustomFamilyKind } from './typologies.js';
+export { benchCustomFamily, type CustomFamilyBench, type CustomFamilyCase } from './customFamily.js';
 export type { SectionVariant, SectionVariantsOptions, Loaded } from './typologies.js';
 export { planBlock, blockHeight, coreContact, buildTeilung, TEILUNG_SCHEMA, TEILUNG_REVISION } from './floorplan.js';
 export type { Teilung, TeilungCore, TeilungField, TeilungPt } from './floorplan.js';
 export { chooseCoreSide, adoptTeilungAlternatives, type TeilungAltPick } from './building.js';
+export { moveTeilungBoundaries, releaseUserTeilung, carryUserTeilung, type TeilungUser, type BoundaryMove, type BoundaryMoveOptions, type BoundaryMoveResult } from './userTeilung.js';
 export { adoptFloorplan, ZI_TO_UNIT_TYPE, type AdoptFloorplanRequest, type AdoptFloorplanBlock } from './adoptFloorplan.js';
+export { groundFloorHeightFor, groundFloorHeightOnUseChange, AUTO_COMMERCIAL_GROUND_FLOOR_HEIGHTS } from './groundFloorHeight.js';
 export { DEFAULT_INPUTS, DEFAULT_BLOCK_PLAN_CONFIG, DEFAULT_PARKING_CONFIG, DEFAULT_UNIT_DISTRIBUTION, resolveInputs, resolveGlobalInputs } from './defaults.js';
 export { insetPolygon, polygonArea, pointInPolygon, offsetPolyline, rotate, polylineLength } from './geometry.js';
 export { checkSetbacks, setbackAreas, setbackDepth, resolveSetbackRules, DEFAULT_SETBACK_RULES, partRoof, roofHeightAt, roofRise, wallHeightProfile } from './abstand.js';
@@ -41,14 +53,24 @@ export { mixCompliance, optimizeUnitMix } from './mix.js';
 export { buildingLineOffset, streetFronts } from './generate.js';
 export type { OptimizeUnitMixRequest, OptimizeUnitMixResult } from './mix.js';
 export { insetPolygonVar } from './abstand.js';
+export { ROOF_TYPES, ROOF_DEFAULT_ANGLE, roofProfile, roofChain, roofEndInsets, roofBays, profileHeightAt, profileRise, type RoofType } from './roofProfile.js';
 
 export { parkingLayout, availableTypologies, minAisleWidth, spotsFromArea, PARKING_DEFAULTS, PARKING_ANGLES, PARKING_TYPOLOGIES } from './parking.js';
 export type { ParkingLayout, ParkingProps, ParkingTypology } from './parking.js';
 
 export { sectionToTower, rectToBar } from './tower.js';
 export type { TowerOptions, TowerResult } from './tower.js';
-export { sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, stairRun, ECK_STICH } from './coreDepth.js';
+export { sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, stairRun, ECK_STICH, hochhausCore, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 export { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, NOISE_LOUD_NIGHT_DB, NOISE_LOUD_LA_DB, NOISE_VERY_HIGH_NIGHT_DB, NOISE_VERY_HIGH_LA_DB, NOISE_QUIETER_DB } from './noiseDivision.js';
 export type { SideNoiseValue, SideNoiseMap, BlockNoisePlan, TeilungNoise } from './noiseDivision.js';
 export { laubengangNoiseAlternative } from './noiseAlternative.js';
 export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.js';
+export { galleryLegConflicts } from './teilungCheck.js';
+export type { GalleryCheckBlock } from './teilungCheck.js';
+export { OCCUPANCY, OCCUPANCY_DEFAULT, estimateResidents, openSpaceArea, openSpaceShare } from './siteFigures.js';
+
+export { parkingDemand, suggestChoices, transitMatch, baseSpotsOfUnit, chosenPct } from './parkingDemand.js';
+export type { ParkingRule, ParkingChoices, ParkingDemand, ParkingDemandStep, ParkingReduction, ParkingZone, TransitCriteria, TransitStop } from './parkingDemand.js';
+export { PARKING_RULES, PLANNING_RULE, parkingRuleById, parkingRulesFor } from './parkingRules.js';
+export { GARAGE_RULES, garageRuleOf, minAisleByRule, checkGarage } from './garageRules.js';
+export type { GarageRule, GarageGeometry, GarageFinding } from './garageRules.js';

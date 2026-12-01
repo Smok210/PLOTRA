@@ -6,11 +6,11 @@
   }
   let { name = '', email = '', size = '2rem' }: Props = $props();
   const initial = $derived((name || email || '?').trim()[0]?.toUpperCase() ?? '?');
-  const PALETTE = ['#186d4e', '#23966d', '#9f2f63', '#539cc0', '#286bff', '#dc6803'];
-  const color = $derived(PALETTE[[...(email || name)].reduce((s, c) => s + c.charCodeAt(0), 0) % PALETTE.length]);
+  // Salbei mit dunkelgrünem Buchstaben, ohne Rahmen – Violett bleibt Zuständen vorbehalten. In der grünen Kopfleiste
+  // färbt ProfileMenu den Kreis auf Bühnengrün hell um (28 px).
 </script>
 
-<span class="itemCircle" style:--sz={size} style:background={color} aria-hidden="true">{initial}</span>
+<span class="itemCircle" style:--sz={size} aria-hidden="true">{initial}</span>
 
 <style>
   .itemCircle {
@@ -20,10 +20,10 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--white);
+    background: var(--salbei);
+    color: var(--tinte);
     font-weight: 600;
-    font-size: calc(var(--sz) * 0.45);
-    border: 1px solid rgba(255, 255, 255, 0.5);
+    font-size: calc(var(--sz) * 0.42);
     flex-shrink: 0;
   }
 </style>

@@ -107,6 +107,8 @@ const LIFT_WALL_M = 0.2;
 /** größte Verlängerung (m) – weiter entfernt liegt keine Wand des eigenen Treppenhauses */
 const LIFT_EXT_MAX_M = 4;
 const HEAVY: ReadonlySet<string> = new Set(['core', 'party', 'outer', 'gallery']);
+/** Wände, an die angeschlossen wird: tragende Wände und die Schachtwand des Kerns (begrenzt den Schacht neben dem Aufzug) */
+const JOIN_KINDS: ReadonlySet<string> = new Set([...HEAVY, 'shaft']);
 
 /** Abstand längs des Strahls o + t·d bis zur Strecke a–b (null: kein Treffer oder fast parallel) */
 function rayHit(o: P, d: P, a: P, b: P): number | null {
@@ -157,7 +159,7 @@ export function extendLiftWalls<V extends FloorPlanVariantDTO>(v: V): V {
       const o = { x: start.x + n.x * (LIFT_WALL_M / 2), y: start.y + n.y * (LIFT_WALL_M / 2) };
       let wallAt = Infinity;
       for (const w of v.walls) {
-        if (!HEAVY.has(w.kind)) continue;
+        if (!JOIN_KINDS.has(w.kind)) continue;
         const t = rayHit(o, dir, w.a, w.b);
         if (t !== null) wallAt = Math.min(wallAt, t - w.thicknessM / 2);
       }
@@ -177,4 +179,236 @@ export function extendLiftWalls<V extends FloorPlanVariantDTO>(v: V): V {
     }
   }
   return added.length ? { ...v, drawing: [...v.drawing, ...added] } : v;
+}
+
+/** Kernwand schräg zum Schacht: Winkel ab dem (darunter parallel) und bis zu dem (darüber keine Kontaktwand) angepasst wird, rad */
+const WEDGE_MIN_RAD = 0.004;
+const WEDGE_MAX_RAD = 0.2;
+/** größte Öffnung zwischen Schacht und Wand (Δ ≈ 6° über einen 3-m-Schacht ≈ 0,3 m, mit Reserve) */
+const WEDGE_MAX_M = 0.6;
+
+type Slant = { wn: P; e: P; c: P; w: FloorPlanVariantDTO['walls'][number] };
+
+/** Abstand längs n vom Punkt p bis zur Fläche (fa, wn) der Wand; negativ: p liegt schon in der Wand */
+function gapTo(p: P, n: P, wn: P, fa: P): number | null {
+  const den = n.x * wn.x + n.y * wn.y;
+  if (Math.abs(den) < 0.5) return null;
+  return ((fa.x - p.x) * wn.x + (fa.y - p.y) * wn.y) / den;
+}
+
+/**
+ * Aufzug unter einer schräg laufenden Kernwand (Nutzer 24.11.2026, Eckkern im Gelenk einer schiefen Ecke: „Kern sieht verschoben aus
+ * und die Treppenhauswände überlagern sich“, mit eingezeichnetem Soll-Wandverlauf: eine schräge Kernwand von Ecke zu Ecke, die
+ * Seitenwände des Kerns bis an diese Wand).
+ *
+ * Dreht das Kerninnere (Lauf, Aufzug) mit der anderen Lage als die Kernwand, an der der Schacht steht (Trapezkern, Bauteilmodell),
+ * stehen Schacht und Wand um Δ verkantet aufeinander. Die gezeichnete Schachtwand an dieser Kante lag dann zusätzlich unter der
+ * Kernwand – eine Doppelwand, an einem Ende überdeckt, am anderen mit Spalt. Hier wird die Kernwand selbst zur Schachtwand:
+ * - die eigene Schachtwand an dieser Kante entfällt (der lichte Schacht bleibt mindestens so groß wie vorher),
+ * - die Seitenwände des Schachts laufen bis an die Kernwand,
+ * - die Seitenwand des Treppenhauses, die kurz vor der schrägen Wand endet, und die schräge Wand treffen sich mit ihren Enden im
+ *   Eckpunkt des Treppenhauses (Nutzer 24.11.2026: „beide Treppenhauswände sollten mit ihrem Endpunkt den Eckpunkt des
+ *   Treppenhauses treffen“): die Seitenwand läuft bis an die Außenfläche der schrägen Wand, die schräge Wand endet an der
+ *   Außenfläche der Seitenwand.
+ * Schneidet die Wand in den lichten Schacht, bleibt alles unverändert.
+ */
+export function fitLiftsToSlantedWalls<V extends FloorPlanVariantDTO>(v: V): V {
+  if (!v.drawing?.length) return v;
+  let drawing = v.drawing;
+  const added: FloorPlanDrawDTO[] = [];
+  const slants: Slant[] = [];
+  for (const core of v.cores) {
+    const lift = core.lift;
+    if (!lift || lift.length !== 4) continue;
+    const c = centroid(lift);
+    for (let i = 0; i < 4; i++) {
+      const p0 = lift[i]!, p1 = lift[(i + 1) % 4]!;
+      const L = dist(p0, p1);
+      if (L < 0.5) continue;
+      const d = { x: (p1.x - p0.x) / L, y: (p1.y - p0.y) / L };
+      // Normale aus dem Aufzug heraus
+      let n = { x: -d.y, y: d.x };
+      if ((c.x - p0.x) * n.x + (c.y - p0.y) * n.y > 0) n = { x: -n.x, y: -n.y };
+      for (const w of v.walls) {
+        if (!HEAVY.has(w.kind)) continue;
+        const wl = dist(w.a, w.b);
+        if (wl < 0.5) continue;
+        const e = { x: (w.b.x - w.a.x) / wl, y: (w.b.y - w.a.y) / wl };
+        const ang = Math.abs(Math.asin(Math.max(-1, Math.min(1, d.x * e.y - d.y * e.x))));
+        if (ang < WEDGE_MIN_RAD || ang > WEDGE_MAX_RAD || Math.abs(d.x * e.x + d.y * e.y) < 0.5) continue;
+        // Fläche der Wand zum Aufzug: Achse um die halbe Stärke zum Aufzug hin
+        let wn = { x: -e.y, y: e.x };
+        if ((c.x - w.a.x) * wn.x + (c.y - w.a.y) * wn.y < 0) wn = { x: -wn.x, y: -wn.y };
+        const fa = { x: w.a.x + wn.x * (w.thicknessM / 2), y: w.a.y + wn.y * (w.thicknessM / 2) };
+        const g0 = gapTo(p0, n, wn, fa);
+        const g1 = gapTo(p1, n, wn, fa);
+        if (g0 === null || g1 === null) continue;
+        // Kontakt: an einem Ende berührt oder überdeckt die Wand die Schachtkante, ohne in den lichten Schacht zu schneiden
+        if (Math.min(g0, g1) > 0.05 || Math.max(g0, g1) > WEDGE_MAX_M || Math.min(g0, g1) < -LIFT_WALL_M + 0.02) continue;
+        // die Wand reicht längs der ganzen Kante
+        const along = (p: P) => (p.x - w.a.x) * e.x + (p.y - w.a.y) * e.y;
+        if (Math.min(along(p0), along(p1)) < -w.thicknessM / 2 - 0.05 || Math.max(along(p0), along(p1)) > wl + w.thicknessM / 2 + 0.05) continue;
+        // 1) die eigene Schachtwand an dieser Kante entfällt
+        const inBand = (q: P): boolean => {
+          const t = (q.x - p0.x) * d.x + (q.y - p0.y) * d.y;
+          const k = -((q.x - p0.x) * n.x + (q.y - p0.y) * n.y);
+          return t > -0.01 && t < L + 0.01 && k > -0.01 && k < LIFT_WALL_M + 0.01;
+        };
+        drawing = drawing.filter((x) => !(x.s === 'wallCore' && x.k === 'poly' && x.p.length >= 3 && x.p.every(inBand)));
+        // 2) Seitenwände des Schachts bis an die Kernwand
+        for (const [q, g, inw] of [[p0, g0, d], [p1, g1, { x: -d.x, y: -d.y }]] as const) {
+          if (g <= 0.01) continue;
+          const q2 = { x: q.x + inw.x * LIFT_WALL_M, y: q.y + inw.y * LIFT_WALL_M };
+          const g2 = gapTo(q2, n, wn, fa) ?? g;
+          const at = (p: P, h: number): P => ({ x: r3(p.x + n.x * h), y: r3(p.y + n.y * h) });
+          added.push({ s: 'wallCore', k: 'poly', p: [at(q, 0), at(q, g + 0.01), at(q2, g2 + 0.01), at(q2, 0)] });
+        }
+        slants.push({ wn, e, c, w });
+      }
+    }
+  }
+  if (!slants.length) return v;
+  // 3) Seitenwände des Treppenhauses und schräge Wand treffen sich im Eckpunkt
+  const removed: { ring: P[]; from: FloorPlanDrawDTO; wn: P }[] = [];
+  for (const sl of slants) {
+    const { wn, e, c, w } = sl;
+    const wl = dist(w.a, w.b);
+    for (const x of v.walls) {
+      if (!JOIN_KINDS.has(x.kind) || x === w) continue;
+      const xl = dist(x.a, x.b);
+      if (xl < 0.3) continue;
+      const xd = { x: (x.b.x - x.a.x) / xl, y: (x.b.y - x.a.y) / xl };
+      if (Math.abs(xd.x * e.x + xd.y * e.y) > 0.5) continue;
+      for (const [end, dir] of [[x.a, { x: -xd.x, y: -xd.y }], [x.b, xd]] as const) {
+        // Abstand des Wandendes von der Achse der schrägen Wand, auf der Seite des Aufzugs
+        const off = (end.x - w.a.x) * wn.x + (end.y - w.a.y) * wn.y;
+        const al = (end.x - w.a.x) * e.x + (end.y - w.a.y) * e.y;
+        if (al < -0.3 || al > wl + 0.3) continue;
+        // die Wand zeigt mit diesem Ende auf die schräge Wand zu
+        const toward = -(dir.x * wn.x + dir.y * wn.y);
+        if (toward < 0.5) continue;
+        // Ende kurz vor der schrägen Wand oder schon in ihr (Ecke des Treppenhauses)
+        if (off < -0.05 || off > w.thicknessM / 2 + 0.6) continue;
+        // gezeichnete Breite des Wandendes aus der Zeichnung (die Schachtwand ist breiter gezeichnet als ihre Nennstärke)
+        const half = drawnHalfWidth(drawing, end, dir) ?? x.thicknessM / 2;
+        const side = { x: -dir.y, y: dir.x };
+        if (off > w.thicknessM / 2 + 0.03) {
+          const corners = [-half, half].map((k) => ({ x: end.x + side.x * k, y: end.y + side.y * k }));
+          // bis an die Außenfläche der schrägen Wand (Seite vom Aufzug weg)
+          const reach = (p: P): number => ((p.x - w.a.x) * wn.x + (p.y - w.a.y) * wn.y + w.thicknessM / 2) / toward;
+          const ring = [
+            corners[0]!,
+            corners[1]!,
+            { x: corners[1]!.x + dir.x * reach(corners[1]!), y: corners[1]!.y + dir.y * reach(corners[1]!) },
+            { x: corners[0]!.x + dir.x * reach(corners[0]!), y: corners[0]!.y + dir.y * reach(corners[0]!) },
+          ].map((p) => ({ x: r3(p.x), y: r3(p.y) }));
+          added.push({ s: 'wallCore', k: 'poly', p: ring });
+        }
+        // die schräge Wand endet an der Außenfläche der Seitenwand (Seite vom Aufzug weg) statt darüber hinaus
+        let out = side;
+        if ((c.x - end.x) * out.x + (c.y - end.y) * out.y > 0) out = { x: -out.x, y: -out.y };
+        const pO = { x: end.x + out.x * half, y: end.y + out.y * half };
+        const beyond = (q: P): number => (q.x - pO.x) * out.x + (q.y - pO.y) * out.y;
+        const onSlant = (q: P): boolean => Math.abs((q.x - w.a.x) * wn.x + (q.y - w.a.y) * wn.y) <= w.thicknessM / 2 + 0.02;
+        const back = { x: -out.x, y: -out.y };
+        drawing = drawing.flatMap((d) => {
+          if (!d.s.startsWith('wall') || d.p.length < 2 || !d.p.every(onSlant)) return [d];
+          const b = d.p.map(beyond);
+          if (Math.max(...b) <= 0.005 || Math.max(...b) > 1.0) return [d];
+          if (d.k !== 'poly') {
+            // Umrisslinie: der Teil jenseits der Seitenwand entfällt
+            const kept = clipLine(d.p, pO, out);
+            return kept.length >= 2 ? [{ ...d, p: kept.map((q) => ({ x: r3(q.x), y: r3(q.y) })) }] : [];
+          }
+          if (d.p.length < 3) return [d];
+          const cut = clipHalf(d.p, pO, back);
+          if (area2(cut) > 0.01) removed.push({ ring: cut, from: d, wn });
+          if (Math.min(...b) >= 0) return [];
+          return [{ ...d, p: clipHalf(d.p, pO, out).map((q) => ({ x: r3(q.x), y: r3(q.y) })) }];
+        });
+      }
+    }
+  }
+  // 4) die Fläche des abgeschnittenen Wandstücks geht an den Raum dahinter (sonst bliebe ein weißer Keil), wenn dort keine
+  //    andere Wand liegt (an der Außenwandecke überdeckt das Wandstück nur die Außenwand)
+  let units = v.units;
+  for (const r of removed) {
+    const cen = centroid(r.ring);
+    const others = [...drawing, ...added].filter((d) => d.k === 'poly' && d.s.startsWith('wall') && d.p.length >= 3);
+    if (others.some((d) => inside(cen, d.p))) continue;
+    // Raum auf der Seite vom Aufzug weg
+    const probe = { x: cen.x - r.wn.x * 0.3, y: cen.y - r.wn.y * 0.3 };
+    const a = area2(r.ring);
+    units = units.map((u) => {
+      const k = u.rooms.findIndex((rm) => inside(probe, rm.polygon));
+      if (k < 0) return u;
+      const rooms = u.rooms.map((rm, i) => (i === k ? { ...rm, polygon: unionRing(rm.polygon, r.ring), areaM2: Math.round((rm.areaM2 + a) * 100) / 100 } : rm));
+      return { ...u, rooms, polygon: unionRing(u.polygon, r.ring), woflvM2: Math.round((u.woflvM2 + a) * 100) / 100 };
+    });
+  }
+  return { ...v, units, drawing: [...drawing, ...added] };
+}
+
+/** Fläche eines Rings, m² */
+function area2(r: readonly P[]): number {
+  return Math.abs(r.reduce((s, p, i) => s + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+}
+
+/** Vereinigung zweier aneinanderstoßender Ringe (Fuge wie bei den Podesten geschlossen); ohne Zusammenhang bleibt a */
+function unionRing(a: readonly P[], b: readonly P[]): P[] {
+  const grown = [a, b].flatMap((r) => offsetPolygon(toMm(r), JOIN_MM, 'miter'));
+  const u = clipUnion(grown).flatMap((x) => offsetPolygon(x, -JOIN_MM, 'miter'));
+  if (u.length !== 1) return [...a];
+  return cleanRing(u[0]!.outer.map((q) => ({ x: r3(q.x / 1000), y: r3(q.y / 1000) })));
+}
+
+/** offener Linienzug auf der Seite (q − p)·n ≤ 0 (erster zusammenhängender Teil) */
+function clipLine(line: readonly P[], p: P, n: P): P[] {
+  const f = (q: P): number => (q.x - p.x) * n.x + (q.y - p.y) * n.y;
+  const out: P[] = [];
+  for (let i = 0; i < line.length; i++) {
+    const a = line[i]!;
+    if (f(a) <= 0) out.push(a);
+    const b = line[i + 1];
+    if (!b) break;
+    const fa = f(a), fb = f(b);
+    if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) {
+      const t = fa / (fa - fb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+      if (fa < 0) break;
+    }
+  }
+  return out;
+}
+
+/** halbe gezeichnete Breite einer Wand an ihrem Ende: breiteste Wandfläche der Zeichnung, die das Ende enthält */
+function drawnHalfWidth(drawing: readonly FloorPlanDrawDTO[], end: P, dir: P): number | null {
+  let best: number | null = null;
+  const side = { x: -dir.y, y: dir.x };
+  for (const x of drawing) {
+    if (x.k !== 'poly' || !x.s.startsWith('wall') || x.p.length !== 4) continue;
+    // Punkt knapp innerhalb des Wandendes
+    const probe = { x: end.x - dir.x * 0.3, y: end.y - dir.y * 0.3 };
+    if (!inside(probe, x.p)) continue;
+    const ks = x.p.map((p) => (p.x - probe.x) * side.x + (p.y - probe.y) * side.y);
+    const h = (Math.max(...ks) - Math.min(...ks)) / 2;
+    if (h > 0.03 && h < 0.3 && (best === null || h > best)) best = h;
+  }
+  return best;
+}
+
+/** Ring auf der Seite (q − p)·n ≤ 0 der Geraden durch p (Sutherland–Hodgman, eine Kante) */
+function clipHalf(ring: readonly P[], p: P, n: P): P[] {
+  const f = (q: P): number => (q.x - p.x) * n.x + (q.y - p.y) * n.y;
+  const out: P[] = [];
+  for (let i = 0; i < ring.length; i++) {
+    const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+    const fa = f(a), fb = f(b);
+    if (fa <= 0) out.push(a);
+    if ((fa < 0 && fb > 0) || (fa > 0 && fb < 0)) {
+      const t = fa / (fa - fb);
+      out.push({ x: a.x + (b.x - a.x) * t, y: a.y + (b.y - a.y) * t });
+    }
+  }
+  return out;
 }

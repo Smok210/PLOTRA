@@ -1,0 +1,11 @@
+{
+  "You moved a party wall (section {n}). Adopt the new division and it applies as a requirement for the next calculation – the unit boundaries then stay where you put them.": "Je hebt een woningscheidende wand verschoven (sectie {n}). Neem de nieuwe indeling over, dan geldt die bij de volgende berekening als vereiste – de woninggrenzen blijven waar je ze hebt neergezet.",
+  "Adopt division": "Indeling overnemen",
+  "The new division of section {n} is the requirement for future calculations. Recalculate the floor plans so that unit mix and figures follow.": "De nieuwe indeling van sectie {n} is het vereiste voor toekomstige berekeningen. Bereken de plattegronden opnieuw zodat woningmix en kengetallen volgen.",
+  "The division of section {n} follows your edit and is kept on every recalculation.": "De indeling van sectie {n} volgt je bewerking en blijft bij elke herberekening behouden.",
+  "Recalculate with this division": "Opnieuw berekenen met deze indeling",
+  "Release requirement (section {n})": "Vereiste opheffen (sectie {n})",
+  "Release requirement": "Vereiste opheffen",
+  "The moved party wall of section {n} does not lie on a boundary of the unit division – it stays an edit of this plan only.": "De verschoven woningscheidende wand in sectie {n} ligt op geen grens van de woningindeling – hij blijft alleen een bewerking van deze plattegrond.",
+  "{n} moved party walls are already part of the new division and are not applied again.": "{n} verschoven woningscheidende wanden maken al deel uit van de nieuwe indeling en worden niet opnieuw toegepast."
+}

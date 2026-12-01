@@ -1,4 +1,5 @@
 import type { ProjectOptions, UnitPattern } from '@/model';
+import { hashHex } from '@/core';
 import { bundledDataPatterns, type DataPatternSet } from './data';
 import { EK_2ZI_SUED_A, EK_3ZI_STREIFEN_A, LG_1ZI_A, LG_2ZI_A, LG_2ZI_DS_A, LG_3ZI_A, LG_3ZI_DS_A, VS_2ZI_KOMPAKT_A, Z3_2ZI_EINSEITIG_A, Z3_2ZI_MITTE_A, Z3_2ZI_MITTE_A_LO } from './einseitig';
 import { LG_2ZI_DS_B } from './laubengangDS';
@@ -8,7 +9,7 @@ import { Z2_4ZI_MITTELZONE_A } from './vierzimmerMittelzone';
 import { Z2_4ZI_TIEF_SCHMAL_A } from './vierzimmerTiefSchmal';
 import { LG_TIEF_PATTERNS, LG_TIEF_WOHNFLUR_PATTERNS } from './laubengangTief';
 import { kitchenVariants } from './kitchenVariants';
-import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
+import { EK_3ZI_MITTE_A, EK_3ZI_MITTE_B, EK_3ZI_SPALTE_A, PH_3ZI_BAND_A, PH_3ZI_ECK_A, PH_4ZI_ECK_A } from './punkt';
 import { PHASE_D_PATTERNS } from './vierzimmer';
 import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
@@ -51,6 +52,7 @@ const BASE: readonly UnitPattern[] = [
   ...LG_TIEF_PATTERNS,
   VS_2ZI_KOMPAKT_A,
   PH_3ZI_ECK_A,
+  PH_3ZI_BAND_A,
   EK_3ZI_SPALTE_A,
   EK_3ZI_MITTE_A,
   EK_3ZI_MITTE_B,
@@ -163,8 +165,27 @@ const LIBRARY_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY, ...WOHNFLU
 const LIBRARY_PREVIEW_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY_PREVIEW, ...WOHNFLUR_LIBRARY].sort(byId));
 
 /** The library a generation runs with (stable array identity per option value – deriveUnit memoises per array). */
-export function activeLibrary(options: Pick<ProjectOptions, 'dataPatternsPreview'> & Partial<Pick<ProjectOptions, 'templateVariants'>> | undefined): readonly UnitPattern[] {
+export function activeLibrary(options: Pick<ProjectOptions, 'dataPatternsPreview'> & Partial<Pick<ProjectOptions, 'templateVariants' | 'customPatterns'>> | undefined): readonly UnitPattern[] {
   const wf = options?.templateVariants !== undefined && options.templateVariants !== 'aus';
-  if (options?.dataPatternsPreview) return wf ? LIBRARY_PREVIEW_WF : LIBRARY_PREVIEW;
-  return wf ? LIBRARY_WF : LIBRARY;
+  const base = options?.dataPatternsPreview ? (wf ? LIBRARY_PREVIEW_WF : LIBRARY_PREVIEW) : wf ? LIBRARY_WF : LIBRARY;
+  const custom = options?.customPatterns;
+  return custom?.length ? withCustom(base, custom) : base;
+}
+
+/** eigene Muster des Büros angehängt – stabile Array-Identität je Grundbibliothek und Mustersatz (deriveUnit merkt sich je Array) */
+const CUSTOM_LIBS = new Map<string, readonly UnitPattern[]>();
+const CUSTOM_LIBS_MAX = 16;
+export function customPatternsKey(custom: readonly UnitPattern[] | undefined): string {
+  return custom?.length ? hashHex(custom.map((p) => [p.id, p.rules, p.contract, p.requires, p.slotKinds, p.typologies, p.modes, p.unitTypes, p.prior])) : '';
+}
+function withCustom(base: readonly UnitPattern[], custom: readonly UnitPattern[]): readonly UnitPattern[] {
+  const baseKey = base === LIBRARY ? 'L' : base === LIBRARY_WF ? 'LW' : base === LIBRARY_PREVIEW ? 'P' : 'PW';
+  const key = `${baseKey}|${customPatternsKey(custom)}`;
+  const hit = CUSTOM_LIBS.get(key);
+  if (hit) return hit;
+  const ids = new Set(base.map((p) => p.id));
+  const lib = Object.freeze([...base, ...custom.filter((p) => !ids.has(p.id))].sort(byId));
+  if (CUSTOM_LIBS.size >= CUSTOM_LIBS_MAX) CUSTOM_LIBS.delete(CUSTOM_LIBS.keys().next().value!);
+  CUSTOM_LIBS.set(key, lib);
+  return lib;
 }

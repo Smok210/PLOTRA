@@ -15,16 +15,20 @@ import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { getCredits, outOfCreditsMessage } from '../lib/credits.js';
 import { HttpError } from '../lib/errors.js';
-import { applyEnvironment, environmentHasNoise, getSiteEnvironment, type SiteEnvironment } from '../lib/environment/index.js';
+import { applyEnvironment, getSiteEnvironment, noiseMapState, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
+import { resolveWind, windForSite } from '../lib/environment/wind.js';
+import { projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
-import { floorplanLoadError, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
+import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
+import { effectiveLearned } from '../lib/learning.js';
+import { accessVariantView, deleteAccessVariant, getAccessVariant, listAccessVariants, setAccessVariantStatus } from '../lib/accessVariants.js';
+import { activeUnitPatterns, deleteUnitPattern, getUnitPattern, listUnitPatterns, patternView, setUnitPatternStatus } from '../lib/unitPatterns.js';
 import { requireProject, type ProjectRow } from '../lib/permissions.js';
+import { FLOORPLAN_PLANS } from '../lib/catalog.js';
 import { createLimiter } from '../lib/rateLimit.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
 
-/** Tarife mit Grundrissen */
-export const FLOORPLAN_PLANS = new Set(['PRO', 'TRIAL']);
 
 /** Höchstdauer der Umweltdaten-Abfrage vor der Grundrissberechnung (ms) */
 const ENVIRONMENT_BUDGET_MS = 45_000;
@@ -77,19 +81,28 @@ export function floorplanRouter(ctx: Ctx): Router {
         projectId: objectIdSchema,
         building: z.record(z.string(), z.unknown()),
         blockIndex: z.number().int().min(0).max(200).optional(),
-        state: z.enum(['SN', 'BY']).default('SN'),
+        /** Landesrecht-Profil; die App sendet das Profil des Standorts (Land ohne eigenes Profil: 'MBO'). Ohne Angabe wie bisher 'SN' */
+        state: z.enum(LEGAL_STATES).default('SN'),
         mix: z.record(z.string(), z.number().min(0).max(1000)).optional(),
         effort: z.enum(['fast', 'normal']).default('normal'),
-        /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
-        windFromDeg: z.number().min(0).max(360).optional(),
         /**
-         * Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher. Nur Rückfall: liegen
-         * Lärmwerte der Lärmkarte vor, bestimmen sie den Lärm und diese Angabe entfällt (Antwort: settings.noiseSource = 'map')
+         * Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 – nur die Übersteuerung des Nutzers: eine
+         * Zahl, oder null = bewusst ohne Windregel. Ohne Angabe bestimmt der Server die Richtung aus den Windrosen der
+         * DWD-Stationen am Bezugspunkt des Projekts, ohne Station in der Nähe gilt die Annahme 240° (environment/wind.ts;
+         * Antwort: settings.windFromDeg, settings.windSource)
+         */
+        windFromDeg: z.number().min(0).max(360).nullable().optional(),
+        /**
+         * Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut wie bisher. Nur Rückfall, wenn die
+         * Lärmkarte nicht abrufbar ist: hat sie geantwortet, bestimmt sie den Lärm jeder Fassade – auch „nichts kartiert“ (unter der
+         * Kartierungsschwelle) – und diese Angabe entfällt (Antwort: settings.noiseSource = 'map')
          */
         streetNoise: z.enum(['quiet', 'moderate', 'loud', 'very_loud']).optional(),
+        /** Fassadenraster aus der Fassadengestaltung des Gebäudes (Dok. 94 §7 Schritt 1): Feldmaß und Fensterbreiten in mm */
+        facadeGrid: z.object({ fieldMm: z.number().min(1875).max(6000), widthsMm: z.array(z.number().min(760).max(3010)).min(1).max(3) }).strict().optional(),
         /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
         scenarioPrisms: z
-          .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000) }))
+          .array(z.object({ polygon: z.array(z.object({ x: z.number().finite(), y: z.number().finite() })).min(3).max(400), height: z.number().min(0).max(1000), base: z.number().min(0).max(1000).optional() }))
           .max(500)
           .optional(),
         /** Projekteinstellungen der Engine (Wandstärken, Kerne) für die Teilung nach Lärm (Regel UMW-L12), wie bei regenerate-building */
@@ -100,7 +113,7 @@ export function floorplanRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
     if (!FLOORPLAN_PLANS.has(user.plan_type)) {
-      throw new HttpError(461, 'Floor plans are available from the Pro plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+      throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
     }
     const svc = service();
     if (svc.openJobsOf(user.id) >= ctx.cfg.floorplanJobsPerUser) {
@@ -141,10 +154,16 @@ export function floorplanRouter(ctx: Ctx): Router {
       noise = await noiseTeilung(engine as NoiseTeilungEngine, body.building, env, body.userProjectDefaults, { alternative: body.blockIndex === undefined });
       if (noise) building = noise.building;
     }
-    // Straßenlärm von Hand ist nur der Rückfall ohne Lärmdaten (Nutzer 17.11.2026): mit Werten der Lärmkarte gilt die Karte, auch für
-    // Straßenseiten ohne eigenen Kartenwert (dort die Standardannahme des Generators). Korrekturen je Fassade (Karte „Umwelt“) bleiben.
-    const mapNoise = environmentHasNoise(noise ? noise.env : env);
-    const streetNoise = mapNoise ? undefined : body.streetNoise;
+    // Straße immer nach der Lärmkarte (Nutzer 17.11.2026): hat sie alle Außenfassaden beantwortet ('map'), gilt allein die Karte – auch
+    // „nichts kartiert“ (unter der Kartierungsschwelle, Klasse ruhig an der Fassade); die Annahme „Straße laut“ und die Angabe von Hand
+    // entfallen. Nur teilweise beantwortet ('partial'): die Angabe von Hand bleibt für die Straßenseiten ohne Kartenwert (der Generator
+    // nimmt sie nur dort, host/adapter.ts). Nicht abrufbar: Rückfall auf die Annahme bzw. die Angabe von Hand. Korrekturen je Fassade
+    // (Karte „Umwelt“) bleiben in jedem Fall.
+    const mapState = noiseMapState(noise ? noise.env : env);
+    // Hauptwindrichtung: Übersteuerung des Nutzers vor dem Wert der Stationsdaten am Bezugspunkt vor der Annahme (Rechnung aus der
+    // mitgelieferten Tabelle, keine Abfrage nach außen)
+    const wind = resolveWind(body.windFromDeg, windForSite(projectReferencePoint(ctx, access.project)));
+    const streetNoise = mapState === 'map' ? undefined : body.streetNoise;
     const job = await svc.create({
       userId: user.id,
       projectId: body.projectId,
@@ -154,8 +173,15 @@ export function floorplanRouter(ctx: Ctx): Router {
       ...(noise ? { noise: { blocks: noise.blocks, ...(noise.alternative ? { alternative: noise.alternative } : {}) } } : {}),
       ...(body.blockIndex !== undefined ? { blockIndex: body.blockIndex } : {}),
       adoptBase: building,
-      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(body.windFromDeg !== undefined ? { windFromDeg: body.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}) },
-      noiseSource: mapNoise ? 'map' : streetNoise ? 'manual' : 'default',
+      project: { state: body.state, ...(body.mix ? { mix: body.mix } : {}), effort: body.effort, ...(wind.windFromDeg !== null ? { windFromDeg: wind.windFromDeg } : {}), ...(streetNoise ? { streetNoise } : {}), ...(body.facadeGrid ? { facadeGrid: body.facadeGrid } : {}) },
+      windSource: wind.windSource,
+      ...(wind.wind ? { wind: wind.wind } : {}),
+      noiseSource: mapState === 'map' ? 'map' : mapState === 'partial' ? 'partial' : streetNoise ? 'manual' : 'default',
+      // Lernen aus Korrekturen (Dok. 52 §3): wirksame Präferenzen des Nutzers (global + Büro, Büro gewinnt; aus bei learning = 'off')
+      learned: effectiveLearned(ctx, user),
+      // eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): freigegebene gehen in die Bibliothek dieser Berechnung
+      customPatterns: await activeUnitPatterns(ctx, user),
+      ...((noise ? noise.env : env)?.noise ? { noiseMap: (noise ? noise.env : env)!.noise! } : {}),
     });
     if (!job.blocks.length) throw new HttpError(400, 'The building has no detailed blocks.');
     // Gebäude mit der Teilung nach Lärm nur in dieser Antwort (die Abfragen des Stands bleiben klein)
@@ -173,6 +199,42 @@ export function floorplanRouter(ctx: Ctx): Router {
     }
     res.setHeader('Cache-Control', 'private, max-age=3600');
     res.json(fp.patternCatalog());
+  });
+
+  // Eigene Wohnungsmuster des Büros (Nutzer 29.11.2026): Liste, Freigabe/Ausschalten, Löschen – angemeldet, je Büro
+  r.get('/unit-patterns', requireAuth(ctx), (req, res) => {
+    res.json({ patterns: listUnitPatterns(ctx, authOf(req).user).map(patternView) });
+  });
+  r.patch('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
+    const { status } = parse(z.object({ status: z.enum(['draft', 'active', 'off']) }), req.body);
+    const user = authOf(req).user;
+    if (!getUnitPattern(ctx, user, String(req.params.id))) throw new HttpError(404, 'Pattern not found');
+    if (status === 'active' && !FLOORPLAN_PLANS.has(user.plan_type)) throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+    res.json(patternView(setUnitPatternStatus(ctx, user, String(req.params.id), status)!));
+  });
+  r.delete('/unit-patterns/:id', requireAuth(ctx), (req, res) => {
+    if (!deleteUnitPattern(ctx, authOf(req).user, String(req.params.id))) throw new HttpError(404, 'Pattern not found');
+    res.json({ ok: true });
+  });
+
+  // Erschließungsvarianten des Büros (Nutzer 29.11.2026): Liste (mit den Kennungen der freigegebenen für die Generierung in der App),
+  // Freigabe/Ausschalten, Löschen
+  r.get('/access-variants', requireAuth(ctx), (req, res) => {
+    const user = authOf(req).user;
+    const list = listAccessVariants(ctx, user).map(accessVariantView);
+    res.json({ variants: list, active: list.filter((v) => v.status === 'active').map((v) => v.id) });
+  });
+  r.patch('/access-variants/:id', requireAuth(ctx), (req, res) => {
+    const { status } = parse(z.object({ status: z.enum(['draft', 'active', 'off']) }), req.body);
+    const user = authOf(req).user;
+    const id = String(req.params.id);
+    if (!getAccessVariant(ctx, user, id)) throw new HttpError(404, 'Access variant not found');
+    if (status === 'active' && !FLOORPLAN_PLANS.has(user.plan_type)) throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+    res.json(accessVariantView(setAccessVariantStatus(ctx, user, id, status)!));
+  });
+  r.delete('/access-variants/:id', requireAuth(ctx), (req, res) => {
+    if (!deleteAccessVariant(ctx, authOf(req).user, String(req.params.id))) throw new HttpError(404, 'Access variant not found');
+    res.json({ ok: true });
   });
 
   r.get('/compute/floor-plans/:jobId', async (req, res) => {

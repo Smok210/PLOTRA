@@ -13,7 +13,11 @@
     "allowJs": false,
     "isolatedModules": true,
     "verbatimModuleSyntax": true,
-    "noUncheckedIndexedAccess": false
+    "noUncheckedIndexedAccess": false,
+    "paths": {
+      "@plotra/planedit": ["../../packages/planedit/src/index.ts"],
+      "@plotra/planedit/*": ["../../packages/planedit/src/*"]
+    }
   },
   "include": ["src/**/*.ts", "src/**/*.svelte", "src/**/*.d.ts"],
   "exclude": ["node_modules", "dist"]

@@ -12,13 +12,15 @@
  * (1–3 Ebenen); was dann noch fehlt, ist ein roter Befund.
  */
 import type { MassingBuilding, ParkingLayout, PlanningLaw, SiteModel, XY } from '@/model';
-import { absArea, intersect, offset, pointInRing, rotate, sumArea, union, PARKING_GEOMETRY, PARKING_PLANNING, type ParkingDemand } from '@/site';
+import { stateLaw } from '@/core';
+import { absArea, intersect, offset, pointInRing, rotate, sumArea, union, PARKING_PLANNING, type ParkingDemand } from '@/site';
 
 export const STALL_W = 2.5;
 export const STALL_L = 5.0;
 export const AISLE = 6.0;
 /** Fahrgasse 90° für 2,50 m breite Stellplätze je Land */
-export const aisleFor = (state: string): number => (state === 'SN' ? PARKING_GEOMETRY.SN.aisle90['w2.50'] : PARKING_GEOMETRY.BY.aisle90['w2.50']);
+/** Fahrgasse bei Senkrechtaufstellung (2,50 m breite Plätze) aus dem Landesprofil (parkingFahrgassen); ohne eigenes Profil nach M-GarVO. */
+export const aisleFor = (state: string): number => stateLaw(state).aisle90M;
 export const RAMP_W = 3.5;
 export const RAMP_L = 20;
 /** Kostenkennwerte (ANNAHME, research/stellplatzschluessel.json `planning`) */

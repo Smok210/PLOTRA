@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { ParamKey, RuleMeta, StateId } from '@/model';
+import type { FundingId, ParamKey, RuleMeta, StateId } from '@/model';
 import { loadBundledData } from './loader';
 import { profileView, resolveProfile, type ResolveOptions } from './profile';
 import { ruleMeta } from './registry';
@@ -7,7 +7,7 @@ import { buildReport, findingHeadline_de, makeFinding } from './report';
 
 const D = loadBundledData();
 const P = (o: Partial<ResolveOptions> & { state: StateId }) =>
-  profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state, mode: 'standard', ...o }));
+  profileView(resolveProfile(D.rules, D.stateProfiles, { funding: o.state as FundingId, mode: 'standard', ...o }));
 
 describe('makeFinding / buildReport', () => {
   it('attaches severity, provenance and a deterministic id', () => {
@@ -51,7 +51,10 @@ describe('makeFinding / buildReport', () => {
     expect(withLaw.conformLabel).toBe('keinLabel');
     // demoted statute fail (unverified DIN 18040-2 values) also prevents the label
     const dinMeta = { ...ruleMeta('LBO-BARRIEREFREI'), paramKeys: ['law.barrierFree', 'law.din18040'] as ParamKey[] };
-    const demoted = buildReport([makeFinding(dinMeta, v, { status: 'fail', message_de: 'zu wenige BF-WE' })], v);
+    const sp = structuredClone(D.stateProfiles);
+    (sp.common as Record<string, { verified: boolean }>).din18040_2!.verified = false;
+    const vu = profileView(resolveProfile(D.rules, sp, { funding: 'SN' as FundingId, mode: 'standard', state: 'SN' }));
+    const demoted = buildReport([makeFinding(dinMeta, vu, { status: 'fail', message_de: 'zu wenige BF-WE' })], vu);
     expect(demoted.warnings[0]?.demoted).toBe(true);
     expect(demoted.conformLabel).toBe('keinLabel');
     expect(demoted.unverifiedDependencies).toBe(1);

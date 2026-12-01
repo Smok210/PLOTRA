@@ -1,0 +1,31 @@
+{
+  "name": "@plotra/planedit",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PLOTRA Grundriss-Editor, gemeinsamer Kern (Dok. 57 E4): Ausgangsfassung + Operationen → bearbeitete Variante. Reines TypeScript ohne DOM; läuft im Browser (Web, aus dem Quelltext) und auf dem Server (API, aus dist).",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./*": {
+      "types": "./dist/*.d.ts",
+      "import": "./dist/*.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "test": "vitest run",
+    "typecheck": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@plotra/engine": "*",
+    "polygon-clipping": "0.15.7"
+  }
+}

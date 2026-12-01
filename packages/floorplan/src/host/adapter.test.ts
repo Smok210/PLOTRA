@@ -358,12 +358,20 @@ describe('splitObliqueCorners', () => {
       expect(r.parts[0]!.skew).toHaveLength(1);
       expect(r.parts[0]!.approximated).toBe(false);
     }
-    // 70° (20° daneben) wird weiterhin geteilt
+    // 70° (20° daneben) wird weiterhin geteilt (Knotenmodul für stumpfe Ecken abgeschaltet, Dok. 69 §11)
     const a70 = (70 * Math.PI) / 180;
     const b70 = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a70), y: 24 * Math.sin(a70) }], { width: 12.5 });
     const r70 = blockToGenInputs(b70, SN);
     expect(r70.ok && r70.split).toBe(true);
     if (r70.ok) for (const p of r70.parts) expect(p.approximated).toBe(false);
+  });
+  // abgeschaltet bis zum Knotenmodul mit Kern im Keil (Dok. 69 §11): MAX_OBTUSE_SKEW_DEG = 12
+  it.skip('Knotenmodul: stumpfe Ecke 120° wird rechtwinklig geplant und zurückgedreht, nicht geteilt', () => {
+    const a = (60 * Math.PI) / 180;
+    const b = block([{ x: 0, y: 0 }, { x: 22, y: 0 }, { x: 22 + 24 * Math.cos(a), y: 24 * Math.sin(a) }], { width: 12.5 });
+    const r = blockToGenInputs(b, SN);
+    expect(r.ok && !r.split && r.skewed).toBe(true);
+    if (r.ok) expect(r.parts[0]!.skew?.[0]?.delta ?? 0).toBeCloseTo(-Math.PI / 6, 3);
   });
   it('rechtwinklige Ecke bleibt ein Winkel und gilt nicht als geteilt', () => {
     const b = block([{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 20 }]);

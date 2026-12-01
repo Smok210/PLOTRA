@@ -1,86 +1,52 @@
-/* PLOTRA – Gestaltung über den vorhandenen Tokens. Konzept „Salbei und Flieder“ wie auf der Website
-   (plotra_website/MOCKUP_PROMPT.md): viel Weiß, Grünblau für Oberfläche und Bestand, Violett für
-   Geplantes und Auswahl, keine Schatten außer einer Haarlinie, Radien 6 und 10 px.
-   Diese Datei wird nach tokens.css und ui.css geladen und ersetzt nur Werte. Zum Zurückstellen
-   genügt es, den Import in global.css zu entfernen. */
-:root {
-  /* Neutrale Stufen: aus Tinte (#16332F) und Linie (#DDE5E1) entwickelt statt warmem Grau */
-  --grey-50: #f7faf9;
-  --grey-100: #f1f6f4;
-  --grey-150: #e9f1ee;
-  --grey-200: #dde5e1;
-  --grey-300: #c4d2cd;
-  --grey-400: #8a9a96;
-  --grey-500: #5c706c;
-  --grey-600: #2a4a45;
-  --grey-700: #16332f;
+/* PLOTRA – Redesign 25.11.2026 (Lovable „plotraredesign“, farblos): Weiß, Grau, Graphit; Geist und Geist Mono.
+   Graphit = Hauptknopf, Link, Fokus, Auswahl. App-Ausnahme: Gelborange nur für Verstöße, Rot nur für Fehler.
+   Die Paletten stehen in tokens.json (→ tokens.css), Palette und Rollen in ui.css.
+   Diese Datei setzt Fokus, Schrift und Griffe. Lädt nach tokens.css und ui.css. */
+:root,
+[data-theme] {
+  --text-color: var(--tinte-2);
+  --tooltip-bg: var(--g-900);
 
-  /* Grünblau: Oberfläche, Hauptknopf, Bestand */
-  --green-50: #eef6f3;
-  --green-100: #e4f0ec;
-  --green-150: #d2e7e0;
-  --green-200: #bfddd3;
-  --green-300: #8fc4b5;
-  --green-400: #3f9486;
-  --green-500: #2c7a6e;
-  --green-600: #256a5f;
-  --green-700: #16332f;
+  /* Fokus: 2 px Petrol mit 2 px Abstand (Farbkonzept B: Petrol nur Zustand) */
+  --focus-ring-color: var(--zustand);
+  --focus-ring-halo: 0 0 0 3px var(--zustand-linie);
+  --shadow-focus-halo: 0 0 0 3px var(--zustand-linie);
 
-  /* Violett und Flieder: Geplantes, Auswahl, Links */
-  --blue-50: #f4f1fa;
-  --blue-100: #e6e0f4;
-  --blue-200: #cfc6ea;
-  --blue-300: #9c8ad0;
-  --blue-400: #5b4ba3;
-  --blue-500: #483b85;
-  --blue-600: #2f2658;
-  --blue-700: #1b1633;
-  --hyperlink-color: #5b4ba3;
+  /* Radien stehen in ui.css (--ui-r-sm 6 / --ui-r 7 / --ui-r-lg 10, --r-*) */
+  --shadow-tint: var(--graphite-100);
 
-  /* Rollen */
-  --ui-text-3: #6f827e;
-  /* Aktive und gewählte Zustände sind violett; Grünblau bleibt dem Hauptknopf vorbehalten. */
-  --ui-accent: #5b4ba3;
-  --ui-accent-strong: #5b4ba3;
-  --ui-accent-ink: #483b85;
-  --ui-accent-soft: #f4f1fa;
-  --ui-accent-line: #9c8ad0;
-  --ui-select: var(--blue-400);
-  --text-color: var(--grey-500);
-  --tooltip-bg: var(--grey-700);
+  /* Ringgriff (Reglergriffe, Grenzpunkte): weiß mit Graphit-Ring */
+  --punkt: 14px;
+  --punkt-rand: 2px;
+  /* veraltet (Punkt-Schrittleiste); nur noch von CompareModal/AuthLayout gelesen, bis Paket B/C sie ersetzen */
+  --punkt-s: 12px;
+  --punkt-s-rand: 2px;
 
-  /* Fokus: 2 px Violett mit 2 px Abstand */
-  --focus-ring-color: #5b4ba3;
-  --focus-ring-halo: 0 0 0 3px #e6e0f4;
-  --shadow-focus-halo: 0 0 0 3px #e6e0f4;
+  /* Felder: 1 px Haarlinie auf Weiß, Fokus violett */
+  --control-border-width: 1px;
+  --control-surface-color: var(--white);
 
-  /* Form: 6 px für Knöpfe und Felder, 10 px für Flächen */
-  --radius-xs: 4px;
-  --radius-sm: 6px;
-  --radius-md: 6px;
-  --radius-lg: 10px;
-  --radius-xl: 10px;
-  --radius-control: 6px;
-  --ui-r-sm: 6px;
-  --ui-r: 10px;
-  --ui-r-lg: 10px;
+  /* Eine Schriftstufe für Panels, Knöpfe und Felder */
+  --fs-2xs: 11px;
+  --fs-xs: 12px;
+  --fs-sm: 13px;
+  --fs-h6: 15px;
+  --control-font-size: 13px;
 
-  /* Keine Schatten außer einer Haarlinie */
-  --shadow-xs: 0 0 0 1px rgba(22, 51, 47, 0.08);
-  --shadow-sm: 0 0 0 1px rgba(22, 51, 47, 0.08);
-  --shadow-md: 0 0 0 1px rgba(22, 51, 47, 0.1);
-  --shadow-lg: 0 0 0 1px rgba(22, 51, 47, 0.12);
-  --shadow-tint: rgb(22, 51, 47);
-  --ui-float-shadow: 0 0 0 1px rgba(22, 51, 47, 0.1);
+  /* eine Dauer, eine Kurve */
+  --transition-control: 160ms var(--kurve);
 
-  /* Schrift (Entscheidung 11.11.2026): DM Sans für Text und Zahlen (gleich breite Ziffern), DM Mono nur für Codes,
-     Kennungen, Fundstellen und Tastenkürzel */
-  --font-family-mono: 'DM Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --font-family-num: var(--font-family-sans);
+  /* Schrift (seit 01.12.2026): Funnel Sans für alles, Überschriften Funnel Display (global.css); vorher Geist. Werte (Zahlen mit Einheit, Kennzahlen, Kennungen, Kürzel, Tastenkürzel) früher in Geist Mono;
+     seit 27.11.2026 (Nutzer: keine durchgestrichene Null, Geist Mono hat keine schlichte) ebenfalls Geist – die Ziffern sind
+     app-weit Tabellenziffern (html unten), damit Spalten und sich ändernde Werte ruhig stehen. Die Variable bleibt als Name
+     für „Wert“. */
+  --font-family-mono: var(--font-family-sans);
+  --font-family-num: var(--font-family-mono);
 }
 
-.hk-float { border-color: transparent; }
-.hk-num { font-family: var(--font-family-num); font-variant-numeric: tabular-nums; }
+/* Präsentationsblätter (ReportSheets) behalten ihre eigene Typografie: Zahlen dort in Geist */
+.report { --font-family-num: var(--font-family-sans); }
 
-::selection { background: #e6e0f4; color: #16332f; }
-html { caret-color: #5b4ba3; accent-color: #5b4ba3; scrollbar-color: #8fc4b5 transparent; }
+.hk-num { font-family: var(--font-family-num); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+html { font-variant-numeric: tabular-nums; caret-color: var(--graphite-100); accent-color: var(--graphite-100); scrollbar-color: var(--linie-knopf) transparent; }

@@ -1,0 +1,12 @@
+{
+ "street assumed loud": "strada ipotizzata rumorosa",
+ "below 55 dB according to the noise map": "sotto 55 dB secondo la mappa acustica",
+ "not mapped on this street – below 55 dB according to the noise map": "non mappato su questa strada – sotto 55 dB secondo la mappa acustica",
+ "noise map only partly available – fallback for the other street sides: {level}": "mappa acustica disponibile solo in parte – ripiego per gli altri lati strada: {level}",
+ "noise map not available – fallback, set manually: {level}": "mappa acustica non disponibile – ripiego, impostato manualmente: {level}",
+ "noise map not available – fallback: street assumed loud, courtyard quiet": "mappa acustica non disponibile – ripiego: strada ipotizzata rumorosa, corte tranquilla",
+ "Outside the mapped agglomerations the noise map only covers major roads, major railways and major airports. The street is rated by the map (below 55 dB); a single facade can be corrected in the card “Environment”.": "Fuori dagli agglomerati mappati la mappa acustica comprende solo gli assi stradali principali, gli assi ferroviari principali e gli aeroporti principali. La strada è valutata secondo la mappa (sotto 55 dB); una singola facciata si può correggere nella scheda «Ambiente».",
+ "Street noise while the noise map is not available (fallback)": "Rumore stradale finché la mappa acustica non è disponibile (ripiego)",
+ "Only used for facades the noise map could not be queried for. As soon as the noise map answers, its values apply – including “not mapped” (below 55 dB).": "Usato solo per le facciate per cui non è stato possibile interrogare la mappa acustica. Appena la mappa risponde valgono i suoi valori, anche «non mappato» (sotto 55 dB).",
+ "Street noise always follows the noise map: where nothing is mapped, the map value applies (below 55 dB Lden, 50 dB at night) – no assumed loud street. Single facades can be corrected in the card “Environment”.": "Il rumore stradale segue sempre la mappa acustica: dove non è mappato nulla vale il valore della mappa (sotto 55 dB Lden, 50 dB di notte) – nessuna strada ipotizzata rumorosa. Le singole facciate si possono correggere nella scheda «Ambiente»."
+}

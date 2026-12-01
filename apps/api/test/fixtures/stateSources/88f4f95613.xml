@@ -1,0 +1,78 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<FeatureCollection xmlns="http://www.opengis.net/wfs" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:gml="http://www.opengis.net/gml" xsi:schemaLocation="http://www.opengis.net/wfs http://schemas.opengis.net/wfs/1.0.0/WFS-basic.xsd http://inspire.ec.europa.eu/schemas/ps/4.0 https://service.gdi-sh.de/SH_INSPIREVIEW_AI_PS?request=GetFeatureInfoSchema&amp;layers=PS.ProtectedSitesBaudenkmal,PS.ProtectedSitesGruendenkmal,PS.ProtectedSitesDenkmalbereich">
+  <gml:boundedBy>
+    <gml:Box srsName="EPSG:4258">
+      <gml:coordinates decimal="." cs="," ts=" ">1049934.263,7321127.914 1050067.214,7321232.517</gml:coordinates>
+    </gml:Box>
+  </gml:boundedBy>
+  <gml:featureMember>
+    <ps:ProtectedSite xmlns:ps="http://inspire.ec.europa.eu/schemas/ps/4.0" fid="PS_e5227b69-591a-4161-acfd-ee07d66ff39a">
+      <ps:geometry>
+        <!--Inlined geometry 'PS_e5227b69-591a-4161-acfd-ee07d66ff39a_PS_GEOMETRY'-->
+        <gml:Polygon gid="PS_e5227b69-591a-4161-acfd-ee07d66ff39a_PS_GEOMETRY" srsName="EPSG:3857">
+          <gml:outerBoundaryIs>
+            <gml:LinearRing srsName="EPSG:3857">
+              <gml:coordinates decimal="." cs="," ts=" ">1050065.516,7321160.375 1050064.032,7321158.320 1050060.290,7321154.788 1050054.045,7321152.277 1050023.872,7321150.713 1050020.974,7321149.430 1050019.263,7321146.995 1050017.989,7321145.199 1050017.237,7321143.990 1050015.905,7321144.033 1050008.642,7321139.187 1050005.327,7321137.681 1049999.017,7321135.934 1049991.026,7321133.711 1049985.707,7321132.617 1049974.689,7321130.708 1049971.532,7321129.479 1049969.959,7321132.541 1049965.899,7321130.919 1049958.180,7321127.914 1049947.951,7321152.848 1049945.958,7321160.926 1049943.878,7321168.795 1049941.767,7321165.947 1049940.337,7321167.013 1049942.191,7321170.124 1049941.123,7321176.513 1049938.785,7321176.233 1049938.338,7321179.513 1049940.399,7321179.865 1049938.327,7321191.862 1049936.247,7321191.338 1049935.663,7321194.758 1049938.037,7321195.246 1049936.815,7321202.087 1049934.263,7321203.543 1049935.589,7321205.321 1049937.761,7321203.833 1049938.713,7321203.931 1049934.546,7321224.146 1049937.513,7321225.359 1049940.113,7321226.036 1049943.333,7321226.329 1049945.862,7321226.747 1049961.229,7321229.478 1049973.609,7321230.512 1049985.942,7321232.517 1049986.402,7321222.836 1049993.275,7321223.261 1049994.452,7321223.323 1049997.568,7321223.512 1049998.901,7321223.591 1050011.495,7321222.975 1050021.443,7321222.497 1050021.394,7321214.571 1050036.435,7321215.102 1050056.134,7321213.141 1050059.119,7321211.787 1050060.994,7321209.903 1050062.816,7321207.897 1050064.514,7321205.493 1050066.047,7321201.546 1050066.673,7321196.322 1050066.904,7321191.724 1050067.214,7321180.275 1050067.027,7321169.575 1050066.558,7321163.716 1050065.516,7321160.375</gml:coordinates>
+            </gml:LinearRing>
+          </gml:outerBoundaryIs>
+        </gml:Polygon>
+      </ps:geometry>
+      <ps:inspireID>
+        <base:Identifier xmlns:base="http://inspire.ec.europa.eu/schemas/base/3.3">
+          <base:localId>BD-23203</base:localId>
+          <base:namespace>https://registry.gdi-de.org/id/de.sh/</base:namespace>
+          <base:versionId xsi:nil="true" nilReason="other:unpopulated"/>
+        </base:Identifier>
+      </ps:inspireID>
+      <ps:legalFoundationDate xsi:nil="true"/>
+      <ps:legalFoundationDocument>
+        <gmd:CI_Citation xmlns:gmd="http://www.isotc211.org/2005/gmd">
+          <gmd:title>
+            <gco:CharacterString xmlns:gco="http://www.isotc211.org/2005/gco">http://www.gesetze-rechtsprechung.sh.juris.de/jportal/?quelle=jlink&amp;query=DSchG+SH&amp;psml=bsshoprod.psml&amp;max=true&amp;aiz=true#jlr-DSchGSH2015pP2</gco:CharacterString>
+          </gmd:title>
+          <gmd:alternateTitle>
+            <gco:CharacterString xmlns:gco="http://www.isotc211.org/2005/gco">http://www.gesetze-rechtsprechung.sh.juris.de/jportal/?quelle=jlink&amp;query=DSchG+SH&amp;psml=bsshoprod.psml&amp;max=true&amp;aiz=true#jlr-DSchGSH2015pP2</gco:CharacterString>
+          </gmd:alternateTitle>
+          <gmd:date>
+            <gmd:CI_Date>
+              <gmd:date>
+                <gco:DateTime xmlns:gco="http://www.isotc211.org/2005/gco">2014-12-30T00:00:00</gco:DateTime>
+              </gmd:date>
+              <gmd:dateType>
+                <gmd:CI_DateTypeCode codeListValue="revision" codeList="Citationandresponsiblepartyinformation"/>
+              </gmd:dateType>
+            </gmd:CI_Date>
+          </gmd:date>
+        </gmd:CI_Citation>
+      </ps:legalFoundationDocument>
+      <ps:siteDesignation>
+        <ps:DesignationType>
+          <ps:designationScheme xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://inspire.ec.europa.eu/codelist/DesignationSchemeValue/nationalMonumentsRecord"/>
+          <ps:designation xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://inspire.ec.europa.eu/codelist/NationalMonumentsRecordDesignationValue/monument"/>
+        </ps:DesignationType>
+      </ps:siteDesignation>
+      <ps:siteDesignation>
+        <ps:DesignationType>
+          <ps:designationScheme xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://registry.gdi-de.org/codelist/de.vdl-denkmalpflege/StateLegalDefinitionsDesignationRecordValue"/>
+          <ps:designation xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="http://registry.gdi-de.org/codelist/de.vdl-denkmalpflege/StateLegalDefinitionsDesignationRecordValue/baudenkmalSH"/>
+        </ps:DesignationType>
+      </ps:siteDesignation>
+      <ps:siteName>
+        <gn:GeographicalName xmlns:gn="http://inspire.ec.europa.eu/schemas/gn/4.0">
+          <gn:language>ger</gn:language>
+          <gn:nativeness xsi:nil="true"/>
+          <gn:nameStatus xsi:nil="true"/>
+          <gn:sourceOfName xsi:nil="true"/>
+          <gn:pronunciation xsi:nil="true"/>
+          <gn:spelling>
+            <gn:SpellingOfName>
+              <gn:text>gepflasterter Kirchhof</gn:text>
+              <gn:script xsi:nil="true"/>
+            </gn:SpellingOfName>
+          </gn:spelling>
+        </gn:GeographicalName>
+      </ps:siteName>
+      <ps:siteProtectionClassification>cultural</ps:siteProtectionClassification>
+    </ps:ProtectedSite>
+  </gml:featureMember>
+</FeatureCollection>

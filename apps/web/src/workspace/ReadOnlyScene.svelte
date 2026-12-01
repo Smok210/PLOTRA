@@ -39,7 +39,7 @@
         {#if k === 'statistics'}<StatisticsPanel />{:else if k === 'objects'}<SiteObjectsPanel />{:else}<SunShadowPanel contextBuildings={ctx} />{/if}
       {/snippet}
     </PanelRail>
-    <ViewToolbar onShortcuts={() => undefined} />
+    <ViewToolbar />
   </main>
 </div>
 

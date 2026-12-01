@@ -1,0 +1,21 @@
+{
+ "Area standard": "Norma de superficies",
+ "Whether the assistant may change the project: only read, ask before each change, or make changes right away.": "Si el asistente puede cambiar el proyecto: solo leer, preguntar antes de cada cambio o hacer cambios directamente.",
+ "More room actions": "Más acciones de estancia",
+ "Swap, move, delete and join": "Intercambiar, mover, eliminar y unir",
+ "Flat ground, no terrain analysis": "Terreno plano, sin análisis del terreno",
+ "Relief": "Relieve",
+ "No state building code on file for this state yet – the Model Building Code is used.": "Aún no hay código de edificación de este estado – se usa el código modelo (MBO).",
+ "Building depths and point house size: Settings › Project defaults.": "Profundidades y tamaño del edificio punto: Ajustes › Valores del proyecto.",
+ "Key figures and lists": "Indicadores y listas",
+ "Three sheets: key figures, one row per building, one row per apartment.": "Tres hojas: indicadores, una fila por edificio, una fila por vivienda.",
+ "For CAD: site plan with plot, zones, buildings, parking and trees, and the floor plans of all floors – together in one ZIP. Layers, in metres.": "Para CAD: plano de situación con parcela, zonas, edificios, aparcamiento y árboles, y las plantas de todos los pisos – juntos en un ZIP. En capas, en metros.",
+ "Building depths for generating": "Profundidades para generar",
+ "Slab depth": "Profundidad del bloque",
+ "L depth": "Profundidad en L",
+ "U depth": "Profundidad en U",
+ "O depth": "Profundidad en O",
+ "In municipalities with more than 250,000 inhabitants Art. 6 (5a) BayBO can require 1 H next to low buildings – not modelled.": "En municipios de más de 250 000 habitantes, el art. 6 (5a) BayBO puede exigir 1 H junto a edificios bajos – no modelado.",
+ "Saved": "Guardado",
+ "Point house size": "Tamaño del edificio punto"
+}

@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
   // Projekt-Info: Region, Location, Users, Scenarios, Building functions (Farbe, Umbenennen, Löschen, + Add function).
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
   import Modal from '../../components/ui/Modal.svelte';
@@ -34,7 +35,7 @@
   async function add() {
     const used = new Set(ws.buildingFunctions.map((f) => f.color));
     const free = FUNCTION_SWATCHES.filter((c) => !used.has(c));
-    const color = free[Math.floor(Math.random() * free.length)] ?? '#e5c7f5';
+    const color = free[0] ?? FUNCTION_SWATCHES[ws.buildingFunctions.length % FUNCTION_SWATCHES.length];
     try {
       applyFunctions(await projectApi.addFunction(ws.projectId, 'New function', color));
     } catch (e) {
@@ -87,8 +88,8 @@
   <div class="detail-wrapper">
     <div><span class="k">{t('Region')}</span><span class="v">{p?.city || '–'}</span></div>
     <div><span class="k">{t('Location')}</span><span class="v">{p?.district || '–'}</span></div>
-    <div><span class="k">{t('Users')}</span><span class="v">{($members.data ?? []).length || 1}</span></div>
-    <div><span class="k">{t('Scenarios')}</span><span class="v">{(($evals.data as any[]) ?? []).length || p?.numberOfEvaluations || 1}</span></div>
+    <div><span class="k">{t('Users')}</span><span class="v num">{($members.data ?? []).length || 1}</span></div>
+    <div><span class="k">{t('Scenarios')}</span><span class="v num">{(($evals.data as any[]) ?? []).length || p?.numberOfEvaluations || 1}</span></div>
   </div>
   <section class="building-functions-section">
     <h6>{t('Building functions')}</h6>
@@ -140,53 +141,75 @@
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Titel 22/600, Eckdaten als Wertzeilen, Funktionen als Zeilen zwischen Haarlinien. */
   .head {
     display: flex;
     justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 1.25rem;
+    align-items: flex-start;
+    gap: 16px;
+    margin-bottom: 20px;
   }
   h3 {
-    font-size: var(--fs-xl);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--tinte);
+    margin: 0 0 4px;
   }
   .small {
-    font-size: var(--fs-2xs);
+    font-size: var(--fs-ui);
+    line-height: 1.5;
+    color: var(--tinte-2);
   }
   .detail-wrapper {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 1rem;
-    margin-bottom: 1.5rem;
+    grid-template-columns: 1fr 1fr;
+    gap: 0 24px;
+    margin-bottom: 24px;
   }
   .detail-wrapper > div {
     display: flex;
-    flex-direction: column;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 10px;
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
   .k {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .v {
-    font-size: var(--fs-lg);
-    color: var(--grey-700);
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--tinte);
+    text-align: right;
     overflow-wrap: anywhere;
   }
+  .v.num {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+  }
   h6 {
-    font-size: var(--fs-xs);
-    margin-bottom: 0.5rem;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+    margin: 0 0 6px;
   }
   ul {
     list-style: none;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.35rem;
-    margin-bottom: 0.75rem;
+    margin: 0 0 12px;
   }
   li {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
+    gap: 10px;
+    padding: 4px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
   .swatch-anchor {
     position: relative;
@@ -194,9 +217,15 @@
   .swatch {
     width: 16px;
     height: 16px;
-    border-radius: 4px;
-    border: 1px solid var(--grey-300);
+    border-radius: var(--r-marke);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
     display: block;
+  }
+  .swatch:focus-visible,
+  .custom:focus-visible,
+  .name:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .color-picker {
     position: absolute;
@@ -204,9 +233,9 @@
     left: 0;
     z-index: 5;
     background: var(--white);
-    box-shadow: var(--shadow-md);
-    border-radius: var(--radius-md);
-    padding: 0.5rem;
+    box-shadow: var(--ui-float-shadow);
+    border-radius: var(--r-panel);
+    padding: 8px;
     display: grid;
     grid-template-columns: repeat(6, 20px);
     gap: 4px;
@@ -214,29 +243,31 @@
   .custom {
     width: 20px;
     height: 20px;
-    border-radius: 4px;
-    border: 1px solid var(--grey-300);
+    border-radius: var(--r-marke);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
   .custom[aria-selected='true'] {
-    outline: 2px solid var(--green-500);
+    outline: 1px solid var(--zustand);
+    outline-offset: 2px;
   }
   .name {
     flex: 1;
     text-align: left;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    border-radius: var(--r-marke);
   }
   .name-input {
     flex: 1;
-    font-size: var(--fs-sm);
-    border: none;
-    outline: 2px solid var(--focus-ring-color);
-    border-radius: 4px;
-    padding: 1px 4px;
+    height: 28px;
+    font-size: var(--fs-ui);
+    border: 1px solid var(--v-500);
+    border-radius: var(--r-knopf-s);
+    padding: 0 8px;
   }
   @media (max-width: 480px) {
     .detail-wrapper {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-columns: 1fr;
     }
   }
 </style>

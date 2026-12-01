@@ -14,7 +14,8 @@ export {
   roomTargetM2, ASPECT_DEVIATION_PREFIX, roomAreaCapM2, roomTargetInputOf, wohnkuecheMinM2, roomSizeM2, hwrTargetM2, expectedNicheM2, NICHE_EXPECTED_FROM_ROOMS, ROOM_OVER_HARD_FACTOR, ROOM_OVER_HARD_FACTOR_SIDE, HARD_CAP_TYPES, HARD_CAP_SIDE_TYPES, roomHardCap, roomHardFactor, roomHardPctDe, hardCapApplies,
   type RoomTargetInput, type RoomSize, type RoomSizeOpts,
 } from './roomCaps';
-export { barrierFreeCount, unitsPerStoreyOf } from './barrierFree';
+export { liftIsRequired, liftRuleText, liftStoreyRule } from './liftObligation';
+export { barrierFreeCount, barrierFreeRuleText, unitsPerStoreyOf, wheelchairCount, wheelchairPerFloor } from './barrierFree';
 export { resolveProjectOptions, defaultProjectOptions } from './options';
 export {
   deScaleTwoStep, deScaleFromPriors, deNetM2, deCapM2, deSigmaLn, deProgrammeFromTemplate, deProgrammeMinArea, DE_INDIVIDUAL_TYPES,
@@ -31,4 +32,5 @@ export { type RelaxationStep, relaxationSteps, markRelaxed, withRelaxation, with
 export { GROUP_WEIGHTS, SCORE_GROUP_IDS, SCORE_GROUP_LABEL_DE, groupWeights } from './scoreGroups';
 export { GALLERY_RECESS_TAGS, isGalleryRecess } from './galleryRecess';
 export { stairAccess, type StairAccess } from './escapeAccess';
+export { stateLaw, stateProfileIds, hasStateProfile, profileIdFor, type StateLaw, type LawTexts } from './stateLaw';
 export { ABSTELL_NISCHE_MAX_M2, DIELE_MAX_M2, FLUR_STREIFEN_MIN_MM, netStripArea, STREIFEN_MIN_AREA_M2, STREIFEN_MIN_MM, STREIFEN_NET_TOL_MM, STREIFEN_SERVICE_TYPES, STREIFEN_TYPES, thinPartArea, type StripInset } from './grundriss';

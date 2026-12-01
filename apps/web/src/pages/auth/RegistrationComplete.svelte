@@ -14,25 +14,37 @@
 <style>
   .ring {
     display: flex;
-    justify-content: center;
-    margin-bottom: 1rem;
+    justify-content: flex-start;
+    margin-bottom: 16px;
   }
   svg {
     width: 64px;
     height: 64px;
     fill: none;
-    stroke: var(--green-500);
-    stroke-width: 3;
+    stroke: var(--tinte);
+    /* 1,5 px auf dem Bildschirm wie die Icons (64 px Bild, 52er-Raster); Strich-Animation rechnet im Raster */
+    stroke-width: 1.22;
     stroke-linecap: round;
+    stroke-linejoin: round;
   }
+  /* Statusring „erfüllt“ wie auf der Website: Bühnenkante auf Salbei */
   circle {
+    fill: var(--salbei);
+    stroke: var(--g-600);
+    stroke-width: 1.22;
     stroke-dasharray: 160;
-    animation: ring-pop 0.42s ease-out;
+    animation: ring-pop 0.6s var(--kurve);
   }
   path {
     stroke-dasharray: 40;
     stroke-dashoffset: 0;
-    animation: mark-draw 0.42s 0.2s ease-out backwards;
+    animation: mark-draw 0.42s 0.25s var(--kurve) backwards;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    circle,
+    path {
+      animation: none;
+    }
   }
   @keyframes ring-pop {
     from {

@@ -178,16 +178,20 @@ export class HeightField {
   }
   /** Ist der Himmel/die Sonne von p (Höhe z) in Richtung (dx, dy) mit Steigung tanAlt frei? */
   visible(p: Pt, z: number, dx: number, dy: number, tanAlt: number, maxH: number): boolean {
+    return this.hit(p, z, dx, dy, tanAlt, maxH) === null;
+  }
+  /** Erster verdeckter Rasterpunkt des Strahls (Lage und Strahlhöhe) oder null, wenn der Strahl frei ist */
+  hit(p: Pt, z: number, dx: number, dy: number, tanAlt: number, maxH: number): { x: number; y: number; z: number } | null {
     const step = this.cell * 0.9;
     const maxDist = tanAlt > 0.001 ? Math.min(1500, (maxH - z) / tanAlt) : 1500;
     for (let d = step; d <= maxDist; d += step) {
       const x = p.x + dx * d;
       const y = p.y + dy * d;
-      if (x < this.x0 || y < this.y0 || x > this.x0 + this.w || y > this.y0 + this.h) return true;
+      if (x < this.x0 || y < this.y0 || x > this.x0 + this.w || y > this.y0 + this.h) return null;
       const zr = z + d * tanAlt;
-      if (this.at(x, y) > zr && (!this.low || this.baseAt(x, y) <= zr)) return false;
+      if (this.at(x, y) > zr && (!this.low || this.baseAt(x, y) <= zr)) return { x, y, z: zr };
     }
-    return true;
+    return null;
   }
 }
 
@@ -612,4 +616,291 @@ export function facadeSun(facades: readonly FacadeProbe[], prisms: readonly SunP
     }
     return out;
   });
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Besonnung je Wohnung (Dok. 85 §4, Vorbild Planimetric „Colour by insolation“)
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Mindestwerte der Besonnungsdauer nach DIN EN 17037:2019 (Stichtag zwischen 1.2. und 21.3.): gering / mittel / hoch */
+export const EN17037_SUN_LEVELS = { min: 1.5, medium: 3, high: 4 } as const;
+export type UnitSunLevel = 'high' | 'medium' | 'min' | 'fail';
+
+/** Stufe nach DIN EN 17037 aus den Stunden am Stichtag */
+export function unitSunLevel(hours: number): UnitSunLevel {
+  return hours >= EN17037_SUN_LEVELS.high ? 'high' : hours >= EN17037_SUN_LEVELS.medium ? 'medium' : hours >= EN17037_SUN_LEVELS.min ? 'min' : 'fail';
+}
+
+/** Eine Wohnung: Grundriss (Weltkoordinaten), Fußbodenhöhe über Gelände; `id` frei wählbar */
+export interface UnitSunInput {
+  id: string;
+  ring: readonly Pt[];
+  floorZ: number;
+}
+
+export interface UnitSunOptions {
+  lat: number;
+  lon: number;
+  year?: number;
+  /** Stichtag, Monat 0–11 (Standard 21. März, wie DIN EN 17037 empfiehlt) */
+  month?: number;
+  day?: number;
+  /** Abstand der Fensterproben entlang der Außenwand (Standard 3 m) */
+  spacingM?: number;
+  /** Probenhöhe über Fußboden (Standard 1,2 m, Brüstung/Fenstermitte) */
+  sillM?: number;
+  cellM?: number;
+  stepMinutes?: number;
+}
+
+/**
+ * Mögliche Sonnenstunden je Wohnung am Stichtag (Sonne ≥ 6° nach DIN 5034-1, wie die übrigen Normvergleiche): bester
+ * Probepunkt an den Außenwänden der Wohnung. Außenwand = Kante, deren Probepunkt 0,35 m davor in keinem Prisma liegt (an
+ * Nachbarwohnung, Flur oder Treppenhaus liegt er im eigenen Baukörper). Wohnungen ohne Außenwand bekommen 0 h.
+ * Ergebnis auf 0,05 h gerundet, gleiche Reihenfolge wie `units`.
+ */
+export function unitSunHours(units: readonly UnitSunInput[], prisms: readonly SunPrism[], opts: UnitSunOptions): number[] {
+  return unitSunDetail(units, prisms, opts).hours;
+}
+
+/**
+ * Wie unitSunHours; für die Wohnungen, für die `wantBlockers(i)` gilt, zusätzlich die verschattenden Prismen: Index des
+ * Prismas → Sonnenstunden, die es am besten Probepunkt der Wohnung wegnimmt (größter Wert über alle Probepunkte). Der Treffer
+ * des Strahls wird dem Prisma zugeordnet, dessen Grundriss den Rasterpunkt enthält (sonst dem nächsten innerhalb einer Zelle).
+ */
+export function unitSunDetail(
+  units: readonly UnitSunInput[],
+  prisms: readonly SunPrism[],
+  opts: UnitSunOptions,
+  wantBlockers?: (i: number) => boolean
+): { hours: number[]; blockers: (Map<number, number> | null)[] } {
+  if (!units.length) return { hours: [], blockers: [] };
+  const cell = opts.cellM ?? SUN_CELL_M;
+  const step = opts.stepMinutes ?? SUN_STEP_MINUTES;
+  const spacing = opts.spacingM ?? 3;
+  const sill = opts.sillM ?? 1.2;
+  const margin = 20;
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  const grow = (p: Pt) => {
+    minX = Math.min(minX, p.x);
+    minY = Math.min(minY, p.y);
+    maxX = Math.max(maxX, p.x);
+    maxY = Math.max(maxY, p.y);
+  };
+  for (const pr of prisms) pr.polygon.forEach(grow);
+  for (const u of units) u.ring.forEach(grow);
+  const hf = new HeightField(minX - margin, minY - margin, maxX - minX + 2 * margin, maxY - minY + 2 * margin, cell, prisms);
+  const maxH = Math.max(1, ...prisms.map((p) => p.height));
+  const dirs = sunDirections({
+    year: opts.year ?? 2026,
+    month: opts.month ?? 2,
+    day: opts.day ?? 21,
+    fromMinutes: 0,
+    toMinutes: 24 * 60 - step,
+    lat: opts.lat,
+    lon: opts.lon,
+    stepMinutes: step,
+    minAltitudeDeg: SUN_DIN_MIN_ALTITUDE_DEG
+  });
+  const hoursPer = step / 60;
+  const off = rayOffset(cell) - 0.35;
+  // Prismen mit Bounding-Box für den schnellen Ausschluss beim Außenwand-Test
+  const boxes = prisms.map((pr) => {
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    for (const p of pr.polygon) (x0 = Math.min(x0, p.x)), (y0 = Math.min(y0, p.y)), (x1 = Math.max(x1, p.x)), (y1 = Math.max(y1, p.y));
+    return { pr, x0, y0, x1, y1 };
+  });
+  const inBuilding = (p: Pt, z: number) => boxes.some((b) => p.x >= b.x0 && p.x <= b.x1 && p.y >= b.y0 && p.y <= b.y1 && z >= (b.pr.base ?? 0) && z <= b.pr.height + 0.01 && pointInPolygon(p, b.pr.polygon));
+  /** Prisma am Trefferpunkt: enthält den Punkt in der Höhe, sonst das nächste (Bounding-Box) innerhalb einer Zelle */
+  const blockerAt = (h: { x: number; y: number; z: number }): number => {
+    let near = -1, nd = Infinity;
+    for (let k = 0; k < boxes.length; k++) {
+      const b = boxes[k]!;
+      if (h.z > b.pr.height + 0.01 || h.z < (b.pr.base ?? 0) - 0.01) continue;
+      const dx = Math.max(b.x0 - h.x, 0, h.x - b.x1), dy = Math.max(b.y0 - h.y, 0, h.y - b.y1);
+      if (dx > cell || dy > cell) continue;
+      if (dx === 0 && dy === 0 && pointInPolygon(h, b.pr.polygon)) return k;
+      const d = Math.hypot(dx, dy) + (dx === 0 && dy === 0 ? cell / 2 : 0);
+      if (d < nd) (nd = d), (near = k);
+    }
+    return near;
+  };
+  const hours: number[] = [];
+  const blockers: (Map<number, number> | null)[] = [];
+  units.forEach((u, ui) => {
+    const ring = u.ring.length > 1 && u.ring[0].x === u.ring[u.ring.length - 1].x && u.ring[0].y === u.ring[u.ring.length - 1].y ? u.ring.slice(0, -1) : u.ring;
+    const want = !!wantBlockers?.(ui);
+    const bl = want ? new Map<number, number>() : null;
+    blockers.push(bl);
+    if (ring.length < 3) return void hours.push(0);
+    let a2 = 0;
+    ring.forEach((p, i) => (a2 += p.x * ring[(i + 1) % ring.length].y - ring[(i + 1) % ring.length].x * p.y));
+    const ccw = a2 > 0;
+    const z = u.floorZ + sill;
+    let best = 0;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i], b = ring[(i + 1) % ring.length];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len < 0.5) continue;
+      // Außennormale: gegen den Uhrzeigersinn rechts der Kante
+      const outward = ccw ? { x: (b.y - a.y) / len, y: -(b.x - a.x) / len } : { x: -(b.y - a.y) / len, y: (b.x - a.x) / len };
+      for (const p of probePoints({ a, b, outward }, spacing)) {
+        if (inBuilding(p, z)) continue;
+        const o = { x: p.x + outward.x * off, y: p.y + outward.y * off };
+        if (!bl) {
+          best = Math.max(best, sunHoursAt(hf, o, z, outward, dirs, hoursPer, maxH));
+          continue;
+        }
+        let hrs = 0;
+        const lost = new Map<number, number>();
+        for (const d of dirs) {
+          if (d.ux * outward.x + d.uy * outward.y <= 0) continue;
+          const h = hf.hit(o, z, d.dx, d.dy, d.tan, maxH);
+          if (!h) {
+            hrs += hoursPer;
+            continue;
+          }
+          const k = blockerAt(h);
+          if (k >= 0) lost.set(k, (lost.get(k) ?? 0) + hoursPer);
+        }
+        best = Math.max(best, hrs);
+        for (const [k, v] of lost) if (v > (bl.get(k) ?? 0)) bl.set(k, v);
+      }
+    }
+    hours.push(round(best, 0.05));
+  });
+  return { hours, blockers };
+}
+
+// ---------------------------------------------------------------------------------------------------------------------
+// Besonnung verbessern (Vorbild Planimetric „Improve sunlight“): Verschatter je Runde um ein Geschoss absenken
+// ---------------------------------------------------------------------------------------------------------------------
+
+/** Höchstzahl der Runden (je Runde ein Geschoss weniger an jedem Verschatter), wie Planimetric */
+export const SUN_IMPROVE_MAX_ROUNDS = 6;
+/** Untergrenze der Geschosse eines abgesenkten Baukörpers (Planimetric: 3) */
+export const SUN_IMPROVE_MIN_FLOORS = 3;
+/** Ein Baukörper gilt als Verschatter einer Wohnung, wenn er ihr am besten Probepunkt mindestens so viel Sonne nimmt (h) */
+export const SUN_IMPROVE_MIN_BLOCKED_H = 0.25;
+
+/**
+ * Absenkbarer Baukörper (Gebäude oder Abschnitt eines detaillierten Gebäudes): Prismen mit Oberkante = Höhe bei `floors`
+ * Geschossen; je Geschoss weniger sinkt jede Oberkante um `floorHeight`.
+ */
+export interface SunImproveGroup {
+  id: string;
+  prisms: SunPrism[];
+  floors: number;
+  floorHeight: number;
+  /** BGF je Geschoss (m²), für den Flächenverlust */
+  floorArea: number;
+  /** eigene Untergrenze (Standard SUN_IMPROVE_MIN_FLOORS) */
+  minFloors?: number;
+}
+
+/** Wohnung mit Zugehörigkeit zu einem Baukörper (verschattet sich selbst nicht „fremd“; fällt beim Absenken weg) */
+export interface SunImproveUnit extends UnitSunInput {
+  group?: string;
+}
+
+export interface SunImproveOptions extends UnitSunOptions {
+  maxRounds?: number;
+  minFloors?: number;
+  /** Mindestwert (h), Standard EN17037_SUN_LEVELS.min */
+  minHours?: number;
+}
+
+export interface SunImproveState {
+  /** Wohnungen (nach Absenkung: ohne die weggefallenen oberen Geschosse) */
+  count: number;
+  /** davon mit mindestens minHours */
+  ok: number;
+  /** Anteil 0–1 */
+  share: number;
+}
+
+export interface SunImproveResult {
+  before: SunImproveState;
+  after: SunImproveState;
+  /** geänderte Baukörper mit alter und neuer Geschosszahl und BGF-Verlust (m²) */
+  changes: { id: string; from: number; to: number; lostGfa: number }[];
+  lostGfa: number;
+  /** übernommene Runden (0 = keine Verbesserung gefunden) */
+  rounds: number;
+}
+
+/**
+ * Besonnung verbessern: Baukörper, die Wohnungen anderer Baukörper unter den Mindestwert (1,5 h am 21. März) verschatten,
+ * werden je Runde um ein Geschoss abgesenkt (nicht unter minFloors), höchstens maxRounds Runden; die Verschatter werden je
+ * Runde neu bestimmt. Vorgeschlagen wird der Stand mit dem höchsten Anteil der Wohnungen ≥ Mindestwert (bei Gleichstand der
+ * frühere, also mit weniger Flächenverlust); steigt der Anteil in keiner Runde, bleibt alles, wie es ist. Wohnungen in weggefallenen Geschossen
+ * zählen danach nicht mehr mit (Anteil an den verbleibenden Wohnungen). `fixed` sind Prismen, die nicht verändert werden
+ * (Umgebung, gesperrte oder gestapelte Gebäude).
+ */
+export function improveSunlight(units: readonly SunImproveUnit[], groups: readonly SunImproveGroup[], fixed: readonly SunPrism[], opts: SunImproveOptions): SunImproveResult {
+  const maxRounds = opts.maxRounds ?? SUN_IMPROVE_MAX_ROUNDS;
+  const minFloorsAll = opts.minFloors ?? SUN_IMPROVE_MIN_FLOORS;
+  const minH = opts.minHours ?? EN17037_SUN_LEVELS.min;
+  const byId = new Map(groups.map((g) => [g.id, g]));
+  const evaluate = (floors: Map<string, number>) => {
+    const prisms: SunPrism[] = [...fixed];
+    const owner: (string | null)[] = fixed.map(() => null);
+    const tops = new Map<string, number>();
+    for (const g of groups) {
+      const dz = (g.floors - (floors.get(g.id) ?? g.floors)) * g.floorHeight;
+      let top = 0;
+      for (const p of g.prisms) {
+        const h = p.height - dz;
+        top = Math.max(top, h);
+        if (h > (p.base ?? 0) + 0.01) {
+          prisms.push({ ...p, height: h });
+          owner.push(g.id);
+        }
+      }
+      tops.set(g.id, top);
+    }
+    // Wohnungen in weggefallenen Geschossen entfallen
+    const live = units.filter((u) => !u.group || !tops.has(u.group) || u.floorZ < tops.get(u.group)! - 0.5);
+    // ein Durchlauf: Stunden und Verschatter je Wohnung (der Treffer kostet nicht mehr als der Sichttest)
+    const det = unitSunDetail(live, prisms, opts, () => true);
+    const first = det.hours;
+    const blockers = new Set<string>();
+    det.blockers.forEach((m, i) => {
+      if (!m || first[i]! >= minH) return;
+      for (const [k, v] of m) {
+        const gid = owner[k];
+        if (!gid || gid === live[i]!.group || v < SUN_IMPROVE_MIN_BLOCKED_H) continue;
+        blockers.add(gid);
+      }
+    });
+    const ok = first.filter((h) => h >= minH).length;
+    return { state: { count: live.length, ok, share: live.length ? ok / live.length : 0 }, blockers };
+  };
+  let cur = new Map(groups.map((g) => [g.id, g.floors]));
+  const start = evaluate(cur);
+  let last = start;
+  let best = start;
+  let floors = cur;
+  let rounds = 0;
+  for (let r = 1; r <= maxRounds; r++) {
+    const lower = [...last.blockers].filter((id) => {
+      const g = byId.get(id)!;
+      return cur.get(id)! - 1 >= Math.max(1, g.minFloors ?? minFloorsAll);
+    });
+    if (!lower.length) break;
+    const next = new Map(cur);
+    for (const id of lower) next.set(id, next.get(id)! - 1);
+    last = evaluate(next);
+    cur = next;
+    // bester Stand über alle Runden (ein Geschoss allein hilft oft noch nicht); bei Gleichstand der mit weniger Absenkung
+    if (last.state.share > best.state.share + 1e-9) {
+      best = last;
+      floors = next;
+      rounds = r;
+    }
+  }
+  const changes = groups
+    .filter((g) => floors.get(g.id)! < g.floors)
+    .map((g) => ({ id: g.id, from: g.floors, to: floors.get(g.id)!, lostGfa: (g.floors - floors.get(g.id)!) * g.floorArea }));
+  return { before: start.state, after: best.state, changes, lostGfa: changes.reduce((s, c) => s + c.lostGfa, 0), rounds };
 }

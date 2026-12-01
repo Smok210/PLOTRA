@@ -3,6 +3,9 @@
   // Zustand je `id` in localStorage, damit Fortgeschrittene ihre Gruppen offen behalten.
   import { untrack, type Snippet } from 'svelte';
   import Icon from './Icon.svelte';
+  import { slide } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { storage } from '../../lib/stores/ui';
 
   interface Props {
@@ -11,10 +14,12 @@
     title: string;
     summary?: string;
     tone?: 'default' | 'warn';
+    /** offen, solange der Nutzer sie nicht zugeklappt hat (Reiter mit wenigen Gruppen) */
+    defaultOpen?: boolean;
     children: Snippet;
   }
-  let { id, icon, title, summary, tone = 'default', children }: Props = $props();
-  let open = $state(untrack(() => storage.get<boolean>(`disclosure:${id}`, false)));
+  let { id, icon, title, summary, tone = 'default', defaultOpen = false, children }: Props = $props();
+  let open = $state(untrack(() => storage.get<boolean>(`disclosure:${id}`, defaultOpen)));
   function toggle() {
     open = !open;
     storage.set(`disclosure:${id}`, open);
@@ -30,7 +35,8 @@
     <span class="chev"><Icon name="chevron-down" size={16} /></span>
   </button>
   {#if open}
-    <div class="content" id={uid}>
+    <!-- Höhenanimation beim Auf- und Zuklappen (Briefing 83 §2.6); reduzierte Bewegung: ohne Animation -->
+    <div class="content" id={uid} transition:slide={{ duration: prefersReducedMotion.current ? 0 : 240, easing: cubicOut }}>
       {@render children()}
     </div>
   {/if}
@@ -38,7 +44,7 @@
 
 <style>
   .disclosure {
-    border-top: 1px solid var(--ui-line);
+    border-top: 1px solid var(--linie-2);
   }
   .row {
     display: flex;
@@ -48,10 +54,10 @@
     padding: 11px 2px;
     text-align: left;
     color: var(--ui-text);
-    border-radius: var(--ui-r-sm);
+    border-radius: var(--r-knopf-s);
   }
   .row:hover .title {
-    color: var(--ui-accent-ink);
+    color: var(--v-500);
   }
   .ico {
     color: var(--ui-text-2);
@@ -59,19 +65,20 @@
   }
   .ico.warn,
   .summary.warn {
-    color: var(--ui-warn);
+    color: var(--ui-warn-text);
   }
   .title {
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: -0.005em;
     white-space: nowrap;
-    transition: color var(--ui-fast);
+    transition: color 160ms var(--kurve);
   }
   .summary {
     flex: 1;
     min-width: 0;
     text-align: right;
-    font-size: var(--ui-fs-1);
+    font-size: 12px;
     color: var(--ui-text-2);
     white-space: nowrap;
     overflow: hidden;
@@ -94,12 +101,5 @@
     flex-direction: column;
     gap: 10px;
     padding: 2px 2px 14px 30px;
-    animation: dsc-in 160ms var(--ui-ease);
-  }
-  @keyframes dsc-in {
-    from {
-      opacity: 0;
-      transform: translateY(-3px);
-    }
   }
 </style>

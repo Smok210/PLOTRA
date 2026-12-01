@@ -1,0 +1,16 @@
+{
+ "No legend from the service.": "Ingen teckenförklaring från tjänsten.",
+ "Facade colours: noise": "Fasadfärger: buller",
+ "Relevant outdoor noise level La": "Dimensionerande utomhusbullernivå La",
+ "Facades without a colour have no noise value.": "Fasader utan färg saknar bullervärde.",
+ "Facade colours: sun": "Fasadfärger: sol",
+ "Hours of sunlight on 21 March": "Soltimmar den 21 mars",
+ "Setback area": "Avståndsyta",
+ "Setback area of neighbouring buildings": "Avståndsyta för grannbyggnaderna",
+ "Conflict: off the plot or overlapping": "Konflikt: utanför tomten eller överlappande",
+ "Hide legend": "Dölj teckenförklaring",
+ "Show legend": "Visa teckenförklaring",
+ "Colours of the visible map layers and overlays": "Färger för synliga kartlager och visningar",
+ "Loading legend…": "Teckenförklaringen läses in …",
+ "The legend could not be loaded.": "Teckenförklaringen kunde inte läsas in."
+}

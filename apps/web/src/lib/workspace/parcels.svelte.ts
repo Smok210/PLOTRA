@@ -3,7 +3,7 @@
 // disconnected parcel starts over), show count + area, then create a zone from the union – rotated so its longest
 // edge runs along the zone's x axis ("Orient site"; our generator lays buildings out in the zone frame).
 import polygonClipping from 'polygon-clipping';
-import { http } from '../api/http';
+import { http, TIMEOUT } from '../api/http';
 import { lonLatToLocal, pointInPolygon, polygonArea, rotatePoint } from '../util/geo';
 import type { Point2 } from '../types';
 
@@ -222,7 +222,9 @@ export class ParcelPicker {
     this.error = null;
     try {
       const fc = await http.get<{ features: ParcelFeatureJson[]; provider: string | null; attribution?: string }>('/property-search/parcels', {
-        query: { bbox: bounds.map((v) => v.toFixed(6)).join(',') }
+        query: { bbox: bounds.map((v) => v.toFixed(6)).join(',') },
+        // Bavaria derives parcels from map tiles; the first load of an area can take up to a minute
+        timeout: TIMEOUT.long
       });
       if (key !== this.loadedKey) return;
       if (!fc.provider) {
@@ -309,6 +311,57 @@ export function streetHalfWidthsFromRoads(ring: Point2[], roads: { line: Point2[
     }
     if (hits.length < 2) return 0;
     return Math.round(Math.min(20, Math.min(...hits)) * 10) / 10;
+  });
+}
+
+/**
+ * Name of the street in front of each edge (null = none found): the named road centreline that a ray from the edge
+ * (outwards, at a quarter, half and three quarters) meets first within 40 m, roughly parallel to the edge – for the
+ * assistant (Dok. 88), which otherwise only knows "edge 2 touches a street".
+ */
+export function streetNamesFromRoads(ring: Point2[], roads: { line: Point2[]; name?: string }[]): (string | null)[] {
+  const segs: { a: Point2; d: Point2; len: number; name: string }[] = [];
+  for (const r of roads) {
+    if (!r.name) continue;
+    for (let i = 1; i < r.line.length; i++) {
+      const a = r.line[i - 1];
+      const b = r.line[i];
+      const len = Math.hypot(b.x - a.x, b.y - a.y);
+      if (len > 0.5) segs.push({ a, d: { x: (b.x - a.x) / len, y: (b.y - a.y) / len }, len, name: r.name });
+    }
+  }
+  return ring.map((a, i) => {
+    const b = ring[(i + 1) % ring.length];
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < 3 || !segs.length) return null;
+    const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    let n = { x: d.y, y: -d.x };
+    const mid = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (pointInPolygon({ x: mid.x + n.x * 0.3, y: mid.y + n.y * 0.3 }, ring)) n = { x: -n.x, y: -n.y };
+    const votes = new Map<string, number>();
+    for (const f of [0.25, 0.5, 0.75]) {
+      const p = { x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f };
+      let best = Infinity;
+      let name: string | null = null;
+      for (const s of segs) {
+        if (Math.abs(s.d.x * d.x + s.d.y * d.y) < 0.8) continue;
+        const den = n.x * s.d.y - n.y * s.d.x;
+        if (Math.abs(den) < 1e-9) continue;
+        const wx = s.a.x - p.x;
+        const wy = s.a.y - p.y;
+        const t = (wx * s.d.y - wy * s.d.x) / den;
+        const u = (wx * n.y - wy * n.x) / den;
+        if (t > 0.3 && t <= 40 && u >= -0.5 && u <= s.len + 0.5 && t < best) {
+          best = t;
+          name = s.name;
+        }
+      }
+      if (name) votes.set(name, (votes.get(name) ?? 0) + 1);
+    }
+    let top: string | null = null;
+    let k = 0;
+    for (const [nm, v] of votes) if (v > k) [top, k] = [nm, v];
+    return k >= 2 ? top : null;
   });
 }
 

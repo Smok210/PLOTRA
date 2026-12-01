@@ -1,10 +1,12 @@
 /** All rule checks by rule id (module-contracts §5). registry.ts pairs them with the catalogue metadata. */
 import { CIRCULATION_CHECKS } from './circulation';
 import { DESIGN_CHECKS } from './design';
+import { DIN18040_CHECKS } from './din18040';
 import { ENVIRONMENT_CHECKS } from './environment';
 import { NOISE_MAP_CHECKS } from './environment.noise';
 import { SUN_CHECKS } from './environment.sun';
 import { HAZARD_CHECKS } from './environment.hazards';
+import { HOCHHAUS_CHECKS } from './hochhaus';
 import { FUNDING_CHECKS } from './funding';
 import { GRUNDRISS_CHECKS } from './grundriss';
 import { GRAPH_CHECKS } from './graph';
@@ -21,6 +23,7 @@ export { fundingCapFor, gebaeudeklasse, gkOf, topFFL, unitsPerStorey } from './u
 
 export const CHECKS: Readonly<Record<string, CheckFn>> = Object.freeze({
   ...LAW_CHECKS,
+  ...DIN18040_CHECKS,
   ...FUNDING_CHECKS,
   ...GRAPH_CHECKS,
   ...DESIGN_CHECKS,
@@ -31,4 +34,5 @@ export const CHECKS: Readonly<Record<string, CheckFn>> = Object.freeze({
   ...SUN_CHECKS,
   ...HAZARD_CHECKS,
   ...GRUNDRISS_CHECKS,
+  ...HOCHHAUS_CHECKS,
 });

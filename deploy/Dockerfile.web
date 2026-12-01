@@ -4,16 +4,24 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 COPY packages/engine/package.json packages/engine/
 COPY packages/floorplan/package.json packages/floorplan/
+COPY packages/planedit/package.json packages/planedit/
 COPY apps/api/package.json apps/api/
 COPY apps/web/package.json apps/web/
 RUN npm ci --no-audit --no-fund
 COPY packages/engine packages/engine
+# gemeinsamer Kern des Grundriss-Editors (Dok. 57 E4): das Web bündelt ihn aus dem Quelltext (vite.config.ts alias), kein eigener Build
+COPY packages/planedit packages/planedit
+# Markenpalette (packages/marke/marke.json): gen-tokens liest sie beim Build
+COPY packages/marke packages/marke
 COPY apps/web apps/web
 # öffentliche Schlüssel (landen ohnehin im Bundle; im Mapbox-/Google-Konto auf die Domain beschränken)
 ARG VITE_MAPBOX_TOKEN=""
 ARG VITE_MAPBOX_TERRAIN_STYLE=""
 ARG VITE_GOOGLE_MAPS_API_KEY=""
-ENV VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN VITE_MAPBOX_TERRAIN_STYLE=$VITE_MAPBOX_TERRAIN_STYLE VITE_GOOGLE_MAPS_API_KEY=$VITE_GOOGLE_MAPS_API_KEY
+# Google 3D über Cesium ion (EWR-Projekte, Map Tiles API 403): Token auf die Domain beschränken
+ARG VITE_CESIUM_ION_TOKEN=""
+ARG VITE_CESIUM_ION_ASSET_ID=""
+ENV VITE_MAPBOX_TOKEN=$VITE_MAPBOX_TOKEN VITE_MAPBOX_TERRAIN_STYLE=$VITE_MAPBOX_TERRAIN_STYLE VITE_GOOGLE_MAPS_API_KEY=$VITE_GOOGLE_MAPS_API_KEY VITE_CESIUM_ION_TOKEN=$VITE_CESIUM_ION_TOKEN VITE_CESIUM_ION_ASSET_ID=$VITE_CESIUM_ION_ASSET_ID
 RUN npm run build -w packages/engine && npm run build -w apps/web
 
 FROM caddy:2.10-alpine

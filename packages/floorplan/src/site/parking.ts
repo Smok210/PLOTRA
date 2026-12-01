@@ -6,6 +6,7 @@
  * `confidence: 'niedrig'` und erscheinen in der UI als Annahme.
  */
 import type { PlanningLaw, SiteModel, Sourced, StateId, UnitTypeKey, ValueSource } from '@/model';
+import { stateLaw } from '@/core';
 import { PARKING_STATUTE_DATA, STATE_PARKING_DATA } from './parkingData';
 
 export type Rounding = 'auf' | 'kaufmaennisch' | 'ab' | 'je_einheit_auf';
@@ -169,12 +170,14 @@ export function parkingDemand(law: Pick<PlanningLaw, 'parkingPerUnit' | 'parking
   } else {
     const rule = STATE_PARKING[state];
     const per = userOverride || !rule || rule.defaultCarPerUnit == null ? law.parkingPerUnit.value : rule.defaultCarPerUnit;
-    if (rule?.rule === 'gesetz' && rule.defaultCarPerUnit != null && !userOverride && state === 'SN') steps.push('VwVSächsBO: Richtzahl 1–2 je WE – gerechnet mit dem unteren Wert, die Bauaufsicht kann mehr fordern');
+    const lt = stateLaw(state);
+    if (rule?.rule === 'gesetz' && rule.defaultCarPerUnit != null && !userOverride && lt.texts.parkingRangeNote) steps.push(lt.texts.parkingRangeNote);
     raw = us.length * per;
     steps.push(`${us.length} WE × ${fmt(per)} = ${fmt(raw)}`);
     label = userOverride ? 'eigene Eingabe' : rule ? rule.ref : law.parkingPerUnit.source.label_de;
     source = userOverride ? law.parkingPerUnit.source : { origin: 'annahme', label_de: label };
     if (rule?.rule === 'satzung' && rule.defaultCarPerUnit == null && !userOverride) steps.push(`${rule.name}: ohne Gemeindesatzung keine Pflicht – Wert aus dem Baurecht (${fmt(per)}) als Annahme`);
+    if (!rule && !userOverride && lt.parking.assumedCarPerUnit != null) steps.push(`ANNAHME: ${lt.parking.assumption_de} (${lt.parking.ref})`);
   }
   const red = Math.min(law.transitReduction?.value ?? 0, st?.car.transitReductionMax ?? 0.3);
   if (red > 0) {

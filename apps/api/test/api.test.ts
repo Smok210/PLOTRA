@@ -10,7 +10,9 @@ import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { setEngineOverride } from '../src/engine.js';
 import { signJwt } from '../src/lib/auth.js';
+import { freeCreditPeriod, getCredits } from '../src/lib/credits.js';
 import { encodePng } from '../src/lib/png.js';
+import { resetRenderGuard } from '../src/lib/renderGuard.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 import { attachSocket } from '../src/socket.js';
 
@@ -21,7 +23,7 @@ let filesDir: string;
 
 beforeAll(() => {
   filesDir = fs.mkdtempSync(path.join(os.tmpdir(), 'plotra-api-test-'));
-  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', mapboxPublicToken: 'pk.test', codePer15Min: 1e6, anthropicApiKey: null, loginPer15Min: 1e6, signupPerHour: 1e6, computePerMinute: 1e6, chatPerMinute: 1e6 }, { seed: true });
+  ctx = createContext({ dbPath: ':memory:', filesDir, contextDelayMs: 20, seedPassword: PASSWORD, cookieSecure: false, offlineLayers: true, mapboxToken: 'pk.test', mapboxPublicToken: 'pk.test', codePer15Min: 1e6, anthropicApiKey: null, loginPer15Min: 1e6, signupPerHour: 1e6, signupsPerNetPerDay: 1e6, computePerMinute: 1e6, chatPerMinute: 1e6 }, { seed: true });
   app = createApp(ctx);
 });
 
@@ -81,6 +83,16 @@ async function demoScenario(token: string) {
   const list = await request(app).get(`/api/evaluation/list/${projectId}`).set(bearer(token)).expect(200);
   const ev = await request(app).get(`/api/evaluation/${list.body[0]._id}`).set(bearer(token)).expect(200);
   return { projectId, evaluation: ev.body };
+}
+
+async function ownScenario(token: string) {
+  const created = await request(app).post('/api/project').set(bearer(token)).send({ createProject: { contextBounds: [13.73, 51.06, 13.74, 51.07] } }).expect(200);
+  let project = created.body;
+  for (let i = 0; i < 100 && project.numberOfEvaluations < 1; i++) {
+    await new Promise((r) => setTimeout(r, 20));
+    project = (await request(app).get(`/api/project/${created.body._id}`).set(bearer(token)).expect(200)).body;
+  }
+  return demoScenario(token);
 }
 
 const tinyPng = () => encodePng(2, 2, Buffer.alloc(16, 200)).toString('base64');
@@ -148,6 +160,30 @@ describe('auth', () => {
     await agent.post('/api/auth/refresh').expect(401);
     // access token of the logged-out session is rejected too
     await request(app).get('/api/user/credits').set(bearer(r2.body.accessToken)).expect(401);
+  });
+
+  it('refresh: just-replaced token works for 30 s (second tab), older ones and revoked sessions do not', async () => {
+    const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
+    const cookieOf = (r: request.Response) => String((r.headers['set-cookie'] as unknown as string[]).find((c) => c.startsWith('plotra_refresh=')) ?? '').split(';')[0];
+    const c0 = cookieOf(login);
+    const r1 = await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(200);
+    const c1 = cookieOf(r1);
+    expect(c1).not.toBe(c0);
+    // Antwort samt Cookie verloren (Neuladen) oder zweiter Tab: der eben ersetzte Token gilt noch und bekommt ein neues Cookie
+    const tab2 = await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(200);
+    expect(tab2.body.accessToken).toMatch(/^ey/);
+    const c1b = cookieOf(tab2);
+    expect(c1b).not.toBe(c0);
+    // mit dem neuen Cookie geht es auch nach dem Fenster weiter
+    const sid = c1.split('=')[1].split('.')[0];
+    ctx.db.prepare('UPDATE sessions SET rotated_at = ? WHERE id = ?').run(Date.now() - 31_000, sid);
+    const r2 = await request(app).post('/api/auth/refresh').set('Cookie', c1b).expect(200);
+    // das Fenster hat sich durch die Kulanz nicht verlängert: c0 ist jetzt zwei Austausche alt, c1 ersetzt
+    await request(app).post('/api/auth/refresh').set('Cookie', c0).expect(401);
+    // abgemeldete Sitzung: auch der aktuelle Token nicht
+    const c2 = cookieOf(r2);
+    await request(app).delete('/api/auth/logout').set('Cookie', c2).expect(200);
+    await request(app).post('/api/auth/refresh').set('Cookie', c2).expect(401);
   });
 
   it('401 for missing, invalid and expired tokens in {name,status,message} format', async () => {
@@ -375,19 +411,53 @@ describe('evaluations', () => {
     expect(reloaded.body.checksum).toBe(saved.body.checksum);
   });
 
+  it('Speichern ohne Änderung kostet nichts und legt keinen neuen Stand an (Nutzer 30.11.2026)', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const credits = async () => (await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free as number;
+    const version = () => (ctx.db.prepare('SELECT version FROM evaluations WHERE id = ?').get(evaluation._id) as { version: number }).version;
+    const c0 = await credits();
+    const v0 = version();
+    const r = await request(app)
+      .patch(`/api/evaluation/${evaluation._id}`)
+      .set(bearer(token))
+      .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+      .expect(200);
+    expect(r.body.checksum).toBe(evaluation.checksum);
+    expect(await credits()).toBe(c0);
+    expect(version()).toBe(v0);
+  });
+
   it('461 when out of credits', async () => {
     const { token, res } = await loginAs(DEMO_EMAIL);
     const userId = decodeJwt(res.body.accessToken).sub;
     const { evaluation } = await demoScenario(token);
     ctx.db.prepare('UPDATE users SET credits_free = 0 WHERE id = ?').run(userId);
+    const changed = [...evaluation.plotraObjects, { id: 'tree-461', type: 'tree', transformation: { position: { x: 3, y: 3 }, rotation: 0 }, properties: { isLocked: false, isVisible: true } }];
     const r = await request(app)
       .patch(`/api/evaluation/${evaluation._id}`)
       .set(bearer(token))
-      .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+      .send({ plotraObjects: changed, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
       .expect(461);
     expect(r.body.name).toBe('RequiresPlanUpgrade');
-    expect(r.body.message).toMatch(/^You've reached today's free credit limit/);
+    expect(r.body.message).toMatch(/^You've used this month's free credits/);
     ctx.db.prepare('UPDATE users SET credits_free = 50 WHERE id = ?').run(userId);
+  });
+
+  it('Free-Tarif: 50 Credits je Kalendermonat, aufgefüllt erst im neuen Monat (Nutzerentscheidung 18.11.2026)', async () => {
+    const { res } = await loginAs(DEMO_EMAIL);
+    const userId = decodeJwt(res.body.accessToken).sub;
+    const set = (free: number, period: string | null) => ctx.db.prepare('UPDATE users SET credits_free = ?, credits_free_day = ? WHERE id = ?').run(free, period, userId);
+    // gleicher Monat: kein Auffüllen, auch nicht am nächsten Tag
+    set(7, freeCreditPeriod());
+    expect(getCredits(ctx, userId).free).toBe(7);
+    // Vormonat oder alter Tageswert (JJJJ-MM-TT aus der Zeit der Tagescredits): auf 50 aufgefüllt, Monat vermerkt
+    for (const old of ['2000-01', new Date().toISOString().slice(0, 10)]) {
+      set(3, old);
+      expect(getCredits(ctx, userId).free).toBe(ctx.cfg.freeMonthlyCredits); // Standard 50; lokal per .env.local änderbar
+      expect(ctx.db.prepare('SELECT credits_free_day AS p FROM users WHERE id = ?').get(userId)).toEqual({ p: freeCreditPeriod() });
+    }
+    expect(freeCreditPeriod(new Date('2026-12-31T23:59:59Z'))).toBe('2026-12');
   });
 
   it('duplicate:true creates a copy', async () => {
@@ -512,6 +582,23 @@ describe('compute', () => {
     expect(after).toBe(before);
   });
 
+  it('plan-garage hands the garage jobs and the zone objects to the engine (22.11.2026)', async () => {
+    const calls: unknown[] = [];
+    setEngineOverride({
+      planDeferredGarage: (req: unknown) => {
+        calls.push(req);
+        return { plotraObjects: [{ id: 'g1', type: 'parking' }], messages: [{ message: 'Parking: 40 of 40 required spots provided.' }] };
+      },
+    });
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { evaluation } = await demoScenario(token);
+    const body = { garageJobs: [{ buildingIds: ['b1'], seed: 1 }], plotraObjects: [{ id: 'b1', type: 'building' }] };
+    const res = await request(app).post(`/api/compute/plan-garage/${evaluation._id}`).set(bearer(token)).send(body).expect(200);
+    expect(res.body).toEqual({ plotraObjects: [{ id: 'g1', type: 'parking' }], messages: [{ message: 'Parking: 40 of 40 required spots provided.' }], success: true });
+    expect(calls[0]).toEqual(body);
+    await request(app).post(`/api/compute/plan-garage/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: [] }).expect(400);
+  });
+
   it('answers 503 when @plotra/engine is missing', async () => {
     setEngineOverride(null);
     const { token } = await loginAs(DEMO_EMAIL);
@@ -566,22 +653,390 @@ describe('share links', () => {
 /* ---------------- render / chat / misc ---------------- */
 
 describe('render, chat, misc', () => {
-  it('placeholder render stores the PNG and costs 3 credits', async () => {
+  it('render calls Gemini, stores the image and costs 3 credits only on success', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { evaluation } = await demoScenario(token);
-    const before = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
-    const res = await request(app)
-      .post('/api/render/image')
-      .set(bearer(token))
-      .send({ evaluationId: evaluation._id, style: 'photorealistic', weather: 'partlyCloudy', colorCoded: tinyPng(), cameraHeadingDeg: 315 })
-      .expect(200);
-    expect(res.body.imageUrl).toMatch(/^\/api\/files\/.+\/render\.png$/);
-    await request(app).get(res.body.imageUrl).expect(200).expect('Content-Type', /png/);
-    const after = (await request(app).get('/api/user/credits').set(bearer(token))).body.free;
-    expect(after).toBe(before - 3);
-    const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
-    expect(list.body[0]._id).toBe(res.body._id);
-    await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: 'bm90IGEgcG5n' }).expect(400);
+    const credits = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.free as number;
+    const prevKey = ctx.cfg.geminiApiKey;
+    const realFetch = globalThis.fetch;
+    try {
+      // ohne Schlüssel: 503, keine Credits
+      ctx.cfg.geminiApiKey = null;
+      const c0 = await credits();
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng() }).expect(503);
+      expect(await credits()).toBe(c0);
+
+      ctx.cfg.geminiApiKey = 'test-key';
+      let sent: { url: string; headers: Record<string, string>; body: any } | null = null;
+      const answer = { ok: true, body: { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: tinyPng() } }] } }] } as unknown };
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        sent = { url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) };
+        return new Response(JSON.stringify(answer.body), { status: answer.ok ? 200 : 500 });
+      });
+      const before = await credits();
+      const res = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, style: 'photorealistic', weather: 'partlyCloudy', facadeMaterial: 'redBrick', notes: 'Markt auf dem Platz', colorCoded: tinyPng(), floorCounts: [4, 6], cameraHeadingDeg: 315 })
+        .expect(200);
+      expect(sent!.url).toContain(':generateContent');
+      expect(sent!.headers['x-goog-api-key']).toBe('test-key');
+      const prompt = sent!.body.contents[0].parts[0].text as string;
+      expect(prompt).toContain('red clinker brick');
+      expect(prompt).toContain('4 to 6 storeys');
+      expect(prompt).toContain('Markt auf dem Platz');
+      expect(sent!.body.contents[0].parts[1].inlineData.mimeType).toBe('image/png');
+      expect(res.body.imageUrl).toMatch(/^\/api\/files\/.+\/render\.png$/);
+      expect(res.body.isPlaceholder).toBe(false);
+      await request(app).get(res.body.imageUrl).expect(200).expect('Content-Type', /png/);
+      await request(app).get(res.body.thumbnailUrl).expect(200);
+      expect(await credits()).toBe(before - 3);
+      const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+      expect(list.body[0]._id).toBe(res.body._id);
+
+      // mit echter Ansicht (Google 3D): beide Bilder, Foto zuerst
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), contextPhoto: tinyPng() }).expect(200);
+      expect(sent!.body.contents[0].parts).toHaveLength(2);
+      expect(sent!.body.contents[0].parts[0].text).toContain('photogrammetric 3D scan');
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), contextPhoto: 'bm90IGEgcG5n' }).expect(400);
+
+      // Fehler beim Bilddienst: 502, keine Credits, kein Eintrag
+      answer.ok = false;
+      const c1 = await credits();
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng() }).expect(502);
+      expect(await credits()).toBe(c1);
+      expect((await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token))).body.length).toBe(list.body.length + 1);
+
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: 'bm90IGEgcG5n' }).expect(400);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      ctx.cfg.geminiApiKey = prevKey;
+    }
+  });
+
+  it('render capture: prompt blocks, aspect ratio, retry without image, fidelity and admin-only prompt (Dok. 64 Stufe 1)', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      // Ergebnis = Linienbild selbst → Treue 1; erster Aufruf ohne Bild (RECITATION) → zweiter Versuch
+      const W = 96, H = 72;
+      const linePx = Buffer.alloc(W * H * 4, 255);
+      for (let x = 10; x < 86; x++) for (const y of [20, 50]) linePx.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3);
+      for (let y = 20; y < 51; y++) for (const x of [10, 85]) linePx.fill(0, (y * W + x) * 4, (y * W + x) * 4 + 3);
+      const lines = encodePng(W, H, linePx).toString('base64');
+      const bodies: any[] = [];
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        bodies.push(JSON.parse(String(init.body)));
+        const answer = bodies.length === 1 ? { candidates: [{ finishReason: 'RECITATION', content: { parts: [{ text: 'no' }] } }] } : { candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: lines } }] } }] };
+        return new Response(JSON.stringify(answer), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 50, credits_license_max = 50 WHERE email = ?").run(email);
+      const res = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: tinyPng(), lineDrawing: lines, aspectRatio: '16:9', hasFacades: true, roof: 'green', windowFrames: 'timber', background: 'urban', light: 'evening', cameraPitchDeg: 50, floorCounts: [5] })
+        .expect(200);
+      expect(bodies).toHaveLength(2);
+      expect(bodies[1].generationConfig).toMatchObject({ temperature: 1, topP: 0.95, imageConfig: { aspectRatio: '16:9', imageSize: '2K' } });
+      expect(bodies[1].generationConfig.seed).toBe(bodies[0].generationConfig.seed + 1);
+      const prompt = bodies[1].contents[0].parts[0].text as string;
+      expect(prompt.split('\n')[0]).toMatch(/^Keep the camera/);
+      expect(prompt.trim().split('\n').at(-1)).toMatch(/do not add new buildings/);
+      expect(prompt).toContain('Aerial architectural photograph');
+      expect(prompt).toContain('extensive green roof');
+      expect(prompt).toContain("Match the input – windows, doors and balconies");
+      expect(prompt).toContain('natural oak');
+      expect(prompt).toContain('European city quarter');
+      expect(prompt).toContain('warm evening sun');
+      expect(prompt).toContain('5 storeys');
+      expect(bodies[1].contents[0].parts).toHaveLength(2); // Linienzeichnung geht nicht ans Modell
+      // Nutzer sieht Einstellungen und Seitenverhältnis, aber weder Prompt noch Treuewert
+      expect(res.body).toMatchObject({ aspectRatio: '16:9', roof: 'green', outputSize: '2K' });
+      expect(res.body.prompt).toBeUndefined();
+      expect(res.body.fidelity).toBeUndefined();
+      const row = ctx.db.prepare('SELECT params, cost_usd FROM renders WHERE id = ?').get(res.body._id) as { params: string; cost_usd: number };
+      const params = JSON.parse(row.params);
+      expect(params).toMatchObject({ prompt, attempts: 2, model: ctx.cfg.geminiImageModel });
+      expect(params.fidelity).toBeGreaterThan(0.9);
+      expect(row.cost_usd).toBeCloseTo(0.268);
+      // Admin sieht Prompt und Treuewert
+      ctx.cfg.adminEmails = [email];
+      const list = await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
+      expect(list.body[0]).toMatchObject({ prompt, attempts: 2 });
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.admin).toBe(true);
+      // Material je Gebäude kommt mit Bildposition im Prompt an
+      const pm = await request(app)
+        .post('/api/render/preview')
+        .set(bearer(token))
+        .send({ buildingMaterials: [{ material: 'woodCladding', x: -0.7, y: 0 }, { material: 'concrete', x: 0.6, y: 0.6 }] })
+        .expect(200);
+      expect(pm.body.prompt).toContain('building 1 – vertical timber cladding');
+      expect(pm.body.prompt).toContain('building 2 – smooth fair-faced concrete');
+      expect(pm.body.prompt).toContain('building 2 front right');
+      await request(app).post('/api/render/preview').set(bearer(token)).send({ buildingMaterials: [{ material: 'gold', x: 0, y: 0 }] }).expect(400);
+      // ohne Capture: 400
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id }).expect(400);
+
+      // Referenzbild des Nutzers: nur Gemini (auch wenn Standard gewählt), als letztes Bild, Baustein im Prompt, Zweck im Protokoll
+      const jpeg = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0, 16, 74, 70, 73, 70, 0, 1, 0xff, 0xd9]).toString('base64');
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), referenceImage: 'bm90IGEgcG5n' }).expect(400);
+      const withRef = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, colorCoded: tinyPng(), referenceImage: jpeg, referencePurpose: 'mood', provider: 'qwen' })
+        .expect(200);
+      expect(bodies.at(-1).contents[0].parts).toHaveLength(3);
+      expect(bodies.at(-1).contents[0].parts[0].text).toContain('mood reference');
+      expect(bodies.at(-1).contents[0].parts[2].inlineData.mimeType).toBe('image/jpeg');
+      expect(withRef.body.referencePurpose).toBe('mood');
+      expect(withRef.body.provider).toBe('gemini');
+      expect(withRef.body.referenceImage).toBeUndefined();
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
+  it('Stufe 2: Qwen-Image-Edit via fal.ai with line drawing, credits per model, admin compare (Dok. 64 §5)', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      ctx.cfg.falKey = null;
+      const out = encodePng(16, 12, Buffer.alloc(16 * 12 * 4, 100)).toString('base64');
+      const calls: { url: string; headers: Record<string, string>; body: any }[] = [];
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        calls.push({ url, headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+        if (url.startsWith('https://fal.run/')) return new Response(JSON.stringify({ images: [{ url: `data:image/png;base64,${out}`, content_type: 'image/png' }], has_nsfw_concepts: [false] }), { status: 200 });
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: out } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 50, credits_license_max = 50 WHERE email = ?").run(email);
+      const send = (extra: Record<string, unknown>) => request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, capture: tinyPng(), lineDrawing: tinyPng(), aspectRatio: '16:9', ...extra });
+
+      // ohne FAL_KEY: nicht wählbar
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.providers.find((p: any) => p.id === 'qwen').available).toBe(false);
+      await send({ provider: 'qwen' }).expect(503);
+      ctx.cfg.falKey = 'fal-test';
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.providers.find((p: any) => p.id === 'qwen')).toMatchObject({ available: true, sizes: [{ size: '1K', credits: 1 }, { size: '2K', credits: 2 }] });
+      await send({ provider: 'qwen', outputSize: '4K' }).expect(400);
+
+      const before = (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const q = await send({ provider: 'qwen', roof: 'green' }).expect(200);
+      const fal = calls.at(-1)!;
+      expect(fal.url).toBe('https://fal.run/fal-ai/qwen-image-edit-2511');
+      expect(fal.headers.authorization).toBe('Key fal-test');
+      expect(fal.body.image_urls).toHaveLength(2);
+      expect(fal.body.image_urls[0]).toMatch(/^data:image\/png;base64,/);
+      expect(fal.body.image_size).toEqual({ width: 2048, height: 1152 });
+      expect(fal.body).toMatchObject({ num_inference_steps: 28, guidance_scale: 4.5, sync_mode: true, num_images: 1 });
+      expect(fal.body.prompt).toContain('extensive green roof');
+      expect(fal.body.prompt).toContain('Image 2 is a line drawing');
+      expect(fal.body.prompt.split('\n')[0]).toMatch(/^A real photograph, not an illustration/);
+      expect(fal.body.negative_prompt).toContain('illustration');
+      expect(q.body).toMatchObject({ provider: 'qwen', outputSize: '2K' });
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(before - 2);
+      const row = ctx.db.prepare('SELECT params, cost_usd FROM renders WHERE id = ?').get(q.body._id) as { params: string; cost_usd: number };
+      expect(JSON.parse(row.params).model).toBe('fal-ai/qwen-image-edit-2511');
+      expect(row.cost_usd).toBeCloseTo((2048 * 1152 / 1e6) * 0.03, 3);
+
+      // Admin-Vergleich: gleiches Eingabebild, anderes Modell, keine Credits; Nicht-Admin 403
+      await request(app).post(`/api/render/${q.body._id}/compare`).set(bearer(token)).send({}).expect(403);
+      ctx.cfg.adminEmails = [email];
+      const credits = (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const cmp = await request(app).post(`/api/render/${q.body._id}/compare`).set(bearer(token)).send({}).expect(200);
+      expect(cmp.body).toMatchObject({ provider: 'gemini', comparedTo: q.body._id, outputSize: '2K' });
+      expect(calls.at(-1)!.url).toContain(':generateContent');
+      expect(calls.at(-1)!.body.contents[0].parts[0].text).toBe(JSON.parse(row.params).prompt);
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(credits);
+
+      // mit Google-3D-Umgebung rendert Standard als Premium (Gemini-Credits), vermerkt als requestedProvider
+      const creditsG = (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const g = await send({ provider: 'qwen', googleBackdrop: true }).expect(200);
+      expect(g.body).toMatchObject({ provider: 'gemini', requestedProvider: 'qwen' });
+      expect(calls.at(-1)!.url).toContain(':generateContent');
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(creditsG - 3);
+
+      // Gratis-Tarif: immer Gemini, auch wenn Qwen verlangt wird
+      ctx.db.prepare("UPDATE users SET plan_type = 'FREE' WHERE email = ?").run(email);
+      ctx.cfg.freeRendersPerNetPerDay = 1e6;
+      ctx.cfg.freeRenderDailyBudgetUsd = 1e6;
+      const f = await send({ provider: 'qwen', outputSize: '1K' }).expect(200);
+      expect(f.body.provider).toBe('gemini');
+      expect(calls.at(-1)!.url).toContain(':generateContent');
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
+  it('free plan: 1K only, watermark, monthly cap, limit per network and daily budget with admin mail (Dok. 64)', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const mails: { to: string; subject: string }[] = [];
+    const prevMailer = ctx.mailer;
+    resetRenderGuard();
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      ctx.cfg.adminEmails = ['admin@plotra.test'];
+      ctx.mailer = { send: async (m) => void mails.push({ to: m.to, subject: m.subject }) };
+      ctx.cfg.freeRendersPerNetPerDay = 1e6;
+      const geminiPng = encodePng(64, 48, Buffer.alloc(64 * 48 * 4, 120)).toString('base64');
+      let calls = 0;
+      let sent: any = null;
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        calls++;
+        sent = JSON.parse(String(init.body));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: geminiPng } }] } }] }), { status: 200 });
+      });
+      const { token } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      const render = (extra: Record<string, unknown> = {}) => request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), ...extra });
+
+      const q0 = await request(app).get('/api/render/quota').set(bearer(token)).expect(200);
+      expect(q0.body).toMatchObject({ plan: 'FREE', defaultSize: '1K', watermark: true, free: { used: 0, limit: 3, paused: false } });
+      expect(q0.body.sizes.find((s: any) => s.size === '4K')).toMatchObject({ credits: 6, allowed: false });
+
+      // 2K im Gratis-Tarif: abgelehnt, bevor der Bilddienst gerufen wird
+      const big = await render({ outputSize: '2K' }).expect(461);
+      expect(big.body.reason).toBe('RENDER_SIZE_PLAN');
+      expect(calls).toBe(0);
+
+      // 1K mit Wasserzeichen (Bild verändert, Parameter vermerkt)
+      const ok = await render().expect(200);
+      expect(sent.generationConfig.imageConfig.imageSize).toBe('1K');
+      expect(ok.body).toMatchObject({ outputSize: '1K', watermark: true });
+      const file = await request(app).get(ok.body.imageUrl).buffer(true).expect(200);
+      expect(Buffer.from(file.body).equals(Buffer.from(geminiPng, 'base64'))).toBe(false);
+      const row = ctx.db.prepare('SELECT free, output_size, cost_usd, net FROM renders WHERE id = ?').get(ok.body._id) as any;
+      expect(row).toMatchObject({ free: 1, output_size: '1K', cost_usd: 0.134 });
+      expect(row.net).toMatch(/^[0-9a-f]{24}$/);
+
+      // Monatsdeckel
+      ctx.cfg.freeMonthlyRenders = 1;
+      const cap = await render().expect(461);
+      expect(cap.body.reason).toBe('FREE_RENDERS_USED');
+      ctx.cfg.freeMonthlyRenders = 3;
+
+      // Limit je Netz über alle Gratiskonten
+      ctx.cfg.freeRendersPerNetPerDay = 1;
+      await render().expect(429);
+      ctx.cfg.freeRendersPerNetPerDay = 1e6;
+
+      // Tagesbudget: 80 %-Meldung, dann Pause mit Meldung (je Tag nur einmal)
+      const spent = (ctx.db.prepare("SELECT SUM(cost_usd) AS s FROM renders WHERE free = 1 AND created_at >= ?").get(new Date().toISOString().slice(0, 10) + 'T00:00:00.000Z') as any).s as number;
+      ctx.cfg.freeRenderDailyBudgetUsd = spent + 0.15;
+      await render().expect(200);
+      expect(mails.some((m) => m.subject.includes('80 %'))).toBe(true);
+      const callsBefore = calls;
+      const paused = await render().expect(503);
+      expect(paused.body.reason).toBe('FREE_RENDER_BUDGET');
+      await render().expect(503);
+      expect(calls).toBe(callsBefore);
+      expect(mails.filter((m) => m.subject.includes('pausiert'))).toHaveLength(1);
+      expect(mails.filter((m) => m.subject.includes('Gratis-Renderings')).every((m) => m.to === 'admin@plotra.test')).toBe(true);
+      expect((await request(app).get('/api/render/quota').set(bearer(token))).body.free.paused).toBe(true);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+      ctx.mailer = prevMailer;
+      resetRenderGuard();
+    }
+  });
+
+  it('paid plans: 2K by default, 4K costs 6 credits, no watermark, outside the free budget', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      ctx.cfg.freeRenderDailyBudgetUsd = 0; // Gratis-Renders aus – zahlende Konten rendern trotzdem
+      const answer = encodePng(8, 8, Buffer.alloc(8 * 8 * 4, 90)).toString('base64');
+      let sent: any = null;
+      vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+        sent = JSON.parse(String(init.body));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: answer } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 100, credits_license_max = 100 WHERE email = ?").run(email);
+      const r2 = await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng() }).expect(200);
+      expect(sent.generationConfig.imageConfig.imageSize).toBe('2K');
+      expect(r2.body).toMatchObject({ outputSize: '2K', watermark: false });
+      const file = await request(app).get(r2.body.imageUrl).buffer(true).expect(200);
+      expect(Buffer.from(file.body).equals(Buffer.from(answer, 'base64'))).toBe(true);
+      await request(app).post('/api/render/image').set(bearer(token)).send({ evaluationId: evaluation._id, colorCoded: tinyPng(), outputSize: '4K' }).expect(200);
+      expect(sent.generationConfig.imageConfig.imageSize).toBe('4K');
+      expect((await request(app).get('/api/user/credits').set(bearer(token))).body.license).toBe(100 - 3 - 6);
+      const q = await request(app).get('/api/render/quota').set(bearer(token)).expect(200);
+      expect(q.body).toMatchObject({ defaultSize: '2K', free: null, watermark: false });
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
+  it('signup protection: disposable domains, accounts per network, Turnstile', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const base = { password: 'super-secret-pass', firstName: 'Erika', lastName: 'Muster', country: 'Germany', agreedToTermsAndPrivacyPolicy: true, addToNewsletter: false, partnerOptIn: false };
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {});
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      // Wegwerf-Adressen (auch Subdomains und zusätzliche Domains aus der Konfiguration)
+      const v = await request(app).post('/api/auth/validate-email').send({ email: 'x@mailinator.com' }).expect(200);
+      expect(v.body.disposable).toBe(true);
+      expect((await request(app).post('/api/auth/validate-email').send({ email: 'x@gmail.com' })).body.disposable).toBe(false);
+      const d = await request(app).post('/api/auth/signup').send({ ...base, email: `a${Date.now()}@inbox.yopmail.com` }).expect(400);
+      expect(d.body.reason).toBe('DISPOSABLE_EMAIL');
+      ctx.cfg.extraDisposableDomains = ['wegwerf.example'];
+      await request(app).post('/api/auth/signup').send({ ...base, email: `b${Date.now()}@wegwerf.example` }).expect(400);
+
+      // Konten je Netz und 24 h
+      const net = (ctx.db.prepare('SELECT signup_net FROM users WHERE signup_net IS NOT NULL LIMIT 1').get() as { signup_net: string }).signup_net;
+      const fromNet = (ctx.db.prepare('SELECT COUNT(*) AS n FROM users WHERE signup_net = ?').get(net) as { n: number }).n;
+      ctx.cfg.signupsPerNetPerDay = fromNet;
+      await request(app).post('/api/auth/signup').send({ ...base, email: `c${Date.now()}@example.com` }).expect(429);
+      ctx.cfg.signupsPerNetPerDay = 1e6;
+
+      // Turnstile: Site-Key nur mit Secret, Token Pflicht, Antwort von Cloudflare entscheidet
+      expect((await request(app).get('/api/auth/signup-config').expect(200)).body.turnstileSiteKey).toBeNull();
+      ctx.cfg.turnstileSiteKey = '0x-site';
+      ctx.cfg.turnstileSecret = '0x-secret';
+      expect((await request(app).get('/api/auth/signup-config')).body.turnstileSiteKey).toBe('0x-site');
+      await request(app).post('/api/auth/signup').send({ ...base, email: `d${Date.now()}@example.com` }).expect(400);
+      let reply: { status: number; body: Record<string, unknown> } = { status: 200, body: { success: false, 'error-codes': ['invalid-input-response'] } };
+      let form = '';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        expect(url).toContain('challenges.cloudflare.com/turnstile/v0/siteverify');
+        form = String(init.body);
+        return new Response(JSON.stringify(reply.body), { status: reply.status });
+      });
+      const signup = (n: string, token: unknown = 'tok') => request(app).post('/api/auth/signup').send({ ...base, email: `${n}${Date.now()}@example.com`, turnstileToken: token });
+      await signup('e').expect(400);
+      await signup('e2', 'x'.repeat(2049)).expect(400);
+      // falsche Aktion oder fremder Hostname: abgelehnt
+      reply = { status: 200, body: { success: true, action: 'login', hostname: 'localhost' } };
+      await signup('e3').expect(400);
+      reply = { status: 200, body: { success: true, action: 'signup', hostname: 'evil.example' } };
+      await signup('e4').expect(400);
+      // Cloudflare nicht erreichbar / Fehlerstatus: 503, kein Konto
+      reply = { status: 500, body: {} };
+      await signup('e5').expect(503);
+      reply = { status: 200, body: { success: true, action: 'signup', hostname: 'localhost' } };
+      expect(ctx.cfg.turnstileHostnames).toEqual(['localhost']);
+      await signup('f').expect(200);
+      expect(form).toContain('secret=0x-secret');
+      expect(form).toContain('response=tok');
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+      log.mockRestore();
+      warn.mockRestore();
+    }
   });
 
   it('chat answers statistics questions via SSE and renames with approval', async () => {
@@ -646,13 +1101,19 @@ describe('render, chat, misc', () => {
   it('mapbox layers, billing plans and user settings', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const layers = await request(app).get('/api/mapbox/layer').query({ longitude: 13.759, latitude: 51.071 }).set(bearer(token)).expect(200);
-    expect(layers.body.length).toBeGreaterThanOrEqual(15);
-    expect(layers.body.find((l: { layerId: string }) => l.layerId === 'saxony-cadastral-parcels')).toMatchObject({ layerType: 'WMS', serviceType: 'WMS', isLive: false, metadata: { group: 'cadastre', region: 'SN' } });
+    expect(layers.body.length).toBeGreaterThanOrEqual(12);
+    expect(layers.body.find((l: { layerId: string }) => l.layerId === 'saxony-flood-zones')).toMatchObject({ isLive: false, metadata: { group: 'environment', region: 'SN' } });
+    // nicht mehr in der Kartenliste (22.11.2026): Luftbild/Grundkarte, Flurstücke, Zensus, Bodenrichtwerte
+    for (const id of ['mapbox-satellite', 'sn-dop', 'de-topplus', 'saxony-cadastral-parcels', 'de-zensus-einwohner', 'sn-brw'])
+      expect(layers.body.some((l: { layerId: string }) => l.layerId === id)).toBe(false);
     // outside Saxony the Saxon layers disappear (maxBounds filter)
     const berlin = await request(app).get('/api/mapbox/layer').query({ longitude: 15.5, latitude: 52.5 }).set(bearer(token)).expect(200);
     expect(berlin.body.some((l: { layerId: string }) => l.layerId.startsWith('saxony-'))).toBe(false);
     const plans = await request(app).get('/api/billing/plans').set(bearer(token)).expect(200);
-    expect(plans.body.find((p: { planType: string }) => p.planType === 'PRO')).toMatchObject({ monthlyPriceCents: 2500, credits: 500 });
+    // Tarife wie plotra.ai/preise (18.11.2026): Pro 79 € ohne Grundrisse, Studio 249 € mit Grundrissen
+    expect(plans.body.map((p: { planType: string }) => p.planType)).toEqual(['FREE', 'PRO', 'STUDIO', 'ENTERPRISE']);
+    expect(plans.body.find((p: { planType: string }) => p.planType === 'PRO')).toMatchObject({ monthlyPriceCents: 7900, credits: 1000, floorPlans: false });
+    expect(plans.body.find((p: { planType: string }) => p.planType === 'STUDIO')).toMatchObject({ monthlyPriceCents: 24900, credits: 2500, floorPlans: true, trial: { days: 7, requiresCommitment: 'year' } });
     await request(app).post('/api/billing/checkout').set(bearer(token)).send({ priceId: 'price_x' }).expect(501);
     await request(app).get('/api/property-search').query({ q: 'Alaunplatz' }).set(bearer(token)).expect(200, []);
     const s = await request(app).patch('/api/user/settings').set(bearer(token)).send({ aiChatMode: 'read-only' }).expect(200);
@@ -716,11 +1177,19 @@ describe('map layers', () => {
     const live = await request(app).post('/api/project-layer').set(bearer(token)).send({ projectId, layerId: 'mapbox-satellite' }).expect(200);
     expect(live.body.layer).toMatchObject({ type: 'live', stackIndex: 1 });
     expect(live.body.layer.serviceUrl).toContain('/tiles/512/{z}/{x}/{y}');
+    // größerer Ausschnitt für den Standort-Plan: nur rund um das Projekt, begrenzte Größe; ohne Netz kein Bild
+    const area = (b: number[]) => request(app).get(`/api/project-layer/${st.body.layer._id}/area`).query({ bbox: b.join(',') }).set(bearer(token));
+    await area([bbox[0]! - 1500, bbox[1]! - 1500, bbox[2]! + 1500, bbox[3]! + 1500]).expect(404);
+    await area([bbox[0]! - 9000, bbox[1]!, bbox[2]! + 9000, bbox[3]!]).expect(400);
+    await area([bbox[0]! + 50_000, bbox[1]!, bbox[2]! + 50_000, bbox[3]!]).expect(400);
+    await request(app).get(`/api/project-layer/${st.body.layer._id}/area`).set(bearer(token)).expect(400);
+    await request(app).get(`/api/project-layer/${live.body.layer._id}/area`).query({ bbox: bbox.join(',') }).set(bearer(token)).expect(404);
     await request(app).post(`/api/project-layer/${st.body.layer._id}/state`).set(bearer(token)).send({ isVisible: false, opacity: 0.4 }).expect(200, 'OK');
     await request(app).post('/api/project-layer/reorder').set(bearer(token)).send({ projectId, orderedIds: [live.body.layer._id, st.body.layer._id] }).expect(200);
     const list = await request(app).get(`/api/project-layer/${projectId}`).set(bearer(token)).expect(200);
-    expect(list.body.map((l: { layerId: string; stackIndex: number }) => [l.layerId, l.stackIndex])).toEqual([['mapbox-satellite', 0], ['germany-road-noise-lden', 1]]);
-    expect(list.body[1]).toMatchObject({ isVisible: false, opacity: 0.4 });
+    // das Luftbild ist nicht mehr in der Kartenliste (Kartenumschalter unten rechts) und wird ausgefiltert
+    expect(list.body.map((l: { layerId: string; stackIndex: number }) => [l.layerId, l.stackIndex])).toEqual([['germany-road-noise-lden', 1]]);
+    expect(list.body[0]).toMatchObject({ isVisible: false, opacity: 0.4 });
     const previews = await request(app).get(`/api/project-layer/previews/${projectId}`).set(bearer(token)).expect(200);
     expect(previews.body.length).toBeGreaterThan(10);
     expect(previews.body.every((p: { status: string; imageUrl: null }) => p.status === 'unknown' && p.imageUrl === null)).toBe(true);
@@ -804,7 +1273,7 @@ describe('socket.io', () => {
       await request(server)
         .patch(`/api/evaluation/${evaluation._id}`)
         .set(bearer(token))
-        .send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
+        .send({ plotraObjects: [...evaluation.plotraObjects, { id: 'tree-socket', type: 'tree', transformation: { position: { x: 4, y: 4 }, rotation: 0 }, properties: { isLocked: false, isVisible: true } }], globalInputs: evaluation.config, expectedChecksum: evaluation.checksum })
         .expect(200);
       expect((await updated).evaluationId).toBe(evaluation._id);
       expect(typeof (await credits).free).toBe('number');
@@ -964,6 +1433,40 @@ describe('PLOTRA Agent (Claude)', () => {
 });
 
 describe('PLOTRA Agent tools on the real engine', () => {
+  it('creates a twisted tower (create_custom_building) and sets a set-back top floor on it (update_building stack)', async () => {
+    const { token } = await loginAs(DEMO_EMAIL);
+    const { projectId, evaluation } = await demoScenario(token);
+    await request(app).delete(`/api/chat/project/${projectId}`).set(bearer(token)).expect(200);
+    const zone = (evaluation.plotraObjects as Block[]).find((o) => o.type === 'zone')!;
+    let created: Block = {};
+    let updated: Block = {};
+    const s = scriptedLLM([
+      () => ({ content: [{ type: 'tool_use', id: 'tu_c', name: 'create_custom_building', input: { zoneId: zone.id, shape: { type: 'rectangle', length: 24, depth: 24 }, floors: 15, stack: [{ type: 'drehung', degPerFloor: 3 }], replaceExisting: true } }], stop_reason: 'tool_use' }),
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        created = JSON.parse(String(r.content));
+        return { content: [{ type: 'tool_use', id: 'tu_u', name: 'update_building', input: { buildingId: created.building.id, stack: [{ type: 'staffel', floors: 1, depth: 2 }, { type: 'drehung', degPerFloor: 3 }] } }], stop_reason: 'tool_use' };
+      },
+      (req) => {
+        const r = toolResults(req)[0];
+        expect(r.is_error, String(r.content)).toBeUndefined();
+        updated = JSON.parse(String(r.content));
+        return { content: [{ type: 'text', text: 'Fertig.' }], stop_reason: 'end_turn' };
+      },
+    ]);
+    ctx.llm = s.llm as never;
+    await sse(`/api/chat/project/${projectId}/messages`, token, { content: 'Hochhaus, 15 Geschosse, verdreht', context: { evaluationId: evaluation._id }, mode: 'accept-edits' });
+    expect(created.building).toMatchObject({ detailing: 'basic', floors: 15, footprint: 'line', stack: [{ type: 'drehung', degPerFloor: 3 }] });
+    expect(created.gfa).toBeGreaterThan(15 * 24 * 24 * 0.95);
+    expect(created.setbacks).toBeDefined();
+    expect(updated.building.stack).toHaveLength(2);
+    const saved = (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.plotraObjects as Block[];
+    const b = saved.find((o) => o.id === created.building.id)!;
+    expect(b.properties.stack[0]).toMatchObject({ type: 'staffel', floors: 1, depth: 2 });
+    // Szenario für die anderen Tests zurücksetzen
+    await request(app).patch(`/api/evaluation/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: evaluation.plotraObjects, globalInputs: evaluation.config, expectedChecksum: (await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token))).body.checksum }).expect(200);
+  });
   it('rejects generate_zone without density and parking (the model has to ask)', async () => {
     const { token } = await loginAs(DEMO_EMAIL);
     const { projectId, evaluation } = await demoScenario(token);
@@ -1071,5 +1574,17 @@ describe('PLOTRA Agent tools on the real engine', () => {
     // the planned underground garage (parking from the call, not from earlier settings)
     expect((after.plotraObjects as Block[]).some((o) => o.type === 'parking' && o.properties?.garage)).toBe(true);
     expect(JSON.stringify(buildings[0])).toContain('"gable"');
+    // Suche sichtbar (Nutzer 28.11.2026): die Spur geht an die App, das Modell bekommt nur Zahl und engere Wahl
+    const trace = events.find((e) => e.type === 'genTrace');
+    expect(trace?.evaluationId).toBe(evaluation._id);
+    expect(trace?.trace.entries.filter((e: Block) => e.chosen)).toHaveLength(1);
+    expect(trace?.seed).toBeTypeOf('number');
+    // genau die Eingaben der Suche: die App erzeugt damit die Alternativen nach (sonst gäbe es sie im Browser nicht)
+    expect(trace?.variation).toBe(0);
+    expect(Array.isArray(trace?.contextBuildings)).toBe(true);
+    expect(Array.isArray(trace?.contextTrees)).toBe(true);
+    expect(generated.search.tested).toBe(trace?.trace.tested);
+    expect(generated.search.shortlist[0].chosen).toBe(true);
+    expect(JSON.stringify(generated)).not.toContain('quads');
   });
 });

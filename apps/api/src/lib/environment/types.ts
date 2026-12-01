@@ -88,7 +88,8 @@ export interface SiteHazards {
   floodDepthM?: number;
   heavyRainDepthM?: number;
   radon?: { potential?: number; precautionArea?: boolean };
-  seveso?: { distanceM: number; guidanceDistanceM?: number };
+  /** nächster Betriebsbereich (Name laut Landesdienst; Achtungsabstand nur, wo das Land ihn nennt, z. B. Saarland) */
+  seveso?: { distanceM: number; guidanceDistanceM?: number; name?: string };
   sources_de?: string[];
   /** Werte je Block (Hochwasser/Starkregen am jeweiligen Baukörper); die Felder oben sind das Gebäude insgesamt */
   blocks?: BlockHazards[];
@@ -110,10 +111,30 @@ export interface BlockEnvironment {
   sideSun?: Partial<Record<FacadeSide, SideSun>>;
 }
 
+/**
+ * Stand der Lärmkarte für ein Gebäude (Nutzer 17.11.2026: „Straße immer nach den genauen Werten der Lärmkarte“).
+ * `state`: 'map' = alle Außenfassaden beantwortet (auch „nichts kartiert“ ist dann ein Kartenwert: unter der Kartierungsschwelle);
+ * 'partial' = nur ein Teil beantwortet (übrige Seiten: Rückfall auf die Annahme); 'unavailable' = Karte nicht abrufbar (Rückfall).
+ * `coverage`: 'agglomeration' = Standort in einem kartierten Ballungsraum (Straßenlärm flächig kartiert); 'major-sources' =
+ * außerhalb (nur Hauptverkehrsstraßen, Haupteisenbahnstrecken, Großflughäfen erfasst); 'unknown' = nicht abfragbar.
+ */
+export interface NoiseMapStatus {
+  state: 'map' | 'partial' | 'unavailable';
+  coverage: 'agglomeration' | 'major-sources' | 'unknown';
+  /** Name des Ballungsraums (Ebene Ballungsraeume_BZ) */
+  agglomeration?: string;
+  /** Außenfassaden (Blockseiten), davon beantwortet, davon ohne Kartierung (unter der Schwelle) */
+  facades: number;
+  answered: number;
+  belowThreshold: number;
+}
+
 export interface SiteEnvironment {
   /** Version des Ableitungsverfahrens; Teil des Cache-Schlüssels */
   revision: number;
   blocks: BlockEnvironment[];
+  /** Stand der Lärmkarte; fehlt, wenn der Lärm-Anbieter nicht gelaufen ist (keine Außenfassade, Fehler) */
+  noise?: NoiseMapStatus;
   hazards?: SiteHazards;
   sources: EnvSource[];
   notes_de: string[];
@@ -133,7 +154,8 @@ export interface EnvQuery {
    * des Szenarios): die Blöcke des geplanten Gebäudes mit Gehrung, dazu die Prismen der übrigen Szenario-Gebäude, die die
    * App mitsendet (wie die Sonnenanalyse der App)
    */
-  own: { polygon: Point2[]; height: number }[];
+  /** `base`: Unterkante über Gelände (Geschossstapel, Auskragung – Dok. 68); fehlt = 0 */
+  own: { polygon: Point2[]; height: number; base?: number }[];
 }
 
 /** Abhängigkeiten der Anbieter (in Tests ersetzt: nie Live-Dienste in Tests) */

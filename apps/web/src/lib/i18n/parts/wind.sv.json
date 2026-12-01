@@ -1,0 +1,13 @@
+{
+  "from the north-north-east": "från nordnordost",
+  "from the east-north-east": "från ostnordost",
+  "from the east-south-east": "från ostsydost",
+  "from the south-south-east": "från sydsydost",
+  "from the south-south-west": "från sydsydväst",
+  "from the west-north-west": "från västnordväst",
+  "from the north-north-west": "från nordnordväst",
+  "Determining the wind direction …": "Vindriktningen bestäms …",
+  "{dir} (wind rose of DWD station {station}, {km} km, {period})": "{dir} (vindros från DWD-station {station}, {km} km, {period})",
+  "{dir} (wind roses of {n} DWD stations, nearest: {station}, {km} km, {period})": "{dir} (vindrosor från {n} DWD-stationer, närmaste: {station}, {km} km, {period})",
+  "The wind here also often blows {dir}. The calculation uses the main direction – you can change it.": "Vinden blåser här ofta även {dir}. Beräkningen använder huvudriktningen – du kan ändra det."
+}

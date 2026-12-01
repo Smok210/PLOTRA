@@ -7,9 +7,18 @@
 // Vorrang überall gleich: Übersteuerung des Nutzers vor erkanntem Wert vor Rückfall. Die App sendet immer den Wert, den sie
 // anzeigt; der Server nennt in der Antwort (job.settings), womit er gerechnet hat.
 
-/** Landesrecht-Profile des Generators (@plotra/floorplan StateId) */
-export type LegalState = 'SN' | 'BY';
-export const LAW_NAME: Readonly<Record<LegalState, string>> = { SN: 'SächsBO', BY: 'BayBO' };
+/**
+ * Landesrecht-Profile des Generators (Blöcke in @plotra/floorplan state-profiles.json; Server: LEGAL_STATES): Länder mit eigenem
+ * Profil und die Musterbauordnung (MBO) als Rückfall. Ein weiteres Landesprofil wird hier und in PROFILE_OF_LAND eingetragen.
+ */
+export const LEGAL_STATES = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH', 'MBO'] as const;
+export type LegalState = (typeof LEGAL_STATES)[number];
+export const isLegalState = (v: unknown): v is LegalState => (LEGAL_STATES as readonly unknown[]).includes(v);
+/** Kurzname des Gesetzes */
+export const LAW_NAME: Readonly<Record<LegalState, string>> = {
+  BW: 'LBO BW', BY: 'BayBO', BE: 'BauO Bln', BB: 'BbgBO', HB: 'BremLBO', HH: 'HBauO', HE: 'HBO', MV: 'LBauO M-V', NI: 'NBauO', NW: 'BauO NRW',
+  RP: 'LBauO RP', SL: 'LBO SL', SN: 'SächsBO', ST: 'BauO LSA', SH: 'LBO SH', TH: 'ThürBO', MBO: 'MBO',
+};
 
 /** Bundesländer nach ISO 3166-2:DE */
 export const LAND_NAMES_DE = {
@@ -34,13 +43,15 @@ export type LandCode = keyof typeof LAND_NAMES_DE;
 const isLand = (v: string): v is LandCode => v in LAND_NAMES_DE;
 
 /** Länder mit eigenem Profil im Generator */
-const PROFILE_OF_LAND: Partial<Record<LandCode, LegalState>> = { SN: 'SN', BY: 'BY' };
+const PROFILE_OF_LAND: Partial<Record<LandCode, LegalState>> = Object.fromEntries(
+  LEGAL_STATES.filter((s): s is Exclude<LegalState, 'MBO'> => s !== 'MBO').map((s) => [s, s]),
+) as Partial<Record<LandCode, LegalState>>;
 /**
- * Profil für Länder ohne eigenes Profil und für nicht erkannte Standorte. Die SächsBO folgt weitgehend der Musterbauordnung
- * (MBO), an der sich auch die übrigen Landesbauordnungen orientieren – sie ist deshalb das nächstliegende vorhandene Profil für
- * alle Länder außer Bayern. Das ist eine Näherung, kein Landesrecht des jeweiligen Landes; die Oberfläche sagt das.
+ * Profil für Länder ohne eigenes Profil und für nicht erkannte Standorte: die Musterbauordnung (MBO, Fassung 09/2024) der
+ * Bauministerkonferenz, an der sich die Landesbauordnungen orientieren (Nutzerentscheidung 17.11.2026; vorher die SächsBO). Das ist
+ * eine Näherung, kein Landesrecht des jeweiligen Landes; die Oberfläche sagt das. Die Länderprofile werden stufenweise nachgeführt.
  */
-export const FALLBACK_PROFILE: LegalState = 'SN';
+export const FALLBACK_PROFILE: LegalState = 'MBO';
 
 /** Standort aus dem Geocoding: Staat (ISO 3166-1 alpha-2, klein), Bundesland, Anzeigename des Landes in der Sprache der App */
 export interface SiteRegion {
@@ -68,7 +79,7 @@ export function regionOfFeatures(features: unknown): SiteRegion | null {
 }
 
 /**
- * Erkanntes Landesrecht. `exact`: das Land hat ein eigenes Profil. `nearest`: deutsches Land ohne Profil – nächstliegendes Profil.
+ * Erkanntes Landesrecht. `exact`: das Land hat ein eigenes Profil. `nearest`: deutsches Land ohne Profil – Musterbauordnung.
  * `abroad`: Standort außerhalb Deutschlands. `unknown`: Standort nicht bestimmbar (kein Geocoding, Dienst ohne Antwort).
  */
 export interface DetectedLaw {
@@ -95,9 +106,9 @@ export function resolveSetting<T>(override: T | undefined, detected: T): { value
 }
 
 /**
- * Angenommene Hauptwindrichtung (Herkunft, Grad ab Nord): West-Südwest. Es gibt im Projekt noch keine Winddaten (Dok. 49, W2:
- * DWD-Windrose der nächsten Station ist eine eigene, offene Aufgabe); in Deutschland überwiegen Winde aus West bis Südwest. Der
- * Wert gilt für jeden Standort und wird in der Oberfläche als „angenommen“ ausgewiesen.
+ * Angenommene Hauptwindrichtung (Herkunft, Grad ab Nord): West-Südwest; in Deutschland überwiegen Winde aus West bis Südwest. Nur
+ * noch der Rückfall: der Server bestimmt die Richtung aus den Windrosen der DWD-Stationen am Bezugspunkt (Dok. 49, W2; siteWind.ts,
+ * apps/api environment/wind.ts). Ohne Station in der Nähe bzw. ohne Auskunft gilt dieser Wert, in der Oberfläche als „angenommen“.
  */
 export const ASSUMED_WIND_DEG = 240;
 /** Windrichtungen, die von Hand wählbar sind */
@@ -129,19 +140,57 @@ export function windDirectionKey(deg: number): string | null {
   }
 }
 
-/** Herkunft des Lärms einer Berechnung, wie der Server sie meldet (job.settings.noiseSource) */
-export type NoiseSource = 'map' | 'manual' | 'default';
+/**
+ * Herkunft des Lärms einer Berechnung, wie der Server sie meldet (job.settings.noiseSource; Nutzer 17.11.2026: Straße immer nach der
+ * Lärmkarte). 'map': die Lärmkarte hat geantwortet, es gilt allein die Karte – auch „nichts kartiert“ (unter der Kartierungsschwelle);
+ * 'partial': sie hat nur einen Teil der Fassaden beantwortet, für die übrigen Straßenseiten gilt der Rückfall; 'manual'/'default':
+ * Rückfall, weil die Karte nicht abrufbar war – Angabe von Hand bzw. Standardannahme (Straße laut, Hof ruhig).
+ */
+export type NoiseSource = 'map' | 'partial' | 'manual' | 'default';
+/** Stand der Lärmkarte nach dem Wissen der App (geladene Umweltdaten): wie NoiseMapStatus.state; null = noch nicht geladen */
+export type NoiseMapState = 'map' | 'partial' | 'unavailable';
 
 /**
  * Herkunft des Lärms für die Anzeige. `served`: Meldung des Servers zum aktuellen Ergebnis (maßgeblich, er fragt die Lärmkarte
- * bei jeder Berechnung selbst ab). Sonst nach dem Wissen der App: `mapNoise` true/false = geladene Umweltdaten mit/ohne Lärmwerte,
- * null = noch nicht geladen → 'pending' (die Karte wird beim Berechnen abgefragt; ohne Werte gilt der Rückfall).
+ * bei jeder Berechnung selbst ab). Sonst nach dem Wissen der App: `mapState` = Stand der Karte in den geladenen Umweltdaten,
+ * null = noch nicht geladen → 'pending' (die Karte wird beim Berechnen abgefragt; nur ohne Antwort gilt der Rückfall).
  */
-export function noiseSourceOf(served: NoiseSource | null | undefined, mapNoise: boolean | null, manual: boolean): NoiseSource | 'pending' {
+export function noiseSourceOf(served: NoiseSource | null | undefined, mapState: NoiseMapState | null, manual: boolean): NoiseSource | 'pending' {
   if (served) return served;
-  if (mapNoise === true) return 'map';
-  if (mapNoise === null) return 'pending';
+  if (mapState === null) return 'pending';
+  if (mapState === 'map' || mapState === 'partial') return mapState;
   return manual ? 'manual' : 'default';
+}
+
+/** Der Handschalter „Straßenlärm“ ist nur der Rückfall: sichtbar, wenn die Lärmkarte nicht oder nur teilweise abrufbar war */
+export function noiseFallbackActive(source: NoiseSource | 'pending'): boolean {
+  return source === 'manual' || source === 'default' || source === 'partial';
+}
+
+type NoiseEnv = {
+  blocks: { sideNoise?: Partial<Record<string, { levelDbA?: number; lpb?: string; class?: string } | undefined>> }[];
+  noise?: { state: NoiseMapState };
+};
+
+/**
+ * Stand der Lärmkarte in geladenen Umweltdaten (wie noiseMapState des Servers): der Stand des Anbieters, ohne ihn (ältere Daten)
+ * 'map' mit Lärmwerten; ohne Umweltdaten (Dienst abgeschaltet, Zeitgrenze, Fehler) 'unavailable'.
+ */
+export function noiseMapStateOf(env: NoiseEnv | null | undefined): NoiseMapState {
+  if (!env) return 'unavailable';
+  if (env.noise) return env.noise.state;
+  return hasNoiseValues(env) ? 'map' : 'unavailable';
+}
+
+/**
+ * Was die Lärmkarte für die Straße sagt, für die Zeile „Straßenlärm“: 'values' = kartierte Pegel an mindestens einer Fassade;
+ * 'below' = nichts kartiert, Standort im kartierten Ballungsraum („unter 55 dB laut Lärmkarte“); 'unmapped' = nichts kartiert
+ * außerhalb der Ballungsräume bzw. Lage unbekannt (laut Karte unter 55 dB – dort sind nur Hauptverkehrsstraßen erfasst).
+ * Ohne Angaben des Servers zur Kartierung (ältere Daten) 'values'.
+ */
+export function noiseMapFinding(m: { coverage: string; facades: number; belowThreshold: number } | null | undefined): 'values' | 'below' | 'unmapped' {
+  if (!m || m.facades <= 0 || m.belowThreshold < m.facades) return 'values';
+  return m.coverage === 'agglomeration' ? 'below' : 'unmapped';
 }
 
 /** Haben die geladenen Umweltdaten Lärmwerte (wie environmentHasNoise des Servers)? */

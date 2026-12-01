@@ -1,0 +1,6 @@
+{
+  "Model Building Code": "Modelbouwverordening",
+  "Model Building Code (MBO)": "Modelbouwverordening (MBO)",
+  "{law} (no state profile for {land} yet)": "{law} (nog geen deelstaatprofiel voor {land})",
+  "There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.": "Voor {land} is er nog geen bouwrechtprofiel – er wordt gerekend met de modelbouwverordening (MBO), waarop de bouwverordeningen van de deelstaten zijn gebaseerd. Afzonderlijke regels in {land} kunnen afwijken."
+}

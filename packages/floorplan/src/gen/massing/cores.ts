@@ -14,6 +14,7 @@
  *  - Winkel/U/Blockrand: Kerne je Volumen, nicht in den Eckfeldern (Brandwand/Innenecke).
  */
 import type { MassingBuilding, MassingCore, MassingFinding, PlanningLaw, SiteModel, XY } from '@/model';
+import { stateLaw } from '@/core';
 import { averageUnitM2, pointInRing, rotate, WF_PER_BGF } from '@/site';
 
 export const CORE_W = 3.0;
@@ -92,7 +93,7 @@ export function coresFor(site: SiteModel, law: PlanningLaw, b: MassingBuilding, 
       if (placed) cores.push({ id: `${b.id}k${cores.length + 1}`, ring: placed, kind: lift ? 'stair+lift' : 'stair', source: 'masse' });
     }
   });
-  const ref = site.state === 'BY' ? 'Art. 33 Abs. 2 BayBO' : '§ 35 Abs. 2 SächsBO';
+  const ref = stateLaw(site.state).texts.escapeDistance;
   const ok = escapeMax <= ESCAPE_MAX_M + 0.01;
   const finding: MassingFinding = {
     id: `MASS-KERNE-${b.id}`, ruleId: 'MASS-KERNE', ampel: ok ? 'gruen' : 'rot', elementIds: cores.map((c) => c.id),

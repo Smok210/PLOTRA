@@ -8,13 +8,16 @@
 //     per project. When it delivers, the procedural fill is skipped (it would only guess where TopoExport measured).
 //  5. trees detected in a free canopy height raster (`canopyTrees.ts`): laser-scan nDOM where a state offers it
 //     (NRW), otherwise the worldwide Meta/WRI canopy height map. Also replaces the procedural fill when it delivers.
-// Priority when trees overlap: register > TopoExport > laser scan / canopy map > OSM > fill.
+//  6. trees detected in the official aerial photo (DOP, `orthoTrees.ts`): only where no laser scan delivered; complements the
+//     Meta/WRI map (crowns near an already known tree are dropped). Also replaces the procedural fill.
+// Priority when trees overlap: register > TopoExport > laser scan / canopy map > aerial photo > OSM > fill.
 import crypto from 'node:crypto';
 import { VectorTile } from '@mapbox/vector-tile';
 import Pbf from 'pbf';
 import type { AppConfig } from '../config.js';
 import type { ContextBuilding } from './contextBuilder.js';
-import { canopyTrees } from './canopyTrees.js';
+import { canopyTrees, type CanopyTree } from './canopyTrees.js';
+import { orthoTrees } from './orthoTrees.js';
 
 export interface ContextTree {
   id: string;
@@ -24,7 +27,7 @@ export interface ContextTree {
   hidden?: boolean;
   crownDiameter?: number;
   species?: string;
-  source: 'register' | 'osm' | 'fill' | 'topoexport' | 'lidar' | 'canopy';
+  source: 'register' | 'osm' | 'fill' | 'topoexport' | 'lidar' | 'canopy' | 'ortho';
 }
 
 type Bounds = [number, number, number, number];
@@ -272,25 +275,62 @@ export async function topoexportTrees(b: Bounds, key: string | null, fetchFn: ty
   }
 }
 
-export async function computeContextTrees(bounds: number[], cfg: AppConfig, buildings: ContextBuilding[]): Promise<{ trees: ContextTree[]; sources: string[] }> {
+/** a detected crown top near a known tree is that tree (register positions are trunks, tops lean a little) */
+const nearCrownOf = (kept: ContextTree[], t: { position: [number, number]; crownDiameter?: number }) =>
+  kept.some((k) => metresBetween(k.position, t.position) < Math.max(3, 0.45 * ((k.crownDiameter ?? 6) + (t.crownDiameter ?? 6))));
+
+/** Luftbild-Bäume, die keinen schon bekannten Baum doppeln (Kronenbereich), als ContextTree mit source 'ortho' */
+export function mergeOrthoTrees(kept: ContextTree[], ortho: CanopyTree[]): ContextTree[] {
+  const added: ContextTree[] = [];
+  for (const c of ortho) {
+    const t: ContextTree = { id: treeId('ortho', c.position[0], c.position[1]), position: c.position, elevation: 0, height: c.height, crownDiameter: c.crownDiameter, source: 'ortho' };
+    if (!nearCrownOf(kept, t)) added.push(t);
+  }
+  return added;
+}
+
+/**
+ * Anteil der Bäume der Meta/WRI-Karte, an denen das Luftbild ebenfalls eine Krone findet. Unbelaubte Befliegungen (z. B. Berlin
+ * TrueDOP, Frühjahr) treffen die Bäume kaum (gemessen 0,05) und liefern vor allem Rasen und Hecken; belaubte 0,3–0,5.
+ */
+export function orthoAgreement(map: CanopyTree[], ortho: CanopyTree[]): number {
+  if (!map.length) return 1;
+  return map.filter((t) => ortho.some((o) => metresBetween(o.position, t.position) < Math.max(3, 0.5 * t.crownDiameter))).length / map.length;
+}
+/** darunter (bei mindestens 20 Kartenbäumen) wird das Luftbild bei der automatischen Berechnung nicht verwendet */
+export const MIN_ORTHO_AGREEMENT = 0.15;
+
+export async function computeContextTrees(
+  bounds: number[],
+  cfg: AppConfig,
+  buildings: ContextBuilding[],
+  /** `ortho`: Luftbild-Erkennung schon bei der automatischen Berechnung (Standard aus – nur über „Bäume aus dem Luftbild erkennen“,
+   *  weil viele Befliegungen unbelaubt sind und die Erkennung dort Rasen, Hecken und Schatten findet; Dok. 85 §8.2) */
+  opts: { orthoSensitivity?: number; ortho?: boolean } = {},
+): Promise<{ trees: ContextTree[]; sources: string[] }> {
   if (cfg.offlineLayers || bounds.length !== 4) return { trees: [], sources: [] };
   const b = bounds as Bounds;
   const regs = REGISTERS.filter((r) => b[0] < r.coverage[2] && b[2] > r.coverage[0] && b[1] < r.coverage[3] && b[3] > r.coverage[1]);
   // ein amtliches Baumkataster, das das Gebiet ganz abdeckt, macht OSM überflüssig (nur Dubletten, oft langsam)
   const registerCovers = regs.some((r) => b[0] >= r.coverage[0] && b[2] <= r.coverage[2] && b[1] >= r.coverage[1] && b[3] <= r.coverage[3]);
-  const [regTrees, topo, canopy, osm, fill0] = await Promise.all([
+  // Luftbild nur, wo kein Laserscan geliefert hat (dort ist das nDOM genauer und hat echte Höhen)
+  const canopyJob = canopyTrees(b, buildings).catch(() => ({ trees: [], source: null }));
+  const orthoJob = canopyJob.then((c) =>
+    !opts.ortho || (c.source?.id === 'lidar' && c.trees.length) ? { trees: [], service: null } : orthoTrees(cfg, b, buildings, opts.orthoSensitivity ?? 0.5),
+  );
+  const [regTrees, topo, canopy, ortho, osm, fill0] = await Promise.all([
     Promise.all(regs.map((r) => r.fetch(b).catch(() => [] as ContextTree[]))).then((l) => l.flat()),
     topoexportTrees(b, cfg.topoexportApiKey ?? null),
-    canopyTrees(b, buildings).catch(() => ({ trees: [], source: null })),
+    canopyJob,
+    orthoJob,
     registerCovers ? Promise.resolve([] as ContextTree[]) : osmTrees(b),
     fillTrees(b, cfg, buildings),
   ]);
-  // measured trees (TopoExport, canopy detection) replace the guessed fill
-  const fill = topo.trees.length || canopy.trees.length ? [] : fill0;
+  // measured trees (TopoExport, canopy / aerial photo detection) replace the guessed fill
+  const fill = topo.trees.length || canopy.trees.length || ortho.trees.length ? [] : fill0;
   const kept: ContextTree[] = regTrees.filter((t) => inside(t.position[0], t.position[1], b));
   const near = (t: ContextTree, r: number) => kept.some((k) => metresBetween(k.position, t.position) < r);
-  // a detected crown top near a known tree is that tree (register positions are trunks, tops lean a little)
-  const nearCrown = (t: ContextTree) => kept.some((k) => metresBetween(k.position, t.position) < Math.max(3, 0.45 * ((k.crownDiameter ?? 6) + (t.crownDiameter ?? 6))));
+  const nearCrown = (t: ContextTree) => nearCrownOf(kept, t);
   for (const t of topo.trees) if (!near(t, 2.5)) kept.push(t);
   const canopySource = canopy.source;
   if (canopySource) {
@@ -299,12 +339,18 @@ export async function computeContextTrees(bounds: number[], cfg: AppConfig, buil
       if (!nearCrown(t)) kept.push(t);
     }
   }
+  // Plausibilität gegen die Baumhöhenkarte: passt das Luftbild nicht (unbelaubt, falsche Jahreszeit), bleibt es weg – von Hand
+  // (Ansicht → Amtliches Luftbild → Bäume erkennen) lässt es sich trotzdem anwenden
+  const orthoPlausible = canopy.source?.id !== 'canopy' || canopy.trees.length < 20 || orthoAgreement(canopy.trees, ortho.trees) >= MIN_ORTHO_AGREEMENT;
+  const orthoAdded = orthoPlausible ? mergeOrthoTrees(kept, ortho.trees) : [];
+  kept.push(...orthoAdded);
   for (const t of osm) if (inside(t.position[0], t.position[1], b) && !near(t, 2.5)) kept.push(t);
   for (const t of fill) if (!near(t, 4)) kept.push(t);
   const sources = [
     ...regs.filter(() => regTrees.length).map((r) => r.label),
     ...(topo.trees.length && topo.label ? [topo.label] : []),
     ...(canopy.trees.length && canopy.source ? [canopy.source.label] : []),
+    ...(orthoAdded.length && ortho.service ? [`Detected from aerial photo: ${ortho.service.label} (${ortho.service.attribution}, ${ortho.service.license})`] : []),
     ...(osm.length ? ['OpenStreetMap natural=tree (ODbL)'] : []),
     ...(fill.length ? ['Procedural fill of wooded/park areas (Mapbox Streets v8 landuse)'] : []),
   ];

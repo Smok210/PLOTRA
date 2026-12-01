@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<FeatureInfoResponse xmlns:esri_wms="http://www.esri.com/wms" xmlns="http://www.esri.com/wms">
+<FIELDS OBJECTID="6176" Shape="Polygon" LikelihoodOfOccurrence="low/extrem" NaturalHazardCategory="flood" SpecificHazardType="seaWater" SHAPE_Length="0,457668" SHAPE_Area="0,00061"></FIELDS>
+</FeatureInfoResponse>

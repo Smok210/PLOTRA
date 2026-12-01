@@ -1,55 +1,113 @@
 <script lang="ts">
   // Linkes Panel: Inhalt des aktiven Ablauf-Schritts (Redesign 2026-11-09). Ein Panel zur Zeit,
-  // Unterseiten als Piktogramm-Reiter. Die Fachpanels selbst sind unverändert eingebunden.
-  import Icon from '../components/ui/Icon.svelte';
+  // Unterseiten als Textreiter (17.11.: ohne Piktogramme, alle Wörter sichtbar). Die Fachpanels selbst sind unverändert eingebunden.
+  import FixWithAgent from './agent/FixWithAgent.svelte';
+  import { untrack } from 'svelte';
   import IconButton from '../components/ui/IconButton.svelte';
-  import Toggle from '../components/ui/Toggle.svelte';
+  import Button from '../components/ui/Button.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
-  import StatisticsPanel from './panels/StatisticsPanel.svelte';
+  import LocationControls from './location/LocationControls.svelte';
+  import StatisticsPanel, { statisticsView } from './panels/StatisticsPanel.svelte';
   import SunShadowPanel from './panels/SunShadowPanel.svelte';
-  import ScenariosPanel from './panels/ScenariosPanel.svelte';
   import RenderPanel from './panels/RenderPanel.svelte';
   import DesignPanel from './panels/DesignPanel.svelte';
   import FloorPlanPanel from './panels/FloorPlanPanel.svelte';
+  import ModeOverviewPanel from './panels/ModeOverviewPanel.svelte';
+  import { modePreset } from '../lib/modes/presets';
+  import { foldedUnder, stepLayout, stepName } from '../lib/modes/stepBar';
   import { getWorkspace } from '../lib/workspace/context';
   import { persisted } from '../lib/stores/ui';
-  import { tooltip } from '../lib/actions/tooltip';
   import type { ContextBuildingNormalized } from '../lib/types';
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { formatNumber } from '../lib/util/math';
+  import Icon from '../components/ui/Icon.svelte';
+  import { footprintPolygon, polygonArea } from '../lib/util/geo';
+  import type { ZoneObject } from '../lib/types';
 
   interface Props {
     contextBuildings: ContextBuildingNormalized[];
     onClose: () => void;
-    onCompare: (ids: string[]) => void;
     onExport: () => void;
-    onLayouts: () => void;
-    onShare: () => void;
+    /** Präsentationsblätter direkt (Dok. 74 Stufe 5), nicht mehr nur über den Export-Dialog */
+    onReport?: () => void;
   }
-  let { contextBuildings, onClose, onCompare, onExport, onLayouts, onShare }: Props = $props();
+  let { contextBuildings, onClose, onExport, onReport }: Props = $props();
   const ws = getWorkspace();
 
-  type Sub = 'objects' | 'layers' | 'generator' | 'plans' | 'figures' | 'sun' | 'scenarios' | 'render';
-  const SUBS = $derived<Record<Step, { key: Sub; icon: string; label: string }[]>>({
-    // Varianten im ersten Schritt (2026-11-13): weitere Variante auf demselben Grundstück anlegen, bevor entworfen wird
+  type Sub = 'objects' | 'layers' | 'analysis' | 'generator' | 'plans' | 'overview' | 'figures' | 'sun' | 'render';
+  /** `step`: Unterreiter, der in einen anderen Schritt wechselt (eingeklappte Grundrisse, Dok. 61 §5.2) */
+  type SubTab = { key: Sub; icon: string; label: string; step?: Step };
+  const mode = $derived(ws.project?.effectiveMode);
+  const preset = $derived(modePreset(mode));
+  const layout = $derived(stepLayout(mode));
+  const SUBS = $derived<Record<Step, SubTab[]>>({
+    // Varianten stehen seit Dok. 74 Stufe 2 am Variantennamen in der Kopfleiste (VariantOverview), nicht mehr hier
+    // Nutzer 27.11.2026: Karten, Analysekarten (Umwelt, B-Pläne) und eigene Pläne zuerst; Objekte ein-/ausblenden danach
     site: [
-      { key: 'objects', icon: 'list', label: t('Objects') },
-      { key: 'layers', icon: 'layers', label: t('Map layers') },
-      { key: 'scenarios', icon: 'scenarios', label: t('Scenarios') }
+      { key: 'layers', icon: 'layers', label: t('Maps & analyses') },
+      { key: 'objects', icon: 'list', label: t('Objects') }
     ],
-    design: [{ key: 'generator', icon: 'zone-gen', label: t('Generator') }],
-    plans: [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
+    // Standort-Tool (Dok. 59, 18.11.2026): eigener Schritt; der bisherige Reiter „Standort“ ist dort der Steckbrief rechts
+    location: [{ key: 'analysis', icon: 'step-location', label: t('Location analysis') }],
+    // Entwicklung: Grundrisse eingeklappt unter Baukörper – als zweiter Unterreiter, der in den Schritt Grundrisse wechselt
+    design: [
+      { key: 'generator', icon: 'zone-gen', label: t('Generator') },
+      ...foldedUnder(mode, 'design').map((st) => ({ key: 'plans' as Sub, icon: 'step-plans', label: stepName(st, mode), step: st }))
+    ],
+    // eingeklappt (Entwicklung) bzw. ausgeblendet (Städtebau): der Weg zurück zum Elternschritt steht als erster Reiter da
+    plans:
+      layout.folded.plans || layout.hidden.includes('plans')
+        ? [
+            { key: 'generator', icon: 'zone-gen', label: stepName('design', mode), step: 'design' },
+            { key: 'plans', icon: 'step-plans', label: t('Floor plans') }
+          ]
+        : [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
+    // rechte Spalte in Auswerten je Modus: Entwicklung/Städtebau zuerst eine Übersicht, Entwurf wie bisher die Kennzahlen
     review: [
+      // Übersicht des Arbeitsmodus steht seit Dok. 74 Stufe 5 oben in „Kennzahlen“ (kein eigener Reiter mehr)
       { key: 'figures', icon: 'chart', label: t('Key figures') },
-      { key: 'sun', icon: 'sun', label: t('Sun & Shadow') },
-      { key: 'render', icon: 'sparkles', label: t('AI render') }
+      // kurze Namen, damit vier Reiter in die 300 px passen (vorher „KI-R…“ abgeschnitten, Dok. 74 §8)
+      { key: 'sun', icon: 'sun', label: t('Sun') },
+      { key: 'render', icon: 'image', label: t('Images') }
     ]
   });
-  const subStore = persisted<Record<Step, Sub>>('stepPanelSub', { site: 'objects', design: 'generator', plans: 'plans', review: 'figures' });
+  /** Modus-Kennwerte oben in „Kennzahlen“: ohne die Abschnitte, die die Kennzahlen selbst zeigen (Fläche, Grundstück) */
+  const overviewSections = $derived(preset.review.filter((s) => s !== 'yield' && s !== 'ratios'));
+  const subStore = persisted<Record<string, Sub>>('stepPanelSub2', { site: 'layers', location: 'analysis', design: 'generator', plans: 'plans', review: 'figures' });
   const subs = $derived(SUBS[ws.step]);
-  const sub = $derived(subs.find((s) => s.key === $subStore[ws.step])?.key ?? subs[0].key);
-  const pick = (k: Sub) => subStore.update((m) => ({ ...m, [ws.step]: k }));
+  /** gemerkter Reiter je Schritt; in Auswerten je Modus (die Übersicht steht nur in Entwicklung und Städtebau vorn) */
+  const subKey = $derived(ws.step === 'review' && preset.review.length ? `review.${preset.id}` : ws.step);
+  // Reiter, die nur in einen anderen Schritt wechseln, sind nie der Inhalt dieses Schritts
+  const own = $derived(subs.filter((s) => !s.step));
+  const sub = $derived(own.find((s) => s.key === $subStore[subKey])?.key ?? own[0].key);
+  function pick(s: SubTab) {
+    if (s.step) ws.setStep(s.step);
+    else subStore.update((m) => ({ ...m, [subKey]: s.key }));
+  }
+
+  // „So rendern“ aus dem Fassaden-Editor (Dok. 76 §21): Auswerten › Bilder öffnen
+  let renderSeen = 0;
+  $effect(() => {
+    const r = ws.renderRequest;
+    if (!r || r === renderSeen) return;
+    renderSeen = r;
+    untrack(() => {
+      if (ws.step !== 'review') ws.setStep('review');
+      const key = preset.review.length ? `review.${preset.id}` : 'review';
+      subStore.update((m) => ({ ...m, [key]: 'render' }));
+    });
+  });
+
+  // Grundstückszeile unter dem Kopf: Grundstückszonen (sonst generative Zonen) mit Gesamtfläche
+  const site = $derived.by(() => {
+    const zones = ws.objects.filter((o) => o.type === 'zone') as ZoneObject[];
+    const own = zones.filter((z) => z.properties.type === 'site-boundary');
+    if (!own.length) return ws.project ? { name: ws.project.name, area: null } : null;
+    const area = own.reduce((a, z) => a + polygonArea(footprintPolygon(z.footprint)), 0);
+    return { name: own.length > 1 ? `${own[0].properties.name} +${own.length - 1}` : own[0].properties.name || (ws.project?.name ?? ''), area };
+  });
 
   // Sonnenanalyse läuft nur, solange ihre Seite offen ist (vorher: rechtes Panel „Sonne“)
   $effect(() => {
@@ -57,159 +115,273 @@
   });
 </script>
 
-<aside class="step-panel hk-float" aria-label={t('Step panel')}>
+<aside class="step-panel" aria-label={t('Step panel')}>
+  <!-- Kopf wie im Lovable-Mockup: Schrittname und Schließen, darunter das Grundstück, dann die Unterreiter -->
   <header class="head">
-    {#if subs.length > 1}
-      <div class="subs" role="tablist" aria-label={t('Sections')}>
-        {#each subs as s (s.key)}
-          <button role="tab" class="sub" class:on={sub === s.key} aria-selected={sub === s.key} onclick={() => pick(s.key)} use:tooltip={{ text: s.label, placement: 'bottom' }}>
-            <Icon name={s.icon} size={16} />
-            {#if sub === s.key}<span>{s.label}</span>{/if}
-          </button>
-        {/each}
-      </div>
-    {:else}
-      <span class="single"><Icon name={subs[0].icon} size={16} /> {subs[0].label}</span>
-    {/if}
+    <h2 class="title">{stepName(ws.step, mode)}</h2>
     <span class="spacer"></span>
-    {#if ws.step === 'site' && !ws.readOnly}
-      <IconButton size="small" icon="image" label={t('Upload reference')} onclick={() => (ws.uploadOpen = true)} />
-    {:else if ws.step === 'review'}
-      <!-- Vergleich aller Varianten (leere Auswahl = alle); angelegt werden Varianten im ersten Schritt -->
-      <IconButton size="small" icon="step-compare" label={t('Compare all scenarios')} onclick={() => onCompare([])} />
-      <IconButton size="small" icon="layout" label={t('Presentation sheets')} onclick={onLayouts} />
-      <IconButton size="small" icon="download" label={t('Export')} onclick={onExport} />
-      {#if !ws.readOnly}<IconButton size="small" icon="share" label={t('Share project')} onclick={onShare} />{/if}
-    {/if}
-    <IconButton size="small" icon="chevron-left" label={t('Collapse panel')} onclick={onClose} />
+    <IconButton size="small" icon="x" label={t('Collapse panel')} onclick={onClose} />
   </header>
-
-  {#if ws.step === 'review' && sub === 'figures'}
-    <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen (vorher in „View options“ versteckt) -->
-    <div class="check-row" class:bad={ws.showSetbacks && !!ws.setbacks?.violations}>
-      <Icon name="setback" size={18} />
-      <span class="check-text">
-        <span class="check-title">{t('Setback areas')}</span>
-        <span class="check-state">
-          {#if !ws.showSetbacks}{t('Show in the scene and check')}
-          {:else if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
-          {:else if !ws.setbacks}{t('No buildings to check.')}
-          {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas OK (0.4 H, min. 3 m)', { n: ws.setbacks.areas.length })}{/if}
-        </span>
-      </span>
-      <Toggle checked={ws.showSetbacks} label={t('Setback areas')} hideLabel onchange={(v) => ws.setShowSetbacks(v)} />
+  <!-- Grundstückszeile nur mit eigener Angabe: anderer Name als das Projekt, Fläche oder Ort (sonst stünde nur „Grundstück“ da) -->
+  {#if site && ((site.name && site.name !== ws.project?.name) || site.area != null || ws.project?.city)}
+    <div class="parcel">
+      <Icon name="parcel" size={18} />
+      <!-- gleicher Name wie das Projekt in der Kopfzeile: hier nur „Grundstück“ (Nutzer 30.11.: keine Dopplung) -->
+      <div><strong>{site.name && site.name !== ws.project?.name ? site.name : t('Plot')}</strong><span>{#if site.area != null}<span class="wert">{formatNumber(site.area, 0)} m²</span>{#if ws.project?.city} · {/if}{/if}{[ws.project?.city, ws.project?.district].filter(Boolean).join(' · ')}</span></div>
+    </div>
+  {/if}
+  {#if subs.length > 1}
+    <div class="subs" role="tablist" aria-label={t('Sections')}>
+      {#each subs as s (s.key)}
+        {@const on = !s.step && sub === s.key}
+        <button role="tab" class="sub" class:on aria-selected={on} data-sub={s.key} onclick={() => pick(s)}>{s.label}</button>
+      {/each}
     </div>
   {/if}
 
-  <div class="body hk-scroll">
-    {#if sub === 'objects'}<SiteObjectsPanel />
+  {#if ws.step === 'review' && sub === 'figures'}
+    <!-- Prüfung Abstandsflächen direkt bei den Kennzahlen. Die Prüfung läuft im Hintergrund (Baukörper, Auswerten);
+         ein- und ausgeblendet werden die Flächen nur in der Ansichtsleiste, die Legende steht in der Szene (Dok. 74) -->
+    <div class="check-row" class:bad={!!ws.setbacks?.violations}>
+      <span class="check-text">
+        <span class="check-title">{t('Setback areas')}</span>
+        <span class="check-state">
+          {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
+          {:else if !ws.setbacks}{t('No buildings to check.')}
+          {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
+          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{t('Depth {f} H, at least {m} m', { f: formatNumber(ws.setbacks.rules?.factor ?? 0.4, 1), m: formatNumber(ws.setbacks.rules?.minDepth ?? 3, 0) })}</span>{/if}
+          {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
+        </span>
+        {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
+      </span>
+    </div>
+  {/if}
+
+  <!-- Schritt- oder Reiterwechsel: der Inhalt gleitet weich herein (Briefing 83 §2.6) -->
+  {#key `${ws.step}:${sub}`}
+  <div class="body hk-scroll step-in">
+    {#if sub === 'overview' || (sub === 'figures' && overviewSections.length)}<ModeOverviewPanel sections={overviewSections} />{/if}
+    {#if sub === 'overview'}
+    {:else if sub === 'objects'}<SiteObjectsPanel />
     {:else if sub === 'layers'}<MapLayersPanel />
+    {:else if sub === 'analysis'}<LocationControls />
     {:else if sub === 'generator'}<DesignPanel />
     {:else if sub === 'plans'}<FloorPlanPanel />
     {:else if sub === 'figures'}<StatisticsPanel />
     {:else if sub === 'sun'}<SunShadowPanel {contextBuildings} />
-    {:else if sub === 'scenarios'}<ScenariosPanel {onCompare} />
     {:else}<RenderPanel />{/if}
   </div>
+  {/key}
+
+  {#if ws.step === 'review'}
+    <!-- Aktionen des Schritts Auswerten in eigener Fußzeile, damit der Kopf nicht überläuft -->
+    <footer class="foot">
+      <!-- Dok. 74 Stufe 5: „Bericht“ öffnet die Präsentationsblätter direkt, „Dateien“ den Export (CAD, Tabellen, Bild).
+           Hauptknopf ist der Bericht – außer der Teilschritt hat einen eigenen (Sonne, Bilder, Tabelle mit „Mix optimieren“) -->
+      <Button variant={sub === 'figures' && $statisticsView === 'charts' ? 'primary' : 'secondary'} size="small" icon="print" onclick={() => onReport?.()}>{t('Report')}</Button>
+      <Button variant="secondary" size="small" icon="download" onclick={onExport}>{t('Files')}</Button>
+    </footer>
+  {/if}
 </aside>
 
 <style>
+  @media (prefers-reduced-motion: no-preference) {
+    .step-in {
+      animation: step-in 260ms var(--kurve) both;
+    }
+  }
+  @keyframes step-in {
+    from {
+      opacity: 0;
+      transform: translateX(-10px);
+    }
+  }
+  /* Website-Sprache (18.11.2026): angedocktes Panel wie `.wb-panel` im App-Fenster von plotra.ai –
+     oben, links, unten bündig, Panelweiß mit Haarlinie rechts, Kopf 44 px, Titel 13,5/600. */
   .step-panel {
     position: absolute;
-    top: var(--ws-gap);
-    left: var(--ws-gap);
-    bottom: calc(var(--ws-gap) + 64px);
+    top: 0;
+    left: 0;
+    bottom: 0;
     width: var(--ws-panel-w);
     z-index: 20;
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: panel-in 180ms var(--ui-ease);
+    background: var(--white);
+    border-right: 1px solid var(--fog);
+    color: var(--tinte);
   }
   .head {
     display: flex;
     align-items: center;
-    gap: 4px;
-    padding: 8px 8px 8px 10px;
-    border-bottom: 1px solid var(--ui-line);
-    min-height: 48px;
+    gap: 2px;
+    padding: 10px 10px 10px 14px;
+    border-bottom: 1px solid var(--fog);
+    min-height: 50px;
+    flex: none;
   }
   .spacer {
     flex: 1;
   }
+  .title {
+    margin: 0;
+    color: var(--ink);
+    font-size: 13px;
+    font-weight: 500;
+    letter-spacing: 0;
+  }
+  /* Grundstückszeile: Symbol, Name 12/500, Fläche und Ort leise */
+  .parcel {
+    display: flex;
+    gap: 10px;
+    padding: 16px 18px;
+    border-bottom: 1px solid var(--fog);
+    flex: none;
+    color: var(--ink);
+  }
+  .parcel > :global(svg) { flex: none; margin-top: 1px; }
+  .parcel > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+  .parcel strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .parcel > div > span { font-size: 11px; color: var(--ink-60); }
+  .parcel .wert { font-family: var(--font-family-mono); font-size: 10.5px; }
+  /* Unterreiter als Textreiter mit Unterstrich (Mockup: „Karte | Bewertung“) */
   .subs {
     display: flex;
-    gap: 2px;
-    padding: 2px;
-    border-radius: 9px;
-    background: var(--ui-sunken);
+    gap: 18px;
+    padding: 0 18px;
+    border-bottom: 1px solid var(--fog);
+    min-width: 0;
+    flex: none;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .subs::-webkit-scrollbar {
+    display: none;
   }
   .sub {
+    position: relative;
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 8px;
-    border-radius: 7px;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
-    font-weight: 500;
+    height: 40px;
+    color: var(--ink-60);
+    font-size: 12px;
+    font-weight: 400;
     white-space: nowrap;
-    transition: background var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease);
+    transition: color 160ms var(--kurve);
+  }
+  .sub::after {
+    content: '';
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: -1px;
+    height: 2px;
+    background: var(--zustand); /* gewählter Reiter: Petrol (Zustand) */
+    transform: scaleX(0);
+    transition: transform 160ms var(--kurve);
   }
   .sub:hover {
-    color: var(--ui-text);
+    color: var(--ink);
   }
   .sub.on {
-    background: var(--ui-surface);
-    color: var(--ui-text);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
+    color: var(--ink);
+    font-weight: 500;
   }
-  .single {
-    display: flex;
-    align-items: center;
-    gap: 6px;
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
-    color: var(--ui-text);
-    padding-left: 2px;
+  .sub.on::after {
+    transform: scaleX(1);
   }
+  .sub:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  /* Prüfzeile Abstandsflächen als Prüfprotokoll-Zeile (.br-protokoll): Statusring, Regel, Schalter rechts */
   .check-row {
     display: flex;
     align-items: center;
     gap: 10px;
-    margin: 10px 12px 0;
-    padding: 10px 12px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
-    color: var(--ui-text-2);
+    margin: 0;
+    padding: 14px 18px;
+    border-bottom: 1px solid var(--fog);
+    color: var(--tinte-2);
+    flex: none;
   }
-  .check-row.bad {
+  .check-row::before {
+    content: '';
+    flex: none;
+    align-self: flex-start;
+    margin-top: 3px;
+    width: 12px;
+    height: 12px;
+    box-sizing: border-box;
+    border-radius: 50%;
+    border: 1.5px solid var(--g-600); /* Statusring zeichnet wie ein Icon: 1,5 px */
+    background: var(--salbei);
+  }
+  .check-row.bad::before {
+    border-color: var(--ui-warn);
     background: var(--ui-warn-soft);
-    color: var(--ui-warn);
+  }
+  .check-row.bad .check-state {
+    color: var(--ui-warn-text);
+  }
+  .check-text :global(.fix) {
+    align-self: flex-start;
+    margin: 6px 0 0 -8px;
   }
   .check-text {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    line-height: 1.3;
+    line-height: 1.4;
   }
   .check-title {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .check-state {
     font-size: var(--ui-fs-1);
+  }
+  /* Regel als eigene, leise Zeile unter dem Ergebnis: Satz in Geist, nur die Werte in Geist Mono Variable */
+  .check-state :global(.street-note) {
+    display: block;
+    color: var(--graphite-100);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .check-state :global(.rule) {
+    display: block;
+    color: var(--tinte-2);
+    font-size: 11.5px;
+    line-height: 1.4;
+  }
+  .check-state :global(.rule .wert) {
+    font: 400 11.5px/1.4 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .foot {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    padding: 14px 15px;
+    border-top: 1px solid var(--fog);
+    background: var(--white);
+    flex: none;
+  }
+  /* passen beide Handlungen nicht in eine Zeile, steht jede in voller Breite */
+  .foot > :global(.btn) {
+    flex: 1 1 auto;
   }
   .body {
     flex: 1;
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 14px 14px 18px;
+    padding: 18px 18px 28px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {
@@ -222,10 +394,43 @@
   .body > :global(.header-wrapper:empty) {
     display: none;
   }
+  /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel steigen die
+     ersten Bausteine des Panels versetzt 6 px auf. Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
+  @media (prefers-reduced-motion: no-preference) {
+    .step-panel {
+      animation: panel-in 240ms var(--kurve) backwards;
+    }
+    .body > :global(*) {
+      animation: panel-rise 420ms var(--kurve) backwards;
+    }
+    .body > :global(:nth-child(2)) {
+      animation-delay: 50ms;
+    }
+    .body > :global(:nth-child(3)) {
+      animation-delay: 100ms;
+    }
+    .body > :global(:nth-child(4)) {
+      animation-delay: 150ms;
+    }
+    .body > :global(:nth-child(n + 5)) {
+      animation-delay: 200ms;
+    }
+  }
   @keyframes panel-in {
     from {
       opacity: 0;
       transform: translateX(-8px);
+    }
+  }
+  @keyframes panel-rise {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .sub::after {
+      transition: none;
     }
   }
   @media (max-width: 900px) {

@@ -14,6 +14,7 @@ import type {
   Candidate, DecisionPath, DeriveResult, DetailedFloor, FloorAssembly, FloorGraph, FloorPlan, GenInput, GenResult, GenStats, Id,
   LibraryCertification, PreparedGeneration, ProjectOptions, Rejection, ResolvedProfileData, ShaftPlan, Skeleton, SkeletonJobResult, SlotPartition,
   TraceStep, Typology, Unit, UnitGraphs, UnitMetrics, Variant, WorkerInitData,
+  UnitTypeKey, Mode, ProfileView,
 } from '@/model';
 import {
   InvariantError, aggregateRejections, byKey, hash64Hex, hashHex, m2, makeId, rejection, resolveBudget, resolveProjectOptions, shaftSeated,
@@ -26,7 +27,7 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
-import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
+import { activeLibrary, customPatternsKey, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
@@ -82,6 +83,9 @@ export class BoundedMap<K, V> extends Map<K, V> {
   }
 }
 
+/** Ausweichtyp je Wohnungstyp, wenn ein Feld der vorgegebenen Teilung keinen Grundriss findet (Nutzer 28.11.2026) */
+const TYPE_FALLBACK: Partial<Record<string, UnitTypeKey>> = { '5Zi': '4Zi', '4Zi': '3Zi' };
+
 export function newCaches(): PipelineCaches {
   return { derive: new BoundedMap<string, DeriveResult>(DERIVE_MEMO_MAX), library: new BoundedMap<string, LibraryCertification>(8) };
 }
@@ -97,7 +101,9 @@ export function libraryFor(init: WorkerInitData, profile: ResolvedProfileData, c
   const preview = options?.dataPatternsPreview === true;
   // RFC 013: the option „Vorlagenvarianten“ adds the instances of the enabled template variants ('aus' ≡ absent)
   const tv = options?.templateVariants !== undefined && options.templateVariants !== 'aus' ? options.templateVariants : undefined;
-  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}`;
+  // eigene Muster des Büros (Nutzer 29.11.2026): andere Bibliothek, andere Zertifizierung
+  const cp = customPatternsKey(options?.customPatterns);
+  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}${cp ? `|cp:${cp}` : ''}`;
   const hit = caches.library.get(key);
   if (hit) return hit;
   const lib = certifyLibrary(activeLibrary(options), init.rules, profileView(profile), {
@@ -167,7 +173,8 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
         const perCore = Math.round(div.fields.length / Math.max(1, input.fixedCores?.length ?? 1));
         // Laubengang der Teilung: Galerie als Fassaden-Tag (Adapter) – dann trägt nur das Laubengang-Skelett die Felder
         const gallery = plate.facades.some((fc) => fc.tags.includes('gallery'));
-        const want = gallery ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+        // Mittelgang der Teilung (Dok. 63): nur das Giebelspänner-Gerüst (Flur in der Tiefenmitte) trägt ihre Felder
+        const want = div.access === 'Mittelgang' ? 'Mittelgang' : gallery ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
         const matches = (sk: Skeleton) => Object.values(sk.typologyByArm).every((t) => t === want);
         const ordered = [...r.skeletons.filter(matches), ...r.skeletons.filter((sk) => !matches(sk))];
         return ordered.find((sk) => partitionFromFields(sk, plate, P, input.mix, div).partitions.length > 0);
@@ -383,6 +390,16 @@ export function solveSkeleton(
   const plate = prep.plate;
   const options = resolveProjectOptions(input.options);
   const lib = timer.time('S0.library', () => libraryFor(init, prep.profile, caches, options));
+  // Slots im Modus R (rollstuhlgerechte Wohnungen im BF-Geschoss, context.ts rSlotIds): eigenes Profil und Bibliothek
+  let modeR: { P: ProfileView; lib: LibraryCertification } | null = null;
+  const forCtx = (c: { mode: Mode }): { P: ProfileView; lib: LibraryCertification } => {
+    if (c.mode === P.mode) return { P, lib };
+    if (!modeR) {
+      const prof = resolveProfileForInput(init, { ...input, mode: c.mode });
+      modeR = { P: profileView(prof), lib: libraryFor(init, prof, caches, options) };
+    }
+    return modeR;
+  };
   const weights = resolveWeights(init.rules, input.preset, input.weightsOverride);
   const stats = emptyStats();
   const rejections: Rejection[] = [];
@@ -407,6 +424,8 @@ export function solveSkeleton(
       const basePlans = plans.length;
       let freed = 0;
       const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number; own?: true }>();
+      const customIds = new Set((options.customPatterns ?? []).map((p) => p.id));
+      const upgradeOnly = new Set(options.upgradeOnlyPatterns ?? []);
       for (let pi = 0; pi < plans.length; pi++) {
         // safety brake also between the shaft plans of a partition (Fixer round 1: it was only checked after all plans)
         if (pi > 0 && brake.hit()) {
@@ -421,7 +440,7 @@ export function solveSkeleton(
         // plans derive every slot: their failing slots decide the retry with kept shafts (`keep` below).
         const stopOnFail = !wetInfo.has(sp.id);
         let failed = false;
-        for (const c of ctxs) {
+        for (let c of ctxs) {
           if (failed && stopOnFail) break;
           stats.unitContexts++;
           // RFC 014 U4: the key carries the reference library version when the reference mode is on
@@ -433,13 +452,74 @@ export function solveSkeleton(
             result = hit;
           } else {
             const cc = canonicalizeContext(c);
-            result = timer.time('S7.derive', () => deriveUnit(cc, activeLibrary(options), lib, P, budget, options));
+            const m = forCtx(cc);
+            result = timer.time('S7.derive', () => deriveUnit(cc, activeLibrary(options), m.lib, m.P, budget, options));
             // RFC 014 U4 (Referenzmodus, interner Testgenerator): adapted Swiss reference units compete with the
             // pattern/zone layouts of the slot (no library loaded or option off ⇒ result unchanged)
             if (options.referenceMode) result = withReferences(result, deriveReference(cc, lib, P, budget, options, init.rules.referenceMode));
             caches.derive.set(memoKey, result);
             stats.expansions += result.stats.expansions;
             stats.repairNodes += result.stats.repairNodes;
+          }
+          // Ausweichtyp (Nutzer 28.11.2026, Leipziger 1 Hochpunkt: 4-Zi-Eckfeld 12,53 × 9,15 m ohne Grundriss, das ganze Bauteil blieb
+          // leer): findet ein Feld der vorgegebenen Teilung für seinen Wohnungstyp keinen Grundriss, wird es mit einem Zimmer weniger
+          // geplant – die Teilung bleibt, das Bauteil bekommt einen vollständigen Grundriss; der Bericht nennt die Abweichung
+          // eingebaute Muster für angehobene Felder (Nutzer 30.11.2026) nur dort – in allen anderen Slots verworfen
+          const notRaised = (r: DeriveResult): DeriveResult => {
+            if (!upgradeOnly.size || !r.derivations.some((d) => upgradeOnly.has(d.patternId))) return r;
+            const s0 = part.slots.find((x) => x.id === c.slotId);
+            return s0?.fallbackType && s0.unitType !== s0.fallbackType ? r : { ...r, derivations: r.derivations.filter((d) => !upgradeOnly.has(d.patternId)) };
+          };
+          result = notRaised(result);
+          const down = TYPE_FALLBACK[c.unitType];
+          if (!result.derivations.length && down && input.anchoredDivision) {
+            const sl = part.slots.find((x) => x.id === c.slotId);
+            if (sl && sl.unitType === c.unitType) {
+              const old = sl.unitType;
+              sl.unitType = down;
+              const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+              const rx = cx ? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), forCtx(cx).lib, forCtx(cx).P, budget, options)) : null;
+              if (cx && rx && rx.derivations.length) {
+                rejections.push(...result.rejections);
+                rejections.push(rejection('assemble', `${part.id}|${sl.id}`, 'FIELD-TYPE-FALLBACK', `Wohnung ${sl.index + 1}: ${old.replace('Zi', ' Zi')} im Feld nicht planbar – als ${down.replace('Zi', ' Zi')} geplant`, { measured: sl.index + 1 }));
+                result = rx;
+                c = cx;
+              } else sl.unitType = old;
+            }
+          }
+          // angehobenes Feld der Teilung (Nutzer 29.11.2026: flaches Endfeld am Flurring, 2 Zi nur mit einem eigenen Muster des Büros):
+          // nur Grundrisse aus eigenen Mustern – ohne einen solchen der alte Typ (eingebaute Muster und Zonenplan des größeren Typs
+          // passen nicht ins Feld)
+          const slUp = part.slots.find((x) => x.id === c.slotId);
+          if (slUp?.fallbackType && slUp.unitType !== slUp.fallbackType && slUp.unitType === c.unitType) {
+            const own = result.derivations.filter((d) => customIds.has(d.patternId));
+            if (own.length) result = { ...result, derivations: own };
+            else {
+              const old = slUp.unitType;
+              slUp.unitType = slUp.fallbackType;
+              const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+              const rx = cx ? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), forCtx(cx).lib, forCtx(cx).P, budget, options)) : null;
+              if (cx && rx) {
+                rejections.push(...result.rejections);
+                result = rx;
+                c = cx;
+              } else slUp.unitType = old;
+            }
+          }
+          // rollstuhlgerechter Slot (Modus R) ohne Grundriss: im Modus des Geschosses planen – die Variante bleibt erhalten,
+          // LBO-BARRIEREFREI nennt den Nachweis der rollstuhlgerechten Wohnung dann als offen
+          if (!result.derivations.length && c.mode !== P.mode) {
+            const cb = { ...c, mode: P.mode };
+            const keyB = `${memoKey}|modeFallback`;
+            const hitB = caches.derive.get(keyB);
+            const rb = hitB ?? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cb), activeLibrary(options), lib, P, budget, options));
+            if (!hitB) caches.derive.set(keyB, rb);
+            const rbx = notRaised(rb);
+            if (rbx.derivations.length) {
+              rejections.push(...result.rejections);
+              result = rbx;
+              c = cb;
+            }
           }
           // rejections are reported on hits too, so that counts do not depend on cache warmth (worker count)
           rejections.push(...result.rejections);
@@ -456,7 +536,7 @@ export function solveSkeleton(
         // Wandfluchten über Wohnungsgrenzen: the best assembly is refined against the neighbours' wall lines
         const alignedSlots = asms[0] && aligned < ALIGN_MAX_PARTITIONS ? alignDerived(asms[0], part, clean, (cc, ids) => {
           const pats = activeLibrary(options).filter((p) => ids.has(p.id));
-          return pats.length ? timer.time('S7.derive', () => deriveUnit(cc, pats, lib, P, budget, options)) : null;
+          return pats.length ? timer.time('S7.derive', () => deriveUnit(cc, pats, forCtx(cc).lib, forCtx(cc).P, budget, options)) : null;
         }) : null;
         if (alignedSlots) aligned++;
         // the aligned assemblies lead; the assemblies without the refinement stay behind them (variety: the floor beam of
@@ -519,7 +599,7 @@ export function solveSkeleton(
             const ids = new Set(d.result.derivations.map((x) => x.patternId));
             const pats = activeLibrary(options).filter((q) => ids.has(q.id));
             if (!pats.length) continue;
-            const res = timer.time('S7.derive', () => deriveUnit(withAlignHints(canonicalizeContext(cX), mapHints(invertT(canonicalToFloor(cX)), lines)), pats, lib, P, budget, options));
+            const res = timer.time('S7.derive', () => deriveUnit(withAlignHints(canonicalizeContext(cX), mapHints(invertT(canonicalToFloor(cX)), lines)), pats, forCtx(cX).lib, forCtx(cX).P, budget, options));
             const best = res.derivations
               .map((x) => ({ x, rooms: toFloorFrame(x, cX) }))
               .map((y) => ({ ...y, miss: fluchtNearMisses(y.rooms.flatMap((r) => r.rects), lines, box) }))
@@ -831,7 +911,17 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
   }
   const selOpts = selectOptionsFor(prep.input);
   const filtered = prep.precheck.ok && o.accept ? acceptedCandidates(cands, o.accept, selOpts.exploration === true) : { pool: cands, rejected: [] as Rejection[] };
-  const variants: Variant[] = prep.precheck.ok && filtered.pool.length > 0 ? selectVariants(filtered.pool, selOpts) : [];
+  // Eckkern mit Laubengängen (Nutzer 29.11.2026: „die letzte Wohnung geht über die volle Tiefe und der Laubengang ist nur halb so
+  // lang“): unter den regelkonformen Plänen die mit den meisten verkürzten Galerien (Skelett „|Ende …“) – kein Gang am Giebel, den
+  // niemand braucht; ohne solche Pläne wie bisher
+  let pool = filtered.pool;
+  if (prep.input.accessPreference === 'eckkernLaubengang') {
+    const ends = (c: Candidate): number => (c.variant.decisionPath?.skeletonKey ?? '').split('|Ende').length - 1;
+    const conform = pool.filter((c) => c.variant.score.G === 1);
+    const most = Math.max(0, ...conform.map(ends));
+    if (most > 0) pool = conform.filter((c) => ends(c) === most);
+  }
+  const variants: Variant[] = prep.precheck.ok && pool.length > 0 ? selectVariants(pool, selOpts) : [];
   const stats: GenStats = {
     elapsedMs: o.elapsedMs ?? 0,
     skeletons: prep.skeletons.length,

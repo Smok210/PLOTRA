@@ -9,11 +9,12 @@
  */
 import {
   GRID_MM,
-  type BuildingParams, type CoreBaustein, type CoreKind, type Mm, type Mode, type PrecheckResult, type ProfileView, type Typology,
+  type BuildingParams, type CoreBaustein, type CoreKind, type HochhausCoreParts, type Mm, type Mode, type PrecheckResult, type ProfileView, type Typology,
 } from '@/model';
-import { ceilTo, makeId, mm } from '@/core';
+import { ceilTo, liftIsRequired, makeId, mm } from '@/core';
 import { rect } from '@/geom';
 import { entryMin, galleryWidth } from './util';
+import { k1Gang, k1Mittel, k2Flach, k2Tief, k3Gang, k3Schere, k3Treppe } from './hochhausCore';
 
 const up = (x: Mm): Mm => ceilTo(x, GRID_MM);
 
@@ -116,10 +117,14 @@ export const CORE_QUER = {
  * Aufzug der Büro-Kerne (Quer, Längs, Eck): Krankentragen-Maß nur, wo das Baurecht einen Aufzug fordert
  * (law.elevator.requiredAbove) und das Profil dafür das Krankentragen-Maß verlangt; sonst der barrierefreie Aufzug.
  */
+/** Fahrkorb für Rollstühle: Landesmaß, sonst Typ 2 nach DIN EN 81-70 (1,10 × 1,40 m), den DIN 18040-2 4.3.5 verlangt (HE: HBO ohne Maß) */
+const WHEELCHAIR_CAR_TYPE2: readonly [number, number] = [1.1, 1.4];
+const wheelchairCar = (car: { wheelchair?: readonly [number, number] | null }): readonly [number, number] => car.wheelchair ?? WHEELCHAIR_CAR_TYPE2;
+
 export function querLift(P: ProfileView, b: BuildingParams): { inner: readonly [Mm, Mm]; car: [Mm, Mm]; stretcher: boolean } {
   const car = P.get('law.elevator.car');
   const stretcher = liftRequiredFor(P, b) && car.mandatoryLiftUsesStretcherSize !== false;
-  const c = stretcher ? car.stretcher : car.wheelchair;
+  const c = stretcher ? car.stretcher : wheelchairCar(car);
   return { inner: stretcher ? CORE_QUER.liftInner : CORE_QUER.liftInnerSmall, car: [mm(c[0]), mm(c[1])], stretcher };
 }
 
@@ -129,7 +134,7 @@ export function topFloorFFL(b: BuildingParams): Mm {
 }
 
 export function liftRequiredFor(P: ProfileView, b: BuildingParams): boolean {
-  return topFloorFFL(b) > mm(P.get('law.elevator.requiredAbove'));
+  return liftIsRequired(P, b.storeys, topFloorFFL(b));
 }
 
 /**
@@ -143,6 +148,7 @@ export function liftPlannedFor(P: ProfileView, b: BuildingParams, liftFromStorey
 /** S3: parametric core building block. `liftPlanned` (precheck) decides the lift of Laubengang/Punkthaus cores. */
 export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingParams, mode: Mode, liftPlanned = liftRequiredFor(P, b)): CoreBaustein {
   const st = stairDims(P, b.storeyHeight);
+  if (kind === 'stairHH-flach' || kind === 'stairHH-tief' || kind === 'stairHH-A' || kind === 'stairHH-AM' || kind === 'stairHH-C' || kind === 'stairHH-CT' || kind === 'stairHH-CG' || kind === 'stairHH-CS') return buildHochhausCore(kind, P, st, mode);
   const fw = st.flightWidth;
   const needLift = kind === 'liftOutside' || kind === 'stair2+lift' || kind === 'stair2+liftInEye' || kind === 'stair2+liftOpposite' || kind === 'stairQuer+lift' || kind === 'stairLaengs+lift' || kind === 'stairEck+lift' || kind === 'stairLaubengang+liftOutside' || kind === 'stairLaubengang+lift' || ((kind === 'stairLaubengang' || kind === 'stairPunkthaus' || kind === 'stairOutside1') && liftPlanned);
   const lift = needLift ? liftShaft(P) : null;
@@ -153,6 +159,8 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
   let landing: ReturnType<typeof rect>;
   let landingExt: ReturnType<typeof rect> | undefined;
   let quer: { flightWidth: Mm; shafts: ReturnType<typeof rect>[]; car: [Mm, Mm] } | undefined;
+  // Installationsschacht in der Restfläche neben der Treppe (stair2+lift, Treppe tiefer als der Aufzug)
+  const restShafts: ReturnType<typeof rect>[] = [];
   switch (kind) {
     case 'stair2': {
       const ld = landingDepth(P, mode, fw, false);
@@ -170,6 +178,9 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       stair = rect(0, d0 - st.stairD, st.stairW, d0);
       liftR = rect(st.stairW, d0 - l.d, w, d0);
       landing = rect(0, d0, w, d);
+      // Nutzer 28.11.2026 (Leipziger 1): die Restfläche hinter dem Aufzug ist der Installationsschacht des Kerns – vorher
+      // nicht modelliert und im Plan eine leere Fläche ohne Wand
+      if (st.stairD > l.d) restShafts.push(rect(st.stairW, 0, w, d0 - l.d));
       break;
     }
     case 'stair2+liftInEye': {
@@ -344,7 +355,7 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
     flightWidth: quer ? quer.flightWidth : fw,
     risers: st.risers,
     landing,
-    shafts: quer ? quer.shafts : [],
+    shafts: quer ? quer.shafts : restShafts,
     needsFacade: kind !== 'stairPunkthaus' && kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside' && kind !== 'stairEck+lift',
     smokeVentTop: kind !== 'stairOutside' && kind !== 'stairOutside1' && kind !== 'liftOutside',
     refs: [...new Set(refs)],
@@ -357,8 +368,53 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
   return out;
 }
 
+/**
+ * Dok. 78 G2: Hochhauskerne K2-F2 / K2-T1 (hochhausCore.ts). Laufbreite mindestens law.hochhaus.escapeRouteWidth, Podest =
+ * Anfang des notwendigen Flurs (Breite wie das Geschosspodest der übrigen Kerne), Feuerwehraufzug mit Krankentragen-Kabine.
+ */
+function buildHochhausCore(kind: 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM' | 'stairHH-C' | 'stairHH-CT' | 'stairHH-CG' | 'stairHH-CS', P: ProfileView, st: StairDims, mode: Mode): CoreBaustein {
+  const law = P.get('law.hochhaus');
+  const fwQ = Math.max(st.flightWidth, mm(law.escapeRouteWidth), CORE_QUER.flightWidth);
+  const hs = { run: st.run, flightWidth: fwQ, eye: st.eye, wall: st.coreWall, risers: st.risers, tread: st.tread };
+  const flur = up(Math.max(landingDepth(P, mode, fwQ, true), mm(law.escapeRouteWidth)));
+  // Weg A (K1-G): Podest = Galeriestreifen (offener Gang); K1-M: Podest = Nische des offenen Gangs an der Fassade
+  // Weg C (Dok. 78 § 4.4): K3-F = K2-F2 ohne Druckbelüftung und Sprinkler, K3-T = zweiter Treppenraum mit Vorraum, ohne Aufzüge
+  const g = kind === 'stairHH-A' ? k1Gang(hs, galleryWidth(P)) : kind === 'stairHH-AM' ? k1Mittel(hs, galleryWidth(P)) : kind === 'stairHH-flach' ? k2Flach(hs, law, flur)
+    : kind === 'stairHH-C' ? k2Flach(hs, law, flur, true) : kind === 'stairHH-CT' ? k3Treppe(hs, law, flur) : kind === 'stairHH-CS' ? k3Schere(hs, law, flur) : kind === 'stairHH-CG' ? k3Gang(hs, galleryWidth(P)) : k2Tief(hs, law, flur);
+  const car = P.get('law.elevator.car');
+  const fireCar = law.fireLiftCar.map((v) => mm(v)) as [Mm, Mm];
+  const refs = ['A-16', 'A-17', ...P.refs(['law.stair.minFlightWidth', 'law.stair.geometry', 'law.elevator.car', 'law.hochhaus']).map((r) => r.ref)];
+  return {
+    id: makeId('cb', kind, g.w, g.d),
+    kind,
+    w: g.w,
+    d: g.d,
+    stair: g.stair,
+    flightWidth: fwQ,
+    risers: st.risers,
+    ...(g.lift ? { lift: g.lift, liftCar: fireCar } : {}),
+    landing: g.landing,
+    shafts: g.shafts,
+    hochhaus: { ...g.parts, ...(g.parts.lift2 ? { lift2Car: [mm(wheelchairCar(car)[0]!), mm(wheelchairCar(car)[1]!)] as [Mm, Mm] } : {}) } as HochhausCoreParts,
+    // innenliegender Sicherheitstreppenraum: Druckbelüftung statt Fenster und Rauchabzug; K1-G: Treppenraum am offenen Gang
+    // (feste Verglasung zum Gang, Nr. 4.2.7) – kein Fenster an einer Wohnfassade nötig
+    needsFacade: false,
+    smokeVentTop: false,
+    refs: [...new Set(refs)],
+  };
+}
+
 /** Core kinds per typology (lift mandatory ⇒ only kinds with lift; architektur-generator §4.4 Kernart). */
 export function coreKindsFor(pre: PrecheckResult, typology: Typology): CoreKind[] {
+  // Dok. 78 G3: im Hochhaus (Weg B gebaut) nur Hochhauskerne – Mittelgang mit K2-F2; Spänner und Laubengang sind gesperrt
+  // (Laubengang = Weg A, s. u.), der Punkthauskern K2-F2 mit Flurring kommt über die Teilung
+  if (pre.hochhaus?.built && pre.hochhaus.route === 'B') return typology === 'Mittelgang' ? ['stairHH-flach'] : [];
+  // Dok. 81 Phase E: Weg A ohne Sprinkler – Laubengang mit Kern K1-G (Galerie = offener Gang), Mittelgang mit Kern K1-M (offener
+  // Gang als Nische an der Nordfassade, Dok. 81 §11)
+  if (pre.hochhaus?.built && pre.hochhaus.route === 'A') return typology === 'Laubengang' ? ['stairHH-A'] : typology === 'Mittelgang' ? ['stairHH-AM'] : [];
+  // Dok. 81 Phase G: Weg C – Mittelgang mit Treppenpaar; K3-F hier, der zweite Treppenraum K3-T kommt im Gerüst an den Kern 'stair'
+  // Dok. 81 §18: am Laubengang K1-G mit Aufzugsgruppe, der zweite Treppenraum K3-GT kommt im Gerüst an den Kern 'stair'
+  if (pre.hochhaus?.built && pre.hochhaus.route === 'C') return typology === 'Mittelgang' ? ['stairHH-C'] : typology === 'Laubengang' ? ['stairHH-A'] : [];
   switch (typology) {
     case 'Punkthaus':
       return ['stairPunkthaus'];

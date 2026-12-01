@@ -10,10 +10,12 @@
     options: Option[];
     label: string;
     variant?: 'segmented' | 'toggle' | 'pills';
+    /** small = kompakt in Panels (Standard), medium = Seiten */
+    size?: 'small' | 'medium';
     stretch?: boolean;
     onchange?: (v: T) => void;
   }
-  let { value = $bindable(), options, label, variant = 'segmented', stretch = false, onchange }: Props = $props();
+  let { value = $bindable(), options, label, variant = 'segmented', size = 'small', stretch = false, onchange }: Props = $props();
 
   function select(v: T) {
     value = v;
@@ -31,7 +33,7 @@
   }
 </script>
 
-<div class="seg {variant}" class:stretch role="radiogroup" aria-label={label}>
+<div class="seg {variant} {size}" class:stretch role="radiogroup" aria-label={label}>
   {#each options as o, i (o.value)}
     <button
       role="radio"
@@ -49,10 +51,15 @@
 </div>
 
 <style>
+  /* Website-Sprache (.br-segment / .wb-segment): Schiene #EEEEEE, 2 px innen; aktives Segment weiß, 600,
+     mit 1 px violettem Ring statt Füllung. „pills“ unterscheidet sich nur durch gestapelte Inhalte. */
   .seg {
     display: inline-flex;
-    gap: 2px;
-    flex-wrap: wrap;
+    gap: 0;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
+    max-width: 100%;
   }
   .stretch {
     display: flex;
@@ -64,65 +71,41 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.35rem;
-    font-size: var(--fs-xs);
-    font-weight: 500;
-    color: var(--grey-500);
-    border-radius: calc(var(--radius-md) - 2px);
-    padding: 6px 10px;
+    gap: 6px;
+    min-width: 0;
+    font: 400 12px/1.25 var(--font-family-sans);
+    color: var(--tinte-2);
+    border-radius: var(--r-knopf);
+    padding: 5px 8px;
     white-space: nowrap;
-    transition: background var(--transition-control), color var(--transition-control);
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve);
   }
-  .segmented {
-    background: var(--grey-100);
-    padding: 3px;
-    border-radius: var(--radius-md);
+  .medium .segment {
+    font-size: 13px;
+    padding: 7px 10px;
   }
-  .segmented .segment:hover {
-    color: var(--grey-700);
+  .segment:hover {
+    color: var(--tinte);
   }
-  .segmented .active {
-    background: var(--white);
-    color: var(--ui-accent-ink);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
+  .seg .active,
+  .seg .active:hover {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+    font-weight: 500;
+    box-shadow: none;
   }
-  /* redesign 2026-11-09: no filled dark green – same calm track as "segmented", text in brand ink */
-  .toggle {
-    background: var(--ui-sunken);
-    padding: 2px;
-    border-radius: 9px;
-  }
-  .toggle .segment {
-    border-radius: 7px;
-    padding: 4px 9px;
-  }
-  .toggle .segment:hover {
-    color: var(--ui-text);
-  }
-  .toggle .active,
-  .toggle .active:hover {
-    background: var(--ui-surface);
-    color: var(--ui-accent-ink);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
-  }
-  .pills {
-    gap: 0.4rem;
+  .segment:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .pills .segment {
-    border: 1px solid var(--grey-200);
-    background: var(--white);
     font-variant-numeric: tabular-nums;
     flex: 1;
     flex-direction: column;
+    gap: 2px;
     padding: 6px 8px;
-  }
-  .pills .segment:hover {
-    background: var(--grey-50);
-  }
-  .pills .active,
-  .pills .active:hover {
-    background: var(--green-100);
-    border-color: var(--green-300);
-    color: var(--green-600);
   }
 </style>

@@ -1,5 +1,6 @@
 // Typisierte Endpunkt-Funktionen (Pfade relativ zu /api).
 import { http, TIMEOUT } from './http';
+import { jobWithModelAreas } from '../workspace/planAreas';
 import type {
   AgentMode,
   BuildingFunction,
@@ -34,6 +35,8 @@ export const authApi = {
   login: (email: string, password: string) => http.post<{ accessToken: string }>('/auth/login', { email, password }, { anonymous: true }),
   logout: () => http.del('/auth/logout'),
   signup: (body: AnyObj) => http.post<AnyObj>('/auth/signup', body, { anonymous: true }),
+  /** öffentliche Einstellungen der Registrierung (Turnstile-Site-Key, null = keine Prüfung) */
+  signupConfig: () => http.get<{ turnstileSiteKey: string | null }>('/auth/signup-config', { anonymous: true }),
   sendConfirmationMail: (email: string) => http.post('/auth/send-confirmation-mail', { email }, { anonymous: true }),
   confirmEmail: (email: string, code: string) => http.patch<AnyObj>('/auth/confirm-email', { email, code }, { anonymous: true }),
   sendResetCode: (email: string) => http.post('/auth/send-reset-password-code', { email }, { anonymous: true }),
@@ -81,7 +84,22 @@ export const projectApi = {
     http.post<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { name, color }),
   updateFunction: (projectId: string, functionId: string, patch: { name?: string; color?: string }) =>
     http.patch<BuildingFunction[] | AnyObj>(`/project/building-functions/${projectId}`, { functionId, ...patch }),
-  deleteFunction: (projectId: string, functionId: string) => http.del(`/project/building-functions/${projectId}`, { functionId })
+  deleteFunction: (projectId: string, functionId: string) => http.del(`/project/building-functions/${projectId}`, { functionId }),
+  /** amtliche Luftbilder (DOP) für das Projektgebiet: Kandidaten ohne Netzabruf */
+  orthoServices: (id: string) => http.get<{ services: AnyObj[] }>(`/project/${id}/ortho`),
+  /** Luftbild für das Projektgebiet (site) oder die Umgebung (surround), von der API geholt und abgelegt */
+  /** amtliches Geländemodell (DGM1) für den Projektausschnitt: Float32-Raster unter /api/files; 404 ohne Quelle */
+  terrainDgm: (id: string) =>
+    http.get<{ url: string; width: number; height: number; bounds: number[]; min: number; max: number; resolutionM: number; source: AnyObj }>(`/project/${id}/terrain/dgm`, { timeout: TIMEOUT.long }),
+  /** Brückendecks (OSM-Lage, Höhe aus DOM1/DGM1), absolute Höhen */
+  terrainBridges: (id: string) => http.get<{ decks: AnyObj[]; source: AnyObj }>(`/project/${id}/terrain/bridges`, { timeout: TIMEOUT.long }),
+  orthoImage: (id: string, scope: 'site' | 'surround') =>
+    http.get<{ url: string; width: number; height: number; bounds: number[]; service: AnyObj }>(`/project/${id}/ortho/image?scope=${scope}`, { timeout: TIMEOUT.long }),
+  /** Bäume aus dem Luftbild neu erkennen (Empfindlichkeit 0…1); Antwort: alle Kontextbäume */
+  detectOrthoTrees: (id: string, sensitivity: number) =>
+    http.post<{ trees: AnyObj[]; added: number; service: AnyObj | null }>(`/project/${id}/context-trees/ortho`, { sensitivity }, { timeout: TIMEOUT.long }),
+  /** Isometrie der geplanten Gebäude für die Projektübersicht ablegen (JPEG-Data-URL, ersetzt die vorige) */
+  saveIsoImage: (projectId: string, image: string) => http.put<{ isoImage: string }>(`/project/${projectId}/iso-image`, { image })
 };
 
 export const evaluationApi = {
@@ -103,6 +121,9 @@ export const evaluationApi = {
   downloadPdf: (body: AnyObj) => http.post<Blob>('/evaluation/download-pdf', body, { responseType: 'blob', timeout: TIMEOUT.long }),
   download3dm: (projectId: string, body: AnyObj) =>
     http.post<Blob>(`/project/download-3dm/${projectId}`, body, { responseType: 'blob', timeout: TIMEOUT.long }),
+  /** Generator-Ziele einer Zone (Arbeitsmodi Stufe 3) bzw. mehrerer Zonen (Migration aus dem Browser) */
+  saveGeneratorTargets: (id: string, body: { zoneId: string; inputs: AnyObj | null; preset?: string } | { zones: Record<string, { inputs: AnyObj; preset?: string }> }) =>
+    http.put<{ generatorTargets: unknown }>(`/evaluation/${id}/generator-targets`, body),
   favourite: (evaluationId: string) => http.post<AnyObj>('/favourite', { evaluationId }),
   unfavourite: (favouriteId: string) => http.del(`/favourite/${favouriteId}`)
 };
@@ -115,14 +136,25 @@ export interface SetbackAreaJson {
   ok: boolean;
   issues: ('plot' | 'overlap' | 'building')[];
   conflictArea: number;
+  /** note only, no violation: 'street' = the area reaches past the middle of an adjoining street */
+  notes?: ('street' | 'boundary')[];
+  /** m² past the street middle */
+  streetExcess?: number;
 }
 export interface SetbackCheckJson {
   areas: SetbackAreaJson[];
   violations: number;
   conflictArea: number;
+  /** walls with a note only (past the street middle) – not violations */
+  notes?: number;
+  streetExcessArea?: number;
   rules: { factor: number; minDepth: number };
   /** areas of context (neighbour) buildings reaching onto the plot */
   context?: SetbackAreaJson[];
+  /** Vorbauten, die nach Landesrecht außer Betracht blieben (Dok. 68 §5.5) */
+  projections?: { buildingId: string; a: { x: number; y: number }; c: { x: number; y: number }; depth: number; law: string }[];
+  /** angewandte Vorbauten-Regel; exact = eigenes Landesrecht, sonst MBO als Näherung */
+  projectionRule?: { law: string; maxDepth: number; maxShare: number | null; maxEach: number | null; minBoundaryDist: number; exact: boolean };
 }
 
 /** existing neighbour building for setback checks / generation: footprint (local m), wall height H */
@@ -141,34 +173,98 @@ export const floorPlanApi = {
     projectId: string;
     building: unknown;
     blockIndex?: number;
-    state?: 'SN' | 'BY';
+    state?: import('../workspace/siteDefaults').LegalState;
     mix?: Record<string, number>;
     effort?: 'fast' | 'normal';
-    /** Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 */
-    windFromDeg?: number;
+    /**
+     * Hauptwindrichtung (Herkunft, Grad ab Nord) für die Freisitzlage, Regel UMW-W1 – nur die Übersteuerung des Nutzers (null = ohne
+     * Windregel); ohne Angabe bestimmt der Server sie aus den Windrosen der DWD-Stationen am Bezugspunkt
+     */
+    windFromDeg?: number | null;
     /** Lärmstufe der Straßenseite im geschlossenen Blockrand (Regeln UMW-L*); ohne Angabe laut */
     streetNoise?: StreetNoise;
     /** Baukörper der übrigen Gebäude des Szenarios (Projekt-Koordinaten, Traufhöhe) für die Besonnung (UMW-B5) */
     scenarioPrisms?: { polygon: { x: number; y: number }[]; height: number }[];
     /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */
     userProjectDefaults?: unknown;
+    /** Fassadenraster aus der Fassadengestaltung (Dok. 94 §7 Schritt 1) */
+    facadeGrid?: { fieldMm: number; widthsMm: number[] };
   }) =>
-    http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }),
-  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`),
-  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`),
+    http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }).then(jobWithModelAreas),
+  // Raumflächen aus dem Bauteilmodell (Dok. 56 G3, planAreas.ts): Beschriftung, Wohnflächen und Kennzahlen folgen dem Modell
+  get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
+  cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };
 
+/** Erschließungsvarianten des Büros (vom Assistenten entworfen): Liste mit den freigegebenen Kennungen, Freigabe/Ausschalten, Löschen */
+export const accessVariantApi = {
+  list: () => http.get<{ variants: import('../workspace/accessVariants').AccessVariant[]; active: string[] }>('/access-variants'),
+  setStatus: (id: string, status: 'draft' | 'active' | 'off') => http.patch<import('../workspace/accessVariants').AccessVariant>(`/access-variants/${encodeURIComponent(id)}`, { status }),
+  remove: (id: string) => http.del(`/access-variants/${encodeURIComponent(id)}`)
+};
+
+/** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Liste, Freigabe/Ausschalten, Löschen */
+export const unitPatternApi = {
+  list: () => http.get<{ patterns: import('../workspace/patternLibrary').OfficePattern[] }>('/unit-patterns'),
+  setStatus: (id: string, status: 'draft' | 'active' | 'off') => http.patch<import('../workspace/patternLibrary').OfficePattern>(`/unit-patterns/${encodeURIComponent(id)}`, { status }),
+  remove: (id: string) => http.del(`/unit-patterns/${encodeURIComponent(id)}`)
+};
+
+type PlanEdit = import('../workspace/planEditTypes').PlanEdit;
+type PlanOp = import('../workspace/planEditTypes').PlanOp;
+
+/** Ort einer Bearbeitung: Abschnitt eines Gebäudes einer Variante (Szenario) eines Projekts */
+export interface PlanEditKey {
+  projectId: string;
+  scenarioId: string;
+  buildingId: string;
+  blockIndex: number;
+}
+
+const planEditPath = (k: PlanEditKey) => `/projects/${k.projectId}/plan-edits/${k.scenarioId}/${encodeURIComponent(k.buildingId)}/${k.blockIndex}`;
+
+/** Bearbeitungen einer Variante (ohne Ausgangsfassungen); ohne `scenarioId` alle des Projekts */
+export const listPlanEdits = async (projectId: string, scenarioId?: string) =>
+  (await http.get<{ edits: PlanEdit[] }>(`/projects/${projectId}/plan-edits`, { query: { scenarioId } })).edits ?? [];
+
+/** Bearbeitung eines Abschnitts mit eingefrorener Ausgangsfassung (`base` = die Variante); ApiError 404, wenn es keine gibt */
+export const getPlanEdit = <B = unknown>(key: PlanEditKey) => http.get<{ edit: PlanEdit; base: B }>(planEditPath(key));
+
+/**
+ * Bearbeitung speichern. Erstes Speichern: `base` (die vollständige Variante) ist Pflicht und wird eingefroren. Danach darf sie
+ * fehlen. ApiError 409 (body.edit = gespeicherter Stand oder null, body.reason = 'REVISION' | 'VARIANT' | 'BASE'), wenn inzwischen
+ * jemand anderes gespeichert hat (`ifRevision`), die Variante eine andere ist oder die mitgesendete Ausgangsfassung abweicht.
+ */
+export const savePlanEdit = async (
+  key: PlanEditKey,
+  body: { variantKey: string; generatorVersion?: string | null; base?: unknown; ops: PlanOp[]; ifRevision?: number; learningContext?: Record<string, unknown> }
+) => (await http.put<{ edit: PlanEdit }>(planEditPath(key), body, { timeout: TIMEOUT.long })).edit;
+
+/**
+ * Bearbeitete Variante auf dem Server prüfen (Dok. 52 E3; Leserecht genügt, nichts wird gespeichert): Befunde der Hausregeln und des
+ * Landesrechts (`state` wie bei der Grundrissberechnung), Vergleich mit der gespeicherten Ausgangsfassung, neu berechnete Kennzahlen.
+ */
+export const checkPlanEdit = <R = unknown>(key: PlanEditKey, body: { variant: { units: unknown; model: unknown }; ops?: unknown[]; state: string; clearanceMode?: 'BF' | 'R' }) =>
+  http.post<R>(`${planEditPath(key)}/check`, body, { timeout: TIMEOUT.long });
+
+/** Bearbeitung verwerfen (zurück auf den berechneten Plan) */
+export const deletePlanEdit = (key: PlanEditKey) => http.del<void>(planEditPath(key));
+
 /** Umweltdaten je Gebäude (Dok. 49): Lärm und Besonnung je Fassade, Gefahren, Quellen; Pro, ohne Credits */
 export const environmentApi = {
   get: (body: { projectId: string; building: unknown }) =>
-    http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long })
+    http.post<import('../workspace/environment').EnvironmentResponse>('/compute/environment', body, { timeout: TIMEOUT.long }),
+  /** Hauptwindrichtung am Bezugspunkt des Projekts mit Herkunft (reine Auskunft: ändert weder Umweltdaten noch Teilung) */
+  wind: (projectId: string) => http.get<{ wind: import('../workspace/siteWind').SiteWind }>(`/environment/wind/${projectId}`),
+  /** WorldCover-Klassen und blau-grüne OSM-Flächen der Projektgrenzen (Oberflächenwärme, Blau-grünes Gerüst) */
+  landcover: (projectId: string) => http.get<import('../scene/terrainAnalysis').LandcoverResponse>(`/environment/landcover/${projectId}`, { timeout: TIMEOUT.long })
 };
 
 export const computeApi = {
   /** Abstandsflächen check (SächsBO § 6) */
-  setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; overlapSameBuilding?: boolean }, signal?: AbortSignal, context?: ContextSolidJson[]) =>
+  setbackCheck: (plotraObjects: PlotraObject[], rules?: { factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; overlapSameBuilding?: boolean; projections?: boolean; land?: string | null }, signal?: AbortSignal, context?: ContextSolidJson[]) =>
     http.post<SetbackCheckJson>('/compute/setback-check', { plotraObjects, ...(rules ? { rules } : {}), ...(context?.length ? { context } : {}) }, { signal }),
   optimizeUnitMix: (body: { projectId: string; buildings: unknown[]; targetUnitDistribution?: unknown; userProjectDefaults?: unknown; fixedCounts?: Record<string, number> }) =>
     http.post<ComputeResult & { complianceBefore: number; complianceAfter: number; changedBlocks: number }>('/compute/optimize-unit-mix', body, { timeout: TIMEOUT.long }),
@@ -183,8 +279,14 @@ export const computeApi = {
       /** new seed per click → new variant among the near-best layouts */
       variantSeed?: number;
       variation?: number;
-    }
-  ) => http.post<ComputeResult>(`/compute/generate-on-parcel/${evaluationId}`, body, { timeout: TIMEOUT.long }),
+      /** Tiefgarage als eigener Schritt: Gebäude sofort, Garagenaufträge im Ergebnis (planGarage) */
+      deferGarage?: boolean;
+    },
+    signal?: AbortSignal
+  ) => http.post<ComputeResult>(`/compute/generate-on-parcel/${evaluationId}`, body, { timeout: TIMEOUT.long, signal }),
+  /** Tiefgarage nach dem Generieren (Aufträge aus generateOnParcel mit deferGarage, dazu die Objekte der Zone) */
+  planGarage: (evaluationId: string, body: { garageJobs: unknown[]; plotraObjects: PlotraObject[] }, signal?: AbortSignal) =>
+    http.post<ComputeResult>(`/compute/plan-garage/${evaluationId}`, body, { timeout: TIMEOUT.long, signal }),
   regenerateBuilding: (body: {
     projectId: string;
     building: BuildingObject;
@@ -207,22 +309,60 @@ export const shareApi = {
   revoke: (id: string) => http.del(`/share-link/${id}`),
   sharedProject: (token: string) => http.get<AnyObj>('/shared/project', { query: { token }, anonymous: true }),
   sharedEvaluation: (evaluationId: string, token: string) =>
-    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true })
+    http.get<Evaluation>(`/shared/project/evaluation/${evaluationId}`, { query: { token }, anonymous: true }),
+  /** Grundriss-Bearbeitungen der Variante mit Ausgangsfassung, nur lesend */
+  sharedPlanEdits: async (evaluationId: string, token: string) =>
+    (await http.get<{ edits: { edit: PlanEdit; base: unknown }[] }>(`/shared/project/evaluation/${evaluationId}/plan-edits`, { query: { token }, anonymous: true })).edits ?? []
+};
+
+export interface RenderQuota {
+  plan: string;
+  sizes: { size: '1K' | '2K' | '4K'; credits: number; allowed: boolean }[];
+  defaultSize: '1K' | '2K' | '4K';
+  /** nur Gratis-Tarif: Renders dieses Monats und ob Gratis-Renders heute pausiert sind */
+  free: { used: number; limit: number; paused: boolean } | null;
+  watermark: boolean;
+  /** Admin: sieht Prompt und Treuewert der Renderings */
+  admin?: boolean;
+  /** Modelle (Dok. 64 Stufe 2): Gemini „Premium“, Qwen „Standard“ (nur zahlende Tarife, wenn eingerichtet) */
+  providers?: { id: 'gemini' | 'qwen'; available: boolean; sizes: { size: '1K' | '2K' | '4K'; credits: number }[] }[];
+}
+
+/** gespeicherter Stil der Fassadengestaltung (Dok. 76 §16); `mine`: darf gelöscht und überschrieben werden */
+export interface FacadeStyleEntry { id: string; scope: 'user' | 'project' | 'office'; name: string; design: AnyObj; updatedAt: string; mine: boolean }
+export interface FacadeStyleLibrary { own: FacadeStyleEntry[]; project: FacadeStyleEntry[]; office: FacadeStyleEntry[]; officeName: string | null }
+export const facadeStyleApi = {
+  list: (projectId?: string) => http.get<FacadeStyleLibrary>('/facade-styles', projectId ? { query: { projectId } } : undefined),
+  save: (body: { name: string; scope: FacadeStyleEntry['scope']; projectId?: string; design: AnyObj }) => http.post<FacadeStyleEntry>('/facade-styles', body),
+  remove: (id: string) => http.del(`/facade-styles/${id}`),
+  /** Stil aus Referenzfoto: Vorschlag einer Gestaltung (Claude), nichts wird gespeichert */
+  fromPhoto: (image: string) => http.post<{ design: AnyObj; summary: string }>('/facade-styles/from-photo', { image }, { timeout: TIMEOUT.long * 2 })
 };
 
 export const renderApi = {
+  quota: () => http.get<RenderQuota>('/render/quota'),
+  /** Admin: Prompt zu den Einstellungen, ohne Modellaufruf (Test-Capture) */
+  preview: (body: AnyObj) => http.post<{ prompt: string; model: string }>('/render/preview', body),
+  /** Admin: dasselbe Eingabebild mit dem anderen Modell rechnen */
+  compare: (renderId: string, body: AnyObj = {}) => http.post<Render>(`/render/${renderId}/compare`, body, { timeout: TIMEOUT.render }),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
 };
 
 export const chatApi = {
+  /** Ort aus der Projektbeschreibung (Dok. 88 §14) */
+  locate: (text: string) => http.post<{ query: string | null; parcel: string | null; district: string | null; source: string }>('/chat/locate', { text }),
   history: (projectId: string) => http.get<AnyObj>(`/chat/project/${projectId}`),
   clear: (projectId: string) => http.del(`/chat/project/${projectId}`),
   deny: (projectId: string, approvalId: string) => http.post(`/chat/project/${projectId}/deny`, { approvalId }),
   feedback: (projectId: string, body: AnyObj) => http.patch(`/chat/project/${projectId}/feedback`, body),
   messagesPath: (projectId: string) => `/chat/project/${projectId}/messages`,
-  approvePath: (projectId: string) => `/chat/project/${projectId}/approve`
+  approvePath: (projectId: string) => `/chat/project/${projectId}/approve`,
+  // Chat-gesteuerte Generierung (Dok. 88): Verlauf der Iterationen, Stand wiederherstellen
+  iterations: (projectId: string) => http.get<AnyObj>(`/chat/project/${projectId}/iterations`),
+  restoreIteration: (projectId: string, iterationId: string, which: 'before' | 'after') =>
+    http.post<AnyObj>(`/chat/project/${projectId}/iterations/${iterationId}/restore`, { which })
 };
 
 export type { AgentMode };
@@ -241,6 +381,7 @@ export const billingApi = {
 };
 
 export const miscApi = {
+  requestDemo: (body: { company?: string; phone?: string; message: string; preferred?: string }) => http.post<{ success: boolean; id: string }>('/contact/demo', body),
   notifications: () => http.get<AnyObj[]>('/notification'),
   contract: (kind: 'terms-of-use' | 'privacy-policy') => http.get<AnyObj | string>(`/contract/${kind}`, { anonymous: true }),
   landingDemo: () => http.get<AnyObj>('/public/landing-demo', { anonymous: true }),
@@ -249,8 +390,12 @@ export const miscApi = {
   addLayer: (body: AnyObj) => http.post<AnyObj>('/project-layer', body, { timeout: TIMEOUT.long }),
   removeLayer: (id: string) => http.del(`/project-layer/${id}`),
   refreshLayer: (id: string, body: AnyObj) => http.post<AnyObj>(`/project-layer/${id}/refresh`, body, { timeout: TIMEOUT.long }),
+  /** Legenden der Kartenebenen (nur Katalog-Ids; der Server holt sie aus den Diensten und speichert sie zwischen) */
+  layerLegends: (layerIds: string[]) => http.get<AnyObj[]>('/mapbox/layer-legend', { query: { layerIds: layerIds.join(',') }, timeout: TIMEOUT.long }),
   layerPreviews: (projectId: string) => http.get<AnyObj[]>(`/project-layer/previews/${projectId}`, { timeout: TIMEOUT.long }),
   reorderLayers: (body: { projectId: string; orderedIds: string[] }) => http.post(`/project-layer/reorder`, body),
+  /** Kartenbild einer Projektebene für einen größeren Ausschnitt (bbox EPSG:3857) – Standort-Plan, Ansicht „Schichten“ */
+  layerArea: (id: string, bbox: number[]) => http.get<Blob>(`/project-layer/${id}/area?bbox=${bbox.map((v) => v.toFixed(1)).join(',')}`, { responseType: 'blob', timeout: TIMEOUT.long }),
   layerState: (id: string, body: { isVisible?: boolean; opacity?: number }) => http.post(`/project-layer/${id}/state`, body),
   upload: (file: File, projectId: string) => {
     const fd = new FormData();

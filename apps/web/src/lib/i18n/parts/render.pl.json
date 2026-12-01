@@ -1,0 +1,8 @@
+{
+  "AI rendering is currently unavailable: the image service quota is used up.": "Rendering AI jest niedostępny: limit usługi obrazów został wyczerpany.",
+  "AI rendering is not set up on this server yet.": "Rendering AI nie jest jeszcze skonfigurowany na tym serwerze.",
+  "Surroundings: Google 3D (photorealistic)": "Otoczenie: Google 3D (fotorealistyczne)",
+  "The image service declined this request. Please change the notes and try again.": "Usługa obrazów odrzuciła to żądanie. Zmień uwagi i spróbuj ponownie.",
+  "The image service is busy right now. Please try again in a minute.": "Usługa obrazów jest zajęta. Spróbuj ponownie za minutę.",
+  "The image service took too long. Please try again.": "Usługa obrazów odpowiadała zbyt długo. Spróbuj ponownie."
+}

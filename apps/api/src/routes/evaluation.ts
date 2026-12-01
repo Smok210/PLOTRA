@@ -22,8 +22,12 @@ import {
   type EvaluationRow,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
+import { parseGeneratorTargets, sanitizeGeneratorTargets, upsertZoneTargets } from '../lib/generatorTargets.js';
+import { buildingIdsOf, copyPlanEdits, prunePlanEdits } from '../lib/planEditsLifecycle.js';
 import { nowIso, objectId } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
+import type { LonLat } from '../lib/geo.js';
+import { plotChanged } from '../lib/site/siteMap.js';
 import { objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
 
 const P = PERMISSIONS;
@@ -111,6 +115,8 @@ export function evaluationRouter(ctx: Ctx): Router {
         referencePoint: fromJson(src.reference_point, projectReferencePoint(ctx, access.project)),
         config: fromJson(src.config, userSettings(getUser(ctx, user.id)!).projectDefaults),
         seed: src.seed,
+        // Einstellungen der generativen Zonen (gleiche Zonen-ids) – Generator-Ziele mitnehmen
+        generatorTargets: parseGeneratorTargets(src.generator_targets),
       });
       ctx.rt.toProject(projectId, 'evaluationCreated', { projectId, evaluationId: ev.id, sourceEvaluationId: src.id });
       res.json(evaluationFull(ctx, ev, user.id));
@@ -147,7 +153,10 @@ export function evaluationRouter(ctx: Ctx): Router {
       statistics: fromJson(src.statistics, []),
       seed: src.seed,
       imgUrl: src.img_url,
+      generatorTargets: parseGeneratorTargets(src.generator_targets),
     });
+    // Grundriss-Bearbeitungen gehören zur Variante: mitkopieren
+    copyPlanEdits(ctx.db, src.project_id, src.id, copy.id);
     ctx.rt.toProject(src.project_id, 'evaluationCreated', { projectId: src.project_id, evaluationId: copy.id });
     res.json(evaluationFull(ctx, copy, user.id));
   });
@@ -182,6 +191,43 @@ export function evaluationRouter(ctx: Ctx): Router {
     throw new HttpError(501, 'PDF export is not available yet.');
   });
 
+  /**
+   * Generator-Ziele einer Zone speichern (Arbeitsmodi Stufe 3): `{ zoneId, inputs, preset? }` setzt, `{ zoneId, inputs: null }`
+   * entfernt; `{ zones: {…} }` übernimmt mehrere Zonen auf einmal (Migration aus dem Browser – vorhandene Server-Ziele gewinnen).
+   * Ändert weder Objekte noch Prüfsumme (kein Konflikt mit dem automatischen Speichern), wohl aber „zuletzt geändert“ der Variante,
+   * damit die Kennwerte der Projektübersicht neu gerechnet werden. Kostenlos.
+   */
+  r.put('/evaluation/:evaluationId/generator-targets', (req, res) => {
+    const { user } = authOf(req);
+    const ev = loadEval(req.params.evaluationId);
+    requireProject(ctx, user.id, ev.project_id, P.CREATE_EVALUATION);
+    const inputsSchema = z.record(z.string(), z.unknown());
+    const body = parse(
+      z.union([
+        z.object({ zoneId: z.string().min(1).max(64), inputs: inputsSchema.nullable(), preset: z.string().max(40).optional() }),
+        z.object({ zones: z.record(z.string().min(1).max(64), z.object({ inputs: inputsSchema, preset: z.string().max(40).optional() })) }),
+      ]),
+      req.body,
+    );
+    const now = nowIso();
+    let next = parseGeneratorTargets(ev.generator_targets);
+    try {
+      if ('zoneId' in body) next = upsertZoneTargets(next, body.zoneId, body.inputs ? { inputs: body.inputs, ...(body.preset ? { preset: body.preset } : {}) } : null, now);
+      else
+        for (const [zoneId, z] of Object.entries(body.zones)) {
+          if (next?.zones[zoneId]) continue;
+          next = upsertZoneTargets(next, zoneId, { inputs: z.inputs, ...(z.preset ? { preset: z.preset } : {}) }, now);
+        }
+    } catch (e) {
+      throw new HttpError(400, (e as Error).message);
+    }
+    const clean = sanitizeGeneratorTargets(next) ?? { zones: {} };
+    ctx.db
+      .prepare('UPDATE evaluations SET generator_targets = ?, updated_at = ? WHERE id = ?')
+      .run(Object.keys(clean.zones).length ? toJson(clean) : null, now, ev.id);
+    res.json({ generatorTargets: clean });
+  });
+
   r.get('/evaluation/:evaluationId', (req, res) => {
     const { user } = authOf(req);
     const ev = loadEval(req.params.evaluationId);
@@ -214,14 +260,17 @@ export function evaluationRouter(ctx: Ctx): Router {
           statisticsRaw: stats.raw ?? undefined,
           seed: ev.seed,
           imgUrl: ev.img_url,
+          generatorTargets: parseGeneratorTargets(ev.generator_targets),
         });
       })();
+      copyPlanEdits(ctx.db, ev.project_id, ev.id, copy.id);
+      prunePlanEdits(ctx.db, ev.project_id, copy.id, buildingIdsOf(objects));
       ctx.rt.toProject(ev.project_id, 'evaluationCreated', { projectId: ev.project_id, evaluationId: copy.id, sourceEvaluationId: ev.id });
       res.json(evaluationSummary(ctx, copy, user.id));
       return;
     }
 
-    const saved = ctx.db.transaction(() => {
+    const written = ctx.db.transaction(() => {
       // re-read inside the transaction: the check-and-write is atomic
       const current = loadEval(ev.id);
       if (body.expectedChecksum !== undefined && body.expectedChecksum !== current.checksum) {
@@ -229,6 +278,9 @@ export function evaluationRouter(ctx: Ctx): Router {
           checksum: current.checksum,
         });
       }
+      // nichts geändert (gleiche Prüfsumme über Objekte und Einstellungen): kein Credit, kein neuer Stand (Nutzer 30.11.2026 –
+      // automatische Speicherungen ohne Änderung kosteten je einen Credit)
+      if (current.checksum && checksum === current.checksum) return null;
       if (chargeOnSaveEnabled(ctx)) chargeCredits(ctx, user.id, ctx.cfg.saveCost, 'evaluation-save', ev.id);
       ctx.db
         .prepare(
@@ -239,12 +291,27 @@ export function evaluationRouter(ctx: Ctx): Router {
       touchProject(ctx, ev.project_id);
       return loadEval(ev.id);
     })();
+    if (!written) {
+      res.json(evaluationSummary(ctx, loadEval(ev.id), user.id));
+      return;
+    }
+    const saved = written;
     ctx.rt.toProject(ev.project_id, 'evaluationUpdated', {
       projectId: ev.project_id,
       evaluationId: ev.id,
       checksum: saved.checksum,
       updatedBy: user.id,
     });
+    // Standort-Tool: Grundstücksgrenze geändert → offene Standort-Pläne laden neu (der Abruf rechnet für das neue Grundstück)
+    try {
+      if (plotChanged(fromJson<unknown[]>(ev.plotra_objects, []), objects as unknown[], fromJson<LonLat>(ev.reference_point, [0, 0]))) {
+        ctx.rt.toProject(ev.project_id, 'siteMapUpdated', { projectId: ev.project_id, evaluationId: ev.id, reason: 'plot' });
+        // Steckbrief: seine Luftlinien beziehen sich auf dasselbe Grundstück – der nächste Abruf bezieht sie neu
+        ctx.rt.toProject(ev.project_id, 'siteAnalysisUpdated', ev.project_id);
+      }
+    } catch (e) {
+      console.warn('[api] site plot check failed', (e as Error).message);
+    }
     res.json(evaluationSummary(ctx, saved, user.id));
   });
 
@@ -253,6 +320,7 @@ export function evaluationRouter(ctx: Ctx): Router {
     const ev = loadEval(req.params.evaluationId);
     requireProject(ctx, user.id, ev.project_id, P.UPDATE_PROJECT);
     ctx.db.prepare('DELETE FROM evaluations WHERE id = ?').run(ev.id);
+    prunePlanEdits(ctx.db, ev.project_id, ev.id, new Set());
     touchProject(ctx, ev.project_id);
     ctx.rt.toProject(ev.project_id, 'projectUpdated', { projectId: ev.project_id, deletedEvaluationIds: [ev.id] });
     res.json({ success: true });

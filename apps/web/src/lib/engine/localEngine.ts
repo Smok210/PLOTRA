@@ -1,7 +1,7 @@
 // Client für den Engine-Worker: ein Worker, Aufrufe nacheinander; eine neue Vorschau verdrängt die wartende alte.
 import type { ComputeResult } from '../types';
 
-type Name = 'generateOnParcel' | 'regenerateBuilding' | 'adoptFloorplan';
+type Name = 'generateOnParcel' | 'regenerateBuilding' | 'adoptFloorplan' | 'planDeferredGarage';
 let worker: Worker | null = null;
 let failed = false;
 let seq = 0;

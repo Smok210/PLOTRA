@@ -1,0 +1,195 @@
+<?xml version="1.0" encoding="utf-8"?><wfs:FeatureCollection xmlns="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" numberMatched="unknown" numberReturned="5" timeStamp="2026-11-28T17:43:27.836+01:00" xsi:schemaLocation="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0 https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest/extref_fe8f6a62-5faf-4577-9509-aac6f24eb328/schema/AAA-vereinfacht/2.0/schema/ALKIS-vereinfacht.xsd http://www.opengis.net/wfs/2.0 https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest/extref_fe8f6a62-5faf-4577-9509-aac6f24eb328/schema/ogc/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest/extref_fe8f6a62-5faf-4577-9509-aac6f24eb328/schema/NAS/6.0.1/schema/gml/3.2.1/gml.xsd http://www.isotc211.org/2005/gco https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest/extref_fe8f6a62-5faf-4577-9509-aac6f24eb328/schema/NAS/6.0.1/schema/iso/19139/20070417/gco/gco.xsd http://www.isotc211.org/2005/gmd https://www.geodatenportal.sachsen-anhalt.de/wss/service/ST_LVermGeo_ALKIS_WFS_OpenData/guest/extref_fe8f6a62-5faf-4577-9509-aac6f24eb328/schema/NAS/6.0.1/schema/iso/19139/20070417/gmd/gmd.xsd">
+<wfs:boundedBy>
+<gml:Envelope srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+<gml:lowerCorner>52.1290061001563 11.6323501949907</gml:lowerCorner>
+<gml:upperCorner>52.1323179714389 11.6357040780743</gml:upperCorner>
+</gml:Envelope>
+</wfs:boundedBy>
+<wfs:member>
+<Flurstueck gml:id="DESTLIKA0003Ml5HFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESTLIKA0003Ml5HFL</gml:identifier>
+<idflurst>DESTLIKA0003Ml5H</idflurst>
+<flstkennz>15093814503062______</flstkennz>
+<land>Sachsen-Anhalt</land>
+<landschl>15</landschl>
+<gemarkung>Magdeburg</gemarkung>
+<gemaschl>150938</gemaschl>
+<flur>145</flur>
+<flurschl>150938145</flurschl>
+<flstnrzae>3062</flstnrzae>
+<kreis>Magdeburg</kreis>
+<kreisschl>15003</kreisschl>
+<gemeinde>Magdeburg, Landeshauptstadt</gemeinde>
+<gmdschl>15003000</gmdschl>
+<oid>DESTLIKA0003Ml5HFL</oid>
+<aktualit>2020-06-25Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.49612172.geometrie.Geom_0" srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.49612172.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.1290611027083 11.6342977795447 52.1290102978287 11.634678881756 52.1290061001563 11.6347483787741 52.1291146190525 11.6348320835703 52.1291814243754 11.6345860961196 52.1292001743997 11.6344738834514 52.1292498557082 11.6345018905005 52.1292594001723 11.6344321679776 52.1292735757517 11.6343540097198 52.1292292339608 11.6343369703922 52.1290611027083 11.6342977795447</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>613.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Breiter Weg 180; Himmelreichstraße 2</lagebeztxt>
+<tntxt>Fläche gemischter Nutzung(funktion:Gebäude- und Freifläche Mischnutzung mit Wohnen);613</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DESTLIKA0003Ml6CFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESTLIKA0003Ml6CFL</gml:identifier>
+<idflurst>DESTLIKA0003Ml6C</idflurst>
+<flstkennz>15093814503017______</flstkennz>
+<land>Sachsen-Anhalt</land>
+<landschl>15</landschl>
+<gemarkung>Magdeburg</gemarkung>
+<gemaschl>150938</gemaschl>
+<flur>145</flur>
+<flurschl>150938145</flurschl>
+<flstnrzae>3017</flstnrzae>
+<kreis>Magdeburg</kreis>
+<kreisschl>15003</kreisschl>
+<gemeinde>Magdeburg, Landeshauptstadt</gemeinde>
+<gmdschl>15003000</gmdschl>
+<oid>DESTLIKA0003Ml6CFL</oid>
+<aktualit>2014-06-14Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.49612202.geometrie.Geom_0" srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.49612202.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.1303099021061 11.6350435939063 52.1303088003731 11.6350526472443 52.1302969273503 11.6350446983979 52.1302914679293 11.6350785115593 52.130290550323 11.6350841563726 52.1302374429826 11.6350674021295 52.1301991517858 11.6353653605711 52.1301963659554 11.6353644654571 52.1301686458809 11.6356179672797 52.1301676774929 11.6356254794991 52.1302960588299 11.6357040780743 52.1303351162676 11.6352866318503 52.1303317850065 11.6352843893852 52.1303378429361 11.6352053118912 52.1303657960415 11.6350583937985 52.1303099021061 11.6350435939063</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>590.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Breiter Weg 172, 173; Ernst-Reuter-Allee 19; Ulrichplatz 1, 2</lagebeztxt>
+<tntxt>Industrie- und Gewerbefläche(funktion:Handel und Dienstleistung);590</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DESTLIKA0003Ml7LFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESTLIKA0003Ml7LFL</gml:identifier>
+<idflurst>DESTLIKA0003Ml7L</idflurst>
+<flstkennz>150938145030100001__</flstkennz>
+<land>Sachsen-Anhalt</land>
+<landschl>15</landschl>
+<gemarkung>Magdeburg</gemarkung>
+<gemaschl>150938</gemaschl>
+<flur>145</flur>
+<flurschl>150938145</flurschl>
+<flstnrzae>3010</flstnrzae>
+<flstnrnen>1</flstnrnen>
+<kreis>Magdeburg</kreis>
+<kreisschl>15003</kreisschl>
+<gemeinde>Magdeburg, Landeshauptstadt</gemeinde>
+<gmdschl>15003000</gmdschl>
+<oid>DESTLIKA0003Ml7LFL</oid>
+<aktualit>2014-06-14Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.49612265.geometrie.Geom_0" srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.49612265.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.1303106982903 11.6344717696228 52.1303050731761 11.6344944965934 52.1303055306636 11.6346124195143 52.1304084561828 11.6346301409973 52.1304184373033 11.6345903695223 52.1303106982903 11.6344717696228</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>80.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Breiter Weg 172, 173; Ernst-Reuter-Allee 19; Ulrichplatz 1, 2</lagebeztxt>
+<tntxt>Industrie- und Gewerbefläche(funktion:Handel und Dienstleistung);80</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DESTLIKA0003Ml7pFL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESTLIKA0003Ml7pFL</gml:identifier>
+<idflurst>DESTLIKA0003Ml7p</idflurst>
+<flstkennz>150938145011300011__</flstkennz>
+<land>Sachsen-Anhalt</land>
+<landschl>15</landschl>
+<gemarkung>Magdeburg</gemarkung>
+<gemaschl>150938</gemaschl>
+<flur>145</flur>
+<flurschl>150938145</flurschl>
+<flstnrzae>1130</flstnrzae>
+<flstnrnen>11</flstnrnen>
+<kreis>Magdeburg</kreis>
+<kreisschl>15003</kreisschl>
+<gemeinde>Magdeburg, Landeshauptstadt</gemeinde>
+<gmdschl>15003000</gmdschl>
+<oid>DESTLIKA0003Ml7pFL</oid>
+<aktualit>2021-01-19Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.49612291.geometrie.Geom_0" srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.49612291.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.1315257770189 11.6323501949907 52.1315158699874 11.6324100361823 52.1315067440595 11.6324059177369 52.1314746033298 11.6325995462407 52.1314836709457 11.6326034566991 52.131473617805 11.6326633914554 52.1315210666781 11.6326842666099 52.1315040320284 11.6328803935024 52.1314842156419 11.6328797944982 52.131477957827 11.63325850538 52.1314684301978 11.6332582793919 52.1314652575137 11.6334437377737 52.131474953177 11.6334440906207 52.1314714114669 11.633629147307 52.1314684659425 11.6336289588955 52.1314672862116 11.6336934209984 52.131468225806 11.633693228016 52.1314701757159 11.6336932992321 52.1314658526853 11.6339430753059 52.1314628353118 11.6339428826339 52.1314618302933 11.6340071650634 52.13146470625 11.6340072471023 52.1314615622675 11.6341925756183 52.1314518097854 11.6341923507738 52.1314486134297 11.6343779976283 52.1314585213752 11.6343785093389 52.1314519235252 11.6347581350746 52.1316493808417 11.6347675697334 52.131649570349 11.6347566794562 52.1318783850214 11.6347645749388 52.132069949581 11.6348155438185 52.132092504408 11.6345918732616 52.1321012177315 11.6345054234211 52.1320895791321 11.6345026759662 52.1321010484268 11.6343878780982 52.1321090999037 11.6343897708141 52.1321163942233 11.6343165060984 52.1321083700149 11.6343146003915 52.1321317724105 11.6340803262786 52.1321396872172 11.634082298555 52.1321468799667 11.6340099483924 52.1321390004312 11.6340080074369 52.132150273839 11.6338951121198 52.1321588823372 11.6338974321811 52.132172987005 11.6337681030466 52.1321783233715 11.6337695577839 52.1321855662793 11.6337042102887 52.1321801343796 11.633702603788 52.1321938770793 11.6335765850322 52.1321834375274 11.6335737039754 52.1322001057852 11.6334556028881 52.1322078516438 11.6334590994956 52.1322172615667 11.6333917462089 52.1322094881371 11.6333890809495 52.1322331059636 11.6332215580127 52.1322406960082 11.6332239786107 52.1322504592417 11.6331540887242 52.1322430763878 11.6331508473963 52.1322592123452 11.6330364264099 52.1322727880882 11.6330418305059 52.1323179714389 11.6327249293816 52.1319051134788 11.6325418911366 52.1319035996266 11.6325512858796 52.1317928526612 11.6325000227453 52.1317974673438 11.6324754085282 52.1317136691544 11.632436782697 52.1317103058335 11.6324540909914 52.1316097788619 11.6324078881099 52.1316134921188 11.6323906151022 52.1315257770189 11.6323501949907</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>12262.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Ernst-Reuter-Allee 16, 18, 20, 22, 24, 26; Große Münzstraße 1, 3, 5, 7, 9; Kleine Münzstraße 1, 2; Otto-von-Guericke-Straße 104, 105, 106</lagebeztxt>
+<tntxt>Fläche gemischter Nutzung(funktion:Gebäude- und Freifläche Mischnutzung mit Wohnen);12262</tntxt>
+</Flurstueck>
+</wfs:member>
+<wfs:member>
+<Flurstueck gml:id="DESTLIKA0003Ml84FL">
+<gml:identifier codeSpace="urn:adv:oid:">urn:adv:oid:DESTLIKA0003Ml84FL</gml:identifier>
+<idflurst>DESTLIKA0003Ml84</idflurst>
+<flstkennz>15093814510232______</flstkennz>
+<land>Sachsen-Anhalt</land>
+<landschl>15</landschl>
+<gemarkung>Magdeburg</gemarkung>
+<gemaschl>150938</gemaschl>
+<flur>145</flur>
+<flurschl>150938145</flurschl>
+<flstnrzae>10232</flstnrzae>
+<kreis>Magdeburg</kreis>
+<kreisschl>15003</kreisschl>
+<gemeinde>Magdeburg, Landeshauptstadt</gemeinde>
+<gmdschl>15003000</gmdschl>
+<oid>DESTLIKA0003Ml84FL</oid>
+<aktualit>2023-05-09Z</aktualit>
+<geometrie>
+<gml:MultiSurface gml:id="flurstueck.id.49612304.geometrie.Geom_0" srsDimension="2" srsName="urn:ogc:def:crs:EPSG::4258">
+<gml:surfaceMember>
+<gml:Polygon gml:id="flurstueck.id.49612304.geometrie.Geom_1">
+<gml:exterior>
+<gml:LinearRing>
+<gml:posList>52.1306149854432 11.6343886370772 52.1305949929781 11.6347652145973 52.1306251581864 11.6347735563709 52.1306230917799 11.6347923726952 52.1307023728766 11.6348145880426 52.1307055847327 11.6347344796787 52.1306503605852 11.6346768453677 52.1306279545761 11.6345414642067 52.1307147185486 11.6345029072732 52.1306149854432 11.6343886370772</gml:posList>
+</gml:LinearRing>
+</gml:exterior>
+</gml:Polygon>
+</gml:surfaceMember>
+</gml:MultiSurface>
+</geometrie>
+<flaeche>187.0</flaeche>
+<abwrecht>Kein abweichender Rechtszustand</abwrecht>
+<lagebeztxt>Ulrichplatz</lagebeztxt>
+<tntxt>Platz(funktion:null);187</tntxt>
+</Flurstueck>
+</wfs:member>
+</wfs:FeatureCollection>

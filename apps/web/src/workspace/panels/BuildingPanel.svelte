@@ -1,39 +1,55 @@
 <script lang="ts">
+  import { rectDims, resizeRect } from '../../lib/workspace/rectFootprint';
   // Detailliertes/einfaches Gebäude: Abschnitt, Geschosse (1–20), Geschosshöhe (2–6, 0.1), Ausrichtung, Dach,
   // Generative settings (Breite, Wohnungsmix) → /compute/regenerate-building.
   // Hausabschnitt: Auswahl gemeinsam mit dem Viewport (sectionFocus – zweiter Klick auf das Gebäude wählt den Abschnitt
   // unter dem Mauszeiger). Teilungsvarianten (Typengrundrisse) erst, wenn ein Abschnitt gewählt ist (vgl. Hektar/Forma).
   import NumberStepper from '../../components/ui/NumberStepper.svelte';
+  import Callout from '../../components/ui/Callout.svelte';
+  import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Button from '../../components/ui/Button.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import UnitDistributionTable from './UnitDistributionTable.svelte';
+  import StackCard from './StackCard.svelte';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
+  import Disclosure from '../../components/ui/Disclosure.svelte';
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
   import PlanThumb from '../PlanThumb.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
+  import { highRiseBlocks, HIGH_RISE_LIMIT } from '../../lib/workspace/highRise';
+  import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
+  import { highRiseLawOf, highRiseTier, tierHint } from '../../lib/workspace/highRiseLaw';
   import { divisionShapes, variantKey } from '../../lib/workspace/divisionPreview';
   import { commonFrame, orient, shapeBounds, mainAxisAngle, type ThumbShape } from '../../lib/workspace/planThumbs';
   import { blockPolygon, polylineToPolygon } from '../../lib/util/geo';
   import { getWorkspace } from '../../lib/workspace/context';
   import { basicFloors } from '../../lib/workspace/factory';
+  import { DEFAULT_INPUTS, groundFloorHeightOnUseChange } from '@plotra/engine';
+  import { FIRST_FLOOR_HEIGHT } from '../../lib/scene/drawTool';
   import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
   import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import { clampStep, deepClone, formatNumber } from '../../lib/util/math';
   import { tooltip } from '../../lib/actions/tooltip';
+  import { notify } from '../../lib/stores/ui';
   import Toggle from '../../components/ui/Toggle.svelte';
-  import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
-  import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
+  import type { Alignment, BuildingDetail, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
+  import { buildingDetailOf } from '../../lib/types';
+  import { ROOF_DEFAULTS, defaultRoof, roofFlippable } from '../../lib/scene/roofs';
+  import { roofOptions } from '../../lib/scene/roofOptions';
+  import { ATTIC_MIN_CLEAR, atticOn, atticWinOf, buildingAttic } from '../../lib/scene/attic';
   import { t } from '../../lib/i18n/index.svelte';
+  import { pinwheelFan } from '../../lib/workspace/floorPlan';
 
   let { building }: { building: BuildingObject } = $props();
   const ws = getWorkspace();
 
-  let genOpen = $state(true);
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
+  /** Darstellung (Nutzer 01.12.2026); Gebäude ohne Angabe (generiert, ältere Projekte) folgen dem Fassadenschalter = „detailliert“ */
+  const detail = $derived<BuildingDetail>(buildingDetailOf(building) ?? 'detailliert');
   const blocks = $derived(det?.blocks ?? []);
   /** angewählter Hausabschnitt (null = alle Abschnitte); bei nur einem Abschnitt ist das Gebäude der Abschnitt */
   const section = $derived(sectionFocus.of(building.id, blocks.length));
@@ -43,14 +59,43 @@
   const sel = $derived(section !== null ? blocks[section] : blocks[0]);
 
   const floors = $derived(sel ? sel.numberOfFloors : buildingFloors(building));
+  /** gewählter Abschnitt (ohne Auswahl: der höchste) über der Hochhausgrenze – geplant mit Hochhauskern (Dok. 78 G3) */
+  const highRise = $derived(highRiseBlocks(building).filter((h) => section === null || h.blockIndex === section).sort((a, b) => b.level - a.level)[0] ?? null);
+  /** was die Höhenstufe verlangt (Dok. 77, Stufe 1): Richtlinie des Landes, sonst die Muster-Richtlinie */
+  const highRiseNeeds = $derived.by(() => {
+    if (!highRise) return '';
+    const ov = detailedPlans.overrides.state;
+    const law = highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null));
+    const tier = highRiseTier(highRise.level, law);
+    if (!tier) return '';
+    const h = tierHint(tier, law);
+    return t(h.text, h.params);
+  });
+  /** Weg C (Dok. 81 Phase G): das Land kennt zwei Treppenräume bis 30 m und der Abschnitt liegt darunter */
+  const highRiseWegC = $derived.by(() => {
+    if (!highRise) return false;
+    const ov = detailedPlans.overrides.state;
+    const law = highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null));
+    return highRiseTier(highRise.level, law) === 'twoStairs';
+  });
   const floorHeight = $derived(
     sel ? sel.floorHeight : building.detailing.type === 'basic' ? (building.detailing.floors[1]?.height ?? building.detailing.floors[0]?.height ?? 3) : 3
   );
   const alignment = $derived<Alignment>(det ? det.facadeAlignment : building.footprint.type === 'polyline' ? building.footprint.alignment : 'center');
   const roof = $derived<Roof>(sel?.roof ?? (building.detailing as any).roof ?? { type: 'flat' });
   const roofType = $derived(roof.type);
+  /** Dachgeschoss (attic.ts) des gewählten Abschnitts bzw. des ganzen Gebäudes */
+  const attic = $derived.by(() => {
+    if (!atticOn(roof)) return null;
+    const a = buildingAttic(building);
+    if (!a) return null;
+    const secs = a.sections.filter((x) => section === null || x.blockIndex === null || x.blockIndex === section);
+    return { gross: secs.reduce((s, x) => s + x.areas.gross, 0), living: secs.reduce((s, x) => s + x.areas.living, 0), maxClear: Math.max(0, ...secs.map((x) => x.areas.maxClear)), approximate: a.approximate };
+  });
   const polylineFootprint = $derived(building.footprint.type === 'polyline');
   const width = $derived(building.footprint.type === 'polyline' ? building.footprint.width : 0);
+  // rechteckige Flächen-Baukörper (Nutzer 27.11.2026): Tiefe (kurze Seite) und Länge einstellbar, mittig um die Achse
+  const rect = $derived(building.footprint.type === 'polygon' ? rectDims(building.footprint.polygon) : null);
   const target = $derived<UnitDistributionEntry[]>(building.targets?.targetUnitDistribution?.targetDistribution ?? DEFAULT_UNIT_DISTRIBUTION);
   const totals = $derived(buildingTotals(building));
   const current = $derived(det?.meshDatas?.length ? totals.unitsByType : null);
@@ -58,6 +103,9 @@
   const busy = $derived(ws.computing === 'building');
 
   function spanOf(typologyId: string) {
+    // Erschließungsvariante des Büros (KX-LG7-…): Wohnungen je Abschnitt aus der Kennung
+    const k = typologyId.match(/^KX-[A-Z]+(\d+)-/);
+    if (k) return `${k[1]}-span`;
     const m = typologyId.match(/^[A-Z]+(\d)/);
     return m ? `${m[1]}-span` : typologyId === 'Generic_straight' ? 'generic' : typologyId;
   }
@@ -221,10 +269,13 @@
     // keep pitch/orientation when switching between pitched types
     const base = defaultRoof(t);
     const prev = roof as any;
-    if (t !== 'flat' && prev.type !== 'flat' && 'angle' in base && t !== 'monopitch' && prev.type !== 'monopitch') (base as any).angle = prev.angle;
+    // Dachgeschoss bleibt beim Wechsel zwischen geneigten Formen erhalten
+    if (base.type !== 'flat' && prev.type !== 'flat' && prev.attic) Object.assign(base, { attic: true, ...(prev.atticWin ? { atticWin: prev.atticWin } : {}) });
+    // Neigung nur zwischen Formen mit gleicher Standardneigung übernehmen (Sattel ↔ Krüppelwalm, nicht Sattel → Schmetterling)
+    if (t !== 'flat' && prev.type !== 'flat' && 'angle' in base && (defaultRoof(prev.type) as any).angle === base.angle) (base as any).angle = prev.angle;
     applyRoof(base);
   }
-  function setRoofField(field: 'angle' | 'capHeight' | 'rotated' | 'flipped', v: number | boolean) {
+  function setRoofField(field: 'angle' | 'capHeight' | 'rotated' | 'flipped' | 'attic' | 'atticWin', v: number | boolean | string) {
     if (roof.type === 'flat') return;
     applyRoof({ ...roof, [field]: v } as Roof);
   }
@@ -245,6 +296,23 @@
       });
   }
 
+  function setRect(next: { length?: number; depth?: number }) {
+    if (building.footprint.type !== 'polygon') return;
+    const poly = resizeRect(building.footprint.polygon, next);
+    if (!poly) return;
+    const fan = building.detailing.type === 'basic' && !!(building.detailing as { fan?: unknown }).fan;
+    // geteilte Baukörper (Wohnungen, Fächerteilung um den Kern) neu teilen; einfache Volumen nur umformen wie beim Ziehen einer Ecke
+    if (det || fan)
+      void regenerate((b) => {
+        (b.footprint as { polygon: typeof poly }).polygon = poly;
+      }, 'width', { editedFootprint: { type: 'polygon', polygon: poly } });
+    else
+      ws.update(building.id, (o) => {
+        (o as BuildingObject).footprint = { ...(o as BuildingObject).footprint, polygon: poly } as BuildingObject['footprint'];
+        return o;
+      });
+  }
+
   // Tiefe je Seite (Tiefe je Schenkel, z. B. Blockrand mit 12 m tiefem Nord- und 14 m tiefem Südschenkel) und Erschließung je Seite
   type SideInfo = { depth: number; length: number; dir: string; lg: boolean | null };
   const sides = $derived.by<SideInfo[]>(() => {
@@ -254,7 +322,7 @@
     const n = pts.length - 1;
     const c = pts.slice(0, n).reduce((a, p) => ({ x: a.x + p.x / n, y: a.y + p.y / n }), { x: 0, y: 0 });
     const rot = ((building.transformation?.rotation ?? 0) * Math.PI) / 180;
-    const compass = [t('N'), t('E'), t('S'), t('W')];
+    const compass = [t('North'), t('East'), t('South'), t('West')];
     return Array.from({ length: n }, (_, i) => {
       const a = pts[i];
       const b = pts[i + 1];
@@ -307,6 +375,68 @@
     }, 'width');
   }
 
+  // Erschließung für das ganze Gebäude (Dok. 63, nach Hektars „Sectional | Corridor | Gallery“): schreibt den Schalter aller Seiten;
+  // Laubengang trägt die Engine nur bei 9,5–12 m Tiefe – die Tiefe wird dafür wie bei Hektar in den Bereich gezogen
+  type Access = 'auto' | 'sp' | 'lg' | 'mg';
+  /** Mittelgang (Dok. 63): Giebelspänner je Abschnitt, nur gerade Gebäude (zwei Punkte), Tiefe 15–18,5 m (Engine MG_W) */
+  const MG_W: [number, number] = [15, 18.5];
+  const straightLine = $derived(building.footprint.type === 'polyline' && building.footprint.points.length === 2);
+  const lineSides = $derived(building.footprint.type === 'polyline' ? Math.max(1, building.footprint.points.length - 1) : 0);
+  const buildingAccess = $derived.by<Access | 'mixed'>(() => {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline') return 'auto';
+    if (fp.mittelgang?.some((x) => x === true) && straightLine) return 'mg';
+    const lg = Array.from({ length: lineSides }, (_, i) => fp.laubengang?.[i] ?? null);
+    const depthOf = (i: number) => (fp.widths?.[i] && fp.widths[i] > 0 ? fp.widths[i] : fp.width);
+    const v = lg.map((x, i): Access => (x === null || (x && !lgPossible(depthOf(i))) ? 'auto' : x ? 'lg' : 'sp'));
+    return v.every((x) => x === v[0]) ? v[0] : 'mixed';
+  });
+  function setBuildingAccess(v: Access) {
+    if (building.footprint.type !== 'polyline' || locked || busy || v === buildingAccess) return;
+    if (v === 'mg' && !straightLine) {
+      notify.info(t('A central corridor is available for straight buildings (two points) for now.'), t('Mittelgang'));
+      return;
+    }
+    const fit = (w: number) => (v === 'lg' ? Math.min(12, Math.max(9.5, w)) : v === 'mg' ? Math.min(MG_W[1], Math.max(MG_W[0], w)) : w);
+    const changedDepth =
+      (v === 'lg' && (!lgPossible(width) || (building.footprint.widths ?? []).some((w) => w > 0 && !lgPossible(w)))) || (v === 'mg' && fit(width) !== width);
+    if (changedDepth && v === 'lg') notify.info(t('Gallery access needs a depth of 9.5–12 m; the depth was adjusted.'), t('Laubengang'));
+    if (changedDepth && v === 'mg') notify.info(t('A central corridor needs a depth of 15–18.5 m; the depth was adjusted.'), t('Mittelgang'));
+    void regenerate(
+      (b) => {
+        const fp = b.footprint as any;
+        fp.width = fit(fp.width);
+        if (fp.widths?.length) fp.widths = fp.widths.map((w: number) => (w > 0 ? fit(w) : w));
+        if (v === 'auto' || v === 'mg') delete fp.laubengang;
+        else fp.laubengang = Array.from({ length: lineSides }, () => v === 'lg');
+        if (v === 'mg') fp.mittelgang = Array.from({ length: lineSides }, () => true);
+        else delete fp.mittelgang;
+        delete (b.properties as Record<string, unknown>).plainVolume;
+      },
+      // 'width' schneidet die Abschnitte neu zu (wie setSideAccess); Tiefen je Seite bleiben dabei erhalten
+      'width',
+      { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } }
+    );
+  }
+
+  // Länge eines geraden Liniengebäudes (zwei Punkte): der Endpunkt wandert in Achsrichtung, danach wird neu geteilt (Dok. 63)
+  const lineLength = $derived.by(() => {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline' || fp.points.length !== 2) return null;
+    return Math.hypot(fp.points[1].x - fp.points[0].x, fp.points[1].y - fp.points[0].y);
+  });
+  function setLength(L: number) {
+    const fp = building.footprint;
+    if (fp.type !== 'polyline' || fp.points.length !== 2 || lineLength === null || lineLength < 1e-6) return;
+    L = clampStep(L, 5, 300, 0.1);
+    if (Math.abs(L - lineLength) < 0.05) return;
+    const [a, b0] = fp.points;
+    const d = { x: (b0.x - a.x) / lineLength, y: (b0.y - a.y) / lineLength };
+    const pts = [{ ...a }, { x: a.x + d.x * L, y: a.y + d.y * L }];
+    const edited = { ...$state.snapshot(fp), points: pts };
+    void ws.resizeLine(deepClone($state.snapshot(building) as BuildingObject), edited as BuildingObject['footprint']);
+  }
+
   function resetSideDepths() {
     setWidth(width);
   }
@@ -318,8 +448,91 @@
     });
   }
 
+  /** Plastische Fassade (Dok. 68 §5.4): detaillierte Gebäude werden neu geteilt, einfache merken sich den Wert für die Typengrundrisse */
+  const plasticity = $derived(((building.properties as { plasticity?: string }).plasticity ?? 'off') as 'off' | 'light' | 'strong');
+  function setPlasticity(v: 'off' | 'light' | 'strong') {
+    if (locked || busy || v === plasticity) return;
+    const apply = (b: BuildingObject) => {
+      const p = b.properties as Record<string, unknown>;
+      if (v === 'off') delete p.plasticity;
+      else p.plasticity = v;
+    };
+    if (det) void regenerate(apply, 'plasticity');
+    else
+      ws.update(building.id, (o) => {
+        apply(o as BuildingObject);
+        return o;
+      });
+  }
+
+  /**
+   * Nutzung im Erdgeschoss (Nutzer 01.12.2026, „nicht alle Gebäude sollen Gewerbe im EG haben“): detaillierte Gebäude je Abschnitt
+   * (floorFunctionIds[0], ohne Angabe Gewerbe wie in der Engine) – gewählter Abschnitt oder alle –, einfache im ersten Geschoss
+   */
+  const groundUse = $derived.by((): 'commercial' | 'apartments' | 'mixed' => {
+    if (det) {
+      const own = (section !== null ? [blocks[section]] : blocks).filter(Boolean);
+      const uses = new Set(own.map((bl) => bl!.floorFunctionIds?.[0] ?? 'commercial'));
+      return uses.size > 1 ? 'mixed' : uses.has('apartments') ? 'apartments' : 'commercial';
+    }
+    const fl = building.detailing.type === 'basic' ? building.detailing.floors?.[0] : undefined;
+    return fl?.functionId === 'commercial' ? 'commercial' : 'apartments';
+  });
+  function setGroundUse(v: 'commercial' | 'apartments') {
+    if (locked || busy || v === groundUse) return;
+    if (det) {
+      void regenerate((b) => {
+        const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds?: string[]; firstFloorHeight: number; floorHeight: number }[] };
+        d.blocks.forEach((bl, i) => {
+          if (section !== null && section !== i) return;
+          const n = Math.max(1, bl.numberOfFloors);
+          const ids = Array.from({ length: n }, (_, k) => bl.floorFunctionIds?.[k] ?? (k === 0 ? 'commercial' : 'apartments'));
+          ids[0] = v;
+          bl.floorFunctionIds = ids;
+        });
+        // EG-Höhe geht mit (Nutzer 01.12.2026: Wohnen im EG so hoch wie die Obergeschosse) – nur wenn danach alle Abschnitte
+        // dieselbe EG-Nutzung haben (Geschosse aneinanderstoßender Abschnitte bleiben auf einer Höhe) und nur voreingestellte Höhen
+        if (d.blocks.every((bl) => (bl.floorFunctionIds?.[0] ?? 'commercial') === v))
+          d.blocks.forEach((bl) => {
+            bl.firstFloorHeight = groundFloorHeightOnUseChange({ current: bl.firstFloorHeight, floorHeight: bl.floorHeight, to: v, commercialHeight: DEFAULT_INPUTS.firstFloorHeight });
+          });
+      }, 'floors');
+      return;
+    }
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing;
+      if (d.type === 'basic' && d.floors?.length) {
+        const fh = d.floors[1]?.height ?? 3;
+        const height = groundFloorHeightOnUseChange({ current: d.floors[0]!.height, floorHeight: fh, to: v, commercialHeight: FIRST_FLOOR_HEIGHT });
+        d.floors[0] = { ...d.floors[0]!, functionId: v, height };
+      }
+      return o;
+    });
+  }
+
+  /** ganzer Verbund gewählt bzw. Umriss des Verbunds in Bearbeitung (Dok. 69) */
+  const wholeComplex = $derived(ws.selectedComplex.some((p) => p.id === building.id));
+  const outlineEditing = $derived(ws.outlineEdit?.id === building.id);
+  /** Verbund (Dok. 69): Teile eines zerlegten Polygons tragen dieselbe complexId */
+  const complexParts = $derived.by(() => {
+    const cid = (building.properties as { complexId?: string }).complexId;
+    return cid ? ws.objects.filter((o) => o.type === 'building' && (o.properties as { complexId?: string }).complexId === cid).length : 0;
+  });
+
+  /** Vieleck-Punkthaus (Dok. 68 §5.3): Fächerteilung des einfachen Gebäudes */
+  const fanUnits = $derived(building.detailing.type === 'basic' ? (building.detailing.fan?.units.length ?? 0) : 0);
+  /** Windmühle (Dok. 69 §13): Grundrisse planbar */
+  const pinwheel = $derived(!!pinwheelFan(building));
+  function removeFan() {
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing as Record<string, unknown>;
+      delete d.fan;
+      return o;
+    });
+  }
+
   function generateTypePlans() {
-    void regenerate(() => undefined, 'unit_mix', { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } });
+    void regenerate((b) => delete (b.properties as Record<string, unknown>).plainVolume, 'unit_mix', { targetUnitDistribution: { targetDistribution: $state.snapshot(target) } });
   }
 
   function removeTypePlans() {
@@ -329,12 +542,37 @@
     ws.update(building.id, (o) => {
       const b = o as BuildingObject;
       b.detailing = { type: 'basic', floors: basicFloors(n).map((f, i) => (i === 0 ? f : { ...f, height: fh })), niaToGfaRatio: 0.8 };
+      // bleibt ein Volumen: Längenänderungen teilen es nicht wieder automatisch (Dok. 63)
+      b.properties = { ...b.properties, plainVolume: true } as typeof b.properties;
       return b;
     });
+    notify.info(t('Undo with Ctrl/⌘ + Z.'), t('Division removed'));
   }
+  // angezeigte Bezeichnung der Symbolwahlen (Zeiger/Fokus, sonst gewählt) – kommt aus PictoPicker
+  let alignName = $state<string | undefined>();
+  let roofName = $state<string | undefined>();
 </script>
 
 <div class="building-panel" aria-busy={busy}>
+  {#if building.footprint.type === 'polyline'}
+    <!-- Erschließung als Bildsymbole (Dok. 74 Stufe 3); „je Seite“ in der Gruppe „Maße“ -->
+    <div class="field access">
+      <div class="pick-head"><span class="lbl" use:tooltip={{ text: t('Access'), description: t('How the units are reached: automatic by depth, stair cores (Spänner), a gallery (Laubengang, 9.5–12 m depth) or, for straight buildings, a central corridor (Mittelgang, 15–18.5 m depth). The building is divided again.') }}>{t('Access')}</span>{#if buildingAccess === 'mixed'}<span class="pick-val">{t('Set per side')}</span>{/if}</div>
+      <PictoPicker
+        label={t('Access')}
+        columns={straightLine ? 4 : 3}
+        value={buildingAccess === 'mixed' ? undefined : (buildingAccess as string)}
+        options={[
+          { value: 'auto', icon: 'access-auto', label: t('Automatic') },
+          { value: 'sp', icon: 'access-core', label: t('Stair access') },
+          { value: 'lg', icon: 'access-gallery', label: t('Laubengang') },
+          ...(straightLine ? [{ value: 'mg', icon: 'access-corridor', label: t('Mittelgang') }] : [])
+        ]}
+        disabled={locked || busy}
+        onchange={(v) => setBuildingAccess(v as Access)}
+      />
+    </div>
+  {/if}
   <Select
     ariaLabel={t('Select building section')}
     placeholder={t('Select building section')}
@@ -352,7 +590,7 @@
 
   {#if targetIndex !== null && variants.length > 1}
     <div class="field">
-      <span class="lbl ic"><Icon name="layout" size={16} />{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
+      <span class="lbl ic">{t('Division variants')}<span class="muted">· {t('Section {n}', { n: targetIndex + 1 })}</span></span>
       <div class="variants" role="radiogroup" aria-label={t('Division variants')}>
         {#each variants as v (v.typologyId + '/' + v.variantId)}
           {@const sh = oriented.get(variantKey(v))}
@@ -372,8 +610,7 @@
               <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
             {/if}
             <span class="mix">{mixLabel(v)}</span>
-            <span class="area">{formatNumber(v.nia, -1)} m²</span>
-            {#if v.current}<span class="cur-badge"><Icon name="check" size={12} />{t('Current')}</span>{/if}
+            <span class="area"><span class="wert">{formatNumber(v.nia, -1)} m²</span>{#if v.current} · {t('Current')}{/if}</span>
           </button>
         {/each}
       </div>
@@ -381,42 +618,183 @@
   {/if}
 
   <div class="row-field">
-    <span class="lbl ic"><Glyph kind="floors" value={floors} size={20} />{t('Floors')}</span>
+    <span class="lbl">{t('Floors')}</span>
     <NumberStepper value={floors} min={1} max={20} label={t('Floors')} size="sm" disabled={locked || busy} onchange={setFloors} />
   </div>
+  {#if highRise}
+    <Callout level="info">{t('High-rise: top floor level {h} m above ground (limit {limit} m). PLOTRA plans it with a high-rise core: without sprinkler at a gallery access and in central corridor sections up to about 28 m (safety stairwell and fire-fighting lift at an open gallery), otherwise with sprinkler (safety stairwell with lobby); with up to {n} storeys the section stays below the limit.', { h: formatNumber(highRise.level, 1), limit: HIGH_RISE_LIMIT, n: highRise.maxFloors })}{#if highRiseWegC}{' '}{t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).')}{/if}{#if highRiseNeeds}{' '}{highRiseNeeds} {t('The presentation sheet “High-rise” lists the requirements.')}{/if}</Callout>
+  {/if}
 
-  <Slider icon="floor-height" label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
+  {#if lineLength !== null}
+    <div class="row-field">
+      <span class="lbl" use:tooltip={{ text: t('Length'), description: t('Length of the building along its reference line. The end point moves; the building is divided again. You can also drag an end point in the scene.') }}>{t('Length')}</span>
+      <NumberStepper value={Math.round(lineLength * 10) / 10} min={5} max={300} step={1} decimals={1} label={t('Length')} size="sm" disabled={locked || busy} onchange={setLength} />
+    </div>
+  {/if}
 
-  {#if building.footprint.type === 'polyline'}
-    <div class="field">
-      <span class="lbl">{t('Alignment')}</span>
-      <div class="align" role="radiogroup" aria-label={t('Alignment')}>
-        {#each [['left', 'Left', 'align-left'], ['center', 'Center', 'align-center'], ['right', 'Right', 'align-right']] as [v, l, ic] (v)}
-          <button role="radio" aria-checked={alignment === v} class="align-card" class:checked={alignment === v} disabled={locked || busy} onclick={() => setAlignment(v as Alignment)}>
-            <Icon name={ic} size={18} />{t(l)}
-          </button>
-        {/each}
+  <!-- Darstellung (Nutzer 01.12.2026): einfach = weißer Baukörper mit Wohnungsteilung, detailliert = Fassade und Material -->
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Display')}
+        <span use:tooltip={{ text: t('Display'), description: t('Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+      {#if detail === 'detailliert'}<button type="button" class="detail-link" onclick={() => { ws.viewMode = '3d'; ws.facadeEditorOpen = true; }}>{t('Design facade')} …</button>{/if}
+    </div>
+    <SegmentedControl
+      label={t('Display')}
+      stretch
+      value={detail}
+      onchange={(v) => ws.setBuildingDetail(building.id, v as BuildingDetail)}
+      options={[
+        { value: 'einfach', label: t('Simple') },
+        { value: 'detailliert', label: t('Detailed') }
+      ]}
+    />
+  </div>
+
+  <div class="field">
+    <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof shapes the building in the scene and the sun simulation and counts for the setback areas (< 70°: one third of its height). It adds floor area only when the roof storey is used.') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
+    <PictoPicker
+      label={t('Roof')}
+      columns={4}
+      bind:shown={roofName}
+      value={roofType as string}
+      options={roofOptions()}
+      disabled={locked || busy}
+      onchange={(v) => setRoof(v as any)}
+    />
+  </div>
+
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Plasticity')}
+        <span use:tooltip={{ text: t('Plasticity'), description: t('Facade projections and recesses at unit boundaries: light – one unit per section steps 0.9 m forward; strong – additionally one unit steps 1.0 m back for a balcony niche. Applied when the type plans are generated.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+    </div>
+    <SegmentedControl
+      label={t('Plasticity')}
+      stretch
+      value={plasticity}
+      onchange={(v) => setPlasticity(v as 'off' | 'light' | 'strong')}
+      options={[
+        { value: 'off', label: t('Off') },
+        { value: 'light', label: t('Slight') },
+        { value: 'strong', label: t('Strong') }
+      ]}
+    />
+  </div>
+
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Ground floor')}
+        <span use:tooltip={{ text: t('Ground floor'), description: t('Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+      {#if groundUse === 'mixed'}<span class="pick-val">{t('mixed')}</span>{/if}
+    </div>
+    <SegmentedControl
+      label={t('Ground floor')}
+      stretch
+      value={groundUse === 'mixed' ? '' : groundUse}
+      onchange={(v) => setGroundUse(v as 'commercial' | 'apartments')}
+      options={[
+        { value: 'apartments', label: t('Residential') },
+        { value: 'commercial', label: t('Commercial') }
+      ]}
+    />
+  </div>
+
+  {#if outlineEditing}
+    <div class="complex-box">
+      <p class="roof-note">{t('Outline of the building complex: drag the corners, then divide it again into parts.')}</p>
+      <div class="complex-actions">
+        <Button variant="primary" size="small" icon="check" loading={busy} disabled={locked} onclick={() => void ws.finishComplexOutline()}>{t('Divide into parts again')}</Button>
+        <Button variant="ghost" size="small" disabled={busy} onclick={() => ws.cancelComplexOutline()}>{t('Cancel')}</Button>
+      </div>
+    </div>
+  {:else if complexParts > 1}
+    <div class="complex-box">
+      <p class="roof-note">{t('Part of a building complex ({n} parts): joints carry no gable, abutting facades no windows.', { n: complexParts })}</p>
+      <div class="complex-actions">
+        <Button size="small" icon="link" selected={wholeComplex} onclick={() => (wholeComplex ? ws.selectPartOnly() : ws.selectComplex(building.id))}
+          >{wholeComplex ? t('Select this part only') : t('Select whole building complex')}</Button
+        >
+        <Button size="small" icon="pencil" disabled={locked || busy || ws.readOnly} onclick={() => ws.startComplexOutline(building.id)}>{t('Edit outline of the complex')}</Button>
       </div>
     </div>
   {/if}
 
-  <div class="field">
-    <span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof is for visualization only. It shapes the building in the scene and the sun simulation, but adds no floor area and is not counted in the statistics. It counts for the setback areas (< 70°: one third of its height).') }} class="q"><Icon name="info" size={13} /></span></span>
-    <PictoPicker
-      label={t('Roof')}
-      compact
-      value={roofType as string}
-      options={[
-        { value: 'flat', icon: 'roof-flat', label: t('Flat') },
-        { value: 'gable', icon: 'roof-gable', label: t('Gable') },
-        { value: 'truncatedGable', icon: 'roof-truncated', label: t('Truncated gable') },
-        { value: 'monopitch', icon: 'roof-mono', label: t('Pulpet') }
-      ]}
-      disabled={locked || busy}
-      onchange={(v) => setRoof(v as any)}
-    />
-    {#if roof.type !== 'flat'}
-      {#if !polylineFootprint}<p class="roof-note">{t('Roof shapes are drawn for line buildings only.')}</p>{/if}
+  <!-- Gruppen (Dok. 74 Stufe 3): Piktogramm und Kurzfassung im Kopf, standardmäßig zu -->
+  <div class="groups">
+    <Disclosure id="bp-dims" icon="floor-height" title={t('Building dimensions')} summary={`${building.footprint.type === 'polyline' ? formatNumber(width, 1) + ' m · ' : rect ? formatNumber(rect.depth, 1) + ' × ' + formatNumber(rect.length, 1) + ' m · ' : ''}${formatNumber(floorHeight, 1)} m ${t('floor height')}`}>
+      {#if building.footprint.type === 'polyline'}
+        <Slider label={t('Building depth')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
+        {#if det && sides.length >= 2}
+          <div class="field">
+            <div class="row-field">
+              <span class="lbl" use:tooltip={{ text: t('Depth per side'), description: t('Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.') }}>{t('Depth per side')}</span>
+              {#if ownDepths}
+                <IconButton shape="square" size="small" variant="ghost" icon="undo" label={t('Reset depths')} disabled={locked || busy} onclick={resetSideDepths} />
+              {/if}
+            </div>
+            {#each sides as sd, i (i)}
+              <div class="side-row">
+                <span class="side-lbl">{t('Side {n}', { n: i + 1 })} · {sd.dir} · {formatNumber(sd.length, 0)} m</span>
+                <div class="side-ctrl">
+                <NumberStepper size="sm" value={sd.depth} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setSideDepth(i, v)} />
+                {#if lgPossible(sd.depth)}
+                <Select
+                  size="small"
+                  ariaLabel={t('Access')}
+                  value={accessValue(sd)}
+                  disabled={locked || busy}
+                  options={[
+                    { value: 'auto', label: t('Automatic') },
+                    { value: 'lg', label: t('Laubengang') },
+                    { value: 'sp', label: t('Stair access') }
+                  ]}
+                  onchange={(v) => setSideAccess(i, v as 'auto' | 'lg' | 'sp')}
+                />
+                {/if}
+                </div>
+              </div>
+            {/each}
+            {#if sides.some((sd) => !lgPossible(sd.depth))}
+              <!-- statt gesperrter Auswahlfelder einmal der Grund, warum es dort keine Wahl der Erschließung gibt -->
+              <p class="side-note">{t('Gallery access only at 9.5–12 m depth')}</p>
+            {/if}
+          </div>
+        {/if}
+      {:else if rect}
+        <Slider label={t('Building depth')} unit="m" value={rect.depth} min={4} max={40} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setRect({ depth: v })} />
+        <Slider label={t('Length')} unit="m" value={rect.length} min={4} max={120} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setRect({ length: v })} />
+      {/if}
+  <Slider label={t('Floor height')} unit="m" value={floorHeight} min={2} max={6} step={0.1} decimals={1} disabled={locked || busy || building.detailing.type === 'volume'} onchange={setFloorHeight} />
+
+  {#if building.footprint.type === 'polyline'}
+    <div class="field">
+      <!-- Wahl als Segmentschiene, die gewählte (oder angezeigte) Option als Wert rechts in der Kopfzeile -->
+      <div class="pick-head"><span class="lbl">{t('Alignment')}</span><span class="pick-val">{alignName}</span></div>
+      <PictoPicker
+        label={t('Alignment')}
+        compact
+        bind:shown={alignName}
+        value={alignment as string}
+        options={[
+          { value: 'left', icon: 'align-left', label: t('Left') },
+          { value: 'center', icon: 'align-center', label: t('Center') },
+          { value: 'right', icon: 'align-right', label: t('Right') }
+        ]}
+        disabled={locked || busy}
+        onchange={(v) => setAlignment(v as Alignment)}
+      />
+    </div>
+  {/if}
+
+      {#if roof.type !== 'flat'}
+      {#if !polylineFootprint}<p class="roof-note">{t('Free outline: the roof follows every edge with a 50 cm overhang (hip, gable or monopitch; other shapes are approximated).')}</p>{/if}
       {#snippet pitchGlyph()}<Glyph kind="pitch" value={roof.angle} roof={roof.type as any} size={22} />{/snippet}
       <Slider
         label={t('Roof pitch')}
@@ -431,59 +809,51 @@
         onchange={(v) => setRoofField('angle', v)}
       />
       {#if roof.type === 'truncatedGable'}
-        <Slider icon="cap-height" label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
+        <Slider label={t('Cap height')} unit="m" value={roof.capHeight} min={ROOF_DEFAULTS.minCap} max={ROOF_DEFAULTS.maxCap} step={0.1} decimals={1} disabled={locked} onchange={(v) => setRoofField('capHeight', v)} />
       {/if}
-      {#if roof.type === 'monopitch'}
+      {#if roofFlippable(roof.type)}
         <span use:tooltip={{ text: t('Flip slope'), description: t('Let the roof rise towards the other facade instead.') }}>
-          <Toggle checked={roof.flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
+          <Toggle checked={!!(roof as any).flipped} label={t('Flip slope')} disabled={locked} onchange={(v) => setRoofField('flipped', v)} />
         </span>
-      {:else}
+      {:else if roof.type === 'gable' || roof.type === 'truncatedGable'}
         <span use:tooltip={{ text: t('Ridge across the building'), description: t('Turn the roof a quarter turn: the ridge runs across the building and the gables sit in the facades.') }}>
           <Toggle checked={roof.rotated} label={t('Ridge across the building')} disabled={locked} onchange={(v) => setRoofField('rotated', v)} />
         </span>
       {/if}
-    {/if}
-  </div>
-
-  <button class="collapsible" aria-expanded={genOpen} onclick={() => (genOpen = !genOpen)}>
-    <Icon name="sparkles" size={16} /> {t('Generative settings')} <Icon name={genOpen ? 'chevron-up' : 'chevron-down'} size={14} />
-  </button>
-  {#if genOpen}
-    <div class="gen">
-      {#if building.footprint.type === 'polyline'}
-        <Slider icon="dimension" label={t('Width')} unit="m" value={width} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={setWidth} />
-        {#if det && sides.length >= 2}
-          <div class="field">
-            <div class="row-field">
-              <span class="lbl" use:tooltip={{ text: t('Depth per side'), description: t('Each side of the building can have its own depth, e.g. a 12 m north wing and a 14 m south wing. Corners between different depths are mitred; gallery access is possible at 9.5–12 m depth.') }}>{t('Depth per side')}</span>
-              {#if ownDepths}
-                <IconButton shape="square" size="small" variant="ghost" icon="undo" label={t('Reset depths')} disabled={locked || busy} onclick={resetSideDepths} />
-              {/if}
-            </div>
-            {#each sides as sd, i (i)}
-              <div class="side-row">
-                <span class="side-lbl">{t('Side {n}', { n: i + 1 })} · {sd.dir} · {formatNumber(sd.length, 0)} m</span>
-                <NumberStepper size="sm" value={sd.depth} min={6} max={30} step={0.5} decimals={1} disabled={locked || busy} onchange={(v) => setSideDepth(i, v)} />
-                <Select
-                  size="small"
-                  ariaLabel={t('Access')}
-                  value={accessValue(sd)}
-                  disabled={locked || busy || !lgPossible(sd.depth)}
-                  options={[
-                    { value: 'auto', label: t('Automatic') },
-                    { value: 'lg', label: t('Laubengang') },
-                    { value: 'sp', label: t('Stair access') }
-                  ]}
-                  onchange={(v) => setSideAccess(i, v as 'auto' | 'lg' | 'sp')}
-                />
-              </div>
-            {/each}
-          </div>
+      <span use:tooltip={{ text: t('Use roof storey'), description: t('Use the space under the pitched roof as a storey. Floor area with a clear height of at least 1.5 m counts as roof storey in the key figures (GFA, not FAR); living area according to WoFlV. Whether it is a full storey under state law is not checked.') }}>
+        <Toggle checked={!!roof.attic} label={t('Use roof storey')} disabled={locked} onchange={(v) => setRoofField('attic', v)} />
+      </span>
+      {#if roof.attic}
+        <div class="field">
+          <span class="lbl" use:tooltip={{ text: t('Roof windows'), description: t('Light for the roof storey on every window axis of the facade: dormers or roof windows. Visible with the facade display.') }}>{t('Roof windows')}</span>
+          <SegmentedControl
+            label={t('Roof windows')}
+            stretch
+            value={atticWinOf(roof)}
+            onchange={(v) => !locked && setRoofField('atticWin', v)}
+            options={[
+              { value: 'dormer', label: t('Dormers') },
+              { value: 'skylight', label: t('Roof windows') },
+              { value: 'none', label: t('None') }
+            ]}
+          />
+        </div>
+        {#if attic}
+          <p class="roof-note">
+            {t('Roof storey: {gross} m² floor area with clear height ≥ {h} m, {living} m² living area (WoFlV), max. clear height {max} m.', { gross: Math.round(attic.gross), h: formatNumber(ATTIC_MIN_CLEAR, 1), living: Math.round(attic.living), max: formatNumber(attic.maxClear, 1) })}
+            {#if attic.gross < 1}{t('The roof is too flat or too narrow for a usable roof storey.')}{/if}
+          </p>
         {/if}
       {/if}
+      {/if}
+    </Disclosure>
+    <Disclosure id="bp-stack" icon="stagger" title={t('Floor stacking')} summary={t('Set-back, projection, twist')}>
+      <StackCard {building} floors={buildingFloors(building)} {locked} />
+    </Disclosure>
+    <Disclosure id="bp-mix" icon="units" title={t('Unit mix')} summary={`${target.filter((d) => d.percentage > 0).length} ${t('types')}`}>
       <UnitDistributionTable spans={ws.unitAreaSpans} {target} {current} onchange={setTarget} />
-    </div>
-  {/if}
+    </Disclosure>
+  </div>
 
   <div class="stats" title={totals.approximate ? t('(est.)') : undefined}>
     <span use:tooltip={{ text: t('Gross floor area') }}><Icon name="layers" size={16} /><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
@@ -493,35 +863,110 @@
 
   <div class="footer">
     <span class="grow" use:tooltip={{ text: t('Regenerate type plans from the current generative settings.'), placement: 'top' }}>
-      <Button variant="primary" icon="sparkles" stretch loading={busy} disabled={locked || building.footprint.type !== 'polyline'} onclick={generateTypePlans}>{t('Generate type plans')}</Button>
+      <Button variant="secondary" stretch loading={busy} disabled={locked} onclick={generateTypePlans}>{t('Divide again')}</Button>
     </span>
-    <IconButton shape="square" variant="secondary" icon="eraser" label={t('Remove type plans')} placement="top" disabled={!det || locked || busy} onclick={removeTypePlans} />
+    <!-- wie im Generator: Entfernen als leiser Textlink unter dem Hauptknopf, nicht als gleichrangiges Symbol daneben -->
+    {#if fanUnits && !locked}
+      {#if pinwheel}
+        <p class="roof-note">{t('{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.', { n: fanUnits })}</p>
+      {:else}
+        <p class="roof-note">{t('{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.', { n: fanUnits })}</p>
+      {/if}
+      <button type="button" class="text-link" disabled={busy} onclick={removeFan}>{t('Remove division')}</button>
+    {/if}
+    {#if det && !locked}
+      <button type="button" class="text-link" disabled={busy} onclick={removeTypePlans}>{t('Remove division')}</button>
+    {/if}
   </div>
 </div>
 
 <style>
+  .detail-link {
+    font-size: 12px;
+    color: var(--tinte-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .detail-link:hover {
+    color: var(--tinte);
+  }
+  /* Website-Sprache (18.11.2026): Feldnamen Geist gedämpft, Werte Geist Mono Variable, Varianten gewählt mit Fliederhauch und
+     violettem Innenring, Abschnitte mit Haarlinie, Textlinks Violett. */
+  /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */
   .side-row {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    gap: 0.4rem;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .side-row + .side-row {
+    margin-top: 4px;
+  }
+  .side-ctrl {
+    display: flex;
+    gap: 8px;
     align-items: center;
+    justify-content: space-between;
   }
   .side-lbl {
     font-size: var(--ui-fs-1);
-    color: var(--grey-600);
-    min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .side-note {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    line-height: 1.45;
+    margin-top: 4px;
+  }
+  .pick-head {
+    display: flex;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: 8px;
+  }
+  .pick-val {
+    font-size: var(--fs-ui);
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung, damit er als Link lesbar bleibt */
+  .text-link {
+    align-self: flex-start;
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte-2);
+    text-decoration: underline;
+    text-decoration-color: var(--linie-knopf);
+    text-underline-offset: 3px;
+    transition: color 160ms var(--kurve), text-decoration-color 160ms var(--kurve);
+  }
+  .text-link:hover:not(:disabled) {
+    color: var(--tinte);
+    text-decoration-color: currentColor;
+  }
+  .text-link:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
+  }
+  .complex-box {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .complex-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
   }
   .roof-note {
-    font-size: var(--fs-2xs, 11px);
-    color: var(--grey-500);
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
   .building-panel {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 14px;
   }
   .row-field {
     display: flex;
@@ -531,11 +976,11 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 0.4rem;
+    gap: 6px;
   }
   .lbl {
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .lbl.ic {
     display: inline-flex;
@@ -543,70 +988,51 @@
     gap: 8px;
   }
   .lbl.ic :global(.glyph) {
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .q {
-    color: var(--grey-400);
+    color: var(--ui-text-3);
     cursor: help;
   }
-  .align {
-    display: grid;
-    grid-template-columns: repeat(3, 1fr);
-    gap: 0.4rem;
-  }
-  .align-card {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 0.2rem;
-    padding: 8px 2px 6px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
-    font-size: 11px;
-    font-weight: 500;
-    color: var(--ui-text-2);
-  }
-  .align-card.checked {
-    background: var(--ui-accent-soft);
-    color: var(--ui-accent-strong);
-    border-color: var(--ui-accent-line);
-  }
-  .align-card:disabled {
-    opacity: 0.5;
-  }
   .muted {
-    color: var(--ui-text-3, var(--grey-400));
+    color: var(--ui-text-3);
     font-weight: 400;
     margin-left: 4px;
   }
   .variants {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 0.4rem;
+    gap: 8px;
     max-height: 258px;
     overflow-y: auto;
-    padding-right: 2px;
+    padding: 1px 2px 1px 1px;
   }
+  /* Variante ohne Rahmen (kein Kasten im Schwebepanel): nur das Vorschaubild auf hellem Grund;
+     gewählt = Auswahlrahmen (Fliederhauch mit violetter Kante) */
   .variant-card {
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    gap: 3px;
-    padding: 5px 5px 6px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    gap: 4px;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--r-kasten);
+    background: transparent;
     text-align: left;
     cursor: pointer;
+    transition: box-shadow 160ms var(--kurve), background-color 160ms var(--kurve);
   }
-  .variant-card:hover:not(:disabled) {
-    border-color: var(--ui-accent-line);
+  .variant-card:hover:not(:disabled):not(.checked) .thumb {
+    box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
   .variant-card.checked {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  .variant-card:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .variant-card:disabled {
     opacity: 0.55;
@@ -616,9 +1042,10 @@
     width: 100%;
     height: auto;
     aspect-ratio: 16 / 10;
-    border-radius: calc(var(--ui-r) - 3px);
-    background: var(--ui-sunken);
+    border-radius: var(--r-kasten);
+    background: var(--frost-10);
     display: block;
+    transition: box-shadow 160ms var(--kurve);
     overflow: hidden;
   }
   .variant-card img.thumb {
@@ -630,58 +1057,38 @@
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    line-height: 1.35;
+    color: var(--tinte-2);
+    line-height: 1.45;
   }
   .variant-card .mix {
+    padding: 0 2px;
     font-size: var(--ui-fs-1);
     font-weight: 500;
-    color: var(--ui-text);
+    color: var(--tinte);
     line-height: 1.25;
+    text-wrap: balance;
   }
   .variant-card .area {
-    font-size: var(--fs-2xs, 11px);
-    color: var(--ui-text-2);
+    padding: 0 2px 2px;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
-  .variant-card .cur-badge {
-    position: absolute;
-    top: 6px;
-    right: 6px;
-    display: inline-flex;
-    align-items: center;
-    gap: 2px;
-    padding: 1px 5px 1px 3px;
-    border-radius: 999px;
-    background: var(--ui-accent-strong, var(--green-600));
-    color: #fff;
-    font-size: 10px;
-    font-weight: 600;
+  .variant-card .area .wert {
+    font-weight: 400;
   }
-  .collapsible {
-    display: flex;
-    align-items: center;
-    gap: 0.5rem;
-    font-size: var(--fs-sm);
-    color: var(--green-600);
-    font-weight: 500;
-  }
-  .gen {
-    background: var(--ui-sunken);
-    border-radius: var(--radius-md);
-    padding: 0.75rem;
+  /* Abschnitt ohne Fläche: nur die Haarlinie über dem Aufklapper trennt */
+  .groups {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
   }
   .stats {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    padding: 8px 10px;
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
+    padding-top: 12px;
+    border-top: 1px solid var(--linie-2);
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
   .stats > span {
     display: inline-flex;
@@ -689,16 +1096,17 @@
     gap: 5px;
   }
   .stats b {
-    font-weight: 600;
-    color: var(--ui-text);
+    font-weight: 500;
+    color: var(--tinte);
   }
   .footer {
     display: flex;
+    flex-direction: column;
     gap: 6px;
     position: sticky;
     bottom: -16px;
-    background: var(--ui-surface);
-    padding: 10px 0 4px;
+    background: var(--white);
+    padding: 12px 0 4px;
   }
   .grow {
     flex: 1;

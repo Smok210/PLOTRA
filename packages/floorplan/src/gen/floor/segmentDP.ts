@@ -812,10 +812,16 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const coreRects = layout.cores.map((c) => c.placement.rect);
   // Laubengang: Galeriestreifen ohne die Podeste (Erschließung, nie Wohnfläche)
   const galleryRects = layout.circulation.filter((c) => c.kind === 'GALLERY').map((c) => c.rect);
+  // Mittelgang (Dok. 63): der Flur des Giebelspänners ist Erschließung wie die Galerie – Fanglinie, nie Wohnfläche, zählt zur Deckung
+  const mittelgang = Object.values(sk.typologyByArm).some((t) => t === 'Mittelgang');
+  // Dok. 78 G3: Punkthaus-Hochhaus – die Flurstreifen neben dem Hochhauskern ebenso
+  if (mittelgang || sk.key.includes('|HH-Flur')) galleryRects.push(...layout.circulation.filter((c) => c.kind === 'CORRIDOR').map((c) => c.rect));
   // Laubengang: die Kante der Galerie liegt wie die Wandachse nicht auf dem 125-mm-Raster (Umriss − 0,35 − 1,50 m) – sie ist
   // eine Fanglinie wie Rahmen und Kerne, sonst bliebe zwischen Feld und Galerie ein Spalt (kein Eingang)
   const xs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...coreRects.flatMap((r) => [r.x0, r.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
   const ys = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...coreRects.flatMap((r) => [r.y0, r.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
+  const userXs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
+  const userYs = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
   const snapTo = (v: number, lines: readonly number[]): Mm => {
     let best = Math.round(v / GRID_MM) * GRID_MM;
     let dist = FIELD_SNAP_MM + 1;
@@ -880,13 +886,17 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     return fi;
   };
 
-  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number }
+  interface Built { rects: Rect[]; bbox: Rect; type: UnitTypeKey; fi: number; fallbackType?: UnitTypeKey }
   const built: Built[] = [];
   for (let i = 0; i < division.fields.length; i++) {
     const field = division.fields[i] as AnchoredDivision['fields'][number];
     const tiles = (field.rects?.length ? field.rects : [field.rect]).map((p) => polygonBBox(toLocal(p, plate.frameRotationDeg, plate.frameOrigin)));
+    // Feld mit vom Nutzer gesetzten Grenzen (Dok. 52 E5): nicht auf Kernlinien rasten (eine um 0,5 m verschobene Trennwand neben
+    // dem Kern spränge sonst zurück); Rahmen und Galerie bleiben Fanglinien
+    const fx = field.user ? userXs : xs;
+    const fy = field.user ? userYs : ys;
     let rects: Rect[] = tiles.map((t) => ({
-      x0: snapEdge(t.x0, xs, 'x', t.y0, t.y1), y0: snapEdge(t.y0, ys, 'y', t.x0, t.x1), x1: snapEdge(t.x1, xs, 'x', t.y0, t.y1), y1: snapEdge(t.y1, ys, 'y', t.x0, t.x1),
+      x0: snapEdge(t.x0, fx, 'x', t.y0, t.y1), y0: snapEdge(t.y0, fy, 'y', t.x0, t.x1), x1: snapEdge(t.x1, fx, 'x', t.y0, t.y1), y1: snapEdge(t.y1, fy, 'y', t.x0, t.x1),
     })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
     if (jointCore) rects = closeTileGaps(rects);
     for (const c of [...coreRects, ...galleryRects]) rects = rects.flatMap((r) => rectMinus(r, c));
@@ -895,7 +905,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
     const sorted = sortRects(rects);
     const bbox = bboxOf(sorted);
-    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox) });
+    built.push({ rects: sorted, bbox, type: field.unitType, fi: frameOf(bbox), ...(field.fallbackType ? { fallbackType: field.fallbackType } : {}) });
   }
   // Schiefe Abschnitte (Messung 12.11.2026, schief g1 b2): die Engine schneidet die Felder an schrägen Kanten – ihre
   // Bounding-Boxen überlappen sich dann um einen dünnen Streifen (≤ 0,25 m). Ein Streifen bis FIELD_OVERLAP_TOL_MM geht
@@ -943,7 +953,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const perCore = Math.round(built.length / Math.max(1, coreRects.length));
   // Laubengang der Teilung: alle Wohnungen hängen an der Galerie (Muster LG-*, C-H7), nicht an einem Spänner-Podest
   const gallerySkeleton = Object.values(sk.typologyByArm).some((t) => t === 'Laubengang');
-  const fieldTypology: Typology = gallerySkeleton ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+  const fieldTypology: Typology = gallerySkeleton ? 'Laubengang' : mittelgang ? 'Mittelgang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
   const slots: Slot[] = [];
   for (let i = 0; i < built.length; i++) {
     const b = built[i] as Built;
@@ -957,8 +967,8 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     // Laubengang: die Wohnung liegt zwischen Galerie und Gartenfassade wie im freien Laubengang-Slot ('dual', auch mit der Kerbe
     // hinter dem Kern und am Giebel); Eingang von der Galerie (der Galeriestreifen ist keine Fassade der Wohnung)
     const kind: SlotKind = gallerySkeleton ? 'dual' : b.rects.length === 2 ? 'L' : facadeSides.length >= 3 ? 'head' : facadeSides.length === 2 ? (opposite ? 'dual' : 'corner') : 'single';
-    const e = entryContact(b.rects, layout.circulation, { kind: gallerySkeleton ? 'GALLERY' : 'LANDING', minLen: layout.entryMin });
-    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : 'Podest'}`);
+    const e = entryContact(b.rects, layout.circulation, { kind: gallerySkeleton ? 'GALLERY' : mittelgang ? 'CORRIDOR' : 'LANDING', minLen: layout.entryMin });
+    if (!e || e.len < layout.entryMin) return fail(`Feld ${i + 1} (${b.type}) ohne Eingang am ${gallerySkeleton ? 'Laubengang' : mittelgang ? 'Flur' : 'Podest'}`);
     const side = sideOfSegment(b.rects[e.rectIndex] as Rect, e.seg);
     const iv = segInterval(e.seg);
     const off = side === 'S' || side === 'N' ? b.bbox.x0 : b.bbox.y0;
@@ -971,6 +981,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
       index: i,
       armId: frame.id,
       unitType: b.type,
+      ...(b.fallbackType ? { fallbackType: b.fallbackType } : {}),
       kind,
       rects: b.rects,
       bbox: b.bbox,

@@ -164,11 +164,11 @@ describe('Korrektur je Fassadenseite (detailing.blocks[i].sideNoise / sideSun)',
 
   it('Korrektur macht das Grundriss-Ergebnis veraltet (Signatur), Lärm wie Besonnung; Geometrie-Signatur bleibt', () => {
     const b = zeile();
-    const sig = planSignature(b, 'SN', 'auto', null);
+    const sig = planSignature(b, 'SN', 'auto', 'auto');
     const withSun = withOverride(b, 0, 'sideSun', 'right', 4);
     const withNoise = withOverride(b, 0, 'sideNoise', 'right', 'loud');
-    expect(planSignature(withSun, 'SN', 'auto', null)).not.toBe(sig);
-    expect(planSignature(withNoise, 'SN', 'auto', null)).not.toBe(sig);
+    expect(planSignature(withSun, 'SN', 'auto', 'auto')).not.toBe(sig);
+    expect(planSignature(withNoise, 'SN', 'auto', 'auto')).not.toBe(sig);
     expect(buildingSignature(withSun)).not.toBe(buildingSignature(withNoise));
     expect(geometrySignature(withSun)).toBe(geometrySignature(b));
     expect(geometrySignature(zeile(10))).not.toBe(geometrySignature(b));

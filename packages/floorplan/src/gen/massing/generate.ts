@@ -12,11 +12,12 @@
 import type {
   Ampel, MassingBuilding, MassingFinding, MassingMetrics, MassingTypology, MassingVariant, MassingVolume, PlanningLaw, SiteHazardsInput, SiteModel, XY,
 } from '@/model';
+import { stateLaw } from '@/core';
 import { hazardMassFindings } from '../../rules/environment.hazards';
 import {
   absArea, setbackAreas, heightProfile, intersect, longestEdge, neighbourSetbacks, offset, overlapArea, outsideArea, parkingDemand, potential,
   subtract, sumArea, union, unitsFromMix, unitsFromWf, wallSetbacks, ccw, COST_EUR_PER_BGF, PARAPET_M, STACKED_SHARE, STOREY_HEIGHT_M, UNIT_SIZE_M2,
-  WF_PER_BGF, type ParkingUnit, type SetbackRule,
+  WF_PER_BGF, setbackDepthM, setbackRuleFor, type ParkingUnit, type SetbackRule,
 } from '@/site';
 import { layoutParking } from './parking';
 import { coresFor } from './cores';
@@ -77,15 +78,18 @@ const r2 = (x: number) => Math.round(x * 100) / 100;
 /** Wandhöhe H und Abstandsflächentiefe T für n Vollgeschosse (+ Staffel). */
 function depthsFor(n: number, stacked: boolean, o: MassingOptions, rule: SetbackRule): { H: number; T: number; Hs: number; Teff: number } {
   const H = n * o.storeyHeightM + o.parapetM;
-  const T = Math.max(rule.factor * H, rule.minM);
+  const T = setbackDepthM(rule, H);
   const Hs = (n + 1) * o.storeyHeightM + o.parapetM;
-  const Ts = Math.max(rule.factor * Hs, rule.minM) - o.stackedSetbackM;
+  const Ts = setbackDepthM(rule, Hs) - o.stackedSetbackM;
   return { H, T, Hs, Teff: stacked ? Math.max(T, Ts) : T };
 }
 
 export function generateMassings(site: SiteModel, law: PlanningLaw, opt: Partial<MassingOptions> = {}): MassingResult {
   const o = { ...DEFAULT_MASSING_OPTIONS, ...opt };
-  const rule: SetbackRule = { factor: law.setbackFactor.value, minM: law.setbackMinM.value, ref: law.setbackFactor.source.label_de };
+  // feste Tiefe je Gebäudeklasse (MV) nur, solange Faktor und Mindestmaß die des Landes sind (nicht von Hand geändert)
+  const own = setbackRuleFor(site.state);
+  const byGK = own.depthByGK && law.setbackFactor.value === own.factor && law.setbackMinM.value === own.minM ? { depthByGK: own.depthByGK } : {};
+  const rule: SetbackRule = { factor: law.setbackFactor.value, minM: law.setbackMinM.value, ref: law.setbackFactor.source.label_de, ...byGK };
   const A = absArea(site.boundary);
   const areas = setbackAreas(site, law, o.halfStreetM, o.halfStreetOverrideM);
   // Erzeugung bis zur beantragten Abweichung; die Prüfung weist den Teil über der Straßenmitte gelb aus
@@ -187,7 +191,10 @@ export function generateMassings(site: SiteModel, law: PlanningLaw, opt: Partial
  */
 export function buildableEnvelope(site: SiteModel, law: PlanningLaw, opt: Partial<MassingOptions> = {}): { envelope: XY[][]; neighbourSetbacks: XY[][]; depthM: number; frontM: number } {
   const o = { ...DEFAULT_MASSING_OPTIONS, ...opt };
-  const rule: SetbackRule = { factor: law.setbackFactor.value, minM: law.setbackMinM.value, ref: law.setbackFactor.source.label_de };
+  // feste Tiefe je Gebäudeklasse (MV) nur, solange Faktor und Mindestmaß die des Landes sind (nicht von Hand geändert)
+  const own = setbackRuleFor(site.state);
+  const byGK = own.depthByGK && law.setbackFactor.value === own.factor && law.setbackMinM.value === own.minM ? { depthByGK: own.depthByGK } : {};
+  const rule: SetbackRule = { factor: law.setbackFactor.value, minM: law.setbackMinM.value, ref: law.setbackFactor.source.label_de, ...byGK };
   const hp = heightProfile(law);
   const d = depthsFor(hp.storeysFull, hp.stacked, o, rule);
   const allowed = setbackAreas(site, law, o.halfStreetM, o.halfStreetOverrideM).withDeviation;
@@ -405,7 +412,10 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
   buildings?: MassingBuilding[];
   parking?: MassingVariant['parking'];
 } {
-  const rule: SetbackRule = { factor: law.setbackFactor.value, minM: law.setbackMinM.value, ref: law.setbackFactor.source.label_de };
+  // feste Tiefe je Gebäudeklasse (MV) nur, solange Faktor und Mindestmaß die des Landes sind (nicht von Hand geändert)
+  const own = setbackRuleFor(site.state);
+  const byGK = own.depthByGK && law.setbackFactor.value === own.factor && law.setbackMinM.value === own.minM ? { depthByGK: own.depthByGK } : {};
+  const rule: SetbackRule = { factor: law.setbackFactor.value, minM: law.setbackMinM.value, ref: law.setbackFactor.source.label_de, ...byGK };
   const A = absArea(site.boundary);
   const areas = ctx.allowed ? null : setbackAreas(site, law, ctx.halfStreetM ?? DEFAULT_MASSING_OPTIONS.halfStreetM, ctx.halfStreetOverrideM);
   const allowed = ctx.allowed ?? areas!.withDeviation;
@@ -426,8 +436,8 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
     const v0 = b.volumes[0]!;
     if (!(v0.stackedSetbackM > 0)) return H;
     const Hs = H + v0.storeyHeightM;
-    const T = Math.max(rule.factor * H, rule.minM), Ts = Math.max(rule.factor * Hs, rule.minM) - v0.stackedSetbackM;
-    return Ts > T ? Ts / rule.factor : H;
+    const T = setbackDepthM(rule, H), Ts = setbackDepthM(rule, Hs) - v0.stackedSetbackM;
+    return Ts > T ? (rule.depthByGK ? Hs : Ts / rule.factor) : H;
   });
   // Grenzbebauung (geschlossene Bauweise): Wände auf seitlichen Nachbargrenzen ohne Abstandsfläche
   const sidesB = law.buildingMode.value === 'geschlossen' ? sideEdges(site.boundary, site.streetEdges ?? []) : [];
@@ -517,12 +527,12 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
   const sun = metrics.sunShare ?? 0.5;
   const penalty = conflicts ? 0.3 : 0;
   const score = r2(Math.max(0, 0.4 * use + 0.2 * compact + 0.15 * sun + 0.15 * depthFit + 0.1 * open - penalty));
-  const T = Math.max(rule.factor * Math.max(...bH), rule.minM);
+  const T = setbackDepthM(rule, Math.max(...bH));
   findings.push(conflicts
     ? af('MASS-AF', 'rot', `Abstandsflächen verletzt (${conflicts} Wände): ${[...new Set(conflictText)].join('; ')} – ${rule.ref}`)
     : af('MASS-AF', 'gruen', `Abstandsflächen eingehalten (T bis ${T.toFixed(2)} m, ${rule.ref}); Nachbar-Abstandsflächen aus LoD2 berücksichtigt.`));
   if (deviationM2 > 0.5) {
-    const ref = site.state === 'BY' ? 'Art. 63 BayBO' : '§ 67 SächsBO';
+    const ref = stateLaw(site.state).texts.deviation;
     findings.push(af('MASS-AF-ABWEICHUNG', 'gelb', `Abweichung nötig: Abstandsflächen reichen ${Math.round(deviationM2)} m² über die Straßenmitte (${ref}; beantragt bis ${law.setbackDeviationM?.value ?? 0} m).`));
   }
   findings.push(af('MASS-GRZ', metrics.grzUse > 1.001 ? 'rot' : metrics.grzUse > 0.95 ? 'gelb' : 'gruen', `GRZ ${metrics.grz.toFixed(2)} von ${law.grz.value.toFixed(2)} (${pct(metrics.grzUse)})`));
@@ -536,10 +546,10 @@ export function evaluateMassing(site: SiteModel, law: PlanningLaw, buildings: Ma
       ? `Baukörper ${Math.round(outside)} m² außerhalb der Baugrenzen (§ 23 BauNVO; ${law.buildableArea!.source.label_de})`
       : `Baukörper innerhalb der Baugrenzen (${law.buildableArea!.source.label_de})`));
   }
-  if (boundaryWalls) findings.push(af('MASS-GRENZBEBAUUNG', 'grau', `Geschlossene Bauweise: ${boundaryWalls} Wand/Wände auf der seitlichen Nachbargrenze ohne Abstandsfläche (§ 6 Abs. 1 S. 3 ${site.state === 'BY' ? 'BayBO' : 'SächsBO'}) – als Brandwand ausbilden.`));
+  if (boundaryWalls) findings.push(af('MASS-GRENZBEBAUUNG', 'grau', `Geschlossene Bauweise: ${boundaryWalls} Wand/Wände auf der seitlichen Nachbargrenze ohne Abstandsfläche (${stateLaw(site.state).texts.setbackBoundaryWall}) – als Brandwand ausbilden.`));
   for (const h of hazardMassFindings(law.floodZone?.value, ctx.hazards)) findings.push(af(h.ruleId, h.ampel, h.message_de));
   if (law.monument?.value) findings.push(af('MASS-DENKMAL', 'gelb', 'Denkmalschutz: Abstimmung mit der Denkmalbehörde.'));
-  if (typology === 'blockrand' || typology === 'u' || typology === 'winkel') findings.push(af('MASS-INNENECKE', 'grau', 'Innenecken: Brandwand/Abstand an der Innenecke im Grundriss prüfen (§ 30 Abs. 6 SächsBO / Art. 28 Abs. 6 BayBO).'));
+  if (typology === 'blockrand' || typology === 'u' || typology === 'winkel') findings.push(af('MASS-INNENECKE', 'grau', `Innenecken: Brandwand/Abstand an der Innenecke im Grundriss prüfen (${stateLaw(site.state).texts.innerCornerFirewall}).`));
   const reasons = [
     `Ausnutzung ${pct(use)} (Gewicht 40 %)`,
     `Kompaktheit ${metrics.facadePerBgf.toFixed(2)} m² Fassade je m² BGF (20 %)`,

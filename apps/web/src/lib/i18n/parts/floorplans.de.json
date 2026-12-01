@@ -92,5 +92,6 @@
   "Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.": "Der Straßenlärm kommt aus der Lärmkarte. Einzelne Fassaden lassen sich in der Karte „Umwelt“ korrigieren.",
   "Street noise without noise data (fallback)": "Straßenlärm ohne Lärmdaten (Rückfall)",
   "Only used when the noise map has no values for this building; with values the noise map applies.": "Gilt nur, wenn die Lärmkarte für dieses Gebäude keine Werte hat; mit Werten gilt die Lärmkarte.",
-  "from the west-south-west": "aus Westsüdwest"
+  "from the west-south-west": "aus Westsüdwest",
+  "Room colours": "Raumfarben"
 }

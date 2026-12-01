@@ -5,26 +5,36 @@
   // maßstäbliche Vorschauen mit echten Wänden, alle im gleichen Maßstab (planThumbs.ts).
   import { untrack } from 'svelte';
   import Icon from '../../components/ui/Icon.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
   import Button from '../../components/ui/Button.svelte';
   import Select from '../../components/ui/Select.svelte';
   import Disclosure from '../../components/ui/Disclosure.svelte';
   import Callout from '../../components/ui/Callout.svelte';
+  import { highRiseBlocks, HIGH_RISE_LIMIT, type HighRiseBlock } from '../../lib/workspace/highRise';
+  import { highRiseLawOf, highRiseTier } from '../../lib/workspace/highRiseLaw';
+  import Badge from '../../components/ui/Badge.svelte';
   import { detailedPlans, type LegalState, type StreetNoiseSetting, type WindChoice } from '../../lib/workspace/detailedPlans.svelte';
   import { environmentData } from '../../lib/workspace/environmentData.svelte';
-  import { ASSUMED_WIND_DEG, LAW_NAME, hasNoiseValues, noiseSourceOf, windDirectionKey } from '../../lib/workspace/siteDefaults';
+  import { ASSUMED_WIND_DEG, LAND_NAMES_DE, LAW_NAME, LEGAL_STATES, noiseFallbackActive, noiseMapFinding, noiseMapStateOf, noiseSourceOf, type LandCode } from '../../lib/workspace/siteDefaults';
+  import { windCompassKey, windLine } from '../../lib/workspace/siteWind';
   import { plan } from '../../lib/workspace/planState.svelte';
   import { ZI_TO_UNIT } from '../../lib/workspace/floorPlanDto';
   import { unitTypeColor } from '../../lib/scene/SceneView';
-  import { planType } from '../../lib/stores/session';
+  import { floorPlansAllowed } from '../../lib/stores/session';
   import { openUpgrade } from '../../lib/stores/ui';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
   import type { BuildingObject } from '../../lib/types';
   import PlanThumb from '../PlanThumb.svelte';
+  import LearnedHint from '../../components/learning/LearnedHint.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
+  import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
+  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { isEditFinding } from '../../lib/workspace/planCheck';
+  import { pinwheelFan, planBlockCount } from '../../lib/workspace/floorPlan';
 
   interface Props {
     building: BuildingObject;
@@ -35,19 +45,29 @@
   let { building, projectId, readOnly, order }: Props = $props();
   const ws = getWorkspace();
 
-  const pro = $derived($planType === 'PRO' || $planType === 'TRIAL');
+  const pro = $derived($floorPlansAllowed);
   const entry = $derived(detailedPlans.entries[building.id]);
   const job = $derived(entry?.job ?? null);
   const running = $derived(job?.status === 'queued' || job?.status === 'running');
   const current = $derived(detailedPlans.isCurrent(building));
   const stale = $derived(!!job && !current && !running);
   const blocks = $derived(job && current ? job.blocks : []);
-  const selected = $derived(detailedPlans.selected(building));
+  /**
+   * gewählte Grundrisse, wie sie gelten (effectivePlans): bearbeitete Abschnitte mit dem gespeicherten Stand und neu berechneten
+   * Kennzahlen (Wohnfläche je Wohnung und gesamt, Wohnungen, Mix). Note und Befunde des Generators bleiben die der Ausgangsfassung.
+   */
+  const selected = $derived(effectivePlans(building));
+  const anyEdited = $derived(selected.some((s) => s.edited));
+  const editedBlock = (i: number) => selected.find((s) => s.blockIndex === i && s.edited) ?? null;
+  /** Befunde der Server-Prüfung, die durch die Bearbeitung entstanden sind (Dok. 52 E3) */
+  const editFindings = $derived(
+    selected.flatMap((s) => (s.edited ? (planEditor.checkOf(building.id, s.blockIndex)?.result?.findings ?? []).filter(isEditFinding).map((f) => ({ ...f, blockIndex: s.blockIndex })) : []))
+  );
   // Grundriss → 3D und Kennzahlen: übernimmt der Arbeitsbereich (Workspace.svelte), auch wenn diese Karte nicht angezeigt wird
   /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */
   const interim = $derived(running ? detailedPlans.previews(building) : []);
-  const findings = $derived(selected.flatMap((s) => s.variant.findings.map((f) => ({ ...f, blockIndex: s.blockIndex }))));
-  const hard = $derived(findings.filter((f) => f.severity === 'hard').length);
+  const findings = $derived(selected.flatMap((s) => (s.variant.findings ?? []).map((f) => ({ ...f, blockIndex: s.blockIndex, fromBase: s.edited }))));
+  const hard = $derived(findings.filter((f) => f.severity === 'hard').length + editFindings.filter((f) => f.severity === 'error').length);
   const totals = $derived(selected.reduce((a, s) => ({ units: a.units + s.variant.metrics.wohnungen, wf: a.wf + s.variant.metrics.wohnflaecheM2 }), { units: 0, wf: 0 }));
   const unit = $derived.by(() => {
     const m = /^fp:(\d+):(\d+)$/.exec(plan.unitKey ?? '');
@@ -71,53 +91,84 @@
   });
   let editing = $state(false);
   const law = $derived(detailedPlans.law);
-  const lawName = $derived(LAW_NAME[detailedPlans.legalState]);
+  /** Name des Gesetzes in der Zeile: SächsBO, BayBO; die Musterbauordnung ausgeschrieben */
+  const lawName = $derived(detailedPlans.legalState === 'MBO' ? t('Model Building Code') : LAW_NAME[detailedPlans.legalState]);
   const lawOverridden = $derived(detailedPlans.overrides.state !== undefined);
   const lawText = $derived.by(() => {
     if (lawOverridden) return t('{law} (set manually)', { law: lawName });
     if (!law) return t('Detecting building law …');
     if (law.kind === 'exact') return t('{law} (from the location)', { law: lawName });
-    if (law.kind === 'nearest') return t('{law} (no profile for {land} yet)', { law: lawName, land: law.landName ?? '' });
+    if (law.kind === 'nearest') return t('{law} (no state profile for {land} yet)', { law: lawName, land: law.landName ?? '' });
     if (law.kind === 'abroad') return t('{law} (location outside Germany)', { law: lawName });
     return t('{law} (location not detected)', { law: lawName });
   });
   /** Hinweis, wenn nicht nach dem Recht des Standorts gerechnet wird (nur ohne Übersteuerung – dann hat der Nutzer gewählt) */
   const lawNote = $derived.by(() => {
     if (lawOverridden || !law || law.kind === 'exact') return null;
-    if (law.kind === 'nearest') return t('There is no building-law profile for {land} yet – the calculation uses {law}, the closest available profile.', { land: law.landName ?? '', law: lawName });
+    if (law.kind === 'nearest') return t('There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.', { land: law.landName ?? '' });
     if (law.kind === 'abroad') return t('The site is outside Germany – the calculation uses {law}.', { law: lawName });
     return t('The federal state of the site could not be determined – the calculation uses {law}. You can change it.', { law: lawName });
   });
-  const windDir = (deg: number) => {
-    const k = windDirectionKey(deg);
-    return k ? t(k) : `${Math.round(deg)}°`;
-  };
+  const windDir = (deg: number) => t(windCompassKey(deg));
+  /** Kurzformen für die eine Zeile „Erkannt“ (Dok. 74 Stufe 5) */
+  const lawShort = $derived(law || lawOverridden ? lawName : t('Detecting building law …'));
   const windOverridden = $derived(detailedPlans.overrides.wind !== undefined);
+  /**
+   * Hauptwindrichtung (Nutzer 17.11.2026: aus Daten): zum aktuellen Ergebnis die Meldung des Servers, sonst seine Auskunft für den
+   * Standort (Windrosen der DWD-Stationen am Bezugspunkt); ohne Station in der Nähe die Annahme, ausdrücklich so benannt.
+   */
+  const wind = $derived(windLine(detailedPlans.overrides.wind, job && current ? job.settings : null, detailedPlans.siteWind, ASSUMED_WIND_DEG));
   const windText = $derived.by(() => {
-    const d = detailedPlans.windFromDeg;
-    if (d === null) return t('no wind rule (set manually)');
-    return windOverridden ? t('{dir} (set manually)', { dir: windDir(d) }) : t('{dir} (assumed)', { dir: windDir(d) });
+    const w = wind;
+    if (w.kind === 'none') return t('no wind rule (set manually)');
+    if (w.kind === 'manual') return t('{dir} (set manually)', { dir: windDir(w.deg) });
+    if (w.kind === 'pending') return t('Determining the wind direction …');
+    if (w.kind === 'assumed') return t('{dir} (assumed)', { dir: windDir(w.deg) });
+    const v = { dir: windDir(w.deg), station: w.station, km: w.distanceKm, period: w.from === w.to ? `${w.from}` : `${w.from}–${w.to}` };
+    return w.stations > 1 ? t('{dir} (wind roses of {n} DWD stations, nearest: {station}, {km} km, {period})', { ...v, n: w.stations }) : t('{dir} (wind rose of DWD station {station}, {km} km, {period})', v);
   });
+  const windShort = $derived(wind.kind === 'none' ? t('Off') : wind.kind === 'pending' ? '…' : windDir(wind.deg));
+  /** Zweitrichtung bei zweigipfliger Windrose (z. B. Tallagen): Hinweis, gerechnet wird mit der Hauptrichtung */
+  /** Quellenvermerk des DWD unmittelbar an der Angabe (CC BY 4.0, Wortlaut vom Server) */
+  const windAttribution = $derived(wind.kind === 'station' ? wind.attribution : '');
+  const windAuto = $derived(wind.kind === 'station' || wind.kind === 'assumed' ? wind.deg : (detailedPlans.siteWind?.windFromDeg ?? ASSUMED_WIND_DEG));
   const noiseLevel = (s: StreetNoiseSetting) =>
     s === 'quiet' ? t('quiet street') : s === 'moderate' ? t('moderate (noise level range III)') : s === 'loud' ? t('loud (noise level range IV)') : s === 'very_loud' ? t('very loud (noise level range V and above)') : t('Standard (street loud, courtyard quiet)');
   /**
-   * Herkunft des Lärms: zum aktuellen Ergebnis die Meldung des Servers (er fragt die Lärmkarte bei jeder Berechnung ab), sonst nach den
-   * in der Karte „Umwelt“ geladenen Daten; ohne geladene Daten „wird beim Berechnen abgefragt“
+   * Herkunft des Lärms (Nutzer 17.11.2026: Straße immer nach der Lärmkarte): zum aktuellen Ergebnis die Meldung des Servers (er fragt
+   * die Lärmkarte bei jeder Berechnung ab), sonst nach den in der Karte „Umwelt“ geladenen Daten; ohne geladene Daten „wird beim
+   * Berechnen abgefragt“. Zeigt die Karte nichts, gilt ihr Wert (unter 55 dB) – die Angabe von Hand ist nur der Rückfall.
    */
-  const mapNoise = $derived(environmentData.isCurrent(building) ? hasNoiseValues(environmentData.of(building)) : null);
-  const noiseSource = $derived(noiseSourceOf(job && current ? job.settings?.noiseSource : null, mapNoise, detailedPlans.streetNoise !== 'auto'));
+  const envCurrent = $derived(environmentData.isCurrent(building));
+  const mapState = $derived(envCurrent ? noiseMapStateOf(environmentData.of(building)) : null);
+  const served = $derived(job && current ? job.settings : null);
+  const noiseSource = $derived(noiseSourceOf(served?.noiseSource, mapState, detailedPlans.streetNoise !== 'auto'));
+  /** Stand der Karte zur angezeigten Herkunft: vom Ergebnis, sonst aus den geladenen Umweltdaten */
+  const noiseMap = $derived(served ? (served.noiseMap ?? null) : envCurrent ? (environmentData.of(building)?.noise ?? null) : null);
+  const noiseFallback = $derived(noiseFallbackActive(noiseSource));
+  const noiseFinding = $derived(noiseMapFinding(noiseMap));
+  const fallbackLevel = $derived(detailedPlans.streetNoise === 'auto' ? t('street assumed loud') : noiseLevel(detailedPlans.streetNoise));
   const noiseText = $derived(
     noiseSource === 'map'
-      ? t('from the noise map')
+      ? noiseFinding === 'below'
+        ? t('below 55 dB according to the noise map')
+        : noiseFinding === 'unmapped'
+          ? t('not mapped on this street – below 55 dB according to the noise map')
+          : t('from the noise map')
       : noiseSource === 'pending'
         ? t('from the noise map (queried when calculating)')
-        : noiseSource === 'manual'
-          ? t('no noise data – set manually: {level}', { level: noiseLevel(detailedPlans.streetNoise) })
-          : t('no noise data – standard assumption')
+        : noiseSource === 'partial'
+          ? t('noise map only partly available – fallback for the other street sides: {level}', { level: fallbackLevel })
+          : noiseSource === 'manual'
+            ? t('noise map not available – fallback, set manually: {level}', { level: fallbackLevel })
+            : t('noise map not available – fallback: street assumed loud, courtyard quiet')
   );
 
   // ---- Typengrundrisse des angewählten Abschnitts ----
-  const blockCount = $derived(building.detailing.type === 'detailed' ? building.detailing.blocks.length : 0);
+  const blockCount = $derived(planBlockCount(building));
+  /** Windmühlen-Punkthaus (Dok. 69 §13): ein Block je Wohnung – in der Liste „Wohnung n“ statt „Abschnitt n“ */
+  const pinwheel = $derived(!!pinwheelFan(building));
+  const blockName = (i: number) => (pinwheel ? t('Unit {n}', { n: i + 1 }) : t('Section {n}', { n: i + 1 }));
   /** Regel UMW-L12: Befund der Teilung je Abschnitt (Wohnungen bzw. Schlafräume, die an der lauten Seite bleiben) */
   const noiseFindings = $derived(
     building.detailing.type === 'detailed'
@@ -153,8 +204,22 @@
    * im Bereich Baukörper (Callout „warning“, Nutzer 17.11.2026), nicht als neutrale Zeile. null = Abschnitt hat einen Plan oder
    * wartet/rechnet noch.
    */
+  /**
+   * Abschnitte über der Hochhausgrenze (Dok. 81 Phase B): vor der Berechnung ein Hinweis, dass PLOTRA sie mit Hochhauskern plant; ohne
+   * Grundriss der Grund des Generators, ergänzt um die Formen, die ein Hochhaus trägt
+   */
+  const highRise = $derived(highRiseBlocks(building));
+  /** Weg C (Dok. 81 Phase G): das Land kennt zwei Treppenräume bis 30 m und der Abschnitt liegt darunter */
+  const wegCFor = (h: HighRiseBlock): boolean => {
+    const ov = detailedPlans.overrides.state;
+    return highRiseTier(h.level, highRiseLawOf(ov === 'SN' || ov === 'BY' ? ov : ov === 'MBO' ? null : (detailedPlans.law?.land ?? null))) === 'twoStairs';
+  };
+  const highRiseText = (h: HighRiseBlock) => t('High-rise ({floors} storeys, top floor level {h} m, limit {limit} m): PLOTRA plans it with a high-rise core – without sprinkler at a gallery access and in central corridor sections up to about 28 m, otherwise with sprinkler. With up to {n} storeys the section stays below the limit.', { floors: h.floors, h: formatNumber(h.level, 1), limit: HIGH_RISE_LIMIT, n: h.maxFloors }) + (wegCFor(h) ? ` ${t('Up to 30 m, central corridors from 34 m long get two stairwells without sprinkler instead, gallery accesses from 40 m two stairwells with only one lift core, point houses a scissor stair with two stairwells in the core (state high-rise guideline).')}` : '');
+  const highRiseMiss = (h: HighRiseBlock, reason: string | null) => reason?.startsWith('Hochhaus:') ? reason : `${t('High-rise ({floors} storeys, top floor level {h} m): no floor plan with high-rise core fits this section. A high-rise needs a gallery access 9.5–12 m deep, a central corridor section 28–34 m long and 15–18.5 m deep, or a point house 24 × 24 m.', { floors: h.floors, h: formatNumber(h.level, 1) })}${reason ? ` ${reason}` : ''}`;
   function unplanned(b: JobBlock): string | null {
     if (b.plan?.variants.length) return null;
+    const hr = highRise.find((h) => h.blockIndex === b.blockIndex);
+    if (hr && b.status !== 'pending' && b.status !== 'running') return highRiseMiss(hr, b.plan?.notice_de ?? b.reason ?? null);
     if (b.plan) return b.plan.notice_de ?? t('no floor plan found');
     if (b.status === 'unsupported') return b.reason ?? t('not supported');
     if (b.status === 'failed') return b.reason ?? t('no floor plan found');
@@ -162,7 +227,7 @@
   }
 
   function start(effort: 'fast' | 'normal') {
-    if (!pro) return openUpgrade('feature_gate');
+    if (!pro) return openUpgrade('floor_plans');
     void detailedPlans.start(projectId, building, effort, ws ? scenarioPrismsBody(ws.objects, building.id) : [], {
       // Regel UMW-L12: Teilung nach Lärm vom Server übernehmen – als eigener Schritt (rückgängig zu machen), nur wenn das Gebäude seit
       // der Anfrage unverändert ist
@@ -181,30 +246,26 @@
   }
 </script>
 
-<div class="card">
+<section class="card">
   <div class="head">
-    <span class="title"><Icon name="step-plans" size={15} />{t('Detailed floor plans')}</span>
-    {#if !pro}<span class="badge">Pro</span>{/if}
+    <span class="title">{t('Detailed floor plans')}</span>
+    {#if !pro}<Badge tone="blue">Pro</Badge>{/if}
   </div>
-  <p class="hint">{t('Rooms, walls, doors and windows per section, checked against state building law and funding rules.')}</p>
 
   <!-- Erkannte Einstellungen: Landesrecht (Standort), Straßenlärm (Lärmkarte), Hauptwindrichtung (Annahme); „Ändern“ übersteuert -->
-  <div class="detected">
-    <div class="det-head">
-      <span class="det-title">{t('Detected')}</span>
-      <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
-    </div>
-    <ul class="det-list">
-      <li><span class="det-k">{t('Building law')}</span><span class="det-v" class:own={lawOverridden}>{lawText}</span></li>
-      <li><span class="det-k">{t('Street noise')}</span><span class="det-v" class:own={noiseSource === 'manual'}>{noiseText}</span></li>
-      <li><span class="det-k">{t('Main wind direction')}</span><span class="det-v" class:own={windOverridden}>{windText}</span></li>
-    </ul>
+  <!-- Dok. 74 Stufe 5: eine Zeile statt Kasten; die ausführlichen Herkünfte stehen im Tooltip und beim Ändern -->
+  <div class="detected-line">
+    <span class="det-sum" use:tooltip={{ text: t('Detected'), description: `${t('Building law')}: ${lawText}\n${t('Street noise')}: ${noiseText}\n${t('Main wind direction')}: ${windText}`, placement: 'top' }}>
+      <span class:own={lawOverridden}>{lawShort}</span> · <span class:own={noiseFallback}>{t('Noise')}</span> · <span class:own={windOverridden}>{t('Wind')} {windShort}</span>
+    </span>
+    <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
   </div>
   {#if lawNote}
     <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
   {/if}
 
   {#if editing}
+    <!-- Erläuterungen (Lärmkarte, Nebenwindrichtung) erst beim Ändern: sichtbar bleiben Zweck, Werte, Knopf und Kosten -->
     <div class="env" id="fp-detected-edit">
       <Select
         label={t('Building law')}
@@ -214,8 +275,8 @@
         value={detailedPlans.overrides.state ?? null}
         options={[
           { value: null, label: law ? t('automatic: {value}', { value: LAW_NAME[law.profile] }) : t('automatic') },
-          { value: 'SN', label: 'SächsBO' },
-          { value: 'BY', label: 'BayBO' }
+          ...LEGAL_STATES.filter((s) => s !== 'MBO').map((s) => ({ value: s, label: `${LAW_NAME[s]} · ${LAND_NAMES_DE[s as LandCode]}` })),
+          { value: 'MBO', label: t('Model Building Code (MBO)') }
         ]}
         onchange={(v: LegalState | null) => detailedPlans.setLegalState(v)}
       />
@@ -226,7 +287,7 @@
         disabled={readOnly}
         value={windOverridden ? detailedPlans.windFromDeg : 'auto'}
         options={[
-          { value: 'auto', label: t('automatic: {value}', { value: windDir(ASSUMED_WIND_DEG) }) },
+          { value: 'auto', label: t('automatic: {value}', { value: windDir(windAuto) }) },
           { value: null, label: t('no wind rule') },
           { value: 0, label: t('from the north') },
           { value: 45, label: t('from the north-east') },
@@ -239,12 +300,11 @@
         ]}
         onchange={(v: WindChoice) => detailedPlans.setWindFromDeg(v)}
       />
-      {#if noiseSource === 'map'}
-        <p class="hint wide">{t('Street noise comes from the noise map. Single facades can be corrected in the card “Environment”.')}</p>
-      {:else}
+      {#if noiseFallback}
+        <!-- Handschalter nur beim Rückfall: Lärmkarte nicht (oder nur teilweise) abrufbar -->
         <div class="wide">
           <Select
-            label={t('Street noise without noise data (fallback)')}
+            label={t('Street noise while the noise map is not available (fallback)')}
             size="small"
             stretch
             disabled={readOnly}
@@ -259,9 +319,7 @@
             onchange={(v: StreetNoiseSetting) => detailedPlans.setStreetNoise(v)}
           />
         </div>
-        <p class="hint wide">{t('Only used when the noise map has no values for this building; with values the noise map applies.')}</p>
       {/if}
-      <p class="hint wide">{t('Street noise acts on the street side of closed perimeter blocks: bedrooms go to the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.')}</p>
     </div>
   {/if}
 
@@ -283,7 +341,7 @@
         <ul class="interim">
           {#each interim as x (x.blockIndex)}
             <li>
-              <span>{t('Section {n}', { n: x.blockIndex + 1 })}</span>
+              <span>{blockName(x.blockIndex)}</span>
               <span class="muted">{t('best so far')}: <span class="hk-num">{x.variant.metrics.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(x.variant.metrics.wohnflaecheM2, 0)}</span> m²</span>
             </li>
           {/each}
@@ -292,23 +350,32 @@
     </div>
   {:else}
     <!-- solange der Standort bestimmt wird, wartet die Berechnung: sonst liefe sie mit einem Landesrecht, das die Karte noch nicht zeigt -->
-    <Button variant={job && current ? 'secondary' : 'primary'} size="small" icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
+    <!-- Grünblau nur, wenn die Aktion auch ausführbar ist; ohne Pro kein leuchtender gesperrter Hauptknopf -->
+    <Button variant={job && current || !pro ? 'secondary' : 'primary'} icon={pro ? 'refresh' : 'lock'} stretch disabled={readOnly || (detailedPlans.detecting && !lawOverridden)} onclick={() => start('normal')}>
       {job && current ? t('Calculate again') : t('Calculate floor plans')}
     </Button>
-    <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Pro plan')}</p>
+    <p class="cost">{pro ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   {/if}
 
+  {#if !running && !(job && current)}
+    {#each highRise as h (h.blockIndex)}
+      <Callout level="info"><strong>{blockName(h.blockIndex)}:</strong> {highRiseText(h)}</Callout>
+    {/each}
+  {/if}
   {#if stale}
     <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
   {/if}
+  <!-- Lernen aus Korrekturen (Dok. 52 §3): gelernte Präferenzen dieser Berechnung -->
+  <LearnedHint learned={served?.learned} />
+  <!-- eigene Wohnungsmuster des Büros (vom Assistenten entworfen), mit denen gerechnet wurde -->
+  {#if served?.customPatterns?.length}
+    <p class="own-patterns" title={served.customPatterns.join('\n')}><Icon name="layout" size={13} /><span>{t('Own unit patterns of the office: {n}', { n: served.customPatterns.length })}</span></p>
+  {/if}
 
   <!-- Regel UMW-L12: Teilung nach Lärm und Laubengang-Fassung an der Lärmseite (Bewertung des Servers) -->
-  {#if job?.noiseTeilung?.blocks?.length}
-    <p class="hint">{t('Noise-based division: sections {list} were divided with the noise levels (bedrooms to the quiet side).', { list: job.noiseTeilung.blocks.map((i) => i + 1).join(', ') })}</p>
-  {/if}
   {#if noiseFindings.length}
     <details class="noise-findings">
-      <summary>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</summary>
+      <summary><Icon name="alert" size={13} /><span>{t('Noise in the division: {n} sections with remarks', { n: noiseFindings.length })}</span><span class="chev"><Icon name="chevron-down" size={12} /></span></summary>
       <ul>
         {#each noiseFindings as f (f.blockIndex)}
           <li><span class="muted">{t('Section {n}', { n: f.blockIndex + 1 })}:</span> <span lang="de">{f.text}</span></li>
@@ -327,7 +394,6 @@
       <span class="title">{t('Gallery access on the noisy side')}</span>
       <p class="hint" lang="de">{entry.noiseAlternative.summary_de}</p>
       <Button variant="secondary" size="small" stretch onclick={adoptNoiseAlternative}>{t('Adopt gallery-access version')}</Button>
-      <p class="hint">{t('Replaces the building (can be undone). Calculate the floor plans afterwards – only then does it show whether every section gets a plan.')}</p>
     </div>
   {/if}
 
@@ -337,6 +403,9 @@
       <span><span class="hk-num">{totals.units}</span> {t('units')} · <span class="hk-num">{formatNumber(totals.wf, 0)}</span> <span class="hk-unit">m² {t('living area')}</span></span>
       <span class:bad={hard > 0}>{hard ? t('{n} hard findings', { n: hard }) : t('law checks passed')}</span>
     </div>
+    {#if anyEdited}
+      <p class="edited-note"><span class="edited-tag" title={t('Areas and unit count follow the edited plan. The grade is that of the original plan and is not recalculated.')}>{t('Edited')}</span></p>
+    {/if}
     {/if}
     <ul class="blocks">
       {#each blocks as b (b.blockIndex)}
@@ -346,11 +415,11 @@
           {#if why !== null}
             <!-- Abschnitt ohne Plan: Warnung wie im Bereich Baukörper; ein Klick wählt den Abschnitt (zeigt ihn in Plan und 3D) -->
             <button type="button" class="sec-warn" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <Callout level="warning"><strong>{t('Section {n}', { n: b.blockIndex + 1 })}:</strong> <span lang="de">{why}</span></Callout>
+              <Callout level="warning"><strong>{blockName(b.blockIndex)}:</strong> <span lang="de">{why}</span></Callout>
             </button>
           {:else}
             <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
-              <span class="sec">{t('Section {n}', { n: b.blockIndex + 1 })}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
+              <span class="sec">{blockName(b.blockIndex)}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
               {#if b.plan?.variants.length}
                 <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
               {:else}
@@ -365,25 +434,26 @@
     {#if focusBlock?.plan?.variants.length}
       {@const shapes = thumbs.get(focusBlock.blockIndex) ?? []}
       <div class="types">
-        <span class="types-title">{t('Type plans')} <span class="muted">· {t('Section {n}', { n: focusBlock.blockIndex + 1 })} · {t('same scale')}</span></span>
+        <span class="types-title">{t('Type plans')} <span class="muted">· {blockName(focusBlock.blockIndex)} · {t('same scale')}</span></span>
         <div class="type-grid" role="radiogroup" aria-label={t('Type plans')}>
           {#each focusBlock.plan.variants as v, i (v.key)}
             {@const on = (entry?.choice[focusBlock.blockIndex] ?? 0) === i}
+            {@const ed = editedBlock(focusBlock.blockIndex)}
+            {@const isEd = !!ed && ed.base.key === v.key}
+            {@const m = isEd ? ed!.variant.metrics : v.metrics}
             <button type="button" role="radio" aria-checked={on} class="type-card" class:on class:bad={!v.conform}
-              title={`${v.metrics.wohnungen} ${t('units')} · ${formatNumber(v.metrics.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}`}
+              title={`${m.wohnungen} ${t('units')} · ${formatNumber(m.wohnflaecheM2, 0)} m² · ${t('score')} ${v.grade}${isEd ? ` · ${t('Edited – grade of the original plan, not recalculated')}` : ''}`}
               onclick={() => detailedPlans.choose(building.id, focusBlock.blockIndex, i)}>
               {#if shapes[i]}<PlanThumb shape={shapes[i]} {frame} {order} label={`${t('Variant')} ${i + 1}`} bar={i === 0} />{/if}
               <span class="type-meta">
                 <span class="type-n">{i + 1}</span>
-                <span><span class="hk-num">{v.metrics.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(v.metrics.wohnflaecheM2, 0)}</span> m²</span>
-                <span class="grade" class:bad={!v.conform}>{v.grade}</span>
+                <span><span class="hk-num">{m.wohnungen}</span> {t('units')} · <span class="hk-num">{formatNumber(m.wohnflaecheM2, 0)}</span> m²</span>
+                <span class="grade" class:bad={!v.conform}>{v.grade}{#if isEd}<span class="edited-tag small" title={t('Edited – grade of the original plan, not recalculated')}>{t('edited')}</span>{/if}</span>
               </span>
             </button>
           {/each}
         </div>
       </div>
-    {:else if focus === null && blocks.some((b) => b.plan?.variants.length)}
-      <p class="hint"><Icon name="info" size={13} /> {t('Select a section – in the list, in the plan or in the 3D view – to see its type plans.')}</p>
     {/if}
   {/if}
 
@@ -404,12 +474,25 @@
     </div>
   {/if}
 
-  {#if findings.length}
-    <Disclosure id="fp-findings" icon="step-check" title={t('Check report')} summary={t('{n} notes', { n: findings.length })} tone={hard ? 'warn' : 'default'}>
+  {#if findings.length || editFindings.length}
+    <Disclosure id="fp-findings" icon="step-check" title={t('Check report')} summary={t('{n} notes', { n: findings.length + editFindings.length })} tone={hard ? 'warn' : 'default'}>
+      {#if editFindings.length}
+        <span class="f-head">{t('Arising from the edit')}</span>
+        <ul class="findings">
+          {#each editFindings as f, i (i)}
+            <li class:hard={f.severity === 'error'}>
+              <span class="f-title">{f.category === 'law' ? t('Building law') : f.category === 'norm' ? t('Standards') : t('House rule')} · {blockName(f.blockIndex)}</span>
+              <span class="f-msg" lang="de">{f.message_de}</span>
+              {#if f.ref}<span class="f-ref">{f.ref}</span>{/if}
+            </li>
+          {/each}
+        </ul>
+      {/if}
+      {#if findings.length && editFindings.length}<span class="f-head">{t('From the calculation')}</span>{/if}
       <ul class="findings">
         {#each findings as f, i (i)}
           <li class:hard={f.severity === 'hard'}>
-            <span class="f-title">{f.title}</span>
+            <span class="f-title">{f.title}{#if f.fromBase} <span class="f-base">· {t('original plan, section {n}', { n: f.blockIndex + 1 })}</span>{/if}</span>
             <span class="f-msg">{f.message}</span>
             {#if f.refs.length}<span class="f-ref">{f.refs.join(' · ')}</span>{/if}
           </li>
@@ -417,9 +500,20 @@
       </ul>
     </Disclosure>
   {/if}
-</div>
+</section>
 
 <style>
+  .own-patterns {
+    display: flex;
+    gap: 0.35rem;
+    align-items: flex-start;
+    font-size: var(--fs-xs);
+    color: var(--grey-500);
+    margin: 0.25rem 0 0;
+    line-height: 1.4;
+  }
+  /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
+     Werte Geist Mono Variable, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
   .live {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
@@ -430,17 +524,14 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 6px 8px;
-    border-radius: 8px;
-    background: var(--ui-sunken);
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    padding: 6px 0;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .live-n .hk-num {
-    font-size: var(--ui-fs-3, 15px);
-    font-weight: 600;
-    color: var(--ui-text);
-    transition: color 300ms;
+    font-size: 15px;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
   }
   .interim {
     list-style: none;
@@ -448,27 +539,31 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
     font-size: var(--ui-fs-1);
   }
   .interim li {
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    animation: appear 400ms var(--ui-ease, ease-out);
+    padding: 5px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .interim li {
+      animation: appear 420ms var(--kurve) both;
+    }
   }
   @keyframes appear {
-    from { opacity: 0; transform: translateY(-3px); }
+    from { opacity: 0; transform: translateY(6px); }
   }
+  /* Abschnitt statt Karte: Haarlinie oben, kein Rahmen, keine Fläche */
   .card {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding: 12px;
-    margin-bottom: 16px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-surface);
+    padding-top: 14px;
+    margin-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .head,
   .row,
@@ -485,67 +580,40 @@
     align-items: center;
     gap: 6px;
     font-weight: 600;
-    font-size: var(--ui-fs-2);
-    color: var(--ui-text);
-  }
-  .badge {
-    font-size: var(--ui-fs-1);
-    font-weight: 600;
-    padding: 1px 8px;
-    border-radius: 999px;
-    color: var(--ui-accent-ink);
-    background: var(--ui-accent-soft);
+    font-size: var(--fs-ui);
+    letter-spacing: -0.005em;
+    color: var(--tinte);
   }
   .hint,
   .cost,
   .muted {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    line-height: 1.45;
+    color: var(--tinte-2);
   }
-  /* erkannte Einstellungen: ruhige, vertiefte Fläche mit drei Zeilen; von Hand gesetzte Werte in der Textfarbe (nicht farbig) */
-  .detected {
+  /* „Erkannt“ wie `.br-erkannt`: Salbei hell, Radius 8, Name links gedämpft, Wert rechts; von Hand gesetzte Werte 600 */
+  .detected-line {
     display: flex;
-    flex-direction: column;
-    gap: 4px;
-    padding: 8px 10px;
-    border-radius: 8px;
-    background: var(--ui-sunken);
-    font-size: var(--ui-fs-1);
-  }
-  .det-head {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
+    align-items: baseline;
     gap: 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
-  .det-title {
-    font-weight: 600;
-    color: var(--ui-text);
+  .det-sum {
+    flex: 1;
+    min-width: 0;
   }
+  .det-sum .own {
+    color: var(--v-500);
+  }
+  /* Die erkannten Werte sind Sätze, keine Zahlen: Name als kleine gedämpfte Zeile, Satz darunter in voller Breite
+     (nebeneinander bliebe dem Satz im 252-px-Panel nur eine schmale Spalte mit 4–5 Umbrüchen) */
   .det-list {
     list-style: none;
     margin: 0;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 3px;
-  }
-  .det-list li {
-    display: flex;
-    justify-content: space-between;
-    gap: 10px;
-  }
-  .det-k {
-    flex: none;
-    color: var(--ui-text-2);
-  }
-  .det-v {
-    min-width: 0;
-    text-align: right;
-    color: var(--ui-text);
-  }
-  .det-v.own {
-    font-weight: 600;
   }
   .env {
     display: grid;
@@ -557,43 +625,97 @@
   }
   .progress .bar {
     height: 6px;
-    border-radius: 999px;
-    background: var(--ui-sunken);
+    border-radius: var(--r-balken);
+    background: var(--segment);
     overflow: hidden;
   }
   .progress .bar span {
     display: block;
     height: 100%;
-    background: var(--ui-accent);
-    transition: width 400ms var(--ui-ease);
+    border-radius: var(--r-balken);
+    background: var(--zustand);
+    transition: width 400ms var(--kurve);
   }
   .progress .row {
     margin-top: 6px;
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
   }
+  /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .link {
     border: 0;
     background: none;
     font: inherit;
-    color: var(--ui-accent-ink);
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
     cursor: pointer;
+  }
+  .link:hover {
     text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .link:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+    border-radius: var(--r-marke);
   }
   .warn {
     display: flex;
     gap: 6px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
-    color: var(--ui-warn, #8a6d1f);
+    line-height: 1.45;
+    color: var(--ui-warn-text);
   }
   .warn :global(svg) {
     flex: none;
-    margin-top: 1px;
+    margin-top: 2px;
   }
   .noise-findings {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
+  }
+  /* eigener Aufklapper statt Browser-Dreieck: Hinweis-Symbol gelborange, Chevron rechts wie bei Disclosure */
+  .noise-findings summary {
+    display: flex;
+    align-items: flex-start;
+    gap: 6px;
+    line-height: 1.35;
+    list-style: none;
+    cursor: pointer;
+    padding: 2px 0;
+    border-radius: var(--r-knopf-s);
+  }
+  .noise-findings summary::-webkit-details-marker {
+    display: none;
+  }
+  .noise-findings summary:hover {
+    color: var(--tinte);
+  }
+  .noise-findings summary:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  .noise-findings summary > :global(svg:first-child) {
+    flex: none;
+    margin-top: 1px;
+    color: var(--ui-warn);
+  }
+  .noise-findings .chev {
+    display: flex;
+    align-self: center;
+    margin-left: auto;
+    color: var(--tinte-2);
+    transition: transform 160ms var(--kurve);
+  }
+  .noise-findings[open] .chev {
+    transform: rotate(180deg);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .noise-findings .chev {
+      transition: none;
+    }
   }
   .noise-findings ul {
     margin: 4px 0 0;
@@ -606,21 +728,21 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .noise-alt .title {
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-wert);
     font-weight: 600;
   }
   .sum-row {
     font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
-    padding-top: 4px;
-    border-top: 1px solid var(--ui-line);
+    color: var(--tinte-2);
+    padding-top: 8px;
+    border-top: 1px solid var(--linie-2);
   }
   .bad {
-    color: var(--ui-danger, #a33a3a);
+    color: var(--ui-danger);
   }
   .blocks,
   .rooms,
@@ -641,18 +763,20 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 8px;
-    border: 1px solid transparent;
-    border-radius: 7px;
+    padding: 6px 8px;
+    border: 0;
+    border-radius: var(--r-knopf-s);
     background: none;
     font: inherit;
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-wert);
     text-align: left;
     cursor: pointer;
     flex-wrap: wrap;
+    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .sec-row .sec {
     flex: none;
+    font-weight: 500;
   }
   .sec-row .muted {
     flex: 1 1 12rem;
@@ -665,33 +789,39 @@
     width: 100%;
     padding: 0;
     border: 0;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-knopf-s);
     background: none;
     font: inherit;
     text-align: left;
     cursor: pointer;
   }
   .sec-warn.on {
-    box-shadow: 0 0 0 2px var(--ui-warn);
+    box-shadow: 0 0 0 1px var(--ui-warn);
   }
   .sec-row:hover {
-    background: var(--ui-sunken);
+    background: var(--salbei-2);
   }
   .sec-row.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  .sec-row:focus-visible,
+  .sec-warn:focus-visible,
+  .type-card:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .types {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    gap: 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .types-title {
-    font-size: var(--ui-fs-2);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .types-title .muted {
     font-weight: 400;
@@ -699,92 +829,137 @@
   .type-grid {
     display: grid;
     grid-template-columns: repeat(2, 1fr);
-    gap: 6px;
+    gap: 8px;
   }
+  /* Typplan: weiße Fläche mit Haarlinie; gewählt = Auswahlrahmen (Kante violett, Fliederhauch) */
   .type-card {
     display: flex;
     flex-direction: column;
     gap: 4px;
     padding: 4px;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r);
-    background: var(--ui-sunken);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: var(--white);
     font: inherit;
     text-align: left;
     cursor: pointer;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .type-card:hover {
-    border-color: var(--ui-accent-line);
+    border-color: var(--linie-knopf);
   }
   .type-card.on {
-    border-color: var(--ui-select, var(--ui-accent-line));
-    box-shadow: inset 0 0 0 1px var(--ui-select, var(--ui-accent-line));
-    background: var(--ui-accent-soft);
+    border-color: var(--zustand);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .type-meta {
     display: flex;
     align-items: center;
     gap: 6px;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    padding: 0 2px 2px;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
   .type-n {
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte);
     font-variant-numeric: tabular-nums;
   }
   .grade {
     margin-left: auto;
-    font-weight: 600;
-    color: var(--ui-text);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .grade.bad {
+    color: var(--ui-danger);
   }
   .sec {
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .approx {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   .unit {
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
+    padding-top: 10px;
+    border-top: 1px solid var(--linie-2);
   }
   .dot {
-    width: 10px;
-    height: 10px;
-    border-radius: 3px;
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
   }
   .rooms {
     margin-top: 6px;
-    gap: 3px;
+    gap: 0;
   }
   .rooms li {
     display: flex;
     justify-content: space-between;
-    font-size: var(--ui-fs-1);
-    color: var(--ui-text-2);
+    padding: 4px 0;
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .rooms li:last-child {
+    border-bottom: 0;
   }
   .findings li {
     display: flex;
     flex-direction: column;
     gap: 2px;
     font-size: var(--ui-fs-1);
-    padding-left: 8px;
-    border-left: 2px solid var(--ui-line);
+    padding: 4px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
-  .findings li.hard {
-    border-left-color: var(--ui-danger, #a33a3a);
+  .findings li.hard .f-title {
+    color: var(--ui-danger);
   }
   .f-title {
     font-weight: 600;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .f-msg {
+    color: var(--tinte-2);
+  }
+  .f-head {
+    display: block;
+    margin: 4px 0;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
     color: var(--ui-text-2);
+  }
+  .f-base {
+    font-weight: 400;
+    color: var(--ui-text-2);
+  }
+  .edited-note {
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .edited-tag {
+    display: inline-block;
+    padding: 0 6px;
+    margin-left: 6px;
+    border-radius: var(--r-marke);
+    background: var(--ui-warn-soft);
+    color: var(--ui-warn);
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  .edited-note .edited-tag {
+    margin-left: 0;
+  }
+  .edited-tag.small {
+    font-size: 10px;
+    padding: 0 5px;
   }
   .f-ref {
     font-family: var(--font-family-mono);
-    color: var(--ui-text-2);
-    opacity: 0.8;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
 </style>

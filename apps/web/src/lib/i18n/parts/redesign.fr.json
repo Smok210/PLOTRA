@@ -105,5 +105,12 @@
  "single-aspect unit": "logement mono-orienté",
  "single-aspect unit at the gable": "logement mono-orienté en pignon",
  "For these units the floor plan generator finds no layout. Change the unit type or the division before calculating floor plans.": "Pour ces logements, le générateur de plans ne trouve aucune distribution. Modifiez le type de logement ou la division avant de calculer les plans.",
- "Corner section: no rule-compliant corner division (leg too long for one core)": "Tronçon d'angle : aucune division d'angle conforme aux règles (aile trop longue pour un noyau)"
+ "Corner section: no rule-compliant corner division (leg too long for one core)": "Tronçon d'angle : aucune division d'angle conforme aux règles (aile trop longue pour un noyau)",
+ "Latest project": "Projet le plus récent",
+ "No design yet": "Pas encore d’esquisse",
+ "Parking spaces": "Places de stationnement",
+ "Average unit size": "Taille moyenne des logements",
+ "Violations": "Écarts",
+ "No selection": "Aucune sélection",
+ "{lat}° N · {lon}° E": "{lat}° N · {lon}° E"
 }

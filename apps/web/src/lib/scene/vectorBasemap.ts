@@ -3,41 +3,37 @@
 // used as terrain texture (2048 px … 4 px/m, zoom 13–18).
 import mapboxgl from 'mapbox-gl';
 import { MAPBOX_TERRAIN_STYLE, MAPBOX_TOKEN } from '../config';
+import { MAP_PALETTE, mapPaletteFor, type MapPalette, type ModelStyle } from '../mapPalette';
 
 /**
- * PLOTRA palette of the base map (styles/plotra.css): cool, lightly sage-tinted ground so the white roads read,
- * green areas from the green-blue steps, nothing warm. Used by the built-in fallback style; the Mapbox Studio style
- * (VITE_MAPBOX_TERRAIN_STYLE) and its template mapbox/plotra-terrain.style.json (repo root) carry the same values.
+ * PLOTRA palette of the base map: one source for the 3D base map, the Mapbox Studio template
+ * (mapbox/plotra-terrain.style.json, repo root – a test keeps it in sync) and the 2D plan of the Standort tool.
  */
-export const BASEMAP_COLORS = {
-  ground: '#f4f7f6',
-  road: '#ffffff',
-  path: '#ffffff',
-  green: '#d9e8e2',
-  greenLight: '#e4f0ec',
-  area: '#eef3f1',
-  water: '#c5ddd6',
-  rail: '#eef3f1',
-  sand: '#eff2ef'
-};
+export const BASEMAP_COLORS = MAP_PALETTE;
 
 /** Road widths in metres (no casings). */
+// Breiten der Fahrbahn bzw. des Wegs in Metern. 22.11.2026 schmaler (≈ 60 % der früheren Werte, wie bei Hektar):
+// Mapbox-Linien sind Achsen mit runden Enden – mit Gesamtbreiten wie 7 m wirkten Kreuzungen klobig und das Straßennetz
+// drängte sich vor die Bebauung.
 const ROAD_WIDTH_M: [string[], number][] = [
-  [['motorway', 'trunk'], 16],
-  [['primary'], 13],
-  [['secondary'], 11],
-  [['tertiary'], 10],
-  [['street', 'street_limited', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link', 'motorway_link'], 7],
-  [['service', 'track'], 4],
-  [['pedestrian'], 4],
-  [['path'], 2]
+  [['motorway', 'trunk'], 10],
+  [['primary'], 8],
+  [['secondary'], 7],
+  [['tertiary'], 6],
+  [['street', 'street_limited', 'primary_link', 'secondary_link', 'tertiary_link', 'trunk_link', 'motorway_link'], 4.5],
+  [['service', 'track'], 3],
+  [['pedestrian'], 3],
+  [['path'], 1.2]
 ];
+
+/** Ebenen, die vertieft in die Platte geschnitten werden: Fahrbahnen und Wirtschaftswege, keine Fußwege (zu schmal für die Kante) */
+const ROAD_ENGRAVED = new Set(ROAD_WIDTH_M.map(([, m], i) => (m > 2.5 ? `road-${i}` : '')).filter(Boolean));
 
 function metersPerPixel(lat: number, zoom: number) {
   return (40075016.686 * Math.cos((lat * Math.PI) / 180)) / (512 * 2 ** zoom);
 }
 
-function style(zoom: number, lat: number): mapboxgl.StyleSpecification {
+function style(zoom: number, lat: number, pal: MapPalette = BASEMAP_COLORS): mapboxgl.StyleSpecification {
   const mpp = metersPerPixel(lat, zoom);
   const px = (m: number) => Math.max(0.5, m / mpp);
   const roadLayers: mapboxgl.LayerSpecification[] = ROAD_WIDTH_M.map(([classes, m], i) => ({
@@ -52,35 +48,35 @@ function style(zoom: number, lat: number): mapboxgl.StyleSpecification {
       ['match', ['get', 'type'], ['sidewalk', 'crossing', 'steps'], false, true]
     ],
     layout: { 'line-cap': 'round', 'line-join': 'round' },
-    paint: { 'line-color': m <= 2.5 ? BASEMAP_COLORS.path : BASEMAP_COLORS.road, 'line-width': px(m) }
+    paint: { 'line-color': m <= 2.5 ? pal.path : pal.road, 'line-width': px(m) }
   }));
   roadLayers.reverse(); // small roads first, main roads on top
   return {
     version: 8,
     sources: { streets: { type: 'vector', url: 'mapbox://mapbox.mapbox-streets-v8' } },
     layers: [
-      { id: 'background', type: 'background', paint: { 'background-color': BASEMAP_COLORS.ground } },
+      { id: 'background', type: 'background', paint: { 'background-color': pal.ground } },
       {
         id: 'landuse-green',
         type: 'fill',
         source: 'streets',
         'source-layer': 'landuse',
         filter: ['match', ['get', 'class'], ['park', 'grass', 'wood', 'scrub', 'cemetery', 'pitch', 'agriculture', 'garden'], true, false],
-        paint: { 'fill-color': ['match', ['get', 'class'], ['grass', 'pitch', 'agriculture'], BASEMAP_COLORS.greenLight, BASEMAP_COLORS.green], 'fill-antialias': true }
+        paint: { 'fill-color': ['match', ['get', 'class'], ['grass', 'pitch', 'agriculture'], pal.greenLight, pal.green], 'fill-antialias': true }
       },
-      { id: 'landuse-sand', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['sand'], true, false], paint: { 'fill-color': BASEMAP_COLORS.sand } },
-      { id: 'landuse-rail', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['railway'], true, false], paint: { 'fill-color': BASEMAP_COLORS.rail } },
+      { id: 'landuse-sand', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['sand'], true, false], paint: { 'fill-color': pal.sand } },
+      { id: 'landuse-rail', type: 'fill', source: 'streets', 'source-layer': 'landuse', filter: ['match', ['get', 'class'], ['railway'], true, false], paint: { 'fill-color': pal.rail } },
       {
         id: 'landuse-area',
         type: 'fill',
         source: 'streets',
         'source-layer': 'landuse',
         filter: ['match', ['get', 'class'], ['parking', 'school', 'hospital', 'industrial', 'commercial_area'], true, false],
-        paint: { 'fill-color': BASEMAP_COLORS.area }
+        paint: { 'fill-color': pal.area }
       },
-      { id: 'national-park', type: 'fill', source: 'streets', 'source-layer': 'landuse_overlay', paint: { 'fill-color': BASEMAP_COLORS.green, 'fill-opacity': 0.5 } },
-      { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': BASEMAP_COLORS.water } },
-      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': BASEMAP_COLORS.water, 'line-width': px(4) } },
+      { id: 'national-park', type: 'fill', source: 'streets', 'source-layer': 'landuse_overlay', paint: { 'fill-color': pal.greenLight, 'fill-opacity': 0.5 } },
+      { id: 'water', type: 'fill', source: 'streets', 'source-layer': 'water', paint: { 'fill-color': pal.water } },
+      { id: 'waterway', type: 'line', source: 'streets', 'source-layer': 'waterway', paint: { 'line-color': pal.waterEdge, 'line-width': px(4) } },
       ...roadLayers
     ]
   };
@@ -99,7 +95,26 @@ export function basemapPixelsPerMeter(widthM: number, heightM: number) {
 /** background colour of the last rendered style (Mapbox Studio `background` layer) – the scene uses it around the map */
 export let lastBasemapBackground: string | null = null;
 
-export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number): Promise<HTMLCanvasElement | null> {
+/**
+ * dark: dunkle Grundkarte (Farbkonzept B). Der gehostete Studio-Stil ist hell – im Dunkelmodus gilt immer der eingebaute
+ * Stil mit MAP_PALETTE_DARK (Vorlage mapbox/plotra-terrain-dark.style.json).
+ * model: Modellart (Weiß-, Holz-, Konzeptmodell) – immer der eingebaute Stil mit der Platte der Modellart (mapPaletteFor),
+ * hell wie dunkel; nur „Karte“ nutzt im Hellmodus den gehosteten Studio-Stil.
+ */
+export async function renderVectorBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark = false, model: ModelStyle = 'map'): Promise<HTMLCanvasElement | null> {
+  return (await renderBasemap(bounds, widthPx, heightPx, dark, model, false))?.canvas ?? null;
+}
+
+/**
+ * Kartenbild einer Modellart samt Straßenmaske (Modellarten Stufe 2: vertiefte Straßen, modelPlate.engraveRoads). Die Maske
+ * zeichnet dieselbe Karte ein zweites Mal – nur die Straßen (ohne Fußwege), deckend weiß auf transparentem Grund, gleiche
+ * Größe und gleicher Ausschnitt. Kein zweites Kartenladen: die Kacheln sind schon da, es wird nur umgefärbt.
+ */
+export async function renderModelBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, model: ModelStyle): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
+  return renderBasemap(bounds, widthPx, heightPx, false, model, model !== 'map');
+}
+
+async function renderBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark: boolean, model: ModelStyle, withMask: boolean): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
   if (!MAPBOX_TOKEN || typeof document === 'undefined') return null;
   mapboxgl.accessToken = MAPBOX_TOKEN;
   // Mapbox GL renders at window.devicePixelRatio → size the (hidden) container in CSS px accordingly
@@ -120,7 +135,7 @@ export async function renderVectorBasemap(bounds: [number, number, number, numbe
       // and ignores unknown query parameters, so a cache key does not help: `fresh=true` is its documented switch
       // for the current published version (no-cache). One style request per ground texture, so the lower rate
       // limit of fresh requests does not matter here.
-      style: MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
+      style: dark || model !== 'map' ? style(zoom, lat, mapPaletteFor(model, dark)) : MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
       bounds: [
         [bounds[0], bounds[1]],
         [bounds[2], bounds[3]]
@@ -153,7 +168,32 @@ export async function renderVectorBasemap(bounds: [number, number, number, numbe
     out.width = widthPx;
     out.height = heightPx;
     out.getContext('2d')!.drawImage(src, 0, 0, widthPx, heightPx);
-    return out;
+    let mask: HTMLCanvasElement | null = null;
+    if (withMask) {
+      try {
+        // Straßenmaske: alles außer den Fahrbahnen aus, Grund durchsichtig, Fahrbahnen deckend weiß
+        for (const l of m.getStyle()?.layers ?? []) {
+          if (l.id === 'background') m.setPaintProperty('background', 'background-opacity', 0);
+          else if (l.id.startsWith('road-') && ROAD_ENGRAVED.has(l.id)) m.setPaintProperty(l.id, 'line-color', '#ffffff');
+          else m.setLayoutProperty(l.id, 'visibility', 'none');
+        }
+        await new Promise<void>((resolve) => {
+          const t = setTimeout(resolve, 5000);
+          m.once('idle', () => {
+            clearTimeout(t);
+            resolve();
+          });
+          m.triggerRepaint();
+        });
+        mask = document.createElement('canvas');
+        mask.width = widthPx;
+        mask.height = heightPx;
+        mask.getContext('2d')!.drawImage(m.getCanvas(), 0, 0, widthPx, heightPx);
+      } catch {
+        mask = null;
+      }
+    }
+    return { canvas: out, mask };
   } catch {
     return null;
   } finally {

@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t, intlLocale } from '../../lib/i18n/index.svelte';
   import { createQuery } from '@tanstack/svelte-query';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { billingApi } from '../../lib/api/endpoints';
   import { qk } from '../../lib/query';
@@ -38,9 +38,9 @@
   {#if $subs.isPending}
     <div class="skeleton-box" style="height: 8rem"></div>
   {:else if !active.length}
-    <Card>
+    <Card title={t('Subscription')}>
       <div class="empty">
-        <p>{t('No active subscription')}</p>
+        <p class="muted">{t('No active subscription')}</p>
         <Button variant="primary" href="/plans">{t('See plans')}</Button>
       </div>
     </Card>
@@ -49,16 +49,16 @@
       <Card title={t('Subscription')}>
         <dl class="kv">
           <div><dt>{t('Status')}</dt><dd>{t(s.status)}</dd></div>
-          <div><dt>{t('Seats')}</dt><dd>{s.quantity ?? 1}</dd></div>
-          <div><dt>{t('Renews')}</dt><dd>{s.currentPeriodEnd ? formatDate(s.currentPeriodEnd * (s.currentPeriodEnd < 1e12 ? 1000 : 1)) : '–'}</dd></div>
-          {#if s.cancelAt}<div><dt>{t('Cancels')}</dt><dd>{formatDate(s.cancelAt * (s.cancelAt < 1e12 ? 1000 : 1))}</dd></div>{/if}
+          <div><dt>{t('Seats')}</dt><dd class="wert">{s.quantity ?? 1}</dd></div>
+          <div><dt>{t('Renews')}</dt><dd class="datum">{s.currentPeriodEnd ? formatDate(s.currentPeriodEnd * (s.currentPeriodEnd < 1e12 ? 1000 : 1)) : '–'}</dd></div>
+          {#if s.cancelAt}<div><dt>{t('Cancels')}</dt><dd class="datum">{formatDate(s.cancelAt * (s.cancelAt < 1e12 ? 1000 : 1))}</dd></div>{/if}
         </dl>
         <div class="mt"><Button onclick={portal}>{t('Manage payment methods')}</Button></div>
       </Card>
     {/each}
     {#if $invoice.data}
       <Card title={t('Upcoming invoice')}>
-        <p>{money(($invoice.data as any).amountDue ?? ($invoice.data as any).total, ($invoice.data as any).currency)}</p>
+        <p class="amount wert">{money(($invoice.data as any).amountDue ?? ($invoice.data as any).total, ($invoice.data as any).currency)}</p>
       </Card>
     {/if}
   {/if}
@@ -70,7 +70,7 @@
         <thead><tr><th>{t('Date')}</th><th>{t('Description')}</th><th class="r">{t('Amount')}</th></tr></thead>
         <tbody>
           {#each payments as p, i (i)}
-            <tr><td>{formatDate(p.created * (p.created < 1e12 ? 1000 : 1))}</td><td>{p.description ?? ''}</td><td class="r">{money(p.amount, p.currency)}</td></tr>
+            <tr><td class="datum">{formatDate(p.created * (p.created < 1e12 ? 1000 : 1))}</td><td>{p.description ?? ''}</td><td class="r wert">{money(p.amount, p.currency)}</td></tr>
           {/each}
         </tbody>
       </table>
@@ -79,14 +79,20 @@
 </div>
 
 <style>
+  .muted {
+    color: var(--tinte-2);
+  }
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 8px;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0;
     max-width: 44rem;
   }
   .empty {
@@ -99,13 +105,21 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
     gap: 0.75rem;
+    margin: 0;
+    font-size: var(--fs-sm);
   }
   dt {
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   dd {
-    margin: 0;
+    margin: 2px 0 0;
+    color: var(--tinte);
+    font-weight: 500;
+  }
+  dd.wert,
+  dd.datum {
+    font-size: 13px;
   }
   .mt {
     margin-top: 1rem;
@@ -115,18 +129,38 @@
     border-collapse: collapse;
     font-size: var(--fs-sm);
   }
+  /* Tabelle nach .s-vv: Kopf leise mit Unterkante in Tinte, Zeilen mit leiser Haarlinie */
   th {
     text-align: left;
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
-    font-weight: 500;
+    font-size: 12.5px;
+    color: var(--tinte-2);
+    font-weight: 400;
+    padding: 0 10px 10px 0;
+    border-bottom: 1px solid var(--tinte);
   }
-  td,
-  th {
-    padding: 0.4rem;
-    border-bottom: 1px solid var(--grey-200);
+  td {
+    padding: 9px 10px 9px 0;
+    border-bottom: 1px solid var(--linie-2);
+    color: var(--tinte);
+  }
+  td.wert,
+  td.datum {
+    font-size: 12.5px;
+  }
+  .amount {
+    font-size: 20px;
+    letter-spacing: -0.03em;
+    color: var(--tinte);
   }
   .r {
     text-align: right;
+  }
+  .amount,
+  td {
+    font-variant-numeric: tabular-nums;
+  }
+  .muted {
+    margin: 0;
+    font-size: var(--fs-sm);
   }
 </style>

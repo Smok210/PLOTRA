@@ -1,25 +1,42 @@
 /**
- * Abstandsflächen (RFC 026, research/landesrecht-sachsen-bayern.md §22): § 6 SächsBO, Art. 6 BayBO.
+ * Abstandsflächen (RFC 026, research/landesrecht-sachsen-bayern.md §22): § 6 MBO, § 6 SächsBO, Art. 6 BayBO.
  * Vereinfachung der Massenstudie (ANNAHME, in der UI ausgewiesen): Gelände eben je Baukörper, H = Wandhöhe bis
  * Attika bzw. Traufe (Staffelgeschoss mit eigener, zurückgesetzter Wand), Dachanrechnung entfällt (Flachdach),
  * Vorbauten entfallen. Tiefe T = max(f · H, min). Lage: eigenes Grundstück; öffentliche Verkehrsflächen bis zur
  * Mitte (Straßenkanten, Breite als ANNAHME); Überdeckung eigener Abstandsflächen nur bei Winkel > 75°.
  */
 import type { PlanningLaw, SiteModel, StateId, XY } from '@/model';
+import { stateLaw } from '@/core';
 import { absArea, ccw, intersect, offset, subtract, sumArea, union } from './metric';
 
 export interface SetbackRule {
   factor: number;
   minM: number;
+  /** feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V) */
+  depthByGK?: { GK3: number; GK4: number; GK5: number };
   /** Fundstelle */
   ref: string;
 }
 
-/** Standardregel je Land (ohne Satzung). BY-Großstadtregel (1 H) nur nach Bestätigung, siehe lawDefaults. */
+/**
+ * Standardregel je Land (ohne Satzung) aus dem Landesprofil (state-profiles.json: setbackBase/setback, lawTexts);
+ * ein Land ohne eigenes Profil rechnet nach der MBO. BY-Großstadtregel (1 H) nur nach Bestätigung, siehe lawDefaults.
+ */
 export function setbackRuleFor(state: StateId): SetbackRule {
-  return state === 'BY'
-    ? { factor: 0.4, minM: 3, ref: 'Art. 6 Abs. 5 S. 1 BayBO' }
-    : { factor: 0.4, minM: 3, ref: '§ 6 Abs. 5 S. 1 SächsBO' };
+  const law = stateLaw(state);
+  return { factor: law.setback.factor, minM: law.setback.minM, ref: law.texts.setbackDepth, ...(law.setback.depthByGK ? { depthByGK: law.setback.depthByGK } : {}) };
+}
+
+/** ANNAHME (wie @plotra/engine): Wandoberkante – Fußboden des obersten Geschosses 3,00 m, für die Gebäudeklasse aus H */
+const WALL_TOP_ABOVE_TOP_FFL = 3.0;
+
+/** Tiefe T der Abstandsfläche für die Wandhöhe H (m): max(f · H, min), bei fester Tiefe je Gebäudeklasse deren Wert */
+export function setbackDepthM(rule: SetbackRule, heightM: number): number {
+  if (rule.depthByGK) {
+    const ffl = heightM - WALL_TOP_ABOVE_TOP_FFL;
+    return rule.depthByGK[ffl <= 7 + 1e-9 ? 'GK3' : ffl <= 13 + 1e-9 ? 'GK4' : 'GK5'];
+  }
+  return Math.max(rule.factor * heightM, rule.minM);
 }
 
 export interface WallSetback {
@@ -37,7 +54,7 @@ export interface WallSetback {
  */
 export function wallSetbacks(footprint: readonly XY[], heightM: number, rule: SetbackRule): WallSetback[] {
   const r = ccw(footprint);
-  const depth = Math.max(rule.factor * heightM, rule.minM);
+  const depth = setbackDepthM(rule, heightM);
   const out: WallSetback[] = [];
   for (let i = 0; i < r.length; i++) {
     const a = r[i] as XY, b = r[(i + 1) % r.length] as XY;

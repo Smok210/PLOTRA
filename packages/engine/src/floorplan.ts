@@ -3,14 +3,19 @@
  * ground-floor commercial, outer walls from blockPlanConfig. Produces meshDatas with the
  * mesh property schema and uncompressed box meshes (z up, building-local coordinates).
  */
+import { hasMitre, mitreWarp, warpXYZ, type Mitre } from './mitre.js';
+import { applyRelief, type Relief } from './relief.js';
+import { pushPrism } from './adoptFloorplan.js';
 import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
+import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
-import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isLaubengangId, type UnitType } from './typologies.js';
-import { ECK_STICH, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth } from './coreDepth.js';
+import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isEckkernLgId, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
+import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
+import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
 
 interface Strip {
@@ -52,6 +57,11 @@ export interface TeilungCore {
   /** Kern-Rechteck als Polygon (gegen den Uhrzeigersinn), gebäude-lokale Meter */
   rect: TeilungPt[];
   kind: 'stair' | 'stair+lift';
+  /**
+   * Knotenmodul (Dok. 70): Kern im Keil, der diesen Fugenabschnitt erschließt – `a`/`b` = Stück der Trennwand zum Keil, an dem der Flur
+   * des Kerns anliegt (Wohnungstür dort)
+   */
+  external?: { a: TeilungPt; b: TeilungPt };
 }
 /**
  * Machbarkeit eines Felds nach Messung des Grundrissgenerators (sectionAtlas.ts): ok = es wird ein Grundriss gefunden.
@@ -60,8 +70,8 @@ export interface TeilungCore {
  */
 export interface TeilungFit {
   ok: boolean;
-  /** 'gallery': Wohnung am Laubengang (Messung laubengang.ts) */
-  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery';
+  /** 'gallery': Wohnung am Laubengang (Messung laubengang.ts); 'corridor': Wohnung am Mittelgang (Flächenband des Typs) */
+  kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery' | 'corridor';
   widthM: number;
   depthM: number;
   range: [number, number] | null;
@@ -78,6 +88,12 @@ export interface TeilungField {
   nominalAreaM2: number;
   /** Machbarkeit nach Messung (Ampel); fehlt = keine Messung */
   fit?: TeilungFit;
+  /**
+   * größerer Typ, den ein eigenes Wohnungsmuster des Büros hier tragen darf (Nutzer 29.11.2026: flache Endfelder am Flurring des
+   * Punkthochhauses – eingebaut nur 1 Zi): der Grundriss-Adapter hebt das Feld an, wenn das Büro ein freigegebenes Muster dieses Typs
+   * hat; ohne Grundriss aus einem eigenen Muster plant der Generator wieder `unitType`
+   */
+  upType?: UnitType;
 }
 /** Laubengang (Galerie) eines Abschnitts: Erschließungsfläche an der Kernfassade, gebäude-lokale Meter */
 export interface TeilungGallery {
@@ -86,6 +102,11 @@ export interface TeilungGallery {
   rect: TeilungPt[];
 }
 export interface Teilung {
+  /**
+   * Dok. 96 Stufe 2: Stützenraster bei Gewerbe im EG – Wohnungstrennwände (ohne Kernwände) des geraden Abschnitts und wie viele
+   * davon auf einer Achse bzw. Feldlinie liegen, `moved` = vom Raster verschoben. Fehlt ohne Gewerbe-EG oder ohne freie Trennwand.
+   */
+  axisGrid?: { axisM: number; walls: number; onAxis: number; onField: number; moved: number };
   schema: typeof TEILUNG_SCHEMA;
   /** bei jeder inhaltlichen Änderung der Teilung-Ableitung erhöhen (fließt in den Cache-Schlüssel) */
   revision: number;
@@ -93,10 +114,25 @@ export interface Teilung {
   fields: TeilungField[];
   typologyId: string;
   variantId: string;
-  /** Erschließungsform; fehlt = Spänner (Wohnungen am Geschosspodest) */
-  access?: 'laubengang';
+  /** Erschließungsform; fehlt = Spänner (Wohnungen am Geschosspodest); 'mittelgang' (Dok. 63): Flur in der Tiefenmitte */
+  access?: 'laubengang' | 'mittelgang' | 'flur';
+  /**
+   * Dok. 81 §11: Brandschutzweg des Hochhaus-Mittelgangs, für den die Teilung den Kern reserviert – 'A' Kern K1-M (offener Gang als
+   * Nische an der Nordfassade, ohne Sprinkler), 'B' Kern K2-F2 (Vorräume, mit Sprinkler), 'C' zwei Treppenräume K3-F und K3-T (bis 30 m,
+   * ohne Sprinkler, Dok. 81 Phase G). Fehlt = kein Hochhaus-Mittelgang.
+   */
+  hochhausRoute?: 'A' | 'B' | 'C';
   /** Laubengang: Galerie(n) an der Kernfassade (optional, Schema bleibt plotra-teilung/1) */
   galleries?: TeilungGallery[];
+  /**
+   * Eckkern mit Laubengängen (Nutzer 29.11.2026, Familien LGE*_corner): ein Kern in der Innenecke, Galerien an beiden Innenseiten. Der
+   * Grundrissgenerator plant den Winkel dann als Ganzes mit seinen Eckkern-Skeletten („Laubengang ab Eckkern“, Außentreppe am Ende einer
+   * Galerie als zweiter Rettungsweg) statt verankert – Kerne und Felder dieser Teilung sind die Vorschau.
+   */
+  eckkern?: boolean;
+  /** Mittelgang: Flur(e) in der Tiefenmitte (ohne den Anschluss vom Kern, den legt der Generator selbst an); 'flur' (Dok. 78 G3,
+   *  Punkthaus-Hochhaus): die beiden Flurstreifen neben dem Hochhauskern (sein eigener Flurstreifen gehört zum Kern) */
+  corridors?: TeilungGallery[];
   /** Schallschutz-Grundriss (Regel UMW-L12, noiseDivision.ts): nur, wenn der Block eine laute und eine ruhigere Seite hat */
   noise?: TeilungNoise;
   /**
@@ -104,8 +140,20 @@ export interface Teilung {
    * Teilung keinen Grundriss bekommt. Eine Ersatzteilung kann ihrerseits eine haben (Kette, der Server versucht höchstens drei).
    */
   alt?: Teilung;
+  /**
+   * Vorgabe des Nutzers (Dok. 52 E5, userTeilung.ts): Feldgrenzen aus dem Grundriss-Editor (verschobene Wohnungstrennwand). Eine
+   * solche Teilung behält die Engine bei jeder Neuberechnung des Baukörpers mit unveränderter Geometrie und Typologie.
+   */
+  user?: TeilungUser;
+  /** Knotenmodul (Dok. 70, knot.ts): Kern im Keil, der die Wohnung dieses Fugenabschnitts erschließt (nicht in `cores`) */
+  externalCores?: TeilungCore[];
+  /** Knotenmodul: Geometrie des Keils bzw. Lage des Fußes eines Fugenabschnitts (packages/floorplan host/keil.ts) */
+  knot?: { kind: 'keil' | 'fuge' } & Record<string, unknown>;
 }
 export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
+/** Stützenraster bei Gewerbe im EG (Dok. 96 §5): Achsmaß und größte Verschiebung einer Wohnungstrennwand dorthin (m) */
+export const AXIS_GRID_M = 7.5;
+export const AXIS_SNAP_MAX_M = 1.5;
 /**
  * 2 (14.11.2026): Eckteilung mit Eingängen nur am Geschosspodest und Eckkern mit Stichflur – ältere Eckteilungen planen nicht mehr.
  * 3 (14.11.2026): Laubengang (access 'laubengang', galleries) als Typologie der Engine.
@@ -150,8 +198,39 @@ export const TEILUNG_SCHEMA = 'plotra-teilung/1' as const;
  * 16 (17.11.2026, Zweig wt/punkthaus): Punkthaus (Windmühle um den innenliegenden Kern) mit dem Eckkern samt Stichflur (6,75 m statt
  *   5,125 m breit) – jede der vier Wohnungen liegt an Podest oder Stichflur; vorher blieb die Wohnung hinter der Treppe ohne Eingang
  *   und der Grundrissgenerator plante das Haus nicht. Typ je Feld nach Fläche (größere Typen der Variante in die größeren Felder).
+ * 17 (18.11.2026, Zweig wt/g1, Dok. 56 §1.1): Laubengang an der Lärmseite (UMW-L12) unter 11 m – Galerieseite je Umrissseite
+ *   vorgegeben und neu segmentiert statt gerade Abschnitte einzeln zu drehen: Eckarme und durchlaufende Arme gehen mit, an jedem Stoß
+ *   behält ein Arm die Hofgalerie (LG-2); ohne zulässige Belegung bleibt die Galerieseite der Segmentierung. Prüfung „eine
+ *   Galerieseite je Schenkel“ (teilungCheck.ts galleryLegConflicts, Regel LG-1). Ab 11 m unverändert.
+ * 18 (21.11.2026, Zweig wt/zerlegung, Dok. 70 §7): Knotenmodul „Kern im Keil“ – stumpfe Ecken (100–150° Innenwinkel) als Keil mit
+ *   polygonalem Treppenhaus an der Innenecke (Querkern rechtwinklig zu Flügel B, Schacht und Podest-Verlängerung nehmen die Schräge
+ *   auf) und Eckwohnung unter dem Podest (Teilung.knot) zwischen zwei Fugenabschnitten mit je einer Wohnung, die der Kern im Keil
+ *   erschließt (Teilung.externalCores); Fugenabschnitt A bekommt den Fuß unter dem Podest (zweites Rechteck im Feld, höchstens
+ *   3,5 m breit). Vorher Eckmodul, das der Grundrissgenerator nicht plante.
+ * 19 (23.11.2026): Eckkern mit Stichflur bündig an der Innenecke – die Linie zwischen Kern/Eckquadrat und zweitem Arm rückt um
+ *   0,375 m (Wandzone 0,5 m minus halbe Kernwandstärke), die Außenfläche der Kernwand liegt in der Flucht der Außenwand des ersten
+ *   Arms; der Kern wird um dieses Maß tiefer, das Feld im zweiten Arm beginnt später (layoutCorner `lift`).
+ * 20 (24.11.2026, Zweig wt/hochhaus, Dok. 81 §11): Hochhaus-Mittelgang reserviert den Kern K1-M (Weg A, offener Gang als Nische an
+ *   der Nordfassade), wo der Stichflur durch seinen Durchgang höchstens 15 m bleibt, sonst K2-F2 (Weg B); Teilung.hochhausRoute.
+ * 21 (25.11.2026, Zweig wt/hochhaus, Dok. 81 Phase G): Weg C – Hochhaus-Mittelgang bis 30 m in Ländern mit zwei notwendigen
+ *   Treppenräumen (BlockPlanConfig.hochhausWegC): lange Abschnitte (38–56 m) mit zwei Kernen im Nordband, K3-F mit Aufzugsgruppe
+ *   ('stair+lift') und K3-T ('stair'), einseitige Wohnungen zur Kernseite zwischen ihnen; Teilung.hochhausRoute 'C'.
+ * 22 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §17): Weg C auch in kurzen Abschnitten ab 34 m (beide Kerne nebeneinander, ohne Wohnung
+ *   zwischen ihnen); 58–76 m ein Abschnitt mit Weg C und einer bis 27 m mit Weg A.
+ * 23 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §18): Weg C am Laubengang – Familien LGC6_a/LGC7_a (40–44 m), Kern K1-G ('stair+lift')
+ *   und Treppenraum K3-GT ('stair') an der Galerie, Teilung.hochhausRoute 'C'; 70–80 m mit einem Abschnitt Weg A, 80–88 m zwei.
+ * 24 (26.11.2026, Zweig wt/hochhaus, Dok. 81 §21–22): Weg C im Punkthaus-Hochhaus – ein Kern K3-S mit Scherentreppenhaus im Flurring
+ *   (Maße hochhausCore('schere')), Teilung.hochhausRoute 'C', Ersatzteilung Weg B (alt).
+ * 25 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §23): Punkthaus mit Weg C – Ersatzteilung mit nur Eckwohnungen in den Bändern (keine einseitige
+ *   Mittelwohnung), vor der Ersatzteilung mit Weg B.
+ * 26 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §24): Weg C am Laubengang 45–69 m – ein Abschnitt mit drei Kernen (K3-GT, K1-G, K3-GT),
+ *   Familien LGC5_b–LGC10_b (1 und 2 Zi).
+ * 27 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §25): Laubengang 70–88 m – Abschnitt mit Giebel nur am Ende gespiegelt (K3-GT an der
+ *   Haustrennwand, K1-G zum Giebel), Abschnitte an der Haustrennwand dürfen auf LGC*_b ausweichen.
+ * 28 (30.11.2026, Zweig wt/xlsx-farben, Baukörper verschmelzen): Verbund-Knoten – neben einer verdeckten Kernfassade behält jede
+ *   Endwohnung mindestens 4,5–6 m freie Fassade (das Band vor dem Kern wird schmaler); an Fugenenden die größte Wohnung.
  */
-export const TEILUNG_REVISION = 16;
+export const TEILUNG_REVISION = 28;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -163,6 +242,10 @@ export const LG_CORNER_ARM_SIDE_REVISION = 9;
 
 export interface PlanBlockInput {
   centerline: V[];
+  /** Gelenk an einem flachen Knick (Dok. 68): Meshes und Linien werden zum Übergangsfeld geschert (mitre.ts); Teilung bleibt rechteckig */
+  mitre?: Mitre;
+  /** Vor-/Rücksprünge der plastischen Fassade (Dok. 68 §5.4, relief.ts), lokal zur geraden Mittellinie */
+  relief?: Relief[];
   /** Gebäudetiefe (m); bei Tiefe je Schenkel die des ersten Segments */
   width: number;
   /** Tiefe je Mittellinien-Segment (Tiefe je Schenkel); fehlt = `width` überall */
@@ -185,6 +268,18 @@ export interface PlanBlockInput {
   flipped?: boolean;
   /** Sides covered by abutting building parts up to a storey count (see Block.coveredSides) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /**
+   * Verbund (Dok. 69 §8): gewünschte Kernmitte längs der Mittellinie (m ab ihrem Anfang) – dort stößt ein anderes Teil an die
+   * Kernfassade (`flipped` wählt die Seite). Nur gerade Spänner-Abschnitte; der Kern rückt so weit wie möglich dorthin.
+   */
+  coreAt?: number;
+  /**
+   * Verbund (Dok. 69): Enden, die an ein anderes Teil stoßen (Fuge). Die Fassade dort liegt in einer Innenecke – wie an Ecke und
+   * Giebel kommt die größte Wohnung an dieses Ende, damit ihre Fassade über die Innenecke hinaus reicht (Nutzer 30.11.2026)
+   */
+  jointEnds?: { start?: boolean; end?: boolean };
+  /** Achsmaß des Stützenrasters bei Gewerbe im EG (m, Dok. 96); Vorgabe AXIS_GRID_M = 7,50 m, NRW 8,00 m */
+  axisGridM?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
   /** intern: Eckmodul – diese Feldaufteilungen nicht wählen (PlanBlockResult.cornerSig; Ersatzteilung Teilung.alt) */
@@ -396,6 +491,181 @@ const centroidOf = (poly: TeilungPt[]): TeilungPt => {
 };
 
 /**
+ * Mittelgang (Dok. 63): Giebelspänner des Grundrissgenerators (RFC 022, layout.ts giebelSteps) als Teilung eines geraden Abschnitts.
+ * Kern mittig an der Fassade y0, daneben je eine Wohnung im Nordband (bis zur Flurkante), Flur 1,50 m quer zur Tiefe; gegenüber an
+ * beiden Abschnittsenden je eine Wohnung über Südband und Flurband (der Flur endet an ihrer Trennwand) und dazwischen m einseitige
+ * Wohnungen am Flur. Felder in derselben Lage wie die Slots des Generators, sonst trägt sein Giebelspänner-Gerüst die Teilung nicht.
+ * Reihenfolge der Kacheln: Nord links, Ende Anfang, Mitte 1 … m, Ende Schluss, Nord rechts. null, wenn Tiefe oder Länge nicht reichen.
+ */
+/** schmalste Endwohnung am Mittelgang ohne Giebel (m): Mindestbreite einer Wohnung im Generator (design.unit.minWidth 4,50 m, gemessen
+ *  im Armrahmen 0,20 m weiter innen als die Engine) plus Rasterreserve */
+const MG_END_MIN_W = 4.8;
+/** längste Nordwohnung am Giebel neben dem Kern (m) */
+const MG_NORTH_MAX_L = 11;
+/** Breiten der Mittelgang-Ersatzteilungen relativ zur ersten Teilung (Kette Teilung.alt, höchstens drei versucht der Server) */
+const MG_ALT_END_SCALES = [1.15, 0.88, 1.3];
+
+function layoutMittelgang(st: Strip, y0: number, y1: number, coreW: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1, minNorthGable = 0, coreShift = 0): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
+  const mg = sharedMittelgang();
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const L = xb - xa;
+  const nE = y0 + Math.max(coreD, mg.northMin);
+  const cE = nE + mg.corridor;
+  const SB = y1 - cE;
+  const ED = y1 - nE;
+  if (SB < mg.southMin - 1e-6) return null;
+  // Messreihe 20.11.2026 (Generator): einseitige Wohnungen am Flur plant er als 1 Zi (2-Zi-Felder 5,5–6,8 × 7,8–9,8 m blieben ohne
+  // Grundriss; auch sein freier Giebelspänner legt dort 1 Zi), die großen Wohnungen liegen an den Giebeln (über Eck) und neben dem
+  // Kern. Breiten: 1 Zi nach seiner Nennfläche, Giebelwohnung nach der 3-Zi-Fläche; `scale` für die Ersatzteilungen (Teilung.alt)
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const wS = clamp((UNIT_SIZES.Studio.nominal / SB) * scale, MG_END_MIN_W, 6.5);
+  let gs = startGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  let ge = endGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  // der Flur braucht Platz für den Kern, je 2 m Flur neben ihm und mindestens eine Flurwohnung: sonst die Endwohnungen schmaler
+  const need = Math.max(coreW + 2 * mg.entryBeyondCore, wS) + 0.05;
+  if (L - gs - ge < need) {
+    const lo = (g: boolean) => (g ? 6 : MG_END_MIN_W);
+    const room = L - need;
+    const k = Math.max(0, Math.min(1, (room - lo(startGable) - lo(endGable)) / Math.max(1e-6, gs - lo(startGable) + ge - lo(endGable))));
+    gs = lo(startGable) + (gs - lo(startGable)) * k;
+    ge = lo(endGable) + (ge - lo(endGable)) * k;
+    if (L - gs - ge < need - 0.05) return null;
+  }
+  let m = Math.max(1, Math.round((L - gs - ge) / wS));
+  if (m > 1 && (L - gs - ge) / m < MG_END_MIN_W - 1e-6) m--;
+  const wMid = (L - gs - ge) / m;
+  // Kern in der Mitte des Flurs; mit einer Haustrennwand an nur einem Ende rückt er an dieses Ende (2 m Flur daneben): die
+  // durchgesteckte Eckwohnung dort bleibt klein, die Nordwohnung am Giebel hat Giebelfenster (Messreihe 20.11.2026: mittig wurden die
+  // Eckwohnungen 4–5-Zi-Felder von 8–10 × 16–17 m ohne Grundriss)
+  // (die Nordwohnung am Giebel höchstens MG_NORTH_MAX_L lang – länger wurde sie ein 4-Zi-Feld 15,5 × 6,0 m ohne Grundriss)
+  const cx0 = startGable === endGable
+    ? xa + gs + (L - gs - ge - coreW) / 2
+    : startGable
+      ? Math.min(xb - ge - mg.entryBeyondCore - 0.05 - coreW, Math.max(xa + gs + mg.entryBeyondCore + 0.05, xa + MG_NORTH_MAX_L))
+      : Math.max(xa + gs + mg.entryBeyondCore + 0.05, Math.min(xb - ge - mg.entryBeyondCore - 0.05 - coreW, xb - MG_NORTH_MAX_L - coreW));
+  // Dok. 78 G3 (Hochhauskern 9,40 m): die Nordwohnung am Giebel neben dem Kern mindestens minNorthGable breit (8,10 m planten nicht,
+  // 8,80 m planten – Messung 24.11.2026); der Kern rückt dafür zum anderen Ende, solange der Flur dort reicht
+  let cxA = cx0;
+  if (minNorthGable > 0) {
+    if (startGable && cxA - xa < minNorthGable) cxA = Math.min(xa + minNorthGable, xb - ge - mg.entryBeyondCore - 0.05 - coreW);
+    if (endGable && xb - (cxA + coreW) < minNorthGable) cxA = Math.max(xb - minNorthGable - coreW, xa + gs + mg.entryBeyondCore + 0.05);
+  }
+  // Dok. 81 §11: Kern K1-M um den Versatz seines Durchgangs gerückt (der Generator spiegelt ihn, bis der Durchgang zur Flurmitte zeigt)
+  cxA += coreShift;
+  if (minNorthGable > 0 && ((startGable && cxA - xa < minNorthGable - 1e-6) || (endGable && xb - (cxA + coreW) < minNorthGable - 1e-6))) return null;
+  const cx1 = cxA + coreW;
+  if (cxA - (xa + gs) < mg.entryBeyondCore - 1e-6 || xb - ge - cx1 < mg.entryBeyondCore - 1e-6) return null;
+  const piece = (x0: number, x1: number, ya: number, yb: number): Piece => ({ strip: st, x0, x1, y0: ya, y1: yb });
+  // Ende ohne Giebel (Haustrennwand): Nordwohnung und Endwohnung als eine durchgesteckte Wohnung um das Flurende (Nord- und Südfassade)
+  // – eine reine Nordwohnung plant der Generator nicht (Regel D-04, Messreihe 20.11.2026: 2 Zi 7,4 × 6,0 m ohne Grundriss)
+  const tiles: Piece[][] = [];
+  const types: UnitType[] = [];
+  if (startGable) {
+    tiles.push([piece(xa, cxA, y0, nE)], [piece(xa, xa + gs, nE, y1)]);
+    types.push('1-bed', '1-bed');
+  } else {
+    tiles.push([piece(xa, cxA, y0, nE), piece(xa, xa + gs, nE, y1)]);
+    types.push('2-bed');
+  }
+  for (let i = 0; i < m; i++) {
+    tiles.push([piece(xa + gs + i * wMid, i === m - 1 ? xb - ge : xa + gs + (i + 1) * wMid, cE, y1)]);
+    types.push('Studio');
+  }
+  if (endGable) {
+    tiles.push([piece(xb - ge, xb, nE, y1)], [piece(cx1, xb, y0, nE)]);
+    types.push('1-bed', '1-bed');
+  } else {
+    tiles.push([piece(cx1, xb, y0, nE), piece(xb - ge, xb, nE, y1)]);
+    types.push('2-bed');
+  }
+  return { cores: [{ strip: st, x0: cxA, x1: cx1, y0, y1: y0 + coreD }], tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
+}
+
+/**
+ * Dok. 78 § 4.4 MG-2 / Dok. 81 Phase G, Weg C: Mittelgang im Hochhaus mit zwei notwendigen Treppenräumen je Abschnitt. Im Nordband von
+ * jedem Ende: Giebelwohnung (bzw. Nordteil der Wohnung um das Flurende an einer Haustrennwand), Kern, dann einseitige Wohnungen zur
+ * Kernseite zwischen den Kernen (Nutzer 25.11.2026: benannte Abweichung von D-04, wo die Kernseite nach Norden zeigt). Am Anfang der
+ * Kern mit Aufzugsgruppe K3-F (`w1`), am Ende der Treppenraum K3-T (`w2`); beide enden an der Flurkante, der Flur hat zwischen ihnen
+ * zwei Fluchtrichtungen. Südband und Enden wie {@link layoutMittelgang}.
+ */
+function layoutMittelgangC(st: Strip, y0: number, y1: number, w1: number, w2: number, coreD: number, startGable: boolean, endGable: boolean, scale = 1, minNorthGable = 0): (BlockLayout & { corridor: Piece; types: UnitType[] }) | null {
+  const mg = sharedMittelgang();
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const L = xb - xa;
+  const nE = y0 + Math.max(coreD, mg.northMin);
+  const cE = nE + mg.corridor;
+  const SB = y1 - cE;
+  const ED = y1 - nE;
+  const ND = nE - y0;
+  if (SB < mg.southMin - 1e-6) return null;
+  const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
+  const wS = clamp((UNIT_SIZES.Studio.nominal / SB) * scale, MG_END_MIN_W, 6.5);
+  const gs = startGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  const ge = endGable ? clamp((UNIT_SIZES['1-bed'].nominal / ED) * scale, 6, 8) : clamp((UNIT_SIZES.Studio.nominal / ED) * scale, MG_END_MIN_W, 6);
+  // Nordteil an jedem Ende: mindestens der Flur neben dem Kern (entryBeyondCore) über die Endwohnung hinaus, am Giebel minNorthGable
+  const nS = Math.max(gs + mg.entryBeyondCore + 0.05, startGable ? minNorthGable : 0);
+  const nEnd = Math.max(ge + mg.entryBeyondCore + 0.05, endGable ? minNorthGable : 0);
+  const free = xb - nEnd - nS - xa - w1 - w2;
+  if (free < -1e-6) return null;
+  // einseitige Wohnungen zur Kernseite: Breite nach der 1-Zi-Fläche (Nordband ND tief); passt keine, stehen die beiden Kerne
+  // nebeneinander in der Mitte des Nordbands (kurze Abschnitte, Dok. 81 §17) und der Rest geht je zur Hälfte an die Giebelwohnungen
+  const wN = clamp((UNIT_SIZES.Studio.nominal / ND) * scale, MG_END_MIN_W, 7);
+  const pair = free < MG_END_MIN_W - 1e-6;
+  const c1x0 = xa + nS + (pair ? free / 2 : 0);
+  const c1x1 = c1x0 + w1;
+  const c2x0 = pair ? c1x1 : xb - nEnd - w2;
+  const c2x1 = c2x0 + w2;
+  const mid = c2x0 - c1x1;
+  let k = pair ? 0 : Math.max(1, Math.round(mid / wN));
+  if (k > 1 && mid / k < MG_END_MIN_W - 1e-6) k--;
+  let m = Math.max(1, Math.round((L - gs - ge) / wS));
+  if (m > 1 && (L - gs - ge) / m < MG_END_MIN_W - 1e-6) m--;
+  const wMid = (L - gs - ge) / m;
+  const piece = (x0: number, x1: number, ya: number, yb: number): Piece => ({ strip: st, x0, x1, y0: ya, y1: yb });
+  const tiles: Piece[][] = [];
+  const types: UnitType[] = [];
+  if (startGable) {
+    tiles.push([piece(xa, c1x0, y0, nE)], [piece(xa, xa + gs, nE, y1)]);
+    types.push('1-bed', '1-bed');
+  } else {
+    tiles.push([piece(xa, c1x0, y0, nE), piece(xa, xa + gs, nE, y1)]);
+    types.push('2-bed');
+  }
+  for (let i = 0; i < k; i++) {
+    tiles.push([piece(c1x1 + (i * mid) / k, i === k - 1 ? c2x0 : c1x1 + ((i + 1) * mid) / k, y0, nE)]);
+    types.push('Studio');
+  }
+  for (let i = 0; i < m; i++) {
+    tiles.push([piece(xa + gs + i * wMid, i === m - 1 ? xb - ge : xa + gs + (i + 1) * wMid, cE, y1)]);
+    types.push('Studio');
+  }
+  if (endGable) {
+    tiles.push([piece(xb - ge, xb, nE, y1)], [piece(c2x1, xb, y0, nE)]);
+    types.push('1-bed', '1-bed');
+  } else {
+    tiles.push([piece(c2x1, xb, y0, nE), piece(xb - ge, xb, nE, y1)]);
+    types.push('2-bed');
+  }
+  const cores = [{ strip: st, x0: c1x0, x1: c1x1, y0, y1: y0 + coreD }, { strip: st, x0: c2x0, x1: c2x1, y0, y1: y0 + coreD }];
+  return { cores, tiles, corridor: piece(xa + gs, xb - ge, nE, cE), types };
+}
+
+/** Weg C: der kleinere der beiden Kerne ist der Treppenraum ohne Aufzüge (K3-T), der breitere der Kern mit Aufzugsgruppe (K3-F) */
+function markWegCCores(t: Teilung): void {
+  if (t.cores.length < 2) return;
+  const width = (c: TeilungCore): number => {
+    const xs = c.rect.map((p) => p.x);
+    const ys = c.rect.map((p) => p.y);
+    return (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys));
+  };
+  // der größte Kern trägt die Aufzugsgruppe, die übrigen sind Treppenräume (Dok. 81 §24: am Laubengang bis zu zwei)
+  const big = t.cores.reduce((a, c) => (width(c) > width(a) ? c : a), t.cores[0]!);
+  for (const c of t.cores) if (c !== big) c.kind = 'stair';
+}
+
+/**
  * Baut die {@link Teilung} aus dem (bereits gespiegelten) {@link BlockLayout}: Kerne und Felder werden über
  * {@link stripPoint} aus Strip- in gebäude-lokale Meter überführt, der Typ je Feld kommt aus `unitTypes`. Jedes Feld
  * wird dem nächstgelegenen Kern zugeordnet (coreId). Gibt `null`, wenn keine Felder/Typen vorliegen (generischer Block).
@@ -458,8 +728,9 @@ const LG_MIN_BAND = 3.5;
  * Felder in der gemessenen Spanne (laubengang.ts), Rettungsweg ≤ 35 m, Kern nahe der Mitte, am liebsten eine 2-Zi-Wohnung
  * mit dem Kernstück. Breiten nach den Flächenanteilen, auf die Mindestbreiten angehoben (fitWidths).
  */
-function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, xEnd?: number): BlockLayout & { score: number } {
-  const xa = st.startFace;
+function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, coreW: number, gEnd: number, coreEnd: number, depth: number, startGable: boolean, endGable: boolean, xEnd?: number, xStart?: number, reach?: { start?: number; end?: number }): BlockLayout & { score: number } {
+  // xStart: Anfang der Galerie in der zweiten Hälfte eines Abschnitts mit zwei Kernen (Weg C, layoutGalleryC)
+  const xa = xStart ?? st.startFace;
   // xEnd: Ende der Galerie vor der Eckwohnung der Laubengang-Ecke (sonst das Strip-Ende)
   const xb = xEnd ?? st.len - st.endFace;
   const L = xb - xa;
@@ -512,7 +783,13 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
       }
       const dead = Math.max(cx0 - xa, xb - cx0 - coreW);
       const cc = cx0 + coreW / 2;
-      const score = Math.abs(cc - (xa + xb) / 2) / Math.max(L, 1) + 10 * short + 20 * missing + (dead > deadMax ? 50 + dead - deadMax : 0) + (types[owner] === '1-bed' ? 0 : 0.1);
+      // Weg C (layoutGalleryC): Kernanfang höchstens reach.start vom Anfang bzw. höchstens reach.end vor dem Ende der Galerie (Stich ≤ 15 m)
+      const over = Math.max(0, reach?.start !== undefined ? cx0 - xa - reach.start : 0, reach?.end !== undefined ? xb - cx0 - reach.end : 0);
+      // Weg C: der Kern mit Feuerwehraufzug so weit zur Abschnittsmitte, wie der Stich es zulässt (Lauflinie ≤ 50 m); die Endwohnung am
+      // Giebel greift nicht um den Treppenraum am anderen Ende (ihr Weg zum Feuerwehraufzug würde um das Kernstück länger)
+      const lean = reach?.start !== undefined ? Math.abs(cx0 - xa - reach.start) / Math.max(L, 1) : Math.abs(cc - (xa + xb) / 2) / Math.max(L, 1);
+      const endWrap = reach?.end !== undefined && owner === k - 1 && endGable ? 1 : 0;
+      const score = lean + 10 * short + 20 * missing + (dead > deadMax ? 50 + dead - deadMax : 0) + (over > 0 ? 50 + over : 0) + endWrap + (types[owner] === '1-bed' ? 0 : 0.1);
       if (!best || score < best.score - 1e-9) best = { m, owner, widths, score };
     }
   }
@@ -545,6 +822,115 @@ function layoutGallery(st: Strip, shares: number[], types: UnitType[], y0: numbe
     }
   }
   return { cores, tiles, score: best.score };
+}
+
+/** Dok. 81 §18: Stich auf der Galerie hinter einem Treppenraum höchstens 15 m (Nr. 4.3.3) – Lage der Kerne mit Reserve: Anfang K1-G
+ *  höchstens 11,9 m vom Galerieanfang (gemessener Stich = Kernanfang + 2,95 m), Anfang K3-GT höchstens 14 m vor dem Galerieende (Tür rund
+ *  1,4 m weiter) */
+const LG_C_REACH_START = 11.9;
+const LG_C_REACH_END = 14;
+/** Dok. 81 §18/§24: Laubengang mit Weg C – bis 44 m zwei Kerne (K1-G am Anfang, K3-GT am Ende), darüber drei (K3-GT, K1-G, K3-GT) */
+const LG_C2_MAX_M = 44;
+
+/**
+ * Dok. 81 §18, Weg C am Laubengang: zwei Hälften der Galerie mit je einem Kern – vorn der Kern mit Aufzugsgruppe (K1-G, `w1`, bis
+ * `end1`), hinten der Treppenraum K3-GT (`w2`, bis `end2`). Die Wohnungen werden nach Fläche auf die Hälften verteilt; jede Hälfte
+ * teilt {@link layoutGallery} (Kern nahe ihrer Mitte), so stehen die Treppen bei rund einem Viertel und drei Vierteln der Länge.
+ */
+function layoutGalleryC(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, w1: number, w2: number, gEnd: number, end1: number, end2: number, depth: number, startGable: boolean, endGable: boolean, mirror = false): BlockLayout & { score: number } {
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const k = shares.length;
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  let best: (BlockLayout & { score: number }) | null = null;
+  for (let sp = 1; sp < k; sp++) {
+    const sl = shares.slice(0, sp).reduce((a, b) => a + b, 0);
+    const xm = mirror ? xa + w2 + ((xb - xa - w1 - w2) * sl) / sum : xa + w1 + ((xb - xa - w1 - w2) * sl) / sum;
+    // Dok. 81 §25 (mirror): Abschnitt mit Giebel nur am Ende (Haustrennwand am Anfang) – K3-GT an der Trennwand, K1-G zum Giebel; die
+    // L-Wohnung mit dem Stück hinter K1-G ist dann eine Giebelwohnung (an der Trennwand wäre sie 14 m breit ohne Grundriss, 86 m)
+    const left = mirror
+      ? layoutGallery(st, shares.slice(0, sp), types.slice(0, sp), y0, y1, w2, gEnd, end2, depth, startGable, false, xm, undefined, { start: LG_C_REACH_END - w2 })
+      : layoutGallery(st, shares.slice(0, sp), types.slice(0, sp), y0, y1, w1, gEnd, end1, depth, startGable, false, xm, undefined, { start: LG_C_REACH_START });
+    const right = mirror
+      ? layoutGallery(st, shares.slice(sp), types.slice(sp), y0, y1, w1, gEnd, end1, depth, false, endGable, undefined, xm, { end: LG_C_REACH_START + w1 })
+      : layoutGallery(st, shares.slice(sp), types.slice(sp), y0, y1, w2, gEnd, end2, depth, false, endGable, undefined, xm, { end: LG_C_REACH_END });
+    const score = left.score + right.score + Math.abs(sl / sum - 0.5);
+    if (!best || score < best.score - 1e-9) best = { cores: [...left.cores, ...right.cores], tiles: [...left.tiles, ...right.tiles], score };
+  }
+  return best ?? { cores: [], tiles: shares.map(() => []), score: Infinity };
+}
+
+/**
+ * Dok. 81 §24, Weg C am Laubengang 45–69 m: drei Kerne – Treppenraum K3-GT an jedem Ende (Breite wT, Stich bis zum Ende höchstens
+ * LG_C_REACH_END), dazwischen K1-G mit Aufzugsgruppe (Breite wF). Die Wohnungsfolge wird an zwei Stellen geteilt; jede Gruppe hat ihren
+ * Kern, die Galerie läuft durch. Feuerwehraufzug in der Mitte: höchstens rund 31 m Galerie bis zum Ende (50 m Lauflinie mit dem Weg in der
+ * Endwohnung).
+ */
+function layoutGalleryC3(st: Strip, shares: number[], types: UnitType[], y0: number, y1: number, wF: number, wT: number, gEnd: number, endF: number, endT: number, depth: number, startGable: boolean, endGable: boolean): BlockLayout & { score: number } {
+  const xa = st.startFace;
+  const xb = st.len - st.endFace;
+  const k = shares.length;
+  const sum = shares.reduce((a, b) => a + b, 0) || 1;
+  const U = xb - xa - 2 * wT - wF;
+  let best: (BlockLayout & { score: number }) | null = null;
+  for (let s1 = 1; s1 < k - 1; s1++) {
+    for (let s2 = s1 + 1; s2 < k; s2++) {
+      const a1 = shares.slice(0, s1).reduce((a, b) => a + b, 0);
+      const a2 = shares.slice(0, s2).reduce((a, b) => a + b, 0);
+      const xm1 = xa + wT + (U * a1) / sum;
+      const xm2 = xm1 + wF + (U * (a2 - a1)) / sum;
+      // K3-GT am Anfang gespiegelt zum Ende: Kernende höchstens LG_C_REACH_END vom Anfang der Galerie (Stich ≤ 15 m)
+      const left = layoutGallery(st, shares.slice(0, s1), types.slice(0, s1), y0, y1, wT, gEnd, endT, depth, startGable, false, xm1, undefined, { start: LG_C_REACH_END - wT });
+      const mid = layoutGallery(st, shares.slice(s1, s2), types.slice(s1, s2), y0, y1, wF, gEnd, endF, depth, false, false, xm2, xm1);
+      const right = layoutGallery(st, shares.slice(s2), types.slice(s2), y0, y1, wT, gEnd, endT, depth, false, endGable, undefined, xm2, { end: LG_C_REACH_END });
+      // Feuerwehraufzug möglichst mittig (Reichweite 50 m zu beiden Enden)
+      const fc = mid.cores[0] ? (mid.cores[0].x0 + mid.cores[0].x1) / 2 : (xm1 + xm2) / 2;
+      const off = Math.abs(fc - (xa + xb) / 2) / Math.max(1, xb - xa);
+      const score = left.score + mid.score + right.score + off;
+      if (!best || score < best.score - 1e-9) best = { cores: [...left.cores, ...mid.cores, ...right.cores], tiles: [...left.tiles, ...mid.tiles, ...right.tiles], score };
+    }
+  }
+  return best ?? { cores: [], tiles: shares.map(() => []), score: Infinity };
+}
+
+/**
+ * Eckkern mit Laubengängen (Nutzer 29.11.2026): zwei Strips wie die Laubengang-Ecke (der erste läuft bis an die Außenecke, der zweite
+ * beginnt an seiner Innenseite). Im ungespiegelten Rahmen (Rechtsdrehung) ist y0 bei beiden Armen die Innenseite. Der Kern steht im
+ * Eckquadrat des ersten Arms an der Innenecke; die Galerie des ersten Arms endet an ihm, die des zweiten beginnt an seiner Stirnseite.
+ * Die Eckwohnung nimmt das übrige Eckquadrat (vom Podest erschlossen), die Wohnungen der Arme liegen hinter den Galerien – je Arm nach
+ * der Länge verteilt (Anteile wie in der Variante).
+ */
+function layoutEckkernGallery(strips: Strip[], shares: number[], geo: (st: Strip) => LgStripGeo, coreW: number): BlockLayout {
+  const [a, b] = strips as [Strip, Strip];
+  const ga = geo(a);
+  const gb = geo(b);
+  const xEndA = a.len - a.endFace;
+  // Innenfassade des zweiten Arms im Rahmen des ersten (rechtwinklig: Tiefe des zweiten vor dem Ende)
+  const xJ = Math.max(a.startFace + 2, a.len - b.w);
+  const k = shares.length;
+  const tiles: Piece[][] = shares.map(() => []);
+  const cores: Core[] = [{ strip: a, x0: xJ, x1: Math.min(xEndA - 1.5, xJ + coreW), y0: ga.y0, y1: ga.coreEnd }];
+  const core = cores[0]!;
+  if (k < 3) return { cores, tiles };
+  // Eckwohnung: übriges Eckquadrat
+  const corner = Math.min(k - 2, Math.max(1, Math.round((k - 1) * ((xJ - a.startFace) / Math.max(1, xJ - a.startFace + (b.len - b.endFace - b.startFace))))));
+  tiles[corner] = [
+    { strip: a, x0: core.x1, x1: xEndA, y0: ga.y0, y1: ga.y1 },
+    { strip: a, x0: core.x0, x1: core.x1, y0: core.y1, y1: ga.y1 },
+  ];
+  const row = (st: Strip, g: LgStripGeo, x0: number, x1: number, idx: number[]) => {
+    const sum = idx.reduce((s2, i) => s2 + (shares[i] ?? 1), 0) || 1;
+    let x = x0;
+    idx.forEach((i, j) => {
+      const xe = j === idx.length - 1 ? x1 : x + ((x1 - x0) * (shares[i] ?? 1)) / sum;
+      tiles[i] = [{ strip: st, x0: x, x1: xe, y0: g.gEnd, y1: g.y1 }];
+      x = xe;
+    });
+  };
+  // erster Arm: Wohnungen 0 … corner−1 vom Giebel bis an den Kern; zweiter Arm: corner+1 … k−1 von der Innenfassade bis zum Giebel
+  row(a, ga, a.startFace, xJ, Array.from({ length: corner }, (_, i) => i));
+  row(b, gb, b.startFace, b.len - b.endFace, Array.from({ length: k - corner - 1 }, (_, i) => corner + 1 + i));
+  return { cores, tiles };
 }
 
 /**
@@ -635,6 +1021,10 @@ function layoutBlock(
   laengs?: { coreW: number; coreD: number },
   /** je Wohnung (Index wie `shares`): Spanne der Fassadenbreite, in der eine durchgesteckte Wohnung dieses Typs planbar ist */
   widthSpan?: ([number, number] | null | undefined)[],
+  /** gewünschte Kernmitte auf dem ersten Strip (PlanBlockInput.coreAt) */
+  coreAt?: number,
+  /** Fugenenden (PlanBlockInput.jointEnds): dort die größte Wohnung */
+  jointEnds?: { start?: boolean; end?: boolean },
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -689,8 +1079,8 @@ function layoutBlock(
     const sumS = us.reduce((s, u) => s + shares[u], 0) || 1;
     let x = xa;
     // corners (strip joins) and gables are the most valuable ends → largest unit there
-    const startBig = si > 0 || startGable;
-    const endBig = si < strips.length - 1 || endGable;
+    const startBig = si > 0 || startGable || (si === 0 && !!jointEnds?.start);
+    const endBig = si < strips.length - 1 || endGable || (si === strips.length - 1 && !!jointEnds?.end);
     groups.forEach((grp, g) => {
       const gArea = (net * grp.reduce((s, u) => s + shares[u], 0)) / sumS + coreA;
       const xe = g === groups.length - 1 ? xb : Math.min(xb, x + gArea / D);
@@ -704,6 +1094,12 @@ function layoutBlock(
    * through-units (full depth, both facades) left and right of the core; the smallest unit(s) sit in the band
    * in front of the core on the opposite facade; the largest unit goes to the corner / gable end.
    */
+  /** Mindestbreite des Schenkels an der freien Fassade für eine Wohnung neben einer verdeckten Kernfassade: so breit wie die Wohnung
+   * als durchgesteckte (Fläche / Tiefe), zwischen 4,5 und 6 m */
+  function knotLeg(area: number | undefined): number {
+    return Math.min(6, Math.max(4.5, (area ?? 0) / D));
+  }
+
   function planSection(st: Strip, xa: number, xb: number, grp: number[], sectionIdx: number, bigAtStart: boolean, bigAtEnd: boolean) {
     // Kernform des Abschnitts: Zweispänner (genau zwei Wohnungen) → Längskern, sonst der Querkern des Blocks
     const useLaengs = !!laengs && grp.length === 2 && xb - xa >= laengs.coreW + 2 * 3;
@@ -723,8 +1119,10 @@ function layoutBlock(
     const T = new Map(grp.map((u) => [u, (net * shares[u]) / sumS]));
     const k = grp.length;
     const clampC = (c: number, half: number) => Math.min(xb - half - side, Math.max(xa + half + side, c));
+    // Verbund: Kern an die verdeckte Strecke (Dok. 69 §8)
+    const hint = coreAt !== undefined && st === strips[0] && coreAt >= xa - 1e-6 && coreAt <= xb + 1e-6 ? coreAt : undefined;
     if (k === 1) {
-      const c = len < sCoreW ? (xa + xb) / 2 : clampC((xa + xb) / 2, sCoreW / 2);
+      const c = len < sCoreW ? (xa + xb) / 2 : clampC(hint ?? (xa + xb) / 2, sCoreW / 2);
       const cx0 = c - sCoreW / 2;
       const cx1 = c + sCoreW / 2;
       cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
@@ -738,17 +1136,22 @@ function layoutBlock(
     // smallest units → band in front of the core (opposite facade)
     const band = bySize.slice(0, k - 2);
     const [smallEnd, bigEnd] = bySize.slice(k - 2);
-    const bigLeft = bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
+    // mit Kernvorgabe: die durchgesteckte (größere) Endwohnung an das Ende mit der verdeckten Strecke – sie belichtet über die freie
+    // Fassade, Nassräume an die Trennwand; die L-Wohnung um das Band bräuchte dort die verdeckte Kernfassade
+    const bigLeft = hint !== undefined ? hint < (xa + xb) / 2 : bigAtStart && !bigAtEnd ? true : bigAtEnd && !bigAtStart ? false : sectionIdx % 2 === 0;
     const left = bigLeft ? bigEnd : smallEnd;
     const right = bigLeft ? smallEnd : bigEnd;
     if (band.length >= 2) {
       // two small units share the core's back wall: band centred on the core, split at its middle
       const bandArea = band.reduce((s2, u) => s2 + (T.get(u) ?? 0), 0);
-      const WB = Math.max(sCoreW, BD > EPS ? bandArea / BD : sCoreW);
+      let WB = Math.max(sCoreW, BD > EPS ? bandArea / BD : sCoreW);
       const TL = T.get(left) ?? 0;
       let c = xa + (TL + (sCoreW / 2) * FD + (WB / 2) * BD) / (FD + BD);
       const halfSpan = Math.max(sCoreW, WB) / 2;
       c = len < 2 * halfSpan + 2 * side ? (xa + xb) / 2 : Math.min(xb - halfSpan - side, Math.max(xa + halfSpan + side, c));
+      // Verbund: an der Kernfassade stößt ein anderes Teil an (verdeckt) – die Endwohnungen belichten über die freie Fassade, ihr
+      // Schenkel dort muss reichen (Nutzer 30.11.2026); das Band vor dem Kern wird schmaler, nie schmaler als der Kern
+      if (hint !== undefined) WB = Math.max(sCoreW, Math.min(WB, 2 * Math.min(c - xa - knotLeg(T.get(left)), xb - knotLeg(T.get(right)) - c)));
       const cx0 = c - sCoreW / 2;
       const cx1 = c + sCoreW / 2;
       cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
@@ -797,6 +1200,12 @@ function layoutBlock(
     if (len < span + 2 * side) edge = cleanLeft ? xa + (len - span) / 2 : xb - (len - span) / 2;
     const cx0 = cleanLeft ? edge : edge - sCoreW;
     const cx1 = cx0 + sCoreW;
+    // Verbund (verdeckte Kernfassade, Nutzer 30.11.2026): die L-Wohnung um das Band belichtet nur über ihren Schenkel an der freien
+    // Fassade – er muss so breit bleiben wie die Wohnung als durchgesteckte; das Band gibt dafür Breite ab (nie schmaler als der Kern)
+    if (hint !== undefined && band.length) {
+      const leg = knotLeg(T.get(other));
+      WB = Math.max(sCoreW, Math.min(WB, cleanLeft ? xb - leg - cx0 : cx1 - (xa + leg)));
+    }
     cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
     if (cleanLeft) push(clean, xa, cx0, y0, y1);
     else push(clean, cx1, xb, y0, y1);
@@ -1411,8 +1820,15 @@ export interface CornerSkew {
   /** Streifen der rektifizierten Mittellinie */
   strips: Strip[];
 }
+/** halbe Kernwandstärke: so weit liegt die Kernkante hinter der Flucht der Außenwand an der Innenecke (Außenflächen bündig) */
+const CORE_FLUSH_INSET = 0.125;
 const SKEW_MIN_DEG = 1;
 const SKEW_MAX_DEG = 12;
+/** Knotenmodul (Dok. 69 §10): stumpfe Ecken bis 150° Innenwinkel rechtwinklig teilen und zurückdrehen (wie host/skew.ts MAX_OBTUSE_SKEW_DEG) */
+// abgeschaltet wie host/skew.ts MAX_OBTUSE_SKEW_DEG (21.11.2026, Dok. 69 §11); wieder einschalten: 60
+const SKEW_MAX_OBTUSE_DEG = 12;
+/** Knotenmodul: ab dieser Abweichung (stumpf) dreht der Generator um die Außenecke (wie host/skew.ts KNOT_MIN_DEV_DEG) */
+const KNOT_MIN_DEV_DEG = 12;
 const SKEW_TOL = 0.05;
 
 function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startGable: boolean, endGable: boolean): CornerSkew | null {
@@ -1424,7 +1840,7 @@ function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startG
   const dB = norm(sub(cl[2], K));
   const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
   const dev = Math.abs(turnDeg - 90);
-  if (turnDeg < 45 || dev < SKEW_MIN_DEG || dev > SKEW_MAX_DEG) return null;
+  if (turnDeg < Math.min(45, 90 - SKEW_MAX_OBTUSE_DEG - 1e-6) || dev < SKEW_MIN_DEG || dev > (turnDeg < 90 ? SKEW_MAX_OBTUSE_DEG : SKEW_MAX_DEG)) return null;
   const sgn = dA.x * dB.y - dA.y * dB.x > 0 ? 1 : -1;
   const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
   const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
@@ -1435,7 +1851,10 @@ function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startG
   const nA = { x: -sgn * dA.y, y: sgn * dA.x };
   const nB = { x: -sgn * dB.y, y: sgn * dB.x };
   const P = lineX(add(K, mul(nA, h)), dA, add(K, mul(nB, hB)), dB);
-  const q = rotAbout(cl[2], P, -delta);
+  // Knotenmodul (stumpf über KNOT_MIN_DEV_DEG, Dok. 69 §10): Drehpunkt ist die Außenecke – die Außenfassaden bleiben, der Keil geht in
+  // die Räume des Gelenks (wie host/skew.ts rectifyBends und segmentation.ts obtuseLegGrowth)
+  const pivot = turnDeg < 90 && dev > KNOT_MIN_DEV_DEG ? lineX(sub(K, mul(nA, h)), dA, sub(K, mul(nB, hB)), dB) : P;
+  const q = rotAbout(cl[2], pivot, -delta);
   const Kr = lineX(K, dA, q, dBrect);
   const rectCl = [cl[0], { x: round(Kr.x), y: round(Kr.y) }, { x: round(q.x), y: round(q.y) }];
   return { K, P, dB, dBrect, delta, c, h, turnDeg, cl, strips: buildStrips(rectCl, ws, cfg, startGable, endGable) };
@@ -1510,14 +1929,15 @@ function layoutCorner(
   skew: CornerSkew | null,
   /** Podeststreifen (Tiefe ab Kernunterkante) und Stichflur des Eckkerns – siehe CornerGeom.landD/stich */
   access: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean; noL4Skew?: boolean; exclude?: string[]; noise?: BlockNoisePlan | null; noiseKeep?: boolean; noiseReport?: boolean; noiseHoldMix?: boolean; noiseMeasureOnly?: boolean } = {},
-): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
+): { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: (boolean | boolean[])[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } | null {
   if (strips.length !== 2 || shares.length < 2 || shares.length > 5) return null;
   const [s0, s1] = strips;
   const cross = s0.dir.x * s1.dir.y - s0.dir.y * s1.dir.x;
-  const dot = s0.dir.x * s1.dir.x + s0.dir.y * s1.dir.y;
-  if (Math.abs(dot) > 0.2) return null;
   // Geometrie der Teilung: bei schiefem Knick die rektifizierte Fassung (r0/r1), sonst die echten Streifen
   const [r0, r1] = skew && skew.strips.length === 2 ? skew.strips : [s0, s1];
+  // rechtwinklig muss die Fassung sein, in der geteilt wird (stumpfe Ecke des Knotenmoduls: die rektifizierte)
+  const dot = r0.dir.x * r1.dir.x + r0.dir.y * r1.dir.y;
+  if (Math.abs(dot) > 0.2) return null;
   const ds = s0.len - r0.len;
   // Tiefe je Schenkel: das Eckquadrat ist so lang wie der zweite Schenkel tief; der zweite Arm liegt in seinem Strip bei [b0, b1]
   const xs = r0.len - r1.w;
@@ -1534,16 +1954,34 @@ function layoutCorner(
   if (access.stich) geom.stich = access.stich;
   if (access.exclude?.length) geom.exclude = access.exclude;
   const tools = skew ? skewTools(skew) : null;
+  // Knotenmodul (Dok. 69 §10): über KNOT_MIN_DEV_DEG hinaus (stumpfe Ecke) geht die Teilung rechtwinklig an den Host
+  const wideSkew = !!skew && Math.abs(skew.delta) > (KNOT_MIN_DEV_DEG * Math.PI) / 180 + 1e-6;
   const mirrored = cross < 0;
   // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
   // Strips, Breite w/2 − y1), damit es den Stichflur berührt – sonst endet es eine Wandstärke davor und hat keinen Eingang
   const armX0 = (a: Strip): number => (access.stich ? Math.min(a.startFace, -(w / 2 - y1)) : a.startFace);
-  const armPiece: Piece = { strip: r1, x0: armX0(r1), x1: r1.len - r1.endFace, y0: b0, y1: b1 };
+  // Kern bündig an der Innenecke (Nutzer 23.11.2026: die Kernwand zum zweiten Arm lag 0,325 m neben der Achse der Außenwand des ersten
+  // Arms, der Plan ging an der Gebäudeecke nicht auf): Eckkern in der Innenecke – die Linie zwischen Eckquadrat/Kern und zweitem Arm
+  // rückt aus der Wandzone der Hoffassade (w/2 − y1) bis eine halbe Kernwandstärke hinter die Flucht der Außenwand; die Außenfläche
+  // der Kernwand liegt dann bündig mit der Außenfläche der Außenwand. Der Kern wird um dieses Maß tiefer (Band vor dem Kern und
+  // seine Muster bleiben, der Stichflur wird entsprechend länger), das Feld im zweiten Arm beginnt entsprechend später. Nur beim
+  // Eckkern mit Stichflur (dort reicht das Feld des zweiten Arms bis an die Kernoberkante); nicht beim Kern an der Außenfassade
+  // (coreAt). Vergleich an der Eck-Matrix 23.11.2026 (114 Ecken): wie bisher 107 sauber; diese Fassung 106; Kern verschoben statt
+  // tiefer 99; nur der Kern gerückt (Feld des zweiten Arms mit Kerbe) 106, aber mehr Ecken in Rückdreh-Stufe 3.
+  const lift = access.stich ? Math.max(0, tw - CORE_FLUSH_INSET) : 0;
+  /** Feld des zweiten Arms ab der gerückten Linie */
+  const armPieces = (a: Strip, start: number): Piece[] => [{ strip: a, x0: start + lift, x1: a.len - a.endFace, y0: b0, y1: b1 }];
+  /** Felder des Eckquadrats neben dem Kern bis an die gerückte Linie (siehe lift) */
+  const lifted = (r: CRect): CRect => (lift > 0 && r.f === 0 && r.x0 >= geom.cx1 - 1e-6 && Math.abs(r.y1 - y1) < 1e-6 ? { ...r, y1: y1 + lift } : r);
   const ptsOf = (p: Piece): TeilungPt[] => rectToBuilding(p.strip, p.x0, p.x1, mirrored ? -p.y1 : p.y0, mirrored ? -p.y0 : p.y1);
   /** Kacheln eines Felds für den Host (siehe geom.fieldOk); null, wenn der Host das Feld nicht richtig dreht */
-  const plan = (rects: CRect[]): { pieces: Piece[]; pre: boolean } | null => {
+  const plan = (rects0: CRect[]): { pieces: Piece[]; pre: boolean | boolean[] } | null => {
     if (!tools) return null;
-    const base: Piece[] = rects.map((r) => (r.f === 1 ? armPiece : { strip: r0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }));
+    const rects = rects0.map(lifted);
+    const base: Piece[] = rects.flatMap((r) => (r.f === 1 ? armPieces(r1, armX0(r1)) : [{ strip: r0, x0: r.x0, x1: r.x1, y0: r.y0, y1: r.y1 }]));
+    // Knotenmodul (stumpfe Ecke, Dok. 69 §10): die Teilung geht schon rechtwinklig an den Host, er dreht nichts (host/skew.ts
+    // rectifyTeilung, `wide`) – jedes Feld kommt so an, wie es hier geteilt wurde
+    if (wideSkew) return { pieces: base, pre: false };
     for (let n = 1; n <= 5; n++) {
       const pieces = n === 1 ? base : base.flatMap((p) => (p.strip === r0 ? Array.from({ length: n }, (_, i) => ({ ...p, x0: p.x0 + ((p.x1 - p.x0) * i) / n, x1: p.x0 + ((p.x1 - p.x0) * (i + 1)) / n })) : [p]));
       if (!tools.after(pieces.map(ptsOf))) return { pieces, pre: false };
@@ -1699,13 +2137,14 @@ function layoutCorner(
       const mx = (x: number): number => (x > geom.cx1 + EPS ? x + ds : x);
       // Kern an der Außenfassade: kein Stichflur, der zweite Arm beginnt an seiner Stirnseite
       const armStart = (a: Strip): number => (coreAt ? a.startFace : armX0(a));
+      const up = coreAt ? 0 : lift;
       const mk = (a0: Strip, a1: Strip, mapX: (x: number) => number): Piece[][] =>
         fields.map((f) =>
-          f.rects.map((r) => (r.f === 1 ? { strip: a1, x0: armStart(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 } : { strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 })),
+          f.rects.map((r0_) => (coreAt ? r0_ : lifted(r0_))).flatMap((r) => (r.f === 1 ? (coreAt ? [{ strip: a1, x0: armStart(a1), x1: a1.len - a1.endFace, y0: b0, y1: b1 }] : armPieces(a1, armStart(a1))) : [{ strip: a0, x0: mapX(r.x0), x1: mapX(r.x1), y0: r.y0, y1: r.y1 }])),
         );
       const kc = cornerCoreRect({ ...geom, ...(coreAt ? { coreAt } : {}) });
-      const cores: Core[] = coreAt ? [{ strip: s0, x0: mx(kc.x0), x1: mx(kc.x1), y0: kc.y0, y1: kc.y1 }] : [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }];
-      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: boolean[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
+      const cores: Core[] = coreAt ? [{ strip: s0, x0: mx(kc.x0), x1: mx(kc.x1), y0: kc.y0, y1: kc.y1 }] : [{ strip: s0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1: y1 + up }];
+      const res: { layout: BlockLayout; mirror: boolean; types: UnitType[]; violations: number; teilungLayout?: BlockLayout; preimage?: (boolean | boolean[])[]; sig?: string; noise?: CornerNoiseStats; noiseTypesChanged?: boolean; noiseBlind?: { types: UnitType[]; loudBedrooms: number } } = {
         layout: { cores, tiles: mk(s0, s1, mx) },
         mirror: cross < 0,
         types: fields.map((f) => f.type),
@@ -1734,13 +2173,14 @@ function layoutCorner(
       }
       if (skew) {
         const plans = fields.map((f) => plan(f.rects)!);
-        res.teilungLayout = { cores: [{ strip: r0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1 }], tiles: plans.map((q) => q.pieces) };
+        res.teilungLayout = { cores: [{ strip: r0, x0: xs, x1: xs + coreW, y0: y1 - coreD, y1: y1 + up }], tiles: plans.map((q) => q.pieces) };
         res.preimage = plans.map((q) => q.pre);
       }
       return res;
     }
   }
-  if (access.noLegacy) return null;
+  // Knotenmodul: die alte Teilung liegt im echten (stumpfen) Umriss und käme schief beim Generator an – keine
+  if (access.noLegacy || wideSkew) return null;
   // keine regelkonforme Teilung: alte Teilung (bis 4 Wohnungen; bei 5 werden die zwei kleinsten Anteile zusammengelegt)
   let sh = shares;
   let extra = 0;
@@ -1772,6 +2212,89 @@ function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: num
   return {
     cores: [core],
     tiles: [r(xa, core.x1, y0, core.y0), r(core.x1, xb, y0, core.y1), r(core.x0, xb, core.y1, y1), r(xa, core.x0, core.y0, y1)],
+  };
+}
+
+/**
+ * Dok. 78 G3: Punkthaus-Hochhaus. Kern (Breite w, Tiefe d einschließlich seines Flurstreifens) im Ring des notwendigen Flurs (Breite
+ * fl): Streifen links, rechts und an der Gegenseite; der Flurstreifen des Kerns schließt den Ring. Wohnungen: Bänder vor und hinter
+ * dem Ring (je n Wohnungen) und je eine links und rechts. Der Generator legt den Hochhauskern so, dass sein Flurstreifen die beiden
+ * Seitenstreifen verbindet.
+ */
+/** Punkthaus-Hochhaus: Zielbreite einer Wohnung in den Bändern vor und hinter dem U (m) und Mindestlänge ihres Eingangs am U (m) */
+/** Zielfläche einer Bandwohnung (Feld, m²) und Größe, ab der ein Endfeld zwei Wohnungen trägt (m²) */
+const HH_POINT_UNIT_M2 = 58;
+const HH_POINT_END_SPLIT_M2 = 75;
+const HH_POINT_ENTRY_M = 1.5;
+/** Mindesttiefe der Endfelder neben dem Ring bzw. der Bänder vor und hinter ihm, Mindestbreite einer Bandwohnung (m) */
+const HH_POINT_MIN_DEPTH_M = 4.9;
+const HH_POINT_MIN_BAND_M = 5.5;
+const HH_POINT_MIN_UNIT_W_M = 5;
+/** Dok. 81 §22: Weg C im Punkthaus (Scherentreppenhaus K3-S) nur mit einläufigen Läufen bis 18 Stufen (DIN 18065, ohne Zwischenpodest) */
+const HH_POINT_C_MAX_RISERS = 18;
+
+function layoutPointHH(s: Strip, y0: number, y1: number, w: number, d: number, fl: number, maxBand = Infinity): (BlockLayout & { corridors: Piece[]; endTiles: number[] }) | null {
+  // Ring: Kern (mit seinem Flurstreifen) + Flurstreifen links, rechts und an der Gegenseite
+  const base = layoutPoint(s, y0, y1, w + 2 * fl, d + fl);
+  if (!base) return null;
+  // Ring auf das 125-mm-Raster ab der Innenkante der Fassade (Ringtiefe 9,375 m: die Mitte läge sonst zwischen zwei Rasterlinien)
+  const g = 0.125;
+  const snap = (v: number, o: number): number => o + Math.round((v - o) / g) * g;
+  const u0 = base.cores[0]!;
+  const ux0 = snap(u0.x0, s.startFace);
+  const uy0 = snap(u0.y0, y0);
+  const u: Core = { strip: s, x0: ux0, x1: ux0 + (u0.x1 - u0.x0), y0: uy0, y1: uy0 + (u0.y1 - u0.y0) };
+  const xa = s.startFace;
+  const xb = s.len - s.endFace;
+  const core: Core = { strip: s, x0: u.x0 + fl, x1: u.x1 - fl, y0: u.y0, y1: u.y1 - fl };
+  // Bänder vor und hinter dem Ring über die ganze Breite, je n Wohnungen (rund 8 m breit); jede berührt den Ring auf mindestens
+  // HH_POINT_ENTRY_M; links und rechts des Rings je eine Wohnung
+  const L = xb - xa;
+  // Mindestmaße (Dok. 81 Phase C, Turm-Matrix 24.11.2026): Endfelder neben dem Ring und Bänder vor/hinter ihm mindestens
+  // HH_POINT_MIN_DEPTH_M tief – flachere Felder tragen keine Wohnung (22 × 22 m: 4,4 m, 30 × 20 m: 5,0 m ohne Grundriss)
+  if (u.x0 - xa < HH_POINT_MIN_DEPTH_M - 1e-6 || xb - u.x1 < HH_POINT_MIN_DEPTH_M - 1e-6) return null;
+  if (u.y0 - y0 < HH_POINT_MIN_BAND_M - 1e-6 || y1 - u.y1 < HH_POINT_MIN_BAND_M - 1e-6) return null;
+  // Grenzen der Bandwohnungen: gleich breit, die äußeren rücken so weit nach innen, dass sie den Ring auf HH_POINT_ENTRY_M berühren
+  const cuts = (k: number): number[] | null => {
+    const b = Array.from({ length: k + 1 }, (_, i) => xa + (L * i) / k);
+    b[1] = Math.max(b[1]!, u.x0 + HH_POINT_ENTRY_M);
+    b[k - 1] = Math.min(b[k - 1]!, u.x1 - HH_POINT_ENTRY_M);
+    for (let i = 0; i < k; i++) if (b[i + 1]! - b[i]! < HH_POINT_MIN_UNIT_W_M - 1e-6) return null;
+    return b;
+  };
+  // Zahl der Bandwohnungen nach Zielfläche (rund HH_POINT_UNIT_M2 je Wohnung, tiefere Bänder → mehr Wohnungen)
+  const bandD = Math.min(u.y0 - y0, y1 - u.y1);
+  // maxBand (Dok. 81 §23): höchstens so viele Wohnungen je Band – 2 = nur Eckwohnungen mit zwei Fassaden (keine einseitige Mittelwohnung)
+  let n = Math.min(maxBand, Math.max(2, Math.round((L * bandD) / HH_POINT_UNIT_M2)));
+  while (n > 2 && !cuts(n)) n--;
+  const bs = cuts(n);
+  if (!bs) return null;
+  const P = (ax: number, bx: number, ay: number, by: number): Piece[] => [{ strip: s, x0: ax, x1: bx, y0: ay, y1: by }];
+  const tiles: Piece[][] = [];
+  for (let i = 0; i < n; i++) tiles.push(P(bs[i]!, bs[i + 1]!, y0, u.y0));
+  // Endfelder über HH_POINT_END_SPLIT_M2 in zwei Wohnungen teilen (beide am Seitenstreifen des Rings)
+  const endSplit = (xb - u.x1) * (u.y1 - u.y0) > HH_POINT_END_SPLIT_M2;
+  const um = (u.y0 + u.y1) / 2;
+  const endTiles = [tiles.length];
+  if (endSplit) {
+    tiles.push(P(u.x1, xb, u.y0, um), P(u.x1, xb, um, u.y1));
+    endTiles.push(endTiles[0]! + 1);
+  } else tiles.push(P(u.x1, xb, u.y0, u.y1));
+  for (let i = n - 1; i >= 0; i--) tiles.push(P(bs[i]!, bs[i + 1]!, u.y1, y1));
+  endTiles.push(tiles.length);
+  if (endSplit) {
+    tiles.push(P(xa, u.x0, um, u.y1), P(xa, u.x0, u.y0, um));
+    endTiles.push(tiles.length - 1);
+  } else tiles.push(P(xa, u.x0, u.y0, u.y1));
+  return {
+    cores: [core],
+    tiles,
+    endTiles,
+    corridors: [
+      { strip: s, x0: u.x0, x1: u.x0 + fl, y0: u.y0, y1: u.y1 },
+      { strip: s, x0: u.x1 - fl, x1: u.x1, y0: u.y0, y1: u.y1 },
+      { strip: s, x0: u.x0 + fl, x1: u.x1 - fl, y0: u.y1 - fl, y1: u.y1 },
+    ],
   };
 }
 
@@ -1887,6 +2410,76 @@ export const isPointBlock = (stripCount: number, len: number, width: number, sta
   stripCount === 1 && startGable && endGable && width >= 14 && len <= 1.8 * width;
 
 export function planBlock(input: PlanBlockInput): PlanBlockResult {
+  const r0 = planBlockWarped(input);
+  if (!input.relief?.length || input.centerline.length !== 2) return r0;
+  const w = input.widths?.[0] ?? input.width;
+  const rr = applyRelief(r0.meshDatas, r0.lineDatas, input.centerline[0]!, input.centerline[1]!, w, input.relief, (outline, z0, z1) => {
+    const m = { positions: [] as number[], indices: [] as number[] };
+    pushPrism(m, outline, z0, z1);
+    return m;
+  });
+  return { ...r0, ...rr };
+}
+
+function planBlockWarped(input: PlanBlockInput): PlanBlockResult {
+  const r = planBlockRect(input);
+  if (!hasMitre(input.mitre) || input.centerline.length !== 2) return r;
+  const f = mitreWarp(input.centerline[0], input.centerline[1], input.mitre);
+  // Kopien scheren: Positions-Arrays können zwischen Meshes geteilt sein
+  const meshDatas = r.meshDatas.map((m) => (m.mesh?.positions ? { ...m, mesh: { ...m.mesh, positions: warpXYZ([...m.mesh.positions], f) } } : m));
+  const lineDatas = r.lineDatas.map((l) => ({ ...l, polylines: l.polylines.map((pl) => warpXYZ([...pl], f)) }));
+  return { ...r, meshDatas, lineDatas };
+}
+
+/** Typen der Felder eines gezeichneten Hochhaus-Punkthauses vor der Stufung nach Fläche (Mix der Familie AO4_a: 1 und 2 Schlafzimmer) */
+const HH_POINT_GENERIC_UNITS: UnitType[] = ['1-bed', '2-bed', '1-bed', '1-bed'];
+
+function hhGenericPoint(input: PlanBlockInput): PlanBlockInput | null {
+  if (input.typologyId !== GENERIC_ID && input.units.length) return null;
+  const floors = Math.max(0, Math.round(input.numberOfFloors));
+  const top = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
+  if (!(floors > 1 && top > HOCHHAUS_ABOVE_M + 1e-9) || input.centerline.length !== 2) return null;
+  const [a, b] = input.centerline as [V, V];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  const w = input.widths?.[0] ?? input.width;
+  if (!isPointBlock(1, len, w, !!input.startGable, !!input.endGable)) return null;
+  return { ...input, typologyId: 'AO4_a', units: [...HH_POINT_GENERIC_UNITS] };
+}
+
+/** Dok. 78 G3: Mindestbreite der Nordwohnung am Giebel neben dem Hochhauskern im Mittelgang (m, Messung 24.11.2026) */
+const HH_MG_NORTH_GABLE_MIN_M = 8.8;
+
+/** Wandachse → Innenkante der Außenwand (m), wie coreDepth.ts AXIS_TO_INNER */
+const AXIS_TO_INNER_M = 0.15;
+/** Dok. 81 §11: Stichflur im Hochhaus höchstens 15 m (Nr. 4.3.3), mit kleiner Reserve gegen die Rasterung der Messung (m) */
+const HH_MG_STICH_MAX_M = 14.9;
+
+/**
+ * Dok. 81 §11: längster Stichflur bis zum offenen Gang beim Kern K1-M, wie ihn der Generator misst (hochhausFlur.ts, Rasterweg):
+ * vom fernsten Ende des Mittelgangs bis zum Durchgang, durch den Durchgang (Nordband ohne Gang) bis zur Tür am Gang. Der Durchgang
+ * liegt um `passageOff` neben der Kernmitte; der Generator spiegelt den Kern so, dass er näher an der Flurmitte liegt (skeleton.ts).
+ * Nachgemessen 28 × 18 m ungerückt: 15,50 m geschätzt und gemessen.
+ */
+function hhMgStich(l: { corridor: Piece; cores: Core[] }, k: { w: number; d: number; flur: number; passageOff?: number }): number {
+  const c = l.corridor;
+  const core = l.cores[0];
+  if (!core) return Infinity;
+  const kc = (core.x0 + core.x1) / 2;
+  // der Generator dreht den Kern so, dass der Durchgang näher an der Flurmitte liegt
+  const cc = (c.x0 + c.x1) / 2;
+  const off = k.passageOff ?? 0;
+  const pc = Math.abs(kc - off - cc) <= Math.abs(kc + off - cc) ? kc - off : kc + off;
+  const along = Math.max(pc - c.x0, c.x1 - pc);
+  return along + (k.d - k.flur) + (c.y1 - c.y0) - 0.25;
+}
+
+/** Dok. 81 Phase E: kleinste Tiefe des L-Stücks hinter dem Hochhauskern K1-G, die der Generator plant (m) */
+const HH_L_MIN_M = 3.0;
+
+function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
+  // Dok. 81 Phase C: ein gezeichneter Turm über 18,5 m Tiefe hat keine Familie (Generic, keine Teilung). Im Hochhaus wird er, wenn er
+  // ein Punkthaus ist, als Punkthaus mit Hochhauskern und Flurring geteilt (Wohnungstypen nach Fläche, Familie AO4_a)
+  const input = hhGenericPoint(input0) ?? input0;
   const { cfg } = input;
   const floors = Math.max(0, Math.round(input.numberOfFloors));
   const zOff = input.zOffset ?? 0;
@@ -1909,6 +2502,14 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Aufzug für Krankentragen nur über der baurechtlichen Schwelle (oberster Fußboden > 13 m), sonst der kleinere Schacht
   const topFloorFFL = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
   const stretcher = topFloorFFL > PLAN.stretcherLiftAboveM;
+  // Dok. 78: Hochhaus, wenn der oberste Fußboden über 22 m liegt (Generator precheck LBO-HOCHHAUS)
+  const hochhaus = floors > 1 && topFloorFFL > HOCHHAUS_ABOVE_M + 1e-9;
+  const hhCore = hochhausCore('flach', input.floorHeight);
+  const hhMg = hochhausCore('mittel', input.floorHeight);
+  const hhTreppe = hochhausCore('treppe', input.floorHeight);
+  const hhSchere = hochhausCore('schere', input.floorHeight);
+  // Weg C nur bis 30 m und wo das Land ihn kennt (BlockPlanConfig.hochhausWegC); die Abschnitte dafür bildet generate.ts (MG_BLOCK_HH_C)
+  const wegC = hochhaus && !!input.cfg.hochhausWegC && topFloorFFL <= HOCHHAUS_C_MAX_M + 1e-9;
   const coreW = PLAN.coreLength + 2 * cfg.shaftWallThickness;
   // Kerntiefe aus Geschosshöhe und Aufzugsart wie im Grundrissgenerator (coreDepth.ts)
   const coreD = Math.min(Math.max(0, innerDepth - 1), sharedCoreDepth('quer', input.floorHeight, stretcher));
@@ -1935,7 +2536,11 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme
   const lgCorner = !generic && isLaubengangId(input.typologyId) && strips.length === 2 && !!s0;
+  // Eckkern mit Laubengängen (Familien LGE*_corner): ein Kern in der Innenecke, Galerien an beiden Innenseiten
+  const eckLg = lgCorner && isEckkernLgId(input.typologyId);
   const lg = !generic && isLaubengangId(input.typologyId) && (strips.length === 1 || lgCorner) && !!s0;
+  // Mittelgang (Dok. 63): nur gerade Abschnitte (Giebelspänner je Abschnitt)
+  const mgBlock = !generic && isMittelgangId(input.typologyId) && strips.length === 1 && !!s0;
   // Hofseite der Ecke: der Kern (Galerie) liegt im ungespiegelten Layout an y0 (rechts der Laufrichtung) – bei einer Rechtsdrehung
   // ist das die Innenseite, bei einer Linksdrehung wird gespiegelt
   const lgCornerMirror = lgCorner && (() => {
@@ -1946,7 +2551,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   })();
   // Regel LG-7a: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (sein Flügel hat die Galerie an der
   // Straße bzw. an der Hofseite einer zur Straße drehenden Ecke); der erste Arm läuft bis an die Außenecke, Galerie innen
-  const lgMirrorB = lgCorner && lgCornerMirror !== !!input.flipped;
+  const lgMirrorB = lgCorner && (eckLg ? lgCornerMirror : lgCornerMirror !== !!input.flipped);
   // rechtwinkliger Schnitt des zweiten Arms durch die Innenecke (Strip-x), wie der Host-Adapter ihn plant (Regel LG-2c)
   // (Tiefe je Schenkel: die Innenecke liegt an der Fassade des zweiten Strips, halbe Tiefe dieses Strips)
   const lgCutB = lgCorner && strips[1] ? strips[1].startFace + (lgCornerMirror ? 1 : -1) * (strips[1].w / 2) * (strips[1].k0 ?? 0) : undefined;
@@ -1964,7 +2569,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     const [a, b] = yIn(st);
     return { y0: a, y1: b, gEnd: a + sharedGalleryDepth(), coreEnd: Math.min(b - 2, a + sharedCoreDepth('laubengang', input.floorHeight, stretcher)) };
   };
-  const corner = generic || lg
+  const corner = generic || lg || mgBlock
     ? null
     : shares.length >= 4
       ? // Vier-/Fünfspänner in der Innenecke nur mit dem Eckkern (Stichflur) – mit dem Querkern bräuchte die Wohnung im zweiten Arm
@@ -1973,16 +2578,27 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       : shares.length === 3
       ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
       : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
+  // Knotenmodul (stumpfe Ecke über KNOT_MIN_DEV_DEG): ohne Eckteilung bliebe nur die gerade Teilung über den echten, stumpfen Umriss –
+  // ihre Felder kämen schief beim Generator an (kein Grundriss). Sie zählt deshalb wie verletzte Eckregeln je Wohnung, damit die
+  // Variantenwahl (building.ts) eine Variante mit Eckteilung vorzieht
+  const knotMiss = !corner && !generic && !lg && !mgBlock && strips.length === 2 && !!skew && Math.abs(skew.delta) > (KNOT_MIN_DEV_DEG * Math.PI) / 180 + 1e-6 ? shares.length : 0;
   // Free-standing square-ish block (point house) → inner core with a pinwheel of four units
   // Kern des Punkthauses (17.11.2026): der Eckkern mit Stichflur (Breite eckW) statt des Querkerns – am Querkern liegt das Podest
   // nur an einer Kernseite, die Wohnung an der Gegenseite (hinter Treppe und Aufzug) hätte keinen Eingang („Kein Grundgerüst trägt
   // die Teilung"); der Stichflur neben der Treppe führt vom Podest bis an die Gegenseite. Nur wo der breitere Kern nicht passt, der Querkern.
-  const point = !generic && !lg && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null;
+  // Dok. 78 G3: Punkthaus im Hochhaus – Hochhauskern K2-F2 mit U-förmigem notwendigem Flur (eigener Flurstreifen + zwei Seitenstreifen),
+  // die Wohnungen in Bändern um das U; jede berührt einen Flurstreifen (Eingang)
+  // Dok. 81 §22: Weg C (bis 30 m, Land kennt ihn) – Kern K3-S mit Scherentreppenhaus im Flurring statt K2-F2 (zwei Treppenräume in einem
+  // Schacht, Türen an den Stirnseiten zu gegenüberliegenden Ringseiten); passt er nicht, Weg B wie bisher
+  const ptOk = hochhaus && !generic && !lg && !mgBlock && !corner && !!s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable);
+  const hhPointC = ptOk && s0 && wegC && stairRun(input.floorHeight).risers <= HH_POINT_C_MAX_RISERS ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur) : null;
+  const hhPoint = ptOk && s0 ? hhPointC ?? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
+  const point = hhPoint ?? (!generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null);
   // Punkthaus: Typ je Feld nach Fläche (wie Regel B der Eckteilung) – die größeren Typen der Variante in die größeren Felder. Mit dem
   // Eckkern sind die Felder an den Kern-Längsseiten breiter (z. B. 12,4 × 5,9 m) als die an den Schmalseiten (5,6 × 11,1 m); ein
   // 3-Zi-Typ im schmalen Feld fand keinen Grundriss. Die Zahl der Wohnungen je Typ bleibt unverändert.
   const pointTypes = (l: BlockLayout): UnitType[] => {
-    const cyc = [0, 1, 2, 3].map((i) => input.units[i % input.units.length]);
+    const cyc = l.tiles.map((_, i) => input.units[i % input.units.length]);
     const area = l.tiles.map((ps) => ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0));
     const order = area.map((_, i) => i).sort((a, b) => area[b] - area[a] || a - b);
     const bySize = cyc.map((t, i) => ({ t, i })).sort((a, b) => UNIT_SIZES[b.t].nominal - UNIT_SIZES[a.t].nominal || a.i - b.i).map((x) => x.t);
@@ -1990,8 +2606,34 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     order.forEach((tile, k) => { out[tile] = bySize[k]; });
     return out;
   };
-  let unitTypes: UnitType[] = point ? pointTypes(point) : corner ? corner.types : input.units;
-  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws), w, y1);
+  // Dok. 78 G3: Punkthaus-Hochhaus – die flachen Endfelder neben dem Ring (rund 9,4 × 5,3 m, eine Fassade, Eingang über die ganze Breite)
+  // plant der Generator als 1 Zi, als 2 Zi nicht (Messung 24.11.2026). Nutzer 29.11.2026: 2 Zi mit einem eigenen Muster des Büros
+  // (TeilungField.upType, markHHEndUp) – das Muster des Assistenten trägt 9,375 × 5,525 m, bei 5,375 m Tiefe passen Wohnküche
+  // (≥ 20,3 m²) und Schlafen (≥ 14 m²) nicht nebeneinander
+  const hhPointTypes = (l: NonNullable<typeof hhPoint>, base?: UnitType[]): UnitType[] => {
+    // Typ nach Fläche (wie Mittelgang und Eckteilung): größere Felder bekommen größere Typen, Toleranz 7 %
+    const shr = shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness);
+    let ts = upgradeByArea(base ?? pointTypes(l), shr, 0.95);
+    // flache Endfelder (unter 50 m²) bleiben 1 Zi; größere stuft die Fläche
+    const areaOf = (i: number): number => (shr[i] ?? []).reduce((a, q) => a + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    for (const i of l.endTiles) if (ts[i] && areaOf(i) < 50) ts[i] = 'Studio';
+    // Obergrenzen (Turm-Matrix 24.11.2026): Endfelder mit einer Fassade höchstens 2 Zi, Bandfelder höchstens 3 Zi – größere Typen
+    // fanden dort keinen Grundriss (3 Zi 7,4 × 9,4 m, 4 Zi 11,9 × 7,0 m)
+    const capT = (t: UnitType, max: UnitType): UnitType => (UNIT_SIZES[t].nominal > UNIT_SIZES[max].nominal ? max : t);
+    ts = ts.map((t, i) => capT(t, l.endTiles.includes(i) ? '1-bed' : '2-bed'));
+    return ts;
+  };
+  // tiefes Punkthaus (Nutzer 30.11.2026, typologies.isDeepPointBlock): Felder bis rund 15 × 9 m – Typ nach Fläche statt der
+  // Wohnungsfolge des Spänners (sonst 1 Zi in 110-m²-Feldern)
+  // höchstens 4 Zi: 5-Zi-Felder (22 × 22 m) fand der Generator nicht (Räume zu groß bzw. zu schmal, Messung 30.11.2026)
+  const deepPointTypes = (l: BlockLayout): UnitType[] => upgradeByArea(pointTypes(l), shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness), 0.95).map((t) => (UNIT_SIZES[t].nominal > UNIT_SIZES['3-bed'].nominal ? '3-bed' : t));
+  let unitTypes: UnitType[] = hhPoint ? hhPointTypes(hhPoint) : point ? (w > 18.5 + 1e-6 ? deepPointTypes(point) : pointTypes(point)) : corner ? corner.types : input.units;
+  // Dok. 81 §21: Ersatz zur Teilung mit Weg C – die Teilung mit Weg B (K2-F2 im Ring), falls der Generator Weg C nicht plant
+  const hhPointB = hhPointC && s0 ? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
+  // Dok. 81 §23: Ersatz mit Weg C und nur Eckwohnungen in den Bändern – eine Mittelwohnung mit nur einer Fassade nach Norden plant der
+  // Generator nicht (D-04; die Engine kennt die Himmelsrichtung hier nicht), 28 × 24 m und 30 × 24 m (Messung 27.11.2026)
+  const hhPointC2 = hhPointC && s0 && hhPointC.tiles.length > 6 ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur, 2) : null;
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt, input.jointEnds), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
   const outOfBand = (l: BlockLayout): boolean =>
@@ -2001,11 +2643,78 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       return !!r && (a < r.min * 0.93 || a > r.max * 1.07);
     });
   let straight: BlockLayout | null = null;
-  if (lg) {
+  let mgCorridor: Piece | null = null;
+  let mgRoute: 'A' | 'B' | 'C' | undefined;
+  // Mittelgang: Teilung je Endbreite (1 = gleich breite Wohnungen am Südband); Typ je Feld nach Fläche (wie Punkthaus und Eckteilung):
+  // die größeren Typen der Variante in die größeren Felder; Wohnungen am Giebel (zwei Fassaden) mindestens 2 Zimmer (Nutzer 13.11.2026)
+  const mgLayout = (scale: number): { l: BlockLayout & { corridor: Piece }; types: UnitType[]; route?: 'A' | 'B' | 'C' } | null => {
+    // Dok. 81 §11: Weg A ohne Sprinkler ist im Hochhaus-Mittelgang die Voreinstellung – Kern K1-M (offener Gang als Nische an der
+    // Nordfassade, Durchgang zum Mittelgang); er endet am Mittelgang, das Nordband ist seine volle Tiefe. Sein Durchgang zählt zum
+    // Stichflur (Nr. 4.3.3, höchstens 15 m bis zum offenen Gang) und liegt nicht in Kernmitte – reicht der Stich nicht (längere
+    // Abschnitte), reserviert die Teilung wie bisher (Dok. 78 G3) den Kern K2-F2 für Weg B: getrennte Vorräume, Feuerwehraufzug +
+    // zweiter Aufzug im Nordband, sein Flurstreifen ist der Mittelgang (Generator hochhausCore.ts k2Flach)
+    let route: 'A' | 'B' | 'C' | undefined;
+    let l: ReturnType<typeof layoutMittelgang>;
+    if (hochhaus) {
+      // der Durchgang liegt neben der Kernmitte: Kern zuerst um diesen Versatz gerückt (Durchgang in der Flurmitte), dann ungerückt
+      const off = hhMg.passageOff ?? 0;
+      l = null;
+      for (const sh of off > 0 ? [-off, off, 0] : [0]) {
+        const t = layoutMittelgang(s0!, y0, y1, hhMg.w, hhMg.d - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M, sh);
+        if (t && hhMgStich(t, hhMg) <= HH_MG_STICH_MAX_M) { l = t; break; }
+      }
+      route = 'A';
+      // Dok. 81 Phase G: Weg C (zwei Treppenräume, ohne Sprinkler) für die langen Abschnitte, wo das Land ihn kennt und der oberste
+      // Fußboden höchstens 30 m hoch liegt – Kern K3-F (wie K2-F2) am Anfang, Treppenraum K3-T am Ende des Nordbands
+      if (!l && wegC) {
+        l = layoutMittelgangC(s0!, y0, y1, hhCore.w, hhTreppe.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M);
+        route = 'C';
+      }
+      if (!l) {
+        l = layoutMittelgang(s0!, y0, y1, hhCore.w, hhCore.d - hhCore.flur - AXIS_TO_INNER_M, !!input.startGable, !!input.endGable, scale, HH_MG_NORTH_GABLE_MIN_M);
+        route = 'B';
+      }
+    } else l = layoutMittelgang(s0!, y0, y1, coreW, coreD, !!input.startGable, !!input.endGable, scale);
+    if (!l) return null;
+    // Typ nach Fläche: Nordwohnungen und Giebelwohnungen nach ihrer Fläche gestuft (einseitige Flurwohnungen bleiben 1 Zi)
+    const shr = shrinkTiles(l.tiles, cfg.unitSeparatingWallThickness, l.cores, cfg.shaftWallThickness);
+    const up = upgradeByArea(l.types, shr, 1.07);
+    // Dok. 78 G3 (Messung 24.11.2026, 60 × 16 m): im Hochhaus bleibt die L-Wohnung um das Flurende an der Haustrennwand höchstens
+    // 3 Zi – ihr Endstück hat nur eine Fassade, ein viertes Zimmer bekam dort kein Fenster (LBO-FENSTER)
+    const cap = (t: UnitType, i: number): UnitType => (hochhaus && (l.tiles[i]?.length ?? 0) > 1 && UNIT_SIZES[t].nominal > UNIT_SIZES['2-bed'].nominal ? '2-bed' : t);
+    return { l, types: l.types.map((t, i) => (t === 'Studio' ? t : cap(up[i]!, i))), ...(route ? { route } : {}) };
+  };
+  if (mgBlock) {
+    const r = mgLayout(1);
+    if (r) {
+      mgCorridor = r.l.corridor;
+      mgRoute = r.route;
+      straight = { cores: r.l.cores, tiles: r.l.tiles };
+      unitTypes = r.types;
+    }
+  }
+  // Dok. 81 Phase E: im Hochhaus Weg A mit Kern K1-G (Generator 'stairHH-A'): Treppenraum, Vorraum mit zweitem Aufzug und
+  // Feuerwehraufzug nebeneinander an der Galerie (offener Gang), breiter und tiefer als der Laubengangkern
+  const hhGang = hochhaus && lg && !lgCorner ? hochhausCore('gang', input.floorHeight) : null;
+  // Dok. 81 §18: Weg C am Laubengang (Familie LGC*): K1-G mit Aufzugsgruppe und der Treppenraum K3-GT an der Galerie
+  const lgC = !!hhGang && wegC && isLaubengangCId(input.typologyId);
+  const hhGangT = lgC ? hochhausCore('gangTreppe', input.floorHeight) : null;
+  if (straight) {
+    // Mittelgang: Teilung steht
+  } else if (lg) {
+    const lgW = hhGang ? hhGang.w : coreW;
+    const lgEnd = hhGang ? Math.min(y1 - 2, y0 + hhGang.d - AXIS_TO_INNER_M) : lgCoreEnd;
     const layGallery = (): BlockLayout =>
-      lgCorner
+      eckLg
+        ? layoutEckkernGallery(strips, shares, lgGeo, coreW)
+        : lgCorner
         ? layoutGalleryCorner(strips, shares, unitTypes, lgGeo, coreW, !!input.startGable, !!input.endGable, lgCutB)
-        : layoutGallery(s0, shares, unitTypes, y0, y1, coreW, gEnd, lgCoreEnd, w, !!input.startGable, !!input.endGable);
+        : hhGangT && s0.len - s0.startFace - s0.endFace > LG_C2_MAX_M - 0.4
+          // Dok. 81 §24: über 44 m Abschnittslänge drei Kerne (K3-GT, K1-G, K3-GT); innen gemessen (ohne Giebelwände) ab 43,6 m
+          ? layoutGalleryC3(s0, shares, unitTypes, y0, y1, lgW, hhGangT.w, gEnd, lgEnd, Math.min(y1 - 2, y0 + hhGangT.d - AXIS_TO_INNER_M), w, !!input.startGable, !!input.endGable)
+          : hhGangT
+          ? layoutGalleryC(s0, shares, unitTypes, y0, y1, lgW, hhGangT.w, gEnd, lgEnd, Math.min(y1 - 2, y0 + hhGangT.d - AXIS_TO_INNER_M), w, !!input.startGable, !!input.endGable, !input.startGable && !!input.endGable)
+          : layoutGallery(s0, shares, unitTypes, y0, y1, lgW, gEnd, lgEnd, w, !!input.startGable, !!input.endGable);
     straight = layGallery();
     // 1 Zi nur einseitig belichtet (Nutzer 13.11.2026): am Laubengang zählt die Galerieseite nicht als belichtete Fassade
     // (keine Aufenthaltsraumfenster zur Galerie, C-H7) – nur ein 1-Zi-Feld an Gartenfassade und Giebel wird 2 Zi
@@ -2051,6 +2760,32 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     // mit überzogenen Räumen füllen kann (Fall d-O-90-70x70-t14).
     unitTypes = upgradeByArea(unitTypes, shrinkTiles(straight.tiles, cfg.unitSeparatingWallThickness, straight.cores, cfg.shaftWallThickness));
   }
+  let axisStats: Teilung['axisGrid'];
+  // Dok. 96 Stufe 2: Gewerbe im Erdgeschoss – Wohnungstrennwände auf das Stützenraster (Achsen 7,50 m, sonst Feldlinien 3,75 m),
+  // damit Stützen im EG und in der Tiefgarage unter den tragenden Wänden stehen. Nicht im Hochhaus (Kernplan) und nicht an Ecken.
+  // Laubengang (planbare Spannen je Feldart, Ersatzteilungen) und Ecken mit mehreren Strips folgen in einer späteren Stufe.
+  if (straight && !point && !corner?.layout && !lg && strips.length === 1 && !hochhaus && floors >= 2 && (input.floorFunctionIds[0] ?? 'commercial') === 'commercial') {
+    const snap = snapToAxes(straight.tiles, straight.cores, {
+      axis: input.axisGridM ?? AXIS_GRID_M,
+      maxShift: AXIS_SNAP_MAX_M,
+      minWidth: 2.6,
+      // Raster am Gebäude verankert: Achsen bei Vielfachen des Achsmaßes ab dem Gebäudeursprung, längs des Strips gemessen –
+      // so läuft es über alle geraden Abschnitte einer Flucht durch (Tiefgarage darunter, EG-Stützen)
+      phaseOf: (st) => -dot((st as Strip).origin, (st as Strip).dir),
+      // im Flächenband des Typs (Toleranz 7 % wie die Variantenwahl) – oder wenigstens nicht weiter davon entfernt als vorher
+      areaOk: (u, ts, before) => {
+        const r = UNIT_SIZES[unitTypes[u]!];
+        if (!r) return true;
+        const off = (ps: readonly { x0: number; x1: number; y0: number; y1: number }[]) => {
+          const a = ps.reduce((sum, q) => sum + (q.x1 - q.x0) * (q.y1 - q.y0), 0) * 0.95;
+          return Math.max(0, r.min * 0.93 - a, a - r.max * 1.07);
+        };
+        return off(ts) <= Math.max(0, off(before)) + 1e-9;
+      },
+    });
+    if (snap.moved) straight = { ...straight, tiles: snap.tiles };
+    if (snap.total) axisStats = { axisM: input.axisGridM ?? AXIS_GRID_M, walls: snap.total, onAxis: snap.onAxis, onField: snap.onField, moved: snap.moved };
+  }
   const raw = point ?? corner?.layout ?? straight ?? { cores: [], tiles: [] };
   // flipped: mirror across the centreline (y → −y), core on the other facade; corner layouts mirror by turn direction
   const mirror = point ? false : corner ? corner.mirror : lgCorner ? lgCornerMirror : !!input.flipped;
@@ -2064,10 +2799,17 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
   // Schiefer Eckknick: die Teilung für den Generator stammt aus der rektifizierten Fassung (Urbild unter host/skew.ts)
   const teilungSrc: BlockLayout = corner?.teilungLayout ? { cores: corner.teilungLayout.cores.map(fl), tiles: corner.teilungLayout.tiles.map((ts) => ts.map(fl)) } : layout;
   const teilung = generic ? null : buildTeilung(teilungSrc, unitTypes, input.typologyId, input.variantId ?? '1');
+  if (teilung && axisStats) teilung.axisGrid = axisStats;
   // Laubengang: Galerie über die ganze Abschnittslänge an der Kernfassade (Podeste der Kerne liegen darin); an der Ecke je Arm eine
-  const galleryRects: Piece[] = lg ? strips.map((st) => fl({ strip: st, x0: st.startFace, x1: st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];
+  // (Eckkern mit Laubengängen: die Galerie des ersten Arms endet am Eckkern)
+  const galleryRects: Piece[] = lg ? strips.map((st, si) => fl({ strip: st, x0: st.startFace, x1: eckLg && si === 0 ? Math.max(st.startFace, st.len - strips[1]!.w) : st.len - st.endFace, y0: lgGeo(st).y0, y1: lgGeo(st).gEnd })) : [];
   if (teilung && galleryRects.length) {
     teilung.access = 'laubengang';
+    if (eckLg) teilung.eckkern = true;
+    if (lgC && teilung.cores.length >= 2) {
+      teilung.hochhausRoute = 'C';
+      markWegCCores(teilung);
+    }
     teilung.galleries = galleryRects.map((g, i) => ({ id: `g${i}`, rect: rectToBuilding(g.strip, g.x0, g.x1, g.y0, g.y1) }));
     // Ampel je Feld nach der Laubengang-Messung: Breite an der Galerie gegen die planbare Spanne der Feldart
     const r2 = (v: number): number => Math.round(v * 100) / 100;
@@ -2083,17 +2825,100 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
       const x0 = band && lgCutB !== undefined && band.strip === strips[1] && Math.abs(band.x0 - band.strip.startFace) < 1e-6 ? lgCutB : band?.x0 ?? 0;
       const widthM = band ? band.x1 - x0 : 0;
       const min = lgMinWidth(unitTypes[i], pos, bw);
-      const ok = min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
+      // Hochhaus (K1-G, 7,6 m breit): das L-Stück hinter dem Kern unter 3,0 m Tiefe (Riegel 10,5 m: 2,65 m; 11 m: 3,15 m plant er) plant der Generator nicht (Matrix 24.11.2026,
+      // 40 × 10,5 m) – Feld rot, der Server rechnet dann zuerst die freie Suche an der Galerie
+      const hhL = !!hhGang && ps.length > 1 && bg.y1 - (bg.y0 + hhGang.d - AXIS_TO_INNER_M) < HH_L_MIN_M - 1e-6;
+      const ok = !hhL && min !== null && widthM >= min - 0.05 && widthM <= lgMaxWidth(unitTypes[i], pos, bw) + 0.05;
       f.fit = { ok, kind: 'gallery', widthM: r2(widthM), depthM: r2(bg.y1 - bg.gEnd), range: lgRange(unitTypes[i], pos, bw) };
     });
+    // Eckkern mit Laubengängen: keine Messung für diese Erschließung (Eckwohnung am Podest, Wohnungen am Laubengang ab Eckkern) – die
+    // Felder sind Vorschau, der Generator plant den Winkel selbst; keine Ampel statt einer irreführenden
+    if (eckLg) for (const f of teilung.fields) delete f.fit;
+  }
+  // flache Endfelder am Flurring: 1 Zi eingebaut, 2 Zi mit einem eigenen Muster des Büros (TeilungField.upType)
+  const markHHEndUp = (t: Teilung, l: { endTiles: number[] }): void => {
+    for (const i of l.endTiles) {
+      const f = t.fields[i];
+      if (f?.unitType === 'Studio') f.upType = '1-bed';
+    }
+  };
+  if (teilung && hhPoint) {
+    teilung.access = 'flur';
+    markHHEndUp(teilung, hhPoint);
+    if (hhPointC) {
+      teilung.hochhausRoute = 'C';
+      // Ersatzteilung (Kette alt): Weg B wie bisher, wenn der Generator die Teilung mit Weg C nicht plant
+      // Typen ab 2 Zi nach Fläche gestuft (die Typen der Variante sind für die Teilung mit Weg C gewählt)
+      const tb = hhPointB ? buildTeilung(hhPointB, hhPointTypes(hhPointB, hhPointB.tiles.map(() => '1-bed' as UnitType)), input.typologyId, input.variantId ?? '1') : null;
+      if (tb && hhPointB) {
+        tb.access = 'flur';
+        markHHEndUp(tb, hhPointB);
+        tb.corridors = hhPointB.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
+        teilung.alt = tb;
+      }
+      const t2 = hhPointC2 ? buildTeilung(hhPointC2, hhPointTypes(hhPointC2), input.typologyId, input.variantId ?? '1') : null;
+      if (t2 && hhPointC2 && t2.fields.length !== teilung.fields.length) {
+        t2.access = 'flur';
+        t2.hochhausRoute = 'C';
+        markHHEndUp(t2, hhPointC2);
+        t2.corridors = hhPointC2.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
+        t2.alt = teilung.alt;
+        teilung.alt = t2;
+      }
+    }
+    teilung.corridors = hhPoint.corridors.map((c, i) => ({ id: `k${i}`, rect: rectToBuilding(c.strip, c.x0, c.x1, c.y0, c.y1) }));
+  }
+  // Mittelgang: Flur als Erschließung der Teilung, Ampel je Feld nach dem Flächenband des Typs (keine Messung wie beim Spänner)
+  if (teilung && mgCorridor) {
+    teilung.access = 'mittelgang';
+    if (mgRoute) teilung.hochhausRoute = mgRoute;
+    if (mgRoute === 'C') markWegCCores(teilung);
+    const fc = fl(mgCorridor);
+    teilung.corridors = [{ id: 'k0', rect: rectToBuilding(fc.strip, fc.x0, fc.x1, fc.y0, fc.y1) }];
+    const shr = shrinkTiles(raw.tiles, cfg.unitSeparatingWallThickness, raw.cores, cfg.shaftWallThickness);
+    raw.tiles.forEach((ps, i) => {
+      const f = teilung.fields[i];
+      const q = ps[0];
+      if (!f || !q) return;
+      const a = (shr[i] ?? []).reduce((sum, r) => sum + (r.x1 - r.x0) * (r.y1 - r.y0), 0);
+      const band = UNIT_SIZES[unitTypes[i]];
+      const r2 = (v: number): number => Math.round(v * 100) / 100;
+      // 1 Zi am Flur: bis 15 % über dem Band (der Generator plant sie bis ≈ 50 m², Messreihe 20.11.2026)
+      const hi = unitTypes[i] === 'Studio' ? 1.15 : 1.07;
+      f.fit = { ok: !!band && a >= band.min * 0.93 && a <= band.max * hi, kind: 'corridor', widthM: r2(q.x1 - q.x0), depthM: r2(q.y1 - q.y0), range: null };
+    });
+    // Ersatzteilungen (Kette alt, der Server versucht sie, wenn der Generator diese Teilung nicht plant): Endwohnungen schmaler bzw.
+    // breiter – das tiefe Endfeld über Flur- und Südband plant der Generator je nach Breite und Typ (Messung 20.11.2026)
+    let tail: Teilung = teilung;
+    const seen = new Set([JSON.stringify(teilung.fields.map((f) => [f.unitType, f.rects]))]);
+    for (const sc of MG_ALT_END_SCALES) {
+      const r = mgLayout(sc);
+      if (!r) continue;
+      const t2 = buildTeilung({ cores: r.l.cores.map(fl), tiles: r.l.tiles.map((ts) => ts.map(fl)) }, r.types, input.typologyId, input.variantId ?? '1');
+      if (!t2) continue;
+      const key = JSON.stringify(t2.fields.map((f) => [f.unitType, f.rects]));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const c2 = fl(r.l.corridor);
+      t2.access = 'mittelgang';
+      if (r.route) t2.hochhausRoute = r.route;
+      if (r.route === 'C') markWegCCores(t2);
+      t2.corridors = [{ id: 'k0', rect: rectToBuilding(c2.strip, c2.x0, c2.x1, c2.y0, c2.y1) }];
+      tail.alt = t2;
+      tail = t2;
+    }
   }
   if (teilung && skew && corner?.preimage) {
     const tools = skewTools(skew);
-    teilung.fields = teilung.fields.map((f, i) => (corner.preimage![i] ? { ...f, rects: tools.preimage(f.rects) } : f));
+    teilung.fields = teilung.fields.map((f, i) => {
+      const pre = corner.preimage![i];
+      if (Array.isArray(pre)) return { ...f, rects: f.rects.map((r, j) => (pre[j] ? tools.preimage([r])[0]! : r)) };
+      return pre ? { ...f, rects: tools.preimage(f.rects) } : f;
+    });
   }
   // schiefe Ecke mit 4-Zi-L-Feld: building.ts legt dann die Teilung ohne 4-Zi-Eckmuster als Ersatz ab (Teilung.alt)
   const skewL4 = !!skew && !input.noL4Skew && !!corner?.types.some((t, i) => t === '3-bed' && (corner.layout.tiles[i]?.length ?? 0) > 1);
-  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? 0 });
+  if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? knotMiss });
   if (teilung && noisePlan) teilung.noise = teilungNoise(noisePlan, layout, unitTypes, strips, t, !!input.startGable, !!input.endGable, corner ? corner.noise ?? null : undefined, mirror, teilung.access === 'laubengang');
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
@@ -2132,13 +2957,18 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     const x0 = si > 0 && p.x0 < 0 ? 0 : p.x0;
     // Nutzer 14.11.2026 („komische Wände/Rücksprünge an den Enden der Verschneidungen/Ecken“): auch an der Außenwand der Ecke (Ende
     // des ersten Strips im Eckquadrat) und an Abschnittsfugen (halbe Trennwand) bis an die Kante – sonst bleibt ein Wandstreifen ohne
-    // Fläche, und zwei Abschnitte zeigen eine Doppellinie
+    // Fläche, und zwei Abschnitte zeigen eine Doppellinie.
+    // Längsseiten: jede Kachelkante in der Wandzone (zwischen Innenfläche der Außenwand und Außenkante) geht bis an die Kante, nicht
+    // nur die an der Innenfläche. Eckkern mit Stichflur (layoutCorner, CORE_FLUSH_INSET): das Feld neben dem Kern im Eckquadrat endet
+    // an der Kernlinie w/2 − 0,125 m, das Feld des zweiten Arms beginnt in der Darstellung erst bei w/2 (x0 oben) – dazwischen blieb
+    // ein 0,125 m breiter Streifen ohne Wohnung (Plan: Spalt zwischen Wohnungsumrissen; 3D: zwei Linien dicht nebeneinander an der Ecke)
+    const [yi0, yi1] = yIn(p.strip);
     return {
       ...p,
       x0: Math.abs(x0 - p.strip.startFace) < 1e-3 && (si > 0 || input.startGable || p.strip.startFace > 0) ? 0 : x0,
       x1: Math.abs(p.x1 - (p.strip.len - p.strip.endFace)) < 1e-3 ? p.strip.len : p.x1,
-      y0: Math.abs(p.y0 - yIn(p.strip)[0]) < 1e-3 ? -p.strip.w / 2 : p.y0,
-      y1: Math.abs(p.y1 - yIn(p.strip)[1]) < 1e-3 ? p.strip.w / 2 : p.y1,
+      y0: p.y0 < yi0 + 1e-3 ? Math.min(p.y0, -p.strip.w / 2) : p.y0,
+      y1: p.y1 > yi1 - 1e-3 ? Math.max(p.y1, p.strip.w / 2) : p.y1,
     };
   };
   for (let f = 0; f < floors; f++) {
@@ -2351,7 +3181,7 @@ export function planBlock(input: PlanBlockInput): PlanBlockResult {
     units,
     height: H,
     layout,
-    cornerViolations: corner?.violations ?? 0,
+    cornerViolations: corner?.violations ?? knotMiss,
     ...(skewL4 ? { skewL4 } : {}),
     ...(corner?.sig ? { cornerSig: corner.sig } : {}),
     ...(corner?.noiseTypesChanged ? { noiseTypesChanged: true } : {}),

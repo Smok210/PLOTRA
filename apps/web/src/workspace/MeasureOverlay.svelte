@@ -114,10 +114,10 @@
   {#each shapes.segs as s, i (i)}
     <line class="halo" x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} />
     <line class="seg" class:live={s.live} x1={s.a.x} y1={s.a.y} x2={s.b.x} y2={s.b.y} />
-    <circle class="end" cx={s.a.x} cy={s.a.y} r="3.5" />
-    {#if !s.live}<circle class="end" cx={s.b.x} cy={s.b.y} r="3.5" />{/if}
+    <circle class="end" cx={s.a.x} cy={s.a.y} r="4" />
+    {#if !s.live}<circle class="end" cx={s.b.x} cy={s.b.y} r="4" />{/if}
   {/each}
-  {#if shapes.start}<circle class="end" cx={shapes.start.x} cy={shapes.start.y} r="3.5" />{/if}
+  {#if shapes.start}<circle class="end" cx={shapes.start.x} cy={shapes.start.y} r="4" />{/if}
   {#if shapes.cursor}
     {#if shapes.cursor.snapped}
       <rect class="snap" x={shapes.cursor.x - 5} y={shapes.cursor.y - 5} width="10" height="10" />
@@ -134,6 +134,8 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Messlinie violett (Handlung), Endpunkte als Ringgriffe (weiß, violetter Ring),
+     Länge als Wertmarke (Violett, weiße Geist Mono Variable 11,5, Radius 4), Hinweis als Schwebepanel. */
   .measure {
     position: absolute;
     inset: 0;
@@ -149,7 +151,7 @@
     stroke-linecap: round;
   }
   .seg {
-    stroke: var(--ui-text);
+    stroke: var(--v-500);
     stroke-width: 1.5;
     stroke-linecap: round;
   }
@@ -158,12 +160,12 @@
   }
   .end {
     fill: var(--white);
-    stroke: var(--ui-text);
-    stroke-width: 1.5;
+    stroke: var(--v-500);
+    stroke-width: 2;
   }
   .snap {
     fill: none;
-    stroke: var(--ui-text);
+    stroke: var(--v-500);
     stroke-width: 1.5;
   }
   .len {
@@ -171,29 +173,29 @@
     z-index: 6;
     transform: translate(-50%, -50%);
     pointer-events: none;
-    padding: 1px 6px;
-    border-radius: var(--ui-r-sm);
-    background: var(--ui-surface);
-    box-shadow: 0 0 0 1px var(--ui-line-strong);
-    color: var(--ui-text);
-    font-size: var(--ui-fs-1);
+    padding: 3px 7px;
+    border-radius: var(--r-marke);
+    background: var(--v-500);
+    color: var(--white);
+    font: 500 11.5px/1.3 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
   .len.live {
-    color: var(--ui-text-2);
+    background: var(--v-400);
   }
   .measure-hint {
     position: absolute;
-    left: 50%;
-    top: 0.75rem;
+    left: calc(50% + var(--ws-left, 0px) / 2);
+    top: var(--ws-gap, 12px);
     transform: translateX(-50%);
     z-index: 6;
-    background: var(--grey-700);
-    color: var(--white);
-    font-size: var(--fs-xs);
-    padding: 0.35rem 0.75rem;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-md);
+    background: var(--white);
+    color: var(--tinte);
+    font-size: var(--fs-ui);
+    padding: 10px 14px;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     pointer-events: none;
     white-space: nowrap;
   }

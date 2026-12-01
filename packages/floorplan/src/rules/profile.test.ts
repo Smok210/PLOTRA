@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { ProfileMissingError } from '@/core';
-import type { StateId } from '@/model';
+import type { FundingId, StateId } from '@/model';
 import { loadBundledData } from './loader';
 import { PARAM_KEYS, PARAM_MAP } from './paramMap';
 import { profileView, resolveProfile, type ResolveOptions } from './profile';
 
 const D = loadBundledData();
 const res = (o: Partial<ResolveOptions> & { state: StateId }) =>
-  resolveProfile(D.rules, D.stateProfiles, { funding: o.state, mode: 'standard', ...o });
+  resolveProfile(D.rules, D.stateProfiles, { funding: o.state as FundingId, mode: 'standard', ...o });
 
 describe('resolveProfile against the real JSON', () => {
   it('resolves every ParamKey for SN and BY without gaps or warnings', () => {

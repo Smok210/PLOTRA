@@ -1,6 +1,8 @@
 <script lang="ts">
   // "Upload" dialog in a modal with the page selector: drop zone → upload → (PDF: choose page) → name → Import → reference + overlay placed at the
   // view centre at A3 / 1:500 and selected.
+  // Zeichnungen (DXF, KML, KMZ) werden nicht hochgeladen, sondern im Browser gelesen und als Objekt „cadOverlay“ gespeichert:
+  // KML/KMZ und DXF in UTM-Koordinaten verortet, sonst in der Bildmitte und gleich am Bestand eingepasst.
   import Modal from '../../components/ui/Modal.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
@@ -9,7 +11,13 @@
   import { miscApi } from '../../lib/api/endpoints';
   import { notify } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
+  import { planFitter } from '../../lib/workspace/planFit.svelte';
   import { DEFAULT_PAPER, PAPER_FORMATS, createImageOverlay, paperSizeMeters } from '../../lib/scene/layers/imageOverlays';
+  import { isCadFile, readCadFile } from '../../lib/cad';
+  import { placeDrawing } from '../../lib/cad/cadOverlay';
+  import type { CadDrawing } from '../../lib/cad/drawing';
+  import { georefPlacement, guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit } from '../../lib/scene/modelImport';
+  import { uid, formatNumber } from '../../lib/util/math';
 
   const ws = getWorkspace();
   let input: HTMLInputElement | undefined = $state();
@@ -23,6 +31,10 @@
   let uploading = $state(false);
   let importing = $state(false);
   let failed = $state(false);
+  /** gelesene Zeichnung (DXF/KML/KMZ), bleibt im Browser */
+  let drawing = $state.raw<CadDrawing | null>(null);
+  /** 3D-Modell (IFC, OBJ; Nutzer 01.12.2026): hochgeladen und im Browser geladen, um die Größe zu kennen */
+  let model = $state.raw<{ url: string; format: 'ifc' | 'obj'; fileName: string; unit: ModelUnit; loaded: LoadedModel } | null>(null);
 
   const pageCount = $derived(uploaded?.urls.length ?? 0);
   const choosing = $derived(pageCount > 1 && !pageChosen);
@@ -33,8 +45,16 @@
 
   async function handle(file?: File | null) {
     if (!file) return;
+    if (isCadFile(file.name)) {
+      void readDrawing(file);
+      return;
+    }
+    if (modelFormatOf(file.name)) {
+      void readModel(file);
+      return;
+    }
     if (!/^image\/(png|jpeg)$|^application\/pdf$/.test(file.type)) {
-      notify.error(t('Invalid file type. Please upload a PNG, JPEG, or PDF file.'));
+      notify.error(t('Invalid file type. Please upload a PNG, JPEG, PDF, DXF, KML, KMZ, IFC or OBJ file.'));
       return;
     }
     try {
@@ -55,7 +75,123 @@
     }
   }
 
+  async function readDrawing(file: File) {
+    try {
+      uploading = true;
+      failed = false;
+      fileName = file.name;
+      const d = await readCadFile(file);
+      if (!d.paths.length) throw new Error('The file contains no supported drawing objects.');
+      baseName = file.name.split('.').slice(0, -1).join('.') || file.name;
+      name = baseName;
+      drawing = d;
+    } catch (e) {
+      console.error('Failed to read drawing:', e);
+      notify.error(e instanceof Error ? t(e.message) : t('The file could not be read.'));
+      fileName = '';
+    } finally {
+      uploading = false;
+    }
+  }
+
+  /** 3D-Modell hochladen und im Browser laden (Größe, Einheit bei OBJ geraten) */
+  async function readModel(file: File) {
+    try {
+      uploading = true;
+      failed = false;
+      fileName = file.name;
+      const res = (await miscApi.upload(file, ws.projectId)) as { url: string; format?: 'ifc' | 'obj' };
+      const format = res.format ?? modelFormatOf(file.name)!;
+      let unit: ModelUnit = 'm';
+      let loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up: 'y', base: 0 });
+      if (format === 'obj') {
+        const guess = guessObjUnit(Math.max(loaded.size.x, loaded.size.y, loaded.size.z));
+        if (guess !== 'm') {
+          unit = guess;
+          loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up: 'y', base: 0 });
+        }
+      }
+      if (!loaded.meshes) throw new Error('The model contains no geometry.');
+      baseName = file.name.split('.').slice(0, -1).join('.') || file.name;
+      name = baseName;
+      model = { url: res.url, format, fileName: file.name, unit, loaded };
+    } catch (e) {
+      console.error('Failed to read model:', e);
+      notify.error(e instanceof Error && e.message === 'The model contains no geometry.' ? t(e.message) : t('The file could not be read.'));
+      fileName = '';
+      failed = true;
+    } finally {
+      uploading = false;
+    }
+  }
+
+  /** Lage aus der IFC-Georeferenz (null: keine; error: nicht umrechenbar; far: weiter als 30 km vom Projekt) */
+  const MAX_GEO_DISTANCE = 30_000;
+  const geo = $derived.by(() => {
+    if (!model) return null;
+    const g = georefPlacement(model.loaded, ws.referencePoint);
+    if (!g) return null;
+    if ('error' in g) return { state: 'crs' as const, crs: g.crs };
+    if (g.distance > MAX_GEO_DISTANCE) return { state: 'far' as const, crs: g.crs, place: g };
+    return { state: 'ok' as const, crs: g.crs, place: g };
+  });
+
+  /** Modell als Objekt „modelOverlay“ an seine Koordinaten (IFC-Georeferenz) oder mittig in die Ansicht setzen und auswählen */
+  function importModel() {
+    if (!model) return;
+    const center = ws.view?.getTargetLocal() ?? { x: 0, y: 0 };
+    const placed = geo?.state === 'ok' ? geo.place : null;
+    const { size } = model.loaded;
+    const obj: ModelOverlayObject = {
+      id: uid(),
+      type: 'modelOverlay',
+      footprint: { type: 'polygon', polygon: modelFootprint(size.x, size.z) },
+      transformation: placed ? { position: { x: placed.position.x, y: placed.position.y }, rotation: placed.rotation } : { position: { x: center.x, y: center.y }, rotation: 0 },
+      properties: {
+        isLocked: false,
+        isVisible: true,
+        name: (name.trim() || baseName).slice(0, 100),
+        model: { url: model.url, format: model.format, fileName: model.fileName, unit: model.unit, up: 'y', base: Math.max(0.5, size.x), elevation: 0, georef: placed ? placed.kind : null }
+      }
+    };
+    ws.add([obj as never]);
+    ws.selectedId = obj.id;
+    ws.setTool('select');
+    if (ws.viewMode !== '3d') ws.viewMode = '3d';
+    if (placed) {
+      notify.success(t('3D model placed at its coordinates.'));
+      ws.view?.focusPoint(placed.position);
+    } else if (geo?.state === 'far') notify.info(t('The coordinates of the model are far away from the project. It was placed in the middle of the view.'));
+    else notify.success(t('3D model placed in the middle of the view. Move, rotate or scale it at the corners.'));
+    close();
+  }
+
+  function importDrawing() {
+    if (!drawing) return;
+    try {
+      const center = ws.view?.getTargetLocal() ?? { x: 0, y: 0 };
+      const pl = placeDrawing(drawing, ws.referencePoint, center, (name.trim() || baseName).slice(0, 100));
+      ws.add([pl.object]);
+      ws.selectedId = pl.object.id;
+      ws.setTool('select');
+      if (pl.object.properties.cad.truncated) notify.info(t('The drawing was simplified because it has too many points.'));
+      if (pl.georef) notify.success(t('Drawing placed at its coordinates.'));
+      else {
+        if (pl.farAway) notify.info(t('The coordinates of the drawing are far away from the project. It was placed in the middle of the view.'));
+        else if (pl.unitGuessed) notify.info(t('The drawing has no unit. Millimetres or metres were assumed – check the size.'));
+        // ohne Koordinaten: am Bestand einpassen, sonst Einpassen über zwei Strecken
+        void planFitter.fit(ws, pl.object.id, { quiet: true, fallback: true });
+      }
+      close();
+    } catch (e) {
+      console.error('Failed to import drawing:', e);
+      notify.error(e instanceof Error ? t(e.message) : t('Something went wrong. Please try again.'));
+    }
+  }
+
   function reset() {
+    drawing = null;
+    model = null;
     uploaded = null;
     fileName = '';
     baseName = '';
@@ -90,6 +226,8 @@
         ws.setTool('select');
         // placement persisted right away (updateImageOverlay(id, {coordinates}))
         ws.referenceSync?.placed(obj);
+        // gleich am Bestand einpassen; ohne belastbare Lage kleiner Hinweis und Einpassen über zwei Strecken als Ersatz
+        void planFitter.fit(ws, obj.id, { quiet: true, fallback: true });
       } catch {
         notify.error(t('Failed to load image from URL'));
       }
@@ -109,8 +247,50 @@
   {/snippet}
   <div class="body">
     <div class="upload-form">
-      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
-      {#if !uploaded}
+      <input bind:this={input} type="file" accept="image/png, image/jpeg, application/pdf, .dxf, .dwg, .kml, .kmz, .ifc, .obj" style="display:none" onchange={(e) => handle((e.currentTarget as HTMLInputElement).files?.[0])} />
+      {#if model}
+        {@const s = model.loaded.size}
+        <div class="file-card">
+          <div class="drawing-info">
+            <p>{t('3D model ({format}) · {w} × {d} m, {h} m high', { format: model.format.toUpperCase(), w: formatNumber(s.x, 1), d: formatNumber(s.z, 1), h: formatNumber(s.y, 1) })}</p>
+            <p class="muted">
+              {geo?.state === 'ok'
+                ? t('Georeferenced ({crs}): placed at its coordinates.', { crs: geo.crs ?? (geo.place.kind === 'site' ? t('latitude/longitude of the site') : 'UTM') })
+                : geo?.state === 'crs'
+                  ? t('The coordinate system {crs} is not supported (only UTM/ETRS89). Placed in the middle of the view.', { crs: geo.crs ?? '?' })
+                  : geo?.state === 'far'
+                    ? t('The coordinates of the model are far away from the project. It was placed in the middle of the view.')
+                    : model.format === 'ifc'
+                ? t('Placed in the middle of the view. Move and rotate it to its position; the corners change the size.')
+                : t('OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.', { unit: model.unit })}
+            </p>
+          </div>
+          <div class="file-row">
+            <div class="file-icon"><Icon name="file" size={16} /></div>
+            <span class="file-name">{fileName}</span>
+            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} /></button>
+          </div>
+        </div>
+        <TextInput label={t('Name')} bind:value={name} placeholder={baseName} />
+      {:else if drawing}
+        {@const visible = drawing.layers.filter((l) => l.visible).length}
+        <div class="file-card">
+          <div class="drawing-info">
+            <p>{t('{n} lines on {m} layers', { n: drawing.paths.length, m: drawing.layers.length })}{visible < drawing.layers.length ? ` · ${t('{n} layers switched off', { n: drawing.layers.length - visible })}` : ''}</p>
+            <p class="muted">
+              {drawing.crs === 'wgs84'
+                ? t('Coordinates in WGS84 – the drawing is placed at its location.')
+                : t('Drawings in UTM coordinates (ETRS89) are placed at their location, others in the middle of the view and fitted to the existing buildings.')}
+            </p>
+          </div>
+          <div class="file-row">
+            <div class="file-icon"><Icon name="file" size={16} /></div>
+            <span class="file-name">{fileName}</span>
+            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} /></button>
+          </div>
+        </div>
+        <TextInput label={t('Name')} bind:value={name} placeholder={baseName} />
+      {:else if !uploaded}
         <div
           class="drop-zone"
           class:dragging
@@ -140,9 +320,9 @@
             </div>
           {:else}
             <div class="drop-zone-content">
-              <Icon name="upload" size={28} strokeWidth={1.5} />
+              <Icon name="upload" size={28} />
               <p>{dropText[0]}<span class="browse-link">{t('browse')}</span>{dropText[1] ?? ''}</p>
-              <small>{t('Supported formats: PNG, JPEG, PDF')}</small>
+              <small>{t('Supported formats: PNG, JPEG, PDF, DXF, KML, KMZ – 3D models: IFC, OBJ')}</small>
             </div>
           {/if}
         </div>
@@ -178,9 +358,9 @@
             </div>
           {/if}
           <div class="file-row">
-            <div class="file-icon"><Icon name="file" size={16} strokeWidth={1.5} /></div>
+            <div class="file-icon"><Icon name="file" size={16} /></div>
             <span class="file-name">{fileName}</span>
-            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} strokeWidth={2} /></button>
+            <button type="button" class="remove-file" aria-label={t('Remove file')} onclick={reset}><Icon name="x" size={14} /></button>
           </div>
         </div>
         {#if !choosing}
@@ -191,28 +371,38 @@
   </div>
   {#snippet footer()}
     <div class="foot">
-      <Button variant="primary" loading={importing} disabled={!uploaded || choosing} onclick={importRef}>{t('Import')}</Button>
+      {#if model}
+        <Button variant="primary" onclick={importModel}>{t('Import')}</Button>
+      {:else if drawing}
+        <Button variant="primary" onclick={importDrawing}>{t('Import')}</Button>
+      {:else}
+        <Button variant="primary" loading={importing} disabled={!uploaded || choosing} onclick={importRef}>{t('Import')}</Button>
+      {/if}
     </div>
   {/snippet}
 </Modal>
 
 <style>
+  /* Website-Sprache (18.11.2026): Titel 22/600, Ablagefläche mit gestrichelter Haarlinie auf Planweiß,
+     Datei als Zeile mit Haarlinie, gewählte Seite mit violetter Kante. */
   .head {
-    padding: 1.5rem 2rem 1.25rem;
-    border-bottom: 1px solid var(--grey-100);
+    padding: 24px 24px 16px;
+    border-bottom: 1px solid var(--linie-2);
   }
   .head h5 {
     margin: 0;
-    font-size: var(--fs-lg);
-    font-weight: var(--fw-semi);
-    letter-spacing: var(--ls-tight);
+    font-size: 22px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    line-height: 1.2;
+    color: var(--tinte);
   }
   .body {
     display: flex;
     flex-direction: column;
     align-items: center;
     min-height: 0;
-    padding: 1.5rem 2rem 0.5rem;
+    padding: 24px 24px 8px;
     overflow-y: auto;
   }
   .foot {
@@ -223,7 +413,7 @@
   .upload-form {
     display: flex;
     flex-direction: column;
-    gap: 1.25rem;
+    gap: 20px;
     width: 100%;
     max-width: 36rem;
   }
@@ -232,19 +422,24 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 2px dashed var(--grey-300);
-    border-radius: var(--radius-lg);
-    background-color: var(--off-white);
+    border: 1px dashed var(--linie-knopf);
+    border-radius: var(--r-panel);
+    background-color: var(--flaeche-plan);
     cursor: pointer;
-    transition: all var(--motion-fast) ease;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
   }
   .drop-zone:hover {
-    border-color: var(--green-300);
-    background-color: var(--light-grey);
+    border-color: var(--tinte-2);
+    background-color: var(--salbei-2);
+  }
+  .drop-zone:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .drop-zone.dragging {
-    border-color: var(--green-500);
-    background-color: var(--green-50);
+    border-color: var(--zustand);
+    border-style: solid;
+    background-color: var(--v-50);
   }
   .drop-zone.loading {
     cursor: not-allowed;
@@ -254,36 +449,39 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.75rem;
-    color: var(--grey-400);
+    gap: 10px;
+    color: var(--tinte-2);
     text-align: center;
-    padding: 1.5rem;
+    padding: 24px;
   }
   .drop-zone-content p {
-    font-size: var(--fs-base);
+    font-size: 14px;
     margin: 0;
-    color: var(--dark-grey);
+    color: var(--tinte);
   }
   .browse-link {
-    color: var(--green-500);
-    font-weight: var(--fw-medium);
+    color: var(--v-500);
+    font-weight: 600;
+  }
+  .drop-zone:hover .browse-link {
     text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .drop-zone-content small {
-    font-size: var(--fs-sm);
-    color: var(--grey-400);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
   }
   .file-card {
-    border: 1px solid var(--grey-300);
-    border-radius: var(--radius-lg);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-panel);
     overflow: hidden;
     background-color: var(--white);
   }
   .preview {
     position: relative;
     height: 200px;
-    background-color: var(--off-white);
-    border-bottom: 1px solid var(--grey-300);
+    background-color: var(--flaeche-plan);
+    border-bottom: 1px solid var(--linie);
   }
   .preview img {
     width: 100%;
@@ -293,42 +491,60 @@
   }
   .page-badge {
     position: absolute;
-    right: 0.5rem;
-    bottom: 0.5rem;
-    padding: 0.25rem 0.6rem;
+    right: 8px;
+    bottom: 8px;
+    padding: 4px 9px;
     border: none;
-    border-radius: var(--radius-pill);
-    background-color: #0009;
-    color: var(--white);
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-medium);
+    border-radius: var(--r-knopf-s);
+    background-color: var(--white);
+    box-shadow: var(--ui-float-shadow);
+    color: var(--tinte);
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
     cursor: pointer;
   }
   .page-badge:hover {
-    background-color: #000c;
+    background-color: var(--hover);
+  }
+  .drawing-info {
+    padding: 14px;
+    border-bottom: 1px solid var(--linie);
+    background-color: var(--flaeche-plan);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+  }
+  .drawing-info p {
+    margin: 0;
+  }
+  .drawing-info p + p {
+    margin-top: 6px;
+  }
+  .drawing-info .muted {
+    color: var(--tinte-2);
+    font-size: var(--fs-wert);
   }
   .file-row {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0.75rem 1rem;
+    gap: 12px;
+    padding: 12px 14px;
     background-color: var(--white);
   }
   .file-icon {
     display: flex;
     align-items: center;
     justify-content: center;
-    width: 2rem;
-    height: 2rem;
-    background-color: var(--green-50);
-    border-radius: var(--radius-xs);
-    color: var(--green-500);
+    width: 32px;
+    height: 32px;
+    background-color: var(--salbei);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte);
     flex-shrink: 0;
   }
   .file-name {
-    font-size: var(--fs-sm);
-    color: var(--dark-grey);
-    font-weight: var(--fw-medium);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
+    font-weight: 500;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -338,36 +554,38 @@
   .remove-file {
     background: none;
     border: none;
-    color: var(--grey-400);
+    color: var(--tinte-2);
     cursor: pointer;
-    padding: 0.25rem;
-    border-radius: var(--radius-xs);
+    width: 28px;
+    height: 28px;
+    border-radius: var(--r-knopf-s);
     display: flex;
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .remove-file:hover {
-    color: var(--dark-grey);
-    background-color: var(--grey-200);
+    color: var(--tinte);
+    background-color: var(--hover);
   }
   .upload-error {
-    color: var(--error-color);
-    font-size: var(--fs-sm);
+    color: var(--ui-danger);
+    font-size: var(--fs-ui);
     text-align: center;
     margin: 0;
   }
   .spinning-dots {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: center;
     justify-content: center;
-    height: 2rem;
+    height: 32px;
   }
   .dot {
-    width: 0.5rem;
-    height: 0.5rem;
-    background-color: var(--dark-grey);
+    width: 8px;
+    height: 8px;
+    background-color: var(--v-300);
     border-radius: 50%;
     animation: dotPulse 1.5s ease-in-out infinite;
   }
@@ -388,21 +606,26 @@
       transform: scale(1);
     }
   }
+  @media (prefers-reduced-motion: reduce) {
+    .dot {
+      animation: none;
+    }
+  }
   .image-selector {
-    padding: 0.75rem;
-    border-bottom: 1px solid var(--grey-300);
-    background-color: var(--off-white);
+    padding: 12px;
+    border-bottom: 1px solid var(--linie);
+    background-color: var(--flaeche-plan);
   }
   .selector-label {
-    margin: 0 0 0.5rem 0.25rem;
-    font-size: var(--fs-xs);
-    font-weight: var(--fw-medium);
-    color: var(--grey-500);
+    margin: 0 0 8px 4px;
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--tinte);
   }
   .image-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 0.6rem;
+    gap: 10px;
     max-height: 340px;
     overflow-y: auto;
   }
@@ -410,21 +633,26 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.25rem;
+    gap: 4px;
     padding: 0;
     border: none;
     background: none;
     cursor: pointer;
   }
+  .image-item:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+    border-radius: var(--r-kasten);
+  }
   .thumbnail {
     display: block;
     width: 100%;
     aspect-ratio: 1/1.3;
-    border: 1px solid var(--grey-300);
-    border-radius: var(--radius-sm);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
     background-color: var(--white);
     overflow: hidden;
-    transition: all var(--motion-fast) ease;
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
   }
   .thumbnail img {
     width: 100%;
@@ -433,19 +661,17 @@
     display: block;
   }
   .page-number {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
   }
   .image-item:hover .thumbnail {
-    border-color: var(--green-300);
-    box-shadow: var(--shadow-xs);
+    border-color: var(--linie-knopf);
   }
   .image-item.selected .thumbnail {
-    border-color: var(--green-500);
-    box-shadow: 0 0 0 2px var(--green-200);
+    border-color: var(--zustand);
+    box-shadow: 0 0 0 1px var(--zustand);
   }
   .image-item.selected .page-number {
-    color: var(--green-600);
-    font-weight: var(--fw-medium);
+    color: var(--v-500);
   }
 </style>

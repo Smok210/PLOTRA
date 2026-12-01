@@ -468,7 +468,7 @@
         }
       },
       "useOffice": {
-        "$value": "#8E98C8",
+        "$value": "#99A3D0",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -477,7 +477,7 @@
         }
       },
       "useRetail": {
-        "$value": "#E2C4A5",
+        "$value": "#3E7C80",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -486,7 +486,7 @@
         }
       },
       "useCivic": {
-        "$value": "#9DC1A3",
+        "$value": "#C8D7CC",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -495,7 +495,7 @@
         }
       },
       "useSpecial": {
-        "$value": "#DCDCC2",
+        "$value": "#CCD1E7",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -504,7 +504,7 @@
         }
       },
       "useTechnical": {
-        "$value": "#AEB3A9",
+        "$value": "#93989A",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -558,7 +558,7 @@
         }
       },
       "roomLiving": {
-        "$value": "#E4EEE8",
+        "$value": "#F6E4CE",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -567,7 +567,7 @@
         }
       },
       "roomKitchen": {
-        "$value": "#EEDFCF",
+        "$value": "#EEC8A6",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -576,7 +576,7 @@
         }
       },
       "roomSleeping": {
-        "$value": "#E2DDEE",
+        "$value": "#E6DEF1",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -585,7 +585,7 @@
         }
       },
       "roomBath": {
-        "$value": "#D3DDEC",
+        "$value": "#B4D9E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -594,7 +594,7 @@
         }
       },
       "roomHall": {
-        "$value": "#F7F7F0",
+        "$value": "#F3F3EF",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -603,7 +603,7 @@
         }
       },
       "roomStorage": {
-        "$value": "#EAEADA",
+        "$value": "#DCD9CB",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -612,7 +612,7 @@
         }
       },
       "roomOutdoor": {
-        "$value": "#DCE7DD",
+        "$value": "#C6DCB0",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -900,6 +900,46 @@
             "cssVar": "--ink-brand"
           }
         }
+      },
+      "akzent100": {
+        "$value": "#EEF39A",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Akzent Gelb der Website (Kopfknopf, Auswahlmarke); in der App Hinweis/Verstoß statt Sunrise",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--akzent-100"
+          }
+        }
+      },
+      "akzent50": {
+        "$value": "#F4F7BC",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Akzent Gelb der Website (Kopfknopf, Auswahlmarke); in der App Hinweis/Verstoß statt Sunrise",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--akzent-50"
+          }
+        }
+      },
+      "akzent10": {
+        "$value": "#FAFBE4",
+        "$type": "color",
+        "$description": "Marke 2026-12 (Farbfeld): Akzent Gelb der Website (Kopfknopf, Auswahlmarke); in der App Hinweis/Verstoß statt Sunrise",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--akzent-10"
+          }
+        }
+      },
+      "fehler": {
+        "$value": "#B42318",
+        "$type": "color",
+        "$description": "Marke 2026-12: echtes Rot nur für Fehler (statt Sunrise); App --error-color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fehler"
+          }
+        }
       }
     }
   },
@@ -937,6 +977,9 @@
     "color.brand.reachFill": "#5FA3A6",
     "color.brand.network": "#8F9EE0",
     "color.brand.networkSoft": "#262C4A",
-    "color.brand.networkMinor": "#3C4570"
+    "color.brand.networkMinor": "#3C4570",
+    "color.brand.akzent50": "#4A4E25",
+    "color.brand.akzent10": "#24261A",
+    "color.brand.fehler": "#F97066"
   }
 }
