@@ -33,12 +33,12 @@
     stroke: var(--g-600);
     stroke-width: 1.22;
     stroke-dasharray: 160;
-    animation: ring-pop 0.6s var(--kurve);
+    animation: ring-pop var(--p-dauer-flaeche) var(--p-kurve-aus);
   }
   path {
     stroke-dasharray: 40;
     stroke-dashoffset: 0;
-    animation: mark-draw 0.42s 0.25s var(--kurve) backwards;
+    animation: mark-draw var(--p-dauer-flaeche) 0.25s var(--p-kurve-aus) backwards;
   }
   @media (prefers-reduced-motion: reduce) {
     circle,

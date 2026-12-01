@@ -442,7 +442,7 @@
     color: var(--tinte);
   }
   .info-box span {
-    padding: 7px 0;
+    padding: 6px 0;
     border-bottom: 1px solid var(--linie-2);
     font-variant-numeric: tabular-nums;
   }
@@ -460,7 +460,7 @@
   .title {
     flex: 1;
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     /* lange Namen (Flurstück, Zone) zweizeilig statt nach 20 Zeichen abgeschnitten; voller Name im title */
     display: -webkit-box;
@@ -469,7 +469,7 @@
     line-clamp: 2;
     overflow: hidden;
     overflow-wrap: anywhere;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
     min-width: 0;
     margin: 0 0 0 4px;
     letter-spacing: -0.01em;
@@ -477,12 +477,12 @@
   .empty-state {
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .generic {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   /* Wertzeile: Name links gedämpft, Wert rechts in Geist Mono Variable */
   .kv {
@@ -490,7 +490,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 7px 0;
+    padding: 6px 0;
     border-bottom: 1px solid var(--linie-2);
     font-size: var(--fs-wert);
     color: var(--tinte-2);
@@ -503,12 +503,12 @@
   .hint-box {
     margin: 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .small {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .cad-layers {
     display: flex;
@@ -541,7 +541,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 3px 0;
+    padding: 2px 0;
     font-size: var(--fs-ui);
     color: var(--tinte);
     cursor: pointer;

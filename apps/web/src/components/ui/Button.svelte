@@ -79,15 +79,15 @@
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font: 500 13px/1 var(--font-family-sans);
+    font: var(--p-gewicht-betont) var(--p-schrift-13)/1 var(--font-family-sans);
     letter-spacing: -0.005em;
     white-space: nowrap;
     text-decoration: none;
     transition:
-      background-color 160ms var(--kurve),
-      border-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      transform 120ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      border-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
     max-width: 100%;
     cursor: pointer;
   }
@@ -139,13 +139,13 @@
     --btn-bg-active: var(--graphite-75);
   }
   .small {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     padding: 0 12px;
     min-height: 32px;
     border-radius: var(--r-pill);
   }
   .large {
-    font-size: 14.5px;
+    font-size: var(--p-schrift-15);
     padding: 0 20px;
     min-height: 44px;
   }

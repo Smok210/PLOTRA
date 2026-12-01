@@ -37,7 +37,7 @@
     align-items: flex-start;
     gap: 10px;
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     position: relative;
   }
   input {
@@ -56,7 +56,7 @@
     background: var(--white);
     display: inline-flex;
     flex-shrink: 0;
-    transition: background-color 160ms var(--kurve), border-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .mark svg {
     width: 100%;
@@ -83,12 +83,12 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
     color: var(--tinte);
   }
   .desc {
     color: var(--tinte-2);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
   }
   .disabled {
     opacity: 0.5;

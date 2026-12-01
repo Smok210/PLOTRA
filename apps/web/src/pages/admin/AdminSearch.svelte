@@ -138,11 +138,11 @@
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-flaeche);
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .liste {
     position: absolute;
@@ -155,7 +155,7 @@
     list-style: none;
     background: var(--white);
     border: 1px solid var(--linie);
-    border-radius: 8px;
+    border-radius: var(--p-radius-flaeche);
     box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
     max-height: 360px;
     overflow: auto;
@@ -169,9 +169,9 @@
     flex-direction: column;
     gap: 1px;
     padding: 6px 8px;
-    border-radius: 6px;
+    border-radius: var(--p-radius-flaeche);
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   button.aktiv,
@@ -182,17 +182,17 @@
     outline: 2px solid var(--focus-ring-color);
   }
   strong {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
   }
   .art {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .zusatz {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -200,7 +200,7 @@
   }
   .leer {
     padding: 8px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
 </style>

@@ -210,7 +210,7 @@
     font-size: var(--fs-wert);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
-    transition: background 160ms var(--kurve), color 160ms var(--kurve), border-color 160ms var(--kurve);
+    transition: background var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .side.on {
     background: var(--v-50);
@@ -229,7 +229,7 @@
   .note {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .note.warn {
     color: var(--ui-warn-text);

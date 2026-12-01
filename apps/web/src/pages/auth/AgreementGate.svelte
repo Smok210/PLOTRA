@@ -68,7 +68,7 @@
     gap: 0.75rem;
   }
   .links {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
 </style>

@@ -74,29 +74,29 @@
   .loc-controls {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   /* Reiter „Karte“ | „Bewertung“ wie die Unterreiter des Schrittpanels */
   .loc-tabs {
     display: flex;
-    gap: 18px;
-    margin: -18px -18px 4px;
-    padding: 0 18px;
+    gap: 16px;
+    margin: -16px -16px 4px;
+    padding: 0 16px;
     border-bottom: 1px solid var(--fog);
   }
   .loc-tab {
     height: 40px;
-    font-size: 12px;
-    font-weight: 400;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-normal);
     color: var(--ink-60);
     border-bottom: 1px solid transparent;
     margin-bottom: -1px;
   }
   .loc-tab.on {
     color: var(--ink);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     border-bottom-color: var(--zustand);
   }
   .loc-tab:focus-visible {
@@ -128,13 +128,13 @@
     border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
     text-align: center;
-    font-size: 11.5px;
-    font-weight: 400;
-    line-height: 1.2;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-normal);
+    line-height: var(--p-zeile-eng);
     color: var(--slate);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .view span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
   .view :global(svg) {

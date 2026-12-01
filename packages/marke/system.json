@@ -1,0 +1,150 @@
+{
+  "$description": "PLOTRA – Design-System für App (apps/web) und Website (apps/website), Stand 2026-12-02. Drei Schichten: roh (Rohwerte) → bedeutung (Rollen, zeigen auf roh und auf die Markenfarben aus marke.json) → komponente (je Baustein). Jeder Token wird zu --p-<pfad> (Gruppen mit -). Verweise: {roh.abstand.8} → var(--p-abstand-8), {marke.graphite100} → var(--graphite-100). Gebaut von bauen.mjs zu system.css; Regeln in DESIGN.md.",
+  "roh": {
+    "px": { "$value": "1px", "$description": "Maßeinheit aller Bausteine. Szenen der Website setzen --p-px: calc(1em / 13), dann wächst alles mit der Schrift." },
+    "abstand": {
+      "$description": "4er-Raster mit 2, 6 und 10 für dichte Bedienung und 20 als Zwischenstufe. Andere Werte werden auf die nächste Stufe gerundet (pruefe-werte.mjs).",
+      "2": { "$value": "2px" }, "4": { "$value": "4px" }, "6": { "$value": "6px" }, "8": { "$value": "8px" },
+      "10": { "$value": "10px" }, "12": { "$value": "12px" }, "16": { "$value": "16px" }, "20": { "$value": "20px" }, "24": { "$value": "24px" },
+      "32": { "$value": "32px" }, "40": { "$value": "40px" }, "48": { "$value": "48px" }, "64": { "$value": "64px" },
+      "96": { "$value": "96px" }, "128": { "$value": "128px" }
+    },
+    "schrift": {
+      "$description": "Schriftgrößen. Keine halben Pixel, keine Stufe 14.",
+      "11": { "$value": "11px" }, "12": { "$value": "12px" }, "13": { "$value": "13px" }, "15": { "$value": "15px" },
+      "16": { "$value": "16px" }, "18": { "$value": "18px" }, "20": { "$value": "20px" }, "24": { "$value": "24px" },
+      "28": { "$value": "28px" }, "32": { "$value": "32px" }, "40": { "$value": "40px" }, "48": { "$value": "48px" },
+      "60": { "$value": "60px" }
+    },
+    "zeile": {
+      "titel": { "$value": "1.05" }, "eng": { "$value": "1.2" }, "ui": { "$value": "1.3" },
+      "klein": { "$value": "1.4" }, "text": { "$value": "1.5" }
+    },
+    "gewicht": {
+      "$description": "Zwei Gewichte. Betont = 500; 600 und 700 gibt es nicht mehr (wirkten in Funnel Sans schwer).",
+      "normal": { "$value": "400" }, "betont": { "$value": "500" }
+    },
+    "familie": {
+      "sans": { "$value": "\"Funnel Sans\", \"Funnel Sans Variable\", system-ui, sans-serif" },
+      "display": { "$value": "\"Funnel Display\", \"Funnel Display Variable\", \"Funnel Sans\", system-ui, sans-serif", "$description": "Nur H1 und H2." }
+    },
+    "radius": {
+      "$description": "Drei Werte: Bedienelemente 3 px, Flächen 6 px (Entscheidung 02.12.2026: App und Website), rund nur für echt Rundes.",
+      "bedien": { "$value": "3px" }, "flaeche": { "$value": "6px" }, "kreis": { "$value": "50%" }
+    },
+    "linie": { "haar": { "$value": "1px" }, "zustand": { "$value": "2px" } },
+    "dauer": {
+      "druck": { "$value": "120ms", "$description": "Rückmeldung beim Drücken" },
+      "bedien": { "$value": "160ms", "$description": "Hover, Farbe, Schalter" },
+      "wechsel": { "$value": "240ms", "$description": "Menüs, Inhalte tauschen" },
+      "flaeche": { "$value": "400ms", "$description": "Dialoge, Menüfläche, Szenen" }
+    },
+    "kurve": {
+      "aus": { "$value": "cubic-bezier(0.16, 1, 0.3, 1)", "$description": "Ein- und Ausblenden, Bedienung (eine Kurve für App und Website)" },
+      "bewegung": { "$value": "cubic-bezier(0.77, 0, 0.175, 1)", "$description": "Bewegung auf dem Bildschirm, Fläche öffnet sich" }
+    }
+  },
+  "bedeutung": {
+    "farbe": {
+      "$description": "Graphit = Handlung, Petrol = Zustand, Blau = Inhalt, Sunrise = Hinweis. Kippen im dunklen Modus über die Markenfarben selbst.",
+      "text": { "$value": "{marke.graphite100}" },
+      "text-2": { "$value": "{marke.graphite75}", "$description": "Feldnamen, Sätze, Einheiten" },
+      "text-3": { "$value": "{marke.graphite50}", "$description": "Platzhalter, deaktiviert" },
+      "grund": { "$value": "{marke.frost10}", "$description": "Seiten- und Arbeitsfläche" },
+      "flaeche": { "$value": "{marke.white}", "$description": "Panels, Karten, Felder" },
+      "vertieft": { "$value": "{marke.frost50}", "$description": "Segmentschiene, eingelassene Bereiche" },
+      "hover": { "$value": "{marke.fog10}" },
+      "linie": { "$value": "{marke.fog50}", "$description": "Rahmen, Trenner" },
+      "linie-2": { "$value": "{marke.fog25}", "$description": "Zeilen in Listen und Tabellen" },
+      "linie-stark": { "$value": "{marke.fog100}", "$description": "Kante Zweitknopf, Feld-Hover" },
+      "aktion": { "$value": "{marke.graphite100}", "$description": "Hauptknopf" },
+      "aktion-hover": { "$value": "{marke.graphite75}" },
+      "auf-aktion": { "$value": "{marke.white}", "$description": "Schrift auf Hauptknopf (kippt im dunklen Modus mit)" },
+      "zustand": { "$value": "{marke.petrol100}", "$description": "aktiv, gewählt, angehakt, Fokus" },
+      "zustand-flaeche": { "$value": "{marke.petrol10}" },
+      "zustand-linie": { "$value": "{marke.petrol50}" },
+      "auf-zustand": { "$value": "{marke.white}" },
+      "inhalt": { "$value": "{marke.siteSelect}", "$description": "Grundstück, Auswahl in Szene und Plan" },
+      "hinweis": { "$value": "{marke.sunrise100}" },
+      "hinweis-flaeche": { "$value": "{marke.sunrise10}" },
+      "fehler": { "$value": "{marke.fehler}" },
+      "fokus": { "$value": "{marke.petrol100}" },
+      "balken": { "$value": "{marke.graphite50}", "$description": "Ist-Wert in Messbalken" }
+    },
+    "text": {
+      "$description": "Schriftrollen. App-Bedienung lebt in mini/klein/ui, Website-Text in meta/fliess/lead; Überschriften nur auf der Website groß.",
+      "mini": { "$value": "{roh.schrift.11}", "$description": "Gruppentitel, Achsen, Kürzel" },
+      "klein": { "$value": "{roh.schrift.12}", "$description": "Hilfe, Einheiten, Segmente" },
+      "ui": { "$value": "{roh.schrift.13}", "$description": "Bedienung, Werte, Kleinschrift der Website" },
+      "meta": { "$value": "{roh.schrift.15}", "$description": "Menü, Quellen, Panel-Titel groß" },
+      "fliess": { "$value": "{roh.schrift.16}", "$description": "Fließtext der Website" },
+      "lead": { "$value": "clamp(17px, 0.2vw + 15px, 18px)" },
+      "h3": { "$value": "clamp(18px, 0.2vw + 16px, 20px)" },
+      "zahl": { "$value": "clamp(24px, 0.4vw + 20px, 28px)", "$description": "Kennzahlen" },
+      "h2": { "$value": "clamp(30px, 1vw + 25.6px, 40px)" },
+      "h1": { "$value": "clamp(40px, 2vw + 31.2px, 60px)" }
+    },
+    "abstand": {
+      "bedien": { "$value": "{roh.abstand.8}", "$description": "zwischen Teilen eines Bedienelements" },
+      "gruppe": { "$value": "{roh.abstand.16}", "$description": "zwischen Gruppen in Panels" },
+      "block": { "$value": "{roh.abstand.24}", "$description": "zwischen Blöcken" },
+      "abschnitt": { "$value": "{roh.abstand.96}", "$description": "zwischen Abschnitten der Website" }
+    },
+    "schatten": {
+      "schwebe": { "$value": "0 0 0 1px {marke.fog100}", "$description": "Haarlinie als Ring, ohne Layoutsprung" },
+      "overlay": { "$value": "0 0 0 1px {marke.fog50}, 0 12px 32px -18px color-mix(in srgb, {marke.graphite100} 28%, transparent)", "$description": "nur echte Overlays: Menüs, Dialoge" }
+    }
+  },
+  "komponente": {
+    "knopf": {
+      "hoehe": { "$value": "40" }, "hoehe-klein": { "$value": "32" }, "polster": { "$value": "16" }, "luecke": { "$value": "8" },
+      "schrift": { "$value": "13" }, "radius": { "$value": "{roh.radius.bedien}" },
+      "grund": { "$value": "{bedeutung.farbe.flaeche}" }, "text": { "$value": "{bedeutung.farbe.text}" },
+      "rand": { "$value": "{bedeutung.farbe.linie-stark}" }, "grund-hover": { "$value": "{bedeutung.farbe.vertieft}" },
+      "haupt-grund": { "$value": "{bedeutung.farbe.aktion}" }, "haupt-hover": { "$value": "{bedeutung.farbe.aktion-hover}" },
+      "haupt-text": { "$value": "{bedeutung.farbe.auf-aktion}" }
+    },
+    "feld": {
+      "hoehe": { "$value": "36" }, "polster": { "$value": "12" }, "schrift": { "$value": "13" },
+      "radius": { "$value": "{roh.radius.bedien}" }, "grund": { "$value": "{bedeutung.farbe.flaeche}" },
+      "rand": { "$value": "{bedeutung.farbe.linie}" }, "rand-hover": { "$value": "{bedeutung.farbe.linie-stark}" },
+      "rand-fokus": { "$value": "{bedeutung.farbe.zustand}" }
+    },
+    "segment": {
+      "innen": { "$value": "2" }, "polster-y": { "$value": "6" }, "polster-x": { "$value": "8" }, "schrift": { "$value": "12" },
+      "radius": { "$value": "{roh.radius.bedien}" }, "spur": { "$value": "{bedeutung.farbe.vertieft}" },
+      "text": { "$value": "{bedeutung.farbe.text-2}" }, "an": { "$value": "{bedeutung.farbe.zustand}" },
+      "auf-an": { "$value": "{bedeutung.farbe.auf-zustand}" }
+    },
+    "kipp": {
+      "breite": { "$value": "28" }, "hoehe": { "$value": "16" }, "innen": { "$value": "2" },
+      "radius": { "$value": "{roh.radius.bedien}" }, "aus": { "$value": "{marke.fog50}" }, "an": { "$value": "{bedeutung.farbe.zustand}" },
+      "knopf": { "$value": "{marke.white}" }
+    },
+    "regler": {
+      "spur-hoehe": { "$value": "3" }, "griff": { "$value": "14" }, "griff-rand": { "$value": "2" },
+      "spur": { "$value": "{bedeutung.farbe.linie}" }, "fuellung": { "$value": "{bedeutung.farbe.aktion}" },
+      "griff-grund": { "$value": "{marke.white}" }, "griff-kante": { "$value": "{bedeutung.farbe.aktion}" }
+    },
+    "panel": {
+      "polster": { "$value": "16" }, "luecke": { "$value": "12" }, "radius": { "$value": "{roh.radius.flaeche}" },
+      "grund": { "$value": "{bedeutung.farbe.flaeche}" }, "rand": { "$value": "{bedeutung.farbe.linie}" },
+      "schatten": { "$value": "{bedeutung.schatten.schwebe}" }
+    },
+    "marke": {
+      "polster-y": { "$value": "4" }, "polster-x": { "$value": "8" }, "schrift": { "$value": "12" },
+      "radius": { "$value": "{roh.radius.bedien}" }, "grund": { "$value": "{bedeutung.farbe.flaeche}" },
+      "rand": { "$value": "{bedeutung.farbe.linie}" }
+    },
+    "liste": {
+      "zeile": { "$value": "6" }, "trenner": { "$value": "{bedeutung.farbe.linie-2}" }
+    },
+    "balken": {
+      "hoehe": { "$value": "4" }, "spur": { "$value": "{bedeutung.farbe.linie}" }, "fuellung": { "$value": "{bedeutung.farbe.balken}" },
+      "marke": { "$value": "{bedeutung.farbe.text}" }
+    },
+    "reiter": {
+      "an": { "$value": "{bedeutung.farbe.zustand}" }, "linie": { "$value": "{roh.linie.zustand}" }
+    }
+  }
+}

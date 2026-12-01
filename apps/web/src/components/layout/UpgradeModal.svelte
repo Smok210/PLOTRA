@@ -115,13 +115,13 @@
   }
   /* Kopf ohne Fläche und Marke: Titel und Satz, rechts Platz für das Schließen */
   .head {
-    padding: 24px 56px 0 24px;
+    padding: 24px 48px 0 24px;
   }
   .head h3 {
     margin: 0 0 8px;
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1.2;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     letter-spacing: -0.02em;
     color: var(--tinte);
     text-wrap: balance;
@@ -129,8 +129,8 @@
   .head p {
     margin: 0;
     color: var(--tinte-2);
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
   }
   .offer {
     margin: 20px 24px 0;
@@ -138,7 +138,7 @@
     border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .offer-head {
     display: flex;
@@ -154,28 +154,28 @@
     color: var(--tinte);
   }
   .price strong {
-    font-size: 36px;
-    font-weight: 600;
-    line-height: 1.1;
+    font-size: var(--p-schrift-32);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
   }
   .price span {
     color: var(--tinte-2);
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
   }
   .benefits {
     list-style: none;
     padding: 0;
     margin: 0;
-    font-size: 13.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
   }
   .benefits li {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 9px 0;
+    padding: 8px 0;
     border-top: 1px solid var(--linie-2);
     color: var(--tinte-2);
   }
@@ -183,19 +183,19 @@
     border-bottom: 1px solid var(--linie-2);
   }
   .benefits b {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .benefits .wert {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .fine {
     margin: 0;
     text-align: center;
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .compare {
@@ -205,8 +205,8 @@
   /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .compare-link {
     color: var(--v-500);
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     text-underline-offset: 3px;
   }
   .compare-link:hover {

@@ -510,7 +510,7 @@
     font-size: var(--fs-xs);
     color: var(--grey-500);
     margin: 0.25rem 0 0;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
      Werte Geist Mono Variable, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
@@ -525,11 +525,11 @@
     flex-direction: column;
     gap: 1px;
     padding: 6px 0;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .live-n .hk-num {
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
@@ -545,12 +545,12 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   @media (prefers-reduced-motion: no-preference) {
     .interim li {
-      animation: appear 420ms var(--kurve) both;
+      animation: appear var(--p-dauer-flaeche) var(--p-kurve-aus) both;
     }
   }
   @keyframes appear {
@@ -561,8 +561,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 14px;
-    margin-top: 14px;
+    padding-top: 12px;
+    margin-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .head,
@@ -579,7 +579,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     letter-spacing: -0.005em;
     color: var(--tinte);
@@ -588,7 +588,7 @@
   .cost,
   .muted {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   /* „Erkannt“ wie `.br-erkannt`: Salbei hell, Radius 8, Name links gedämpft, Wert rechts; von Hand gesetzte Werte 600 */
@@ -634,7 +634,7 @@
     height: 100%;
     border-radius: var(--r-balken);
     background: var(--zustand);
-    transition: width 400ms var(--kurve);
+    transition: width var(--p-dauer-flaeche) var(--p-kurve-aus);
   }
   .progress .row {
     margin-top: 6px;
@@ -647,7 +647,7 @@
     background: none;
     font: inherit;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     cursor: pointer;
   }
@@ -665,7 +665,7 @@
     gap: 6px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-warn-text);
   }
   .warn :global(svg) {
@@ -681,7 +681,7 @@
     display: flex;
     align-items: flex-start;
     gap: 6px;
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
     list-style: none;
     cursor: pointer;
     padding: 2px 0;
@@ -707,7 +707,7 @@
     align-self: center;
     margin-left: auto;
     color: var(--tinte-2);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .noise-findings[open] .chev {
     transform: rotate(180deg);
@@ -733,7 +733,7 @@
   }
   .noise-alt .title {
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .sum-row {
     font-size: var(--ui-fs-1);
@@ -772,11 +772,11 @@
     text-align: left;
     cursor: pointer;
     flex-wrap: wrap;
-    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .sec-row .sec {
     flex: none;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .sec-row .muted {
     flex: 1 1 12rem;
@@ -820,11 +820,11 @@
   }
   .types-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .types-title .muted {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   .type-grid {
     display: grid;
@@ -843,7 +843,7 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .type-card:hover {
     border-color: var(--linie-knopf);
@@ -858,17 +858,17 @@
     align-items: center;
     gap: 6px;
     padding: 0 2px 2px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .type-n {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte);
     font-variant-numeric: tabular-nums;
   }
   .grade {
     margin-left: auto;
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte);
   }
   .grade.bad {
@@ -917,7 +917,7 @@
     color: var(--ui-danger);
   }
   .f-title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .f-msg {
@@ -927,11 +927,11 @@
     display: block;
     margin: 4px 0;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
   }
   .f-base {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-2);
   }
   .edited-note {
@@ -947,7 +947,7 @@
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   .edited-note .edited-tag {
@@ -955,11 +955,11 @@
   }
   .edited-tag.small {
     font-size: 10px;
-    padding: 0 5px;
+    padding: 0 4px;
   }
   .f-ref {
     font-family: var(--font-family-mono);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
 </style>

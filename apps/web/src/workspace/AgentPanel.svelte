@@ -725,7 +725,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .floating {
-      animation: agent-in 240ms var(--kurve) both;
+      animation: agent-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   @keyframes agent-in {
@@ -746,14 +746,14 @@
     align-items: center;
     gap: 6px;
     min-height: 50px;
-    padding: 0 8px 0 14px;
+    padding: 0 8px 0 12px;
     border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
   }
   h2 {
     white-space: nowrap;
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     letter-spacing: -0.01em;
   }
@@ -766,7 +766,7 @@
     padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     min-height: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;
@@ -780,7 +780,7 @@
   .intro-title {
     color: var(--tinte);
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
   }
   .examples {
@@ -790,12 +790,12 @@
   /* Beispiele als Zeilen zwischen Haarlinien, nicht als Kästen */
   .example {
     text-align: left;
-    padding: 9px 6px;
+    padding: 8px 6px;
     border-bottom: 1px solid var(--linie-2);
     border-radius: var(--r-knopf-s);
     font-size: var(--fs-ui);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .example:hover {
     background: var(--salbei-2);
@@ -821,16 +821,16 @@
     background: var(--white);
     border: 1px solid var(--linie);
     color: var(--tinte);
-    padding: 9px 12px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     font-size: var(--fs-ui);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .markdown-body {
     font-size: var(--fs-ui);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
     color: var(--tinte);
     overflow-wrap: anywhere;
   }
@@ -841,12 +841,12 @@
   .markdown-body :global(a) {
     color: var(--tinte);
     text-decoration: underline;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .markdown-body :global(code) {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     background: var(--salbei);
-    padding: 1px 5px;
+    padding: 1px 4px;
     border-radius: var(--r-marke);
   }
   .tool-call {
@@ -857,7 +857,7 @@
     color: var(--tinte-2);
     background: var(--segment);
     border-radius: var(--r-marke);
-    padding: 2px 7px;
+    padding: 2px 6px;
     width: max-content;
     max-width: 100%;
   }
@@ -865,7 +865,7 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 14px;
+    padding: 12px 12px;
     font-size: var(--fs-ui);
     display: flex;
     flex-direction: column;
@@ -875,15 +875,15 @@
     margin: 0;
   }
   .approval .change {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 7px 10px;
+    padding: 6px 10px;
     background: var(--salbei-2);
     border-radius: var(--r-kasten);
   }
   .approval.approved .change,
   .approval.denied .change {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .preview-sum {
@@ -892,7 +892,7 @@
   }
   .kicker {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     margin-right: 4px;
   }
@@ -919,7 +919,7 @@
   }
   .history {
     border-bottom: 1px solid var(--fog);
-    padding: 6px 10px 8px 14px;
+    padding: 6px 10px 8px 12px;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -934,7 +934,7 @@
     align-items: center;
     gap: 6px;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     flex: 1;
     min-width: 0;
@@ -947,11 +947,11 @@
   }
   .compare {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     background: var(--segment);
     border-radius: var(--r-knopf-s);
-    padding: 3px 8px;
+    padding: 2px 8px;
     white-space: nowrap;
   }
   .compare:hover {
@@ -985,7 +985,7 @@
     opacity: 1;
   }
   .thumb-label {
-    font: 500 10px var(--font-family-mono);
+    font: var(--p-gewicht-betont) 10px var(--font-family-mono);
     color: var(--tinte-2);
     white-space: nowrap;
     overflow: hidden;
@@ -1039,9 +1039,9 @@
     box-shadow: var(--ui-float-shadow);
     border-radius: var(--r-pill);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 5px 10px;
+    padding: 4px 10px;
     box-shadow: var(--ui-float-shadow);
   }
   .composer {
@@ -1050,7 +1050,7 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .composer:hover {
     border-color: var(--linie-knopf);
@@ -1086,7 +1086,7 @@
     gap: 6px;
     margin: 8px 8px 0;
     padding: 4px 4px 4px 8px;
-    border-radius: 8px;
+    border-radius: var(--p-radius-flaeche);
     background: var(--nebel, var(--grey-100));
     font-size: var(--ui-fs-1);
     color: var(--tinte);
@@ -1103,8 +1103,8 @@
   }
   .focus-chip button {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 6px;
+    padding: 2px;
+    border-radius: var(--p-radius-flaeche);
     color: var(--tinte-2);
   }
   .focus-chip button:hover {
@@ -1125,7 +1125,7 @@
   }
   .count {
     flex: 1;
-    font: 400 11px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .mode {
@@ -1137,12 +1137,12 @@
     align-items: center;
     height: 26px;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     background: var(--segment);
     border-radius: var(--r-knopf-s);
-    padding: 0 9px;
-    transition: background-color 160ms var(--kurve);
+    padding: 0 8px;
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .mode-pill:hover {
     background: var(--hover);
@@ -1186,7 +1186,7 @@
     border-radius: var(--r-knopf-s);
     text-align: left;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .mode-menu button:hover,
@@ -1228,10 +1228,10 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: 999px;
-    padding: 5px 11px;
+    padding: 4px 10px;
     cursor: pointer;
     text-align: left;
-    transition: border-color 0.15s, background 0.15s;
+    transition: border-color var(--p-dauer-bedien), background var(--p-dauer-bedien);
   }
   .next-step:hover {
     border-color: var(--tinte-2);

@@ -326,13 +326,13 @@
   }
   .empty-title {
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
     color: var(--tinte);
   }
   .empty-text {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     max-width: 34ch;
     margin-bottom: 8px;
@@ -356,15 +356,15 @@
     color: var(--tinte);
     font-size: var(--fs-wert);
     text-align: left;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .houses button :global(svg) {
     color: var(--tinte-2);
     flex: none;
   }
   .houses .edited {
-    font-size: 11px;
-    padding: 1px 7px;
+    font-size: var(--p-schrift-11);
+    padding: 1px 6px;
     border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
@@ -377,7 +377,7 @@
     outline-offset: 2px;
   }
   .house-name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     flex: 1;
     min-width: 0;
     overflow: hidden;
@@ -404,16 +404,16 @@
     margin-bottom: -1px;
     border-bottom: 1px solid transparent;
     color: var(--ink-60);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     white-space: nowrap;
-    transition: color 160ms var(--kurve), border-color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .chips button:hover { color: var(--ink); }
-  .chips button.on { color: var(--ink); font-weight: 500; border-bottom-color: var(--zustand); }
+  .chips button.on { color: var(--ink); font-weight: var(--p-gewicht-betont); border-bottom-color: var(--zustand); }
   .floors {
     display: grid;
     grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
-    gap: 3px;
+    gap: 2px;
     margin-bottom: 16px;
   }
   .floors button {
@@ -423,9 +423,9 @@
     border-radius: var(--r-knopf);
     background: var(--white);
     color: var(--slate);
-    font: 400 11px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     white-space: nowrap;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), border-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .floors button:hover { background: var(--frost); color: var(--ink); }
   .floors button.on,
@@ -449,17 +449,17 @@
   .sheet-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     height: 28px;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
     border: 1px solid var(--fog);
     background: var(--white);
-    font-weight: 500;
-    transition: background-color 160ms var(--kurve);
+    font-weight: var(--p-gewicht-betont);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .sheet-toggle:hover {
     background: var(--frost);
@@ -472,8 +472,8 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 18px 18px 0;
-    margin: 18px -18px 0;
+    padding: 16px 16px 0;
+    margin: 16px -16px 0;
     border-top: 1px solid var(--fog);
   }
   .floor-head + .floors + .group,
@@ -489,9 +489,9 @@
     color: var(--tinte-2);
   }
   .big { display: flex; align-items: baseline; gap: 8px; margin: 2px 0 4px; }
-  .big strong { font-size: 32px; font-weight: 500; line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
-  .big span { font-size: 12px; color: var(--ink-60); }
-  .big .big-a { margin-left: auto; font: 11px var(--font-family-mono); }
+  .big strong { font-size: var(--p-schrift-32); font-weight: var(--p-gewicht-betont); line-height: 1; letter-spacing: -0.02em; color: var(--ink); font-variant-numeric: tabular-nums; }
+  .big span { font-size: var(--p-schrift-12); color: var(--ink-60); }
+  .big .big-a { margin-left: auto; font: var(--p-schrift-11) var(--font-family-mono); }
   .mix,
   .rooms,
   .issues {
@@ -508,7 +508,7 @@
     gap: 8px;
     font-size: var(--fs-wert);
     color: var(--tinte);
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .mix li:last-child {
@@ -530,8 +530,8 @@
     flex-shrink: 0;
   }
   .unit-card {
-    padding-top: 14px;
-    margin-top: 14px;
+    padding-top: 12px;
+    margin-top: 12px;
     border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
@@ -540,9 +540,9 @@
   .unit-title {
     display: inline-flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .rooms li {
@@ -552,7 +552,7 @@
     gap: 6px;
     font-size: var(--fs-wert);
     color: var(--tinte);
-    padding: 3px 0;
+    padding: 2px 0;
   }
   .rooms li :global(.icon) {
     color: var(--g-600);
@@ -564,15 +564,15 @@
   .issues button {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     text-align: left;
     font-size: var(--ui-fs-1);
     color: var(--ui-warn-text);
-    padding: 3px 0;
+    padding: 2px 0;
   }
   .rules {
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
     border-bottom: 1px solid var(--linie-2);
   }
@@ -583,7 +583,7 @@
   .cost {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .cost {
     margin: 6px 0 0;

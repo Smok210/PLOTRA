@@ -171,8 +171,8 @@
 
 <style>
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 8px;
@@ -192,7 +192,7 @@
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);
     gap: 16px;
-    padding: 9px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .kv > div:last-child {
@@ -204,17 +204,17 @@
   dd {
     margin: 0;
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     overflow-wrap: anywhere;
   }
   dd.wert,
   dd.datum {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .more {
     margin-left: 12px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     text-decoration: none;
     text-underline-offset: 3px;
@@ -230,8 +230,8 @@
   .help {
     grid-column: 2;
     margin: -8px 0 0;
-    font-size: 12.5px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .mode-help {

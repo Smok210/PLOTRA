@@ -1,4 +1,5 @@
-// Kopiert die gemeinsame Markenpalette: packages/marke/marke.css nach app/stil/marke.css,
+// Kopiert die gemeinsame Markenpalette und das Design-System: packages/marke/marke.css nach app/stil/marke.css,
+// system.css und komponenten.css nach app/stil/,
 // packages/marke/marke.ts nach komponenten/marke.gen.ts (Hex für SVG-Attribute und OG-Bilder).
 // Das CMS auf staging checkt nur apps/website aus; deshalb liegt die Kopie im Repo.
 //   npm run marke            Kopie erneuern
@@ -10,7 +11,9 @@ import { fileURLToPath } from 'node:url';
 const here = dirname(fileURLToPath(import.meta.url));
 const paare = [
   ['../../../packages/marke/marke.css', '../app/stil/marke.css'],
-  ['../../../packages/marke/marke.ts', '../komponenten/marke.gen.ts']
+  ['../../../packages/marke/marke.ts', '../komponenten/marke.gen.ts'],
+  ['../../../packages/marke/system.css', '../app/stil/system.css'],
+  ['../../../packages/marke/komponenten.css', '../app/stil/komponenten.css']
 ].map(([q, z]) => [join(here, q), join(here, z)]);
 const pruefen = process.argv.includes('--pruefe');
 

@@ -144,14 +144,14 @@
   }
   .chip {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     background: var(--segment);
     border-radius: var(--r-marke);
     padding: 1px 6px;
   }
   .qtext {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .opts {
@@ -161,16 +161,16 @@
   }
   .opt {
     display: flex;
-    gap: 9px;
+    gap: 8px;
     align-items: flex-start;
     text-align: left;
     width: 100%;
-    padding: 7px 9px;
+    padding: 6px 8px;
     border: 1px solid var(--linie-2, var(--linie));
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--tinte);
-    transition: background-color 140ms var(--kurve), border-color 140ms var(--kurve);
+    transition: background-color var(--p-dauer-druck) var(--p-kurve-aus), border-color var(--p-dauer-druck) var(--p-kurve-aus);
   }
   button.opt:hover,
   .opt.other:hover {
@@ -196,7 +196,7 @@
     position: relative;
   }
   .mark.square {
-    border-radius: 3px;
+    border-radius: var(--p-radius-bedien);
   }
   .on .mark {
     border-color: var(--tinte);
@@ -215,7 +215,7 @@
     min-width: 0;
   }
   .olabel {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     display: inline-flex;
     gap: 6px;
     align-items: center;
@@ -223,20 +223,20 @@
   }
   .rec {
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--white);
     background: var(--v-300);
     border-radius: var(--r-marke);
-    padding: 0 5px;
+    padding: 0 4px;
   }
   .odesc {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .opt.other {
     align-items: center;
-    padding: 4px 9px;
+    padding: 4px 8px;
   }
   .mark-btn {
     display: inline-flex;
@@ -267,7 +267,7 @@
   .summary {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 3px 10px;
+    gap: 2px 10px;
     margin: 0;
     font-size: var(--ui-fs-1);
   }
@@ -277,6 +277,6 @@
   .summary dd {
     margin: 0;
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
 </style>

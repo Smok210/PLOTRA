@@ -62,9 +62,9 @@
     color: var(--tinte-2);
     cursor: pointer;
     transition:
-      background-color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   button:hover {
     background: var(--hover);
@@ -81,7 +81,7 @@
   }
   .more {
     width: 24px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .kind {
     width: 28px;

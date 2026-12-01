@@ -130,14 +130,14 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     margin-bottom: 12px;
     max-width: 860px;
   }
   h2 {
     margin: 0 0 12px;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .row {
@@ -154,7 +154,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     min-width: 0;
   }
@@ -169,16 +169,16 @@
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
   }
   textarea.in {
     resize: vertical;
   }
   .preview {
     margin-top: 10px;
-    padding: 10px 14px;
+    padding: 10px 12px;
     text-align: center;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     background: var(--salbei, var(--frost-50));
     border-radius: var(--r-kasten);
@@ -223,15 +223,15 @@
   }
   .text {
     margin: 6px 0 0;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .tag {
     display: inline-block;
-    padding: 1px 7px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: var(--p-radius-bedien);
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     background: var(--frost-50);
     color: var(--tinte);
   }
@@ -249,12 +249,12 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     margin: 0;
   }
   .err {
     color: var(--fehler);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     margin: 8px 0 0;
   }
 </style>

@@ -136,7 +136,7 @@
     justify-content: center;
     align-items: center;
     gap: 6px 12px;
-    padding: 8px 10px 8px 14px;
+    padding: 8px 10px 8px 12px;
     background: var(--white);
     border-radius: 999px;
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
@@ -165,7 +165,7 @@
     }
   }
   .count {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
   }
   .legend {
@@ -178,7 +178,7 @@
   .legend > span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     white-space: nowrap;
   }
   .legend i {
@@ -198,7 +198,7 @@
   }
   .skip-btn {
     font-size: var(--ui-fs-1, 12px);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     padding: 4px 10px;
     border-radius: 999px;
     background: var(--grey-100);
@@ -217,7 +217,7 @@
     max-height: calc(100% - 230px);
     overflow: auto;
     background: var(--white);
-    border-radius: var(--r-panel, 10px);
+    border-radius: var(--r-panel, var(--p-radius-flaeche));
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
     padding: 10px 10px 8px;
     font-size: var(--ui-fs-1, 12px);
@@ -235,8 +235,8 @@
   }
   .x {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 6px;
+    padding: 2px;
+    border-radius: var(--p-radius-flaeche);
     color: var(--grey-500);
     align-self: center;
   }
@@ -253,7 +253,7 @@
   }
   li {
     border: 1px solid var(--linie, var(--grey-200));
-    border-radius: 8px;
+    border-radius: var(--p-radius-flaeche);
     padding: 6px 8px;
   }
   li.chosen {
@@ -269,41 +269,41 @@
     gap: 6px;
   }
   .name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .tag {
     font-size: 10px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--zustand);
     background: var(--zustand-flaeche);
     border-radius: 999px;
-    padding: 1px 7px;
+    padding: 1px 6px;
   }
   .figs {
     display: flex;
     flex-wrap: wrap;
     gap: 2px 10px;
-    margin-top: 3px;
+    margin-top: 2px;
     color: var(--grey-600);
     font-variant-numeric: tabular-nums;
   }
   .figs .bad {
     /* Verstoß: Text bleibt Graphit (DESIGN.md), hervorgehoben durch Gewicht */
     color: var(--graphite-100);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .acts {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    margin-top: 5px;
+    margin-top: 4px;
   }
   .acts button {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
-    padding: 3px 8px;
+    font-size: var(--p-schrift-11);
+    padding: 2px 8px;
     border-radius: 999px;
     background: var(--grey-100);
     color: var(--tinte);
@@ -318,8 +318,8 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    margin-top: 3px;
-    font-size: 11px;
+    margin-top: 2px;
+    font-size: var(--p-schrift-11);
     color: var(--grey-500);
   }
   .spin {
@@ -343,7 +343,7 @@
   .note {
     margin: 6px 2px 0;
     font-size: 10.5px;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--grey-500);
   }
 </style>

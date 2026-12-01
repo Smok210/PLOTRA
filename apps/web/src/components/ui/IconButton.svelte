@@ -61,10 +61,10 @@
     color: var(--tinte-2);
     border-radius: var(--r-knopf);
     transition:
-      background-color 160ms var(--kurve),
-      border-color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      border-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
     flex-shrink: 0;
   }
   .round {

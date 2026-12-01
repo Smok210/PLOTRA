@@ -738,7 +738,7 @@
   .desktop-hint {
     background: var(--g-900);
     color: var(--g-text);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     text-align: center;
     padding: 0.35rem 1rem;
   }
@@ -814,7 +814,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--ink-60);
     pointer-events: none;
   }
@@ -826,14 +826,14 @@
     align-items: center;
     justify-content: center;
     gap: 6px;
-    padding: 0 7px;
+    padding: 0 6px;
     background: var(--white);
     border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
     color: var(--slate);
-    font-size: 12px;
-    font-weight: 500;
-    transition: background-color 160ms var(--kurve);
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .scene-btn:hover { background: var(--frost); }
   .scene-btn.wide { padding: 0 10px 0 8px; }
@@ -848,17 +848,17 @@
     gap: 6px;
     padding: 0 8px 0 12px;
     border-radius: var(--r-knopf);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .panel-reopen:hover {
     background: var(--hover);
   }
   /* Zusatz des Schritts (z. B. gewählte Ansicht im Standort): leiser als der Schrittname */
   .reopen-sub {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .panel-reopen :global(svg) {
@@ -881,14 +881,14 @@
     border: 0;
     color: var(--graphite-100);
     font-size: var(--ui-fs-2);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-family: inherit;
     background: var(--white);
     box-shadow: var(--ui-float-shadow);
     cursor: pointer;
     transition:
-      box-shadow 180ms var(--kurve),
-      transform 180ms var(--kurve);
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .agent-fab:hover {
     transform: translateY(-1px);
@@ -909,7 +909,7 @@
   }
   .agent-fab kbd {
     font: 10px var(--font-family-mono);
-    padding: 1px 5px;
+    padding: 1px 4px;
     border-radius: var(--ui-r-sm);
     background: var(--fog);
     color: var(--ink-60);
@@ -935,7 +935,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 10px;
-    padding: 0 15px;
+    padding: 0 16px;
     background: var(--white);
     border-top: 1px solid var(--fog);
     color: var(--ink-60);
@@ -963,12 +963,12 @@
     transform: translateX(-50%);
     z-index: 30;
     background: var(--white);
-    padding: 8px 14px;
+    padding: 8px 12px;
     border: 1px solid var(--fog);
     display: flex;
     gap: 8px;
     align-items: center;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   /* schmal: über der unteren Werkzeugleiste. Im Schritt „Standort“ gibt es keine – der Knopf bleibt unten in der Ecke, wo

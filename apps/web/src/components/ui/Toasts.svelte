@@ -44,7 +44,7 @@
     align-items: flex-start;
     text-align: left;
     max-width: 22rem;
-    padding: 12px 14px 12px 12px;
+    padding: 12px 12px 12px 12px;
     border-radius: var(--r-panel);
     border: 1px solid var(--linie);
     background: var(--white);
@@ -53,7 +53,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .toast {
-      animation: in 240ms var(--kurve);
+      animation: in var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   .icon {
@@ -77,11 +77,11 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .text {
     color: var(--tinte-2);

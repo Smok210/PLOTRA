@@ -130,9 +130,9 @@
     gap: 10px;
     background: var(--white);
     color: var(--tinte);
-    font-size: 13px;
-    line-height: 1.45;
-    padding: 8px 8px 8px 14px;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
+    padding: 8px 8px 8px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     max-width: 100%;
@@ -157,7 +157,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .tool-prompt,
     .draw-align {
-      animation: hint-fade 240ms var(--kurve);
+      animation: hint-fade var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   .draw-align {
@@ -168,7 +168,7 @@
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     padding: 4px;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .draw-align-lbl {
     color: var(--tinte-2);
@@ -182,11 +182,11 @@
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .draw-align button:hover {
     background: var(--hover);
@@ -198,7 +198,7 @@
     box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .prompt-key {
-    font: 500 11.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     padding: 1px 6px;
     border-radius: var(--r-marke);
     background: var(--salbei);
@@ -213,9 +213,9 @@
   .prompt-dismiss {
     color: var(--tinte-2);
     display: flex;
-    padding: 5px;
+    padding: 4px;
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .prompt-dismiss:hover {
     background: var(--hover);
@@ -233,7 +233,7 @@
     flex-direction: column;
     gap: 2px;
     pointer-events: none;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     min-width: 6.5rem;
   }
   .readout-row {
@@ -248,23 +248,23 @@
     border-radius: var(--r-marke);
     padding: 1px 4px;
     color: var(--tinte);
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .readout-unit {
-    font-weight: 400;
-    font-size: 11.5px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   /* getippter Wert = Wertmarke */
   .typed {
     align-self: flex-end;
     margin-top: 2px;
-    padding: 2px 7px;
+    padding: 2px 6px;
     border-radius: var(--r-marke);
     background: var(--v-500);
     color: var(--white);
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   @keyframes hint-fade {

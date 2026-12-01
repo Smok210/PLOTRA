@@ -312,7 +312,7 @@
     border-radius: var(--r-knopf-s);
   }
   .group-head .hk-group-title {
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .group-head:not(.static):hover .hk-group-title {
     color: var(--v-500);
@@ -323,7 +323,7 @@
   }
   .count {
     margin-left: auto;
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .count.active {
@@ -332,7 +332,7 @@
   .chev {
     display: flex;
     color: var(--tinte-2);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .chev.open {
     transform: rotate(180deg);
@@ -350,7 +350,7 @@
     gap: 6px;
     padding: 6px;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     border-radius: var(--r-marke);
   }
@@ -371,8 +371,8 @@
     border-top: 1px solid var(--linie-2);
     margin-top: 4px;
     padding-top: 10px;
-    font-size: 11.5px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-3);
   }
   .credits p {
@@ -382,8 +382,8 @@
     color: var(--tinte-2);
   }
   .confirm-text {
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
 </style>

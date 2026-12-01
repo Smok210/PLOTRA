@@ -15,14 +15,14 @@
     gap: 4px 20px;
     justify-content: center;
     flex-wrap: wrap;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     padding: 20px 0;
   }
   a {
     color: var(--tinte-2);
     text-decoration: none;
     text-underline-offset: 3px;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   a:hover {
     color: var(--tinte);

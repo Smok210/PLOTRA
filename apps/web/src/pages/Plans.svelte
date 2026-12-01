@@ -152,9 +152,9 @@
     margin-bottom: 32px;
   }
   .ph h1 {
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     text-wrap: balance;
@@ -162,8 +162,8 @@
   .ph p {
     max-width: 34em;
     margin-top: 10px;
-    font-size: 15px;
-    line-height: 1.55;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   .sk {
@@ -186,9 +186,9 @@
     display: grid;
     grid-row: span 5;
     grid-template-rows: subgrid;
-    gap: 14px;
+    gap: 12px;
     align-items: center;
-    padding: 26px 24px 22px;
+    padding: 24px 24px 20px;
   }
   .spalte + .spalte {
     border-left: 1px solid var(--linie-2);
@@ -220,26 +220,26 @@
     align-items: center;
     gap: 10px;
     min-height: 32px;
-    font-size: 21px;
-    font-weight: 600;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
   /* Tarifmarke wie .s-tf-marke: Flieder hell, violetter Text, 12 px 600, Radius 4 */
   .marke {
-    padding: 3px 8px;
+    padding: 2px 8px;
     border-radius: var(--r-marke);
     background: var(--v-100);
     color: var(--v-500);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   .satz {
     align-self: start;
-    font-size: 14.5px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
 
@@ -252,22 +252,22 @@
     color: var(--tinte);
   }
   .preis strong {
-    font-size: 44px;
-    font-weight: 600;
-    line-height: 1.1;
+    font-size: var(--p-schrift-40);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.04em;
     font-variant-numeric: tabular-nums;
   }
   .preis small {
-    font-size: 14px;
-    line-height: 1.2;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-eng);
     color: var(--tinte-2);
   }
   .preis--text {
     align-items: center;
   }
   .preis--text strong {
-    font-size: 28px;
+    font-size: var(--p-schrift-28);
     letter-spacing: -0.03em;
   }
   /* Aktiver Tarif bzw. laufende Testphase: Text statt deaktiviertem Knopf */
@@ -276,8 +276,8 @@
     align-items: center;
     min-height: 44px;
     margin: 0;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
 
@@ -290,12 +290,12 @@
     list-style: none;
     margin: 4px 0 0;
     padding: 0;
-    font-size: 14px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte);
   }
   .eckdaten li {
-    padding: 9px 0;
+    padding: 8px 0;
     border-top: 1px solid var(--linie-2);
   }
   .spalte--wahl .eckdaten li {
@@ -305,26 +305,26 @@
     color: var(--ui-text-3);
   }
   .eckdaten b {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .eckdaten .wert {
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
   }
   .fine {
     margin: 10px 0 0;
-    font-size: 12.5px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
 
   .contact {
-    margin-top: 28px;
-    font-size: 14px;
+    margin-top: 24px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .contact a {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     text-decoration: none;
     text-underline-offset: 3px;

@@ -67,17 +67,17 @@
     padding: 2px;
     border-radius: var(--r-knopf);
     background: var(--segment);
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   .zones button {
     flex: 1;
     font-size: var(--fs-wert);
-    font-weight: 500;
-    padding: 5px 8px;
+    font-weight: var(--p-gewicht-betont);
+    padding: 4px 8px;
     border-radius: var(--r-knopf);
     color: var(--tinte-2);
     white-space: nowrap;
-    transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .zones button:hover {
     color: var(--tinte);
@@ -85,7 +85,7 @@
   .zones button.on {
     background: var(--white);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     box-shadow: 0 0 0 1px var(--zustand);
   }
   .zones button:focus-visible {
@@ -99,14 +99,14 @@
     gap: 8px;
     color: var(--tinte-2);
     padding-bottom: 12px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
     border-bottom: 1px solid var(--linie-2);
   }
   .zone-name {
     flex: 1;
     min-width: 0;
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
     color: var(--tinte);
     white-space: nowrap;
@@ -132,13 +132,13 @@
   }
   .empty-title {
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
     color: var(--tinte);
   }
   .empty-text {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     max-width: 34ch;
   }

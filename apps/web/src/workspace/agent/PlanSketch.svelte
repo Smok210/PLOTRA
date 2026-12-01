@@ -114,7 +114,7 @@
   }
   .fl {
     fill: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-family: var(--font-family-mono, monospace);
   }
   .fl.new {
@@ -125,6 +125,6 @@
   }
   .north text {
     fill: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
 </style>

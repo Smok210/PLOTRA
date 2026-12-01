@@ -934,7 +934,7 @@
 
   /* ---------- Grund ---------- */
   .lm :global(.m-ground) { fill: var(--m-ground); }
-  .lm :global(.base) { transition: opacity var(--ui-fast) var(--ui-ease); }
+  .lm :global(.base) { transition: opacity var(--ui-fast) var(--p-kurve-aus); }
   .lm :global(.base.faded) { opacity: 0.5; }
   .lm :global(.m-green) { fill: var(--m-green); }
   .lm :global(.m-water) { fill: var(--m-water); stroke: var(--m-water-edge); stroke-width: 1; }
@@ -954,8 +954,8 @@
   /* ---------- Beschriftung ---------- */
   .lm :global(.t-lab) {
     font-family: var(--font-family-mono);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     fill: var(--m-ink);
     paint-order: stroke;
     stroke: var(--m-halo);
@@ -963,11 +963,11 @@
     stroke-linejoin: round;
     pointer-events: none;
   }
-  .lm :global(.t-lab.s) { font-family: var(--font-family-sans); font-size: 11.5px; font-weight: 500; fill: var(--m-ink2); }
-  .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: 600; font-size: 12.5px; }
+  .lm :global(.t-lab.s) { font-family: var(--font-family-sans); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); fill: var(--m-ink2); }
+  .lm :global(.t-lab.b) { font-family: var(--font-family-sans); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-12); }
   .lm :global(.t-lab.sel) { fill: var(--m-accent); }
   /* Minuten der Isochronen: Zahl in Geist Mono Variable 12 px (Breite in isoLabelItems mit ISO_FONT_PX), etwas kräftiger */
-  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: 12px; font-weight: 600; fill: var(--m-reach-line); }
+  .lm :global(.t-lab.iso-t) { font-family: var(--font-family-mono); font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); fill: var(--m-reach-line); }
 
   /* ---------- Pins ---------- */
   .lm :global(.g-edu) { --c: var(--c-edu); }
@@ -999,7 +999,7 @@
   .lm :global(.iso) { fill: none; stroke: var(--m-reach-line); stroke-width: 1.4; stroke-linejoin: round; }
   /* gestapelt: jede Stufe 10 %, innen also dichter (10 / 19 / 27 %) */
   .lm :global(.iso-f) { fill: var(--m-reach-fill); fill-opacity: 0.1; stroke: none; }
-  .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
+  .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--p-kurve-aus); }
   .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
   .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: 0.9; }
   .lm :global(.routes.has-sel .route:not(.sel)),
@@ -1008,7 +1008,7 @@
   .lm :global(.routes.has-sel .route.sel) { stroke-width: 4.2; }
   /* Weg zum Grün: durchgezogen (durchgezogen = Weg, gestrichelt bleibt der Reichweite vorbehalten), heller Grünton auf
      schmaler Einfassung in Nahversorgungsgrün – so von dessen vollem Strich unterscheidbar, ohne die Linienart zu wechseln */
-  .lm :global(.route-k) { fill: none; stroke: var(--m-green-case); stroke-width: 4.8; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--ui-ease); }
+  .lm :global(.route-k) { fill: none; stroke: var(--m-green-case); stroke-width: 4.8; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--p-kurve-aus); }
   .lm :global(.routes.has-sel .route-k:not(.sel)) { opacity: 0.22; }
   .lm :global(.routes.has-sel .route-k.sel) { stroke-width: 5.8; }
   .lm :global(.route.g-grn) { stroke: var(--c-grn); }
@@ -1043,7 +1043,7 @@
   /* ---------- Luftlinien-Ringe und Ladeanzeige ---------- */
   /* Ring: fein gepunktet in Tinte 2 – klar von der Isochrone (kräftiger, lang gestrichelt) getrennt */
   .lm :global(.ring) { fill: none; stroke: var(--m-ink2); stroke-width: 1.1; stroke-dasharray: 2 4; stroke-linecap: round; }
-  .lm :global(.t-lab.ring-t) { font-family: var(--font-family-mono); font-size: 11px; font-weight: 500; fill: var(--m-ink2); }
+  .lm :global(.t-lab.ring-t) { font-family: var(--font-family-mono); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); fill: var(--m-ink2); }
   .lm :global(.sweep-s0) { stop-color: var(--m-accent); stop-opacity: 0.02; }
   .lm :global(.sweep-s1) { stop-color: var(--m-accent); stop-opacity: 0.18; }
   .lm :global(.sweep-l) { stroke: var(--m-accent); stroke-width: 1.5; }
@@ -1063,8 +1063,8 @@
   .lm :global(.u-other) { fill: var(--u-other); }
   .lm :global(.u-ghost) { fill: none; stroke: var(--m-bldg-line); stroke-width: 0.5; }
   .lm :global(.conn) { stroke: var(--m-accent); stroke-width: 0.5; stroke-dasharray: 2 3; } /* Grundstückssäule zart (Nutzer 26.11.) */
-  .lm :global(.lay-t) { font-family: var(--font-family-sans); font-size: 15px; font-weight: 600; fill: var(--m-ink); }
-  .lm :global(.lay-s) { font-family: var(--font-family-sans); font-size: 12px; fill: var(--m-ink2); }
+  .lm :global(.lay-t) { font-family: var(--font-family-sans); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); fill: var(--m-ink); }
+  .lm :global(.lay-s) { font-family: var(--font-family-sans); font-size: var(--p-schrift-12); fill: var(--m-ink2); }
   .lm :global(.lay-ln) { stroke: var(--m-ink3); stroke-width: 0.8; }
   .lm :global(.lay-c) { font-family: var(--font-family-sans); font-size: 10.5px; fill: var(--m-ink3); }
   /* Kartenbild eines Planungsdienstes (Maske): Festsetzungen als Tintenton, die Dienstfarben bleiben draußen */
@@ -1090,7 +1090,7 @@
   .lm :global(.scale-t) { font-family: var(--font-family-mono); font-size: 10.5px; fill: var(--m-ink2); }
   .lm :global(.north path) { fill: var(--m-ink); }
   .lm :global(.note-t) { font-family: var(--font-family-sans); font-size: 10.5px; fill: var(--m-ink3); paint-order: stroke; stroke: var(--m-halo); stroke-width: 3px; }
-  .lm :global(.lay-note) { font-size: 11.5px; fill: var(--m-ink2); stroke: var(--m-surface); }
+  .lm :global(.lay-note) { font-size: var(--p-schrift-11); fill: var(--m-ink2); stroke: var(--m-surface); }
   /* in der Titelspalte (kein Platz auf der Ebene): Halo gegen den Kartengrund */
   .lm :global(.lay-note.off) { stroke: var(--m-halo); }
 
@@ -1109,13 +1109,13 @@
   }
   .lm-cap b {
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
   .lm-cap span {
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .lm-zoom {
     position: absolute;
@@ -1124,7 +1124,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
     z-index: 2;
   }
   .lm-tip {
@@ -1135,7 +1135,7 @@
     border-radius: var(--r-kasten);
     padding: 6px 10px;
     font-size: var(--ui-fs-1);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
     display: flex;
     flex-direction: column;
     pointer-events: none;
@@ -1143,7 +1143,7 @@
     z-index: 3;
   }
   .lm-tip b {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .lm-tip span {
     color: var(--g-text-2);
@@ -1156,7 +1156,7 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    padding: 14px 18px;
+    padding: 12px 16px;
     max-width: min(360px, calc(100% - 32px));
     font-size: var(--ui-fs-2);
     color: var(--ui-text-2);
@@ -1173,7 +1173,7 @@
     top: 12px;
     transform: translateX(-50%);
     max-width: min(380px, calc(100% - 32px));
-    padding: 8px 14px;
+    padding: 8px 12px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -1184,13 +1184,13 @@
   }
   .lm-busy b {
     font-size: var(--ui-fs-2);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
   .lm-busy span {
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .lm-busy.first {
     top: 16px;

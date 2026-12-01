@@ -85,7 +85,7 @@
     justify-content: space-between;
     align-items: center;
     gap: 10px;
-    padding: 7px 0;
+    padding: 6px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte-2);
     font-size: var(--fs-wert);
@@ -99,7 +99,7 @@
   .hint {
     margin: 6px 0 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
 </style>

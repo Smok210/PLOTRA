@@ -73,19 +73,19 @@
     justify-content: center;
     gap: 6px;
     min-width: 0;
-    font: 400 12px/1.25 var(--font-family-sans);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-eng) var(--font-family-sans);
     color: var(--tinte-2);
     border-radius: var(--r-knopf);
-    padding: 5px 8px;
+    padding: 4px 8px;
     white-space: nowrap;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .medium .segment {
-    font-size: 13px;
-    padding: 7px 10px;
+    font-size: var(--p-schrift-13);
+    padding: 6px 10px;
   }
   .segment:hover {
     color: var(--tinte);
@@ -94,7 +94,7 @@
   .seg .active:hover {
     background: var(--zustand);
     color: var(--auf-zustand);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     box-shadow: none;
   }
   .segment:focus-visible {

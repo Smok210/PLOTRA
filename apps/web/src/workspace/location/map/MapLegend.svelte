@@ -191,11 +191,11 @@
   .fchip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 8px 3px 4px;
+    gap: 4px;
+    padding: 2px 8px 2px 4px;
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte);
     background: var(--white);
     box-shadow: inset 0 0 0 1px var(--linie);
@@ -238,7 +238,7 @@
     gap: 10px;
     width: 100%;
     cursor: pointer;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
     font-size: var(--ui-fs-1);
     padding: 2px 0;
@@ -258,13 +258,13 @@
     gap: 10px;
     overflow: hidden;
     white-space: nowrap;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-2);
   }
   .pv {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .pv svg {
     width: 20px;
@@ -287,7 +287,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
   }
   svg {
     width: 26px;

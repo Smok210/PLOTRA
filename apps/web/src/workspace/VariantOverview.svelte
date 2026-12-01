@@ -192,7 +192,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 14px;
+    padding: 12px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--shadow-ink) 16%, transparent));
@@ -206,7 +206,7 @@
     flex-wrap: wrap;
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     color: var(--tinte);
   }
@@ -268,29 +268,29 @@
     justify-content: space-between;
     align-items: baseline;
     padding: 0 10px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .name small {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
   .kv {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 58px;
-    gap: 5px 8px;
+    gap: 4px 8px;
     align-items: center;
     padding: 0 10px;
   }
   .w {
-    font: 500 12px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
   .dv {
-    font: 500 11px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
     border-radius: var(--r-marke);
     padding: 1px 4px;
@@ -325,7 +325,7 @@
     flex-direction: column;
     justify-content: center;
     gap: 10px;
-    padding: 14px;
+    padding: 12px;
     background: color-mix(in srgb, var(--white) 96%, transparent);
     border-radius: var(--r-kasten);
     color: var(--tinte);

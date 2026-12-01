@@ -754,7 +754,7 @@
     gap: 8px;
     background: var(--salbei);
     border-radius: var(--r-knopf-s);
-    padding: 7px 9px;
+    padding: 6px 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte);
   }
@@ -766,17 +766,17 @@
     margin-left: auto;
   }
   .sub {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-3);
     margin-top: 4px;
   }
   .gz {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
   }
   .group {
     display: flex;
@@ -786,8 +786,8 @@
   /* Abschnitte zwischen vollbreiten Nebel-Linien (Lovable `.project-panel-section`) */
   .group + .group,
   .rules {
-    margin: 0 -18px;
-    padding: 18px 18px 0;
+    margin: 0 -16px;
+    padding: 16px 16px 0;
     border-top: 1px solid var(--fog);
   }
   .box-head {
@@ -806,7 +806,7 @@
   }
   .far-lbl {
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in Geist Mono Variable rechts */
@@ -821,7 +821,7 @@
     font: 500 var(--fs-wert) var(--font-family-mono);
     text-align: right;
     font-variant-numeric: tabular-nums;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .far-num:hover:not(:disabled) {
     border-color: var(--linie-knopf);
@@ -842,14 +842,14 @@
   }
   .far :global(.hk-unit) {
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
   }
   .metric-lbl {
     display: inline-flex;
     align-items: center;
     gap: 6px;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .mini-lbl {
@@ -878,13 +878,13 @@
   .hint {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .result {
     display: flex;
     flex-direction: column;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
@@ -925,9 +925,9 @@
     gap: 8px;
     padding: 10px;
     border: 1px solid var(--linie);
-    border-radius: var(--r-kasten, 8px);
+    border-radius: var(--r-kasten, var(--p-radius-flaeche));
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .existing p {
@@ -943,7 +943,7 @@
   .note {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover, Chevron schiebt sich 3 px nach rechts */
   .text-link {
@@ -951,12 +951,12 @@
     align-items: center;
     gap: 2px;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     white-space: nowrap;
   }
   .text-link :global(svg) {
-    transition: transform 200ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .text-link:hover {
     text-decoration: underline;
@@ -973,7 +973,7 @@
   /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung (gleich wie im Gebäude-Inspector) */
   .text-link.remove {
     color: var(--tinte-2);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     text-decoration: underline;
     text-decoration-color: var(--linie-knopf);
     text-underline-offset: 3px;
@@ -989,7 +989,7 @@
     gap: 8px;
   }
   .ro-note {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
@@ -1012,7 +1012,7 @@
     gap: 6px;
   }
   .fld .u {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .mini input {
@@ -1028,7 +1028,7 @@
     color: var(--tinte);
     text-align: right;
     font-variant-numeric: tabular-nums;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .mini input:hover {
     border-color: var(--linie-knopf);
@@ -1051,8 +1051,8 @@
     bottom: -18px;
     z-index: 1;
     background: var(--white);
-    padding: 14px 18px 18px;
-    margin: 0 -18px -18px;
+    padding: 12px 16px 16px;
+    margin: 0 -16px -16px;
     border-top: 1px solid var(--fog);
   }
   .gen-row {
@@ -1073,11 +1073,11 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 14px;
+    padding: 12px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
-    animation: more-in 180ms var(--kurve) both;
+    animation: more-in var(--p-dauer-bedien) var(--p-kurve-aus) both;
   }
   @keyframes more-in {
     from {
@@ -1122,7 +1122,7 @@
   }
   .v-sun.best {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .variants {
     display: flex;
@@ -1151,7 +1151,7 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     text-align: left;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .variants button:hover:not(:disabled) {
     background: var(--hover);
@@ -1168,7 +1168,7 @@
   }
   .v-nr,
   .v-far {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .v-shape {

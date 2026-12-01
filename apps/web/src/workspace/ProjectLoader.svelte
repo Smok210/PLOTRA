@@ -64,14 +64,14 @@
 
   /* ---- Text ---- */
   .zeile {
-    margin: 26px 0 0;
-    font-size: 13px;
-    line-height: 1.4;
+    margin: 24px 0 0;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
     text-align: center;
     color: var(--ink-60);
   }
   .name {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ink);
   }
   .sr-only {

@@ -129,7 +129,7 @@
     display: flex;
     align-items: center;
     align-self: center;
-    gap: 3px;
+    gap: 2px;
   }
   .step {
     position: relative;
@@ -141,13 +141,13 @@
     padding: 0 8px;
     border-radius: var(--r-knopf);
     color: var(--slate);
-    font-size: 12px;
-    font-weight: 400;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-normal);
     line-height: 14px;
     white-space: nowrap;
     transition:
       color var(--ui-fast) var(--kurve, ease-out),
-      background-color 200ms var(--kurve, ease-out);
+      background-color var(--p-dauer-bedien) var(--kurve, ease-out);
   }
   .step:focus-visible {
     outline: 2px solid var(--fokus);
@@ -178,7 +178,7 @@
     display: inline-grid;
     place-items: center;
     min-width: 10px;
-    font: 400 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .kante { display: none; }
@@ -221,10 +221,10 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 7px 10px;
+    padding: 6px 10px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     text-align: left;
   }
   .item:hover,
@@ -234,10 +234,10 @@
   .item .hint {
     flex: 1;
     color: var(--tinte-2);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
   }
   .item kbd {
-    font: 500 11px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {

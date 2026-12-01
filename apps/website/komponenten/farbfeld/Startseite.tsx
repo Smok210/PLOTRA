@@ -310,7 +310,7 @@ function Generator() {
       <div><Zeile name={t('GFZ', 'FAR')} wert={t('3,0', '3.0')} /><Regler bis={62} /></div>
       <div><Zeile name={t('Ø Geschosse', 'Avg. floors')} wert="IV–VIII" /><Regler von={38} bis={68} /></div>
       <div className="ui-mix">{U_FORM.mix.map((n, i) => <span key={i} style={{ flexGrow: n, background: WOHNUNG_FARBE[i] }}>{n} %</span>)}</div>
-      <Knopf>{t('Generieren', 'Generate')}</Knopf>
+      <Knopf haupt voll>{t('Generieren', 'Generate')}</Knopf>
     </Panel>
   );
 }

@@ -660,7 +660,7 @@
 <style>
   .design-note {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--grey-500, var(--graphite-75));
   }
   .reference {
@@ -670,11 +670,11 @@
   }
   .reference .label {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .reference .optional {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .ref-card {
@@ -699,7 +699,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .env-note {
@@ -718,7 +718,7 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .collapsible {
     display: flex;
@@ -726,7 +726,7 @@
     gap: 4px;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-radius: var(--r-marke);
   }
   .collapsible :global(svg) {
@@ -822,7 +822,7 @@
   }
   .admin summary {
     cursor: pointer;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .admin .meta {

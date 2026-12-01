@@ -33,7 +33,7 @@
     border-radius: var(--r-knopf-s);
     flex: none;
     color: var(--ink, var(--graphite-100));
-    transition: background-color var(--ui-fast) var(--kurve);
+    transition: background-color var(--ui-fast) var(--p-kurve-aus);
   }
   .marke:hover {
     background: var(--frost);
@@ -45,7 +45,7 @@
   /* Schriftzug wie der Website-Kopf (Funnel Display 500, leicht gesperrt); Zeichen 1,2 em, Abstand 0,55 em */
   .wort {
     font-family: var(--font-family-display);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0.03em;
   }
   .wordmark {
@@ -73,7 +73,7 @@
   .pro {
     font-size: 0.6em;
     color: var(--v-500);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
   }
 </style>

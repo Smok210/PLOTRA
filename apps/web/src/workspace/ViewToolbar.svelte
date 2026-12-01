@@ -484,19 +484,19 @@
 
 <style>
   .explode-spacing {
-    padding: 0 0 4px 26px;
+    padding: 0 0 4px 24px;
   }
   .facade-edit {
     align-self: flex-start;
-    margin: 2px 0 4px 26px;
+    margin: 2px 0 4px 24px;
     padding: 4px 10px;
     border: 1px solid var(--blue-300, var(--fog-100));
     border-radius: var(--r-knopf);
     background: var(--blue-100, var(--frost-50));
     color: var(--grey-700, var(--graphite-100));
     font: inherit;
-    font-size: 12px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     cursor: pointer;
   }
   .menu-sep {
@@ -568,8 +568,8 @@
   }
   .an-explain {
     margin: 0;
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-2);
   }
   .an-list {
@@ -607,7 +607,7 @@
   .an-tag {
     margin-left: auto;
     color: var(--ui-text-2);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
   .ramp {
     height: 8px;
@@ -634,13 +634,13 @@
   .site-fig {
     display: flex;
     flex-direction: column;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
     color: var(--ui-text-2);
     font-size: var(--ui-fs-1);
   }
   .site-fig b {
-    font-size: 12.5px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
   /* Werkzeugleiste am rechten Rand (Nutzer 27.11.2026): senkrecht, oben unter der Kopfzeile der Szene; Toolboxen öffnen links daneben */
@@ -652,7 +652,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 3px;
+    padding: 2px;
     border-radius: var(--r-knopf);
   }
   .rail-sep {
@@ -687,7 +687,7 @@
     display: flex;
     align-items: center;
     gap: 1px;
-    padding: 3px;
+    padding: 2px;
     border-radius: var(--r-knopf);
   }
   /* „3D“/„2D“ ist ein Kürzel: Geist Mono Variable */
@@ -695,9 +695,9 @@
     width: 32px;
     height: 32px;
     border-radius: var(--r-knopf);
-    font: 500 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .text-btn:hover {
     background: var(--hover);
@@ -710,20 +710,20 @@
     gap: 6px;
     padding: 0 10px 0 8px;
     border-radius: var(--r-knopf);
-    font: 500 12.5px/1 var(--font-family-sans);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-sans);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .facade-switch:hover:not(:disabled) {
     background: var(--hover);
   }
   .facade-switch .state {
     min-width: 2.2em;
-    padding: 3px 5px;
+    padding: 2px 4px;
     border-radius: var(--r-marke);
     background: var(--segment);
     color: var(--tinte-2);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     text-align: center;
   }
   .facade-switch.on .state {
@@ -755,10 +755,10 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform 0.1s linear;
+    transition: transform var(--p-dauer-druck) linear;
   }
   .north {
-    font: 500 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   .needle {
@@ -791,7 +791,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .map-popover {
-      animation: auf 240ms var(--kurve);
+      animation: auf var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @keyframes auf {
@@ -801,8 +801,8 @@
     }
   }
   h6 {
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
     color: var(--tinte);
   }
@@ -824,7 +824,7 @@
     border-radius: var(--r-knopf-s);
     color: var(--tinte);
     text-align: left;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .option:hover {
     background-color: var(--hover);
@@ -854,12 +854,12 @@
     min-width: 0;
   }
   .opt-label {
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
   }
   .description {
     overflow: hidden;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     white-space: nowrap;
     text-overflow: ellipsis;
@@ -874,7 +874,7 @@
     border-top: 1px solid var(--linie-2);
     overflow-y: auto;
     list-style: none;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .legend li {
@@ -913,8 +913,8 @@
     color: var(--ui-text-3);
   }
   .note {
-    font-size: 12px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     margin-top: -0.35rem;
   }

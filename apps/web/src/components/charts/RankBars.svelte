@@ -70,7 +70,7 @@
     text-align: left;
     color: inherit;
     font: inherit;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   button.row {
     cursor: pointer;
@@ -117,14 +117,14 @@
     min-width: 2px;
     border-radius: 0 var(--r-balken) var(--r-balken) 0;
     background: var(--v-300);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
   @media (prefers-reduced-motion: no-preference) {
     .bar {
       transform-origin: 0 50%;
-      animation: rank-grow 700ms var(--kurve) both;
+      animation: rank-grow 700ms var(--p-kurve-aus) both;
       animation-delay: 140ms;
     }
   }
@@ -149,12 +149,12 @@
     text-align: right;
     white-space: nowrap;
     font-family: var(--font-family-num);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
   }
   .note {
     margin-left: 6px;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   /* Präsentationsblätter: feste Druckfarbe Violett, keine Bewegung */

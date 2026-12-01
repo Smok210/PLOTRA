@@ -281,10 +281,10 @@
     border: 0;
     border-bottom: 1px solid var(--linie-2);
     border-radius: 0;
-    padding: 11px 10px;
+    padding: 10px 10px;
     background: none;
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .card:hover:not(:disabled) {
     background: var(--salbei-2);
@@ -319,8 +319,8 @@
     min-width: 0;
   }
   .ti {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
   }
   /* Format-Kürzel wie auf der Website: Salbei, Geist Mono Variable, Radius 4 */
@@ -330,11 +330,11 @@
     border-radius: var(--r-marke);
     background: var(--salbei);
     color: var(--tinte);
-    font: 500 11.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
   }
   .d {
     font-size: var(--fs-ui);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .foot {

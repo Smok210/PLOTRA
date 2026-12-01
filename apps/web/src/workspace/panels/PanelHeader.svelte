@@ -38,7 +38,7 @@
   }
   .title-text {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     letter-spacing: -0.005em;
     white-space: nowrap;

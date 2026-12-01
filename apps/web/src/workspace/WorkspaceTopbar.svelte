@@ -194,10 +194,10 @@
   .doc {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
-    font-size: 12.5px;
-    line-height: 1.2;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-eng);
   }
   .sep {
     font-style: normal;
@@ -214,11 +214,11 @@
     height: 32px;
     padding: 0 8px;
     border-radius: var(--r-knopf);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     min-width: 2.5rem;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .project {
     color: var(--g-text);
@@ -247,7 +247,7 @@
     border: 1px solid var(--fog);
     box-shadow: var(--schatten-feld);
     color: var(--tinte);
-    animation: pm-in 180ms var(--kurve) both;
+    animation: pm-in var(--p-dauer-bedien) var(--p-kurve-aus) both;
   }
   @keyframes pm-in {
     from {
@@ -267,7 +267,7 @@
     width: 100%;
     padding: 8px 10px;
     border-radius: var(--r-knopf);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     text-align: left;
     color: var(--tinte);
     text-decoration: none;
@@ -296,12 +296,12 @@
   }
   .pm-text small {
     color: var(--tinte-2);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
   }
   .pm-head {
     padding: 10px 10px 4px;
     color: var(--tinte-2);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
   }
   .pm-sep {
     height: 1px;
@@ -319,7 +319,7 @@
   }
   .scenario {
     color: var(--g-text);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     max-width: 12rem;
     flex-shrink: 0;
     display: inline-flex;
@@ -343,9 +343,9 @@
     color: var(--g-text);
   }
   .rename {
-    font-size: 12.5px;
-    font-weight: 600;
-    padding: 3px 6px;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
+    padding: 2px 6px;
     border-radius: var(--r-knopf-s);
     border: 1px solid var(--v-300);
     background: var(--white);
@@ -359,17 +359,17 @@
     gap: 4px;
     flex: none;
     margin-left: 6px;
-    padding: 2px 6px 2px 7px;
+    padding: 2px 6px 2px 6px;
     border: 1px solid var(--g-linie-stark);
     border-radius: var(--r-marke);
     color: var(--g-text-2);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
     cursor: pointer;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .mode:hover,
   .mode:focus-within {
@@ -397,12 +397,12 @@
   .nur-ansehen {
     flex: none;
     margin-left: 6px;
-    padding: 2px 7px;
+    padding: 2px 6px;
     border: 1px solid var(--g-linie-stark);
     border-radius: var(--r-marke);
     color: var(--g-text);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   /* Speicherstatus: „alles gespeichert“ zeigt nichts. Speichern/ungespeichert: Wolke gedämpft, Fehler: Rot. */
@@ -416,8 +416,8 @@
     margin-left: 2px;
     color: var(--g-text-2);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .sync.bad {
     color: var(--ui-danger);

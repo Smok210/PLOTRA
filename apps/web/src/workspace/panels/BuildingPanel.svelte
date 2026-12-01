@@ -882,7 +882,7 @@
 
 <style>
   .detail-link {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     text-decoration: underline;
     text-underline-offset: 3px;
@@ -915,7 +915,7 @@
   .side-note {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     margin-top: 4px;
   }
   .pick-head {
@@ -926,19 +926,19 @@
   }
   .pick-val {
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung, damit er als Link lesbar bleibt */
   .text-link {
     align-self: flex-start;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-decoration: underline;
     text-decoration-color: var(--linie-knopf);
     text-underline-offset: 3px;
-    transition: color 160ms var(--kurve), text-decoration-color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), text-decoration-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .text-link:hover:not(:disabled) {
     color: var(--tinte);
@@ -966,7 +966,7 @@
   .building-panel {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .row-field {
     display: flex;
@@ -996,7 +996,7 @@
   }
   .muted {
     color: var(--ui-text-3);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     margin-left: 4px;
   }
   .variants {
@@ -1021,7 +1021,7 @@
     background: transparent;
     text-align: left;
     cursor: pointer;
-    transition: box-shadow 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .variant-card:hover:not(:disabled):not(.checked) .thumb {
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
@@ -1045,7 +1045,7 @@
     border-radius: var(--r-kasten);
     background: var(--frost-10);
     display: block;
-    transition: box-shadow 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
     overflow: hidden;
   }
   .variant-card img.thumb {
@@ -1058,23 +1058,23 @@
     margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .variant-card .mix {
     padding: 0 2px;
     font-size: var(--ui-fs-1);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
     text-wrap: balance;
   }
   .variant-card .area {
     padding: 0 2px 2px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .variant-card .area .wert {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   /* Abschnitt ohne Fläche: nur die Haarlinie über dem Aufklapper trennt */
   .groups {
@@ -1093,10 +1093,10 @@
   .stats > span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .stats b {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .footer {

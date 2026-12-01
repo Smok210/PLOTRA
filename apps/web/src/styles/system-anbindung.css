@@ -1,0 +1,59 @@
+/* Anbindung an das gemeinsame Design-System (packages/marke/system.json → system.css, komponenten.css), seit 02.12.2026.
+   Die bestehenden Rollennamen der App zeigen hierher; neue Regeln schreiben die --p-* Tokens direkt.
+   Lädt nach tokens.css, ui.css und plotra.css (global.css), damit diese Aliase gewinnen. Regeln: packages/marke/DESIGN.md */
+:root,
+[data-theme] {
+  --p-familie-sans: var(--font-family-sans);
+  --p-familie-display: var(--font-family-display, var(--font-family-sans));
+
+  /* Radien: Bedienelemente 3 px, Flächen 6 px (Entscheidung 02.12.2026 für App und Website); Balken und Reiter bleiben eckig */
+  --r-marke: var(--p-radius-bedien);
+  --r-knopf-s: var(--p-radius-bedien);
+  --r-knopf: var(--p-radius-bedien);
+  --r-pill: var(--p-radius-bedien);
+  --r-kasten: var(--p-radius-flaeche);
+  --r-panel: var(--p-radius-flaeche);
+  --r-fenster: var(--p-radius-flaeche);
+  --ui-r-sm: var(--p-radius-bedien);
+  --ui-r: var(--p-radius-bedien);
+  --ui-r-lg: var(--p-radius-flaeche);
+
+  /* Schrift: keine halben Pixel mehr (12,5 und 13,5 → 13) */
+  --fs-wert: var(--p-text-ui);
+  --fs-ui: var(--p-text-ui);
+  --fs-2xs: var(--p-text-mini);
+  --fs-xs: var(--p-text-klein);
+  --fs-sm: var(--p-text-ui);
+  --fs-h6: var(--p-text-meta);
+  --control-font-size: var(--p-text-ui);
+  --ui-fs-1: var(--p-text-klein);
+  --ui-fs-2: var(--p-text-ui);
+  --ui-fs-3: var(--p-text-meta);
+  --ui-fs-4: var(--p-schrift-20);
+  --ui-fs-titel: var(--p-text-ui);
+
+  /* Farben: Rollen der App = Rollen des Systems */
+  --tinte: var(--p-farbe-text);
+  --tinte-2: var(--p-farbe-text-2);
+  --ui-text-3: var(--p-farbe-text-3);
+  --panel: var(--p-farbe-flaeche);
+  --flaeche: var(--p-farbe-grund);
+  --flaeche-plan: var(--p-farbe-grund);
+  --segment: var(--p-farbe-vertieft);
+  --hover: var(--p-farbe-hover);
+  --linie: var(--p-farbe-linie);
+  --linie-2: var(--p-farbe-linie-2);
+  --linie-knopf: var(--p-farbe-linie-stark);
+  --kipp-aus: var(--p-kipp-aus);
+  --aktion: var(--p-farbe-aktion);
+  --aktion-hover: var(--p-farbe-aktion-hover);
+  --aktion-gedrueckt: var(--p-farbe-aktion-hover);
+
+  /* Tiefe und Bewegung */
+  --ui-float-shadow: var(--p-schatten-schwebe);
+  --schatten-feld: var(--p-schatten-overlay);
+  --kurve: var(--p-kurve-aus);
+  --ui-ease: var(--p-kurve-aus);
+  --ui-fast: var(--p-dauer-bedien);
+  --transition-control: var(--p-dauer-bedien) var(--p-kurve-aus);
+}

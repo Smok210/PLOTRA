@@ -30,8 +30,8 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
-    font-size: 12px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     padding: 8px 10px;
     border-radius: var(--r-kasten);
   }

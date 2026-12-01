@@ -134,7 +134,7 @@
   }
   .val,
   input {
-    font: 500 12px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
@@ -159,6 +159,6 @@
   .foot {
     margin-top: 2px;
     color: var(--tinte-2);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
 </style>

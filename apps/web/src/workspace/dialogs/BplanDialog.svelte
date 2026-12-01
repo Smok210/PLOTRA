@@ -629,14 +629,14 @@
   .bp {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
   }
   .lead,
   .note {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .grp {
     display: flex;
@@ -645,8 +645,8 @@
   }
   h4 {
     margin: 0;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     display: flex;
     align-items: center;
@@ -666,10 +666,10 @@
   .ext {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 12.5px;
+    gap: 4px;
+    font-size: var(--p-schrift-12);
     color: var(--v-500);
-    padding-bottom: 9px;
+    padding-bottom: 8px;
   }
   .sr {
     position: absolute;
@@ -712,7 +712,7 @@
   .fname {
     flex: 1;
     min-width: 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -720,7 +720,7 @@
   }
   .fname small {
     display: block;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .fname small a {
@@ -794,7 +794,7 @@
     align-items: center;
     gap: 6px;
     margin: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .sk-key i {
@@ -824,14 +824,14 @@
   .origin {
     display: flex;
     align-items: flex-start;
-    gap: 7px;
+    gap: 6px;
     margin: 0;
     padding: 8px 10px;
     border-radius: var(--r-reiter);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
   }
   .read-note :global(svg),
   .origin :global(svg) {
@@ -851,13 +851,13 @@
   }
   .read-note small.placed {
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .read-note small,
   .origin small {
     display: block;
     margin-top: 2px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .unread {
@@ -867,8 +867,8 @@
     background: var(--ui-warn);
   }
   .para {
-    font-weight: 400;
-    font-size: 12px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .plan-row.narrow.consent {
@@ -876,17 +876,17 @@
   }
   .deadline {
     margin: 0;
-    padding-top: 22px;
+    padding-top: 20px;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .deadline strong {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .deadline.over strong {
@@ -902,14 +902,14 @@
     align-items: center;
     gap: 6px;
     height: 28px;
-    padding: 0 11px;
+    padding: 0 10px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-marke);
     background: var(--white);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte);
     cursor: pointer;
-    transition: background-color 160ms var(--kurve), border-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .chip:hover {
     border-color: var(--tinte-2);
@@ -933,7 +933,7 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 14px;
+    padding: 12px;
     border: 1px solid var(--linie-2);
     border-radius: var(--r-kasten);
   }
@@ -943,7 +943,7 @@
     gap: 10px;
   }
   .sub {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     letter-spacing: 0.02em;
     color: var(--tinte-2);
     margin-top: 6px;
@@ -984,7 +984,7 @@
   }
   .note.manual {
     display: flex;
-    gap: 7px;
+    gap: 6px;
     align-items: flex-start;
     padding: 8px 10px;
     border-radius: var(--r-kasten);

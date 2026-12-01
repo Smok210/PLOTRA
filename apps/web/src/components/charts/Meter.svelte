@@ -107,7 +107,7 @@
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
     font-size: var(--chart-fs-strong, 15px);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
   }
   .val :global(svg) {
@@ -124,7 +124,7 @@
   }
   .why {
     color: var(--ui-warn-text);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .goal {
     margin-left: 6px;

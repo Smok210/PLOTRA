@@ -227,7 +227,7 @@
   .src {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     margin: 0;
   }
   .src a {
@@ -245,7 +245,7 @@
     padding: 1px 6px;
     border: 1px solid var(--linie, currentColor);
     border-radius: var(--r-marke);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     white-space: nowrap;
   }

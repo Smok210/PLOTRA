@@ -177,7 +177,7 @@
 
 <style>
   .verlauf {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .verlauf summary {
@@ -201,31 +201,31 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding: 16px 18px;
+    padding: 16px 16px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
     color: var(--tinte);
     text-decoration: none;
-    transition: border-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .card:hover {
     border-color: var(--tinte-2);
   }
   .card strong {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
   }
   .card span {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
 
   .stand {
     max-width: 1000px;
     margin-top: 16px;
-    padding: 14px 16px;
+    padding: 12px 16px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
@@ -239,14 +239,14 @@
   }
   h2 {
     margin: 0;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .raster {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
-    gap: 18px;
+    gap: 16px;
     margin-top: 6px;
   }
   .feld {
@@ -257,41 +257,41 @@
   }
   h3 {
     margin: 0;
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .wert {
     margin: 0;
-    font-size: 20px;
-    font-weight: 500;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   p {
     margin: 0;
   }
   .muted {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .hinweis {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     padding: 8px 10px;
-    border-radius: 6px;
+    border-radius: var(--p-radius-flaeche);
     background: var(--ui-warn-soft);
     color: var(--tinte);
   }
   .marke {
     align-self: flex-start;
     margin-top: 4px;
-    font-size: 12.5px;
-    padding: 3px 8px;
-    border-radius: 5px;
+    font-size: var(--p-schrift-12);
+    padding: 2px 8px;
+    border-radius: var(--p-radius-bedien);
     background: var(--ui-warn-soft);
     color: var(--tinte);
   }
@@ -309,7 +309,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .liste li {
@@ -331,7 +331,7 @@
   .zahlen b {
     display: inline-block;
     min-width: 2.2em;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
   }
   .zahlen li.schlecht b {
@@ -342,7 +342,7 @@
     align-items: center;
     gap: 4px;
     margin-top: 6px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
 </style>

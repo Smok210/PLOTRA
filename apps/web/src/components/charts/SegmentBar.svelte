@@ -72,7 +72,7 @@
   @media (prefers-reduced-motion: no-preference) {
     .seg {
       transform-origin: 0 50%;
-      animation: seg-grow 700ms var(--kurve) both;
+      animation: seg-grow 700ms var(--p-kurve-aus) both;
       animation-delay: calc(140ms + var(--i) * 70ms);
     }
   }
@@ -87,18 +87,18 @@
   }
   .legend th {
     text-align: left;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
-    padding: 7px 0;
+    padding: 6px 0;
     white-space: nowrap;
     border-bottom: 1px solid var(--linie-2);
   }
   .legend td {
-    padding: 7px 0 7px 10px;
+    padding: 6px 0 6px 10px;
     text-align: right;
     white-space: nowrap;
     font-family: var(--font-family-num);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
     border-bottom: 1px solid var(--linie-2);
   }
@@ -111,7 +111,7 @@
     color: var(--tinte-2);
   }
   .unit {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .sw {
@@ -128,7 +128,7 @@
   .legend.inline tbody {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 22px;
+    gap: 2px 20px;
   }
   .legend.inline tr {
     display: inline-flex;

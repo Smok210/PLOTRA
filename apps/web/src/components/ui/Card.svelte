@@ -28,10 +28,10 @@
     border-radius: var(--r-panel);
     background: var(--white);
     min-width: 0;
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .padded {
-    padding: 18px;
+    padding: 16px;
   }
   .selected {
     border-color: var(--zustand);
@@ -42,11 +42,11 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   h6 {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
     color: var(--tinte);
   }

@@ -391,10 +391,10 @@
   }
   .head h5 {
     margin: 0;
-    font-size: 22px;
-    font-weight: 600;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
-    line-height: 1.2;
+    line-height: var(--p-zeile-eng);
     color: var(--tinte);
   }
   .body {
@@ -426,7 +426,7 @@
     border-radius: var(--r-panel);
     background-color: var(--flaeche-plan);
     cursor: pointer;
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .drop-zone:hover {
     border-color: var(--tinte-2);
@@ -455,13 +455,13 @@
     padding: 24px;
   }
   .drop-zone-content p {
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     margin: 0;
     color: var(--tinte);
   }
   .browse-link {
     color: var(--v-500);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .drop-zone:hover .browse-link {
     text-decoration: underline;
@@ -493,21 +493,21 @@
     position: absolute;
     right: 8px;
     bottom: 8px;
-    padding: 4px 9px;
+    padding: 4px 8px;
     border: none;
     border-radius: var(--r-knopf-s);
     background-color: var(--white);
     box-shadow: var(--ui-float-shadow);
     color: var(--tinte);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     cursor: pointer;
   }
   .page-badge:hover {
     background-color: var(--hover);
   }
   .drawing-info {
-    padding: 14px;
+    padding: 12px;
     border-bottom: 1px solid var(--linie);
     background-color: var(--flaeche-plan);
     font-size: var(--fs-ui);
@@ -527,7 +527,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    padding: 12px 14px;
+    padding: 12px 12px;
     background-color: var(--white);
   }
   .file-icon {
@@ -544,7 +544,7 @@
   .file-name {
     font-size: var(--fs-ui);
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -563,7 +563,7 @@
     align-items: center;
     justify-content: center;
     flex-shrink: 0;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .remove-file:hover {
     color: var(--tinte);
@@ -619,7 +619,7 @@
   .selector-label {
     margin: 0 0 8px 4px;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .image-grid {
@@ -652,7 +652,7 @@
     border-radius: var(--r-kasten);
     background-color: var(--white);
     overflow: hidden;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .thumbnail img {
     width: 100%;
@@ -661,7 +661,7 @@
     display: block;
   }
   .page-number {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .image-item:hover .thumbnail {

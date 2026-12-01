@@ -56,6 +56,6 @@
     font-size: var(--fs-xs);
     color: var(--tinte-2);
     margin: 0;
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
 </style>

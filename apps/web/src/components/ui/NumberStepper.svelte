@@ -82,7 +82,7 @@
     border-radius: var(--r-knopf);
     background: var(--white);
     height: 40px;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .stepper:hover:not(.disabled) {
     border-color: var(--linie-knopf);
@@ -101,7 +101,7 @@
     justify-content: center;
     border-radius: var(--r-reiter);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .step-btn:hover:not(:disabled) {
     background: var(--hover);
@@ -118,7 +118,7 @@
     width: 56px;
     border: none;
     text-align: center;
-    font: 500 12.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
     background: transparent;
@@ -128,7 +128,7 @@
   }
   .sm {
     height: 32px;
-    padding: 0 3px;
+    padding: 0 2px;
     border-radius: var(--r-knopf-s);
   }
   .sm .step-btn {
@@ -137,7 +137,7 @@
   }
   .sm .step-value {
     width: 40px;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .disabled {
     background: var(--segment);

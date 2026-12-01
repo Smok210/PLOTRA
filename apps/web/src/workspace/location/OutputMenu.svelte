@@ -189,7 +189,7 @@
     color: var(--tinte);
     outline: none;
     transform-origin: top right;
-    animation: menu-in 200ms var(--kurve);
+    animation: menu-in var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @keyframes menu-in {
     from {
@@ -203,13 +203,13 @@
     align-items: start;
     gap: 10px;
     min-height: 32px;
-    padding: 7px 8px;
+    padding: 6px 8px;
     border-radius: var(--r-knopf-s);
     text-align: left;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .item :global(svg) {
     color: var(--tinte-2);
@@ -233,11 +233,11 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .lbl small {
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
   }
   .note {
@@ -246,14 +246,14 @@
     align-items: center;
     gap: 2px 6px;
     margin: 0;
-    padding: 2px 8px 6px 34px;
+    padding: 2px 8px 6px 32px;
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-2);
   }
   .link {
     font: inherit;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     border-radius: var(--r-marke);
   }
@@ -270,7 +270,7 @@
     padding: 8px 8px 2px;
     border-top: 1px solid var(--linie-2);
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-3);
   }
   @media (prefers-reduced-motion: reduce) {

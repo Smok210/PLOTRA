@@ -2154,7 +2154,7 @@
     accent-color: var(--v-500);
   }
   .eye-val {
-    font: 500 11.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   .nav-help kbd {
@@ -2167,14 +2167,14 @@
     border: 1px solid var(--grey-300);
     border-bottom-width: 2px;
     border-radius: var(--r-marke);
-    padding: 0 3px;
+    padding: 0 2px;
     margin-right: 1px;
   }
   .nav-close {
     position: absolute;
     right: 0.35rem;
     top: 0.15rem;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--grey-500);
   }
   .walk-hint {
@@ -2220,7 +2220,7 @@
     z-index: 5;
     display: flex;
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);

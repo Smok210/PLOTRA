@@ -286,7 +286,7 @@
     align-items: center;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   .spacer {
     flex: 1;
@@ -296,41 +296,41 @@
     margin: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 18px 14px;
+    gap: 16px 12px;
   }
   .kz {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
   .kz .wert {
     order: -1;
     margin: 0;
     font-family: var(--font-family-sans);
-    font-size: 26px;
-    font-weight: 500;
-    line-height: 1.05;
+    font-size: var(--p-schrift-24);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
     white-space: nowrap;
   }
   .kz dt {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--ink-60);
   }
   .kz-sub {
     margin: 0;
-    font: 10px/1.35 var(--font-family-mono);
+    font: 10px/var(--p-zeile-klein) var(--font-family-mono);
     color: var(--ink-60);
   }
   .block {
     display: flex;
     flex-direction: column;
     gap: 10px;
-    margin: 18px -18px 0;
-    padding: 18px 18px 0;
+    margin: 16px -16px 0;
+    padding: 16px 16px 0;
     border-top: 1px solid var(--fog);
   }
   h4 {
@@ -338,8 +338,8 @@
     align-items: center;
     gap: 8px;
     margin: 0 0 2px;
-    font-size: 11px;
-    font-weight: 400;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-normal);
     letter-spacing: 0;
     color: var(--ink-60);
   }
@@ -349,7 +349,7 @@
     align-items: center;
     gap: 4px;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
@@ -359,8 +359,8 @@
     color: var(--tinte);
   }
   .num-aside .u {
-    font-weight: 400;
-    font-size: 11.5px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .aside.warn {
@@ -379,13 +379,13 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .key span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .k-n {
     margin-left: auto;
@@ -417,22 +417,22 @@
     margin: 0;
     color: var(--tinte);
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
   }
   .note,
   .empty .note {
     margin: 0;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     letter-spacing: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .note.warn {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     color: var(--ui-warn-text);
   }
 
@@ -442,18 +442,18 @@
     display: flex;
     flex-wrap: wrap;
     gap: 6px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   .tab {
     height: 26px;
-    padding: 0 9px;
+    padding: 0 8px;
     border-radius: var(--r-knopf-s);
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
     background: var(--white);
     font-size: var(--ui-fs-1);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
-    transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .tab:hover {
     color: var(--tinte);
@@ -472,8 +472,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .mix:first-child {
@@ -489,7 +489,7 @@
     font-size: var(--ui-fs-1);
   }
   .score .value {
-    font: 500 20px/1.15 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-eng) var(--font-family-mono);
     letter-spacing: -0.03em;
     color: var(--tinte);
     font-variant-numeric: tabular-nums;
@@ -520,13 +520,13 @@
   th {
     text-align: left;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
     padding: 0 0 6px;
     border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 7px 0;
+    padding: 6px 0;
     color: var(--tinte);
     border-bottom: 1px solid var(--linie-2);
   }
@@ -543,8 +543,8 @@
     color: var(--ui-warn-text);
   }
   .count {
-    font-weight: 400;
-    font-size: 11.5px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .bars {
@@ -575,7 +575,7 @@
     background: var(--white);
     color: inherit;
     font: inherit;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .target-input:hover:not(:disabled) {
     border-color: var(--linie-knopf);
@@ -592,9 +592,9 @@
     color: var(--ui-warn-text);
   }
   .approx {
-    margin: 14px 0 0;
+    margin: 12px 0 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
 </style>

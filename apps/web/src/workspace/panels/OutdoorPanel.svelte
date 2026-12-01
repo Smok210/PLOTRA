@@ -67,7 +67,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding-top: 14px;
+    padding-top: 12px;
     margin-top: 4px;
     border-top: 1px solid var(--linie);
   }
@@ -79,8 +79,8 @@
   }
   h4 {
     margin: 0;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
   }
   .muted {
     color: var(--tinte-2);
@@ -96,6 +96,6 @@
   }
   .kv strong {
     font-family: var(--font-mono, 'Geist Mono Variable', monospace);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
 </style>

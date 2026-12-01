@@ -122,27 +122,27 @@
   .field {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex: none;
   }
   /* Wert und Einheit in Geist Mono Variable */
   .unit {
     min-width: 1.4em;
-    font: 400 11.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte-2);
   }
   .num {
     width: 3.6rem;
     height: 28px;
     text-align: right;
-    font: 500 12.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    padding: 0 7px;
+    padding: 0 6px;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--tinte);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .num:hover {
     border-color: var(--linie-knopf);
@@ -175,7 +175,7 @@
     box-sizing: border-box;
     width: 14px;
     height: 14px;
-    margin-top: -5px;
+    margin-top: -4px;
     border-radius: 50%;
     background: var(--white);
     border: 1px solid var(--v-500);

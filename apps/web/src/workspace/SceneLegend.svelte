@@ -118,9 +118,9 @@
     border-radius: var(--r-pill);
     color: var(--tinte-2);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .toggle:hover {
     color: var(--tinte);
@@ -143,11 +143,11 @@
     max-height: min(50vh, 440px);
     display: flex;
     flex-direction: column;
-    padding: 12px 14px;
+    padding: 12px 12px;
   }
   @media (prefers-reduced-motion: no-preference) {
     .card {
-      animation: auf 240ms var(--kurve);
+      animation: auf var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @keyframes auf {
@@ -163,7 +163,7 @@
     margin-bottom: 8px;
   }
   header :global(.hk-group-title) {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .close {
     display: grid;
@@ -172,7 +172,7 @@
     height: 24px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .close:hover {
     background: var(--hover);

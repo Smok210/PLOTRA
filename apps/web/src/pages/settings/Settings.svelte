@@ -113,7 +113,7 @@
     flex-shrink: 0;
     background: var(--white);
     border-right: 1px solid var(--linie);
-    padding: 28px 16px;
+    padding: 24px 16px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -124,8 +124,8 @@
     align-items: center;
     align-self: flex-start;
     padding: 2px 10px;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
     color: var(--v-500);
     text-decoration: none;
@@ -140,26 +140,26 @@
     flex-direction: column;
     gap: 2px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     margin-bottom: 12px;
     min-width: 0;
   }
   .me strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .me span {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
   /* Gruppentitel in normaler Schreibung (DESIGN.md: keine Versalien-Zeilen) */
   .nav-category {
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
-    margin: 18px 10px 4px;
+    margin: 16px 10px 4px;
   }
   .navItem {
     display: flex;
@@ -168,11 +168,11 @@
     min-height: 34px;
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
-    font-size: 14px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-decoration: none;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .navItem :global(.nav-icon) {
     color: var(--ui-text-3);
@@ -185,7 +185,7 @@
   .navItem.active {
     background: var(--v-50);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     box-shadow: inset 2px 0 0 var(--zustand);
   }
   .navItem.active :global(.nav-icon) {
@@ -218,7 +218,7 @@
       bottom: 0;
       z-index: var(--z-modal);
       transform: translateX(-100%);
-      transition: transform 240ms var(--kurve);
+      transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
       width: min(18rem, 85vw);
       overflow-y: auto;
     }

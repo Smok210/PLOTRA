@@ -2688,9 +2688,9 @@
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
-    transition: border-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .back:hover {
     border-color: var(--tinte);
@@ -2762,7 +2762,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .sheet {
-      animation: sheet-in 240ms var(--kurve) both;
+      animation: sheet-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen (Workspace .panel-reopen, 36 px) –
@@ -2792,14 +2792,14 @@
   }
   .title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     white-space: nowrap;
   }
   /* Geschoss in Geist 500 gedämpft wie im Geschoss-Segment des Panels (Mono setzt „1. OG“ zu breit) */
   .floor {
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
@@ -2825,14 +2825,14 @@
   .lg {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     white-space: nowrap;
   }
   .canvas {
     flex: 1;
     min-height: 0;
     position: relative;
-    padding: 18px;
+    padding: 16px;
     background: var(--flaeche-plan);
     cursor: grab;
     touch-action: none;
@@ -2852,7 +2852,7 @@
     display: grid;
     justify-items: center;
     color: var(--tinte-2);
-    font: 500 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     pointer-events: none;
   }
   /* Zoom als Schwebeleiste (Radius 10, Haarlinie + Schwebeschatten), Prozent als Wert */
@@ -2875,11 +2875,11 @@
     border: 0;
     background: none;
     border-radius: var(--r-knopf-s);
-    font: 500 12px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
     cursor: pointer;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .pct:hover {
     background: var(--hover);
@@ -2921,7 +2921,7 @@
     border: 0;
     background: none;
     font: inherit;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     cursor: pointer;
     text-underline-offset: 3px;
@@ -2936,7 +2936,7 @@
   }
   .note {
     font-size: var(--fs-wert);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     padding: 10px 16px;
     border-top: 1px solid var(--linie);
@@ -2975,12 +2975,12 @@
     position: absolute;
     z-index: 30;
     max-width: 280px;
-    padding: 6px 9px;
+    padding: 6px 8px;
     border-radius: var(--r-knopf-s);
     background: var(--ui-tooltip-bg, var(--graphite-100));
     color: var(--ui-tooltip-text, var(--white));
-    font-size: 12px;
-    line-height: 1.35;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     pointer-events: none;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
   }
@@ -3101,7 +3101,7 @@
     border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   .edit-bar .core-mode {
@@ -3143,9 +3143,9 @@
     background: var(--aktion);
     color: var(--auf-aktion);
     font: inherit;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     cursor: pointer;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .edit-bar .done:hover {
     background: var(--aktion-hover);

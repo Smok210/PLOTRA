@@ -46,11 +46,11 @@
     color: var(--tinte-2);
     padding: 4px 6px;
     border-radius: var(--r-knopf-s);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     white-space: nowrap;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .credits:hover {
     background: var(--hover);
@@ -58,7 +58,7 @@
   }
   .n {
     font-family: var(--font-family-mono);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
   }
@@ -73,7 +73,7 @@
     background: none;
   }
   .amount {
-    line-height: 1.2;
+    line-height: var(--p-zeile-eng);
   }
   .low .amount,
   .low .n {
@@ -113,7 +113,7 @@
     display: block;
     height: 100%;
     background: var(--v-500);
-    transition: width 200ms var(--kurve);
+    transition: width var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   /* knapp: Warnung in Sunrise (Nutzer 01.12.: Warnungen bleiben orange) */
   .low .fill {

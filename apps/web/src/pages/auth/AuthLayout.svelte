@@ -109,7 +109,7 @@
     height: 4px;
     border-radius: var(--r-balken);
     background: var(--segment);
-    transition: background-color 240ms var(--kurve);
+    transition: background-color var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   .stufe.voll {
     background: var(--zustand); /* Fortschritt: Petrol (Zustand) */
@@ -126,12 +126,12 @@
   }
   .steps + .inner {
     justify-content: flex-start;
-    padding-top: 28px;
+    padding-top: 24px;
   }
   h2 {
-    font-size: 28px;
-    font-weight: 500;
-    line-height: 1.1;
+    font-size: var(--p-schrift-28);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     text-wrap: balance;
@@ -139,9 +139,9 @@
   .sub {
     color: var(--tinte-2);
     margin-top: 10px;
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     white-space: pre-line;
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
   .body {
     margin-top: 32px;
@@ -159,7 +159,7 @@
   .body :global(a),
   .body :global(button.link) {
     color: var(--ink);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     text-decoration: none;
     text-underline-offset: 3px;
   }
@@ -176,14 +176,14 @@
     margin: 0 auto;
     gap: 4px 20px;
     flex-wrap: wrap;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .legal a {
     color: var(--tinte-2);
     text-decoration: none;
     text-underline-offset: 3px;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .legal a:hover {
     color: var(--tinte);
@@ -208,7 +208,7 @@
     flex-direction: column;
     justify-content: flex-end;
     gap: 24px;
-    padding: 56px;
+    padding: 48px;
     overflow: hidden;
   }
   /* Körnung wie Karton: feines Rauschen über Fläche und Glühen */
@@ -237,7 +237,7 @@
     left: calc(56px - var(--w) * 0.149);
     width: var(--w);
     height: auto;
-    animation: konstruktion-in 700ms var(--kurve) both;
+    animation: konstruktion-in 700ms var(--p-kurve-aus) both;
   }
   .konstruktion .zeichen {
     fill: var(--buehne-zeichen);
@@ -269,9 +269,9 @@
     color: var(--buehne-schrift);
     position: relative;
     z-index: 2;
-    font-size: 44px;
-    line-height: 1.02;
-    font-weight: 500;
+    font-size: var(--p-schrift-40);
+    line-height: var(--p-zeile-titel);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.04em;
     text-wrap: balance;
   }

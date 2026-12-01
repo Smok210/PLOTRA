@@ -113,8 +113,8 @@
   }
   .seg-pct {
     color: var(--graphite-100);
-    font-size: 11px;
-    font-weight: 500;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   .swatch {
@@ -143,12 +143,12 @@
   .name {
     display: flex;
     flex-direction: column;
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
     min-width: 0;
   }
   .n {
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .bar {
     position: relative;
@@ -179,7 +179,7 @@
     appearance: none;
     width: 3px;
     height: 18px;
-    margin-top: -3px;
+    margin-top: -2px;
     border-radius: var(--r-balken);
     background: var(--tinte);
   }
@@ -210,7 +210,7 @@
   .pct {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
   }
   .pct input {
     width: 100%;
@@ -224,7 +224,7 @@
     background: var(--white);
     color: inherit;
     font-size: var(--fs-wert);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .pct input:hover {
     border-color: var(--linie-knopf);
@@ -240,7 +240,7 @@
     align-items: center;
     gap: 8px;
     min-height: 24px;
-    padding-top: 7px;
+    padding-top: 6px;
     border-top: 1px solid var(--linie-2);
     color: var(--tinte-2);
   }
@@ -274,7 +274,7 @@
     padding: 4px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .reset:hover {
     background: var(--hover);

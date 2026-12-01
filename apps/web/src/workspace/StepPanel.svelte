@@ -187,7 +187,7 @@
 <style>
   @media (prefers-reduced-motion: no-preference) {
     .step-in {
-      animation: step-in 260ms var(--kurve) both;
+      animation: step-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   @keyframes step-in {
@@ -216,7 +216,7 @@
     display: flex;
     align-items: center;
     gap: 2px;
-    padding: 10px 10px 10px 14px;
+    padding: 10px 10px 10px 12px;
     border-bottom: 1px solid var(--fog);
     min-height: 50px;
     flex: none;
@@ -227,29 +227,29 @@
   .title {
     margin: 0;
     color: var(--ink);
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
   }
   /* Grundstückszeile: Symbol, Name 12/500, Fläche und Ort leise */
   .parcel {
     display: flex;
     gap: 10px;
-    padding: 16px 18px;
+    padding: 16px 16px;
     border-bottom: 1px solid var(--fog);
     flex: none;
     color: var(--ink);
   }
   .parcel > :global(svg) { flex: none; margin-top: 1px; }
-  .parcel > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .parcel strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .parcel > div > span { font-size: 11px; color: var(--ink-60); }
+  .parcel > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .parcel strong { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .parcel > div > span { font-size: var(--p-schrift-11); color: var(--ink-60); }
   .parcel .wert { font-family: var(--font-family-mono); font-size: 10.5px; }
   /* Unterreiter als Textreiter mit Unterstrich (Mockup: „Karte | Bewertung“) */
   .subs {
     display: flex;
-    gap: 18px;
-    padding: 0 18px;
+    gap: 16px;
+    padding: 0 16px;
     border-bottom: 1px solid var(--fog);
     min-width: 0;
     flex: none;
@@ -266,10 +266,10 @@
     align-items: center;
     height: 40px;
     color: var(--ink-60);
-    font-size: 12px;
-    font-weight: 400;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-normal);
     white-space: nowrap;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .sub::after {
     content: '';
@@ -280,14 +280,14 @@
     height: 2px;
     background: var(--zustand); /* gewählter Reiter: Petrol (Zustand) */
     transform: scaleX(0);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .sub:hover {
     color: var(--ink);
   }
   .sub.on {
     color: var(--ink);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .sub.on::after {
     transform: scaleX(1);
@@ -302,7 +302,7 @@
     align-items: center;
     gap: 10px;
     margin: 0;
-    padding: 14px 18px;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
     flex: none;
@@ -311,7 +311,7 @@
     content: '';
     flex: none;
     align-self: flex-start;
-    margin-top: 3px;
+    margin-top: 2px;
     width: 12px;
     height: 12px;
     box-sizing: border-box;
@@ -335,11 +335,11 @@
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .check-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .check-state {
@@ -349,17 +349,17 @@
   .check-state :global(.street-note) {
     display: block;
     color: var(--graphite-100);
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
   }
   .check-state :global(.rule) {
     display: block;
     color: var(--tinte-2);
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
   }
   .check-state :global(.rule .wert) {
-    font: 400 11.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .foot {
@@ -367,7 +367,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 14px 15px;
+    padding: 12px 16px;
     border-top: 1px solid var(--fog);
     background: var(--white);
     flex: none;
@@ -381,7 +381,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 18px 18px 28px;
+    padding: 16px 16px 24px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {
@@ -398,10 +398,10 @@
      ersten Bausteine des Panels versetzt 6 px auf. Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
   @media (prefers-reduced-motion: no-preference) {
     .step-panel {
-      animation: panel-in 240ms var(--kurve) backwards;
+      animation: panel-in var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
     .body > :global(*) {
-      animation: panel-rise 420ms var(--kurve) backwards;
+      animation: panel-rise var(--p-dauer-flaeche) var(--p-kurve-aus) backwards;
     }
     .body > :global(:nth-child(2)) {
       animation-delay: 50ms;

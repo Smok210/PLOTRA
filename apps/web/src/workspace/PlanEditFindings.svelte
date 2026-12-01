@@ -109,7 +109,7 @@
     color: var(--ui-text);
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .sum {
     margin-left: auto;
@@ -147,7 +147,7 @@
   .g-title {
     display: block;
     padding: 2px 4px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
   }
   .g-title.err {

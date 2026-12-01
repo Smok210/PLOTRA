@@ -136,7 +136,7 @@
     display: flex;
     align-items: center;
     gap: 1px;
-    padding: 3px;
+    padding: 2px;
     border-radius: var(--r-knopf);
   }
   .sep {
@@ -147,7 +147,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .sub {
-      animation: sub-in 240ms var(--kurve);
+      animation: sub-in var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @keyframes sub-in {

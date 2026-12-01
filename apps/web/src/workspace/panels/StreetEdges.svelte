@@ -107,7 +107,7 @@
   .lead {
     margin: 0;
     font-size: var(--ui-fs-1);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
   .row {
@@ -141,14 +141,14 @@
     display: flex;
     flex-direction: column;
     min-width: 0;
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
   }
   .name {
     font-size: var(--ui-fs-1);
     color: var(--ui-text);
   }
   .len {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -160,7 +160,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-2);
   }
   .fld {
@@ -176,7 +176,7 @@
   }
   .hint {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-2);
   }
 </style>

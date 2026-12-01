@@ -158,19 +158,19 @@
   }
   .count {
     margin-left: auto;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .err {
     margin: 0;
     color: var(--fehler);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .wrap {
     overflow-x: auto;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    transition: opacity 160ms var(--kurve);
+    transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .wrap.busy {
     opacity: 0.6;
@@ -178,12 +178,12 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    font-size: 12.5px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     padding: 8px 12px;
     border-bottom: 1px solid var(--linie);
@@ -204,11 +204,11 @@
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .sub {
     display: block;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   tr.click {
@@ -238,10 +238,10 @@
   }
   .tag {
     display: inline-block;
-    padding: 1px 7px;
-    border-radius: var(--r-balken, 4px);
-    font-size: 12px;
-    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: var(--r-balken, var(--p-radius-bedien));
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     background: var(--frost-50);
     color: var(--tinte);
   }
@@ -268,7 +268,7 @@
     align-items: center;
     justify-content: flex-end;
     gap: 8px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
 </style>

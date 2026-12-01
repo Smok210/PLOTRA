@@ -22,7 +22,7 @@
   .requirementsList {
     list-style: none;
     padding: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     display: flex;
     flex-direction: column;

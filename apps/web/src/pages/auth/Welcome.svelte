@@ -93,7 +93,7 @@
     align-items: center;
     gap: 12px;
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     margin: 6px 0;
   }
   .divider::before,
@@ -104,12 +104,12 @@
     background: var(--linie-2);
   }
   .last {
-    font-size: 12px;
-    font-weight: 400;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
     margin-left: 6px;
   }
   .forgot {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
 </style>

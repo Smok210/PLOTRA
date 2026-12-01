@@ -1,6 +1,6 @@
 /*
- * Bausteine der Website in der Optik der App (Stile: app/stil/ui.css). Alle Maße in em, damit dieselben Teile
- * auf der Seite und in den skalierten Szenen passen. Reine Darstellung: nichts hier lässt sich bedienen,
+ * Bausteine der Website in der Optik der App (Stile: packages/marke/komponenten.css, Kopie app/stil/komponenten.css). Alle Maße als Vielfache von --p-px, damit dieselben
+ * Teile auf der Seite (1 px) und in den skalierten Szenen (1/13 der Schrift) passen. Reine Darstellung: nichts hier lässt sich bedienen,
  * die Bausteine zeigen den Zustand, den eine Szene gerade vorführt.
  */
 import type { CSSProperties, ReactNode } from 'react';
@@ -130,6 +130,7 @@ export function Marken({ namen, folge, className }: { namen: ReactNode[]; folge?
   );
 }
 
-export function Knopf({ children }: { children: ReactNode }) {
-  return <span className="ui-knopf">{children}</span>;
+/* Knopf: haupt = Graphit (genau einer je Ansicht), sonst Zweitknopf; voll = ganze Breite */
+export function Knopf({ children, haupt, voll }: { children: ReactNode; haupt?: boolean; voll?: boolean }) {
+  return <span className={kl('ui-knopf', haupt && 'ui-knopf--haupt', voll && 'ui-knopf--voll')}>{children}</span>;
 }

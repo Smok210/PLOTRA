@@ -76,17 +76,17 @@
     width: calc(100% + 8px);
     display: grid;
     grid-template-columns: 22px minmax(0, 1fr) auto;
-    column-gap: 9px;
+    column-gap: 8px;
     row-gap: 4px;
     align-items: center;
-    padding: 7px 4px;
+    padding: 6px 4px;
     margin: 0 -4px;
     box-sizing: border-box;
     text-align: left;
     font-size: var(--fs-ui);
     color: var(--tinte);
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .detour .row {
     grid-template-columns: 22px minmax(0, 1fr) auto auto;
@@ -125,10 +125,10 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   .nm small {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
     white-space: nowrap;
     overflow: hidden;
@@ -136,7 +136,7 @@
   }
   .v,
   .dt {
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
     white-space: nowrap;
     color: var(--tinte);
@@ -150,8 +150,8 @@
   .v small,
   .dt small {
     display: block;
-    font-size: 11px;
-    font-weight: 400;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
   }
   .dt small {

@@ -24,8 +24,8 @@
 
 <style>
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 2rem;
@@ -48,7 +48,7 @@
     color: var(--tinte);
     text-decoration: none;
     font-size: var(--fs-sm);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .link :global(svg) {
     color: var(--ui-text-3);
@@ -60,7 +60,7 @@
     gap: 0.15rem;
   }
   strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .desc {
     font-size: var(--fs-xs);

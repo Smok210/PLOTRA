@@ -22,7 +22,7 @@
     justify-content: center;
     background: var(--salbei);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: calc(var(--sz) * 0.42);
     flex-shrink: 0;
   }

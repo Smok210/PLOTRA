@@ -75,7 +75,7 @@
     box-sizing: border-box;
     height: 40px;
     padding: 0 32px 0 12px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     background-color: var(--white);
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234e6460' stroke-width='1.5' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='m6 9 6 6 6-6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
@@ -87,10 +87,10 @@
     width: 100%;
     text-overflow: ellipsis;
     transition:
-      border-color 160ms var(--kurve),
-      background-color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve),
-      color 160ms var(--kurve);
+      border-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .trigger:hover {
     border-color: var(--linie-knopf);
@@ -109,13 +109,13 @@
   }
   .quiet {
     height: 32px;
-    font-size: 12.5px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     background-color: transparent;
     border-color: transparent;
     border-radius: var(--r-knopf-s);
-    padding: 0 26px 0 8px;
+    padding: 0 24px 0 8px;
     background-position: right 8px center;
   }
   .quiet:hover {
@@ -134,7 +134,7 @@
   }
   .small {
     height: 32px;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     border-radius: var(--r-knopf-s);
   }
   .large {

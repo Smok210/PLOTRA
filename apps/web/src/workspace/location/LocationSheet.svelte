@@ -229,7 +229,7 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .loc-sheet {
-      animation: loc-in 240ms var(--kurve) both;
+      animation: loc-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   @keyframes loc-in {
@@ -243,7 +243,7 @@
     align-items: center;
     gap: 8px;
     min-height: 64px;
-    padding: 10px 10px 10px 18px;
+    padding: 10px 10px 10px 16px;
     border-bottom: 1px solid var(--fog);
     background: var(--white);
     color: var(--tinte-2);
@@ -252,8 +252,8 @@
   }
   .titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .title {
-    font-size: 15px;
-    font-weight: 500;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ink);
   }
   .caption {
@@ -274,7 +274,7 @@
   }
   .state.warn {
     color: var(--ui-danger);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .state-actions {
     display: flex;
@@ -299,7 +299,7 @@
     background: var(--frost-50);
     color: var(--tinte);
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     flex: none;
   }
   .notice > :global(svg) {
@@ -311,7 +311,7 @@
     min-width: 0;
   }
   .notice-text strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     margin-right: 4px;
   }
   .content {
@@ -356,14 +356,14 @@
     text-align: center;
     color: var(--tinte-2);
     font-size: var(--fs-ui);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
   .state-box > span {
     max-width: 44ch;
   }
   .state-box strong {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--ui-fs-3);
   }
   .state-actions :global(.btn) {
@@ -401,13 +401,13 @@
       transform: translateY(calc(100% + var(--loc-safe-bottom-left) + 12px));
       visibility: hidden;
       transition:
-        transform 240ms var(--kurve),
+        transform var(--p-dauer-wechsel) var(--p-kurve-aus),
         visibility 0s linear 240ms;
     }
     .details-open .side {
       transform: none;
       visibility: visible;
-      transition: transform 240ms var(--kurve);
+      transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @media (prefers-reduced-motion: reduce) {

@@ -76,14 +76,14 @@
     padding: 4px;
     border-radius: var(--r-knopf-s);
     display: flex;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .password-toggle:hover {
     background: var(--hover);
     color: var(--tinte);
   }
   .hint {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     margin-top: 0.25rem;
   }

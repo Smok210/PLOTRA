@@ -180,7 +180,7 @@
     min-width: 0;
   }
   .who strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .who .muted {
     font-size: var(--fs-wert);
@@ -200,12 +200,12 @@
   .createLinkContainer > .muted {
     margin: 0;
     font-size: var(--fs-ui);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   h6 {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
     color: var(--tinte);
     margin: 0;
@@ -220,7 +220,7 @@
   }
   .manageHint a {
     color: var(--v-500);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     text-decoration: none;
   }
   .manageHint a:hover {

@@ -67,7 +67,7 @@
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
-    padding: 10px 14px;
+    padding: 10px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     width: max-content;
@@ -84,7 +84,7 @@
     gap: 8px;
   }
   .chip b {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .swatch {
     width: 14px;
@@ -103,9 +103,9 @@
     color: var(--auf-aktion);
     border-radius: var(--r-knopf-s);
     padding: 0 12px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-wert);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .primary:hover {
     background: var(--aktion-hover);
@@ -126,7 +126,7 @@
     width: 32px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .icon:hover {
     background: var(--hover);
@@ -165,7 +165,7 @@
   }
   .link {
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     border-radius: var(--r-marke);
   }

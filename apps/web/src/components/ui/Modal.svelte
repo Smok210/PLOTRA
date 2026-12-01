@@ -177,12 +177,12 @@
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
   .head h5 {
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1.2;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     letter-spacing: -0.02em;
     color: var(--tinte);
     text-wrap: balance;
@@ -191,8 +191,8 @@
     margin: -6px -10px 0 0;
   }
   .desc {
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
     max-width: 34em;
     color: var(--tinte-2);
     margin-top: 6px;
@@ -215,10 +215,10 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .backdrop {
-      animation: fade 200ms var(--kurve);
+      animation: fade var(--p-dauer-bedien) var(--p-kurve-aus);
     }
     .content {
-      animation: pop 240ms var(--kurve);
+      animation: pop var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @keyframes fade {

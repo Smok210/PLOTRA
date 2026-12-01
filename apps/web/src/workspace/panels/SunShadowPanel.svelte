@@ -207,7 +207,7 @@
      violettem Ring), Zeiten/Achsen in Geist Mono Variable. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
   .desc {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     margin: 8px 0 0;
   }
@@ -215,14 +215,14 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin: 14px 0;
-    padding-top: 14px;
+    margin: 12px 0;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .lbl {
     font-size: var(--fs-wert);
     color: var(--tinte-2);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
   }
   .lbl.wert {
@@ -238,13 +238,13 @@
   }
   .pill {
     font-size: var(--ui-fs-1);
-    font-weight: 500;
-    padding: 5px 4px;
+    font-weight: var(--p-gewicht-betont);
+    padding: 4px 4px;
     border-radius: var(--r-knopf);
     color: var(--tinte-2);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .pill:hover {
     color: var(--tinte);
@@ -252,7 +252,7 @@
   .pill.active {
     background: var(--white);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     box-shadow: 0 0 0 1px var(--zustand);
   }
   .pill:focus-visible {
@@ -266,8 +266,8 @@
     color: var(--tinte-2);
   }
   .small.wert {
-    font-weight: 400;
-    font-size: 11px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-11);
   }
   /* Datenskala (Sonnenstunden/VSC) */
   .gradient {
@@ -321,7 +321,7 @@
     gap: 8px;
   }
   .pct {
-    font: 400 10.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) 10.5px var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }

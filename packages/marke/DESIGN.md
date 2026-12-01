@@ -1,6 +1,6 @@
-# Marke – gemeinsame Palette für App und Website
+# Marke und Design-System – gemeinsam für App und Website
 
-Stand 2026-11-29. Diese Seite gilt für App (`apps/web`) und Website (`apps/website`). Sie legt fest, welche Farben es gibt. Wie jede Oberfläche sie einsetzt, steht in ihrer eigenen DESIGN.md.
+Stand 2026-12-02. Diese Seite gilt für App (`apps/web`) und Website (`apps/website`). Sie legt fest, welche Farben es gibt (Palette) und welche Werte und Bausteine beide Oberflächen teilen (Design-System). Was nur eine Oberfläche betrifft, steht in ihrer eigenen DESIGN.md.
 
 ## Eine Quelle
 - **`marke.json`** (W3C Design Tokens): alle Markenfarben (`color.brand`) und ihre Werte im dunklen Modus (`dark`). Neue Farben kommen nur hier hinzu, je mit `cssVar`.
@@ -28,8 +28,61 @@ Stand 2026-11-29. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 ## Gemeinsame Regeln
 - **Eine Palette, zwei Lautstärken:** Die Website darf größer und dunkler auftreten, die App bleibt ruhig. Beide verwenden dieselben Farben mit derselben Bedeutung.
 - **Graphit heißt Handlung,** **Petrol heißt Zustand,** **Blau heißt Inhalt,** **der Salbei-Blau-Schein heißt Ankommen** (vorher Sunrise).
-- Schrift (seit 01.12.2026): Funnel Display für Überschriften, Funnel Sans für alles andere, Zahlen mit Tabellenziffern; in der App beschriftet Geist weiter die Planzeichnungen.
-- Bewegung: Kurve `cubic-bezier(0.16, 1, 0.3, 1)` (App `--ease-standard`, Website `--kurve`), Bedienelemente 160 ms.
+- Schrift (seit 01.12.2026): Funnel Display nur für H1 und H2, Funnel Sans für alles andere (auch H3, seit 02.12.), Zahlen mit Tabellenziffern; in der App beschriftet Geist weiter die Planzeichnungen.
+- Bewegung: eine Kurve `--p-kurve-aus`, Bedienelemente `--p-dauer-bedien` (160 ms); Einzelheiten unten.
+
+## Design-System (seit 02.12.2026)
+
+### Warum
+Beide Oberflächen sind mit eigenen Bausteinen entstanden und hatten dadurch je eigene Werte. Gezählt am 02.12.2026:
+
+| | App | Website |
+|---|---|---|
+| verschiedene Schriftgrößen | 42 (halbe Pixel: 11,5 · 12,5 · 13,5 · 14,5) | 81 |
+| verschiedene Radien | 10 | 30 |
+| verschiedene Abstände (px) | 39 | 45 |
+| verschiedene Dauern | 29 | 29 |
+| Schriftgewichte | 400/500/**600**/700 | 400/**500**/600 |
+| Kurve | `.16, 1, .3, 1` | `.23, 1, .32, 1` |
+| Flächenradius | 0 px | 6 px |
+
+Kleine Unterschiede an vielen Stellen ergeben das „etwas off“. Das System legt jede Größe einmal fest.
+
+### Dateien
+| Datei | Inhalt |
+|---|---|
+| `system.json` | Quelle (W3C-Format), drei Schichten: **roh** (Stufen) → **bedeutung** (Rollen) → **komponente** (je Baustein) |
+| `system.css` | daraus gebaut (`node packages/marke/bauen.mjs`), jeder Token als `--p-<pfad>` |
+| `komponenten.css` | gemeinsame Bausteine als reines CSS (`.ui-panel`, `.ui-knopf` …), lesen nur Komponenten-Tokens |
+| `pruefe-werte.mjs` | meldet Werte neben den Stufen (`node packages/marke/pruefe-werte.mjs`, mit `--streng` als Abbruch) |
+
+- **App:** `src/styles/global.css` lädt `system.css` und `komponenten.css` direkt aus `packages/marke`; `src/styles/system-anbindung.css` lässt die alten Rollennamen (`--tinte`, `--r-panel`, `--ui-fs-*`, `--kurve` …) auf das System zeigen.
+- **Website:** `npm run marke` kopiert `system.css` und `komponenten.css` nach `app/stil/` (wie `marke.css`); `farbfeld.css` Runde 32 lässt `--ff-a-*`, `--ff-s-*`, `--ff-r*`, `--ff-z-*`, `--app-*` auf das System zeigen. React-Hüllen der Bausteine: `komponenten/ui`.
+- Neue Regeln schreiben `--p-*` direkt. Die Aliase bleiben, bis die alten Namen verschwunden sind.
+
+### Stufen (roh)
+| | Werte |
+|---|---|
+| Abstand | 2 · 4 · 6 · 8 · 10 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64 · 96 · 128 px (1 px nur für Haarlinien) |
+| Schrift | 11 · 12 · 13 · 15 · 16 · 18 · 20 · 24 · 28 · 32 · 40 · 48 · 60 px (`--p-schrift-N`) |
+| Zeilenhöhe | titel 1,05 · eng 1,2 · ui 1,3 · klein 1,4 · text 1,5 |
+| Gewicht | normal 400 · betont 500 (kein 600/700) |
+| Radius | bedien 3 px · flaeche 6 px · kreis 50 % (Entscheidung 02.12.: Flächen 6 px in App und Website) |
+| Dauer | druck 120 · bedien 160 · wechsel 240 · flaeche 400 ms |
+| Kurve | aus `cubic-bezier(0.16, 1, 0.3, 1)` · bewegung `cubic-bezier(0.77, 0, 0.175, 1)` |
+
+### Rollen (bedeutung)
+- **Farbe:** `--p-farbe-text`, `-text-2`, `-text-3`, `-grund`, `-flaeche`, `-vertieft`, `-hover`, `-linie`, `-linie-2`, `-linie-stark`, `-aktion`, `-aktion-hover`, `-auf-aktion`, `-zustand`, `-zustand-flaeche`, `-zustand-linie`, `-auf-zustand`, `-inhalt`, `-hinweis`, `-hinweis-flaeche`, `-fehler`, `-fokus`, `-balken`. Sie zeigen auf Markenfarben und kippen mit ihnen im dunklen Modus.
+- **Schrift:** App-Bedienung `--p-text-mini` (11) · `-klein` (12) · `-ui` (13); Website `-meta` (15) · `-fliess` (16) · `-lead` · `-h3` · `-zahl` · `-h2` · `-h1` (gleitend, an den Referenzen gemessen).
+- **Tiefe:** `--p-schatten-schwebe` (Haarlinie als Ring) und `--p-schatten-overlay` (nur Menüs, Dialoge).
+
+### Bausteine (komponente)
+Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Zahlen, Ziel (Messbalken), Reiter, Marke, Mischbalken.
+- Maße sind reine Zahlen und werden erst am Element mit `--p-px` multipliziert (`calc(var(--p-knopf-hoehe) * var(--p-px))`). `--p-px` ist 1 px; Szenen der Website setzen `--p-px: calc(1em / 13)`, dann wächst ein Baustein mit der Schrift seines Rahmens.
+- Eine Oberfläche ändert einen Baustein über seine Tokens (z. B. `--p-knopf-schrift: 15`), nie über neue Regeln.
+- Genau ein Hauptknopf je Ansicht (`.ui-knopf--haupt`, Graphit).
+- Svelte-Bausteine der App (`Button`, `SegmentedControl`, `Toggle` …) behalten ihr Markup; ihre Werte kommen über die Aliase aus dem System.
 
 ## Offen
-- Die Website setzt Sunrise noch auf den Hauptknopf im Einstieg und auf der 404-Seite (Bericht `93_ui_review_website_app.md`, P1). Das wird mit den Farbrollen entschieden, nicht hier.
+- Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.
+- Abstände sind gerundet, aber noch nicht als Tokens geschrieben (zu viele Stellen); `pruefe-werte.mjs` hält sie auf dem Raster.

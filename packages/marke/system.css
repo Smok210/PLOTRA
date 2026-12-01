@@ -1,0 +1,203 @@
+/* AUTOGENERIERT aus packages/marke/system.json – nicht von Hand bearbeiten (node packages/marke/bauen.mjs) */
+/* Design-System PLOTRA für App und Website: roh → bedeutung → komponente. Braucht marke.css (Markenfarben). Regeln: DESIGN.md */
+:root {
+  /* roh.px */
+  --p-px: 1px; /* Maßeinheit aller Bausteine. Szenen der Website setzen --p-px: calc(1em / 13), dann wächst alles mit der Schrift. */
+
+  /* roh.abstand */
+  --p-abstand-2: 2px;
+  --p-abstand-4: 4px;
+  --p-abstand-6: 6px;
+  --p-abstand-8: 8px;
+  --p-abstand-10: 10px;
+  --p-abstand-12: 12px;
+  --p-abstand-16: 16px;
+  --p-abstand-20: 20px;
+  --p-abstand-24: 24px;
+  --p-abstand-32: 32px;
+  --p-abstand-40: 40px;
+  --p-abstand-48: 48px;
+  --p-abstand-64: 64px;
+  --p-abstand-96: 96px;
+  --p-abstand-128: 128px;
+
+  /* roh.schrift */
+  --p-schrift-11: 11px;
+  --p-schrift-12: 12px;
+  --p-schrift-13: 13px;
+  --p-schrift-15: 15px;
+  --p-schrift-16: 16px;
+  --p-schrift-18: 18px;
+  --p-schrift-20: 20px;
+  --p-schrift-24: 24px;
+  --p-schrift-28: 28px;
+  --p-schrift-32: 32px;
+  --p-schrift-40: 40px;
+  --p-schrift-48: 48px;
+  --p-schrift-60: 60px;
+
+  /* roh.zeile */
+  --p-zeile-titel: 1.05;
+  --p-zeile-eng: 1.2;
+  --p-zeile-ui: 1.3;
+  --p-zeile-klein: 1.4;
+  --p-zeile-text: 1.5;
+
+  /* roh.gewicht */
+  --p-gewicht-normal: 400;
+  --p-gewicht-betont: 500;
+
+  /* roh.familie */
+  --p-familie-sans: "Funnel Sans", "Funnel Sans Variable", system-ui, sans-serif;
+  --p-familie-display: "Funnel Display", "Funnel Display Variable", "Funnel Sans", system-ui, sans-serif; /* Nur H1 und H2. */
+
+  /* roh.radius */
+  --p-radius-bedien: 3px;
+  --p-radius-flaeche: 6px;
+  --p-radius-kreis: 50%;
+
+  /* roh.linie */
+  --p-linie-haar: 1px;
+  --p-linie-zustand: 2px;
+
+  /* roh.dauer */
+  --p-dauer-druck: 120ms; /* Rückmeldung beim Drücken */
+  --p-dauer-bedien: 160ms; /* Hover, Farbe, Schalter */
+  --p-dauer-wechsel: 240ms; /* Menüs, Inhalte tauschen */
+  --p-dauer-flaeche: 400ms; /* Dialoge, Menüfläche, Szenen */
+
+  /* roh.kurve */
+  --p-kurve-aus: cubic-bezier(0.16, 1, 0.3, 1); /* Ein- und Ausblenden, Bedienung (eine Kurve für App und Website) */
+  --p-kurve-bewegung: cubic-bezier(0.77, 0, 0.175, 1); /* Bewegung auf dem Bildschirm, Fläche öffnet sich */
+
+  /* bedeutung.farbe */
+  --p-farbe-text: var(--graphite-100);
+  --p-farbe-text-2: var(--graphite-75); /* Feldnamen, Sätze, Einheiten */
+  --p-farbe-text-3: var(--graphite-50); /* Platzhalter, deaktiviert */
+  --p-farbe-grund: var(--frost-10); /* Seiten- und Arbeitsfläche */
+  --p-farbe-flaeche: var(--white); /* Panels, Karten, Felder */
+  --p-farbe-vertieft: var(--frost-50); /* Segmentschiene, eingelassene Bereiche */
+  --p-farbe-hover: var(--fog-10);
+  --p-farbe-linie: var(--fog-50); /* Rahmen, Trenner */
+  --p-farbe-linie-2: var(--fog-25); /* Zeilen in Listen und Tabellen */
+  --p-farbe-linie-stark: var(--fog-100); /* Kante Zweitknopf, Feld-Hover */
+  --p-farbe-aktion: var(--graphite-100); /* Hauptknopf */
+  --p-farbe-aktion-hover: var(--graphite-75);
+  --p-farbe-auf-aktion: var(--white); /* Schrift auf Hauptknopf (kippt im dunklen Modus mit) */
+  --p-farbe-zustand: var(--petrol-100); /* aktiv, gewählt, angehakt, Fokus */
+  --p-farbe-zustand-flaeche: var(--petrol-10);
+  --p-farbe-zustand-linie: var(--petrol-50);
+  --p-farbe-auf-zustand: var(--white);
+  --p-farbe-inhalt: var(--site-select); /* Grundstück, Auswahl in Szene und Plan */
+  --p-farbe-hinweis: var(--sunrise-100);
+  --p-farbe-hinweis-flaeche: var(--sunrise-10);
+  --p-farbe-fehler: var(--fehler);
+  --p-farbe-fokus: var(--petrol-100);
+  --p-farbe-balken: var(--graphite-50); /* Ist-Wert in Messbalken */
+
+  /* bedeutung.text */
+  --p-text-mini: var(--p-schrift-11); /* Gruppentitel, Achsen, Kürzel */
+  --p-text-klein: var(--p-schrift-12); /* Hilfe, Einheiten, Segmente */
+  --p-text-ui: var(--p-schrift-13); /* Bedienung, Werte, Kleinschrift der Website */
+  --p-text-meta: var(--p-schrift-15); /* Menü, Quellen, Panel-Titel groß */
+  --p-text-fliess: var(--p-schrift-16); /* Fließtext der Website */
+  --p-text-lead: clamp(17px, 0.2vw + 15px, 18px);
+  --p-text-h3: clamp(18px, 0.2vw + 16px, 20px);
+  --p-text-zahl: clamp(24px, 0.4vw + 20px, 28px); /* Kennzahlen */
+  --p-text-h2: clamp(30px, 1vw + 25.6px, 40px);
+  --p-text-h1: clamp(40px, 2vw + 31.2px, 60px);
+
+  /* bedeutung.abstand */
+  --p-abstand-bedien: var(--p-abstand-8); /* zwischen Teilen eines Bedienelements */
+  --p-abstand-gruppe: var(--p-abstand-16); /* zwischen Gruppen in Panels */
+  --p-abstand-block: var(--p-abstand-24); /* zwischen Blöcken */
+  --p-abstand-abschnitt: var(--p-abstand-96); /* zwischen Abschnitten der Website */
+
+  /* bedeutung.schatten */
+  --p-schatten-schwebe: 0 0 0 1px var(--fog-100); /* Haarlinie als Ring, ohne Layoutsprung */
+  --p-schatten-overlay: 0 0 0 1px var(--fog-50), 0 12px 32px -18px color-mix(in srgb, var(--graphite-100) 28%, transparent); /* nur echte Overlays: Menüs, Dialoge */
+
+  /* komponente.knopf */
+  --p-knopf-hoehe: 40;
+  --p-knopf-hoehe-klein: 32;
+  --p-knopf-polster: 16;
+  --p-knopf-luecke: 8;
+  --p-knopf-schrift: 13;
+  --p-knopf-radius: var(--p-radius-bedien);
+  --p-knopf-grund: var(--p-farbe-flaeche);
+  --p-knopf-text: var(--p-farbe-text);
+  --p-knopf-rand: var(--p-farbe-linie-stark);
+  --p-knopf-grund-hover: var(--p-farbe-vertieft);
+  --p-knopf-haupt-grund: var(--p-farbe-aktion);
+  --p-knopf-haupt-hover: var(--p-farbe-aktion-hover);
+  --p-knopf-haupt-text: var(--p-farbe-auf-aktion);
+
+  /* komponente.feld */
+  --p-feld-hoehe: 36;
+  --p-feld-polster: 12;
+  --p-feld-schrift: 13;
+  --p-feld-radius: var(--p-radius-bedien);
+  --p-feld-grund: var(--p-farbe-flaeche);
+  --p-feld-rand: var(--p-farbe-linie);
+  --p-feld-rand-hover: var(--p-farbe-linie-stark);
+  --p-feld-rand-fokus: var(--p-farbe-zustand);
+
+  /* komponente.segment */
+  --p-segment-innen: 2;
+  --p-segment-polster-y: 6;
+  --p-segment-polster-x: 8;
+  --p-segment-schrift: 12;
+  --p-segment-radius: var(--p-radius-bedien);
+  --p-segment-spur: var(--p-farbe-vertieft);
+  --p-segment-text: var(--p-farbe-text-2);
+  --p-segment-an: var(--p-farbe-zustand);
+  --p-segment-auf-an: var(--p-farbe-auf-zustand);
+
+  /* komponente.kipp */
+  --p-kipp-breite: 28;
+  --p-kipp-hoehe: 16;
+  --p-kipp-innen: 2;
+  --p-kipp-radius: var(--p-radius-bedien);
+  --p-kipp-aus: var(--fog-50);
+  --p-kipp-an: var(--p-farbe-zustand);
+  --p-kipp-knopf: var(--white);
+
+  /* komponente.regler */
+  --p-regler-spur-hoehe: 3;
+  --p-regler-griff: 14;
+  --p-regler-griff-rand: 2;
+  --p-regler-spur: var(--p-farbe-linie);
+  --p-regler-fuellung: var(--p-farbe-aktion);
+  --p-regler-griff-grund: var(--white);
+  --p-regler-griff-kante: var(--p-farbe-aktion);
+
+  /* komponente.panel */
+  --p-panel-polster: 16;
+  --p-panel-luecke: 12;
+  --p-panel-radius: var(--p-radius-flaeche);
+  --p-panel-grund: var(--p-farbe-flaeche);
+  --p-panel-rand: var(--p-farbe-linie);
+  --p-panel-schatten: var(--p-schatten-schwebe);
+
+  /* komponente.marke */
+  --p-marke-polster-y: 4;
+  --p-marke-polster-x: 8;
+  --p-marke-schrift: 12;
+  --p-marke-radius: var(--p-radius-bedien);
+  --p-marke-grund: var(--p-farbe-flaeche);
+  --p-marke-rand: var(--p-farbe-linie);
+
+  /* komponente.liste */
+  --p-liste-zeile: 6;
+  --p-liste-trenner: var(--p-farbe-linie-2);
+
+  /* komponente.balken */
+  --p-balken-hoehe: 4;
+  --p-balken-spur: var(--p-farbe-linie);
+  --p-balken-fuellung: var(--p-farbe-balken);
+  --p-balken-marke: var(--p-farbe-text);
+
+  /* komponente.reiter */
+  --p-reiter-an: var(--p-farbe-zustand);
+  --p-reiter-linie: var(--p-linie-zustand);
+}

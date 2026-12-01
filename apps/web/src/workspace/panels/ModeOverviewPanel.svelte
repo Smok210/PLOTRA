@@ -192,7 +192,7 @@
     flex-direction: column;
   }
   .block {
-    padding: 4px 0 14px;
+    padding: 4px 0 12px;
     border-bottom: 1px solid var(--linie-2);
     margin-bottom: 12px;
   }
@@ -205,12 +205,12 @@
     gap: 8px;
     margin: 0 0 6px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .aside {
     margin-left: auto;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -240,14 +240,14 @@
     white-space: nowrap;
   }
   .u {
-    margin-left: 3px;
-    font-weight: 400;
-    font-size: 11.5px;
+    margin-left: 2px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   dd.sub {
     grid-column: 1 / -1;
-    font: 400 11.5px/1.4 var(--font-family-sans);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-sans);
     color: var(--tinte-2);
     text-align: left;
   }
@@ -258,16 +258,16 @@
     margin: 2px 0 8px;
   }
   .big {
-    font: 500 28px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-28)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   .of {
     color: var(--tinte-2);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .tag {
     margin-left: auto;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .blocked {
@@ -277,12 +277,12 @@
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .note {
     margin: 0 0 6px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
 </style>

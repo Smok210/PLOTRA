@@ -44,7 +44,7 @@
   h6 {
     margin: 20px 0 4px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   h6:first-child {
@@ -56,7 +56,7 @@
     align-items: center;
     gap: 16px;
     font-size: var(--fs-ui);
-    padding: 7px 0;
+    padding: 6px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .keys {
@@ -75,7 +75,7 @@
     min-width: 20px;
     padding: 1px 6px;
     border-radius: var(--r-marke);
-    font: 500 11.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     text-align: center;
     color: var(--tinte);
     background: var(--salbei);

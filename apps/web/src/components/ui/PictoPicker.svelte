@@ -91,9 +91,9 @@
     background: var(--white);
     color: var(--slate);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   /* kompakt überall gleich (Generator und Inspector): feste 40-px-Zellen, linksbündig */
   .picto-picker.compact {
@@ -156,8 +156,8 @@
   /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben) */
   .tl {
     font-size: 10.5px;
-    line-height: 1.2;
-    font-weight: 400;
+    line-height: var(--p-zeile-eng);
+    font-weight: var(--p-gewicht-normal);
     max-width: 100%;
     overflow: hidden;
     text-align: center;

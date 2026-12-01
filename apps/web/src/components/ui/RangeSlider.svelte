@@ -103,7 +103,7 @@
     background: var(--white);
     border: 1px solid var(--v-500);
     cursor: pointer;
-    transition: box-shadow 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   input::-moz-range-thumb {
     pointer-events: all;
@@ -120,7 +120,7 @@
     left: 0;
     right: 0;
     top: 22px;
-    font: 400 11px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }

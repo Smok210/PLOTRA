@@ -98,15 +98,15 @@
     display: flex;
     outline: 2px solid transparent;
     outline-offset: 2px;
-    transition: outline-color 160ms var(--kurve);
+    transition: outline-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .clickable :global(.itemCircle) {
     width: 28px;
     height: 28px;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     background: var(--g-700);
     color: var(--g-text);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .clickable:hover :global(.itemCircle) {
     background: var(--g-600);
@@ -131,7 +131,7 @@
     gap: 1px;
     color: var(--tinte);
     transform-origin: top right;
-    animation: menu-in 240ms var(--kurve);
+    animation: menu-in var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   /* Farbmodus: Name über der Segmentschiene, damit „Hell · Dunkel · System“ in voller Breite passt */
   .planDetails.themeRow {
@@ -171,14 +171,14 @@
     flex-direction: column;
     gap: 1px;
     min-width: 0;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .who strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .email {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -191,7 +191,7 @@
     min-height: 34px;
     padding: 0 4px 0 8px;
     border-top: 1px solid var(--linie-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .planDetails + [role='menuitem'] {
@@ -213,20 +213,20 @@
     min-height: 32px;
     padding: 0 8px;
     border-radius: var(--r-knopf-s);
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     text-decoration: none;
     text-align: left;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .kbd {
     margin-left: auto;
-    font: 500 11.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte-2);
     border: 1px solid var(--linie);
     border-radius: var(--r-marke);
-    padding: 2px 5px;
+    padding: 2px 4px;
   }
   [role='menuitem'] :global(svg) {
     color: var(--tinte-2);
@@ -237,11 +237,11 @@
   }
   .plan-name {
     padding-right: 4px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .version {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--ui-text-3);
     padding: 6px 8px 2px;
   }

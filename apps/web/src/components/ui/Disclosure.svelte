@@ -51,7 +51,7 @@
     align-items: center;
     gap: 10px;
     width: 100%;
-    padding: 11px 2px;
+    padding: 10px 2px;
     text-align: left;
     color: var(--ui-text);
     border-radius: var(--r-knopf-s);
@@ -68,17 +68,17 @@
     color: var(--ui-warn-text);
   }
   .title {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
     white-space: nowrap;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .summary {
     flex: 1;
     min-width: 0;
     text-align: right;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-2);
     white-space: nowrap;
     overflow: hidden;
@@ -87,7 +87,7 @@
   .chev {
     display: flex;
     color: var(--ui-text-3);
-    transition: transform var(--ui-fast) var(--ui-ease);
+    transition: transform var(--ui-fast) var(--p-kurve-aus);
     margin-left: auto;
   }
   .summary + .chev {
@@ -100,6 +100,6 @@
     display: flex;
     flex-direction: column;
     gap: 10px;
-    padding: 2px 2px 14px 30px;
+    padding: 2px 2px 12px 32px;
   }
 </style>

@@ -41,9 +41,51 @@ const ts =
   keys.map((k) => `  ${k}: '${brand[k].$value}',`).join('\n') +
   '\n} as const;\nexport type MarkenFarbe = keyof typeof MARKE;\n';
 
+// Design-System (system.json): drei Schichten roh → bedeutung → komponente, jeder Token als --p-<pfad>.
+// Verweise {roh.abstand.8} → var(--p-abstand-8), {marke.graphite100} → var(--graphite-100).
+// In „komponente“ sind Maße reine Zahlen (Vielfache von --p-px); komponenten.css multipliziert erst am Element
+// (calc(var(--p-knopf-hoehe) * var(--p-px))), sonst würde --p-px schon auf :root aufgelöst und Szenen skalierten nicht mit.
+const system = JSON.parse(readFileSync(join(here, 'system.json'), 'utf8'));
+const SCHICHT_PRAEFIX = { roh: '', bedeutung: '', komponente: '' };
+const varName = (pfad) => '--p-' + pfad.slice(1).join('-');
+const tokens = [];
+const sammle = (knoten, pfad) => {
+  for (const [k, v] of Object.entries(knoten)) {
+    if (k.startsWith('$')) continue;
+    if (v && typeof v === 'object' && '$value' in v) tokens.push({ pfad: [...pfad, k], wert: String(v.$value), info: v.$description });
+    else if (v && typeof v === 'object') sammle(v, [...pfad, k]);
+  }
+};
+for (const schicht of Object.keys(SCHICHT_PRAEFIX)) sammle(system[schicht], [schicht]);
+const bekannt = new Set(tokens.map((t) => t.pfad.join('.')));
+const aufloesen = (wert, pfad) => {
+  const ersetzt = wert.replace(/\{([^}]+)\}/g, (_, ref) => {
+    if (ref.startsWith('marke.')) {
+      const k = ref.slice(6);
+      if (!brand[k]) throw new Error(`system.json ${pfad.join('.')}: unbekannte Markenfarbe ${ref}`);
+      return `var(${name(k)})`;
+    }
+    if (!bekannt.has(ref)) throw new Error(`system.json ${pfad.join('.')}: unbekannter Verweis ${ref}`);
+    return `var(${varName(ref.split('.'))})`;
+  });
+  return ersetzt;
+};
+const zeilen = [];
+let gruppe = '';
+for (const t of tokens) {
+  const g = t.pfad.slice(0, 2).join('.');
+  if (g !== gruppe) { zeilen.push(`\n  /* ${g} */`); gruppe = g; }
+  zeilen.push(`  ${varName(t.pfad)}: ${aufloesen(t.wert, t.pfad)};${t.info ? ` /* ${t.info} */` : ''}`);
+}
+const systemCss =
+  '/* AUTOGENERIERT aus packages/marke/system.json – nicht von Hand bearbeiten (node packages/marke/bauen.mjs) */\n' +
+  '/* Design-System PLOTRA für App und Website: roh → bedeutung → komponente. Braucht marke.css (Markenfarben). Regeln: DESIGN.md */\n' +
+  `:root {${zeilen.join('\n')}\n}\n`;
+
 const dateien = [
   [join(here, 'marke.css'), css],
-  [join(here, 'marke.ts'), ts]
+  [join(here, 'marke.ts'), ts],
+  [join(here, 'system.css'), systemCss]
 ];
 if (process.argv.includes('--pruefe')) {
   for (const [ziel, inhalt] of dateien) {
@@ -52,8 +94,8 @@ if (process.argv.includes('--pruefe')) {
       process.exit(1);
     }
   }
-  console.log('marke.css und marke.ts sind aktuell');
+  console.log('marke.css, marke.ts und system.css sind aktuell');
 } else {
   for (const [ziel, inhalt] of dateien) writeFileSync(ziel, inhalt);
-  console.log(`marke.css und marke.ts: ${hell.length} Farben, ${dunkel.length} im dunklen Modus`);
+  console.log(`marke.css und marke.ts: ${hell.length} Farben, ${dunkel.length} im dunklen Modus; system.css: ${tokens.length} Tokens`);
 }

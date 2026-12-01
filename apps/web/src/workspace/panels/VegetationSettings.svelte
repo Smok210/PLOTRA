@@ -61,6 +61,6 @@
   }
   .kv strong {
     font-family: var(--font-mono, 'Geist Mono Variable', monospace);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
 </style>

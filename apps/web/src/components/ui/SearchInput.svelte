@@ -70,7 +70,7 @@
     height: 40px;
     min-width: 0;
     color: var(--ui-text-3);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .search:hover {
     border-color: var(--linie-knopf);
@@ -88,7 +88,7 @@
   input {
     border: none;
     background: transparent;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     flex: 1;
     min-width: 0;
@@ -106,9 +106,9 @@
   .clear-button {
     color: var(--tinte-2);
     display: flex;
-    padding: 3px;
+    padding: 2px;
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .clear-button:hover {
     background: var(--hover);

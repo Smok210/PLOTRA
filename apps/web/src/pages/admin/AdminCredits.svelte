@@ -163,11 +163,11 @@
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-flaeche);
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .leiste input {
     min-width: 220px;
@@ -175,13 +175,13 @@
   .seg {
     display: inline-flex;
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-flaeche);
     overflow: hidden;
   }
   .seg button {
     all: unset;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     padding: 6px 10px;
     color: var(--tinte-2);
   }
@@ -203,7 +203,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     min-width: 0;
   }
   .tile {
@@ -221,15 +221,15 @@
     margin-bottom: 12px;
   }
   .l {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .v {
-    font: 500 28px/1.1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-28)/var(--p-zeile-titel) var(--font-family-mono);
     color: var(--tinte);
   }
   .s {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .grid {
@@ -240,8 +240,8 @@
   }
   h2 {
     margin: 0 0 10px;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .bars {
@@ -258,7 +258,7 @@
   .axis {
     display: flex;
     justify-content: space-between;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     margin-top: 4px;
   }
@@ -275,7 +275,7 @@
     grid-template-columns: minmax(80px, 160px) 1fr auto;
     align-items: center;
     gap: 10px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .rows li span:first-child {
@@ -286,7 +286,7 @@
   .track {
     height: 8px;
     background: var(--frost-50);
-    border-radius: 4px;
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .track i {
@@ -295,18 +295,18 @@
     background: var(--tinte);
   }
   b {
-    font: 500 12.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    font-size: 12px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     padding: 0 8px 6px 0;
     border-bottom: 1px solid var(--linie);
@@ -323,7 +323,7 @@
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .plus {
     color: var(--ui-ok);
@@ -335,7 +335,7 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     margin: 0 0 8px;
   }
   .err {

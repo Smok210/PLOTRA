@@ -135,7 +135,7 @@
   }
   .lg-head .chev {
     display: flex;
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .lg-head .chev.open {
     transform: rotate(90deg);
@@ -158,7 +158,7 @@
     align-items: stretch;
     padding: 8px 6px;
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .lrow:hover {
     background: var(--salbei-2);
@@ -178,17 +178,17 @@
   }
   .name {
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .on .name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .meta {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     white-space: nowrap;
     overflow: hidden;
@@ -233,11 +233,11 @@
     box-sizing: border-box;
     width: 14px;
     height: 14px;
-    margin-top: -5px;
+    margin-top: -4px;
     border-radius: 50%;
     background: var(--white);
     border: 1px solid var(--v-500);
-    transition: box-shadow 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .opacity::-moz-range-thumb {
     box-sizing: border-box;

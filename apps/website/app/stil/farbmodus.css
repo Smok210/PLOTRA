@@ -42,8 +42,8 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
 [data-theme="dark"] .ffu-wortmarke { color: #1F2628; }
 
 /* Schalter Hell · Dunkel · System (Menü und Fuß) */
-.ff-modus { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; border: 1px solid var(--ff-linie); }
-.ff-modus button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: 14px; color: var(--ff-grau); cursor: pointer; transition: background-color .16s, color .16s; }
+.ff-modus { display: inline-flex; gap: 2px; padding: 2px; border-radius: 999px; border: 1px solid var(--ff-linie); }
+.ff-modus button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border-radius: 999px; font-size: var(--p-schrift-13); color: var(--ff-grau); cursor: pointer; transition: background-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
 .ff-modus button:hover { color: var(--ff-tinte); }
 .ff-modus button[aria-checked="true"] { background: var(--ff-frost-2); color: var(--ff-tinte); }
 .ff-modus button:focus-visible { outline: 2px solid var(--ff-tinte); outline-offset: 2px; }
@@ -64,7 +64,7 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
   .ff-reiter { gap: 0; flex-wrap: wrap; }
   .ff-reiter button { padding: 0 10px; height: 32px; }
   .ff-reiter button:not([aria-current]) { color: rgba(255, 255, 255, .6) !important; }
-  html .ff-reiter button { font-size: 13px; }
+  html .ff-reiter button { font-size: var(--p-schrift-13); }
 }
 .ffu-recht .ffu-modus + .sprache { margin-left: 0; }
 [data-theme="dark"] .ffu-recht .sprache { border-color: rgba(232, 237, 235, .25); }
@@ -73,13 +73,13 @@ html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transit
 :root[data-theme="dark"] { --v-100: #1B2636; --s-flieder: #1B2636; --weiss: #1A2022; }
 [data-theme="dark"] :is(.st2-karte, .ub-karte), [data-theme="dark"] .ff .ff-standort-karten .st2-karte { background: #1A2022; }
 [data-theme="dark"] .ffu-recht .sprache a[aria-current="true"] { background: #E8EDEB; color: #111516; }
-[data-theme="dark"] .kf-start { color: #131919 !important; }
+[data-theme="dark"] .kf-start { color: var(--ink-brand) !important; }
 [data-theme="dark"] .ki-anfragen button { background: transparent; border-color: rgba(232, 237, 235, .2); color: #C5CFCC; }
 [data-theme="dark"] .ki-anfragen button:hover { border-color: rgba(232, 237, 235, .45); color: #E8EDEB; }
 [data-theme="dark"] .th-abschnitt--leise { background: #161C1D; }
 [data-theme="dark"] .ki-schluss { background: #141A1B; }
 
 /* Kopfknopf als Pille statt voller Ecke: gleiches Gelb, weniger Fläche (1.12.) */
-.kf-start { align-self: center; height: 40px; margin-right: var(--ff-rand); padding: 0 20px; border-radius: 999px; font-size: 16px; white-space: nowrap; }
+.kf-start { align-self: center; height: 40px; margin-right: var(--ff-rand); padding: 0 20px; border-radius: 999px; font-size: var(--p-schrift-16); white-space: nowrap; }
 .kf-anmelden { padding-right: 20px; }
-@media (max-width: 599px) { .kf-start { height: 36px; margin-right: 12px; padding: 0 14px; font-size: 15px; } .kf-menue { padding-right: 12px; } }
+@media (max-width: 599px) { .kf-start { height: 36px; margin-right: 12px; padding: 0 12px; font-size: var(--p-schrift-15); } .kf-menue { padding-right: 12px; } }

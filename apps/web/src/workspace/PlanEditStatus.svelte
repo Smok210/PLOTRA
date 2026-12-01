@@ -146,7 +146,7 @@
     border: 1px solid var(--ui-line);
     background: var(--ui-surface);
     border-radius: var(--ui-r-sm);
-    padding: 3px 10px;
+    padding: 2px 10px;
     font: inherit;
     color: var(--ui-accent);
     cursor: pointer;
@@ -157,6 +157,6 @@
   }
   ul {
     margin: 4px 0 8px;
-    padding-left: 18px;
+    padding-left: 16px;
   }
 </style>

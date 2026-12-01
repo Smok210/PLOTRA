@@ -63,7 +63,7 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     padding: 0 20px 0 24px;
     /* helle Fassung der Rollen „auf dunklem Grund“ für alles, was in der Leiste sitzt */
     --g-800: var(--white);
@@ -99,7 +99,7 @@
   .right {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     min-width: 0;
   }
   .right {
@@ -118,9 +118,9 @@
     overflow: hidden;
   }
   .title {
-    font-size: 13.5px;
-    font-weight: 600;
-    line-height: 1.2;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
@@ -151,13 +151,13 @@
     border: 1px solid var(--g-linie-stark);
     border-radius: var(--r-knopf-s);
     color: var(--g-text);
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     text-decoration: none;
     white-space: nowrap;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .pro:hover {
     background: var(--g-hover);

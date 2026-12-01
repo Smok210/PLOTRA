@@ -119,7 +119,7 @@
     border: 1px solid var(--fog);
     overflow: hidden;
     pointer-events: none;
-    animation: figures-in 240ms var(--kurve) both;
+    animation: figures-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
   }
   /* eingeklapptes Panel: die Leiste zum Öffnen steht oben links, die Kacheln darunter */
   .scene-figures.shifted {
@@ -135,8 +135,8 @@
   }
   .tile strong {
     color: var(--ink);
-    font-size: 16px;
-    font-weight: 500;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
@@ -158,10 +158,10 @@
   @media (max-width: 1100px) {
     .tile {
       min-width: 72px;
-      padding: 6px 9px;
+      padding: 6px 8px;
     }
     .tile strong {
-      font-size: 13px;
+      font-size: var(--p-schrift-13);
     }
   }
   @media (max-width: 640px) {

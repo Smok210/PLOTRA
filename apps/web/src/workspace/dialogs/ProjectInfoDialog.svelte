@@ -150,16 +150,16 @@
     margin-bottom: 20px;
   }
   h3 {
-    font-size: 22px;
-    font-weight: 600;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
-    line-height: 1.2;
+    line-height: var(--p-zeile-eng);
     color: var(--tinte);
     margin: 0 0 4px;
   }
   .small {
     font-size: var(--fs-ui);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   .detail-wrapper {
@@ -173,7 +173,7 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 10px;
-    padding: 7px 0;
+    padding: 6px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .k {
@@ -182,7 +182,7 @@
   }
   .v {
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     text-align: right;
     overflow-wrap: anywhere;
@@ -193,7 +193,7 @@
   }
   h6 {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     margin: 0 0 6px;
   }

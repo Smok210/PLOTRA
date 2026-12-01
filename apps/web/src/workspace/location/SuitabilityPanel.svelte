@@ -416,13 +416,13 @@
   .suit {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .hint {
     margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-3);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .muted {
     margin: 0;
@@ -448,7 +448,7 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-danger);
     font-size: var(--ui-fs-1);
   }
@@ -458,7 +458,7 @@
     justify-content: space-between;
     gap: 10px;
     font-size: var(--fs-ui);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .excl-text {
     min-width: 0;
@@ -474,22 +474,22 @@
     background: var(--white);
   }
   .t-score {
-    font: 500 22px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   /* angepasste Gewichtung: Hinweis, keine Wertung (Tinte, Rahmen) */
   .t-custom {
-    padding: 1px 7px;
+    padding: 1px 6px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-marke);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .t-reason {
     flex-basis: 100%;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .head {
     display: flex;
@@ -501,7 +501,7 @@
     min-width: 0;
   }
   .t-of {
-    font: 400 12px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .total :global(button) {
@@ -525,7 +525,7 @@
     border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .fold-head:hover {
     background: var(--hover);
@@ -533,16 +533,16 @@
   .fold-title {
     flex: 1;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .fold-sum {
-    font: 400 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .fold-head :global(svg) {
     flex: none;
     color: var(--ui-text-3);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .fold.open .fold-head :global(svg) {
     transform: rotate(180deg);
@@ -573,7 +573,7 @@
     text-align: left;
     border-radius: var(--r-knopf-s);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   button.a-head:hover {
     background: var(--hover);
@@ -584,20 +584,20 @@
     align-items: baseline;
     gap: 6px;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .a-name small {
-    font: 400 11px/1 var(--font-family-sans);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-sans);
     color: var(--ui-text-3);
   }
   .a-score {
     grid-area: score;
-    font: 500 15px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-family-mono);
   }
   .a-head :global(svg) {
     grid-area: chev;
     color: var(--ui-text-3);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .area.open .a-head :global(svg) {
     transform: rotate(180deg);
@@ -642,7 +642,7 @@
     color: var(--tinte-2);
   }
   .c-val {
-    font: 500 12px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
   }
   .c-val.excl {
@@ -650,7 +650,7 @@
   }
   .crit.none .c-val {
     font-family: var(--font-family-sans);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
   }
   /* Prüfliste */
@@ -661,14 +661,14 @@
   }
   .cl-group {
     margin-top: 6px;
-    font-size: 11px;
-    font-weight: 600;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .cl-item {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     padding: 6px 0;
     border-top: 1px solid var(--linie-2);
   }
@@ -683,7 +683,7 @@
     gap: 8px;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .cl-name {
     min-width: 0;
@@ -694,7 +694,7 @@
     overflow-wrap: anywhere;
   }
   .cl-st {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .cl-item.problem .cl-st {
@@ -707,7 +707,7 @@
     padding: 2px 8px 2px 6px;
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     box-shadow: inset 0 0 0 1px var(--linie);
     background: var(--white);
@@ -748,12 +748,12 @@
   }
   .seg {
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     border-left: 1px solid var(--linie);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .seg:first-child {
     border-left: 0;
@@ -770,7 +770,7 @@
   .seg.on {
     background: var(--v-50);
     color: var(--v-500);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .seg.problem.on {
     background: var(--ui-danger-soft);
@@ -783,13 +783,13 @@
     gap: 8px;
   }
   .cl-note {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .cl-edit {
     margin-left: auto;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -808,7 +808,7 @@
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte);
     background: var(--white);
   }
@@ -828,7 +828,7 @@
     font-size: var(--ui-fs-1);
   }
   .mk-tbl th {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-size: 10.5px;
     color: var(--ui-text-3);
     text-align: left;
@@ -838,7 +838,7 @@
     padding: 4px 0;
     border-top: 1px solid var(--linie-2);
     vertical-align: top;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   .mk-tbl .r {
     text-align: right;
@@ -847,7 +847,7 @@
   }
   .mk-tbl td.r {
     padding-left: 6px;
-    font: 400 10.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-normal) 10.5px/var(--p-zeile-ui) var(--font-family-mono);
   }
   .mk-tbl td.miss {
     font-family: inherit;
@@ -855,7 +855,7 @@
     color: var(--ui-text-3);
   }
   .mk-tbl .u {
-    font: 400 10px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) 10px/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .mk-tbl tr.none td:first-child {

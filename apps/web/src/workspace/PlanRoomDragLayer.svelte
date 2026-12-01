@@ -56,7 +56,7 @@
   }
   .room-drag text {
     fill: var(--ui-select);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     paint-order: stroke;
     stroke: var(--white);
     stroke-width: 3px;
@@ -75,7 +75,7 @@
     fill: var(--ui-warn-text);
   }
   .room-drag text.active {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     opacity: 1;
   }
 </style>

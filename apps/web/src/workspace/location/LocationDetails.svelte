@@ -382,14 +382,14 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     /* schmale Blätter: die Schublade endet über dem Assistenten-Knopf (LocationSheet), hier ist kein Zusatzabstand nötig */
-    padding: 14px 16px 18px;
+    padding: 12px 16px 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .muted {
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .h {
@@ -400,7 +400,7 @@
   .h h3 {
     margin: 0;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     letter-spacing: -0.005em;
   }
@@ -419,11 +419,11 @@
     background: var(--white);
   }
   .stat b {
-    font: 500 20px/1.1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-titel) var(--font-family-mono);
     color: var(--tinte);
   }
   .stat span {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .dot {
@@ -450,45 +450,45 @@
     width: calc(100% + 8px);
     display: grid;
     grid-template-columns: 8px minmax(0, 1fr) auto;
-    column-gap: 9px;
+    column-gap: 8px;
     row-gap: 4px;
     align-items: center;
-    padding: 7px 4px;
+    padding: 6px 4px;
     margin: 0 -4px;
     box-sizing: border-box;
     text-align: left;
     font-size: var(--fs-ui);
     color: var(--tinte);
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .static .row {
     width: 100%;
     margin: 0;
-    padding: 7px 0;
+    padding: 6px 0;
   }
   .nm {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   .nm small {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .v {
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
     white-space: nowrap;
     color: var(--tinte);
   }
   .hint {
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-3);
   }
   .finds {
@@ -502,10 +502,10 @@
   .finds li {
     display: grid;
     grid-template-columns: 22px minmax(0, 1fr) auto;
-    gap: 9px;
+    gap: 8px;
     align-items: start;
     font-size: var(--fs-ui);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte);
   }
   .finds svg {
@@ -519,7 +519,7 @@
     overflow-wrap: anywhere;
   }
   .f-val {
-    font: 500 12.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-mono);
     white-space: nowrap;
     text-align: right;
   }
@@ -570,7 +570,7 @@
   .tbl th {
     padding: 4px 0;
     white-space: nowrap;
-    font: 400 11px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--ui-text-3);
     text-align: right;
   }
@@ -583,7 +583,7 @@
     white-space: nowrap;
     border-top: 1px solid var(--linie-2);
     text-align: right;
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
   }
   /* Zahlenspalten: Abstand zur Nachbarspalte, damit „250 m“ und „500 m“ nicht aneinanderstoßen */
@@ -595,7 +595,7 @@
     white-space: normal;
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 6px;
     text-align: left;
     font: 400 var(--fs-ui) / 1.3 var(--font-family-sans);
   }
@@ -618,7 +618,7 @@
     border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .fold-head:hover {
     background: var(--hover);
@@ -629,12 +629,12 @@
   }
   .fold-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .fold-head :global(svg) {
     flex: none;
     color: var(--ui-text-3);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .fold.open .fold-head :global(svg) {
     transform: rotate(180deg);
@@ -661,22 +661,22 @@
     gap: 8px;
   }
   .card-head .dot {
-    margin-top: 5px;
+    margin-top: 4px;
   }
   .card-title {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .card-title strong {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .card-title small {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
   }
   .kv {
@@ -688,13 +688,13 @@
   .kv dt {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     color: var(--tinte-2);
   }
   .kv dd {
     margin: 0;
     text-align: right;
-    font: 500 12.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-mono);
     color: var(--tinte);
   }
   @media (prefers-reduced-motion: reduce) {
@@ -708,7 +708,7 @@
     align-self: flex-start;
     margin-top: auto;
     padding-top: 6px;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
     text-decoration: underline;
     text-underline-offset: 2px;
@@ -725,7 +725,7 @@
     flex-direction: column;
     gap: 10px;
     font-size: var(--ui-fs-1);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   .src-dialog p {
@@ -736,7 +736,7 @@
     padding-left: 16px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     overflow-wrap: anywhere;
   }
   .src-date {

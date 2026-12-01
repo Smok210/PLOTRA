@@ -126,7 +126,7 @@
     fill: var(--graphite-100);
     paint-order: stroke;
     stroke: var(--white);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .axis {
     stroke: var(--ui-select);

@@ -48,24 +48,24 @@
     justify-content: space-between;
     align-items: center;
     gap: 16px;
-    padding: 14px 16px;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--linie-2, var(--linie));
   }
   li:last-child {
     border-bottom: 0;
   }
   strong {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     margin-right: 8px;
   }
   code {
-    font: 12px var(--font-family-mono);
+    font: var(--p-schrift-12) var(--font-family-mono);
     color: var(--tinte-2);
   }
   p {
     margin: 4px 0 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
     max-width: 60ch;
   }

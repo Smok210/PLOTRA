@@ -51,13 +51,13 @@
     width: 44px;
     height: 48px;
     text-align: center;
-    font: 500 18px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-18)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
     background: var(--white);
     color: var(--tinte);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .codeInput:hover {
     border-color: var(--linie-knopf);

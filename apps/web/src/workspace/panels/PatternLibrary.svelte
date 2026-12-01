@@ -286,7 +286,7 @@
   .sec {
     margin: 12px 0 4px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .acard {
@@ -333,10 +333,10 @@
     background: var(--white);
     font: inherit;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     cursor: pointer;
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .chips button:hover:not(:disabled):not(.on) {
     border-color: var(--tinte);
@@ -345,7 +345,7 @@
     border-color: var(--zustand);
     background: var(--v-50);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .chips button:focus-visible {
     outline: 2px solid var(--fokus);
@@ -356,14 +356,14 @@
     cursor: default;
   }
   .chips .n {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .only {
     margin-left: auto;
     display: inline-flex;
-    gap: 5px;
+    gap: 4px;
     align-items: center;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
@@ -453,15 +453,15 @@
   .tags {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 3px;
+    gap: 2px;
   }
   .tag {
     padding: 1px 6px;
     border-radius: var(--r-marke);
     background: var(--salbei);
     color: var(--tinte);
-    font-size: 11.5px;
-    font-weight: 500;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
   }
   .tag.soft {
     background: var(--segment);
@@ -471,7 +471,7 @@
     margin: 0;
     font-size: var(--ui-fs-2);
     color: var(--ui-text);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .muted {
     margin: 0;
@@ -485,7 +485,7 @@
     padding: 0;
     font: inherit;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     cursor: pointer;
   }
@@ -502,7 +502,7 @@
     color: var(--ui-text-2);
   }
   dt {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   dd {

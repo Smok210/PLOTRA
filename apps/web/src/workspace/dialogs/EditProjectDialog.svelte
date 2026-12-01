@@ -80,7 +80,7 @@
   .edit-popup {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .two {
     display: grid;
@@ -91,7 +91,7 @@
     resize: vertical;
   }
   .count {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     text-align: right;
     display: block;

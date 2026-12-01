@@ -30,7 +30,7 @@
     align-items: center;
     gap: 10px;
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     position: relative;
   }
@@ -46,7 +46,7 @@
     border-radius: var(--r-knopf);
     background: var(--kipp-aus);
     position: relative;
-    transition: background-color 200ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
     flex-shrink: 0;
   }
   .knob {
@@ -58,7 +58,7 @@
     /* eckiger Knopf wie die Schiene (Nutzer 26.11.: einheitliche eckige Formsprache; rund wirkte fremd) */
     border-radius: var(--r-knopf);
     background: var(--white);
-    transition: transform 220ms var(--kurve);
+    transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   .lg .track {
     width: 34px;

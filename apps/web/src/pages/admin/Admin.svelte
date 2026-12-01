@@ -119,7 +119,7 @@
     flex-shrink: 0;
     background: var(--white);
     border-right: 1px solid var(--linie);
-    padding: 28px 16px;
+    padding: 24px 16px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -129,8 +129,8 @@
     gap: 6px;
     align-items: center;
     padding: 2px 10px;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     text-decoration: none;
     margin-bottom: 20px;
@@ -143,22 +143,22 @@
     flex-direction: column;
     gap: 2px;
     padding: 0 10px;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     margin-bottom: 8px;
     min-width: 0;
   }
   .me span {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .cat {
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
-    margin: 18px 10px 4px;
+    margin: 16px 10px 4px;
   }
   .item {
     display: flex;
@@ -167,8 +167,8 @@
     min-height: 34px;
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
-    font-size: 14px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-decoration: none;
   }
@@ -182,7 +182,7 @@
   .item.active {
     background: var(--v-50);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     box-shadow: inset 2px 0 0 var(--zustand);
   }
   .content {
@@ -192,8 +192,8 @@
   }
   h1 {
     margin: 0 0 20px;
-    font-size: 24px;
-    font-weight: 500;
+    font-size: var(--p-schrift-24);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
@@ -218,7 +218,7 @@
       inset: 0 auto 0 0;
       z-index: 20;
       transform: translateX(-100%);
-      transition: transform 200ms var(--kurve);
+      transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
     }
     .side.open {
       transform: none;

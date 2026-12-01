@@ -311,7 +311,7 @@
     gap: 0.85rem;
   }
   .link {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     align-self: flex-start;
   }
   .options {
@@ -325,25 +325,25 @@
   .option-box {
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 14px;
+    padding: 12px 12px;
     text-align: left;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     background: var(--white);
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .option-box strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .option-box:hover:not(.selected) {
     border-color: var(--linie-knopf);
   }
   .option-box span {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .option-box.selected {
     border-color: var(--zustand);
@@ -352,11 +352,11 @@
   }
   .hint {
     margin: -4px 0 0;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .alt {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {

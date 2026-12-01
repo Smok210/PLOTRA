@@ -66,16 +66,16 @@
 
 <style>
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
   }
   .sub {
     color: var(--tinte-2);
-    font-size: 15px;
-    line-height: 1.55;
-    margin: 10px 0 28px;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-text);
+    margin: 10px 0 24px;
     max-width: 34em;
   }
   .groups {
