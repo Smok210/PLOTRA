@@ -270,7 +270,16 @@ const PACKAGE_VERSION = '0.1.0';
  *    ihre Wand gelegt, Türen/Fenster/Möbel/Räume wie in Stufe 1 und 2 (rectifyModel). Vorher lag hinter der verzerrten Eckwohnung die
  *    rechtwinklige Struktur, der Editor griff an ihr. Bleibt das Modell offen, bleibt es wie bisher rechtwinklig (nicht bearbeitbar).
  */
-const DTO_REVISION = 57;
+/* 58 (Nutzer 30.11.2026, Winkelbau 102°: Grundriss in der Winkel-Ecke fehlerhaft und nicht bearbeitbar) = Knotenmodul „Kern im Keil“:
+ *    Eckwohnung über die ganze Breite gleichmäßig in der Höhe gestaucht (keilWarp, kein Splitter in der oberen Raumzeile; Rückfall auf die
+ *    bisherige Abbildung, wenn die Regeln sonst nicht halten); Bauteilmodell von Keil und Fugenwohnung A im Gebäuderahmen wie Stufe 3
+ *    (Wände der Oberkante an der Podestecke geteilt) – der Editor nimmt sie an.
+ */
+/* 59 (Dok. 97 Stufe 1, Nutzer 30.11.2026: Eckgrundrisse neu zeichnen statt verzerren) = Eckwohnung im Keil neu gezogen (keilRedraw):
+ *    Raumfolge der Platte, jede Wand als Gerade in Rahmen B oder A (Räume an der Wand zum Fuß), Ecken als Schnittpunkte; die schräge
+ *    Ecke nimmt der Raum, an dem die Richtungen wechseln (Geometrie, nicht Nutzung). Hält das die Regeln nicht: gestaucht, dann Ränder.
+ */
+const DTO_REVISION = 59;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

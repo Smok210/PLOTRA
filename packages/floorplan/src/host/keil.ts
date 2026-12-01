@@ -9,11 +9,15 @@
  *  - **Fugenwohnung A** (Rahmen A): rechtwinklig geplant mit einem Ende in der Mitte zwischen Schnitt A' und dem Fuß unter dem
  *    Treppenhaus, danach zeilenweise auf beide verschoben (gestufter Übergang zur Podest-Verlängerung).
  * Jede Variante wird danach geprüft (Mindestfläche und -breite je Raum, Fensteranteil der Aufenthaltsräume); was die Regeln nicht
- * hält, wird nicht ausgeliefert. Das Bauteilmodell bleibt im rechtwinkligen Rahmen (`skew.rectified`).
+ * hält, wird nicht ausgeliefert.
+ * Dok. 97 Stufe 1 (Nutzer 30.11.2026): die Eckwohnung wird zuerst neu gezogen statt gestreckt (keilRedraw – Raumfolge der Platte,
+ * Wände als Geraden in Rahmen B bzw. A); erst wenn das die Regeln nicht hält, gestaucht (keilWarp) bzw. nur an den Rändern verschoben.
+ * Das Bauteilmodell von Keil und Fugenwohnung A liegt im Gebäuderahmen (bearbeitbar), sonst rechtwinklig (`skew.rectified`).
  */
 import type { FacadeTagInput, FixedCore, GenInput, Polygon, Vec2 } from '@/model';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
 import type { SkewRules } from './skew';
+import { modelToBuilding, rectifyModelByProbe, type FloorPlanModelDTO, type ProbeWall, type SkewedVariantLike } from './model';
 
 /** Keil der Engine (Teilung.knot, kind 'keil') */
 export interface KeilSpec {
@@ -81,6 +85,12 @@ export type EdgeWarp = ((p: P) => P) & {
   interior?: (p: P) => P;
   /** Linienzug liegt ganz im Randband (Wand am Ende) */
   isEdge?: (pts: P[]) => boolean;
+  /** Linienabbildung (Dok. 97): Polygon bzw. Linienzug als Ganzes – jede Kante auf ihre Zielgerade, Ecken als Schnittpunkte */
+  poly?: (pts: P[], closed: boolean) => P[];
+  /** Spalten, an denen Wandflächen geteilt werden (wie cutRows) */
+  cutCols?: number[];
+  /** Drehung starrer Gruppen (Möbel) an ihrem Mittelpunkt (rad) */
+  rotAt?: (c: P) => number;
 };
 
 const G = 0.125;
@@ -503,7 +513,50 @@ const ZONE = 0.6;
  * Abbildung der Eckwohnung (Rahmen B): Zeile y – x ∈ [xs, X0] linear auf [xs, R(y)], R = rechter Rand der echten Wohnung (Fassade A,
  * darüber die Wand unter dem Podest); links von xs (unter dem Podest, Schnitt B) unverändert.
  */
-export function keilWarp(k: KeilSpec): EdgeWarp {
+export function keilWarp(k: KeilSpec, mode: 'scale' | 'edge' = 'scale'): EdgeWarp {
+  if (mode === 'edge') return keilWarpEdge(k);
+  const { X0, yL } = keilPlate(k);
+  // Eckwohnung im Rahmen B: [F (Wand unter der Podestecke an Fassade A), PoB, Bo, P3, P2]
+  const F = k.EB[0]!;
+  const PoB = k.EB[1]!;
+  const P2 = k.EB[4]!;
+  const band = WALL + 0.1;
+  const fA = (y: number): number => (F.y > 1e-6 ? PoB.x + ((F.x - PoB.x) * Math.max(0, Math.min(F.y, y))) / F.y : PoB.x);
+  const yW = (x: number): number => (F.x - P2.x > 1e-6 ? P2.y + ((Math.max(P2.x, Math.min(F.x, x)) - P2.x) / (F.x - P2.x)) * (F.y - P2.y) : P2.y);
+  const cx = Math.min(X0, F.x);
+  const corner = { x: cx, y: yW(cx) };
+  // Rechts der Podestecke fällt die Wand unter dem Podest (P2 → F). Über der Fassade B (ys) wird die Platte deshalb in der Höhe gestaucht,
+  // linear über die ganze Breite bis auf die Höhe der Ecke am rechten Rand (Nutzer 30.11.2026, Winkelbau 102°): vorher rückte nur die
+  // Oberkante, die obere Raumzeile wurde zum Splitter (Abstellraum 1,70 m → 0,30 m). Senkrechte Wände bleiben senkrecht, waagrechte
+  // bleiben gerade (keine Knicke an der Podestecke, die der Editor nicht verschieben kann); die Oberkante folgt der Wand unter dem Podest.
+  const ys = WALL;
+  const rEnd = Math.min(1, Math.max(0.5, (corner.y - ys) / Math.max(1e-6, yL - ys)));
+  const sy = (x: number, y: number): number => {
+    // Oberkante (Wand unter dem Podest bzw. Kern) verschieben, Wandstärke bleibt
+    if (y >= yL - band) return y + yW(x) - yL;
+    if (y <= ys) return y;
+    const r = 1 - (1 - rEnd) * Math.max(0, Math.min(1, x / X0));
+    return ys + (y - ys) * r;
+  };
+  // rechter Rand der echten Wohnung in Höhe y: Fassade A bis F, darüber die Wand unter dem Podest bis zur Ecke der Platte
+  const R = (y: number): number => (y <= F.y ? fA(y) : F.x + (cx - F.x) * Math.min(1, (y - F.y) / Math.max(1e-6, corner.y - F.y)));
+  const f = ((p: P): P => {
+    if (p.x >= X0 - band) {
+      // rechter Rand → Fassade A; über deren Ende (F) auf die Wand unter dem Podest bis zur Ecke der Platte
+      const y = sy(X0, p.y);
+      return { x: p.x + R(y) - X0, y };
+    }
+    return { x: p.x, y: sy(p.x, p.y) };
+  }) as EdgeWarp;
+  // Zeile der Platte, die am rechten Rand auf F fällt (Wechsel Fassade A → Wand unter dem Podest)
+  const yFp = corner.y - ys > 1e-6 && F.y > ys ? ys + ((F.y - ys) * (yL - ys)) / (corner.y - ys) : F.y;
+  f.split = { rows: [yFp], cols: [P2.x, X0 - band] };
+  f.cutRows = [yFp];
+  return f;
+}
+
+/** bisherige Abbildung (nur die Ränder rücken): Rückfall, wenn die gestauchte Fassung die Regeln nicht hält */
+function keilWarpEdge(k: KeilSpec): EdgeWarp {
   const { X0, yL } = keilPlate(k);
   // Eckwohnung im Rahmen B: [F (Wand unter der Podestecke an Fassade A), PoB, Bo, P3, P2]
   const F = k.EB[0]!;
@@ -529,6 +582,158 @@ export function keilWarp(k: KeilSpec): EdgeWarp {
   }) as EdgeWarp;
   f.split = { rows: [F.y], cols: [P2.x, X0 - band] };
   f.cutRows = [F.y];
+  return f;
+}
+
+type Line = { p: P; d: P };
+const cutLines = (l1: Line, l2: Line): P | null => {
+  const cr = l1.d.x * l2.d.y - l1.d.y * l2.d.x;
+  if (Math.abs(cr) < 1e-6) return null;
+  const t = ((l2.p.x - l1.p.x) * l2.d.y - (l2.p.y - l1.p.y) * l2.d.x) / cr;
+  return { x: l1.p.x + l1.d.x * t, y: l1.p.y + l1.d.y * t };
+};
+const onLine = (l: Line, q: P): P => {
+  const t = (q.x - l.p.x) * l.d.x + (q.y - l.p.y) * l.d.y;
+  return { x: l.p.x + l.d.x * t, y: l.p.y + l.d.y * t };
+};
+const unit = (a: P, b: P): P => {
+  const l = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+  return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+};
+
+/** Linienabbildung der Eckwohnung (Dok. 97 Stufe 1) mit den Größen für das Teilen der Modellwände */
+export type KeilRedraw = EdgeWarp & { poly: NonNullable<EdgeWarp['poly']>; xb: number; xc: number; yA: number };
+
+/**
+ * Eckwohnung neu ziehen statt verzerren (Dok. 97 Stufe 1, Nutzer 30.11.2026): von der rechtwinklig geplanten Platte bleibt die
+ * Raumfolge; jede Wand wird als Gerade in ihrem Rahmen neu gezogen, Ecken sind Schnittpunkte der Geraden.
+ *  - Rahmen A (Wand unter dem Podest P2 → F und senkrecht dazu Fassade A): Räume an der Oberkante ganz rechts der Podestecke (z. B.
+ *    Abstellraum/HWR) – ihre waagrechten Wände laufen parallel zur Wand unter dem Podest im selben Abstand wie in der Platte, Wände
+ *    zwischen zwei solchen Räumen senkrecht dazu;
+ *  - Rahmen B: alles andere (unter dem Kern, Fassade B, Schnitt B); der rechte Rand liegt auf Fassade A.
+ * Welcher Raum die schräge Ecke aufnimmt, folgt aus der Geometrie (Nutzer 30.11.2026), nicht aus der Nutzung: an der Grenze der Rahmen
+ * (linke Wand der A-Räume, xb) springt eine durchlaufende Wand auf ihre A-Gerade (Versatz statt Knick).
+ * `snap`: Grenze auf die Podestecke rücken, wenn sie knapp daneben liegt (hält der Nachbarraum damit die Regeln nicht: ohne).
+ */
+export function keilRedraw(k: KeilSpec, roomsB: P[][], snap = true): KeilRedraw | null {
+  const { X0, yL } = keilPlate(k);
+  const F = k.EB[0]!;
+  const PoB = k.EB[1]!;
+  const P2 = k.EB[4]!;
+  const band = WALL + 0.1;
+  if (F.x - P2.x < 1 || F.y >= P2.y) return null;
+  const box = (r: P[]) => ({ x0: Math.min(...r.map((q) => q.x)), y0: Math.min(...r.map((q) => q.y)), x1: Math.max(...r.map((q) => q.x)), y1: Math.max(...r.map((q) => q.y)) });
+  const boxes = roomsB.filter((r) => r.length >= 3).map(box);
+  // Räume des Rahmens A: an der Oberkante (unter der Wand zum Fuß) und ganz rechts der Podestecke
+  // ohne solchen Raum (steile Keile: ein Raum über die ganze Tiefe reicht über die Podestecke) gelten nur die Geraden des Umrisses –
+  // Innenwände bleiben in Rahmen B, der Raum an der Oberkante knickt einmal an der Podestecke
+  // (nicht über die ganze Tiefe: ein Raum an Fassade B bleibt in Rahmen B)
+  const aRooms = boxes.filter((b) => b.y1 >= yL - band && b.x0 >= P2.x - 0.05 && b.x1 >= X0 - band && b.y0 > band + 0.5);
+  const ax0 = aRooms.length ? Math.min(...aRooms.map((b) => b.x0)) : Infinity;
+  const ay0 = aRooms.length ? Math.min(...aRooms.map((b) => b.y0)) : Infinity;
+  // Grenze der Rahmen: rechte Kante des Nachbarraums links der A-Räume (Wandfläche), Modellwand in der Mitte der Wand
+  const left = boxes.filter((b) => !aRooms.includes(b) && b.x1 <= ax0 + 0.01 && b.x1 > ax0 - 0.5 && b.y1 > ay0 + 0.1);
+  const xb = !aRooms.length ? Infinity : left.length ? Math.max(...left.map((b) => b.x1)) : ax0 - 0.1;
+  const xc = (xb + ax0) / 2;
+  const yA = ay0 - 0.2;
+  // liegt die Grenze knapp rechts der Podestecke, rückt die Wand dorthin: der Nachbarraum (meist die Diele) bleibt rechtwinklig unter
+  // dem Kern, statt unter der Wand zum Fuß abgeschrägt zu werden (Skizze Dok. 97: Diele bis P2)
+  const shift = snap && xb > P2.x + 1e-3 && xb - P2.x < 1.0 ? P2.x - xb : 0;
+  // Richtungen: u längs der Wand unter dem Podest (zur Fassade A), n senkrecht dazu in die Wohnung; fA längs Fassade A
+  const u = unit(P2, F);
+  let n = { x: u.y, y: -u.x };
+  if (n.y > 0) n = { x: -n.x, y: -n.y };
+  const fA = unit(PoB, F);
+  const yW = (x: number): number => P2.y + ((x - P2.x) * u.y) / u.x;
+  // Fassade B (unten) bleibt immer in Rahmen B; oberhalb der Platte (Kern) gilt nichts von hier
+  const inA = (x: number, y: number): boolean => y > band && y <= yL + band && ((y >= yL - band && x > P2.x + 1e-6) || (y >= yA && x > xb + 1e-6));
+  const hLine = (c: number, a: boolean): Line => (a ? { p: { x: P2.x + n.x * (yL - c), y: P2.y + n.y * (yL - c) }, d: u } : { p: { x: 0, y: c }, d: { x: 1, y: 0 } });
+  const vLine = (c: number, y: number): Line => {
+    if (c >= X0 - band) return { p: { x: PoB.x + (c - X0), y: PoB.y }, d: fA };
+    // zwischen zwei Räumen des Rahmens A: senkrecht zur Wand unter dem Podest
+    if (y >= yA && c > ax0 + 0.2) return { p: { x: c, y: yW(c) }, d: fA };
+    const s0 = shift && y >= yA && c >= xb - 0.01 && c <= ax0 + 0.01 ? shift : 0;
+    return { p: { x: c + s0, y: 0 }, d: { x: 0, y: 1 } };
+  };
+  const pointMap = (q: P): P => cutLines(hLine(q.y, inA(q.x, q.y)), vLine(q.x, q.y)) ?? q;
+  const eps = 1e-3;
+  const lineOf = (a: P, b: P): Line => {
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    if (Math.abs(dx) < 1e-9 && Math.abs(dy) < 1e-9) return vLine(a.x, a.y);
+    const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+    if (Math.abs(dy) <= eps) return hLine(m.y, inA(m.x, m.y));
+    if (Math.abs(dx) <= eps) return vLine(m.x, m.y);
+    const pa = pointMap(a);
+    return { p: pa, d: unit(pa, pointMap(b)) };
+  };
+  // waagrechte Kanten teilen: an der Podestecke (Knick der Oberkante) und an der Grenze der Rahmen (doppelter Punkt = Versatz)
+  const split = (pts: P[], closed: boolean): P[] => {
+    const out: P[] = [];
+    const m = pts.length;
+    for (let i = 0; i < m; i++) {
+      const a = pts[i]!;
+      out.push(a);
+      if (!closed && i === m - 1) break;
+      const b = pts[(i + 1) % m]!;
+      if (Math.abs(b.y - a.y) > eps) continue;
+      const cuts: { x: number; twice: boolean }[] = [];
+      if (a.y >= yL - band && (a.x - P2.x) * (b.x - P2.x) < 0) cuts.push({ x: P2.x, twice: false });
+      if (Number.isFinite(xb) && a.y >= yA && (a.x - xb) * (b.x - xb) < 0 && Math.abs(xb - P2.x) > 1e-3) cuts.push({ x: xb, twice: true });
+      cuts.sort((s, t) => (b.x > a.x ? s.x - t.x : t.x - s.x));
+      for (const c of cuts) {
+        out.push({ x: c.x, y: a.y });
+        if (c.twice) out.push({ x: c.x, y: a.y });
+      }
+    }
+    return out;
+  };
+  const poly = (pts0: P[], closed: boolean): P[] => {
+    const pts = split(pts0, closed);
+    const m = pts.length;
+    if (m < 2) return pts.map(pointMap);
+    const lines: Line[] = [];
+    for (let i = 0; i < (closed ? m : m - 1); i++) lines.push(lineOf(pts[i]!, pts[(i + 1) % m]!));
+    const res: P[] = [];
+    for (let i = 0; i < m; i++) {
+      let q: P | null = null;
+      if (closed || (i > 0 && i < m - 1)) {
+        const l0 = lines[(i - 1 + lines.length) % lines.length]!;
+        const l1 = lines[i % lines.length]!;
+        q = cutLines(l0, l1) ?? onLine(l1, pointMap(pts[i]!));
+      } else {
+        // Ende eines Linienzugs: auf der eigenen Geraden bis zur Querlinie im Endpunkt; bei senkrechten Stücken an der Grenze der
+        // Rahmen die Querlinie, die das Stück verlängert (schließt den Versatz)
+        const own = lines[i === 0 ? 0 : lines.length - 1]!;
+        const p = pts[i]!;
+        const o = pts[i === 0 ? 1 : m - 2]!;
+        if (Math.abs(o.x - p.x) <= eps && Math.abs(o.y - p.y) > eps) {
+          const far = pointMap(o);
+          const cands = [hLine(p.y, inA(p.x - 0.02, p.y)), hLine(p.y, inA(p.x + 0.02, p.y))].map((l) => cutLines(own, l)).filter((x): x is P => !!x);
+          q = cands.sort((s, t) => Math.hypot(t.x - far.x, t.y - far.y) - Math.hypot(s.x - far.x, s.y - far.y))[0] ?? null;
+        } else if (Math.abs(o.y - p.y) <= eps && p.y >= yL - band && Math.abs(p.x - P2.x) < 1e-3) {
+          // Oberkante an der Podestecke geteilt: Gehrung mit dem Stück auf der anderen Seite (beide Stücke enden im selben Punkt)
+          q = cutLines(own, hLine(p.y, !inA((p.x + o.x) / 2, p.y)));
+        } else if (Math.abs(o.y - p.y) <= eps) q = cutLines(own, vLine(p.x, p.y));
+        q = q ?? onLine(own, pointMap(p));
+      }
+      res.push(q);
+    }
+    // doppelte Punkte (Versatz der Länge 0) entfernen
+    return res.filter((q, i) => {
+      const prev = res[(i - 1 + res.length) % res.length]!;
+      return (i === 0 && !closed) || Math.hypot(q.x - prev.x, q.y - prev.y) > 1e-4;
+    });
+  };
+  const ang = Math.atan2(u.y, u.x);
+  const f = pointMap as KeilRedraw;
+  f.poly = poly;
+  f.rotAt = (c: P): number => (c.y >= yA && c.x > xb ? ang : 0);
+  // Wandflächen an der Podestecke teilen: die Kernwand knickt dort mit der Wand zum Fuß
+  f.cutCols = [P2.x];
+  f.xb = xb;
+  f.xc = xc;
+  f.yA = yA;
   return f;
 }
 
@@ -610,7 +815,8 @@ export function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR:
   const plain = (q: P): P => fromR(toR(q));
   const dens = (pts: P[], closed: boolean): P[] => (warp.split ? splitAt(pts, closed, warp.split.rows, warp.split.cols) : densify(pts, closed));
   const mapFor = (pts: P[]): ((p: P) => P) => (warp.interior && !warp.isEdge?.(pts) ? warp.interior : warp);
-  const mapPts = (pts: P[], closed: boolean): P[] => simplify(dens(pts.map(toR), closed).map(warp.interior ?? warp), closed).map(fromR);
+  const mapR = (pts: P[], closed: boolean, f: (p: P) => P): P[] => (warp.poly ? warp.poly(pts, closed) : simplify(dens(pts, closed).map(f), closed));
+  const mapPts = (pts: P[], closed: boolean): P[] => mapR(pts.map(toR), closed, warp.interior ?? warp).map(fromR);
   const rigid = new Set(['furniture', 'door', 'doorSwing']);
   const wallStyles = new Set(['wallOuter', 'wallParty', 'wallInner']);
   const drawingA = ((v.drawing as { s: string; k: string; p: P[]; e?: string }[] | undefined) ?? []).map((it) => ({ ...it, a: it.p.map(toR) }));
@@ -622,7 +828,7 @@ export function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR:
     if (!rigid.has(it.s) || !it.e || offs.has(gkey(it))) continue;
     const pts = drawingA.filter((x) => x.e === it.e && rigid.has(x.s) && gkey(x) === gkey(it)).flatMap((x) => x.a);
     let c = { x: (Math.min(...pts.map((q) => q.x)) + Math.max(...pts.map((q) => q.x))) / 2, y: (Math.min(...pts.map((q) => q.y)) + Math.max(...pts.map((q) => q.y))) / 2 };
-    let rot = 0;
+    let rot = it.s === 'furniture' ? (warp.rotAt?.(c) ?? 0) : 0;
     if (it.s !== 'furniture') {
       const near = doorsR.map((d) => ({ d, dist: Math.hypot((d.a.x + d.b.x) / 2 - c.x, (d.a.y + d.b.y) / 2 - c.y) })).sort((x, y) => x.dist - y.dist)[0];
       if (near && near.dist < 1.5) {
@@ -662,11 +868,16 @@ export function placeWarped(v: Record<string, unknown>, toR: (q: P) => P, fromR:
         pieces = pieces.flatMap((q) => [clipPolyHalf(q, { p: { x: 0, y: r }, n: { x: 0, y: 1 } }), clipPolyHalf(q, { p: { x: 0, y: r }, n: { x: 0, y: -1 } })].filter((x) => x.length >= 3 && ringArea(x) > 1e-4));
       }
     }
-    for (const pc of pieces) drawing.push({ ...rest, p: simplify(dens(pc, closed).map(mapFor(pc)), closed).map(fromR) });
+    if (closed && wallStyles.has(it.s) && warp.cutCols?.length) {
+      for (const c of warp.cutCols) {
+        pieces = pieces.flatMap((q) => [clipPolyHalf(q, { p: { x: c, y: 0 }, n: { x: 1, y: 0 } }), clipPolyHalf(q, { p: { x: c, y: 0 }, n: { x: -1, y: 0 } })].filter((x) => x.length >= 3 && ringArea(x) > 1e-4));
+      }
+    }
+    for (const pc of pieces) drawing.push({ ...rest, p: mapR(pc, closed, mapFor(pc)).map(fromR) });
   }
   const walls = ((v.walls as { a: P; b: P; thicknessM: number }[] | undefined) ?? []).flatMap((w) =>
     holes.reduce<P[][]>((acc, h) => acc.flatMap((q) => minusRect(q, false, h)), [[toR(w.a), toR(w.b)]]).flatMap((r) => {
-      const q = simplify(dens(r, false).map(mapFor(r)), false).map(fromR);
+      const q = mapR(r, false, mapFor(r)).map(fromR);
       const segs: { a: P; b: P; thicknessM: number }[] = [];
       for (let i = 0; i + 1 < q.length; i++) segs.push({ ...w, a: q[i]!, b: q[i + 1]! });
       return segs;
@@ -721,6 +932,99 @@ export function checked<T>(dto: T, variants: { before: Record<string, unknown>; 
 }
 
 /**
+ * Modellwände an einer Spalte teilen (Knotenmodul, Eckwohnung im Keil): Wände der Oberkante, die über die Podestecke laufen, knicken
+ * dort beim Setzen (keilWarp); die Probe bildet nur Wandenden ab – ungeteilt würde die Wand zur Schrägen über die ganze Länge.
+ * `colOf` gibt die Spaltenkoordinate eines Modellpunkts (Rahmen B), `want` wählt die Wände. Türen, Fenster, Öffnungen, Möbel, Balkone
+ * und Raumgrenzen gehen auf das Stück, in dem sie liegen.
+ */
+export function splitModelWallsAt(md: FloorPlanModelDTO, col: number, colOf: (p: P) => number, want: (a: P, b: P) => boolean): FloorPlanModelDTO {
+  const walls: FloorPlanModelDTO['walls'] = [];
+  const moved = new Map<string, { id: string; L1: number }>();
+  const ids = new Set(md.walls.map((w) => w.id));
+  for (const w of md.walls) {
+    const A = { x: w.a[0], y: w.a[1] };
+    const B = { x: w.b[0], y: w.b[1] };
+    const ca = colOf(modelToBuilding(md.frame, w.a));
+    const cb = colOf(modelToBuilding(md.frame, w.b));
+    if (!(want(modelToBuilding(md.frame, w.a), modelToBuilding(md.frame, w.b)) && (ca - col) * (cb - col) < -1e-6)) {
+      walls.push(w);
+      continue;
+    }
+    const t = (col - ca) / (cb - ca);
+    const M: [number, number] = [Math.round((A.x + (B.x - A.x) * t) * 1000) / 1000, Math.round((A.y + (B.y - A.y) * t) * 1000) / 1000];
+    // eindeutig, auch wenn die Wand schon einmal geteilt wurde (Podestecke, danach Grenze der Rahmen)
+    let id2 = `${w.id}k`;
+    while (ids.has(id2)) id2 += 'k';
+    ids.add(id2);
+    walls.push({ ...w, b: M }, { ...w, id: id2, a: M });
+    moved.set(w.id, { id: id2, L1: Math.hypot(M[0] - A.x, M[1] - A.y) });
+  }
+  if (!moved.size) return md;
+  const re = <O extends { wallId: string; t: number }>(o: O): O => {
+    const m = moved.get(o.wallId);
+    return m && o.t > m.L1 ? { ...o, wallId: m.id, t: Math.round((o.t - m.L1) * 1000) / 1000 } : o;
+  };
+  return {
+    ...md,
+    walls,
+    doors: md.doors.map(re),
+    windows: md.windows.map(re),
+    ...(md.openings ? { openings: md.openings.map(re) } : {}),
+    furniture: md.furniture.map((f) => {
+      const m = f.refWallId ? moved.get(f.refWallId) : undefined;
+      return m && f.t > m.L1 ? { ...f, refWallId: m.id, t: Math.round((f.t - m.L1) * 1000) / 1000 } : f;
+    }),
+    balconies: md.balconies.map((b) => {
+      const m = b.facadeWallId ? moved.get(b.facadeWallId) : undefined;
+      return m && b.t > m.L1 ? { ...b, facadeWallId: m.id, t: Math.round((b.t - m.L1) * 1000) / 1000 } : b;
+    }),
+    rooms: md.rooms.map((r) => ({ ...r, wallIds: r.wallIds.flatMap((id) => (moved.has(id) ? [id, moved.get(id)!.id] : [id])) })),
+  };
+}
+
+/**
+ * Bauteilmodell des Knotenmoduls in den Gebäuderahmen (Nutzer 30.11.2026: Eckwohnung im Keil ließ sich im Editor nicht bearbeiten, das
+ * Modell lag im rechtwinkligen Rahmen). Wie Stufe 3 (rectifyModelByProbe): die Wandenden des Modells laufen durch dieselbe Abbildung
+ * wie die Zeichnung (`full`; Kernwände mit `plain`, wenn der Kern starr bleibt), T-Stöße und durchlaufende Linien werden geschlossen,
+ * Türen/Fenster/Möbel/Räume folgen der gesetzten Variante. Gelingt das nicht, bleibt das Modell rechtwinklig (nicht bearbeitbar).
+ */
+function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, unknown>, plain: (q: P) => P, full: (q: P) => P, coreStatic: boolean | ((a: P, b: P) => boolean), seg?: (a: P, b: P) => [P, P]): void {
+  const src = v0.model as FloorPlanModelDTO[] | undefined;
+  const placed = after.model as FloorPlanModelDTO[] | undefined;
+  if (!Array.isArray(src) || !Array.isArray(placed) || src.length !== placed.length) return;
+  const deep = (val: unknown): unknown => {
+    if (Array.isArray(val)) return val.map(deep);
+    if (val && typeof val === 'object') {
+      const o = val as Record<string, unknown>;
+      if (Object.keys(o).length === 2 && typeof o.x === 'number' && typeof o.y === 'number') return plain(o as P);
+      const r: Record<string, unknown> = {};
+      for (const [key, x] of Object.entries(o)) r[key] = deep(x);
+      return r;
+    }
+    return val;
+  };
+  // rechtwinklig gesetzte Ausgangsfassung im selben Rahmen wie das gesetzte Modell (Rahmen mit `plain`)
+  const before = deep({ walls: v0.walls ?? [], doors: v0.doors ?? [], windows: v0.windows ?? [], drawing: v0.drawing ?? [], units: v0.units ?? [], circulation: v0.circulation ?? [] }) as SkewedVariantLike;
+  const afterLike = { ...after, walls: after.walls ?? [], doors: after.doors ?? [], windows: after.windows ?? [], units: after.units ?? [], circulation: after.circulation ?? [] } as unknown as SkewedVariantLike;
+  after.model = placed.map((md, i) => {
+    const s0 = src[i]!;
+    const probe: ProbeWall[] = s0.walls.map((w) => {
+      const a = modelToBuilding(s0.frame, w.a);
+      const b = modelToBuilding(s0.frame, w.b);
+      const stat = typeof coreStatic === 'function' ? coreStatic(a, b) : coreStatic;
+      if (stat && w.kind === 'kern') return [{ a: plain(a), b: plain(b) }];
+      if (seg) {
+        const [sa, sb] = seg(a, b);
+        return [{ a: sa, b: sb }];
+      }
+      return [{ a: full(a), b: full(b) }];
+    });
+    const moved = rectifyModelByProbe(md, probe, before, afterLike);
+    return moved ? { ...moved, skew: { rectified: false, bends: [], stage: 3 } } : md;
+  });
+}
+
+/**
  * Setzt einen Keil-Grundriss (DTO im IDENTITY_FRAME, Plan-m) in den Gebäuderahmen: Eckwohnung auf ihr Fünfeck (keilWarp), Querkern starr,
  * Podest offen zur Podest-Verlängerung (Flügel A) und zur Tür der Fugenwohnung B (Schnitt B); Schacht und Podest-Verlängerung vom Host.
  */
@@ -741,15 +1045,59 @@ export function placeKeilDTO<T>(dto: T, frame: KeilFrame, check?: KnotCheck): T 
   const d = dto as unknown as { variants?: Record<string, unknown>[] };
   if (!Array.isArray(d.variants)) return dto;
   const bLine = { p: fromB({ x: 0, y: 0 }), n: { x: -k.exB.x, y: -k.exB.y } };
-  const pairs = d.variants.map((v0) => {
-    const out = placeWarped(v0, toB, fromB, warp, holes, true);
+  // Wände der Oberkante (Platte und Kernwand darunter), die über die Podestecke laufen: dort teilen, sie knicken beim Setzen
+  const P2x = k.EB[4]?.x ?? k.coreW;
+  const colB = (q: P): number => toB(q).x;
+  const topBand = (a: P, b: P): boolean => Math.min(toB(a).y, toB(b).y) >= yL - WALL - 0.1;
+  const splitTop = (v0: Record<string, unknown>): Record<string, unknown> =>
+    Array.isArray(v0.model) ? { ...v0, model: (v0.model as FloorPlanModelDTO[]).map((md) => splitModelWallsAt(md, P2x, colB, topBand)) } : v0;
+  // Kernwände bleiben starr, soweit sie über dem Kern liegen; rechts der Podestecke folgen sie der Wand unter dem Podest
+  const overCore = (a: P, b: P): boolean => (toB(a).x + toB(b).x) / 2 <= P2x + 1e-3;
+  const place = (v00: Record<string, unknown>, w: EdgeWarp): Record<string, unknown> => {
+    let v0 = splitTop(v00);
+    const rd = w.poly ? (w as KeilRedraw) : null;
+    // Linienabbildung: waagrechte Modellwände über die Grenze der Rahmen dort teilen (links Rahmen B, rechts Rahmen A)
+    if (rd && Array.isArray(v0.model)) {
+      const horiz = (a: P, b: P): boolean => {
+        const pa = toB(a);
+        const pb = toB(b);
+        return Math.abs(pa.y - pb.y) < 1e-3 && Math.min(pa.y, pb.y) >= rd.yA && Math.max(pa.y, pb.y) <= yL + WALL + 0.1;
+      };
+      v0 = { ...v0, model: (v0.model as FloorPlanModelDTO[]).map((md) => splitModelWallsAt(md, rd.xc, colB, horiz)) };
+    }
+    const out = placeWarped(v0, toB, fromB, w, holes, true);
     restyleInnerWalls(out, k, fA);
     const A = (p: P) => fromFrame(fA, p);
     (out.drawing as unknown[]).push({ s: 'core', k: 'poly', p: k.shaft.map(A) }, ...keilWalls(k).map((q) => ({ s: q.s, k: 'poly', p: q.p.map(A) })));
     out.outline = (k.net ?? k.keil).map(A);
     dropOutside(out, out.outline as P[]);
-    adjustAreas(v0, out);
-    return { before: v0, after: clipAtCuts(out, [bLine]) };
+    adjustAreas(v0, out, !!rd);
+    const done = clipAtCuts(out, [bLine]);
+    const seg = rd
+      ? (a: P, b: P): [P, P] => {
+          const q = rd.poly([toB(a), toB(b)], false);
+          return [fromB(q[0]!), fromB(q[q.length - 1]!)];
+        }
+      : undefined;
+    knotModelToBuilding(v0, done, (q) => fromB(toB(q)), (q) => fromB(w(toB(q))), overCore, seg);
+    return done;
+  };
+  // gestaucht (kein Splitter in der oberen Raumzeile); hält die Variante damit die Regeln nicht (steile Keile, 135°: die Stauchung
+  // kostet zu viel Fläche), die bisherige Abbildung, die nur die Ränder verschiebt
+  const edge = keilWarp(k, 'edge');
+  const ok = (v0: Record<string, unknown>, after: Record<string, unknown>): boolean => !check || !check(v0, after).length;
+  const pairs = d.variants.map((v0) => {
+    // zuerst neu gezogen (Dok. 97 Stufe 1), sonst gestaucht, sonst nur die Ränder verschoben
+    const roomsB = ((v0.units as { rooms?: { polygon: P[] }[] }[] | undefined) ?? []).flatMap((u) => (u.rooms ?? []).map((r) => r.polygon.map(toB)));
+    for (const snap of [true, false]) {
+      const rd = keilRedraw(k, roomsB, snap);
+      if (!rd) break;
+      const after = place(v0, rd);
+      if (ok(v0, after)) return { before: v0, after };
+    }
+    const after = place(v0, warp);
+    if (ok(v0, after)) return { before: v0, after };
+    return { before: v0, after: place(v0, edge) };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Eckwohnung im Keil');
 }
@@ -795,6 +1143,7 @@ export function placeFugeDTO<T>(dto: T, frame: FugeFrame, check?: KnotCheck): T 
       return !(a.every((q) => q.x >= f.footX - 0.5 && q.x <= f.footX + 0.05) && a.every((q) => q.y <= f.P2.y + 0.05));
     });
     adjustAreas(v0, out);
+    knotModelToBuilding(v0, out, (q) => fromA(toA(q)), (q) => fromA(warp(toA(q))), false);
     return { before: v0, after: out };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Fugenwohnung am Keil');
@@ -909,8 +1258,9 @@ function ringArea(p: Ring | undefined): number {
   return Math.abs(a) / 2;
 }
 
-/** Raum- und Wohnungsflächen um den Zuwachs der abgebildeten Polygone erhöhen (Aufenthaltsräume ganz, Freisitze nicht) */
-export function adjustAreas(before: Record<string, unknown>, after: Record<string, unknown>): void {
+/** Raum- und Wohnungsflächen um den Zuwachs der abgebildeten Polygone erhöhen (Aufenthaltsräume ganz, Freisitze nicht); `net`: auch
+ *  verkleinern (Linienabbildung, Dok. 97: Wände werden neu gezogen, Räume können kleiner werden) */
+export function adjustAreas(before: Record<string, unknown>, after: Record<string, unknown>, net = false): void {
   type R = { areaM2: number; polygon: Ring; type?: string };
   type U = { rooms: R[]; woflvM2?: number; polygon?: Ring };
   const bu = (before.units as U[] | undefined) ?? [];
@@ -922,7 +1272,7 @@ export function adjustAreas(before: Record<string, unknown>, after: Record<strin
     let grow = 0;
     u.rooms.forEach((r, j) => {
       const g = ringArea(r.polygon) - ringArea(b.rooms[j]?.polygon);
-      if (g > 0.005) {
+      if (g > 0.005 || (net && g < -0.005)) {
         r.areaM2 = Math.round((r.areaM2 + g) * 100) / 100;
         grow += g;
       }

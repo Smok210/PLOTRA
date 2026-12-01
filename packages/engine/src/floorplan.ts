@@ -227,8 +227,10 @@ export const AXIS_SNAP_MAX_M = 1.5;
  *   Familien LGC5_b–LGC10_b (1 und 2 Zi).
  * 27 (27.11.2026, Zweig wt/hochhaus, Dok. 81 §25): Laubengang 70–88 m – Abschnitt mit Giebel nur am Ende gespiegelt (K3-GT an der
  *   Haustrennwand, K1-G zum Giebel), Abschnitte an der Haustrennwand dürfen auf LGC*_b ausweichen.
+ * 28 (30.11.2026, Zweig wt/xlsx-farben, Baukörper verschmelzen): Verbund-Knoten – neben einer verdeckten Kernfassade behält jede
+ *   Endwohnung mindestens 4,5–6 m freie Fassade (das Band vor dem Kern wird schmaler); an Fugenenden die größte Wohnung.
  */
-export const TEILUNG_REVISION = 27;
+export const TEILUNG_REVISION = 28;
 /**
  * Erste Revision, in der `isFlipped` eines Laubengang-Eckabschnitts die Galerieseite des zweiten Arms trägt (Regel LG-7a).
  * Bleibt 9 (Zusammenführung 15.11.2026): ausgeliefert wurde nur Revision 4 (keine Laubengang-Eckabschnitte). Laubengang-Eckabschnitte
@@ -271,6 +273,11 @@ export interface PlanBlockInput {
    * Kernfassade (`flipped` wählt die Seite). Nur gerade Spänner-Abschnitte; der Kern rückt so weit wie möglich dorthin.
    */
   coreAt?: number;
+  /**
+   * Verbund (Dok. 69): Enden, die an ein anderes Teil stoßen (Fuge). Die Fassade dort liegt in einer Innenecke – wie an Ecke und
+   * Giebel kommt die größte Wohnung an dieses Ende, damit ihre Fassade über die Innenecke hinaus reicht (Nutzer 30.11.2026)
+   */
+  jointEnds?: { start?: boolean; end?: boolean };
   /** Achsmaß des Stützenrasters bei Gewerbe im EG (m, Dok. 96); Vorgabe AXIS_GRID_M = 7,50 m, NRW 8,00 m */
   axisGridM?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
@@ -1016,6 +1023,8 @@ function layoutBlock(
   widthSpan?: ([number, number] | null | undefined)[],
   /** gewünschte Kernmitte auf dem ersten Strip (PlanBlockInput.coreAt) */
   coreAt?: number,
+  /** Fugenenden (PlanBlockInput.jointEnds): dort die größte Wohnung */
+  jointEnds?: { start?: boolean; end?: boolean },
 ): BlockLayout {
   const D = y1 - y0;
   const fy = Math.min(y1, y0 + coreD + shaft);
@@ -1070,8 +1079,8 @@ function layoutBlock(
     const sumS = us.reduce((s, u) => s + shares[u], 0) || 1;
     let x = xa;
     // corners (strip joins) and gables are the most valuable ends → largest unit there
-    const startBig = si > 0 || startGable;
-    const endBig = si < strips.length - 1 || endGable;
+    const startBig = si > 0 || startGable || (si === 0 && !!jointEnds?.start);
+    const endBig = si < strips.length - 1 || endGable || (si === strips.length - 1 && !!jointEnds?.end);
     groups.forEach((grp, g) => {
       const gArea = (net * grp.reduce((s, u) => s + shares[u], 0)) / sumS + coreA;
       const xe = g === groups.length - 1 ? xb : Math.min(xb, x + gArea / D);
@@ -1085,6 +1094,12 @@ function layoutBlock(
    * through-units (full depth, both facades) left and right of the core; the smallest unit(s) sit in the band
    * in front of the core on the opposite facade; the largest unit goes to the corner / gable end.
    */
+  /** Mindestbreite des Schenkels an der freien Fassade für eine Wohnung neben einer verdeckten Kernfassade: so breit wie die Wohnung
+   * als durchgesteckte (Fläche / Tiefe), zwischen 4,5 und 6 m */
+  function knotLeg(area: number | undefined): number {
+    return Math.min(6, Math.max(4.5, (area ?? 0) / D));
+  }
+
   function planSection(st: Strip, xa: number, xb: number, grp: number[], sectionIdx: number, bigAtStart: boolean, bigAtEnd: boolean) {
     // Kernform des Abschnitts: Zweispänner (genau zwei Wohnungen) → Längskern, sonst der Querkern des Blocks
     const useLaengs = !!laengs && grp.length === 2 && xb - xa >= laengs.coreW + 2 * 3;
@@ -1129,11 +1144,14 @@ function layoutBlock(
     if (band.length >= 2) {
       // two small units share the core's back wall: band centred on the core, split at its middle
       const bandArea = band.reduce((s2, u) => s2 + (T.get(u) ?? 0), 0);
-      const WB = Math.max(sCoreW, BD > EPS ? bandArea / BD : sCoreW);
+      let WB = Math.max(sCoreW, BD > EPS ? bandArea / BD : sCoreW);
       const TL = T.get(left) ?? 0;
       let c = xa + (TL + (sCoreW / 2) * FD + (WB / 2) * BD) / (FD + BD);
       const halfSpan = Math.max(sCoreW, WB) / 2;
       c = len < 2 * halfSpan + 2 * side ? (xa + xb) / 2 : Math.min(xb - halfSpan - side, Math.max(xa + halfSpan + side, c));
+      // Verbund: an der Kernfassade stößt ein anderes Teil an (verdeckt) – die Endwohnungen belichten über die freie Fassade, ihr
+      // Schenkel dort muss reichen (Nutzer 30.11.2026); das Band vor dem Kern wird schmaler, nie schmaler als der Kern
+      if (hint !== undefined) WB = Math.max(sCoreW, Math.min(WB, 2 * Math.min(c - xa - knotLeg(T.get(left)), xb - knotLeg(T.get(right)) - c)));
       const cx0 = c - sCoreW / 2;
       const cx1 = c + sCoreW / 2;
       cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
@@ -1182,6 +1200,12 @@ function layoutBlock(
     if (len < span + 2 * side) edge = cleanLeft ? xa + (len - span) / 2 : xb - (len - span) / 2;
     const cx0 = cleanLeft ? edge : edge - sCoreW;
     const cx1 = cx0 + sCoreW;
+    // Verbund (verdeckte Kernfassade, Nutzer 30.11.2026): die L-Wohnung um das Band belichtet nur über ihren Schenkel an der freien
+    // Fassade – er muss so breit bleiben wie die Wohnung als durchgesteckte; das Band gibt dafür Breite ab (nie schmaler als der Kern)
+    if (hint !== undefined && band.length) {
+      const leg = knotLeg(T.get(other));
+      WB = Math.max(sCoreW, Math.min(WB, cleanLeft ? xb - leg - cx0 : cx1 - (xa + leg)));
+    }
     cores.push({ strip: st, x0: Math.max(xa, cx0), x1: Math.min(xb, cx1), y0, y1: sFy - shaft });
     if (cleanLeft) push(clean, xa, cx0, y0, y1);
     else push(clean, cx1, xb, y0, y1);
@@ -2609,7 +2633,7 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Dok. 81 §23: Ersatz mit Weg C und nur Eckwohnungen in den Bändern – eine Mittelwohnung mit nur einer Fassade nach Norden plant der
   // Generator nicht (D-04; die Engine kennt die Himmelsrichtung hier nicht), 28 × 24 m und 30 × 24 m (Messung 27.11.2026)
   const hhPointC2 = hhPointC && s0 && hhPointC.tiles.length > 6 ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur, 2) : null;
-  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt), w, y1);
+  const layStraight = (ws?: typeof widthSpan): BlockLayout => fitStripDepths(layoutBlock(strips, shares, y0, y1, coreW, coreD, cfg.shaftWallThickness, input.startGable, input.endGable, laengs, ws, input.coreAt, input.jointEnds), w, y1);
   // Verbreiterte Endwohnung nur, wenn dadurch keine Wohnung aus dem Flächenband ihres Typs fällt – sonst die Teilung
   // nach Flächen (die Variantenwahl in building.ts meidet dann die nicht planbare Variante)
   const outOfBand = (l: BlockLayout): boolean =>
