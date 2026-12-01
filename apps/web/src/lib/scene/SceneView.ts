@@ -4128,6 +4128,16 @@ export class SceneView {
     return { x: t.x, y: -t.z };
   }
 
+  /** Blick auf einen Punkt (lokale Meter) verschieben, Abstand und Richtung bleiben (z. B. georeferenziertes 3D-Modell) */
+  focusPoint(p: Point2) {
+    const t = this.controls.target;
+    const d = new THREE.Vector3(p.x - t.x, 0, -p.y - t.z);
+    t.add(d);
+    this.camera.position.add(d);
+    this.controls.update();
+    this.dirty = true;
+  }
+
   private hovered: string | null = null;
   /** Hover-Hervorhebung ohne Neuaufbau der Geometrie. */
   setHover(id: string | null, selectedId: string | null) {

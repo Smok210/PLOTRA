@@ -16,7 +16,7 @@
   import { isCadFile, readCadFile } from '../../lib/cad';
   import { placeDrawing } from '../../lib/cad/cadOverlay';
   import type { CadDrawing } from '../../lib/cad/drawing';
-  import { guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit } from '../../lib/scene/modelImport';
+  import { georefPlacement, guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit } from '../../lib/scene/modelImport';
   import { uid, formatNumber } from '../../lib/util/math';
 
   const ws = getWorkspace();
@@ -125,28 +125,44 @@
     }
   }
 
-  /** Modell als Objekt „modelOverlay“ mittig in die Ansicht setzen und auswählen */
+  /** Lage aus der IFC-Georeferenz (null: keine; error: nicht umrechenbar; far: weiter als 30 km vom Projekt) */
+  const MAX_GEO_DISTANCE = 30_000;
+  const geo = $derived.by(() => {
+    if (!model) return null;
+    const g = georefPlacement(model.loaded, ws.referencePoint);
+    if (!g) return null;
+    if ('error' in g) return { state: 'crs' as const, crs: g.crs };
+    if (g.distance > MAX_GEO_DISTANCE) return { state: 'far' as const, crs: g.crs, place: g };
+    return { state: 'ok' as const, crs: g.crs, place: g };
+  });
+
+  /** Modell als Objekt „modelOverlay“ an seine Koordinaten (IFC-Georeferenz) oder mittig in die Ansicht setzen und auswählen */
   function importModel() {
     if (!model) return;
     const center = ws.view?.getTargetLocal() ?? { x: 0, y: 0 };
+    const placed = geo?.state === 'ok' ? geo.place : null;
     const { size } = model.loaded;
     const obj: ModelOverlayObject = {
       id: uid(),
       type: 'modelOverlay',
       footprint: { type: 'polygon', polygon: modelFootprint(size.x, size.z) },
-      transformation: { position: { x: center.x, y: center.y }, rotation: 0 },
+      transformation: placed ? { position: { x: placed.position.x, y: placed.position.y }, rotation: placed.rotation } : { position: { x: center.x, y: center.y }, rotation: 0 },
       properties: {
         isLocked: false,
         isVisible: true,
         name: (name.trim() || baseName).slice(0, 100),
-        model: { url: model.url, format: model.format, fileName: model.fileName, unit: model.unit, up: 'y', base: Math.max(0.5, size.x), elevation: 0 }
+        model: { url: model.url, format: model.format, fileName: model.fileName, unit: model.unit, up: 'y', base: Math.max(0.5, size.x), elevation: 0, georef: placed ? placed.kind : null }
       }
     };
     ws.add([obj as never]);
     ws.selectedId = obj.id;
     ws.setTool('select');
     if (ws.viewMode !== '3d') ws.viewMode = '3d';
-    notify.success(t('3D model placed in the middle of the view. Move, rotate or scale it at the corners.'));
+    if (placed) {
+      notify.success(t('3D model placed at its coordinates.'));
+      ws.view?.focusPoint(placed.position);
+    } else if (geo?.state === 'far') notify.info(t('The coordinates of the model are far away from the project. It was placed in the middle of the view.'));
+    else notify.success(t('3D model placed in the middle of the view. Move, rotate or scale it at the corners.'));
     close();
   }
 
@@ -238,7 +254,13 @@
           <div class="drawing-info">
             <p>{t('3D model ({format}) · {w} × {d} m, {h} m high', { format: model.format.toUpperCase(), w: formatNumber(s.x, 1), d: formatNumber(s.z, 1), h: formatNumber(s.y, 1) })}</p>
             <p class="muted">
-              {model.format === 'ifc'
+              {geo?.state === 'ok'
+                ? t('Georeferenced ({crs}): placed at its coordinates.', { crs: geo.crs ?? (geo.place.kind === 'site' ? t('latitude/longitude of the site') : 'UTM') })
+                : geo?.state === 'crs'
+                  ? t('The coordinate system {crs} is not supported (only UTM/ETRS89). Placed in the middle of the view.', { crs: geo.crs ?? '?' })
+                  : geo?.state === 'far'
+                    ? t('The coordinates of the model are far away from the project. It was placed in the middle of the view.')
+                    : model.format === 'ifc'
                 ? t('Placed in the middle of the view. Move and rotate it to its position; the corners change the size.')
                 : t('OBJ without unit: {unit} assumed. Unit and up axis can be changed in the properties.', { unit: model.unit })}
             </p>

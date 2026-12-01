@@ -25,7 +25,7 @@
   import { overlaySize, scaleOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
   import { infoWidth, planFitter } from '../../lib/workspace/planFit.svelte';
   import { isCadOverlay, type CadOverlayObject } from '../../lib/cad/cadOverlay';
-  import { UNIT_TO_M, isModelOverlay, loadModel, loadedModel, modelScale, type ModelOverlayObject, type ModelUnit, type ModelUp } from '../../lib/scene/modelImport';
+  import { UNIT_TO_M, georefPlacement, isModelOverlay, loadModel, loadedModel, modelScale, type ModelOverlayObject, type ModelUnit, type ModelUp } from '../../lib/scene/modelImport';
   import { cadTools } from '../../lib/cad/cadTools.svelte';
 
   interface Props {
@@ -75,14 +75,18 @@
   }
 
   /** 3D-Modell (Nutzer 01.12.2026): geladene Größe für die Anzeige (Höhe in der Szene = Höhe × Maßstab) */
-  let modelInfo = $state<{ id: string; h: number; meshes: number; triangles: number } | null>(null);
+  let modelInfo = $state<{ id: string; h: number; meshes: number; triangles: number; geo: boolean } | null>(null);
   $effect(() => {
     if (!o || !isModelOverlay(o)) return;
     const m = o.properties.model;
     const id = o.id;
     const ready = loadedModel(m);
-    if (ready) modelInfo = { id, h: ready.size.y, meshes: ready.meshes, triangles: ready.triangles };
-    else void loadModel(m).then((r) => (modelInfo = { id, h: r.size.y, meshes: r.meshes, triangles: r.triangles })).catch(() => (modelInfo = null));
+    const info = (r: NonNullable<ReturnType<typeof loadedModel>>) => {
+      const g = georefPlacement(r, ws.referencePoint);
+      return { id, h: r.size.y, meshes: r.meshes, triangles: r.triangles, geo: !!g && !('error' in g) && g.distance <= 30_000 };
+    };
+    if (ready) modelInfo = info(ready);
+    else void loadModel(m).then((r) => (modelInfo = info(r))).catch(() => (modelInfo = null));
   });
   function setModel(patch: Partial<ModelOverlayObject['properties']['model']>) {
     if (!o || !isModelOverlay(o)) return;
@@ -90,6 +94,28 @@
       const mo = x as ModelOverlayObject;
       return { ...mo, properties: { ...mo.properties, model: { ...mo.properties.model, ...patch } } } as unknown as PlotraObject;
     });
+  }
+  /** steht das Modell (noch) an seinen Koordinaten? (Lage auf 5 cm, Drehung auf 0,1°) */
+  const atCoords = $derived.by(() => {
+    if (!o || !isModelOverlay(o) || modelInfo?.id !== o.id || !modelInfo.geo) return false;
+    const r = loadedModel(o.properties.model);
+    const g = r ? georefPlacement(r, ws.referencePoint, modelScale(o)) : null;
+    if (!g || 'error' in g) return false;
+    const dr = Math.abs((((o.transformation.rotation ?? 0) - g.rotation) % 360 + 540) % 360 - 180);
+    return Math.hypot(o.transformation.position.x - g.position.x, o.transformation.position.y - g.position.y) < 0.05 && dr < 0.1;
+  });
+  /** IFC-Georeferenz: Modell wieder an seine Koordinaten setzen (Maßstab der Szene bleibt) */
+  function placeAtCoordinates() {
+    if (!o || !isModelOverlay(o)) return;
+    const r = loadedModel(o.properties.model);
+    if (!r) return;
+    const g = georefPlacement(r, ws.referencePoint, modelScale(o));
+    if (!g || 'error' in g) return;
+    ws.update(o.id, (x) => {
+      const mo = x as ModelOverlayObject;
+      return { ...mo, transformation: { ...mo.transformation, position: g.position, rotation: g.rotation }, properties: { ...mo.properties, model: { ...mo.properties.model, georef: g.kind } } } as unknown as PlotraObject;
+    });
+    ws.view?.focusPoint(g.position);
   }
   /** OBJ: Einheit wechseln – Umriss und Bezugsbreite im Verhältnis der Einheiten mitnehmen, die Lage bleibt */
   function setModelUnit(u: ModelUnit) {
@@ -271,7 +297,7 @@
         {@const sc = modelScale(o)}
         <p class="muted small">
           {t('3D model ({format}) from “{file}”.', { format: m.format.toUpperCase(), file: m.fileName })}
-          {#if modelInfo?.id === o.id}{t('{h} m high · {n} parts', { h: formatNumber(modelInfo.h * sc, 1), n: modelInfo.meshes })}{/if}
+          {#if modelInfo?.id === o.id}{modelInfo.meshes > 1 ? t('{h} m high · {n} parts', { h: formatNumber(modelInfo.h * sc, 1), n: modelInfo.meshes }) : t('{h} m high', { h: formatNumber(modelInfo.h * sc, 1) })}{/if}
         </p>
         <label class="plan-width">
           <span>{t('Width')}</span>
@@ -287,6 +313,10 @@
           <SegmentedControl label={t('Unit of the file')} stretch value={m.unit} onchange={(v) => setModelUnit(v as ModelUnit)} options={[{ value: 'mm', label: 'mm' }, { value: 'cm', label: 'cm' }, { value: 'm', label: 'm' }]} />
           <SegmentedControl label={t('Up axis')} stretch value={m.up} onchange={(v) => void setModelUp(v as ModelUp)} options={[{ value: 'y', label: t('Y up') }, { value: 'z', label: t('Z up') }]} />
           <p class="muted small">{t('If the model lies on its side, switch the up axis; if it is far too big or small, the unit.')}</p>
+        {/if}
+        {#if modelInfo?.id === o.id && modelInfo.geo}
+          <p class="muted small">{atCoords ? t('Placed at the coordinates from the IFC file.') : t('The IFC file has coordinates; the model was moved by hand.')}</p>
+          <Button variant="secondary" size="small" icon="target" stretch disabled={locked || atCoords} onclick={placeAtCoordinates}>{t('Place at coordinates')}</Button>
         {/if}
         <p class="muted small">{t('Move and rotate it like other objects; the corners change the size.')}</p>
       {:else if isCadOverlay(o)}

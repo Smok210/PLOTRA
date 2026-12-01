@@ -5088,6 +5088,15 @@ const dict: Record<string, string> = {
   "Move and rotate it like other objects; the corners change the size.": "Spostalo e ruotalo come gli altri oggetti; gli angoli cambiano la dimensione.",
   "3D models": "Modelli 3D",
   "No 3D models": "Nessun modello 3D",
-  "3D model": "Modello 3D"
+  "3D model": "Modello 3D",
+  "3D model placed at its coordinates.": "Modello 3D posizionato alle sue coordinate.",
+  "The coordinates of the model are far away from the project. It was placed in the middle of the view.": "Le coordinate del modello sono lontane dal progetto. È stato posizionato al centro della vista.",
+  "Georeferenced ({crs}): placed at its coordinates.": "Georeferenziato ({crs}): viene posizionato alle sue coordinate.",
+  "latitude/longitude of the site": "latitudine/longitudine del lotto",
+  "The coordinate system {crs} is not supported (only UTM/ETRS89). Placed in the middle of the view.": "Il sistema di coordinate {crs} non è supportato (solo UTM/ETRS89). Posizionato al centro della vista.",
+  "Placed at the coordinates from the IFC file.": "Posizionato alle coordinate del file IFC.",
+  "The IFC file has coordinates; the model was moved by hand.": "Il file IFC ha coordinate; il modello è stato spostato a mano.",
+  "Place at coordinates": "Posiziona alle coordinate",
+  "{h} m high": "alto {h} m"
 };
 export default dict;

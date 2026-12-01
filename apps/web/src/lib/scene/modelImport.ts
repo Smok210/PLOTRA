@@ -10,6 +10,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { GenericObject, Point2 } from '../types';
+import { lonLatToLocal } from '../util/geo';
+import { utmLike, utmToLonLat, utmZoneOf } from '../cad/utm';
 
 export type ModelFormat = 'ifc' | 'obj';
 export type ModelUnit = 'mm' | 'cm' | 'm';
@@ -32,6 +34,8 @@ export type ModelOverlayObject = GenericObject & {
       base: number;
       /** Höhe über Gelände (m) */
       elevation?: number;
+      /** Lage aus der Datei übernommen (IFC-Georeferenz), sonst von Hand gesetzt */
+      georef?: GeorefKind | null;
     };
   };
 };
@@ -53,12 +57,28 @@ export function modelScale(o: ModelOverlayObject): number {
   return o.properties.model.base > 0 ? w / o.properties.model.base : 1;
 }
 
+/*
+ * Georeferenz (Nutzer 01.12.2026). Drei Quellen, die beste gewinnt:
+ *  - 'map':   IFC4 IfcMapConversion (+ IfcProjectedCRS) – Ost/Nord, Drehung der x-Achse, Maßstab
+ *  - 'pset':  IFC2x3 Eigenschaften ePset_MapConversion / ePset_ProjectedCRS (deutsche BIM-Vorgaben, Vectorworks)
+ *  - 'site':  IfcSite RefLatitude/RefLongitude mit TrueNorth (grob: nur Ursprung und Nordrichtung)
+ * Ost/Nord werden als UTM verstanden (ETRS89 EPSG:258xx, WGS84 EPSG:326xx, sonst Zone aus dem Vorsatz oder vom Projekt);
+ * Gauß-Krüger und andere Systeme werden nicht umgerechnet.
+ */
+export type GeorefKind = 'map' | 'pset' | 'site';
+export type ModelGeoref =
+  | { kind: 'map' | 'pset'; e: number; n: number; height: number; xAxis: number; scale: number; crs: string | null }
+  | { kind: 'site'; lon: number; lat: number; north: number };
+
 export interface LoadedModel {
   /** normiert: Meter, Y oben, Grundfläche mittig um 0, Unterkante 0 */
   root: THREE.Group;
   size: { x: number; y: number; z: number };
   meshes: number;
   triangles: number;
+  /** IFC: Lage des Projektursprungs und Richtung der Projekt-x-Achse im normierten Modell (three-Koordinaten x/z) */
+  frame?: { origin: { x: number; z: number }; xDir: { x: number; z: number } };
+  georef?: ModelGeoref | null;
 }
 
 const MODEL_MATERIAL = () => new THREE.MeshLambertMaterial({ color: 0xf1f1ee, side: THREE.DoubleSide });
@@ -71,9 +91,11 @@ function normalize(root: THREE.Group, unitToM: number, up: ModelUp): LoadedModel
   const box = new THREE.Box3().setFromObject(root);
   const wrap = new THREE.Group();
   wrap.add(root);
+  let shift = { x: 0, z: 0 };
   if (!box.isEmpty()) {
     const c = box.getCenter(new THREE.Vector3());
     root.position.set(-c.x, -box.min.y, -c.z);
+    shift = { x: -c.x, z: -c.z };
   }
   wrap.updateMatrixWorld(true);
   const size = box.isEmpty() ? new THREE.Vector3(1, 1, 1) : box.getSize(new THREE.Vector3());
@@ -88,7 +110,7 @@ function normalize(root: THREE.Group, unitToM: number, up: ModelUp): LoadedModel
     const g = mesh.geometry;
     triangles += (g.index ? g.index.count : g.attributes.position.count) / 3;
   });
-  return { root: wrap, size: { x: size.x, y: size.y, z: size.z }, meshes, triangles };
+  return { root: wrap, size: { x: size.x, y: size.y, z: size.z }, meshes, triangles, shift } as LoadedModel & { shift: { x: number; z: number } };
 }
 
 /* ---------------- OBJ ---------------- */
@@ -134,8 +156,15 @@ function ifc(): Promise<import('web-ifc').IfcAPI> {
 async function loadIfc(url: string): Promise<LoadedModel> {
   const [api, buf] = await Promise.all([ifc(), fetch(url, { credentials: 'same-origin' }).then((r) => r.arrayBuffer())]);
   const id = api.OpenModel(new Uint8Array(buf), { COORDINATE_TO_ORIGIN: true });
+  let georef: ModelGeoref | null = null;
+  try {
+    georef = await readGeoref(api, id);
+  } catch (e) {
+    console.warn('IFC georeference could not be read', e);
+  }
   // Geometrie je Farbe zusammenfassen (große Modelle: tausende Bauteile → wenige Meshes)
   const byColor = new Map<string, { color: THREE.Color; opacity: number; geos: THREE.BufferGeometry[] }>();
+  let coord: THREE.Matrix4 | null = null;
   try {
     api.StreamAllMeshes(id, (mesh) => {
       const placed = mesh.geometries;
@@ -171,6 +200,9 @@ async function loadIfc(url: string): Promise<LoadedModel> {
       // web-ifc 0.0.68: FlatMesh hat zur Laufzeit kein delete() (anders als die Typen)
       (mesh as { delete?: () => void }).delete?.();
     });
+    // Lage des Projektursprungs: web-ifc verschiebt das Modell zum Ursprung (COORDINATE_TO_ORIGIN) und dreht Z nach Y oben
+    const m = api.GetCoordinationMatrix(id);
+    if (m?.length === 16) coord = new THREE.Matrix4().fromArray(m);
   } finally {
     api.CloseModel(id);
   }
@@ -183,7 +215,171 @@ async function loadIfc(url: string): Promise<LoadedModel> {
     root.add(new THREE.Mesh(merged, mat));
   }
   // web-ifc liefert Meter mit Y oben
-  return normalize(root, 1, 'y');
+  const out = normalize(root, 1, 'y') as LoadedModel & { shift: { x: number; z: number } };
+  const o = new THREE.Vector3(0, 0, 0).applyMatrix4(coord ?? new THREE.Matrix4());
+  const x1 = new THREE.Vector3(1, 0, 0).applyMatrix4(coord ?? new THREE.Matrix4());
+  const dx = x1.x - o.x;
+  const dz = x1.z - o.z;
+  const l = Math.hypot(dx, dz) || 1;
+  out.frame = { origin: { x: o.x + out.shift.x, z: o.z + out.shift.z }, xDir: { x: dx / l, z: dz / l } };
+  out.georef = georef;
+  return out;
+}
+
+/* ---------------- IFC-Georeferenz lesen ---------------- */
+
+type Api = import('web-ifc').IfcAPI;
+const val = (v: unknown): unknown => (v && typeof v === 'object' && 'value' in (v as object) ? (v as { value: unknown }).value : v);
+const num = (v: unknown): number | null => {
+  const raw = val(v);
+  // nicht gesetzte Angaben ($) kommen als null/undefined – nicht als 0 lesen
+  if (raw === null || raw === undefined || raw === '') return null;
+  const x = Number(raw);
+  return Number.isFinite(x) ? x : null;
+};
+/** Maßstab der MapConversion: fehlt er oder ist er unsinnig, gilt 1 */
+const scaleOf = (v: unknown) => {
+  const x = num(v);
+  return x !== null && x > 0 ? x : 1;
+};
+
+async function readGeoref(api: Api, id: number): Promise<ModelGeoref | null> {
+  const W = await import('web-ifc');
+  // 1. IFC4: IfcMapConversion
+  const mcs = api.GetLineIDsWithType(id, W.IFCMAPCONVERSION);
+  if (mcs.size() > 0) {
+    const mc = api.GetLine(id, mcs.get(0), true);
+    const e = num(mc.Eastings);
+    const n = num(mc.Northings);
+    if (e !== null && n !== null) {
+      const xa = num(mc.XAxisAbscissa) ?? 1;
+      const xo = num(mc.XAxisOrdinate) ?? 0;
+      const crsName = val(mc.TargetCRS?.Name);
+      return { kind: 'map', e, n, height: num(mc.OrthogonalHeight) ?? 0, xAxis: Math.atan2(xo, xa), scale: scaleOf(mc.Scale), crs: typeof crsName === 'string' ? crsName : null };
+    }
+  }
+  // 2. IFC2x3: Eigenschaftssätze ePset_MapConversion / ePset_ProjectedCRS
+  const psets = api.GetLineIDsWithType(id, W.IFCPROPERTYSET);
+  let pm: Record<string, unknown> | null = null;
+  let crs: string | null = null;
+  for (let i = 0; i < psets.size(); i++) {
+    const ps = api.GetLine(id, psets.get(i), false);
+    const name = String(val(ps.Name) ?? '');
+    if (name !== 'ePset_MapConversion' && name !== 'ePset_ProjectedCRS') continue;
+    const props: Record<string, unknown> = {};
+    for (const ref of ps.HasProperties ?? []) {
+      const p = api.GetLine(id, Number(val(ref)), false);
+      props[String(val(p.Name))] = val(p.NominalValue);
+    }
+    if (name === 'ePset_MapConversion') pm = props;
+    else if (typeof props.Name === 'string') crs = props.Name;
+  }
+  if (pm) {
+    const e = num(pm.Eastings);
+    const n = num(pm.Northings);
+    if (e !== null && n !== null) {
+      const xa = num(pm.XAxisAbscissa) ?? 1;
+      const xo = num(pm.XAxisOrdinate) ?? 0;
+      return { kind: 'pset', e, n, height: num(pm.OrthogonalHeight) ?? 0, xAxis: Math.atan2(xo, xa), scale: scaleOf(pm.Scale), crs };
+    }
+  }
+  // 3. IfcSite: Breite/Länge des Grundstücks, Nordrichtung aus dem Darstellungskontext
+  const sites = api.GetLineIDsWithType(id, W.IFCSITE);
+  if (sites.size() > 0) {
+    const site = api.GetLine(id, sites.get(0), false);
+    const dms = (a: unknown): number | null => {
+      const arr = (Array.isArray(a) ? a : (val(a) as unknown[])) as unknown[] | null;
+      if (!Array.isArray(arr) || !arr.length) return null;
+      const [d, m = 0, s = 0, us = 0] = arr.map((x) => Number(val(x)) || 0);
+      const sign = d < 0 || m < 0 || s < 0 ? -1 : 1;
+      return sign * (Math.abs(d) + Math.abs(m) / 60 + (Math.abs(s) + Math.abs(us) / 1e6) / 3600);
+    };
+    const lat = dms(site.RefLatitude);
+    const lon = dms(site.RefLongitude);
+    if (lat !== null && lon !== null && (lat !== 0 || lon !== 0)) {
+      let north = 0;
+      const ctxs = api.GetLineIDsWithType(id, W.IFCGEOMETRICREPRESENTATIONCONTEXT);
+      for (let i = 0; i < ctxs.size(); i++) {
+        const c = api.GetLine(id, ctxs.get(i), true);
+        const r = c.TrueNorth?.DirectionRatios;
+        if (Array.isArray(r) && r.length >= 2) {
+          const tx = Number(val(r[0])) || 0;
+          const ty = Number(val(r[1])) || 0;
+          if (tx || ty) north = Math.atan2(tx, ty);
+          break;
+        }
+      }
+      return { kind: 'site', lon, lat, north };
+    }
+  }
+  return null;
+}
+
+/** UTM-Zone aus dem Koordinatensystem (EPSG:25832/25833, 32632 …, „UTM32“) oder null */
+function zoneOfCrs(crs: string | null): number | null {
+  if (!crs) return null;
+  const m = /(?:EPSG:?\s*)?(258|326)(\d{2})\b/i.exec(crs) ?? null;
+  if (m) return Number(m[2]);
+  const u = /UTM\D{0,6}(\d{2})/i.exec(crs);
+  return u ? Number(u[1]) : null;
+}
+
+/** Gauß-Krüger und andere Systeme, die hier nicht umgerechnet werden */
+const unsupportedCrs = (crs: string | null) => !!crs && /(3146[6-9]|31467|DHDN|Gauss|Gauß|GK\s?\d)/i.test(crs);
+
+export interface GeorefPlacement {
+  position: Point2;
+  /** Grad gegen den Uhrzeigersinn */
+  rotation: number;
+  kind: GeorefKind;
+  /** Abstand vom Projektbezugspunkt (m) */
+  distance: number;
+  crs: string | null;
+}
+
+/**
+ * Lage des Modells im Projekt (lokale Meter um `ref` [lon, lat]) aus der Georeferenz; null ohne Georeferenz oder bei einem
+ * Koordinatensystem, das nicht umgerechnet wird. `scale` = Maßstab des Modells in der Szene (beim Import 1).
+ */
+export function georefPlacement(m: LoadedModel, ref: [number, number], scale = 1): GeorefPlacement | { error: 'crs'; crs: string | null } | null {
+  const g = m.georef;
+  const f = m.frame;
+  if (!g || !f) return null;
+  // Projektkoordinaten (x Ost, y Nord des Projekts, Meter) → lokale Meter
+  let toLocal: (x: number, y: number) => Point2;
+  let crs: string | null = null;
+  if (g.kind === 'site') {
+    const o = lonLatToLocal(g.lon, g.lat, ref);
+    const c = Math.cos(g.north);
+    const s = Math.sin(g.north);
+    toLocal = (x, y) => ({ x: o.x + c * x - s * y, y: o.y + s * x + c * y });
+  } else {
+    crs = g.crs;
+    if (unsupportedCrs(g.crs)) return { error: 'crs', crs: g.crs };
+    const like = utmLike(g.e, g.n);
+    const zone = zoneOfCrs(g.crs) ?? like?.zone ?? utmZoneOf(ref[0]);
+    const off = like?.zone ? like.zone * 1_000_000 : 0;
+    if (!like && !zoneOfCrs(g.crs)) return { error: 'crs', crs: g.crs };
+    const c = Math.cos(g.xAxis) * g.scale;
+    const s = Math.sin(g.xAxis) * g.scale;
+    toLocal = (x, y) => {
+      const e = g.e - off + c * x - s * y;
+      const n = g.n + s * x + c * y;
+      const [lon, lat] = utmToLonLat(e, n, zone);
+      return lonLatToLocal(lon, lat, ref);
+    };
+  }
+  const m0 = toLocal(0, 0);
+  const m1 = toLocal(10, 0);
+  const phi = Math.atan2(m1.y - m0.y, m1.x - m0.x);
+  // Projekt-x-Achse im normierten Modell (Plan: x, -z) – web-ifc lässt sie in der Regel auf x
+  const beta = Math.atan2(-f.xDir.z, f.xDir.x);
+  const rho = phi - beta;
+  // Ursprung im normierten Modell (Plan), mit dem Maßstab der Szene, gedreht
+  const ox = f.origin.x * scale;
+  const oy = -f.origin.z * scale;
+  const pos = { x: m0.x - (Math.cos(rho) * ox - Math.sin(rho) * oy), y: m0.y - (Math.sin(rho) * ox + Math.cos(rho) * oy) };
+  return { position: pos, rotation: (rho * 180) / Math.PI, kind: g.kind, distance: Math.hypot(m0.x, m0.y), crs };
 }
 
 /* ---------------- Cache ---------------- */
