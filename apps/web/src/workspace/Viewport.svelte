@@ -1218,6 +1218,10 @@
       } else if (sel.type === 'zone') {
         const z = sel as ZoneObject;
         transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
+      } else if ((sel.type === 'parking' && (sel as ParkingObject).properties.type === 'ground-parking') || sel.type === 'park') {
+        // Parkplatz und Park (Nutzer 01.12.2026): Ecken nach dem Zeichnen weiter verschiebbar wie bei Zonen
+        if (sel.footprint.type === 'polygon')
+          transformPoints(sel.footprint.polygon, sel.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       }
     } else if (ws.contextBuildings.selectedId !== null && contextEditable) {
       const cid = String(ws.contextBuildings.selectedId);
