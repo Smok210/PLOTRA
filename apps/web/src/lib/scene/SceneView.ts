@@ -2848,7 +2848,7 @@ export class SceneView {
         () => {
           this.dirty = true;
           // on an error the base map stays visible
-          if (g.error) this.ground.visible = true;
+          this.ground.visible = !!g.error;
           onNote(g.error ? g.error : g.attributions());
         },
         (x, y) => this.relief?.(x, y) ?? 0

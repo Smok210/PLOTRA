@@ -126,6 +126,12 @@ export class GoogleTiles {
     this.root.add(tiles.group);
     this.fill.name = 'google-3d-clip-fill';
     tiles.addEventListener('load-model', (e: { scene?: THREE.Object3D }) => {
+      this.loadedModels++;
+      // eine zuvor gemeldete Störung einzelner Kacheln ist vorbei, sobald wieder Kacheln kommen
+      if (this.error && this.tileErrorOnly) {
+        this.error = null;
+        this.tileErrorOnly = false;
+      }
       e.scene?.traverse((o) => {
         const mat = (o as THREE.Mesh).material;
         if (Array.isArray(mat)) mat.forEach(patchMaterial);
@@ -141,8 +147,18 @@ export class GoogleTiles {
     // das letzte Bild beim Einschalten mitten im Einblenden stehen: Kacheln geladen, aber unsichtbar bis zur nächsten
     // Kamerabewegung bzw. bis 3D → 2D → 3D (Nutzer 01.12.2026)
     tiles.addEventListener('needs-render', () => (this.busyUntil = Math.max(this.busyUntil, performance.now() + 50)));
-    tiles.addEventListener('load-error', (e: { error?: Error; url?: string | URL }) => {
+    tiles.addEventListener('load-error', (e: { tile?: unknown; error?: Error; url?: string | URL }) => {
       const m = e?.error?.message ?? '';
+      const where = String(e?.url ?? '').replace(/(key|access_token|session)=[^&]+/g, '$1=…');
+      console.warn('[Google 3D] Laden fehlgeschlagen', where, m);
+      // Einzelne Kachel (tile gesetzt, nicht die Wurzel): Netzaussetzer, abgelaufene Sitzung oder defekte Datei. Das ist kein
+      // Ausfall der ganzen Ebene (Nutzer 01.12.2026: „Google-3D-Kacheln konnten nicht geladen werden.“, obwohl sie luden) –
+      // erst wenn noch gar keine Kachel kam und mehrere scheitern
+      if (e?.tile && e.tile !== this.tiles.root) {
+        this.tileErrors++;
+        if (this.loadedModels > 0 || this.tileErrors < 5) return;
+        this.tileErrorOnly = true;
+      }
       // Cesium ion: Token ungültig, abgelaufen oder ohne Zugriff auf das Asset
       if (source.kind === 'cesium' && /api\.cesium\.com/.test(String(e?.url ?? '')) && /40[0-4]/.test(m)) {
         this.error = 'Google 3D: the Cesium ion token is invalid or has no access to the asset.';
@@ -289,6 +305,10 @@ export class GoogleTiles {
   }
   private camera: THREE.Camera | null = null;
   private busyUntil = 0;
+  /** geladene Kachelmodelle und fehlgeschlagene einzelne Kacheln (für die Fehlermeldung, siehe 'load-error') */
+  private loadedModels = 0;
+  private tileErrors = 0;
+  private tileErrorOnly = false;
   /** true while tiles are still downloading, parsing or fading in (set by update()) */
   get loading(): boolean {
     return performance.now() < this.busyUntil;
