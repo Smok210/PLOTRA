@@ -14,6 +14,7 @@ const system = JSON.parse(readFileSync(join(here, 'system.json'), 'utf8'));
 const stufen = (g) => Object.keys(system.roh[g]).filter((k) => !k.startsWith('$')).map(Number);
 const ABSTAND = new Set([0, 1, ...stufen('abstand')]);
 const AUSLASSEN = new Set(['tokens.css', 'marke.css', 'system.css', 'komponenten.css']);
+const KNOPF = /(button|knopf|btn|kf-start|kf-anmelden|ff-modus|\bseg\b|segment|chip|pill|reiter-wahl|input|select|textarea|\bfeld\b|__feld)/i;
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const ordner = args.length ? args : ['apps/web/src', 'apps/website/app'];
@@ -55,6 +56,9 @@ for (const datei of dateien) {
         if (/^\s*\d*\.?\d+\s*(!important)?\s*$/.test(wert) && v > 1 && v <= 1.8) melde('Zeilenhöhe ohne Token', datei, i + 1, z);
       } else if (name === 'border-radius') {
         for (const r of wert.matchAll(/(\d*\.?\d+)px/g)) if (+r[1] > 2 && +r[1] < 30) { melde('Radius ohne Token', datei, i + 1, z); break; }
+        // Knöpfe, Felder, Segmente, Chips: immer 3 px (p-radius-bedien); 0 nur für bündige Teile, Flächenradius und Pillen nie
+        const sel = (z.split('{')[0] || '');
+        if (KNOPF.test(sel) && !/(card|tab-wrapper|chip i\b|slider|range-t|range-thumb|step-btn)/i.test(sel) && /(--p-radius-flaeche|999|9999|--r-kasten|--r-panel)/.test(wert)) melde('Knopf mit Flächen- oder Pillenradius', datei, i + 1, z);
       } else if (!/calc|clamp|min\(|max\(/.test(wert)) {
         for (const a of wert.matchAll(/(\d*\.?\d+)px/g)) if (+a[1] >= 1 && +a[1] <= 128 && !ABSTAND.has(+a[1])) { melde('Abstand neben dem Raster', datei, i + 1, z); break; }
       }

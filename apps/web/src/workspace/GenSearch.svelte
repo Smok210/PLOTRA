@@ -200,7 +200,7 @@
     font-size: var(--ui-fs-1, 12px);
     font-weight: var(--p-gewicht-betont);
     padding: 4px 10px;
-    border-radius: 999px;
+    border-radius: var(--p-radius-bedien);
     background: var(--grey-100);
     color: var(--tinte);
   }
@@ -308,7 +308,7 @@
     gap: 4px;
     font-size: var(--p-schrift-11);
     padding: 2px 8px;
-    border-radius: 999px;
+    border-radius: var(--p-radius-bedien);
     background: var(--grey-100);
     color: var(--tinte);
   }

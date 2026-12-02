@@ -25,7 +25,6 @@ import type { ClipName } from '@/inhalt/clips';
  */
 
 const AUS = [0.23, 1, 0.32, 1] as const;
-const EIN = { initial: { opacity: 0, y: 8 }, animate: { opacity: 1, y: 0 } };
 
 function Flaeche({ ton, className = '', children }: { ton: 'salbei' | 'blau' | 'nebel' | 'tief'; className?: string; children: React.ReactNode }) {
   return (
@@ -106,25 +105,26 @@ function Hero() {
   return (
     <section className="ff-hero" aria-labelledby="ff-h1">
       <div className="ff-hero-text">
-        <motion.h1 id="ff-h1" {...EIN} transition={{ duration: 0.5, ease: AUS }}>
+        {/* Einblenden per CSS (.ff-ein), nicht per JavaScript: der Hero ist ab dem ersten Bild da, auch ohne Skript */}
+        <h1 id="ff-h1" className="ff-ein">
           {t('Vom Grundstück', 'From plot')} <span>{t('zum Grundriss.', 'to potential.')}</span>
-        </motion.h1>
-        <motion.p {...EIN} transition={{ duration: 0.5, ease: AUS, delay: 0.08 }}>
+        </h1>
+        <p className="ff-ein" style={{ ['--v' as string]: '80ms' }}>
           {t('Baukörper, möblierte Grundrisse und Kennzahlen aus einer Adresse, geprüft nach Landesbauordnung.', 'Massing, furnished floor plans and statistics from one address, checked against state building law.')}
-        </motion.p>
-        <motion.form className="ff-adresse" action={`${APP_URL}project/new`} method="get" {...EIN} transition={{ duration: 0.5, ease: AUS, delay: 0.16 }}>
+        </p>
+        <form className="ff-adresse ff-ein" action={`${APP_URL}project/new`} method="get" style={{ ['--v' as string]: '160ms' }}>
           <label htmlFor="ff-adresse" className="nur-vorlesen">{t('Adresse oder Flurstück', 'Address or parcel')}</label>
           <input id="ff-adresse" name="adresse" type="text" autoComplete="street-address" placeholder={t('Adresse oder Flurstück', 'Address or parcel')} />
           <button type="submit">{t('Kostenlos starten', 'Start for free')}</button>
-        </motion.form>
+        </form>
       </div>
-      <motion.div ref={fenster} className="ff-hero-flaeche" initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.8, ease: 'easeOut', delay: 0.2 }}>
+      <div ref={fenster} className="ff-hero-flaeche ff-ein ff-ein--blende" style={{ ['--v' as string]: '200ms' }}>
         <Flaeche ton="tief">
           <AppFenster buehne={hatClip('hero') ? 'clip' : ABLAUF_BUEHNE(szene)} titel="Leipziger Straße 1, Dresden">
             <Clip name="hero" ersatz={<div className={`nh-szene nh-ablauf-${szene}`}><AblaufSzene i={szene} q={q} still={still} /></div>} />
           </AppFenster>
         </Flaeche>
-      </motion.div>
+      </div>
     </section>
   );
 }
@@ -681,7 +681,7 @@ function Export() {
             ))}
           </ul>
         </div>
-        <div ref={ref} className="ff-export-tisch">
+        <div ref={ref} className="ff-export-tisch" role="img" aria-label={t('Zwei Blätter des Exposés der Beispielstudie: Lageplan mit Kennzahlen und Abstandsflächen', 'Two sheets of the example study brochure: site plan with key figures and setback areas')}>
           {[0, 4].map((blatt, i) => (
             <motion.div key={blatt} className="ff-blatt" initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.1 }}>
               <ExposeBlaetter blatt={blatt} />

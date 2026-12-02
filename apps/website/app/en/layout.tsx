@@ -25,6 +25,8 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: FARBMODUS_SKRIPT }} />
       </head>
       <body>
+        {/* Ohne JavaScript bleiben Einblendungen (motion: opacity 0 vom Server) sonst unsichtbar */}
+        <noscript><style>{'[style*="opacity:0"]{opacity:1!important;transform:none!important}'}</style></noscript>
         <Piktogramme />
         <SpracheRahmen lang="en">
           <Kopf lang="en" />

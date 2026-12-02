@@ -1097,7 +1097,7 @@
     gap: 6px;
     margin: 8px 8px 0;
     padding: 4px 4px 4px 8px;
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     background: var(--nebel, var(--grey-100));
     font-size: var(--ui-fs-1);
     color: var(--tinte);
@@ -1115,7 +1115,7 @@
   .focus-chip button {
     display: inline-flex;
     padding: 2px;
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     color: var(--tinte-2);
   }
   @media (hover: hover) and (pointer: fine) {

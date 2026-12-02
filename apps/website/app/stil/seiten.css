@@ -56,7 +56,7 @@
 .s-fp-gruppe { padding-top: 10px; border-top: 1px solid var(--s-kante-2); font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); }
 .wb-werte dd { text-align: right; }
 .s-fp-ebenen { display: grid; gap: 2px; }
-.s-fp-ebenen button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 6px; border: 0; border-radius: var(--p-radius-flaeche); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--p-dauer-bedien); }
+.s-fp-ebenen button { display: flex; align-items: flex-start; gap: 10px; width: 100%; padding: 8px 6px; border: 0; border-radius: var(--p-radius-bedien); background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: background-color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .s-fp-ebenen button:hover { background: var(--frost-50); }
 }
@@ -180,7 +180,7 @@
 .s-tf-preis { display: flex; align-items: baseline; gap: 8px; min-height: 52px; font-size: var(--p-schrift-40); font-weight: var(--p-gewicht-betont); letter-spacing: -0.04em; line-height: var(--p-zeile-titel); font-variant-numeric: tabular-nums; }
 .s-tf-preis small { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-normal); letter-spacing: 0; color: var(--tinte-2b); }
 .s-tf-preis--text { align-items: center; font-size: var(--p-schrift-28); letter-spacing: -0.03em; }
-.s-tf-knopf { display: flex; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--graphite-25); border-radius: var(--p-radius-flaeche); color: var(--g-800); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: border-color var(--p-dauer-bedien), background-color var(--p-dauer-bedien); }
+.s-tf-knopf { display: flex; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--graphite-25); border-radius: var(--p-radius-bedien); color: var(--g-800); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: border-color var(--p-dauer-bedien), background-color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .s-tf-knopf:hover { border-color: var(--g-800); }
 }
@@ -247,7 +247,7 @@
 .s-kn-felder div { padding: 12px 0; border-bottom: 1px dashed var(--s-kante); }
 .s-kn-felder dt { font-size: var(--p-schrift-16); font-weight: var(--p-gewicht-betont); }
 .s-kn-felder dd { margin-top: 2px; font-size: var(--p-schrift-15); color: var(--tinte-2b); }
-.s-kn-knopf { display: inline-flex; align-items: center; gap: 10px; height: 44px; margin: 12px 20px 20px; padding: 0 16px; border-radius: var(--p-radius-flaeche); background: var(--aktion); color: var(--auf-aktion); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: background-color var(--p-dauer-bedien); }
+.s-kn-knopf { display: inline-flex; align-items: center; gap: 10px; height: 44px; margin: 12px 20px 20px; padding: 0 16px; border-radius: var(--p-radius-bedien); background: var(--aktion); color: var(--auf-aktion); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: background-color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .s-kn-knopf:hover { background: var(--aktion-hover); }
 }

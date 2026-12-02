@@ -86,6 +86,7 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 ### Interaktion (seit 02.12.2026, gleich in App und Website)
 | Regel | Wie |
 |---|---|
+| Ein Radius für alles Bedienbare | Knöpfe, Felder, Segmente, Chips, Reiter: immer `--p-radius-bedien` (3 px), auch der Hauptknopf im Kopf; keine Pillen (999 px), kein Flächenradius. Ausnahmen: bündige Teile (0), Kreise (50 %). `pruefe-werte.mjs` meldet Abweichungen |
 | Drücken gibt nach | jeder Knopf, jede Kachel, jedes Segment: `:active { transform: scale(0.97) }`, `transform` mit `--p-dauer-druck` im Übergang |
 | Hover nur mit Maus | jede `:hover`-Regel steht in `@media (hover: hover) and (pointer: fine)`; auf Touch-Geräten bleibt sonst der Hover nach dem Tippen hängen |
 | Fokus sichtbar | `:focus-visible` mit 2 px `--p-farbe-fokus`, 2 px Abstand; `outline: none` nur mit Ersatz (Rahmen über `:focus-within`) |

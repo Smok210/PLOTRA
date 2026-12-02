@@ -109,7 +109,7 @@
   .seg {
     display: inline-flex;
     border: 1px solid var(--linie);
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
@@ -202,7 +202,7 @@
     min-width: 0;
     padding: 6px 10px;
     border: 1px solid var(--linie);
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     color: var(--tinte);
     font: inherit;

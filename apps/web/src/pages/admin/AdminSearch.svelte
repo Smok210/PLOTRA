@@ -138,7 +138,7 @@
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--linie);
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     color: var(--tinte);
     font: inherit;
@@ -169,7 +169,7 @@
     flex-direction: column;
     gap: 1px;
     padding: 6px 8px;
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     cursor: pointer;
     font-size: var(--p-schrift-13);
     color: var(--tinte);

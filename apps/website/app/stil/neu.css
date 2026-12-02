@@ -409,7 +409,7 @@ body { background: var(--paper); color: var(--ink); }
 
 /* Knöpfe: Graphit = Handlung (eine je Bildschirm), Weiß mit Linie = zweitrangig */
 @layer components {
-  .knopf-neu { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--p-radius-flaeche); font-weight: var(--p-gewicht-betont); white-space: nowrap; text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); cursor: pointer; }
+  .knopf-neu { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--p-radius-bedien); font-weight: var(--p-gewicht-betont); white-space: nowrap; text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); cursor: pointer; }
   .knopf-neu--haupt { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
   @media (hover: hover) and (pointer: fine){
   .knopf-neu--haupt:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
@@ -457,7 +457,7 @@ body { background: var(--paper); color: var(--ink); }
   .hero-text { margin-top: 20px; max-width: 30rem; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--auf-dunkel-2); }
 
   .hero-knoepfe { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 10px; }
-  .hero-knopf { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding-inline: 16px; border-radius: var(--p-radius-flaeche); border: 1px solid var(--graphit-linie-stark); color: var(--auf-dunkel); font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-sans); text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien); }
+  .hero-knopf { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding-inline: 16px; border-radius: var(--p-radius-bedien); border: 1px solid var(--graphit-linie-stark); color: var(--auf-dunkel); font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-sans); text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien); }
   @media (hover: hover) and (pointer: fine){
   .hero-knopf:hover { border-color: rgba(255,255,255,.4); }
   }
@@ -679,7 +679,7 @@ main > .artikel:first-child { border-top: 0; }
 /* Einstieg: geöffnetes Haus mit dem möblierten Grundriss von Bauteil 1 (Grundriss3d.tsx) */
 .hero-legende-knoepfe { display: inline-flex; flex-wrap: wrap; gap: 16px; }
 .hz-gate[role="button"] { cursor: pointer; outline: none; }
-.hz-gate[role="button"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; border-radius: var(--p-radius-flaeche); }
+.hz-gate[role="button"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
 .hz-haus.ist-klickbar { cursor: pointer; }
 .g3-platte { fill: var(--frost-25); stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
 .g3-kern { fill: var(--frost-100); }

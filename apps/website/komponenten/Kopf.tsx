@@ -122,8 +122,9 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const [hinterlegt, setHinterlegt] = useState(false);
   // beim Scrollen verdichtet sich die Leiste (Muster amplemarket.com): schmaler, eigener Grund, nur das Zeichen
   const [klein, setKlein] = useState(false);
-  // Liegt unter dem Kopf ein dunkler Abschnitt (data-ton="dunkel"), wird der Kopf hell. Alle Seiten beginnen mit einem dunklen Band.
-  const [ueberDunkel, setUeberDunkel] = useState(true);
+  // Liegt unter dem Kopf ein dunkler Abschnitt (data-ton="dunkel"), wird der Kopf hell. Die Unterseiten beginnen mit einem dunklen
+  // Band, die Startseite (de, en) hell: schon der erste Stand vom Server muss stimmen, sonst steht weiße Schrift auf hellem Grund.
+  const [ueberDunkel, setUeberDunkel] = useState(() => !/^\/(en\/?)?$/.test(pfad));
   const [offen, setOffen] = useState(false);
   const [letzterPfad, setLetzterPfad] = useState(pfad);
   if (letzterPfad !== pfad) { setLetzterPfad(pfad); setOffen(false); }

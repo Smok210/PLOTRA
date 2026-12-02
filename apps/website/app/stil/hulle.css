@@ -62,7 +62,7 @@ html { scrollbar-color: var(--g-600) transparent; }
 .hk-testen:hover { background: var(--aktion-hover); }
 }
 .hk-testen:active { background: var(--aktion-gedrueckt); }
-.hk-menueknopf { display: grid; gap: 4px; place-content: center; width: 38px; height: 38px; border: 0; border-radius: var(--p-radius-flaeche); background: rgba(237, 237, 237, 0.08); cursor: pointer; }
+.hk-menueknopf { display: grid; gap: 4px; place-content: center; width: 38px; height: 38px; border: 0; border-radius: var(--p-radius-bedien); background: rgba(237, 237, 237, 0.08); cursor: pointer; }
 .hk-menueknopf span { display: block; width: 15px; height: 1.5px; background: var(--ink); transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus); }
 .hk--offen .hk-menueknopf span:first-child { transform: translateY(3.25px) rotate(45deg); }
 .hk--offen .hk-menueknopf span:last-child { transform: translateY(-3.25px) rotate(-45deg); }
@@ -114,10 +114,10 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 .ein-rechts { display: grid; gap: 20px; align-content: end; }
 .ein-satz { max-width: 25em; font-size: var(--p-schrift-18); line-height: var(--p-zeile-text); color: var(--g-text-2); }
 .ein-form { display: flex; flex-wrap: wrap; gap: 8px; max-width: 520px; }
-.ein-form input { flex: 1 1 240px; min-width: 0; height: 50px; padding: 0 16px; border: 1px solid var(--g-linie-stark); border-radius: var(--p-radius-flaeche); background: rgba(32, 32, 32, 0.6); color: var(--g-text); font: var(--p-schrift-16) var(--schrift); }
+.ein-form input { flex: 1 1 240px; min-width: 0; height: 50px; padding: 0 16px; border: 1px solid var(--g-linie-stark); border-radius: var(--p-radius-bedien); background: rgba(32, 32, 32, 0.6); color: var(--g-text); font: var(--p-schrift-16) var(--schrift); }
 .ein-form input::placeholder { color: var(--g-text-2); }
 .ein-form input:focus { outline: none; border-color: var(--v-300); box-shadow: 0 0 0 3px rgba(187, 187, 187, 0.28); }
-.ein-form button { flex: none; height: 50px; padding: 0 20px; border: 0; border-radius: var(--p-radius-flaeche); background: var(--aktion); color: var(--auf-aktion); font: var(--p-gewicht-betont) var(--p-schrift-16) var(--schrift); cursor: pointer; transition: background-color var(--p-dauer-bedien); }
+.ein-form button { flex: none; height: 50px; padding: 0 20px; border: 0; border-radius: var(--p-radius-bedien); background: var(--aktion); color: var(--auf-aktion); font: var(--p-gewicht-betont) var(--p-schrift-16) var(--schrift); cursor: pointer; transition: background-color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .ein-form button:hover { background: var(--aktion-hover); }
 }
@@ -176,7 +176,7 @@ main > :first-child:not(.start):not([data-unter-kopf]), main > .start > :first-c
 }
 @keyframes wb-ein { from { opacity: 0; transform: translateY(6px); } }
 .wb-panel__titel { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); }
-.wb-segment { display: flex; padding: 2px; border-radius: var(--p-radius-flaeche); background: var(--fog-25); }
+.wb-segment { display: flex; padding: 2px; border-radius: var(--p-radius-bedien); background: var(--fog-25); }
 .wb-segment span { flex: 1; padding: 4px 4px; border-radius: var(--p-radius-bedien); text-align: center; font-size: var(--p-schrift-12); color: var(--tinte-2b); }
 .wb-segment span[data-an] { background: #fff; color: var(--g-800); font-weight: var(--p-gewicht-betont); box-shadow: 0 0 0 1px var(--v-500); }
 .wb-werte { display: grid; }

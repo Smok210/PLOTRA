@@ -31,7 +31,7 @@
   min-height: 46px;
   padding: 0 14px;
   border: 1px solid var(--hairline);
-  border-radius: var(--radius, 6px);
+  border-radius: var(--p-radius-bedien);
   font: inherit;
   font-size: 16px;
   color: var(--ink);
@@ -45,7 +45,7 @@
   min-height: 46px;
   padding: 0 20px;
   border: 0;
-  border-radius: var(--radius, 6px);
+  border-radius: var(--p-radius-bedien);
   background: var(--ink);
   color: #fff;
   font: inherit;

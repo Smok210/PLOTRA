@@ -119,7 +119,7 @@ export function ArtikelBuehne({ a }: { a: Artikel }) {
   return (
     <a className="s-ba" href={PFAD.artikel(a.lang, a.slug)}>
       <span className="s-ba-text">
-        <span className="s-ba-titel"><Titel text={a.title} /></span>
+        <span className="s-ba-titel" role="heading" aria-level={2}><Titel text={a.title} /></span>
         <span className="s-ba-satz">{a.description}</span>
         <span className="s-bz-meta">
           <span>{CLUSTER[a.cluster][a.lang].name}</span>
@@ -143,7 +143,7 @@ export function ArtikelZeile({ a }: { a: Artikel }) {
         <img className="s-bz-bild" src={vorschaubild(a)} alt="" width={1200} height={675} loading="lazy" decoding="async" />
         <time className="s-bz-datum" dateTime={a.publishedAt}>{datumText(a.lang, a.publishedAt)}</time>
         <span className="s-bz-text">
-          <span className="s-bz-titel"><Titel text={a.title} /></span>
+          <span className="s-bz-titel" role="heading" aria-level={2}><Titel text={a.title} /></span>
           <span className="s-bz-satz">{a.description}</span>
         </span>
         <span className="s-bz-meta">

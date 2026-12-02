@@ -2005,7 +2005,7 @@
     gap: 4px;
     height: 26px;
     padding: 0 8px;
-    border-radius: var(--r-kasten);
+    border-radius: var(--p-radius-bedien);
     border: 1px solid color-mix(in srgb, var(--white) 60%, transparent);
     background: color-mix(in srgb, var(--petrol-100) 70%, transparent);
     color: var(--white);

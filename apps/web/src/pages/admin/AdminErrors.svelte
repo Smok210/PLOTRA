@@ -123,7 +123,7 @@
   .seg {
     display: inline-flex;
     border: 1px solid var(--linie);
-    border-radius: var(--p-radius-flaeche);
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
