@@ -900,6 +900,9 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
     if (jointCore) rects = closeTileGaps(rects);
     for (const c of [...coreRects, ...galleryRects]) rects = rects.flatMap((r) => rectMinus(r, c));
+    // Kacheln eines Felds vereinigen (Staging 01.12.2026, schiefe Ecke): die gedrehte Kachel des zweiten Schenkels hat an der Ecke
+    // eine schräge Kante, ihr Hüllrechteck überdeckt den Streifen desselben L-Felds im Gelenk – doppelt gezählt zerfiel das Feld
+    rects = rects.reduce<Rect[]>((acc, r) => [...acc, ...acc.reduce<Rect[]>((rest, a) => rest.flatMap((q) => rectMinus(q, a)), [r])], []);
     rects = mergeRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
     if (!rects.length) return fail(`Feld ${i + 1} liegt vollständig im Kern`);
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);

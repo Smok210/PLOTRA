@@ -70,6 +70,29 @@ export function obtuseLegGrowth(dPrev: V, dNext: V, hPrev: number, hNext: number
   return { prev: 0, next: 0 };
 }
 
+/**
+ * Spitze schiefe Ecke (Innenwinkel 78–89°): der Generator plant sie rechtwinklig und dreht den Plan zurück (floorplan.ts cornerSkew,
+ * host/skew.ts). Das Begradigen kürzt die Streifen der Ecke um etwa halbe Tiefe · tan Δ – bei 84° und 14 m Tiefe der Arm hinter dem
+ * Eckkern von 4,45 m auf 3,68 m (Eck-Matrix d-O-84-70x70-t14, 01.12.2026). Unter 4,0 m trägt ihn keine Eckaufteilung mit Eckkern und
+ * Stichflur (divideCorner, jeder Wohnungsmix), die Ecke fiel auf den Querkern zurück, den der Generator nicht plant. Fällt der Arm
+ * darunter, werden die Schenkel um den ganzen Verlust länger angelegt (der Arm ist dann so lang wie an der rechtwinkligen Ecke;
+ * Matrix 02.12.2026: nur bis 4,0 m aufgefüllt planten die 84°-Ecken bei 13,5 m nicht – Zurückdrehen verworfen). Sonst kein Zuschlag:
+ * er fehlt den geraden Abschnitten, und die Baukörperwahl ist empfindlich (Neustadt-Ring bei 13 m, 84°, Arm ohne Zuschlag 4,04 m:
+ * schon 0,16 m mehr Schenkel verschoben die Abschnitte so, dass der Ring Abstandsflächen verletzte und ein U gewann). Ab 1°
+ * Abweichung bis zur Grenze der Begradigung (12°); stumpfe Ecken werden beim Begradigen nicht kürzer. Arm bei 90°: Schenkel − halbe
+ * Tiefe − Stirnfuge (0,15 m).
+ */
+const ACUTE_GROW_DEG: [number, number] = [1, 12];
+const ACUTE_ARM_MIN = 4.0;
+const ARM_END_FACE = 0.15;
+export function acuteLegGrowth(dPrev: V, dNext: V, width: number, leg: number): number {
+  const cos = Math.max(-1, Math.min(1, dPrev.x * dNext.x + dPrev.y * dNext.y));
+  const dev = (Math.acos(cos) * 180) / Math.PI - 90;
+  if (dev < ACUTE_GROW_DEG[0] - 1e-6 || dev > ACUTE_GROW_DEG[1] + 1e-6) return 0;
+  const loss = (width / 2) * Math.tan((dev * Math.PI) / 180);
+  return leg - width / 2 - ARM_END_FACE - loss < ACUTE_ARM_MIN - 1e-6 ? loss : 0;
+}
+
 /** Laubengang-Abschnitte (ein Kern je Abschnitt): bevorzugt 30 m, 17,5–40 m (Rettungsweg 35 m bei Kern in der Mitte) */
 export const LG_BLOCK = { min: 17.5, preferred: 30, max: 40 } as const;
 /** Eckschenkel (Mittellinie ab Eckpunkt) eines Laubengang-Eckabschnitts unter 11 m Tiefe. Messung 14.11.2026 (Blockrand 70 × 70 m bei 9,5
@@ -226,6 +249,29 @@ function placeBetweenCorners(r: number, leg: number, width: number, startFirst: 
 }
 
 /**
+ * Rest `r` zwischen zwei Ecken, den weder die Schenkelfenster noch ein eigener Abschnitt fassen (Staging 01.12.2026: 33,6-m-Seite
+ * zwischen zwei Ecken bei 13 m, Rest 10,9 m). Bisher bekam jeder Schenkel die Hälfte – der zweite Schenkel der Ecke am Seitenanfang
+ * wurde 16,8 m lang (Fenster 12,5 m), sein Arm hinter dem Eckkern 9,45 × 12 m = 113 m², größer als jede Wohnung: keine Eckteilung,
+ * Rückfall auf den Querkern, den der Generator nicht plant. Jetzt: die Ausrichtung (Ecke am Seitenanfang umgedreht, wenn `canRev`)
+ * mit dem kleinsten Überschuss über die Fenster; der Überschuss geht nur auf erste Schenkel. Ein erster Schenkel knapp über seinem
+ * Fenster trägt die Eckteilung (der Kernarm wird nur länger), ein zweiter darüber nicht (sein Arm wird größer als eine Wohnung).
+ */
+function splitOver(r: number, legS: number, legE: number, wS: number, wE: number, revS: boolean, endFirst: boolean, canRev: boolean): { rev: boolean; start: number; end: number } {
+  let best: { rev: boolean; start: number; end: number; cost: number } | null = null;
+  for (const sf of canRev && !revS ? [false, true] : [revS]) {
+    const capS = Math.max(0, (sf ? cornerLegMaxFirst(wS) : cornerLegMaxSecond(wS, legS)) - legS);
+    const capE = Math.max(0, (endFirst ? cornerLegMaxFirst(wE) : cornerLegMaxSecond(wE, legE)) - legE);
+    const over = Math.max(0, r - capS - capE);
+    // der Überschuss geht auf die ersten Schenkel; ist keiner ein erster, je zur Hälfte (dann zählt er vierfach)
+    const firsts = (sf ? 1 : 0) + (endFirst ? 1 : 0);
+    const start = capS + (firsts ? (sf ? over / firsts : 0) : over / 2);
+    const cost = firsts ? over : 4 * over;
+    if (!best || cost < best.cost - 1e-9) best = { rev: sf, start, end: r - start, cost };
+  }
+  return { rev: best!.rev, start: best!.start, end: best!.end };
+}
+
+/**
  * @param pts polyline points; for closed rings pass the ring vertices WITHOUT repeating the first point.
  *
  * Zusammenführung Tiefe je Schenkel und Laubengang (15.11.2026): Läufe mit einer Tiefe und einem Laubengang-Schalter für alle Seiten
@@ -327,8 +373,12 @@ export function segmentRun(
   return out;
 }
 
-/** Kerntiefe, mit der die Segmentierung die Verlängerung des Keils bemisst, ohne Angabe (opts.knotCoreD): 3,0 m Geschosshöhe, kleiner Aufzug */
-const KNOT_CORE_D = 5.5;
+/**
+ * Kerntiefe, mit der die Segmentierung die Verlängerung des Keils bemisst, ohne Angabe (opts.knotCoreD): der tiefere Kern mit
+ * Krankentragen-Aufzug (keilCoreDepth ab 6 Geschossen). Vorher 5,5 m (kleiner Aufzug): Gebäude mit 6 Geschossen bekamen einen Keil, in den
+ * der Kern nicht passt – keine Teilung, kein Grundriss (Eck-Matrix 02.12.2026, 102°-Ecken, Weg über layout.ts ohne knotCoreD).
+ */
+const KNOT_CORE_D = 5.75;
 
 /**
  * Knotenmodul „Kern im Keil“ (Dok. 70, knot.ts): jede stumpfe Ecke (Drehung KNOT_MIN_TURN_DEG…KNOT_MAX_TURN_DEG) gleicher Tiefe ohne
@@ -707,7 +757,9 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
     return Math.abs(90 - (Math.acos(Math.max(-1, Math.min(1, d0.x * d1.x + d0.y * d1.y))) * 180) / Math.PI);
   };
   /** Sollschenkel an Ecke v (Regel LG-2e: schiefe Laubengang-Ecken länger) */
-  const legAt = (v: number): number => (lgCorner && skewOf(v) > LG_BUTT_MAX_DEG + 1e-6 ? leg + LG_CORNER_LEG_SKEW : leg);
+  /** Zuschlag der spitzen schiefen Ecke v (acuteLegGrowth; Spänner-Ecken) */
+  const acuteAt = (v: number): number => (generic || lg ? 0 : acuteLegGrowth(dirs[(v - 1 + sides) % sides], dirs[v % sides], width, leg));
+  const legAt = (v: number): number => (lgCorner && skewOf(v) > LG_BUTT_MAX_DEG + 1e-6 ? leg + LG_CORNER_LEG_SKEW : leg + acuteAt(v));
   const legStart = new Array<number>(sides).fill(0);
   const legEnd = new Array<number>(sides).fill(0);
   /**
@@ -740,6 +792,17 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
       straights.push([]);
       continue;
     }
+    // eine Seite, die die Schenkel nur ohne den Zuschlag der spitzen Ecke fasst: Zuschlag so weit zurück, wie nötig
+    if (r < -1e-6) {
+      const gS = cs && !butt[k] && !lgCorner ? acuteAt(k) : 0;
+      const gE = ce && !butt[(k + 1) % sides] && !lgCorner ? acuteAt(k + 1) : 0;
+      if (gS + gE > 0 && r + gS + gE >= -1e-6) {
+        const cut = -r;
+        legStart[k] -= (cut * gS) / (gS + gE);
+        legEnd[k] -= (cut * gE) / (gS + gE);
+        r = 0;
+      }
+    }
     if (r < -1e-6) return null;
     // Arm an einer Stoß-Ecke ab 11 m (Regel LG-2d): ein Laubengang-Abschnitt ab buttMinArm, kein Reststück für die Eckschenkel
     const buttArm = lgButt && !lgCorner && ((cs && butt[k]) || (ce && butt[(k + 1) % sides]));
@@ -769,8 +832,15 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
           continue;
         }
         if (cs && ce) {
-          legStart[k] += r / 2;
-          legEnd[k] += r / 2;
+          const sp = !generic && splitOver(r, leg, leg, width, width, rev[k], !rev[(k + 1) % sides], !rev[k] && (k === 0 ? closed : legOk(legEnd[k - 1], cornerLegMaxSecond(width, leg))));
+          if (sp) {
+            rev[k] = sp.rev;
+            legStart[k] += sp.start;
+            legEnd[k] += sp.end;
+          } else {
+            legStart[k] += r / 2;
+            legEnd[k] += r / 2;
+          }
         } else if (cs) {
           legStart[k] += r;
           if (legStart[k] > 26) return null;
@@ -1122,8 +1192,11 @@ function segmentRunPerSide(
     const generic = genOf(k);
     const leg = legOf(k);
     const minStraight = generic ? 8 : PLAN.minBlock;
-    legStart[k] = cs ? leg : 0;
-    legEnd[k] = ce ? leg : 0;
+    // spitze schiefe Ecke: Schenkel um den Verlust beim Begradigen länger (acuteLegGrowth); nur gleich tiefe Ecken – Ecken zwischen
+    // verschieden tiefen Schenkeln behalten ihre gemessene Ausrichtung (flacherer Schenkel zuerst)
+    const grow = (v: number): number => (genCorner(v) || Math.abs(wOf(v - 1) - wOf(v)) > 1e-6 ? 0 : acuteLegGrowth(dirs[(v - 1 + sides) % sides], dirs[v % sides], width, leg));
+    legStart[k] = cs ? leg + grow(k) : 0;
+    legEnd[k] = ce ? leg + grow(k + 1) : 0;
     let r = lensEq[k] - legStart[k] - legEnd[k];
     if (r < -1e-6) return null;
     if (r < minStraight - 1e-6) {

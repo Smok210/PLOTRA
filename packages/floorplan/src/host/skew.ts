@@ -36,8 +36,12 @@ export const KNOT_MIN_DEV_DEG = MAX_SKEW_DEG;
 export const maxSkewFor = (turnDeg: number): number => (turnDeg < 90 ? MAX_OBTUSE_SKEW_DEG : MAX_SKEW_DEG);
 /** wie oft die Lagenwahl ohne zu stark verlierende Ausgleichsräume neu gesucht wird */
 const SKEW_RECUT = 4;
-/** kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig) */
-export const MIN_SKEW_DEG = 1;
+/**
+ * kleinste Abweichung, ab der ausgeglichen wird (darunter gilt der Knick als rechtwinklig). Höchstens die Toleranz, mit der
+ * blockToGenInput ein Segment achsparallel führt (min(|dx|,|dy|) ≤ 0,009 ≈ 0,52°): vorher (1°) fielen Ecken mit 0,52–1° Abweichung
+ * durch beide Raster – schräger Umriss ohne Gelenk-Grundgerüst, Eckteilung nicht planbar (Staging 01.12.2026, Ecke 90,7°)
+ */
+export const MIN_SKEW_DEG = 0.5;
 /** Breite des Übergangs, wenn keine Wohnung an der Gelenkgrenze gefunden wird (m) */
 const DEFAULT_TRANSITION_M = 6;
 const TRAPEZ_OFF = typeof process !== "undefined" && process.env?.["SKEW_TRAPEZ_OFF"] === "1";
@@ -1803,10 +1807,10 @@ export function rectifyTeilung(teilung: Teilung, block: BlockGeometry, bends: re
       cl = cl.map((p, j) => (j < k ? p : j === k ? round3(Kw) : round3(rot(p, b.P, -b.delta))));
       continue;
     }
-    fields = fields.map((f) => {
-      const cs = f.rects.filter((r) => r.length).map(centroid);
-      return cs.length && isAfter(centroid(cs)) ? { ...f, rects: f.rects.map(turn) } : f;
-    });
+    // je Rechteck, nicht je Feld (Staging 01.12.2026, spitze Ecke 84°, AF3_c_corner): das 4-Zi-L der Engine hat neben seinem
+    // Rechteck im zweiten Schenkel einen 1,3 m schmalen Streifen im Gelenk; als Ganzes gedreht lag der Streifen schräg über
+    // der Nachbarwohnung, das Feld zerfiel in drei Rechtecke und kein Grundgerüst trug die Teilung
+    fields = fields.map((f) => ({ ...f, rects: f.rects.map((r) => (r.length && isAfter(centroid(r)) ? turn(r) : r)) }));
     const Kr = lineX(K, b.dA, rot(cl[k + 1]!, b.P, -b.delta), b.dBrect);
     cl = cl.map((p, j) => (j < k ? p : j === k ? round3(Kr) : round3(rot(p, b.P, -b.delta))));
   }

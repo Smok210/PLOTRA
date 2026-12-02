@@ -282,8 +282,15 @@ const PACKAGE_VERSION = '0.1.0';
  *    an der Eckwohnung / Seite des Treppenhauses / Senkrechte durch P1, Tür mittig im Podestende, Wandzeilen am Ende nach Fläche
  *    verschoben (kein Keil unter der Seite des Treppenhauses); Möbel, die der Umriss anschneiden würde, entfallen. Gewählt wird die
  *    regelkonforme Fassung mit den wenigsten Befunden (neu gezogen mit/ohne verschobene Zeilen, bisherige Abbildung).
+ * 61 (Nutzer 01.12.2026, spitze 84°-Ecken verzogen) = leicht schiefe Ecken: Ausgleich ab 0,5° (vorher 1°, Lücke zur Achstoleranz des
+ *    Adapters); Bauteilmodell (Stufe 4) dreht Möbel im Ausgleichsraum mit der Lage einer Raumwand – spitze Ecken fielen sonst wegen
+ *    um Δ verdrehter Dielenmöbel auf den Übergang (Stufe 3, verzogene Räume) zurück; Teilung je Rechteck begradigt.
  */
-const DTO_REVISION = 60;
+/* 62 (Nutzer 02.12.2026, offene Winkel) = Bauteilmodell teilt durchlaufende Innenwände an einem T-Stoß, wenn starre Räume beider
+ *    Schenkel daran hängen (96°/11,5 m statt Übergang); Keil: Balkone rechtwinklig, Öffnungen auf ihrer Wand; Engine bemisst Keile für den
+ *    tieferen Kern (102°-Ecken mit 6 Geschossen bekamen keine Teilung).
+ */
+const DTO_REVISION = 62;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
