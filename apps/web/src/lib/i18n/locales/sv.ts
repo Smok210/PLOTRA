@@ -5161,7 +5161,7 @@ const dict: Record<string, string> = {
   "Ramp access": "Infart",
   "The ramp rises towards the tip of the wedge.": "Rampen stiger mot kilens spets.",
   "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} trapphus saknar ännu sluss till garaget – ingen yta är ledig intill kärnan.",
-  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} parkeringsplats(er) längre än {limit} m från närmaste trapphus (utrymningsväg); längsta väg {m} m.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} {n:parkeringsplats|parkeringsplatser} längre än {limit} m från närmaste trapphus (utrymningsväg); längsta väg {m} m.",
   "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} källarförråd har inte placerats: garaget avstår högst {p} % av sina platser för dem. Planera ett förråd i dessa lägenheter.",
   "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Skrafferade trapphus: planerna för dessa hus är ännu inte genererade. Trappa, hiss och vilplan – enda åtkomsten till slussar och biutrymmen – följer av dem.",
   "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Flyttat trapphus ändrar källaren: {d} parkeringsplatser, {a} av {n} slussar vid vilplanet, {e} platser bortom utrymningsvägens längd.",
