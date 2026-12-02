@@ -31,6 +31,7 @@ import { miscRouter, wmsProxy } from './routes/misc.js';
 import { planEditRouter } from './routes/planEdits.js';
 import { learningRouter } from './routes/learning.js';
 import { adminRouter } from './routes/admin.js';
+import { projectTransferRouter } from './routes/projectTransfer.js';
 import { projectRouter } from './routes/project.js';
 import { orthoRouter } from './routes/ortho.js';
 import { terrainRouter } from './routes/terrain.js';
@@ -167,6 +168,7 @@ export function createApp(ctx: Ctx) {
   api.post('/chat/project/:projectId/messages', rateLimit(chat, ipKey('chat')));
   api.use(authRouter(ctx));
   api.use(userRouter(ctx));
+  api.use(projectTransferRouter(ctx));
   api.use(projectRouter(ctx));
   api.use(orthoRouter(ctx));
   api.use(terrainRouter(ctx));
