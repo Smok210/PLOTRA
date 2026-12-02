@@ -286,7 +286,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    Adapters); Bauteilmodell (Stufe 4) dreht Möbel im Ausgleichsraum mit der Lage einer Raumwand – spitze Ecken fielen sonst wegen
  *    um Δ verdrehter Dielenmöbel auf den Übergang (Stufe 3, verzogene Räume) zurück; Teilung je Rechteck begradigt.
  */
-const DTO_REVISION = 61;
+/* 62 (Nutzer 02.12.2026, offene Winkel) = Bauteilmodell teilt durchlaufende Innenwände an einem T-Stoß, wenn starre Räume beider
+ *    Schenkel daran hängen (96°/11,5 m statt Übergang); Keil: Balkone rechtwinklig, Öffnungen auf ihrer Wand; Engine bemisst Keile für den
+ *    tieferen Kern (102°-Ecken mit 6 Geschossen bekamen keine Teilung).
+ */
+const DTO_REVISION = 62;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

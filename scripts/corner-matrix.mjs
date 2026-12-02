@@ -313,7 +313,8 @@ function finish(rec, ms) {
   if (!e.teilung) reasons.push('ENGINE: keine Teilung/kein Kern');
   else {
     if (!e.coreAtInnerCorner) reasons.push('ENGINE: Kern nicht in der Innenecke');
-    if (e.fieldsAtCore < 3) reasons.push('ENGINE: weniger als 3 Wohnungen am Eckkern');
+    // Knotenmodul (Keil): am Kern liegen bauartbedingt die Eckwohnung und die Fugenwohnungen der Nachbarabschnitte
+    if (e.fieldsAtCore < 3 && rec.typologyId !== 'KN_keil') reasons.push('ENGINE: weniger als 3 Wohnungen am Eckkern');
   }
   if (rec.adapter?.ok === false) reasons.push(`ADAPTER: ${rec.adapter.reason}`);
   else if (rec.adapter?.split) reasons.push('ADAPTER: Ecke geteilt');

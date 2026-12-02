@@ -16,6 +16,8 @@ import { protectedRadius, solitaireCompositions, type SolitaireTree } from './so
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
 import { keilCoreDepth } from './knot.js';
+/** Geschosszahl, für die die Segmentierung den Keil auslegt (Kern mit Krankentragen-Aufzug; höchstens Hochhausgrenze) */
+const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
@@ -2580,7 +2582,10 @@ function resegment(
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   // Knotenmodul (Dok. 70): Kerntiefe des Eckkerns im Keil nach Geschosszahl (Krankentragen-Aufzug), Standard-Geschosshöhen
-  const knotCoreD = keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3);
+  // Länge des Keils für den tieferen Kern (Krankentragen-Aufzug) auslegen: die Geschosszahl ändert sich nach der Segmentierung noch
+  // (Höhenstaffelung); building.ts rechnet die Kerntiefe dann mit der endgültigen Zahl – reichte die Verlängerung s dafür nicht, blieb der
+  // Keil ohne Teilung und ohne Grundriss (Eck-Matrix 02.12.2026: 102°-Ecken der Parallelogramme 70×70 und 90×60, 6 Geschosse)
+  const knotCoreD = Math.max(keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3), keilCoreDepth(KNOT_SEG_FLOORS, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3));
   let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen

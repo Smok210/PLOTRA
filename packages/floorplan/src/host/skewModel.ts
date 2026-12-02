@@ -476,7 +476,14 @@ export interface SkewModelOptions {
   maxRoomLoss?: number;
   /** Regelprüfung einer gebauten Lösung (Verstöße; leer = angenommen); ohne: die beste Lösung */
   accept?: (after: FloorPlanVariantDTO) => string[];
+  /**
+   * intern: Teilungspunkte durchlaufender Innenwände (gebäudelokal). Kollineare Wandstücke einer Wohnung beiderseits eines solchen Punkts
+   * bilden zwei Linien, die verschiedene Lagen haben dürfen – so reißt eine Kette starrer Räume über eine gemeinsame Wandlinie auf.
+   */
+  cuts?: readonly V2[];
 }
+/** höchstens so viele Teilungspunkte je Variante (jede Stufe probiert alle T-Stöße der Kette) */
+const MAX_CUTS = 2;
 export type SkewModelResult = { after: FloorPlanVariantDTO; info: string[]; trapez: string[] } | { unsafe: string[] };
 
 interface Geo {
@@ -526,7 +533,19 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     // gleiche Art; Innenwände und virtuelle Grenzen nur innerhalb derselben Wohnung
     const compatible = (i: number, j: number) =>
       inner(kindOf[i]!) || inner(kindOf[j]!) ? inner(kindOf[i]!) && inner(kindOf[j]!) && unitOf[i] === unitOf[j] : kindOf[i] === kindOf[j];
-    for (let i = 0; i < raw.length; i++) for (let j = i + 1; j < raw.length; j++) if (compatible(i, j) && (sameAxis(raw[i]!, raw[j]!, 0.05) || sameAxis(raw[j]!, raw[i]!, 0.05))) uf.union(i, j);
+    // Teilungspunkt auf der gemeinsamen Achse, die beiden Stücke auf verschiedenen Seiten: nicht zusammenfassen (Innenwände)
+    const cutBetween = (i: number, j: number): boolean =>
+      inner(kindOf[i]!) &&
+      (opts.cuts ?? []).some((c) => {
+        const x = raw[i]!;
+        const y = raw[j]!;
+        if (Math.abs(oOf(x, c)) > 0.06) return false;
+        const t = sOf(x, c);
+        const ys = [y.lo, y.hi].map((q) => sOf(x, add(y.p0, mul(y.dir, q))));
+        const [ylo, yhi] = [Math.min(...ys), Math.max(...ys)];
+        return (x.hi <= t + 0.03 && ylo >= t - 0.03) || (yhi <= t + 0.03 && x.lo >= t - 0.03);
+      });
+    for (let i = 0; i < raw.length; i++) for (let j = i + 1; j < raw.length; j++) if (compatible(i, j) && !cutBetween(i, j) && (sameAxis(raw[i]!, raw[j]!, 0.05) || sameAxis(raw[j]!, raw[i]!, 0.05))) uf.union(i, j);
     const groups = new Map<number, Line[]>();
     raw.forEach((l, i) => {
       const r = uf.find(i);
@@ -689,7 +708,34 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
       for (let y = goal; y >= 0 && prev.has(y); y = prev.get(y)![0]) { chain.unshift(`${lineName(y)} via ${prev.get(y)![1]}`); y0 = prev.get(y)![0]; }
       chain.unshift(lineName(y0));
       if (goal >= 0) chain.push(lineName(goal));
-      return { unsafe: [`Bauteilmodell: Kette starrer Räume zwischen beiden Schenkeln (${chain.join(' – ')})`] };
+      const why = `Bauteilmodell: Kette starrer Räume zwischen beiden Schenkeln (${chain.join(' – ')})`;
+      // Kette über eine durchlaufende Innenwand (Abstellraum und Bad an derselben Wandlinie, 96°-Ecke bei 11,5 m Tiefe): die Linie an
+      // einem T-Stoß ihrer Wandstücke teilen und neu rechnen – der Raum über dem Stoß nimmt den Knick als Ausgleichsraum auf
+      if ((opts.cuts?.length ?? 0) < MAX_CUTS && goal >= 0) {
+        const onChain = new Set<number>([y0]);
+        for (let y = goal; prev.has(y); y = prev.get(y)![0]) onChain.add(y);
+        const cands: V2[] = [];
+        for (const id of onChain) {
+          const ln = lines[id]!;
+          if (ln.facade || ln.pseudo || ln.walls.length < 2) continue;
+          for (const wid of ln.walls) {
+            const w = model.walls.find((x) => x.id === wid);
+            if (!w || (lineKind(w) !== 'innen' && lineKind(w) !== 'virtuell')) continue;
+            for (const q of [toB(w.a), toB(w.b)]) {
+              const t = sOf(ln, q);
+              if (t > ln.lo + 0.3 && t < ln.hi - 0.3 && !cands.some((c) => len(sub(c, q)) < 0.05)) cands.push(q);
+            }
+          }
+        }
+        const fails: string[] = [];
+        for (const c of cands) {
+          const r = skewModelVariant(vIn, bends, { ...opts, cuts: [...(opts.cuts ?? []), c] });
+          if ('after' in r) return { ...r, info: [...r.info, `Wandlinie geteilt bei ${r3(c.x)}, ${r3(c.y)}`] };
+          fails.push(...r.unsafe);
+        }
+        if (cands.length) return { unsafe: [why, ...[...new Set(fails)].slice(0, 3)] };
+      }
+      return { unsafe: [why] };
     }
     cfix[c] = l.fixed;
   }

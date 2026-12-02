@@ -327,8 +327,12 @@ export function segmentRun(
   return out;
 }
 
-/** Kerntiefe, mit der die Segmentierung die Verlängerung des Keils bemisst, ohne Angabe (opts.knotCoreD): 3,0 m Geschosshöhe, kleiner Aufzug */
-const KNOT_CORE_D = 5.5;
+/**
+ * Kerntiefe, mit der die Segmentierung die Verlängerung des Keils bemisst, ohne Angabe (opts.knotCoreD): der tiefere Kern mit
+ * Krankentragen-Aufzug (keilCoreDepth ab 6 Geschossen). Vorher 5,5 m (kleiner Aufzug): Gebäude mit 6 Geschossen bekamen einen Keil, in den
+ * der Kern nicht passt – keine Teilung, kein Grundriss (Eck-Matrix 02.12.2026, 102°-Ecken, Weg über layout.ts ohne knotCoreD).
+ */
+const KNOT_CORE_D = 5.75;
 
 /**
  * Knotenmodul „Kern im Keil“ (Dok. 70, knot.ts): jede stumpfe Ecke (Drehung KNOT_MIN_TURN_DEG…KNOT_MAX_TURN_DEG) gleicher Tiefe ohne

@@ -1335,6 +1335,8 @@ export function placeKeilDTO<T>(dto: T, frame: KeilFrame, check?: KnotCheck): T 
         }
       : undefined;
     knotModelToBuilding(v0, done, (q) => fromB(toB(q)), (q) => fromB(w(toB(q))), overCore, seg);
+    squareBalconies(done);
+    keepOpeningsOnWalls(done);
     return done;
   };
   // gestaucht (kein Splitter in der oberen Raumzeile); hält die Variante damit die Regeln nicht (steile Keile, 135°: die Stauchung
@@ -1355,6 +1357,80 @@ export function placeKeilDTO<T>(dto: T, frame: KeilFrame, check?: KnotCheck): T 
     return { before: v0, after: place(v0, edge) };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Eckwohnung im Keil');
+}
+
+/**
+ * Balkone an der Fassade rechtwinklig (Eck-Matrix 02.12.2026, Keil 102°: die Linienabbildung zog die Seiten des Balkons an Fassade B
+ * parallel zu Fassade A – Parallelogramm 102°/78°, Prüfregel RECHTWINKLIG): Kante auf dem Umriss bleibt, die Seiten stehen senkrecht
+ * auf ihr, Tiefe = Abstand der Gegenkante.
+ */
+function squareBalconies(out: Record<string, unknown>): void {
+  const ring = out.outline as P[] | undefined;
+  if (!ring?.length) return;
+  for (const u of (out.units as { freisitze?: { kind?: string; polygon: P[] }[] }[] | undefined) ?? []) {
+    for (const f of u.freisitze ?? []) {
+      const pg = f.polygon;
+      if (f.kind !== 'balcony' || pg.length !== 4) continue;
+      // Kante auf der Geraden einer Fassade (der Balkon darf über das Ende des Keils hinaus in den Fugenabschnitt reichen)
+      const onFacade = (p: P, q: P): boolean =>
+        ring.some((a0, j) => {
+          const b0 = ring[(j + 1) % ring.length]!;
+          const l = Math.hypot(b0.x - a0.x, b0.y - a0.y);
+          if (l < 1) return false;
+          const off = (x: P) => Math.abs(((x.x - a0.x) * (b0.y - a0.y) - (x.y - a0.y) * (b0.x - a0.x)) / l);
+          const along = (x: P) => ((x.x - a0.x) * (b0.x - a0.x) + (x.y - a0.y) * (b0.y - a0.y)) / l;
+          return off(p) < 0.05 && off(q) < 0.05 && Math.max(along(p), along(q)) > 0 && Math.min(along(p), along(q)) < l;
+        });
+      const i = [0, 1, 2, 3].find((k) => onFacade(pg[k]!, pg[(k + 1) % 4]!));
+      if (i === undefined) continue;
+      const a = pg[i]!;
+      const b = pg[(i + 1) % 4]!;
+      const L = Math.hypot(b.x - a.x, b.y - a.y);
+      if (L < 0.1) continue;
+      const ux = (b.x - a.x) / L;
+      const uy = (b.y - a.y) / L;
+      // Normale zur Gegenkante (nach außen)
+      const c = pg[(i + 2) % 4]!;
+      let nx = -uy;
+      let ny = ux;
+      if ((c.x - a.x) * nx + (c.y - a.y) * ny < 0) {
+        nx = -nx;
+        ny = -ny;
+      }
+      const dep = Math.max(...[pg[(i + 2) % 4]!, pg[(i + 3) % 4]!].map((q) => (q.x - a.x) * nx + (q.y - a.y) * ny));
+      const r = (q: P): P => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 });
+      const q = [a, b, { x: b.x + nx * dep, y: b.y + ny * dep }, { x: a.x + nx * dep, y: a.y + ny * dep }].map(r);
+      f.polygon = [0, 1, 2, 3].map((k) => q[(k - i + 4) % 4]!);
+    }
+  }
+}
+
+/** kleinster Pfeiler am Wandende, wenn eine Öffnung zurückgeschoben wird (wie MIN_OPENING_PIER_M der Prüfregel) */
+const END_PIER_M = 0.115;
+
+/**
+ * Öffnungen des Bauteilmodells auf ihrer Wand halten (Eck-Matrix 02.12.2026, Keil 102°: die Fassadenwand der Eckwohnung endet nach dem
+ * Neuziehen früher, ein Fenster ragte 0,53 m über das Wandende – Prüfregel PFEILER): Mitte zurück auf die Wand, sofern sie lang genug ist.
+ */
+function keepOpeningsOnWalls(out: Record<string, unknown>): void {
+  for (const md of (out.model as FloorPlanModelDTO[] | undefined) ?? []) {
+    const lenOf = new Map(md.walls.map((w) => [w.id, Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])]));
+    const fix = <O extends { wallId: string; t: number; width: number }>(o: O): O => {
+      const L = lenOf.get(o.wallId);
+      if (!L || L < o.width + 2 * END_PIER_M) return o;
+      if (o.t - o.width / 2 < -0.005) return { ...o, t: Math.round((o.width / 2 + END_PIER_M) * 1000) / 1000 };
+      if (o.t + o.width / 2 > L + 0.005) return { ...o, t: Math.round((L - o.width / 2 - END_PIER_M) * 1000) / 1000 };
+      return o;
+    };
+    md.doors = md.doors.map(fix);
+    // ein zurückgeschobenes Fenster, das dann eine andere Öffnung trifft, entfällt (sein Stück Fassade gibt es nicht mehr)
+    const clash = (o: { id: string; wallId: string; t: number; width: number }): boolean =>
+      [...md.doors, ...md.windows].some((x) => x.id !== o.id && x.wallId === o.wallId && Math.abs(x.t - o.t) < (x.width + o.width) / 2 + END_PIER_M - 1e-6);
+    md.windows = md.windows.flatMap((o) => {
+      const f = fix(o);
+      return f !== o && clash(f) ? [] : [f];
+    });
+  }
 }
 
 /** Fugenabschnitt A mit Fuß: Ende auf Schnitt A' und den Fuß unter dem Treppenhaus (fugeRedraw, sonst fugeWarp), dort abgeschnitten */
