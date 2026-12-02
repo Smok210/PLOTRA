@@ -68,12 +68,6 @@ export interface BasementLevel {
    */
   coreDraw: CoreDraw[];
   /**
-   * Schema-Treppenraum (Wände, zweiläufige Treppe mit Stufen, Aufzug) für Kerne ohne Zeichnung aus einem Grundriss (Nutzer
-   * 02.12.2026: „Treppen, Aufzüge und Treppenhauswände fehlen immer noch“) – etwa Nachbarhäuser, deren Grundrisse noch nicht
-   * generiert sind; das Blatt zeigt es, sobald dieses Gebäude generiert ist
-   */
-  coreSchematic: CoreDraw[];
-  /**
    * Räume der Nachbarhäuser in derselben Tiefgarage (nur 1. UG, nur Darstellung – Kennzahlen zählen `rooms`): sonst bliebe dort im
    * Plan des einen Hauses weiße Fläche, während das 2. UG an derselben Stelle Restfläche zeigt
    */
@@ -167,6 +161,12 @@ export function basementPlan(
   plansOf: (o: BuildingObject) => readonly { variant: FpVariant }[] = () => []
 ): BasementPlan | null {
   if (b.detailing.type !== 'detailed') return null;
+  // Podeste aus den Grundrissen (dieses Gebäude und die Nachbarhäuser derselben Tiefgarage)
+  const b0 = b;
+  objects = withLandings(objects, (o) => (o.id === b0.id ? detailed : plansOf(o)));
+  // das übergebene Gebäude bleibt maßgeblich (es kann vom gleichnamigen in `objects` abweichen); nur seine Podestkanten kommen dazu
+  const le = landingEdges(detailed);
+  if (le.length) b = { ...b0, properties: { ...b0.properties, landingEdges: le } } as BuildingObject;
   const bb = basementOf(b, objects);
   if (!bb) return null;
   const gs = bb.garages;
@@ -266,7 +266,6 @@ export function basementPlan(
       shafts: shafts.filter(keep),
       otherCores: otherCores.filter(keep),
       otherCoreDraw: otherCoreDraw.filter((c) => keep(c.pts)),
-      coreSchematic: [...ownCores, ...otherCores].filter(keep).filter((r) => ![...coreDraw, ...otherCoreDraw].some((c) => c.style !== 'wallCore' && pointInRing(centroidOf(c.pts), r))).flatMap(schematicCore),
       garages,
       rooms: lvl === 1 ? alignCoreDoors(rooms, coreDraw) : [],
       otherRooms: lvl === 1 ? alignCoreDoors(otherRooms, otherCoreDraw) : [],
@@ -291,10 +290,10 @@ export function basementOverview(
   plansOf: (b: BuildingObject) => readonly { variant: FpVariant }[] = () => []
 ): BasementLevel | null {
   const parts = buildings
-    .map((b) => ({ b, lv: basementPlan(b, objects, plansOf(b))?.levels.find((l) => l.level === level) ?? null }))
+    .map((b) => ({ b, lv: basementPlan(b, objects, plansOf(b), plansOf)?.levels.find((l) => l.level === level) ?? null }))
     .filter((x): x is { b: BuildingObject; lv: BasementLevel } => !!x.lv);
   if (!parts.length) return null;
-  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], coreDraw: [], lifts: [], shafts: [], otherCores: [], otherCoreDraw: [], coreSchematic: [], garages: [], rooms: [], otherRooms: [], generated: parts.some((x) => x.lv.generated), gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], coreDraw: [], lifts: [], shafts: [], otherCores: [], otherCoreDraw: [], garages: [], rooms: [], otherRooms: [], generated: parts.some((x) => x.lv.generated), gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
   const seen = new Set<string>();
   for (const { b, lv } of parts) {
     const w = worldOf(b as never);
@@ -304,7 +303,6 @@ export function basementOverview(
     out.cores.push(...lv.cores.map(W));
     out.stairs.push(...lv.stairs.map(W));
     out.coreDraw.push(...lv.coreDraw.map((c) => ({ ...c, pts: W(c.pts) })));
-    out.coreSchematic.push(...lv.coreSchematic.map((c) => ({ ...c, pts: W(c.pts) })));
     out.lifts.push(...lv.lifts.map(W));
     out.shafts.push(...lv.shafts.map(W));
     out.rooms.push(...lv.rooms.map((r) => ({ ...r, ring: W(r.ring), ...(r.doors ? { doors: r.doors.map((d) => ({ ...d, at: W(d.at) as [P, P] })) } : {}) })));
@@ -335,61 +333,79 @@ function coreDrawOf(detailed: readonly { variant: FpVariant }[]): CoreDraw[] {
   });
 }
 
-/** Wandstärke, Podesttiefe, Auftritt und Aufzugsschacht des Schema-Treppenraums (m) */
-const SC_WALL = 0.25, SC_LANDING = 1.25, SC_TREAD = 0.27, SC_LIFT = 2.1;
+/** kürzeste Kante eines Podests, über die eine Tür (0,9 m) passt, mit 10 cm Rand */
+const LANDING_MIN_EDGE = 1.1;
 
 /**
- * Schema-Treppenraum in einem Kern (Rahmen längs der längsten Kante): Wände ringsum, ab 6,5 m Innenlänge ein Aufzugsschacht an
- * einer Stirnseite, daneben eine zweiläufige Treppe mit Podesten an beiden Enden, Stufenlinien und Treppenauge; schmale Kerne
- * einläufig
+ * Freie Kanten der Podeste (Nutzer 02.12.2026: „Nebenräume und Schleusen nur vom Podest aus erschlossen“), gebäudelokal: Teilstücke
+ * des Podestumrisses, vor denen weder Treppenlauf noch Aufzug, Schacht oder ein anderes Kernteil liegt. Podest aus `cores[].landing`
+ * des Grundrisses, sonst die Kernfläche des Raums vom Typ LANDING.
  */
-export function schematicCore(ring: Ring): CoreDraw[] {
-  if (ring.length < 3) return [];
-  let e0 = 0, el = 0;
-  ring.forEach((a, i) => { const b = ring[(i + 1) % ring.length]!; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > el) { el = l; e0 = i; } });
-  const A = ring[e0]!, B = ring[(e0 + 1) % ring.length]!;
-  const u: P = [(B[0] - A[0]) / el, (B[1] - A[1]) / el], v: P = [-u[1], u[0]];
-  const U = ring.map((q) => q[0] * u[0] + q[1] * u[1]), Vv = ring.map((q) => q[0] * v[0] + q[1] * v[1]);
-  const u0 = Math.min(...U), u1 = Math.max(...U), v0 = Math.min(...Vv), v1 = Math.max(...Vv);
-  const at = (a: number, b: number): P => [u[0] * a + v[0] * b, u[1] * a + v[1] * b];
-  const rect = (a0: number, b0: number, a1: number, b1: number): Ring => [at(a0, b0), at(a1, b0), at(a1, b1), at(a0, b1)];
-  const line = (a0: number, b0: number, a1: number, b1: number): CoreDraw => ({ kind: 'line', style: 'core', pts: [at(a0, b0), at(a1, b1)] });
-  const t = SC_WALL;
-  if (u1 - u0 < 2 * t + 1 || v1 - v0 < 2 * t + 1) return [];
-  const out: CoreDraw[] = [
-    { kind: 'poly', style: 'core', pts: rect(u0, v0, u1, v1) },
-    { kind: 'poly', style: 'wallCore', pts: rect(u0, v0, u1, v0 + t) },
-    { kind: 'poly', style: 'wallCore', pts: rect(u0, v1 - t, u1, v1) },
-    { kind: 'poly', style: 'wallCore', pts: rect(u0, v0 + t, u0 + t, v1 - t) },
-    { kind: 'poly', style: 'wallCore', pts: rect(u1 - t, v0 + t, u1, v1 - t) }
-  ];
-  const a0 = u0 + t, a1 = u1 - t, b0 = v0 + t, b1 = v1 - t;
-  const lift = (x0: number, y0: number, x1: number, y1: number) => out.push({ kind: 'poly', style: 'shaft', pts: rect(x0, y0, x1, y1) }, line(x0, y0, x1, y1), line(x0, y1, x1, y0));
-  /** Treppenläufe im Rechteck [s0, s1] × [c0, c1]: Podest am Anfang, bei zwei Läufen auch am Ende; Stufen, Lauflinie, Auge */
-  const flights = (s0: number, s1: number, c0: number, c1: number) => {
-    const runs = c1 - c0 >= 2.1 ? 2 : 1;
-    const r0 = s0 + SC_LANDING, r1 = s1 - (runs === 2 ? SC_LANDING : 0);
-    if (r1 - r0 < 4 * SC_TREAD) return;
-    const w = (c1 - c0 - (runs === 2 ? 0.1 : 0)) / runs;
-    for (let k = 0; k < runs; k++) {
-      const d0 = c0 + k * (w + 0.1), d1 = d0 + w;
-      for (let x = r0; x <= r1 + 1e-6; x += SC_TREAD) out.push(line(x, d0, x, d1));
-      out.push(line(r0, (d0 + d1) / 2, r1, (d0 + d1) / 2));
+export function landingEdges(detailed: readonly { variant: FpVariant }[]): [P, P][] {
+  const out: [P, P][] = [];
+  for (const { variant: v } of detailed) {
+    const ring = (q: readonly { x: number; y: number }[]): Ring => q.map((p) => [p.x, p.y] as P);
+    let landings: Ring[] = (v.cores ?? []).filter((c) => c.landing?.length >= 3).map((c) => ring(c.landing));
+    const corePolys = (v.drawing ?? []).filter((d) => d.k === 'poly' && (d.s === 'core' || d.s === 'shaft'));
+    if (!landings.length) {
+      const ids = new Set<string>();
+      try {
+        const m = typeof v.model === 'string' ? JSON.parse(v.model) : v.model;
+        for (const part of (Array.isArray(m) ? m : Object.values(m ?? {})) as { rooms?: { id: string; type: string }[] }[]) for (const r of part.rooms ?? []) if (r.type === 'LANDING') ids.add(r.id);
+      } catch {
+        /* ohne Modell kein Podest */
+      }
+      landings = corePolys.filter((d) => d.e && ids.has(d.e)).map((d) => ring(d.p));
     }
-    if (runs === 2) out.push(line(r0, c0 + w, r1, c0 + w), line(r0, c0 + w + 0.1, r1, c0 + w + 0.1));
-  };
-  if (a1 - a0 >= 6.5 && b1 - b0 >= 1.8) {
-    // langer Kern: Aufzug an der Stirnseite, Trennwand, die Treppe auf der übrigen Länge
-    const lw = Math.min(SC_LIFT, b1 - b0);
-    lift(a0, b0, a0 + SC_LIFT, b0 + lw);
-    out.push({ kind: 'poly', style: 'wallCore', pts: rect(a0 + SC_LIFT, b0, a0 + SC_LIFT + 0.2, b0 + lw) });
-    flights(a0 + SC_LIFT + 0.2, a1, b0, b1);
-  } else if (b1 - b0 >= SC_LIFT + 0.2 + 2.1 && a1 - a0 >= SC_LIFT + SC_LANDING + 4 * SC_TREAD) {
-    // kompakter Kern (etwa 5 × 5 m): Aufzug in einer Ecke, die Treppe daneben auf der übrigen Breite
-    lift(a0, b1 - SC_LIFT, a0 + SC_LIFT, b1);
-    out.push({ kind: 'poly', style: 'wallCore', pts: rect(a0, b1 - SC_LIFT - 0.2, a0 + SC_LIFT, b1 - SC_LIFT) });
-    flights(a0, a1, b0, b1 - SC_LIFT - 0.2);
-  } else flights(a0, a1, b0, b1);
+    const blockers: Ring[] = [...(v.cores ?? []).flatMap((c) => [c.stair, ...(c.lift ? [c.lift] : [])]).filter((q) => q?.length >= 3).map(ring), ...corePolys.map((d) => ring(d.p))];
+    for (const L of landings) {
+      const ccwL = ringArea(L) >= 0;
+      const inL = (q: P) => pointInRing(q, L);
+      const free = (q: P) => !inL(q) && !blockers.some((r) => r !== L && pointInRing(q, r) && !sameRing(r, L));
+      for (let i = 0; i < L.length; i++) {
+        const a = L[i]!, b = L[(i + 1) % L.length]!;
+        const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (len < LANDING_MIN_EDGE) continue;
+        const d: P = [(b[0] - a[0]) / len, (b[1] - a[1]) / len];
+        // außen: rechts der Kante bei gegen den Uhrzeigersinn laufendem Umriss
+        const n: P = ccwL ? [d[1], -d[0]] : [-d[1], d[0]];
+        let start = -1;
+        const flush = (end: number) => { if (start >= 0 && end - start >= LANDING_MIN_EDGE) out.push([[a[0] + d[0] * start, a[1] + d[1] * start], [a[0] + d[0] * end, a[1] + d[1] * end]]); start = -1; };
+        for (let t = 0.05; t <= len - 0.05 + 1e-9; t += 0.1) {
+          const ok = free([a[0] + d[0] * t + n[0] * 0.2, a[1] + d[1] * t + n[1] * 0.2]);
+          if (ok && start < 0) start = Math.max(0, t - 0.05);
+          if (!ok) flush(t - 0.05);
+        }
+        flush(len);
+      }
+    }
+  }
+  return out;
+}
+
+const sameRing = (a: Ring, b: Ring) => a.length === b.length && a.every((p, i) => Math.hypot(p[0] - b[i]![0], p[1] - b[i]![1]) < 1e-6);
+
+const landingMemo = new WeakMap<readonly PlotraObject[], { sig: string; out: readonly PlotraObject[] }>();
+/** Gebäude mit den freien Podestkanten ihrer Grundrisse (`properties.landingEdges`) – die Engine erschließt daran Schleusen und Räume */
+export function withLandings(objects: readonly PlotraObject[], plansOf: (o: BuildingObject) => readonly { variant: FpVariant }[]): readonly PlotraObject[] {
+  const edges = new Map<string, [P, P][]>();
+  for (const o of objects) {
+    if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
+    let plans: readonly { variant: FpVariant }[] = [];
+    try {
+      plans = plansOf(o as BuildingObject);
+    } catch {
+      plans = [];
+    }
+    const e = landingEdges(plans);
+    if (e.length) edges.set(o.id, e.map(([a, b]) => [[Math.round(a[0] * 1000) / 1000, Math.round(a[1] * 1000) / 1000], [Math.round(b[0] * 1000) / 1000, Math.round(b[1] * 1000) / 1000]]));
+  }
+  if (!edges.size) return objects;
+  const sig = JSON.stringify([...edges]);
+  const m = landingMemo.get(objects);
+  if (m?.sig === sig) return m.out;
+  const out = objects.map((o) => (edges.has(o.id) ? ({ ...o, properties: { ...o.properties, landingEdges: edges.get(o.id) } } as PlotraObject) : o));
+  landingMemo.set(objects, { sig, out });
   return out;
 }
 

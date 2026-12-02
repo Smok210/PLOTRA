@@ -148,10 +148,10 @@
   const coreDraw = $derived(generated ? (lv?.coreDraw ?? []) : []);
   // Kerne der Nachbarhäuser: gezeichnet, sobald deren Grundrisse generiert sind (unabhängig vom eigenen Stand)
   const otherCoreDraw = $derived(lv?.otherCoreDraw ?? []);
-  // Kerne ohne Grundrisszeichnung: Schema-Treppenraum (Wände, Treppe, Aufzug), sobald dieses Gebäude generiert ist
-  const coreSchematic = $derived(generated ? (lv?.coreSchematic ?? []) : []);
   /** liegt Kernzeichnung in diesem Kern? Dann weiß mit Treppe, Aufzug usw., sonst schraffiert */
   const drawnIn = (items: readonly { pts: Ring }[], r: Ring) => items.some((x) => pointInRing(centroidOf(x.pts), r));
+  /** Kerne ohne Grundriss (schraffiert), obwohl dieses Gebäude generiert ist: Treppe und Podest fehlen dort noch */
+  const undrawn = $derived(generated && lv ? lv.cores.filter((r) => !drawnIn(coreDraw, r)).length + lv.otherCores.filter((r) => !drawnIn(otherCoreDraw, r)).length : 0);
   /** Beschriftung einer Fläche: der Abteilraum vor dem Generieren mit der Zahl der Abteile */
   const areaName = (r: BasementRoom) => (r.kind === 'cellarRoom' ? (generated ? '' : `${t('Cellar compartments')} (${cellars.filter((c) => pointInRing(centroidOf(c.ring), r.ring)).length})`) : t(r.label));
   /** Wandstärke der Kellerinnenwände (m, Annahme 20 cm) */
@@ -359,21 +359,21 @@
         <path d={rp(lv.above)} fill="none" stroke={PAL.graphite100} stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" pointer-events="none" />
         <!-- Kerne aus den Obergeschossen (gleiche Lage): einfache schraffierte Fläche wie in den Obergeschossen -->
         {#each lv.otherCores as r, i (i)}
-          {#if drawnIn([...otherCoreDraw, ...coreSchematic], r)}
+          {#if drawnIn(otherCoreDraw, r)}
             <path d={d(r)} fill={PAL.white} stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
           {:else}
             <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
           {/if}
         {/each}
         {#each lv.cores as r, i (i)}
-          {#if drawnIn([...coreDraw, ...coreSchematic], r)}
+          {#if drawnIn(coreDraw, r)}
             <!-- generiert: Treppenraum aus dem Grundriss über einer weißen Kernfläche -->
             <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {:else}
             <path d={d(r)} fill="url(#ug-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/if}
         {/each}
-        {#each [...coreDraw, ...otherCoreDraw, ...coreSchematic] as x, i (i)}
+        {#each [...coreDraw, ...otherCoreDraw] as x, i (i)}
           {#if x.kind === 'poly'}
             <path d={d(x.pts)} fill={CORE_FILL[x.style] ?? PAL.white} stroke={x.style === 'gap' ? 'none' : PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {:else}
@@ -400,6 +400,7 @@
       {#if lv.rooms.some((r) => r.kind === 'cellar' || r.kind === 'cellarRoom') && !generated}<span class="hint">{t('Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.')}</span>{/if}
       {#if clashes}<span class="warn">{t('{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.', { n: clashes, a: '7,50' })}</span>{/if}
       {#each lv?.garages.filter((g) => g.escape && g.escape.over > 0) ?? [] as g (g.id)}<span class="warn">{t('{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.', { n: g.escape!.over, limit: g.escape!.limit, m: Number.isFinite(g.escape!.maxM) ? formatNumber(g.escape!.maxM, 0) : '–' })}</span>{/each}
+      {#if undrawn}<span class="hint">{t('Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.')}</span>{/if}
       {#if !overview && bp && bp.cellars.placed < bp.cellars.needed && lv.level === 1}<span class="warn">{t('{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.', { n: bp.cellars.needed - bp.cellars.placed, p: Math.round(CELLAR_SPOT_SHARE * 100) })}</span>{/if}
       {#if bp && bp.airlocks.placed < bp.airlocks.needed && -plan.floor === 1}<span class="warn">{t('{n} stair core(s) still without an airlock to the garage – no room next to the core is free.', { n: bp.airlocks.needed - bp.airlocks.placed })}</span>{/if}
       {#if removed}<span class="warn">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: removed })}</span>{/if}

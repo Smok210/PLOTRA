@@ -137,6 +137,44 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
       }
   });
 
+  it('Podest (Nutzer 02.12.2026: Schleusen und Nebenräume nur vom Podest aus erschlossen): Kerntür der Schleuse an der Podestkante', () => {
+    // je Kern eine Podestkante: die Kernseite gegenüber der Kerntür ohne Podest (die schwierigere Lage)
+    const seg = (q: [number, number], a: [number, number], b: [number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l)) : 0; return Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t); };
+    const withL = objs.map((o) => {
+      if (o.type !== 'building') return o;
+      const bb = buildingBasement(o as Building, objs);
+      if (!bb) return o;
+      const edges = bb.cores.map((k) => {
+        const door = bb.zone.rooms.find((x) => x.kind === 'airlock' && x.doors?.some((d) => d.to === 'core') && Math.min(...k.map((_, i) => seg(x.ring[0]!, k[i]!, k[(i + 1) % k.length]!))) < 3)?.doors?.find((d) => d.to === 'core');
+        const m: [number, number] | null = door ? [(door.at[0][0] + door.at[1][0]) / 2, (door.at[0][1] + door.at[1][1]) / 2] : null;
+        const i = m ? k.map((_, j) => ({ j, d: seg(m, k[j]!, k[(j + 1) % k.length]!) })).sort((x, y) => x.d - y.d)[0]!.j : 0;
+        const o2 = (i + 2) % k.length;
+        return [k[o2]!, k[(o2 + 1) % k.length]!] as [[number, number], [number, number]];
+      });
+      return { ...o, properties: { ...o.properties, landingEdges: edges } } as PlotraObject;
+    });
+    let checked = 0;
+    for (const o of withL) {
+      if (o.type !== 'building') continue;
+      const bb = buildingBasement(o as Building, withL);
+      if (!bb) continue;
+      const edges = (o.properties as { landingEdges: [number, number][][] }).landingEdges;
+      for (const al of bb.zone.rooms.filter((x) => x.kind === 'airlock')) {
+        const d = al.doors?.find((x) => x.to === 'core');
+        expect(d, 'Schleuse ohne Tür zum Podest').toBeTruthy();
+        const m: [number, number] = [(d!.at[0][0] + d!.at[1][0]) / 2, (d!.at[0][1] + d!.at[1][1]) / 2];
+        expect(Math.min(...edges.map(([a, b]) => seg(m, a!, b!)))).toBeLessThan(0.7);
+        checked++;
+      }
+      // keine Tür zum Treppenraum abseits des Podests
+      for (const r0 of bb.zone.rooms) for (const d of r0.doors ?? []) if (d.to === 'core') {
+        const m: [number, number] = [(d.at[0][0] + d.at[1][0]) / 2, (d.at[0][1] + d.at[1][1]) / 2];
+        expect(Math.min(...edges.map(([a, b]) => seg(m, a!, b!)))).toBeLessThan(0.7);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
   it('Rettungswege (MGarVO § 12, Nutzer 02.12.2026): Lauflänge jedes Stellplatzes zur nächsten Schleuse, über 30 m gemeldet', () => {
     const gr = garageRooms(p, objs);
     const e = gr.escape!;

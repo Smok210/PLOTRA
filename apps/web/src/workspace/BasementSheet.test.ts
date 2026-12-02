@@ -9,13 +9,13 @@ import type { BuildingObject, PlotraObject } from '../lib/types';
 vi.setConfig({ testTimeout: 120_000 });
 // generierte Grundrisse: ein Abschnitt mit Plan genügt (das UG zeichnet Treppen, Aufzüge und Schächte nicht); seine Wohnung ohne
 // Abstellraum – alle Wohnungen brauchen ein Kellerabteil
-const state = { generated: false, drawing: [] as unknown[] };
+const state = { generated: false, drawing: [] as unknown[], cores: [] as unknown[], id: '' };
 vi.mock('../lib/workspace/effectivePlans.svelte', () => ({
-  effectivePlans: () => (state.generated ? [{ blockIndex: 0, variant: { outline: [], cores: [], shafts: [], units: [{ rooms: [] }], drawing: state.drawing } }] : [])
+  effectivePlans: (o: { id: string }) => (state.generated && o.id === state.id ? [{ blockIndex: 0, variant: { outline: [], cores: state.cores, shafts: [], units: [{ rooms: [] }], drawing: state.drawing } }] : [])
 }));
 import Host from './__test__/BasementSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
-import { basementLevels, basementPlan } from '../lib/workspace/basementPlan';
+import { basementLevels, basementPlan, landingEdges } from '../lib/workspace/basementPlan';
 
 const rect = (w: number, h: number) => [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
 async function generate(): Promise<PlotraObject[]> {
@@ -37,6 +37,18 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
     const levels = basementLevels(b, objs);
     // Kernzeichnung des „generierten“ Grundrisses: je Kern die Kernfläche und ein Treppenlauf (Linie)
     const cores = basementPlan(b, objs)!.levels[0]!.cores;
+    // Podest je Kern: 1,5 m tiefer Streifen an der ersten Kernseite, die Treppe dahinter (Nutzer 02.12.2026: Schleusen und
+    // Nebenräume nur vom Podest aus erschlossen)
+    state.id = b.id;
+    state.cores = cores.map((c) => {
+      const [a, q] = [c[0]!, c[1]!], o = c[2]!;
+      const L = Math.hypot(q[0] - a[0], q[1] - a[1]), u = [(q[0] - a[0]) / L, (q[1] - a[1]) / L];
+      let n = [-u[1]!, u[0]!];
+      if ((o[0] - a[0]) * n[0]! + (o[1] - a[1]) * n[1]! < 0) n = [-n[0]!, -n[1]!];
+      const at = (s0: number, t0: number) => ({ x: a[0] + u[0]! * s0 + n[0]! * t0, y: a[1] + u[1]! * s0 + n[1]! * t0 });
+      const D = Math.abs((o[0] - a[0]) * n[0]! + (o[1] - a[1]) * n[1]!);
+      return { landing: [at(0, 0), at(L, 0), at(L, 1.5), at(0, 1.5)], stair: [at(0, 1.5), at(L, 1.5), at(L, D), at(0, D)] };
+    });
     state.drawing = cores.flatMap((c) => [
       { k: 'poly', s: 'core', p: c.map(([x, y]) => ({ x, y })) },
       { k: 'line', s: 'core', p: [c[0], c[2]].map(([x, y]) => ({ x: x!, y: y! })) }
@@ -85,9 +97,21 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         if (!generated) expect(doors).toBe(0);
         // jeder Raum mit Wand (außer den Abteilen) hat eine Tür zur Garage (Kellerräume: zur Garage oder über ihre Abteile)
         if (lvl === 1) {
-          const lv1 = basementPlan(b, objs)!.levels[0]!;
+          const det = generated ? [{ variant: { outline: [], cores: state.cores, shafts: [], units: [{ rooms: [] }], drawing: state.drawing } as never }] : [];
+          const lv1 = basementPlan(b, objs, det)!.levels[0]!;
+          // Fahrradraum am Podest: nur vom Treppenraum
           for (const r of [...lv1.rooms, ...lv1.otherRooms].filter((x) => !['cellar', 'storage', 'installation', 'cellarRoom'].includes(x.kind)))
-            expect(r.doors?.some((d) => d.to === 'garage'), `${r.kind} ${r.area} m² ohne Tür`).toBe(true);
+            expect(r.doors?.some((d) => d.to === 'garage' || (r.kind === 'bike' && d.to === 'core')), `${r.kind} ${r.area} m² ohne Tür`).toBe(true);
+          // generiert: jede Tür zum Treppenraum liegt an einer Podestkante (Podest = Streifen an der ersten Kernseite)
+          if (generated) {
+            const edges = landingEdges(det);
+            expect(edges.length).toBeGreaterThan(0);
+            const seg = (q: number[], a: number[], c: number[]) => { const dx = c[0]! - a[0]!, dy = c[1]! - a[1]!, l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((q[0]! - a[0]!) * dx + (q[1]! - a[1]!) * dy) / l)) : 0; return Math.hypot(q[0]! - a[0]! - dx * t, q[1]! - a[1]! - dy * t); };
+            const coreDoors = lv1.rooms.flatMap((r) => (r.doors ?? []).filter((d) => d.to === 'core'));
+            expect(coreDoors.length).toBeGreaterThan(0);
+            // Türdicke: Podestkante innen, Schleuse außen vor der Kernwand
+            for (const d of coreDoors) expect(Math.min(...edges.map(([a, c]) => seg([(d.at[0][0] + d.at[1][0]) / 2, (d.at[0][1] + d.at[1][1]) / 2], a, c)))).toBeLessThan(0.8);
+          }
         }
         if (lvl === 1) expect(body.includes('walls and individual cellar compartments follow')).toBe(!generated);
         if (out) {

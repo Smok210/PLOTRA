@@ -5073,6 +5073,7 @@ const dict: Record<string, string> = {
   "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} trappenhuis/-huizen nog zonder sluis naar de garage – naast de kern is geen ruimte vrij.",
   "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} parkeerplaats(en) verder dan {limit} m van het dichtstbijzijnde trappenhuis (vluchtweg); langste route {m} m.",
   "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} bergbox(en) niet geplaatst: de garage staat er hoogstens {p} % van haar parkeerplaatsen voor af. Voorzie een berging in deze woningen.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Gearceerde trappenhuizen: de plattegronden van deze huizen zijn nog niet gegenereerd. Trap, lift en bordes – de enige toegang tot sluizen en bijruimten – volgen daaruit.",
   "Each section of the garage chooses the angle with the most spots.": "Elk deel van de garage kiest de hoek met de meeste parkeerplaatsen.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Bijruimten worden als eenvoudige vlakken weergegeven; wanden en afzonderlijke bergingen volgen zodra de plattegronden zijn gegenereerd.",
 };

@@ -5073,6 +5073,7 @@ const dict: Record<string, string> = {
   "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} núcleo(s) de escalera aún sin esclusa hacia el garaje: no hay espacio libre junto al núcleo.",
   "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} plaza(s) a más de {limit} m de la escalera más cercana (vía de evacuación); recorrido más largo {m} m.",
   "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} trastero(s) sin ubicar: el garaje cede como máximo el {p} % de sus plazas para ellos. Prever un trastero dentro de estas viviendas.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Cajas de escalera rayadas: las plantas de estas casas aún no se han generado. La escalera, el ascensor y el rellano – único acceso a vestíbulos y locales anexos – se obtienen de ellas.",
   "Each section of the garage chooses the angle with the most spots.": "Cada sección del garaje elige el ángulo con más plazas.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Los locales auxiliares se muestran como superficies simples; los muros y los trasteros individuales aparecen al generar las plantas.",
 };
