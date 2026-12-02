@@ -9,13 +9,13 @@ import type { BuildingObject, PlotraObject } from '../lib/types';
 vi.setConfig({ testTimeout: 120_000 });
 // generierte Grundrisse: ein Abschnitt mit Plan genügt (das UG zeichnet Treppen, Aufzüge und Schächte nicht); seine Wohnung ohne
 // Abstellraum – alle Wohnungen brauchen ein Kellerabteil
-const state = { generated: false };
+const state = { generated: false, drawing: [] as unknown[] };
 vi.mock('../lib/workspace/effectivePlans.svelte', () => ({
-  effectivePlans: () => (state.generated ? [{ blockIndex: 0, variant: { outline: [], cores: [], shafts: [], units: [{ rooms: [] }] } }] : [])
+  effectivePlans: () => (state.generated ? [{ blockIndex: 0, variant: { outline: [], cores: [], shafts: [], units: [{ rooms: [] }], drawing: state.drawing } }] : [])
 }));
 import Host from './__test__/BasementSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
-import { basementLevels } from '../lib/workspace/basementPlan';
+import { basementLevels, basementPlan } from '../lib/workspace/basementPlan';
 
 const rect = (w: number, h: number) => [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
 async function generate(): Promise<PlotraObject[]> {
@@ -35,6 +35,12 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
     plan.buildingId = b.id;
     const out = process.env.UG_SVG_OUT;
     const levels = basementLevels(b, objs);
+    // Kernzeichnung des „generierten“ Grundrisses: je Kern die Kernfläche und ein Treppenlauf (Linie)
+    const cores = basementPlan(b, objs)!.levels[0]!.cores;
+    state.drawing = cores.flatMap((c) => [
+      { k: 'poly', s: 'core', p: c.map(([x, y]) => ({ x, y })) },
+      { k: 'line', s: 'core', p: [c[0], c[2]].map(([x, y]) => ({ x: x!, y: y! })) }
+    ]);
     for (const generated of [false, true]) {
       state.generated = generated;
       for (let lvl = 1; lvl <= Math.min(levels, 2); lvl++) {
@@ -43,9 +49,12 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         const svg = body.match(/<svg[^>]*role="img"[\s\S]*?<\/svg>/)?.[0] ?? '';
         expect(svg.length).toBeGreaterThan(0);
         expect(svg).not.toContain('NaN');
-        // Kerne schraffiert, Restflächen (tiefere UG) schraffiert statt farbig
-        expect(svg).toContain('url(#ug-core-hatch)');
-        if (lvl > 1) expect(svg).toContain('url(#ug-rest-hatch)');
+        // Kerne: vor dem Generieren schraffiert, danach der Treppenraum aus dem Grundriss; Restflächen und Zufahrt bleiben weiß
+        const ownHatched = (svg.match(/fill="url\(#ug-core-hatch\)" stroke="[^"]+" stroke-width="1.2"/g) ?? []).length;
+        if (generated) expect(ownHatched).toBe(0);
+        else expect(ownHatched).toBeGreaterThan(0);
+        expect(svg).not.toContain('ug-rest-hatch');
+        expect(svg).not.toContain('stroke-dasharray="4 3"');
         // Rampe: Keil mit der Spitze am hohen Ende (Kote der Einfahrt), Basis an der Mündung
         const wedge = svg.match(/<path d="([^"]+)"[^>]*><title>The ramp rises towards the tip of the wedge\.<\/title>/);
         expect(wedge).toBeTruthy();
@@ -67,6 +76,8 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         const walls = (svg.match(/stroke-linejoin="miter"/g) ?? []).length;
         // (Nebenräume liegen im 1. UG; tiefere UG haben nur Stellplätze und Restflächen)
         if (generated && lvl === 1) expect(walls).toBeGreaterThan(0);
+        // Kellerabteile ohne eigene Wand: Wände nur um Räume (je Raum Kontur + weiße Wand)
+        expect(walls % 2).toBe(0);
         if (!generated) expect(walls).toBe(0);
         if (lvl === 1) expect(body.includes('walls and individual cellar compartments follow')).toBe(!generated);
         if (out) {

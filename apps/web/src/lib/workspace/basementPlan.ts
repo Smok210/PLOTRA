@@ -13,12 +13,12 @@
 //   3D und Server (Nutzerentscheidung 20.11.2026: angleichen). Regeln und Rechtsgrundlage siehe basement.ts der Engine.
 //   BGF der UG zählt nicht zur Wohnfläche (WoFlV: Kellerräume außer Ansatz).
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { buildingBasement, centroidOf, footprintPolys, garagePropsOf, garageRooms, localOf, worldOf, type BasementRoom } from '@plotra/engine/basement';
-import { garageRest, type GarageLayout } from '@plotra/engine/garage';
+import { buildingBasement, centroidOf, footprintPolys, garageRooms, localOf, worldOf, type BasementRoom } from '@plotra/engine/basement';
 import type { BuildingObject, ParkingObject, PlotraObject } from '../types';
 import { pointInRing, ringArea, type P, type Ring } from './floorPlan';
 import { plannedGarageLevels } from './parkingLayout';
-import type { FpVariant } from './floorPlanDto';
+import type { FpDraw, FpVariant } from './floorPlanDto';
+import { CORE_STYLES, drawFromModel } from './planModelDraw';
 
 export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
@@ -34,13 +34,6 @@ export interface BasementGarage {
   /** Fahrgassen-Leitlinien (Innenring der Randreihe) */
   aisles: Ring[];
   ramp: Ring | null;
-  /**
-   * Zufahrt vor der Rampenmündung (Nutzer 02.12.2026: „Zufahrt der Rampe klar erkenntlich“): die von Stellplätzen freizuhaltende
-   * Fahrfläche in Verlängerung der Rampe (Belegungs- und Rangierzone der Engine, garage.ts rampZones), gebäudelokal
-   */
-  approach: Ring[];
-  /** Restflächen dieser Ebene (nur tiefere Ebenen, siehe BasementLevel.rest) */
-  rest: Ring[];
   levels: number;
   /** Stellplätze dieses Geschosses laut Engine (Layout bzw. Fläche/Stellplatz) */
   spotsPerLevel: number;
@@ -63,10 +56,10 @@ export interface BasementLevel {
   garages: BasementGarage[];
   rooms: BasementRoom[];
   /**
-   * Restflächen der tieferen Ebenen (weder Stellplatz noch Fahrfläche, Engine garageRest) – im 1. UG sind sie Räume der Engine
-   * (Lager, Installationsfläche); das Blatt zeichnet beide schraffiert (Nutzer 02.12.2026)
+   * Kern aus dem generierten Grundriss (Treppenraum, Podest, Aufzug, Schächte, Türen) wie in den Obergeschossen (Nutzer 02.12.2026:
+   * „Treppenräume generiert wie in den Obergeschossen“); leer ohne Detailgrundriss – dann zeigt das Blatt die Kerne schraffiert
    */
-  rest: Ring[];
+  coreDraw: CoreDraw[];
   /**
    * Räume der Nachbarhäuser in derselben Tiefgarage (nur 1. UG, nur Darstellung – Kennzahlen zählen `rooms`): sonst bliebe dort im
    * Plan des einen Hauses weiße Fläche, während das 2. UG an derselben Stelle Restfläche zeigt
@@ -79,12 +72,20 @@ export interface BasementLevel {
   spots: number;
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
+/** ein Zeichenelement des Kerns (Fläche oder Linie) mit seiner Art aus der Grundrisszeichnung (planModelDraw CORE_STYLES) */
+export interface CoreDraw {
+  kind: 'poly' | 'line';
+  style: string;
+  pts: Ring;
+}
 export interface BasementPlan {
   levels: BasementLevel[];
   units: number;
   cellars: { needed: number; placed: number; areaEach: number };
   bikes: { spaces: number; placed: number };
   technical: boolean;
+  /** Schleusen zwischen den Treppenräumen in der Tiefgarage und der Garage (Raumgraph der Engine) */
+  airlocks: { needed: number; placed: number };
   /** Dok. 81 Phase F: Hochhaus – Sicherheitsschleusen und Technikräume im 1. UG */
   highRise?: import('@plotra/engine/basement').HighRiseBasement;
 }
@@ -119,52 +120,6 @@ function basementOf(b: BuildingObject, objects: readonly PlotraObject[]) {
   const v = buildingBasement(b as never, objects as never);
   bbCache.set(b, { objects, meshes, v });
   return v;
-}
-
-/** Restflächen einer Ebene der Tiefgarage (Welt), gemerkt je Layout */
-const restCache = new WeakMap<GarageLayout, [number, number][][]>();
-function restOf(o: ParkingObject, layout: GarageLayout): [number, number][][] {
-  const c = restCache.get(layout);
-  if (c) return c;
-  const pr = o.properties;
-  const tw = worldOf(o as never);
-  const outline = (o.footprint.type === 'polygon' ? o.footprint.polygon : []).map(tw);
-  const cores = (pr.garage?.cores ?? []).map((k) => k.map(tw));
-  const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
-  let v: [number, number][][] = [];
-  try {
-    v = garageRest(outline, cores, ramp, garagePropsOf(pr as never), layout, 1).map((r) => r.ring.map((q) => [q.x, q.y] as [number, number]));
-  } catch {
-    v = [];
-  }
-  restCache.set(layout, v);
-  return v;
-}
-/** Zufahrt vor der Rampenmündung (Welt): Belegungszone hinter der Mündung und die Rangierzone davor */
-function approachOf(layout: GarageLayout | undefined): V[][] {
-  const z = layout?.rampZones;
-  if (!z || z.body.length !== 4) return [];
-  const [r0, r1, r2, r3] = z.body;
-  const b = { x: (r2.x + r3.x) / 2, y: (r2.y + r3.y) / 2 };
-  const a = { x: (r0.x + r1.x) / 2, y: (r0.y + r1.y) / 2 };
-  const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
-  const u = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
-  // Teil der Belegungszone hinter der Mündung (die Zone reicht eine Gassenbreite über beide Enden der Rampe)
-  const occ = z.occupied;
-  const beyond = (q: V) => (q.x - b.x) * u.x + (q.y - b.y) * u.y > -1e-6;
-  const head = occ.filter(beyond);
-  const out: V[][] = [];
-  if (head.length === 2) {
-    const n = { x: -u.y, y: u.x };
-    const w = Math.hypot(r1.x - r0.x, r1.y - r0.y) / 2;
-    const s = (k: number) => ({ x: b.x + n.x * k, y: b.y + n.y * k });
-    const far = head.map((q) => (q.x - b.x) * u.x + (q.y - b.y) * u.y);
-    const d = Math.max(...far);
-    out.push([s(-w), s(w), { x: s(w).x + u.x * d, y: s(w).y + u.y * d }, { x: s(-w).x + u.x * d, y: s(-w).y + u.y * d }]);
-  }
-  const m = z.maneuvering.find((q) => q.every(beyond));
-  if (m) out.push(m);
-  return out;
 }
 
 /** Umrisse der Tiefgaragen unter dem Gebäude (gebäudelokal) – für den gemeinsamen Blattrahmen (sheetFrame.ts) */
@@ -216,8 +171,6 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
       rest: (gl?.rest.spots ?? []).map(locRing),
       aisles: (gl?.rest.perimeterLines ?? []).map(locRing),
       ramp: p.garage?.ramp ? p.garage.ramp.map((q) => loc(worldOf(g.o)(q))) : null,
-      approach: approachOf(gl?.rest).map(locRing),
-      restDeep: gl ? restOf(g.o as unknown as ParkingObject, gl.rest).map((r) => locRing(r.map(([x, y]) => ({ x, y })))) : [],
       areaSpots: Math.max(0, Math.floor(area / Math.max(1, p.areaPerParkingSpot || 25))),
       areaOnly: !gl
     };
@@ -227,6 +180,16 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
   const stairs = detailed.flatMap((d) => d.variant.cores.map((c) => c.stair.map(toP)));
   const lifts = detailed.flatMap((d) => d.variant.cores.flatMap((c) => (c.lift ? [c.lift.map(toP)] : [])));
   const shafts = detailed.flatMap((d) => d.variant.shafts.map((s) => s.map(toP)));
+  // Kernzeichnung des Grundrisses (wie DetailedPlanLayer: aus dem Bauteilmodell, sonst die Zeichnung des Dienstes); ohne Beschriftung
+  const coreDraw: CoreDraw[] = detailed.flatMap(({ variant: v }) => {
+    let items: FpDraw[];
+    try {
+      items = drawFromModel(v)?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
+    } catch {
+      items = [];
+    }
+    return items.filter((x) => x.k !== 'text' && x.s !== 'label' && x.p.length >= 2).map((x) => ({ kind: x.k === 'poly' ? 'poly' : 'line', style: x.s, pts: x.p.map(toP) }) as CoreDraw);
+  });
 
   // ---- Nebenräume im 1. UG (Engine) ----
   const ug1Rings = multiRings(safeUnion([...footprintPolys(bb.outline), ...gs.map((g) => [closeRing(g.outline)] as Polygon)]));
@@ -253,8 +216,6 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
         displaced: lvl === 1 && l.gl ? Math.max(0, l.gl.displaced) : 0,
         aisles: l.aisles,
         ramp: l.ramp,
-        approach: l.ramp ? l.approach : [],
-        rest: lvl === 1 ? [] : l.restDeep,
         levels: l.g.levels,
         spotsPerLevel: l.areaOnly ? l.areaSpots : spots.length,
         areaOnly: l.areaOnly
@@ -266,12 +227,12 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
       above: bb.outline,
       cores: ownCores.filter(keep),
       stairs: stairs.filter(keep),
+      coreDraw: coreDraw.filter((c) => keep(c.pts)),
       lifts: lifts.filter(keep),
       shafts: shafts.filter(keep),
       otherCores: otherCores.filter(keep),
       garages,
       rooms: lvl === 1 ? rooms : [],
-      rest: garages.flatMap((g) => g.rest),
       otherRooms: lvl === 1 ? otherRooms : [],
       generated: detailed.length > 0,
       gfa: Math.round(outline.reduce((s, r) => s + ringArea(r), 0) * 10) / 10,
@@ -279,7 +240,7 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
       bounds: boundsOf([...outline, ...bb.outline])
     });
   }
-  return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical, ...(bb.zone.highRise ? { highRise: bb.zone.highRise } : {}) };
+  return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical, airlocks: bb.zone.airlocks ?? { needed: 0, placed: 0 }, ...(bb.zone.highRise ? { highRise: bb.zone.highRise } : {}) };
 }
 
 /**
@@ -297,7 +258,7 @@ export function basementOverview(
     .map((b) => ({ b, lv: basementPlan(b, objects, plansOf(b))?.levels.find((l) => l.level === level) ?? null }))
     .filter((x): x is { b: BuildingObject; lv: BasementLevel } => !!x.lv);
   if (!parts.length) return null;
-  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], lifts: [], shafts: [], otherCores: [], garages: [], rooms: [], rest: [], otherRooms: [], generated: parts.some((x) => x.lv.generated), gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], coreDraw: [], lifts: [], shafts: [], otherCores: [], garages: [], rooms: [], otherRooms: [], generated: parts.some((x) => x.lv.generated), gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
   const seen = new Set<string>();
   for (const { b, lv } of parts) {
     const w = worldOf(b as never);
@@ -306,15 +267,14 @@ export function basementOverview(
     out.above.push(...lv.above.map(W));
     out.cores.push(...lv.cores.map(W));
     out.stairs.push(...lv.stairs.map(W));
+    out.coreDraw.push(...lv.coreDraw.map((c) => ({ ...c, pts: W(c.pts) })));
     out.lifts.push(...lv.lifts.map(W));
     out.shafts.push(...lv.shafts.map(W));
     out.rooms.push(...lv.rooms.map((r) => ({ ...r, ring: W(r.ring) })));
     for (const g of lv.garages) {
       if (seen.has(g.id)) continue;
       seen.add(g.id);
-      const rest = g.rest.map(W);
-      out.garages.push({ ...g, outline: W(g.outline), spots: g.spots.map(W), aisles: g.aisles.map(W), ramp: g.ramp ? W(g.ramp) : null, approach: g.approach.map(W), rest });
-      out.rest.push(...rest);
+      out.garages.push({ ...g, outline: W(g.outline), spots: g.spots.map(W), aisles: g.aisles.map(W), ramp: g.ramp ? W(g.ramp) : null });
       out.spots += g.spots.length;
     }
     out.gfa = Math.max(out.gfa, lv.gfa);

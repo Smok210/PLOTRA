@@ -26,9 +26,9 @@
   "No room left for the bicycle room in the basement – plan it at ground level.": "No queda sitio en el sótano para el cuarto de bicicletas: prevéalo a nivel de calle.",
   "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Aparcamiento: {n} plaza(s) del 1.er sótano ceden su lugar a la zona de trasteros.",
   "Core": "Núcleo",
-  "Residual area": "Superficie residual",
   "Ramp access": "Acceso",
   "The ramp rises towards the tip of the wedge.": "La rampa sube hacia la punta de la cuña.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} núcleo(s) de escalera aún sin esclusa hacia el garaje: no hay espacio libre junto al núcleo.",
   "Each section of the garage chooses the angle with the most spots.": "Cada sección del garaje elige el ángulo con más plazas.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Los locales auxiliares se muestran como superficies simples; los muros y los trasteros individuales aparecen al generar las plantas."
 }

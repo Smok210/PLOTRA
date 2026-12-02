@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basementBase, buildingBasement, garageLevels, garagePropsOf, zoneObstacles } from '../src/basement.js';
+import { basementBase, buildingBasement, coresWithoutAirlock, garageLevels, garagePropsOf, zoneObstacles } from '../src/basement.js';
 import { aisleDir, fullAisleOf, garageLayout } from '../src/garage.js';
 import { computeStatistics, detailedMeshes } from '../src/statistics.js';
 import type { Building, Parking, PlotraObject } from '../src/types.js';
@@ -59,6 +59,29 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
         expect(overlapArea(front, o)).toBeLessThan(0.02);
       }
     }
+  });
+
+  it('Raumgraph (Nutzer 02.12.2026): jeder Treppenraum in der Tiefgarage erreicht sie nur über eine Schleuse', () => {
+    const bs = objs.filter((o): o is Building => o.type === 'building').map((b) => buildingBasement(b, objs)).filter((x) => x?.zone.graph);
+    expect(bs.length).toBeGreaterThan(0);
+    let cores = 0;
+    for (const bb of bs) {
+      const g = bb!.zone.graph!;
+      const coreIds = g.nodes.filter((n) => n.kind === 'core').map((n) => n.id);
+      cores += coreIds.length;
+      // keine Tür vom Treppenraum direkt in die Garage
+      expect(g.edges.some((e) => (coreIds.includes(e.a) && e.b === 'garage') || (coreIds.includes(e.b) && e.a === 'garage'))).toBe(false);
+      // jeder Treppenraum: Tür zur eigenen Schleuse, die Schleuse hat die Tür zur Garage
+      expect(coresWithoutAirlock(g)).toEqual([]);
+      expect(bb!.zone.airlocks).toEqual({ needed: coreIds.length, placed: coreIds.length });
+      // die Schleuse grenzt an ihren Treppenraum (höchstens 0,6 m bzw. auf dem Stellplatz am Kern)
+      for (const n of g.nodes.filter((x) => x.kind === 'airlock')) {
+        const r = bb!.zone.rooms[n.room!]!;
+        expect(r.core).toBeDefined();
+        expect(r.area).toBeGreaterThanOrEqual(4.9);
+      }
+    }
+    expect(cores).toBeGreaterThan(0);
   });
 
   it('Mehr-Ebenen-Garage: nur das 1. UG verdrängt, tiefere UG = volles Layout', () => {

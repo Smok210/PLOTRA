@@ -305,6 +305,27 @@ export interface BasementRoom {
   label: string;
   /** Kellerabteil: laufende Nummer */
   no?: number;
+  /** Schleuse: Index des Treppenraums (Kern des Gebäudes), den sie mit der Garage verbindet */
+  core?: number;
+}
+
+/**
+ * Raumgraph des 1. UG je Gebäude (Nutzer 02.12.2026: „zwischen allen Treppenräumen und Tiefgarage eine Schleuse, fest im
+ * Raumgraphen verankert“): Knoten Garage, Treppenräume und Räume, Kanten = Türen. Ein Treppenraum hat nie eine Tür zur Garage,
+ * nur zu seiner Schleuse; die Schleuse hat die zweite Tür zur Garage. Kellerabteile öffnen in ihren Kellerraum.
+ */
+export interface BasementGraph {
+  nodes: { id: string; kind: 'garage' | 'core' | BasementRoomKind; room?: number; core?: number }[];
+  edges: { a: string; b: string; kind: 'door' }[];
+}
+/** Treppenräume ohne Weg über eine Schleuse zur Garage (leer = jeder Treppenraum ist angeschlossen) */
+export function coresWithoutAirlock(g: BasementGraph): number[] {
+  const kind = new Map(g.nodes.map((n) => [n.id, n.kind]));
+  const nb = (id: string) => g.edges.flatMap((e) => (e.a === id ? [e.b] : e.b === id ? [e.a] : []));
+  return g.nodes
+    .filter((n) => n.kind === 'core')
+    .filter((n) => nb(n.id).includes('garage') || !nb(n.id).some((x) => kind.get(x) === 'airlock' && nb(x).includes('garage')))
+    .map((n) => n.core!);
 }
 
 export interface CellarZone {
@@ -314,6 +335,10 @@ export interface CellarZone {
   technical: boolean;
   /** Dok. 81 Phase F: Hochhaus – Schleusen und Technikräume im 1. UG */
   highRise?: HighRiseBasement;
+  /** Schleusen zwischen den Treppenräumen in der Tiefgarage und der Garage (Soll = Treppenräume in der Garage) */
+  airlocks?: { needed: number; placed: number };
+  /** Raumgraph des 1. UG (nur mit Tiefgarage) */
+  graph?: BasementGraph;
 }
 
 const ccw = (r: Ring): Ring => (ringArea(r) < 0 ? [...r].reverse() : r);
@@ -673,7 +698,7 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
     const inv = (q: V) => loc(q);
     const hr = highRiseOf(b);
     zone = mine
-      ? { rooms: mine.rooms.map((r) => ({ ...r, ring: ccw(r.ring.map((q) => inv(toV(q)))) })), cellars: mine.cellars, bikes: mine.bikes, technical: mine.technical, ...(mine.highRise ? { highRise: mine.highRise } : {}) }
+      ? { rooms: mine.rooms.map((r) => ({ ...r, ring: ccw(r.ring.map((q) => inv(toV(q)))) })), cellars: mine.cellars, bikes: mine.bikes, technical: mine.technical, ...(mine.highRise ? { highRise: mine.highRise } : {}), ...(mine.airlocks ? { airlocks: mine.airlocks } : {}), ...(mine.graph ? { graph: mine.graph } : {}) }
       : { rooms: [], cellars: { needed: cellarUnitsOf(b, base.units), placed: 0 }, bikes: { spaces: base.units * BIKES_PER_UNIT, placed: 0 }, technical: false, ...(hr ? { highRise: highRiseSummary(hr.route, [], base.cores.length) } : {}) };
   } else zone = cellarZone(base.outline, base.cores, base.units, [...base.cores, ...otherCores, ...rampBlock], undefined, cellarUnitsOf(b, base.units), highRiseOf(b));
   return { ...base, garages, otherCores, rampBlock, zone };
@@ -729,7 +754,7 @@ export interface GarageRooms {
   rooms: GarageRoom[];
   obstacles: V[][];
   displaced: number;
-  byBuilding: Map<string, { rooms: GarageRoom[]; cellars: { needed: number; placed: number }; bikes: { spaces: number; placed: number }; technical: boolean; highRise?: HighRiseBasement }>;
+  byBuilding: Map<string, { rooms: GarageRoom[]; cellars: { needed: number; placed: number }; bikes: { spaces: number; placed: number }; technical: boolean; highRise?: HighRiseBasement; airlocks?: { needed: number; placed: number }; graph?: BasementGraph }>;
 }
 
 const roomsMemo = new WeakMap<object, { key: string; value: GarageRooms }>();
@@ -864,7 +889,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
    * Sicherheitsschleuse (Dok. 81 Phase F): ein Rechteck AIRLOCK_W × AIRLOCK_M2/AIRLOCK_W in einer Ecke einer Restfläche, das an den
    * Kern grenzt (`toward` ≤ maxDist); geprüft werden die vier Ecken jeder nahen Restfläche in beiden Lagen
    */
-  const placeAirlock = (toward: (q: V[]) => number, house: string, maxDist: number): boolean => {
+  const placeAirlock = (toward: (q: V[]) => number, house: string, maxDist: number, core: number): boolean => {
     const w = AIRLOCK_W, d = AIRLOCK_M2 / AIRLOCK_W;
     let best: { pc: Piece; room: V[]; v: number } | null = null;
     for (const pc of pool.filter((x) => toward(x.ring) <= maxDist && areaOf(x.ring) >= AIRLOCK_M2 * 0.9)) {
@@ -883,7 +908,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     const left = clip('difference', best.pc.ring, best.room).filter((q) => areaOf(q) >= ROOM_MIN_M2).map((q) => ({ ring: q, access: best!.pc.access }));
     scraps.push(...clip('difference', best.pc.ring, best.room).filter((q) => areaOf(q) < ROOM_MIN_M2));
     pool = [...pool.filter((x) => x !== best!.pc), ...left];
-    emit('airlock', best.room, house);
+    emit('airlock', best.room, house, { core });
     return true;
   };
   const toCore = (q: V[]) => Math.min(...q.map((v) => near(v).d));
@@ -892,19 +917,25 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   let utility = place('utility', UTILITY_M2, toCore) ? 0 : Math.ceil(UTILITY_M2 / CELLAR_M2);
   let technical = place('technical', technicalM2(units), toCore) ? 0 : Math.ceil(technicalM2(units) / CELLAR_M2);
   place('waste', wasteM2(units), toRamp);
-  // Dok. 81 Phase F: Hochhaus – je Kern eine Sicherheitsschleuse zur Garage (Restfläche, die an den Kern grenzt), dann die
-  // Technikräume nächst den Kernen; was keinen Platz findet, bekommt Stellplätze (wie Hausanschluss und Technik, 4-m²-Felder)
-  const hhNeed: { kind: HighRiseRoomKind; house: string; cells: number; at?: P }[] = [];
+  // Schleusen (Nutzer 02.12.2026, für Hochhäuser schon Dok. 81 Phase F): jeder Treppenraum, der in der Tiefgarage steht, erreicht
+  // sie nur über eine Schleuse (Restfläche, die an den Kern grenzt); dann die Technikräume des Hochhauses nächst den Kernen; was
+  // keinen Platz findet, bekommt Stellplätze (wie Hausanschluss und Technik, 4-m²-Felder)
+  const hhNeed: { kind: HighRiseRoomKind; house: string; cells: number; at?: P; core?: number }[] = [];
+  /** Treppenräume je Gebäude, die in der Garage stehen (Index des Kerns im Gebäude) */
+  const inGarage = new Map<string, number[]>();
   // zuerst alle Schleusen (sie müssen an ihrem Kern liegen), dann die Technikräume
   for (const h of houses) {
-    if (!h.hr) continue;
-    for (const c of h.cores) {
-      // Umriss des Kerns in der Garage (nächster Garagenkern); Abstand einer Fläche = kürzester Abstand ihrer Ecken zum Kernumriss
-      const ring = cores.map((k) => ({ k, d: Math.hypot(mid(k).x - c[0], mid(k).y - c[1]) })).sort((x, y) => x.d - y.d)[0]?.k;
+    h.cores.forEach((c, ci) => {
+      // Umriss des Kerns in der Garage (Garagenkern an derselben Stelle); Abstand einer Fläche = kürzester Abstand ihrer Ecken zum Kernumriss
+      const nearest = cores.map((k) => ({ k, d: Math.hypot(mid(k).x - c[0], mid(k).y - c[1]) })).sort((x, y) => x.d - y.d)[0];
+      // nicht in der Garage (kein Garagenkern an dieser Stelle): keine Schleuse nötig – außer beim Hochhaus (Dok. 81, wie bisher)
+      if (!(nearest && nearest.d < 1.5) && !h.hr) return;
+      const ring = nearest?.k;
+      inGarage.set(h.id, [...(inGarage.get(h.id) ?? []), ci]);
       const toThis = (q: V[]) => (ring ? Math.min(...q.map((v) => Math.min(...ring.map((_, i) => segDist(v, ring[i]!, ring[(i + 1) % ring.length]!))))) : Math.min(...q.map((v) => Math.hypot(v.x - c[0], v.y - c[1]))));
       // ein Stellplatzfeld (Stellplatzbreite × 2,0 m) genügt als Schleuse
-      if (!placeAirlock(toThis, h.id, ring ? AIRLOCK_REACH : 3)) hhNeed.push({ kind: 'airlock', house: h.id, cells: 1, at: c });
-    }
+      if (!placeAirlock(toThis, h.id, ring ? AIRLOCK_REACH : 3, ci)) hhNeed.push({ kind: 'airlock', house: h.id, cells: 1, at: c, core: ci });
+    });
   }
   for (const h of houses) {
     if (!h.hr) continue;
@@ -979,7 +1010,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     const f0 = (dl - CELLAR_W) / dl;
     removed.add(best);
     a.cells = 0;
-    emit('airlock', [{ x: sp[0].x + back.x * f0, y: sp[0].y + back.y * f0 }, { x: sp[1].x + back.x * f0, y: sp[1].y + back.y * f0 }, sp[2], sp[3]], a.house);
+    emit('airlock', [{ x: sp[0].x + back.x * f0, y: sp[0].y + back.y * f0 }, { x: sp[1].x + back.x * f0, y: sp[1].y + back.y * f0 }, sp[2], sp[3]], a.house, { core: a.core });
   }
   if (need() > 0) {
     const order = rest.spots.map((sp, i) => ({ i, sp, n: near({ x: (sp[0].x + sp[2].x) / 2, y: (sp[0].y + sp[2].y) / 2 }) })).sort((x, y) => x.n.d - y.n.d);
@@ -1088,12 +1119,37 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   }
   for (const h of houses) {
     const e = byBuilding.get(h.id);
-    if (e && h.hr) e.highRise = highRiseSummary(h.hr.route, e.rooms, h.cores.length);
+    if (!e) continue;
+    if (h.hr) e.highRise = highRiseSummary(h.hr.route, e.rooms, h.cores.length);
+    const need = inGarage.get(h.id) ?? [];
+    e.graph = graphOf(e.rooms, need);
+    e.airlocks = { needed: need.length, placed: need.length - coresWithoutAirlock(e.graph).length };
   }
   const obstacles = rooms.map((r) => r.ring.map(toV));
   // Nebenräume können eine Schleife schließen: Plätze, die dann hinter einer zu langen Sackgasse liegen, entfallen auch
   const first: GarageLayout = obstacles.length ? trimDeadEnds(outline, cores, ramp, props, removed.size ? { ...rest, spots: rest.spots.filter((_, i) => !removed.has(i)) } : rest, obstacles) : rest;
   return done({ rest, first, rooms, obstacles, displaced: rest.spots.length - first.spots.length, byBuilding });
+}
+
+/** Raumgraph aus den Räumen eines Gebäudes und seinen Treppenräumen in der Garage (BasementGraph) */
+function graphOf(rooms: readonly BasementRoom[], cores: readonly number[]): BasementGraph {
+  const nodes: BasementGraph['nodes'] = [{ id: 'garage', kind: 'garage' }, ...cores.map((ci) => ({ id: `core:${ci}`, kind: 'core' as const, core: ci }))];
+  const edges: BasementGraph['edges'] = [];
+  const encl = rooms.map((r, i) => ({ r, i })).filter((x) => x.r.kind === 'cellarRoom');
+  rooms.forEach((r, i) => {
+    const id = `room:${i}`;
+    nodes.push({ id, kind: r.kind, room: i });
+    if (r.kind === 'airlock') {
+      // Schleuse: eine Tür zu ihrem Treppenraum, eine zur Garage
+      if (r.core !== undefined && cores.includes(r.core)) edges.push({ a: `core:${r.core}`, b: id, kind: 'door' });
+      edges.push({ a: id, b: 'garage', kind: 'door' });
+    } else if (r.kind === 'cellar') {
+      const c = centroidOf(r.ring);
+      const e = encl.find((x) => pointInRing(c, x.r.ring));
+      edges.push({ a: id, b: e ? `room:${e.i}` : 'garage', kind: 'door' });
+    } else if (r.kind !== 'installation') edges.push({ a: id, b: 'garage', kind: 'door' });
+  });
+  return { nodes, edges };
 }
 
 function segDist(p: V, a: V, b: V): number {

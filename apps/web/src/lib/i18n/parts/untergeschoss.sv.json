@@ -26,9 +26,9 @@
   "No room left for the bicycle room in the basement – plan it at ground level.": "Det finns ingen plats kvar för cykelrummet i källaren – planera det i markplan.",
   "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Parkering: {n} plats(er) i 1:a källarplanet får ge plats åt källarzonen.",
   "Core": "Kärna",
-  "Residual area": "Restyta",
   "Ramp access": "Infart",
   "The ramp rises towards the tip of the wedge.": "Rampen stiger mot kilens spets.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} trapphus saknar ännu sluss till garaget – ingen yta är ledig intill kärnan.",
   "Each section of the garage chooses the angle with the most spots.": "Varje del av garaget väljer vinkeln med flest platser.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Biutrymmen visas som enkla ytor; väggar och enskilda källarförråd visas när planlösningarna har genererats."
 }

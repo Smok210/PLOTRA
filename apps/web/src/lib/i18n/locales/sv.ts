@@ -5068,9 +5068,9 @@ const dict: Record<string, string> = {
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Byggnaderna skulle omsluta en gård som inte kan bildas av deras konturer; de förblir åtskilda.",
   "These buildings meet at too sharp an angle to be joined; they stay separate.": "Byggnaderna möts i för spetsig vinkel för att förenas; de förblir åtskilda.",
   "Core": "Kärna",
-  "Residual area": "Restyta",
   "Ramp access": "Infart",
   "The ramp rises towards the tip of the wedge.": "Rampen stiger mot kilens spets.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} trapphus saknar ännu sluss till garaget – ingen yta är ledig intill kärnan.",
   "Each section of the garage chooses the angle with the most spots.": "Varje del av garaget väljer vinkeln med flest platser.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Biutrymmen visas som enkla ytor; väggar och enskilda källarförråd visas när planlösningarna har genererats.",
 };

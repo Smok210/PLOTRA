@@ -5068,9 +5068,9 @@ const dict: Record<string, string> = {
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Deze gebouwen zouden een binnenplaats insluiten die uit hun omtrekken niet te vormen is; ze blijven gescheiden.",
   "These buildings meet at too sharp an angle to be joined; they stay separate.": "Deze gebouwen raken elkaar onder een te scherpe hoek; ze blijven gescheiden.",
   "Core": "Kern",
-  "Residual area": "Restoppervlak",
   "Ramp access": "Toegang",
   "The ramp rises towards the tip of the wedge.": "De helling stijgt naar de punt van de wig.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} trappenhuis/-huizen nog zonder sluis naar de garage – naast de kern is geen ruimte vrij.",
   "Each section of the garage chooses the angle with the most spots.": "Elk deel van de garage kiest de hoek met de meeste parkeerplaatsen.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Bijruimten worden als eenvoudige vlakken weergegeven; wanden en afzonderlijke bergingen volgen zodra de plattegronden zijn gegenereerd.",
 };

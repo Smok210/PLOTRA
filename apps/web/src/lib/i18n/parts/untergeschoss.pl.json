@@ -26,9 +26,9 @@
   "No room left for the bicycle room in the basement – plan it at ground level.": "W piwnicy brak miejsca na rowerownię – przewidzieć ją na poziomie terenu.",
   "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Miejsca postojowe: {n} miejsce/miejsca na 1. kondygnacji podziemnej ustępują strefie komórek lokatorskich.",
   "Core": "Trzon",
-  "Residual area": "Powierzchnia resztkowa",
   "Ramp access": "Wjazd",
   "The ramp rises towards the tip of the wedge.": "Rampa wznosi się w stronę wierzchołka klina.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} klatka/klatki schodowe nadal bez śluzy do garażu – obok trzonu nie ma wolnej powierzchni.",
   "Each section of the garage chooses the angle with the most spots.": "Każda część garażu wybiera kąt z największą liczbą miejsc.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Pomieszczenia pomocnicze są pokazane jako proste powierzchnie; ściany i poszczególne komórki lokatorskie pojawią się po wygenerowaniu rzutów."
 }

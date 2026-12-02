@@ -5068,9 +5068,9 @@ const dict: Record<string, string> = {
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Questi edifici racchiuderebbero una corte non ricavabile dai loro contorni; restano separati.",
   "These buildings meet at too sharp an angle to be joined; they stay separate.": "Questi edifici si incontrano con un angolo troppo acuto per essere uniti; restano separati.",
   "Core": "Nucleo",
-  "Residual area": "Superficie residua",
   "Ramp access": "Accesso",
   "The ramp rises towards the tip of the wedge.": "La rampa sale verso la punta del cuneo.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} vano/i scala ancora senza filtro verso l’autorimessa: accanto al nucleo non c’è spazio libero.",
   "Each section of the garage chooses the angle with the most spots.": "Ogni settore dell’autorimessa sceglie l’angolo con più posti auto.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "I locali accessori sono rappresentati come semplici superfici; muri e singole cantine seguono dopo la generazione delle piante.",
 };

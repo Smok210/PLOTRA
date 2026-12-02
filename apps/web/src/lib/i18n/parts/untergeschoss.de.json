@@ -26,9 +26,9 @@
   "No room left for the bicycle room in the basement – plan it at ground level.": "Für den Fahrradraum bleibt im UG kein Platz – ebenerdig vorsehen.",
   "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Stellplätze: {n} Stellplatz/Stellplätze im 1. UG weichen der Kellerzone.",
   "Core": "Kern",
-  "Residual area": "Restfläche",
   "Ramp access": "Zufahrt",
   "The ramp rises towards the tip of the wedge.": "Die Rampe steigt zur Spitze des Keils an.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} Treppenraum/-räume noch ohne Schleuse zur Garage – neben dem Kern ist keine Fläche frei.",
   "Each section of the garage chooses the angle with the most spots.": "Jeder Abschnitt der Tiefgarage wählt den Winkel mit den meisten Stellplätzen.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Nebenräume sind als einfache Flächen dargestellt; Wände und einzelne Kellerabteile folgen, sobald die Grundrisse generiert sind."
 }
