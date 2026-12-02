@@ -3,6 +3,7 @@
   // Eine Zeile im Kartenebenen-Panel: Schalter, Name, Gebiet · Quelle, Zustand (lädt / Fehler / Dienst ungeprüft).
   // Ist die Karte an, klappt darunter die Deckkraft samt Neu-laden/Entfernen auf. Keine Vorschaubilder.
   import Icon from '../../../components/ui/Icon.svelte';
+  import ReglerSpur from '../../../components/ui/ReglerSpur.svelte';
   import Toggle from '../../../components/ui/Toggle.svelte';
   import Spinner from '../../../components/ui/Spinner.svelte';
   import IconButton from '../../../components/ui/IconButton.svelte';
@@ -45,8 +46,8 @@
 <li class="lrow" class:on>
   <div class="main">
     <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
-      <span class="name" use:expandable>{name}</span>
-      {#if meta}<span class="meta" use:expandable>{meta}</span>{/if}
+      <span class="name" title={name} use:expandable>{name}</span>
+      {#if meta}<span class="meta" title={meta} use:expandable>{meta}</span>{/if}
     </div>
     {#if busy}
       <span class="state" aria-label={t('Loading…')}><Spinner size={13} /></span>
@@ -64,17 +65,15 @@
   {#if on && (onOpacityInput || onRemove)}
     <div class="more">
       {#if onOpacityInput}
-        <input
-          type="range"
-          class="opacity"
-          min="0"
-          max="1"
-          step="0.05"
-          value={opacity}
-          style:--pct="{pct}%"
-          aria-label={t('Opacity')}
-          oninput={(e) => onOpacityInput?.(Number((e.currentTarget as HTMLInputElement).value))}
-          onchange={(e) => onOpacityCommit?.(Number((e.currentTarget as HTMLInputElement).value))}
+        <ReglerSpur
+          value={[opacity]}
+          min={0}
+          max={1}
+          step={0.05}
+          labels={[t('Opacity')]}
+          valueText={(v) => `${Math.round(v * 100)} %`}
+          oninput={([v]) => onOpacityInput?.(v)}
+          onchange={([v]) => onOpacityCommit?.(v)}
         />
         <span class="pct hk-num">{pct} %</span>
       {/if}
@@ -115,7 +114,7 @@
   /* Ebenenzeile wie `.s-fp-ebenen` (Website-Sprache 18.11.2026): 8/6 px, Radius 6, Hover Salbei hell, Name 12,5/500,
      Nebenzeile 11 px gedämpft, Kippschalter rechts; Deckkraft-Regler als Ringgriff mit violetter Füllung (harter Stopp). */
   .lg {
-    padding: 0 6px 2px;
+    padding: 0 8px 2px;
   }
   .lg-head {
     display: inline-flex;
@@ -126,29 +125,31 @@
     color: var(--tinte-2);
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .lg-head:hover {
     color: var(--tinte);
   }
+}
   .lg-head:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .lg-head .chev {
     display: flex;
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .lg-head .chev.open {
     transform: rotate(90deg);
   }
   .lg-body {
-    padding: 4px 0 6px;
+    padding: 4px 0 8px;
     max-height: 320px;
     overflow: auto;
   }
   .lg-state {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -156,18 +157,20 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    padding: 8px 6px;
+    padding: 8px 8px;
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .lrow:hover {
     background: var(--salbei-2);
   }
+}
   .main {
     display: flex;
     align-items: center;
-    gap: 10px;
-    min-height: 28px;
+    gap: 8px;
+    min-height: var(--h-bedien);
   }
   .text {
     display: flex;
@@ -178,17 +181,17 @@
   }
   .name {
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .on .name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .meta {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     white-space: nowrap;
     overflow: hidden;
@@ -207,45 +210,11 @@
   .more {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 6px 0 2px;
   }
-  .opacity {
-    appearance: none;
+  .more > :global(.regler) {
     flex: 1;
-    height: 16px;
-    background: transparent;
-    cursor: pointer;
-  }
-  /* harter Stopp = Füllung der Schiene, kein Verlauf */
-  .opacity::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .opacity::-moz-range-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .opacity::-webkit-slider-thumb {
-    appearance: none;
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    margin-top: -5px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
-    transition: box-shadow 160ms var(--kurve);
-  }
-  .opacity::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
   }
   .pct {
     min-width: 44px;

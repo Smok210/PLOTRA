@@ -90,7 +90,7 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 10px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -104,11 +104,11 @@
   }
   .kicker {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .figs {
@@ -118,7 +118,7 @@
   }
   .figs th {
     text-align: left;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
     padding: 2px 0;
   }
@@ -135,7 +135,7 @@
   }
   .figs tr.changed td.a {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .figs td.a {
     color: var(--tinte);
@@ -143,12 +143,12 @@
   .sb {
     margin: 0;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-danger);
   }
   .sb.ok {
     color: var(--tinte-2);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .restored {
     margin: 0;
@@ -158,12 +158,12 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .ask {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     margin-right: auto;
   }

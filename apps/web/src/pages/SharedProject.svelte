@@ -98,31 +98,31 @@
 <style>
   /* Marke „Nur ansehen“ in der Fassung auf Grün */
   .view-only {
-    padding: 2px 7px;
+    padding: 2px 6px;
     border: 1px solid var(--g-linie-stark);
     border-radius: var(--r-marke);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--g-text);
     white-space: nowrap;
   }
   .center h1 {
     margin-top: 16px;
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     text-wrap: balance;
   }
   .center .muted {
-    font-size: 15px;
-    line-height: 1.55;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   .variante {
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--g-text);
     white-space: nowrap;
   }
@@ -155,8 +155,8 @@
     height: 44px;
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 0 12px 0 14px;
+    gap: 12px;
+    padding: 0 12px 0 12px;
     background: var(--g-800);
     color: var(--g-text);
     border-bottom: 1px solid var(--g-linie);
@@ -168,7 +168,7 @@
     width: auto;
   }
   .name {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--g-text-2);
     white-space: nowrap;
     overflow: hidden;

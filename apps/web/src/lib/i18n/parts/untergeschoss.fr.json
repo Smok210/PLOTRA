@@ -24,7 +24,7 @@
   "{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.": "{n} caves ne trouvent pas de place près des noyaux – prévoir du rangement dans les logements ou un autre sous-sol.",
   "State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.": "Le droit de la construction du Land exige un local de rangement suffisamment grand par logement (dans ou hors du logement, sans surface fixée). Règle maison : 5,0 m² de rangement par logement, dont au moins 1,0 m² dans le logement – le reste en cave.",
   "No room left for the bicycle room in the basement – plan it at ground level.": "Plus de place au sous-sol pour le local vélos – le prévoir au rez-de-chaussée.",
-  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Stationnement : {n} place(s) du 1er sous-sol cèdent la place à la zone des caves.",
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Stationnement : {n} {n:place du 1er sous-sol cède|places du 1er sous-sol cèdent} la place à la zone des caves.",
   "Core": "Noyau",
   "Ramp access": "Accès",
   "The ramp rises towards the tip of the wedge.": "La rampe monte vers la pointe du coin.",

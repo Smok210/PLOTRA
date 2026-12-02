@@ -207,7 +207,13 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
       const comparable = suitabilityComparable(s, c);
       const why = !comparable ? (s.customWeights ? t('Adjusted weights: not comparable with other projects') : t('Different profile: not comparable with the other projects')) : undefined;
       const provisional = s.status === 'running' || !!f?.suitabilityPending;
-      if (s.score === null) return { text: t('blocked'), sub: profileName(s.profile), muted: true, title: why ?? t('No overall score until the exclusion reasons and open checks are cleared') };
+      // 02.12.2026: „gesperrt“ nur bei festgestelltem Ausschluss (Prüfliste „Problem“); ungeprüfte Ausschlussgründe und
+      // fehlende Prüfungen sind offen, nicht verboten
+      if (s.score === null && s.blocks.checklist > 0) return { text: t('blocked'), sub: profileName(s.profile), muted: true, title: why ?? t('No overall score until the exclusion reasons and open checks are cleared') };
+      if (s.score === null) {
+        const n = s.blocks.exclusion + s.blocks.missing;
+        return { text: n ? t('open · {n} check(s)', { n }) : t('provisional'), sub: profileName(s.profile), muted: true, title: why ?? t('No overall score until the exclusion reasons and open checks are cleared') };
+      }
       return { text: formatNumber(s.score, 0), sub: profileName(s.profile), muted: !comparable || provisional, title: why ?? (provisional ? t('Provisional: some data is still being calculated') : undefined) };
     },
   },
@@ -256,11 +262,12 @@ export const OVERVIEW_COLUMNS: Record<OverviewColumnId, OverviewColumn> = {
       };
     },
   },
+  // 02.12.2026: Kopf sagt, was drinsteht (vorher „Status“ über Variantenzahl und Änderungsdatum)
   status: {
     id: 'status',
-    label: () => t('Status'),
+    label: () => t('Scenarios · changed'),
     value: (f) => (f?.lastChanged ? new Date(f.lastChanged).getTime() : null),
-    cell: (f) => ({ text: t('Scenarios: {n}', { n: f?.scenarioCount ?? 0 }), sub: f?.lastChanged ? formatDate(f.lastChanged) : undefined }),
+    cell: (f) => ({ text: formatNumber(f?.scenarioCount ?? 0, 0), sub: f?.lastChanged ? formatDate(f.lastChanged) : undefined }),
   },
 
   /* ---- Entwurf ---- */

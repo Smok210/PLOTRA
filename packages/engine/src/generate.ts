@@ -16,10 +16,13 @@ import { protectedRadius, solitaireCompositions, type SolitaireTree } from './so
 import { buildingTotals } from './statistics.js';
 import { DEFAULT_INPUTS, DEFAULT_UNIT_DISTRIBUTION } from './defaults.js';
 import { keilCoreDepth } from './knot.js';
+/** Geschosszahl, für die die Segmentierung den Keil auslegt (Kern mit Krankentragen-Aufzug; höchstens Hochhausgrenze) */
+const KNOT_SEG_FLOORS = 8;
 import { plasticityOf, reliefFromRuns, type Plasticity } from './relief.js';
 import polygonClipping from 'polygon-clipping';
 import { adjustFloorFunctions, assembleBuilding, segBlocksToSpecs, type AssembledBuilding, type BlockSpec } from './building.js';
 import { PLAN, resolveGlobalInputs, resolveInputs } from './defaults.js';
+import { groundFloorHeightFor } from './groundFloorHeight.js';
 import {
   add,
   bbox,
@@ -31,6 +34,7 @@ import {
   clipPolygon,
   dist,
   distToPolygonBoundary,
+  distPointSegment,
   dominantAngle,
   ensureCCW,
   insetPolygon,
@@ -1089,6 +1093,36 @@ function traceOf(sink: NonNullable<typeof traceSink>, chosen: ScoredLayout, fram
  * Zone planen. Bei der Bauform L-Winkel zusätzlich der frei stehende Winkelbau (solitaireZone 'wings'): er gilt, wenn die Winkel an
  * den Zonenkanten keine Bebauung ergeben, mehr Abstandsflächen-Verstöße haben oder das Ziel deutlich schlechter treffen.
  */
+/** Abstand bis zu dem ein Abschnitt als „an der Straße“ gilt: halbe Gebäudetiefe + Vorzone (Baulinie, Vorgarten) */
+const STREET_FRONT_REACH = 12;
+
+/**
+ * Erdgeschossnutzung eines Abschnitts (GenerateOnParcelInputs.groundFloorUse): 'street' gibt Gewerbe nur, wenn die Mittellinie
+ * höchstens halbe Tiefe + 12 m von einer Straßenkante entfernt ist; ohne Straßenkanten Gewerbe wie bisher.
+ */
+export function groundFloorFunctionFor(
+  use: GenerateOnParcelInputs['groundFloorUse'],
+  centerline: readonly V[],
+  width: number,
+  streets: readonly { a: V; b: V; half: number }[] | undefined,
+): 'commercial' | 'apartments' {
+  if (use === 'commercial') return 'commercial';
+  if (use === 'apartments') return 'apartments';
+  if (!streets?.length) return 'commercial';
+  const reach = width / 2 + STREET_FRONT_REACH;
+  const pts: V[] = [];
+  for (let i = 0; i < centerline.length; i++) {
+    pts.push(centerline[i]!);
+    if (i + 1 < centerline.length) {
+      const a = centerline[i]!;
+      const b = centerline[i + 1]!;
+      const n = Math.max(1, Math.ceil(dist(a, b) / 2));
+      for (let k = 1; k < n; k++) pts.push(add(a, mul(sub(b, a), k / n)));
+    }
+  }
+  return pts.some((p) => streets.some((s) => s.half > 0 && distPointSegment(p, s.a, s.b) <= reach)) ? 'commercial' : 'apartments';
+}
+
 function generateZone(
   polyLocal: V[],
   inputs: GenerateOnParcelInputs,
@@ -1184,7 +1218,8 @@ function generateZoneCore(
   const areaObstacles = rules.enabled && existing.length ? setbackAreas(existing, rules).map((a) => a.polygon).filter(touches) : [];
   // Bestandsbäume (DIN 18920) als Hindernisse: Schutzkreis als 12-Eck
   const treeObstacles = trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) })));
-  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles, ...treeObstacles.filter((q) => insideOverlap(zone, q) > 0.5)];
+  const reserved = inputs.reservedAreas ?? [];
+  const obstacles: V[][] = [...existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0.5), ...areaObstacles, ...treeObstacles.filter((q) => insideOverlap(zone, q) > 0.5), ...reserved];
   // the neighbours' areas are cut out of the zone: their edge then acts like a plot boundary, the usual inset by the own
   // setback depth keeps the areas apart, and the building shapes adapt to the remaining land (instead of dropping every
   // building that touches an area)
@@ -1472,7 +1507,8 @@ function generateZoneCore(
         points: b.points.map(toWorld),
         width: b.width,
         blocks: segBlocksToSpecs(b.blocks, best.floors[i], toWorld, b.shape !== 'point').map((bs, k) => {
-          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors };
+          const eg = groundFloorFunctionFor(inputs.groundFloorUse, b.blocks[k]?.centerline ?? [], b.width, inputs.accessStreets);
+          const withFloors = { ...bs, numberOfFloors: blockFloors[i][k] ?? bs.numberOfFloors, floorFunctionIds: [eg] };
           return inputs.roof && inputs.roof.type !== 'flat' ? { ...withFloors, roof: inputs.roof } : withFloors;
         }),
         firstFloorHeight: inputs.firstFloorHeight,
@@ -1652,6 +1688,7 @@ function generateZoneCore(
     partQuads: best.buildings.flatMap((b) => b.parts.map((p) => p.quad)),
     unitAreas: assembled.flatMap((a) => a.plans.flatMap((p) => p.units.map((u) => u.area))),
     keepFree: treeObstacles,
+    standing: existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(zone, q) > 0),
   });
   // trees
   const footprint = best.buildings.reduce((s, b) => s + b.perFloor, 0);
@@ -1846,9 +1883,13 @@ function planZoneParking(c: {
   unitAreas: number[];
   /** Schutzbereiche von Bestandsbäumen (Zonenkoordinaten): keine Stellplätze, keine Tiefgarage darin */
   keepFree?: V[][];
+  /** stehen bleibende Bestandsgebäude (Zonenkoordinaten): oberirdische Stellplätze halten Abstand wie zu geplanten Gebäuden */
+  standing?: V[][];
 }): V[][] {
   const { zone: zone0, zoneArea, frame, toWorld, inputs, global, rules, rng, objects, messages } = c;
   const keepFree = c.keepFree ?? [];
+  // gezeichnete Parkplätze: keine weiteren Stellplätze darauf, keine Bäume (die Tiefgarage darf darunter liegen)
+  const reserved = inputs.reservedAreas ?? [];
   // Tiefgarage: Schutzbereiche am Rand werden aus der Garagenfläche geschnitten; liegt einer innen (ein Loch), bleibt die Fläche und es
   // gibt einen Hinweis (die Garage kennt nur Umrisse ohne Löcher)
   let zone = zone0;
@@ -1900,7 +1941,7 @@ function planZoneParking(c: {
       firstObj = false;
     };
     if (wantSurface) {
-      const sp = planSurfaceParking(zone0, c.partQuads, required, lp, 3, keepFree);
+      const sp = planSurfaceParking(zone0, c.partQuads, required, lp, 3, [...keepFree, ...reserved], c.standing ?? []);
       for (const poly of sp.polygons)
         push(poly, { type: 'ground-parking', name: 'Surface parking', areaPerParkingSpot: global.parkingConfig.parkingSizeGround, ...lp });
       provided += sp.spots;
@@ -1927,7 +1968,7 @@ function planZoneParking(c: {
       };
       if (garageJobSink) garageJobSink.push(job);
       else finishGarage(job, c.buildings, rng, objects, messages);
-      return blocked;
+      return [...blocked, ...reserved];
     }
     if (wantGarage && rootsInside > 0) messages.push({ message: `Parking: the underground garage may reach under the root zone of ${rootsInside} protected tree(s); please check.` });
     messages.push({ message: `Parking: ${provided} of ${required} required spots provided.` });
@@ -1958,7 +1999,7 @@ function planZoneParking(c: {
     }
   }
 
-  return blocked;
+  return [...blocked, ...reserved];
 }
 
 /**
@@ -2149,13 +2190,16 @@ function solitaireZone(c: {
     const ptsW = (fp.type === 'polygon' ? fp.polygon : fp.points).map(toWorld);
     const center = roundPt(centroid(fp.type === 'polygon' ? ptsW : ptsW), 3);
     const rel = ptsW.map((p) => roundPt(sub(p, center), 3));
+    // Solitär: Erdgeschoss wie die übrigen Bauformen (Vorgabe nur an der Straße); bisher immer Wohnen
+    const egPts = fp.type === 'polygon' ? [...fp.polygon, fp.polygon[0]!] : fp.points;
+    const eg = groundFloorFunctionFor(inputs.groundFloorUse, egPts, fp.type === 'polygon' ? 0 : fp.width, inputs.accessStreets);
     const basic: Building = {
       id,
       type: 'building',
       footprint: fp.type === 'polygon' ? { type: 'polygon', polygon: rel } : { type: 'polyline', points: rel, width: fp.width, alignment: 'center' },
       detailing: {
         type: 'basic',
-        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: 'apartments' })),
+        floors: Array.from({ length: floors }, (_, i) => ({ height: i === 0 ? inputs.firstFloorHeight : inputs.floorHeight, functionId: i === 0 ? eg : 'apartments' })),
         niaToGfaRatio: 0.8,
         ...(inputs.roof && inputs.roof.type !== 'flat' ? { roof: inputs.roof } : {}),
       },
@@ -2262,6 +2306,7 @@ function solitaireZone(c: {
     partQuads: best.comp.bars,
     unitAreas,
     keepFree: c.trees.map((t) => Array.from({ length: 12 }, (_, k) => ({ x: t.x + t.r * Math.cos((k * Math.PI) / 6), y: t.y + t.r * Math.sin((k * Math.PI) / 6) }))),
+    standing: c.existing.flatMap((e) => e.parts.map((p) => p.quad)).filter((q) => insideOverlap(c.zone, q) > 0),
   });
   // Bäume auf der freien Fläche wie bei den übrigen Bauformen
   const parts = best.comp.bars.map((quad) => ({ quad, dir: { x: 1, y: 0 } }));
@@ -2334,6 +2379,8 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
     return { plotraObjects: [], messages: [{ message: TOO_SMALL_MESSAGE }], success: false };
   }
   const inputs = resolveInputs(req.inputs);
+  // Wohnen im EG (Nutzer 01.12.2026): Erdgeschoss so hoch wie die Obergeschosse, nicht die Gewerbehöhe
+  inputs.firstFloorHeight = groundFloorHeightFor(inputs.groundFloorUse, inputs.firstFloorHeight, inputs.floorHeight);
   if (inputs.stayBelowHighRise) {
     // every section below the high-rise limit: cap the storeys (and the height) accordingly
     const nMax = maxStoreysBelowHighRise(inputs.firstFloorHeight, inputs.floorHeight);
@@ -2370,6 +2417,11 @@ function generateOnParcelInner(req: GenerateOnParcelRequest): ComputeResult {
   const toLocal = (p: V): V => rotate(sub(p, frame.position), -frame.rotation);
   const localContext = (req.contextBuildings ?? []).map((c) => ({ id: c.id, polygon: c.polygon.map(toLocal), height: c.height }));
   const existing = contextSolids(localContext, [poly]);
+  // gezeichnete Parkplätze (Nutzer 01.12.2026): bleiben stehen und werden wie Hindernisse freigehalten
+  inputs.reservedAreas = (req.plotraObjects ?? [])
+    .filter((o): o is Parking => o.type === 'parking' && (o as Parking).properties?.drawn === true && o.properties?.isVisible !== false && (o as Parking).footprint?.type === 'polygon')
+    .map((o) => (o.footprint as { polygon: V[] }).polygon.map((p) => toLocal(add(o.transformation.position, rotate(p, o.transformation.rotation ?? 0)))))
+    .filter((q) => q.length >= 3 && insideOverlap(poly, q) > 0);
   // wider radius for building lines and heights along the streets
   const alignSolids = contextSolids(localContext, [poly], 100);
   const alignPolys = alignSolids.map((e) => e.parts[0].quad);
@@ -2531,7 +2583,10 @@ function resegment(
   const lg = Array.from({ length: Math.max(0, sides) }, (_, k) => laubengangFor(wOf(k), lgSides?.[k] ?? laubengang));
   // Nordrichtung im Gebäuderahmen (Galerieseite des Laubengangs je Arm, Regel LG-7)
   // Knotenmodul (Dok. 70): Kerntiefe des Eckkerns im Keil nach Geschosszahl (Krankentragen-Aufzug), Standard-Geschosshöhen
-  const knotCoreD = keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3);
+  // Länge des Keils für den tieferen Kern (Krankentragen-Aufzug) auslegen: die Geschosszahl ändert sich nach der Segmentierung noch
+  // (Höhenstaffelung); building.ts rechnet die Kerntiefe dann mit der endgültigen Zahl – reichte die Verlängerung s dafür nicht, blieb der
+  // Keil ohne Teilung und ohne Grundriss (Eck-Matrix 02.12.2026: 102°-Ecken der Parallelogramme 70×70 und 90×60, 6 Geschosse)
+  const knotCoreD = Math.max(keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3), keilCoreDepth(KNOT_SEG_FLOORS, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3));
   let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen

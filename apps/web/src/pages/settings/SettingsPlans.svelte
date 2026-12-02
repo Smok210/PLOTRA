@@ -42,8 +42,8 @@
     color: var(--tinte-2);
   }
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 8px;
@@ -59,13 +59,13 @@
     flex-wrap: wrap;
   }
   .hero {
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
   }
   .wert {
     color: var(--tinte);
   }
   .tier {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .mt {

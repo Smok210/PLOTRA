@@ -40,7 +40,7 @@
   }
   .live-dims text {
     fill: var(--ui-select);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     paint-order: stroke;
     stroke: var(--white);
     stroke-width: 3px;

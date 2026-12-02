@@ -1,33 +1,20 @@
 import { Ic } from './Ic';
-import { PRODUKT, SCHRITTE } from '@/inhalt/seiten';
+import { produkt } from '@/inhalt/seiten';
+import type { Sprache } from '@/inhalt/sprache';
 
-/** Leiste mit den vier Schritten im Kopf der Produktseiten. */
-export function Schrittleiste({ aktiv }: { aktiv: string }) {
+/**
+ * Schlanker Link am Ende einer Unterseite auf die nächste Seite. Die Schritte selbst stehen nur im Kopf der Website.
+ * Nach Export geht es zu den Preisen. `ziel` überschreibt das Ziel (Lösungsseiten).
+ */
+export function Weiter({ hier, ziel, lang = 'de' }: { hier?: string; ziel?: { name: string; href: string }; lang?: Sprache }) {
+  const liste = produkt(lang), en = lang === 'en';
+  const i = liste.findIndex((p) => p.zeichen === hier);
+  const naechster = ziel ?? liste[i + 1] ?? (en ? { name: 'Pricing', href: '/en/pricing/' } : { name: 'Preise', href: '/preise/' });
   return (
-    <ol className="schrittleiste" aria-label="Schritte im Produkt">
-      {SCHRITTE.map((s) => (
-        <li key={s.href}>
-          <a href={s.href} aria-current={s.zeichen === aktiv ? 'page' : undefined}><Ic n={s.zeichen!} /><span>{s.name}</span></a>
-        </li>
-      ))}
-    </ol>
-  );
-}
-
-/** „Davor / Danach“ am Ende der Produktseiten. Namen sind die Piktogramm-Namen aus dem Seitenbaum. */
-export function Nachbarn({ davor, danach }: { davor?: string; danach?: string }) {
-  const finde = (z?: string) => PRODUKT.find((p) => p.zeichen === z);
-  const a = finde(davor), b = finde(danach);
-  return (
-    <section className="abschnitt abschnitt--ruhig" style={{ paddingBlock: 48 }}>
-      <div className="rahmen nachbarn">
-        {a ? (
-          <a className="karte nachbar" href={a.href}><Ic n={a.zeichen!} /><span><span className="beschriftung">Davor</span><span className="untertitel">{a.name}</span></span></a>
-        ) : <span />}
-        {b ? (
-          <a className="karte nachbar nachbar--danach" href={b.href}><span><span className="beschriftung">Danach</span><span className="untertitel">{b.name}</span></span><Ic n={b.zeichen!} /></a>
-        ) : null}
+    <nav className="s-wt" aria-label={en ? 'Next page' : 'Nächste Seite'}>
+      <div className="s-wt-innen">
+        <a className="s-wt-weiter" href={naechster.href}>{en ? 'Continue with' : 'Weiter mit'} {naechster.name}<Ic n="pfeil" /></a>
       </div>
-    </section>
+    </nav>
   );
 }

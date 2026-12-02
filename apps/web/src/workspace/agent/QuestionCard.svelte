@@ -115,7 +115,7 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 12px 10px;
+    padding: 12px 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -131,27 +131,27 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
   }
   legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     align-items: baseline;
     padding: 0;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .chip {
-    font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     background: var(--segment);
     border-radius: var(--r-marke);
     padding: 1px 6px;
   }
   .qtext {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .opts {
@@ -161,24 +161,26 @@
   }
   .opt {
     display: flex;
-    gap: 9px;
+    gap: 8px;
     align-items: flex-start;
     text-align: left;
     width: 100%;
-    padding: 7px 9px;
+    padding: 8px 8px;
     border: 1px solid var(--linie-2, var(--linie));
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--tinte);
-    transition: background-color 140ms var(--kurve), border-color 140ms var(--kurve);
+    transition: background-color var(--p-dauer-druck) var(--p-kurve-aus), border-color var(--p-dauer-druck) var(--p-kurve-aus);
   }
-  button.opt:hover,
-  .opt.other:hover {
+  @media (hover: hover) and (pointer: fine) {
+  button.opt:not(.on):hover,
+.opt.other:hover {
     background: var(--salbei-2);
   }
+}
   .opt.on {
-    border-color: var(--tinte);
-    background: var(--salbei-2);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .opt:focus-visible,
   .mark-btn:focus-visible {
@@ -196,17 +198,17 @@
     position: relative;
   }
   .mark.square {
-    border-radius: 3px;
+    border-radius: var(--p-radius-bedien);
   }
   .on .mark {
-    border-color: var(--tinte);
+    border-color: var(--zustand);
   }
   .on .mark::after {
     content: '';
     position: absolute;
     inset: 2px;
     border-radius: inherit;
-    background: var(--tinte);
+    background: var(--zustand);
   }
   .otext {
     display: flex;
@@ -215,28 +217,28 @@
     min-width: 0;
   }
   .olabel {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
   }
   .rec {
-    font-size: 10.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--white);
     background: var(--v-300);
     border-radius: var(--r-marke);
-    padding: 0 5px;
+    padding: 0 4px;
   }
   .odesc {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .opt.other {
     align-items: center;
-    padding: 4px 9px;
+    padding: 4px 8px;
   }
   .mark-btn {
     display: inline-flex;
@@ -267,7 +269,7 @@
   .summary {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 3px 10px;
+    gap: 2px 12px;
     margin: 0;
     font-size: var(--ui-fs-1);
   }
@@ -277,6 +279,6 @@
   .summary dd {
     margin: 0;
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
 </style>

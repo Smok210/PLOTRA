@@ -19,7 +19,7 @@
  "This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.": "Ce contour n’est pas un bâtiment linéaire (p. ex. plot, polygone ou très profond) et ne peut pas encore être divisé. Il reste un volume.",
  "Leave projections out": "Exclure les saillies",
  "Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.": "Les oriels et autres saillies qui dépassent la façade d’au plus 1,50 m, occupent au plus un tiers de sa largeur et restent à 2 m de la limite voisine ne comptent pas pour les prospects (§ 6 (6) n° 2 MBO/SächsBO). D’autres Länder diffèrent : Bavière seulement des saillies secondaires d’un niveau, 5 m chacune au plus ; NRW et Thuringe 1,60 m ; Bade-Wurtemberg 5 m de large ; Hambourg 2,50 m de la limite. À vérifier avec la pratique d’autorisation.",
- "{n} projection(s) left out ({law}).": "{n} saillie(s) exclue(s) ({law}).",
+ "{n} projection(s) left out ({law}).": "{n} {n:saillie exclue|saillies exclues} ({law}).",
  "Rule of the MBO used as an approximation for this state.": "Règle de la MBO utilisée comme approximation pour ce Land.",
  "Plasticity": "Plasticité",
  "Slight": "Légère",
@@ -42,7 +42,7 @@
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Arbres existants protégés : {n} (couronne + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Aucun solitaire ne tient dans cette zone (orientations, arbres, prospects) ; d’autres typologies ont été utilisées.",
  "The solitaire reaches a FAR of {x}; the target is not reached.": "Le solitaire atteint un COS de {x} ; l’objectif n’est pas atteint.",
- "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Stationnement : le parking souterrain peut s’étendre sous la zone racinaire de {n} arbre(s) protégé(s) ; à vérifier.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Stationnement : le parking souterrain peut s’étendre sous la zone racinaire de {n} {n:arbre protégé|arbres protégés} ; à vérifier.",
  "Solitaire: high point with {n} storeys on one wing.": "Solitaire : point haut de {n} niveaux sur une aile.",
  "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitaire : les niveaux montent de {a} à {b} d’une aile à l’autre."
 }

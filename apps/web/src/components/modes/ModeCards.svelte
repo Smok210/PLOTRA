@@ -63,18 +63,20 @@
     text-align: left;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 14px;
+    padding: 12px 12px;
     background: var(--white);
     color: var(--tinte);
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .card:hover:not(.selected) {
     border-color: var(--linie-knopf);
   }
+}
   .card.selected {
-    border-color: var(--zustand);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    border-color: var(--linie);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .icon {
     display: grid;
@@ -97,21 +99,21 @@
     min-width: 0;
   }
   strong {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
   }
   .sub {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .example {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     font-style: italic;
     margin-top: 2px;
   }
   .compact .card {
-    padding: 10px 12px;
+    padding: 12px 12px;
   }
   @media (min-width: 720px) {
     .compact {

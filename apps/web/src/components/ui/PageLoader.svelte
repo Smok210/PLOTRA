@@ -57,7 +57,7 @@
     z-index: 890;
   }
   .loader.delay {
-    animation: zeigen 160ms ease-out 140ms both;
+    animation: zeigen var(--p-dauer-bedien) var(--p-kurve-aus) 140ms both; /* Kurve „aus“ (02.12.2026) */
   }
   .inner {
     display: flex;
@@ -66,10 +66,10 @@
     width: min(100%, 360px);
   }
   .zeile {
-    margin: 26px 0 0;
-    font-size: 13px;
-    font-weight: 500;
-    line-height: 1.4;
+    margin: 24px 0 0;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-klein);
     text-align: center;
     color: var(--ink);
   }

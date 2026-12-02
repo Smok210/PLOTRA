@@ -99,7 +99,7 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-accent-soft, var(--ui-surface-2));
     color: var(--ui-text);
@@ -108,7 +108,7 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
   }
   p {

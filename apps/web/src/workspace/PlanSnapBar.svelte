@@ -55,21 +55,23 @@
     margin: 0 4px;
   }
   button {
-    height: 28px;
+    height: var(--h-bedien);
     border: 0;
     background: none;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
     cursor: pointer;
     transition:
-      background-color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   button:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   button:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -81,7 +83,7 @@
   }
   .more {
     width: 24px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .kind {
     width: 28px;
@@ -97,12 +99,18 @@
     stroke-linejoin: round;
     stroke-linecap: round;
   }
-  button[aria-pressed='true'],
+  button[aria-pressed='true'] {
+    background: var(--v-50);
+    color: var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
   button[aria-pressed='true']:hover {
     background: var(--v-50);
     color: var(--v-500);
     box-shadow: inset 0 0 0 1px var(--zustand);
   }
+}
   /* Hauptschalter aus: die Arten bleiben gewählt, wirken aber nicht */
   .kind.off[aria-pressed='true'] {
     background: none;

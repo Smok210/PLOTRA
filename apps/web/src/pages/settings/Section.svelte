@@ -24,7 +24,7 @@
   /* Abschnitt ohne Kasten (Website .s-fp-gruppe): leise Haarlinie oben, Luft statt Rahmen */
   .section {
     min-width: 0;
-    padding-block: 28px;
+    padding-block: 24px;
     border-top: 1px solid var(--linie-2);
   }
   .section-head {
@@ -32,13 +32,13 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   h3 {
     margin: 0;
-    font-size: 17px;
-    font-weight: 600;
-    line-height: 1.25;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }

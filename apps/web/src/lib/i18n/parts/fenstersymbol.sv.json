@@ -117,5 +117,5 @@
  "Round window": "Rundfönster",
  "Wall infill": "Väggfyllning",
  "Frame ring": "Karmring",
- "{n} building(s) use the material of their facade design.": "{n} byggnad(er) använder materialet från sin fasadutformning."
+ "{n} building(s) use the material of their facade design.": "{n} {n:byggnad|byggnader} använder materialet från sin fasadutformning."
 }

@@ -26,12 +26,12 @@
 <style>
   .linkBox {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     background: var(--flaeche-plan);
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     border-radius: var(--r-knopf);
-    padding: 3px 3px 3px 12px;
+    padding: 2px 2px 2px 12px;
     min-width: 0;
   }
   /* Link/Schlüssel ist ein Wert: Geist Mono Variable */
@@ -40,7 +40,7 @@
     min-width: 0;
     border: none;
     background: transparent;
-    font: 400 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
   }
   input:focus {
@@ -50,14 +50,16 @@
     background: var(--white);
     border: 1px solid var(--linie-knopf);
     color: var(--tinte);
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     min-height: 32px;
     padding: 0 12px;
     border-radius: var(--r-knopf-s);
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .copy:hover {
     border-color: var(--tinte);
   }
+}
 </style>

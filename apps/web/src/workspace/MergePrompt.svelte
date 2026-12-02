@@ -50,12 +50,12 @@
     z-index: 31;
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     max-width: min(640px, calc(100% - 32px));
-    padding: 8px 8px 8px 14px;
+    padding: 8px 8px 8px 12px;
     background: var(--white);
     border: 1px solid var(--fog);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--ink);
   }
   .merge-ask > span {

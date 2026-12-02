@@ -612,7 +612,7 @@ export class FloorplanService {
       b.noReserveTried = true;
       if (restart(b.envTried ? withoutEnvironmentValues(b.geom0, b.geomUser) : b.geom0, { ...settings, skewReserve: false })) return true;
     }
-    if (this.needsSplit(b)) {
+    if (this.needsSplit(b, settings)) {
       b.retried = true;
       return restart(b.geom ?? b.geom0!, { ...settings, splitCorners: 'all' });
     }
@@ -620,7 +620,12 @@ export class FloorplanService {
   }
 
   /** Winkel (Knick in der Mittellinie) ohne Variante und ohne Rückfall-Versuch */
-  private needsSplit(b: BlockJob): boolean {
+  private needsSplit(b: BlockJob, settings: Record<string, unknown>): boolean {
+    // Teilung mit nur einem Kern (Eckabschnitt der Engine): geteilt bliebe ein Teilstück ohne Kern, das ohne freie Suche nie plant –
+    // der Rückfall ersetzte nur den eigentlichen Grund durch „Kern liegt im abgeschnittenen Stück“ (Staging 01.12.2026)
+    const t = b.geom?.['teilung'] as { cores?: unknown[]; externalCores?: unknown[] } | undefined;
+    const cores = (t?.cores?.length ?? 0) + (t?.externalCores?.length ?? 0);
+    if (t && cores < 2 && settings['freeFallback'] !== true) return false;
     // SKEW-UNSAFE: kein Rückfall auf Teilen (Nutzervorgabe), die Meldung wird ausgeliefert
     return !b.retried && !b.plan?.variants.length && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE') && (b.geom?.centerline.length ?? 0) >= 3;
   }

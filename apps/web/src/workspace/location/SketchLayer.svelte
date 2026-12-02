@@ -594,7 +594,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 6px;
+    padding: 4px 8px;
     max-width: calc(100% - 80px);
     flex-wrap: wrap;
   }
@@ -609,11 +609,13 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .tone:hover {
     background: var(--hover);
   }
+}
   .tone:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -642,9 +644,11 @@
     padding: 2px 2px 2px 8px;
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sk-changed li:hover {
     background: var(--grey-50);
   }
+}
   .sk-changed svg {
     width: 22px;
     height: 14px;
@@ -670,7 +674,7 @@
     flex-direction: column;
     font-size: var(--ui-fs-1);
     color: var(--tinte);
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
     overflow: hidden;
     text-overflow: ellipsis;
   }
@@ -687,22 +691,22 @@
   .sk-status {
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    padding: 0 6px 0 4px;
-    line-height: 1.3;
+    padding: 0 8px 0 4px;
+    line-height: var(--p-zeile-ui);
   }
   .sk-text-in {
     position: absolute;
     z-index: 4;
     transform: translate(-4px, -70%);
-    padding: 3px;
+    padding: 2px;
   }
   .sk-text-in input {
     width: 200px;
-    height: 26px;
+    height: var(--h-bedien);
     padding: 0 8px;
     border: 1px solid var(--v-500);
     border-radius: var(--r-knopf);
-    font: 600 12.5px/1 var(--font-family-sans);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-sans);
     color: var(--tinte);
     background: var(--ui-surface);
     outline: none;

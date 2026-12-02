@@ -420,7 +420,8 @@ export function blockText(blocks: SuitabilityBlock[]): string {
   const ex = blocks.filter((b): b is Extract<SuitabilityBlock, { reason: 'exclusion' }> => b.reason === 'exclusion');
   const cl = blocks.filter((b): b is Extract<SuitabilityBlock, { reason: 'checklist' }> => b.reason === 'checklist');
   const hard: string[] = [];
-  if (ex.length) hard.push(t('blocked: exclusion reason not checked ({list})', { list: ex.map((b) => criterionLabel(b.criterion)).join(', ') }));
+  // 02.12.2026: ungeprüfter Ausschlussgrund ist offen, nicht gesperrt; gesperrt nur bei Problem in der Prüfliste
+  if (ex.length) hard.push(t('open: exclusion reason not checked ({list})', { list: ex.map((b) => criterionLabel(b.criterion)).join(', ') }));
   if (cl.length) hard.push(t('blocked: problem in the site checklist ({list})', { list: cl.map((b) => checklistLabel(b.item)).join(', ') }));
   if (hard.length) return hard.join(' · ');
   const miss = blocks.filter((b): b is Extract<SuitabilityBlock, { reason: 'missing' }> => b.reason === 'missing');

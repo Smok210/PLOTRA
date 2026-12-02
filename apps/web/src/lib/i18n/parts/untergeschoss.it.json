@@ -24,7 +24,7 @@
   "{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.": "{n} cantine non trovano posto accanto ai nuclei – prevedere ripostigli negli alloggi o un altro interrato.",
   "State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.": "Il diritto edilizio del Land richiede per ogni alloggio un ripostiglio sufficientemente grande (dentro o fuori dall'alloggio, senza superficie fissata). Regola interna: 5,0 m² di ripostiglio per alloggio, di cui almeno 1,0 m² nell'alloggio – il resto come cantina.",
   "No room left for the bicycle room in the basement – plan it at ground level.": "Nell'interrato non resta spazio per il deposito biciclette – prevederlo al piano terra.",
-  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Parcheggi: {n} posto/i del 1° piano interrato lasciano spazio alla zona cantine.",
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Parcheggi: {n} {n:posto del 1° piano interrato lascia|posti del 1° piano interrato lasciano} spazio alla zona cantine.",
   "Core": "Nucleo",
   "Ramp access": "Accesso",
   "The ramp rises towards the tip of the wedge.": "La rampa sale verso la punta del cuneo.",

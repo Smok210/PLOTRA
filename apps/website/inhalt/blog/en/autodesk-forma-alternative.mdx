@@ -1,0 +1,129 @@
+---
+title: "Autodesk Forma Alternative: PLOTRA and Forma, Compared Fairly"
+description: "Looking for an Autodesk Forma alternative? What Forma is built for, where PLOTRA differs on German building rules, and which tool fits which project."
+translationKey: plotra-vs-forma
+primaryKeyword: autodesk forma alternative
+secondaryKeywords: [forma alternative, autodesk forma vs, forma site design alternative, spacemaker alternative, forma building design, autodesk forma germany, plotra vs forma, massing study software]
+cluster: vergleiche
+funnel: BOFU
+publishedAt: 2026-11-07
+updatedAt: 2026-11-29
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-vs-forma.svg
+imageAlt: "Autodesk Forma alternative: PLOTRA and Forma compared schematically"
+relatedPosts: [floor-plan-generator-comparison, plotra-vs-testfit]
+cta:
+  titel: "Floor plans pre-checked against German codes"
+  text: "Generate massing and furnished apartment floor plans, pre-checked against German building codes, with setbacks checked wall by wall. Floor plans in the Studio plan."
+  knopf: "Start for free"
+  ziel: app
+faq:
+  - frage: "What is Autodesk Forma?"
+    antwort: "Autodesk describes Forma as its industry cloud for architecture, engineering, construction and operations. For early design it offers Forma Site Design for site planning and analysis and Forma Building Design for schematic design, both in the browser and connected to Revit (as of November 2026)."
+  - frage: "What happened to Spacemaker?"
+    antwort: "According to Autodesk, Forma Site Design launched on 8 May 2023 and combines many of Spacemaker's capabilities with conceptual modelling tools from FormIt. Spacemaker was retired and subscribers were migrated to Forma Site Design (as of November 2026)."
+  - frage: "Does Autodesk Forma check German setback rules?"
+    antwort: "The Autodesk pages we read do not mention checks of setback zones (Abstandsflächen) under German building codes (as of November 2026). Ask Autodesk if it matters for your project."
+---
+
+PLOTRA is an **Autodesk Forma alternative** mainly when you need furnished apartment floor plans for German sites, pre-checked against building codes. Forma is the better choice for environmental analysis, projects across countries or a direct path into Revit. Disclosure: we build PLOTRA, so this comparison is not neutral, but it aims to be fair.
+
+<Kasten titel="In short">
+
+- Forma is broad: environmental analyses, many countries, native Revit handoff.
+- PLOTRA is narrow: generated, furnished floor plans pre-checked against German codes, with key figures and setbacks on the massing.
+- The tools can work in sequence: settle the site in PLOTRA, design on in your own CAD or BIM tool.
+
+</Kasten>
+
+## What Autodesk Forma is
+
+Two Forma products matter for early design. **Forma Site Design** is AI-powered site planning and analysis software for pre-design and schematic design; since May 2023 it has combined many Spacemaker capabilities with FormIt modelling tools. **Forma Building Design** develops facades, floor plans and units and passes the result on as a geolocated native Revit model. Both run in the browser; Forma Building Design is included in Revit subscriptions.
+
+<Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/products/forma-site-design/overview und https://www.autodesk.com/products/forma-building-design/overview, Stand November 2026</Todo>
+
+<Grafik bild="/img/blog/forma-phasen-en.svg" breite={1200} hoehe={490} alt="Autodesk Forma alternative in the workflow: phases from site through massing study and floor plate to BIM, showing where Forma Site Design, Forma Building Design, Revit and PLOTRA sit" unterschrift="Forma reaches into the Revit model; PLOTRA ends with export after the floor plate." />
+
+## Forma's strengths
+
+| Strength | What Autodesk lists |
+|---|---|
+| Environmental analysis | sun hours, daylight potential, wind, microclimate, noise, solar energy, shadow and view studies; carbon analysis for US hubs only |
+| Autodesk ecosystem | direct send to Revit; Dynamo and Rhino connections; IFC and OBJ import; export as OBJ, IFC (Beta), PNG, SVG, CSV |
+| Context data and terrain | Data Marketplace, German datasets for several states; pad volume and mass balance |
+| Design automation | Site Automation, Line Buildings, Housing and Parking tools, Floor plan sketcher |
+| Collaboration | Forma Board with co-editing, comments and roles |
+
+As of November 2026.
+
+<Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/products/forma-site-design/product-details und https://app.autodeskforma.com/data-provider-map, Stand November 2026</Todo>
+
+## Autodesk Forma vs. PLOTRA at a glance
+
+| Criterion | Autodesk Forma | PLOTRA |
+|---|---|---|
+| Focus | site planning to schematic design and Revit handoff | generated, furnished apartment floor plans pre-checked against German codes; massing on the way |
+| Regulations | international; German code checks not stated publicly | German key figures; setbacks under the model code (MBO) basic rule; floor plans checked against state profiles for Saxony and Bavaria, MBO elsewhere |
+| Level of detail | massing, floor, unit, facade | massing; from the Studio plan, apartments with rooms and furniture |
+| Zoning plan | checks against provisions not stated publicly | map layer where states and cities publish plans, no automatic check |
+| Export | OBJ, IFC (Beta), PNG, SVG, CSV; native Revit | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV |
+| Pricing model | subscription, also in the AEC Collection; 30-day trial | plans per our pricing page |
+
+Forma details as of November 2026.
+<Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/products/forma-site-design/overview (Preise, FAQ) und https://www.autodesk.com/products/forma-site-design/product-details, Stand November 2026</Todo>
+
+## Where PLOTRA differs: German rules first
+
+On a German site the first questions are site coverage (<Begriff id="grz">GRZ</Begriff>), floor area ratio (<Begriff id="gfz">GFZ</Begriff>) and the setback zone (<Begriff id="abstandsflaeche">Abstandsfläche</Begriff>) in front of every external wall. Under the MBO basic rule its depth is 0.4 H, at least 3 m, with roofs pitched below 70° counted at one third. The states deviate; see the [German article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+
+**Assumption for the example:** site 2,000 m², general residential area (WA), GRZ 0.4, GFZ 1.2, four storeys, two bars of 25 × 12 m, flat roof, wall height H = 12.0 m.
+
+<Tabelle rechts="3">
+
+| Check | Calculation | Result |
+|---|---|---:|
+| GRZ | 600 m² ÷ 2,000 m² | 0.30 (permitted 0.4) |
+| GFZ | 2,400 m² ÷ 2,000 m² | 1.20 (permitted 1.2) |
+| Setback per wall | 0.4 × 12.0 m | 4.80 m |
+| Minimum distance between bars | 2 × 4.80 m | 9.60 m |
+
+</Tabelle>
+
+At 8 m apart the zones overlap by 1.60 m, which section 6(3) MBO generally does not allow; PLOTRA marks the overlap.
+
+<Grafik bild="/img/blog/forma-lageplan-en.svg" breite={1200} hoehe={590} alt="Autodesk Forma alternative with setback checks: site plan with two bars on 2,000 m², setback zones per wall and a marked overlap at 8 m spacing" unterschrift="At 8 m apart, the setback zones overlap by 1.60 m." />
+
+## Autodesk Forma alternative or Forma: decision guide
+
+| Your situation | Better fit |
+|---|---|
+| Housing site in Germany; question is GFZ, setbacks and unit count | PLOTRA |
+| Competition requiring wind, noise or overshadowing evidence | Forma |
+| Practice works in Revit end to end | Forma |
+| Developer without CAD team; result needed as PDF and spreadsheet | PLOTRA |
+| Projects in several countries; facades, terrain, large teams | Forma |
+
+Forma details as of November 2026.
+<Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/products/forma-building-design/overview und https://www.autodesk.com/products/forma-site-design/product-details, Stand November 2026</Todo>
+
+An existing AEC Collection changes the sums. How an early study differs from a full feasibility study is explained in <Artikel k="volumenstudie-machbarkeitsstudie">Massing Study vs. Feasibility Study</Artikel>.
+
+<Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/products/forma-site-design/overview, Stand November 2026</Todo>
+
+## What PLOTRA does and doesn't do
+
+PLOTRA runs in the browser. It links site and geodata, generates massing and furnished apartment floor plans and pre-checks them against German building codes. GFA, usable floor area, GFZ, GRZ, unit count and parking update live; setbacks follow the MBO basic rule, and the 22 m high-rise threshold is checked. Floor plans, with a <Begriff id="unit-mix">unit mix</Begriff> per section, are part of the Studio plan.
+
+Limits: no deviating state setback rules, no check against zoning plan provisions, environmental analysis limited to sun, shadow and map layers such as noise and flood risk (no wind or microclimate simulation), no direct Revit connection (IFC export instead). PLOTRA is a young product focused on Germany.
+
+## Further reading
+
+- <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software: An Honest Comparison</Artikel>
+- <Artikel k="plotra-vs-testfit">PLOTRA vs. TestFit: Comparison and Alternative</Artikel>
+- <Artikel k="german-building-code">German Building Code Explained</Artikel>
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
+
+**Sources on Autodesk Forma (as of November 2026):** [Forma Site Design](https://www.autodesk.com/products/forma-site-design/overview), [features](https://www.autodesk.com/products/forma-site-design/product-details), [Forma Building Design](https://www.autodesk.com/products/forma-building-design/overview), [data coverage](https://app.autodeskforma.com/data-provider-map).

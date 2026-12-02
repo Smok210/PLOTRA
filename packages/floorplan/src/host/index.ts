@@ -270,7 +270,27 @@ const PACKAGE_VERSION = '0.1.0';
  *    ihre Wand gelegt, Türen/Fenster/Möbel/Räume wie in Stufe 1 und 2 (rectifyModel). Vorher lag hinter der verzerrten Eckwohnung die
  *    rechtwinklige Struktur, der Editor griff an ihr. Bleibt das Modell offen, bleibt es wie bisher rechtwinklig (nicht bearbeitbar).
  */
-const DTO_REVISION = 57;
+/* 58 (Nutzer 30.11.2026, Winkelbau 102°: Grundriss in der Winkel-Ecke fehlerhaft und nicht bearbeitbar) = Knotenmodul „Kern im Keil“:
+ *    Eckwohnung über die ganze Breite gleichmäßig in der Höhe gestaucht (keilWarp, kein Splitter in der oberen Raumzeile; Rückfall auf die
+ *    bisherige Abbildung, wenn die Regeln sonst nicht halten); Bauteilmodell von Keil und Fugenwohnung A im Gebäuderahmen wie Stufe 3
+ *    (Wände der Oberkante an der Podestecke geteilt) – der Editor nimmt sie an.
+ */
+/* 59 (Dok. 97 Stufe 1, Nutzer 30.11.2026: Eckgrundrisse neu zeichnen statt verzerren) = Eckwohnung im Keil neu gezogen (keilRedraw):
+ *    Raumfolge der Platte, jede Wand als Gerade in Rahmen B oder A (Räume an der Wand zum Fuß), Ecken als Schnittpunkte; die schräge
+ *    Ecke nimmt der Raum, an dem die Richtungen wechseln (Geometrie, nicht Nutzung). Hält das die Regeln nicht: gestaucht, dann Ränder.
+ * 60 (Dok. 97 Stufe 2) = Fugenwohnung A neu gezogen (fugeRedraw): Wände im Rahmen A, Zeilen des Fußes senkrecht gestreckt, Ende auf Wand
+ *    an der Eckwohnung / Seite des Treppenhauses / Senkrechte durch P1, Tür mittig im Podestende, Wandzeilen am Ende nach Fläche
+ *    verschoben (kein Keil unter der Seite des Treppenhauses); Möbel, die der Umriss anschneiden würde, entfallen. Gewählt wird die
+ *    regelkonforme Fassung mit den wenigsten Befunden (neu gezogen mit/ohne verschobene Zeilen, bisherige Abbildung).
+ * 61 (Nutzer 01.12.2026, spitze 84°-Ecken verzogen) = leicht schiefe Ecken: Ausgleich ab 0,5° (vorher 1°, Lücke zur Achstoleranz des
+ *    Adapters); Bauteilmodell (Stufe 4) dreht Möbel im Ausgleichsraum mit der Lage einer Raumwand – spitze Ecken fielen sonst wegen
+ *    um Δ verdrehter Dielenmöbel auf den Übergang (Stufe 3, verzogene Räume) zurück; Teilung je Rechteck begradigt.
+ */
+/* 62 (Nutzer 02.12.2026, offene Winkel) = Bauteilmodell teilt durchlaufende Innenwände an einem T-Stoß, wenn starre Räume beider
+ *    Schenkel daran hängen (96°/11,5 m statt Übergang); Keil: Balkone rechtwinklig, Öffnungen auf ihrer Wand; Engine bemisst Keile für den
+ *    tieferen Kern (102°-Ecken mit 6 Geschossen bekamen keine Teilung).
+ */
+const DTO_REVISION = 62;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

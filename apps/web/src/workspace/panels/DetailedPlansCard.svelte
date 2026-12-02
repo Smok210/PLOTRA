@@ -256,12 +256,29 @@
   <!-- Dok. 74 Stufe 5: eine Zeile statt Kasten; die ausführlichen Herkünfte stehen im Tooltip und beim Ändern -->
   <div class="detected-line">
     <span class="det-sum" use:tooltip={{ text: t('Detected'), description: `${t('Building law')}: ${lawText}\n${t('Street noise')}: ${noiseText}\n${t('Main wind direction')}: ${windText}`, placement: 'top' }}>
-      <span class:own={lawOverridden}>{lawShort}</span> · <span class:own={noiseFallback}>{t('Noise')}</span> · <span class:own={windOverridden}>{t('Wind')} {windShort}</span>
+      <span class="teil" class:own={lawOverridden}>{lawShort}</span> · <span class="teil" class:own={noiseFallback}>{t('Noise')}</span> · <span class="teil" class:own={windOverridden}>{t('Wind')} {windShort}</span>
     </span>
     <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
   </div>
   {#if lawNote}
-    <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
+    <div class="warn">
+      <Icon name="alert" size={13} />
+      <div class="warn-text">
+        <span>{lawNote}</span>
+        {#if law && law.kind !== 'nearest' && law.kind !== 'abroad' && !readOnly}
+          <!-- Land unbekannt: gleich hier wählen statt erst über „Ändern“ -->
+          <Select
+            ariaLabel={t('Building law')}
+            size="small"
+            stretch
+            value={detailedPlans.overrides.state ?? null}
+            placeholder={t('Choose federal state')}
+            options={LEGAL_STATES.filter((s) => s !== 'MBO').map((s) => ({ value: s, label: `${LAND_NAMES_DE[s as LandCode]} · ${LAW_NAME[s]}` }))}
+            onchange={(v: LegalState | null) => detailedPlans.setLegalState(v)}
+          />
+        {/if}
+      </div>
+    </div>
   {/if}
 
   {#if editing}
@@ -325,7 +342,7 @@
 
   {#if running && job}
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPct} aria-label={t('Calculating floor plans')}>
-      <div class="bar"><span style:width="{progressPct}%"></span></div>
+      <div class="bar"><span style:--anteil={progressPct / 100}></span></div>
       <div class="row">
         <span>{job.status === 'queued' && job.position > 1 ? t('In queue (position {n})', { n: job.position }) : t('Calculating floor plans … {p} %', { p: progressPct })}</span>
         <button class="link" onclick={() => detailedPlans.cancel(building.id)}>{t('Cancel')}</button>
@@ -510,26 +527,26 @@
     font-size: var(--fs-xs);
     color: var(--grey-500);
     margin: 0.25rem 0 0;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   /* Website-Sprache (18.11.2026): Abschnitt zwischen Haarlinien, „Erkannt“ als Salbei-Kasten (br-erkannt),
      Werte Geist Mono Variable, gewählter Abschnitt/Typplan mit Fliederhauch und violetter Kante, Verstoß gelborange. */
   .live {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    gap: 8px;
     margin-top: 8px;
   }
   .live-n {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 6px 0;
-    font-size: 11.5px;
+    padding: 8px 0;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .live-n .hk-num {
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
@@ -545,12 +562,12 @@
     display: flex;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   @media (prefers-reduced-motion: no-preference) {
     .interim li {
-      animation: appear 420ms var(--kurve) both;
+      animation: appear var(--p-dauer-flaeche) var(--p-kurve-aus) both;
     }
   }
   @keyframes appear {
@@ -561,8 +578,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 14px;
-    margin-top: 14px;
+    padding-top: 12px;
+    margin-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .head,
@@ -578,8 +595,8 @@
   .unit-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-weight: 600;
+    gap: 8px;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     letter-spacing: -0.005em;
     color: var(--tinte);
@@ -588,7 +605,7 @@
   .cost,
   .muted {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   /* „Erkannt“ wie `.br-erkannt`: Salbei hell, Radius 8, Name links gedämpft, Wert rechts; von Hand gesetzte Werte 600 */
@@ -602,6 +619,21 @@
   .det-sum {
     flex: 1;
     min-width: 0;
+  }
+  /* Umbruch nur zwischen den Teilen („Wind aus Westen“ bleibt zusammen); „Ändern“ steht oben rechts */
+  .det-sum .teil {
+    white-space: nowrap;
+  }
+  .detected-line .link {
+    align-self: flex-start;
+    flex: none;
+  }
+  .warn-text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
   }
   .det-sum .own {
     color: var(--v-500);
@@ -629,15 +661,18 @@
     background: var(--segment);
     overflow: hidden;
   }
+  /* 02.12.2026: Fortschritt per transform statt width (kein Layout je Schritt), 240 ms mit der Kurve „aus“ */
   .progress .bar span {
     display: block;
     height: 100%;
     border-radius: var(--r-balken);
     background: var(--zustand);
-    transition: width 400ms var(--kurve);
+    transform: scaleX(var(--anteil, 0));
+    transform-origin: 0 50%;
+    transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   .progress .row {
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -647,14 +682,16 @@
     background: none;
     font: inherit;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -662,10 +699,10 @@
   }
   .warn {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-warn-text);
   }
   .warn :global(svg) {
@@ -680,8 +717,8 @@
   .noise-findings summary {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
-    line-height: 1.35;
+    gap: 8px;
+    line-height: var(--p-zeile-klein);
     list-style: none;
     cursor: pointer;
     padding: 2px 0;
@@ -690,9 +727,11 @@
   .noise-findings summary::-webkit-details-marker {
     display: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .noise-findings summary:hover {
     color: var(--tinte);
   }
+}
   .noise-findings summary:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -707,7 +746,7 @@
     align-self: center;
     margin-left: auto;
     color: var(--tinte-2);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .noise-findings[open] .chev {
     transform: rotate(180deg);
@@ -727,13 +766,13 @@
   .noise-alt {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .noise-alt .title {
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .sum-row {
     font-size: var(--ui-fs-1);
@@ -752,7 +791,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .blocks {
     gap: 2px;
@@ -763,7 +802,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     border: 0;
     border-radius: var(--r-knopf-s);
     background: none;
@@ -772,11 +811,11 @@
     text-align: left;
     cursor: pointer;
     flex-wrap: wrap;
-    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .sec-row .sec {
     flex: none;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .sec-row .muted {
     flex: 1 1 12rem;
@@ -798,12 +837,14 @@
   .sec-warn.on {
     box-shadow: 0 0 0 1px var(--ui-warn);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sec-row:hover {
     background: var(--salbei-2);
   }
+}
+  /* gewählte Zeile: Petrol-Tönung ohne Kante */
   .sec-row.on {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--wahl-zeile);
   }
   .sec-row:focus-visible,
   .sec-warn:focus-visible,
@@ -815,16 +856,16 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .types-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .types-title .muted {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   .type-grid {
     display: grid;
@@ -843,32 +884,35 @@
     font: inherit;
     text-align: left;
     cursor: pointer;
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .type-card:hover {
     border-color: var(--linie-knopf);
   }
+}
+  /* gewählte Karte: weiße Fläche mit Petrol-Kante */
   .type-card.on {
-    border-color: var(--zustand);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    border-color: transparent;
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .type-meta {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 0 2px 2px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .type-n {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte);
     font-variant-numeric: tabular-nums;
   }
   .grade {
     margin-left: auto;
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte);
   }
   .grade.bad {
@@ -882,7 +926,7 @@
     font-size: var(--ui-fs-1);
   }
   .unit {
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .dot {
@@ -891,7 +935,7 @@
     border-radius: var(--r-balken);
   }
   .rooms {
-    margin-top: 6px;
+    margin-top: 8px;
     gap: 0;
   }
   .rooms li {
@@ -917,7 +961,7 @@
     color: var(--ui-danger);
   }
   .f-title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .f-msg {
@@ -927,11 +971,11 @@
     display: block;
     margin: 4px 0;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
   }
   .f-base {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-2);
   }
   .edited-note {
@@ -942,24 +986,24 @@
   .edited-tag {
     display: inline-block;
     padding: 0 6px;
-    margin-left: 6px;
+    margin-left: 4px;
     border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   .edited-note .edited-tag {
     margin-left: 0;
   }
   .edited-tag.small {
-    font-size: 10px;
-    padding: 0 5px;
+    font-size: var(--p-schrift-11);
+    padding: 0 4px;
   }
   .f-ref {
     font-family: var(--font-family-mono);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
 </style>

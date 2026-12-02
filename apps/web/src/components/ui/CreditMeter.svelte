@@ -18,7 +18,12 @@
   // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const parts = $derived((bar ? t('{n} credits left', { n: MARK }) : t('{n} credits', { n: MARK })).split(MARK));
-  const left = $derived(t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }));
+  // Bezugsgröße nur nennen, wenn sie stimmt: Zukauf/Übertrag kann über dem Kontingent liegen („701 von 500“ war falsch)
+  const left = $derived(
+    $creditInfo.max > 0 && $creditInfo.remaining <= $creditInfo.max
+      ? t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max })
+      : t('{n} credits left', { n: $creditInfo.remaining })
+  );
 </script>
 
 <a
@@ -32,8 +37,8 @@
 >
   <span class="amount">{parts[0]}<span class="n">{$creditInfo.remaining}</span>{parts.slice(1).join('')}</span>
   {#if bar}
-    <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={$creditInfo.max} aria-valuenow={$creditInfo.remaining}>
-      <span class="fill" style:width="{$creditInfo.ratio * 100}%"></span>
+    <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={Math.max($creditInfo.max, $creditInfo.remaining)} aria-valuenow={$creditInfo.remaining}>
+      <span class="fill" style:--anteil={$creditInfo.ratio}></span>
     </span>
   {/if}
 </a>
@@ -46,19 +51,21 @@
     color: var(--tinte-2);
     padding: 4px 6px;
     border-radius: var(--r-knopf-s);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     white-space: nowrap;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .credits:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .n {
     font-family: var(--font-family-mono);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
   }
@@ -69,11 +76,13 @@
     width: 10rem;
     padding: 4px 0;
   }
+  @media (hover: hover) and (pointer: fine) {
   .withbar:hover {
     background: none;
   }
+}
   .amount {
-    line-height: 1.2;
+    line-height: var(--p-zeile-eng);
   }
   .low .amount,
   .low .n {
@@ -90,10 +99,12 @@
   .gruen .n {
     color: var(--g-text);
   }
+  @media (hover: hover) and (pointer: fine) {
   .gruen:hover {
     background: var(--g-hover);
     color: var(--g-text);
   }
+}
   .gruen.low .amount,
   .gruen.low .n {
     color: var(--graphite-100);
@@ -109,11 +120,14 @@
     border-radius: var(--r-balken);
     overflow: hidden;
   }
+  /* 02.12.2026: Anteil per transform statt width, 240 ms mit der Kurve „aus“ */
   .fill {
     display: block;
     height: 100%;
     background: var(--v-500);
-    transition: width 200ms var(--kurve);
+    transform: scaleX(var(--anteil, 0));
+    transform-origin: 0 50%;
+    transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   /* knapp: Warnung in Sunrise (Nutzer 01.12.: Warnungen bleiben orange) */
   .low .fill {

@@ -15,8 +15,8 @@
   .badge {
     display: inline-flex;
     align-items: center;
-    font: 500 12px/1.35 var(--font-family-sans);
-    padding: 2px 7px;
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-sans);
+    padding: 2px 6px;
     border-radius: var(--r-marke);
     white-space: nowrap;
   }
@@ -33,23 +33,23 @@
   .dark {
     background: var(--v-100);
     color: var(--v-500);
-    font-weight: 600;
-    padding: 3px 8px;
-    line-height: 1.2;
+    font-weight: var(--p-gewicht-betont);
+    padding: 2px 8px;
+    line-height: var(--p-zeile-eng);
   }
   /* Wertmarke: sitzt an Auswahlrahmen, Maß/Fläche des Gewählten */
   .value {
     background: var(--v-500);
     color: var(--white);
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    padding: 3px 7px;
+    padding: 2px 6px;
   }
   /* Kürzel/Format/Norm: DIN 277, § 6 SächsBO, DXF, PDF */
   .code {
     background: var(--salbei);
     color: var(--tinte);
-    font: 500 11.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     padding: 1px 6px;
   }
 </style>

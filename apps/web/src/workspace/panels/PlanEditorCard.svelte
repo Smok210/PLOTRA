@@ -120,8 +120,8 @@
   .card {
     border: 0;
     border-top: 1px solid var(--fog);
-    margin: 0 -18px;
-    padding: 18px;
+    margin: 0 -16px;
+    padding: 16px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -130,14 +130,14 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .title {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     flex: 1;
   }
   .tag {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     padding: 2px 8px;
     border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
@@ -164,11 +164,11 @@
   .section {
     margin: 0;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .changes {
     margin: 0;
-    padding-left: 20px;
+    padding-left: 16px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     display: flex;
@@ -196,20 +196,22 @@
     cursor: pointer;
     display: inline-flex;
   }
+  @media (hover: hover) and (pointer: fine) {
   .x:hover {
     background: var(--ui-line);
     color: var(--ui-text);
   }
+}
   .confirm {
     flex-basis: 100%;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .help {
     margin: 0;
-    padding-left: 18px;
+    padding-left: 16px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     display: flex;

@@ -170,8 +170,8 @@
     color: var(--tinte-2);
   }
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 8px;
@@ -219,21 +219,21 @@
   }
   .sessions-table th {
     text-align: left;
-    font-weight: 400;
-    font-size: 12.5px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    padding: 0 10px 10px 0;
+    padding: 0 12px 12px 0;
     border-bottom: 1px solid var(--tinte);
   }
   .sessions-table td {
-    padding: 9px 10px 9px 0;
+    padding: 8px 12px 8px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte);
   }
   .sessions-table td.wert,
   .sessions-table td.datum,
   .ip {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .r {
     text-align: right;

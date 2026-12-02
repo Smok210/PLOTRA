@@ -392,6 +392,7 @@
 <PanelHeader title={t('Render view')} beta />
 <div class="form">
   <Select
+    size="small"
     label={t('Style')}
     stretch
     bind:value={style}
@@ -405,6 +406,7 @@
   {#if style !== 'physicalModel'}
     {#if !allDesigned}
       <Select
+        size="small"
         label={perBuilding || designedCount ? t('Facade material (other buildings)') : t('Facade material')}
         stretch
         bind:value={facadeMaterial}
@@ -420,6 +422,7 @@
         <div class="per-building">
           {#each renderBuildings.filter((x) => !designMat(x)) as b (b.id)}
             <Select
+              size="small"
               label={objectLabel(b)}
               stretch
               value={matOf(b.id)}
@@ -462,6 +465,7 @@
   {#if advanced}
     {#if style !== 'physicalModel'}
       <Select
+        size="small"
         label={t('Roof')}
         stretch
         bind:value={roof}
@@ -475,6 +479,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Window frames')}
         stretch
         bind:value={windowFrames}
@@ -487,6 +492,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Ground floor')}
         stretch
         bind:value={groundFloor}
@@ -499,6 +505,7 @@
       />
       {#if !ws.showGoogle3d}
         <Select
+          size="small"
           label={t('Surroundings')}
           stretch
           bind:value={background}
@@ -512,6 +519,7 @@
         />
       {/if}
       <Select
+        size="small"
         label={t('Planting')}
         stretch
         bind:value={vegetation}
@@ -524,6 +532,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Time of day')}
         stretch
         bind:value={light}
@@ -538,6 +547,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Season')}
         stretch
         bind:value={season}
@@ -550,6 +560,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Light mood')}
         stretch
         bind:value={mood}
@@ -563,6 +574,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Weather')}
         stretch
         bind:value={weather}
@@ -583,6 +595,7 @@
   {#if $quota.data}
     <!-- Modellwahl entfällt (Dok. 74 §12): gerendert wird mit Premium -->
     <Select
+      size="small"
       label={t('Image size')}
       stretch
       value={chosenSize}
@@ -660,7 +673,7 @@
 <style>
   .design-note {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--grey-500, var(--graphite-75));
   }
   .reference {
@@ -670,19 +683,19 @@
   }
   .reference .label {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .reference .optional {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .ref-card {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    padding: 6px;
+    padding: 8px;
     border-radius: var(--r-kasten);
     box-shadow: inset 0 0 0 1px var(--linie);
   }
@@ -699,7 +712,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .env-note {
@@ -718,7 +731,7 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .collapsible {
     display: flex;
@@ -726,7 +739,7 @@
     gap: 4px;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-radius: var(--r-marke);
   }
   .collapsible :global(svg) {
@@ -803,7 +816,7 @@
     white-space: pre-wrap;
     max-height: 16rem;
     overflow: auto;
-    padding: 10px;
+    padding: 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
@@ -811,28 +824,28 @@
   .per-building {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding-left: 12px;
     border-left: 2px solid var(--linie);
   }
   .admin {
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: 0.8rem;
     color: var(--tinte-2);
   }
   .admin summary {
     cursor: pointer;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .admin .meta {
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .admin pre {
     white-space: pre-wrap;
     max-height: 18rem;
     overflow: auto;
-    padding: 10px;
+    padding: 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
@@ -842,6 +855,6 @@
     right: 12px;
     bottom: 12px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
   }
 </style>

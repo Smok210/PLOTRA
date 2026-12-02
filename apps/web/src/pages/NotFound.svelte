@@ -18,16 +18,16 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 20px;
+    gap: 24px;
     text-align: center;
     padding: 16px;
   }
   h1 {
     margin: 16px 0 0;
     max-width: 18ch;
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     text-wrap: balance;
@@ -36,7 +36,7 @@
     margin: -8px 0 4px;
     max-width: 34em;
     color: var(--tinte-2);
-    font-size: 15px;
-    line-height: 1.55;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-text);
   }
 </style>

@@ -80,6 +80,21 @@
   });
   const openCount = $derived(checklist.filter((i) => i.status === 'open').length);
   const canEdit = $derived(suitability.canEdit);
+  /**
+   * Grund ohne Gesamtnote: ungeprüfte Ausschlussgründe als klarer Satz mit nächstem Schritt (Abhaken unter „Ausschlussgründe“);
+   * die übrigen Gründe wie bisher aus blockText
+   */
+  const reasonText = $derived.by(() => {
+    if (!profile) return '';
+    const ex = profile.blocks.flatMap((b) => (b.reason === 'exclusion' ? [b.criterion] : []));
+    if (!ex.length) return blockText(profile.blocks);
+    const list = ex.map((c) => criterionLabel(c)).join(', ');
+    const own = canEdit
+      ? t('No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.', { list })
+      : t('No overall score until the exclusion reason is checked: {list}. The project team confirms the check.', { list });
+    const rest = blockText(profile.blocks.filter((b) => b.reason === 'checklist'));
+    return rest ? `${own} ${rest}` : own;
+  });
 
   /* ---- Prüfliste: Status und Notiz ---- */
   const STATUSES: ChecklistStatus[] = ['open', 'checked', 'problem'];
@@ -231,7 +246,7 @@
       {#if profile.score !== null}
         <b class="t-score hk-num">{profile.score}</b><span class="t-of hk-num">/ 100</span>
       {:else}
-        <span class="t-reason">{blockText(profile.blocks)}</span>
+        <span class="t-reason">{reasonText}</span>
       {/if}
       {#if custom}
         <!-- angepasste Gewichtung (früher im Reiter einstellbar): nur noch Kennzeichen und Rückweg zum Standard -->
@@ -410,19 +425,19 @@
 <style>
   .basis {
     display: grid;
-    gap: 10px;
+    gap: 12px;
     padding: 8px 0 4px;
   }
   .suit {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .hint {
     margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-3);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .muted {
     margin: 0;
@@ -437,9 +452,9 @@
   .excl {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
-    border-left: 2px solid var(--ui-danger);
+    gap: 8px;
+    padding: 8px 12px;
+    /* Fläche statt farbigem Rand links (Regel 02.12.2026) */
     border-radius: var(--r-kasten);
     background: var(--ui-danger-soft);
     color: var(--tinte);
@@ -447,8 +462,8 @@
   .excl-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-weight: 600;
+    gap: 8px;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-danger);
     font-size: var(--ui-fs-1);
   }
@@ -456,9 +471,9 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     font-size: var(--fs-ui);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .excl-text {
     min-width: 0;
@@ -468,28 +483,28 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 8px;
-    padding: 10px 12px;
+    padding: 12px 12px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
   }
   .t-score {
-    font: 500 22px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   /* angepasste Gewichtung: Hinweis, keine Wertung (Tinte, Rahmen) */
   .t-custom {
-    padding: 1px 7px;
+    padding: 1px 6px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-marke);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .t-reason {
     flex-basis: 100%;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .head {
     display: flex;
@@ -501,7 +516,7 @@
     min-width: 0;
   }
   .t-of {
-    font: 400 12px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .total :global(button) {
@@ -511,7 +526,7 @@
   .fold {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     padding-top: 8px;
     border-top: 1px solid var(--linie-2);
   }
@@ -525,24 +540,26 @@
     border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .fold-head:hover {
     background: var(--hover);
   }
+}
   .fold-title {
     flex: 1;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .fold-sum {
-    font: 400 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .fold-head :global(svg) {
     flex: none;
     color: var(--ui-text-3);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .fold.open .fold-head :global(svg) {
     transform: rotate(180deg);
@@ -573,31 +590,33 @@
     text-align: left;
     border-radius: var(--r-knopf-s);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   button.a-head:hover {
     background: var(--hover);
   }
+}
   .a-name {
     grid-area: name;
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .a-name small {
-    font: 400 11px/1 var(--font-family-sans);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-sans);
     color: var(--ui-text-3);
   }
   .a-score {
     grid-area: score;
-    font: 500 15px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-family-mono);
   }
   .a-head :global(svg) {
     grid-area: chev;
     color: var(--ui-text-3);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .area.open .a-head :global(svg) {
     transform: rotate(180deg);
@@ -633,7 +652,7 @@
     grid-template-columns: minmax(0, 1fr) auto 24px;
     gap: 8px;
     align-items: center;
-    min-height: 30px;
+    min-height: var(--h-bedien);
     font-size: var(--fs-ui);
     color: var(--tinte);
   }
@@ -642,7 +661,7 @@
     color: var(--tinte-2);
   }
   .c-val {
-    font: 500 12px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
   }
   .c-val.excl {
@@ -650,7 +669,7 @@
   }
   .crit.none .c-val {
     font-family: var(--font-family-sans);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
   }
   /* Prüfliste */
@@ -660,16 +679,16 @@
     gap: 4px;
   }
   .cl-group {
-    margin-top: 6px;
-    font-size: 11px;
-    font-weight: 600;
+    margin-top: 8px;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .cl-item {
     display: flex;
     flex-direction: column;
-    gap: 3px;
-    padding: 6px 0;
+    gap: 2px;
+    padding: 8px 0;
     border-top: 1px solid var(--linie-2);
   }
   .cl-item.problem {
@@ -683,7 +702,7 @@
     gap: 8px;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .cl-name {
     min-width: 0;
@@ -694,7 +713,7 @@
     overflow-wrap: anywhere;
   }
   .cl-st {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .cl-item.problem .cl-st {
@@ -703,11 +722,11 @@
   .cl-status {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 2px 8px 2px 6px;
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     box-shadow: inset 0 0 0 1px var(--linie);
     background: var(--white);
@@ -748,29 +767,31 @@
   }
   .seg {
     padding: 2px 8px;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     border-left: 1px solid var(--linie);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .seg:first-child {
     border-left: 0;
   }
+  @media (hover: hover) and (pointer: fine) {
   .seg:hover:not(:disabled) {
     color: var(--tinte);
     background: var(--hover);
   }
+}
   .seg:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: -2px;
   }
-  /* Violett nur für die Wahl; „Problem“ als einzige rote Wahl */
+  /* gewähltes Segment: Petrol gefüllt; „Problem“ als einzige rote Wahl */
   .seg.on {
-    background: var(--v-50);
-    color: var(--v-500);
-    font-weight: 600;
+    background: var(--zustand);
+    color: var(--auf-zustand);
+    font-weight: var(--p-gewicht-betont);
   }
   .seg.problem.on {
     background: var(--ui-danger-soft);
@@ -783,20 +804,22 @@
     gap: 8px;
   }
   .cl-note {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .cl-edit {
     margin-left: auto;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .cl-edit:hover {
     color: var(--tinte);
   }
+}
   .cl-edit:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -808,7 +831,7 @@
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte);
     background: var(--white);
   }
@@ -820,7 +843,7 @@
   .mk {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .mk-tbl {
     width: 100%;
@@ -828,7 +851,7 @@
     font-size: var(--ui-fs-1);
   }
   .mk-tbl th {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     font-size: 10.5px;
     color: var(--ui-text-3);
     text-align: left;
@@ -838,7 +861,7 @@
     padding: 4px 0;
     border-top: 1px solid var(--linie-2);
     vertical-align: top;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   .mk-tbl .r {
     text-align: right;
@@ -846,8 +869,8 @@
     white-space: nowrap;
   }
   .mk-tbl td.r {
-    padding-left: 6px;
-    font: 400 10.5px/1.3 var(--font-family-mono);
+    padding-left: 8px;
+    font: var(--p-gewicht-normal) 10.5px/var(--p-zeile-ui) var(--font-family-mono);
   }
   .mk-tbl td.miss {
     font-family: inherit;
@@ -855,7 +878,7 @@
     color: var(--ui-text-3);
   }
   .mk-tbl .u {
-    font: 400 10px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) 10px/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .mk-tbl tr.none td:first-child {

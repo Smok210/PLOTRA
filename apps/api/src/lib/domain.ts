@@ -377,7 +377,7 @@ export function variantBaseObjects(objects: unknown[]): unknown[] {
   const keep = (o: unknown): boolean => {
     if (!o || typeof o !== 'object') return false;
     const obj = o as { type?: unknown; properties?: { type?: unknown } };
-    if (obj.type === 'imageOverlay' || obj.type === 'cadOverlay') return true;
+    if (obj.type === 'imageOverlay' || obj.type === 'cadOverlay' || obj.type === 'modelOverlay') return true;
     return obj.type === 'zone' && (VARIANT_BASE_ZONE_TYPES as readonly unknown[]).includes(obj.properties?.type);
   };
   return objects.filter(keep).map((o) => structuredClone(o));

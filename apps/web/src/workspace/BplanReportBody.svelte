@@ -119,8 +119,8 @@
     flex: 1;
     min-width: 0;
     display: flex;
-    gap: 72px;
-    padding-top: 18px;
+    gap: 64px;
+    padding-top: 16px;
   }
   .bp-main {
     flex: 1;
@@ -132,8 +132,8 @@
     font-variant-numeric: tabular-nums;
   }
   thead th {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
     padding: 0 0 10px;
     border-bottom: 1px solid var(--ui-line-strong);
@@ -141,20 +141,20 @@
   }
   tbody th {
     text-align: left;
-    font-size: 17px;
-    font-weight: 500;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 15px 0;
+    padding: 16px 0;
   }
   tbody th small {
     display: block;
-    font-size: 12px;
-    font-weight: 400;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-2);
   }
   td {
-    padding: 15px 0;
-    font: 500 19px/1.2 var(--font-family-mono);
+    padding: 16px 0;
+    font: var(--p-gewicht-betont) var(--p-schrift-18)/var(--p-zeile-eng) var(--font-family-mono);
     color: var(--ui-text-2);
   }
   tbody tr {
@@ -162,7 +162,7 @@
   }
   .r {
     text-align: right;
-    padding-left: 18px;
+    padding-left: 16px;
     white-space: nowrap;
   }
   td.ist {
@@ -170,7 +170,7 @@
   }
   .bar {
     width: 30%;
-    padding-left: 28px;
+    padding-left: 24px;
   }
   .track {
     position: relative;
@@ -198,25 +198,25 @@
     background: var(--tinte);
   }
   td.d {
-    font-size: 17px;
+    font-size: var(--p-schrift-16);
   }
   tr.kept td.d,
   tr.open td.d {
     font-family: inherit;
-    font-weight: 400;
-    font-size: 15px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-15);
   }
   tr.over td.d,
   tr.under td.d {
     color: var(--ui-warn-text);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .legend {
     display: flex;
     align-items: center;
     gap: 8px;
-    margin: 18px 0 0;
-    font-size: 13px;
+    margin: 16px 0 0;
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
   }
   .k-fill {
@@ -228,7 +228,7 @@
   .k-mark {
     width: 2px;
     height: 16px;
-    margin-left: 14px;
+    margin-left: 12px;
     background: var(--tinte);
   }
   .bp-side {
@@ -236,26 +236,26 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 28px;
+    gap: 24px;
   }
   h3 {
     margin: 0 0 10px;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
   dl {
     margin: 0;
     display: flex;
     flex-direction: column;
-    gap: 7px;
+    gap: 6px;
   }
   dl div {
     display: grid;
     grid-template-columns: 150px minmax(0, 1fr);
     gap: 12px;
-    font-size: 15px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-klein);
   }
   dt {
     color: var(--ui-text-2);
@@ -266,8 +266,8 @@
   }
   .blk p {
     margin: 0;
-    font-size: 15px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte);
   }
   .warn {
@@ -276,8 +276,8 @@
   }
   .ref {
     margin: auto 0 0;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-2);
   }
 </style>

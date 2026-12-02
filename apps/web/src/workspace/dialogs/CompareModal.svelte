@@ -157,21 +157,21 @@
     display: flex;
     align-items: center;
     gap: 8px 16px;
-    padding: 20px 24px 16px;
+    padding: 24px 24px 16px;
     border-bottom: 1px solid var(--linie);
     flex-wrap: wrap;
   }
   h2 {
-    font-size: 22px;
-    font-weight: 600;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
-    line-height: 1.2;
+    line-height: var(--p-zeile-eng);
     color: var(--tinte);
     margin: 0;
   }
   .hint {
     font-size: var(--fs-ui);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
     margin: 0;
     max-width: 34em;
@@ -186,7 +186,7 @@
   }
   .empty {
     color: var(--tinte-2);
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
   }
   .scroll {
     overflow: auto;
@@ -199,13 +199,13 @@
     border-spacing: 0;
     /* Die Tabelle füllt den Dialog: Linien und Abschnittstitel laufen bis an dieselbe rechte Achse wie die Kopfzeile. */
     width: 100%;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
   }
   th,
   td {
     /* globale Klassen (z. B. Block-Darstellung) dürfen die Tabellenzellen nicht umbauen */
     display: table-cell;
-    padding: 9px 18px;
+    padding: 8px 16px;
     box-sizing: border-box;
     border-bottom: 1px solid var(--linie-2);
   }
@@ -215,7 +215,7 @@
     z-index: 2;
     background: var(--white);
     vertical-align: bottom;
-    padding-block: 18px 14px;
+    padding-block: 16px 12px;
     border-bottom-color: var(--tinte);
   }
   .corner,
@@ -225,7 +225,7 @@
     z-index: 1;
     background: var(--white);
     text-align: left;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte);
     white-space: nowrap;
     width: 200px;
@@ -243,7 +243,7 @@
     padding-right: 24px;
   }
   .rl.indent {
-    padding-left: 36px;
+    padding-left: 32px;
     color: var(--tinte-2);
   }
   .variant {
@@ -282,30 +282,34 @@
   .thumb.eckrahmen i:nth-of-type(2) { right: -6px; top: -6px; }
   .thumb.eckrahmen i:nth-of-type(3) { left: -6px; bottom: -6px; }
   .thumb.eckrahmen i:nth-of-type(4) { right: -6px; bottom: -6px; }
+  @media (hover: hover) and (pointer: fine) {
   .thumb:not(.eckrahmen):hover :global(.mini) {
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
+}
   .title-row {
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .title {
     display: inline-flex;
     align-items: center;
     gap: 4px;
     max-width: 100%;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
     color: var(--tinte);
     border-radius: var(--r-marke);
   }
   .title :global(svg) {
     color: var(--tinte-2);
-    transition: transform 200ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .title:hover :global(svg) {
     transform: translate(2px, -2px);
   }
+}
   .title:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -320,10 +324,10 @@
     gap: 8px;
     align-items: center;
     min-height: 22px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .badge {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -334,21 +338,23 @@
     border-radius: var(--r-marke);
     background: var(--v-100);
     color: var(--v-500);
-    font-size: 11.5px;
-    font-weight: 600;
-    line-height: 1.5;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-text);
   }
   /* die anderen Spalten bieten das Verb als leisen Textlink */
   .ref-btn {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-radius: var(--r-marke);
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .ref-btn:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .ref-btn:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -358,7 +364,7 @@
     text-align: left;
     padding-top: 24px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     background: var(--white);
     position: sticky;
@@ -367,7 +373,7 @@
   .cell {
     text-align: right;
     white-space: nowrap;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .cv {
     display: flex;
@@ -380,12 +386,12 @@
     color: var(--tinte);
   }
   .share {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   /* Abweichung in derselben Zeile wie der Wert */
   .d {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .delta-sign {

@@ -55,13 +55,13 @@
   .legend {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
   }
   .name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -139,7 +139,7 @@
   .detail {
     margin-left: auto;
     padding-left: 8px;
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
     white-space: nowrap;
   }
@@ -162,12 +162,12 @@
   .note {
     margin: 0;
     color: var(--ui-text-2);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .compact {
     gap: 4px;
   }
   .compact .entries {
-    gap: 3px;
+    gap: 2px;
   }
 </style>

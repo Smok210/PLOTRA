@@ -51,44 +51,44 @@
 
 <style>
   .wrap {
-    width: min(44rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    width: min(44rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
-    padding: clamp(40px, 6vw, 72px) 0;
+    padding: clamp(48px, 6vw, 64px) 0;
   }
   /* Lesefläche: Titel eng, Text 15 px mit ruhigem Zeilenabstand, höchstens ~70 Zeichen */
   .markdown-body {
     color: var(--tinte-2);
   }
   .markdown-body :global(h1) {
-    margin: 0 0 20px;
-    font-size: 32px;
-    line-height: 1.06;
+    margin: 0 0 24px;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
   }
   .markdown-body :global(h2) {
-    margin: 36px 0 12px;
-    font-size: 22px;
-    line-height: 1.2;
+    margin: 32px 0 12px;
+    font-size: var(--p-schrift-20);
+    line-height: var(--p-zeile-eng);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
   .markdown-body :global(h3) {
     margin: 24px 0 8px;
-    font-size: 17px;
+    font-size: var(--p-schrift-16);
     letter-spacing: -0.02em;
     color: var(--tinte);
   }
   .markdown-body :global(p),
   .markdown-body :global(li) {
-    font-size: 15px;
-    line-height: 1.6;
-    margin-bottom: 10px;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-text);
+    margin-bottom: 12px;
     overflow-wrap: anywhere;
   }
   .markdown-body :global(a) {
     color: var(--v-500);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     text-underline-offset: 3px;
   }
 </style>

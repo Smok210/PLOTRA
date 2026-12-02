@@ -453,7 +453,7 @@
     stroke: var(--petrol-100);
   }
   .tag {
-    font: 600 11px var(--font-family-sans);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-sans);
     fill: var(--tinte);
     stroke: var(--white);
     stroke-width: 3px;
@@ -469,11 +469,11 @@
     position: absolute;
     z-index: 6;
     transform: translate(-50%, -50%);
-    padding: 3px 7px;
+    padding: 2px 6px;
     border-radius: var(--r-marke);
     background: var(--v-500);
     color: var(--white);
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     pointer-events: none;
@@ -500,7 +500,7 @@
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
-    padding: 10px 14px;
+    padding: 12px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
   }
@@ -510,13 +510,14 @@
   .alt {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: 0.75rem;
     color: var(--tinte-2, inherit);
   }
   .alt input {
     width: 4.5rem;
-    padding: 3px 6px;
+    height: var(--h-bedien);
+    padding: 0 6px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
     font: inherit;

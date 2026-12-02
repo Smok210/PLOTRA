@@ -24,7 +24,7 @@
   "{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.": "{n} källarförråd får inte plats intill kärnorna – planera förråd i lägenheterna eller ytterligare ett källarplan.",
   "State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.": "Delstatens byggrätt kräver ett tillräckligt stort förråd per lägenhet (i eller utanför lägenheten, ingen yta angiven). Husregel: 5,0 m² förråd per lägenhet, varav minst 1,0 m² i lägenheten – resten som källarförråd.",
   "No room left for the bicycle room in the basement – plan it at ground level.": "Det finns ingen plats kvar för cykelrummet i källaren – planera det i markplan.",
-  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Parkering: {n} plats(er) i 1:a källarplanet får ge plats åt källarzonen.",
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Parkering: {n} {n:plats|platser} i 1:a källarplanet får ge plats åt källarzonen.",
   "Core": "Kärna",
   "Ramp access": "Infart",
   "The ramp rises towards the tip of the wedge.": "Rampen stiger mot kilens spets.",

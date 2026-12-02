@@ -29,7 +29,7 @@
 
 <style>
   .wrap {
-    width: min(36rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    width: min(36rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
     padding: clamp(48px, 8vw, 96px) 0;
     display: flex;
@@ -37,17 +37,17 @@
     gap: 12px;
   }
   h1 {
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     text-wrap: balance;
   }
   p {
     max-width: 34em;
-    font-size: 15px;
-    line-height: 1.55;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   .actions {

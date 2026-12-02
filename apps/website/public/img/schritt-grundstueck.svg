@@ -1,46 +1,46 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="80 54 312 224">
 <defs>
-<pattern id="schrittgrundstueck_wiese" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#BFDDD3"/><path d="M0 .5H5M.5 0V5" stroke="#fff" stroke-width="1"/></pattern>
-<pattern id="schrittgrundstueck_park" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 2.5H5" stroke="#8FC4B5" stroke-width="1.2"/></pattern>
-<pattern id="schrittgrundstueck_hof" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#F4F1FA"/><circle cx="2.5" cy="2.5" r=".8" fill="#5B4BA3"/></pattern>
+<pattern id="schrittgrundstueck_wiese" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#d6d6d6"/><path d="M0 .5H5M.5 0V5" stroke="#fff" stroke-width="1"/></pattern>
+<pattern id="schrittgrundstueck_park" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 2.5H5" stroke="#b9b9b9" stroke-width="1.2"/></pattern>
+<pattern id="schrittgrundstueck_hof" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#f4f4f4"/><circle cx="2.5" cy="2.5" r=".8" fill="#646464"/></pattern>
 </defs>
-<polygon points="0.0,0.0 520.0,0.0 520.0,380.0 0.0,380.0" fill="#fff" stroke="#DDE5E1" stroke-width="1"/>
+<polygon points="0.0,0.0 520.0,0.0 520.0,380.0 0.0,380.0" fill="#fff" stroke="#e3e3e3" stroke-width="1"/>
 <polygon points="0.0,0.0 8.0,0.0 32.0,380.0 0.0,380.0" fill="url(#schrittgrundstueck_wiese)"/>
 <polygon points="36.0,0.0 80.0,0.0 92.0,380.0 60.0,380.0" fill="url(#schrittgrundstueck_wiese)"/>
-<polygon points="8.0,0.0 36.0,0.0 60.0,380.0 32.0,380.0" fill="#2C7A6E"/>
-<polygon points="96.0,0.0 380.0,0.0 380.0,44.0 96.0,44.0" fill="none" stroke="#DDE5E1" stroke-width="1"/>
-<polygon points="96.0,68.0 380.0,68.0 380.0,260.0 96.0,260.0" fill="none" stroke="#DDE5E1" stroke-width="1"/>
-<polygon points="96.0,288.0 380.0,288.0 380.0,380.0 96.0,380.0" fill="none" stroke="#DDE5E1" stroke-width="1"/>
-<polygon points="408.0,0.0 520.0,0.0 520.0,44.0 408.0,44.0" fill="none" stroke="#DDE5E1" stroke-width="1"/>
-<polygon points="408.0,68.0 520.0,68.0 520.0,260.0 408.0,260.0" fill="none" stroke="#DDE5E1" stroke-width="1"/>
-<polygon points="408.0,288.0 520.0,288.0 520.0,380.0 408.0,380.0" fill="none" stroke="#DDE5E1" stroke-width="1"/>
-<polygon points="104.0,296.0 264.0,296.0 264.0,376.0 104.0,376.0" fill="url(#schrittgrundstueck_park)" stroke="#8FC4B5" stroke-width="0.8"/>
-<polygon points="116.0,88.0 356.0,80.0 364.0,248.0 108.0,248.0" fill="none" stroke="#5B4BA3" stroke-width="1.6" stroke-dasharray="6 4" stroke-linejoin="round"/>
-<circle cx="200.0" cy="254.0" r="6.5" fill="#fff" stroke="#E9D25A" stroke-width="1.4"/><circle cx="200.0" cy="254.0" r="2.6" fill="#E9D25A"/>
-<circle cx="124.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="149.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="174.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="224.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="249.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="274.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="299.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="324.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="349.0" cy="254.0" r="2.5" fill="#8FC4B5"/>
-<circle cx="68.0" cy="120.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="72.0" cy="224.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="76.0" cy="312.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="140.0" cy="320.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="176.0" cy="352.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="228.0" cy="320.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="244.0" cy="356.0" r="3.4" fill="#2C7A6E"/>
-<circle cx="128.0" cy="360.0" r="3.4" fill="#2C7A6E"/>
-<rect x="120" y="6" width="80" height="28" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="216" y="4" width="60" height="32" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="292" y="10" width="76" height="24" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="420" y="4" width="68" height="32" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="420" y="80" width="48" height="96" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="480" y="80" width="32" height="56" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="420" y="192" width="84" height="52" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="280" y="304" width="88" height="60" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
-<rect x="420" y="300" width="80" height="56" fill="#ECEEED" stroke="#C9CECB" stroke-width=".8"/>
+<polygon points="8.0,0.0 36.0,0.0 60.0,380.0 32.0,380.0" fill="#6e6e6e"/>
+<polygon points="96.0,0.0 380.0,0.0 380.0,44.0 96.0,44.0" fill="none" stroke="#e3e3e3" stroke-width="1"/>
+<polygon points="96.0,68.0 380.0,68.0 380.0,260.0 96.0,260.0" fill="none" stroke="#e3e3e3" stroke-width="1"/>
+<polygon points="96.0,288.0 380.0,288.0 380.0,380.0 96.0,380.0" fill="none" stroke="#e3e3e3" stroke-width="1"/>
+<polygon points="408.0,0.0 520.0,0.0 520.0,44.0 408.0,44.0" fill="none" stroke="#e3e3e3" stroke-width="1"/>
+<polygon points="408.0,68.0 520.0,68.0 520.0,260.0 408.0,260.0" fill="none" stroke="#e3e3e3" stroke-width="1"/>
+<polygon points="408.0,288.0 520.0,288.0 520.0,380.0 408.0,380.0" fill="none" stroke="#e3e3e3" stroke-width="1"/>
+<polygon points="104.0,296.0 264.0,296.0 264.0,376.0 104.0,376.0" fill="url(#schrittgrundstueck_park)" stroke="#b9b9b9" stroke-width="0.8"/>
+<polygon points="116.0,88.0 356.0,80.0 364.0,248.0 108.0,248.0" fill="none" stroke="#646464" stroke-width="1.6" stroke-dasharray="6 4" stroke-linejoin="round"/>
+<circle cx="200.0" cy="254.0" r="6.5" fill="#fff" stroke="#d2d2d2" stroke-width="1.4"/><circle cx="200.0" cy="254.0" r="2.6" fill="#d2d2d2"/>
+<circle cx="124.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="149.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="174.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="224.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="249.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="274.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="299.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="324.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="349.0" cy="254.0" r="2.5" fill="#b9b9b9"/>
+<circle cx="68.0" cy="120.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="72.0" cy="224.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="76.0" cy="312.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="140.0" cy="320.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="176.0" cy="352.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="228.0" cy="320.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="244.0" cy="356.0" r="3.4" fill="#6e6e6e"/>
+<circle cx="128.0" cy="360.0" r="3.4" fill="#6e6e6e"/>
+<rect x="120" y="6" width="80" height="28" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="216" y="4" width="60" height="32" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="292" y="10" width="76" height="24" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="420" y="4" width="68" height="32" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="420" y="80" width="48" height="96" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="480" y="80" width="32" height="56" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="420" y="192" width="84" height="52" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="280" y="304" width="88" height="60" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
+<rect x="420" y="300" width="80" height="56" fill="#eeeeee" stroke="#cdcdcd" stroke-width=".8"/>
 </svg>

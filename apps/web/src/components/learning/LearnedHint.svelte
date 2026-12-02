@@ -41,7 +41,7 @@
     font-size: var(--fs-xs);
     color: var(--grey-500);
     margin: 0.25rem 0 0;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .learned :global(svg) {
     flex-shrink: 0;

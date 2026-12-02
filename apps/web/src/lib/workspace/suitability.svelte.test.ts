@@ -205,7 +205,7 @@ describe('Texte', () => {
   });
   it('Kurve und Sperrgrund', () => {
     expect(curveText(c({ curve: [[400, 100], [1200, 0]] }))).toMatch(/^400 m → 100 · 1[.,]2 km → 0$/);
-    expect(blockText([{ reason: 'exclusion', criterion: 'flood' }, { reason: 'missing', criterion: 'contamination' }])).toBe('blocked: exclusion reason not checked (Flooding)');
+    expect(blockText([{ reason: 'exclusion', criterion: 'flood' }, { reason: 'missing', criterion: 'contamination' }])).toBe('open: exclusion reason not checked (Flooding)');
     expect(blockText([{ reason: 'missing', criterion: 'monument' }, { reason: 'missing', criterion: 'contamination' }])).toBe('not assessable: monument information, contaminated land information are missing');
     expect(blockText([{ reason: 'provisional', subArea: 'environment' }])).toBe('not assessable: data basis below 70 % (Environment)');
     expect(blockText([{ reason: 'checklist', item: 'soil' }, { reason: 'missing', criterion: 'contamination' }])).toBe('blocked: problem in the site checklist (Subsoil (geotechnical report))');

@@ -167,7 +167,7 @@
  "Plot: {high} % high, {medium} % elevated flood exposure": "Grundstück: {high} % hohe, {medium} % erhöhte Hochwassergefahr",
  "Plot: {share} % moist or wet": "Grundstück: {share} % feucht oder nass",
  "Plot: {hot} % hot or warm, {cool} % cool": "Grundstück: {hot} % heiß oder warm, {cool} % kühl",
- "Includes {n} planned building(s).": "Mit {n} geplanten Gebäuden eingerechnet.",
+ "Includes {n} planned building(s).": "Mit {n} {n:geplantem Gebäude|geplanten Gebäuden} eingerechnet.",
  "Green corridors link existing green along wet, low ground; pocket parks are proposed on unbuilt land far from larger green; wet low areas suit eco parks and rain retention. Proposals only – check ownership and planning law.": "Grünkorridore verbinden bestehendes Grün entlang nasser Tieflagen; Pocket-Parks werden auf unbebauten Flächen fern von größerem Grün vorgeschlagen; nasse Tieflagen eignen sich für Ökoparks und Regenrückhalt. Nur Vorschläge – Eigentum und Planungsrecht prüfen.",
  "Proposals": "Vorschläge",
  "at the plot": "am Grundstück",

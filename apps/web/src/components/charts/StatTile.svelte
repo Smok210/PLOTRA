@@ -26,13 +26,13 @@
   .tile {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
   .lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     color: var(--tinte-2);
     font-size: var(--chart-fs, var(--ui-fs-1));
     white-space: nowrap;
@@ -42,21 +42,21 @@
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
     font-size: var(--chart-fs-value, 20px);
-    font-weight: 500;
-    line-height: 1.15;
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     letter-spacing: -0.03em;
     white-space: nowrap;
   }
   .unit {
-    margin-left: 3px;
+    margin-left: 2px;
     color: var(--tinte-2);
     font-size: var(--chart-fs, 11.5px);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     letter-spacing: 0;
   }
   .sub {
     color: var(--ui-text-3);
     font-size: var(--chart-fs, 11.5px);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
 </style>

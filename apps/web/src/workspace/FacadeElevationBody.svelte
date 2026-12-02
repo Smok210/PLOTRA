@@ -147,17 +147,17 @@
 <style>
   .line {
     margin: 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .line.bad,
   .bad {
     color: var(--ui-danger, var(--graphite-100));
   }
   .rooms {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     padding: 0;
     list-style: none;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .rooms li {
     display: flex;
@@ -170,19 +170,19 @@
     min-height: 0;
     display: flex;
     gap: 32px;
-    padding: 18px 0 14px;
+    padding: 16px 0 12px;
   }
   .fe-draw {
     width: 912px;
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-height: 0;
   }
   .fe-row {
     display: flex;
-    gap: 10px;
+    gap: 8px;
   }
   .fe-row figure {
     flex: 1;
@@ -196,12 +196,12 @@
     align-items: baseline;
     gap: 12px;
     height: 24px;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     border-bottom: 1px solid var(--ui-line);
   }
   figcaption span {
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .fe-svg :global(svg) {
     display: block;
@@ -209,17 +209,17 @@
   .hint {
     color: var(--ui-text-2);
     margin: auto 0 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .fe-side {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
   .fe-side > .blk {
-    padding-top: 18px;
+    padding-top: 16px;
     border-top: 1px solid var(--ui-line);
   }
   .hero {
@@ -232,19 +232,19 @@
     align-items: center;
     gap: 8px;
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
   }
   .hero-v {
-    font-size: 54px;
-    font-weight: 600;
-    line-height: 1.1;
+    font-size: var(--p-schrift-48);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .hero-v small {
     font-size: 0.32em;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
     color: var(--ui-text-2);
     margin-left: 0.3em;
@@ -252,39 +252,39 @@
   .blk {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   h3 {
     display: flex;
     align-items: center;
     margin: 0;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
   }
   h3 .aside {
     margin-left: auto;
-    font-weight: 500;
-    font-size: 13px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
   }
   .tbl {
     width: 100%;
     border-collapse: collapse;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
   }
   .tbl th,
   .tbl td {
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid var(--ui-line);
     text-align: left;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .tbl th {
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .tbl tfoot td {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-bottom: none;
   }
   .r {
@@ -306,13 +306,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    font-size: 14px;
+    gap: 8px;
+    font-size: var(--p-schrift-13);
   }
   .mats li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .mats i {
     width: 18px;

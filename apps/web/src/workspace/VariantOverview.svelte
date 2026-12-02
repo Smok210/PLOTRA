@@ -21,7 +21,8 @@
   import type { Evaluation, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
-  let { onCompare, onClose }: { onCompare: (ids: string[]) => void; onClose: () => void } = $props();
+  // onRename (02.12.2026): „Umbenennen“ als Eintrag der Übersicht, vorher nur per Doppelklick auf den Namen
+  let { onCompare, onClose, onRename }: { onCompare: (ids: string[]) => void; onClose: () => void; onRename?: () => void } = $props();
   const ws = getWorkspace();
   const client = useQueryClient();
   // Objekte aller Varianten (Vorschaubild und Kennzahlen auch für die nicht geöffneten); staleTime 0 wie bisher im Reiter
@@ -179,6 +180,7 @@
     <Button variant="primary" size="small" icon="plus" loading={busy === 'new'} disabled={ws.readOnly || !!busy} onclick={createVariant}>{t('New scenario')}</Button>
     <Button size="small" icon="copy" loading={busy === 'copy'} disabled={ws.readOnly || !!busy} onclick={copy}>{t('Copy')}</Button>
     <Button size="small" icon="step-compare" disabled={items.length < 2} onclick={() => { onClose(); onCompare(items.map((e) => e._id)); }}>{t('Compare in detail')}</Button>
+    {#if onRename && !ws.readOnly}<Button size="small" icon="pencil" onclick={onRename}>{t('Rename the scenario')}</Button>{/if}
   </div>
 </div>
 
@@ -192,21 +194,22 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 14px;
-    background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--shadow-ink) 16%, transparent));
+    padding: 12px;
+    /* Fläche und Schatten kommen von der Schwebe (Popover) darum; hier keine zweite Hülle */
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
   .head {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     color: var(--tinte);
   }
@@ -222,7 +225,7 @@
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
-    gap: 10px;
+    gap: 12px;
     overflow: auto;
     min-height: 0;
   }
@@ -240,7 +243,7 @@
     display: grid;
     gap: 8px;
     width: 100%;
-    padding: 0 0 10px;
+    padding: 0 0 12px;
     border: 0;
     background: none;
     text-align: left;
@@ -267,30 +270,30 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    padding: 0 10px;
-    font-weight: 600;
+    padding: 0 12px;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .name small {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
   .kv {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto 58px;
-    gap: 5px 8px;
+    gap: 4px 8px;
     align-items: center;
-    padding: 0 10px;
+    padding: 0 12px;
   }
   .w {
-    font: 500 12px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
     text-align: right;
     font-variant-numeric: tabular-nums;
   }
   .dv {
-    font: 500 11px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
     border-radius: var(--r-marke);
     padding: 1px 4px;
@@ -314,18 +317,22 @@
     background: var(--white);
     border-radius: var(--r-knopf-s);
   }
-  .card:hover .del,
   .card:focus-within .del {
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .card:hover .del {
+    opacity: 1;
+  }
+}
   .confirm {
     position: absolute;
     inset: 0;
     display: flex;
     flex-direction: column;
     justify-content: center;
-    gap: 10px;
-    padding: 14px;
+    gap: 12px;
+    padding: 12px;
     background: color-mix(in srgb, var(--white) 96%, transparent);
     border-radius: var(--r-kasten);
     color: var(--tinte);

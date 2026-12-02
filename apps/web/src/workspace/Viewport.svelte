@@ -4,6 +4,7 @@
   // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
   import { nextSectionOnClick, sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
+  import ReglerSpur from '../components/ui/ReglerSpur.svelte';
   import { SceneView, type EditHandle } from '../lib/scene/SceneView';
   import { buildingHeight } from '../lib/workspace/statistics';
   import { basicFloors } from '../lib/workspace/factory';
@@ -13,6 +14,7 @@
   import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
+  import { buildingDetailOf } from '../lib/types';
   import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
   import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
@@ -61,7 +63,8 @@
   import MeasureOverlay from './MeasureOverlay.svelte';
   import PlanScaleOverlay from './PlanScaleOverlay.svelte';
   import { planFitter } from '../lib/workspace/planFit.svelte';
-  import { closedPathAt, isCadOverlay } from '../lib/cad/cadOverlay';
+  import { cadWorldPaths, closedPathAt, isCadOverlay, type CadOverlayObject } from '../lib/cad/cadOverlay';
+  import { isModelOverlay } from '../lib/scene/modelImport';
   import { cadTools } from '../lib/cad/cadTools.svelte';
   import PlanBriefCard from './PlanBriefCard.svelte';
   import { planBrief } from '../lib/workspace/planBrief.svelte';
@@ -417,9 +420,11 @@
       untrack(() => projectLoad.start('context'));
       // „Umgebung“ ist erst fertig, wenn die Gebäude in der Szene stehen (Nutzer 22.11.2026: nach dem Ladebild müssen
       // Karte, Bäume und Gebäude sofort sichtbar sein) – das meldet der Darstellungs-Effekt; ohne Gebäude hier
-      void loadContext(b, ref).finally(() => {
-        if (!ws.contextBuildings.entities.length && !contextBuildings.length) projectLoad.done('context');
-      });
+      void loadContext(b, ref)
+        .catch(() => false)
+        .then((waitingForLod2) => {
+          if (!waitingForLod2 && !ws.contextBuildings.entities.length && !contextBuildings.length) projectLoad.done('context');
+        });
     }
   });
 
@@ -432,6 +437,7 @@
   async function pollContextTrees() {
     // anfangs häufiger nachfragen (Bäume sind oft nach wenigen Sekunden fertig), danach alle 3 s; große LoD2-Kacheln
     // (bis 160 MB) oder langsame Landesdienste brauchen beim ersten Abruf mehrere Minuten
+    let errors = 0;
     for (let i = 0; i < 100; i++) {
       await new Promise((r) => setTimeout(r, i < 3 ? 1000 : 3000));
       if (!view) return;
@@ -444,29 +450,37 @@
         if (Array.isArray(ctx?.buildingAttribution)) ws.contextBuildings.attribution = ctx.buildingAttribution;
         // LoD2 ersetzt die Mapbox-Gebäude (amtliches Modell des Landes), danach füllen OSM- und Overture-Gebäude die Lücken: jeweils einmal nachladen
         const count = (list: { source?: string }[], src: string) => list.filter((x) => x?.source === src).length;
+        // LoD2 sofort zeigen, sobald es da ist (nicht erst nach dem Overture-Lückenfüller, Nutzer 01.12.2026); ebenso den Mapbox-Rückfall,
+        // falls LoD2 ausblieb und noch gar nichts zu sehen ist
+        const firstLod2 = blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2');
+        const firstAny = blds.length > 0 && !ws.contextBuildings.entities.length;
         if (
-          !ctx?.buildingsPending &&
           Array.isArray(blds) &&
-          ((blds.some((x: any) => x?.source === 'lod2') && !ws.contextBuildings.entities.some((x) => x.source === 'lod2')) || count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm') || count(blds, 'overture') > count(ws.contextBuildings.entities, 'overture'))
+          (firstLod2 || firstAny || (!ctx?.buildingsPending && (count(blds, 'osm') > count(ws.contextBuildings.entities, 'osm') || count(blds, 'overture') > count(ws.contextBuildings.entities, 'overture'))))
         ) {
           ws.contextBuildings.load(blds);
           contextEditable = !ws.shareToken && !ws.readOnly;
         }
         if (!ctx?.treesPending && !ctx?.buildingsPending) return;
+        errors = 0;
       } catch {
-        return;
+        // einzelne Fehler (Netz, Neustart des Servers) nicht als Ende werten
+        if (++errors >= 5) return;
       }
     }
   }
 
-  async function loadContext(b: [number, number, number, number], ref: [number, number]) {
+  /** lädt Gebäude und Bäume der Umgebung; true = das amtliche LoD2-Modell wird noch geholt (Ladebild wartet darauf) */
+  async function loadContext(b: [number, number, number, number], ref: [number, number]): Promise<boolean> {
     let raw: unknown[] = [];
+    let lod2Pending = false;
     try {
       const ctx: any = ws.shareToken ? (await shareApi.sharedProject(ws.shareToken))?.context : await projectApi.context(ws.projectId);
       raw = ctx?.context?.buildings ?? ctx?.contextBuildings ?? ctx?.buildings ?? [];
       ws.contextBuildings.attribution = Array.isArray(ctx?.buildingAttribution) ? ctx.buildingAttribution : [];
       ws.contextTrees.load(ctx?.context?.trees ?? ctx?.contextTrees ?? ctx?.trees ?? []);
       contextTrees = normalizeContextTrees(ws.contextTrees.entities, ref);
+      lod2Pending = !!ctx?.buildingsPending && !ws.shareToken;
       if ((ctx?.treesPending || ctx?.buildingsPending) && !ws.shareToken) void pollContextTrees();
     } catch {
       /* Kontext optional */
@@ -474,6 +488,19 @@
     if (Array.isArray(raw) && raw.length) {
       ws.contextBuildings.load(raw);
       contextEditable = !ws.shareToken && !ws.readOnly;
+    } else if (lod2Pending) {
+      // amtliches LoD2-Modell wird noch geholt: kein Mapbox-Ersatz (LoD1) zeigen, nur Gelände und Karte; die Gebäude kommen über
+      // pollContextTrees bzw. die Meldung „contextBuildingsUpdated“. Das Ladebild wartet darauf (Nutzer 01.12.2026: Projekt öffnete
+      // ohne Bäume und Umgebung) – „Umgebung“ meldet der Darstellungs-Effekt fertig, sobald Gebäude in der Szene stehen; bleibt
+      // LoD2 länger aus, gibt die Obergrenze in projectLoad den Arbeitsbereich frei, dann mit Hinweis
+      const iv = setInterval(() => {
+        if (!view || ws.contextBuildings.entities.length || contextBuildings.length) return clearInterval(iv);
+        if (!projectLoad.open) {
+          clearInterval(iv);
+          notify.info(t('The 3D model of the surroundings is loading and will appear shortly.'));
+        }
+      }, 500);
+      return true;
     } else {
       // fallback without stored context (e.g. no Mapbox token on the server): read-only buildings from vector tiles
       const fallback = await fetchMapboxBuildings(b, ref);
@@ -483,6 +510,7 @@
       projectLoad.done('context');
       onContextLoaded?.(fallback);
     }
+    return false;
   }
 
   // ---- Kontextgebäude + Bäume: Darstellung aus den Stores (Höhenvorschau, Ausblenden-Vorschau) ----
@@ -568,7 +596,9 @@
   // ---- Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“) ----
   $effect(() => {
     if (!view) return;
-    const mode = environmentData.bandMode;
+    // nur in Grundrisse und Auswerten, wie die Legende (SceneLegend) – sonst blieben Farben ohne Erklärung stehen
+    const bandStep = ws.step === 'plans' || ws.step === 'review';
+    const mode = bandStep ? environmentData.bandMode : 'off';
     const items =
       mode === 'off'
         ? []
@@ -591,7 +621,8 @@
       const d = o.detailing;
       const plans = d.type === 'detailed' ? effectivePlans(o) : [];
       if (plans.length) withPlans++;
-      if (!on) continue;
+      // einfaches Gebäude (Nutzer 01.12.2026): nie mit Fassade – weißer Baukörper, Wohnungsteilung als feine Linie bleibt sichtbar
+      if (!on || buildingDetailOf(o) === 'einfach') continue;
       const designJson = JSON.stringify(o.properties?.facadeDesign ?? null);
       const design = resolveDesign(o.properties?.facadeDesign as FacadeDesign | undefined);
       // Färbung des Baukörpers (Wohnungen, Sonne …): ohne Wandschicht, damit die Farben sichtbar bleiben
@@ -846,8 +877,9 @@
       (m) => ws.setBuildingMode(m)
     );
     // snap to corners/edges of existing objects and visible context buildings (snapping service)
-    draw.getSnapGeometry = () => snapGeometry();
+    draw.getSnapGeometry = (near) => snapGeometry(undefined, near);
     if (tool === 'zone' && (zone === 'park' || zone === 'tree-row' || zone === 'tree')) draw.onPreview = (pts) => view?.setVegetationPreview(vegetationPreview(zone, pts));
+    draw.parking = tool === 'zone' && zone === 'parking';
     draw.alignment = untrack(() => ws.drawAlignment);
     draw.onAlignmentChange = (a) => ws.setDrawAlignment(a);
   });
@@ -923,7 +955,54 @@
     view.setParcels(parcels.length ? { parcels, selectedIds, hoverId } : null);
   });
 
-  function snapGeometry(exclude?: string | string[]) {
+  /*
+   * Fangen an importierten Plänen (Nutzer 01.12.2026): Eckpunkte und Linien der platzierten PDF-Pläne (Vektordaten vom Server,
+   * /reference/:id/plan-info) und der CAD-Zeichnungen. Je Plan einmal ins Gelände gerechnet und gemerkt (Schlüssel: Lage der Ecken
+   * bzw. Zeichnung); beim Zeichnen nur die Punkte im Umkreis des Zeigers, weil ein Plan zehntausende Punkte bringen kann.
+   */
+  const PLAN_SNAP_REACH = 40;
+  const planSnapCache = new Map<string, { key: string; points: Point2[]; segments: [Point2, Point2][] }>();
+  function planSnapOf(o: ImageOverlayObject | CadOverlayObject): { points: Point2[]; segments: [Point2, Point2][] } | null {
+    if (isCadOverlay(o)) {
+      const key = JSON.stringify(o.transformation) + '|' + JSON.stringify(o.properties.cad.layers.map((l) => l.v)) + '|' + o.properties.cad.paths.length + '|' + JSON.stringify((o.properties.cad as { scale?: unknown }).scale ?? null);
+      const hit = planSnapCache.get(o.id);
+      if (hit?.key === key) return hit;
+      const points: Point2[] = [];
+      const segments: [Point2, Point2][] = [];
+      for (const q of cadWorldPaths(o)) {
+        q.pts.forEach((p, i) => {
+          points.push(p);
+          const nx = q.pts[i + 1] ?? (q.closed ? q.pts[0] : undefined);
+          if (nx) segments.push([p, nx]);
+        });
+      }
+      const v = { key, points, segments };
+      planSnapCache.set(o.id, v);
+      return v;
+    }
+    if (!(o.id in planFitter.info)) {
+      void untrack(() => planFitter.loadInfo(o.id));
+      return null;
+    }
+    const info = planFitter.info[o.id];
+    if (!info || (!info.snap?.length && !info.lines?.length)) return null;
+    const [nw, ne, , sw] = overlayCorners(o);
+    const key = [nw, ne, sw].map((p) => p.x.toFixed(3) + ',' + p.y.toFixed(3)).join(';') + '|' + info.snap.length + '|' + (info.lines?.length ?? 0);
+    const hit = planSnapCache.get(o.id);
+    if (hit?.key === key) return hit;
+    const w = (u: number, v: number): Point2 => ({ x: nw.x + u * (ne.x - nw.x) + v * (sw.x - nw.x), y: nw.y + u * (ne.y - nw.y) + v * (sw.y - nw.y) });
+    const points: Point2[] = [];
+    for (let k = 0; k + 1 < info.snap.length; k += 2) points.push(w(info.snap[k], info.snap[k + 1]));
+    const segments: [Point2, Point2][] = [];
+    for (const l of info.lines ?? []) {
+      for (let k = 0; k + 3 < l.length; k += 2) segments.push([w(l[k], l[k + 1]), w(l[k + 2], l[k + 3])]);
+    }
+    const v = { key, points, segments };
+    planSnapCache.set(o.id, v);
+    return v;
+  }
+
+  function snapGeometry(exclude?: string | string[], near?: Point2) {
     const skip = new Set(exclude === undefined ? [] : Array.isArray(exclude) ? exclude : [exclude]);
     const points: Point2[] = [];
     const segments: [Point2, Point2][] = [];
@@ -938,6 +1017,23 @@
       if (skip.has(o.id) || o.properties?.isVisible === false || !('footprint' in o) || !o.footprint) continue;
       if (o.type !== 'building' && o.type !== 'zone' && o.type !== 'parking' && o.type !== 'park') continue;
       addRing(transformPoints(footprintPolygon(o.footprint), o.transformation));
+    }
+    // importierte Pläne (PDF, CAD): nur in der Nähe des Zeigers
+    if (near) {
+      const r = PLAN_SNAP_REACH;
+      const inReach = (p: Point2) => Math.abs(p.x - near.x) <= r && Math.abs(p.y - near.y) <= r;
+      for (const o of ws.objects) {
+        if (skip.has(o.id) || o.properties?.isVisible === false || !(isImageOverlay(o) || isCadOverlay(o))) continue;
+        const g = planSnapOf(o as ImageOverlayObject | CadOverlayObject);
+        if (!g) continue;
+        for (const p of g.points) if (inReach(p)) points.push(p);
+        // Linie über den Umkreis hinweg (lange Wand): Rechteck der Linie schneidet das Fangquadrat
+        for (const sg of g.segments) {
+          const [a, b] = sg;
+          if (Math.max(a.x, b.x) < near.x - r || Math.min(a.x, b.x) > near.x + r || Math.max(a.y, b.y) < near.y - r || Math.min(a.y, b.y) > near.y + r) continue;
+          segments.push(sg);
+        }
+      }
     }
     // building lines: facades (≥ 6 m) of the visible surrounding buildings
     const alignLines: [Point2, Point2][] = [];
@@ -985,6 +1081,12 @@
       }
     }
     const obj = createFromDraw(r, ws.zoneTool, ws.objects, ws.vegetationDefaults);
+    // Darstellung aus der Unterleiste (Nutzer 01.12.2026): einfach = weiß mit Wohnungsteilung, detailliert = Fassade und Material
+    if (obj.type === 'building') {
+      const detail = ws.drawDetail;
+      obj.properties = { ...obj.properties, darstellung: detail, ...(detail === 'detailliert' ? { facadeDesign: ws.designForNewBuilding(obj.transformation.position) } : {}) };
+      if (detail === 'detailliert' && !ws.showFacade) ws.setShowFacade(true);
+    }
     ws.add([obj]);
     // Einzelbäume: das Werkzeug bleibt aktiv, jeder Klick setzt einen weiteren Baum (Esc beendet)
     if (r.kind === 'point') return;
@@ -1113,12 +1215,16 @@
         // planned garage: grip on the ramp entrance (wall side), drag along the garage edge
         const r = transformPoints((sel as ParkingObject).properties.garage!.ramp!, sel.transformation);
         hs.push({ kind: 'ramp', at: { x: (r[0].x + r[1].x) / 2, y: (r[0].y + r[1].y) / 2 }, z: 0.4, objectId: sel.id });
-      } else if (isImageOverlay(sel) || isCadOverlay(sel)) {
+      } else if (isImageOverlay(sel) || isCadOverlay(sel) || isModelOverlay(sel)) {
         // hochgeladener Plan bzw. importierte Zeichnung: Eckgriffe skalieren (gegenüberliegende Ecke bleibt stehen)
         overlayCorners(sel as ImageOverlayObject).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       } else if (sel.type === 'zone') {
         const z = sel as ZoneObject;
         transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
+      } else if ((sel.type === 'parking' && (sel as ParkingObject).properties.type === 'ground-parking') || sel.type === 'park') {
+        // Parkplatz und Park (Nutzer 01.12.2026): Ecken nach dem Zeichnen weiter verschiebbar wie bei Zonen
+        if (sel.footprint.type === 'polygon')
+          transformPoints(sel.footprint.polygon, sel.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
       }
     } else if (ws.contextBuildings.selectedId !== null && contextEditable) {
       const cid = String(ws.contextBuildings.selectedId);
@@ -1234,7 +1340,7 @@
       const raw = view.groundPoint(e.clientX, e.clientY);
       if (!raw) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+      if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
         const io = o as ImageOverlayObject;
         const { f, anchor } = cornerScale(io, h.index!, raw);
         const n = { ...io, ...scaleOverlay(io, f, anchor) } as ImageOverlayObject;
@@ -1262,7 +1368,7 @@
         return Math.hypot(s2.x - e.clientX, s2.y - e.clientY);
       };
       // Alt held: free placement without snapping
-      const s = e.altKey ? { p: raw, kind: null, guides: [] } : snapDraggedCorner(raw, px, snapGeometry(o.id), neighbours, base[i]);
+      const s = e.altKey ? { p: raw, kind: null, guides: [] } : snapDraggedCorner(raw, px, snapGeometry(o.id, raw), neighbours, base[i]);
       const p = s.p;
       handleDrag.vertex = p;
       const snapFb = { p, snapped: s.kind !== null, guides: s.guides };
@@ -1356,7 +1462,7 @@
       view.previewOutline(null);
       if (!vertex) return;
       const o = ws.objects.find((x) => x.id === h.objectId);
-      if (o && (isImageOverlay(o) || isCadOverlay(o))) {
+      if (o && (isImageOverlay(o) || isCadOverlay(o) || isModelOverlay(o))) {
         const { f, anchor } = cornerScale(o as ImageOverlayObject, h.index!, vertex);
         ws.update(o.id, (x) => ({ ...x, ...scaleOverlay(x as ImageOverlayObject, f, anchor) }) as typeof x);
         return;
@@ -1489,7 +1595,7 @@
       const s2 = view!.toScreen(q);
       return Math.hypot(s2.x - e.clientX, s2.y - e.clientY);
     };
-    const s = snapDraggedCorner(raw, px, snapGeometry(exclude), []);
+    const s = snapDraggedCorner(raw, px, snapGeometry(exclude, raw), []);
     return { p: s.p, snapped: s.kind !== null, guides: s.guides };
   }
   const angleTo = (c: Point2, p: Point2) => Math.atan2(p.y - c.y, p.x - c.x);
@@ -1958,11 +2064,11 @@
 {#if ws.walkMode === 'on' || ws.showNavHelp}
   <div class="nav-help" aria-label={t('Navigation keys')}>
     {#if ws.walkMode === 'on'}
-      <label class="eye">
-        {t('Eye height')}
-        <input type="range" min="0.5" max="3" step="0.05" value={ws.eyeHeight} aria-label={t('Eye height')} oninput={(e) => ws.setEyeHeight(Number((e.currentTarget as HTMLInputElement).value))} />
+      <div class="eye">
+        <span id="eye-hoehe">{t('Eye height')}</span>
+        <ReglerSpur value={[ws.eyeHeight]} min={0.5} max={3} step={0.05} labelledby="eye-hoehe" valueText={(v) => `${formatNumber(v, 2)} m`} oninput={([v]) => ws.setEyeHeight(v)} />
         <span class="eye-val">{formatNumber(ws.eyeHeight, 2)} m</span>
-      </label>
+      </div>
       <span><kbd>{t('Drag')}</kbd> {t('Look around')}</span>
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd> {t('Walk')}</span>
       <span><kbd>←</kbd><kbd>→</kbd> {t('Turn')}</span>
@@ -2043,15 +2149,14 @@
   .eye {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     white-space: nowrap;
   }
-  .eye input {
+  .eye > :global(.regler) {
     width: 90px;
-    accent-color: var(--v-500);
   }
   .eye-val {
-    font: 500 11.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   .nav-help kbd {
@@ -2063,15 +2168,15 @@
     background: var(--grey-100);
     border: 1px solid var(--grey-300);
     border-bottom-width: 2px;
-    border-radius: var(--r-marke);
-    padding: 0 3px;
+    border-radius: calc(var(--p-radius-bedien) / 2);
+    padding: 0 2px;
     margin-right: 1px;
   }
   .nav-close {
     position: absolute;
     right: 0.35rem;
     top: 0.15rem;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--grey-500);
   }
   .walk-hint {
@@ -2117,7 +2222,7 @@
     z-index: 5;
     display: flex;
     gap: 2px;
-    padding: 3px;
+    padding: 2px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);

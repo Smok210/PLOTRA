@@ -165,7 +165,7 @@
     left: var(--loc-legend-left, 12px);
     bottom: 10px;
     max-width: min(380px, calc(100% - var(--loc-legend-left, 12px) - 12px));
-    padding: 6px 10px 8px;
+    padding: var(--p-abstand-bedien) var(--p-abstand-zeile); /* 02.12.2026: Kasten 8/12, Filterzeile darunter 8 */
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     z-index: 2;
@@ -176,7 +176,7 @@
     bottom: 32px;
   }
   .lm-legend.closed {
-    padding-bottom: 6px;
+    padding-bottom: 8px;
     /* zugeklappt darf die Kopfzeile breiter werden, damit die Vorschau ganz lesbar bleibt */
     max-width: min(440px, calc(100% - 24px));
   }
@@ -184,22 +184,27 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    padding: 2px 0 6px;
-    margin-bottom: 4px;
+    padding: 0 0 var(--p-abstand-bedien);
+    margin-bottom: var(--p-abstand-bedien);
     border-bottom: 1px solid var(--linie-2);
   }
   .fchip {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    padding: 3px 8px 3px 4px;
+    gap: 4px;
+    height: var(--h-mini);
+    padding: 0 8px 0 4px;
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte);
     background: var(--white);
     box-shadow: inset 0 0 0 1px var(--linie);
     cursor: pointer;
+  }
+  /* eingeschaltete Schicht: weiße Kachel mit Petrol-Kante */
+  .fchip:not(.off) {
+    box-shadow: var(--wahl-kante);
   }
   .fchip.off {
     color: var(--ui-text-3);
@@ -232,13 +237,14 @@
   }
   .lg-head {
     all: unset;
+    min-height: var(--h-bedien);
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
     cursor: pointer;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
     font-size: var(--ui-fs-1);
     padding: 2px 0;
@@ -255,16 +261,16 @@
     flex: 1;
     min-width: 0;
     display: flex;
-    gap: 10px;
+    gap: 8px;
     overflow: hidden;
     white-space: nowrap;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-2);
   }
   .pv {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .pv svg {
     width: 20px;
@@ -287,7 +293,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
   }
   svg {
     width: 26px;

@@ -50,10 +50,10 @@
 <style>
   .brief {
     background: var(--white);
+    /* kein farbiger Rand links (Regel 02.12.2026): Haarlinie ringsum */
     border: 1px solid var(--linie);
-    border-left: 3px solid var(--v-300);
     border-radius: var(--r-kasten);
-    padding: 12px 12px 10px;
+    padding: 12px 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -66,14 +66,14 @@
   }
   .kicker {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-transform: uppercase;
     letter-spacing: 0.04em;
   }
   h3 {
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     margin: 0;
     letter-spacing: -0.01em;
@@ -81,12 +81,12 @@
   .summary {
     margin: 0;
     color: var(--tinte);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .more {
     align-self: flex-start;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     text-decoration: underline;
   }
@@ -102,7 +102,7 @@
     grid-template-columns: minmax(70px, 30%) 1fr auto;
     gap: 8px;
     align-items: baseline;
-    padding: 5px 0;
+    padding: 4px 0;
     border-top: 1px solid var(--linie-2, var(--linie));
   }
   .topic {
@@ -111,7 +111,7 @@
   }
   .value {
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     display: flex;
     flex-direction: column;
     gap: 1px;
@@ -119,13 +119,13 @@
     overflow-wrap: anywhere;
   }
   .note {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
   .src {
     font-size: 10.5px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-radius: var(--r-marke);
     padding: 1px 6px;
     white-space: nowrap;
@@ -147,19 +147,19 @@
   .block {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
   }
   .label {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .variants,
   .open {
     margin: 0;
-    padding-left: 18px;
+    padding-left: 16px;
     color: var(--tinte);
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
 </style>

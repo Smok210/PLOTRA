@@ -37,9 +37,9 @@
     background: var(--salbei);
     color: var(--tinte);
     border-bottom: 1px solid var(--linie);
-    font-size: 13px;
-    line-height: 1.4;
-    padding: 8px 44px;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
+    padding: 8px 32px;
     position: relative;
   }
   .warning {
@@ -57,13 +57,15 @@
     right: 10px;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--h-mini);
+    height: var(--h-mini);
     border-radius: var(--r-knopf-s);
     color: inherit;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .close-button:hover {
     background: color-mix(in srgb, var(--steel) 7%, transparent);
   }
+}
 </style>

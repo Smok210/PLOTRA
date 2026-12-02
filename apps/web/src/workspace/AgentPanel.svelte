@@ -8,6 +8,7 @@
   import Badge from '../components/ui/Badge.svelte';
   import Button from '../components/ui/Button.svelte';
   import { getWorkspace } from '../lib/workspace/context';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import { chatApi, userApi } from '../lib/api/endpoints';
   import { streamSSE, ApiError, Status } from '../lib/api/http';
   import { userSettings, spendCredits } from '../lib/stores/session';
@@ -92,6 +93,8 @@
   ];
 
   const ws = getWorkspace();
+  /** per Taste 6 geöffnet oder unter dem Projekt-Ladebild: ohne Einblendung (02.12.2026); beim Einhängen festgelegt */
+  const instant = untrack(() => ws.lastInputKeyboard || projectLoad.open);
   // Begrüßung und Vorschläge je Arbeitsmodus des Projekts (Dok. 61 §5.5); der Server nennt dem Modell den Modus ebenfalls
   const assistant = $derived(modePreset(ws.project?.effectiveMode).assistant);
   /** readable names of the agent's tools (English source texts, translated at render) */
@@ -461,6 +464,23 @@
   const variantIds = $derived([...new Set([...iterations.map((i) => i.evaluationId), ...messages.flatMap((m) => m.parts.filter((p) => p.type === 'variant').map((p) => p.evaluationId as string))])].filter(Boolean));
   const latestBrief = $derived([...messages].reverse().flatMap((m) => [...m.parts].reverse()).find((p) => p.type === 'brief')?.brief ?? null);
   let historyOpen = $state(true);
+  // Beschriftung der Skizzen (02.12.2026): Nummer zuerst, gemeinsamen Anfang aller Variantennamen weglassen, damit das
+  // Unterscheidende sichtbar bleibt (vorher neun gleiche Anfänge, Nummer abgeschnitten); nur eine Variante → „Iteration n“
+  const iterLabel = $derived.by(() => {
+    const names = [...new Set(iterations.map((i) => variantName(i.evaluationName)))];
+    if (names.length < 2) return (_name: string | undefined) => '';
+    let pre = names.reduce((a, b) => {
+      let k = 0;
+      while (k < a.length && a[k] === b[k]) k++;
+      return a.slice(0, k);
+    });
+    pre = pre.slice(0, pre.search(/[^\s–·:-]*$/)); // nur bis zur letzten Wortgrenze
+    return (name: string | undefined) => {
+      const n = variantName(name);
+      const rest = (pre ? n.slice(pre.length) : n).replace(/^(Variante|Variant|Scenario)\s*/i, '').trim();
+      return rest.length > 14 ? `${rest.slice(0, 13)}…` : rest;
+    };
+  });
   function jumpTo(id: string) {
     document.getElementById(`iter-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -514,6 +534,7 @@
 <aside
   class="dock {dock}"
   class:floating
+  class:instant
   class:drag-over={dragOver}
   style:width="{width}px"
   aria-label={t('AI assistant')}
@@ -555,7 +576,7 @@
             <li>
               <button class="thumb" class:here={it.evaluationId === ws.evaluationId} onclick={() => jumpTo(it.iterationId!)} use:tooltip={{ text: `${variantName(it.evaluationName)} · ${t('Iteration {n}', { n: it.index })}`, description: it.title, placement: 'bottom' }}>
                 <PlanSketch plan={it.plan!} height={46} mini labels={false} />
-                <span class="thumb-label">{variantName(it.evaluationName).replace(/^(Variante|Variant|Scenario)\s*/i, '').slice(0, 14)} · {it.index}</span>
+                <span class="thumb-label">{#if iterLabel(it.evaluationName)}{it.index} · {iterLabel(it.evaluationName)}{:else}{t('Iteration {n}', { n: it.index })}{/if}</span>
               </button>
             </li>
           {/each}
@@ -724,8 +745,8 @@
     overflow: hidden;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .floating {
-      animation: agent-in 240ms var(--kurve) both;
+    .floating:not(.instant) {
+      animation: agent-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   @keyframes agent-in {
@@ -744,16 +765,16 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--p-abstand-bedien); /* 02.12.2026: Kopf wie StepPanel, 16 vorn / 12 hinten */
     min-height: 50px;
-    padding: 0 8px 0 14px;
+    padding: 0 var(--p-abstand-zeile) 0 var(--p-abstand-gruppe);
     border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
   }
   h2 {
     white-space: nowrap;
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     letter-spacing: -0.01em;
   }
@@ -766,7 +787,7 @@
     padding: 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
     min-height: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;
@@ -780,7 +801,7 @@
   .intro-title {
     color: var(--tinte);
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
   }
   .examples {
@@ -790,16 +811,18 @@
   /* Beispiele als Zeilen zwischen Haarlinien, nicht als Kästen */
   .example {
     text-align: left;
-    padding: 9px 6px;
+    padding: 8px 8px;
     border-bottom: 1px solid var(--linie-2);
     border-radius: var(--r-knopf-s);
     font-size: var(--fs-ui);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .example:hover {
     background: var(--salbei-2);
   }
+}
   .example:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -821,43 +844,43 @@
     background: var(--white);
     border: 1px solid var(--linie);
     color: var(--tinte);
-    padding: 9px 12px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     font-size: var(--fs-ui);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
   }
   .markdown-body {
     font-size: var(--fs-ui);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
     color: var(--tinte);
     overflow-wrap: anywhere;
   }
   .markdown-body :global(p) {
     font-size: var(--fs-ui);
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .markdown-body :global(a) {
     color: var(--tinte);
     text-decoration: underline;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .markdown-body :global(code) {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     background: var(--salbei);
-    padding: 1px 5px;
+    padding: 1px 4px;
     border-radius: var(--r-marke);
   }
   .tool-call {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     background: var(--segment);
     border-radius: var(--r-marke);
-    padding: 2px 7px;
+    padding: 2px 6px;
     width: max-content;
     max-width: 100%;
   }
@@ -865,7 +888,7 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 14px;
+    padding: 12px 12px;
     font-size: var(--fs-ui);
     display: flex;
     flex-direction: column;
@@ -875,15 +898,15 @@
     margin: 0;
   }
   .approval .change {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 7px 10px;
+    padding: 8px 12px;
     background: var(--salbei-2);
     border-radius: var(--r-kasten);
   }
   .approval.approved .change,
   .approval.denied .change {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .preview-sum {
@@ -892,18 +915,18 @@
   }
   .kicker {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     margin-right: 4px;
   }
   .variant-card {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 8px 10px;
+    padding: 8px 12px;
     color: var(--tinte);
     font-size: var(--fs-ui);
   }
@@ -919,10 +942,10 @@
   }
   .history {
     border-bottom: 1px solid var(--fog);
-    padding: 6px 10px 8px 14px;
+    padding: 8px 12px 8px 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .history-head {
     display: flex;
@@ -932,9 +955,9 @@
   .history-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     flex: 1;
     min-width: 0;
@@ -947,22 +970,24 @@
   }
   .compare {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     background: var(--segment);
     border-radius: var(--r-knopf-s);
-    padding: 3px 8px;
+    padding: 2px 8px;
     white-space: nowrap;
   }
+  @media (hover: hover) and (pointer: fine) {
   .compare:hover {
     background: var(--hover);
   }
+}
   .strip {
     list-style: none;
     margin: 0;
     padding: 0 0 2px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -979,13 +1004,18 @@
   .thumb.here {
     opacity: 1;
   }
-  .thumb:hover,
   .thumb:focus-visible {
     border-color: var(--linie-knopf);
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .thumb:hover {
+    border-color: var(--linie-knopf);
+    opacity: 1;
+  }
+}
   .thumb-label {
-    font: 500 10px var(--font-family-mono);
+    font: var(--p-gewicht-betont) 10px var(--font-family-mono);
     color: var(--tinte-2);
     white-space: nowrap;
     overflow: hidden;
@@ -993,7 +1023,7 @@
   }
   .approval .actions {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .error-part {
@@ -1003,14 +1033,14 @@
     color: var(--ui-danger);
     background: var(--ui-danger-soft);
     border-radius: var(--r-kasten);
-    padding: 8px 10px;
+    padding: 8px 12px;
     font-size: var(--ui-fs-1);
   }
   .progress-indicator-wrapper {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .dots {
@@ -1039,9 +1069,9 @@
     box-shadow: var(--ui-float-shadow);
     border-radius: var(--r-pill);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 5px 10px;
+    padding: 4px 10px;
     box-shadow: var(--ui-float-shadow);
   }
   .composer {
@@ -1050,11 +1080,13 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .composer:hover {
     border-color: var(--linie-knopf);
   }
+}
   .composer:focus-within {
     border-color: var(--fog);
     outline: 2px solid var(--fokus);
@@ -1083,10 +1115,10 @@
   .focus-chip {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 8px 8px 0;
     padding: 4px 4px 4px 8px;
-    border-radius: 8px;
+    border-radius: var(--p-radius-bedien);
     background: var(--nebel, var(--grey-100));
     font-size: var(--ui-fs-1);
     color: var(--tinte);
@@ -1103,13 +1135,15 @@
   }
   .focus-chip button {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 6px;
+    padding: 2px;
+    border-radius: var(--p-radius-bedien);
     color: var(--tinte-2);
   }
+  @media (hover: hover) and (pointer: fine) {
   .focus-chip button:hover {
     background: var(--white);
   }
+}
   .file-input {
     display: none;
   }
@@ -1125,7 +1159,7 @@
   }
   .count {
     flex: 1;
-    font: 400 11px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .mode {
@@ -1133,20 +1167,22 @@
   }
   .mode-pill {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
-    height: 26px;
+    height: var(--h-mini);
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     background: var(--segment);
     border-radius: var(--r-knopf-s);
-    padding: 0 9px;
-    transition: background-color 160ms var(--kurve);
+    padding: 0 8px;
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .mode-pill:hover {
     background: var(--hover);
   }
+}
   .mode-pill:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -1169,7 +1205,7 @@
     bottom: calc(100% + 6px);
     left: 0;
     list-style: none;
-    padding: 6px;
+    padding: 8px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -1178,7 +1214,7 @@
   }
   .mode-menu button {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     width: 100%;
     min-height: 32px;
@@ -1186,14 +1222,19 @@
     border-radius: var(--r-knopf-s);
     text-align: left;
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
-  .mode-menu button:hover,
   .mode-menu button:focus-visible {
     background: var(--hover);
     outline: none;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .mode-menu button:hover {
+    background: var(--hover);
+    outline: none;
+  }
+}
   .mode-menu .muted {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -1218,7 +1259,7 @@
   .next-steps {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     margin-top: 2px;
   }
   .next-step {
@@ -1227,16 +1268,22 @@
     color: var(--tinte);
     background: var(--white);
     border: 1px solid var(--linie);
-    border-radius: 999px;
-    padding: 5px 11px;
+    /* Knopf, keine Pille (02.12.2026): 8 px Radius, Bedienhöhe 32; lange Vorschläge dürfen umbrechen */
+    border-radius: var(--r-knopf);
+    min-height: var(--h-bedien);
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 12px;
     cursor: pointer;
     text-align: left;
-    transition: border-color 0.15s, background 0.15s;
+    transition: border-color var(--p-dauer-bedien), background var(--p-dauer-bedien);
   }
+  @media (hover: hover) and (pointer: fine) {
   .next-step:hover {
     border-color: var(--tinte-2);
     background: var(--salbei-2);
   }
+}
   .next-step:focus-visible {
     outline: 2px solid var(--tinte);
     outline-offset: 1px;

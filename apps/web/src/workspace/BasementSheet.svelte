@@ -447,12 +447,12 @@
   }
   .title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .floor {
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
@@ -475,13 +475,13 @@
   .lg {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .canvas {
     flex: 1;
     min-height: 0;
     position: relative;
-    padding: 18px;
+    padding: 16px;
     background: var(--flaeche-plan);
   }
   .canvas svg {
@@ -496,14 +496,14 @@
     display: grid;
     justify-items: center;
     color: var(--tinte-2);
-    font: 500 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     pointer-events: none;
   }
   .note {
     font-size: var(--fs-wert);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
-    padding: 10px 16px;
+    padding: 12px 16px;
     border-top: 1px solid var(--linie);
     background: var(--white);
     flex: none;
@@ -512,7 +512,7 @@
     margin-left: 6px;
   }
   .warn {
-    margin-left: 6px;
+    margin-left: 4px;
     color: var(--ui-warn);
   }
   @container (max-width: 640px) {

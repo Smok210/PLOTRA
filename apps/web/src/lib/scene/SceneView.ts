@@ -13,6 +13,7 @@ import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import type { BuildingFunction, BuildingObject, ContextBuildingNormalized, ContextTreeNormalized, PlotraObject, MeshData, Point2 } from '../types';
+import { buildingDetailOf } from '../types';
 import { scenarioTrees, type PlacedTree } from '../workspace/vegetation';
 import { outdoorPlans, type OutdoorPoly } from '../workspace/outdoor';
 import { blockPolygon, footprintDepths, footprintPolygon, offsetPolyline, polylineToPolygon, rotationToRad, isClockwise, transformPoints } from '../util/geo';
@@ -32,12 +33,14 @@ import { MASK_COLOURS, maskLegend } from './renderMask';
 import { SceneAO, aoIntensity, aoRadius } from './sceneAO';
 import { ballTreeDims, ballTreeGeometry, ensureGrainAxis, spongeCrownGeometry, treeShapeFor, withWoodGrain, type TreeShape } from './modelMaterial';
 
+import { heightClassColor } from '../workspace/heightClasses';
 import { PAL, PALN, palA } from '../palette.gen';
 import { ExplodeView } from './explodeView';
 import { buildingStoreyLevels, type StoreyLevels } from './explode';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
 import { cadScale, isCadOverlay } from '../cad/cadOverlay';
+import { isModelOverlay, loadModel, loadedModel, modelScale } from './modelImport';
 export const COLORS = {
   // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
   background: PALN.mapGreen25,
@@ -75,8 +78,8 @@ export const COLORS = {
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
    * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
    */
-  setback: PALN.graphite50, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
-  setbackLine: PALN.graphite50,
+  setback: PALN.sage800, // Nutzer 18.11.2026: dunkle Schraffur (Lageplan-Konvention); Datenfarben 02.12.2026: Salbei 800
+  setbackLine: PALN.sage800,
   setbackExisting: PALN.graphite25,
   parking: PALN.fog75,
   /** ground parking surface */
@@ -415,7 +418,7 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 export const SETBACK_STYLE = {
   free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: true },
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
-  conflict: { fill: PALN.graphite100, line: PALN.graphite100, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
+  conflict: { fill: PALN.orange500, line: PALN.orange500, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
   /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
   street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
 } as const;
@@ -719,6 +722,8 @@ function outlinePrism(md: MeshData): { geometry: THREE.BufferGeometry; rings: Ri
 
 function disposeObject(o: THREE.Object3D) {
   o.traverse((c) => {
+    // importierte 3D-Modelle: Geometrie und Material gehören dem Ladespeicher (modelImport.ts), nicht der Gruppe
+    if (c.userData.sharedModel) return;
     const any = c as THREE.Mesh;
     any.geometry?.dispose?.();
     const mat = any.material as THREE.Material | THREE.Material[] | undefined;
@@ -1536,16 +1541,18 @@ export class SceneView {
     return (this.controls.getAzimuthalAngle() * 180) / Math.PI;
   }
 
-  northUp() {
+  /** Norden oben. Klick: 320 ms mit Ausklang (1 − (1 − k)³); Taste N und reduzierte Bewegung: `instant` springt (02.12.2026). */
+  northUp(instant = false) {
     const t = this.controls.target;
     const cam = this.camera;
     const offset = cam.position.clone().sub(t);
     const r = Math.hypot(offset.x, offset.z);
     const start = Math.atan2(offset.x, offset.z);
     const t0 = performance.now();
+    const sofort = instant || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     const step = () => {
-      const k = Math.min(1, (performance.now() - t0) / 400);
-      const a = start * (1 - k);
+      const k = sofort ? 1 : Math.min(1, (performance.now() - t0) / 320);
+      const a = start * Math.pow(1 - k, 3);
       cam.position.set(t.x + Math.sin(a) * r, cam.position.y, t.z + Math.cos(a) * r);
       cam.lookAt(t);
       this.controls.update();
@@ -1831,12 +1838,36 @@ export class SceneView {
    * Heights are absolute (above sea level) when the relief and its datum are available, otherwise relative to the
    * local ground (0) – the UI states the assumption.
    */
+  /** Umgebungsbebauung in der Darstellung „Höhen“ nach Höhe färben (Nutzer 02.12.2026), sonst das eigene Material zurück */
+  private static contextHeightMats = new Map<string, THREE.MeshLambertMaterial>();
+  private tintContextByHeight(on: boolean) {
+    for (const [id, grp] of this.contextGroups) {
+      const h = this.contextInfo.get(id)?.height ?? 0;
+      grp.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.userData.category !== 'context') return;
+        if (on) {
+          if (!m.userData.vorHoehe) m.userData.vorHoehe = m.material;
+          const c = heightClassColor(h);
+          let mat = SceneView.contextHeightMats.get(c);
+          if (!mat) SceneView.contextHeightMats.set(c, (mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(c), clippingPlanes: this.cutPlanes })));
+          m.material = mat;
+        } else if (m.userData.vorHoehe) {
+          m.material = m.userData.vorHoehe as THREE.Material;
+          delete m.userData.vorHoehe;
+        }
+      });
+    }
+    this.dirty = true;
+  }
+
   private updateHeightLabels() {
     this.heightLabels.children.forEach((c) => ((c as THREE.Sprite).material as THREE.SpriteMaterial)?.map?.dispose());
     disposeObject(this.heightLabels);
     this.heightLabels.clear();
     const colorBy = this.lastObjects?.opts.colorBy;
     this.heightLabels.visible = colorBy === 'heights';
+    this.tintContextByHeight(colorBy === 'heights');
     if (colorBy !== 'heights') {
       this.dirty = true;
       return;
@@ -2747,7 +2778,7 @@ export class SceneView {
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
     // Einfärbungen „Wohnungsgrößen“/„Gebäudenutzung“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick in das oberste Geschoss
-    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function' && opts.colorBy !== 'unitSun';
+    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function' && opts.colorBy !== 'unitSun' && opts.colorBy !== 'heights';
     this.unitSunHours = opts.unitSun ?? null;
     disposeObject(this.objects);
     this.objects.clear();
@@ -2769,9 +2800,11 @@ export class SceneView {
       if (o.type === 'building') {
         grp.userData.isBuilding = true;
         this.buildBuilding(grp, o, sel, hov, opts.colorBy, fnColor, opts.unitTypeNames);
+        if (opts.colorBy === 'heights') this.tintByHeight(grp);
       }
       else if (o.type === 'imageOverlay') this.buildImageOverlay(grp, o, sel, hov);
       else if (o.type === 'cadOverlay') this.buildCadOverlay(grp, o, sel, hov);
+      else if (o.type === 'modelOverlay') this.buildModelOverlay(grp, o, sel, hov);
       else if (o.type === 'treeRow') this.buildTreeRow(grp, o, sel, hov);
       else this.buildFlat(grp, o, sel, hov);
       this.objects.add(grp);
@@ -2843,7 +2876,7 @@ export class SceneView {
         () => {
           this.dirty = true;
           // on an error the base map stays visible
-          if (g.error) this.ground.visible = true;
+          this.ground.visible = !!g.error;
           onNote(g.error ? g.error : g.attributions());
         },
         (x, y) => this.relief?.(x, y) ?? 0
@@ -3207,8 +3240,10 @@ export class SceneView {
     const facade = this.hasVisibleFacade(grp);
     // PLOTRA: Bei Auswahl wird der Baukörper selbst violett (Wände Flieder hell, Dach eine Stufe kräftiger).
     // Die Materialien sind je Farbe geteilt, deshalb wird das Material getauscht und nicht umgefärbt.
-    const wall = SceneView.lambert(planWall());
-    const roof = SceneView.lambert(planRoof());
+    // einfaches Gebäude (Nutzer 01.12.2026): in jeder Modellart weiß
+    const white = !!grp.userData.plainWhite;
+    const wall = SceneView.lambert(white ? '#FFFFFF' : planWall());
+    const roof = SceneView.lambert(white ? '#FFFFFF' : planRoof());
     const core = SceneView.coreMaterial();
     grp.traverse((o) => {
       const mesh = o as THREE.Mesh;
@@ -3354,9 +3389,41 @@ export class SceneView {
     e.dispose();
   }
 
+  /**
+   * Darstellung „Höhen“ (Datenfarben 02.12.2026): färbt den Baukörper nach seiner Höhe über Gelände, je Abschnitt (blockIndex) die
+   * höchste Oberkante – sonst würde jedes Geschoss eigen gefärbt. Läuft direkt nach buildBuilding, solange die Gruppe noch auf
+   * Höhe 0 steht (Geländeanpassung kommt später); die NN-Zahlen (updateHeightLabels) bleiben zusätzlich.
+   */
+  private tintByHeight(grp: THREE.Group) {
+    grp.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const tops = new Map<number | 'alle', number>();
+    const meshes: THREE.Mesh[] = [];
+    let hoechste = 0;
+    grp.traverse((o) => {
+      const m = o as THREE.Mesh;
+      const cat = String(m.userData?.category ?? '');
+      if (!m.isMesh || !cat.startsWith('building') || cat === 'building-plinth') return;
+      box.setFromObject(m);
+      const key = (m.userData.blockIndex as number | undefined) ?? 'alle';
+      tops.set(key, Math.max(tops.get(key) ?? 0, box.max.y));
+      hoechste = Math.max(hoechste, box.max.y);
+      meshes.push(m);
+    });
+    for (const m of meshes) {
+      const top = tops.get((m.userData.blockIndex as number | undefined) ?? 'alle') ?? hoechste;
+      m.material = SceneView.lambert(heightClassColor(top));
+    }
+  }
+
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
+    // einfaches Gebäude (Nutzer 01.12.2026): weißer Baukörper auch in der Karte (dort sonst Ahorn), Wohnungsteilung als feine Linie
+    const plainWhite = buildingDetailOf(b) === 'einfach';
+    grp.userData.plainWhite = plainWhite;
+    const planWall = () => (plainWhite ? '#FFFFFF' : sceneTheme.planWall);
+    const planRoof = () => (plainWhite ? '#FFFFFF' : sceneTheme.planRoof);
     const fnColorOf = (fid?: string) => fnColor.get(fid ?? '') ?? (fid === 'commercial' ? PAL.useRetail : fid === 'apartments' ? PAL.useResidential : PAL.useTechnical);
     // Einfärbungen (Wohnungsgrößen, Nutzung): Flächen ungeschattet im exakten Tokenwert – Oberseite = Seite (Nutzer 25.11.)
     const tinted = colorBy === 'unit' || colorBy === 'function' || colorBy === 'unitSun';
@@ -4039,6 +4106,59 @@ export class SceneView {
     }
   }
 
+  /**
+   * Importiertes 3D-Modell (IFC/OBJ, Nutzer 01.12.2026): das geladene Modell (geteilte Geometrie) in die Gruppe, skaliert über die
+   * Breite des Umrisses; noch nicht geladen → laden und nachreichen, solange die Gruppe noch aktuell ist. Auswahl wie bei
+   * Zeichnungen über den Umriss am Boden; Klicks auf das Modell selbst wählen es ebenfalls.
+   */
+  private buildModelOverlay(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
+    if (!isModelOverlay(o)) return;
+    const m = o.properties.model;
+    const attach = (root: THREE.Object3D) => {
+      const inst = root.clone();
+      const s = modelScale(o);
+      inst.scale.setScalar(s);
+      inst.position.y = m.elevation ?? 0;
+      inst.traverse((x) => {
+        x.userData.objectId = o.id;
+        x.userData.category = 'model-overlay';
+        x.userData.noTint = true;
+        x.userData.sharedModel = true;
+        // Auswahl über die Grundfläche (unten): große IFC-Modelle hätten sonst bei jeder Mausbewegung Millionen Dreiecke zu prüfen
+        if ((x as THREE.Mesh).isMesh) x.raycast = () => {};
+      });
+      grp.add(inst);
+    };
+    const ready = loadedModel(m);
+    if (ready) attach(ready.root);
+    else
+      void loadModel(m)
+        .then((r) => {
+          if (this.objectGroups.get(o.id) !== grp) return;
+          attach(r.root);
+          this.dirty = true;
+        })
+        .catch((e) => console.error('3D model could not be loaded', e));
+    const corners = o.footprint.polygon.slice(0, 4);
+    if (corners.length < 4) return;
+    const [a, b, c, d] = corners;
+    const py = 0.02;
+    const pick = new THREE.BufferGeometry();
+    pick.setAttribute('position', new THREE.BufferAttribute(new Float32Array([a.x, py, -a.y, b.x, py, -b.y, c.x, py, -c.y, d.x, py, -d.y]), 3));
+    pick.setIndex([0, 3, 2, 0, 2, 1]);
+    const hit = new THREE.Mesh(pick, new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+    hit.userData.category = 'model-overlay';
+    hit.userData.objectId = o.id;
+    hit.userData.noTint = true;
+    grp.add(hit);
+    if (sel || hov) {
+      const l = lineLoop(corners, 0.11, sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov, false);
+      l.userData.category = 'cad-overlay-outline';
+      l.renderOrder = 50;
+      grp.add(l);
+    }
+  }
+
   /** Set live opacity of an image overlay without recreating it. */
   setImageOverlayOpacity(id: string, opacity: number) {
     this.objectGroups.get(id)?.traverse((m) => {
@@ -4061,6 +4181,16 @@ export class SceneView {
   getTargetLocal(): Point2 {
     const t = this.controls.target;
     return { x: t.x, y: -t.z };
+  }
+
+  /** Blick auf einen Punkt (lokale Meter) verschieben, Abstand und Richtung bleiben (z. B. georeferenziertes 3D-Modell) */
+  focusPoint(p: Point2) {
+    const t = this.controls.target;
+    const d = new THREE.Vector3(p.x - t.x, 0, -p.y - t.z);
+    t.add(d);
+    this.camera.position.add(d);
+    this.controls.update();
+    this.dirty = true;
   }
 
   private hovered: string | null = null;
@@ -4852,6 +4982,8 @@ export class SceneView {
     closed = false,
     opts: {
       zone?: boolean;
+      /** Parkplatz: Asphalt mit Stellplatzmarkierung schon beim Aufspannen (Nutzer 01.12.2026) */
+      parking?: boolean;
       closing?: boolean;
       finishing?: boolean;
       snapped?: boolean;
@@ -4883,7 +5015,8 @@ export class SceneView {
           this.overlay.add(m);
           this.overlay.add(new THREE.LineSegments(new THREE.EdgesGeometry(g), new THREE.LineBasicMaterial({ color: COLORS.selectedHovered })));
         }
-      } else {
+      } else if (opts.parking) this.addParkingPreview(polygon);
+      else {
         const f = flatShape(polygon, 0.25);
         // zone preview uses the generative-zone fill (mint, #b8b8b8 @ 20 %); buildings the selection blue
         if (f)
@@ -4939,6 +5072,29 @@ export class SceneView {
       this.overlay.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: COLORS.guide, transparent: true, opacity: 0.6 })));
     }
     this.dirty = true;
+  }
+
+  /** Vorschau eines Parkplatzes beim Zeichnen: Asphalt und weiße Markierung mit den Vorgaben, die das neue Objekt bekommt */
+  private addParkingPreview(polygon: Point2[]) {
+    const f = flatShape(polygon, 0.25);
+    if (f) {
+      const m = new THREE.Mesh(f, new THREE.MeshBasicMaterial({ color: COLORS.asphalt, transparent: true, opacity: 0.85, depthWrite: false, side: THREE.DoubleSide }));
+      m.renderOrder = 995;
+      this.overlay.add(m);
+    }
+    const l = parkingLayout(polygon, {});
+    const segs = [...l.markings, ...l.hatching];
+    if (!segs.length) return;
+    const pts: number[] = [];
+    for (const [a, b] of segs) pts.push(a.x, 0.29, -a.y, b.x, 0.29, -b.y);
+    const g = new LineSegmentsGeometry();
+    g.setPositions(pts);
+    const mat = new LineMaterial({ color: PALN.white, linewidth: 1, transparent: true, opacity: 0.95, depthWrite: false });
+    mat.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
+    const lines = new LineSegments2(g, mat);
+    lines.raycast = () => {};
+    lines.renderOrder = 996;
+    this.overlay.add(lines);
   }
 
   // ---------------- Sonne ----------------

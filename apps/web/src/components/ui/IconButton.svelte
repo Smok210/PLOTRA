@@ -61,61 +61,77 @@
     color: var(--tinte-2);
     border-radius: var(--r-knopf);
     transition:
-      background-color 160ms var(--kurve),
-      border-color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      border-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
     flex-shrink: 0;
   }
-  .round {
-    width: 32px;
-    height: 32px;
-  }
-  .round.small {
-    width: 28px;
-    height: 28px;
-  }
+  /* drei Höhen: small 24 (Zeilen-Symbole), medium 32, large 40; small behält 32 px Trefferfläche */
+  .round,
   .square {
-    width: 32px;
-    height: 32px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
   }
+  .round.small,
   .square.small {
-    width: 28px;
-    height: 28px;
+    width: var(--h-mini);
+    height: var(--h-mini);
+  }
+  .small::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
   }
   .square.large {
-    width: 40px;
-    height: 40px;
+    width: var(--h-gross);
+    height: var(--h-gross);
   }
+  @media (hover: hover) and (pointer: fine) {
   .ib:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .secondary {
     background: var(--white);
     border: 1px solid var(--fog);
   }
+  @media (hover: hover) and (pointer: fine) {
   .secondary:hover:not(:disabled) {
     background: var(--white);
     border-color: var(--tinte);
   }
+}
   /* Hauptaktion wie der Hauptknopf: Lavendel, Symbol in Bühnengrün (auf Weiß und auf Grün gleich) */
   .primary {
     background: var(--aktion);
     color: var(--auf-aktion);
   }
+  @media (hover: hover) and (pointer: fine) {
   .primary:hover:not(:disabled) {
     background: var(--aktion-hover);
     color: var(--auf-aktion);
   }
+}
   .primary:active:not(:disabled) {
     background: var(--aktion-gedrueckt);
   }
-  .ib.selected,
+  /* Drücken: jeder Knopf gibt nach (Design-System: p-dauer-druck, scale 0.97) */
+  .ib:active:not(:disabled) {
+    transform: scale(0.97);
+  }
+  .ib.selected {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
   .ib.selected:hover:not(:disabled) {
     background: var(--zustand);
     color: var(--auf-zustand);
   }
+}
   .ib:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

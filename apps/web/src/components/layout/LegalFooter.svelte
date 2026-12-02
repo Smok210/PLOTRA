@@ -12,22 +12,24 @@
 <style>
   .legal {
     display: flex;
-    gap: 4px 20px;
+    gap: 4px 16px;
     justify-content: center;
     flex-wrap: wrap;
-    font-size: 12.5px;
-    padding: 20px 0;
+    font-size: var(--p-schrift-12);
+    padding: 24px 0;
   }
   a {
     color: var(--tinte-2);
     text-decoration: none;
     text-underline-offset: 3px;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   a:hover {
     color: var(--tinte);
     text-decoration: underline;
   }
+}
   @media (prefers-reduced-motion: reduce) {
     a {
       transition: none;

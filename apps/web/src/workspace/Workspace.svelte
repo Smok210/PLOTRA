@@ -96,6 +96,12 @@
     if (phone) phoneAgent = !phoneAgent;
     else chatLayout.update((c) => ({ ...c, open: !c.open }));
   }
+  // Präsentieren (02.12.2026): per Klick sanft (160 ms Deckkraft), per Taste sofort; nicht gespeichert
+  let presentInstant = $state(false);
+  function setPresenting(on: boolean, byKey: boolean) {
+    presentInstant = byKey;
+    ws.presenting = on;
+  }
   let compareOpen = $state(false);
   let compareIds = $state<string[]>([]);
   let clipboard: PlotraObject | null = null;
@@ -182,10 +188,21 @@
 
   // floor plans step: apartments coloured by size in the 3D model as well (once per entering the step) –
   // nur wenn noch keine eigene Einfärbung gewählt ist; eine Wahl des Nutzers wird nicht überschrieben (Dok. 74 §8)
+  // Beim Verlassen der Grundrisse wieder die vorherige Ansicht, falls die Wohnungsfarben nur automatisch gesetzt waren und der
+  // Nutzer sie dort nicht geändert hat (Nutzer 01.12.2026: zurück zu Baukörper war immer die Wohnungsgrößen-Ansicht aktiv)
   let lastStep = ws.step;
+  let autoUnitColor = false;
   $effect(() => {
     const st = ws.step;
-    if (st === 'plans' && lastStep !== 'plans' && ws.colorBy === 'none') ws.colorBy = 'unit';
+    untrack(() => {
+      if (st === 'plans' && lastStep !== 'plans' && ws.colorBy === 'none') {
+        ws.colorBy = 'unit';
+        autoUnitColor = true;
+      } else if (st !== 'plans' && lastStep === 'plans') {
+        if (autoUnitColor && ws.colorBy === 'unit') ws.colorBy = 'none';
+        autoUnitColor = false;
+      }
+    });
     lastStep = st;
   });
 
@@ -328,7 +345,22 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    if (isTyping(e)) return;
+    // per Taste Ausgelöstes springt (02.12.2026): Schritte 1–5, Assistent 6, `?` und F ohne Einblendung; pointerdown setzt zurück
+    ws.lastInputKeyboard = true;
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    // Präsentieren: F schaltet um, Esc beendet (vor allen anderen Bedeutungen von Esc). P ist schon belegt
+    // (Gebäudewerkzeug: Freiform-Polygon), F ist frei
+    if (ws.presenting && e.key === 'Escape') {
+      e.preventDefault();
+      setPresenting(false, true);
+      return;
+    }
+    if ((e.key === 'f' || e.key === 'F') && !e.metaKey && !e.ctrlKey && !e.altKey && !e.repeat) {
+      e.preventDefault();
+      setPresenting(!ws.presenting, true);
+      return;
+    }
     // Grundriss-Editor aktiv: Tasten gehören dem Editor (Strg+Z, Entf, Pfeile) – sonst träfen sie Variante bzw. gewähltes Gebäude.
     // Ausnahme Ziffern 1–5: nutzt der Editor sie nicht (Maßeingabe → defaultPrevented), wechseln sie den Schritt wie sonst. Erst nach
     // dem Ende der Auslieferung entscheiden – der Editor hört ebenfalls am Fenster und kann nach uns an der Reihe sein.
@@ -427,7 +459,7 @@
       e.preventDefault();
       ws.view.zoomCamera(k === '-' || k === '_' ? 1.25 : 0.8);
     } else if ((k === 'n' || k === 'N') && ws.view && !mod) {
-      ws.view.northUp();
+      ws.view.northUp(true);
     } else if ((k === 'h' || k === 'H') && ws.view && !mod) {
       ws.view.resetView();
     } else if ((k === 'x' || k === 'X') && ws.view && !mod && !e.altKey) {
@@ -521,61 +553,53 @@
   const planSheetOpen = $derived(ws.step === 'plans' && !!plan.sheet);
   const selectionText = $derived(ws.selected ? `${t('Selected')}: ${objectLabel(ws.selected)}` : contextSelection ? `${t('Selected')}: ${t('Context building')}` : t('No selection'));
 
+  /** KI-Assistent außerhalb der Werkzeugleiste: offener Planbogen (Knopf links neben dessen Zoom) und Schritt „Standort“ (Ecke, die das Blatt frei hält) */
+  const agentLoose = $derived(!ws.readOnly && (ws.step === 'location' || planSheetOpen) && !floatingOpen && !docked);
+  const agentInDock = $derived(!floatingOpen && !docked && !ws.readOnly);
+
   /**
-   * KI-Knopf: mittig in der freien Szene, aber nie über der Werkzeugleiste unten links oder der Ansichtsleiste unten rechts.
-   * Reicht der Platz dazwischen nicht (Panel rechts offen, schmales Fenster), zeigt er nur das Symbol.
+   * Planbogen offen: der Knopf steht links neben der Zoom-Leiste des Blatts, auf derselben Höhe – so verdeckt er weder
+   * Plan noch Hinweiszeile. Blätter ohne Zoom (Untergeschoss, Erdgeschoss): rechts über der Hinweiszeile.
    */
-  function clearOfDock(node: HTMLElement) {
+  function besideSheetZoom(node: HTMLElement) {
     const main = node.parentElement!;
     const place = () => {
-      if (node.classList.contains('phone')) {
-        node.style.left = '';
-        return;
-      }
       const mr = main.getBoundingClientRect();
-      const dr = main.querySelector<HTMLElement>('.dock')?.getBoundingClientRect();
-      const vr = main.querySelector<HTMLElement>('.view-toolbar')?.getBoundingClientRect();
-      const lo = (dr && dr.width ? dr.right - mr.left : 0) + 12;
-      const hi = (vr && vr.width ? vr.left - mr.left : mr.width) - 12;
-      const cs = getComputedStyle(node);
-      const wl = parseFloat(cs.getPropertyValue('--ws-left')) || 0;
-      const wr = parseFloat(cs.getPropertyValue('--ws-right')) || 0;
-      node.classList.remove('compact');
-      let w = node.offsetWidth;
-      if (w > hi - lo) {
-        node.classList.add('compact');
-        w = node.offsetWidth;
+      const zr = main.querySelector<HTMLElement>('.sheet .zoom')?.getBoundingClientRect();
+      const nr = main.querySelector<HTMLElement>('.sheet .note')?.getBoundingClientRect();
+      if (zr && zr.width) {
+        node.style.right = `${mr.right - zr.left + 8}px`;
+        node.style.bottom = `${mr.bottom - zr.bottom + (zr.height - node.offsetHeight) / 2}px`;
+      } else {
+        node.style.right = '12px';
+        node.style.bottom = `${(nr && nr.height ? mr.bottom - nr.top : 0) + 12}px`;
       }
-      const centre = (wl + mr.width - wr) / 2;
-      node.style.left = `${Math.max(lo, Math.min(hi - w, centre - w / 2))}px`;
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
-    // Leisten gleiten beim Öffnen der Panels: nach der Bewegung noch einmal setzen
+    let frame = 0;
+    // höchstens einmal je Bild messen; das Blatt gleitet beim Öffnen herein: nach der Bewegung noch einmal setzen
     const later = () => {
-      place();
+      if (!frame) frame = requestAnimationFrame(() => ((frame = 0), place()));
       clearTimeout(timer);
       timer = setTimeout(place, 320);
     };
     const ro = new ResizeObserver(later);
     ro.observe(main);
-    for (const sel of ['.dock', '.view-toolbar']) {
-      const el = main.querySelector(sel);
-      if (el) ro.observe(el);
-    }
     const mo = new MutationObserver(later);
-    mo.observe(main, { attributes: true, attributeFilter: ['class', 'style'] });
+    mo.observe(main, { childList: true, subtree: true });
     later();
     return {
       destroy: () => {
         ro.disconnect();
         mo.disconnect();
+        cancelAnimationFrame(frame);
         clearTimeout(timer);
       }
     };
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
+<svelte:window onkeydown={onKeydown} onpointerdowncapture={() => (ws.lastInputKeyboard = false)} onbeforeunload={beforeUnload} />
 
 <div class="scene-page">
   <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
@@ -608,7 +632,7 @@
           onCompare={openCompare}
         />
       {/if}
-      <main class="viewport" class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
+      <main class="viewport" class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
@@ -659,7 +683,7 @@
           <ToolPrompt />
           <ParcelBar />
           <!-- Grundrissblatt offen: es füllt die Fläche, die Szenen-Werkzeuge gelten dort nicht (Nutzer 30.11.) -->
-          {#if !planSheetOpen}<BottomToolbar />{/if}
+          {#if !planSheetOpen}<BottomToolbar showAgent={agentInDock} onAgent={toggleAgent} onPresent={() => setPresenting(!ws.presenting, false)} />{/if}
         {/if}
         {#if ws.facadeEditorOpen && ws.step !== 'location'}
           <FacadeEditor />
@@ -689,12 +713,15 @@
             onCompare={openCompare}
           />
         {/if}
-        <!-- KI-Assistent (Nutzer 27.11.2026: Kernfunktion, soll sich abheben): eigener Akzent-Knopf unten mittig in der Szene, in allen
-             Schritten; verschwindet, solange der Assistent offen ist -->
-        {#if !floatingOpen && !docked && !ws.readOnly}
-          <button class="agent-fab" use:clearOfDock class:phone class:on-sheet={ws.step === 'location'} aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
-            <span class="agent-spark"><Icon name="plotra" size={18} /></span>
-            {#if !phone}<span class="fab-label">{t('AI assistant')}</span><kbd>6</kbd>{/if}
+        <!-- KI-Assistent (Nutzer 27.11.2026: Kernfunktion): sonst letzter Eintrag der Werkzeugleiste unten (BottomToolbar, 02.12.2026).
+             Ohne Werkzeugleiste ein Symbolknopf an einer Stelle, die nichts verdeckt; verschwindet, solange der Assistent offen ist -->
+        {#if agentLoose && planSheetOpen}
+          <button class="agent-loose" use:besideSheetZoom aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
+            <span class="agent-spark"><Icon name="plotra" size={16} /></span>
+          </button>
+        {:else if agentLoose}
+          <button class="agent-loose on-sheet" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={toggleAgent}>
+            <span class="agent-spark"><Icon name="plotra" size={16} /></span>
           </button>
         {/if}
         {#if ws.mergeAsk && !ws.computing}<MergePrompt />{/if}
@@ -706,7 +733,7 @@
       </main>
     </div>
     <!-- Statusleiste nur mit der Auswahl; Koordinaten nur beim Messen, die Variante steht schon in der Kopfzeile (Nutzer 30.11.) -->
-    <footer class="status-line" aria-label={t('Status')}>
+    <footer class="status-line" class:presenting={!!ws.presenting} class:present-instant={presentInstant} aria-label={t('Status')}>
       <span class="mono">{ws.tool === 'measure' ? coords : ''}</span>
       <span>{ws.tool === 'measure' ? t('Measure') : selectionText}</span>
       <span></span>
@@ -726,7 +753,7 @@
   {#if !ws.readOnly}<UploadModal />{/if}
 <ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
-<ShortcutsModal bind:open={shortcutsOpen} />
+<ShortcutsModal bind:open={shortcutsOpen} instant={ws.lastInputKeyboard} step={ws.step} />
 <ComplexDeleteDialog />
 <BplanDialog />
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}
@@ -742,7 +769,7 @@
   .desktop-hint {
     background: var(--g-900);
     color: var(--g-text);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     text-align: center;
     padding: 0.35rem 1rem;
   }
@@ -818,28 +845,30 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--ink-60);
     pointer-events: none;
   }
   .scene-top > * { pointer-events: auto; }
   .scene-btn {
-    height: 30px;
-    min-width: 30px;
+    height: var(--h-bedien);
+    min-width: var(--h-bedien);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
-    padding: 0 7px;
+    gap: 8px;
+    padding: 0 6px;
     background: var(--white);
     border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
     color: var(--slate);
-    font-size: 12px;
-    font-weight: 500;
-    transition: background-color 160ms var(--kurve);
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .scene-btn:hover { background: var(--frost); }
+}
   .scene-btn.wide { padding: 0 10px 0 8px; }
   .panel-reopen {
     position: absolute;
@@ -849,86 +878,115 @@
     height: 32px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 0 8px 0 12px;
     border-radius: var(--r-knopf);
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .panel-reopen:hover {
     background: var(--hover);
   }
+}
   /* Zusatz des Schritts (z. B. gewählte Ansicht im Standort): leiser als der Schrittname */
   .reopen-sub {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .panel-reopen :global(svg) {
     color: var(--tinte-2);
   }
-  /* KI-Assistent (Nutzer 27.11.2026: hell und ruhig; Marke „Farbfeld“ 01.12.): weiße Leiste wie die übrigen Schwebeleisten,
-     nur Haarlinie, kein Schatten; abgehoben über das Symbol auf hellem Salbei-Blau statt Orange */
-  .agent-fab {
+  /* KI-Assistent ohne Werkzeugleiste (Planbogen, Standort): weißer Symbolknopf 32 px wie die übrigen Schwebeleisten;
+     Lage beim Planbogen setzt besideSheetZoom */
+  .agent-loose {
     position: absolute;
-    /* Lage setzt clearOfDock; vorher (ohne Messung) mittig */
-    left: calc(50% + var(--ws-left, 0px) / 2 - var(--ws-right, 0px) / 2 - 75px);
-    bottom: 16px;
+    right: 12px;
+    bottom: 12px;
     z-index: 30;
-    height: 40px;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 0 10px 0 6px;
-    border-radius: var(--ui-r);
+    width: var(--h-bedien);
+    height: var(--h-bedien);
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-knopf);
     border: 0;
-    color: var(--graphite-100);
-    font-size: var(--ui-fs-2);
-    font-weight: 600;
-    font-family: inherit;
     background: var(--white);
     box-shadow: var(--ui-float-shadow);
     cursor: pointer;
     transition:
-      box-shadow 180ms var(--kurve),
-      transform 180ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus),
+      opacity var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .agent-fab:hover {
-    transform: translateY(-1px);
-    box-shadow: 0 0 0 1px var(--fog-100);
+  @media (hover: hover) and (pointer: fine) {
+    .agent-loose:hover {
+      background: var(--hover);
+    }
   }
-  .agent-fab:focus-visible {
-    outline: 2px solid var(--graphite-100);
+  /* Präsentieren: ausgeblendet wie die übrigen Schwebeelemente (Regeln unten) */
+  .viewport.presenting .agent-loose {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--p-dauer-bedien) var(--p-kurve-aus),
+      visibility 0s linear var(--p-dauer-bedien);
+  }
+  .viewport.present-instant .agent-loose {
+    transition: none;
+  }
+  .agent-loose:active {
+    transform: scale(0.97);
+  }
+  .agent-loose:focus-visible {
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
+  /* Standort: in der Ecke unten links, die das Blatt freihält (LocationSheet --loc-safe-bottom-left: 48 px + 12 px Luft;
+     Blatt randlos seit 02.12.2026) */
+  .agent-loose.on-sheet {
+    right: auto;
+    left: calc(var(--ws-left, 0px) + 12px + 8px);
+    bottom: calc(12px + 8px);
+  }
   .agent-spark {
-    width: 28px;
-    height: 28px;
+    width: var(--h-mini);
+    height: var(--h-mini);
     display: grid;
     place-items: center;
-    border-radius: var(--ui-r);
+    border-radius: var(--r-knopf-s);
     background: color-mix(in srgb, var(--site-select) 12%, var(--sage-100));
     color: var(--site-select);
   }
-  .agent-fab kbd {
-    font: 10px var(--font-family-mono);
-    padding: 1px 5px;
-    border-radius: var(--ui-r-sm);
-    background: var(--fog);
-    color: var(--ink-60);
+
+  /* Präsentieren: Hinweise, Kennzahlen, Legenden, Assistent und Statuszeilen treten zurück – Szene, Kopfleiste, linkes Panel,
+     Werkzeug- und Ansichtsleiste bleiben. Sanft per Klick, sofort per Taste oder bei reduzierter Bewegung. */
+  .viewport :global(:is(.scene-figures, .scene-legend, .tool-prompt, .search-bar, .walk-hint, .nav-help, .computing)),
+  .status-line > span {
+    transition:
+      opacity var(--p-dauer-bedien) var(--p-kurve-aus),
+      visibility 0s linear 0s;
   }
-  .agent-fab:global(.compact) {
-    padding: 0 6px;
+  .viewport.presenting :global(:is(.scene-figures, .scene-legend, .tool-prompt, .search-bar, .walk-hint, .nav-help, .computing)),
+  .status-line.presenting > span {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+    transition:
+      opacity var(--p-dauer-bedien) var(--p-kurve-aus),
+      visibility 0s linear var(--p-dauer-bedien);
   }
-  .agent-fab:global(.compact) .fab-label,
-  .agent-fab:global(.compact) kbd {
-    display: none;
+  .viewport.present-instant :global(:is(.scene-figures, .scene-legend, .tool-prompt, .search-bar, .walk-hint, .nav-help, .computing)),
+  .status-line.present-instant > span {
+    transition: none;
   }
-  .agent-fab.phone {
-    padding: 0 6px;
-    left: auto;
-    right: 16px;
+  @media (prefers-reduced-motion: reduce) {
+    .viewport :global(:is(.scene-figures, .scene-legend, .tool-prompt, .search-bar, .walk-hint, .nav-help, .computing)),
+    .status-line > span {
+      transition: none;
+    }
   }
 
   /* Statuszeile (Lovable `.project-status`): 28 px, weiß mit Nebel-Linie, Mono-Kleintext */
@@ -938,12 +996,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 0 15px;
+    gap: var(--p-abstand-zeile); /* 02.12.2026: Ebene zeile statt 10 */
+    padding: 0 16px;
     background: var(--white);
     border-top: 1px solid var(--fog);
     color: var(--ink-60);
-    font: 10px var(--font-family-mono);
+    font: var(--p-schrift-11) var(--font-family-mono);
     white-space: nowrap;
   }
   .status-line > span {
@@ -953,7 +1011,7 @@
   }
   .status-line .mono {
     font-family: var(--font-family-mono);
-    font-size: 10px;
+    font-size: var(--p-schrift-11);
   }
   @media (max-width: 640px) {
     .status-line {
@@ -967,19 +1025,12 @@
     transform: translateX(-50%);
     z-index: 30;
     background: var(--white);
-    padding: 8px 14px;
+    padding: 8px 12px;
     border: 1px solid var(--fog);
     display: flex;
     gap: 8px;
     align-items: center;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
-  }
-  /* schmal: über der unteren Werkzeugleiste. Im Schritt „Standort“ gibt es keine – der Knopf bleibt unten in der Ecke, wo
-     das Blatt ihm Platz lässt (LocationSheet: --loc-safe-bottom-left) */
-  @media (max-width: 640px) {
-    .agent-fab:not(.on-sheet) {
-      bottom: 4.5rem;
-    }
   }
 </style>

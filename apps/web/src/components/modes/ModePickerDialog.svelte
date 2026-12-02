@@ -46,7 +46,7 @@
 <style>
   .note {
     margin: 12px 0 0;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
 </style>

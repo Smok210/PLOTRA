@@ -19,7 +19,7 @@
  "This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.": "Ten obrys nie jest budynkiem liniowym (np. punktowiec, wielokąt lub bardzo głęboki) i nie da się go jeszcze podzielić. Pozostaje bryłą.",
  "Leave projections out": "Pomiń wykusze",
  "Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.": "Wykusze i inne występy wysunięte najwyżej 1,50 m przed ścianę, zajmujące łącznie najwyżej jedną trzecią jej szerokości i zachowujące 2 m od granicy sąsiedniej nie są uwzględniane w odległościach (§ 6 ust. 6 pkt 2 MBO/SächsBO). Inne kraje związkowe różnią się: Bawaria tylko podrzędne, jednokondygnacyjne występy do 5 m każdy; NRW i Turyngia 1,60 m; Badenia-Wirtembergia 5 m szerokości; Hamburg 2,50 m od granicy. Uzgodnić z praktyką urzędu.",
- "{n} projection(s) left out ({law}).": "Pominięto {n} występ(y) ({law}).",
+ "{n} projection(s) left out ({law}).": "Pominięto {n} {n:występ|występy|występów} ({law}).",
  "Rule of the MBO used as an approximation for this state.": "Reguła MBO jako przybliżenie dla tego kraju związkowego.",
  "Plasticity": "Plastyczność",
  "Slight": "Lekka",
@@ -42,7 +42,7 @@
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Chronione istniejące drzewa: {n} (korona + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Żaden soliter nie mieści się w tej strefie (kierunki, drzewa, odległości); użyto innych typologii.",
  "The solitaire reaches a FAR of {x}; the target is not reached.": "Soliter osiąga wskaźnik intensywności {x}; cel nie został osiągnięty.",
- "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Miejsca postojowe: garaż podziemny może sięgać pod strefę korzeniową {n} chronionych drzew; proszę sprawdzić.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Miejsca postojowe: garaż podziemny może sięgać pod strefę korzeniową {n} {n:chronionego drzewa|chronionych drzew|chronionych drzew}; proszę sprawdzić.",
  "Solitaire: high point with {n} storeys on one wing.": "Soliter: dominanta z {n} kondygnacjami na jednym skrzydle.",
  "Solitaire: storeys rise from {a} to {b} across the wings.": "Soliter: kondygnacje rosną od {a} do {b} na kolejnych skrzydłach."
 }

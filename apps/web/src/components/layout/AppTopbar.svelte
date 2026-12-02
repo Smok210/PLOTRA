@@ -63,8 +63,8 @@
     display: grid;
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
     align-items: center;
-    gap: 14px;
-    padding: 0 20px 0 24px;
+    gap: 12px;
+    padding: 0 var(--p-abstand-block); /* Abstände nach Ebenen 02.12.2026: Kopfleiste 24 links/rechts, Gruppen 12, in der Gruppe 4 */
     /* helle Fassung der Rollen „auf dunklem Grund“ für alles, was in der Leiste sitzt */
     --g-800: var(--white);
     --g-700: var(--frost);
@@ -81,9 +81,9 @@
     z-index: var(--z-topbar);
   }
   .topbar.kompakt {
-    padding: 0 10px;
+    padding: 0 var(--p-abstand-zeile);
     border-bottom-color: var(--fog);
-    gap: 10px;
+    gap: var(--p-abstand-zeile);
   }
   .topbar.kompakt .left { gap: 4px; }
   .topbar.kompakt .right { gap: 4px; }
@@ -99,12 +99,12 @@
   .right {
     display: flex;
     align-items: center;
-    gap: 14px;
+    gap: 12px;
     min-width: 0;
   }
   .right {
     justify-content: flex-end;
-    gap: 10px;
+    gap: var(--p-abstand-zeile);
   }
   .logo {
     flex-shrink: 0;
@@ -118,9 +118,9 @@
     overflow: hidden;
   }
   .title {
-    font-size: 13.5px;
-    font-weight: 600;
-    line-height: 1.2;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     color: var(--ink);
     white-space: nowrap;
     overflow: hidden;
@@ -134,10 +134,12 @@
     color: var(--g-text-2);
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .topbar :global(.ib:hover:not(:disabled)) {
     background: var(--g-hover);
     color: var(--ink);
   }
+}
   .topbar :global(.ib:disabled) {
     opacity: 0.35;
   }
@@ -145,24 +147,26 @@
   .pro {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--p-abstand-bedien);
     height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--p-abstand-zeile);
     border: 1px solid var(--g-linie-stark);
     border-radius: var(--r-knopf-s);
     color: var(--g-text);
-    font-size: 12.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     text-decoration: none;
     white-space: nowrap;
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pro:hover {
     background: var(--g-hover);
     border-color: var(--fog);
   }
+}
   .credits {
     display: flex;
     align-items: center;

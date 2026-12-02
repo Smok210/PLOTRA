@@ -79,7 +79,7 @@
   .meter {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--chart-fs, var(--ui-fs-1));
     color: var(--tinte);
   }
@@ -92,7 +92,7 @@
   .lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     color: var(--tinte-2);
     font-size: var(--chart-fs, var(--fs-wert));
     align-self: center;
@@ -107,7 +107,7 @@
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
     font-size: var(--chart-fs-strong, 15px);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
   }
   .val :global(svg) {
@@ -124,12 +124,12 @@
   }
   .why {
     color: var(--ui-warn-text);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .goal {
-    margin-left: 6px;
-    font-size: var(--chart-fs, 11.5px);
-    color: var(--ui-text-3);
+    margin-left: 4px;
+    font-size: var(--chart-fs, var(--p-schrift-12));
+    color: var(--p-farbe-text-2); /* lesbar ≥ 4,5:1 statt Graphit 50 (02.12.2026) */
   }
   .track {
     position: relative;
@@ -155,14 +155,16 @@
     left: 0;
     min-width: 2px;
     border-radius: var(--r-balken);
-    background: var(--chart-fill, var(--v-300));
+    /* Füllung Graphit 75 statt Fog 100: ≥ 3:1 gegen die Frost-Spur (02.12.2026) */
+    background: var(--chart-fill, var(--graphite-75));
   }
   .over .fill {
     background: var(--ui-warn);
   }
-  /* Zielspanne: Flieder hell, liegt unter dem Ist-Balken */
+  /* Zielspanne: Petrol hell, liegt unter dem Ist-Balken und hebt sich von der Spur ab (vorher gleich der Spur, 02.12.2026) */
   .band {
-    background: var(--v-100);
+    background: var(--p-farbe-zustand-flaeche);
+    box-shadow: inset 0 0 0 1px var(--p-reiter-an);
   }
   .tick {
     position: absolute;

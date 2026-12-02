@@ -167,7 +167,7 @@
  "Plot: {high} % high, {medium} % elevated flood exposure": "Tomt: {high} % hög, {medium} % förhöjd översvämningsrisk",
  "Plot: {share} % moist or wet": "Tomt: {share} % fuktigt eller blött",
  "Plot: {hot} % hot or warm, {cool} % cool": "Tomt: {hot} % varmt eller ljummet, {cool} % svalt",
- "Includes {n} planned building(s).": "Inkluderar {n} planerad(e) byggnad(er).",
+ "Includes {n} planned building(s).": "Inkluderar {n} {n:planerad byggnad|planerade byggnader}.",
  "Green corridors link existing green along wet, low ground; pocket parks are proposed on unbuilt land far from larger green; wet low areas suit eco parks and rain retention. Proposals only – check ownership and planning law.": "Gröna korridorer förbinder befintlig grönska längs blöta lågområden; fickparker föreslås på obebyggd mark långt från större grönytor; blöta lågområden passar för ekoparker och fördröjning av regnvatten. Endast förslag – kontrollera ägande och planrätt.",
  "Proposals": "Förslag",
  "at the plot": "vid tomten",

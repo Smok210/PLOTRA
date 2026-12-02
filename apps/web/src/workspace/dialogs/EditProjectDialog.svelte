@@ -80,18 +80,18 @@
   .edit-popup {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .two {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   textarea {
     resize: vertical;
   }
   .count {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     text-align: right;
     display: block;
@@ -102,7 +102,7 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 10px;
+    margin-top: 12px;
     padding-top: 16px;
     border-top: 1px solid var(--linie-2);
   }

@@ -67,10 +67,10 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 10px;
+    padding: 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-ui);
   }
   header {
@@ -80,11 +80,11 @@
   }
   .kicker {
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .fig {
@@ -102,7 +102,7 @@
   .actions {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .sp {
     flex: 1;

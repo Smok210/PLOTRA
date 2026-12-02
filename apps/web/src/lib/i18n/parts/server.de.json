@@ -3,7 +3,7 @@
  "A user with this email already exists": "Ein Konto mit dieser E-Mail-Adresse existiert bereits",
  "API key not found": "API-Schlüssel nicht gefunden",
  "Abstandsflächen ({factor} H, min. {min} m) limit position and height of the buildings; the target FAR is not reached.": "Abstandsflächen ({factor} H, min. {min} m) begrenzen Lage und Höhe der Gebäude; die Ziel-GFZ wird nicht erreicht.",
- "Abstandsflächen: {n} wall(s) still violate the setback rules.": "Abstandsflächen: {n} Wand/Wände verletzen noch die Abstandsregeln.",
+ "Abstandsflächen: {n} wall(s) still violate the setback rules.": "Abstandsflächen: {n} {n:Wand verletzt|Wände verletzen} noch die Abstandsregeln.",
  "Access token expired": "Sitzung abgelaufen",
  "Access token revoked": "Sitzung widerrufen",
  "At least one building function is required": "Mindestens eine Gebäudenutzung ist erforderlich",

@@ -63,18 +63,20 @@
     display: inline-flex;
     align-items: center;
     gap: 8px;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     background: var(--white);
     border-radius: var(--r-knopf);
     padding: 0 8px 0 12px;
     height: 40px;
     min-width: 0;
     color: var(--ui-text-3);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .search:hover {
-    border-color: var(--linie-knopf);
+    border-color: var(--kante-hover);
   }
+}
   .search:focus-within {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
@@ -88,7 +90,7 @@
   input {
     border: none;
     background: transparent;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     flex: 1;
     min-width: 0;
@@ -106,12 +108,14 @@
   .clear-button {
     color: var(--tinte-2);
     display: flex;
-    padding: 3px;
+    padding: 2px;
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .clear-button:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
 </style>

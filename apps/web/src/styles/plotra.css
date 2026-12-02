@@ -47,6 +47,6 @@
 /* Präsentationsblätter (ReportSheets) behalten ihre eigene Typografie: Zahlen dort in Geist */
 .report { --font-family-num: var(--font-family-sans); }
 
-.hk-num { font-family: var(--font-family-num); font-weight: 500; font-variant-numeric: tabular-nums; }
+.hk-num { font-family: var(--font-family-num); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 
 html { font-variant-numeric: tabular-nums; caret-color: var(--graphite-100); accent-color: var(--graphite-100); scrollbar-color: var(--linie-knopf) transparent; }

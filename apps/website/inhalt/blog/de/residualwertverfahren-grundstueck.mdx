@@ -1,0 +1,113 @@
+---
+title: "Residualwertverfahren: Warum Machbarkeit auf Wohnungsebene bessere Grundstücksgebote ermöglicht"
+description: "Residualwertverfahren erklärt: Schema, Rechenbeispiel mit zwei Teilungen desselben Riegels und warum die Flächeneffizienz den Grundstückspreis so stark bewegt."
+translationKey: residualwert
+primaryKeyword: Residualwertverfahren
+secondaryKeywords: [Residualwert berechnen, Residualwert Formel, tragbarer Grundstückspreis, Bauträgerkalkulation, Bodenwert Projektentwicklung, deduktive Bodenwertermittlung, Residualwertverfahren Beispiel, Residualwert Sensitivität]
+cluster: machbarkeit
+funnel: MOFU
+publishedAt: 2026-06-30
+updatedAt: 2026-06-30
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-residualwert.svg
+imageAlt: "Residualwertverfahren: Erlös abzüglich Kostenblöcken ergibt den tragbaren Grundstückswert"
+relatedPosts: [volumenstudie-machbarkeitsstudie, floor-plan-efficiency, unit-mix-optimization]
+cta:
+  titel: "Wohnungsmix und Fläche für Ihr Grundstück ermitteln"
+  text: "Baukörper in Wohnungen teilen und BGF, GFZ und Wohnungsmix als XLSX oder CSV in Ihre eigene Residualwertrechnung übernehmen."
+  knopf: "Kostenlos starten"
+  ziel: app
+faq:
+  - frage: "Wie berechnet man den Residualwert eines Grundstücks?"
+    antwort: "Vom erwarteten Erlös ziehen Sie Baukosten, Baunebenkosten, Finanzierung, Vertrieb sowie Wagnis und Gewinn ab. Den Rest teilen Sie durch eins plus den Satz der Erwerbsnebenkosten und erhalten den tragbaren Kaufpreis."
+  - frage: "Ist das Residualwertverfahren in der ImmoWertV geregelt?"
+    antwort: "Der Begriff kommt in der ImmoWertV vom 14. Juli 2021 nicht vor. § 40 Abs. 3 ImmoWertV erlaubt aber, den Bodenwert deduktiv zu ermitteln, wenn Vergleichspreise oder ein geeigneter Bodenrichtwert fehlen; Vorrang hat das Vergleichswertverfahren."
+  - frage: "Warum reagiert der Residualwert so empfindlich auf kleine Änderungen?"
+    antwort: "Weil er die Differenz zweier großer Zahlen ist. Ändert sich der Erlös um wenige Prozent, ändert sich der Residualwert um ein Vielfaches dieses Prozentsatzes."
+---
+
+Das **Residualwertverfahren** rechnet vom Ende her: Vom erwarteten Erlös eines Projekts ziehen Sie Kosten sowie Wagnis und Gewinn ab, der Rest ist der tragbare Grundstückspreis. Weil dieser Rest klein ist im Vergleich zu Erlös und Kosten, entscheidet die Flächenannahme stark über Ihr Gebot.
+
+<Kasten titel="Kurz gesagt">
+
+- Der Erlös hängt an der Wohnungsfläche, die Bauwerkskosten hängen an der BGF. Ihr Verhältnis steht mitten in der Rechnung.
+- Im Beispiel senken zwei Hundertstel Netto-Brutto den tragbaren Grundstückspreis um rund 31 %.
+- Der Pauschalwert 0,75 überschätzt beide tatsächlichen Teilungen des Beispiels.
+
+</Kasten>
+
+## Die Formel und das Schema
+
+<Kasten titel="Residualwert Formel">
+
+Erlös − Baukosten − Baunebenkosten − Finanzierung − Vertrieb − Wagnis und Gewinn = Residuum
+
+Tragbarer Grundstückspreis = Residuum ÷ (1 + Satz der Erwerbsnebenkosten und Grundstücksfinanzierung)
+
+</Kasten>
+
+Das Residuum trägt auch Grunderwerbsteuer, Notar, Grundbuch und die Zinsen für das Grundstück; deshalb wird es durch einen Faktor geteilt. In der Projektentwicklung heißt die Rechnung oft **Bauträgerkalkulation**. Sie fragt nicht, was ein Grundstück „wert ist“, sondern was es *diesem Projekt* wert ist.
+
+| Position | Bezugsgröße |
+|---|---|
+| Erlös Wohnen | Wohnungsfläche × Preis je m² |
+| KG 300 + 400 Bauwerk (DIN 276) | <Begriff id="bgf">BGF</Begriff> × Kostenkennwert |
+| KG 200, 500, Tiefgarage | Pauschalen, Stellplätze |
+| KG 700 Baunebenkosten, KG 800 Finanzierung | % der Kosten |
+| Vertrieb, Wagnis und Gewinn | % des Erlöses |
+| Erwerbsnebenkosten | % des Kaufpreises |
+
+<Grafik bild="/img/blog/residualwert-wasserfall-de.svg" breite={1200} hoehe={540} alt="Residualwertverfahren als Wasserfall: vom Erlös 8,34 Mio. € über Baukosten, Vertrieb, Wagnis und Gewinn zum tragbaren Grundstückspreis von 0,54 Mio. €" unterschrift="Vom Erlös zum Grundstückspreis: zwei Zweispänner auf 34 × 12 m (Annahmen)." />
+
+## Residualwertverfahren im Wertermittlungsrecht
+
+Der Begriff steht nicht in der ImmoWertV vom 14. Juli 2021. Nach § 40 Abs. 1 ImmoWertV ist der Bodenwert vorrangig im Vergleichswertverfahren zu ermitteln; fehlen Vergleichspreise oder ein geeigneter Bodenrichtwert, „kann der Bodenwert deduktiv oder in anderer geeigneter Weise ermittelt werden“ (§ 40 Abs. 3). Ein Residualwert mit Ihrer eigenen Renditeforderung ist zudem kein Verkehrswert im Sinne von § 194 BauGB, sondern ein Investitionskalkül.
+
+Als Gegencheck dient der Bodenrichtwert nach § 196 BauGB, ein durchschnittlicher Lagewert je Quadratmeter. Achten Sie beim Vergleich auf das Maß der Nutzung, etwa die <Begriff id="gfz">GFZ</Begriff> des Richtwertgrundstücks.
+
+## Rechenbeispiel: derselbe Riegel, zwei Teilungen
+
+Ein Riegel mit 34 × 12 m und vier Geschossen, 1.632 m² BGF. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte mit je einem Treppenhaus. Zwei Zweispänner ergeben 16 Wohnungen und ein <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> von 0,73, zwei Dreispänner 24 Wohnungen und 0,71.
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Residualwertverfahren, Flächenseite: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen je Geschoss, Netto-Brutto 0,73" unterschrift="Zwei Zweispänner: 297,8 m² Wohnungsfläche je Geschoss." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Residualwertverfahren, Flächenseite: zwei Dreispänner im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss, Netto-Brutto 0,71" unterschrift="Zwei Dreispänner: 289,7 m² Wohnungsfläche je Geschoss." />
+
+**Alle Euro-Werte sind Annahmen, keine Marktwerte:** Verkaufspreis 7.000 €/m² Wohnungsfläche, Bauwerk 2.500 €/m² BGF, 16 Tiefgaragenstellplätze zu je 36.000 €, KG 200 und KG 500 pauschal 100.000 € und 200.000 €, KG 700 20 % der KG 200–600, KG 800 5 % der KG 200–700, Vertrieb 3 % und Wagnis und Gewinn 15 % des Erlöses, Erwerbsnebenkosten 10 %. Wohnungsfläche ist hier die Wohnungsfläche (NIA) aus der Engine, keine Wohnfläche nach WoFlV.
+
+<Tabelle rechts="2,3,4">
+
+| | Pauschal 0,75 | zwei Zweispänner 0,73 | zwei Dreispänner 0,71 |
+|---|---:|---:|---:|
+| Wohnungsfläche | 1.224,0 m² | 1.191,2 m² | 1.158,8 m² |
+| Erlös | 8.568.000 € | 8.338.400 € | 8.111.600 € |
+| Kosten KG 200–800 | 6.244.560 € | 6.244.560 € | 6.244.560 € |
+| Vertrieb, Wagnis und Gewinn (18 %) | 1.542.240 € | 1.500.912 € | 1.460.088 € |
+| Residuum | 781.200 € | 592.928 € | 406.952 € |
+| **Tragbarer Grundstückspreis** | **≈ 710.000 €** | **≈ 539.000 €** | **≈ 370.000 €** |
+
+</Tabelle>
+
+Die Kosten setzen sich zusammen aus 4.956.000 € (KG 200–600), 991.200 € (KG 700) und 297.360 € (KG 800). Zwischen den beiden Teilungen liegen 32,4 m² Wohnungsfläche, gut 2,7 %. Der tragbare Grundstückspreis sinkt dadurch um rund 169.000 €, also 31 %. Der Pauschalwert hätte das Gebot um 171.000 € bis 340.000 € zu hoch angesetzt.
+
+Die Dreispänner haben acht Wohnungen mehr. Braucht jede einen eigenen Tiefgaragenstellplatz (Annahme: Stellplatzschlüssel 1,0), kosten 24 statt 16 Stellplätze einschließlich KG 700 und 800 weitere 362.880 €. Vom tragbaren Grundstückspreis blieben rund 40.000 €. Kleine Wohnungen erzielen oft höhere Preise je m²; ob das den Unterschied ausgleicht, rechnet <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel> mit Typpreisen durch.
+
+<Grafik bild="/img/blog/effizienz-grundstueckspreis-de.svg" breite={1200} hoehe={500} alt="Tragbarer Grundstückspreis je Teilung: Überschlag 0,71 Mio. €, zwei Zweispänner 0,54 Mio. €, zwei Dreispänner 0,37 Mio. €, mit acht zusätzlichen Stellplätzen 0,04 Mio. €" unterschrift="Dieselbe Geschossfläche, vier Annahmen zur Teilung: Der Grundstückspreis halbiert sich fast." />
+
+## Warum der Hebel so groß ist
+
+Im Zweispänner-Fall ist der Erlös rund 14-mal so groß wie das Residuum. Jeder Euro Erlös, der fehlt, fehlt nach 18 % erlösabhängigen Abzügen zu 82 % im Residuum. Rechnen Sie deshalb immer mit Szenarien statt mit einem Wert, und mit der Fläche einer konkreten Teilung statt mit einem Pauschalfaktor. Weitere Grenzen: Die einfache Form rechnet statisch, Kosten in KG 200 wie Baugrund und Altlasten sind vor dem Ankauf oft nur grob schätzbar.
+
+## Was PLOTRA übernimmt und was nicht
+
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Es liefert die Flächenseite: Baukörper setzen oder generieren, Kennzahlen wie BGF, NUF, GFZ, Wohnungen und Stellplätze ablesen. Ab dem Tarif Studio teilt PLOTRA Baukörper in Wohnungen. Erlöse, Baukosten und den Residualwert rechnet PLOTRA nicht; die Kennzahlen exportieren Sie als XLSX oder CSV in Ihre eigene Kalkulation.
+
+## Weiterlesen
+
+- <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>
+- <Artikel k="floor-plan-efficiency">Flächeneffizienz im Grundriss</Artikel>
+- <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>
+- <Artikel k="grundstuecksbewertung-projektentwicklung">Grundstücksbewertung in der Projektentwicklung</Artikel>

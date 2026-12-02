@@ -65,6 +65,6 @@
     font-size: var(--fs-xs);
     color: var(--grey-500);
     margin: 0;
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
 </style>

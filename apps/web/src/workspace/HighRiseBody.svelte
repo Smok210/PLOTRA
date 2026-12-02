@@ -202,8 +202,8 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    gap: 36px;
-    padding: 18px 0 12px;
+    gap: 32px;
+    padding: 16px 0 12px;
   }
   .hh-main {
     flex: 1;
@@ -217,23 +217,23 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
   .hh-side > .blk {
-    padding-top: 18px;
+    padding-top: 16px;
     border-top: 1px solid var(--ui-line);
   }
   h3 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: 8px;
   }
   .aside {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
   }
   .hero {
@@ -246,52 +246,52 @@
     align-items: center;
     gap: 8px;
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
   }
   .hero-v {
-    font-size: 54px;
-    font-weight: 600;
-    line-height: 1.1;
+    font-size: var(--p-schrift-48);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .hero-v small {
     font-size: 0.42em;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
     margin-left: 0.3em;
   }
   .blk {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .tbl {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .tbl th,
   .tbl td {
-    padding: 4px 14px 4px 0;
+    padding: 4px 12px 4px 0;
     border-bottom: 1px solid var(--ui-line);
     text-align: left;
     vertical-align: top;
-    font-weight: 500;
-    line-height: 1.3;
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-ui);
   }
   .tbl th {
     color: var(--ui-text-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .tbl td.k {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   .tbl td.law {
     color: var(--ui-text-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     white-space: nowrap;
     padding-right: 0;
   }
@@ -305,8 +305,8 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    font-size: 14px;
+    gap: 8px;
+    font-size: var(--p-schrift-13);
   }
   .marks strong {
     display: inline-block;
@@ -314,15 +314,15 @@
     font-variant-numeric: tabular-nums;
   }
   .tbl td.msg {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-2);
   }
   .st {
     display: inline-block;
-    padding: 0 7px;
+    padding: 0 6px;
     border-radius: var(--r-marke);
-    font-size: 12px;
-    font-weight: 600;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     border: 1px solid currentColor;
     white-space: nowrap;
   }
@@ -346,13 +346,13 @@
     display: flex;
     flex-wrap: wrap;
     gap: 4px 12px;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-2);
   }
   .glg span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .glg i {
     width: 12px;
@@ -373,7 +373,7 @@
   .hint {
     margin: 0;
     color: var(--ui-text-2);
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
   }
 </style>

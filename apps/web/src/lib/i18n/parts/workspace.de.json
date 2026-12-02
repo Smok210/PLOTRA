@@ -2,7 +2,7 @@
   ".xlsx with scenario statistics: areas, ratios, units and parking.": ".xlsx mit Kennzahlen der Variante: Flächen, Kennwerte, Wohnungen und Stellplätze.",
   "{n} parcel": "{n} Flurstück",
   "{n} parcels": "{n} Flurstücke",
-  "{n} wall(s) violate · {area} m² off the plot or overlapping": "{n} Wand/Wände verletzen · {area} m² außerhalb des Grundstücks oder überlappend",
+  "{n} wall(s) violate · {area} m² off the plot or overlapping": "{n} {n:Wand verletzt|Wände verletzen} · {area} m² außerhalb des Grundstücks oder überlappend",
   "{names} and {n} more": "{names} und {n} weitere",
   "1-bed": "2-Zi.",
   "2-bed": "3-Zi.",

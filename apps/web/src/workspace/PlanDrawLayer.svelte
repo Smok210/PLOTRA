@@ -126,7 +126,7 @@
     fill: var(--graphite-100);
     paint-order: stroke;
     stroke: var(--white);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .axis {
     stroke: var(--ui-select);
@@ -151,9 +151,11 @@
     vector-effect: non-scaling-stroke;
     cursor: move;
   }
+  @media (hover: hover) and (pointer: fine) {
   .grip:hover {
     fill: var(--frost-50);
   }
+}
   .grip.t {
     rx: 0;
     stroke-dasharray: 3 1.5;

@@ -181,7 +181,7 @@
     font-size: var(--fs-sm);
   }
   .list li.unread p {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .list p {
     margin: 0;

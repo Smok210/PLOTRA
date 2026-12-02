@@ -48,10 +48,12 @@
     vector-effect: non-scaling-stroke;
     cursor: move;
   }
+  @media (hover: hover) and (pointer: fine) {
   .grip:hover,
-  .grip.centre:hover circle {
+.grip.centre:hover circle {
     fill: var(--frost-50);
   }
+}
   .grip.edge {
     cursor: grab;
   }

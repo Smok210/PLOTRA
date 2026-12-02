@@ -1,0 +1,98 @@
+---
+title: "From Massing to Floor Plan: How Many Apartments Really Fit?"
+description: "From massing to floor plan: why area divided by unit size misses the real unit count, and which three drivers decide how a building divides into apartments."
+translationKey: massing-to-floor-plan
+primaryKeyword: massing to floor plan
+secondaryKeywords: [test fit, residential test fit, building depth residential, unit layout from massing, apartments per floor, unit count estimate, two-unit core, three-unit core]
+cluster: grundrisse
+funnel: MOFU
+publishedAt: 2026-06-10
+updatedAt: 2026-11-29
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-volumen-grundriss.svg
+imageAlt: "Massing to floor plan: building volume with the floor plate of units and a stair core above it"
+relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie, unit-mix-optimization]
+cta:
+  titel: "Turn your massing into furnished floor plans"
+  text: "Place or generate massing; PLOTRA divides it into apartments with furnished floor plans, pre-checked against building codes. Floor plans in the Studio plan."
+  knopf: "Start for free"
+  ziel: app
+faq:
+  - frage: "How many apartments fit into a building massing?"
+    antwort: "Area alone can't tell you reliably. What counts is how many units each stair core serves per floor and how the length and depth of the building divide. A floor-by-floor division gives a more robust number than area divided by an average unit size."
+  - frage: "What is a test fit in residential design?"
+    antwort: "A test fit divides one floor or one building into apartments on a trial basis. It shows whether the planned unit mix fits the massing and which efficiency is achievable."
+  - frage: "Does a deeper building give you more apartments?"
+    antwort: "Not automatically. At the same floor area a deeper building gets shorter, and the units become deeper rather than more numerous. The count only rises when the division changes as well."
+---
+
+Going **from massing to floor plan** decides whether the unit count in a feasibility study holds. The massing study gives you floor area. How many apartments that area becomes only shows once the building is divided, and that division depends on stair cores, length and depth.
+
+<Kasten titel="In short">
+
+- Area × efficiency factor ÷ unit size is an estimate, not a unit count.
+- The strongest driver is the circulation type: how many units one core reaches per floor.
+- Divide the massing while you can still change it, before you bid for the site.
+
+</Kasten>
+
+## Why the rule of thumb misses
+
+The usual estimate is <Begriff id="bgf">gross floor area (GFA)</Begriff> × <Begriff id="net-to-gross">net-to-gross ratio</Begriff> ÷ average unit size. It assumes every massing divides equally well. It doesn't: cores, party walls, corners and poorly lit interior zones depend on the shape, not on the area.
+
+## Worked example: from massing to floor plan
+
+A bar of 34 × 12 m with four storeys, 1,632 m² of floor area in total. The estimate with 0.75 and 70 m² gives **about 17 apartments**. Now we let the PLOTRA division engine split the same bar into apartments. At this length it forms two sections with one stair core each; for each section we choose a two-unit core or a three-unit core (German *Zweispänner* and *Dreispänner*):
+
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Two two-unit cores from the PLOTRA engine: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 74 and 75 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor." />
+
+<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Two-unit and three-unit core from the PLOTRA engine: 34 × 12 m bar with two 2-bedroom, two 1-bedroom apartments and one studio" unterschrift="Two-unit plus three-unit core: five apartments per floor." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Two three-unit cores from the PLOTRA engine: 34 × 12 m bar with four 1-bedroom apartments of 53 and 54 m² and two studios of 38 m²" unterschrift="Two three-unit cores: six apartments per floor." />
+
+<Tabelle rechts="2,3,4,5">
+
+| Division | Units per floor | Total units | Avg. unit | Net-to-gross |
+|---|---:|---:|---:|---:|
+| Rule of thumb | – | about 17 | 70 m² | 0.75 |
+| Two two-unit cores | 4 | 16 | 74 m² | 0.73 |
+| Two-unit plus three-unit core | 5 | 20 | 59 m² | 0.72 |
+| Two three-unit cores | 6 | 24 | 48 m² | 0.71 |
+
+</Tabelle>
+
+Net-to-gross here: net internal area (NIA) of the units per floor divided by 408 m² of floor area.
+
+Same building, almost the same usable area, and still 16, 20 or 24 apartments. The count follows from circulation: a core serving three units adds one apartment but makes all of them smaller. The estimate can't tell the difference. What that means for the land price is shown in <Artikel k="residualwert">Residual Land Value</Artikel>.
+
+## Three drivers when dividing a massing into apartments
+
+| Driver | Affects |
+|---|---|
+| **Circulation type** (two-unit core, three-unit core, access gallery) | units per core and floor, circulation area, aspect |
+| **Length** | whether the bar divides into unit widths without leftover space |
+| **Building depth** | unit shape, interior zone, dual-aspect units, rarely the count |
+
+Corners need their own division: the inside of the angle creates a poorly lit zone. And if you increase the depth, check the <Begriff id="gfz">floor area ratio (FAR, German GFZ)</Begriff> again: a deeper bar of the same length has more floor area.
+
+## How the step looks in PLOTRA
+
+We build PLOTRA. It generates furnished apartment floor plans from the massing and pre-checks them against building codes: state profiles for Saxony and Bavaria, the model code elsewhere. Massing, division into apartments and metrics live in the same model, and floor plans are editable directly. The screenshots come from a demo project in Dresden.
+
+<Grafik bild="/img/blog/screens/plotra-baukoerper-de.webp" breite={1600} hoehe={850} alt="PLOTRA massing generator: perimeter block on a site in Dresden with target FAR 3.0 and storey range in the side panel" unterschrift="Massing: set target FAR, storey range, building form and setbacks (German interface)." />
+
+<Grafik bild="/img/blog/screens/plotra-kennzahlen-de.webp" breite={1600} hoehe={633} alt="PLOTRA metrics of an option: GFA, usable area, number of apartments and parking spaces next to the 3D model" unterschrift="Evaluate: GFA, usable area, apartments and parking for the option (German interface)." />
+
+When you change the massing, unit count and metrics change in the same step. The linear sequence of massing study, then test fit becomes a loop: place the massing, divide it, read the deviations, adjust the massing.
+
+The division is a feasibility statement, not a design. It does not replace design or permit drawings.
+
+## Further reading
+
+- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
+- <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>
+- <Artikel k="floor-plan-efficiency">Floor Plan Efficiency</Artikel>
+- [Living area, GFA and usable area](/de/blog/wohnflaeche-berechnen-bgf-nuf/) (in German)

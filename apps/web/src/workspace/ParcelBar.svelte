@@ -15,7 +15,7 @@
 {#if ws.parcelMode}
   <div class="parcel-bar" role="status" aria-live="polite">
     {#if p.status === 'loading'}
-      <span class="msg"><span class="spinner"></span> {t('Loading parcels…')}</span>
+      <span class="msg"><span class="spinner" data-ladekreis></span> {t('Loading parcels…')}</span>
     {:else if p.status === 'unsupported'}
       <span class="msg">{t("Parcels aren't available for this location (only in Germany).")}</span>
       <button class="link" onclick={() => (ws.zoneSource = 'draw')}>{t('Draw zone instead')}</button>
@@ -63,11 +63,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 6px 10px;
+    gap: 8px 12px;
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
-    padding: 10px 14px;
+    padding: 12px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     width: max-content;
@@ -76,7 +76,7 @@
   .msg {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .chip {
     display: inline-flex;
@@ -84,7 +84,7 @@
     gap: 8px;
   }
   .chip b {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .swatch {
     width: 14px;
@@ -103,13 +103,15 @@
     color: var(--auf-aktion);
     border-radius: var(--r-knopf-s);
     padding: 0 12px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-wert);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .primary:hover {
     background: var(--aktion-hover);
   }
+}
   .primary:active {
     background: var(--aktion-gedrueckt);
   }
@@ -126,12 +128,14 @@
     width: 32px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .icon:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .hint,
   .hover-info,
   .attribution {
@@ -165,14 +169,16 @@
   }
   .link {
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .spinner {
     width: 12px;
     height: 12px;

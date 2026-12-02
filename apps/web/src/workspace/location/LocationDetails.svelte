@@ -251,7 +251,7 @@
         </header>
         <div class="stats">
           {#each bands as b, i (b)}
-            <div class="stat"><b class="hk-num">{bandCounts[i]}</b><span>{t('in {n} min', { n: b })}</span></div>
+            <div class="stat"><span>{t('in {n} min', { n: b })}</span><b class="hk-num">{bandCounts[i]}</b></div>
           {/each}
         </div>
         <header class="h"><h3>{t('Nearest destination per topic')}</h3></header>
@@ -382,14 +382,14 @@
     overflow-y: auto;
     overscroll-behavior: contain;
     /* schmale Blätter: die Schublade endet über dem Assistenten-Knopf (LocationSheet), hier ist kein Zusatzabstand nötig */
-    padding: 14px 16px 18px;
+    padding: 12px 16px 16px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .muted {
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .h {
@@ -400,30 +400,29 @@
   .h h3 {
     margin: 0;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     letter-spacing: -0.005em;
   }
+  /* Kennzahlen als einfache Zeilen mit Haarlinie: Name grau links, Wert rechts (keine Kacheln, Reihenfolge wie im Markup) */
   .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
   }
   .stat {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 10px;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-kasten);
-    background: var(--white);
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 8px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
   .stat b {
-    font: 500 20px/1.1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-13)/var(--p-zeile-eng) var(--font-family-mono);
     color: var(--tinte);
   }
   .stat span {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .dot {
@@ -450,45 +449,45 @@
     width: calc(100% + 8px);
     display: grid;
     grid-template-columns: 8px minmax(0, 1fr) auto;
-    column-gap: 9px;
+    column-gap: 8px;
     row-gap: 4px;
     align-items: center;
-    padding: 7px 4px;
+    padding: 8px 4px;
     margin: 0 -4px;
     box-sizing: border-box;
     text-align: left;
     font-size: var(--fs-ui);
     color: var(--tinte);
     border-radius: var(--r-knopf-s);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .static .row {
     width: 100%;
     margin: 0;
-    padding: 7px 0;
+    padding: 8px 0;
   }
   .nm {
     min-width: 0;
     display: flex;
     flex-direction: column;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   .nm small {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .v {
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     text-align: right;
     white-space: nowrap;
     color: var(--tinte);
   }
   .hint {
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-3);
   }
   .finds {
@@ -497,15 +496,15 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .finds li {
     display: grid;
     grid-template-columns: 22px minmax(0, 1fr) auto;
-    gap: 9px;
+    gap: 8px;
     align-items: start;
     font-size: var(--fs-ui);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte);
   }
   .finds svg {
@@ -519,7 +518,7 @@
     overflow-wrap: anywhere;
   }
   .f-val {
-    font: 500 12.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-mono);
     white-space: nowrap;
     text-align: right;
   }
@@ -570,7 +569,7 @@
   .tbl th {
     padding: 4px 0;
     white-space: nowrap;
-    font: 400 11px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--ui-text-3);
     text-align: right;
   }
@@ -579,11 +578,11 @@
     text-align: left;
   }
   .tbl td {
-    padding: 6px 0;
+    padding: 8px 0;
     white-space: nowrap;
     border-top: 1px solid var(--linie-2);
     text-align: right;
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
   }
   /* Zahlenspalten: Abstand zur Nachbarspalte, damit „250 m“ und „500 m“ nicht aneinanderstoßen */
@@ -595,7 +594,7 @@
     white-space: normal;
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     text-align: left;
     font: 400 var(--fs-ui) / 1.3 var(--font-family-sans);
   }
@@ -604,7 +603,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .fold-head {
@@ -618,23 +617,25 @@
     border-radius: var(--r-knopf-s);
     text-align: left;
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .fold-head:hover {
     background: var(--hover);
   }
+}
   .fold-head:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .fold-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .fold-head :global(svg) {
     flex: none;
     color: var(--ui-text-3);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .fold.open .fold-head :global(svg) {
     transform: rotate(180deg);
@@ -648,10 +649,10 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px 12px 12px;
+    gap: 12px;
+    padding: 12px 12px 12px;
+    /* Gruppenfarbe nur am 6-px-Statuspunkt im Kopf, kein farbiger Rand links */
     border: 1px solid var(--linie);
-    border-left: 2px solid var(--c);
     border-radius: var(--r-kasten);
     background: var(--white);
   }
@@ -661,22 +662,24 @@
     gap: 8px;
   }
   .card-head .dot {
-    margin-top: 5px;
+    width: 6px;
+    height: 6px;
+    margin-top: 8px;
   }
   .card-title {
     flex: 1;
     min-width: 0;
     display: flex;
     flex-direction: column;
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .card-title strong {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .card-title small {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--ui-text-3);
   }
   .kv {
@@ -688,13 +691,13 @@
   .kv dt {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     color: var(--tinte-2);
   }
   .kv dd {
     margin: 0;
     text-align: right;
-    font: 500 12.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-mono);
     color: var(--tinte);
   }
   @media (prefers-reduced-motion: reduce) {
@@ -707,15 +710,18 @@
   .src-btn {
     align-self: flex-start;
     margin-top: auto;
-    padding-top: 6px;
-    font-size: 11px;
+    height: var(--h-mini);
+    padding-top: 0;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-3);
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .src-btn:hover {
     color: var(--tinte);
   }
+}
   .src-btn:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -723,9 +729,9 @@
   .src-dialog {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--ui-fs-1);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
   .src-dialog p {
@@ -736,7 +742,7 @@
     padding-left: 16px;
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     overflow-wrap: anywhere;
   }
   .src-date {

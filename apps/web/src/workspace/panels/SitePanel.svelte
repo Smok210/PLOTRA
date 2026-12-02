@@ -212,27 +212,27 @@
   .site {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
   .muted {
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .state {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     margin: 0;
   }
   .warn {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-warn-text);
   }
   .meta {
@@ -251,26 +251,26 @@
   .sec-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     color: var(--tinte);
   }
   .big {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .big-val {
-    font: 500 22px/1.1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-titel) var(--font-family-mono);
     color: var(--tinte);
   }
   .kv {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 3px 10px;
+    gap: 2px 12px;
     margin: 0;
   }
   .kv dt {
@@ -316,13 +316,15 @@
     padding: 0;
     font: inherit;
     font-size: var(--ui-fs-1);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .reach-link:hover {
     text-decoration: underline;
     text-underline-offset: 2px;
   }
+}
   .reach-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -334,10 +336,10 @@
   }
   .ztab th,
   .ztab td {
-    padding: 3px 0;
+    padding: 2px 0;
     border-bottom: 1px solid var(--linie-2);
     text-align: right;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   .ztab th[scope='row'] {
     text-align: left;
@@ -345,23 +347,23 @@
   }
   .ztab thead th {
     color: var(--tinte-2);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
   .ztab td {
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     color: var(--tinte);
   }
   .hint-box {
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     background: var(--frost-50);
     border-radius: var(--r-kasten);
   }
   .hint-p {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .disclaimer {
     color: var(--ui-text-3);
@@ -372,18 +374,18 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .hits li {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
     border-bottom: 1px solid var(--linie-2);
   }
   .h-layer {
     color: var(--tinte-2);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
   .h-label {
     color: var(--tinte);

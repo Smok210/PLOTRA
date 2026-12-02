@@ -115,7 +115,7 @@
  "Switch to 3D view": "Zur 3D-Ansicht wechseln",
  "{n} buildings removed. Undo with Ctrl/⌘ + Z.": "{n} Gebäude entfernt. Rückgängig mit Ctrl/⌘ + Z.",
  "Zone cleared": "Zone geleert",
- "Setback areas: {n} wall(s) violate": "Abstandsflächen: {n} Wand/Wände verletzen",
+ "Setback areas: {n} wall(s) violate": "Abstandsflächen: {n} {n:Wand verletzt|Wände verletzen}",
  "Setback areas kept": "Abstandsflächen eingehalten",
  "{label} {d} above the limit {m}": "{label} {d} über der Grenze {m}",
  "{label} {d} above the maximum {m}": "{label} {d} über dem Höchstwert {m}",

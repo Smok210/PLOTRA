@@ -73,7 +73,9 @@ export function planServerChain(blk0: BlockGeometry, ki: number): ServerChainRes
     runs.push(r);
     if (r.delivered) best = r;
   }
-  if (!best && !r.notice.startsWith('SKEW-UNSAFE') && blk.centerline.length >= 3) {
+  // wie der Server (needsSplit): mit nur einem Kern der Teilung bliebe ein Teilstück ohne Kern – kein Teilen
+  const oneCore = !!blk.teilung && blk.teilung.cores.length + (blk.teilung.externalCores?.length ?? 0) < 2;
+  if (!best && !oneCore && !r.notice.startsWith('SKEW-UNSAFE') && blk.centerline.length >= 3) {
     r = planStage(blk, ki, 'geteilt', { split: true });
     runs.push(r);
     if (r.delivered) best = r;

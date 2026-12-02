@@ -239,20 +239,22 @@
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    padding: 3px 6px;
+    padding: 2px 6px;
     border-radius: var(--r-knopf);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .chips button:hover:not(:disabled) {
     color: var(--tinte);
   }
+}
   .chips button.on {
     background: var(--white);
     color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
   }
   .chips button:focus-visible {
     outline: 2px solid var(--fokus);
@@ -270,10 +272,10 @@
   .info > span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .info b {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .muted {
@@ -288,8 +290,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    padding: 7px 0;
+    gap: 8px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte-2);
   }
@@ -307,13 +309,15 @@
   .link {
     align-self: flex-start;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover:not(:disabled) {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -321,7 +325,7 @@
   }
   .small {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .arr {
     display: flex;
@@ -336,17 +340,17 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 5px 8px;
+    padding: 4px 8px;
     border-radius: var(--r-knopf-s);
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     text-align: left;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .opt .name {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .opt b {
     font: 500 var(--fs-wert) var(--font-family-mono);
@@ -355,20 +359,22 @@
   }
   .opt .sub {
     display: block;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .opt.best b {
     color: var(--v-500);
   }
+  @media (hover: hover) and (pointer: fine) {
   .opt:hover:not(:disabled) {
     background: var(--segment);
     color: var(--tinte);
   }
+}
   .opt.on {
     background: var(--white);
     color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
   }
   .opt:disabled {
     opacity: 0.45;

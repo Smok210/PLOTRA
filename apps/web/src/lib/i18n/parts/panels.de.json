@@ -89,7 +89,7 @@
   "Delete scenarios": "Varianten löschen",
   "Delete selected scenarios": "Ausgewählte Varianten löschen",
   "Delete {name}?": "{name} löschen?",
-  "Delete {n} scenario(s)? This action cannot be undone.": "{n} Variante(n) löschen? Dies kann nicht rückgängig gemacht werden.",
+  "Delete {n} scenario(s)? This action cannot be undone.": "{n} {n:Variante|Varianten} löschen? Dies kann nicht rückgängig gemacht werden.",
   "Demographics": "Demografie",
   "Describe details you want to see in the render (max. 300 characters).": "Beschreiben Sie Details, die im Rendering zu sehen sein sollen (max. 300 Zeichen).",
   "Detailed building": "Detailliertes Gebäude",

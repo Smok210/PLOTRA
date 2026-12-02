@@ -132,7 +132,7 @@
     </dl>
 
     <section class="block" aria-label={t('Site potential')}>
-      <h4>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h4>
+      <h3>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h3>
       {#if A.siteArea === undefined}
         <p class="note">{t('Draw a site boundary to see the ratios and the use of the plot.')}</p>
       {:else}
@@ -159,7 +159,7 @@
     {#if zoneId === 'all'}<BplanCompareBlock />{/if}
 
     <section class="block" aria-label={t('Floor areas')}>
-      <h4>{t('Floor areas')}</h4>
+      <h3>{t('Floor areas')}</h3>
       <RankBars rows={chain} label={t('From gross to usable floor area')} labelWidth="6.6rem" />
       {#if houses.rows.length > 1}
         <div class="sub-title">{t('{term} per building', { term: T.gfa })}</div>
@@ -169,14 +169,14 @@
     </section>
 
     <section class="block" aria-label={t('Unit mix')}>
-      <h4>
+      <h3>
         {t('Unit mix')}
         {#if mix.total}
           <span class="aside" class:warn={mix.compliance < 0.7}>
             {#if mix.compliance < 0.7}<Icon name="alert" size={13} />{/if}{t('{pct} % on target', { pct: pct(mix.compliance) })}
           </span>
         {/if}
-      </h4>
+      </h3>
       {#if !mix.total}
         <p class="note">{t('No apartments yet.')}</p>
       {:else}
@@ -194,7 +194,7 @@
     </section>
 
     <section class="block" aria-label={t('Parking')}>
-      <h4>{t('Parking')}</h4>
+      <h3>{t('Parking')}</h3>
       <Meter
         label={t('Parking spots')}
         value={parking.spots}
@@ -225,7 +225,7 @@
 {/if}
 {#if $tabs.includes('mix')}
   <section class="mix" aria-label={t('Unit mix')}>
-    <h4>{t('Unit mix')}</h4>
+    <h3>{t('Unit mix')}</h3>
     {#if !mix.total}
       <p class="note">{t('No apartments yet.')}</p>
     {:else}
@@ -285,8 +285,8 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 14px;
+    gap: 8px;
+    margin-bottom: 12px;
   }
   .spacer {
     flex: 1;
@@ -296,52 +296,54 @@
     margin: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 18px 14px;
+    gap: 16px 12px;
   }
   .kz {
     display: flex;
     flex-direction: column;
-    gap: 3px;
+    gap: 2px;
     min-width: 0;
   }
   .kz .wert {
     order: -1;
     margin: 0;
     font-family: var(--font-family-sans);
-    font-size: 26px;
-    font-weight: 500;
-    line-height: 1.05;
+    font-size: var(--p-schrift-24);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.02em;
     font-variant-numeric: tabular-nums;
     color: var(--ink);
     white-space: nowrap;
   }
+  /* Typstufen deutlicher (02.12.2026): Name und Unterzeile 12 px statt 11/10 px */
   .kz dt {
-    font-size: 11px;
+    font-size: var(--p-schrift-12);
     color: var(--ink-60);
   }
   .kz-sub {
     margin: 0;
-    font: 10px/1.35 var(--font-family-mono);
+    font: var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-sans);
     color: var(--ink-60);
   }
   .block {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    margin: 18px -18px 0;
-    padding: 18px 18px 0;
+    gap: 12px;
+    margin: 16px -16px 0;
+    padding: 16px 16px 0;
     border-top: 1px solid var(--fog);
   }
-  h4 {
+  /* Abschnittstitel h3 statt h4 (kein Sprung nach dem Panel-h2), 13 px 500 Graphit (02.12.2026) */
+  h3 {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0 0 2px;
-    font-size: 11px;
-    font-weight: 400;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
-    color: var(--ink-60);
+    color: var(--tinte);
   }
   .aside {
     margin-left: auto;
@@ -349,18 +351,18 @@
     align-items: center;
     gap: 4px;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   /* reiner Wert (Grundstücksfläche) in Geist Mono Variable */
   .num-aside {
-    font: 500 var(--fs-wert) var(--font-family-mono);
+    font: 500 var(--p-schrift-15) var(--font-family-sans); /* Wert 15 px (02.12.2026) */
     color: var(--tinte);
   }
   .num-aside .u {
-    font-weight: 400;
-    font-size: 11.5px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .aside.warn {
@@ -379,13 +381,13 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .key span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .k-n {
     margin-left: auto;
@@ -404,7 +406,7 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   /* leerer Zustand: Satz, kein Symbol */
   .empty {
@@ -417,52 +419,54 @@
     margin: 0;
     color: var(--tinte);
     font-size: var(--ui-fs-titel);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
   }
   .note,
   .empty .note {
     margin: 0;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     letter-spacing: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .note.warn {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     color: var(--ui-warn-text);
   }
 
   /* Tabellenansicht */
-  /* Filter als kleine Umschalter (Mehrfachwahl): gewählt = Fliederhauch mit violettem Innenring */
+  /* Filter als Chips (Mehrfachwahl, 24 hoch): gewählt = weiße Kachel mit Petrol-Kante */
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 14px;
+    gap: 8px;
+    margin-bottom: 12px;
   }
   .tab {
-    height: 26px;
-    padding: 0 9px;
+    height: var(--h-mini);
+    padding: 0 8px;
     border-radius: var(--r-knopf-s);
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
     background: var(--white);
-    font-size: var(--ui-fs-1);
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
-    transition: color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .tab:hover {
     color: var(--tinte);
     box-shadow: inset 0 0 0 1px var(--tinte);
   }
+}
   .tab.active {
     color: var(--tinte);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .tab:focus-visible {
     outline: 2px solid var(--fokus);
@@ -472,8 +476,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .mix:first-child {
@@ -489,7 +493,7 @@
     font-size: var(--ui-fs-1);
   }
   .score .value {
-    font: 500 20px/1.15 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-eng) var(--font-family-mono);
     letter-spacing: -0.03em;
     color: var(--tinte);
     font-variant-numeric: tabular-nums;
@@ -507,7 +511,7 @@
     display: block;
     height: 100%;
     border-radius: var(--r-balken);
-    background: var(--v-300);
+    background: var(--graphite-75); /* ≥ 3:1 gegen die Spur (02.12.2026) */
   }
   .score.bad + .meter span {
     background: var(--ui-warn);
@@ -520,20 +524,20 @@
   th {
     text-align: left;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
-    padding: 0 0 6px;
+    padding: 0 0 8px;
     border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 7px 0;
+    padding: 8px 0;
     color: var(--tinte);
     border-bottom: 1px solid var(--linie-2);
   }
   .num {
     text-align: right;
     white-space: nowrap;
-    font: 500 var(--fs-wert) / 14px var(--font-family-mono);
+    font: 500 var(--p-schrift-13) / 16px var(--font-family-sans); /* Werte 13 px (02.12.2026) */
     font-variant-numeric: tabular-nums;
   }
   th.num {
@@ -543,13 +547,13 @@
     color: var(--ui-warn-text);
   }
   .count {
-    font-weight: 400;
-    font-size: 11.5px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .bars {
     width: 34%;
-    padding-left: 10px;
+    padding-left: 12px;
   }
   .bar {
     display: block;
@@ -566,20 +570,22 @@
   }
   .target-input {
     width: 3.2rem;
-    height: 26px;
+    height: var(--h-bedien);
     box-sizing: border-box;
     padding: 0 6px;
     text-align: right;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--p-farbe-linie-stark); /* Feldrand sichtbar statt Frost-Linie 1,4:1 (02.12.2026) */
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: inherit;
     font: inherit;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .target-input:hover:not(:disabled) {
-    border-color: var(--linie-knopf);
+    border-color: var(--p-farbe-text-2);
   }
+}
   .target-input:focus {
     outline: none;
     border-color: var(--zustand);
@@ -592,9 +598,9 @@
     color: var(--ui-warn-text);
   }
   .approx {
-    margin: 14px 0 0;
+    margin: 12px 0 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
 </style>

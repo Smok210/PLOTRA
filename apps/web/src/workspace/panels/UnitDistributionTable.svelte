@@ -94,7 +94,7 @@
   .mix {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
   }
   .stack {
@@ -113,8 +113,8 @@
   }
   .seg-pct {
     color: var(--graphite-100);
-    font-size: 11px;
-    font-weight: 500;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
   .swatch {
@@ -143,12 +143,12 @@
   .name {
     display: flex;
     flex-direction: column;
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
     min-width: 0;
   }
   .n {
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .bar {
     position: relative;
@@ -179,7 +179,7 @@
     appearance: none;
     width: 3px;
     height: 18px;
-    margin-top: -3px;
+    margin-top: -2px;
     border-radius: var(--r-balken);
     background: var(--tinte);
   }
@@ -210,12 +210,12 @@
   .pct {
     display: flex;
     align-items: center;
-    gap: 3px;
+    gap: 2px;
   }
   .pct input {
     width: 100%;
     min-width: 0;
-    height: 26px;
+    height: var(--h-bedien);
     box-sizing: border-box;
     text-align: right;
     border: 1px solid var(--linie);
@@ -224,11 +224,13 @@
     background: var(--white);
     color: inherit;
     font-size: var(--fs-wert);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pct input:hover {
     border-color: var(--linie-knopf);
   }
+}
   .pct input:focus {
     outline: none;
     border-color: var(--v-500);
@@ -240,7 +242,7 @@
     align-items: center;
     gap: 8px;
     min-height: 24px;
-    padding-top: 7px;
+    padding-top: 8px;
     border-top: 1px solid var(--linie-2);
     color: var(--tinte-2);
   }
@@ -249,7 +251,7 @@
     flex: 1;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
   }
   .err {
@@ -274,12 +276,14 @@
     padding: 4px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .reset:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .reset:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

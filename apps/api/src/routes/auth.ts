@@ -27,7 +27,7 @@ import { freeCreditPeriod } from '../lib/credits.js';
 import { netHash } from '../lib/renderGuard.js';
 import { DISPOSABLE_MESSAGE, checkSignupsPerNet, isDisposableEmail, verifyTurnstile } from '../lib/signupGuard.js';
 
-const CODE_TTL_MS = 30 * 60_000;
+export const CODE_TTL_MS = 30 * 60_000;
 
 /** Kulanzfenster für den eben ersetzten Refresh-Token (zwei Tabs, Neuladen während des Austauschs) */
 const REFRESH_GRACE_MS = 30_000;
@@ -61,7 +61,7 @@ export function recordAgreement(ctx: Ctx, userId: string) {
 export const MAX_CODE_ATTEMPTS = 5;
 
 /** prüft einen 6-stelligen Code (zeitkonstant), zählt Fehlversuche und verwirft den Code nach MAX_CODE_ATTEMPTS */
-function checkCode(ctx: Ctx, u: UserRow, field: 'email_code' | 'reset_code', code: string): boolean {
+export function checkCode(ctx: Ctx, u: UserRow, field: 'email_code' | 'reset_code', code: string): boolean {
   const stored = u[field];
   const expires = field === 'email_code' ? u.email_code_expires_at : u.reset_code_expires_at;
   if (!stored || (expires ?? 0) < Date.now() || (u.code_attempts ?? 0) >= MAX_CODE_ATTEMPTS) return false;
