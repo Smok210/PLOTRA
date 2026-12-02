@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Bewegung } from '@/komponenten/neu/Bewegung';
 import { FarbfeldStart } from '@/komponenten/farbfeld/Startseite';
 
 /* Englische Startseite (29.11.2026): dieselben Bausteine wie /, Sprache über SpracheRahmen im Layout, Claim „From plot to potential.“ */
@@ -13,7 +12,6 @@ export const metadata: Metadata = {
 export default function Home() {
   return (
     <div id="top" className="startseite" data-unter-kopf>
-      <Bewegung />
       <FarbfeldStart />
     </div>
   );

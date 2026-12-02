@@ -294,6 +294,8 @@ export class WorkspaceStore {
   facadeEditorOpen = $state(false);
   /** Präsentieren (02.12.2026): Hinweise, Kennzahlen, Legenden und Assistent über der Szene ausgeblendet; nicht gespeichert */
   presenting = $state(false);
+  /** Letzte Eingabe war eine Taste (02.12.2026): per Taste Ausgelöstes springt ohne Bewegung; pointerdown setzt zurück */
+  lastInputKeyboard = $state(false);
   setShowFacade(v: boolean) {
     this.showFacade = v;
     storage.set('showFacade.v2', v);

@@ -2,13 +2,16 @@
   import AuthLayout from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { query, safeRedirect } from '../../lib/router';
+  // weiter zum Ziel von der Website (z. B. /project/new?adresse=…), sonst zu den Projekten (02.12.2026)
+  const ziel = safeRedirect($query.get('redirect'));
 </script>
 
 <AuthLayout title={t("You're all set!")} subtitle={t('Your PLOTRA account is ready.')}>
   <div class="ring" aria-hidden="true">
     <svg viewBox="0 0 52 52"><circle cx="26" cy="26" r="24" /><path d="m15 27 7 7 15-15" /></svg>
   </div>
-  <Button variant="primary" stretch href="/">{t('Start using PLOTRA')}</Button>
+  <Button variant="primary" stretch href={ziel}>{t('Start using PLOTRA')}</Button>
 </AuthLayout>
 
 <style>

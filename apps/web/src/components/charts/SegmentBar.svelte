@@ -16,13 +16,43 @@
   let { segments, label, unit = 'm²', legend = 'rows', height = 12 }: Props = $props();
   const pct = (s: number) => (s > 0 && s < 0.01 ? '<1' : formatNumber(s * 100, 0));
   const text = (s: Segment) => `${s.label}: ${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %`;
+
+  // 02.12.2026: kein Wachsen beim Einhängen. Ändern sich die Anteile, gleiten die Segmente per transform (FLIP: alte Lage
+  // und Breite → neue, translateX + scaleX) in 240 ms mit der Kurve „aus“ – alle zugleich, ohne Staffel je Segment.
+  let barEl = $state<HTMLDivElement>();
+  let vorher = new Map<string, { x: number; w: number }>();
+  const lage = () => {
+    const m = new Map<string, { x: number; w: number }>();
+    barEl?.querySelectorAll<HTMLElement>('.seg').forEach((el) => {
+      const r = el.getBoundingClientRect();
+      if (el.dataset.key) m.set(el.dataset.key, { x: r.left, w: r.width });
+    });
+    return m;
+  };
+  $effect.pre(() => {
+    void segments.map((s) => s.share);
+    vorher = lage();
+  });
+  $effect(() => {
+    void segments.map((s) => s.share);
+    const alt = vorher;
+    if (!barEl || !alt.size || matchMedia('(prefers-reduced-motion: reduce)').matches || barEl.closest('.report')) return;
+    const kurve = getComputedStyle(barEl).getPropertyValue('--p-kurve-aus').trim() || 'ease-out';
+    barEl.querySelectorAll<HTMLElement>('.seg').forEach((el) => {
+      const a = el.dataset.key ? alt.get(el.dataset.key) : undefined;
+      if (!a) return;
+      const r = el.getBoundingClientRect();
+      if (!r.width || (Math.abs(a.x - r.left) < 0.5 && Math.abs(a.w - r.width) < 0.5)) return;
+      el.animate([{ transform: `translateX(${a.x - r.left}px) scaleX(${a.w / r.width})` }, { transform: 'none' }], { duration: 240, easing: kurve });
+    });
+  });
 </script>
 
 <figure class="segbar" aria-label={label}>
-  <div class="bar" style:height="{height}px" role="list">
-    {#each segments as s, i (s.key)}
+  <div class="bar" bind:this={barEl} style:height="{height}px" role="list">
+    {#each segments as s (s.key)}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <span class="seg" class:rest={s.rest} role="listitem" tabindex="0" aria-label={text(s)} style:flex-grow={Math.max(s.share, 0.004)} style:background={s.color} style:--i={i} use:tooltip={{ text: s.label, description: `${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %` }}>
+      <span class="seg" class:rest={s.rest} data-key={s.key} role="listitem" tabindex="0" aria-label={text(s)} style:flex-grow={Math.max(s.share, 0.004)} style:background={s.color} use:tooltip={{ text: s.label, description: `${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %` }}>
       </span>
     {/each}
   </div>
@@ -41,7 +71,7 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Balken wie `.wb-mix` (Segmente Radius 2, 2 px Fuge), Legende als Tabelle wie
-     `.gr-mix__tabelle` (Zeilen 7 px zwischen Haarlinien, Farbfeld 9×9, Zahlen Geist Mono Variable rechts). Wächst einmal. */
+     `.gr-mix__tabelle` (Zeilen 7 px zwischen Haarlinien, Farbfeld 9×9, Zahlen Geist Mono Variable rechts). */
   .segbar {
     margin: 0;
     display: flex;
@@ -56,6 +86,7 @@
   }
   .seg {
     flex-basis: 0;
+    transform-origin: 0 50%;
     min-width: 3px;
     display: flex;
     align-items: center;
@@ -68,18 +99,6 @@
   .seg:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .seg {
-      transform-origin: 0 50%;
-      animation: seg-grow 700ms var(--p-kurve-aus) both;
-      animation-delay: calc(140ms + var(--i) * 70ms);
-    }
-  }
-  @keyframes seg-grow {
-    from {
-      transform: scaleX(0);
-    }
   }
   .legend {
     width: 100%;
@@ -142,13 +161,5 @@
   }
   .legend.inline .share {
     width: auto;
-  }
-  :global(.report) .seg {
-    animation: none;
-  }
-  @media print {
-    .seg {
-      animation: none;
-    }
   }
 </style>

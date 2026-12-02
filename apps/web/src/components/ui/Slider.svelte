@@ -137,7 +137,7 @@
     font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 0 6px;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--p-farbe-linie-stark); /* Feldrand ≥ 3:1 (02.12.2026) */
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--tinte);

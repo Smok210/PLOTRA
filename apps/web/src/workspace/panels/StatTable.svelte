@@ -16,7 +16,7 @@
 </script>
 
 <section class="stat-section">
-  <h4>{title}{#if info}<button type="button" class="i" use:tooltip={{ text: title, description: info }} aria-label={t('About {title}: {info}', { title, info })}><Icon name="info" size={13} /></button>{/if}</h4>
+  <h3>{title}{#if info}<button type="button" class="i" use:tooltip={{ text: title, description: info }} aria-label={t('About {title}: {info}', { title, info })}><Icon name="info" size={13} /></button>{/if}</h3>
   <dl>
     {#each rows as r (r.key)}
       {#if r.divider}<hr />{/if}
@@ -46,7 +46,7 @@
     padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
-  h4 {
+  h3 {
     font-size: var(--fs-ui);
     font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;

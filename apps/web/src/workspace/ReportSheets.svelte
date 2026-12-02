@@ -1914,7 +1914,7 @@
     outline: none;
     border-radius: var(--p-radius-bedien);
     min-width: 40px;
-    text-transform: uppercase;
+    /* normale Schreibung statt Versalien (02.12.2026) */
     overflow-wrap: break-word;
     hyphens: auto;
     transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
@@ -1931,12 +1931,14 @@
     content: attr(data-ph);
     opacity: 0.5;
   }
+  /* Deckblatt-Titel wie die Website-H1: Funnel Display 500, normale Schreibung, -0,02 em (02.12.2026) */
   .cv-kicker,
   .cv-title {
+    font-family: var(--font-family-display);
     font-size: var(--p-schrift-48);
     line-height: var(--p-zeile-titel);
     font-weight: var(--p-gewicht-betont);
-    letter-spacing: 0.04em;
+    letter-spacing: -0.02em;
   }
   .cv-title {
     margin-bottom: 16px;
@@ -1945,12 +1947,11 @@
     font-size: var(--p-schrift-32);
     line-height: var(--p-zeile-eng);
     font-weight: var(--p-gewicht-normal);
-    letter-spacing: 0.01em;
+    letter-spacing: -0.01em;
   }
   .cv-date {
     margin-top: 10px;
-    font: var(--p-gewicht-normal) var(--p-schrift-20)/var(--p-zeile-ui) var(--font-family-mono);
-    text-transform: none;
+    font: var(--p-gewicht-normal) var(--p-schrift-20)/var(--p-zeile-ui) var(--font-family-sans);
   }
   .cv-logo {
     position: absolute;
@@ -1980,10 +1981,11 @@
     max-width: 360px;
   }
   .cv-author-t {
+    font-family: var(--font-family-display);
     font-size: var(--p-schrift-48);
     font-weight: var(--p-gewicht-betont);
     line-height: 1;
-    letter-spacing: 0.01em;
+    letter-spacing: -0.02em;
     max-width: 520px;
   }
   .cv-tools {

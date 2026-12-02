@@ -6,6 +6,8 @@ import { TARIFE } from '@/inhalt/tarife';
 export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free mit einem Projekt, Pro für 79 € im Monat mit allen Exporten, Studio für 249 € im Monat mit möblierten Grundrissen, Enterprise auf Anfrage.' };
 
 /*
+ * Gleich halten mit apps/web/src/pages/Plans.svelte (App-Tarifseite) und en/pricing/page.tsx: Namen, Preise, Sätze,
+ * Leistungen, Exportformate (PDF, PNG, DXF, SVG, 3DM, OBJ, GLB, IFC, XLSX), Studio hervorgehoben (02.12.2026).
  * Tarife der Website (Nutzerentscheidung 18.11.2026: höhere Preise, Grundrisse erst im oberen Tarif):
  *   Free 0 € · Pro 79 €/Monat (alle Exporte, 1.000 Credits) · Studio 249 €/Monat (mit Grundrissen, 2.500 Credits) · Enterprise auf Anfrage.
  * Credit-Modell und Kosten je Aktion wie in der App: plotra/apps/api/src/lib/catalog.ts (Free 50 Credits/Monat, 1 Projekt; Nutzerentscheidung 18.11.2026: Monat statt Tag),
@@ -50,13 +52,12 @@ export default function Preise() {
       <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € mit allen Exporten, Studio für 249 € mit möblierten, vorgeprüften Grundrissen.">
         <div className="s-tf">
           {TARIFE.map((t) => (
-            <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--pro' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
-              {t.pro ? <><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i></> : null}
-              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-marke">mit Grundrissen</span> : null}</h2>
+            <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--wahl' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
+              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-abzeichen">mit Grundrissen</span> : null}</h2>
               <p className="s-tf-satz">{t.satz}</p>
               <div className="s-tf-preiszeile"><p className={t.preis?.endsWith('€') ? 's-tf-preis' : 's-tf-preis s-tf-preis--text'}>{t.preis}{t.preis?.endsWith('€') && t.preis !== '0 €' ? <small>pro Monat</small> : null}</p></div>
               <a className={t.pro ? 's-tf-knopf s-tf-knopf--haupt' : 's-tf-knopf'} href={t.href}>{t.knopf}</a>
-              <dl className="s-tf-eckdaten">{t.eckdaten.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-leer={w === '–' ? '' : undefined}>{w === '–' ? <><span aria-hidden="true">–</span><span className="nur-vorlesen">nicht enthalten</span></> : w}</dd></div>)}</dl>
+              <dl className="s-tf-eckdaten">{t.eckdaten.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-leer={w === '–' ? '' : undefined}>{w === '–' ? <span role="img" aria-label="nicht enthalten">–</span> : w}</dd></div>)}</dl>
             </section>
           ))}
         </div>

@@ -330,7 +330,10 @@
   }
 
   function onKeydown(e: KeyboardEvent) {
-    if (isTyping(e) || document.querySelector('[role="dialog"][aria-modal="true"]')) return;
+    if (isTyping(e)) return;
+    // per Taste Ausgelöstes springt (02.12.2026): Schritte 1–5, Assistent 6, `?` und F ohne Einblendung; pointerdown setzt zurück
+    ws.lastInputKeyboard = true;
+    if (document.querySelector('[role="dialog"][aria-modal="true"]')) return;
     // Präsentieren: F schaltet um, Esc beendet (vor allen anderen Bedeutungen von Esc). P ist schon belegt
     // (Gebäudewerkzeug: Freiform-Polygon), F ist frei
     if (ws.presenting && e.key === 'Escape') {
@@ -441,7 +444,7 @@
       e.preventDefault();
       ws.view.zoomCamera(k === '-' || k === '_' ? 1.25 : 0.8);
     } else if ((k === 'n' || k === 'N') && ws.view && !mod) {
-      ws.view.northUp();
+      ws.view.northUp(true);
     } else if ((k === 'h' || k === 'H') && ws.view && !mod) {
       ws.view.resetView();
     } else if ((k === 'x' || k === 'X') && ws.view && !mod && !e.altKey) {
@@ -581,7 +584,7 @@
   }
 </script>
 
-<svelte:window onkeydown={onKeydown} onbeforeunload={beforeUnload} />
+<svelte:window onkeydown={onKeydown} onpointerdowncapture={() => (ws.lastInputKeyboard = false)} onbeforeunload={beforeUnload} />
 
 <div class="scene-page">
   <WorkspaceTopbar onShare={() => (shareOpen = true)} onInfo={() => (infoOpen = true)} onShortcuts={() => (shortcutsOpen = true)} onCompare={(ids) => { compareIds = ids; compareOpen = true; }} onAssistant={toggleAgent} assistantOpen={$chatLayout.open || phoneAgent} />
@@ -735,7 +738,7 @@
   {#if !ws.readOnly}<UploadModal />{/if}
 <ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
-<ShortcutsModal bind:open={shortcutsOpen} />
+<ShortcutsModal bind:open={shortcutsOpen} instant={ws.lastInputKeyboard} />
 <ComplexDeleteDialog />
 <BplanDialog />
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}

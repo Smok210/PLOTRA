@@ -342,7 +342,7 @@
 
   {#if running && job}
     <div class="progress" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow={progressPct} aria-label={t('Calculating floor plans')}>
-      <div class="bar"><span style:width="{progressPct}%"></span></div>
+      <div class="bar"><span style:--anteil={progressPct / 100}></span></div>
       <div class="row">
         <span>{job.status === 'queued' && job.position > 1 ? t('In queue (position {n})', { n: job.position }) : t('Calculating floor plans … {p} %', { p: progressPct })}</span>
         <button class="link" onclick={() => detailedPlans.cancel(building.id)}>{t('Cancel')}</button>
@@ -661,12 +661,15 @@
     background: var(--segment);
     overflow: hidden;
   }
+  /* 02.12.2026: Fortschritt per transform statt width (kein Layout je Schritt), 240 ms mit der Kurve „aus“ */
   .progress .bar span {
     display: block;
     height: 100%;
     border-radius: var(--r-balken);
     background: var(--zustand);
-    transition: width var(--p-dauer-flaeche) var(--p-kurve-aus);
+    transform: scaleX(var(--anteil, 0));
+    transform-origin: 0 50%;
+    transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   .progress .row {
     margin-top: 6px;

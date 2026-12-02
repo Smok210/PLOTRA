@@ -132,7 +132,7 @@
     </dl>
 
     <section class="block" aria-label={t('Site potential')}>
-      <h4>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h4>
+      <h3>{t('Site potential')}{#if A.siteArea !== undefined}<span class="aside num-aside">{formatNumber(A.siteArea, 0)} <span class="u">m²</span></span>{/if}</h3>
       {#if A.siteArea === undefined}
         <p class="note">{t('Draw a site boundary to see the ratios and the use of the plot.')}</p>
       {:else}
@@ -159,7 +159,7 @@
     {#if zoneId === 'all'}<BplanCompareBlock />{/if}
 
     <section class="block" aria-label={t('Floor areas')}>
-      <h4>{t('Floor areas')}</h4>
+      <h3>{t('Floor areas')}</h3>
       <RankBars rows={chain} label={t('From gross to usable floor area')} labelWidth="6.6rem" />
       {#if houses.rows.length > 1}
         <div class="sub-title">{t('{term} per building', { term: T.gfa })}</div>
@@ -169,14 +169,14 @@
     </section>
 
     <section class="block" aria-label={t('Unit mix')}>
-      <h4>
+      <h3>
         {t('Unit mix')}
         {#if mix.total}
           <span class="aside" class:warn={mix.compliance < 0.7}>
             {#if mix.compliance < 0.7}<Icon name="alert" size={13} />{/if}{t('{pct} % on target', { pct: pct(mix.compliance) })}
           </span>
         {/if}
-      </h4>
+      </h3>
       {#if !mix.total}
         <p class="note">{t('No apartments yet.')}</p>
       {:else}
@@ -194,7 +194,7 @@
     </section>
 
     <section class="block" aria-label={t('Parking')}>
-      <h4>{t('Parking')}</h4>
+      <h3>{t('Parking')}</h3>
       <Meter
         label={t('Parking spots')}
         value={parking.spots}
@@ -225,7 +225,7 @@
 {/if}
 {#if $tabs.includes('mix')}
   <section class="mix" aria-label={t('Unit mix')}>
-    <h4>{t('Unit mix')}</h4>
+    <h3>{t('Unit mix')}</h3>
     {#if !mix.total}
       <p class="note">{t('No apartments yet.')}</p>
     {:else}
@@ -316,13 +316,14 @@
     color: var(--ink);
     white-space: nowrap;
   }
+  /* Typstufen deutlicher (02.12.2026): Name und Unterzeile 12 px statt 11/10 px */
   .kz dt {
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     color: var(--ink-60);
   }
   .kz-sub {
     margin: 0;
-    font: 10px/var(--p-zeile-klein) var(--font-family-mono);
+    font: var(--p-schrift-12)/var(--p-zeile-klein) var(--font-family-sans);
     color: var(--ink-60);
   }
   .block {
@@ -333,15 +334,16 @@
     padding: 16px 16px 0;
     border-top: 1px solid var(--fog);
   }
-  h4 {
+  /* Abschnittstitel h3 statt h4 (kein Sprung nach dem Panel-h2), 13 px 500 Graphit (02.12.2026) */
+  h3 {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0 0 2px;
-    font-size: var(--p-schrift-11);
-    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
-    color: var(--ink-60);
+    color: var(--tinte);
   }
   .aside {
     margin-left: auto;
@@ -355,12 +357,12 @@
   }
   /* reiner Wert (Grundstücksfläche) in Geist Mono Variable */
   .num-aside {
-    font: 500 var(--fs-wert) var(--font-family-mono);
+    font: 500 var(--p-schrift-15) var(--font-family-sans); /* Wert 15 px (02.12.2026) */
     color: var(--tinte);
   }
   .num-aside .u {
     font-weight: var(--p-gewicht-normal);
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .aside.warn {
@@ -379,7 +381,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .key span {
@@ -509,7 +511,7 @@
     display: block;
     height: 100%;
     border-radius: var(--r-balken);
-    background: var(--v-300);
+    background: var(--graphite-75); /* ≥ 3:1 gegen die Spur (02.12.2026) */
   }
   .score.bad + .meter span {
     background: var(--ui-warn);
@@ -535,7 +537,7 @@
   .num {
     text-align: right;
     white-space: nowrap;
-    font: 500 var(--fs-wert) / 14px var(--font-family-mono);
+    font: 500 var(--p-schrift-13) / 16px var(--font-family-sans); /* Werte 13 px (02.12.2026) */
     font-variant-numeric: tabular-nums;
   }
   th.num {
@@ -546,7 +548,7 @@
   }
   .count {
     font-weight: var(--p-gewicht-normal);
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .bars {
@@ -572,7 +574,7 @@
     box-sizing: border-box;
     padding: 0 6px;
     text-align: right;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--p-farbe-linie-stark); /* Feldrand sichtbar statt Frost-Linie 1,4:1 (02.12.2026) */
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: inherit;
@@ -581,7 +583,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
   .target-input:hover:not(:disabled) {
-    border-color: var(--linie-knopf);
+    border-color: var(--p-farbe-text-2);
   }
 }
   .target-input:focus {

@@ -18,6 +18,7 @@
   import { modePreset } from '../lib/modes/presets';
   import { foldedUnder, stepLayout, stepName } from '../lib/modes/stepBar';
   import { getWorkspace } from '../lib/workspace/context';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import { persisted } from '../lib/stores/ui';
   import type { ContextBuildingNormalized } from '../lib/types';
   import type { Step } from '../lib/workspace/store.svelte';
@@ -88,6 +89,28 @@
     else subStore.update((m) => ({ ...m, [subKey]: s.key }));
   }
 
+  // Ein Einstieg statt drei (02.12.2026): das Panel gleitet nur beim Öffnen per Zeiger herein (panel-in); beim Schritt- oder
+  // Reiterwechsel per Zeiger steigen die Bausteine gestaffelt auf (Markierklasse `wechsel` am {#key}-Element, danach wieder
+  // entfernt, damit Umschalten in den Unterpanels nichts nachspielt). Per Taste und unter dem Projekt-Ladebild: kein Einstieg.
+  const instant = untrack(() => ws.lastInputKeyboard || projectLoad.open);
+  const bodyKey = $derived(`${ws.step}:${sub}`);
+  let wechsel = $state(false);
+  let lastBodyKey = '';
+  let wechselTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect.pre(() => {
+    const k = bodyKey;
+    untrack(() => {
+      const changed = lastBodyKey !== '' && k !== lastBodyKey;
+      lastBodyKey = k;
+      if (!changed) return;
+      clearTimeout(wechselTimer);
+      wechsel = !ws.lastInputKeyboard && !projectLoad.open;
+      // Staffel endet nach 80 + 240 ms; danach gilt die Klasse nicht mehr für neu eingehängte Bausteine
+      if (wechsel) wechselTimer = setTimeout(() => (wechsel = false), 400);
+    });
+  });
+  $effect(() => () => clearTimeout(wechselTimer));
+
   // „So rendern“ aus dem Fassaden-Editor (Dok. 76 §21): Auswerten › Bilder öffnen
   let renderSeen = 0;
   $effect(() => {
@@ -116,7 +139,7 @@
   });
 </script>
 
-<aside class="step-panel" aria-label={t('Step panel')}>
+<aside class="step-panel" class:instant aria-label={t('Step panel')}>
   <!-- Kopf wie im Lovable-Mockup: Schrittname und Schließen, darunter das Grundstück, dann die Unterreiter -->
   <header class="head">
     <h2 class="title">{stepName(ws.step, mode)}</h2>
@@ -164,9 +187,9 @@
     </div>
   {/if}
 
-  <!-- Schritt- oder Reiterwechsel: der Inhalt gleitet weich herein (Briefing 83 §2.6) -->
-  {#key `${ws.step}:${sub}`}
-  <div class="body hk-scroll step-in">
+  <!-- Schritt- oder Reiterwechsel per Zeiger: die Bausteine steigen gestaffelt auf (Briefing 83 §2.6, 02.12.2026) -->
+  {#key bodyKey}
+  <div class="body hk-scroll" class:wechsel>
     {#if sub === 'overview' || (sub === 'figures' && overviewSections.length)}<ModeOverviewPanel sections={overviewSections} />{/if}
     {#if sub === 'overview'}
     {:else if sub === 'objects'}<SiteObjectsPanel />
@@ -192,17 +215,6 @@
 </aside>
 
 <style>
-  @media (prefers-reduced-motion: no-preference) {
-    .step-in {
-      animation: step-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
-    }
-  }
-  @keyframes step-in {
-    from {
-      opacity: 0;
-      transform: translateX(-10px);
-    }
-  }
   /* Website-Sprache (18.11.2026): angedocktes Panel wie `.wb-panel` im App-Fenster von plotra.ai –
      oben, links, unten bündig, Panelweiß mit Haarlinie rechts, Kopf 44 px, Titel 13,5/600. */
   .step-panel {
@@ -361,20 +373,20 @@
   .body > :global(.header-wrapper:empty) {
     display: none;
   }
-  /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel steigen die
+  /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel per Zeiger steigen die
      ersten Bausteine des Panels 6 px auf – Inhaltswechsel höchstens 240 ms, Staffelung höchstens 80 ms (02.12.2026).
-     Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
+     Panel-Öffnen per Zeiger: von links, 240 ms. Per Taste (`.instant`) und ohne Bewegung: Endzustand. */
   @media (prefers-reduced-motion: no-preference) {
-    .step-panel {
+    .step-panel:not(.instant) {
       animation: panel-in var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
-    .body > :global(*) {
+    .body.wechsel > :global(*) {
       animation: panel-rise var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
-    .body > :global(:nth-child(2)) {
+    .body.wechsel > :global(:nth-child(2)) {
       animation-delay: 40ms;
     }
-    .body > :global(:nth-child(n + 3)) {
+    .body.wechsel > :global(:nth-child(n + 3)) {
       animation-delay: 80ms;
     }
   }

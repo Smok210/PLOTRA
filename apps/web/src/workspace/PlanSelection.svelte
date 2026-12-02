@@ -80,7 +80,7 @@
   }
   @keyframes griff-in {
     from {
-      transform: scale(0.3);
+      transform: scale(0.9); /* nie aus fast nichts (02.12.2026) */
       opacity: 0;
     }
   }

@@ -2,6 +2,8 @@
   import { toasts, dismissToast } from '../../lib/stores/ui';
   import Icon from './Icon.svelte';
   import { fade } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
   const icons = { success: 'check', warning: 'alert', danger: 'alert', info: 'info' } as const;
 </script>
 
@@ -9,7 +11,7 @@
   {#each $toasts as t (t.id)}
     <button
       class="toast {t.kind}"
-      out:fade={{ duration: 120 }}
+      out:fade={{ duration: prefersReducedMotion.current ? 0 : 120, easing: cubicOut }}
       role={t.kind === 'danger' ? 'alert' : 'status'}
       onclick={() => {
         t.onClick?.();

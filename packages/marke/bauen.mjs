@@ -82,10 +82,21 @@ const systemCss =
   '/* Design-System PLOTRA für App und Website: roh → bedeutung → komponente. Braucht marke.css (Markenfarben). Regeln: DESIGN.md */\n' +
   `:root {${zeilen.join('\n')}\n}\n`;
 
+// Bewegung als Zahlen für Motion/GSAP (Website) und Svelte (App): dieselben Kurven und Dauern wie system.css
+const kurveZahlen = (v) => v.match(/-?\d*\.?\d+/g).map(Number);
+const ms = (v) => parseFloat(v);
+const bewegungTs =
+  '// Erzeugt von packages/marke/bauen.mjs aus system.json (roh.dauer, roh.kurve) – nicht von Hand ändern.\n' +
+  '// Eine Bewegungsregel für App und Website (DESIGN.md „Bewegung“): Kurven als Zahlenfeld für cubic-bezier, Dauern in ms und s.\n' +
+  `export const KURVE_AUS = [${kurveZahlen(system.roh.kurve.aus.$value).join(', ')}] as const;\n` +
+  `export const KURVE_BEWEGUNG = [${kurveZahlen(system.roh.kurve.bewegung.$value).join(', ')}] as const;\n` +
+  `export const DAUER_MS = { ${Object.entries(system.roh.dauer).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `${k}: ${ms(v.$value)}`).join(', ')} } as const;\n` +
+  `export const DAUER_S = { ${Object.entries(system.roh.dauer).filter(([k]) => !k.startsWith('$')).map(([k, v]) => `${k}: ${ms(v.$value) / 1000}`).join(', ')} } as const;\n`;
 const dateien = [
   [join(here, 'marke.css'), css],
   [join(here, 'marke.ts'), ts],
-  [join(here, 'system.css'), systemCss]
+  [join(here, 'system.css'), systemCss],
+  [join(here, 'bewegung.ts'), bewegungTs]
 ];
 if (process.argv.includes('--pruefe')) {
   for (const [ziel, inhalt] of dateien) {
@@ -94,7 +105,7 @@ if (process.argv.includes('--pruefe')) {
       process.exit(1);
     }
   }
-  console.log('marke.css, marke.ts und system.css sind aktuell');
+  console.log('marke.css, marke.ts, system.css und bewegung.ts sind aktuell');
 } else {
   for (const [ziel, inhalt] of dateien) writeFileSync(ziel, inhalt);
   console.log(`marke.css und marke.ts: ${hell.length} Farben, ${dunkel.length} im dunklen Modus; system.css: ${tokens.length} Tokens`);

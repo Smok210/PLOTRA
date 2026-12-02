@@ -128,7 +128,20 @@ Nur aus den Designfarben Petrol, Salbei, Hellgelb, Orange, Lila und dem Blau des
 
 Orange heißt in Daten wie in der Bedienung „kritisch/Warnung“; Rot nur für echte Fehler.
 
+### Bewegung: eine Regel für App und Website (seit 02.12.2026)
+Tokens in `system.json` (`roh.dauer`, `roh.kurve`); für Motion/GSAP/Svelte als Zahlen in `bewegung.ts` (Website-Kopie `komponenten/bewegung.gen.ts`).
+| Regel | Wert |
+|---|---|
+| Kurve „aus“ | `cubic-bezier(0.16, 1, 0.3, 1)` (`KURVE_AUS`) für jedes Ein- und Ausblenden; keine eigenen Kurven mehr |
+| Kurve „Bewegung“ | `cubic-bezier(0.77, 0, 0.175, 1)` nur für Bewegung über den Schirm (Kamera, Ebenenstapel, Menüfläche) |
+| Dauern | Druck 120 · Bedienung 160 (Schließen 120) · Wechsel 240 · Fläche 400 ms; über 400 ms nur erzählend auf der Website (≤ 900 ms, einmal) |
+| Wege | 6 px aufsteigen, 8 px von der Seite, Skalierung 0,97 (Menüs) bzw. 0,985 (Flächen), nie unter 0,9 |
+| Tastatur | was per Taste umschaltet (Schritte 1–4, F, ?, 6, N, H, X), springt ohne Bewegung |
+| Daten | Balken und Zahlen animieren nur bei Änderung, nie beim Einhängen; Staffel ≤ 40 ms je Teil, ≤ 80 ms gesamt |
+| Eigenschaften | nur `transform` und `opacity` (Ausnahme: Morph der base-ui-Menüfläche) |
+| Szenen | spielen beim Hereinscrollen einmal und bleiben auf dem letzten Bild stehen; keine Endlosschleifen |
+| Reduzierte Bewegung | Deckkraft bleibt (160 ms), Wege und Skalierung entfallen, Schleifen laufen einmal |
+
 ## Offen
-- Die App lässt das Schritt-Panel beim Umschalten mit den Tasten 1–4 noch 8 px gleiten; nach der Regel „Tastatur ohne Bewegung“ sollte es springen.
 - Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.
 - Abstände sind gerundet, aber noch nicht als Tokens geschrieben (zu viele Stellen); `pruefe-werte.mjs` hält sie auf dem Raster.

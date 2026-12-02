@@ -14,11 +14,13 @@ export function useEinmalAbspielen(ref: React.RefObject<HTMLElement | null>, ver
     const el = ref.current;
     if (ruhig || !el) return;
     setQ(0);
-    let raf = 0, start = 0, timer = 0;
+    let raf = 0, start = 0, timer = 0, zuletzt = -1;
+    // Fortschritt in Schritten von 1/40, setState nur bei Änderung (02.12.2026, vorher 1/300 in jedem Bild)
     const lauf = (t: number) => {
       if (!start) start = t;
       const k = Math.min(1, (t - start) / dauer);
-      setQ(Math.round(k * 300) / 300);
+      const stufe = Math.round(k * 40) / 40;
+      if (stufe !== zuletzt) { zuletzt = stufe; setQ(stufe); }
       if (k < 1) raf = requestAnimationFrame(lauf);
     };
     const io = new IntersectionObserver(([e]) => {

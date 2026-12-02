@@ -1,5 +1,4 @@
 import type { Metadata } from 'next';
-import { Bewegung } from '@/komponenten/neu/Bewegung';
 import { FarbfeldStart } from '@/komponenten/farbfeld/Startseite';
 
 /*
@@ -16,7 +15,6 @@ export const metadata: Metadata = {
 export default function Startseite() {
   return (
     <div id="top" className="startseite" data-unter-kopf>
-      <Bewegung />
       <FarbfeldStart />
     </div>
   );

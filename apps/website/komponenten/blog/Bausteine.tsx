@@ -226,7 +226,7 @@ export function Aufruf({ lang, cta }: { lang: Sprache; cta: AufrufDaten }) {
       <div className="aufruf__text">
         <p>{cta.text}</p>
         <div className="knopfreihe">
-          <a className="knopf knopf--hell knopf--gross" href={ziel}>{cta.knopf}</a>
+          <a className="knopf knopf--hell" href={ziel}>{cta.knopf}</a>
           {lang === 'en' ? <span className="aufruf__notiz">Currently checks German building codes.</span> : null}
         </div>
       </div>

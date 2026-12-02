@@ -18,6 +18,8 @@
   let { rows, label, max, labelWidth = '4.6rem', barHeight = 10, onpick, lead }: Props = $props();
   const top = $derived(max ?? Math.max(1e-9, ...rows.map((r) => Math.max(r.value, r.mark ?? 0))));
   const w = (v: number) => `${Math.max(0, Math.min(100, (v / top) * 100))}%`;
+  /** Anteil 0–1 für scaleX (02.12.2026: Balken animieren nur bei Wertänderung, per transform) */
+  const anteil = (v: number) => Math.max(0, Math.min(1, v / top));
 </script>
 
 <ul class="rank" aria-label={label} style:--lw={labelWidth} style:--bh="{barHeight}px">
@@ -36,7 +38,7 @@
         <span class="lbl">{#if lead}{@render lead(r)}{/if}<span class="name">{r.label}</span></span>
         <span class="plot">
           <span class="lane">
-            <span class="bar" style:width={w(r.value)} style:background={r.color}></span>
+            <span class="bar" style:--anteil={anteil(r.value)} style:background={r.color}></span>
             {#if r.mark !== undefined}<span class="mark" style:left={w(r.mark)}></span>{/if}
           </span>
           <span class="val">{r.text}{#if r.note}<span class="note">{r.note}</span>{/if}</span>
@@ -48,7 +50,8 @@
 
 <style>
   /* Website-Sprache (18.11.2026): Balken Radius 2 in Flieder (#B8B8B8), gewählter Eintrag Violett;
-     Werte Geist Mono Variable (--font-family-num). Wachsen einmal beim ersten Erscheinen. */
+     Werte Geist Mono Variable (--font-family-num). 02.12.2026: kein Wachsen beim Einhängen; ändert sich der Wert, gleitet
+     der Balken per scaleX in 240 ms auf die neue Länge (Daten animieren nur bei Änderung). */
   .rank {
     list-style: none;
     margin: 0;
@@ -118,24 +121,17 @@
     left: 0;
     top: 0;
     bottom: 0;
-    min-width: 2px;
+    width: 100%;
+    /* kleinster sichtbarer Balken wie vorher min-width 2px: höchstens 1 % der Spur */
+    transform: scaleX(max(0.01, var(--anteil, 0)));
+    transform-origin: 0 50%;
     border-radius: 0 var(--r-balken) var(--r-balken) 0;
-    background: var(--v-300);
-    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
+    background: var(--p-balken-fuellung); /* Graphit 75, ≥ 3:1 gegen die Spur (02.12.2026) */
+    transition:
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-wechsel) var(--p-kurve-aus);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .bar {
-      transform-origin: 0 50%;
-      animation: rank-grow 700ms var(--p-kurve-aus) both;
-      animation-delay: 140ms;
-    }
-  }
-  @keyframes rank-grow {
-    from {
-      transform: scaleX(0);
-    }
   }
   .mark {
     position: absolute;
@@ -164,11 +160,11 @@
   /* Präsentationsblätter: feste Druckfarbe Violett, keine Bewegung */
   :global(.report) .bar {
     background: var(--ui-accent);
-    animation: none;
+    transition: none;
   }
   @media print {
     .bar {
-      animation: none;
+      transition: none;
     }
   }
 </style>

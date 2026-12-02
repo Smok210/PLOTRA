@@ -3,6 +3,8 @@
   // Datenpaket sitzt ein Grenzpunkt, die Kante zum nächsten Punkt wird gestrichelt abgesteckt; sind alle Daten da,
   // schließt sich der Umriss und die Fläche füllt sich. Die Zeile darunter nennt, was gerade geladen wird.
   import { fade } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
   import { projectLoad, type LoadStep } from '../lib/workspace/projectLoad.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import LoaderMark from '../components/ui/LoaderMark.svelte';
@@ -26,7 +28,7 @@
   const current = $derived(steps.find((s) => projectLoad.states[s] === 'active') ?? steps.find((s) => projectLoad.states[s] === 'pending'));
 </script>
 
-<div class="loader" out:fade={{ duration: 260 }}>
+<div class="loader" out:fade={{ duration: prefersReducedMotion.current ? 0 : 260, easing: cubicOut }}>
   <div class="inner">
     <LoaderMark {lit} {complete} />
 

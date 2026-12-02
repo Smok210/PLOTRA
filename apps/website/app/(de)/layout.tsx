@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Fuss } from '@/komponenten/Fuss';
 import { Piktogramme } from '@/komponenten/Ic';
 import { Kopf } from '@/komponenten/Kopf';
+import { Bewegung } from '@/komponenten/neu/Bewegung';
 import { schriftKlassen } from '@/komponenten/schriften';
 import { FARBMODUS_SKRIPT } from '@/komponenten/farbmodus-skript';
 import { SUCHMASCHINEN_FREIGEGEBEN, WEBSITE_URL } from '@/inhalt/seiten';
@@ -16,6 +17,9 @@ export const metadata: Metadata = {
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };
 
+/* Seitenübergang (View Transition, farbfeld.css): kommt die Seite über einen Übergang, entfällt die Einstiegs-Animation der Bänder (02.12.2026) */
+const VT_SKRIPT = "addEventListener('pagereveal',function(e){var v=e.viewTransition;if(v){document.documentElement.classList.add('vt');var n=function(){};v.ready.catch(n);v.finished.catch(n);v.updateCallbackDone.catch(n)}})";
+
 export default function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="de" className={schriftKlassen} suppressHydrationWarning>
@@ -24,11 +28,14 @@ export default function Layout({ children }: { children: React.ReactNode }) {
         <script dangerouslySetInnerHTML={{ __html: "document.documentElement.classList.add('js')" }} />
         {/* Farbmodus vor dem ersten Bild setzen (wie in der App) */}
         <script dangerouslySetInnerHTML={{ __html: FARBMODUS_SKRIPT }} />
+        <script dangerouslySetInnerHTML={{ __html: VT_SKRIPT }} />
       </head>
       <body>
         {/* Ohne JavaScript bleiben Einblendungen (motion: opacity 0 vom Server) sonst unsichtbar */}
         <noscript><style>{'[style*="opacity:0"]{opacity:1!important;transform:none!important}'}</style></noscript>
         <Piktogramme />
+        {/* Lenis für alle Seiten, einmal hier (02.12.2026, vorher je Startseite) */}
+        <Bewegung />
         <Kopf lang="de" />
         <main>{children}</main>
         <Fuss lang="de" />

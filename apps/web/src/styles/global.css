@@ -157,8 +157,18 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
 @media (prefers-reduced-motion: reduce) { .skeleton-box { animation: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Reduzierte Bewegung (02.12.2026, DESIGN.md „Bewegung“): Wege und Skalierung entfallen, Deckkraft und Farben bleiben kurz
+   (160 ms), Schleifen laufen einmal. Vorher wurde alles auf 0,01 ms gesetzt – auch Einblendungen sprangen. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    animation-duration: var(--p-dauer-bedien, 160ms) !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+    transition-duration: var(--p-dauer-bedien, 160ms) !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Mapbox-GL Attribution etwas dezenter */

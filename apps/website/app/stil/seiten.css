@@ -28,7 +28,7 @@
 .s-fw .wb-leiste { gap: 12px; }
 /* Reiter im Fenster zeigen nur den Zustand: kein Link, kein Hover. Schmal steht nur der offene Reiter da. */
 .s-fw-reiter > span { flex: none; padding: 4px 10px; border-radius: var(--p-radius-bedien); color: var(--g-text-2); font: var(--p-gewicht-betont) var(--p-schrift-12) var(--schrift); white-space: nowrap; cursor: default; opacity: 0.6; }
-.s-fw-reiter > span[data-an] { background: var(--ink); color: #fff; opacity: 1; }
+.s-fw-reiter > span[data-an] { background: var(--p-segment-an); color: var(--p-segment-auf-an); opacity: 1; } /* gewählt = Petrol (02.12.2026) */
 @media (max-width: 599px) { .s-fw-reiter > span:not([data-an]) { display: none; } }
 .s-fw-koerper { display: grid; grid-template-columns: minmax(0, 1fr); }
 .s-fw-flaeche { order: -1; display: grid; align-content: center; min-width: 0; background: var(--s-flaeche); }
@@ -171,16 +171,19 @@
 
 /* ---------- Preise ---------- */
 .s-tf { display: grid; border: 1px solid var(--hairline); border-radius: var(--p-radius-flaeche); background: #fff; color: var(--g-800); box-shadow: 0 50px 90px -50px rgba(14, 14, 14, 0.18); }
+/* 02.12.2026: Hervorhebung und Abzeichen wie die App (Plans.svelte). Die Tafel bleibt im dunklen Modus hell (farbmodus-inseln.css
+   setzt nur Rohfarben zurück) – deshalb die benutzten System-Rollen hier aus den Rohfarben neu auflösen. */
+.s-tf { --p-farbe-vertieft: var(--frost-50); --p-farbe-text: var(--graphite-100); --p-farbe-text-2: var(--graphite-75); --p-farbe-zustand: var(--petrol-100); }
 .s-tf-spalte { position: relative; display: grid; grid-template-rows: auto auto auto auto 1fr; gap: 12px; padding: 24px 24px 20px; }
 .s-tf-spalte + .s-tf-spalte { border-top: 1px solid var(--s-kante-2); }
-.s-tf-spalte--pro { z-index: 1; background: var(--s-flieder); outline: 2px solid var(--v-500); outline-offset: -1px; }
+.s-tf-spalte--wahl { z-index: 1; background: #fff; box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); }
 .s-tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: var(--p-schrift-20); font-weight: var(--p-gewicht-betont); letter-spacing: -0.02em; }
-.s-tf-marke { padding: 2px 8px; border-radius: var(--p-radius-bedien); background: var(--v-100); color: var(--v-500); font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); letter-spacing: 0; }
+.s-tf-abzeichen { padding: 2px 8px; border-radius: var(--p-radius-bedien); background: var(--p-farbe-vertieft); color: var(--p-farbe-text); font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); letter-spacing: 0; }
 .s-tf-satz { font-size: var(--p-schrift-15); line-height: var(--p-zeile-klein); color: var(--tinte-2b); }
 .s-tf-preis { display: flex; align-items: baseline; gap: 8px; min-height: 52px; font-size: var(--p-schrift-40); font-weight: var(--p-gewicht-betont); letter-spacing: -0.04em; line-height: var(--p-zeile-titel); font-variant-numeric: tabular-nums; }
 .s-tf-preis small { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-normal); letter-spacing: 0; color: var(--tinte-2b); }
 .s-tf-preis--text { align-items: center; font-size: var(--p-schrift-28); letter-spacing: -0.03em; }
-.s-tf-knopf { display: flex; align-items: center; justify-content: center; height: 44px; border: 1px solid var(--graphite-25); border-radius: var(--p-radius-bedien); color: var(--g-800); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: border-color var(--p-dauer-bedien), background-color var(--p-dauer-bedien); }
+.s-tf-knopf { display: flex; align-items: center; justify-content: center; height: 40px; border: 1px solid var(--graphite-25); border-radius: var(--p-radius-bedien); color: var(--g-800); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: border-color var(--p-dauer-bedien), background-color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .s-tf-knopf:hover { border-color: var(--g-800); }
 }
@@ -192,7 +195,7 @@
 .s-tf-eckdaten div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--s-kante-2); font-size: var(--p-schrift-13); }
 .s-tf-eckdaten dt { color: var(--tinte-2b); }
 .s-tf-eckdaten dd { font-weight: var(--p-gewicht-betont); text-align: right; }
-.s-tf-eckdaten dd[data-leer] { color: var(--fog-100); }
+.s-tf-eckdaten dd[data-leer] { color: var(--p-farbe-text-2); }
 @media (min-width: 900px) {
   .s-tf { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(4, auto) 1fr; }
   /* gleiche Zeilenhöhen über alle vier Tarife: Preis, Knopf und Eckdaten stehen auf einer Linie */
@@ -206,14 +209,12 @@
 .s-pt th, .s-pt td { padding: 12px 10px; border-bottom: 1px solid var(--s-kante-2); text-align: center; vertical-align: middle; }
 .s-pt tr > :first-child { width: 40%; padding-left: 0; text-align: left; }
 .s-pt thead th { padding-block: 0 12px; font-size: var(--p-schrift-16); font-weight: var(--p-gewicht-betont); border-bottom-color: var(--g-800); }
-.s-pt thead th[data-pro] { color: var(--v-500); }
+.s-pt thead th[data-pro] { box-shadow: inset 0 -2px 0 var(--p-farbe-zustand); }
 .s-pt tbody th { font-weight: var(--p-gewicht-normal); }
 .s-pt td { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
-.s-pt td[data-pro] { background: var(--s-flieder); }
 .s-pt-gruppe th { padding-top: 32px; font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); color: var(--tinte-2b); }
 .s-pt .s-pt-ja { width: 18px; height: 18px; margin-inline: auto; stroke-width: 2; color: var(--g-600); }
-.s-pt td[data-pro] .s-pt-ja { color: var(--v-500); }
-.s-pt-nein { display: inline-block; width: 10px; height: 1.5px; vertical-align: middle; background: var(--graphite-25); }
+.s-pt-nein { display: inline-block; width: 10px; height: 1.5px; vertical-align: middle; background: var(--p-farbe-text-2); }
 
 .s-ab-innen--fragen { display: grid; gap: 8px; }
 .s-fr { display: grid; border-top: 1px solid rgba(46, 46, 46, 0.25); }
@@ -265,8 +266,8 @@
 @media (hover: hover) and (pointer: fine) {
 .s-fw-reiter button:hover { color: var(--g-text); }
 }
-.s-fw-reiter button[aria-selected="true"] { background: var(--ink); color: #fff; }
-.s-fw-reiter button:focus-visible { outline: 2px solid var(--v-300); outline-offset: 1px; }
+.s-fw-reiter button[aria-selected="true"] { background: var(--p-segment-an); color: var(--p-segment-auf-an); }
+.s-fw-reiter button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .s-vv-tabelle tbody th { hyphens: auto; overflow-wrap: break-word; }
 .s-pt tr > :first-child { position: sticky; left: 0; z-index: 1; background: var(--papier); }
 @media (max-width: 700px) {
@@ -396,8 +397,8 @@
 @media (hover: hover) and (pointer: fine) {
 .s-bt-zeile a:hover { color: var(--g-text); }
 }
-.s-bt-zeile a[aria-current] { background: var(--ink); color: #fff; }
-.s-bt-zeile a:focus-visible { outline: 2px solid var(--v-300); outline-offset: -2px; }
+.s-bt-zeile a[aria-current] { background: var(--p-segment-an); color: var(--p-segment-auf-an); } /* gewählt = Petrol (02.12.2026) */
+.s-bt-zeile a:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: -2px; }
 .s-bl-liste .s-ab-innen { display: grid; gap: 0; }
 .s-bl-haupt { display: flex; flex-wrap: wrap; gap: 6px 12px; margin-bottom: 24px; font-size: var(--p-schrift-15); }
 .s-bl-haupt a { color: var(--v-500); }
@@ -451,14 +452,14 @@
 .s-tf-preiszeile { display: grid; gap: 12px; align-content: end; }
 .s-tf-stufen { display: flex; margin: 0; padding: 2px; border: 1px solid var(--s-kante); border-radius: var(--p-radius-flaeche); background: #fff; }
 .s-tf-stufen legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.s-tf-stufen label { position: relative; flex: 1; padding: 6px 4px; border-radius: var(--p-radius-bedien); text-align: center; font: var(--p-gewicht-betont) var(--p-schrift-13) var(--mono); color: var(--tinte-2b); cursor: pointer; transition: background-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
+.s-tf-stufen label { position: relative; flex: 1; padding: 6px 4px; border-radius: var(--p-radius-bedien); text-align: center; font: var(--p-gewicht-betont) var(--p-schrift-13) var(--schrift); color: var(--tinte-2b); cursor: pointer; transition: background-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .s-tf-stufen label:hover { color: var(--g-800); }
 }
 .s-tf-stufen label[data-an] { background: var(--aktion); color: var(--auf-aktion); }
 .s-tf-stufen input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
 .s-tf-stufen label:has(input:focus-visible) { outline: 2px solid var(--v-500); outline-offset: 2px; }
-.s-tf-spalte--pro .s-tf-preis small { display: block; }
+.s-tf-spalte--wahl .s-tf-preis small { display: block; }
 
 /* Preise: was ein Credit bewegt */
 .s-ck { padding-block: clamp(64px, 8vw, 112px); background: var(--papier); color: var(--g-800); }

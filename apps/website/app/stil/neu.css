@@ -337,12 +337,12 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 .map-column { stroke: var(--m-slate); stroke-width: 1.5; stroke-dasharray: 4 3; }
 .map-leader { stroke: var(--m-slate); stroke-width: .6; }
 .layers-iso .map-layer-title { font-size: var(--p-schrift-12); fill: var(--m-ink); font-weight: var(--p-gewicht-betont); }
-.layers-iso .map-sub, .city-map .map-sub { font-size: 9.5px; fill: var(--m-label); font-family: var(--font-mono, monospace); }
+.layers-iso .map-sub, .city-map .map-sub { font-size: 10px; fill: var(--m-label); font-family: var(--font-sans); font-variant-numeric: tabular-nums; } /* ≥ 10 px, keine Monospace (02.12.2026) */
 .map-iso { stroke: var(--m-slate); stroke-dasharray: 5 4; stroke-width: 1; fill: var(--m-green); fill-opacity: .3; }
 .map-iso-0 { stroke-opacity: .35; } .map-iso-1 { stroke-opacity: .6; } .map-iso-2 { stroke-opacity: 1; }
 .map-pin { cursor: pointer; } .map-pin circle { fill: var(--white); stroke: var(--m-slate); stroke-width: 1; }
 .map-pin path { fill: none; stroke: var(--m-slate); stroke-width: 1.5; } .map-pin.is-active circle { fill: var(--m-slate); } .map-pin.is-active path { stroke: var(--white); }
-.project-layer { animation: layer-fan var(--p-dauer-flaeche) cubic-bezier(.2,.7,.2,1) both; }
+.project-layer { animation: layer-fan var(--p-dauer-flaeche) var(--p-kurve-aus) both; }
 @keyframes layer-fan { from { transform: translateY(var(--from, 0)); opacity: 0; } to { transform: none; opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .project-layer { animation: none; } }
 /* Grundriss */
@@ -355,7 +355,7 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
 .plan-door { fill: none; stroke: var(--m-slate); stroke-width: .6; }
 .plan-window { fill: var(--white); stroke: none; } .plan-window-line { stroke: var(--m-slate); stroke-width: .6; }
 .plan-furn { fill: none; stroke: var(--m-slate); stroke-width: .5; }
-.plan-detailed .plan-label { font-size: 8.5px; font-family: var(--font-mono, monospace); fill: var(--m-ink); paint-order: stroke; stroke: var(--white); stroke-width: 2.5px; stroke-opacity: .8; }
+.plan-detailed .plan-label { font-size: 10px; font-family: var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--m-ink); paint-order: stroke; stroke: var(--white); stroke-width: 2.5px; stroke-opacity: .8; }
 .plan-detailed .plan-label-muted { fill: var(--m-stone); }
 .plan-room-hit { fill: transparent; cursor: pointer; } @media (hover: hover) and (pointer: fine){ .plan-room-hit:hover { fill: var(--white); fill-opacity: .25; }
 }
@@ -620,7 +620,7 @@ main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--
 @media (hover: hover) and (pointer: fine){
 .s-bt-zeile a:hover { color: var(--auf-dunkel); }
 }
-.s-bt-zeile a[aria-current] { background: var(--auf-dunkel); color: var(--graphit); }
+.s-bt-zeile a[aria-current] { background: var(--p-segment-an); color: var(--p-segment-auf-an); } /* gewählt = Petrol, auch auf dem dunklen Band (02.12.2026) */
 .s-bk .nurhinweis { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); color: var(--auf-dunkel); }
 .s-bk .nurhinweis a { color: var(--signal-hell); }
 
@@ -646,8 +646,7 @@ main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--
 .s-kt, .s-bz-liste, .s-ck-liste, .s-fr, .s-fr details { border-color: var(--linie-neu); }
 .s-kt, .s-bz-liste, .s-ck-liste { border-top-color: var(--tx); }
 .s-vv-tabelle thead th, .s-ft thead th, .s-pt thead th { border-bottom-color: var(--tx); }
-.s-vv-ref, .s-tf-marke { background: var(--signal); color: var(--graphit); }
-.s-tf-spalte--pro { background: var(--s-flieder); outline-color: var(--signal); }
+.s-vv-ref { background: var(--signal); color: var(--graphit); }
 .s-ft code { background: var(--frost-neu); color: var(--tx); }
 .s-pp-werte div { border-top-color: var(--linie-neu); }
 .s-pp-werte dd, .s-ck-liste dd b, .s-fp-nr, .s-bl-kopf span { color: var(--tx); }
@@ -794,3 +793,7 @@ main > .artikel:first-child { border-top: 0; }
 .s-lageplan > svg { display: block; width: 100%; height: 100%; }
 .s-fe-flaeche > .sb-bild.s-szene-feld { max-width: none; width: 100%; }
 
+/* Kontrast und Fokus (02.12.2026): Platzhalter der KI-Eingabe in Text 2 (vorher 3,1:1),
+   Adressfelder mit sichtbarem Fokus statt outline: none (Regeln in hulle.css/start.css, hier ohne Ebene überschrieben) */
+#ki-eingabe::placeholder { color: var(--p-farbe-text-2); opacity: 1; }
+.ein-form input:focus-visible, .fs-form input:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-farbe-fokus); box-shadow: none; }

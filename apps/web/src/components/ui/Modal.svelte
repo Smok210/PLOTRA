@@ -19,6 +19,8 @@
     children?: Snippet;
     footer?: Snippet;
     header?: Snippet;
+    /** per Taste geöffnet/geschlossen: ohne Ein- und Ausblendung (02.12.2026) */
+    instant?: boolean;
   }
   let {
     open = $bindable(),
@@ -32,7 +34,8 @@
     labelledBy,
     children,
     footer,
-    header
+    header,
+    instant = false
   }: Props = $props();
 
   function close() {
@@ -50,9 +53,9 @@
   }}
 >
   <Dialog.Portal>
-    <Dialog.Overlay class="modal-hintergrund {variant}" />
+    <Dialog.Overlay class="modal-hintergrund {variant} {instant ? 'instant' : ''}" />
     <Dialog.Content
-      class="modal-flaeche {variant} {padded ? 'padded' : ''}"
+      class="modal-flaeche {variant} {padded ? 'padded' : ''} {instant ? 'instant' : ''}"
       style="--w: {width}"
       aria-labelledby={labelledBy}
       escapeKeydownBehavior={verhalten}
@@ -179,6 +182,10 @@
     :global(.modal-flaeche[data-state='closed']) {
       animation: modal-zu 150ms var(--p-kurve-aus) forwards;
     }
+  }
+  :global(.modal-hintergrund.instant),
+  :global(.modal-flaeche.instant) {
+    animation: none !important;
   }
   @keyframes -global-modal-ein {
     from {

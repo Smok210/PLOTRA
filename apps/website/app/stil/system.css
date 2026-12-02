@@ -93,7 +93,7 @@
   --p-farbe-hinweis-flaeche: var(--sunrise-10);
   --p-farbe-fehler: var(--fehler);
   --p-farbe-fokus: var(--petrol-100);
-  --p-farbe-balken: var(--graphite-50); /* Ist-Wert in Messbalken */
+  --p-farbe-balken: var(--graphite-75); /* Ist-Wert in Messbalken (Graphit 75: ≥ 3:1 gegen die Spur, 02.12.2026) */
 
   /* bedeutung.text */
   --p-text-mini: var(--p-schrift-11); /* Gruppentitel, Achsen, Kürzel */

@@ -767,7 +767,8 @@
     display: flex;
     align-items: center;
     justify-content: center;
-    transition: transform var(--p-dauer-druck) linear;
+    /* folgt der Kamera je Bild: ein eigener Übergang liefe nur hinterher (02.12.2026) */
+    transition: none;
   }
   .north {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);

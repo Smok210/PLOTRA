@@ -9,7 +9,8 @@ export const metadata: Metadata = {
   alternates: { languages: { de: '/preise/', en: '/en/pricing/' } },
 };
 
-/* Englische Preisseite (29.11.2026), Aufbau und Werte wie /preise/. */
+/* Englische Preisseite (29.11.2026), Aufbau und Werte wie /preise/. Gleich halten mit (de)/preise/page.tsx und
+   apps/web/src/pages/Plans.svelte (App-Tarifseite), 02.12.2026. */
 type Zeile = [string, (boolean | string)[]];
 const VERGLEICH: [string, Zeile[]][] = [
   ['Scope', [['Projects', ['1', 'unlimited', 'unlimited', 'unlimited']], ['Credits', ['50 per month', '1,000 per month', '2,500 per month', 'custom']]]],
@@ -47,13 +48,12 @@ export default function Pricing() {
       <Kopfband titel="Start for free." satz="Free with one project and 50 credits per month. Pro for €79 with all exports, Studio for €249 with furnished, pre-checked floor plans.">
         <div className="s-tf">
           {TARIFE.map((t) => (
-            <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--pro' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
-              {t.pro ? <><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i><i className="s-griff" aria-hidden="true"></i></> : null}
-              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-marke">with floor plans</span> : null}</h2>
+            <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--wahl' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
+              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-abzeichen">with floor plans</span> : null}</h2>
               <p className="s-tf-satz">{t.satz}</p>
               <div className="s-tf-preiszeile"><p className={t.preis.startsWith('€') ? 's-tf-preis' : 's-tf-preis s-tf-preis--text'}>{t.preis}{t.preis.startsWith('€') && t.preis !== '€0' ? <small>per month</small> : null}</p></div>
               <a className={t.pro ? 's-tf-knopf s-tf-knopf--haupt' : 's-tf-knopf'} href={t.href}>{t.knopf}</a>
-              <dl className="s-tf-eckdaten">{t.eckdaten.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-leer={w === '–' ? '' : undefined}>{w === '–' ? <><span aria-hidden="true">–</span><span className="nur-vorlesen">not included</span></> : w}</dd></div>)}</dl>
+              <dl className="s-tf-eckdaten">{t.eckdaten.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-leer={w === '–' ? '' : undefined}>{w === '–' ? <span role="img" aria-label="not included">–</span> : w}</dd></div>)}</dl>
             </section>
           ))}
         </div>

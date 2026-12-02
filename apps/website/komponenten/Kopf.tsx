@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import { usePathname } from 'next/navigation';
-import { AnimatePresence, motion, useScroll } from 'motion/react';
+import { AnimatePresence, motion, useReducedMotion } from 'motion/react';
 import { NavigationMenu } from '@base-ui/react/navigation-menu';
 import { Dialog } from '@base-ui/react/dialog';
 import { ANMELDEN_URL, REGISTRIEREN_URL } from '@/inhalt/seiten';
@@ -10,6 +10,7 @@ import { Mark } from './neu/Marke';
 import { scrollSperre } from './neu/Bewegung';
 import { THEMEN, themaPfad } from '@/inhalt/themen';
 import { Farbmodus } from './farbfeld/Farbmodus';
+import { DAUER_S, KURVE_AUS } from './bewegung.gen';
 
 /*
  * Kopf der Marke „Farbfeld“ (12/2026): Zeichen links, daneben die Leiste mit Aufklappfeldern (Muster nach amplemarket.com:
@@ -114,7 +115,6 @@ function Leiste({ reiter, en }: { reiter: LeistenReiter[]; en: boolean }) {
   );
 }
 
-const AUS = [0.23, 1, 0.32, 1] as const;
 
 export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const en = lang === 'en';
@@ -128,21 +128,35 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
   const [offen, setOffen] = useState(false);
   const [letzterPfad, setLetzterPfad] = useState(pfad);
   if (letzterPfad !== pfad) { setLetzterPfad(pfad); setOffen(false); }
-  const { scrollYProgress } = useScroll();
+  const ruhig = useReducedMotion() ?? false;
 
+  // Scrollen: nur scrollY lesen (kein Layout); React verwirft gleiche Zustände
   useEffect(() => {
-    const pruefen = () => {
-      const unter = [...document.querySelectorAll<HTMLElement>('[data-ton="dunkel"]')].some((el) => {
-        const r = el.getBoundingClientRect();
-        return r.top <= 28 && r.bottom > 28;
-      });
-      setUeberDunkel(unter);
-      setHinterlegt(window.scrollY > 8);
-      setKlein(window.scrollY > 40);
-    };
+    const pruefen = () => { setHinterlegt(window.scrollY > 8); setKlein(window.scrollY > 40); };
     pruefen();
     window.addEventListener('scroll', pruefen, { passive: true });
     return () => window.removeEventListener('scroll', pruefen);
+  }, [pfad]);
+
+  // Dunkle Bänder unter der Kopfmitte (y = 28 px) per IntersectionObserver statt getBoundingClientRect bei jedem Scrollen (02.12.2026):
+  // beobachtet wird ein 1 px hoher Streifen des Fensters; neu aufgebaut bei Seitenwechsel und Größenänderung.
+  useEffect(() => {
+    const baender = [...document.querySelectorAll<HTMLElement>('[data-ton="dunkel"]')];
+    if (!baender.length) { setUeberDunkel(false); return; }
+    const darunter = new Set<Element>();
+    let io: IntersectionObserver | null = null;
+    const aufbauen = () => {
+      io?.disconnect();
+      darunter.clear();
+      io = new IntersectionObserver((eintraege) => {
+        for (const e of eintraege) { if (e.isIntersecting) darunter.add(e.target); else darunter.delete(e.target); }
+        setUeberDunkel(darunter.size > 0);
+      }, { rootMargin: `-28px 0px -${Math.max(0, window.innerHeight - 29)}px 0px`, threshold: 0 });
+      baender.forEach((b) => io!.observe(b));
+    };
+    aufbauen();
+    window.addEventListener('resize', aufbauen);
+    return () => { window.removeEventListener('resize', aufbauen); io?.disconnect(); };
   }, [pfad]);
 
   // Escape, Fokusfalle und Rückgabe des Fokus an den Schalter übernimmt base-ui (Dialog); das Scrollen sperrt scrollSperre, weil sie Lenis kennt
@@ -166,20 +180,19 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
         <Dialog.Trigger className="kf-menue">
           <span className="kf-menue-wort">
             <AnimatePresence initial={false} mode="popLayout">
-              <motion.span key={offen ? 'zu' : 'auf'} initial={{ y: '100%' }} animate={{ y: '0%' }} exit={{ y: '-100%' }} transition={{ duration: 0.32, ease: AUS }}>
+              {/* reduzierte Bewegung: nur Deckkraft, kein Weg (02.12.2026) */}
+              <motion.span key={offen ? 'zu' : 'auf'} initial={ruhig ? { opacity: 0 } : { y: '100%' }} animate={ruhig ? { opacity: 1 } : { y: '0%' }} exit={ruhig ? { opacity: 0 } : { y: '-100%' }} transition={{ duration: ruhig ? DAUER_S.bedien : 0.32, ease: KURVE_AUS }}>
                 {offen ? (en ? 'Close' : 'Schließen') : (en ? 'Menu' : 'Menü')}
               </motion.span>
             </AnimatePresence>
           </span>
-          <motion.svg viewBox="0 0 14 14" className="kf-menue-plus" animate={{ rotate: offen ? 45 : 0 }} transition={{ type: 'spring', duration: 0.4, bounce: 0 }} aria-hidden="true">
+          <motion.svg viewBox="0 0 14 14" className="kf-menue-plus" animate={{ rotate: offen ? 45 : 0 }} transition={ruhig ? { duration: 0 } : { type: 'spring', duration: 0.4, bounce: 0 }} aria-hidden="true">
             <path d="M7 1v12M1 7h12" />
           </motion.svg>
         </Dialog.Trigger>
         <a href={ANMELDEN_URL} className="kf-anmelden">{en ? 'Sign in' : 'Anmelden'}</a>
         <a href={REGISTRIEREN_URL} className="kf-start">{en ? 'Sign up' : 'Registrieren'}</a>
         </div>
-        {/* wie weit man auf der Seite ist: eine feine Linie an der Unterkante des Kopfs */}
-        <motion.i className="kf-fortschritt" aria-hidden="true" style={{ scaleX: scrollYProgress }} />
       </header>
 
       {/* Menü (unter 1000 px): Fläche über die ganze Seite, öffnet sich von oben (clip-path), Übergänge in farbfeld.css, Runde 31 */}

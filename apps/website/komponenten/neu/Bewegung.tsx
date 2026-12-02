@@ -32,40 +32,52 @@ export function scrollSperre(an: boolean) {
   if (lenisAktiv) { if (an) lenisAktiv.stop(); else lenisAktiv.start(); }
 }
 
-/** Startet Lenis und verbindet es mit ScrollTrigger. Einmal je Seite einbinden. */
+/** Startet Lenis und verbindet es mit ScrollTrigger. Einmal im Layout (de, en) eingebunden, gilt für alle Seiten (02.12.2026).
+ * Reduzierte Bewegung: kein Lenis; ändert sich die Einstellung, startet oder endet es sofort (matchMedia change). */
 export function Bewegung() {
   useEffect(() => {
-    if (!bewegungErlaubt()) return;
-    const lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 1 });
-    lenisAktiv = lenis;
-    lenis.on('scroll', ScrollTrigger.update);
-    const takt = (t: number) => lenis.raf(t * 1000);
-    gsap.ticker.add(takt);
-    gsap.ticker.lagSmoothing(0);
-    // Sprungmarken (#ablauf …) weich anfahren; Hash und Fokus wie beim normalen Link
-    const klick = (ev: MouseEvent) => {
-      if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
-      const a = (ev.target as HTMLElement).closest('a[href^="#"], a[href^="/#"]');
-      if (!a) return;
-      const hash = (a.getAttribute('href') ?? '').replace(/^\//, '');
-      const ziel = hash.length > 1 ? document.querySelector<HTMLElement>(hash) : null;
-      if (!ziel) return;
-      ev.preventDefault();
-      history.pushState(null, '', hash);
-      lenis.scrollTo(ziel, { offset: -64 });
-      if (!ziel.hasAttribute('tabindex')) ziel.setAttribute('tabindex', '-1');
-      ziel.focus({ preventScroll: true });
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let ende: (() => void) | null = null;
+    const pruefen = () => {
+      if (mq.matches) { ende?.(); ende = null; }
+      else if (!ende) ende = lenisStarten();
     };
-    document.addEventListener('click', klick);
-    document.fonts?.ready.then(() => ScrollTrigger.refresh());
-    return () => {
-      document.removeEventListener('click', klick);
-      gsap.ticker.remove(takt);
-      lenis.destroy();
-      lenisAktiv = null;
-    };
+    pruefen();
+    mq.addEventListener('change', pruefen);
+    return () => { mq.removeEventListener('change', pruefen); ende?.(); ende = null; };
   }, []);
   return null;
+}
+
+function lenisStarten() {
+  const lenis = new Lenis({ lerp: 0.12, wheelMultiplier: 1 });
+  lenisAktiv = lenis;
+  lenis.on('scroll', ScrollTrigger.update);
+  const takt = (t: number) => lenis.raf(t * 1000);
+  gsap.ticker.add(takt);
+  gsap.ticker.lagSmoothing(0);
+  // Sprungmarken (#ablauf …) weich anfahren; Hash und Fokus wie beim normalen Link
+  const klick = (ev: MouseEvent) => {
+    if (ev.defaultPrevented || ev.button !== 0 || ev.metaKey || ev.ctrlKey || ev.shiftKey || ev.altKey) return;
+    const a = (ev.target as HTMLElement).closest('a[href^="#"], a[href^="/#"]');
+    if (!a) return;
+    const hash = (a.getAttribute('href') ?? '').replace(/^\//, '');
+    const ziel = hash.length > 1 ? document.querySelector<HTMLElement>(hash) : null;
+    if (!ziel) return;
+    ev.preventDefault();
+    history.pushState(null, '', hash);
+    lenis.scrollTo(ziel, { offset: -64 });
+    if (!ziel.hasAttribute('tabindex')) ziel.setAttribute('tabindex', '-1');
+    ziel.focus({ preventScroll: true });
+  };
+  document.addEventListener('click', klick);
+  document.fonts?.ready.then(() => ScrollTrigger.refresh());
+  return () => {
+    document.removeEventListener('click', klick);
+    gsap.ticker.remove(takt);
+    lenis.destroy();
+    lenisAktiv = null;
+  };
 }
 
 /**

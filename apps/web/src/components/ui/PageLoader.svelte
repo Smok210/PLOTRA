@@ -57,7 +57,7 @@
     z-index: 890;
   }
   .loader.delay {
-    animation: zeigen var(--p-dauer-bedien) ease-out 140ms both;
+    animation: zeigen var(--p-dauer-bedien) var(--p-kurve-aus) 140ms both; /* Kurve „aus“ (02.12.2026) */
   }
   .inner {
     display: flex;

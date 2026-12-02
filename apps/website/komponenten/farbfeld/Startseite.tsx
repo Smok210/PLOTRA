@@ -16,21 +16,24 @@ import { Gruppe, Kachelwahl, Knopf, Liste, Marke, Marken, Panel, Regler, Reiter,
 import { Kornlicht } from './Kornlicht';
 import { Clip, hatClip } from './Clip';
 import type { ClipName } from '@/inhalt/clips';
+import { DAUER_S, KURVE_AUS } from '@/komponenten/bewegung.gen';
 
 /*
  * Startseite der Marke „Farbfeld“ (12/2026), Dramaturgie nach Dok. 101 (Hektar, Synaps): erst zeigen, dann erklären, dann vertiefen.
- * Nichts muss umgeschaltet werden, es gibt keine Schrittreiter: Einstieg (App-Demo läuft in Schleife: Adresse, Flurstücke, Assistent,
- * Varianten) · Nutzen (drei Aussagen) · So funktioniert's (fünf App-Schritte gleichzeitig als Bilder) · Werkzeuge (fünf Kacheln) ·
+ * Nichts muss umgeschaltet werden, es gibt keine Schrittreiter: Einstieg (App-Demo spielt einmal: Adresse, Flurstücke, Assistent,
+ * Varianten, und bleibt auf „Varianten“ stehen; Nutzer 02.12.2026: Szenen spielen einmal) · Nutzen (drei Aussagen) · So funktioniert's (fünf App-Schritte gleichzeitig als Bilder) · Werkzeuge (fünf Kacheln) ·
  * Export · Start. Alle Grafiken sind Code, nach dem Verhalten und der Optik der App (staging) nachgebaut.
  */
 
-const AUS = [0.23, 1, 0.32, 1] as const;
+// eine Kurve „aus“ für App und Website (02.12.2026, vorher eigene .23/1/.32/1)
+const AUS = KURVE_AUS;
 
-function Flaeche({ ton, className = '', children }: { ton: 'salbei' | 'blau' | 'nebel' | 'tief'; className?: string; children: React.ReactNode }) {
+/* Kornlicht nur im Hero (licht), 02.12.2026: eine Instanz statt sechs; das Korn selbst (.ff-korn) bleibt auf jeder Fläche */
+function Flaeche({ ton, className = '', licht = false, children }: { ton: 'salbei' | 'blau' | 'nebel' | 'tief'; className?: string; licht?: boolean; children: React.ReactNode }) {
   return (
     <div className={`ff-flaeche ff-flaeche--${ton} ff-korn ${className}`}>
       <div className="ff-feld" aria-hidden="true" />
-      <Kornlicht radius={380} staerke={0.45} />
+      {licht && <Kornlicht radius={380} staerke={0.45} />}
       <div className="ff-flaeche-inhalt">{children}</div>
     </div>
   );
@@ -45,7 +48,9 @@ function Kopf({ id, titel, grau, satz, mitte = true }: { id: string; titel: stri
   );
 }
 
-/* Spielt eine Folge von Szenen einmal ab, sobald sie sichtbar ist. weiter=false: nur die gewählte, ohne weiterzuschalten. */
+/* Spielt eine Folge von Szenen einmal ab, sobald sie sichtbar ist. weiter=false: nur die gewählte, ohne weiterzuschalten.
+ * Fortschritt in Schritten von 1/40 und nur bei Änderung gesetzt (02.12.2026): weniger Neuzeichnen der Szenen.
+ * laeuft: die Szene spielt gerade (Caret und Spinner blinken nur dann). */
 function useAbfolge(ref: React.RefObject<HTMLElement | null>, dauern: number[], weiter = true, schleife = false) {
   const ruhig = useReducedMotion() ?? false;
   const imBild = useInView(ref, { amount: 0.35 });
@@ -57,11 +62,12 @@ function useAbfolge(ref: React.RefObject<HTMLElement | null>, dauern: number[], 
     if (ruhig || !laeuft || !imBild) return;
     const dauer = Number(schluessel.split(',')[index]);
     const anzahl = schluessel.split(',').length;
-    let raf = 0, start = 0;
+    let raf = 0, start = 0, zuletzt = -1;
     const lauf = (t: number) => {
       if (!start) start = t;
       const k = Math.min(1, (t - start) / dauer);
-      setQ(Math.round(k * 300) / 300);
+      const stufe = Math.round(k * 40) / 40;
+      if (stufe !== zuletzt) { zuletzt = stufe; setQ(stufe); }
       if (k < 1) { raf = requestAnimationFrame(lauf); return; }
       if (weiter && index < anzahl - 1) { setIndex(index + 1); setQ(0); }
       else if (schleife) { setIndex(0); setQ(0); }
@@ -71,18 +77,22 @@ function useAbfolge(ref: React.RefObject<HTMLElement | null>, dauern: number[], 
     return () => cancelAnimationFrame(raf);
   }, [index, laeuft, imBild, ruhig, schluessel, weiter, schleife]);
   const springe = (i: number) => { setIndex(i); setQ(0); setLaeuft(true); };
-  if (ruhig) return { index: weiter && laeuft && index === 0 ? dauern.length - 1 : index, q: 1, springe: (i: number) => { setIndex(i); setLaeuft(false); }, still: true };
-  return { index, q, springe, still: false };
+  if (ruhig) return { index: weiter && laeuft && index === 0 ? dauern.length - 1 : index, q: 1, springe: (i: number) => { setIndex(i); setLaeuft(false); }, still: true, laeuft: false };
+  return { index, q, springe, still: false, laeuft: laeuft && imBild };
 }
 
-/* Ein Fenster der App mit wechselnder Szene (Überblenden nur zwischen verschiedenen Bühnen) */
+/* Ein Fenster der App mit wechselnder Szene (Überblenden nur zwischen verschiedenen Bühnen).
+ * Wechsel (02.12.2026): 0,3 s, Kurve „aus“, dazu 2 px Unschärfe ein/aus; reduzierte Bewegung nur Deckkraft (MotionConfig ist hier nicht gesetzt). */
 function AppFenster({ buehne, children, titel }: { buehne: string; children: React.ReactNode; titel: string }) {
+  const ruhig = useReducedMotion() ?? false;
+  const aus = ruhig ? { opacity: 0 } : { opacity: 0, filter: 'blur(2px)' };
+  const ein = ruhig ? { opacity: 1 } : { opacity: 1, filter: 'blur(0px)' };
   return (
     <div className="ff-app">
       <div className="ff-app-leiste" aria-hidden="true"><span className="ff-app-punkte"><i /><i /><i /></span><span>{titel}</span></div>
       <div className="ff-app-bild" aria-hidden="true">
         <AnimatePresence initial={false} mode="popLayout">
-          <motion.div key={buehne} className="ff-app-ebene" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.4, ease: 'easeOut' }}>
+          <motion.div key={buehne} className="ff-app-ebene" initial={aus} animate={ein} exit={aus} transition={{ duration: ruhig ? DAUER_S.bedien : 0.3, ease: KURVE_AUS }}>
             {children}
           </motion.div>
         </AnimatePresence>
@@ -99,8 +109,10 @@ const HERO_DAUER = [3600, 3900, 6200, 5100];
 
 function Hero() {
   const t = useT();
+  const sprache = useSprache();
   const fenster = useRef<HTMLDivElement>(null);
-  const { index, q, still } = useAbfolge(fenster, HERO_DAUER, true, true);
+  // einmal abspielen und auf der letzten Szene („Varianten“) stehen bleiben (Nutzer 02.12.2026)
+  const { index, q, still, laeuft } = useAbfolge(fenster, HERO_DAUER, true, false);
   const szene = HERO_SZENEN[index];
   return (
     <section className="ff-hero" aria-labelledby="ff-h1">
@@ -115,13 +127,19 @@ function Hero() {
         <form className="ff-adresse ff-ein" action={`${APP_URL}project/new`} method="get" style={{ ['--v' as string]: '160ms' }}>
           <label htmlFor="ff-adresse" className="nur-vorlesen">{t('Adresse oder Flurstück', 'Address or parcel')}</label>
           <input id="ff-adresse" name="adresse" type="text" autoComplete="street-address" placeholder={t('Adresse oder Flurstück', 'Address or parcel')} />
+          {/* englische Seite: App in Englisch öffnen (NewProject liest ?lang=, 02.12.2026) */}
+          {sprache === 'en' && <input type="hidden" name="lang" value="en" />}
           <button type="submit">{t('Kostenlos starten', 'Start for free')}</button>
         </form>
+        {/* nur unter 768 px sichtbar (farbfeld.css): geplant wird am Rechner */}
+        <p className="ff-handy-hinweis ff-ein" style={{ ['--v' as string]: '200ms' }}>
+          {t('Planen am Rechner – auf dem Handy kannst du dich schon registrieren.', 'Planning works best on a computer – you can sign up on your phone.')}
+        </p>
       </div>
       <div ref={fenster} className="ff-hero-flaeche ff-ein ff-ein--blende" style={{ ['--v' as string]: '200ms' }}>
-        <Flaeche ton="tief">
+        <Flaeche ton="tief" licht>
           <AppFenster buehne={hatClip('hero') ? 'clip' : ABLAUF_BUEHNE(szene)} titel="Leipziger Straße 1, Dresden">
-            <Clip name="hero" ersatz={<div className={`nh-szene nh-ablauf-${szene}`}><AblaufSzene i={szene} q={q} still={still} /></div>} />
+            <Clip name="hero" ersatz={<div className={`nh-szene nh-ablauf-${szene} ${laeuft ? '' : 'ist-fertig'}`}><AblaufSzene i={szene} q={q} still={still} /></div>} />
           </AppFenster>
         </Flaeche>
       </div>
@@ -229,13 +247,14 @@ function SchrittSzene({ i, q, still }: { i: number; q: number; still: boolean })
   return <AuswertenBild q={q} />;
 }
 
-/* Auswerten wie in der App: links das Panel „Kennzahlen“ (große Zahlen, GFZ und GRZ gegen das Ziel), rechts das Modell */
+/* Auswerten wie in der App: links das Panel „Kennzahlen“ (große Zahlen, GFZ und GRZ gegen das Ziel), rechts das Modell.
+ * Die Balken folgen hier q Bild für Bild: ohne eigenen Übergang (.ff-ausw--direkt, 02.12.2026). */
 function AuswertenBild({ q }: { q: number }) {
   const t = useT();
   const K = useKennzahlen();
   const k = Math.min(1, q * 1.4);
   return (
-    <div className="ff-ausw">
+    <div className="ff-ausw ff-ausw--direkt">
       <Panel art="seite" titel={t('Auswerten', 'Review')}>
         <Reiter optionen={[t('Kennzahlen', 'Statistics'), t('Sonne', 'Sun'), t('Bilder', 'Images')]} />
         <Zahlen werte={[
@@ -431,18 +450,19 @@ function SonneBild() {
         <Regler bis={50} wandert={an} />
       </Panel>
       <svg viewBox="0 0 200 140" className="ff-fkt-bild" aria-hidden="true">
-        {/* Draufsicht, Norden oben: Sonne läuft von Ost über Süd nach West, der Schatten dreht gegenläufig nach Norden */}
+        {/* Draufsicht, Norden oben: Sonne läuft von Ost über Süd nach West, der Schatten dreht gegenläufig nach Norden.
+            Einmal in 4 s, dann steht sie im Westen (02.12.2026, vorher 6 s in Schleife) */}
         <circle cx="100" cy="70" r="58" className="ff-fkt-bahn" />
         <text x="100" y="8" className="ff-fkt-nord" textAnchor="middle">N</text>
         <g>
           <path d={U_PLAN} transform="translate(0 -22)" className="ff-fkt-schatten" />
           {an
-            ? <animateTransform attributeName="transform" type="rotate" values="-80 100 70;80 100 70" dur="6s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1" />
+            ? <animateTransform attributeName="transform" type="rotate" values="-80 100 70;80 100 70" dur="4s" repeatCount="1" fill="freeze" calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1" />
             : null}
         </g>
         <path d={U_PLAN} className="ff-fkt-haus" />
         <circle r="7" cx={an ? 0 : 100} cy={an ? 0 : 128} className="ff-fkt-sonne">
-          {an && <animateMotion dur="6s" repeatCount="indefinite" path={bahn} calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1" />}
+          {an && <animateMotion dur="4s" repeatCount="1" fill="freeze" path={bahn} calcMode="spline" keyTimes="0;1" keySplines=".45 0 .55 1" />}
         </circle>
       </svg>
     </div>

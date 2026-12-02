@@ -182,7 +182,8 @@
 .vg-buehne { --lage: 62%; position: relative; aspect-ratio: 1; overflow: hidden; background: var(--fog-10); touch-action: pan-y; }
 .vg-bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .vg-bild--2 { clip-path: inset(0 0 0 var(--lage)); transition: clip-path var(--p-dauer-flaeche) var(--p-kurve-aus); }
-.vg-linie { position: absolute; top: 0; bottom: 0; left: var(--lage); width: 0; border-left: 1.5px solid var(--v-500); transition: left var(--p-dauer-flaeche) var(--p-kurve-aus); pointer-events: none; }
+/* Linie wandert per transform statt left (02.12.2026): volle Breite, um --lage der Bühne verschoben */
+.vg-linie { position: absolute; top: 0; bottom: 0; left: 0; width: 100%; border-left: 1.5px solid var(--v-500); transform: translateX(var(--lage)); transition: transform var(--p-dauer-flaeche) var(--p-kurve-aus); pointer-events: none; }
 .vg-linie i { position: absolute; top: 50%; left: -16.5px; width: 32px; height: 32px; margin-top: -16px; border: 1.5px solid var(--v-500); border-radius: 50%; background: #fff; box-shadow: 0 6px 14px -6px rgba(32, 32, 32, 0.4); }
 .vg-linie i::before, .vg-linie i::after { content: ""; position: absolute; top: 10px; width: 1.5px; height: 10px; border-radius: 1px; background: var(--v-500); }
 .vg-linie i::before { left: 11px; }

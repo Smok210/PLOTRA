@@ -1,5 +1,5 @@
 <script lang="ts">
-  import AuthLayout from './AuthLayout.svelte';
+  import AuthLayout, { mitZiel, SSO_ZIEL } from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import Callout from '../../components/ui/Callout.svelte';
@@ -30,19 +30,19 @@
     }
     loading = true;
     const addr = email.trim().toLowerCase();
-    const redirect = $query.get('redirect');
     try {
       const res: any = await authApi.validateEmail(addr);
       const exists = res?.exists ?? res?.isRegistered ?? res?.registered ?? res?.userExists ?? res?.emailExists ?? true;
-      const qs = `?email=${encodeURIComponent(addr)}${redirect ? `&redirect=${encodeURIComponent(redirect)}` : ''}`;
+      // E-Mail plus Ziel und Sprache (?redirect, ?lang) weitergeben (02.12.2026)
+      const mit = (pfad: string) => mitZiel(pfad, { email: addr });
       if (exists === false || res?.isNewUser === true) {
         storage.set('signupStore', { email: addr });
-        navigate(`/signup${qs}`);
+        navigate(mit('/signup'));
       } else if (res?.emailConfirmed === false) {
         await authApi.sendConfirmationMail(addr).catch(() => undefined);
-        navigate(`/confirm-email${qs}`);
+        navigate(mit('/confirm-email'));
       } else {
-        navigate(`/password${qs}`);
+        navigate(mit('/password'));
       }
     } catch (err) {
       error = tServer((err as Error).message);
@@ -53,11 +53,19 @@
 
   function sso(provider: 'google' | 'microsoft') {
     storage.set('lastUsedSsoProvider', provider);
+    // Ziel über den Umweg zum Anbieter retten; SsoCallback liest es wieder
+    try {
+      const ziel = $query.get('redirect');
+      if (ziel) sessionStorage.setItem(SSO_ZIEL, ziel);
+      else sessionStorage.removeItem(SSO_ZIEL);
+    } catch {
+      /* ohne Speicher: nach der Anmeldung zu den Projekten */
+    }
     window.location.href = authApi.ssoAuthorizeUrl(provider, 'login');
   }
 </script>
 
-<AuthLayout title={t('Welcome to PLOTRA')} subtitle={t('Sign in or sign up for free\nwith your work email')}>
+<AuthLayout title={t('Welcome to PLOTRA')} subtitle={t('Sign in or sign up for free\nwith your work email')} handyHinweis>
   {#if expired}
     <Callout level="warning">{t('Session expired. Please log in to save your work.')}</Callout>
   {/if}

@@ -5125,6 +5125,15 @@ const dict: Record<string, string> = {
   "over {m} m": "oltre {m} m",
   "{a} to {b} m": "da {a} a {b} m",
   "Height of each section above ground": "Altezza di ogni sezione dal terreno",
-  "Building height per section, heights above sea level": "Altezza per sezione, quote s.l.m."
+  "Building height per section, heights above sea level": "Altezza per sezione, quote s.l.m.",
+  "Step {n} of {m}": "Passo {n} di {m}",
+  "From plot to potential.": "Dal lotto al potenziale.",
+  "PLOTRA is built for the computer. On your phone you can sign up and view projects; to plan, open PLOTRA on a computer.": "PLOTRA è pensato per il computer. Sul telefono puoi registrarti e vedere i progetti; per progettare, apri PLOTRA sul computer.",
+  "/ month": "/ mese",
+  "With floor plans": "Con piante",
+  "Plus furnished floor plans, pre-checked against state building law.": "In più piante arredate, pre-verificate secondo la normativa edilizia regionale.",
+  "Unlimited projects, with environmental data and all exports.": "Progetti illimitati, con dati ambientali e tutte le esportazioni.",
+  "All exports: PDF, PNG, DXF, SVG, 3DM, OBJ, GLB, IFC, XLSX": "Tutte le esportazioni: PDF, PNG, DXF, SVG, 3DM, OBJ, GLB, IFC, XLSX",
+  "Send a request": "Invia una richiesta"
 };
 export default dict;

@@ -68,7 +68,7 @@
 
 {#if zone || (around && around.count > 0) || paragraph === '30'}
   <section class="block" aria-label={zone ? t('Zoning plan') : t('Surroundings')}>
-    <h4>
+    <h3>
       {zone ? t('Zoning plan') : around?.count ? t('Surroundings') : t('Zoning plan')}
       {#if zone}
         <span class="aside" class:warn={off > 0}>
@@ -77,7 +77,7 @@
       {:else if around?.count}
         <span class="aside" class:warn={off > 0}>§ 34 BauGB{#if off}{' · '}{t('{n} deviations', { n: off })}{/if}</span>
       {/if}
-    </h4>
+    </h3>
 
     {#if rows.length}
       <!-- je Größe zwei Zeilen: Name und Abweichung, darunter Soll und Ist (das Panel ist zu schmal für vier Spalten) -->
@@ -126,7 +126,7 @@
     padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
-  h4 {
+  h3 {
     display: flex;
     align-items: center;
     gap: 8px;

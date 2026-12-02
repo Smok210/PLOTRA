@@ -68,9 +68,10 @@ export function Regler({ von, bis, wandert }: { von?: number; bis: number; wande
   const links = von ?? 0;
   return (
     <div className={kl('ui-regler', wandert && 'ui-regler--wandert')}>
-      <i style={{ left: `${links}%`, width: `${bis - links}%` }} />
-      {von !== undefined && <em style={{ left: `${von}%` }} />}
-      <em style={{ left: `${bis}%` }} />
+      {/* wandert: Lage kommt aus komponenten.css (transform), nicht aus left/width (02.12.2026) */}
+      <i style={wandert ? undefined : { left: `${links}%`, width: `${bis - links}%` }} />
+      {von !== undefined && <em style={wandert ? undefined : { left: `${von}%` }} />}
+      <em style={wandert ? undefined : { left: `${bis}%` }} />
     </div>
   );
 }
@@ -109,7 +110,7 @@ export function Ziel({ name, wert, ziel, anteil, marken }: { name: ReactNode; we
   return (
     <div className="ui-ziel">
       <div className="ui-ziel-kopf"><span>{name}</span><b>{wert}</b>{ziel && <em>{ziel}</em>}</div>
-      <div className="ui-ziel-balken"><i style={{ width: `${anteil}%` }} />{marken.map((m) => <u key={m} style={{ left: `${m}%` }} />)}</div>
+      <div className="ui-ziel-balken"><i style={{ ['--a' as string]: anteil / 100 }} />{marken.map((m) => <u key={m} style={{ left: `${m}%` }} />)}</div>
     </div>
   );
 }

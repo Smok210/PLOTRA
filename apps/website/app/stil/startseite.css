@@ -346,6 +346,8 @@ html.lenis, html.lenis body { height: auto; }
 .ki-fuss { margin-top: 24px; font-size: var(--p-schrift-13); color: var(--tx2); }
 .ki-fuss a { color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .nh-caret, .nh-dreht { animation: none; } }
+/* Caret und Spinner nur, solange die Szene läuft (02.12.2026): danach stehen sie still */
+.ist-fertig .nh-caret, .ist-fertig .nh-dreht { animation: none; }
 .pl-balkon { fill: #fff; stroke: var(--graphite-100); stroke-width: .05; }
 .pl-oeffnung { fill: color-mix(in oklab, var(--signal) 35%, #fff); stroke: var(--signal-tief); stroke-width: .03; }
 /* Schacht hinter dem Aufzug: weiß mit Kante und Kreuz, wie im Plan der App */

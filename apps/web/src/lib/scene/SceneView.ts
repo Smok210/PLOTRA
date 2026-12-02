@@ -1541,16 +1541,18 @@ export class SceneView {
     return (this.controls.getAzimuthalAngle() * 180) / Math.PI;
   }
 
-  northUp() {
+  /** Norden oben. Klick: 320 ms mit Ausklang (1 − (1 − k)³); Taste N und reduzierte Bewegung: `instant` springt (02.12.2026). */
+  northUp(instant = false) {
     const t = this.controls.target;
     const cam = this.camera;
     const offset = cam.position.clone().sub(t);
     const r = Math.hypot(offset.x, offset.z);
     const start = Math.atan2(offset.x, offset.z);
     const t0 = performance.now();
+    const sofort = instant || (typeof matchMedia !== 'undefined' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     const step = () => {
-      const k = Math.min(1, (performance.now() - t0) / 400);
-      const a = start * (1 - k);
+      const k = sofort ? 1 : Math.min(1, (performance.now() - t0) / 320);
+      const a = start * Math.pow(1 - k, 3);
       cam.position.set(t.x + Math.sin(a) * r, cam.position.y, t.z + Math.cos(a) * r);
       cam.lookAt(t);
       this.controls.update();

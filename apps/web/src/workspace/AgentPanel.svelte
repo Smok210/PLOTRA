@@ -8,6 +8,7 @@
   import Badge from '../components/ui/Badge.svelte';
   import Button from '../components/ui/Button.svelte';
   import { getWorkspace } from '../lib/workspace/context';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import { chatApi, userApi } from '../lib/api/endpoints';
   import { streamSSE, ApiError, Status } from '../lib/api/http';
   import { userSettings, spendCredits } from '../lib/stores/session';
@@ -92,6 +93,8 @@
   ];
 
   const ws = getWorkspace();
+  /** per Taste 6 geöffnet oder unter dem Projekt-Ladebild: ohne Einblendung (02.12.2026); beim Einhängen festgelegt */
+  const instant = untrack(() => ws.lastInputKeyboard || projectLoad.open);
   // Begrüßung und Vorschläge je Arbeitsmodus des Projekts (Dok. 61 §5.5); der Server nennt dem Modell den Modus ebenfalls
   const assistant = $derived(modePreset(ws.project?.effectiveMode).assistant);
   /** readable names of the agent's tools (English source texts, translated at render) */
@@ -514,6 +517,7 @@
 <aside
   class="dock {dock}"
   class:floating
+  class:instant
   class:drag-over={dragOver}
   style:width="{width}px"
   aria-label={t('AI assistant')}
@@ -724,7 +728,7 @@
     overflow: hidden;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .floating {
+    .floating:not(.instant) {
       animation: agent-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }

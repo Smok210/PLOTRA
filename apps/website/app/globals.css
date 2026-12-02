@@ -27,8 +27,8 @@
   --mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
   --display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif; /* Werte: Geist mit Tabellenziffern (wie App), seit 29.11.2026 */
 
-  --r-knopf: calc(6 * var(--px));
-  --r-karte: calc(10 * var(--px));
+  --r-knopf: var(--p-radius-bedien); /* Knöpfe, Felder, kleine Rahmen: 8 px wie das System (02.12.2026) */
+  --r-karte: var(--p-radius-flaeche); /* Karten und Flächen: 16 px */
   --rand: 20px;
   --breite: 1200px;
   --dauer: 160ms;
@@ -116,22 +116,26 @@ a:hover { text-decoration-thickness: calc(2 * var(--px)); }
 
 /* ---------- Knöpfe ---------- */
 
+/* Knöpfe wie .ui-knopf aus packages/marke (02.12.2026): 40 hoch (klein 32), Radius 8, Hauptknopf Graphit,
+   Zweitknopf weiß mit Haarlinie. Vorher 48/54 px, 3 px Radius, Grünblau. */
 .knopf {
-  display: inline-flex; align-items: center; justify-content: center; gap: calc(8 * var(--px));
-  min-height: calc(48 * var(--px)); padding: 0 calc(20 * var(--px));
-  border: 1px solid transparent; border-radius: var(--r-knopf);
-  font: 500 calc(16 * var(--px))/1 var(--schrift); text-decoration: none; white-space: nowrap; cursor: pointer;
-  transition: background-color var(--dauer), border-color var(--dauer);
+  display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--p-knopf-luecke) * var(--p-px));
+  min-height: calc(var(--p-knopf-hoehe) * var(--p-px)); padding: 0 calc(var(--p-knopf-polster) * var(--p-px));
+  border: 1px solid transparent; border-radius: var(--p-radius-bedien);
+  font: var(--p-gewicht-betont) calc(var(--p-knopf-schrift) * var(--p-px))/1 var(--schrift); text-decoration: none; white-space: nowrap; cursor: pointer;
+  transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus);
 }
-.knopf--haupt { background: var(--gruenblau); color: var(--weiss); }
+.knopf:active { transform: scale(0.97); }
+.knopf:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+.knopf--haupt { background: var(--p-knopf-haupt-grund); color: var(--p-knopf-haupt-text); }
 @media (hover: hover) and (pointer: fine) {
-.knopf--haupt:hover { background: var(--graphite-75); }
+.knopf--haupt:hover { background: var(--p-knopf-haupt-hover); }
 }
-.knopf--zweit { background: var(--weiss); color: var(--tinte); border-color: var(--linie); }
+.knopf--zweit { background: var(--p-knopf-grund); color: var(--p-knopf-text); border-color: var(--p-knopf-rand); }
 @media (hover: hover) and (pointer: fine) {
-.knopf--zweit:hover { border-color: var(--tinte-2); }
+.knopf--zweit:hover { background: var(--p-knopf-grund-hover); }
 }
-.knopf--klein { min-height: calc(40 * var(--px)); padding: 0 calc(14 * var(--px)); font-size: calc(15 * var(--px)); }
+.knopf--klein { min-height: calc(var(--p-knopf-hoehe-klein) * var(--p-px)); padding: 0 calc(12 * var(--p-px)); }
 .knopfreihe { display: flex; flex-wrap: wrap; gap: calc(12 * var(--px)); }
 
 .textlink { display: inline-flex; align-items: center; gap: calc(6 * var(--px)); font-weight: var(--p-gewicht-betont); color: var(--violett); text-decoration: none; }
@@ -254,7 +258,7 @@ a.karte:hover { border-color: var(--tinte-2); }
 .fuss__recht { display: flex; flex-wrap: wrap; gap: calc(6 * var(--px)) calc(20 * var(--px)); }
 .sprache { display: inline-flex; border: 1px solid var(--gruenblau-mittel); border-radius: var(--r-knopf); overflow: hidden; background: var(--weiss); }
 .sprache a { padding: calc(6 * var(--px)) calc(12 * var(--px)); font: 500 calc(13 * var(--px))/1.4 var(--mono); }
-.sprache a[aria-current="true"] { background: var(--tinte); color: var(--weiss); }
+.sprache a[aria-current="true"] { background: var(--p-segment-an); color: var(--p-segment-auf-an); } /* gewählt = Petrol (02.12.2026) */
 
 @media (min-width: 900px) {
   .fuss__spalten { grid-template-columns: 1.3fr repeat(4, 1fr); gap: calc(32 * var(--px)); }
@@ -808,7 +812,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 /* ================= Einladung zum Schluss ================= */
 
-.knopf--gross { min-height: calc(54 * var(--px)); padding: 0 calc(26 * var(--px)); font-size: calc(17 * var(--px)); }
+.knopf--gross { min-height: calc(var(--p-knopf-hoehe) * var(--p-px)); } /* 54 → 40: es gibt nur 24/32/40 (02.12.2026) */
 .einladung { display: grid; gap: calc(32 * var(--px)); align-items: center; padding: calc(32 * var(--px)) calc(24 * var(--px)); border-radius: var(--r-karte); background: var(--flieder-hellst); }
 .einladung__text { display: grid; gap: calc(16 * var(--px)); justify-items: start; }
 .einladung__text .titel { font-size: calc(30 * var(--px-t)); }
@@ -902,11 +906,11 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .seitenwahl { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: calc(12 * var(--px)); margin-top: calc(48 * var(--px)); }
 .seitenwahl > :last-child { justify-self: end; }
 .seitenwahl ol { display: flex; gap: calc(4 * var(--px)); }
-.seitenwahl ol a { display: inline-grid; place-items: center; min-width: calc(40 * var(--px)); height: calc(40 * var(--px)); border-radius: var(--r-knopf); color: var(--tinte); text-decoration: none; font-variant-numeric: tabular-nums; }
+.seitenwahl ol a { display: inline-grid; place-items: center; min-width: calc(var(--p-knopf-hoehe-klein) * var(--p-px)); height: calc(var(--p-knopf-hoehe-klein) * var(--p-px)); border-radius: var(--r-knopf); color: var(--tinte); text-decoration: none; font-variant-numeric: tabular-nums; }
 @media (hover: hover) and (pointer: fine) {
 .seitenwahl ol a:hover { background: var(--gruenblau-hellst); }
 }
-.seitenwahl ol a[aria-current="page"] { background: var(--tinte); color: var(--weiss); }
+.seitenwahl ol a[aria-current="page"] { background: var(--p-segment-an); color: var(--p-segment-auf-an); } /* 32 hoch wie Zurück/Weiter, gewählt Petrol (02.12.2026) */
 
 /* Artikelseite */
 .artikelkopf { padding-bottom: calc(32 * var(--px)); border-bottom: 1px solid var(--linie); }
@@ -950,13 +954,13 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .prosa p, .prosa li { text-wrap: pretty; }
 .prosa ul, .prosa ol { padding-left: calc(22 * var(--px)); }
 .prosa pre { max-width: 100%; overflow-x: auto; padding: calc(16 * var(--px)) calc(18 * var(--px)); border: 1px solid var(--linie); border-radius: var(--p-radius-flaeche); background: var(--frost-25); font-size: calc(14 * var(--px)); line-height: var(--p-zeile-text); }
-.prosa pre code { font-family: ui-monospace, "SF Mono", Menlo, monospace; white-space: pre; }
+.prosa pre code { font-family: var(--schrift); font-variant-numeric: tabular-nums; white-space: pre; } /* keine Monospace (02.12.2026) */
 .prosa ul { list-style: disc; }
 .prosa ol { list-style: decimal; }
 .prosa li + li { margin-top: calc(6 * var(--px)); }
 .prosa li::marker { color: var(--tinte-2); }
 .prosa strong { font-weight: var(--p-gewicht-betont); }
-.prosa code { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 0.88em; padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: var(--gruenblau-hellst); }
+.prosa code { font-family: var(--schrift); font-variant-numeric: tabular-nums; font-size: 0.88em; padding: 0 calc(4 * var(--px)); border-radius: calc(3 * var(--px)); background: var(--gruenblau-hellst); }
 .prosa blockquote { padding-left: calc(18 * var(--px)); border-left: calc(3 * var(--px)) solid var(--flieder); color: var(--tinte-2); }
 .prosa hr { border: 0; border-top: 1px solid var(--linie); margin-block: calc(40 * var(--px)); }
 .prosa a.begriff { text-decoration-style: dotted; }
@@ -1026,9 +1030,9 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .szene__marke { flex: none; width: calc(48 * var(--px)); display: grid; place-items: center; background: var(--akzent); color: var(--tinte); }
 .szene__feld input { flex: 1 1 0; min-width: 0; min-height: calc(52 * var(--px)); padding: 0 calc(14 * var(--px)); border: 0; outline: 0; background: none; color: var(--tinte); font: inherit; }
 .szene__feld input::placeholder { color: var(--tinte-2); opacity: 1; }
-.knopf--tinte { background: var(--tinte); color: var(--weiss); font-weight: var(--p-gewicht-betont); }
+.knopf--tinte { background: var(--p-knopf-haupt-grund); color: var(--p-knopf-haupt-text); font-weight: var(--p-gewicht-betont); }
 @media (hover: hover) and (pointer: fine) {
-.knopf--tinte:hover { background: var(--graphite-75); }
+.knopf--tinte:hover { background: var(--p-knopf-haupt-hover); }
 }
 @media (max-width: 479px) { .szene__form .knopf { width: 100%; } }
 
@@ -1204,7 +1208,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .fuss__spalten { padding-top: calc(32 * var(--px)); border-top: 1px solid var(--graphite-75); }
 .fuss__unten { margin-top: 0; border-top-color: var(--graphite-75); }
 .fuss .sprache { border-color: var(--graphite-75); background: none; }
-.fuss .sprache a[aria-current="true"] { background: var(--weiss); color: var(--tinte); }
+.fuss .sprache a[aria-current="true"] { background: var(--p-segment-an); color: var(--p-segment-auf-an); }
 .fuss :focus-visible { outline-color: var(--weiss); }
 .fuss__wort { margin: calc(40 * var(--px)) 0 -0.04em; font-size: 23vw; line-height: 0.74; font-weight: var(--p-gewicht-betont); letter-spacing: -0.045em; white-space: nowrap; color: var(--gruenblau); user-select: none; }
 @media (min-width: 1264px) { .fuss__wort { font-size: min(23vw, calc(0.232 * (var(--breite) + 64px))); } }
@@ -1227,11 +1231,11 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 
 :root { --start-grund: var(--frost-25); --start-linie: var(--graphite-25); }
 main { background: var(--start-grund); }
-.knopf--haupt { background: var(--tinte); }
+.knopf--haupt { background: var(--p-knopf-haupt-grund); }
 @media (hover: hover) and (pointer: fine) {
-.knopf--haupt:hover { background: var(--graphite-75); }
+.knopf--haupt:hover { background: var(--p-knopf-haupt-hover); }
 }
-.karte { border-color: var(--start-linie); border-radius: calc(12 * var(--px)); }
+.karte { border-color: var(--start-linie); border-radius: var(--r-karte); }
 main .abschnitt--ruhig { background: none; }
 main .abschnitt--linie { border-top-color: var(--start-linie); }
 .abschnitt--folge { padding-top: 0; }
@@ -1322,7 +1326,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 @media (hover: hover) and (pointer: fine) {
 .seitenwahl ol a:hover { background: var(--weiss); }
 }
-.kasten { background: var(--weiss); border: 1px solid var(--start-linie); border-radius: calc(12 * var(--px)); }
+.kasten { background: var(--weiss); border: 1px solid var(--start-linie); border-radius: var(--r-karte); }
 .tabelle th { background: var(--graphite-10); }
 .prosa code { background: var(--graphite-10); }
 .prosa pre { background: var(--weiss); border-color: var(--start-linie); }
@@ -1335,7 +1339,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .glossarliste { padding-top: 0; }
 .blogkopf, .artikelkopf { padding-top: calc(32 * var(--px)); }
 /* Aufruf am Artikelende: dunkles Band wie der Abschluss der übrigen Seiten, ohne Zeichnung */
-.aufruf { display: grid; gap: calc(24 * var(--px)) calc(64 * var(--px)); align-items: end; padding: calc(32 * var(--px)) calc(24 * var(--px)); border-radius: calc(12 * var(--px)); background: var(--tinte); color: var(--weiss); }
+.aufruf { display: grid; gap: calc(24 * var(--px)) calc(64 * var(--px)); align-items: end; padding: calc(32 * var(--px)) calc(24 * var(--px)); border-radius: var(--r-karte); background: var(--tinte); color: var(--weiss); }
 .aufruf__titel { max-width: 16em; font-size: calc(30 * var(--px-t)); line-height: var(--p-zeile-titel); font-weight: var(--p-gewicht-betont); letter-spacing: -0.025em; text-wrap: balance; }
 .aufruf__text { display: grid; gap: calc(16 * var(--px)); justify-items: start; color: var(--frost-100); }
 .aufruf__notiz { font-size: calc(15 * var(--px)); color: var(--fog-100); }
@@ -1347,7 +1351,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 /* ================= Designsystem D „Punkt, Kante, Fläche“ (17.11.2026) =================
    Baut auf dem Zeichen D (P als Flurstück mit Grenzpunkten) auf. Vier Farben: Weiß, Salbei, Dunkelgrün, Violett.
    Gelborange entfällt auf der Website; --akzent zeigt deshalb auf Violett. Punkte stehen nur an echten Ecken und Enden. */
-:root { --akzent: var(--violett); --r-knopf: calc(3 * var(--px)); --r-karte: calc(4 * var(--px)); --violett-text: var(--graphite-75); }
+:root { --akzent: var(--violett); --violett-text: var(--graphite-75); } /* Radien 3/4 px entfallen, es gelten 8/16 (02.12.2026) */
 
 .logo img { width: calc(111 * var(--px)); height: calc(24 * var(--px)); }
 .knopf--akzent { background: var(--fog-100); color: var(--graphite-100); }
@@ -1415,7 +1419,7 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .fuss__wort { color: var(--flieder); }
 
 /* ---------- Designsystem D auf den Unterseiten (17.11.2026) ---------- */
-/* Kleine Radien überall: Karten 4 px, Knöpfe und Marken 3 px. Keine Pillen. */
+/* Radien aus dem System: Karten 16 px, Knöpfe und Marken 8 px. Keine Pillen. */
 .karte, .aufnahme, .datenkarte { border-radius: var(--r-karte); }
 .marke, .themen__punkt { border-radius: var(--r-knopf); }
 
@@ -1436,9 +1440,9 @@ main .abschnitt--linie { border-top-color: var(--start-linie); }
 .eckpunkt:nth-of-type(2) { right: calc(-7 * var(--px)); top: calc(-7 * var(--px)); }
 .eckpunkt:nth-of-type(3) { left: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
 .eckpunkt:nth-of-type(4) { right: calc(-7 * var(--px)); bottom: calc(-7 * var(--px)); }
-.tarif--betont .knopf--haupt { background: var(--tinte); }
+.tarif--betont .knopf--haupt { background: var(--p-knopf-haupt-grund); }
 @media (hover: hover) and (pointer: fine) {
-.tarif--betont .knopf--haupt:hover { background: var(--graphite-75); }
+.tarif--betont .knopf--haupt:hover { background: var(--p-knopf-haupt-hover); }
 }
 .vergleich thead .spalte-betont { box-shadow: inset 0 calc(2 * var(--px)) 0 var(--violett); }
 

@@ -1,11 +1,11 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import AuthLayout from './AuthLayout.svelte';
+  import AuthLayout, { SSO_ZIEL } from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
   import PageLoader from '../../components/ui/PageLoader.svelte';
   import { refreshAccessToken } from '../../lib/api/http';
   import { validateSession } from '../../lib/stores/session';
-  import { navigate, query } from '../../lib/router';
+  import { navigate, query, safeRedirect } from '../../lib/router';
   import { storage } from '../../lib/stores/ui';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -24,7 +24,17 @@
       return;
     }
     const token = await refreshAccessToken();
-    if (token && (await validateSession())) navigate('/', { replace: true });
+    if (token && (await validateSession())) {
+      // Ziel von vor der Anmeldung (Welcome.svelte, z. B. /project/new?adresse=…), sonst Projekte (02.12.2026)
+      let ziel: string | null = null;
+      try {
+        ziel = sessionStorage.getItem(SSO_ZIEL);
+        sessionStorage.removeItem(SSO_ZIEL);
+      } catch {
+        /* ignore */
+      }
+      navigate(safeRedirect(ziel), { replace: true });
+    }
     else failed = t('We could not sign you in.');
   });
 </script>

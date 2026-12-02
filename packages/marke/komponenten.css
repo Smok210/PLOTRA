@@ -81,10 +81,12 @@
 .ui-regler { position: relative; height: calc(var(--p-regler-spur-hoehe) * var(--p-px)); margin: calc(var(--p-px) * 8) 0; border-radius: var(--p-radius-bedien); background: var(--p-regler-spur); }
 .ui-regler > i { position: absolute; top: 0; bottom: 0; border-radius: var(--p-radius-bedien); background: var(--p-regler-fuellung); }
 .ui-regler > em { position: absolute; top: 50%; width: calc(var(--p-regler-griff) * var(--p-px)); height: calc(var(--p-regler-griff) * var(--p-px)); border-radius: var(--p-radius-kreis); background: var(--p-regler-griff-grund); box-shadow: 0 0 0 calc(var(--p-regler-griff-rand) * var(--p-px)) var(--p-regler-griff-kante) inset; transform: translate(-50%, -50%); }
-.ui-regler--wandert > i { animation: ui-regler 6s var(--p-kurve-bewegung) infinite; }
-.ui-regler--wandert > em { animation: ui-regler-griff 6s var(--p-kurve-bewegung) infinite; }
-@keyframes ui-regler { 0%, 100% { width: 10%; } 50% { width: 90%; } }
-@keyframes ui-regler-griff { 0%, 100% { left: 10%; } 50% { left: 90%; } }
+/* wandert (02.12.2026): einmal von 10 % auf 90 % in 4 s und stehen bleiben, nur transform (Füllung scaleX, Griff translateX in cqw der Spur) */
+.ui-regler--wandert { container-type: inline-size; }
+.ui-regler--wandert > i { left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(.1); animation: ui-regler 4s var(--p-kurve-bewegung) 1 forwards; }
+.ui-regler--wandert > em { left: 0; transform: translate(calc(10cqw - 50%), -50%); animation: ui-regler-griff 4s var(--p-kurve-bewegung) 1 forwards; }
+@keyframes ui-regler { from { transform: scaleX(.1); } to { transform: scaleX(.9); } }
+@keyframes ui-regler-griff { from { transform: translate(calc(10cqw - 50%), -50%); } to { transform: translate(calc(90cqw - 50%), -50%); } }
 
 /* Zeile und Liste: Name grau links, Wert rechts; Liste mit Trennlinien */
 .ui-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--p-px) * 12); }
@@ -116,7 +118,8 @@
 .ui-ziel-kopf b { font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 .ui-ziel-kopf em { font-style: normal; color: var(--p-farbe-text-2); }
 .ui-ziel-balken { position: relative; height: calc(var(--p-balken-hoehe) * var(--p-px)); background: var(--p-balken-spur); }
-.ui-ziel-balken i { position: absolute; inset: 0 auto 0 0; background: var(--p-balken-fuellung); transition: width 1s var(--p-kurve-aus) .3s; }
+/* Füllung per scaleX(--a, Anteil 0–1) statt width (02.12.2026); Einstieg 600 ms nach 150 ms */
+.ui-ziel-balken i { position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--p-balken-fuellung); transform: scaleX(var(--a, 1)); transform-origin: 0 50%; transition: transform 600ms var(--p-kurve-aus) 150ms; }
 .ui-ziel-balken u { position: absolute; top: calc(var(--p-px) * -4); bottom: calc(var(--p-px) * -4); width: 1px; background: var(--p-balken-marke); }
 
 /* Reiter: unterstrichene Registerkarten */
@@ -139,6 +142,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .ui-regler--wandert > i, .ui-regler--wandert > em { animation: none; }
+  .ui-regler--wandert > i { transform: scaleX(.9); }
+  .ui-regler--wandert > em { transform: translate(calc(90cqw - 50%), -50%); }
+  .ui-ziel-balken i { transition: none; }
   .ui-folge > * { opacity: 1; transform: none; transition: none; }
   .ui-knopf, .ui-kipp, .ui-kipp::after, .ui-segment > * { transition: none; }
 }

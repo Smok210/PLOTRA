@@ -1,7 +1,8 @@
 <script lang="ts">
   import Modal from '../../components/ui/Modal.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  let { open = $bindable() }: { open: boolean } = $props();
+  // per Taste `?` geöffnet: ohne Einblendung (02.12.2026)
+  let { open = $bindable(), instant = false }: { open: boolean; instant?: boolean } = $props();
   const MOD = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const GROUPS = $derived<[string, [string, string][]][]>([
     [t('Workflow'), [['1–5', t('Choose a step; again: show or hide the panel')], ['6', t('AI assistant')], ['F', t('Hide hints, key figures and legends over the scene')]]],
@@ -21,7 +22,7 @@
   const parts = (k: string) => k.split(/(\s\+\s|\s\/\s|\s·\s|\s)/).filter((p) => p !== '');
 </script>
 
-<Modal bind:open title={t('Keyboard shortcuts')} width="34rem">
+<Modal bind:open {instant} title={t('Keyboard shortcuts')} width="34rem">
   <div class="keyboard-shortcuts-modal">
     {#each GROUPS as [title, rows] (title)}
       <h6>{title}</h6>

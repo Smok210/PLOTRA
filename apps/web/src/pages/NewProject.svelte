@@ -15,11 +15,11 @@
   import { metersPerPixel, parseCoordinates, squareBounds } from '../lib/util/geo';
   import { projectApi, miscApi, chatApi } from '../lib/api/endpoints';
   import { ApiError, Status } from '../lib/api/http';
-  import { navigate } from '../lib/router';
+  import { navigate, query } from '../lib/router';
   import { notify, openUpgrade } from '../lib/stores/ui';
   import { qk } from '../lib/query';
   import { ParcelMapLayer } from '../lib/workspace/parcelMap.svelte';
-  import { intlLocale, t, tServer } from '../lib/i18n/index.svelte';
+  import { intlLocale, t, tServer, isLocale, locale, setLocale } from '../lib/i18n/index.svelte';
 
   // 22.11.2026 größer (vorher 356–800 m): mehr Umgebung im 3D-Modell
   const CONTEXT_MIN_M = 500;
@@ -197,6 +197,15 @@
   const boxPx = $derived(Math.min(sizeM / mpp, Math.min(viewport.w, viewport.h) * 0.92));
 
   onMount(() => {
+    // Einstieg von der Website (02.12.2026): ?adresse=… aus dem Hero-Formular vorbelegen und die Vorschläge holen
+    // (Geocoder und Flurstückssuche wie beim Tippen, kostet keine Credits); ?lang=en stellt die Sprache für diese Sitzung um
+    const lang = $query.get('lang');
+    if (isLocale(lang) && lang !== locale.current) void setLocale(lang, false);
+    const vorgabe = $query.get('adresse')?.trim().slice(0, 200);
+    if (vorgabe && phase === 'address') {
+      q = vorgabe;
+      onSearchInput(q);
+    }
     // Einstieg: gleich lostippen können
     if (phase === 'address') requestAnimationFrame(() => addressEl?.focus({ preventScroll: true }));
     if (!MAPBOX_TOKEN || !container) {
@@ -482,6 +491,8 @@
         <div class="describe-inner">
           <h1 id="address-title">{t('Where do you want to build?')}</h1>
           <p class="lead">{t('Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.')}</p>
+          <!-- Handy-Hinweis (02.12.2026): nur unter 768 px -->
+          <p class="handy-hinweis">{t('PLOTRA is built for the computer. On your phone you can sign up and view projects; to plan, open PLOTRA on a computer.')}</p>
           <form
             class="address"
             role="search"
@@ -908,6 +919,24 @@
     font-size: var(--fs-sm);
     line-height: var(--p-zeile-text);
     text-wrap: pretty;
+  }
+  /* Handy-Hinweis (02.12.2026): ruhige Textzeile, nur unter 768 px */
+  .handy-hinweis {
+    display: none;
+    max-width: 36rem;
+    margin: 0;
+    padding: 10px 12px;
+    border-radius: var(--p-radius-bedien);
+    background: var(--p-farbe-vertieft);
+    color: var(--tinte-2);
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
+    text-align: center;
+  }
+  @media (max-width: 767px) {
+    .handy-hinweis {
+      display: block;
+    }
   }
   .skip {
     display: inline-flex;

@@ -38,7 +38,7 @@
   <span class="amount">{parts[0]}<span class="n">{$creditInfo.remaining}</span>{parts.slice(1).join('')}</span>
   {#if bar}
     <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={Math.max($creditInfo.max, $creditInfo.remaining)} aria-valuenow={$creditInfo.remaining}>
-      <span class="fill" style:width="{$creditInfo.ratio * 100}%"></span>
+      <span class="fill" style:--anteil={$creditInfo.ratio}></span>
     </span>
   {/if}
 </a>
@@ -120,11 +120,14 @@
     border-radius: var(--r-balken);
     overflow: hidden;
   }
+  /* 02.12.2026: Anteil per transform statt width, 240 ms mit der Kurve „aus“ */
   .fill {
     display: block;
     height: 100%;
     background: var(--v-500);
-    transition: width var(--p-dauer-bedien) var(--p-kurve-aus);
+    transform: scaleX(var(--anteil, 0));
+    transform-origin: 0 50%;
+    transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   /* knapp: Warnung in Sunrise (Nutzer 01.12.: Warnungen bleiben orange) */
   .low .fill {

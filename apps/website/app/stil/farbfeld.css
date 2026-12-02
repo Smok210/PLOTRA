@@ -11,7 +11,7 @@
   --ff-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
   --ff-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
   --ff-rand: clamp(20px, 2.8vw, 40px);
-  --ff-aus: cubic-bezier(.23, 1, .32, 1);
+  --ff-aus: var(--p-kurve-aus); /* eine Kurve „aus“ (02.12.2026) */
   --ff-korn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
 }
 html { accent-color: var(--site-select); }
@@ -157,7 +157,7 @@ html { accent-color: var(--site-select); }
 .ff-fuer .ff-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 8px 24px; font-family: var(--ff-display); font-size: clamp(28px, 3.4vw, 48px); letter-spacing: -.03em; line-height: var(--p-zeile-eng); }
 .ff-fuer p { color: var(--sage-600); }
 .ff-fuer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; }
-.ff-fuer a { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size var(--p-dauer-flaeche) var(--p-kurve-aus); }
+.ff-fuer a { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size var(--p-dauer-wechsel) var(--p-kurve-aus); } /* 240 statt 400 ms (02.12.2026) */
 .ff-fuer a:focus-visible { background-size: 100% 1px; }
 @media (hover: hover) and (pointer: fine) {
 .ff-fuer a:hover { background-size: 100% 1px; }
@@ -194,7 +194,10 @@ html { accent-color: var(--site-select); }
 .ffu-wortmarke { position: relative; z-index: 0; display: block; margin: 8px 0 0; padding: 0 var(--ff-rand); font-family: var(--ff-display); font-weight: var(--p-gewicht-betont); font-size: 25.5vw; line-height: .74; letter-spacing: -.05em; color: #DCE3E0; text-align: center; white-space: nowrap; height: .76em; overflow: hidden; user-select: none; }
 
 /* Kornlicht: dieselbe Körnung wie das Feld, um den Cursor verstärkt (Maske folgt dem Cursor) */
-.ff-kornlicht { position: absolute; inset: 0; z-index: 1; pointer-events: none; background-image: var(--ff-korn); background-size: 180px; mix-blend-mode: overlay; filter: contrast(1.6) brightness(1.25); }
+/* 02.12.2026: kein filter mehr auf der bewegten Ebene (wurde bei jedem Maskenschritt neu gerechnet); Kontrast 1,6 und Helligkeit 1,25
+   stecken jetzt fest im Kornbild (feComponentTransfer: Steigung 2, Achse −0,375) */
+.ff-kornlicht { position: absolute; inset: 0; z-index: 1; pointer-events: none; background-size: 180px; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='2' intercept='-.375'/><feFuncG type='linear' slope='2' intercept='-.375'/><feFuncB type='linear' slope='2' intercept='-.375'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
 
 /* ---------- Schmal ---------- */
 @media (max-width: 1100px) {
@@ -228,13 +231,14 @@ html .s-sk, html .s-le, html .seitenkopf[data-ton="dunkel"] { --auf-dunkel: #fff
 html .s-sk-titel span { color: var(--sage-200); }
 html .s-sk-titel, html .seitenkopf[data-ton="dunkel"] .hauptzeile { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); letter-spacing: -.035em; }
 
+/* Reduzierte Bewegung (02.12.2026): Deckkraft- und Farbübergänge bleiben (160 ms), Wege und Skalierung entfallen;
+   Einblendungen kurz und ohne Weg. Vorher wurde jeder Übergang auf 0 s gesetzt. */
 @media (prefers-reduced-motion: reduce) {
-  .ff *, .ffu *, .kf * { transition-duration: 0s !important; }
+  :is(.ff, .ffu, .kf) *, .kf-flaeche, .kf-flaeche *, .kf-panel, .kf-panel * {
+    transition-property: opacity, color, background-color, border-color, fill, stroke, box-shadow !important;
+    transition-duration: var(--p-dauer-bedien) !important; transition-delay: 0s !important; }
+  :is(.kf-reiter, .kf-anmelden, .kf-schliessen, .kf-menue, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-einstieg .ki-anfragen button):active { transform: none !important; }
 }
-
-/* Kopf: Fortschrittslinie beim Scrollen */
-.kf-fortschritt { position: absolute; left: 0; right: 0; bottom: -1px; height: 1px; background: currentColor; opacity: .55; transform-origin: 0 50%; pointer-events: none; }
-.kf--offen .kf-fortschritt { opacity: 0; }
 
 /* Unterseiten: Kopfband öffnet sich einmal (Titel steigt aus seiner Zeile, Satz und Bühne folgen) */
 @media (prefers-reduced-motion: no-preference) {
@@ -751,7 +755,6 @@ html .kf-start { margin-right: 0; }
 .kf--klein .kf-wort { max-width: 0; opacity: 0; }
 .kf--klein .kf-marke { gap: 0; padding-right: var(--ff-a-4); }
 .kf-marke { transition: gap var(--p-dauer-wechsel) var(--p-kurve-aus), padding var(--p-dauer-wechsel) var(--p-kurve-aus); }
-.kf-fortschritt { display: none; }
 .kf-panel { top: calc(100% + 8px); }
 [data-theme="dark"] .kf--klein .kf-innen { background: rgba(26, 32, 34, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 8px 24px -12px rgba(0, 0, 0, .6); color: var(--night-ink-100); }
 [data-theme="dark"] .kf--klein .kf-start { background: #E8EDEB; color: var(--ink-brand) !important; }
@@ -926,8 +929,6 @@ html body .nh-szene .nh-suche { box-shadow: 0 0 0 1.5px var(--app-petrol), 0 0 0
 .ff-fkt-haus { fill: #C9A27A; stroke: #8E6C4B; stroke-width: 1; }
 .ff-fkt-schatten { fill: #7F8C89; opacity: .28; }
 .ff-sonne-schatten { transform-box: fill-box; transform-origin: 50% 0; transform: skewX(0deg) scaleY(.6); }
-.ff-fkt.ist-an .ff-sonne-schatten { animation: ff-schatten 6s var(--p-kurve-bewegung) infinite; }
-@keyframes ff-schatten { 0% { transform: skewX(60deg) scaleY(1.4); } 50% { transform: skewX(0deg) scaleY(.6); } 100% { transform: skewX(-60deg) scaleY(1.4); } }
 
 /* Fassade */
 .ff-fas-wand { fill: #D9DDDB; stroke: #6F7674; stroke-width: 1; }
@@ -1082,7 +1083,7 @@ html .ff .ff-nutzen-spalten h3:not(#_) { margin: 0; }
  * Muster amplemarket.com wie bisher: das Feld wandert mit dem Reiter (Positioner: top/left), passt Breite und Höhe an
  * (Popup: --popup-width/--popup-height), der Inhalt gleitet in Richtung des Wechsels (data-activation-direction). */
 .kf-leiste-liste { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--ff-a-1); }
-.kf-reiter { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ff-a-2); height: 36px; padding: 0 var(--ff-a-3); border-radius: var(--ff-r); font-size: var(--p-schrift-15); cursor: pointer; transition: background-color var(--p-dauer-bedien); }
+.kf-reiter { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ff-a-2); height: 40px; padding: 0 var(--ff-a-3); border-radius: var(--ff-r); font-size: var(--p-schrift-15); cursor: pointer; transition: background-color var(--p-dauer-bedien); } /* Höhe 40 statt 36 (02.12.2026) */
 .kf-reiter[data-popup-open] { background: rgba(19, 25, 25, .06); }
 @media (hover: hover) and (pointer: fine) {
 .kf-reiter:hover { background: rgba(19, 25, 25, .06); }
@@ -1095,18 +1096,20 @@ html .ff .ff-nutzen-spalten h3:not(#_) { margin: 0; }
 .kf-reiter-pfeil { display: inline-flex; transition: transform var(--p-dauer-bedien) var(--p-kurve-aus); }
 .kf-reiter-pfeil svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .kf-reiter-pfeil[data-popup-open] { transform: rotate(180deg); }
-.kf-positioner { z-index: 60; --kf-dauer: .35s; --kf-kurve: cubic-bezier(.22, 1, .36, 1); transition: top var(--kf-dauer) var(--kf-kurve), left var(--kf-dauer) var(--kf-kurve); }
+.kf-positioner { z-index: 60; --kf-dauer: var(--p-dauer-wechsel); --kf-kurve: var(--p-kurve-aus); transition: top var(--kf-dauer) var(--kf-kurve), left var(--kf-dauer) var(--kf-kurve); } /* 240 ms, Kurve „aus“ (02.12.2026, vorher .35 s) */
 .kf-positioner[data-instant] { transition: none; }
 html .kf-panel { position: relative; top: auto; box-sizing: border-box; width: var(--popup-width); height: var(--popup-height); padding: 0; border-radius: var(--ff-r-flaeche); transform-origin: var(--transform-origin);
   transition: opacity var(--kf-dauer) var(--kf-kurve), transform var(--kf-dauer) var(--kf-kurve), width var(--kf-dauer) var(--kf-kurve), height var(--kf-dauer) var(--kf-kurve); }
 html .kf-panel:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translateY(-6px) scale(.98); }
 html .kf-panel[data-ending-style] { transition-duration: var(--p-dauer-druck); }
+/* Breite/Höhe wandern nur beim Reiterwechsel; beim ersten Öffnen (und Schließen) nur Deckkraft und Weg (02.12.2026) */
+html .kf-panel:is([data-starting-style], [data-ending-style]), html .kf-positioner[data-instant] .kf-panel { transition-property: opacity, transform; }
 .kf-viewport { position: relative; overflow: hidden; width: 100%; height: 100%; }
-.kf-inhalt { box-sizing: border-box; width: max-content; padding: var(--ff-a-2); transition: opacity calc(var(--kf-dauer) * .5) ease, transform var(--kf-dauer) var(--kf-kurve); }
+.kf-inhalt { box-sizing: border-box; width: max-content; padding: var(--ff-a-2); transition: opacity calc(var(--kf-dauer) * .5) var(--kf-kurve), transform calc(var(--kf-dauer) * .5) var(--kf-kurve); } /* Inhalt halbe Dauer (02.12.2026) */
 .kf-inhalt:is([data-starting-style], [data-ending-style]) { opacity: 0; }
 .kf-inhalt[data-starting-style][data-activation-direction="right"], .kf-inhalt[data-ending-style][data-activation-direction="left"] { transform: translateX(28px); }
 .kf-inhalt[data-starting-style][data-activation-direction="left"], .kf-inhalt[data-ending-style][data-activation-direction="right"] { transform: translateX(-28px); }
-@media (prefers-reduced-motion: reduce) { .kf-positioner, html .kf-panel, .kf-inhalt, .kf-reiter-pfeil { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .kf-positioner { transition: none; } html .kf-panel, .kf-inhalt { transition-property: opacity; } html .kf-panel:is([data-starting-style], [data-ending-style]), .kf-inhalt:is([data-starting-style], [data-ending-style]) { transform: none; } .kf-reiter-pfeil { transition: none; } }
 @media (max-width: 999px) { html .kf-leiste { display: none; } }
 
 /* ===== Runde 31 (2.12.): Handy-Menü auf base-ui (Dialog) =====
@@ -1176,7 +1179,7 @@ html .kf-unten { justify-content: space-between; align-items: center; gap: var(-
 @keyframes ff-blende { from { opacity: 0; } }
 .ff-ein { animation: ff-ein .5s var(--p-kurve-aus) var(--v, 0s) both; }
 .ff-ein--blende { animation-name: ff-blende; animation-duration: .8s; }
-@media (prefers-reduced-motion: reduce) { .ff-ein { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .ff-ein { animation: ff-blende var(--p-dauer-bedien) var(--p-kurve-aus) both; } } /* kurz, ohne Weg (02.12.2026) */
 /* Tippziele: „Menü“ war 86 × 18 px, Fußlinks 20 px hoch; jetzt 44 px bzw. 28 px (WCAG 2.5.8: mindestens 24), Abstände unverändert */
 html .kf-menue { min-height: 44px; align-self: center; }
 .ffu-spalten a { display: inline-block; padding-block: 4px; margin-block: -4px; }
@@ -1192,3 +1195,25 @@ html .ff-adresse input::placeholder { color: var(--p-farbe-text-2); opacity: 1; 
 }
 /* Kopf rechts (02.12.): „Anmelden“ hell, „Registrieren“ Graphit (.kf-start) bündig an der Inhaltskante */
 html .kf-innen .kf-start { margin-right: 0; }
+
+/* ===== Runde 35 (02.12.2026): Bewegung, Paket E ===== */
+/* Hero-Adressfeld: Eingabe 40 px hoch mit 8 px Radius (vorher 44 px, 0) */
+html .ff-adresse input { height: 40px; border-radius: var(--p-radius-bedien); }
+/* Handy-Hinweis unter dem Feld: nur unter 768 px, ruhige Zeile */
+.ff-handy-hinweis { display: none; }
+@media (max-width: 767px) { html .ff-hero-text .ff-handy-hinweis { display: block; margin-top: var(--ff-a-3); max-width: 36ch; font-size: var(--p-schrift-13); line-height: var(--p-zeile-klein); color: var(--p-farbe-text-2); } }
+/* Auswerten-Szene: die Zielbalken folgen dem Fortschritt Bild für Bild, ohne eigenen Übergang */
+.ff-ausw--direkt .ui-ziel-balken i { transition: none; }
+
+/* Seitenübergänge zwischen Dokumenten (View Transitions): alte Seite 120 ms aus, neue 240 ms mit 8 px Weg; der Kopf bleibt stehen.
+   Beim Laden über einen Übergang (html.vt, pagereveal im Kopf-Skript) entfällt die Einstiegs-Animation der Unterseiten-Bänder. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .kf { view-transition-name: kopf; }
+  ::view-transition-old(root) { animation: ff-vt-aus var(--p-dauer-druck) var(--p-kurve-aus) both; }
+  ::view-transition-new(root) { animation: ff-vt-ein var(--p-dauer-wechsel) var(--p-kurve-aus) both; }
+  ::view-transition-group(kopf) { animation-duration: 0s; }
+  html.vt :is(.s-sk-titel, .s-sk-satz, .s-sk-buehne), html.vt .seitenkopf[data-ton="dunkel"] :is(.hauptzeile, .vorspann) { animation: none; }
+}
+@keyframes ff-vt-aus { to { opacity: 0; } }
+@keyframes ff-vt-ein { from { opacity: 0; transform: translateY(8px); } }

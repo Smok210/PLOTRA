@@ -29,6 +29,7 @@
   import { tooltip } from '../lib/actions/tooltip';
   import type { Project } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
+  import { SvelteSet } from 'svelte/reactivity';
 
   type Filter = 'all' | 'mine' | 'shared';
   type Sort = 'opened' | 'createdDate' | 'az' | 'numberOfEvaluations';
@@ -180,6 +181,11 @@
   // Vorschau in einer Bildsprache (Nutzer 30.11.): Isometrie der geplanten Gebäude (vom Arbeitsbereich abgelegt), sonst der
   // Lageplan des Grundstücks auf Raster – kein Luftbild, keine Straßenkarte
   const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
+  // Vorschaubild lädt nicht (02.12.2026): Rückfall auf die Grundstücksskizze wie bei Karten ohne Isometrie
+  const brokenIso = new SvelteSet<string>();
+  const isoOk = (p: Project) => !!p.isoImage && !brokenIso.has(p._id);
+  // „gesperrt“ (Eignung mit Ausschlussgrund) ist eine Aussage, kein Leerwert: Graphit mit Orange-Punkt statt Fog (02.12.2026)
+  const isBlocked = (c: { text: string; muted?: boolean }) => !!c.muted && c.text === t('blocked');
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
   const canRename = (p: Project) => isMine(p) || p.userPermissions?.includes('UPDATE:PROJECT');
 </script>
@@ -313,7 +319,7 @@
               <article class="card project">
                 <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: displayName(p) })}>
                   <div class="thumb">
-                    {#if p.isoImage}<img src={p.isoImage} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} />{/if}
+                    {#if isoOk(p)}<img src={p.isoImage} alt={t('{name} preview', { name: displayName(p) })} loading="lazy" onerror={() => brokenIso.add(p._id)} />{:else}<PlotPlan geometry={plotGeometry(p)} />{/if}
                     {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                   </div>
                   <div class="meta">
@@ -329,7 +335,7 @@
                           {@const c = col.cell(p.figures, colCtx)}
                           <div title={col.id === 'unitsMix' ? mixText(unitsByType(p)) || c.title : c.title}>
                             <dt>{col.id === 'unitsMix' ? t('Units') : col.label()}</dt>
-                            <dd class:muted={c.muted}>{c.text}{#if col.id === 'unitsMix' && mixParts(p.figures).length}<span class="mix" aria-hidden="true">{#each mixParts(p.figures) as m (m.rooms)}<i style="flex-grow:{m.n};background:{mixColor(m.rooms)}"></i>{/each}</span>{/if}</dd>
+                            <dd class:muted={c.muted && !isBlocked(c)} class:blocked={isBlocked(c)}>{#if isBlocked(c)}<span class="tone warn" aria-hidden="true"></span>{/if}{c.text}{#if col.id === 'unitsMix' && mixParts(p.figures).length}<span class="mix" aria-hidden="true">{#each mixParts(p.figures) as m (m.rooms)}<i style="flex-grow:{m.n};background:{mixColor(m.rooms)}"></i>{/each}</span>{/if}</dd>
                           </div>
                         {/each}
                       </dl>
@@ -379,15 +385,15 @@
                   {@const d = distinction(p)}
                   {@const sub = [d ?? p.city, isMine(p) ? null : [p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
                   <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
-                    <td class="t-thumb">{#if p.isoImage}<img src={p.isoImage} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} nord={false} />{/if}</td>
+                    <td class="t-thumb">{#if isoOk(p)}<img src={p.isoImage} alt={t('{name} preview', { name: displayName(p) })} loading="lazy" onerror={() => brokenIso.add(p._id)} />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} nord={false} />{/if}</td>
                     <td class="t-name">
                       <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{displayName(p)}</a>
                       {#if sub || (p.effectiveMode && p.effectiveMode !== myMode)}<span class="muted">{sub}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>{/if}
                     </td>
                     {#each columns as col (col.id)}
                       {@const c = col.cell(p.figures, colCtx)}
-                      <td class="fig" class:muted={c.muted} class:pending={col.pending} class:text-cell={!!c.tone} title={c.title}>
-                        <span class="fig-v">{#if c.tone}<span class="tone {c.tone}" aria-hidden="true"></span>{/if}{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
+                      <td class="fig" class:muted={c.muted && !isBlocked(c)} class:pending={col.pending} class:text-cell={!!c.tone} title={c.title}>
+                        <span class="fig-v">{#if c.tone || isBlocked(c)}<span class="tone {c.tone ?? 'warn'}" aria-hidden="true"></span>{/if}{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
                       </td>
                     {/each}
                     {#if anyShared}
@@ -493,7 +499,7 @@
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 34px;
+    height: var(--h-bedien); /* Seitenleisten-Zeilen 32 statt 34 (02.12.2026) */
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
     color: var(--ink-60);
@@ -503,7 +509,8 @@
   @media (hover: hover) and (pointer: fine) {
   .rail-link:hover { background: var(--paper); color: var(--ink); }
 }
-  .rail-link.is-active { background: var(--white); color: var(--ink); font-weight: var(--p-gewicht-betont); }
+  /* gewählt in der Navigation: Petrol-Tönung (DESIGN.md „Gewählt“, 02.12.2026) */
+  .rail-link.is-active { background: var(--wahl-zeile); color: var(--ink); font-weight: var(--p-gewicht-betont); }
   .rail-projects { margin-top: 32px; }
   .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: var(--p-schrift-12); color: var(--ink-60); }
   .rail-plus { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
@@ -563,6 +570,9 @@
   .filters { display: flex; min-width: 0; }
   .controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .search-wrap { width: 200px; }
+  /* Suche in der Leiste 32 wie Auswahl und Ansichtsschalter, Platzhalter lesbar (Graphit 75 statt 50, 02.12.2026) */
+  .controls .search-wrap :global(.search) { height: var(--h-bedien); color: var(--p-farbe-text-2); }
+  .search-wrap :global(input::placeholder) { color: var(--p-farbe-text-2); }
   .sort { display: flex; align-items: center; gap: 2px; }
   .mode-filter { display: flex; }
   /* Raster/Tabelle: Spur 32 wie SegmentedControl, gewählt Petrol gefüllt */
@@ -597,7 +607,8 @@
   .figures div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .figures dt { font-size: var(--p-schrift-11); color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .figures dd { margin: 0; font: var(--p-gewicht-normal) var(--p-schrift-13) var(--font-family-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
-  .figures dd.muted { color: var(--fog); }
+  .figures dd.muted { color: var(--p-farbe-text-2); } /* Leerwerte lesbar ≥ 4,5:1 statt Fog (02.12.2026) */
+  .figures dd.blocked { display: flex; align-items: center; gap: 6px; color: var(--p-farbe-text); }
   .card-footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-top: 1px solid var(--hairline); font-size: var(--p-schrift-11); color: var(--ink-60); min-height: 40px; }
   .card-footer .datum { margin-left: auto; }
   /* Umbenennen/Löschen erst beim Überfahren oder per Tastatur (30 Symbole auf der Seite waren zu laut); Touch: immer */
@@ -667,7 +678,7 @@
   .fig-v { display: flex; align-items: center; justify-content: inherit; gap: 6px; }
   td.fig:not(.text-cell) .fig-v { justify-content: flex-end; }
   .fig-sub { display: block; margin-top: 2px; font-family: var(--font-family-sans); font-size: var(--p-schrift-11); color: var(--ink-60); max-width: 12rem; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
-  .projectRow td.fig.muted .fig-v { color: var(--fog); }
+  .projectRow td.fig.muted .fig-v { color: var(--p-farbe-text-2); }
   .projectRow td.fig.pending .fig-v { color: var(--ink-60); font-style: italic; font-size: var(--p-schrift-12); }
   /* Prüfergebnis: Punkt vor dem Wert */
   .tone { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
