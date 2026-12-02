@@ -53,6 +53,11 @@ export interface BasementLevel {
   shafts: Ring[];
   /** Kerne anderer Gebäude in der gemeinsamen Tiefgarage */
   otherCores: Ring[];
+  /**
+   * Kernzeichnung der Nachbarhäuser aus deren generierten Grundrissen (Nutzer 02.12.2026: „Treppenräume immer noch ohne Stufen,
+   * Aufzug“) – in den Koordinaten dieses Gebäudes; Kerne ohne Zeichnung bleiben schraffiert
+   */
+  otherCoreDraw: CoreDraw[];
   garages: BasementGarage[];
   rooms: BasementRoom[];
   /**
@@ -147,7 +152,12 @@ const boundsOf = (rings: Ring[]) => {
  * Vereinfachter UG-Plan eines Gebäudes (gebäudelokale Koordinaten wie extractFloor); null ohne Untergeschoss.
  * @param detailed detaillierte Grundrisse der Abschnitte (Treppe, Aufzug, Schächte); leer = nur die Kerne der Engine
  */
-export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[], detailed: readonly { variant: FpVariant }[] = []): BasementPlan | null {
+export function basementPlan(
+  b: BuildingObject,
+  objects: readonly PlotraObject[],
+  detailed: readonly { variant: FpVariant }[] = [],
+  plansOf: (o: BuildingObject) => readonly { variant: FpVariant }[] = () => []
+): BasementPlan | null {
   if (b.detailing.type !== 'detailed') return null;
   const bb = basementOf(b, objects);
   if (!bb) return null;
@@ -181,15 +191,30 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
   const lifts = detailed.flatMap((d) => d.variant.cores.flatMap((c) => (c.lift ? [c.lift.map(toP)] : [])));
   const shafts = detailed.flatMap((d) => d.variant.shafts.map((s) => s.map(toP)));
   // Kernzeichnung des Grundrisses (wie DetailedPlanLayer: aus dem Bauteilmodell, sonst die Zeichnung des Dienstes); ohne Beschriftung
-  const coreDraw: CoreDraw[] = detailed.flatMap(({ variant: v }) => {
-    let items: FpDraw[];
-    try {
-      items = drawFromModel(v)?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
-    } catch {
-      items = [];
+  const coreDraw: CoreDraw[] = coreDrawOf(detailed);
+  // Nachbarhäuser derselben Tiefgarage: ihre Kernzeichnung (gebäudelokal) über Welt in dieses Gebäude; nur was in einem ihrer
+  // Kerne liegt
+  const otherCoreDraw: CoreDraw[] = [];
+  if (bb.otherCores.length) {
+    const oc = bb.otherCores;
+    for (const o of objects) {
+      if (o.type !== 'building' || o.id === b.id || o.detailing.type !== 'detailed') continue;
+      let plans: readonly { variant: FpVariant }[];
+      try {
+        plans = plansOf(o as BuildingObject);
+      } catch {
+        plans = [];
+      }
+      if (!plans.length) continue;
+      const w = worldOf(o as never);
+      const loc0 = localOf(b);
+      for (const c of coreDrawOf(plans)) {
+        const pts = c.pts.map(([x, y]) => loc0(w({ x, y })));
+        const m = centroidOf(pts);
+        if (oc.some((r) => pointInRing(m, r))) otherCoreDraw.push({ ...c, pts });
+      }
     }
-    return items.filter((x) => x.k !== 'text' && x.s !== 'label' && x.p.length >= 2).map((x) => ({ kind: x.k === 'poly' ? 'poly' : 'line', style: x.s, pts: x.p.map(toP) }) as CoreDraw);
-  });
+  }
 
   // ---- Nebenräume im 1. UG (Engine) ----
   const ug1Rings = multiRings(safeUnion([...footprintPolys(bb.outline), ...gs.map((g) => [closeRing(g.outline)] as Polygon)]));
@@ -231,6 +256,7 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
       lifts: lifts.filter(keep),
       shafts: shafts.filter(keep),
       otherCores: otherCores.filter(keep),
+      otherCoreDraw: otherCoreDraw.filter((c) => keep(c.pts)),
       garages,
       rooms: lvl === 1 ? rooms : [],
       otherRooms: lvl === 1 ? otherRooms : [],
@@ -258,7 +284,7 @@ export function basementOverview(
     .map((b) => ({ b, lv: basementPlan(b, objects, plansOf(b))?.levels.find((l) => l.level === level) ?? null }))
     .filter((x): x is { b: BuildingObject; lv: BasementLevel } => !!x.lv);
   if (!parts.length) return null;
-  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], coreDraw: [], lifts: [], shafts: [], otherCores: [], garages: [], rooms: [], otherRooms: [], generated: parts.some((x) => x.lv.generated), gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
+  const out: BasementLevel = { level, outline: [], above: [], cores: [], stairs: [], coreDraw: [], lifts: [], shafts: [], otherCores: [], otherCoreDraw: [], garages: [], rooms: [], otherRooms: [], generated: parts.some((x) => x.lv.generated), gfa: 0, spots: 0, bounds: { minX: 0, minY: 0, maxX: 0, maxY: 0 } };
   const seen = new Set<string>();
   for (const { b, lv } of parts) {
     const w = worldOf(b as never);
@@ -281,4 +307,17 @@ export function basementOverview(
   }
   out.bounds = boundsOf([...out.outline, ...out.above]);
   return out;
+}
+
+/** Kernzeichnung (Treppe, Podest, Aufzug, Schächte, Türen) der Grundrisse, gebäudelokal; ohne Beschriftung */
+function coreDrawOf(detailed: readonly { variant: FpVariant }[]): CoreDraw[] {
+  return detailed.flatMap(({ variant: v }) => {
+    let items: FpDraw[];
+    try {
+      items = drawFromModel(v)?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
+    } catch {
+      items = [];
+    }
+    return items.filter((x) => x.k !== 'text' && x.s !== 'label' && x.p.length >= 2).map((x) => ({ kind: x.k === 'poly' ? 'poly' : 'line', style: x.s, pts: x.p.map(toP) }) as CoreDraw);
+  });
 }

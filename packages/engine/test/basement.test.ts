@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { basementBase, buildingBasement, coresWithoutAirlock, garageLevels, garagePropsOf, zoneObstacles } from '../src/basement.js';
-import { aisleDir, fullAisleOf, garageLayout } from '../src/garage.js';
+import { basementBase, buildingBasement, coresWithoutAirlock, garageLevels, garagePropsOf, garageRooms, pointInRing, zoneObstacles } from '../src/basement.js';
+import { aisleDir, fullAisleOf, garageLayout, rampZones } from '../src/garage.js';
 import { computeStatistics, detailedMeshes } from '../src/statistics.js';
 import type { Building, Parking, PlotraObject } from '../src/types.js';
 import { rect, run } from './helpers.js';
@@ -122,6 +122,19 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
       }
     }
     expect(cellars).toBeGreaterThan(0);
+    // keine Tür öffnet auf die Rampe oder ihre An- und Abfahrt (Nutzer 02.12.2026)
+    const p2 = garageOf(oc);
+    const pos = p2.transformation.position;
+    const ramp = p2.properties.garage!.ramp!.map((v) => ({ x: v.x + pos.x, y: v.y + pos.y }));
+    const zone = rampZones(ramp, Math.max(p2.properties.aisleWidth ?? 6.5, 5.5)).occupied.map((v) => [v.x, v.y] as [number, number]);
+    for (const r of garageRooms(p2, oc).rooms)
+      for (const d of r.doors ?? []) {
+        const [a, b] = d.at;
+        const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const n: [number, number] = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+        for (const k of [0.3, -0.3]) expect(pointInRing([m[0] + n[0] * k, m[1] + n[1] * k], zone), `${r.kind} Tür zur Rampe`).toBe(false);
+      }
   });
 
   it('Mehr-Ebenen-Garage: nur das 1. UG verdrängt, tiefere UG = volles Layout', () => {

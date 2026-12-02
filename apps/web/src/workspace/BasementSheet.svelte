@@ -34,7 +34,7 @@
   // Übersicht aller Häuser (kein Haus gewählt): alle UG in Weltlage, genordet – wie die Übersicht der Obergeschosse (PlanSheet)
   const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed'));
   const overview = $derived(!building && allBuildings.length > 1);
-  const bp = $derived(building ? basementPlan(building, ws.objects, effectivePlans(building)) : null);
+  const bp = $derived(building ? basementPlan(building, ws.objects, effectivePlans(building), (o) => effectivePlans(o)) : null);
   const lv = $derived(overview ? basementOverview(allBuildings, ws.objects, -plan.floor, (b) => effectivePlans(b)) : (bp?.levels.find((l) => l.level === -plan.floor) ?? null));
 
   // derselbe Rahmen wie die Geschosspläne (sheetFrame.ts): Ausrichtung und Ausschnitt gleich, das Gebäude bleibt an seiner Stelle
@@ -146,6 +146,10 @@
   /** Kern aus dem generierten Grundriss (wie DetailedPlanLayer): Treppenraum und Kern hell, Öffnungen weiß, Schächte Nebel */
   const CORE_FILL: Record<string, string> = { core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10 };
   const coreDraw = $derived(generated ? (lv?.coreDraw ?? []) : []);
+  // Kerne der Nachbarhäuser: gezeichnet, sobald deren Grundrisse generiert sind (unabhängig vom eigenen Stand)
+  const otherCoreDraw = $derived(lv?.otherCoreDraw ?? []);
+  /** liegt Kernzeichnung in diesem Kern? Dann weiß mit Treppe, Aufzug usw., sonst schraffiert */
+  const drawnIn = (items: readonly { pts: Ring }[], r: Ring) => items.some((x) => pointInRing(centroidOf(x.pts), r));
   /** Beschriftung einer Fläche: der Abteilraum vor dem Generieren mit der Zahl der Abteile */
   const areaName = (r: BasementRoom) => (r.kind === 'cellarRoom' ? (generated ? '' : `${t('Cellar compartments')} (${cellars.filter((c) => pointInRing(centroidOf(c.ring), r.ring)).length})`) : t(r.label));
   /** Wandstärke der Kellerinnenwände (m, Annahme 20 cm) */
@@ -153,7 +157,8 @@
   // Raum, Viertelkreis bis b
   const doors = $derived(
     generated
-      ? allRooms.flatMap((r) =>
+      ? // Kellerabteile ohne Türsymbol (Nutzer 02.12.2026) – ihr Zugang steht im Raumgraphen
+        allRooms.filter((r) => r.kind !== 'cellar').flatMap((r) =>
           (r.doors ?? []).map((dr) => {
             const [a, b] = dr.at;
             const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -162,7 +167,7 @@
             if (!pointInRing([m[0] + n[0] * 0.1, m[1] + n[1] * 0.1], r.ring)) n = [-n[0], -n[1]];
             const A = rot(a[0], a[1]), B = rot(b[0], b[1]), T = rot(a[0] + n[0] * L, a[1] + n[1] * L);
             const sweep = (T[0] - A[0]) * (B[1] - A[1]) - (T[1] - A[1]) * (B[0] - A[0]) > 0 ? 1 : 0;
-            return { gap: `M${A[0].toFixed(2)} ${A[1].toFixed(2)} L${B[0].toFixed(2)} ${B[1].toFixed(2)}`, leaf: `M${A[0].toFixed(2)} ${A[1].toFixed(2)} L${T[0].toFixed(2)} ${T[1].toFixed(2)} A${L.toFixed(2)} ${L.toFixed(2)} 0 0 ${sweep} ${B[0].toFixed(2)} ${B[1].toFixed(2)}`, wall: r.kind !== 'cellar' || !dr.to.startsWith('aisle') };
+            return { gap: `M${A[0].toFixed(2)} ${A[1].toFixed(2)} L${B[0].toFixed(2)} ${B[1].toFixed(2)}`, leaf: `M${A[0].toFixed(2)} ${A[1].toFixed(2)} L${T[0].toFixed(2)} ${T[1].toFixed(2)} A${L.toFixed(2)} ${L.toFixed(2)} 0 0 ${sweep} ${B[0].toFixed(2)} ${B[1].toFixed(2)}` };
           })
         )
       : []
@@ -313,7 +318,7 @@
             <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" />
           {/each}
           {#each doors as dr, i (i)}
-            <path class="ug-door" d={dr.gap} fill="none" stroke={PAL.white} stroke-width={dr.wall ? WALL + 2 * WALL_EDGE + 0.04 : 0.12} />
+            <path class="ug-door" d={dr.gap} fill="none" stroke={PAL.white} stroke-width={WALL + 2 * WALL_EDGE + 0.04} />
             <path d={dr.leaf} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {/each}
           {#each cellars as r, i (i)}
@@ -352,17 +357,21 @@
         <path d={rp(lv.above)} fill="none" stroke={PAL.graphite100} stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" pointer-events="none" />
         <!-- Kerne aus den Obergeschossen (gleiche Lage): einfache schraffierte Fläche wie in den Obergeschossen -->
         {#each lv.otherCores as r, i (i)}
-          <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
+          {#if drawnIn(otherCoreDraw, r)}
+            <path d={d(r)} fill={PAL.white} stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
+          {:else}
+            <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
+          {/if}
         {/each}
         {#each lv.cores as r, i (i)}
-          {#if coreDraw.length}
+          {#if drawnIn(coreDraw, r)}
             <!-- generiert: Treppenraum aus dem Grundriss über einer weißen Kernfläche -->
             <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {:else}
             <path d={d(r)} fill="url(#ug-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/if}
         {/each}
-        {#each coreDraw as x, i (i)}
+        {#each [...coreDraw, ...otherCoreDraw] as x, i (i)}
           {#if x.kind === 'poly'}
             <path d={d(x.pts)} fill={CORE_FILL[x.style] ?? PAL.white} stroke={x.style === 'gap' ? 'none' : PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {:else}
