@@ -1190,3 +1190,5 @@ html .ff-adresse input::placeholder { color: var(--p-farbe-text-2); opacity: 1; 
   html .ff-adresse input { flex: 1 1 100%; padding-inline: var(--ff-a-3); }
   html .ff-adresse button { flex: 1 1 100%; }
 }
+/* Kopf rechts (02.12.): „Anmelden“ hell, „Registrieren“ Graphit (.kf-start) bündig an der Inhaltskante */
+html .kf-innen .kf-start { margin-right: 0; }

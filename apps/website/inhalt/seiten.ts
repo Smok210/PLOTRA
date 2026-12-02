@@ -9,6 +9,7 @@ export const WEBSITE_URL = 'https://plotra.ai';
 export const SUCHMASCHINEN_FREIGEGEBEN = false;
 export const APP_URL = 'https://app.plotra.ai/'; // „Kostenlos testen“
 export const ANMELDEN_URL = 'https://app.plotra.ai/'; // „Anmelden“; eigenen Pfad eintragen, falls die App einen hat
+export const REGISTRIEREN_URL = 'https://app.plotra.ai/signup'; // „Registrieren“ oben rechts im Kopf (App-Route /signup)
 export const KONTAKT_URL = '/unternehmen/kontakt/';
 /**
  * Newsletter-Anmeldung (Double-Opt-in) in der App-API. Solange die App nur auf Staging läuft, nimmt die Staging-API die

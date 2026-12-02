@@ -5,7 +5,7 @@ import { usePathname } from 'next/navigation';
 import { AnimatePresence, motion, useScroll } from 'motion/react';
 import { NavigationMenu } from '@base-ui/react/navigation-menu';
 import { Dialog } from '@base-ui/react/dialog';
-import { ANMELDEN_URL, APP_URL } from '@/inhalt/seiten';
+import { ANMELDEN_URL, REGISTRIEREN_URL } from '@/inhalt/seiten';
 import { Mark } from './neu/Marke';
 import { scrollSperre } from './neu/Bewegung';
 import { THEMEN, themaPfad } from '@/inhalt/themen';
@@ -14,7 +14,7 @@ import { Farbmodus } from './farbfeld/Farbmodus';
 /*
  * Kopf der Marke „Farbfeld“ (12/2026): Zeichen links, daneben die Leiste mit Aufklappfeldern (Muster nach amplemarket.com:
  * ein Feld unter der Leiste, das beim Wechsel zwischen den Reitern mitwandert und seine Größe anpasst, der Inhalt gleitet in
- * Richtung des Wechsels), rechts Anmelden und „Kostenlos testen“ als Graphit-Pille (kein Gelb mehr, 1.12.).
+ * Richtung des Wechsels), rechts Anmelden (hell) und Registrieren (Graphit); kein zweites „Kostenlos …“ neben dem Adressfeld im Hero (02.12.).
  * Unter 1000 px statt der Leiste „Menü +“. Das Menü (Vorbild stateofaidesign.com/about) ist eine Fläche über die ganze Seite:
  * sie öffnet sich von oben (clip-path), die großen Einträge steigen aus ihrer Zeile, die Trennlinien ziehen sich,
  * aus „+“ wird „×“. Schließen geht schneller als Öffnen. Escape schließt, das Scrollen ist solange gesperrt.
@@ -176,7 +176,7 @@ export function Kopf({ lang = 'de' }: { lang?: 'de' | 'en' }) {
           </motion.svg>
         </Dialog.Trigger>
         <a href={ANMELDEN_URL} className="kf-anmelden">{en ? 'Sign in' : 'Anmelden'}</a>
-        <a href={APP_URL} className="kf-start">{en ? 'Try for free' : 'Kostenlos testen'}</a>
+        <a href={REGISTRIEREN_URL} className="kf-start">{en ? 'Sign up' : 'Registrieren'}</a>
         </div>
         {/* wie weit man auf der Seite ist: eine feine Linie an der Unterkante des Kopfs */}
         <motion.i className="kf-fortschritt" aria-hidden="true" style={{ scaleX: scrollYProgress }} />
