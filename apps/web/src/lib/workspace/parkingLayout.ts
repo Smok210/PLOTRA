@@ -37,7 +37,7 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
   const p = (o as ParkingObject).properties;
   const g = p.garage;
   if (!g || p.type === 'ground-parking') return EMPTY_GARAGE;
-  const key = JSON.stringify([o.footprint, o.transformation, g.cores, g.ramp, p.spotWidth, p.spotDepth, p.aisleWidth]);
+  const key = JSON.stringify([o.footprint, o.transformation, g.cores, g.ramp, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, g.angle ?? null, g.arrangement ?? null, g.land ?? null]);
   const c = garageCache.get(o);
   if (c?.key === key) return c.layout;
   const t = o.transformation;
@@ -45,7 +45,7 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
     transformPoints(o.footprint.polygon, t),
     g.cores.map((k) => transformPoints(k, t)),
     g.ramp ? transformPoints(g.ramp, t) : null,
-    { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: g.arrangement ?? null, land: g.land ?? null }
+    { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: g.arrangement ?? null, land: g.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: g.angle ?? null }
   );
   garageCache.set(o, { key, layout });
   return layout;
@@ -68,12 +68,13 @@ export function plannedGarageLevels(o: PlotraObject, objects: readonly PlotraObj
   // depends on the garage, the buildings (position, meshes) and the other garages under them (ramps, cores)
   const deps = objects.map((x) =>
     x.type === 'building' && x.detailing.type === 'detailed'
-      ? [x.id, x.transformation, meshId(x.detailing.meshDatas)]
+      ? // Keller-, Treppenraum- und Podestangaben aus den Grundrissen ändern die Nebenräume und damit die Stellplätze im 1. UG
+        [x.id, x.transformation, meshId(x.detailing.meshDatas), (x.properties as { cellarUnits?: unknown }).cellarUnits ?? null, (x.properties as { planCores?: unknown }).planCores ?? null, (x.properties as { landingEdges?: unknown }).landingEdges ?? null]
       : x.type === 'parking'
         ? [x.id, x.footprint, x.transformation, (x as ParkingObject).properties.garage, (x as ParkingObject).properties.type, (x as ParkingObject).properties.numberOfStoreys, (x as ParkingObject).properties.isVisible, (x as ParkingObject).properties.aisleWidth]
         : null
   );
-  const key = JSON.stringify([o.footprint, o.transformation, p.garage, p.spotWidth, p.spotDepth, p.aisleWidth, p.numberOfStoreys, deps]);
+  const key = JSON.stringify([o.footprint, o.transformation, p.garage, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, p.spotAngle, p.numberOfStoreys, deps]);
   const c = levelsCache.get(o);
   if (c?.key === key) return c.levels;
   const levels = garageLevels(o as never, objects as never);

@@ -151,7 +151,7 @@ export interface AppConfig {
 }
 
 /** Read a key from .env.local in the repo root (gitignored) without printing it. */
-function readEnvLocal(key: string): string | null {
+export function readEnvLocal(key: string): string | null {
   try {
     const file = path.resolve(API_ROOT, '..', '..', '.env.local');
     const line = fs.readFileSync(file, 'utf8').split(/\r?\n/).find((l) => l.startsWith(`${key}=`));

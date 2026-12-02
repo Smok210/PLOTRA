@@ -23,13 +23,15 @@ describe('Dok. 81 Phase F: Hochhaus im Untergeschoss', () => {
   const r = run(rect(80, 60), { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } } as never);
   const base = r.result.plotraObjects;
 
-  it('unter der Hochhausgrenze: keine Hochhausräume', () => {
+  it('unter der Hochhausgrenze: keine Hochhausräume – Schleusen zwischen Treppenraum und Garage aber auch hier (Nutzer 02.12.2026)', () => {
     const objs = tall(base, 8);
     const b = objs.find((o): o is Building => o.type === 'building')!;
     expect(highRiseOf(b)).toBeNull();
     const bb = buildingBasement(b, objs)!;
     expect(bb.zone.highRise).toBeUndefined();
-    expect(bb.zone.rooms.some((x) => x.kind === 'airlock' || x.kind === 'sprinkler')).toBe(false);
+    expect(bb.zone.rooms.some((x) => (['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'] as string[]).includes(x.kind))).toBe(false);
+    const airlocks = bb.zone.rooms.filter((x) => x.kind === 'airlock');
+    expect(airlocks.length).toBe(bb.zone.airlocks?.placed);
   });
 
   it('Weg B (12 Geschosse): Schleuse je Kern, Sprinkler, Druckerhöhung, Sicherheitsstrom, Druckbelüftung', () => {

@@ -9,7 +9,7 @@
   import { PARKING_ANGLES, PARKING_DEFAULTS, availableTypologies, minAisleWidth, type ParkingTypology } from '@plotra/engine/parking';
   import { getWorkspace } from '../../lib/workspace/context';
   import { groundParkingLayout, plannedGarageLevels, streetEdgesOf } from '../../lib/workspace/parkingLayout';
-  import { bestRamp, garageArrangements, garageLayout, rampOnStreet } from '@plotra/engine/garage';
+  import { GARAGE_ARRANGEMENTS, bestRamp, garageArrangements, garageLayout, rampOnStreet } from '@plotra/engine/garage';
   import { t } from '../../lib/i18n/index.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { formatNumber } from '../../lib/util/math';
@@ -29,7 +29,9 @@
   const typologies = $derived(ground ? availableTypologies(world, layoutProps) : { available: [], automatic: null });
   // shown typology: the chosen one if it is available, else the automatic one
   const typology = $derived<ParkingTypology | null>(p.typology && typologies.available.includes(p.typology) ? p.typology : typologies.automatic);
-  const angle = $derived(p.spotAngle ?? PARKING_DEFAULTS.spotAngle);
+  // Tiefgarage: eigener Winkel (garage.angle), leer = automatisch – jeder Abschnitt wählt seinen Winkel (Nutzer 02.12.2026)
+  const angle = $derived(p.garage && !ground ? (p.garage.angle ?? 90) : (p.spotAngle ?? PARKING_DEFAULTS.spotAngle));
+  const autoAngle = $derived(!ground && !!p.garage && p.garage.angle == null);
   // a garage planned by the generator counts the spots of its layout (per level × levels)
   const garage = $derived(!ground && p.garage ? p.garage : null);
   // per level: the full layout (deeper levels); the 1st basement loses the spots under the cellar zone (= UG plan)
@@ -57,7 +59,7 @@
     if (!garage) return;
     const t0 = parking.transformation;
     const toW = (q: { x: number; y: number }[]) => transformPoints(q, t0);
-    const r = bestRamp(world, garage.cores.map(toW), streetEdgesOf(ws.objects), { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: garage.arrangement ?? null, land: garage.land ?? null });
+    const r = bestRamp(world, garage.cores.map(toW), streetEdgesOf(ws.objects), { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: garage.arrangement ?? null, land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null });
     if (!r.ramp) return;
     const rel = r.ramp.map((q) => ({ x: +(q.x - t0.position.x).toFixed(3), y: +(q.y - t0.position.y).toFixed(3) }));
     set({ garage: { ...garage, ramp: rel, spotsPerLevel: r.spots } });
@@ -70,8 +72,11 @@
     const t0 = parking.transformation;
     const ramp = garage.ramp ? transformPoints(garage.ramp, t0) : null;
     const cores = garage.cores.map((k) => transformPoints(k, t0));
-    const props = { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, land: garage.land ?? null };
-    return { list: garageArrangements(world, cores, ramp, props), auto: garageLayout(world, cores, ramp, props) };
+    const props = { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null };
+    // Aufstellungen des gewählten Stellplatzwinkels (Fahrgassen längs oder quer); Winkel „Automatisch“: alle
+    const all = garageArrangements(world, cores, ramp, props);
+    const own = garage.angle == null ? all : all.filter((a) => a.angle === garage.angle);
+    return { list: own.length ? own : all, auto: garageLayout(world, cores, ramp, props) };
   });
   const arrangements = $derived(arrangementInfo.list);
   const autoKey = $derived(arrangementInfo.auto?.arrangement ?? null);
@@ -95,12 +100,46 @@
   function set(patch: Partial<ParkingObject['properties']>) {
     ws.update(parking.id, (x) => ({ ...x, properties: { ...x.properties, ...patch } }) as PlotraObject);
   }
-  /** picking an angle also sets the spot depth and aisle of that angle */
+  /** picking an angle also sets the spot depth and aisle of that angle; a garage then chooses its aisles automatically at that angle */
   function setAngle(a: number) {
     const e = PARKING_ANGLES.find((x) => x.spotAngle === a);
-    if (e) set({ spotAngle: e.spotAngle, spotDepth: e.spotDepth, aisleWidth: e.aisleWidth });
+    if (!e) return;
+    if (garage) {
+      const keepArr = garage.arrangement && Number(garage.arrangement.split('-')[0]) === a;
+      set({ spotDepth: e.spotDepth, aisleWidth: e.aisleWidth, garage: { ...garage, angle: a, ...(keepArr ? {} : { arrangement: null }) } });
+    } else set({ spotAngle: e.spotAngle, spotDepth: e.spotDepth, aisleWidth: e.aisleWidth });
   }
+  /** Tiefgarage: Winkel automatisch – jeder Abschnitt wählt seinen eigenen */
+  function setAutoAngle() {
+    if (!garage) return;
+    const d = PARKING_ANGLES.find((x) => x.spotAngle === 90)!;
+    set({ spotDepth: d.spotDepth, aisleWidth: Math.max(p.aisleWidth ?? 0, minAisleWidth(90)), garage: { ...garage, angle: null, arrangement: null } });
+  }
+  // Winkel der Tiefgarage: die Aufstellungen der Engine (90°, 75°, 60°, 45°); ebenerdig alle Winkel des Parken-Tools
+  const GARAGE_ANGLES = new Set<number>(GARAGE_ARRANGEMENTS.map((k) => k.angle));
+  const angles = $derived(garage ? PARKING_ANGLES.filter((a) => GARAGE_ANGLES.has(a.spotAngle)) : PARKING_ANGLES);
 </script>
+
+{#snippet sizes()}
+      <!-- Stellplatzmaße in einer Gruppe (Dok. 74 Stufe 3): Winkel, Gasse, Breite, Tiefe, Reihenlänge -->
+      <Disclosure id="pk-sizes" icon="spot-width" title={t('Spot sizes')} summary={`${autoAngle ? t('Automatic') : `${angle}°`} · ${formatNumber(p.spotWidth ?? PARKING_DEFAULTS.spotWidth, 1)} × ${formatNumber(p.spotDepth ?? PARKING_DEFAULTS.spotDepth, 1)} m`}>
+      <div class="row">
+        <span class="lbl" use:tooltip={{ text: t('Spot angle'), description: t('Angle between the spots and the drive aisle. Angled spots need a one-way aisle.') }}><Glyph kind="spot" value={angle} size={18} />{t('Spot angle')}</span>
+        <div class="chips" role="radiogroup" aria-label={t('Spot angle')}>
+          {#if garage}
+            <button role="radio" aria-checked={autoAngle} class:on={autoAngle} disabled={locked} onclick={setAutoAngle} use:tooltip={{ text: t('Automatic'), description: t('Each section of the garage chooses the angle with the most spots.') }}><span>{t('Auto')}</span></button>
+          {/if}
+          {#each angles as a (a.spotAngle)}
+            <button role="radio" aria-checked={!autoAngle && angle === a.spotAngle} class:on={!autoAngle && angle === a.spotAngle} disabled={locked} onclick={() => setAngle(a.spotAngle)}><Glyph kind="spot" value={a.spotAngle} size={18} /><span>{a.spotAngle}°</span></button>
+          {/each}
+        </div>
+      </div>
+      <Slider label={t('Drive aisle width')} unit="m" value={Math.max(p.aisleWidth ?? PARKING_DEFAULTS.aisleWidth, minAisleWidth(angle))} min={minAisleWidth(angle)} max={10} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ aisleWidth: v })} />
+      <Slider label={t('Spot width')} unit="m" value={p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotWidth: v })} />
+      <Slider label={t('Spot depth')} unit="m" value={p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotDepth: v })} />
+      <Slider label={t('Max spots per middle row (0 = no limit)')} value={p.maxSpotsPerRow ?? 0} min={0} max={50} step={1} decimals={0} disabled={locked} onchange={(v) => set({ maxSpotsPerRow: v > 0 ? v : null })} />
+      </Disclosure>
+{/snippet}
 
 <div class="parking">
   {#if ground}
@@ -115,25 +154,13 @@
       </div>
     {/if}
     {#if typology !== 'parallel'}
-      <!-- Stellplatzmaße in einer Gruppe (Dok. 74 Stufe 3): Winkel, Gasse, Breite, Tiefe, Reihenlänge -->
-      <Disclosure id="pk-sizes" icon="spot-width" title={t('Spot sizes')} summary={`${angle}° · ${formatNumber(p.spotWidth ?? PARKING_DEFAULTS.spotWidth, 1)} × ${formatNumber(p.spotDepth ?? PARKING_DEFAULTS.spotDepth, 1)} m`}>
-      <div class="row">
-        <span class="lbl" use:tooltip={{ text: t('Spot angle'), description: t('Angle between the spots and the drive aisle. Angled spots need a one-way aisle.') }}><Glyph kind="spot" value={angle} size={18} />{t('Spot angle')}</span>
-        <div class="chips" role="radiogroup" aria-label={t('Spot angle')}>
-          {#each PARKING_ANGLES as a (a.spotAngle)}
-            <button role="radio" aria-checked={angle === a.spotAngle} class:on={angle === a.spotAngle} disabled={locked} onclick={() => setAngle(a.spotAngle)}><Glyph kind="spot" value={a.spotAngle} size={18} /><span>{a.spotAngle}°</span></button>
-          {/each}
-        </div>
-      </div>
-      <Slider label={t('Drive aisle width')} unit="m" value={Math.max(p.aisleWidth ?? PARKING_DEFAULTS.aisleWidth, minAisleWidth(angle))} min={minAisleWidth(angle)} max={10} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ aisleWidth: v })} />
-      <Slider label={t('Spot width')} unit="m" value={p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotWidth: v })} />
-      <Slider label={t('Spot depth')} unit="m" value={p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotDepth: v })} />
-      <Slider label={t('Max spots per middle row (0 = no limit)')} value={p.maxSpotsPerRow ?? 0} min={0} max={50} step={1} decimals={0} disabled={locked} onchange={(v) => set({ maxSpotsPerRow: v > 0 ? v : null })} />
-      </Disclosure>
+      {@render sizes()}
     {/if}
   {:else}
     <Slider label={t('Number of storeys')} value={p.numberOfStoreys ?? 1} min={1} max={10} step={1} decimals={0} disabled={locked} onchange={(v) => set({ numberOfStoreys: v })} />
     {#if garage}
+      <!-- dieselben Stellplatzparameter wie das Parken-Tool (Nutzer 02.12.2026) -->
+      {@render sizes()}
       <div class="garage">
         <div class="kv"><span>{t('Spots per level')}</span><b>{formatNumber(perLevel, 0)}</b></div>
         <div class="kv"><span>{t('Basement levels')}</span><b>{levels}</b></div>

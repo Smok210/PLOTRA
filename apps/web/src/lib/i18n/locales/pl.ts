@@ -5156,6 +5156,16 @@ const dict: Record<string, string> = {
   "Use a different address": "Użyj innego adresu",
   "Your account has no password yet. Set one with “Forgot password?” on the sign-in page first.": "Twoje konto nie ma jeszcze hasła. Najpierw ustaw je przez „Nie pamiętasz hasła?” na stronie logowania.",
   "We send a 6-digit code to the new address. Your sign-in changes only after you confirm it.": "Wyślemy 6-cyfrowy kod na nowy adres. Dane logowania zmienią się dopiero po jego potwierdzeniu.",
-  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Nie otrzymano kodu? Sprawdź adres i folder spam. Kod jest ważny przez 30 minut."
+  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Nie otrzymano kodu? Sprawdź adres i folder spam. Kod jest ważny przez 30 minut.",
+  "Core": "Trzon",
+  "Ramp access": "Wjazd",
+  "The ramp rises towards the tip of the wedge.": "Rampa wznosi się w stronę wierzchołka klina.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} {n:klatka schodowa nadal|klatki schodowe nadal|klatek schodowych nadal} bez śluzy do garażu – obok trzonu nie ma wolnej powierzchni.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} {n:miejsce postojowe dalej|miejsca postojowe dalej|miejsc postojowych dalej} niż {limit} m od najbliższej klatki schodowej (droga ewakuacyjna); najdłuższa droga {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} {n:komórki lokatorskiej nie umieszczono|komórek lokatorskich nie umieszczono|komórek lokatorskich nie umieszczono}: garaż oddaje na nie najwyżej {p} % miejsc postojowych. Przewidzieć schowek w tych mieszkaniach.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Zakreskowane klatki schodowe: rzuty tych budynków nie zostały jeszcze wygenerowane. Schody, winda i spocznik – jedyne dojście do śluz i pomieszczeń pomocniczych – wynikają z nich.",
+  "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Przesunięta klatka schodowa zmienia piwnicę: {d} miejsc postojowych, {a} z {n} śluz przy spoczniku, {e} miejsc poza długością drogi ewakuacyjnej.",
+  "Each section of the garage chooses the angle with the most spots.": "Każda część garażu wybiera kąt z największą liczbą miejsc.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Pomieszczenia pomocnicze są pokazane jako proste powierzchnie; ściany i poszczególne komórki lokatorskie pojawią się po wygenerowaniu rzutów.",
 };
 export default dict;

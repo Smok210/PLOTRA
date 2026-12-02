@@ -5156,6 +5156,16 @@ const dict: Record<string, string> = {
   "Use a different address": "Utiliser une autre adresse",
   "Your account has no password yet. Set one with “Forgot password?” on the sign-in page first.": "Votre compte n’a pas encore de mot de passe. Définissez-en d’abord un via « Mot de passe oublié ? » sur la page de connexion.",
   "We send a 6-digit code to the new address. Your sign-in changes only after you confirm it.": "Nous envoyons un code à 6 chiffres à la nouvelle adresse. Votre identifiant ne change qu’après confirmation.",
-  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Pas de code ? Vérifiez l’adresse et votre dossier de spam. Le code est valable 30 minutes."
+  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Pas de code ? Vérifiez l’adresse et votre dossier de spam. Le code est valable 30 minutes.",
+  "Core": "Noyau",
+  "Ramp access": "Accès",
+  "The ramp rises towards the tip of the wedge.": "La rampe monte vers la pointe du coin.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} {n:cage d’escalier|cages d’escalier} encore sans sas vers le parking – aucune surface libre à côté du noyau.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} {n:place|places} à plus de {limit} m de la cage d'escalier la plus proche (chemin d'évacuation) ; trajet le plus long {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} {n:cave non placée|caves non placées} : le parking cède au plus {p} % de ses places à cet effet. Prévoir un cellier dans ces logements.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Cages d'escalier hachurées : les plans de ces maisons ne sont pas encore générés. Escalier, ascenseur et palier – seul accès aux sas et locaux annexes – en découlent.",
+  "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "La cage d'escalier déplacée modifie le sous-sol : {d} places, {a} sas sur {n} au palier, {e} places au-delà de la longueur d'évacuation.",
+  "Each section of the garage chooses the angle with the most spots.": "Chaque section du parking choisit l’angle offrant le plus de places.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Les locaux annexes sont représentés par de simples surfaces ; les murs et les caves individuelles apparaissent une fois les plans générés.",
 };
 export default dict;

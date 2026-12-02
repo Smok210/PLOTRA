@@ -5156,6 +5156,16 @@ const dict: Record<string, string> = {
   "Use a different address": "Andere Adresse verwenden",
   "Your account has no password yet. Set one with “Forgot password?” on the sign-in page first.": "Ihr Konto hat noch kein Passwort. Legen Sie zuerst eines über „Passwort vergessen?“ auf der Anmeldeseite fest.",
   "We send a 6-digit code to the new address. Your sign-in changes only after you confirm it.": "Wir senden einen 6-stelligen Code an die neue Adresse. Ihre Anmeldung ändert sich erst, wenn Sie ihn bestätigen.",
-  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Kein Code angekommen? Prüfen Sie die Adresse und Ihren Spam-Ordner. Der Code ist 30 Minuten gültig."
+  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Kein Code angekommen? Prüfen Sie die Adresse und Ihren Spam-Ordner. Der Code ist 30 Minuten gültig.",
+  "Core": "Kern",
+  "Ramp access": "Zufahrt",
+  "The ramp rises towards the tip of the wedge.": "Die Rampe steigt zur Spitze des Keils an.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} {n:Treppenraum|Treppenräume} noch ohne Schleuse zur Garage – neben dem Kern ist keine Fläche frei.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} {n:Stellplatz|Stellplätze} weiter als {limit} m vom nächsten Treppenraum (Rettungsweg); längster Weg {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} {n:Kellerabteil|Kellerabteile} nicht untergebracht: Die Tiefgarage gibt dafür höchstens {p} % ihrer Stellplätze ab. Abstellraum in diesen Wohnungen vorsehen.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Schraffierte Treppenräume: Die Grundrisse dieser Häuser sind noch nicht generiert. Treppe, Aufzug und Podest – der einzige Zugang zu Schleusen und Nebenräumen – ergeben sich erst daraus.",
+  "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Verschobener Treppenraum ändert das Untergeschoss: {d} Stellplätze, {a} von {n} Schleusen am Podest, {e} Stellplätze über der Rettungsweglänge.",
+  "Each section of the garage chooses the angle with the most spots.": "Jeder Abschnitt der Tiefgarage wählt den Winkel mit den meisten Stellplätzen.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Nebenräume sind als einfache Flächen dargestellt; Wände und einzelne Kellerabteile folgen, sobald die Grundrisse generiert sind.",
 };
 export default dict;

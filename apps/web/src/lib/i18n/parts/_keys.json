@@ -3939,5 +3939,15 @@
  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.",
  "Corner building: high point with {n} storeys on one wing.",
  "Corner building: storeys rise from {a} to {b} across the wings.",
- "The corner building reaches a FAR of {x}; the target is not reached."
+ "The corner building reaches a FAR of {x}; the target is not reached.",
+ "Core",
+ "Ramp access",
+ "The ramp rises towards the tip of the wedge.",
+ "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.",
+ "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.",
+ "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.",
+ "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.",
+ "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.",
+ "Each section of the garage chooses the angle with the most spots.",
+ "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated."
 ]

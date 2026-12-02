@@ -5156,6 +5156,16 @@ const dict: Record<string, string> = {
   "Use a different address": "Usa un altro indirizzo",
   "Your account has no password yet. Set one with “Forgot password?” on the sign-in page first.": "Il tuo account non ha ancora una password. Impostane prima una con «Password dimenticata?» nella pagina di accesso.",
   "We send a 6-digit code to the new address. Your sign-in changes only after you confirm it.": "Inviamo un codice di 6 cifre al nuovo indirizzo. Il tuo accesso cambia solo dopo la conferma.",
-  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Nessun codice? Controlla l’indirizzo e la cartella spam. Il codice è valido per 30 minuti."
+  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Nessun codice? Controlla l’indirizzo e la cartella spam. Il codice è valido per 30 minuti.",
+  "Core": "Nucleo",
+  "Ramp access": "Accesso",
+  "The ramp rises towards the tip of the wedge.": "La rampa sale verso la punta del cuneo.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} {n:vano scala|vani scala} ancora senza filtro verso l’autorimessa: accanto al nucleo non c’è spazio libero.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} {n:posto auto|posti auto} a più di {limit} m dal vano scala più vicino (via di fuga); percorso più lungo {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} {n:cantina non collocata|cantine non collocate}: l'autorimessa cede al massimo il {p} % dei posti auto. Prevedere un ripostiglio in questi alloggi.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Vani scala tratteggiati: le piante di questi edifici non sono ancora generate. Scala, ascensore e pianerottolo – unico accesso a filtri e locali accessori – derivano da esse.",
+  "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Il vano scala spostato modifica l'interrato: {d} posti auto, {a} di {n} filtri al pianerottolo, {e} posti oltre la lunghezza della via di fuga.",
+  "Each section of the garage chooses the angle with the most spots.": "Ogni settore dell’autorimessa sceglie l’angolo con più posti auto.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "I locali accessori sono rappresentati come semplici superfici; muri e singole cantine seguono dopo la generazione delle piante.",
 };
 export default dict;

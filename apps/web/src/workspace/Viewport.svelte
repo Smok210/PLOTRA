@@ -1328,7 +1328,7 @@
       const problem = rampProblem(outline, cores, ramp, width) ?? (rampOnStreet(ramp, streetEdgesOf(ws.objects)) ? null : 'street');
       handleDrag.ramp = problem ? null : ramp;
       view.previewOutline(ramp, true, { p: { x: (ramp[0].x + ramp[1].x) / 2, y: (ramp[0].y + ramp[1].y) / 2 }, snapped: !problem, guides: [] });
-      const n = problem ? 0 : garageLayout(outline, cores, ramp, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null }).spots.length;
+      const n = problem ? 0 : garageLayout(outline, cores, ramp, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, maxSpotsPerRow: pr.maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null }).spots.length;
       editLabel = {
         x: e.clientX,
         y: e.clientY,

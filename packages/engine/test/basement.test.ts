@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { basementBase, buildingBasement, garageLevels, garagePropsOf, zoneObstacles } from '../src/basement.js';
-import { aisleDir, fullAisleOf, garageLayout } from '../src/garage.js';
+import { basementBase, buildingBasement, CELLAR_SPOT_SHARE, centroidOf, coresWithoutAirlock, garageLevels, garagePropsOf, garageRooms, pointInRing, zoneObstacles } from '../src/basement.js';
+import { aisleDir, fullAisleOf, garageLayout, rampZones } from '../src/garage.js';
 import { computeStatistics, detailedMeshes } from '../src/statistics.js';
 import type { Building, Parking, PlotraObject } from '../src/types.js';
 import { rect, run } from './helpers.js';
@@ -61,11 +61,138 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     }
   });
 
+  it('Raumgraph (Nutzer 02.12.2026): jeder Treppenraum in der Tiefgarage erreicht sie nur über eine Schleuse', () => {
+    const bs = objs.filter((o): o is Building => o.type === 'building').map((b) => buildingBasement(b, objs)).filter((x) => x?.zone.graph);
+    expect(bs.length).toBeGreaterThan(0);
+    let cores = 0;
+    for (const bb of bs) {
+      const g = bb!.zone.graph!;
+      const coreIds = g.nodes.filter((n) => n.kind === 'core').map((n) => n.id);
+      cores += coreIds.length;
+      // keine Tür vom Treppenraum direkt in die Garage
+      expect(g.edges.some((e) => (coreIds.includes(e.a) && e.b === 'garage') || (coreIds.includes(e.b) && e.a === 'garage'))).toBe(false);
+      // jeder Treppenraum: Tür zur eigenen Schleuse, die Schleuse hat die Tür zur Garage
+      expect(coresWithoutAirlock(g)).toEqual([]);
+      expect(bb!.zone.airlocks).toEqual({ needed: coreIds.length, placed: coreIds.length });
+      // die Schleuse grenzt an ihren Treppenraum (höchstens 0,6 m bzw. auf dem Stellplatz am Kern)
+      for (const n of g.nodes.filter((x) => x.kind === 'airlock')) {
+        const r = bb!.zone.rooms[n.room!]!;
+        expect(r.core).toBeDefined();
+        expect(r.area).toBeGreaterThanOrEqual(4.9);
+      }
+    }
+    expect(cores).toBeGreaterThan(0);
+  });
+
+  it('Türen (Nutzer 02.12.2026): jedes Kellerabteil und jeder Nebenraum ist über Türen von der Garage erreichbar, keine Zwickelräume', () => {
+    // alle Wohnungen ohne Abstellraum: viele Kellerabteile, auch auf Stellplätzen
+    const oc = objs.map((o) => (o.type === 'building' ? ({ ...o, properties: { ...o.properties, cellarUnits: 9999 } } as PlotraObject) : o));
+    const bs = oc.filter((o): o is Building => o.type === 'building').map((b) => buildingBasement(b, oc)).filter((x) => x?.zone.graph);
+    let cellars = 0;
+    for (const bb of bs) {
+      const g = bb!.zone.graph!;
+      // Weg nur über Kanten mit Tür im Plan
+      const reach = new Set(['garage']);
+      for (let grow = true; grow; ) {
+        grow = false;
+        for (const e of g.edges.filter((x) => x.at))
+          for (const [a, b] of [[e.a, e.b], [e.b, e.a]] as const) if (reach.has(a) && !reach.has(b)) { reach.add(b); grow = true; }
+      }
+      bb!.zone.rooms.forEach((r, i) => {
+        if (r.kind === 'installation' || r.kind === 'storage' || r.kind === 'cellarRoom') return;
+        expect(reach.has(`room:${i}`), `${r.kind} ${r.no ?? ''} ohne Tür erreichbar`).toBe(true);
+        if (r.kind === 'cellar') cellars++;
+        // Tür in einer Kante des Raums, lichte Breite 0,9 m
+        for (const d of r.doors ?? []) expect(Math.hypot(d.at[1][0] - d.at[0][0], d.at[1][1] - d.at[0][1])).toBeCloseTo(0.9, 2);
+      });
+      // Schleuse: Tür zum Treppenraum und zur Garage
+      for (const r of bb!.zone.rooms.filter((x) => x.kind === 'airlock')) expect(r.doors?.map((d) => d.to).sort()).toEqual(['core', 'garage']);
+      // keine Zwickel: Räume mit Wand sind nirgends schmaler als 1,5 m (kleinste Breite der Hülle) und haben höchstens 8 Ecken
+      for (const r of bb!.zone.rooms.filter((x) => x.kind !== 'installation' && x.kind !== 'storage' && x.kind !== 'cellar')) {
+        // Ecken ohne die Versätze der Kernumrisse (bis 15 cm)
+        const corners = r.ring.filter((a, i) => Math.hypot(r.ring[(i + 1) % r.ring.length]![0] - a[0], r.ring[(i + 1) % r.ring.length]![1] - a[1]) > 0.15).length;
+        expect(corners, `${r.kind} ${r.area} m²`).toBeLessThanOrEqual(8);
+        const w = Math.min(...r.ring.map((a, i) => {
+          const b = r.ring[(i + 1) % r.ring.length]!;
+          const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const ds = r.ring.map((q) => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / L);
+          return Math.max(...ds);
+        }));
+        expect(w, `${r.kind} ${r.area} m²`).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+    expect(cellars).toBeGreaterThan(0);
+    // keine Tür öffnet auf die Rampe oder ihre An- und Abfahrt (Nutzer 02.12.2026)
+    const p2 = garageOf(oc);
+    const pos = p2.transformation.position;
+    const ramp = p2.properties.garage!.ramp!.map((v) => ({ x: v.x + pos.x, y: v.y + pos.y }));
+    const zone = rampZones(ramp, Math.max(p2.properties.aisleWidth ?? 6.5, 5.5)).occupied.map((v) => [v.x, v.y] as [number, number]);
+    for (const r of garageRooms(p2, oc).rooms)
+      for (const d of r.doors ?? []) {
+        const [a, b] = d.at;
+        const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const n: [number, number] = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+        for (const k of [0.3, -0.3]) expect(pointInRing([m[0] + n[0] * k, m[1] + n[1] * k], zone), `${r.kind} Tür zur Rampe`).toBe(false);
+      }
+  });
+
+  it('Podest (Nutzer 02.12.2026: Schleusen und Nebenräume nur vom Podest aus erschlossen): Kerntür der Schleuse an der Podestkante', () => {
+    // je Kern eine Podestkante: die Kernseite gegenüber der Kerntür ohne Podest (die schwierigere Lage)
+    const seg = (q: [number, number], a: [number, number], b: [number, number]) => { const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy; const t = l ? Math.max(0, Math.min(1, ((q[0] - a[0]) * dx + (q[1] - a[1]) * dy) / l)) : 0; return Math.hypot(q[0] - a[0] - dx * t, q[1] - a[1] - dy * t); };
+    const withL = objs.map((o) => {
+      if (o.type !== 'building') return o;
+      const bb = buildingBasement(o as Building, objs);
+      if (!bb) return o;
+      const edges = bb.cores.map((k) => {
+        const door = bb.zone.rooms.find((x) => x.kind === 'airlock' && x.doors?.some((d) => d.to === 'core') && Math.min(...k.map((_, i) => seg(x.ring[0]!, k[i]!, k[(i + 1) % k.length]!))) < 3)?.doors?.find((d) => d.to === 'core');
+        const m: [number, number] | null = door ? [(door.at[0][0] + door.at[1][0]) / 2, (door.at[0][1] + door.at[1][1]) / 2] : null;
+        const i = m ? k.map((_, j) => ({ j, d: seg(m, k[j]!, k[(j + 1) % k.length]!) })).sort((x, y) => x.d - y.d)[0]!.j : 0;
+        const o2 = (i + 2) % k.length;
+        return [k[o2]!, k[(o2 + 1) % k.length]!] as [[number, number], [number, number]];
+      });
+      return { ...o, properties: { ...o.properties, landingEdges: edges } } as PlotraObject;
+    });
+    let checked = 0;
+    for (const o of withL) {
+      if (o.type !== 'building') continue;
+      const bb = buildingBasement(o as Building, withL);
+      if (!bb) continue;
+      const edges = (o.properties as unknown as { landingEdges: [number, number][][] }).landingEdges;
+      for (const al of bb.zone.rooms.filter((x) => x.kind === 'airlock')) {
+        const d = al.doors?.find((x) => x.to === 'core');
+        expect(d, 'Schleuse ohne Tür zum Podest').toBeTruthy();
+        const m: [number, number] = [(d!.at[0][0] + d!.at[1][0]) / 2, (d!.at[0][1] + d!.at[1][1]) / 2];
+        expect(Math.min(...edges.map(([a, b]) => seg(m, a!, b!)))).toBeLessThan(0.7);
+        checked++;
+      }
+      // keine Tür zum Treppenraum abseits des Podests
+      for (const r0 of bb.zone.rooms) for (const d of r0.doors ?? []) if (d.to === 'core') {
+        const m: [number, number] = [(d.at[0][0] + d.at[1][0]) / 2, (d.at[0][1] + d.at[1][1]) / 2];
+        expect(Math.min(...edges.map(([a, b]) => seg(m, a!, b!)))).toBeLessThan(0.7);
+      }
+    }
+    expect(checked).toBeGreaterThan(0);
+  });
+
+  it('Rettungswege (MGarVO § 12, Nutzer 02.12.2026): Lauflänge jedes Stellplatzes zur nächsten Schleuse, über 30 m gemeldet', () => {
+    const gr = garageRooms(p, objs);
+    const e = gr.escape!;
+    expect(e.limit).toBe(30);
+    expect(Number.isFinite(e.maxM)).toBe(true);
+    expect(e.maxM).toBeGreaterThan(0);
+    // die Zahl über der Grenze passt zur längsten Strecke
+    expect(e.over > 0).toBe(e.maxM > 30);
+    // ohne Gebäude darüber: keine Treppenräume der Häuser, keine Prüfung
+    const alone = garageRooms(p, objs.filter((o) => o.type !== 'building'));
+    expect(alone.escape).toBeUndefined();
+  });
+
   it('Mehr-Ebenen-Garage: nur das 1. UG verdrängt, tiefere UG = volles Layout', () => {
     const gl = garageLevels(p, objs)!;
     const tw = (q: { x: number; y: number }[]) => q.map((v) => ({ x: v.x + p.transformation.position.x, y: v.y + p.transformation.position.y }));
     const pr = p.properties;
-    const full = garageLayout(tw(p.footprint.type === 'polygon' ? p.footprint.polygon : []), pr.garage!.cores.map(tw), pr.garage!.ramp ? tw(pr.garage!.ramp) : null, pr);
+    const full = garageLayout(tw(p.footprint.type === 'polygon' ? p.footprint.polygon : []), pr.garage!.cores.map(tw), pr.garage!.ramp ? tw(pr.garage!.ramp) : null, garagePropsOf(pr));
     expect(gl.rest.spots.length).toBe(full.spots.length);
     expect(gl.first.spots.length).toBeLessThanOrEqual(full.spots.length);
   });
@@ -84,12 +211,20 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     expect(withUg.length).toBeGreaterThan(0);
     for (const bb of withUg) expect(bb!.zone.cellars.needed).toBe(bb!.units);
     const units = withUg.reduce((n, bb) => n + bb!.units, 0);
-    expect(withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0)).toBe(units);
+    // Stressfall (jede Wohnung ein Abteil): Abteile zuerst in Restflächen, dann auf Stellplätzen nächst den Kernen – je Stellplatz zwei
+    // (hinten und vorn, dazwischen der Gang) –, aber höchstens CELLAR_SPOT_SHARE der Stellplätze (Nutzer 02.12.2026: „ohne eine
+    // immense Stellplatzanzahl einzubüßen“); der Rest wird gemeldet (needed > placed)
+    const placedAll = withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0);
+    expect(placedAll).toBeGreaterThanOrEqual(Math.floor(units * 0.5));
+    expect(placedAll).toBeLessThanOrEqual(units);
     const gl = garageLevels(p2, all)!;
     const none = garageLevels(p, objs)!;
-    // das volle Layout bleibt, im 1. UG weichen höchstens so viele Plätze, wie Abteile fehlen (zwei je Platz)
+    // das volle Layout bleibt; für Abteile weichen höchstens CELLAR_SPOT_SHARE der Plätze (dazu Schleusen, Technik je ein Platz)
     expect(gl.rest.spots.length).toBe(none.rest.spots.length);
-    expect(gl.displaced).toBeLessThanOrEqual(Math.ceil(units / 2));
+    const gr = garageRooms(p2, all);
+    const onSpots = gr.rooms.filter((r) => r.kind === 'cellarRoom').reduce((n, r) => n + gl.rest.spots.filter((sp) => pointInRing(centroidOf(sp.map((v) => [v.x, v.y] as [number, number])), r.ring)).length, 0);
+    expect(onSpots).toBeLessThanOrEqual(Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE));
+    expect(gl.displaced).toBeLessThan(none.displaced + Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE) + 8);
     // kein Raum auf einem Stellplatz des 1. UG, und jeder Stellplatz bleibt erreichbar (Teilmenge des vollen Layouts)
     for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(overlapArea(s0, o)).toBeLessThan(0.02);
     // detailedMeshes (Server) und gespeicherte meshDatas ergeben dieselbe Grundlage

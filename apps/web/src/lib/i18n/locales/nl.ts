@@ -5156,6 +5156,16 @@ const dict: Record<string, string> = {
   "Use a different address": "Ander adres gebruiken",
   "Your account has no password yet. Set one with “Forgot password?” on the sign-in page first.": "Uw account heeft nog geen wachtwoord. Stel er eerst een in via ‘Wachtwoord vergeten?’ op de aanmeldpagina.",
   "We send a 6-digit code to the new address. Your sign-in changes only after you confirm it.": "We sturen een 6-cijferige code naar het nieuwe adres. Uw aanmelding verandert pas nadat u die bevestigt.",
-  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Geen code ontvangen? Controleer het adres en uw spammap. De code is 30 minuten geldig."
+  "No code? Check the address and your spam folder. The code is valid for 30 minutes.": "Geen code ontvangen? Controleer het adres en uw spammap. De code is 30 minuten geldig.",
+  "Core": "Kern",
+  "Ramp access": "Toegang",
+  "The ramp rises towards the tip of the wedge.": "De helling stijgt naar de punt van de wig.",
+  "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} {n:trappenhuis|trappenhuizen} nog zonder sluis naar de garage – naast de kern is geen ruimte vrij.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} {n:parkeerplaats|parkeerplaatsen} verder dan {limit} m van het dichtstbijzijnde trappenhuis (vluchtweg); langste route {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} {n:bergbox|bergboxen} niet geplaatst: de garage staat er hoogstens {p} % van haar parkeerplaatsen voor af. Voorzie een berging in deze woningen.",
+  "Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.": "Gearceerde trappenhuizen: de plattegronden van deze huizen zijn nog niet gegenereerd. Trap, lift en bordes – de enige toegang tot sluizen en bijruimten – volgen daaruit.",
+  "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Verplaatst trappenhuis verandert de kelder: {d} parkeerplaatsen, {a} van {n} sluizen aan het bordes, {e} plaatsen voorbij de vluchtweglengte.",
+  "Each section of the garage chooses the angle with the most spots.": "Elk deel van de garage kiest de hoek met de meeste parkeerplaatsen.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Bijruimten worden als eenvoudige vlakken weergegeven; wanden en afzonderlijke bergingen volgen zodra de plattegronden zijn gegenereerd.",
 };
 export default dict;
