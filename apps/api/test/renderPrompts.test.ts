@@ -126,6 +126,19 @@ describe('material map of designed buildings (Dok. 76 §15)', () => {
     expect(buildRenderPrompt({ style: 'physicalModel', materialLegend: ['brick_red'], withMaterialMap: true })).not.toContain('material map');
   });
 
+  it('boundary map: no colours to leak, materials from the first image, boundaries kept (Nutzer 02.12.2026)', () => {
+    const p = buildRenderPrompt({ materialLegend: ['brick_red', 'timber'], withMaterialMap: true, materialMapKind: 'outline' });
+    expect(p).toContain('black-and-white boundary map');
+    expect(p).toContain('It carries no colour');
+    expect(p).toContain('red clinker brick in stretcher bond; vertical larch timber cladding');
+    expect(p).not.toMatch(/magenta:|yellow:/);
+    expect(p).toContain('No flat signal colours');
+    // ausgeschaltet: nur Text, kein Hinweis auf ein zweites Bild
+    const off = buildRenderPrompt({ materialLegend: ['brick_red'], withMaterialMap: false, materialMapKind: 'off' });
+    expect(off).not.toContain('second image');
+    expect(off).not.toContain('signal colours');
+  });
+
   it('designed buildings are "as modelled": alone they replace the facade line, mixed they are listed per building', () => {
     const all = buildRenderPrompt({ facadeMaterial: 'redBrick', buildingMaterials: [{ material: 'asModelled', x: 0, y: 0 }] });
     expect(all).toContain('keep the facade materials exactly as modelled in the input');
@@ -150,5 +163,22 @@ describe('material map of designed buildings (Dok. 76 §15)', () => {
     const mood = buildRenderPrompt({ reference: 'mood', notes: 'Markt auf dem Platz' });
     expect(mood).toContain('mood reference');
     expect(mood.indexOf('mood reference')).toBeLessThan(mood.indexOf('Designer notes'));
+  });
+});
+
+describe('further render settings (Nutzer 02.12.2026)', () => {
+  it('adherence, crowd, paving and greening add one line each; defaults stay silent', () => {
+    const base = buildRenderPrompt({});
+    expect(base).toContain('A few people on the paths');
+    expect(base).not.toMatch(/strict template|Paths and squares|Facade greening/);
+    const p = buildRenderPrompt({ adherence: 'strict', crowd: 'lively', paving: 'naturalStone', greening: 'climbers' });
+    expect(p).toContain('strict template');
+    expect(p).toContain('lively everyday scene');
+    expect(p).toContain('natural stone paving');
+    expect(p).toContain('climbing plants');
+    expect(buildRenderPrompt({ crowd: 'none' })).toContain('No people and no cars.');
+    // älterer Client: showPeopleAndCars gilt weiter
+    expect(buildRenderPrompt({ showPeopleAndCars: false })).toContain('No people and no cars.');
+    expect(buildRenderPrompt({ style: 'physicalModel', paving: 'gravel', greening: 'climbers', crowd: 'lively' })).not.toMatch(/gravel|climbing|lively/);
   });
 });

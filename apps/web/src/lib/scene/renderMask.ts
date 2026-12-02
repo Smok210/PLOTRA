@@ -35,3 +35,48 @@ export function maskPreference(designs: readonly ResolvedDesign[]): string[] {
 export function maskLegend(preference: readonly string[], present: ReadonlySet<string>): string[] {
   return preference.filter((m) => present.has(m)).slice(0, MASK_COLOURS.length);
 }
+
+/**
+ * Grenzlinienkarte aus der Materialkarte (Nutzer 02.12.2026): Die Karte mit reinen Farben färbte das Ergebnis ein (Magenta-Lisenen,
+ * gelbe Bänder). Ans Modell geht stattdessen nur, wo ein Material endet: schwarze Linien (etwa 2 px) auf Weiß, keine Farbe.
+ * Die Lage der Grenzen bleibt also erhalten, welches Material wohin gehört, zeigt das Eingabebild. `tol`: Summe der
+ * RGB-Abstände, ab der zwei Nachbarpixel als verschiedene Flächen gelten (Kantenglättung bleibt darunter oder wird Linie).
+ */
+export function outlinePixels(src: Uint8ClampedArray, width: number, height: number, tol = 48): Uint8ClampedArray {
+  const out = new Uint8ClampedArray(src.length).fill(255);
+  const differs = (a: number, b: number) =>
+    Math.abs(src[a]! - src[b]!) + Math.abs(src[a + 1]! - src[b + 1]!) + Math.abs(src[a + 2]! - src[b + 2]!) > tol;
+  const ink = (i: number) => {
+    out[i] = out[i + 1] = out[i + 2] = 0;
+  };
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const i = (y * width + x) * 4;
+      if (x + 1 < width && differs(i, i + 4)) {
+        ink(i);
+        ink(i + 4);
+      }
+      if (y + 1 < height && differs(i, i + width * 4)) {
+        ink(i);
+        ink(i + width * 4);
+      }
+    }
+  }
+  return out;
+}
+
+/** Grenzlinienkarte als PNG-Data-URL aus der farbigen Materialkarte (PNG-Data-URL) */
+export async function outlineMask(dataUrl: string): Promise<string> {
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth;
+  c.height = img.naturalHeight;
+  const g = c.getContext('2d', { willReadFrequently: true })!;
+  g.drawImage(img, 0, 0);
+  const data = g.getImageData(0, 0, c.width, c.height);
+  data.data.set(outlinePixels(data.data, c.width, c.height));
+  g.putImageData(data, 0, 0);
+  return c.toDataURL('image/png');
+}
