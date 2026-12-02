@@ -1334,9 +1334,57 @@ html .s-sk-titel span { color: #CAD6D2; }
 /* Brotkrumen im s-sk-Kopf (Glossar, Blog) */
 html .s-sk .krumen { color: var(--auf-dunkel-2); }
 html .s-sk .krumen a { color: var(--auf-dunkel); }
-/* Mobil keine zentrierten Texte (Nutzer 02.12.2026): Hero, Abschnittsköpfe, Quellen, KI-Schluss linksbündig; Wortmarke bleibt Grafik */
-@media (max-width: 767px) {
-  html .ff-hero-text, html .ff .ff-kopf, html .ki-innen { justify-items: start; text-align: left; }
-  html .ff-quellen { text-align: left; }
-  html .ki-innen .ki-feld { justify-self: stretch; }
+/* ===== Linke Kante (Nutzer 02.12.2026: keine zentrierten Texte, Layout neu gedacht) =====
+   Ein Raster, eine Kante: alles beginnt an der linken Inhaltskante (--ff-inhalt), nichts steht auf der Mittelachse.
+   Abschnittsköpfe wie Plankopf-Felder: Haarlinie über die Inhaltsbreite, Titel zweizeilig links (schwarz / grau),
+   ein Satz rechts unten. Schritte ohne Zickzack: Legende links (bleibt beim Lesen stehen), Bild rechts.
+   Abschluss geteilt: Frage links, Eingabe rechts. Mobil eine Spalte, dieselbe Kante. Die Wortmarke im Fuß bleibt Grafik. */
+html .ff-hero-text, html .ff .ff-kopf, html .ki-innen { justify-items: start; text-align: left; }
+html .ff-quellen { text-align: left; }
+
+/* Einstieg: Titel, Satz und Adresse oben links, das App-Fenster darunter über die ganze Breite */
+html .ff-hero-text { max-width: none; }
+html .ff-hero h1 span { display: block; }
+html .ff-hero-text p { max-width: 44ch; }
+
+/* Abschnittskopf als Feld: Linie, Titel links (7 von 12), Satz rechts unten */
+html .ff .ff-kapitel > .ff-wrap > .ff-kopf { max-width: none; margin-inline: 0; padding-top: var(--ff-a-5); border-top: 1px solid var(--ff-linie);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: var(--ff-a-7); align-items: end; }
+html .ff .ff-kopf .ff-titel { max-width: none; }
+html .ff .ff-kopf .ff-titel span { display: block; }
+html .ff .ff-kapitel > .ff-wrap > .ff-kopf .ff-text { grid-column: 2; margin: 0; }
+
+/* So funktioniert’s: jede Zeile gleich gebaut, Legende links (4 von 12) mit Linie, Bild rechts (8 von 12) */
+html .ff .ff-schritt, html .ff .ff-schritt--rechts { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--ff-a-7); align-items: start; }
+html .ff .ff-schritt--rechts .ff-schritt-text { order: 0; }
+html .ff .ff-schritt-text { position: sticky; top: var(--ff-a-10); padding-top: var(--ff-a-4); border-top: 1px solid var(--ff-linie); max-width: none; }
+html .ff .ff-schritt-text p:not(#_) { max-width: 32ch; }
+
+/* Abschluss „Womit fangen Sie an?“ bleibt am Desktop mittig (Nutzer 02.12.2026); mobil linksbündig wie der Rest */
+html .ff-einstieg .ki-innen { width: var(--ff-inhalt); max-width: none; padding-inline: 0; margin-inline: auto; }
+@media (min-width: 768px) {
+  html .ki-innen { justify-items: center; text-align: center; }
+  html .ki-innen > .ki-h2 { max-width: 20ch; }
 }
+
+/* Einstieg: Adresseingabe rechts auf Höhe des Titels (Nutzer 02.12.2026): Titel links (7 von 12), Satz und Eingabe rechts (5 von 12), unten bündig */
+@media (min-width: 1101px) {
+  html .ff-hero-text { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: var(--ff-a-7); align-items: end; }
+  html .ff-hero-text > h1 { grid-column: 1; grid-row: 1 / span 2; }
+  html .ff-hero-text > p:not(.ff-handy-hinweis) { grid-column: 2; grid-row: 1; margin-top: 0; }
+  html .ff .ff-hero-text > .ff-adresse { grid-column: 2; grid-row: 2; width: 100%; margin-top: var(--ff-a-4); }
+}
+
+@media (max-width: 1100px) {
+  html .ff .ff-kapitel > .ff-wrap > .ff-kopf { grid-template-columns: 1fr; row-gap: var(--ff-a-3); }
+  html .ff .ff-kapitel > .ff-wrap > .ff-kopf .ff-text { grid-column: 1; }
+  html .ff .ff-schritt, html .ff .ff-schritt--rechts { grid-template-columns: 1fr; gap: var(--ff-a-4); }
+  html .ff .ff-schritt-text { position: static; }
+}
+@media (max-width: 899px) { html .ki-innen .ki-feld { justify-self: stretch; } }
+
+/* Eine Kante für alle Seiten (02.12.2026): Unterseiten lagen bei 1440 px auf fünf Kanten (60 / 64 / 88 / 100 / 120 px),
+   Kopfzeile und Startseite auf 48. Jetzt beginnen Seitenkopf, Bühne, Abschnitte, Rechtstexte, Artikel und Abschluss auf --ff-inhalt (Lesetexte behalten ihre Zeilenlänge). */
+html :is(.s-sk-kopf, .s-sk-buehne, main .site-container, main .rahmen, .s-ab-innen, .s-rd-innen, .s-wt-innen, .s-bk-leiste, .ki-innen) {
+  width: var(--ff-inhalt); max-width: none; margin-inline: auto; padding-inline: 0; }
+html .ffu-innen { width: var(--ff-inhalt); max-width: none; padding-inline: 0; }
