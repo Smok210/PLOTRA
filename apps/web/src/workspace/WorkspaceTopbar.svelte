@@ -145,11 +145,11 @@
                   class="scenario"
                   ondblclick={() => { variantsOpen = false; startEdit(); }}
                   use:tooltip={{ text: variantName(ws.evaluation?.name), description: ws.readOnly ? t('Scenarios') : t('Double-click to rename'), placement: 'bottom', disabled: variantsOpen }}
-                  aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}><span class="scenario-name">{variantName(ws.evaluation?.name)}</span><Icon name="chevron-down" size={12} /></button>
+                  ><span class="scenario-name">{variantName(ws.evaluation?.name)}</span><Icon name="chevron-down" size={12} /></button>
               {/snippet}
             </Popover.Trigger>
             <Schwebe roh align="start" side="bottom">
-              <VariantOverview onClose={() => (variantsOpen = false)} onCompare={(ids) => onCompare?.(ids)} />
+              <VariantOverview onClose={() => (variantsOpen = false)} onCompare={(ids) => onCompare?.(ids)} onRename={() => { variantsOpen = false; renameFromMenu(); }} />
             </Schwebe>
           </Popover.Root>
         </span>
@@ -239,10 +239,11 @@
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  /* Kürzungsreihenfolge: erst die Variante (schrumpft 100× stärker), dann das Projekt, der Modus nie */
+  /* Kürzungsreihenfolge (02.12.2026 umgedreht): erst das Projekt (steht auch im Seitentitel und in der Übersicht),
+     dann die Variante – sie ist das, woran gerade gearbeitet wird; der Modus nie */
   .project {
     color: var(--g-text);
-    flex-shrink: 1;
+    flex-shrink: 100;
     max-width: 13rem;
     display: inline-flex;
     align-items: center;
@@ -286,8 +287,9 @@
   .scenario {
     color: var(--g-text);
     font-weight: var(--p-gewicht-normal);
-    max-width: 12rem;
-    flex-shrink: 100;
+    /* 02.12.2026: flexibel bis 24rem statt fest 12rem – kürzt erst, wenn die Kopfleiste wirklich voll ist */
+    max-width: 24rem;
+    flex-shrink: 1;
     display: inline-flex;
     align-items: center;
     gap: 4px;

@@ -9,7 +9,7 @@
 .startseite {
   --tx: var(--graphite-100);
   --tx2: var(--graphite-75);
-  --tx3: #8A9592; /* Graphit 50 wäre für Kleintext zu hell */
+  --tx3: #6C7573; /* Kleintext ≥ 4,5:1 auf Weiß (02.12.2026, vorher #8A9592 mit 3:1) */
   --hell: var(--frost-10);
   --frost-neu: var(--fog-10);
   --nebel: var(--fog-50);
@@ -62,8 +62,6 @@ html.lenis, html.lenis body { height: auto; }
 
 /* Dunkle Bänder: Bedienelemente und Fokus in Dunkel, Fokusring in Signal */
 [data-ton="dunkel"] { color-scheme: dark; }
-[data-ton="dunkel"] :focus-visible { outline-color: var(--signal); }
-.kopf-neu--dunkel :focus-visible { outline-color: var(--signal); }
 .fp-titel { font-weight: var(--p-gewicht-normal); }
 
 /* ---------- Schrittfolge (Schrittfolge.tsx): Schritte links, Nahaufnahme rechts; Ablauf und Grundrisse ---------- */
@@ -88,7 +86,8 @@ html.lenis, html.lenis body { height: auto; }
 .nh-knopf.ist-an { background: var(--graphit); color: #fff; } /* Hauptknopf der App: Graphit */
 .nh-knopf svg { width: 1.4cqi; height: 1.4cqi; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .nh-haken { width: 1.5cqi; height: 1.5cqi; flex: none; fill: none; stroke: var(--salbei-dunkel); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.nh-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -.18em; background: var(--signal); animation: nh-blink 1s steps(1) infinite; }
+/* Schreibmarke blinkt einmal und bleibt dann stehen (Prüfrunde 4, 02.12.2026: vorher endlos) */
+.nh-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -.18em; background: var(--signal); animation: nh-blink 1s steps(1) 1; }
 @keyframes nh-blink { 50% { opacity: 0; } }
 .nh-pruefung, .nh-ergebnis { position: absolute; left: 50%; bottom: 5%; translate: -50% 0; z-index: 6; display: flex; align-items: center; gap: .8cqi; white-space: nowrap; padding: .9cqi 1.6cqi; border-radius: .95cqi; font-size: 1.25cqi; }
 .nh-pruefung { background: #fff; color: var(--tx); box-shadow: 0 1.6cqi 3.4cqi -1.4cqi rgba(0,0,0,.6); }
@@ -121,7 +120,7 @@ html.lenis, html.lenis body { height: auto; }
 .nh-kataster { aspect-ratio: 192 / 128; overflow: hidden; background: var(--fog-10); }
 .nh-flur { fill: var(--signal); fill-opacity: 0; stroke: var(--z-linie-leise); stroke-width: .3; stroke-linejoin: round; }
 .nh-flur--wahl { stroke: var(--signal-tief); stroke-width: .55; }
-.nh-kataster-quelle { position: absolute; left: 1.2cqi; bottom: 1cqi; font: 400 .75cqi var(--font-mono); color: var(--tx3); opacity: .7; }
+.nh-kataster-quelle { position: absolute; left: 1.2cqi; bottom: 1cqi; font: 400 .75cqi var(--font-mono); color: var(--tx3); }
 .nh-auswahl { right: 4%; top: 18%; width: 23%; padding: 1.6cqi; display: grid; gap: 1.1cqi; }
 .nh-auswahl ul { display: grid; gap: .7cqi; font-size: 1.2cqi; }
 .nh-auswahl li { display: flex; align-items: center; gap: .7cqi; transition: opacity var(--p-dauer-wechsel); }
@@ -162,6 +161,16 @@ html.lenis, html.lenis body { height: auto; }
 .nh-variante { position: relative; padding: 1cqi 1cqi 1.2cqi; transition: box-shadow var(--p-dauer-flaeche), opacity var(--p-dauer-flaeche), transform var(--p-dauer-flaeche); }
 .nh-variante svg { display: block; width: 100%; aspect-ratio: 1; background: var(--fog-10); border-radius: .95cqi; }
 .nh-variante.ist-gewaehlt { box-shadow: 0 0 0 2px var(--petrol), 0 2.6cqi 5.4cqi -1.8cqi rgba(0,0,0,.62); }
+/* Telefon (02.12.2026): fünf Karten hätten 3–5 px Schrift. Dort nur die gewählte Variante, dreifach vergrößert
+   (≈ 11 px), ohne Kennwert-Zeilen; das Ergebnis darunter entfällt, es steht in der Karte. */
+@media (max-width: 599px) {
+  .nh-varianten { grid-template-columns: minmax(0, 1fr); left: 22%; right: 22%; top: 47%; }
+  .nh-variante:not(:last-child) { display: none; }
+  .nh-variante > * { zoom: 3; }
+  .nh-variante svg { width: 46%; margin-inline: auto; }
+  .nh-variante .nh-v-werte, .nh-variante .nh-v-pruef { display: none; }
+  .nh-ablauf-4 .nh-ergebnis, .nh-szene:has(.nh-varianten) .nh-ergebnis { display: none; }
+}
 .nh-v-parzelle { fill: #fff; stroke: var(--signal); stroke-width: .7; stroke-dasharray: 2 1.4; }
 .nh-v-abstand { fill: var(--z-abstand-flaeche); fill-opacity: .3; stroke: var(--z-abstand-linie); stroke-width: .35; }
 .nh-v-block { stroke: var(--graphit); stroke-width: .45; stroke-linejoin: round; }
@@ -330,7 +339,7 @@ html.lenis, html.lenis body { height: auto; }
 .ki-lead { margin-top: 16px; max-width: 46ch; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--tx2); }
 .ki-feld { margin-top: 48px; width: min(100%, 720px); padding: 12px; border-radius: var(--p-radius-bedien); background: #fff; text-align: left;
   box-shadow: 0 0 0 1px var(--linie-neu), 0 30px 60px -30px rgba(26,30,32,.35); transition: box-shadow var(--p-dauer-bedien); }
-.ki-feld:focus-within { box-shadow: 0 0 0 1.5px var(--tx), 0 30px 60px -30px rgba(26,30,32,.35); }
+.ki-feld:focus-within { box-shadow: 0 0 0 2px var(--p-farbe-fokus), 0 30px 60px -30px rgba(26,30,32,.35); }
 .ki-feld textarea { display: block; width: 100%; min-height: 84px; resize: none; border: 0; outline: none; background: transparent; padding: 6px 8px; font: var(--p-gewicht-normal) var(--p-schrift-18)/var(--p-zeile-text) var(--font-sans); color: var(--tx); }
 .ki-feld textarea::placeholder { color: var(--tx3); }
 .ki-feld-fuss { display: flex; align-items: center; justify-content: flex-end; gap: 12px; margin-top: 8px; }
@@ -338,13 +347,13 @@ html.lenis, html.lenis body { height: auto; }
 @media (hover: hover) and (pointer: fine) {
 .ki-feld button:hover { background: var(--graphite-100); }
 }
-.ki-feld button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.ki-feld button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .ki-anfragen { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; }
 .ki-anfragen button { padding: 8px 12px; border-radius: var(--p-radius-bedien); border: 1px solid var(--nebel); background: rgba(255,255,255,.7); color: var(--tx2); font: var(--p-gewicht-normal) var(--p-schrift-13)/var(--p-zeile-eng) var(--font-sans); cursor: pointer; transition: border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .ki-anfragen button:hover { border-color: var(--tx3); color: var(--tx); }
 }
-.ki-anfragen button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.ki-anfragen button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .ki-fuss { margin-top: 24px; font-size: var(--p-schrift-13); color: var(--tx2); }
 .ki-fuss a { color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 3px; }
 @media (prefers-reduced-motion: reduce) { .nh-caret, .nh-dreht { animation: none; } }

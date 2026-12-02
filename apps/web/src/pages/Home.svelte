@@ -186,6 +186,9 @@
   const isoOk = (p: Project) => !!p.isoImage && !brokenIso.has(p._id);
   // „gesperrt“ (Eignung mit Ausschlussgrund) ist eine Aussage, kein Leerwert: Graphit mit Orange-Punkt statt Fog (02.12.2026)
   const isBlocked = (c: { text: string; muted?: boolean }) => !!c.muted && c.text === t('blocked');
+  /** zuletzt geändert (Kennwerte des Servers), sonst angelegt – auf der Karte statt des doppelten Erstelldatums (02.12.2026) */
+  const changedAt = (p: Project) => p.figures?.lastChanged ?? p.createdAt;
+  const mineCount = $derived(all.filter(isMine).length);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
   const canRename = (p: Project) => isMine(p) || p.userPermissions?.includes('UPDATE:PROJECT');
 </script>
@@ -250,7 +253,10 @@
           {#each Array.from({ length: 3 }) as _, i (i)}<div class="skeleton-box card-sk"></div>{/each}
         </div>
       {:else if $projects.isError}
-        <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
+        <div class="load-error" role="alert">
+          <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
+          <Button size="small" icon="refresh" loading={$projects.isFetching} onclick={() => $projects.refetch()}>{t('Try again')}</Button>
+        </div>
       {:else if !list.length && filter === 'all' && modeFilter === 'all' && !search.trim()}
         <!-- leere Startseite: erster Schritt passend zum Modus (Dok. 61 §3.2) -->
         <div class="empty">
@@ -267,8 +273,8 @@
               ariaLabel={t('Project filters')}
               items={[
                 { value: 'all', label: `${t('All projects')} (${all.length})` },
-                { value: 'mine', label: t('Created by me') },
-                { value: 'shared', label: t('Shared with me') }
+                { value: 'mine', label: `${t('Created by me')} (${mineCount})` },
+                { value: 'shared', label: `${t('Shared with me')} (${all.length - mineCount})` }
               ]}
             />
           </div>
@@ -323,7 +329,7 @@
                     {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                   </div>
                   <div class="meta">
-                    <span class="project-name">{displayName(p)}</span>
+                    <span class="project-name" title={displayName(p)}>{displayName(p)}</span>
                     <!-- Zusatzzeile immer mit fester Höhe: Kacheln einer Reihe bleiben bündig -->
                     <span class="project-sub">{d ?? [p.city, p.district].filter(Boolean).join(' · ')}</span>
                     <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
@@ -334,7 +340,7 @@
                         {#each cardColumns as col (col.id)}
                           {@const c = col.cell(p.figures, colCtx)}
                           <div title={col.id === 'unitsMix' ? mixText(unitsByType(p)) || c.title : c.title}>
-                            <dt>{col.id === 'unitsMix' ? t('Units') : col.label()}</dt>
+                            <dt title={col.id === 'unitsMix' ? t('Units') : col.label()}>{col.id === 'unitsMix' ? t('Units') : col.label()}</dt>
                             <dd class:muted={c.muted && !isBlocked(c)} class:blocked={isBlocked(c)}>{#if isBlocked(c)}<span class="tone warn" aria-hidden="true"></span>{/if}{c.text}{#if col.id === 'unitsMix' && mixParts(p.figures).length}<span class="mix" aria-hidden="true">{#each mixParts(p.figures) as m (m.rooms)}<i style="flex-grow:{m.n};background:{mixColor(m.rooms)}"></i>{/each}</span>{/if}</dd>
                           </div>
                         {/each}
@@ -345,7 +351,7 @@
                 <div class="card-footer">
                   <!-- Variantenzahl erst ab zwei: bei allen gleich „1“ sagt sie nichts (Nutzer 30.11.) -->
                   {#if (p.numberOfEvaluations ?? 0) > 1}<span class="mono">{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>{/if}
-                  <span class="mono datum">{formatDate(p.createdAt)}</span>
+                  {#if changedAt(p)}<span class="mono datum">{t('Changed {date}', { date: formatDate(changedAt(p)) })}</span>{/if}
                   <span class="card-actions">
                     {#if canRename(p)}<IconButton icon="pencil" label={t('Rename project {name}', { name: displayName(p) })} size="small" onclick={() => startRename(p)} />{/if}
                     {#if canDelete(p)}<IconButton icon="trash" label={t('Delete project {name}', { name: displayName(p) })} size="small" onclick={() => (toDelete = p)} />{/if}
@@ -365,8 +371,8 @@
                 <tr>
                   <th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th>
                   <th scope="col">{t('Name')}</th>
-                  {#each columns as col (col.id)}
-                    <th scope="col" class="fig" aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
+                  {#each columns as col, i (col.id)}
+                    <th scope="col" class="fig" class:neben={i >= 3} aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
                       {#if col.pending}
                         <span use:tooltip={col.hint?.() ?? ''}>{col.label()}</span>
                       {:else}
@@ -376,8 +382,8 @@
                       {/if}
                     </th>
                   {/each}
-                  {#if anyShared}<th scope="col">{t('Members')}</th>{/if}
-                  <th><span class="visually-hidden">{t('Actions')}</span></th>
+                  {#if anyShared}<th scope="col" class="neben">{t('Members')}</th>{/if}
+                  <th class="t-actions"><span class="visually-hidden">{t('Actions')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -387,17 +393,17 @@
                   <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
                     <td class="t-thumb">{#if isoOk(p)}<img src={p.isoImage} alt={t('{name} preview', { name: displayName(p) })} loading="lazy" onerror={() => brokenIso.add(p._id)} />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} nord={false} />{/if}</td>
                     <td class="t-name">
-                      <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{displayName(p)}</a>
+                      <a href="/project/{p._id}" title={displayName(p)} onclick={(e) => e.stopPropagation()}>{displayName(p)}</a>
                       {#if sub || (p.effectiveMode && p.effectiveMode !== myMode)}<span class="muted">{sub}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>{/if}
                     </td>
-                    {#each columns as col (col.id)}
+                    {#each columns as col, i (col.id)}
                       {@const c = col.cell(p.figures, colCtx)}
-                      <td class="fig" class:muted={c.muted && !isBlocked(c)} class:pending={col.pending} class:text-cell={!!c.tone} title={c.title}>
+                      <td class="fig" class:neben={i >= 3} class:muted={c.muted && !isBlocked(c)} class:pending={col.pending} class:text-cell={!!c.tone} title={c.title}>
                         <span class="fig-v">{#if c.tone || isBlocked(c)}<span class="tone {c.tone ?? 'warn'}" aria-hidden="true"></span>{/if}{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
                       </td>
                     {/each}
                     {#if anyShared}
-                      <td>
+                      <td class="neben">
                         <span class="stack">
                           {#each (p.members ?? []).slice(0, 4) as m (m._id)}<Avatar name={m.firstName} email={m.email} size="1.5rem" />{/each}
                         </span>
@@ -699,7 +705,14 @@
 
   @media (max-width: 1200px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Tabelle (02.12.2026): unter 1200 px nur Name, die ersten drei Kennwerte und Aktionen – vorher lief sie bei 1024 px über */
+    .projects .neben { display: none; }
   }
+  /* Name und Aktionen bleiben beim seitlichen Scrollen stehen */
+  .t-name { position: sticky; left: 0; z-index: 1; background: var(--white); }
+  .projects th.t-actions, .projects td.t-actions { position: sticky; right: 0; z-index: 1; background: var(--white); }
+  .load-error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .load-error .field-error { margin: 0; }
   @media (max-width: 900px) {
     .workspace { grid-template-columns: minmax(0, 1fr); }
     .rail { display: none; }

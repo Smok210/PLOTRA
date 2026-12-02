@@ -24,5 +24,5 @@
   "{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.": "{n} trasteros no caben junto a los núcleos: prevea almacenamiento en las viviendas u otro sótano.",
   "State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.": "La normativa del Land exige un trastero suficientemente grande por vivienda (dentro o fuera de ella, sin superficie fijada). Regla de la casa: 5,0 m² de almacenamiento por vivienda, de ellos al menos 1,0 m² en la vivienda; el resto como trastero.",
   "No room left for the bicycle room in the basement – plan it at ground level.": "No queda sitio en el sótano para el cuarto de bicicletas: prevéalo a nivel de calle.",
-  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Aparcamiento: {n} plaza(s) del 1.er sótano ceden su lugar a la zona de trasteros."
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Aparcamiento: {n} {n:plaza del 1.er sótano cede|plazas del 1.er sótano ceden} su lugar a la zona de trasteros."
 }

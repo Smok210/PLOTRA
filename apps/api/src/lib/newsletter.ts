@@ -93,6 +93,26 @@ export function confirmUserNewsletter(ctx: Ctx, userId: string) {
   ctx.db.prepare("UPDATE newsletter SET status = 'active', confirmed_at = ?, updated_at = ? WHERE user_id = ? AND status = 'pending'").run(now, now, userId);
 }
 
+/**
+ * Konto hat die E-Mail-Adresse geändert: Eintrag des Kontos zieht mit (Status, Einwilligung und Token bleiben). Gibt es zur
+ * neuen Adresse schon einen eigenen Eintrag (z. B. von der Website), bleibt der alte Eintrag unverändert stehen und der
+ * neue wird mit dem Konto verknüpft; ist das Konto angemeldet, gilt die Anmeldung für die neue Adresse.
+ */
+export function moveUserNewsletter(ctx: Ctx, userId: string, oldEmail: string, newEmail: string) {
+  const now = nowIso();
+  const alt = byEmail(ctx, oldEmail);
+  const neu = byEmail(ctx, newEmail);
+  if (alt && alt.user_id === userId && !neu) {
+    ctx.db.prepare('UPDATE newsletter SET email = ?, updated_at = ? WHERE id = ?').run(norm(newEmail), now, alt.id);
+    return;
+  }
+  if (neu && !neu.user_id) ctx.db.prepare('UPDATE newsletter SET user_id = ?, updated_at = ? WHERE id = ?').run(userId, now, neu.id);
+  if (alt && alt.user_id === userId && alt.status === 'active') {
+    syncUserNewsletter(ctx, { id: userId, email: newEmail, email_confirmed: 1 }, true, 'settings');
+    ctx.db.prepare("UPDATE newsletter SET status = 'unsubscribed', unsubscribed_at = ?, updated_at = ? WHERE id = ?").run(now, now, alt.id);
+  }
+}
+
 const TEXTE = {
   de: {
     betreff: 'Bitte bestätigen Sie Ihre Anmeldung zum PLOTRA-Newsletter',

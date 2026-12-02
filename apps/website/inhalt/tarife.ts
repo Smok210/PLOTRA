@@ -11,7 +11,7 @@ export type Tarif = {
 };
 
 export const TARIFE: Tarif[] = [
-  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos testen', href: APP_URL,
+  { name: 'Free', satz: 'Ein Projekt, von der Adresse bis zur Auswertung.', preis: '0 €', knopf: 'Kostenlos starten', href: APP_URL,
     punkte: ['Ein Projekt', '50 Credits im Monat', 'Baukörper und Kennzahlen'],
     eckdaten: [['Projekte', '1'], ['Credits', '50 im Monat'], ['Grundrisse', '–'], ['Export', '–']] },
   { name: 'Pro', satz: 'Projekte ohne Grenze, mit Umweltdaten und allen Exporten.', preis: '79 €', knopf: 'Pro wählen', href: APP_URL,
@@ -27,13 +27,13 @@ export const TARIFE: Tarif[] = [
 
 /* Englische Tarife (29.11.2026), gleiche Preise und Leistungen. */
 export const TARIFE_EN: Tarif[] = [
-  { name: 'Free', satz: 'One project, from the address to the review.', preis: '€0', knopf: 'Try for free', href: APP_URL,
+  { name: 'Free', satz: 'One project, from the address to the review.', preis: '€0', knopf: 'Start for free', href: APP_URL,
     punkte: ['One project', '50 credits per month', 'Massing and statistics'],
     eckdaten: [['Projects', '1'], ['Credits', '50 per month'], ['Floor plans', '–'], ['Export', '–']] },
   { name: 'Pro', satz: 'Unlimited projects, with environmental data and all exports.', preis: '€79', knopf: 'Choose Pro', href: APP_URL,
     punkte: ['Unlimited projects', '1,000 credits per month', 'Environmental data and all exports'],
     eckdaten: [['Projects', 'unlimited'], ['Credits', '1,000 per month'], ['Floor plans', '–'], ['Export', 'all formats']] },
-  { name: 'Studio', satz: 'Plus furnished floor plans, pre-checked against state building law. 7-day trial with an annual plan.', preis: '€249', knopf: 'Choose Studio', href: APP_URL, pro: true,
+  { name: 'Studio', satz: 'Plus furnished floor plans, pre-checked against German state building law (Germany only for now). 7-day trial with an annual plan.', preis: '€249', knopf: 'Choose Studio', href: APP_URL, pro: true,
     punkte: ['2,500 credits per month', 'Furnished floor plans', '7-day trial with an annual plan'],
     eckdaten: [['Projects', 'unlimited'], ['Credits', '2,500 per month'], ['Floor plans', 'yes'], ['Export', 'all formats']] },
   { name: 'Enterprise', satz: 'For practices with their own requirements.', preis: 'On request', knopf: 'Send a request', href: '/en/contact/',

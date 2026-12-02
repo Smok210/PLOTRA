@@ -42,7 +42,7 @@
   import { bplan } from '../../lib/workspace/bplan.svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import { qk } from '../../lib/query';
-  import { evaluationApi } from '../../lib/api/endpoints';
+  import { evaluationApi, type SetbackAreaJson } from '../../lib/api/endpoints';
   import { hasPlanTargets, planTargets, stanceOf, type PlanStance, type PlanTargets } from '../../lib/workspace/bplanScenario';
   import { roman } from '../../lib/workspace/bplanForm';
   import { currentVariantIndex, formatFar, shapeSummary } from '../../lib/workspace/variantHistory';
@@ -350,12 +350,31 @@
   }
   // Fußleiste: eine Statuszeile fasst die Prüfungen zusammen, die Liste klappt über der Fußleiste auf
   let issuesOpen = $state(false);
+  // 02.12.2026: jeder Eintrag hat ein Ziel – „Zeigen“ blendet die Abstandsflächen ein und schwenkt zur ersten verletzten,
+  // „Zur Regel“ öffnet den Reiter mit der Einstellung
+  type Issue = { text: string; bad: boolean; act?: { label: string; run: () => void } };
+  function toRule(tab: GzTab, id?: string) {
+    issuesOpen = false;
+    setGzTab(tab);
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
+  function showSetbackArea(pick: (a: SetbackAreaJson) => boolean) {
+    ws.setShowSetbacks(true);
+    const a = ws.setbacks?.areas.find(pick);
+    if (a?.polygon.length) ws.view?.focusPoint(centroid(a.polygon));
+  }
   const issues = $derived.by(() => {
-    const out: { text: string; bad: boolean }[] = [];
+    const out: Issue[] = [];
     if (!hasBuildings) return out;
-    if (scrIssue) out.push({ text: scrIssue, bad: true });
-    if (ws.setbacks?.violations) out.push({ text: t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations }), bad: true });
-    if (ws.setbacks?.notes) out.push({ text: t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes }), bad: false });
+    if (scrIssue) out.push({ text: scrIssue, bad: true, act: { label: t('Go to rule'), run: () => toRule('goal') } });
+    if (ws.setbacks?.violations) out.push({ text: t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations }), bad: true, act: { label: t('Show in scene'), run: () => showSetbackArea((a) => !a.ok) } });
+    // Stellplätze (02.12.2026): Bedarf > 0, aber keiner angelegt – vorher sagte das nur der Assistent. Bedarf aus den
+    // Parkplätzen der Generierung, ohne Parkplatz aus Wohnungen × Schlüssel der Zone (aufgerundet)
+    const q = ws.stats.statisticsZones.find((s) => s.zoneId === zone.id)?.quantities;
+    const need = q?.requiredParkingSpots ?? Math.ceil((q?.numberOfUnits ?? 0) * (Number(inputs.targetParkingRatio) || 0) - 1e-9);
+    if (q && need > 0 && Math.round(q.numberOfParkingSpots) === 0)
+      out.push({ text: t('Parking spaces: {have} of {need}', { have: 0, need }), bad: true, act: { label: t('Go to rule'), run: () => toRule('rules', 'gz-parking') } });
+    if (ws.setbacks?.notes) out.push({ text: t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes }), bad: false, act: { label: t('Show in scene'), run: () => showSetbackArea((a) => !!a.notes?.length) } });
     return out;
   });
   const problemCount = $derived(issues.filter((i) => i.bad).length);
@@ -708,7 +727,10 @@
     {#if issuesOpen && issues.length}
       <ul class="issues" id="gz-issues">
         {#each issues as it, i (i)}
-          <li class:bad={it.bad}><span class="dot" aria-hidden="true"></span><span>{it.text}</span></li>
+          <li class:bad={it.bad}>
+            <span class="dot" aria-hidden="true"></span><span class="issue-text">{it.text}</span>
+            {#if it.act}<button type="button" class="text-link issue-act" onclick={it.act.run}>{it.act.label}</button>{/if}
+          </li>
         {/each}
       </ul>
     {/if}
@@ -1016,6 +1038,13 @@
   }
   .issues li.bad {
     color: var(--tinte);
+  }
+  .issue-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .issue-act {
+    flex: none;
   }
   .text-link.review {
     margin-left: auto;

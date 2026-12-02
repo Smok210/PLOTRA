@@ -46,8 +46,8 @@
 <li class="lrow" class:on>
   <div class="main">
     <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
-      <span class="name" use:expandable>{name}</span>
-      {#if meta}<span class="meta" use:expandable>{meta}</span>{/if}
+      <span class="name" title={name} use:expandable>{name}</span>
+      {#if meta}<span class="meta" title={meta} use:expandable>{meta}</span>{/if}
     </div>
     {#if busy}
       <span class="state" aria-label={t('Loading…')}><Spinner size={13} /></span>

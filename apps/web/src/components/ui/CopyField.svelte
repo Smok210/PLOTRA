@@ -29,7 +29,7 @@
     gap: 8px;
     align-items: center;
     background: var(--flaeche-plan);
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     border-radius: var(--r-knopf);
     padding: 2px 2px 2px 12px;
     min-width: 0;

@@ -78,7 +78,7 @@
     align-items: center;
     gap: 2px;
     padding: 0 6px;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     border-radius: var(--r-knopf);
     background: var(--white);
     height: var(--h-gross);
@@ -86,7 +86,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
   .stepper:hover:not(.disabled) {
-    border-color: var(--linie-knopf);
+    border-color: var(--kante-hover);
   }
 }
   .stepper:focus-within {

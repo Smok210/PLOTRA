@@ -657,7 +657,7 @@
     <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof shapes the building in the scene and the sun simulation and counts for the setback areas (< 70°: one third of its height). It adds floor area only when the roof storey is used.') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
     <PictoPicker
       label={t('Roof')}
-      columns={4}
+      columns={3}
       bind:shown={roofName}
       value={roofType as string}
       options={roofOptions()}
@@ -855,10 +855,11 @@
     </Disclosure>
   </div>
 
+  <!-- Kennzahlen beschriftet (02.12.2026): BGF · NUF · WE statt nur Symbol; voller Name im Tooltip -->
   <div class="stats" title={totals.approximate ? t('(est.)') : undefined}>
-    <span use:tooltip={{ text: t('Gross floor area') }}><Icon name="layers" size={16} /><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
-    <span use:tooltip={{ text: t('Net internal area') }}><Icon name="area" size={16} /><b class="hk-num">{formatNumber(totals.nia, -1)}</b> <span class="hk-unit">m²</span></span>
-    <span use:tooltip={{ text: t('Units') }}><Icon name="units" size={16} /><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
+    <span use:tooltip={{ text: t('Gross floor area') }}><span class="stat-lbl">{t('GFA')}</span><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
+    <span use:tooltip={{ text: t('Net internal area') }}><span class="stat-lbl">{t('NIA')}</span><b class="hk-num">{formatNumber(totals.nia, -1)}</b> <span class="hk-unit">m²</span></span>
+    <span use:tooltip={{ text: t('Units') }}><span class="stat-lbl">{t('Units (abbr.)')}</span><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
   </div>
 
   <div class="footer">
@@ -1105,6 +1106,10 @@
   .stats b {
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
+  }
+  .stat-lbl {
+    font-size: var(--p-schrift-11);
+    color: var(--tinte-2);
   }
   .footer {
     display: flex;

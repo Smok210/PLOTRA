@@ -102,7 +102,7 @@
     background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%234e6460' stroke-width='1.5' stroke-linecap='square' stroke-linejoin='miter'%3E%3Cpath d='m6 9 6 6 6-6' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 12px center;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     border-radius: var(--r-knopf);
     cursor: pointer;
     width: 100%;
@@ -114,7 +114,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
   .dropdown :global(.trigger:hover) {
-    border-color: var(--linie-knopf);
+    border-color: var(--kante-hover);
   }
 }
   .dropdown :global(.trigger:focus) {

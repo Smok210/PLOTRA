@@ -8,7 +8,7 @@ import { GESCHOSS } from '@/komponenten/neu/grundriss-daten';
 
 export const metadata: Metadata = {
   title: 'Floor plans',
-  description: 'Floor plans in PLOTRA: generated, furnished typical floor plans per building section, escape routes measured, bedrooms on the quiet side, pre-checked against state building law.',
+  description: 'Floor plans in PLOTRA: generated, furnished typical floor plans per building section, escape routes measured, bedrooms on the quiet side, pre-checked against German state building law.',
   alternates: { languages: { de: '/produkt/grundrisse/', en: '/en/product/floor-plans/' } },
 };
 
@@ -17,7 +17,7 @@ const MAX_WEG = Math.max(...GESCHOSS.map((w) => w.l)).toLocaleString('en-GB', { 
 export default function FloorPlans() {
   return (
     <>
-      <Kopfband titel="Furnished floor plans" grau="for every unit." satz="PLOTRA generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against state building law. In the example 100 units, 67 m² on average.">
+      <Kopfband titel="Furnished floor plans" grau="for every unit." satz="PLOTRA generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against German state building law. In the example 100 units, 67 m² on average.">
         <KopfBuehne><SzenenBild art="grundriss" label="The floor plan of section 1 on the first floor is drawn: four units with two and three rooms, furnished and labelled" /></KopfBuehne>
       </Kopfband>
 
@@ -26,7 +26,7 @@ export default function FloorPlans() {
         merkmale={[
           { titel: 'Escape routes measured', text: `The longest route in the example is ${MAX_WEG} m, 35 m are permitted.` },
           { titel: 'Unit mix per floor', text: 'Divide the floor differently and the floor plans follow.' },
-          { titel: 'State law from the location', text: 'Checked against the building code of the state the plot is in, here Saxony.' },
+          { titel: 'State law from the location', text: 'Checked against the building code of the German state the plot is in, here Saxony. Building law checks currently cover Germany only.' },
         ]}>
         <SzenenBild art="geschoss" label="First floor of the U-shape with 24 units by number of rooms; the escape routes to the staircases are drawn" />
       </Kapitel>

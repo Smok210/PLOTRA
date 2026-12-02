@@ -67,7 +67,7 @@ html { scrollbar-color: var(--g-600) transparent; }
 .hk-menueknopf span { display: block; width: 15px; height: 1.5px; background: var(--ink); transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus); }
 .hk--offen .hk-menueknopf span:first-child { transform: translateY(3.25px) rotate(45deg); }
 .hk--offen .hk-menueknopf span:last-child { transform: translateY(-3.25px) rotate(-45deg); }
-.hk :focus-visible { outline: 2px solid var(--v-300); outline-offset: 2px; }
+.hk :focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 
 /* Produkt-Panel: Liste der Schritte links, kleine App-Vorschau rechts */
 .hk-panel { pointer-events: auto; display: grid; gap: 8px; width: min(1000px, 100% - 24px); max-height: calc(100dvh - 90px); overflow-y: auto; margin: 8px auto 0; padding: 12px; border: 1px solid rgba(237, 237, 237, 0.16); border-radius: var(--p-radius-flaeche); background: rgba(32, 32, 32, 0.94); -webkit-backdrop-filter: blur(16px); backdrop-filter: blur(16px); color: var(--g-text); box-shadow: 0 30px 60px -30px rgba(14, 14, 14, 0.18); }

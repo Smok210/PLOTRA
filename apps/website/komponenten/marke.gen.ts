@@ -7,6 +7,7 @@ export const MARKE = {
   frost50: '#EBF2F0',
   frost25: '#F5F8F8',
   frost10: '#F9FBFB',
+  fog150: '#7C8F8A',
   fog100: '#AABCB7',
   fog75: '#BFCDC9',
   fog50: '#D5DEDB',

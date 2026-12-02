@@ -53,7 +53,7 @@
     text-align: center;
     font: var(--p-gewicht-betont) var(--p-schrift-18)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     border-radius: var(--r-knopf);
     background: var(--white);
     color: var(--tinte);
@@ -61,7 +61,7 @@
   }
   @media (hover: hover) and (pointer: fine) {
   .codeInput:hover {
-    border-color: var(--linie-knopf);
+    border-color: var(--kante-hover);
   }
 }
   .codeInput:focus {

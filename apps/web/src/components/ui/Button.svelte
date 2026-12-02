@@ -50,7 +50,7 @@
     {...rest}
   >
     {#if loading}
-      <span class="spinner" aria-hidden="true"></span>
+      <span class="spinner" data-ladekreis aria-hidden="true"></span>
     {:else if icon}
       <Icon name={icon} size={iconSize} />
     {/if}
@@ -65,9 +65,9 @@
        Hover Schwarz – genau einer je Ansicht. Tertiär: Textlink (ghost). */
     --btn-bg: var(--white);
     --btn-fg: var(--tinte);
-    --btn-border: var(--linie-knopf);
+    --btn-border: var(--kante);
     --btn-bg-hover: var(--frost);
-    --btn-border-hover: var(--fog);
+    --btn-border-hover: var(--kante-hover);
     --btn-bg-active: var(--hover);
     display: inline-flex;
     align-items: center;

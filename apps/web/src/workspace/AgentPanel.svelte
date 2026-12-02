@@ -464,6 +464,23 @@
   const variantIds = $derived([...new Set([...iterations.map((i) => i.evaluationId), ...messages.flatMap((m) => m.parts.filter((p) => p.type === 'variant').map((p) => p.evaluationId as string))])].filter(Boolean));
   const latestBrief = $derived([...messages].reverse().flatMap((m) => [...m.parts].reverse()).find((p) => p.type === 'brief')?.brief ?? null);
   let historyOpen = $state(true);
+  // Beschriftung der Skizzen (02.12.2026): Nummer zuerst, gemeinsamen Anfang aller Variantennamen weglassen, damit das
+  // Unterscheidende sichtbar bleibt (vorher neun gleiche Anfänge, Nummer abgeschnitten); nur eine Variante → „Iteration n“
+  const iterLabel = $derived.by(() => {
+    const names = [...new Set(iterations.map((i) => variantName(i.evaluationName)))];
+    if (names.length < 2) return (_name: string | undefined) => '';
+    let pre = names.reduce((a, b) => {
+      let k = 0;
+      while (k < a.length && a[k] === b[k]) k++;
+      return a.slice(0, k);
+    });
+    pre = pre.slice(0, pre.search(/[^\s–·:-]*$/)); // nur bis zur letzten Wortgrenze
+    return (name: string | undefined) => {
+      const n = variantName(name);
+      const rest = (pre ? n.slice(pre.length) : n).replace(/^(Variante|Variant|Scenario)\s*/i, '').trim();
+      return rest.length > 14 ? `${rest.slice(0, 13)}…` : rest;
+    };
+  });
   function jumpTo(id: string) {
     document.getElementById(`iter-${id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
@@ -559,7 +576,7 @@
             <li>
               <button class="thumb" class:here={it.evaluationId === ws.evaluationId} onclick={() => jumpTo(it.iterationId!)} use:tooltip={{ text: `${variantName(it.evaluationName)} · ${t('Iteration {n}', { n: it.index })}`, description: it.title, placement: 'bottom' }}>
                 <PlanSketch plan={it.plan!} height={46} mini labels={false} />
-                <span class="thumb-label">{variantName(it.evaluationName).replace(/^(Variante|Variant|Scenario)\s*/i, '').slice(0, 14)} · {it.index}</span>
+                <span class="thumb-label">{#if iterLabel(it.evaluationName)}{it.index} · {iterLabel(it.evaluationName)}{:else}{t('Iteration {n}', { n: it.index })}{/if}</span>
               </button>
             </li>
           {/each}

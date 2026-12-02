@@ -167,7 +167,7 @@
  "Plot: {high} % high, {medium} % elevated flood exposure": "Perceel: {high} % hoge, {medium} % verhoogde overstromingsblootstelling",
  "Plot: {share} % moist or wet": "Perceel: {share} % vochtig of nat",
  "Plot: {hot} % hot or warm, {cool} % cool": "Perceel: {hot} % heet of warm, {cool} % koel",
- "Includes {n} planned building(s).": "Inclusief {n} gepland(e) gebouw(en).",
+ "Includes {n} planned building(s).": "Inclusief {n} {n:gepland gebouw|geplande gebouwen}.",
  "Green corridors link existing green along wet, low ground; pocket parks are proposed on unbuilt land far from larger green; wet low areas suit eco parks and rain retention. Proposals only – check ownership and planning law.": "Groene corridors verbinden bestaand groen langs natte laagten; pocketparken worden voorgesteld op onbebouwde grond ver van groter groen; natte laagten zijn geschikt voor ecoparken en regenwaterberging. Alleen voorstellen – controleer eigendom en planologische regels.",
  "Proposals": "Voorstellen",
  "at the plot": "bij het perceel",

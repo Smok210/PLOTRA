@@ -86,6 +86,7 @@ export default function Pricing() {
           <div className="s-ab-kopf"><h2 className="s-ab-titel">Questions about the plans</h2></div>
           <div className="s-fr">
             <details><summary>Do I need to install anything?<Ic n="plus" /></summary><p>No. PLOTRA runs in the browser.</p></details>
+            <details><summary>Which countries does the building law check cover?<Ic n="plus" /></summary><p>Germany only for now. PLOTRA checks against the building code of the German state the plot is in.</p></details>
             <details><summary>What is a credit?<Ic n="plus" /></summary><p>Credits pay for the computing work in PLOTRA: generating floor plans costs 2 credits per building, an AI rendering 3, a message to the assistant 1, a saved scenario 1.</p></details>
             <details><summary>When do new credits arrive?<Ic n="plus" /></summary><p>On the Free plan, 50 new credits at the start of every month. On Pro (1,000) and Studio (2,500) at the start of every billing period.</p></details>
             <details><summary>What can I export?<Ic n="plus" /></summary><p>On Pro and Studio: presentation sheets in A3 and A4 as PDF, short report, PNG, DXF, SVG, Rhino 3DM, OBJ, GLB, IFC and XLSX. The Free plan has no export.</p></details>

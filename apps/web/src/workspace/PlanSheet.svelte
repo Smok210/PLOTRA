@@ -27,6 +27,7 @@
   import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import { facadeBands, originLabel } from '../lib/workspace/environment';
+  import { bandLegend } from '../lib/workspace/legends';
   import { unitTypeColor, unitTypeInk } from '../lib/scene/SceneView';
   import { roomFill } from '../lib/workspace/roomColors';
   import { formatNumber } from '../lib/util/math';
@@ -1132,6 +1133,8 @@
   });
   /** Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“), gebäude-lokal wie der Umriss */
   const envBands = $derived(building ? facadeBands(building, environmentData.of(building), environmentData.bandMode, 0.9) : []);
+  /** Legende der farbigen Fassadenränder (02.12.2026): vorher nur per Maus-Hinweis an der Linie erklärt */
+  const envLegend = $derived(envBands.length ? bandLegend(environmentData.bandMode) : null);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
   const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
@@ -2605,6 +2608,19 @@
         </svg>
         <span>N</span>
       </div>
+      {#if envLegend}
+        <!-- Legende der farbigen Fassadenränder (02.12.2026): schwebend unten links, damit sie auch bei schmalem Blatt
+             sichtbar bleibt (die Kopfzeilen-Legende weicht dort); vorher nur per Maus-Hinweis an der Linie erklärt -->
+        <div class="band-legend" role="group" aria-label={envLegend.name}>
+          <span class="bl-titel">{envLegend.name}</span>
+          {#if envLegend.title}<span class="bl-sub">{envLegend.title}</span>{/if}
+          <ul>
+            {#each envLegend.entries as e (e.label)}
+              <li><span class="bl-sw" style:background={e.color} aria-hidden="true"></span>{e.label}{#if e.detail}<span class="bl-sub"> {e.detail}</span>{/if}</li>
+            {/each}
+          </ul>
+        </div>
+      {/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div class="zoom" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
         <IconButton size="small" icon="minus" label={t('Zoom out')} placement="top" disabled={zoom <= 1} onclick={() => zoomAt(1 / 1.5)} />
@@ -2811,6 +2827,48 @@
     align-items: center;
     gap: 4px;
     white-space: nowrap;
+  }
+  /* Fassadenränder: schwebender Kasten unten links (Flächenradius, wie die Zoomleiste) */
+  .band-legend {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    max-width: 220px;
+    padding: 12px;
+    background: var(--white);
+    border-radius: var(--p-radius-flaeche);
+    box-shadow: var(--ui-float-shadow);
+    font-size: var(--ui-fs-1);
+    line-height: var(--p-zeile-klein);
+    color: var(--tinte);
+    cursor: default;
+  }
+  .band-legend ul {
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    margin: 4px 0 0;
+    padding: 0;
+    list-style: none;
+  }
+  .band-legend li {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .bl-titel {
+    font-weight: var(--p-gewicht-betont);
+  }
+  .bl-sub {
+    color: var(--tinte-2);
+  }
+  .bl-sw {
+    width: 16px;
+    height: 4px;
+    flex: none;
   }
   .canvas {
     flex: 1;

@@ -145,8 +145,8 @@ export const LOESUNGSSEITEN_EN: Loesung[] = [
     zeichen: 'buero',
     titel: 'For architects',
     hauptzeile: 'Feasibility before the first meeting.',
-    beschreibung: 'PLOTRA for architects: massing and furnished floor plans with unit mix, pre-checked against the state building code, as a feasibility study for the client meeting.',
-    satz: 'PLOTRA generates massing and furnished floor plans and pre-checks them against the state building code. In the example, FAR 2.97 and 100 units fit on one sheet.',
+    beschreibung: 'PLOTRA for architects: massing and furnished floor plans with unit mix, pre-checked against the German state building code, as a feasibility study for the client meeting.',
+    satz: 'PLOTRA generates massing and furnished floor plans and pre-checks them against the German state building code (Germany only for now). In the example, FAR 2.97 and 100 units fit on one sheet.',
     lagen: [
       {
         titel: 'Acquisition',

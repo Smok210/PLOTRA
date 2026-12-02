@@ -100,7 +100,7 @@
   --ink: var(--graphite-100);
   --ink-60: var(--graphite-75);
   --slate: var(--graphite-100);
-  --white: oklch(1 0 0);
+  /* --white kommt aus der Marke (marke.css) und kippt im dunklen Modus mit; hier nicht mehr festhalten (02.12.2026) */
   --frost-light: var(--paper);
   --frost-soft: var(--fog-50);
   --hairline: var(--fog-50);
@@ -415,7 +415,7 @@ body { background: var(--paper); color: var(--ink); }
   @media (hover: hover) and (pointer: fine){
   .knopf-neu--haupt:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
   }
-  .knopf-neu--zweit { background: var(--white); border: 1px solid var(--hairline); color: var(--ink); }
+  .knopf-neu--zweit { background: var(--p-knopf-grund); border: 1px solid var(--p-knopf-rand); color: var(--p-knopf-text); } /* Kante wie in der App (02.12.2026) */
   @media (hover: hover) and (pointer: fine){
   .knopf-neu--zweit:hover { background: var(--canvas); color: var(--ink); }
   }
@@ -438,7 +438,8 @@ body { background: var(--paper); color: var(--ink); }
   --g-flaeche: var(--paper);
   --g-linie: rgba(25, 25, 25, .10); --g-linie-stark: rgba(25, 25, 25, .22);
   --g-text: var(--ink); --g-text-2: var(--ink-60);
-  --aktion: var(--ink); --aktion-hover: #000; --aktion-gedrueckt: #000; --auf-aktion: #fff;
+  /* Hauptknopf über die Knopf-Tokens des Systems: eine Farbe in App und Website, kippt im dunklen Modus mit (02.12.2026) */
+  --aktion: var(--p-knopf-haupt-grund); --aktion-hover: var(--p-knopf-haupt-hover); --aktion-gedrueckt: var(--p-knopf-haupt-hover); --auf-aktion: var(--p-knopf-haupt-text);
   --v-700: var(--ink); --v-500: var(--ink); --v-400: var(--slate); --v-300: var(--frost-soft); --v-100: var(--frost);
 }
 
@@ -466,7 +467,7 @@ body { background: var(--paper); color: var(--ink); }
   @media (hover: hover) and (pointer: fine){
   .hero-knopf--haupt:hover { background: var(--signal-hell); border-color: var(--signal-hell); }
   }
-  .hero-knopf:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+  .hero-knopf:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 
   .hero-protokoll { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--graphit-linie); display: grid; gap: 8px; font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-text) var(--font-mono); color: var(--auf-dunkel-2); }
   .hero-protokoll li { transition: opacity var(--p-dauer-flaeche), transform var(--p-dauer-flaeche); }
@@ -526,7 +527,7 @@ body { background: var(--paper); color: var(--ink); }
   .hero-neu-rechnen:hover:not(:disabled) { color: var(--signal-hell); }
   }
   .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
-  .hero-neu-rechnen:focus-visible { outline: 2px solid var(--signal); outline-offset: 3px; border-radius: 2px; }
+  .hero-neu-rechnen:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 3px; border-radius: 2px; }
   .hz-schatten path { stroke: none; }
   .hz-schatten-umgebung { opacity: .45; } .hz-schatten-umgebung path { fill: var(--z-schatten); }
   .hz-schatten-haus { opacity: .8; } .hz-schatten-haus path { fill: var(--z-schatten); }
@@ -567,7 +568,7 @@ body { background: var(--paper); color: var(--ink); }
    (Auswahl, Hervorhebung, Linkunterstrich). Ohne Ebene, damit es die alten Stile (Ebene „alt“) sicher überschreibt.
    ===================================================================== */
 :root {
-  --tx: var(--graphite-100); --tx2: var(--graphite-75); --tx3: #8A9592; /* tx3: Graphit 50 wäre für Kleintext zu hell */
+  --tx: var(--graphite-100); --tx2: var(--graphite-75); --tx3: #6C7573; /* tx3: Kleintext ≥ 4,5:1 auf Weiß (02.12.2026, vorher #8A9592 mit 3:1) */
   --hell: var(--frost-10); --frost-neu: var(--fog-10); --nebel: var(--fog-50); --linie-neu: var(--fog-25);
   --papier: var(--hell);
   --s-kante: var(--linie-neu); --s-kante-2: var(--fog-25); --s-flaeche: var(--frost-neu); --s-panel: var(--hell); --s-flieder: var(--sunrise-10);
@@ -609,7 +610,6 @@ main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--
 .seitenkopf[data-ton="dunkel"] .artikelkopf__bild img, .s-sk .wb, .s-sk .s-tf {
   border-color: transparent; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 90px -40px rgba(0, 0, 0, .8);
 }
-.s-sk :focus-visible, .s-le :focus-visible, .seitenkopf[data-ton="dunkel"] :focus-visible { outline-color: var(--signal); }
 
 /* Werteleiste */
 .s-le-zeile--an { background: color-mix(in oklab, var(--signal) 8%, transparent); outline-color: color-mix(in oklab, var(--signal) 50%, transparent); }
@@ -679,7 +679,7 @@ main > .artikel:first-child { border-top: 0; }
 /* Einstieg: geöffnetes Haus mit dem möblierten Grundriss von Bauteil 1 (Grundriss3d.tsx) */
 .hero-legende-knoepfe { display: inline-flex; flex-wrap: wrap; gap: 16px; }
 .hz-gate[role="button"] { cursor: pointer; outline: none; }
-.hz-gate[role="button"]:focus-visible { outline: 2px solid var(--signal); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
+.hz-gate[role="button"]:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
 .hz-haus.ist-klickbar { cursor: pointer; }
 .g3-platte { fill: var(--frost-25); stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
 .g3-kern { fill: var(--frost-100); }
@@ -734,6 +734,8 @@ main > .artikel:first-child { border-top: 0; }
 .ra-reihe p { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: var(--p-schrift-13); color: var(--tx2); }
 .ra-reihe p b { color: var(--tx); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 899px) { .ra-reihe { flex-wrap: wrap; } .ra-reihe li { flex: 1 1 calc(50% - 8px) !important; } }
+/* Telefon: Flächenzeile darf umbrechen statt die Seite 6 px zu verbreitern (02.12.2026) */
+@media (max-width: 479px) { .ra-reihe p { flex-wrap: wrap; } .ra-reihe li { flex-basis: 100% !important; } }
 /* Exportformate als Dateikarten */
 .fk-gruppen { display: grid; gap: 16px; grid-template-columns: 1fr; }
 @media (min-width: 700px) { .fk-gruppen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -798,3 +800,10 @@ main > .artikel:first-child { border-top: 0; }
    Adressfelder mit sichtbarem Fokus statt outline: none (Regeln in hulle.css/start.css, hier ohne Ebene überschrieben) */
 #ki-eingabe::placeholder { color: var(--p-farbe-text-2); opacity: 1; }
 .ein-form input:focus-visible, .fs-form input:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-farbe-fokus); box-shadow: none; }
+
+/* ===== Prüfrunde 4 (02.12.2026): eine Fokusregel für die ganze Website =====
+   Farbe immer --p-farbe-fokus (Petrol); Breite und Abstand bleiben bei den Bausteinen. Vorher sieben Farben (Blau, Graphit, Signal, Weiß).
+   Auf dunklen Bändern im hellen Modus das helle Petrol (≥ 3:1 gegen den Grund); App-Nachbauten darauf bleiben beim dunklen Petrol. */
+:focus-visible { outline-color: var(--p-farbe-fokus); }
+:root:not([data-theme="dark"]) :is(.s-sk, .s-le, .seitenkopf[data-ton="dunkel"], .kf--dunkel, .ff-flaeche--tief) { --p-farbe-fokus: var(--petrol-50); }
+:root:not([data-theme="dark"]) :is(.s-sk, .s-le, .seitenkopf[data-ton="dunkel"], .ff-flaeche--tief) :is(.s-tf, .wb, .ff-app, .s-fe, .s-fp, .s-sk-buehne) { --p-farbe-fokus: var(--petrol-100); }

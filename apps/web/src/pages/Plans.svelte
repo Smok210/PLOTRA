@@ -171,15 +171,13 @@
     border-radius: var(--r-fenster);
   }
 
-  /* Tafel nach plotra.ai/preise (.s-tf): eine Fläche, Spalten durch Haarlinien getrennt.
+  /* Tarife als eigene Karten wie plotra.ai/preise (.s-tf, Nutzer 02.12.2026): Abstand 16 (gruppe), jede Karte 16 px Radius.
      Alle Spalten teilen dieselben fünf Zeilen (Subgrid), damit Preise, Knöpfe und Listen auf einer Achse stehen. */
   .tafel {
     display: grid;
     grid-template-columns: repeat(4, minmax(0, 1fr));
     grid-template-rows: repeat(4, auto) 1fr;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-fenster);
-    background: var(--white);
+    column-gap: var(--p-abstand-gruppe);
   }
   .spalte {
     position: relative;
@@ -189,16 +187,16 @@
     gap: 12px;
     align-items: center;
     padding: var(--p-abstand-block);
-  }
-  .spalte + .spalte {
-    border-left: 1px solid var(--linie-2);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: var(--white);
   }
   /* empfohlene Spalte (02.12.2026, wie die Website): weiß mit 2-px-Petrol-Wahlkante, keine Griffe, kein Blau */
   .spalte--wahl {
     z-index: 1;
     background: var(--white);
+    border-color: transparent;
     box-shadow: var(--wahl-kante);
-    border-radius: var(--r-kasten); /* Wahlkante rund wie die Tafel (02.12.2026) */
   }
 
   .name {
@@ -325,14 +323,9 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       grid-template-rows: repeat(2, repeat(4, auto) 1fr);
     }
-    .spalte:nth-child(odd) {
-      border-left: 0;
-    }
+    /* zweite Kartenreihe: Abstand nur zwischen den Reihen, nicht zwischen den Subgrid-Zeilen */
     .spalte:nth-child(n + 3) {
-      border-top: 1px solid var(--linie-2);
-    }
-    .spalte--wahl {
-      border-radius: 0 0 0 var(--r-fenster);
+      margin-top: var(--p-abstand-gruppe);
     }
   }
   @media (max-width: 640px) {
@@ -344,12 +337,11 @@
       grid-row: auto;
       grid-template-rows: none;
     }
-    .spalte + .spalte {
-      border-left: 0;
-      border-top: 1px solid var(--linie-2);
+    .tafel {
+      row-gap: var(--p-abstand-gruppe);
     }
-    .spalte--wahl {
-      border-radius: 0;
+    .spalte:nth-child(n + 3) {
+      margin-top: 0;
     }
   }
 </style>

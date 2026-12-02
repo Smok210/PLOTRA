@@ -37,7 +37,7 @@ html { accent-color: var(--site-select); }
 .kf-menue-wort { position: relative; display: inline-grid; overflow: hidden; height: 1.2em; align-items: center; }
 .kf-menue-wort > span { grid-area: 1 / 1; display: block; }
 .kf-menue-plus { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
-.kf-menue:focus-visible { outline: 2px solid currentColor; outline-offset: -6px; }
+.kf-menue:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: -6px; }
 .kf-anmelden { display: flex; align-items: center; padding-right: 24px; font-size: var(--p-schrift-15); opacity: .84; transition: opacity var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .kf-anmelden:hover { opacity: 1; }
@@ -51,6 +51,8 @@ html { accent-color: var(--site-select); }
 
 /* Menü: helle, ruhige Fläche mit vier Linkgruppen (nur Themen, die nicht auf der Startseite stehen) */
 .kf-flaeche { position: fixed; inset: 0; z-index: 49; overflow-y: auto; color: var(--ff-tinte); background: #EEF2F0; }
+/* Korn im Menü leiser (Nutzer 02.12.2026: wirkte zu grainy): Lesefläche, kein Bildfeld – Korn bleibt, nur schwächer */
+.kf-flaeche.ff-korn::after { position: fixed; opacity: .28; }
 .kf-flaeche-innen { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 128px var(--ff-rand) 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px 32px; align-content: start; }
 .kf-gruppe p { font-size: var(--p-schrift-15); color: var(--ff-grau); margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ff-linie); }
 .kf-gruppe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
@@ -58,7 +60,7 @@ html { accent-color: var(--site-select); }
 @media (hover: hover) and (pointer: fine) {
 .kf-gruppe a:hover { color: var(--sage-600); }
 }
-.kf-gruppe a:focus-visible { outline: 2px solid var(--ff-tinte); outline-offset: 3px; border-radius: 2px; }
+.kf-gruppe a:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 3px; border-radius: 2px; }
 /* ---------- Startseite (ruhige Fassung: Überschrift mittig, genau eine Farbfläche je Abschnitt) ---------- */
 .ff { background: var(--ff-frost); color: var(--ff-tinte); font-family: var(--ff-sans); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); overflow-x: clip; }
 .ff a:not(.nh-szene *) { color: inherit; text-decoration: none; }
@@ -369,7 +371,7 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 @media (hover: hover) and (pointer: fine) {
 .ff-pruefungen button:hover { background: #ECF0EE; }
 }
-.ff-pruefungen button:focus-visible { outline: 2px solid var(--ff-tinte); outline-offset: 2px; }
+.ff-pruefungen button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .ff-pruefung-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
 .ff-pruefung-kopf b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
 .ff-pruefung-kopf em { font-style: normal; font-family: var(--ff-display); font-size: var(--p-schrift-20); color: var(--sage-600); font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -463,7 +465,7 @@ html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5
 @media (hover: hover) and (pointer: fine) {
 .ff-einstieg .ki-feld button:hover { background: var(--ff-akzent-hover); }
 }
-.ff-einstieg .ki-feld button:focus-visible { outline: 2px solid var(--ff-tinte); }
+.ff-einstieg .ki-feld button:focus-visible { outline: 2px solid var(--p-farbe-fokus); }
 
 /* Reiter auf hellem Grund (Ebenen, Generator, Sortierung, Zielgruppen) */
 .ff-reiter--dunkel { margin-top: 24px; }
@@ -615,15 +617,14 @@ html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio:
 .ff-einstieg .ki-feld button:hover,
 .ff-adresse button:hover { background: #2A3332; }
 }
-[data-theme="dark"] :is(.ff-einstieg .ki-feld button, .ff-adresse button) { background: #E8EDEB; color: var(--ink-brand) !important; }
 
 /* Adressfeld im Hero */
 .ff-adresse { display: flex; align-items: center; gap: var(--ff-a-2); width: min(100%, 520px); margin-top: var(--ff-a-6); padding: 8px 8px 8px var(--ff-a-5); border-radius: var(--p-radius-bedien); background: #fff; box-shadow: 0 0 0 1px var(--ff-linie), 0 12px 32px -18px rgba(19, 25, 25, .35); }
 .ff-adresse input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; font: 400 var(--ff-s-text)/1 var(--ff-sans); color: var(--ink-brand); }
-.ff-adresse input::placeholder { color: #8A9592; }
+.ff-adresse input::placeholder { color: #6C7573; }
 .ff-adresse button { flex: none; height: 44px; padding: 0 var(--ff-a-5); border: 0; border-radius: var(--p-radius-bedien); font: var(--p-gewicht-normal) var(--p-schrift-16)/1 var(--ff-display); cursor: pointer; transition: background-color var(--p-dauer-bedien), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
 .ff-adresse button:active { transform: scale(.97); }
-.ff-adresse:focus-within { box-shadow: 0 0 0 2px var(--ff-tinte), 0 12px 32px -18px rgba(19, 25, 25, .35); }
+.ff-adresse:focus-within { box-shadow: 0 0 0 2px var(--p-farbe-fokus), 0 12px 32px -18px rgba(19, 25, 25, .35); }
 @media (max-width: 480px) { .ff-adresse button { padding: 0 var(--ff-a-4); font-size: var(--p-schrift-15); } }
 
 /* Export: neun Formate als ruhiges Raster */
@@ -653,7 +654,7 @@ html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio:
 .kf-panel-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 260px; }
 .kf-panel-liste--zwei { grid-template-columns: repeat(2, 260px); }
 .kf-panel-liste a { display: grid; gap: 4px; padding: var(--ff-a-3) var(--ff-a-4); border-radius: var(--p-radius-flaeche); color: var(--ink-brand); text-decoration: none; transition: background-color var(--p-dauer-druck); }
-.kf-panel-liste a:focus-visible { background: #F1F4F3; outline: none; }
+.kf-panel-liste a:focus-visible { background: #F1F4F3; outline: 2px solid var(--p-farbe-fokus); outline-offset: -2px; }
 @media (hover: hover) and (pointer: fine) {
 .kf-panel-liste a:hover { background: #F1F4F3; outline: none; }
 }
@@ -759,7 +760,6 @@ html .kf-start { margin-right: 0; }
 .kf-marke { transition: gap var(--p-dauer-wechsel) var(--p-kurve-aus), padding var(--p-dauer-wechsel) var(--p-kurve-aus); }
 .kf-panel { top: calc(100% + 8px); }
 [data-theme="dark"] .kf--klein .kf-innen { background: rgba(26, 32, 34, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 8px 24px -12px rgba(0, 0, 0, .6); color: var(--night-ink-100); }
-[data-theme="dark"] .kf--klein .kf-start { background: #E8EDEB; color: var(--ink-brand) !important; }
 @media (max-width: 999px) { .kf--klein .kf-innen { max-width: var(--ff-inhalt); } }
 @media (prefers-reduced-motion: reduce) { .kf-innen, .kf-wort, .kf-marke { transition: none; } }
 
@@ -962,7 +962,7 @@ html .ff .ff-kacheln > .ff-kachel--breit { display: grid; grid-template-rows: 1f
 @media (max-width: 1100px) { html .ff .ff-kachel--breit { grid-column: span 2; } }
 @media (max-width: 640px) { html .ff .ff-kachel--breit { grid-column: auto; } html .ff .ff-kachel--breit .ff-kachel-bild { aspect-ratio: 16 / 10; height: auto; } }
 .ff-vgl { position: absolute; inset: 0; cursor: ew-resize; user-select: none; touch-action: pan-y; outline: none; }
-.ff-vgl:focus-visible { box-shadow: inset 0 0 0 2px var(--app-petrol); }
+.ff-vgl:focus-visible { box-shadow: inset 0 0 0 2px var(--p-farbe-fokus); }
 .ff-vgl-bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
 .ff-vgl-oben { clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
 .ff-vgl-griff { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(19, 25, 25, .15); }
@@ -1094,7 +1094,7 @@ html .ff .ff-nutzen-spalten h3:not(#_) { margin: 0; }
 @media (hover: hover) and (pointer: fine) {
 .kf--dunkel .kf-reiter:hover { background: rgba(255, 255, 255, .12); }
 }
-.kf-reiter:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.kf-reiter:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .kf-reiter-pfeil { display: inline-flex; transition: transform var(--p-dauer-bedien) var(--p-kurve-aus); }
 .kf-reiter-pfeil svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
 .kf-reiter-pfeil[data-popup-open] { transform: rotate(180deg); }
@@ -1128,7 +1128,7 @@ html .kf-unten { justify-content: space-between; align-items: center; gap: var(-
 @media (hover: hover) and (pointer: fine) {
 .kf-schliessen:hover { background: rgba(19, 25, 25, .1); }
 }
-.kf-schliessen:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.kf-schliessen:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 [data-theme="dark"] .kf-schliessen { background: rgba(255, 255, 255, .1); }
 @media (prefers-reduced-motion: reduce) { .kf-flaeche, .kf-flaeche-innen { transition: none; } }
 /* Handy: Marke, „Menü“ und „Kostenlos testen“ passen nebeneinander (bei 375 px waren es 386 px auf 336 px) */
@@ -1179,8 +1179,9 @@ html .kf-unten { justify-content: space-between; align-items: center; gap: var(-
  * Hero blendet per CSS ein: sichtbar ab dem ersten Bild, ohne auf JavaScript zu warten; bei reduzierter Bewegung sofort da. */
 @keyframes ff-ein { from { opacity: 0; transform: translateY(8px); } }
 @keyframes ff-blende { from { opacity: 0; } }
-.ff-ein { animation: ff-ein .5s var(--p-kurve-aus) var(--v, 0s) both; }
-.ff-ein--blende { animation-name: ff-blende; animation-duration: .8s; }
+/* Dauer 400 ms aus der Bewegungsregel (DAUER_S.flaeche), vorher 0,5 und 0,8 s (Prüfrunde 4, 02.12.2026) */
+.ff-ein { animation: ff-ein var(--p-dauer-flaeche) var(--p-kurve-aus) var(--v, 0s) both; }
+.ff-ein--blende { animation-name: ff-blende; }
 @media (prefers-reduced-motion: reduce) { .ff-ein { animation: ff-blende var(--p-dauer-bedien) var(--p-kurve-aus) both; } } /* kurz, ohne Weg (02.12.2026) */
 /* Tippziele: „Menü“ war 86 × 18 px, Fußlinks 20 px hoch; jetzt 44 px bzw. 28 px (WCAG 2.5.8: mindestens 24), Abstände unverändert */
 html .kf-menue { min-height: 44px; align-self: center; }
@@ -1219,3 +1220,114 @@ html .ff-adresse input { height: 40px; border-radius: var(--p-radius-bedien); }
 }
 @keyframes ff-vt-aus { to { opacity: 0; } }
 @keyframes ff-vt-ein { from { opacity: 0; transform: translateY(8px); } }
+
+/* ===== Prüfrunde 4 (02.12.2026): Website-Befunde A, C, D ===== */
+
+/* D · Hauptknopf überall über die Knopf-Tokens: eine Farbe (Graphit 100, im dunklen Modus hell), Gewicht 500,
+   Drücken 120 ms mit Kurve „aus“ (vorher #131919/400 neben #22292B/500, „Registrieren“ sprang ohne Übergang).
+   Auch der Kopfknopf im dunklen Modus: Grund und Schrift kamen beide aus #131919 (1:1). */
+html :is(.kf-start, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-knopf--voll) {
+  background: var(--p-knopf-haupt-grund); color: var(--p-knopf-haupt-text) !important; font-weight: var(--p-gewicht-betont);
+  transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+  html :is(.kf-start, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-knopf--voll):hover { background: var(--p-knopf-haupt-hover); }
+}
+html :is(.kf-start, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-knopf--voll):active { background: var(--p-knopf-haupt-hover); transform: scale(.97); }
+/* auf dunklem Band im hellen Modus (Unterseiten-Kopf oben): umgekehrt, sonst Graphit auf Graphit */
+:root:not([data-theme="dark"]) .kf--dunkel .kf-start { background: #fff; color: var(--graphite-100) !important; }
+
+/* D · Kopfleiste beim Scrollen ohne Layout-Animation: feste Breite, feste Polster, die Wortmarke bleibt stehen.
+   Der Grund (Fläche, Unschärfe, Schatten) liegt auf ::before, ragt 16 px nach links und 4 px nach außen und blendet nur per opacity ein. */
+html .kf-innen, html .kf--klein .kf-innen { position: relative; isolation: isolate; max-width: var(--ff-inhalt); padding: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+  transition: color var(--p-dauer-wechsel) var(--p-kurve-aus); }
+html .kf-innen::before { content: ""; position: absolute; z-index: -1; inset: -4px -4px -4px calc(-1 * var(--ff-a-4)); border-radius: var(--ff-r-flaeche); pointer-events: none;
+  background: rgba(251, 252, 251, .85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px rgba(19, 25, 25, .06), 0 1px 3px rgba(19, 25, 25, .05), 0 8px 24px -12px rgba(19, 25, 25, .18);
+  opacity: 0; transition: opacity var(--p-dauer-wechsel) var(--p-kurve-aus); }
+html .kf--klein .kf-innen::before { opacity: 1; }
+[data-theme="dark"] .kf-innen::before { background: rgba(26, 32, 34, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 8px 24px -12px rgba(0, 0, 0, .6); }
+html .kf-wort, html .kf--klein .kf-wort { max-width: none; opacity: 1; transition: none; }
+html .kf-marke, html .kf--klein .kf-marke { gap: 8px; transition: none; }
+@media (min-width: 600px) { html .kf--klein .kf-marke { padding-right: var(--ff-a-6); } }
+@media (max-width: 599px) { html .kf-innen::before { inset: -4px -4px -4px -8px; } }
+
+/* A · Farbmodus-Inseln: die Werkzeug- und Nutzenbilder bleiben hell (scripts/farbmodus-inseln.mjs); ihr Rahmen kippt nicht mit */
+[data-theme="dark"] :is(.ff-nutzen-bild, .ff-kachel-bild) { background: var(--p-farbe-flaeche); }
+
+/* C · Belege: ruhige Zeile mit vier prüfbaren Angaben, Haarlinie oben wie die Exportformate */
+.ff-belege-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ff-a-6) var(--ff-a-5); }
+.ff-belege-liste > li { display: grid; align-content: start; gap: var(--ff-a-2); padding-top: var(--ff-a-4); border-top: 1px solid var(--ff-linie); }
+html .ff .ff-beleg-wert { margin: 0; font-family: var(--ff-display); font-size: var(--p-text-zahl); line-height: var(--p-zeile-titel); letter-spacing: -.02em; color: var(--ff-tinte); font-variant-numeric: tabular-nums; }
+html .ff .ff-belege-liste h3 { margin: 0; font-size: var(--p-text-fliess); font-weight: var(--p-gewicht-betont); line-height: var(--p-zeile-eng); color: var(--ff-tinte); }
+html .ff .ff-belege-liste p:not(.ff-beleg-wert) { margin: 0; font-size: var(--p-text-meta); line-height: var(--p-zeile-text); color: var(--ff-grau); max-width: 34ch; }
+.ff-belege-liste a { color: var(--ff-tinte); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ff-beleg-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ff-a-1); font-size: var(--p-text-meta); }
+.ff-beleg-links a { display: inline-flex; align-items: center; min-height: 32px; }
+@media (max-width: 1100px) { .ff-belege-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .ff-belege-liste { grid-template-columns: 1fr; gap: var(--ff-a-5); } .ff-beleg-links a { min-height: 44px; } }
+
+/* C · „In fünf Schritten“: Nummer als Teil des Titels, kompakter (Bild 7 von 12 Spalten, Abstand 64 statt 96, Bildpolster 32) */
+.ff-schritt-nr { display: inline-block; margin-right: .45em; color: var(--ff-grau); font-variant-numeric: tabular-nums; }
+html .ff .ff-schritte { gap: var(--ff-a-8); }
+html .ff .ff-schritt { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--ff-a-7); }
+html .ff .ff-schritt--rechts { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-6); }
+@media (max-width: 899px) {
+  html .ff .ff-schritte { gap: var(--ff-a-7); }
+  html .ff .ff-schritt, html .ff .ff-schritt--rechts { grid-template-columns: 1fr; gap: var(--ff-a-4); }
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-4); }
+}
+
+/* C · „Wie viel passt“ auf dem Telefon: Titel gehört sichtbar zu seiner Karte (12 unter dem Bild, 32 bis zur nächsten Linie) */
+@media (max-width: 1100px) {
+  html .ff .ff-nutzen-spalten > li:not(#_) { padding-bottom: var(--ff-a-6); }
+  html .ff .ff-nutzen-spalten > li:last-child:not(#_) { padding-bottom: 0; }
+  html .ff .ff-nutzen-bild { margin-bottom: var(--ff-a-3); }
+}
+
+/* C · Export: Titel mittig über dem Raster */
+html .ff .ff-export .ff-kopf { margin-bottom: var(--ff-a-6); }
+html .ff .ff-export .ff-formate-gross { margin-top: 0; }
+
+/* C · Szenen auf dem Telefon: Kernmotiv statt ganzem Fenster. Das App-Fenster wird 2,15-mal so breit gerechnet wie der Rahmen
+   (die Szenen skalieren mit der Fensterbreite, cqi) und angeschnitten: die Schrift steht bei ≈ 11 px statt 6–8 px.
+   Schritte zeigen das Panel links (Flurstücke, Karten, Generator, Kennzahlen), „Grundrisse“ die Mitte (Plan).
+   Der Hero bleibt ganz: seine Schlussszene sind fünf Variantenkarten nebeneinander, auch angeschnitten nicht lesbar (bewusst). */
+@media (max-width: 599px) {
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-3) 0 var(--ff-a-3) var(--ff-a-3); overflow: hidden; }
+  html .ff .ff-schritt-bild .ff-app { width: 215%; max-width: none; }
+  html .ff .ff-schritt:nth-child(4) .ff-schritt-bild .ff-flaeche-inhalt { padding-inline: 0; }
+  html .ff .ff-schritt:nth-child(4) .ff-schritt-bild .ff-app { margin-left: -57.5%; }
+}
+
+/* C · Fuß: Tippflächen auf dem Telefon mindestens 44 px (Links, Recht, Farbmodus, Sprache) – Trefferfläche über Polster bzw. ::after, Bild unverändert */
+@media (max-width: 767px) {
+  html .ffu-spalten a { padding-block: 10px; margin-block: -10px; }
+  html .ffu-spalten ul { gap: var(--ff-a-4); }
+  html .ffu-recht > a { min-height: 44px; }
+  html :is(.ff-modus button, .ffu-recht .sprache a) { position: relative; }
+  html :is(.ff-modus button, .ffu-recht .sprache a)::after { content: ""; position: absolute; inset: -8px -2px; }
+}
+
+/* C · Eine Schriftleiter für Startseite und Unterseiten: H1 = --p-text-h1 (40–60), H2 = --p-text-h2 (30–40), Funnel Display 400.
+   Vorher auf Unterseiten H1 66 und H2 36–52 (zwei Größen auf einer Seite), „Womit fangen Sie an?“ 72. Artikeltitel des Blogs bleiben. */
+html :is(.s-sk-titel, .seitenkopf .hauptzeile, .s-bk .s-sk-titel) { font-size: var(--p-text-h1); line-height: var(--p-zeile-titel); font-weight: var(--p-gewicht-normal); }
+html main :is(.ub-titel, .s-ab-titel, .s-rd-titel, .s-bu-titel, .s-ba-titel, .s-le-titel, .s-sr-titel, .s-pp-titel, .s-ck-titel, .s-kap-titel, .eg-titel, .s-pf-titel, .s-faq-titel, .ki-h2) {
+  font-size: var(--p-text-h2); line-height: var(--p-zeile-titel); font-weight: var(--p-gewicht-normal); font-family: var(--ff-display); }
+html main .s-kn-seite .s-ab-titel { font-size: var(--p-schrift-20); }
+
+/* C · Kopf der Unterseiten: eine linke Kante für Titel und Bühne (vorher Titel x 100, Bühne x 60 bei 1440 px) */
+html .s-sk-kopf { width: min(1320px, 100% - 2 * var(--rand-x)); }
+/* Kontrast auf dem Salbei-Schein: der helle Schein oben links und rechts lag unter Titel und Vorspann (gerechnet 3,5–4,1 : 1 bei hohen Köpfen
+   mit Bühne). Schein auf 30 % und der obere Verlauf eine Stufe dunkler: weißer Titel ≥ 7 : 1, grauer Titelteil und Vorspann ≥ 5,6 : 1. */
+html .s-sk, html .seitenkopf[data-ton="dunkel"] { background:
+  radial-gradient(48% 70% at 12% 0%, rgba(143, 167, 161, .3) 0%, transparent 72%),
+  radial-gradient(42% 60% at 92% 8%, rgba(143, 167, 161, .3) 0%, transparent 70%),
+  radial-gradient(70% 55% at 30% 115%, var(--site-select) 0%, transparent 70%),
+  radial-gradient(50% 50% at 95% 110%, #2759A8 0%, transparent 70%),
+  linear-gradient(180deg, #3A5251 0%, #26383C 42%, #1E3550 75%, #24518F 100%);
+  background-repeat: no-repeat; background-size: 100% 100%; background-color: #26383C; }
+html .s-sk-titel span { color: #CAD6D2; }
+/* Brotkrumen im s-sk-Kopf (Glossar, Blog) */
+html .s-sk .krumen { color: var(--auf-dunkel-2); }
+html .s-sk .krumen a { color: var(--auf-dunkel); }

@@ -7,13 +7,15 @@ import type { Ctx } from '../context.js';
 import { toJson } from '../db.js';
 import { authOf, clearRefreshCookie, requireAuth, verifyPassword } from '../lib/auth.js';
 import { getCredits } from '../lib/credits.js';
-import { getUser, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
-import { syncUserNewsletter } from '../lib/newsletter.js';
+import { getUser, getUserByEmail, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
+import { moveUserNewsletter, syncUserNewsletter } from '../lib/newsletter.js';
+import { mails, sendMail } from '../lib/mail.js';
+import { nowIso, sha256, sixDigitCode } from '../lib/ids.js';
+import { CODE_TTL_MS, checkCode, logCode } from './auth.js';
 import { HttpError } from '../lib/errors.js';
 import { LEARNING_MODES, applyLearningMode } from '../lib/learning.js';
-import { nowIso } from '../lib/ids.js';
 import { WORK_MODES } from '../lib/modes.js';
-import { parse, sanitizedName } from '../lib/validate.js';
+import { lowercaseEmail, parse, sanitizedName, sixDigit } from '../lib/validate.js';
 
 const num = z.number().finite();
 const globalInputsSchema = z.object({
@@ -98,6 +100,49 @@ export function userRouter(ctx: Ctx): Router {
         nowIso(),
         user.id,
       );
+    res.json(userToJson(ctx, getUser(ctx, user.id)!));
+  });
+
+  /**
+   * E-Mail-Adresse ändern, Schritt 1: Passwort prüfen, Code an die NEUE Adresse. Ist die Adresse schon vergeben, antwortet der
+   * Server genauso, verschickt aber nichts (keine Auskunft, welche Adressen ein Konto haben).
+   */
+  r.post('/user/email', (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ newEmail: lowercaseEmail, password: z.string().max(200) }), req.body);
+    if (!user.password_hash) throw new HttpError(400, 'Your account has no password. Set a password first to change your email address.', { reason: 'NO_PASSWORD' });
+    if (!verifyPassword(body.password, user.password_hash)) throw new HttpError(400, 'Password is incorrect', { reason: 'WRONG_PASSWORD' });
+    if (body.newEmail === user.email) throw new HttpError(400, 'This is already your email address', { reason: 'SAME_EMAIL' });
+    if (!getUserByEmail(ctx, body.newEmail)) {
+      const code = sixDigitCode();
+      ctx.db
+        .prepare('UPDATE users SET pending_email = ?, email_code = ?, email_code_expires_at = ?, code_attempts = 0, updated_at = ? WHERE id = ?')
+        .run(body.newEmail, sha256(code), Date.now() + CODE_TTL_MS, nowIso(), user.id);
+      logCode(ctx, 'email change', body.newEmail, code);
+      sendMail(ctx, mails.changeEmail(body.newEmail, code, user.first_name || undefined));
+    }
+    res.json({ success: true, message: 'If the address can be used, a confirmation code has been sent to it.' });
+  });
+
+  /** E-Mail-Adresse ändern, Schritt 2: Code bestätigen → neue Adresse ist die Anmeldung */
+  r.patch('/user/email', (req, res) => {
+    const { user } = authOf(req);
+    const { code } = parse(z.object({ code: sixDigit }), req.body);
+    if (!user.pending_email || !checkCode(ctx, user, 'email_code', code)) throw new HttpError(400, 'Invalid confirmation code', { reason: 'INVALID_CODE' });
+    const newEmail = user.pending_email;
+    if (getUserByEmail(ctx, newEmail)) {
+      ctx.db.prepare('UPDATE users SET pending_email = NULL, email_code = NULL, email_code_expires_at = NULL WHERE id = ?').run(user.id);
+      throw new HttpError(409, 'This email address is already in use', { reason: 'EMAIL_TAKEN' });
+    }
+    ctx.db.transaction(() => {
+      ctx.db
+        .prepare(
+          `UPDATE users SET email = ?, email_confirmed = 1, pending_email = NULL, email_code = NULL, email_code_expires_at = NULL,
+             code_attempts = 0, user_version = user_version + 1, updated_at = ? WHERE id = ?`,
+        )
+        .run(newEmail, nowIso(), user.id);
+      moveUserNewsletter(ctx, user.id, user.email, newEmail);
+    })();
     res.json(userToJson(ctx, getUser(ctx, user.id)!));
   });
 

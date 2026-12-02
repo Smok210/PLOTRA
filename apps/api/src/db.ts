@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS users (
   email_confirmed INTEGER NOT NULL DEFAULT 0,
   email_code TEXT,
   email_code_expires_at INTEGER,
+  pending_email TEXT,                         -- neue Adresse bis zur Bestätigung per Code (POST/PATCH /user/email)
   reset_code TEXT,
   reset_code_expires_at INTEGER,
   code_attempts INTEGER NOT NULL DEFAULT 0,   -- Fehlversuche für den aktuellen Bestätigungs-/Reset-Code
@@ -766,6 +767,8 @@ function migrate(db: DB) {
   if (!cols('users').has('code_attempts')) db.exec('ALTER TABLE users ADD COLUMN code_attempts INTEGER NOT NULL DEFAULT 0');
   // Gratis-Schutz der KI-Renderings (Dok. 64, 20.11.2026)
   if (!cols('users').has('signup_net')) db.exec('ALTER TABLE users ADD COLUMN signup_net TEXT');
+  // E-Mail-Adresse ändern (Einstellungen → Konto): neue Adresse bis zur Bestätigung per Code
+  if (!cols('users').has('pending_email')) db.exec('ALTER TABLE users ADD COLUMN pending_email TEXT');
   // Iterationen (Dok. 88): Wiederherstellen wird dem Modell in der nächsten Nachricht gemeldet
   const ai = cols('agent_iterations');
   if (!ai.has('restored')) db.exec('ALTER TABLE agent_iterations ADD COLUMN restored TEXT');

@@ -57,6 +57,16 @@
           }
         }
       },
+      "fog150": {
+        "$value": "#7C8F8A",
+        "$type": "color",
+        "$description": "Kante von Feldern und Zweitknöpfen: ≥ 3:1 auf Weiß und Frost (WCAG 1.4.11), 02.12.2026",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-150"
+          }
+        }
+      },
       "fog100": {
         "$value": "#AABCB7",
         "$type": "color",
@@ -1238,6 +1248,7 @@
     "color.brand.fog25": "#22272A",
     "color.brand.fog50": "#2C3133",
     "color.brand.fog75": "#3A4043",
+    "color.brand.fog150": "#6E7B78",
     "color.brand.fog100": "#4A5154",
     "color.brand.graphite100": "#E6E8E8",
     "color.brand.graphite75": "#9A9FA1",

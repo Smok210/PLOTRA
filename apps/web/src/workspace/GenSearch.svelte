@@ -103,7 +103,7 @@
             {/if}
           </div>
           {#if e.pending}
-            <div class="state"><span class="spin" aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
+            <div class="state"><span class="spin" data-ladekreis aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
           {:else if e.unavailable}
             <div class="state">{t('Cannot be generated with the current surroundings')}</div>
           {/if}
@@ -339,11 +339,6 @@
   @keyframes spin {
     to {
       transform: rotate(360deg);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
     }
   }
   .note {

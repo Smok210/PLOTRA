@@ -61,7 +61,8 @@ export function SzenenBild({ art, label, verzoegerung = 0, dauer = 3000, klasse 
   } else if (art === 'plan') inhalt = <GanzerPlan />;
   else inhalt = <div className="sb-tabelle"><VorschauXlsx /></div>;
   return (
-    <div ref={ref} className={`sb-bild sb-bild--${art} ${ruhigesBild ? 'sb-bild--frei' : ''} ${klasse}`} role="img" aria-label={label}>
+    // Tabelle mit Blattreitern ist bedienbar: Gruppe statt Bild, sonst liegen Knöpfe in role="img" (axe nested-interactive, 02.12.2026)
+    <div ref={ref} className={`sb-bild sb-bild--${art} ${ruhigesBild ? 'sb-bild--frei' : ''} ${klasse}`} role={art === 'tabelle' ? 'group' : 'img'} aria-label={label}>
       {inhalt}
     </div>
   );

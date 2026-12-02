@@ -169,6 +169,9 @@ export function createApp(ctx: Ctx) {
   const codes = createLimiter(ctx.cfg.codePer15Min, 15 * 60 * 1000);
   for (const p of ['/auth/confirm-email', '/auth/reset-password']) api.patch(p, rateLimit(codes, ipKey('code')));
   api.post('/auth/validate-email', rateLimit(codes, ipKey('validate')));
+  // E-Mail-Adresse ändern: Passwortprüfung + Mail je IP wie die Anmeldung, Code wie die übrigen Codes
+  api.post('/user/email', rateLimit(login, ipKey('email-change')));
+  api.patch('/user/email', rateLimit(codes, ipKey('code')));
   api.post('/chat/project/:projectId/messages', rateLimit(chat, ipKey('chat')));
   api.use(authRouter(ctx));
   api.use(userRouter(ctx));

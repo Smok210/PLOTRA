@@ -11,6 +11,9 @@
   import { ZONE_LABEL } from '../lib/workspace/factory';
   import { isVegetationTool, type VegetationTool, type ZoneTool } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { DropdownMenu } from 'bits-ui';
+  import Menue from '../components/ui/Menue.svelte';
+  import MenuePunkt from '../components/ui/MenuePunkt.svelte';
 
   // KI-Assistent und Präsentieren (02.12.2026): letzte Einträge der Leiste, Zustand und Umschalten beim Arbeitsbereich
   let {
@@ -20,15 +23,24 @@
   }: { showAgent?: boolean; onAgent?: () => void; onPresent?: () => void } = $props();
   const ws = getWorkspace();
 
-  /** Zu wenig Platz bis zur Ansichtsleiste rechts: der Assistent zeigt nur sein Symbol (Name im Tooltip) */
+  /** Zu wenig Platz bis zur Ansichtsleiste rechts: erst zeigt der Assistent nur sein Symbol (Name im Tooltip);
+   *  reicht das nicht (1024 px mit Panel und Assistent), steigt die Ansichtsleiste über die Werkzeugleiste (02.12.2026).
+   *  Dritte Stufe (02.12.2026): stößt die Leiste dann noch an den Inspektor oder den Rand, wandern Vegetation, Messen
+   *  und Präsentieren in ein Menü „Mehr“. */
   function fitAgent(node: HTMLElement) {
     const main = node.parentElement;
     if (!main) return;
     const place = () => {
-      node.classList.remove('compact');
+      node.classList.remove('compact', 'lift', 'more');
       const vr = main.querySelector<HTMLElement>('.view-toolbar')?.getBoundingClientRect();
       const limit = vr && vr.width ? vr.left - 12 : main.getBoundingClientRect().right - 12;
-      if (node.getBoundingClientRect().right > limit) node.classList.add('compact');
+      if (node.getBoundingClientRect().right <= limit) return;
+      node.classList.add('compact');
+      if (!(vr && vr.width && node.getBoundingClientRect().right > limit)) return;
+      node.classList.add('lift');
+      const ir = main.querySelector<HTMLElement>('.inspector')?.getBoundingClientRect();
+      const rand = (ir && ir.width ? ir.left : main.getBoundingClientRect().right) - 12;
+      if (node.getBoundingClientRect().right > rand) node.classList.add('more');
     };
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Panels gleiten beim Öffnen: nach der Bewegung noch einmal messen
@@ -125,10 +137,34 @@
       <IconButton shape="square" icon={z.icon} label={t(ZONE_LABEL[z.zone])} description={z.zone === 'google-clip' ? t('Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.') : undefined} placement="top" selected={isZone(z.zone)} pressed={isZone(z.zone)} onclick={() => pickZone(z.zone)} />
     {/each}
     {#if showVegetation}
-      <IconButton shape="square" icon="vegetation" label={t('Vegetation')} description={t('Park, tree row or single tree')} placement="top" selected={vegActive} pressed={vegActive} onclick={() => pickVegetation()} />
+      <span class="rare"><IconButton shape="square" icon="vegetation" label={t('Vegetation')} description={t('Park, tree row or single tree')} placement="top" selected={vegActive} pressed={vegActive} onclick={() => pickVegetation()} /></span>
     {/if}
     <span class="sep" aria-hidden="true"></span>
-    <IconButton shape="square" icon="ruler" label={t('Measure')} description="D" placement="top" selected={ws.tool === 'measure'} pressed={ws.tool === 'measure'} onclick={() => ws.setTool(ws.tool === 'measure' ? 'select' : 'measure')} />
+    <span class="rare"><IconButton shape="square" icon="ruler" label={t('Measure')} description="D" placement="top" selected={ws.tool === 'measure'} pressed={ws.tool === 'measure'} onclick={() => ws.setTool(ws.tool === 'measure' ? 'select' : 'measure')} /></span>
+    <!-- dritte Stufe: seltene Werkzeuge im Menü (nur sichtbar mit .more) -->
+    <span class="mehr">
+      <DropdownMenu.Root>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
+            <IconButton {...props} shape="square" icon="more" label={t('More tools')} placement="top" hasMenu selected={vegActive || ws.tool === 'measure' || ws.presenting} />
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <Menue side="top" align="end" ariaLabel={t('More tools')}>
+          {#if showVegetation}
+            <MenuePunkt onSelect={() => pickVegetation()}><Icon name="vegetation" size={16} /><span class="p-punkt-text">{t('Vegetation')}</span></MenuePunkt>
+          {/if}
+          <MenuePunkt onSelect={() => ws.setTool(ws.tool === 'measure' ? 'select' : 'measure')}><Icon name="ruler" size={16} /><span class="p-punkt-text">{t('Measure')}</span></MenuePunkt>
+          <MenuePunkt onSelect={() => onPresent?.()}><Icon name="play" size={16} /><span class="p-punkt-text">{ws.presenting ? t('End presentation') : t('Present')}</span></MenuePunkt>
+          <!-- Ansichtsleiste ist in dieser Stufe ausgeblendet: ihre drei Schalter hier -->
+          <DropdownMenu.Separator class="p-trenner" />
+          <MenuePunkt onSelect={() => (ws.viewMode = ws.viewMode === '3d' ? '2d' : '3d')}><Icon name="cube" size={16} /><span class="p-punkt-text">{ws.viewMode === '3d' ? t('Switch to top view (2D)') : t('Switch to 3D view')}</span></MenuePunkt>
+          {#if ws.step !== 'site'}
+            <MenuePunkt onSelect={() => { ws.setShowFacade(!ws.showFacade); if (ws.showFacade && ws.viewMode !== '3d') ws.viewMode = '3d'; }}><Icon name="facade" size={16} /><span class="p-punkt-text">{ws.showFacade ? t('Hide facade') : t('Show facade')}</span></MenuePunkt>
+          {/if}
+          <MenuePunkt onSelect={() => ws.view?.northUp()}><Icon name="compass" size={16} /><span class="p-punkt-text">{t('Turn north up')}</span></MenuePunkt>
+        </Menue>
+      </DropdownMenu.Root>
+    </span>
     <!-- Assistent und Präsentieren: abgesetzt von den Zeichenwerkzeugen; beim Präsentieren bleibt nur der Schalter zum Beenden -->
     <span class="gap" aria-hidden="true"></span>
     {#if showAgent && !ws.presenting}
@@ -137,7 +173,7 @@
         <span class="agent-label">{t('AI assistant')}</span>
       </button>
     {/if}
-    <IconButton
+    <span class="rare"><IconButton
       shape="square"
       icon="play"
       label={ws.presenting ? t('End presentation') : t('Present')}
@@ -146,7 +182,7 @@
       selected={ws.presenting}
       pressed={ws.presenting}
       onclick={onPresent}
-    />
+    /></span>
   </div>
 
   {#if ws.tool === 'building'}
@@ -246,6 +282,44 @@
     justify-content: center;
   }
   .dock:global(.compact) .agent-label {
+    display: none;
+  }
+  /* zweite Ausweichstufe (02.12.2026): Ansichtsleiste eine Leistenhöhe höher, rechts bündig wie bisher */
+  .dock:global(.lift) ~ :global(.view-toolbar) {
+    bottom: 64px;
+  }
+  .rare,
+  .mehr {
+    display: contents;
+  }
+  .mehr {
+    display: none;
+  }
+  .dock:global(.more) .rare {
+    display: none;
+  }
+  .dock:global(.more) .mehr {
+    display: contents;
+  }
+  /* dritte Stufe: zwischen Panel und Inspektor bleibt zu wenig Szene für eine waagerechte Leiste – senkrecht wie die
+     Werkzeugschiene rechts, Ansichtsleiste ausgeblendet (ihre Schalter stehen im Menü „Mehr“) */
+  .dock:global(.more) {
+    flex-direction: column-reverse;
+    align-items: flex-start;
+  }
+  .dock:global(.more) > .group:not(.sub) {
+    flex-direction: column;
+  }
+  .dock:global(.more) > .group:not(.sub) .sep {
+    width: 18px;
+    height: 1px;
+    margin: 4px 0;
+  }
+  .dock:global(.more) > .group:not(.sub) .gap {
+    height: 8px;
+    width: auto;
+  }
+  .dock:global(.more) ~ :global(.view-toolbar) {
     display: none;
   }
   .sep {

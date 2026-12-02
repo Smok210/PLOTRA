@@ -7,7 +7,7 @@
   let { size = 24, label }: Props = $props();
 </script>
 
-<span class="spin" style:--s="{size}px" role="status" aria-label={label ?? t('Loading')}></span>
+<span class="spin" data-ladekreis style:--s="{size}px" role="status" aria-label={label ?? t('Loading')}></span>
 
 <style>
   .spin {

@@ -49,7 +49,7 @@ function Zelle({ w }: { w: boolean | string }) {
 export default function Preise() {
   return (
     <>
-      <Kopfband titel="Kostenlos anfangen." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € mit allen Exporten, Studio für 249 € mit möblierten, vorgeprüften Grundrissen.">
+      <Kopfband titel="Kostenlos starten." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € mit allen Exporten, Studio für 249 € mit möblierten, vorgeprüften Grundrissen.">
         <div className="s-tf">
           {TARIFE.map((t) => (
             <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--wahl' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>

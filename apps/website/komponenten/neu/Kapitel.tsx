@@ -118,7 +118,8 @@ export function VorschauXlsx() {
   const zi = (typ: string) => parseInt(typ, 10) || 1;
   return (
     <div className="ex-tabelle">
-      <div className="ex-blattflaeche">
+      {/* scrollbarer Bereich per Tastatur erreichbar (axe scrollable-region-focusable, 02.12.2026) */}
+      <div className="ex-blattflaeche" tabIndex={0} role="region" aria-label={t('Tabellenblatt', 'Spreadsheet')}>
         <p className="ex-xl-titel">Leipziger Straße 1 – {t('Variante A', 'Scenario A')}</p>
         <p className="ex-xl-unter">{en ? titel.en : titel.de} · PLOTRA · {t('28. Nov. 2026', '28 Nov 2026')}</p>
         {blatt === 'mix' && (

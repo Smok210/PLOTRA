@@ -81,6 +81,7 @@
   --p-farbe-linie: var(--fog-50); /* Rahmen, Trenner */
   --p-farbe-linie-2: var(--fog-25); /* Zeilen in Listen und Tabellen */
   --p-farbe-linie-stark: var(--fog-100); /* Kante Zweitknopf, Feld-Hover */
+  --p-farbe-kante: var(--fog-150); /* Kante von Feldern, Zweitknöpfen und Auswahlfeldern: ≥ 3:1 gegen Fläche (WCAG 1.4.11, 02.12.2026) */
   --p-farbe-aktion: var(--graphite-100); /* Hauptknopf */
   --p-farbe-aktion-hover: var(--graphite-75);
   --p-farbe-auf-aktion: var(--white); /* Schrift auf Hauptknopf (kippt im dunklen Modus mit) */
@@ -131,7 +132,7 @@
   --p-knopf-radius: var(--p-radius-bedien);
   --p-knopf-grund: var(--p-farbe-flaeche);
   --p-knopf-text: var(--p-farbe-text);
-  --p-knopf-rand: var(--p-farbe-linie-stark);
+  --p-knopf-rand: var(--p-farbe-kante);
   --p-knopf-grund-hover: var(--p-farbe-vertieft);
   --p-knopf-haupt-grund: var(--p-farbe-aktion);
   --p-knopf-haupt-hover: var(--p-farbe-aktion-hover);
@@ -145,8 +146,8 @@
   --p-feld-schrift: 13;
   --p-feld-radius: var(--p-radius-bedien);
   --p-feld-grund: var(--p-farbe-flaeche);
-  --p-feld-rand: var(--p-farbe-linie);
-  --p-feld-rand-hover: var(--p-farbe-linie-stark);
+  --p-feld-rand: var(--p-farbe-kante);
+  --p-feld-rand-hover: var(--p-farbe-text-2);
   --p-feld-rand-fokus: var(--p-farbe-zustand);
 
   /* komponente.segment */

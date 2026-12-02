@@ -246,13 +246,16 @@ export function GlossarUebersicht({ lang }: { lang: Sprache }) {
   const liste = begriffe(lang);
   return (
     <>
-      <section className="seitenkopf" data-ton="dunkel">
+      {/* Kopf im Seitensystem s-sk wie Blog und Produktseiten (Prüfrunde 4, 02.12.2026; vorher .seitenkopf) */}
+      <section className="s-sk s-bk" data-ton="dunkel">
         <Kornlicht radius={460} staerke={0.8} start={[0.75, 0.35]} />
-        <div className="rahmen">
-          <div className="seitenkopf__text">
+        <div className="s-sk-kopf">
+          <div className="s-bk-titel">
             <Brotkrumen lang={lang} pfad={krumenGlossar(lang)} />
-            <h1 className="hauptzeile">{t.glossarTitel}</h1>
-            <p className="vorspann">{t.glossarSatz}</p>
+            <h1 className="s-sk-titel">{t.glossarTitel}</h1>
+          </div>
+          <div className="s-sk-rechts">
+            <p className="s-sk-satz">{t.glossarSatz}</p>
           </div>
         </div>
       </section>

@@ -21,7 +21,8 @@
   import type { Evaluation, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
-  let { onCompare, onClose }: { onCompare: (ids: string[]) => void; onClose: () => void } = $props();
+  // onRename (02.12.2026): „Umbenennen“ als Eintrag der Übersicht, vorher nur per Doppelklick auf den Namen
+  let { onCompare, onClose, onRename }: { onCompare: (ids: string[]) => void; onClose: () => void; onRename?: () => void } = $props();
   const ws = getWorkspace();
   const client = useQueryClient();
   // Objekte aller Varianten (Vorschaubild und Kennzahlen auch für die nicht geöffneten); staleTime 0 wie bisher im Reiter
@@ -179,6 +180,7 @@
     <Button variant="primary" size="small" icon="plus" loading={busy === 'new'} disabled={ws.readOnly || !!busy} onclick={createVariant}>{t('New scenario')}</Button>
     <Button size="small" icon="copy" loading={busy === 'copy'} disabled={ws.readOnly || !!busy} onclick={copy}>{t('Copy')}</Button>
     <Button size="small" icon="step-compare" disabled={items.length < 2} onclick={() => { onClose(); onCompare(items.map((e) => e._id)); }}>{t('Compare in detail')}</Button>
+    {#if onRename && !ws.readOnly}<Button size="small" icon="pencil" onclick={onRename}>{t('Rename the scenario')}</Button>{/if}
   </div>
 </div>
 

@@ -57,6 +57,10 @@ export const userApi = {
   credits: () => http.get<Credits>('/user/credits'),
   profile: () => http.get<User>('/user/profile'),
   updateProfile: (body: AnyObj) => http.patch<User>('/user/profile', body),
+  /** E-Mail ändern, Schritt 1: Code an die neue Adresse (Antwort gleich, auch wenn die Adresse vergeben ist) */
+  requestEmailChange: (newEmail: string, password: string) => http.post<{ success: boolean }>('/user/email', { newEmail, password }),
+  /** E-Mail ändern, Schritt 2: Code bestätigen → aktualisiertes Profil */
+  confirmEmailChange: (code: string) => http.patch<User>('/user/email', { code }),
   settings: () => http.get<UserSettings>('/user/settings'),
   updateSettings: (patch: Partial<UserSettings>) => http.patch<UserSettings>('/user/settings', patch),
   marketingConsent: () => http.get<AnyObj>('/user/marketing-consent'),
@@ -77,6 +81,10 @@ export const projectApi = {
   availableRoles: () => http.get<{ _id: string; name: string }[]>('/project/available-roles'),
   members: async (id: string) => unwrap<ProjectMember[]>(await http.get<AnyObj>(`/project/members/${id}`), 'members') ?? [],
   invite: (projectId: string, inviteeEmail: string, roleId: string) => http.post('/project/invite/send', { projectId, inviteeEmail, roleId }),
+  /** Rolle eines Mitglieds bzw. einer offenen Einladung ändern (02.12.2026, API: PATCH /project/members/update-role) */
+  updateMemberRole: (projectId: string, userId: string, roleId: string) => http.patch<ProjectMember[]>('/project/members/update-role', { projectId, userId, roleId }),
+  /** Mitglied entfernen bzw. Einladung zurückziehen (PATCH /project/members/remove; Eigentümer nicht) */
+  removeMember: (projectId: string, targetUserId: string) => http.patch<ProjectMember[]>('/project/members/remove', { projectId, targetUserId }),
   invitations: async () => unwrap<AnyObj[]>(await http.get<AnyObj>('/project/invite'), 'invitations') ?? [],
   acceptInvite: (projectId: string) => http.patch('/project/invite/accept', { projectId }),
   declineInvite: (projectId: string) => http.patch('/project/invite/decline', { projectId }),

@@ -57,6 +57,7 @@
       "linie": { "$value": "{marke.fog50}", "$description": "Rahmen, Trenner" },
       "linie-2": { "$value": "{marke.fog25}", "$description": "Zeilen in Listen und Tabellen" },
       "linie-stark": { "$value": "{marke.fog100}", "$description": "Kante Zweitknopf, Feld-Hover" },
+      "kante": { "$value": "{marke.fog150}", "$description": "Kante von Feldern, Zweitknöpfen und Auswahlfeldern: ≥ 3:1 gegen Fläche (WCAG 1.4.11, 02.12.2026)" },
       "aktion": { "$value": "{marke.graphite100}", "$description": "Hauptknopf" },
       "aktion-hover": { "$value": "{marke.graphite75}" },
       "auf-aktion": { "$value": "{marke.white}", "$description": "Schrift auf Hauptknopf (kippt im dunklen Modus mit)" },
@@ -106,14 +107,14 @@
       "hoehe": { "$value": "40" }, "hoehe-klein": { "$value": "32" }, "hoehe-mini": { "$value": "24" }, "polster": { "$value": "16" }, "luecke": { "$value": "8" },
       "schrift": { "$value": "13" }, "radius": { "$value": "{roh.radius.bedien}" },
       "grund": { "$value": "{bedeutung.farbe.flaeche}" }, "text": { "$value": "{bedeutung.farbe.text}" },
-      "rand": { "$value": "{bedeutung.farbe.linie-stark}" }, "grund-hover": { "$value": "{bedeutung.farbe.vertieft}" },
+      "rand": { "$value": "{bedeutung.farbe.kante}" }, "grund-hover": { "$value": "{bedeutung.farbe.vertieft}" },
       "haupt-grund": { "$value": "{bedeutung.farbe.aktion}" }, "haupt-hover": { "$value": "{bedeutung.farbe.aktion-hover}" },
       "haupt-text": { "$value": "{bedeutung.farbe.auf-aktion}" }
     },
     "feld": {
       "hoehe": { "$value": "32" }, "hoehe-gross": { "$value": "40" }, "hoehe-mini": { "$value": "24" }, "polster": { "$value": "10" }, "schrift": { "$value": "13" },
       "radius": { "$value": "{roh.radius.bedien}" }, "grund": { "$value": "{bedeutung.farbe.flaeche}" },
-      "rand": { "$value": "{bedeutung.farbe.linie}" }, "rand-hover": { "$value": "{bedeutung.farbe.linie-stark}" },
+      "rand": { "$value": "{bedeutung.farbe.kante}" }, "rand-hover": { "$value": "{bedeutung.farbe.text-2}" },
       "rand-fokus": { "$value": "{bedeutung.farbe.zustand}" }
     },
     "segment": {

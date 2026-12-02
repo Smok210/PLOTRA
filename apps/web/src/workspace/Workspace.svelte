@@ -738,7 +738,7 @@
   {#if !ws.readOnly}<UploadModal />{/if}
 <ReportSheets bind:open={reportOpen} {contextBuildings} onExport={() => (exportOpen = true)} />
 <ExportDialog bind:open={exportOpen} {contextBuildings} onLayouts={() => (reportOpen = true)} />
-<ShortcutsModal bind:open={shortcutsOpen} instant={ws.lastInputKeyboard} />
+<ShortcutsModal bind:open={shortcutsOpen} instant={ws.lastInputKeyboard} step={ws.step} />
 <ComplexDeleteDialog />
 <BplanDialog />
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}

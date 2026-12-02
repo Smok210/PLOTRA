@@ -109,11 +109,64 @@ export const decimalSeparator = (): string => (current === 'en' ? '.' : ',');
 export const groupSeparator = (): string =>
   current === 'en' ? ',' : current === 'fr' || current === 'sv' || current === 'pl' ? '\u00A0' : '.';
 
+/**
+ * English plural forms. The keys (English source texts with "(s)") stay unchanged because code and SERVER_PATTERNS
+ * refer to them; in English the key is shown in this form instead.
+ */
+const EN_MEHRZAHL: Record<string, string> = {
+  'open · {n} check(s)': 'open · {n} {n:check|checks}',
+  // kein Plural, aber englische Anzeige ohne Hilfszusatz im Schlüssel (02.12.2026)
+  'Units (abbr.)': 'Units',
+  'Abstandsflächen: {n} wall(s) still violate the setback rules.': 'Abstandsflächen: {n} {n:wall still violates|walls still violate} the setback rules.',
+  'Delete {n} scenario(s)? This action cannot be undone.': 'Delete {n} {n:scenario|scenarios}? This action cannot be undone.',
+  'Includes {n} planned building(s).': 'Includes {n} planned {n:building|buildings}.',
+  'Note: {n} area(s) reach past the street middle': 'Note: {n} {n:area reaches|areas reach} past the street middle',
+  'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).': 'Parking: demand {n} {n:spot|spots} by {rule} ({src}; base {base}, reduction {p} %).',
+  'Parking: the underground garage is limited to {n} level(s).': 'Parking: the underground garage is limited to {n} {n:level|levels}.',
+  'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.': 'Parking: the underground garage may reach under the root zone of {n} protected {n:tree|trees}; please check.',
+  'Parking: {n} spot(s) of the 1st basement give way to the cellar zone.': 'Parking: {n} {n:spot of the 1st basement gives|spots of the 1st basement give} way to the cellar zone.',
+  'Setback areas: {n} wall(s) violate': 'Setback areas: {n} {n:wall violates|walls violate}',
+  'The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.': 'The setback check shows {n} {n:wall that violates|walls that violate} the setback areas ({area} m² off the plot or overlapping). Change the design so that all setback areas are kept, keep as much floor area as possible, and show me the change.',
+  'The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.': 'The setback check shows {n} {n:wall that violates|walls that violate} the setback areas ({area} m² off the plot or overlapping). {n:Fix it|Fix them} with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.',
+  'Windows, doors and balconies of the selected floor plans on {n} building(s).': 'Windows, doors and balconies of the selected floor plans on {n} {n:building|buildings}.',
+  '{n} building(s) use the material of their facade design.': '{n} {n:building uses|buildings use} the material of {n:its|their} facade design.',
+  '{n} dead end(s)': '{n} {n:dead end|dead ends}',
+  '{n} drive aisle(s) are reached from one end only (dead end): provide a turning area at the end.': '{n} {n:drive aisle is|drive aisles are} reached from one end only (dead end): provide a turning area at the end.',
+  '{n} projection(s) left out ({law}).': '{n} {n:projection|projections} left out ({law}).',
+  '{n} wall(s) violate · {area} m² off the plot or overlapping': '{n} {n:wall violates|walls violate} · {area} m² off the plot or overlapping'
+};
+
+const pluralRules = new Map<string, Intl.PluralRules>();
+function pluralCategory(n: number): Intl.LDMLPluralRule {
+  const tag = intlLocale();
+  let r = pluralRules.get(tag);
+  if (!r) pluralRules.set(tag, (r = new Intl.PluralRules(tag)));
+  return r.select(n);
+}
+
+/**
+ * Plural syntax: `{n:wall|walls}` (one | other) or, e.g. Polish, `{n:ściana|ściany|ścian}` (one | few | many/other).
+ * The form is chosen with Intl.PluralRules of the UI language from the parameter `n` (number or number string).
+ * Without a matching numeric parameter the placeholder stays as it is.
+ */
+function plural(s: string, params: Record<string, string | number>): string {
+  return s.replace(/\{(\w+):([^{}]*)\}/g, (m, k: string, body: string) => {
+    if (!(k in params)) return m;
+    const v = params[k];
+    const n = typeof v === 'number' ? v : v.trim() ? Number(v.replace(',', '.')) : NaN;
+    if (!Number.isFinite(n)) return m;
+    const forms = body.split('|');
+    const cat = pluralCategory(Math.abs(n));
+    if (forms.length >= 3) return cat === 'one' ? forms[0] : cat === 'few' ? forms[1] : forms[2];
+    return cat === 'one' || forms.length === 1 ? forms[0] : forms[1];
+  });
+}
+
 /** Translate an English source text. */
 export function t(src: string, params?: Record<string, string | number>): string {
-  const s = dict[src] ?? src;
+  const s = dict[src] ?? (current === 'en' ? EN_MEHRZAHL[src] : undefined) ?? src;
   if (!params) return s;
-  return s.replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
+  return plural(s, params).replace(/\{(\w+)\}/g, (m, k) => (k in params ? String(params[k]) : m));
 }
 
 /**

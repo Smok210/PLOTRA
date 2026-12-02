@@ -167,7 +167,7 @@
  "Plot: {high} % high, {medium} % elevated flood exposure": "Lotto: {high} % esposizione alle piene alta, {medium} % elevata",
  "Plot: {share} % moist or wet": "Lotto: {share} % umido o bagnato",
  "Plot: {hot} % hot or warm, {cool} % cool": "Lotto: {hot} % caldo o tiepido, {cool} % fresco",
- "Includes {n} planned building(s).": "Include {n} edificio/i progettato/i.",
+ "Includes {n} planned building(s).": "Include {n} {n:edificio progettato|edifici progettati}.",
  "Green corridors link existing green along wet, low ground; pocket parks are proposed on unbuilt land far from larger green; wet low areas suit eco parks and rain retention. Proposals only – check ownership and planning law.": "I corridoi verdi collegano il verde esistente lungo i terreni bassi e umidi; i pocket park sono proposti su aree non edificate lontane da verde più ampio; le zone basse umide sono adatte a parchi ecologici e alla ritenzione delle acque piovane. Solo proposte – verificare proprietà e normativa urbanistica.",
  "Proposals": "Proposte",
  "at the plot": "sul lotto",

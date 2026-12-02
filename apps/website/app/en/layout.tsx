@@ -13,7 +13,7 @@ import '../stil/neu.css';
 export const metadata: Metadata = {
   metadataBase: new URL(WEBSITE_URL),
   title: { default: 'PLOTRA – From plot to potential', template: '%s – PLOTRA' },
-  description: 'PLOTRA links site, market and geodata, generates massing and furnished floor plans, and pre-checks them against local building codes. German codes first.',
+  description: 'PLOTRA links site, market and geodata, generates massing and furnished floor plans, and pre-checks them against German state building codes. Building law checks currently cover Germany only.',
   icons: { icon: '/brand/plotra_zeichen.svg' },
   robots: SUCHMASCHINEN_FREIGEGEBEN ? undefined : { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
 };

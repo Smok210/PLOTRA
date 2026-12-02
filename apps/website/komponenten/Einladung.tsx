@@ -9,7 +9,7 @@ export function Einladung({ titel, satz }: { titel: ReactNode; satz?: string }) 
         <h2 className="ea-titel">{titel}</h2>
         <div className="ea-text">
           {satz ? <p>{satz}</p> : null}
-          <a className="ea-knopf" href={APP_URL}>Kostenlos testen</a>
+          <a className="ea-knopf" href={APP_URL}>Kostenlos starten</a>
         </div>
       </div>
     </section>

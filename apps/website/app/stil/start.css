@@ -145,7 +145,7 @@
 .vg-segment button:hover { color: var(--g-800); }
 }
 .br-segment button[aria-checked="true"], .vg-segment button[aria-checked="true"] { background: #fff; color: var(--g-800); font-weight: var(--p-gewicht-betont); box-shadow: 0 0 0 1px var(--v-500); }
-.br2 :focus-visible, .vg :focus-visible, .bl-reihe:focus-visible { outline: 2px solid var(--v-500); outline-offset: 2px; }
+.br2 :focus-visible, .vg :focus-visible, .bl-reihe:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .br-profil { display: grid; gap: 1px; font-size: var(--p-schrift-13); }
 .br-profil b { font-weight: var(--p-gewicht-betont); }
 .br-profil span { font-size: var(--p-schrift-12); color: var(--tinte-2b); }
@@ -194,7 +194,7 @@
 .vg-name--1 { left: 14px; background: var(--canvas); color: var(--g-text); }
 .vg-name--2 { right: 14px; border: 1px solid var(--st-linie); background: #fff; }
 .vg-regler { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: ew-resize; -webkit-appearance: none; appearance: none; }
-.vg-buehne:has(.vg-regler:focus-visible) { outline: 2px solid var(--v-500); outline-offset: -2px; }
+.vg-buehne:has(.vg-regler:focus-visible) { outline: 2px solid var(--p-farbe-fokus); outline-offset: -2px; }
 .vg-leiste { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); border-bottom: 1px solid var(--st-linie); }
 .vg-zelle { display: grid; gap: 8px; align-content: start; padding: 24px 12px 24px 0; border-top: 1px solid var(--st-linie); }
 .vg-zelle:nth-child(even) { padding-left: 16px; border-left: 1px solid var(--st-linie); }
@@ -283,7 +283,7 @@
 @media (hover: hover) and (pointer: fine) {
 .fw-liste a:hover .fw-pfeil { transform: translateX(4px); }
 }
-.fw-liste a:focus-visible { outline: 2px solid var(--v-500); outline-offset: 4px; }
+.fw-liste a:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 4px; }
 .fw-preise { margin-top: 24px; font-size: var(--p-schrift-15); color: var(--tinte-2b); }
 @media (min-width: 760px) {
   .fw-liste a { grid-template-columns: minmax(0, 15em) minmax(0, 1fr) auto; grid-template-areas: "name satz pfeil"; align-items: baseline; }
@@ -300,7 +300,7 @@
 @media (hover: hover) and (pointer: fine) {
 .ea-knopf:hover { background: var(--aktion-hover); }
 }
-.ea-knopf:focus-visible { outline: 2px solid var(--v-300); outline-offset: 3px; }
+.ea-knopf:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 3px; }
 @media (min-width: 900px) { .ea-zeile { grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 64px; } }
 
 .fuss { background: var(--canvas); background-image: none; color: var(--g-text); }
@@ -314,7 +314,6 @@
 .fuss .sprache { border-color: var(--g-linie-stark); }
 .fuss .sprache a { color: var(--g-text-2); }
 .fuss .sprache a[aria-current="true"] { background: var(--ink); color: #fff; }
-.fuss :focus-visible { outline-color: var(--v-300); }
 .fuss__wort { color: var(--v-300); }
 .vg-bild .lp { display: block; width: 100%; height: 100%; }
 
@@ -348,7 +347,7 @@
 .fs .sprache { border-color: var(--g-linie-stark); background: none; }
 .fs .sprache a { color: var(--g-text-2); }
 .fs .sprache a[aria-current="true"] { background: var(--ink); color: #fff; }
-.fs :focus-visible { outline: 2px solid var(--v-300); outline-offset: 2px; }
+.fs :focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 @media (min-width: 900px) {
   .fs-abschluss { grid-template-columns: minmax(0, 1fr) minmax(0, 0.8fr); align-items: end; }
   .fs-spalten { grid-template-columns: repeat(4, minmax(0, 1fr)); }

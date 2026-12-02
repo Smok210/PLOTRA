@@ -62,7 +62,8 @@
     plans:
       layout.folded.plans || layout.hidden.includes('plans')
         ? [
-            { key: 'generator', icon: 'zone-gen', label: stepName('design', mode), step: 'design' },
+            // 02.12.2026: derselbe Name wie im Schritt Baukörper („Generator“), vorher hieß der Reiter je nach Weg anders
+            { key: 'generator', icon: 'zone-gen', label: t('Generator'), step: 'design' },
             { key: 'plans', icon: 'step-plans', label: t('Floor plans') }
           ]
         : [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],

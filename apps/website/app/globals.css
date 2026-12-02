@@ -61,7 +61,7 @@ a { color: var(--violett); text-decoration-thickness: calc(1 * var(--px)); text-
 a:hover { text-decoration-thickness: calc(2 * var(--px)); }
 }
 
-:focus-visible { outline: calc(2 * var(--px)) solid var(--violett); outline-offset: calc(2 * var(--px)); border-radius: calc(2 * var(--px)); }
+:focus-visible { outline: calc(2 * var(--px)) solid var(--p-farbe-fokus); outline-offset: calc(2 * var(--px)); border-radius: calc(2 * var(--px)); }
 
 .nur-vorlesen {
   position: absolute; width: calc(1 * var(--px)); height: calc(1 * var(--px)); overflow: hidden;
@@ -299,7 +299,11 @@ a.karte:hover { border-color: var(--tinte-2); }
 .schritt-probe { display: grid; gap: calc(8 * var(--px)); justify-items: start; }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+  /* Prüfrunde 4 (02.12.2026): Deckkraft und Farbe gehen weiter über 160 ms, Wege und Skalierung entfallen; Animationen enden sofort
+     (außer den Einblendungen .ff-ein, die als reine Blende 160 ms laufen). Beim Umschalten des Farbmodus keine Übergänge. */
+  *, *::before, *::after { transition-property: opacity, color, background-color, border-color, outline-color, fill, stroke, box-shadow !important; transition-duration: var(--p-dauer-bedien) !important; transition-delay: 0s !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+  html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transition: none !important; }
+  .ff-ein { animation-duration: var(--p-dauer-bedien) !important; }
   html { scroll-behavior: auto; }
 }
 
@@ -1027,7 +1031,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .szene__schleier { display: none; }
 .szene__form { display: flex; flex-wrap: wrap; gap: calc(8 * var(--px)) calc(12 * var(--px)); }
 .szene__feld { flex: 1 1 calc(250 * var(--px)); min-width: 0; display: flex; background: var(--weiss); border: 1px solid var(--graphite-50); border-radius: var(--r-knopf); overflow: hidden; }
-.szene__feld:focus-within { outline: calc(2 * var(--px)) solid var(--violett); outline-offset: calc(2 * var(--px)); }
+.szene__feld:focus-within { outline: calc(2 * var(--px)) solid var(--p-farbe-fokus); outline-offset: calc(2 * var(--px)); }
 .szene__marke { flex: none; width: calc(48 * var(--px)); display: grid; place-items: center; background: var(--akzent); color: var(--tinte); }
 .szene__feld input { flex: 1 1 0; min-width: 0; min-height: calc(52 * var(--px)); padding: 0 calc(14 * var(--px)); border: 0; outline: 0; background: none; color: var(--tinte); font: inherit; }
 .szene__feld input::placeholder { color: var(--tinte-2); opacity: 1; }
@@ -1210,7 +1214,6 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .fuss__unten { margin-top: 0; border-top-color: var(--graphite-75); }
 .fuss .sprache { border-color: var(--graphite-75); background: none; }
 .fuss .sprache a[aria-current="true"] { background: var(--p-segment-an); color: var(--p-segment-auf-an); }
-.fuss :focus-visible { outline-color: var(--weiss); }
 .fuss__wort { margin: calc(48 * var(--px)) 0 -0.04em; font-size: 23vw; line-height: 0.74; font-weight: var(--p-gewicht-betont); letter-spacing: -0.045em; white-space: nowrap; color: var(--gruenblau); user-select: none; }
 @media (min-width: 1264px) { .fuss__wort { font-size: min(23vw, calc(0.232 * (var(--breite) + 64px))); } }
 .einladung .betont { box-shadow: none; }

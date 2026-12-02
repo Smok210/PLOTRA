@@ -4,9 +4,10 @@
 //   node scripts/farbmodus-inseln.mjs
 import { readFileSync, writeFileSync } from 'node:fs';
 
-const DATEIEN = ['marke.css', '../globals.css', 'hulle.css', 'start.css', 'seiten.css', 'startseite.css', 'neu.css', 'farbfeld.css'];
+// system.css: die --p-Bausteinwerte (Text, Fläche, Knöpfe) rechnen auf den Inseln wieder hell (02.12.2026)
+const DATEIEN = ['marke.css', 'system.css', '../globals.css', 'hulle.css', 'start.css', 'seiten.css', 'startseite.css', 'neu.css', 'farbfeld.css'];
 export const INSELN = ['.nh-szene', '.kl-bild', '.kl-buehne', '.st2-bild', '.ub-bild', '.xb', '.ff-blatt', '.ff-erz-papier', '.ff-app',
-  '.ff-standort-karten .st2-bild', '.s-bz-bild', '.s-ba-bild', '.ra-bild', '.sp-szene', '.ex-modell-szene', '.ff-hell',
+  '.ff-standort-karten .st2-bild', '.ff-nutzen-bild', '.ff-kachel-bild', '.s-bz-bild', '.s-ba-bild', '.ra-bild', '.sp-szene', '.ex-modell-szene', '.ff-hell',
   // App-Nachbauten der Unterseiten (Formulare, Blätter, Tafeln) und die Tarifkarten auf dem Farbband
   '.s-tf', '.s-fe', '.s-vv', '.s-bl-blatt', '.s-kn-entwurf', '.s-bu-karte', '.s-fp', '.s-as--plan', '.wb', '.ki-feld',
   '.st-sb-karte', '.sp-tafel', '.bogen-echt', '.ff-plan', '.gr-buehne', '.br-buehne', '.vg-buehne'];

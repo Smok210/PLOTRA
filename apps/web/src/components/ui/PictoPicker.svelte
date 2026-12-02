@@ -175,7 +175,7 @@
     cursor: not-allowed;
   }
   /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben);
-     Umbruch nur zwischen Wörtern, ohne Silbentrennung – Volltext steht im Tooltip */
+     02.12.2026: mit Silbentrennung (Sprache aus <html lang>), sonst wurden lange Wörter wie „Schmetterlingsdach“ abgeschnitten */
   .tl {
     font-size: var(--p-schrift-11);
     line-height: var(--p-zeile-eng);
@@ -184,9 +184,9 @@
     overflow: hidden;
     text-align: center;
     white-space: normal;
-    overflow-wrap: normal;
+    overflow-wrap: break-word;
     word-break: normal;
-    hyphens: manual;
+    hyphens: auto;
     text-wrap: balance;
     display: -webkit-box;
     -webkit-line-clamp: 2;

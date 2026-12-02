@@ -6,6 +6,12 @@
   import Select from '../../components/ui/Select.svelte';
   import Avatar from '../../components/ui/Avatar.svelte';
   import CopyField from '../../components/ui/CopyField.svelte';
+  import IconButton from '../../components/ui/IconButton.svelte';
+  import Icon from '../../components/ui/Icon.svelte';
+  import Menue from '../../components/ui/Menue.svelte';
+  import MenuePunkt from '../../components/ui/MenuePunkt.svelte';
+  import { DropdownMenu } from 'bits-ui';
+  import type { ProjectMember } from '../../lib/types';
   import { projectApi, shareApi } from '../../lib/api/endpoints';
   import { qk } from '../../lib/query';
   import { isEmail } from '../../lib/util/math';
@@ -64,6 +70,36 @@
     }
   }
 
+  // Mitglieder verwalten (02.12.2026): Rolle ändern und entfernen über die vorhandene API, nur mit Recht „Mitglieder ändern“;
+  // der Eigentümer und man selbst bleiben ohne Menü (die API lehnt beides ab)
+  const canManage = $derived(!!ws.project?.userPermissions?.includes('UPDATE:PROJECT:MEMBERS'));
+  const manageable = (m: ProjectMember) => canManage && m.role?.name !== 'Owner' && m.email?.toLowerCase() !== $user?.email?.toLowerCase();
+  let memberBusy = $state<string | null>(null);
+  async function changeRole(m: ProjectMember, id: string) {
+    if (m.role?._id === id) return;
+    memberBusy = m._id;
+    try {
+      await projectApi.updateMemberRole(ws.projectId, m._id, id);
+      await client.invalidateQueries({ queryKey: qk.members(ws.projectId) });
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      memberBusy = null;
+    }
+  }
+  async function removeMember(m: ProjectMember) {
+    memberBusy = m._id;
+    try {
+      await projectApi.removeMember(ws.projectId, m._id);
+      notify.success(t('{name} removed from the project', { name: [m.firstName, m.lastName].filter(Boolean).join(' ') || m.email || '' }));
+      await client.invalidateQueries({ queryKey: qk.members(ws.projectId) });
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      memberBusy = null;
+    }
+  }
+
   // one sentence with the link as {link} placeholder (word order differs per language)
   const manageHint = $derived(t('You can find and revoke your shared links at any time under {link}').split('{link}'));
 
@@ -101,7 +137,8 @@
         bind:value={roleId}
         options={(($roles.data ?? []) as { _id: string; name: string }[]).map((r) => ({ value: r._id, label: t(r.name) }))}
       />
-      <Button type="submit" loading={sending}>{t('Send invite')}</Button>
+      <!-- Hauptaktion des Dialogs (02.12.2026): Einladen; Schließen über das X oben, kein zweiter Knopf unten -->
+      <Button type="submit" variant="primary" loading={sending}>{t('Send invite')}</Button>
     </div>
     {#if error}<p id="invite-error" class="field-error" role="alert">{error}</p>{/if}
   </form>
@@ -112,6 +149,25 @@
         <Avatar name={m.firstName} email={m.email} />
         <span class="who"><strong>{[m.firstName, m.lastName].filter(Boolean).join(' ') || m.email}</strong><span class="muted">{m.email ?? ''}</span></span>
         <span class="role">{m.isPending ? t('Pending') : m.role?.name ? t(m.role.name) : ''}</span>
+        {#if manageable(m)}
+          <DropdownMenu.Root>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <IconButton {...props} size="small" icon="more" label={t('Member options')} hasMenu disabled={memberBusy === m._id} />
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <Menue align="end" breite="240px" ariaLabel={t('Member options')}>
+              {#if !m.isPending}
+                <div class="p-gruppe-titel">{t('Role')}</div>
+                {#each (($roles.data ?? []) as { _id: string; name: string }[]) as r (r._id)}
+                  <MenuePunkt checked={m.role?._id === r._id} onSelect={() => void changeRole(m, r._id)}><span class="p-punkt-text">{t(r.name)}</span></MenuePunkt>
+                {/each}
+                <DropdownMenu.Separator class="p-trenner" />
+              {/if}
+              <MenuePunkt onSelect={() => void removeMember(m)}><Icon name="trash" size={16} /><span class="p-punkt-text">{m.isPending ? t('Withdraw invitation') : t('Remove from project')}</span></MenuePunkt>
+            </Menue>
+          </DropdownMenu.Root>
+        {/if}
       </li>
     {/each}
   </ul>
@@ -138,9 +194,6 @@
       <p class="manageHint">{manageHint[0]}<a href="/settings/shared-links">{t('Settings → Shared links')}</a>{manageHint[1] ?? ''}</p>
     {/if}
   </div>
-  {#snippet footer()}
-    <Button variant="primary" onclick={() => (open = false)}>{t('Close')}</Button>
-  {/snippet}
 </Modal>
 
 <style>
@@ -151,6 +204,8 @@
   .invite-row .control {
     flex: 1;
     min-width: 0;
+    height: var(--h-gross); /* 02.12.2026: 40 wie Rolle und Knopf daneben, vorher 44 */
+    min-height: 0;
   }
   /* Mitglieder als Zeilen zwischen Haarlinien */
   .members {
@@ -182,11 +237,14 @@
   .who strong {
     font-weight: var(--p-gewicht-betont);
   }
+  /* lange E-Mail-Adressen brechen um statt abgeschnitten zu werden (02.12.2026) */
+  .who .muted,
+  .who strong {
+    overflow-wrap: anywhere;
+  }
   .who .muted {
     font-size: var(--fs-wert);
     color: var(--tinte-2);
-    overflow: hidden;
-    text-overflow: ellipsis;
   }
   .role {
     font-size: var(--fs-wert);

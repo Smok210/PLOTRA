@@ -3,7 +3,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { AnimatePresence, MotionConfig, motion, useInView, useReducedMotion } from 'motion/react';
 import { useKennzahlen, useSprache, useT } from '@/komponenten/sprache';
-import { APP_URL } from '@/inhalt/seiten';
+import { APP_URL, loesungen } from '@/inhalt/seiten';
+import { TARIFE, TARIFE_EN } from '@/inhalt/tarife';
 import { ExposeBlaetter } from '@/komponenten/neu/ExposeBlaetter';
 import { ABLAUF_BUEHNE, AblaufSzene, Haken } from '@/komponenten/neu/Nahaufnahmen';
 import { FLURSTUECKE, VARIANTEN_PRUEFUNG } from '@/komponenten/neu/ablauf-daten';
@@ -82,7 +83,7 @@ function useAbfolge(ref: React.RefObject<HTMLElement | null>, dauern: number[], 
 }
 
 /* Ein Fenster der App mit wechselnder Szene (Überblenden nur zwischen verschiedenen Bühnen).
- * Wechsel (02.12.2026): 0,3 s, Kurve „aus“, dazu 2 px Unschärfe ein/aus; reduzierte Bewegung nur Deckkraft (MotionConfig ist hier nicht gesetzt). */
+ * Wechsel (02.12.2026): 240 ms (DAUER_S.wechsel, vorher 0,3 s), Kurve „aus“, dazu 2 px Unschärfe ein/aus; reduzierte Bewegung nur Deckkraft (MotionConfig ist hier nicht gesetzt). */
 function AppFenster({ buehne, children, titel }: { buehne: string; children: React.ReactNode; titel: string }) {
   const ruhig = useReducedMotion() ?? false;
   const aus = ruhig ? { opacity: 0 } : { opacity: 0, filter: 'blur(2px)' };
@@ -92,7 +93,7 @@ function AppFenster({ buehne, children, titel }: { buehne: string; children: Rea
       <div className="ff-app-leiste" aria-hidden="true"><span className="ff-app-punkte"><i /><i /><i /></span><span>{titel}</span></div>
       <div className="ff-app-bild" aria-hidden="true">
         <AnimatePresence initial={false} mode="popLayout">
-          <motion.div key={buehne} className="ff-app-ebene" initial={aus} animate={ein} exit={aus} transition={{ duration: ruhig ? DAUER_S.bedien : 0.3, ease: KURVE_AUS }}>
+          <motion.div key={buehne} className="ff-app-ebene" initial={aus} animate={ein} exit={aus} transition={{ duration: ruhig ? DAUER_S.bedien : DAUER_S.wechsel, ease: KURVE_AUS }}>
             {children}
           </motion.div>
         </AnimatePresence>
@@ -122,7 +123,7 @@ function Hero() {
           {t('Vom Grundstück', 'From plot')} <span>{t('zum Grundriss.', 'to potential.')}</span>
         </h1>
         <p className="ff-ein" style={{ ['--v' as string]: '80ms' }}>
-          {t('Baukörper, möblierte Grundrisse und Kennzahlen aus einer Adresse, geprüft nach Landesbauordnung.', 'Massing, furnished floor plans and statistics from one address, checked against state building law.')}
+          {t('Baukörper, möblierte Grundrisse und Kennzahlen aus einer Adresse, geprüft nach Landesbauordnung.', 'Massing, furnished floor plans and statistics from one address, checked against state building law in Germany.')}
         </p>
         <form className="ff-adresse ff-ein" action={`${APP_URL}project/new`} method="get" style={{ ['--v' as string]: '160ms' }}>
           <label htmlFor="ff-adresse" className="nur-vorlesen">{t('Adresse oder Flurstück', 'Address or parcel')}</label>
@@ -133,7 +134,7 @@ function Hero() {
         </form>
         {/* nur unter 768 px sichtbar (farbfeld.css): geplant wird am Rechner */}
         <p className="ff-handy-hinweis ff-ein" style={{ ['--v' as string]: '200ms' }}>
-          {t('Planen am Rechner – auf dem Handy kannst du dich schon registrieren.', 'Planning works best on a computer – you can sign up on your phone.')}
+          {t('Planen am Rechner – auf dem Handy können Sie sich schon registrieren.', 'Planning works best on a computer – you can sign up on your phone.')}
         </p>
       </div>
       <div ref={fenster} className="ff-hero-flaeche ff-ein ff-ein--blende" style={{ ['--v' as string]: '200ms' }}>
@@ -165,7 +166,7 @@ function Nutzen() {
       ),
     },
     {
-      titel: t('Geprüft nach Landesrecht', 'Checked against state law'),
+      titel: t('Geprüft nach Landesrecht', 'Checked against German state law'),
       bild: (
         <Panel art="karte" titel={t('Prüfungen', 'Checks')} zusatz="SächsBO">
           <Liste dunkel eintraege={[
@@ -187,11 +188,54 @@ function Nutzen() {
         <Kopf id="ff-nu" titel={t('Wie viel passt', 'How much fits')} grau={t('auf das Grundstück?', 'on the plot?')} />
         <ul ref={ref} className="ff-nutzen-spalten">
           {spalten.map((s, i) => (
-            <motion.li key={s.titel} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.08 }}>
+            <motion.li key={s.titel} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: DAUER_S.flaeche, ease: AUS, delay: i * 0.08 }}>
               <div className="ff-nutzen-bild" aria-hidden="true">{s.bild}</div>
               <h3>{s.titel}</h3>
             </motion.li>
           ))}
+        </ul>
+      </div>
+    </section>
+  );
+}
+
+/* ---------- 2b Belege: ruhige, prüfbare Fakten (Prüfrunde 4, 02.12.2026) ----------
+ * Nur Angaben, die im Repo stehen: 16 Landesprofile (packages/floorplan/src/data/state-profiles.json: SN, BY und die 14 vom 29.11.2026,
+ * jedes mit Fundstelle je Wert), Preise aus inhalt/tarife.ts, Datenquellen wie im Schritt Grundstück/Standort und unter „Werkzeuge“,
+ * Einsatzfelder aus inhalt/seiten.ts. Keine Zitate, keine Logos. */
+function Belege() {
+  const t = useT();
+  const en = useSprache() === 'en';
+  const tarife = en ? TARIFE_EN : TARIFE;
+  const free = tarife[0], pro = tarife[1];
+  const felder = loesungen(en ? 'en' : 'de');
+  return (
+    <section className="ff-kapitel ff-belege" aria-labelledby="ff-bl">
+      <div className="ff-wrap">
+        <Kopf id="ff-bl" titel={t('Zum Nachprüfen.', 'Check for yourself.')} grau={t('Was hinter den Zahlen steht.', 'What is behind the numbers.')} />
+        <ul className="ff-belege-liste">
+          <li>
+            <p className="ff-beleg-wert">16</p>
+            <h3>{t('Landesbauordnungen', 'German state building codes')}</h3>
+            <p>{t('Jedes Bundesland mit eigenem Regelprofil und Fundstelle je Wert. Die Baurechtsprüfung gilt nur für Deutschland.', 'Every German state with its own rule profile and a legal reference for each value. Building law checks cover Germany only.')}</p>
+          </li>
+          <li>
+            <p className="ff-beleg-wert">{free.preis}</p>
+            <h3>{t('zum Start', 'to start')}</h3>
+            <p>{free.name}: {free.punkte[0]}, {free.punkte[1]}. {t(`${pro.name} für ${pro.preis} im Monat.`, `${pro.name} at ${pro.preis} per month.`)} <a href={en ? '/en/pricing/' : '/preise/'}>{t('Alle Preise', 'All prices')}</a></p>
+          </li>
+          <li>
+            <p className="ff-beleg-wert">{t('Amtlich', 'Official')}</p>
+            <h3>{t('Geodaten', 'Geodata')}</h3>
+            <p>{t('ALKIS-Kataster, LoD2-Gebäude und Geländemodell DGM1, dazu Bebauungspläne, Lärm und Hochwasser.', 'ALKIS cadastre, LoD2 buildings and DGM1 terrain model, plus zoning plans, noise and flood risk.')}</p>
+          </li>
+          <li>
+            <p className="ff-beleg-wert">{felder.length}</p>
+            <h3>{t('Einsatzfelder', 'Use cases')}</h3>
+            <ul className="ff-beleg-links">
+              {felder.map((l) => <li key={l.href}><a href={l.href}>{l.name}</a></li>)}
+            </ul>
+          </li>
         </ul>
       </div>
     </section>
@@ -269,6 +313,8 @@ function AuswertenBild({ q }: { q: number }) {
   );
 }
 
+/* Schrittnummer als Teil des Titels (Prüfrunde 4, 02.12.2026): echte Reihenfolge 1–5, gleiche Schrift wie der Titel, nur leiser.
+ * Die Nummer liest der Screenreader nicht doppelt vor – die <ol> zählt schon. */
 function SchrittZeile({ i, name, satz }: { i: number; name: string; satz: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const { q, still } = useAbfolge(ref, [SCHRITT_DAUER[i]], false);
@@ -276,7 +322,7 @@ function SchrittZeile({ i, name, satz }: { i: number; name: string; satz: string
   return (
     <li className={`ff-schritt ${i % 2 ? 'ff-schritt--rechts' : ''}`}>
       <div className="ff-schritt-text">
-        <h3>{name}</h3>
+        <h3><span className="ff-schritt-nr" aria-hidden="true">{i + 1}</span>{name}</h3>
         <p>{satz}</p>
       </div>
       <div ref={ref} className="ff-schritt-bild">
@@ -301,7 +347,7 @@ function SoFunktionierts() {
   return (
     <section className="ff-kapitel ff-ablauf" id="so-funktionierts" aria-labelledby="ff-sf">
       <div className="ff-wrap">
-        <Kopf id="ff-sf" titel={t('So funktioniert\'s.', 'How it works.')} grau={t('In fünf Schritten.', 'In five steps.')} />
+        <Kopf id="ff-sf" titel={t('So funktioniert’s.', 'How it works.')} grau={t('In fünf Schritten.', 'In five steps.')} />
         <ol className="ff-schritte">{schritte.map(([n, s], i) => <SchrittZeile key={n} i={i} name={n} satz={s} />)}</ol>
       </div>
     </section>
@@ -409,7 +455,7 @@ function EbenenStapel({ aktiv }: { aktiv: number }) {
         <linearGradient id="ff-eb-relief" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stopColor="#E6EBE4" /><stop offset="1" stopColor="#C9D3C6" /></linearGradient>
       </defs>
       {[5, 4, 3, 2, 1, 0].map((i) => (
-        <motion.g key={i} initial={false} animate={{ y: i * EBENE_ABSTAND + (i > aktiv ? 14 : 0), opacity: i === aktiv || i === 0 ? 1 : 0.55 }} transition={{ type: 'spring', duration: 0.5, bounce: 0 }}>
+        <motion.g key={i} initial={false} animate={{ y: i * EBENE_ABSTAND + (i > aktiv ? 14 : 0), opacity: i === aktiv || i === 0 ? 1 : 0.55 }} transition={{ type: 'spring', duration: DAUER_S.flaeche, bounce: 0 }}>
           <g transform={ISO}>
             <path d={EBENE_RAHMEN} className={`ff-eb-ebene ${i === aktiv ? 'ist-an' : ''}`} />
             <g clipPath={`url(#${roh}-c)`}><EbeneInhalt i={i} /></g>
@@ -535,12 +581,13 @@ function UmgebungBild() {
 
 /* Grundstück in Ebenen wie im Schritt Grundstück der App: Panel „Karten & Analysen“ mit Schaltern je Kartendienst
  * (Namen und Quellen wie auf staging), die nacheinander einschalten; daneben hebt sich die passende Ebene im Stapel. */
-const EBENEN_LISTE: { gruppe: string; name: string; quelle: string; ebene: number }[] = [
-  { gruppe: 'Planungsrecht', name: 'Bebauungspläne Dresden', quelle: 'Landeshauptstadt Dresden', ebene: 1 },
-  { gruppe: 'Umwelt & Risiken', name: 'Straßenlärm Lden', quelle: 'Umweltbundesamt', ebene: 2 },
-  { gruppe: 'Umwelt & Risiken', name: 'Hochwassergefahrenflächen', quelle: 'BfG', ebene: 3 },
-  { gruppe: 'Gelände', name: 'Digitales Geländemodell DGM1', quelle: 'GeoSN Sachsen', ebene: 4 },
-  { gruppe: 'Standort', name: 'Erreichbarkeit zu Fuß', quelle: '14 · 113 · 268 Ziele', ebene: 5 },
+/* Gruppen und Namen auf /en/ englisch (Prüfrunde 4, 02.12.2026); Quellen bleiben Eigennamen. */
+const EBENEN_LISTE: { gruppe: [string, string]; name: [string, string]; quelle: [string, string]; ebene: number }[] = [
+  { gruppe: ['Planungsrecht', 'Planning law'], name: ['Bebauungspläne Dresden', 'Zoning plans Dresden'], quelle: ['Landeshauptstadt Dresden', 'City of Dresden'], ebene: 1 },
+  { gruppe: ['Umwelt & Risiken', 'Environment & risks'], name: ['Straßenlärm Lden', 'Road noise Lden'], quelle: ['Umweltbundesamt', 'Umweltbundesamt'], ebene: 2 },
+  { gruppe: ['Umwelt & Risiken', 'Environment & risks'], name: ['Hochwassergefahrenflächen', 'Flood hazard areas'], quelle: ['BfG', 'BfG'], ebene: 3 },
+  { gruppe: ['Gelände', 'Terrain'], name: ['Digitales Geländemodell DGM1', 'Digital terrain model DGM1'], quelle: ['GeoSN Sachsen', 'GeoSN Saxony'], ebene: 4 },
+  { gruppe: ['Standort', 'Location'], name: ['Erreichbarkeit zu Fuß', 'Walking distance'], quelle: ['14 · 113 · 268 Ziele', '14 · 113 · 268 destinations'], ebene: 5 },
 ];
 function EbenenBild({ q }: { q: number }) {
   const t = useT();
@@ -552,8 +599,8 @@ function EbenenBild({ q }: { q: number }) {
       <Panel art="seite" titel={t('Karten & Analysen', 'Maps & analyses')}>
         <div className="ui-liste">
           {EBENEN_LISTE.map((e, i) => {
-            const kopf = i === 0 || e.gruppe !== EBENEN_LISTE[i - 1].gruppe ? e.gruppe : null;
-            return [kopf && <Gruppe key={`g${i}`}>{kopf}</Gruppe>, <Schalter key={e.name} name={e.name} quelle={e.quelle} an={an[i]} />];
+            const kopf = i === 0 || e.gruppe[0] !== EBENEN_LISTE[i - 1].gruppe[0] ? t(...e.gruppe) : null;
+            return [kopf && <Gruppe key={`g${i}`}>{kopf}</Gruppe>, <Schalter key={e.name[0]} name={t(...e.name)} quelle={t(...e.quelle)} an={an[i]} />];
           })}
         </div>
       </Panel>
@@ -593,11 +640,13 @@ function Vergleich() {
     <div ref={ref} className="ff-vgl" style={{ ['--pos' as string]: `${pos}%` }} onPointerDown={ziehen} onPointerMove={ziehen}
       role="slider" aria-label={t('Darstellung vergleichen', 'Compare styles')} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(pos)} tabIndex={0}
       onKeyDown={(e) => { if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { setGezogen(true); setPos((p) => Math.max(4, Math.min(96, p + (e.key === 'ArrowLeft' ? -5 : 5)))); } }}>
-      <img src="/img/app-neu/darstellung-holz.jpg" alt="" className="ff-vgl-bild" draggable={false} />
-      <img src="/img/app-neu/darstellung-konzept.jpg" alt="" className="ff-vgl-bild ff-vgl-oben" draggable={false} />
-      <Marke className="ff-vgl-marke ff-vgl-marke--links">{t('Konzept', 'Concept')}</Marke>
-      <Marke className="ff-vgl-marke ff-vgl-marke--rechts">{t('Holzmodell', 'Wood model')}</Marke>
-      <span className="ff-vgl-griff" aria-hidden="true"><i /></span>
+      <span aria-hidden="true">
+        <img src="/img/app-neu/darstellung-holz.jpg" alt="" className="ff-vgl-bild" draggable={false} />
+        <img src="/img/app-neu/darstellung-konzept.jpg" alt="" className="ff-vgl-bild ff-vgl-oben" draggable={false} />
+        <Marke className="ff-vgl-marke ff-vgl-marke--links">{t('Konzept', 'Concept')}</Marke>
+        <Marke className="ff-vgl-marke ff-vgl-marke--rechts">{t('Holzmodell', 'Wood model')}</Marke>
+        <span className="ff-vgl-griff"><i /></span>
+      </span>
     </div>
   );
 }
@@ -640,8 +689,9 @@ function ParkenBild() {
 
 function Werkzeuge() {
   const t = useT();
-  const kacheln: { name: ClipName; titel: string; satz: string; ersatz?: React.ReactNode; breit?: boolean }[] = [
-    { name: 'werkzeug-visualisierung', titel: t('Visualisieren', 'Visualise'), breit: true,
+  // bedienbar: das Bild enthält ein Bedienelement (Vergleichsregler) und darf nicht in aria-hidden liegen (Prüfrunde 4, 02.12.2026)
+  const kacheln: { name: ClipName; titel: string; satz: string; ersatz?: React.ReactNode; breit?: boolean; bedienbar?: boolean }[] = [
+    { name: 'werkzeug-visualisierung', titel: t('Visualisieren', 'Visualise'), breit: true, bedienbar: !hatClip('werkzeug-visualisierung'),
       satz: t('Dasselbe Modell in anderer Darstellung, ein Schieber zum Vergleichen.', 'The same model in another style, one slider to compare.'),
       ersatz: <Vergleich /> },
     { name: 'werkzeug-parken', titel: t('Parken', 'Parking'),
@@ -662,8 +712,8 @@ function Werkzeuge() {
           {kacheln.map((k, i) => {
             const bild = hatClip(k.name) || k.ersatz;
             return (
-              <motion.li key={k.name} className={`ff-kachel ${bild ? 'ff-kachel--bild' : 'ff-kachel--text'} ${k.breit ? 'ff-kachel--breit' : ''}`} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.05 }}>
-                {bild && <div className="ff-kachel-bild" aria-hidden="true"><Clip name={k.name} ersatz={k.ersatz} /></div>}
+              <motion.li key={k.name} className={`ff-kachel ${bild ? 'ff-kachel--bild' : 'ff-kachel--text'} ${k.breit ? 'ff-kachel--breit' : ''}`} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: DAUER_S.flaeche, ease: AUS, delay: i * 0.05 }}>
+                {bild && <div className="ff-kachel-bild" aria-hidden={k.bedienbar ? undefined : true}><Clip name={k.name} ersatz={k.ersatz} /></div>}
                 <h3>{k.titel}</h3>
                 <p>{k.satz}</p>
               </motion.li>
@@ -690,12 +740,15 @@ function Export() {
   ];
   return (
     <section className="ff-kapitel ff-export" id="export" aria-labelledby="ff-ex">
+      {/* Titel mittig wie alle Abschnittstitel, über dem Raster (Prüfrunde 4, 02.12.2026; vorher als einziger linksbündig) */}
+      <div className="ff-wrap">
+        <Kopf id="ff-ex" titel={t('Fertig', 'Ready')} grau={t('für den nächsten Termin.', 'for the next meeting.')} />
+      </div>
       <div className="ff-wrap ff-export-raster">
         <div>
-          <Kopf mitte={false} id="ff-ex" titel={t('Fertig', 'Ready')} grau={t('für den nächsten Termin.', 'for the next meeting.')} />
           <ul className="ff-formate-gross">
             {formate.map(([k, de, en], i) => (
-              <motion.li key={k} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: 0.1 + i * 0.06 }}>
+              <motion.li key={k} initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: DAUER_S.flaeche, ease: AUS, delay: 0.1 + i * 0.06 }}>
                 <b>{k}</b><span>{t(de, en)}</span>
               </motion.li>
             ))}
@@ -703,7 +756,7 @@ function Export() {
         </div>
         <div ref={ref} className="ff-export-tisch" role="img" aria-label={t('Zwei Blätter des Exposés der Beispielstudie: Lageplan mit Kennzahlen und Abstandsflächen', 'Two sheets of the example study brochure: site plan with key figures and setback areas')}>
           {[0, 4].map((blatt, i) => (
-            <motion.div key={blatt} className="ff-blatt" initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: 0.5, ease: AUS, delay: i * 0.1 }}>
+            <motion.div key={blatt} className="ff-blatt" aria-hidden="true" initial={{ opacity: 0, y: 8 }} animate={sichtbar ? { opacity: 1, y: 0 } : undefined} transition={{ duration: DAUER_S.flaeche, ease: AUS, delay: i * 0.1 }}>
               <ExposeBlaetter blatt={blatt} />
             </motion.div>
           ))}
@@ -724,6 +777,7 @@ export function FarbfeldStart() {
       <div className="ff">
         <Hero />
         <Nutzen />
+        <Belege />
         <SoFunktionierts />
         <Werkzeuge />
         <Export />

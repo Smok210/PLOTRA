@@ -19,7 +19,7 @@
  "This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.": "Dieser Umriss ist kein Liniengebäude (z. B. Punkthaus, Vieleck oder sehr tief) und lässt sich noch nicht teilen. Er bleibt ein Baukörper.",
  "Leave projections out": "Vorbauten außer Betracht",
  "Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.": "Erker und andere Vorbauten, die höchstens 1,50 m vor die Außenwand treten, insgesamt höchstens ein Drittel ihrer Breite einnehmen und 2 m zur Nachbargrenze halten, bleiben bei den Abstandsflächen außer Betracht (§ 6 Abs. 6 Nr. 2 MBO/SächsBO). Andere Länder weichen ab: Bayern nur untergeordnete, eingeschossige Vorbauten bis je 5 m; NRW und Thüringen 1,60 m; Baden-Württemberg 5 m breit; Hamburg 2,50 m zur Grenze. Mit der Genehmigungspraxis abstimmen.",
- "{n} projection(s) left out ({law}).": "{n} Vorbau/Vorbauten außer Betracht ({law}).",
+ "{n} projection(s) left out ({law}).": "{n} {n:Vorbau|Vorbauten} außer Betracht ({law}).",
  "Rule of the MBO used as an approximation for this state.": "Regel der MBO als Näherung für dieses Land.",
  "Plasticity": "Plastizität",
  "Slight": "Leicht",
@@ -42,7 +42,7 @@
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Bestandsbäume geschützt: {n} (Krone + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Kein Solitär passt in diese Zone (Richtungen, Bäume, Abstandsflächen); es wurden andere Bauformen verwendet.",
  "The solitaire reaches a FAR of {x}; the target is not reached.": "Der Solitär erreicht eine GFZ von {x}; das Ziel wird nicht erreicht.",
- "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Stellplätze: Die Tiefgarage kann unter den Wurzelbereich von {n} geschützten Bäumen reichen; bitte prüfen.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Stellplätze: Die Tiefgarage kann unter den Wurzelbereich von {n} {n:geschütztem Baum|geschützten Bäumen} reichen; bitte prüfen.",
  "Solitaire: high point with {n} storeys on one wing.": "Solitär: Hochpunkt mit {n} Geschossen auf einem Flügel.",
  "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitär: Die Geschosse steigen über die Flügel von {a} auf {b}."
 }

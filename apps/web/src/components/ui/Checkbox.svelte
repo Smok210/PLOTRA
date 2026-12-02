@@ -53,7 +53,7 @@
     margin-top: 1px;
     /* halber Bedienradius: 8 px auf 16 px wäre ein Kreis und sähe aus wie ein Optionsfeld */
     border-radius: calc(var(--p-radius-bedien) / 2);
-    border: 1px solid var(--linie-knopf);
+    border: 1px solid var(--kante);
     background: var(--white);
     display: inline-flex;
     flex-shrink: 0;

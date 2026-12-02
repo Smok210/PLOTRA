@@ -61,7 +61,7 @@
 @media (hover: hover) and (pointer: fine) {
 .s-fp-ebenen button:hover { background: var(--frost-50); }
 }
-.s-fp-ebenen button:focus-visible { outline: 2px solid var(--v-500); outline-offset: 1px; }
+.s-fp-ebenen button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 1px; }
 .s-fp-ebenen .wb-kipp { flex: none; margin-top: 1px; }
 .s-fp-ebenen b { display: block; font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); }
 .s-fp-ebenen small { display: block; margin-top: 4px; font-size: var(--p-schrift-11); color: var(--tinte-2b); }
@@ -184,9 +184,11 @@
 .s-tf-preis { display: flex; align-items: baseline; gap: 8px; min-height: 52px; font-size: var(--p-schrift-40); font-weight: var(--p-gewicht-betont); letter-spacing: -0.04em; line-height: var(--p-zeile-titel); font-variant-numeric: tabular-nums; }
 .s-tf-preis small { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-normal); letter-spacing: 0; color: var(--tinte-2b); }
 .s-tf-preis--text { align-items: center; font-size: var(--p-schrift-28); letter-spacing: -0.03em; }
-.s-tf-knopf { display: flex; align-items: center; justify-content: center; height: 40px; border: 1px solid var(--graphite-25); border-radius: var(--p-radius-bedien); color: var(--g-800); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: border-color var(--p-dauer-bedien), background-color var(--p-dauer-bedien); }
+/* Zweitknopf wie in der App: Fläche, Kante --p-knopf-rand (≥ 3:1), Hover vertieft; Drücken 120 ms, Kurve „aus“ (02.12.2026) */
+.s-tf-knopf { display: flex; align-items: center; justify-content: center; height: 40px; border: 1px solid var(--p-knopf-rand); border-radius: var(--p-radius-bedien); background: var(--p-knopf-grund); color: var(--p-knopf-text); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+.s-tf-knopf:active { transform: scale(.97); }
 @media (hover: hover) and (pointer: fine) {
-.s-tf-knopf:hover { border-color: var(--g-800); }
+.s-tf-knopf:hover { background: var(--p-knopf-grund-hover); }
 }
 .s-tf-knopf--haupt { border-color: var(--aktion); background: var(--aktion); color: var(--auf-aktion); }
 @media (hover: hover) and (pointer: fine) {
@@ -204,6 +206,19 @@
   .s-tf-spalte:nth-child(n) { border-top: 0; }
   .s-tf-spalte + .s-tf-spalte { border-left: 1px solid var(--s-kante-2); }
 }
+/* Tarife als eigene Karten (Nutzer 02.12.2026): kein gemeinsamer Kasten mehr, jede Spalte eine Fläche mit 16 px Radius.
+   Abstand zwischen den Karten 16 (gruppe); die Zeilenlücke des Rasters = Lücke in der Karte (12), damit Preis, Knopf und
+   Eckdaten über Subgrid weiter auf einer Linie stehen. */
+.s-tf { gap: 12px 16px; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.s-tf-spalte { border: 1px solid var(--hairline); border-radius: var(--p-radius-flaeche); background: #fff; box-shadow: 0 40px 80px -48px rgba(14, 14, 14, 0.22); }
+.s-tf .s-tf-spalte + .s-tf-spalte { border-top: 1px solid var(--hairline); border-left: 1px solid var(--hairline); }
+.s-tf .s-tf-spalte--wahl { border-color: transparent; box-shadow: inset 0 0 0 2px var(--p-farbe-zustand), 0 40px 80px -48px rgba(14, 14, 14, 0.22); }
+@media (max-width: 899px) { .s-tf { row-gap: 16px; } }
+@media (min-width: 900px) { .s-tf { row-gap: 0; } .s-tf-spalte { row-gap: 12px; } }
+/* auf der dunklen Bühne: Schatten an den Karten statt am (jetzt unsichtbaren) Kasten */
+html .s-sk .s-tf { box-shadow: none; }
+html .s-sk .s-tf-spalte { border-color: transparent; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 90px -40px rgba(0, 0, 0, .8); }
+html .s-sk .s-tf-spalte--wahl { box-shadow: inset 0 0 0 2px var(--p-farbe-zustand), 0 40px 90px -40px rgba(0, 0, 0, .8); }
 
 .s-pt-rolle { overflow-x: auto; }
 .s-pt { width: 100%; min-width: 640px; border-collapse: collapse; table-layout: fixed; font-size: var(--p-schrift-15); }
@@ -239,7 +254,7 @@
 @media (hover: hover) and (pointer: fine) {
 .s-kn-mail:hover { color: var(--v-300); }
 }
-.s-kn-mail:focus-visible { outline: 2px solid var(--v-300); outline-offset: 4px; }
+.s-kn-mail:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 4px; }
 .s-kn { display: grid; gap: 48px; align-items: start; }
 .s-kn-entwurf { overflow: hidden; border: 1px solid var(--s-kante); border-radius: var(--p-radius-flaeche); background: #fff; box-shadow: 0 28px 56px -40px rgba(32, 32, 32, 0.45); }
 .s-kn-zeile { display: flex; gap: 16px; padding: 12px 24px; border-bottom: 1px solid var(--s-kante-2); background: var(--s-panel); font-size: var(--p-schrift-15); }
@@ -348,7 +363,7 @@
 .s-sr-titel { max-width: 15em; font-size: clamp(34px, 4.6vw, 64px); line-height: var(--p-zeile-titel); letter-spacing: -0.04em; font-weight: var(--p-gewicht-betont); text-wrap: balance; }
 .s-sr .s-bl { --s-sr-rand: calc((100% - var(--innen)) / 2); display: flex; gap: 24px; overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding-inline: var(--s-sr-rand); padding: 4px var(--rand-x) 24px var(--s-sr-rand); scrollbar-width: thin; }
 .s-sr .s-bl-blatt { flex: none; width: min(78vw, 440px); scroll-snap-align: start; }
-.s-sr .s-bl:focus-visible { outline: 2px solid var(--v-500); outline-offset: -2px; }
+.s-sr .s-bl:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: -2px; }
 
 /* ---------- Preise: was Pro dazulegt ---------- */
 .s-pp { padding-block: clamp(48px, 6.7vw, 96px); background: var(--salbei); color: var(--g-800); }
@@ -368,7 +383,7 @@
   .s-pt-hinweis { display: flex; align-items: center; gap: 4px; margin-bottom: 12px; font-size: var(--p-schrift-13); color: var(--tinte-2b); }
   .s-pt-hinweis .ic { width: 16px; height: 16px; }
   .s-pt-rolle { -webkit-mask-image: linear-gradient(to right, #000 82%, transparent); mask-image: linear-gradient(to right, #000 82%, transparent); }
-  .s-pt-rolle:focus-visible { outline: 2px solid var(--v-500); outline-offset: 2px; }
+  .s-pt-rolle:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 }
 
 /* ---------- Weiter mit … (ein schlanker Link am Seitenende) ---------- */
@@ -382,7 +397,7 @@
 @media (hover: hover) and (pointer: fine) {
 .s-wt-weiter:hover .ic { transform: translateX(4px); }
 }
-.s-wt-weiter:focus-visible { outline: 2px solid var(--v-500); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
+.s-wt-weiter:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
 
 /* ---------- Blog-Übersicht ---------- */
 .s-bk { padding-bottom: 0; }
@@ -427,7 +442,7 @@
 .s-bz:hover .s-bz-titel { color: var(--v-500); }
 }
 @media (max-width: 899px) { .s-bz-text, .s-bz-meta, .s-bz-datum { grid-column: 2; } .s-bz-titel { font-size: var(--p-schrift-16); } .s-bz-satz { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; font-size: var(--p-schrift-13); } }
-.s-ba:focus-visible, .s-bz:focus-visible { outline: 2px solid var(--v-500); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
+.s-ba:focus-visible, .s-bz:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
 @media (min-width: 900px) {
   .s-bz { grid-template-columns: 200px minmax(0, 1fr) 200px; column-gap: 32px; }
   .s-bz-bild { grid-row: 1 / span 2; }
@@ -459,7 +474,7 @@
 }
 .s-tf-stufen label[data-an] { background: var(--aktion); color: var(--auf-aktion); }
 .s-tf-stufen input { position: absolute; inset: 0; margin: 0; opacity: 0; cursor: pointer; }
-.s-tf-stufen label:has(input:focus-visible) { outline: 2px solid var(--v-500); outline-offset: 2px; }
+.s-tf-stufen label:has(input:focus-visible) { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .s-tf-spalte--wahl .s-tf-preis small { display: block; }
 
 /* Preise: was ein Credit bewegt */

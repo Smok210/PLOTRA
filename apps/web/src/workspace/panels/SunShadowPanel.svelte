@@ -235,34 +235,39 @@
   .lbl.wert {
     color: var(--tinte);
   }
+  /* 02.12.2026: Jahreszeiten sind Vorgaben fürs Datum, keine Einzelwahl – einzelne Knöpfe statt Segment-Spur
+     (die Spur ließ erwarten, dass immer eine gewählt ist) */
   .pills {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0;
-    padding: 2px;
-    border-radius: var(--r-knopf);
-    background: var(--segment);
+    gap: var(--p-abstand-bedien);
   }
   .pill {
+    height: var(--h-bedien);
     font-size: var(--ui-fs-1);
-    font-weight: var(--p-gewicht-betont);
-    padding: 4px 4px;
+    font-weight: var(--p-gewicht-normal);
+    padding: 0 4px;
+    border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf);
-    color: var(--tinte-2);
+    background: var(--white);
+    color: var(--tinte);
     white-space: nowrap;
     font-variant-numeric: tabular-nums;
-    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
   .pill:hover {
-    color: var(--tinte);
+    background: var(--hover);
   }
 }
   .pill.active {
     background: var(--white);
     color: var(--tinte);
-    font-weight: var(--p-gewicht-betont);
+    border-color: transparent;
     box-shadow: var(--wahl-kante);
+  }
+  .pill:active {
+    transform: scale(0.97);
   }
   .pill:focus-visible {
     outline: 2px solid var(--fokus);

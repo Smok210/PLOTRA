@@ -55,6 +55,9 @@
   --linie: var(--p-farbe-linie);
   --linie-2: var(--p-farbe-linie-2);
   --linie-knopf: var(--p-farbe-linie-stark);
+  /* Kante von Feldern und Zweitknöpfen ≥ 3:1 (WCAG 1.4.11, 02.12.2026); Hover eine Stufe dunkler */
+  --kante: var(--p-farbe-kante);
+  --kante-hover: var(--p-farbe-text-2);
   --kipp-aus: var(--p-kipp-aus);
   --aktion: var(--p-farbe-aktion);
   --aktion-hover: var(--p-farbe-aktion-hover);

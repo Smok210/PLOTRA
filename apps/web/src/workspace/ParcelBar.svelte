@@ -15,7 +15,7 @@
 {#if ws.parcelMode}
   <div class="parcel-bar" role="status" aria-live="polite">
     {#if p.status === 'loading'}
-      <span class="msg"><span class="spinner"></span> {t('Loading parcels…')}</span>
+      <span class="msg"><span class="spinner" data-ladekreis></span> {t('Loading parcels…')}</span>
     {:else if p.status === 'unsupported'}
       <span class="msg">{t("Parcels aren't available for this location (only in Germany).")}</span>
       <button class="link" onclick={() => (ws.zoneSource = 'draw')}>{t('Draw zone instead')}</button>
