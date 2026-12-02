@@ -312,6 +312,12 @@ html .s-sk .s-tf-spalte--wahl { box-shadow: inset 0 0 0 2px var(--p-farbe-zustan
 .s-bu-karte__name { grid-area: 1 / 1; align-self: start; justify-self: start; margin: 8px; padding: 4px 8px; border-radius: var(--p-radius-bedien); background: var(--canvas); color: var(--g-text); font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); }
 @media (prefers-reduced-motion: reduce) { .s-bu-karte, .s-bu-karte > .s-as { transition: none; transform: none; } }
 @media (max-width: 899px) { .s-bu-karte { width: 46%; top: 12px; right: 12px; bottom: auto; transform-origin: 100% 0; } .s-bu-karte__name { display: none; } }
+/* 02.12.2026 (Nutzer: Grafiken mobil abgeschnitten): schmal steht das App-Bild als gerahmte Fläche in der Spalte statt randlos,
+   das Panel folgt darunter statt es zu verdecken – Werkzeugleisten am Bildrand bleiben sichtbar */
+@media (max-width: 899px) {
+  .s-bu-flaeche { width: var(--innen); margin: 0 auto; border-radius: var(--p-radius-flaeche); }
+  .s-bu-panel { margin-top: 16px; }
+}
 @media (min-width: 900px) {
   .s-bu { min-height: clamp(560px, 46vw, 720px); }
   .s-bu-flaeche { position: absolute; inset: 0; aspect-ratio: auto; }

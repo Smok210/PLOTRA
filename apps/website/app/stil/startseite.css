@@ -571,3 +571,9 @@ html.lenis, html.lenis body { height: auto; }
 .nh-szene .nh-g-fluss { fill: none; stroke: var(--graphit); stroke-width: .24; stroke-linecap: round; stroke-dasharray: .7 1; animation: nh-fluss 1.4s linear infinite; }
 @keyframes nh-fluss { to { stroke-dashoffset: -1.7; } }
 @media (prefers-reduced-motion: reduce) { .nh-szene .nh-g-fluss { animation: none; } }
+/* 02.12.2026 (Nutzer: Grafiken mobil): auf schmaler Bühne überlappen die Ebenen-Beschriftungen – nur Namen, einzeilig */
+@container (max-width: 560px) {
+  .st-ebene-text { width: 34%; }
+  .st-ebene-text b { white-space: nowrap; }
+  .st-ebene-text span { display: none; }
+}

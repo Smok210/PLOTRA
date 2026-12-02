@@ -1289,15 +1289,18 @@ html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-6); }
 html .ff .ff-export .ff-kopf { margin-bottom: var(--ff-a-6); }
 html .ff .ff-export .ff-formate-gross { margin-top: 0; }
 
-/* C · Szenen auf dem Telefon: Kernmotiv statt ganzem Fenster. Das App-Fenster wird 2,15-mal so breit gerechnet wie der Rahmen
-   (die Szenen skalieren mit der Fensterbreite, cqi) und angeschnitten: die Schrift steht bei ≈ 11 px statt 6–8 px.
+/* C · Szenen auf dem Telefon: Kernmotiv statt ganzem Fenster. Die Szene wird 2,15-mal so breit gerechnet wie das Fenster
+   (die Szenen skalieren mit der Szenenbreite, cqi) und im Fenster angeschnitten: die Schrift steht bei ≈ 11 px statt 6–8 px.
    Schritte zeigen das Panel links (Flurstücke, Karten, Generator, Kennzahlen), „Grundrisse“ die Mitte (Plan).
    Der Hero bleibt ganz: seine Schlussszene sind fünf Variantenkarten nebeneinander, auch angeschnitten nicht lesbar (bewusst). */
 @media (max-width: 599px) {
-  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-3) 0 var(--ff-a-3) var(--ff-a-3); overflow: hidden; }
-  html .ff .ff-schritt-bild .ff-app { width: 215%; max-width: none; }
-  html .ff .ff-schritt:nth-child(4) .ff-schritt-bild .ff-flaeche-inhalt { padding-inline: 0; }
-  html .ff .ff-schritt:nth-child(4) .ff-schritt-bild .ff-app { margin-left: -57.5%; }
+  /* 02.12.2026 (Nutzer: Grafiken wirkten abgeschnitten): Fenster bleibt ganz (Rahmen, Leiste, Ecken), nur der Inhalt darin
+     ist 2,15-fach gerechnet und zeigt den Ausschnitt – wie die App auf schmalem Bildschirm. Höhe = volle Szenenhöhe. */
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-3); }
+  html .ff .ff-schritt-bild .ff-app { width: 100%; max-width: none; }
+  html .ff .ff-schritt-bild .ff-app-bild { aspect-ratio: 16 / 21.5; container-type: normal; }
+  html .ff .ff-schritt-bild .ff-app-ebene { right: auto; width: 215%; container-type: inline-size; }
+  html .ff .ff-schritt:nth-child(4) .ff-schritt-bild .ff-app-ebene { left: -57.5%; }
 }
 
 /* C · Fuß: Tippflächen auf dem Telefon mindestens 44 px (Links, Recht, Farbmodus, Sprache) – Trefferfläche über Polster bzw. ::after, Bild unverändert */
@@ -1331,3 +1334,9 @@ html .s-sk-titel span { color: #CAD6D2; }
 /* Brotkrumen im s-sk-Kopf (Glossar, Blog) */
 html .s-sk .krumen { color: var(--auf-dunkel-2); }
 html .s-sk .krumen a { color: var(--auf-dunkel); }
+/* Mobil keine zentrierten Texte (Nutzer 02.12.2026): Hero, Abschnittsköpfe, Quellen, KI-Schluss linksbündig; Wortmarke bleibt Grafik */
+@media (max-width: 767px) {
+  html .ff-hero-text, html .ff .ff-kopf, html .ki-innen { justify-items: start; text-align: left; }
+  html .ff-quellen { text-align: left; }
+  html .ki-innen .ki-feld { justify-self: stretch; }
+}
