@@ -50,7 +50,7 @@
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { setFloorPlanBasement, setFloorPlanDetail } from '../lib/export/dxf';
-  import { basementPlan } from '../lib/workspace/basementPlan';
+  import { basementPlan, planCoreProps, type PlanCoreProps } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
   import GroundFloorSheet from './GroundFloorSheet.svelte';
@@ -151,6 +151,21 @@
       if (n !== null && n !== (o.properties as { cellarUnits?: number }).cellarUnits) changes.push([o.id, n]);
     }
     if (changes.length) untrack(() => changes.forEach(([id, n]) => ws.update(id, (x) => ({ ...x, properties: { ...x.properties, cellarUnits: n } }) as typeof x, { record: false })));
+  });
+  // Treppenräume und Podeste aus den Grundrissen (Nutzer 02.12.2026): am Gebäude gespeichert (properties.planCores, landingEdges),
+  // damit Tiefgarage, Stellplatzzahl, Schleusen und Statistik – auch auf dem Server – mit dem wirklichen Treppenraum rechnen, auch
+  // nachdem er im Grundriss-Editor verschoben wurde. Ohne Eintrag in der Rückgängig-Liste; ohne Grundriss bleibt die Angabe.
+  $effect(() => {
+    if (ws.readOnly || ws.shareToken) return;
+    const changes: [string, PlanCoreProps][] = [];
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.detailing.type !== 'detailed') continue;
+      const pc = planCoreProps(effectivePlans(o));
+      if (!pc) continue;
+      const cur = o.properties as { planCores?: unknown; landingEdges?: unknown };
+      if (JSON.stringify([cur.planCores ?? null, cur.landingEdges ?? null]) !== JSON.stringify([pc.planCores, pc.landingEdges])) changes.push([o.id, pc]);
+    }
+    if (changes.length) untrack(() => changes.forEach(([id, pc]) => ws.update(id, (x) => ({ ...x, properties: { ...x.properties, ...pc } }) as typeof x, { record: false })));
   });
 
   $effect(() => {

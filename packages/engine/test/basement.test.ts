@@ -158,7 +158,7 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
       if (o.type !== 'building') continue;
       const bb = buildingBasement(o as Building, withL);
       if (!bb) continue;
-      const edges = (o.properties as { landingEdges: [number, number][][] }).landingEdges;
+      const edges = (o.properties as unknown as { landingEdges: [number, number][][] }).landingEdges;
       for (const al of bb.zone.rooms.filter((x) => x.kind === 'airlock')) {
         const d = al.doors?.find((x) => x.to === 'core');
         expect(d, 'Schleuse ohne Tür zum Podest').toBeTruthy();

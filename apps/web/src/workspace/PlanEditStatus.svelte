@@ -11,6 +11,8 @@
   import type { FpVariant } from '../lib/workspace/floorPlanDto';
   import type { PlanOp } from '../lib/workspace/planEdit';
   import { absorbedByDivision } from '../lib/workspace/planDivision';
+  import { coreMoveImpact } from '../lib/workspace/basementPlan';
+  import { getWorkspace } from '../lib/workspace/context';
 
   interface Props { building: BuildingObject; readOnly?: boolean }
   let { building, readOnly = false }: Props = $props();
@@ -23,6 +25,20 @@
         return o ? [{ blockIndex: x.blockIndex, computed: x.computed, ...o }] : [];
       })
   );
+  // Treppenraum verschoben (Nutzer 02.12.2026): Folgen für die Tiefgarage darunter – Stellplätze, Schleusen am Podest, Rettungswege
+  const ws = getWorkspace();
+  const coreMoved = $derived(effectivePlans(building, false).some((x) => x.edited && (planEditor.entry(building.id, x.blockIndex)?.ops ?? []).some((op) => op.op === 'core.move')));
+  const impact = $derived.by(() => {
+    if (!coreMoved || !ws) return null;
+    try {
+      const edited = effectivePlans(building);
+      const computed = effectivePlans(building, false).map((x) => ({ variant: x.computed ?? x.base }));
+      const r = coreMoveImpact(building, ws.objects, edited, computed, (o) => effectivePlans(o));
+      return r && (r.spots < 0 || r.airlocks.placed < r.airlocks.needed || r.escapeOver > 0) ? r : null;
+    } catch {
+      return null;
+    }
+  });
   let open = $state(false);
   let target = $state<{ blockIndex: number; computed: FpVariant } | null>(null);
   // Dok. 52 E5: Trennwand-Verschiebungen, die als Teilung übernommen sind, trägt der neue Plan schon – sie entfallen beim Übertragen
@@ -96,6 +112,13 @@
   </div>
 {/if}
 
+{#if impact}
+  <div class="stale ug" role="status">
+    <span class="dot" aria-hidden="true"></span>
+    <span class="msg">{t('Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.', { d: impact.spots > 0 ? `+${impact.spots}` : String(impact.spots), a: impact.airlocks.placed, n: impact.airlocks.needed, e: impact.escapeOver })}</span>
+  </div>
+{/if}
+
 <Modal bind:open title={t('Re-apply edits to the new plan')} width="30rem">
   {#if preview}
     <p>{t('{a} of {n} edits can be transferred to the new plan.', { a: preview.applied, n: preview.total })}</p>
@@ -131,6 +154,9 @@
     box-shadow: var(--ui-float-shadow);
     font-size: var(--ui-fs-1);
     z-index: 3;
+  }
+  .stale.ug {
+    bottom: 64px;
   }
   .dot {
     width: 8px;

@@ -693,7 +693,7 @@ export interface BuildingBasement {
  */
 export function buildingBasement(b: Building, objects: readonly { type: string }[], meshesOf: MeshesOf = storedMeshes): BuildingBasement | null {
   if (b.type !== 'building' || b.detailing.type !== 'detailed') return null;
-  const base = basementBase(meshesOf(b));
+  const base = withPlanCores(b, basementBase(meshesOf(b)));
   if (!base) return null;
   const garages = garagesUnder(b, base.outline, objects);
   if (!garages.length) {
@@ -709,8 +709,8 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
     return (q: V) => loc(w(q));
   };
   const otherCores = garages
-    .flatMap((g) => (g.o.properties.garage?.cores ?? []).map((k) => k.map(toLoc(g.o))))
-    .filter((k) => !base.cores.some((c) => Math.hypot(centroidOf(c)[0] - centroidOf(k)[0], centroidOf(c)[1] - centroidOf(k)[1]) < 0.5));
+    .flatMap((g) => garageCoresOf(g.o, objects).map((k) => k.map(loc)))
+    .filter((k) => !base.cores.some((c) => pointInRing(centroidOf(k), c) || pointInRing(centroidOf(c), k) || Math.hypot(centroidOf(c)[0] - centroidOf(k)[0], centroidOf(c)[1] - centroidOf(k)[1]) < 0.5));
   const rampBlock = garages.flatMap((g) => {
     const p = g.o.properties;
     if (!p.garage?.ramp || p.garage.ramp.length !== 4) return [];
@@ -810,14 +810,14 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const pr = p.properties;
   const tw = worldOf(p);
   const outline = (p.footprint.type === 'polygon' ? p.footprint.polygon : []).map(tw);
-  const cores = (pr.garage?.cores ?? []).map((k) => k.map(tw));
+  const cores = garageCoresOf(p, objects);
   const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   // Gebäude über dieser Garage: Einheiten und Kerne (Welt)
   const houses: { id: string; units: number; cellars: number; cores: P[]; hr: { route: 'A' | 'B' | 'C' } | null; landing: [V, V][] }[] = [];
   for (const b of objects as Building[]) {
     if (b.type !== 'building' || b.detailing.type !== 'detailed' || houses.some((h) => h.id === b.id)) continue; // der Generator reicht Gebäude doppelt herein
-    const base = basementBase(meshesOf(b));
+    const base = withPlanCores(b, basementBase(meshesOf(b)));
     if (!base || !garagesUnder(b, base.outline, objects).some((g) => g.o.id === p.id)) continue;
     const w = worldOf(b);
     houses.push({ id: b.id, units: base.units, cellars: cellarUnitsOf(b, base.units), cores: base.cores.map((c) => { const q = w(toV(centroidOf(c))); return [q.x, q.y] as P; }), hr: highRiseOf(b), landing: landingEdgesOf(b).map(([a, c]) => [w(toV(a)), w(toV(c))] as [V, V]) });
@@ -1188,8 +1188,12 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       const toRing = (q: V[]) => (ring ? Math.min(...q.map((v) => Math.min(...ring.map((_, i) => segDist(v, ring[i]!, ring[(i + 1) % ring.length]!))))) : Math.min(...q.map((v) => Math.hypot(v.x - c[0], v.y - c[1]))));
       // Podest des Treppenraums (Nutzer 02.12.2026: „Nebenräume und Schleusen nur vom Podest aus erschlossen“): liegen dessen freie
       // Kanten aus dem Grundriss vor, muss die Schleuse mit Türbreite an einer davon anliegen
-      const segs = h.landing.filter(([a, b]) => Math.min(Math.hypot(mid([a, b]).x - c[0], mid([a, b]).y - c[1]), ring ? toRing([a, b]) : Infinity) < 4);
-      const toThis = segs.length ? (q: V[]) => landingFit(q, segs) : toRing;
+      // Podestkanten dieses Treppenraums: innerhalb seines Umrisses bzw. höchstens 1 m davor (ohne Umriss: 4 m um die Kernmitte)
+      const ringP = ring?.map((v) => [v.x, v.y] as P);
+      const segs = h.landing.filter(([a, b]) => { const m = mid([a, b]); return ringP ? pointInRing([m.x, m.y], ringP) || toRing([a, b]) < 1 : Math.hypot(m.x - c[0], m.y - c[1]) < 4; });
+      // Grundriss bekannt, aber dieser Treppenraum ohne freie Podestkante: keine Schleuse (sie wäre nicht erschlossen), gemeldet
+      if (h.landing.length && !segs.length) return;
+      const toThis = segs.length ? (q: V[]) => roomLandingFit(q, segs) : toRing;
       const at: P = segs.length ? (() => { const sg = [...segs].sort((x, y) => Math.hypot(y[1].x - y[0].x, y[1].y - y[0].y) - Math.hypot(x[1].x - x[0].x, x[1].y - x[0].y))[0]!; const m = mid(sg); return [m.x, m.y] as P; })() : c;
       // ein Stellplatzfeld (Stellplatzbreite × 2,0 m) genügt als Schleuse
       if (!placeAirlock(toThis, h.id, ring || segs.length ? AIRLOCK_REACH : 3, ci)) hhNeed.push({ kind: 'airlock', house: h.id, cells: 1, at, core: ci, ...(segs.length ? { segs } : {}) });
@@ -1313,7 +1317,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       // höchstens ein Zwickel der Fahrgasse (Schrägaufstellung) wird mitbelegt
       if (covered < AIRLOCK_M2 * 0.85) continue;
       // am Podest (Tür in voller Breite an einer freien Podestkante)
-      if (segs?.length && landingFit(q, segs) > AIRLOCK_REACH) continue;
+      if (segs?.length && roomLandingFit(q, segs) > AIRLOCK_REACH) continue;
       if (!best || hit.length < best.spots.length) best = { q, spots: hit.map((x) => x.i) };
     }
     return best;
@@ -1342,7 +1346,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     }
     let q = backCell(sp, CELLAR_W);
     // Podest bekannt: die Schleuse liegt an ihm – sonst das Rechteck am Kern, das an der Podestkante anliegt
-    if (q && a.segs?.length && landingFit(q, a.segs) > AIRLOCK_REACH) {
+    if (q && a.segs?.length && roomLandingFit(q, a.segs) > AIRLOCK_REACH) {
       const al = airlockAtCore(a.at!, a.segs);
       if (al) {
         for (const i of al.spots) removed.add(i);
@@ -1695,8 +1699,10 @@ function placeDoors(rooms: BasementRoom[], outline: V[], cores: V[][], spots: V[
       if (viaAisle.has(r)) add(r, garageDoor(r, (x) => !inCellar(x.i1)), 'garage');
       continue;
     }
+    // Podest in der Nähe bekannt: Tür zum Treppenraum nur dort – sonst keine (die Schleuse bleibt ohne Kerntür und fällt auf)
+    const landingNear = landings.some(([a, b]) => Math.min(...r.ring.map((q) => segDist(toV(q), a, b))) < 3);
     if (r.kind === 'airlock' && landingDoor(r)) add(r, landingDoor(r), 'core');
-    else if (r.kind === 'airlock') {
+    else if (r.kind === 'airlock' && !landingNear) {
       const k = r.core !== undefined ? nearestCore(r.ring, K) : null;
       if (k) {
         const dk = (q: P) => Math.min(...k.map((_, i) => segDist(toV(q), toV(k[i]!), toV(k[(i + 1) % k.length]!))));
@@ -1718,9 +1724,74 @@ function placeDoors(rooms: BasementRoom[], outline: V[], cores: V[][], spots: V[
  * Freie Kanten der Podeste aus dem Grundriss (gebäudelokal, `properties.landingEdges`, Nutzer 02.12.2026): dort – und nur dort –
  * öffnen Schleusen und Nebenräume zum Treppenraum. Fehlt die Angabe (Grundriss nicht generiert), gilt der Kernumriss.
  */
+export function planCoresOf(b: { properties?: unknown }): P[][] {
+  const e = (b.properties as { planCores?: unknown } | undefined)?.planCores;
+  return Array.isArray(e) ? (e.filter((x) => Array.isArray(x) && x.length >= 3) as P[][]) : [];
+}
+
+/**
+ * Treppenräume aus dem Grundriss (Nutzer 02.12.2026: Kern im Grundriss-Editor verschoben, die Garage kannte die alte Lage):
+ * `properties.planCores` (gebäudelokal, Podest, Treppe und Aufzug samt Wand) ersetzen die Kerne aus dem Baukörper
+ */
+function withPlanCores(b: { properties?: unknown }, base: BasementBase | null): BasementBase | null {
+  const pc = planCoresOf(b);
+  return base && pc.length ? { ...base, cores: pc } : base;
+}
+
+/**
+ * Kerne der Tiefgarage (Welt): die bei der Generierung festgelegten, ersetzt durch die Treppenräume aus den Grundrissen der Häuser
+ * darüber – ein Garagenkern entfällt, wenn ein Treppenraum des Grundrisses ihn überdeckt oder nahe (4 m) an seiner Stelle liegt
+ */
+export function garageCoresOf(p: Parking, objects: readonly { type: string }[]): V[][] {
+  const tw = worldOf(p);
+  let cores = (p.properties.garage?.cores ?? []).map((k) => k.map(tw));
+  const O = (p.footprint.type === 'polygon' ? p.footprint.polygon : []).map(tw).map((v) => [v.x, v.y] as P);
+  for (const b of objects as Building[]) {
+    if (b.type !== 'building') continue;
+    const pc = planCoresOf(b);
+    if (!pc.length) continue;
+    const w = worldOf(b);
+    for (const r of pc) {
+      const R = r.map((q) => w(toV(q)));
+      const RP = R.map((v) => [v.x, v.y] as P), c = centroidOf(RP);
+      if (!pointInRing(c, O)) continue;
+      cores = cores.filter((k) => {
+        const kc = centroidOf(k.map((v) => [v.x, v.y] as P));
+        return !(pointInRing(kc, RP) || Math.hypot(kc[0] - c[0], kc[1] - c[1]) < 4);
+      });
+      cores.push(R);
+    }
+  }
+  return cores;
+}
+
 export function landingEdgesOf(b: { properties?: unknown }): [P, P][] {
   const e = (b.properties as { landingEdges?: unknown } | undefined)?.landingEdges;
   return Array.isArray(e) ? (e.filter((x) => Array.isArray(x) && x.length === 2) as [P, P][]) : [];
+}
+
+/**
+ * Passt in eine Wand der Fläche eine Tür (0,9 m, 10 cm vom Eck) an eine Podestkante? Derselbe Maßstab wie bei der Türwahl
+ * (placeDoors) – kleinster Wert über die Türlagen; 0 = bündig
+ */
+export function roomLandingFit(q: readonly V[], segs: readonly [V, V][]): number {
+  // Vorprüfung: Abstand zum ganzen Umriss ist nie größer als zur Tür – liegt schon er über der Reichweite, ist die Fläche raus
+  const coarse = landingFit(q, segs);
+  if (coarse > AIRLOCK_REACH) return coarse;
+  // nur Kanten nahe einer Podestkante
+  let bestV = Infinity;
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i]!, b = q[(i + 1) % q.length]!;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    if (L < DOOR_W + 0.2 || !segs.some(([s0, s1]) => segDist({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 }, s0, s1) < L / 2 + AIRLOCK_REACH)) continue;
+    const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+    for (let c = 0.1 + DOOR_W / 2; c <= L - 0.1 - DOOR_W / 2 + 1e-6; c += 0.1) {
+      const at = (t: number): V => ({ x: a.x + d.x * t, y: a.y + d.y * t });
+      const v = landingFit([at(c - DOOR_W / 2), at(c), at(c + DOOR_W / 2)], segs, true);
+      if (v < bestV) bestV = v;
+    }
+  }
+  return bestV;
 }
 
 /**
@@ -1734,7 +1805,7 @@ export function landingFit(q: readonly V[], segs: readonly [V, V][], points = fa
     const L = Math.hypot(b.x - a.x, b.y - a.y);
     if (L < DOOR_W - 1e-6) continue;
     const d = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
-    for (let t = DOOR_W / 2; t <= L - DOOR_W / 2 + 1e-6; t += 0.1) {
+    for (let t = DOOR_W / 2; t <= L - DOOR_W / 2 + 1e-6; t += 0.2) {
       const P0 = { x: a.x + d.x * (t - DOOR_W / 2), y: a.y + d.y * (t - DOOR_W / 2) }, P1 = { x: a.x + d.x * t, y: a.y + d.y * t }, P2 = { x: a.x + d.x * (t + DOOR_W / 2), y: a.y + d.y * (t + DOOR_W / 2) };
       const v = Math.max(dist(P0), dist(P1), dist(P2));
       if (v < bestV) bestV = v;
@@ -1911,7 +1982,7 @@ export function garageLevels(p: Parking, objects: readonly { type: string }[], m
   if (p.footprint.type !== 'polygon' || !pr.garage || pr.type === 'ground-parking') return null;
   const tw = worldOf(p);
   const outline = p.footprint.polygon.map(tw);
-  const cores = pr.garage.cores.map((k) => k.map(tw));
+  const cores = garageCoresOf(p, objects);
   const ramp = pr.garage.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   const levels = Math.max(1, Math.round(Number(pr.numberOfStoreys ?? 1)));

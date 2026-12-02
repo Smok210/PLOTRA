@@ -68,7 +68,8 @@ export function plannedGarageLevels(o: PlotraObject, objects: readonly PlotraObj
   // depends on the garage, the buildings (position, meshes) and the other garages under them (ramps, cores)
   const deps = objects.map((x) =>
     x.type === 'building' && x.detailing.type === 'detailed'
-      ? [x.id, x.transformation, meshId(x.detailing.meshDatas)]
+      ? // Keller-, Treppenraum- und Podestangaben aus den Grundrissen ändern die Nebenräume und damit die Stellplätze im 1. UG
+        [x.id, x.transformation, meshId(x.detailing.meshDatas), (x.properties as { cellarUnits?: unknown }).cellarUnits ?? null, (x.properties as { planCores?: unknown }).planCores ?? null, (x.properties as { landingEdges?: unknown }).landingEdges ?? null]
       : x.type === 'parking'
         ? [x.id, x.footprint, x.transformation, (x as ParkingObject).properties.garage, (x as ParkingObject).properties.type, (x as ParkingObject).properties.numberOfStoreys, (x as ParkingObject).properties.isVisible, (x as ParkingObject).properties.aisleWidth]
         : null
