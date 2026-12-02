@@ -82,6 +82,8 @@
     dock: 'left',
     width: 318
   });
+  // Entwicklung: Store und Assistenten-Layout für Layout-Prüfskripte (Überlagerungen messen) erreichbar
+  if (import.meta.env.DEV) Object.assign(window as any, { __plotraWs: ws, __plotraChat: chatLayout });
 
   let viewport: Viewport | undefined = $state();
   let contextBuildings = $state.raw<ContextBuildingNormalized[]>([]);
@@ -558,6 +560,63 @@
   const agentInDock = $derived(!floatingOpen && !docked && !ws.readOnly);
 
   /**
+   * Freie Arbeitsfläche (02.12.2026, Überlagerungen): misst, was links und rechts tatsächlich belegt ist – Schritt-Panel,
+   * Fassaden-Panel daneben, Inspektor – und schreibt es als --ws-panel / --ws-left / --ws-right an die Szene. Alle
+   * Schwebeleisten richten sich danach, statt eine feste Panelbreite anzunehmen. Layoutmaße (offset*), nicht
+   * getBoundingClientRect: das Hereingleiten der Panels (transform) soll die Leisten nicht mitziehen.
+   * --ws-nav-h: Höhe der Tastenkürzel-Leiste über der Werkzeugzeile, damit Hinweise darüber ausweichen.
+   */
+  function freeArea(node: HTMLElement) {
+    const set = (k: string, v: number | null) => (v === null ? node.style.removeProperty(k) : node.style.setProperty(k, `${Math.round(v)}px`));
+    const phone = window.matchMedia('(max-width: 640px)');
+    const place = () => {
+      // Telefon: Panels liegen als Blatt über der Szene, die Leisten bleiben am Rand (Regeln in den Komponenten)
+      if (phone.matches) return ['--ws-panel', '--ws-left', '--ws-right', '--ws-nav-h'].forEach((k) => set(k, null));
+      const kids = Array.from(node.children) as HTMLElement[];
+      const panel = kids.find((e) => e.classList.contains('step-panel'));
+      const fe = kids.find((e) => e.classList.contains('fe'));
+      const insp = kids.find((e) => e.classList.contains('inspector'));
+      const nav = kids.find((e) => e.classList.contains('nav-help'));
+      const rightW = insp ? node.clientWidth - insp.offsetLeft : 0;
+      let panelRight = panel ? panel.offsetLeft + panel.offsetWidth : 0;
+      // schmales Fenster: bleibt neben Panel, Fassaden-Panel (Mindestbreite) und Inspektor keine 360 px Szene, nimmt das
+      // Fassaden-Panel den Platz des Schritt-Panels ein (Panel bleibt offen, nur verdeckt). Rechnung ohne den
+      // aktuellen Zustand, damit sie nicht hin und her springt.
+      const replace = !!fe && !!panel && node.clientWidth - panelRight - rightW - parseFloat(getComputedStyle(fe).minWidth || '0') - 24 < 360;
+      node.classList.toggle('fe-replaces-panel', replace);
+      if (replace) panelRight = 0;
+      set('--ws-panel', panel ? panelRight : null);
+      set('--ws-left', panel || fe ? Math.max(panelRight, fe ? fe.offsetLeft + fe.offsetWidth : 0) : null);
+      set('--ws-right', insp ? rightW : null);
+      set('--ws-nav-h', nav ? nav.offsetHeight + 12 : null);
+    };
+    // ResizeObserver meldet nach dem Layout: dort direkt messen; neue Kinder (Panel auf/zu) per Zeitgeber nachmessen
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const later = () => {
+      clearTimeout(timer);
+      timer = setTimeout(place, 0);
+    };
+    const ro = new ResizeObserver(place);
+    ro.observe(node);
+    const watch = () => {
+      ro.disconnect();
+      ro.observe(node);
+      for (const e of node.querySelectorAll<HTMLElement>(':scope > :is(.step-panel, .fe, .inspector, .nav-help)')) ro.observe(e);
+      later();
+    };
+    const mo = new MutationObserver(watch);
+    mo.observe(node, { childList: true }); // Panels und Leisten sind direkte Kinder der Szene
+    watch();
+    return {
+      destroy: () => {
+        ro.disconnect();
+        mo.disconnect();
+        clearTimeout(timer);
+      }
+    };
+  }
+
+  /**
    * Planbogen offen: der Knopf steht links neben der Zoom-Leiste des Blatts, auf derselben Höhe – so verdeckt er weder
    * Plan noch Hinweiszeile. Blätter ohne Zoom (Untergeschoss, Erdgeschoss): rechts über der Hinweiszeile.
    */
@@ -632,7 +691,7 @@
           onCompare={openCompare}
         />
       {/if}
-      <main class="viewport" class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
+      <main class="viewport" use:freeArea class:presenting={!!ws.presenting} class:present-instant={presentInstant} class:panel-open={ws.panelOpen} class:insp-open={width >= 768 && ws.step !== 'location' && (!!ws.selected || !!contextSelection)} aria-label={t('Scenario viewport')}>
         <Viewport bind:this={viewport} onContextLoaded={(b) => (contextBuildings = b)} onContextSelect={(c) => (contextSelection = c)} />
 
         {#if ws.panelOpen}
@@ -802,8 +861,16 @@
   }
   /* --ws-left: Breite, die das angedockte Schritt-Panel links belegt. Die Schwebeelemente (Assistent, Legende,
      Werkzeugleisten, Hinweise) lesen sie, damit sie auf der freien Arbeitsfläche liegen. */
+  /* 02.12.2026 (Überlagerungen): --ws-left/--ws-right/--ws-panel setzt freeArea aus den gemessenen Panels; die Klassen
+     unten sind nur der erste Stand vor der Messung. --ws-mitte/--ws-frei: Mitte und Breite der freien Szene,
+     --ws-unten: Oberkante der Werkzeugzeile (eine Leistenhöhe mehr, wenn die Ansichtsleiste aufsteigt). */
   .viewport {
     --ws-left: 0px;
+    --ws-right: 0px;
+    --ws-panel: 0px;
+    --ws-mitte: calc(50% + (var(--ws-left) - var(--ws-right)) / 2);
+    --ws-frei: calc(100% - var(--ws-left) - var(--ws-right));
+    --ws-unten: 64px;
     position: relative;
     flex: 1;
     min-width: 0;
@@ -822,6 +889,13 @@
   }
   .viewport.panel-open {
     --ws-left: var(--ws-panel-w);
+    --ws-panel: var(--ws-panel-w);
+  }
+  .viewport:global(.fe-replaces-panel) > :global(.step-panel) {
+    visibility: hidden;
+  }
+  .viewport:has(> :global(.dock.lift)) {
+    --ws-unten: 116px;
   }
   /* Inspector rechts als eigene Spalte: die Ansichtsleiste rückt daneben */
   .viewport.insp-open {
@@ -1021,7 +1095,7 @@
   .computing {
     position: absolute;
     top: var(--ws-gap);
-    left: calc(50% + var(--ws-left) / 2);
+    left: var(--ws-mitte);
     transform: translateX(-50%);
     z-index: 30;
     background: var(--white);

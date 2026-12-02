@@ -1035,10 +1035,11 @@
 <style>
   .fe {
     position: absolute;
-    left: 12px;
+    /* rechts neben dem Schritt-Panel statt darüber (--ws-panel, 02.12.2026); die übrigen Leisten rücken über --ws-left daneben */
+    left: calc(var(--ws-panel, 0px) + 12px);
     top: 12px;
     bottom: 12px;
-    width: min(640px, calc(100% - 420px));
+    width: min(640px, calc(100% - var(--ws-panel, 0px) - var(--ws-right, 0px) - 420px));
     min-width: 440px;
     z-index: 30;
     display: flex;

@@ -426,11 +426,12 @@
   .sheet:not(.with-panel) {
     top: 52px;
   }
-  .sheet.with-panel {
-    left: var(--ws-left, var(--ws-panel-w));
+  /* links beginnt das Blatt hinter allem, was die Szene links belegt (Panel, Fassaden-Panel; --ws-left misst Workspace) */
+  .sheet {
+    left: var(--ws-left, 0px);
   }
   .sheet.with-inspector {
-    right: 272px;
+    right: var(--ws-right, 272px);
   }
   .bar {
     display: flex;
@@ -509,7 +510,7 @@
     flex: none;
   }
   .hint {
-    margin-left: 6px;
+    margin-left: 8px; /* Leiter (Werteprüfung 02.12.2026) */
   }
   .warn {
     margin-left: 4px;

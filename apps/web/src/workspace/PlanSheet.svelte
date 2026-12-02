@@ -2771,11 +2771,12 @@
     top: 52px;
   }
   /* Panel ist angedockt: das Blatt beginnt rechts daneben */
-  .sheet.with-panel {
-    left: var(--ws-left, var(--ws-panel-w));
+  /* links beginnt das Blatt hinter allem, was die Szene links belegt (Panel, Fassaden-Panel; --ws-left misst Workspace) */
+  .sheet {
+    left: var(--ws-left, 0px);
   }
   .sheet.with-inspector {
-    right: 272px;
+    right: var(--ws-right, 272px);
   }
   .bar {
     display: flex;
@@ -2902,7 +2903,11 @@
     position: absolute;
     right: 12px;
     bottom: 12px;
+    /* sehr schmales Blatt (Panel, Assistent und Inspektor offen): umbrechen statt am Blattrand abgeschnitten zu werden */
+    max-width: calc(100% - 24px);
     display: flex;
+    flex-wrap: wrap;
+    justify-content: flex-end;
     align-items: center;
     gap: 2px;
     padding: 4px;

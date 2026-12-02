@@ -55,8 +55,8 @@
      Arbeitsfläche mittig (--ws-left), Hauptknopf violett, Fläche in Geist Mono Variable. */
   .parcel-bar {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2);
-    bottom: 4.75rem;
+    left: var(--ws-mitte, 50%);
+    bottom: calc(var(--ws-unten, 64px) + 12px + var(--ws-nav-h, 0px));
     transform: translateX(-50%);
     z-index: 26;
     display: flex;
@@ -71,7 +71,7 @@
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     width: max-content;
-    max-width: min(44rem, calc(100% - var(--ws-left, 0px) - 2rem));
+    max-width: min(44rem, calc(var(--ws-frei, 100%) - 2rem));
   }
   .msg {
     display: inline-flex;

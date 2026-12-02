@@ -186,7 +186,7 @@
   }
   .measure-hint {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2);
+    left: var(--ws-mitte, 50%);
     top: var(--ws-gap, 12px);
     transform: translateX(-50%);
     z-index: 6;

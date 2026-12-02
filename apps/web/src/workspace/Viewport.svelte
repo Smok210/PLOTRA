@@ -2126,22 +2126,38 @@
   .moving {
     cursor: move;
   }
+  /* über der Werkzeugzeile, mittig in der freien Szene; links Platz für den Legendenknopf (14 + 32 + 12 px), schrumpft
+     und bricht um statt unter Panels oder Leisten zu laufen (02.12.2026) */
   .nav-help {
     position: absolute;
-    left: 0.75rem;
-    bottom: 0.75rem;
-    z-index: 5;
+    left: calc(var(--ws-left, 0px) + 58px);
+    right: calc(var(--ws-right, 0px) + 62px); /* rechts frei für die Werkzeugschiene (14 + 36 + 12 px) */
+    bottom: var(--ws-unten, 64px);
+    width: fit-content;
+    margin-inline: auto;
+    z-index: 24;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     gap: 0.25rem 0.75rem;
-    max-width: min(46rem, calc(100% - 26rem));
+    max-width: min(46rem, calc(var(--ws-frei, 100%) - 120px));
     background: color-mix(in srgb, var(--white) 90%, transparent);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
     padding: 0.35rem 1.6rem 0.35rem 0.6rem;
     font-size: var(--ui-fs-1);
     color: var(--grey-700);
+  }
+  /* offene Legendenkarte (248 px breit, über ihrem Knopf): rechts daneben bleiben */
+  :global(.viewport:has(.scene-legend > .card)) .nav-help {
+    left: calc(var(--ws-left, 0px) + 274px);
+  }
+  :global(.viewport:has(> .dock.more):has(.scene-legend > .card)) .nav-help {
+    left: calc(var(--ws-left, 0px) + 322px);
+  }
+  /* Grundrissblatt deckt die Szene: Tasten der Szene gelten dort nicht */
+  :global(.viewport:has(> .sheet)) .nav-help {
+    display: none;
   }
   .nav-help span {
     white-space: nowrap;
@@ -2181,7 +2197,10 @@
   }
   .walk-hint {
     position: absolute;
-    left: 50%;
+    left: var(--ws-mitte, 50%);
+    max-width: calc(var(--ws-frei, 100%) - 32px);
+    overflow: hidden;
+    text-overflow: ellipsis;
     top: 0.75rem;
     transform: translateX(-50%);
     z-index: 6;

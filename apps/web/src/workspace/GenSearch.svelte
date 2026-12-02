@@ -126,11 +126,11 @@
 <style>
   .search-bar {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2);
-    bottom: 88px;
+    left: var(--ws-mitte, 50%);
+    bottom: calc(var(--ws-unten, 64px) + 24px + var(--ws-nav-h, 0px));
     transform: translateX(-50%);
     z-index: 19;
-    max-width: calc(100% - var(--ws-left, 0px) - 32px);
+    max-width: calc(var(--ws-frei, 100%) - 32px);
     display: flex;
     flex-wrap: wrap;
     justify-content: center;

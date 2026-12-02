@@ -45,13 +45,13 @@
   .merge-ask {
     position: absolute;
     top: var(--ws-gap);
-    left: calc(50% + var(--ws-left, 0px) / 2);
+    left: var(--ws-mitte, 50%);
     transform: translateX(-50%);
     z-index: 31;
     display: flex;
     align-items: center;
     gap: 8px;
-    max-width: min(640px, calc(100% - 32px));
+    max-width: min(640px, calc(var(--ws-frei, 100%) - 32px));
     padding: 8px 8px 8px 12px;
     background: var(--white);
     border: 1px solid var(--fog);

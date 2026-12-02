@@ -112,6 +112,9 @@
     position: absolute;
     top: 52px;
     left: calc(var(--ws-left, 0px) + 14px);
+    /* bis vor die Werkzeugschiene rechts (14 + 36 + 12 px); bei wenig Platz brechen die Kacheln um */
+    max-width: calc(var(--ws-frei, 100%) - 76px);
+    flex-wrap: wrap;
     z-index: 18;
     display: flex;
     gap: 1px;

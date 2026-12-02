@@ -139,8 +139,8 @@
   }
   .prompt-stack {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2);
-    bottom: 4.75rem;
+    left: var(--ws-mitte, 50%);
+    bottom: calc(var(--ws-unten, 64px) + 12px + var(--ws-nav-h, 0px));
     transform: translateX(-50%);
     z-index: 26;
     display: flex;
@@ -148,7 +148,7 @@
     align-items: center;
     gap: 8px;
     width: max-content;
-    max-width: min(44rem, calc(100% - var(--ws-left, 0px) - 2rem));
+    max-width: min(44rem, calc(var(--ws-frei, 100%) - 2rem));
     pointer-events: none;
   }
   .prompt-stack > * {

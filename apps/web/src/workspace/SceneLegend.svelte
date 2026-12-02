@@ -112,6 +112,12 @@
     bottom: 64px;
     z-index: 24;
   }
+  /* Werkzeugleiste senkrecht (Stufe „Mehr“, wenig Szene): Knopf rechts neben ihr in die Werkzeugzeile, die Ansichtsleiste ist
+     dann ausgeblendet (02.12.2026) */
+  :global(.viewport:has(> .dock.more)) .scene-legend {
+    left: calc(var(--ws-left, 0px) + 62px);
+    bottom: 16px;
+  }
   .toggle {
     width: var(--h-bedien);
     height: var(--h-bedien);
