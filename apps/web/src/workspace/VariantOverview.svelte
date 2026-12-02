@@ -193,9 +193,10 @@
     flex-direction: column;
     gap: 12px;
     padding: 12px;
-    background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow, 0 12px 32px color-mix(in srgb, var(--shadow-ink) 16%, transparent));
+    /* Fläche und Schatten kommen von der Schwebe (Popover) darum; hier keine zweite Hülle */
+    background: none;
+    border-radius: 0;
+    box-shadow: none;
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }

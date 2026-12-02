@@ -4,9 +4,12 @@
   import Avatar from '../ui/Avatar.svelte';
   import Icon from '../ui/Icon.svelte';
   import { user, displayName, planType, logout } from '../../lib/stores/session';
-  import { clickOutside } from '../../lib/actions/tooltip';
   import { APP_VERSION } from '../../lib/config';
   import SegmentedControl from '../ui/SegmentedControl.svelte';
+  import Menue from '../ui/Menue.svelte';
+  import MenuePunkt from '../ui/MenuePunkt.svelte';
+  import { DropdownMenu } from 'bits-ui';
+  import { navigate } from '../../lib/router';
   import { theme, type ThemeChoice } from '../../lib/stores/theme.svelte';
   import { isAdminUser } from '../../lib/api/admin';
 
@@ -19,31 +22,22 @@
   $effect(() => {
     if (open) void isAdminUser($user?.email).then((a) => (admin = a));
   });
-  let btn: HTMLButtonElement | undefined = $state();
-
-  function onKey(e: KeyboardEvent) {
-    if (e.key === 'Escape' && open) {
-      open = false;
-      btn?.focus();
-    }
-  }
 </script>
 
-<svelte:window onkeydown={onKey} />
-
-<div class="profile" use:clickOutside={() => (open = false)}>
-  <button
-    bind:this={btn}
-    class="clickable"
-    aria-haspopup="menu"
-    aria-expanded={open}
-    aria-label={t('Account menu for {name}', { name: $displayName })}
-    onclick={() => (open = !open)}
-  >
-    <Avatar name={$user?.firstName ?? ''} email={$user?.email ?? ''} />
-  </button>
-  {#if open}
-    <div class="dropdownMenu" class:oben role="menu">
+<div class="profile">
+  <DropdownMenu.Root bind:open>
+    <DropdownMenu.Trigger>
+      {#snippet child({ props })}
+        <button
+          {...props}
+          class="clickable"
+          aria-label={t('Account menu for {name}', { name: $displayName })}
+        >
+          <Avatar name={$user?.firstName ?? ''} email={$user?.email ?? ''} />
+        </button>
+      {/snippet}
+    </DropdownMenu.Trigger>
+    <Menue side={oben ? 'top' : 'bottom'} align={oben ? 'start' : 'end'} breite="16rem">
       <div class="userDetails">
         <Avatar name={$user?.firstName ?? ''} email={$user?.email ?? ''} size="2.5rem" />
         <div class="who">
@@ -74,18 +68,19 @@
           ]}
         />
       </div>
+      <DropdownMenu.Separator class="p-trenner" />
       {#if onShortcuts}
-        <button role="menuitem" onclick={() => { open = false; onShortcuts(); }}><Icon name="keyboard" size={16} /> {t('Keyboard shortcuts')} <kbd class="kbd">?</kbd></button>
+        <MenuePunkt onSelect={() => onShortcuts()}><Icon name="keyboard" size={16} /><span class="p-punkt-text">{t('Keyboard shortcuts')}</span> <kbd class="kbd">?</kbd></MenuePunkt>
       {/if}
-      <a role="menuitem" href="/settings/account" onclick={() => (open = false)}><Icon name="settings" size={16} /> {t('Settings')}</a>
-      {#if admin}<a role="menuitem" href="/admin/overview" onclick={() => (open = false)}><Icon name="shield" size={16} /> {t('Administration')}</a>{/if}
-      <a role="menuitem" href="/invitations" onclick={() => (open = false)}><Icon name="mail" size={16} /> {t('Invitations')}</a>
-      <a role="menuitem" href="/plans" onclick={() => (open = false)}><Icon name="card" size={16} /> {t('Plans')}</a>
-      <a role="menuitem" href="/book-demo" onclick={() => (open = false)}><Icon name="calendar" size={16} /> {t('Book a demo')}</a>
-      <button role="menuitem" onclick={() => logout()}><Icon name="logout" size={16} /> {t('Log out')}</button>
+      <MenuePunkt onSelect={() => navigate('/settings/account')}><Icon name="settings" size={16} /><span class="p-punkt-text">{t('Settings')}</span></MenuePunkt>
+      {#if admin}<MenuePunkt onSelect={() => navigate('/admin/overview')}><Icon name="shield" size={16} /><span class="p-punkt-text">{t('Administration')}</span></MenuePunkt>{/if}
+      <MenuePunkt onSelect={() => navigate('/invitations')}><Icon name="mail" size={16} /><span class="p-punkt-text">{t('Invitations')}</span></MenuePunkt>
+      <MenuePunkt onSelect={() => navigate('/plans')}><Icon name="card" size={16} /><span class="p-punkt-text">{t('Plans')}</span></MenuePunkt>
+      <MenuePunkt onSelect={() => navigate('/book-demo')}><Icon name="calendar" size={16} /><span class="p-punkt-text">{t('Book a demo')}</span></MenuePunkt>
+      <MenuePunkt onSelect={() => logout()}><Icon name="logout" size={16} /><span class="p-punkt-text">{t('Log out')}</span></MenuePunkt>
       <div class="version">v{APP_VERSION}</div>
-    </div>
-  {/if}
+    </Menue>
+  </DropdownMenu.Root>
 </div>
 
 <style>
@@ -101,8 +96,8 @@
     transition: outline-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .clickable :global(.itemCircle) {
-    width: 28px;
-    height: 28px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
     font-size: var(--p-schrift-12);
     background: var(--g-700);
     color: var(--g-text);
@@ -116,25 +111,6 @@
   .clickable:focus-visible {
     outline: 2px solid var(--fokus);
   }
-  /* Menü als Schwebepanel: Radius 10, Haarlinie als Ring plus Schwebeschatten */
-  .dropdownMenu {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 8px);
-    width: 16rem;
-    max-width: calc(100vw - 24px);
-    background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
-    padding: 6px;
-    z-index: var(--z-modal);
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    color: var(--tinte);
-    transform-origin: top right;
-    animation: menu-in var(--p-dauer-wechsel) var(--p-kurve-aus);
-  }
   /* Farbmodus: Name über der Segmentschiene, damit „Hell · Dunkel · System“ in voller Breite passt */
   .planDetails.themeRow {
     flex-direction: column;
@@ -143,24 +119,6 @@
     gap: 6px;
     padding-block: 8px;
     text-align: start;
-  }
-  .dropdownMenu.oben {
-    top: auto;
-    bottom: calc(100% + 8px);
-    right: auto;
-    left: 0;
-    transform-origin: bottom left;
-  }
-  @keyframes menu-in {
-    from {
-      opacity: 0;
-      transform: translateY(-6px) scale(0.985);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .dropdownMenu {
-      animation: none;
-    }
   }
   .userDetails {
     display: flex;
@@ -196,51 +154,14 @@
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
-  .planDetails + [role='menuitem'] {
-    margin-top: 6px;
-    position: relative;
-  }
-  .planDetails + [role='menuitem']::before {
-    content: '';
-    position: absolute;
-    left: -6px;
-    right: -6px;
-    top: -4px;
-    border-top: 1px solid var(--linie-2);
-  }
-  [role='menuitem'] {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    min-height: 32px;
-    padding: 0 8px;
-    border-radius: var(--r-knopf-s);
-    font-size: var(--p-schrift-13);
-    font-weight: var(--p-gewicht-betont);
-    color: var(--tinte);
-    text-decoration: none;
-    text-align: left;
-    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
   .kbd {
     margin-left: auto;
     font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte-2);
     border: 1px solid var(--linie);
-    border-radius: var(--r-marke);
+    border-radius: calc(var(--p-radius-bedien) / 2);
     padding: 2px 4px;
   }
-  [role='menuitem'] :global(svg) {
-    color: var(--tinte-2);
-  }
-  [role='menuitem']:focus-visible {
-    background: var(--hover);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  [role='menuitem']:hover {
-    background: var(--hover);
-  }
-}
   .plan-name {
     padding-right: 4px;
     font-weight: var(--p-gewicht-betont);

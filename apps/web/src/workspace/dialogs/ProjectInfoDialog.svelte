@@ -15,6 +15,18 @@
   import type { BuildingFunction } from '../../lib/types';
   import { t, tServer, intlLocale } from '../../lib/i18n/index.svelte';
 
+  // Farbfelder als Radiogruppe: Pfeiltasten wechseln und wählen (02.12.2026)
+  function farbPfeil(e: KeyboardEvent, i: number, f: BuildingFunction) {
+    const n = FUNCTION_SWATCHES.length;
+    let j: number;
+    if (e.key === 'ArrowRight' || e.key === 'ArrowDown') j = (i + 1) % n;
+    else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') j = (i - 1 + n) % n;
+    else return;
+    e.preventDefault();
+    recolor(f, FUNCTION_SWATCHES[j]);
+    (e.currentTarget as HTMLElement).parentElement?.querySelectorAll<HTMLElement>('[role="radio"]')[j]?.focus();
+  }
+
   let { open = $bindable(), onEdit }: { open: boolean; onEdit: () => void } = $props();
   const ws = getWorkspace();
   const client = useQueryClient();
@@ -99,9 +111,9 @@
           <span class="swatch-anchor" use:clickOutside={() => pickerFor === f.id && (pickerFor = null)}>
             <button class="swatch" style:background={f.color} aria-label={t('Change colour of {name}', { name: t(f.name) })} onclick={() => (pickerFor = pickerFor === f.id ? null : f.id)}></button>
             {#if pickerFor === f.id}
-              <div class="color-picker" role="listbox" aria-label={t('Colours')}>
-                {#each FUNCTION_SWATCHES as c (c)}
-                  <button class="custom" role="option" aria-selected={c === f.color} aria-label={c} style:background={c} onclick={() => recolor(f, c)}></button>
+              <div class="color-picker" role="radiogroup" aria-label={t('Colours')}>
+                {#each FUNCTION_SWATCHES as c, i (c)}
+                  <button class="custom" role="radio" aria-checked={c === f.color} tabindex={c === f.color ? 0 : -1} aria-label={c} style:background={c} onclick={() => recolor(f, c)} onkeydown={(e) => farbPfeil(e, i, f)}></button>
                 {/each}
               </div>
             {/if}
@@ -246,8 +258,8 @@
     border-radius: var(--r-marke);
     box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
   }
-  .custom[aria-selected='true'] {
-    outline: 1px solid var(--zustand);
+  .custom[aria-checked='true'] {
+    outline: 2px solid var(--zustand);
     outline-offset: 2px;
   }
   .name {
@@ -259,7 +271,7 @@
   }
   .name-input {
     flex: 1;
-    height: 28px;
+    height: var(--h-bedien);
     font-size: var(--fs-ui);
     border: 1px solid var(--v-500);
     border-radius: var(--r-knopf-s);

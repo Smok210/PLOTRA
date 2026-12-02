@@ -170,7 +170,7 @@
     display: flex;
     align-items: center;
     gap: 10px;
-    min-height: 28px;
+    min-height: var(--h-bedien);
   }
   .text {
     display: flex;

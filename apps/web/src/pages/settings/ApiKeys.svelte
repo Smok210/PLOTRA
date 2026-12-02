@@ -87,7 +87,7 @@
   }
   .key code {
     padding: 1px 6px;
-    border-radius: var(--r-marke);
+    border-radius: calc(var(--p-radius-bedien) / 2);
     background: var(--salbei);
     color: var(--tinte);
     font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);

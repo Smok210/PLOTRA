@@ -192,14 +192,19 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    padding: 2px 8px 2px 4px;
+    height: var(--h-mini);
+    padding: 0 8px 0 4px;
     border-radius: var(--r-knopf-s);
     font: inherit;
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     color: var(--tinte);
     background: var(--white);
     box-shadow: inset 0 0 0 1px var(--linie);
     cursor: pointer;
+  }
+  /* eingeschaltete Schicht: weiße Kachel mit Petrol-Kante */
+  .fchip:not(.off) {
+    box-shadow: var(--wahl-kante);
   }
   .fchip.off {
     color: var(--ui-text-3);
@@ -232,6 +237,7 @@
   }
   .lg-head {
     all: unset;
+    min-height: var(--h-bedien);
     display: flex;
     align-items: center;
     justify-content: space-between;

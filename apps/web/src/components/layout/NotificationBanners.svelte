@@ -57,8 +57,8 @@
     right: 10px;
     display: grid;
     place-items: center;
-    width: 28px;
-    height: 28px;
+    width: var(--h-mini);
+    height: var(--h-mini);
     border-radius: var(--r-knopf-s);
     color: inherit;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);

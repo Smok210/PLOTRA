@@ -215,7 +215,7 @@
   .pct input {
     width: 100%;
     min-width: 0;
-    height: 26px;
+    height: var(--h-bedien);
     box-sizing: border-box;
     text-align: right;
     border: 1px solid var(--linie);

@@ -14,6 +14,7 @@
   import TextInput from '../components/ui/TextInput.svelte';
   import Avatar from '../components/ui/Avatar.svelte';
   import Icon from '../components/ui/Icon.svelte';
+  import Reiter from '../components/ui/Reiter.svelte';
   import { projectApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { user, planType, userSettings } from '../lib/stores/session';
@@ -254,10 +255,16 @@
         </div>
       {:else}
         <div class="library-toolbar">
-          <div class="filters" role="tablist" aria-label={t('Project filters')}>
-            {#each [['all', t('All projects')], ['mine', t('Created by me')], ['shared', t('Shared with me')]] as [k, label], i (k)}
-              <button role="tab" class:active={filter === k} aria-selected={filter === k} onclick={() => (filter = k as Filter)}>{label}{#if i === 0}<span class="mono">{all.length}</span>{/if}</button>
-            {/each}
+          <div class="filters">
+            <Reiter
+              bind:value={filter}
+              ariaLabel={t('Project filters')}
+              items={[
+                { value: 'all', label: `${t('All projects')} (${all.length})` },
+                { value: 'mine', label: t('Created by me') },
+                { value: 'shared', label: t('Shared with me') }
+              ]}
+            />
           </div>
           <div class="controls">
             <div class="search-wrap"><SearchInput bind:value={search} label={t('Search projects')} stretch /></div>
@@ -499,7 +506,7 @@
   .rail-link.is-active { background: var(--white); color: var(--ink); font-weight: var(--p-gewicht-betont); }
   .rail-projects { margin-top: 32px; }
   .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: var(--p-schrift-12); color: var(--ink-60); }
-  .rail-plus { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
+  .rail-plus { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
   @media (hover: hover) and (pointer: fine) {
   .rail-plus:hover { background: var(--paper); color: var(--ink); }
 }
@@ -553,21 +560,18 @@
     border-bottom: 1px solid var(--hairline);
     flex-wrap: wrap;
   }
-  .filters { display: flex; gap: 20px; }
-  .filters button { height: 32px; padding: 0; border-bottom: 1px solid transparent; color: var(--ink-60); font-size: var(--p-schrift-13); display: flex; align-items: center; gap: 6px; }
-  @media (hover: hover) and (pointer: fine) {
-  .filters button:hover { color: var(--ink); }
-}
-  .filters button.active { color: var(--ink); border-bottom-color: var(--zustand); font-weight: var(--p-gewicht-betont); }
-  .filters .mono { font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-normal); }
+  .filters { display: flex; min-width: 0; }
   .controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .search-wrap { width: 200px; }
   .sort { display: flex; align-items: center; gap: 2px; }
   .mode-filter { display: flex; }
-  .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
-  .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-knopf); color: var(--ink-60); }
+  /* Raster/Tabelle: Spur 32 wie SegmentedControl, gewählt Petrol gefüllt */
+  .view-toggle { display: flex; box-sizing: border-box; height: var(--h-bedien); padding: 2px; gap: 0; border-radius: var(--r-knopf); background: var(--segment); }
+  .seg { height: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-knopf); color: var(--ink-60); transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+  .seg:active { transform: scale(0.97); }
+  .seg:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
   @media (hover: hover) and (pointer: fine) {
-  .seg:hover { background: var(--frost); color: var(--ink); }
+  .seg:hover { color: var(--ink); }
 }
   .seg.active { background: var(--zustand); color: var(--auf-zustand); }
 

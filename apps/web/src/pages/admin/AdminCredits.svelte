@@ -2,6 +2,7 @@
   // Verwaltung · Credits: Verbrauch und Gutschriften (credit_ledger) für 7/30/90 Tage, Verbrauch je Tag und Zweck, Nutzer an der
   // Credit-Grenze (abgewiesene Buchungen, 461) und alle Buchungen mit Filter nach Nutzer und Zweck.
   import Button from '../../components/ui/Button.svelte';
+  import Select from '../../components/ui/Select.svelte';
   import { adminApi, type AdminCreditRow, type AdminCredits } from '../../lib/api/admin';
   import { PLAN_LABEL, fmtAgo, fmtDateTime, fmtNum, reasonLabel } from './adminTypes';
 
@@ -65,10 +66,12 @@
     {/each}
   </span>
   <input type="search" bind:value={q} placeholder="Nutzer (E-Mail)" aria-label="Nutzer suchen" />
-  <select bind:value={reason} aria-label="Zweck">
-    <option value="">Alle Zwecke</option>
-    {#each zwecke as z (z)}<option value={z}>{reasonLabel(z)}</option>{/each}
-  </select>
+  <Select
+    bind:value={reason}
+    size="small"
+    ariaLabel="Zweck"
+    options={[{ value: '', label: 'Alle Zwecke' }, ...zwecke.map((z) => ({ value: z, label: reasonLabel(z) }))]}
+  />
   {#if laedt}<span class="muted">Lädt …</span>{/if}
 </div>
 
@@ -158,8 +161,7 @@
     gap: 10px;
     margin-bottom: 16px;
   }
-  .leiste input,
-  .leiste select {
+  .leiste input {
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--linie);
@@ -174,20 +176,26 @@
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
     border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
     font-size: var(--p-schrift-12);
     padding: 6px 10px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);

@@ -30,6 +30,9 @@
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
+  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
+  import Select from '../components/ui/Select.svelte';
+  import Checkbox from '../components/ui/Checkbox.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
   import { notify, storage } from '../lib/stores/ui';
@@ -652,22 +655,32 @@
     });
   }
   const sidePts = (b: (typeof boxes)[number]) => `${SY(b.y0)},${Z(b.z0)} ${SY(b.y1)},${Z(b.z0)} ${SY(b.yt1)},${Z(b.z1)} ${SY(b.yt0)},${Z(b.z1)}`;
+  // Auswahllisten für die gemeinsamen Auswahlfelder; Gruppen der Stil-Auswahl sind deaktivierte Kopfzeilen
+  let savedPick = $state('');
+  const styleOptions = $derived([
+    ...FACADE_STYLES.map((s) => ({ value: s.id, label: t(s.label), disabled: !!highRise && TIMBER_STYLES.has(s.id) && design.style !== s.id })),
+    ...(lib.own.length ? [{ value: 'grp-own', label: `${t('My styles')}`, gruppe: true }, ...lib.own.map((s) => ({ value: `lib:${s.id}`, label: s.name, disabled: false }))] : []),
+    ...(lib.project.length ? [{ value: 'grp-project', label: `${t('Project styles')}`, gruppe: true }, ...lib.project.map((s) => ({ value: `lib:${s.id}`, label: s.name, disabled: false }))] : []),
+    ...(lib.office.length ? [{ value: 'grp-office', label: `${lib.officeName ? `${t('Office styles')} · ${lib.officeName}` : t('Office styles')}`, gruppe: true }, ...lib.office.map((s) => ({ value: `lib:${s.id}`, label: s.name, disabled: false }))] : [])
+  ]);
+  const wallOptions = $derived([
+    ...(scope ? [{ value: '', label: t('Like the building'), disabled: false }] : []),
+    ...WALL_MATS.map((m) => ({ value: m, label: t(matOf(m).label), disabled: !!highRise && TIMBER_WALLS.has(m) && wallHere !== m }))
+  ]);
+  const shadeOptions = $derived([{ value: '', label: t('As drawn in the symbol') }, ...SHADE_KINDS.map((sk) => ({ value: sk, label: t(SHADE_LABEL[sk]) }))]);
+  const trimMats = $derived(FACADE_MATS.filter((m) => m.look === 'opaque' && !m.id.startsWith('roof_') && m.id !== 'recess').map((m) => ({ value: m.id, label: t(m.label) })));
+  const partMats = $derived([{ value: WALL_REF, label: t('Like the wall') }, ...FACADE_MATS.map((m) => ({ value: m.id, label: t(m.label) }))]);
 </script>
 
 <aside class="fe" class:simple={mode === 'simple'} aria-label={t('Design facade')}>
   <header>
     <h2>{t('Design facade')}</h2>
     {#if buildings.length > 1 && mode === 'detail'}
-      <select class="in" value={building?.id} onchange={(e) => { buildingId = e.currentTarget.value; groupSel = null; partSel = null; }} aria-label={t('Building')}>
-        {#each buildings as b, i (b.id)}<option value={b.id}>{t('Building')} {i + 1}</option>{/each}
-      </select>
+      <div class="sel"><Select stretch size="small" ariaLabel={t('Building')} value={building?.id ?? ''} options={buildings.map((b, i) => ({ value: b.id, label: `${t('Building')} ${i + 1}` }))} onchange={(v) => { buildingId = v; groupSel = null; partSel = null; }} /></div>
     {/if}
     <span class="grow"></span>
     {#if designMode}
-      <div class="modes" role="group" aria-label={t('View')}>
-        <button type="button" class:on={mode === 'simple'} onclick={() => setMode('simple')}>{t('Simple')}</button>
-        <button type="button" class:on={mode === 'detail'} onclick={() => setMode('detail')}>{t('Fine details')}</button>
-      </div>
+      <SegmentedControl label={t('View')} value={mode} options={[{ value: 'simple' as const, label: t('Simple') }, { value: 'detail' as const, label: t('Fine details') }]} onchange={(v) => setMode(v)} />
     {:else if mode === 'detail'}
       <button type="button" class="link" onclick={() => setMode('simple')}>{t('Simple view')}</button>
     {/if}
@@ -678,14 +691,9 @@
     <p class="empty">{t('No building with sections yet. Generate or draw a building first.')}</p>
   {:else if mode === 'simple'}
     {#if buildings.length > 1}
-      <div class="who" role="group" aria-label={t('Applies to')}>
-        <button type="button" class:on={allBuildings} disabled={ws.readOnly} onclick={() => { allBuildings = true; if (!sameEverywhere()) applyToAll(); }}>{t('All buildings')}</button>
-        <button type="button" class:on={!allBuildings} onclick={() => (allBuildings = false)}>{t('This building only')}</button>
-      </div>
+      <SegmentedControl stretch label={t('Applies to')} value={allBuildings ? 'all' : 'one'} options={[{ value: 'all', label: t('All buildings'), disabled: ws.readOnly && !allBuildings }, { value: 'one', label: t('This building only') }]} onchange={(v) => { if (v === 'all') { if (ws.readOnly) return; allBuildings = true; if (!sameEverywhere()) applyToAll(); } else allBuildings = false; }} />
       {#if !allBuildings}
-        <select class="in" value={building?.id} onchange={(e) => { buildingId = e.currentTarget.value; groupSel = null; partSel = null; }} aria-label={t('Building')}>
-          {#each buildings as b (b.id)}<option value={b.id}>{objectLabel(b)}</option>{/each}
-        </select>
+        <div class="sel"><Select stretch size="small" ariaLabel={t('Building')} value={building?.id ?? ''} options={buildings.map((b) => ({ value: b.id, label: objectLabel(b) }))} onchange={(v) => { buildingId = v; groupSel = null; partSel = null; }} /></div>
       {/if}
     {/if}
     <FacadeQuick {design} {raw} readOnly={ws.readOnly} hasStreets={!!fctx?.hasStreets} hasNoise={!!fctx?.hasNoise} {write} {thumbOf} {suggested} {note} {insight} highRise={!!highRise} noPlans={!buildings.some((b) => b.detailing.type === 'detailed')}
@@ -707,19 +715,12 @@
       <div class="tools simple">
         {#if naming}
           <input class="in" placeholder={t('Name of the style')} bind:value={styleName} onkeydown={(e) => e.key === 'Enter' && saveOwnStyle()} />
-          <select class="in for" bind:value={styleScope} aria-label={t('Visible to')}>
-            <option value="user">{t('Only me')}</option>
-            <option value="project">{t('This project')}</option>
-            {#if lib.officeName}<option value="office">{t('My office')} · {lib.officeName}</option>{/if}
-          </select>
+          <div class="sel for"><Select stretch size="small" ariaLabel={t('Visible to')} bind:value={styleScope} options={[{ value: 'user', label: t('Only me') }, { value: 'project', label: t('This project') }, ...(lib.officeName ? [{ value: 'office', label: `${t('My office')} · ${lib.officeName}` }] : [])]} /></div>
           <button type="button" class="link" disabled={busy} onclick={saveOwnStyle}>{t('Save')}</button>
           <button type="button" class="link quiet" onclick={() => (naming = false)}>{t('Cancel')}</button>
         {:else}
           {#if libAll.length}
-            <select class="in saved" value="" onchange={(e) => { if (e.currentTarget.value) pickStyle(e.currentTarget.value); e.currentTarget.value = ''; }} aria-label={t('Saved styles')}>
-              <option value="">{t('Saved styles')} …</option>
-              {#each libAll as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
-            </select>
+            <div class="sel saved"><Select stretch size="small" ariaLabel={t('Saved styles')} bind:value={savedPick} placeholder={`${t('Saved styles')} …`} options={libAll.map((s) => ({ value: `lib:${s.id}`, label: s.name }))} onchange={(v) => { if (v) pickStyle(v); savedPick = ''; }} /></div>
           {/if}
           <button type="button" class="link" onclick={() => (naming = true)}>{t('Save as style')}</button>
           <button type="button" class="link" disabled={reading} onclick={() => photoInput?.click()}>{reading ? t('Reading the photo …') : t('Style from a photo')}</button>
@@ -731,45 +732,21 @@
   {:else}
     <section class="row">
       <label><span>{t('Style')}</span>
-        <select class="in" value={design.style} disabled={ws.readOnly} onchange={(e) => pickStyle(e.currentTarget.value)}>
-          {#each FACADE_STYLES as s (s.id)}<option value={s.id} disabled={!!highRise && TIMBER_STYLES.has(s.id) && design.style !== s.id}>{t(s.label)}</option>{/each}
-          {#if lib.own.length}
-            <optgroup label={t('My styles')}>
-              {#each lib.own as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
-            </optgroup>
-          {/if}
-          {#if lib.project.length}
-            <optgroup label={t('Project styles')}>
-              {#each lib.project as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
-            </optgroup>
-          {/if}
-          {#if lib.office.length}
-            <optgroup label={lib.officeName ? `${t('Office styles')} · ${lib.officeName}` : t('Office styles')}>
-              {#each lib.office as s (s.id)}<option value={`lib:${s.id}`}>{s.name}</option>{/each}
-            </optgroup>
-          {/if}
-        </select>
+        <div class="sel"><Select stretch size="small" ariaLabel={t('Style')} value={design.style} disabled={ws.readOnly} options={styleOptions} onchange={(v) => pickStyle(v)} /></div>
       </label>
       <label><span>{scope ? `${t('Wall')} · ${t(SCOPE_LABEL[scope])}` : t('Wall')}</span>
         <span class="swsel"><i style:background={matOf(wallHere).color}></i>
-          <select class="in" value={scope ? (design.scopes[scope]?.wall ?? '') : design.wall} disabled={ws.readOnly} onchange={(e) => setWall(e.currentTarget.value)}>
-            {#if scope}<option value="">{t('Like the building')}</option>{/if}
-            {#each WALL_MATS as m (m)}<option value={m} disabled={!!highRise && TIMBER_WALLS.has(m) && wallHere !== m}>{t(matOf(m).label)}</option>{/each}
-          </select></span>
+          <div class="sel"><Select stretch size="small" ariaLabel={scope ? `${t('Wall')} · ${t(SCOPE_LABEL[scope])}` : t('Wall')} value={scope ? (design.scopes[scope]?.wall ?? '') : design.wall} disabled={ws.readOnly} options={wallOptions} onchange={(v) => setWall(v)} /></div></span>
       </label>
       <label><span>{t('Roof')}</span>
         <span class="swsel"><i style:background={matOf(design.roof).color}></i>
-          <select class="in" value={design.roof} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, roof: e.currentTarget.value })}>
-            {#each ROOF_MATS as m (m)}<option value={m}>{t(matOf(m).label)}</option>{/each}
-          </select></span>
+          <div class="sel"><Select stretch size="small" ariaLabel={t('Roof')} value={design.roof} disabled={ws.readOnly} options={ROOF_MATS.map((m) => ({ value: m, label: t(matOf(m).label) }))} onchange={(v) => patch({ style: design.style, roof: v })} /></div></span>
       </label>
       <label class="narrow"><span>{t('Reveal')}</span>
         <span class="unit"><input class="in" type="number" min="4" max="50" step="1" value={cm(design.reveal)} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, reveal: Number(e.currentTarget.value) / 100 })} />cm</span>
       </label>
       <label class="mid"><span>{t('Railing')}</span>
-        <select class="in" value={design.railing} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, railing: e.currentTarget.value as Railing })}>
-          {#each RAILINGS as r (r)}<option value={r}>{t(RAIL_LABEL[r])}</option>{/each}
-        </select>
+        <div class="sel"><Select stretch size="small" ariaLabel={t('Railing')} value={design.railing} disabled={ws.readOnly} options={RAILINGS.map((r) => ({ value: r, label: t(RAIL_LABEL[r]) }))} onchange={(v) => patch({ style: design.style, railing: v })} /></div>
       </label>
       <label class="narrow"><span>{t('Parapet')}</span>
         <span class="unit"><input class="in" type="number" min="0" max="120" step="5" value={cm(design.parapet)} disabled={ws.readOnly} onchange={(e) => patch({ style: design.style, parapet: Number(e.currentTarget.value) / 100 })} />cm</span>
@@ -780,11 +757,7 @@
       <div class="tools">
         {#if naming}
           <input class="in" placeholder={t('Name of the style')} bind:value={styleName} onkeydown={(e) => e.key === 'Enter' && saveOwnStyle()} />
-          <select class="in for" bind:value={styleScope} aria-label={t('Visible to')}>
-            <option value="user">{t('Only me')}</option>
-            <option value="project">{t('This project')}</option>
-            {#if lib.officeName}<option value="office">{t('My office')} · {lib.officeName}</option>{/if}
-          </select>
+          <div class="sel for"><Select stretch size="small" ariaLabel={t('Visible to')} bind:value={styleScope} options={[{ value: 'user', label: t('Only me') }, { value: 'project', label: t('This project') }, ...(lib.officeName ? [{ value: 'office', label: `${t('My office')} · ${lib.officeName}` }] : [])]} /></div>
           <button type="button" class="link" disabled={busy} onclick={saveOwnStyle}>{t('Save')}</button>
           <button type="button" class="link quiet" onclick={() => (naming = false)}>{t('Cancel')}</button>
         {:else}
@@ -823,37 +796,29 @@
       <div class="trims">
         {#each TRIM_KINDS as k (k)}
           {@const tr = design.trims[k]}
-          <label class="tk"><input type="checkbox" checked={!!tr} disabled={ws.readOnly} onchange={(e) => setTrim(k, e.currentTarget.checked ? { ...TRIM_DEFAULT[k] } : null)} /> {t(TRIM_LABEL[k])}</label>
+          <Checkbox checked={!!tr} disabled={ws.readOnly} label={t(TRIM_LABEL[k])} onchange={(v) => setTrim(k, v ? { ...TRIM_DEFAULT[k] } : null)} />
           {#if tr}
             <span class="swsel"><i style:background={matOf(tr.mat).color}></i>
-              <select class="in" value={tr.mat} disabled={ws.readOnly} onchange={(e) => setTrim(k, { ...tr, mat: e.currentTarget.value })} aria-label={t('Material')}>
-                {#each FACADE_MATS.filter((m) => m.look === 'opaque' && !m.id.startsWith('roof_') && m.id !== 'recess') as m (m.id)}<option value={m.id}>{t(m.label)}</option>{/each}
-              </select></span>
+              <div class="sel"><Select stretch size="small" ariaLabel={t('Material')} value={tr.mat} disabled={ws.readOnly} options={trimMats} onchange={(v) => setTrim(k, { ...tr, mat: v })} /></div></span>
             <span class="unit">{t(TRIM_SIZE_LABEL[k])} <input class="in" type="number" min="5" step="5" value={cm(tr.size)} disabled={ws.readOnly} onchange={(e) => setTrim(k, { ...tr, size: Number(e.currentTarget.value) / 100 })} />cm</span>
             <span class="unit">{t('Projection')} <input class="in" type="number" min="1" step="1" value={cm(tr.out)} disabled={ws.readOnly} onchange={(e) => setTrim(k, { ...tr, out: Number(e.currentTarget.value) / 100 })} />cm</span>
           {:else}<span></span><span></span><span></span>{/if}
         {/each}
       </div>
       <div class="shade">
-        <label class="tk"><input type="checkbox" checked={design.shade.sides.length < 4} disabled={ws.readOnly} onchange={(e) => setShade(e.currentTarget.checked)} /> {t('Sun protection only on')}</label>
+        <Checkbox checked={design.shade.sides.length < 4} disabled={ws.readOnly} label={t('Sun protection only on')} onchange={(v) => setShade(v)} />
         {#if design.shade.sides.length < 4}
           {@const sh = design.shade}
           {#each SIDES as sd (sd)}
-            <label><input type="checkbox" checked={sh.sides.includes(sd)} disabled={ws.readOnly} onchange={(e) => setShade(true, { sides: SIDES.filter((x) => (x === sd ? e.currentTarget.checked : sh.sides.includes(x))) })} /> {t(SIDE_SHORT[sd])}</label>
+            <Checkbox checked={sh.sides.includes(sd)} disabled={ws.readOnly} label={t(SIDE_SHORT[sd])} onchange={(v) => setShade(true, { sides: SIDES.filter((x) => (x === sd ? v : sh.sides.includes(x))) })} />
           {/each}
-          <select class="in add" value={sh.add ?? ''} disabled={ws.readOnly} onchange={(e) => setShade(true, { add: e.currentTarget.value as ShadeKind | '' })} aria-label={t('Sun protection')}>
-            <option value="">{t('As drawn in the symbol')}</option>
-            {#each SHADE_KINDS as sk (sk)}<option value={sk}>{t(SHADE_LABEL[sk])}</option>{/each}
-          </select>
+          <div class="sel add"><Select stretch size="small" ariaLabel={t('Sun protection')} value={sh.add ?? ''} disabled={ws.readOnly} options={shadeOptions} onchange={(v) => setShade(true, { add: v as ShadeKind | '' })} /></div>
         {/if}
       </div>
       <div class="shade">
-        <label class="tk"><input type="checkbox" checked={!!design.noise} disabled={ws.readOnly} onchange={(e) => setNoise(e.currentTarget.checked ? 'loud' : null)} /> {t('Sound-control glazing on facades from')}</label>
+        <Checkbox checked={!!design.noise} disabled={ws.readOnly} label={t('Sound-control glazing on facades from')} onchange={(v) => setNoise(v ? 'loud' : null)} />
         {#if design.noise}
-          <select class="in add" value={design.noise.from} disabled={ws.readOnly} onchange={(e) => setNoise(e.currentTarget.value as 'loud' | 'very_loud')} aria-label={t('Noise class')}>
-            <option value="loud">{t('loud (noise level range IV)')}</option>
-            <option value="very_loud">{t('very loud (noise level range V and above)')}</option>
-          </select>
+          <div class="sel add"><Select stretch size="small" ariaLabel={t('Noise class')} value={design.noise.from} disabled={ws.readOnly} options={[{ value: 'loud', label: t('loud (noise level range IV)') }, { value: 'very_loud', label: t('very loud (noise level range V and above)') }]} onchange={(v) => setNoise(v as 'loud' | 'very_loud')} /></div>
           {#if !fctx?.hasNoise}<small class="note">{t('No noise data for this building yet.')}</small>{/if}
         {/if}
       </div>
@@ -864,16 +829,10 @@
       <p class="note">{t('Vary the openings by pattern: per window axis and floor, on floor plans and on the axis grid. The last matching rule wins.')}</p>
       {#each design.rules as r (r.id)}
         <div class="shade rule">
-          <label class="tk"><input type="checkbox" checked={r.on !== false} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { on: e.currentTarget.checked ? undefined : false })} aria-label={t('On')} /></label>
-          <select class="in" value={r.action} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { action: e.currentTarget.value as FacadeRule['action'] })} aria-label={t('Action')}>
-            {#each RULE_ACTIONS as a (a)}<option value={a}>{t(RULE_ACTION_LABEL[a])}</option>{/each}
-          </select>
-          <select class="in" value={r.target} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { target: e.currentTarget.value as FacadeRule['target'] })} aria-label={t('Target')}>
-            {#each RULE_TARGETS as a (a)}<option value={a}>{t(RULE_TARGET_LABEL[a])}</option>{/each}
-          </select>
-          <select class="in" value={r.pattern} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { pattern: e.currentTarget.value as FacadeRule['pattern'] })} aria-label={t('Pattern')}>
-            {#each RULE_PATTERNS as a (a)}<option value={a}>{t(RULE_PATTERN_LABEL[a])}</option>{/each}
-          </select>
+          <Checkbox checked={r.on !== false} disabled={ws.readOnly} ariaLabel={t('On')} onchange={(v) => editRule(r.id, { on: v ? undefined : false })} />
+          <div class="sel"><Select stretch size="small" ariaLabel={t('Action')} value={r.action} disabled={ws.readOnly} options={RULE_ACTIONS.map((a) => ({ value: a, label: t(RULE_ACTION_LABEL[a]) }))} onchange={(v) => editRule(r.id, { action: v as FacadeRule['action'] })} /></div>
+          <div class="sel"><Select stretch size="small" ariaLabel={t('Target')} value={r.target} disabled={ws.readOnly} options={RULE_TARGETS.map((a) => ({ value: a, label: t(RULE_TARGET_LABEL[a]) }))} onchange={(v) => editRule(r.id, { target: v as FacadeRule['target'] })} /></div>
+          <div class="sel"><Select stretch size="small" ariaLabel={t('Pattern')} value={r.pattern} disabled={ws.readOnly} options={RULE_PATTERNS.map((a) => ({ value: a, label: t(RULE_PATTERN_LABEL[a]) }))} onchange={(v) => editRule(r.id, { pattern: v as FacadeRule['pattern'] })} /></div>
           {#if patternHasN(r.pattern)}
             <span class="unit">n <input class="in" type="number" min="2" max="12" step="1" value={r.n ?? 2} disabled={ws.readOnly} onchange={(e) => editRule(r.id, { n: Number(e.currentTarget.value) })} /></span>
           {/if}
@@ -1024,10 +983,7 @@
             <div class="pe-row">
               <input class="in name" value={t(part.name)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, name: e.currentTarget.value }))} aria-label={t('Name')} />
               <span class="swsel"><i style:background={pm(part.mat).color}></i>
-                <select class="in" value={part.mat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, mat: e.currentTarget.value }))} aria-label={t('Material')}>
-                  <option value={WALL_REF}>{t('Like the wall')}</option>
-                  {#each FACADE_MATS as m (m.id)}<option value={m.id}>{t(m.label)}</option>{/each}
-                </select></span>
+                <div class="sel"><Select stretch size="small" ariaLabel={t('Material')} value={part.mat} disabled={ws.readOnly} options={partMats} onchange={(v) => editPart(part.id, (p) => ({ ...p, mat: v }))} /></div></span>
             </div>
             {#each (part.yTop ? ['x', 'z', 'y', 'yTop'] : ['x', 'z', 'y']) as ax (ax)}
               {#if !(ax === 'x' && part.repeat)}
@@ -1036,19 +992,14 @@
                   <div class="edge">
                     <span>{t(EDGE_LABEL[ax]![i]!)}</span>
                     <span class="unit"><input class="in" type="number" step={a.at === 'frac' ? 1 : 0.5} value={edgeValue(a)} disabled={ws.readOnly} onchange={(e) => setEdge(ax as any, i as 0 | 1, edgeParse(a, Number(e.currentTarget.value)))} />{a.at === 'frac' ? '%' : 'cm'}</span>
-                    <select class="in" value={a.at} disabled={ws.readOnly} onchange={(e) => setEdge(ax as any, i as 0 | 1, anchorAs(a, e.currentTarget.value as AnchorAt, sizeOf(ax)))} aria-label={t('Anchor')}>
-                      {#each AT as [k, l], n (k)}<option value={k}>{t(n < 2 ? AXIS_AT[ax]![n]! : l)}</option>{/each}
-                    </select>
+                    <div class="sel"><Select stretch size="small" ariaLabel={t('Anchor')} value={a.at} disabled={ws.readOnly} options={AT.map(([k, l], n) => ({ value: k, label: t(n < 2 ? AXIS_AT[ax]![n]! : l) }))} onchange={(v) => setEdge(ax as any, i as 0 | 1, anchorAs(a, v as AnchorAt, sizeOf(ax)))} /></div>
                   </div>
                 {/each}
               {/if}
             {/each}
             <div class="opts">
               <label>{t('Shape')}
-                <select class="in shape" value={part.shape ?? ''} disabled={ws.readOnly} onchange={(e) => setShape(e.currentTarget.value)}>
-                  <option value="">{t('Box')}</option>
-                  {#each PART_SHAPES as sh (sh)}<option value={sh}>{t(SHAPE_LABEL[sh])}</option>{/each}
-                </select>
+                <div class="sel shape"><Select stretch size="small" ariaLabel={t('Shape')} value={part.shape ?? ''} disabled={ws.readOnly} options={[{ value: '', label: t('Box') }, ...PART_SHAPES.map((sh) => ({ value: sh, label: t(SHAPE_LABEL[sh]) }))]} onchange={(v) => setShape(v)} /></div>
               </label>
               {#if part.shape === 'ring'}
                 <span class="unit">{t('Ring width')} <input class="in" type="number" min="1" step="0.5" value={cm(part.ring ?? 0.06)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, ring: Math.max(0.01, Number(e.currentTarget.value) / 100) }))} />cm</span>
@@ -1057,8 +1008,8 @@
                 <span class="unit">{t('Arch rise')} <input class="in" type="number" min="2" step="1" placeholder={t('semicircle')} value={part.rise ? cm(part.rise) : ''} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, rise: e.currentTarget.value ? Math.max(0.02, Number(e.currentTarget.value) / 100) : undefined }))} />cm</span>
               {/if}
               {#if part.shape === 'poly'}<small class="note">{t('Drag the points in the front view; double-click removes a point, the small dot on an edge adds one.')}</small>{/if}
-              <label><input type="checkbox" checked={!!part.yTop} disabled={ws.readOnly || isOutlineShape(part.shape)} onchange={(e) => editPart(part.id, (p) => ({ ...p, yTop: e.currentTarget.checked ? ([...p.y] as [Anchor, Anchor]) : undefined }))} /> {t('Sloped in side view')}</label>
-              <label><input type="checkbox" checked={!!part.repeat} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, repeat: e.currentTarget.checked ? { pitch: 1.1, min: 0 } : undefined, x: e.currentTarget.checked ? [{ at: 'start', d: 0.05 }, { at: 'start', d: 0 }] : [{ at: 'start', d: 0 }, { at: 'end', d: 0 }] }))} /> {t('Repeat across width')}</label>
+              <Checkbox checked={!!part.yTop} disabled={ws.readOnly || isOutlineShape(part.shape)} label={t('Sloped in side view')} onchange={(v) => editPart(part.id, (p) => ({ ...p, yTop: v ? ([...p.y] as [Anchor, Anchor]) : undefined }))} />
+              <Checkbox checked={!!part.repeat} disabled={ws.readOnly} label={t('Repeat across width')} onchange={(v) => editPart(part.id, (p) => ({ ...p, repeat: v ? { pitch: 1.1, min: 0 } : undefined, x: v ? [{ at: 'start', d: 0.05 }, { at: 'start', d: 0 }] : [{ at: 'start', d: 0 }, { at: 'end', d: 0 }] }))} />
               {#if part.repeat}
                 <span class="unit">{t('Width')} <input class="in" type="number" min="1" step="0.5" value={cm(Math.abs(part.x[0].d))} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, x: [{ at: 'start', d: Number(e.currentTarget.value) / 100 }, p.x[1]] }))} />cm</span>
                 <span class="unit">{t('Spacing up to')} <input class="in" type="number" min="5" step="5" value={cm(part.repeat.pitch)} disabled={ws.readOnly} onchange={(e) => editPart(part.id, (p) => ({ ...p, repeat: { pitch: Math.max(0.05, Number(e.currentTarget.value) / 100), min: p.repeat?.min ?? 0 } }))} />cm</span>
@@ -1106,14 +1057,11 @@
   header { display: flex; align-items: center; gap: 10px; }
   /* einfache Ansicht: schmale Spalte, die Szene bleibt groß */
   .fe.simple { width: 372px; min-width: 340px; gap: 12px; }
-  .fe.simple > .in { flex: none; }
-  .modes, .who { flex: none; display: flex; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); overflow: hidden; }
-  .modes button, .who button { padding: 4px 8px; border: 0; border-left: 1px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); cursor: pointer; white-space: nowrap; }
-  .modes button:first-child, .who button:first-child { border-left: 0; }
-  .modes button.on, .who button.on { background: var(--blue-100, var(--frost-50)); font-weight: var(--p-gewicht-betont); }
-  .who button { flex: 1; }
+  /* Auswahlfelder (Select) füllen ihren Wrapper; Breiten legen die Wrapper fest */
+  .sel { min-width: 0; flex: none; }
+  .swsel > .sel { flex: 1; }
   .tools.simple { padding-top: 10px; border-top: 1px solid var(--grey-200, var(--fog-50)); }
-  .tools .in.saved { width: 100%; }
+  .tools .sel.saved { width: 100%; }
   h2 { margin: 0; font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); }
   .grow { flex: 1; }
   .row { display: flex; flex-wrap: wrap; gap: 8px 10px; }
@@ -1122,20 +1070,20 @@
   .row label.mid { flex: 0 1 110px; }
   .tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; font-size: var(--p-schrift-12); }
   .tools .in { width: 180px; }
-  .tools .in.for { width: 150px; }
+  .tools .sel.for { width: 150px; }
   .chip.shared { border-color: var(--blue-300, var(--fog-100)); }
   .proposal { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 10px; border: 1px solid var(--blue-300, var(--fog-100)); border-radius: var(--r-kasten); background: var(--blue-100, var(--frost-50)); font-size: var(--p-schrift-12); }
   .proposal p { margin: 0; flex: 1 1 260px; line-height: var(--p-zeile-klein); }
   .link.quiet { color: var(--grey-500, var(--graphite-75)); font-weight: var(--p-gewicht-normal); }
-  .chip { display: inline-flex; align-items: center; padding: 1px 2px 1px 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-marke); font-size: var(--p-schrift-11); }
+  .chip { display: inline-flex; align-items: center; height: var(--h-mini); padding: 0 2px 0 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--p-radius-bedien); font-size: var(--p-schrift-12); }
   .row label > span:first-child { font-size: var(--p-schrift-11); color: var(--grey-500, var(--graphite-75)); }
   .in {
-    height: 28px;
+    height: var(--h-bedien);
     min-width: 0;
     width: 100%;
     padding: 0 6px;
     border: 1px solid var(--grey-300, var(--fog-75));
-    border-radius: var(--r-knopf);
+    border-radius: var(--p-radius-bedien);
     background: var(--white, var(--white));
     color: inherit;
     font: inherit;
@@ -1146,6 +1094,7 @@
   .unit { display: flex; align-items: center; gap: 4px; font-size: var(--p-schrift-11); color: var(--grey-500, var(--graphite-75)); white-space: nowrap; }
   .unit .in { width: 56px; }
   .types { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; flex: none; }
+  /* Kacheln und Chips: 24 hoch (Chip) bzw. Kachel; gewählt = weiß mit 2-px-Petrol-Kante */
   .types button {
     flex: none;
     display: flex;
@@ -1154,32 +1103,32 @@
     gap: 1px;
     padding: 6px 10px;
     border: 1px solid var(--grey-200, var(--fog-50));
-    border-radius: var(--r-knopf);
+    border-radius: var(--p-radius-bedien);
     background: var(--grey-50, var(--frost-10));
     color: inherit;
     font: inherit;
     cursor: pointer;
   }
-  .types button.on { background: var(--blue-100, var(--frost-50)); border-color: var(--blue-300, var(--fog-100)); }
+  .types button:active, .formats button:active, .scopes button:not(.link):active, .link:active { transform: scale(0.97); }
+  .types button:focus-visible, .formats button:focus-visible, .scopes button:focus-visible, .link:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  .types button.on { background: var(--white); border-color: transparent; box-shadow: var(--wahl-kante); }
   .types b { font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-12); }
-  .types small, .formats small { font-size: 10.5px; color: var(--grey-500, var(--graphite-75)); }
-  .formats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--p-schrift-11); color: var(--grey-500, var(--graphite-75)); }
-  .formats button { padding: 2px 6px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-knopf); background: none; font: inherit; font-size: var(--p-schrift-11); color: var(--grey-700, var(--graphite-100)); cursor: pointer; }
-  .formats button.on { background: var(--green-100, var(--frost-50)); border-color: var(--green-300, var(--fog-100)); }
+  .types small, .formats small { font-size: var(--p-schrift-12); color: var(--grey-500, var(--graphite-75)); }
+  .formats { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--p-schrift-12); color: var(--grey-500, var(--graphite-75)); }
+  .formats button { height: var(--h-mini); padding: 0 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--p-radius-bedien); background: none; font: inherit; font-size: var(--p-schrift-12); color: var(--grey-700, var(--graphite-100)); cursor: pointer; }
+  .formats button.on { background: var(--white); border-color: transparent; box-shadow: var(--wahl-kante); }
   .scopes, .order, .row, .tools, header, .formats { flex: none; }
-  .scopes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--p-schrift-11); color: var(--grey-500, var(--graphite-75)); }
-  .scopes button:not(.link) { padding: 2px 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-knopf); background: none; font: inherit; font-size: var(--p-schrift-11); color: var(--grey-700, var(--graphite-100)); cursor: pointer; }
+  .scopes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; font-size: var(--p-schrift-12); color: var(--grey-500, var(--graphite-75)); }
+  .scopes button:not(.link) { height: var(--h-mini); padding: 0 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--p-radius-bedien); background: none; font: inherit; font-size: var(--p-schrift-12); color: var(--grey-700, var(--graphite-100)); cursor: pointer; }
   .scopes button.has { border-color: var(--blue-300, var(--fog-100)); }
   .scopes button.has::after { content: ' •'; color: var(--blue-400, var(--graphite-100)); }
-  .scopes button.on { background: var(--blue-100, var(--frost-50)); border-color: var(--blue-300, var(--fog-100)); }
+  .scopes button.on { background: var(--white); border-color: transparent; box-shadow: var(--wahl-kante); }
   .order { font-size: var(--p-schrift-12); }
   .order summary { cursor: pointer; font-weight: var(--p-gewicht-betont); }
   .order summary small { font-weight: var(--p-gewicht-normal); color: var(--grey-500, var(--graphite-75)); }
   .trims { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content max-content; align-items: center; gap: 4px 10px; padding-top: 6px; }
-  .tk { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
   .shade { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; padding-top: 6px; }
-  .shade label { display: flex; align-items: center; gap: 4px; }
-  .in.add { width: 170px; }
+  .sel.add { width: 170px; }
   .rule { gap: 4px 8px; }
   .rule .unit input { width: 52px; }
   .scopes button:disabled { opacity: 0.45; cursor: default; }
@@ -1207,12 +1156,13 @@
   .plist { flex: 0 0 42%; display: flex; flex-direction: column; min-height: 0; }
   .phead { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding-bottom: 4px; }
   .phead .link { white-space: nowrap; }
-  .link { border: 0; background: none; color: var(--blue-400, var(--graphite-100)); font: inherit; font-weight: var(--p-gewicht-betont); cursor: pointer; padding: 0; }
+  /* Textknopf 24 */
+  .link { display: inline-flex; align-items: center; height: var(--h-mini); border: 0; background: none; color: var(--blue-400, var(--graphite-100)); font: inherit; font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); cursor: pointer; padding: 0; }
   ul { list-style: none; margin: 0; padding: 0; overflow-y: auto; flex: 1; }
-  li { display: flex; align-items: center; border-radius: var(--r-knopf-s); }
-  li.on { background: var(--blue-100, var(--frost-50)); }
+  li { display: flex; align-items: center; min-height: var(--h-bedien); border-radius: var(--p-radius-bedien); }
+  li.on { background: var(--wahl-zeile); }
   .pick { flex: 1; display: flex; align-items: center; gap: 6px; min-width: 0; padding: 4px 6px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .mini { border: 0; background: none; color: var(--grey-400, var(--graphite-50)); cursor: pointer; font-size: var(--p-schrift-13); padding: 2px 4px; }
+  .mini { display: inline-flex; align-items: center; justify-content: center; width: var(--h-mini); height: var(--h-mini); border: 0; border-radius: var(--p-radius-bedien); background: none; color: var(--grey-400, var(--graphite-50)); cursor: pointer; font-size: var(--p-schrift-13); padding: 0; }
   @media (hover: hover) and (pointer: fine) {
   .mini:hover { color: var(--grey-700, var(--graphite-100)); }
 }
@@ -1222,7 +1172,7 @@
   .edge { display: grid; grid-template-columns: 78px 84px 1fr; align-items: center; gap: 6px; font-size: var(--p-schrift-12); }
   .opts { display: flex; flex-wrap: wrap; gap: 4px 12px; padding-top: 4px; font-size: var(--p-schrift-12); }
   .opts label { display: flex; align-items: center; gap: 4px; }
-  .in.shape { width: 150px; }
+  .sel.shape { width: 150px; }
   .hint, .empty { margin: 0; color: var(--grey-500, var(--graphite-75)); line-height: var(--p-zeile-klein); }
   footer { display: flex; gap: 8px; justify-content: flex-end; }
 </style>

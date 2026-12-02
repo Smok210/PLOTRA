@@ -201,21 +201,22 @@
   }
   .side {
     min-width: 28px;
-    height: 26px;
+    height: var(--h-mini);
     padding: 0 6px;
     border-radius: var(--r-marke);
     border: 1px solid var(--linie-knopf);
     background: transparent;
     color: var(--tinte-2);
-    font-size: var(--fs-wert);
+    font-size: var(--p-schrift-12);
     font-variant-numeric: tabular-nums;
     cursor: pointer;
     transition: background var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  /* gewählte Seite als Chip: weiße Kachel mit Petrol-Kante */
   .side.on {
-    background: var(--v-50);
+    background: var(--white);
     border-color: transparent;
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
     color: var(--tinte);
   }
   .side:disabled {

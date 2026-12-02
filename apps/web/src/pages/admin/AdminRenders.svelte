@@ -2,6 +2,7 @@
   // Verwaltung · Renderings: KI-Renderings aller Nutzer mit Kosten beim Bilddienst. Zeitraum 7/30/90 Tage, Suche nach Nutzer oder
   // Projekt, Filter nach Anbieter; Kennzahlen, Kosten je Tag, Verteilung nach Größe und Anbieter, Galerie (neueste zuerst).
   import Button from '../../components/ui/Button.svelte';
+  import Select from '../../components/ui/Select.svelte';
   import { adminApi, type AdminRenderRow, type AdminRenders } from '../../lib/api/admin';
   import { fmtAgo, fmtDateTime, fmtNum } from './adminTypes';
 
@@ -73,10 +74,12 @@
     {/each}
   </span>
   <input type="search" bind:value={q} placeholder="Nutzer oder Projekt" aria-label="Nutzer oder Projekt suchen" />
-  <select bind:value={provider} aria-label="Anbieter">
-    <option value="">Alle Anbieter</option>
-    {#each anbieter as a (a)}<option value={a}>{a}</option>{/each}
-  </select>
+  <Select
+    bind:value={provider}
+    size="small"
+    ariaLabel="Anbieter"
+    options={[{ value: '', label: 'Alle Anbieter' }, ...anbieter.map((a) => ({ value: a, label: a }))]}
+  />
   {#if laedt}<span class="muted">Lädt …</span>{/if}
 </div>
 
@@ -155,8 +158,7 @@
     gap: 10px;
     margin-bottom: 16px;
   }
-  .leiste input,
-  .leiste select {
+  .leiste input {
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--linie);
@@ -171,20 +173,26 @@
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
     border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
     font-size: var(--p-schrift-12);
     padding: 6px 10px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);

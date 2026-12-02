@@ -1032,9 +1032,10 @@
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
 }
+  /* gewählt wie jede Karte: weiß mit 2-px-Petrol-Kante */
   .variant-card.checked {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .variant-card:focus-visible {
     outline: 2px solid var(--fokus);

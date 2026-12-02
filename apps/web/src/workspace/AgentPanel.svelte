@@ -1148,7 +1148,7 @@
     display: inline-flex;
     gap: 6px;
     align-items: center;
-    height: 26px;
+    height: var(--h-mini);
     font-size: var(--ui-fs-1);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);

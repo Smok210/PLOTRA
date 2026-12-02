@@ -7,8 +7,13 @@
   import Icon from '../components/ui/Icon.svelte';
     import StepTabs from './StepTabs.svelte';
   import { getWorkspace } from '../lib/workspace/context';
-  import { clickOutside, tooltip } from '../lib/actions/tooltip';
+  import { tooltip } from '../lib/actions/tooltip';
   import VariantOverview from './VariantOverview.svelte';
+  import Menue from '../components/ui/Menue.svelte';
+  import MenuePunkt from '../components/ui/MenuePunkt.svelte';
+  import Schwebe from '../components/ui/Schwebe.svelte';
+  import { DropdownMenu, Popover } from 'bits-ui';
+  import { navigate } from '../lib/router';
   import { t, tServer } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
   import { MODE_PRESETS, WORK_MODES, modePreset, type WorkMode } from '../lib/modes/presets';
@@ -30,8 +35,6 @@
   let modeOpen = $state(false);
   // Variantenübersicht am Namen (Dok. 74 §3.1): Klick öffnet sie, Doppelklick benennt um
   let variantsOpen = $state(false);
-  let variantBtn: HTMLButtonElement | undefined = $state();
-  const popLeft = $derived(variantsOpen && variantBtn ? Math.max(8, variantBtn.getBoundingClientRect().left - 8) : 8);
   const ws = getWorkspace();
 
   let editing = $state(false);
@@ -92,15 +95,19 @@
   {#snippet left()}
     <div class="doc">
 
-      <span class="project-menu" use:clickOutside={() => (projectOpen = false)}>
-        <button class="project" aria-haspopup="menu" aria-expanded={projectOpen} onclick={() => (projectOpen = !projectOpen)} onkeydown={(e) => e.key === 'Escape' && (projectOpen = false)}><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
-        {#if projectOpen}
-          <div class="project-pop" role="menu" aria-label={t('Project')}>
-            <button role="menuitem" class="pm-item" onclick={() => { projectOpen = false; onInfo(); }}><Icon name="info" size={16} />{t('Project info')}</button>
-            <span class="pm-sep"></span>
-            <a role="menuitem" class="pm-item" href="/"><Icon name="arrow-left" size={16} />{t('All projects')}</a>
-          </div>
-        {/if}
+      <span class="project-menu">
+        <DropdownMenu.Root bind:open={projectOpen}>
+          <DropdownMenu.Trigger>
+            {#snippet child({ props })}
+              <button {...props} class="project"><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
+            {/snippet}
+          </DropdownMenu.Trigger>
+          <Menue align="start" breite="280px" ariaLabel={t('Project')}>
+            <MenuePunkt onSelect={() => onInfo()}><Icon name="info" size={16} /><span class="p-punkt-text">{t('Project info')}</span></MenuePunkt>
+            <DropdownMenu.Separator class="p-trenner" />
+            <MenuePunkt onSelect={() => navigate('/')}><Icon name="arrow-left" size={16} /><span class="p-punkt-text">{t('All projects')}</span></MenuePunkt>
+          </Menue>
+        </DropdownMenu.Root>
       </span>
       {#if editing}
         <input
@@ -119,41 +126,43 @@
           }}
         />
       {:else}
-        <span class="variants" use:clickOutside={() => (variantsOpen = false)}>
-          <button
-            bind:this={variantBtn}
-            class="scenario"
-            aria-expanded={variantsOpen}
-            aria-haspopup="dialog"
-            onclick={() => (variantsOpen = !variantsOpen)}
-            ondblclick={() => { variantsOpen = false; startEdit(); }}
-            onkeydown={(e) => e.key === 'Escape' && (variantsOpen = false)}
-            use:tooltip={{ text: t('Scenarios'), description: t('Click: overview of all scenarios · double-click: rename'), placement: 'bottom', disabled: variantsOpen }}
-            aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}<Icon name="chevron-down" size={12} /></button
-          >
-          {#if variantsOpen}
-            <!-- svelte-ignore a11y_no_static_element_interactions -->
-            <div class="variants-pop" style:left="{popLeft}px" onkeydown={(e) => e.key === 'Escape' && (variantsOpen = false)}>
+        <span class="variants">
+          <Popover.Root bind:open={variantsOpen}>
+            <Popover.Trigger>
+              {#snippet child({ props })}
+                <button
+                  {...props}
+                  class="scenario"
+                  ondblclick={() => { variantsOpen = false; startEdit(); }}
+                  use:tooltip={{ text: t('Scenarios'), description: t('Click: overview of all scenarios · double-click: rename'), placement: 'bottom', disabled: variantsOpen }}
+                  aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}<Icon name="chevron-down" size={12} /></button>
+              {/snippet}
+            </Popover.Trigger>
+            <Schwebe roh align="start" side="bottom">
               <VariantOverview onClose={() => (variantsOpen = false)} onCompare={(ids) => onCompare?.(ids)} />
-            </div>
-          {/if}
+            </Schwebe>
+          </Popover.Root>
         </span>
       {/if}
       <!-- Arbeitsmodus als eigenes Menü in der Kopfleiste (Lovable-Mockup: Projekt ▾ · Variante ▾ · Modus ▾) -->
       {#if ws.project}
-        <span class="project-menu" use:clickOutside={() => (modeOpen = false)}>
-          <button class="project mode-trigger" aria-haspopup="menu" aria-expanded={modeOpen} onclick={() => (modeOpen = !modeOpen)} onkeydown={(e) => e.key === 'Escape' && (modeOpen = false)}><span class="project-name">{mode.label()}</span><Icon name="chevron-down" size={12} /></button>
-          {#if modeOpen}
-            <div class="project-pop" role="menu" aria-label={t('Work mode')}>
-              <span class="pm-head">{t('Work mode')}</span>
+        <span class="project-menu">
+          <DropdownMenu.Root bind:open={modeOpen}>
+            <DropdownMenu.Trigger>
+              {#snippet child({ props })}
+                <button {...props} class="project mode-trigger"><span class="project-name">{mode.label()}</span><Icon name="chevron-down" size={12} /></button>
+              {/snippet}
+            </DropdownMenu.Trigger>
+            <Menue align="start" breite="280px" ariaLabel={t('Work mode')}>
+              <div class="p-gruppe-titel">{t('Work mode')}</div>
               {#each WORK_MODES as m (m)}
                 {@const pm = MODE_PRESETS[m]}
-                <button role="menuitemradio" aria-checked={mode.id === m} class="pm-item pm-mode" class:on={mode.id === m} disabled={!canSetMode && mode.id !== m} onclick={() => { modeOpen = false; void setMode(m); }}>
-                  <Icon name={pm.icon} size={16} /><span class="pm-text"><span>{pm.label()}</span><small>{pm.subtitle()}</small></span>{#if mode.id === m}<Icon name="check" size={14} />{/if}
-                </button>
+                <MenuePunkt class="pm-punkt" checked={mode.id === m} disabled={!canSetMode && mode.id !== m} onSelect={() => void setMode(m)}>
+                  <Icon name={pm.icon} size={16} /><span class="pm-text"><span>{pm.label()}</span><small>{pm.subtitle()}</small></span>
+                </MenuePunkt>
               {/each}
-            </div>
-          {/if}
+            </Menue>
+          </DropdownMenu.Root>
         </span>
       {/if}
       {#if ws.readOnly}<span class="nur-ansehen">{t('View only')}</span>{:else if sync.tone !== 'ok'}
@@ -233,64 +242,14 @@
     display: inline-flex;
     min-width: 0;
   }
-  .project-pop {
-    position: absolute;
-    top: calc(100% + 6px);
-    left: 0;
-    z-index: 60;
-    width: 280px;
-    padding: 6px;
-    display: flex;
-    flex-direction: column;
-    gap: 1px;
-    background: var(--white);
-    border: 1px solid var(--fog);
-    box-shadow: var(--schatten-feld);
-    color: var(--tinte);
-    animation: pm-in var(--p-dauer-bedien) var(--p-kurve-aus) both;
+  /* Arbeitsmodus-Punkt: zwei Zeilen (Name, Erklärung), Symbol oben */
+  :global(.pm-punkt) {
+    align-items: flex-start;
+    white-space: normal;
+    padding-block: 6px;
   }
-  @keyframes pm-in {
-    from {
-      opacity: 0;
-      transform: translateY(-4px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .project-pop {
-      animation: none;
-    }
-  }
-  .pm-item {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    width: 100%;
-    padding: 8px 10px;
-    border-radius: var(--r-knopf);
-    font-size: var(--p-schrift-13);
-    text-align: left;
-    color: var(--tinte);
-    text-decoration: none;
-  }
-  .pm-item:focus-visible {
-    background: var(--hover);
-    outline: none;
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .pm-item:hover:not(:disabled) {
-    background: var(--hover);
-    outline: none;
-  }
-}
-  .pm-item:disabled {
-    opacity: 0.45;
-  }
-  .pm-item :global(svg) {
-    flex: none;
-    color: var(--tinte-2);
-  }
-  .pm-mode.on :global(svg) {
-    color: var(--tinte);
+  :global(.pm-punkt > svg) {
+    margin-top: 1px;
   }
   .pm-text {
     flex: 1;
@@ -302,16 +261,6 @@
   .pm-text small {
     color: var(--tinte-2);
     font-size: var(--p-schrift-11);
-  }
-  .pm-head {
-    padding: 10px 10px 4px;
-    color: var(--tinte-2);
-    font-size: var(--p-schrift-11);
-  }
-  .pm-sep {
-    height: 1px;
-    margin: 4px 6px;
-    background: var(--linie-2);
   }
   /* Briefing 83 §3.1: „Projektname ▾“ – Name kürzt, der Pfeil bleibt sichtbar */
   .project-name {
@@ -336,11 +285,6 @@
   }
   .variants {
     display: contents;
-  }
-  .variants-pop {
-    position: fixed;
-    top: calc(var(--topbar-height, 44px) + 6px);
-    z-index: 60;
   }
   @media (hover: hover) and (pointer: fine) {
   .project:hover,

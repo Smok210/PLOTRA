@@ -220,7 +220,7 @@
   }
 }
   tr.sel td {
-    background: var(--v-50);
+    background: var(--wahl-zeile);
   }
   tr:focus-visible {
     outline: 2px solid var(--focus-ring-color);

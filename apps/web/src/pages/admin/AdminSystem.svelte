@@ -224,6 +224,8 @@
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
     border-radius: var(--p-radius-bedien);
     overflow: hidden;
@@ -231,14 +233,18 @@
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
     font-size: var(--p-schrift-12);
     padding: 4px 8px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);

@@ -5,6 +5,8 @@
 @import './plotra.css';
 @import './system-anbindung.css';
 @import '../../../../packages/marke/komponenten.css';
+/* Schwebende Flächen (Menü, Popover, Auswahl, Dialog) auf Bits UI */
+@import './schwebe.css';
 
 :root,
 [data-theme] {
@@ -177,6 +179,20 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
   box-shadow: var(--schatten-schwebe);
   pointer-events: none;
 }
+.hk-tooltip--ein {
+  animation: hk-tooltip-ein 125ms var(--p-kurve-aus);
+}
+.hk-tooltip[data-side='bottom'] { transform-origin: top center; }
+.hk-tooltip[data-side='top'] { transform-origin: bottom center; }
+.hk-tooltip[data-side='left'] { transform-origin: center right; }
+.hk-tooltip[data-side='right'] { transform-origin: center left; }
+.hk-tooltip[data-instant] { animation: none; }
+@keyframes hk-tooltip-ein {
+  from { opacity: 0; transform: scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hk-tooltip--ein { animation: none; }
+}
 .hk-tooltip-title { font-weight: var(--p-gewicht-betont); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 /* Tastenkürzel im Tooltip: echte Taste in Geist Mono Variable, rechts in der Titelzeile */
 .hk-tooltip-key {
@@ -184,7 +200,7 @@ small { font-size: var(--p-schrift-12); line-height: 1rem; }
   font: var(--p-gewicht-betont) var(--p-schrift-11)/16px var(--font-family-mono);
   padding: 0 4px;
   border: 1px solid var(--g-linie-stark);
-  border-radius: var(--r-marke);
+  border-radius: calc(var(--p-radius-bedien) / 2);
   color: var(--g-text);
 }
 .hk-tooltip-desc { font-weight: var(--p-gewicht-normal); color: var(--g-text-2); margin-top: 0.2rem; }

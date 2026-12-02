@@ -18,6 +18,17 @@
   --ui-r: var(--p-radius-bedien);
   --ui-r-lg: var(--p-radius-flaeche);
 
+  /* Drei Höhen für alle Bedienelemente (Nutzer 02.12.2026): groß 40, Standard 32, mini 24 – keine Zwischenhöhen */
+  --h-gross: calc(var(--p-knopf-hoehe) * var(--p-px));
+  --h-bedien: calc(var(--p-knopf-hoehe-klein) * var(--p-px));
+  --h-mini: calc(var(--p-knopf-hoehe-mini) * var(--p-px));
+  /* Gewählt, drei Formen nach Rolle (Nutzer 02.12.2026, eine Farbe: Petrol):
+     Bedienelement (Segment, Werkzeugknopf, Schritt) Petrol gefüllt (--zustand / --auf-zustand);
+     Kachel, Karte, Chip weiß mit 2-px-Petrol-Kante (--wahl-kante);
+     Listenzeile, Menüpunkt, Navigation Petrol-Tönung ohne Kante (--wahl-zeile), Text bleibt Graphit */
+  --wahl-kante: inset 0 0 0 2px var(--p-farbe-zustand);
+  --wahl-zeile: var(--p-farbe-zustand-flaeche);
+
   /* Schrift: keine halben Pixel mehr (12,5 und 13,5 → 13) */
   --fs-wert: var(--p-text-ui);
   --fs-ui: var(--p-text-ui);

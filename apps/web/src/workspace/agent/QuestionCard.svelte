@@ -143,7 +143,7 @@
     margin-bottom: 6px;
   }
   .chip {
-    font-size: var(--ui-fs-1);
+    font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     background: var(--segment);
@@ -173,14 +173,14 @@
     transition: background-color var(--p-dauer-druck) var(--p-kurve-aus), border-color var(--p-dauer-druck) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
-  button.opt:hover,
+  button.opt:not(.on):hover,
 .opt.other:hover {
     background: var(--salbei-2);
   }
 }
   .opt.on {
-    border-color: var(--tinte);
-    background: var(--salbei-2);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .opt:focus-visible,
   .mark-btn:focus-visible {
@@ -201,14 +201,14 @@
     border-radius: var(--p-radius-bedien);
   }
   .on .mark {
-    border-color: var(--tinte);
+    border-color: var(--zustand);
   }
   .on .mark::after {
     content: '';
     position: absolute;
     inset: 2px;
     border-radius: inherit;
-    background: var(--tinte);
+    background: var(--zustand);
   }
   .otext {
     display: flex;
@@ -224,7 +224,7 @@
     flex-wrap: wrap;
   }
   .rec {
-    font-size: 10.5px;
+    font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--white);
     background: var(--v-300);

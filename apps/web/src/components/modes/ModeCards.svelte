@@ -74,9 +74,9 @@
   }
 }
   .card.selected {
-    border-color: var(--zustand);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    border-color: var(--linie);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .icon {
     display: grid;

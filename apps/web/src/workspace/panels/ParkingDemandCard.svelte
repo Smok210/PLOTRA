@@ -137,6 +137,7 @@
     <p class="hint">{t('Looking up the parking rule of the location…')}</p>
   {:else if rules.length}
     <Select
+      size="small"
       label={t('Parking demand by')}
       stretch
       value={rule?.id ?? ''}
@@ -163,6 +164,7 @@
 
     {#if rule.zones?.length}
       <Select
+        size="small"
         label={t('Zone of the statute')}
         stretch
         value={choices.zone ?? ''}

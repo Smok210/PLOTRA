@@ -7,8 +7,11 @@
   // Schrittleiste je Arbeitsmodus (Dok. 61 §5.2, lib/modes/stepBar.ts): Entwicklung und Städtebau zeigen vier Schritte; Grundrisse
   // stehen dort eingeklappt unter Baukörper (Entwicklung, Unterreiter im Panel) bzw. im Menü „Weitere Schritte“ am Ende der Leiste
   // (Städtebau). Ist ein Schritt außerhalb der Leiste aktiv, leuchtet sein Elternschritt.
-  import { tooltip, clickOutside } from '../lib/actions/tooltip';
+  import { tooltip } from '../lib/actions/tooltip';
   import Icon from '../components/ui/Icon.svelte';
+  import Menue from '../components/ui/Menue.svelte';
+  import MenuePunkt from '../components/ui/MenuePunkt.svelte';
+  import { DropdownMenu } from 'bits-ui';
   import { getWorkspace } from '../lib/workspace/context';
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
@@ -31,21 +34,11 @@
   /** ausgeblendete Schritte (Menü am Ende der Leiste) */
   const hidden = $derived(layout.hidden);
   let menuOpen = $state(false);
-  let moreBtn: HTMLButtonElement | undefined = $state();
-  /** Menü als festes Overlay (die Mitte der Kopfleiste schneidet Überhänge ab) */
-  let menuPos = $state({ top: 0, right: 0 });
   // Schrittwechsel (Taste, Sprung aus einem Panel) schließt das Menü
   $effect(() => {
     void ws.step;
     menuOpen = false;
   });
-  function toggleMenu() {
-    if (!menuOpen && moreBtn) {
-      const r = moreBtn.getBoundingClientRect();
-      menuPos = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
-    }
-    menuOpen = !menuOpen;
-  }
 
   function pick(s: Step) {
     if (ws.step === s) onToggle();
@@ -64,8 +57,6 @@
   });
   const reached = $derived(stepReach(ws.objects, (b) => detailedPlans.selected(b).length > 0));
 </script>
-
-<svelte:window onkeydown={(e) => menuOpen && e.key === 'Escape' && (menuOpen = false)} />
 
 <nav class="steps" aria-label={t('Workflow')}>
   {#each STEPS as s, i (s.key)}
@@ -89,37 +80,30 @@
   {/each}
   {#if hidden.length}
     <!-- ausgeblendete Schritte des Modus (Städtebau: Grundrisse) bleiben erreichbar: Menü am Ende der Leiste -->
-    <div class="more" use:clickOutside={() => (menuOpen = false)}>
-      <button
-        bind:this={moreBtn}
-        class="more-btn"
-        class:on={hidden.includes(ws.step)}
-        aria-haspopup="menu"
-        aria-expanded={menuOpen}
-        aria-label={t('More steps')}
-        use:tooltip={{ text: t('More steps'), description: hidden.map((h) => stepName(h, mode)).join(', '), placement: 'bottom', disabled: menuOpen }}
-        onclick={toggleMenu}
-      ><Icon name="more" size={16} /></button>
-      {#if menuOpen}
-        <div class="menu" role="menu" style:top="{menuPos.top}px" style:right="{menuPos.right}px">
-          {#each hidden as h (h)}
+    <span class="more">
+      <DropdownMenu.Root bind:open={menuOpen}>
+        <DropdownMenu.Trigger>
+          {#snippet child({ props })}
             <button
-              role="menuitem"
-              class="item"
-              class:on={ws.step === h}
-              onclick={() => {
-                menuOpen = false;
-                pick(h);
-              }}
-            >
+              {...props}
+              class="more-btn"
+              class:on={hidden.includes(ws.step)}
+              aria-label={t('More steps')}
+              use:tooltip={{ text: t('More steps'), description: hidden.map((h) => stepName(h, mode)).join(', '), placement: 'bottom', disabled: menuOpen }}
+            ><Icon name="more" size={16} /></button>
+          {/snippet}
+        </DropdownMenu.Trigger>
+        <Menue align="end" breite="200px">
+          {#each hidden as h (h)}
+            <MenuePunkt checked={ws.step === h} onSelect={() => pick(h)}>
               <span>{stepName(h, mode)}</span>
               <span class="hint">{t('optional')}</span>
               <kbd>{keyForStep(mode, h)}</kbd>
-            </button>
+            </MenuePunkt>
           {/each}
-        </div>
-      {/if}
-    </div>
+        </Menue>
+      </DropdownMenu.Root>
+    </span>
   {/if}
 </nav>
 
@@ -195,8 +179,8 @@
     margin-left: 2px;
   }
   .more-btn {
-    width: 28px;
-    height: 28px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
     display: grid;
     place-items: center;
     border-radius: var(--r-knopf-s);
@@ -216,40 +200,12 @@
   .more-btn:focus-visible {
     outline: 2px solid var(--fokus);
   }
-  .menu {
-    position: fixed;
-    z-index: 60;
-    min-width: 200px;
-    padding: 4px;
-    background: var(--white);
-    border: 1px solid var(--fog);
-    box-shadow: var(--schatten-feld);
-  }
-  .item {
-    width: 100%;
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    padding: 6px 10px;
-    border-radius: var(--r-knopf-s);
-    color: var(--tinte);
-    font-size: var(--p-schrift-12);
-    text-align: left;
-  }
-  .item.on {
-    background: var(--hover);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .item:hover {
-    background: var(--hover);
-  }
-}
-  .item .hint {
+  .hint {
     flex: 1;
     color: var(--tinte-2);
     font-size: var(--p-schrift-11);
   }
-  .item kbd {
+  kbd {
     font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }

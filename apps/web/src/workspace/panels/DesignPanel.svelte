@@ -88,7 +88,7 @@
     background: var(--white);
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
-    box-shadow: 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
   }
   .zones button:focus-visible {
     outline: 2px solid var(--fokus);

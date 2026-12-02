@@ -128,11 +128,12 @@
     background: var(--hover);
   }
 }
+  /* gewählt: weiße Kachel mit Petrol-Kante */
   .toggle.on {
-    color: var(--v-500);
-    background: var(--v-50);
+    color: var(--tinte);
+    background: var(--white);
     box-shadow:
-      inset 0 0 0 1px var(--zustand),
+      var(--wahl-kante),
       var(--schatten-schwebe);
   }
   .card {

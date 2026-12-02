@@ -81,7 +81,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-knopf);
     background: var(--white);
-    height: 40px;
+    height: var(--h-gross);
     transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
@@ -131,7 +131,7 @@
     outline: none;
   }
   .sm {
-    height: 32px;
+    height: var(--h-bedien);
     padding: 0 2px;
     border-radius: var(--r-knopf-s);
   }

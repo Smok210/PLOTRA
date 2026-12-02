@@ -1,4 +1,7 @@
 // Tooltip-Action: zeigt Text (optional mit Beschreibung) bei Hover UND Tastaturfokus.
+// 02.12.2026: kippt auf die Gegenseite, wenn der Platz fehlt; blendet in 125 ms aus dem Auslöser ein; ist eben noch
+// ein Tooltip offen gewesen (< 400 ms), erscheint der nächste sofort und ohne Animation (Werkzeugleisten fühlen sich
+// schneller an). Escape schließt. Bewusst als Action statt Bits-UI-Tooltip: 78 Stellen, kein Umbau der Auslöser nötig.
 export interface TooltipOpts {
   text: string;
   description?: string;
@@ -11,6 +14,9 @@ export interface TooltipOpts {
 }
 
 let el: HTMLDivElement | null = null;
+/** Zeitpunkt, zu dem zuletzt ein Tooltip verschwand – „warm“ heißt: nächster ohne Verzögerung */
+let zuletzt = 0;
+const WARM_MS = 400;
 
 function ensureEl() {
   if (el) return el;
@@ -27,6 +33,7 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
 
   function show() {
     if (!opts?.text || opts.disabled) return;
+    const warm = performance.now() - zuletzt < WARM_MS;
     timer = setTimeout(() => {
       const t = ensureEl();
       t.innerHTML = '';
@@ -49,33 +56,51 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
       t.style.display = 'block';
       const r = node.getBoundingClientRect();
       const tr = t.getBoundingClientRect();
-      const place = opts.placement ?? 'bottom';
+      const want = opts.placement ?? 'bottom';
+      const W = window.innerWidth, H = window.innerHeight, G = 8;
+      // passt die Wunschseite nicht, auf die Gegenseite kippen
+      const passt = { top: r.top - tr.height - G >= 6, bottom: r.bottom + tr.height + G <= H - 6, left: r.left - tr.width - G >= 6, right: r.right + tr.width + G <= W - 6 };
+      const gegen = { top: 'bottom', bottom: 'top', left: 'right', right: 'left' } as const;
+      const place = passt[want] || !passt[gegen[want]] ? want : gegen[want];
       let x = r.left + r.width / 2 - tr.width / 2;
-      let y = r.bottom + 8;
-      if (place === 'top') y = r.top - tr.height - 8;
+      let y = r.bottom + G;
+      if (place === 'top') y = r.top - tr.height - G;
       if (place === 'left') {
-        x = r.left - tr.width - 8;
+        x = r.left - tr.width - G;
         y = r.top + r.height / 2 - tr.height / 2;
       }
       if (place === 'right') {
-        x = r.right + 8;
+        x = r.right + G;
         y = r.top + r.height / 2 - tr.height / 2;
       }
-      x = Math.max(6, Math.min(window.innerWidth - tr.width - 6, x));
-      y = Math.max(6, Math.min(window.innerHeight - tr.height - 6, y));
+      x = Math.max(6, Math.min(W - tr.width - 6, x));
+      y = Math.max(6, Math.min(H - tr.height - 6, y));
+      t.dataset.side = place;
+      t.toggleAttribute('data-instant', warm);
+      // Einblenden neu starten (Klasse kurz entfernen)
+      t.classList.remove('hk-tooltip--ein');
+      void t.offsetWidth;
+      t.classList.add('hk-tooltip--ein');
       t.style.left = `${x}px`;
       t.style.top = `${y}px`;
-    }, opts.delay ?? 250);
+    }, warm ? 0 : (opts.delay ?? 250));
   }
   function hide() {
     if (timer) clearTimeout(timer);
-    if (el) el.style.display = 'none';
+    if (el && el.style.display === 'block') {
+      el.style.display = 'none';
+      zuletzt = performance.now();
+    }
   }
+  const taste = (e: KeyboardEvent) => e.key === 'Escape' && hide();
   node.addEventListener('mouseenter', show);
   node.addEventListener('mouseleave', hide);
-  node.addEventListener('focusin', show);
+  // Fokus nur bei sichtbarem Tastaturfokus (nicht nach Klick oder programmatischem Fokus)
+  const fokus = (e: FocusEvent) => (e.target as HTMLElement).matches?.(':focus-visible') && show();
+  node.addEventListener('focusin', fokus);
   node.addEventListener('focusout', hide);
   node.addEventListener('mousedown', hide);
+  node.addEventListener('keydown', taste);
   return {
     update(n: TooltipOpts | string) {
       const was = opts?.disabled;
@@ -87,9 +112,10 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
       hide();
       node.removeEventListener('mouseenter', show);
       node.removeEventListener('mouseleave', hide);
-      node.removeEventListener('focusin', show);
+      node.removeEventListener('focusin', fokus);
       node.removeEventListener('focusout', hide);
       node.removeEventListener('mousedown', hide);
+      node.removeEventListener('keydown', taste);
     }
   };
 }

@@ -709,8 +709,9 @@
   .src-btn {
     align-self: flex-start;
     margin-top: auto;
-    padding-top: 6px;
-    font-size: var(--p-schrift-11);
+    height: var(--h-mini);
+    padding-top: 0;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-3);
     text-decoration: underline;
     text-underline-offset: 2px;

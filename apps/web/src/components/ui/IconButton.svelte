@@ -68,25 +68,25 @@
       transform var(--p-dauer-druck) var(--p-kurve-aus);
     flex-shrink: 0;
   }
-  .round {
-    width: 32px;
-    height: 32px;
-  }
-  .round.small {
-    width: 28px;
-    height: 28px;
-  }
+  /* drei Höhen: small 24 (Zeilen-Symbole), medium 32, large 40; small behält 32 px Trefferfläche */
+  .round,
   .square {
-    width: 32px;
-    height: 32px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
   }
+  .round.small,
   .square.small {
-    width: 28px;
-    height: 28px;
+    width: var(--h-mini);
+    height: var(--h-mini);
+  }
+  .small::after {
+    content: '';
+    position: absolute;
+    inset: -4px;
   }
   .square.large {
-    width: 40px;
-    height: 40px;
+    width: var(--h-gross);
+    height: var(--h-gross);
   }
   @media (hover: hover) and (pointer: fine) {
   .ib:hover:not(:disabled) {

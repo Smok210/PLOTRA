@@ -212,7 +212,7 @@
     flex-direction: column;
     align-items: center;
     gap: 1px;
-    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     padding: 2px 6px;
     border-radius: var(--r-knopf);
@@ -227,7 +227,7 @@
   .chips button.on {
     background: var(--white);
     color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
   }
   .chips button:focus-visible {
     outline: 2px solid var(--fokus);
@@ -347,7 +347,7 @@
   .opt.on {
     background: var(--white);
     color: var(--tinte);
-    box-shadow: 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
   }
   .opt:disabled {
     opacity: 0.45;

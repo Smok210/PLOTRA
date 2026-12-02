@@ -292,14 +292,14 @@
   }
 }
   .card.selected {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
     border-radius: var(--r-kasten);
   }
   @media (hover: hover) and (pointer: fine) {
   .card.selected:hover {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
     border-radius: var(--r-kasten);
   }
 }

@@ -25,8 +25,10 @@
   import { notify } from '../../lib/stores/ui';
   import { userSettings } from '../../lib/stores/session';
   import { isLawDefault, setbackLawOf } from '../../lib/workspace/setbackLaw';
-  import { clickOutside, tooltip } from '../../lib/actions/tooltip';
+  import { tooltip } from '../../lib/actions/tooltip';
   import IconButton from '../../components/ui/IconButton.svelte';
+  import { Popover } from 'bits-ui';
+  import Schwebe from '../../components/ui/Schwebe.svelte';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
   import { roofOptions } from '../../lib/scene/roofOptions';
@@ -52,6 +54,12 @@
   const existing = $derived(ws.existingOnZone(zone));
   /** Nebenfunktionen des Generierens (Fassade beim ersten Generieren, letzte Ergebnisse, Gebäude entfernen) eine Ebene tiefer */
   let moreOpen = $state(false);
+  /** Fassadenwahl beim ersten Generieren (Auswahl in der Schwebe) */
+  const facadeOptions = $derived([
+    { value: 'none', label: t('White model') },
+    { value: 'site', label: t('Suited to the location') },
+    ...FACADE_STYLES.slice(0, MAIN_STYLES).map((st) => ({ value: st.id, label: t(st.label) }))
+  ]);
 
   // Eingaben der Zone (Arbeitsmodi Stufe 3): gespeicherte Ziele der Variante (Server; einmal aus dem alten Browserwert übernommen),
   // sonst – neue Generierung – die Voreinstellung des Arbeitsmodus (lib/modes/generatorPresets.ts)
@@ -670,20 +678,21 @@
     <div class="gen-row">
       <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
       {#if !locked && (hasBuildings || variants.length >= 2 || !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign))}
-      <span class="more-wrap" use:clickOutside={() => (moreOpen = false)}>
-        <IconButton icon="more" label={t('Options')} hasMenu selected={moreOpen} onclick={() => (moreOpen = !moreOpen)} />
-        {#if moreOpen}
-          <div class="more-pop" role="dialog" aria-label={t('Options')}>
+      <span class="more-wrap">
+        <Popover.Root bind:open={moreOpen}>
+          <Popover.Trigger>
+            {#snippet child({ props })}
+              <IconButton {...props} icon="more" label={t('Options')} hasMenu selected={moreOpen} />
+            {/snippet}
+          </Popover.Trigger>
+          <Schwebe side="top" align="end" breite="264px" roh ariaLabel={t('Options')}>
+          <div class="more-pop">
           {#if !locked && !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign)}
             <!-- Erscheinungsbild beim ersten Generieren (Dok. 76 §21); danach übernehmen neue Gebäude die vorhandene Gestaltung -->
-            <label class="facade-first">
+            <div class="facade-first">
               <span>{t('Facade')}</span>
-              <select value={ws.facadeOnGenerate} onchange={(e) => ws.setFacadeOnGenerate(e.currentTarget.value)}>
-                <option value="none">{t('White model')}</option>
-                <option value="site">{t('Suited to the location')}</option>
-                {#each FACADE_STYLES.slice(0, MAIN_STYLES) as st (st.id)}<option value={st.id}>{t(st.label)}</option>{/each}
-              </select>
-            </label>
+              <Select size="small" ariaLabel={t('Facade')} value={ws.facadeOnGenerate} options={facadeOptions} onchange={(v) => ws.setFacadeOnGenerate(v)} />
+            </div>
           {/if}
           {#if variants.length >= 2 && !locked}
             <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
@@ -717,7 +726,8 @@
               <button type="button" class="text-link remove" onclick={() => { moreOpen = false; clearZone(); }}>{t('Remove buildings from zone')}</button>
             {/if}
           </div>
-        {/if}
+          </Schwebe>
+        </Popover.Root>
       </span>
       {/if}
     </div>
@@ -910,16 +920,6 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
-  .facade-first select {
-    min-width: 0;
-    height: 28px;
-    padding: 0 6px;
-    border: 1px solid var(--grey-300, var(--fog-75));
-    border-radius: var(--r-knopf);
-    background: var(--white, var(--white));
-    color: var(--tinte, inherit);
-    font: inherit;
-  }
   .existing {
     display: flex;
     flex-direction: column;
@@ -1074,31 +1074,12 @@
     position: relative;
     flex: none;
   }
+  /* Inhalt der Schwebe (Fläche und Schatten von Schwebe.svelte) */
   .more-pop {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    z-index: 5;
-    width: 264px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 12px;
-    background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
-    animation: more-in var(--p-dauer-bedien) var(--p-kurve-aus) both;
-  }
-  @keyframes more-in {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .more-pop {
-      animation: none;
-    }
+    padding: 6px;
   }
   .dist {
     display: flex;

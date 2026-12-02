@@ -2166,7 +2166,7 @@
     background: var(--grey-100);
     border: 1px solid var(--grey-300);
     border-bottom-width: 2px;
-    border-radius: var(--r-marke);
+    border-radius: calc(var(--p-radius-bedien) / 2);
     padding: 0 2px;
     margin-right: 1px;
   }

@@ -820,8 +820,8 @@
   }
   .scene-top > * { pointer-events: auto; }
   .scene-btn {
-    height: 30px;
-    min-width: 30px;
+    height: var(--h-bedien);
+    min-width: var(--h-bedien);
     display: inline-flex;
     align-items: center;
     justify-content: center;

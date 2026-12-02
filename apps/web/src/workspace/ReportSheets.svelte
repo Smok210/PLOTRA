@@ -1788,10 +1788,12 @@
     background: var(--ui-hover);
   }
 }
+  /* gewählt = Kachel-Form: weiß mit 2-px-Petrol-Kante */
   .pick.on {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
-    color: var(--ui-accent-ink);
+    background: var(--white);
+    border-color: transparent;
+    box-shadow: var(--wahl-kante);
+    color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
   }
   .pick:disabled {
@@ -2003,7 +2005,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
+    height: var(--h-mini);
     padding: 0 8px;
     border-radius: var(--p-radius-bedien);
     border: 1px solid color-mix(in srgb, var(--white) 60%, transparent);

@@ -132,7 +132,7 @@
   }
   .num {
     width: 3.6rem;
-    height: 28px;
+    height: var(--h-bedien);
     text-align: right;
     font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;

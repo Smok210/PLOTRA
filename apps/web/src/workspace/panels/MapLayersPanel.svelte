@@ -202,7 +202,7 @@
             />
           {/each}
           {#if canEdit}
-            <li><button type="button" class="add-plan" onclick={() => (ws.uploadOpen = true)}><Icon name="upload" size={14} /> {t('Upload your own plan')}</button></li>
+            <li><Button variant="secondary" size="small" icon="upload" onclick={() => (ws.uploadOpen = true)}>{t('Upload your own plan')}</Button></li>
           {/if}
         </ul>
       {/if}
@@ -345,26 +345,6 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-  }
-  .add-plan {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px;
-    font-size: var(--fs-wert);
-    font-weight: var(--p-gewicht-betont);
-    color: var(--v-500);
-    border-radius: var(--r-marke);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .add-plan:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-}
-  .add-plan:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
   }
   .empty {
     font-size: var(--ui-fs-1);

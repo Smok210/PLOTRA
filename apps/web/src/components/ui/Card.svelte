@@ -22,7 +22,7 @@
 </section>
 
 <style>
-  /* Außerhalb der Panels: Haarlinie, Radius 10, kein Schatten. Gewählt = violette Kante + Fliederhauch. */
+  /* Außerhalb der Panels: Haarlinie, Radius 10, kein Schatten. Gewählt = weiße Karte mit Petrol-Kante innen. */
   .cardContainer {
     border: 1px solid var(--linie);
     border-radius: var(--r-panel);
@@ -34,8 +34,8 @@
     padding: 16px;
   }
   .selected {
-    border-color: var(--zustand);
-    background: var(--v-50);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .card-head {
     display: flex;

@@ -437,7 +437,7 @@
   }
 
   /* Tabellenansicht */
-  /* Filter als kleine Umschalter (Mehrfachwahl): gewählt = Fliederhauch mit violettem Innenring */
+  /* Filter als Chips (Mehrfachwahl, 24 hoch): gewählt = weiße Kachel mit Petrol-Kante */
   .tabs {
     display: flex;
     flex-wrap: wrap;
@@ -445,12 +445,12 @@
     margin-bottom: 12px;
   }
   .tab {
-    height: 26px;
+    height: var(--h-mini);
     padding: 0 8px;
     border-radius: var(--r-knopf-s);
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
     background: var(--white);
-    font-size: var(--ui-fs-1);
+    font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     transition: color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
@@ -463,8 +463,8 @@
 }
   .tab.active {
     color: var(--tinte);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .tab:focus-visible {
     outline: 2px solid var(--fokus);
@@ -568,7 +568,7 @@
   }
   .target-input {
     width: 3.2rem;
-    height: 26px;
+    height: var(--h-bedien);
     box-sizing: border-box;
     padding: 0 6px;
     text-align: right;

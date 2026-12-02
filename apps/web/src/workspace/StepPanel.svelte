@@ -5,6 +5,7 @@
   import { untrack } from 'svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
+  import Reiter from '../components/ui/Reiter.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
   import LocationControls from './location/LocationControls.svelte';
@@ -131,11 +132,17 @@
     </div>
   {/if}
   {#if subs.length > 1}
-    <div class="subs" role="tablist" aria-label={t('Sections')}>
-      {#each subs as s (s.key)}
-        {@const on = !s.step && sub === s.key}
-        <button role="tab" class="sub" class:on aria-selected={on} data-sub={s.key} onclick={() => pick(s)}>{s.label}</button>
-      {/each}
+    <!-- Unterreiter als gemeinsame Reiterleiste; Reiter, die in einen anderen Schritt wechseln, sind nie gewählt -->
+    <div class="subs">
+      <Reiter
+        value={sub}
+        items={subs.map((s) => ({ value: s.key, label: s.label }))}
+        ariaLabel={t('Sections')}
+        onchange={(k) => {
+          const s = subs.find((x) => x.key === k);
+          if (s) pick(s);
+        }}
+      />
     </div>
   {/if}
 
@@ -245,12 +252,9 @@
   .parcel strong { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .parcel > div > span { font-size: var(--p-schrift-11); color: var(--ink-60); }
   .parcel .wert { font-family: var(--font-family-mono); font-size: 10.5px; }
-  /* Unterreiter als Textreiter mit Unterstrich (Mockup: „Karte | Bewertung“) */
+  /* Unterreiter: Reiter.svelte (40 hoch, 2-px-Linie); hier nur Randabstand und Scroll bei schmaler Breite */
   .subs {
-    display: flex;
-    gap: 16px;
     padding: 0 16px;
-    border-bottom: 1px solid var(--fog);
     min-width: 0;
     flex: none;
     overflow-x: auto;
@@ -258,45 +262,6 @@
   }
   .subs::-webkit-scrollbar {
     display: none;
-  }
-  .sub {
-    position: relative;
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 40px;
-    color: var(--ink-60);
-    font-size: var(--p-schrift-12);
-    font-weight: var(--p-gewicht-normal);
-    white-space: nowrap;
-    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
-  .sub::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -1px;
-    height: 2px;
-    background: var(--zustand); /* gewählter Reiter: Petrol (Zustand) */
-    transform: scaleX(0);
-    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .sub:hover {
-    color: var(--ink);
-  }
-}
-  .sub.on {
-    color: var(--ink);
-    font-weight: var(--p-gewicht-betont);
-  }
-  .sub.on::after {
-    transform: scaleX(1);
-  }
-  .sub:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
   }
   /* Prüfzeile Abstandsflächen als Prüfprotokoll-Zeile (.br-protokoll): Statusring, Regel, Schalter rechts */
   .check-row {
@@ -428,11 +393,6 @@
     from {
       opacity: 0;
       transform: translateY(6px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .sub::after {
-      transition: none;
     }
   }
   @media (max-width: 900px) {

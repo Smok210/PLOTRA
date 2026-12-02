@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Reiter from '../../components/ui/Reiter.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
@@ -507,16 +508,22 @@
           <Button size="small" variant="secondary" onclick={adoptShared}>{t('Adopt')}</Button>
         </div>
       {/if}
-      <div class="chips" role="tablist" aria-label={t('Zones of the plan')}>
-        {#each zones as z (z.id)}
-          <button type="button" role="tab" class="chip" class:on={z.id === shownId} class:err={Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))} aria-selected={z.id === shownId} onclick={() => (shownId = z.id)}>
-            {z.name || '–'}
-            {#if (z.origin === 'read' || z.origin === 'shared') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
-            {#if z.id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
-          </button>
-        {/each}
+      <div class="chips">
+        <Reiter
+          value={shownId ?? ''}
+          onchange={(v) => (shownId = v)}
+          ariaLabel={t('Zones of the plan')}
+          items={zones.map((z) => ({ value: z.id, label: z.name || '–' }))}
+        >
+          {#snippet zusatz(id)}
+            {@const z = zones.find((x) => x.id === id)}
+            {#if z && Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))}<i class="err-punkt" aria-hidden="true"></i>{/if}
+            {#if z && (z.origin === 'read' || z.origin === 'shared') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
+            {#if id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
+          {/snippet}
+        </Reiter>
         {#if !ro && zones.length < BPLAN_LIMITS.zones}
-          <button type="button" class="chip add" onclick={addZone}><Icon name="plus" size={12} />{t('Add zone')}</button>
+          <Button size="small" variant="secondary" icon="plus" onclick={addZone}>{t('Add zone')}</Button>
         {/if}
       </div>
 
@@ -860,6 +867,13 @@
     font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
+  /* Zone mit Fehlern: roter Punkt am Reiter (vorher roter Chip-Rand) */
+  .err-punkt {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-danger);
+  }
   .unread {
     width: 6px;
     height: 6px;
@@ -895,38 +909,8 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chip {
-    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 10px;
-    border: 1px solid var(--linie-knopf);
-    border-radius: var(--r-marke);
-    background: var(--white);
-    font-size: var(--p-schrift-12);
-    color: var(--tinte);
-    cursor: pointer;
-    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .chip:hover {
-    border-color: var(--tinte-2);
-  }
-}
-  .chip.on {
-    background: var(--zustand);
-    border-color: var(--zustand);
-    color: var(--auf-zustand);
-  }
-  .chip.err {
-    border-color: var(--ui-danger);
-  }
-  .chip.add {
-    border-style: dashed;
-    color: var(--tinte-2);
+    gap: 8px;
   }
   .mark {
     display: inline-flex;

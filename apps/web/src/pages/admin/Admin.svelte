@@ -184,10 +184,9 @@
   }
 }
   .item.active {
-    background: var(--v-50);
+    background: var(--wahl-zeile);
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
-    box-shadow: inset 2px 0 0 var(--zustand);
   }
   .content {
     flex: 1;

@@ -1,9 +1,14 @@
 <script lang="ts" generics="T extends string | number | null">
-  // Natives <select> im App-Styling (Chevron als Hintergrund-SVG).
+  // Auswahl auf Bits UI (02.12.2026): Liste in der gemeinsamen Schwebe-Hülle (styles/schwebe.css) statt der
+  // Systemliste, damit Menü, Auswahl und Popover gleich aussehen. Tastatur (Pfeile, Tippen, Pos1/Ende), ARIA und
+  // Kollisionen übernimmt Bits UI. Schnittstelle unverändert.
+  import { Select } from 'bits-ui';
   interface Option {
     value: T;
     label: string;
     disabled?: boolean;
+    /** Gruppentitel statt wählbarer Option (z. B. „Meine Stile“) */
+    gruppe?: boolean;
   }
   interface Props {
     value: T;
@@ -12,6 +17,7 @@
     ariaLabel?: string;
     /** quiet: ohne Rahmen und Fläche, für Auswahlen in einer Werkzeugzeile */
     variant?: 'select' | 'quiet';
+    /** small 32 in Panels, medium/large 40 auf Seiten */
     size?: 'small' | 'medium' | 'large';
     stretch?: boolean;
     disabled?: boolean;
@@ -33,31 +39,43 @@
     onchange
   }: Props = $props();
 
-  function handle(e: Event) {
-    const idx = (e.currentTarget as HTMLSelectElement).selectedIndex - (placeholder ? 1 : 0);
-    const opt = options[idx];
+  const selectedIndex = $derived(options.findIndex((o) => o.value === value));
+  const items = $derived(options.map((o, i) => ({ value: String(i), label: o.label, disabled: o.disabled, gruppe: o.gruppe })).filter((o) => !o.gruppe));
+  const zeilen = $derived(options.map((o, i) => ({ value: String(i), label: o.label, disabled: o.disabled, gruppe: o.gruppe })));
+
+  function waehle(v: string) {
+    const opt = options[Number(v)];
     if (!opt) return;
     value = opt.value;
     onchange?.(opt.value);
   }
-  const selectedIndex = $derived(options.findIndex((o) => o.value === value));
 </script>
 
 <div class="dropdown" class:stretch>
   {#if label}<label class="label" for={id}>{label}</label>{/if}
-  <select
-    {id}
-    class="trigger {variant} {size}"
-    class:placeholder={selectedIndex < 0}
-    aria-label={label ? undefined : ariaLabel}
-    {disabled}
-    onchange={handle}
-  >
-    {#if placeholder}<option value="" disabled selected={selectedIndex < 0}>{placeholder}</option>{/if}
-    {#each options as o, i (i)}
-      <option value={i} selected={i === selectedIndex} disabled={o.disabled}>{o.label}</option>
-    {/each}
-  </select>
+  <Select.Root type="single" value={selectedIndex < 0 ? '' : String(selectedIndex)} onValueChange={waehle} {items} {disabled}>
+    <Select.Trigger {id} class="trigger {variant} {size} {selectedIndex < 0 ? 'placeholder' : ''}" aria-label={label ? undefined : ariaLabel}>
+      <span class="wert">{selectedIndex < 0 ? (placeholder ?? '') : options[selectedIndex].label}</span>
+    </Select.Trigger>
+    <Select.Portal>
+      <Select.Content class="p-schwebe auswahl-liste" sideOffset={4} collisionPadding={12}>
+        {#each zeilen as it (it.value)}
+          {#if it.gruppe}
+            <div class="p-gruppe-titel">{it.label}</div>
+          {:else}
+          <Select.Item value={it.value} label={it.label} disabled={it.disabled} class="p-punkt">
+            {#snippet children({ selected })}
+              <span class="p-punkt-text">{it.label}</span>
+              {#if selected}
+                <svg class="p-punkt-haken" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5" /></svg>
+              {/if}
+            {/snippet}
+          </Select.Item>
+          {/if}
+        {/each}
+      </Select.Content>
+    </Select.Portal>
+  </Select.Root>
 </div>
 
 <style>
@@ -70,10 +88,13 @@
     display: flex;
     width: 100%;
   }
-  .trigger {
+  .dropdown :global(.trigger) {
     appearance: none;
+    display: flex;
+    align-items: center;
+    text-align: left;
     box-sizing: border-box;
-    height: 40px;
+    height: var(--h-gross);
     padding: 0 32px 0 12px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
@@ -85,7 +106,6 @@
     border-radius: var(--r-knopf);
     cursor: pointer;
     width: 100%;
-    text-overflow: ellipsis;
     transition:
       border-color var(--p-dauer-bedien) var(--p-kurve-aus),
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
@@ -93,24 +113,24 @@
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
-  .trigger:hover {
+  .dropdown :global(.trigger:hover) {
     border-color: var(--linie-knopf);
   }
 }
-  .trigger:focus {
+  .dropdown :global(.trigger:focus) {
     outline: none;
     border-color: var(--zustand);
     background-color: var(--white);
   }
-  .trigger:focus-visible {
+  .dropdown :global(.trigger:focus-visible) {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  .trigger.placeholder {
+  .dropdown :global(.trigger.placeholder) {
     color: var(--ui-text-3);
   }
-  .quiet {
-    height: 32px;
+  .dropdown :global(.quiet) {
+    height: var(--h-bedien);
     font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
@@ -121,33 +141,46 @@
     background-position: right 8px center;
   }
   @media (hover: hover) and (pointer: fine) {
-  .quiet:hover {
+  .dropdown :global(.quiet:hover) {
     color: var(--tinte);
     background-color: var(--hover);
     border-color: transparent;
   }
 }
-  .quiet:focus {
+  .dropdown :global(.quiet:focus) {
     border-color: transparent;
     background-color: transparent;
   }
-  .quiet:focus-visible {
+  .dropdown :global(.quiet:focus-visible) {
     box-shadow: none;
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  .small {
-    height: 32px;
+  .dropdown :global(.small) {
+    height: var(--h-bedien);
     font-size: var(--p-schrift-12);
     border-radius: var(--r-knopf-s);
   }
-  .large {
-    height: 44px;
+  .dropdown :global(.large) {
+    height: var(--h-gross);
   }
-  .trigger:disabled {
+  .dropdown :global(.trigger:disabled) {
     background-color: var(--segment);
     color: var(--grey-400);
     border-color: transparent;
     cursor: not-allowed;
+  }
+  .wert {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .dropdown :global(.trigger[data-state='open']) {
+    border-color: var(--zustand);
+  }
+  /* Liste mindestens so breit wie das Feld */
+  :global(.auswahl-liste) {
+    min-width: var(--bits-select-anchor-width);
   }
 </style>

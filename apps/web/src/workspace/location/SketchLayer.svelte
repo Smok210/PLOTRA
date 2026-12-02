@@ -702,7 +702,7 @@
   }
   .sk-text-in input {
     width: 200px;
-    height: 26px;
+    height: var(--h-bedien);
     padding: 0 8px;
     border: 1px solid var(--v-500);
     border-radius: var(--r-knopf);

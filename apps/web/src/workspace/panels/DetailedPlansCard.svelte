@@ -807,9 +807,9 @@
     background: var(--salbei-2);
   }
 }
+  /* gewählte Zeile: Petrol-Tönung ohne Kante */
   .sec-row.on {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--wahl-zeile);
   }
   .sec-row:focus-visible,
   .sec-warn:focus-visible,
@@ -856,10 +856,11 @@
     border-color: var(--linie-knopf);
   }
 }
+  /* gewählte Karte: weiße Fläche mit Petrol-Kante */
   .type-card.on {
-    border-color: var(--zustand);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    border-color: transparent;
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .type-meta {
     display: flex;
@@ -962,7 +963,7 @@
     margin-left: 0;
   }
   .edited-tag.small {
-    font-size: 10px;
+    font-size: var(--p-schrift-11);
     padding: 0 4px;
   }
   .f-ref {

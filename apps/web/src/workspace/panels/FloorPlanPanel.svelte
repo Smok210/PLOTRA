@@ -184,7 +184,7 @@
 
   <div class="floor-head">
     <span class="hk-group-title">{t('Floor')}</span>
-    <button class="sheet-toggle" aria-pressed={plan.sheet} onclick={() => plan.setSheet(!plan.sheet)} use:tooltip={{ text: plan.sheet ? t('Show 3D model') : t('Show plan'), placement: 'top' }}>
+    <button class="sheet-toggle" class:on={plan.sheet} aria-pressed={plan.sheet} onclick={() => plan.setSheet(!plan.sheet)} use:tooltip={{ text: plan.sheet ? t('Show 3D model') : t('Show plan'), placement: 'top' }}>
       <Icon name={plan.sheet ? 'cube' : 'step-plans'} size={15} />{plan.sheet ? '3D' : t('Plan view')}
     </button>
   </div>
@@ -421,13 +421,13 @@
     margin-bottom: 16px;
   }
   .floors button {
-    height: 30px;
+    height: var(--h-bedien);
     padding: 0 4px;
     border: 1px solid var(--hairline);
     border-radius: var(--r-knopf);
     background: var(--white);
     color: var(--slate);
-    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-12) var(--font-family-mono);
     white-space: nowrap;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
@@ -458,8 +458,8 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 28px;
-    font-size: var(--fs-wert);
+    height: var(--h-bedien);
+    font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     padding: 0 10px;
@@ -474,6 +474,12 @@
     background: var(--frost);
   }
 }
+  /* gedrückt (Plan aus, 3D an): Petrol gefüllt wie ein gewähltes Bedienelement */
+  .sheet-toggle.on {
+    background: var(--zustand);
+    border-color: var(--zustand);
+    color: var(--auf-zustand);
+  }
   .sheet-toggle:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

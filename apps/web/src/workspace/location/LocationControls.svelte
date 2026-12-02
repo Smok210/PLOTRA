@@ -6,6 +6,7 @@
   //  · Bewertung: Eignungsprofil mit den Grundlagen des früheren Steckbriefs.
   import Icon from '../../components/ui/Icon.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Reiter from '../../components/ui/Reiter.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import LocationDetails from './LocationDetails.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -29,9 +30,16 @@
 
 <div class="loc-controls" data-testid="location-controls">
   {#if !siteMap.sharedView}
-    <div class="loc-tabs" role="tablist" aria-label={t('Location analysis')}>
-      <button role="tab" class="loc-tab" class:on={tab === 'map'} aria-selected={tab === 'map'} onclick={() => (siteMap.detailTab = 'view')}>{t('Map')}</button>
-      <button role="tab" class="loc-tab" class:on={tab === 'rating'} aria-selected={tab === 'rating'} onclick={() => (siteMap.detailTab = 'suitability')}>{t('Rating')}</button>
+    <div class="loc-tabs">
+      <Reiter
+        value={tab}
+        items={[
+          { value: 'map', label: t('Map') },
+          { value: 'rating', label: t('Rating') }
+        ]}
+        ariaLabel={t('Location analysis')}
+        onchange={(k) => (siteMap.detailTab = k === 'map' ? 'view' : 'suitability')}
+      />
     </div>
   {/if}
 
@@ -78,30 +86,11 @@
     color: var(--tinte-2);
     font-size: var(--ui-fs-1);
   }
-  /* Reiter „Karte“ | „Bewertung“ wie die Unterreiter des Schrittpanels */
+  /* Reiter „Karte“ | „Bewertung“: Reiter.svelte, Linie kommt von dort */
   .loc-tabs {
-    display: flex;
-    gap: 16px;
     margin: -16px -16px 4px;
     padding: 0 16px;
-    border-bottom: 1px solid var(--fog);
-  }
-  .loc-tab {
-    height: 40px;
-    font-size: var(--p-schrift-12);
-    font-weight: var(--p-gewicht-normal);
-    color: var(--ink-60);
-    border-bottom: 1px solid transparent;
-    margin-bottom: -1px;
-  }
-  .loc-tab.on {
-    color: var(--ink);
-    font-weight: var(--p-gewicht-betont);
-    border-bottom-color: var(--zustand);
-  }
-  .loc-tab:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
+    min-width: 0;
   }
   /* vier Ansichten als 2 × 2 Kacheln gleicher Höhe (Lovable `.project-view-tiles`): Symbol über dem Namen,
      Nebel-Kante, gewählt schwarz gefüllt – nichts springt, auch wenn ein Name zwei Zeilen braucht */
@@ -128,7 +117,7 @@
     border: 1px solid var(--fog);
     border-radius: var(--r-knopf);
     text-align: center;
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-normal);
     line-height: var(--p-zeile-eng);
     color: var(--slate);
@@ -147,18 +136,13 @@
     color: var(--ink);
   }
 }
+  /* gewählte Kachel: weiß mit 2-px-Petrol-Kante, Schrift bleibt Graphit */
   .view.on {
-    background: var(--zustand);
-    border-color: var(--zustand);
-    color: var(--auf-zustand);
+    background: var(--white);
+    border-color: transparent;
+    box-shadow: var(--wahl-kante);
+    color: var(--tinte);
   }
-  @media (hover: hover) and (pointer: fine) {
-  .view.on:hover {
-    background: var(--zustand);
-    border-color: var(--zustand);
-    color: var(--auf-zustand);
-  }
-}
   .view:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

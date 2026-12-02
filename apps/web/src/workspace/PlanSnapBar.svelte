@@ -55,7 +55,7 @@
     margin: 0 4px;
   }
   button {
-    height: 28px;
+    height: var(--h-bedien);
     border: 0;
     background: none;
     border-radius: var(--r-knopf-s);

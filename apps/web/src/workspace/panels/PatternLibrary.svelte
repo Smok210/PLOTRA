@@ -13,6 +13,7 @@
   import type { AccessVariant } from '../../lib/workspace/accessVariants';
   import Badge from '../../components/ui/Badge.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
   import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
@@ -182,7 +183,7 @@
       {#each KINDS as [k] (k)}
         <button role="radio" aria-checked={slotKind === k} class:on={slotKind === k} onclick={() => (slotKind = slotKind === k ? null : k)}>{kindLabel(k)}</button>
       {/each}
-      <label class="only"><input type="checkbox" bind:checked={onlyPreview} /> {t('only with example plan')} ({withPreview})</label>
+      <span class="only"><Checkbox bind:checked={onlyPreview} label={`${t('only with example plan')} (${withPreview})`} /></span>
     </div>
     <div class="legend" aria-hidden="true">
       {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
@@ -324,15 +325,15 @@
     gap: 4px;
     margin-bottom: 6px;
   }
-  /* Filter: Zweitknopf klein (Haarlinie var(--fog-75)), gewählt = Fliederhauch mit violetter Kante */
+  /* Filter: Chip 24, gewählt = Kachel-Form (weiß mit 2-px-Petrol-Kante) */
   .chips button {
-    height: 28px;
+    height: var(--h-mini);
     padding: 0 10px;
     border: 1px solid var(--linie-knopf);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     font: inherit;
-    font-size: var(--fs-wert);
+    font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     cursor: pointer;
@@ -343,9 +344,13 @@
     border-color: var(--tinte);
   }
 }
+  .chips button:active {
+    transform: scale(0.97);
+  }
   .chips button.on {
-    border-color: var(--zustand);
-    background: var(--v-50);
+    border-color: transparent;
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
   }

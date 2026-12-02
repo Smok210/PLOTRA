@@ -562,8 +562,8 @@
     border: none;
     color: var(--tinte-2);
     cursor: pointer;
-    width: 28px;
-    height: 28px;
+    width: 24px;
+    height: 24px;
     border-radius: var(--r-knopf-s);
     display: flex;
     align-items: center;

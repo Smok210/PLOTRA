@@ -176,7 +176,7 @@
   }
   /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben) */
   .tl {
-    font-size: 10.5px;
+    font-size: var(--p-schrift-11);
     line-height: var(--p-zeile-eng);
     font-weight: var(--p-gewicht-normal);
     max-width: 100%;

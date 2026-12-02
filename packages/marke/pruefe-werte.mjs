@@ -43,8 +43,11 @@ for (const datei of dateien) {
     text = '\n'.repeat(vor) + stil[0];
   }
   text = text.replace(/\/\*[\s\S]*?\*\//g, (k) => k.replace(/[^\n]/g, ' '));
+  let aktSel = '';
   text.split('\n').forEach((z, i) => {
-    for (const m of z.matchAll(/(?<![\w-])(font-size|font-weight|line-height|border-radius|padding[\w-]*|margin[\w-]*|gap|row-gap|column-gap)\s*:\s*([^;{}]+)/g)) {
+    // Selektor der laufenden Regel merken (mehrzeiliges CSS)
+    if (z.includes('{')) aktSel = z.split('{')[0].trim() || aktSel;
+    for (const m of z.matchAll(/(?<![\w-])(font-size|font-weight|line-height|border-radius|padding[\w-]*|margin[\w-]*|gap|row-gap|column-gap|height|min-height)\s*:\s*([^;{}]+)/g)) {
       const [, name, wert] = m;
       if (name === 'font-size') {
         const px = wert.match(/^\s*(\d*\.?\d+)px/);
@@ -59,6 +62,11 @@ for (const datei of dateien) {
         // Knöpfe, Felder, Segmente, Chips: immer p-radius-bedien (8 px); 0 nur für bündige Teile, Pillen und Flächenradius (16 px) nie
         const sel = (z.split('{')[0] || '');
         if (KNOPF.test(sel) && !/(card|tab-wrapper|chip i\b|slider|range-t|range-thumb|step-btn)/i.test(sel) && /(--p-radius-flaeche|999|9999|--r-kasten|--r-panel)/.test(wert)) melde('Knopf mit Flächen- oder Pillenradius', datei, i + 1, z);
+      } else if (name === 'height' || name === 'min-height') {
+        // Bedienelemente nur in drei Höhen: 24 · 32 · 40 (Nutzer 02.12.2026); Zeilen ab 44 px sind keine Bedienhöhe
+        const sel = z.includes('{') ? z.split('{')[0] : aktSel;
+        const px = wert.match(/^\s*(\d+)px\s*;?\s*$/);
+        if (px && datei.includes('apps/web/') && KNOPF.test(sel) && +px[1] >= 20 && +px[1] < 44 && ![24, 32, 40].includes(+px[1])) melde('Bedienhöhe neben 24 · 32 · 40', datei, i + 1, z);
       } else if (!/calc|clamp|min\(|max\(/.test(wert)) {
         for (const a of wert.matchAll(/(\d*\.?\d+)px/g)) if (+a[1] >= 1 && +a[1] <= 128 && !ABSTAND.has(+a[1])) { melde('Abstand neben dem Raster', datei, i + 1, z); break; }
       }
@@ -70,7 +78,7 @@ const arten = Object.keys(funde);
 if (!arten.length) console.log(`Design-System: ${dateien.length} Dateien, alle Werte auf den Stufen`);
 for (const art of arten) {
   console.log(`\n${art}: ${funde[art].length}`);
-  for (const f of funde[art].slice(0, 12)) console.log('  ' + f);
+  for (const f of funde[art].slice(0, process.env.ALLE ? 999 : 12)) console.log('  ' + f);
   if (funde[art].length > 12) console.log(`  … und ${funde[art].length - 12} weitere`);
 }
 if (streng && arten.length) process.exit(1);

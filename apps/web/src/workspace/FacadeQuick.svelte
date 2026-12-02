@@ -12,6 +12,11 @@
   import { FACADE_ORDERS, ORDER_FIELDS, apartWall, orderMisses, orderOf, roofFormFor, type FacadeOrderPreset } from '../lib/scene/facadeOrders';
   import { ruleActionAt } from '../lib/scene/facadeRules';
   import { cornerMatFor } from '../lib/scene/facadeDesign';
+  import Button from '../components/ui/Button.svelte';
+  import Checkbox from '../components/ui/Checkbox.svelte';
+  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
+  import Select from '../components/ui/Select.svelte';
+  import { tooltip } from '../lib/actions/tooltip';
 
   let {
     design,
@@ -333,13 +338,13 @@
     <h3>{t('Facade order')}</h3>
     <p class="hint">{t('The order sets window format, division, the pattern of loggias and balconies, plinth and bands; the style below sets the material.')}</p>
     <div class="cards">
-      <button type="button" class="card" class:on={!design.order} disabled={readOnly} onclick={() => pickOrder(null)} title={t('As in the style')}>
+      <button type="button" class="card" class:on={!design.order} disabled={readOnly} onclick={() => pickOrder(null)} use:tooltip={t('As in the style')}>
         <svg viewBox="0 0 64 44" aria-hidden="true"><rect width="64" height="44" fill={matOf(design.wall).color} opacity="0.55" /></svg>
         <span>{t('As in the style')}</span>
       </button>
       {#each FACADE_ORDERS as o (o.id)}
         {@const th = orderThumb(o, design.wall)}
-        <button type="button" class="card" class:on={design.order === o.id} disabled={readOnly} onclick={() => pickOrder(o.id)} title={t(o.note)}>
+        <button type="button" class="card" class:on={design.order === o.id} disabled={readOnly} onclick={() => pickOrder(o.id)} use:tooltip={t(o.note)}>
           <svg viewBox="0 0 64 44" aria-hidden="true">
             <rect width="64" height="44" fill={PAL.fog10} />
             <rect x={th.x0} y={th.top} width={th.w} height={43 - th.top} fill={matOf(design.wall).color} />
@@ -362,10 +367,7 @@
       {#if hasStreets}
         <div class="line">
           <span class="k">{t('Courtyard side')}</span>
-          <select class="in" value={raw.orderCourt ?? ''} disabled={readOnly} onchange={(e) => { const v = e.currentTarget.value; const { orderCourt: _c, ...rest } = raw; write(v ? { ...rest, style: design.style, orderCourt: v } : { ...rest, style: design.style }); }}>
-            <option value="">{t('Like the street side')}</option>
-            {#each FACADE_ORDERS as o (o.id)}<option value={o.id}>{t(o.label)}</option>{/each}
-          </select>
+          <div class="sel"><Select stretch size="small" ariaLabel={t('Courtyard side')} value={raw.orderCourt ?? ''} disabled={readOnly} options={[{ value: '', label: t('Like the street side') }, ...FACADE_ORDERS.map((o) => ({ value: o.id, label: t(o.label) }))]} onchange={(v) => { const { orderCourt: _c, ...rest } = raw; write(v ? { ...rest, style: design.style, orderCourt: v } : { ...rest, style: design.style }); }} /></div>
         </div>
       {/if}
       {#if gridAdvice}
@@ -382,7 +384,7 @@
     <div class="cards">
       {#each shown as st (st.id)}
         {@const img = thumbOf?.(st.id) ?? ''}
-        <button type="button" class="card" class:on={design.style === st.id} disabled={readOnly} onclick={() => pickStyle(st.id)} title={t(st.label)}>
+        <button type="button" class="card" class:on={design.style === st.id} disabled={readOnly} onclick={() => pickStyle(st.id)} use:tooltip={t(st.label)}>
           {#if img}<span class="vimg">{@html img}</span>{:else}
           <svg viewBox="0 0 64 44" aria-hidden="true">
             <rect width="64" height="44" fill={matOf(st.wall).color} />
@@ -409,7 +411,7 @@
     <h3>{t('Wall')}</h3>
     <div class="swatches">
       {#each WALL_MATS as m (m)}
-        <button type="button" class="sw" class:on={design.wall === m} style:background={matOf(m).color} disabled={readOnly || (highRise && TIMBER_WALLS.has(m) && design.wall !== m)} title={highRise && TIMBER_WALLS.has(m) ? `${t(matOf(m).label)} – ${t('not permitted on a high-rise')}` : t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.wall === m} onclick={() => patch({ wall: m })}></button>
+        <button type="button" class="sw" class:on={design.wall === m} style:background={matOf(m).color} disabled={readOnly || (highRise && TIMBER_WALLS.has(m) && design.wall !== m)} use:tooltip={highRise && TIMBER_WALLS.has(m) ? `${t(matOf(m).label)} – ${t('not permitted on a high-rise')}` : t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.wall === m} onclick={() => patch({ wall: m })}></button>
       {/each}
     </div>
     <p class="name">{t(matOf(design.wall).label)}</p>
@@ -426,9 +428,7 @@
         <label>
           <span>{t(label)}</span>
           <span class="swsel"><i style:background={matOf(cur).color}></i>
-            <select class="in" value={cur} disabled={readOnly} onchange={(e) => setApart(sc, e.currentTarget.value)}>
-              {#each WALL_MATS as m (m)}<option value={m} disabled={highRise && TIMBER_WALLS.has(m) && cur !== m}>{t(matOf(m).label)}</option>{/each}
-            </select></span>
+            <div class="sel"><Select stretch size="small" ariaLabel={t(label)} value={cur} disabled={readOnly} options={WALL_MATS.map((m) => ({ value: m, label: t(matOf(m).label), disabled: !!highRise && TIMBER_WALLS.has(m) && cur !== m }))} onchange={(v) => setApart(sc, v)} /></div></span>
         </label>
       {/each}
     </div>
@@ -441,29 +441,24 @@
       <div class="swatches small">
         {#each FRAME_MATS as m (m)}
           {@const on = (design.frame ?? styleFrame) === m}
-          <button type="button" class="sw" class:on style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={on} onclick={() => setFrame(m === styleFrame ? '' : m)}></button>
+          <button type="button" class="sw" class:on style:background={matOf(m).color} disabled={readOnly} use:tooltip={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={on} onclick={() => setFrame(m === styleFrame ? '' : m)}></button>
         {/each}
       </div>
     </div>
     <div class="line">
       <span class="k">{t('Shape')}</span>
-      <div class="seg">
-        <button type="button" class:on={!design.arched} disabled={readOnly} onclick={() => { const { arched: _a, ...rest } = raw; write({ ...rest, style: design.style }); }}>{t('Straight')}</button>
-        <button type="button" class:on={design.arched} disabled={readOnly} onclick={() => patch({ arched: true })}>{t('Arched')}</button>
+      <div class="dis">
+        <SegmentedControl stretch disabled={readOnly} label={t('Shape')} value={design.arched ? 'arched' : 'straight'} options={[{ value: 'straight', label: t('Straight') }, { value: 'arched', label: t('Arched') }]} onchange={(v) => { if (v === 'straight') { const { arched: _a, ...rest } = raw; write({ ...rest, style: design.style }); } else patch({ arched: true }); }} />
       </div>
     </div>
     <div class="line">
       <span class="k">{t('Format')}</span>
-      <select class="in" value={design.format} disabled={readOnly} onchange={(e) => setWin('format', e.currentTarget.value as WindowFormat)}>
-        {#each WINDOW_FORMATS as f (f)}<option value={f}>{t(WINDOW_FORMAT_LABEL[f])}</option>{/each}
-      </select>
+      <div class="sel"><Select stretch size="small" ariaLabel={t('Format')} value={design.format} disabled={readOnly} options={WINDOW_FORMATS.map((f) => ({ value: f, label: t(WINDOW_FORMAT_LABEL[f]) }))} onchange={(v) => setWin('format', v as WindowFormat)} /></div>
     </div>
     {#if FORMAT_HINT[design.format]}<p class="hint">{t(FORMAT_HINT[design.format])}</p>{/if}
     <div class="line">
       <span class="k">{t('Grid')}</span>
-      <select class="in" value={raw.grid ?? 'plan'} disabled={readOnly} onchange={(e) => { const v = e.currentTarget.value as FacadeGrid; const { grid: _g, ...rest } = raw; write(v === 'plan' ? { ...rest, style: design.style } : { ...rest, style: design.style, grid: v }); }}>
-        {#each FACADE_GRIDS as g (g)}<option value={g}>{t(FACADE_GRID_LABEL[g])}</option>{/each}
-      </select>
+      <div class="sel"><Select stretch size="small" ariaLabel={t('Grid')} value={raw.grid ?? 'plan'} disabled={readOnly} options={FACADE_GRIDS.map((g) => ({ value: g, label: t(FACADE_GRID_LABEL[g]) }))} onchange={(v) => { const { grid: _g, ...rest } = raw; write(v === 'plan' ? { ...rest, style: design.style } : { ...rest, style: design.style, grid: v as FacadeGrid }); }} /></div>
     </div>
     {#if (raw.grid ?? 'plan') !== 'plan'}<p class="hint">{t('Windows sit on the centres of equal bays and come in two widths; a room that needs more light gets a second window. Takes effect when the floor plans are calculated.')}</p>{/if}
     {#if plansStale}
@@ -480,25 +475,18 @@
     </div>
     <div class="line">
       <span class="k">{t('Ribbon windows')}</span>
-      <div class="seg">
-        <button type="button" class:on={!design.ribbon} disabled={readOnly} onclick={() => setRibbon(false)}>{t('Single')}</button>
-        <button type="button" class:on={design.ribbon} disabled={readOnly} onclick={() => setRibbon(true)}>{t('As bands')}</button>
+      <div class="dis">
+        <SegmentedControl stretch disabled={readOnly} label={t('Ribbon windows')} value={design.ribbon ? 'bands' : 'single'} options={[{ value: 'single', label: t('Single') }, { value: 'bands', label: t('As bands') }]} onchange={(v) => setRibbon(v === 'bands')} />
       </div>
     </div>
     {#if design.ribbon}<p class="hint">{t('Neighbouring windows of the same height join into bands of up to 9 m, with mullions at even spacing.')}</p>{/if}
     <div class="line">
       <span class="k">{t('Division')}</span>
-      <select class="in" value={design.division} disabled={readOnly} onchange={(e) => setWin('division', e.currentTarget.value as Division)}>
-        {#each DIVISIONS as d (d)}<option value={d}>{t(DIVISION_LABEL[d])}</option>{/each}
-      </select>
+      <div class="sel"><Select stretch size="small" ariaLabel={t('Division')} value={design.division} disabled={readOnly} options={DIVISIONS.map((d) => ({ value: d, label: t(DIVISION_LABEL[d]) }))} onchange={(v) => setWin('division', v as Division)} /></div>
     </div>
     <div class="line">
       <span class="k">{t('Sun protection')}</span>
-      <select class="in" value={shade} disabled={readOnly} onchange={(e) => setShade(e.currentTarget.value as Shade)}>
-        <option value="style">{t(SHADE_SHORT.style)}</option>
-        <option value="none">{t(SHADE_SHORT.none)}</option>
-        {#each SHADE_KINDS as k (k)}<option value={k}>{t(SHADE_SHORT[k])}</option>{/each}
-      </select>
+      <div class="sel"><Select stretch size="small" ariaLabel={t('Sun protection')} value={shade} disabled={readOnly} options={[{ value: 'style', label: t(SHADE_SHORT.style) }, { value: 'none', label: t(SHADE_SHORT.none) }, ...SHADE_KINDS.map((k) => ({ value: k, label: t(SHADE_SHORT[k]) }))]} onchange={(v) => setShade(v as Shade)} /></div>
     </div>
     {#if shade !== 'none' && !design.ownShade || (design.ownShade && shade !== 'none' && shade !== 'style')}<p class="hint">{t('Sun protection sits on the east, south and west sides.')}</p>{/if}
     {#if hasNoise && design.noise}<p class="hint">{t('Very loud facades get sound-control glazing.')}</p>{/if}
@@ -509,10 +497,8 @@
     <h3>{t('Balconies and roof')}</h3>
     <div class="line">
       <span class="k">{t('Railing')}</span>
-      <div class="seg">
-        {#each RAILINGS as r (r)}
-          <button type="button" class:on={design.railing === r} disabled={readOnly} onclick={() => patch({ railing: r })}>{t(RAIL_LABEL[r])}</button>
-        {/each}
+      <div class="dis">
+        <Select stretch size="small" ariaLabel={t('Railing')} value={design.railing} disabled={readOnly} options={RAILINGS.map((r) => ({ value: r, label: t(RAIL_LABEL[r]) }))} onchange={(v) => patch({ railing: v })} />
       </div>
     </div>
     <div class="line">
@@ -520,11 +506,11 @@
       <div class="swatches small">
         {#if pitched}
           {#each PITCHED_ROOF_MATS as m (m)}
-            <button type="button" class="sw" class:on={design.pitchedRoof === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.pitchedRoof === m} onclick={() => patch({ pitchedRoof: m })}></button>
+            <button type="button" class="sw" class:on={design.pitchedRoof === m} style:background={matOf(m).color} disabled={readOnly} use:tooltip={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.pitchedRoof === m} onclick={() => patch({ pitchedRoof: m })}></button>
           {/each}
         {:else}
           {#each ROOF_MATS as m (m)}
-            <button type="button" class="sw" class:on={design.roof === m} style:background={matOf(m).color} disabled={readOnly} title={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.roof === m} onclick={() => patch({ roof: m })}></button>
+            <button type="button" class="sw" class:on={design.roof === m} style:background={matOf(m).color} disabled={readOnly} use:tooltip={t(matOf(m).label)} aria-label={t(matOf(m).label)} aria-pressed={design.roof === m} onclick={() => patch({ roof: m })}></button>
           {/each}
         {/if}
       </div>
@@ -560,7 +546,7 @@
       {/if}
       {#if insight.dim > 0}
         <p class="warn">{t('{n} of {total} habitable rooms get too little daylight.', { n: insight.dim, total: insight.rooms })}</p>
-        <label class="tick"><input type="checkbox" checked={marks} onchange={(e) => onMarks?.(e.currentTarget.checked)} /> {t('Mark their windows in 3D')}</label>
+        <Checkbox checked={marks} label={t('Mark their windows in 3D')} onchange={(v) => onMarks?.(v)} />
       {/if}
       {#if insight.swShare > 0.35}
         <p class="warn">{t('High window share to the south and west ({p} %): check summer heat protection (DIN 4108-2).', { p: Math.round(insight.swShare * 100) })}{#if shade === 'none'}{' '}{t('No sun protection chosen.')}{/if}</p>
@@ -581,8 +567,8 @@
     <p class="reset"><span>{t('Changed from the style')}</span><button type="button" class="more" onclick={resetStyle}>{t('Back to the style')}</button></p>
   {/if}
   <section class="go">
-    <button type="button" class="ghost" onclick={() => onStreetView?.()}>{t('Street view')}</button>
-    <button type="button" class="primary" disabled={readOnly} onclick={() => onRender?.()}>{t('Render like this')}</button>
+    <Button variant="secondary" size="small" stretch onclick={() => onStreetView?.()}>{t('Street view')}</Button>
+    <Button variant="primary" size="small" stretch disabled={readOnly} onclick={() => onRender?.()}>{t('Render like this')}</Button>
   </section>
 </div>
 
@@ -596,40 +582,35 @@
   .reset span { flex: 1; }
   .sub { margin: 2px 0 0; font-size: var(--p-schrift-12); }
   .notes .warn { margin: 0; font-size: var(--p-schrift-12); color: var(--ui-danger, var(--graphite-100)); }
-  .tick { display: flex; align-items: center; gap: 6px; font-size: var(--p-schrift-12); }
   .go { flex-direction: row; gap: 6px; }
-  .go button { flex: 1; padding: 6px 8px; border-radius: var(--r-knopf); font: inherit; font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); cursor: pointer; }
-  .go .ghost { border: 1px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; }
-  .go .primary { border: 0; background: var(--blue-300, var(--fog-100)); color: var(--green-900, var(--graphite-100)); }
-  .go .primary:disabled { opacity: 0.6; cursor: default; }
   .fq { display: flex; flex-direction: column; gap: 12px; }
   section { display: flex; flex-direction: column; gap: 6px; }
   h3 { margin: 0; font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); letter-spacing: 0.02em; color: var(--grey-500, var(--graphite-75)); }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
-  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-11); line-height: var(--p-zeile-eng); text-align: left; cursor: pointer; }
+  /* Kachel: gewählt = weiß mit 2-px-Petrol-Kante (--wahl-kante) */
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); line-height: var(--p-zeile-eng); text-align: left; cursor: pointer; }
   .card svg { display: block; width: 100%; border-radius: var(--r-kasten); }
   .card span { padding: 0 2px; }
-  .card.on { border-color: var(--zustand); background: var(--zustand-flaeche); }
-  .card:disabled, .sw:disabled, .seg button:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
+  .card.on { border-color: transparent; box-shadow: var(--wahl-kante); }
+  .card:active, .chips button:active, .sw:active { transform: scale(0.97); }
+  .card:focus-visible, .sw:focus-visible, .chips button:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  .card:disabled, .sw:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
+  /* Gruppe mit Bedienelementen, die bei Nur-Lesen gesperrt sind (inert) */
   .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, var(--graphite-100)); font: inherit; font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); cursor: pointer; }
   .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
   .swatches.small { display: flex; gap: 6px; }
   .sw { aspect-ratio: 1.6; min-width: 0; border: 1px solid color-mix(in srgb, var(--graphite-100) 22%, transparent); border-radius: var(--r-knopf-s); cursor: pointer; padding: 0; }
-  .swatches.small .sw { width: 30px; height: 22px; aspect-ratio: auto; }
-  .sw.on { outline: 1px solid var(--zustand); outline-offset: 2px; }
+  .swatches.small .sw { width: 32px; height: 24px; aspect-ratio: auto; }
+  .sw.on { outline: 2px solid var(--zustand); outline-offset: 2px; }
   .name, .hint { margin: 0; font-size: var(--p-schrift-11); color: var(--grey-500, var(--graphite-75)); }
   .apart { display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
   .apart label, .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--p-schrift-12); }
   .k, .apart label > span:first-child { color: var(--grey-600, var(--graphite-100)); }
   .swsel { display: flex; align-items: center; gap: 6px; min-width: 0; }
   .swsel i { flex: none; width: 16px; height: 16px; border-radius: var(--r-balken); border: 1px solid color-mix(in srgb, var(--graphite-100) 25%, transparent); }
-  .in { height: 28px; min-width: 0; width: 100%; padding: 0 6px; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); }
-  .in:focus-visible, .sw:focus-visible, .card:focus-visible, .seg button:focus-visible, .chips button:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
-  .seg { display: flex; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); overflow: hidden; }
-  .seg button { flex: 1; padding: 4px 6px; border: 0; border-left: 1px solid var(--grey-300, var(--fog-75)); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); cursor: pointer; white-space: nowrap; }
-  .seg button:first-child { border-left: 0; }
-  .seg button.on { background: var(--blue-100, var(--frost-50)); font-weight: var(--p-gewicht-betont); }
+  .sel { min-width: 0; }
   .chips { display: flex; flex-wrap: wrap; gap: 6px; }
-  .chips button { padding: 4px 10px; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--r-knopf); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); cursor: pointer; }
-  .chips button.on { background: var(--blue-100, var(--frost-50)); border-color: var(--blue-300, var(--fog-100)); font-weight: var(--p-gewicht-betont); }
+  /* Chip 24: gewählt = Kachel-Form */
+  .chips button { height: var(--h-mini); padding: 0 10px; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--p-radius-bedien); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); cursor: pointer; }
+  .chips button.on { background: var(--white); border-color: transparent; box-shadow: var(--wahl-kante); font-weight: var(--p-gewicht-betont); }
 </style>

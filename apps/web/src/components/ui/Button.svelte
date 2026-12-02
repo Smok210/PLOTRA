@@ -74,7 +74,7 @@
     justify-content: center;
     gap: 8px;
     padding: 0 16px;
-    min-height: 40px;
+    min-height: var(--h-gross);
     border-radius: var(--r-pill);
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
@@ -103,15 +103,17 @@
     border-color: var(--btn-border-hover);
   }
 }
-  .btn:active:not(:disabled),
-  .btn.selected {
+  .btn:active:not(:disabled) {
     background: var(--btn-bg-active);
   }
   .btn:active:not(:disabled) {
     transform: scale(0.97);
   }
+  /* gewählt wie eine Kachel: weiß mit 2-px-Petrol-Kante */
   .btn.selected {
-    border-color: var(--zustand);
+    background: var(--btn-bg);
+    border-color: transparent;
+    box-shadow: var(--wahl-kante);
   }
   .btn:focus-visible {
     outline: 2px solid var(--fokus);
@@ -143,13 +145,13 @@
   .small {
     font-size: var(--p-schrift-12);
     padding: 0 12px;
-    min-height: 32px;
+    min-height: var(--h-bedien);
     border-radius: var(--r-pill);
   }
   .large {
     font-size: var(--p-schrift-15);
     padding: 0 20px;
-    min-height: 44px;
+    min-height: var(--h-gross);
   }
   .stretch {
     width: 100%;

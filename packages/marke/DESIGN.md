@@ -96,6 +96,19 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 | Schließen schneller als Öffnen | Menüfläche 400 → 300 ms, Aufklappfeld 350 → 140 ms |
 | Tastatur ohne Bewegung | was über Tastenkürzel umschaltet, springt; Bewegung nur bei Zeiger und Erstkontakt |
 
+### Höhen, Gewählt und Bausteine auf Bits UI (seit 02.12.2026)
+| Regel | Wie |
+|---|---|
+| Drei Höhen | Bedienelemente nur 40 (`--p-knopf-hoehe`, Hauptknopf je Panel, Felder auf Seiten), 32 (`--p-knopf-hoehe-klein`, Standard in Panels: Knöpfe, Felder, Auswahl, Segment-Spur, Werkzeugknöpfe), 24 (`--p-knopf-hoehe-mini`: Zeilen-Symbole, Chips, Textknöpfe). App-Aliase `--h-gross`, `--h-bedien`, `--h-mini`. `pruefe-werte.mjs` meldet Zwischenhöhen |
+| Schrift auf Bedienelementen | 13 oder 12 px; 11 px nur für Gruppentitel und Einheiten |
+| Gewählt, drei Formen, eine Farbe | Bedienelement (Segment, Werkzeugknopf, Schritt): Petrol gefüllt. Kachel, Karte, Chip: weiß mit 2-px-Petrol-Kante (`--wahl-kante`). Listenzeile, Menüpunkt, Navigation: Petrol-Tönung ohne Kante (`--wahl-zeile`). Nie Graphit, Frost oder Hover-Grau als „gewählt“ |
+| Regler | Petrol-Füllung und -Griff, 3 px Spur, 14 px Griff; App: `ReglerSpur.svelte` (Bits UI Slider) |
+| Schwebende Flächen | Menü, Popover, Auswahlliste: eine Hülle (`.p-schwebe`, Flächenradius, Overlay-Schatten), öffnet in 160 ms aus dem Auslöser (`--bits-floating-transform-origin`), schließt in 120 ms; Zeilen `.p-punkt` 32 hoch |
+| Reiter | eine Form: 40 hoch, Graphit-Text, gewählt 2-px-Petrol-Linie unten (`Reiter.svelte`, Bits UI Tabs). Einfachwahl in einer Spur ist ein Segment, kein Reiter |
+| Tooltips | eigene Action (`lib/actions/tooltip.ts`): kippt bei Platzmangel, blendet in 125 ms ein, der nächste innerhalb von 400 ms erscheint sofort ohne Animation |
+
+Bits UI (headless, Svelte 5) liefert in der App Verhalten und ARIA, das Aussehen kommt aus den Tokens: Slider (`ReglerSpur`), DropdownMenu (`Menue`, `MenuePunkt`), Popover (`Schwebe`), Select (`Select`), Tabs (`Reiter`), Dialog (`Modal`). Die Website nutzt dafür base-ui. Kippschalter und Häkchen bleiben native Eingaben (`Toggle`, `Checkbox`), sie sind schon zugänglich.
+
 ## Offen
 - Die App lässt das Schritt-Panel beim Umschalten mit den Tasten 1–4 noch 8 px gleiten; nach der Regel „Tastatur ohne Bewegung“ sollte es springen.
 - Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.

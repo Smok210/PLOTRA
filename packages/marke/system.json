@@ -96,8 +96,9 @@
     }
   },
   "komponente": {
+    "$description": "Drei Höhen für alle Bedienelemente (Nutzer 02.12.2026: einheitlich und ruhig): 40 groß (Hauptknopf, Felder auf Seiten), 32 Standard (Knöpfe, Felder, Auswahl, Segment-Spur, Werkzeugknöpfe), 24 mini (Zeilen-Symbole wie Schließen und Mehr, Chips, Textknöpfe). Keine Zwischenhöhen.",
     "knopf": {
-      "hoehe": { "$value": "40" }, "hoehe-klein": { "$value": "32" }, "polster": { "$value": "16" }, "luecke": { "$value": "8" },
+      "hoehe": { "$value": "40" }, "hoehe-klein": { "$value": "32" }, "hoehe-mini": { "$value": "24" }, "polster": { "$value": "16" }, "luecke": { "$value": "8" },
       "schrift": { "$value": "13" }, "radius": { "$value": "{roh.radius.bedien}" },
       "grund": { "$value": "{bedeutung.farbe.flaeche}" }, "text": { "$value": "{bedeutung.farbe.text}" },
       "rand": { "$value": "{bedeutung.farbe.linie-stark}" }, "grund-hover": { "$value": "{bedeutung.farbe.vertieft}" },
@@ -105,13 +106,13 @@
       "haupt-text": { "$value": "{bedeutung.farbe.auf-aktion}" }
     },
     "feld": {
-      "hoehe": { "$value": "36" }, "polster": { "$value": "12" }, "schrift": { "$value": "13" },
+      "hoehe": { "$value": "32" }, "hoehe-gross": { "$value": "40" }, "hoehe-mini": { "$value": "24" }, "polster": { "$value": "10" }, "schrift": { "$value": "13" },
       "radius": { "$value": "{roh.radius.bedien}" }, "grund": { "$value": "{bedeutung.farbe.flaeche}" },
       "rand": { "$value": "{bedeutung.farbe.linie}" }, "rand-hover": { "$value": "{bedeutung.farbe.linie-stark}" },
       "rand-fokus": { "$value": "{bedeutung.farbe.zustand}" }
     },
     "segment": {
-      "innen": { "$value": "2" }, "polster-y": { "$value": "6" }, "polster-x": { "$value": "8" }, "schrift": { "$value": "12" },
+      "hoehe": { "$value": "32" }, "hoehe-gross": { "$value": "40" }, "innen": { "$value": "2" }, "polster-y": { "$value": "6" }, "polster-x": { "$value": "8" }, "schrift": { "$value": "12" },
       "radius": { "$value": "{roh.radius.bedien}" }, "spur": { "$value": "{bedeutung.farbe.vertieft}" },
       "text": { "$value": "{bedeutung.farbe.text-2}" }, "an": { "$value": "{bedeutung.farbe.zustand}" },
       "auf-an": { "$value": "{bedeutung.farbe.auf-zustand}" }

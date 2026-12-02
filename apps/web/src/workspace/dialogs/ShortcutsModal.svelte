@@ -74,7 +74,7 @@
     display: inline-block;
     min-width: 20px;
     padding: 1px 6px;
-    border-radius: var(--r-marke);
+    border-radius: calc(var(--p-radius-bedien) / 2);
     font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     text-align: center;
     color: var(--tinte);

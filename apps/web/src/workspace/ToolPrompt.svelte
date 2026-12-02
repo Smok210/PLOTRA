@@ -178,7 +178,7 @@
     display: flex;
     align-items: center;
     gap: 6px;
-    height: 30px;
+    height: var(--h-bedien);
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
@@ -202,7 +202,7 @@
   .prompt-key {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     padding: 1px 6px;
-    border-radius: var(--r-marke);
+    border-radius: calc(var(--p-radius-bedien) / 2);
     background: var(--salbei);
     color: var(--tinte);
     white-space: nowrap;

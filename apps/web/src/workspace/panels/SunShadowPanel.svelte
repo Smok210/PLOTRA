@@ -255,7 +255,7 @@
     background: var(--white);
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
-    box-shadow: 0 0 0 1px var(--zustand);
+    box-shadow: var(--wahl-kante);
   }
   .pill:focus-visible {
     outline: 2px solid var(--fokus);
@@ -323,7 +323,7 @@
     gap: 8px;
   }
   .pct {
-    font: var(--p-gewicht-normal) 10.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }

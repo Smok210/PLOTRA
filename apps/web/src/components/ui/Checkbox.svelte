@@ -51,7 +51,8 @@
     width: 16px;
     height: 16px;
     margin-top: 1px;
-    border-radius: var(--r-marke);
+    /* halber Bedienradius: 8 px auf 16 px wäre ein Kreis und sähe aus wie ein Optionsfeld */
+    border-radius: calc(var(--p-radius-bedien) / 2);
     border: 1px solid var(--linie-knopf);
     background: var(--white);
     display: inline-flex;
@@ -64,8 +65,10 @@
     opacity: 0;
   }
   @media (hover: hover) and (pointer: fine) {
-  .cb:hover .mark {
-    border-color: var(--tinte-2);
+  @media (hover: hover) and (pointer: fine) {
+    .cb:hover .mark {
+      border-color: var(--tinte-2);
+    }
   }
 }
   input:checked + .mark,

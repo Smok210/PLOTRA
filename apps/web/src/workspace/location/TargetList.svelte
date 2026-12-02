@@ -89,15 +89,16 @@
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .detour .row {
-    grid-template-columns: 22px minmax(0, 1fr) auto auto;
+    grid-template-columns: 24px minmax(0, 1fr) auto auto;
   }
   @media (hover: hover) and (pointer: fine) {
   .row:hover {
     background: var(--hover);
   }
 }
+  /* gewählte Zeile: Petrol-Tönung ohne Kante */
   .row.sel {
-    background: var(--v-50);
+    background: var(--wahl-zeile);
   }
   .row:focus-visible {
     outline: 2px solid var(--fokus);
@@ -105,8 +106,8 @@
   }
   .pic {
     flex: none;
-    width: 22px;
-    height: 22px;
+    width: var(--h-mini);
+    height: var(--h-mini);
     border-radius: var(--r-marke);
     display: grid;
     place-items: center;

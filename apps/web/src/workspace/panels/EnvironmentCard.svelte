@@ -366,9 +366,9 @@
     background: var(--salbei-2);
   }
 }
+  /* gewählte Zeile: Petrol-Tönung ohne Kante */
   .sec-row.on {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--wahl-zeile);
   }
   .sec-row:focus-visible {
     outline: 2px solid var(--fokus);

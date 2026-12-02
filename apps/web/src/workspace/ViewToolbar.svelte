@@ -15,7 +15,9 @@
   import { plan } from '../lib/workspace/planState.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
   import SegmentedControl from '../components/ui/SegmentedControl.svelte';
-  import { clickOutside, tooltip } from '../lib/actions/tooltip';
+  import { tooltip } from '../lib/actions/tooltip';
+  import { Popover } from 'bits-ui';
+  import Schwebe from '../components/ui/Schwebe.svelte';
   import PictoPicker from '../components/ui/PictoPicker.svelte';
   import Glyph from '../components/ui/Glyph.svelte';
   import Icon from '../components/ui/Icon.svelte';
@@ -164,16 +166,13 @@
     { id: 'view', icon: 'walk', label: t('View'), hint: t('Pedestrian view, section cut, two-point perspective, exploded axonometry'), on: menu === 'view' || ws.walkMode !== 'off', disabled: early },
     { id: 'facade', icon: 'facade', label: t('Facade'), hint: t('Style, materials, windows and roof of the buildings'), on: ws.facadeEditorOpen, disabled: early }
   ]);
-  function railClick(id: RailId) {
-    if (id === 'facade') {
-      menu = null;
-      if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; }
-      ws.viewMode = '3d';
-      if (!ws.showFacade) ws.setShowFacade(true);
-      ws.facadeEditorOpen = true;
-      return;
-    }
-    menu = menu === id ? null : id;
+  /** Fassade ist kein Menü, sondern ein Schalter zum Fassadeneditor */
+  function railFacade() {
+    menu = null;
+    if (ws.facadeEditorOpen) { ws.facadeEditorOpen = false; return; }
+    ws.viewMode = '3d';
+    if (!ws.showFacade) ws.setShowFacade(true);
+    ws.facadeEditorOpen = true;
   }
   /** Modellart wie Farben und Karte als Auswahlzeilen mit Farbprobe */
   const modelStyles = $derived<{ value: ModelStyle; label: string; description: string; swatch: string[] }[]>([
@@ -190,17 +189,10 @@
 
 <!-- Nutzer 27.11.2026: Werkzeuge als Toolboxen in einer festen Leiste am rechten Rand; jede öffnet sich erst per Klick und bleibt dort
      wiederzufinden. Unten rechts nur noch 2D/3D und Kompass. Karten, Analysekarten und eigene Pläne stehen im Schritt „Grundstück“. -->
-<div class="tool-rail hk-float" use:clickOutside={() => (menu = null)} role="toolbar" aria-orientation="vertical" aria-label={t('Tools')}>
-  {#each railTools as r (r.id)}
-    <IconButton shape="square" icon={r.icon} label={r.label} description={r.disabled ? t('Available from the Massing step') : r.hint} placement="left" selected={r.on} disabled={r.disabled} onclick={() => railClick(r.id)} />
-  {/each}
-  {#if onShortcuts}
-    <span class="rail-sep" aria-hidden="true"></span>
-    <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="left" onclick={onShortcuts} />
-  {/if}
-
-  {#if menu === 'display'}
-    <div class="map-popover colour-menu rail-pop" role="menu" aria-label={t('Display')}>
+<!-- Inhalt der vier Werkzeug-Schwebeflächen (Darstellung, Prüfen, Außenanlagen, Ansicht); geöffnet werden sie unten in der Leiste -->
+<div class="tool-rail hk-float" role="toolbar" aria-orientation="vertical" aria-label={t('Tools')}>
+  {#snippet displayPanel()}
+    <div class="pop-inhalt colour-menu" role="menu">
       <h6 class="menu-head">{t('Colours')}</h6>
       {#each options as o (o.mode)}
         <button class="option" class:selected={ws.colorBy === o.mode} role="menuitemradio" aria-checked={ws.colorBy === o.mode} onclick={() => choose(o.mode)}>
@@ -363,8 +355,9 @@
         </div>
       {/if}
     </div>
-  {:else if menu === 'checks'}
-    <div class="map-popover rail-pop" role="dialog" aria-label={t('Checks')}>
+  {/snippet}
+  {#snippet checksPanel()}
+    <div class="pop-inhalt">
       <h6>{t('Checks')}</h6>
       <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
       {#if ws.showContext && ws.contextBuildings.attribution.length}<span class="note">{ws.contextBuildings.attribution.join(' · ')}</span>{/if}
@@ -412,8 +405,9 @@
         />
       </div>
     </div>
-  {:else if menu === 'outdoor'}
-    <div class="map-popover rail-pop outdoor-pop" role="dialog" aria-label={t('Outdoor spaces')}>
+  {/snippet}
+  {#snippet outdoorPanel()}
+    <div class="pop-inhalt">
       {#if plots.length}
         {#each plots as z (z.id)}<OutdoorPanel zone={z} />{/each}
       {:else}
@@ -421,8 +415,9 @@
         <span class="note">{t('Draw a site boundary or a generative zone first.')}</span>
       {/if}
     </div>
-  {:else if menu === 'view'}
-    <div class="map-popover rail-pop" role="dialog" aria-label={t('View')}>
+  {/snippet}
+  {#snippet viewPanel()}
+    <div class="pop-inhalt">
       <h6>{t('View')}</h6>
       <div class="lrow"><Icon name="walk" size={18} /><Toggle checked={ws.walkMode !== 'off'} label={t('Pedestrian view')} onchange={(v) => { menu = null; ws.walkMode = v ? 'placing' : 'off'; }} /></div>
       {#if ws.viewMode === '3d'}
@@ -442,6 +437,27 @@
         </div>
       {/if}
     </div>
+  {/snippet}
+
+  {#each railTools as r (r.id)}
+    {#if r.id === 'facade'}
+      <IconButton shape="square" icon={r.icon} label={r.label} description={r.disabled ? t('Available from the Massing step') : r.hint} placement="left" selected={r.on} disabled={r.disabled} onclick={railFacade} />
+    {:else}
+      <Popover.Root open={menu === r.id} onOpenChange={(o) => (menu = o ? (r.id as Menu) : null)}>
+        <Popover.Trigger>
+          {#snippet child({ props })}
+            <IconButton {...props} shape="square" icon={r.icon} label={r.label} description={r.disabled ? t('Available from the Massing step') : r.hint} placement="left" selected={r.on} disabled={r.disabled} />
+          {/snippet}
+        </Popover.Trigger>
+        <Schwebe side="left" align="start" roh={r.id === 'display'} breite={r.id === 'outdoor' ? '22rem' : '20rem'} ariaLabel={r.label}>
+          {#if r.id === 'display'}{@render displayPanel()}{:else if r.id === 'checks'}{@render checksPanel()}{:else if r.id === 'outdoor'}{@render outdoorPanel()}{:else}{@render viewPanel()}{/if}
+        </Schwebe>
+      </Popover.Root>
+    {/if}
+  {/each}
+  {#if onShortcuts}
+    <span class="rail-sep" aria-hidden="true"></span>
+    <IconButton shape="square" icon="keyboard" label={t('Keyboard shortcuts')} description="?" placement="left" onclick={onShortcuts} />
   {/if}
 </div>
 
@@ -489,7 +505,8 @@
   .facade-edit {
     align-self: flex-start;
     margin: 2px 0 4px 24px;
-    padding: 4px 10px;
+    height: var(--h-bedien);
+    padding: 0 10px;
     border: 1px solid var(--blue-300, var(--fog-100));
     border-radius: var(--r-knopf);
     background: var(--blue-100, var(--frost-50));
@@ -662,15 +679,11 @@
     margin: 4px 0;
     background: var(--linie);
   }
-  .map-popover.rail-pop {
-    right: calc(100% + 8px);
-    top: 0;
-    bottom: auto;
-    max-height: calc(100vh - 10rem);
-    width: 20rem;
-  }
-  .outdoor-pop {
-    width: 22rem;
+  /* Inhalt einer Schwebefläche: Fläche, Schatten und Polster kommen von Schwebe.svelte */
+  .pop-inhalt {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
   }
   .view-toolbar {
     position: absolute;
@@ -692,10 +705,10 @@
   }
   /* „3D“/„2D“ ist ein Kürzel: Geist Mono Variable */
   .text-btn {
-    width: 32px;
-    height: 32px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
     border-radius: var(--r-knopf);
-    font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
@@ -727,7 +740,7 @@
     border-radius: var(--r-marke);
     background: var(--segment);
     color: var(--tinte-2);
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     text-align: center;
   }
   .facade-switch.on .state {
@@ -778,34 +791,6 @@
     border-right: 4px solid transparent;
     border-bottom: 7px solid var(--v-500);
   }
-  .map-popover {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    max-height: calc(100vh - 9rem);
-    overflow-y: auto;
-    background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
-    padding: 16px;
-    min-width: 13rem;
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-    scrollbar-width: thin;
-    scrollbar-color: var(--linie-knopf) transparent;
-  }
-  @media (prefers-reduced-motion: no-preference) {
-    .map-popover {
-      animation: auf var(--p-dauer-wechsel) var(--p-kurve-aus);
-    }
-  }
-  @keyframes auf {
-    from {
-      opacity: 0;
-      transform: translateY(6px) scale(0.985);
-    }
-  }
   h6 {
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
@@ -814,8 +799,6 @@
   }
   .colour-menu {
     gap: 2px;
-    width: 19rem;
-    padding: 0.5rem;
   }
   .menu-head {
     margin: 0.5rem 0.75rem;
@@ -837,11 +820,12 @@
     background-color: var(--hover);
   }
 }
+  /* gewählt in einer Auswahlliste: Petrol-Tönung, Text bleibt Graphit */
   .option.selected {
-    background-color: var(--v-50);
+    background-color: var(--wahl-zeile);
   }
   .option.selected :global(svg) {
-    color: var(--v-500);
+    color: var(--zustand);
   }
   .swatch {
     display: flex;

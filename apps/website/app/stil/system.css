@@ -120,6 +120,7 @@
   /* komponente.knopf */
   --p-knopf-hoehe: 40;
   --p-knopf-hoehe-klein: 32;
+  --p-knopf-hoehe-mini: 24;
   --p-knopf-polster: 16;
   --p-knopf-luecke: 8;
   --p-knopf-schrift: 13;
@@ -133,8 +134,10 @@
   --p-knopf-haupt-text: var(--p-farbe-auf-aktion);
 
   /* komponente.feld */
-  --p-feld-hoehe: 36;
-  --p-feld-polster: 12;
+  --p-feld-hoehe: 32;
+  --p-feld-hoehe-gross: 40;
+  --p-feld-hoehe-mini: 24;
+  --p-feld-polster: 10;
   --p-feld-schrift: 13;
   --p-feld-radius: var(--p-radius-bedien);
   --p-feld-grund: var(--p-farbe-flaeche);
@@ -143,6 +146,8 @@
   --p-feld-rand-fokus: var(--p-farbe-zustand);
 
   /* komponente.segment */
+  --p-segment-hoehe: 32;
+  --p-segment-hoehe-gross: 40;
   --p-segment-innen: 2;
   --p-segment-polster-y: 6;
   --p-segment-polster-x: 8;

@@ -185,12 +185,11 @@
     color: var(--tinte);
   }
 }
-  /* aktiver Ort: Petrol-10-Grund mit Petrol-Marke links, Text und Symbol Graphit */
+  /* aktiver Ort: Petrol-Tönung, Text Graphit, kein Balken */
   .navItem.active {
-    background: var(--v-50);
+    background: var(--wahl-zeile);
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
-    box-shadow: inset 2px 0 0 var(--zustand);
   }
   .navItem.active :global(.nav-icon) {
     color: var(--v-500);

@@ -637,7 +637,7 @@
     grid-template-columns: minmax(0, 1fr) auto 24px;
     gap: 8px;
     align-items: center;
-    min-height: 30px;
+    min-height: var(--h-bedien);
     font-size: var(--fs-ui);
     color: var(--tinte);
   }
@@ -772,10 +772,10 @@
     outline: 2px solid var(--fokus);
     outline-offset: -2px;
   }
-  /* Violett nur für die Wahl; „Problem“ als einzige rote Wahl */
+  /* gewähltes Segment: Petrol gefüllt; „Problem“ als einzige rote Wahl */
   .seg.on {
-    background: var(--v-50);
-    color: var(--v-500);
+    background: var(--zustand);
+    color: var(--auf-zustand);
     font-weight: var(--p-gewicht-betont);
   }
   .seg.problem.on {

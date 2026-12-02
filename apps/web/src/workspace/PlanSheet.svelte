@@ -9,6 +9,9 @@
   import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
+  import Select from '../components/ui/Select.svelte';
+  import Checkbox from '../components/ui/Checkbox.svelte';
+  import { tooltip } from '../lib/actions/tooltip';
   import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
@@ -2430,10 +2433,8 @@
             {@const dt = DRAW_TOOLS.find((x) => x.tool === draw.tool)}
             <span class="wall-label">{dt ? t(dt.label) : ''}</span>
             {#if draw.wallTool}
-              <select class="room-type" title={t('Wall thickness')} aria-label={t('Wall thickness')} value={String(draw.thickness)} onchange={(e) => { draw.thickness = Number(e.currentTarget.value); }}>
-                {#each DRAW_THICKNESSES as th (th)}<option value={String(th)}>{formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm</option>{/each}
-              </select>
-              <label class="check" title={t('Insert a door into the longest new wall')}><input type="checkbox" checked={draw.door} onchange={(e) => { draw.door = e.currentTarget.checked; }} />{t('With door')}</label>
+              <div class="sel" use:tooltip={t('Wall thickness')}><Select stretch size="small" ariaLabel={t('Wall thickness')} value={String(draw.thickness)} options={DRAW_THICKNESSES.map((th) => ({ value: String(th), label: `${formatNumber(th * 100, th * 100 === Math.round(th * 100) ? 0 : 1)} cm` }))} onchange={(v) => { draw.thickness = Number(v); }} /></div>
+              <span use:tooltip={t('Insert a door into the longest new wall')}><Checkbox checked={draw.door} label={t('With door')} onchange={(v) => { draw.door = v; }} /></span>
             {/if}
             {#if draw.wallTool && draw.env && !graphOk(draw.env.blockIndex, draw.env.part)}
               <span class="hint lock" role="status" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
@@ -2449,7 +2450,7 @@
           {:else if tool}
             <span class="wall-label">{t('Add wall')}</span>
             <IconButton size="small" icon="rotate" label={t('Turn wall direction')} description="R" placement="bottom" onclick={turnTool} />
-            <label class="check" title={t('Insert a door into the new wall')}><input type="checkbox" checked={tool.door} onchange={(e) => setToolDoor(e.currentTarget.checked)} />{t('With door')}</label>
+            <span use:tooltip={t('Insert a door into the new wall')}><Checkbox checked={tool.door} label={t('With door')} onchange={(v) => setToolDoor(v)} /></span>
             <span class="hint" title={t('Click in the room to place the wall or type the distance. R turns it, Esc cancels.')}>{t('Click in the room to place the wall or type the distance. R turns it, Esc cancels.')}</span>
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelTool} />
           {:else if rotMode.active}
@@ -2471,10 +2472,7 @@
             {#if familyOf(sel.f.type) && (sel.f.group === undefined || sel.f.group === sel.f.id)}<IconButton size="small" icon="copy" label={t('Duplicate')} description={`${MOD_KEY} + D`} placement="bottom" onclick={duplicateSel} />{/if}
             <IconButton size="small" icon="trash" label={t('Remove furniture')} description={t('Del key')} placement="bottom" onclick={removeSel} />
             {#if opts.length > 1}
-              <select class="room-type" title={t('Replace with …')} aria-label={t('Replace with …')} value={cur?.key ?? ''} onchange={(e) => swapFurniture(e.currentTarget.value)}>
-                {#if !cur}<option value="" disabled>{t('Replace with …')}</option>{/if}
-                {#each opts as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
-              </select>
+              <div class="sel" use:tooltip={t('Replace with …')}><Select stretch size="small" ariaLabel={t('Replace with …')} value={cur?.key ?? ''} placeholder={t('Replace with …')} options={opts.map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => swapFurniture(v)} /></div>
             {/if}
             {#if endGrab?.limited === 'max'}<span class="hint" role="status">{t('The run stops at the next wall, door, low window or piece of furniture.')}</span>
             {:else if endGrab?.limited === 'min'}<span class="hint" role="status">{t('The minimum length is {n} m.', { n: formatNumber(RESIZABLE[endGrab.f.type]?.min ?? 0, 2) })}</span>
@@ -2484,10 +2482,7 @@
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
             <IconButton size="small" icon="refresh" label={t('Flip swing side')} placement="bottom" onclick={flipSwing} />
             {#if sel.d.kind === 'innen' || sel.d.kind === 'wohnungseingang'}
-              <select class="room-type" title={t('Door width (structural opening, DIN 18100)')} aria-label={t('Door width (structural opening, DIN 18100)')} value={String(sel.d.width)} onchange={(e) => setDoorWidth(e.currentTarget.value)}>
-                {#if !DOOR_WIDTHS.some((w) => Math.abs(w - sel.d.width) < 1e-6)}<option value={String(sel.d.width)}>{formatNumber(sel.d.width * 100, 1)} cm</option>{/if}
-                {#each sel.widths as o (o.w)}<option value={String(o.w)} disabled={!o.ok}>{formatNumber(o.w * 100, Number.isInteger(Math.round(o.w * 1000) / 10) ? 0 : 1)} cm ({t('clear')} {formatNumber((o.w - 0.075) * 100, 1)} cm)</option>{/each}
-              </select>
+              <div class="sel" use:tooltip={t('Door width (structural opening, DIN 18100)')}><Select stretch size="small" ariaLabel={t('Door width (structural opening, DIN 18100)')} value={String(sel.d.width)} options={[...(!DOOR_WIDTHS.some((w) => Math.abs(w - sel.d.width) < 1e-6) ? [{ value: String(sel.d.width), label: `${formatNumber(sel.d.width * 100, 1)} cm` }] : []), ...sel.widths.map((o) => ({ value: String(o.w), label: `${formatNumber(o.w * 100, Number.isInteger(Math.round(o.w * 1000) / 10) ? 0 : 1)} cm (${t('clear')} ${formatNumber((o.w - 0.075) * 100, 1)} cm)`, disabled: !o.ok }))]} onchange={(v) => setDoorWidth(v)} /></div>
             {/if}
             {#if sel.d.kind === 'innen'}
               <IconButton size="small" icon="arrow-right" label={sel.d.swing === 'sliding' ? t('Make it a hinged door') : t('Make it a sliding door')} pressed={sel.d.swing === 'sliding'} placement="bottom" onclick={toggleSliding} />
@@ -2522,7 +2517,7 @@
             {@const nMulti = multiIds(sel.blockIndex).length}
             <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
             {#if sel.wall.kind === 'trenn' || sel.wall.kind === 'kern'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
-            {#if sel.wall.kind === 'kern'}<label class="core-mode" title={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><input type="checkbox" bind:checked={coreMode} /> {t('Whole stairwell')}</label>{/if}
+            {#if sel.wall.kind === 'kern'}<span use:tooltip={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><Checkbox bind:checked={coreMode} label={t('Whole stairwell')} /></span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
             {#if nMulti < 2 && (sel.wall.kind === 'innen' || sel.wall.kind === 'trenn' || sel.wall.kind === 'kern' || sel.wall.kind === 'schacht')}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
             {#if nMulti < 2}<IconButton size="small" icon="point" label={t('Add bend point')} description={t('K or double-click on the wall')} placement="bottom" onclick={() => insertBend()} />{/if}
@@ -2553,10 +2548,7 @@
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
             {/key}
-            <select class="room-type" title={t('Room type')} aria-label={t('Room type')} value={sel.room.type} onchange={(e) => retypeRoom(e.currentTarget.value)}>
-              {#if !ROOM_TYPES.some(([ty]) => ty === sel.room.type)}<option value={sel.room.type}>{sel.room.label}</option>{/if}
-              {#each ROOM_TYPES as [ty, key] (ty)}<option value={ty}>{t(key).replace(/^.*· /, '')}</option>{/each}
-            </select>
+            <div class="sel" use:tooltip={t('Room type')}><Select stretch size="small" ariaLabel={t('Room type')} value={sel.room.type} options={[...(!ROOM_TYPES.some(([ty]) => ty === sel.room.type) ? [{ value: sel.room.type, label: sel.room.label }] : []), ...ROOM_TYPES.map(([ty, key]) => ({ value: ty, label: t(key).replace(/^.*· /, '') }))]} onchange={(v) => retypeRoom(v)} /></div>
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
@@ -2566,35 +2558,19 @@
               {@const swaps = sel.moves.candidates.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'swap')}
               {@const spots = sel.moves.candidates.map((c, i) => ({ c, i })).filter((x) => x.c.kind === 'move')}
               {@const why = roomMoveReasonText(sel.moves)}
-              <select class="room-type" title={swaps.length ? t('Swap type, name and furniture with another room of the apartment; the walls stay. Or drag the room onto the other one.') : why} aria-label={t('Swap room with …')} value="" disabled={!swaps.length} onchange={(e) => pickRoomCand(e.currentTarget.value)}>
-                <option value="" disabled>{t('Swap room with …')}</option>
-                {#each swaps as x (x.i)}<option value={String(x.i)}>{roomCandText(x.c, sel.part, sel.units)}</option>{/each}
-              </select>
-              <select class="room-type" title={spots.length ? t('Move the room to another place in the apartment with about the same area; its old area goes to the neighbouring room. Or hold the room and drag it there.') : (sel.moves.reason ? why : t('No other place in the apartment fits this room.'))} aria-label={t('Move room …')} value="" disabled={!spots.length} onchange={(e) => pickRoomCand(e.currentTarget.value)}>
-                <option value="" disabled>{t('Move room …')}</option>
-                {#each spots as x, k (x.i)}
-                  <!-- gleiche Beschriftung (zwei Ecken desselben Raums): durchgezählt -->
-                  {@const text = roomCandText(x.c, sel.part, sel.units)}
-                  {@const same = spots.filter((y) => roomCandText(y.c, sel.part, sel.units) === text)}
-                  <option value={String(x.i)}>{same.length > 1 ? `${text} (${same.indexOf(x) + 1})` : text}</option>
-                {/each}
-              </select>
+              <div class="sel" use:tooltip={swaps.length ? t('Swap type, name and furniture with another room of the apartment; the walls stay. Or drag the room onto the other one.') : why}><Select stretch size="small" ariaLabel={t('Swap room with …')} value="" placeholder={t('Swap room with …')} disabled={!swaps.length} options={swaps.map((x) => ({ value: String(x.i), label: roomCandText(x.c, sel.part, sel.units) }))} onchange={(v) => pickRoomCand(v)} /></div>
+              <!-- gleiche Beschriftung (zwei Ecken desselben Raums): durchgezählt -->
+              <div class="sel" use:tooltip={spots.length ? t('Move the room to another place in the apartment with about the same area; its old area goes to the neighbouring room. Or hold the room and drag it there.') : (sel.moves.reason ? why : t('No other place in the apartment fits this room.'))}><Select stretch size="small" ariaLabel={t('Move room …')} value="" placeholder={t('Move room …')} disabled={!spots.length} options={spots.map((x) => { const text = roomCandText(x.c, sel.part, sel.units); const same = spots.filter((y) => roomCandText(y.c, sel.part, sel.units) === text); return { value: String(x.i), label: same.length > 1 ? `${text} (${same.indexOf(x) + 1})` : text }; })} onchange={(v) => pickRoomCand(v)} /></div>
             {/key}
             {/if}
             {#if sel.removal}<IconButton size="small" icon="trash" label={t('Delete room')} description={'reason' in sel.removal ? roomRemovalText(sel.removal) : sel.into ? t('Joins it with {room}; the larger room keeps its type', { room: sel.into }) : t('Joins it with the neighbouring room; the larger room keeps its type')} disabled={'reason' in sel.removal} placement="bottom" onclick={() => removeRoomSel()} />{/if}
             {#if roomMore && sel.intoOptions.length > 1}
               {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
-                <select class="room-type" title={t('Delete room and join it with …')} aria-label={t('Delete room and join it with …')} value="" onchange={(e) => removeRoomSel(e.currentTarget.value)}>
-                  <option value="" disabled>{t('Delete room and join it with …')}</option>
-                  {#each sel.intoOptions as o, i (o.into)}<option value={o.into}>{i === 0 ? t('{room} (longest shared wall)', { room: o.label }) : o.label}</option>{/each}
-                </select>
+                <div class="sel" use:tooltip={t('Delete room and join it with …')}><Select stretch size="small" ariaLabel={t('Delete room and join it with …')} value="" placeholder={t('Delete room and join it with …')} options={sel.intoOptions.map((o, i) => ({ value: o.into, label: i === 0 ? t('{room} (longest shared wall)', { room: o.label }) : o.label }))} onchange={(v) => removeRoomSel(v)} /></div>
               {/key}
             {/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
-              <select class="room-type" title={t('Add furniture …')} aria-label={t('Add furniture …')} value="" onchange={(e) => addFurniture(e.currentTarget.value)}>
-                <option value="" disabled>{t('Add furniture …')}</option>
-                {#each FURNITURE_CATALOG as o (o.key)}<option value={o.key}>{entryName(o)}</option>{/each}
-              </select>
+              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={FURNITURE_CATALOG.map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
             {/key}
           {:else if lockNote}
             <span class="hint lock" role="status" title={t(LOCK_TEXT[lockNote])}>{t(LOCK_TEXT[lockNote])}</span>
@@ -2605,13 +2581,13 @@
           <span class="grow"></span>
           {#if planEditor.rejected && building && planEditor.rejected.key === planEditKey(building.id, activeBlock)}<span class="warn" role="status">{t('This change is not possible here.')}</span>{/if}
           {#if roomNote}<span class="hint" role="status">{roomNote}</span>{/if}
-          <label class="check" title={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><input type="checkbox" checked={planEditor.clearanceMode !== 'standard'} onchange={(e) => planEditor.setClearanceMode(e.currentTarget.checked ? 'BF' : 'standard')} />{t('Barrier-free')}</label>
+          <span use:tooltip={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><Checkbox checked={planEditor.clearanceMode !== 'standard'} label={t('Barrier-free')} onchange={(v) => planEditor.setClearanceMode(v ? 'BF' : 'standard')} /></span>
           {#if baseNotes.length}<span class="warn soft" role="status" title={baseNotes.map(baseNoteText).join(' · ')}>{baseNoteText(baseNotes[0]!)}{baseNotes.length > 1 ? ` (+${baseNotes.length - 1})` : ''}</span>{/if}
           {#if adjustNotes.length}<span class="warn soft" role="status" title={adjustNotes.map(adjustNoteText).join(' · ')}>{adjustNoteText(adjustNotes[0]!)}{adjustNotes.length > 1 ? ` (+${adjustNotes.length - 1})` : ''}</span>{/if}
           {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : activeEntry.error === 'skipped' ? t('Not saved – the server could not apply the last step. Undo it and try again.') : activeEntry.error === 'replay-time' || activeEntry.error === 'replay-ops' ? t('Not saved – the edit has become too large to check. Reset part of it.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
-          <button class="done" type="button" onclick={stopEditing}>{t('Done')}</button>
+          <Button variant="primary" size="small" onclick={stopEditing}>{t('Done')}</Button>
         </div>
         <PlanEditFindings buildingId={building.id} blocks={shown.map((x) => x.blockIndex)} />
         </div>
@@ -2681,9 +2657,9 @@
     display: inline-flex;
     align-items: center;
     gap: 2px;
-    height: 28px;
+    height: var(--h-bedien);
     padding: 0 10px 0 6px;
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--p-radius-bedien);
     border: 1px solid var(--linie-knopf);
     background: var(--white);
     color: var(--tinte);
@@ -2879,7 +2855,7 @@
   }
   .pct {
     min-width: 52px;
-    height: 28px;
+    height: var(--h-bedien);
     border: 0;
     background: none;
     border-radius: var(--r-knopf-s);
@@ -3090,25 +3066,25 @@
     flex: none;
     max-width: none;
   }
-  .edit-bar .room-name,
-  .edit-bar .room-type {
-    height: 28px;
+  /* Auswahlfelder der Leiste (Select) füllen ihren Wrapper, 32 hoch */
+  .edit-bar .sel {
+    min-width: 0;
+  }
+  .edit-bar .room-name {
+    height: var(--h-bedien);
     padding: 0 8px;
     border: 1px solid var(--linie);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     font: inherit;
     color: inherit;
     min-width: 0;
+    width: 150px;
   }
-  .edit-bar .room-name:focus,
-  .edit-bar .room-type:focus {
+  .edit-bar .room-name:focus {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-  }
-  .edit-bar .room-name {
-    width: 150px;
   }
   .edit-bar .wall-label {
     color: var(--ui-text-2);
@@ -3122,20 +3098,6 @@
     font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
   }
-  .edit-bar .core-mode {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    white-space: nowrap;
-    cursor: pointer;
-  }
-  .edit-bar .check {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    white-space: nowrap;
-    cursor: pointer;
-  }
   .edit-bar .depth {
     display: inline-flex;
     align-items: center;
@@ -3144,7 +3106,7 @@
   }
   .edit-bar .depth input {
     width: 64px;
-    height: 28px;
+    height: var(--h-bedien);
     padding: 0 6px;
     border: 1px solid var(--ui-line);
     border-radius: var(--ui-r-sm);
@@ -3152,26 +3114,6 @@
     font: inherit;
     color: inherit;
     text-align: right;
-  }
-  .edit-bar .done {
-    height: 28px;
-    padding: 0 12px;
-    border: 0;
-    border-radius: var(--r-knopf-s);
-    background: var(--aktion);
-    color: var(--auf-aktion);
-    font: inherit;
-    font-weight: var(--p-gewicht-betont);
-    cursor: pointer;
-    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .edit-bar .done:hover {
-    background: var(--aktion-hover);
-  }
-}
-  .edit-bar .done:active {
-    background: var(--aktion-gedrueckt);
   }
   .lg-sw {
     width: 12px;

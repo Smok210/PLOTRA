@@ -13,6 +13,7 @@
   import { normalizeContextBuildings } from '../../lib/scene/contextData';
   import { TREE_SOURCE_LABEL } from '../../lib/workspace/contextTrees.svelte';
   import Select from '../../components/ui/Select.svelte';
+  import Checkbox from '../../components/ui/Checkbox.svelte';
   import PictoPicker from '../../components/ui/PictoPicker.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -265,7 +266,7 @@
           step={0.5}
           onchange={(v) => ws.update(o.id, (x) => ({ ...x, footprint: { ...(x as any).footprint, width: v } }) as PlotraObject)}
         />
-        <Select label={t('Road type')} stretch value={o.properties.roadType} onchange={(v) => setProp('roadType', v)} options={[{ value: 'street', label: t('Street') }, { value: 'path', label: t('Path') }]} />
+        <Select size="small" label={t('Road type')} stretch value={o.properties.roadType} onchange={(v) => setProp('roadType', v)} options={[{ value: 'street', label: t('Street') }, { value: 'path', label: t('Path') }]} />
       {:else if o.type === 'imageOverlay'}
         {@const busy = planFitter.running === o.id}
         {@const locked = ws.readOnly || !!o.properties.isLocked}
@@ -340,11 +341,11 @@
           <ul>
             {#each cad.layers as l, i (i)}
               <li>
-                <label>
-                  <input type="checkbox" checked={l.v} disabled={ws.readOnly} onchange={(e) => setCadLayer(i, e.currentTarget.checked)} />
-                  <span class="swatch" style:background-color={l.c}></span>
-                  <span class="lname" title={l.n}>{l.n}</span>
-                </label>
+                <Checkbox checked={l.v} disabled={ws.readOnly} onchange={(v) => setCadLayer(i, v)}>
+                  {#snippet children()}
+                    <span class="lrow"><span class="swatch" style:background-color={l.c}></span><span class="lname" title={l.n}>{l.n}</span></span>
+                  {/snippet}
+                </Checkbox>
               </li>
             {/each}
           </ul>
@@ -453,7 +454,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    min-height: 28px;
+    min-height: var(--h-bedien);
     margin-bottom: 12px;
     color: var(--tinte-2);
   }
@@ -537,7 +538,8 @@
     max-height: 220px;
     overflow-y: auto;
   }
-  .cad-layers label {
+  /* Zeilen sind Häkchen-Zeilen (Checkbox); Stil über die Klasse, weil die Zeile in der Komponente liegt */
+  .cad-layers :global(.cb) {
     display: flex;
     align-items: center;
     gap: 8px;
@@ -552,6 +554,12 @@
     border-radius: 2px;
     flex-shrink: 0;
     box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.15);
+  }
+  .cad-layers .lrow {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
   }
   .cad-layers .lname {
     overflow: hidden;
