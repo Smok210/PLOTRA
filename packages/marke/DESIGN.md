@@ -67,7 +67,7 @@ Kleine Unterschiede an vielen Stellen ergeben das „etwas off“. Das System le
 | Schrift | 11 · 12 · 13 · 15 · 16 · 18 · 20 · 24 · 28 · 32 · 40 · 48 · 60 px (`--p-schrift-N`) |
 | Zeilenhöhe | titel 1,05 · eng 1,2 · ui 1,3 · klein 1,4 · text 1,5 |
 | Gewicht | normal 400 · betont 500 (kein 600/700) |
-| Radius | bedien 3 px · flaeche 6 px · kreis 50 % (Entscheidung 02.12.: Flächen 6 px in App und Website) |
+| Radius | bedien 8 px · flaeche 16 px · kreis 50 % – gestaffelt nach hektar.ai (Knöpfe 8, Karten 20; Nutzer 02.12.2026); 0 nur für bündige Teile und Diagrammbalken |
 | Dauer | druck 120 · bedien 160 · wechsel 240 · flaeche 400 ms |
 | Kurve | aus `cubic-bezier(0.16, 1, 0.3, 1)` · bewegung `cubic-bezier(0.77, 0, 0.175, 1)` |
 
@@ -86,7 +86,7 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 ### Interaktion (seit 02.12.2026, gleich in App und Website)
 | Regel | Wie |
 |---|---|
-| Ein Radius für alles Bedienbare | Knöpfe, Felder, Segmente, Chips, Reiter: immer `--p-radius-bedien` (3 px), auch der Hauptknopf im Kopf; keine Pillen (999 px), kein Flächenradius. Ausnahmen: bündige Teile (0), Kreise (50 %). `pruefe-werte.mjs` meldet Abweichungen |
+| Ein Radius für alles Bedienbare | Knöpfe, Felder, Segmente, Chips, Reiter: immer `--p-radius-bedien` (8 px), auch der Hauptknopf im Kopf; keine Pillen (999 px), nie der Flächenradius (16 px). Ausnahmen: bündige Teile (0), Kreise (50 %). `pruefe-werte.mjs` meldet Abweichungen |
 | Drücken gibt nach | jeder Knopf, jede Kachel, jedes Segment: `:active { transform: scale(0.97) }`, `transform` mit `--p-dauer-druck` im Übergang |
 | Hover nur mit Maus | jede `:hover`-Regel steht in `@media (hover: hover) and (pointer: fine)`; auf Touch-Geräten bleibt sonst der Hover nach dem Tippen hängen |
 | Fokus sichtbar | `:focus-visible` mit 2 px `--p-farbe-fokus`, 2 px Abstand; `outline: none` nur mit Ersatz (Rahmen über `:focus-within`) |

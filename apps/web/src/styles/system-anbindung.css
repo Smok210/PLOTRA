@@ -6,7 +6,7 @@
   --p-familie-sans: var(--font-family-sans);
   --p-familie-display: var(--font-family-display, var(--font-family-sans));
 
-  /* Radien: Bedienelemente 3 px, Flächen 6 px (Entscheidung 02.12.2026 für App und Website); Balken und Reiter bleiben eckig */
+  /* Radien nach hektar.ai (Nutzer 02.12.2026): Bedienelemente 8 px, Flächen 16 px; Balken und bündige Reiter bleiben eckig */
   --r-marke: var(--p-radius-bedien);
   --r-knopf-s: var(--p-radius-bedien);
   --r-knopf: var(--p-radius-bedien);

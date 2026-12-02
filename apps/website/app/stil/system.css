@@ -52,8 +52,8 @@
   --p-familie-display: "Funnel Display", "Funnel Display Variable", "Funnel Sans", system-ui, sans-serif; /* Nur H1 und H2. */
 
   /* roh.radius */
-  --p-radius-bedien: 3px;
-  --p-radius-flaeche: 6px;
+  --p-radius-bedien: 8px;
+  --p-radius-flaeche: 16px;
   --p-radius-kreis: 50%;
 
   /* roh.linie */

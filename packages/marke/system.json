@@ -29,8 +29,8 @@
       "display": { "$value": "\"Funnel Display\", \"Funnel Display Variable\", \"Funnel Sans\", system-ui, sans-serif", "$description": "Nur H1 und H2." }
     },
     "radius": {
-      "$description": "Drei Werte: Bedienelemente 3 px, Flächen 6 px (Entscheidung 02.12.2026: App und Website), rund nur für echt Rundes.",
-      "bedien": { "$value": "3px" }, "flaeche": { "$value": "6px" }, "kreis": { "$value": "50%" }
+      "$description": "Zwei Werte nach hektar.ai (Nutzer 02.12.2026): Bedienelemente 8 px (Knöpfe, Felder, Segmente, Chips), Flächen 16 px (Panels, Karten, Fenster, Dialoge). Rund nur für echt Rundes, 0 nur für bündige Teile und Diagrammbalken.",
+      "bedien": { "$value": "8px" }, "flaeche": { "$value": "16px" }, "kreis": { "$value": "50%" }
     },
     "linie": { "haar": { "$value": "1px" }, "zustand": { "$value": "2px" } },
     "dauer": {

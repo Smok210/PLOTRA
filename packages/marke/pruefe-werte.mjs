@@ -56,7 +56,7 @@ for (const datei of dateien) {
         if (/^\s*\d*\.?\d+\s*(!important)?\s*$/.test(wert) && v > 1 && v <= 1.8) melde('Zeilenhöhe ohne Token', datei, i + 1, z);
       } else if (name === 'border-radius') {
         for (const r of wert.matchAll(/(\d*\.?\d+)px/g)) if (+r[1] > 2 && +r[1] < 30) { melde('Radius ohne Token', datei, i + 1, z); break; }
-        // Knöpfe, Felder, Segmente, Chips: immer 3 px (p-radius-bedien); 0 nur für bündige Teile, Flächenradius und Pillen nie
+        // Knöpfe, Felder, Segmente, Chips: immer p-radius-bedien (8 px); 0 nur für bündige Teile, Pillen und Flächenradius (16 px) nie
         const sel = (z.split('{')[0] || '');
         if (KNOPF.test(sel) && !/(card|tab-wrapper|chip i\b|slider|range-t|range-thumb|step-btn)/i.test(sel) && /(--p-radius-flaeche|999|9999|--r-kasten|--r-panel)/.test(wert)) melde('Knopf mit Flächen- oder Pillenradius', datei, i + 1, z);
       } else if (!/calc|clamp|min\(|max\(/.test(wert)) {

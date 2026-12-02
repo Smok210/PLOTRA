@@ -696,7 +696,7 @@ html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio:
 .ff-flaeche, .ff-export-tisch, .ff-kacheln, .ff-kachel { border-radius: var(--ff-r-flaeche); }
 /* Karten, Fenster, Felder, Bilder: 3 px */
 .ff-app, .ff-nutzen-bild, .ff-kachel-bild, .ff-blatt, .kf-panel,
-.ff-standort-karten .st2-karte, .ff-nutzen-streifen span,
+.ff-standort-karten .st2-karte, .ff-nutzen-streifen span { border-radius: var(--ff-r-flaeche); }
 .ff-einstieg .ki-feld { border-radius: var(--ff-r); }
 /* Knöpfe, Eingaben, Reiter, Menüpunkte: 3 px statt Pille */
 .ff-knopf, .ff-adresse, .ff-adresse button, .ff-reiter-wahl, .ff-einstieg .ki-feld button, .ff-einstieg .ki-anfragen button,
@@ -865,7 +865,9 @@ html .ff .ff-kopf { margin-bottom: var(--ff-a-7); }
    6 px: große Flächen (Farbfelder, Kachelraster, Exporttisch, verdichteter Kopf).
    3 px: alles darin (Karten, Fenster, Knöpfe, Felder, Schalter) – auch in den nachgebauten Szenen.
    Rund (50 %) nur für Punkte. */
-html body :is(.nh-szene, .st2-bild, .xb, .ff-blatt) :is(.nh-karte, .nh-knopf, .ist-an, .st-zahlen, .st-legende, .nh-pruefung, .nh-chat, .nh-eingabe, .nh-suche, .nh-liste, .nh-auswahl, .nh-variante, .nh-freigabe, .nh-frage, .nh-antwort, .nh-fragen li, .nh-werkzeug) { border-radius: var(--p-radius-bedien) !important; }
+/* seit 02.12. nach Rolle getrennt: Flächen in den Szenen (Karten, Chat, Listen, Legenden) 16 px, Bedienteile 8 px */
+html body :is(.nh-szene, .st2-bild, .xb, .ff-blatt) :is(.nh-karte, .st-zahlen, .st-legende, .nh-chat, .nh-liste, .nh-variante) { border-radius: var(--p-radius-flaeche) !important; }
+html body :is(.nh-szene, .st2-bild, .xb, .ff-blatt) :is(.nh-knopf, .ist-an, .nh-pruefung, .nh-eingabe, .nh-suche, .nh-auswahl, .nh-freigabe, .nh-frage, .nh-antwort, .nh-fragen li, .nh-werkzeug) { border-radius: var(--p-radius-bedien) !important; }
 html body :is(.ff-modus, .ff-modus button, .sprache, .sprache a, .ffu-modus, .ffu-modus button) { border-radius: var(--p-radius-bedien) !important; }
 
 /* Nahaufnahmen auf dem Modell (Sonne, Fassade, 3D): Modell füllt die Kachel, oben links eine Marke wie in der App */

@@ -1,7 +1,7 @@
 /* Newsletter-Anmeldung (eigenes Modul, unabhängig von den Seitenstilen) */
 .kasten {
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-lg, 10px);
+  border-radius: var(--p-radius-flaeche);
   background: var(--white);
   padding: clamp(20px, 3vw, 32px);
   display: grid;
@@ -79,7 +79,7 @@
 .meldung {
   margin: 0;
   padding: 12px 14px;
-  border-radius: var(--radius, 6px);
+  border-radius: var(--p-radius-flaeche);
   background: var(--paper);
   border: 1px solid var(--hairline);
   color: var(--ink);

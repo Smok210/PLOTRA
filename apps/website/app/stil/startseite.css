@@ -76,19 +76,19 @@ html.lenis, html.lenis body { height: auto; }
 .nh-szene { --signal: var(--inhalt); --signal-tief: var(--inhalt-tief); --signal-hell: var(--inhalt-hell); }
 .nh-szene .nh-g-weg { stroke: var(--graphit); } .nh-szene .nh-g-start { fill: var(--graphit); }
 .nh-szene .nh-g-mass { fill: var(--graphit); } .nh-szene .nh-legende-weg i { background: var(--graphit); }
-.nh-karte { position: absolute; background: #fff; border-radius: 1.3cqi; box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 2.6cqi 5.4cqi -1.8cqi rgba(0,0,0,.62), 0 .3cqi .9cqi rgba(0,0,0,.16); }
+.nh-karte { position: absolute; background: #fff; border-radius: 1.9cqi; box-shadow: 0 0 0 1px rgba(255,255,255,.07), 0 2.6cqi 5.4cqi -1.8cqi rgba(0,0,0,.62), 0 .3cqi .9cqi rgba(0,0,0,.16); }
 .nh-zeiger { position: absolute; z-index: 9; width: 2.4cqi; height: 2.4cqi; margin: -.3cqi 0 0 -.5cqi; pointer-events: none; transition: opacity var(--p-dauer-wechsel); }
 .nh-zeiger svg { position: relative; width: 100%; height: 100%; fill: #fff; stroke: var(--graphit); stroke-width: 1.4; stroke-linejoin: round; filter: drop-shadow(0 .2cqi .4cqi rgba(0,0,0,.4)); transition: transform var(--p-dauer-druck); }
 .nh-zeiger svg.nh-hand { width: 130%; height: 130%; margin: -.6cqi 0 0 -.8cqi; stroke-width: 1.3; }
 .nh-zeiger i { position: absolute; left: -.6cqi; top: -.6cqi; width: 2cqi; height: 2cqi; border-radius: 50%; border: 2px solid var(--signal); }
 .nh-klein { font: 400 1.05cqi/1.4 var(--font-mono); color: var(--tx2); }
-.nh-knopf { display: inline-flex; align-items: center; justify-content: center; gap: .6cqi; height: 3.4cqi; padding: 0 1.4cqi; border-radius: .23em; background: var(--graphit); color: #fff; font-weight: var(--p-gewicht-betont); font-size: 1.25cqi; transition: background var(--p-dauer-wechsel); }
+.nh-knopf { display: inline-flex; align-items: center; justify-content: center; gap: .6cqi; height: 3.4cqi; padding: 0 1.4cqi; border-radius: .62em; background: var(--graphit); color: #fff; font-weight: var(--p-gewicht-betont); font-size: 1.25cqi; transition: background var(--p-dauer-wechsel); }
 .nh-knopf.ist-an { background: var(--graphit); color: #fff; } /* Hauptknopf der App: Graphit */
 .nh-knopf svg { width: 1.4cqi; height: 1.4cqi; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .nh-haken { width: 1.5cqi; height: 1.5cqi; flex: none; fill: none; stroke: var(--salbei-dunkel); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .nh-caret { display: inline-block; width: 2px; height: 1.1em; margin-left: 1px; vertical-align: -.18em; background: var(--signal); animation: nh-blink 1s steps(1) infinite; }
 @keyframes nh-blink { 50% { opacity: 0; } }
-.nh-pruefung, .nh-ergebnis { position: absolute; left: 50%; bottom: 5%; translate: -50% 0; z-index: 6; display: flex; align-items: center; gap: .8cqi; white-space: nowrap; padding: .9cqi 1.6cqi; border-radius: 10cqi; font-size: 1.25cqi; }
+.nh-pruefung, .nh-ergebnis { position: absolute; left: 50%; bottom: 5%; translate: -50% 0; z-index: 6; display: flex; align-items: center; gap: .8cqi; white-space: nowrap; padding: .9cqi 1.6cqi; border-radius: .95cqi; font-size: 1.25cqi; }
 .nh-pruefung { background: #fff; color: var(--tx); box-shadow: 0 1.6cqi 3.4cqi -1.4cqi rgba(0,0,0,.6); }
 .nh-ergebnis { background: rgba(26,30,32,.9); color: var(--auf-dunkel-2); backdrop-filter: blur(6px); }
 .nh-ergebnis b { color: #fff; font-weight: var(--p-gewicht-betont); }
@@ -107,7 +107,7 @@ html.lenis, html.lenis body { height: auto; }
 .nh-platzhalter { color: var(--tx3); }
 .nh-suche-ok { display: grid; place-items: center; width: 2.6cqi; height: 2.6cqi; border-radius: 50%; background: var(--frost-neu); }
 .nh-liste { z-index: 5; padding: .7cqi; }
-.nh-liste p { display: grid; gap: .2cqi; padding: .9cqi 1.2cqi; border-radius: .8cqi; font-size: 1.45cqi; }
+.nh-liste p { display: grid; gap: .2cqi; padding: .9cqi 1.2cqi; border-radius: .95cqi; font-size: 1.45cqi; }
 .nh-liste p span { color: var(--tx2); font-size: 1.15cqi; }
 .nh-liste p b { font-weight: var(--p-gewicht-betont); }
 .nh-liste p.ist-gewaehlt { background: var(--frost-neu); }
@@ -136,20 +136,20 @@ html.lenis, html.lenis body { height: auto; }
 .nh-verlauf { flex: 1; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end;
   mask-image: linear-gradient(to bottom, transparent, #000 14%); }
 .nh-verlauf > div { display: flex; flex-direction: column; gap: 1cqi; }
-.nh-frage { align-self: flex-end; max-width: 84%; padding: .9cqi 1.2cqi; border-radius: 1.2cqi 1.2cqi .3cqi 1.2cqi; background: var(--frost-neu); border: 1px solid var(--nebel); }
+.nh-frage { align-self: flex-end; max-width: 84%; padding: .9cqi 1.2cqi; border-radius: .95cqi .95cqi .3cqi .95cqi; background: var(--frost-neu); border: 1px solid var(--nebel); }
 .nh-antwort { max-width: 94%; }
 .nh-frage--alt, .nh-antwort--alt { opacity: .55; }
 .nh-fragen { margin: -.2cqi 0 0 2cqi; list-style: decimal; display: grid; gap: .3cqi; }
-.nh-werkzeug { align-self: flex-start; display: inline-flex; align-items: center; gap: .6cqi; padding: .4cqi .8cqi; border-radius: .6cqi; background: var(--frost-neu); color: var(--tx2); font-size: 1.05cqi; }
+.nh-werkzeug { align-self: flex-start; display: inline-flex; align-items: center; gap: .6cqi; padding: .4cqi .8cqi; border-radius: .95cqi; background: var(--frost-neu); color: var(--tx2); font-size: 1.05cqi; }
 .nh-werkzeug span { color: var(--tx3); margin-left: .4cqi; font-family: var(--font-mono); }
 .nh-dreht { width: 1.1cqi; height: 1.1cqi; border: 2px solid var(--nebel); border-top-color: var(--tx); border-radius: 50%; animation: nh-dreh .8s linear infinite; }
 @keyframes nh-dreh { to { rotate: 1turn; } }
-.nh-freigabe { padding: 1.1cqi 1.2cqi; border: 1px solid var(--nebel); border-radius: 1cqi; display: grid; gap: .8cqi; font-size: 1.2cqi; }
+.nh-freigabe { padding: 1.1cqi 1.2cqi; border: 1px solid var(--nebel); border-radius: .95cqi; display: grid; gap: .8cqi; font-size: 1.2cqi; }
 .nh-freigabe div { display: flex; gap: .6cqi; }
-.nh-freigabe div span { padding: .45cqi .9cqi; border-radius: .6cqi; border: 1px solid var(--nebel); font-size: 1.05cqi; }
+.nh-freigabe div span { padding: .45cqi .9cqi; border-radius: .95cqi; border: 1px solid var(--nebel); font-size: 1.05cqi; }
 .nh-freigabe div span.ist-an { border-color: var(--tx); }
 .nh-freigabe .nh-knopf-dunkel { background: var(--graphit); border-color: var(--graphit) !important; color: #fff; }
-.nh-eingabe { display: flex; align-items: center; gap: 1cqi; padding: .9cqi .9cqi .9cqi 1.3cqi; border: 1px solid var(--nebel); border-radius: 1cqi; color: var(--tx3); font-size: 1.15cqi; min-height: 4.2cqi; }
+.nh-eingabe { display: flex; align-items: center; gap: 1cqi; padding: .9cqi .9cqi .9cqi 1.3cqi; border: 1px solid var(--nebel); border-radius: .95cqi; color: var(--tx3); font-size: 1.15cqi; min-height: 4.2cqi; }
 .nh-eingabe span { flex: 1; }
 .nh-eingabe.ist-voll { color: var(--tx); border-color: var(--tx3); }
 .nh-senden { display: grid; place-items: center; width: 2.6cqi; height: 2.6cqi; flex: none; border-radius: 50%; background: var(--nebel); transition: background var(--p-dauer-bedien); }
@@ -158,7 +158,7 @@ html.lenis, html.lenis body { height: auto; }
 /* 5 Varianten */
 .nh-varianten { position: absolute; left: 3%; right: 3%; top: 45%; translate: 0 -50%; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 1.4cqi; }
 .nh-variante { position: relative; padding: 1cqi 1cqi 1.2cqi; transition: box-shadow var(--p-dauer-flaeche), opacity var(--p-dauer-flaeche), transform var(--p-dauer-flaeche); }
-.nh-variante svg { display: block; width: 100%; aspect-ratio: 1; background: var(--fog-10); border-radius: .7cqi; }
+.nh-variante svg { display: block; width: 100%; aspect-ratio: 1; background: var(--fog-10); border-radius: .95cqi; }
 .nh-variante.ist-gewaehlt { box-shadow: 0 0 0 2px var(--petrol), 0 2.6cqi 5.4cqi -1.8cqi rgba(0,0,0,.62); }
 .nh-v-parzelle { fill: #fff; stroke: var(--signal); stroke-width: .7; stroke-dasharray: 2 1.4; }
 .nh-v-abstand { fill: var(--z-abstand-flaeche); fill-opacity: .3; stroke: var(--z-abstand-linie); stroke-width: .35; }
@@ -225,7 +225,7 @@ html.lenis, html.lenis body { height: auto; }
 .nh-wohnkarte ul { margin: .8cqi 0; padding-top: .8cqi; border-top: 1px solid var(--linie-neu); display: grid; gap: .35cqi; font-size: 1.1cqi; }
 .nh-wohnkarte li { display: flex; justify-content: space-between; }
 .nh-wohnkarte li span { font-family: var(--font-mono); color: var(--tx2); }
-.nh-werkzeugleiste { position: absolute; left: 1cqi; top: 1cqi; display: grid; gap: .5cqi; padding: .5cqi; border-radius: .8cqi; background: #fff; box-shadow: 0 0 0 1px var(--linie-neu), 0 .6cqi 1.4cqi -.6cqi rgba(0,0,0,.25); }
+.nh-werkzeugleiste { position: absolute; left: 1cqi; top: 1cqi; display: grid; gap: .5cqi; padding: .5cqi; border-radius: .95cqi; background: #fff; box-shadow: 0 0 0 1px var(--linie-neu), 0 .6cqi 1.4cqi -.6cqi rgba(0,0,0,.25); }
 .nh-werkzeugleiste i { width: 2.2cqi; height: 2.2cqi; border-radius: .5cqi; background: var(--frost-neu); }
 .nh-werkzeugleiste i.ist-an { background: var(--graphit); }
 .nh-hinweise { right: 4%; top: 10%; width: 26%; padding: 1.5cqi; display: grid; gap: .9cqi; }
@@ -249,7 +249,7 @@ html.lenis, html.lenis body { height: auto; }
 
 /* Karte */
 .st-ring-text { position: absolute; transform: translate(-50%, -135%); font: 600 clamp(10px, 1.6cqi, 13px)/1 var(--font-sans); color: var(--petrol-100);
-  padding: .3em .5em; border-radius: 999px; background: rgba(248,250,249,.85); white-space: nowrap; }
+  padding: .3em .5em; border-radius: .62em; background: rgba(248,250,249,.85); white-space: nowrap; }
 .st-zahlen { position: absolute; left: 3%; top: 4%; padding: .9em 1em; border-radius: var(--p-radius-flaeche); background: rgba(255,255,255,.92); backdrop-filter: blur(6px);
   box-shadow: 0 0 0 1px rgba(34,41,43,.07), 0 12px 30px -18px rgba(26,30,32,.4); font-size: clamp(10px, 1.5cqi, 13px); }
 .st-zahlen p { color: var(--tx2); margin-bottom: .6em; }
