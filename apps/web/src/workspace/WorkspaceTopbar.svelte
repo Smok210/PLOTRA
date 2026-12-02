@@ -50,6 +50,11 @@
       input?.select();
     });
   }
+  /** aus dem Projektmenü: erst nach dem Schließen (120 ms) und der Fokus-Rückgabe an den Auslöser umbenennen,
+      sonst nimmt die Rückgabe dem Feld den Fokus und speichert sofort */
+  function renameFromMenu() {
+    setTimeout(startEdit, 200);
+  }
   async function save() {
     if (!editing) return;
     editing = false;
@@ -99,11 +104,16 @@
         <DropdownMenu.Root bind:open={projectOpen}>
           <DropdownMenu.Trigger>
             {#snippet child({ props })}
-              <button {...props} class="project"><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
+              <!-- Volltext per Tooltip, weil der Name bei wenig Platz gekürzt wird -->
+              <button {...props} class="project" use:tooltip={{ text: ws.project?.name ?? '', placement: 'bottom', disabled: projectOpen || !ws.project?.name }}><span class="project-name">{ws.project?.name ?? ''}</span><Icon name="chevron-down" size={12} /></button>
             {/snippet}
           </DropdownMenu.Trigger>
           <Menue align="start" breite="280px" ariaLabel={t('Project')}>
             <MenuePunkt onSelect={() => onInfo()}><Icon name="info" size={16} /><span class="p-punkt-text">{t('Project info')}</span></MenuePunkt>
+            {#if !ws.readOnly}
+              <!-- Umbenennen auch ohne Doppelklick erreichbar -->
+              <MenuePunkt onSelect={renameFromMenu}><Icon name="pencil" size={16} /><span class="p-punkt-text">{t('Rename the scenario')}</span></MenuePunkt>
+            {/if}
             <DropdownMenu.Separator class="p-trenner" />
             <MenuePunkt onSelect={() => navigate('/')}><Icon name="arrow-left" size={16} /><span class="p-punkt-text">{t('All projects')}</span></MenuePunkt>
           </Menue>
@@ -134,8 +144,8 @@
                   {...props}
                   class="scenario"
                   ondblclick={() => { variantsOpen = false; startEdit(); }}
-                  use:tooltip={{ text: t('Scenarios'), description: t('Click: overview of all scenarios · double-click: rename'), placement: 'bottom', disabled: variantsOpen }}
-                  aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}>{variantName(ws.evaluation?.name)}<Icon name="chevron-down" size={12} /></button>
+                  use:tooltip={{ text: variantName(ws.evaluation?.name), description: ws.readOnly ? t('Scenarios') : t('Double-click to rename'), placement: 'bottom', disabled: variantsOpen }}
+                  aria-label={t('Scenario {name} – double-click to rename', { name: variantName(ws.evaluation?.name) })}><span class="scenario-name">{variantName(ws.evaluation?.name)}</span><Icon name="chevron-down" size={12} /></button>
               {/snippet}
             </Popover.Trigger>
             <Schwebe roh align="start" side="bottom">
@@ -144,13 +154,13 @@
           </Popover.Root>
         </span>
       {/if}
-      <!-- Arbeitsmodus als eigenes Menü in der Kopfleiste (Lovable-Mockup: Projekt ▾ · Variante ▾ · Modus ▾) -->
+      <!-- Arbeitsmodus als eigener Knopf (02.12.2026): Haarlinie, Symbol + Text, wird nie gekürzt -->
       {#if ws.project}
-        <span class="project-menu">
+        <span class="mode-menu">
           <DropdownMenu.Root bind:open={modeOpen}>
             <DropdownMenu.Trigger>
               {#snippet child({ props })}
-                <button {...props} class="project mode-trigger"><span class="project-name">{mode.label()}</span><Icon name="chevron-down" size={12} /></button>
+                <button {...props} class="mode-trigger" aria-label="{t('Work mode')}: {mode.label()}" use:tooltip={{ text: t('Work mode'), placement: 'bottom', disabled: modeOpen }}><Icon name={mode.icon} size={16} /><span>{mode.label()}</span><Icon name="chevron-down" size={12} /></button>
               {/snippet}
             </DropdownMenu.Trigger>
             <Menue align="start" breite="280px" ariaLabel={t('Work mode')}>
@@ -229,6 +239,7 @@
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  /* Kürzungsreihenfolge: erst die Variante (schrumpft 100× stärker), dann das Projekt, der Modus nie */
   .project {
     color: var(--g-text);
     flex-shrink: 1;
@@ -263,7 +274,8 @@
     font-size: var(--p-schrift-11);
   }
   /* Briefing 83 §3.1: „Projektname ▾“ – Name kürzt, der Pfeil bleibt sichtbar */
-  .project-name {
+  .project-name,
+  .scenario-name {
     min-width: 0;
     overflow: hidden;
     text-overflow: ellipsis;
@@ -275,7 +287,7 @@
     color: var(--g-text);
     font-weight: var(--p-gewicht-normal);
     max-width: 12rem;
-    flex-shrink: 0;
+    flex-shrink: 100;
     display: inline-flex;
     align-items: center;
     gap: 4px;
@@ -303,52 +315,43 @@
     color: var(--ink);
     width: 11rem;
   }
-  /* Arbeitsmodus: leise Marke neben der Variante, wie die Projektzeile gedämpft; Auswahl als natives Menü */
-  .mode {
+  /* Arbeitsmodus: klar erkennbarer Knopf mit Haarlinie (32 hoch), Symbol + Text, schrumpft nicht */
+  .mode-menu {
+    display: inline-flex;
+    flex: none;
+    margin-left: 8px;
+  }
+  .mode-trigger {
+    height: var(--h-bedien);
     display: inline-flex;
     align-items: center;
-    gap: 4px;
-    flex: none;
-    margin-left: 6px;
-    padding: 2px 6px 2px 6px;
+    gap: 6px;
+    padding: 0 8px 0 10px;
     border: 1px solid var(--g-linie-stark);
-    border-radius: var(--r-marke);
-    color: var(--g-text-2);
+    border-radius: var(--p-radius-bedien);
+    color: var(--g-text);
     font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     white-space: nowrap;
-    cursor: pointer;
-    transition:
-      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
-      color var(--p-dauer-bedien) var(--p-kurve-aus);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .mode:focus-within {
+  .mode-trigger :global(svg) {
+    flex: none;
+  }
+  .mode-trigger[aria-expanded='true'] {
     background: var(--g-hover);
-    color: var(--g-text);
   }
-  @media (hover: hover) and (pointer: fine) {
-  .mode:hover {
-    background: var(--g-hover);
-    color: var(--g-text);
-  }
-}
-  .mode select {
-    appearance: none;
-    background: transparent;
-    border: 0;
-    padding: 0;
-    color: inherit;
-    font: inherit;
-    cursor: pointer;
-    outline: none;
-  }
-  .mode select option {
-    color: var(--tinte);
-    background: var(--white);
-  }
-  .mode:has(select:focus-visible) {
+  .mode-trigger:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
+  }
+  .mode-trigger:active {
+    transform: scale(0.97);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .mode-trigger:hover {
+      background: var(--g-hover);
+    }
   }
   .nur-ansehen {
     flex: none;
@@ -391,7 +394,6 @@
   }
   .project[aria-expanded='true'] { background: var(--frost); }
   @media (max-width: 1024px) {
-    .mode,
     .project,
     .sep {
       display: none;

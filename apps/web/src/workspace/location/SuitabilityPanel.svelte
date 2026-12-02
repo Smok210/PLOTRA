@@ -80,6 +80,21 @@
   });
   const openCount = $derived(checklist.filter((i) => i.status === 'open').length);
   const canEdit = $derived(suitability.canEdit);
+  /**
+   * Grund ohne Gesamtnote: ungeprüfte Ausschlussgründe als klarer Satz mit nächstem Schritt (Abhaken unter „Ausschlussgründe“);
+   * die übrigen Gründe wie bisher aus blockText
+   */
+  const reasonText = $derived.by(() => {
+    if (!profile) return '';
+    const ex = profile.blocks.flatMap((b) => (b.reason === 'exclusion' ? [b.criterion] : []));
+    if (!ex.length) return blockText(profile.blocks);
+    const list = ex.map((c) => criterionLabel(c)).join(', ');
+    const own = canEdit
+      ? t('No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.', { list })
+      : t('No overall score until the exclusion reason is checked: {list}. The project team confirms the check.', { list });
+    const rest = blockText(profile.blocks.filter((b) => b.reason === 'checklist'));
+    return rest ? `${own} ${rest}` : own;
+  });
 
   /* ---- Prüfliste: Status und Notiz ---- */
   const STATUSES: ChecklistStatus[] = ['open', 'checked', 'problem'];
@@ -231,7 +246,7 @@
       {#if profile.score !== null}
         <b class="t-score hk-num">{profile.score}</b><span class="t-of hk-num">/ 100</span>
       {:else}
-        <span class="t-reason">{blockText(profile.blocks)}</span>
+        <span class="t-reason">{reasonText}</span>
       {/if}
       {#if custom}
         <!-- angepasste Gewichtung (früher im Reiter einstellbar): nur noch Kennzeichen und Rückweg zum Standard -->
@@ -439,7 +454,7 @@
     flex-direction: column;
     gap: 6px;
     padding: 8px 10px;
-    border-left: 2px solid var(--ui-danger);
+    /* Fläche statt farbigem Rand links (Regel 02.12.2026) */
     border-radius: var(--r-kasten);
     background: var(--ui-danger-soft);
     color: var(--tinte);

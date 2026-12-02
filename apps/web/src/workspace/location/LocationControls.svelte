@@ -1,6 +1,6 @@
 <script lang="ts">
   // Standort-Tool, linke Spalte (Dok. 74 Stufe 4): zwei Reiter statt drei Spalten.
-  //  · Karte: vier Ansichten als Kacheln mit Piktogramm, Fortbewegung, darunter die Kennzahlen der Ansicht (Zahlenkacheln,
+  //  · Karte: vier Ansichten als Wahlzeilen mit Piktogramm (02.12.2026, vorher Kacheln), Fortbewegung, darunter die Kennzahlen der Ansicht (Zahlenkacheln,
   //    nächstes Ziel je Thema mit Piktogramm und Wegbalken, Netz-Befunde, Schichten-Zeilen). Themen und Ebenen filtert die
   //    Legende im Plan, Skizzieren sitzt im Plankopf.
   //  · Bewertung: Eignungsprofil mit den Grundlagen des früheren Steckbriefs.
@@ -44,6 +44,7 @@
   {/if}
 
   {#if tab === 'map'}
+    <!-- Ansichtswahl als Wahlliste (Zeilen mit Symbol), nicht als umrandete Kacheln -->
     <ul class="views" aria-label={t('View')}>
       {#each MAP_VIEWS as v (v)}
         <li>
@@ -92,60 +93,54 @@
     padding: 0 16px;
     min-width: 0;
   }
-  /* vier Ansichten als 2 × 2 Kacheln gleicher Höhe (Lovable `.project-view-tiles`): Symbol über dem Namen,
-     Nebel-Kante, gewählt schwarz gefüllt – nichts springt, auch wenn ein Name zwei Zeilen braucht */
+  /* vier Ansichten als ruhige Wahlliste (02.12.2026) statt 2 × 2 umrandeter Kacheln: Zeile 32 hoch, Symbol + Name,
+     gewählt = Petrol-Tönung (Listenzeile), keine Kante – keine Karten in der Panel-Karte */
   .views {
     list-style: none;
-    margin: 0;
+    margin: 0 -8px;
     padding: 0;
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    grid-auto-rows: 68px;
-    gap: 6px;
-  }
-  .views li { display: flex; }
-  .view {
-    width: 100%;
-    height: 100%;
     display: flex;
     flex-direction: column;
+    gap: 2px;
+  }
+  .views li { display: flex; min-width: 0; }
+  .view {
+    width: 100%;
+    min-height: var(--h-bedien);
+    display: flex;
     align-items: center;
-    justify-content: center;
-    gap: 6px;
-    padding: 6px 4px;
-    background: var(--white);
-    border: 1px solid var(--fog);
-    border-radius: var(--r-knopf);
-    text-align: center;
-    font-size: var(--p-schrift-12);
+    gap: 8px;
+    padding: 4px 8px;
+    border-radius: var(--p-radius-bedien);
+    text-align: left;
+    font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-normal);
     line-height: var(--p-zeile-eng);
-    color: var(--slate);
-    transition:
-      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
-      color var(--p-dauer-bedien) var(--p-kurve-aus);
+    color: var(--tinte);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .view span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+  .view span { min-width: 0; overflow-wrap: anywhere; }
   .view :global(svg) {
-    color: currentColor;
+    color: var(--tinte-2);
     flex: none;
   }
   @media (hover: hover) and (pointer: fine) {
   .view:hover {
-    background: var(--frost);
-    color: var(--ink);
+    background: var(--hover);
   }
 }
-  /* gewählte Kachel: weiß mit 2-px-Petrol-Kante, Schrift bleibt Graphit */
   .view.on {
-    background: var(--white);
-    border-color: transparent;
-    box-shadow: var(--wahl-kante);
-    color: var(--tinte);
+    background: var(--wahl-zeile);
+  }
+  .view.on :global(svg) {
+    color: var(--zustand);
   }
   .view:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
+  }
+  .view:active {
+    transform: scale(0.97);
   }
   /* Themenchip: Farbe nur als Punkt (Themenfarbe als feine Marke, wie die Streifen der Ziele im Plan) */
   .edit-row {

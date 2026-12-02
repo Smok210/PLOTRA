@@ -75,6 +75,8 @@
       <span class="nr" aria-hidden="true">{i + 1}</span>
       {#if reached[s.key] && !on}<span class="done-dot" aria-hidden="true"></span>{/if}
       <span class="name">{s.label}</span>
+      <!-- Punkt ist nur Grafik: Zustand für Bildschirmleser als Text -->
+      {#if reached[s.key]}<span class="visually-hidden">, {t('completed')}</span>{/if}
     </button>
     {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
   {/each}

@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "An der Straße: Gewerbe nur in Abschnitten an einer Straßenkante der Zone, Wohnungen im Hof. Ohne bekannte Straßenkanten bekommt jedes Erdgeschoss Gewerbe.",
   "On the street": "An der Straße",
   "residential ground floor": "EG Wohnen",
-  "commercial ground floor": "EG Gewerbe"
+  "commercial ground floor": "EG Gewerbe",
+  "End presentation": "Präsentation beenden",
+  "Hide hints, key figures and legends over the scene": "Hinweise, Kennzahlen und Legenden über der Szene ausblenden",
+  "Choose federal state": "Bundesland wählen",
+  "completed": "erledigt",
+  "Demolish existing buildings?": "Bestandsgebäude abreißen?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Das Bestandsgebäude auf dieser Zone wird ausgeblendet und vom Generator nicht mehr berücksichtigt. Rückgängig mit Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Die {n} Bestandsgebäude auf dieser Zone werden ausgeblendet und vom Generator nicht mehr berücksichtigt. Rückgängig mit Ctrl/⌘ + Z.",
+  "1 problem": "1 Problem",
+  "{n} problems": "{n} Probleme",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Berechnet zuerst einen Vorschlag. Übernehmen verändert die Geometrie: verschattende Gebäude verlieren Geschosse. Rückgängig mit Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Keine Gesamtnote, bis der Ausschlussgrund geprüft ist: {list}. Prüfen Sie ihn und haken Sie unter „Ausschlussgründe“ „geprüft“ an.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Keine Gesamtnote, bis der Ausschlussgrund geprüft ist: {list}. Die Prüfung bestätigt das Projektteam."
 };
 export default dict;

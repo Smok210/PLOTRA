@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Przy ulicy: usługi tylko w segmentach przy krawędzi ulicy strefy, mieszkania od podwórza. Bez znanych krawędzi ulic każdy parter ma usługi.",
   "On the street": "Przy ulicy",
   "residential ground floor": "parter mieszkalny",
-  "commercial ground floor": "parter usługowy"
+  "commercial ground floor": "parter usługowy",
+  "End presentation": "Zakończ prezentację",
+  "Hide hints, key figures and legends over the scene": "Ukryj wskazówki, wskaźniki i legendy nad sceną",
+  "Choose federal state": "Wybierz kraj związkowy",
+  "completed": "ukończono",
+  "Demolish existing buildings?": "Wyburzyć istniejące budynki?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Istniejący budynek w tej strefie zostanie ukryty i generator nie będzie go uwzględniał. Cofnij: Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "{n} istniejących budynków w tej strefie zostanie ukrytych i generator nie będzie ich uwzględniał. Cofnij: Ctrl/⌘ + Z.",
+  "1 problem": "1 problem",
+  "{n} problems": "Problemy: {n}",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Najpierw oblicza propozycję. Jej zastosowanie zmienia geometrię: zacieniające budynki tracą kondygnacje. Cofnij: Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Brak oceny łącznej, dopóki przesłanka wykluczająca nie zostanie sprawdzona: {list}. Sprawdź ją i zaznacz „sprawdzone” w sekcji Przesłanki wykluczające.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Brak oceny łącznej, dopóki przesłanka wykluczająca nie zostanie sprawdzona: {list}. Sprawdzenie potwierdza zespół projektu."
 };
 export default dict;

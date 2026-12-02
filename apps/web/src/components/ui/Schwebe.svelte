@@ -14,9 +14,11 @@
     /** ohne Panel-Polster (Inhalt bringt eigenes mit) */
     roh?: boolean;
     ariaLabel?: string;
+    /** Abstand zu den Bildschirmrändern; z. B. { top: 64 }, damit lange Flächen unter der Kopfleiste beginnen */
+    abstand?: number | Partial<Record<'top' | 'right' | 'bottom' | 'left', number>>;
     class?: string;
   }
-  let { children, align = 'start', side = 'bottom', sideOffset = 8, breite, roh = false, ariaLabel, class: kl = '' }: Props = $props();
+  let { children, align = 'start', side = 'bottom', sideOffset = 8, breite, roh = false, ariaLabel, abstand = 12, class: kl = '' }: Props = $props();
 </script>
 
 <Popover.Portal>
@@ -25,7 +27,7 @@
     {align}
     {side}
     {sideOffset}
-    collisionPadding={12}
+    collisionPadding={typeof abstand === 'number' ? abstand : { top: 12, right: 12, bottom: 12, left: 12, ...abstand }}
     aria-label={ariaLabel}
     style={breite ? `width: ${breite}` : undefined}
   >

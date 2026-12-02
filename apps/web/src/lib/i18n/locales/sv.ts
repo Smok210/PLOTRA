@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Mot gatan: lokaler bara i sektioner längs en gatukant i zonen, bostäder mot gården. Utan kända gatukanter får varje bottenvåning lokaler.",
   "On the street": "Mot gatan",
   "residential ground floor": "BV bostäder",
-  "commercial ground floor": "BV lokaler"
+  "commercial ground floor": "BV lokaler",
+  "End presentation": "Avsluta presentation",
+  "Hide hints, key figures and legends over the scene": "Dölj tips, nyckeltal och teckenförklaringar över scenen",
+  "Choose federal state": "Välj delstat",
+  "completed": "klar",
+  "Demolish existing buildings?": "Riva befintliga byggnader?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Den befintliga byggnaden i zonen döljs och beaktas inte längre av generatorn. Ångra med Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "De {n} befintliga byggnaderna i zonen döljs och beaktas inte längre av generatorn. Ångra med Ctrl/⌘ + Z.",
+  "1 problem": "1 problem",
+  "{n} problems": "{n} problem",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Beräknar först ett förslag. Att tillämpa det ändrar geometrin: skuggande byggnader förlorar våningar. Ångra med Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Inget totalbetyg förrän uteslutningsgrunden är kontrollerad: {list}. Granska den och bocka i ”kontrollerat” under Uteslutningsgrunder.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Inget totalbetyg förrän uteslutningsgrunden är kontrollerad: {list}. Projektteamet bekräftar kontrollen."
 };
 export default dict;

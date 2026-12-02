@@ -174,7 +174,8 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
-  /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben) */
+  /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben);
+     Umbruch nur zwischen Wörtern, ohne Silbentrennung – Volltext steht im Tooltip */
   .tl {
     font-size: var(--p-schrift-11);
     line-height: var(--p-zeile-eng);
@@ -183,10 +184,13 @@
     overflow: hidden;
     text-align: center;
     white-space: normal;
-    overflow-wrap: anywhere;
-    hyphens: auto;
+    overflow-wrap: normal;
+    word-break: normal;
+    hyphens: manual;
+    text-wrap: balance;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
   }
   .on .tl {

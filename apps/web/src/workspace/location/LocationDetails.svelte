@@ -251,7 +251,7 @@
         </header>
         <div class="stats">
           {#each bands as b, i (b)}
-            <div class="stat"><b class="hk-num">{bandCounts[i]}</b><span>{t('in {n} min', { n: b })}</span></div>
+            <div class="stat"><span>{t('in {n} min', { n: b })}</span><b class="hk-num">{bandCounts[i]}</b></div>
           {/each}
         </div>
         <header class="h"><h3>{t('Nearest destination per topic')}</h3></header>
@@ -404,26 +404,25 @@
     color: var(--tinte);
     letter-spacing: -0.005em;
   }
+  /* Kennzahlen als einfache Zeilen mit Haarlinie: Name grau links, Wert rechts (keine Kacheln, Reihenfolge wie im Markup) */
   .stats {
-    display: grid;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 8px;
+    display: flex;
+    flex-direction: column;
   }
   .stat {
     display: flex;
-    flex-direction: column;
-    gap: 2px;
-    padding: 8px 10px;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-kasten);
-    background: var(--white);
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 12px;
+    padding: 6px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
   .stat b {
-    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-titel) var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-13)/var(--p-zeile-eng) var(--font-family-mono);
     color: var(--tinte);
   }
   .stat span {
-    font-size: var(--p-schrift-11);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .dot {
@@ -652,8 +651,8 @@
     flex-direction: column;
     gap: 10px;
     padding: 10px 12px 12px;
+    /* Gruppenfarbe nur am 6-px-Statuspunkt im Kopf, kein farbiger Rand links */
     border: 1px solid var(--linie);
-    border-left: 2px solid var(--c);
     border-radius: var(--r-kasten);
     background: var(--white);
   }
@@ -663,7 +662,9 @@
     gap: 8px;
   }
   .card-head .dot {
-    margin-top: 4px;
+    width: 6px;
+    height: 6px;
+    margin-top: 6px;
   }
   .card-title {
     flex: 1;

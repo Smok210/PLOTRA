@@ -33,8 +33,20 @@
   import { tooltip } from '../../lib/actions/tooltip';
   import type { BuildingObject } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
+  import { parkingSite } from '../../lib/workspace/parkingSite.svelte';
+  import { lawOfRegion, type LandCode } from '../../lib/workspace/siteDefaults';
 
   const ws = getWorkspace();
+  // Landesrecht aus derselben Quelle wie der Baukörper (Stellplatz-/Abstandsregeln: Land des Standorts vom Server). Findet das
+  // Geocoding der Grundriss-Karte kein Bundesland, gilt dieses Land – der Hinweis „nicht bestimmt“ bleibt nur ohne jedes Land.
+  $effect(() => {
+    if (ws.projectId) void parkingSite.load(ws.projectId, ws.evaluationId || undefined);
+  });
+  $effect(() => {
+    const land = parkingSite.data?.land as LandCode | null | undefined;
+    const law = detailedPlans.law;
+    if (land && law?.kind === 'unknown') detailedPlans.law = lawOfRegion({ country: 'de', land, name: null });
+  });
   let libraryOpen = $state(false);
   const buildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
   /** Punkthäuser mit Fächer aus 3, 5 oder 6 Wohnungen: geteilt, aber ohne Grundrisse (nur Kreuz/Windmühle mit vier Wohnungen) */

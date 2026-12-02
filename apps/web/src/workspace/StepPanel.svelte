@@ -362,25 +362,20 @@
     display: none;
   }
   /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel steigen die
-     ersten Bausteine des Panels versetzt 6 px auf. Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
+     ersten Bausteine des Panels 6 px auf – Inhaltswechsel höchstens 240 ms, Staffelung höchstens 80 ms (02.12.2026).
+     Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
   @media (prefers-reduced-motion: no-preference) {
     .step-panel {
       animation: panel-in var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
     .body > :global(*) {
-      animation: panel-rise var(--p-dauer-flaeche) var(--p-kurve-aus) backwards;
+      animation: panel-rise var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
     .body > :global(:nth-child(2)) {
-      animation-delay: 50ms;
+      animation-delay: 40ms;
     }
-    .body > :global(:nth-child(3)) {
-      animation-delay: 100ms;
-    }
-    .body > :global(:nth-child(4)) {
-      animation-delay: 150ms;
-    }
-    .body > :global(:nth-child(n + 5)) {
-      animation-delay: 200ms;
+    .body > :global(:nth-child(n + 3)) {
+      animation-delay: 80ms;
     }
   }
   @keyframes panel-in {

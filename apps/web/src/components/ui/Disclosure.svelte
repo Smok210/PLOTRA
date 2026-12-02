@@ -7,6 +7,7 @@
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import { storage } from '../../lib/stores/ui';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   interface Props {
     id: string;
@@ -31,7 +32,8 @@
   <button type="button" class="row" aria-expanded={open} aria-controls={uid} onclick={toggle}>
     <span class="ico" class:warn={tone === 'warn'}><Icon name={icon} size={18} /></span>
     <span class="title">{title}</span>
-    {#if summary}<span class="summary" class:warn={tone === 'warn'}>{summary}</span>{/if}
+    <!-- Kurzfassung darf zweizeilig umbrechen; der Volltext steht zusätzlich im Tooltip -->
+    {#if summary}<span class="summary" class:warn={tone === 'warn'} use:tooltip={{ text: title, description: summary, placement: 'top' }}>{summary}</span>{/if}
     <span class="chev"><Icon name="chevron-down" size={16} /></span>
   </button>
   {#if open}
@@ -81,10 +83,14 @@
     min-width: 0;
     text-align: right;
     font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-eng);
     color: var(--ui-text-2);
-    white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
   .chev {
     display: flex;

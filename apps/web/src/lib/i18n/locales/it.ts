@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Su strada: commerciale solo nelle sezioni lungo un bordo stradale della zona, abitazioni verso la corte. Senza bordi stradali noti ogni piano terra è commerciale.",
   "On the street": "Su strada",
   "residential ground floor": "PT residenziale",
-  "commercial ground floor": "PT commerciale"
+  "commercial ground floor": "PT commerciale",
+  "End presentation": "Termina presentazione",
+  "Hide hints, key figures and legends over the scene": "Nascondi avvisi, indicatori e legende sulla scena",
+  "Choose federal state": "Scegli il Land",
+  "completed": "completato",
+  "Demolish existing buildings?": "Demolire gli edifici esistenti?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "L’edificio esistente in questa zona viene nascosto e non è più considerato dal generatore. Annulla con Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "I {n} edifici esistenti in questa zona vengono nascosti e non sono più considerati dal generatore. Annulla con Ctrl/⌘ + Z.",
+  "1 problem": "1 problema",
+  "{n} problems": "{n} problemi",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Calcola prima una proposta. Applicarla modifica la geometria: gli edifici che ombreggiano perdono piani. Annulla con Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Nessun punteggio complessivo finché il motivo di esclusione non è verificato: {list}. Controllalo e spunta «verificato» in Motivi di esclusione.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Nessun punteggio complessivo finché il motivo di esclusione non è verificato: {list}. La verifica è confermata dal team di progetto."
 };
 export default dict;

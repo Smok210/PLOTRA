@@ -12,6 +12,7 @@
   import type { ContextBuildingNormalized } from '../../lib/types';
   import type { SunMode } from '../../lib/workspace/store.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { tooltip } from '../../lib/actions/tooltip';
   import { proposeSunImprovement, sharePct, type SunProposal } from '../../lib/workspace/sunImprove';
   import { formatNumber } from '../../lib/util/math';
   import { notify } from '../../lib/stores/ui';
@@ -198,11 +199,17 @@
     {/if}
   {/if}
   {#if !current?.changes.length}
-    <Button stretch icon="sun" loading={improving} disabled={ws.readOnly} onclick={improve}>{t('Improve sunlight')}</Button>
+    <!-- Hinweis am Knopf: das Übernehmen des Vorschlags verändert die Geometrie (Geschosse) -->
+    <span class="improve-tip" use:tooltip={{ text: t('Improve sunlight'), description: t('Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.'), placement: 'top' }}>
+      <Button stretch icon="sun" loading={improving} disabled={ws.readOnly} onclick={improve}>{t('Improve sunlight')}</Button>
+    </span>
   {/if}
 </div>
 
 <style>
+  .improve-tip {
+    display: flex;
+  }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Vorgaben als Segmentschiene (gewählt weiß mit
      violettem Ring), Zeiten/Achsen in Geist Mono Variable. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
   .desc {

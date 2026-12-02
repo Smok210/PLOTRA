@@ -29,6 +29,7 @@
   import IconButton from '../../components/ui/IconButton.svelte';
   import { Popover } from 'bits-ui';
   import Schwebe from '../../components/ui/Schwebe.svelte';
+  import Modal from '../../components/ui/Modal.svelte';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
   import { roofOptions } from '../../lib/scene/roofOptions';
@@ -341,6 +342,29 @@
     // Rückmeldung, weil der Textknopf ohne Rückfrage löscht; Rückgängig bleibt über die Kopfzeile bzw. Ctrl/⌘ + Z
     notify.info(t('{n} buildings removed. Undo with Ctrl/⌘ + Z.', { n }), t('Zone cleared'));
   }
+  // Abreißen mit Rückfrage: blendet alle Bestandsgebäude der Zone aus (rückgängig machbar)
+  let demolishOpen = $state(false);
+  function demolish() {
+    demolishOpen = false;
+    ws.contextBuildings.setHiddenMany(existing.map((e) => e.id), true);
+  }
+  // Fußleiste: eine Statuszeile fasst die Prüfungen zusammen, die Liste klappt über der Fußleiste auf
+  let issuesOpen = $state(false);
+  const issues = $derived.by(() => {
+    const out: { text: string; bad: boolean }[] = [];
+    if (!hasBuildings) return out;
+    if (scrIssue) out.push({ text: scrIssue, bad: true });
+    if (ws.setbacks?.violations) out.push({ text: t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations }), bad: true });
+    if (ws.setbacks?.notes) out.push({ text: t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes }), bad: false });
+    return out;
+  });
+  const problemCount = $derived(issues.filter((i) => i.bad).length);
+  const statusText = $derived(
+    problemCount ? (problemCount === 1 ? t('1 problem') : t('{n} problems', { n: problemCount })) : ws.setbacksLoading && !ws.setbacks ? t('Checking…') : ws.setbacks ? t('Setback areas kept') : ''
+  );
+  $effect(() => {
+    if (!issues.length) issuesOpen = false;
+  });
   const parkingLabel = $derived({ garage: t('Underground garage'), surface: t('Surface parking'), both: t('Surface + underground garage'), courtyard: t('Under courtyard') }[parkingMode]);
   const setbackSummary = $derived(setbackMode === 'off' ? t('Off') : `${setbackMode === 'boundary' ? t('On the boundary') + ' · ' : ''}${formatNumber(inputs.setbackRules!.factor, 2)} H · ${t('min.')} ${formatNumber(inputs.setbackRules!.minDepth, 1)} m`);
   const mixSummary = $derived(unitError ? t('Check') : (mixPick ? MIX_LABEL[mixPick] + ' · ' : '') + `${inputs.targetUnitDistribution.targetDistribution.filter((d) => d.percentage > 0).length} ${t('types')}`);
@@ -365,6 +389,29 @@
 </script>
 
 <div class="gz">
+  {#if existing.length && !locked}
+    <!-- Bestand auf der Zone: ruhige Zeile oben, Aktion rechts; Abreißen erst nach Rückfrage -->
+    <div class="existing" role="status">
+      <Icon name="building" size={14} />
+      <span class="existing-text">
+        {existing.length === 1
+          ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
+          : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })}
+      </span>
+      <Button size="small" variant="secondary" icon="trash" onclick={() => (demolishOpen = true)}>{t('Demolish')}</Button>
+    </div>
+    <Modal bind:open={demolishOpen} title={t('Demolish existing buildings?')} width="26rem">
+      <p class="modal-p">
+        {existing.length === 1
+          ? t('The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.')
+          : t('The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.', { n: existing.length })}
+      </p>
+      {#snippet footer()}
+        <Button onclick={() => (demolishOpen = false)}>{t('Cancel')}</Button>
+        <Button variant="danger" icon="trash" onclick={demolish}>{t('Demolish')}</Button>
+      {/snippet}
+    </Modal>
+  {/if}
   <!-- Nutzer 27.11.2026: drei Reiter statt einer langen Liste – Ziel (Formen, GFZ, Geschosse, Wohnungsmix), Regeln (Abstandsflächen,
        Stellplätze), Gestalt (Städtebau, Gebäude); „Generieren“ bleibt unten fest -->
   <div class="gz-tabs">
@@ -469,7 +516,7 @@
     <Disclosure defaultOpen id="gz-parking" icon="parking" title={t('Parking')} summary={`${parkingLabel} · ${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>
       <PictoPicker
         label={t('Parking solution')}
-        columns={4}
+        columns={2}
         value={parkingMode}
         options={[
           { value: 'garage', icon: 'park-garage', label: t('Underground garage') },
@@ -656,27 +703,21 @@
     <Callout level="error">{t('This zone is below 400 m² and cannot be used for generation. You can still draw buildings on it manually.')}</Callout>
   {/if}
 
-  <!-- Hinweis, Knopf, Ergebnis und Entfernen in einer haftenden Fußzeile: die Rückmeldung steht dort, wo generiert wird -->
+  <!-- Fußleiste (02.12.2026): nur „Generieren“, „…“ und eine Statuszeile; die Liste der Probleme klappt darüber auf -->
   <div class="footer">
-    {#if existing.length && !locked && !ws.readOnly}
-      <div class="existing" role="status">
-        <p>
-          <Icon name="building" size={14} />
-          <span>
-            {existing.length === 1
-              ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
-              : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })}
-          </span>
-        </p>
-        <Button size="small" variant="secondary" icon="trash" onclick={() => ws.contextBuildings.setHiddenMany(existing.map((e) => e.id), true)}>{t('Demolish')}</Button>
-      </div>
-    {/if}
-    {#if hasBuildings}
-      <p class="note">{t('Replaces the planned buildings in this zone; existing buildings that are shown stay.')}</p>
+    {#if issuesOpen && issues.length}
+      <ul class="issues" id="gz-issues">
+        {#each issues as it, i (i)}
+          <li class:bad={it.bad}><span class="dot" aria-hidden="true"></span><span>{it.text}</span></li>
+        {/each}
+      </ul>
     {/if}
     <!-- eine Hauptaktion; Nebenfunktionen im Menü daneben (Anordnung 25.11.2026, Briefing 83 §1) -->
     <div class="gen-row">
-      <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+      <!-- Erklärung als Tooltip am Knopf statt als Text in der Fußleiste -->
+      <span class="gen-btn" use:tooltip={{ text: t('Generate'), description: t('Replaces the planned buildings in this zone; existing buildings that are shown stay.'), disabled: !hasBuildings, placement: 'top' }}>
+        <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+      </span>
       {#if !locked && (hasBuildings || variants.length >= 2 || !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign))}
       <span class="more-wrap">
         <Popover.Root bind:open={moreOpen}>
@@ -732,16 +773,17 @@
       {/if}
     </div>
     {#if hasBuildings}
-      <!-- Ergebnis der Prüfungen (laufen im Hintergrund) direkt unter „Generieren“, mit Weg zu Auswerten -->
-      <!-- je Prüfung eine Zeile; Warnfarbe nur an der Zeile, die verletzt ist -->
-      <div class="result" role="status">
-        {#if scrIssue}<span class="bad">{scrIssue}</span>{/if}
-        {#if ws.setbacksLoading && !ws.setbacks}<span>{t('Checking…')}</span>
-        {:else if ws.setbacks?.violations}<span class="bad">{t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations })}</span>
-        {:else if ws.setbacks}<span>{t('Setback areas kept')}</span>{/if}
-        {#if ws.setbacks?.notes}<span>{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
-      </div>
-      <div class="result-actions">
+      <!-- Ergebnis der Prüfungen (laufen im Hintergrund) in einer Zeile: Anzahl der Probleme bzw. „eingehalten“, Weg zu Auswerten -->
+      <div class="status-row" role="status">
+        {#if issues.length}
+          <button type="button" class="status" class:bad={problemCount > 0} aria-expanded={issuesOpen} aria-controls="gz-issues" onclick={() => (issuesOpen = !issuesOpen)}>
+            {#if problemCount}<span class="dot" aria-hidden="true"></span>{/if}
+            <span class="status-text">{statusText}</span>
+            <Icon name={issuesOpen ? 'chevron-down' : 'chevron-up'} size={14} />
+          </button>
+        {:else if statusText}
+          <span class="status plain"><span class="status-text">{statusText}</span></span>
+        {/if}
         <button type="button" class="text-link review" onclick={() => ws.setStep('review')}>{t('Review')}<Icon name="chevron-right" size={14} /></button>
       </div>
     {/if}
@@ -892,22 +934,85 @@
     color: var(--tinte-2);
     line-height: var(--p-zeile-klein);
   }
-  .result {
+  /* eine Statuszeile (24): Zusammenfassung links, „Auswerten“ rechts */
+  .status-row {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    min-height: var(--h-mini);
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    min-width: 0;
+    height: var(--h-mini);
+    padding: 0 4px;
+    margin-left: -4px;
+    border-radius: var(--p-radius-bedien);
+    font-size: var(--p-schrift-12);
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
+  }
+  .status.bad {
+    color: var(--ui-warn-text);
+    font-weight: var(--p-gewicht-betont);
+  }
+  .status-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  button.status:active {
+    transform: scale(0.97);
+  }
+  button.status:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button.status:hover {
+      background: var(--hover);
+      color: var(--tinte);
+    }
+  }
+  /* Statuspunkt 6 px statt farbiger Ränder */
+  .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-text-3);
+  }
+  .status.bad .dot,
+  .issues .bad .dot {
+    background: var(--p-farbe-hinweis);
+  }
+  /* aufgeklappte Liste der Probleme direkt über „Generieren“ */
+  .issues {
     display: flex;
     flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0 0 4px;
+    list-style: none;
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
-    font-variant-numeric: tabular-nums;
   }
-  .result .bad {
-    color: var(--ui-warn-text);
-  }
-  .result-actions {
+  .issues li {
     display: flex;
-    flex-wrap: wrap;
     align-items: baseline;
-    gap: 4px 12px;
+    gap: 8px;
+    min-width: 0;
+  }
+  .issues li .dot {
+    transform: translateY(-2px);
+  }
+  .issues li.bad {
+    color: var(--tinte);
   }
   .text-link.review {
     margin-left: auto;
@@ -920,32 +1025,31 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
+  /* Bestand auf der Zone: eine ruhige Zeile ohne Kasten, Aktion rechts */
   .existing {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
-    padding: 10px;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-kasten, var(--p-radius-flaeche));
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
-  .existing p {
-    display: flex;
-    gap: 8px;
-    margin: 0;
-  }
-  .existing p > :global(svg) {
-    flex-shrink: 0;
-    margin-top: 1px;
+  .existing > :global(svg) {
+    flex: none;
     color: var(--grey-500);
   }
-  .note {
-    font-size: var(--ui-fs-1);
-    color: var(--tinte-2);
+  .existing-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .existing :global(.btn) {
+    flex: none;
+  }
+  .modal-p {
+    margin: 0;
+    font-size: var(--p-schrift-13);
     line-height: var(--p-zeile-klein);
+    color: var(--tinte-2);
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover, Chevron schiebt sich 3 px nach rechts */
   .text-link {
@@ -1058,17 +1162,23 @@
     flex-direction: column;
     gap: 8px;
     position: sticky;
-    bottom: -18px;
+    /* bündig an der Unterkante des Panels (Scrollbereich hat 24 px Polster unten) – sonst scheint Inhalt darunter durch */
+    bottom: -24px;
     z-index: 1;
     background: var(--white);
-    padding: 12px 16px 16px;
+    padding: 12px 16px 12px;
     margin: 0 -16px -16px;
     border-top: 1px solid var(--fog);
   }
   .gen-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+  }
+  .gen-btn {
+    flex: 1;
+    min-width: 0;
+    display: flex;
   }
   .more-wrap {
     position: relative;

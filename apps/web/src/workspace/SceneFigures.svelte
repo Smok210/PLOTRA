@@ -119,7 +119,7 @@
     border: 1px solid var(--fog);
     overflow: hidden;
     pointer-events: none;
-    animation: figures-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
+    animation: figures-in var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   /* eingeklapptes Panel: die Leiste zum Öffnen steht oben links, die Kacheln darunter */
   .scene-figures.shifted {
@@ -140,9 +140,10 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.01em;
   }
+  /* Beschriftung mindestens 11 px; Graphit 75 auf Weiß ≈ 5,9:1 */
   .tile span {
     color: var(--ink-60);
-    font-size: 10px;
+    font-size: var(--p-schrift-11);
   }
   @keyframes figures-in {
     from {

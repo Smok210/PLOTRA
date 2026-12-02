@@ -35,9 +35,11 @@
 
   const legends = $derived.by<LegendModel[]>(() => {
     const out: LegendModel[] = [];
-    // Fassadenfarben: nur, wenn an einer Fassade wirklich eine Farbe liegt
+    // Fassadenfarben (Lärm/Sonne): nur in Grundrisse und Auswerten, wo die Umweltwerte gelesen werden, und nur, wenn an einer
+    // Fassade wirklich eine Farbe liegt (Nutzer 02.12.2026: nicht dauerhaft in jedem Schritt)
     const mode = environmentData.bandMode;
-    if (mode !== 'off' && buildings.some((b) => facadeBands(b, environmentData.of(b), mode).length > 0)) {
+    const bandStep = ws.step === 'plans' || ws.step === 'review';
+    if (bandStep && mode !== 'off' && buildings.some((b) => facadeBands(b, environmentData.of(b), mode).length > 0)) {
       const g = bandLegend(mode);
       if (g) out.push(g);
     }
@@ -97,7 +99,7 @@
       use:tooltip={{ text: open ? t('Hide legend') : t('Show legend'), description: t('Colours of the visible map layers and overlays'), placement: 'top' }}
       onclick={toggle}
     >
-      <Icon name="list" size={18} />
+      <Icon name="list" size={16} />
     </button>
   </div>
 {/if}
@@ -111,16 +113,16 @@
     z-index: 24;
   }
   .toggle {
-    width: 48px;
-    height: 48px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
     display: grid;
     place-items: center;
-    border-radius: var(--r-pill);
+    border-radius: var(--p-radius-bedien);
     color: var(--tinte-2);
     transition:
       background-color var(--p-dauer-bedien) var(--p-kurve-aus),
       color var(--p-dauer-bedien) var(--p-kurve-aus),
-      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
   }
   @media (hover: hover) and (pointer: fine) {
   .toggle:hover {
@@ -128,13 +130,23 @@
     background: var(--hover);
   }
 }
-  /* gewählt: weiße Kachel mit Petrol-Kante */
+  .toggle:active {
+    transform: scale(0.97);
+  }
+  .toggle:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  /* gewählt: Werkzeugknopf in Petrol (Form 1) */
   .toggle.on {
-    color: var(--tinte);
-    background: var(--white);
-    box-shadow:
-      var(--wahl-kante),
-      var(--schatten-schwebe);
+    color: var(--auf-zustand);
+    background: var(--zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .toggle.on:hover {
+      color: var(--auf-zustand);
+      background: var(--zustand);
+    }
   }
   .card {
     position: absolute;
@@ -146,7 +158,9 @@
     max-height: min(50vh, 440px);
     display: flex;
     flex-direction: column;
-    padding: 12px 12px;
+    padding: 12px;
+    /* eine flache Fläche mit Flächenradius; die Legenden darin ohne eigene Rahmen */
+    border-radius: var(--p-radius-flaeche);
   }
   @media (prefers-reduced-motion: no-preference) {
     .card {
@@ -186,15 +200,11 @@
   .list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     overflow: auto;
     min-height: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;
-  }
-  .list > :global(.legend + .legend) {
-    padding-top: 10px;
-    border-top: 1px solid var(--linie-2);
   }
   @media (max-width: 900px) {
     .card {

@@ -292,6 +292,8 @@ export class WorkspaceStore {
   }
   /** Fassade gestalten (Fenstersymbole, Dok. 76): Editor über der Szene offen */
   facadeEditorOpen = $state(false);
+  /** Präsentieren (02.12.2026): Hinweise, Kennzahlen, Legenden und Assistent über der Szene ausgeblendet; nicht gespeichert */
+  presenting = $state(false);
   setShowFacade(v: boolean) {
     this.showFacade = v;
     storage.set('showFacade.v2', v);

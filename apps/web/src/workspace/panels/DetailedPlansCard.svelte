@@ -256,12 +256,29 @@
   <!-- Dok. 74 Stufe 5: eine Zeile statt Kasten; die ausführlichen Herkünfte stehen im Tooltip und beim Ändern -->
   <div class="detected-line">
     <span class="det-sum" use:tooltip={{ text: t('Detected'), description: `${t('Building law')}: ${lawText}\n${t('Street noise')}: ${noiseText}\n${t('Main wind direction')}: ${windText}`, placement: 'top' }}>
-      <span class:own={lawOverridden}>{lawShort}</span> · <span class:own={noiseFallback}>{t('Noise')}</span> · <span class:own={windOverridden}>{t('Wind')} {windShort}</span>
+      <span class="teil" class:own={lawOverridden}>{lawShort}</span> · <span class="teil" class:own={noiseFallback}>{t('Noise')}</span> · <span class="teil" class:own={windOverridden}>{t('Wind')} {windShort}</span>
     </span>
     <button type="button" class="link" aria-expanded={editing} aria-controls="fp-detected-edit" onclick={() => (editing = !editing)}>{editing ? t('Done') : t('Change')}</button>
   </div>
   {#if lawNote}
-    <p class="warn"><Icon name="alert" size={13} /><span>{lawNote}</span></p>
+    <div class="warn">
+      <Icon name="alert" size={13} />
+      <div class="warn-text">
+        <span>{lawNote}</span>
+        {#if law && law.kind !== 'nearest' && law.kind !== 'abroad' && !readOnly}
+          <!-- Land unbekannt: gleich hier wählen statt erst über „Ändern“ -->
+          <Select
+            ariaLabel={t('Building law')}
+            size="small"
+            stretch
+            value={detailedPlans.overrides.state ?? null}
+            placeholder={t('Choose federal state')}
+            options={LEGAL_STATES.filter((s) => s !== 'MBO').map((s) => ({ value: s, label: `${LAND_NAMES_DE[s as LandCode]} · ${LAW_NAME[s]}` }))}
+            onchange={(v: LegalState | null) => detailedPlans.setLegalState(v)}
+          />
+        {/if}
+      </div>
+    </div>
   {/if}
 
   {#if editing}
@@ -602,6 +619,21 @@
   .det-sum {
     flex: 1;
     min-width: 0;
+  }
+  /* Umbruch nur zwischen den Teilen („Wind aus Westen“ bleibt zusammen); „Ändern“ steht oben rechts */
+  .det-sum .teil {
+    white-space: nowrap;
+  }
+  .detected-line .link {
+    align-self: flex-start;
+    flex: none;
+  }
+  .warn-text {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    min-width: 0;
+    flex: 1;
   }
   .det-sum .own {
     color: var(--v-500);

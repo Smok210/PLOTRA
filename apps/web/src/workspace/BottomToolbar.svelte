@@ -3,6 +3,8 @@
   // Keine Text-Menüs mehr: jede Zonenart ist ein eigenes Werkzeug. Tooltip = Name + Taste.
   // Verschieben/Drehen/Löschen stehen seit Dok. 74 Stufe 2 im Kopf der Eigenschaften (SelectionActions); Messen hier.
   import IconButton from '../components/ui/IconButton.svelte';
+  import Icon from '../components/ui/Icon.svelte';
+  import { tooltip } from '../lib/actions/tooltip';
   import SegmentedControl from '../components/ui/SegmentedControl.svelte';
   import type { BuildingDetail } from '../lib/types';
   import { getWorkspace } from '../lib/workspace/context';
@@ -10,7 +12,45 @@
   import { isVegetationTool, type VegetationTool, type ZoneTool } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
 
+  // KI-Assistent und Präsentieren (02.12.2026): letzte Einträge der Leiste, Zustand und Umschalten beim Arbeitsbereich
+  let {
+    showAgent = false,
+    onAgent,
+    onPresent
+  }: { showAgent?: boolean; onAgent?: () => void; onPresent?: () => void } = $props();
   const ws = getWorkspace();
+
+  /** Zu wenig Platz bis zur Ansichtsleiste rechts: der Assistent zeigt nur sein Symbol (Name im Tooltip) */
+  function fitAgent(node: HTMLElement) {
+    const main = node.parentElement;
+    if (!main) return;
+    const place = () => {
+      node.classList.remove('compact');
+      const vr = main.querySelector<HTMLElement>('.view-toolbar')?.getBoundingClientRect();
+      const limit = vr && vr.width ? vr.left - 12 : main.getBoundingClientRect().right - 12;
+      if (node.getBoundingClientRect().right > limit) node.classList.add('compact');
+    };
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    // Panels gleiten beim Öffnen: nach der Bewegung noch einmal messen
+    const later = () => {
+      place();
+      clearTimeout(timer);
+      timer = setTimeout(place, 320);
+    };
+    const ro = new ResizeObserver(later);
+    ro.observe(main);
+    ro.observe(node);
+    const mo = new MutationObserver(later);
+    mo.observe(main, { attributes: true, attributeFilter: ['class', 'style'] });
+    later();
+    return {
+      destroy: () => {
+        ro.disconnect();
+        mo.disconnect();
+        clearTimeout(timer);
+      }
+    };
+  }
 
   type Z = { zone: ZoneTool; icon: string };
   const ZONES: Record<string, Z[]> = {
@@ -62,7 +102,7 @@
   const isZone = (z: ZoneTool) => ws.tool === 'zone' && ws.zoneTool === z;
 </script>
 
-<div class="dock" role="toolbar" aria-label={t('Site tools')}>
+<div class="dock" role="toolbar" aria-label={t('Site tools')} use:fitAgent>
   <div class="group hk-float">
     <IconButton shape="square" icon="cursor" label={t('Select')} description="Esc" placement="top" selected={ws.tool === 'select'} pressed={ws.tool === 'select'} onclick={() => ws.setTool('select')} />
     {#if showBuilding || zones.length}<span class="sep" aria-hidden="true"></span>{/if}
@@ -89,6 +129,24 @@
     {/if}
     <span class="sep" aria-hidden="true"></span>
     <IconButton shape="square" icon="ruler" label={t('Measure')} description="D" placement="top" selected={ws.tool === 'measure'} pressed={ws.tool === 'measure'} onclick={() => ws.setTool(ws.tool === 'measure' ? 'select' : 'measure')} />
+    <!-- Assistent und Präsentieren: abgesetzt von den Zeichenwerkzeugen; beim Präsentieren bleibt nur der Schalter zum Beenden -->
+    <span class="gap" aria-hidden="true"></span>
+    {#if showAgent && !ws.presenting}
+      <button type="button" class="agent" aria-label={t('Open AI assistant')} use:tooltip={{ text: t('AI assistant'), description: t('Ask, explain, change the scenario'), shortcut: '6', placement: 'top' }} onclick={onAgent}>
+        <span class="spark" aria-hidden="true"><Icon name="plotra" size={16} /></span>
+        <span class="agent-label">{t('AI assistant')}</span>
+      </button>
+    {/if}
+    <IconButton
+      shape="square"
+      icon="play"
+      label={ws.presenting ? t('End presentation') : t('Present')}
+      description={ws.presenting ? 'F · Esc' : `${t('Hide hints, key figures and legends over the scene')} · F`}
+      placement="top"
+      selected={ws.presenting}
+      pressed={ws.presenting}
+      onclick={onPresent}
+    />
   </div>
 
   {#if ws.tool === 'building'}
@@ -139,6 +197,57 @@
     padding: 2px;
     border-radius: var(--r-knopf);
   }
+  /* Abstand statt Linie zwischen Zeichenwerkzeugen und Assistent/Präsentieren (Gruppen ≥ 2× innerer Abstand) */
+  .gap {
+    width: 12px;
+    flex: none;
+  }
+  .agent {
+    height: var(--h-bedien);
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 10px 0 4px;
+    border-radius: var(--r-knopf);
+    color: var(--tinte);
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
+    white-space: nowrap;
+    flex: none;
+    transition:
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .agent:hover {
+      background: var(--hover);
+    }
+  }
+  .agent:active {
+    transform: scale(0.97);
+  }
+  .agent:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  /* Symbol des Assistenten auf hellem Salbei-Blau (wie bisher der schwebende Knopf) */
+  .spark {
+    width: var(--h-mini);
+    height: var(--h-mini);
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-knopf-s);
+    background: color-mix(in srgb, var(--site-select) 12%, var(--sage-100));
+    color: var(--site-select);
+  }
+  .dock:global(.compact) .agent {
+    width: var(--h-bedien);
+    padding: 0;
+    justify-content: center;
+  }
+  .dock:global(.compact) .agent-label {
+    display: none;
+  }
   .sep {
     width: 1px;
     height: 18px;
@@ -162,6 +271,14 @@
       transform: none;
       flex-wrap: wrap;
       max-width: calc(100% - 13rem);
+    }
+    .agent {
+      width: var(--h-bedien);
+      padding: 0;
+      justify-content: center;
+    }
+    .agent-label {
+      display: none;
     }
   }
 </style>

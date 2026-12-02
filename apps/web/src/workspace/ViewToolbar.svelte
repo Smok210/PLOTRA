@@ -18,7 +18,7 @@
   import { tooltip } from '../lib/actions/tooltip';
   import { Popover } from 'bits-ui';
   import Schwebe from '../components/ui/Schwebe.svelte';
-  import PictoPicker from '../components/ui/PictoPicker.svelte';
+  import Select from '../components/ui/Select.svelte';
   import Glyph from '../components/ui/Glyph.svelte';
   import Icon from '../components/ui/Icon.svelte';
   import { unitTypeColor } from '../lib/scene/SceneView';
@@ -161,7 +161,7 @@
   type RailId = Menu | 'facade';
   const railTools = $derived<{ id: RailId; icon: string; label: string; hint?: string; on: boolean; disabled?: boolean }[]>([
     { id: 'display', icon: 'palette', label: t('Display'), hint: displayLabel, on: menu === 'display' },
-    { id: 'checks', icon: 'setback', label: t('Checks'), hint: t('Setback areas, parcel boundaries, noise and sun on the facades'), on: menu === 'checks' || ws.showSetbacks || ws.showParcels },
+    { id: 'checks', icon: 'setback', label: t('Layers'), hint: t('Setback areas, parcel boundaries, noise and sun on the facades'), on: menu === 'checks' || ws.showSetbacks || ws.showParcels },
     { id: 'outdoor', icon: 'veg-park', label: t('Outdoor spaces'), hint: t('Planned automatically with paths; adjust here if needed'), on: menu === 'outdoor' },
     { id: 'view', icon: 'walk', label: t('View'), hint: t('Pedestrian view, section cut, two-point perspective, exploded axonometry'), on: menu === 'view' || ws.walkMode !== 'off', disabled: early },
     { id: 'facade', icon: 'facade', label: t('Facade'), hint: t('Style, materials, windows and roof of the buildings'), on: ws.facadeEditorOpen, disabled: early }
@@ -261,22 +261,26 @@
         {#if ws.showGoogle3d && ws.google3dNote.startsWith('Google 3D')}<span class="note bad google-note">{t(ws.google3dNote)}</span>{/if}
       {/if}
       <h6 class="menu-head terrain-head">{t('Terrain')}</h6>
-      <PictoPicker
-        label={t('Terrain')}
-        columns={4}
-        value={terrainPick}
-        options={[
-          { value: 'none', icon: 'eye-off', label: t('Off'), hint: t('Flat ground, no terrain analysis') },
-          { value: 'relief', icon: 'relief', label: t('Relief'), hint: t('Real relief from the elevation model; buildings, trees and areas stand on it.') },
-          { value: 'elevation', icon: 'elevation', label: t('Elevation'), hint: t('Heights above sea level') },
-          { value: 'slope', icon: 'slope', label: t('Slope'), hint: t('Gradient in %') },
-          { value: 'twi', icon: 'wetness', label: t('Wetness'), hint: t('Topographic wetness index (TWI): where water collects by terrain – estimate') },
-          { value: 'hand', icon: 'flood', label: t('Flood'), hint: t('Height above the nearest drainage line (HAND): proxy for flood exposure – estimate') },
-          { value: 'heat', icon: 'heat', label: t('Heat'), hint: t('Surface heat · estimate – proxy from land cover, not thermal imagery') },
-          { value: 'bluegreen', icon: 'bluegreen', label: t('Blue-green'), hint: t('Blue-green framework: water, wetness, green and habitats with proposals for corridors and parks') }
-        ]}
-        onchange={(v) => setTerrainPick(v as TerrainPick)}
-      />
+      <!-- Gelände als Auswahl (02.12.2026) statt acht Bildkacheln: die Darstellung bleibt kurz -->
+      <div class="terrain-select">
+        <Select
+          size="small"
+          stretch
+          ariaLabel={t('Terrain')}
+          value={terrainPick}
+          options={[
+            { value: 'none', label: t('Off') },
+            { value: 'relief', label: t('Relief') },
+            { value: 'elevation', label: t('Elevation') },
+            { value: 'slope', label: t('Slope') },
+            { value: 'twi', label: t('Wetness') },
+            { value: 'hand', label: t('Flood') },
+            { value: 'heat', label: t('Heat') },
+            { value: 'bluegreen', label: t('Blue-green') }
+          ]}
+          onchange={(v) => setTerrainPick(v as TerrainPick)}
+        />
+      </div>
       {#if analysisMode}
         <div class="terrain-info" data-testid="terrain-analysis">
           {#if !analysisState || analysisState.status === 'loading'}
@@ -357,53 +361,48 @@
     </div>
   {/snippet}
   {#snippet checksPanel()}
-    <div class="pop-inhalt">
-      <h6>{t('Checks')}</h6>
-      <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
-      {#if ws.showContext && ws.contextBuildings.attribution.length}<span class="note">{ws.contextBuildings.attribution.join(' · ')}</span>{/if}
-      <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
-      {#if ws.showSetbacks}
-        <span class="note" class:bad={!!ws.setbacks?.violations}>
-          {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
-          {:else if !ws.setbacks}{t('No buildings to check.')}
-          {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
-          {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{setbackRule}</span>{/if}
-          {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
-        </span>
-        {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
-      {/if}
-      <div class="lrow"><Icon name="parcel" size={18} /><Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} /></div>
-      {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>
-      {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here (only in Germany).')}</span>
-      {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
-      {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
-      <div class="lrow"><Icon name="basement" size={18} /><Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} /></div>
-      <div class="lrow"><Icon name="facade" size={18} /><Toggle checked={ws.showFacade} label={t('Facade from floor plan')} onchange={(v) => ws.setShowFacade(v)} /></div>
-      {#if ws.showFacade}
-        <span class="note">
-          {#if ws.viewMode !== '3d'}{t('Visible in the 3D view.')}
-          {:else if !ws.facadeCount}{t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.')}
-          {:else}{t('Windows, doors and balconies of the selected floor plans on {n} building(s).', { n: ws.facadeCount })}{/if}
-        </span>
-        {#if ws.viewMode === '3d'}
-          <button type="button" class="facade-edit" onclick={() => { ws.facadeEditorOpen = true; menu = null; }}>{t('Design facade')} …</button>
+    <!-- „Ebenen“ (02.12.2026, vorher „Prüfungen“): oben die echten Prüfungen mit Anzahl der Verstöße, darunter die Ebenen.
+         Die Fassade steht hier nicht mehr: Anzeige über den Schalter unten rechts, Gestalten über das Symbol in der Leiste. -->
+    <div class="pop-inhalt ebenen">
+      <section class="ebenen-gruppe" aria-labelledby="ebenen-pruefungen">
+        <h6 id="ebenen-pruefungen">{t('Checks')}</h6>
+        <div class="lrow"><Icon name="setback" size={18} /><Toggle checked={ws.showSetbacks} label={ws.showSetbacks && ws.setbacks?.violations ? `${t('Setback areas')} · ${ws.setbacks.violations}` : t('Setback areas')} onchange={(v) => ws.setShowSetbacks(v)} /></div>
+        {#if ws.showSetbacks}
+          <span class="note" class:bad={!!ws.setbacks?.violations}>
+            {#if ws.setbacksLoading && !ws.setbacks}{t('Checking…')}
+            {:else if !ws.setbacks}{t('No buildings to check.')}
+            {:else if ws.setbacks.violations}{t('{n} wall(s) violate · {area} m² off the plot or overlapping', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })}
+            {:else}{t('All {n} areas kept', { n: ws.setbacks.areas.length })}<span class="rule">{setbackRule}</span>{/if}
+            {#if ws.setbacks?.notes}<span class="street-note">{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
+          </span>
+          {#if ws.setbacks?.violations}<FixWithAgent prompt={t('The setback check shows {n} wall(s) that violate the setback areas ({area} m² off the plot or overlapping). Fix them with as few changes as possible and keep as much floor area as possible. If that would cost a lot of floor area, ask me first and show me the options.', { n: ws.setbacks.violations, area: Math.round(ws.setbacks.conflictArea) })} />{/if}
         {/if}
-      {/if}
-      <div class="menu-sep"></div>
-      <div class="facade-colours">
-        <span class="note">{t('Facade colours')}</span>
-        <SegmentedControl
-          value={environmentData.bandMode}
-          label={t('Facade colours')}
-          stretch
-          options={[
-            { value: 'off', label: t('Off') },
-            { value: 'noise', label: t('Noise') },
-            { value: 'sun', label: t('Sun') }
-          ]}
-          onchange={(v) => environmentData.setBandMode(v)}
-        />
-      </div>
+        <div class="facade-colours">
+          <span class="note">{t('Facade colours')}</span>
+          <SegmentedControl
+            value={environmentData.bandMode}
+            label={t('Facade colours')}
+            stretch
+            options={[
+              { value: 'off', label: t('Off') },
+              { value: 'noise', label: t('Noise') },
+              { value: 'sun', label: t('Sun') }
+            ]}
+            onchange={(v) => environmentData.setBandMode(v)}
+          />
+        </div>
+      </section>
+      <section class="ebenen-gruppe" aria-labelledby="ebenen-ebenen">
+        <h6 id="ebenen-ebenen">{t('Layers')}</h6>
+        <div class="lrow"><Icon name="context" size={18} /><Toggle checked={ws.showContext} label={t('Context buildings')} onchange={(v) => (ws.showContext = v)} /></div>
+        {#if ws.showContext && ws.contextBuildings.attribution.length}<span class="note">{ws.contextBuildings.attribution.join(' · ')}</span>{/if}
+        <div class="lrow"><Icon name="parcel" size={18} /><Toggle checked={ws.showParcels} label={t('Parcel boundaries')} onchange={(v) => ws.setShowParcels(v)} /></div>
+        {#if ws.showParcels && ws.parcels.status === 'loading'}<span class="note">{t('Loading parcels…')}</span>
+        {:else if ws.showParcels && ws.parcels.status === 'unsupported'}<span class="note">{t('Not available here (only in Germany).')}</span>
+        {:else if ws.showParcels && ws.parcels.status === 'error'}<span class="note">{t("Couldn't load parcels.")}</span>
+        {:else if ws.showParcels && ws.parcels.attribution}<span class="note">{ws.parcels.attribution}</span>{/if}
+        <div class="lrow"><Icon name="basement" size={18} /><Toggle checked={ws.undergroundView} label={t('Underground (garages)')} onchange={(v) => (ws.undergroundView = v)} /></div>
+      </section>
     </div>
   {/snippet}
   {#snippet outdoorPanel()}
@@ -420,8 +419,6 @@
     <div class="pop-inhalt">
       <h6>{t('View')}</h6>
       <div class="lrow"><Icon name="walk" size={18} /><Toggle checked={ws.walkMode !== 'off'} label={t('Pedestrian view')} onchange={(v) => { menu = null; ws.walkMode = v ? 'placing' : 'off'; }} /></div>
-      {#if ws.viewMode === '3d'}
-      {/if}
       <div class="lrow" use:tooltip={{ text: t('Two-point perspective'), description: t('Vertical edges stay vertical: the camera stays level and the image is shifted like a shift lens. Not for steep views from above.'), placement: 'left' }}>
         <Icon name="building" size={18} />
         <Toggle checked={ws.twoPoint} label={t('Two-point perspective')} onchange={(v) => ws.setTwoPoint(v)} />
@@ -449,9 +446,16 @@
             <IconButton {...props} shape="square" icon={r.icon} label={r.label} description={r.disabled ? t('Available from the Massing step') : r.hint} placement="left" selected={r.on} disabled={r.disabled} />
           {/snippet}
         </Popover.Trigger>
-        <Schwebe side="left" align="start" roh={r.id === 'display'} breite={r.id === 'outdoor' ? '22rem' : '20rem'} ariaLabel={r.label}>
-          {#if r.id === 'display'}{@render displayPanel()}{:else if r.id === 'checks'}{@render checksPanel()}{:else if r.id === 'outdoor'}{@render outdoorPanel()}{:else}{@render viewPanel()}{/if}
-        </Schwebe>
+        {#if r.id === 'display'}
+          <!-- Darstellung ist lang: beginnt unterhalb der Kopfleiste (56 px + Luft); Höchsthöhe und Scrollen von .p-schwebe -->
+          <Schwebe side="left" align="start" breite="20rem" roh abstand={{ top: 64 }} ariaLabel={r.label}>
+            {@render displayPanel()}
+          </Schwebe>
+        {:else}
+          <Schwebe side="left" align="start" breite={r.id === 'outdoor' ? '22rem' : '20rem'} ariaLabel={r.label}>
+            {#if r.id === 'checks'}{@render checksPanel()}{:else if r.id === 'outdoor'}{@render outdoorPanel()}{:else}{@render viewPanel()}{/if}
+          </Schwebe>
+        {/if}
       </Popover.Root>
     {/if}
   {/each}
@@ -480,8 +484,9 @@
         class="facade-switch"
         class:on={ws.showFacade}
         aria-pressed={ws.showFacade}
+        aria-label={t('Show facade')}
         disabled={early}
-        use:tooltip={{ text: ws.showFacade ? t('Hide facade') : t('Show facade'), description: early ? t('Available from the Massing step') : ws.viewMode !== '3d' ? t('Visible in the 3D view.') : t('Windows, materials and roofs of the detailed buildings; simple buildings stay white.'), placement: 'top' }}
+        use:tooltip={{ text: ws.showFacade ? t('Hide facade') : t('Show facade'), description: early ? t('Available from the Massing step') : ws.viewMode !== '3d' ? t('Visible in the 3D view.') : ws.showFacade && !ws.facadeCount ? t('No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.') : t('Windows, materials and roofs of the detailed buildings; simple buildings stay white.'), placement: 'top' }}
         onclick={() => { ws.setShowFacade(!ws.showFacade); if (ws.showFacade && ws.viewMode !== '3d' && !planStep) ws.viewMode = '3d'; }}
       >
         <Icon name="facade" size={16} />
@@ -502,24 +507,17 @@
   .explode-spacing {
     padding: 0 0 4px 24px;
   }
-  .facade-edit {
-    align-self: flex-start;
-    margin: 2px 0 4px 24px;
-    height: var(--h-bedien);
-    padding: 0 10px;
-    border: 1px solid var(--blue-300, var(--fog-100));
-    border-radius: var(--r-knopf);
-    background: var(--blue-100, var(--frost-50));
-    color: var(--grey-700, var(--graphite-100));
-    font: inherit;
-    font-size: var(--p-schrift-12);
-    font-weight: var(--p-gewicht-betont);
-    cursor: pointer;
+  /* Ebenen-Popover: zwei Gruppen mit Abstand statt Linie (zwischen den Gruppen 24) */
+  .pop-inhalt.ebenen {
+    gap: 24px;
   }
-  .menu-sep {
-    height: 0;
-    border-top: 1px solid var(--grey-200, var(--fog-50));
-    margin: 0.45rem 0;
+  .ebenen-gruppe {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .terrain-select {
+    padding: 0 0.75rem;
   }
   .facade-colours {
     display: grid;

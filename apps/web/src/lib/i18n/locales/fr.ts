@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Sur rue : commerces uniquement dans les sections le long d’une rue de la zone, logements côté cour. Sans rues connues, chaque rez-de-chaussée est commercial.",
   "On the street": "Sur rue",
   "residential ground floor": "RDC logements",
-  "commercial ground floor": "RDC commerces"
+  "commercial ground floor": "RDC commerces",
+  "End presentation": "Terminer la présentation",
+  "Hide hints, key figures and legends over the scene": "Masquer les indications, chiffres clés et légendes sur la scène",
+  "Choose federal state": "Choisir le Land",
+  "completed": "terminé",
+  "Demolish existing buildings?": "Démolir les bâtiments existants ?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Le bâtiment existant de cette zone est masqué et n’est plus pris en compte par le générateur. Annuler avec Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Les {n} bâtiments existants de cette zone sont masqués et ne sont plus pris en compte par le générateur. Annuler avec Ctrl/⌘ + Z.",
+  "1 problem": "1 problème",
+  "{n} problems": "{n} problèmes",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Calcule d’abord une proposition. L’appliquer modifie la géométrie : les bâtiments qui font de l’ombre perdent des étages. Annuler avec Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Pas de note globale tant que le motif d’exclusion n’est pas vérifié : {list}. Vérifiez-le et cochez « vérifié » sous Motifs d’exclusion.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Pas de note globale tant que le motif d’exclusion n’est pas vérifié : {list}. L’équipe du projet confirme la vérification."
 };
 export default dict;

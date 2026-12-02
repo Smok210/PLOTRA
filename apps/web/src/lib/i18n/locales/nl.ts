@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Aan de straat: bedrijfsruimte alleen in delen langs een straatrand van de zone, woningen aan de binnenhof. Zonder bekende straatranden krijgt elke begane grond bedrijfsruimte.",
   "On the street": "Aan de straat",
   "residential ground floor": "BG wonen",
-  "commercial ground floor": "BG bedrijfsruimte"
+  "commercial ground floor": "BG bedrijfsruimte",
+  "End presentation": "Presentatie beëindigen",
+  "Hide hints, key figures and legends over the scene": "Hints, kengetallen en legenda's boven de scène verbergen",
+  "Choose federal state": "Deelstaat kiezen",
+  "completed": "voltooid",
+  "Demolish existing buildings?": "Bestaande gebouwen slopen?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Het bestaande gebouw op deze zone wordt verborgen en niet meer door de generator meegenomen. Ongedaan maken met Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "De {n} bestaande gebouwen op deze zone worden verborgen en niet meer door de generator meegenomen. Ongedaan maken met Ctrl/⌘ + Z.",
+  "1 problem": "1 probleem",
+  "{n} problems": "{n} problemen",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Berekent eerst een voorstel. Toepassen verandert de geometrie: beschaduwende gebouwen verliezen verdiepingen. Ongedaan maken met Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Geen totaalscore zolang de uitsluitingsgrond niet is gecontroleerd: {list}. Controleer deze en vink „gecontroleerd” aan onder Uitsluitingsgronden.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Geen totaalscore zolang de uitsluitingsgrond niet is gecontroleerd: {list}. Het projectteam bevestigt de controle."
 };
 export default dict;

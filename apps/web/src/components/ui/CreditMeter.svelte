@@ -18,7 +18,12 @@
   // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
   const MARK = '\u0000';
   const parts = $derived((bar ? t('{n} credits left', { n: MARK }) : t('{n} credits', { n: MARK })).split(MARK));
-  const left = $derived(t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }));
+  // Bezugsgröße nur nennen, wenn sie stimmt: Zukauf/Übertrag kann über dem Kontingent liegen („701 von 500“ war falsch)
+  const left = $derived(
+    $creditInfo.max > 0 && $creditInfo.remaining <= $creditInfo.max
+      ? t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max })
+      : t('{n} credits left', { n: $creditInfo.remaining })
+  );
 </script>
 
 <a
@@ -32,7 +37,7 @@
 >
   <span class="amount">{parts[0]}<span class="n">{$creditInfo.remaining}</span>{parts.slice(1).join('')}</span>
   {#if bar}
-    <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={$creditInfo.max} aria-valuenow={$creditInfo.remaining}>
+    <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={Math.max($creditInfo.max, $creditInfo.remaining)} aria-valuenow={$creditInfo.remaining}>
       <span class="fill" style:width="{$creditInfo.ratio * 100}%"></span>
     </span>
   {/if}

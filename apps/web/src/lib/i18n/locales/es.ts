@@ -5108,6 +5108,18 @@ const dict: Record<string, string> = {
   "On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.": "Junto a la calle: locales solo en tramos junto a un borde de calle de la zona, viviendas hacia el patio. Sin bordes de calle conocidos, todas las plantas bajas son comerciales.",
   "On the street": "Junto a la calle",
   "residential ground floor": "PB residencial",
-  "commercial ground floor": "PB comercial"
+  "commercial ground floor": "PB comercial",
+  "End presentation": "Terminar presentación",
+  "Hide hints, key figures and legends over the scene": "Ocultar avisos, indicadores y leyendas sobre la escena",
+  "Choose federal state": "Elegir estado federado",
+  "completed": "completado",
+  "Demolish existing buildings?": "¿Demoler los edificios existentes?",
+  "The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "El edificio existente de esta zona se oculta y el generador deja de tenerlo en cuenta. Deshacer con Ctrl/⌘ + Z.",
+  "The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.": "Los {n} edificios existentes de esta zona se ocultan y el generador deja de tenerlos en cuenta. Deshacer con Ctrl/⌘ + Z.",
+  "1 problem": "1 problema",
+  "{n} problems": "{n} problemas",
+  "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Primero calcula una propuesta. Aplicarla cambia la geometría: los edificios que dan sombra pierden plantas. Deshacer con Ctrl/⌘ + Z.",
+  "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Sin nota global hasta comprobar el motivo de exclusión: {list}. Revíselo y marque «comprobado» en Motivos de exclusión.",
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Sin nota global hasta comprobar el motivo de exclusión: {list}. El equipo del proyecto confirma la comprobación."
 };
 export default dict;

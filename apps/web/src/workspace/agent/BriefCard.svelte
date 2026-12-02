@@ -50,8 +50,8 @@
 <style>
   .brief {
     background: var(--white);
+    /* kein farbiger Rand links (Regel 02.12.2026): Haarlinie ringsum */
     border: 1px solid var(--linie);
-    border-left: 3px solid var(--v-300);
     border-radius: var(--r-kasten);
     padding: 12px 12px 10px;
     display: flex;

@@ -596,7 +596,9 @@
   // ---- Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“) ----
   $effect(() => {
     if (!view) return;
-    const mode = environmentData.bandMode;
+    // nur in Grundrisse und Auswerten, wie die Legende (SceneLegend) – sonst blieben Farben ohne Erklärung stehen
+    const bandStep = ws.step === 'plans' || ws.step === 'review';
+    const mode = bandStep ? environmentData.bandMode : 'off';
     const items =
       mode === 'off'
         ? []
