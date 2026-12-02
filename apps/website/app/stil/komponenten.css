@@ -60,10 +60,10 @@
 .ui-segment > button:focus-visible, .ui-wahl > button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
 .ui-segment--leise > .ist-an { background: var(--p-farbe-flaeche); color: var(--p-farbe-text); box-shadow: 0 0 0 1px var(--p-farbe-linie); }
 
-/* Kachelwahl: umrandete Kacheln, optional mit Zeichen; gewählt mit Graphit-Kante (voll: petrol gefüllt) */
+/* Kachelwahl: umrandete Kacheln, optional mit Zeichen; gewählt mit 2-px-Petrol-Kante, Zeichen und Text bleiben Graphit (voll: petrol gefüllt) */
 .ui-wahl { display: grid; grid-template-columns: repeat(var(--spalten, 3), minmax(0, 1fr)); gap: calc(var(--p-px) * 6); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
 .ui-wahl > span, .ui-wahl > button { all: unset; box-sizing: border-box; display: grid; justify-items: center; gap: calc(var(--p-px) * 4); padding: calc(var(--p-px) * 8) calc(var(--p-px) * 4); text-align: center; border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); color: var(--p-farbe-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui-wahl > .ist-an { box-shadow: inset 0 0 0 1.5px var(--p-farbe-text); color: var(--p-farbe-text); }
+.ui-wahl > .ist-an { box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); color: var(--p-farbe-text); }
 .ui-wahl--voll > .ist-an { background: var(--p-segment-an); box-shadow: none; color: var(--p-segment-auf-an); }
 .ui-wahl svg { width: calc(var(--p-px) * 20); height: calc(var(--p-px) * 20); fill: none; stroke: currentColor; stroke-width: 1.4; }
 

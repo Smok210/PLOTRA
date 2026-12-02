@@ -3,6 +3,7 @@
   // Eine Zeile im Kartenebenen-Panel: Schalter, Name, Gebiet · Quelle, Zustand (lädt / Fehler / Dienst ungeprüft).
   // Ist die Karte an, klappt darunter die Deckkraft samt Neu-laden/Entfernen auf. Keine Vorschaubilder.
   import Icon from '../../../components/ui/Icon.svelte';
+  import ReglerSpur from '../../../components/ui/ReglerSpur.svelte';
   import Toggle from '../../../components/ui/Toggle.svelte';
   import Spinner from '../../../components/ui/Spinner.svelte';
   import IconButton from '../../../components/ui/IconButton.svelte';
@@ -64,17 +65,15 @@
   {#if on && (onOpacityInput || onRemove)}
     <div class="more">
       {#if onOpacityInput}
-        <input
-          type="range"
-          class="opacity"
-          min="0"
-          max="1"
-          step="0.05"
-          value={opacity}
-          style:--pct="{pct}%"
-          aria-label={t('Opacity')}
-          oninput={(e) => onOpacityInput?.(Number((e.currentTarget as HTMLInputElement).value))}
-          onchange={(e) => onOpacityCommit?.(Number((e.currentTarget as HTMLInputElement).value))}
+        <ReglerSpur
+          value={[opacity]}
+          min={0}
+          max={1}
+          step={0.05}
+          labels={[t('Opacity')]}
+          valueText={(v) => `${Math.round(v * 100)} %`}
+          oninput={([v]) => onOpacityInput?.(v)}
+          onchange={([v]) => onOpacityCommit?.(v)}
         />
         <span class="pct hk-num">{pct} %</span>
       {/if}
@@ -214,42 +213,8 @@
     gap: 6px;
     padding: 6px 0 2px;
   }
-  .opacity {
-    appearance: none;
+  .more > :global(.regler) {
     flex: 1;
-    height: 16px;
-    background: transparent;
-    cursor: pointer;
-  }
-  /* harter Stopp = Füllung der Schiene, kein Verlauf */
-  .opacity::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .opacity::-moz-range-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .opacity::-webkit-slider-thumb {
-    appearance: none;
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    margin-top: -4px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
-    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
-  .opacity::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
   }
   .pct {
     min-width: 44px;

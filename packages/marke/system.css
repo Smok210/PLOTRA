@@ -167,9 +167,9 @@
   --p-regler-griff: 14;
   --p-regler-griff-rand: 2;
   --p-regler-spur: var(--p-farbe-linie);
-  --p-regler-fuellung: var(--p-farbe-aktion);
+  --p-regler-fuellung: var(--p-farbe-zustand);
   --p-regler-griff-grund: var(--white);
-  --p-regler-griff-kante: var(--p-farbe-aktion);
+  --p-regler-griff-kante: var(--p-farbe-zustand);
 
   /* komponente.panel */
   --p-panel-polster: 16;

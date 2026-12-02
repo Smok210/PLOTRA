@@ -21,6 +21,7 @@
     "@plotra/planedit": "*",
     "@tanstack/svelte-query": "^5.62.0",
     "3d-tiles-renderer": "0.5.4",
+    "bits-ui": "^2.22.0",
     "clipper2-ts": "2.0.1",
     "mapbox-gl": "^3.9.0",
     "marked": "^15.0.0",

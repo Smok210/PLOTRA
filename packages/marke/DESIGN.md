@@ -16,7 +16,7 @@ Stand 2026-12-02. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 | Fog | `--fog-100 … --fog-10` | Linien, Kanten, leise Flächen |
 | Graphit | `--graphite-100 … --graphite-10` | Text, Icons, Hauptknopf |
 | Nacht | `--night`, `--night-ink-100`, `--night-ink-75` | dunkle Bänder der Website; gleich dem dunklen Modus der App |
-| Petrol | `--petrol-100`, `-50`, `-10` | Zustand der Bedienung: aktiv, gewählt, Fokus |
+| Petrol | `--petrol-100`, `-50`, `-10` | Zustand der Bedienung: aktiv, gewählt, Fokus, Kante der gewählten Kachel, Reglerfüllung und -griff |
 | Blau | `--site-select`, `--apt-1 … --apt-5` | Inhalt: Grundstück, Auswahl, Wohnungen nach Zimmerzahl |
 | Salbei | `--sage-100`, `-200`, `-600`, `-800`, `-900` | Marke „Farbfeld“ (01.12.2026): Farbfelder, Schein, dunkle Flächen |
 | Blau dunkel, Tinte | `--blue-800`, `--blue-900`, `--ink-brand` | Farbfelder und Text der Website, dunkle Bühne der App |

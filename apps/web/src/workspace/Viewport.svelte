@@ -4,6 +4,7 @@
   // 3D-Viewport: SceneView, Kontext, Bodentextur, Auswahl, Zeichnen, Verschieben/Drehen, Sonne/Analyse.
   import { nextSectionOnClick, sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy, untrack } from 'svelte';
+  import ReglerSpur from '../components/ui/ReglerSpur.svelte';
   import { SceneView, type EditHandle } from '../lib/scene/SceneView';
   import { buildingHeight } from '../lib/workspace/statistics';
   import { basicFloors } from '../lib/workspace/factory';
@@ -2061,11 +2062,11 @@
 {#if ws.walkMode === 'on' || ws.showNavHelp}
   <div class="nav-help" aria-label={t('Navigation keys')}>
     {#if ws.walkMode === 'on'}
-      <label class="eye">
-        {t('Eye height')}
-        <input type="range" min="0.5" max="3" step="0.05" value={ws.eyeHeight} aria-label={t('Eye height')} oninput={(e) => ws.setEyeHeight(Number((e.currentTarget as HTMLInputElement).value))} />
+      <div class="eye">
+        <span id="eye-hoehe">{t('Eye height')}</span>
+        <ReglerSpur value={[ws.eyeHeight]} min={0.5} max={3} step={0.05} labelledby="eye-hoehe" valueText={(v) => `${formatNumber(v, 2)} m`} oninput={([v]) => ws.setEyeHeight(v)} />
         <span class="eye-val">{formatNumber(ws.eyeHeight, 2)} m</span>
-      </label>
+      </div>
       <span><kbd>{t('Drag')}</kbd> {t('Look around')}</span>
       <span><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / <kbd>↑</kbd><kbd>↓</kbd> {t('Walk')}</span>
       <span><kbd>←</kbd><kbd>→</kbd> {t('Turn')}</span>
@@ -2149,9 +2150,8 @@
     gap: 6px;
     white-space: nowrap;
   }
-  .eye input {
+  .eye > :global(.regler) {
     width: 90px;
-    accent-color: var(--v-500);
   }
   .eye-val {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);

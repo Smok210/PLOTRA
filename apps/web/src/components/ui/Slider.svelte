@@ -3,6 +3,7 @@
   // Slider mit Wertefeld (wie „Floor height [m]  3,2“).
   import { clampStep, normalizeNumberInput } from '../../lib/util/math';
   import type { Snippet } from 'svelte';
+  import ReglerSpur from './ReglerSpur.svelte';
 
   interface Props {
     value: number;
@@ -36,7 +37,6 @@
     onchange
   }: Props = $props();
   const id = `sl-${Math.random().toString(36).slice(2, 8)}`;
-  const pct = $derived(((value - min) / (max - min || 1)) * 100);
   let draft = $state<string | null>(null);
 
   function commitDraft() {
@@ -53,11 +53,11 @@
   {#if label || showInput}
     <div class="value-wrapper">
       {#if label}
-        <label class="slider-text" for={id}>
+        <span class="slider-text" id={id}>
           <!-- Symbole vor Beschriftungen nur, wenn sie den Wert zeigen (lead, z. B. Dachneigung); statische Icons entfallen (Runde 2) -->
           {#if lead}<span class="lead">{@render lead()}</span>{/if}
           <span>{label}{#if unit && !showInput}<span class="unit"> {unit}</span>{/if}</span>
-        </label>
+        </span>
       {/if}
       {#if showInput}
         <span class="field">
@@ -75,21 +75,20 @@
       {/if}
     </div>
   {/if}
-  <input
-    {id}
-    type="range"
-    class="slider"
+  <ReglerSpur
+    value={[value]}
     {min}
     {max}
     {step}
     {disabled}
-    style:--pct="{pct}%"
-    {value}
-    oninput={(e) => {
-      value = Number((e.currentTarget as HTMLInputElement).value);
-      oninput?.(value);
+    labelledby={label ? id : undefined}
+    labels={[label ?? t('Value')]}
+    valueText={(v) => `${v.toFixed(decimals).replace('.', decimalSeparator())}${unit ? ' ' + unit : ''}`}
+    oninput={([v]) => {
+      value = v;
+      oninput?.(v);
     }}
-    onchange={() => onchange?.(value)}
+    onchange={([v]) => onchange?.(v)}
   />
 </div>
 
@@ -153,55 +152,5 @@
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-  }
-  .slider {
-    appearance: none;
-    width: 100%;
-    height: 16px;
-    background: transparent;
-    cursor: pointer;
-  }
-  /* Website-Sprache: Schiene 4 px var(--frost-50), Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
-  .slider::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .slider::-moz-range-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .slider::-webkit-slider-thumb {
-    appearance: none;
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    margin-top: -4px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
-  }
-  .slider::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
-  }
-  .disabled .slider {
-    cursor: default;
-  }
-  .disabled .slider::-webkit-slider-runnable-track {
-    background: linear-gradient(to right, var(--linie-knopf) var(--pct), var(--segment) var(--pct));
-  }
-  .disabled .slider::-webkit-slider-thumb {
-    border-color: var(--grey-400);
-    box-shadow: none;
-  }
-  .disabled .slider::-moz-range-thumb {
-    border-color: var(--grey-400);
-    box-shadow: none;
   }
 </style>

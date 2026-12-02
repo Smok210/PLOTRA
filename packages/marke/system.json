@@ -123,8 +123,8 @@
     },
     "regler": {
       "spur-hoehe": { "$value": "3" }, "griff": { "$value": "14" }, "griff-rand": { "$value": "2" },
-      "spur": { "$value": "{bedeutung.farbe.linie}" }, "fuellung": { "$value": "{bedeutung.farbe.aktion}" },
-      "griff-grund": { "$value": "{marke.white}" }, "griff-kante": { "$value": "{bedeutung.farbe.aktion}" }
+      "spur": { "$value": "{bedeutung.farbe.linie}" }, "fuellung": { "$value": "{bedeutung.farbe.zustand}" },
+      "griff-grund": { "$value": "{marke.white}" }, "griff-kante": { "$value": "{bedeutung.farbe.zustand}" }
     },
     "panel": {
       "polster": { "$value": "16" }, "luecke": { "$value": "12" }, "radius": { "$value": "{roh.radius.flaeche}" },
