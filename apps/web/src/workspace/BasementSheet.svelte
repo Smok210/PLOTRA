@@ -149,6 +149,24 @@
   /** Beschriftung einer Fläche: der Abteilraum vor dem Generieren mit der Zahl der Abteile */
   const areaName = (r: BasementRoom) => (r.kind === 'cellarRoom' ? (generated ? '' : `${t('Cellar compartments')} (${cellars.filter((c) => pointInRing(centroidOf(c.ring), r.ring)).length})`) : t(r.label));
   /** Wandstärke der Kellerinnenwände (m, Annahme 20 cm) */
+  // Türen (Nutzer 02.12.2026: „alle Abstellabteile müssen erreichbar sein“): Öffnung in der Wand, Türblatt am Anschlag a in den
+  // Raum, Viertelkreis bis b
+  const doors = $derived(
+    generated
+      ? allRooms.flatMap((r) =>
+          (r.doors ?? []).map((dr) => {
+            const [a, b] = dr.at;
+            const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+            let n: [number, number] = [-(b[1] - a[1]) / L, (b[0] - a[0]) / L];
+            const m: [number, number] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+            if (!pointInRing([m[0] + n[0] * 0.1, m[1] + n[1] * 0.1], r.ring)) n = [-n[0], -n[1]];
+            const A = rot(a[0], a[1]), B = rot(b[0], b[1]), T = rot(a[0] + n[0] * L, a[1] + n[1] * L);
+            const sweep = (T[0] - A[0]) * (B[1] - A[1]) - (T[1] - A[1]) * (B[0] - A[0]) > 0 ? 1 : 0;
+            return { gap: `M${A[0].toFixed(2)} ${A[1].toFixed(2)} L${B[0].toFixed(2)} ${B[1].toFixed(2)}`, leaf: `M${A[0].toFixed(2)} ${A[1].toFixed(2)} L${T[0].toFixed(2)} ${T[1].toFixed(2)} A${L.toFixed(2)} ${L.toFixed(2)} 0 0 ${sweep} ${B[0].toFixed(2)} ${B[1].toFixed(2)}`, wall: r.kind !== 'cellar' || !dr.to.startsWith('aisle') };
+          })
+        )
+      : []
+  );
   const WALL = 0.2;
   /** dunkle Kontur je Wandseite (m) – Wände wie in den Obergeschossen: weiß mit dunkler Kontur */
   const WALL_EDGE = 0.06;
@@ -293,6 +311,10 @@
           {/each}
           {#each areas as r, i (i)}
             <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" />
+          {/each}
+          {#each doors as dr, i (i)}
+            <path class="ug-door" d={dr.gap} fill="none" stroke={PAL.white} stroke-width={dr.wall ? WALL + 2 * WALL_EDGE + 0.04 : 0.12} />
+            <path d={dr.leaf} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {/each}
           {#each cellars as r, i (i)}
             {@const c = centroid(r.ring)}

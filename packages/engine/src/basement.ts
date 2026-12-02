@@ -307,7 +307,18 @@ export interface BasementRoom {
   no?: number;
   /** Schleuse: Index des Treppenraums (Kern des Gebäudes), den sie mit der Garage verbindet */
   core?: number;
+  /**
+   * Türen (Nutzer 02.12.2026: „alle Abstellabteile müssen erreichbar sein“): Öffnung in der Raumkante (a → b), Ziel Garage,
+   * Treppenraum der Schleuse oder Gang des Kellerraums. Die Kanten des Raumgraphen beruhen auf diesen Türen.
+   */
+  doors?: BasementDoor[];
 }
+export interface BasementDoor {
+  at: [P, P];
+  to: 'garage' | 'core' | 'aisle';
+}
+/** lichte Türbreite (m) */
+export const DOOR_W = 0.9;
 
 /**
  * Raumgraph des 1. UG je Gebäude (Nutzer 02.12.2026: „zwischen allen Treppenräumen und Tiefgarage eine Schleuse, fest im
@@ -316,7 +327,8 @@ export interface BasementRoom {
  */
 export interface BasementGraph {
   nodes: { id: string; kind: 'garage' | 'core' | BasementRoomKind; room?: number; core?: number }[];
-  edges: { a: string; b: string; kind: 'door' }[];
+  /** `at`: Lage der Tür (fehlt, wenn im Plan keine Wand frei war – der Weg ist dann nicht nachgewiesen) */
+  edges: { a: string; b: string; kind: 'door'; at?: [P, P] }[];
 }
 /** Treppenräume ohne Weg über eine Schleuse zur Garage (leer = jeder Treppenraum ist angeschlossen) */
 export function coresWithoutAirlock(g: BasementGraph): number[] {
@@ -698,7 +710,7 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
     const inv = (q: V) => loc(q);
     const hr = highRiseOf(b);
     zone = mine
-      ? { rooms: mine.rooms.map((r) => ({ ...r, ring: ccw(r.ring.map((q) => inv(toV(q)))) })), cellars: mine.cellars, bikes: mine.bikes, technical: mine.technical, ...(mine.highRise ? { highRise: mine.highRise } : {}), ...(mine.airlocks ? { airlocks: mine.airlocks } : {}), ...(mine.graph ? { graph: mine.graph } : {}) }
+      ? { rooms: mine.rooms.map((r) => ({ ...r, ring: ccw(r.ring.map((q) => inv(toV(q)))), ...(r.doors ? { doors: r.doors.map((d) => ({ ...d, at: [inv(toV(d.at[0])), inv(toV(d.at[1]))] as [P, P] })) } : {}) })), cellars: mine.cellars, bikes: mine.bikes, technical: mine.technical, ...(mine.highRise ? { highRise: mine.highRise } : {}), ...(mine.airlocks ? { airlocks: mine.airlocks } : {}), ...(mine.graph ? { graph: { ...mine.graph, edges: mine.graph.edges.map((e) => (e.at ? { ...e, at: [inv(toV(e.at[0])), inv(toV(e.at[1]))] as [P, P] } : e)) } } : {}) }
       : { rooms: [], cellars: { needed: cellarUnitsOf(b, base.units), placed: 0 }, bikes: { spaces: base.units * BIKES_PER_UNIT, placed: 0 }, technical: false, ...(hr ? { highRise: highRiseSummary(hr.route, [], base.cores.length) } : {}) };
   } else zone = cellarZone(base.outline, base.cores, base.units, [...base.cores, ...otherCores, ...rampBlock], undefined, cellarUnitsOf(b, base.units), highRiseOf(b));
   return { ...base, garages, otherCores, rampBlock, zone };
@@ -740,6 +752,8 @@ export const wasteM2 = (units: number) => Math.max(6, Math.round(0.3 * units));
 const AIRLOCK_REACH = 0.6;
 /** Stellplatz, der einer Schleuse weicht: höchstens so weit (m) vom Mittelpunkt des Kerns (nächste Ecke) */
 const AIRLOCK_SPOT_REACH = 7;
+/** Fahrradraum: kleinste Tiefe (m) – ein Fahrrad mit Lenker, Zugang aus der Fahrgasse (ANNAHME) */
+const BIKE_DEPTH = 2;
 /** kleinste Restfläche, die ein Raum wird */
 const ROOM_MIN_M2 = 3;
 
@@ -850,10 +864,17 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     const len = Math.max(minLen, Math.ceil((m2 / Math.max(0.5, area / Math.max(f.L, 0.5))) * 2) / 2);
     if (area - m2 < ROOM_MIN_M2 || len >= f.L - 1) return { room: pc.ring, left: [] };
     const fromStart = Math.hypot(f.at(0, f.D / 2).x - toward.x, f.at(0, f.D / 2).y - toward.y) <= Math.hypot(f.at(f.L, f.D / 2).x - toward.x, f.at(f.L, f.D / 2).y - toward.y);
-    const [cut, left] = fromStart ? slice(pc, -1, len) : slice(pc, f.L - len, f.L + 1);
-    if (!cut.length) return { room: pc.ring, left: [] };
+    // die Fläche ist nicht überall gleich tief: verlängern, bis der Raum seine Größe hat (Reste werden keinem Raum mehr zugeschlagen)
+    let l = len;
+    let [cut, left] = fromStart ? slice(pc, -1, l) : slice(pc, f.L - l, f.L + 1);
+    while (cut.length && Math.max(...cut.map(areaOf)) < m2 && l < f.L - 1) {
+      l += 0.5;
+      [cut, left] = fromStart ? slice(pc, -1, l) : slice(pc, f.L - l, f.L + 1);
+    }
+    if (!cut.length || l >= f.L - 1) return { room: pc.ring, left: [] };
     const room = cut.sort((a, b) => areaOf(b) - areaOf(a))[0];
-    return { room, left: left.filter((q) => areaOf(q) >= ROOM_MIN_M2).map((q) => ({ ring: q, access: pc.access })) };
+    scraps.push(...left.filter((q) => narrow(q)));
+    return { room, left: left.filter((q) => !narrow(q)).map((q) => ({ ring: q, access: pc.access })) };
   };
 
   // Restflächen; kleine (unter 3 m²) und schmale (unter 1,5 m) werden keine eigenen Räume, sondern am Ende dem Nachbarraum
@@ -870,7 +891,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   let no = 0;
   const label: Record<string, string> = { utility: 'Utility connection room', technical: 'Plant room', waste: 'Waste room', cellar: 'Cellar', cellarRoom: 'Cellar compartments', bike: 'Bicycle room', storage: 'Storage room', installation: 'Installation space', ...HIGH_RISE_ROOM_LABEL };
   const emit = (kind: BasementRoomKind, q: V[], house: string, extra: Partial<BasementRoom> = {}) => {
-    const ring = q.map((v) => [v.x, v.y] as P);
+    const ring = simplifyRing(q.map((v) => [v.x, v.y] as P));
     rooms.push({ kind, ring, area: Math.round(Math.abs(ringArea(ring)) * 10) / 10, label: label[kind]!, building: house, ...extra });
   };
   /** einen Raum aus der Restfläche nächst `toward` (die passende zuerst, sonst die größte); false, wenn keine da ist */
@@ -905,8 +926,28 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       }
     }
     if (!best) return false;
-    const left = clip('difference', best.pc.ring, best.room).filter((q) => areaOf(q) >= ROOM_MIN_M2).map((q) => ({ ring: q, access: best!.pc.access }));
-    scraps.push(...clip('difference', best.pc.ring, best.room).filter((q) => areaOf(q) < ROOM_MIN_M2));
+    // Vorzone (1,2 m) vor der Seite, die vom Kern weg in die Restfläche zeigt: bleibt frei, damit kein anderer Raum die Tür zur
+    // Garage verstellt (Nutzer 02.12.2026)
+    const q = best.room, cq = mid(q);
+    let front: V[] | null = null, fd = -Infinity;
+    for (let i = 0; i < 4; i++) {
+      const a = q[i]!, b = q[(i + 1) % 4]!;
+      const m = mid([a, b]);
+      const l = Math.hypot(m.x - cq.x, m.y - cq.y) || 1;
+      const n = { x: (m.x - cq.x) / l, y: (m.y - cq.y) / l };
+      const probe = { x: m.x + n.x * 0.6, y: m.y + n.y * 0.6 };
+      if (!pointInRing([probe.x, probe.y], best.pc.ring.map((v) => [v.x, v.y] as P))) continue;
+      const d = toward([probe]);
+      if (d > fd) { fd = d; front = [a, b, { x: b.x + n.x * 1.2, y: b.y + n.y * 1.2 }, { x: a.x + n.x * 1.2, y: a.y + n.y * 1.2 }]; }
+    }
+    let rest0 = clip('difference', best.pc.ring, best.room);
+    if (front) {
+      const f0 = front;
+      scraps.push(...rest0.flatMap((x) => clip('intersection', x, f0)));
+      rest0 = rest0.flatMap((x) => clip('difference', x, f0));
+    }
+    const left = rest0.filter((q) => !narrow(q)).map((q) => ({ ring: q, access: best!.pc.access }));
+    scraps.push(...rest0.filter((q) => narrow(q)));
     pool = [...pool.filter((x) => x !== best!.pc), ...left];
     emit('airlock', best.room, house, { core });
     return true;
@@ -975,14 +1016,20 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       }
     const take = cells.slice(0, cellarsLeft);
     if (!take.length) continue;
+    // der Kellerraum ist das Rechteck der belegten Felder samt Gang (Nutzer 02.12.2026: keine merkwürdigen Restflächen); was
+    // daneben bleibt, geht zurück in die Restflächen bzw. wird Zwickel (Installationsfläche, ohne Wand)
     const used = (Math.max(...take.map((c) => c.s)) + 1) * len;
-    const s0 = used >= f.L - 1.5 ? -1 : startNear ? -1 : f.L - used;
-    const s1 = used >= f.L - 1.5 ? f.L + 1 : startNear ? used : f.L + 1;
-    const cut = [f.at(s0, -1), f.at(s1, -1), f.at(s1, band + (band >= f.D - 1.5 ? 1 : 0)), f.at(s0, band + (band >= f.D - 1.5 ? 1 : 0))];
+    // bliebe daneben nur ein Streifen unter 1,5 m, reicht der Kellerraum bis an den Rand der Fläche (sonst läge ein schmaler
+    // Raum um ihn herum)
+    const full = f.L - used < 1.5;
+    const s0 = startNear || full ? -1 : f.L - used, s1 = !startNear || full ? f.L + 1 : used;
+    const t1 = f.D - band < 1.5 ? f.D + 1 : band;
+    const cut = [f.at(s0, -1), f.at(s1, -1), f.at(s1, t1), f.at(s0, t1)];
     const part = clip('intersection', pc.ring, cut);
-    const left = clip('difference', pc.ring, cut);
-    const enclosure = (part.length ? part : [pc.ring]).sort((a, b) => areaOf(b) - areaOf(a))[0];
-    pool = [...pool.filter((x) => x !== pc), ...left.filter((q) => areaOf(q) >= ROOM_MIN_M2).map((q) => ({ ring: q, access: true }))];
+    const enclosure = (part.length ? part : [pc.ring]).sort((a, b) => areaOf(b) - areaOf(a))[0]!;
+    const left = clip('difference', pc.ring, enclosure);
+    pool = [...pool.filter((x) => x !== pc), ...left.filter((q) => !narrow(q)).map((q) => ({ ring: q, access: true }))];
+    scraps.push(...left.filter((q) => narrow(q)));
     emit('cellarRoom', enclosure, near(mid(enclosure)).house);
     for (const c of take) emit('cellar', c.q, cellarHouse(c.q), { no: ++no });
   }
@@ -1029,7 +1076,9 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
         const f0 = t / dl, f1 = (t + CELLAR_W) / dl;
         return [{ x: o0.x + back.x * f0, y: o0.y + back.y * f0 }, { x: o1.x + back.x * f0, y: o1.y + back.y * f0 }, { x: o1.x + back.x * f1, y: o1.y + back.y * f1 }, { x: o0.x + back.x * f1, y: o0.y + back.y * f1 }];
       };
-      const cells = dl >= 2 * CELLAR_W + AISLE_W - 0.01 ? [cell(dl - CELLAR_W), cell(dl - 2 * CELLAR_W - AISLE_W)] : dl >= CELLAR_W ? [cell(dl - CELLAR_W)] : [];
+      // ein Feld hinten; davor bleibt der Platz frei – über ihn ist die Tür erreichbar (ein zweites Feld davor hätte das hintere
+      // eingeschlossen, Nutzer 02.12.2026)
+      const cells = dl >= CELLAR_W ? [cell(dl - CELLAR_W)] : [];
       if (!cells.length) continue;
       removed.add(o.i);
       for (const q of cells) {
@@ -1041,12 +1090,37 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       }
     }
   }
-  // Fahrradraum: aus den übrigen Restflächen nächst der Rampe (ohne Stellplätze zu verdrängen)
+  /** grenzt die Fläche (mindestens 1 m Kante) an die Fahrfläche – nicht an Stellplatz, Kern, Raum oder andere Restfläche? */
+  const touchesAisle = (q: V[]): boolean => {
+    const others = [...pool.map((x) => x.ring), ...closed.map((x) => x.ring), ...rooms.map((r) => r.ring.map(toV))].filter((x) => x !== q).map((x) => x.map((v) => [v.x, v.y] as P));
+    const Q = q.map((v) => [v.x, v.y] as P);
+    const O = outline.map((v) => [v.x, v.y] as P);
+    const block = [...cores, ...rest.spots].map((k) => k.map((v) => [v.x, v.y] as P));
+    const open = (p: P) => pointInRing(p, O) && !block.some((k) => pointInRing(p, k)) && !others.some((k) => pointInRing(p, k));
+    for (let i = 0; i < Q.length; i++) {
+      const a = Q[i]!, b = Q[(i + 1) % Q.length]!;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < 1) continue;
+      let n: P = [(b[1] - a[1]) / L, -(b[0] - a[0]) / L];
+      const m: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (pointInRing([m[0] + n[0] * 0.05, m[1] + n[1] * 0.05], Q)) n = [-n[0], -n[1]];
+      let run = 0;
+      for (let c = 0.25; c < L; c += 0.25) {
+        const p: P = [a[0] + ((b[0] - a[0]) / L) * c + n[0] * 0.3, a[1] + ((b[1] - a[1]) / L) * c + n[1] * 0.3];
+        run = open(p) ? run + 0.25 : 0;
+        if (run >= 1) return true;
+      }
+    }
+    return false;
+  };
+  // Fahrradraum: aus den übrigen Restflächen nächst der Rampe (ohne Stellplätze zu verdrängen), nur Flächen mit Zugang von der
+  // Fahrgasse (Nutzer 02.12.2026: alle Räume erreichbar)
   let bikeM2 = units * BIKES_PER_UNIT * BIKE_M2;
   while (bikeM2 >= BIKE_M2 && pool.length) {
     // möglichst ein zusammenhängender Raum: Flächen, die den Rest des Bedarfs (mindestens 10 m²) aufnehmen, nächst der Rampe;
     // sonst die größte
-    const big = pool.filter((x) => areaOf(x.ring) >= Math.min(bikeM2, 10));
+    // nur Flächen, die tief genug für Fahrräder sind (2,0 m, Zugang aus der Fahrgasse) – keine langen schmalen Streifen
+    const big = pool.filter((x) => areaOf(x.ring) >= Math.min(bikeM2, 10) && frameOf(x.ring).D >= BIKE_DEPTH - 1e-6 && touchesAisle(x.ring));
     const pc = big.filter((x) => areaOf(x.ring) >= bikeM2).sort((a, b) => toRamp(a.ring) - toRamp(b.ring))[0] ?? big.sort((a, b) => areaOf(b.ring) - areaOf(a.ring))[0];
     if (!pc) break;
     const target = pc.ring.reduce((best, v) => (toRamp([v]) < toRamp([best]) ? v : best), pc.ring[0]);
@@ -1058,39 +1132,8 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   // was übrig bleibt: Lager (zugänglich) bzw. Installationsfläche (nur über Revisionsöffnungen)
   for (const pc of pool) if (areaOf(pc.ring) >= ROOM_MIN_M2) emit('storage', pc.ring, near(mid(pc.ring)).house); else scraps.push(pc.ring);
   for (const pc of closed) if (areaOf(pc.ring) >= ROOM_MIN_M2) emit('installation', pc.ring, near(mid(pc.ring)).house); else scraps.push(pc.ring);
-  // Reste dem Raum mit der längsten gemeinsamen Kante zuschlagen (nicht den Abteilen); ohne Nachbarraum Installationsfläche
-  const shared = (a: V[], b: V[]) => {
-    let len = 0;
-    for (let i = 0; i < a.length; i++) {
-      const p0 = a[i]!, p1 = a[(i + 1) % a.length]!;
-      const L = Math.hypot(p1.x - p0.x, p1.y - p0.y);
-      if (L < 1e-6) continue;
-      const m = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
-      if (b.some((_, j) => segDist(m, b[j]!, b[(j + 1) % b.length]!) < 0.05)) len += L;
-    }
-    return len;
-  };
-  for (let pass = 0; pass < 2; pass++)
-    for (let si = scraps.length - 1; si >= 0; si--) {
-      const q = scraps[si]!;
-      let best: GarageRoom | null = null, bestLen = 0.3;
-      for (const r of rooms) {
-        if (r.kind === 'cellar') continue;
-        const l = shared(q, r.ring.map(toV));
-        if (l > bestLen) { bestLen = l; best = r; }
-      }
-      if (!best) continue;
-      try {
-        const u = polygonClipping.union([best.ring], [q.map((v) => [v.x, v.y] as P)]) as MultiPolygon;
-        if (u.length !== 1) continue;
-        const ring = u[0]![0]!.slice(0, -1) as P[];
-        best.ring = ring;
-        best.area = Math.round(Math.abs(ringArea(ring)) * 10) / 10;
-        scraps.splice(si, 1);
-      } catch {
-        /* Rest bleibt */
-      }
-    }
+  // Reste werden nicht mehr Nachbarräumen zugeschlagen (Nutzer 02.12.2026: daraus wurden getreppte Schleusen und Kellerräume):
+  // sie bleiben Installationsfläche – im Plan weiß wie die Fahrgassen, ohne Wand
   for (const q of scraps) if (areaOf(q) >= 1) emit('installation', q, near(mid(q)).house);
 
   // Felder eines Raums, der Stellplätze bekommen hat, zu einem Raum zusammenfassen (je Gebäude und Art)
@@ -1109,6 +1152,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       /* Felder bleiben einzeln */
     }
   }
+  const obstacles = rooms.map((r) => r.ring.map(toV));
+  // Nebenräume können eine Schleife schließen: Plätze, die dann hinter einer zu langen Sackgasse liegen, entfallen auch
+  const first: GarageLayout = obstacles.length ? trimDeadEnds(outline, cores, ramp, props, removed.size ? { ...rest, spots: rest.spots.filter((_, i) => !removed.has(i)) } : rest, obstacles) : rest;
+  placeDoors(rooms, outline, cores, first.spots);
   for (const r of rooms) {
     const e = byBuilding.get(r.building);
     if (!e) continue;
@@ -1125,10 +1172,105 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
     e.graph = graphOf(e.rooms, need);
     e.airlocks = { needed: need.length, placed: need.length - coresWithoutAirlock(e.graph).length };
   }
-  const obstacles = rooms.map((r) => r.ring.map(toV));
-  // Nebenräume können eine Schleife schließen: Plätze, die dann hinter einer zu langen Sackgasse liegen, entfallen auch
-  const first: GarageLayout = obstacles.length ? trimDeadEnds(outline, cores, ramp, props, removed.size ? { ...rest, spots: rest.spots.filter((_, i) => !removed.has(i)) } : rest, obstacles) : rest;
   return done({ rest, first, rooms, obstacles, displaced: rest.spots.length - first.spots.length, byBuilding });
+}
+
+/**
+ * Türen der Garagennebenräume (Nutzer 02.12.2026): je Raum eine Öffnung in einer Kante, vor der die Garage frei ist (kein Raum,
+ * Kern oder Stellplatz auf 0,3 und 1,2 m); Kellerabteile öffnen in den Gang ihres Kellerraums, sonst direkt zur Garage; der
+ * Kellerraum hat eine Tür vom Gang zur Garage; die Schleuse eine zu ihrem Treppenraum (Kante nächst dem Kern) und eine zur Garage.
+ * Lager- und Installationsflächen (Restflächen, im Plan ohne Wand) bleiben ohne Tür.
+ */
+function placeDoors(rooms: BasementRoom[], outline: V[], cores: V[][], spots: V[][]): void {
+  const O: Ring = outline.map((v) => [v.x, v.y]);
+  const K: Ring[] = cores.map((k) => k.map((v) => [v.x, v.y] as P));
+  const S: Ring[] = spots.map((k) => k.map((v) => [v.x, v.y] as P));
+  // Lager und Installationsflächen sind Restflächen ohne Wand (im Plan weiß wie die Fahrgassen): Türen dürfen auf sie öffnen
+  const walled = rooms.filter((r) => r.kind !== 'storage' && r.kind !== 'installation');
+  const free = (q: P) => pointInRing(q, O) && !K.some((k) => pointInRing(q, k)) && !S.some((k) => pointInRing(q, k)) && !walled.some((r) => pointInRing(q, r.ring));
+  const cellars = rooms.filter((r) => r.kind === 'cellar');
+  const inCellar = (q: P) => cellars.some((c) => pointInRing(q, c.ring));
+  type Cand = { at: [P, P]; o1: P; o2: P; i1: P; mid: P; off: number };
+  const cands = (r: BasementRoom): Cand[] => {
+    const out: Cand[] = [];
+    const ring = r.ring;
+    for (let i = 0; i < ring.length; i++) {
+      const a = ring[i]!, b = ring[(i + 1) % ring.length]!;
+      const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (L < DOOR_W + 0.2) continue;
+      const d: P = [(b[0] - a[0]) / L, (b[1] - a[1]) / L];
+      let n: P = [d[1], -d[0]];
+      const m0: P = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (pointInRing([m0[0] + n[0] * 0.05, m0[1] + n[1] * 0.05], ring)) n = [-n[0], -n[1]];
+      const at = (c: number, k: number): P => [a[0] + d[0] * c + n[0] * k, a[1] + d[1] * c + n[1] * k];
+      const lo = 0.1 + DOOR_W / 2, hi = L - 0.1 - DOOR_W / 2;
+      for (let c = lo; c <= hi + 1e-6; c += 0.1)
+        out.push({ at: [at(c - DOOR_W / 2, 0), at(c + DOOR_W / 2, 0)], o1: at(c, 0.3), o2: at(c, 1.2), i1: at(c, -0.3), mid: at(c, 0), off: Math.abs(c - L / 2) });
+    }
+    return out;
+  };
+  const best = (cs: Cand[], ok: (c: Cand) => boolean, score: (c: Cand) => number = (c) => c.off) => cs.filter(ok).sort((x, y) => score(x) - score(y))[0];
+  const garageDoor = (r: BasementRoom, extra: (c: Cand) => boolean = () => true) => {
+    const cs = cands(r);
+    return best(cs, (c) => free(c.o1) && free(c.o2) && extra(c)) ?? best(cs, (c) => free(c.o1) && extra(c));
+  };
+  const add = (r: BasementRoom, c: Cand | undefined, to: BasementDoor['to']) => {
+    if (c) r.doors = [...(r.doors ?? []), { at: c.at, to }];
+  };
+  for (const r of rooms) delete r.doors;
+  const encl = rooms.filter((r) => r.kind === 'cellarRoom');
+  const viaAisle = new Set<BasementRoom>();
+  for (const c of cellars) {
+    const e = encl.find((x) => pointInRing(centroidOf(c.ring), x.ring));
+    const aisle = e ? best(cands(c), (x) => pointInRing(x.o1, e.ring) && !inCellar(x.o1)) : undefined;
+    if (aisle) { add(c, aisle, 'aisle'); viaAisle.add(e!); continue; }
+    // ohne Gang (eine Reihe in voller Tiefe, Abteil auf einem Stellplatz): Tür durch die Wand des Kellerraums zur Garage
+    const g = garageDoor(c, (x) => !e || !pointInRing(x.o1, e.ring));
+    if (g) add(c, g, 'garage');
+  }
+  for (const r of rooms) {
+    // Lager und Installationsfläche: Restflächen ohne Wand (im Plan weiß), ohne Tür
+    if (r.kind === 'cellar' || r.kind === 'installation' || r.kind === 'storage') continue;
+    if (r.kind === 'cellarRoom') {
+      if (viaAisle.has(r)) add(r, garageDoor(r, (x) => !inCellar(x.i1)), 'garage');
+      continue;
+    }
+    if (r.kind === 'airlock') {
+      const k = r.core !== undefined ? nearestCore(r.ring, K) : null;
+      if (k) {
+        const dk = (q: P) => Math.min(...k.map((_, i) => segDist(toV(q), toV(k[i]!), toV(k[(i + 1) % k.length]!))));
+        const c = best(cands(r), (x) => dk(x.mid) <= 1.3, (x) => dk(x.mid) + x.off * 0.01);
+        add(r, c, 'core');
+      }
+    }
+    add(r, garageDoor(r, (x) => !(r.doors ?? []).some((d) => Math.hypot(d.at[0][0] + d.at[1][0] - 2 * x.mid[0], d.at[0][1] + d.at[1][1] - 2 * x.mid[1]) < 2 * DOOR_W)), 'garage');
+  }
+}
+
+/** doppelte und (bis 2 cm) kollineare Ecken entfernen – die Schnitte der Restflächen erzeugen sie */
+function simplifyRing(r: Ring): Ring {
+  let q = r;
+  for (let changed = true; changed && q.length > 3; ) {
+    changed = false;
+    for (let i = 0; i < q.length && q.length > 3; i++) {
+      const a = q[(i + q.length - 1) % q.length]!, b = q[i]!, c = q[(i + 1) % q.length]!;
+      const L = Math.hypot(c[0] - a[0], c[1] - a[1]);
+      const h = L > 1e-9 ? Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])) / L : 0;
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.02 || h < 0.02) { q = q.filter((_, j) => j !== i); changed = true; break; }
+    }
+  }
+  return q;
+}
+
+/** Garagenkern, der dem Raum am nächsten liegt */
+function nearestCore(ring: Ring, K: Ring[]): Ring | null {
+  const c = centroidOf(ring);
+  let best: Ring | null = null, bd = Infinity;
+  for (const k of K) {
+    const d = Math.min(...k.map((_, i) => segDist(toV(c), toV(k[i]!), toV(k[(i + 1) % k.length]!))));
+    if (d < bd) { bd = d; best = k; }
+  }
+  return best;
 }
 
 /** Raumgraph aus den Räumen eines Gebäudes und seinen Treppenräumen in der Garage (BasementGraph) */
@@ -1136,18 +1278,23 @@ function graphOf(rooms: readonly BasementRoom[], cores: readonly number[]): Base
   const nodes: BasementGraph['nodes'] = [{ id: 'garage', kind: 'garage' }, ...cores.map((ci) => ({ id: `core:${ci}`, kind: 'core' as const, core: ci }))];
   const edges: BasementGraph['edges'] = [];
   const encl = rooms.map((r, i) => ({ r, i })).filter((x) => x.r.kind === 'cellarRoom');
+  const door = (r: BasementRoom, to: BasementDoor['to']) => r.doors?.find((d) => d.to === to)?.at;
+  const edge = (a: string, b: string, at: [P, P] | undefined) => edges.push({ a, b, kind: 'door', ...(at ? { at } : {}) });
   rooms.forEach((r, i) => {
     const id = `room:${i}`;
     nodes.push({ id, kind: r.kind, room: i });
     if (r.kind === 'airlock') {
       // Schleuse: eine Tür zu ihrem Treppenraum, eine zur Garage
-      if (r.core !== undefined && cores.includes(r.core)) edges.push({ a: `core:${r.core}`, b: id, kind: 'door' });
-      edges.push({ a: id, b: 'garage', kind: 'door' });
+      if (r.core !== undefined && cores.includes(r.core)) edge(`core:${r.core}`, id, door(r, 'core'));
+      edge(id, 'garage', door(r, 'garage'));
     } else if (r.kind === 'cellar') {
       const c = centroidOf(r.ring);
       const e = encl.find((x) => pointInRing(c, x.r.ring));
-      edges.push({ a: id, b: e ? `room:${e.i}` : 'garage', kind: 'door' });
-    } else if (r.kind !== 'installation') edges.push({ a: id, b: 'garage', kind: 'door' });
+      const g = door(r, 'garage');
+      edge(id, e && !g ? `room:${e.i}` : 'garage', g ?? door(r, 'aisle'));
+    } else if (r.kind === 'cellarRoom') {
+      if (r.doors?.length) edge(id, 'garage', door(r, 'garage'));
+    } else if (r.kind !== 'installation' && r.kind !== 'storage') edge(id, 'garage', door(r, 'garage'));
   });
   return { nodes, edges };
 }

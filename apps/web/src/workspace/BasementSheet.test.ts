@@ -79,6 +79,10 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         // Kellerabteile ohne eigene Wand: Wände nur um Räume (je Raum Kontur + weiße Wand)
         expect(walls % 2).toBe(0);
         if (!generated) expect(walls).toBe(0);
+        // Türen (Nutzer 02.12.2026): nach dem Generieren in jedem Abteil und Nebenraum des 1. UG, davor keine
+        const doors = (svg.match(/class="ug-door"/g) ?? []).length;
+        if (generated && lvl === 1) expect(doors).toBeGreaterThan(0);
+        if (!generated) expect(doors).toBe(0);
         if (lvl === 1) expect(body.includes('walls and individual cellar compartments follow')).toBe(!generated);
         if (out) {
           mkdirSync(out, { recursive: true });

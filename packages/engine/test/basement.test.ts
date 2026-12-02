@@ -84,6 +84,46 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     expect(cores).toBeGreaterThan(0);
   });
 
+  it('Türen (Nutzer 02.12.2026): jedes Kellerabteil und jeder Nebenraum ist über Türen von der Garage erreichbar, keine Zwickelräume', () => {
+    // alle Wohnungen ohne Abstellraum: viele Kellerabteile, auch auf Stellplätzen
+    const oc = objs.map((o) => (o.type === 'building' ? ({ ...o, properties: { ...o.properties, cellarUnits: 9999 } } as PlotraObject) : o));
+    const bs = oc.filter((o): o is Building => o.type === 'building').map((b) => buildingBasement(b, oc)).filter((x) => x?.zone.graph);
+    let cellars = 0;
+    for (const bb of bs) {
+      const g = bb!.zone.graph!;
+      // Weg nur über Kanten mit Tür im Plan
+      const reach = new Set(['garage']);
+      for (let grow = true; grow; ) {
+        grow = false;
+        for (const e of g.edges.filter((x) => x.at))
+          for (const [a, b] of [[e.a, e.b], [e.b, e.a]] as const) if (reach.has(a) && !reach.has(b)) { reach.add(b); grow = true; }
+      }
+      bb!.zone.rooms.forEach((r, i) => {
+        if (r.kind === 'installation' || r.kind === 'storage' || r.kind === 'cellarRoom') return;
+        expect(reach.has(`room:${i}`), `${r.kind} ${r.no ?? ''} ohne Tür erreichbar`).toBe(true);
+        if (r.kind === 'cellar') cellars++;
+        // Tür in einer Kante des Raums, lichte Breite 0,9 m
+        for (const d of r.doors ?? []) expect(Math.hypot(d.at[1][0] - d.at[0][0], d.at[1][1] - d.at[0][1])).toBeCloseTo(0.9, 2);
+      });
+      // Schleuse: Tür zum Treppenraum und zur Garage
+      for (const r of bb!.zone.rooms.filter((x) => x.kind === 'airlock')) expect(r.doors?.map((d) => d.to).sort()).toEqual(['core', 'garage']);
+      // keine Zwickel: Räume mit Wand sind nirgends schmaler als 1,5 m (kleinste Breite der Hülle) und haben höchstens 8 Ecken
+      for (const r of bb!.zone.rooms.filter((x) => x.kind !== 'installation' && x.kind !== 'storage' && x.kind !== 'cellar')) {
+        // Ecken ohne die Versätze der Kernumrisse (bis 15 cm)
+        const corners = r.ring.filter((a, i) => Math.hypot(r.ring[(i + 1) % r.ring.length]![0] - a[0], r.ring[(i + 1) % r.ring.length]![1] - a[1]) > 0.15).length;
+        expect(corners, `${r.kind} ${r.area} m²`).toBeLessThanOrEqual(8);
+        const w = Math.min(...r.ring.map((a, i) => {
+          const b = r.ring[(i + 1) % r.ring.length]!;
+          const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+          const ds = r.ring.map((q) => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / L);
+          return Math.max(...ds);
+        }));
+        expect(w, `${r.kind} ${r.area} m²`).toBeGreaterThanOrEqual(1.5);
+      }
+    }
+    expect(cellars).toBeGreaterThan(0);
+  });
+
   it('Mehr-Ebenen-Garage: nur das 1. UG verdrängt, tiefere UG = volles Layout', () => {
     const gl = garageLevels(p, objs)!;
     const tw = (q: { x: number; y: number }[]) => q.map((v) => ({ x: v.x + p.transformation.position.x, y: v.y + p.transformation.position.y }));

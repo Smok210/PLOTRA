@@ -199,7 +199,7 @@ export function basementPlan(b: BuildingObject, objects: readonly PlotraObject[]
   const otherRooms: BasementRoom[] = gs
     .filter((g) => (g.o.properties as ParkingObject['properties']).garage)
     .flatMap((g) => garageRooms(g.o, objects as never).rooms.filter((r) => r.building !== b.id))
-    .map(({ building: _b, ...r }) => ({ ...r, ring: ccw(r.ring.map(([x, y]) => loc({ x, y }))) }));
+    .map(({ building: _b, ...r }) => ({ ...r, ring: ccw(r.ring.map(([x, y]) => loc({ x, y }))), ...(r.doors ? { doors: r.doors.map((d) => ({ ...d, at: d.at.map(([x, y]) => loc({ x, y })) as [P, P] })) } : {}) }));
 
   const levels: BasementLevel[] = [];
   for (let lvl = 1; lvl <= nLevels; lvl++) {
@@ -270,7 +270,7 @@ export function basementOverview(
     out.coreDraw.push(...lv.coreDraw.map((c) => ({ ...c, pts: W(c.pts) })));
     out.lifts.push(...lv.lifts.map(W));
     out.shafts.push(...lv.shafts.map(W));
-    out.rooms.push(...lv.rooms.map((r) => ({ ...r, ring: W(r.ring) })));
+    out.rooms.push(...lv.rooms.map((r) => ({ ...r, ring: W(r.ring), ...(r.doors ? { doors: r.doors.map((d) => ({ ...d, at: W(d.at) as [P, P] })) } : {}) })));
     for (const g of lv.garages) {
       if (seen.has(g.id)) continue;
       seen.add(g.id);
