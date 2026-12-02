@@ -87,6 +87,7 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 | Regel | Wie |
 |---|---|
 | Ein Radius für alles Bedienbare | Knöpfe, Felder, Segmente, Chips, Reiter: immer `--p-radius-bedien` (8 px), auch der Hauptknopf im Kopf; keine Pillen (999 px), nie der Flächenradius (16 px). Ausnahmen: bündige Teile (0), Kreise (50 %). `pruefe-werte.mjs` meldet Abweichungen |
+| Flächen immer rund (02.12.2026) | Karten, Kacheln, Tabellenrahmen, schwebende Kästen (Kennzahlen, Legende, Suche, Hinweise): `--p-radius-flaeche` (16 px), Bilder darin 8 px. Eckig bleiben nur bündig angedockte Teile (Panel, Blätter, Leisten) und Unterlinien-Reiter. Gewählte Spalte oder Karte mit Wahlkante: derselbe Radius wie ihr Rahmen, damit die Kante keine Ecken hat. In verkleinerten App-Szenen der Website maßstäblich: `.95cqi` = 8 px, `1.9cqi` = 16 px. Einzige kleinere Stufe: Tastenkappen im Tooltip (4 px). `pruefe-werte.mjs` meldet auch Pillen (999 px) außerhalb von echt Rundem |
 | Drücken gibt nach | jeder Knopf, jede Kachel, jedes Segment: `:active { transform: scale(0.97) }`, `transform` mit `--p-dauer-druck` im Übergang |
 | Hover nur mit Maus | jede `:hover`-Regel steht in `@media (hover: hover) and (pointer: fine)`; auf Touch-Geräten bleibt sonst der Hover nach dem Tippen hängen |
 | Fokus sichtbar | `:focus-visible` mit 2 px `--p-farbe-fokus`, 2 px Abstand; `outline: none` nur mit Ersatz (Rahmen über `:focus-within`) |

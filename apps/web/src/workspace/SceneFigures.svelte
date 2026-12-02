@@ -117,6 +117,7 @@
     gap: 1px;
     background: var(--fog);
     border: 1px solid var(--fog);
+    border-radius: var(--r-kasten); /* schwebende Fläche wie Legende und Werkzeugleisten (02.12.2026) */
     overflow: hidden;
     pointer-events: none;
     animation: figures-in var(--p-dauer-wechsel) var(--p-kurve-aus);

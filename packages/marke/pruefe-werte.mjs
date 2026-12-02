@@ -1,5 +1,5 @@
 // Prüft CSS von App und Website gegen das Design-System (system.json): meldet Werte, die nicht auf einer Stufe liegen.
-//   node packages/marke/pruefe-werte.mjs                 Bericht für apps/web/src und apps/website/app
+//   node packages/marke/pruefe-werte.mjs                 Bericht für apps/web/src, apps/website/app und apps/website/komponenten
 //   node packages/marke/pruefe-werte.mjs --streng        bricht mit Fehler ab, wenn etwas gefunden wird
 //   node packages/marke/pruefe-werte.mjs <ordner> …      nur diese Ordner
 // Geprüft werden .css-Dateien und <style>-Blöcke in .svelte. Erlaubt sind Tokens (var(--p-…)) und Werte auf den Stufen;
@@ -17,7 +17,7 @@ const AUSLASSEN = new Set(['tokens.css', 'marke.css', 'system.css', 'komponenten
 const KNOPF = /(button|knopf|btn|kf-start|kf-anmelden|ff-modus|\bseg\b|segment|chip|pill|reiter-wahl|input|select|textarea|\bfeld\b|__feld)/i;
 
 const args = process.argv.slice(2).filter((a) => !a.startsWith('--'));
-const ordner = args.length ? args : ['apps/web/src', 'apps/website/app'];
+const ordner = args.length ? args : ['apps/web/src', 'apps/website/app', 'apps/website/komponenten'];
 const streng = process.argv.includes('--streng');
 
 const dateien = [];
@@ -62,6 +62,8 @@ for (const datei of dateien) {
         // Knöpfe, Felder, Segmente, Chips: immer p-radius-bedien (8 px); 0 nur für bündige Teile, Pillen und Flächenradius (16 px) nie
         const sel = (z.split('{')[0] || '');
         if (KNOPF.test(sel) && !/(card|tab-wrapper|chip i\b|slider|range-t|range-thumb|step-btn)/i.test(sel) && /(--p-radius-flaeche|999|9999|--r-kasten|--r-panel)/.test(wert)) melde('Knopf mit Flächen- oder Pillenradius', datei, i + 1, z);
+        // Pillen nur für echt Rundes (Punkte, Griffe, Schalter, Ladekreise) – 02.12.2026
+        else if (/(^|[^\d])(999|9999)(px|\s*\*)/.test(wert) && !/(dot|punkt|knob|thumb|griff|toggle|schalter|switch|kreis|avatar|spinner|ring|pulse|puls)/i.test(sel || aktSel)) melde('Pillenradius (nur für echt Rundes)', datei, i + 1, z);
       } else if (name === 'height' || name === 'min-height') {
         // Bedienelemente nur in drei Höhen: 24 · 32 · 40 (Nutzer 02.12.2026); Zeilen ab 44 px sind keine Bedienhöhe
         const sel = z.includes('{') ? z.split('{')[0] : aktSel;

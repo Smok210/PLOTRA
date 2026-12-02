@@ -203,14 +203,11 @@
     margin-right: 2px;
     border-right: 1px solid var(--linie-2);
   }
-  /* wie PlanSheet .sheet: schwebendes Blatt im Arbeitsbereich, Haarlinie und Schwebeschatten. Unten ohne Werkzeugleiste
-     (im Schritt Standort gibt es keine Szenen-Werkzeuge), daher bis zum unteren Rand. */
+  /* wie PlanSheet .sheet (02.12.2026): das Blatt füllt die Szene ganz – kein Fenster im Fenster mehr; links eine Haarlinie
+     zum Panel. Unten ohne Werkzeugleiste (im Schritt Standort gibt es keine Szenen-Werkzeuge), daher bis zum unteren Rand. */
   .loc-sheet {
     position: absolute;
-    top: 14px;
-    right: 14px;
-    bottom: 14px;
-    left: 14px;
+    inset: 0;
     z-index: 19;
     display: flex;
     flex-direction: column;
@@ -218,14 +215,15 @@
     container-type: inline-size;
     container-name: loc-sheet;
     background: var(--white);
-    border: 1px solid var(--fog);
+    border-left: 1px solid var(--hairline);
   }
-  /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen – das Blatt beginnt darunter */
+  /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen (32 px) – das Blatt beginnt darunter */
   .loc-sheet:not(.with-panel) {
-    top: calc(var(--ws-gap) * 2 + 36px);
+    top: calc(var(--ws-gap) * 2 + 32px);
+    border-top: 1px solid var(--hairline);
   }
   .loc-sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
+    left: var(--ws-left, var(--ws-panel-w));
   }
   @media (prefers-reduced-motion: no-preference) {
     .loc-sheet {

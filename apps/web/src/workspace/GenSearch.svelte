@@ -138,7 +138,7 @@
     gap: 6px 12px;
     padding: 8px 10px 8px 12px;
     background: var(--white);
-    border-radius: 999px;
+    border-radius: var(--r-kasten); /* schwebende Fläche, keine Pille (02.12.2026) */
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
     font-size: var(--ui-fs-1, 12px);
     color: var(--tinte);
@@ -280,7 +280,7 @@
     font-weight: var(--p-gewicht-betont);
     color: var(--zustand);
     background: var(--zustand-flaeche);
-    border-radius: 999px;
+    border-radius: var(--r-marke);
     padding: 1px 6px;
   }
   .figs {

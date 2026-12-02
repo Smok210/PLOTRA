@@ -151,7 +151,7 @@ a:hover { text-decoration-thickness: calc(2 * var(--px)); }
 
 .marke {
   display: inline-flex; align-items: center; height: calc(26 * var(--px)); padding: 0 calc(10 * var(--px));
-  border: 1px solid var(--violett); border-radius: calc(999 * var(--px));
+  border: 1px solid var(--violett); border-radius: var(--p-radius-bedien);
   background: var(--flieder-hellst); color: var(--violett);
   font: 500 calc(12.5 * var(--px))/1 var(--mono); white-space: nowrap;
 }
@@ -880,7 +880,7 @@ html { scrollbar-color: var(--gruenblau-mittel) transparent; scroll-padding-top:
 .themen { display: flex; flex-wrap: wrap; gap: calc(8 * var(--px)); }
 .themen__punkt {
   display: inline-flex; align-items: center; height: calc(36 * var(--px)); padding: 0 calc(14 * var(--px));
-  border: 1px solid var(--linie); border-radius: calc(999 * var(--px)); background: var(--weiss);
+  border: 1px solid var(--linie); border-radius: var(--p-radius-bedien); background: var(--weiss);
   color: var(--tinte); font-size: calc(15 * var(--px)); font-weight: var(--p-gewicht-betont); text-decoration: none;
   transition: border-color var(--dauer), background-color var(--dauer);
 }

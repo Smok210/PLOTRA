@@ -176,7 +176,7 @@
 .s-tf { --p-farbe-vertieft: var(--frost-50); --p-farbe-text: var(--graphite-100); --p-farbe-text-2: var(--graphite-75); --p-farbe-zustand: var(--petrol-100); }
 .s-tf-spalte { position: relative; display: grid; grid-template-rows: auto auto auto auto 1fr; gap: 12px; padding: 24px 24px 20px; }
 .s-tf-spalte + .s-tf-spalte { border-top: 1px solid var(--s-kante-2); }
-.s-tf-spalte--wahl { z-index: 1; background: #fff; box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); }
+.s-tf-spalte--wahl { z-index: 1; background: #fff; box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); border-radius: var(--p-radius-flaeche); } /* Wahlkante rund wie die Tabelle (02.12.2026) */
 .s-tf-name { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: var(--p-schrift-20); font-weight: var(--p-gewicht-betont); letter-spacing: -0.02em; }
 .s-tf-abzeichen { padding: 2px 8px; border-radius: var(--p-radius-bedien); background: var(--p-farbe-vertieft); color: var(--p-farbe-text); font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); letter-spacing: 0; }
 .s-tf-satz { font-size: var(--p-schrift-15); line-height: var(--p-zeile-klein); color: var(--tinte-2b); }

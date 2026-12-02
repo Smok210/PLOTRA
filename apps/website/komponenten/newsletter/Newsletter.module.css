@@ -1,39 +1,39 @@
-/* Newsletter-Anmeldung (eigenes Modul, unabhängig von den Seitenstilen) */
+/* Newsletter-Anmeldung (eigenes Modul, unabhängig von den Seitenstilen); Werte seit 02.12.2026 auf den Stufen des Design-Systems (Höhe 40) */
 .kasten {
   border: 1px solid var(--hairline);
   border-radius: var(--p-radius-flaeche);
   background: var(--white);
   padding: clamp(20px, 3vw, 32px);
   display: grid;
-  gap: 14px;
+  gap: 16px;
   max-width: 760px;
 }
 .titel {
   margin: 0;
   font-size: clamp(20px, 2.2vw, 26px);
-  font-weight: 600;
+  font-weight: var(--p-gewicht-betont);
   letter-spacing: -0.01em;
   color: var(--ink);
 }
 .text {
   margin: 0;
   color: var(--ink-60);
-  line-height: 1.55;
+  line-height: var(--p-zeile-text);
   max-width: 60ch;
 }
 .zeile {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 .feld {
   flex: 1 1 240px;
-  min-height: 46px;
-  padding: 0 14px;
+  min-height: 40px;
+  padding: 0 12px;
   border: 1px solid var(--hairline);
   border-radius: var(--p-radius-bedien);
   font: inherit;
-  font-size: 16px;
+  font-size: var(--p-schrift-16);
   color: var(--ink);
   background: var(--white);
 }
@@ -42,14 +42,14 @@
   outline-offset: 1px;
 }
 .knopf {
-  min-height: 46px;
-  padding: 0 20px;
+  min-height: 40px;
+  padding: 0 16px;
   border: 0;
   border-radius: var(--p-radius-bedien);
   background: var(--ink);
   color: #fff;
   font: inherit;
-  font-weight: 600;
+  font-weight: var(--p-gewicht-betont);
   cursor: pointer;
 }
 .knopf:disabled {
@@ -62,9 +62,9 @@
 }
 .klein {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--p-schrift-13);
   color: var(--ink-60);
-  line-height: 1.5;
+  line-height: var(--p-zeile-text);
 }
 .klein a {
   color: inherit;
@@ -78,7 +78,7 @@
 }
 .meldung {
   margin: 0;
-  padding: 12px 14px;
+  padding: 12px 16px;
   border-radius: var(--p-radius-flaeche);
   background: var(--paper);
   border: 1px solid var(--hairline);
@@ -87,5 +87,5 @@
 .fehler {
   margin: 0;
   color: var(--fehler-text);
-  font-size: 14px;
+  font-size: var(--p-schrift-13);
 }

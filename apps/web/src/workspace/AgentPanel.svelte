@@ -1251,8 +1251,12 @@
     color: var(--tinte);
     background: var(--white);
     border: 1px solid var(--linie);
-    border-radius: 999px;
-    padding: 4px 10px;
+    /* Knopf, keine Pille (02.12.2026): 8 px Radius, Bedienhöhe 32; lange Vorschläge dürfen umbrechen */
+    border-radius: var(--r-knopf);
+    min-height: var(--h-bedien);
+    display: inline-flex;
+    align-items: center;
+    padding: 2px 12px;
     cursor: pointer;
     text-align: left;
     transition: border-color var(--p-dauer-bedien), background var(--p-dauer-bedien);

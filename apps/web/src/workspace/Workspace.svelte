@@ -930,11 +930,11 @@
     outline-offset: 2px;
   }
   /* Standort: in der Ecke unten links, die das Blatt freihält (LocationSheet --loc-safe-bottom-left: 48 px + 12 px Luft;
-     Blatt 14 px vom Rand) */
+     Blatt randlos seit 02.12.2026) */
   .agent-loose.on-sheet {
     right: auto;
-    left: calc(var(--ws-left, 0px) + 14px + 12px + 8px);
-    bottom: calc(14px + 12px + 8px);
+    left: calc(var(--ws-left, 0px) + 12px + 8px);
+    bottom: calc(12px + 8px);
   }
   .agent-spark {
     width: var(--h-mini);

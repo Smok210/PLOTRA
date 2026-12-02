@@ -587,15 +587,16 @@
 
   /* Kacheln */
   .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-  .card { position: relative; background: var(--white); border: 1px solid var(--hairline); min-width: 0; display: flex; flex-direction: column; transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+  /* Flächen 16 px wie alle Kästen (02.12.2026: fehlte, Karten waren eckig) */
+  .card { position: relative; background: var(--white); border: 1px solid var(--hairline); border-radius: var(--r-kasten); min-width: 0; display: flex; flex-direction: column; transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
   @media (hover: hover) and (pointer: fine) {
   .card.project:hover { border-color: var(--fog); }
 }
-  .card-sk { height: 320px; }
+  .card-sk { height: 320px; border-radius: var(--r-kasten); }
   .card-link { display: block; color: inherit; text-decoration: none; flex: 1; }
   .card-link:focus-visible { outline: none; }
   .card:has(.card-link:focus-visible) { outline: 2px solid var(--fokus); outline-offset: 2px; }
-  .thumb { position: relative; margin: 16px 16px 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); }
+  .thumb { position: relative; margin: 16px 16px 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); border-radius: var(--r-knopf); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--white) 80%, transparent); font-size: var(--p-schrift-12); color: var(--ink-60); }
   .meta { padding: 16px 16px 12px; display: flex; flex-direction: column; min-width: 0; }
@@ -631,7 +632,7 @@
   .page-footer :global(footer), .page-footer :global(nav) { margin: 0 0 0 auto; padding: 0; }
 
   /* Tabelle in derselben Sprache wie die Kacheln: Kopf leise über einer Tintenlinie, Zeilen mit Haarlinie, Zahlen rechtsbündig */
-  .table-wrap { overflow-x: auto; background: var(--white); border: 1px solid var(--hairline); }
+  .table-wrap { overflow-x: auto; background: var(--white); border: 1px solid var(--hairline); border-radius: var(--r-kasten); }
   .projects { width: 100%; border-collapse: collapse; font-size: var(--p-schrift-13); }
   th {
     text-align: left;
@@ -658,7 +659,7 @@
   .t-name { min-width: 12rem; }
   .t-name .muted { display: block; margin-top: 2px; color: var(--ink-60); font-size: var(--p-schrift-11); }
   .t-thumb { width: 72px; min-width: 72px; padding-right: 0 !important; }
-  .t-thumb img, .t-thumb :global(.plotplan) { display: block; width: 64px; height: 44px; object-fit: cover; border: 1px solid var(--hairline); }
+  .t-thumb img, .t-thumb :global(.plotplan) { display: block; width: 64px; height: 44px; object-fit: cover; border: 1px solid var(--hairline); border-radius: var(--r-marke); }
   .t-actions { white-space: nowrap; text-align: right; width: 1%; }
   .t-actions :global(button) { opacity: 0; transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus); }
   .projectRow:focus-within .t-actions :global(button) { opacity: 1; }

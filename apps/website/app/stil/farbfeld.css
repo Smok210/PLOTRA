@@ -617,7 +617,7 @@ html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio:
 [data-theme="dark"] :is(.ff-einstieg .ki-feld button, .ff-adresse button) { background: #E8EDEB; color: var(--ink-brand) !important; }
 
 /* Adressfeld im Hero */
-.ff-adresse { display: flex; align-items: center; gap: var(--ff-a-2); width: min(100%, 520px); margin-top: var(--ff-a-6); padding: 6px 6px 6px var(--ff-a-5); border-radius: 999px; background: #fff; box-shadow: 0 0 0 1px var(--ff-linie), 0 12px 32px -18px rgba(19, 25, 25, .35); }
+.ff-adresse { display: flex; align-items: center; gap: var(--ff-a-2); width: min(100%, 520px); margin-top: var(--ff-a-6); padding: 6px 6px 6px var(--ff-a-5); border-radius: var(--p-radius-bedien); background: #fff; box-shadow: 0 0 0 1px var(--ff-linie), 0 12px 32px -18px rgba(19, 25, 25, .35); }
 .ff-adresse input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; font: 400 var(--ff-s-text)/1 var(--ff-sans); color: var(--ink-brand); }
 .ff-adresse input::placeholder { color: #8A9592; }
 .ff-adresse button { flex: none; height: 44px; padding: 0 var(--ff-a-5); border: 0; border-radius: var(--p-radius-bedien); font: var(--p-gewicht-normal) var(--p-schrift-16)/1 var(--ff-display); cursor: pointer; transition: background-color var(--p-dauer-bedien), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
@@ -723,8 +723,9 @@ html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio:
 .ff-wrap { max-width: none; width: var(--ff-inhalt); padding-inline: 0; margin-inline: auto; }
 .ff-hero { max-width: none; width: var(--ff-inhalt); padding-inline: 0; margin-inline: auto; }
 
-/* Rahmenlinien genau an den Kanten des Inhalts */
-.ff::before { left: var(--ff-inhalt-links); right: var(--ff-inhalt-links); }
+/* Rahmenlinien genau an den Kanten des Inhalts. Von der Mitte der Seite aus gerechnet (02.12.2026): --ff-inhalt-links rechnet mit
+   100vw samt Bildlaufleiste, die Seite ist um deren Breite schmaler – die Linien standen je ~8 px zu weit innen. */
+.ff::before { left: calc(50% - var(--ff-inhalt) / 2); right: calc(50% - var(--ff-inhalt) / 2); }
 
 /* Hintergrundraster des Hero beginnt an der linken Inhaltskante: die Rahmenlinien liegen auf Rasterlinien */
 .ff-hero::before { inset: 0 calc(50% - 50vw); background:
@@ -734,7 +735,7 @@ html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio:
   background-position: var(--ff-inhalt-links) 0; }
 
 /* Kopf: Zeichen und Knöpfe auf denselben Kanten, das Aufklappfeld im selben Rahmen */
-.kf { padding-inline: var(--ff-inhalt-links); }
+.kf { padding-inline: calc(50% - var(--ff-inhalt) / 2); }
 .kf-marke { padding-left: 0; }
 html .kf-start { margin-right: 0; }
 @media (max-width: 999px) { .kf-menue { padding-right: var(--ff-a-4); } }
@@ -746,7 +747,7 @@ html .kf-start { margin-right: 0; }
 /* ===== Runde 16 (1.12.): Kopf verdichtet sich beim Scrollen (Muster amplemarket.com) =====
    Oben: Leiste über die Inhaltsbreite, ohne Grund. Ab 40 px Scrollen: 880 px breit, mittig, heller Grund mit Unschärfe,
    kleiner Radius, feiner Schatten, Wortmarke klappt aufs Zeichen zusammen. 0,25 s, Kurve --ff-aus. */
-.kf { height: auto; padding: var(--ff-a-3) var(--ff-inhalt-links) 0; background: transparent !important; border-bottom: 0 !important; backdrop-filter: none !important; pointer-events: none; }
+.kf { height: auto; padding: var(--ff-a-3) calc(50% - var(--ff-inhalt) / 2) 0; background: transparent !important; border-bottom: 0 !important; backdrop-filter: none !important; pointer-events: none; }
 .kf-innen { pointer-events: auto; display: flex; align-items: center; height: 52px; width: 100%; max-width: var(--ff-inhalt); margin: 0 auto; padding: 0; border-radius: var(--ff-r-flaeche); background: transparent; box-shadow: none;
   transition: max-width var(--p-dauer-wechsel) var(--p-kurve-aus), padding var(--p-dauer-wechsel) var(--p-kurve-aus), background-color var(--p-dauer-wechsel) var(--p-kurve-aus), box-shadow var(--p-dauer-wechsel) var(--p-kurve-aus); }
 .kf--klein .kf-innen { max-width: 880px; padding: 4px 4px 4px var(--ff-a-4); background: rgba(251, 252, 251, .85); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px rgba(19, 25, 25, .06), 0 1px 3px rgba(19, 25, 25, .05), 0 8px 24px -12px rgba(19, 25, 25, .18); color: var(--ff-tinte); }

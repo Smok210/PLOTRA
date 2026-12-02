@@ -198,6 +198,7 @@
     z-index: 1;
     background: var(--white);
     box-shadow: var(--wahl-kante);
+    border-radius: var(--r-kasten); /* Wahlkante rund wie die Tafel (02.12.2026) */
   }
 
   .name {
