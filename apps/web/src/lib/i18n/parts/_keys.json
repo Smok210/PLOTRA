@@ -3939,5 +3939,11 @@
  "Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.",
  "Corner building: high point with {n} storeys on one wing.",
  "Corner building: storeys rise from {a} to {b} across the wings.",
- "The corner building reaches a FAR of {x}; the target is not reached."
+ "The corner building reaches a FAR of {x}; the target is not reached.",
+ "Core",
+ "Residual area",
+ "Ramp access",
+ "The ramp rises towards the tip of the wedge.",
+ "Each section of the garage chooses the angle with the most spots.",
+ "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated."
 ]

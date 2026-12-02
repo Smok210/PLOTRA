@@ -65,7 +65,7 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     const gl = garageLevels(p, objs)!;
     const tw = (q: { x: number; y: number }[]) => q.map((v) => ({ x: v.x + p.transformation.position.x, y: v.y + p.transformation.position.y }));
     const pr = p.properties;
-    const full = garageLayout(tw(p.footprint.type === 'polygon' ? p.footprint.polygon : []), pr.garage!.cores.map(tw), pr.garage!.ramp ? tw(pr.garage!.ramp) : null, pr);
+    const full = garageLayout(tw(p.footprint.type === 'polygon' ? p.footprint.polygon : []), pr.garage!.cores.map(tw), pr.garage!.ramp ? tw(pr.garage!.ramp) : null, garagePropsOf(pr));
     expect(gl.rest.spots.length).toBe(full.spots.length);
     expect(gl.first.spots.length).toBeLessThanOrEqual(full.spots.length);
   });

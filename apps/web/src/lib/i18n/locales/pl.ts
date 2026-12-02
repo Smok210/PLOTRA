@@ -5066,6 +5066,12 @@ const dict: Record<string, string> = {
   "The buildings were joined into a building complex.": "Budynki połączono w zespół.",
   "The buildings were joined into one.": "Budynki połączono w jeden.",
   "These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.": "Te budynki otoczyłyby dziedziniec, którego nie da się utworzyć z ich obrysów; pozostają osobno.",
-  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Te budynki stykają się pod zbyt ostrym kątem, by je połączyć; pozostają osobno."
+  "These buildings meet at too sharp an angle to be joined; they stay separate.": "Te budynki stykają się pod zbyt ostrym kątem, by je połączyć; pozostają osobno.",
+  "Core": "Trzon",
+  "Residual area": "Powierzchnia resztkowa",
+  "Ramp access": "Wjazd",
+  "The ramp rises towards the tip of the wedge.": "Rampa wznosi się w stronę wierzchołka klina.",
+  "Each section of the garage chooses the angle with the most spots.": "Każda część garażu wybiera kąt z największą liczbą miejsc.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Pomieszczenia pomocnicze są pokazane jako proste powierzchnie; ściany i poszczególne komórki lokatorskie pojawią się po wygenerowaniu rzutów.",
 };
 export default dict;

@@ -1743,7 +1743,8 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
   // sized to the demand: under the buildings, cut back if they give more than needed, beyond them (within the zone) if less
   const partQuads = c.partQuads;
   const need0 = required - provided;
-  let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, land: inputs.garageLand ?? null });
+  // Tiefgarage: Winkel automatisch je Abschnitt (garage.angle leer, Nutzer 02.12.2026) – der Winkel des ebenerdigen Parkens gilt hier nicht
+  let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, spotAngle: null, land: inputs.garageLand ?? null });
   const place = (g: GaragePlan) => {
     const area = polygonArea(g.polygon);
     push(
@@ -1768,7 +1769,7 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
     // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
     const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
     if (got >= need0) break;
-    const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, land: inputs.garageLand ?? null });
+    const bigger: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, spotAngle: null, land: inputs.garageLand ?? null });
     // nur ein größerer Zuschnitt zählt: erst das ganze Grundstück im 1. UG, dann weitere Ebenen (Nutzer 20.11.2026)
     if (!bigger || polygonArea(bigger.polygon) <= polygonArea(g.polygon) + 1 || tries === 2) break;
     objects.pop();

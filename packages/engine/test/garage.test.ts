@@ -134,6 +134,83 @@ describe('garage sized to the demand', () => {
 
 import { GARAGE_ARRANGEMENTS, garageArrangements, garageRest } from '../src/garage.js';
 
+describe('Raster und Parameter wie beim Parken-Tool (Nutzer 02.12.2026)', () => {
+  const zone = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }];
+  const core = (x: number, y: number) => [{ x, y }, { x, y: y + 6 }, { x: x + 5, y: y + 6 }, { x: x + 5, y }].reverse();
+  const cores = [core(20, 25), core(55, 27), core(2, 2)];
+  const ramp = [{ x: 30, y: 0 }, { x: 36.5, y: 0 }, { x: 36.5, y: 21 }, { x: 30, y: 21 }];
+  const base = { spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5 };
+  /** Anfang der Front jedes Platzes längs der Reihen (Rahmen der Garage) */
+  const starts = (l: ReturnType<typeof garageLayout>) => {
+    const a = ((l.grid?.frame ?? 0) * Math.PI) / 180;
+    return l.spots.map((s) => Math.min(...s.map((p) => p.x * Math.cos(a) + p.y * Math.sin(a))));
+  };
+
+  it('Stellplätze nicht versetzt: alle Plätze der Hauptrichtung auf einem Raster (Lage + k · Breite), auch über zwei Bereiche', () => {
+    const l = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90 });
+    expect(l.spots.length).toBeGreaterThan(20);
+    expect(l.grid).toBeTruthy();
+    const a = (l.grid!.frame * Math.PI) / 180;
+    // Plätze, deren Front längs des Rahmens läuft (ein quer gedrehter Teilbereich hat sein eigenes Raster)
+    const main = l.spots.filter((s) => Math.abs(Math.abs((s[1]!.x - s[0]!.x) * Math.cos(a) + (s[1]!.y - s[0]!.y) * Math.sin(a)) - 2.5) < 1e-3);
+    expect(main.length).toBeGreaterThan(20);
+    for (const x of starts({ ...l, spots: main })) {
+      const k = (x - l.grid!.phase) / 2.5;
+      expect(Math.abs(k - Math.round(k))).toBeLessThan(1e-3);
+    }
+  });
+
+  it('Stellplatzwinkel: „Automatisch“ wählt nur Aufstellungen dieses Winkels, keine gemischten Winkel', () => {
+    for (const spotAngle of [90, 45]) {
+      const l = garageLayout(zone, cores, ramp, { ...base, spotAngle });
+      for (const part of String(l.arrangement).split('+')) expect(part.startsWith(`${spotAngle}-`)).toBe(true);
+    }
+  });
+
+  it('max. Stellplätze je Reihe: nach n Plätzen eine Lücke, die Lücken fluchten', () => {
+    const free = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90 });
+    const capped = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90, maxSpotsPerRow: 4 });
+    expect(capped.spots.length).toBeLessThan(free.spots.length);
+    // je Reihe (gleiche Lage quer) höchstens 4 Plätze am Stück
+    const a = ((capped.grid?.frame ?? 0) * Math.PI) / 180;
+    const rows = new Map<number, number[]>();
+    for (const s of capped.spots) {
+      const v = Math.round(Math.min(...s.map((p) => -p.x * Math.sin(a) + p.y * Math.cos(a))) * 10);
+      rows.set(v, [...(rows.get(v) ?? []), Math.min(...s.map((p) => p.x * Math.cos(a) + p.y * Math.sin(a)))]);
+    }
+    for (const xs of rows.values()) {
+      xs.sort((p, q) => p - q);
+      let run = 1;
+      for (let i = 1; i < xs.length; i++) {
+        run = Math.abs(xs[i]! - xs[i - 1]! - 2.5) < 1e-3 ? run + 1 : 1;
+        expect(run).toBeLessThanOrEqual(4);
+      }
+    }
+  });
+});
+
+describe('Längsparker punktuell ergänzend (Nutzer 02.12.2026)', () => {
+  const len = (s: { x: number; y: number }[]) => Math.hypot(s[1]!.x - s[0]!.x, s[1]!.y - s[0]!.y);
+  const dep = (s: { x: number; y: number }[]) => Math.hypot(s[3]!.x - s[0]!.x, s[3]!.y - s[0]!.y);
+  const zone = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }];
+  const core = (x: number, y: number) => [{ x, y }, { x, y: y + 6 }, { x: x + 5, y: y + 6 }, { x: x + 5, y }].reverse();
+  const cores = [core(20, 25), core(55, 27), core(2, 2)];
+  const ramp = [{ x: 30, y: 0 }, { x: 36.5, y: 0 }, { x: 36.5, y: 21 }, { x: 30, y: 21 }];
+  it('keine eigene Aufstellung; Längsparker 6 × 2 m nur als Ergänzung neben den Gassen, ohne Überlappung', () => {
+    expect(GARAGE_ARRANGEMENTS.every((k) => k.angle > 0)).toBe(true);
+    const l = garageLayout(zone, cores, ramp, { spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5 });
+    const par = l.spots.filter((s) => Math.abs(len(s) - 6) < 1e-6);
+    expect(par.length).toBeGreaterThan(0);
+    expect(par.length).toBeLessThan(l.spots.length * 0.25);
+    for (const s of par) {
+      expect(dep(s)).toBeCloseTo(2, 6);
+      for (const o of l.spots) if (o !== s) expect(convexOverlap(s, o, 0.05)).toBe(false);
+      for (const d of l.drives ?? []) expect(convexOverlap(s, d, 0.06)).toBe(false);
+      for (const c of cores) expect(convexOverlap(s, c, 0.05)).toBe(false);
+    }
+  });
+});
+
 describe('Aufstellungen, Garagenverordnung und Restflächen (Nutzer 20.11.2026)', () => {
   // schiefes Grundstück mit sechs Kernen wie im Nutzerbild
   const S = 13.3;
@@ -159,7 +236,7 @@ describe('Aufstellungen, Garagenverordnung und Restflächen (Nutzer 20.11.2026)'
     for (const k of [null, ...GARAGE_ARRANGEMENTS.map((x) => x.key)]) {
       const l = garageLayout(outline, cores, null, { ...props, arrangement: k });
       if (!l.spots.length || l.coresInAisles) continue;
-      for (const d of l.drives ?? []) for (const c of cores) expect(convexOverlap(d, c, 0.06)).toBe(false);
+      for (const d of l.drives ?? []) for (const c of cores) expect(convexOverlap(d, c, 0.06), `${k} drive`).toBe(false);
       const full = fullAisleOf(props);
       for (const s of l.spots) {
         const a = full(s);
@@ -167,10 +244,12 @@ describe('Aufstellungen, Garagenverordnung und Restflächen (Nutzer 20.11.2026)'
         const u = { x: s[1].x - s[0].x, y: s[1].y - s[0].y };
         const side = { x: s[3].x - s[0].x, y: s[3].y - s[0].y };
         const ang = (Math.atan2(Math.abs(u.x * side.y - u.y * side.x), Math.abs(u.x * side.x + u.y * side.y)) * 180) / Math.PI;
-        expect(a).toBeGreaterThanOrEqual(ang > 50 ? 5.5 - 1e-6 : 3.0 - 1e-6);
+        // Längsparker (Front 6 m, 2 m tief): Einbahngasse 3,50 m
+        const parallel = Math.hypot(u.x, u.y) > 1.8 * Math.hypot(side.x, side.y);
+        expect(a).toBeGreaterThanOrEqual(parallel ? 3.5 - 1e-6 : ang > 50 ? 5.5 - 1e-6 : 3.0 - 1e-6);
         const n = aisleDir(s);
         const f = [s[0], s[1], { x: s[1].x + n.x * a, y: s[1].y + n.y * a }, { x: s[0].x + n.x * a, y: s[0].y + n.y * a }];
-        for (const c of cores) expect(convexOverlap(f, c, 0.01)).toBe(false);
+        for (const c of cores) expect(convexOverlap(f, c, 0.01), `${k} front ${a}`).toBe(false);
       }
     }
     // im Nutzerbild gibt es eine Aufstellung ohne Kern in einer Gasse

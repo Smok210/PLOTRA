@@ -24,5 +24,11 @@
   "{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.": "{n} komórek nie mieści się przy trzonach – przewidzieć schowki w mieszkaniach lub kolejną kondygnację podziemną.",
   "State building law requires a sufficiently large storage room per apartment (inside or outside the apartment, no size given). House rule: 5.0 m² storage per apartment, of it at least 1.0 m² in the apartment – the rest as a cellar compartment.": "Prawo budowlane kraju związkowego wymaga dla każdego mieszkania wystarczająco dużego schowka (w mieszkaniu lub poza nim, bez podanej powierzchni). Reguła biura: 5,0 m² schowka na mieszkanie, w tym co najmniej 1,0 m² w mieszkaniu – reszta jako komórka w piwnicy.",
   "No room left for the bicycle room in the basement – plan it at ground level.": "W piwnicy brak miejsca na rowerownię – przewidzieć ją na poziomie terenu.",
-  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Miejsca postojowe: {n} miejsce/miejsca na 1. kondygnacji podziemnej ustępują strefie komórek lokatorskich."
+  "Parking: {n} spot(s) of the 1st basement give way to the cellar zone.": "Miejsca postojowe: {n} miejsce/miejsca na 1. kondygnacji podziemnej ustępują strefie komórek lokatorskich.",
+  "Core": "Trzon",
+  "Residual area": "Powierzchnia resztkowa",
+  "Ramp access": "Wjazd",
+  "The ramp rises towards the tip of the wedge.": "Rampa wznosi się w stronę wierzchołka klina.",
+  "Each section of the garage chooses the angle with the most spots.": "Każda część garażu wybiera kąt z największą liczbą miejsc.",
+  "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Pomieszczenia pomocnicze są pokazane jako proste powierzchnie; ściany i poszczególne komórki lokatorskie pojawią się po wygenerowaniu rzutów."
 }

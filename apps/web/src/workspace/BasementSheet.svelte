@@ -3,6 +3,9 @@
   // Plan-Blatt eines Untergeschosses im Schritt „Grundrisse“ (Nutzer 20.11.2026). Nur Anzeige: vereinfachter, regelbasierter
   // UG-Plan aus lib/workspace/basementPlan.ts – Kerne aus den Obergeschossen, Tiefgarage aus der Engine, Keller/Technik/Fahrrad.
   // Gleiche Blattsprache wie PlanSheet (Umriss weiß mit dunkler Kontur, Kerne schraffiert, Nordpfeil, Maßstab), ohne Editor.
+  // Überarbeitung (Nutzer 02.12.2026): Kerne wie in den Obergeschossen als einfache schraffierte Fläche; Restflächen schraffiert
+  // statt farbig; Nebenräume, Schleusen und Flure als einfache Flächen, nach dem Generieren der Grundrisse mit Wänden unterteilt
+  // (Kellerabteile einzeln); Rampe mit Steigungskeil und Höhenkoten statt Pfeil, Zufahrt vor der Mündung und an der Außenwand.
   import Icon from '../components/ui/Icon.svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import { getWorkspace } from '../lib/workspace/context';
@@ -12,13 +15,16 @@
   import { basementOverview, basementPlan, type BasementRoom } from '../lib/workspace/basementPlan';
   import { garageColumnClashes, groundFloorOf } from '../lib/workspace/groundFloorOf';
   import { floorName } from '../lib/workspace/floorName';
-  import type { Ring } from '../lib/workspace/floorPlan';
+  import { pointInRing, ringArea, type Ring } from '../lib/workspace/floorPlan';
+  import polygonClipping from 'polygon-clipping';
+  import { centroidOf } from '@plotra/engine/basement';
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { sheetFrame } from '../lib/workspace/sheetFrame';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   import { formatNumber } from '../lib/util/math';
   import { rotationToRad } from '../lib/util/geo';
+  import { GARAGE_LEVEL_HEIGHT, RAMP_SLOPE } from '@plotra/engine/garage';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -88,23 +94,89 @@
     return (Math.atan2(X, -Y) * 180) / Math.PI;
   });
 
-  const FILL: Record<BasementRoom['kind'], string> = { cellarRoom: PAL.fog10, cellar: PAL.frost25, corridor: PAL.fog25, utility: PAL.frost50, technical: PAL.frost50, bike: PAL.frost50, waste: PAL.fog25, storage: PAL.frost50, installation: PAL.fog25, airlock: PAL.fog50, sprinkler: PAL.frost50, fireWater: PAL.frost50, emergencyPower: PAL.frost50, pressurisation: PAL.frost50 };
-  /** Dok. 81 Phase F: Technik des Hochhauses im UG */
-  const HH_TECH: readonly BasementRoom['kind'][] = ['sprinkler', 'fireWater', 'emergencyPower', 'pressurisation'];
-  const named = $derived((lv?.rooms ?? []).filter((r) => r.kind !== 'cellar' && r.kind !== 'cellarRoom' && r.kind !== 'corridor'));
-  const has = (k: BasementRoom['kind']) => (lv?.rooms ?? []).some((r) => r.kind === k);
+  /** Restflächen (Engine: übrige Fläche als Lager bzw. Installationsfläche) – schraffiert wie eine Restfläche, kein Raum */
+  const REST: ReadonlySet<BasementRoom['kind']> = new Set(['storage', 'installation']);
+  /**
+   * Abteile außerhalb eines Abteilraums (auf weichenden Stellplätzen): zu Blöcken zusammengefasst, damit sie wie die übrigen
+   * Flächen als eine Fläche erscheinen und nach dem Generieren eine Wand bekommen
+   */
+  const looseBlocks = $derived.by((): BasementRoom[] => {
+    const rooms = lv?.rooms ?? [];
+    const encl = rooms.filter((r) => r.kind === 'cellarRoom');
+    const loose = rooms.filter((r) => r.kind === 'cellar' && !encl.some((e) => pointInRing(centroidOf(r.ring), e.ring)));
+    if (!loose.length) return [];
+    const close = (r: Ring): [number, number][] => [...r.map((p) => [p[0], p[1]] as [number, number]), [r[0][0], r[0][1]]];
+    let mp: [number, number][][][];
+    try {
+      mp = polygonClipping.union(...(loose.map((c) => [close(c.ring)]) as [[[number, number][]], ...[[number, number][]][]])) as [number, number][][][];
+    } catch {
+      mp = loose.map((c) => [close(c.ring)]);
+    }
+    return mp.map((pg) => {
+      const ring = pg[0].slice(0, -1) as Ring;
+      return { kind: 'cellarRoom', ring, area: Math.round(Math.abs(ringArea(ring)) * 10) / 10, label: 'Cellar compartments' };
+    });
+  });
+  /** Nebenräume, Schleusen, Flure und der Abteilraum: einfache Flächen; die einzelnen Abteile erst nach dem Generieren */
+  const areas = $derived([...(lv?.rooms ?? []).filter((r) => !REST.has(r.kind) && r.kind !== 'cellar'), ...looseBlocks]);
+  const restRings = $derived([...(lv?.rest ?? []), ...[...(lv?.rooms ?? []), ...(lv?.otherRooms ?? [])].filter((r) => REST.has(r.kind)).map((r) => r.ring)]);
+  /** Räume der Nachbarhäuser in der gemeinsamen Tiefgarage: einfache Flächen, blasser (wie die Kerne anderer Häuser) */
+  const otherAreas = $derived((lv?.otherRooms ?? []).filter((r) => !REST.has(r.kind) && r.kind !== 'cellar'));
+  const generated = $derived(!!lv?.generated);
   const cellars = $derived((lv?.rooms ?? []).filter((r) => r.kind === 'cellar'));
+  /** Beschriftung einer Fläche: der Abteilraum vor dem Generieren mit der Zahl der Abteile */
+  const areaName = (r: BasementRoom) => (r.kind === 'cellarRoom' ? (generated ? '' : `${t('Cellar compartments')} (${cellars.filter((c) => pointInRing(centroidOf(c.ring), r.ring)).length})`) : t(r.label));
+  /** Wandstärke der Kellerinnenwände (m, Annahme 20 cm) */
+  const WALL = 0.2;
+  /** dunkle Kontur je Wandseite (m) – Wände wie in den Obergeschossen: weiß mit dunkler Kontur */
+  const WALL_EDGE = 0.06;
+  /** einfache Fläche der Nebenräume (eine Farbe für alle, die Beschriftung nennt die Nutzung) */
+  const AREA_FILL = PAL.frost25;
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const ramps = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [g.ramp] : [])));
+  const approaches = $derived((lv?.garages ?? []).flatMap((g) => g.approach));
   // Dok. 96 Stufe 2: Stützen des Gewerbe-EG laufen durch die Tiefgarage; Stellplätze, die eine Stütze berühren
   const egColumns = $derived(building && !overview && lv?.garages.length ? (groundFloorOf(building, ws.objects, effectivePlans(building))?.blocks.flatMap((b) => b.columns) ?? []) : []);
   const clashes = $derived(egColumns.length ? garageColumnClashes(egColumns, (lv?.garages ?? []).flatMap((g) => g.spots)) : 0);
-  /** Rampenpfeil: von der Mitte der Einfahrtskante (Punkte 0–1) zur Gegenkante */
-  const rampArrow = (r: Ring) => {
+  /**
+   * Steigung der Rampe (statt Pfeil, Nutzer 02.12.2026): Keil von der Mündung (Punkte 2–3, tief) zur Einfahrtskante (Punkte 0–1, hoch)
+   * – Spitze am hohen Ende –, Querstriche je Meter Höhe, Höhenkoten an beiden Enden und die Zufahrt an der Außenwand (1. UG)
+   */
+  const gateLabel = (top: [number, number], u: [number, number]) => {
+    const a = rot(top[0], top[1]), b = rot(top[0] - u[0], top[1] - u[1]);
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const size = fs * 0.6, tw = t('Ramp access').length * size * 0.54;
+    const off = 0.8 + Math.abs(dx) * (tw / 2) + Math.abs(dy) * size * 0.8;
+    return [a[0] + dx * off, a[1] + dy * off] as [number, number];
+  };
+  const rampSlope = (r: Ring) => {
     if (r.length !== 4) return null;
-    const a = rot((r[0][0] + r[1][0]) / 2, (r[0][1] + r[1][1]) / 2);
-    const b = rot((r[2][0] + r[3][0]) / 2, (r[2][1] + r[3][1]) / 2);
-    return { a, b };
+    const mid = (p: [number, number], q: [number, number]): [number, number] => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+    const top = mid(r[0], r[1]), low = mid(r[2], r[3]);
+    const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
+    const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
+    const w = Math.hypot(r[1][0] - r[0][0], r[1][1] - r[0][1]);
+    const n: [number, number] = [(r[1][0] - r[0][0]) / (w || 1), (r[1][1] - r[0][1]) / (w || 1)];
+    const at = (p: [number, number], s: number, k = 0) => rot(p[0] + u[0] * s + n[0] * k, p[1] + u[1] * s + n[1] * k);
+    // Keil (Nutzer 02.12.2026): die Spitze zeigt bergauf zum hohen Ende, die Basis (ein Drittel der Rampenbreite) liegt an der Mündung
+    const hw = w / 6;
+    const wedge = [at(low, -0.6, -hw), at(low, -0.6, hw), at(top, 0.6)];
+    // Querstriche je Meter Höhenunterschied (wie Stufen): bei 1:7 alle 7 m
+    const ticks: [[number, number], [number, number]][] = [];
+    for (let s = RAMP_SLOPE; s < L - 0.5; s += RAMP_SLOPE) ticks.push([at(top, s, -w / 2), at(top, s, w / 2)]);
+    const lvl = -plan.floor;
+    const zHigh = -(lvl - 1) * GARAGE_LEVEL_HEIGHT, zLow = -lvl * GARAGE_LEVEL_HEIGHT;
+    const kote = (z: number) => `${z === 0 ? '±' : z > 0 ? '+' : '−'}${formatNumber(Math.abs(z), 2)}`;
+    return {
+      wedge,
+      ticks,
+      high: { at: at(top, 1.1), text: kote(zHigh) },
+      low: { at: at(low, -1.1), text: kote(zLow) },
+      mid: at(top, L / 2),
+      // Zufahrt von außen nur im 1. UG: Öffnung in der Außenwand und Beschriftung vor der Einfahrtskante – so weit außen, dass die
+      // waagrechte Schrift die Wand nicht berührt (halbe Textbreite in Richtung der Zufahrt)
+      gate: lvl === 1 ? { a: at(top, 0, -w / 2), b: at(top, 0, w / 2), label: gateLabel(top, u) } : null
+    };
   };
 
   let svgEl: SVGSVGElement | undefined = $state();
@@ -135,13 +207,18 @@
       <span class="mode">{t('Simplified basement plan')}</span>
       <span class="spacer"></span>
       <span class="legend">
-        {#if cellars.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.cellar} stroke={PAL.graphite75} /></svg>{t('Cellar')}</span>{/if}
-        {#if has('airlock')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.airlock} stroke={PAL.graphite75} /></svg>{t('Safety airlock')}</span>{/if}
-        {#if has('utility') || has('technical') || HH_TECH.some(has)}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.technical} stroke={PAL.graphite75} /></svg>{t('Plant room')}</span>{/if}
-        {#if has('bike')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke={PAL.graphite75} /></svg>{t('Bicycle room')}</span>{/if}
-        {#if has('waste') || has('storage') || has('installation')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.storage} stroke={PAL.graphite75} /></svg>{t('Ancillary room')}</span>{/if}
+        <span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill="url(#ug-lg-core)" stroke={PAL.graphite100} /></svg>{t('Core')}</span>
+        {#if areas.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={AREA_FILL} stroke={PAL.graphite75} /></svg>{t('Ancillary rooms')}</span>{/if}
+        {#if restRings.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill="url(#ug-lg-rest)" stroke={PAL.graphite50} /></svg>{t('Residual area')}</span>{/if}
         {#if lv.garages.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={PAL.white} stroke={PAL.graphite50} /></svg>{t('Parking space')}</span>{/if}
+        {#if approaches.length}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={PAL.fog10} stroke={PAL.graphite50} stroke-dasharray="2 1.5" /></svg>{t('Ramp access')}</span>{/if}
         <span class="lg"><svg width="18" height="12" aria-hidden="true"><path d="M1 6H17" stroke={PAL.graphite100} stroke-width="1.2" stroke-dasharray="4 2" /></svg>{t('Building above')}</span>
+        <svg width="0" height="0" aria-hidden="true" style="position:absolute">
+          <defs>
+            <pattern id="ug-lg-core" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="3" height="3" fill={PAL.fog25} /><line x1="0" y1="0" x2="0" y2="3" stroke={PAL.graphite25} stroke-width="1" /></pattern>
+            <pattern id="ug-lg-rest" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)"><rect width="3" height="3" fill={PAL.white} /><line x1="0" y1="0" x2="0" y2="3" stroke={PAL.graphite50} stroke-width="0.7" /></pattern>
+          </defs>
+        </svg>
       </span>
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       <IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />
@@ -151,14 +228,31 @@
     <div class="canvas" data-theme="light">
       <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Basement plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
         <defs>
+          <!-- Kerne wie in den Obergeschossen (PlanSheet core-hatch) -->
           <pattern id="ug-core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill={PAL.fog50} />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
+            <rect width="0.6" height="0.6" fill={PAL.fog25} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
+          </pattern>
+          <!-- Restflächen: einfache Schraffur auf Weiß, gegenläufig und weiter als die Kerne -->
+          <pattern id="ug-rest-hatch" width="0.8" height="0.8" patternUnits="userSpaceOnUse" patternTransform="rotate(-45)">
+            <rect width="0.8" height="0.8" fill={PAL.white} />
+            <line x1="0" y1="0" x2="0" y2="0.8" stroke={PAL.graphite50} stroke-width="0.06" />
           </pattern>
         </defs>
         <!-- Umriss des Untergeschosses -->
         <path d={rp(lv.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
-        <!-- Tiefgarage: Stellplätze und Rampe aus der Engine (garageLayout) -->
+        <!-- Restflächen: weder Stellplatz noch Fahrfläche noch Raum -->
+        {#each restRings as r, i (i)}
+          <path d={d(r)} fill="url(#ug-rest-hatch)" stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+        {/each}
+        <!-- Zufahrt vor der Rampenmündung: frei von Stellplätzen -->
+        {#each approaches as r, i (i)}
+          <path d={d(r)} fill={PAL.fog10} stroke="none" />
+        {/each}
+        {#each approaches as r, i (i)}
+          <path d={d(r)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" stroke-dasharray="4 3" vector-effect="non-scaling-stroke" />
+        {/each}
+        <!-- Tiefgarage: Stellplätze aus der Engine (garageLayout, ein Raster je Garage) -->
         {#each lv.garages as g (g.id)}
           {#each g.aisles as r, i (i)}
             <path d={d(r)} fill="none" stroke={PAL.fog75} stroke-width="0.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
@@ -167,63 +261,82 @@
             <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
           {/each}
         {/each}
+        <!-- Rampe: Steigungskeil zum hohen Ende, Querstriche, Höhenkoten -->
         {#each ramps as r, i (i)}
-          {@const ar = rampArrow(r)}
-          {@const c = centroid(r)}
-          <path d={d(r)} fill={PAL.fog10} stroke={PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" />
-          {#if ar}
-            <line x1={ar.a[0]} y1={ar.a[1]} x2={ar.b[0]} y2={ar.b[1]} stroke={PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" marker-end="url(#ug-arrow)" />
-          {/if}
-          <text x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.fog10} stroke-width={fs * 0.25}>{t('Ramp')}</text>
-        {/each}
-        <!-- Nebenräume: Kellergang, Kellerabteile, Technik, Fahrradraum -->
-        {#each lv.rooms as r, i (i)}
-          <path d={d(r.ring)} fill={FILL[r.kind]} stroke={r.kind === 'corridor' ? 'none' : PAL.graphite75} stroke-width={r.kind === 'cellarRoom' ? 1.2 : 0.7} vector-effect="non-scaling-stroke" />
-        {/each}
-        {#each cellars as r, i (i)}
-          {@const c = centroid(r.ring)}
-          {#if fits(String(r.no), fs * 0.5, r.ring)}
-            <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}>{r.no}</text>
+          {@const sl = rampSlope(r)}
+          <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
+          {#if sl}
+            {#each sl.ticks as [a, b], k (k)}
+              <line x1={a[0]} y1={a[1]} x2={b[0]} y2={b[1]} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            {/each}
+            <path d={`M${sl.wedge.map((p) => `${p[0].toFixed(2)} ${p[1].toFixed(2)}`).join('L')}Z`} fill={PAL.graphite25} fill-opacity="0.55" stroke={PAL.graphite75} stroke-width="0.6" stroke-linejoin="round" vector-effect="non-scaling-stroke"><title>{t('The ramp rises towards the tip of the wedge.')}</title></path>
+            <text x={sl.mid[0]} y={sl.mid[1] + fs * 0.22} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.25}>{t('Ramp')} {formatNumber(100 / RAMP_SLOPE, 0)} %</text>
+            <text x={sl.high.at[0]} y={sl.high.at[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{sl.high.text}</text>
+            <text x={sl.low.at[0]} y={sl.low.at[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{sl.low.text}</text>
+          {:else}
+            {@const c = centroid(r)}
+            <text x={c[0]} y={c[1]} font-size={fs * 0.7} text-anchor="middle" fill={PAL.graphite100}>{t('Ramp')}</text>
           {/if}
         {/each}
-        {#each named as r, i (i)}
+        <!-- Räume der Nachbarhäuser in derselben Tiefgarage -->
+        {#each otherAreas as r, i (i)}
+          <path d={d(r.ring)} fill={AREA_FILL} fill-opacity="0.6" stroke={PAL.graphite50} stroke-width="0.6" vector-effect="non-scaling-stroke"><title>{t(r.label)}</title></path>
+        {/each}
+        <!-- Nebenräume, Schleusen, Flure: einfache Flächen; nach dem Generieren mit Wänden und den einzelnen Kellerabteilen -->
+        {#each areas as r, i (i)}
+          <path d={d(r.ring)} fill={AREA_FILL} stroke={generated ? 'none' : PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+        {/each}
+        {#if generated}
+          {#each cellars as r, i (i)}
+            <path d={d(r.ring)} fill="none" stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+          {/each}
+          {#each areas as r, i (i)}
+            <path d={d(r.ring)} fill="none" stroke={PAL.graphite100} stroke-width={WALL + 2 * WALL_EDGE} stroke-linejoin="miter" />
+          {/each}
+          {#each areas as r, i (i)}
+            <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" />
+          {/each}
+          {#each cellars as r, i (i)}
+            {@const c = centroid(r.ring)}
+            {#if fits(String(r.no), fs * 0.5, r.ring)}
+              <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}>{r.no}</text>
+            {/if}
+          {/each}
+        {/if}
+        {#each areas as r, i (i)}
           {@const c = centroid(r.ring)}
-          {@const name = t(r.label)}
+          {@const name = areaName(r)}
           {@const area = `${formatNumber(r.area, 1)} m²`}
-          {#if fits(name, fs * 0.62, r.ring, 2)}
-            <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{name}</text>
-            <text x={c[0]} y={c[1] + fs * 0.62} font-size={fs * 0.54} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
-          {:else if fits(area, fs * 0.5, r.ring)}
-            <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}><title>{name}</title>{area}</text>
+          {#if name}
+            {#if fits(name, fs * 0.62, r.ring, 2)}
+              <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{name}</text>
+              <text x={c[0]} y={c[1] + fs * 0.62} font-size={fs * 0.54} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
+            {:else if fits(area, fs * 0.5, r.ring)}
+              <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}><title>{name}</title>{area}</text>
+            {/if}
           {/if}
         {/each}
         <!-- Stützen des Gewerbe-EG (Dok. 96) -->
         {#each egColumns as c, i (i)}
           <path d={d(c)} fill={PAL.graphite100} stroke="none"><title>{t('Column')}</title></path>
         {/each}
+        <!-- Zufahrt an der Außenwand (1. UG): Öffnung und Beschriftung -->
+        {#each ramps as r, i (i)}
+          {@const gate = rampSlope(r)?.gate}
+          {#if gate}
+            <line x1={gate.a[0]} y1={gate.a[1]} x2={gate.b[0]} y2={gate.b[1]} stroke={PAL.white} stroke-width="3" vector-effect="non-scaling-stroke" />
+            <text x={gate.label[0]} y={gate.label[1] + fs * 0.2} font-size={fs * 0.6} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.25}>{t('Ramp access')}</text>
+          {/if}
+        {/each}
         <!-- Gebäude darüber -->
         <path d={rp(lv.above)} fill="none" stroke={PAL.graphite100} stroke-width="1" stroke-dasharray="6 4" vector-effect="non-scaling-stroke" pointer-events="none" />
-        <!-- Kerne aus den Obergeschossen (gleiche Lage), Treppe/Aufzug/Schächte aus dem detaillierten Grundriss -->
+        <!-- Kerne aus den Obergeschossen (gleiche Lage): einfache schraffierte Fläche wie in den Obergeschossen -->
         {#each lv.otherCores as r, i (i)}
-          <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+          <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
         {/each}
         {#each lv.cores as r, i (i)}
           <path d={d(r)} fill="url(#ug-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
         {/each}
-        {#each lv.stairs as r, i (i)}
-          <path d={d(r)} fill="none" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
-        {/each}
-        {#each lv.lifts as r, i (i)}
-          <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
-        {/each}
-        {#each lv.shafts as r, i (i)}
-          <path d={d(r)} fill={PAL.graphite100} fill-opacity="0.18" stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
-        {/each}
-        <defs>
-          <marker id="ug-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-            <path d="M0 0 10 5 0 10Z" fill={PAL.graphite75} />
-          </marker>
-        </defs>
         <g transform="translate({box.minX} {box.maxY + 1.8})">
           <rect width="5" height="0.35" fill={PAL.graphite100} />
           <rect x="5" width="5" height="0.35" fill="none" stroke={PAL.graphite100} stroke-width="0.08" />
@@ -241,6 +354,7 @@
     </div>
     <footer class="note">
       {t('Simplified, rule-based basement plan: cores carried down from the upper floors, parking from the garage layout, one cellar compartment of {a} m² per apartment (house rule), plant and bicycle rooms. Not calculated by the floor plan generator.', { a: formatNumber(bp?.cellars.areaEach ?? 4, 1) })}
+      {#if lv.rooms.some((r) => r.kind === 'cellar' || r.kind === 'cellarRoom') && !generated}<span class="hint">{t('Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.')}</span>{/if}
       {#if clashes}<span class="warn">{t('{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.', { n: clashes, a: '7,50' })}</span>{/if}
       {#if removed}<span class="warn">{t('{n} parking spaces of the garage layout give way to the cellar zone here.', { n: removed })}</span>{/if}
     </footer>
@@ -346,6 +460,9 @@
     border-top: 1px solid var(--linie);
     background: var(--white);
     flex: none;
+  }
+  .hint {
+    margin-left: 6px;
   }
   .warn {
     margin-left: 6px;
