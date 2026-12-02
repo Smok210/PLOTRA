@@ -1337,8 +1337,8 @@ html .s-sk .krumen a { color: var(--auf-dunkel); }
 /* ===== Linke Kante (Nutzer 02.12.2026: keine zentrierten Texte, Layout neu gedacht) =====
    Ein Raster, eine Kante: alles beginnt an der linken Inhaltskante (--ff-inhalt), nichts steht auf der Mittelachse.
    Abschnittsköpfe wie Plankopf-Felder: Haarlinie über die Inhaltsbreite, Titel zweizeilig links (schwarz / grau),
-   ein Satz rechts unten. Schritte ohne Zickzack: Legende links (bleibt beim Lesen stehen), Bild rechts.
-   Abschluss geteilt: Frage links, Eingabe rechts. Mobil eine Spalte, dieselbe Kante. Die Wortmarke im Fuß bleibt Grafik. */
+   ein Satz rechts unten. Schritte wechseln die Seite.
+   Abschluss am Desktop mittig. Mobil eine Spalte, dieselbe Kante. Die Wortmarke im Fuß bleibt Grafik. */
 html .ff-hero-text, html .ff .ff-kopf, html .ki-innen { justify-items: start; text-align: left; }
 html .ff-quellen { text-align: left; }
 
@@ -1354,11 +1354,7 @@ html .ff .ff-kopf .ff-titel { max-width: none; }
 html .ff .ff-kopf .ff-titel span { display: block; }
 html .ff .ff-kapitel > .ff-wrap > .ff-kopf .ff-text { grid-column: 2; margin: 0; }
 
-/* So funktioniert’s: jede Zeile gleich gebaut, Legende links (4 von 12) mit Linie, Bild rechts (8 von 12) */
-html .ff .ff-schritt, html .ff .ff-schritt--rechts { grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--ff-a-7); align-items: start; }
-html .ff .ff-schritt--rechts .ff-schritt-text { order: 0; }
-html .ff .ff-schritt-text { position: sticky; top: var(--ff-a-10); padding-top: var(--ff-a-4); border-top: 1px solid var(--ff-linie); max-width: none; }
-html .ff .ff-schritt-text p:not(#_) { max-width: 32ch; }
+/* So funktioniert’s: Bild und Text wechseln wieder die Seite (Nutzer 02.12.2026, wie vorher); Text bleibt linksbündig */
 
 /* Abschluss „Womit fangen Sie an?“ bleibt am Desktop mittig (Nutzer 02.12.2026); mobil linksbündig wie der Rest */
 html .ff-einstieg .ki-innen { width: var(--ff-inhalt); max-width: none; padding-inline: 0; margin-inline: auto; }
@@ -1378,8 +1374,6 @@ html .ff-einstieg .ki-innen { width: var(--ff-inhalt); max-width: none; padding-
 @media (max-width: 1100px) {
   html .ff .ff-kapitel > .ff-wrap > .ff-kopf { grid-template-columns: 1fr; row-gap: var(--ff-a-3); }
   html .ff .ff-kapitel > .ff-wrap > .ff-kopf .ff-text { grid-column: 1; }
-  html .ff .ff-schritt, html .ff .ff-schritt--rechts { grid-template-columns: 1fr; gap: var(--ff-a-4); }
-  html .ff .ff-schritt-text { position: static; }
 }
 @media (max-width: 899px) { html .ki-innen .ki-feld { justify-self: stretch; } }
 
@@ -1388,3 +1382,17 @@ html .ff-einstieg .ki-innen { width: var(--ff-inhalt); max-width: none; padding-
 html :is(.s-sk-kopf, .s-sk-buehne, main .site-container, main .rahmen, .s-ab-innen, .s-rd-innen, .s-wt-innen, .s-bk-leiste, .ki-innen) {
   width: var(--ff-inhalt); max-width: none; margin-inline: auto; padding-inline: 0; }
 html .ffu-innen { width: var(--ff-inhalt); max-width: none; padding-inline: 0; }
+
+/* Werkzeuge (Nutzer 02.12.2026: Kacheln klebten ohne Abstand aneinander): jede Kachel eine eigene Fläche mit 16 px Radius
+   und Haarlinie, 24 px Abstand wie bei „Wie viel passt“; vorher ein Raster mit 1 px Fugen */
+html .ff .ff-kacheln { gap: var(--ff-a-5); background: none; border: 0; border-radius: 0; overflow: visible; }
+html .ff .ff-kacheln > .ff-kachel { border-radius: var(--p-radius-flaeche); box-shadow: inset 0 0 0 1px var(--ff-haar); }
+@media (max-width: 599px) { html .ff .ff-kacheln { gap: var(--ff-a-4); } }
+
+/* „Wie viel passt“ (Nutzer 02.12.2026): die drei Karten bündig an den Inhaltskanten, 24 px Abstand wie die Werkzeug-Kacheln;
+   vorher 24 px Polster je Spalte und Trennlinien – die Karten standen nach innen eingerückt */
+html .ff .ff-nutzen-spalten { gap: var(--ff-a-5); }
+html .ff .ff-nutzen-spalten > li:not(#_):not(#_) { padding: 0; border: 0; }
+@media (max-width: 1100px) { html .ff .ff-nutzen-spalten { gap: var(--ff-a-6); } }
+/* Alle Karten weiß gefüllt (Nutzer 02.12.2026), wie die Karten unter „Wie viel passt“; Dunkelmodus behält seine Kachelfarbe */
+html:not([data-theme="dark"]) .ff .ff-kacheln > .ff-kachel, html:not([data-theme="dark"]) .ff .ff-kachel :is(.ff-kachel-papier, .ff-kachel-bild) { background: #fff; }
