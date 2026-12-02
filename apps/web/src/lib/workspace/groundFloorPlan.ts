@@ -15,7 +15,7 @@
 //   (Nutzer 30.11.2026: „Abfangträger erlaubt, ein gleichmäßiges Raster wird angestrebt“).
 // Alles gebäudelokal in m wie die Grundrisse (FpVariant).
 import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
-import { BIKE_M2, CELLAR_M2, UTILITY_M2, technicalM2, wasteM2 } from '@plotra/engine/basement';
+import { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, UTILITY_M2, technicalM2, wasteM2 } from '@plotra/engine/basement';
 import type { FpVariant, PtM } from './floorPlanDto';
 import type { P, Ring } from './floorPlan';
 
@@ -57,6 +57,8 @@ export interface GroundFloorNeeds {
   units: number;
   /** im Untergeschoss vorhanden */
   below: { technical: boolean; bikes: boolean; waste: boolean };
+  /** Fahrradplätze (Ortsrecht, sonst BIKES_PER_UNIT je Wohnung) */
+  bikes?: number;
   /** Wohnungen ohne Abstellraum und ohne Kellerabteil (→ Abstellräume im EG) */
   storageMissing: number;
   /** Tiefgarage unter dem Gebäude */
@@ -151,7 +153,7 @@ export function axisPhase(wallsU: readonly number[], L: number, A: number, globa
 export function groundNeeds(n: GroundFloorNeeds): { kind: GroundRoomKind; area: number; label: string }[] {
   const out: { kind: GroundRoomKind; area: number; label: string }[] = [];
   if (!n.below.waste) out.push({ kind: 'waste', area: wasteM2(n.units), label: 'Waste room' });
-  if (!n.below.bikes) out.push({ kind: 'bike', area: n.units * BIKE_M2, label: 'Bicycle room' });
+  if (!n.below.bikes) out.push({ kind: 'bike', area: (n.bikes ?? n.units * BIKES_PER_UNIT) * BIKE_M2, label: 'Bicycle room' });
   out.push({ kind: 'pram', area: pramM2(n.units), label: 'Pram room' });
   if (!n.below.technical) {
     out.push({ kind: 'utility', area: UTILITY_M2, label: 'Utility connection room' });

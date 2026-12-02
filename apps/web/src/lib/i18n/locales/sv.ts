@@ -5071,6 +5071,8 @@ const dict: Record<string, string> = {
   "Ramp access": "Infart",
   "The ramp rises towards the tip of the wedge.": "Rampen stiger mot kilens spets.",
   "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} trapphus saknar ännu sluss till garaget – ingen yta är ledig intill kärnan.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} parkeringsplats(er) längre än {limit} m från närmaste trapphus (utrymningsväg); längsta väg {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} källarförråd har inte placerats: garaget avstår högst {p} % av sina platser för dem. Planera ett förråd i dessa lägenheter.",
   "Each section of the garage chooses the angle with the most spots.": "Varje del av garaget väljer vinkeln med flest platser.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Biutrymmen visas som enkla ytor; väggar och enskilda källarförråd visas när planlösningarna har genererats.",
 };

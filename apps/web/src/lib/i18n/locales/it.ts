@@ -5071,6 +5071,8 @@ const dict: Record<string, string> = {
   "Ramp access": "Accesso",
   "The ramp rises towards the tip of the wedge.": "La rampa sale verso la punta del cuneo.",
   "{n} stair core(s) still without an airlock to the garage – no room next to the core is free.": "{n} vano/i scala ancora senza filtro verso l’autorimessa: accanto al nucleo non c’è spazio libero.",
+  "{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.": "{n} posto/i auto a più di {limit} m dal vano scala più vicino (via di fuga); percorso più lungo {m} m.",
+  "{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.": "{n} cantina/e non collocata/e: l'autorimessa cede al massimo il {p} % dei posti auto. Prevedere un ripostiglio in questi alloggi.",
   "Each section of the garage chooses the angle with the most spots.": "Ogni settore dell’autorimessa sceglie l’angolo con più posti auto.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "I locali accessori sono rappresentati come semplici superfici; muri e singole cantine seguono dopo la generazione delle piante.",
 };

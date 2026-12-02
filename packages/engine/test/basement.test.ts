@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basementBase, buildingBasement, coresWithoutAirlock, garageLevels, garagePropsOf, garageRooms, pointInRing, zoneObstacles } from '../src/basement.js';
+import { basementBase, buildingBasement, CELLAR_SPOT_SHARE, centroidOf, coresWithoutAirlock, garageLevels, garagePropsOf, garageRooms, pointInRing, zoneObstacles } from '../src/basement.js';
 import { aisleDir, fullAisleOf, garageLayout, rampZones } from '../src/garage.js';
 import { computeStatistics, detailedMeshes } from '../src/statistics.js';
 import type { Building, Parking, PlotraObject } from '../src/types.js';
@@ -137,6 +137,19 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
       }
   });
 
+  it('Rettungswege (MGarVO § 12, Nutzer 02.12.2026): Lauflänge jedes Stellplatzes zur nächsten Schleuse, über 30 m gemeldet', () => {
+    const gr = garageRooms(p, objs);
+    const e = gr.escape!;
+    expect(e.limit).toBe(30);
+    expect(Number.isFinite(e.maxM)).toBe(true);
+    expect(e.maxM).toBeGreaterThan(0);
+    // die Zahl über der Grenze passt zur längsten Strecke
+    expect(e.over > 0).toBe(e.maxM > 30);
+    // ohne Gebäude darüber: keine Treppenräume der Häuser, keine Prüfung
+    const alone = garageRooms(p, objs.filter((o) => o.type !== 'building'));
+    expect(alone.escape).toBeUndefined();
+  });
+
   it('Mehr-Ebenen-Garage: nur das 1. UG verdrängt, tiefere UG = volles Layout', () => {
     const gl = garageLevels(p, objs)!;
     const tw = (q: { x: number; y: number }[]) => q.map((v) => ({ x: v.x + p.transformation.position.x, y: v.y + p.transformation.position.y }));
@@ -160,12 +173,20 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     expect(withUg.length).toBeGreaterThan(0);
     for (const bb of withUg) expect(bb!.zone.cellars.needed).toBe(bb!.units);
     const units = withUg.reduce((n, bb) => n + bb!.units, 0);
-    expect(withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0)).toBe(units);
+    // Stressfall (jede Wohnung ein Abteil): Abteile zuerst in Restflächen, dann auf Stellplätzen nächst den Kernen – je Stellplatz zwei
+    // (hinten und vorn, dazwischen der Gang) –, aber höchstens CELLAR_SPOT_SHARE der Stellplätze (Nutzer 02.12.2026: „ohne eine
+    // immense Stellplatzanzahl einzubüßen“); der Rest wird gemeldet (needed > placed)
+    const placedAll = withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0);
+    expect(placedAll).toBeGreaterThanOrEqual(Math.floor(units * 0.5));
+    expect(placedAll).toBeLessThanOrEqual(units);
     const gl = garageLevels(p2, all)!;
     const none = garageLevels(p, objs)!;
-    // das volle Layout bleibt, im 1. UG weichen höchstens so viele Plätze, wie Abteile fehlen (zwei je Platz)
+    // das volle Layout bleibt; für Abteile weichen höchstens CELLAR_SPOT_SHARE der Plätze (dazu Schleusen, Technik je ein Platz)
     expect(gl.rest.spots.length).toBe(none.rest.spots.length);
-    expect(gl.displaced).toBeLessThanOrEqual(Math.ceil(units / 2));
+    const gr = garageRooms(p2, all);
+    const onSpots = gr.rooms.filter((r) => r.kind === 'cellarRoom').reduce((n, r) => n + gl.rest.spots.filter((sp) => pointInRing(centroidOf(sp.map((v) => [v.x, v.y] as [number, number])), r.ring)).length, 0);
+    expect(onSpots).toBeLessThanOrEqual(Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE));
+    expect(gl.displaced).toBeLessThan(none.displaced + Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE) + 8);
     // kein Raum auf einem Stellplatz des 1. UG, und jeder Stellplatz bleibt erreichbar (Teilmenge des vollen Layouts)
     for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(overlapArea(s0, o)).toBeLessThan(0.02);
     // detailedMeshes (Server) und gespeicherte meshDatas ergeben dieselbe Grundlage

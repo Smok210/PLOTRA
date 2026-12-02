@@ -47,6 +47,7 @@ export function groundFloorOf(b: BuildingObject, objects: readonly PlotraObject[
   return groundFloorPlan(mine, {
     units,
     below: { technical: !!bp?.technical, bikes: !!bp && bp.bikes.placed > 0, waste: !!ug?.rooms.some((r) => r.kind === 'waste') },
+    ...(bp ? { bikes: bp.bikes.spaces } : {}),
     storageMissing,
     garage: !!ug?.garages.length,
   });

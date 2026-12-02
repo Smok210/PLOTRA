@@ -83,6 +83,12 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         const doors = (svg.match(/class="ug-door"/g) ?? []).length;
         if (generated && lvl === 1) expect(doors).toBeGreaterThan(0);
         if (!generated) expect(doors).toBe(0);
+        // jeder Raum mit Wand (außer den Abteilen) hat eine Tür zur Garage (Kellerräume: zur Garage oder über ihre Abteile)
+        if (lvl === 1) {
+          const lv1 = basementPlan(b, objs)!.levels[0]!;
+          for (const r of [...lv1.rooms, ...lv1.otherRooms].filter((x) => !['cellar', 'storage', 'installation', 'cellarRoom'].includes(x.kind)))
+            expect(r.doors?.some((d) => d.to === 'garage'), `${r.kind} ${r.area} m² ohne Tür`).toBe(true);
+        }
         if (lvl === 1) expect(body.includes('walls and individual cellar compartments follow')).toBe(!generated);
         if (out) {
           mkdirSync(out, { recursive: true });
