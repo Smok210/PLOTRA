@@ -14,12 +14,12 @@ export { EN17037_SUN_LEVELS, unitSunLevel, type UnitSunLevel };
 /** Schlüssel einer Wohnung: Gebäude und Index ihres Volumens in meshDatas (stabil, solange das Gebäude nicht neu rechnet) */
 export const unitSunKey = (buildingId: string, meshIndex: number) => `${buildingId}#${meshIndex}`;
 
-/** Farben der Stufen: grün (hoch) bis rot (unter dem Mindestwert), wie die Ampel der Planimetric-Ansicht */
+/** Farben der Stufen (Datenfarben 02.12.2026): Petrol gut, Petrol hell mittel, Hellgelb gerade erfüllt, Orange unter dem Mindestwert – wie jede Warnung; keine Rot/Grün-Ampel mehr */
 export const UNIT_SUN_COLORS: Record<UnitSunLevel, string> = {
-  high: '#2f9a5c',
-  medium: '#86bd4f',
-  min: '#f2c14e',
-  fail: '#d6402b'
+  high: PAL.petrol100,
+  medium: PAL.petrol50,
+  min: PAL.gelb200,
+  fail: PAL.orange500
 };
 export const UNIT_SUN_NO_DATA = PAL.white;
 

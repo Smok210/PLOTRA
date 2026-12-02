@@ -46,7 +46,7 @@
     if (ws.showSetbacks && ws.setbacks && (ws.setbacks.areas.length || ws.setbacks.context?.length)) out.push(setbackLegend(!!ws.setbacks.context?.length, !!ws.setbacks.notes));
     // offenes Planblatt: dessen Kopf trägt die Wohnungstypen schon – hier nicht wiederholen (und die Statuszeile nicht verdecken)
     const sheetOpen = ws.step === 'plans' && !!plan.sheet;
-    if (!sheetOpen && (ws.sceneColorBy === 'function' || ws.sceneColorBy === 'unit')) {
+    if (!sheetOpen && (ws.sceneColorBy === 'function' || ws.sceneColorBy === 'unit' || ws.sceneColorBy === 'heights')) {
       const present = new Set<string>();
       for (const b of buildings) for (const md of (b.detailing.type === 'detailed' ? b.detailing.meshDatas : null) ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
       const g = colourLegend(ws.sceneColorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));

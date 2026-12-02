@@ -887,6 +887,8 @@
     /* Erreichbarkeit: Petrol-Bänder, die sich nach innen verdichten, mit durchgezogener Kante */
     --m-reach-line: var(--reach-line);
     --m-reach-fill: var(--reach-fill);
+    --m-reach-10: var(--reach-10);
+    --m-reach-15: var(--reach-15);
     /* Netz & Struktur (Nutzer 26.11.2026): Achsen und Knoten in Indigo statt Graphit, Nebenachsen zart */
     --m-net: var(--network);
     --m-net-soft: var(--network-soft);
@@ -1001,8 +1003,10 @@
 
   /* ---------- Reichweite und Wege ---------- */
   .lm :global(.iso) { fill: none; stroke: var(--m-reach-line); stroke-width: 1.4; stroke-linejoin: round; }
-  /* gestapelt: jede Stufe 10 %, innen also dichter (10 / 19 / 27 %) */
-  .lm :global(.iso-f) { fill: var(--m-reach-fill); fill-opacity: 0.1; stroke: none; }
+  /* drei Stufen in eigenen Helligkeiten (Datenfarben 02.12.2026): nah kräftig, weit blass; halbdurchsichtig, damit die Karte durchscheint */
+  .lm :global(.iso-f) { fill: var(--m-reach-15); fill-opacity: 0.55; stroke: none; }
+  .lm :global(.iso-f.stufe-1) { fill: var(--m-reach-10); }
+  .lm :global(.iso-f.stufe-0) { fill: var(--m-reach-fill); fill-opacity: 0.4; }
   .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--p-kurve-aus); }
   .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
   .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: 0.9; }

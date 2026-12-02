@@ -21,8 +21,9 @@
 </script>
 
 <g class="reach">
-  {#each isos as iso (iso.minutes)}
-    <path d={iso.d} class="iso-f" />
+  <!-- Stufen nach Datenfarben 02.12.2026: nah Petrol, mittel Petrol 50, weit Petrol 10 (innerste = Stufe 0) -->
+  {#each isos as iso, i (iso.minutes)}
+    <path d={iso.d} class="iso-f stufe-{Math.min(2, isos.length - 1 - i)}" />
   {/each}
   {#each isos as iso (iso.minutes)}
     <path d={iso.d} class="iso" />

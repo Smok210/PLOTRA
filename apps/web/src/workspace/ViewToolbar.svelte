@@ -147,7 +147,7 @@
     { mode: 'function', label: t('Building function'), description: summary(ws.buildingFunctions.map((f) => t(f.name))), swatch: ws.buildingFunctions.slice(0, 3).map((f) => f.color) },
     { mode: 'unit', label: t('Apartment sizes'), description: summary(unitLegend.map((u) => t(u.label))), swatch: unitLegend.map((u) => u.color) },
     { mode: 'unitSun', label: t('Sunlight per apartment'), description: t('Sun hours on 21 March (DIN EN 17037)'), swatch: [UNIT_SUN_COLORS.high, UNIT_SUN_COLORS.min, UNIT_SUN_COLORS.fail] },
-    { mode: 'heights', label: t('Heights'), description: t('Heights above sea level'), swatch: [PAL.graphite100, PAL.fog100, PAL.frost50] }
+    { mode: 'heights', label: t('Heights'), description: t('Building height per section, heights above sea level'), swatch: [PAL.height1, PAL.height3, PAL.height5] }
   ]);
 
   /** Abstandsregel der letzten Prüfung (Landesrecht bzw. Zoneneingabe), nicht fest 0,4 H / 3 m */
@@ -203,11 +203,6 @@
       {/each}
       <!-- Legende der Einfärbung steht nur unten links in der Szene (Dok. 74, R6) -->
       {#if ws.colorBy === 'heights'}
-        <ul class="legend">
-          <li><span class="color-dot marker" style:background-color="var(--white)" style:border-color="var(--graphite-100)"></span><span class="legend-label">{t('Building roofs')}</span></li>
-          <li><span class="color-dot marker" style:background-color="var(--frost-50)" style:border-color="var(--fog-75)"></span><span class="legend-label">{t('Terrain')}</span></li>
-          <li><span class="color-dot marker" style:background-color="var(--white)" style:border-color="var(--fog-75)"></span><span class="legend-label">{t('Context buildings')}</span></li>
-        </ul>
         <span class="note">
           {ws.terrain3d
             ? t('Elevation: AWS Terrain Tiles (open data, approx. 10–30 m source grid).')
@@ -881,12 +876,6 @@
     border-radius: var(--r-balken);
   }
   /* Höhenmarken: Legende zeigt die Marke selbst (Fläche + Kante wie HEIGHT_LABEL_STYLES in SceneView) */
-  .color-dot.marker {
-    width: 1rem;
-    height: 0.625rem;
-    border-width: 1.5px;
-    border-radius: var(--r-balken);
-  }
   .legend-label {
     min-width: 0;
     overflow-wrap: anywhere;

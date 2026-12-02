@@ -43,10 +43,10 @@ describe('Legend: ein Baustein für alle Legenden', () => {
     for (const c of Object.values(NOISE_COLORS)) expect(noise).toContain(c);
     expect(noise).toContain('> 70 dB(A)');
     const sb = html(setbackLegend());
-    // frei: dunkelgrüne Schraffur mit Kante der Szene (Nutzer 18.11.2026, Variante B)
-    expect(sb).toMatch(new RegExp(`--o:\\s*${PAL.graphite50.toLowerCase()}`));
-    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*${PAL.graphite50.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
-    expect(sb).toMatch(new RegExp(`background:\\s*${PAL.graphite100.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
+    // frei: dunkle Schraffur mit Kante der Szene (Nutzer 18.11.2026, Variante B; Salbei 800 seit 02.12.2026)
+    expect(sb).toMatch(new RegExp(`--o:\\s*${PAL.sage800.toLowerCase()}`));
+    expect(sb).toMatch(new RegExp(`class="hatch[^>]*--c:\\s*${PAL.sage800.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.free.hatch}`));
+    expect(sb).toMatch(new RegExp(`background:\\s*${PAL.orange500.toLowerCase()};\\s*opacity:\\s*${SETBACK_STYLE.conflict.fillOpacity}`));
   });
 
   it('ohne Legende: nur der Hinweis', () => {

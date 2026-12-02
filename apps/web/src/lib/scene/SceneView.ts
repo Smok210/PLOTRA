@@ -33,6 +33,7 @@ import { MASK_COLOURS, maskLegend } from './renderMask';
 import { SceneAO, aoIntensity, aoRadius } from './sceneAO';
 import { ballTreeDims, ballTreeGeometry, ensureGrainAxis, spongeCrownGeometry, treeShapeFor, withWoodGrain, type TreeShape } from './modelMaterial';
 
+import { heightClassColor } from '../workspace/heightClasses';
 import { PAL, PALN, palA } from '../palette.gen';
 import { ExplodeView } from './explodeView';
 import { buildingStoreyLevels, type StoreyLevels } from './explode';
@@ -77,8 +78,8 @@ export const COLORS = {
    * Abstandsflächen (Nutzer 17.11.2026: hoben sich in Violett kaum vom Grundstück ab, dessen Grenze und Zonen ebenfalls violett
    * sind); 18.11.2026 statt Gelborange dunkelgrüne Schraffur (Variante B), Bestand grau. Siehe SETBACK_STYLE.
    */
-  setback: PALN.graphite50, // Nutzer 18.11.2026: Schraffur Dunkelgrün statt Gelborange (Lageplan-Konvention)
-  setbackLine: PALN.graphite50,
+  setback: PALN.sage800, // Nutzer 18.11.2026: dunkle Schraffur (Lageplan-Konvention); Datenfarben 02.12.2026: Salbei 800
+  setbackLine: PALN.sage800,
   setbackExisting: PALN.graphite25,
   parking: PALN.fog75,
   /** ground parking surface */
@@ -417,7 +418,7 @@ export const DEFAULT_UNIT_TYPE_ORDER = ['Studio', '1-bed', '2-bed', '3-bed', '4-
 export const SETBACK_STYLE = {
   free: { fill: COLORS.setback, line: COLORS.setbackLine, fillOpacity: 0.06, hatch: 0.45, lineOpacity: 0.9, lineWidth: 1.2, dashed: true },
   existing: { fill: COLORS.setbackExisting, line: COLORS.setbackExisting, fillOpacity: 0, hatch: 0.5, lineOpacity: 0.8, lineWidth: 1, dashed: true },
-  conflict: { fill: PALN.graphite100, line: PALN.graphite100, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
+  conflict: { fill: PALN.orange500, line: PALN.orange500, fillOpacity: 0.22, hatch: 0, lineOpacity: 0.95, lineWidth: 2, dashed: false },
   /** Hinweis, kein Verstoß (Nutzer 20.11.2026): Fläche reicht über die Straßenmitte – ocker schraffiert, gestrichelt */
   street: { fill: PALN.graphite75, line: PALN.graphite75, fillOpacity: 0.08, hatch: 0.55, lineOpacity: 0.95, lineWidth: 1.4, dashed: true }
 } as const;
@@ -1835,12 +1836,36 @@ export class SceneView {
    * Heights are absolute (above sea level) when the relief and its datum are available, otherwise relative to the
    * local ground (0) – the UI states the assumption.
    */
+  /** Umgebungsbebauung in der Darstellung „Höhen“ nach Höhe färben (Nutzer 02.12.2026), sonst das eigene Material zurück */
+  private static contextHeightMats = new Map<string, THREE.MeshLambertMaterial>();
+  private tintContextByHeight(on: boolean) {
+    for (const [id, grp] of this.contextGroups) {
+      const h = this.contextInfo.get(id)?.height ?? 0;
+      grp.traverse((o) => {
+        const m = o as THREE.Mesh;
+        if (!m.isMesh || m.userData.category !== 'context') return;
+        if (on) {
+          if (!m.userData.vorHoehe) m.userData.vorHoehe = m.material;
+          const c = heightClassColor(h);
+          let mat = SceneView.contextHeightMats.get(c);
+          if (!mat) SceneView.contextHeightMats.set(c, (mat = new THREE.MeshLambertMaterial({ color: new THREE.Color(c), clippingPlanes: this.cutPlanes })));
+          m.material = mat;
+        } else if (m.userData.vorHoehe) {
+          m.material = m.userData.vorHoehe as THREE.Material;
+          delete m.userData.vorHoehe;
+        }
+      });
+    }
+    this.dirty = true;
+  }
+
   private updateHeightLabels() {
     this.heightLabels.children.forEach((c) => ((c as THREE.Sprite).material as THREE.SpriteMaterial)?.map?.dispose());
     disposeObject(this.heightLabels);
     this.heightLabels.clear();
     const colorBy = this.lastObjects?.opts.colorBy;
     this.heightLabels.visible = colorBy === 'heights';
+    this.tintContextByHeight(colorBy === 'heights');
     if (colorBy !== 'heights') {
       this.dirty = true;
       return;
@@ -2751,7 +2776,7 @@ export class SceneView {
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
     // Einfärbungen „Wohnungsgrößen“/„Gebäudenutzung“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick in das oberste Geschoss
-    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function' && opts.colorBy !== 'unitSun';
+    this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function' && opts.colorBy !== 'unitSun' && opts.colorBy !== 'heights';
     this.unitSunHours = opts.unitSun ?? null;
     disposeObject(this.objects);
     this.objects.clear();
@@ -2773,6 +2798,7 @@ export class SceneView {
       if (o.type === 'building') {
         grp.userData.isBuilding = true;
         this.buildBuilding(grp, o, sel, hov, opts.colorBy, fnColor, opts.unitTypeNames);
+        if (opts.colorBy === 'heights') this.tintByHeight(grp);
       }
       else if (o.type === 'imageOverlay') this.buildImageOverlay(grp, o, sel, hov);
       else if (o.type === 'cadOverlay') this.buildCadOverlay(grp, o, sel, hov);
@@ -3359,6 +3385,33 @@ export class SceneView {
     const a = e.getAttribute('position');
     for (let i = 0; i < a.count; i++) out.push(a.getX(i), a.getY(i), a.getZ(i));
     e.dispose();
+  }
+
+  /**
+   * Darstellung „Höhen“ (Datenfarben 02.12.2026): färbt den Baukörper nach seiner Höhe über Gelände, je Abschnitt (blockIndex) die
+   * höchste Oberkante – sonst würde jedes Geschoss eigen gefärbt. Läuft direkt nach buildBuilding, solange die Gruppe noch auf
+   * Höhe 0 steht (Geländeanpassung kommt später); die NN-Zahlen (updateHeightLabels) bleiben zusätzlich.
+   */
+  private tintByHeight(grp: THREE.Group) {
+    grp.updateMatrixWorld(true);
+    const box = new THREE.Box3();
+    const tops = new Map<number | 'alle', number>();
+    const meshes: THREE.Mesh[] = [];
+    let hoechste = 0;
+    grp.traverse((o) => {
+      const m = o as THREE.Mesh;
+      const cat = String(m.userData?.category ?? '');
+      if (!m.isMesh || !cat.startsWith('building') || cat === 'building-plinth') return;
+      box.setFromObject(m);
+      const key = (m.userData.blockIndex as number | undefined) ?? 'alle';
+      tops.set(key, Math.max(tops.get(key) ?? 0, box.max.y));
+      hoechste = Math.max(hoechste, box.max.y);
+      meshes.push(m);
+    });
+    for (const m of meshes) {
+      const top = tops.get((m.userData.blockIndex as number | undefined) ?? 'alle') ?? hoechste;
+      m.material = SceneView.lambert(heightClassColor(top));
+    }
   }
 
   private buildBuilding(grp: THREE.Group, b: BuildingObject, sel: boolean, hov: boolean, colorBy: ColorBy, fnColor: Map<string, string>, unitOrder?: string[]) {

@@ -11,10 +11,11 @@ import { PAL } from '../palette.gen';
 /** Flächennutzung des Grundstücks: geprüfte Palette (dataviz-Validator, hell), offene Fläche = neutrale Spur */
 export const SITE_USE_COLORS = {
   built: PAL.graphite100,
-  parking: PAL.fog50,
-  road: PAL.fog75,
-  park: PAL.fog50,
-  open: PAL.fog50
+  // Datenfarben 02.12.2026: Parken, Wege, Grün und Frei je eigen (vorher drei gleiche Grautöne)
+  parking: PAL.graphite50,
+  road: PAL.graphite25,
+  park: PAL.salbeiGruen,
+  open: PAL.terrain1
 } as const;
 export type SiteUseKey = keyof typeof SITE_USE_COLORS;
 

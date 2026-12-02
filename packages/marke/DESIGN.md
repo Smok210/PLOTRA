@@ -109,6 +109,25 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 
 Bits UI (headless, Svelte 5) liefert in der App Verhalten und ARIA, das Aussehen kommt aus den Tokens: Slider (`ReglerSpur`), DropdownMenu (`Menue`, `MenuePunkt`), Popover (`Schwebe`), Select (`Select`), Tabs (`Reiter`), Dialog (`Modal`). Die Website nutzt dafür base-ui. Kippschalter und Häkchen bleiben native Eingaben (`Toggle`, `Checkbox`), sie sind schon zugänglich.
 
+### Datenfarben der Sonderdarstellungen (seit 02.12.2026)
+Nur aus den Designfarben Petrol, Salbei, Hellgelb, Orange, Lila und dem Blau des Kartenwassers; Hellgelb (`gelb*`), Orange (`orange*`) und Lila (`lila*`) aus den früheren App-Gestaltungen. Geprüft mit dem dataviz-Validator (Helligkeitsfolge, Farbsehschwäche, Normalsicht, Kontrast). Vergleich heute/Vorschlag: https://claude.ai/artifact/VcRBKJurjW5F1pfsRGxo6A
+
+| Darstellung | Farben |
+|---|---|
+| Sonnenstunden (`sun1–5`) | Lila 500 → Lila 400 → Orange 400 → Gelborange → Hellgelb; Fassaden: <1,5 h sun1, 1,5–3 h sun3, 3–4 h sun4, ≥4 h sun5 |
+| Besonnung je Wohnung | unter Minimum Orange 500 · Minimum Hellgelb 200 · mittel Petrol 50 · hoch Petrol |
+| Lärm (`noise1–5`) | Salbei 100 → Lila 200 → Lila 300 → Lila 500 → Lila 700; je lauter, desto dunkler |
+| Gebäudenutzung (`use*`) | Pastell wie im Konzeptmodell: Wohnen Creme, Büro Flieder, Handel/Gewerbe Gelborange, Gemeinbedarf Rosé, Sonder helles Wasserblau, Technik Grau |
+| Wohnungsgrößen (`apt1–5`) | Wasserblau, hell → dunkel; Beschriftung Graphit ≥ 4:1 |
+| Räume (`room*`) | Pastelle aus Hellgelb, Orange, Lila, Wasser, Salbei; Raumname Pflicht |
+| Erreichbarkeit (`theme*`, `reach*`) | Bildung Lila, Nahversorgung Orange, Mobilität Graphit, Freizeit Gelborange, Grün Salbeigrün; Isochronen Petrol / Petrol 50 / Petrol 10 |
+| Gelände (`terrain1–5`) | Salbei-Verlauf |
+| Hitze, Bodenfeuchte, Hochwasser, Blau-Grün | Wasserblau (`wasser*`) gegen Orange bzw. Gelborange, Mitte neutral; Grün aus Salbei |
+| Grundstücksnutzung | Gebäude Graphit, Parken Graphit 50, Wege Graphit 25, Grün Salbeigrün, frei Gelände 1 |
+| Abstandsflächen | Schraffur Salbei 800, Konflikt Orange 500 |
+
+Orange heißt in Daten wie in der Bedienung „kritisch/Warnung“; Rot nur für echte Fehler.
+
 ## Offen
 - Die App lässt das Schritt-Panel beim Umschalten mit den Tasten 1–4 noch 8 px gleiten; nach der Regel „Tastatur ohne Bewegung“ sollte es springen.
 - Svelte-Bausteine der App lesen die Komponenten-Tokens noch über die alten Namen; beim nächsten Umbau eines Bausteins direkt auf `--p-knopf-*`, `--p-segment-*` … umstellen.

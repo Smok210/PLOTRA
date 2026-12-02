@@ -5120,6 +5120,11 @@ const dict: Record<string, string> = {
   "{n} problems": "{n} Probleme",
   "Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Berechnet zuerst einen Vorschlag. Übernehmen verändert die Geometrie: verschattende Gebäude verlieren Geschosse. Rückgängig mit Ctrl/⌘ + Z.",
   "No overall score until the exclusion reason is checked: {list}. Review it and tick “checked” under Exclusion reasons.": "Keine Gesamtnote, bis der Ausschlussgrund geprüft ist: {list}. Prüfen Sie ihn und haken Sie unter „Ausschlussgründe“ „geprüft“ an.",
-  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Keine Gesamtnote, bis der Ausschlussgrund geprüft ist: {list}. Die Prüfung bestätigt das Projektteam."
+  "No overall score until the exclusion reason is checked: {list}. The project team confirms the check.": "Keine Gesamtnote, bis der Ausschlussgrund geprüft ist: {list}. Die Prüfung bestätigt das Projektteam.",
+  "up to {m} m": "bis {m} m",
+  "over {m} m": "über {m} m",
+  "{a} to {b} m": "{a} bis {b} m",
+  "Height of each section above ground": "Höhe je Abschnitt über Gelände",
+  "Building height per section, heights above sea level": "Gebäudehöhe je Abschnitt, Höhen über NN"
 };
 export default dict;

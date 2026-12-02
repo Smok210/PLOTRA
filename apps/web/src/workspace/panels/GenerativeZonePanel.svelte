@@ -791,11 +791,14 @@
 </div>
 
 <style>
+  /* haftende Leiste Ziel/Regeln/Gestalt: deckt beim Scrollen die ganze Breite und das obere Polster des Panels ab
+     (StepPanel .body: 16 px Polster; davor steht ggf. der Bestands-Hinweis), sonst schiebt sich der Inhalt seitlich und darüber durch (Nutzer 02.12.) */
   .gz-tabs {
     position: sticky;
-    top: 0;
+    top: -16px;
     z-index: 2;
-    padding-bottom: 8px;
+    margin: -8px -16px 0;
+    padding: 16px 16px 8px;
     background: var(--ui-panel, var(--white));
   }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen Geist gedämpft,

@@ -41,19 +41,19 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     expect(bandLegend('noise')!.id).toBe('own:noise');
   });
 
-  it('Abstandsflächen: dunkelgrüne Schraffur (COLORS.setback), Bestand grau schraffiert, Konflikt rot flächig – wie gezeichnet', () => {
+  it('Abstandsflächen: dunkelgrüne Schraffur (COLORS.setback), Bestand grau schraffiert, Konflikt orange flächig – wie gezeichnet', () => {
     const g = setbackLegend();
     const hex = (n: number) => `#${n.toString(16).padStart(6, '0')}`;
     expect(g.entries).toHaveLength(3);
     expect(g.entries[0]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setback), outline: hex(COLORS.setbackLine), opacity: SETBACK_STYLE.free.hatch });
-    expect(g.entries[0]!.color).toBe(PAL.graphite50.toLowerCase());
+    expect(g.entries[0]!.color).toBe(PAL.sage800.toLowerCase());
     expect(g.entries[1]).toMatchObject({ shape: 'hatch', color: hex(COLORS.setbackExisting), opacity: SETBACK_STYLE.existing.hatch });
     expect(g.entries[2]).toMatchObject({ color: hex(SETBACK_STYLE.conflict.fill), outline: hex(SETBACK_STYLE.conflict.line), opacity: SETBACK_STYLE.conflict.fillOpacity });
     expect(g.entries[2]!.shape).toBeUndefined();
     expect(setbackLegend(false).entries).toHaveLength(2);
   });
 
-  it('Gebäudefarben: Wohnungstypen in der Farbe der Baukörper, Funktionen in ihrer Farbe; neutral und Höhen ohne Legende', () => {
+  it('Gebäudefarben: Wohnungstypen in der Farbe der Baukörper, Funktionen in ihrer Farbe; neutral ohne Legende, Höhen mit Höhenstufen', () => {
     const spans = [{ name: 'Studio', areaSpan: { t0: 25, t1: 40 } }, { name: '1-bed', areaSpan: { t0: 40, t1: 60 } }, { name: '2-bed' }];
     const units = unitTypeEntries(['2-bed', 'Studio', 'Generic'], spans);
     expect(units.map((u) => u.label)).toEqual(['Studio', '2-bed', 'Generic']);
@@ -63,7 +63,8 @@ describe('Legenden der eigenen Farbdarstellungen: Farben aus derselben Quelle wi
     expect(g.entries[0]!.detail).toBeUndefined(); // Stufe 5: keine Flächenspannen in der Legende
     expect(colourLegend('function', [{ name: 'Residential', color: '#123456' }], [])!.entries[0]!.color).toBe('#123456');
     expect(colourLegend('none', [{ name: 'Residential', color: '#123456' }], units)).toBeNull();
-    expect(colourLegend('heights', [{ name: 'Residential', color: '#123456' }], units)).toBeNull();
+    // Höhen: Legende der Gebäudehöhe (fünf Stufen nach Gebäudeklassen, Datenfarben 02.12.2026)
+    expect(colourLegend('heights', [{ name: 'Residential', color: '#123456' }], units)?.entries).toHaveLength(5);
   });
 });
 

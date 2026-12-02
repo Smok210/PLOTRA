@@ -11,6 +11,7 @@ import { UNIT_SUN_COLORS, unitSunShare, type UnitSunResult } from './unitSun';
 import { BLUE_GREEN_COLORS, HAND_COLORS, HEAT_COLORS, TWI_COLORS } from '../analysis/colors';
 import { HEAT_CLASSES, type HeatClass } from '../analysis/heat';
 import { HAND_CLASSES, HAND_LIMITS, TWI_CLASSES, TWI_LIMITS, type HandClass, type TwiClass } from '../analysis/hydrology';
+import { HEIGHT_CLASSES } from './heightClasses';
 import { NOISE_CLASSES, NOISE_CLASS_RANGE, NOISE_COLORS, SUN_BANDS, SUN_BAND_LIMITS, SUN_COLORS, noiseClassLabel, type BandMode } from './environment';
 
 export type LegendShape = 'fill' | 'line' | 'dash' | 'hatch' | 'point';
@@ -151,7 +152,7 @@ export function unitTypeEntries(present: Iterable<string>, spans: readonly { nam
   return names.map((n) => ({ label: n, color: unitTypeColor(n, order), areaSpan: n === 'Generic' ? undefined : spans.find((a) => a.name === n)?.areaSpan }));
 }
 
-/** Gebäudefarben der Szene (Ansicht „Einfärben nach“): Funktion bzw. Wohnungsgrößen; null für neutrale Darstellung und Höhen */
+/** Gebäudefarben der Szene (Ansicht „Einfärben nach“): Funktion, Wohnungsgrößen bzw. Gebäudehöhe; null für neutrale Darstellung */
 export function colourLegend(
   colorBy: string,
   functions: readonly { name: string; color: string }[],
@@ -167,6 +168,20 @@ export function colourLegend(
       origin: 'own',
       // Stufe 5 (Nutzer 25.11.): nur Farbfeld + Name, keine Flächenspannen
       entries: units.map((u) => ({ label: t(u.label), color: u.color })),
+      images: []
+    };
+  }
+  if (colorBy === 'heights') {
+    // Gebäudehöhe je Abschnitt (lib/workspace/heightClasses.ts), Grenzen der Gebäudeklassen
+    const lim = HEIGHT_CLASSES.map((c) => c.max);
+    const label = (i: number) =>
+      i === 0 ? t('up to {m} m', { m: lim[0] }) : i === lim.length - 1 ? t('over {m} m', { m: lim[i - 1] }) : t('{a} to {b} m', { a: lim[i - 1], b: lim[i] });
+    return {
+      id: 'own:heights',
+      name: t('Building height'),
+      title: t('Height of each section above ground'),
+      origin: 'own',
+      entries: HEIGHT_CLASSES.map((c, i) => ({ label: label(i) + (i === 3 ? ` · ${t('High-rise')}` : ''), color: c.color })),
       images: []
     };
   }
