@@ -509,7 +509,7 @@
   .ebenen-gruppe {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .terrain-select {
     padding: 0 0.75rem;
@@ -517,7 +517,7 @@
   .facade-colours {
     display: grid;
     gap: 4px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   /* Bäume im Weißmodell: kleine Wahl unter der Modellart */
   .model-trees {
@@ -553,7 +553,7 @@
   .ortho-info {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     padding: 4px 0.25rem 0;
   }
   .ortho-info .attribution {
@@ -595,7 +595,7 @@
   .an-list li {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .an-kind {
     flex: none;
@@ -632,8 +632,8 @@
     display: grid;
     grid-template-columns: 36px 1fr 1fr;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: 12px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--salbei-2);
   }
@@ -676,7 +676,7 @@
   .pop-inhalt {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .view-toolbar {
     position: absolute;
@@ -715,8 +715,8 @@
     height: 32px;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 10px 0 8px;
+    gap: var(--p-abstand-bedien); /* 02.12.2026: Knopflücke 8, Polster 12/8, Höhe bleibt 32 */
+    padding: 0 var(--p-abstand-zeile) 0 8px;
     border-radius: var(--r-knopf);
     font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-sans);
     color: var(--tinte);
@@ -855,8 +855,8 @@
     flex-direction: column;
     gap: 4px;
     max-height: 14rem;
-    margin: 6px 0 0;
-    padding: 10px 0.75rem 4px;
+    margin: 8px 0 0;
+    padding: 12px 0.75rem 4px;
     border-top: 1px solid var(--linie-2);
     overflow-y: auto;
     list-style: none;

@@ -108,10 +108,14 @@
   --p-text-h1: clamp(40px, 2vw + 31.2px, 60px);
 
   /* bedeutung.abstand */
-  --p-abstand-bedien: var(--p-abstand-8); /* zwischen Teilen eines Bedienelements */
-  --p-abstand-gruppe: var(--p-abstand-16); /* zwischen Gruppen in Panels */
-  --p-abstand-block: var(--p-abstand-24); /* zwischen Blöcken */
-  --p-abstand-abschnitt: var(--p-abstand-96); /* zwischen Abschnitten der Website */
+  --p-abstand-inline: var(--p-abstand-4); /* (spacing/xs) Zeichen ↔ Text, Beschriftung ↔ Wert, Zahl ↔ Einheit */
+  --p-abstand-bedien: var(--p-abstand-8); /* (spacing/sm) innerhalb eines Elements: Beschriftung ↔ Feld, Knöpfe, Marken und Kacheln nebeneinander, Zeilen einer dichten Liste */
+  --p-abstand-zeile: var(--p-abstand-12); /* (spacing/md) Elemente einer Gruppe: Felder, Regler, Karten-Inhalt untereinander; Polster von Kopfleisten */
+  --p-abstand-gruppe: var(--p-abstand-16); /* (spacing/lg) zwischen Gruppen in Panels; Polster von Panels und App-Karten */
+  --p-abstand-block: var(--p-abstand-24); /* (spacing/xl) zwischen Blöcken; Polster von Website-Karten und App-Seiten; Kartenraster der App */
+  --p-abstand-flaeche: var(--p-abstand-32); /* (spacing/2xl) Kartenraster der Website, Titel ↔ Inhalt in App-Seiten */
+  --p-abstand-kapitel: var(--p-abstand-48); /* (spacing/3xl) Kopf ↔ Inhalt eines Website-Abschnitts, Seitenrand App-Seiten breit */
+  --p-abstand-abschnitt: var(--p-abstand-96); /* zwischen Abschnitten der Website (Tablet 64, Telefon 48) */
 
   /* bedeutung.schatten */
   --p-schatten-schwebe: 0 0 0 1px var(--fog-100); /* Haarlinie als Ring, ohne Layoutsprung */
@@ -178,7 +182,7 @@
 
   /* komponente.panel */
   --p-panel-polster: 16;
-  --p-panel-luecke: 12;
+  --p-panel-luecke: 16; /* Gruppen im Panel: eine Stufe über den Elementen darin (12), 02.12.2026 */
   --p-panel-radius: var(--p-radius-flaeche);
   --p-panel-grund: var(--p-farbe-flaeche);
   --p-panel-rand: var(--p-farbe-linie);

@@ -168,7 +168,7 @@
     color: var(--tinte-2);
   }
   h2 {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -177,7 +177,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 12px;
   }
   .leiste input {
@@ -228,12 +228,12 @@
     font-weight: var(--p-gewicht-betont);
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    padding: 0 8px 6px 0;
+    padding: 0 8px 8px 0;
     border-bottom: 1px solid var(--linie);
     white-space: nowrap;
   }
   td {
-    padding: 6px 8px 6px 0;
+    padding: 8px 8px 8px 0;
     border-bottom: 1px solid var(--frost-50);
   }
   td a {
@@ -267,7 +267,7 @@
   .muted {
     color: var(--tinte-2);
     font-size: var(--p-schrift-13);
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     line-height: var(--p-zeile-text);
   }
   .klein {

@@ -160,7 +160,7 @@
   @media (max-width: 1100px) {
     .tile {
       min-width: 72px;
-      padding: 6px 8px;
+      padding: 8px 8px;
     }
     .tile strong {
       font-size: var(--p-schrift-13);

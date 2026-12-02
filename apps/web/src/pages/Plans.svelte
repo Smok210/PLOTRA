@@ -144,9 +144,9 @@
 
 <style>
   .wrap {
-    width: min(76rem, 100% - 2 * clamp(16px, 4vw, 56px));
+    width: min(76rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
-    padding: clamp(40px, 6vw, 72px) 0 64px;
+    padding: clamp(48px, 6vw, 64px) 0 64px; /* Abstände nach Ebenen 02.12.2026: Endwerte auf der Leiter */
   }
   .ph {
     margin-bottom: 32px;
@@ -161,7 +161,7 @@
   }
   .ph p {
     max-width: 34em;
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: var(--p-schrift-15);
     line-height: var(--p-zeile-text);
     color: var(--tinte-2);
@@ -188,7 +188,7 @@
     grid-template-rows: subgrid;
     gap: 12px;
     align-items: center;
-    padding: 24px 24px 20px;
+    padding: var(--p-abstand-block);
   }
   .spalte + .spalte {
     border-left: 1px solid var(--linie-2);
@@ -205,7 +205,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-height: 32px;
     font-size: var(--p-schrift-20);
     font-weight: var(--p-gewicht-betont);
@@ -295,7 +295,7 @@
     font-size: var(--p-schrift-13);
   }
   .fine {
-    margin: 10px 0 0;
+    margin: 12px 0 0;
     font-size: var(--p-schrift-12);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);

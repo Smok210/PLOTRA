@@ -13,6 +13,10 @@ const wurzel = join(here, '../..');
 const system = JSON.parse(readFileSync(join(here, 'system.json'), 'utf8'));
 const stufen = (g) => Object.keys(system.roh[g]).filter((k) => !k.startsWith('$')).map(Number);
 const ABSTAND = new Set([0, 1, ...stufen('abstand')]);
+// Leiter nach Ebenen (DESIGN.md „Abstände nach Ebenen“); 2 nur für Zeilenpaare (Name ↔ Zusatzzeile), unterhalb von inline 4
+const LEITER = new Set([0, 1, 2, 4, 8, 12, 16, 24, 32, 48, 64, 96, 128]);
+// gedruckte Berichtsblätter (eigener A4-Satzspiegel) und ungenutzte Alt-Startseite (.st-*) sind ausgenommen
+const EIGENER_SATZ = /(ReportSheets|BplanReport\w*)\.svelte$|stil\/start\.css$/;
 const AUSLASSEN = new Set(['tokens.css', 'marke.css', 'system.css', 'komponenten.css']);
 const KNOPF = /(button|knopf|btn|kf-start|kf-anmelden|ff-modus|\bseg\b|segment|chip|pill|reiter-wahl|input|select|textarea|\bfeld\b|__feld)/i;
 
@@ -71,6 +75,10 @@ for (const datei of dateien) {
         if (px && datei.includes('apps/web/') && KNOPF.test(sel) && +px[1] >= 20 && +px[1] < 44 && ![24, 32, 40].includes(+px[1])) melde('Bedienhöhe neben 24 · 32 · 40', datei, i + 1, z);
       } else if (!/calc|clamp|min\(|max\(/.test(wert)) {
         for (const a of wert.matchAll(/(\d*\.?\d+)px/g)) if (+a[1] >= 1 && +a[1] <= 128 && !ABSTAND.has(+a[1])) { melde('Abstand neben dem Raster', datei, i + 1, z); break; }
+        // Abstände ZWISCHEN Elementen (gap, margin) auf der Ebenen-Leiter (02.12.2026); 2 · 6 · 10 · 20 · 40 nur als Innenmaß von Bedienelementen
+        const sel = z.includes('{') ? z.split('{')[0] : aktSel;
+        if (/gap|margin/.test(name) && !EIGENER_SATZ.test(datei) && !KNOPF.test(sel) && !/(tooltip|kbd|badge|tag\b|tile|reiter|tab|avatar|sheet|report|blatt|druck)/i.test(sel))
+          for (const a of wert.matchAll(/(?<![-\d.])(\d*\.?\d+)px/g)) if (!LEITER.has(+a[1])) { melde('Abstand zwischen Elementen neben der Leiter', datei, i + 1, z); break; }
       }
     }
   });

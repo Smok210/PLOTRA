@@ -594,7 +594,7 @@
     display: flex;
     align-items: center;
     gap: 4px;
-    padding: 4px 6px;
+    padding: 4px 8px;
     max-width: calc(100% - 80px);
     flex-wrap: wrap;
   }
@@ -691,7 +691,7 @@
   .sk-status {
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    padding: 0 6px 0 4px;
+    padding: 0 8px 0 4px;
     line-height: var(--p-zeile-ui);
   }
   .sk-text-in {

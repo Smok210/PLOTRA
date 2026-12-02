@@ -129,7 +129,7 @@
 <style>
   .kopfknoepfe {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
   }
   .note {
@@ -143,7 +143,7 @@
   .split {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 24px;
     align-items: start;
   }
   .split.with {
@@ -218,7 +218,7 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .muted {
     color: var(--tinte-2);

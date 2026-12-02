@@ -291,7 +291,7 @@
   .title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     letter-spacing: -0.005em;
@@ -314,7 +314,7 @@
   }
   .warn {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
@@ -349,7 +349,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     border: 0;
     border-radius: var(--r-knopf-s);
     background: none;
@@ -398,8 +398,8 @@
   .hazards {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .sub-title {
@@ -426,7 +426,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
     margin-top: 2px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -445,7 +445,7 @@
     min-width: 0;
   }
   .origin {
-    margin-left: 6px;
+    margin-left: 4px;
     color: var(--tinte-2);
     font-size: var(--p-schrift-11);
     white-space: nowrap;
@@ -465,7 +465,7 @@
   }
   .hazards li {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     color: var(--tinte);
     padding: 4px 0;
@@ -485,7 +485,7 @@
   }
   .status {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
@@ -506,7 +506,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .sources li:last-child {

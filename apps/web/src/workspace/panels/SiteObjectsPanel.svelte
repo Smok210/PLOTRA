@@ -197,7 +197,7 @@
     color: var(--tinte);
     font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   .groups + .sub {
     margin-top: 12px;
@@ -222,7 +222,7 @@
     font-size: var(--fs-wert);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 8px 6px;
+    padding: 8px 8px;
     border-radius: var(--r-knopf-s);
     flex: 1;
     text-align: left;
@@ -243,7 +243,7 @@
   }
   .count {
     margin-left: auto;
-    margin-right: 6px;
+    margin-right: 4px;
     font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;

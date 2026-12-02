@@ -130,7 +130,7 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .title {
     font-weight: var(--p-gewicht-betont);
@@ -168,7 +168,7 @@
   }
   .changes {
     margin: 0;
-    padding-left: 20px;
+    padding-left: 16px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
     display: flex;
@@ -207,7 +207,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .help {
     margin: 0;

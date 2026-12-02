@@ -105,7 +105,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -120,7 +120,7 @@
     display: grid;
     grid-template-columns: 1fr 76px 14px;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-height: 24px;
   }
   .name {

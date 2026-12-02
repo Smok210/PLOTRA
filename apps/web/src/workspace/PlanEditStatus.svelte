@@ -123,7 +123,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
+    gap: 8px 12px;
     padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-surface);

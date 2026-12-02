@@ -135,11 +135,11 @@
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     font-weight: var(--p-gewicht-normal);
-    padding: 0 10px 10px 0;
+    padding: 0 12px 12px 0;
     border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 8px 10px 8px 0;
+    padding: 8px 12px 8px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte);
   }

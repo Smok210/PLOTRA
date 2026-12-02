@@ -157,7 +157,7 @@
     display: flex;
     align-items: center;
     gap: 8px 16px;
-    padding: 20px 24px 16px;
+    padding: 24px 24px 16px;
     border-bottom: 1px solid var(--linie);
     flex-wrap: wrap;
   }
@@ -288,7 +288,7 @@
   }
 }
   .title-row {
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .title {
     display: inline-flex;
@@ -324,7 +324,7 @@
     gap: 8px;
     align-items: center;
     min-height: 22px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .badge {
     font-weight: var(--p-gewicht-normal);

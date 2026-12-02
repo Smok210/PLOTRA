@@ -212,7 +212,7 @@
   .site {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -223,13 +223,13 @@
   }
   .state {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     margin: 0;
   }
   .warn {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     margin: 0;
     line-height: var(--p-zeile-klein);
@@ -251,7 +251,7 @@
   .sec-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0;
     font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
@@ -260,7 +260,7 @@
   .big {
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .big-val {
@@ -270,7 +270,7 @@
   .kv {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 2px 10px;
+    gap: 2px 12px;
     margin: 0;
   }
   .kv dt {
@@ -357,7 +357,7 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     background: var(--frost-50);
     border-radius: var(--r-kasten);
   }
@@ -374,13 +374,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .hits li {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
     border-bottom: 1px solid var(--linie-2);
   }
   .h-layer {

@@ -35,7 +35,7 @@
   .cb {
     display: inline-flex;
     align-items: flex-start;
-    gap: 10px;
+    gap: 8px;
     cursor: pointer;
     font-size: var(--p-schrift-13);
     position: relative;

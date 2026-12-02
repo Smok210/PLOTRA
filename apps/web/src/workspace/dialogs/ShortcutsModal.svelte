@@ -43,7 +43,7 @@
 <style>
   /* Tasten als Kürzel-Marke (Salbei, Geist Mono Variable, Radius 4), Beschreibung Geist; Zeilen zwischen leisen Haarlinien */
   h6 {
-    margin: 20px 0 4px;
+    margin: 24px 0 4px;
     font-size: var(--fs-ui);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -57,7 +57,7 @@
     align-items: center;
     gap: 16px;
     font-size: var(--fs-ui);
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .keys {

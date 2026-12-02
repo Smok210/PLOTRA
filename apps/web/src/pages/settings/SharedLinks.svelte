@@ -73,7 +73,7 @@
     color: var(--tinte-2);
     font-size: var(--p-schrift-15);
     line-height: var(--p-zeile-text);
-    margin: 10px 0 24px;
+    margin: 12px 0 24px;
     max-width: 34em;
   }
   .empty {

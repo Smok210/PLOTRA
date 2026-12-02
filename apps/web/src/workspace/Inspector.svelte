@@ -102,9 +102,9 @@
   .tools {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--p-abstand-inline); /* 02.12.2026: Kopf wie StepPanel */
     min-height: 50px;
-    padding: 0 10px 0 10px;
+    padding: 0 var(--p-abstand-zeile);
     border-bottom: 1px solid var(--fog);
     flex: none;
   }

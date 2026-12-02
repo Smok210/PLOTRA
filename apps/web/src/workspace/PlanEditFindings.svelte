@@ -102,8 +102,8 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 6px;
-    padding: 6px 10px;
+    gap: 8px;
+    padding: 8px 12px;
     width: 100%;
     text-align: left;
     color: var(--ui-text);
@@ -138,11 +138,11 @@
   }
   .body {
     overflow: auto;
-    padding: 0 6px 8px;
+    padding: 0 8px 8px;
     border-top: 1px solid var(--ui-line);
   }
   .group {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .g-title {
     display: block;
@@ -161,7 +161,7 @@
   .item {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     padding: 4px;
     border-radius: var(--r-knopf-s);

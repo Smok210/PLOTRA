@@ -116,15 +116,15 @@
     flex-direction: column;
     align-items: stretch;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     padding-block: 8px;
     text-align: start;
   }
   .userDetails {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    padding: 8px 8px 10px;
+    padding: 8px 8px 12px;
   }
   .who {
     display: flex;
@@ -170,6 +170,6 @@
   .version {
     font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--ui-text-3);
-    padding: 6px 8px 2px;
+    padding: 8px 8px 2px;
   }
 </style>

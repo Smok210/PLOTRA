@@ -117,7 +117,7 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 16px;
   }
   .seg {
@@ -185,7 +185,7 @@
     color: var(--tinte-2);
   }
   h2 {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -201,11 +201,11 @@
     font-weight: var(--p-gewicht-betont);
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    padding: 0 8px 6px 0;
+    padding: 0 8px 8px 0;
     border-bottom: 1px solid var(--linie);
   }
   td {
-    padding: 6px 8px 6px 0;
+    padding: 8px 8px 8px 0;
     border-bottom: 1px solid var(--frost-50);
     vertical-align: top;
   }
@@ -230,8 +230,8 @@
   summary {
     display: grid;
     grid-template-columns: 90px minmax(140px, 260px) 1fr;
-    gap: 10px;
-    padding: 6px 0;
+    gap: 12px;
+    padding: 8px 0;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
     cursor: pointer;
@@ -261,8 +261,8 @@
     color: var(--v-500);
   }
   pre {
-    margin: 0 0 10px;
-    padding: 10px 12px;
+    margin: 0 0 12px;
+    padding: 12px 12px;
     border-radius: var(--p-radius-flaeche);
     background: var(--frost-25);
     font: var(--p-schrift-11)/var(--p-zeile-text) var(--font-family-mono);

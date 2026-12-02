@@ -32,7 +32,7 @@
     align-items: flex-start;
     font-size: var(--p-schrift-12);
     line-height: var(--p-zeile-klein);
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
   }
   .validation > :global(svg) {

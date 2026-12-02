@@ -125,7 +125,7 @@
     background: var(--paper);
     display: flex;
     flex-direction: column;
-    padding: 24px clamp(24px, 3vw, 40px);
+    padding: 24px clamp(24px, 3vw, 32px);
     min-width: 0;
   }
   .steps {
@@ -140,8 +140,8 @@
   /* Handy-Hinweis (02.12.2026): nur unter 768 px, ruhig als Textzeile auf vertiefter Fläche */
   .handy-hinweis {
     display: none;
-    margin: 20px 0 0;
-    padding: 10px 12px;
+    margin: 24px 0 0;
+    padding: 12px 12px;
     border-radius: var(--p-radius-bedien);
     background: var(--p-farbe-vertieft);
     color: var(--tinte-2);
@@ -177,7 +177,7 @@
   }
   .sub {
     color: var(--tinte-2);
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: var(--p-schrift-15);
     white-space: pre-line;
     line-height: var(--p-zeile-text);
@@ -215,7 +215,7 @@
     max-width: 340px;
     width: 100%;
     margin: 0 auto;
-    gap: 4px 20px;
+    gap: 4px 16px;
     flex-wrap: wrap;
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
@@ -329,7 +329,7 @@
     }
     .content {
       min-height: 100vh;
-      padding: 20px 16px;
+      padding: 24px 16px;
     }
     .buehne {
       display: none;

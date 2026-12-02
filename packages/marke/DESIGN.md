@@ -63,7 +63,7 @@ Kleine Unterschiede an vielen Stellen ergeben das „etwas off“. Das System le
 ### Stufen (roh)
 | | Werte |
 |---|---|
-| Abstand | 2 · 4 · 6 · 8 · 10 · 12 · 16 · 20 · 24 · 32 · 40 · 48 · 64 · 96 · 128 px (1 px nur für Haarlinien) |
+| Abstand | Leiter 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96 · 128 px; 2 · 6 · 10 · 20 · 40 nur als Innenmaß von Bedienelementen (1 px nur für Haarlinien) – siehe „Abstände nach Ebenen“ |
 | Schrift | 11 · 12 · 13 · 15 · 16 · 18 · 20 · 24 · 28 · 32 · 40 · 48 · 60 px (`--p-schrift-N`) |
 | Zeilenhöhe | titel 1,05 · eng 1,2 · ui 1,3 · klein 1,4 · text 1,5 |
 | Gewicht | normal 400 · betont 500 (kein 600/700) |
@@ -82,6 +82,25 @@ Knopf, Feld, Segment, Kachelwahl, Kippschalter/Schalter, Regler, Panel, Liste, Z
 - Eine Oberfläche ändert einen Baustein über seine Tokens (z. B. `--p-knopf-schrift: 15`), nie über neue Regeln.
 - Genau ein Hauptknopf je Ansicht (`.ui-knopf--haupt`, Graphit).
 - Svelte-Bausteine der App (`Button`, `SegmentedControl`, `Toggle` …) behalten ihr Markup; ihre Werte kommen über die Aliase aus dem System.
+
+### Abstände nach Ebenen (seit 02.12.2026)
+
+Jede äußere Ebene bekommt etwa 1,4 × den Abstand der inneren, gerastet auf 4/8. So ist an jedem Übergang sichtbar, was zusammengehört. Vorher lagen die Ebenen der App bei 6 · 8 · 10 (Verhältnis 1,25, nicht wahrnehmbar), die Unterseiten der Website nutzten 20 · 40 · 56 · 80 · 112 · 144.
+
+| Ebene (innen → außen) | px | Token | Figma | App | Website |
+|---|---|---|---|---|---|
+| inline | 4 | `--p-abstand-inline` | spacing/xs | Symbol ↔ Text, Zahl ↔ Einheit | wie App |
+| bedien | 8 | `--p-abstand-bedien` | spacing/sm | Beschriftung ↔ Feld, Knöpfe/Marken nebeneinander, dichte Listen | wie App |
+| zeile | 12 | `--p-abstand-zeile` | spacing/md | Elemente einer Gruppe; Polster von Kopfleisten | Karten-Inhalt untereinander |
+| gruppe | 16 | `--p-abstand-gruppe` | spacing/lg | Gruppen im Panel, Polster von Panel, Karte, schwebendem Kasten | Kopf ↔ Text einer Karte |
+| block | 24 | `--p-abstand-block` | spacing/xl | Kartenraster, Polster von Seiten | Polster von Karten, Titel ↔ Einleitung |
+| flaeche | 32 | `--p-abstand-flaeche` | spacing/2xl | Titel ↔ Inhalt einer Seite | Kartenraster |
+| kapitel | 48 | `--p-abstand-kapitel` | spacing/3xl | breiter Seitenrand | Kopf ↔ Inhalt eines Abschnitts |
+| — | 64 | `--p-abstand-64` | spacing/4xl | — | Abschnitt Tablet |
+| abschnitt | 96 | `--p-abstand-abschnitt` | spacing/5xl | — | zwischen Abschnitten (Telefon 48) |
+| — | 128 | `--p-abstand-128` | spacing/6xl | — | Bühne oben |
+
+Regeln: Ein Stapel hat mehr Abstand als jeder Stapel in ihm (sonst eine Stufe höher oder tiefer). Polster eines Kastens ≥ Abstand seiner Kinder. Ausnahmen: Innenmaße von Bedienelementen, die die Höhen 24/32/40 ergeben; 1-px-Fugen in Kachelrastern; maßstäbliche Werte in verkleinerten App-Szenen (cqi); fließende Abschnittsabstände mit `clamp()`, deren Endwerte auf der Leiter liegen.
 
 ### Interaktion (seit 02.12.2026, gleich in App und Website)
 | Regel | Wie |

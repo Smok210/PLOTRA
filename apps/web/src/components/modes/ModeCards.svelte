@@ -113,7 +113,7 @@
     margin-top: 2px;
   }
   .compact .card {
-    padding: 10px 12px;
+    padding: 12px 12px;
   }
   @media (min-width: 720px) {
     .compact {

@@ -443,7 +443,7 @@
     color: var(--tinte);
   }
   .info-box span {
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
     font-variant-numeric: tabular-nums;
   }
@@ -490,8 +490,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0;
+    gap: 8px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
     font-size: var(--fs-wert);
     color: var(--tinte-2);
@@ -514,7 +514,7 @@
   .cad-layers {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .cad-layers-head {
     display: flex;

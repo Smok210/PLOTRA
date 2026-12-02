@@ -155,8 +155,8 @@
   /* Mitglieder als Zeilen zwischen Haarlinien */
   .members {
     list-style: none;
-    padding: 0 0 20px;
-    margin: 20px 0;
+    padding: 0 0 24px;
+    margin: 24px 0;
     display: flex;
     flex-direction: column;
     border-bottom: 1px solid var(--linie-2);
@@ -195,7 +195,7 @@
   .createLinkContainer {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .createLinkContainer > .muted {
     margin: 0;

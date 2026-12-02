@@ -55,7 +55,7 @@
   .legend {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);

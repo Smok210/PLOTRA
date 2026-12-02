@@ -76,7 +76,7 @@
   .picto-picker {
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-    gap: 4px;
+    gap: var(--p-abstand-bedien); /* Kacheln nebeneinander: eine Stufe über Symbol ↔ Text in der Kachel (4), 02.12.2026 */
   }
   .tile {
     display: flex;
@@ -85,7 +85,7 @@
     justify-content: center;
     gap: 4px;
     min-height: 56px;
-    padding: 8px 2px 6px;
+    padding: 8px 2px; /* 02.12.2026: oben und unten 8 */
     border: 1px solid var(--hairline);
     border-radius: var(--r-knopf-s);
     background: var(--white);

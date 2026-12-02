@@ -151,7 +151,7 @@
     line-height: var(--p-zeile-text);
     max-width: 34em;
     color: var(--tinte-2);
-    margin-top: 6px;
+    margin-top: 8px;
     text-wrap: pretty;
   }
   .modal-schliessen {

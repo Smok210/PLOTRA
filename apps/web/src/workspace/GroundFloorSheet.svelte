@@ -305,13 +305,13 @@
     font-size: var(--fs-wert);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
-    padding: 10px 16px;
+    padding: 12px 16px;
     border-top: 1px solid var(--linie);
     background: var(--white);
     flex: none;
   }
   .warn {
-    margin-left: 6px;
+    margin-left: 4px;
     color: var(--ui-warn);
   }
   @container (max-width: 640px) {

@@ -207,7 +207,7 @@
     overflow-x: auto;
   }
   .wide {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
   .minuten {
     height: 48px;
@@ -250,7 +250,7 @@
     outline: 2px solid var(--focus-ring-color);
   }
   h2 {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -261,7 +261,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
@@ -313,7 +313,7 @@
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 6px 12px;
+    gap: 8px 12px;
     margin: 0;
     font-size: var(--p-schrift-13);
   }
@@ -366,11 +366,11 @@
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     font-size: var(--p-schrift-12);
-    padding: 6px 8px;
+    padding: 8px 8px;
     border-bottom: 1px solid var(--linie);
   }
   td {
-    padding: 6px 8px;
+    padding: 8px 8px;
     border-bottom: 1px solid var(--linie-2, var(--linie));
     color: var(--tinte);
   }

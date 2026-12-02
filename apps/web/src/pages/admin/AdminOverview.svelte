@@ -136,12 +136,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .hinweise li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 8px 12px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
@@ -177,7 +177,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
     gap: 12px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
   }
   .tile,
   .card {
@@ -208,7 +208,7 @@
     gap: 12px;
   }
   h2 {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -278,13 +278,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .rows li {
     display: grid;
     grid-template-columns: minmax(80px, 140px) 1fr auto;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }

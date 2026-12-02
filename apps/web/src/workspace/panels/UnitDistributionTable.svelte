@@ -94,7 +94,7 @@
   .mix {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
   }
   .stack {
@@ -242,7 +242,7 @@
     align-items: center;
     gap: 8px;
     min-height: 24px;
-    padding-top: 6px;
+    padding-top: 8px;
     border-top: 1px solid var(--linie-2);
     color: var(--tinte-2);
   }
@@ -251,7 +251,7 @@
     flex: 1;
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
   }
   .err {

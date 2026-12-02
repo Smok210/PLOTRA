@@ -32,7 +32,7 @@
   .lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     color: var(--tinte-2);
     font-size: var(--chart-fs, var(--ui-fs-1));
     white-space: nowrap;

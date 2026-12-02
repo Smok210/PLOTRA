@@ -748,9 +748,9 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--p-abstand-bedien); /* 02.12.2026: Kopf wie StepPanel, 16 vorn / 12 hinten */
     min-height: 50px;
-    padding: 0 8px 0 12px;
+    padding: 0 var(--p-abstand-zeile) 0 var(--p-abstand-gruppe);
     border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
   }
@@ -794,7 +794,7 @@
   /* Beispiele als Zeilen zwischen Haarlinien, nicht als Kästen */
   .example {
     text-align: left;
-    padding: 8px 6px;
+    padding: 8px 8px;
     border-bottom: 1px solid var(--linie-2);
     border-radius: var(--r-knopf-s);
     font-size: var(--fs-ui);
@@ -842,7 +842,7 @@
   }
   .markdown-body :global(p) {
     font-size: var(--fs-ui);
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .markdown-body :global(a) {
     color: var(--tinte);
@@ -858,7 +858,7 @@
   .tool-call {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     background: var(--segment);
@@ -883,7 +883,7 @@
   .approval .change {
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 6px 10px;
+    padding: 8px 12px;
     background: var(--salbei-2);
     border-radius: var(--r-kasten);
   }
@@ -905,11 +905,11 @@
   .variant-card {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 8px 10px;
+    padding: 8px 12px;
     color: var(--tinte);
     font-size: var(--fs-ui);
   }
@@ -925,10 +925,10 @@
   }
   .history {
     border-bottom: 1px solid var(--fog);
-    padding: 6px 10px 8px 12px;
+    padding: 8px 12px 8px 12px;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .history-head {
     display: flex;
@@ -938,7 +938,7 @@
   .history-toggle {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
@@ -970,7 +970,7 @@
     margin: 0;
     padding: 0 0 2px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
     overflow-x: auto;
     scrollbar-width: thin;
   }
@@ -1006,7 +1006,7 @@
   }
   .approval .actions {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
   }
   .error-part {
@@ -1016,14 +1016,14 @@
     color: var(--ui-danger);
     background: var(--ui-danger-soft);
     border-radius: var(--r-kasten);
-    padding: 8px 10px;
+    padding: 8px 12px;
     font-size: var(--ui-fs-1);
   }
   .progress-indicator-wrapper {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .dots {
@@ -1098,7 +1098,7 @@
   .focus-chip {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 8px 8px 0;
     padding: 4px 4px 4px 8px;
     border-radius: var(--p-radius-bedien);
@@ -1150,7 +1150,7 @@
   }
   .mode-pill {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     height: var(--h-mini);
     font-size: var(--ui-fs-1);
@@ -1188,7 +1188,7 @@
     bottom: calc(100% + 6px);
     left: 0;
     list-style: none;
-    padding: 6px;
+    padding: 8px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -1197,7 +1197,7 @@
   }
   .mode-menu button {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     width: 100%;
     min-height: 32px;
@@ -1242,7 +1242,7 @@
   .next-steps {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     margin-top: 2px;
   }
   .next-step {

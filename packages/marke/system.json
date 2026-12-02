@@ -3,7 +3,7 @@
   "roh": {
     "px": { "$value": "1px", "$description": "Maßeinheit aller Bausteine. Szenen der Website setzen --p-px: calc(1em / 13), dann wächst alles mit der Schrift." },
     "abstand": {
-      "$description": "4er-Raster mit 2, 6 und 10 für dichte Bedienung und 20 als Zwischenstufe. Andere Werte werden auf die nächste Stufe gerundet (pruefe-werte.mjs).",
+      "$description": "Leiter 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96 · 128 für Abstände zwischen Dingen. 2, 6, 10, 20 und 40 nur noch als Innenmaß von Bedienelementen (Segment-Spur, Feld-Polster, Höhen); zwischen Elementen meldet pruefe-werte.mjs sie (02.12.2026).",
       "2": { "$value": "2px" }, "4": { "$value": "4px" }, "6": { "$value": "6px" }, "8": { "$value": "8px" },
       "10": { "$value": "10px" }, "12": { "$value": "12px" }, "16": { "$value": "16px" }, "20": { "$value": "20px" }, "24": { "$value": "24px" },
       "32": { "$value": "32px" }, "40": { "$value": "40px" }, "48": { "$value": "48px" }, "64": { "$value": "64px" },
@@ -85,10 +85,15 @@
       "h1": { "$value": "clamp(40px, 2vw + 31.2px, 60px)" }
     },
     "abstand": {
-      "bedien": { "$value": "{roh.abstand.8}", "$description": "zwischen Teilen eines Bedienelements" },
-      "gruppe": { "$value": "{roh.abstand.16}", "$description": "zwischen Gruppen in Panels" },
-      "block": { "$value": "{roh.abstand.24}", "$description": "zwischen Blöcken" },
-      "abschnitt": { "$value": "{roh.abstand.96}", "$description": "zwischen Abschnitten der Website" }
+      "$description": "Leiter nach Ebenen (02.12.2026): jede äußere Ebene etwa 1,4 × die innere, auf 4/8 gerastet – 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96. Innen nach außen: inline → bedien → zeile → gruppe → block → flaeche → kapitel → abschnitt. Figma-Namen in Klammern.",
+      "inline": { "$value": "{roh.abstand.4}", "$description": "(spacing/xs) Zeichen ↔ Text, Beschriftung ↔ Wert, Zahl ↔ Einheit" },
+      "bedien": { "$value": "{roh.abstand.8}", "$description": "(spacing/sm) innerhalb eines Elements: Beschriftung ↔ Feld, Knöpfe, Marken und Kacheln nebeneinander, Zeilen einer dichten Liste" },
+      "zeile": { "$value": "{roh.abstand.12}", "$description": "(spacing/md) Elemente einer Gruppe: Felder, Regler, Karten-Inhalt untereinander; Polster von Kopfleisten" },
+      "gruppe": { "$value": "{roh.abstand.16}", "$description": "(spacing/lg) zwischen Gruppen in Panels; Polster von Panels und App-Karten" },
+      "block": { "$value": "{roh.abstand.24}", "$description": "(spacing/xl) zwischen Blöcken; Polster von Website-Karten und App-Seiten; Kartenraster der App" },
+      "flaeche": { "$value": "{roh.abstand.32}", "$description": "(spacing/2xl) Kartenraster der Website, Titel ↔ Inhalt in App-Seiten" },
+      "kapitel": { "$value": "{roh.abstand.48}", "$description": "(spacing/3xl) Kopf ↔ Inhalt eines Website-Abschnitts, Seitenrand App-Seiten breit" },
+      "abschnitt": { "$value": "{roh.abstand.96}", "$description": "zwischen Abschnitten der Website (Tablet 64, Telefon 48)" }
     },
     "schatten": {
       "schwebe": { "$value": "0 0 0 1px {marke.fog100}", "$description": "Haarlinie als Ring, ohne Layoutsprung" },
@@ -128,7 +133,7 @@
       "griff-grund": { "$value": "{marke.white}" }, "griff-kante": { "$value": "{bedeutung.farbe.zustand}" }
     },
     "panel": {
-      "polster": { "$value": "16" }, "luecke": { "$value": "12" }, "radius": { "$value": "{roh.radius.flaeche}" },
+      "polster": { "$value": "16" }, "luecke": { "$value": "16", "$description": "Gruppen im Panel: eine Stufe über den Elementen darin (12), 02.12.2026" }, "radius": { "$value": "{roh.radius.flaeche}" },
       "grund": { "$value": "{bedeutung.farbe.flaeche}" }, "rand": { "$value": "{bedeutung.farbe.linie}" },
       "schatten": { "$value": "{bedeutung.schatten.schwebe}" }
     },

@@ -39,7 +39,7 @@
     border-bottom: 1px solid var(--linie);
     font-size: var(--p-schrift-13);
     line-height: var(--p-zeile-klein);
-    padding: 8px 40px;
+    padding: 8px 32px;
     position: relative;
   }
   .warning {

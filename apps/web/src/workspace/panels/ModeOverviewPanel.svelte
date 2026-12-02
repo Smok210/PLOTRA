@@ -203,7 +203,7 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: var(--fs-ui);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -215,14 +215,14 @@
     color: var(--tinte-2);
   }
   dl {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   .kz {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: baseline;
     column-gap: 12px;
-    padding: 6px 0;
+    padding: 8px 0;
   }
   .kz + .kz {
     border-top: 1px solid var(--linie-2);
@@ -254,7 +254,7 @@
   .score {
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 8px;
     margin: 2px 0 8px;
   }
   .big {
@@ -272,7 +272,7 @@
   }
   .blocked {
     margin: 2px 0 8px;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-reiter);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
@@ -280,7 +280,7 @@
     line-height: var(--p-zeile-klein);
   }
   .note {
-    margin: 0 0 6px;
+    margin: 0 0 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     line-height: var(--p-zeile-klein);

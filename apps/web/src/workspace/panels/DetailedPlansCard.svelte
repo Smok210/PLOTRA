@@ -534,14 +534,14 @@
   .live {
     display: grid;
     grid-template-columns: repeat(3, 1fr);
-    gap: 6px;
+    gap: 8px;
     margin-top: 8px;
   }
   .live-n {
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 6px 0;
+    padding: 8px 0;
     font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
@@ -595,7 +595,7 @@
   .unit-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     letter-spacing: -0.005em;
@@ -672,7 +672,7 @@
     transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   .progress .row {
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -699,7 +699,7 @@
   }
   .warn {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
@@ -717,7 +717,7 @@
   .noise-findings summary {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
     line-height: var(--p-zeile-klein);
     list-style: none;
     cursor: pointer;
@@ -766,8 +766,8 @@
   .noise-alt {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .noise-alt .title {
@@ -791,7 +791,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .blocks {
     gap: 2px;
@@ -802,7 +802,7 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     border: 0;
     border-radius: var(--r-knopf-s);
     background: none;
@@ -856,7 +856,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .types-title {
@@ -900,7 +900,7 @@
   .type-meta {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 0 2px 2px;
     font-size: var(--p-schrift-11);
     color: var(--tinte-2);
@@ -926,7 +926,7 @@
     font-size: var(--ui-fs-1);
   }
   .unit {
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .dot {
@@ -935,7 +935,7 @@
     border-radius: var(--r-balken);
   }
   .rooms {
-    margin-top: 6px;
+    margin-top: 8px;
     gap: 0;
   }
   .rooms li {
@@ -986,7 +986,7 @@
   .edited-tag {
     display: inline-block;
     padding: 0 6px;
-    margin-left: 6px;
+    margin-left: 4px;
     border-radius: var(--r-marke);
     background: var(--ui-warn-soft);
     color: var(--ui-warn);

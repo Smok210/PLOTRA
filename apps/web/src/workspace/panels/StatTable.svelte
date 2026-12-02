@@ -53,7 +53,7 @@
     color: var(--tinte);
     margin: 0 0 4px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .i {
@@ -68,9 +68,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     font-size: var(--fs-wert);
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .row:last-child {
@@ -101,7 +101,7 @@
   /* Gruppentrenner: die Zeile davor trägt schon die Haarlinie, hier nur Luft */
   hr {
     border: none;
-    margin: 6px 0 0;
+    margin: 8px 0 0;
   }
   .difference {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);

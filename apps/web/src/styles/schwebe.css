@@ -10,7 +10,7 @@
   max-width: calc(100vw - 24px);
   max-height: var(--bits-dropdown-menu-content-available-height, var(--bits-popover-content-available-height, var(--bits-select-content-available-height, 70vh)));
   overflow: auto;
-  padding: 6px;
+  padding: 8px;
   background: var(--p-farbe-flaeche);
   color: var(--p-farbe-text);
   border-radius: var(--p-radius-flaeche);
@@ -92,7 +92,7 @@
 }
 .p-trenner {
   height: 1px;
-  margin: 6px -6px;
+  margin: 4px -8px; /* 02.12.2026: folgt dem Kastenpolster 8 */
   background: var(--p-farbe-linie-2);
 }
 .p-gruppe-titel {

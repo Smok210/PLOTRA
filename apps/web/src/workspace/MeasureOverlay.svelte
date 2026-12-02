@@ -193,7 +193,7 @@
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
-    padding: 10px 12px;
+    padding: 12px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     pointer-events: none;

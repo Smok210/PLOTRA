@@ -841,7 +841,7 @@
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
     padding: 0 6px;
     background: var(--white);
     border: 1px solid var(--fog);
@@ -863,7 +863,7 @@
     height: 32px;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 0 8px 0 12px;
     border-radius: var(--r-knopf);
     font-size: var(--p-schrift-12);
@@ -981,7 +981,7 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: var(--p-abstand-zeile); /* 02.12.2026: Ebene zeile statt 10 */
     padding: 0 16px;
     background: var(--white);
     border-top: 1px solid var(--fog);

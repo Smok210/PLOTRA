@@ -206,8 +206,8 @@
     height: var(--h-bedien);
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    padding: 0 10px 0 4px;
+    gap: var(--p-abstand-bedien); /* 02.12.2026: Knopflücke 8, Polster 12/4, Höhe bleibt */
+    padding: 0 var(--p-abstand-zeile) 0 4px;
     border-radius: var(--r-knopf);
     color: var(--tinte);
     font-size: var(--p-schrift-13);

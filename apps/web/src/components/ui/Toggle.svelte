@@ -28,7 +28,7 @@
   .toggle {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     cursor: pointer;
     font-size: var(--p-schrift-13);
     color: var(--tinte);

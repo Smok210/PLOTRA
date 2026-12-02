@@ -114,7 +114,7 @@
   /* Ebenenzeile wie `.s-fp-ebenen` (Website-Sprache 18.11.2026): 8/6 px, Radius 6, Hover Salbei hell, Name 12,5/500,
      Nebenzeile 11 px gedämpft, Kippschalter rechts; Deckkraft-Regler als Ringgriff mit violetter Füllung (harter Stopp). */
   .lg {
-    padding: 0 6px 2px;
+    padding: 0 8px 2px;
   }
   .lg-head {
     display: inline-flex;
@@ -142,14 +142,14 @@
     transform: rotate(90deg);
   }
   .lg-body {
-    padding: 4px 0 6px;
+    padding: 4px 0 8px;
     max-height: 320px;
     overflow: auto;
   }
   .lg-state {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -157,7 +157,7 @@
     display: flex;
     flex-direction: column;
     align-items: stretch;
-    padding: 8px 6px;
+    padding: 8px 8px;
     border-radius: var(--r-knopf-s);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
@@ -169,7 +169,7 @@
   .main {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-height: var(--h-bedien);
   }
   .text {
@@ -210,7 +210,7 @@
   .more {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 6px 0 2px;
   }
   .more > :global(.regler) {

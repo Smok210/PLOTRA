@@ -75,9 +75,9 @@
 
 <style>
   .wrap {
-    width: min(52rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    width: min(52rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
-    padding: clamp(40px, 6vw, 72px) 0;
+    padding: clamp(48px, 6vw, 64px) 0;
   }
   h1 {
     font-size: var(--p-schrift-32);

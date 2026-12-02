@@ -135,8 +135,8 @@
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 6px 12px;
-    padding: 8px 10px 8px 12px;
+    gap: 8px 12px;
+    padding: 8px 12px 8px 12px;
     background: var(--white);
     border-radius: var(--r-kasten); /* schwebende Fläche, keine Pille (02.12.2026) */
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
@@ -172,7 +172,7 @@
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 10px;
+    gap: 2px 12px;
     color: var(--grey-600);
   }
   .legend > span {
@@ -221,7 +221,7 @@
     background: var(--white);
     border-radius: var(--r-panel, var(--p-radius-flaeche));
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
-    padding: 10px 10px 8px;
+    padding: 12px 12px 8px;
     font-size: var(--ui-fs-1, 12px);
     color: var(--tinte);
   }
@@ -229,7 +229,7 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 0 2px 6px;
+    padding: 0 2px 8px;
   }
   .ranking header .muted {
     color: var(--grey-500);
@@ -258,7 +258,7 @@
   li {
     border: 1px solid var(--linie, var(--grey-200));
     border-radius: var(--p-radius-flaeche);
-    padding: 6px 8px;
+    padding: 8px 8px;
   }
   li.chosen {
     border-color: var(--zustand);
@@ -270,7 +270,7 @@
   .row-main {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .name {
     font-weight: var(--p-gewicht-betont);
@@ -286,7 +286,7 @@
   .figs {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 10px;
+    gap: 2px 12px;
     margin-top: 2px;
     color: var(--grey-600);
     font-variant-numeric: tabular-nums;
@@ -323,7 +323,7 @@
   .state {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin-top: 2px;
     font-size: var(--p-schrift-11);
     color: var(--grey-500);
@@ -347,7 +347,7 @@
     }
   }
   .note {
-    margin: 6px 2px 0;
+    margin: 8px 2px 0;
     font-size: 10.5px;
     line-height: var(--p-zeile-klein);
     color: var(--grey-500);

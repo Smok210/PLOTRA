@@ -956,12 +956,12 @@
   .complex-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .complex-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   .roof-note {
     font-size: var(--ui-fs-1);
@@ -980,7 +980,7 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .lbl {
     font-size: var(--fs-wert);
@@ -1060,7 +1060,7 @@
   }
   .section-hint {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
@@ -1109,7 +1109,7 @@
   .footer {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     position: sticky;
     bottom: -16px;
     background: var(--white);

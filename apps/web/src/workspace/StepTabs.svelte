@@ -122,7 +122,7 @@
     flex: none;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--p-abstand-bedien); /* 02.12.2026: Knopflücke 8 */
     height: 32px;
     padding: 0 8px;
     border-radius: var(--r-knopf);

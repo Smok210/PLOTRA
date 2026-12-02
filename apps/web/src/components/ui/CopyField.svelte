@@ -26,7 +26,7 @@
 <style>
   .linkBox {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     background: var(--flaeche-plan);
     border: 1px solid var(--linie);

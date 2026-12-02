@@ -108,12 +108,12 @@
     text-align: left;
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
-    padding: 6px 0;
+    padding: 8px 0;
     white-space: nowrap;
     border-bottom: 1px solid var(--linie-2);
   }
   .legend td {
-    padding: 6px 0 6px 10px;
+    padding: 8px 0 8px 12px;
     text-align: right;
     white-space: nowrap;
     font-family: var(--font-family-num);
@@ -147,12 +147,12 @@
   .legend.inline tbody {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 20px;
+    gap: 2px 16px;
   }
   .legend.inline tr {
     display: inline-flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 8px;
   }
   .legend.inline th,
   .legend.inline td {

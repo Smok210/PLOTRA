@@ -285,7 +285,7 @@
     display: flex;
     align-items: center;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     margin-bottom: 12px;
   }
   .spacer {
@@ -329,7 +329,7 @@
   .block {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     margin: 16px -16px 0;
     padding: 16px 16px 0;
     border-top: 1px solid var(--fog);
@@ -406,7 +406,7 @@
   .actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   /* leerer Zustand: Satz, kein Symbol */
   .empty {
@@ -443,7 +443,7 @@
   .tabs {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     margin-bottom: 12px;
   }
   .tab {
@@ -526,11 +526,11 @@
     font-size: var(--ui-fs-1);
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
-    padding: 0 0 6px;
+    padding: 0 0 8px;
     border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 6px 0;
+    padding: 8px 0;
     color: var(--tinte);
     border-bottom: 1px solid var(--linie-2);
   }
@@ -553,7 +553,7 @@
   }
   .bars {
     width: 34%;
-    padding-left: 10px;
+    padding-left: 12px;
   }
   .bar {
     display: block;

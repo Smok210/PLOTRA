@@ -334,7 +334,7 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 8px 0;
-    gap: 6px;
+    gap: 8px;
   }
   .empty-title {
     font-size: var(--ui-fs-titel);
@@ -499,7 +499,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding: 16px 16px 0;
     margin: 16px -16px 0;
     border-top: 1px solid var(--fog);
@@ -568,7 +568,7 @@
   .unit-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-ui);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -577,7 +577,7 @@
     display: grid;
     grid-template-columns: 14px 1fr auto auto;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-wert);
     color: var(--tinte);
     padding: 2px 0;
@@ -592,7 +592,7 @@
   .issues button {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     text-align: left;
     font-size: var(--ui-fs-1);
     color: var(--ui-warn-text);
@@ -614,6 +614,6 @@
     line-height: var(--p-zeile-klein);
   }
   .cost {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
   }
 </style>

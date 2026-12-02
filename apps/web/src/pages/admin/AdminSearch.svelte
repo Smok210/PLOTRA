@@ -130,7 +130,7 @@
 <style>
   .suche {
     position: relative;
-    margin: 4px 0 10px;
+    margin: 4px 0 12px;
   }
   input {
     width: 100%;

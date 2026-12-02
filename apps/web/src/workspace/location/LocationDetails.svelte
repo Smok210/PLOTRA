@@ -414,7 +414,7 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 12px;
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .stat b {
@@ -452,7 +452,7 @@
     column-gap: 8px;
     row-gap: 4px;
     align-items: center;
-    padding: 6px 4px;
+    padding: 8px 4px;
     margin: 0 -4px;
     box-sizing: border-box;
     text-align: left;
@@ -464,7 +464,7 @@
   .static .row {
     width: 100%;
     margin: 0;
-    padding: 6px 0;
+    padding: 8px 0;
   }
   .nm {
     min-width: 0;
@@ -496,7 +496,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .finds li {
     display: grid;
@@ -578,7 +578,7 @@
     text-align: left;
   }
   .tbl td {
-    padding: 6px 0;
+    padding: 8px 0;
     white-space: nowrap;
     border-top: 1px solid var(--linie-2);
     text-align: right;
@@ -594,7 +594,7 @@
     white-space: normal;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     text-align: left;
     font: 400 var(--fs-ui) / 1.3 var(--font-family-sans);
   }
@@ -603,7 +603,7 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 10px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .fold-head {
@@ -649,8 +649,8 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 10px 12px 12px;
+    gap: 12px;
+    padding: 12px 12px 12px;
     /* Gruppenfarbe nur am 6-px-Statuspunkt im Kopf, kein farbiger Rand links */
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
@@ -664,7 +664,7 @@
   .card-head .dot {
     width: 6px;
     height: 6px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .card-title {
     flex: 1;
@@ -729,7 +729,7 @@
   .src-dialog {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-text);
     color: var(--tinte-2);

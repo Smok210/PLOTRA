@@ -425,7 +425,7 @@
 <style>
   .basis {
     display: grid;
-    gap: 10px;
+    gap: 12px;
     padding: 8px 0 4px;
   }
   .suit {
@@ -452,8 +452,8 @@
   .excl {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 8px 12px;
     /* Fläche statt farbigem Rand links (Regel 02.12.2026) */
     border-radius: var(--r-kasten);
     background: var(--ui-danger-soft);
@@ -462,7 +462,7 @@
   .excl-title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-weight: var(--p-gewicht-betont);
     color: var(--ui-danger);
     font-size: var(--ui-fs-1);
@@ -471,7 +471,7 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     font-size: var(--fs-ui);
     line-height: var(--p-zeile-klein);
   }
@@ -483,7 +483,7 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 4px 8px;
-    padding: 10px 12px;
+    padding: 12px 12px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
@@ -526,7 +526,7 @@
   .fold {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     padding-top: 8px;
     border-top: 1px solid var(--linie-2);
   }
@@ -601,7 +601,7 @@
     grid-area: name;
     display: flex;
     align-items: baseline;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-ui);
     font-weight: var(--p-gewicht-betont);
   }
@@ -679,7 +679,7 @@
     gap: 4px;
   }
   .cl-group {
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: var(--p-schrift-11);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
@@ -688,7 +688,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 6px 0;
+    padding: 8px 0;
     border-top: 1px solid var(--linie-2);
   }
   .cl-item.problem {
@@ -722,7 +722,7 @@
   .cl-status {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     padding: 2px 8px 2px 6px;
     border-radius: var(--r-knopf-s);
     font: inherit;
@@ -843,7 +843,7 @@
   .mk {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .mk-tbl {
     width: 100%;
@@ -869,7 +869,7 @@
     white-space: nowrap;
   }
   .mk-tbl td.r {
-    padding-left: 6px;
+    padding-left: 8px;
     font: var(--p-gewicht-normal) 10.5px/var(--p-zeile-ui) var(--font-family-mono);
   }
   .mk-tbl td.miss {

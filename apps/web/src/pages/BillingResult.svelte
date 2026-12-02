@@ -29,7 +29,7 @@
 
 <style>
   .wrap {
-    width: min(36rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    width: min(36rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
     padding: clamp(48px, 8vw, 96px) 0;
     display: flex;

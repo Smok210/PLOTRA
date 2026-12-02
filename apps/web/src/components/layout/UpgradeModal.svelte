@@ -133,8 +133,8 @@
     line-height: var(--p-zeile-text);
   }
   .offer {
-    margin: 20px 24px 0;
-    padding-top: 20px;
+    margin: 24px 24px 0;
+    padding-top: 24px;
     border-top: 1px solid var(--linie-2);
     display: flex;
     flex-direction: column;
@@ -200,7 +200,7 @@
   }
   .compare {
     text-align: center;
-    padding: 16px 16px 20px;
+    padding: 16px 16px 24px;
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .compare-link {

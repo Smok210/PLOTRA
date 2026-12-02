@@ -193,12 +193,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 10px 8px 12px;
+    padding: 12px 12px 8px 12px;
   }
   .eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -223,7 +223,7 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 12px 16px;
+    padding: 8px 12px 16px;
     color: var(--tinte-2);
   }
   section {
@@ -234,7 +234,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 10px 12px 10px 12px;
+    padding: 12px 12px 12px 12px;
     border: 0;
     background: none;
     color: var(--tinte);
@@ -276,7 +276,7 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding: 0 12px 12px;
   }
   .chip {
@@ -311,7 +311,7 @@
   .tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    gap: 8px;
   }
   .tile {
     display: flex;
@@ -379,15 +379,15 @@
     line-height: var(--p-zeile-klein);
   }
   .note.empty {
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
   }
   .note.upload {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
@@ -403,7 +403,7 @@
   .docs li {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     color: var(--tinte);
   }
@@ -425,7 +425,7 @@
   footer {
     display: flex;
     justify-content: flex-end;
-    padding: 10px 12px 12px;
+    padding: 12px 12px 12px;
     border-top: 1px solid var(--linie-2);
   }
 </style>

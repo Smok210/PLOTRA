@@ -63,11 +63,11 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
-    gap: 6px 10px;
+    gap: 8px 12px;
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
-    padding: 10px 12px;
+    padding: 12px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     width: max-content;
@@ -76,7 +76,7 @@
   .msg {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .chip {
     display: inline-flex;

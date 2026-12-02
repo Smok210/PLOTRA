@@ -199,7 +199,7 @@
   .sketch {
     display: inline-flex;
     gap: 2px;
-    padding-right: 6px;
+    padding-right: 8px;
     margin-right: 2px;
     border-right: 1px solid var(--linie-2);
   }
@@ -241,7 +241,7 @@
     align-items: center;
     gap: 8px;
     min-height: 64px;
-    padding: 10px 10px 10px 16px;
+    padding: var(--p-abstand-zeile) var(--p-abstand-zeile) var(--p-abstand-zeile) var(--p-abstand-gruppe); /* 02.12.2026: Kopf 12/16 */
     border-bottom: 1px solid var(--fog);
     background: var(--white);
     color: var(--tinte-2);
@@ -267,7 +267,7 @@
   .state {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
   }
   .state.warn {
@@ -278,7 +278,7 @@
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
   }
   .details-toggle {
     display: none;
@@ -291,7 +291,7 @@
   .notice {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 8px 12px 8px 16px;
     border-bottom: 1px solid var(--linie);
     background: var(--frost-50);
@@ -365,10 +365,10 @@
     font-size: var(--ui-fs-3);
   }
   .state-actions :global(.btn) {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .state-box > :global(.btn) {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   /* schmales Blatt: Plan in voller Breite, Kennzahlen als Schublade von unten (Knopf in der Kopfzeile) */
   @container loc-sheet (max-width: 820px) {

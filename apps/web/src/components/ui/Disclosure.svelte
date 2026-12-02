@@ -51,9 +51,9 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    padding: 10px 2px;
+    padding: 12px 2px;
     text-align: left;
     color: var(--ui-text);
     border-radius: var(--r-knopf-s);
@@ -107,7 +107,7 @@
   .content {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 2px 2px 12px 32px;
+    gap: var(--p-abstand-gruppe); /* Abstände nach Ebenen 02.12.2026: Inhalt 16 > Kind-Stapel 12 > 8 > 4 (vorher Inhalt = Kind 10) */
+    padding: 4px 2px var(--p-abstand-gruppe) 32px;
   }
 </style>

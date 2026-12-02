@@ -102,7 +102,7 @@
     gap: 12px;
     color: var(--tinte-2);
     font-size: var(--p-schrift-12);
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .divider::before,
   .divider::after {
@@ -115,7 +115,7 @@
     font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
-    margin-left: 6px;
+    margin-left: 4px;
   }
   .forgot {
     font-size: var(--p-schrift-13);

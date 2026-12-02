@@ -79,7 +79,7 @@
     column-gap: 8px;
     row-gap: 4px;
     align-items: center;
-    padding: 6px 4px;
+    padding: 8px 4px;
     margin: 0 -4px;
     box-sizing: border-box;
     text-align: left;

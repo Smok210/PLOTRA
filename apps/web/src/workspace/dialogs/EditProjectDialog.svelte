@@ -85,7 +85,7 @@
   .two {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   textarea {
     resize: vertical;
@@ -102,7 +102,7 @@
     display: flex;
     justify-content: flex-end;
     gap: 8px;
-    margin-top: 10px;
+    margin-top: 12px;
     padding-top: 16px;
     border-top: 1px solid var(--linie-2);
   }

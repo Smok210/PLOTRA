@@ -148,7 +148,7 @@
     padding: 12px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .liste li.erledigt {
     background: var(--frost-10);
@@ -201,7 +201,7 @@
   .aktion {
     display: flex;
     align-items: flex-end;
-    gap: 10px;
+    gap: 8px;
   }
   textarea {
     flex: 1;

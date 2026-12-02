@@ -262,7 +262,7 @@
   .groups {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
   h3 {
     margin: 0 0 4px;
@@ -281,7 +281,7 @@
     border: 0;
     border-bottom: 1px solid var(--linie-2);
     border-radius: 0;
-    padding: 10px 10px;
+    padding: 12px 12px;
     background: none;
     color: var(--tinte);
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
@@ -361,7 +361,7 @@
   .note {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-ui);
     color: var(--tinte-2);
   }

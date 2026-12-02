@@ -115,7 +115,7 @@
     grid-template-columns: 28px minmax(0, 1fr);
     align-items: center;
     gap: 4px 8px;
-    padding-bottom: 6px;
+    padding-bottom: 8px;
     border-bottom: 1px solid var(--ui-line, var(--linie));
   }
   .ctl {

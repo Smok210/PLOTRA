@@ -79,7 +79,7 @@
   .meter {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--chart-fs, var(--ui-fs-1));
     color: var(--tinte);
   }
@@ -92,7 +92,7 @@
   .lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     color: var(--tinte-2);
     font-size: var(--chart-fs, var(--fs-wert));
     align-self: center;
@@ -127,7 +127,7 @@
     line-height: var(--p-zeile-klein);
   }
   .goal {
-    margin-left: 6px;
+    margin-left: 4px;
     font-size: var(--chart-fs, var(--p-schrift-12));
     color: var(--p-farbe-text-2); /* lesbar ≥ 4,5:1 statt Graphit 50 (02.12.2026) */
   }

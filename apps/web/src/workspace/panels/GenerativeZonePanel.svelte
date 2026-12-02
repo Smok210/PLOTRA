@@ -809,7 +809,7 @@
     gap: 8px;
     background: var(--salbei);
     border-radius: var(--r-knopf-s);
-    padding: 6px 8px;
+    padding: var(--p-abstand-bedien) var(--p-abstand-zeile); /* 02.12.2026: Hinweiszeile 8/12 statt 6/8 */
     font-size: var(--ui-fs-1);
     color: var(--tinte);
   }
@@ -836,7 +836,7 @@
   .group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   /* Abschnitte zwischen vollbreiten Nebel-Linien (Lovable `.project-panel-section`) */
   .group + .group,
@@ -857,7 +857,7 @@
   .far {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .far-lbl {
     font-size: var(--fs-wert);
@@ -904,7 +904,7 @@
   .metric-lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-wert);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
@@ -920,7 +920,7 @@
   .ml {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .ends-row {
     display: grid;
@@ -947,7 +947,7 @@
   .status {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     height: var(--h-mini);
     padding: 0 4px;
@@ -1124,7 +1124,7 @@
   .fld {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .fld .u {
     font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
@@ -1192,7 +1192,7 @@
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 6px;
+    padding: 8px;
   }
   .dist {
     display: flex;
@@ -1247,7 +1247,7 @@
     display: grid;
     grid-template-columns: 22px 1fr auto;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     height: 24px;
     padding: 0 6px;

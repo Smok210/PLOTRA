@@ -217,7 +217,7 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
   .hh-side > .blk {
     padding-top: 16px;
@@ -229,7 +229,7 @@
     font-weight: var(--p-gewicht-betont);
     display: flex;
     align-items: baseline;
-    gap: 10px;
+    gap: 8px;
   }
   .aside {
     font-size: var(--p-schrift-13);
@@ -265,7 +265,7 @@
   .blk {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .tbl {
     width: 100%;
@@ -305,7 +305,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--p-schrift-13);
   }
   .marks strong {

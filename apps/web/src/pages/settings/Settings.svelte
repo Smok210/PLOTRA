@@ -116,11 +116,11 @@
     padding: 24px 16px;
     display: flex;
     flex-direction: column;
-    gap: 2px;
+    gap: var(--p-abstand-inline); /* 02.12.2026: Menüzeilen 4, Name/Adresse darin ohne Lücke (vorher beide 2) */
   }
   .back {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     align-self: flex-start;
     padding: 2px 10px;
@@ -130,7 +130,7 @@
     color: var(--v-500);
     text-decoration: none;
     text-underline-offset: 3px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
   }
   @media (hover: hover) and (pointer: fine) {
   .back:hover {
@@ -140,8 +140,8 @@
   .me {
     display: flex;
     flex-direction: column;
-    gap: 2px;
-    padding: 0 10px;
+    gap: 0;
+    padding: 0 12px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
     margin-bottom: 12px;
@@ -161,14 +161,14 @@
     font-size: var(--p-schrift-12);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
-    margin: 16px 10px 4px;
+    margin: 16px 12px 4px;
   }
   .navItem {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
     min-height: 34px;
-    padding: 0 10px;
+    padding: 0 12px;
     border-radius: var(--r-knopf-s);
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
@@ -197,7 +197,7 @@
   .content {
     flex: 1;
     min-width: 0;
-    padding: 32px clamp(24px, 4vw, 56px) 48px;
+    padding: 32px clamp(24px, 4vw, 48px) 48px; /* 02.12.2026: Seitenrand höchstens 48 (kapitel) */
   }
   @media (prefers-reduced-motion: reduce) {
     .navItem,

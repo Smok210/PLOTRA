@@ -576,19 +576,19 @@
   .vimg { display: block; aspect-ratio: 150 / 96; background: var(--fog-10); border-radius: var(--r-kasten); overflow: hidden; }
   .card { position: relative; }
   .card span.badge { align-self: flex-start; margin: 0 2px; padding: 1px 6px; border-radius: var(--r-marke); background: var(--green-100, var(--frost-50)); color: var(--green-900, var(--graphite-100)); font-size: 10px; font-weight: var(--p-gewicht-betont); }
-  .info { margin: 0; padding: 6px 8px; border-radius: var(--r-kasten); background: var(--grey-100, var(--fog-10)); font-size: var(--p-schrift-12); color: var(--grey-600, var(--graphite-100)); }
+  .info { margin: 0; padding: 8px 8px; border-radius: var(--r-kasten); background: var(--grey-100, var(--fog-10)); font-size: var(--p-schrift-12); color: var(--grey-600, var(--graphite-100)); }
   .vimg :global(svg) { display: block; }
   .reset { display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px; border-radius: var(--r-kasten); background: var(--blue-100, var(--frost-50)); font-size: var(--p-schrift-12); }
   .reset span { flex: 1; }
   .sub { margin: 2px 0 0; font-size: var(--p-schrift-12); }
   .notes .warn { margin: 0; font-size: var(--p-schrift-12); color: var(--ui-danger, var(--graphite-100)); }
-  .go { flex-direction: row; gap: 6px; }
+  .go { flex-direction: row; gap: 8px; }
   .fq { display: flex; flex-direction: column; gap: 12px; }
-  section { display: flex; flex-direction: column; gap: 6px; }
+  section { display: flex; flex-direction: column; gap: 8px; }
   h3 { margin: 0; font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); letter-spacing: 0.02em; color: var(--grey-500, var(--graphite-75)); }
   .cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
   /* Kachel: gewählt = weiß mit 2-px-Petrol-Kante (--wahl-kante) */
-  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 6px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); line-height: var(--p-zeile-eng); text-align: left; cursor: pointer; }
+  .card { display: flex; flex-direction: column; gap: 4px; padding: 4px 4px 8px; border: 1px solid var(--grey-200, var(--fog-50)); border-radius: var(--r-kasten); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); line-height: var(--p-zeile-eng); text-align: left; cursor: pointer; }
   .card svg { display: block; width: 100%; border-radius: var(--r-kasten); }
   .card span { padding: 0 2px; }
   .card.on { border-color: transparent; box-shadow: var(--wahl-kante); }
@@ -597,8 +597,8 @@
   .card:disabled, .sw:disabled, .chips button:disabled { cursor: default; opacity: 0.6; }
   /* Gruppe mit Bedienelementen, die bei Nur-Lesen gesperrt sind (inert) */
   .more { align-self: flex-start; border: 0; background: none; padding: 0; color: var(--blue-400, var(--graphite-100)); font: inherit; font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); cursor: pointer; }
-  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; }
-  .swatches.small { display: flex; gap: 6px; }
+  .swatches { display: grid; grid-template-columns: repeat(6, 1fr); gap: 8px; }
+  .swatches.small { display: flex; gap: 8px; }
   .sw { aspect-ratio: 1.6; min-width: 0; border: 1px solid color-mix(in srgb, var(--graphite-100) 22%, transparent); border-radius: var(--r-knopf-s); cursor: pointer; padding: 0; }
   .swatches.small .sw { width: 32px; height: 24px; aspect-ratio: auto; }
   .sw.on { outline: 2px solid var(--zustand); outline-offset: 2px; }
@@ -606,10 +606,10 @@
   .apart { display: flex; flex-direction: column; gap: 4px; padding-top: 2px; }
   .apart label, .line { display: grid; grid-template-columns: 104px minmax(0, 1fr); align-items: center; gap: 8px; font-size: var(--p-schrift-12); }
   .k, .apart label > span:first-child { color: var(--grey-600, var(--graphite-100)); }
-  .swsel { display: flex; align-items: center; gap: 6px; min-width: 0; }
+  .swsel { display: flex; align-items: center; gap: 8px; min-width: 0; }
   .swsel i { flex: none; width: 16px; height: 16px; border-radius: var(--r-balken); border: 1px solid color-mix(in srgb, var(--graphite-100) 25%, transparent); }
   .sel { min-width: 0; }
-  .chips { display: flex; flex-wrap: wrap; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
   /* Chip 24: gewählt = Kachel-Form */
   .chips button { height: var(--h-mini); padding: 0 10px; border: 1px solid var(--grey-300, var(--fog-75)); border-radius: var(--p-radius-bedien); background: var(--white, var(--white)); color: inherit; font: inherit; font-size: var(--p-schrift-12); cursor: pointer; }
   .chips button.on { background: var(--white); border-color: transparent; box-shadow: var(--wahl-kante); font-weight: var(--p-gewicht-betont); }

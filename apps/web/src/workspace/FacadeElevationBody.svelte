@@ -154,7 +154,7 @@
     color: var(--ui-danger, var(--graphite-100));
   }
   .rooms {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     padding: 0;
     list-style: none;
     font-size: var(--p-schrift-12);
@@ -177,12 +177,12 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     min-height: 0;
   }
   .fe-row {
     display: flex;
-    gap: 10px;
+    gap: 8px;
   }
   .fe-row figure {
     flex: 1;
@@ -216,7 +216,7 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
   }
   .fe-side > .blk {
     padding-top: 16px;
@@ -252,7 +252,7 @@
   .blk {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   h3 {
     display: flex;
@@ -306,13 +306,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--p-schrift-13);
   }
   .mats li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .mats i {
     width: 18px;

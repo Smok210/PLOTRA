@@ -693,9 +693,9 @@
   .ref-card {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    padding: 6px;
+    padding: 8px;
     border-radius: var(--r-kasten);
     box-shadow: inset 0 0 0 1px var(--linie);
   }
@@ -816,7 +816,7 @@
     white-space: pre-wrap;
     max-height: 16rem;
     overflow: auto;
-    padding: 10px;
+    padding: 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
@@ -824,12 +824,12 @@
   .per-building {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding-left: 12px;
     border-left: 2px solid var(--linie);
   }
   .admin {
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: 0.8rem;
     color: var(--tinte-2);
   }
@@ -839,13 +839,13 @@
     color: var(--tinte);
   }
   .admin .meta {
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .admin pre {
     white-space: pre-wrap;
     max-height: 18rem;
     overflow: auto;
-    padding: 10px;
+    padding: 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
@@ -855,6 +855,6 @@
     right: 12px;
     bottom: 12px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
   }
 </style>

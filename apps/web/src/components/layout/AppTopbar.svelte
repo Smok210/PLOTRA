@@ -64,7 +64,7 @@
     grid-template-columns: minmax(0, 1fr) minmax(0, auto) minmax(0, 1fr);
     align-items: center;
     gap: 12px;
-    padding: 0 20px 0 24px;
+    padding: 0 var(--p-abstand-block); /* Abstände nach Ebenen 02.12.2026: Kopfleiste 24 links/rechts, Gruppen 12, in der Gruppe 4 */
     /* helle Fassung der Rollen „auf dunklem Grund“ für alles, was in der Leiste sitzt */
     --g-800: var(--white);
     --g-700: var(--frost);
@@ -81,9 +81,9 @@
     z-index: var(--z-topbar);
   }
   .topbar.kompakt {
-    padding: 0 10px;
+    padding: 0 var(--p-abstand-zeile);
     border-bottom-color: var(--fog);
-    gap: 10px;
+    gap: var(--p-abstand-zeile);
   }
   .topbar.kompakt .left { gap: 4px; }
   .topbar.kompakt .right { gap: 4px; }
@@ -104,7 +104,7 @@
   }
   .right {
     justify-content: flex-end;
-    gap: 10px;
+    gap: var(--p-abstand-zeile);
   }
   .logo {
     flex-shrink: 0;
@@ -147,9 +147,9 @@
   .pro {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: var(--p-abstand-bedien);
     height: 28px;
-    padding: 0 10px;
+    padding: 0 var(--p-abstand-zeile);
     border: 1px solid var(--g-linie-stark);
     border-radius: var(--r-knopf-s);
     color: var(--g-text);

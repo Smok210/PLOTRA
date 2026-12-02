@@ -17,7 +17,7 @@
 :where(.ui-panel) :where(ul, ol) { list-style: none; }
 
 /* Panel: Fläche mit Kopfzeile (Titel links, Zusatz rechts), Inhalt untereinander */
-.ui-panel { display: grid; align-content: start; gap: calc(var(--p-px) * 12); padding: calc(var(--p-panel-polster) * var(--p-px)); background: var(--p-panel-grund); line-height: var(--p-zeile-ui); font-size: calc(var(--p-px) * 13); }
+.ui-panel { display: grid; align-content: start; gap: calc(var(--p-panel-luecke) * var(--p-px)); padding: calc(var(--p-panel-polster) * var(--p-px)); background: var(--p-panel-grund); line-height: var(--p-zeile-ui); font-size: calc(var(--p-px) * 13); }
 .ui-panel--karte { border-radius: var(--p-panel-radius); box-shadow: 0 0 0 1px var(--p-panel-rand); }
 .ui-panel--schwebend { border-radius: var(--p-panel-radius); box-shadow: var(--p-schatten-overlay); }
 .ui-panel--seite { border-right: 1px solid var(--p-panel-rand); }
@@ -61,7 +61,7 @@
 .ui-segment--leise > .ist-an { background: var(--p-farbe-flaeche); color: var(--p-farbe-text); box-shadow: 0 0 0 1px var(--p-farbe-linie); }
 
 /* Kachelwahl: umrandete Kacheln, optional mit Zeichen; gewählt mit 2-px-Petrol-Kante, Zeichen und Text bleiben Graphit (voll: petrol gefüllt) */
-.ui-wahl { display: grid; grid-template-columns: repeat(var(--spalten, 3), minmax(0, 1fr)); gap: calc(var(--p-px) * 6); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
+.ui-wahl { display: grid; grid-template-columns: repeat(var(--spalten, 3), minmax(0, 1fr)); gap: calc(var(--p-px) * 8); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
 .ui-wahl > span, .ui-wahl > button { all: unset; box-sizing: border-box; display: grid; justify-items: center; gap: calc(var(--p-px) * 4); padding: calc(var(--p-px) * 8) calc(var(--p-px) * 4); text-align: center; border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); color: var(--p-farbe-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ui-wahl > .ist-an { box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); color: var(--p-farbe-text); }
 .ui-wahl--voll > .ist-an { background: var(--p-segment-an); box-shadow: none; color: var(--p-segment-auf-an); }
@@ -95,7 +95,7 @@
 .ui-liste { display: grid; }
 .ui-liste > :not(#_) { display: flex; grid-template-columns: none; align-items: center; gap: calc(var(--p-px) * 8); margin: 0; padding: calc(var(--p-liste-zeile) * var(--p-px)) 0; border: 0; border-bottom: 1px solid var(--p-liste-trenner); background: none; }
 .ui-liste > :last-child:not(#_) { border-bottom: 0; }
-.ui-liste > .ui-gruppe:not(#_) { border-bottom: 0; padding-bottom: 0; margin-top: calc(var(--p-px) * 6); }
+.ui-liste > .ui-gruppe:not(#_) { border-bottom: 0; padding-bottom: 0; margin-top: calc(var(--p-px) * 8); }
 .ui-liste dt, .ui-liste .ui-liste-name { flex: 1; min-width: 0; color: var(--p-farbe-text-2); }
 .ui-liste dd, .ui-liste b { margin: 0; font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 .ui-liste em { font-style: normal; color: var(--p-farbe-text-2); min-width: 3.2em; text-align: right; }
@@ -107,13 +107,13 @@
 .ui-zahlen > div { display: grid; align-content: start; }
 .ui-zahlen dd { margin: 0; font-size: calc(var(--p-px) * 24); font-weight: var(--p-gewicht-betont); line-height: var(--p-zeile-titel); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
 .ui-zahlen dt { margin-top: calc(var(--p-px) * 2); color: var(--p-farbe-text-2); }
-.ui-zahlen--kasten { gap: calc(var(--p-px) * 6); }
-.ui-zahlen--kasten > div { padding: calc(var(--p-px) * 6); border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); }
+.ui-zahlen--kasten { gap: calc(var(--p-px) * 8); }
+.ui-zahlen--kasten > div { padding: calc(var(--p-px) * 8); border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); }
 .ui-zahlen--kasten dd { font-size: calc(var(--p-px) * 15); }
 
 /* Ziel: Kennzahl gegen Zielwert, Balken mit Zielmarken */
-.ui-ziel { display: grid; gap: calc(var(--p-px) * 6); }
-.ui-ziel-kopf { display: flex; align-items: baseline; gap: calc(var(--p-px) * 6); }
+.ui-ziel { display: grid; gap: calc(var(--p-px) * 8); }
+.ui-ziel-kopf { display: flex; align-items: baseline; gap: calc(var(--p-px) * 4); }
 .ui-ziel-kopf span { flex: 1; color: var(--p-farbe-text-2); }
 .ui-ziel-kopf b { font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 .ui-ziel-kopf em { font-style: normal; color: var(--p-farbe-text-2); }
@@ -129,7 +129,7 @@
 
 /* Marke: kleines Etikett auf Bildern und Flächen */
 .ui-marke { display: inline-block; padding: calc(var(--p-marke-polster-y) * var(--p-px)) calc(var(--p-marke-polster-x) * var(--p-px)); border-radius: var(--p-marke-radius); background: var(--p-marke-grund); box-shadow: 0 0 0 1px var(--p-marke-rand); font-size: calc(var(--p-marke-schrift) * var(--p-px)); line-height: var(--p-zeile-ui); white-space: nowrap; }
-.ui-marken { display: flex; flex-wrap: wrap; gap: calc(var(--p-px) * 6); margin: 0; padding: 0; list-style: none; }
+.ui-marken { display: flex; flex-wrap: wrap; gap: calc(var(--p-px) * 8); margin: 0; padding: 0; list-style: none; }
 .ui-marken > li:not(#_) { margin: 0; border: 0; }
 
 /* Mischbalken (Wohnungsmix) */

@@ -95,7 +95,7 @@
   .lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
     color: var(--tinte-2);
   }
@@ -153,7 +153,7 @@
     font-variant-numeric: tabular-nums;
   }
   .note {
-    margin-left: 6px;
+    margin-left: 4px;
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }

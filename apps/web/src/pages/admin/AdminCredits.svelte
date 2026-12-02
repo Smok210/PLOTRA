@@ -158,7 +158,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 16px;
   }
   .leiste input {
@@ -247,7 +247,7 @@
     margin-bottom: 12px;
   }
   h2 {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -276,13 +276,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .rows li {
     display: grid;
     grid-template-columns: minmax(80px, 160px) 1fr auto;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
@@ -316,11 +316,11 @@
     font-weight: var(--p-gewicht-betont);
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    padding: 0 8px 6px 0;
+    padding: 0 8px 8px 0;
     border-bottom: 1px solid var(--linie);
   }
   td {
-    padding: 6px 8px 6px 0;
+    padding: 8px 8px 8px 0;
     border-bottom: 1px solid var(--frost-50);
   }
   td a {

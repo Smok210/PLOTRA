@@ -3,7 +3,7 @@
   border: 1px solid var(--hairline);
   border-radius: var(--p-radius-flaeche);
   background: var(--white);
-  padding: clamp(20px, 3vw, 32px);
+  padding: clamp(24px, 3vw, 32px);
   display: grid;
   gap: 16px;
   max-width: 760px;

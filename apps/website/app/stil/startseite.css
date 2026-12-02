@@ -1,3 +1,4 @@
+/* 02.12.2026: Abstände (padding/gap/margin) auf die Ebenen-Leiter 4·8·12·16·24·32·48·64·96·128 gerundet; Bedienelement-Innenmaße und maßstäbliche Szenen bleiben. */
 /*
  * Startseite, Konzept 86 (27.11.2026). Farben der App: Graphit #1A1E20, Tinte #22292B, Salbei #AABCB7,
  * Nebel #D5DEDB, Frost #F3F6F5, Signal #FF7A45 (höchstens ~3 % der Fläche: Grenze, Maße, Hauptknopf, Licht).
@@ -51,11 +52,11 @@ html.lenis, html.lenis body { height: auto; }
 .fp-spalten { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 24px; }
 @media (min-width: 720px) { .fp-spalten { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 .fp-titel { font-size: var(--p-schrift-12); color: var(--auf-dunkel-2); margin-bottom: 12px; }
-.fp-spalten ul { display: grid; gap: 10px; font-size: var(--p-schrift-13); }
+.fp-spalten ul { display: grid; gap: 8px; font-size: var(--p-schrift-13); }
 .fp-fuss { padding-top: 24px; border-top: 1px solid var(--graphit-linie); display: flex; flex-wrap: wrap; align-items: center; gap: 16px 24px; font-size: var(--p-schrift-13); color: var(--auf-dunkel-2); }
-.fp-fuss ul { display: flex; gap: 20px; margin-left: auto; }
+.fp-fuss ul { display: flex; gap: 16px; margin-left: auto; }
 .fp-fuss a { color: var(--auf-dunkel-2); }
-.fp-fuss .sprache { background: none; display: inline-flex; gap: 2px; padding: 2px; border: 1px solid var(--graphit-linie-stark); border-radius: var(--p-radius-flaeche); }
+.fp-fuss .sprache { background: none; display: inline-flex; gap: 4px; padding: 2px; border: 1px solid var(--graphit-linie-stark); border-radius: var(--p-radius-flaeche); }
 .fp-fuss .sprache a { padding: 2px 8px; border-radius: var(--p-radius-bedien); font: var(--p-schrift-11)/var(--p-zeile-text) var(--font-mono); color: var(--auf-dunkel-2); }
 .fp-fuss .sprache a[aria-current] { background: rgba(255,255,255,.1); color: var(--auf-dunkel); }
 
@@ -321,13 +322,13 @@ html.lenis, html.lenis body { height: auto; }
 /* ---------- Mappe: der Deckel klappt auf, die Blätter fächern sich (Kapitel.tsx) ---------- */
 
 /* ---------- KI-Assistent als Abschluss (Vorbild framer.com) ---------- */
-.ki-schluss { position: relative; overflow: hidden; background: var(--hell); color: var(--tx); padding-block: clamp(112px, 12vw, 184px); border-top: 1px solid var(--linie-neu); }
+.ki-schluss { position: relative; overflow: hidden; background: var(--hell); color: var(--tx); padding-block: clamp(96px, 12vw, 128px); border-top: 1px solid var(--linie-neu); }
 .ki-licht { position: absolute; left: 50%; bottom: -55%; width: 120%; height: 100%; translate: -50% 0; border-radius: 50%; pointer-events: none;
   background: radial-gradient(closest-side, color-mix(in oklab, var(--signal) 26%, transparent), color-mix(in oklab, var(--salbei) 18%, transparent) 55%, transparent); }
 .ki-innen { position: relative; display: grid; justify-items: center; text-align: center; }
 .ki-h2 { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: clamp(36px, 5vw, 76px); line-height: var(--p-zeile-titel); letter-spacing: -.04em; max-width: 16ch; text-wrap: balance; }
 .ki-lead { margin-top: 16px; max-width: 46ch; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--tx2); }
-.ki-feld { margin-top: 40px; width: min(100%, 720px); padding: 12px; border-radius: var(--p-radius-bedien); background: #fff; text-align: left;
+.ki-feld { margin-top: 48px; width: min(100%, 720px); padding: 12px; border-radius: var(--p-radius-bedien); background: #fff; text-align: left;
   box-shadow: 0 0 0 1px var(--linie-neu), 0 30px 60px -30px rgba(26,30,32,.35); transition: box-shadow var(--p-dauer-bedien); }
 .ki-feld:focus-within { box-shadow: 0 0 0 1.5px var(--tx), 0 30px 60px -30px rgba(26,30,32,.35); }
 .ki-feld textarea { display: block; width: 100%; min-height: 84px; resize: none; border: 0; outline: none; background: transparent; padding: 6px 8px; font: var(--p-gewicht-normal) var(--p-schrift-18)/var(--p-zeile-text) var(--font-sans); color: var(--tx); }
@@ -338,7 +339,7 @@ html.lenis, html.lenis body { height: auto; }
 .ki-feld button:hover { background: var(--graphite-100); }
 }
 .ki-feld button:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
-.ki-anfragen { margin-top: 20px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; }
+.ki-anfragen { margin-top: 24px; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; max-width: 760px; }
 .ki-anfragen button { padding: 8px 12px; border-radius: var(--p-radius-bedien); border: 1px solid var(--nebel); background: rgba(255,255,255,.7); color: var(--tx2); font: var(--p-gewicht-normal) var(--p-schrift-13)/var(--p-zeile-eng) var(--font-sans); cursor: pointer; transition: border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); }
 @media (hover: hover) and (pointer: fine) {
 .ki-anfragen button:hover { border-color: var(--tx3); color: var(--tx); }
@@ -356,13 +357,13 @@ html.lenis, html.lenis body { height: auto; }
 .pl-shaft.pl-linie { fill: none; stroke: var(--z-linie); stroke-width: .025; }
 
 /* ---------- Ruhige Startseite (29.11.2026): Überblick in drei Karten, helle Bühnen ---------- */
-.ueberblick { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
-.ub-kopf { display: grid; gap: 20px 48px; align-items: end; margin-bottom: clamp(40px, 4vw, 56px); }
+.ueberblick { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 128px); border-bottom: 1px solid var(--linie-neu); }
+.ub-kopf { display: grid; gap: 24px 48px; align-items: end; margin-bottom: clamp(32px, 3.4vw, 48px); }
 @media (min-width: 1024px) { .ub-kopf { grid-template-columns: minmax(0, 1fr) auto; } }
 .ub-titel { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: clamp(32px, 3.6vw, 52px); line-height: var(--p-zeile-titel); letter-spacing: -.035em; text-wrap: balance; max-width: 18ch; }
 .ub-titel span { display: block; color: var(--tx3); }
 .ub-lead { max-width: 32ch; color: var(--tx2); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); }
-.ub-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: 1fr; }
+.ub-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; grid-template-columns: 1fr; }
 @media (min-width: 1024px) { .ub-karten { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .ub-karte { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
 .ub-bild { position: relative; aspect-ratio: 16 / 11; overflow: hidden; container-type: inline-size; }
@@ -370,43 +371,43 @@ html.lenis, html.lenis body { height: auto; }
 .ub-text { padding: 4px 24px 32px; }
 .ub-name { display: flex; gap: 12px; align-items: baseline; font-size: var(--p-schrift-20); font-weight: var(--p-gewicht-betont); letter-spacing: -.015em; line-height: var(--p-zeile-ui); }
 .ub-nr { color: var(--signal); font-size: var(--p-schrift-15); font-variant-numeric: tabular-nums; }
-.ub-satz { margin-top: 10px; color: var(--tx2); font-size: var(--p-schrift-15); line-height: var(--p-zeile-text); max-width: 40ch; }
-@media (max-width: 639px) { .ub-text { padding: 2px 20px 24px; } .ub-name { font-size: var(--p-schrift-18); } }
+.ub-satz { margin-top: 12px; color: var(--tx2); font-size: var(--p-schrift-15); line-height: var(--p-zeile-text); max-width: 40ch; }
+@media (max-width: 639px) { .ub-text { padding: 4px 24px 24px; } .ub-name { font-size: var(--p-schrift-18); } }
 
 
 /* Grundriss-Kapitel nach dem Vorbild Linear: ein großes Bild auf Frost, darunter drei Merkmale */
-.kapitel-linear { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
+.kapitel-linear { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 128px); border-bottom: 1px solid var(--linie-neu); }
 .kl-lead { max-width: 34ch; }
 .kl-lead p { color: var(--tx2); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); }
-.kl-mehr { display: inline-block; margin-top: 10px; color: var(--tx); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; }
+.kl-mehr { display: inline-block; margin-top: 12px; color: var(--tx); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); text-decoration: none; }
 @media (hover: hover) and (pointer: fine) {
 .kl-mehr:hover { text-decoration: underline; text-underline-offset: 4px; text-decoration-color: var(--signal); }
 }
 .kl-buehne { border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); padding: clamp(16px, 3vw, 48px); }
 .kl-bild { position: relative; max-width: 860px; margin-inline: auto; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
-.kl-merkmale { list-style: none; margin: clamp(28px, 3vw, 40px) 0 0; padding: 0; display: grid; gap: 24px 40px; grid-template-columns: 1fr; }
+.kl-merkmale { list-style: none; margin: clamp(32px, 3vw, 48px) 0 0; padding: 0; display: grid; gap: 24px 48px; grid-template-columns: 1fr; }
 @media (min-width: 900px) { .kl-merkmale { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .kl-merkmale li { padding-top: 16px; border-top: 1px solid var(--linie-neu); }
 .kl-merkmale h3 { font-size: var(--p-schrift-16); font-weight: var(--p-gewicht-betont); letter-spacing: -.01em; }
-.kl-merkmale p { margin-top: 6px; color: var(--tx2); font-size: var(--p-schrift-15); line-height: var(--p-zeile-text); max-width: 40ch; }
+.kl-merkmale p { margin-top: 8px; color: var(--tx2); font-size: var(--p-schrift-15); line-height: var(--p-zeile-text); max-width: 40ch; }
 
 /* Standort in zwei Karten nach dem Vorbild Snaptrude: beide Bilder sofort ganz zu sehen */
-.standort-zwei { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
-.st2-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 20px; grid-template-columns: 1fr; }
+.standort-zwei { background: var(--hell); color: var(--tx); padding-block: clamp(96px, 10vw, 128px); border-bottom: 1px solid var(--linie-neu); }
+.st2-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 24px; grid-template-columns: 1fr; }
 @media (min-width: 1024px) { .st2-karten { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .st2-karte { position: relative; display: flex; flex-direction: column; overflow: hidden; border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
 .st2-bild { position: relative; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
 .st2-bild .nh-szene { pointer-events: none; }
-.st2-karte .ub-text { padding-top: 20px; }
-.st2-quelle { margin-top: 20px; color: var(--tx3); font-size: var(--p-schrift-12); line-height: var(--p-zeile-text); }
+.st2-karte .ub-text { padding-top: 24px; }
+.st2-quelle { margin-top: 24px; color: var(--tx3); font-size: var(--p-schrift-12); line-height: var(--p-zeile-text); }
 
 /* Telefon und Tablet: höhere Bilder, damit Rechnung und Plan nicht abgeschnitten werden (wie früher die Bühnen mit 16 / 12) */
 @media (max-width: 1023px) { .st2-bild { aspect-ratio: 16 / 13; } .kl-bild { aspect-ratio: 16 / 12; } }
 
 /* Ausgabe: die Dateien mit Vorschau – links die Formate, rechts die Vorschau; ein Klick wechselt, nichts läuft von selbst */
-.dateien-ausgabe { background: var(--frost-neu); color: var(--tx); padding-block: clamp(96px, 10vw, 144px); border-bottom: 1px solid var(--linie-neu); }
+.dateien-ausgabe { background: var(--frost-neu); color: var(--tx); padding-block: clamp(96px, 10vw, 128px); border-bottom: 1px solid var(--linie-neu); }
 .ex-fenster { display: grid; gap: 16px; grid-template-columns: 1fr; }
-@media (min-width: 1024px) { .ex-fenster { grid-template-columns: minmax(240px, 3fr) minmax(0, 9fr); gap: 20px; align-items: start; } }
+@media (min-width: 1024px) { .ex-fenster { grid-template-columns: minmax(240px, 3fr) minmax(0, 9fr); gap: 16px; align-items: start; } }
 .ex-dateien { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (min-width: 1024px) { .ex-dateien { grid-template-columns: 1fr; } }
 .ex-dateien button { display: flex; align-items: center; gap: 12px; width: 100%; padding: 12px 16px; border: 0; border-radius: var(--p-radius-bedien); background: transparent; color: var(--tx); text-align: left; cursor: pointer; box-shadow: 0 0 0 1px transparent; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
@@ -417,18 +418,18 @@ html.lenis, html.lenis body { height: auto; }
 .ex-dateien button[aria-selected="true"] { background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
 .ex-format { flex: none; display: grid; place-items: center; width: 44px; height: 52px; border-radius: var(--p-radius-flaeche); background: var(--white); box-shadow: inset 0 0 0 1px var(--linie-neu); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); letter-spacing: .02em; color: var(--tx2); }
 .ex-dateien button[aria-selected="true"] .ex-format { background: var(--tx); color: var(--white); box-shadow: none; }
-.ex-name { display: grid; gap: 2px; min-width: 0; }
+.ex-name { display: grid; gap: 4px; min-width: 0; }
 .ex-name b { font-size: var(--p-schrift-16); font-weight: var(--p-gewicht-betont); letter-spacing: -.01em; }
 .ex-name small { font-size: var(--p-schrift-13); color: var(--tx2); line-height: var(--p-zeile-klein); }
-@media (max-width: 639px) { .ex-format { width: 36px; height: 44px; } .ex-name small { display: none; } .ex-dateien button { padding: 10px 12px; gap: 10px; } }
+@media (max-width: 639px) { .ex-format { width: 36px; height: 44px; } .ex-name small { display: none; } .ex-dateien button { padding: 10px 12px; gap: 8px; } }
 .ex-vorschau { --ex-hoehe: clamp(300px, 44vw, 640px); position: relative; overflow: hidden; border-radius: var(--p-radius-flaeche); background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
 .ex-fuss { display: flex; align-items: baseline; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--linie-neu); font-size: var(--p-schrift-13); color: var(--tx2); }
 .ex-fuss b { flex: none; white-space: nowrap; color: var(--tx); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 .ex-fuss span { margin-left: auto; font-variant-numeric: tabular-nums; }
 /* PDF: Blatt groß, darunter alle sieben als Leiste */
 .ex-blatt { margin: 0; padding: clamp(16px, 2.5vw, 32px) clamp(16px, 2.5vw, 32px) 0; background: var(--frost-10); }
-.ex-seiten { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; max-width: calc(760px + 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; padding: 14px clamp(16px, 2.5vw, 32px) 16px; background: var(--frost-10); }
-.ex-seiten button { display: grid; gap: 2px; justify-items: start; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--p-radius-bedien); background: transparent; cursor: pointer; color: var(--tx2); font-size: var(--p-schrift-12); line-height: var(--p-zeile-ui); box-shadow: inset 0 0 0 1px var(--linie-neu); transition: background var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ex-seiten { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; max-width: calc(760px + 2 * clamp(16px, 2.5vw, 32px)); margin-inline: auto; padding: 16px clamp(16px, 2.5vw, 32px) 16px; background: var(--frost-10); }
+.ex-seiten button { display: grid; gap: 4px; justify-items: start; text-align: left; padding: 8px 10px; border: 0; border-radius: var(--p-radius-bedien); background: transparent; cursor: pointer; color: var(--tx2); font-size: var(--p-schrift-12); line-height: var(--p-zeile-ui); box-shadow: inset 0 0 0 1px var(--linie-neu); transition: background var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
 .ex-seiten button b { font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-mono); color: var(--tx2); }
 @media (hover: hover) and (pointer: fine) {
 .ex-seiten button:hover { color: var(--tx); background: var(--white); }
@@ -437,33 +438,33 @@ html.lenis, html.lenis body { height: auto; }
 @media (max-width: 640px) { .ex-seiten { grid-template-columns: repeat(5, minmax(0, 1fr)); } .ex-seiten button span { display: none; } .ex-seiten button { justify-items: center; } }
 /* DXF: der ganze Geschossplan hell, schwarze Linien wie ein CAD-Plan */
 .ex-cad { background: var(--white); }
-.ex-cad-blatt { height: var(--ex-hoehe); padding: clamp(12px, 2vw, 28px); background: var(--white); }
+.ex-cad-blatt { height: var(--ex-hoehe); padding: clamp(12px, 2vw, 32px); background: var(--white); }
 .ex-plan { display: block; width: 100%; height: 100%; }
 .ex-plan-wohnung { fill: var(--white); stroke: var(--graphite-100); stroke-width: .12; }
 .ex-plan-grund { fill: var(--white); }
 
 /* 3DM: das Modell aus dem Einstieg mit plastischer Fassade, auf dunklem Grund wie dort */
 .ex-modell { background: var(--night); overflow: hidden; }
-.ex-modell-szene { height: var(--ex-hoehe); display: grid; place-items: center; padding: clamp(8px, 1.5vw, 20px); }
+.ex-modell-szene { height: var(--ex-hoehe); display: grid; place-items: center; padding: clamp(8px, 1.5vw, 24px); }
 .ex-modell-szene svg { width: 100%; height: 100%; }
 /* XLSX (30.11.2026): Abbild der Excel-Datei – ruhig und klar: kein Gitter, keine Flächen, nur eine Haarlinie unter dem Kopf
  * und über der Summe; Zahlen rechtsbündig in gleich breiten Spalten (verborgenes Raster); Wohnungstyp mit kleinem
  * Farbquadrat. Unten die Blattreiter. */
 .ex-tabelle { display: grid; grid-template-rows: minmax(0, 1fr) auto; height: calc(var(--ex-hoehe) + 45px); background: var(--white); }
-.ex-blattflaeche { min-height: 0; overflow: auto; padding: clamp(22px, 3.4vw, 44px) clamp(20px, 3.6vw, 48px) 28px; overscroll-behavior: contain; }
+.ex-blattflaeche { min-height: 0; overflow: auto; padding: clamp(24px, 3.4vw, 48px) clamp(24px, 3.6vw, 48px) 32px; overscroll-behavior: contain; }
 .ex-xl-titel { margin: 0; font-size: clamp(17px, 1.6vw, 20px); font-weight: var(--p-gewicht-betont); letter-spacing: -.015em; color: var(--graphite-100); }
-.ex-xl-unter { margin: 4px 0 clamp(20px, 2.6vw, 32px); font-size: var(--p-schrift-12); color: var(--graphite-75); }
+.ex-xl-unter { margin: 4px 0 clamp(24px, 2.6vw, 32px); font-size: var(--p-schrift-12); color: var(--graphite-75); }
 .ex-tabelle table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: var(--p-schrift-13); font-variant-numeric: tabular-nums; color: var(--graphite-100); }
 .ex-tabelle th, .ex-tabelle td { height: 32px; padding: 0 0 0 16px; text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ex-tabelle th:first-child, .ex-tabelle td:first-child { padding-left: 0; text-align: left; width: 34%; }
 .ex-tabelle thead th { position: sticky; top: calc(-1 * clamp(22px, 3.4vw, 44px)); z-index: 1; height: 30px; background: var(--white); color: var(--graphite-75); font-size: var(--p-schrift-11); font-weight: var(--p-gewicht-betont); box-shadow: inset 0 -1px 0 var(--graphite-100); }
 .ex-tabelle tfoot td { font-weight: var(--p-gewicht-betont); border-top: 1px solid var(--graphite-100); }
-.ex-typ { display: inline-flex; align-items: center; gap: 10px; }
+.ex-typ { display: inline-flex; align-items: center; gap: 8px; }
 .ex-typ i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
 .ex-xl-kennzahlen td:first-child { padding-left: 12px; color: var(--graphite-75); }
 .ex-xl-kennzahlen tr.ex-xl-abschnitt td { padding: 12px 0 0; height: 40px; color: var(--graphite-100); font-weight: var(--p-gewicht-betont); }
 .ex-xl-kennzahlen tbody tr.ex-xl-abschnitt:first-child td { padding-top: 0; height: 32px; }
-.ex-reiter { display: flex; gap: 4px; padding: 0 clamp(14px, 2.4vw, 36px); border-top: 1px solid var(--linie-neu); overflow-x: auto; }
+.ex-reiter { display: flex; gap: 4px; padding: 0 clamp(16px, 2.4vw, 32px); border-top: 1px solid var(--linie-neu); overflow-x: auto; }
 .ex-reiter button { flex: none; padding: 12px 12px 10px; border: 0; background: transparent; color: var(--graphite-75); font-size: var(--p-schrift-13); cursor: pointer; box-shadow: inset 0 0 0 transparent; transition: color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus); }
 @media (hover: hover) and (pointer: fine) {
 .ex-reiter button:hover { color: var(--graphite-100); }

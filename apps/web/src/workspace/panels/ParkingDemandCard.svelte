@@ -223,7 +223,7 @@
   .pd {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--p-abstand-zeile); /* 02.12.2026: unter Disclosure-Inhalt 16 */
   }
   .hint,
   .src {
@@ -243,7 +243,7 @@
   .tag {
     display: inline-block;
     align-self: flex-start;
-    margin-left: 6px;
+    margin-left: 4px;
     padding: 1px 6px;
     border: 1px solid var(--linie, currentColor);
     border-radius: var(--r-marke);

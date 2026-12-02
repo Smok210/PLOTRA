@@ -105,7 +105,7 @@
     gap: 1rem;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 0;
+    padding: 12px 0;
     border-bottom: 1px solid var(--linie-2);
     flex-wrap: wrap;
   }

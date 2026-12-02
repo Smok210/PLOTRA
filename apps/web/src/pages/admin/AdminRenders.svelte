@@ -155,7 +155,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 16px;
   }
   .leiste input {
@@ -230,10 +230,10 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
     gap: 12px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
   }
   h2 {
-    margin: 0 0 10px;
+    margin: 0 0 12px;
     font-size: var(--p-schrift-13);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
@@ -265,13 +265,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .rows li {
     display: grid;
     grid-template-columns: minmax(60px, 110px) 1fr auto;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
@@ -334,7 +334,7 @@
     color: var(--tinte);
   }
   .info {
-    padding: 10px 12px;
+    padding: 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 2px;

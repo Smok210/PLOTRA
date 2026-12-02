@@ -667,7 +667,7 @@
     font-size: var(--fs-2xs);
     line-height: var(--p-zeile-ui);
     text-align: center;
-    padding: 4px 10px;
+    padding: 4px 12px;
     border-radius: var(--r-marke);
     white-space: nowrap;
   }
@@ -925,7 +925,7 @@
     display: none;
     max-width: 36rem;
     margin: 0;
-    padding: 10px 12px;
+    padding: 12px 12px;
     border-radius: var(--p-radius-bedien);
     background: var(--p-farbe-vertieft);
     color: var(--tinte-2);
@@ -941,10 +941,10 @@
   .skip {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-sm);
     color: var(--grey-600);
-    padding: 6px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-knopf);
     transition: background-color var(--p-dauer-druck) ease, color var(--p-dauer-druck) ease;
   }
@@ -967,8 +967,8 @@
     width: 100%;
     display: flex;
     align-items: center;
-    gap: 10px;
-    margin-top: 6px;
+    gap: 8px;
+    margin-top: 8px;
     padding: 8px 8px 8px 16px;
     background: var(--panel);
     border: 1px solid var(--linie);
@@ -1023,7 +1023,7 @@
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
-    padding: 10px 10px 10px 16px;
+    padding: 12px 12px 12px 16px;
   }
   .create-hint {
     flex: 1;

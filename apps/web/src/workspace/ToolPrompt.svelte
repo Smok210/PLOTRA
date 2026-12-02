@@ -127,7 +127,7 @@
   .tool-prompt {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     background: var(--white);
     color: var(--tinte);
     font-size: var(--p-schrift-13);
@@ -177,7 +177,7 @@
   .draw-align button {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     height: var(--h-bedien);
     padding: 0 10px;
     border-radius: var(--r-knopf-s);
@@ -232,7 +232,7 @@
     background: var(--white);
     border-radius: var(--r-kasten);
     box-shadow: var(--ui-float-shadow);
-    padding: 6px 8px;
+    padding: 8px 8px;
     display: flex;
     flex-direction: column;
     gap: 2px;

@@ -159,7 +159,7 @@
     justify-content: space-between;
     align-items: flex-start;
     gap: 16px;
-    margin-bottom: 20px;
+    margin-bottom: 24px;
   }
   h3 {
     font-size: var(--p-schrift-20);
@@ -184,8 +184,8 @@
     display: flex;
     justify-content: space-between;
     align-items: baseline;
-    gap: 10px;
-    padding: 6px 0;
+    gap: 8px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .k {
@@ -207,7 +207,7 @@
     font-size: var(--fs-ui);
     font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   ul {
     list-style: none;
@@ -219,7 +219,7 @@
   li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 4px 0;
     border-bottom: 1px solid var(--linie-2);
   }

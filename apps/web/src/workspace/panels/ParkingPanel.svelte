@@ -263,8 +263,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    padding: 6px 0;
+    gap: 8px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte-2);
   }
@@ -323,7 +323,7 @@
   .opt .name {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .opt b {
     font: 500 var(--fs-wert) var(--font-family-mono);

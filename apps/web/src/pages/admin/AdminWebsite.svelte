@@ -200,7 +200,7 @@
   .card {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     padding: 16px 16px;
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
@@ -249,7 +249,7 @@
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
     gap: 16px;
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .feld {
     min-width: 0;
@@ -283,7 +283,7 @@
   }
   .hinweis {
     font-size: var(--p-schrift-13);
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--p-radius-flaeche);
     background: var(--ui-warn-soft);
     color: var(--tinte);
@@ -343,7 +343,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    margin-top: 6px;
+    margin-top: 8px;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }

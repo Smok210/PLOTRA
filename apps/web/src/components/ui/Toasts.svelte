@@ -42,7 +42,7 @@
   }
   .toast {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: flex-start;
     text-align: left;
     max-width: 22rem;

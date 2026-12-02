@@ -241,8 +241,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 6px 0;
+  gap: 8px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--linie-2);
 }
 .hk-werte > div:last-child { border-bottom: 0; }

@@ -115,7 +115,7 @@
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 12px 10px;
+    padding: 12px 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 12px;
@@ -131,16 +131,16 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     min-width: 0;
   }
   legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
     align-items: baseline;
     padding: 0;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   .chip {
     font-size: var(--p-schrift-12);
@@ -165,7 +165,7 @@
     align-items: flex-start;
     text-align: left;
     width: 100%;
-    padding: 6px 8px;
+    padding: 8px 8px;
     border: 1px solid var(--linie-2, var(--linie));
     border-radius: var(--r-knopf-s);
     background: var(--white);
@@ -219,7 +219,7 @@
   .olabel {
     font-weight: var(--p-gewicht-betont);
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
     flex-wrap: wrap;
   }
@@ -269,7 +269,7 @@
   .summary {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 2px 10px;
+    gap: 2px 12px;
     margin: 0;
     font-size: var(--ui-fs-1);
   }

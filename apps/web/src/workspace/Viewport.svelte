@@ -2149,7 +2149,7 @@
   .eye {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     white-space: nowrap;
   }
   .eye > :global(.regler) {

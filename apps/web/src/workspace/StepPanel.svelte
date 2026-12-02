@@ -234,8 +234,8 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 10px 10px 10px 12px;
+    gap: var(--p-abstand-inline); /* Abstände nach Ebenen 02.12.2026: Kopf 16 vorn / 12 hinten, Elemente innen 8, Text-Zusätze 8 */
+    padding: 0 var(--p-abstand-zeile) 0 var(--p-abstand-gruppe);
     border-bottom: 1px solid var(--fog);
     min-height: 50px;
     flex: none;
@@ -253,7 +253,7 @@
   /* Grundstückszeile: Symbol, Name 12/500, Fläche und Ort leise */
   .parcel {
     display: flex;
-    gap: 10px;
+    gap: var(--p-abstand-bedien);
     padding: 16px 16px;
     border-bottom: 1px solid var(--fog);
     flex: none;
@@ -279,7 +279,7 @@
   .check-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--p-abstand-bedien);
     margin: 0;
     padding: 12px 16px;
     border-bottom: 1px solid var(--fog);
@@ -307,7 +307,7 @@
   }
   .check-text :global(.fix) {
     align-self: flex-start;
-    margin: 6px 0 0 -8px;
+    margin: var(--p-abstand-bedien) 0 0 -8px;
   }
   .check-text {
     display: flex;
@@ -368,7 +368,7 @@
   }
   .body > :global(.header-wrapper) {
     justify-content: flex-end;
-    margin-bottom: 6px;
+    margin-bottom: var(--p-abstand-bedien);
   }
   .body > :global(.header-wrapper:empty) {
     display: none;

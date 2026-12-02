@@ -413,7 +413,7 @@
   .upload-form {
     display: flex;
     flex-direction: column;
-    gap: 20px;
+    gap: 24px;
     width: 100%;
     max-width: 36rem;
   }
@@ -451,7 +451,7 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 10px;
+    gap: 12px;
     color: var(--tinte-2);
     text-align: center;
     padding: 24px;
@@ -523,7 +523,7 @@
     margin: 0;
   }
   .drawing-info p + p {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .drawing-info .muted {
     color: var(--tinte-2);
@@ -633,7 +633,7 @@
   .image-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
-    gap: 10px;
+    gap: 12px;
     max-height: 340px;
     overflow-y: auto;
   }

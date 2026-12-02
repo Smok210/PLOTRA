@@ -2648,7 +2648,7 @@
   .mode {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-wert);
     color: var(--tinte-2);
     white-space: nowrap;
@@ -2908,7 +2908,7 @@
     color: var(--ui-text-3);
   }
   .note-link {
-    margin-left: 6px;
+    margin-left: 4px;
     padding: 0;
     border: 0;
     background: none;
@@ -2932,7 +2932,7 @@
     font-size: var(--fs-wert);
     line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
-    padding: 10px 16px;
+    padding: 12px 16px;
     border-top: 1px solid var(--linie);
     background: var(--white);
     flex: none;
@@ -2969,7 +2969,7 @@
     position: absolute;
     z-index: 30;
     max-width: 280px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     border-radius: var(--r-knopf-s);
     background: var(--ui-tooltip-bg, var(--graphite-100));
     color: var(--ui-tooltip-text, var(--white));
@@ -3001,7 +3001,7 @@
     display: flex;
     flex-direction: column;
     align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
     z-index: 3;
     pointer-events: none;
   }
@@ -3012,7 +3012,7 @@
     align-self: stretch;
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-height: 40px;
     padding: 4px 8px;
     border-radius: var(--r-panel);

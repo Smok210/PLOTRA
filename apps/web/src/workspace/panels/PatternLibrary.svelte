@@ -299,13 +299,13 @@
   }
   .oact {
     display: flex;
-    gap: 6px;
-    margin-top: 6px;
+    gap: 8px;
+    margin-top: 8px;
   }
   .center {
     display: grid;
     place-items: center;
-    padding: 40px;
+    padding: 48px;
   }
   .err,
   .warn {
@@ -323,7 +323,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
   /* Filter: Chip 24, gewählt = Kachel-Form (weiß mit 2-px-Petrol-Kante) */
   .chips button {
@@ -381,7 +381,7 @@
     gap: 4px 12px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    margin: 4px 0 6px;
+    margin: 4px 0 8px;
   }
   .legend span {
     display: inline-flex;
@@ -397,7 +397,7 @@
   .count {
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .grid {
     list-style: none;
@@ -405,7 +405,7 @@
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    gap: 10px;
+    gap: 12px;
   }
   .card {
     display: flex;
@@ -437,7 +437,7 @@
     color: var(--ui-text-2);
   }
   .body {
-    padding: 8px 10px 10px;
+    padding: 8px 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -520,7 +520,7 @@
   }
   .empty {
     grid-column: 1 / -1;
-    padding: 20px;
+    padding: 24px;
     text-align: center;
     color: var(--ui-text-2);
     font-size: var(--ui-fs-2);

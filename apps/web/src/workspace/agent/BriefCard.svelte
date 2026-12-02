@@ -53,7 +53,7 @@
     /* kein farbiger Rand links (Regel 02.12.2026): Haarlinie ringsum */
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 12px 10px;
+    padding: 12px 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 8px;

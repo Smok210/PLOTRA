@@ -51,16 +51,16 @@
 
 <style>
   .wrap {
-    width: min(44rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    width: min(44rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
-    padding: clamp(40px, 6vw, 72px) 0;
+    padding: clamp(48px, 6vw, 64px) 0;
   }
   /* Lesefläche: Titel eng, Text 15 px mit ruhigem Zeilenabstand, höchstens ~70 Zeichen */
   .markdown-body {
     color: var(--tinte-2);
   }
   .markdown-body :global(h1) {
-    margin: 0 0 20px;
+    margin: 0 0 24px;
     font-size: var(--p-schrift-32);
     line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
@@ -83,7 +83,7 @@
   .markdown-body :global(li) {
     font-size: var(--p-schrift-15);
     line-height: var(--p-zeile-text);
-    margin-bottom: 10px;
+    margin-bottom: 12px;
     overflow-wrap: anywhere;
   }
   .markdown-body :global(a) {

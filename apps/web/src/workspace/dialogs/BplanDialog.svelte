@@ -648,7 +648,7 @@
   .grp {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   h4 {
     margin: 0;
@@ -664,7 +664,7 @@
   .plan-row {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   .plan-row.narrow {
     grid-template-columns: 1fr 1fr 2fr;
@@ -691,12 +691,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .files li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .thumb {
     width: 54px;
@@ -739,13 +739,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .offer li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 8px 12px;
     border: 1px dashed var(--linie-knopf);
     border-radius: var(--r-reiter);
   }
@@ -799,7 +799,7 @@
   .sk-key {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0;
     font-size: var(--p-schrift-12);
     color: var(--tinte-2);
@@ -831,9 +831,9 @@
   .origin {
     display: flex;
     align-items: flex-start;
-    gap: 6px;
+    gap: 8px;
     margin: 0;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-reiter);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
@@ -890,7 +890,7 @@
   }
   .deadline {
     margin: 0;
-    padding-top: 20px;
+    padding-top: 24px;
     display: flex;
     flex-direction: column;
     gap: 2px;
@@ -918,7 +918,7 @@
   .zone {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding: 12px;
     border: 1px solid var(--linie-2);
     border-radius: var(--r-kasten);
@@ -926,18 +926,18 @@
   .zone-head {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   .sub {
     font-size: var(--p-schrift-11);
     letter-spacing: 0.02em;
     color: var(--tinte-2);
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .four {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
+    gap: 12px;
     align-items: start;
   }
   textarea {
@@ -947,8 +947,8 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .actions {
@@ -970,9 +970,9 @@
   }
   .note.manual {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);

@@ -155,7 +155,7 @@
   --display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
   --r-knopf: var(--p-radius-bedien);
   --r-karte: var(--p-radius-flaeche);
-  --rand: 20px;
+  --rand: 24px;
   --breite: 1200px;
   --dauer: 160ms;
   --start-grund: var(--frost-25);
@@ -182,7 +182,7 @@
   --salbei: var(--fog-100);
   --tinte-2b: var(--tx2);
   --kurve: cubic-bezier(0.16, 1, 0.3, 1);
-  --rand-x: clamp(20px, 4vw, 56px);
+  --rand-x: clamp(24px, 3.4vw, 48px);
   --innen: min(1240px, 100% - 2 * var(--rand-x));
   --hk-luft: 84px;
   --st-oben: clamp(96px, 11vw, 168px);
@@ -314,7 +314,7 @@
   --ff-akzent-hover: #2A3332;
   --ff-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
   --ff-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
-  --ff-rand: clamp(20px, 2.8vw, 40px);
+  --ff-rand: clamp(24px, 3.4vw, 48px);
   --ff-aus: var(--p-kurve-aus);
   --ff-papier: #E7ECE9;
   --ff-gitter: linear-gradient(rgba(122, 146, 140, .16) 1px, transparent 1px) 0 0 / 48px 48px,

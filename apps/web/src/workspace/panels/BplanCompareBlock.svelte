@@ -153,10 +153,10 @@
   .r {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 10px;
+    column-gap: 12px;
     row-gap: 2px;
     align-items: baseline;
-    padding: 6px 0;
+    padding: 8px 0;
   }
   .r + .r {
     border-top: 1px solid var(--linie-2);

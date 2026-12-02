@@ -130,7 +130,7 @@
     flex-direction: column;
     align-items: flex-start;
     padding: 8px 0;
-    gap: 6px;
+    gap: 8px;
   }
   .empty-title {
     font-size: var(--ui-fs-titel);
@@ -147,6 +147,6 @@
   .empty-actions {
     display: flex;
     gap: 8px;
-    margin-top: 10px;
+    margin-top: 12px;
   }
 </style>

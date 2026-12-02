@@ -143,7 +143,7 @@
   .row {
     display: grid;
     grid-template-columns: 160px 1fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   @media (max-width: 700px) {
     .row {
@@ -159,7 +159,7 @@
     min-width: 0;
   }
   .msg {
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .in {
     min-height: 34px;
@@ -175,8 +175,8 @@
     resize: vertical;
   }
   .preview {
-    margin-top: 10px;
-    padding: 10px 12px;
+    margin-top: 12px;
+    padding: 12px 12px;
     text-align: center;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
@@ -192,9 +192,9 @@
   .actions,
   .acts {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .acts {
     margin-top: 4px;
@@ -205,7 +205,7 @@
     padding: 0;
   }
   .list li {
-    padding: 10px 0;
+    padding: 12px 0;
     border-top: 1px solid var(--linie-2, var(--linie));
   }
   .list li:first-child {
@@ -222,7 +222,7 @@
     flex-wrap: wrap;
   }
   .text {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     font-size: var(--p-schrift-13);
     color: var(--tinte);
   }

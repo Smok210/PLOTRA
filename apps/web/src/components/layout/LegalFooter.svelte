@@ -12,11 +12,11 @@
 <style>
   .legal {
     display: flex;
-    gap: 4px 20px;
+    gap: 4px 16px;
     justify-content: center;
     flex-wrap: wrap;
     font-size: var(--p-schrift-12);
-    padding: 20px 0;
+    padding: 24px 0;
   }
   a {
     color: var(--tinte-2);

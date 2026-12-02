@@ -149,7 +149,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 6px;
+    gap: 2px 8px;
     margin: 0;
     padding: 2px 8px 6px 32px;
     font-size: var(--ui-fs-1);

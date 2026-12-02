@@ -293,7 +293,7 @@
   .site-line {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0 0 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -306,7 +306,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 10px 2px;
+    padding: 12px 2px;
     color: var(--tinte-2);
     text-align: left;
     border-radius: var(--r-knopf-s);
@@ -353,8 +353,8 @@
   }
   .credits {
     border-top: 1px solid var(--linie-2);
-    margin-top: 4px;
-    padding-top: 10px;
+    margin-top: var(--p-abstand-gruppe); /* 02.12.2026: Quellen als eigene Gruppe abgesetzt */
+    padding-top: 12px;
     font-size: var(--p-schrift-11);
     line-height: var(--p-zeile-klein);
     color: var(--ui-text-3);
