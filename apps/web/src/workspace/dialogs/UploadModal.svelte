@@ -16,7 +16,7 @@
   import { isCadFile, readCadFile } from '../../lib/cad';
   import { placeDrawing } from '../../lib/cad/cadOverlay';
   import type { CadDrawing } from '../../lib/cad/drawing';
-  import { georefPlacement, guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit } from '../../lib/scene/modelImport';
+  import { georefPlacement, guessObjUnit, loadModel, modelFootprint, modelFormatOf, type LoadedModel, type ModelOverlayObject, type ModelUnit, type ModelUp } from '../../lib/scene/modelImport';
   import { uid, formatNumber } from '../../lib/util/math';
 
   const ws = getWorkspace();
@@ -34,7 +34,7 @@
   /** gelesene Zeichnung (DXF/KML/KMZ), bleibt im Browser */
   let drawing = $state.raw<CadDrawing | null>(null);
   /** 3D-Modell (IFC, OBJ; Nutzer 01.12.2026): hochgeladen und im Browser geladen, um die Größe zu kennen */
-  let model = $state.raw<{ url: string; format: 'ifc' | 'obj'; fileName: string; unit: ModelUnit; loaded: LoadedModel } | null>(null);
+  let model = $state.raw<{ url: string; format: 'ifc' | 'obj'; fileName: string; unit: ModelUnit; up: ModelUp; loaded: LoadedModel } | null>(null);
 
   const pageCount = $derived(uploaded?.urls.length ?? 0);
   const choosing = $derived(pageCount > 1 && !pageChosen);
@@ -103,18 +103,21 @@
       const res = (await miscApi.upload(file, ws.projectId)) as { url: string; format?: 'ifc' | 'obj' };
       const format = res.format ?? modelFormatOf(file.name)!;
       let unit: ModelUnit = 'm';
-      let loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up: 'y', base: 0 });
+      let up: ModelUp = 'y';
+      let loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up, base: 0 });
       if (format === 'obj') {
+        // Achse oben aus den waagrechten Flächen (Rhino, Vectorworks, SketchUp: Z oben), Einheit aus der Ausdehnung
         const guess = guessObjUnit(Math.max(loaded.size.x, loaded.size.y, loaded.size.z));
-        if (guess !== 'm') {
+        if (guess !== 'm' || loaded.upGuess === 'z') {
           unit = guess;
-          loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up: 'y', base: 0 });
+          up = loaded.upGuess ?? 'y';
+          loaded = await loadModel({ url: res.url, format, fileName: file.name, unit, up, base: 0 });
         }
       }
       if (!loaded.meshes) throw new Error('The model contains no geometry.');
       baseName = file.name.split('.').slice(0, -1).join('.') || file.name;
       name = baseName;
-      model = { url: res.url, format, fileName: file.name, unit, loaded };
+      model = { url: res.url, format, fileName: file.name, unit, up, loaded };
     } catch (e) {
       console.error('Failed to read model:', e);
       notify.error(e instanceof Error && e.message === 'The model contains no geometry.' ? t(e.message) : t('The file could not be read.'));
@@ -151,7 +154,7 @@
         isLocked: false,
         isVisible: true,
         name: (name.trim() || baseName).slice(0, 100),
-        model: { url: model.url, format: model.format, fileName: model.fileName, unit: model.unit, up: 'y', base: Math.max(0.5, size.x), elevation: 0, georef: placed ? placed.kind : null }
+        model: { url: model.url, format: model.format, fileName: model.fileName, unit: model.unit, up: model.up, base: Math.max(0.5, size.x), elevation: 0, georef: placed ? placed.kind : null }
       }
     };
     ws.add([obj as never]);
