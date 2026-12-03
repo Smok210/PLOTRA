@@ -800,7 +800,7 @@
     const cut = st.sectionOpen && typeof view.setSectionCut === 'function' ? (st.sectionHeight ?? null) : null;
     const [lon, lat] = ws.referencePoint;
     const prisms: Prism[] = scenarioPrisms(ws.objects);
-    if (ws.showContext) for (const b of contextBuildings) prisms.push({ polygon: b.polygon, height: b.height, scenario: false });
+    if (ws.showContext) for (const b of contextBuildings) prisms.push({ polygon: b.polygon, height: b.height, scenario: false, solidId: String(b.buildingId ?? b.id) });
     const sites = ws.objects
       .filter((o): o is ZoneObject => o.type === 'zone' && o.properties.isVisible !== false)
       .map((z) => transformPoints(footprintPolygon(z.footprint), z.transformation));
@@ -2146,6 +2146,9 @@
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Unterlängen (g, p, y) nicht abschneiden: Raum unter der Zeile, Lage bleibt gleich */
+    padding-bottom: 0.18em;
+    margin-bottom: -0.18em;
   }
   .p-proj {
     display: flex;
