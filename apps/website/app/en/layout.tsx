@@ -37,7 +37,7 @@ export default function Layout({ children }: { children: React.ReactNode }) {
       <body>
         {/* Ohne JavaScript bleiben Einblendungen (motion: opacity 0 vom Server) sonst unsichtbar */}
         <noscript><style>{'[style*="opacity:0"]{opacity:1!important;transform:none!important}'}</style></noscript>
-        <Vorspann lang="en" />
+        <Vorspann />
         <Piktogramme />
         {/* Lenis für alle Seiten, einmal hier (02.12.2026, vorher je Startseite) */}
         <Bewegung />
