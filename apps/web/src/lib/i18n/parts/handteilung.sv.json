@@ -1,0 +1,18 @@
+{
+ "Edit division": "Redigera indelning",
+ "Done": "Klar",
+ "Automatic division": "Automatisk indelning",
+ "Click the neighbouring unit to merge with.": "Klicka på grannlägenheten att slå ihop med.",
+ "Cancel": "Avbryt",
+ "Split unit": "Dela lägenhet",
+ "Merge with neighbour": "Slå ihop med grannen",
+ "A unit would become narrower than 1.5 m.": "En lägenhet skulle bli smalare än 1,5 m.",
+ "The boundary would run into a core or another unit.": "Gränsen skulle gå in i ett kärnhus eller en annan lägenhet.",
+ "This boundary cannot be moved.": "Den här gränsen kan inte flyttas.",
+ "The unit is too small to split.": "Lägenheten är för liten för att delas.",
+ "Only neighbouring units can be merged.": "Bara angränsande lägenheter kan slås ihop.",
+ "This unit cannot be split here.": "Den här lägenheten kan inte delas här.",
+ "This unit cannot be edited.": "Den här lägenheten kan inte redigeras.",
+ "Edit unit division": "Redigera lägenhetsindelning",
+ "Drag boundaries or corner points. Select a unit to split, merge or retype it.": "Dra gränser eller hörnpunkter. Välj en lägenhet för att dela, slå ihop eller ändra typ."
+}

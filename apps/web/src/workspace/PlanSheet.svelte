@@ -10,6 +10,9 @@
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
   import Select from '../components/ui/Select.svelte';
+  import DivisionEditLayer from './DivisionEditLayer.svelte';
+  import { commitTeilung, editableBlocks, hasUserDivision, mergeUnits, setUnitType, splitUnit, withoutUserDivisions } from '../lib/workspace/divisionEdit';
+  import { notify } from '../lib/stores/ui';
   import Checkbox from '../components/ui/Checkbox.svelte';
   import { tooltip } from '../lib/actions/tooltip';
   import Modal from '../components/ui/Modal.svelte';
@@ -171,6 +174,62 @@
   // Klick-Hinweis verschwindet mit der nächsten Auswahl
   $effect(() => { if (planEditor.selection) lockNote = null; });
   const activeBlock = $derived(editBlock ?? shown[0]?.blockIndex ?? null);
+
+  // ---- Händische Wohnungsteilung (Nutzer 03.12.2026): Grenzen und Eckpunkte ziehen, Wohnungen teilen, zusammenlegen, Typ setzen ----
+  // nur in Abschnitten ohne angezeigten Grundriss (schematische Ansicht); jede Änderung ist ein Rückgängig-Schritt des Arbeitsbereichs
+  let dividing = $state(false);
+  let mergeFrom = $state<string | null>(null);
+  const divisionBlocks = $derived(building && !overview ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
+  const canDivide = $derived(!ws.readOnly && !editing && divisionBlocks.length > 0);
+  $effect(() => { if (!canDivide && dividing) { dividing = false; mergeFrom = null; } });
+  const selUnit = $derived.by(() => {
+    if (!dividing || !plan.unitKey) return null;
+    const [k, i] = plan.unitKey.split(':').map(Number);
+    if (!divisionBlocks.includes(k!)) return null;
+    const u = fp?.units.find((x) => x.key === plan.unitKey);
+    return u ? { blockIndex: k!, unitIndex: i!, type: u.type } : null;
+  });
+  const DIVISION_ERROR: Record<string, string> = {
+    'too-small': 'The unit is too small to split.',
+    'not-adjacent': 'Only neighbouring units can be merged.',
+    'not-rectangular': 'This unit cannot be split here.',
+    'too-narrow': 'A unit would become narrower than 1.5 m.',
+    overlap: 'The boundary would run into a core or another unit.',
+    'no-boundary': 'This boundary cannot be moved.',
+    'not-found': 'This unit cannot be edited.'
+  };
+  const divisionError = (reason: string) => notify.error(t(DIVISION_ERROR[reason] ?? DIVISION_ERROR['not-found']!));
+  function applyDivision(res: ReturnType<typeof splitUnit>, select?: string) {
+    if ('error' in res) {
+      if (res.error !== 'nothing') divisionError(res.error);
+      return;
+    }
+    if (!building) return;
+    const id = building.id;
+    ws.update(id, () => res.building);
+    if (select !== undefined) plan.unitKey = select;
+  }
+  function commitDivision(k: number, teilung: Parameters<typeof commitTeilung>[2]) {
+    if (!building) return;
+    const nb = commitTeilung(building, k, teilung);
+    ws.update(building.id, () => nb);
+  }
+  // Zusammenlegen: die zweite angeklickte Wohnung desselben Abschnitts
+  $effect(() => {
+    const key = plan.unitKey;
+    if (!mergeFrom || !key || key === mergeFrom || !building) return;
+    const [ka, ia] = mergeFrom.split(':').map(Number);
+    const [kb, ib] = key.split(':').map(Number);
+    mergeFrom = null;
+    if (ka !== kb) { divisionError('not-adjacent'); return; }
+    applyDivision(mergeUnits(building, ka!, Math.min(ia!, ib!), Math.max(ia!, ib!)), `${ka}:${Math.min(ia!, ib!)}`);
+  });
+  const UNIT_TYPE_OPTIONS = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as const;
+  async function resetDivision() {
+    if (!building) return;
+    dividing = false;
+    await ws.regenerateBuilding(withoutUserDivisions(building), { changedParameter: 'detailing' });
+  }
   const activeEntry = $derived(building && activeBlock !== null ? planEditor.entry(building.id, activeBlock) : undefined);
   /** Altplan: Räume, deren Fläche der letzte Schritt aus den Wänden neu berechnet hat (Basisabweichung) – sachlicher Hinweis, kein Fehler */
   const baseNotes = $derived(building && activeBlock !== null && activeEntry?.ops.length ? planEditor.baseNotes(building.id, activeBlock) : []);
@@ -2254,6 +2313,10 @@
         {/if}
       </span>
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
+      {#if canDivide}
+        {#if dividing && building && divisionBlocks.some((k) => hasUserDivision(building, k))}<Button size="small" variant="ghost" icon="refresh" onclick={resetDivision}>{t('Automatic division')}</Button>{/if}
+        <Button size="small" variant={dividing ? 'primary' : 'secondary'} icon={dividing ? 'check' : 'mode-subdivide'} onclick={() => { dividing = !dividing; mergeFrom = null; }} data-testid="division-edit-toggle">{dividing ? t('Done') : t('Edit division')}</Button>
+      {/if}
       {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
       {#if viewLock && !editing}
         <!-- gesperrte Ansicht: Knopf ausgegraut, der Grund beim Überfahren bzw. Anklicken -->
@@ -2408,6 +2471,9 @@
             <path d={d(r)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
+        {#if dividing && building && divisionBlocks.length}
+          <DivisionEditLayer {building} blocks={divisionBlocks} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitDivision} onerror={divisionError} />
+        {/if}
         <!-- Auswahlrahmen der Wohnung zuletzt, damit Kerne und Laubengänge nicht darüber liegen -->
         {#each zoned as { u } (u.key)}
           {#if plan.unitKey === u.key}
@@ -2424,6 +2490,23 @@
           </g>
         {/if}
       </svg>
+      {#if dividing && building}
+        <div class="edit-stack">
+          <!-- svelte-ignore a11y_no_static_element_interactions -->
+          <div class="edit-bar division-bar" data-testid="division-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
+            {#if mergeFrom}
+              <span class="wall-label">{t('Click the neighbouring unit to merge with.')}</span>
+              <Button size="small" variant="ghost" onclick={() => (mergeFrom = null)}>{t('Cancel')}</Button>
+            {:else if selUnit}
+              <div class="sel"><Select size="small" ariaLabel={t('Unit type')} value={selUnit.type} options={UNIT_TYPE_OPTIONS.map((u) => ({ value: u, label: t(u) }))} onchange={(v) => applyDivision(setUnitType(building!, selUnit!.blockIndex, selUnit!.unitIndex, v as (typeof UNIT_TYPE_OPTIONS)[number]))} /></div>
+              <Button size="small" variant="secondary" icon="mode-subdivide" onclick={() => applyDivision(splitUnit(building!, selUnit!.blockIndex, selUnit!.unitIndex), plan.unitKey ?? undefined)} data-testid="division-split">{t('Split unit')}</Button>
+              <Button size="small" variant="secondary" icon="mode-whole" onclick={() => (mergeFrom = plan.unitKey)} data-testid="division-merge">{t('Merge with neighbour')}</Button>
+            {:else}
+              <span class="wall-label">{t('Drag boundaries or corner points. Select a unit to split, merge or retype it.')}</span>
+            {/if}
+          </div>
+        </div>
+      {/if}
       {#if editing && building && activeBlock !== null}
         <!-- Leiste und Befundliste übereinander gestapelt: eine zweizeilige Leiste schiebt die Liste nach unten -->
         <div class="edit-stack">

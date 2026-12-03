@@ -3987,5 +3987,19 @@
  "From",
  "To",
  "Recreate from the current view",
- "Sun study"
+ "Sun study",
+ "Edit division",
+ "Automatic division",
+ "Click the neighbouring unit to merge with.",
+ "Split unit",
+ "Merge with neighbour",
+ "Drag boundaries or corner points. Select a unit to split, merge or retype it.",
+ "A unit would become narrower than 1.5 m.",
+ "The boundary would run into a core or another unit.",
+ "This boundary cannot be moved.",
+ "The unit is too small to split.",
+ "Only neighbouring units can be merged.",
+ "This unit cannot be split here.",
+ "This unit cannot be edited.",
+ "Edit unit division"
 ]
