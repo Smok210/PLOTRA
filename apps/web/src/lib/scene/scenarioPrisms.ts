@@ -6,6 +6,8 @@ import type { BuildingObject, PlotraObject, Point2 } from '../types';
 import { blockPolygon, footprintPolygon, transformPoints } from '../util/geo';
 import { buildingHeight } from '../workspace/statistics';
 import { stackParts } from '@plotra/engine/stack';
+import { isModelOverlay } from './modelImport';
+import { modelPrisms } from './modelPrisms';
 
 export type ScenarioPrism = SunPrism & { scenario: true; polygon: Point2[] };
 
@@ -28,6 +30,11 @@ export function scenarioPrisms(objects: readonly PlotraObject[], excludeId?: str
         out.push({ polygon: poly, height: bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight, scenario: true });
       }
     } else out.push({ polygon: transformPoints(footprintPolygon(b.footprint), b.transformation), height: buildingHeight(b), scenario: true });
+  }
+  // eingefügte 3D-Modelle (Nutzer 03.12.2026): gerasterte Prismen, sobald das Modell geladen ist (modelPrisms.ts)
+  for (const o of objects) {
+    if (!isModelOverlay(o) || o.properties.isVisible === false || o.id === excludeId) continue;
+    out.push(...modelPrisms(o));
   }
   return out;
 }
