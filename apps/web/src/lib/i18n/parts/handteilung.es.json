@@ -15,5 +15,11 @@
  "This unit cannot be edited.": "Esta vivienda no se puede editar.",
  "Edit unit division": "Editar la división de viviendas",
  "Drag boundaries or corner points. Select a unit to split, merge or retype it.": "Arrastre límites o vértices. Seleccione una vivienda para dividirla, unirla o cambiar su tipo.",
- "Select in the model": "Seleccionar en el modelo"
+ "Select in the model": "Seleccionar en el modelo",
+ "Reference images": "Imágenes de referencia",
+ "optional, up to {n}": "opcional, hasta {n}",
+ "Up to {n} reference images – the others were not added.": "Hasta {n} imágenes de referencia: las demás no se añadieron.",
+ "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "El entorno orienta el carácter de los edificios existentes y de la calle; el ambiente, la luz, los colores y la atmósfera.",
+ "Add another reference image": "Añadir otra imagen de referencia",
+ "Upload reference images": "Subir imágenes de referencia"
 }

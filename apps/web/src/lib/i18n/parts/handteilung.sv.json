@@ -15,5 +15,11 @@
  "This unit cannot be edited.": "Den här lägenheten kan inte redigeras.",
  "Edit unit division": "Redigera lägenhetsindelning",
  "Drag boundaries or corner points. Select a unit to split, merge or retype it.": "Dra gränser eller hörnpunkter. Välj en lägenhet för att dela, slå ihop eller ändra typ.",
- "Select in the model": "Välj i modellen"
+ "Select in the model": "Välj i modellen",
+ "Reference images": "Referensbilder",
+ "optional, up to {n}": "valfritt, upp till {n}",
+ "Up to {n} reference images – the others were not added.": "Upp till {n} referensbilder – de övriga lades inte till.",
+ "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Omgivning styr karaktären på befintliga byggnader och gatan; stämning styr ljus, färger och atmosfär.",
+ "Add another reference image": "Lägg till ytterligare en referensbild",
+ "Upload reference images": "Ladda upp referensbilder"
 }

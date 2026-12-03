@@ -153,6 +153,18 @@ describe('material map of designed buildings (Dok. 76 §15)', () => {
     expect(mixed).toContain('building 2 – standing-seam zinc');
   });
 
+  it('several reference images: numbered in order, each with its purpose, one no-copy rule', () => {
+    const p = buildRenderPrompt({ references: ['surroundings', 'mood', 'surroundings'] });
+    expect(p).toContain('The last 3 images are references');
+    expect(p).toContain('Reference 1 of 3 is a photo of the real site surroundings');
+    expect(p).toContain('Reference 2 of 3 is a mood reference');
+    expect(p).toContain('Do not copy any of them');
+    expect(p).not.toContain('The last image is');
+    // eins wie bisher
+    expect(buildRenderPrompt({ references: ['mood'] })).toContain('The last image is a mood reference');
+    expect(buildRenderPrompt({ references: [] })).not.toContain('reference');
+  });
+
   it('describes the reference image as guidance only, before the closing lock', () => {
     const none = buildRenderPrompt({});
     expect(none).not.toContain('The last image');
