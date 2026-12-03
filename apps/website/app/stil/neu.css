@@ -21,6 +21,7 @@
 /* Marke „Farbfeld“ (12/2026): Startseite, Kopf und Fuß – ohne Ebene, gewinnt gegen alle Ebenen */
 @import "./farbfeld.css";
 @import "./farbmodus.css";
+@import "./vorspann.css";
 @import "./farbmodus-inseln.css";
 /* Gemeinsame Bausteine von App und Website (packages/marke/komponenten.css), zuletzt */
 @import "./komponenten.css";
