@@ -22,6 +22,7 @@
 @import "./farbfeld.css";
 @import "./farbmodus.css";
 @import "./farbmodus-inseln.css";
+@import "./vorspann.css";
 /* Gemeinsame Bausteine von App und Website (packages/marke/komponenten.css), zuletzt */
 @import "./komponenten.css";
 

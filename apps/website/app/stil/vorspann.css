@@ -1,0 +1,62 @@
+/* Vorspann (Preloader, 03.12.2026) – komponenten/neu/Vorspann.tsx. Nur das Logo: Zeichen und Wortmarke wie im Kopf der Seite
+   (Funnel Display 500, Sperrung .03em). Frost mit Korn und Farbfeld (Salbei/Blau), Tinte; kein Orange.
+   Ablauf: Ecken 0–0,78 s (je 110 ms versetzt), Vierteldrehung 0,7–1,25 s, Wortmarke öffnet sich 0,95–1,35 s, Buchstaben
+   1,0–1,6 s, Stand bis 1,9 s, Vorhang 1,9–2,5 s. */
+:root { --vs-dauer: 1.9s; }
+
+.ff-vorspann { display: none; }
+html.js.mit-vorspann .ff-vorspann {
+  position: fixed; inset: 0; z-index: 1000;
+  display: grid; place-items: center;
+  background: var(--ff-frost);
+  color: var(--ff-tinte);
+  pointer-events: none;
+  animation: vs-vorhang .6s var(--ff-aus) var(--vs-dauer) both;
+}
+.vs-feld {
+  position: absolute; left: 50%; top: 58%; width: min(70vw, 720px); aspect-ratio: 1.6;
+  transform: translate(-50%, -50%);
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--petrol-50) 70%, transparent), transparent),
+              radial-gradient(closest-side at 70% 40%, color-mix(in oklab, var(--french-gray-100) 80%, transparent), transparent);
+  filter: blur(60px); opacity: .55; z-index: -1;
+}
+/* Logo: Zeichen + Wortmarke in einer Zeile, Größe aus der Schrift (wie .kf-marke: Zeichen ≈ 1,67 × Versalhöhe) */
+.vs-logo {
+  position: relative; z-index: 2;
+  display: flex; align-items: center;
+  font-family: var(--ff-display); font-weight: var(--p-gewicht-betont, 500);
+  font-size: clamp(40px, 7vw, 76px); letter-spacing: .03em; line-height: 1;
+}
+.vs-zeichen { width: 1.25em; height: 1.25em; flex: none; overflow: visible; }
+.vs-marke, .vs-ecke { transform-box: view-box; transform-origin: 16px 16px; }
+.vs-ecke {
+  fill: currentColor; opacity: 0;
+  transform: rotate(-90deg) scale(.55);
+  animation: vs-ecke .46s var(--ff-aus) calc(var(--i) * 110ms) forwards;
+}
+.vs-marke { animation: vs-drehen .55s var(--ff-aus) .7s both; }
+/* Wortmarke: öffnet sich vom Zeichen aus (Abstand + Breite), die Buchstaben richten sich nacheinander auf */
+.vs-wort {
+  display: inline-flex; overflow: hidden;
+  max-width: 0; margin-left: 0;
+  animation: vs-wort-auf .4s var(--ff-aus) .95s forwards;
+}
+.vs-b { display: inline-block; overflow: hidden; padding-bottom: .06em; }
+.vs-b > span { display: inline-block; transform: translateY(105%); animation: vs-buchstabe .42s var(--ff-aus) calc(1s + var(--i) * 45ms) forwards; }
+
+@keyframes vs-ecke { to { opacity: 1; transform: none; } }
+@keyframes vs-drehen { from { transform: rotate(0deg); } to { transform: rotate(90deg); } }
+@keyframes vs-wort-auf { to { max-width: 5em; margin-left: .32em; } }
+@keyframes vs-buchstabe { to { transform: none; } }
+/* Vorhang: die Fläche hebt sich nach oben weg und gibt die Seite frei */
+@keyframes vs-vorhang { from { clip-path: inset(0 0 0 0); } to { clip-path: inset(0 0 100% 0); visibility: hidden; } }
+
+/* Einstiegs-Animationen der Seite warten, bis der Vorhang sich hebt (sonst liefen sie unsichtbar darunter ab) */
+html.mit-vorspann .s-sk-titel, html.mit-vorspann .seitenkopf[data-ton="dunkel"] .hauptzeile { animation-delay: var(--vs-dauer); }
+html.mit-vorspann .s-sk-satz, html.mit-vorspann .seitenkopf[data-ton="dunkel"] .vorspann { animation-delay: calc(var(--vs-dauer) + .08s); }
+html.mit-vorspann .s-sk-buehne { animation-delay: calc(var(--vs-dauer) + .16s); }
+html.mit-vorspann .ff-ein { animation-delay: calc(var(--v, 0s) + var(--vs-dauer)); }
+
+@media (prefers-reduced-motion: reduce) {
+  html.js.mit-vorspann .ff-vorspann { display: none; }
+}
