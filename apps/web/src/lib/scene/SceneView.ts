@@ -5122,6 +5122,44 @@ export class SceneView {
   private sunUp = 0.7;
 
   /**
+   * Kräftigere, schärfere Schlagschatten für die Aufnahmen der Besonnungsstudie (die Szene zeichnet sie bewusst weich und
+   * hell): Schattenebene des Bodens mindestens 40 % deckend, kleiner PCF-Radius. Gibt die Rücksetzung zurück.
+   */
+  studyShadows(): () => void {
+    const radius = this.sun.shadow.radius;
+    const mats: [THREE.ShadowMaterial, number][] = [];
+    this.ground.traverse((o) => {
+      const m = (o as THREE.Mesh).material;
+      if (m && (m as THREE.ShadowMaterial).isShadowMaterial) mats.push([m as THREE.ShadowMaterial, (m as THREE.ShadowMaterial).opacity]);
+    });
+    this.sun.shadow.radius = 2;
+    for (const [m, o] of mats) m.opacity = Math.max(o, 0.4);
+    this.dirty = true;
+    return () => {
+      this.sun.shadow.radius = radius;
+      for (const [m, o] of mats) m.opacity = o;
+      this.dirty = true;
+    };
+  }
+
+  /** Sonnenstand sichern und zurücksetzen – für die Aufnahmen der Besonnungsstudie, die die Sonne nacheinander stellt */
+  saveSun(): () => void {
+    const pos = this.sun.position.clone();
+    const color = this.sun.color.clone();
+    const { intensity, castShadow } = this.sun;
+    const up = this.sunUp;
+    return () => {
+      this.sun.position.copy(pos);
+      this.sun.color.copy(color);
+      this.sun.intensity = intensity;
+      this.sun.castShadow = castShadow;
+      this.sunUp = up;
+      this.updateGroundExposure();
+      this.dirty = true;
+    };
+  }
+
+  /**
    * The base map is drawn as texture on a lit ground: scale so an unshadowed flat ground shows the style colours
    * (top view: ground #fdf9f5 / roads #fff).
    */
@@ -5135,7 +5173,7 @@ export class SceneView {
   }
 
   // ---------------- Export / Capture ----------------
-  capturePNG(width?: number, height?: number): string {
+  capturePNG(width?: number, height?: number, mime: 'image/png' | 'image/jpeg' = 'image/png', quality?: number): string {
     if (width && height) {
       const prev = new THREE.Vector2();
       this.renderer.getSize(prev);
@@ -5145,13 +5183,13 @@ export class SceneView {
         this.perspective.updateProjectionMatrix();
       }
       this.renderFrame(this.camera);
-      const url = this.renderer.domElement.toDataURL('image/png');
+      const url = this.renderer.domElement.toDataURL(mime, quality);
       this.renderer.setSize(prev.x, prev.y, false);
       this.resize();
       return url;
     }
     this.renderFrame(this.camera);
-    return this.renderer.domElement.toDataURL('image/png');
+    return this.renderer.domElement.toDataURL(mime, quality);
   }
 
   /** Farbcodiertes Segmentierungsbild für /render/image (Kategorie → Flachfarbe). */
