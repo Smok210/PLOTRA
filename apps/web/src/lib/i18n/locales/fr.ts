@@ -5228,5 +5228,6 @@ const dict: Record<string, string> = {
   "To": "À",
   "Recreate from the current view": "Recréer depuis la vue actuelle",
   "Sun study": "Étude d’ensoleillement",
+  "Sunlight hours and sky component": "Heures d’ensoleillement et part de ciel",
 };
 export default dict;

@@ -51,16 +51,17 @@ export function studyTimes(s: StudySettings): number[] {
 }
 
 /**
- * Zellgröße der Schattenmatrix auf dem Blatt (px bei 1400 px Seitenbreite): Inhaltsbreite 1304, Kopfspalte 112, Lücke 6,
- * Matrix höchstens 400 px hoch (4 Zeilen + Kopf). Seitenverhältnis zwischen 5:3 und 2,2:1 – viele Spalten werden schmaler,
- * wenige breiter (das Raster steht dann mittig). Die Aufnahmen nutzen dasselbe Verhältnis, damit nichts beschnitten wird.
+ * Zellgröße der Schattenmatrix auf dem Blatt (px bei 1400 px Seitenbreite): Inhaltsbreite 1304, Kopfspalte 112, Lücke 6.
+ * 03.12.2026: die Matrix hat ein eigenes Blatt (bis 700 px hoch, 4 Zeilen + Kopf); Seitenverhältnis zwischen 4:3 und 2,2:1 –
+ * viele Spalten werden schmaler, wenige breiter (das Raster steht dann mittig). Die Aufnahmen nutzen dasselbe Verhältnis.
  */
-export const MATRIX = { width: 1304, label: 112, gap: 6, height: 400, head: 22 } as const;
+export const MATRIX = { width: 1304, label: 112, gap: 6, height: 700, head: 22 } as const;
+export const CELL_ASPECT = { min: 4 / 3, max: 2.2 } as const;
 export function matrixCell(cols: number): { w: number; h: number; aspect: number } {
   const n = Math.max(1, cols);
   const byWidth = (MATRIX.width - MATRIX.label - MATRIX.gap * n) / n;
   const maxH = (MATRIX.height - MATRIX.head) / 4 - MATRIX.gap;
-  const aspect = Math.min(2.2, Math.max(5 / 3, byWidth / maxH));
+  const aspect = Math.min(CELL_ASPECT.max, Math.max(CELL_ASPECT.min, byWidth / maxH));
   const h = Math.min(maxH, byWidth / aspect);
   return { w: Math.floor(h * aspect), h: Math.floor(h), aspect };
 }

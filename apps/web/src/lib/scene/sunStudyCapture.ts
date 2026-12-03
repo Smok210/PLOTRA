@@ -1,6 +1,7 @@
 // Besonnungsstudie (Nutzer 03.12.2026): stellt die Sonne der Szene nacheinander auf jeden Zeitpunkt der vier Stichtage
 // und nimmt die aktuelle 3D-Ansicht auf; danach Sonnenstunden (21.3., ganzer Tag) und Himmelsanteil (VSC) als Overlay aus
-// demselben Standpunkt und in derselben Zoomstufe (capturePNG cover). Sonne und Analyse-Overlay der Szene werden danach wiederhergestellt.
+// demselben Standpunkt und in derselben Zoomstufe. Aufgenommen wird der frei sichtbare Ausschnitt der Szene (captureArea, ohne
+// den Streifen unter den Panels, 03.12.2026). Sonne und Analyse-Overlay der Szene werden danach wiederhergestellt.
 import type * as THREE from 'three';
 import type { SceneView } from './SceneView';
 import { buildAnalysisOverlay, runAnalysis, type AnalysisResult, type Prism } from './sunAnalysis';
@@ -8,8 +9,8 @@ import { localTimeToUTC, sunDirectionENU, sunPosition } from '../solar';
 import { matrixCell, rateStudy, studyDays, studyFigures, studyTimes, SUN_HOURS_DAY, utcOffset, type StudyDay, type StudyFigures, type StudyRating, type StudySettings } from '../workspace/sunStudy';
 import type { Point2 } from '../types';
 
-/** Analysebilder (Sonnenstunden, VSC) im Verhältnis 2:1 wie ihr Feld auf dem Blatt; Zellen nach matrixCell, 432 px hoch */
-const MAP = { w: 1200, h: 600 };
+/** Analysebilder (Sonnenstunden, VSC) etwa 10:9 wie ihr Feld auf dem Folgeblatt (640 × 572); Zellen nach matrixCell, 432 px hoch */
+const MAP = { w: 1000, h: 900 };
 const CELL_H = 432;
 
 export interface StudyShot {
@@ -38,6 +39,8 @@ export interface StudyInput {
   lat: number;
   lon: number;
   settings: StudySettings;
+  /** frei sichtbarer Teil des Canvas (CSS-px); null = ganzes Canvas */
+  area?: { x: number; y: number; w: number; h: number } | null;
   onProgress?: (done: number) => void;
   cancelled?: () => boolean;
 }
@@ -82,7 +85,7 @@ export async function createSunStudy(view: SceneView, input: StudyInput): Promis
         let src: string | null = null;
         if (pos.altitude > 0) {
           view.setSun(sunDirectionENU(pos), true);
-          src = view.capturePNG(cell.w, cell.h, 'image/jpeg', 0.86, true);
+          src = view.captureArea(cell.w, cell.h, input.area ?? null, 'image/jpeg', 0.86);
         }
         row.push({ minutes: m, altitude: pos.altitude, src });
         step();
@@ -101,7 +104,7 @@ export async function createSunStudy(view: SceneView, input: StudyInput): Promis
       view.analysis.clear();
       view.analysis.add(buildAnalysisOverlay(res));
       view.setSun(sunDirectionENU(noon), false);
-      const img = view.capturePNG(MAP.w, MAP.h, 'image/jpeg', 0.9, true);
+      const img = view.captureArea(MAP.w, MAP.h, input.area ?? null, 'image/jpeg', 0.9);
       view.analysis.clear();
       step();
       await tick();

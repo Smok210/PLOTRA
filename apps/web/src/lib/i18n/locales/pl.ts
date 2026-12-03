@@ -5228,5 +5228,6 @@ const dict: Record<string, string> = {
   "To": "Do",
   "Recreate from the current view": "Utwórz ponownie z bieżącego widoku",
   "Sun study": "Studium nasłonecznienia",
+  "Sunlight hours and sky component": "Godziny nasłonecznienia i udział nieba",
 };
 export default dict;

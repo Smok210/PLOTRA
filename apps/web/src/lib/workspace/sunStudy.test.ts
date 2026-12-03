@@ -20,14 +20,16 @@ describe('sun study', () => {
     expect(studyTimes({ every: 3, from: 1200, to: 480 })).toEqual([480, 660, 840, 1020, 1200]);
   });
 
-  it('matrix cells: fill the width between 5:3 and 2.2:1, never taller than a quarter of the matrix', () => {
+  it('matrix cells: fill the width between 4:3 and 2.2:1, never taller than a quarter of the matrix sheet', () => {
     for (const n of [4, 5, 7, 13]) {
       const c = matrixCell(n);
-      expect(c.aspect).toBeGreaterThanOrEqual(5 / 3 - 1e-9);
+      expect(c.aspect).toBeGreaterThanOrEqual(4 / 3 - 1e-9);
       expect(c.aspect).toBeLessThanOrEqual(2.2 + 1e-9);
       expect(112 + n * (c.w + 6)).toBeLessThanOrEqual(1304);
-      expect(4 * (c.h + 6) + 22).toBeLessThanOrEqual(400);
+      expect(4 * (c.h + 6) + 22).toBeLessThanOrEqual(700);
     }
+    // eigenes Blatt (03.12.2026): bei 3 h Rhythmus deutlich größere Zellen als früher (232 × 88)
+    expect(matrixCell(5).h).toBeGreaterThan(150);
     // sieben Spalten (alle 2 h, 8–20 Uhr) füllen die Breite fast ganz
     expect(112 + 7 * (matrixCell(7).w + 6)).toBeGreaterThan(1250);
   });

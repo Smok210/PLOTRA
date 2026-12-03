@@ -5214,6 +5214,35 @@ export class SceneView {
     return this.renderer.domElement.toDataURL(mime, quality);
   }
 
+  /**
+   * Bild des sichtbaren Ausschnitts (Besonnungsstudie, Nutzer 03.12.2026: „Zoomstufe / Ausschnitt des 3D übernehmen“): `area`
+   * ist der frei sichtbare Teil des Canvas in CSS-px (ohne den Streifen unter den Panels). Das Zielformat wird mittig in diesen
+   * Teil gelegt und im Bildschirmmaßstab aufgenommen – das Bild zeigt, was man sieht, beschnitten nur auf das Format.
+   */
+  captureArea(width: number, height: number, area: { x: number; y: number; w: number; h: number } | null, mime: 'image/png' | 'image/jpeg' = 'image/jpeg', quality?: number): string {
+    const css = new THREE.Vector2();
+    this.renderer.getSize(css);
+    const cw0 = this.container.clientWidth || css.x || 1;
+    const ch0 = this.container.clientHeight || css.y || 1;
+    const a = area && area.w > 8 && area.h > 8 ? area : { x: 0, y: 0, w: cw0, h: ch0 };
+    const target = width / height;
+    const w = Math.min(a.w, a.h * target);
+    const h = w / target;
+    const crop = { x: a.x + (a.w - w) / 2, y: a.y + (a.h - h) / 2, w, h };
+    const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    this.renderer.setSize(width, height, false);
+    if (cam === this.perspective) this.perspective.aspect = cw0 / ch0;
+    cam.setViewOffset(cw0, ch0, crop.x, crop.y, crop.w, crop.h);
+    try {
+      this.renderFrame(cam);
+      return this.renderer.domElement.toDataURL(mime, quality);
+    } finally {
+      cam.clearViewOffset();
+      this.renderer.setSize(css.x, css.y, false);
+      this.resize();
+    }
+  }
+
   /** Farbcodiertes Segmentierungsbild für /render/image (Kategorie → Flachfarbe). */
   captureColorCoded(width = 1024, height = 768): string {
     const palette: Record<string, number> = {

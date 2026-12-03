@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Berichtsblatt „Besonnungsstudie“ (Nutzer 03.12.2026): oben die Schattenstände der vier Stichtage im gewählten Rhythmus
-  // aus der aktuellen 3D-Ansicht, unten Sonnenstunden und Himmelsanteil (VSC) aus demselben Standpunkt und die
-  // Gesamtbewertung. Seite 1400 × 990 px = A3 bzw. A4 quer; die Einstellungen stehen in einer Zeile, die nicht gedruckt wird.
+  // Berichtsblätter „Besonnungsstudie“ (Nutzer 03.12.2026): Blatt 1 (`part` shadows) die Schattenstände der vier Stichtage im
+  // gewählten Rhythmus aus der aktuellen 3D-Ansicht – groß, damit die Verschattung lesbar ist; Folgeblatt (`part` maps)
+  // Sonnenstunden und Himmelsanteil (VSC) aus demselben Standpunkt und die Gesamtbewertung. Seite 1400 × 990 px = A3 bzw.
+  // A4 quer; die Einstellungen stehen auf Blatt 1 in einer Zeile, die nicht gedruckt wird.
   import Icon from '../components/ui/Icon.svelte';
   import Button from '../components/ui/Button.svelte';
   import SegmentedControl from '../components/ui/SegmentedControl.svelte';
@@ -14,6 +15,7 @@
   import { t } from '../lib/i18n/index.svelte';
 
   let {
+    part,
     study,
     progress,
     failed,
@@ -21,6 +23,7 @@
     onsettings,
     onrerun
   }: {
+    part: 'shadows' | 'maps';
     study: SunStudy | null;
     /** 0–1 während der Erstellung, sonst null */
     progress: number | null;
@@ -55,8 +58,8 @@
   };
 </script>
 
-<div class="ss" data-testid="report-sun-study">
-  {#if study}
+<div class="ss" data-testid={part === 'shadows' ? 'report-sun-study' : 'report-sun-study-maps'}>
+  {#if study && part === 'shadows'}
     <section class="ss-matrix" style:--cell-w="{cellW}px" style:--cell-h="{cellH}px" style:--cols={cols} style:--label-w="{LABEL_W}px" style:--gap="{GAP}px">
       <div class="ss-grid">
         <span class="ss-corner">{t('Shadows')}</span>
@@ -73,8 +76,8 @@
         {/each}
       </div>
     </section>
-
-    <section class="ss-bottom">
+  {:else if study}
+    <section class="ss-maps">
       <figure class="ss-map">
         <figcaption><strong>{t('Sunlight hours')}</strong><span>{dayDate(SUN_HOURS_DAY, study.year)} · {t('sunrise to sunset')}</span></figcaption>
         <img src={study.sunImg} alt={t('Sunlight hours')} />
@@ -99,13 +102,16 @@
           <span class="muted">{t('Ground: sky view factor')}</span>
         </p>
       </figure>
-      <section class="ss-rating">
+    </section>
+    <section class="ss-rating">
+      <div class="ss-overall">
         <span class="s-label">{t('Overall rating')}</span>
         {#if study.rating.overall}
           <p class="ss-verdict g-{study.rating.overall}"><i></i>{t(GRADE_LABEL[study.rating.overall])}</p>
         {:else}
           <p class="ss-verdict">–</p>
         {/if}
+      </div>
         <ul>
           {#each study.rating.criteria as c (c.key)}
             <li>
@@ -116,7 +122,6 @@
           {#if !study.rating.criteria.length}<li><small>{t('No buildings to rate yet.')}</small></li>{/if}
         </ul>
         <p class="ss-disclaimer">{t('Guide values from a simulation of the massing; not a formal daylight assessment.')}</p>
-      </section>
     </section>
   {:else}
     <div class="ss-wait">
@@ -133,7 +138,7 @@
     <p>
       {#if study}{t('Viewpoint: current 3D view. Times as standard time (UTC{off}), without daylight saving time.', { off: study.utc >= 0 ? `+${study.utc}` : `${study.utc}` })}{/if}
     </p>
-    <div class="ss-tools no-print">
+    {#if part === 'shadows'}<div class="ss-tools no-print">
       <SegmentedControl
         label={t('Interval')}
         value={String(settings.every)}
@@ -144,7 +149,7 @@
       <span aria-hidden="true">–</span>
       <Select ariaLabel={t('To')} value={settings.to} options={HOURS.slice(1)} onchange={(v) => onsettings({ ...settings, to: v })} />
       <Button variant="secondary" size="small" icon="refresh" loading={progress !== null} onclick={onrerun}>{t('Recreate from the current view')}</Button>
-    </div>
+    </div>{/if}
   </footer>
 </div>
 
@@ -158,8 +163,11 @@
     padding: 16px 0 0;
   }
   .ss-matrix {
+    flex: 1;
+    min-height: 0;
     display: flex;
     justify-content: center;
+    align-items: center;
   }
   .ss-grid {
     display: grid;
@@ -211,11 +219,12 @@
     color: var(--ui-text-2);
     font-size: var(--p-schrift-11);
   }
-  .ss-bottom {
+  /* Folgeblatt: beide Karten nebeneinander über die ganze Breite, die Bewertung als Band darunter */
+  .ss-maps {
     flex: 1;
     min-height: 0;
     display: grid;
-    grid-template-columns: 1fr 1fr 340px;
+    grid-template-columns: 1fr 1fr;
     gap: 24px;
   }
   figure {
@@ -272,12 +281,28 @@
     color: var(--ui-text-2);
   }
   .ss-rating {
+    display: grid;
+    grid-template-columns: 280px 1fr;
+    gap: 8px 24px;
+    border-top: 1px solid var(--ui-line);
+    padding-top: 16px;
+  }
+  .ss-overall {
     display: flex;
     flex-direction: column;
     gap: 8px;
-    border-left: 1px solid var(--ui-line);
-    padding-left: 24px;
-    min-height: 0;
+  }
+  .ss-rating ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+  }
+  .ss-rating li {
+    border-bottom: 0;
+    padding-bottom: 0;
+  }
+  .ss-disclaimer {
+    grid-column: 2;
   }
   .s-label {
     font-size: var(--p-schrift-12);
@@ -355,7 +380,7 @@
     padding-left: 18px;
   }
   .ss-disclaimer {
-    margin: auto 0 0;
+    margin: 0;
     font-size: var(--p-schrift-11);
     color: var(--ui-text-2);
     line-height: var(--p-zeile-klein);

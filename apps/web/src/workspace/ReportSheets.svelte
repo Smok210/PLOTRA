@@ -332,7 +332,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'sun-maps' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -560,6 +560,8 @@
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
     // Besonnungsstudie (Nutzer 03.12.2026): Schattenstände der vier Stichtage aus der 3D-Ansicht, Sonnenstunden, VSC, Bewertung
     { key: 'sun', icon: 'sun', title: t('Sun study'), available: Q.numberOfBuildings > 0 },
+    // zwei Blätter (Nutzer 03.12.2026): Schattenstände groß auf Blatt 1, Sonnenstunden, VSC und Bewertung auf dem Folgeblatt
+    { key: 'sun-maps', icon: 'sun', title: t('Sunlight hours and sky component'), available: Q.numberOfBuildings > 0, parent: 'sun' },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
@@ -771,6 +773,22 @@
   let studyFailed = $state(false);
   let studyRun = 0;
   const sunChosen = $derived(open && pages.some((p) => p.key === 'sun'));
+  /**
+   * Frei sichtbarer Teil der 3D-Szene (Nutzer 03.12.2026: „Zoomstufe / Ausschnitt des 3D“): das Canvas reicht unter Schritt-Panel
+   * und Inspektor; deren Breite steht als --ws-left / --ws-right an der Szene (Workspace › freeArea).
+   */
+  function visibleArea(canvas: HTMLCanvasElement): { x: number; y: number; w: number; h: number } | null {
+    const main = canvas.closest<HTMLElement>('main.viewport');
+    const r = canvas.getBoundingClientRect();
+    if (!main || !r.width || !r.height) return null;
+    const cs = getComputedStyle(main);
+    const px = (k: string) => Math.max(0, parseFloat(cs.getPropertyValue(k)) || 0);
+    const m = main.getBoundingClientRect();
+    const left = Math.max(0, m.left + px('--ws-left') - r.left);
+    const right = Math.max(0, r.right - (m.right - px('--ws-right')));
+    const w = r.width - left - right;
+    return w > 120 ? { x: left, y: 0, w, h: r.height } : null;
+  }
   async function makeStudy() {
     const view = ws.view as (typeof ws.view & { setSectionCut?: (h: number | null) => void }) | null;
     if (!view) return;
@@ -791,6 +809,7 @@
       const res = await createSunStudy(view, {
         prisms,
         sites,
+        area: visibleArea(view.renderer.domElement),
         lat,
         lon,
         settings: $studySettings,
@@ -1104,7 +1123,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if pg.key === 'sun-maps'}{@render pageHead(pg.key, `${t('Sun study')} · ${t('Sunlight hours and sky component')}`)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1710,8 +1729,8 @@
                 <div class="p-body"><BplanReportExtra kind="concerns" list={bpConcerns} /></div>
               {:else if facadeOf(pg.key)}
                 <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
-              {:else if pg.key === 'sun'}
-                <SunStudyBody {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
+              {:else if pg.key === 'sun' || pg.key === 'sun-maps'}
+                <SunStudyBody part={pg.key === 'sun' ? 'shadows' : 'maps'} {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
               {:else if pg.key === 'highrise'}
                 <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
               {:else if pg.key === 'env' && envBuilding}
