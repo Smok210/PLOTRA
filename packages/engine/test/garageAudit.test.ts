@@ -75,6 +75,7 @@ describe('Prüfstand Tiefgarage (Nutzer 30.11.2026)', () => {
         const ramp = pr.garage!.ramp ? pr.garage!.ramp.map(tw) : null;
         const r1 = auditGarage(outline, cores, ramp, props, gl.first, gl.obstacles);
         lines.push(fmt(`${w}x${h} UG1`, r1));
+        dump(`gen ${w}x${h} UG1`, garageSvg(outline, cores, ramp, gl.first, gl.obstacles, r1.bad));
         // 1. UG mit Kellerzone: jeder Platz erreichbar, Rampe frei
         expect(r1.unreachable, lines.at(-1)).toBe(0);
         expect(r1.rampOnDrive + r1.rampOnSpotAisle).toBe(0);
