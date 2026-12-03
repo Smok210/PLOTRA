@@ -5249,5 +5249,10 @@ const dict: Record<string, string> = {
   "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Omgeving bepaalt het karakter van de bestaande bebouwing en de straat; sfeer bepaalt licht, kleuren en atmosfeer.",
   "Add another reference image": "Nog een referentiebeeld toevoegen",
   "Upload reference images": "Referentiebeelden uploaden",
+  "Convert to context building": "Omzetten naar omgevingsgebouw",
+  "Becomes part of the surroundings: no longer counted in the planning and key figures, still casts shadows and counts for setbacks. Undo with Ctrl/⌘ + Z.": "Wordt deel van de omgeving: telt niet meer mee in het ontwerp en de kengetallen, maar werpt nog steeds schaduw en telt mee voor de afstanden. Ongedaan maken met Ctrl/⌘ + Z.",
+  "Taken over from a building of the planning.": "Overgenomen van een gebouw uit het ontwerp.",
+  "From the planning": "Uit het ontwerp",
+  "Context buildings are not included in statistics. Taken over from a building of the planning – undo the conversion with Ctrl/⌘ + Z.": "Omgevingsgebouwen tellen niet mee in de kengetallen. Overgenomen van een gebouw uit het ontwerp – maak de omzetting ongedaan met Ctrl/⌘ + Z.",
 };
 export default dict;

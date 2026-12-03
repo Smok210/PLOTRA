@@ -4007,5 +4007,10 @@
  "Up to {n} reference images – the others were not added.",
  "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.",
  "Add another reference image",
- "Upload reference images"
+ "Upload reference images",
+ "Convert to context building",
+ "Becomes part of the surroundings: no longer counted in the planning and key figures, still casts shadows and counts for setbacks. Undo with Ctrl/⌘ + Z.",
+ "Taken over from a building of the planning.",
+ "From the planning",
+ "Context buildings are not included in statistics. Taken over from a building of the planning – undo the conversion with Ctrl/⌘ + Z."
 ]

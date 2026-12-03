@@ -7,6 +7,7 @@ import { setbackLawOf } from './setbackLaw';
 import { highRiseLawOf } from './highRiseLaw';
 import { previewCompute, warmupLocalEngine } from '../engine/localEngine';
 import { ContextBuildingsStore, type Command } from './contextBuildings.svelte';
+import { buildingToContext } from './buildingToContext';
 import { ParcelPicker, combineStreetHalves, orientedZoneFrame, streetHalfWidths, streetHalfWidthsFromRoads, streetNamesFromRoads } from './parcels.svelte';
 import { mergeStreetEdges } from './streetEdges';
 import { basicFloors, createFromDraw, objectLabel, registerBuildingNumbering } from './factory';
@@ -946,6 +947,32 @@ export class WorkspaceStore {
   }
 
   /** Record a command (already executed) in the shared undo history. */
+  /**
+   * Gezeichnetes Gebäude in ein Umgebungsgebäude umwandeln (Nutzer 03.12.2026): Baukörper als Teile eines selbst angelegten
+   * Umgebungsgebäudes (buildingToContext), das Gebäude verlässt die Planung. Ein Rückgängig-Schritt für beides.
+   */
+  convertToContext(id: string): boolean {
+    if (this.readOnly) return false;
+    const b = this.objects.find((o) => o.id === id && o.type === 'building') as BuildingObject | undefined;
+    if (!b) return false;
+    const entity = buildingToContext(b, this.referencePoint, this.contextBuildings.nextUserId());
+    if (!entity) return false;
+    const before = this.objects;
+    const after = before.filter((o) => o.id !== id);
+    const apply = (objs: PlotraObject[], add: boolean) => {
+      this.objects = objs;
+      if (add) this.contextBuildings.insertQuiet(entity);
+      else this.contextBuildings.removeQuiet(entity.mapboxBuildingId);
+      this.scheduleSave();
+    };
+    apply(after, true);
+    if (this.selectedId === id) this.selectedId = null;
+    this.showContext = true;
+    this.contextBuildings.select(entity.mapboxBuildingId);
+    this.recordCommand({ title: t('Convert to context building'), redo: () => apply(after, true), undo: () => apply(before, false) });
+    return true;
+  }
+
   recordCommand(cmd: Command) {
     if (this.readOnly) return;
     this.undoStack.push(cmd);

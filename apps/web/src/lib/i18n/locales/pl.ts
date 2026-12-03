@@ -5249,5 +5249,10 @@ const dict: Record<string, string> = {
   "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Otoczenie wyznacza charakter istniejącej zabudowy i ulicy, nastrój – światło, kolory i atmosferę.",
   "Add another reference image": "Dodaj kolejny obraz referencyjny",
   "Upload reference images": "Prześlij obrazy referencyjne",
+  "Convert to context building": "Przekształć w budynek otoczenia",
+  "Becomes part of the surroundings: no longer counted in the planning and key figures, still casts shadows and counts for setbacks. Undo with Ctrl/⌘ + Z.": "Staje się częścią otoczenia: nie liczy się już do projektu ani wskaźników, ale nadal rzuca cień i liczy się do odległości. Cofnij za pomocą Ctrl/⌘ + Z.",
+  "Taken over from a building of the planning.": "Przejęty z budynku projektu.",
+  "From the planning": "Z projektu",
+  "Context buildings are not included in statistics. Taken over from a building of the planning – undo the conversion with Ctrl/⌘ + Z.": "Budynki otoczenia nie są uwzględniane we wskaźnikach. Przejęty z budynku projektu – cofnij przekształcenie za pomocą Ctrl/⌘ + Z.",
 };
 export default dict;

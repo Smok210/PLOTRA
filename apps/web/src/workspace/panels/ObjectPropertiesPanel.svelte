@@ -37,6 +37,8 @@
   const cb = $derived(ws.contextBuildings);
   const ct = $derived(ws.contextTrees);
   const cbInfo = $derived(cb.selectedId !== null ? cb.info(cb.selectedId) : undefined);
+  /** Umgebungsgebäude aus einem Gebäude der Planung (Gebäude → Umgebung, 03.12.2026) */
+  const cbFromPlan = $derived(cbInfo ? ws.contextBuildings.getById(cbInfo.mapboxBuildingId)?.source === 'user' : false);
   /** Herkunft des Umgebungsgebäudes: Overture-Lückenfüller (Dok. 85 §5) mit Quelle und Lizenzhinweis */
   const cbOverture = $derived.by(() => {
     if (!cbInfo) return null;
@@ -214,6 +216,13 @@
 
   {#if o.type === 'building'}
     <BuildingPanel building={o} />
+    <!-- gezeichnetes Gebäude als Bestand übernehmen (Nutzer 03.12.2026) -->
+    {#if !ws.readOnly}
+      <div class="to-context">
+        <Button variant="secondary" size="small" icon="context" stretch disabled={!!o.properties.isLocked} onclick={() => ws.convertToContext(o!.id)} data-testid="convert-to-context">{t('Convert to context building')}</Button>
+        <p class="muted small">{t('Becomes part of the surroundings: no longer counted in the planning and key figures, still casts shadows and counts for setbacks. Undo with Ctrl/⌘ + Z.')}</p>
+      </div>
+    {/if}
   {:else if o.type === 'zone' && o.properties.type === 'generative-zone'}
     <!-- the generator lives in the step "Design" (left panel); here only the facts and the way there -->
     <div class="generic">
@@ -389,8 +398,8 @@
   <!-- Context building (title "Context building", tag "Map-based", hide + delete, Height [m]) -->
   <div class="obj-head">
     <Icon name="cube" size={16} />
-    <h3 class="title" title={t('An existing building imported from OpenStreetMap.')}>{t('Context building')}</h3>
-    <span class="tag">{t('Map-based')}</span>
+    <h3 class="title" title={cbFromPlan ? t('Taken over from a building of the planning.') : t('An existing building imported from OpenStreetMap.')}>{t('Context building')}</h3>
+    <span class="tag">{cbFromPlan ? t('From the planning') : t('Map-based')}</span>
     <IconButton size="small" icon="eye" label={t('Hide context building')} disabled={ws.readOnly} onclick={() => cb.setHidden(cbInfo.mapboxBuildingId, true)} />
   </div>
   <div class="generic">
@@ -406,7 +415,7 @@
       oninput={(v) => cb.previewHeight(cbInfo.mapboxBuildingId, v)}
       onchange={(v) => cb.setHeight(cbInfo.mapboxBuildingId, v)}
     />
-    <p class="hint-box">{t('Context buildings are not included in statistics. Map-based buildings can not be edited or detailed.')}</p>
+    <p class="hint-box">{cbFromPlan ? t('Context buildings are not included in statistics. Taken over from a building of the planning – undo the conversion with Ctrl/⌘ + Z.') : t('Context buildings are not included in statistics. Map-based buildings can not be edited or detailed.')}</p>
     <div class="info-box">
       <span>{t('Footprint area: {value} m²', { value: formatNumber(cbArea, 0) })}</span>
       {#if cbInfo.storeys}<span>{t('Storeys (cadastre): {n}', { n: cbInfo.storeys })}</span>{/if}
@@ -585,5 +594,13 @@
     text-align: right;
     background: transparent;
     color: inherit;
+  }
+  .to-context {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0 4px;
+    border-top: 1px solid var(--linie);
+    margin-top: 8px;
   }
 </style>

@@ -15,7 +15,8 @@ export interface Lod2PartData {
 
 export interface RawContextBuilding {
   mapboxBuildingId: number;
-  parts: { footprints: number[][][][]; height: number; lod2?: Lod2PartData }[];
+  /** minHeight: Unterkante des Teils (m über Gelände), z. B. Auskragung eines in die Umgebung übernommenen Gebäudes */
+  parts: { footprints: number[][][][]; height: number; minHeight?: number; lod2?: Lod2PartData }[];
   /** 'lod2' = official LoD2 model of the state (roof shapes), 'osm', 'overture'; absent = Mapbox */
   source?: string;
   /** state whose LoD2 model the building comes from (absent on older Saxony imports) */
@@ -239,6 +240,22 @@ export class ContextBuildingsStore {
       this.triggerSave();
     };
     this.exec({ title: t('Extrude context building'), redo: () => set(next), undo: () => set(b) });
+  }
+
+  /** ohne eigenen Rückgängig-Schritt einfügen bzw. entfernen (für zusammengesetzte Befehle, z. B. Gebäude → Umgebung) */
+  insertQuiet(b: RawContextBuilding) {
+    if (this.readOnly || this.entities.some((x) => x.mapboxBuildingId === b.mapboxBuildingId)) return;
+    this.addEntity(b, this.entities.length);
+  }
+  removeQuiet(id: number) {
+    if (this.readOnly) return;
+    if (this.selectedId === id) this.selectedId = null;
+    this.removeEntity(id);
+  }
+  /** freie, negative Id für ein selbst angelegtes Umgebungsgebäude (Kartendaten haben positive Ids) */
+  nextUserId(): number {
+    const min = Math.min(0, ...this.entities.map((b) => b.mapboxBuildingId));
+    return min - 1;
   }
 
   /** `remove` (command): the building is removed from the list (persisted without it). */
