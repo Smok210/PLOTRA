@@ -265,7 +265,7 @@ export type BasementRoomKind = 'cellar' | 'cellarRoom' | 'corridor' | 'utility' 
 export type HighRiseRoomKind = 'airlock' | 'sprinkler' | 'fireWater' | 'emergencyPower' | 'pressurisation';
 /** Sicherheitsschleuse je Hochhauskern (ANNAHME: 2,0 × 2,5 m, zwei Türen in Gegenrichtung) */
 export const AIRLOCK_M2 = 5;
-export const AIRLOCK_W = 2;
+export const AIRLOCK_W = 1.5;
 /** Flächen der Technikräume (ANNAHME) */
 export const HIGH_RISE_ROOM_M2: Readonly<Record<Exclude<HighRiseRoomKind, 'airlock'>, number>> = { sprinkler: 30, fireWater: 10, emergencyPower: 15, pressurisation: 10 };
 export const HIGH_RISE_ROOM_LABEL: Readonly<Record<HighRiseRoomKind, string>> = {
@@ -715,7 +715,7 @@ export function buildingBasement(b: Building, objects: readonly { type: string }
     return (q: V) => loc(w(q));
   };
   const otherCores = garages
-    .flatMap((g) => garageCoresOf(g.o, objects).map((k) => k.map(loc)))
+    .flatMap((g) => garageCoresOf(g.o, objects, meshesOf).map((k) => k.map(loc)))
     .filter((k) => !base.cores.some((c) => pointInRing(centroidOf(k), c) || pointInRing(centroidOf(c), k) || Math.hypot(centroidOf(c)[0] - centroidOf(k)[0], centroidOf(c)[1] - centroidOf(k)[1]) < 0.5));
   const rampBlock = garages.flatMap((g) => {
     const p = g.o.properties;
@@ -836,7 +836,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const pr = p.properties;
   const tw = worldOf(p);
   const outline = (p.footprint.type === 'polygon' ? p.footprint.polygon : []).map(tw);
-  const cores = garageCoresOf(p, objects);
+  const cores = garageCoresOf(p, objects, meshesOf);
   const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   // Gebäude über dieser Garage: Einheiten und Kerne (Welt)
@@ -1316,6 +1316,68 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   };
   // erreichbare Fahrfläche (vom Rampenfuß) oder ein freigehaltener Gang
   const reachable = (p: P) => (aisleReach ? aisleReach(p) : true) || scraps.some((x) => pointInRing(p, x.map((v) => [v.x, v.y] as P)));
+  // Kellerabteile hinter dem Treppenraum (Nutzer 03.12.2026, Praxis echter Tiefgaragen: je Haus ein Block an einem Kellerflur, der vom
+  // Podest ausgeht, keine Tür zur Garage): an einer freien Podestkante – nicht der der Schleuse – ein Block mit 1,2 m Mittelgang
+  // senkrecht zur Kante, Abteile 2 × 2 m beidseits (sonst einseitig). Auf Restfläche oder weichenden Stellplätzen, nie auf Fahrgassen
+  {
+    const fullA = fullAisleOf(props);
+    const frontOf = (sp: V[]): V[] => { const n = aisleDir(sp), a = fullA(sp); return [sp[0]!, sp[1]!, { x: sp[1]!.x + n.x * a, y: sp[1]!.y + n.y * a }, { x: sp[0]!.x + n.x * a, y: sp[0]!.y + n.y * a }]; };
+    const ov = (a: V[], qs: readonly V[][]) => qs.reduce((s0, q) => s0 + clip('intersection', a, q).reduce((s1, x) => s1 + areaOf(x), 0), 0);
+    const axes = [ux, vy, { x: -ux.x, y: -ux.y }, { x: -vy.x, y: -vy.y }];
+    for (const h of houses) {
+      let want = quota.get(h.id) ?? 0;
+      if (want <= 0 || !h.landing.length) continue;
+      const airl = rooms.filter((r) => r.kind === 'airlock').map((r) => r.ring.map(toV));
+      const segs = h.landing.filter(([a, b]) => Math.hypot(b.x - a.x, b.y - a.y) >= DOOR_W + 0.2 && !airl.some((q) => q.some((v, k) => segDistV(mid([a, b]), v, q[(k + 1) % q.length]!) < 0.6)));
+      for (const [a, b] of segs) {
+        if (want <= 0) break;
+        const m = mid([a, b]);
+        const L = Math.hypot(b.x - a.x, b.y - a.y);
+        const t = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
+        // nach außen: weg vom nächsten Kern
+        const kc = cores.map(mid).sort((x, y) => Math.hypot(x.x - m.x, x.y - m.y) - Math.hypot(y.x - m.x, y.y - m.y))[0];
+        let n = { x: -t.y, y: t.x };
+        if (kc && n.x * (m.x - kc.x) + n.y * (m.y - kc.y) < 0) n = { x: -n.x, y: -n.y };
+        const ax = axes.map((u) => ({ u, d: u.x * n.x + u.y * n.y })).sort((x, y) => y.d - x.d)[0]!;
+        if (ax.d < 0.95) continue;
+        n = ax.u;
+        const tt = { x: -n.y, y: n.x };
+        const at = (s0: number, w0: number): V => ({ x: m.x + n.x * s0 + tt.x * w0, y: m.y + n.y * s0 + tt.y * w0 });
+        const solid = [...cores, ...rooms.map((r) => r.ring.map(toV)), ...rampNoGo, ...(ramp && ramp.length === 4 ? [ramp] : []), ...scraps, ...(rest.drives ?? []), ...rest.spots.filter((_, i) => !removed.has(i)).map(frontOf)];
+        let best: { q: V[]; cells: V[][]; cost: number; hit: number[] } | null = null;
+        // Lagen: zwei Reihen mittig zur Kante; eine Reihe links bzw. rechts des Gangs
+        for (const [w0, rows] of [[-(CELLAR_W + AISLE_W / 2), [-(CELLAR_W + AISLE_W / 2), AISLE_W / 2]], [-AISLE_W / 2, [AISLE_W / 2]], [-(CELLAR_W + AISLE_W / 2), [-(CELLAR_W + AISLE_W / 2)]]] as const) {
+          const W = rows.length * CELLAR_W + AISLE_W;
+          for (let k = Math.ceil(want / rows.length); k >= 1; k--) {
+            const len = k * CELLAR_W;
+            // die Podestkante liegt im Kernumriss (Wand): der Block beginnt hinter der Wand, höchstens 0,6 m weiter
+            let s0 = 0;
+            while (s0 < 0.6 && ov([at(s0, w0), at(s0 + len, w0), at(s0 + len, w0 + W), at(s0, w0 + W)], cores) > 0.05) s0 += 0.05;
+            const q = [at(s0, w0), at(s0 + len, w0), at(s0 + len, w0 + W), at(s0, w0 + W)];
+            if (areaOf(q) - ov(q, [outline]) > 0.05 || ov(q, solid) > 0.05) continue;
+            const hit = rest.spots.map((sp, i) => ({ sp, i })).filter(({ sp, i }) => !removed.has(i) && clip('intersection', q, sp).some((x) => areaOf(x) > 0.3)).map((x) => x.i);
+            const cells: V[][] = [];
+            for (let c = 0; c < k; c++) for (const r0 of rows) cells.push([at(s0 + c * CELLAR_W, r0), at(s0 + (c + 1) * CELLAR_W, r0), at(s0 + (c + 1) * CELLAR_W, r0 + CELLAR_W), at(s0 + c * CELLAR_W, r0 + CELLAR_W)]);
+            const n0 = Math.min(cells.length, want);
+            // Stellplätze zählen mehr: je weichendem Platz gelten drei Abteile weniger
+            const cost = hit.length * 3 - n0;
+            if (!best || cost < best.cost) best = { q, cells: cells.slice(0, n0), cost, hit };
+            break;
+          }
+        }
+        if (!best || best.cost >= 0) continue;
+        for (const i of best.hit) removed.add(i);
+        const blk = best.q;
+        pool = pool.flatMap((pc) => clip('difference', pc.ring, blk).filter((x) => areaOf(x) >= 0.05).map((ring) => ({ ring, access: pc.access })));
+        closed.splice(0, closed.length, ...closed.flatMap((pc) => clip('difference', pc.ring, blk).filter((x) => areaOf(x) >= 0.05).map((ring) => ({ ring, access: pc.access }))));
+        emit('cellarRoom', blk, h.id);
+        for (const c of best.cells) emit('cellar', c, h.id, { no: ++no });
+        quota.set(h.id, want - best.cells.length);
+        cellarsLeft -= best.cells.length;
+        want -= best.cells.length;
+      }
+    }
+  }
   for (const pc of [...pool].sort((a, b) => toCore(a.ring) - toCore(b.ring))) {
     if (cellarsLeft <= 0) break;
     if (!pool.includes(pc)) continue;
@@ -2156,7 +2218,7 @@ function withPlanCores(b: { properties?: unknown }, base: BasementBase | null): 
  * Kerne der Tiefgarage (Welt): die bei der Generierung festgelegten, ersetzt durch die Treppenräume aus den Grundrissen der Häuser
  * darüber – ein Garagenkern entfällt, wenn ein Treppenraum des Grundrisses ihn überdeckt oder nahe (4 m) an seiner Stelle liegt
  */
-export function garageCoresOf(p: Parking, objects: readonly { type: string }[]): V[][] {
+export function garageCoresOf(p: Parking, objects: readonly { type: string }[], meshesOf: MeshesOf = storedMeshes): V[][] {
   const tw = worldOf(p);
   let cores = (p.properties.garage?.cores ?? []).map((k) => k.map(tw));
   const O = (p.footprint.type === 'polygon' ? p.footprint.polygon : []).map(tw).map((v) => [v.x, v.y] as P);
@@ -2165,6 +2227,15 @@ export function garageCoresOf(p: Parking, objects: readonly { type: string }[]):
     const pc = planCoresOf(b);
     if (!pc.length) continue;
     const w = worldOf(b);
+    // Nutzer 03.12.2026 („Treppenkerne an ganz anderen Stellen“): hat das Haus Treppenräume aus dem Grundriss, gelten nur diese –
+    // jeder bei der Generierung festgelegte Kern unter dem Haus entfällt, auch wenn der Grundriss ihn weiter als 4 m verlegt hat
+    let foot: P[][] = [];
+    try {
+      foot = (basementBase(meshesOf(b))?.outline ?? []).map((r) => r.map((q) => { const v = w(toV(q)); return [v.x, v.y] as P; }));
+    } catch {
+      foot = [];
+    }
+    if (foot.length) cores = cores.filter((k) => !foot.some((r) => pointInRing(centroidOf(k.map((v) => [v.x, v.y] as P)), r)));
     for (const r of pc) {
       const R = r.map((q) => w(toV(q)));
       const RP = R.map((v) => [v.x, v.y] as P), c = centroidOf(RP);
@@ -2404,7 +2475,7 @@ export function garageLevels(p: Parking, objects: readonly { type: string }[], m
   if (p.footprint.type !== 'polygon' || !pr.garage || pr.type === 'ground-parking') return null;
   const tw = worldOf(p);
   const outline = p.footprint.polygon.map(tw);
-  const cores = garageCoresOf(p, objects);
+  const cores = garageCoresOf(p, objects, meshesOf);
   const ramp = pr.garage.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   const levels = Math.max(1, Math.round(Number(pr.numberOfStoreys ?? 1)));
