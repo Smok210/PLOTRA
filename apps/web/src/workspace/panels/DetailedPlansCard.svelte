@@ -26,7 +26,6 @@
   import { t } from '../../lib/i18n/index.svelte';
   import type { BuildingObject } from '../../lib/types';
   import PlanThumb from '../PlanThumb.svelte';
-  import LearnedHint from '../../components/learning/LearnedHint.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
@@ -382,8 +381,8 @@
   {#if stale}
     <p class="warn"><Icon name="alert" size={13} />{t('The building or the settings have changed – calculate the floor plans again.')}</p>
   {/if}
-  <!-- Lernen aus Korrekturen (Dok. 52 §3): gelernte Präferenzen dieser Berechnung -->
-  <LearnedHint learned={served?.learned} />
+  <!-- Lernen aus Korrekturen (Dok. 52 §3): die gelernten Präferenzen wirken weiter, stehen aber nicht mehr als Hinweis im Panel
+       (Nutzer 03.12.2026: „verwirrt“); einstellbar unter Einstellungen · Datenschutz -->
   <!-- eigene Wohnungsmuster des Büros (vom Assistenten entworfen), mit denen gerechnet wurde -->
   {#if served?.customPatterns?.length}
     <p class="own-patterns" title={served.customPatterns.join('\n')}><Icon name="layout" size={13} /><span>{t('Own unit patterns of the office: {n}', { n: served.customPatterns.length })}</span></p>
