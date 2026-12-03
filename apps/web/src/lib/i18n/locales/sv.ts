@@ -5242,5 +5242,11 @@ const dict: Record<string, string> = {
   "This unit cannot be split here.": "Den här lägenheten kan inte delas här.",
   "This unit cannot be edited.": "Den här lägenheten kan inte redigeras.",
   "Edit unit division": "Redigera lägenhetsindelning",
+  "Select in the model": "Välj i modellen",
+  "optional, up to {n}": "valfritt, upp till {n}",
+  "Up to {n} reference images – the others were not added.": "Upp till {n} referensbilder – de övriga lades inte till.",
+  "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Omgivning styr karaktären på befintliga byggnader och gatan; stämning styr ljus, färger och atmosfär.",
+  "Add another reference image": "Lägg till ytterligare en referensbild",
+  "Upload reference images": "Ladda upp referensbilder",
 };
 export default dict;

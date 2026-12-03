@@ -36,14 +36,17 @@
   // Bildgrößen mit Credits; im Gratis-Tarif nur 1K, Monatsdeckel und Wasserzeichen (Dok. 64)
   const quota = createQuery({ queryKey: qk.renderQuota(), queryFn: () => renderApi.quota() });
   let size = $state<'1K' | '2K' | '4K' | null>(null);
-  /** Referenzbild als JPEG-Data-URL (siehe pickReference) */
-  let reference = $state<string | null>(null);
+  /** Referenzbilder als JPEG-Data-URL mit Zweck (siehe pickReference); bis zu MAX_REFERENCES (Nutzer 03.12.2026) */
+  type RefImage = { id: string; src: string; name: string; purpose: 'surroundings' | 'mood' };
+  const MAX_REFERENCES = 4;
+  let references = $state<RefImage[]>([]);
+  const reference = $derived(references.length > 0);
   // Modell (Dok. 64 Stufe 2): „Standard“ = Qwen-Image-Edit (günstiger), „Premium“ = Gemini; Gratis-Tarif nur Gemini
   let provider = $state<'gemini' | 'qwen'>('gemini');
   const qwenAvailable = $derived(!!$quota.data?.providers?.find((p) => p.id === 'qwen' && p.available));
   // mit Google-3D-Umgebung rendert immer Premium: Standard (Qwen) gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.)
   // ebenso mit Referenzbild (Nutzer 29.11.2026: nur Gemini)
-  const standardViaPremium = $derived(provider === 'qwen' && qwenAvailable && (ws.showGoogle3d || !!reference));
+  const standardViaPremium = $derived(provider === 'qwen' && qwenAvailable && (ws.showGoogle3d || reference));
   const activeProvider = $derived(provider === 'qwen' && qwenAvailable && !ws.showGoogle3d && !reference ? 'qwen' : 'gemini');
   const providerSizes = $derived($quota.data?.providers?.find((p) => p.id === activeProvider)?.sizes ?? $quota.data?.sizes ?? []);
   const chosenSize = $derived.by(() => {
@@ -137,37 +140,51 @@
 
   // Referenzbild (Nutzer 29.11.2026): eigenes Foto als Vorlage für Bestand/Straßenraum oder für die Stimmung. Wird im Browser
   // auf 1536 px verkleinert und als JPEG neu kodiert (entfernt dabei auch Metadaten wie GPS); geht als letztes Bild ans Modell.
-  let referenceName = $state('');
-  let referencePurpose = $state<'surroundings' | 'mood'>('surroundings');
   let referenceInput = $state<HTMLInputElement | null>(null);
   const REFERENCE_MAX_BYTES = 20 * 1024 * 1024;
+  /** ein Bild auf 1536 px verkleinern und als JPEG neu kodieren (entfernt Metadaten wie GPS) */
+  async function toReference(file: File): Promise<string> {
+    const bmp = await createImageBitmap(file);
+    const scale = Math.min(1, 1536 / Math.max(bmp.width, bmp.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    const g = c.getContext('2d')!;
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    bmp.close();
+    return c.toDataURL('image/jpeg', 0.88);
+  }
   async function pickReference(e: Event) {
     const input = e.currentTarget as HTMLInputElement;
-    const file = input.files?.[0];
+    const files = [...(input.files ?? [])];
     input.value = '';
-    if (!file) return;
-    if (!/^image\/(png|jpeg|webp)$/.test(file.type)) return notify.error(t('Please choose a JPEG, PNG or WebP image.'));
-    if (file.size > REFERENCE_MAX_BYTES) return notify.error(t('The image is too large (max. 20 MB).'));
-    try {
-      const bmp = await createImageBitmap(file);
-      const scale = Math.min(1, 1536 / Math.max(bmp.width, bmp.height));
-      const c = document.createElement('canvas');
-      c.width = Math.max(1, Math.round(bmp.width * scale));
-      c.height = Math.max(1, Math.round(bmp.height * scale));
-      const g = c.getContext('2d')!;
-      g.fillStyle = '#fff';
-      g.fillRect(0, 0, c.width, c.height);
-      g.drawImage(bmp, 0, 0, c.width, c.height);
-      bmp.close();
-      reference = c.toDataURL('image/jpeg', 0.88);
-      referenceName = file.name;
-    } catch {
-      notify.error(t("Couldn't read the image."));
+    const free = MAX_REFERENCES - references.length;
+    if (files.length > free) notify.info(t('Up to {n} reference images – the others were not added.', { n: MAX_REFERENCES }));
+    for (const file of files.slice(0, Math.max(0, free))) {
+      if (!/^image\/(png|jpeg|webp)$/.test(file.type)) {
+        notify.error(t('Please choose a JPEG, PNG or WebP image.'));
+        continue;
+      }
+      if (file.size > REFERENCE_MAX_BYTES) {
+        notify.error(t('The image is too large (max. 20 MB).'));
+        continue;
+      }
+      try {
+        const src = await toReference(file);
+        // erstes Bild: Umgebung, weitere: Stimmung (der Nutzer stellt es je Bild um)
+        references = [...references, { id: Math.random().toString(36).slice(2, 9), src, name: file.name, purpose: references.length ? 'mood' : 'surroundings' }];
+      } catch {
+        notify.error(t("Couldn't read the image."));
+      }
     }
   }
-  function clearReference() {
-    reference = null;
-    referenceName = '';
+  function removeReference(id: string) {
+    references = references.filter((r) => r.id !== id);
+  }
+  function setPurpose(id: string, purpose: 'surroundings' | 'mood') {
+    references = references.map((r) => (r.id === id ? { ...r, purpose } : r));
   }
   let lightbox = $state<Render | null>(null);
   let confirmDelete = $state(false);
@@ -332,7 +349,7 @@
     if (!ws.view) return;
     try {
       const { shot, ...body } = await shoot();
-      const p = await renderApi.preview(reference ? { ...body, referencePurpose } : body);
+      const p = await renderApi.preview(reference ? { ...body, referencePurposes: references.map((r) => r.purpose) } : body);
       testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, prompt: p.prompt, model: p.model };
     } catch (e) {
       notify.error(tServer((e as Error).message));
@@ -354,7 +371,7 @@
         capture: b64(shot.image),
         lineDrawing: b64(shot.lines),
         ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
-        ...(reference ? { referenceImage: reference, referencePurpose } : {})
+        ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {})
       });
       spendCredits(sizeCost);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
@@ -475,29 +492,32 @@
     {/if}
   {/if}
   <div class="reference">
-    <span class="label">{t('Reference image')} <span class="optional">{t('optional')}</span></span>
-    <input bind:this={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" hidden onchange={pickReference} />
-    {#if reference}
-      <div class="ref-card">
-        <img src={reference} alt={t('Reference image')} />
-        <span class="ref-name" title={referenceName}>{referenceName}</span>
-        <IconButton icon="trash" label={t('Remove reference image')} variant="ghost" onclick={clearReference} />
+    <span class="label">{t('Reference images')} <span class="optional">{t('optional, up to {n}', { n: MAX_REFERENCES })}</span></span>
+    <input bind:this={referenceInput} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onchange={pickReference} />
+    {#each references as r (r.id)}
+      <div class="ref-item">
+        <div class="ref-card">
+          <img src={r.src} alt={t('Reference image')} />
+          <span class="ref-name" title={r.name}>{r.name}</span>
+          <IconButton icon="trash" label={t('Remove reference image')} variant="ghost" onclick={() => removeReference(r.id)} />
+        </div>
+        <SegmentedControl
+          value={r.purpose}
+          label={t('Use the reference for')}
+          stretch
+          options={[
+            { value: 'surroundings', label: t('Surroundings') },
+            { value: 'mood', label: t('Mood and style') }
+          ]}
+          onchange={(v) => setPurpose(r.id, v as 'surroundings' | 'mood')}
+        />
       </div>
-      <SegmentedControl
-        value={referencePurpose}
-        label={t('Use the reference for')}
-        stretch
-        options={[
-          { value: 'surroundings', label: t('Surroundings') },
-          { value: 'mood', label: t('Mood and style') }
-        ]}
-        onchange={(v) => (referencePurpose = v as 'surroundings' | 'mood')}
-      />
-      <p class="design-note">
-        {referencePurpose === 'surroundings' ? t('Guides the character of the existing buildings and the street.') : t('Guides light, colours and atmosphere.')}
-      </p>
-    {:else}
-      <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{t('Upload reference image')}</Button>
+    {/each}
+    {#if references.length}
+      <p class="design-note">{t('Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.')}</p>
+    {/if}
+    {#if references.length < MAX_REFERENCES}
+      <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
     {/if}
   </div>
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
@@ -787,6 +807,11 @@
   .reference .optional {
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
+  }
+  .ref-item {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
   }
   .ref-card {
     display: flex;

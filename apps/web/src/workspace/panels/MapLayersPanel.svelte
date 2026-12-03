@@ -11,6 +11,7 @@
   import Modal from '../../components/ui/Modal.svelte';
   import Button from '../../components/ui/Button.svelte';
   import LayerRow from './layers/LayerRow.svelte';
+  import { objectLabel } from '../../lib/workspace/factory';
   import { getWorkspace } from '../../lib/workspace/context';
   import { miscApi } from '../../lib/api/endpoints';
   import { LAYER_GROUPS, type CatalogSceneLayer, type ImportedSceneLayer, type LayerGroup } from '../../lib/scene/layers/sceneLayers.svelte';
@@ -83,6 +84,18 @@
   const checking = $derived(!!layers && layers.catalogue.some((c) => c.status === 'checking'));
 
   const overlays = $derived(ws.objects.filter(isImageOverlay) as ImageOverlayObject[]);
+  /** Zeichnungen (DXF/DWG) und 3D-Modelle (IFC/OBJ) aus demselben Upload: auch hier, damit sich jedes Objekt einzeln anwählen,
+   *  aus- und einblenden lässt – auch wenn ein anderer Plan darüber liegt (Nutzer 03.12.2026) */
+  const otherUploads = $derived(ws.objects.filter((o) => o.type === 'cadOverlay' || o.type === 'modelOverlay'));
+  const uploadMeta = (o: (typeof ws.objects)[number]): string => {
+    if (o.type === 'modelOverlay') {
+      const f = (o.properties as { model?: { format?: string } }).model?.format;
+      return f ? `${t('3D model')} · ${f.toUpperCase()}` : t('3D model');
+    }
+    return t('Drawing');
+  };
+  const uploadCount = $derived(overlays.length + otherUploads.length);
+  const uploadVisible = $derived([...overlays, ...otherUploads].filter((o) => o.properties.isVisible !== false).length);
   /** live opacity while dragging an upload's slider (committed on change) */
   let refOpacity = $state<Record<string, number>>({});
 
@@ -167,21 +180,36 @@
   </p>
 
   <!-- eigene Pläne (hochgeladene PDFs/Bilder) -->
-  {#if overlays.length || canEdit}
+  {#if uploadCount || canEdit}
     {@const upOpen = isOpen('uploads', [])}
     <section class="group">
       <button type="button" class="group-head" aria-expanded={upOpen} onclick={() => toggleGroup('uploads', [])}>
         <Icon name="image" size={15} />
         <span class="hk-group-title">{t('Own plans')}</span>
-        {#if overlays.length}<span class="count hk-num">{overlays.filter((o) => o.properties.isVisible !== false).length}/{overlays.length}</span>{/if}
+        {#if uploadCount}<span class="count hk-num">{uploadVisible}/{uploadCount}</span>{/if}
         <span class="chev" class:open={upOpen}><Icon name="chevron-down" size={14} /></span>
       </button>
       {#if upOpen}
         <ul class="rows">
+          {#each [...otherUploads].reverse() as o (o.id)}
+            <LayerRow
+              name={objectLabel(o)}
+              meta={uploadMeta(o)}
+              on={o.properties.isVisible !== false}
+              locked={!!o.properties.isLocked}
+              disabled={!canEdit}
+              selected={ws.selectedId === o.id}
+              onSelect={() => (ws.selectedId = o.id)}
+              onToggle={(v) => updateOverlay(o.id, { isVisible: v })}
+              onToggleLock={canEdit ? () => updateOverlay(o.id, { isLocked: !o.properties.isLocked }) : undefined}
+            />
+          {/each}
           {#each [...overlays].reverse() as o (o.id)}
             <LayerRow
               name={o.properties.name}
               meta={t('Uploaded file')}
+              selected={ws.selectedId === o.id}
+              onSelect={() => (ws.selectedId = o.id)}
               on={o.properties.isVisible !== false}
               opacity={refOpacity[o.id] ?? o.properties.opacity ?? 1}
               locked={!!o.properties.isLocked}

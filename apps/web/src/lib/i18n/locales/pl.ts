@@ -5242,5 +5242,11 @@ const dict: Record<string, string> = {
   "This unit cannot be split here.": "Tego mieszkania nie można tu podzielić.",
   "This unit cannot be edited.": "Tego mieszkania nie można edytować.",
   "Edit unit division": "Edytuj podział mieszkań",
+  "Select in the model": "Zaznacz w modelu",
+  "optional, up to {n}": "opcjonalnie, do {n}",
+  "Up to {n} reference images – the others were not added.": "Do {n} obrazów referencyjnych – pozostałe nie zostały dodane.",
+  "Surroundings guide the character of the existing buildings and the street; mood guides light, colours and atmosphere.": "Otoczenie wyznacza charakter istniejącej zabudowy i ulicy, nastrój – światło, kolory i atmosferę.",
+  "Add another reference image": "Dodaj kolejny obraz referencyjny",
+  "Upload reference images": "Prześlij obrazy referencyjne",
 };
 export default dict;
