@@ -5173,17 +5173,39 @@ export class SceneView {
   }
 
   // ---------------- Export / Capture ----------------
-  capturePNG(width?: number, height?: number, mime: 'image/png' | 'image/jpeg' = 'image/png', quality?: number): string {
+  /**
+   * Bild der Szene. Mit Breite und Höhe in diesem Format; `cover` (Besonnungsstudie, Nutzer 03.12.2026: „auch die Zoomstufe
+   * übernehmen“) zeigt dabei die Bildmitte im selben Maßstab wie auf dem Bildschirm – ein breiteres Format beschneidet oben und
+   * unten, statt mehr Umgebung zu zeigen; ohne `cover` bleibt die Bildhöhe gleich (wie bisher).
+   */
+  capturePNG(width?: number, height?: number, mime: 'image/png' | 'image/jpeg' = 'image/png', quality?: number, cover = false): string {
     if (width && height) {
       const prev = new THREE.Vector2();
       this.renderer.getSize(prev);
+      const a0 = (this.container.clientWidth || prev.x || 1) / (this.container.clientHeight || prev.y || 1);
+      const a1 = width / height;
+      const fov = this.perspective.fov;
       this.renderer.setSize(width, height, false);
       if (this.camera === this.perspective) {
-        this.perspective.aspect = width / height;
+        this.perspective.aspect = a1;
+        // gleiche Bildbreite wie auf dem Bildschirm, wenn das Format breiter ist (senkrechter Winkel kleiner)
+        if (cover && a1 > a0) this.perspective.fov = (2 * Math.atan(Math.tan((fov * Math.PI) / 360) * (a0 / a1)) * 180) / Math.PI;
         this.perspective.updateProjectionMatrix();
+      } else if (cover && this.camera === this.ortho) {
+        const o = this.ortho;
+        const cx = (o.left + o.right) / 2, cy = (o.top + o.bottom) / 2;
+        let hw = (o.right - o.left) / 2, hh = (o.top - o.bottom) / 2;
+        if (a1 > a0) hh = hw / a1;
+        else hw = hh * a1;
+        o.left = cx - hw;
+        o.right = cx + hw;
+        o.top = cy + hh;
+        o.bottom = cy - hh;
+        o.updateProjectionMatrix();
       }
       this.renderFrame(this.camera);
       const url = this.renderer.domElement.toDataURL(mime, quality);
+      this.perspective.fov = fov;
       this.renderer.setSize(prev.x, prev.y, false);
       this.resize();
       return url;

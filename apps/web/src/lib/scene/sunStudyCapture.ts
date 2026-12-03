@@ -1,6 +1,6 @@
 // Besonnungsstudie (Nutzer 03.12.2026): stellt die Sonne der Szene nacheinander auf jeden Zeitpunkt der vier Stichtage
 // und nimmt die aktuelle 3D-Ansicht auf; danach Sonnenstunden (21.3., ganzer Tag) und Himmelsanteil (VSC) als Overlay aus
-// demselben Standpunkt. Sonne und Analyse-Overlay der Szene werden danach wiederhergestellt.
+// demselben Standpunkt und in derselben Zoomstufe (capturePNG cover). Sonne und Analyse-Overlay der Szene werden danach wiederhergestellt.
 import type * as THREE from 'three';
 import type { SceneView } from './SceneView';
 import { buildAnalysisOverlay, runAnalysis, type AnalysisResult, type Prism } from './sunAnalysis';
@@ -82,7 +82,7 @@ export async function createSunStudy(view: SceneView, input: StudyInput): Promis
         let src: string | null = null;
         if (pos.altitude > 0) {
           view.setSun(sunDirectionENU(pos), true);
-          src = view.capturePNG(cell.w, cell.h, 'image/jpeg', 0.86);
+          src = view.capturePNG(cell.w, cell.h, 'image/jpeg', 0.86, true);
         }
         row.push({ minutes: m, altitude: pos.altitude, src });
         step();
@@ -101,7 +101,7 @@ export async function createSunStudy(view: SceneView, input: StudyInput): Promis
       view.analysis.clear();
       view.analysis.add(buildAnalysisOverlay(res));
       view.setSun(sunDirectionENU(noon), false);
-      const img = view.capturePNG(MAP.w, MAP.h, 'image/jpeg', 0.9);
+      const img = view.capturePNG(MAP.w, MAP.h, 'image/jpeg', 0.9, true);
       view.analysis.clear();
       step();
       await tick();
