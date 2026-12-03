@@ -44,8 +44,18 @@
   --font-family-num: var(--font-family-mono);
 }
 
-/* Präsentationsblätter (ReportSheets) behalten ihre eigene Typografie: Zahlen dort in Geist */
-.report { --font-family-num: var(--font-family-sans); }
+/* Präsentationsblätter (ReportSheets) und ihr Druck: eine Schrift, Funnel Sans (Nutzer 03.12.2026) – auch Titel, Zahlen und die
+   Beschriftung der Pläne (SVG mit eigener font-family) */
+.report,
+.report .page,
+#hk-print-root,
+#hk-print-root .page {
+  --font-family-num: var(--font-family-sans);
+  --font-family-mono: var(--font-family-sans);
+  --font-family-display: var(--font-family-sans);
+  font-family: var(--font-family-sans);
+}
+:is(.report, #hk-print-root) :is(svg, svg text, svg tspan) { font-family: var(--font-family-sans); }
 
 .hk-num { font-family: var(--font-family-num); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 

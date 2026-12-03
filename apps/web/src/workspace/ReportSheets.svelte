@@ -951,7 +951,6 @@
 {#snippet pageFoot(key: SheetKey)}
   <footer class="p-foot">
     <span class="p-brand">PLOTRA</span>
-    <span class="p-tpl">{tpl.name()}</span>
     <span class="p-note"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
@@ -961,8 +960,9 @@
   <header class="p-head s-head">
     <span class="p-no">{String(pageNo(key)).padStart(2, '0')}</span>
     <div class="s-titles">
-      <span class="s-kicker">{suitKicker(key)}</span>
-      <h2 data-testid="report-suitability-headline">{suitHeadline(key)}</h2>
+      <!-- Titel einzeilig und in einer Größe (Nutzer 03.12.2026): Blattname als Titel, die Aussage als Zeile darunter -->
+      <h2 title={suitKicker(key)}>{suitKicker(key)}</h2>
+      <p class="s-aussage" data-testid="report-suitability-headline">{suitHeadline(key)}</p>
     </div>
     <span class="p-proj">
       <strong>{ws.project?.name ?? ''}</strong>
@@ -974,8 +974,8 @@
   <header class="p-head s-head">
     <span class="p-no">{String(pageNo(key)).padStart(2, '0')}</span>
     <div class="s-titles">
-      <span class="s-kicker">{kicker}</span>
-      <h2 data-testid="report-statement-headline">{headline}</h2>
+      <h2 title={kicker}>{kicker}</h2>
+      <p class="s-aussage" data-testid="report-statement-headline">{headline}</p>
     </div>
     <span class="p-proj">
       <strong>{ws.project?.name ?? ''}</strong>
@@ -1021,7 +1021,6 @@
 {#snippet suitFoot(key: SuitKey)}
   <footer class="p-foot s-foot">
     <span class="p-brand">PLOTRA</span>
-    <span class="p-tpl">{tpl.name()}</span>
     <span class="p-note s-credits"></span>
     <span class="p-date">{today}</span>
     <span class="p-page">{pageNo(key)} / {pages.length}</span>
@@ -1843,11 +1842,6 @@
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  .p-tpl {
-    font-size: var(--p-schrift-12);
-    font-weight: var(--p-gewicht-betont);
-    color: var(--ui-text-2);
-  }
   .picks {
     display: flex;
     gap: 6px;
@@ -2140,6 +2134,7 @@
     letter-spacing: -0.02em;
     letter-spacing: 0.04em;
   }
+  /* Titel aller Blätter: eine Größe, eine Zeile (Nutzer 03.12.2026); zu lang = Auslassungspunkte */
   .p-head h2 {
     margin: 0;
     font-size: var(--p-schrift-28);
@@ -2147,6 +2142,10 @@
     letter-spacing: -0.02em;
     line-height: var(--p-zeile-titel);
     flex: 1;
+    min-width: 0;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
   .p-proj {
     display: flex;
@@ -2524,8 +2523,12 @@
 
   /* Eignungsprofil (Konzept 61 §6): drei Blätter + Anhang in Designsystem D – eine Aussage als Überschrift, viel Weißraum, Zahlen in
      Geist Mono Variable, Balken in Tinte auf Segmentgrau (keine Ampel), Rot nur für Ausschlussgründe und Probleme der Prüfliste */
+  /* Nummer und Titel auf derselben Grundlinie wie auf den übrigen Blättern (Aussage steht darunter) */
   .s-head {
-    align-items: flex-end;
+    align-items: flex-start;
+  }
+  .s-head > .p-no {
+    margin-top: 9px; /* wie auf den übrigen Blättern: Nummer unten bündig mit der Titelzeile (28 px) */
   }
   .s-titles {
     flex: 1;
@@ -2534,19 +2537,20 @@
     flex-direction: column;
     gap: 6px;
   }
-  .s-kicker {
-    font-size: var(--p-schrift-13);
-    font-weight: var(--p-gewicht-betont);
-    color: var(--tinte-2);
-    letter-spacing: 0.01em;
-  }
   .s-head h2 {
-    font-size: var(--p-schrift-32);
     color: var(--tinte);
   }
-  .s-head .p-no {
-    align-self: flex-end;
-    padding-bottom: 6px;
+  /* Aussage des Blatts unter dem Titel: höchstens zwei Zeilen */
+  .s-aussage {
+    margin: 0;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-klein);
+    color: var(--tinte-2);
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
   }
   .s-foot {
     align-items: baseline;
