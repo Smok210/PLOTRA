@@ -5,7 +5,7 @@ import { groundValues, matrixCell, rateStudy, studyDays, studyFigures, studyTime
 const result = (mode: 'sun' | 'vsc', facades: number[], grid: number[] = [], nx = 0): AnalysisResult => ({
   mode,
   ground: { grid: Float32Array.from(grid), nx, ny: nx ? grid.length / nx : 0, x0: 0, y0: 0, step: 1 },
-  facades: facades.map((value) => ({ p: { x: 0, y: 0 }, z: 1, normal: { x: 0, y: 1 }, value })),
+  facades: facades.map((value) => ({ p: { x: 0, y: 0 }, z: 1, normal: { x: 0, y: -1 }, value })),
   max: mode === 'sun' ? 12 : 39.6,
   histogram: [],
   unit: mode === 'sun' ? 'h' : '%'
@@ -72,5 +72,19 @@ describe('sun study', () => {
     expect(r.overall).toBe('fair');
     expect(rateStudy({ facadeSun: 0.1, facadeSunMean: 0.5, groundSun: 0.1, groundOnSite: true, facadeVsc: 0.1, facadeVscMean: 5, samples: 10 }).overall).toBe('poor');
     expect(rateStudy({ facadeSun: null, facadeSunMean: null, groundSun: null, groundOnSite: false, facadeVsc: null, facadeVscMean: null, samples: 0 }).overall).toBeNull();
+  });
+
+  it('sun hours count only facades facing the southern half; sky component good from 50 %', () => {
+    const sun = result('sun', [3, 3]);
+    // zweite Probe zeigt nach Norden (0 h am 21.3.) und zählt nicht mit
+    sun.facades[1] = { ...sun.facades[1]!, normal: { x: 0, y: 1 }, value: 0 };
+    sun.facades.push({ p: { x: 0, y: 0 }, z: 1, normal: { x: 1, y: 0 }, value: 1 });
+    const f = studyFigures(sun, null, []);
+    expect(f.facadeSun).toBe(0.5);
+    expect(f.facadeSunMean).toBe(2);
+    // Beispiel vom Blatt: 70 % / 75 % / 54 % → gut
+    const r = rateStudy({ facadeSun: 0.8, facadeSunMean: 4, groundSun: 0.75, groundOnSite: true, facadeVsc: 0.54, facadeVscMean: 25, samples: 10 });
+    expect(r.criteria.map((c) => c.grade)).toEqual(['good', 'good', 'good']);
+    expect(rateStudy({ facadeSun: 0.8, facadeSunMean: 4, groundSun: 0.75, groundOnSite: true, facadeVsc: 0.3, facadeVscMean: 20, samples: 10 }).criteria[2]!.grade).toBe('fair');
   });
 });

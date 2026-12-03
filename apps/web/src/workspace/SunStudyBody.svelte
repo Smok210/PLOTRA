@@ -46,7 +46,7 @@
   const pct = (v: number | null) => (v === null ? '–' : `${formatNumber(v * 100, 0)} %`);
 
   const CRITERION: Record<Criterion['key'], { label: () => string; rule: () => string }> = {
-    facadeSun: { label: () => t('Facade sunlight'), rule: () => t('Facade points with at least {h} h of sun on {date} (DIN EN 17037)', { h: formatNumber(LIMITS.facadeSunH, 1), date: dayDate(SUN_HOURS_DAY, study?.year ?? 2026) }) },
+    facadeSun: { label: () => t('Facade sunlight'), rule: () => t('Facade points facing south (± 90°) with at least {h} h of sun on {date} (DIN EN 17037, BRE 209)', { h: formatNumber(LIMITS.facadeSunH, 1), date: dayDate(SUN_HOURS_DAY, study?.year ?? 2026) }) },
     groundSun: {
       label: () => t('Open space'),
       rule: () =>
@@ -85,7 +85,7 @@
           <span class="num">0 h</span><i style:background={gradient(SUN_PALETTE)}></i><span class="num">{formatNumber(study.sunMax, 0)} h</span>
         </div>
         <p class="ss-figs">
-          <span>{t('Facades ≥ {h} h', { h: formatNumber(LIMITS.facadeSunH, 1) })} <b class="num">{pct(study.figures.facadeSun)}</b></span>
+          <span>{t('South facades ≥ {h} h', { h: formatNumber(LIMITS.facadeSunH, 1) })} <b class="num">{pct(study.figures.facadeSun)}</b></span>
           <span>{t('Mean')} <b class="num">{study.figures.facadeSunMean === null ? '–' : `${formatNumber(study.figures.facadeSunMean, 1)} h`}</b></span>
           <span>{t('Open space ≥ {h} h', { h: formatNumber(LIMITS.groundSunH, 0) })} <b class="num">{pct(study.figures.groundSun)}</b></span>
         </p>

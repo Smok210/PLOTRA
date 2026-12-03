@@ -82,9 +82,9 @@ export const fmtClock = (m: number): string => `${String(Math.floor(m / 60)).pad
 export const LIMITS = { facadeSunH: 1.5, groundSunH: 2, groundShare: 0.5, vscPct: 27 } as const;
 
 export interface StudyFigures {
-  /** Anteil der Fassadenpunkte mit ≥ 1,5 h Sonne am 21.3. */
+  /** Anteil der Fassadenpunkte zur Südhälfte (± 90° von Süd, BRE 209) mit ≥ 1,5 h Sonne am 21.3. */
   facadeSun: number | null;
-  /** mittlere Sonnenstunden an den Fassaden */
+  /** mittlere Sonnenstunden an den Fassaden zur Südhälfte */
   facadeSunMean: number | null;
   /** Anteil der Freifläche (im Grundstück, sonst im ganzen Ausschnitt) mit ≥ 2 h Sonne am 21.3. */
   groundSun: number | null;
@@ -121,7 +121,8 @@ export function groundValues(res: AnalysisResult, sites: Point2[][]): { values: 
 }
 
 export function studyFigures(sun: AnalysisResult | null, vsc: AnalysisResult | null, sites: Point2[][]): StudyFigures {
-  const fSun = sun?.facades.map((f) => f.value) ?? [];
+  // Sonnenstunden nur an Fassaden zur Südhälfte (y = Nord): Nordfassaden bekommen am 21.3. rechnerisch keine Sonne
+  const fSun = sun?.facades.filter((f) => !f.normal || f.normal.y <= 1e-6).map((f) => f.value) ?? [];
   const fVsc = vsc?.facades.map((f) => f.value) ?? [];
   const g = sun ? groundValues(sun, sites) : { values: [], onSite: false };
   return {
@@ -148,9 +149,10 @@ export interface StudyRating {
   overall: Grade | null;
 }
 
-/** Fassaden: ab 75 % gut, ab 50 % eingeschränkt. Freifläche (BRE: Hälfte ≥ 2 h): ab 50 % gut, ab 25 % eingeschränkt. */
+/** Sonne an Fassaden zur Südhälfte: ab 75 % gut, ab 50 % eingeschränkt. Freifläche (BRE: Hälfte ≥ 2 h) und Himmelsanteil
+ *  (alle Fassaden, auch verdichtete Lagen): ab 50 % gut, ab 25 % eingeschränkt. */
 function gradeOf(key: Criterion['key'], v: number): Grade {
-  const [good, fair] = key === 'groundSun' ? [LIMITS.groundShare, LIMITS.groundShare / 2] : [0.75, 0.5];
+  const [good, fair] = key === 'facadeSun' ? [0.75, 0.5] : [0.5, 0.25];
   return v >= good - 1e-9 ? 'good' : v >= fair - 1e-9 ? 'fair' : 'poor';
 }
 const POINTS: Record<Grade, number> = { good: 2, fair: 1, poor: 0 };
@@ -183,7 +185,7 @@ const pct = (v: number) => `${formatNumber(v * 100, 0)} %`;
 /** Überschrift des Blatts: Gesamturteil mit der tragenden Zahl */
 export function studyHeadline(r: StudyRating | null, f: StudyFigures | null): string {
   if (!r?.overall || !f) return t('Shadows, sunlight hours and sky component over the year');
-  const lead = f.facadeSun !== null ? t('{pct} of the facades get at least 1.5 h of sun on 21 March', { pct: pct(f.facadeSun) }) : t('{pct} of the open space gets at least 2 h of sun on 21 March', { pct: pct(f.groundSun ?? 0) });
+  const lead = f.facadeSun !== null ? t('{pct} of the south-facing facades get at least 1.5 h of sun on 21 March', { pct: pct(f.facadeSun) }) : t('{pct} of the open space gets at least 2 h of sun on 21 March', { pct: pct(f.groundSun ?? 0) });
   const verdict = { good: t('Well sunlit'), fair: t('Sunlight limited'), poor: t('Sunlight critical') }[r.overall];
   return `${verdict}: ${lead}`;
 }
