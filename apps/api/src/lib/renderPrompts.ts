@@ -134,7 +134,12 @@ export interface RenderPromptInput {
    * 'mood' = Anhalt für Licht, Farben und Bildstimmung. Nur Vorlage, wird nie kopiert.
    */
   reference?: Of<typeof REFERENCE_PURPOSES>;
+  /** Mehrere Referenzbilder (Nutzer 03.12.2026), in Reihenfolge – die letzten Bilder der Anfrage; ersetzt `reference` */
+  references?: Of<typeof REFERENCE_PURPOSES>[];
 }
+
+/** Bis zu so viele Referenzbilder je Rendering */
+export const MAX_REFERENCES = 4;
 
 /** Zweck des Referenzbilds */
 export const REFERENCE_PURPOSES = ['surroundings', 'mood'] as const;
@@ -146,6 +151,28 @@ const REFERENCE: Record<Of<typeof REFERENCE_PURPOSES>, string> = {
     'The last image is a mood reference supplied by the designer. Use it only for light, colour palette, atmosphere and rendering character. ' +
     'Do not copy its content, buildings or composition: the camera, perspective, framing and all volumes come from the first image.',
 };
+
+/** Teilsätze je Zweck, wenn mehrere Referenzbilder mitgehen */
+const REFERENCE_PART: Record<Of<typeof REFERENCE_PURPOSES>, string> = {
+  surroundings:
+    'a photo of the real site surroundings – use it only as guidance for the character of the existing neighbouring buildings and the street space (facade materials, colours, window rhythm, roof forms, trees).',
+  mood: 'a mood reference – use it only for light, colour palette, atmosphere and rendering character.',
+};
+
+/** Satz zu den Referenzbildern: eins wie bisher („the last image“), mehrere einzeln nummeriert */
+export function referenceText(refs: readonly Of<typeof REFERENCE_PURPOSES>[]): string | null {
+  if (!refs.length) return null;
+  if (refs.length === 1) return REFERENCE[refs[0]!];
+  const n = refs.length;
+  return [
+    `The last ${n} images are references supplied by the designer, in this order:`,
+    ...refs.map((r, i) => `Reference ${i + 1} of ${n} is ${REFERENCE_PART[r]}`),
+    'Do not copy any of them or their composition: the camera, perspective, framing and all building volumes come from the first image. ' +
+      (refs.includes('surroundings') ? 'The proposed new buildings keep the materials given here.' : ''),
+  ]
+    .join(' ')
+    .trim();
+}
 
 const LOCK =
   'Keep the camera, perspective and framing of the input image exactly – same zoom, no closer crop, no reframing, no change of viewpoint: the four image edges must show the same content as the input. Change only surfaces, light and surroundings.';
@@ -453,7 +480,8 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   }
   if (p.adherence && p.adherence !== 'balanced') lines.push(ADHERENCE[p.adherence]);
 
-  if (p.reference) lines.push(REFERENCE[p.reference]);
+  const refText = referenceText(p.references ?? (p.reference ? [p.reference] : []));
+  if (refText) lines.push(refText);
   if (p.notes?.trim()) lines.push(`Designer notes (follow them unless they contradict the geometry): ${p.notes.trim()}`);
   lines.push(LOCK_END);
   return lines.join('\n');

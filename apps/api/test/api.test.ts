@@ -794,6 +794,23 @@ describe('render, chat, misc', () => {
       expect(withRef.body.referencePurpose).toBe('mood');
       expect(withRef.body.provider).toBe('gemini');
       expect(withRef.body.referenceImage).toBeUndefined();
+      // mehrere Referenzbilder (Nutzer 03.12.2026): alle als letzte Bilder in ihrer Reihenfolge, nummeriert im Prompt, Zwecke im Protokoll
+      const multi = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, colorCoded: tinyPng(), references: [{ image: jpeg, purpose: 'surroundings' }, { image: tinyPng(), purpose: 'mood' }] })
+        .expect(200);
+      expect(bodies.at(-1).contents[0].parts).toHaveLength(4);
+      expect(bodies.at(-1).contents[0].parts[0].text).toContain('The last 2 images are references');
+      expect(bodies.at(-1).contents[0].parts[2].inlineData.mimeType).toBe('image/jpeg');
+      expect(bodies.at(-1).contents[0].parts[3].inlineData.mimeType).toBe('image/png');
+      expect(multi.body.referencePurposes).toEqual(['surroundings', 'mood']);
+      expect(multi.body.references).toBeUndefined();
+      await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, colorCoded: tinyPng(), references: Array.from({ length: 5 }, () => ({ image: jpeg, purpose: 'mood' })) })
+        .expect(400);
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);

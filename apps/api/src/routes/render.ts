@@ -26,6 +26,7 @@ import {
   MATERIAL_MAP_KINDS,
   PAVINGS,
   REFERENCE_PURPOSES,
+  MAX_REFERENCES,
   GROUND_FLOORS,
   LIGHTS,
   MOODS,
@@ -106,6 +107,10 @@ const renderFields = z
      */
     referenceImage: z.string().max(14_000_000).optional(),
     referencePurpose: z.enum(REFERENCE_PURPOSES).optional(),
+    /** mehrere Referenzbilder (Nutzer 03.12.2026), je mit Zweck; gehen in dieser Reihenfolge als letzte Bilder an Gemini */
+    references: z.array(z.object({ image: z.string().max(14_000_000), purpose: z.enum(REFERENCE_PURPOSES) })).max(MAX_REFERENCES).optional(),
+    /** nur Prompt-Vorschau: Zwecke der Referenzbilder ohne die Bilder */
+    referencePurposes: z.array(z.enum(REFERENCE_PURPOSES)).max(MAX_REFERENCES).optional(),
     /** Fassade aus dem Grundriss im Bild (Fenster, Türen, Balkone) */
     hasFacades: z.boolean().optional(),
     locationName: z.string().max(80).optional(),
@@ -180,8 +185,8 @@ export function renderRouter(ctx: Ctx): Router {
     allowRetry: boolean;
     /** fotorealistischer Stil (Qwen bekommt dann Foto-Vorsatz und Negativ-Prompt) */
     photoStyle?: boolean;
-    /** Referenzbild des Nutzers: nur Gemini, immer als letztes Bild (der Prompt nennt es „the last image“) */
-    reference?: Buffer;
+    /** Referenzbilder des Nutzers: nur Gemini, immer als letzte Bilder (der Prompt nennt sie „the last image(s)“) */
+    references?: Buffer[];
   }): Promise<ModelResult> {
     const started = Date.now();
     const seed = Math.floor(Math.random() * 1e9);
@@ -205,7 +210,7 @@ export function renderRouter(ctx: Ctx): Router {
         temperature: ctx.cfg.renderTemperature,
         topP: ctx.cfg.renderTopP,
       };
-      const images = [o.image, ...(o.mask ? [o.mask] : []), ...(o.reference ? [o.reference] : [])];
+      const images = [o.image, ...(o.mask ? [o.mask] : []), ...(o.references ?? [])];
       call = (s) => generateRenderImage(opts, { images, prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, seed: s });
       model = ctx.cfg.geminiImageModel;
       unitUsd = ctx.cfg.renderCostUsd[o.size];
@@ -236,7 +241,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; reference?: Buffer };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; references?: Buffer[] };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -266,7 +271,11 @@ export function renderRouter(ctx: Ctx): Router {
     if (o.inputs.photo) fs.writeFileSync(path.join(abs, 'context.png'), o.inputs.photo);
     if (o.inputs.lines) fs.writeFileSync(path.join(abs, 'lines.png'), o.inputs.lines);
     if (o.inputs.mask) fs.writeFileSync(path.join(abs, 'mask.png'), o.inputs.mask);
-    if (o.inputs.reference) fs.writeFileSync(path.join(abs, isPng(o.inputs.reference) ? 'reference.png' : 'reference.jpg'), o.inputs.reference);
+    // Referenzbilder: reference.jpg (wie bisher), weitere reference-2.jpg …
+    (o.inputs.references ?? []).forEach((ref, i) => {
+      const base = i ? `reference-${i + 1}` : 'reference';
+      fs.writeFileSync(path.join(abs, `${base}.${isPng(ref) ? 'png' : 'jpg'}`), ref);
+    });
     const row: RenderRow = {
       id,
       evaluation_id: o.ev.id,
@@ -323,8 +332,12 @@ export function renderRouter(ctx: Ctx): Router {
       photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
       if (!isPng(photo)) throw new HttpError(400, 'contextPhoto must be a base64 encoded PNG image');
     }
-    const reference = body.referenceImage ? decode(body.referenceImage) : undefined;
-    if (reference && !isPng(reference) && !isJpeg(reference)) throw new HttpError(400, 'The reference image must be a JPEG or PNG image.');
+    // Referenzbilder: neue Liste, sonst das einzelne Bild der früheren Schnittstelle
+    const refInputs = body.references?.length ? body.references : body.referenceImage ? [{ image: body.referenceImage, purpose: body.referencePurpose ?? 'surroundings' }] : [];
+    const references = refInputs.map((r) => decode(r.image));
+    if (references.some((x) => !isPng(x) && !isJpeg(x))) throw new HttpError(400, 'The reference image must be a JPEG or PNG image.');
+    const referencePurposes = refInputs.map((r) => r.purpose);
+    const reference = references.length > 0;
     // Gratis-Tarif immer Gemini; mit Google-3D-Umgebung ebenfalls: Qwen gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.).
     // Referenzbild nur mit Gemini (Nutzer 29.11.2026)
     const googleScene = !!photo || body.googleBackdrop === true;
@@ -353,8 +366,7 @@ export function renderRouter(ctx: Ctx): Router {
     try {
       // Materialkarte nur an Gemini (Qwen bekommt als zweites Bild die Linienzeichnung) und nur, wenn eingeschaltet
       const useMask = !!mask && body.materialMapKind !== 'off' && provider === 'gemini' && ctx.cfg.renderMaterialMask;
-      const referencePurpose = reference ? (body.referencePurpose ?? 'surroundings') : undefined;
-      const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask, reference: referencePurpose });
+      const prompt = buildRenderPrompt({ ...body, reference: undefined, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask, references: referencePurposes });
       const aspectRatio = body.aspectRatio ?? '4:3';
       const result = await runModel({
         provider,
@@ -366,17 +378,17 @@ export function renderRouter(ctx: Ctx): Router {
         aspectRatio,
         allowRetry: !free,
         photoStyle: (body.style ?? 'photorealistic') === 'photorealistic',
-        reference,
+        references,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, contextPhoto, referenceImage, referencePurpose: _rp, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
         result,
         watermark: free,
-        inputs: { png, photo, lines, mask, reference },
-        params: { ...params, ...(referencePurpose ? { referencePurpose } : {}), provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
+        inputs: { png, photo, lines, mask, references },
+        params: { ...params, ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}), provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
         charge: { credits: cost, free },
         size,
         net,
@@ -411,8 +423,15 @@ export function renderRouter(ctx: Ctx): Router {
     const photo = read('context.png');
     const lines = read('lines.png');
     const mask = read('mask.png');
-    const reference = read('reference.jpg') ?? read('reference.png');
-    if (reference && provider !== 'gemini') throw new HttpError(409, 'Renders with a reference image use Premium (Gemini) only.');
+    const references: Buffer[] = [];
+    for (let i = 0; i < MAX_REFERENCES; i++) {
+      const base = i ? `reference-${i + 1}` : 'reference';
+      const r = read(`${base}.jpg`) ?? read(`${base}.png`);
+      if (!r) break;
+      references.push(r);
+    }
+    if (references.length && provider !== 'gemini') throw new HttpError(409, 'Renders with a reference image use Premium (Gemini) only.');
+    const oldPurposes = (Array.isArray(old.referencePurposes) ? old.referencePurposes : old.referencePurpose ? [old.referencePurpose] : []) as NonNullable<RenderPromptInput['references']>;
     if (materialMap !== undefined && (!mask || provider !== 'gemini')) throw new HttpError(409, 'This render has no material map to compare with.');
     // mit Karte: wie gespeichert bzw. gewünscht; der Prompt wird dann aus den gespeicherten Einstellungen neu gebaut
     const useMask = !!mask && provider === 'gemini' && (materialMap ?? old.materialMap === true);
@@ -423,7 +442,8 @@ export function renderRouter(ctx: Ctx): Router {
             ...(old as RenderPromptInput),
             withPhoto: !!photo || old.googleBackdrop === true,
             withMaterialMap: useMask,
-            reference: reference ? ((old.referencePurpose as RenderPromptInput['reference']) ?? 'surroundings') : undefined,
+            reference: undefined,
+            references: references.map((_, i) => oldPurposes[i] ?? 'surroundings'),
           });
     const size = (old.outputSize === '4K' && provider === 'qwen' ? '2K' : (old.outputSize as RenderSize | undefined)) ?? '2K';
     const aspectRatio = typeof old.aspectRatio === 'string' ? old.aspectRatio : '4:3';
@@ -437,14 +457,14 @@ export function renderRouter(ctx: Ctx): Router {
       aspectRatio,
       allowRetry: false,
       photoStyle: (old.style ?? 'photorealistic') === 'photorealistic',
-      reference,
+      references,
     });
     const row = await storeRender({
       ev,
       userId: user.id,
       result,
       watermark: false,
-      inputs: { png, photo, lines, mask, reference },
+      inputs: { png, photo, lines, mask, references },
       params: { ...old, provider, outputSize: size, prompt, comparedTo: src.id, ...(mask ? { materialMap: useMask } : {}) },
       charge: null,
       size,
@@ -458,7 +478,7 @@ export function renderRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     if (!isLearningAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can preview render prompts.');
     const body = parse(
-      renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, materialMask: true, contextPhoto: true, referenceImage: true }).partial(),
+      renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, materialMask: true, contextPhoto: true, referenceImage: true, references: true }).partial(),
       req.body,
     );
     res.json({
@@ -466,7 +486,8 @@ export function renderRouter(ctx: Ctx): Router {
         ...body,
         withPhoto: !!body.contextPhoto || body.googleBackdrop === true,
         withMaterialMap: !!body.materialLegend?.length && body.materialMapKind !== 'off' && ctx.cfg.renderMaterialMask,
-        reference: body.referencePurpose,
+        reference: undefined,
+        references: body.referencePurposes ?? (body.referencePurpose ? [body.referencePurpose] : []),
       }),
       model: ctx.cfg.geminiImageModel,
     });

@@ -40,7 +40,7 @@ import { buildingStoreyLevels, type StoreyLevels } from './explode';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
 import { cadScale, isCadOverlay } from '../cad/cadOverlay';
-import { isModelOverlay, loadModel, loadedModel, modelScale } from './modelImport';
+import { isModelOverlay, loadModel, loadedModel, modelEdges, modelScale, type LoadedModel } from './modelImport';
 export const COLORS = {
   // Stufe 5 (25.11.2026): Himmel ruhig Weave-Grün 25 % → Weiß, Gelände Weave-Grün 25 %, Sockel 50 %, Auswahl Indigo
   background: PALN.mapGreen25,
@@ -737,6 +737,29 @@ function disposeObject(o: THREE.Object3D) {
  * der Zone vor, auch wenn deren Fläche darüber gezeichnet ist. Sonst wäre ein Parkplatz auf dem (gesperrten) Grundstück nicht
  * mehr anwählbar (Nutzer 20.11.2026).
  */
+/** Körper beim Anwählen: Gebäude und importierte 3D-Modelle liegen vor flachen Objekten (Zonen, Pläne, Zeichnungen) */
+function isSolidHit(o: THREE.Object3D): boolean {
+  const c = String(o.userData.category ?? '');
+  return c.startsWith('building') || c === 'model-overlay';
+}
+
+/** senkrechtes Prisma über einem Viereck (Szene: y oben, z = −y des Plans) – unsichtbarer Auswahlkörper */
+function prismGeometry(corners: readonly { x: number; y: number }[], y0: number, y1: number): THREE.BufferGeometry {
+  const n = corners.length;
+  const pos: number[] = [];
+  for (const y of [y0, y1]) for (const c of corners) pos.push(c.x, y, -c.y);
+  const idx: number[] = [];
+  for (let i = 1; i + 1 < n; i++) idx.push(0, i, i + 1, n, n + i, n + i + 1);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    idx.push(i, j, n + j, i, n + j, n + i);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  return g;
+}
+
 function flatHit<T extends { object: THREE.Object3D }>(hits: T[]): T | undefined {
   return hits.find((h) => h.object.userData.category !== 'zone') ?? hits[0];
 }
@@ -1762,6 +1785,12 @@ export class SceneView {
           }
         } else if (c.userData.solidOf) {
           c.position.y += this.baseOf(String(c.userData.solidOf));
+        } else if (c.userData.isModel) {
+          // importiertes 3D-Modell als Ganzes anheben – nicht Punkt für Punkt auflegen (verbog die geteilte Geometrie und hob das
+          // Modell in die Luft, Nutzer 03.12.2026)
+          const base = this.modelBase(c);
+          c.position.y += base;
+          this.reliefBase.set(String(c.userData.objectId), base);
         } else drape(c, h, 0.03);
       }
     }
@@ -3096,6 +3125,21 @@ export class SceneView {
     }
   }
 
+  /** Wandmaterial importierter Modelle: wie die Baukörper, aber beidseitig (OBJ/IFC-Flächen sind oft verkehrt herum orientiert) */
+  private static modelWalls = new Map<string, THREE.Material>();
+  private static modelWall() {
+    const base = SceneView.lambert(planWall());
+    let m = SceneView.modelWalls.get(base.uuid);
+    if (!m) {
+      m = base.clone();
+      m.side = THREE.DoubleSide;
+      // flache Flächen: geglättete Normalen der Datei ließen die Dreiecke durchscheinen (Nutzer 03.12.2026)
+      (m as THREE.MeshLambertMaterial).flatShading = true;
+      SceneView.modelWalls.set(base.uuid, m);
+    }
+    return m;
+  }
+
   // ---------------- Gebäude (block volume + detail lines) ----------------
   /** shared Lambert materials, flat shading */
   private static buildingMats = new Map<string, THREE.Material>();
@@ -4114,28 +4158,53 @@ export class SceneView {
   private buildModelOverlay(grp: THREE.Group, o: PlotraObject, sel: boolean, hov: boolean) {
     if (!isModelOverlay(o)) return;
     const m = o.properties.model;
-    const attach = (root: THREE.Object3D) => {
-      const inst = root.clone();
+    grp.userData.isModel = true;
+    const attach = (lm: LoadedModel) => {
+      const inst = lm.root.clone();
       const s = modelScale(o);
       inst.scale.setScalar(s);
       inst.position.y = m.elevation ?? 0;
+      // wie die generierten Baukörper (Nutzer 03.12.2026): Wandfarbe der Modellart, Kanten als Linien; Glas bleibt durchsichtig
+      const wall = SceneView.modelWall();
       inst.traverse((x) => {
         x.userData.objectId = o.id;
         x.userData.category = 'model-overlay';
         x.userData.noTint = true;
         x.userData.sharedModel = true;
+        const mesh = x as THREE.Mesh;
+        if (!mesh.isMesh) return;
+        if (!(mesh.material as THREE.Material).transparent) mesh.material = wall;
         // Auswahl über die Grundfläche (unten): große IFC-Modelle hätten sonst bei jeder Mausbewegung Millionen Dreiecke zu prüfen
-        if ((x as THREE.Mesh).isMesh) x.raycast = () => {};
+        mesh.raycast = () => {};
       });
+      const edges = modelEdges(lm);
+      if (edges) {
+        const l = this.lineSegments(Array.from(edges), 'edge');
+        l.userData.objectId = o.id;
+        l.raycast = () => {};
+        inst.add(l);
+      }
       grp.add(inst);
+      // Auswahl über einen unsichtbaren Körper in voller Höhe (Nutzer 03.12.2026): die Grundfläche allein lag auf der Höhe eines
+      // Plans darunter, der dann gewann; der Körper ist billig zu prüfen, auch bei großen Modellen
+      const corners = o.footprint.polygon.slice(0, 4);
+      if (corners.length === 4) {
+        const top = (m.elevation ?? 0) + lm.size.y * s;
+        const box = new THREE.Mesh(prismGeometry(corners, 0.02, Math.max(0.5, top)), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+        box.userData.category = 'model-overlay';
+        box.userData.objectId = o.id;
+        box.userData.noTint = true;
+        grp.add(box);
+      }
+      this.applyModelLineState(grp, sel, hov);
     };
     const ready = loadedModel(m);
-    if (ready) attach(ready.root);
+    if (ready) attach(ready);
     else
       void loadModel(m)
         .then((r) => {
           if (this.objectGroups.get(o.id) !== grp) return;
-          attach(r.root);
+          attach(r);
           this.dirty = true;
         })
         .catch((e) => console.error('3D model could not be loaded', e));
@@ -4157,6 +4226,41 @@ export class SceneView {
       l.renderOrder = 50;
       grp.add(l);
     }
+  }
+
+  /** Kanten eines importierten Modells im Zustand ruhend / überfahren / gewählt – wie der Umriss der Baukörper */
+  private applyModelLineState(grp: THREE.Object3D, sel: boolean, hov: boolean) {
+    const st = LINE_STYLES.edge;
+    grp.traverse((o) => {
+      if (o.userData.lineStyle !== 'edge') return;
+      const m = (o as LineSegments2).material as LineMaterial;
+      if (sel || hov) {
+        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
+        m.linewidth = this.selLineWidth(sel);
+        m.opacity = 1;
+      } else {
+        m.color.setHex(sceneTheme.planLine);
+        m.linewidth = st.width;
+        m.opacity = st.opacity * sceneTheme.planEdgeScale;
+      }
+    });
+    this.dirty = true;
+  }
+
+  /** Geländehöhe unter einem importierten Modell: höchster Punkt an den Ecken der Grundfläche (wie geplante Gebäude) */
+  private modelBase(grp: THREE.Object3D): number {
+    const h = this.relief;
+    const o = this.lastObjects?.objects.find((x) => x.id === grp.userData.objectId);
+    if (!h || !o || !isModelOverlay(o)) return 0;
+    grp.updateWorldMatrix(true, false);
+    const w = new THREE.Vector3();
+    let best = -Infinity;
+    for (const p of o.footprint.polygon) {
+      w.set(p.x, 0, -p.y);
+      grp.localToWorld(w);
+      best = Math.max(best, h(w.x, -w.z));
+    }
+    return Number.isFinite(best) ? best : 0;
   }
 
   /** Set live opacity of an image overlay without recreating it. */
@@ -4204,6 +4308,10 @@ export class SceneView {
         this.applyBuildingLineState(g, oid === selectedId, on);
         return;
       }
+      if (g?.userData.isModel) {
+        this.applyModelLineState(g, oid === selectedId, on);
+        return;
+      }
       g?.traverse((o) => {
         const m = (o as THREE.Mesh).material as THREE.MeshLambertMaterial | THREE.MeshBasicMaterial | undefined;
         if (!m || !('color' in m) || o.userData.category === 'building-edge' || o.userData.noTint || (o as THREE.Sprite).isSprite) return;
@@ -4237,6 +4345,10 @@ export class SceneView {
       const base = baseHeight(g, this.relief, 'max');
       g.position.y = base;
       this.reliefBase.set(id, base);
+    } else if (this.relief && g.userData.isModel) {
+      const base = this.modelBase(g);
+      g.position.y = base;
+      this.reliefBase.set(id, base);
     } else if (this.relief) g.position.y = 0;
     // Fassade aus dem Grundriss geht mit
     for (const f of this.facades.children) {
@@ -4261,7 +4373,7 @@ export class SceneView {
     });
     const hits = this.raycaster.intersectObjects(meshes, false);
     // Gebäude vor Flächen bevorzugen
-    const b = hits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    const b = hits.find((h) => isSolidHit(h.object));
     const tr = this.pickScenarioTree();
     if (tr && (!b || tr.d < b.distance)) return tr.id;
     return (b ?? flatHit(hits))?.object.userData.objectId ?? null;
@@ -4292,7 +4404,7 @@ export class SceneView {
     const consider = (kind: 'object' | 'context' | 'tree', id: string | undefined | null, d: number) => {
       if (id && (!best || d < best.d)) best = { kind, id, d };
     };
-    const solidObject = objectHits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    const solidObject = objectHits.find((h) => isSolidHit(h.object));
     if (solidObject) consider('object', solidObject.object.userData.objectId, solidObject.distance);
     const treeHit = this.pickScenarioTree();
     if (treeHit) consider('object', treeHit.id, treeHit.d);

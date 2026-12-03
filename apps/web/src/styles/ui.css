@@ -163,6 +163,7 @@
   --ui-warn: var(--graphite-100); /* Symbol Graphite auf Sunrise-10-%-Fläche */
   --ui-warn-text: var(--graphite-100); /* Verstoß als Text bleibt Graphite; Sunrise nur für Warnfläche, Balken, Ring (Nutzer 01.12.: Warnungen orange) */
   --ui-warn-soft: var(--sunrise-10);
+  --ui-warn-line: var(--sunrise-100); /* Kontur und Ring einer Warnung (Nutzer 03.12.: Warnkonturen orange) */
   --ui-danger: var(--graphite-100);
   --ui-danger-soft: var(--sunrise-10);
   --ui-ok: var(--g-600);

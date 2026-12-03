@@ -751,7 +751,7 @@
   }
   .cl-status.problem i {
     background: var(--ui-warn);
-    border-color: var(--ui-warn);
+    border-color: var(--ui-warn-line);
   }
   .cl-status:focus-visible {
     outline: 2px solid var(--fokus);

@@ -34,21 +34,31 @@
     legend?: LegendModel | 'loading' | 'error' | null;
     legendOpen?: boolean;
     onToggleLegend?: () => void;
+    /** Name anklickbar: Objekt in der Szene anwählen (eigene Pläne, 3D-Modelle, Zeichnungen) */
+    onSelect?: () => void;
+    selected?: boolean;
   }
   let {
     name, meta, description, on, opacity = 1, busy = false, failed = false, unknown = false, disabled = false, locked, removeLabel,
-    onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock, legend = null, legendOpen = false, onToggleLegend
+    onToggle, onOpacityInput, onOpacityCommit, onRefresh, onRemove, onToggleLock, legend = null, legendOpen = false, onToggleLegend, onSelect, selected = false
   }: Props = $props();
   const pct = $derived(Math.round(opacity * 100));
   const legendId = `lg-${Math.random().toString(36).slice(2, 8)}`;
 </script>
 
-<li class="lrow" class:on>
+<li class="lrow" class:on class:selected>
   <div class="main">
-    <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
-      <span class="name" title={name} use:expandable>{name}</span>
-      {#if meta}<span class="meta" title={meta} use:expandable>{meta}</span>{/if}
-    </div>
+    {#if onSelect}
+      <button type="button" class="text pick" aria-pressed={selected} title={t('Select in the model')} onclick={onSelect}>
+        <span class="name" use:expandable>{name}</span>
+        {#if meta}<span class="meta" use:expandable>{meta}</span>{/if}
+      </button>
+    {:else}
+      <div class="text" use:tooltip={description ? { text: name, description, placement: 'right' } : { text: '' }}>
+        <span class="name" title={name} use:expandable>{name}</span>
+        {#if meta}<span class="meta" title={meta} use:expandable>{meta}</span>{/if}
+      </div>
+    {/if}
     {#if busy}
       <span class="state" aria-label={t('Loading…')}><Spinner size={13} /></span>
     {:else if failed}
@@ -178,6 +188,24 @@
     gap: 1px;
     min-width: 0;
     flex: 1;
+  }
+  /* anwählbarer Name (eigene Pläne, 3D-Modelle, Zeichnungen): ein Knopf ohne eigene Fläche, die Zeile zeigt die Auswahl */
+  .text.pick {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .text.pick:focus-visible {
+    outline: 2px solid var(--fokus, currentColor);
+    outline-offset: 2px;
+    border-radius: var(--r-knopf-s);
+  }
+  .lrow.selected {
+    background: var(--wahl-zeile);
   }
   .name {
     font-size: var(--fs-wert);

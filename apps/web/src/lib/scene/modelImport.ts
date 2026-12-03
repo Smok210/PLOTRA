@@ -12,6 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GenericObject, Point2 } from '../types';
 import { lonLatToLocal } from '../util/geo';
 import { utmLike, utmToLonLat, utmZoneOf } from '../cad/utm';
+import { featureEdges } from './modelEdges';
 
 export type ModelFormat = 'ifc' | 'obj';
 export type ModelUnit = 'mm' | 'cm' | 'm';
@@ -79,15 +80,51 @@ export interface LoadedModel {
   /** IFC: Lage des Projektursprungs und Richtung der Projekt-x-Achse im normierten Modell (three-Koordinaten x/z) */
   frame?: { origin: { x: number; z: number }; xDir: { x: number; z: number } };
   georef?: ModelGeoref | null;
+  /** OBJ: aus der Datei geschätzte Achse oben (unabhängig von der beim Laden gewählten) */
+  upGuess?: ModelUp;
+  /** Kanten (Segmentpaare im normierten Modell) wie bei den Baukörpern, einmal je geladenem Modell berechnet */
+  edges?: Float32Array | null;
 }
 
 const MODEL_MATERIAL = () => new THREE.MeshLambertMaterial({ color: 0xf1f1ee, side: THREE.DoubleSide });
+
+/**
+ * Losgelöste Teile über oder unter dem Modell entfernen (Nutzer 03.12.2026: Vectorworks legt den Lageplan als eigene Objekte
+ * rund 130 m über das Gebäude). Sie blähten die Ausdehnung auf: Höhe, Mitte und Grundfläche passten nicht mehr zum Gebäude.
+ * Die Teile werden nach ihrer Höhenlage zu Gruppen zusammengefasst, die sich berühren oder nah beieinander liegen; bleibt
+ * zwischen zwei Gruppen eine Lücke von mehr als GAP_M, gilt nur die Gruppe mit der meisten Geometrie als Modell.
+ */
+const GAP_M = 5;
+function dropDetachedParts(root: THREE.Object3D) {
+  const parts: { mesh: THREE.Mesh; lo: number; hi: number; n: number }[] = [];
+  root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const b = new THREE.Box3().setFromObject(mesh);
+    if (!b.isEmpty()) parts.push({ mesh, lo: b.min.y, hi: b.max.y, n: mesh.geometry.attributes.position?.count ?? 0 });
+  });
+  if (parts.length < 2) return;
+  parts.sort((p, q) => p.lo - q.lo);
+  const groups: { hi: number; n: number; items: typeof parts }[] = [];
+  for (const p of parts) {
+    const g = groups[groups.length - 1];
+    if (g && p.lo <= g.hi + GAP_M) {
+      g.hi = Math.max(g.hi, p.hi);
+      g.n += p.n;
+      g.items.push(p);
+    } else groups.push({ hi: p.hi, n: p.n, items: [p] });
+  }
+  if (groups.length < 2) return;
+  const keep = groups.reduce((a, g) => (g.n > a.n ? g : a));
+  for (const g of groups) if (g !== keep) for (const p of g.items) p.mesh.removeFromParent();
+}
 
 /** Gruppe in Meter und Y oben bringen, mittig um den Ursprung legen, Unterkante auf 0 */
 function normalize(root: THREE.Group, unitToM: number, up: ModelUp): LoadedModel {
   if (up === 'z') root.rotation.x = -Math.PI / 2;
   root.scale.setScalar(unitToM);
   root.updateMatrixWorld(true);
+  dropDetachedParts(root);
   const box = new THREE.Box3().setFromObject(root);
   const wrap = new THREE.Group();
   wrap.add(root);
@@ -113,6 +150,62 @@ function normalize(root: THREE.Group, unitToM: number, up: ModelUp): LoadedModel
   return { root: wrap, size: { x: size.x, y: size.y, z: size.z }, meshes, triangles, shift } as LoadedModel & { shift: { x: number; z: number } };
 }
 
+/*
+ * Achse oben raten (Nutzer 03.12.2026: OBJ aus Rhino/Vectorworks/SketchUp sind meist Z oben und lagen gekippt). Gebäude haben
+ * viel waagrechte Fläche (Decken, Dächer, Böden): die Achse, zu der die meiste Fläche senkrecht steht, ist oben. Wände verteilen
+ * sich auf die beiden waagrechten Achsen und verlieren deshalb.
+ */
+export function guessUpAxis(meshes: { positions: ArrayLike<number>; index?: ArrayLike<number> | null }[]): ModelUp {
+  let ay = 0;
+  let az = 0;
+  for (const { positions: p, index } of meshes) {
+    const n = index ? index.length : p.length / 3;
+    for (let i = 0; i + 2 < n; i += 3) {
+      const a = 3 * (index ? index[i] : i);
+      const b = 3 * (index ? index[i + 1] : i + 1);
+      const c = 3 * (index ? index[i + 2] : i + 2);
+      const ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2];
+      const vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2];
+      const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      const len = Math.hypot(nx, ny, nz);
+      if (!(len > 0)) continue;
+      // nur (fast) waagrechte Flächen zählen, gewichtet mit ihrer Fläche (len / 2)
+      if (Math.abs(ny) > 0.9 * len) ay += len;
+      else if (Math.abs(nz) > 0.9 * len) az += len;
+    }
+  }
+  return az > ay ? 'z' : 'y';
+}
+
+/** Kanten eines normierten Modells (Knickwinkel wie bei den Baukörpern); sehr große Modelle ohne Kanten */
+const MAX_EDGE_TRIANGLES = 1_500_000;
+export function modelEdges(m: LoadedModel): Float32Array | null {
+  if (m.edges !== undefined) return m.edges;
+  if (m.triangles > MAX_EDGE_TRIANGLES) return (m.edges = null);
+  // alle Dreiecke im normierten Modell (Meter), dann Kanten ohne Dreiecksdiagonalen (modelEdges.ts, Nutzer 03.12.2026)
+  const tris: number[] = [];
+  const v = new THREE.Vector3();
+  m.root.updateMatrixWorld(true);
+  m.root.traverse((o) => {
+    const mesh = o as THREE.Mesh;
+    if (!mesh.isMesh) return;
+    const mat = mesh.material as THREE.Material;
+    if (mat && (mat as THREE.MeshLambertMaterial).transparent) return;
+    const pos = mesh.geometry.getAttribute('position');
+    const idx = mesh.geometry.index;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+      tris.push(v.x, v.y, v.z);
+    }
+  });
+  const out = featureEdges(tris, { creaseDeg: 20, tol: 0.002 });
+  return (m.edges = out.length ? out : null);
+}
+
+/** nur für Tests: normieren (Meter, Y oben) */
+export const normalizeForTest = (root: THREE.Group) => normalize(root, 1, 'y');
+
 /* ---------------- OBJ ---------------- */
 
 async function loadObj(url: string, unit: ModelUnit, up: ModelUp): Promise<LoadedModel> {
@@ -127,9 +220,20 @@ async function loadObj(url: string, unit: ModelUnit, up: ModelUp): Promise<Loade
       if (!mesh.geometry.attributes.normal) mesh.geometry.computeVertexNormals();
     }
   });
+  const upGuess = guessUpAxis(
+    (() => {
+      const list: { positions: ArrayLike<number>; index?: ArrayLike<number> | null }[] = [];
+      // OBJLoader legt die Netze ohne eigene Transformation an: die Rohdaten genügen
+      obj.traverse((m) => {
+        const mesh = m as THREE.Mesh;
+        if (mesh.isMesh) list.push({ positions: mesh.geometry.attributes.position.array, index: mesh.geometry.index?.array ?? null });
+      });
+      return list;
+    })()
+  );
   const root = new THREE.Group();
   root.add(obj);
-  return normalize(root, UNIT_TO_M[unit], up);
+  return { ...normalize(root, UNIT_TO_M[unit], up), upGuess };
 }
 
 /** Einheit einer OBJ-Datei raten: sehr große Ausdehnung = Millimeter, große = Zentimeter (Gebäude sind selten über 500 m) */

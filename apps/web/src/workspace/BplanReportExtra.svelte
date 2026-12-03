@@ -233,7 +233,7 @@
     border-left: 2px solid var(--grey-300, var(--fog-50));
   }
   .fig.flag {
-    border-left-color: var(--ui-warn);
+    border-left-color: var(--ui-warn-line);
   }
   .k {
     font-size: var(--p-schrift-15);

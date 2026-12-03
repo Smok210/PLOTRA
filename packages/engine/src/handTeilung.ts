@@ -1,0 +1,381 @@
+/**
+ * Händische Wohnungsteilung (Nutzer 03.12.2026: „in der schematischen 2D-Grundrissansicht die Wohnungsteilung bearbeitbar machen –
+ * Kanten und Eckpunkte verschieben, Wohnungen ergänzen“). Ergänzt die Grenzverschiebung aus dem Grundriss-Editor (userTeilung.ts,
+ * Dok. 52 E5) um Teilen, Zusammenlegen und Typ setzen – und darum, dass 3D und Kennzahlen der Teilung folgen:
+ *
+ * - Die Teilung (Kerne + Felder aus achsparallelen Kacheln, gebäude-lokale Meter) bleibt das Datenmodell. Bearbeitete Felder tragen
+ *   `Teilung.user`; der Grundrissdienst plant aus ihnen wie aus jeder Teilung (anchoredDivision), damit bleiben Grundrisse und
+ *   Raumaufteilung möglich.
+ * - `applyTeilungVolumes` baut die Wohnungsvolumen eines Abschnitts aus den Feldern der Teilung (je Wohngeschoss ein Prisma je Feld)
+ *   über adoptFloorplan. Die Engine ruft es nach jeder Neuberechnung mit übernommener Vorgabe auf (regenerateBuilding), die App nach
+ *   jeder Bearbeitung – 3D, Wohnungszahl, Mix, NUF und Sonnenstunden je Wohnung zeigen so die händische Teilung, auch nach dem Neuladen.
+ */
+import polygonClipping from 'polygon-clipping';
+import type { Teilung, TeilungField, TeilungPt } from './floorplan.js';
+import type { Building, DetailedDetailing } from './types.js';
+import { UNIT_SIZES, UNIT_TYPES, type UnitType } from './typologies.js';
+import { adoptFloorplan } from './adoptFloorplan.js';
+import { bottomTriangles, boundaryRings } from './basement.js';
+
+const EPS = 1e-6;
+const round = (v: number): number => Math.round(v * 10000) / 10000;
+
+function signedArea(p: readonly TeilungPt[]): number {
+  let a = 0;
+  for (let i = 0; i < p.length; i++) {
+    const q = p[i]!;
+    const r = p[(i + 1) % p.length]!;
+    a += q.x * r.y - r.x * q.y;
+  }
+  return a / 2;
+}
+
+/** Bruttofläche eines Felds (Summe seiner Kacheln), m² */
+export function fieldArea(f: Pick<TeilungField, 'rects'>): number {
+  return f.rects.reduce((s, r) => s + Math.abs(signedArea(r)), 0);
+}
+
+/** Umriss eines Felds: Vereinigung seiner Kacheln (größte Fläche, gegen den Uhrzeigersinn); null ohne Fläche */
+export function fieldOutline(f: Pick<TeilungField, 'rects'>): TeilungPt[] | null {
+  const rings = f.rects.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > EPS);
+  if (!rings.length) return null;
+  const toGeom = (r: readonly TeilungPt[]) => [[...r, r[0]!].map((p) => [p.x, p.y] as [number, number])];
+  let res: ReturnType<typeof polygonClipping.union>;
+  try {
+    const [first, ...rest] = rings.map(toGeom);
+    res = polygonClipping.union(first!, ...rest);
+  } catch {
+    const big = [...rings].sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)))[0]!;
+    return signedArea(big) < 0 ? [...big].reverse() : [...big];
+  }
+  const polys = res.map((p) => p[0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
+  const best = polys.sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)))[0];
+  if (!best || best.length < 3) return null;
+  return signedArea(best) < 0 ? best.reverse() : best;
+}
+
+/** Wohnungstyp zur Wohnfläche (m²): der Typ, in dessen Spanne sie liegt, sonst der mit der nächsten Nenngröße */
+export function unitTypeForArea(nia: number): UnitType {
+  const inside = UNIT_TYPES.filter((t) => nia >= UNIT_SIZES[t].min - EPS && nia <= UNIT_SIZES[t].max + EPS);
+  if (inside.length) return inside.reduce((a, b) => (Math.abs(UNIT_SIZES[b].nominal - nia) < Math.abs(UNIT_SIZES[a].nominal - nia) ? b : a));
+  return UNIT_TYPES.reduce((a, b) => (Math.abs(UNIT_SIZES[b].nominal - nia) < Math.abs(UNIT_SIZES[a].nominal - nia) ? b : a));
+}
+
+/** Felder als Vorgabe des Nutzers markieren: Machbarkeit (fit) der geänderten Felder und Ersatzteilungen (alt) entfallen */
+export function markUserFields(t: Teilung, ids: readonly string[]): Teilung {
+  const changed = new Set(ids);
+  const { alt: _alt, ...rest } = t as Teilung & { alt?: unknown };
+  void _alt;
+  const known = new Set(t.fields.map((f) => f.id));
+  return {
+    ...(rest as Teilung),
+    fields: t.fields.map((f) => {
+      if (!changed.has(f.id)) return f;
+      const { fit: _fit, ...g } = f;
+      void _fit;
+      return g;
+    }),
+    user: { source: 'plan-edit', fields: [...new Set([...(t.user?.fields ?? []), ...ids])].filter((id) => known.has(id)) },
+  };
+}
+
+// ---- Kacheln in einem Rahmen (u längs, n quer) ---------------------------------------------------------------------
+
+interface Frame { o: TeilungPt; u: TeilungPt; n: TeilungPt }
+interface LRect { t0: number; t1: number; o0: number; o1: number }
+const along = (f: Frame, p: TeilungPt) => (p.x - f.o.x) * f.u.x + (p.y - f.o.y) * f.u.y;
+const across = (f: Frame, p: TeilungPt) => (p.x - f.o.x) * f.n.x + (p.y - f.o.y) * f.n.y;
+/** Kachel als Rechteck im Rahmen; null, wenn sie darin nicht achsparallel ist */
+function rectIn(f: Frame, ring: readonly TeilungPt[]): LRect | null {
+  if (ring.length !== 4) return null;
+  const ts = ring.map((p) => along(f, p));
+  const os = ring.map((p) => across(f, p));
+  const r = { t0: Math.min(...ts), t1: Math.max(...ts), o0: Math.min(...os), o1: Math.max(...os) };
+  const ok = ring.every((_, i) => (Math.abs(ts[i]! - r.t0) < 0.01 || Math.abs(ts[i]! - r.t1) < 0.01) && (Math.abs(os[i]! - r.o0) < 0.01 || Math.abs(os[i]! - r.o1) < 0.01));
+  return ok ? r : null;
+}
+function ringIn(f: Frame, r: LRect, ccw: boolean): TeilungPt[] {
+  const P = (t: number, o: number): TeilungPt => ({ x: round(f.o.x + f.u.x * t + f.n.x * o), y: round(f.o.y + f.u.y * t + f.n.y * o) });
+  const ring = [P(r.t0, r.o0), P(r.t1, r.o0), P(r.t1, r.o1), P(r.t0, r.o1)];
+  return signedArea(ring) > 0 === ccw ? ring : ring.reverse();
+}
+
+/** Rahmen einer Kachel: u = die Kante, die am ehesten zu `dir` parallel liegt */
+function frameOf(ring: readonly TeilungPt[], dir: TeilungPt): Frame | null {
+  if (ring.length !== 4) return null;
+  let best: { u: TeilungPt; score: number } | null = null;
+  for (let i = 0; i < 2; i++) {
+    const a = ring[i]!;
+    const b = ring[i + 1]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < EPS) continue;
+    let u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+    if (u.x * dir.x + u.y * dir.y < 0) u = { x: -u.x, y: -u.y };
+    const score = Math.abs(u.x * dir.x + u.y * dir.y);
+    if (!best || score > best.score) best = { u, score };
+  }
+  if (!best) return null;
+  return { o: ring[0]!, u: best.u, n: { x: -best.u.y, y: best.u.x } };
+}
+
+export type HandTeilungError = 'not-found' | 'too-small' | 'not-adjacent' | 'not-rectangular';
+export interface HandTeilungResult {
+  teilung: Teilung;
+  /** neue bzw. geänderte Felder */
+  fields: string[];
+}
+
+/**
+ * Wohnung teilen (Wohnung ergänzen): das Feld wird quer zu `dir` (Richtung des Abschnitts, längs der Fassade) an der Stelle `ratio`
+ * seiner Länge geschnitten – beide Teile behalten die Fassaden. Jedes Teil muss mindestens `minWidth` m breit sein. Typen nach Fläche
+ * (`niaRatio` = Wohnfläche / Bruttofläche des Abschnitts).
+ */
+export function splitTeilungField(t: Teilung, fieldId: string, dir: TeilungPt, opts: { ratio?: number; minWidth?: number; niaRatio?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+  const fi = t.fields.findIndex((f) => f.id === fieldId);
+  const f = t.fields[fi];
+  if (!f) return { error: 'not-found' };
+  const ratio = Math.min(0.9, Math.max(0.1, opts.ratio ?? 0.5));
+  const minWidth = opts.minWidth ?? 2.5;
+  const k = opts.niaRatio ?? 0.8;
+  const dl = Math.hypot(dir.x, dir.y) || 1;
+  const big = [...f.rects].sort((a, b) => Math.abs(signedArea(b)) - Math.abs(signedArea(a)))[0];
+  const fr = big ? frameOf(big, { x: dir.x / dl, y: dir.y / dl }) : null;
+  if (!fr) return { error: 'not-rectangular' };
+  const rects = f.rects.map((r) => ({ ring: r, r: rectIn(fr, r), ccw: signedArea(r) > 0 }));
+  if (rects.some((x) => !x.r)) return { error: 'not-rectangular' };
+  const t0 = Math.min(...rects.map((x) => x.r!.t0));
+  const t1 = Math.max(...rects.map((x) => x.r!.t1));
+  const cut = t0 + (t1 - t0) * ratio;
+  if (cut - t0 < minWidth - EPS || t1 - cut < minWidth - EPS) return { error: 'too-small' };
+  const a: TeilungPt[][] = [];
+  const b: TeilungPt[][] = [];
+  for (const x of rects) {
+    const r = x.r!;
+    if (r.t1 <= cut + EPS) a.push(x.ring);
+    else if (r.t0 >= cut - EPS) b.push(x.ring);
+    else {
+      a.push(ringIn(fr, { ...r, t1: cut }, x.ccw));
+      b.push(ringIn(fr, { ...r, t0: cut }, x.ccw));
+    }
+  }
+  if (!a.length || !b.length) return { error: 'too-small' };
+  const ids = new Set(t.fields.map((g) => g.id));
+  let n = 2;
+  while (ids.has(`${f.id}.${n}`)) n++;
+  const nb = `${f.id}.${n}`;
+  const typeA = unitTypeForArea(fieldArea({ rects: a }) * k);
+  const typeB = unitTypeForArea(fieldArea({ rects: b }) * k);
+  const fa: TeilungField = { ...f, rects: a, unitType: typeA, nominalAreaM2: UNIT_SIZES[typeA].nominal };
+  const fb: TeilungField = { ...f, id: nb, rects: b, unitType: typeB, nominalAreaM2: UNIT_SIZES[typeB].nominal };
+  delete fa.upType;
+  delete fb.upType;
+  const fields = [...t.fields.slice(0, fi), fa, fb, ...t.fields.slice(fi + 1)];
+  return { teilung: markUserFields({ ...t, fields }, [f.id, nb]), fields: [f.id, nb] };
+}
+
+/** gemeinsame Kantenlänge zweier Felder (m): kollineare, gegenläufige Kanten ihrer Kacheln */
+export function sharedEdgeLength(a: Pick<TeilungField, 'rects'>, b: Pick<TeilungField, 'rects'>, tol = 0.02): number {
+  let len = 0;
+  for (const ra of a.rects)
+    for (const rb of b.rects)
+      for (let i = 0; i < ra.length; i++) {
+        const p = ra[i]!;
+        const q = ra[(i + 1) % ra.length]!;
+        const l = Math.hypot(q.x - p.x, q.y - p.y);
+        if (l < EPS) continue;
+        const u = { x: (q.x - p.x) / l, y: (q.y - p.y) / l };
+        for (let j = 0; j < rb.length; j++) {
+          const s = rb[j]!;
+          const e = rb[(j + 1) % rb.length]!;
+          const off = (x: TeilungPt) => (x.x - p.x) * -u.y + (x.y - p.y) * u.x;
+          if (Math.abs(off(s)) > tol || Math.abs(off(e)) > tol) continue;
+          const ts = (s.x - p.x) * u.x + (s.y - p.y) * u.y;
+          const te = (e.x - p.x) * u.x + (e.y - p.y) * u.y;
+          len += Math.max(0, Math.min(l, Math.max(ts, te)) - Math.max(0, Math.min(ts, te)));
+        }
+      }
+  return len;
+}
+
+/** zwei benachbarte Wohnungen zusammenlegen (gemeinsame Kante ≥ 1 m); die erste behält ihre Id, der Typ folgt der Fläche */
+export function mergeTeilungFields(t: Teilung, aId: string, bId: string, opts: { niaRatio?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+  const a = t.fields.find((f) => f.id === aId);
+  const b = t.fields.find((f) => f.id === bId);
+  if (!a || !b || a === b) return { error: 'not-found' };
+  if (sharedEdgeLength(a, b) < 1 - EPS) return { error: 'not-adjacent' };
+  const rects = [...a.rects, ...b.rects];
+  const type = unitTypeForArea(fieldArea({ rects }) * (opts.niaRatio ?? 0.8));
+  const merged: TeilungField = { ...a, rects, unitType: type, nominalAreaM2: UNIT_SIZES[type].nominal };
+  delete merged.upType;
+  const fields = t.fields.filter((f) => f.id !== bId).map((f) => (f.id === aId ? merged : f));
+  const next = markUserFields({ ...t, fields }, [aId]);
+  return { teilung: next, fields: [aId] };
+}
+
+/** Wohnungstyp eines Felds setzen */
+export function setTeilungFieldType(t: Teilung, id: string, unitType: UnitType): HandTeilungResult | { error: HandTeilungError } {
+  const f = t.fields.find((x) => x.id === id);
+  if (!f) return { error: 'not-found' };
+  const fields = t.fields.map((x) => {
+    if (x.id !== id) return x;
+    const g: TeilungField = { ...x, unitType, nominalAreaM2: UNIT_SIZES[unitType].nominal };
+    delete g.upType;
+    return g;
+  });
+  return { teilung: markUserFields({ ...t, fields }, [id]), fields: [id] };
+}
+
+/**
+ * Flächenfaktoren der Wohnungen eines Abschnitts: Wohnfläche (NIA) bzw. Kennzahl GIA der Engine je m² Feldfläche der Teilung (die
+ * Felder liegen innerhalb der Außenwände; die Engine zieht je Wohnung Wände ab). Aus den aktuellen Volumen eines Wohngeschosses;
+ * ohne Volumen 0,95.
+ */
+export function teilungAreaFactors(b: Building, blockIndex: number): { nia: number; gia: number } {
+  const det = b.detailing as DetailedDetailing | undefined;
+  const t = det?.blocks?.[blockIndex]?.teilung as Teilung | undefined;
+  const fields = t?.fields?.reduce((s, f) => s + fieldArea(f), 0) ?? 0;
+  let nia = 0, gia = 0;
+  const floor0 = (det?.meshDatas ?? []).find((m) => m.properties.blockIndex === blockIndex && m.properties.type === 'apartment')?.properties.floorIndex;
+  for (const m of det?.meshDatas ?? []) {
+    const p = m.properties;
+    if (p.blockIndex !== blockIndex || p.type !== 'apartment' || p.floorIndex !== floor0) continue;
+    nia += p.netInternalArea || 0;
+    gia += p.grossInternalArea || 0;
+  }
+  const ok = (r: number) => (r > 0.6 && r <= 1.3 ? r : 0.95);
+  return fields > 0 && nia > 0 ? { nia: ok(nia / fields), gia: ok(gia / fields) } : { nia: 0.95, gia: 0.95 };
+}
+
+/** Wohnfläche je m² Feldfläche (für den Typ nach Fläche beim Teilen und Zusammenlegen) */
+export function teilungNiaRatio(b: Building, blockIndex: number): number {
+  return teilungAreaFactors(b, blockIndex).nia;
+}
+
+/**
+ * Kacheln bis an den Umriss des Abschnitts ziehen: Die Teilung endet an der Innenseite der Außen- bzw. Haustrennwand, die
+ * Wohnungsvolumen der Engine reichen bis an die Außenkante (Bruttofläche). Eine Kachelseite, vor der im Abstand ≤ `maxGap` eine
+ * parallele Kante des Umrisses liegt, wird auf diese Kante gelegt.
+ */
+export function extendToOutline(rects: readonly TeilungPt[][], outline: readonly (readonly [number, number])[][], maxGap = 0.8): TeilungPt[][] {
+  const edges: [TeilungPt, TeilungPt][] = [];
+  for (const r of outline) for (let i = 0; i < r.length; i++) edges.push([{ x: r[i]![0], y: r[i]![1] }, { x: r[(i + 1) % r.length]![0], y: r[(i + 1) % r.length]![1] }]);
+  return rects.map((ring) => {
+    const fr = frameOf(ring, { x: 1, y: 0 });
+    const r = fr && rectIn(fr, ring);
+    if (!fr || !r) return ring;
+    const out = { ...r };
+    for (const [a, b] of edges) {
+      const ta = along(fr, a), tb = along(fr, b), oa = across(fr, a), ob = across(fr, b);
+      if (Math.abs(oa - ob) < 0.02) {
+        // parallel zur t-Achse: unten / oben
+        const o = (oa + ob) / 2;
+        const lo = Math.min(ta, tb), hi = Math.max(ta, tb);
+        if (Math.min(hi, r.t1) - Math.max(lo, r.t0) < Math.min(0.5, (r.t1 - r.t0) / 2)) continue;
+        if (o > r.o1 + EPS && o - r.o1 <= maxGap) out.o1 = Math.max(out.o1, o);
+        if (o < r.o0 - EPS && r.o0 - o <= maxGap) out.o0 = Math.min(out.o0, o);
+      } else if (Math.abs(ta - tb) < 0.02) {
+        const t = (ta + tb) / 2;
+        const lo = Math.min(oa, ob), hi = Math.max(oa, ob);
+        if (Math.min(hi, r.o1) - Math.max(lo, r.o0) < Math.min(0.5, (r.o1 - r.o0) / 2)) continue;
+        if (t > r.t1 + EPS && t - r.t1 <= maxGap) out.t1 = Math.max(out.t1, t);
+        if (t < r.t0 - EPS && r.t0 - t <= maxGap) out.t0 = Math.min(out.t0, t);
+      }
+    }
+    return ringIn(fr, out, signedArea(ring) > 0);
+  });
+}
+
+/**
+ * Schmale Lücken zwischen Wohnungen schließen (Eckabschnitte: die Engine schlägt den Streifen an der Ecke einer Wohnung zu): eine
+ * Kachelseite, vor der im Abstand ≤ `maxGap` die parallele Seite einer Kachel einer anderen Wohnung liegt, rückt bis an diese heran –
+ * sofern der Streifen dazwischen frei ist (kein Kern, keine Galerie, keine andere Kachel). Reihenfolge der Felder: die erste Wohnung
+ * bekommt den Streifen, die zweite findet danach keine Lücke mehr.
+ */
+export function closeGaps(fields: readonly TeilungPt[][][], obstacles: readonly TeilungPt[][], maxGap = 0.8): TeilungPt[][][] {
+  const out = fields.map((rs) => rs.map((r) => r.map((p) => ({ ...p }))));
+  const overlapArea = (fr: Frame, a: LRect, ring: readonly TeilungPt[]): number => {
+    const ts = ring.map((p) => along(fr, p)), os = ring.map((p) => across(fr, p));
+    const b = { t0: Math.min(...ts), t1: Math.max(...ts), o0: Math.min(...os), o1: Math.max(...os) };
+    return Math.max(0, Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0)) * Math.max(0, Math.min(a.o1, b.o1) - Math.max(a.o0, b.o0));
+  };
+  for (let fi = 0; fi < out.length; fi++) {
+    for (let ri = 0; ri < out[fi]!.length; ri++) {
+      const ring = out[fi]![ri]!;
+      const fr = frameOf(ring, { x: 1, y: 0 });
+      const r = fr && rectIn(fr, ring);
+      if (!fr || !r) continue;
+      const others = out.flatMap((rs, j) => (j === fi ? [] : rs));
+      const cur = { ...r };
+      for (const side of ['o0', 'o1', 't0', 't1'] as const) {
+        let best: number | null = null;
+        for (const q of others) {
+          const qr = rectIn(fr, q);
+          if (!qr) continue;
+          const alongT = side === 'o0' || side === 'o1';
+          const ov = alongT ? Math.min(qr.t1, cur.t1) - Math.max(qr.t0, cur.t0) : Math.min(qr.o1, cur.o1) - Math.max(qr.o0, cur.o0);
+          if (ov < Math.min(0.5, alongT ? (cur.t1 - cur.t0) / 2 : (cur.o1 - cur.o0) / 2)) continue;
+          const edge = side === 'o0' ? qr.o1 : side === 'o1' ? qr.o0 : side === 't0' ? qr.t1 : qr.t0;
+          const gap = side === 'o0' || side === 't0' ? cur[side] - edge : edge - cur[side];
+          if (gap <= 0.01 || gap > maxGap) continue;
+          if (best === null || Math.abs(edge - cur[side]) < Math.abs(best - cur[side])) best = edge;
+        }
+        if (best === null) continue;
+        const strip: LRect = side === 'o0' ? { ...cur, o1: cur.o0, o0: best } : side === 'o1' ? { ...cur, o0: cur.o1, o1: best } : side === 't0' ? { ...cur, t1: cur.t0, t0: best } : { ...cur, t0: cur.t1, t1: best };
+        const inner: LRect = { t0: strip.t0 + 0.01, t1: strip.t1 - 0.01, o0: strip.o0 + 0.01, o1: strip.o1 - 0.01 };
+        if ([...obstacles, ...others].some((q) => overlapArea(fr, inner, q) > 0.01)) continue;
+        cur[side] = best;
+      }
+      out[fi]![ri] = ringIn(fr, cur, signedArea(ring) > 0);
+    }
+  }
+  return out;
+}
+
+/** Umriss des Abschnitts (Unterseite seines Blockvolumens), gebäude-lokal */
+function blockOutline(b: Building, blockIndex: number): [number, number][][] {
+  const det = b.detailing as DetailedDetailing;
+  const m = (det.meshDatas ?? []).find((x) => x.properties.blockIndex === blockIndex && x.properties.type === 'block-volume');
+  if (!m?.mesh?.positions?.length) return [];
+  return boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
+}
+
+/**
+ * Wohnungsvolumen eines Abschnitts aus den Feldern seiner Teilung (je Wohngeschoss ein Prisma je Feld, Typ des Felds, Wohnfläche =
+ * Umrissfläche × Verhältnis des Abschnitts). Der Abschnitt merkt keinen Grundriss (floorplanKey bleibt, wie er war). Ohne Teilung,
+ * ohne Wohngeschoss oder ohne gültiges Feld bleibt das Gebäude unverändert.
+ */
+export function applyTeilungVolumes(b: Building, blockIndex: number): Building {
+  const det = b.detailing as DetailedDetailing | undefined;
+  if (det?.type !== 'detailed') return b;
+  const bl = det.blocks[blockIndex];
+  const t = bl?.teilung as Teilung | undefined;
+  if (!bl || !t?.fields?.length) return b;
+  const k = teilungAreaFactors(b, blockIndex);
+  const outline = blockOutline(b, blockIndex);
+  const giaOf: number[] = [];
+  const obstacles = [...t.cores.map((c) => c.rect), ...(t.galleries ?? []).map((g) => g.rect), ...(t.corridors ?? []).map((g) => g.rect)];
+  const closed = closeGaps(t.fields.map((f) => f.rects), obstacles);
+  const units = t.fields.flatMap((f, i) => {
+    const rects = closed[i]!;
+    const poly = fieldOutline(outline.length ? { rects: extendToOutline(rects, outline) } : { rects });
+    if (!poly) return [];
+    giaOf.push(round(fieldArea(f) * k.gia));
+    return [{ unitType: f.unitType, polygon: poly, woflvM2: round(fieldArea(f) * k.nia) }];
+  });
+  if (!units.length) return b;
+  const res = adoptFloorplan({ building: b, blocks: [{ blockIndex, key: 'teilung', units }] });
+  const out = res.success ? (res.plotraObjects[0] as Building | undefined) : undefined;
+  if (!out || res.messages.length) return b;
+  const od = out.detailing as DetailedDetailing;
+  // Kennzahl GIA wie die Engine (Faktor auf die Feldfläche); adoptFloorplan setzt die Umrissfläche bis an die Außenkante
+  const meshDatas = (od.meshDatas ?? []).map((m) =>
+    m.properties.blockIndex === blockIndex && m.properties.type === 'apartment' && giaOf[m.properties.unitIndex] !== undefined ? { ...m, properties: { ...m.properties, grossInternalArea: giaOf[m.properties.unitIndex]! } } : m
+  );
+  const blocks = od.blocks.map((x, i) => {
+    if (i !== blockIndex) return x;
+    const { floorplanKey: _k, ...rest } = x;
+    void _k;
+    return bl.floorplanKey ? { ...rest, floorplanKey: bl.floorplanKey } : rest;
+  });
+  return { ...out, detailing: { ...od, blocks, meshDatas } };
+}

@@ -3383,7 +3383,7 @@
   .env-list li.medium,
   .env-list li.failed,
   .env-list li.bad {
-    border-left-color: var(--ui-warn);
+    border-left-color: var(--ui-warn-line);
   }
   .env-list li.st {
     color: var(--ui-text-2);

@@ -62,6 +62,7 @@ import { checkSetbacks, insetPolygonVar, partRoof, setbackAreas, resolveSetbackR
 import { createRng, hashString, type Rng } from './random.js';
 import { segmentRun, type SegBlock } from './segmentation.js';
 import { carryUserTeilung } from './userTeilung.js';
+import { applyTeilungVolumes } from './handTeilung.js';
 import { LG_CORNER_ARM_SIDE_REVISION } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
 import { laubengangNoiseAlternative } from './noiseAlternative.js';
@@ -3220,6 +3221,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) bleiben, solange Lage und Typologie des Abschnitts gleich sind
   const carried = geometryChanged ? null : carryUserTeilung(blocks, out);
   if (carried) out = carried.building;
+  // händische Teilung (handTeilung.ts): Wohnungsvolumen der übernommenen Abschnitte aus den Feldern, nicht aus dem Layout der Engine
+  for (const k of carried?.kept ?? []) out = applyTeilungVolumes(out, k);
   const ofp = out.footprint as PolylineFootprint;
   if (geometryChanged) {
     ofp.points = fp.points.map((p) => ({ x: p.x, y: p.y }));

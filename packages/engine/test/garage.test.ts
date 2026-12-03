@@ -198,8 +198,16 @@ describe('Längsparker punktuell ergänzend (Nutzer 02.12.2026)', () => {
   const ramp = [{ x: 30, y: 0 }, { x: 36.5, y: 0 }, { x: 36.5, y: 21 }, { x: 30, y: 21 }];
   it('keine eigene Aufstellung; Längsparker 6 × 2 m nur als Ergänzung neben den Gassen, ohne Überlappung', () => {
     expect(GARAGE_ARRANGEMENTS.every((k) => k.angle > 0)).toBe(true);
-    const l = garageLayout(zone, cores, ramp, { spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5 });
+    // ein Stellplatzwinkel je Geschoss (Nutzer 03.12.2026): bei 90° füllen hier Wandreihen den Platz – die Längsparker ergänzen
+    // die schräge Aufstellung
+    const l = garageLayout(zone, cores, ramp, { spotWidth: 2.5, spotDepth: 5, aisleWidth: 6.5, arrangement: '45-cross' });
     const par = l.spots.filter((s) => Math.abs(len(s) - 6) < 1e-6);
+    // Winkel zwischen Front und einer Seite (eine Seite darf an einer schrägen Wand mitlaufen)
+    const ang = (s: { x: number; y: number }[], i: number, j: number) => {
+      const fx = s[1]!.x - s[0]!.x, fy = s[1]!.y - s[0]!.y, dx = s[j]!.x - s[i]!.x, dy = s[j]!.y - s[i]!.y;
+      return Math.round((Math.acos(Math.abs(fx * dx + fy * dy) / Math.hypot(fx, fy) / Math.hypot(dx, dy)) * 180) / Math.PI / 5) * 5;
+    };
+    for (const s of l.spots) if (!par.includes(s)) expect([ang(s, 0, 3), ang(s, 1, 2)]).toContain(45);
     expect(par.length).toBeGreaterThan(0);
     expect(par.length).toBeLessThan(l.spots.length * 0.25);
     for (const s of par) {
