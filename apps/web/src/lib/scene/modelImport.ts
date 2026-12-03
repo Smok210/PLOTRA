@@ -12,6 +12,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { GenericObject, Point2 } from '../types';
 import { lonLatToLocal } from '../util/geo';
 import { utmLike, utmToLonLat, utmZoneOf } from '../cad/utm';
+import { featureEdges } from './modelEdges';
 
 export type ModelFormat = 'ifc' | 'obj';
 export type ModelUnit = 'mm' | 'cm' | 'm';
@@ -181,7 +182,8 @@ const MAX_EDGE_TRIANGLES = 1_500_000;
 export function modelEdges(m: LoadedModel): Float32Array | null {
   if (m.edges !== undefined) return m.edges;
   if (m.triangles > MAX_EDGE_TRIANGLES) return (m.edges = null);
-  const out: number[] = [];
+  // alle Dreiecke im normierten Modell (Meter), dann Kanten ohne Dreiecksdiagonalen (modelEdges.ts, Nutzer 03.12.2026)
+  const tris: number[] = [];
   const v = new THREE.Vector3();
   m.root.updateMatrixWorld(true);
   m.root.traverse((o) => {
@@ -189,15 +191,16 @@ export function modelEdges(m: LoadedModel): Float32Array | null {
     if (!mesh.isMesh) return;
     const mat = mesh.material as THREE.Material;
     if (mat && (mat as THREE.MeshLambertMaterial).transparent) return;
-    const e = new THREE.EdgesGeometry(mesh.geometry, 20);
-    const a = e.getAttribute('position');
-    for (let i = 0; i < a.count; i++) {
-      v.fromBufferAttribute(a, i).applyMatrix4(mesh.matrixWorld);
-      out.push(v.x, v.y, v.z);
+    const pos = mesh.geometry.getAttribute('position');
+    const idx = mesh.geometry.index;
+    const n = idx ? idx.count : pos.count;
+    for (let i = 0; i < n; i++) {
+      v.fromBufferAttribute(pos, idx ? idx.getX(i) : i).applyMatrix4(mesh.matrixWorld);
+      tris.push(v.x, v.y, v.z);
     }
-    e.dispose();
   });
-  return (m.edges = out.length ? new Float32Array(out) : null);
+  const out = featureEdges(tris, { creaseDeg: 20, tol: 0.002 });
+  return (m.edges = out.length ? out : null);
 }
 
 /** nur für Tests: normieren (Meter, Y oben) */

@@ -5242,5 +5242,6 @@ const dict: Record<string, string> = {
   "This unit cannot be split here.": "Questo alloggio non può essere diviso qui.",
   "This unit cannot be edited.": "Questo alloggio non può essere modificato.",
   "Edit unit division": "Modifica la divisione degli alloggi",
+  "Select in the model": "Seleziona nel modello",
 };
 export default dict;

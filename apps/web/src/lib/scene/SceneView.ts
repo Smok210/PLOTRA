@@ -737,6 +737,29 @@ function disposeObject(o: THREE.Object3D) {
  * der Zone vor, auch wenn deren Fläche darüber gezeichnet ist. Sonst wäre ein Parkplatz auf dem (gesperrten) Grundstück nicht
  * mehr anwählbar (Nutzer 20.11.2026).
  */
+/** Körper beim Anwählen: Gebäude und importierte 3D-Modelle liegen vor flachen Objekten (Zonen, Pläne, Zeichnungen) */
+function isSolidHit(o: THREE.Object3D): boolean {
+  const c = String(o.userData.category ?? '');
+  return c.startsWith('building') || c === 'model-overlay';
+}
+
+/** senkrechtes Prisma über einem Viereck (Szene: y oben, z = −y des Plans) – unsichtbarer Auswahlkörper */
+function prismGeometry(corners: readonly { x: number; y: number }[], y0: number, y1: number): THREE.BufferGeometry {
+  const n = corners.length;
+  const pos: number[] = [];
+  for (const y of [y0, y1]) for (const c of corners) pos.push(c.x, y, -c.y);
+  const idx: number[] = [];
+  for (let i = 1; i + 1 < n; i++) idx.push(0, i, i + 1, n, n + i, n + i + 1);
+  for (let i = 0; i < n; i++) {
+    const j = (i + 1) % n;
+    idx.push(i, j, n + j, i, n + j, n + i);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(pos), 3));
+  g.setIndex(idx);
+  return g;
+}
+
 function flatHit<T extends { object: THREE.Object3D }>(hits: T[]): T | undefined {
   return hits.find((h) => h.object.userData.category !== 'zone') ?? hits[0];
 }
@@ -3110,6 +3133,8 @@ export class SceneView {
     if (!m) {
       m = base.clone();
       m.side = THREE.DoubleSide;
+      // flache Flächen: geglättete Normalen der Datei ließen die Dreiecke durchscheinen (Nutzer 03.12.2026)
+      (m as THREE.MeshLambertMaterial).flatShading = true;
       SceneView.modelWalls.set(base.uuid, m);
     }
     return m;
@@ -4160,6 +4185,17 @@ export class SceneView {
         inst.add(l);
       }
       grp.add(inst);
+      // Auswahl über einen unsichtbaren Körper in voller Höhe (Nutzer 03.12.2026): die Grundfläche allein lag auf der Höhe eines
+      // Plans darunter, der dann gewann; der Körper ist billig zu prüfen, auch bei großen Modellen
+      const corners = o.footprint.polygon.slice(0, 4);
+      if (corners.length === 4) {
+        const top = (m.elevation ?? 0) + lm.size.y * s;
+        const box = new THREE.Mesh(prismGeometry(corners, 0.02, Math.max(0.5, top)), new THREE.MeshBasicMaterial({ visible: false, side: THREE.DoubleSide }));
+        box.userData.category = 'model-overlay';
+        box.userData.objectId = o.id;
+        box.userData.noTint = true;
+        grp.add(box);
+      }
       this.applyModelLineState(grp, sel, hov);
     };
     const ready = loadedModel(m);
@@ -4337,7 +4373,7 @@ export class SceneView {
     });
     const hits = this.raycaster.intersectObjects(meshes, false);
     // Gebäude vor Flächen bevorzugen
-    const b = hits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    const b = hits.find((h) => isSolidHit(h.object));
     const tr = this.pickScenarioTree();
     if (tr && (!b || tr.d < b.distance)) return tr.id;
     return (b ?? flatHit(hits))?.object.userData.objectId ?? null;
@@ -4368,7 +4404,7 @@ export class SceneView {
     const consider = (kind: 'object' | 'context' | 'tree', id: string | undefined | null, d: number) => {
       if (id && (!best || d < best.d)) best = { kind, id, d };
     };
-    const solidObject = objectHits.find((h) => String(h.object.userData.category ?? '').startsWith('building'));
+    const solidObject = objectHits.find((h) => isSolidHit(h.object));
     if (solidObject) consider('object', solidObject.object.userData.objectId, solidObject.distance);
     const treeHit = this.pickScenarioTree();
     if (treeHit) consider('object', treeHit.id, treeHit.d);

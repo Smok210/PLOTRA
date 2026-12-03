@@ -14,5 +14,6 @@
  "This unit cannot be split here.": "Ce logement ne peut pas être divisé ici.",
  "This unit cannot be edited.": "Ce logement ne peut pas être modifié.",
  "Edit unit division": "Modifier la division des logements",
- "Drag boundaries or corner points. Select a unit to split, merge or retype it.": "Faites glisser limites ou sommets. Sélectionnez un logement pour le diviser, le fusionner ou changer son type."
+ "Drag boundaries or corner points. Select a unit to split, merge or retype it.": "Faites glisser limites ou sommets. Sélectionnez un logement pour le diviser, le fusionner ou changer son type.",
+ "Select in the model": "Sélectionner dans le modèle"
 }
