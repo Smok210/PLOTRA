@@ -117,5 +117,5 @@
  "Round window": "Rond raam",
  "Wall infill": "Wandvulling",
  "Frame ring": "Kozijnring",
- "{n} building(s) use the material of their facade design.": "{n} gebouw(en) gebruiken het materiaal van hun gevelontwerp."
+ "{n} building(s) use the material of their facade design.": "{n} {n:gebouw gebruikt|gebouwen gebruiken} het materiaal van {n:zijn|hun} gevelontwerp."
 }

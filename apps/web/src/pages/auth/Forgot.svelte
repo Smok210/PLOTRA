@@ -86,6 +86,6 @@
   }
   .back {
     align-self: flex-start;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
 </style>

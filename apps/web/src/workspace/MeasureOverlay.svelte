@@ -173,11 +173,11 @@
     z-index: 6;
     transform: translate(-50%, -50%);
     pointer-events: none;
-    padding: 3px 7px;
+    padding: 2px 6px;
     border-radius: var(--r-marke);
     background: var(--v-500);
     color: var(--white);
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
@@ -186,14 +186,14 @@
   }
   .measure-hint {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2);
+    left: var(--ws-mitte, 50%);
     top: var(--ws-gap, 12px);
     transform: translateX(-50%);
     z-index: 6;
     background: var(--white);
     color: var(--tinte);
     font-size: var(--fs-ui);
-    padding: 10px 14px;
+    padding: 12px 12px;
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
     pointer-events: none;

@@ -4,6 +4,7 @@
   import { untrack } from 'svelte';
   import Modal from '../../components/ui/Modal.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Reiter from '../../components/ui/Reiter.svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
@@ -507,16 +508,22 @@
           <Button size="small" variant="secondary" onclick={adoptShared}>{t('Adopt')}</Button>
         </div>
       {/if}
-      <div class="chips" role="tablist" aria-label={t('Zones of the plan')}>
-        {#each zones as z (z.id)}
-          <button type="button" role="tab" class="chip" class:on={z.id === shownId} class:err={Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))} aria-selected={z.id === shownId} onclick={() => (shownId = z.id)}>
-            {z.name || '–'}
-            {#if (z.origin === 'read' || z.origin === 'shared') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
-            {#if z.id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
-          </button>
-        {/each}
+      <div class="chips">
+        <Reiter
+          value={shownId ?? ''}
+          onchange={(v) => (shownId = v)}
+          ariaLabel={t('Zones of the plan')}
+          items={zones.map((z) => ({ value: z.id, label: z.name || '–' }))}
+        >
+          {#snippet zusatz(id)}
+            {@const z = zones.find((x) => x.id === id)}
+            {#if z && Object.keys(errors).some((k) => k.startsWith(`${z.id}.`))}<i class="err-punkt" aria-hidden="true"></i>{/if}
+            {#if z && (z.origin === 'read' || z.origin === 'shared') && !z.confirmed}<i class="unread" title={t('read from the plan, not yet checked')}></i>{/if}
+            {#if id === activeId}<span class="mark" title={t('applies to the plot')}><Icon name="check" size={11} /></span>{/if}
+          {/snippet}
+        </Reiter>
         {#if !ro && zones.length < BPLAN_LIMITS.zones}
-          <button type="button" class="chip add" onclick={addZone}><Icon name="plus" size={12} />{t('Add zone')}</button>
+          <Button size="small" variant="secondary" icon="plus" onclick={addZone}>{t('Add zone')}</Button>
         {/if}
       </div>
 
@@ -629,24 +636,24 @@
   .bp {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
   }
   .lead,
   .note {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     margin: 0;
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .grp {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   h4 {
     margin: 0;
-    font-size: 13px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     display: flex;
     align-items: center;
@@ -657,7 +664,7 @@
   .plan-row {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   .plan-row.narrow {
     grid-template-columns: 1fr 1fr 2fr;
@@ -666,10 +673,10 @@
   .ext {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
-    font-size: 12.5px;
+    gap: 4px;
+    font-size: var(--p-schrift-12);
     color: var(--v-500);
-    padding-bottom: 9px;
+    padding-bottom: 8px;
   }
   .sr {
     position: absolute;
@@ -684,12 +691,12 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .files li {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .thumb {
     width: 54px;
@@ -712,7 +719,7 @@
   .fname {
     flex: 1;
     min-width: 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     overflow: hidden;
     text-overflow: ellipsis;
@@ -720,7 +727,7 @@
   }
   .fname small {
     display: block;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .fname small a {
@@ -732,13 +739,13 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .offer li {
     display: flex;
     align-items: center;
-    gap: 10px;
-    padding: 8px 10px;
+    gap: 8px;
+    padding: 8px 12px;
     border: 1px dashed var(--linie-knopf);
     border-radius: var(--r-reiter);
   }
@@ -792,9 +799,9 @@
   .sk-key {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .sk-key i {
@@ -824,14 +831,14 @@
   .origin {
     display: flex;
     align-items: flex-start;
-    gap: 7px;
+    gap: 8px;
     margin: 0;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-reiter);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
   }
   .read-note :global(svg),
   .origin :global(svg) {
@@ -851,14 +858,21 @@
   }
   .read-note small.placed {
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .read-note small,
   .origin small {
     display: block;
     margin-top: 2px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
+  }
+  /* Zone mit Fehlern: roter Punkt am Reiter (vorher roter Chip-Rand) */
+  .err-punkt {
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-danger);
   }
   .unread {
     width: 6px;
@@ -867,8 +881,8 @@
     background: var(--ui-warn);
   }
   .para {
-    font-weight: 400;
-    font-size: 12px;
+    font-weight: var(--p-gewicht-normal);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .plan-row.narrow.consent {
@@ -876,17 +890,17 @@
   }
   .deadline {
     margin: 0;
-    padding-top: 22px;
+    padding-top: 24px;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 12.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .deadline strong {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .deadline.over strong {
@@ -895,36 +909,8 @@
   .chips {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
-  }
-  .chip {
-    display: inline-flex;
     align-items: center;
-    gap: 6px;
-    height: 28px;
-    padding: 0 11px;
-    border: 1px solid var(--linie-knopf);
-    border-radius: var(--r-marke);
-    background: var(--white);
-    font-size: 12.5px;
-    color: var(--tinte);
-    cursor: pointer;
-    transition: background-color 160ms var(--kurve), border-color 160ms var(--kurve);
-  }
-  .chip:hover {
-    border-color: var(--tinte-2);
-  }
-  .chip.on {
-    background: var(--zustand);
-    border-color: var(--zustand);
-    color: var(--auf-zustand);
-  }
-  .chip.err {
-    border-color: var(--ui-danger);
-  }
-  .chip.add {
-    border-style: dashed;
-    color: var(--tinte-2);
+    gap: 8px;
   }
   .mark {
     display: inline-flex;
@@ -932,26 +918,26 @@
   .zone {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 14px;
+    gap: 12px;
+    padding: 12px;
     border: 1px solid var(--linie-2);
     border-radius: var(--r-kasten);
   }
   .zone-head {
     display: grid;
     grid-template-columns: 2fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   .sub {
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     letter-spacing: 0.02em;
     color: var(--tinte-2);
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .four {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 10px;
+    gap: 12px;
     align-items: start;
   }
   textarea {
@@ -961,8 +947,8 @@
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
-    gap: 10px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .actions {
@@ -984,9 +970,9 @@
   }
   .note.manual {
     display: flex;
-    gap: 7px;
+    gap: 8px;
     align-items: flex-start;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);

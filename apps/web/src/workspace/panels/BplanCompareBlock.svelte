@@ -68,7 +68,7 @@
 
 {#if zone || (around && around.count > 0) || paragraph === '30'}
   <section class="block" aria-label={zone ? t('Zoning plan') : t('Surroundings')}>
-    <h4>
+    <h3>
       {zone ? t('Zoning plan') : around?.count ? t('Surroundings') : t('Zoning plan')}
       {#if zone}
         <span class="aside" class:warn={off > 0}>
@@ -77,7 +77,7 @@
       {:else if around?.count}
         <span class="aside" class:warn={off > 0}>§ 34 BauGB{#if off}{' · '}{t('{n} deviations', { n: off })}{/if}</span>
       {/if}
-    </h4>
+    </h3>
 
     {#if rows.length}
       <!-- je Größe zwei Zeilen: Name und Abweichung, darunter Soll und Ist (das Panel ist zu schmal für vier Spalten) -->
@@ -122,24 +122,24 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
-  h4 {
+  h3 {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0 0 2px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
     color: var(--tinte);
   }
   .aside {
     margin-left: auto;
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .aside.warn {
@@ -153,10 +153,10 @@
   .r {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
-    column-gap: 10px;
+    column-gap: 12px;
     row-gap: 2px;
     align-items: baseline;
-    padding: 7px 0;
+    padding: 8px 0;
   }
   .r + .r {
     border-top: 1px solid var(--linie-2);
@@ -172,7 +172,7 @@
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font: 500 12.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
     color: var(--tinte-2);
@@ -180,7 +180,7 @@
   .r.kept .d,
   .r.open .d {
     font-family: inherit;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     font-size: var(--ui-fs-1);
   }
   .r.over .d,
@@ -195,25 +195,25 @@
     grid-column: 1 / -1;
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 14px;
+    gap: 2px 12px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
   .vals b {
-    font: 500 12px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
   }
   .note {
     margin: 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .note.warn {
     display: flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     color: var(--ui-warn-text);
   }
   .note.warn :global(svg) {

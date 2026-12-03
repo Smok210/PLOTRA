@@ -33,6 +33,17 @@ export type Footprint = PolygonFootprint | PolylineFootprint;
 export interface BaseProperties { isLocked: boolean; isVisible: boolean; [k: string]: unknown }
 
 /**
+ * Darstellung eines Gebäudes (Nutzer 01.12.2026, in `properties.darstellung`): „einfach“ = weißer Baukörper ohne Fassade mit der
+ * Wohnungsteilung als feiner Linie, „detailliert“ = Fassade und Material (`properties.facadeDesign`). Fehlt die Angabe (ältere
+ * Projekte), folgt das Gebäude wie bisher dem Fassadenschalter.
+ */
+export type BuildingDetail = 'einfach' | 'detailliert';
+export const buildingDetailOf = (o: { properties?: Record<string, unknown> }): BuildingDetail | null => {
+  const v = o.properties?.darstellung;
+  return v === 'einfach' || v === 'detailliert' ? v : null;
+};
+
+/**
  * Dachgeschoss (Planimetric-Idee, Dok. 85): den Dachraum eines geneigten Dachs als Geschoss nutzen (`attic`) – Fläche mit lichter
  * Höhe ≥ 1,5 m zählt als Dachgeschoss in den Kennzahlen (web `lib/scene/attic.ts`); `atticWin`: Gauben oder Dachflächenfenster
  * je Fensterachse der Fassade (Standard Gauben).
@@ -182,6 +193,8 @@ export interface ParkingObject {
     typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel' | null;
     /** required spots of the zone (units × parking ratio) on the zone's first generated parking */
     requiredSpots?: number;
+    /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen und wird freigehalten */
+    drawn?: boolean;
     /** Herleitung des Bedarfs nach Ortsrecht (Engine parkingDemand), wenn er aus einer Regel stammt */
     demand?: import('@plotra/engine/parkingDemand').ParkingDemand;
     /** underground garage planned by the generator (object-relative coordinates) */
@@ -225,7 +238,7 @@ export interface ParkObject {
 
 export interface GenericObject {
   id: string;
-  type: 'imageOverlay' | 'linearNoise' | 'cadOverlay';
+  type: 'imageOverlay' | 'linearNoise' | 'cadOverlay' | 'modelOverlay';
   footprint?: Footprint;
   transformation: Transformation2D;
   properties: BaseProperties;
@@ -486,6 +499,8 @@ export interface GenerateOnParcelInputs {
   protectTrees?: boolean;
   /** „Plastizität“ (Dok. 68 §5.4): Vor- und Rücksprünge an Wohnungsgrenzen; fehlt = aus */
   plasticity?: 'off' | 'light' | 'strong';
+  /** Nutzung im Erdgeschoss (Nutzer 01.12.2026): Gewerbe nur an Straßenkanten (fehlt = so), überall Gewerbe oder überall Wohnen */
+  groundFloorUse?: 'street' | 'commercial' | 'apartments';
   /** high point as a raised section ('section') or a free-standing point house with inner core ('point') */
   accentShape?: 'section' | 'point';
   /** keep the top floor level ≤ 22 m (high-rise limit SächsBO § 2 (4) Nr. 1) */

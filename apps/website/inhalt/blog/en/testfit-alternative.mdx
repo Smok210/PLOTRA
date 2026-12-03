@@ -1,0 +1,111 @@
+---
+title: "PLOTRA vs. TestFit: An Honest Comparison and TestFit Alternative for German Sites"
+description: "Looking for a TestFit alternative for German sites? An honest comparison of PLOTRA and TestFit: focus, building codes, unit level, exports and best fit."
+translationKey: plotra-vs-testfit
+primaryKeyword: testfit alternative
+secondaryKeywords: [plotra vs testfit, testfit competitors, testfit pricing, testfit germany, testfit site solver alternative, feasibility software for German sites, setback check software Germany, browser-based feasibility tool]
+cluster: vergleiche
+funnel: BOFU
+publishedAt: 2026-11-04
+updatedAt: 2026-11-29
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-vs-testfit.svg
+imageAlt: "TestFit alternative: PLOTRA and TestFit compared schematically"
+relatedPosts: [floor-plan-generator-comparison, plotra-vs-forma]
+cta:
+  titel: "Generate floor plans for German sites"
+  text: "Start from an address or parcel, generate the massing and get furnished floor plans pre-checked against the building code. Floor plans in the Studio plan."
+  knopf: "Start for free"
+  ziel: app
+faq:
+  - frage: "What is a good TestFit alternative for sites in Germany?"
+    antwort: "If you need German planning metrics (GFZ, GRZ) and height-based setback zones early on, a tool that starts with German regulations is the more direct fit. PLOTRA is one; we build it, so weigh this answer accordingly. For US sites, parking-heavy schemes, industrial or data centre projects, TestFit is the more mature choice."
+  - frage: "Does TestFit work outside the United States?"
+    antwort: "According to the FAQ on TestFit's pricing page (as of November 2026), TestFit works globally with the same core features, but some data layers such as parcels, flood zones or zoning may not be available in all countries. Support and training are in English, during US business hours."
+  - frage: "Does PLOTRA check German setback rules?"
+    antwort: "PLOTRA checks setbacks wall by wall under the basic rule of the German model building code (MBO): 0.4 H, at least 3 m, roofs pitched below 70° counted at one third, with overlaps marked. Setback rules of states that deviate from the model code are not modelled; floor plans are checked against state profiles for Saxony and Bavaria."
+---
+
+If you plan housing on **German sites**, a **TestFit alternative** that starts with German regulations saves a translation step: PLOTRA works in GFZ and GRZ, checks setback zones wall by wall and generates furnished floor plans pre-checked against German codes. If your sites are in the US, or parking, industrial buildings or financial modelling drive your deals, TestFit is the broader, more established platform. Disclosure: we build PLOTRA. Everything about TestFit comes from its public pages, as of November 2026; we did not use a trial.
+
+<Kasten titel="In short">
+
+- TestFit covers many building types, parking, generative site layouts, pro forma and a Revit add-in.
+- PLOTRA is narrower: German key figures and height-based setbacks, then furnished floor plans pre-checked against state codes.
+- Where your sites are usually decides the choice.
+
+</Kasten>
+
+## What TestFit is built for
+
+TestFit describes itself as a real estate feasibility platform. **Urban Planner** is web-based massing with live tabulations of FAR, coverage and units per acre. **Parking Solver** generates surface and structured parking layouts. **Site Solver** produces site and building layouts from parcel data, a zoning profile, unit presets and financial inputs. Add-ons: Site Intelligence (US zoning, flood, wetland and soil data), Pro Forma and an MCP connection for AI assistants. Building types include multi-family, industrial, data centre, retail, hotel and parking. Exports: .dxf, .skp, .glTF, .csv, .pdf, plus a Revit add-in.
+
+Strengths: breadth of building types, parking, generative site design, deal metrics, BIM handoff and maturity (over 6,200 users, per its homepage).
+
+<Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/ und Produktseiten (site-solver, urban-planner, parking-solver, site-intelligence, integrations, typologies/multi-family, blog/testfit-2-21-light-industrial-beta), Stand November 2026</Todo>
+
+## PLOTRA vs. TestFit: comparison table
+
+| Criterion | TestFit (as of November 2026) | PLOTRA |
+|---|---|---|
+| Focus | feasibility from site to deal: massing, parking, generative layouts, pro forma | generated, furnished apartment floor plans pre-checked against building codes; massing as the step before |
+| Codes | zoning profile with FAR, density, parking ratio; site data US-based; setback computation not stated publicly | GFZ, GRZ, setbacks under the MBO basic rule, 22 m high-rise threshold; floor plans checked against state profiles for Saxony and Bavaria, MBO elsewhere |
+| Level | site, building, units, parking | massing; from the Studio plan, apartments with rooms and furniture |
+| Export | .dxf, .skp, .glTF, .csv, .pdf; Revit add-in | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV; no Revit add-in |
+| Price model | Urban Planner 75 USD/month, Parking Solver 195 USD/month, Site Solver from 15,000 USD/year, Portfolio from 20,000 USD/year | plans per our pricing page |
+
+<Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/pricing und https://www.testfit.io/product/integrations, Stand November 2026</Todo>
+
+<Grafik bild="/img/blog/testfit-abdeckung-en.svg" breite={1200} hoehe={470} alt="TestFit alternative compared by planning phase: coverage of TestFit and PLOTRA from site data to BIM handoff" unterschrift="Coverage by planning phase per testfit.io and PLOTRA’s feature set, as of November 2026." />
+
+## Where PLOTRA differs: German building law
+
+German sites are measured in <Begriff id="gfz">GFZ</Begriff> (floor area ratio) and <Begriff id="grz">GRZ</Begriff> (site coverage) from the <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>, and in <Begriff id="abstandsflaeche">setback zones (Abstandsflächen)</Begriff> whose depth depends on the height of each wall. A fixed setback line does not capture that.
+
+**Assumption for the example:** site 2,000 m², general residential area, GRZ 0.4, GFZ 1.2, max. four storeys. Two blocks of 25 × 12 m, four storeys, wall height H = 12.5 m (4 × 3.0 m plus 0.5 m parapet), flat roof.
+
+<Tabelle rechts="2">
+
+| Check | Result |
+|---|---:|
+| Setback per long wall: 0.4 × 12.5 m | 5.0 m |
+| Clear distance between blocks: 5.0 + 5.0 m | 10.0 m |
+| Floor area: 2 × 25 × 12 × 4 m² (max. 2,000 × 1.2) | 2,400 m² |
+| Distance with a fixed 3 m setback | 6.0 m |
+
+</Tabelle>
+
+With a fixed 3 m setback the blocks seem to fit 6 m apart; the height-based rule needs 10 m. PLOTRA marks such overlaps as the massing changes. States deviate, for example with a 2.50 m minimum; see the [German article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+
+From the Studio plan, PLOTRA divides the massing into apartments and generates furnished floor plans, the step described in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>. TestFit works with unit types and mixes too; PLOTRA's focus is narrower, on European housing typologies.
+
+<Grafik bild="/img/blog/testfit-ablauf-en.svg" breite={1200} hoehe={420} alt="PLOTRA vs. TestFit workflow: from parcel to export in each tool, as a schematic flowchart" unterschrift="Both tools go from site to export, with a different focus." />
+
+## Decision guide: TestFit or a TestFit alternative?
+
+<Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/typologies/multi-family, https://www.testfit.io/product/parking-solver und https://www.testfit.io/pricing, Stand November 2026</Todo>
+
+| Your situation (TestFit as of November 2026) | Better fit |
+|---|---|
+| Housing sites in Germany, GFZ/GRZ and MBO setbacks needed early | PLOTRA |
+| Sites in the US, US data layers useful | TestFit |
+| Parking garages, wrap or podium buildings | TestFit |
+| Industrial, data centre, retail or hotel | TestFit |
+| Financial model next to the design; handoff into Revit | TestFit |
+| Handoff into Rhino or CAD | both |
+
+## What PLOTRA covers and what it doesn't
+
+PLOTRA runs in the browser. You start from an address or parcel, generate or draw the massing and read GFA, usable floor area, GFZ, GRZ, unit count and parking. From the Studio plan, it divides buildings into apartments with a <Begriff id="unit-mix">unit mix</Begriff> per section, generates furnished floor plans and pre-checks them against state profiles for Saxony and Bavaria, MBO elsewhere.
+
+Limits: only the MBO basic rule for setbacks; no automatic check against zoning plans (shown as a map layer where states and cities publish them); no financial modelling; no Revit add-in. PLOTRA is a young product focused on Germany and housing.
+
+## Further reading
+
+- <Artikel k="floor-plan-generator-comparison">Best Floor Plan Generator Software: An Honest Comparison</Artikel>
+- <Artikel k="plotra-vs-forma">PLOTRA vs. Forma</Artikel>
+- <Artikel k="german-building-code">German Building Code Explained</Artikel>
+- <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>

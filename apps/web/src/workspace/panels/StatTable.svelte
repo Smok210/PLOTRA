@@ -16,7 +16,7 @@
 </script>
 
 <section class="stat-section">
-  <h4>{title}{#if info}<button type="button" class="i" use:tooltip={{ text: title, description: info }} aria-label={t('About {title}: {info}', { title, info })}><Icon name="info" size={13} /></button>{/if}</h4>
+  <h3>{title}{#if info}<button type="button" class="i" use:tooltip={{ text: title, description: info }} aria-label={t('About {title}: {info}', { title, info })}><Icon name="info" size={13} /></button>{/if}</h3>
   <dl>
     {#each rows as r (r.key)}
       {#if r.divider}<hr />{/if}
@@ -42,18 +42,18 @@
 <style>
   /* Wertzeilen wie `.wb-werte`: Name links gedämpft (Geist), Wert rechts in Geist Mono Variable, Haarlinie leise dazwischen */
   .stat-section + :global(.stat-section) {
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
-  h4 {
+  h3 {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
     color: var(--tinte);
     margin: 0 0 4px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: center;
   }
   .i {
@@ -68,9 +68,9 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     font-size: var(--fs-wert);
-    padding: 7px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .row:last-child {
@@ -101,10 +101,10 @@
   /* Gruppentrenner: die Zeile davor trägt schon die Haarlinie, hier nur Luft */
   hr {
     border: none;
-    margin: 6px 0 0;
+    margin: 8px 0 0;
   }
   .difference {
-    font: 500 11.5px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-ui) var(--font-family-mono);
   }
   .positive {
     color: var(--g-600);

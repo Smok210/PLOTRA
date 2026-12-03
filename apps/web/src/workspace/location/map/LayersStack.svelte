@@ -137,12 +137,23 @@
    * Aufklappen beim Öffnen: alle Ebenen liegen zuerst auf der untersten und steigen gerade nach oben in ihre Lage (die unterste
    * bleibt stehen). `open` 0 → 1; gezeichnet wird mit `L` (Abstand und Lage je nach Fortschritt).
    */
-  const open = new Tween(animate ? 0 : 1, { duration: 900, easing: cubicOut });
+  // 02.12.2026: 400 ms (--p-dauer-flaeche) statt 900 ms; Start erst, wenn der Browser nach dem Einhängen Luft hat
+  // (requestIdleCallback, sonst setTimeout), damit die Bewegung nicht mit dem Aufbau des Plans um Bilder ringt
+  const open = new Tween(animate ? 0 : 1, { duration: 400, easing: cubicOut });
   onMount(() => {
     if (!animate) return;
     const reduce = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
-    if (reduce) void open.set(1, { duration: 0 });
-    else void open.set(1, { delay: 80 });
+    if (reduce) {
+      void open.set(1, { duration: 0 });
+      return;
+    }
+    const los = () => void open.set(1);
+    if (typeof requestIdleCallback === 'function') {
+      const id = requestIdleCallback(los, { timeout: 300 });
+      return () => cancelIdleCallback(id);
+    }
+    const id = setTimeout(los, 80);
+    return () => clearTimeout(id);
   });
   const L = $derived.by(() => {
     const o = open.current;

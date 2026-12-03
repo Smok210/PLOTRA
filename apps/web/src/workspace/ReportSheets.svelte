@@ -33,7 +33,7 @@
   import { EXPORT_GATE } from '../lib/config';
   import { planType } from '../lib/stores/session';
   import type { StatNorm } from '../lib/workspace/statistics';
-  import type { BuildingObject, ContextBuildingNormalized } from '../lib/types';
+  import type { BuildingObject, ContextBuildingNormalized, ZoneObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
   import { variantName } from '../lib/workspace/variants';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -55,6 +55,11 @@
   import BplanReportBody from './BplanReportBody.svelte';
   import FacadeElevationBody from './FacadeElevationBody.svelte';
   import HighRiseBody from './HighRiseBody.svelte';
+  import SunStudyBody from './SunStudyBody.svelte';
+  import { createSunStudy, type SunStudy } from '../lib/scene/sunStudyCapture';
+  import { scenarioPrisms } from '../lib/scene/scenarioPrisms';
+  import type { Prism } from '../lib/scene/sunAnalysis';
+  import { DEFAULT_STUDY, studyHeadline, type StudySettings } from '../lib/workspace/sunStudy';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { facadeReportOf, type FacadeReportBuilding } from '../lib/workspace/facadeReport';
@@ -327,7 +332,7 @@
   // Standortsteckbrief (Mockup Dok. 59); der Steckbrief bleibt als abwählbare Seite erhalten und ist ohne Planblätter gewählt.
   type MapSheetKey = `map-${string}`;
   type SuitKey = 'suitability' | 'suit-location' | 'suit-risks' | 'suit-annex' | 'suit-annex-market' | 'suit-annex-sources';
-  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
+  type SheetKey = 'cover' | 'site' | 'location' | MapSheetKey | SuitKey | 'areas' | 'setbacks' | 'view' | 'sun' | 'plans' | 'facade' | `facade-${string}` | 'highrise' | 'env' | 'density' | 'bplan' | 'bplan-neighbours' | 'bplan-concerns';
   /** `parent`: Folgeblatt ohne eigenen Schalter (gewählt mit dem Blatt `parent`) */
   type SheetDef = { key: SheetKey; icon: string; title: string; available: boolean; map?: ReportSheet; parent?: SheetKey };
   const isMapKey = (k: SheetKey): k is MapSheetKey => k.startsWith('map-');
@@ -553,6 +558,8 @@
     { key: 'areas', icon: 'area', title: t('Areas and apartments'), available: Q.numberOfBuildings > 0 },
     { key: 'setbacks', icon: 'ruler', title: t('Setback areas'), available: Q.numberOfBuildings > 0 },
     { key: 'view', icon: 'cube', title: t('Visualisation'), available: true },
+    // Besonnungsstudie (Nutzer 03.12.2026): Schattenstände der vier Stichtage aus der 3D-Ansicht, Sonnenstunden, VSC, Bewertung
+    { key: 'sun', icon: 'sun', title: t('Sun study'), available: Q.numberOfBuildings > 0 },
     { key: 'plans', icon: 'step-plans', title: t('Floor plan'), available: !!fp },
     // Fassade (Dok. 76 §12): ein Schalter für die Ansichten aller Gebäude und das Blatt „Fenster und Belichtung“
     ...facadeList.map((fr, i): SheetDef => ({ key: facadeKey(fr, i), icon: 'building', title: i ? `${t('Facade elevations')} · ${objectLabel(fr.building)}` : t('Facade elevations'), available: true, ...(i ? { parent: 'facade' as SheetKey } : {}) })),
@@ -755,6 +762,62 @@
   }
   $effect(() => {
     if (open) capture();
+  });
+
+  // ---- Besonnungsstudie: beim Öffnen aus der aktuellen Ansicht, neu bei geänderten Einstellungen -----------------
+  const studySettings = persisted<StudySettings>('sunStudySettings', DEFAULT_STUDY);
+  let study = $state.raw<SunStudy | null>(null);
+  let studyProgress = $state<number | null>(null);
+  let studyFailed = $state(false);
+  let studyRun = 0;
+  const sunChosen = $derived(open && pages.some((p) => p.key === 'sun'));
+  async function makeStudy() {
+    const view = ws.view as (typeof ws.view & { setSectionCut?: (h: number | null) => void }) | null;
+    if (!view) return;
+    const run = ++studyRun;
+    studyProgress = 0;
+    studyFailed = false;
+    // wie die Visualisierung: ein offener Schnitt wird nur für die Aufnahmen geschlossen
+    const st = ws as typeof ws & { sectionOpen?: boolean; sectionHeight?: number };
+    const cut = st.sectionOpen && typeof view.setSectionCut === 'function' ? (st.sectionHeight ?? null) : null;
+    const [lon, lat] = ws.referencePoint;
+    const prisms: Prism[] = scenarioPrisms(ws.objects);
+    if (ws.showContext) for (const b of contextBuildings) prisms.push({ polygon: b.polygon, height: b.height, scenario: false });
+    const sites = ws.objects
+      .filter((o): o is ZoneObject => o.type === 'zone' && o.properties.isVisible !== false)
+      .map((z) => transformPoints(footprintPolygon(z.footprint), z.transformation));
+    try {
+      if (cut !== null) view.setSectionCut!(null);
+      const res = await createSunStudy(view, {
+        prisms,
+        sites,
+        lat,
+        lon,
+        settings: $studySettings,
+        onProgress: (p) => run === studyRun && (studyProgress = p),
+        cancelled: () => run !== studyRun || !open
+      });
+      if (run !== studyRun) return;
+      if (res) study = res;
+      else if (open) studyFailed = true;
+    } catch (e) {
+      console.error('[Besonnungsstudie]', e);
+      if (run === studyRun) studyFailed = true;
+    } finally {
+      if (cut !== null) view.setSectionCut!(cut);
+      if (run === studyRun) studyProgress = null;
+    }
+  }
+  $effect(() => {
+    if (!sunChosen) return;
+    void $studySettings;
+    untrack(() => void makeStudy());
+  });
+  $effect(() => {
+    if (!open) {
+      studyRun++;
+      untrack(() => (study = null));
+    }
   });
 
   // ---- Vorschau-Maßstab -------------------------------------------------------
@@ -1041,7 +1104,7 @@
             {:else}
             <!-- Blätter sind Papier: auch im dunklen Modus hell, ebenso im Druck (data-theme wandert mit der Kopie) -->
             <article class="page" data-theme="light" aria-label={pg.title}>
-              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
+              {#if isSuit(pg.key)}{@render suitHead(pg.key)}{:else if pg.key === 'density'}{@render statementHead(pg.key, t('Density and open space'), densHead)}{:else if pg.key === 'bplan'}{@render statementHead(pg.key, t('Decision paper'), bpHead)}{:else if pg.key === 'bplan-neighbours'}{@render statementHead(pg.key, t('Decision paper · neighbourhood'), bpNbHead)}{:else if pg.key === 'bplan-concerns'}{@render statementHead(pg.key, t('Decision paper · public concerns'), bpCnHead)}{:else if pg.key === 'setbacks'}{@render statementHead(pg.key, t('Setback areas'), sbHead)}{:else if pg.key === 'highrise'}{@render statementHead(pg.key, t('High-rise'), highRiseHead)}{:else if pg.key === 'sun'}{@render statementHead(pg.key, t('Sun study'), studyHeadline(study?.rating ?? null, study?.figures ?? null))}{:else if facadeOf(pg.key)}{@render pageHead(pg.key, `${t('Facade elevations')} · ${objectLabel(facadeOf(pg.key)!.building)}`)}{:else}{@render pageHead(pg.key, pg.title)}{/if}
 
               {#if pg.key === 'site'}
                 <div class="p-body site">
@@ -1647,6 +1710,8 @@
                 <div class="p-body"><BplanReportExtra kind="concerns" list={bpConcerns} /></div>
               {:else if facadeOf(pg.key)}
                 <FacadeElevationBody fr={facadeOf(pg.key)!} format={$format} idPrefix={pg.key} law={facadeLaw} />
+              {:else if pg.key === 'sun'}
+                <SunStudyBody {study} progress={studyProgress} failed={studyFailed} settings={$studySettings} onsettings={(s) => studySettings.set(s)} onrerun={() => void makeStudy()} />
               {:else if pg.key === 'highrise'}
                 <HighRiseBody list={highRiseList} law={highRiseLaw} plan={highRisePlan} />
               {:else if pg.key === 'env' && envBuilding}
@@ -1728,7 +1793,7 @@
     align-items: center;
     gap: 8px;
     font-size: var(--ui-fs-3);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     margin-right: 8px;
     white-space: nowrap;
   }
@@ -1743,7 +1808,7 @@
   }
   .tpl strong {
     color: var(--ui-text);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .tpl-reset {
     border: 0;
@@ -1760,8 +1825,8 @@
     outline-offset: 2px;
   }
   .p-tpl {
-    font-size: 12px;
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
   }
   .picks {
@@ -1781,16 +1846,20 @@
     color: var(--ui-text-2);
     font-size: var(--ui-fs-2);
     white-space: nowrap;
-    transition: background var(--ui-fast) var(--ui-ease), color var(--ui-fast) var(--ui-ease), border-color var(--ui-fast) var(--ui-ease);
+    transition: background var(--ui-fast) var(--p-kurve-aus), color var(--ui-fast) var(--p-kurve-aus), border-color var(--ui-fast) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .pick:hover:not(:disabled) {
     background: var(--ui-hover);
   }
+}
+  /* gewählt = Kachel-Form: weiß mit 2-px-Petrol-Kante */
   .pick.on {
-    background: var(--ui-accent-soft);
-    border-color: var(--ui-accent-line);
-    color: var(--ui-accent-ink);
-    font-weight: 500;
+    background: var(--white);
+    border-color: transparent;
+    box-shadow: var(--wahl-kante);
+    color: var(--tinte);
+    font-weight: var(--p-gewicht-betont);
   }
   .pick:disabled {
     opacity: 0.45;
@@ -1824,7 +1893,7 @@
     height: 100%;
   }
   .sheet-wait {
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
   }
   .spacer {
     flex: 1;
@@ -1838,7 +1907,7 @@
   .none {
     text-align: center;
     color: var(--ui-text-2);
-    margin-top: 80px;
+    margin-top: 64px;
   }
   .pages {
     display: flex;
@@ -1865,13 +1934,13 @@
     box-sizing: border-box;
     width: 1400px;
     height: 990px;
-    padding: 40px 48px 30px;
+    padding: 40px 48px 32px;
     display: flex;
     flex-direction: column;
     background: var(--white);
     color: var(--ui-text);
-    font-size: 15px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-15);
+    line-height: var(--p-zeile-klein);
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--graphite-100) 10%, transparent);
     overflow: hidden;
   }
@@ -1902,22 +1971,24 @@
     max-width: 736px;
     display: flex;
     flex-direction: column;
-    gap: 14px;
-    padding: 28px;
+    gap: 12px;
+    padding: 24px;
     background: var(--cv-bg, var(--petrol-100));
   }
   .cv-edit {
     outline: none;
-    border-radius: 4px;
+    border-radius: var(--p-radius-bedien);
     min-width: 40px;
-    text-transform: uppercase;
+    /* normale Schreibung statt Versalien (02.12.2026) */
     overflow-wrap: break-word;
     hyphens: auto;
-    transition: box-shadow 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .cv-edit:hover {
     box-shadow: 0 0 0 1px color-mix(in srgb, var(--white) 45%, transparent);
   }
+}
   .cv-edit:focus {
     box-shadow: 0 0 0 1.5px var(--white);
   }
@@ -1925,26 +1996,27 @@
     content: attr(data-ph);
     opacity: 0.5;
   }
+  /* Deckblatt-Titel wie die Website-H1: Funnel Display 500, normale Schreibung, -0,02 em (02.12.2026) */
   .cv-kicker,
   .cv-title {
-    font-size: 46px;
-    line-height: 1.08;
-    font-weight: 700;
-    letter-spacing: 0.04em;
+    font-family: var(--font-family-display);
+    font-size: var(--p-schrift-48);
+    line-height: var(--p-zeile-titel);
+    font-weight: var(--p-gewicht-betont);
+    letter-spacing: -0.02em;
   }
   .cv-title {
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
   .cv-sub {
-    font-size: 32px;
-    line-height: 1.15;
-    font-weight: 400;
-    letter-spacing: 0.01em;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-eng);
+    font-weight: var(--p-gewicht-normal);
+    letter-spacing: -0.01em;
   }
   .cv-date {
     margin-top: 10px;
-    font: 400 20px/1.3 var(--font-family-mono);
-    text-transform: none;
+    font: var(--p-gewicht-normal) var(--p-schrift-20)/var(--p-zeile-ui) var(--font-family-sans);
   }
   .cv-logo {
     position: absolute;
@@ -1968,40 +2040,45 @@
     filter: brightness(0) invert(1);
   }
   .cv-client-t {
-    font-size: 22px;
-    font-weight: 700;
-    line-height: 1.2;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     max-width: 360px;
   }
   .cv-author-t {
-    font-size: 54px;
-    font-weight: 700;
+    font-family: var(--font-family-display);
+    font-size: var(--p-schrift-48);
+    font-weight: var(--p-gewicht-betont);
     line-height: 1;
-    letter-spacing: 0.01em;
+    letter-spacing: -0.02em;
     max-width: 520px;
   }
   .cv-tools {
     display: flex;
     gap: 4px;
     opacity: 0;
-    transition: opacity 160ms var(--kurve);
+    transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .cv-logo:hover .cv-tools,
   .cv-logo:focus-within .cv-tools {
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .cv-logo:hover .cv-tools {
+    opacity: 1;
+  }
+}
   .cv-btn {
     position: relative;
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    height: 26px;
+    height: var(--h-mini);
     padding: 0 8px;
-    border-radius: var(--r-kasten);
+    border-radius: var(--p-radius-bedien);
     border: 1px solid color-mix(in srgb, var(--white) 60%, transparent);
     background: color-mix(in srgb, var(--petrol-100) 70%, transparent);
     color: var(--white);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     cursor: pointer;
   }
   .cv-btn input {
@@ -2014,7 +2091,7 @@
     position: absolute;
     right: 48px;
     bottom: 34px;
-    font: 500 13px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-13) var(--font-family-mono);
     letter-spacing: 0.08em;
     opacity: 0.7;
   }
@@ -2023,20 +2100,20 @@
     right: 48px;
     top: 30px;
     margin: 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     opacity: 0.75;
   }
   .p-head {
     display: flex;
     align-items: baseline;
     gap: 16px;
-    padding-bottom: 14px;
+    padding-bottom: 12px;
     border-bottom: 2px solid var(--ui-text);
     flex-shrink: 0;
   }
   .p-no {
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-accent-strong);
     font-variant-numeric: tabular-nums;
     font-family: var(--font-family-num);
@@ -2046,23 +2123,23 @@
   }
   .p-head h2 {
     margin: 0;
-    font-size: 30px;
-    font-weight: 600;
+    font-size: var(--p-schrift-28);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
-    line-height: 1.1;
+    line-height: var(--p-zeile-titel);
     flex: 1;
   }
   .p-proj {
     display: flex;
     flex-direction: column;
     align-items: flex-end;
-    font-size: 14px;
-    line-height: 1.3;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-ui);
     color: var(--ui-text-2);
   }
   .p-proj strong {
     color: var(--ui-text);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .p-foot {
     display: flex;
@@ -2070,14 +2147,14 @@
     gap: 16px;
     padding-top: 10px;
     border-top: 1px solid var(--ui-line-strong);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-2);
     flex-shrink: 0;
   }
   .p-brand {
-    font-weight: 700;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.03em;
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     color: var(--ui-text);
   }
   .p-note {
@@ -2089,35 +2166,35 @@
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
     color: var(--ui-text);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .p-body {
     flex: 1;
     min-height: 0;
-    padding: 22px 0 18px;
+    padding: 20px 0 16px;
     display: flex;
-    gap: 36px;
+    gap: 32px;
   }
   .hint {
     color: var(--ui-text-2);
     margin: 0;
   }
   .hint.small {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   h3 {
     display: flex;
     align-items: center;
     gap: 8px;
     margin: 0 0 12px;
-    font-size: 15px;
-    font-weight: 600;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text);
   }
   h3 .aside {
     margin-left: auto;
-    font-weight: 500;
-    font-size: 14px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
   }
   .blk {
@@ -2133,7 +2210,7 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 20px;
     min-height: 0;
   }
   .side > .blk + .blk,
@@ -2151,25 +2228,25 @@
     align-items: center;
     gap: 8px;
     color: var(--ui-text-2);
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
   }
   .hero-v {
-    font-size: 54px;
-    font-weight: 600;
+    font-size: var(--p-schrift-48);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.03em;
-    line-height: 1.1;
+    line-height: var(--p-zeile-titel);
     font-variant-numeric: tabular-nums;
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
     letter-spacing: -0.02em;
   }
   .hero-v.sm {
-    font-size: 34px;
+    font-size: var(--p-schrift-32);
   }
   .hero-v small,
   .fig-v small {
     font-size: 0.42em;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
     color: var(--ui-text-2);
     margin-left: 0.3em;
@@ -2200,11 +2277,11 @@
   .legend {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 22px;
+    gap: 6px 20px;
     margin: 0;
     padding: 0;
     list-style: none;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
   }
   .legend li {
@@ -2215,7 +2292,7 @@
   .figs {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 14px 24px;
+    gap: 12px 24px;
   }
   .fig {
     display: flex;
@@ -2227,15 +2304,15 @@
     display: inline-flex;
     align-items: center;
     gap: 6px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
     white-space: nowrap;
   }
   .fig-v {
-    font-size: 26px;
-    font-weight: 600;
+    font-size: var(--p-schrift-24);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.02em;
-    line-height: 1.15;
+    line-height: var(--p-zeile-eng);
     font-variant-numeric: tabular-nums;
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
@@ -2244,7 +2321,7 @@
   .terrain-row {
     display: flex;
     align-items: center;
-    gap: 18px;
+    gap: 16px;
     color: var(--ui-text);
   }
   dl {
@@ -2264,11 +2341,11 @@
   }
   dd {
     margin: 0;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
   }
   dd small {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
     font-size: 0.85em;
   }
@@ -2276,12 +2353,12 @@
   /* Blatt 2 */
   .p-body.areas {
     flex-direction: column;
-    gap: 30px;
+    gap: 32px;
   }
   .tiles {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 18px;
+    gap: 16px;
     flex-shrink: 0;
   }
   .cols {
@@ -2289,23 +2366,23 @@
     min-height: 0;
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 56px;
+    gap: 48px;
   }
   .col {
     display: flex;
     flex-direction: column;
-    gap: 30px;
+    gap: 32px;
     min-width: 0;
   }
   .col > .blk + .blk {
-    padding-top: 26px;
+    padding-top: 24px;
     border-top: 1px solid var(--ui-line);
   }
   .key {
     display: flex;
     align-items: center;
-    gap: 18px;
-    font-size: 13px;
+    gap: 16px;
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
   }
   .key span {
@@ -2366,7 +2443,7 @@
   /* Blatt Standortsteckbrief (kompakt: Kennzahlenzeile, darunter Tabelle und Spalte) */
   .p-body.loc-compact {
     flex-direction: column;
-    gap: 22px;
+    gap: 20px;
   }
   .loc-strip {
     flex-shrink: 0;
@@ -2375,7 +2452,7 @@
     flex: 1;
     min-height: 0;
     display: flex;
-    gap: 36px;
+    gap: 32px;
   }
   .loc-main {
     flex: 1;
@@ -2385,16 +2462,16 @@
     gap: 10px;
   }
   .loc-tbl {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .tbl.loc-tbl td,
   .tbl.loc-tbl th {
-    padding: 3px 10px 3px 0;
+    padding: 2px 10px 2px 0;
   }
   .loc-tbls {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 28px;
+    gap: 24px;
     align-items: start;
   }
   .tbl.loc-tbl td {
@@ -2407,8 +2484,8 @@
   .loc-tbl .nm {
     display: block;
     max-width: 230px;
-    font-size: 11.5px;
-    line-height: 1.3;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-ui);
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -2416,7 +2493,7 @@
   }
   .loc-tbl .grp-row td {
     padding-top: 8px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .loc-tbl .grp-row i {
     display: inline-block;
@@ -2439,13 +2516,13 @@
     gap: 6px;
   }
   .s-kicker {
-    font-size: 14px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     letter-spacing: 0.01em;
   }
   .s-head h2 {
-    font-size: 32px;
+    font-size: var(--p-schrift-32);
     color: var(--tinte);
   }
   .s-head .p-no {
@@ -2456,12 +2533,12 @@
     align-items: baseline;
   }
   .s-credits {
-    font-size: 11px;
-    line-height: 1.35;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
   }
   .s-label {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     letter-spacing: 0.02em;
     text-transform: uppercase;
@@ -2471,8 +2548,8 @@
     padding: 2px 10px;
     border: 1px solid var(--grey-300);
     border-radius: var(--r-marke);
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-transform: none;
     letter-spacing: 0;
@@ -2496,7 +2573,7 @@
   /* Dichte und Freiraum (Vorlage Städtebau): acht Kennwerte links, Vergleichsleisten rechts */
   .p-body.dn {
     padding-top: 40px;
-    gap: 72px;
+    gap: 64px;
   }
   .dn-figs {
     flex: 1;
@@ -2505,24 +2582,24 @@
     grid-template-columns: 1fr 1fr;
     grid-auto-rows: min-content;
     column-gap: 48px;
-    row-gap: 36px;
+    row-gap: 32px;
     align-content: start;
   }
   .dn-fig {
     display: flex;
     flex-direction: column;
     gap: 6px;
-    padding-left: 18px;
+    padding-left: 16px;
     border-left: 2px solid var(--grey-300);
   }
   .dn-v {
-    font: 500 56px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-60)/1 var(--font-family-mono);
     letter-spacing: -0.03em;
     color: var(--tinte);
   }
   .dn-v small {
     margin-left: 8px;
-    font: 400 20px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-20)/1 var(--font-family-mono);
     letter-spacing: 0;
     color: var(--tinte-2);
   }
@@ -2530,8 +2607,8 @@
     color: var(--ui-text-3);
   }
   .dn-sub {
-    font-size: 14px;
-    line-height: 1.3;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-ui);
     color: var(--tinte-2);
   }
   .dn-side {
@@ -2539,19 +2616,19 @@
     flex-shrink: 0;
     display: flex;
     flex-direction: column;
-    gap: 30px;
+    gap: 32px;
   }
   .dn-side h3 {
     margin: 0;
     align-items: baseline;
     gap: 12px;
-    font-size: 20px;
-    font-weight: 600;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .dn-side h3 .aside {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-transform: uppercase;
     letter-spacing: 0.02em;
@@ -2567,8 +2644,8 @@
     align-items: baseline;
   }
   .dn-sh b {
-    font-size: 24px;
-    font-weight: 500;
+    font-size: var(--p-schrift-24);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .dn-track {
@@ -2599,7 +2676,7 @@
     top: 50%;
     width: 22px;
     height: 22px;
-    margin: -11px 0 0 -11px;
+    margin: -10px 0 0 -10px;
     border-radius: 50%;
     background: var(--tinte);
     border: 3px solid var(--ui-surface, var(--white));
@@ -2626,8 +2703,8 @@
     grid-template-columns: 12px minmax(0, 1fr) auto;
     align-items: baseline;
     column-gap: 8px;
-    font-size: 13px;
-    line-height: 1.3;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-ui);
     color: var(--ui-text-3);
   }
   .dn-legend i {
@@ -2637,11 +2714,11 @@
     background: var(--grey-300);
   }
   .dn-legend small {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .dn-legend li.on {
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .dn-legend li.on i {
     background: var(--tinte-2);
@@ -2656,25 +2733,25 @@
     position: absolute;
     top: 0;
     transform: translateX(-50%);
-    font: 400 12px/1.2 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-eng) var(--font-family-mono);
     color: var(--tinte-2);
     white-space: nowrap;
   }
   .dn-fit {
     margin: 0;
-    font-size: 17px;
-    font-weight: 500;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .dn-ref {
     margin-top: auto;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
 
   /* Blatt 1: Übersicht */
   .p-body.s1 {
-    padding-top: 44px;
-    gap: 72px;
+    padding-top: 40px;
+    gap: 64px;
   }
   .s1-score {
     flex: 1;
@@ -2695,17 +2772,17 @@
     color: var(--tinte);
   }
   .s1-num b {
-    font: 500 168px/0.9 var(--font-family-mono);
+    font: var(--p-gewicht-betont) 168px/0.9 var(--font-family-mono);
     letter-spacing: -0.04em;
   }
   .s1-num small {
-    font: 400 28px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-28)/1 var(--font-family-mono);
     color: var(--tinte-2);
   }
   .s1-blocked {
-    font-size: 30px;
-    font-weight: 600;
-    line-height: 1.25;
+    font-size: var(--p-schrift-28);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     color: var(--tinte);
     max-width: 640px;
   }
@@ -2713,17 +2790,17 @@
     display: flex;
     align-items: center;
     gap: 16px;
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     color: var(--tinte-2);
   }
   .s1-meta b {
-    font: 500 15px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   .s1-areas {
     display: flex;
     flex-direction: column;
-    gap: 22px;
+    gap: 20px;
   }
   .s1-area {
     display: grid;
@@ -2734,18 +2811,18 @@
     align-items: baseline;
   }
   .s1-an {
-    font-size: 18px;
-    font-weight: 500;
+    font-size: var(--p-schrift-18);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .s1-an small {
     margin-left: 10px;
-    font-size: 13px;
-    font-weight: 400;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-normal);
     color: var(--ui-text-3);
   }
   .s1-as {
-    font: 500 28px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-28)/1 var(--font-family-mono);
     text-align: right;
     color: var(--tinte);
   }
@@ -2774,7 +2851,7 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 30px;
+    gap: 32px;
   }
   .s1-key {
     display: flex;
@@ -2796,21 +2873,21 @@
     border-left-color: var(--ui-danger);
   }
   .s1-key strong {
-    font-size: 24px;
-    font-weight: 600;
-    line-height: 1.2;
+    font-size: var(--p-schrift-24);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     color: var(--tinte);
   }
   .s1-kv {
-    font-size: 18px;
-    line-height: 1.35;
+    font-size: var(--p-schrift-18);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte);
   }
   .s1-kv.num {
     font-family: var(--font-family-mono);
   }
   .s1-key small {
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .s1-excl {
@@ -2831,7 +2908,7 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     color: var(--tinte-2);
   }
   .s1-excl li.high,
@@ -2840,13 +2917,13 @@
   }
   .s1-excl strong {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
 
   /* Blatt 2: Lage und Umwelt */
   .p-body.s2 {
-    padding-top: 28px;
-    gap: 56px;
+    padding-top: 24px;
+    gap: 48px;
   }
   .s2-map {
     flex-shrink: 0;
@@ -2879,8 +2956,8 @@
     padding: 0;
     display: flex;
     flex-wrap: wrap;
-    gap: 6px 18px;
-    font-size: 13px;
+    gap: 6px 16px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .s2-legend li {
@@ -2919,21 +2996,21 @@
     min-width: 0;
     display: flex;
     flex-direction: column;
-    gap: 36px;
+    gap: 32px;
   }
   .s2-group h3 {
-    font-size: 20px;
-    margin-bottom: 14px;
+    font-size: var(--p-schrift-20);
+    margin-bottom: 12px;
     align-items: baseline;
   }
   .s2-sub {
     margin-left: auto;
-    font-size: 14px;
-    font-weight: 400;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .s2-sub b {
-    font: 500 22px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/1 var(--font-family-mono);
     color: var(--tinte);
   }
   .s2-crits {
@@ -2956,20 +3033,20 @@
     padding-bottom: 0;
   }
   .s2-cn {
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     color: var(--tinte-2);
   }
   .s2-cv {
-    font-size: 20px;
-    font-weight: 600;
-    line-height: 1.3;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-ui);
     color: var(--tinte);
   }
   .s2-cv.num {
-    font: 500 22px/1.3 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-20)/var(--p-zeile-ui) var(--font-family-mono);
   }
   .s2-crits small {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-3);
     display: -webkit-box;
     -webkit-line-clamp: 1;
@@ -2981,7 +3058,7 @@
   /* Blatt 3: Risiken, Recht, Markt */
   .p-body.s3 {
     padding-top: 32px;
-    gap: 72px;
+    gap: 64px;
   }
   .s3-risks {
     flex: 1;
@@ -2992,7 +3069,7 @@
   }
   .s3-risks h3,
   .s3-block h3 {
-    font-size: 20px;
+    font-size: var(--p-schrift-20);
     margin-bottom: 10px;
   }
   .s3-list {
@@ -3009,27 +3086,27 @@
     align-items: baseline;
   }
   .s3-name {
-    font-size: 16px;
+    font-size: var(--p-schrift-16);
     color: var(--tinte);
   }
   .s3-st {
-    font-size: 14px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .s3-row small {
     grid-column: 1 / -1;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .s3-row.ok .s3-name,
   .s3-row.ok .s3-st {
     color: var(--ui-text-3);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   .s3-row.found .s3-st {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .s3-row.excl .s3-name,
   .s3-row.excl .s3-st,
@@ -3037,11 +3114,11 @@
     color: var(--ui-danger);
   }
   .s3-row.excl .s3-name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .s3-check {
-    margin: 14px 0 0;
-    font-size: 15px;
+    margin: 12px 0 0;
+    font-size: var(--p-schrift-15);
     color: var(--tinte-2);
   }
   .s3-check strong {
@@ -3064,17 +3141,17 @@
     gap: 10px;
   }
   .s3-block h3 .aside {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .s3-sentence {
     margin: 0;
-    font-size: 22px;
-    line-height: 1.35;
+    font-size: var(--p-schrift-20);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte);
   }
   .s3-offer {
     margin: 4px 0 0;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .s3-block .s-label {
@@ -3086,18 +3163,18 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 9px;
+    gap: 8px;
   }
   .s3-bars li {
     display: grid;
     grid-template-columns: 210px minmax(0, 1fr) 72px;
     align-items: center;
-    gap: 14px;
-    font-size: 15px;
+    gap: 12px;
+    font-size: var(--p-schrift-15);
     color: var(--tinte-2);
   }
   .s3-bars b {
-    font: 500 18px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-18)/1 var(--font-family-mono);
     text-align: right;
     color: var(--tinte);
   }
@@ -3121,7 +3198,7 @@
   /* Anhang: Kriterien, Prüfliste/Gewichte/Markt, Quellen */
   .p-body.sa {
     gap: 48px;
-    padding-top: 26px;
+    padding-top: 24px;
   }
   .sa-col {
     flex: 1;
@@ -3131,12 +3208,12 @@
     gap: 10px;
   }
   .sa-h {
-    margin-top: 14px;
+    margin-top: 12px;
   }
   .sa-tbl {
     flex: 1;
     width: 100%;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     align-self: flex-start;
   }
   .sa-col .sa-tbl {
@@ -3144,12 +3221,12 @@
   }
   .tbl.sa-tbl td,
   .tbl.sa-tbl th {
-    padding: 3px 10px 3px 0;
+    padding: 2px 10px 2px 0;
   }
   .tbl.sa-tbl .r {
     text-align: right;
     font-family: var(--font-family-mono);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     white-space: nowrap;
   }
   .tbl.sa-tbl td.v {
@@ -3162,7 +3239,7 @@
   }
   .tbl.sa-tbl td.st {
     font-family: inherit;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .tbl.sa-tbl td:first-child {
     text-align: left;
@@ -3174,12 +3251,12 @@
   }
   .sa-tbl .grp-row td {
     padding-top: 12px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .sa-w {
     margin-left: 10px;
-    font: 400 12px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .sa-tbl tr.none td {
@@ -3191,27 +3268,27 @@
   }
   .sa-note {
     display: block;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--ui-text-3);
   }
   .sa-unit {
     margin-left: 6px;
-    font: 400 11px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--ui-text-3);
   }
   .sa-list {
     margin: 0;
-    padding-left: 18px;
-    font-size: 13px;
+    padding-left: 16px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .sa-src {
     margin: 0;
-    padding-left: 22px;
+    padding-left: 20px;
     columns: 2;
     column-gap: 48px;
     font-size: 9.5px;
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .sa-src li {
@@ -3221,7 +3298,7 @@
   .sa-src strong {
     display: inline;
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .sa-src span {
     display: inline;
@@ -3232,7 +3309,7 @@
   }
   .env-list.src {
     font-size: 9.5px;
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
     gap: 2px;
   }
 
@@ -3245,10 +3322,10 @@
     gap: 10px;
   }
   .env-tbl {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .tbl.env-tbl td {
-    padding: 5px 10px 5px 0;
+    padding: 4px 10px 4px 0;
     vertical-align: top;
   }
   .ev {
@@ -3265,7 +3342,7 @@
   }
   .tbl .eo {
     margin-left: 2px;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
   .env-list {
     list-style: none;
@@ -3274,8 +3351,8 @@
     display: flex;
     flex-direction: column;
     gap: 6px;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
   }
   .env-list li {
     padding-left: 8px;
@@ -3287,13 +3364,13 @@
   .env-list li.medium,
   .env-list li.failed,
   .env-list li.bad {
-    border-left-color: var(--ui-warn);
+    border-left-color: var(--ui-warn-line);
   }
   .env-list li.st {
     color: var(--ui-text-2);
   }
   .env-list.src {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
 
   /* Abstandsflächen */
@@ -3308,9 +3385,9 @@
     justify-content: space-between;
     align-items: baseline;
     gap: 16px;
-    padding: 9px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--ui-line);
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
   }
   .sb-kv dt {
     color: var(--ui-text-2);
@@ -3318,23 +3395,23 @@
   .sb-kv dd {
     margin: 0;
     text-align: right;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .sb-kv .num {
     font-family: var(--font-family-num);
     font-variant-numeric: tabular-nums;
   }
   .sb-kv > div.sub dt {
-    padding-left: 14px;
-    font-size: 14px;
+    padding-left: 12px;
+    font-size: var(--p-schrift-13);
   }
   .sb-rule {
     margin: 0;
-    font-size: 22px;
-    font-weight: 500;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
   }
   .sb-rule b {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
 
   /* Blatt 4 */
@@ -3348,13 +3425,13 @@
   .tbl {
     width: 100%;
     border-collapse: collapse;
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     font-variant-numeric: tabular-nums;
   }
   .tbl th {
     text-align: left;
-    font-weight: 500;
-    font-size: 13px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-13);
     color: var(--ui-text-2);
     padding: 0 0 8px;
     border-bottom: 1px solid var(--ui-line-strong);
@@ -3367,16 +3444,16 @@
     text-align: right;
   }
   .tbl tfoot td {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-bottom: none;
     border-top: 1px solid var(--ui-text);
   }
   .tbl .strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .tbl small {
     margin-left: 0.3em;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-2);
   }
   .tbl tbody tr:last-child td {

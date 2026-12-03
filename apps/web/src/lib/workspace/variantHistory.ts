@@ -91,7 +91,8 @@ export function replaceZoneObjects(base: PlotraObject[], added: PlotraObject[], 
   const keep = base.filter((o) => {
     if (addedIds.has(o.id)) return false;
     // selbst gesetzte Einzelbäume (Vegetation) gehören nicht zur Generierung und bleiben stehen
-    if (!GENERATED_TYPES.includes(o.type) || o.properties?.isLocked || (o.type === 'tree' && o.properties?.planted === true)) return true;
+    // gezeichnete Parkplätze ebenso (Nutzer 01.12.2026) – der Generator hält ihre Fläche frei
+    if (!GENERATED_TYPES.includes(o.type) || o.properties?.isLocked || (o.type === 'tree' && o.properties?.planted === true) || (o.type === 'parking' && o.properties?.drawn === true)) return true;
     return !inZone(o, zonePoly);
   });
   return [...keep, ...added];

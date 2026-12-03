@@ -199,18 +199,15 @@
   .sketch {
     display: inline-flex;
     gap: 2px;
-    padding-right: 6px;
+    padding-right: 8px;
     margin-right: 2px;
     border-right: 1px solid var(--linie-2);
   }
-  /* wie PlanSheet .sheet: schwebendes Blatt im Arbeitsbereich, Haarlinie und Schwebeschatten. Unten ohne Werkzeugleiste
-     (im Schritt Standort gibt es keine Szenen-Werkzeuge), daher bis zum unteren Rand. */
+  /* wie PlanSheet .sheet (02.12.2026): das Blatt füllt die Szene ganz – kein Fenster im Fenster mehr; links eine Haarlinie
+     zum Panel. Unten ohne Werkzeugleiste (im Schritt Standort gibt es keine Szenen-Werkzeuge), daher bis zum unteren Rand. */
   .loc-sheet {
     position: absolute;
-    top: 14px;
-    right: 14px;
-    bottom: 14px;
-    left: 14px;
+    inset: 0;
     z-index: 19;
     display: flex;
     flex-direction: column;
@@ -218,18 +215,19 @@
     container-type: inline-size;
     container-name: loc-sheet;
     background: var(--white);
-    border: 1px solid var(--fog);
+    border-left: 1px solid var(--hairline);
   }
-  /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen – das Blatt beginnt darunter */
+  /* Panel eingeklappt: oben links steht der Schritt-Chip zum Öffnen (32 px) – das Blatt beginnt darunter */
   .loc-sheet:not(.with-panel) {
-    top: calc(var(--ws-gap) * 2 + 36px);
+    top: calc(var(--ws-gap) * 2 + 32px);
+    border-top: 1px solid var(--hairline);
   }
   .loc-sheet.with-panel {
-    left: calc(var(--ws-left, var(--ws-panel-w)) + 14px);
+    left: var(--ws-left, var(--ws-panel-w));
   }
   @media (prefers-reduced-motion: no-preference) {
     .loc-sheet {
-      animation: loc-in 240ms var(--kurve) both;
+      animation: loc-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   @keyframes loc-in {
@@ -243,7 +241,7 @@
     align-items: center;
     gap: 8px;
     min-height: 64px;
-    padding: 10px 10px 10px 18px;
+    padding: var(--p-abstand-zeile) var(--p-abstand-zeile) var(--p-abstand-zeile) var(--p-abstand-gruppe); /* 02.12.2026: Kopf 12/16 */
     border-bottom: 1px solid var(--fog);
     background: var(--white);
     color: var(--tinte-2);
@@ -252,8 +250,8 @@
   }
   .titles { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
   .title {
-    font-size: 15px;
-    font-weight: 500;
+    font-size: var(--p-schrift-15);
+    font-weight: var(--p-gewicht-betont);
     color: var(--ink);
   }
   .caption {
@@ -269,18 +267,18 @@
   .state {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
   }
   .state.warn {
     color: var(--ui-danger);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   .state-actions {
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
-    gap: 6px;
+    gap: 8px;
   }
   .details-toggle {
     display: none;
@@ -293,13 +291,13 @@
   .notice {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     padding: 8px 12px 8px 16px;
     border-bottom: 1px solid var(--linie);
     background: var(--frost-50);
     color: var(--tinte);
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     flex: none;
   }
   .notice > :global(svg) {
@@ -311,7 +309,7 @@
     min-width: 0;
   }
   .notice-text strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     margin-right: 4px;
   }
   .content {
@@ -356,21 +354,21 @@
     text-align: center;
     color: var(--tinte-2);
     font-size: var(--fs-ui);
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
   .state-box > span {
     max-width: 44ch;
   }
   .state-box strong {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--ui-fs-3);
   }
   .state-actions :global(.btn) {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   .state-box > :global(.btn) {
-    margin-top: 6px;
+    margin-top: 8px;
   }
   /* schmales Blatt: Plan in voller Breite, Kennzahlen als Schublade von unten (Knopf in der Kopfzeile) */
   @container loc-sheet (max-width: 820px) {
@@ -401,13 +399,13 @@
       transform: translateY(calc(100% + var(--loc-safe-bottom-left) + 12px));
       visibility: hidden;
       transition:
-        transform 240ms var(--kurve),
+        transform var(--p-dauer-wechsel) var(--p-kurve-aus),
         visibility 0s linear 240ms;
     }
     .details-open .side {
       transform: none;
       visibility: visible;
-      transition: transform 240ms var(--kurve);
+      transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @media (prefers-reduced-motion: reduce) {

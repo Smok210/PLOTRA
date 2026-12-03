@@ -146,7 +146,7 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 6px 10px;
+    gap: 8px 12px;
     padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-surface);
@@ -172,7 +172,7 @@
     border: 1px solid var(--ui-line);
     background: var(--ui-surface);
     border-radius: var(--ui-r-sm);
-    padding: 3px 10px;
+    padding: 2px 10px;
     font: inherit;
     color: var(--ui-accent);
     cursor: pointer;
@@ -183,6 +183,6 @@
   }
   ul {
     margin: 4px 0 8px;
-    padding-left: 18px;
+    padding-left: 16px;
   }
 </style>

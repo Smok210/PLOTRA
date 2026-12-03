@@ -129,12 +129,12 @@
 <style>
   .kopfknoepfe {
     display: inline-flex;
-    gap: 6px;
+    gap: 8px;
     flex-shrink: 0;
   }
   .note {
     margin: 0 0 12px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   a {
@@ -143,7 +143,7 @@
   .split {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 24px;
     align-items: start;
   }
   .split.with {
@@ -158,7 +158,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 16px 18px;
+    padding: 16px 16px;
     position: sticky;
     top: 16px;
     max-height: calc(100vh - 120px);
@@ -173,13 +173,13 @@
   }
   h2 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
   }
   h3 {
     margin: 0 0 8px;
-    font-size: 13.5px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   section {
@@ -189,9 +189,9 @@
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 5px 12px;
+    gap: 4px 12px;
     margin: 0 0 12px;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   dt {
     color: var(--tinte-2);
@@ -203,7 +203,7 @@
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .rows {
     list-style: none;
@@ -211,22 +211,22 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 5px;
-    font-size: 13px;
+    gap: 4px;
+    font-size: var(--p-schrift-13);
   }
   .rows li {
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     margin: 0;
   }
   .more {
     margin: 8px 0 0;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
 </style>

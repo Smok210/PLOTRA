@@ -28,9 +28,9 @@
   .toggle {
     display: inline-flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     cursor: pointer;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     position: relative;
   }
@@ -46,7 +46,7 @@
     border-radius: var(--r-knopf);
     background: var(--kipp-aus);
     position: relative;
-    transition: background-color 200ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
     flex-shrink: 0;
   }
   .knob {
@@ -58,7 +58,7 @@
     /* eckiger Knopf wie die Schiene (Nutzer 26.11.: einheitliche eckige Formsprache; rund wirkte fremd) */
     border-radius: var(--r-knopf);
     background: var(--white);
-    transition: transform 220ms var(--kurve);
+    transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   .lg .track {
     width: 34px;
@@ -78,9 +78,11 @@
   .lg input:checked + .track .knob {
     transform: translateX(14px);
   }
+  @media (hover: hover) and (pointer: fine) {
   .toggle:hover input:not(:checked):not(:disabled) + .track {
     background: var(--fog-75);
   }
+}
   input:focus-visible + .track {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

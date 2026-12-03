@@ -253,6 +253,8 @@ export interface ParkingProperties extends ObjectBaseProperties {
   typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
   /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
   requiredSpots?: number;
+  /** vom Nutzer gezeichnet (Parken-Werkzeug): bleibt beim Generieren stehen, Gebäude/Stellplätze/Bäume halten die Fläche frei */
+  drawn?: boolean;
   /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */
   demand?: import('./parkingDemand.js').ParkingDemand;
   /** Underground garage planned by the generator (object-relative coordinates) */
@@ -360,11 +362,18 @@ export interface GlobalInputs {
 
 export type VolumePriority = 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
 export type ParkingSolution = 'parkingGarage' | 'undergroundParking' | 'groundParking' | 'underCourtyardParking';
+export type GroundFloorUse = 'commercial' | 'apartments' | 'street';
 export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m' | 'pointHouse24m';
 
 export interface GenerateOnParcelInputs {
   /** Plastische Fassade der erzeugten Gebäude (Dok. 68 §5.4): aus | leicht | stark; fehlt = aus */
   plasticity?: import('./relief.js').Plasticity;
+  /**
+   * Nutzung im Erdgeschoss der erzeugten Gebäude (Nutzer 01.12.2026, „nicht alle Gebäude sollen Gewerbe im EG haben“):
+   * 'commercial' überall Gewerbe, 'apartments' überall Wohnen, 'street' (fehlt = so) Gewerbe nur in Abschnitten an einer
+   * Straßenkante der Zone, Wohnen im Hof; ohne bekannte Straßenkanten wie 'commercial'
+   */
+  groundFloorUse?: GroundFloorUse;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;
@@ -394,6 +403,8 @@ export interface GenerateOnParcelInputs {
   /** Abstandsflächen (MBO/SächsBO § 6) – enabled by default, see abstand.ts */
   /** intern: Straßenkanten der Zone (aus streetHalfWidths) – Zufahrt der Tiefgarage nur von dort */
   accessStreets?: { a: Point2; b: Point2; half: number }[];
+  /** intern: gezeichnete Parkplätze in der Zone (Zonenkoordinaten) – werden freigehalten, nicht überbaut */
+  reservedAreas?: Point2[][];
   setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean; boundaryBuilding?: boolean };
   /** Take up the building lines (Fluchten) of the neighbours along the streets (default on) */
   alignToContext?: boolean;

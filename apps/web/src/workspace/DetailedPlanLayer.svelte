@@ -410,10 +410,16 @@
   .wall-hit.pick {
     cursor: move;
   }
-  .unit:not(.still):hover .unit-outline,
   .unit:not(.still):focus-visible .unit-outline {
     stroke: var(--v-300);
     stroke-width: 1.5;
     fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
+  @media (hover: hover) and (pointer: fine) {
+  .unit:not(.still):hover .unit-outline {
+    stroke: var(--v-300);
+    stroke-width: 1.5;
+    fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
+  }
+}
 </style>

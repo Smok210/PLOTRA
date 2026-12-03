@@ -312,7 +312,7 @@
   .split {
     display: grid;
     grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
+    gap: 24px;
     align-items: start;
   }
   .split.with {
@@ -327,7 +327,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 16px 18px;
+    padding: 16px 16px;
     position: sticky;
     top: 16px;
     max-height: calc(100vh - 120px);
@@ -341,18 +341,18 @@
   }
   h2 {
     margin: 0;
-    font-size: 16px;
-    font-weight: 600;
+    font-size: var(--p-schrift-16);
+    font-weight: var(--p-gewicht-betont);
     word-break: break-all;
   }
   h3 {
-    margin: 0 0 10px;
-    font-size: 13.5px;
-    font-weight: 600;
+    margin: 0 0 12px;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   section {
-    padding: 14px 0;
+    padding: 12px 0;
     border-top: 1px solid var(--linie-2, var(--linie));
   }
   header + section {
@@ -360,7 +360,7 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     margin: 2px 0 0;
   }
   .form {
@@ -372,8 +372,8 @@
     display: grid;
     grid-template-columns: 110px 1fr;
     align-items: center;
-    gap: 10px;
-    font-size: 13px;
+    gap: 12px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .tog {
@@ -381,7 +381,7 @@
   }
   .row3 {
     grid-template-columns: 100px 90px 1fr;
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .note {
     width: 100%;
@@ -392,7 +392,7 @@
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     resize: vertical;
   }
   .in {
@@ -403,13 +403,13 @@
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--tinte);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .actions {
     display: flex;
     gap: 8px;
     flex-wrap: wrap;
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .nums {
     display: grid;
@@ -424,13 +424,13 @@
     color: var(--tinte-2);
   }
   .nums b {
-    font: 500 18px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-18) var(--font-family-mono);
   }
   .mini {
     width: 100%;
     border-collapse: collapse;
-    font-size: 12.5px;
-    margin-top: 10px;
+    font-size: var(--p-schrift-12);
+    margin-top: 12px;
   }
   .mini td {
     padding: 4px 4px;
@@ -459,14 +459,14 @@
   .more {
     display: inline-block;
     margin-top: 8px;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--v-500);
   }
   .log {
     list-style: none;
     margin: 0;
     padding: 0;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     display: flex;
     flex-direction: column;
     gap: 4px;

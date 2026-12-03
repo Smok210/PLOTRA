@@ -19,7 +19,7 @@
  "This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.": "Questo contorno non è un edificio lineare (ad es. torre, poligono o molto profondo) e non può ancora essere suddiviso. Rimane un volume.",
  "Leave projections out": "Escludere gli aggetti",
  "Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.": "Bovindi e altri aggetti che sporgono al massimo 1,50 m dalla facciata, occupano al massimo un terzo della sua larghezza e mantengono 2 m dal confine non contano per le distanze (§ 6 (6) n. 2 MBO/SächsBO). Altri Länder differiscono: Baviera solo aggetti secondari di un piano fino a 5 m ciascuno; NRW e Turingia 1,60 m; Baden-Württemberg 5 m di larghezza; Amburgo 2,50 m dal confine. Verificare con la prassi autorizzativa.",
- "{n} projection(s) left out ({law}).": "{n} aggetto/i escluso/i ({law}).",
+ "{n} projection(s) left out ({law}).": "{n} {n:aggetto escluso|aggetti esclusi} ({law}).",
  "Rule of the MBO used as an approximation for this state.": "Regola della MBO usata come approssimazione per questo Land.",
  "Plasticity": "Plasticità",
  "Slight": "Leggera",
@@ -42,7 +42,7 @@
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Alberi esistenti protetti: {n} (chioma + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Nessun solitario entra in questa zona (direzioni, alberi, distanze di rispetto); sono state usate altre tipologie.",
  "The solitaire reaches a FAR of {x}; the target is not reached.": "Il solitario raggiunge un indice di {x}; l’obiettivo non è raggiunto.",
- "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Parcheggi: l’autorimessa interrata può estendersi sotto la zona radicale di {n} albero/i protetto/i; verificare.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Parcheggi: l’autorimessa interrata può estendersi sotto la zona radicale di {n} {n:albero protetto|alberi protetti}; verificare.",
  "Solitaire: high point with {n} storeys on one wing.": "Solitario: punto alto di {n} piani su un’ala.",
  "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitario: i piani salgono da {a} a {b} tra le ali."
 }

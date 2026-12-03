@@ -117,5 +117,5 @@
  "Round window": "Okno okrągłe",
  "Wall infill": "Wypełnienie ściany",
  "Frame ring": "Rama pierścieniowa",
- "{n} building(s) use the material of their facade design.": "{n} budynek(-ki) używa materiału ze swojego projektu elewacji."
+ "{n} building(s) use the material of their facade design.": "{n} {n:budynek używa|budynki używają|budynków używa} materiału ze swojego projektu elewacji."
 }

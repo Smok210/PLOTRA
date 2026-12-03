@@ -1,0 +1,109 @@
+/* Schwebende Flächen der App auf Bits UI (02.12.2026): Menü, Popover, Auswahlliste, Dialog.
+   Eine Hülle für alle: weiß, Flächenradius, Overlay-Schatten; öffnet aus dem Auslöser heraus
+   (--bits-floating-transform-origin), schließt schneller als sie öffnet. Bits UI wartet beim Schließen
+   auf die Animation (data-state="closed"). Bausteine: components/ui/Menue*.svelte, Schwebe.svelte,
+   Select.svelte, Modal.svelte. Regeln: packages/marke/DESIGN.md */
+
+.p-schwebe {
+  z-index: var(--z-modal);
+  min-width: 12rem;
+  max-width: calc(100vw - 24px);
+  max-height: var(--bits-dropdown-menu-content-available-height, var(--bits-popover-content-available-height, var(--bits-select-content-available-height, 70vh)));
+  overflow: auto;
+  padding: 8px;
+  background: var(--p-farbe-flaeche);
+  color: var(--p-farbe-text);
+  border-radius: var(--p-radius-flaeche);
+  box-shadow: var(--p-schatten-overlay);
+  font-size: var(--p-schrift-13);
+  transform-origin: var(--bits-floating-transform-origin, top);
+  outline: none;
+}
+/* Popover mit Inhalt (Ansicht, Prüfungen …) bekommt Panel-Polster */
+.p-schwebe--panel {
+  padding: 16px;
+  width: 20rem;
+}
+.p-schwebe[data-state='open'] {
+  animation: p-schwebe-auf var(--p-dauer-bedien) var(--p-kurve-aus);
+}
+.p-schwebe[data-state='closed'] {
+  animation: p-schwebe-zu 120ms var(--p-kurve-aus) forwards;
+}
+@keyframes p-schwebe-auf {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+@keyframes p-schwebe-zu {
+  to {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+}
+
+/* Menüpunkt / Option: 32 hoch, Radius Bedienelement, Hervorhebung per Tastatur und Maus gleich */
+.p-punkt {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: var(--h-bedien);
+  padding: 0 8px;
+  border-radius: var(--p-radius-bedien);
+  color: var(--p-farbe-text);
+  font: var(--p-gewicht-normal) var(--p-schrift-13) / var(--p-zeile-ui) var(--font-family-sans);
+  text-decoration: none;
+  cursor: pointer;
+  outline: none;
+  user-select: none;
+  white-space: nowrap;
+}
+.p-punkt > :where(.p-punkt-text) {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+/* Hervorhebung zeigt die Tönung; kein zusätzlicher Fokusring auf Zeilen und Fläche */
+.p-punkt:focus-visible,
+.p-schwebe:focus-visible {
+  outline: none;
+}
+.p-punkt[data-highlighted] {
+  background: var(--p-farbe-hover);
+}
+/* gewählt in einer Liste: Petrol-Tönung, Text bleibt Graphit (DESIGN.md „Gewählt“) */
+.p-punkt[data-state='checked'],
+.p-punkt[data-selected] {
+  background: var(--wahl-zeile);
+}
+.p-punkt[data-disabled] {
+  opacity: 0.4;
+  cursor: default;
+}
+.p-punkt :where(svg) {
+  flex: none;
+  color: var(--p-farbe-text-2);
+}
+.p-punkt-haken {
+  margin-left: auto;
+  color: var(--p-farbe-zustand);
+}
+.p-trenner {
+  height: 1px;
+  margin: 4px -8px; /* 02.12.2026: folgt dem Kastenpolster 8 */
+  background: var(--p-farbe-linie-2);
+}
+.p-gruppe-titel {
+  padding: 8px 8px 4px;
+  font: var(--p-gewicht-betont) var(--p-schrift-11) / 1 var(--font-family-sans);
+  color: var(--p-farbe-text-2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .p-schwebe[data-state='open'],
+  .p-schwebe[data-state='closed'] {
+    animation: none;
+  }
+}

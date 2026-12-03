@@ -117,5 +117,5 @@
  "Round window": "Ventana redonda",
  "Wall infill": "Relleno de muro",
  "Frame ring": "Aro del marco",
- "{n} building(s) use the material of their facade design.": "{n} edificio(s) usan el material de su diseño de fachada."
+ "{n} building(s) use the material of their facade design.": "{n} {n:edificio usa|edificios usan} el material de su diseño de fachada."
 }

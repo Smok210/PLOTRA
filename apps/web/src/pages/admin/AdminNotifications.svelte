@@ -130,20 +130,20 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     margin-bottom: 12px;
     max-width: 860px;
   }
   h2 {
     margin: 0 0 12px;
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .row {
     display: grid;
     grid-template-columns: 160px 1fr 1fr;
-    gap: 10px;
+    gap: 12px;
   }
   @media (max-width: 700px) {
     .row {
@@ -154,12 +154,12 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     min-width: 0;
   }
   .msg {
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .in {
     min-height: 34px;
@@ -169,16 +169,16 @@
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
   }
   textarea.in {
     resize: vertical;
   }
   .preview {
-    margin-top: 10px;
-    padding: 10px 14px;
+    margin-top: 12px;
+    padding: 12px 12px;
     text-align: center;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     background: var(--salbei, var(--frost-50));
     border-radius: var(--r-kasten);
@@ -192,9 +192,9 @@
   .actions,
   .acts {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     flex-wrap: wrap;
-    margin-top: 10px;
+    margin-top: 12px;
   }
   .acts {
     margin-top: 4px;
@@ -205,7 +205,7 @@
     padding: 0;
   }
   .list li {
-    padding: 10px 0;
+    padding: 12px 0;
     border-top: 1px solid var(--linie-2, var(--linie));
   }
   .list li:first-child {
@@ -222,16 +222,16 @@
     flex-wrap: wrap;
   }
   .text {
-    margin: 6px 0 0;
-    font-size: 13.5px;
+    margin: 8px 0 0;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .tag {
     display: inline-block;
-    padding: 1px 7px;
-    border-radius: 4px;
-    font-size: 12px;
-    font-weight: 500;
+    padding: 1px 6px;
+    border-radius: var(--p-radius-bedien);
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     background: var(--frost-50);
     color: var(--tinte);
   }
@@ -249,12 +249,12 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     margin: 0;
   }
   .err {
     color: var(--fehler);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     margin: 8px 0 0;
   }
 </style>

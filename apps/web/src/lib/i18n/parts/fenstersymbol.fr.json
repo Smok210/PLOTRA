@@ -117,5 +117,5 @@
  "Round window": "Fenêtre ronde",
  "Wall infill": "Remplissage de mur",
  "Frame ring": "Cadre annulaire",
- "{n} building(s) use the material of their facade design.": "{n} bâtiment(s) utilisent le matériau de leur conception de façade."
+ "{n} building(s) use the material of their facade design.": "{n} {n:bâtiment utilise|bâtiments utilisent} le matériau de {n:sa|leur} conception de façade."
 }

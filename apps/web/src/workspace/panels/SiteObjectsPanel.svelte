@@ -19,7 +19,8 @@
     ['park', 'Parks', 'No parks', 'park'],
     ['tree', 'Trees', 'No trees', 'tree'],
     ['imageOverlay', 'Image overlays', 'No image overlays', 'image'],
-    ['cadOverlay', 'Drawings', 'No drawings', 'cad']
+    ['cadOverlay', 'Drawings', 'No drawings', 'cad'],
+    ['modelOverlay', '3D models', 'No 3D models', 'cube']
   ] as const;
 
   // Auswahl in der Szene auch in der Liste zeigen: die passende Gruppe öffnen und den Eintrag in Sicht holen
@@ -152,13 +153,17 @@
   /* Auge erst beim Überfahren (Briefing 83 §5.1); ausgeblendete Gruppen zeigen ihr durchgestrichenes Auge immer */
   .group-row > :global(.ib) {
     opacity: 0;
-    transition: opacity 160ms var(--kurve);
+    transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .group-row:hover > :global(.ib),
   .group-row:focus-within > :global(.ib),
-  .group-row.is-hidden > :global(.ib) {
+.group-row.is-hidden > :global(.ib) {
     opacity: 1;
   }
+  @media (hover: hover) and (pointer: fine) {
+  .group-row:hover > :global(.ib) {
+    opacity: 1;
+  }
+}
   @media (hover: none) {
     .group-row > :global(.ib) {
       opacity: 1;
@@ -183,20 +188,20 @@
     opacity: 0.5;
   }
   .muted {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     margin-left: 4px;
   }
   .sub {
     font-size: var(--fs-ui);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
-    margin: 0 0 6px;
+    margin: 0 0 8px;
   }
   .groups + .sub {
-    margin-top: 14px;
-    padding-top: 14px;
+    margin-top: 12px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .groups,
@@ -215,29 +220,31 @@
     align-items: center;
     gap: 8px;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    padding: 8px 6px;
+    padding: 8px 8px;
     border-radius: var(--r-knopf-s);
     flex: 1;
     text-align: left;
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .expand :global(svg) {
     flex: none;
     color: var(--tinte-2);
   }
+  @media (hover: hover) and (pointer: fine) {
   button.expand:hover {
     background: var(--salbei-2);
   }
+}
   button.expand:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .count {
     margin-left: auto;
-    margin-right: 6px;
-    font: 500 11.5px var(--font-family-mono);
+    margin-right: 4px;
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
@@ -249,24 +256,26 @@
   .empty-row {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    padding: 2px 0 8px 50px;
+    padding: 2px 0 8px 48px;
   }
   .items li button {
     width: 100%;
     text-align: left;
     font-size: var(--fs-wert);
-    padding: 5px 8px 5px 50px;
+    padding: 4px 8px 4px 48px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .items li button:hover {
     background: var(--salbei-2);
     color: var(--tinte);
   }
+}
+  /* gewählte Zeile: Petrol-Tönung ohne Kante */
   .items li button.active {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--wahl-zeile);
     color: var(--tinte);
   }
   .items li button:focus-visible {

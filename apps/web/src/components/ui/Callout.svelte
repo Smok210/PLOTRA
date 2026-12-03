@@ -30,9 +30,9 @@
     display: flex;
     gap: 8px;
     align-items: flex-start;
-    font-size: 12px;
-    line-height: 1.4;
-    padding: 8px 10px;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
   }
   .validation > :global(svg) {
@@ -79,7 +79,9 @@
     padding: 2px;
     border-radius: var(--r-marke);
   }
+  @media (hover: hover) and (pointer: fine) {
   .dismiss:hover {
     background: color-mix(in srgb, var(--graphite-100) 6%, transparent);
   }
+}
 </style>

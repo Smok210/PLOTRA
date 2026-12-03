@@ -72,5 +72,5 @@
   .grenze { fill: var(--grundstueck-flaeche); fill-opacity: 0.6; stroke: var(--grundstueck); stroke-width: 1.4; vector-effect: non-scaling-stroke; stroke-linejoin: miter; }
   .punkt { fill: var(--white); stroke: var(--grundstueck); stroke-width: 1.2; }
   .nord path { fill: var(--ink); }
-  .nord text { font: 500 8px var(--font-family-mono); fill: var(--ink-60); }
+  .nord text { font: var(--p-gewicht-betont) 8px var(--font-family-mono); fill: var(--ink-60); }
 </style>

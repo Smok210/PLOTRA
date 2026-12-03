@@ -14,6 +14,7 @@
   import TextInput from '../components/ui/TextInput.svelte';
   import Avatar from '../components/ui/Avatar.svelte';
   import Icon from '../components/ui/Icon.svelte';
+  import Reiter from '../components/ui/Reiter.svelte';
   import { projectApi } from '../lib/api/endpoints';
   import { qk } from '../lib/query';
   import { user, planType, userSettings } from '../lib/stores/session';
@@ -28,6 +29,7 @@
   import { tooltip } from '../lib/actions/tooltip';
   import type { Project } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
+  import { SvelteSet } from 'svelte/reactivity';
 
   type Filter = 'all' | 'mine' | 'shared';
   type Sort = 'opened' | 'createdDate' | 'az' | 'numberOfEvaluations';
@@ -179,6 +181,14 @@
   // Vorschau in einer Bildsprache (Nutzer 30.11.): Isometrie der geplanten Gebäude (vom Arbeitsbereich abgelegt), sonst der
   // Lageplan des Grundstücks auf Raster – kein Luftbild, keine Straßenkarte
   const plotGeometry = (p: Project) => (p.property as { geometry?: { type?: string; coordinates?: unknown } } | undefined)?.geometry;
+  // Vorschaubild lädt nicht (02.12.2026): Rückfall auf die Grundstücksskizze wie bei Karten ohne Isometrie
+  const brokenIso = new SvelteSet<string>();
+  const isoOk = (p: Project) => !!p.isoImage && !brokenIso.has(p._id);
+  // „gesperrt“ (Eignung mit Ausschlussgrund) ist eine Aussage, kein Leerwert: Graphit mit Orange-Punkt statt Fog (02.12.2026)
+  const isBlocked = (c: { text: string; muted?: boolean }) => !!c.muted && c.text === t('blocked');
+  /** zuletzt geändert (Kennwerte des Servers), sonst angelegt – auf der Karte statt des doppelten Erstelldatums (02.12.2026) */
+  const changedAt = (p: Project) => p.figures?.lastChanged ?? p.createdAt;
+  const mineCount = $derived(all.filter(isMine).length);
   const canDelete = (p: Project) => isMine(p) || p.userPermissions?.includes('DELETE:PROJECT');
   const canRename = (p: Project) => isMine(p) || p.userPermissions?.includes('UPDATE:PROJECT');
 </script>
@@ -243,7 +253,10 @@
           {#each Array.from({ length: 3 }) as _, i (i)}<div class="skeleton-box card-sk"></div>{/each}
         </div>
       {:else if $projects.isError}
-        <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
+        <div class="load-error" role="alert">
+          <p class="field-error">{t('Could not load projects.')} {tServer(($projects.error as Error)?.message)}</p>
+          <Button size="small" icon="refresh" loading={$projects.isFetching} onclick={() => $projects.refetch()}>{t('Try again')}</Button>
+        </div>
       {:else if !list.length && filter === 'all' && modeFilter === 'all' && !search.trim()}
         <!-- leere Startseite: erster Schritt passend zum Modus (Dok. 61 §3.2) -->
         <div class="empty">
@@ -254,10 +267,16 @@
         </div>
       {:else}
         <div class="library-toolbar">
-          <div class="filters" role="tablist" aria-label={t('Project filters')}>
-            {#each [['all', t('All projects')], ['mine', t('Created by me')], ['shared', t('Shared with me')]] as [k, label], i (k)}
-              <button role="tab" class:active={filter === k} aria-selected={filter === k} onclick={() => (filter = k as Filter)}>{label}{#if i === 0}<span class="mono">{all.length}</span>{/if}</button>
-            {/each}
+          <div class="filters">
+            <Reiter
+              bind:value={filter}
+              ariaLabel={t('Project filters')}
+              items={[
+                { value: 'all', label: `${t('All projects')} (${all.length})` },
+                { value: 'mine', label: `${t('Created by me')} (${mineCount})` },
+                { value: 'shared', label: `${t('Shared with me')} (${all.length - mineCount})` }
+              ]}
+            />
           </div>
           <div class="controls">
             <div class="search-wrap"><SearchInput bind:value={search} label={t('Search projects')} stretch /></div>
@@ -306,11 +325,11 @@
               <article class="card project">
                 <a class="card-link" href="/project/{p._id}" aria-label={t('Open project {name}', { name: displayName(p) })}>
                   <div class="thumb">
-                    {#if p.isoImage}<img src={p.isoImage} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} />{/if}
+                    {#if isoOk(p)}<img src={p.isoImage} alt={t('{name} preview', { name: displayName(p) })} loading="lazy" onerror={() => brokenIso.add(p._id)} />{:else}<PlotPlan geometry={plotGeometry(p)} />{/if}
                     {#if p.contextStatus === 'PENDING'}<div class="pendingOverlay">{t('Building project context…')}</div>{/if}
                   </div>
                   <div class="meta">
-                    <span class="project-name">{displayName(p)}</span>
+                    <span class="project-name" title={displayName(p)}>{displayName(p)}</span>
                     <!-- Zusatzzeile immer mit fester Höhe: Kacheln einer Reihe bleiben bündig -->
                     <span class="project-sub">{d ?? [p.city, p.district].filter(Boolean).join(' · ')}</span>
                     <!-- die ersten drei Kennwerte des Modus (gewählte bzw. zuletzt bearbeitete Variante) -->
@@ -321,8 +340,8 @@
                         {#each cardColumns as col (col.id)}
                           {@const c = col.cell(p.figures, colCtx)}
                           <div title={col.id === 'unitsMix' ? mixText(unitsByType(p)) || c.title : c.title}>
-                            <dt>{col.id === 'unitsMix' ? t('Units') : col.label()}</dt>
-                            <dd class:muted={c.muted}>{c.text}{#if col.id === 'unitsMix' && mixParts(p.figures).length}<span class="mix" aria-hidden="true">{#each mixParts(p.figures) as m (m.rooms)}<i style="flex-grow:{m.n};background:{mixColor(m.rooms)}"></i>{/each}</span>{/if}</dd>
+                            <dt title={col.id === 'unitsMix' ? t('Units') : col.label()}>{col.id === 'unitsMix' ? t('Units') : col.label()}</dt>
+                            <dd class:muted={c.muted && !isBlocked(c)} class:blocked={isBlocked(c)}>{#if isBlocked(c)}<span class="tone warn" aria-hidden="true"></span>{/if}{c.text}{#if col.id === 'unitsMix' && mixParts(p.figures).length}<span class="mix" aria-hidden="true">{#each mixParts(p.figures) as m (m.rooms)}<i style="flex-grow:{m.n};background:{mixColor(m.rooms)}"></i>{/each}</span>{/if}</dd>
                           </div>
                         {/each}
                       </dl>
@@ -332,7 +351,7 @@
                 <div class="card-footer">
                   <!-- Variantenzahl erst ab zwei: bei allen gleich „1“ sagt sie nichts (Nutzer 30.11.) -->
                   {#if (p.numberOfEvaluations ?? 0) > 1}<span class="mono">{t('Scenarios: {n}', { n: p.numberOfEvaluations ?? 0 })}</span>{/if}
-                  <span class="mono datum">{formatDate(p.createdAt)}</span>
+                  {#if changedAt(p)}<span class="mono datum">{t('Changed {date}', { date: formatDate(changedAt(p)) })}</span>{/if}
                   <span class="card-actions">
                     {#if canRename(p)}<IconButton icon="pencil" label={t('Rename project {name}', { name: displayName(p) })} size="small" onclick={() => startRename(p)} />{/if}
                     {#if canDelete(p)}<IconButton icon="trash" label={t('Delete project {name}', { name: displayName(p) })} size="small" onclick={() => (toDelete = p)} />{/if}
@@ -352,8 +371,8 @@
                 <tr>
                   <th scope="col"><span class="visually-hidden">{t('Thumbnail')}</span></th>
                   <th scope="col">{t('Name')}</th>
-                  {#each columns as col (col.id)}
-                    <th scope="col" class="fig" aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
+                  {#each columns as col, i (col.id)}
+                    <th scope="col" class="fig" class:neben={i >= 3} aria-sort={colSort === col.id ? (colAsc ? 'ascending' : 'descending') : undefined}>
                       {#if col.pending}
                         <span use:tooltip={col.hint?.() ?? ''}>{col.label()}</span>
                       {:else}
@@ -363,8 +382,8 @@
                       {/if}
                     </th>
                   {/each}
-                  {#if anyShared}<th scope="col">{t('Members')}</th>{/if}
-                  <th><span class="visually-hidden">{t('Actions')}</span></th>
+                  {#if anyShared}<th scope="col" class="neben">{t('Members')}</th>{/if}
+                  <th class="t-actions"><span class="visually-hidden">{t('Actions')}</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -372,19 +391,19 @@
                   {@const d = distinction(p)}
                   {@const sub = [d ?? p.city, isMine(p) ? null : [p.creator?.firstName, p.creator?.lastName].filter(Boolean).join(' ')].filter(Boolean).join(' · ')}
                   <tr class="projectRow" onclick={() => navigate(`/project/${p._id}`)}>
-                    <td class="t-thumb">{#if p.isoImage}<img src={p.isoImage} alt="" loading="lazy" />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} nord={false} />{/if}</td>
+                    <td class="t-thumb">{#if isoOk(p)}<img src={p.isoImage} alt={t('{name} preview', { name: displayName(p) })} loading="lazy" onerror={() => brokenIso.add(p._id)} />{:else}<PlotPlan geometry={plotGeometry(p)} points={false} nord={false} />{/if}</td>
                     <td class="t-name">
-                      <a href="/project/{p._id}" onclick={(e) => e.stopPropagation()}>{displayName(p)}</a>
+                      <a href="/project/{p._id}" title={displayName(p)} onclick={(e) => e.stopPropagation()}>{displayName(p)}</a>
                       {#if sub || (p.effectiveMode && p.effectiveMode !== myMode)}<span class="muted">{sub}{#if p.effectiveMode && p.effectiveMode !== myMode}<span class="mode-tag">{modeLabel(p.effectiveMode)}</span>{/if}</span>{/if}
                     </td>
-                    {#each columns as col (col.id)}
+                    {#each columns as col, i (col.id)}
                       {@const c = col.cell(p.figures, colCtx)}
-                      <td class="fig" class:muted={c.muted} class:pending={col.pending} class:text-cell={!!c.tone} title={c.title}>
-                        <span class="fig-v">{#if c.tone}<span class="tone {c.tone}" aria-hidden="true"></span>{/if}{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
+                      <td class="fig" class:neben={i >= 3} class:muted={c.muted && !isBlocked(c)} class:pending={col.pending} class:text-cell={!!c.tone} title={c.title}>
+                        <span class="fig-v">{#if c.tone || isBlocked(c)}<span class="tone {c.tone ?? 'warn'}" aria-hidden="true"></span>{/if}{c.text}</span>{#if c.sub}<span class="fig-sub">{c.sub}</span>{/if}
                       </td>
                     {/each}
                     {#if anyShared}
-                      <td>
+                      <td class="neben">
                         <span class="stack">
                           {#each (p.members ?? []).slice(0, 4) as m (m._id)}<Avatar name={m.firstName} email={m.email} size="1.5rem" />{/each}
                         </span>
@@ -460,7 +479,7 @@
     min-height: 100vh;
     background: var(--canvas);
     color: var(--ink);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .mono { font-family: var(--font-family-mono); font-variant-numeric: tabular-nums; }
   .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
@@ -472,44 +491,53 @@
     height: 100vh;
     display: flex;
     flex-direction: column;
-    padding: 14px 10px;
+    padding: var(--p-abstand-gruppe) var(--p-abstand-zeile); /* Abstände nach Ebenen 02.12.2026: Leiste 16/12, Zeilen innen 12, Kopf und Fuß 24 */
     background: var(--frost);
     border-right: 1px solid var(--hairline);
     overflow-y: auto;
   }
-  .rail-brand { display: flex; align-items: center; gap: 12px; padding: 0 6px 22px; font-size: 13px; font-weight: 500; }
-  .rail-copy { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
-  .rail-copy strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .rail-copy small { font-size: 11px; color: var(--ink-60); }
-  .rail-nav { display: flex; flex-direction: column; gap: 2px; }
+  .rail-brand { display: flex; align-items: center; gap: 12px; padding: 0 8px var(--p-abstand-block); font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); }
+  .rail-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .rail-copy strong { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .rail-copy small { font-size: var(--p-schrift-11); color: var(--ink-60); }
+  .rail-nav { display: flex; flex-direction: column; gap: 4px; }
   .rail-link {
     display: flex;
     align-items: center;
     gap: 12px;
-    height: 34px;
-    padding: 0 10px;
+    height: var(--h-bedien); /* Seitenleisten-Zeilen 32 statt 34 (02.12.2026) */
+    padding: 0 var(--p-abstand-zeile);
     border-radius: var(--r-knopf-s);
     color: var(--ink-60);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     text-decoration: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .rail-link:hover { background: var(--paper); color: var(--ink); }
-  .rail-link.is-active { background: var(--white); color: var(--ink); font-weight: 500; }
-  .rail-projects { margin-top: 30px; }
-  .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 10px 8px; font-size: 12px; color: var(--ink-60); }
-  .rail-plus { width: 22px; height: 22px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
+}
+  /* gewählt in der Navigation: Petrol-Tönung (DESIGN.md „Gewählt“, 02.12.2026) */
+  .rail-link.is-active { background: var(--wahl-zeile); color: var(--ink); font-weight: var(--p-gewicht-betont); }
+  .rail-projects { margin-top: 32px; }
+  .rail-label { display: flex; align-items: center; justify-content: space-between; padding: 0 12px 8px; font-size: var(--p-schrift-12); color: var(--ink-60); }
+  .rail-plus { width: 24px; height: 24px; display: grid; place-items: center; border-radius: var(--r-knopf-s); color: var(--ink-60); }
+  @media (hover: hover) and (pointer: fine) {
   .rail-plus:hover { background: var(--paper); color: var(--ink); }
-  .rail-project { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 5px 10px; border-radius: var(--r-knopf-s); color: var(--ink-60); text-decoration: none; font-size: 13px; }
+}
+  .rail-project { display: flex; align-items: center; gap: 12px; min-height: 32px; padding: 4px 12px; border-radius: var(--r-knopf-s); color: var(--ink-60); text-decoration: none; font-size: var(--p-schrift-13); }
+  @media (hover: hover) and (pointer: fine) {
   .rail-project:hover { background: var(--paper); color: var(--ink); }
+}
   .rail-project-copy { display: flex; flex-direction: column; min-width: 0; }
-  .rail-project-copy small { font: 11px var(--font-family-mono); color: var(--ink-60); }
+  .rail-project-copy small { font: var(--p-schrift-11) var(--font-family-mono); color: var(--ink-60); }
   .project-dot { width: 7px; height: 7px; border: 1px solid var(--fog); border-radius: 50%; flex-shrink: 0; }
-  .rail-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 20px; }
-  .upgrade { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 10px 12px; }
-  .upgrade p { margin: 0; font-size: 12px; color: var(--ink-60); line-height: 1.4; }
-  .rail-small { display: flex; align-items: center; gap: 10px; height: 32px; padding: 0 10px; border-radius: var(--r-knopf-s); color: var(--ink-60); font-size: 12px; text-decoration: none; text-align: left; }
+  .rail-bottom { margin-top: auto; display: flex; flex-direction: column; gap: 2px; padding-top: 24px; }
+  .upgrade { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; padding: 0 12px 12px; }
+  .upgrade p { margin: 0; font-size: var(--p-schrift-12); color: var(--ink-60); line-height: var(--p-zeile-klein); }
+  .rail-small { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 var(--p-abstand-zeile); border-radius: var(--r-knopf-s); color: var(--ink-60); font-size: var(--p-schrift-12); text-decoration: none; text-align: left; }
+  @media (hover: hover) and (pointer: fine) {
   .rail-small:hover { background: var(--paper); color: var(--ink); }
-  .rail-profile { display: flex; align-items: center; gap: 10px; border-top: 1px solid var(--hairline); margin-top: 10px; padding: 14px 4px 0; min-width: 0; }
+}
+  .rail-profile { display: flex; align-items: center; gap: 8px; border-top: 1px solid var(--hairline); margin-top: 12px; padding: 12px 4px 0; min-width: 0; }
 
   /* ---- Inhalt ---- */
   .main { min-width: 0; display: flex; flex-direction: column; }
@@ -526,12 +554,12 @@
     background: var(--white);
     border-bottom: 1px solid var(--hairline);
   }
-  .list-topbar h1 { font-size: 15px; font-weight: 500; line-height: 1; margin: 0; letter-spacing: 0; }
+  .list-topbar h1 { font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); line-height: 1; margin: 0; letter-spacing: 0; }
   .mobile-filter { display: none; }
-  .page-body { padding: 20px 24px 0; max-width: 1600px; width: 100%; flex: 1; display: flex; flex-direction: column; }
+  .page-body { padding: 24px 24px 0; max-width: 1600px; width: 100%; flex: 1; display: flex; flex-direction: column; }
 
   /* Mix-Balken: Anteile je Zimmerzahl in den Wohnungsfarben, 1-px-Fugen */
-  .mix { display: flex; gap: 1px; width: 100%; max-width: 120px; height: 4px; margin-top: 6px; }
+  .mix { display: flex; gap: 1px; width: 100%; max-width: 120px; height: 4px; margin-top: 8px; }
   .mix i { display: block; min-width: 2px; height: 100%; }
 
   /* Filterreiter + Werkzeuge */
@@ -540,109 +568,130 @@
     align-items: center;
     justify-content: space-between;
     gap: 16px;
-    padding-bottom: 14px;
-    margin-bottom: 20px;
+    padding-bottom: 12px;
+    margin-bottom: 24px;
     border-bottom: 1px solid var(--hairline);
     flex-wrap: wrap;
   }
-  .filters { display: flex; gap: 20px; }
-  .filters button { height: 32px; padding: 0; border-bottom: 1px solid transparent; color: var(--ink-60); font-size: 13px; display: flex; align-items: center; gap: 6px; }
-  .filters button:hover { color: var(--ink); }
-  .filters button.active { color: var(--ink); border-bottom-color: var(--zustand); font-weight: 500; }
-  .filters .mono { font-size: 11px; font-weight: 400; }
+  .filters { display: flex; min-width: 0; }
   .controls { display: flex; align-items: center; gap: 8px; margin-left: auto; }
   .search-wrap { width: 200px; }
+  /* Suche in der Leiste 32 wie Auswahl und Ansichtsschalter, Platzhalter lesbar (Graphit 75 statt 50, 02.12.2026) */
+  .controls .search-wrap :global(.search) { height: var(--h-bedien); color: var(--p-farbe-text-2); }
+  .search-wrap :global(input::placeholder) { color: var(--p-farbe-text-2); }
   .sort { display: flex; align-items: center; gap: 2px; }
   .mode-filter { display: flex; }
-  .view-toggle { display: flex; gap: 2px; padding-left: 8px; border-left: 1px solid var(--hairline); }
-  .seg { width: 30px; height: 30px; display: grid; place-items: center; border-radius: var(--r-knopf); color: var(--ink-60); }
-  .seg:hover { background: var(--frost); color: var(--ink); }
+  /* Raster/Tabelle: Spur 32 wie SegmentedControl, gewählt Petrol gefüllt */
+  .view-toggle { display: flex; box-sizing: border-box; height: var(--h-bedien); padding: 2px; gap: 0; border-radius: var(--r-knopf); background: var(--segment); }
+  .seg { height: 100%; aspect-ratio: 1; display: grid; place-items: center; border-radius: var(--r-knopf); color: var(--ink-60); transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+  .seg:active { transform: scale(0.97); }
+  .seg:focus-visible { outline: 2px solid var(--fokus); outline-offset: 2px; }
+  @media (hover: hover) and (pointer: fine) {
+  .seg:hover { color: var(--ink); }
+}
   .seg.active { background: var(--zustand); color: var(--auf-zustand); }
 
   /* Kacheln */
-  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
-  .card { position: relative; background: var(--white); border: 1px solid var(--hairline); min-width: 0; display: flex; flex-direction: column; transition: border-color 200ms var(--kurve); }
+  .grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; }
+  /* Flächen 16 px wie alle Kästen (02.12.2026: fehlte, Karten waren eckig) */
+  .card { position: relative; background: var(--white); border: 1px solid var(--hairline); border-radius: var(--r-kasten); min-width: 0; display: flex; flex-direction: column; transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+  @media (hover: hover) and (pointer: fine) {
   .card.project:hover { border-color: var(--fog); }
-  .card-sk { height: 320px; }
+}
+  .card-sk { height: 320px; border-radius: var(--r-kasten); }
   .card-link { display: block; color: inherit; text-decoration: none; flex: 1; }
   .card-link:focus-visible { outline: none; }
   .card:has(.card-link:focus-visible) { outline: 2px solid var(--fokus); outline-offset: 2px; }
-  .thumb { position: relative; margin: 16px 16px 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); }
+  .thumb { position: relative; margin: 16px 16px 0; aspect-ratio: 4 / 3; overflow: hidden; background: var(--paper); border-radius: var(--r-knopf); }
   .thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--white) 80%, transparent); font-size: 12px; color: var(--ink-60); }
-  .meta { padding: 16px 16px 14px; display: flex; flex-direction: column; min-width: 0; }
-  .project-name { font-size: 13px; font-weight: 500; line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .project-sub { min-height: 16px; margin-top: 2px; font-size: 11px; line-height: 16px; color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .next-step { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--hairline); margin-top: 14px; padding-top: 12px; font-size: 12px; font-weight: 500; color: var(--ink); }
+  .pendingOverlay { position: absolute; inset: 0; display: grid; place-items: center; background: color-mix(in srgb, var(--white) 80%, transparent); font-size: var(--p-schrift-12); color: var(--ink-60); }
+  .meta { padding: 16px 16px 12px; display: flex; flex-direction: column; min-width: 0; }
+  .project-name { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); line-height: var(--p-zeile-klein); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .project-sub { min-height: 16px; margin-top: 2px; font-size: var(--p-schrift-11); line-height: 16px; color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .next-step { display: flex; align-items: center; gap: 2px; border-top: 1px solid var(--hairline); margin-top: 12px; padding-top: 12px; font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); color: var(--ink); }
   /* Kennwerte: drei Spalten über einer Haarlinie, Werte in Mono */
-  .figures { display: grid; grid-template-columns: 1fr 1.15fr 0.8fr; gap: 8px; border-top: 1px solid var(--hairline); margin: 14px 0 0; padding-top: 12px; }
-  .figures div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .figures dt { font-size: 11px; color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .figures dd { margin: 0; font: 400 13px var(--font-family-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
-  .figures dd.muted { color: var(--fog); }
-  .card-footer { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 16px; border-top: 1px solid var(--hairline); font-size: 11px; color: var(--ink-60); min-height: 40px; }
+  .figures { display: grid; grid-template-columns: 1fr 1.15fr 0.8fr; gap: 8px; border-top: 1px solid var(--hairline); margin: 12px 0 0; padding-top: 12px; }
+  .figures div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .figures dt { font-size: var(--p-schrift-11); color: var(--ink-60); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .figures dd { margin: 0; font: var(--p-gewicht-normal) var(--p-schrift-13) var(--font-family-mono); font-variant-numeric: tabular-nums; white-space: nowrap; color: var(--ink); }
+  .figures dd.muted { color: var(--p-farbe-text-2); } /* Leerwerte lesbar ≥ 4,5:1 statt Fog (02.12.2026) */
+  .figures dd.blocked { display: flex; align-items: center; gap: 8px; color: var(--p-farbe-text); }
+  .card-footer { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-top: 1px solid var(--hairline); font-size: var(--p-schrift-11); color: var(--ink-60); min-height: 40px; }
   .card-footer .datum { margin-left: auto; }
   /* Umbenennen/Löschen erst beim Überfahren oder per Tastatur (30 Symbole auf der Seite waren zu laut); Touch: immer */
-  .card-actions { display: flex; gap: 2px; opacity: 0; transition: opacity 160ms var(--kurve); }
-  .card:hover .card-actions, .card:focus-within .card-actions { opacity: 1; }
+  .card-actions { display: flex; gap: 2px; opacity: 0; transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus); }
+  .card:focus-within .card-actions { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) {
+  .card:hover .card-actions { opacity: 1; }
+}
   @media (hover: none) { .card-actions { opacity: 1; } }
   /* Platz für das nächste Projekt (01.12.): ruhige weiße Karte mit Haarlinie wie die Projektkarten, ohne Verlauf (Nutzer) */
   .empty-card { min-height: 300px; align-items: center; justify-content: center; gap: 8px; background: var(--white); color: var(--ink); cursor: pointer; }
+  @media (hover: hover) and (pointer: fine) {
   .empty-card:hover { border-color: var(--fog); }
-  .empty-card strong { font-size: 13px; font-weight: 500; }
-  .empty-card > span:last-child { font-size: 12px; color: var(--ink-60); }
+}
+  .empty-card strong { font-size: var(--p-schrift-13); font-weight: var(--p-gewicht-betont); }
+  .empty-card > span:last-child { font-size: var(--p-schrift-12); color: var(--ink-60); }
   .add-icon { width: 32px; height: 32px; display: grid; place-items: center; background: var(--frost); border-radius: var(--r-marke); }
-  .none { color: var(--ink-60); font-size: 13px; padding: 24px 0; }
-  .page-footer { margin-top: auto; display: flex; align-items: center; gap: 16px; padding: 30px 0 16px; color: var(--ink-60); font-size: 11px; flex-wrap: wrap; }
+  .none { color: var(--ink-60); font-size: var(--p-schrift-13); padding: 24px 0; }
+  .page-footer { margin-top: auto; display: flex; align-items: center; gap: 16px; padding: 32px 0 16px; color: var(--ink-60); font-size: var(--p-schrift-11); flex-wrap: wrap; }
   .page-footer :global(footer), .page-footer :global(nav) { margin: 0 0 0 auto; padding: 0; }
 
   /* Tabelle in derselben Sprache wie die Kacheln: Kopf leise über einer Tintenlinie, Zeilen mit Haarlinie, Zahlen rechtsbündig */
-  .table-wrap { overflow-x: auto; background: var(--white); border: 1px solid var(--hairline); }
-  .projects { width: 100%; border-collapse: collapse; font-size: 13px; }
+  .table-wrap { overflow-x: auto; background: var(--white); border: 1px solid var(--hairline); border-radius: var(--r-kasten); }
+  .projects { width: 100%; border-collapse: collapse; font-size: var(--p-schrift-13); }
   th {
     text-align: left;
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--ink-60);
-    font-size: 12px;
-    padding: 12px 10px 10px;
+    font-size: var(--p-schrift-12);
+    padding: 12px 12px 12px;
     border-bottom: 1px solid var(--ink);
     white-space: nowrap;
   }
   .projectRow { cursor: pointer; }
   .projectRow td {
-    padding: 10px;
+    padding: 12px;
     border-bottom: 1px solid var(--hairline);
     vertical-align: middle;
     color: var(--ink);
-    transition: background-color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .projectRow:last-child td { border-bottom: none; }
+  @media (hover: hover) and (pointer: fine) {
   .projectRow:hover td { background: var(--frost); }
-  .projectRow a { color: var(--ink); font-weight: 500; text-decoration: none; }
+}
+  .projectRow a { color: var(--ink); font-weight: var(--p-gewicht-betont); text-decoration: none; }
   .t-name { min-width: 12rem; }
-  .t-name .muted { display: block; margin-top: 2px; color: var(--ink-60); font-size: 11px; }
+  .t-name .muted { display: block; margin-top: 2px; color: var(--ink-60); font-size: var(--p-schrift-11); }
   .t-thumb { width: 72px; min-width: 72px; padding-right: 0 !important; }
-  .t-thumb img, .t-thumb :global(.plotplan) { display: block; width: 64px; height: 44px; object-fit: cover; border: 1px solid var(--hairline); }
+  .t-thumb img, .t-thumb :global(.plotplan) { display: block; width: 64px; height: 44px; object-fit: cover; border: 1px solid var(--hairline); border-radius: var(--r-marke); }
   .t-actions { white-space: nowrap; text-align: right; width: 1%; }
-  .t-actions :global(button) { opacity: 0; transition: opacity 160ms var(--kurve); }
-  .projectRow:hover .t-actions :global(button), .projectRow:focus-within .t-actions :global(button) { opacity: 1; }
+  .t-actions :global(button) { opacity: 0; transition: opacity var(--p-dauer-bedien) var(--p-kurve-aus); }
+  .projectRow:focus-within .t-actions :global(button) { opacity: 1; }
+  @media (hover: hover) and (pointer: fine) {
+  .projectRow:hover .t-actions :global(button) { opacity: 1; }
+}
   @media (hover: none) { .t-actions :global(button) { opacity: 1; } }
   th.fig, .projectRow td.fig { padding-left: 8px; padding-right: 8px; text-align: right; }
   th.fig { white-space: nowrap; }
   .projectRow td.fig.text-cell { text-align: left; }
   .th-sort { display: inline-flex; align-items: center; gap: 2px; font: inherit; color: inherit; padding: 0; }
-  .th-sort:hover, .th-sort.on { color: var(--ink); }
-  .projectRow td.fig { white-space: nowrap; font-family: var(--font-family-mono); font-size: 12px; font-variant-numeric: tabular-nums; }
-  .fig-v { display: flex; align-items: center; justify-content: inherit; gap: 6px; }
+  .th-sort.on { color: var(--ink); }
+  @media (hover: hover) and (pointer: fine) {
+  .th-sort:hover { color: var(--ink); }
+}
+  .projectRow td.fig { white-space: nowrap; font-family: var(--font-family-mono); font-size: var(--p-schrift-12); font-variant-numeric: tabular-nums; }
+  .fig-v { display: flex; align-items: center; justify-content: inherit; gap: 8px; }
   td.fig:not(.text-cell) .fig-v { justify-content: flex-end; }
-  .fig-sub { display: block; margin-top: 2px; font-family: var(--font-family-sans); font-size: 11px; color: var(--ink-60); max-width: 12rem; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
-  .projectRow td.fig.muted .fig-v { color: var(--fog); }
-  .projectRow td.fig.pending .fig-v { color: var(--ink-60); font-style: italic; font-size: 12px; }
+  .fig-sub { display: block; margin-top: 2px; font-family: var(--font-family-sans); font-size: var(--p-schrift-11); color: var(--ink-60); max-width: 12rem; margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
+  .projectRow td.fig.muted .fig-v { color: var(--p-farbe-text-2); }
+  .projectRow td.fig.pending .fig-v { color: var(--ink-60); font-style: italic; font-size: var(--p-schrift-12); }
   /* Prüfergebnis: Punkt vor dem Wert */
   .tone { width: 6px; height: 6px; border-radius: 50%; flex-shrink: 0; }
   .tone.ok { background: var(--petrol-100); }
   .tone.warn { background: var(--sunrise-100); }
-  .mode-tag { margin-left: 6px; padding: 0 5px; border: 1px solid var(--hairline); border-radius: var(--r-marke); font-size: 11px; }
+  .mode-tag { margin-left: 4px; padding: 0 4px; border: 1px solid var(--hairline); border-radius: var(--r-marke); font-size: var(--p-schrift-11); }
   .stack { display: inline-flex; }
   .stack :global(.itemCircle + .itemCircle) { margin-left: -6px; }
   .stack :global(.itemCircle) { box-shadow: 0 0 0 1px var(--white); }
@@ -651,12 +700,19 @@
   .empty { position: relative; isolation: isolate; overflow: hidden; display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-end; gap: 8px; min-height: min(64vh, 560px); padding: 48px; background: var(--horizon); }
   .empty::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--raster); mask-image: linear-gradient(180deg, #000 0%, transparent 80%); pointer-events: none; }
   .empty-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--r-knopf); background: var(--white); color: var(--ink); }
-  .empty h2 { margin: 8px 0 0; max-width: 30rem; font-size: 28px; font-weight: 500; letter-spacing: -0.015em; line-height: 1.15; color: var(--ink); text-wrap: balance; }
-  .empty p { margin: 0 0 12px; max-width: 30rem; font-size: 15px; color: var(--ink-60); }
+  .empty h2 { margin: 8px 0 0; max-width: 30rem; font-size: var(--p-schrift-28); font-weight: var(--p-gewicht-betont); letter-spacing: -0.015em; line-height: var(--p-zeile-eng); color: var(--ink); text-wrap: balance; }
+  .empty p { margin: 0 0 12px; max-width: 30rem; font-size: var(--p-schrift-15); color: var(--ink-60); }
 
   @media (max-width: 1200px) {
     .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    /* Tabelle (02.12.2026): unter 1200 px nur Name, die ersten drei Kennwerte und Aktionen – vorher lief sie bei 1024 px über */
+    .projects .neben { display: none; }
   }
+  /* Name und Aktionen bleiben beim seitlichen Scrollen stehen */
+  .t-name { position: sticky; left: 0; z-index: 1; background: var(--white); }
+  .projects th.t-actions, .projects td.t-actions { position: sticky; right: 0; z-index: 1; background: var(--white); }
+  .load-error { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+  .load-error .field-error { margin: 0; }
   @media (max-width: 900px) {
     .workspace { grid-template-columns: minmax(0, 1fr); }
     .rail { display: none; }

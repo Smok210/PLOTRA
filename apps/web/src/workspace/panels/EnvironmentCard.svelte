@@ -266,7 +266,7 @@
     align-self: flex-start;
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     font-size: var(--ui-fs-1);
     color: var(--v-500);
   }
@@ -276,8 +276,8 @@
     display: flex;
     flex-direction: column;
     gap: 8px;
-    padding-top: 14px;
-    margin-top: 14px;
+    padding-top: 12px;
+    margin-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .head,
@@ -291,8 +291,8 @@
   .title {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
-    font-weight: 600;
+    gap: 8px;
+    font-weight: var(--p-gewicht-betont);
     font-size: var(--fs-ui);
     letter-spacing: -0.005em;
     color: var(--tinte);
@@ -302,7 +302,7 @@
   .muted,
   .disclaimer {
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .disclaimer {
@@ -314,10 +314,10 @@
   }
   .warn {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--ui-warn-text);
   }
   .warn :global(svg) {
@@ -332,7 +332,7 @@
     width: 9px;
     height: 9px;
     border-radius: var(--r-balken);
-    margin-right: 5px;
+    margin-right: 4px;
     vertical-align: 0;
   }
   .sections {
@@ -349,24 +349,26 @@
     align-items: center;
     justify-content: space-between;
     gap: 8px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     border: 0;
     border-radius: var(--r-knopf-s);
     background: none;
     font: inherit;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     text-align: left;
     cursor: pointer;
     color: var(--tinte);
-    transition: background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .sec-row:hover {
     background: var(--salbei-2);
   }
+}
+  /* gewählte Zeile: Petrol-Tönung ohne Kante */
   .sec-row.on {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--wahl-zeile);
   }
   .sec-row:focus-visible {
     outline: 2px solid var(--fokus);
@@ -396,17 +398,17 @@
   .hazards {
     display: flex;
     flex-direction: column;
-    gap: 6px;
-    padding-top: 10px;
+    gap: 8px;
+    padding-top: 12px;
     border-top: 1px solid var(--linie-2);
   }
   .sub-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .sub-title .muted {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   .facade {
     display: flex;
@@ -417,14 +419,14 @@
   }
   .f-label {
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .f-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 6px;
+    gap: 8px;
     margin-top: 2px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -436,21 +438,21 @@
   }
   .f-val {
     display: block;
-    line-height: 1.45;
-    padding-left: 17px;
+    line-height: var(--p-zeile-klein);
+    padding-left: 16px;
     font-size: var(--ui-fs-1);
     color: var(--tinte);
     min-width: 0;
   }
   .origin {
-    margin-left: 6px;
+    margin-left: 4px;
     color: var(--tinte-2);
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     white-space: nowrap;
   }
   .origin.own {
     color: var(--v-500);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .hazards ul,
   .sources {
@@ -463,12 +465,12 @@
   }
   .hazards li {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     color: var(--tinte);
-    padding: 5px 0;
+    padding: 4px 0;
     border-bottom: 1px solid var(--linie-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .hazards li :global(svg) {
     flex: none;
@@ -483,11 +485,11 @@
   }
   .status {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .status :global(svg) {
@@ -504,7 +506,7 @@
     display: flex;
     flex-direction: column;
     gap: 1px;
-    padding: 6px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .sources li:last-child {
@@ -514,7 +516,7 @@
     color: var(--ui-warn-text);
   }
   .s-name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .s-attr,
@@ -527,15 +529,17 @@
     background: none;
     font: inherit;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     cursor: pointer;
     flex: none;
   }
+  @media (hover: hover) and (pointer: fine) {
   .link:hover:not(:disabled) {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   .link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

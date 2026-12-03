@@ -5,6 +5,7 @@
   import { untrack } from 'svelte';
   import IconButton from '../components/ui/IconButton.svelte';
   import Button from '../components/ui/Button.svelte';
+  import Reiter from '../components/ui/Reiter.svelte';
   import SiteObjectsPanel from './panels/SiteObjectsPanel.svelte';
   import MapLayersPanel from './panels/MapLayersPanel.svelte';
   import LocationControls from './location/LocationControls.svelte';
@@ -17,6 +18,7 @@
   import { modePreset } from '../lib/modes/presets';
   import { foldedUnder, stepLayout, stepName } from '../lib/modes/stepBar';
   import { getWorkspace } from '../lib/workspace/context';
+  import { projectLoad } from '../lib/workspace/projectLoad.svelte';
   import { persisted } from '../lib/stores/ui';
   import type { ContextBuildingNormalized } from '../lib/types';
   import type { Step } from '../lib/workspace/store.svelte';
@@ -60,7 +62,8 @@
     plans:
       layout.folded.plans || layout.hidden.includes('plans')
         ? [
-            { key: 'generator', icon: 'zone-gen', label: stepName('design', mode), step: 'design' },
+            // 02.12.2026: derselbe Name wie im Schritt Baukörper („Generator“), vorher hieß der Reiter je nach Weg anders
+            { key: 'generator', icon: 'zone-gen', label: t('Generator'), step: 'design' },
             { key: 'plans', icon: 'step-plans', label: t('Floor plans') }
           ]
         : [{ key: 'plans', icon: 'step-plans', label: t('Floor plans') }],
@@ -86,6 +89,28 @@
     if (s.step) ws.setStep(s.step);
     else subStore.update((m) => ({ ...m, [subKey]: s.key }));
   }
+
+  // Ein Einstieg statt drei (02.12.2026): das Panel gleitet nur beim Öffnen per Zeiger herein (panel-in); beim Schritt- oder
+  // Reiterwechsel per Zeiger steigen die Bausteine gestaffelt auf (Markierklasse `wechsel` am {#key}-Element, danach wieder
+  // entfernt, damit Umschalten in den Unterpanels nichts nachspielt). Per Taste und unter dem Projekt-Ladebild: kein Einstieg.
+  const instant = untrack(() => ws.lastInputKeyboard || projectLoad.open);
+  const bodyKey = $derived(`${ws.step}:${sub}`);
+  let wechsel = $state(false);
+  let lastBodyKey = '';
+  let wechselTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect.pre(() => {
+    const k = bodyKey;
+    untrack(() => {
+      const changed = lastBodyKey !== '' && k !== lastBodyKey;
+      lastBodyKey = k;
+      if (!changed) return;
+      clearTimeout(wechselTimer);
+      wechsel = !ws.lastInputKeyboard && !projectLoad.open;
+      // Staffel endet nach 80 + 240 ms; danach gilt die Klasse nicht mehr für neu eingehängte Bausteine
+      if (wechsel) wechselTimer = setTimeout(() => (wechsel = false), 400);
+    });
+  });
+  $effect(() => () => clearTimeout(wechselTimer));
 
   // „So rendern“ aus dem Fassaden-Editor (Dok. 76 §21): Auswerten › Bilder öffnen
   let renderSeen = 0;
@@ -115,7 +140,7 @@
   });
 </script>
 
-<aside class="step-panel" aria-label={t('Step panel')}>
+<aside class="step-panel" class:instant aria-label={t('Step panel')}>
   <!-- Kopf wie im Lovable-Mockup: Schrittname und Schließen, darunter das Grundstück, dann die Unterreiter -->
   <header class="head">
     <h2 class="title">{stepName(ws.step, mode)}</h2>
@@ -131,11 +156,17 @@
     </div>
   {/if}
   {#if subs.length > 1}
-    <div class="subs" role="tablist" aria-label={t('Sections')}>
-      {#each subs as s (s.key)}
-        {@const on = !s.step && sub === s.key}
-        <button role="tab" class="sub" class:on aria-selected={on} data-sub={s.key} onclick={() => pick(s)}>{s.label}</button>
-      {/each}
+    <!-- Unterreiter als gemeinsame Reiterleiste; Reiter, die in einen anderen Schritt wechseln, sind nie gewählt -->
+    <div class="subs">
+      <Reiter
+        value={sub}
+        items={subs.map((s) => ({ value: s.key, label: s.label }))}
+        ariaLabel={t('Sections')}
+        onchange={(k) => {
+          const s = subs.find((x) => x.key === k);
+          if (s) pick(s);
+        }}
+      />
     </div>
   {/if}
 
@@ -157,9 +188,9 @@
     </div>
   {/if}
 
-  <!-- Schritt- oder Reiterwechsel: der Inhalt gleitet weich herein (Briefing 83 §2.6) -->
-  {#key `${ws.step}:${sub}`}
-  <div class="body hk-scroll step-in">
+  <!-- Schritt- oder Reiterwechsel per Zeiger: die Bausteine steigen gestaffelt auf (Briefing 83 §2.6, 02.12.2026) -->
+  {#key bodyKey}
+  <div class="body hk-scroll" class:wechsel>
     {#if sub === 'overview' || (sub === 'figures' && overviewSections.length)}<ModeOverviewPanel sections={overviewSections} />{/if}
     {#if sub === 'overview'}
     {:else if sub === 'objects'}<SiteObjectsPanel />
@@ -185,17 +216,6 @@
 </aside>
 
 <style>
-  @media (prefers-reduced-motion: no-preference) {
-    .step-in {
-      animation: step-in 260ms var(--kurve) both;
-    }
-  }
-  @keyframes step-in {
-    from {
-      opacity: 0;
-      transform: translateX(-10px);
-    }
-  }
   /* Website-Sprache (18.11.2026): angedocktes Panel wie `.wb-panel` im App-Fenster von plotra.ai –
      oben, links, unten bündig, Panelweiß mit Haarlinie rechts, Kopf 44 px, Titel 13,5/600. */
   .step-panel {
@@ -215,8 +235,8 @@
   .head {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 10px 10px 10px 14px;
+    gap: var(--p-abstand-inline); /* Abstände nach Ebenen 02.12.2026: Kopf 16 vorn / 12 hinten, Elemente innen 8, Text-Zusätze 8 */
+    padding: 0 var(--p-abstand-zeile) 0 var(--p-abstand-gruppe);
     border-bottom: 1px solid var(--fog);
     min-height: 50px;
     flex: none;
@@ -227,30 +247,27 @@
   .title {
     margin: 0;
     color: var(--ink);
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: 0;
   }
   /* Grundstückszeile: Symbol, Name 12/500, Fläche und Ort leise */
   .parcel {
     display: flex;
-    gap: 10px;
-    padding: 16px 18px;
+    gap: var(--p-abstand-bedien);
+    padding: 16px 16px;
     border-bottom: 1px solid var(--fog);
     flex: none;
     color: var(--ink);
   }
   .parcel > :global(svg) { flex: none; margin-top: 1px; }
-  .parcel > div { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
-  .parcel strong { font-size: 12px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .parcel > div > span { font-size: 11px; color: var(--ink-60); }
+  .parcel > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .parcel strong { font-size: var(--p-schrift-12); font-weight: var(--p-gewicht-betont); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .parcel > div > span { font-size: var(--p-schrift-11); color: var(--ink-60); }
   .parcel .wert { font-family: var(--font-family-mono); font-size: 10.5px; }
-  /* Unterreiter als Textreiter mit Unterstrich (Mockup: „Karte | Bewertung“) */
+  /* Unterreiter: Reiter.svelte (40 hoch, 2-px-Linie); hier nur Randabstand und Scroll bei schmaler Breite */
   .subs {
-    display: flex;
-    gap: 18px;
-    padding: 0 18px;
-    border-bottom: 1px solid var(--fog);
+    padding: 0 16px;
     min-width: 0;
     flex: none;
     overflow-x: auto;
@@ -259,50 +276,13 @@
   .subs::-webkit-scrollbar {
     display: none;
   }
-  .sub {
-    position: relative;
-    flex: none;
-    display: flex;
-    align-items: center;
-    height: 40px;
-    color: var(--ink-60);
-    font-size: 12px;
-    font-weight: 400;
-    white-space: nowrap;
-    transition: color 160ms var(--kurve);
-  }
-  .sub::after {
-    content: '';
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: -1px;
-    height: 2px;
-    background: var(--zustand); /* gewählter Reiter: Petrol (Zustand) */
-    transform: scaleX(0);
-    transition: transform 160ms var(--kurve);
-  }
-  .sub:hover {
-    color: var(--ink);
-  }
-  .sub.on {
-    color: var(--ink);
-    font-weight: 500;
-  }
-  .sub.on::after {
-    transform: scaleX(1);
-  }
-  .sub:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
-  }
   /* Prüfzeile Abstandsflächen als Prüfprotokoll-Zeile (.br-protokoll): Statusring, Regel, Schalter rechts */
   .check-row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: var(--p-abstand-bedien);
     margin: 0;
-    padding: 14px 18px;
+    padding: 12px 16px;
     border-bottom: 1px solid var(--fog);
     color: var(--tinte-2);
     flex: none;
@@ -311,7 +291,7 @@
     content: '';
     flex: none;
     align-self: flex-start;
-    margin-top: 3px;
+    margin-top: 2px;
     width: 12px;
     height: 12px;
     box-sizing: border-box;
@@ -320,7 +300,7 @@
     background: var(--salbei);
   }
   .check-row.bad::before {
-    border-color: var(--ui-warn);
+    border-color: var(--ui-warn-line);
     background: var(--ui-warn-soft);
   }
   .check-row.bad .check-state {
@@ -328,18 +308,18 @@
   }
   .check-text :global(.fix) {
     align-self: flex-start;
-    margin: 6px 0 0 -8px;
+    margin: var(--p-abstand-bedien) 0 0 -8px;
   }
   .check-text {
     display: flex;
     flex-direction: column;
     flex: 1;
     min-width: 0;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .check-title {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .check-state {
@@ -349,17 +329,17 @@
   .check-state :global(.street-note) {
     display: block;
     color: var(--graphite-100);
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
   }
   .check-state :global(.rule) {
     display: block;
     color: var(--tinte-2);
-    font-size: 11.5px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
   }
   .check-state :global(.rule .wert) {
-    font: 400 11.5px/1.4 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .foot {
@@ -367,7 +347,7 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 8px;
-    padding: 14px 15px;
+    padding: 12px 16px;
     border-top: 1px solid var(--fog);
     background: var(--white);
     flex: none;
@@ -381,7 +361,7 @@
     min-height: 0;
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 18px 18px 28px;
+    padding: 16px 16px 24px;
   }
   /* the section tab already names the content: the inner panel titles are dropped, their actions stay */
   .body > :global(.header-wrapper .title-section) {
@@ -389,31 +369,26 @@
   }
   .body > :global(.header-wrapper) {
     justify-content: flex-end;
-    margin-bottom: 6px;
+    margin-bottom: var(--p-abstand-bedien);
   }
   .body > :global(.header-wrapper:empty) {
     display: none;
   }
-  /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel steigen die
-     ersten Bausteine des Panels versetzt 6 px auf. Panel-Öffnen: von links, 240 ms. Ohne Bewegung: Endzustand. */
+  /* Der eine gestaltete Moment im Arbeitsbereich (wie `.wb-panel > *`): beim Schritt- oder Reiterwechsel per Zeiger steigen die
+     ersten Bausteine des Panels 6 px auf – Inhaltswechsel höchstens 240 ms, Staffelung höchstens 80 ms (02.12.2026).
+     Panel-Öffnen per Zeiger: von links, 240 ms. Per Taste (`.instant`) und ohne Bewegung: Endzustand. */
   @media (prefers-reduced-motion: no-preference) {
-    .step-panel {
-      animation: panel-in 240ms var(--kurve) backwards;
+    .step-panel:not(.instant) {
+      animation: panel-in var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
-    .body > :global(*) {
-      animation: panel-rise 420ms var(--kurve) backwards;
+    .body.wechsel > :global(*) {
+      animation: panel-rise var(--p-dauer-wechsel) var(--p-kurve-aus) backwards;
     }
-    .body > :global(:nth-child(2)) {
-      animation-delay: 50ms;
+    .body.wechsel > :global(:nth-child(2)) {
+      animation-delay: 40ms;
     }
-    .body > :global(:nth-child(3)) {
-      animation-delay: 100ms;
-    }
-    .body > :global(:nth-child(4)) {
-      animation-delay: 150ms;
-    }
-    .body > :global(:nth-child(n + 5)) {
-      animation-delay: 200ms;
+    .body.wechsel > :global(:nth-child(n + 3)) {
+      animation-delay: 80ms;
     }
   }
   @keyframes panel-in {
@@ -426,11 +401,6 @@
     from {
       opacity: 0;
       transform: translateY(6px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .sub::after {
-      transition: none;
     }
   }
   @media (max-width: 900px) {

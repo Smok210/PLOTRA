@@ -78,15 +78,17 @@
     align-items: center;
     gap: 2px;
     padding: 0 6px;
-    border: 1px solid var(--linie);
+    border: 1px solid var(--kante);
     border-radius: var(--r-knopf);
     background: var(--white);
-    height: 40px;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    height: var(--h-gross);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .stepper:hover:not(.disabled) {
-    border-color: var(--linie-knopf);
+    border-color: var(--kante-hover);
   }
+}
   .stepper:focus-within {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
@@ -101,12 +103,14 @@
     justify-content: center;
     border-radius: var(--r-reiter);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .step-btn:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .step-btn:disabled {
     color: var(--linie-knopf);
     cursor: not-allowed;
@@ -118,7 +122,7 @@
     width: 56px;
     border: none;
     text-align: center;
-    font: 500 12.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     color: var(--tinte);
     background: transparent;
@@ -127,8 +131,8 @@
     outline: none;
   }
   .sm {
-    height: 32px;
-    padding: 0 3px;
+    height: var(--h-bedien);
+    padding: 0 2px;
     border-radius: var(--r-knopf-s);
   }
   .sm .step-btn {
@@ -137,7 +141,7 @@
   }
   .sm .step-value {
     width: 40px;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .disabled {
     background: var(--segment);

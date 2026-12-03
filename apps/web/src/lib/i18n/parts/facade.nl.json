@@ -1,7 +1,7 @@
 {
   "Visible in the 3D view.": "Zichtbaar in de 3D-weergave.",
   "No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.": "Nog geen plattegronden – bereken eerst gedetailleerde plattegronden in de stap ‘Plattegronden’.",
-  "Windows, doors and balconies of the selected floor plans on {n} building(s).": "Ramen, deuren en balkons van de gekozen plattegronden aan {n} gebouw(en).",
+  "Windows, doors and balconies of the selected floor plans on {n} building(s).": "Ramen, deuren en balkons van de gekozen plattegronden aan {n} {n:gebouw|gebouwen}.",
   "Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.": "Ramen, deuren, balkons en loggia’s van de gekozen plattegronden op het 3D-model, verdieping voor verdieping.",
   "Display": "Weergave",
   "Eye height": "Ooghoogte",

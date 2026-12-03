@@ -1,5 +1,5 @@
 <script lang="ts">
-  import { t, LOCALES, locale, setLocale, isLocale } from '../../lib/i18n/index.svelte';
+  import { t, tServer, LOCALES, locale, setLocale, isLocale } from '../../lib/i18n/index.svelte';
   import { onMount } from 'svelte';
   import Card from './Section.svelte';
   import Select from '../../components/ui/Select.svelte';
@@ -10,7 +10,11 @@
   import { userApi } from '../../lib/api/endpoints';
   import { notify, persisted } from '../../lib/stores/ui';
   import type { AgentMode } from '../../lib/types';
-  import { formatDate } from '../../lib/util/math';
+  import { formatDate, isSanitizedName } from '../../lib/util/math';
+  import Button from '../../components/ui/Button.svelte';
+  import TextInput from '../../components/ui/TextInput.svelte';
+  import OtpInput from '../../components/ui/OtpInput.svelte';
+  import type { ApiError } from '../../lib/api/http';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { theme, type ThemeChoice } from '../../lib/stores/theme.svelte';
 
@@ -77,6 +81,100 @@
   }
   const statNorm = persisted<'din' | 'intl'>('statisticsNorm', 'din');
 
+  // Name ändern (02.12.2026): PATCH /user/profile kann Vor- und Nachname
+  let editName = $state(false);
+  let first = $state('');
+  let last = $state('');
+  let nameError = $state<string | null>(null);
+  let savingName = $state(false);
+  function startName() {
+    first = $user?.firstName ?? '';
+    last = $user?.lastName ?? '';
+    nameError = null;
+    editName = true;
+  }
+  async function saveName(e: Event) {
+    e.preventDefault();
+    const f = first.trim();
+    const l = last.trim();
+    if (!isSanitizedName(f) || (l && !isSanitizedName(l))) return void (nameError = t('Names can be 1 to 100 characters without special characters.'));
+    savingName = true;
+    try {
+      await userApi.updateProfile({ firstName: f, ...(l ? { lastName: l } : {}) });
+      user.update((u) => (u ? { ...u, firstName: f, lastName: l || u.lastName } : u));
+      notify.success(t('Saved'));
+      editName = false;
+    } catch (err) {
+      nameError = (err as Error).message;
+    } finally {
+      savingName = false;
+    }
+  }
+
+  // E-Mail ändern (02.12.2026): neue Adresse + Passwort → Code an die neue Adresse → Code bestätigen (POST/PATCH /user/email)
+  let emailStep = $state<'view' | 'request' | 'code'>('view');
+  let newEmail = $state('');
+  let emailPassword = $state('');
+  let emailCode = $state('');
+  let emailError = $state<string | null>(null);
+  let codeError = $state<string | null>(null);
+  let emailBusy = $state(false);
+  const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+  function startEmail() {
+    newEmail = '';
+    emailPassword = '';
+    emailCode = '';
+    emailError = null;
+    codeError = null;
+    emailStep = 'request';
+  }
+  function emailErrorText(err: unknown): string {
+    const reason = (err as ApiError).body?.reason;
+    if (reason === 'NO_PASSWORD') return t('Your account has no password yet. Set one with “Forgot password?” on the sign-in page first.');
+    if (reason === 'WRONG_PASSWORD') return t('Password is incorrect');
+    if (reason === 'SAME_EMAIL') return t('This is already your email address.');
+    if (reason === 'INVALID_CODE') return t('Invalid confirmation code');
+    if (reason === 'EMAIL_TAKEN') return t('This email address is already in use.');
+    return tServer((err as Error).message);
+  }
+  async function requestEmail(e: Event) {
+    e.preventDefault();
+    const address = newEmail.trim().toLowerCase();
+    if (!EMAIL_RE.test(address)) return void (emailError = t('Please enter a valid email.'));
+    if (address === $user?.email?.toLowerCase()) return void (emailError = t('This is already your email address.'));
+    if (!emailPassword) return void (emailError = t('Password is incorrect'));
+    emailBusy = true;
+    emailError = null;
+    try {
+      await userApi.requestEmailChange(address, emailPassword);
+      newEmail = address;
+      emailPassword = '';
+      emailCode = '';
+      codeError = null;
+      emailStep = 'code';
+    } catch (err) {
+      emailError = emailErrorText(err);
+    } finally {
+      emailBusy = false;
+    }
+  }
+  async function confirmEmail(e: Event) {
+    e.preventDefault();
+    if (!/^\d{6}$/.test(emailCode)) return void (codeError = t('Please enter the 6-digit code from your email.'));
+    emailBusy = true;
+    codeError = null;
+    try {
+      const profile = await userApi.confirmEmailChange(emailCode);
+      user.update((u) => (u ? { ...u, ...profile } : profile));
+      notify.success(t('Email address changed'));
+      emailStep = 'view';
+    } catch (err) {
+      codeError = emailErrorText(err);
+    } finally {
+      emailBusy = false;
+    }
+  }
+
   async function saveConsent() {
     try {
       await userApi.updateMarketingConsent({ ...consent, newsletterOptIn: consent.addToNewsletter });
@@ -90,11 +188,49 @@
 <h2 class="h">{t('Account settings')}</h2>
 <div class="stack">
   <Card title={t('Personal information')}>
-    <dl class="kv">
-      <div><dt>{t('First name')}</dt><dd>{$user?.firstName ?? '–'}</dd></div>
-      <div><dt>{t('Last name')}</dt><dd>{$user?.lastName ?? '–'}</dd></div>
-      <div><dt>{t('Email')}</dt><dd class="email">{$user?.email}</dd></div>
-    </dl>
+    {#if editName}
+      <form class="name-form" onsubmit={saveName} novalidate>
+        <TextInput label={t('First name')} bind:value={first} maxlength={100} autocomplete="given-name" />
+        <TextInput label={t('Last name')} bind:value={last} maxlength={100} autocomplete="family-name" error={nameError} />
+        <div class="name-actions">
+          <Button size="small" onclick={() => (editName = false)}>{t('Cancel')}</Button>
+          <Button size="small" type="submit" variant="primary" loading={savingName}>{t('Save')}</Button>
+        </div>
+      </form>
+    {:else}
+      <dl class="kv">
+        <div><dt>{t('First name')}</dt><dd>{$user?.firstName ?? '–'}</dd><dd class="act"><Button size="small" variant="ghost" onclick={startName}>{t('Change')}</Button></dd></div>
+        <div><dt>{t('Last name')}</dt><dd>{$user?.lastName ?? '–'}</dd></div>
+      </dl>
+    {/if}
+    {#if emailStep === 'request'}
+      <form class="email-form" onsubmit={requestEmail} novalidate>
+        <TextInput label={t('New email address')} type="email" bind:value={newEmail} maxlength={254} autocomplete="email" />
+        <TextInput label={t('Password')} type="password" passwordToggle bind:value={emailPassword} autocomplete="current-password" />
+        {#if emailError}<div class="field-error" role="alert">{emailError}</div>{/if}
+        <p class="help-row">{t('We send a 6-digit code to the new address. Your sign-in changes only after you confirm it.')}</p>
+        <div class="name-actions">
+          <Button size="small" onclick={() => (emailStep = 'view')}>{t('Cancel')}</Button>
+          <Button size="small" type="submit" variant="primary" loading={emailBusy}>{t('Send code')}</Button>
+        </div>
+      </form>
+    {:else if emailStep === 'code'}
+      <form class="code-form" onsubmit={confirmEmail} novalidate>
+        <p class="help-row">{t('Enter the code we sent to {email}', { email: newEmail })}</p>
+        <OtpInput bind:value={emailCode} />
+        {#if codeError}<div class="field-error" role="alert">{codeError}</div>{/if}
+        <p class="help-row">{t('No code? Check the address and your spam folder. The code is valid for 30 minutes.')}</p>
+        <div class="name-actions">
+          <Button size="small" variant="ghost" onclick={() => (emailStep = 'request')}>{t('Use a different address')}</Button>
+          <Button size="small" onclick={() => (emailStep = 'view')}>{t('Cancel')}</Button>
+          <Button size="small" type="submit" variant="primary" loading={emailBusy}>{t('Confirm')}</Button>
+        </div>
+      </form>
+    {:else}
+      <dl class="kv">
+        <div><dt>{t('Email')}</dt><dd class="email">{$user?.email}</dd><dd class="act"><Button size="small" variant="ghost" onclick={startEmail}>{t('Change')}</Button></dd></div>
+      </dl>
+    {/if}
   </Card>
   <Card title={t('Account information')}>
     <dl class="kv">
@@ -171,8 +307,8 @@
 
 <style>
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 8px;
@@ -192,11 +328,64 @@
     display: grid;
     grid-template-columns: 12rem minmax(0, 1fr);
     gap: 16px;
-    padding: 9px 0;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
   }
   .kv > div:last-child {
     border-bottom: 0;
+  }
+  .kv + .kv > div:first-child,
+  .name-form + .kv > div:first-child {
+    border-top: 1px solid var(--linie-2);
+  }
+  .kv > div:has(.act) {
+    grid-template-columns: 12rem minmax(0, 1fr) auto;
+    align-items: center;
+  }
+  .kv .act {
+    font-weight: var(--p-gewicht-normal);
+  }
+  /* E-Mail ändern: Formular unter der Haarlinie der Namenszeilen, Code-Feld links bündig */
+  .email-form,
+  .code-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--p-abstand-zeile);
+    margin-top: var(--p-abstand-gruppe);
+    padding-top: var(--p-abstand-gruppe);
+    border-top: 1px solid var(--linie-2);
+  }
+  .code-form {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: start;
+  }
+  .code-form :global(.otp) {
+    justify-content: flex-start;
+  }
+  .code-form .name-actions {
+    justify-self: stretch;
+  }
+  .help-row {
+    grid-column: 1 / -1;
+    margin: 0;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
+    color: var(--tinte-2);
+  }
+  .email-form .field-error {
+    grid-column: 1 / -1;
+  }
+  .name-form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--p-abstand-gruppe);
+    margin-bottom: var(--p-abstand-gruppe);
+  }
+  .name-actions {
+    grid-column: 1 / -1;
+    display: flex;
+    justify-content: flex-end;
+    gap: var(--p-abstand-bedien);
   }
   dt {
     color: var(--tinte-2);
@@ -204,24 +393,26 @@
   dd {
     margin: 0;
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     overflow-wrap: anywhere;
   }
   dd.wert,
   dd.datum {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover */
   .more {
     margin-left: 12px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     text-decoration: none;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .more:hover {
     text-decoration: underline;
   }
+}
   .fields {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -230,12 +421,12 @@
   .help {
     grid-column: 2;
     margin: -8px 0 0;
-    font-size: 12.5px;
-    line-height: 1.45;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
   .mode-help {
-    margin: 10px 0 0;
+    margin: 12px 0 0;
   }
   .checks {
     display: flex;
@@ -247,7 +438,8 @@
       grid-template-columns: minmax(0, 1fr);
       gap: 0.1rem;
     }
-    .fields {
+    .fields,
+    .email-form {
       grid-template-columns: minmax(0, 1fr);
     }
   }

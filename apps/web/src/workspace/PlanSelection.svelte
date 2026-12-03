@@ -62,15 +62,15 @@
   /* einmal beim Wählen: Kante zuerst, dann Griffe (320 ms), dann Wertmarke (360 ms); ohne Bewegung fertig */
   @media (prefers-reduced-motion: no-preference) {
     .plan-sel {
-      animation: sel-in 240ms var(--kurve) both;
+      animation: sel-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
     .griff {
       transform-box: fill-box;
       transform-origin: center;
-      animation: griff-in 320ms var(--kurve) 120ms both;
+      animation: griff-in var(--p-dauer-wechsel) var(--p-kurve-aus) 120ms both;
     }
     .marke {
-      animation: marke-in 360ms var(--kurve) 180ms both;
+      animation: marke-in var(--p-dauer-flaeche) var(--p-kurve-aus) 180ms both;
     }
   }
   @keyframes sel-in {
@@ -80,7 +80,7 @@
   }
   @keyframes griff-in {
     from {
-      transform: scale(0.3);
+      transform: scale(0.9); /* nie aus fast nichts (02.12.2026) */
       opacity: 0;
     }
   }

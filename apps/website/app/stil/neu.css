@@ -1,0 +1,809 @@
+/* 02.12.2026: Abstände (padding/gap/margin) auf die Ebenen-Leiter 4·8·12·16·24·32·48·64·96·128 gerundet; Bedienelement-Innenmaße und maßstäbliche Szenen bleiben. */
+/*
+ * PLOTRA – Website, Neugestaltung 25.11.2026 (Lovable-Entwurf „farblos“): Geist, Graphit auf Papier, feine Linien.
+ * Reihenfolge der Ebenen: Tailwind-Grundlagen, dann die bisherigen Seitenstile („alt“, Farben auf Grau umgestellt),
+ * dann Bausteine und Utilities. So überschreiben die Utilities der neuen Bausteine die alten Elementregeln.
+ */
+@layer marke, theme, base, alt, components, utilities;
+/* Markenpalette, gemeinsam mit der App (packages/marke, Kopie über npm run marke) */
+@import "./marke.css" layer(marke);
+/* Design-System (packages/marke/system.css, Kopie über npm run marke): Rohwerte, Rollen, Komponenten-Tokens --p-* */
+@import "./system.css" layer(marke);
+@import "tailwindcss" source(none);
+@source "../../komponenten";
+@source "../";
+
+@import "../globals.css" layer(alt);
+@import "./hulle.css" layer(alt);
+@import "./start.css" layer(alt);
+@import "./seiten.css" layer(alt);
+@import "./startseite.css" layer(components);
+/* Marke „Farbfeld“ (12/2026): Startseite, Kopf und Fuß – ohne Ebene, gewinnt gegen alle Ebenen */
+@import "./farbfeld.css";
+@import "./farbmodus.css";
+@import "./farbmodus-inseln.css";
+/* Gemeinsame Bausteine von App und Website (packages/marke/komponenten.css), zuletzt */
+@import "./komponenten.css";
+
+@theme inline {
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --color-paper: var(--paper);
+  --color-frost: var(--frost);
+  --color-frost-soft: var(--frost-soft);
+  --color-fog: var(--fog);
+  --color-ink: var(--ink);
+  --color-ink-60: var(--ink-60);
+  --color-slate: var(--slate);
+  --color-accent-soft: var(--accent-soft);
+  --color-terracotta: var(--terracotta);
+  --color-clay: var(--clay);
+  --color-terracotta-deep: var(--terracotta-deep);
+  --color-action-hover: var(--action-hover);
+  --color-disabled-text: var(--disabled-text);
+  --color-white: var(--white);
+  --color-canvas: var(--canvas);
+  --color-hairline: var(--hairline);
+  --color-hairline-light: var(--hairline-light);
+  --color-surface-dark: var(--surface-dark);
+  --color-surface-dark-quiet: var(--surface-dark-quiet);
+  --color-t1: var(--t1);
+  --color-t2: var(--t2);
+  --color-t3: var(--t3);
+  --color-t4: var(--t4);
+  --color-success: var(--success);
+  --color-success-soft: var(--success-soft);
+  --color-dwelling-one: var(--dwelling-one);
+  --color-dwelling-two: var(--dwelling-two);
+  --color-dwelling-three: var(--dwelling-three);
+  --color-dwelling-four: var(--dwelling-four);
+  --color-dwelling-five: var(--dwelling-five);
+  --color-graphit: var(--graphit);
+  --color-auf-dunkel: var(--auf-dunkel);
+  --color-auf-dunkel-2: var(--auf-dunkel-2);
+  --color-salbei: var(--salbei);
+  --color-signal: var(--signal);
+
+  --font-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
+  --font-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --font-mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
+}
+
+/* Grundpalette der Website, seit 29.11.2026 aus der Marke (marke.css): Frost, Fog, Graphit statt neutralem Grau. */
+:root, .site {
+  --paper: var(--frost-10);
+  --canvas: var(--frost-25);
+  --frost: var(--fog-25);
+  --fog: var(--fog-100);
+  --ink: var(--graphite-100);
+  --ink-60: var(--graphite-75);
+  --slate: var(--graphite-100);
+  /* --white kommt aus der Marke (marke.css) und kippt im dunklen Modus mit; hier nicht mehr festhalten (02.12.2026) */
+  --frost-light: var(--paper);
+  --frost-soft: var(--fog-50);
+  --hairline: var(--fog-50);
+  --card-line: var(--hairline);
+  --terracotta: var(--ink);
+  --terracotta-deep: var(--action-hover);
+  --clay: var(--frost);
+  --accent-strong: var(--ink);
+  --glow: var(--fog);
+  --site-grid: color-mix(in oklab, var(--fog) 20%, transparent);
+  --grid-dark-minor: color-mix(in oklab, var(--paper) 4%, transparent);
+}
+
+:root {
+  --action-hover: var(--graphite-75);
+  --disabled-text: var(--graphite-75);
+  /* --map-settlement kommt aus der Marke */
+  --map-water: var(--fog-50);
+  --map-wood: var(--fog-50);
+  --accent: var(--frost);
+  --accent-soft: var(--clay);
+  --dwelling-one: oklch(0.957 0 0);
+  --dwelling-two: oklch(0.908 0 0);
+  --dwelling-three: oklch(0.777 0 0);
+  --dwelling-four: oklch(0.574 0 0);
+  --dwelling-five: oklch(0.301 0 0);
+  --hairline-light: rgba(255, 255, 255, 0.16);
+  --t1: var(--dwelling-one);
+  --t2: var(--dwelling-two);
+  --t3: var(--dwelling-three);
+  --t4: var(--dwelling-four);
+  --success: var(--slate);
+  --success-soft: var(--frost);
+  --workspace-shadow: 0 8px 24px oklch(0.2 0 0 / 0.06);
+  --workspace-overlay: oklch(0.12 0 0 / 0.55);
+
+  --radius: 6px;
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--white);
+  --card-foreground: var(--ink);
+  --popover: var(--white);
+  --popover-foreground: var(--ink);
+  --primary: var(--ink);
+  --primary-foreground: var(--white);
+  --secondary: var(--white);
+  --secondary-foreground: var(--slate);
+  --muted: var(--frost);
+  --muted-foreground: var(--ink-60);
+  --accent-foreground: var(--ink);
+  --destructive: var(--slate);
+  --destructive-foreground: var(--white);
+  --border: var(--hairline);
+  --input: var(--hairline);
+  --ring: var(--accent-strong);
+
+  --sky-blue: var(--map-water);
+  --surface-dark: color-mix(in oklab, #ffffff 6%, var(--ink));
+  --surface-dark-quiet: color-mix(in oklab, #ffffff 2.5%, var(--ink));
+  --glow-bg: var(--ink);
+  --grid-dark-major: oklch(0.9 0 0 / 0.09);
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='220' height='220'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+
+  /* Farben der App (Login, Arbeitsfläche) für die dunklen Bänder der Website, Konzept 86 (27.11.2026).
+     Signal höchstens ~3 % der Fläche: Grundstücksgrenze, Maße, Hauptknopf, Licht. */
+  --graphit: var(--night);
+  --graphit-2: var(--graphite-100);
+  --graphit-linie: rgba(230, 232, 232, 0.10);
+  --graphit-linie-stark: rgba(230, 232, 232, 0.22);
+  --auf-dunkel: var(--night-ink-100);
+  --auf-dunkel-2: var(--night-ink-75);
+  --salbei: var(--fog-100);
+  --salbei-hell: var(--fog-75);
+  --signal: var(--sunrise-100);
+  --signal-tief: #C4502A; /* nur im Verlauf des Lichts, keine Markenfarbe */
+  --signal-hell: var(--sunrise-75);
+  --salbei-dunkel: #8FA6A0;
+}
+
+@layer base {
+  * { border-color: var(--hairline); }
+  html { scroll-behavior: smooth; scroll-padding-top: 88px; }
+  body {
+    background-color: var(--paper);
+    color: var(--ink);
+    font-family: var(--font-sans);
+    font-size: var(--p-schrift-16);
+    line-height: var(--p-zeile-klein);
+    -webkit-font-smoothing: antialiased;
+    overflow-x: hidden;
+  }
+  ::selection { background: var(--accent-soft); color: var(--ink); }
+}
+
+
+@utility h-display {
+  font-family: var(--font-display);
+  font-weight: var(--p-gewicht-betont);
+  line-height: 0.95;
+  letter-spacing: 0;
+}
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: var(--p-schrift-12);
+  line-height: var(--p-zeile-ui);
+  letter-spacing: 0;
+}
+@utility tnum { font-variant-numeric: tabular-nums; }
+@utility grid-paper {
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--hairline) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hairline) 1px, transparent 1px);
+  background-size: 48px 48px;
+  background-position: -1px -1px;
+}
+@utility grid-fine {
+  background-image: linear-gradient(var(--hairline) 1px, transparent 1px),
+    linear-gradient(90deg, var(--hairline) 1px, transparent 1px);
+  background-size: 24px 24px;
+}
+@utility px-page {
+  padding-left: 24px;
+  padding-right: 24px;
+  @media (min-width: 1024px) {
+    padding-left: 64px;
+    padding-right: 64px;
+  }
+}
+
+.hover-accent { transition: color var(--p-dauer-bedien) ease; }
+@media (hover: hover) and (pointer: fine){
+.hover-accent:hover { color: var(--slate); text-decoration: underline; }
+}
+.row-accent { transition: background-color var(--p-dauer-bedien) ease; }
+@media (hover: hover) and (pointer: fine){
+.row-accent:hover { background-color: var(--frost); }
+}
+
+html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has-dot-cursor input {
+  cursor: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Startseite: fünf Schriftstufen und zwei Flächen (Morgen hell, Abend dunkel) */
+@utility site-container {
+  width: calc(100% - 48px);
+  max-width: 1200px;
+  margin-inline: auto;
+  @media (min-width: 1024px) { width: calc(100% - 128px); }
+}
+@utility site-container-wide { max-width: 1680px; }
+@utility site-container-visual { max-width: 1480px; }
+@utility site-container-reading { max-width: 1040px; }
+
+@utility t-hero { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: var(--p-text-h1); line-height: var(--p-zeile-titel); letter-spacing: 0; }
+@utility t-say { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-28); line-height: var(--p-zeile-titel); letter-spacing: 0; @media (min-width: 1024px) { font-size: var(--p-schrift-40); } }
+@utility t-chapter { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-28); line-height: var(--p-zeile-eng); }
+@utility t-body { font-size: var(--p-schrift-15); line-height: var(--p-zeile-text); }
+@utility t-legend { font-family: var(--font-mono); font-size: var(--p-schrift-11); line-height: var(--p-zeile-ui); letter-spacing: 0; }
+@utility sky {
+  background-color: var(--paper);
+  background-image: linear-gradient(var(--site-grid) 1px, transparent 1px), linear-gradient(90deg, var(--site-grid) 1px, transparent 1px);
+  background-size: 32px 32px; background-position: -1px -1px;
+}
+@utility sky-first {
+  background-color: var(--paper);
+  background-image:
+    linear-gradient(color-mix(in oklab, var(--white) 25%, transparent) 1px, transparent 1px), linear-gradient(90deg, color-mix(in oklab, var(--white) 25%, transparent) 1px, transparent 1px),
+    linear-gradient(180deg, color-mix(in oklab, var(--sky-blue) 42%, var(--paper)) 0%, color-mix(in oklab, var(--sky-blue) 18%, var(--paper)) 7%, var(--paper) 16%);
+  background-blend-mode: normal;
+  background-size: 32px 32px, 32px 32px, 100% 100%;
+  background-position: -1px -1px, -1px -1px, 0 0;
+}
+@utility night {
+  background-color: var(--ink); color: #ffffff;
+  background-image: linear-gradient(var(--grid-dark-minor) 1px, transparent 1px), linear-gradient(90deg, var(--grid-dark-minor) 1px, transparent 1px);
+  background-size: 32px 32px; background-position: -1px -1px;
+}
+@utility night-glow {
+  background-image:
+    radial-gradient(120% 45% at 50% -10%, color-mix(in oklab, var(--glow) 22%, transparent) 0%, transparent 70%),
+    linear-gradient(var(--grid-dark-minor) 1px, transparent 1px), linear-gradient(90deg, var(--grid-dark-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-repeat: no-repeat, repeat, repeat;
+}
+@utility dusk {
+  background-color: var(--ink); color: #ffffff;
+  background-image:
+    radial-gradient(70% 60% at 90% 110%, color-mix(in oklab, var(--glow) 32%, transparent) 0%, color-mix(in oklab, var(--glow) 12%, transparent) 35%, transparent 70%),
+    linear-gradient(var(--grid-dark-minor) 1px, transparent 1px), linear-gradient(90deg, var(--grid-dark-minor) 1px, transparent 1px);
+  background-size: 100% 100%, 32px 32px, 32px 32px;
+  background-position: 0 0, -1px -1px, -1px -1px;
+  background-repeat: no-repeat, repeat, repeat;
+}
+
+
+
+.site .website-sale, .website-sale { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
+@media (hover: hover) and (pointer: fine){
+.site .website-sale:hover,
+.website-sale:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+}
+
+/* Zeichnungen der Beispielstudie (Schichten, Grundriss) */
+/* Kartenstil Briefing §11 · fast monochrom, nur das Grundstück orange */
+.site-plan, .layers-iso, .city-map, .plan-detailed {
+  --m-land: var(--paper); --m-settle: var(--map-settlement); --m-green: var(--frost); --m-wood: var(--map-wood); --m-water: var(--map-water); --m-fog: var(--fog); --m-stone: var(--dwelling-four); --m-slate: var(--slate); --m-ink: var(--ink); --m-terracotta: var(--terracotta); --m-clay: var(--clay); --m-label: var(--ink-60); --m-accent-strong: var(--accent-strong);
+  display: block; width: 100%; height: 100%;
+}
+.map-land { fill: var(--m-land); }
+.map-building { fill: var(--white); stroke: var(--m-fog); stroke-width: .5; }
+.map-road-case { fill: none; stroke: var(--m-green); stroke-width: 9; }
+.map-road-fill { fill: none; stroke: var(--white); stroke-width: 7; }
+.map-plot { fill: none; stroke: var(--m-accent-strong); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-plot-strong { fill-opacity: 1; }
+.map-planned { fill: var(--white); stroke: var(--m-slate); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+.map-setback { fill: none; stroke: var(--m-slate); stroke-width: .8; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-north path { fill: var(--m-slate); } .map-north text { font: 8px var(--font-mono, monospace); fill: var(--m-slate); text-anchor: middle; }
+.map-frame { fill: none; stroke: var(--m-fog); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.map-hatch { stroke: var(--m-fog); stroke-width: .8; }
+.map-bplan { stroke: var(--m-slate); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-34 { fill: none; stroke: var(--m-stone); stroke-width: .8; stroke-dasharray: 3 2; vector-effect: non-scaling-stroke; }
+.map-use-0 { fill: var(--m-green); } .map-use-1 { fill: var(--m-fog); } .map-use-2 { fill: var(--m-slate); }
+.map-tram { fill: none; stroke: var(--m-slate); stroke-opacity: .5; stroke-width: 1.5; }
+.map-tram-ticks { fill: none; stroke: var(--m-slate); stroke-opacity: .5; stroke-width: 4; stroke-dasharray: .8 5; }
+.map-stop { fill: var(--white); stroke: var(--m-slate); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.map-park { fill: var(--m-green); } .map-wood { fill: var(--m-wood); }
+.map-tree { fill: var(--m-fog); fill-opacity: .7; }
+.map-contour { fill: none; stroke: var(--m-fog); stroke-width: .5; vector-effect: non-scaling-stroke; } .map-contour-strong { stroke-width: 1; }
+.map-water { fill: var(--m-water); stroke: var(--m-fog); stroke-width: .5; vector-effect: non-scaling-stroke; }
+.map-column { stroke: var(--m-slate); stroke-width: 1.5; stroke-dasharray: 4 3; }
+.map-leader { stroke: var(--m-slate); stroke-width: .6; }
+.layers-iso .map-layer-title { font-size: var(--p-schrift-12); fill: var(--m-ink); font-weight: var(--p-gewicht-betont); }
+.layers-iso .map-sub, .city-map .map-sub { font-size: 10px; fill: var(--m-label); font-family: var(--font-sans); font-variant-numeric: tabular-nums; } /* ≥ 10 px, keine Monospace (02.12.2026) */
+.map-iso { stroke: var(--m-slate); stroke-dasharray: 5 4; stroke-width: 1; fill: var(--m-green); fill-opacity: .3; }
+.map-iso-0 { stroke-opacity: .35; } .map-iso-1 { stroke-opacity: .6; } .map-iso-2 { stroke-opacity: 1; }
+.map-pin { cursor: pointer; } .map-pin circle { fill: var(--white); stroke: var(--m-slate); stroke-width: 1; }
+.map-pin path { fill: none; stroke: var(--m-slate); stroke-width: 1.5; } .map-pin.is-active circle { fill: var(--m-slate); } .map-pin.is-active path { stroke: var(--white); }
+.project-layer { animation: layer-fan var(--p-dauer-flaeche) var(--p-kurve-aus) both; }
+@keyframes layer-fan { from { transform: translateY(var(--from, 0)); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .project-layer { animation: none; } }
+/* Grundriss */
+.plan-apt-fill.plan-apt-1 { fill: var(--dwelling-one); } .plan-apt-fill.plan-apt-2 { fill: var(--dwelling-two); } .plan-apt-fill.plan-apt-3 { fill: var(--dwelling-three); } .plan-apt-fill.plan-apt-4 { fill: var(--dwelling-four); }
+.plan-detailed .plan-apt-fill { stroke: none; }
+.plan-common { fill: var(--white); } .plan-store { stroke: none; }
+.plan-wall-ext { fill: none; stroke: var(--m-ink); stroke-width: 8; stroke-linejoin: miter; }
+.plan-wall-party { fill: none; stroke: var(--m-ink); stroke-width: 4; stroke-linecap: square; }
+.plan-wall-in { fill: none; stroke: var(--m-ink); stroke-width: 2; stroke-linecap: square; }
+.plan-door { fill: none; stroke: var(--m-slate); stroke-width: .6; }
+.plan-window { fill: var(--white); stroke: none; } .plan-window-line { stroke: var(--m-slate); stroke-width: .6; }
+.plan-furn { fill: none; stroke: var(--m-slate); stroke-width: .5; }
+.plan-detailed .plan-label { font-size: 10px; font-family: var(--font-sans); font-variant-numeric: tabular-nums; fill: var(--m-ink); paint-order: stroke; stroke: var(--white); stroke-width: 2.5px; stroke-opacity: .8; }
+.plan-detailed .plan-label-muted { fill: var(--m-stone); }
+.plan-room-hit { fill: transparent; cursor: pointer; } @media (hover: hover) and (pointer: fine){ .plan-room-hit:hover { fill: var(--white); fill-opacity: .25; }
+}
+.plan-room-hit.is-selected { fill: var(--white); fill-opacity: .35; stroke: var(--m-accent-strong); stroke-width: 2; vector-effect: non-scaling-stroke; }
+
+.map-parcel-point { fill: var(--white); stroke: var(--m-accent-strong); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+.map-column { stroke: var(--m-accent-strong); stroke-width: 1.2; stroke-dasharray: 4 3; vector-effect: non-scaling-stroke; }
+.map-leader-dot { fill: var(--m-slate); }
+.map-halo { paint-order: stroke; stroke: var(--white); stroke-width: 3px; stroke-linejoin: round; }
+.plan-tag rect { fill: var(--white); stroke: none; }
+.plan-detailed .plan-tag .plan-label { stroke: none; }
+/* Hollow walls: white core inside a fine ink outline; furniture in light grey */
+.plan-wall-ext-core { fill: none; stroke: var(--white); stroke-width: 6.6; stroke-linejoin: miter; }
+.plan-wall-party-core { fill: none; stroke: var(--white); stroke-width: 2.8; stroke-linecap: square; }
+.plan-wall-in-core { fill: none; stroke: var(--white); stroke-width: 1; stroke-linecap: square; }
+.plan-furn { stroke: var(--graphite-50); stroke-width: .6; }
+
+/* Zeichnungs- und Fehlerfarben der Website (29.11.2026): keine Markenfarben, aber an einer Stelle benannt.
+   Plan- und Modellzeichnungen der Startseite, Fehlerrot in Abbildern und Formularen. */
+:root {
+  --z-linie: #6F7C79;
+  --z-linie-leise: #9AA6A3;
+  --z-modell-wand: #313A3C;
+  --z-modell-wand-licht: #3D4749;
+  --z-modell-dach: #4A5557;
+  --z-fenster: #2E3A3D;
+  --z-fenster-licht: #33474B;
+  --z-fenster-eg: #3B5054;
+  --z-tuer: #35464A;
+  --z-schatten: #0B0D0E;
+  --z-wand-seite: #4A5457;
+  --z-wand-seite-hell: #6B7679;
+  --z-abstand-flaeche: #8FB3A4;
+  --z-abstand-linie: #5F8F78;
+  --z-zone-text: #4D615B;
+  --fehler: #E5484D;
+  --fehler-tief: #C9383D;
+  --fehler-text: #B42F34;
+  --fehler-dunkel: #8A3B3B;
+}
+
+/* ---------- Ergänzungen für die Website ---------- */
+:root {
+  --font-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
+  --font-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --font-mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif; /* „Wert“-Schrift: seit 29.11.2026 Geist mit Tabellenziffern wie in der App, kein Geist Mono */
+  --dwelling-one: var(--fog-10);
+}
+html { scroll-padding-top: 72px; font-variant-numeric: tabular-nums; }
+body { background: var(--paper); color: var(--ink); }
+
+/* Knöpfe: Graphit = Handlung (eine je Bildschirm), Weiß mit Linie = zweitrangig */
+@layer components {
+  .knopf-neu { display: inline-flex; align-items: center; justify-content: center; gap: 8px; border-radius: var(--p-radius-bedien); font-weight: var(--p-gewicht-betont); white-space: nowrap; text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien), color var(--p-dauer-bedien); cursor: pointer; }
+  .knopf-neu--haupt { background: var(--ink); border: 1px solid var(--ink); color: var(--white); }
+  @media (hover: hover) and (pointer: fine){
+  .knopf-neu--haupt:hover { background: var(--action-hover); border-color: var(--action-hover); color: var(--white); }
+  }
+  .knopf-neu--zweit { background: var(--p-knopf-grund); border: 1px solid var(--p-knopf-rand); color: var(--p-knopf-text); } /* Kante wie in der App (02.12.2026) */
+  @media (hover: hover) and (pointer: fine){
+  .knopf-neu--zweit:hover { background: var(--canvas); color: var(--ink); }
+  }
+}
+
+/* Die bisherigen Seiten (Produkt, Lösungen, Preise, Blog, Glossar, Recht) im neuen System.
+   In Ebene „alt“, damit Bausteine der neuen Startseite sie ohne !important überschreiben können. */
+@layer alt {
+  main { --tinte: var(--ink); }
+  /* App-Aufnahmen sind in die Palette der Website umgefärbt (App-Blau → Salbei), kein Graustufenfilter mehr */
+  main .seitenkopf, main .s-kopf { padding-top: max(var(--kopf-abstand, 0px), 96px); }
+}
+.fuss-neu a { text-decoration: none; }
+.fuss-neu .sprache { background: none; display: inline-flex; gap: 4px; padding: 2px; border: 1px solid rgba(255, 255, 255, .15); border-radius: var(--p-radius-flaeche); }
+.fuss-neu .sprache a { padding: 2px 8px; border-radius: var(--p-radius-bedien); color: var(--fog); font: 10px/var(--p-zeile-text) var(--font-mono); text-decoration: none; }
+.fuss-neu .sprache a[aria-current] { background: rgba(255, 255, 255, .12); color: var(--white); }
+
+/* Die dunklen Bühnen der alten Seiten werden hell: Papier statt Graphit (Leitidee „Papier, Modell, Licht“) */
+:root {
+  --g-flaeche: var(--paper);
+  --g-linie: rgba(25, 25, 25, .10); --g-linie-stark: rgba(25, 25, 25, .22);
+  --g-text: var(--ink); --g-text-2: var(--ink-60);
+  /* Hauptknopf über die Knopf-Tokens des Systems: eine Farbe in App und Website, kippt im dunklen Modus mit (02.12.2026) */
+  --aktion: var(--p-knopf-haupt-grund); --aktion-hover: var(--p-knopf-haupt-hover); --aktion-gedrueckt: var(--p-knopf-haupt-hover); --auf-aktion: var(--p-knopf-haupt-text);
+  --v-700: var(--ink); --v-500: var(--ink); --v-400: var(--slate); --v-300: var(--frost-soft); --v-100: var(--frost);
+}
+
+/* ---------- Einstieg der Startseite, Konzept 86 (27.11.2026) ----------
+   Graphit mit Korn, warmes Licht unten rechts wie auf der Login-Seite, rechts die Live-Zeichnung. */
+@layer components {
+  .hero-neu { position: relative; overflow: hidden; isolation: isolate; background: var(--graphit); color: var(--auf-dunkel); padding-block: 96px 64px; }
+  @media (min-width: 1024px) { .hero-neu { padding-block: 128px 96px; } }
+  .hero-licht { position: absolute; z-index: 0; pointer-events: none; right: -28vw; bottom: -46vw; width: 96vw; height: 80vw; border-radius: 50%;
+    background: radial-gradient(closest-side, color-mix(in oklab, var(--signal) 62%, transparent), color-mix(in oklab, var(--signal-tief) 26%, transparent) 46%, transparent);
+    animation: hero-sonne 22s ease-in-out infinite alternate; } /* weicher Verlauf ohne Filter: billig zu bewegen */
+  @keyframes hero-sonne { from { transform: translate(0, 0) scale(1); } to { transform: translate(-6vw, -2vw) scale(1.06); } }
+
+  .hero-titel { margin-top: 24px; font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-40); line-height: 1; letter-spacing: -.035em; text-wrap: balance; color: var(--auf-dunkel); }
+  @media (min-width: 768px) { .hero-titel { font-size: var(--p-schrift-60); } }
+  @media (min-width: 1280px) { .hero-titel { font-size: var(--p-text-h1); } }
+  .hero-text { margin-top: 24px; max-width: 30rem; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--auf-dunkel-2); }
+
+  .hero-knoepfe { margin-top: 24px; display: flex; flex-wrap: wrap; gap: 8px; }
+  .hero-knopf { display: inline-flex; align-items: center; gap: 8px; height: 46px; padding-inline: 16px; border-radius: var(--p-radius-bedien); border: 1px solid var(--graphit-linie-stark); color: var(--auf-dunkel); font: var(--p-gewicht-betont) var(--p-schrift-15)/1 var(--font-sans); text-decoration: none; transition: background-color var(--p-dauer-bedien), border-color var(--p-dauer-bedien); }
+  @media (hover: hover) and (pointer: fine){
+  .hero-knopf:hover { border-color: rgba(255,255,255,.4); }
+  }
+  .hero-knopf--haupt { background: var(--signal); border-color: var(--signal); color: var(--graphit); }
+  @media (hover: hover) and (pointer: fine){
+  .hero-knopf--haupt:hover { background: var(--signal-hell); border-color: var(--signal-hell); }
+  }
+  .hero-knopf:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+
+  .hero-protokoll { margin-top: 24px; padding-top: 16px; border-top: 1px solid var(--graphit-linie); display: grid; gap: 8px; font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-text) var(--font-mono); color: var(--auf-dunkel-2); }
+  .hero-protokoll li { transition: opacity var(--p-dauer-flaeche), transform var(--p-dauer-flaeche); }
+  .hero-protokoll li > span { color: var(--signal); }
+  .hero-protokoll em { font-style: normal; color: var(--auf-dunkel); }
+  .hero-neu.ist-bereit .hero-protokoll li:not([data-an]) { opacity: 0; transform: translateY(4px); }
+
+  .hero-zeichnung svg { width: 100%; height: auto; }
+  @media (min-width: 1024px) { .hero-zeichnung svg { width: calc(100% + 8vw); max-width: none; margin-left: -2vw; } }
+  .hz-grenze-verdeckt { fill: none; stroke: var(--signal); stroke-width: 1; stroke-dasharray: 3 3; opacity: .55; vector-effect: non-scaling-stroke; }
+  /* Erst wenn JavaScript läuft (Klasse js am html), bleibt die Szene bis zum Start leer; ohne JS steht sie fertig da */
+  .js .hero-neu:not(.ist-bereit) .hz-gate { opacity: 0; }
+  .hz-raster { fill: none; stroke: rgba(230, 232, 232, .09); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-schraffurlinie { stroke: color-mix(in oklab, var(--signal) 32%, transparent); stroke-width: .35; }
+  .hz-grenze { fill: none; stroke: var(--signal); stroke-width: 1.6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-punkt { fill: var(--graphit); stroke: var(--signal); stroke-width: 1.2; vector-effect: non-scaling-stroke; }
+  .hz-mass path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; opacity: .85; }
+  .hz-masstext { fill: var(--signal); font: var(--p-gewicht-betont) 3.6px var(--font-mono); letter-spacing: .02em; }
+  /* Nachbarhäuser als massives Arbeitsmodell in Graphittönen (28.11.2026: nicht mehr durchsichtig) */
+  .hz-umgebung .hz-wand { fill: var(--z-modell-wand); stroke: var(--graphite-100); stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-wand--licht { fill: var(--z-modell-wand-licht); }
+  .hz-umgebung .hz-dach { fill: var(--z-modell-dach); stroke: var(--graphite-100); stroke-width: .6; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-umgebung .hz-geschoss { display: none; }
+  .hz-fenster { fill: var(--z-fenster); stroke: none; }
+  .hz-wand--licht ~ g .hz-fenster, .hz-fenster--eg { fill: var(--z-fenster-licht); }
+  .hz-fenster--eg { fill: var(--z-fenster-eg); }
+  .hz-fenster--tuer { fill: var(--z-tuer); }
+  .hz-balkon { fill: var(--frost-50); stroke: var(--graphit); stroke-width: .5; vector-effect: non-scaling-stroke; }
+  .hz-gelaender { fill: rgba(200, 216, 214, .38); stroke: none; }
+  .hz-balkon-stirn { fill: var(--fog-75); stroke: var(--graphit); stroke-width: .4; vector-effect: non-scaling-stroke; }
+  .hz-handlauf { fill: none; stroke: var(--frost-50); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-loggia { fill: var(--graphite-100); }
+  .hz-laibung { fill: none; stroke: var(--frost-100); stroke-width: .7; vector-effect: non-scaling-stroke; }
+  .hz-bruestung { fill: rgba(225, 233, 230, .28); stroke: none; }
+  .hz-fuge { fill: rgba(26, 30, 32, .38); }
+  .hz-schnitt { fill: var(--frost-25); stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-trenn { fill: none; stroke: #fff; stroke-width: .9; vector-effect: non-scaling-stroke; }
+  .hz-kern { fill: var(--graphit); }
+  .hz-haus .hz-wand { fill: var(--graphite-50); stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-haus .hz-wand--licht { fill: color-mix(in oklab, var(--salbei) 78%, var(--signal)); }
+  .hz-haus .hz-dach { fill: var(--frost-100); stroke: var(--graphit); stroke-width: .8; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+  .hz-geschoss { fill: none; stroke: rgba(26, 30, 32, .28); stroke-width: .8; vector-effect: non-scaling-stroke; }
+  .hz-dachtext { fill: var(--graphit); font: var(--p-gewicht-betont) 3.4px var(--font-mono); }
+  .hz-dachtext--waechst { fill: var(--signal-tief); }
+  .hz-haus { cursor: default; }
+  .hz-haus .hz-wand, .hz-haus .hz-dach { transition: fill var(--p-dauer-wechsel), stroke var(--p-dauer-wechsel); }
+  .hz-haus.ist-aktiv .hz-dach { fill: var(--fog-10); stroke: var(--signal); }
+  .hz-haus.ist-aktiv .hz-wand { stroke: var(--signal); }
+  .hz-marke path { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-marke circle { fill: var(--signal); }
+  .hz-marke text { fill: var(--auf-dunkel); font: var(--p-gewicht-betont) 3.3px var(--font-mono); letter-spacing: .02em; }
+  .hz-marke .hz-marke-wert { fill: var(--auf-dunkel-2); font-weight: var(--p-gewicht-normal); }
+  .hero-legende-ort { display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+  .hero-neu-rechnen { display: inline-flex; align-items: center; gap: 4px; padding: 0; background: none; border: 0; cursor: pointer;
+    font: var(--p-gewicht-betont) var(--p-schrift-13)/var(--p-zeile-ui) var(--font-mono); color: var(--auf-dunkel); text-decoration: underline; text-decoration-color: var(--signal); text-underline-offset: 4px; transition: opacity var(--p-dauer-bedien), color var(--p-dauer-bedien); }
+  @media (hover: hover) and (pointer: fine){
+  .hero-neu-rechnen:hover:not(:disabled) { color: var(--signal-hell); }
+  }
+  .hero-neu-rechnen:disabled { opacity: .35; cursor: default; }
+  .hero-neu-rechnen:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 3px; border-radius: 2px; }
+  .hz-schatten path { stroke: none; }
+  .hz-schatten-umgebung { opacity: .45; } .hz-schatten-umgebung path { fill: var(--z-schatten); }
+  .hz-schatten-haus { opacity: .8; } .hz-schatten-haus path { fill: var(--z-schatten); }
+  .hz-fadenkreuz path { fill: none; stroke: color-mix(in oklab, var(--signal) 55%, transparent); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-fadenkreuz circle { fill: none; stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
+  .hz-fadenkreuz text { fill: var(--signal); font: var(--p-gewicht-betont) 3.2px var(--font-mono); }
+  @media (max-width: 640px) { .hz-masstext, .hz-dachtext { display: none; } }
+
+  .hero-legende { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px 32px; margin-top: 16px; padding-top: 16px; border-top: 1px solid var(--graphit-linie);
+    font: var(--p-gewicht-normal) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-mono); color: var(--auf-dunkel-2); }
+  .hero-legende dl { display: flex; flex-wrap: wrap; gap: 12px 32px; }
+  .hero-legende dt { margin-bottom: 8px; }
+  .hero-legende dd { font: var(--p-gewicht-normal) var(--p-schrift-20)/var(--p-zeile-titel) var(--font-mono); letter-spacing: -.02em; text-transform: none; color: var(--auf-dunkel); font-variant-numeric: tabular-nums; }
+
+  /* Kopf über dem dunklen Einstieg */
+  .kopf-neu--dunkel { color: var(--auf-dunkel); }
+  .kopf-neu--dunkel a:not(.knopf-neu), .kopf-neu--dunkel button { color: var(--auf-dunkel); }
+  .kopf-neu--dunkel .knopf-neu--haupt { background: var(--auf-dunkel); border-color: var(--auf-dunkel); color: var(--graphit); }
+  @media (hover: hover) and (pointer: fine){
+  .kopf-neu--dunkel .knopf-neu--haupt:hover { background: #fff; border-color: #fff; color: var(--graphit); }
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hero-licht { animation: none; }
+  .hero-protokoll li { transition: none; }
+}
+
+/* Bäume der Modellszene (Baumkataster) */
+.hz-stamm { stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.hz-krone { fill: color-mix(in oklab, var(--salbei) 55%, transparent); stroke: rgba(230, 232, 232, .25); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.szene-hell .hz-krone { fill: var(--salbei-dunkel); stroke: none; }
+.szene-hell .hz-stamm { stroke: var(--salbei-dunkel); }
+
+/* =====================================================================
+   Unterseiten im Stil der Startseite (28.11.2026): Produkt, Lösungen, Preise, Kontakt, Blog, Glossar, Recht, Newsletter.
+   Jede Seite beginnt mit einem Graphit-Band mit Korn und warmem Licht wie der Einstieg, danach helle Lesebänder
+   (Hell / Frost) in den Farben der Startseite. Überschriften in Geist Display 500 wie .ab-h2, Signal nur als Akzent
+   (Auswahl, Hervorhebung, Linkunterstrich). Ohne Ebene, damit es die alten Stile (Ebene „alt“) sicher überschreibt.
+   ===================================================================== */
+:root {
+  --tx: var(--graphite-100); --tx2: var(--graphite-75); --tx3: #6C7573; /* tx3: Kleintext ≥ 4,5:1 auf Weiß (02.12.2026, vorher #8A9592 mit 3:1) */
+  --hell: var(--frost-10); --frost-neu: var(--fog-10); --nebel: var(--fog-50); --linie-neu: var(--fog-25);
+  --papier: var(--hell);
+  --s-kante: var(--linie-neu); --s-kante-2: var(--fog-25); --s-flaeche: var(--frost-neu); --s-panel: var(--hell); --s-flieder: var(--sunrise-10);
+  --tinte-2b: var(--tx2); --g-800: var(--tx); --g-600: var(--tx2);
+  --v-500: var(--signal-tief); --v-300: var(--signal-hell); --v-100: var(--sunrise-10);
+  --violett: var(--tx2); --violett-text: var(--tx2);
+  --linie: var(--linie-neu); --start-linie: var(--linie-neu); --tinte-2: var(--tx2);
+}
+main:not(:has(.startseite)) { background: var(--hell); color: var(--tx); }
+.kopf-neu:not(.kopf-neu--dunkel) a:not(.knopf-neu) { color: inherit; }
+main:not(:has(.startseite)) ::selection { background: color-mix(in oklab, var(--signal) 28%, transparent); color: inherit; }
+
+/* ---------- Dunkle Bänder: Seitenkopf, Werteleiste, Kopf von Artikel, Glossar, Recht und Newsletter ---------- */
+.s-sk, .s-le, .seitenkopf[data-ton="dunkel"] {
+  position: relative; isolation: isolate; overflow: hidden;
+  background: var(--graphit); color: var(--auf-dunkel);
+  --g-text: var(--auf-dunkel); --g-text-2: var(--auf-dunkel-2);
+  --g-linie: var(--graphit-linie); --g-linie-stark: var(--graphit-linie-stark);
+  --tinte: var(--auf-dunkel); --tinte-2: var(--auf-dunkel-2); --linie: var(--graphit-linie); --start-linie: var(--graphit-linie);
+}
+.s-sk::before, .s-le::before, .seitenkopf[data-ton="dunkel"]::before { content: ""; position: absolute; inset: 0; z-index: 0; pointer-events: none; background-image: var(--grain); opacity: .05; }
+/* warmes Licht unten rechts, ruhend (die Bewegung bleibt dem Einstieg der Startseite vorbehalten) */
+.s-sk::after, .seitenkopf[data-ton="dunkel"]::after { content: ""; position: absolute; z-index: 0; pointer-events: none; right: -30vw; bottom: -52vw; width: 90vw; height: 74vw; border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in oklab, var(--signal) 48%, transparent), color-mix(in oklab, var(--signal-tief) 20%, transparent) 46%, transparent); }
+.s-sk > *, .s-le > *, .seitenkopf[data-ton="dunkel"] > * { position: relative; z-index: 1; }
+.seitenkopf[data-ton="dunkel"] { padding-bottom: clamp(48px, 6vw, 96px); }
+
+.s-sk-titel, .seitenkopf[data-ton="dunkel"] .hauptzeile {
+  font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: clamp(40px, 5vw, 66px); line-height: 1; letter-spacing: -.035em; color: var(--auf-dunkel);
+}
+.seitenkopf[data-ton="dunkel"] .artikel__titel { font-size: clamp(34px, 4vw, 54px); line-height: var(--p-zeile-titel); }
+.s-sk-satz, .seitenkopf[data-ton="dunkel"] .vorspann { color: var(--auf-dunkel-2); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); }
+.seitenkopf[data-ton="dunkel"] .klein, .seitenkopf[data-ton="dunkel"] .kennung, .seitenkopf[data-ton="dunkel"] .artikelmeta,
+.seitenkopf[data-ton="dunkel"] .rechtstext__stand, .seitenkopf[data-ton="dunkel"] .krumen { color: var(--auf-dunkel-2); }
+.seitenkopf[data-ton="dunkel"] .krumen a, .seitenkopf[data-ton="dunkel"] .artikel__autor { color: var(--auf-dunkel); }
+.seitenkopf[data-ton="dunkel"] .krumen li + li::before { color: var(--graphit-linie-stark); }
+.seitenkopf[data-ton="dunkel"] .marke { border-color: var(--signal); background: transparent; color: var(--signal-hell); }
+.artikelkopf[data-ton="dunkel"] { border-bottom: 0; }
+.seitenkopf[data-ton="dunkel"] .artikelkopf__bild img, .s-sk .wb, .s-sk .s-tf {
+  border-color: transparent; box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 90px -40px rgba(0, 0, 0, .8);
+}
+
+/* Werteleiste */
+.s-le-zeile--an { background: color-mix(in oklab, var(--signal) 8%, transparent); outline-color: color-mix(in oklab, var(--signal) 50%, transparent); }
+.s-le-zeile dd { color: var(--auf-dunkel); }
+
+/* Blog: Themenleiste und Hinweis auf dem dunklen Band */
+.s-bt-zeile { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); }
+.s-bt-zeile a { color: var(--auf-dunkel-2); }
+@media (hover: hover) and (pointer: fine){
+.s-bt-zeile a:hover { color: var(--auf-dunkel); }
+}
+.s-bt-zeile a[aria-current] { background: var(--p-segment-an); color: var(--p-segment-auf-an); } /* gewählt = Petrol, auch auf dem dunklen Band (02.12.2026) */
+.s-bk .nurhinweis { border-color: var(--graphit-linie-stark); background: rgba(255, 255, 255, .03); color: var(--auf-dunkel); }
+.s-bk .nurhinweis a { color: var(--signal-hell); }
+
+/* ---------- Helle Bänder ---------- */
+.s-ab, .s-rd, .s-ck, .s-wt, .s-bu-innen { background: var(--hell); color: var(--tx); }
+.s-ab--ruhig, .s-sr, .s-pp, .s-bu { background: var(--frost-neu); color: var(--tx); }
+.s-bu-innen { background: transparent; }
+.s-ab + .s-ab:not(.s-ab--ruhig) > .s-ab-innen, .s-wt { border-color: var(--linie-neu); }
+
+/* Kapitelüberschriften wie .ab-h2 der Startseite */
+.s-ab-titel, .s-le-titel, .s-rd-titel, .s-sr-titel, .s-pp-titel, .s-ck-titel, .s-bu-titel, .s-ba-titel, .abschnitt .titel, .artikel-faq h2 {
+  font-family: var(--font-display); font-weight: var(--p-gewicht-betont); font-size: clamp(32px, 3.4vw, 50px); line-height: var(--p-zeile-titel); letter-spacing: -.035em; max-width: 16ch; text-wrap: balance;
+}
+.s-ba-titel { max-width: 18ch; font-size: clamp(28px, 3vw, 44px); }
+.s-bu-titel { font-size: clamp(26px, 2.6vw, 36px); }
+.s-kn-seite .s-ab-titel { font-size: var(--p-schrift-20); letter-spacing: -.02em; }
+.s-ab-satz, .s-le-satz, .s-ba-satz, .s-bu-satz { font-size: var(--p-schrift-16); color: var(--tx2); }
+.s-le-satz { color: var(--auf-dunkel-2); }
+.s-tf-name, .s-tf-preis, .s-wt-weiter, .s-bz-titel { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); }
+.s-tf-preis { letter-spacing: -.035em; }
+
+/* Linien und Tabellen in den Farben der Startseite */
+.s-kt, .s-bz-liste, .s-ck-liste, .s-fr, .s-fr details { border-color: var(--linie-neu); }
+.s-kt, .s-bz-liste, .s-ck-liste { border-top-color: var(--tx); }
+.s-vv-tabelle thead th, .s-ft thead th, .s-pt thead th { border-bottom-color: var(--tx); }
+.s-vv-ref { background: var(--signal); color: var(--graphit); }
+.s-ft code { background: var(--frost-neu); color: var(--tx); }
+.s-pp-werte div { border-top-color: var(--linie-neu); }
+.s-pp-werte dd, .s-ck-liste dd b, .s-fp-nr, .s-bl-kopf span { color: var(--tx); }
+.s-ck-liste dd b { box-shadow: inset 0 -.14em 0 color-mix(in oklab, var(--signal) 55%, transparent); }
+
+/* Links im Fließtext: Tinte mit Signal-Unterstrich wie in den Leads der Startseite */
+.prosa a, .rechtstext__inhalt a, .s-bl-haupt a, .s-fr a, .hinweis a {
+  color: var(--tx); text-decoration: underline; text-decoration-color: var(--signal); text-decoration-thickness: 1.5px; text-underline-offset: 3px;
+}
+@media (hover: hover) and (pointer: fine){
+.prosa a:hover,
+.rechtstext__inhalt a:hover,
+.s-bl-haupt a:hover,
+.s-fr a:hover { color: var(--signal-tief); }
+}
+.prosa h2 { font-family: var(--font-display); font-weight: var(--p-gewicht-betont); letter-spacing: -.025em; }
+.hinweis { border-color: var(--nebel); }
+.nurhinweis { border-color: var(--nebel); background: var(--frost-neu); }
+
+/* Recht und Newsletter: Kopf dunkel, Text darunter hell */
+.rechtstext-koerper { padding-block: clamp(48px, 5vw, 64px) 0; background: var(--hell); }
+.rechtstext-koerper .rechtstext__inhalt { margin-top: 0; }
+.newsletter-koerper { padding-block: clamp(48px, 5vw, 64px) clamp(64px, 8vw, 96px); background: var(--hell); }
+/* Artikel und Begriffe: der dunkle Kopf beginnt ganz oben (die Luft unter der Leiste liegt im Kopf selbst) */
+main > .artikel:first-child { border-top: 0; }
+/* Blog: die Metazeile des Aufmacherartikels bleibt in seiner einzigen Spalte (die Spaltenregel gilt nur für die Liste) */
+.s-ba .s-bz-meta { grid-column: auto; }
+
+/* Einstieg: geöffnetes Haus mit dem möblierten Grundriss von Bauteil 1 (Grundriss3d.tsx) */
+.hero-legende-knoepfe { display: inline-flex; flex-wrap: wrap; gap: 16px; }
+.hz-gate[role="button"] { cursor: pointer; outline: none; }
+.hz-gate[role="button"]:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 4px; border-radius: var(--p-radius-bedien); }
+.hz-haus.ist-klickbar { cursor: pointer; }
+.g3-platte { fill: var(--frost-25); stroke: var(--graphit); stroke-width: .8; vector-effect: non-scaling-stroke; }
+.g3-kern { fill: var(--frost-100); }
+.g3-schacht { fill: #fff; stroke: var(--graphite-100); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.g3-door, .g3-core, .g3-shaft { fill: none; stroke: var(--z-linie); stroke-width: .6; vector-effect: non-scaling-stroke; }
+.g3-doorSwing { fill: none; stroke: var(--z-linie-leise); stroke-width: .5; stroke-dasharray: 2 1.5; vector-effect: non-scaling-stroke; }
+.g3-seite { stroke-width: .4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.g3-deckel { stroke-width: .4; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+.g3-wand .g3-seite { fill: var(--z-wand-seite); stroke: var(--graphite-100); }
+.g3-wand .g3-seite--hell { fill: var(--z-wand-seite-hell); }
+.g3-wand .g3-deckel { fill: var(--graphite-100); stroke: var(--graphite-100); }
+.g3-bruestung .g3-seite { fill: var(--graphite-50); stroke: var(--graphite-100); }
+.g3-bruestung .g3-deckel { fill: var(--apt-1); stroke: var(--graphite-100); }
+.g3-moebel .g3-seite { fill: var(--frost-100); stroke: var(--graphite-50); }
+.g3-moebel .g3-seite--hell { fill: var(--fog-25); }
+.g3-moebel .g3-deckel { fill: #fff; stroke: var(--graphite-50); }
+.g3-moebellinie { fill: none; stroke: var(--graphite-50); stroke-width: .4; vector-effect: non-scaling-stroke; }
+.g3-treffer { fill: transparent; stroke: none; pointer-events: all; cursor: default; }
+.g3-wahl-boden { fill: color-mix(in oklab, var(--signal) 30%, #fff); }
+.g3-marke path { stroke: var(--signal); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.g3-marke circle { fill: var(--signal); }
+.g3-marke text { font-family: var(--font-sans); font-weight: var(--p-gewicht-betont); fill: var(--auf-dunkel); paint-order: stroke; stroke: rgba(26,30,32,.85); stroke-width: 3px; vector-effect: non-scaling-stroke; }
+.g3-marke .g3-marke-umriss { fill: color-mix(in oklab, var(--signal) 12%, transparent); stroke: var(--signal); stroke-width: 1.6; stroke-linejoin: round; }
+.g3-marke .g3-marke-wert { font-family: var(--font-mono); font-weight: var(--p-gewicht-normal); fill: var(--signal-hell); }
+/* geöffnet: Ränder der herangefahrenen Szene weich ausblenden (--auf 0 … 1 aus Hero.tsx) */
+.hero-zeichnung .hz-gate { -webkit-mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); mask-image: radial-gradient(ellipse 80% 80% at 52% 48%, #000 calc(55% + 45% * (1 - var(--auf, 0))), transparent calc(100% + 60% * (1 - var(--auf, 0)))); }
+/* Einstieg: clip statt hidden, damit die herangefahrene Szene den Abschnitt nicht verschieben kann (Fokus, Scroll-Anker) */
+.hero-neu { overflow: clip; }
+.g3-schnittkante { fill: none; stroke: var(--graphite-100); stroke-width: 1.2; stroke-linejoin: round; vector-effect: non-scaling-stroke; }
+
+/* ---------- Unterseiten im Stil der neuen Startseite (29.11.2026): Live-Szenen statt App-Fenster, helle Bänder ---------- */
+.s-sk-titel span { display: block; color: var(--auf-dunkel-2); }
+.sb-karte { border-radius: var(--p-radius-flaeche); background: var(--frost-neu); padding: clamp(16px, 3vw, 48px); box-shadow: 0 0 0 1px rgba(255, 255, 255, .06), 0 40px 90px -40px rgba(0, 0, 0, .6); }
+.sb-bild { position: relative; max-width: 900px; margin-inline: auto; aspect-ratio: 16 / 10.5; overflow: hidden; container-type: inline-size; }
+.sb-bild .nh-szene { pointer-events: none; }
+.st2-bild > .sb-bild { max-width: none; width: 100%; height: 100%; aspect-ratio: auto; }
+.sb-modell { position: absolute; inset: 0; display: grid; place-items: center; background: var(--night); border-radius: var(--p-radius-flaeche); }
+.sb-modell svg { width: 100%; height: 100%; }
+.sb-plan { position: absolute; inset: 0; padding: var(--p-abstand-gruppe); border-radius: var(--p-radius-flaeche); background: var(--white); }
+.sb-tabelle { position: absolute; inset: 0; overflow: auto; border-radius: var(--p-radius-flaeche); background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); }
+.sb-tabelle .ex-tabelle { height: 100%; }
+@media (max-width: 1023px) { .sb-bild { aspect-ratio: 16 / 12; } }
+/* Kapitel und Karten auf Frost, wenn zwei helle Bänder aufeinander folgen */
+.kapitel-linear--ruhig, .standort-zwei--ruhig { background: var(--frost-neu); }
+.st2-karten--drei { }
+@media (min-width: 1024px) { .st2-karten--drei { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+/* Raumausschnitte (Grundrisse): gleicher Maßstab, gleich hohe Ausschnitte, Breite nach Ausschnitt */
+.ra-reihe { list-style: none; margin: 0; padding: 0; display: flex; gap: 16px; align-items: flex-start; }
+.ra-reihe li { min-width: 0; }
+.ra-bild { overflow: hidden; border-radius: var(--p-radius-flaeche); background: #fff; box-shadow: 0 0 0 1px var(--linie-neu); }
+.ra-plan { display: block; width: 100%; height: 100%; }
+.ra-reihe p { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; font-size: var(--p-schrift-13); color: var(--tx2); }
+.ra-reihe p b { color: var(--tx); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 899px) { .ra-reihe { flex-wrap: wrap; } .ra-reihe li { flex: 1 1 calc(50% - 8px) !important; } }
+/* Telefon: Flächenzeile darf umbrechen statt die Seite 6 px zu verbreitern (02.12.2026) */
+@media (max-width: 479px) { .ra-reihe p { flex-wrap: wrap; } .ra-reihe li { flex-basis: 100% !important; } }
+/* Exportformate als Dateikarten */
+.fk-gruppen { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 700px) { .fk-gruppen { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .fk-gruppen { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.fk-gruppe { padding: 24px 24px 8px; border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.fk-titel { font-size: var(--p-schrift-18); font-weight: var(--p-gewicht-betont); letter-spacing: -.015em; color: var(--tx); }
+.fk-satz { margin-top: 4px; font-size: var(--p-schrift-13); color: var(--tx2); }
+.fk-ausgaben { list-style: none; margin: 16px 0 0; padding: 0; }
+.fk-ausgabe { display: flex; gap: 12px; align-items: flex-start; padding: 12px 0; border-top: 1px solid var(--linie-neu); }
+.fk-dateien { flex: none; display: flex; }
+.fk-dateien { gap: 4px; }
+.fk-datei { width: 30px; height: 38px; filter: drop-shadow(0 1px 1px rgba(0,0,0,.06)); }
+.fk-blatt { fill: var(--white); stroke: var(--fog-100); stroke-width: 1.2; }
+.fk-ohr { fill: var(--fog-25); stroke: var(--fog-100); stroke-width: 1.2; stroke-linejoin: round; }
+.fk-format { font: var(--p-gewicht-betont) 9px var(--font-sans); letter-spacing: .02em; fill: var(--tx); }
+.fk-text { display: grid; gap: 4px; min-width: 0; }
+.fk-text b { font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); color: var(--tx); }
+.fk-text small { font-size: var(--p-schrift-13); line-height: var(--p-zeile-klein); color: var(--tx2); }
+/* Lösungsseiten unten: Zahlen des Beispiels, passende Schritte */
+.ergebnis, .schritt-links { background: var(--hell); color: var(--tx); padding-block: clamp(64px, 9vw, 128px); border-top: 1px solid var(--linie-neu); }
+.schritt-links { background: var(--frost-neu); }
+.eg-kette { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 12px 0; align-items: stretch; }
+.eg-kette li { display: flex; align-items: center; }
+.eg-pfeil { padding-inline: clamp(12px, 1.6vw, 24px); color: var(--tx3); font-size: var(--p-schrift-20); }
+.eg-wert, .eg-kacheln dl > div { display: grid; gap: 8px; padding: 16px 24px; border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.eg-wert small, .eg-kacheln dt, .eg-karte dt { font-size: var(--p-schrift-13); color: var(--tx2); }
+.eg-wert b, .eg-kacheln dd { font-size: clamp(24px, 2.4vw, 34px); font-weight: var(--p-gewicht-betont); letter-spacing: -.02em; color: var(--tx); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.eg-kacheln { display: grid; gap: 24px; }
+.eg-gruppe-name, .eg-karte-kopf { display: flex; align-items: baseline; gap: 8px; margin-bottom: 12px; font-size: var(--p-schrift-15); }
+.eg-gruppe-name b, .eg-karte-kopf b { font-weight: var(--p-gewicht-betont); color: var(--tx); }
+.eg-gruppe-name span, .eg-karte-kopf span { color: var(--tx2); font-size: var(--p-schrift-13); }
+.eg-kacheln dl { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
+.eg-kacheln dd { margin: 0; }
+.eg-vergleich { display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 800px) { .eg-vergleich { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.eg-karte { padding: 24px 24px 12px; border-radius: var(--p-radius-flaeche); background: var(--frost-neu); box-shadow: 0 0 0 1px var(--linie-neu); }
+.eg-karte dl > div { display: flex; justify-content: space-between; align-items: baseline; padding: 12px 0; border-top: 1px solid var(--linie-neu); }
+.eg-karte dd { margin: 0; font-size: clamp(20px, 2vw, 28px); font-weight: var(--p-gewicht-betont); letter-spacing: -.02em; color: var(--tx); font-variant-numeric: tabular-nums; }
+.eg-karte .eg-anders dd { color: var(--petrol-100); }
+.sl-karten { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; grid-template-columns: 1fr; }
+@media (min-width: 900px) { .sl-karten { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+.sl-karte { position: relative; display: grid; gap: 8px; padding: 24px 48px 24px 24px; border-radius: var(--p-radius-flaeche); background: var(--white); box-shadow: 0 0 0 1px var(--linie-neu); color: var(--tx); text-decoration: none; transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine){
+.sl-karte:hover { box-shadow: 0 0 0 1px var(--tx); }
+}
+.sl-karte:active { transform: scale(.99); }
+.sl-karte b { font-size: var(--p-schrift-18); font-weight: var(--p-gewicht-betont); letter-spacing: -.015em; }
+.sl-karte span { font-size: var(--p-schrift-13); color: var(--tx2); }
+.sl-karte i { position: absolute; right: 24px; top: 50%; transform: translateY(-50%); font-style: normal; color: var(--tx2); }
+@media (max-width: 699px) {
+  .eg-kette { flex-direction: column; align-items: stretch; gap: 0; }
+  .eg-kette li { flex-direction: column; align-items: stretch; }
+  .eg-pfeil { align-self: center; padding: 8px 0; transform: rotate(90deg); }
+}
+
+/* Englische Seiten (29.11.2026): Vektorstücke statt App-Aufnahmen mit deutscher Oberfläche */
+.s-lageplan { aspect-ratio: 720 / 520; background: var(--frost-25); }
+.s-lageplan > svg { display: block; width: 100%; height: 100%; }
+.s-fe-flaeche > .sb-bild.s-szene-feld { max-width: none; width: 100%; }
+
+/* Kontrast und Fokus (02.12.2026): Platzhalter der KI-Eingabe in Text 2 (vorher 3,1:1),
+   Adressfelder mit sichtbarem Fokus statt outline: none (Regeln in hulle.css/start.css, hier ohne Ebene überschrieben) */
+#ki-eingabe::placeholder { color: var(--p-farbe-text-2); opacity: 1; }
+.ein-form input:focus-visible, .fs-form input:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-farbe-fokus); box-shadow: none; }
+
+/* ===== Prüfrunde 4 (02.12.2026): eine Fokusregel für die ganze Website =====
+   Farbe immer --p-farbe-fokus (Petrol); Breite und Abstand bleiben bei den Bausteinen. Vorher sieben Farben (Blau, Graphit, Signal, Weiß).
+   Auf dunklen Bändern im hellen Modus das helle Petrol (≥ 3:1 gegen den Grund); App-Nachbauten darauf bleiben beim dunklen Petrol. */
+:focus-visible { outline-color: var(--p-farbe-fokus); }
+:root:not([data-theme="dark"]) :is(.s-sk, .s-le, .seitenkopf[data-ton="dunkel"], .kf--dunkel, .ff-flaeche--tief) { --p-farbe-fokus: var(--petrol-50); }
+:root:not([data-theme="dark"]) :is(.s-sk, .s-le, .seitenkopf[data-ton="dunkel"], .ff-flaeche--tief) :is(.s-tf, .wb, .ff-app, .s-fe, .s-fp, .s-sk-buehne) { --p-farbe-fokus: var(--petrol-100); }

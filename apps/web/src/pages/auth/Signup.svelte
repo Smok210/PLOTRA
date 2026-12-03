@@ -5,7 +5,7 @@
 
 <script lang="ts">
   // Registrierung: E-Mail → confirm-email (Code) → password → user-info → work-info → intent → /registration-complete.
-  import AuthLayout from './AuthLayout.svelte';
+  import AuthLayout, { mitZiel } from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -143,29 +143,29 @@
           // Wegwerf-Adressen früh ablehnen (der Server prüft beim Anlegen noch einmal)
           const check = await authApi.validateEmail(s.email).catch(() => null);
           if (check?.disposable) throw new Error(t('Please use a permanent email address. Disposable email addresses cannot be used for PLOTRA.'));
-          navigate('/signup/password');
+          navigate(mitZiel('/signup/password'));
           break;
         }
         case 'password': {
           if (s.password.length < 10) throw new Error(t('Password must contain at least 10 characters'));
           if (s.password !== confirm) throw new Error(t('Passwords do not match.'));
-          navigate('/signup/user-info');
+          navigate(mitZiel('/signup/user-info'));
           break;
         }
         case 'user-info': {
           if (!isSanitizedName(s.firstName) || !isSanitizedName(s.lastName))
             throw new Error(t('Names can be 1 to 100 characters without special characters.'));
           if (!s.country) throw new Error(t('Please select your country.'));
-          navigate('/signup/work-info');
+          navigate(mitZiel('/signup/work-info'));
           break;
         }
         case 'work-info':
-          navigate('/signup/intent');
+          navigate(mitZiel('/signup/intent'));
           break;
         case 'intent': {
           if (!s.agreedToTermsAndPrivacyPolicy) throw new Error(t('Please accept the terms and privacy policy.'));
           if (!s.password) {
-            navigate('/signup/password');
+            navigate(mitZiel('/signup/password'));
             throw new Error(t('Please set your password again.'));
           }
           if (turnstileSiteKey && !turnstileToken) throw new Error(t('Please complete the security check.'));
@@ -189,11 +189,13 @@
               if (turnstileWidget) turnstile()?.reset(turnstileWidget);
               throw e;
             });
-          navigate('/signup/confirm-email');
+          navigate(mitZiel('/signup/confirm-email'));
           break;
         }
         case 'confirm-email': {
           if (!/^\d{6}$/.test(s.code)) throw new Error(t('Please enter the 6-digit code from your email.'));
+          // Ziel vorher lesen: nach der Bestätigung leitet der Routenschutz (App.svelte) evtl. schon weiter
+          const fertig = mitZiel('/registration-complete');
           const res: any = await authApi.confirmEmail(s.email, s.code);
           if (res?.accessToken) {
             setAccessToken(res.accessToken);
@@ -208,7 +210,8 @@
           }
           storage.remove('signupStore');
           mem.password = mem.code = '';
-          navigate('/registration-complete', { replace: true });
+          // Ziel von der Website (?redirect=…) bleibt bis „PLOTRA starten“ erhalten (02.12.2026)
+          navigate(fertig, { replace: true });
           break;
         }
       }
@@ -239,7 +242,7 @@
   const COUNTRIES = ['Sweden', 'Germany', 'Latvia', 'Norway', 'Denmark', 'Finland', 'United Kingdom', 'Netherlands', 'Austria', 'Switzerland', 'Other'];
 </script>
 
-<AuthLayout title={titles[step]?.[0] ?? t('Sign up')} subtitle={titles[step]?.[1]} step={{ index: stepIndex, total: STEPS.length }}>
+<AuthLayout title={titles[step]?.[0] ?? t('Sign up')} subtitle={titles[step]?.[1]} step={{ index: stepIndex, total: STEPS.length }} handyHinweis={step === ''}>
   <form onsubmit={next} novalidate>
     {#if step === ''}
       <TextInput bind:value={s.email} type="email" label={t('Work email')} placeholder={t('name@company.com')} autocomplete="email" />
@@ -300,7 +303,7 @@
     {/if}
     {#if error}<div class="field-error" role="alert">{error}</div>{/if}
     <Button type="submit" variant="primary" stretch {loading}>{step === 'intent' ? t('Create account') : step === 'confirm-email' ? t('Confirm email') : t('Continue')}</Button>
-    <p class="alt">{t('Already have an account?')} <a href="/login">{t('Sign in')}</a></p>
+    <p class="alt">{t('Already have an account?')} <a href={mitZiel('/login')}>{t('Sign in')}</a></p>
   </form>
 </AuthLayout>
 
@@ -311,7 +314,7 @@
     gap: 0.85rem;
   }
   .link {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     align-self: flex-start;
   }
   .options {
@@ -325,38 +328,40 @@
   .option-box {
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
-    padding: 12px 14px;
+    padding: 12px 12px;
     text-align: left;
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     background: var(--white);
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .option-box strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
+  @media (hover: hover) and (pointer: fine) {
   .option-box:hover:not(.selected) {
     border-color: var(--linie-knopf);
   }
+}
   .option-box span {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .option-box.selected {
-    border-color: var(--zustand);
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    border-color: var(--linie);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .hint {
     margin: -4px 0 0;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .alt {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   @media (prefers-reduced-motion: reduce) {

@@ -1,0 +1,104 @@
+import type { Metadata } from 'next';
+import { Ic } from '@/komponenten/Ic';
+import { Kopfband } from '@/komponenten/Produkt';
+import { TARIFE } from '@/inhalt/tarife';
+
+export const metadata: Metadata = { title: 'Preise', description: 'Tarife von PLOTRA: Free mit einem Projekt, Pro für 79 € im Monat mit allen Exporten, Studio für 249 € im Monat mit möblierten Grundrissen, Enterprise auf Anfrage.' };
+
+/*
+ * Gleich halten mit apps/web/src/pages/Plans.svelte (App-Tarifseite) und en/pricing/page.tsx: Namen, Preise, Sätze,
+ * Leistungen, Exportformate (PDF, PNG, DXF, SVG, 3DM, OBJ, GLB, IFC, XLSX), Studio hervorgehoben (02.12.2026).
+ * Tarife der Website (Nutzerentscheidung 18.11.2026: höhere Preise, Grundrisse erst im oberen Tarif):
+ *   Free 0 € · Pro 79 €/Monat (alle Exporte, 1.000 Credits) · Studio 249 €/Monat (mit Grundrissen, 2.500 Credits) · Enterprise auf Anfrage.
+ * Credit-Modell und Kosten je Aktion wie in der App: plotra/apps/api/src/lib/catalog.ts (Free 50 Credits/Monat, 1 Projekt; Nutzerentscheidung 18.11.2026: Monat statt Tag),
+ * plotra/apps/api/src/config.ts (floorplanCost 2 je Gebäude, renderCost 3, chatCost 1, saveCost 1 bei charge-on-save).
+ * Die App (plotra, catalog.ts) führt seit 18.11.2026 dieselben Tarife; Grundrisse nur in Studio/Enterprise (FLOORPLAN_PLANS),
+ * Umweltdaten ab Pro (ENVIRONMENT_PLANS), Studio 7 Tage testbar nur mit Jahresabo (Studio-Karte in Plans.svelte).
+ */
+type Zeile = [string, (boolean | string)[]];
+const VERGLEICH: [string, Zeile[]][] = [
+  ['Umfang', [['Projekte', ['1', 'ohne Grenze', 'ohne Grenze', 'ohne Grenze']], ['Credits', ['50 im Monat', '1.000 im Monat', '2.500 im Monat', 'individuell']]]],
+  ['Schritte', [
+    ['Grundstück: Adresse, Flurstücke, 3D-Umgebung', [true, true, true, true]],
+    ['Umweltdaten: Lärm, Besonnung, Gefahren', [false, true, true, true]],
+    ['Baukörper: Generator, Bauformen', [true, true, true, true]],
+    ['Auswerten: Kennzahlen, Abstandsflächen, Sonne', [true, true, true, true]],
+    ['Grundrisse: generiert, möbliert, vorgeprüft', [false, false, true, true]],
+    ['KI-Renderings und KI-Assistent', [true, true, true, true]],
+  ]],
+  ['Ausgabe', [
+    ['Präsentationsblätter A3 und A4 als PDF', [false, true, true, true]],
+    ['PNG und Kurzbericht', [false, true, true, true]],
+    ['DXF, SVG, Rhino 3DM, OBJ, GLB', [false, true, true, true]],
+    ['IFC (BIM) und XLSX', [false, true, true, true]],
+  ]],
+  ['Büro', [
+    ['Teamarbeit', [false, true, true, true]],
+    ['SSO', [false, false, false, true]],
+    ['Persönlicher Support', [false, false, false, true]],
+    ['Eigene Datenanbindungen', [false, false, false, true]],
+  ]],
+];
+
+function Zelle({ w }: { w: boolean | string }) {
+  if (w === true) return <Ic n="haken" k="s-pt-ja" label="enthalten" />;
+  if (w === false) return <span className="s-pt-nein" role="img" aria-label="nicht enthalten"></span>;
+  return <>{w}</>;
+}
+
+export default function Preise() {
+  return (
+    <>
+      <Kopfband titel="Kostenlos starten." satz="Free mit einem Projekt und 50 Credits im Monat. Pro für 79 € mit allen Exporten, Studio für 249 € mit möblierten, vorgeprüften Grundrissen.">
+        <div className="s-tf">
+          {TARIFE.map((t) => (
+            <section key={t.name} className={t.pro ? 's-tf-spalte s-tf-spalte--wahl' : 's-tf-spalte'} aria-labelledby={`tarif-${t.name}`}>
+              <h2 className="s-tf-name" id={`tarif-${t.name}`}>{t.name}{t.pro ? <span className="s-tf-abzeichen">mit Grundrissen</span> : null}</h2>
+              <p className="s-tf-satz">{t.satz}</p>
+              <div className="s-tf-preiszeile"><p className={t.preis?.endsWith('€') ? 's-tf-preis' : 's-tf-preis s-tf-preis--text'}>{t.preis}{t.preis?.endsWith('€') && t.preis !== '0 €' ? <small>pro Monat</small> : null}</p></div>
+              <a className={t.pro ? 's-tf-knopf s-tf-knopf--haupt' : 's-tf-knopf'} href={t.href}>{t.knopf}</a>
+              <dl className="s-tf-eckdaten">{t.eckdaten.map(([n, w]) => <div key={n}><dt>{n}</dt><dd data-leer={w === '–' ? '' : undefined}>{w === '–' ? <span role="img" aria-label="nicht enthalten">–</span> : w}</dd></div>)}</dl>
+            </section>
+          ))}
+        </div>
+      </Kopfband>
+
+      <section className="s-ab">
+        <div className="s-ab-innen">
+          <div className="s-ab-kopf"><h2 className="s-ab-titel">Tarife im Vergleich</h2></div>
+          <p className="s-pt-hinweis" aria-hidden="true">Tabelle seitlich wischen<Ic n="pfeil" /></p>
+          <div className="s-pt-rolle" tabIndex={0} role="region" aria-label="Tarife im Vergleich, seitlich scrollbar">
+            <table className="s-pt">
+              <thead>
+                <tr><th scope="col"><span className="nur-vorlesen">Leistung</span></th>{TARIFE.map((t) => <th scope="col" key={t.name} data-pro={t.pro ? '' : undefined}>{t.name}</th>)}</tr>
+              </thead>
+              {VERGLEICH.map(([gruppe, zeilen]) => (
+                <tbody key={gruppe}>
+                  <tr className="s-pt-gruppe"><th scope="colgroup" colSpan={5}>{gruppe}</th></tr>
+                  {zeilen.map(([name, werte]) => (
+                    <tr key={name}><th scope="row">{name}</th>{werte.map((w, i) => <td key={i} data-pro={i === 2 ? '' : undefined}><Zelle w={w} /></td>)}</tr>
+                  ))}
+                </tbody>
+              ))}
+            </table>
+          </div>
+        </div>
+      </section>
+
+      <section className="s-ab s-ab--ruhig">
+        <div className="s-ab-innen s-ab-innen--fragen">
+          <div className="s-ab-kopf"><h2 className="s-ab-titel">Fragen zu den Tarifen</h2></div>
+          <div className="s-fr">
+            <details><summary>Muss ich etwas installieren?<Ic n="plus" /></summary><p>Nein. PLOTRA läuft im Browser.</p></details>
+            <details><summary>Was ist ein Credit?<Ic n="plus" /></summary><p>Credits bezahlen die Rechenarbeit in PLOTRA: Grundrisse berechnen kostet 2 Credits je Gebäude, ein KI-Rendering 3, eine Nachricht an den Assistenten 1, eine gespeicherte Variante 1.</p></details>
+            <details><summary>Wann kommen neue Credits?<Ic n="plus" /></summary><p>Im Tarif Free zu Beginn jedes Monats 50 neue. In Pro (1.000) und Studio (2.500) zu Beginn jedes Abrechnungszeitraums.</p></details>
+            <details><summary>Was kann ich exportieren?<Ic n="plus" /></summary><p>In Pro und Studio: Präsentationsblätter in A3 und A4 als PDF, Kurzbericht, PNG, DXF, SVG, Rhino 3DM, OBJ, GLB, IFC und XLSX. Im Tarif Free gibt es keinen Export.</p></details>
+            <details><summary>Ab welchem Tarif gibt es Grundrisse?<Ic n="plus" /></summary><p>Ab Studio, 7 Tage testbar mit Jahresabo. Grundstück, Baukörper und Auswertung enthält schon Free, Umweltdaten und Exporte gibt es ab Pro.</p></details>
+            <details><summary>Was kostet Enterprise?<Ic n="plus" /></summary><p>Enterprise hat keinen Listenpreis. Credits, Anmeldung per SSO und Datenanbindungen stimmen wir mit Ihnen ab: <a href="mailto:hello@plotra.ai">hello@plotra.ai</a>.</p></details>
+          </div>
+        </div>
+      </section>
+
+    </>
+  );
+}

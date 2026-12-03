@@ -13,6 +13,7 @@
   import type { AccessVariant } from '../../lib/workspace/accessVariants';
   import Badge from '../../components/ui/Badge.svelte';
   import Button from '../../components/ui/Button.svelte';
+  import Checkbox from '../../components/ui/Checkbox.svelte';
   import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
   import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
@@ -182,7 +183,7 @@
       {#each KINDS as [k] (k)}
         <button role="radio" aria-checked={slotKind === k} class:on={slotKind === k} onclick={() => (slotKind = slotKind === k ? null : k)}>{kindLabel(k)}</button>
       {/each}
-      <label class="only"><input type="checkbox" bind:checked={onlyPreview} /> {t('only with example plan')} ({withPreview})</label>
+      <span class="only"><Checkbox bind:checked={onlyPreview} label={`${t('only with example plan')} (${withPreview})`} /></span>
     </div>
     <div class="legend" aria-hidden="true">
       {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
@@ -286,7 +287,7 @@
   .sec {
     margin: 12px 0 4px;
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .acard {
@@ -298,13 +299,13 @@
   }
   .oact {
     display: flex;
-    gap: 6px;
-    margin-top: 6px;
+    gap: 8px;
+    margin-top: 8px;
   }
   .center {
     display: grid;
     place-items: center;
-    padding: 40px;
+    padding: 48px;
   }
   .err,
   .warn {
@@ -322,30 +323,36 @@
     flex-wrap: wrap;
     align-items: center;
     gap: 4px;
-    margin-bottom: 6px;
+    margin-bottom: 8px;
   }
-  /* Filter: Zweitknopf klein (Haarlinie var(--fog-75)), gewählt = Fliederhauch mit violetter Kante */
+  /* Filter: Chip 24, gewählt = Kachel-Form (weiß mit 2-px-Petrol-Kante) */
   .chips button {
-    height: 28px;
+    height: var(--h-mini);
     padding: 0 10px;
     border: 1px solid var(--linie-knopf);
-    border-radius: var(--r-knopf-s);
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     font: inherit;
-    font-size: var(--fs-wert);
-    font-weight: 500;
+    font-size: var(--p-schrift-12);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
     cursor: pointer;
-    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .chips button:hover:not(:disabled):not(.on) {
     border-color: var(--tinte);
   }
+}
+  .chips button:active {
+    transform: scale(0.97);
+  }
   .chips button.on {
-    border-color: var(--zustand);
-    background: var(--v-50);
+    border-color: transparent;
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .chips button:focus-visible {
     outline: 2px solid var(--fokus);
@@ -356,14 +363,14 @@
     cursor: default;
   }
   .chips .n {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
   .only {
     margin-left: auto;
     display: inline-flex;
-    gap: 5px;
+    gap: 4px;
     align-items: center;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
@@ -374,7 +381,7 @@
     gap: 4px 12px;
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    margin: 4px 0 6px;
+    margin: 4px 0 8px;
   }
   .legend span {
     display: inline-flex;
@@ -390,7 +397,7 @@
   .count {
     font-size: var(--ui-fs-1);
     color: var(--ui-text-2);
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .grid {
     list-style: none;
@@ -398,7 +405,7 @@
     padding: 0;
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
-    gap: 10px;
+    gap: 12px;
   }
   .card {
     display: flex;
@@ -430,7 +437,7 @@
     color: var(--ui-text-2);
   }
   .body {
-    padding: 8px 10px 10px;
+    padding: 8px 12px 12px;
     display: flex;
     flex-direction: column;
     gap: 4px;
@@ -453,15 +460,15 @@
   .tags {
     display: inline-flex;
     flex-wrap: wrap;
-    gap: 3px;
+    gap: 2px;
   }
   .tag {
     padding: 1px 6px;
     border-radius: var(--r-marke);
     background: var(--salbei);
     color: var(--tinte);
-    font-size: 11.5px;
-    font-weight: 500;
+    font-size: var(--p-schrift-11);
+    font-weight: var(--p-gewicht-betont);
   }
   .tag.soft {
     background: var(--segment);
@@ -471,7 +478,7 @@
     margin: 0;
     font-size: var(--ui-fs-2);
     color: var(--ui-text);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   .muted {
     margin: 0;
@@ -485,14 +492,16 @@
     padding: 0;
     font: inherit;
     font-size: var(--ui-fs-1);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .more:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
   dl {
     margin: 2px 0 0;
     display: grid;
@@ -502,7 +511,7 @@
     color: var(--ui-text-2);
   }
   dt {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   dd {
@@ -511,7 +520,7 @@
   }
   .empty {
     grid-column: 1 / -1;
-    padding: 20px;
+    padding: 24px;
     text-align: center;
     color: var(--ui-text-2);
     font-size: var(--ui-fs-2);

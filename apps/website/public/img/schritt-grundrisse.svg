@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 312 224">
 <defs>
-<pattern id="schrittgrundrisse_wiese" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#BFDDD3"/><path d="M0 .5H5M.5 0V5" stroke="#fff" stroke-width="1"/></pattern>
-<pattern id="schrittgrundrisse_park" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 2.5H5" stroke="#8FC4B5" stroke-width="1.2"/></pattern>
-<pattern id="schrittgrundrisse_hof" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#F4F1FA"/><circle cx="2.5" cy="2.5" r=".8" fill="#5B4BA3"/></pattern>
+<pattern id="schrittgrundrisse_wiese" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#d6d6d6"/><path d="M0 .5H5M.5 0V5" stroke="#fff" stroke-width="1"/></pattern>
+<pattern id="schrittgrundrisse_park" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><path d="M0 2.5H5" stroke="#b9b9b9" stroke-width="1.2"/></pattern>
+<pattern id="schrittgrundrisse_hof" width="5" height="5" patternUnits="userSpaceOnUse"><rect width="5" height="5" fill="#f4f4f4"/><circle cx="2.5" cy="2.5" r=".8" fill="#646464"/></pattern>
 </defs>
 <rect x="16" y="57" width="280" height="110" fill="#fff"/>
-<rect x="16.0" y="119" width="140.0" height="48" fill="#F4F1FA"/>
-<rect x="42.0" y="57" width="26" height="36" fill="#E6E0F4"/><rect x="104.0" y="57" width="26" height="36" fill="#E6E0F4"/>
-<rect x="68.0" y="57" width="36" height="50" fill="url(#schrittgrundrisse_hof)" stroke="#5B4BA3" stroke-width="1.1"/>
-<path d="M16.0 119H156.0M51.0 119V167M121.0 119V167" stroke="#5B4BA3" stroke-width=".8" stroke-dasharray="3 3" fill="none"/>
-<path d="M86.0 107V167M42.0 57V93H68.0M130.0 57V93H104.0" stroke="#5B4BA3" stroke-width="1.2" fill="none"/>
-<rect x="156.0" y="119" width="140.0" height="48" fill="#F4F1FA"/>
-<rect x="182.0" y="57" width="26" height="36" fill="#E6E0F4"/><rect x="244.0" y="57" width="26" height="36" fill="#E6E0F4"/>
-<rect x="208.0" y="57" width="36" height="50" fill="url(#schrittgrundrisse_hof)" stroke="#5B4BA3" stroke-width="1.1"/>
-<path d="M156.0 119H296.0M191.0 119V167M261.0 119V167" stroke="#5B4BA3" stroke-width=".8" stroke-dasharray="3 3" fill="none"/>
-<path d="M226.0 107V167M156.0 57V167M182.0 57V93H208.0M270.0 57V93H244.0" stroke="#5B4BA3" stroke-width="1.2" fill="none"/>
-<rect x="16" y="57" width="280" height="110" fill="none" stroke="#5B4BA3" stroke-width="1.8"/>
+<rect x="16.0" y="119" width="140.0" height="48" fill="#f4f4f4"/>
+<rect x="42.0" y="57" width="26" height="36" fill="#ececec"/><rect x="104.0" y="57" width="26" height="36" fill="#ececec"/>
+<rect x="68.0" y="57" width="36" height="50" fill="url(#schrittgrundrisse_hof)" stroke="#646464" stroke-width="1.1"/>
+<path d="M16.0 119H156.0M51.0 119V167M121.0 119V167" stroke="#646464" stroke-width=".8" stroke-dasharray="3 3" fill="none"/>
+<path d="M86.0 107V167M42.0 57V93H68.0M130.0 57V93H104.0" stroke="#646464" stroke-width="1.2" fill="none"/>
+<rect x="156.0" y="119" width="140.0" height="48" fill="#f4f4f4"/>
+<rect x="182.0" y="57" width="26" height="36" fill="#ececec"/><rect x="244.0" y="57" width="26" height="36" fill="#ececec"/>
+<rect x="208.0" y="57" width="36" height="50" fill="url(#schrittgrundrisse_hof)" stroke="#646464" stroke-width="1.1"/>
+<path d="M156.0 119H296.0M191.0 119V167M261.0 119V167" stroke="#646464" stroke-width=".8" stroke-dasharray="3 3" fill="none"/>
+<path d="M226.0 107V167M156.0 57V167M182.0 57V93H208.0M270.0 57V93H244.0" stroke="#646464" stroke-width="1.2" fill="none"/>
+<rect x="16" y="57" width="280" height="110" fill="none" stroke="#646464" stroke-width="1.8"/>
 </svg>

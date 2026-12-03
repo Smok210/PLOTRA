@@ -109,6 +109,16 @@ export const mails = {
     ],
     code,
   }),
+  changeEmail: (to: string, code: string, firstName?: string): MailMessage => ({
+    to,
+    subject: 'Neue E-Mail-Adresse bestätigen – PLOTRA',
+    paragraphs: [
+      firstName ? `Hallo ${firstName},` : 'Hallo,',
+      'Sie möchten Ihre Anmeldung bei PLOTRA auf diese E-Mail-Adresse umstellen. Bitte bestätigen Sie die neue Adresse mit diesem Code. Er ist 30 Minuten gültig.',
+      'Falls Sie das nicht waren, können Sie diese E-Mail ignorieren – Ihre Anmeldung bleibt unverändert.',
+    ],
+    code,
+  }),
   resetPassword: (to: string, code: string): MailMessage => ({
     to,
     subject: 'Passwort zurücksetzen – PLOTRA',

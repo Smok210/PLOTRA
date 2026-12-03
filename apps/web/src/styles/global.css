@@ -1,6 +1,12 @@
 @import './tokens.css';
+/* Gemeinsames Design-System von App und Website (packages/marke) */
+@import '../../../../packages/marke/system.css';
 @import './ui.css';
 @import './plotra.css';
+@import './system-anbindung.css';
+@import '../../../../packages/marke/komponenten.css';
+/* Schwebende Flächen (Menü, Popover, Auswahl, Dialog) auf Bits UI */
+@import './schwebe.css';
 
 :root,
 [data-theme] {
@@ -27,7 +33,7 @@ body {
 
 body {
   font-family: var(--font);
-  font-size: 16px;
+  font-size: var(--p-schrift-16);
   line-height: 24px;
   color: var(--text-color);
   background: var(--white);
@@ -63,15 +69,15 @@ img {
   display: block;
 }
 
-/* Titel (Redesign 25.11.2026; Schrift seit 01.12.2026 Funnel Display wie die Website): 500, eng gesetzt, nie fett */
-h1 { font-family: var(--font-family-display); font-size: var(--fs-3xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.025em; color: var(--grey-700); }
-h2 { font-family: var(--font-family-display); font-size: var(--fs-2xl); font-weight: 500; line-height: var(--lh-tight); letter-spacing: -0.02em; color: var(--grey-700); }
-h3 { font-family: var(--font-family-display); font-size: var(--fs-xl); font-weight: 500; line-height: var(--lh-snug); letter-spacing: -0.015em; color: var(--grey-700); }
-h4 { font-size: var(--fs-lg); font-weight: 500; line-height: var(--lh-tight); color: var(--grey-700); }
-h5 { font-size: var(--fs-md); font-weight: 500; line-height: var(--lh-snug); color: var(--grey-700); }
-h6 { font-size: var(--fs-h6); font-weight: 600; line-height: var(--lh-snug); color: var(--grey-700); }
-p { font-size: var(--fs-sm); line-height: 1.5; }
-small { font-size: 12px; line-height: 1rem; }
+/* Titel (Redesign 25.11.2026; Schrift seit 01.12.2026 Funnel Display wie die Website, seit 02.12. nur H1/H2 – H3 in Funnel Sans wie auf der Website): 500, eng gesetzt, nie fett */
+h1 { font-family: var(--font-family-display); font-size: var(--fs-3xl); font-weight: var(--p-gewicht-betont); line-height: var(--lh-tight); letter-spacing: -0.025em; color: var(--grey-700); }
+h2 { font-family: var(--font-family-display); font-size: var(--fs-2xl); font-weight: var(--p-gewicht-betont); line-height: var(--lh-tight); letter-spacing: -0.02em; color: var(--grey-700); }
+h3 { font-family: var(--font-family-sans); font-size: var(--fs-xl); font-weight: var(--p-gewicht-betont); line-height: var(--lh-snug); letter-spacing: -0.015em; color: var(--grey-700); }
+h4 { font-size: var(--fs-lg); font-weight: var(--p-gewicht-betont); line-height: var(--lh-tight); color: var(--grey-700); }
+h5 { font-size: var(--fs-md); font-weight: var(--p-gewicht-betont); line-height: var(--lh-snug); color: var(--grey-700); }
+h6 { font-size: var(--fs-h6); font-weight: var(--p-gewicht-betont); line-height: var(--lh-snug); color: var(--grey-700); }
+p { font-size: var(--fs-sm); line-height: var(--p-zeile-text); }
+small { font-size: var(--p-schrift-12); line-height: 1rem; }
 
 /* Fokus: nur Tastaturfokus sichtbar */
 *:focus-visible {
@@ -101,13 +107,15 @@ small { font-size: 12px; line-height: 1rem; }
   font-size: var(--control-font-size);
   color: var(--control-fg-color, var(--grey-700));
   background: var(--white);
-  border: 1px solid var(--linie);
+  border: 1px solid var(--kante);
   border-radius: var(--r-knopf);
   width: 100%;
   transition: border-color var(--transition-control), background-color var(--transition-control), box-shadow var(--transition-control);
 }
 .control::placeholder { color: var(--ui-text-3); }
-.control:hover { border-color: var(--linie-knopf); }
+@media (hover: hover) and (pointer: fine){
+.control:hover { border-color: var(--kante-hover); }
+}
 .control:focus { border-color: var(--zustand); background: var(--white); }
 .control.error { border-color: var(--ui-danger); }
 /* deaktiviert: durchgezogen – gestrichelt heißt in PLOTRA „noch nicht“ */
@@ -119,8 +127,8 @@ small { font-size: 12px; line-height: 1rem; }
 
 .label {
   display: block;
-  font-size: 12.5px;
-  font-weight: 500;
+  font-size: var(--p-schrift-12);
+  font-weight: var(--p-gewicht-betont);
   color: var(--ui-text-2);
   margin-bottom: 0.375rem;
 }
@@ -136,9 +144,9 @@ small { font-size: 12px; line-height: 1rem; }
 .spacer { flex: 1; }
 .tabular { font-variant-numeric: tabular-nums; }
 /* Wert: Geist Mono Variable 500 mit Tabellenziffern (Zahlen mit Einheit, Kennungen, Normen, Kürzel) */
-.wert { font-family: var(--font-family-mono); font-weight: 500; font-variant-numeric: tabular-nums; }
+.wert { font-family: var(--font-family-mono); font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 /* Datum mit Monatswort („8. Nov. 2026“) ist kein Messwert: Geist, Tabellenziffern, gleiche Stärke wie Werte */
-.datum { font-weight: 500; font-variant-numeric: tabular-nums; }
+.datum { font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
 
 .skeleton-box {
   background: var(--segment);
@@ -149,8 +157,23 @@ small { font-size: 12px; line-height: 1rem; }
 @media (prefers-reduced-motion: reduce) { .skeleton-box { animation: none; } }
 @keyframes spin { to { transform: rotate(360deg); } }
 
+/* Reduzierte Bewegung (02.12.2026, DESIGN.md „Bewegung“): Wege und Skalierung entfallen, Deckkraft und Farben bleiben kurz
+   (160 ms), Schleifen laufen einmal. Vorher wurde alles auf 0,01 ms gesetzt – auch Einblendungen sprangen. */
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after {
+    animation-duration: var(--p-dauer-bedien, 160ms) !important;
+    animation-iteration-count: 1 !important;
+    animation-delay: 0ms !important;
+    transition-property: opacity, color, background-color, border-color, box-shadow !important;
+    transition-duration: var(--p-dauer-bedien, 160ms) !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  /* Ladekreise drehen weiter, nur langsamer (02.12.2026): sonst stehen sie nach einer Runde und wirken wie hängen geblieben. */
+  [data-ladekreis] {
+    animation-duration: 1.5s !important;
+    animation-iteration-count: infinite !important;
+  }
 }
 
 /* Mapbox-GL Attribution etwas dezenter */
@@ -163,25 +186,39 @@ small { font-size: 12px; line-height: 1rem; }
   z-index: var(--z-data-tooltip, 2100);
   background: var(--g-900);
   color: var(--g-text);
-  padding: 7px 10px;
+  padding: 6px 10px;
   border-radius: var(--r-knopf-s);
   max-width: 260px;
-  font-size: 12px;
-  line-height: 1.35;
+  font-size: var(--p-schrift-12);
+  line-height: var(--p-zeile-klein);
   box-shadow: var(--schatten-schwebe);
   pointer-events: none;
 }
-.hk-tooltip-title { font-weight: 600; display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.hk-tooltip--ein {
+  animation: hk-tooltip-ein 125ms var(--p-kurve-aus);
+}
+.hk-tooltip[data-side='bottom'] { transform-origin: top center; }
+.hk-tooltip[data-side='top'] { transform-origin: bottom center; }
+.hk-tooltip[data-side='left'] { transform-origin: center right; }
+.hk-tooltip[data-side='right'] { transform-origin: center left; }
+.hk-tooltip[data-instant] { animation: none; }
+@keyframes hk-tooltip-ein {
+  from { opacity: 0; transform: scale(0.97); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hk-tooltip--ein { animation: none; }
+}
+.hk-tooltip-title { font-weight: var(--p-gewicht-betont); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
 /* Tastenkürzel im Tooltip: echte Taste in Geist Mono Variable, rechts in der Titelzeile */
 .hk-tooltip-key {
   flex: none;
-  font: 500 11px/16px var(--font-family-mono);
-  padding: 0 5px;
+  font: var(--p-gewicht-betont) var(--p-schrift-11)/16px var(--font-family-mono);
+  padding: 0 4px;
   border: 1px solid var(--g-linie-stark);
-  border-radius: var(--r-marke);
+  border-radius: calc(var(--p-radius-bedien) / 2);
   color: var(--g-text);
 }
-.hk-tooltip-desc { font-weight: 400; color: var(--g-text-2); margin-top: 0.2rem; }
+.hk-tooltip-desc { font-weight: var(--p-gewicht-normal); color: var(--g-text-2); margin-top: 0.2rem; }
 
 /* Abgeschnittene Hinweise aufklappen (lib/actions/expandable.ts) */
 .hk-expandable {

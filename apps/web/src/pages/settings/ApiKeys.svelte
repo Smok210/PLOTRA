@@ -60,8 +60,8 @@
     color: var(--tinte-2);
   }
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 8px;
@@ -87,25 +87,25 @@
   }
   .key code {
     padding: 1px 6px;
-    border-radius: var(--r-marke);
+    border-radius: calc(var(--p-radius-bedien) / 2);
     background: var(--salbei);
     color: var(--tinte);
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
   }
   .key strong {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .used {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .key {
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
     display: flex;
     gap: 1rem;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 0;
+    padding: 12px 0;
     border-bottom: 1px solid var(--linie-2);
     flex-wrap: wrap;
   }

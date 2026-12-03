@@ -69,12 +69,12 @@
     display: flex;
     align-items: center;
     gap: 8px;
-    margin-bottom: 14px;
+    margin-bottom: 12px;
   }
   .obj-head .title {
     margin: 0;
-    font-size: 20px;
-    font-weight: 500;
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
   }
   /* Schwebepanel rechts (Website-Sprache 18.11.2026): weiß, Radius 10, Haarlinie + Schwebeschatten, 16/18 innen */
@@ -96,15 +96,15 @@
   }
   @media (prefers-reduced-motion: no-preference) {
     .inspector {
-      animation: insp-in 240ms var(--kurve) both;
+      animation: insp-in var(--p-dauer-wechsel) var(--p-kurve-aus) both;
     }
   }
   .tools {
     display: flex;
     align-items: center;
-    gap: 2px;
+    gap: var(--p-abstand-inline); /* 02.12.2026: Kopf wie StepPanel */
     min-height: 50px;
-    padding: 0 10px 0 10px;
+    padding: 0 var(--p-abstand-zeile);
     border-bottom: 1px solid var(--fog);
     flex: none;
   }
@@ -114,7 +114,7 @@
   .body {
     overflow-y: auto;
     overscroll-behavior: contain;
-    padding: 18px;
+    padding: 16px;
   }
   @keyframes insp-in {
     from {

@@ -117,5 +117,5 @@
  "Round window": "Finestra tonda",
  "Wall infill": "Tamponamento",
  "Frame ring": "Telaio ad anello",
- "{n} building(s) use the material of their facade design.": "{n} edificio/i usano il materiale del progetto di facciata."
+ "{n} building(s) use the material of their facade design.": "{n} {n:edificio usa|edifici usano} il materiale del progetto di facciata."
 }

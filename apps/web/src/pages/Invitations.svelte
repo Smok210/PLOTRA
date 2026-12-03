@@ -75,27 +75,27 @@
 
 <style>
   .wrap {
-    width: min(52rem, 100% - 2 * clamp(20px, 4vw, 56px));
+    width: min(52rem, 100% - 2 * clamp(16px, 4vw, 48px));
     margin: 0 auto;
-    padding: clamp(40px, 6vw, 72px) 0;
+    padding: clamp(48px, 6vw, 64px) 0;
   }
   h1 {
-    font-size: 32px;
-    font-weight: 600;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
-    margin-bottom: 28px;
+    margin-bottom: 24px;
   }
   .loading {
     display: flex;
     gap: 8px;
     align-items: center;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte-2);
   }
   .empty {
-    font-size: 15px;
+    font-size: var(--p-schrift-15);
     color: var(--tinte-2);
   }
   /* Zeilen zwischen Haarlinien statt Karten */
@@ -133,15 +133,15 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 13.5px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .info strong {
-    font-size: 14px;
-    font-weight: 600;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
   }
   .info .muted {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .actions {

@@ -67,6 +67,30 @@ const fromRing = (r: Ring): V[] => {
 };
 
 /** a parallelogram/rectangle part grown by `c` along both of its axes */
+/** beliebiges Polygon um `c` erweitert: Vereinigung mit den verbreiterten Kanten (Ecken eckig statt rund) */
+function buffered(q: V[], c: number): [Ring, ...Ring[]][] {
+  if (q.length < 3) return [];
+  const pieces: [Ring][] = [[toRing(ensureCCW(q))]];
+  for (let i = 0; i < q.length; i++) {
+    const a = q[i];
+    const b = q[(i + 1) % q.length];
+    const L = dist(a, b);
+    if (L < 1e-6) continue;
+    const u = norm(sub(b, a));
+    const n = { x: -u.y, y: u.x };
+    const a0 = add(a, mul(u, -c));
+    const b0 = add(b, mul(u, c));
+    pieces.push([toRing([add(a0, mul(n, -c)), add(b0, mul(n, -c)), add(b0, mul(n, c)), add(a0, mul(n, c))])]);
+  }
+  const [first, ...rest] = pieces;
+  try {
+    return polygonClipping.union(first as never, ...(rest as never[])) as unknown as [Ring, ...Ring[]][];
+  } catch {
+    // Rundungsfall: wenigstens der Umriss selbst bleibt frei
+    return [first as unknown as [Ring, ...Ring[]]];
+  }
+}
+
 function grow(q: V[], c: number): V[] {
   const u = norm(sub(q[1], q[0]));
   const w = norm(sub(q[3], q[0]));
@@ -135,10 +159,11 @@ export interface SurfacePlan {
 }
 
 /** surface parking on the free land of the zone */
-export function planSurfaceParking(zone: V[], buildingParts: V[][], required: number, props: ParkingProps, clearance = 3, keepFree: V[][] = []): SurfacePlan {
+export function planSurfaceParking(zone: V[], buildingParts: V[][], required: number, props: ParkingProps, clearance = 3, keepFree: V[][] = [], standing: V[][] = []): SurfacePlan {
   if (required <= 0) return { polygons: [], spots: 0 };
   // keepFree: Flächen ohne Abstand freizuhalten (Schutzbereiche von Bestandsbäumen, DIN 18920)
-  const blocked = [...buildingParts.map((q) => [toRing(grow(q, clearance))]), ...keepFree.map((q) => [toRing(q)])];
+  // standing: stehen bleibende Bestandsgebäude (beliebige Umrisse) mit demselben Abstand wie die geplanten Gebäude
+  const blocked = [...buildingParts.map((q) => [toRing(grow(q, clearance))]), ...keepFree.map((q) => [toRing(q)]), ...standing.flatMap((q) => buffered(q, clearance))];
   let free = [[toRing(zone)]] as unknown as [Ring, ...Ring[]][];
   if (blocked.length) free = safeClip('difference', free, blocked) as [Ring, ...Ring[]][];
   const angle = mainAngle(zone);

@@ -88,8 +88,8 @@
     height: 44px;
     display: flex;
     align-items: center;
-    gap: 14px;
-    padding: 0 12px 0 14px;
+    gap: 12px;
+    padding: 0 12px 0 12px;
     background: var(--g-800);
     color: var(--g-text);
     border-bottom: 1px solid var(--g-linie);
@@ -100,7 +100,7 @@
     width: auto;
   }
   .hinweis {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--g-text-2);
   }
   .spacer {

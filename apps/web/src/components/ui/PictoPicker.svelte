@@ -76,7 +76,7 @@
   .picto-picker {
     display: grid;
     grid-template-columns: repeat(var(--cols), minmax(0, 1fr));
-    gap: 4px;
+    gap: var(--p-abstand-bedien); /* Kacheln nebeneinander: eine Stufe über Symbol ↔ Text in der Kachel (4), 02.12.2026 */
   }
   .tile {
     display: flex;
@@ -85,15 +85,19 @@
     justify-content: center;
     gap: 4px;
     min-height: 56px;
-    padding: 8px 2px 6px;
+    padding: 8px 2px; /* 02.12.2026: oben und unten 8 */
     border: 1px solid var(--hairline);
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--slate);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      box-shadow var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
+  }
+  .tile:active:not(:disabled) {
+    transform: scale(0.97);
   }
   /* kompakt überall gleich (Generator und Inspector): feste 40-px-Zellen, linksbündig */
   .picto-picker.compact {
@@ -104,18 +108,27 @@
     padding: 8px 2px;
   }
   /* wie alle Werkzeugknöpfe: Hover ruhig, gewählt = Fliederhauch, 1 px violetter Innenring, violettes Symbol */
+  @media (hover: hover) and (pointer: fine) {
   .tile:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   /* gewählt wie im Mockup (.system-image-choice[aria-pressed]): Weiß mit doppelter Graphit-Kante */
-  .tile.on,
+  .tile.on {
+    background: var(--white);
+    color: var(--ink);
+    border-color: var(--zustand);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
   .tile.on:hover:not(:disabled) {
     background: var(--white);
     color: var(--ink);
     border-color: var(--zustand);
     box-shadow: inset 0 0 0 1px var(--zustand);
   }
+}
   /* kompakte Einzelwahl als Segmentschalter wie auf der Website (.wb-segment): Schiene #EEEEEE, 2 px innen,
      gewähltes Segment weiß mit 1 px violettem Ring statt Fliederfläche */
   .picto-picker.rail {
@@ -135,16 +148,24 @@
     background: transparent;
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .rail .tile:hover:not(:disabled) {
     background: transparent;
     color: var(--tinte);
   }
-  .rail .tile.on,
+}
+  .rail .tile.on {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+    box-shadow: none;
+  }
+  @media (hover: hover) and (pointer: fine) {
   .rail .tile.on:hover:not(:disabled) {
     background: var(--zustand);
     color: var(--auf-zustand);
     box-shadow: none;
   }
+}
   .tile:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -153,19 +174,23 @@
     opacity: 0.5;
     cursor: not-allowed;
   }
-  /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben) */
+  /* bis zu zwei Zeilen statt abgeschnitten (Dok. 74 Stufe 3: Beschriftung unter dem Bild muss lesbar bleiben);
+     02.12.2026: mit Silbentrennung (Sprache aus <html lang>), sonst wurden lange Wörter wie „Schmetterlingsdach“ abgeschnitten */
   .tl {
-    font-size: 10.5px;
-    line-height: 1.2;
-    font-weight: 400;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-eng);
+    font-weight: var(--p-gewicht-normal);
     max-width: 100%;
     overflow: hidden;
     text-align: center;
     white-space: normal;
-    overflow-wrap: anywhere;
+    overflow-wrap: break-word;
+    word-break: normal;
     hyphens: auto;
+    text-wrap: balance;
     display: -webkit-box;
     -webkit-line-clamp: 2;
+    line-clamp: 2;
     -webkit-box-orient: vertical;
   }
   .on .tl {

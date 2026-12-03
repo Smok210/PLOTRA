@@ -83,8 +83,8 @@
     color: var(--tinte-2);
   }
   .h {
-    font-size: 32px;
-    line-height: 1.06;
+    font-size: var(--p-schrift-32);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     margin-bottom: 8px;
@@ -109,17 +109,17 @@
     font-size: var(--fs-sm);
   }
   dt {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   dd {
     margin: 2px 0 0;
     color: var(--tinte);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
   }
   dd.wert,
   dd.datum {
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .mt {
     margin-top: 1rem;
@@ -132,23 +132,23 @@
   /* Tabelle nach .s-vv: Kopf leise mit Unterkante in Tinte, Zeilen mit leiser Haarlinie */
   th {
     text-align: left;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    font-weight: 400;
-    padding: 0 10px 10px 0;
+    font-weight: var(--p-gewicht-normal);
+    padding: 0 12px 12px 0;
     border-bottom: 1px solid var(--tinte);
   }
   td {
-    padding: 9px 10px 9px 0;
+    padding: 8px 12px 8px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte);
   }
   td.wert,
   td.datum {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .amount {
-    font-size: 20px;
+    font-size: var(--p-schrift-20);
     letter-spacing: -0.03em;
     color: var(--tinte);
   }

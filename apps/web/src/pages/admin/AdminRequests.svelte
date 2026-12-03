@@ -108,20 +108,26 @@
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     padding: 6px 10px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);
@@ -139,10 +145,10 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .liste li.erledigt {
     background: var(--frost-10);
@@ -152,13 +158,13 @@
     flex-wrap: wrap;
     align-items: baseline;
     gap: 8px;
-    font-size: 14px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .art {
-    font-size: 11.5px;
-    padding: 2px 7px;
-    border-radius: 4px;
+    font-size: var(--p-schrift-11);
+    padding: 2px 6px;
+    border-radius: var(--p-radius-bedien);
     background: var(--v-50);
     color: var(--tinte);
   }
@@ -167,15 +173,15 @@
   }
   .zeit {
     margin-left: auto;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   dl {
     display: grid;
     grid-template-columns: 110px 1fr;
-    gap: 5px 14px;
+    gap: 4px 12px;
     margin: 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   dt {
     color: var(--tinte-2);
@@ -190,28 +196,28 @@
   }
   .nachricht {
     white-space: pre-wrap;
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
   .aktion {
     display: flex;
     align-items: flex-end;
-    gap: 10px;
+    gap: 8px;
   }
   textarea {
     flex: 1;
     min-width: 0;
-    padding: 7px 10px;
+    padding: 6px 10px;
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     resize: vertical;
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     margin: 0;
   }
   .err {

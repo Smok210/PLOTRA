@@ -1,0 +1,16 @@
+{
+  "name": "plotra-aufnahmen",
+  "private": true,
+  "type": "module",
+  "description": "Nimmt kurze Clips der App auf staging für die Website auf (Dok. 101). Eigenes Paket, damit die Website-Abhängigkeiten schlank bleiben.",
+  "scripts": {
+    "aufnehmen": "node aufnehmen.mjs"
+  },
+  "devDependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "playwright": "^1.57.0"
+  },
+  "allowScripts": {
+    "ffmpeg-static@5.2.0": true
+  }
+}

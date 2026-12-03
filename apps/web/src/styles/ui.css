@@ -163,6 +163,7 @@
   --ui-warn: var(--graphite-100); /* Symbol Graphite auf Sunrise-10-%-Fläche */
   --ui-warn-text: var(--graphite-100); /* Verstoß als Text bleibt Graphite; Sunrise nur für Warnfläche, Balken, Ring (Nutzer 01.12.: Warnungen orange) */
   --ui-warn-soft: var(--sunrise-10);
+  --ui-warn-line: var(--sunrise-100); /* Kontur und Ring einer Warnung (Nutzer 03.12.: Warnkonturen orange) */
   --ui-danger: var(--graphite-100);
   --ui-danger-soft: var(--sunrise-10);
   --ui-ok: var(--g-600);
@@ -217,8 +218,8 @@
 
 /* Überschrift einer Gruppe in Panels (Lovable `.project-small-label`): klein, Grau, nie versal – die Werte tragen */
 .hk-group-title {
-  font-size: 11px;
-  font-weight: 400;
+  font-size: var(--p-schrift-11);
+  font-weight: var(--p-gewicht-normal);
   color: var(--ink-60);
   letter-spacing: 0;
 }
@@ -231,7 +232,7 @@
 .hk-unit {
   color: var(--ui-text-2);
   font-family: var(--font-family-mono);
-  font-weight: 400;
+  font-weight: var(--p-gewicht-normal);
   font-size: 0.92em;
 }
 
@@ -241,8 +242,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
-  padding: 7px 0;
+  gap: 8px;
+  padding: 8px 0;
   border-bottom: 1px solid var(--linie-2);
 }
 .hk-werte > div:last-child { border-bottom: 0; }

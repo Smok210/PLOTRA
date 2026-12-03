@@ -176,7 +176,7 @@
     border-radius: var(--r-fenster);
     box-shadow: 0 12px 32px color-mix(in srgb, var(--shadow-ink) 18%, transparent), 0 2px 6px color-mix(in srgb, var(--shadow-ink) 8%, transparent);
     font-size: var(--fs-ui);
-    animation: rise 0.22s var(--kurve);
+    animation: rise var(--p-dauer-wechsel) var(--p-kurve-aus);
   }
   @keyframes rise {
     from {
@@ -193,12 +193,12 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    padding: 10px 10px 8px 14px;
+    padding: 12px 12px 8px 12px;
   }
   .eyebrow {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
@@ -213,15 +213,17 @@
     color: var(--tinte-2);
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .close:hover {
     background: var(--flaeche);
     color: var(--tinte);
   }
+}
   .state {
     display: flex;
     align-items: center;
     gap: 8px;
-    padding: 6px 14px 16px;
+    padding: 8px 12px 16px;
     color: var(--tinte-2);
   }
   section {
@@ -232,7 +234,7 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 10px 12px 10px 14px;
+    padding: 12px 12px 12px 12px;
     border: 0;
     background: none;
     color: var(--tinte);
@@ -240,16 +242,18 @@
     text-align: left;
     cursor: pointer;
   }
+  @media (hover: hover) and (pointer: fine) {
   .head:hover {
     background: var(--flaeche-plan);
   }
+}
   .open > .head {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .name {
     flex: 1;
     min-width: 0;
-    line-height: 1.3;
+    line-height: var(--p-zeile-ui);
   }
   section:not(.open) .name {
     overflow: hidden;
@@ -272,8 +276,8 @@
   .body {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 0 14px 14px;
+    gap: 12px;
+    padding: 0 12px 12px;
   }
   .chip {
     align-self: flex-start;
@@ -298,7 +302,7 @@
   }
   .use b {
     font-size: var(--ui-fs-4);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.01em;
   }
   .use span {
@@ -307,13 +311,13 @@
   .tiles {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    gap: 6px;
+    gap: 8px;
   }
   .tile {
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 8px 9px;
+    padding: 8px 8px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     min-height: 58px;
@@ -331,16 +335,16 @@
   }
   .val {
     font-size: var(--ui-fs-3);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
-    line-height: 1.2;
+    line-height: var(--p-zeile-eng);
   }
   .val.word {
     font-size: var(--fs-ui);
   }
   .val small {
     font-size: var(--ui-fs-1);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .bar {
@@ -372,18 +376,18 @@
     margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
   }
   .note.empty {
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
   }
   .note.upload {
     display: flex;
-    gap: 7px;
+    gap: 8px;
     align-items: flex-start;
-    padding: 8px 10px;
+    padding: 8px 12px;
     border-radius: var(--r-kasten);
     background: var(--ui-warn-soft);
     color: var(--ui-warn-text);
@@ -399,7 +403,7 @@
   .docs li {
     display: flex;
     align-items: center;
-    gap: 7px;
+    gap: 8px;
     min-width: 0;
     color: var(--tinte);
   }
@@ -409,19 +413,19 @@
     text-overflow: ellipsis;
   }
   .docs .more {
-    padding-left: 21px;
+    padding-left: 20px;
     color: var(--tinte-2);
   }
   .source {
     margin: 0;
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
-    line-height: 1.35;
+    line-height: var(--p-zeile-klein);
   }
   footer {
     display: flex;
     justify-content: flex-end;
-    padding: 10px 14px 12px;
+    padding: 12px 12px 12px;
     border-top: 1px solid var(--linie-2);
   }
 </style>

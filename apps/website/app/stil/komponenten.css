@@ -1,0 +1,150 @@
+/*
+ * PLOTRA – gemeinsame Bausteine für App und Website (Stand 2026-12-02). Braucht marke.css und system.css.
+ * Reines CSS ohne Framework: React (apps/website/komponenten/ui) und Svelte (apps/web) setzen dieselben Klassen.
+ *
+ * Maße: jede Länge ist ein Vielfaches von --p-px (1 px). Szenen der Website setzen --p-px: calc(1em / 13); dann wächst ein
+ * Baustein mit der Schrift seines Rahmens. Farben, Radien und Maße kommen aus den Komponenten-Tokens (--p-knopf-*, --p-segment-* …),
+ * eine Oberfläche ändert sie dort, nie in den Regeln unten.
+ * Spezifität: :where() hält die Grundregeln flach; :not(#_) nur, wo ältere Seitenregeln in jede Tiefe greifen (p, li).
+ */
+:where(.ui-panel, .ui-segment, .ui-wahl, .ui-schalter, .ui-regler, .ui-liste, .ui-zahlen, .ui-ziel, .ui-marke, .ui-knopf, .ui-reiter, .ui-feld) {
+  box-sizing: border-box;
+  color: var(--p-farbe-text);
+  font-family: var(--p-familie-sans);
+}
+:where(.ui-panel) :where(p, ul, ol):not(#_) { margin: 0; padding: 0; max-width: none; font-size: inherit; line-height: var(--p-zeile-ui); color: inherit; }
+:where(.ui-panel) :where(dl, dd):not(#_) { margin: 0; padding: 0; }
+:where(.ui-panel) :where(ul, ol) { list-style: none; }
+
+/* Panel: Fläche mit Kopfzeile (Titel links, Zusatz rechts), Inhalt untereinander */
+.ui-panel { display: grid; align-content: start; gap: calc(var(--p-panel-luecke) * var(--p-px)); padding: calc(var(--p-panel-polster) * var(--p-px)); background: var(--p-panel-grund); line-height: var(--p-zeile-ui); font-size: calc(var(--p-px) * 13); }
+.ui-panel--karte { border-radius: var(--p-panel-radius); box-shadow: 0 0 0 1px var(--p-panel-rand); }
+.ui-panel--schwebend { border-radius: var(--p-panel-radius); box-shadow: var(--p-schatten-overlay); }
+.ui-panel--seite { border-right: 1px solid var(--p-panel-rand); }
+.ui-panel--seite-rechts { border-left: 1px solid var(--p-panel-rand); }
+.ui-panel-kopf:not(#_) { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--p-px) * 12); padding-bottom: calc(var(--p-px) * 8); border-bottom: 1px solid var(--p-farbe-linie); font-weight: var(--p-gewicht-betont); }
+.ui-panel-kopf span { color: var(--p-farbe-text-2); font-weight: var(--p-gewicht-normal); }
+.ui-gruppe:not(#_) { color: var(--p-farbe-text-2); font-size: calc(var(--p-px) * 11); margin-top: calc(var(--p-px) * 4); }
+.ui-leise:not(#_) { color: var(--p-farbe-text-2); }
+
+/* Knopf: Zweitknopf weiß mit Kante, Hauptknopf Graphit */
+.ui-knopf { display: inline-flex; align-items: center; justify-content: center; gap: calc(var(--p-knopf-luecke) * var(--p-px)); min-height: calc(var(--p-knopf-hoehe) * var(--p-px)); padding: 0 calc(var(--p-knopf-polster) * var(--p-px)); border-radius: var(--p-knopf-radius); border: 1px solid var(--p-knopf-rand); background: var(--p-knopf-grund); color: var(--p-knopf-text); font: var(--p-gewicht-betont) calc(var(--p-knopf-schrift) * var(--p-px)) / 1 var(--p-familie-sans); white-space: nowrap; text-decoration: none; cursor: pointer;
+  transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+.ui-knopf:hover { background: var(--p-knopf-grund-hover); }
+}
+.ui-knopf:active { transform: scale(0.97); }
+.ui-knopf:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+.ui-knopf--haupt { border-color: transparent; background: var(--p-knopf-haupt-grund); color: var(--p-knopf-haupt-text); }
+@media (hover: hover) and (pointer: fine) {
+.ui-knopf--haupt:hover { background: var(--p-knopf-haupt-hover); }
+}
+.ui-knopf--klein { min-height: calc(var(--p-knopf-hoehe-klein) * var(--p-px)); padding: 0 calc(var(--p-px) * 12); }
+.ui-knopf--voll { display: flex; width: 100%; }
+
+/* Feld */
+.ui-feld { display: block; width: 100%; height: calc(var(--p-feld-hoehe) * var(--p-px)); padding: 0 calc(var(--p-feld-polster) * var(--p-px)); border: 1px solid var(--p-feld-rand); border-radius: var(--p-feld-radius); background: var(--p-feld-grund); font: var(--p-gewicht-normal) calc(var(--p-feld-schrift) * var(--p-px)) / 1 var(--p-familie-sans); transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+.ui-feld:hover { border-color: var(--p-feld-rand-hover); }
+}
+.ui-feld:focus { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; border-color: var(--p-feld-rand-fokus); }
+.ui-feld::placeholder { color: var(--p-farbe-text-3); }
+
+/* Segment: Optionen auf Spur, die gewählte petrol (leise: weiß mit Kante) */
+.ui-segment { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: calc(var(--p-segment-innen) * var(--p-px)); border-radius: var(--p-segment-radius); background: var(--p-segment-spur); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
+.ui-segment > span, .ui-segment > button { all: unset; box-sizing: border-box; padding: calc(var(--p-segment-polster-y) * var(--p-px)) calc(var(--p-segment-polster-x) * var(--p-px)); text-align: center; border-radius: var(--p-segment-radius); color: var(--p-segment-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ui-segment > .ist-an { background: var(--p-segment-an); color: var(--p-segment-auf-an); font-weight: var(--p-gewicht-betont); }
+/* Drücken: echte Knöpfe geben nach (Spans in Szenen nicht) */
+.ui-segment > button, .ui-wahl > button { transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); cursor: pointer; }
+.ui-segment > button:active, .ui-wahl > button:active { transform: scale(0.97); }
+.ui-segment > button:focus-visible, .ui-wahl > button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+.ui-segment--leise > .ist-an { background: var(--p-farbe-flaeche); color: var(--p-farbe-text); box-shadow: 0 0 0 1px var(--p-farbe-linie); }
+
+/* Kachelwahl: umrandete Kacheln, optional mit Zeichen; gewählt mit 2-px-Petrol-Kante, Zeichen und Text bleiben Graphit (voll: petrol gefüllt) */
+.ui-wahl { display: grid; grid-template-columns: repeat(var(--spalten, 3), minmax(0, 1fr)); gap: calc(var(--p-px) * 8); font-size: calc(var(--p-segment-schrift) * var(--p-px)); }
+.ui-wahl > span, .ui-wahl > button { all: unset; box-sizing: border-box; display: grid; justify-items: center; gap: calc(var(--p-px) * 4); padding: calc(var(--p-px) * 8) calc(var(--p-px) * 4); text-align: center; border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); color: var(--p-farbe-text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-wahl > .ist-an { box-shadow: inset 0 0 0 2px var(--p-farbe-zustand); color: var(--p-farbe-text); }
+.ui-wahl--voll > .ist-an { background: var(--p-segment-an); box-shadow: none; color: var(--p-segment-auf-an); }
+.ui-wahl svg { width: calc(var(--p-px) * 20); height: calc(var(--p-px) * 20); fill: none; stroke: currentColor; stroke-width: 1.4; }
+
+/* Schalter: Text links, Kippschalter rechts */
+.ui-schalter { display: flex; align-items: center; justify-content: space-between; gap: calc(var(--p-px) * 12); }
+.ui-schalter-text { flex: 1; min-width: 0; display: grid; }
+.ui-schalter-text b { font-weight: var(--p-gewicht-betont); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui-schalter-text em { font-style: normal; font-size: calc(var(--p-px) * 11); color: var(--p-farbe-text-2); }
+.ui-kipp { flex: none; position: relative; width: calc(var(--p-kipp-breite) * var(--p-px)); height: calc(var(--p-kipp-hoehe) * var(--p-px)); border-radius: var(--p-kipp-radius); background: var(--p-kipp-aus); transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ui-kipp::after { content: ""; position: absolute; top: calc(var(--p-kipp-innen) * var(--p-px)); left: calc(var(--p-kipp-innen) * var(--p-px)); width: calc(calc(var(--p-kipp-hoehe) * var(--p-px)) - 2 * calc(var(--p-kipp-innen) * var(--p-px))); aspect-ratio: 1; border-radius: var(--p-kipp-radius); background: var(--p-kipp-knopf); transition: transform var(--p-dauer-wechsel) var(--p-kurve-aus); }
+.ui-kipp.ist-an { background: var(--p-kipp-an); }
+.ui-kipp.ist-an::after { transform: translateX(calc(calc(var(--p-kipp-breite) * var(--p-px)) - calc(var(--p-kipp-hoehe) * var(--p-px)))); }
+
+/* Regler: Spur, Füllung, ein oder zwei Griffe */
+.ui-regler { position: relative; height: calc(var(--p-regler-spur-hoehe) * var(--p-px)); margin: calc(var(--p-px) * 8) 0; border-radius: var(--p-radius-bedien); background: var(--p-regler-spur); }
+.ui-regler > i { position: absolute; top: 0; bottom: 0; border-radius: var(--p-radius-bedien); background: var(--p-regler-fuellung); }
+.ui-regler > em { position: absolute; top: 50%; width: calc(var(--p-regler-griff) * var(--p-px)); height: calc(var(--p-regler-griff) * var(--p-px)); border-radius: var(--p-radius-kreis); background: var(--p-regler-griff-grund); box-shadow: 0 0 0 calc(var(--p-regler-griff-rand) * var(--p-px)) var(--p-regler-griff-kante) inset; transform: translate(-50%, -50%); }
+/* wandert (02.12.2026): einmal von 10 % auf 90 % in 4 s und stehen bleiben, nur transform (Füllung scaleX, Griff translateX in cqw der Spur) */
+.ui-regler--wandert { container-type: inline-size; }
+.ui-regler--wandert > i { left: 0; width: 100%; transform-origin: 0 50%; transform: scaleX(.1); animation: ui-regler 4s var(--p-kurve-bewegung) 1 forwards; }
+.ui-regler--wandert > em { left: 0; transform: translate(calc(10cqw - 50%), -50%); animation: ui-regler-griff 4s var(--p-kurve-bewegung) 1 forwards; }
+@keyframes ui-regler { from { transform: scaleX(.1); } to { transform: scaleX(.9); } }
+@keyframes ui-regler-griff { from { transform: translate(calc(10cqw - 50%), -50%); } to { transform: translate(calc(90cqw - 50%), -50%); } }
+
+/* Zeile und Liste: Name grau links, Wert rechts; Liste mit Trennlinien */
+.ui-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: calc(var(--p-px) * 12); }
+.ui-zeile > span { color: var(--p-farbe-text-2); }
+.ui-zeile > b { font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
+.ui-liste { display: grid; }
+.ui-liste > :not(#_) { display: flex; grid-template-columns: none; align-items: center; gap: calc(var(--p-px) * 8); margin: 0; padding: calc(var(--p-liste-zeile) * var(--p-px)) 0; border: 0; border-bottom: 1px solid var(--p-liste-trenner); background: none; }
+.ui-liste > :last-child:not(#_) { border-bottom: 0; }
+.ui-liste > .ui-gruppe:not(#_) { border-bottom: 0; padding-bottom: 0; margin-top: calc(var(--p-px) * 8); }
+.ui-liste dt, .ui-liste .ui-liste-name { flex: 1; min-width: 0; color: var(--p-farbe-text-2); }
+.ui-liste dd, .ui-liste b { margin: 0; font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
+.ui-liste em { font-style: normal; color: var(--p-farbe-text-2); min-width: 3.2em; text-align: right; }
+.ui-liste--dunkel .ui-liste-name { color: var(--p-farbe-text); }
+.ui-liste svg { flex: none; width: calc(var(--p-px) * 16); height: calc(var(--p-px) * 16); stroke: var(--p-farbe-zustand); }
+
+/* Zahlen: große Werte mit Einheit, in Spalten; kasten = je Wert ein Feld */
+.ui-zahlen { display: grid; grid-template-columns: repeat(var(--spalten, 2), minmax(0, 1fr)); gap: calc(var(--p-px) * 12) calc(var(--p-px) * 8); }
+.ui-zahlen > div { display: grid; align-content: start; }
+.ui-zahlen dd { margin: 0; font-size: calc(var(--p-px) * 24); font-weight: var(--p-gewicht-betont); line-height: var(--p-zeile-titel); letter-spacing: -.02em; font-variant-numeric: tabular-nums; }
+.ui-zahlen dt { margin-top: calc(var(--p-px) * 2); color: var(--p-farbe-text-2); }
+.ui-zahlen--kasten { gap: calc(var(--p-px) * 8); }
+.ui-zahlen--kasten > div { padding: calc(var(--p-px) * 8); border-radius: var(--p-radius-bedien); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); }
+.ui-zahlen--kasten dd { font-size: calc(var(--p-px) * 15); }
+
+/* Ziel: Kennzahl gegen Zielwert, Balken mit Zielmarken */
+.ui-ziel { display: grid; gap: calc(var(--p-px) * 8); }
+.ui-ziel-kopf { display: flex; align-items: baseline; gap: calc(var(--p-px) * 4); }
+.ui-ziel-kopf span { flex: 1; color: var(--p-farbe-text-2); }
+.ui-ziel-kopf b { font-weight: var(--p-gewicht-betont); font-variant-numeric: tabular-nums; }
+.ui-ziel-kopf em { font-style: normal; color: var(--p-farbe-text-2); }
+.ui-ziel-balken { position: relative; height: calc(var(--p-balken-hoehe) * var(--p-px)); background: var(--p-balken-spur); }
+/* Füllung per scaleX(--a, Anteil 0–1) statt width (02.12.2026); Einstieg 600 ms nach 150 ms */
+.ui-ziel-balken i { position: absolute; inset: 0 auto 0 0; width: 100%; background: var(--p-balken-fuellung); transform: scaleX(var(--a, 1)); transform-origin: 0 50%; transition: transform 600ms var(--p-kurve-aus) 150ms; }
+.ui-ziel-balken u { position: absolute; top: calc(var(--p-px) * -4); bottom: calc(var(--p-px) * -4); width: 1px; background: var(--p-balken-marke); }
+
+/* Reiter: unterstrichene Registerkarten */
+.ui-reiter { display: flex; gap: calc(var(--p-px) * 16); border-bottom: 1px solid var(--p-farbe-linie); color: var(--p-farbe-text-2); }
+.ui-reiter > * { padding-bottom: calc(var(--p-px) * 6); margin-bottom: -1px; border-bottom: var(--p-reiter-linie) solid transparent; }
+.ui-reiter > .ist-an { color: var(--p-farbe-text); border-bottom-color: var(--p-reiter-an); }
+
+/* Marke: kleines Etikett auf Bildern und Flächen */
+.ui-marke { display: inline-block; padding: calc(var(--p-marke-polster-y) * var(--p-px)) calc(var(--p-marke-polster-x) * var(--p-px)); border-radius: var(--p-marke-radius); background: var(--p-marke-grund); box-shadow: 0 0 0 1px var(--p-marke-rand); font-size: calc(var(--p-marke-schrift) * var(--p-px)); line-height: var(--p-zeile-ui); white-space: nowrap; }
+.ui-marken { display: flex; flex-wrap: wrap; gap: calc(var(--p-px) * 8); margin: 0; padding: 0; list-style: none; }
+.ui-marken > li:not(#_) { margin: 0; border: 0; }
+
+/* Mischbalken (Wohnungsmix) */
+.ui-mix { display: flex; gap: 1px; height: calc(var(--p-px) * 20); }
+.ui-mix span { flex-basis: 0; min-width: 0; display: grid; place-items: center; overflow: hidden; white-space: nowrap; border-radius: 1px; font-size: calc(var(--p-px) * 11); color: var(--ink-brand); } /* Datenfarben kippen nicht: feste Tinte */
+
+/* Einblenden nacheinander: Eltern bekommen .ist-an, Kinder --i */
+.ui-folge > * { opacity: 0; transform: translateY(4px); transition: opacity .4s var(--p-kurve-aus), transform .4s var(--p-kurve-aus); transition-delay: calc(var(--i, 0) * .15s); }
+.ist-an .ui-folge > *, .ui-folge.ist-an > * { opacity: 1; transform: none; }
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-regler--wandert > i, .ui-regler--wandert > em { animation: none; }
+  .ui-regler--wandert > i { transform: scaleX(.9); }
+  .ui-regler--wandert > em { transform: translate(calc(90cqw - 50%), -50%); }
+  .ui-ziel-balken i { transition: none; }
+  .ui-folge > * { opacity: 1; transform: none; transition: none; }
+  .ui-knopf, .ui-kipp, .ui-kipp::after, .ui-segment > * { transition: none; }
+}

@@ -2,6 +2,7 @@
   // Verwaltung · Credits: Verbrauch und Gutschriften (credit_ledger) für 7/30/90 Tage, Verbrauch je Tag und Zweck, Nutzer an der
   // Credit-Grenze (abgewiesene Buchungen, 461) und alle Buchungen mit Filter nach Nutzer und Zweck.
   import Button from '../../components/ui/Button.svelte';
+  import Select from '../../components/ui/Select.svelte';
   import { adminApi, type AdminCreditRow, type AdminCredits } from '../../lib/api/admin';
   import { PLAN_LABEL, fmtAgo, fmtDateTime, fmtNum, reasonLabel } from './adminTypes';
 
@@ -65,10 +66,12 @@
     {/each}
   </span>
   <input type="search" bind:value={q} placeholder="Nutzer (E-Mail)" aria-label="Nutzer suchen" />
-  <select bind:value={reason} aria-label="Zweck">
-    <option value="">Alle Zwecke</option>
-    {#each zwecke as z (z)}<option value={z}>{reasonLabel(z)}</option>{/each}
-  </select>
+  <Select
+    bind:value={reason}
+    size="small"
+    ariaLabel="Zweck"
+    options={[{ value: '', label: 'Alle Zwecke' }, ...zwecke.map((z) => ({ value: z, label: reasonLabel(z) }))]}
+  />
   {#if laedt}<span class="muted">Lädt …</span>{/if}
 </div>
 
@@ -155,39 +158,44 @@
     display: flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 16px;
   }
-  .leiste input,
-  .leiste select {
+  .leiste input {
     height: 32px;
     padding: 0 10px;
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     background: var(--white);
     color: var(--tinte);
     font: inherit;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .leiste input {
     min-width: 220px;
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     padding: 6px 10px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);
@@ -203,7 +211,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     min-width: 0;
   }
   .tile {
@@ -221,15 +229,15 @@
     margin-bottom: 12px;
   }
   .l {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .v {
-    font: 500 28px/1.1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-28)/var(--p-zeile-titel) var(--font-family-mono);
     color: var(--tinte);
   }
   .s {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .grid {
@@ -239,9 +247,9 @@
     margin-bottom: 12px;
   }
   h2 {
-    margin: 0 0 10px;
-    font-size: 14px;
-    font-weight: 600;
+    margin: 0 0 12px;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .bars {
@@ -258,7 +266,7 @@
   .axis {
     display: flex;
     justify-content: space-between;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     margin-top: 4px;
   }
@@ -268,14 +276,14 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .rows li {
     display: grid;
     grid-template-columns: minmax(80px, 160px) 1fr auto;
     align-items: center;
-    gap: 10px;
-    font-size: 13px;
+    gap: 12px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .rows li span:first-child {
@@ -286,7 +294,7 @@
   .track {
     height: 8px;
     background: var(--frost-50);
-    border-radius: 4px;
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .track i {
@@ -295,24 +303,24 @@
     background: var(--tinte);
   }
   b {
-    font: 500 12.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    font-size: 12px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    padding: 0 8px 6px 0;
+    padding: 0 8px 8px 0;
     border-bottom: 1px solid var(--linie);
   }
   td {
-    padding: 6px 8px 6px 0;
+    padding: 8px 8px 8px 0;
     border-bottom: 1px solid var(--frost-50);
   }
   td a {
@@ -323,7 +331,7 @@
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .plus {
     color: var(--ui-ok);
@@ -335,7 +343,7 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     margin: 0 0 8px;
   }
   .err {

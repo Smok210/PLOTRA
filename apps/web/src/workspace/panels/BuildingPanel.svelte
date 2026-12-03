@@ -28,13 +28,16 @@
   import { blockPolygon, polylineToPolygon } from '../../lib/util/geo';
   import { getWorkspace } from '../../lib/workspace/context';
   import { basicFloors } from '../../lib/workspace/factory';
+  import { DEFAULT_INPUTS, groundFloorHeightOnUseChange } from '@plotra/engine';
+  import { FIRST_FLOOR_HEIGHT } from '../../lib/scene/drawTool';
   import { buildingFloors, buildingTotals } from '../../lib/workspace/statistics';
   import { DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import { clampStep, deepClone, formatNumber } from '../../lib/util/math';
   import { tooltip } from '../../lib/actions/tooltip';
   import { notify } from '../../lib/stores/ui';
   import Toggle from '../../components/ui/Toggle.svelte';
-  import type { Alignment, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
+  import type { Alignment, BuildingDetail, BuildingObject, Roof, UnitDistributionEntry } from '../../lib/types';
+  import { buildingDetailOf } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof, roofFlippable } from '../../lib/scene/roofs';
   import { roofOptions } from '../../lib/scene/roofOptions';
   import { ATTIC_MIN_CLEAR, atticOn, atticWinOf, buildingAttic } from '../../lib/scene/attic';
@@ -45,6 +48,8 @@
   const ws = getWorkspace();
 
   const det = $derived(building.detailing.type === 'detailed' ? building.detailing : null);
+  /** Darstellung (Nutzer 01.12.2026); Gebäude ohne Angabe (generiert, ältere Projekte) folgen dem Fassadenschalter = „detailliert“ */
+  const detail = $derived<BuildingDetail>(buildingDetailOf(building) ?? 'detailliert');
   const blocks = $derived(det?.blocks ?? []);
   /** angewählter Hausabschnitt (null = alle Abschnitte); bei nur einem Abschnitt ist das Gebäude der Abschnitt */
   const section = $derived(sectionFocus.of(building.id, blocks.length));
@@ -460,6 +465,51 @@
       });
   }
 
+  /**
+   * Nutzung im Erdgeschoss (Nutzer 01.12.2026, „nicht alle Gebäude sollen Gewerbe im EG haben“): detaillierte Gebäude je Abschnitt
+   * (floorFunctionIds[0], ohne Angabe Gewerbe wie in der Engine) – gewählter Abschnitt oder alle –, einfache im ersten Geschoss
+   */
+  const groundUse = $derived.by((): 'commercial' | 'apartments' | 'mixed' => {
+    if (det) {
+      const own = (section !== null ? [blocks[section]] : blocks).filter(Boolean);
+      const uses = new Set(own.map((bl) => bl!.floorFunctionIds?.[0] ?? 'commercial'));
+      return uses.size > 1 ? 'mixed' : uses.has('apartments') ? 'apartments' : 'commercial';
+    }
+    const fl = building.detailing.type === 'basic' ? building.detailing.floors?.[0] : undefined;
+    return fl?.functionId === 'commercial' ? 'commercial' : 'apartments';
+  });
+  function setGroundUse(v: 'commercial' | 'apartments') {
+    if (locked || busy || v === groundUse) return;
+    if (det) {
+      void regenerate((b) => {
+        const d = b.detailing as { blocks: { numberOfFloors: number; floorFunctionIds?: string[]; firstFloorHeight: number; floorHeight: number }[] };
+        d.blocks.forEach((bl, i) => {
+          if (section !== null && section !== i) return;
+          const n = Math.max(1, bl.numberOfFloors);
+          const ids = Array.from({ length: n }, (_, k) => bl.floorFunctionIds?.[k] ?? (k === 0 ? 'commercial' : 'apartments'));
+          ids[0] = v;
+          bl.floorFunctionIds = ids;
+        });
+        // EG-Höhe geht mit (Nutzer 01.12.2026: Wohnen im EG so hoch wie die Obergeschosse) – nur wenn danach alle Abschnitte
+        // dieselbe EG-Nutzung haben (Geschosse aneinanderstoßender Abschnitte bleiben auf einer Höhe) und nur voreingestellte Höhen
+        if (d.blocks.every((bl) => (bl.floorFunctionIds?.[0] ?? 'commercial') === v))
+          d.blocks.forEach((bl) => {
+            bl.firstFloorHeight = groundFloorHeightOnUseChange({ current: bl.firstFloorHeight, floorHeight: bl.floorHeight, to: v, commercialHeight: DEFAULT_INPUTS.firstFloorHeight });
+          });
+      }, 'floors');
+      return;
+    }
+    ws.update(building.id, (o) => {
+      const d = (o as BuildingObject).detailing;
+      if (d.type === 'basic' && d.floors?.length) {
+        const fh = d.floors[1]?.height ?? 3;
+        const height = groundFloorHeightOnUseChange({ current: d.floors[0]!.height, floorHeight: fh, to: v, commercialHeight: FIRST_FLOOR_HEIGHT });
+        d.floors[0] = { ...d.floors[0]!, functionId: v, height };
+      }
+      return o;
+    });
+  }
+
   /** ganzer Verbund gewählt bzw. Umriss des Verbunds in Bearbeitung (Dok. 69) */
   const wholeComplex = $derived(ws.selectedComplex.some((p) => p.id === building.id));
   const outlineEditing = $derived(ws.outlineEdit?.id === building.id);
@@ -582,11 +632,32 @@
     </div>
   {/if}
 
+  <!-- Darstellung (Nutzer 01.12.2026): einfach = weißer Baukörper mit Wohnungsteilung, detailliert = Fassade und Material -->
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Display')}
+        <span use:tooltip={{ text: t('Display'), description: t('Simple: white massing with the apartment division as a fine line. Detailed: facade with windows and material; shown while the facade is switched on.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+      {#if detail === 'detailliert'}<button type="button" class="detail-link" onclick={() => { ws.viewMode = '3d'; ws.facadeEditorOpen = true; }}>{t('Design facade')} …</button>{/if}
+    </div>
+    <SegmentedControl
+      label={t('Display')}
+      stretch
+      value={detail}
+      onchange={(v) => ws.setBuildingDetail(building.id, v as BuildingDetail)}
+      options={[
+        { value: 'einfach', label: t('Simple') },
+        { value: 'detailliert', label: t('Detailed') }
+      ]}
+    />
+  </div>
+
   <div class="field">
     <div class="pick-head"><span class="lbl">{t('Roof')} <span use:tooltip={{ text: t('Roof'), description: t('The roof shapes the building in the scene and the sun simulation and counts for the setback areas (< 70°: one third of its height). It adds floor area only when the roof storey is used.') }} class="q"><Icon name="info" size={13} /></span></span><span class="pick-val">{roofName}</span></div>
     <PictoPicker
       label={t('Roof')}
-      columns={4}
+      columns={3}
       bind:shown={roofName}
       value={roofType as string}
       options={roofOptions()}
@@ -611,6 +682,26 @@
         { value: 'off', label: t('Off') },
         { value: 'light', label: t('Slight') },
         { value: 'strong', label: t('Strong') }
+      ]}
+    />
+  </div>
+
+  <div class="field">
+    <div class="pick-head">
+      <span class="lbl"
+        >{t('Ground floor')}
+        <span use:tooltip={{ text: t('Ground floor'), description: t('Use of the ground floor: commercial units or apartments. With a section selected only that section changes, otherwise all sections. The unit division is updated.') }} class="q"><Icon name="info" size={13} /></span></span
+      >
+      {#if groundUse === 'mixed'}<span class="pick-val">{t('mixed')}</span>{/if}
+    </div>
+    <SegmentedControl
+      label={t('Ground floor')}
+      stretch
+      value={groundUse === 'mixed' ? '' : groundUse}
+      onchange={(v) => setGroundUse(v as 'commercial' | 'apartments')}
+      options={[
+        { value: 'apartments', label: t('Residential') },
+        { value: 'commercial', label: t('Commercial') }
       ]}
     />
   </div>
@@ -764,10 +855,11 @@
     </Disclosure>
   </div>
 
+  <!-- Kennzahlen beschriftet (02.12.2026): BGF · NUF · WE statt nur Symbol; voller Name im Tooltip -->
   <div class="stats" title={totals.approximate ? t('(est.)') : undefined}>
-    <span use:tooltip={{ text: t('Gross floor area') }}><Icon name="layers" size={16} /><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
-    <span use:tooltip={{ text: t('Net internal area') }}><Icon name="area" size={16} /><b class="hk-num">{formatNumber(totals.nia, -1)}</b> <span class="hk-unit">m²</span></span>
-    <span use:tooltip={{ text: t('Units') }}><Icon name="units" size={16} /><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
+    <span use:tooltip={{ text: t('Gross floor area') }}><span class="stat-lbl">{t('GFA')}</span><b class="hk-num">{formatNumber(totals.gfa, -1)}</b> <span class="hk-unit">m²</span></span>
+    <span use:tooltip={{ text: t('Net internal area') }}><span class="stat-lbl">{t('NIA')}</span><b class="hk-num">{formatNumber(totals.nia, -1)}</b> <span class="hk-unit">m²</span></span>
+    <span use:tooltip={{ text: t('Units') }}><span class="stat-lbl">{t('Units (abbr.)')}</span><b class="hk-num">{totals.units}</b>{#if totals.approximate}<span class="hk-unit">≈</span>{/if}</span>
   </div>
 
   <div class="footer">
@@ -790,6 +882,17 @@
 </div>
 
 <style>
+  .detail-link {
+    font-size: var(--p-schrift-12);
+    color: var(--tinte-2);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+  .detail-link:hover {
+    color: var(--tinte);
+  }
+}
   /* Website-Sprache (18.11.2026): Feldnamen Geist gedämpft, Werte Geist Mono Variable, Varianten gewählt mit Fliederhauch und
      violettem Innenring, Abschnitte mit Haarlinie, Textlinks Violett. */
   /* je Seite zwei Zeilen: Beschriftung in voller Breite, darunter Tiefe und Erschließung */
@@ -815,7 +918,7 @@
   .side-note {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     margin-top: 4px;
   }
   .pick-head {
@@ -826,24 +929,26 @@
   }
   .pick-val {
     font-size: var(--fs-ui);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung, damit er als Link lesbar bleibt */
   .text-link {
     align-self: flex-start;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
     text-decoration: underline;
     text-decoration-color: var(--linie-knopf);
     text-underline-offset: 3px;
-    transition: color 160ms var(--kurve), text-decoration-color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), text-decoration-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-link:hover:not(:disabled) {
     color: var(--tinte);
     text-decoration-color: currentColor;
   }
+}
   .text-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -852,12 +957,12 @@
   .complex-box {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .complex-actions {
     display: flex;
     flex-wrap: wrap;
-    gap: 6px;
+    gap: 8px;
   }
   .roof-note {
     font-size: var(--ui-fs-1);
@@ -866,7 +971,7 @@
   .building-panel {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .row-field {
     display: flex;
@@ -876,7 +981,7 @@
   .field {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
   }
   .lbl {
     font-size: var(--fs-wert);
@@ -896,7 +1001,7 @@
   }
   .muted {
     color: var(--ui-text-3);
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     margin-left: 4px;
   }
   .variants {
@@ -921,14 +1026,17 @@
     background: transparent;
     text-align: left;
     cursor: pointer;
-    transition: box-shadow 160ms var(--kurve), background-color 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus), background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .variant-card:hover:not(:disabled):not(.checked) .thumb {
     box-shadow: inset 0 0 0 1px var(--linie-knopf);
   }
+}
+  /* gewählt wie jede Karte: weiß mit 2-px-Petrol-Kante */
   .variant-card.checked {
-    background: var(--v-50);
-    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--white);
+    box-shadow: var(--wahl-kante);
   }
   .variant-card:focus-visible {
     outline: 2px solid var(--fokus);
@@ -945,7 +1053,7 @@
     border-radius: var(--r-kasten);
     background: var(--frost-10);
     display: block;
-    transition: box-shadow 160ms var(--kurve);
+    transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
     overflow: hidden;
   }
   .variant-card img.thumb {
@@ -953,28 +1061,28 @@
   }
   .section-hint {
     display: flex;
-    gap: 6px;
+    gap: 8px;
     align-items: flex-start;
     margin: 0;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
   .variant-card .mix {
     padding: 0 2px;
     font-size: var(--ui-fs-1);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
     text-wrap: balance;
   }
   .variant-card .area {
     padding: 0 2px 2px;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
   }
   .variant-card .area .wert {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
   }
   /* Abschnitt ohne Fläche: nur die Haarlinie über dem Aufklapper trennt */
   .groups {
@@ -993,16 +1101,20 @@
   .stats > span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
   }
   .stats b {
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
+  }
+  .stat-lbl {
+    font-size: var(--p-schrift-11);
+    color: var(--tinte-2);
   }
   .footer {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     position: sticky;
     bottom: -16px;
     background: var(--white);

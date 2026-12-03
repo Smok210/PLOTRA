@@ -314,7 +314,7 @@ export class ContextBuildingsStore {
     const rev = this.editRevision;
     this.saveInFlight = true;
     try {
-      const buildings = this.entities.map((b) => ({ mapboxBuildingId: b.mapboxBuildingId, parts: b.parts, elevation: b.elevation, heightDelta: b.heightDelta ?? 0, hidden: b.hidden, ...(b.source ? { source: b.source, gmlId: b.gmlId } : {}), ...(b.storeysAboveGround !== undefined ? { storeysAboveGround: b.storeysAboveGround } : {}) }));
+      const buildings = this.entities.map((b) => ({ mapboxBuildingId: b.mapboxBuildingId, parts: b.parts, elevation: b.elevation, heightDelta: b.heightDelta ?? 0, hidden: b.hidden, ...(b.source ? { source: b.source, gmlId: b.gmlId } : {}), ...(b.storeysAboveGround !== undefined ? { storeysAboveGround: b.storeysAboveGround } : {}), ...((b as { partsRev?: number }).partsRev !== undefined ? { partsRev: (b as { partsRev?: number }).partsRev } : {}) }));
       await projectApi.updateContextBuildings(this.projectId, { buildings });
       this.persistedRevision = rev;
       this.saveFailing = false;

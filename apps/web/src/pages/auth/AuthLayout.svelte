@@ -1,17 +1,49 @@
+<script lang="ts" module>
+  /**
+   * Ziel und Sprache durch alle Anmelde- und Registrierungsschritte tragen (02.12.2026): `redirect` (z. B.
+   * /project/new?adresse=… von der Website) und `lang` der aktuellen Adresse an den nächsten Pfad hängen.
+   */
+  export function mitZiel(pfad: string, extra: Record<string, string> = {}): string {
+    const jetzt = new URLSearchParams(typeof location !== 'undefined' ? location.search : '');
+    const url = new URL(pfad, typeof location !== 'undefined' ? location.origin : 'http://x');
+    for (const [k, v] of Object.entries(extra)) url.searchParams.set(k, v);
+    for (const k of ['redirect', 'lang']) {
+      const v = jetzt.get(k);
+      if (v && !url.searchParams.has(k)) url.searchParams.set(k, v);
+    }
+    return url.pathname + url.search;
+  }
+  /** Ziel nach der Anmeldung über Google/Microsoft (der Umweg über den Anbieter verliert die Adresse) */
+  export const SSO_ZIEL = 'plotra.auth.ziel';
+</script>
+
 <script lang="ts">
   import { PAL } from '../../lib/palette.gen';
   import LanguageSelect from '../../lib/i18n/LanguageSelect.svelte';
   import type { Snippet } from 'svelte';
   import Wordmark from '../../components/ui/Wordmark.svelte';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { t, isLocale, locale, setLocale, hasStoredLocale } from '../../lib/i18n/index.svelte';
+  import { query } from '../../lib/router';
   interface Props {
     title: string;
     subtitle?: string;
     step?: { index: number; total: number };
+    /** ruhiger Hinweis auf schmalen Bildschirmen: PLOTRA ist für den Rechner gebaut */
+    handyHinweis?: boolean;
     children: Snippet;
     footer?: Snippet;
   }
-  let { title, subtitle, step, children, footer }: Props = $props();
+  let { title, subtitle, step, handyHinweis = false, children, footer }: Props = $props();
+
+  // ?lang=en (direkt oder im redirect-Ziel, z. B. von plotra.ai/en/) stellt die Sprache um; gemerkt nur, wenn noch nichts gewählt war
+  $effect(() => {
+    let l = $query.get('lang');
+    if (!l) {
+      const ziel = $query.get('redirect');
+      if (ziel) l = new URLSearchParams(ziel.split('?')[1] ?? '').get('lang');
+    }
+    if (isLocale(l) && l !== locale.current) void setLocale(l, !hasStoredLocale());
+  });
   // Bühne (Redesign 25.11.2026, überarbeitet 26.11.): das Zeichen hell auf seinem Konstruktionsraster, Maßstriche Sunrise
   // Konstruktion des Zeichens „Farbfeld“ (vier Baufeld-Ecken, Achskreuz): Außenkanten 0/40, Schlitz 18,4–21,6
   const TICKS = [0, 18.4, 21.6, 40];
@@ -22,16 +54,15 @@
   <main class="content">
     <div class="top"><Wordmark href="/login" /><LanguageSelect compact /></div>
     {#if step}
-      <!-- Fortschritt als Balken: erledigt/aktuell Graphit, offen Frost -->
-      <div class="steps" role="progressbar" aria-valuemin="1" aria-valuemax={step.total} aria-valuenow={step.index} aria-label={t('Sign-up progress')}>
-        {#each Array.from({ length: step.total }) as _, i (i)}
-          <span class="stufe" class:voll={i < step.index}></span>
-        {/each}
-      </div>
+      <!-- 02.12.2026: Schritt als Text statt Fortschrittsbalken (Vorgabe: keine Fortschrittsbalken) -->
+      <p class="steps">{t('Step {n} of {m}', { n: step.index, m: step.total })}</p>
     {/if}
     <div class="inner">
       <h2>{title}</h2>
       {#if subtitle}<p class="sub">{subtitle}</p>{/if}
+      {#if handyHinweis}
+        <p class="handy-hinweis">{t('PLOTRA is built for the computer. On your phone you can sign up and view projects; to plan, open PLOTRA on a computer.')}</p>
+      {/if}
       <div class="body">{@render children()}</div>
     </div>
     <div class="legal">
@@ -42,7 +73,7 @@
   </main>
   <!-- Redesign 25.11.2026, Marke „Farbfeld“ 01.12.2026: dunkles Farbfeld, darauf das Zeichen (vier Baufeld-Ecken) auf seinem
        Konstruktionsraster mit Achskreuz und der Leitsatz -->
-  <aside class="buehne" aria-hidden="true">
+  <aside class="buehne" aria-hidden="true" style:--buehne={PAL.ink} style:--buehne-zeichen={PAL.fog75} style:--buehne-schrift={PAL.frost10}>
     <svg class="konstruktion" viewBox="-14 -24 94 76">
       <!-- feines Raster im Maß des Zeichens (4 Einheiten, Kanten 0/20/40 liegen auf Linien), über die ganze Bühne gezogen (Nutzer 01.12.) -->
       <defs>
@@ -71,7 +102,8 @@
       </g>
       <text x="46" y="21" class="mass">90°</text>
     </svg>
-    <p class="leitsatz">{t('See what a plot can do.')}</p>
+    <!-- Leitsatz wie die Website (02.12.2026): „Vom Grundstück zum Grundriss.“ / „From plot to potential.“ -->
+    <p class="leitsatz">{t('From plot to potential.')}</p>
   </aside>
 </div>
 
@@ -93,26 +125,33 @@
     background: var(--paper);
     display: flex;
     flex-direction: column;
-    padding: 24px clamp(24px, 3vw, 40px);
+    padding: 24px clamp(24px, 3vw, 32px);
     min-width: 0;
   }
   .steps {
-    display: flex;
-    gap: 2px;
     width: 100%;
     max-width: 340px;
     margin: 0 auto;
     padding-top: 12vh;
+    font-size: var(--p-schrift-13);
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
   }
-  .stufe {
-    flex: 1;
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: var(--segment);
-    transition: background-color 240ms var(--kurve);
+  /* Handy-Hinweis (02.12.2026): nur unter 768 px, ruhig als Textzeile auf vertiefter Fläche */
+  .handy-hinweis {
+    display: none;
+    margin: 24px 0 0;
+    padding: 12px 12px;
+    border-radius: var(--p-radius-bedien);
+    background: var(--p-farbe-vertieft);
+    color: var(--tinte-2);
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
   }
-  .stufe.voll {
-    background: var(--zustand); /* Fortschritt: Petrol (Zustand) */
+  @media (max-width: 767px) {
+    .handy-hinweis {
+      display: block;
+    }
   }
   .inner {
     flex: 1;
@@ -126,22 +165,22 @@
   }
   .steps + .inner {
     justify-content: flex-start;
-    padding-top: 28px;
+    padding-top: 24px;
   }
   h2 {
-    font-size: 28px;
-    font-weight: 500;
-    line-height: 1.1;
+    font-size: var(--p-schrift-28);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-titel);
     letter-spacing: -0.035em;
     color: var(--tinte);
     text-wrap: balance;
   }
   .sub {
     color: var(--tinte-2);
-    margin-top: 10px;
-    font-size: 15px;
+    margin-top: 12px;
+    font-size: var(--p-schrift-15);
     white-space: pre-line;
-    line-height: 1.5;
+    line-height: var(--p-zeile-text);
   }
   .body {
     margin-top: 32px;
@@ -149,24 +188,26 @@
     flex-direction: column;
     gap: 12px;
   }
-  /* Anmeldeseiten: Knöpfe und Felder 44 px wie die Panelknöpfe der Website */
+  /* Anmeldeseiten: Knöpfe und Felder in der großen Bedienhöhe (02.12.2026: 40 statt 44 px, Bedienhöhen 24/32/40) */
   .body :global(.btn.medium),
   .body :global(.control),
   .body :global(.trigger.medium) {
-    min-height: 44px;
+    min-height: var(--h-gross);
   }
   /* Links: Graphit ohne Unterstreichung, Unterstreichung erst bei Hover */
   .body :global(a),
   .body :global(button.link) {
     color: var(--ink);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     text-decoration: none;
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .body :global(a:hover),
-  .body :global(button.link:hover) {
+.body :global(button.link:hover) {
     text-decoration: underline;
   }
+}
   /* Fußzeile an derselben linken Kante wie das Formular (eine Achse) */
   .legal {
     display: flex;
@@ -174,31 +215,30 @@
     max-width: 340px;
     width: 100%;
     margin: 0 auto;
-    gap: 4px 20px;
+    gap: 4px 16px;
     flex-wrap: wrap;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .legal a {
     color: var(--tinte-2);
     text-decoration: none;
     text-underline-offset: 3px;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .legal a:hover {
     color: var(--tinte);
     text-decoration: underline;
   }
+}
   /*
    * Bühne (Nutzer 26.11.2026, Referenz Morrow-Mappe; Marke „Farbfeld“ 01.12.2026): in beiden Farbmodi ein dunkles Farbfeld
    * mit Körnung – Salbei oben links, Blau unten rechts (`--glow`, ui.css) wie die Farbfelder der Website, kein Orange mehr;
-   * Zeichen hell, Maßstriche Salbei. Feste Werte, damit der dunkle Modus die Bühne nicht umkehrt.
+   * Zeichen hell, Maßstriche Salbei. Feste Werte, damit der dunkle Modus die Bühne nicht umkehrt: seit 02.12.2026 aus der
+   * Markenpalette (PAL.ink, PAL.fog75, PAL.frost10) am Element statt fester Hex-Werte hier.
    */
   .buehne {
-    --buehne: #16191a;
-    /* fest, nicht vom Farbmodus umgekehrt (Nutzer 26.11.): Zeichen Fog 75, Leitsatz Frost 10 */
-    --buehne-zeichen: #bfcdc9;
-    --buehne-schrift: #f9fbfb;
     background-color: var(--buehne);
     background-image: var(--glow);
     position: relative;
@@ -208,7 +248,7 @@
     flex-direction: column;
     justify-content: flex-end;
     gap: 24px;
-    padding: 56px;
+    padding: 48px;
     overflow: hidden;
   }
   /* Körnung wie Karton: feines Rauschen über Fläche und Glühen */
@@ -237,7 +277,7 @@
     left: calc(56px - var(--w) * 0.149);
     width: var(--w);
     height: auto;
-    animation: konstruktion-in 700ms var(--kurve) both;
+    animation: konstruktion-in 700ms var(--p-kurve-aus) both;
   }
   .konstruktion .zeichen {
     fill: var(--buehne-zeichen);
@@ -255,7 +295,7 @@
   .konstruktion .mass {
     fill: var(--buehne-zeichen);
     fill-opacity: 0.5;
-    font: 2.4px var(--font-family-mono);
+    font: 2.4px var(--font-family-sans);
   }
   @keyframes konstruktion-in {
     from {
@@ -269,14 +309,13 @@
     color: var(--buehne-schrift);
     position: relative;
     z-index: 2;
-    font-size: 44px;
-    line-height: 1.02;
-    font-weight: 500;
+    font-size: var(--p-schrift-40);
+    line-height: var(--p-zeile-titel);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.04em;
     text-wrap: balance;
   }
   @media (prefers-reduced-motion: reduce) {
-    .stufe,
     .legal a {
       transition: none;
     }
@@ -290,7 +329,7 @@
     }
     .content {
       min-height: 100vh;
-      padding: 20px 16px;
+      padding: 24px 16px;
     }
     .buehne {
       display: none;

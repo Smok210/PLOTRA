@@ -1,18 +1,10 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Modal: Esc + Backdrop-Klick schließen, role=dialog, Fokusfalle + Fokus-Rückgabe.
+  // Dialog auf Bits UI (02.12.2026): Portal an <body>, Fokusfalle, Fokus-Rückgabe, Escape, Klick auf den Hintergrund,
+  // Scroll-Sperre und ARIA übernimmt Bits UI. Schnittstelle unverändert. Öffnen 240 ms, Schließen 150 ms.
   import type { Snippet } from 'svelte';
-  import { onMount, tick } from 'svelte';
+  import { Dialog } from 'bits-ui';
   import IconButton from './IconButton.svelte';
-  /**
-   * Dialog an <body> hängen: steht der Auslöser in einem Element mit Transform oder Filter (z. B. das Seitenpanel mit seiner
-   * Einblend-Animation), wäre `position: fixed` sonst auf dieses Element begrenzt – das gerenderte Bild erschien nur in der
-   * Leiste am Rand statt im Vollbild (Nutzer 29.11.2026).
-   */
-  function portal(node: HTMLElement) {
-    document.body.appendChild(node);
-    return { destroy: () => node.remove() };
-  }
 
   interface Props {
     open: boolean;
@@ -27,6 +19,8 @@
     children?: Snippet;
     footer?: Snippet;
     header?: Snippet;
+    /** per Taste geöffnet/geschlossen: ohne Ein- und Ausblendung (02.12.2026) */
+    instant?: boolean;
   }
   let {
     open = $bindable(),
@@ -37,174 +31,136 @@
     closable = true,
     padded = true,
     variant = 'default',
+    labelledBy,
     children,
     footer,
-    header
+    header,
+    instant = false
   }: Props = $props();
-
-  let dialog: HTMLDivElement | undefined = $state();
-  let previouslyFocused: Element | null = null;
-  const titleId = `modal-title-${Math.random().toString(36).slice(2, 8)}`;
 
   function close() {
     if (!closable) return;
     open = false;
     onclose?.();
   }
-
-  function onKeydown(e: KeyboardEvent) {
-    if (!open) return;
-    if (e.key === 'Escape') {
-      e.stopPropagation();
-      close();
-    } else if (e.key === 'Tab' && dialog) {
-      const f = Array.from(
-        dialog.querySelectorAll<HTMLElement>('button:not([disabled]), [href], input:not([disabled]), select, textarea, [tabindex]:not([tabindex="-1"])')
-      ).filter((el) => el.offsetParent !== null);
-      if (!f.length) return;
-      const first = f[0];
-      const last = f[f.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    }
-  }
-
-  $effect(() => {
-    if (open) {
-      previouslyFocused = document.activeElement;
-      tick().then(() => {
-        const target = dialog?.querySelector<HTMLElement>('[autofocus], input:not([type=checkbox]):not([type=radio]), select, textarea') ?? dialog;
-        target?.focus();
-      });
-    } else if (previouslyFocused instanceof HTMLElement) {
-      previouslyFocused.focus();
-      previouslyFocused = null;
-    }
-  });
-
-  onMount(() => () => {
-    if (previouslyFocused instanceof HTMLElement) previouslyFocused.focus();
-  });
+  const verhalten = $derived(closable ? 'close' : 'ignore');
 </script>
 
-<svelte:window onkeydown={onKeydown} />
-
-{#if open}
-  <div class="modal {variant}" use:portal>
-    <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_static_element_interactions -->
-    <div class="backdrop" onclick={close}></div>
-    <div
-      class="content"
-      class:padded
-      style:--w={width}
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby={title ? titleId : undefined}
-      tabindex="-1"
-      bind:this={dialog}
+<Dialog.Root
+  {open}
+  onOpenChange={(o) => {
+    if (!o) close();
+  }}
+>
+  <Dialog.Portal>
+    <Dialog.Overlay class="modal-hintergrund {variant} {instant ? 'instant' : ''}" />
+    <Dialog.Content
+      class="modal-flaeche {variant} {padded ? 'padded' : ''} {instant ? 'instant' : ''}"
+      style="--w: {width}"
+      aria-labelledby={labelledBy}
+      escapeKeydownBehavior={verhalten}
+      interactOutsideBehavior={verhalten}
+      onOpenAutoFocus={(e) => {
+        // wie vorher: erstes Eingabefeld, sonst die Fläche selbst – nicht der Schließen-Knopf (sein Tooltip spränge auf)
+        e.preventDefault();
+        const flaeche = e.currentTarget as HTMLElement | null;
+        const ziel = flaeche?.querySelector<HTMLElement>('[autofocus], input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea') ?? flaeche;
+        ziel?.focus();
+      }}
+      tabindex={-1}
     >
       {#if header}
         {@render header()}
       {:else if title}
-        <div class="head">
+        <div class="modal-kopf">
           <div>
-            <h5 id={titleId}>{title}</h5>
-            {#if description}<p class="desc">{description}</p>{/if}
+            <Dialog.Title level={5} class="modal-titel">{title}</Dialog.Title>
+            {#if description}<Dialog.Description class="modal-text">{description}</Dialog.Description>{/if}
           </div>
           {#if closable}<IconButton icon="x" size="small" label={t('Close')} onclick={close} />{/if}
         </div>
       {:else if closable}
-        <div class="close-abs"><IconButton icon="x" size="small" label={t('Close')} onclick={close} /></div>
+        <div class="modal-schliessen"><IconButton icon="x" size="small" label={t('Close')} onclick={close} /></div>
       {/if}
       {@render children?.()}
-      {#if footer}<div class="footer">{@render footer()}</div>{/if}
-    </div>
-  </div>
-{/if}
+      {#if footer}<div class="modal-fuss">{@render footer()}</div>{/if}
+    </Dialog.Content>
+  </Dialog.Portal>
+</Dialog.Root>
 
 <style>
-  .modal {
+  :global(.modal-hintergrund) {
     position: fixed;
     inset: 0;
     z-index: var(--z-modal);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    padding: 4vh 16px;
-    overscroll-behavior: contain;
-  }
-  .backdrop {
-    position: absolute;
-    inset: 0;
     background: color-mix(in srgb, var(--shadow-ink) 65%, transparent);
-    cursor: pointer;
   }
-  .lightbox .backdrop {
+  :global(.modal-hintergrund.lightbox) {
     background: color-mix(in srgb, var(--shadow-ink) 90%, transparent);
   }
-  /* Dialog: Haarlinie, Radius 0, ruhiger Feldschatten (Marke „Farbfeld“ 01.12.: leichter, nicht schwer) */
-  .content {
-    position: relative;
+  /* mittig ohne Transform (inset 0 + margin auto), damit die Öffnen-Animation transform frei hat */
+  :global(.modal-flaeche) {
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-modal);
+    margin: auto;
+    height: fit-content;
+    width: min(var(--w), calc(100% - 32px));
+    max-height: 92vh;
+    overflow: auto;
     background: var(--white);
     border: 1px solid var(--linie);
     border-radius: var(--r-fenster);
-    width: min(var(--w), 100%);
-    max-height: 92vh;
-    overflow: auto;
     box-shadow: 0 32px 72px -48px color-mix(in srgb, var(--shadow-ink) 34%, transparent);
     outline: none;
+    overscroll-behavior: contain;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;
   }
-  .content.padded {
+  :global(.modal-flaeche.padded) {
     padding: 24px;
   }
-  .fullscreen .content {
+  :global(.modal-flaeche.fullscreen) {
     width: min(var(--w), 96vw);
   }
-  .lightbox .content {
+  :global(.modal-flaeche.lightbox) {
     background: transparent;
     border: 0;
     box-shadow: none;
   }
-  .head {
+  .modal-kopf {
     display: flex;
     align-items: flex-start;
     justify-content: space-between;
     gap: 16px;
-    margin-bottom: 18px;
+    margin-bottom: 16px;
   }
-  .head h5 {
-    font-size: 22px;
-    font-weight: 600;
-    line-height: 1.2;
+  :global(.modal-titel) {
+    font-size: var(--p-schrift-20);
+    font-weight: var(--p-gewicht-betont);
+    line-height: var(--p-zeile-eng);
     letter-spacing: -0.02em;
     color: var(--tinte);
     text-wrap: balance;
   }
-  .head > :global(button) {
-    margin: -6px -10px 0 0;
+  .modal-kopf > :global(button) {
+    margin: -4px -4px 0 0;
   }
-  .desc {
-    font-size: 14px;
-    line-height: 1.5;
+  :global(.modal-text) {
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
     max-width: 34em;
     color: var(--tinte-2);
-    margin-top: 6px;
+    margin-top: 8px;
     text-wrap: pretty;
   }
-  .close-abs {
+  .modal-schliessen {
     position: absolute;
     right: 12px;
     top: 12px;
     z-index: 2;
   }
-  .footer {
+  .modal-fuss {
     display: flex;
     justify-content: flex-end;
     gap: 8px;
@@ -214,22 +170,43 @@
     flex-wrap: wrap;
   }
   @media (prefers-reduced-motion: no-preference) {
-    .backdrop {
-      animation: fade 200ms var(--kurve);
+    :global(.modal-hintergrund[data-state='open']) {
+      animation: modal-ein var(--p-dauer-bedien) var(--p-kurve-aus);
     }
-    .content {
-      animation: pop 240ms var(--kurve);
+    :global(.modal-hintergrund[data-state='closed']) {
+      animation: modal-aus 150ms var(--p-kurve-aus) forwards;
+    }
+    :global(.modal-flaeche[data-state='open']) {
+      animation: modal-auf var(--p-dauer-wechsel) var(--p-kurve-aus);
+    }
+    :global(.modal-flaeche[data-state='closed']) {
+      animation: modal-zu 150ms var(--p-kurve-aus) forwards;
     }
   }
-  @keyframes fade {
+  :global(.modal-hintergrund.instant),
+  :global(.modal-flaeche.instant) {
+    animation: none !important;
+  }
+  @keyframes -global-modal-ein {
     from {
       opacity: 0;
     }
   }
-  @keyframes pop {
+  @keyframes -global-modal-aus {
+    to {
+      opacity: 0;
+    }
+  }
+  @keyframes -global-modal-auf {
     from {
       opacity: 0;
       transform: translateY(6px) scale(0.985);
+    }
+  }
+  @keyframes -global-modal-zu {
+    to {
+      opacity: 0;
+      transform: scale(0.985);
     }
   }
 </style>

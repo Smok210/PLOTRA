@@ -103,7 +103,7 @@
             {/if}
           </div>
           {#if e.pending}
-            <div class="state"><span class="spin" aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
+            <div class="state"><span class="spin" data-ladekreis aria-hidden="true"></span>{t('Calculating with floor plans…')}</div>
           {:else if e.unavailable}
             <div class="state">{t('Cannot be generated with the current surroundings')}</div>
           {/if}
@@ -126,19 +126,19 @@
 <style>
   .search-bar {
     position: absolute;
-    left: calc(50% + var(--ws-left, 0px) / 2);
-    bottom: 88px;
+    left: var(--ws-mitte, 50%);
+    bottom: calc(var(--ws-unten, 64px) + 24px + var(--ws-nav-h, 0px));
     transform: translateX(-50%);
     z-index: 19;
-    max-width: calc(100% - var(--ws-left, 0px) - 32px);
+    max-width: calc(var(--ws-frei, 100%) - 32px);
     display: flex;
     flex-wrap: wrap;
     justify-content: center;
     align-items: center;
-    gap: 6px 12px;
-    padding: 8px 10px 8px 14px;
+    gap: 8px 12px;
+    padding: 8px 12px 8px 12px;
     background: var(--white);
-    border-radius: 999px;
+    border-radius: var(--r-kasten); /* schwebende Fläche, keine Pille (02.12.2026) */
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
     font-size: var(--ui-fs-1, 12px);
     color: var(--tinte);
@@ -165,20 +165,20 @@
     }
   }
   .count {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     font-variant-numeric: tabular-nums;
   }
   .legend {
     display: inline-flex;
     flex-wrap: wrap;
     align-items: center;
-    gap: 2px 10px;
+    gap: 2px 12px;
     color: var(--grey-600);
   }
   .legend > span {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     white-space: nowrap;
   }
   .legend i {
@@ -198,15 +198,17 @@
   }
   .skip-btn {
     font-size: var(--ui-fs-1, 12px);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     padding: 4px 10px;
-    border-radius: 999px;
+    border-radius: var(--p-radius-bedien);
     background: var(--grey-100);
     color: var(--tinte);
   }
+  @media (hover: hover) and (pointer: fine) {
   .skip-btn:hover {
     background: var(--grey-150, var(--grey-100));
   }
+}
   .ranking {
     position: absolute;
     top: 122px;
@@ -217,9 +219,9 @@
     max-height: calc(100% - 230px);
     overflow: auto;
     background: var(--white);
-    border-radius: var(--r-panel, 10px);
+    border-radius: var(--r-panel, var(--p-radius-flaeche));
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
-    padding: 10px 10px 8px;
+    padding: 12px 12px 8px;
     font-size: var(--ui-fs-1, 12px);
     color: var(--tinte);
   }
@@ -227,7 +229,7 @@
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 0 2px 6px;
+    padding: 0 2px 8px;
   }
   .ranking header .muted {
     color: var(--grey-500);
@@ -235,14 +237,16 @@
   }
   .x {
     display: inline-flex;
-    padding: 3px;
-    border-radius: 6px;
+    padding: 2px;
+    border-radius: var(--p-radius-flaeche);
     color: var(--grey-500);
     align-self: center;
   }
+  @media (hover: hover) and (pointer: fine) {
   .x:hover {
     background: var(--grey-100);
   }
+}
   ol {
     list-style: none;
     margin: 0;
@@ -253,8 +257,8 @@
   }
   li {
     border: 1px solid var(--linie, var(--grey-200));
-    border-radius: 8px;
-    padding: 6px 8px;
+    border-radius: var(--p-radius-flaeche);
+    padding: 8px 8px;
   }
   li.chosen {
     border-color: var(--zustand);
@@ -266,60 +270,62 @@
   .row-main {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .name {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .tag {
     font-size: 10px;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--zustand);
     background: var(--zustand-flaeche);
-    border-radius: 999px;
-    padding: 1px 7px;
+    border-radius: var(--r-marke);
+    padding: 1px 6px;
   }
   .figs {
     display: flex;
     flex-wrap: wrap;
-    gap: 2px 10px;
-    margin-top: 3px;
+    gap: 2px 12px;
+    margin-top: 2px;
     color: var(--grey-600);
     font-variant-numeric: tabular-nums;
   }
   .figs .bad {
     /* Verstoß: Text bleibt Graphit (DESIGN.md), hervorgehoben durch Gewicht */
     color: var(--graphite-100);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .acts {
     display: flex;
     flex-wrap: wrap;
     gap: 4px;
-    margin-top: 5px;
+    margin-top: 4px;
   }
   .acts button {
     display: inline-flex;
     align-items: center;
     gap: 4px;
-    font-size: 11px;
-    padding: 3px 8px;
-    border-radius: 999px;
+    font-size: var(--p-schrift-11);
+    padding: 2px 8px;
+    border-radius: var(--p-radius-bedien);
     background: var(--grey-100);
     color: var(--tinte);
   }
+  @media (hover: hover) and (pointer: fine) {
   .acts button:hover:not(:disabled) {
     background: var(--grey-150, var(--grey-100));
   }
+}
   .acts button:disabled {
     opacity: 0.5;
   }
   .state {
     display: flex;
     align-items: center;
-    gap: 6px;
-    margin-top: 3px;
-    font-size: 11px;
+    gap: 8px;
+    margin-top: 2px;
+    font-size: var(--p-schrift-11);
     color: var(--grey-500);
   }
   .spin {
@@ -335,15 +341,10 @@
       transform: rotate(360deg);
     }
   }
-  @media (prefers-reduced-motion: reduce) {
-    .spin {
-      animation: none;
-    }
-  }
   .note {
-    margin: 6px 2px 0;
+    margin: 8px 2px 0;
     font-size: 10.5px;
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--grey-500);
   }
 </style>

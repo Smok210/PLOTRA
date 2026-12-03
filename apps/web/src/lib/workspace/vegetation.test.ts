@@ -103,4 +103,11 @@ describe('Einzelbaum', () => {
     const next = replaceZoneObjects([planted, generated], [], zone);
     expect(next.map((o) => o.id)).toEqual([planted.id]);
   });
+  it('gezeichneter Parkplatz bleibt beim Generieren stehen, generierter wird ersetzt', () => {
+    const zone = [{ x: -50, y: -50 }, { x: 50, y: -50 }, { x: 50, y: 50 }, { x: -50, y: 50 }];
+    const drawn = createFromDraw({ kind: 'zone', polygon: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 15 }, { x: 0, y: 15 }] }, 'parking', []);
+    expect(drawn.properties).toMatchObject({ type: 'ground-parking', drawn: true });
+    const generated = { ...drawn, id: 'g', properties: { ...drawn.properties, drawn: undefined, name: 'Surface parking' } } as PlotraObject;
+    expect(replaceZoneObjects([drawn, generated], [], zone).map((o) => o.id)).toEqual([drawn.id]);
+  });
 });

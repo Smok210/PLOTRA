@@ -107,7 +107,7 @@
   "Parking balance": "Stellplätze Ist − Soll",
   "Provided minus required parking spots; negative = shortfall.": "Vorhandene minus benötigte Stellplätze; negativ = Fehlbedarf.",
   "Parking: {got} of {need} required spots provided.": "Stellplätze: {got} von {need} benötigten nachgewiesen.",
-  "Parking: the underground garage is limited to {n} level(s).": "Stellplätze: Die Tiefgarage ist auf {n} Untergeschoss(e) begrenzt.",
+  "Parking: the underground garage is limited to {n} level(s).": "Stellplätze: Die Tiefgarage ist auf {n} {n:Untergeschoss|Untergeschosse} begrenzt.",
   "Parking: no place for the garage ramp was found; please add it manually.": "Stellplätze: Für die Tiefgaragenrampe wurde kein Platz gefunden; bitte von Hand ergänzen.",
   "Surface parking": "Oberirdisches Parken",
   "Underground (garages)": "Unterirdisch (Tiefgaragen)",

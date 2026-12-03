@@ -105,7 +105,7 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    padding: 6px 8px;
+    padding: 8px 8px;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -120,7 +120,7 @@
     display: grid;
     grid-template-columns: 1fr 76px 14px;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     min-height: 24px;
   }
   .name {
@@ -134,13 +134,13 @@
   }
   .val,
   input {
-    font: 500 12px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     text-align: right;
   }
   input {
     width: 100%;
-    height: 24px;
+    height: var(--h-bedien);
     padding: 0 6px;
     border: 1px solid var(--linie-knopf);
     border-radius: var(--r-knopf-s);
@@ -159,6 +159,6 @@
   .foot {
     margin-top: 2px;
     color: var(--tinte-2);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
   }
 </style>

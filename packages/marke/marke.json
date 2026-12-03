@@ -57,6 +57,16 @@
           }
         }
       },
+      "fog150": {
+        "$value": "#7C8F8A",
+        "$type": "color",
+        "$description": "Kante von Feldern und Zweitknöpfen: ≥ 3:1 auf Weiß und Frost (WCAG 1.4.11), 02.12.2026",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--fog-150"
+          }
+        }
+      },
       "fog100": {
         "$value": "#AABCB7",
         "$type": "color",
@@ -323,7 +333,7 @@
         }
       },
       "themeEdu": {
-        "$value": "#3E6FB0",
+        "$value": "#5B4BA3",
         "$type": "color",
         "$description": "Standort: Bildung (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
         "$extensions": {
@@ -333,7 +343,7 @@
         }
       },
       "themeSup": {
-        "$value": "#C8641E",
+        "$value": "#F75320",
         "$type": "color",
         "$description": "Standort: Versorgung (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
         "$extensions": {
@@ -353,7 +363,7 @@
         }
       },
       "themeLei": {
-        "$value": "#7A5BB0",
+        "$value": "#FDB022",
         "$type": "color",
         "$description": "Standort: Freizeit (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
         "$extensions": {
@@ -363,7 +373,7 @@
         }
       },
       "themeGrn": {
-        "$value": "#2F7D4F",
+        "$value": "#5E8A6E",
         "$type": "color",
         "$description": "Standort: Grün (Variante C, 26.11.2026: kräftige Themenfarben gegen die blasse Karte)",
         "$extensions": {
@@ -459,7 +469,7 @@
         }
       },
       "useResidential": {
-        "$value": "#FFBDA2",
+        "$value": "#F2DFAE",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -468,7 +478,7 @@
         }
       },
       "useOffice": {
-        "$value": "#99A3D0",
+        "$value": "#C4B2E8",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -477,7 +487,7 @@
         }
       },
       "useRetail": {
-        "$value": "#3E7C80",
+        "$value": "#F5BE5A",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -486,7 +496,7 @@
         }
       },
       "useCivic": {
-        "$value": "#C8D7CC",
+        "$value": "#E9B4A6",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -495,7 +505,7 @@
         }
       },
       "useSpecial": {
-        "$value": "#CCD1E7",
+        "$value": "#C9D8E2",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -504,7 +514,7 @@
         }
       },
       "useTechnical": {
-        "$value": "#93989A",
+        "$value": "#8F9496",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -513,7 +523,7 @@
         }
       },
       "apt1": {
-        "$value": "#D3E1F4",
+        "$value": "#DDEAF3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -522,7 +532,7 @@
         }
       },
       "apt2": {
-        "$value": "#B0C9EB",
+        "$value": "#BFD5E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -531,7 +541,7 @@
         }
       },
       "apt3": {
-        "$value": "#8AADDD",
+        "$value": "#9DBCD1",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -540,7 +550,7 @@
         }
       },
       "apt4": {
-        "$value": "#6590CC",
+        "$value": "#7CA4BE",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -549,7 +559,7 @@
         }
       },
       "apt5": {
-        "$value": "#4372B8",
+        "$value": "#5C8DAB",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -558,7 +568,7 @@
         }
       },
       "roomLiving": {
-        "$value": "#F6E4CE",
+        "$value": "#FDE7A6",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -567,7 +577,7 @@
         }
       },
       "roomKitchen": {
-        "$value": "#EEC8A6",
+        "$value": "#FCCFBF",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -576,7 +586,7 @@
         }
       },
       "roomSleeping": {
-        "$value": "#E6DEF1",
+        "$value": "#DCD3F1",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -585,7 +595,7 @@
         }
       },
       "roomBath": {
-        "$value": "#B4D9E3",
+        "$value": "#BFD3E1",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -594,7 +604,7 @@
         }
       },
       "roomHall": {
-        "$value": "#F3F3EF",
+        "$value": "#F1F1EC",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -603,7 +613,7 @@
         }
       },
       "roomStorage": {
-        "$value": "#DCD9CB",
+        "$value": "#D5DEDB",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -612,7 +622,7 @@
         }
       },
       "roomOutdoor": {
-        "$value": "#C6DCB0",
+        "$value": "#C9DDB8",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -621,7 +631,7 @@
         }
       },
       "sun1": {
-        "$value": "#8F8678",
+        "$value": "#5B4BA3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -630,7 +640,7 @@
         }
       },
       "sun2": {
-        "$value": "#A89E8E",
+        "$value": "#7A69C4",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -639,7 +649,7 @@
         }
       },
       "sun3": {
-        "$value": "#C7B98F",
+        "$value": "#FB7756",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -648,7 +658,7 @@
         }
       },
       "sun4": {
-        "$value": "#E3D58C",
+        "$value": "#FDB022",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -657,7 +667,7 @@
         }
       },
       "sun5": {
-        "$value": "#F1E9B8",
+        "$value": "#FED167",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -666,7 +676,7 @@
         }
       },
       "noise1": {
-        "$value": "#C9D6CF",
+        "$value": "#DDE6E3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -675,7 +685,7 @@
         }
       },
       "noise2": {
-        "$value": "#A9C2BC",
+        "$value": "#C9BEE6",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -684,7 +694,7 @@
         }
       },
       "noise3": {
-        "$value": "#8E9DB8",
+        "$value": "#9C8AD0",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -693,7 +703,7 @@
         }
       },
       "noise4": {
-        "$value": "#6E5E9A",
+        "$value": "#5B4BA3",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -702,7 +712,7 @@
         }
       },
       "noise5": {
-        "$value": "#4E6FA8",
+        "$value": "#3D3072",
         "$type": "color",
         "$extensions": {
           "plotra": {
@@ -940,6 +950,285 @@
             "cssVar": "--fehler"
           }
         }
+      },
+      "gelb50": {
+        "$value": "#FEF1CD",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--gelb-50"
+          }
+        }
+      },
+      "gelb200": {
+        "$value": "#FED167",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--gelb-200"
+          }
+        }
+      },
+      "gelb300": {
+        "$value": "#FDB022",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--gelb-300"
+          }
+        }
+      },
+      "orange50": {
+        "$value": "#FDE1D8",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--orange-50"
+          }
+        }
+      },
+      "orange200": {
+        "$value": "#FCC2B0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--orange-200"
+          }
+        }
+      },
+      "orange400": {
+        "$value": "#FB7756",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--orange-400"
+          }
+        }
+      },
+      "orange500": {
+        "$value": "#F75320",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--orange-500"
+          }
+        }
+      },
+      "lila100": {
+        "$value": "#E6E0F4",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--lila-100"
+          }
+        }
+      },
+      "lila200": {
+        "$value": "#C9BEE6",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--lila-200"
+          }
+        }
+      },
+      "lila300": {
+        "$value": "#9C8AD0",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--lila-300"
+          }
+        }
+      },
+      "lila400": {
+        "$value": "#7A69C4",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--lila-400"
+          }
+        }
+      },
+      "lila500": {
+        "$value": "#5B4BA3",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--lila-500"
+          }
+        }
+      },
+      "lila700": {
+        "$value": "#3D3072",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--lila-700"
+          }
+        }
+      },
+      "wasser25": {
+        "$value": "#BFD5E3",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--wasser-25"
+          }
+        }
+      },
+      "wasser50": {
+        "$value": "#8DB0C7",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--wasser-50"
+          }
+        }
+      },
+      "wasser75": {
+        "$value": "#5A86A2",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--wasser-75"
+          }
+        }
+      },
+      "wasser100": {
+        "$value": "#30617D",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--wasser-100"
+          }
+        }
+      },
+      "salbeiGruen": {
+        "$value": "#5E8A6E",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--salbei-gruen"
+          }
+        }
+      },
+      "salbeiGruen50": {
+        "$value": "#ABCEB7",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--salbei-gruen-50"
+          }
+        }
+      },
+      "reach10": {
+        "$value": "#9FC4C6",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--reach-10"
+          }
+        }
+      },
+      "reach15": {
+        "$value": "#E3EFEF",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--reach-15"
+          }
+        }
+      },
+      "terrain1": {
+        "$value": "#E6EDEB",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--terrain-1"
+          }
+        }
+      },
+      "terrain2": {
+        "$value": "#C0CECA",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--terrain-2"
+          }
+        }
+      },
+      "terrain3": {
+        "$value": "#96AAA4",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--terrain-3"
+          }
+        }
+      },
+      "terrain4": {
+        "$value": "#6B807A",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--terrain-4"
+          }
+        }
+      },
+      "terrain5": {
+        "$value": "#3F524D",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--terrain-5"
+          }
+        }
+      },
+      "height1": {
+        "$value": "#D9ECED",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--height-1"
+          }
+        }
+      },
+      "height2": {
+        "$value": "#A6D1D3",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--height-2"
+          }
+        }
+      },
+      "height3": {
+        "$value": "#6AAFB3",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--height-3"
+          }
+        }
+      },
+      "height4": {
+        "$value": "#3F8B90",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--height-4"
+          }
+        }
+      },
+      "height5": {
+        "$value": "#1D666B",
+        "$type": "color",
+        "$extensions": {
+          "plotra": {
+            "cssVar": "--height-5"
+          }
+        }
       }
     }
   },
@@ -959,6 +1248,7 @@
     "color.brand.fog25": "#22272A",
     "color.brand.fog50": "#2C3133",
     "color.brand.fog75": "#3A4043",
+    "color.brand.fog150": "#6E7B78",
     "color.brand.fog100": "#4A5154",
     "color.brand.graphite100": "#E6E8E8",
     "color.brand.graphite75": "#9A9FA1",
@@ -968,11 +1258,11 @@
     "color.brand.petrol100": "#6FA3A5",
     "color.brand.petrol50": "#3E6D70",
     "color.brand.petrol10": "#1C2D2F",
-    "color.brand.themeEdu": "#7FA6DB",
-    "color.brand.themeSup": "#E08A4C",
+    "color.brand.themeEdu": "#A99BE0",
+    "color.brand.themeSup": "#FF8A5C",
     "color.brand.themeMob": "#E6E8E8",
-    "color.brand.themeLei": "#A88BD8",
-    "color.brand.themeGrn": "#5FB07F",
+    "color.brand.themeLei": "#FDC04F",
+    "color.brand.themeGrn": "#8DBB9C",
     "color.brand.reachLine": "#7FB8BA",
     "color.brand.reachFill": "#5FA3A6",
     "color.brand.network": "#8F9EE0",

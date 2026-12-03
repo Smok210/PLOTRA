@@ -19,7 +19,7 @@
  "This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.": "Deze omtrek is geen lijngebouw (bijv. punthuis, veelhoek of zeer diep) en kan nog niet worden verdeeld. Hij blijft een volume.",
  "Leave projections out": "Uitbouwen buiten beschouwing",
  "Bays and other projections that stand at most 1.50 m in front of the wall, take at most a third of its width and keep 2 m to the neighbour boundary are left out of the setback areas (§ 6 (6) no. 2 MBO/SächsBO). Other states differ: Bavaria only subordinate, single-storey projections of at most 5 m each; NRW and Thuringia 1.60 m; Baden-Württemberg 5 m wide; Hamburg 2.50 m to the boundary. Check with the approval practice.": "Erkers en andere uitbouwen die hoogstens 1,50 m voor de gevel uitsteken, samen hoogstens een derde van de breedte innemen en 2 m van de buurgrens blijven, tellen niet mee voor de afstandszones (§ 6 (6) nr. 2 MBO/SächsBO). Andere deelstaten wijken af: Beieren alleen ondergeschikte uitbouwen van één bouwlaag tot elk 5 m; NRW en Thüringen 1,60 m; Baden-Württemberg 5 m breed; Hamburg 2,50 m tot de grens. Afstemmen met de vergunningspraktijk.",
- "{n} projection(s) left out ({law}).": "{n} uitbouw(en) buiten beschouwing ({law}).",
+ "{n} projection(s) left out ({law}).": "{n} {n:uitbouw|uitbouwen} buiten beschouwing ({law}).",
  "Rule of the MBO used as an approximation for this state.": "Regel van de MBO als benadering voor deze deelstaat.",
  "Plasticity": "Plasticiteit",
  "Slight": "Licht",
@@ -42,7 +42,7 @@
  "Existing trees protected: {n} (crown + 1.5 m, DIN 18920).": "Bestaande bomen beschermd: {n} (kroon + 1,5 m, DIN 18920).",
  "No solitaire fits this zone (directions, trees, Abstandsflächen); other typologies were used.": "Geen solitair past in deze zone (richtingen, bomen, afstandsvlakken); er zijn andere typologieën gebruikt.",
  "The solitaire reaches a FAR of {x}; the target is not reached.": "De solitair haalt een FSI van {x}; het doel wordt niet gehaald.",
- "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Parkeren: de parkeergarage kan onder de wortelzone van {n} beschermde boom/bomen reiken; controleer dit.",
+ "Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.": "Parkeren: de parkeergarage kan onder de wortelzone van {n} {n:beschermde boom|beschermde bomen} reiken; controleer dit.",
  "Solitaire: high point with {n} storeys on one wing.": "Solitair: hoogteaccent van {n} bouwlagen op één vleugel.",
  "Solitaire: storeys rise from {a} to {b} across the wings.": "Solitair: de bouwlagen stijgen over de vleugels van {a} naar {b}."
 }

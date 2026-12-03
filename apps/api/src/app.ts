@@ -147,10 +147,15 @@ export function createApp(ctx: Ctx) {
   });
   // Hochgeladene und erzeugte Dateien: nur Bilder und PDF, in einer Sandbox ohne Skripte (gleiche Origin wie die App)
   api.use('/files', (req, res, next) => {
-    if (!/\.(png|jpe?g|pdf)$/i.test(req.path)) throw new HttpError(404, 'Not found');
+    if (!/\.(png|jpe?g|pdf|ifc|obj)$/i.test(req.path)) throw new HttpError(404, 'Not found');
     res.setHeader('Content-Security-Policy', "default-src 'none'; img-src 'self'; style-src 'unsafe-inline'; sandbox");
     res.setHeader('X-Content-Type-Options', 'nosniff');
     if (/\.pdf$/i.test(req.path)) res.setHeader('Content-Disposition', 'attachment');
+    // 3D-Modelle (IFC, OBJ): nur als Daten für die App, nie als Seite darstellen
+    if (/\.(ifc|obj)$/i.test(req.path)) {
+      res.setHeader('Content-Disposition', 'attachment');
+      res.type('application/octet-stream');
+    }
     next();
   });
   api.use('/files', express.static(ctx.cfg.filesDir, { index: false, fallthrough: false, maxAge: '1h', dotfiles: 'deny' }));
@@ -165,6 +170,9 @@ export function createApp(ctx: Ctx) {
   const codes = createLimiter(ctx.cfg.codePer15Min, 15 * 60 * 1000);
   for (const p of ['/auth/confirm-email', '/auth/reset-password']) api.patch(p, rateLimit(codes, ipKey('code')));
   api.post('/auth/validate-email', rateLimit(codes, ipKey('validate')));
+  // E-Mail-Adresse ändern: Passwortprüfung + Mail je IP wie die Anmeldung, Code wie die übrigen Codes
+  api.post('/user/email', rateLimit(login, ipKey('email-change')));
+  api.patch('/user/email', rateLimit(codes, ipKey('code')));
   api.post('/chat/project/:projectId/messages', rateLimit(chat, ipKey('chat')));
   api.use(authRouter(ctx));
   api.use(userRouter(ctx));

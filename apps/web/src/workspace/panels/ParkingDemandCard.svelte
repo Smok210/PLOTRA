@@ -137,6 +137,7 @@
     <p class="hint">{t('Looking up the parking rule of the location…')}</p>
   {:else if rules.length}
     <Select
+      size="small"
       label={t('Parking demand by')}
       stretch
       value={rule?.id ?? ''}
@@ -163,6 +164,7 @@
 
     {#if rule.zones?.length}
       <Select
+        size="small"
         label={t('Zone of the statute')}
         stretch
         value={choices.zone ?? ''}
@@ -221,13 +223,13 @@
   .pd {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: var(--p-abstand-zeile); /* 02.12.2026: unter Disclosure-Inhalt 16 */
   }
   .hint,
   .src {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     margin: 0;
   }
   .src a {
@@ -241,11 +243,11 @@
   .tag {
     display: inline-block;
     align-self: flex-start;
-    margin-left: 6px;
+    margin-left: 4px;
     padding: 1px 6px;
     border: 1px solid var(--linie, currentColor);
     border-radius: var(--r-marke);
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     color: var(--tinte-2);
     white-space: nowrap;
   }

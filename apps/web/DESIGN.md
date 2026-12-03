@@ -14,7 +14,7 @@ Leitsatz: **eine Palette, zwei Lautstärken.** Die Website ist laut, die App ist
 - **Die Szene ist das Arbeitsfeld.** Die Oberfläche liegt in wenigen Flächen am Rand und tritt zurück.
 - **Ruhe vor Vollständigkeit:** sichtbar ist, was der aktuelle Schritt braucht; der Rest liegt einen Klick entfernt.
 - **Bild vor Wort:** Werkzeuge, Formen, Dächer, Parkarten über Piktogramme, Text im Tooltip.
-- **Eckig und architektonisch** (Formsprache Stufe 3): Flächen ohne Radius, Bedienelemente kaum gerundet, rund nur, wo die Form Bedeutung hat.
+- **Ruhig und architektonisch** (seit 02.12.2026 nach hektar.ai): zwei Radien – Bedienelemente 8 px, Flächen 16 px; an den Rand angedockte Leisten, Balken und Schienen bleiben eckig. Gemeinsame Regeln: `packages/marke/DESIGN.md`.
 - **Neutral** (Farbkonzept B): Weiß, Grau, Graphit. Farbe trägt Bedeutung – Blau heißt Inhalt (was geplant wird), Petrol heißt Bedienung (gewählt, aktiv), der Salbei-Blau-Schein heißt Ankommen (Marke „Farbfeld“, 01.12.2026; vorher Sunrise).
 - **Keine Deko:** kein Glas, kein Glow auf Bedienelementen, keine Emoji, kein Funkeln als Deko auf Knöpfen (das Markenzeichen – vier Baufeld-Ecken als Achskreuz, Fadenkreuz und KI-Stern zugleich – ist davon ausgenommen, Nutzer 01.12.2026), keine Dachzeilen/Eyebrows über Titeln, keine Versalien-Zeilen, keine Icon-Kachel-Raster, keine Kästen in Kästen. Verläufe nur als Stimmung (siehe Farbe).
 - **Haarlinien statt Karten:** Gruppen trennen Abstand und eine 1-px-Linie.
@@ -25,13 +25,13 @@ Leitsatz: **eine Palette, zwei Lautstärken.** Die Website ist laut, die App ist
 | Kopfleiste (`--topbar-height` 52 px) | weiß, Haarlinie unten: Marke, Projekt · Variante, Mitte Schritte (`StepTabs`), rechts Rückgängig/Wiederholen, Teilen, Credits, Profil | nur Navigation und Zustand; kein Hauptknopf in der Leiste |
 | Schritt-Panel links (`--ws-panel-w` 288 px) | weiß (`--panel`), Haarlinie; Titel, Segment, Wertzeilen, Kippschalter | ein Panel, einklappbar (Klick auf aktiven Schritt, Tasten 1–5) |
 | Arbeitsfläche | `--flaeche` = Frost 10 `#F9FBFB` | Szene randlos (`--ws-inset` 0) |
-| Schwebende Leisten/Panels (`.hk-float`) | weiß, Radius 0, Nebel-Kante als 1-px-Ring (`--ui-float-shadow`), kein Schatten | Werkzeuge unten Mitte, Ansicht unten rechts, Assistent links oder rechts angedockt |
+| Schwebende Leisten/Panels (`.hk-float`) | weiß, Flächenradius 16 px, Nebel-Kante als 1-px-Ring (`--ui-float-shadow`), kein Schatten | Werkzeuge mit KI-Assistent unten links, Ansicht unten rechts, Darstellung/Ebenen/Außenanlagen/Ansicht als Symbolleiste rechts; der Assistent verdeckt keine Inhalte |
 | Inspector rechts | Eigenschaften der Auswahl | nur bei Auswahl, schließt mit ✕/Esc |
 | Plan-Blatt (Grundrisse) | 2D-Geschossplan über der Szene, immer hell (`data-theme="light"`) | Plan ⇄ 3D im Panel und Blattkopf |
 
 ## Ablauf (Schritte)
 **Grundstück** · **Standort** · **Baukörper** · **Grundrisse** · **Auswerten** – je Arbeitsmodus zeigt die Leiste vier oder fünf Schritte (`lib/modes/stepBar.ts`); ausgeblendete Schritte liegen unter ihrem Elternschritt oder im Menü „Weitere Schritte“ am Ende der Leiste.
-- `StepTabs`: Nummer (Tabellenziffer, 11 px) und Name nebeneinander, 32 px hoch, Radius 3 px, Abstand 3 px, Schrift 12 px Graphit.
+- `StepTabs`: Nummer (Tabellenziffer, 11 px) und Name nebeneinander, 32 px hoch, Radius 8 px, Abstand 3 px, Schrift 12 px Graphit.
 - **Aktiver Schritt:** Petrol-Fläche (`--zustand`) mit heller Schrift (`--auf-zustand`). Hover inaktiv: Frost 50.
 - **Noch nicht erreicht** (`lib/workspace/stepReach.ts`): Schrift Graphit 75 (`--ink-60`), der Grund steht im Tooltip.
 - Schmal (≤ 1180 px): nur der aktive Schritt zeigt sein Wort; ≤ 760 px nur Ziffern (= Tastenkürzel).
@@ -74,7 +74,7 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
   - Ladebilder: `components/ui/PageLoader.svelte` (ganzseitig und als Füllung großer Bereiche), `workspace/ProjectLoader.svelte` (Projekt öffnen), in `NewProject.svelte` „Projekt wird angelegt“ (`.waiting`) und „Karte wird vorbereitet“ (`.map-loading-overlay`)
   - Anmeldung (`pages/auth/AuthLayout.svelte`, Bühne) und große Leerzustände (`pages/Home.svelte`: leere Startseite, Kachel „Das nächste Grundstück“)
   - nie für kleine Kreisel (`Spinner`) oder Knöpfe im Ladezustand
-- **Hinweis/Verstoß:** Fläche in Sunrise 10 (`--ui-warn-soft`), Marken/Punkte/Balken in Sunrise 100; der Text bleibt Graphit (Nutzer 01.12.2026: Warnungen bleiben orange, sonst kein Orange in der Bedienung). Echte Fehler in `--fehler` (Rot, `--error-color`); Fokusring Graphit.
+- **Hinweis/Verstoß:** Fläche in Sunrise 10 (`--ui-warn-soft`), Marken/Punkte/Balken in Sunrise 100; der Text bleibt Graphit (Nutzer 01.12.2026: Warnungen bleiben orange, sonst kein Orange in der Bedienung). Echte Fehler in `--fehler` (Rot, `--error-color`); Fokusring Petrol (siehe Bedienung).
 - **KI-Assistent:** Symbol = Markenzeichen (`Icon name="plotra"`) in Blau auf hellem Salbei, Leiste flach mit Haarlinie (`Workspace.svelte`, `.agent-fab`); auch im Panelkopf, im Inspector („Assistent fragen“), bei „Mit Assistent beheben“, beim B-Plan-Lesen und bei gelernten Vorgaben.
 
 **Weitere Daten- und Themenfarben** (Nutzungen, Raumarten, Sonne, Lärm, Karte, Standort-Themen) sind Projektdaten, keine UI-Farben; sie stehen nur auf Marken in Szene, Plan und Grafik.
@@ -97,17 +97,16 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 - Dezimalkomma überall (`formatNumber`). Präsentationsblätter behalten ihre eigene Typografie.
 
 ## Form
-- **Radien – genau drei Werte** (ui.css):
-  - **0** – Flächen: Panels, Karten, Kästen, Dialoge, Menüs/Popover, Blätter, Reiter, Tabellen, Bildrahmen, Balken und Schienen, Farbfelder.
-  - **3 px** – Bedienelemente und kleine Marken: Knöpfe, Felder, Auswahl, Segmente (Schiene und Segment), Chips/Badges/Tags, Tooltips, Kippschalter, Kontrollkästchen, Hover-Grund von Menüeinträgen und Listenzeilen.
-  - **50 %** – nur echt Rundes: Avatar, Radio, Reglergriff, Grenzpunkt, Statuspunkt, Ladekreis.
+- **Radien** (packages/marke, seit 02.12.2026): **8 px** Bedienelemente (Knöpfe, Felder, Auswahl, Segmente, Chips, Tooltips, Menüzeilen), **16 px** Flächen (Panels, Karten, Dialoge, Menüs/Popover), **4 px** nur für 16-px-Marken (Kontrollkästchen, Tasten `kbd`), **50 %** nur echt Rundes (Avatar, Reglergriff, Statuspunkt, Ladekreis), **0** für angedockte Leisten, Balken, Schienen, Tabellen.
+- **Höhen:** Bedienelemente nur 24 / 32 / 40 px (`--h-mini`, `--h-bedien`, `--h-gross`); in Panels 32, Hauptknopf 40.
+- **Gewählt:** Bedienelement Petrol gefüllt; Kachel/Karte/Chip 2-px-Petrolkante (`--wahl-kante`); Listenzeile/Menüpunkt Petrol-Tönung (`--wahl-zeile`).
 - **Tiefe:** keine Schatten (`--schatten-schwebe: none`). Schatten nur für echte Overlays: Menüs, Popover (`--schatten-feld`) und Dialoge (`Modal`). Schwebende Flächen grenzen sich mit einer 1-px-Nebelkante ab.
 - **Linien:** Haarlinie 1 px (Rahmen, Trenner, Tabellen, Felder); Icons 1,5 px; Zustand 2 px (Fokusring, Akzentkante).
-- **Knöpfe** (`Button`): 40 px hoch (klein 32, groß 44), Funnel Sans 500 13 px. Hauptknopf Graphit; Zweitknopf weiß mit Kante Fog 100, Hover Frost 50; Textknopf (ghost) ohne Kante. Gewählt: Petrolkante.
+- **Knöpfe** (`Button`): 40 px hoch (klein 32), Funnel Sans 500 13 px. Hauptknopf Graphit; Zweitknopf weiß mit Kante Fog 100, Hover Frost 50; Textknopf (ghost) ohne Kante. Gewählt: 2-px-Petrolkante.
 - **Segmentschalter:** Schiene Frost 50, aktives Segment Petrol gefüllt mit heller Schrift, 500.
-- **Kippschalter:** Radius 3 px, aus Fog 50, an Petrol.
+- **Kippschalter:** aus Fog 50, an Petrol.
 - **Kontrollkästchen:** weiß mit Kante Fog 100, angehakt Petrol.
-- **Regler:** Schiene Frost 50, Füllung Graphit, Griff rund weiß mit Graphit-Ring (`--punkt` 14 px, Rand 2 px). Nie Sunrise oder Datenfarbe.
+- **Regler** (`ReglerSpur`, Bits UI): Schiene 3 px, Füllung Petrol, Griff rund weiß mit Petrol-Ring (14 px, Rand 2 px). Nie Sunrise oder Datenfarbe.
 - **Felder:** weiß, 1-px-Haarlinie, Hover Fog 100, Fokus Petrolkante mit Halo Petrol 50.
 - **Mess- und Mixbalken:** Radius 0, Schiene Frost 50, Füllung Graphit (Fog 100 für Nebenwerte); über dem Grenzwert `--ui-warn` mit Hinweis im Text. Ausnahme Credit-Anzeige: knapp = Sunrise-Füllung (Warnung, `CreditMeter`).
 - **Prüfhinweis** auf Frost 50; Verstoß auf Sunrise 10, Text Graphit.
@@ -117,17 +116,18 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | Baustein | Zweck |
 |---|---|
 | `StepTabs` | Schritte in der Kopfleiste (siehe Ablauf) |
-| `StepPanel` | linkes Panel mit Unterseiten; gewählter Unterreiter Petrol. Abstandsflächen-Prüfung oben bei den Kennzahlen. Fußzeile Auswerten: „Varianten vergleichen“ und „Exportieren“ als Textknöpfe. |
+| `StepPanel` | linkes Panel mit Unterseiten (`Reiter`, 2-px-Petrollinie). Fußzeile kurz halten: ein Hauptknopf, „…“, eine Statuszeile; Auswerten: „Bericht“ und „Dateien“. |
 | `Inspector` | rechte Eigenschaften, nur bei Auswahl |
 | `Button` | Haupt-, Zweit-, Textknopf (siehe Form) |
 | `SegmentedControl` | Schiene Frost 50, aktives Segment Petrol |
 | `Toggle`, `Checkbox` | an/angehakt Petrol |
-| `Slider`, `RangeSlider` | Füllung Graphit, runder Griff |
+| `Slider`, `RangeSlider` | auf `ReglerSpur` (Bits UI), Füllung Petrol, runder Griff |
 | `PictoPicker` | Einzel- oder Mehrfachwahl über Piktogramm-Knöpfe ohne Rahmen (`compact` = nur Bild) |
 | `Disclosure` | aufklappbare Regelgruppe mit Piktogramm, Titel und Kurzfassung; Zustand je id gespeichert |
 | `Callout` | Hinweis (Frost), Verstoß (Sunrise 10, Text Graphit), „bald“ (gestrichelt) |
-| `Badge` | kleine Marke, Radius 3 px |
-| `Modal` | Dialog, Radius 0, einziger Ort mit großem Schatten |
+| `Badge` | kleine Marke, Radius 8 px |
+| `Menue`, `MenuePunkt`, `Schwebe`, `Select`, `Reiter` | Menü, Popover, Auswahl, Reiter auf Bits UI; Hülle `styles/schwebe.css` |
+| `Modal` | Dialog auf Bits UI, Radius 16 px, einziger Ort mit großem Schatten |
 | `Spinner` | kleiner Ladekreis: Fog-Ring, Petrol-Bogen; ohne Verlauf |
 | `PageLoader` / `ProjectLoader` | Ladebild mit `LoaderMark` (das Zeichen wird Punkt für Punkt vermessen) auf `--horizon` |
 | `DesignPanel` | Generator der Zone, leerer Zustand mit direktem Einstieg |

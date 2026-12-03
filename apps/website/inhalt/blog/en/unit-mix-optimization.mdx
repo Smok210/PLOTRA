@@ -1,0 +1,117 @@
+---
+title: "Unit Mix Optimization: Fitting More (and Better) Apartments on a Floor Plate"
+description: "Unit mix optimization trades unit count against area, parking and your goal. A worked example: three mixes in the same bar building from the PLOTRA engine."
+translationKey: unit-mix-optimization
+primaryKeyword: unit mix optimization
+secondaryKeywords: [apartment mix, residential unit mix strategy, multifamily unit mix, optimize unit count, unit mix calculation, unit mix example, units per floor, unit mix revenue]
+cluster: grundrisse
+funnel: MOFU
+publishedAt: 2026-05-23
+updatedAt: 2026-11-29
+author: plotra
+pillar: false
+draft: false
+legal: false
+image: /img/blog/titel-wohnungsmix.svg
+imageAlt: "Unit mix optimization: floor plate with apartments by number of rooms"
+relatedPosts: [parametric-floor-plan-generator, floor-plan-efficiency, residualwert]
+cta:
+  titel: "Test unit mixes as real floor plans"
+  text: "Divide the massing into apartments, change the unit mix and get furnished floor plans pre-checked against the building code. Floor plans in the Studio plan."
+  knopf: "Start for free"
+  ziel: app
+faq:
+  - frage: "What is unit mix optimization?"
+    antwort: "Choosing, among the valid ways to divide a floor plate, the one that best meets the project's goal. Unit count, area, revenue and quality conflict, so it always needs a weighting."
+  - frage: "Do more units per floor always mean more revenue?"
+    antwort: "No. More units cost some area and add parking spaces, bathrooms and entrances. Whether that pays off depends on prices by unit type and on those follow-on costs."
+  - frage: "Why define the unit mix as ranges instead of fixed shares?"
+    antwort: "A floor consists of whole apartments, so fixed shares can rarely be hit exactly. Ranges leave room to pick the best of several valid combinations."
+---
+
+**Unit mix optimization** means finding, among the possible ways to divide a building, the one that best meets your goal. More units, more area, family apartments or requirements from subsidies and land tenders pull in different directions. "Optimal" only exists together with a goal.
+
+<Kasten titel="In short">
+
+- More units cost some area: in the example the net-to-gross ratio drops from 0.73 to 0.71.
+- Every additional unit adds a parking space, a bathroom and an entrance.
+- Which mix is optimal depends on the goal: subsidies, sales or a land tender.
+
+</Kasten>
+
+## What unit mix optimization weighs
+
+The <Begriff id="unit-mix">unit mix</Begriff> is the distribution of apartments by number of rooms and size.
+
+| Target | Trade-off |
+|---|---|
+| Unit count | more small units cost area for walls, bathrooms, entrances |
+| Area | poor combinations leave leftover area unused |
+| Revenue | small units often fetch more per m², but not more area |
+| Quality | good positions such as corners and gable ends are limited |
+
+The <Begriff id="erschliessungstyp">circulation type</Begriff> sets how many apartments each stair core serves per floor. Every segment between two cores has to work on its own. That is why the mix should be set as ranges, not fixed shares: a floor consists of whole apartments.
+
+## Worked example: one 34 × 12 m bar, three mixes
+
+A bar building of 34 × 12 m with four storeys and 408 m² <Begriff id="bgf">GFA</Begriff> per floor. The PLOTRA division engine splits it into two 17 m segments, each with its own stair. Per segment we choose a two-unit or a three-unit core (German *Zweispänner* and *Dreispänner*: two or three apartments off one stair per floor):
+
+<Grafik bild="/img/blog/plan-mix-familie-en.svg" breite={1200} hoehe={602} alt="Unit mix optimization, family mix: two two-unit cores in a 34 × 12 m bar, each with a 3-bedroom and a 2-bedroom apartment" unterschrift="Family mix: four apartments per floor, two of them 3-bedroom." />
+
+<Grafik bild="/img/blog/plan-mix-gemischt-en.svg" breite={1200} hoehe={602} alt="Mixed unit mix: a two-unit core with 3-bedroom and 2-bedroom apartments next to a three-unit core with a studio and two 1-bedroom apartments in a 34 × 12 m bar" unterschrift="Mixed: five apartments per floor, from studio to 3-bedroom." />
+
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Small-unit mix: two three-unit cores in a 34 × 12 m bar, each with a studio and two 1-bedroom apartments" unterschrift="Small units: six apartments per floor." />
+
+<Tabelle rechts="2,3,4">
+
+| | Family mix | Mixed | Small units |
+|---|---:|---:|---:|
+| Studio | – | 4 | 8 |
+| 1-bedroom | – | 8 | 16 |
+| 2-bedroom | 8 | 4 | – |
+| 3-bedroom | 8 | 4 | – |
+| **Units in total** | **16** | **20** | **24** |
+| Net internal area in total | 1,191.2 m² | 1,175.2 m² | 1,158.8 m² |
+| <Begriff id="net-to-gross">Net-to-gross</Begriff> | 0.73 | 0.72 | 0.71 |
+
+</Tabelle>
+
+Net internal area (NIA) in total = NIA per floor from the engine × 4; not living area under the German WoFlV. Net-to-gross = NIA per floor ÷ 408 m².
+
+Eight more units cost 32.4 m² of area, just under 3 percent. In return, every extra unit needs its own bathroom, kitchen and entrance, and at a parking ratio of 1.0 its own parking space (16, 20 or 24).
+
+## Unit mix revenue: only with assumptions
+
+**All prices are assumptions for the example, not market values.**
+
+<Tabelle rechts="2,3,4">
+
+| Assumption | Family mix | Mixed | Small units |
+|---|---:|---:|---:|
+| uniform €7,000/m² | €8,338,400 | €8,226,400 | €8,111,600 |
+| by type: studio 7,800, 1-bed 7,200, 2-bed 6,900, 3-bed €6,600/m² | €8,028,480 | €8,274,960 | €8,521,440 |
+
+</Tabelle>
+
+Prices by type are calculated with the rounded areas of the individual units. At a uniform price the family mix wins because it has the most area. With prices by type the ranking flips: small units lead by €492,960. At an assumed €36,000 per underground parking space, the eight extra spaces cost €288,000, leaving €204,960 before the extra bathrooms, kitchens and entrances. Carry options through to the <Artikel k="residualwert">residual land value</Artikel>.
+
+## The goal decides
+
+| Goal | Likely mix |
+|---|---|
+| Subsidised housing with size limits per household | mix per programme, limits as hard constraints |
+| Selling or letting small units | small units |
+| Land tender with a family share | family mix or mixed |
+
+In Germany, state housing programmes and the documents of concept-based land tenders (*Konzeptvergabe*, where land goes to the best concept rather than the highest bid) differ and change regularly. Enter such requirements as constraints first, then optimize the rest. Where parking is required per apartment, as under § 37(1) of the Baden-Württemberg building code, it grows with every unit; see our [German article on parking bylaws](/de/blog/stellplatzsatzung-flaechenbedarf-machbarkeit/) (in German).
+
+## What PLOTRA does
+
+We are building PLOTRA: it generates furnished floor plans and pre-checks them against building codes, starting with German regulations. From the Studio plan, PLOTRA divides buildings into apartments with a unit mix per segment; unit count and parking change with the division. You run the revenue calculation with your own prices, for example after exporting to XLSX or CSV. Of the subsidy programmes, only the area limits of Saxony's rental housing programme (FRL gMW) are built into the floor plan rules; other programme requirements you enter yourself.
+
+## Further reading
+
+- <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>
+- <Artikel k="floor-plan-efficiency">Floor Plan Efficiency Metrics</Artikel>
+- <Artikel k="parametric-floor-plan-generator">What Is a Parametric Floor Plan Generator?</Artikel>
+- <Artikel k="residualwert">Residual Land Value</Artikel>

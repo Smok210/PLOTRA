@@ -1,6 +1,6 @@
 <script lang="ts">
   import { onMount } from 'svelte';
-  import AuthLayout from './AuthLayout.svelte';
+  import AuthLayout, { mitZiel } from './AuthLayout.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import { navigate, query, safeRedirect } from '../../lib/router';
@@ -32,7 +32,7 @@
       if (ok && location.pathname === '/password') navigate(ziel, { replace: true });
     } catch (err) {
       const e2 = err as ApiError;
-      if (e2.status === Status.EmailNotConfirmed) navigate(`/confirm-email?email=${encodeURIComponent(email)}`);
+      if (e2.status === Status.EmailNotConfirmed) navigate(mitZiel('/confirm-email', { email }));
       else error = e2.status === 401 || e2.status === 400 ? t('Incorrect email or password.') : tServer(e2.message);
     } finally {
       loading = false;
@@ -46,7 +46,7 @@
     <Button type="submit" variant="primary" stretch {loading}>{t('Sign in')}</Button>
   </form>
   <div class="links">
-    <a href="/login">{t('Use another email')}</a>
+    <a href={mitZiel('/login')}>{t('Use another email')}</a>
     <a href="/forgot?email={encodeURIComponent(email)}">{t('Forgot password?')}</a>
   </div>
 </AuthLayout>

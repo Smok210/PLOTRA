@@ -1,0 +1,1398 @@
+/* 02.12.2026: Abstände (padding/gap/margin) auf die Ebenen-Leiter 4·8·12·16·24·32·48·64·96·128 gerundet; Bedienelement-Innenmaße und maßstäbliche Szenen bleiben. */
+/* =====================================================================
+   Marke „Farbfeld“ (Dezember 2026): körnige Farbfelder in Salbei und Blau, helles Gelb (nach Figma Weave) als seltener Akzent, kein Orange (Nutzer 30.11.2026),
+   Funnel Display für Überschriften und Zahlen, Funnel Sans für alles andere (keine Mono-Schrift).
+   Ohne Ebene, damit es die alten Stile sicher überschreibt. Startseite unter .ff, Kopf .kf, Fuß .ffu.
+   Lenis und Korn bleiben (Bewegung.tsx, --ff-korn).
+   ===================================================================== */
+:root {
+  --ff-frost: #F4F6F5; --ff-frost-2: #E8EDEB;
+  --ff-tinte: var(--ink-brand); --ff-tinte-2: #3A4644; --ff-grau: #56625F; --ff-linie: rgba(19, 25, 25, .12);
+  --ff-akzent: var(--akzent-100); --ff-akzent-hover: #F4F7BC;
+  --ff-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
+  --ff-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
+  --ff-rand: clamp(24px, 3.4vw, 48px); /* Seitenrand auf der Leiter, gleich --rand-x (02.12.2026) */
+  --ff-aus: var(--p-kurve-aus); /* eine Kurve „aus“ (02.12.2026) */
+  --ff-korn: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>");
+}
+html { accent-color: var(--site-select); }
+::selection { background: color-mix(in oklab, var(--site-select) 22%, transparent); color: inherit; }
+
+/* ---------- Bausteine ---------- */
+.ff-wrap { max-width: 1440px; margin: 0 auto; padding: 0 var(--ff-rand); }
+.ff-korn { position: relative; isolation: isolate; }
+.ff-korn::after { content: ""; position: absolute; inset: 0; background-image: var(--ff-korn); background-size: 240px; mix-blend-mode: overlay; opacity: .55; pointer-events: none; z-index: 1; }
+.ff-feld { position: absolute; inset: -120px; filter: blur(70px); z-index: -1; pointer-events: none; }
+
+/* ---------- Kopf ---------- */
+.kf { position: fixed; inset: 0 0 auto; z-index: 50; display: flex; align-items: stretch; height: 64px; color: var(--ff-tinte); transition: background-color var(--p-dauer-wechsel), color var(--p-dauer-wechsel), border-color var(--p-dauer-wechsel); border-bottom: 1px solid transparent; font-family: var(--ff-sans); }
+.kf--dunkel { color: #fff; }
+.kf--hinterlegt { background: color-mix(in oklab, var(--ff-frost) 92%, transparent); backdrop-filter: blur(10px); border-bottom-color: var(--ff-linie); }
+.kf--hinterlegt.kf--dunkel { background: color-mix(in oklab, var(--ink-brand) 82%, transparent); border-bottom-color: rgba(255,255,255,.1); }
+.kf a { color: inherit; text-decoration: none; }
+.kf-marke { display: flex; align-items: center; gap: 8px; padding-left: var(--ff-rand); }
+.kf-marke svg { width: 30px; height: 30px; }
+.kf-marke b { font-family: var(--ff-display); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-18); letter-spacing: .03em; }
+.kf-menue { display: flex; align-items: center; gap: 8px; margin-left: auto; padding: 0 24px; border: 0; background: none; color: inherit; font: var(--p-gewicht-normal) var(--p-schrift-18)/1 var(--ff-display); letter-spacing: -.01em; cursor: pointer; }
+.kf-menue-wort { position: relative; display: inline-grid; overflow: hidden; height: 1.2em; align-items: center; }
+.kf-menue-wort > span { grid-area: 1 / 1; display: block; }
+.kf-menue-plus { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+.kf-menue:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: -6px; }
+.kf-anmelden { display: flex; align-items: center; padding-right: 24px; font-size: var(--p-schrift-15); opacity: .84; transition: opacity var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
+.kf-anmelden:hover { opacity: 1; }
+}
+.kf-start { display: flex; align-items: center; background: var(--ff-akzent); color: var(--ff-tinte) !important; font-family: var(--ff-display); font-size: var(--p-schrift-20); letter-spacing: -.01em; padding: 0 32px; transition: background-color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
+.kf-start:hover { background: var(--ff-akzent-hover); }
+}
+.kf-start:active { background: #E4EA86; }
+.kf--offen { background: transparent !important; border-bottom-color: transparent !important; }
+
+/* Menü: helle, ruhige Fläche mit vier Linkgruppen (nur Themen, die nicht auf der Startseite stehen) */
+.kf-flaeche { position: fixed; inset: 0; z-index: 49; overflow-y: auto; color: var(--ff-tinte); background: #EEF2F0; }
+/* Korn im Menü leiser (Nutzer 02.12.2026: wirkte zu grainy): Lesefläche, kein Bildfeld – Korn bleibt, nur schwächer */
+.kf-flaeche.ff-korn::after { position: fixed; opacity: .28; }
+.kf-flaeche-innen { position: relative; z-index: 2; max-width: 1440px; margin: 0 auto; padding: 128px var(--ff-rand) 48px; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 48px 32px; align-content: start; }
+.kf-gruppe p { font-size: var(--p-schrift-15); color: var(--ff-grau); margin-bottom: 16px; padding-bottom: 12px; border-bottom: 1px solid var(--ff-linie); }
+.kf-gruppe ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.kf-gruppe a { font-family: var(--ff-display); font-size: var(--p-schrift-24); letter-spacing: -.015em; line-height: var(--p-zeile-eng); color: var(--ff-tinte); text-decoration: none; transition: color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
+.kf-gruppe a:hover { color: var(--sage-600); }
+}
+.kf-gruppe a:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 3px; border-radius: 2px; }
+/* ---------- Startseite (ruhige Fassung: Überschrift mittig, genau eine Farbfläche je Abschnitt) ---------- */
+.ff { background: var(--ff-frost); color: var(--ff-tinte); font-family: var(--ff-sans); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); overflow-x: clip; }
+.ff a:not(.nh-szene *) { color: inherit; text-decoration: none; }
+.ff :where(h1, h2, h3):not(.nh-szene *) { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); }
+.ff .nh-szene { font-size: var(--p-schrift-16); line-height: var(--p-zeile-klein); }
+.ff-titel { font-size: clamp(36px, 3.6vw, 52px); line-height: var(--p-zeile-titel); letter-spacing: -.035em; text-wrap: balance; }
+.ff-titel span { color: var(--sage-600); }
+.ff-text { margin-top: 12px; color: var(--ff-grau); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); max-width: 46ch; text-wrap: pretty; }
+.ff-kopf { display: grid; justify-items: center; text-align: center; margin: 0 auto 48px; max-width: 900px; }
+
+/* Farbfläche: eine Fläche, kein Rahmen, kein Schatten; der Inhalt steht direkt darauf */
+.ff-flaeche { position: relative; overflow: hidden; border-radius: var(--p-radius-flaeche); isolation: isolate; }
+.ff-flaeche .ff-feld { inset: -100px; filter: blur(60px); }
+.ff-flaeche-inhalt { position: relative; z-index: 2; padding: clamp(24px, 5vw, 64px); }
+.ff-flaeche--salbei .ff-feld { background: radial-gradient(45% 50% at 15% 15%, var(--sage-100), transparent 70%), radial-gradient(50% 55% at 90% 90%, #9CB4D8, transparent 70%), radial-gradient(40% 40% at 80% 15%, #95ABA5, transparent 70%), var(--fog-100); }
+.ff-flaeche--blau .ff-feld { background: radial-gradient(45% 45% at 12% 15%, #6E8A86, transparent 70%), radial-gradient(55% 50% at 90% 20%, var(--site-select), transparent 70%), radial-gradient(60% 45% at 25% 100%, var(--apt-5), transparent 70%), linear-gradient(180deg, #2C4258, #24518F); }
+.ff-flaeche--nebel .ff-feld { background: radial-gradient(45% 55% at 85% 20%, var(--sage-100), transparent 70%), radial-gradient(50% 60% at 10% 90%, var(--apt-4), transparent 70%), radial-gradient(40% 40% at 30% 10%, #93A8A2, transparent 70%), var(--fog-100); }
+.ff-flaeche--tief .ff-feld { background:
+  radial-gradient(42% 34% at 18% 10%, var(--fog-100) 0%, transparent 70%),
+  radial-gradient(38% 30% at 85% 8%, #8FA7A1 0%, transparent 70%),
+  radial-gradient(60% 26% at 50% 48%, #1E2D33 0%, transparent 75%),
+  radial-gradient(55% 40% at 25% 100%, var(--site-select) 0%, transparent 72%),
+  radial-gradient(45% 40% at 88% 96%, #2759A8 0%, transparent 70%),
+  linear-gradient(180deg, #6E8A86 0%, #34504F 34%, #1E2D33 55%, #244B85 82%, #2A5FB4 100%); }
+.ff-flaeche--tief.ff-korn::after { opacity: .75; }
+
+/* Hero */
+.ff-hero { padding: 148px var(--ff-rand) 0; max-width: 1440px; margin: 0 auto; }
+.ff-hero-text { display: grid; justify-items: center; text-align: center; }
+.ff-hero h1 { margin: 0; font-size: clamp(44px, 5.6vw, 80px); line-height: 1; letter-spacing: -.04em; text-wrap: balance; }
+.ff-hero h1 span { color: var(--sage-600); }
+.ff-hero-text p { margin-top: 16px; max-width: 44ch; color: var(--ff-grau); font-size: var(--p-schrift-18); line-height: var(--p-zeile-text); }
+.ff-knoepfe { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 24px; }
+.ff-knopf { display: inline-flex; align-items: center; height: 48px; padding: 0 20px; font-family: var(--ff-display); font-size: var(--p-schrift-16); letter-spacing: -.005em; border-radius: var(--p-radius-bedien); transition: background-color var(--p-dauer-bedien), color var(--p-dauer-bedien), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ff-knopf:active { transform: scale(.97); }
+.ff-knopf--voll { background: var(--ff-tinte); color: #fff !important; }
+.ff-knopf--leise { color: var(--ff-tinte); }
+@media (hover: hover) and (pointer: fine) {
+  .ff-knopf--voll:hover { background: #2A3332; }
+  .ff-knopf--leise:hover { background: var(--ff-frost-2); }
+}
+.ff-hero-flaeche { margin-top: 48px; }
+.ff-hero-flaeche .ff-flaeche-inhalt { display: grid; justify-items: center; padding: clamp(24px, 6vw, 96px) clamp(16px, 6vw, 96px) 32px; }
+
+/* App-Fenster (eine weiße Fläche auf der Farbfläche) */
+.ff-app { width: min(100%, 1040px); border-radius: var(--p-radius-flaeche); overflow: hidden; background: #fff; box-shadow: 0 30px 60px -40px rgba(5,15,25,.45); }
+.ff-app-leiste { display: flex; align-items: center; gap: 12px; height: 36px; padding: 0 12px; border-bottom: 1px solid var(--ff-linie); font-size: var(--p-schrift-12); color: var(--ff-grau); }
+.ff-app-punkte { display: flex; gap: 4px; } .ff-app-punkte i { width: 9px; height: 9px; border-radius: 50%; background: #DDE3E1; }
+.ff-app-bild { position: relative; aspect-ratio: 16 / 10; overflow: hidden; container-type: inline-size; background: var(--fog-10); }
+.ff-app-ebene { position: absolute; inset: 0; }
+.ff-app-bild .nh-szene, .kl-bild .nh-szene { pointer-events: none; }
+
+/* Reiter unter einer Szene: Name und eine feine Linie, die sich füllt */
+.ff-reiter-linie { position: relative; display: block; height: 2px; background: rgba(19,25,25,.14); overflow: hidden; }
+.ff-reiter-linie i { position: absolute; inset: 0; background: currentColor; transform-origin: 0 50%; }
+.ff-reiter--hell button { color: rgba(255,255,255,.66); }
+.ff-reiter--hell button[aria-current] { color: #fff; }
+@media (hover: hover) and (pointer: fine) {
+.ff-reiter--hell button:hover { color: #fff; }
+}
+.ff-reiter--hell .ff-reiter-linie { background: rgba(255,255,255,.24); }
+
+/* Kapitel */
+.ff-kapitel { padding: 128px 0 0; }
+.ff-szene-breit { max-width: 980px; margin: 0 auto; }
+.ff-kopf--links { justify-items: start; text-align: left; margin: 0; }
+.ff-geteilt-raster { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 5vw, 64px); align-items: center; }
+.ff-geteilt--gespiegelt .ff-geteilt-raster { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+.ff-geteilt .ff-flaeche-inhalt { padding: clamp(24px, 3.5vw, 48px); }
+.ff-geteilt .ff-app { width: 100%; }
+.ff-flaeche--plan .ff-flaeche-inhalt { padding: clamp(24px, 3.5vw, 48px); }
+.ff-plan { aspect-ratio: 120 / 112; max-height: 560px; margin: 0 auto; background: #fff; border-radius: var(--p-radius-flaeche); overflow: hidden; }
+.ff-plan > svg { width: 100%; height: 100%; display: block; }
+.ff-liste-ruhig { margin: 32px 0 0; }
+.ff-liste-ruhig div { padding: 16px 0; border-top: 1px solid var(--ff-linie); }
+.ff-liste-ruhig dt { font-family: var(--ff-display); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
+.ff-liste-ruhig dd { margin: 8px 0 0; color: var(--ff-grau); font-size: var(--p-schrift-15); line-height: var(--p-zeile-text); max-width: 42ch; }
+
+/* Standort: Karten flach, ohne Schatten */
+.ff-flaeche--karten .ff-flaeche-inhalt { padding: clamp(16px, 3vw, 48px); }
+.ff-standort-karten .st2-karte { border-radius: var(--p-radius-flaeche); box-shadow: none; background: var(--fog-10); }
+.ff-standort-karten .ub-text { padding: 16px 24px 24px; }
+.ff-standort-karten .ub-name { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); }
+.ff-standort-karten .ub-satz { font-size: var(--p-schrift-15); }
+.ff-quellen { margin-top: 12px; text-align: center; font-size: var(--p-schrift-12); color: var(--ff-grau); }
+
+/* Export: zwei Blätter direkt auf der Fläche, Formate als eine Zeile */
+.ff-blaetter { display: grid; grid-template-columns: 1fr 1fr; gap: 24px; max-width: 1080px; margin: 0 auto; }
+.ff-blatt { background: #fff; border-radius: var(--p-radius-bedien); overflow: hidden; }
+.ff-formate { list-style: none; margin: 24px auto 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; max-width: 1080px; }
+.ff-formate li { display: grid; gap: 4px; padding-top: 12px; border-top: 1px solid var(--ff-linie); }
+.ff-formate b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
+.ff-formate span { font-size: var(--p-schrift-13); color: var(--ff-grau); }
+
+/* Für wen: eine Zeile mit drei Links */
+.ff-fuer { padding: 128px 0 32px; }
+.ff-fuer .ff-wrap { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: center; gap: 8px 24px; font-family: var(--ff-display); font-size: clamp(28px, 3.4vw, 48px); letter-spacing: -.03em; line-height: var(--p-zeile-eng); }
+.ff-fuer p { color: var(--sage-600); }
+.ff-fuer ul { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; justify-content: center; gap: 8px 24px; }
+.ff-fuer a { background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size var(--p-dauer-wechsel) var(--p-kurve-aus); } /* 240 statt 400 ms (02.12.2026) */
+.ff-fuer a:focus-visible { background-size: 100% 1px; }
+@media (hover: hover) and (pointer: fine) {
+.ff-fuer a:hover { background-size: 100% 1px; }
+}
+
+/* Einstieg wie in der App: helles Feld, weiches Licht von unten (Salbei und Blau statt Orange) */
+.ff-einstieg .ki-schluss { --signal: var(--site-select); background: #FBFCFB; border-top: 0; }
+.ff-einstieg .ki-licht { background: radial-gradient(closest-side, rgba(170,188,183,.42), rgba(176,201,235,.28) 55%, transparent); }
+.ff-einstieg .ki-h2 { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); letter-spacing: -.04em; max-width: 20ch; }
+.ff-einstieg .ki-feld button { font-family: var(--ff-sans); transition: background-color var(--p-dauer-bedien), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ff-einstieg .ki-feld button:active { transform: scale(.97); }
+.ff-einstieg .ki-anfragen button { transition: border-color var(--p-dauer-bedien), color var(--p-dauer-bedien), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ff-einstieg .ki-anfragen button:active { transform: scale(.97); }
+
+/* ---------- Fuß A: ruhiges Band, große Wortmarke am unteren Rand angeschnitten ---------- */
+.ffu { position: relative; overflow: hidden; background: #E9EEEC; color: var(--ff-tinte); font-family: var(--ff-sans); }
+.ffu::after { content: ""; position: absolute; inset: 0; background-image: var(--ff-korn); background-size: 220px; mix-blend-mode: multiply; opacity: .12; pointer-events: none; }
+.ffu a { color: inherit; text-decoration: none; }
+.ffu-innen { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 64px var(--ff-rand) 48px; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); gap: 64px; }
+.ffu-marke a { display: inline-flex; align-items: center; gap: 8px; }
+.ffu-marke svg { width: 22px; height: 22px; }
+.ffu-marke b { font-family: var(--ff-display); font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-18); letter-spacing: .03em; }
+.ffu-marke p { margin-top: 12px; font-family: var(--ff-display); font-size: var(--p-schrift-20); letter-spacing: -.015em; color: var(--sage-600); max-width: 16ch; }
+.ffu-spalten { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 24px; }
+.ffu-spalten p { font-size: var(--p-schrift-13); color: var(--ff-grau); margin-bottom: 12px; }
+.ffu-spalten ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; font-size: var(--p-schrift-15); }
+@media (hover: hover) and (pointer: fine) {
+.ffu-spalten a:hover { text-decoration: underline; text-underline-offset: 3px; }
+}
+.ffu-recht { position: relative; z-index: 1; max-width: 1440px; margin: 0 auto; padding: 16px var(--ff-rand); display: flex; flex-wrap: wrap; align-items: center; gap: 24px; font-size: var(--p-schrift-13); color: var(--ff-grau); border-top: 1px solid var(--ff-linie); }
+.ffu-recht .sprache { margin-left: auto; border: 1px solid rgba(19,25,25,.25); border-radius: var(--p-radius-flaeche); background: none; }
+.ffu-recht .sprache a { padding: 4px 10px; font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-klein) var(--ff-sans); color: var(--ff-grau); }
+.ffu-recht .sprache a[aria-current="true"] { background: var(--ff-tinte); color: #fff; }
+.ffu-wortmarke { position: relative; z-index: 0; display: block; margin: 8px 0 0; padding: 0 var(--ff-rand); font-family: var(--ff-display); font-weight: var(--p-gewicht-betont); font-size: 25.5vw; line-height: .74; letter-spacing: -.05em; color: #DCE3E0; text-align: center; white-space: nowrap; height: .76em; overflow: hidden; user-select: none; }
+
+/* Kornlicht: dieselbe Körnung wie das Feld, um den Cursor verstärkt (Maske folgt dem Cursor) */
+/* 02.12.2026: kein filter mehr auf der bewegten Ebene (wurde bei jedem Maskenschritt neu gerechnet); Kontrast 1,6 und Helligkeit 1,25
+   stecken jetzt fest im Kornbild (feComponentTransfer: Steigung 2, Achse −0,375) */
+.ff-kornlicht { position: absolute; inset: 0; z-index: 1; pointer-events: none; background-size: 180px; mix-blend-mode: overlay;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='240' height='240'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/><feColorMatrix type='saturate' values='0'/><feComponentTransfer><feFuncR type='linear' slope='2' intercept='-.375'/><feFuncG type='linear' slope='2' intercept='-.375'/><feFuncB type='linear' slope='2' intercept='-.375'/></feComponentTransfer></filter><rect width='100%' height='100%' filter='url(%23n)'/></svg>"); }
+
+/* ---------- Schmal ---------- */
+@media (max-width: 1100px) {
+  .ff-hero { padding-top: 96px; }
+  .ff-hero-flaeche .ff-flaeche-inhalt { padding: 16px 12px 24px; }
+        .ff-kapitel { padding-top: 96px; }
+  .ff-geteilt-raster, .ff-geteilt--gespiegelt .ff-geteilt-raster { grid-template-columns: 1fr; }
+  .ff-geteilt--gespiegelt .ff-geteilt-raster > :first-child { order: 2; }
+  .ff-blaetter { grid-template-columns: 1fr; }
+  .ff-blatt:nth-child(2) { display: none; }
+  .ff-formate { grid-template-columns: 1fr 1fr; }
+  .ff-fuer { padding-top: 96px; }
+  .ffu-innen { grid-template-columns: 1fr; gap: 48px; padding-top: 48px; }
+  .ffu-spalten { grid-template-columns: 1fr 1fr; row-gap: 32px; }
+  .ffu-wortmarke { font-size: 23vw; }
+}
+
+/* ---------- Unterseiten: dunkle Kopfbänder werden Farbfelder; Signal ist Blau statt Orange ----------
+   (doppelte Selektoren, weil der Unterseiten-Block in neu.css ebenfalls ohne Ebene und später steht) */
+:root:root { --graphit: #18232A; --signal: var(--site-select); --signal-tief: var(--blue-800); --signal-hell: var(--apt-4); --v-100: #EAF1FA; --v-300: var(--apt-4); --v-500: var(--site-select); --s-flieder: #EAF1FA; }
+html .s-sk, html .seitenkopf[data-ton="dunkel"] { background:
+  radial-gradient(48% 70% at 12% 0%, color-mix(in oklab, var(--fog-100) 70%, transparent) 0%, transparent 72%),
+  radial-gradient(42% 60% at 92% 8%, rgba(143,167,161,.55) 0%, transparent 70%),
+  radial-gradient(70% 55% at 30% 115%, var(--site-select) 0%, transparent 70%),
+  radial-gradient(50% 50% at 95% 110%, #2759A8 0%, transparent 70%),
+  linear-gradient(180deg, #4F6A68 0%, #26383C 42%, #1E3550 75%, #24518F 100%);
+  background-repeat: no-repeat; background-size: 100% 100%; background-position: 0 0; background-origin: border-box; background-clip: border-box; background-color: #26383C; }
+html .s-sk::before, html .seitenkopf[data-ton="dunkel"]::before { background-image: var(--ff-korn); background-size: 240px; mix-blend-mode: overlay; opacity: .6; }
+html .s-sk::after, html .seitenkopf[data-ton="dunkel"]::after { background: radial-gradient(closest-side, rgba(101,144,204,.4), rgba(170,188,183,.16) 50%, transparent); }
+html .s-sk, html .s-le, html .seitenkopf[data-ton="dunkel"] { --auf-dunkel: #fff; --auf-dunkel-2: rgba(255,255,255,.84); }
+html .s-sk-titel span { color: var(--sage-200); }
+html .s-sk-titel, html .seitenkopf[data-ton="dunkel"] .hauptzeile { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); letter-spacing: -.035em; }
+
+/* Reduzierte Bewegung (02.12.2026): Deckkraft- und Farbübergänge bleiben (160 ms), Wege und Skalierung entfallen;
+   Einblendungen kurz und ohne Weg. Vorher wurde jeder Übergang auf 0 s gesetzt. */
+@media (prefers-reduced-motion: reduce) {
+  :is(.ff, .ffu, .kf) *, .kf-flaeche, .kf-flaeche *, .kf-panel, .kf-panel * {
+    transition-property: opacity, color, background-color, border-color, fill, stroke, box-shadow !important;
+    transition-duration: var(--p-dauer-bedien) !important; transition-delay: 0s !important; }
+  :is(.kf-reiter, .kf-anmelden, .kf-schliessen, .kf-menue, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-einstieg .ki-anfragen button):active { transform: none !important; }
+}
+
+/* Unterseiten: Kopfband öffnet sich einmal (Titel steigt aus seiner Zeile, Satz und Bühne folgen) */
+@media (prefers-reduced-motion: no-preference) {
+  html.js .s-sk-titel, html.js .seitenkopf[data-ton="dunkel"] .hauptzeile { animation: ff-titel-auf var(--p-dauer-flaeche) var(--p-kurve-aus) both; }
+  html.js .s-sk-satz, html.js .seitenkopf[data-ton="dunkel"] .vorspann { animation: ff-ein var(--p-dauer-flaeche) var(--p-kurve-aus) .08s both; }
+  html.js .s-sk-buehne { animation: ff-hoch var(--p-dauer-flaeche) var(--p-kurve-aus) .16s both; }
+}
+@keyframes ff-titel-auf { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ff-ein { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+@keyframes ff-hoch { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
+html .s-sk > .ff-kornlicht, html .seitenkopf > .ff-kornlicht { position: absolute; z-index: 0; }
+.ff-szene-frei { position: relative; aspect-ratio: 16 / 11; container-type: inline-size; }
+.ff-szene-frei .nh-szene { pointer-events: none; }
+
+/* =====================================================================
+   Unterseiten im Farbfeld-System (12/2026): weniger kleine Schrift, Display-Überschriften, flache Flächen.
+   Fließtext mindestens 16 px, Metatext mindestens 15 px; nachgebaute App-Oberflächen (.wb, .nh-szene, .xb) bleiben klein.
+   ===================================================================== */
+/* Überschriften wie auf der Startseite: Funnel Display 400, enge Laufweite, zweiter Teil in Salbei */
+main :where(.ub-titel, .s-sk-titel, .hauptzeile, .s-kap-titel, .eg-titel, .s-pf-titel, .s-faq-titel) { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); letter-spacing: -.035em; }
+html .ub-titel span { color: var(--sage-600); }
+html .ub-name, html .kl-merkmale h3 { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
+
+/* Fließtext und Begleittexte */
+html :is(.ub-satz, .kl-merkmale p, .ub-lead, .kl-lead p, .s-sk-satz, .seitenkopf .vorspann) { font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); }
+html :is(.s-kn-anschrift, .s-kn-felder dd, .s-kn-zeile, .sl-karte, .eg-gruppe-name, .s-bt-zeile, .s-pt, td.s-pt) { font-size: var(--p-schrift-16); }
+html :is(.s-bz-meta, .s-bz-datum, .s-bz-entwurf, .s-kt-gruppe, .eg-gruppe, .s-pt-gruppe, th.s-pt-gruppe, .krumen, .s-bl-fuss, .s-vv-fuss, .ki-fuss, .ki-fuss a, .ex-typ, .ex-reiter) { font-size: var(--p-schrift-15); }
+html .ki-anfragen button { font-size: var(--p-schrift-15); padding: 8px 16px; }
+html .ffu-spalten p { font-size: var(--p-schrift-15); }
+html .ffu-spalten ul { font-size: var(--p-schrift-16); }
+html .ffu-recht { font-size: var(--p-schrift-13); }
+html .ff-quellen { font-size: var(--p-schrift-13); }
+html .ff-formate span { font-size: var(--p-schrift-15); }
+
+/* Flächen statt Karten mit Kontur: Kapitel und Karten der Unterseiten ohne Ring und Schatten */
+html :is(.ub-karte, .st2-karte, .kl-buehne) { box-shadow: none; background: #EAEFED; border-radius: var(--p-radius-flaeche); }
+html .kapitel-linear, html .standort-zwei { border-bottom: 0; }
+html .ub-text { padding: 8px 24px 32px; }
+/* stärkere Selektoren, wo die alten Regeln Kindelemente direkt setzen */
+html body :is(.s-kt-gruppe, .eg-gruppe, .s-pt-gruppe, .s-kn-zeile) :is(span, dt, th, b, i, small), html body :is(.s-kt-gruppe, .eg-gruppe, th.s-pt-gruppe, .s-kn-zeile) { font-size: var(--p-schrift-15); }
+html body :is(.s-pt, .s-bt-zeile, .eg-gruppe-name) :is(span, td, a, small), html body :is(td.s-pt, a.s-bt-zeile, .sl-karte, .eg-gruppe-name) { font-size: var(--p-schrift-16); }
+
+/* Lösungsseiten: Kennzahlen als offene Zahlenreihe statt Kachelgitter, Schrittlinks als Textzeilen statt Karten */
+html .eg-wert, html .eg-kacheln dl > div { padding: 12px 0 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--ff-linie); }
+html .eg-wert small, html .eg-kacheln dt, html .eg-karte dt { font-size: var(--p-schrift-15); }
+html .eg-wert b, html .eg-kacheln dd { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: clamp(32px, 3.2vw, 48px); letter-spacing: -.03em; }
+html .eg-kacheln dl { gap: 12px 32px; }
+html .eg-karte { background: #EAEFED; box-shadow: none; border-radius: var(--p-radius-flaeche); }
+html .eg-karte dd { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); }
+html .sl-karten { gap: 0 32px; }
+html .sl-karte { padding: 16px 32px 16px 0; border-radius: 0; background: none; box-shadow: none; border-top: 1px solid var(--ff-tinte); }
+@media (hover: hover) and (pointer: fine) {
+html .sl-karte:hover { box-shadow: none; }
+}
+html .sl-karte b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-24); letter-spacing: -.02em; }
+html .sl-karte span { font-size: var(--p-schrift-16); }
+html .begriffe__eintrag .klein, html dd.klein { font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); }
+@media (max-width: 640px) { html .eg-kacheln dl { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+/* =====================================================================
+   Grafikflächen (12/2026, Vorbild synaps.app): Bildbereich der Karten auf Papier mit feinem Korn und gestricheltem Raster,
+   Text darunter auf ruhiger Fläche. Gilt für Karten der Unterseiten, Lösungs- und Themenseiten.
+   ===================================================================== */
+:root {
+  --ff-papier: #E7ECE9;
+  --ff-raster: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='96' height='96'><path d='M0 .5H96M.5 0V96' fill='none' stroke='%2325312F' stroke-opacity='.13' stroke-dasharray='3 4'/></svg>");
+}
+html :is(.st2-bild, .ub-bild:not(.ff-szene-frei), .kl-buehne) { background-color: var(--ff-papier); background-image: var(--ff-raster); background-size: 96px 96px; background-position: -1px -1px; }
+html :is(.st2-bild, .ub-bild:not(.ff-szene-frei), .kl-buehne) { position: relative; isolation: isolate; }
+html :is(.st2-bild, .ub-bild:not(.ff-szene-frei), .kl-buehne)::after { content: ""; position: absolute; inset: 0; z-index: 3; pointer-events: none; background-image: var(--ff-korn); background-size: 200px; mix-blend-mode: multiply; opacity: .14; }
+html :is(.st2-karte, .ub-karte) { background: #F0F3F1; border-radius: var(--p-radius-flaeche); overflow: hidden; }
+html :is(.st2-karte, .ub-karte) .ub-text { padding: 24px 32px 32px; }
+.ff .ff-standort-karten .st2-karte { background: #F0F3F1; }
+
+/* Kopfband-Bühne der Produktseiten: das App-Fenster ohne harten Rand, leichter Schatten */
+html .s-sk .wb { border-color: transparent; box-shadow: 0 40px 80px -40px rgba(5, 15, 25, .55); }
+
+/* Themenseiten */
+.th-abschnitt { background: var(--hell, #F9FBFB); padding-block: clamp(64px, 9vw, 128px); }
+.th-abschnitt--leise { background: #EEF2F0; }
+.th-zwei { display: grid; gap: 48px 64px; }
+@media (min-width: 960px) { .th-zwei { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); align-items: start; } }
+.th-liste div { padding: 24px 0; border-top: 1px solid var(--ff-linie); }
+.th-liste dt { font-family: var(--ff-display); font-size: var(--p-schrift-20); letter-spacing: -.015em; }
+.th-liste dd { margin: 8px 0 0; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--ff-grau); max-width: 52ch; }
+.th-fragen details { border-top: 1px solid var(--ff-linie); }
+.th-fragen details:last-child { border-bottom: 1px solid var(--ff-linie); }
+.th-fragen summary { display: flex; justify-content: space-between; gap: 24px; padding: 24px 0; cursor: pointer; list-style: none; font-family: var(--ff-display); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
+.th-fragen summary::-webkit-details-marker { display: none; }
+.th-fragen summary::after { content: "+"; flex: none; font-family: var(--ff-sans); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-24); line-height: 1; transition: transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+.th-fragen details[open] summary::after { transform: rotate(45deg); }
+.th-fragen p { margin: 0 0 24px; max-width: 60ch; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--ff-grau); }
+.th-lesen { list-style: none; margin: 0; padding: 0; }
+.th-lesen a { display: grid; gap: 8px; padding: 24px 32px 24px 0; border-top: 1px solid var(--ff-linie); color: var(--ff-tinte); text-decoration: none; position: relative; }
+.th-lesen a::after { content: "→"; position: absolute; right: 0; top: 22px; transition: transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+.th-lesen a:hover::after { transform: translateX(4px); }
+}
+.th-lesen b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
+.th-lesen span { font-size: var(--p-schrift-16); color: var(--ff-grau); line-height: var(--p-zeile-text); }
+
+/* Grundrisse: ganzes Geschoss mit Legende */
+.ff-gr-buehne { position: relative; min-height: 0; }
+.ff-gr-ebene { width: 100%; }
+.ff-geschoss { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 48px; align-items: center; max-width: 1080px; margin: 0 auto; }
+.ff-geschoss-plan { background: #fff; border-radius: var(--p-radius-flaeche); padding: 24px; aspect-ratio: 4 / 3; display: grid; place-items: center; }
+.ff-geschoss-plan svg { width: 100%; height: 100%; }
+.ff-geschoss-titel { display: flex; justify-content: space-between; align-items: baseline; font-family: var(--ff-display); font-size: var(--p-schrift-20); letter-spacing: -.015em; padding-bottom: 12px; border-bottom: 1px solid var(--ff-linie); }
+.ff-geschoss-titel span { font-family: var(--ff-sans); font-size: var(--p-schrift-15); color: var(--ff-grau); }
+.ff-geschoss-legende ul { list-style: none; margin: 8px 0 0; padding: 0; }
+.ff-geschoss-legende li { display: grid; grid-template-columns: 14px 1fr auto 64px; gap: 12px; align-items: center; padding: 12px 0; border-bottom: 1px solid var(--ff-linie); font-size: var(--p-schrift-16); }
+.ff-geschoss-legende li i { width: 14px; height: 14px; border-radius: var(--p-radius-bedien); }
+.ff-geschoss-legende li b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); font-variant-numeric: tabular-nums; }
+.ff-geschoss-legende li em { font-style: normal; color: var(--ff-grau); text-align: right; font-variant-numeric: tabular-nums; }
+.ff-geschoss-satz { margin-top: 16px; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--ff-grau); }
+
+/* Baurecht: drei Prüfungen zum Wählen, die Grafik wechselt */
+.ff-plan { position: relative; }
+.ff-plan-ebene { position: absolute; inset: 0; }
+.ff-plan-ebene > svg { width: 100%; height: 100%; display: block; }
+.ff-plan-szene { position: absolute; inset: 0; max-width: none; aspect-ratio: auto; }
+.ff-pruefungen { list-style: none; margin: 24px 0 0; padding: 0; }
+.ff-pruefungen li { border-top: 1px solid var(--ff-linie); }
+.ff-pruefungen li:last-child { border-bottom: 1px solid var(--ff-linie); }
+.ff-pruefungen button { all: unset; box-sizing: border-box; display: grid; gap: 8px; width: 100%; padding: 16px 16px; margin: 0 -16px; border-radius: var(--p-radius-bedien); cursor: pointer; transition: background-color var(--p-dauer-bedien) ease; }
+.ff-pruefungen button[aria-pressed="true"] { background: #E6ECE9; }
+@media (hover: hover) and (pointer: fine) {
+.ff-pruefungen button:hover { background: #ECF0EE; }
+}
+.ff-pruefungen button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+.ff-pruefung-kopf { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; }
+.ff-pruefung-kopf b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); letter-spacing: -.01em; }
+.ff-pruefung-kopf em { font-style: normal; font-family: var(--ff-display); font-size: var(--p-schrift-20); color: var(--sage-600); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-pruefung-text { font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); color: var(--ff-grau); max-width: 44ch; }
+.ff-pruefungen button[aria-pressed="false"] .ff-pruefung-text { display: none; }
+@media (max-width: 1100px) {
+  .ff-geschoss { grid-template-columns: 1fr; gap: 24px; }
+}
+
+/* Baurecht · Rettungswege: Szene flach auf dem Papier, keine Karte in der Karte, Legende steht schon bei den Grundrissen */
+.ff-plan-szene .nh-karte { box-shadow: none; background: transparent; }
+.ff-plan-szene .nh-legende { display: none; }
+.ff-plan-szene .nh-pruefung { box-shadow: 0 0 0 1px var(--ff-linie); }
+
+/* ===== Runde 8 (1.12.): Scroll-Erzählung, Höhenansicht, abwechselnde Abschnitte, feines Raster aus der App ===== */
+:root:root {
+  /* dasselbe feine Raster wie in der App (48 px, 1 px, Nebelton) */
+  --ff-gitter:
+    linear-gradient(rgba(122, 146, 140, .16) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(122, 146, 140, .16) 1px, transparent 1px) 0 0 / 48px 48px;
+  --ff-gitter-hell:
+    linear-gradient(rgba(220, 230, 227, .07) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(220, 230, 227, .07) 1px, transparent 1px) 0 0 / 48px 48px;
+}
+/* Raster hinter dem Hero, zur Mitte ausgeblendet wie im App-Einstieg */
+.ff-hero { position: relative; isolation: isolate; }
+.ff-hero::before { content: ""; position: absolute; inset: 0 calc(50% - 50vw); z-index: -1; background: var(--ff-gitter); mask-image: radial-gradient(70% 60% at 50% 30%, transparent 20%, #000 80%); pointer-events: none; }
+
+/* Erzählung: Kopf und Schritte in einer Spalte, Bild haftet daneben */
+
+/* Bühne im Bild: Papier mit dem App-Raster, Szenen liegen übereinander und blenden über */
+.ff-flaeche--erz .ff-flaeche-inhalt { padding: clamp(16px, 3vw, 48px); }
+
+/* Wohnungsmix im ersten Schritt */
+.ff-mix { list-style: none; margin: 12px 0 0; padding: 0; max-width: 380px; }
+.ff-mix li { display: grid; grid-template-columns: 14px 1fr auto 72px; gap: 12px; align-items: center; padding: 8px 0; border-bottom: 1px solid var(--ff-linie); font-size: var(--p-schrift-16); }
+.ff-mix li:first-child { border-top: 1px solid var(--ff-linie); }
+.ff-mix i { width: 14px; height: 14px; border-radius: var(--p-radius-bedien); }
+.ff-mix b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-20); font-variant-numeric: tabular-nums; }
+.ff-mix em { font-style: normal; color: var(--ff-grau); text-align: right; font-variant-numeric: tabular-nums; }
+
+/* Höhenansicht */
+
+/* Standort: Farbfläche über die ganze Breite, Kopf zweispaltig darin */
+.ff-standort { padding-top: 128px; }
+.ff-flaeche--randlos { border-radius: 0; }
+.ff-flaeche--randlos > .ff-flaeche-inhalt { padding: clamp(64px, 9vw, 128px) 0 clamp(48px, 5vw, 64px); }
+.ff-flaeche--randlos::before { content: ""; position: absolute; inset: 0; z-index: 1; background: var(--ff-gitter-hell); pointer-events: none; }
+.ff-standort-kopf { display: grid; grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); gap: 32px; align-items: end; margin-bottom: clamp(32px, 4vw, 48px); }
+.ff-standort .ff-titel { color: #F4F6F5; font-size: clamp(40px, 5vw, 72px); }
+.ff-standort .ff-titel span { color: #B5C8E6; }
+.ff-standort .ff-text { color: #DCE6F3; margin: 0; }
+.ff-standort .ff-quellen { color: #B5C8E6; text-align: left; margin-top: 24px; }
+
+/* Export: Formate als große Schrift links, Blätter rechts auf dem Raster */
+.ff-export-raster { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(32px, 6vw, 96px); align-items: center; }
+.ff-formate-gross { list-style: none; margin: 32px 0 0; padding: 0; }
+.ff-formate-gross li { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; padding: 12px 0; border-bottom: 1px solid var(--ff-linie); }
+.ff-formate-gross li:first-child { border-top: 1px solid var(--ff-linie); }
+.ff-formate-gross b { font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: clamp(36px, 4vw, 56px); line-height: 1; letter-spacing: -.035em; }
+.ff-formate-gross span { font-size: var(--p-schrift-16); color: var(--ff-grau); text-align: right; }
+.ff-export-tisch { position: relative; display: grid; grid-template-columns: 1fr 1fr; gap: 24px; padding: clamp(24px, 4vw, 48px); border-radius: var(--p-radius-flaeche); background: var(--ff-frost-2); isolation: isolate; overflow: hidden; }
+.ff-export-tisch::before { content: ""; position: absolute; inset: 0; z-index: -1; background: var(--ff-gitter); }
+.ff-export-tisch .ff-blatt:nth-child(2) { transform: translateY(32px); }
+.ff-export-tisch .ff-blatt { box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 12px 32px -12px rgba(19, 25, 25, .18); }
+
+@media (max-width: 899px) {
+  /* eine Spalte: Kopf, dann das Bild haftet oben, die Schritte laufen darunter durch */
+                .ff-standort-kopf, .ff-export-raster { grid-template-columns: 1fr; }
+  .ff-export-tisch .ff-blatt:nth-child(2) { display: block; transform: translateY(16px); }
+}
+:root:root { --ff-gitter-hell:
+    linear-gradient(rgba(220, 230, 227, .05) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(220, 230, 227, .05) 1px, transparent 1px) 0 0 / 48px 48px; }
+/* Szenen in ihrem eigenen Format, mittig in der Bühne */
+/* Kopf auf schmalen Bildschirmen: Anmelden steht im Menü, der gelbe Knopf wird kürzer */
+@media (max-width: 599px) {
+  .kf-anmelden { display: none; }
+  .kf-start { font-size: var(--p-schrift-16); padding: 0 16px; white-space: nowrap; }
+  .kf-menue { margin-left: auto; padding-right: 16px; }
+}
+@media (max-width: 599px) { .kf-menue { font-size: var(--p-schrift-16); gap: 8px; } .kf-menue-wort { min-width: 2.7em; } }
+/* Aufbau des Geschosses: Plan groß und mittig im Papier, Fazit unten mittig */
+/* Grundrisse generieren: Plan in genau dem Rahmen der Rettungsweg-Zeichnung (gleiche Lage, gleiche Größe) */
+
+/* ===== Runde 10 (1.12.): Dramaturgie nach Dok. 101 – zeigen, erklären, vertiefen; Gelb nur für „Kostenlos starten“ ===== */
+.ff-kapitel { padding-top: 128px; }
+.ff-knopf--gelb { background: var(--ff-akzent); color: var(--ff-tinte) !important; box-shadow: inset 0 0 0 1px rgba(19, 25, 25, .08); }
+@media (hover: hover) and (pointer: fine) { .ff-knopf--gelb:hover { background: var(--ff-akzent-hover); } }
+.ff-einstieg .ki-feld button { background: var(--ff-akzent); color: var(--ff-tinte); border-radius: var(--p-radius-bedien); font-family: var(--ff-display); font-size: var(--p-schrift-16); box-shadow: inset 0 0 0 1px rgba(19, 25, 25, .08); }
+@media (hover: hover) and (pointer: fine) {
+.ff-einstieg .ki-feld button:hover { background: var(--ff-akzent-hover); }
+}
+.ff-einstieg .ki-feld button:focus-visible { outline: 2px solid var(--p-farbe-fokus); }
+
+/* Reiter auf hellem Grund (Ebenen, Generator, Sortierung, Zielgruppen) */
+.ff-reiter--dunkel { margin-top: 24px; }
+@media (max-width: 1100px) { .ff-reiter--dunkel button:not([aria-current]) { color: rgba(19, 25, 25, .55) !important; } }
+@media (max-width: 899px) { html .ff-reiter--dunkel button:not([aria-current]) { color: rgba(19, 25, 25, .55) !important; } }
+
+/* Kennzahlen, Häkchen in Abschnitten ausserhalb einer Szene */
+
+/* 2 Nutzen */
+.ff-nutzen-spalten { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(24px, 3vw, 48px); }
+.ff-nutzen-spalten li { display: grid; align-content: start; gap: 8px; }
+.ff-nutzen-spalten h3 { margin: 12px 0 0; font-size: var(--p-schrift-20); letter-spacing: -.015em; line-height: var(--p-zeile-eng); }
+.ff-nutzen-spalten p { margin: 0; color: var(--ff-grau); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); max-width: 36ch; }
+.ff-nutzen-bild { height: 176px; border-radius: var(--p-radius-flaeche); background: var(--ff-papier); padding: 24px; display: grid; align-content: center; overflow: hidden; }
+.ff-nutzen-zahlen { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+.ff-nutzen-zahlen dt { font-size: var(--p-schrift-13); color: var(--ff-grau); }
+.ff-nutzen-zahlen dd { margin: 4px 0 0; font-family: var(--ff-display); font-size: var(--p-schrift-24); letter-spacing: -.02em; line-height: var(--p-zeile-titel); font-variant-numeric: tabular-nums; }
+.ff-nutzen-pruef { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; font-size: var(--p-schrift-15); }
+.ff-nutzen-pruef li { display: flex; align-items: center; gap: 8px; }
+.ff-nutzen-pruef span { color: var(--ff-grau); }
+.ff-nutzen-pruef b { margin-left: auto; font-family: var(--ff-display); font-weight: var(--p-gewicht-normal); font-size: var(--p-schrift-18); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ff-nutzen-streifen { display: flex; gap: 4px; height: 100%; min-height: 120px; }
+.ff-nutzen-streifen span { flex-basis: 0; min-width: 0; border-radius: var(--p-radius-bedien); padding: 8px; display: grid; align-content: end; gap: 4px; color: var(--ink-brand); }
+.ff-nutzen-streifen b { font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-13); white-space: nowrap; }
+.ff-nutzen-streifen em { font-style: normal; font-size: var(--p-schrift-12); opacity: .75; white-space: nowrap; }
+.ff-nutzen .ff-knoepfe { margin-top: 48px; }
+
+/* 3 So funktioniert's */
+.ff-kopf--hell { margin-bottom: 24px; }
+.ff-kopf--hell .ff-titel { color: #F4F6F5; }
+.ff-kopf--hell .ff-titel span { color: #B5C8E6; }
+.ff-ablauf-satz { margin: 16px auto 24px; max-width: 56ch; min-height: 3.1em; text-align: center; color: #DCE6F3; font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); text-wrap: balance; }
+.ff-ablauf-blatt { width: 62%; box-shadow: 0 1px 2px rgba(19, 25, 25, .06), 0 14px 36px -14px rgba(19, 25, 25, .25); }
+
+/* 4 Generator (gleiche Größen wie die Chat-Szene, in cqi der Bühne) */
+
+/* 5 Varianten */
+.ff-flaeche--varianten .ff-kopf { margin-bottom: 8px; }
+.ff-flaeche--varianten .ff-text { color: var(--sage-900); }
+
+/* 6 Grundstück in Ebenen */
+.ff-eb-bild { display: grid; place-items: center; }
+.ff-eb-svg { width: 100%; max-height: 600px; overflow: visible; }
+.ff-eb-satz { min-height: 4.7em; }
+.ff-eb-ebene { fill: #fff; stroke: rgba(19, 25, 25, .16); stroke-width: .6; }
+.ff-eb-ebene.ist-an { stroke: rgba(19, 25, 25, .45); }
+.ff-eb-flur { fill: none; stroke: #A9B6B2; stroke-width: .5; }
+.ff-eb-flur.ist-wahl { fill: rgba(47, 111, 208, .18); }
+.ff-eb-grenze { fill: none; stroke: var(--site-select); stroke-width: 1.6; stroke-linejoin: round; }
+.ff-eb-grenze--leise { stroke-width: 1; opacity: .55; }
+.ff-eb-bplan-feld { fill: url(#ff-eb-schraffur); opacity: .55; }
+.ff-eb-schraffur-linie { stroke: var(--sage-600); stroke-width: .7; }
+.ff-eb-baugrenze { fill: none; stroke: var(--sage-800); stroke-width: 1; stroke-dasharray: 4 3; }
+.ff-eb-laerm--1 { fill: var(--apt-2); opacity: .5; }
+.ff-eb-laerm--2 { fill: var(--apt-4); opacity: .45; }
+.ff-eb-wasser { fill: var(--apt-1); }
+.ff-eb-plan { fill: none; stroke: var(--sage-800); stroke-width: .5; }
+
+/* 9 Außerdem in PLOTRA */
+.ff-kacheln { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 16px; }
+.ff-kachel { position: relative; isolation: isolate; overflow: hidden; grid-column: span 2; min-height: 184px; padding: 24px; border-radius: var(--p-radius-flaeche); display: grid; align-content: end; gap: 8px; background: var(--ff-frost-2); }
+.ff-kachel:nth-child(-n+2) { grid-column: span 3; }
+.ff-kachel h3 { margin: 0; font-size: var(--p-schrift-20); letter-spacing: -.015em; line-height: var(--p-zeile-eng); }
+.ff-kachel p { margin: 0; color: var(--ff-grau); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); max-width: 42ch; }
+.ff-kachel .ff-feld { position: absolute; inset: -60px; z-index: -2; filter: blur(48px); }
+.ff-kachel--gross .ff-feld { background: radial-gradient(45% 55% at 85% 20%, var(--sage-100), transparent 70%), radial-gradient(50% 60% at 10% 90%, var(--apt-4), transparent 70%), radial-gradient(40% 40% at 30% 10%, #93A8A2, transparent 70%), var(--fog-100); }
+.ff-kachel--feld .ff-feld { background: radial-gradient(45% 50% at 15% 15%, var(--sage-100), transparent 70%), radial-gradient(50% 55% at 90% 90%, #9CB4D8, transparent 70%), var(--fog-100); }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld)::after { content: ""; position: absolute; inset: 0; z-index: -1; background-image: var(--ff-korn); background-size: 220px; mix-blend-mode: overlay; opacity: .55; pointer-events: none; }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) p { color: var(--sage-900); }
+@media (max-width: 899px) { .ff-kacheln { grid-template-columns: 1fr; } .ff-kachel, .ff-kachel:nth-child(-n+2) { grid-column: auto; min-height: 150px; } }
+
+/* 11 Für wen und Start */
+.ff-fuer-oben { display: grid; justify-items: center; gap: 12px; margin-bottom: 48px; }
+.ff-fuer-satz { margin: 0; max-width: 54ch; min-height: 3.1em; text-align: center; color: var(--ff-grau); font-size: var(--p-schrift-16); line-height: var(--p-zeile-text); text-wrap: balance; }
+.ff-fuer-satz a { color: var(--ff-tinte); text-decoration: underline; text-underline-offset: 3px; text-decoration-thickness: 1px; }
+
+/* Grundrisse: einzige Scroll-Erzählung, vier Schritte à etwa 400 px */
+
+@media (max-width: 1100px) {
+  .ff-kapitel { padding-top: 96px; }
+  .ff-nutzen-spalten { grid-template-columns: 1fr; gap: 32px; }
+}
+
+/* Längenbudget (Dok. 101: Grenze 10.800 px bei 1440 × 900) */
+.ff-kapitel { padding-top: 96px; }
+.ff-standort { padding-top: 96px; }
+.ff-einstieg .ki-schluss { padding-block: clamp(96px, 8vw, 128px); }
+.ff-kachel { min-height: 168px; }
+.ff-hero { padding-top: 128px; }
+.ff-hero-flaeche { margin-top: 48px; }
+@media (min-width: 1101px) { .ff-hero-flaeche .ff-flaeche-inhalt { padding-top: 64px; } }
+.ff-standort .ff-flaeche-inhalt { padding-block: clamp(32px, 4vw, 48px); }
+.ff-fuer-oben { margin-bottom: 32px; }
+/* Gelb und Farbfelder behalten im Dunkelmodus dunkle Schrift */
+.ff .ff-knopf--gelb, .ff-einstieg .ki-feld button { color: var(--ink-brand) !important; }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) h3 { color: var(--ink-brand); }
+.ff-kachel:is(.ff-kachel--gross, .ff-kachel--feld) p { color: var(--sage-900); }
+
+/* ===== Runde 11 (1.12.): ausgedünnt, Aufnahmen aus der App (Clip) mit nachgebauter Szene als Ersatz ===== */
+.ff-clip { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; background: var(--ff-papier); }
+.ff-kacheln { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.ff-kachel, .ff-kachel:nth-child(-n+2) { grid-column: auto; }
+.ff-kachel--bild { align-content: start; min-height: 0; padding: 12px 12px 24px; background: var(--ff-frost-2); }
+.ff-kachel--bild h3, .ff-kachel--bild p { padding: 0 8px; }
+.ff-kachel-bild { position: relative; aspect-ratio: 16 / 10; margin-bottom: 12px; border-radius: var(--p-radius-flaeche); overflow: hidden; background: var(--ff-papier); container-type: inline-size; }
+.ff-kachel-bild > :not(video) { position: absolute; inset: 0; }
+.ff-kachel-papier { position: absolute; inset: 0; display: grid; place-items: center; padding: 6%; background: var(--ff-papier); }
+.ff-kachel-papier .ff-eb-svg { height: 100%; width: auto; max-width: 100%; }
+.ff-kachel-papier.ff-szene-frei { aspect-ratio: auto; }
+.ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio: auto; }
+.ff-kachel--text { min-height: 168px; }
+.ff-werkzeuge .ff-quellen { margin-top: 16px; }
+@media (max-width: 1100px) { .ff-kacheln { grid-template-columns: 1fr 1fr; } }
+@media (max-width: 640px) { .ff-kacheln { grid-template-columns: 1fr; } }
+html .ff .ff-kachel-bild .st2-bild { position: absolute; inset: 0; aspect-ratio: auto; }
+
+/* ===== Runde 12 (1.12.): Abstands- und Schriftsystem, ein einziger gelber Knopf (Kopf), Adressfeld im Hero ===== */
+/* Abstände: 4er-Raster, benannte Stufen. Nur diese Werte für Lücken, Innenabstände und Kapitelabstände verwenden. */
+:root {
+  --ff-a-1: 4px; --ff-a-2: 8px; --ff-a-3: 12px; --ff-a-4: 16px; --ff-a-5: 24px;
+  --ff-a-6: 32px; --ff-a-7: 48px; --ff-a-8: 64px; --ff-a-9: 96px; --ff-a-10: 128px;
+  /* Schrift: Stufen mit Verhältnis ≈ 1,25, große Stufen fließend zwischen 390 und 1440 px Breite */
+  --ff-s-klein: 13px;   /* Etiketten in Karten */
+  --ff-s-meta: 15px;    /* Quellen, Nebeninfos */
+  --ff-s-text: 17px;    /* Fließtext */
+  --ff-s-lead: clamp(18px, 1.2vw + 13px, 20px);
+  --ff-s-h3: clamp(20px, 0.8vw + 16px, 24px);
+  --ff-s-zahl: clamp(26px, 1.2vw + 20px, 34px);
+  --ff-s-h2: clamp(34px, 2.6vw + 24px, 56px);
+  --ff-s-h1: clamp(44px, 4vw + 28px, 84px);
+}
+.ff-titel { font-size: var(--ff-s-h2); }
+.ff-hero h1 { font-size: var(--ff-s-h1); }
+.ff-hero-text p { font-size: var(--ff-s-lead); margin-top: var(--ff-a-4); }
+.ff-text { font-size: var(--ff-s-text); margin-top: var(--ff-a-3); }
+.ff-kopf { margin-bottom: var(--ff-a-7); }
+.ff-kapitel, .ff-standort { padding-top: var(--ff-a-9); }
+.ff-nutzen-spalten h3, .ff-kachel h3 { font-size: var(--ff-s-h3); }
+.ff-nutzen-zahlen dd { font-size: var(--ff-s-zahl); }
+.ff-kachel p { font-size: var(--ff-s-text); }
+.ff-quellen { font-size: var(--ff-s-meta); }
+.ff-nutzen-spalten, .ff-kacheln { gap: var(--ff-a-5); }
+.ff-nutzen-bild { margin-bottom: var(--ff-a-2); }
+@media (max-width: 1100px) { .ff-kapitel, .ff-standort { padding-top: var(--ff-a-8); } }
+
+/* Nur ein gelber Knopf: „Kostenlos testen“ im Kopf. Alle anderen Hauptknöpfe Graphit. */
+.ff-einstieg .ki-feld button, .ff-adresse button { background: var(--ff-tinte); color: #fff !important; box-shadow: none; }
+@media (hover: hover) and (pointer: fine) {
+.ff-einstieg .ki-feld button:hover,
+.ff-adresse button:hover { background: #2A3332; }
+}
+
+/* Adressfeld im Hero */
+.ff-adresse { display: flex; align-items: center; gap: var(--ff-a-2); width: min(100%, 520px); margin-top: var(--ff-a-6); padding: 8px 8px 8px var(--ff-a-5); border-radius: var(--p-radius-bedien); background: #fff; box-shadow: 0 0 0 1px var(--ff-linie), 0 12px 32px -18px rgba(19, 25, 25, .35); }
+.ff-adresse input { flex: 1; min-width: 0; height: 44px; border: 0; outline: none; background: transparent; font: 400 var(--ff-s-text)/1 var(--ff-sans); color: var(--ink-brand); }
+.ff-adresse input::placeholder { color: #6C7573; }
+.ff-adresse button { flex: none; height: 44px; padding: 0 var(--ff-a-5); border: 0; border-radius: var(--p-radius-bedien); font: var(--p-gewicht-normal) var(--p-schrift-16)/1 var(--ff-display); cursor: pointer; transition: background-color var(--p-dauer-bedien), transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+.ff-adresse button:active { transform: scale(.97); }
+.ff-adresse:focus-within { box-shadow: 0 0 0 2px var(--p-farbe-fokus), 0 12px 32px -18px rgba(19, 25, 25, .35); }
+@media (max-width: 480px) { .ff-adresse button { padding: 0 var(--ff-a-4); font-size: var(--p-schrift-15); } }
+
+/* Export: neun Formate als ruhiges Raster */
+.ff-formate-gross { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 var(--ff-a-5); margin-top: var(--ff-a-6); }
+.ff-formate-gross li, .ff-formate-gross li:first-child { display: grid; gap: var(--ff-a-1); justify-content: start; padding: var(--ff-a-3) 0; border-top: 1px solid var(--ff-linie); border-bottom: 0; }
+.ff-formate-gross b { font-size: var(--ff-s-zahl); }
+.ff-formate-gross span { text-align: left; font-size: var(--ff-s-meta); }
+@media (max-width: 480px) { .ff-formate-gross { grid-template-columns: 1fr 1fr; } }
+
+/* ===== Runde 13 (1.12.): kein Gelb; Leiste mit Aufklappfeld (Muster amplemarket.com); Haarlinien-Raster (Muster mora.com) ===== */
+:root { --ff-akzent: var(--ff-tinte); --ff-akzent-hover: #2A3332; }
+.kf-start { margin: 12px var(--ff-rand) 12px 0; padding: 0 var(--ff-a-4); border-radius: var(--p-radius-bedien); background: var(--ink-brand); color: #fff !important; font-size: var(--p-schrift-15); font-family: var(--ff-sans); font-weight: var(--p-gewicht-betont); letter-spacing: 0; }
+@media (hover: hover) and (pointer: fine) {
+.kf-start:hover { background: #2A3332; }
+}
+.kf-start:active { background: #2A3332; transform: scale(.97); }
+.kf--dunkel .kf-start { background: #fff; color: var(--ink-brand) !important; }
+.kf-anmelden { margin: 12px var(--ff-a-2) 12px 0; padding: 0 var(--ff-a-4); border-radius: var(--p-radius-bedien); background: rgba(19, 25, 25, .06); font-size: var(--p-schrift-15); font-weight: var(--p-gewicht-betont); opacity: 1; transition: background-color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
+.kf-anmelden:hover { background: rgba(19, 25, 25, .1); }
+}
+.kf--dunkel .kf-anmelden { background: rgba(255, 255, 255, .12); }
+.kf-marke { padding-right: var(--ff-a-6); }
+
+.kf-leiste { position: relative; display: flex; align-items: center; }
+.kf-panel { position: absolute; top: calc(100% + 6px); z-index: 60; padding: var(--ff-a-2); border-radius: var(--p-radius-flaeche); background: #fff; color: var(--ink-brand); box-shadow: 0 0 0 1px rgba(19, 25, 25, .08), 0 18px 40px -18px rgba(19, 25, 25, .35); transform-origin: top left; overflow: hidden; }
+.kf-panel-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 260px; }
+.kf-panel-liste--zwei { grid-template-columns: repeat(2, 260px); }
+.kf-panel-liste a { display: grid; gap: 4px; padding: var(--ff-a-3) var(--ff-a-4); border-radius: var(--p-radius-flaeche); color: var(--ink-brand); text-decoration: none; transition: background-color var(--p-dauer-druck); }
+.kf-panel-liste a:focus-visible { background: #F1F4F3; outline: 2px solid var(--p-farbe-fokus); outline-offset: -2px; }
+@media (hover: hover) and (pointer: fine) {
+.kf-panel-liste a:hover { background: #F1F4F3; outline: none; }
+}
+.kf-panel-liste b { font-weight: var(--p-gewicht-betont); font-size: var(--p-schrift-15); }
+.kf-panel-liste span { font-size: var(--p-schrift-13); color: #56625F; }
+[data-theme="dark"] .kf-panel { background: #1D2524; color: var(--night-ink-100); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 18px 40px -18px rgba(0, 0, 0, .6); }
+[data-theme="dark"] .kf-panel-liste a { color: var(--night-ink-100); }
+@media (hover: hover) and (pointer: fine) {
+[data-theme="dark"] .kf-panel-liste a:hover { background: #283033; }
+}
+[data-theme="dark"] .kf-panel-liste span { color: #9AA6A3; }
+@media (min-width: 1000px) { .kf-menue { display: none; } .kf-anmelden { margin-left: auto; } }
+@media (max-width: 999px) { .kf-leiste { display: none; } }
+@media (max-width: 599px) { .kf-start { margin-right: 0; } }
+
+/* Haarlinien-Raster (Muster mora.com): zwei senkrechte Linien rahmen die Inhaltsspalte über die ganze Seite,
+   waagerechte Linien trennen die Abschnitte über die volle Breite, Zellen statt Abstände in Nutzen und Werkzeugen. */
+:root { --ff-spalte: 1440px; --ff-haar: rgba(19, 25, 25, .09); }
+[data-theme="dark"] { --ff-haar: rgba(230, 232, 232, .09); }
+.ff { position: relative; isolation: isolate; }
+.ff::before { content: ""; position: absolute; z-index: -1; top: 0; bottom: 0; left: max(0px, calc(50% - var(--ff-spalte) / 2)); right: max(0px, calc(50% - var(--ff-spalte) / 2)); border-inline: 1px solid var(--ff-haar); pointer-events: none; }
+.ff > :is(section, div):not(:first-child) { border-top: 1px solid var(--ff-haar); }
+.ff-kapitel { padding-block: var(--ff-a-8); }
+.ff-hero { padding-bottom: var(--ff-a-8); }
+@media (max-width: 1100px) { .ff-kapitel { padding-block: var(--ff-a-7); } }
+
+/* Nutzen: drei Zellen mit senkrechten Linien */
+.ff-nutzen-spalten { gap: 0; }
+.ff-nutzen-spalten li { padding: 0 var(--ff-a-5); border-left: 1px solid var(--ff-haar); }
+.ff-nutzen-spalten li:first-child { border-left: 0; padding-left: 0; }
+.ff-nutzen-spalten li:last-child { padding-right: 0; }
+@media (max-width: 1100px) { .ff-nutzen-spalten li { padding: var(--ff-a-5) 0 0; border-left: 0; border-top: 1px solid var(--ff-haar); } .ff-nutzen-spalten li:first-child { border-top: 0; padding-top: 0; } }
+
+/* Werkzeuge: Zellen auf einem 1-px-Raster statt Kacheln mit Abstand */
+.ff-kacheln { gap: 1px; background: var(--ff-haar); border: 1px solid var(--ff-haar); border-radius: 0; }
+.ff-kachel, .ff-kachel--bild, .ff-kachel--text { border-radius: 0; background: var(--ff-frost); padding: var(--ff-a-5); }
+.ff-kachel--bild h3, .ff-kachel--bild p { padding: 0; }
+.ff-kachel-bild { border-radius: var(--p-radius-flaeche); margin-bottom: var(--ff-a-4); }
+.ff-kachel--text { align-content: end; }
+[data-theme="dark"] .ff-kachel { background: #141A1A; }
+
+/* ===== Runde 14 (1.12.): Radien wie in der App (staging: --radius-control/--r-knopf 3px, große Flächen 0) ===== */
+:root { --ff-r: 3px; --ff-r-flaeche: 0px; }
+/* große Flächen: eckig */
+.ff-flaeche, .ff-export-tisch, .ff-kacheln, .ff-kachel { border-radius: var(--ff-r-flaeche); }
+/* Karten, Fenster, Felder, Bilder: 3 px */
+.ff-app, .ff-nutzen-bild, .ff-kachel-bild, .ff-blatt, .kf-panel,
+.ff-standort-karten .st2-karte, .ff-nutzen-streifen span { border-radius: var(--ff-r-flaeche); }
+.ff-einstieg .ki-feld { border-radius: var(--ff-r); }
+/* Knöpfe, Eingaben, Reiter, Menüpunkte: 3 px statt Pille */
+.ff-knopf, .ff-adresse, .ff-adresse button, .ff-reiter-wahl, .ff-einstieg .ki-feld button, .ff-einstieg .ki-anfragen button,
+.kf-start, .kf-anmelden, .kf-reiter, .kf-panel-liste a, .ff-modus, .ff-modus button { border-radius: var(--ff-r); }
+.ff-adresse { padding-left: var(--ff-a-4); padding: 4px 4px 4px var(--ff-a-4); }
+.ff-adresse button { height: 40px; }
+/* farbmodus.css steht später in der Kaskade: hier mit höherer Spezifität */
+
+/* ===== Runde 15 (1.12.): eine Inhaltsbreite für Kopf, Abschnitte und Rahmenlinien, auf das 48-px-Hintergrundraster eingerastet ===== */
+:root {
+  --ff-raster-schritt: 48px;
+  /* Inhaltsbreite: ein Vielfaches des Rasters, höchstens 28 Felder (1344 px), mit mindestens 16 px Rand */
+  --ff-inhalt: min(1344px, round(down, 100vw - 32px, var(--ff-raster-schritt)));
+  --ff-inhalt-links: calc((100vw - var(--ff-inhalt)) / 2);
+  --ff-r-flaeche: 6px;
+}
+@supports not (width: round(down, 100px, 48px)) { :root { --ff-inhalt: min(1344px, calc(100vw - 32px)); } }
+
+/* Abschnitte und Hero auf genau diese Breite */
+.ff-wrap { max-width: none; width: var(--ff-inhalt); padding-inline: 0; margin-inline: auto; }
+.ff-hero { max-width: none; width: var(--ff-inhalt); padding-inline: 0; margin-inline: auto; }
+
+/* Rahmenlinien genau an den Kanten des Inhalts. Von der Mitte der Seite aus gerechnet (02.12.2026): --ff-inhalt-links rechnet mit
+   100vw samt Bildlaufleiste, die Seite ist um deren Breite schmaler – die Linien standen je ~8 px zu weit innen. */
+.ff::before { left: calc(50% - var(--ff-inhalt) / 2); right: calc(50% - var(--ff-inhalt) / 2); }
+
+/* Hintergrundraster des Hero beginnt an der linken Inhaltskante: die Rahmenlinien liegen auf Rasterlinien */
+.ff-hero::before { inset: 0 calc(50% - 50vw); background:
+  linear-gradient(rgba(122, 146, 140, .16) 1px, transparent 1px),
+  linear-gradient(90deg, rgba(122, 146, 140, .16) 1px, transparent 1px);
+  background-size: var(--ff-raster-schritt) var(--ff-raster-schritt);
+  background-position: var(--ff-inhalt-links) 0; }
+
+/* Kopf: Zeichen und Knöpfe auf denselben Kanten, das Aufklappfeld im selben Rahmen */
+.kf { padding-inline: calc(50% - var(--ff-inhalt) / 2); }
+.kf-marke { padding-left: 0; }
+html .kf-start { margin-right: 0; }
+@media (max-width: 999px) { .kf-menue { padding-right: var(--ff-a-4); } }
+
+/* Flächen mit kleinem Radius */
+.ff-flaeche, .ff-export-tisch, .ff-kacheln { border-radius: var(--ff-r-flaeche); }
+.ff-kacheln { overflow: hidden; }
+
+/* ===== Runde 16 (1.12.): Kopf verdichtet sich beim Scrollen (Muster amplemarket.com) =====
+   Oben: Leiste über die Inhaltsbreite, ohne Grund. Ab 40 px Scrollen: 880 px breit, mittig, heller Grund mit Unschärfe,
+   kleiner Radius, feiner Schatten, Wortmarke klappt aufs Zeichen zusammen. 0,25 s, Kurve --ff-aus. */
+.kf { height: auto; padding: var(--ff-a-3) calc(50% - var(--ff-inhalt) / 2) 0; background: transparent !important; border-bottom: 0 !important; backdrop-filter: none !important; pointer-events: none; }
+.kf-innen { pointer-events: auto; display: flex; align-items: center; height: 52px; width: 100%; max-width: var(--ff-inhalt); margin: 0 auto; padding: 0; border-radius: var(--ff-r-flaeche); background: transparent; box-shadow: none;
+  transition: max-width var(--p-dauer-wechsel) var(--p-kurve-aus), padding var(--p-dauer-wechsel) var(--p-kurve-aus), background-color var(--p-dauer-wechsel) var(--p-kurve-aus), box-shadow var(--p-dauer-wechsel) var(--p-kurve-aus); }
+.kf--klein .kf-innen { max-width: 880px; padding: 4px 4px 4px var(--ff-a-4); background: rgba(251, 252, 251, .85); backdrop-filter: blur(12px); box-shadow: 0 0 0 1px rgba(19, 25, 25, .06), 0 1px 3px rgba(19, 25, 25, .05), 0 8px 24px -12px rgba(19, 25, 25, .18); color: var(--ff-tinte); }
+.kf-innen .kf-start, .kf-innen .kf-anmelden { margin-block: 0; height: 40px; }
+.kf-wort { display: inline-block; overflow: hidden; max-width: 8ch; white-space: nowrap; transition: max-width var(--p-dauer-wechsel) var(--p-kurve-aus), opacity var(--p-dauer-bedien) var(--p-kurve-aus); }
+.kf--klein .kf-wort { max-width: 0; opacity: 0; }
+.kf--klein .kf-marke { gap: 0; padding-right: var(--ff-a-4); }
+.kf-marke { transition: gap var(--p-dauer-wechsel) var(--p-kurve-aus), padding var(--p-dauer-wechsel) var(--p-kurve-aus); }
+.kf-panel { top: calc(100% + 8px); }
+[data-theme="dark"] .kf--klein .kf-innen { background: rgba(26, 32, 34, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 8px 24px -12px rgba(0, 0, 0, .6); color: var(--night-ink-100); }
+@media (max-width: 999px) { .kf--klein .kf-innen { max-width: var(--ff-inhalt); } }
+@media (prefers-reduced-motion: reduce) { .kf-innen, .kf-wort, .kf-marke { transition: none; } }
+
+/* ===== Runde 17 (1.12.): Abgleich – jede Schriftgröße und jeder Abstand auf eine Stufe des Systems ===== */
+:root {
+  /* Schrift: 13 · 15 · 17 · 21 · 26 · 33 · 52 · 68 (Verhältnis ≈ 1,25; große Stufen fließend) */
+  --ff-s-klein: 13px; --ff-s-meta: 15px; --ff-s-text: 17px;
+  --ff-s-lead: clamp(19px, .4vw + 15.5px, 21px);
+  --ff-s-h3: clamp(22px, .4vw + 18px, 26px);
+  --ff-s-zahl: clamp(28px, .5vw + 24px, 33px);
+  --ff-s-h2: clamp(34px, 1.8vw + 26px, 52px);
+  --ff-s-h1: clamp(42px, 2.6vw + 30px, 68px);
+  /* Zeilenhöhen */
+  --ff-z-titel: 1.05; --ff-z-h3: 1.2; --ff-z-text: 1.5; --ff-z-klein: 1.4;
+}
+/* Titel */
+html .ff-hero h1 { font-size: var(--ff-s-h1); line-height: var(--ff-z-titel); }
+html .ff-titel, html .ff-einstieg .ki-h2 { line-height: var(--ff-z-titel); }
+html .ff-titel, html .ff-einstieg .ki-h2 { font-size: var(--ff-s-h2); }
+/* Fließtext und Lead */
+html .ff-hero-text p { font-size: var(--ff-s-lead); line-height: var(--ff-z-text); }
+/* Zahlen */
+html .ff .ff-nutzen-pruef b { font-size: var(--ff-s-text); }
+/* Meta und klein */
+html .kf-panel-liste span { font-size: var(--ff-s-klein); }
+/* Knöpfe, Reiter, Leiste: eine Größe */
+html :is(.kf-start, .kf-anmelden, .ff-adresse button, .ff-einstieg .ki-feld button) { padding-inline: var(--ff-a-4); gap: var(--ff-a-2); }
+
+/* Abstände auf die Stufen 4 · 8 · 12 · 16 · 24 · 32 · 48 · 64 · 96 */
+html .ff .ff-flaeche-inhalt { padding: var(--ff-a-8) var(--ff-a-7); }
+html .ff .ff-hero-flaeche .ff-flaeche-inhalt { padding: var(--ff-a-8) var(--ff-a-7) var(--ff-a-6); }
+html .ff .ff-hero-flaeche { margin-top: var(--ff-a-7); }
+html .ff .ff-adresse { margin-top: var(--ff-a-6); }
+html .ff .ff-kopf { margin-bottom: var(--ff-a-7); }
+html .ff .ff-flaeche--varianten .ff-kopf { margin-bottom: 0; }
+html .ff .ff-nutzen-bild { height: 192px; padding: var(--ff-a-5); margin-bottom: var(--ff-a-4); }
+html .ff .ff-nutzen-spalten li { gap: 0; }
+html .ff .ff-nutzen-zahlen { gap: var(--ff-a-4) var(--ff-a-5); }
+html .ff .ff-nutzen-pruef { gap: var(--ff-a-3); }
+html .ff .ff-kachel { gap: var(--ff-a-2); }
+html .ff .ff-kachel-bild { margin-bottom: var(--ff-a-4); }
+html .ff .ff-quellen { margin-top: var(--ff-a-4); }
+html .ff .ff-mix { margin-top: var(--ff-a-4); }
+html .ff .ff-export-tisch { padding: var(--ff-a-7); gap: var(--ff-a-5); }
+html .ff .ff-app-leiste { gap: var(--ff-a-3); padding-inline: var(--ff-a-3); }
+ html .ff .ff-nutzen-pruef li { gap: var(--ff-a-2); }
+html .ff-einstieg .ki-schluss { padding-block: var(--ff-a-9); }
+html .ff-einstieg .ki-lead { margin-top: var(--ff-a-4); }
+html .ff-einstieg .ki-feld { margin-top: var(--ff-a-6); padding: var(--ff-a-4); }
+html .ff-einstieg .ki-feld textarea { padding: var(--ff-a-1) var(--ff-a-2); }
+html .ff-einstieg .ki-anfragen { margin-top: var(--ff-a-5); gap: var(--ff-a-2); }
+html .ff-einstieg .ki-anfragen button { padding: var(--ff-a-2) var(--ff-a-3); }
+html .ff-einstieg .ki-fuss { margin-top: var(--ff-a-5); }
+html .kf-marke { gap: var(--ff-a-3); }
+@media (max-width: 1100px) {
+  html .ff .ff-flaeche-inhalt, html .ff .ff-hero-flaeche .ff-flaeche-inhalt { padding: var(--ff-a-5) var(--ff-a-4); }
+    html .ff .ff-export-tisch { padding: var(--ff-a-5); }
+  html .ff-einstieg .ki-schluss { padding-block: var(--ff-a-8); }
+}
+html .ff .ff-mix li { padding-block: var(--ff-a-2); }
+html .ff .ff-mix :is(span, em) { font-size: var(--ff-s-meta); }
+html .ff .ff-mix b { font-size: var(--ff-s-text); }
+html .ff .ff-app-leiste { font-size: var(--ff-s-klein); }
+html .kf-menue { font-size: var(--ff-s-meta); font-family: var(--ff-sans); font-weight: var(--p-gewicht-betont); }
+html .ff .ff-export-raster { row-gap: var(--ff-a-6); }
+
+/* ===== Runde 18 (1.12.): Funnel Display nur für Überschriften, alles andere Funnel Sans (ganze Website) =====
+   Ausnahme: die Wortmarke „PLOTRA“ im Kopf und im Fuß. */
+html body :not(h1, h2, h3, h4, h1 *, h2 *, h3 *, h4 *, .ff-titel, .ff-titel *, .kf-marke b, .ffu-wortmarke, .ffu-wortmarke *) { font-family: var(--ff-sans) !important; }
+html body :is(h1, h2, h3, h4, .ff-titel) { font-family: var(--ff-display) !important; }
+/* Zahlen in Sans: ruhige Ziffern gleicher Breite */
+/* Nachtrag: Display nur für Seitentitel und Abschnittstitel (H1, H2). Zwischentitel (H3, H4) in Sans 500. */
+html body :is(h3, h4, h3 *, h4 *):not(#_) { font-family: var(--ff-sans) !important; font-weight: var(--p-gewicht-betont); letter-spacing: -.01em; }
+html body :is(h1, h2, .ff-titel) { font-family: var(--ff-display) !important; }
+
+/* ===== Runde 19 (1.12.): Raster läuft nicht mehr unter die Schrift =====
+   Freie Zone fest um den Textblock (nicht in Prozent der Hero-Höhe), dazu ein weicher Schein in Hintergrundfarbe hinter Titel,
+   Satz und Adressfeld, damit die Linien vor der Schrift ausblenden. */
+.ff-hero::before { mask-image: radial-gradient(ellipse min(1100px, 120vw) 380px at 50% 250px, transparent 45%, #000 100%); -webkit-mask-image: radial-gradient(ellipse min(1100px, 120vw) 380px at 50% 250px, transparent 45%, #000 100%); }
+.ff-hero-text { position: relative; isolation: isolate; }
+.ff-hero-text::before { content: ""; position: absolute; z-index: -1; inset: calc(-1 * var(--ff-a-7)) calc(-1 * var(--ff-a-9)); background: radial-gradient(closest-side, var(--ff-frost) 55%, color-mix(in oklab, var(--ff-frost) 0%, transparent) 100%); pointer-events: none; }
+[data-theme="dark"] .ff-hero-text::before { background: radial-gradient(closest-side, #141A1A 55%, transparent 100%); }
+@media (max-width: 640px) { .ff-hero-text::before { inset: calc(-1 * var(--ff-a-6)) calc(-1 * var(--ff-a-5)); } .ff-hero::before { mask-image: radial-gradient(ellipse 140vw 420px at 50% 230px, transparent 50%, #000 100%); -webkit-mask-image: radial-gradient(ellipse 140vw 420px at 50% 230px, transparent 50%, #000 100%); } }
+.kf-wort { max-width: 10ch; }
+.kf-marke, .kf-wort { flex: none; }
+.kf-wort { max-width: 120px; }
+.kf--klein .kf-wort { max-width: 0; }
+/* Raster endet nicht mitten in einer Zelle: es rastet an der Unterkante des Hero ein, dort schließt die Abschnittslinie ab */
+.ff-hero::before { background-position: var(--ff-inhalt-links) 100%; }
+
+/* ===== Runde 20 (1.12.): Skala nach den Referenzen (gemessen bei 1440 px: Synaps, Hektar, Mora, Amplemarket) =====
+   H1 ≈ 56–64 · H2 ≈ 40 · Zwischentitel 18–24 · Text 16 · Knöpfe 14–16 · Abschnitte 84–100.
+   Neu: 13 · 15 · 16 · 18 · 20 · 28 · 40 · 60. Untergrenzen bleiben: Fließtext ≥ 16, Metatext ≥ 15 (klein nur in Karten). */
+:root {
+  --ff-s-klein: 13px; --ff-s-meta: 15px; --ff-s-text: 16px;
+  --ff-s-lead: clamp(17px, .2vw + 15px, 18px);
+  --ff-s-h3: clamp(18px, .2vw + 16px, 20px);
+  --ff-s-zahl: clamp(24px, .4vw + 20px, 28px);
+  --ff-s-h2: clamp(30px, 1vw + 25.6px, 40px);
+  --ff-s-h1: clamp(40px, 2vw + 31.2px, 60px);
+}
+html body :is(h3, h4, h3 *, h4 *):not(#_) { font-weight: var(--p-gewicht-betont); letter-spacing: -.005em; }
+html .ff .ff-kapitel { padding-block: var(--ff-a-9); }
+html .ff .ff-kopf { margin-bottom: var(--ff-a-7); }
+@media (max-width: 1100px) { html .ff .ff-kapitel { padding-block: var(--ff-a-8); } }
+
+/* ===== Runde 21 (1.12.): Radien aus einem Guss – zwei Werte wie in der App =====
+   6 px: große Flächen (Farbfelder, Kachelraster, Exporttisch, verdichteter Kopf).
+   3 px: alles darin (Karten, Fenster, Knöpfe, Felder, Schalter) – auch in den nachgebauten Szenen.
+   Rund (50 %) nur für Punkte. */
+/* seit 02.12. nach Rolle getrennt: Flächen in den Szenen (Karten, Chat, Listen, Legenden) 16 px, Bedienteile 8 px */
+html body :is(.nh-szene, .st2-bild, .xb, .ff-blatt) :is(.nh-karte, .st-zahlen, .st-legende, .nh-chat, .nh-liste, .nh-variante) { border-radius: var(--p-radius-flaeche) !important; }
+html body :is(.nh-szene, .st2-bild, .xb, .ff-blatt) :is(.nh-knopf, .ist-an, .nh-pruefung, .nh-eingabe, .nh-suche, .nh-auswahl, .nh-freigabe, .nh-frage, .nh-antwort, .nh-fragen li, .nh-werkzeug) { border-radius: var(--p-radius-bedien) !important; }
+html body :is(.ff-modus, .ff-modus button, .sprache, .sprache a, .ffu-modus, .ffu-modus button) { border-radius: var(--p-radius-bedien) !important; }
+
+/* Nahaufnahmen auf dem Modell (Sonne, Fassade, 3D): Modell füllt die Kachel, oben links eine Marke wie in der App */
+.ff-modell { padding: 0; }
+.ff-modell > svg { width: 100%; height: 100%; display: block; }
+/* Modell in der Optik der App (staging, Schritt Auswerten): weiße Umgebung mit feinen Kanten, weiche Schatten,
+   geplanter Bau holzfarben, mit Fassade grau mit Fenstern und Ziegelsockel, Grenze petrol, Bäume salbei */
+html .ff-modell { background: #F1F3F2; }
+html .ff-modell .hz-raster, html .ff-modell .hz-masstext, html .ff-modell .hz-mass { display: none; }
+html .ff-modell .hz-umgebung .hz-wand { fill: #FFFFFF; stroke: #B7C1BE; stroke-width: .6; }
+html .ff-modell .hz-umgebung .hz-wand--licht { fill: #F4F6F5; }
+html .ff-modell .hz-umgebung .hz-dach { fill: #FFFFFF; stroke: #B7C1BE; stroke-width: .6; }
+html .ff-modell .hz-haus .hz-wand { fill: #C9A27A; stroke: #9A7653; stroke-width: .7; }
+html .ff-modell .hz-haus .hz-wand--licht { fill: #D8B78F; }
+html .ff-modell .hz-haus .hz-dach { fill: #E3C8A2; stroke: #9A7653; stroke-width: .7; }
+html .ff-modell .hz-geschoss { stroke: rgba(122, 88, 55, .35); }
+html .ff-modell--fassade .hz-haus .hz-wand { fill: #B9BDBB; stroke: #6F7674; }
+html .ff-modell--fassade .hz-haus .hz-wand--licht { fill: #CDD1CF; }
+html .ff-modell--fassade .hz-haus .hz-dach { fill: #9EA3A1; stroke: #6F7674; }
+html .ff-modell--fassade .hz-geschoss { stroke: rgba(40, 46, 44, .25); }
+html .ff-modell .hz-fenster { fill: #4E5654; }
+html .ff-modell .hz-fenster--eg { fill: #A4503A; }
+html .ff-modell .hz-schatten-umgebung, html .ff-modell .hz-schatten-haus { opacity: .32; }
+html .ff-modell .hz-schatten path { fill: #7F8C89; }
+html .ff-modell .hz-grenze { stroke: #2F6E70; stroke-width: 1.2; }
+html .ff-modell .hz-krone { fill: #5F8E82; stroke: none; }
+html .ff-modell .hz-stamm { stroke: #5F8E82; }
+
+/* ===== Runde 22 (1.12.): Nahaufnahmen in der Optik der App (Tokens von staging: Graphit #22292B, gedämpft #5F6669,
+   Linie #E8EAEA, Fläche #F3F6F5, Zustand Petrol #3E7C80 auf #E3EFEF, Auswahl #2F6FD0) ===== */
+:root { --app-tinte: #22292B; --app-grau: #5F6669; --app-linie: #E8EAEA; --app-flaeche: #F3F6F5; --app-petrol: var(--use-retail); --app-petrol-hell: #E3EFEF; }
+
+/* Generator (Schritt Baukörper) */
+
+/* Auswerten (Schritt 5): Panel links, Modell rechts */
+.ff-ausw { position: absolute; inset: 0; display: grid; grid-template-columns: 34% 1fr; background: var(--app-flaeche); color: var(--app-tinte); font-size: 1.35cqi; }
+.ff-ausw-modell { position: relative; overflow: hidden; }
+.ff-ausw-modell > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Ebenen-Kachel: Panel wie in der App (Schalter petrol), daneben der Stapel */
+.ff-eb-kachel { display: grid; grid-template-columns: 52% 1fr; place-items: stretch; padding: 0; background: var(--app-flaeche); font-size: 2.3cqi; color: var(--app-tinte); }
+.ff-eb-stapel { display: grid; place-items: center; padding: 3%; }
+.ff-eb-stapel .ff-eb-svg { width: 100%; height: 100%; }
+
+/* Variantenkarten wie im Variantenvergleich der App: Linienplan oben, Werte mit Abweichung gegenüber dem Bezug */
+/* Suchfeld in den Szenen mit Fokusrahmen in Petrol wie „Wo möchten Sie bauen?“ */
+html body .nh-szene .nh-suche { box-shadow: 0 0 0 1.5px var(--app-petrol), 0 0 0 .5cqi var(--app-petrol-hell) !important; }
+
+/* ===== Runde 23 (1.12.): flache Funktionsgrafiken (Sonne, Fassade, 3D) – Panel links, Diagramm rechts, ruhige Bewegung ===== */
+.ff-fkt { display: grid; grid-template-columns: 44% 1fr; align-items: stretch; padding: 0; background: var(--app-flaeche); color: var(--app-tinte); font-size: 2.3cqi; }
+.ff-fkt--breit { grid-template-columns: 1fr; }
+
+.ff-fkt-bild { width: 100%; height: 100%; display: block; }
+.ff-fkt-horizont { fill: none; stroke: #C9D0CE; stroke-width: 1; }
+.ff-fkt-bahn { fill: none; stroke: #C9D0CE; stroke-width: 1; stroke-dasharray: 3 3; }
+.ff-fkt-sonne { fill: #F2B544; stroke: #fff; stroke-width: 2; }
+.ff-fkt-haus { fill: #C9A27A; stroke: #8E6C4B; stroke-width: 1; }
+.ff-fkt-schatten { fill: #7F8C89; opacity: .28; }
+.ff-sonne-schatten { transform-box: fill-box; transform-origin: 50% 0; transform: skewX(0deg) scaleY(.6); }
+
+/* Fassade */
+.ff-fas-wand { fill: #D9DDDB; stroke: #6F7674; stroke-width: 1; }
+.ff-fas-attika { stroke: #6F7674; stroke-width: 3; }
+.ff-fas-fenster { fill: #4E5654; opacity: 0; }
+.ff-fas-fenster--eg { fill: #A4503A; }
+.ff-fkt.ist-an .ff-fas-fenster { animation: ff-fenster var(--p-dauer-flaeche) var(--p-kurve-aus) forwards; animation-delay: calc(.3s + var(--r) * .22s); }
+@keyframes ff-fenster { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .ff-fas-fenster { opacity: 1; animation: none !important; } }
+
+/* 3D-Umgebung als ruhige Isometrie */
+.ff-geo-linie { fill: none; stroke: #C9D3D0; stroke-width: .8; }
+.ff-geo-bestand .ff-geo-d { fill: #fff; } .ff-geo-bestand .ff-geo-l { fill: #F1F3F2; } .ff-geo-bestand .ff-geo-r { fill: #E2E6E4; }
+.ff-geo-bestand polygon { stroke: #A9B4B1; stroke-width: .6; stroke-linejoin: round; }
+.ff-geo-plan .ff-geo-d { fill: #E3C8A2; } .ff-geo-plan .ff-geo-l { fill: #D8B78F; } .ff-geo-plan .ff-geo-r { fill: #C9A27A; }
+.ff-geo-plan polygon { stroke: #8E6C4B; stroke-width: .6; stroke-linejoin: round; }
+.ff-fkt-chips { position: absolute; left: 2.4cqi; bottom: 2.4cqi; }
+@media (prefers-reduced-motion: reduce) { .ff-fkt * { animation: none !important; } }
+html .ff .ff-kachel-papier.ff-fkt { place-items: stretch; padding: 0; }
+html .ff .ff-fkt .ff-fkt-bild { padding: 6% 4%; }
+.ff-fkt-nord { font-size: 9px; fill: var(--app-grau); font-family: var(--ff-sans); }
+.ff-fkt .ff-fkt-schatten { fill: #7F8C89; opacity: .3; }
+.ff-sonne-schatten { animation: none !important; }
+
+/* ===== Runde 24 (1.12.): obere Werkzeugreihe – Visualisieren (Schieber, breit) und Parken ===== */
+html .ff .ff-kachel--breit { grid-column: span 2; }
+html .ff .ff-kachel--breit .ff-kachel-bild { aspect-ratio: auto; height: calc(100% - 64px); min-height: 0; }
+html .ff .ff-kacheln > .ff-kachel--breit { display: grid; grid-template-rows: 1fr auto auto; }
+@media (max-width: 1100px) { html .ff .ff-kachel--breit { grid-column: span 2; } }
+@media (max-width: 640px) { html .ff .ff-kachel--breit { grid-column: auto; } html .ff .ff-kachel--breit .ff-kachel-bild { aspect-ratio: 16 / 10; height: auto; } }
+.ff-vgl { position: absolute; inset: 0; cursor: ew-resize; user-select: none; touch-action: pan-y; outline: none; }
+.ff-vgl:focus-visible { box-shadow: inset 0 0 0 2px var(--p-farbe-fokus); }
+.ff-vgl-bild { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+.ff-vgl-oben { clip-path: inset(0 calc(100% - var(--pos)) 0 0); }
+.ff-vgl-griff { position: absolute; top: 0; bottom: 0; left: var(--pos); width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgba(19, 25, 25, .15); }
+.ff-vgl-griff i { position: absolute; top: 50%; left: 50%; width: 28px; height: 28px; border-radius: 50%; background: #fff; transform: translate(-50%, -50%); box-shadow: 0 0 0 1px rgba(19, 25, 25, .12), 0 4px 12px -4px rgba(19, 25, 25, .35); }
+.ff-vgl-griff i::before, .ff-vgl-griff i::after { content: ""; position: absolute; top: 50%; width: 0; height: 0; border-block: 4px solid transparent; transform: translateY(-50%); }
+.ff-vgl-griff i::before { left: 7px; border-right: 5px solid var(--app-tinte); }
+.ff-vgl-griff i::after { right: 7px; border-left: 5px solid var(--app-tinte); }
+/* Parken */
+.ff-park-flaeche { fill: #fff; stroke: #A9B4B1; stroke-width: 1; }
+.ff-park-gasse { fill: #EEF1F0; }
+.ff-park-mitte { stroke: #C9D0CE; stroke-width: 1; stroke-dasharray: 4 4; }
+.ff-park-platz { fill: var(--app-petrol-hell); stroke: var(--app-petrol); stroke-width: .8; opacity: 0; }
+.ff-fkt.ist-an .ff-park-platz { animation: ff-fenster var(--p-dauer-wechsel) var(--p-kurve-aus) forwards; animation-delay: calc(.3s + var(--i) * .06s); }
+@media (prefers-reduced-motion: reduce) { .ff-park-platz { opacity: 1; } }
+/* Ebenen-Panel im Ablauf-Fenster: Schrift auf die Fenstergröße */
+.ff-ablauf-ebenen { position: absolute; inset: 0; container-type: inline-size; }
+.ff-ablauf-ebenen .ff-eb-kachel { font-size: 1.6cqi; grid-template-columns: 34% 1fr; }
+/* Grundrisse: Kopfleiste über dem Plan wie in der App */
+
+/* Funktionskacheln: Panelschrift lesbar */
+html .ff .ff-fkt { font-size: 2.9cqi; }
+
+/* ===== Runde 25 (1.12.): nichts muss umgeschaltet werden ===== */
+/* Hero: stille Schrittanzeige statt Reiter */
+/* So funktioniert's: fünf Karten, oben zwei, unten drei */
+
+/* Varianten: Bestwert je Kennzahl markiert */
+
+/* ===== Runde 26 (1.12.): Kartenebenen reicher – Kataster, B-Plan, Lärm, Hochwasser, Gelände ===== */
+.ff-eb-bp-wa { fill: #F4DCD7; }
+.ff-eb-bp-mi { fill: #EBD9B9; }
+.ff-eb-bp-gruen { fill: #D7E7CC; }
+.ff-eb-bp-strasse { fill: none; stroke: #fff; stroke-width: 9; stroke-linecap: butt; }
+.ff-eb-text { font-size: 9px; fill: #8A6A5E; font-family: var(--ff-sans); font-weight: var(--p-gewicht-betont); }
+html .ff-eb-baugrenze { stroke: #4E5654; stroke-width: 1; stroke-dasharray: 5 2 1 2; }
+.ff-eb-laerm { fill: none; stroke-linecap: butt; }
+html .ff-eb-laerm--1 { stroke: #D7D1EC; opacity: 1; fill: none; }
+html .ff-eb-laerm--2 { stroke: #A99BD6; opacity: 1; fill: none; }
+html .ff-eb-laerm--3 { stroke: #6E5AA8; opacity: 1; fill: none; }
+html .ff-eb-wasser { fill: #7FA8DB; }
+.ff-eb-flut { fill: #C9DCF2; }
+.ff-eb-hoehe { fill: none; stroke: #8FA38C; stroke-width: .7; }
+
+/* ===== Runde 27 (1.12.): Parken wie das Werkzeug der App, Standort-Panel, Nutzen-Kacheln als App-Karten ===== */
+.ff-fkt--rechts { grid-template-columns: 1fr 44%; }
+.ff-park-flaeche { fill: #8E918F; stroke: #6F7674; stroke-width: 1; }
+.ff-park-gasse { fill: #9FA3A1; }
+.ff-park-insel { fill: #E6EBE6; stroke: #B7C1BE; stroke-width: .8; }
+html .ff-park-platz { fill: none; stroke: #fff; stroke-width: .9; opacity: 0; }
+.ff-fkt.ist-an .ff-park-platz { animation: ff-fenster var(--p-dauer-wechsel) var(--p-kurve-aus) forwards; animation-delay: calc(.2s + var(--i) * .03s); }
+.ff-park-punkt { fill: #fff; stroke: var(--app-tinte); stroke-width: 1; }
+
+/* Standort im Ablauf: Panel links, Karte rechts */
+
+/* Nutzen: weiße App-Karten auf der Fläche */
+html .ff .ff-nutzen-bild { height: 208px; padding: var(--ff-a-4); background: var(--app-flaeche); display: grid; align-items: stretch; }
+.ff-nk-plan { position: relative; border-radius: var(--p-radius-bedien); overflow: hidden; background: #fff; box-shadow: 0 0 0 1px var(--app-linie); }
+html .ff .ff-nutzen-bild { grid-template-rows: 1fr; }
+html .ff .ff-nk-plan { height: 100%; min-height: 160px; }
+
+/* ===== Runde 28 (1.12.): Bausteine aus komponenten/ui (ui.css); hier nur noch Anordnung und Schriftgröße je Rahmen =====
+ * Die Bausteine messen in em: Panels in Szenen erben die cqi-Schrift ihres Rahmens, auf der Seite die Kleinschrift. */
+.ff-ausw > .ui-panel, .ff-eb-kachel > .ui-panel, .ff-fkt > .ui-panel { overflow: hidden; }
+.ff-ausw { font-size: 1.6cqi; }
+.ff-ablauf-ebenen .ff-eb-kachel { font-size: 1.6cqi; grid-template-columns: 36% 1fr; }
+.ui-liste > .ui-gruppe { border-bottom: 0; padding-bottom: 0; margin-top: .5em; }
+.ui-mix { display: flex; gap: 1px; height: 1.5em; }
+.ui-mix span { flex-basis: 0; display: grid; place-items: center; border-radius: 1px; font-size: .8em; color: var(--ui-tinte); }
+.ff-vgl-marke { position: absolute; top: var(--ff-a-3); font-size: var(--ff-s-klein); }
+.ff-vgl-marke--links { left: var(--ff-a-3); } .ff-vgl-marke--rechts { right: var(--ff-a-3); }
+/* Nutzen: weiße App-Karten auf grauer Fläche, Schrift der Seite */
+.ff-nutzen-bild { font-size: var(--ff-s-klein); }
+.ff-nutzen-bild > .ui-panel { height: 100%; }
+.ff-nk-plan { display: grid; place-items: center; padding: var(--ff-a-2); }
+.ff-nk-plan .nh-planbild { width: 100%; height: 100%; }
+/* Grundstück: Flurstücke von oben */
+.ff-gs-karte { background: #EEF1EF; }
+.ff-gs-karte svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ff-gs-flur { fill: #fff; stroke: #B9C2BF; stroke-width: .5; transition: fill var(--p-dauer-flaeche) var(--p-kurve-aus), stroke var(--p-dauer-flaeche); }
+.ff-gs-flur.ist-wahl { fill: var(--app-petrol-hell); stroke: var(--app-petrol); stroke-width: .8; }
+.ff-gs-grenze { fill: none; stroke: var(--app-tinte); stroke-width: 1.2; }
+/* Erreichbarkeit als oberste Kartenschicht */
+.ff-eb-iso { fill: var(--app-petrol); stroke: var(--app-petrol); stroke-width: .8; }
+.ff-eb-iso--1 { fill-opacity: .08; } .ff-eb-iso--2 { fill-opacity: .12; } .ff-eb-iso--3 { fill-opacity: .18; }
+.ff-eb-ziel { stroke: #fff; stroke-width: .6; }
+.ff-eb-ziel--0 { fill: var(--use-retail); } .ff-eb-ziel--1 { fill: #C98A3D; } .ff-eb-ziel--2 { fill: #6E9A5B; } .ff-eb-ziel--3 { fill: #5A6FB0; } .ff-eb-ziel--4 { fill: #A9657F; }
+
+/* So funktioniert's: fünf Zeilen, Bild breit auf farbiger Fläche, Text daneben, Seiten im Wechsel */
+.ff-schritte { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ff-a-9); }
+.ff-schritt { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 8fr); gap: var(--ff-a-8); align-items: center; }
+.ff-schritt--rechts { grid-template-columns: minmax(0, 8fr) minmax(0, 4fr); }
+.ff-schritt--rechts .ff-schritt-text { order: 2; }
+.ff-schritt-text { display: grid; gap: var(--ff-a-3); max-width: 34ch; }
+html .ff .ff-schritt-text h3:not(#_) { margin: 0; font-size: var(--ff-s-zahl); line-height: var(--ff-z-h3); font-family: var(--ff-sans); font-weight: var(--p-gewicht-betont); letter-spacing: -.01em; }
+html .ff .ff-schritt-text p:not(#_) { margin: 0; font-size: var(--ff-s-lead); line-height: var(--ff-z-text); color: var(--ff-grau); }
+html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-7); }
+.ff-schritt-bild .ff-app { width: 100%; }
+@media (max-width: 900px) {
+  .ff-schritte { gap: var(--ff-a-8); }
+  .ff-schritt, .ff-schritt--rechts { grid-template-columns: 1fr; gap: var(--ff-a-4); }
+  .ff-schritt--rechts .ff-schritt-text { order: 0; }
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-4); }
+}
+/* Parken: Panel breiter, damit „Umlaufend“ und „Doppelreihen“ ganz stehen */
+html .ff .ff-fkt--rechts { grid-template-columns: 1fr 54%; }
+.ff-fkt--rechts .ui-segment, .ff-fkt--rechts .ui-wahl { font-size: .78em; }
+
+/* ===== Runde 29 (1.12.): Nutzen – drei gleiche Zellen zwischen Haarlinien (Muster mora.com) =====
+ * Jede Spalte gleich eingerückt, damit die Rahmenlinien frei bleiben; Karte und Titel stehen bündig auf derselben Kante. */
+html .ff .ff-nutzen-spalten > li:not(#_) { padding: 0 var(--ff-a-5); }
+html .ff .ff-nutzen-bild:not(#_) { height: 200px; padding: 0; margin-bottom: var(--ff-a-4); background: none; }
+html .ff .ff-nutzen-bild > :is(.ui-panel, .ff-nk-plan) { height: 100%; min-height: 0; box-sizing: border-box; }
+html .ff .ff-nutzen-spalten h3:not(#_) { margin: 0; }
+@media (max-width: 1100px) {
+  html .ff .ff-nutzen-spalten > li:not(#_) { padding: var(--ff-a-5) var(--ff-a-4) 0; }
+  html .ff .ff-nutzen-spalten > li:first-child:not(#_) { padding-top: 0; }
+}
+
+/* ===== Runde 30 (2.12.): Leiste auf base-ui (Navigation Menu) =====
+ * Muster amplemarket.com wie bisher: das Feld wandert mit dem Reiter (Positioner: top/left), passt Breite und Höhe an
+ * (Popup: --popup-width/--popup-height), der Inhalt gleitet in Richtung des Wechsels (data-activation-direction). */
+.kf-leiste-liste { list-style: none; margin: 0; padding: 0; display: flex; gap: var(--ff-a-1); }
+.kf-reiter { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: var(--ff-a-2); height: 40px; padding: 0 var(--ff-a-3); border-radius: var(--ff-r); font-size: var(--p-schrift-15); cursor: pointer; transition: background-color var(--p-dauer-bedien); } /* Höhe 40 statt 36 (02.12.2026) */
+.kf-reiter[data-popup-open] { background: rgba(19, 25, 25, .06); }
+@media (hover: hover) and (pointer: fine) {
+.kf-reiter:hover { background: rgba(19, 25, 25, .06); }
+}
+.kf--dunkel .kf-reiter[data-popup-open] { background: rgba(255, 255, 255, .12); }
+@media (hover: hover) and (pointer: fine) {
+.kf--dunkel .kf-reiter:hover { background: rgba(255, 255, 255, .12); }
+}
+.kf-reiter:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+.kf-reiter-pfeil { display: inline-flex; transition: transform var(--p-dauer-bedien) var(--p-kurve-aus); }
+.kf-reiter-pfeil svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.kf-reiter-pfeil[data-popup-open] { transform: rotate(180deg); }
+.kf-positioner { z-index: 60; --kf-dauer: var(--p-dauer-wechsel); --kf-kurve: var(--p-kurve-aus); transition: top var(--kf-dauer) var(--kf-kurve), left var(--kf-dauer) var(--kf-kurve); } /* 240 ms, Kurve „aus“ (02.12.2026, vorher .35 s) */
+.kf-positioner[data-instant] { transition: none; }
+html .kf-panel { position: relative; top: auto; box-sizing: border-box; width: var(--popup-width); height: var(--popup-height); padding: 0; border-radius: var(--ff-r-flaeche); transform-origin: var(--transform-origin);
+  transition: opacity var(--kf-dauer) var(--kf-kurve), transform var(--kf-dauer) var(--kf-kurve), width var(--kf-dauer) var(--kf-kurve), height var(--kf-dauer) var(--kf-kurve); }
+html .kf-panel:is([data-starting-style], [data-ending-style]) { opacity: 0; transform: translateY(-6px) scale(.98); }
+html .kf-panel[data-ending-style] { transition-duration: var(--p-dauer-druck); }
+/* Breite/Höhe wandern nur beim Reiterwechsel; beim ersten Öffnen (und Schließen) nur Deckkraft und Weg (02.12.2026) */
+html .kf-panel:is([data-starting-style], [data-ending-style]), html .kf-positioner[data-instant] .kf-panel { transition-property: opacity, transform; }
+.kf-viewport { position: relative; overflow: hidden; width: 100%; height: 100%; }
+.kf-inhalt { box-sizing: border-box; width: max-content; padding: var(--ff-a-2); transition: opacity calc(var(--kf-dauer) * .5) var(--kf-kurve), transform calc(var(--kf-dauer) * .5) var(--kf-kurve); } /* Inhalt halbe Dauer (02.12.2026) */
+.kf-inhalt:is([data-starting-style], [data-ending-style]) { opacity: 0; }
+.kf-inhalt[data-starting-style][data-activation-direction="right"], .kf-inhalt[data-ending-style][data-activation-direction="left"] { transform: translateX(28px); }
+.kf-inhalt[data-starting-style][data-activation-direction="left"], .kf-inhalt[data-ending-style][data-activation-direction="right"] { transform: translateX(-28px); }
+@media (prefers-reduced-motion: reduce) { .kf-positioner { transition: none; } html .kf-panel, .kf-inhalt { transition-property: opacity; } html .kf-panel:is([data-starting-style], [data-ending-style]), .kf-inhalt:is([data-starting-style], [data-ending-style]) { transform: none; } .kf-reiter-pfeil { transition: none; } }
+@media (max-width: 999px) { html .kf-leiste { display: none; } }
+
+/* ===== Runde 31 (2.12.): Handy-Menü auf base-ui (Dialog) =====
+ * Wie bisher: die Fläche öffnet sich von oben (clip-path), der Inhalt blendet etwas später ein; Schließen geht schneller.
+ * base-ui setzt data-starting-style/data-ending-style und wartet das Ende des Übergangs ab, bevor es die Fläche entfernt. */
+.kf-flaeche { outline: none; clip-path: inset(0% 0% 0% 0%); transition: clip-path var(--p-dauer-flaeche) var(--p-kurve-bewegung); }
+.kf-flaeche:is([data-starting-style], [data-ending-style]) { clip-path: inset(0% 0% 100% 0%); }
+.kf-flaeche[data-ending-style] { transition-duration: var(--p-dauer-wechsel); }
+.kf-flaeche-innen { transition: opacity var(--p-dauer-wechsel) ease .15s; }
+.kf-flaeche:is([data-starting-style], [data-ending-style]) .kf-flaeche-innen { opacity: 0; }
+.kf-flaeche[data-ending-style] .kf-flaeche-innen { transition: opacity var(--p-dauer-druck) ease; }
+html .kf-unten { justify-content: space-between; align-items: center; gap: var(--ff-a-4); }
+.kf-schliessen { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; height: 36px; padding: 0 var(--ff-a-3); border-radius: var(--ff-r); font-size: var(--ff-s-meta); font-weight: var(--p-gewicht-betont); cursor: pointer; background: rgba(19, 25, 25, .06); transition: background-color var(--p-dauer-bedien); }
+@media (hover: hover) and (pointer: fine) {
+.kf-schliessen:hover { background: rgba(19, 25, 25, .1); }
+}
+.kf-schliessen:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+[data-theme="dark"] .kf-schliessen { background: rgba(255, 255, 255, .1); }
+@media (prefers-reduced-motion: reduce) { .kf-flaeche, .kf-flaeche-innen { transition: none; } }
+/* Handy: Marke, „Menü“ und „Kostenlos testen“ passen nebeneinander (bei 375 px waren es 386 px auf 336 px) */
+@media (max-width: 599px) {
+  html .kf-innen .kf-marke { padding-right: 0; }
+  html .kf-innen .kf-menue { padding: 0 var(--ff-a-3); }
+  html .kf-innen .kf-start { margin-right: 0; padding: 0 var(--ff-a-3); font-size: var(--p-schrift-13); white-space: nowrap; }
+}
+/* Menüfläche schmal: zwei Spalten unter 1000 px, eine unter 600 px (vorher immer vier, die Einträge liefen ineinander) */
+@media (max-width: 999px) { html .kf-flaeche-innen { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ff-a-7) var(--ff-a-5); padding-top: 96px; } }
+@media (max-width: 599px) {
+  html .kf-flaeche-innen { grid-template-columns: 1fr; gap: var(--ff-a-6); padding: 96px var(--ff-a-5) var(--ff-a-6); }
+  html .kf-gruppe a { font-size: var(--p-schrift-20); }
+  html .kf-gruppe ul { gap: var(--ff-a-2); }
+  /* offen: „Schließen“ ist länger als „Menü“, der Schriftzug weicht, das Zeichen bleibt */
+  html .kf--offen .kf-wort { display: none; }
+  html .kf-menue { flex-shrink: 0; }
+}
+/* offen und gescrollt: die Einträge laufen nicht unter den Kopf, er bekommt den Grund der Menüfläche */
+@media (max-width: 999px) {
+  html .kf.kf--offen { background: #EEF2F0 !important; }
+  html[data-theme="dark"] .kf.kf--offen { background: #151A1B !important; }
+}
+
+/* ===== Runde 32 (2.12.): Design-System (packages/marke/system.css) – die Website-Namen zeigen auf das System =====
+ * Neue Regeln schreiben die --p-* Tokens direkt; diese Aliase halten die bestehenden Regeln gültig. */
+:root {
+  --p-familie-sans: var(--ff-sans);
+  --p-familie-display: var(--ff-display);
+  --ff-a-1: var(--p-abstand-4); --ff-a-2: var(--p-abstand-8); --ff-a-3: var(--p-abstand-12); --ff-a-4: var(--p-abstand-16); --ff-a-5: var(--p-abstand-24);
+  --ff-a-6: var(--p-abstand-32); --ff-a-7: var(--p-abstand-48); --ff-a-8: var(--p-abstand-64); --ff-a-9: var(--p-abstand-96); --ff-a-10: var(--p-abstand-128);
+  --ff-s-klein: var(--p-text-ui); --ff-s-meta: var(--p-text-meta); --ff-s-text: var(--p-text-fliess); --ff-s-lead: var(--p-text-lead);
+  --ff-s-h3: var(--p-text-h3); --ff-s-zahl: var(--p-text-zahl); --ff-s-h2: var(--p-text-h2); --ff-s-h1: var(--p-text-h1);
+  --ff-z-titel: var(--p-zeile-titel); --ff-z-h3: var(--p-zeile-eng); --ff-z-text: var(--p-zeile-text); --ff-z-klein: var(--p-zeile-klein);
+  --ff-r: var(--p-radius-bedien); --ff-r-flaeche: var(--p-radius-flaeche);
+  --ff-aus: var(--p-kurve-aus);
+  --app-tinte: var(--p-farbe-text); --app-grau: var(--p-farbe-text-2); --app-linie: var(--p-farbe-linie); --app-flaeche: var(--p-farbe-hover);
+  --app-petrol: var(--p-farbe-zustand); --app-petrol-hell: var(--p-farbe-zustand-flaeche);
+}
+/* Szenen: die Bausteine wachsen mit der cqi-Schrift ihres Rahmens (Maßeinheit 1/13 der Schrift) */
+.ff-ausw, .ff-eb-kachel, .ff-fkt, .ff-ablauf-ebenen { --p-px: calc(1em / 13); }
+
+/* ===== Runde 33 (2.12.): Rückmeldung wie in der App – jeder drückbare Teil des Kopfs gibt nach (p-dauer-druck, scale .97) ===== */
+.kf-reiter, .kf-anmelden, .kf-schliessen, .kf-menue { transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+:is(.kf-reiter, .kf-anmelden, .kf-schliessen, .kf-menue):active { transform: scale(.97); }
+
+/* ===== Runde 34 (2.12.): Prüfung der ganzen Website (ui-craft, ui-ux-pro-max, Awwwards-Maßstab) =====
+ * Hero blendet per CSS ein: sichtbar ab dem ersten Bild, ohne auf JavaScript zu warten; bei reduzierter Bewegung sofort da. */
+@keyframes ff-ein { from { opacity: 0; transform: translateY(8px); } }
+@keyframes ff-blende { from { opacity: 0; } }
+/* Dauer 400 ms aus der Bewegungsregel (DAUER_S.flaeche), vorher 0,5 und 0,8 s (Prüfrunde 4, 02.12.2026) */
+.ff-ein { animation: ff-ein var(--p-dauer-flaeche) var(--p-kurve-aus) var(--v, 0s) both; }
+.ff-ein--blende { animation-name: ff-blende; }
+@media (prefers-reduced-motion: reduce) { .ff-ein { animation: ff-blende var(--p-dauer-bedien) var(--p-kurve-aus) both; } } /* kurz, ohne Weg (02.12.2026) */
+/* Tippziele: „Menü“ war 86 × 18 px, Fußlinks 20 px hoch; jetzt 44 px bzw. 28 px (WCAG 2.5.8: mindestens 24), Abstände unverändert */
+html .kf-menue { min-height: 44px; align-self: center; }
+.ffu-spalten a { display: inline-block; padding-block: 4px; margin-block: -4px; }
+/* Markensatz im Fuß: Salbei 600 hatte 3,6 : 1 bei 20 px, Salbei 800 hat 8,6 : 1 */
+html .ffu-marke p { color: var(--sage-800); }
+[data-theme="dark"] .ffu-marke p { color: var(--sage-200); }
+/* Adressfeld: Platzhalter mit 5,9 : 1 statt 3,1 : 1; auf dem Handy Feld und Knopf untereinander, sonst wird der Platzhalter abgeschnitten */
+html .ff-adresse input::placeholder { color: var(--p-farbe-text-2); opacity: 1; }
+@media (max-width: 440px) {
+  html .ff .ff-adresse { flex-wrap: wrap; padding: 4px; }
+  html .ff-adresse input { flex: 1 1 100%; padding-inline: var(--ff-a-3); }
+  html .ff-adresse button { flex: 1 1 100%; }
+}
+/* Kopf rechts (02.12.): „Anmelden“ hell, „Registrieren“ Graphit (.kf-start) bündig an der Inhaltskante */
+html .kf-innen .kf-start { margin-right: 0; }
+
+/* ===== Runde 35 (02.12.2026): Bewegung, Paket E ===== */
+/* Hero-Adressfeld: Eingabe 40 px hoch mit 8 px Radius (vorher 44 px, 0) */
+html .ff-adresse input { height: 40px; border-radius: var(--p-radius-bedien); }
+/* Handy-Hinweis unter dem Feld: nur unter 768 px, ruhige Zeile */
+.ff-handy-hinweis { display: none; }
+@media (max-width: 767px) { html .ff-hero-text .ff-handy-hinweis { display: block; margin-top: var(--ff-a-3); max-width: 36ch; font-size: var(--p-schrift-13); line-height: var(--p-zeile-klein); color: var(--p-farbe-text-2); } }
+/* Auswerten-Szene: die Zielbalken folgen dem Fortschritt Bild für Bild, ohne eigenen Übergang */
+.ff-ausw--direkt .ui-ziel-balken i { transition: none; }
+
+/* Seitenübergänge zwischen Dokumenten (View Transitions): alte Seite 120 ms aus, neue 240 ms mit 8 px Weg; der Kopf bleibt stehen.
+   Beim Laden über einen Übergang (html.vt, pagereveal im Kopf-Skript) entfällt die Einstiegs-Animation der Unterseiten-Bänder. */
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition { navigation: auto; }
+  .kf { view-transition-name: kopf; }
+  ::view-transition-old(root) { animation: ff-vt-aus var(--p-dauer-druck) var(--p-kurve-aus) both; }
+  ::view-transition-new(root) { animation: ff-vt-ein var(--p-dauer-wechsel) var(--p-kurve-aus) both; }
+  ::view-transition-group(kopf) { animation-duration: 0s; }
+  html.vt :is(.s-sk-titel, .s-sk-satz, .s-sk-buehne), html.vt .seitenkopf[data-ton="dunkel"] :is(.hauptzeile, .vorspann) { animation: none; }
+}
+@keyframes ff-vt-aus { to { opacity: 0; } }
+@keyframes ff-vt-ein { from { opacity: 0; transform: translateY(8px); } }
+
+/* ===== Prüfrunde 4 (02.12.2026): Website-Befunde A, C, D ===== */
+
+/* D · Hauptknopf überall über die Knopf-Tokens: eine Farbe (Graphit 100, im dunklen Modus hell), Gewicht 500,
+   Drücken 120 ms mit Kurve „aus“ (vorher #131919/400 neben #22292B/500, „Registrieren“ sprang ohne Übergang).
+   Auch der Kopfknopf im dunklen Modus: Grund und Schrift kamen beide aus #131919 (1:1). */
+html :is(.kf-start, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-knopf--voll) {
+  background: var(--p-knopf-haupt-grund); color: var(--p-knopf-haupt-text) !important; font-weight: var(--p-gewicht-betont);
+  transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), transform var(--p-dauer-druck) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+  html :is(.kf-start, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-knopf--voll):hover { background: var(--p-knopf-haupt-hover); }
+}
+html :is(.kf-start, .ff-adresse button, .ff-einstieg .ki-feld button, .ff-knopf--voll):active { background: var(--p-knopf-haupt-hover); transform: scale(.97); }
+/* auf dunklem Band im hellen Modus (Unterseiten-Kopf oben): umgekehrt, sonst Graphit auf Graphit */
+:root:not([data-theme="dark"]) .kf--dunkel .kf-start { background: #fff; color: var(--graphite-100) !important; }
+
+/* D · Kopfleiste beim Scrollen ohne Layout-Animation: feste Breite, feste Polster, die Wortmarke bleibt stehen.
+   Der Grund (Fläche, Unschärfe, Schatten) liegt auf ::before, ragt 16 px nach links und 4 px nach außen und blendet nur per opacity ein. */
+html .kf-innen, html .kf--klein .kf-innen { position: relative; isolation: isolate; max-width: var(--ff-inhalt); padding: 0; background: transparent; box-shadow: none; backdrop-filter: none;
+  transition: color var(--p-dauer-wechsel) var(--p-kurve-aus); }
+html .kf-innen::before { content: ""; position: absolute; z-index: -1; inset: -4px -4px -4px calc(-1 * var(--ff-a-4)); border-radius: var(--ff-r-flaeche); pointer-events: none;
+  background: rgba(251, 252, 251, .85); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 0 0 1px rgba(19, 25, 25, .06), 0 1px 3px rgba(19, 25, 25, .05), 0 8px 24px -12px rgba(19, 25, 25, .18);
+  opacity: 0; transition: opacity var(--p-dauer-wechsel) var(--p-kurve-aus); }
+html .kf--klein .kf-innen::before { opacity: 1; }
+[data-theme="dark"] .kf-innen::before { background: rgba(26, 32, 34, .85); box-shadow: 0 0 0 1px rgba(255, 255, 255, .08), 0 8px 24px -12px rgba(0, 0, 0, .6); }
+html .kf-wort, html .kf--klein .kf-wort { max-width: none; opacity: 1; transition: none; }
+html .kf-marke, html .kf--klein .kf-marke { gap: 8px; transition: none; }
+@media (min-width: 600px) { html .kf--klein .kf-marke { padding-right: var(--ff-a-6); } }
+@media (max-width: 599px) { html .kf-innen::before { inset: -4px -4px -4px -8px; } }
+
+/* A · Farbmodus-Inseln: die Werkzeug- und Nutzenbilder bleiben hell (scripts/farbmodus-inseln.mjs); ihr Rahmen kippt nicht mit */
+[data-theme="dark"] :is(.ff-nutzen-bild, .ff-kachel-bild) { background: var(--p-farbe-flaeche); }
+
+/* C · Belege: ruhige Zeile mit vier prüfbaren Angaben, Haarlinie oben wie die Exportformate */
+.ff-belege-liste { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: var(--ff-a-6) var(--ff-a-5); }
+.ff-belege-liste > li { display: grid; align-content: start; gap: var(--ff-a-2); padding-top: var(--ff-a-4); border-top: 1px solid var(--ff-linie); }
+html .ff .ff-beleg-wert { margin: 0; font-family: var(--ff-display); font-size: var(--p-text-zahl); line-height: var(--p-zeile-titel); letter-spacing: -.02em; color: var(--ff-tinte); font-variant-numeric: tabular-nums; }
+html .ff .ff-belege-liste h3 { margin: 0; font-size: var(--p-text-fliess); font-weight: var(--p-gewicht-betont); line-height: var(--p-zeile-eng); color: var(--ff-tinte); }
+html .ff .ff-belege-liste p:not(.ff-beleg-wert) { margin: 0; font-size: var(--p-text-meta); line-height: var(--p-zeile-text); color: var(--ff-grau); max-width: 34ch; }
+.ff-belege-liste a { color: var(--ff-tinte); text-decoration: underline; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.ff-beleg-links { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--ff-a-1); font-size: var(--p-text-meta); }
+.ff-beleg-links a { display: inline-flex; align-items: center; min-height: 32px; }
+@media (max-width: 1100px) { .ff-belege-liste { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 599px) { .ff-belege-liste { grid-template-columns: 1fr; gap: var(--ff-a-5); } .ff-beleg-links a { min-height: 44px; } }
+
+/* C · „In fünf Schritten“: Nummer als Teil des Titels, kompakter (Bild 7 von 12 Spalten, Abstand 64 statt 96, Bildpolster 32) */
+.ff-schritt-nr { display: inline-block; margin-right: .45em; color: var(--ff-grau); font-variant-numeric: tabular-nums; }
+html .ff .ff-schritte { gap: var(--ff-a-8); }
+html .ff .ff-schritt { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: var(--ff-a-7); }
+html .ff .ff-schritt--rechts { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); }
+html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-6); }
+@media (max-width: 899px) {
+  html .ff .ff-schritte { gap: var(--ff-a-7); }
+  html .ff .ff-schritt, html .ff .ff-schritt--rechts { grid-template-columns: 1fr; gap: var(--ff-a-4); }
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-4); }
+}
+
+/* C · „Wie viel passt“ auf dem Telefon: Titel gehört sichtbar zu seiner Karte (12 unter dem Bild, 32 bis zur nächsten Linie) */
+@media (max-width: 1100px) {
+  html .ff .ff-nutzen-spalten > li:not(#_) { padding-bottom: var(--ff-a-6); }
+  html .ff .ff-nutzen-spalten > li:last-child:not(#_) { padding-bottom: 0; }
+  html .ff .ff-nutzen-bild { margin-bottom: var(--ff-a-3); }
+}
+
+/* C · Export: Titel mittig über dem Raster */
+html .ff .ff-export .ff-kopf { margin-bottom: var(--ff-a-6); }
+html .ff .ff-export .ff-formate-gross { margin-top: 0; }
+
+/* C · Szenen auf dem Telefon: Kernmotiv statt ganzem Fenster. Die Szene wird 2,15-mal so breit gerechnet wie das Fenster
+   (die Szenen skalieren mit der Szenenbreite, cqi) und im Fenster angeschnitten: die Schrift steht bei ≈ 11 px statt 6–8 px.
+   Schritte zeigen das Panel links (Flurstücke, Karten, Generator, Kennzahlen), „Grundrisse“ die Mitte (Plan).
+   Der Hero bleibt ganz: seine Schlussszene sind fünf Variantenkarten nebeneinander, auch angeschnitten nicht lesbar (bewusst). */
+@media (max-width: 599px) {
+  /* 02.12.2026 (Nutzer: Grafiken wirkten abgeschnitten): Fenster bleibt ganz (Rahmen, Leiste, Ecken), nur der Inhalt darin
+     ist 2,15-fach gerechnet und zeigt den Ausschnitt – wie die App auf schmalem Bildschirm. Höhe = volle Szenenhöhe. */
+  html .ff .ff-schritt-bild .ff-flaeche-inhalt { padding: var(--ff-a-3); }
+  html .ff .ff-schritt-bild .ff-app { width: 100%; max-width: none; }
+  html .ff .ff-schritt-bild .ff-app-bild { aspect-ratio: 16 / 21.5; container-type: normal; }
+  html .ff .ff-schritt-bild .ff-app-ebene { right: auto; width: 215%; container-type: inline-size; }
+  html .ff .ff-schritt:nth-child(4) .ff-schritt-bild .ff-app-ebene { left: -57.5%; }
+}
+
+/* C · Fuß: Tippflächen auf dem Telefon mindestens 44 px (Links, Recht, Farbmodus, Sprache) – Trefferfläche über Polster bzw. ::after, Bild unverändert */
+@media (max-width: 767px) {
+  html .ffu-spalten a { padding-block: 10px; margin-block: -10px; }
+  html .ffu-spalten ul { gap: var(--ff-a-4); }
+  html .ffu-recht > a { min-height: 44px; }
+  html :is(.ff-modus button, .ffu-recht .sprache a) { position: relative; }
+  html :is(.ff-modus button, .ffu-recht .sprache a)::after { content: ""; position: absolute; inset: -8px -2px; }
+}
+
+/* C · Eine Schriftleiter für Startseite und Unterseiten: H1 = --p-text-h1 (40–60), H2 = --p-text-h2 (30–40), Funnel Display 400.
+   Vorher auf Unterseiten H1 66 und H2 36–52 (zwei Größen auf einer Seite), „Womit fangen Sie an?“ 72. Artikeltitel des Blogs bleiben. */
+html :is(.s-sk-titel, .seitenkopf .hauptzeile, .s-bk .s-sk-titel) { font-size: var(--p-text-h1); line-height: var(--p-zeile-titel); font-weight: var(--p-gewicht-normal); }
+html main :is(.ub-titel, .s-ab-titel, .s-rd-titel, .s-bu-titel, .s-ba-titel, .s-le-titel, .s-sr-titel, .s-pp-titel, .s-ck-titel, .s-kap-titel, .eg-titel, .s-pf-titel, .s-faq-titel, .ki-h2) {
+  font-size: var(--p-text-h2); line-height: var(--p-zeile-titel); font-weight: var(--p-gewicht-normal); font-family: var(--ff-display); }
+html main .s-kn-seite .s-ab-titel { font-size: var(--p-schrift-20); }
+
+/* C · Kopf der Unterseiten: eine linke Kante für Titel und Bühne (vorher Titel x 100, Bühne x 60 bei 1440 px) */
+html .s-sk-kopf { width: min(1320px, 100% - 2 * var(--rand-x)); }
+/* Kontrast auf dem Salbei-Schein: der helle Schein oben links und rechts lag unter Titel und Vorspann (gerechnet 3,5–4,1 : 1 bei hohen Köpfen
+   mit Bühne). Schein auf 30 % und der obere Verlauf eine Stufe dunkler: weißer Titel ≥ 7 : 1, grauer Titelteil und Vorspann ≥ 5,6 : 1. */
+html .s-sk, html .seitenkopf[data-ton="dunkel"] { background:
+  radial-gradient(48% 70% at 12% 0%, rgba(143, 167, 161, .3) 0%, transparent 72%),
+  radial-gradient(42% 60% at 92% 8%, rgba(143, 167, 161, .3) 0%, transparent 70%),
+  radial-gradient(70% 55% at 30% 115%, var(--site-select) 0%, transparent 70%),
+  radial-gradient(50% 50% at 95% 110%, #2759A8 0%, transparent 70%),
+  linear-gradient(180deg, #3A5251 0%, #26383C 42%, #1E3550 75%, #24518F 100%);
+  background-repeat: no-repeat; background-size: 100% 100%; background-color: #26383C; }
+html .s-sk-titel span { color: #CAD6D2; }
+/* Brotkrumen im s-sk-Kopf (Glossar, Blog) */
+html .s-sk .krumen { color: var(--auf-dunkel-2); }
+html .s-sk .krumen a { color: var(--auf-dunkel); }
+/* ===== Linke Kante (Nutzer 02.12.2026: keine zentrierten Texte, Layout neu gedacht) =====
+   Ein Raster, eine Kante: alles beginnt an der linken Inhaltskante (--ff-inhalt), nichts steht auf der Mittelachse.
+   Abschnittsköpfe wie Plankopf-Felder: Haarlinie über die Inhaltsbreite, Titel zweizeilig links (schwarz / grau),
+   ein Satz rechts unten. Schritte wechseln die Seite.
+   Abschluss am Desktop mittig. Mobil eine Spalte, dieselbe Kante. Die Wortmarke im Fuß bleibt Grafik. */
+html .ff-hero-text, html .ff .ff-kopf, html .ki-innen { justify-items: start; text-align: left; }
+html .ff-quellen { text-align: left; }
+
+/* Einstieg: Titel, Satz und Adresse oben links, das App-Fenster darunter über die ganze Breite */
+html .ff-hero-text { max-width: none; }
+html .ff-hero h1 span { display: block; }
+html .ff-hero-text p { max-width: 44ch; }
+
+/* Abschnittskopf als Feld: Linie, Titel links (7 von 12), Satz rechts unten */
+html .ff .ff-kapitel > .ff-wrap > .ff-kopf { max-width: none; margin-inline: 0; padding-top: var(--ff-a-5); border-top: 1px solid var(--ff-linie);
+  grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: var(--ff-a-7); align-items: end; }
+html .ff .ff-kopf .ff-titel { max-width: none; }
+html .ff .ff-kopf .ff-titel span { display: block; }
+html .ff .ff-kapitel > .ff-wrap > .ff-kopf .ff-text { grid-column: 2; margin: 0; }
+
+/* So funktioniert’s: Bild und Text wechseln wieder die Seite (Nutzer 02.12.2026, wie vorher); Text bleibt linksbündig */
+
+/* Abschluss „Womit fangen Sie an?“ bleibt am Desktop mittig (Nutzer 02.12.2026); mobil linksbündig wie der Rest */
+html .ff-einstieg .ki-innen { width: var(--ff-inhalt); max-width: none; padding-inline: 0; margin-inline: auto; }
+@media (min-width: 768px) {
+  html .ki-innen { justify-items: center; text-align: center; }
+  html .ki-innen > .ki-h2 { max-width: 20ch; }
+}
+
+/* Einstieg: Adresseingabe rechts auf Höhe des Titels (Nutzer 02.12.2026): Titel links (7 von 12), Satz und Eingabe rechts (5 von 12), unten bündig */
+@media (min-width: 1101px) {
+  html .ff-hero-text { grid-template-columns: minmax(0, 7fr) minmax(0, 5fr); column-gap: var(--ff-a-7); align-items: end; }
+  html .ff-hero-text > h1 { grid-column: 1; grid-row: 1 / span 2; }
+  html .ff-hero-text > p:not(.ff-handy-hinweis) { grid-column: 2; grid-row: 1; margin-top: 0; }
+  html .ff .ff-hero-text > .ff-adresse { grid-column: 2; grid-row: 2; width: 100%; margin-top: var(--ff-a-4); }
+}
+
+@media (max-width: 1100px) {
+  html .ff .ff-kapitel > .ff-wrap > .ff-kopf { grid-template-columns: 1fr; row-gap: var(--ff-a-3); }
+  html .ff .ff-kapitel > .ff-wrap > .ff-kopf .ff-text { grid-column: 1; }
+}
+@media (max-width: 899px) { html .ki-innen .ki-feld { justify-self: stretch; } }
+
+/* Eine Kante für alle Seiten (02.12.2026): Unterseiten lagen bei 1440 px auf fünf Kanten (60 / 64 / 88 / 100 / 120 px),
+   Kopfzeile und Startseite auf 48. Jetzt beginnen Seitenkopf, Bühne, Abschnitte, Rechtstexte, Artikel und Abschluss auf --ff-inhalt (Lesetexte behalten ihre Zeilenlänge). */
+html :is(.s-sk-kopf, .s-sk-buehne, main .site-container, main .rahmen, .s-ab-innen, .s-rd-innen, .s-wt-innen, .s-bk-leiste, .ki-innen) {
+  width: var(--ff-inhalt); max-width: none; margin-inline: auto; padding-inline: 0; }
+html .ffu-innen { width: var(--ff-inhalt); max-width: none; padding-inline: 0; }
+
+/* Werkzeuge (Nutzer 02.12.2026: Kacheln klebten ohne Abstand aneinander): jede Kachel eine eigene Fläche mit 16 px Radius
+   und Haarlinie, 24 px Abstand wie bei „Wie viel passt“; vorher ein Raster mit 1 px Fugen */
+html .ff .ff-kacheln { gap: var(--ff-a-5); background: none; border: 0; border-radius: 0; overflow: visible; }
+html .ff .ff-kacheln > .ff-kachel { border-radius: var(--p-radius-flaeche); box-shadow: inset 0 0 0 1px var(--ff-haar); }
+@media (max-width: 599px) { html .ff .ff-kacheln { gap: var(--ff-a-4); } }
+
+/* „Wie viel passt“ (Nutzer 02.12.2026): die drei Karten bündig an den Inhaltskanten, 24 px Abstand wie die Werkzeug-Kacheln;
+   vorher 24 px Polster je Spalte und Trennlinien – die Karten standen nach innen eingerückt */
+html .ff .ff-nutzen-spalten { gap: var(--ff-a-5); }
+html .ff .ff-nutzen-spalten > li:not(#_):not(#_) { padding: 0; border: 0; }
+@media (max-width: 1100px) { html .ff .ff-nutzen-spalten { gap: var(--ff-a-6); } }
+/* Alle Karten weiß gefüllt (Nutzer 02.12.2026), wie die Karten unter „Wie viel passt“; Dunkelmodus behält seine Kachelfarbe */
+html:not([data-theme="dark"]) .ff .ff-kacheln > .ff-kachel, html:not([data-theme="dark"]) .ff .ff-kachel :is(.ff-kachel-papier, .ff-kachel-bild) { background: #fff; }

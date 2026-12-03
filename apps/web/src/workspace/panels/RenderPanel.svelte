@@ -1,7 +1,7 @@
 <script lang="ts">
   import { PAL } from '../../lib/palette.gen';
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
-  import { maskPreference } from '../../lib/scene/renderMask';
+  import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -122,7 +122,16 @@
   let season = $state('auto');
   let mood = $state('natural');
   let weather = $state('partlyCloudy');
-  let people = $state(true);
+  // Belebung (Nutzer 02.12.2026: weitere Einstellungen) statt des Schalters „Menschen & Autos“
+  let crowd = $state<'none' | 'few' | 'lively'>('few');
+  let paving = $state('auto');
+  let greening = $state('none');
+  let adherence = $state('balanced');
+  /**
+   * Materialkarte gestalteter Gebäude (Nutzer 02.12.2026): Die Karte in reinen Farben färbte das Ergebnis ein. Standard sind jetzt
+   * Grenzlinien (Schwarz auf Weiß, keine Farbe): Die Geometrie der Materialwechsel bleibt, die Farben kommen nur aus dem Eingabebild.
+   */
+  let materialMap = $state<'outline' | 'off'>('outline');
   let notes = $state('');
   let loading = $state(false);
 
@@ -248,7 +257,11 @@
       weather,
       timeOfDayMinutes: ws.sun.minutes,
       dayOfYear: dayOfYear(ws.sun.month, ws.sun.day),
-      showPeopleAndCars: people,
+      showPeopleAndCars: crowd !== 'none',
+      crowd,
+      paving,
+      greening,
+      adherence,
       facadeMaterial,
       notes: notes.trim().slice(0, 300),
       floorCounts: ws.objects.filter((o) => o.type === 'building').map((o) => Math.max(1, buildingFloors(o as any))),
@@ -298,7 +311,16 @@
       const buildingMaterials = each
         ? renderBuildings.filter((b) => shot.positions[b.id]).map((b) => ({ material: matOf(b.id), ...shot.positions[b.id] }))
         : undefined;
-      return { shot, ...settings(withPhoto, aspectRatio), buildingMaterials, materialLegend: shot.mask && shot.maskLegend.length ? shot.maskLegend : undefined };
+      const legend = shot.mask && shot.maskLegend.length ? shot.maskLegend : undefined;
+      // ans Modell geht nur die Grenzlinienkarte (oder keine); die farbige Karte bleibt im Browser
+      const mask = legend && materialMap === 'outline' ? await outlineMask(shot.mask!) : undefined;
+      return {
+        shot: { ...shot, mask },
+        ...settings(withPhoto, aspectRatio),
+        buildingMaterials,
+        materialLegend: legend,
+        ...(legend ? { materialMapKind: materialMap } : {})
+      };
     } finally {
       if (facadesWereOff) ws.showFacade = false;
     }
@@ -392,6 +414,7 @@
 <PanelHeader title={t('Render view')} beta />
 <div class="form">
   <Select
+    size="small"
     label={t('Style')}
     stretch
     bind:value={style}
@@ -405,6 +428,7 @@
   {#if style !== 'physicalModel'}
     {#if !allDesigned}
       <Select
+        size="small"
         label={perBuilding || designedCount ? t('Facade material (other buildings)') : t('Facade material')}
         stretch
         bind:value={facadeMaterial}
@@ -413,6 +437,23 @@
     {/if}
     {#if designedCount}
       <p class="design-note">{allDesigned ? t('The materials come from the facade design of the buildings.') : t('{n} building(s) use the material of their facade design.', { n: designedCount })}</p>
+      <!-- Materialgrenzen (Nutzer 02.12.2026): Linien statt Farbflächen, damit keine Kartenfarbe ins Bild gerät -->
+      <div class="choice">
+      <span class="label">{t('Material boundaries')}</span>
+      <SegmentedControl
+        value={materialMap}
+        label={t('Material boundaries')}
+        stretch
+        options={[
+          { value: 'outline', label: t('As lines') },
+          { value: 'off', label: t('Text only') }
+        ]}
+        onchange={(v) => (materialMap = v as 'outline' | 'off')}
+      />
+      </div>
+      <p class="design-note">
+        {materialMap === 'outline' ? t('The model gets the material boundaries as black lines, without colours. Keeps materials in place.') : t('The model only gets the material names. Boundaries may shift.')}
+      </p>
     {/if}
     {#if renderBuildings.length - designedCount > 1}
       <Checkbox checked={perBuilding} disabled={ws.readOnly} onchange={(v: boolean) => setPerBuilding(v)} label={t('Material per building')} />
@@ -420,6 +461,7 @@
         <div class="per-building">
           {#each renderBuildings.filter((x) => !designMat(x)) as b (b.id)}
             <Select
+              size="small"
               label={objectLabel(b)}
               stretch
               value={matOf(b.id)}
@@ -462,6 +504,7 @@
   {#if advanced}
     {#if style !== 'physicalModel'}
       <Select
+        size="small"
         label={t('Roof')}
         stretch
         bind:value={roof}
@@ -475,6 +518,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Window frames')}
         stretch
         bind:value={windowFrames}
@@ -487,6 +531,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Ground floor')}
         stretch
         bind:value={groundFloor}
@@ -499,6 +544,7 @@
       />
       {#if !ws.showGoogle3d}
         <Select
+          size="small"
           label={t('Surroundings')}
           stretch
           bind:value={background}
@@ -512,6 +558,7 @@
         />
       {/if}
       <Select
+        size="small"
         label={t('Planting')}
         stretch
         bind:value={vegetation}
@@ -524,6 +571,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Time of day')}
         stretch
         bind:value={light}
@@ -538,6 +586,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Season')}
         stretch
         bind:value={season}
@@ -550,6 +599,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Light mood')}
         stretch
         bind:value={mood}
@@ -563,6 +613,7 @@
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
       <Select
+        size="small"
         label={t('Weather')}
         stretch
         bind:value={weather}
@@ -575,7 +626,60 @@
           ['fog', 'Fog']
         ].map(([value, label]) => ({ value, label: t(label) }))}
       />
-      <Checkbox bind:checked={people} label={t('Show people & cars')} />
+      <Select
+        size="small"
+        label={t('People and cars')}
+        stretch
+        bind:value={crowd}
+        options={[
+          ['none', 'No people or cars'],
+          ['few', 'A few'],
+          ['lively', 'Lively']
+        ].map(([value, label]) => ({ value, label: t(label) }))}
+      />
+      {#if style !== 'lineAndWash'}
+        <Select
+          size="small"
+          label={t('Paths and squares')}
+          stretch
+          bind:value={paving}
+          options={[
+            ['auto', 'Automatic'],
+            ['concretePavers', 'Concrete pavers'],
+            ['naturalStone', 'Natural stone'],
+            ['asphalt', 'Asphalt'],
+            ['gravel', 'Gravel surface']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+        <Select
+          size="small"
+          label={t('Facade greening')}
+          stretch
+          bind:value={greening}
+          options={[
+            ['none', 'No greening'],
+            ['climbers', 'Climbing plants'],
+            ['balconyPlants', 'Balcony planting']
+          ].map(([value, label]) => ({ value, label: t(label) }))}
+        />
+      {/if}
+      <div class="choice">
+      <span class="label">{t('Faithfulness to the model')}</span>
+      <SegmentedControl
+        value={adherence}
+        label={t('Faithfulness to the model')}
+        stretch
+        options={[
+          { value: 'strict', label: t('Strict') },
+          { value: 'balanced', label: t('Balanced') },
+          { value: 'creative', label: t('Creative') }
+        ]}
+        onchange={(v) => (adherence = v)}
+      />
+      </div>
+      <p class="design-note">
+        {adherence === 'strict' ? t('Only surfaces, light and planting change.') : adherence === 'creative' ? t('Small facade details and richer planting may be added; volumes and openings stay.') : t('Refines the model without inventing new elements.')}
+      </p>
     {/if}
     <label class="label" for="render-notes">{t('Notes')} <span use:tooltip={{ text: t('Notes'), description: t('Describe details you want to see in the render (max. 300 characters).') }}><Icon name="info" size={13} /></span></label>
     <textarea id="render-notes" class="control" rows="3" maxlength="300" placeholder={t('Corten cladding on the tower, a market with stalls on the square…')} bind:value={notes}></textarea>
@@ -583,6 +687,7 @@
   {#if $quota.data}
     <!-- Modellwahl entfällt (Dok. 74 §12): gerendert wird mit Premium -->
     <Select
+      size="small"
       label={t('Image size')}
       stretch
       value={chosenSize}
@@ -660,7 +765,7 @@
 <style>
   .design-note {
     margin: 0;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--grey-500, var(--graphite-75));
   }
   .reference {
@@ -670,19 +775,25 @@
   }
   .reference .label {
     font-size: var(--fs-ui);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
+  /* Wahl mit sichtbarer Beschriftung wie die Auswahlfelder (SegmentedControl trägt sie nur als aria-label; .label global) */
+  .choice {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
   .reference .optional {
-    font-weight: 400;
+    font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
   .ref-card {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     min-width: 0;
-    padding: 6px;
+    padding: 8px;
     border-radius: var(--r-kasten);
     box-shadow: inset 0 0 0 1px var(--linie);
   }
@@ -699,7 +810,7 @@
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .env-note {
@@ -718,7 +829,7 @@
   .form {
     display: flex;
     flex-direction: column;
-    gap: 14px;
+    gap: 12px;
   }
   .collapsible {
     display: flex;
@@ -726,7 +837,7 @@
     gap: 4px;
     font-size: var(--fs-ui);
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     border-radius: var(--r-marke);
   }
   .collapsible :global(svg) {
@@ -803,7 +914,7 @@
     white-space: pre-wrap;
     max-height: 16rem;
     overflow: auto;
-    padding: 10px;
+    padding: 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
@@ -811,28 +922,28 @@
   .per-building {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     padding-left: 12px;
     border-left: 2px solid var(--linie);
   }
   .admin {
-    margin-top: 10px;
+    margin-top: 12px;
     font-size: 0.8rem;
     color: var(--tinte-2);
   }
   .admin summary {
     cursor: pointer;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .admin .meta {
-    margin: 6px 0;
+    margin: 8px 0;
   }
   .admin pre {
     white-space: pre-wrap;
     max-height: 18rem;
     overflow: auto;
-    padding: 10px;
+    padding: 12px;
     border-radius: var(--r-kasten);
     background: var(--flaeche);
     font-size: 0.75rem;
@@ -842,6 +953,6 @@
     right: 12px;
     bottom: 12px;
     display: flex;
-    gap: 6px;
+    gap: 8px;
   }
 </style>

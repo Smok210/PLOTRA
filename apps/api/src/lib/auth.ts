@@ -24,6 +24,7 @@ export interface UserRow {
   email_confirmed: number;
   email_code: string | null;
   email_code_expires_at: number | null;
+  pending_email: string | null;
   reset_code: string | null;
   reset_code_expires_at: number | null;
   code_attempts: number;

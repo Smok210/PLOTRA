@@ -167,7 +167,7 @@
  "Plot: {high} % high, {medium} % elevated flood exposure": "Parcela: {high} % exposición alta, {medium} % elevada a inundaciones",
  "Plot: {share} % moist or wet": "Parcela: {share} % húmedo o mojado",
  "Plot: {hot} % hot or warm, {cool} % cool": "Parcela: {hot} % caliente o templado, {cool} % fresco",
- "Includes {n} planned building(s).": "Incluye {n} edificio(s) previsto(s).",
+ "Includes {n} planned building(s).": "Incluye {n} {n:edificio previsto|edificios previstos}.",
  "Green corridors link existing green along wet, low ground; pocket parks are proposed on unbuilt land far from larger green; wet low areas suit eco parks and rain retention. Proposals only – check ownership and planning law.": "Los corredores verdes conectan la vegetación existente a lo largo de terrenos bajos y húmedos; se proponen parques de bolsillo en suelo no edificado lejos de zonas verdes mayores; las zonas bajas húmedas son aptas para parques ecológicos y retención de lluvia. Solo propuestas – comprobar la propiedad y la normativa urbanística.",
  "Proposals": "Propuestas",
  "at the plot": "en la parcela",

@@ -35,16 +35,18 @@
 
   const legends = $derived.by<LegendModel[]>(() => {
     const out: LegendModel[] = [];
-    // Fassadenfarben: nur, wenn an einer Fassade wirklich eine Farbe liegt
+    // Fassadenfarben (Lärm/Sonne): nur in Grundrisse und Auswerten, wo die Umweltwerte gelesen werden, und nur, wenn an einer
+    // Fassade wirklich eine Farbe liegt (Nutzer 02.12.2026: nicht dauerhaft in jedem Schritt)
     const mode = environmentData.bandMode;
-    if (mode !== 'off' && buildings.some((b) => facadeBands(b, environmentData.of(b), mode).length > 0)) {
+    const bandStep = ws.step === 'plans' || ws.step === 'review';
+    if (bandStep && mode !== 'off' && buildings.some((b) => facadeBands(b, environmentData.of(b), mode).length > 0)) {
       const g = bandLegend(mode);
       if (g) out.push(g);
     }
     if (ws.showSetbacks && ws.setbacks && (ws.setbacks.areas.length || ws.setbacks.context?.length)) out.push(setbackLegend(!!ws.setbacks.context?.length, !!ws.setbacks.notes));
     // offenes Planblatt: dessen Kopf trägt die Wohnungstypen schon – hier nicht wiederholen (und die Statuszeile nicht verdecken)
     const sheetOpen = ws.step === 'plans' && !!plan.sheet;
-    if (!sheetOpen && (ws.sceneColorBy === 'function' || ws.sceneColorBy === 'unit')) {
+    if (!sheetOpen && (ws.sceneColorBy === 'function' || ws.sceneColorBy === 'unit' || ws.sceneColorBy === 'heights')) {
       const present = new Set<string>();
       for (const b of buildings) for (const md of (b.detailing.type === 'detailed' ? b.detailing.meshDatas : null) ?? []) if (md.properties?.type === 'apartment') present.add(md.properties.unitTypeName ?? 'Generic');
       const g = colourLegend(ws.sceneColorBy, ws.buildingFunctions, unitTypeEntries(present, ws.unitAreaSpans));
@@ -97,7 +99,7 @@
       use:tooltip={{ text: open ? t('Hide legend') : t('Show legend'), description: t('Colours of the visible map layers and overlays'), placement: 'top' }}
       onclick={toggle}
     >
-      <Icon name="list" size={18} />
+      <Icon name="list" size={16} />
     </button>
   </div>
 {/if}
@@ -110,28 +112,47 @@
     bottom: 64px;
     z-index: 24;
   }
+  /* Werkzeugleiste senkrecht (Stufe „Mehr“, wenig Szene): Knopf rechts neben ihr in die Werkzeugzeile, die Ansichtsleiste ist
+     dann ausgeblendet (02.12.2026) */
+  :global(.viewport:has(> .dock.more)) .scene-legend {
+    left: calc(var(--ws-left, 0px) + 62px);
+    bottom: 16px;
+  }
   .toggle {
-    width: 48px;
-    height: 48px;
+    width: var(--h-bedien);
+    height: var(--h-bedien);
     display: grid;
     place-items: center;
-    border-radius: var(--r-pill);
+    border-radius: var(--p-radius-bedien);
     color: var(--tinte-2);
     transition:
-      background-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      box-shadow 160ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .toggle:hover {
     color: var(--tinte);
     background: var(--hover);
   }
+}
+  .toggle:active {
+    transform: scale(0.97);
+  }
+  .toggle:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  /* gewählt: Werkzeugknopf in Petrol (Form 1) */
   .toggle.on {
-    color: var(--v-500);
-    background: var(--v-50);
-    box-shadow:
-      inset 0 0 0 1px var(--zustand),
-      var(--schatten-schwebe);
+    color: var(--auf-zustand);
+    background: var(--zustand);
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .toggle.on:hover {
+      color: var(--auf-zustand);
+      background: var(--zustand);
+    }
   }
   .card {
     position: absolute;
@@ -143,11 +164,13 @@
     max-height: min(50vh, 440px);
     display: flex;
     flex-direction: column;
-    padding: 12px 14px;
+    padding: 12px;
+    /* eine flache Fläche mit Flächenradius; die Legenden darin ohne eigene Rahmen */
+    border-radius: var(--p-radius-flaeche);
   }
   @media (prefers-reduced-motion: no-preference) {
     .card {
-      animation: auf 240ms var(--kurve);
+      animation: auf var(--p-dauer-wechsel) var(--p-kurve-aus);
     }
   }
   @keyframes auf {
@@ -163,7 +186,7 @@
     margin-bottom: 8px;
   }
   header :global(.hk-group-title) {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .close {
     display: grid;
@@ -172,24 +195,22 @@
     height: 24px;
     border-radius: var(--r-knopf-s);
     color: var(--tinte-2);
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .close:hover {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .list {
     display: flex;
     flex-direction: column;
-    gap: 12px;
+    gap: 16px;
     overflow: auto;
     min-height: 0;
     scrollbar-width: thin;
     scrollbar-color: var(--linie-knopf) transparent;
-  }
-  .list > :global(.legend + .legend) {
-    padding-top: 10px;
-    border-top: 1px solid var(--linie-2);
   }
   @media (max-width: 900px) {
     .card {

@@ -1,0 +1,18 @@
+{
+ "Edit division": "Editar división",
+ "Done": "Listo",
+ "Automatic division": "División automática",
+ "Click the neighbouring unit to merge with.": "Haga clic en la vivienda vecina con la que desea unirla.",
+ "Cancel": "Cancelar",
+ "Split unit": "Dividir vivienda",
+ "Merge with neighbour": "Unir con la vecina",
+ "A unit would become narrower than 1.5 m.": "Una vivienda quedaría con menos de 1,5 m de ancho.",
+ "The boundary would run into a core or another unit.": "El límite invadiría un núcleo u otra vivienda.",
+ "This boundary cannot be moved.": "Este límite no se puede mover.",
+ "The unit is too small to split.": "La vivienda es demasiado pequeña para dividirla.",
+ "Only neighbouring units can be merged.": "Solo se pueden unir viviendas vecinas.",
+ "This unit cannot be split here.": "Esta vivienda no se puede dividir aquí.",
+ "This unit cannot be edited.": "Esta vivienda no se puede editar.",
+ "Edit unit division": "Editar la división de viviendas",
+ "Drag boundaries or corner points. Select a unit to split, merge or retype it.": "Arrastre límites o vértices. Seleccione una vivienda para dividirla, unirla o cambiar su tipo."
+}

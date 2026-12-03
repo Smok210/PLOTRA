@@ -18,8 +18,13 @@ import { edgeFidelity } from '../lib/renderFidelity.js';
 import {
   ASPECT_RATIOS,
   BACKGROUNDS,
+  ADHERENCES,
+  CROWDS,
   FACADE_MATERIALS,
+  GREENINGS,
   MASK_MATERIAL_IDS,
+  MATERIAL_MAP_KINDS,
+  PAVINGS,
   REFERENCE_PURPOSES,
   GROUND_FLOORS,
   LIGHTS,
@@ -85,6 +90,12 @@ const renderFields = z
     materialMask: png64.optional(),
     /** Materialien der Karte in der Reihenfolge der Kartenfarben */
     materialLegend: z.array(z.enum(MASK_MATERIAL_IDS)).max(8).optional(),
+    /** Art der Karte: Grenzlinien (Standard des Clients), keine Karte oder – ältere Clients – reine Farben */
+    materialMapKind: z.enum(MATERIAL_MAP_KINDS).optional(),
+    adherence: z.enum(ADHERENCES).optional(),
+    crowd: z.enum(CROWDS).optional(),
+    paving: z.enum(PAVINGS).optional(),
+    greening: z.enum(GREENINGS).optional(),
     /** optionale echte Ansicht (Google-3D-Umgebung + geplante Gebäude als Massenmodell), base64-PNG – ersetzt dann das Capture */
     contextPhoto: z.string().max(20_000_000).optional(),
     /** Capture enthält die Google-3D-Umgebung (Photogrammetrie) – eigener Baustein für den Hintergrund */
@@ -341,7 +352,7 @@ export function renderRouter(ctx: Ctx): Router {
 
     try {
       // Materialkarte nur an Gemini (Qwen bekommt als zweites Bild die Linienzeichnung) und nur, wenn eingeschaltet
-      const useMask = !!mask && provider === 'gemini' && ctx.cfg.renderMaterialMask;
+      const useMask = !!mask && body.materialMapKind !== 'off' && provider === 'gemini' && ctx.cfg.renderMaterialMask;
       const referencePurpose = reference ? (body.referencePurpose ?? 'surroundings') : undefined;
       const prompt = buildRenderPrompt({ ...body, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask, reference: referencePurpose });
       const aspectRatio = body.aspectRatio ?? '4:3';
@@ -454,7 +465,7 @@ export function renderRouter(ctx: Ctx): Router {
       prompt: buildRenderPrompt({
         ...body,
         withPhoto: !!body.contextPhoto || body.googleBackdrop === true,
-        withMaterialMap: !!body.materialLegend?.length && ctx.cfg.renderMaterialMask,
+        withMaterialMap: !!body.materialLegend?.length && body.materialMapKind !== 'off' && ctx.cfg.renderMaterialMask,
         reference: body.referencePurpose,
       }),
       model: ctx.cfg.geminiImageModel,

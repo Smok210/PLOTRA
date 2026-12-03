@@ -118,13 +118,13 @@ export const SLOPE_CLASSES: { max: number; color: [number, number, number]; labe
   { max: Infinity, color: palRgb('graphite75'), label: '> 15 %' },
 ];
 
-/** elevation ramp (Designsystem D): low (sage) → high (dark green) */
+/** Höhenstufen (Datenfarben 02.12.2026): Salbei-Verlauf, tief hell → hoch dunkel, gleichmäßige Schritte */
 const RAMP: [number, number, number][] = [
-  palRgb('frost50'),
-  palRgb('frost100'),
-  palRgb('fog100'),
-  palRgb('graphite50'),
-  palRgb('graphite75'),
+  palRgb('terrain1'),
+  palRgb('terrain2'),
+  palRgb('terrain3'),
+  palRgb('terrain4'),
+  palRgb('terrain5'),
 ];
 export const elevationColor = (t: number): [number, number, number] => {
   const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1);

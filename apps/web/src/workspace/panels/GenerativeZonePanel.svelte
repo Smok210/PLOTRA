@@ -25,8 +25,11 @@
   import { notify } from '../../lib/stores/ui';
   import { userSettings } from '../../lib/stores/session';
   import { isLawDefault, setbackLawOf } from '../../lib/workspace/setbackLaw';
-  import { clickOutside, tooltip } from '../../lib/actions/tooltip';
+  import { tooltip } from '../../lib/actions/tooltip';
   import IconButton from '../../components/ui/IconButton.svelte';
+  import { Popover } from 'bits-ui';
+  import Schwebe from '../../components/ui/Schwebe.svelte';
+  import Modal from '../../components/ui/Modal.svelte';
   import type { GenerateOnParcelInputs, Roof, ZoneObject } from '../../lib/types';
   import { ROOF_DEFAULTS, defaultRoof } from '../../lib/scene/roofs';
   import { roofOptions } from '../../lib/scene/roofOptions';
@@ -39,7 +42,7 @@
   import { bplan } from '../../lib/workspace/bplan.svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import { qk } from '../../lib/query';
-  import { evaluationApi } from '../../lib/api/endpoints';
+  import { evaluationApi, type SetbackAreaJson } from '../../lib/api/endpoints';
   import { hasPlanTargets, planTargets, stanceOf, type PlanStance, type PlanTargets } from '../../lib/workspace/bplanScenario';
   import { roman } from '../../lib/workspace/bplanForm';
   import { currentVariantIndex, formatFar, shapeSummary } from '../../lib/workspace/variantHistory';
@@ -52,6 +55,12 @@
   const existing = $derived(ws.existingOnZone(zone));
   /** Nebenfunktionen des Generierens (Fassade beim ersten Generieren, letzte Ergebnisse, Gebäude entfernen) eine Ebene tiefer */
   let moreOpen = $state(false);
+  /** Fassadenwahl beim ersten Generieren (Auswahl in der Schwebe) */
+  const facadeOptions = $derived([
+    { value: 'none', label: t('White model') },
+    { value: 'site', label: t('Suited to the location') },
+    ...FACADE_STYLES.slice(0, MAIN_STYLES).map((st) => ({ value: st.id, label: t(st.label) }))
+  ]);
 
   // Eingaben der Zone (Arbeitsmodi Stufe 3): gespeicherte Ziele der Variante (Server; einmal aus dem alten Browserwert übernommen),
   // sonst – neue Generierung – die Voreinstellung des Arbeitsmodus (lib/modes/generatorPresets.ts)
@@ -324,7 +333,7 @@
 
   function clearZone() {
     const keep = ws.objects.filter((o) => {
-      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked || (o.type === 'tree' && o.properties.planted)) return true;
+      if (!['building', 'parking', 'tree'].includes(o.type) || o.properties.isLocked || (o.type === 'tree' && o.properties.planted) || (o.type === 'parking' && o.properties.drawn)) return true;
       const c = 'footprint' in o && o.footprint ? centroid(transformPoints(footprintPolygon(o.footprint), o.transformation)) : o.transformation.position;
       return !pointInPolygon(c, zonePoly);
     });
@@ -333,6 +342,48 @@
     // Rückmeldung, weil der Textknopf ohne Rückfrage löscht; Rückgängig bleibt über die Kopfzeile bzw. Ctrl/⌘ + Z
     notify.info(t('{n} buildings removed. Undo with Ctrl/⌘ + Z.', { n }), t('Zone cleared'));
   }
+  // Abreißen mit Rückfrage: blendet alle Bestandsgebäude der Zone aus (rückgängig machbar)
+  let demolishOpen = $state(false);
+  function demolish() {
+    demolishOpen = false;
+    ws.contextBuildings.setHiddenMany(existing.map((e) => e.id), true);
+  }
+  // Fußleiste: eine Statuszeile fasst die Prüfungen zusammen, die Liste klappt über der Fußleiste auf
+  let issuesOpen = $state(false);
+  // 02.12.2026: jeder Eintrag hat ein Ziel – „Zeigen“ blendet die Abstandsflächen ein und schwenkt zur ersten verletzten,
+  // „Zur Regel“ öffnet den Reiter mit der Einstellung
+  type Issue = { text: string; bad: boolean; act?: { label: string; run: () => void } };
+  function toRule(tab: GzTab, id?: string) {
+    issuesOpen = false;
+    setGzTab(tab);
+    if (id) requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+  }
+  function showSetbackArea(pick: (a: SetbackAreaJson) => boolean) {
+    ws.setShowSetbacks(true);
+    const a = ws.setbacks?.areas.find(pick);
+    if (a?.polygon.length) ws.view?.focusPoint(centroid(a.polygon));
+  }
+  const issues = $derived.by(() => {
+    const out: Issue[] = [];
+    if (!hasBuildings) return out;
+    if (scrIssue) out.push({ text: scrIssue, bad: true, act: { label: t('Go to rule'), run: () => toRule('goal') } });
+    if (ws.setbacks?.violations) out.push({ text: t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations }), bad: true, act: { label: t('Show in scene'), run: () => showSetbackArea((a) => !a.ok) } });
+    // Stellplätze (02.12.2026): Bedarf > 0, aber keiner angelegt – vorher sagte das nur der Assistent. Bedarf aus den
+    // Parkplätzen der Generierung, ohne Parkplatz aus Wohnungen × Schlüssel der Zone (aufgerundet)
+    const q = ws.stats.statisticsZones.find((s) => s.zoneId === zone.id)?.quantities;
+    const need = q?.requiredParkingSpots ?? Math.ceil((q?.numberOfUnits ?? 0) * (Number(inputs.targetParkingRatio) || 0) - 1e-9);
+    if (q && need > 0 && Math.round(q.numberOfParkingSpots) === 0)
+      out.push({ text: t('Parking spaces: {have} of {need}', { have: 0, need }), bad: true, act: { label: t('Go to rule'), run: () => toRule('rules', 'gz-parking') } });
+    if (ws.setbacks?.notes) out.push({ text: t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes }), bad: false, act: { label: t('Show in scene'), run: () => showSetbackArea((a) => !!a.notes?.length) } });
+    return out;
+  });
+  const problemCount = $derived(issues.filter((i) => i.bad).length);
+  const statusText = $derived(
+    problemCount ? (problemCount === 1 ? t('1 problem') : t('{n} problems', { n: problemCount })) : ws.setbacksLoading && !ws.setbacks ? t('Checking…') : ws.setbacks ? t('Setback areas kept') : ''
+  );
+  $effect(() => {
+    if (!issues.length) issuesOpen = false;
+  });
   const parkingLabel = $derived({ garage: t('Underground garage'), surface: t('Surface parking'), both: t('Surface + underground garage'), courtyard: t('Under courtyard') }[parkingMode]);
   const setbackSummary = $derived(setbackMode === 'off' ? t('Off') : `${setbackMode === 'boundary' ? t('On the boundary') + ' · ' : ''}${formatNumber(inputs.setbackRules!.factor, 2)} H · ${t('min.')} ${formatNumber(inputs.setbackRules!.minDepth, 1)} m`);
   const mixSummary = $derived(unitError ? t('Check') : (mixPick ? MIX_LABEL[mixPick] + ' · ' : '') + `${inputs.targetUnitDistribution.targetDistribution.filter((d) => d.percentage > 0).length} ${t('types')}`);
@@ -357,6 +408,29 @@
 </script>
 
 <div class="gz">
+  {#if existing.length && !locked}
+    <!-- Bestand auf der Zone: ruhige Zeile oben, Aktion rechts; Abreißen erst nach Rückfrage -->
+    <div class="existing" role="status">
+      <Icon name="building" size={14} />
+      <span class="existing-text">
+        {existing.length === 1
+          ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
+          : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })}
+      </span>
+      <Button size="small" variant="secondary" icon="trash" onclick={() => (demolishOpen = true)}>{t('Demolish')}</Button>
+    </div>
+    <Modal bind:open={demolishOpen} title={t('Demolish existing buildings?')} width="26rem">
+      <p class="modal-p">
+        {existing.length === 1
+          ? t('The existing building on this zone is hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.')
+          : t('The {n} existing buildings on this zone are hidden and no longer considered by the generator. Undo with Ctrl/⌘ + Z.', { n: existing.length })}
+      </p>
+      {#snippet footer()}
+        <Button onclick={() => (demolishOpen = false)}>{t('Cancel')}</Button>
+        <Button variant="danger" icon="trash" onclick={demolish}>{t('Demolish')}</Button>
+      {/snippet}
+    </Modal>
+  {/if}
   <!-- Nutzer 27.11.2026: drei Reiter statt einer langen Liste – Ziel (Formen, GFZ, Geschosse, Wohnungsmix), Regeln (Abstandsflächen,
        Stellplätze), Gestalt (Städtebau, Gebäude); „Generieren“ bleibt unten fest -->
   <div class="gz-tabs">
@@ -461,7 +535,7 @@
     <Disclosure defaultOpen id="gz-parking" icon="parking" title={t('Parking')} summary={`${parkingLabel} · ${formatNumber(inputs.targetParkingRatio, 2)} / ${t('unit')}`}>
       <PictoPicker
         label={t('Parking solution')}
-        columns={4}
+        columns={2}
         value={parkingMode}
         options={[
           { value: 'garage', icon: 'park-garage', label: t('Underground garage') },
@@ -582,7 +656,7 @@
       {/if}
     </Disclosure>
 
-    <Disclosure defaultOpen id="gz-building" icon="building" title={t('Buildings')} summary={[ACCESS_LABEL[accessPick], roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : ''].filter(Boolean).join(' · ')}>
+    <Disclosure defaultOpen id="gz-building" icon="building" title={t('Buildings')} summary={[ACCESS_LABEL[accessPick], roofName ?? t('Flat'), inputs.stayBelowHighRise ? t('below 22 m') : '', inputs.groundFloorUse === 'apartments' ? t('residential ground floor') : inputs.groundFloorUse === 'commercial' ? t('commercial ground floor') : ''].filter(Boolean).join(' · ')}>
       <span class="sub">{t('Access')}</span>
       <PictoPicker
         label={t('Access')}
@@ -623,6 +697,18 @@
           { value: 'strong', label: t('Strong') }
         ]}
       />
+      <span class="sub" use:tooltip={{ text: t('Ground floor use'), description: t('On the street: commercial units only in sections along a street edge of the zone, apartments in the courtyard. Without known street edges every ground floor is commercial.') }}>{t('Ground floor use')}</span>
+      <SegmentedControl
+        label={t('Ground floor use')}
+        stretch
+        value={inputs.groundFloorUse ?? 'street'}
+        onchange={(v) => (inputs.groundFloorUse = v === 'street' ? undefined : (v as 'commercial' | 'apartments'))}
+        options={[
+          { value: 'street', label: t('On the street') },
+          { value: 'commercial', label: t('Commercial') },
+          { value: 'apartments', label: t('Residential') }
+        ]}
+      />
       <div class="box-head">
         <span class="mini-lbl" use:tooltip={{ text: t('Stay below high-rise limit'), description: t('Top floor level at most 22 m above ground (SächsBO § 2 (4) No. 1); above it high-rise rules apply, e.g. a second structural escape route.') }}>{t('Stay below high-rise limit')}</span>
         <Toggle checked={!!inputs.stayBelowHighRise} label={t('Stay below high-rise limit')} hideLabel disabled={locked} onchange={(v) => (inputs.stayBelowHighRise = v)} />
@@ -636,42 +722,40 @@
     <Callout level="error">{t('This zone is below 400 m² and cannot be used for generation. You can still draw buildings on it manually.')}</Callout>
   {/if}
 
-  <!-- Hinweis, Knopf, Ergebnis und Entfernen in einer haftenden Fußzeile: die Rückmeldung steht dort, wo generiert wird -->
+  <!-- Fußleiste (02.12.2026): nur „Generieren“, „…“ und eine Statuszeile; die Liste der Probleme klappt darüber auf -->
   <div class="footer">
-    {#if existing.length && !locked && !ws.readOnly}
-      <div class="existing" role="status">
-        <p>
-          <Icon name="building" size={14} />
-          <span>
-            {existing.length === 1
-              ? t('An existing building ({height} m) stands on this zone – the generator builds around it.', { height: formatNumber(existing[0].height, 1) })
-              : t('{n} existing buildings stand on this zone – the generator builds around them.', { n: existing.length })}
-          </span>
-        </p>
-        <Button size="small" variant="secondary" icon="trash" onclick={() => ws.contextBuildings.setHiddenMany(existing.map((e) => e.id), true)}>{t('Demolish')}</Button>
-      </div>
-    {/if}
-    {#if hasBuildings}
-      <p class="note">{t('Replaces the planned buildings in this zone; existing buildings that are shown stay.')}</p>
+    {#if issuesOpen && issues.length}
+      <ul class="issues" id="gz-issues">
+        {#each issues as it, i (i)}
+          <li class:bad={it.bad}>
+            <span class="dot" aria-hidden="true"></span><span class="issue-text">{it.text}</span>
+            {#if it.act}<button type="button" class="text-link issue-act" onclick={it.act.run}>{it.act.label}</button>{/if}
+          </li>
+        {/each}
+      </ul>
     {/if}
     <!-- eine Hauptaktion; Nebenfunktionen im Menü daneben (Anordnung 25.11.2026, Briefing 83 §1) -->
     <div class="gen-row">
-      <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+      <!-- Erklärung als Tooltip am Knopf statt als Text in der Fußleiste -->
+      <span class="gen-btn" use:tooltip={{ text: t('Generate'), description: t('Replaces the planned buildings in this zone; existing buildings that are shown stay.'), disabled: !hasBuildings, placement: 'top' }}>
+        <Button variant="primary" stretch loading={busy} disabled={locked || errors.length > 0 || !!unitError || area < 400} onclick={generate}>{t('Generate')}</Button>
+      </span>
       {#if !locked && (hasBuildings || variants.length >= 2 || !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign))}
-      <span class="more-wrap" use:clickOutside={() => (moreOpen = false)}>
-        <IconButton icon="more" label={t('Options')} hasMenu selected={moreOpen} onclick={() => (moreOpen = !moreOpen)} />
-        {#if moreOpen}
-          <div class="more-pop" role="dialog" aria-label={t('Options')}>
+      <span class="more-wrap">
+        <Popover.Root bind:open={moreOpen}>
+          <Popover.Trigger>
+            {#snippet child({ props })}
+              <IconButton {...props} icon="more" label={t('Options')} hasMenu selected={moreOpen} />
+            {/snippet}
+          </Popover.Trigger>
+          <Schwebe side="top" align="end" breite="264px" roh ariaLabel={t('Options')}>
+          <div class="more-pop">
           {#if !locked && !ws.objects.some((o) => o.type === 'building' && (o.properties as Record<string, unknown> | undefined)?.facadeDesign)}
             <!-- Erscheinungsbild beim ersten Generieren (Dok. 76 §21); danach übernehmen neue Gebäude die vorhandene Gestaltung -->
-            <label class="facade-first">
+            <div class="facade-first">
               <span>{t('Facade')}</span>
-              <select value={ws.facadeOnGenerate} onchange={(e) => ws.setFacadeOnGenerate(e.currentTarget.value)}>
-                <option value="none">{t('White model')}</option>
-                <option value="site">{t('Suited to the location')}</option>
-                {#each FACADE_STYLES.slice(0, MAIN_STYLES) as st (st.id)}<option value={st.id}>{t(st.label)}</option>{/each}
-              </select>
-            </label>
+              <Select size="small" ariaLabel={t('Facade')} value={ws.facadeOnGenerate} options={facadeOptions} onchange={(v) => ws.setFacadeOnGenerate(v)} />
+            </div>
           {/if}
           {#if variants.length >= 2 && !locked}
             <!-- Verlauf der letzten Generierungen: Nummer, Formen, GFZ; die eingesetzte ist markiert, Klick stellt eine frühere wieder her -->
@@ -705,21 +789,23 @@
               <button type="button" class="text-link remove" onclick={() => { moreOpen = false; clearZone(); }}>{t('Remove buildings from zone')}</button>
             {/if}
           </div>
-        {/if}
+          </Schwebe>
+        </Popover.Root>
       </span>
       {/if}
     </div>
     {#if hasBuildings}
-      <!-- Ergebnis der Prüfungen (laufen im Hintergrund) direkt unter „Generieren“, mit Weg zu Auswerten -->
-      <!-- je Prüfung eine Zeile; Warnfarbe nur an der Zeile, die verletzt ist -->
-      <div class="result" role="status">
-        {#if scrIssue}<span class="bad">{scrIssue}</span>{/if}
-        {#if ws.setbacksLoading && !ws.setbacks}<span>{t('Checking…')}</span>
-        {:else if ws.setbacks?.violations}<span class="bad">{t('Setback areas: {n} wall(s) violate', { n: ws.setbacks.violations })}</span>
-        {:else if ws.setbacks}<span>{t('Setback areas kept')}</span>{/if}
-        {#if ws.setbacks?.notes}<span>{t('Note: {n} area(s) reach past the street middle', { n: ws.setbacks.notes })}</span>{/if}
-      </div>
-      <div class="result-actions">
+      <!-- Ergebnis der Prüfungen (laufen im Hintergrund) in einer Zeile: Anzahl der Probleme bzw. „eingehalten“, Weg zu Auswerten -->
+      <div class="status-row" role="status">
+        {#if issues.length}
+          <button type="button" class="status" class:bad={problemCount > 0} aria-expanded={issuesOpen} aria-controls="gz-issues" onclick={() => (issuesOpen = !issuesOpen)}>
+            {#if problemCount}<span class="dot" aria-hidden="true"></span>{/if}
+            <span class="status-text">{statusText}</span>
+            <Icon name={issuesOpen ? 'chevron-down' : 'chevron-up'} size={14} />
+          </button>
+        {:else if statusText}
+          <span class="status plain"><span class="status-text">{statusText}</span></span>
+        {/if}
         <button type="button" class="text-link review" onclick={() => ws.setStep('review')}>{t('Review')}<Icon name="chevron-right" size={14} /></button>
       </div>
     {/if}
@@ -727,11 +813,14 @@
 </div>
 
 <style>
+  /* haftende Leiste Ziel/Regeln/Gestalt: deckt beim Scrollen die ganze Breite und das obere Polster des Panels ab
+     (StepPanel .body: 16 px Polster; davor steht ggf. der Bestands-Hinweis), sonst schiebt sich der Inhalt seitlich und darüber durch (Nutzer 02.12.) */
   .gz-tabs {
     position: sticky;
-    top: 0;
+    top: -16px;
     z-index: 2;
-    padding-bottom: 8px;
+    margin: -8px -16px 0;
+    padding: 16px 16px 8px;
     background: var(--ui-panel, var(--white));
   }
   /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien (s-fp-gruppe), Feldnamen Geist gedämpft,
@@ -742,7 +831,7 @@
     gap: 8px;
     background: var(--salbei);
     border-radius: var(--r-knopf-s);
-    padding: 7px 9px;
+    padding: var(--p-abstand-bedien) var(--p-abstand-zeile); /* 02.12.2026: Hinweiszeile 8/12 statt 6/8 */
     font-size: var(--ui-fs-1);
     color: var(--tinte);
   }
@@ -754,28 +843,28 @@
     margin-left: auto;
   }
   .sub {
-    font-size: 11px;
+    font-size: var(--p-schrift-11);
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--ui-text-3);
     margin-top: 4px;
   }
   .gz {
     display: flex;
     flex-direction: column;
-    gap: 18px;
+    gap: 16px;
   }
   .group {
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   /* Abschnitte zwischen vollbreiten Nebel-Linien (Lovable `.project-panel-section`) */
   .group + .group,
   .rules {
-    margin: 0 -18px;
-    padding: 18px 18px 0;
+    margin: 0 -16px;
+    padding: 16px 16px 0;
     border-top: 1px solid var(--fog);
   }
   .box-head {
@@ -790,11 +879,11 @@
   .far {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .far-lbl {
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   /* Ein Feldstil für GFZ, BGF, Geschosse und Max. Höhe: Haarlinie, Radius 6, 32 px; Wert in Geist Mono Variable rechts */
@@ -809,11 +898,13 @@
     font: 500 var(--fs-wert) var(--font-family-mono);
     text-align: right;
     font-variant-numeric: tabular-nums;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .far-num:hover:not(:disabled) {
     border-color: var(--linie-knopf);
   }
+}
   .far-num:focus {
     outline: none;
     border-color: var(--zustand);
@@ -830,14 +921,14 @@
   }
   .far :global(.hk-unit) {
     white-space: nowrap;
-    font-size: 11.5px;
+    font-size: var(--p-schrift-11);
   }
   .metric-lbl {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     font-size: var(--fs-wert);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
   }
   .mini-lbl {
@@ -851,7 +942,7 @@
   .ml {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .ends-row {
     display: grid;
@@ -866,24 +957,94 @@
   .hint {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
   }
-  .result {
+  /* eine Statuszeile (24): Zusammenfassung links, „Auswerten“ rechts */
+  .status-row {
     display: flex;
-    flex-direction: column;
-    font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    align-items: center;
+    gap: 12px;
+    min-height: var(--h-mini);
+  }
+  .status {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    min-width: 0;
+    height: var(--h-mini);
+    padding: 0 4px;
+    margin-left: -4px;
+    border-radius: var(--p-radius-bedien);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
-  .result .bad {
+  .status.bad {
     color: var(--ui-warn-text);
+    font-weight: var(--p-gewicht-betont);
   }
-  .result-actions {
+  .status-text {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  button.status:active {
+    transform: scale(0.97);
+  }
+  button.status:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    button.status:hover {
+      background: var(--hover);
+      color: var(--tinte);
+    }
+  }
+  /* Statuspunkt 6 px statt farbiger Ränder */
+  .dot {
+    flex: none;
+    width: 6px;
+    height: 6px;
+    border-radius: 50%;
+    background: var(--ui-text-3);
+  }
+  .status.bad .dot,
+  .issues .bad .dot {
+    background: var(--p-farbe-hinweis);
+  }
+  /* aufgeklappte Liste der Probleme direkt über „Generieren“ */
+  .issues {
     display: flex;
-    flex-wrap: wrap;
+    flex-direction: column;
+    gap: 4px;
+    margin: 0;
+    padding: 0 0 4px;
+    list-style: none;
+    font-size: var(--ui-fs-1);
+    line-height: var(--p-zeile-klein);
+    color: var(--tinte-2);
+  }
+  .issues li {
+    display: flex;
     align-items: baseline;
-    gap: 4px 12px;
+    gap: 8px;
+    min-width: 0;
+  }
+  .issues li .dot {
+    transform: translateY(-2px);
+  }
+  .issues li.bad {
+    color: var(--tinte);
+  }
+  .issue-text {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  .issue-act {
+    flex: none;
   }
   .text-link.review {
     margin-left: auto;
@@ -896,42 +1057,31 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
   }
-  .facade-first select {
-    min-width: 0;
-    height: 28px;
-    padding: 0 6px;
-    border: 1px solid var(--grey-300, var(--fog-75));
-    border-radius: var(--r-knopf);
-    background: var(--white, var(--white));
-    color: var(--tinte, inherit);
-    font: inherit;
-  }
+  /* Bestand auf der Zone: eine ruhige Zeile ohne Kasten, Aktion rechts */
   .existing {
     display: flex;
-    flex-direction: column;
-    align-items: flex-start;
+    align-items: center;
     gap: 8px;
-    padding: 10px;
-    border: 1px solid var(--linie);
-    border-radius: var(--r-kasten, 8px);
     font-size: var(--ui-fs-1);
-    line-height: 1.4;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
-  .existing p {
-    display: flex;
-    gap: 8px;
-    margin: 0;
-  }
-  .existing p > :global(svg) {
-    flex-shrink: 0;
-    margin-top: 1px;
+  .existing > :global(svg) {
+    flex: none;
     color: var(--grey-500);
   }
-  .note {
-    font-size: var(--ui-fs-1);
+  .existing-text {
+    flex: 1;
+    min-width: 0;
+  }
+  .existing :global(.btn) {
+    flex: none;
+  }
+  .modal-p {
+    margin: 0;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
-    line-height: 1.45;
   }
   /* Textlink: Violett 600, Unterstreichung erst bei Hover, Chevron schiebt sich 3 px nach rechts */
   .text-link {
@@ -939,20 +1089,24 @@
     align-items: center;
     gap: 2px;
     font-size: var(--fs-wert);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--v-500);
     white-space: nowrap;
   }
   .text-link :global(svg) {
-    transition: transform 200ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-link:hover {
     text-decoration: underline;
     text-underline-offset: 3px;
   }
+}
+  @media (hover: hover) and (pointer: fine) {
   .text-link:hover :global(svg) {
     transform: translateX(3px);
   }
+}
   .text-link:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
@@ -961,15 +1115,17 @@
   /* leiser Entfernen-Link: Tinte 2 mit dauerhafter, dezenter Unterstreichung (gleich wie im Gebäude-Inspector) */
   .text-link.remove {
     color: var(--tinte-2);
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     text-decoration: underline;
     text-decoration-color: var(--linie-knopf);
     text-underline-offset: 3px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .text-link.remove:hover {
     color: var(--tinte);
     text-decoration-color: currentColor;
   }
+}
   .metric {
     display: flex;
     justify-content: space-between;
@@ -977,7 +1133,7 @@
     gap: 8px;
   }
   .ro-note {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
     font-variant-numeric: tabular-nums;
   }
@@ -997,10 +1153,10 @@
   .fld {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
   }
   .fld .u {
-    font: 400 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .mini input {
@@ -1016,11 +1172,13 @@
     color: var(--tinte);
     text-align: right;
     font-variant-numeric: tabular-nums;
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .mini input:hover {
     border-color: var(--linie-knopf);
   }
+}
   .mini input:focus {
     outline: none;
     border-color: var(--zustand);
@@ -1036,47 +1194,34 @@
     flex-direction: column;
     gap: 8px;
     position: sticky;
-    bottom: -18px;
+    /* bündig an der Unterkante des Panels (Scrollbereich hat 24 px Polster unten) – sonst scheint Inhalt darunter durch */
+    bottom: -24px;
     z-index: 1;
     background: var(--white);
-    padding: 14px 18px 18px;
-    margin: 0 -18px -18px;
+    padding: 12px 16px 12px;
+    margin: 0 -16px -16px;
     border-top: 1px solid var(--fog);
   }
   .gen-row {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
+  }
+  .gen-btn {
+    flex: 1;
+    min-width: 0;
+    display: flex;
   }
   .more-wrap {
     position: relative;
     flex: none;
   }
+  /* Inhalt der Schwebe (Fläche und Schatten von Schwebe.svelte) */
   .more-pop {
-    position: absolute;
-    right: 0;
-    bottom: calc(100% + 8px);
-    z-index: 5;
-    width: 264px;
     display: flex;
     flex-direction: column;
     gap: 12px;
-    padding: 14px;
-    background: var(--white);
-    border-radius: var(--r-panel);
-    box-shadow: var(--ui-float-shadow);
-    animation: more-in 180ms var(--kurve) both;
-  }
-  @keyframes more-in {
-    from {
-      opacity: 0;
-      transform: translateY(4px);
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .more-pop {
-      animation: none;
-    }
+    padding: 8px;
   }
   .dist {
     display: flex;
@@ -1110,7 +1255,7 @@
   }
   .v-sun.best {
     color: var(--tinte);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .variants {
     display: flex;
@@ -1131,7 +1276,7 @@
     display: grid;
     grid-template-columns: 22px 1fr auto;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     width: 100%;
     height: 24px;
     padding: 0 6px;
@@ -1139,12 +1284,14 @@
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
     text-align: left;
-    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
+    transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .variants button:hover:not(:disabled) {
     background: var(--hover);
     color: var(--tinte);
   }
+}
   .variants button.on {
     background: var(--v-50);
     box-shadow: inset 0 0 0 1px var(--zustand);
@@ -1156,7 +1303,7 @@
   }
   .v-nr,
   .v-far {
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .v-shape {

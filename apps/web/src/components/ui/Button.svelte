@@ -50,7 +50,7 @@
     {...rest}
   >
     {#if loading}
-      <span class="spinner" aria-hidden="true"></span>
+      <span class="spinner" data-ladekreis aria-hidden="true"></span>
     {:else if icon}
       <Icon name={icon} size={iconSize} />
     {/if}
@@ -65,29 +65,29 @@
        Hover Schwarz – genau einer je Ansicht. Tertiär: Textlink (ghost). */
     --btn-bg: var(--white);
     --btn-fg: var(--tinte);
-    --btn-border: var(--linie-knopf);
+    --btn-border: var(--kante);
     --btn-bg-hover: var(--frost);
-    --btn-border-hover: var(--fog);
+    --btn-border-hover: var(--kante-hover);
     --btn-bg-active: var(--hover);
     display: inline-flex;
     align-items: center;
     justify-content: center;
     gap: 8px;
     padding: 0 16px;
-    min-height: 40px;
+    min-height: var(--h-gross);
     border-radius: var(--r-pill);
     border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font: 500 13px/1 var(--font-family-sans);
+    font: var(--p-gewicht-betont) var(--p-schrift-13)/1 var(--font-family-sans);
     letter-spacing: -0.005em;
     white-space: nowrap;
     text-decoration: none;
     transition:
-      background-color 160ms var(--kurve),
-      border-color 160ms var(--kurve),
-      color 160ms var(--kurve),
-      transform 120ms var(--kurve);
+      background-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      border-color var(--p-dauer-bedien) var(--p-kurve-aus),
+      color var(--p-dauer-bedien) var(--p-kurve-aus),
+      transform var(--p-dauer-druck) var(--p-kurve-aus);
     max-width: 100%;
     cursor: pointer;
   }
@@ -97,19 +97,23 @@
     /* Unterlängen nicht abschneiden */
     padding-block: 2px;
   }
+  @media (hover: hover) and (pointer: fine) {
   .btn:hover:not(:disabled) {
     background: var(--btn-bg-hover);
     border-color: var(--btn-border-hover);
   }
-  .btn:active:not(:disabled),
-  .btn.selected {
+}
+  .btn:active:not(:disabled) {
     background: var(--btn-bg-active);
   }
   .btn:active:not(:disabled) {
-    transform: scale(0.98);
+    transform: scale(0.97);
   }
+  /* gewählt wie eine Kachel: weiß mit 2-px-Petrol-Kante */
   .btn.selected {
-    border-color: var(--zustand);
+    background: var(--btn-bg);
+    border-color: transparent;
+    box-shadow: var(--wahl-kante);
   }
   .btn:focus-visible {
     outline: 2px solid var(--fokus);
@@ -139,15 +143,15 @@
     --btn-bg-active: var(--graphite-75);
   }
   .small {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     padding: 0 12px;
-    min-height: 32px;
+    min-height: var(--h-bedien);
     border-radius: var(--r-pill);
   }
   .large {
-    font-size: 14.5px;
+    font-size: var(--p-schrift-15);
     padding: 0 20px;
-    min-height: 44px;
+    min-height: var(--h-gross);
   }
   .stretch {
     width: 100%;

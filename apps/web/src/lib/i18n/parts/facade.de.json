@@ -1,7 +1,7 @@
 {
   "Visible in the 3D view.": "Sichtbar in der 3D-Ansicht.",
   "No floor plans yet – calculate detailed floor plans in the “Floor plans” step first.": "Noch keine Grundrisse – zuerst im Schritt „Grundrisse“ detaillierte Grundrisse berechnen.",
-  "Windows, doors and balconies of the selected floor plans on {n} building(s).": "Fenster, Türen und Balkone der gewählten Grundrisse an {n} Gebäude(n).",
+  "Windows, doors and balconies of the selected floor plans on {n} building(s).": "Fenster, Türen und Balkone der gewählten Grundrisse an {n} {n:Gebäude|Gebäuden}.",
   "Windows, doors, balconies and loggias of the selected floor plans on the 3D model, storey by storey.": "Fenster, Türen, Balkone und Loggien der gewählten Grundrisse am 3D-Modell, Geschoss für Geschoss.",
   "Display": "Darstellung",
   "Eye height": "Augenhöhe",

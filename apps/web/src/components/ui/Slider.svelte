@@ -3,6 +3,7 @@
   // Slider mit Wertefeld (wie „Floor height [m]  3,2“).
   import { clampStep, normalizeNumberInput } from '../../lib/util/math';
   import type { Snippet } from 'svelte';
+  import ReglerSpur from './ReglerSpur.svelte';
 
   interface Props {
     value: number;
@@ -36,7 +37,6 @@
     onchange
   }: Props = $props();
   const id = `sl-${Math.random().toString(36).slice(2, 8)}`;
-  const pct = $derived(((value - min) / (max - min || 1)) * 100);
   let draft = $state<string | null>(null);
 
   function commitDraft() {
@@ -53,11 +53,11 @@
   {#if label || showInput}
     <div class="value-wrapper">
       {#if label}
-        <label class="slider-text" for={id}>
+        <span class="slider-text" id={id}>
           <!-- Symbole vor Beschriftungen nur, wenn sie den Wert zeigen (lead, z. B. Dachneigung); statische Icons entfallen (Runde 2) -->
           {#if lead}<span class="lead">{@render lead()}</span>{/if}
           <span>{label}{#if unit && !showInput}<span class="unit"> {unit}</span>{/if}</span>
-        </label>
+        </span>
       {/if}
       {#if showInput}
         <span class="field">
@@ -75,21 +75,20 @@
       {/if}
     </div>
   {/if}
-  <input
-    {id}
-    type="range"
-    class="slider"
+  <ReglerSpur
+    value={[value]}
     {min}
     {max}
     {step}
     {disabled}
-    style:--pct="{pct}%"
-    {value}
-    oninput={(e) => {
-      value = Number((e.currentTarget as HTMLInputElement).value);
-      oninput?.(value);
+    labelledby={label ? id : undefined}
+    labels={[label ?? t('Value')]}
+    valueText={(v) => `${v.toFixed(decimals).replace('.', decimalSeparator())}${unit ? ' ' + unit : ''}`}
+    oninput={([v]) => {
+      value = v;
+      oninput?.(v);
     }}
-    onchange={() => onchange?.(value)}
+    onchange={([v]) => onchange?.(v)}
   />
 </div>
 
@@ -122,84 +121,36 @@
   .field {
     display: inline-flex;
     align-items: center;
-    gap: 5px;
+    gap: 4px;
     flex: none;
   }
   /* Wert und Einheit in Geist Mono Variable */
   .unit {
     min-width: 1.4em;
-    font: 400 11.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-normal) var(--p-schrift-11)/1 var(--font-family-mono);
     color: var(--tinte-2);
   }
   .num {
     width: 3.6rem;
-    height: 28px;
+    height: var(--h-bedien);
     text-align: right;
-    font: 500 12.5px/1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/1 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
-    padding: 0 7px;
-    border: 1px solid var(--linie);
+    padding: 0 6px;
+    border: 1px solid var(--p-farbe-linie-stark); /* Feldrand ≥ 3:1 (02.12.2026) */
     border-radius: var(--r-knopf-s);
     background: var(--white);
     color: var(--tinte);
-    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+    transition: border-color var(--p-dauer-bedien) var(--p-kurve-aus), box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .num:hover {
     border-color: var(--linie-knopf);
   }
+}
   .num:focus {
     border-color: var(--zustand);
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
-  }
-  .slider {
-    appearance: none;
-    width: 100%;
-    height: 16px;
-    background: transparent;
-    cursor: pointer;
-  }
-  /* Website-Sprache: Schiene 4 px var(--frost-50), Füllung Violett (harter Stopp), Griff = Ringgriff weiß mit violettem Ring */
-  .slider::-webkit-slider-runnable-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .slider::-moz-range-track {
-    height: 4px;
-    border-radius: var(--r-balken);
-    background: linear-gradient(to right, var(--v-500) var(--pct), var(--segment) var(--pct));
-  }
-  .slider::-webkit-slider-thumb {
-    appearance: none;
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    margin-top: -5px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
-  }
-  .slider::-moz-range-thumb {
-    box-sizing: border-box;
-    width: 14px;
-    height: 14px;
-    border-radius: 50%;
-    background: var(--white);
-    border: 1px solid var(--v-500);
-  }
-  .disabled .slider {
-    cursor: default;
-  }
-  .disabled .slider::-webkit-slider-runnable-track {
-    background: linear-gradient(to right, var(--linie-knopf) var(--pct), var(--segment) var(--pct));
-  }
-  .disabled .slider::-webkit-slider-thumb {
-    border-color: var(--grey-400);
-    box-shadow: none;
-  }
-  .disabled .slider::-moz-range-thumb {
-    border-color: var(--grey-400);
-    box-shadow: none;
   }
 </style>

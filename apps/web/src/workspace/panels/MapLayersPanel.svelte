@@ -202,7 +202,7 @@
             />
           {/each}
           {#if canEdit}
-            <li><button type="button" class="add-plan" onclick={() => (ws.uploadOpen = true)}><Icon name="upload" size={14} /> {t('Upload your own plan')}</button></li>
+            <li><Button variant="secondary" size="small" icon="upload" onclick={() => (ws.uploadOpen = true)}>{t('Upload your own plan')}</Button></li>
           {/if}
         </ul>
       {/if}
@@ -293,7 +293,7 @@
   .site-line {
     display: flex;
     align-items: center;
-    gap: 6px;
+    gap: 8px;
     margin: 0 0 8px;
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -306,24 +306,26 @@
     align-items: center;
     gap: 8px;
     width: 100%;
-    padding: 10px 2px;
+    padding: 12px 2px;
     color: var(--tinte-2);
     text-align: left;
     border-radius: var(--r-knopf-s);
   }
   .group-head .hk-group-title {
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  @media (hover: hover) and (pointer: fine) {
   .group-head:not(.static):hover .hk-group-title {
     color: var(--v-500);
   }
+}
   .group-head:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .count {
     margin-left: auto;
-    font: 500 11.5px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-11) var(--font-family-mono);
     color: var(--tinte-2);
   }
   .count.active {
@@ -332,7 +334,7 @@
   .chev {
     display: flex;
     color: var(--tinte-2);
-    transition: transform 160ms var(--kurve);
+    transition: transform var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .chev.open {
     transform: rotate(180deg);
@@ -344,24 +346,6 @@
     display: flex;
     flex-direction: column;
   }
-  .add-plan {
-    display: inline-flex;
-    align-items: center;
-    gap: 6px;
-    padding: 6px;
-    font-size: var(--fs-wert);
-    font-weight: 600;
-    color: var(--v-500);
-    border-radius: var(--r-marke);
-  }
-  .add-plan:hover {
-    text-decoration: underline;
-    text-underline-offset: 3px;
-  }
-  .add-plan:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
-  }
   .empty {
     font-size: var(--ui-fs-1);
     color: var(--tinte-2);
@@ -369,10 +353,10 @@
   }
   .credits {
     border-top: 1px solid var(--linie-2);
-    margin-top: 4px;
-    padding-top: 10px;
-    font-size: 11.5px;
-    line-height: 1.45;
+    margin-top: var(--p-abstand-gruppe); /* 02.12.2026: Quellen als eigene Gruppe abgesetzt */
+    padding-top: 12px;
+    font-size: var(--p-schrift-11);
+    line-height: var(--p-zeile-klein);
     color: var(--ui-text-3);
   }
   .credits p {
@@ -382,8 +366,8 @@
     color: var(--tinte-2);
   }
   .confirm-text {
-    font-size: 14px;
-    line-height: 1.5;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-text);
     color: var(--tinte-2);
   }
 </style>

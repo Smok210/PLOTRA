@@ -40,6 +40,8 @@ export type Lod2ContextBuilding = ContextBuilding & {
   function?: string;
   /** storeys above ground from the cadastre (ALKIS, CityGML bldg:storeysAboveGround); null = not recorded */
   storeysAboveGround: number | null;
+  /** Stand der Teile-Auslese: 2 = Teile ohne GroundSurface übernommen, gemeinsame Bodenhöhe (01.12.2026); fehlt = älter */
+  partsRev?: number;
   parts: (ContextBuilding['parts'][number] & { lod2: Lod2Part })[];
 };
 
@@ -508,6 +510,28 @@ function blockCentre(body: string, zone: 32 | 33): [number, number] | null {
   return Number.isFinite(minX) ? [(minX + maxX) / 2, (minY + maxY) / 2] : null;
 }
 
+/** aktueller Stand der Teile-Auslese (siehe Lod2ContextBuilding.partsRev) */
+export const LOD2_PARTS_REV = 2;
+
+/** konvexe Hülle (Andrew), gegen den Uhrzeigersinn, ohne doppelten Endpunkt */
+function convexHull(pts: [number, number][]): [number, number][] {
+  const p = [...new Map(pts.map((q) => [q[0].toFixed(3) + ',' + q[1].toFixed(3), q])).values()].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (p.length < 3) return p;
+  const cross = (o: [number, number], a: [number, number], b: [number, number]) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower: [number, number][] = [];
+  for (const q of p) {
+    while (lower.length >= 2 && cross(lower[lower.length - 2]!, lower[lower.length - 1]!, q) <= 0) lower.pop();
+    lower.push(q);
+  }
+  const upper: [number, number][] = [];
+  for (let i = p.length - 1; i >= 0; i--) {
+    const q = p[i]!;
+    while (upper.length >= 2 && cross(upper[upper.length - 2]!, upper[upper.length - 1]!, q) <= 0) upper.pop();
+    upper.push(q);
+  }
+  return lower.slice(0, -1).concat(upper.slice(0, -1));
+}
+
 /** One `<bldg:Building>` block → context building (null when it has no usable LoD2 surfaces). */
 export function parseLod2Building(body: string, zone: 32 | 33 = 33): Lod2ContextBuilding | null {
   const id = body.match(/gml:id="([^"]+)"/)?.[1];
@@ -517,6 +541,10 @@ export function parseLod2Building(body: string, zone: 32 | 33 = 33): Lod2Context
   const pieces = body.split(/<bldg:BuildingPart\b/);
   const units = pieces.length > 1 ? pieces : [body];
   const parts: Lod2ContextBuilding['parts'] = [];
+  // Bodenhöhe des ganzen Gebäudes (Nutzer 01.12.2026): alle Teile stehen darauf; Teile ohne eigene GroundSurface – Turmhelme,
+  // in Sachsen auch manche Teile am Boden – werden daran ausgerichtet statt verworfen (Garnisonkirche: Turm fehlte)
+  let buildingGround = Infinity;
+  for (const u of units) for (const sm of u.matchAll(SURF)) if (sm[1] === 'GroundSurface') for (const ring of ringsOf(sm[0])) for (let i = 2; i < ring.length; i += 3) buildingGround = Math.min(buildingGround, ring[i]!);
   for (const u of units) {
     const groundAttr = Number(u.match(GROUND_ATTR)?.[1] ?? body.match(GROUND_ATTR)?.[1] ?? NaN);
     const roofType = u.match(/<bldg:roofType[^>]*>([^<]+)/)?.[1];
@@ -543,8 +571,24 @@ export function parseLod2Building(body: string, zone: 32 | 33 = 33): Lod2Context
         } else surfaces.push({ t: kind === 'WallSurface' ? 'w' : kind === 'RoofSurface' ? 'r' : 'c', ring });
       }
     }
-    if (!surfaces.length || !footprints.length) continue;
-    const base = Number.isFinite(groundAttr) ? groundAttr : Number.isFinite(groundMin) ? groundMin : zMin;
+    if (!surfaces.length) continue;
+    // ohne GroundSurface: Grundriss aus den untersten Eckpunkten (konvexe Hülle), Höhe ab dem Boden des Gebäudes
+    const noGround = !footprints.length;
+    if (noGround) {
+      const low: [number, number][] = [];
+      for (const sf of surfaces) for (let i = 0; i + 2 < sf.ring.length; i += 3) if (sf.ring[i + 2]! <= zMin + 0.5) low.push([sf.ring[i]!, sf.ring[i + 1]!]);
+      const hull = convexHull(low);
+      if (hull.length < 3) continue;
+      const r = hull.map(([x, y]) => {
+        const [lon, lat] = fromUtm(x, y, zone);
+        return [r7(lon), r7(lat)];
+      });
+      r.push([...r[0]!]);
+      footprints.push([r]);
+    }
+    // gemeinsame Bodenhöhe aller Teile: aufgesetzte Teile (GroundSurface auf dem Dach, z. B. Turmgeschosse) bleiben oben, statt
+    // auf den Boden zu rutschen (Nutzer 01.12.2026: „schräges Gebäude, das im Boden versinkt“ vor der Garnisonkirche)
+    const base = Number.isFinite(groundAttr) ? groundAttr : Number.isFinite(buildingGround) ? buildingGround : Number.isFinite(groundMin) ? groundMin : zMin;
     for (const sf of surfaces) {
       const flat: number[] = [];
       // drop the closing vertex
@@ -570,6 +614,7 @@ export function parseLod2Building(body: string, zone: 32 | 33 = 33): Lod2Context
     parts,
     heightDelta: 0,
     elevation: 0,
+    partsRev: LOD2_PARTS_REV,
   };
 }
 
@@ -673,5 +718,6 @@ export function parseInspireBuilding(body: string, id = body.match(/gml:id="([^"
     parts: [{ footprints: footprints.length ? footprints : roofs, height: r2(zMax - zMin), lod2: { surfaces } }],
     heightDelta: 0,
     elevation: 0,
+    partsRev: LOD2_PARTS_REV,
   };
 }

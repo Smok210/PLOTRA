@@ -66,6 +66,20 @@ export const WEATHERS = ['clear', 'partlyCloudy', 'overcast', 'rain', 'snow', 'f
 export const LIGHTS = ['auto', 'morning', 'noon', 'afternoon', 'evening', 'dusk', 'night'] as const;
 export const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'] as const;
 export const MOODS = ['natural', 'warm', 'crisp', 'soft', 'dramatic', 'hazy'] as const;
+/**
+ * Art der Materialkarte (Nutzer 02.12.2026: die farbige Karte färbte das Ergebnis ein – Magenta-Lisenen, gelbe Bänder):
+ * `outline` = nur schwarze Grenzlinien zwischen den Materialien auf Weiß (keine Farbe, die durchschlagen kann; Lage der Grenzen bleibt),
+ * `off` = keine Karte, Materialien nur als Text, `colour` = alte Karte mit reinen Farben (ältere Clients, gespeicherte Renderings).
+ */
+export const MATERIAL_MAP_KINDS = ['outline', 'off', 'colour'] as const;
+/** Geometrietreue: wie frei das Modell Details ergänzen darf */
+export const ADHERENCES = ['strict', 'balanced', 'creative'] as const;
+/** Belebung mit Menschen und Autos (ersetzt `showPeopleAndCars`, das für ältere Clients weiter gilt) */
+export const CROWDS = ['none', 'few', 'lively'] as const;
+/** Belag von Wegen und Plätzen */
+export const PAVINGS = ['auto', 'concretePavers', 'naturalStone', 'asphalt', 'gravel'] as const;
+/** Fassadenbegrünung */
+export const GREENINGS = ['none', 'climbers', 'balconyPlants'] as const;
 /** Seitenverhältnisse, die das Bildmodell kennt (Gemini 3 Pro Image) */
 export const ASPECT_RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] as const;
 
@@ -109,6 +123,12 @@ export interface RenderPromptInput {
   materialLegend?: (keyof typeof MASK_MATERIALS)[];
   /** die Materialkarte geht als zweites Bild ans Modell (sonst nennt der Prompt die Materialien nur als Text) */
   withMaterialMap?: boolean;
+  /** Art der Karte, siehe MATERIAL_MAP_KINDS; fehlt = `colour` (ältere Clients) */
+  materialMapKind?: Of<typeof MATERIAL_MAP_KINDS>;
+  adherence?: Of<typeof ADHERENCES>;
+  crowd?: Of<typeof CROWDS>;
+  paving?: Of<typeof PAVINGS>;
+  greening?: Of<typeof GREENINGS>;
   /**
    * Referenzbild des Nutzers als letztes Bild (Nutzer 29.11.2026): 'surroundings' = Anhalt für Bestand und Straßenraum,
    * 'mood' = Anhalt für Licht, Farben und Bildstimmung. Nur Vorlage, wird nie kopiert.
@@ -239,6 +259,30 @@ const SEASON_LINE: Record<Exclude<Of<typeof SEASONS>, 'auto'>, string> = {
     'Season: winter – every deciduous tree and shrub is completely bare, only branches and twigs, no leaves at all; lawns are dormant, dull brown-green or faded; no flowers, no fresh green; evergreen conifers and hedges stay dark green; cold, low winter light.',
 };
 
+const ADHERENCE: Record<Exclude<Of<typeof ADHERENCES>, 'balanced'>, string> = {
+  strict:
+    'Treat the input as a strict template: change only surface texture, light, sky and planting. Add no facade elements, canopies, signs or objects that the input does not show.',
+  creative:
+    'You may add small, plausible facade details – reveals, sills, drainpipes, slim canopies – and richer landscaping, as long as every volume, storey and opening stays as in the input.',
+};
+
+const CROWD: Record<Exclude<Of<typeof CROWDS>, 'none'>, string> = {
+  few: 'A few people on the paths and some parked or passing cars, to scale.',
+  lively: 'A lively everyday scene: people walking, cycling and sitting outside, some parked and passing cars – all to scale and never hiding the buildings.',
+};
+
+const PAVING: Record<Exclude<Of<typeof PAVINGS>, 'auto'>, string> = {
+  concretePavers: 'Paths and squares: light grey concrete pavers in a regular bond.',
+  naturalStone: 'Paths and squares: natural stone paving in warm grey granite.',
+  asphalt: 'Paths and squares: smooth dark asphalt with light kerbs.',
+  gravel: 'Paths and squares: water-bound gravel surfaces in sand colour.',
+};
+
+const GREENING: Record<Exclude<Of<typeof GREENINGS>, 'none'>, string> = {
+  climbers: 'Facade greening: some climbing plants on steel cables on the closed wall areas, never over windows.',
+  balconyPlants: 'Facade greening: planters with shrubs and flowers on balconies and roof terraces.',
+};
+
 const MOOD: Record<Exclude<Of<typeof MOODS>, 'natural'>, string> = {
   warm: 'Light mood: warm and inviting, golden tones, gentle contrast.',
   crisp: 'Light mood: bright and crisp, clean whites, high clarity, saturated but true colours.',
@@ -342,13 +386,23 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   // gestaltete Gebäude: Materialkarte als zweites Bild mit Legende, sonst die Materialien als Text
   const legend = (p.materialLegend ?? []).filter((id) => id in MASK_MATERIALS).slice(0, MASK_COLOURS.length);
   if (legend.length && style !== 'physicalModel') {
-    if (p.withMaterialMap)
+    const kind = p.materialMapKind ?? 'colour';
+    const names = legend.map((id) => MASK_MATERIALS[id]).join('; ');
+    if (p.withMaterialMap && kind === 'outline')
+      lines.push(
+        `The second image is a black-and-white boundary map of the same view, not a picture to reproduce: thin black lines on white mark exactly where one facade material ends and the next begins on the modelled buildings. ` +
+          `It carries no colour. Take each material from the first image and from this list: ${names}. Keep every change of material exactly on these lines, and never draw the lines themselves.`,
+      );
+    else if (p.withMaterialMap && kind === 'colour')
       lines.push(
         `The second image is a material map of the same view, not a picture to reproduce: on the modelled buildings each flat colour marks one material – ${legend
           .map((id, i) => `${MASK_COLOURS[i]![1]}: ${MASK_MATERIALS[id]}`)
           .join('; ')}. Apply each material exactly within its coloured area and keep the boundaries between materials where the map shows them. Black areas carry no material instruction. Never show the map colours in the result.`,
       );
-    else lines.push(`Materials of the modelled facades, placed as the input shows them: ${legend.map((id) => MASK_MATERIALS[id]).join('; ')}.`);
+    else lines.push(`Materials of the modelled facades, placed as the input shows them: ${names}.`);
+    // Einfärben durch die Karte verhindern (Nutzer 02.12.2026): echte Materialfarben, keine Signalfarben
+    if (p.withMaterialMap && realistic)
+      lines.push('Every surface shows the true colour of its real material. No flat signal colours such as magenta, violet, cyan, neon green or bright yellow on the buildings.');
   }
 
   const frames = FRAMES[p.windowFrames ?? 'auto'];
@@ -362,6 +416,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     );
   }
   if (realistic && ROOF[p.roof ?? 'auto']) lines.push(ROOF[p.roof ?? 'auto']);
+  if (realistic && p.greening && p.greening !== 'none') lines.push(GREENING[p.greening]);
 
   if (style !== 'physicalModel') {
     const gf = p.groundFloor ?? 'auto';
@@ -380,6 +435,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (realistic) {
     const veg = p.vegetation ?? 'auto';
     if (veg !== 'auto') lines.push(VEGETATION[veg]);
+    if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
   }
 
   if (style !== 'physicalModel') {
@@ -392,8 +448,10 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     // gewählte Tageszeit weicht oft vom Sonnenstand der Szene ab: Schatten im Eingabebild nur als Anhalt
     if (chosenLight) lines.push('Relight the whole scene for this time of day; the shadows in the input are only a rough guide.');
     if (p.mood && p.mood !== 'natural') lines.push(MOOD[p.mood]);
-    lines.push(p.showPeopleAndCars === false ? 'No people and no cars.' : 'A few people on the paths and some parked or passing cars, to scale.');
+    const crowd = p.crowd ?? (p.showPeopleAndCars === false ? 'none' : 'few');
+    lines.push(crowd === 'none' ? 'No people and no cars.' : CROWD[crowd]);
   }
+  if (p.adherence && p.adherence !== 'balanced') lines.push(ADHERENCE[p.adherence]);
 
   if (p.reference) lines.push(REFERENCE[p.reference]);
   if (p.notes?.trim()) lines.push(`Designer notes (follow them unless they contradict the geometry): ${p.notes.trim()}`);

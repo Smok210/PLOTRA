@@ -73,8 +73,8 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
-    padding: 4px 0 6px;
+    gap: 8px;
+    padding: 4px 0 8px;
   }
   .lbl {
     color: var(--tinte-2);
@@ -84,8 +84,8 @@
     display: flex;
     justify-content: space-between;
     align-items: center;
-    gap: 10px;
-    padding: 7px 0;
+    gap: 8px;
+    padding: 8px 0;
     border-bottom: 1px solid var(--linie-2);
     color: var(--tinte-2);
     font-size: var(--fs-wert);
@@ -97,9 +97,9 @@
     white-space: nowrap;
   }
   .hint {
-    margin: 6px 0 0;
+    margin: 8px 0 0;
     font-size: var(--ui-fs-1);
-    line-height: 1.45;
+    line-height: var(--p-zeile-klein);
     color: var(--tinte-2);
   }
 </style>

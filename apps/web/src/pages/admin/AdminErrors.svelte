@@ -117,25 +117,31 @@
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 10px;
+    gap: 8px;
     margin-bottom: 16px;
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     padding: 6px 10px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);
@@ -151,7 +157,7 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     min-width: 0;
   }
   .tile {
@@ -167,39 +173,39 @@
     overflow-x: auto;
   }
   .l {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   .v {
-    font: 500 28px/1.1 var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-28)/var(--p-zeile-titel) var(--font-family-mono);
     color: var(--tinte);
   }
   .s {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
   }
   h2 {
-    margin: 0 0 10px;
-    font-size: 14px;
-    font-weight: 600;
+    margin: 0 0 12px;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    font-size: 12px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
-    padding: 0 8px 6px 0;
+    padding: 0 8px 8px 0;
     border-bottom: 1px solid var(--linie);
   }
   td {
-    padding: 7px 8px 7px 0;
+    padding: 8px 8px 8px 0;
     border-bottom: 1px solid var(--frost-50);
     vertical-align: top;
   }
@@ -208,7 +214,7 @@
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .msg {
     overflow-wrap: anywhere;
@@ -224,9 +230,9 @@
   summary {
     display: grid;
     grid-template-columns: 90px minmax(140px, 260px) 1fr;
-    gap: 10px;
-    padding: 7px 0;
-    font-size: 13px;
+    gap: 12px;
+    padding: 8px 0;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
     cursor: pointer;
   }
@@ -241,9 +247,9 @@
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 4px 14px;
+    gap: 4px 12px;
     margin: 4px 0 8px;
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   dt {
     color: var(--tinte-2);
@@ -255,11 +261,11 @@
     color: var(--v-500);
   }
   pre {
-    margin: 0 0 10px;
-    padding: 10px 12px;
-    border-radius: 6px;
+    margin: 0 0 12px;
+    padding: 12px 12px;
+    border-radius: var(--p-radius-flaeche);
     background: var(--frost-25);
-    font: 11.5px/1.5 var(--font-family-mono);
+    font: var(--p-schrift-11)/var(--p-zeile-text) var(--font-family-mono);
     color: var(--tinte);
     white-space: pre-wrap;
     overflow-wrap: anywhere;
@@ -268,11 +274,11 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
     margin: 0;
   }
   .small {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
     margin-top: 4px;
   }
   .err {

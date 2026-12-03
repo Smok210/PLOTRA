@@ -287,7 +287,7 @@
     stroke-width: 2.2;
   }
   .lab {
-    font: 500 12px var(--font-family-mono);
+    font: var(--p-gewicht-betont) var(--p-schrift-12) var(--font-family-mono);
     fill: var(--tinte);
     paint-order: stroke;
     stroke: var(--white);
@@ -317,10 +317,10 @@
   .txt {
     display: flex;
     flex-direction: column;
-    line-height: 1.25;
+    line-height: var(--p-zeile-eng);
   }
   .txt b {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .txt small {

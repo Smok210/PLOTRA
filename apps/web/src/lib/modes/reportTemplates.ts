@@ -3,14 +3,14 @@
 // Schrittleiste und rechte Spalte); die Vorlage hängt nur am Modus.
 //
 // Blattschlüssel wie in ReportSheets.svelte: site · location (Steckbrief) · map-<Ansicht>[-<Fortbewegung>] (Planblätter des
-// Standort-Tools: reach, routes, network, layers) · suitability (Eignung, 3 Blätter) · suit-annex · areas · view · plans · env ·
+// Standort-Tools: reach, routes, network, layers) · suitability (Eignung, 3 Blätter) · suit-annex · areas · view · sun (Besonnungsstudie) · plans · env ·
 // density (Dichte und Freiraum) · setbacks (Abstandsflächen: Lageplan mit Flächen und Verstößen, Vorlage Entwurf).
 import { t } from '../i18n/index.svelte';
 import type { MapReportSheet } from '../workspace/siteMapReport';
 import { DEFAULT_MODE, isWorkMode, type WorkMode } from './presets';
 
 /** Blätter mit eigenem Schalter (Folgeblätter wie suit-location gehören zu ihrem Elternblatt) */
-export type TemplateSheetKey = 'site' | 'location' | 'suitability' | 'suit-annex' | 'areas' | 'setbacks' | 'view' | 'plans' | 'env' | 'density' | 'bplan';
+export type TemplateSheetKey = 'site' | 'location' | 'suitability' | 'suit-annex' | 'areas' | 'setbacks' | 'view' | 'sun' | 'plans' | 'env' | 'density' | 'bplan';
 /** Eintrag der Vorlage: ein festes Blatt oder ein Planblatt des Standort-Tools */
 export type TemplateEntry = { key: TemplateSheetKey } | { map: MapReportSheet };
 
@@ -44,8 +44,9 @@ export const REPORT_TEMPLATES: Record<WorkMode, ReportTemplate> = {
     mode: 'design',
     name: () => t('Feasibility study'),
     sections: () => [t('Site'), t('Massing'), t('Floor plans'), t('Areas DIN 277'), t('Setback areas'), t('Environment')],
-    // Grundstück · Baukörper/Visualisierung · Grundrisse · Flächen DIN 277 · Abstandsflächen · Umwelt (Sonne, Lärm an den Fassaden)
-    entries: [{ key: 'site' }, { key: 'view' }, { key: 'plans' }, { key: 'areas' }, { key: 'setbacks' }, { key: 'env' }],
+    // Grundstück · Baukörper/Visualisierung · Grundrisse · Flächen DIN 277 · Abstandsflächen · Umwelt (Sonne, Lärm an den Fassaden) ·
+    // Besonnungsstudie (Schattenstände, Sonnenstunden, VSC; Nutzer 03.12.2026)
+    entries: [{ key: 'site' }, { key: 'view' }, { key: 'plans' }, { key: 'areas' }, { key: 'setbacks' }, { key: 'env' }, { key: 'sun' }],
   },
   urban: {
     id: 'urban-concept',

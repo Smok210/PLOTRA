@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { FACADE_MATS, resolveDesign } from './facadeDesign';
-import { MASK_COLOURS, MASK_MATERIALS, maskLegend, maskPreference } from './renderMask';
+import { MASK_COLOURS, MASK_MATERIALS, maskLegend, maskPreference, outlinePixels } from './renderMask';
 
 describe('Materialkarte fürs KI-Rendering (Dok. 76 §15)', () => {
   it('Farben und Materialien stimmen mit dem Server überein (apps/api renderPrompts.ts)', () => {
@@ -31,4 +31,24 @@ describe('Materialkarte fürs KI-Rendering (Dok. 76 §15)', () => {
     expect(maskLegend(pref, new Set(MASK_MATERIALS))).toHaveLength(MASK_COLOURS.length);
     expect(maskLegend(pref, new Set())).toEqual([]);
   });
+
+  it('Grenzlinienkarte: nur Schwarz und Weiß, Linien genau an den Materialgrenzen (Nutzer 02.12.2026)', () => {
+    // 6 × 2 Pixel: links Magenta, rechts Gelb, Grenze zwischen x = 2 und x = 3
+    const w = 6, h = 2;
+    const src = new Uint8ClampedArray(w * h * 4);
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) src.set(x < 3 ? [255, 0, 255, 255] : [255, 255, 0, 255], (y * w + x) * 4);
+    const out = outlinePixels(src, w, h);
+    const row = Array.from({ length: w }, (_, x) => out[x * 4]);
+    expect(row).toEqual([255, 255, 0, 0, 255, 255]);
+    // keine Farbe übrig: jeder Pixel grau-neutral, nur 0 oder 255
+    for (let i = 0; i < out.length; i += 4) {
+      expect(out[i]).toBe(out[i + 1]);
+      expect(out[i + 1]).toBe(out[i + 2]);
+      expect([0, 255]).toContain(out[i]);
+    }
+    // Kantenglättung unterhalb der Schwelle bleibt weiß
+    const soft = new Uint8ClampedArray([200, 200, 200, 255, 210, 210, 210, 255]);
+    expect(Array.from(outlinePixels(soft, 2, 1)).filter((v, i) => i % 4 === 0)).toEqual([255, 255]);
+  });
 });
+

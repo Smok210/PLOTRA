@@ -1,0 +1,102 @@
+/* 02.12.2026: Abstände (padding/gap/margin) auf die Ebenen-Leiter 4·8·12·16·24·32·48·64·96·128 gerundet; Bedienelement-Innenmaße und maßstäbliche Szenen bleiben. */
+/*
+ * Dunkler Modus der Website (12/2026), umgeschaltet wie in der App über data-theme="dark" am <html>
+ * (Schalter in Menü und Fuß, Skript im <head>). Die Marken-Token kippen in marke.css; hier kippen die Farbfeld-Werte,
+ * die festen Hellwerte der Seitenhülle und die Farbflächen. Produktbilder bleiben hell (farbmodus-inseln.css).
+ */
+:root[data-theme="dark"] {
+  --ff-frost: #111516; --ff-frost-2: #1A2022; --ff-papier: #1C2224;
+  --ff-tinte: #E8EDEB; --ff-tinte-2: #C5CFCC; --ff-grau: #98A5A1; --ff-linie: rgba(232, 237, 235, .12);
+  --sage-600: #8FA7A1;
+  --ff-gitter:
+    linear-gradient(rgba(170, 188, 183, .07) 1px, transparent 1px) 0 0 / 48px 48px,
+    linear-gradient(90deg, rgba(170, 188, 183, .07) 1px, transparent 1px) 0 0 / 48px 48px;
+}
+/* Umschalten ohne Übergänge */
+html.ff-wechsel *, html.ff-wechsel *::before, html.ff-wechsel *::after { transition: none !important; }
+
+[data-theme="dark"] body { background: var(--ff-frost); }
+[data-theme="dark"] .kf--hinterlegt.kf--dunkel, [data-theme="dark"] .kf--hinterlegt { background: color-mix(in oklab, #111516 84%, transparent); border-bottom-color: rgba(255, 255, 255, .08); }
+[data-theme="dark"] .kf-flaeche { background: #151A1B; }
+@media (hover: hover) and (pointer: fine) {
+[data-theme="dark"] .kf-gruppe a:hover { color: #B5C8C3; }
+}
+/* Hauptknöpfe kippen über die Knopf-Tokens (farbfeld.css, Prüfrunde 4, 02.12.2026) – keine eigene dunkle Regel mehr */
+
+/* Farbflächen: dunkler Salbei und Blau statt Nebel */
+[data-theme="dark"] .ff-flaeche--salbei .ff-feld { background: radial-gradient(45% 50% at 15% 15%, #4C6662, transparent 70%), radial-gradient(50% 55% at 90% 90%, #2C4D7E, transparent 70%), radial-gradient(40% 40% at 80% 15%, #3A504C, transparent 70%), #1F2B2A; }
+[data-theme="dark"] .ff-flaeche--nebel .ff-feld { background: radial-gradient(45% 55% at 85% 20%, #46605B, transparent 70%), radial-gradient(50% 60% at 10% 90%, #2B4B7A, transparent 70%), radial-gradient(40% 40% at 30% 10%, #354A47, transparent 70%), #1D2827; }
+[data-theme="dark"] .ff-flaeche--tief .ff-feld { background: radial-gradient(42% 34% at 18% 10%, #4C6662 0%, transparent 70%), radial-gradient(55% 40% at 25% 100%, #2F6FD0 0%, transparent 72%), radial-gradient(45% 40% at 88% 96%, #2759A8 0%, transparent 70%), linear-gradient(180deg, #34504F 0%, #1E2D33 50%, #1D3F72 100%); }
+[data-theme="dark"] .ff-korn::after { mix-blend-mode: soft-light; }
+
+/* Reiter, Mix, Export, Einstieg */
+[data-theme="dark"] .ff-reiter button { color: rgba(232, 237, 235, .6); }
+[data-theme="dark"] .ff-reiter button[aria-current] { color: #E8EDEB; }
+@media (hover: hover) and (pointer: fine) {
+[data-theme="dark"] .ff-reiter button:hover { color: #E8EDEB; }
+}
+[data-theme="dark"] .ff-export-tisch { background: #182022; }
+[data-theme="dark"] .ff-einstieg .ki-schluss { background: #141A1B; }
+[data-theme="dark"] .ff-einstieg .ki-licht { background: radial-gradient(closest-side, rgba(110, 138, 134, .35), rgba(47, 111, 208, .22) 55%, transparent); }
+
+/* Fuß */
+[data-theme="dark"] .ffu { background: #151A1B; }
+[data-theme="dark"] .ffu::after { mix-blend-mode: screen; opacity: .06; }
+[data-theme="dark"] .ffu-wortmarke { color: #1F2628; }
+
+/* Schalter Hell · Dunkel · System (Menü und Fuß) – Segment wie .ui-segment: Spur 32 px, gewählt Petrol (02.12.2026) */
+.ff-modus { display: inline-flex; gap: 4px; padding: 2px; border-radius: var(--p-radius-bedien); background: var(--p-segment-spur); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); }
+.ff-modus button { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; gap: 4px; height: 28px; padding: 0 12px; border-radius: var(--p-radius-bedien); font-size: var(--p-schrift-12); color: var(--p-segment-text); cursor: pointer; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+.ff-modus button:hover { color: var(--p-farbe-text); }
+}
+.ff-modus button[aria-checked="true"], .ff-modus button[aria-checked="true"]:hover { background: var(--p-segment-an); color: var(--p-segment-auf-an); font-weight: var(--p-gewicht-betont); }
+.ff-modus button:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+.ff-modus svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.ffu-modus { margin-left: auto; }
+.kf-unten { grid-column: 1 / -1; display: flex; justify-content: flex-end; padding-top: 24px; border-top: 1px solid var(--ff-linie); }
+/* Telefon: nur Symbole sichtbar, die Namen bleiben für Screenreader (vorher display:none, drei namenlose Knöpfe; 02.12.2026) */
+@media (max-width: 599px) {
+  .ff-modus span { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; border: 0; }
+  .ff-modus button { padding: 0 10px; } .kf-unten { justify-content: flex-start; }
+}
+
+/* Hero-Reiter ohne Balken: gewählter Reiter auf weicher Fläche, die hinübergleitet */
+.ff-reiter { width: auto; display: flex; justify-content: center; gap: 4px; }
+.ff-reiter li { display: block; }
+.ff-reiter button { position: relative; display: inline-flex; align-items: center; height: 36px; padding: 0 16px; border-radius: var(--p-radius-bedien); gap: 0; }
+.ff-reiter-wahl { position: absolute; inset: 0; border-radius: var(--p-radius-bedien); background: rgba(19, 25, 25, .07); }
+.ff-reiter--hell .ff-reiter-wahl { background: rgba(255, 255, 255, .16); }
+.ff-reiter-name { position: relative; white-space: nowrap; }
+@media (max-width: 899px) {
+  .ff-reiter { gap: 0; flex-wrap: wrap; }
+  .ff-reiter button { padding: 0 10px; height: 32px; }
+  .ff-reiter button:not([aria-current]) { color: rgba(255, 255, 255, .6) !important; }
+  html .ff-reiter button { font-size: var(--p-schrift-13); }
+}
+.ffu-recht .ffu-modus + .sprache { margin-left: 0; }
+/* Sprachschalter DE/EN im Fuß: dieselbe Segment-Spur wie der Farbmodus, gewählt Petrol (02.12.2026) */
+.ffu-recht .sprache { display: inline-flex; gap: 4px; padding: 2px; border: 0; border-radius: var(--p-radius-bedien); background: var(--p-segment-spur); box-shadow: inset 0 0 0 1px var(--p-farbe-linie); }
+.ffu-recht .sprache a { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border-radius: var(--p-radius-bedien); font: 400 var(--p-schrift-12)/1 var(--ff-sans); color: var(--p-segment-text); text-decoration: none; transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus), color var(--p-dauer-bedien) var(--p-kurve-aus); }
+@media (hover: hover) and (pointer: fine) {
+.ffu-recht .sprache a:not([aria-current="true"]):hover { color: var(--p-farbe-text); }
+}
+.ffu-recht .sprache a[aria-current="true"] { background: var(--p-segment-an); color: var(--p-segment-auf-an); font-weight: var(--p-gewicht-betont); }
+.ffu-recht .sprache a:focus-visible { outline: 2px solid var(--p-farbe-fokus); outline-offset: 2px; }
+/* Impressum und Datenschutz: Trefferfläche mindestens 24 px hoch (02.12.2026) */
+.ffu-recht > a { display: inline-flex; align-items: center; min-height: 24px; }
+
+/* Flächen der Seite (nicht Produktbilder): dunkel statt weiß */
+:root[data-theme="dark"] { --v-100: #1B2636; --s-flieder: #1B2636; --weiss: #1A2022; }
+[data-theme="dark"] :is(.st2-karte, .ub-karte), [data-theme="dark"] .ff .ff-standort-karten .st2-karte { background: #1A2022; }
+[data-theme="dark"] .ki-anfragen button { background: transparent; border-color: rgba(232, 237, 235, .2); color: #C5CFCC; }
+@media (hover: hover) and (pointer: fine) {
+[data-theme="dark"] .ki-anfragen button:hover { border-color: rgba(232, 237, 235, .45); color: #E8EDEB; }
+}
+[data-theme="dark"] .th-abschnitt--leise { background: #161C1D; }
+[data-theme="dark"] .ki-schluss { background: #141A1B; }
+
+/* Kopfknopf als Pille statt voller Ecke: gleiches Gelb, weniger Fläche (1.12.) */
+.kf-start { align-self: center; height: 40px; margin-right: var(--ff-rand); padding: 0 24px; border-radius: var(--p-radius-bedien); font-size: var(--p-schrift-16); white-space: nowrap; }
+.kf-anmelden { padding-right: 24px; }
+@media (max-width: 599px) { .kf-start { height: 36px; margin-right: 12px; padding: 0 12px; font-size: var(--p-schrift-15); } .kf-menue { padding-right: 12px; } }

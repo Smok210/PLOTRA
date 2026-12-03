@@ -120,16 +120,16 @@
   .bar {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     flex-wrap: wrap;
     margin-bottom: 12px;
   }
   .chip {
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     background: var(--frost-50);
     padding: 4px 8px;
-    border-radius: 4px;
+    border-radius: var(--p-radius-bedien);
   }
   .wrap {
     overflow-x: auto;
@@ -140,12 +140,12 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   th {
     text-align: left;
-    font-weight: 500;
-    font-size: 12.5px;
+    font-weight: var(--p-gewicht-betont);
+    font-size: var(--p-schrift-12);
     color: var(--tinte-2);
     padding: 8px 12px;
     border-bottom: 1px solid var(--linie);

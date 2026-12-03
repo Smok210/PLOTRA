@@ -114,8 +114,8 @@ export function noiseClassOf(v: SideNoise | null | undefined): NoiseClass | null
  */
 export const NOISE_CLASS_RANGE: Readonly<Record<NoiseClass, string>> = { quiet: '≤ 60 dB(A)', moderate: '> 60–65 dB(A)', loud: '> 65–70 dB(A)', very_loud: '> 70 dB(A)' };
 
-/** Farbsaum je Lärmklasse (Stufe 5, Schimmer: Mint ruhig → Graublau → Blau → Violett sehr laut) */
-export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: PAL.noise1, moderate: PAL.noise3, loud: PAL.noise5, very_loud: PAL.noise4 };
+/** Farbsaum je Lärmklasse (Datenfarben 02.12.2026): Salbei ruhig → Flieder → Lila → dunkles Violett; je lauter, desto dunkler (vorher waren laut/sehr laut vertauscht) */
+export const NOISE_COLORS: Readonly<Record<NoiseClass, string>> = { quiet: PAL.noise1, moderate: PAL.noise2, loud: PAL.noise3, very_loud: PAL.noise4 };
 
 export function noiseClassLabel(c: NoiseClass): string {
   return c === 'quiet' ? t('quiet') : c === 'moderate' ? t('moderate') : c === 'loud' ? t('loud') : t('very loud');
@@ -149,8 +149,8 @@ export function sunBandOf(h: number): SunBand {
   if (h < SUN_BAND_LIMITS[2]) return 'medium';
   return 'high';
 }
-/** Stufe 5, Sonnenlicht (Vase): Taupe für wenig, Licht-Gelb für viel Sonne; hoch bleibt kräftig genug für den Saum an weißen Fassaden */
-export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: PAL.sun1, low: PAL.sun2, medium: PAL.sun3, high: PAL.sun4 };
+/** Datenfarben 02.12.2026: Schatten Lila (kühl, dunkel) → Orange → Gelborange → Hellgelb (volle Sonne); Helligkeit steigt mit den Stunden */
+export const SUN_COLORS: Readonly<Record<SunBand, string>> = { none: PAL.sun1, low: PAL.sun3, medium: PAL.sun4, high: PAL.sun5 };
 export const sunColor = (h: number) => SUN_COLORS[sunBandOf(h)];
 
 export function sunText(v: SideSun | null | undefined): string {

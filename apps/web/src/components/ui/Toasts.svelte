@@ -2,6 +2,8 @@
   import { toasts, dismissToast } from '../../lib/stores/ui';
   import Icon from './Icon.svelte';
   import { fade } from 'svelte/transition';
+  import { cubicOut } from 'svelte/easing';
+  import { prefersReducedMotion } from 'svelte/motion';
   const icons = { success: 'check', warning: 'alert', danger: 'alert', info: 'info' } as const;
 </script>
 
@@ -9,7 +11,7 @@
   {#each $toasts as t (t.id)}
     <button
       class="toast {t.kind}"
-      out:fade={{ duration: 120 }}
+      out:fade={{ duration: prefersReducedMotion.current ? 0 : 120, easing: cubicOut }}
       role={t.kind === 'danger' ? 'alert' : 'status'}
       onclick={() => {
         t.onClick?.();
@@ -40,20 +42,27 @@
   }
   .toast {
     display: flex;
-    gap: 10px;
+    gap: 8px;
     align-items: flex-start;
     text-align: left;
     max-width: 22rem;
-    padding: 12px 14px 12px 12px;
+    padding: 12px 12px 12px 12px;
     border-radius: var(--r-panel);
     border: 1px solid var(--linie);
     background: var(--white);
     color: var(--tinte);
     box-shadow: var(--schatten-schwebe);
   }
+  /* Toasts kommen schnell hintereinander: Übergang statt Keyframes, damit ein neuer Toast eine laufende Bewegung übernimmt */
   @media (prefers-reduced-motion: no-preference) {
     .toast {
-      animation: in 240ms var(--kurve);
+      transition:
+        opacity var(--p-dauer-wechsel) var(--p-kurve-aus),
+        transform var(--p-dauer-wechsel) var(--p-kurve-aus);
+      @starting-style {
+        opacity: 0;
+        transform: translateY(6px);
+      }
     }
   }
   .icon {
@@ -77,19 +86,13 @@
     display: flex;
     flex-direction: column;
     gap: 2px;
-    font-size: 13px;
-    line-height: 1.4;
+    font-size: var(--p-schrift-13);
+    line-height: var(--p-zeile-klein);
   }
   .title {
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .text {
     color: var(--tinte-2);
-  }
-  @keyframes in {
-    from {
-      transform: translateY(6px);
-      opacity: 0;
-    }
   }
 </style>

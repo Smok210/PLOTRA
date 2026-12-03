@@ -7,6 +7,7 @@
   import { cubicOut } from 'svelte/easing';
   import { prefersReducedMotion } from 'svelte/motion';
   import { storage } from '../../lib/stores/ui';
+  import { tooltip } from '../../lib/actions/tooltip';
 
   interface Props {
     id: string;
@@ -31,7 +32,8 @@
   <button type="button" class="row" aria-expanded={open} aria-controls={uid} onclick={toggle}>
     <span class="ico" class:warn={tone === 'warn'}><Icon name={icon} size={18} /></span>
     <span class="title">{title}</span>
-    {#if summary}<span class="summary" class:warn={tone === 'warn'}>{summary}</span>{/if}
+    <!-- Kurzfassung darf zweizeilig umbrechen; der Volltext steht zusätzlich im Tooltip -->
+    {#if summary}<span class="summary" class:warn={tone === 'warn'} use:tooltip={{ text: title, description: summary, placement: 'top' }}>{summary}</span>{/if}
     <span class="chev"><Icon name="chevron-down" size={16} /></span>
   </button>
   {#if open}
@@ -49,16 +51,18 @@
   .row {
     display: flex;
     align-items: center;
-    gap: 10px;
+    gap: 8px;
     width: 100%;
-    padding: 11px 2px;
+    padding: 12px 2px;
     text-align: left;
     color: var(--ui-text);
     border-radius: var(--r-knopf-s);
   }
+  @media (hover: hover) and (pointer: fine) {
   .row:hover .title {
     color: var(--v-500);
   }
+}
   .ico {
     color: var(--ui-text-2);
     display: flex;
@@ -68,26 +72,30 @@
     color: var(--ui-warn-text);
   }
   .title {
-    font-size: 13px;
-    font-weight: 500;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     letter-spacing: -0.005em;
     white-space: nowrap;
-    transition: color 160ms var(--kurve);
+    transition: color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
   .summary {
     flex: 1;
     min-width: 0;
     text-align: right;
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
+    line-height: var(--p-zeile-eng);
     color: var(--ui-text-2);
-    white-space: nowrap;
     overflow: hidden;
-    text-overflow: ellipsis;
+    text-wrap: balance;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    -webkit-box-orient: vertical;
   }
   .chev {
     display: flex;
     color: var(--ui-text-3);
-    transition: transform var(--ui-fast) var(--ui-ease);
+    transition: transform var(--ui-fast) var(--p-kurve-aus);
     margin-left: auto;
   }
   .summary + .chev {
@@ -99,7 +107,7 @@
   .content {
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 2px 2px 14px 30px;
+    gap: var(--p-abstand-gruppe); /* Abstände nach Ebenen 02.12.2026: Inhalt 16 > Kind-Stapel 12 > 8 > 4 (vorher Inhalt = Kind 10) */
+    padding: 4px 2px var(--p-abstand-gruppe) 32px;
   }
 </style>

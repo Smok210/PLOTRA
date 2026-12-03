@@ -201,13 +201,13 @@
     border: 1px solid var(--linie);
     border-radius: var(--r-kasten);
     background: var(--white);
-    padding: 14px 16px;
+    padding: 12px 16px;
     min-width: 0;
     /* breite Tabellen (Leistungsdaten, Sicherungen) scrollen in der Karte statt die Seite zu verbreitern */
     overflow-x: auto;
   }
   .wide {
-    margin-bottom: 10px;
+    margin-bottom: 12px;
   }
   .minuten {
     height: 48px;
@@ -224,29 +224,35 @@
   }
   .seg {
     display: inline-flex;
+    box-sizing: border-box;
+    height: var(--h-bedien);
     border: 1px solid var(--linie);
-    border-radius: 6px;
+    border-radius: var(--p-radius-bedien);
     overflow: hidden;
     flex-shrink: 0;
   }
   .seg button {
     all: unset;
+    display: inline-flex;
+    align-items: center;
+    height: 100%;
+    box-sizing: border-box;
     cursor: pointer;
-    font-size: 12px;
-    padding: 4px 9px;
+    font-size: var(--p-schrift-12);
+    padding: 4px 8px;
     color: var(--tinte-2);
   }
   .seg button.on {
-    background: var(--tinte);
-    color: var(--white);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
   .seg button:focus-visible {
     outline: 2px solid var(--focus-ring-color);
   }
   h2 {
-    margin: 0 0 10px;
-    font-size: 14px;
-    font-weight: 600;
+    margin: 0 0 12px;
+    font-size: var(--p-schrift-13);
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte);
   }
   .status {
@@ -255,8 +261,8 @@
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 7px;
-    font-size: 13.5px;
+    gap: 8px;
+    font-size: var(--p-schrift-13);
     color: var(--tinte);
   }
   .status li {
@@ -267,10 +273,10 @@
   .mini {
     all: unset;
     cursor: pointer;
-    font-size: 12px;
-    padding: 1px 7px;
+    font-size: var(--p-schrift-12);
+    padding: 1px 6px;
     border: 1px solid var(--linie);
-    border-radius: 5px;
+    border-radius: var(--p-radius-bedien);
     color: var(--tinte);
   }
   .mini:disabled {
@@ -283,7 +289,7 @@
   .status span {
     margin-left: auto;
     color: var(--tinte-2);
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   .status i {
     width: 8px;
@@ -307,9 +313,9 @@
   dl {
     display: grid;
     grid-template-columns: auto 1fr;
-    gap: 6px 14px;
+    gap: 8px 12px;
     margin: 0;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   dt {
     color: var(--tinte-2);
@@ -322,13 +328,13 @@
   }
   .mono {
     font-family: var(--font-family-mono);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
   }
   .bar {
     display: block;
     height: 6px;
-    margin-top: 5px;
-    border-radius: 3px;
+    margin-top: 4px;
+    border-radius: var(--p-radius-bedien);
     background: var(--frost-50);
     overflow: hidden;
   }
@@ -353,18 +359,18 @@
   table {
     width: 100%;
     border-collapse: collapse;
-    font-size: 13px;
+    font-size: var(--p-schrift-13);
   }
   th {
     text-align: left;
-    font-weight: 500;
+    font-weight: var(--p-gewicht-betont);
     color: var(--tinte-2);
-    font-size: 12.5px;
-    padding: 6px 8px;
+    font-size: var(--p-schrift-12);
+    padding: 8px 8px;
     border-bottom: 1px solid var(--linie);
   }
   td {
-    padding: 6px 8px;
+    padding: 8px 8px;
     border-bottom: 1px solid var(--linie-2, var(--linie));
     color: var(--tinte);
   }
@@ -373,15 +379,15 @@
   }
   .muted {
     color: var(--tinte-2);
-    font-size: 12.5px;
+    font-size: var(--p-schrift-12);
     margin: 0;
   }
   .small {
-    font-size: 12px;
+    font-size: var(--p-schrift-12);
   }
   .warnTxt {
     color: var(--graphite-100);
-    font-weight: 600;
+    font-weight: var(--p-gewicht-betont);
   }
   .err {
     color: var(--fehler);

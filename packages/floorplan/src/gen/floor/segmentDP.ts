@@ -751,6 +751,12 @@ export function calibrateKNet(samples: { typology: Typology; unitType: UnitTypeK
 
 /** Fangweite, mit der Feldkanten auf Arm- und Kernkanten gezogen werden (Außenwand der Engine 0,5 m + Raster). */
 const FIELD_SNAP_MM = 650;
+/**
+ * Felder mit vom Nutzer gesetzten Grenzen (Dok. 52 E5, händische Teilung 03.12.2026): Kernlinien fangen nur in diesem Abstand. Eine
+ * bewusst ≥ 0,5 m neben den Kern geschobene Trennwand bleibt, eine unveränderte Kante am Kern (Engine-Feld endet 0,3 m vor der
+ * Kernlinie) rastet wie bei Engine-Feldern – sonst trägt kein Grundgerüst die Teilung („Kern oder Felder passen nicht zum Umriss“).
+ */
+const USER_CORE_SNAP_MM = 350;
 /** größte Überlappung zweier Feldkacheln (Bounding-Boxen schräg geschnittener Felder), die zugeschnitten statt abgelehnt wird */
 const FIELD_OVERLAP_TOL_MM = 300;
 /** kleinste Kante einer Feldkachel nach dem Zuschnitt am Kern */
@@ -822,12 +828,21 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   const ys = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...coreRects.flatMap((r) => [r.y0, r.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
   const userXs = [...frames.flatMap((f) => [f.rect.x0, f.rect.x1]), ...galleryRects.flatMap((r) => [r.x0, r.x1])];
   const userYs = [...frames.flatMap((f) => [f.rect.y0, f.rect.y1]), ...galleryRects.flatMap((r) => [r.y0, r.y1])];
-  const snapTo = (v: number, lines: readonly number[]): Mm => {
+  const coreXs = coreRects.flatMap((r) => [r.x0, r.x1]);
+  const coreYs = coreRects.flatMap((r) => [r.y0, r.y1]);
+  const snapTo = (v: number, lines: readonly number[], near: readonly number[] = []): Mm => {
     let best = Math.round(v / GRID_MM) * GRID_MM;
     let dist = FIELD_SNAP_MM + 1;
     for (const l of lines) {
       const d = Math.abs(l - v);
       if (d < dist) {
+        dist = d;
+        best = l;
+      }
+    }
+    for (const l of near) {
+      const d = Math.abs(l - v);
+      if (d <= USER_CORE_SNAP_MM && d < dist) {
         dist = d;
         best = l;
       }
@@ -839,7 +854,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
   // schließen Lücken bis FIELD_SNAP_MM (die Engine lässt zwischen Kernkante und Außenwand einen Wandstreifen)
   const jointCore = sk.cores.some((c) => c.position === 'joint' && c.fixed);
   const facadeLines = jointCore ? plate.facades.map((f) => facadeInnerLine(f, half)) : [];
-  const snapEdge = (v: number, lines: readonly number[], axis: 'x' | 'y', lo: Mm, hi: Mm): Mm => {
+  const snapEdge = (v: number, lines: readonly number[], axis: 'x' | 'y', lo: Mm, hi: Mm, near: readonly number[] = []): Mm => {
     if (jointCore) {
       let best: Mm | null = null;
       let dist = FIELD_SNAP_MM + 1;
@@ -854,7 +869,7 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
       }
       if (best !== null) return best;
     }
-    return snapTo(v, lines);
+    return snapTo(v, lines, near);
   };
   const closeTileGaps = (rs: Rect[]): Rect[] => {
     const out = rs.map((r) => ({ ...r }));
@@ -895,11 +910,17 @@ export function partitionFromFields(sk: Skeleton, plate: PlateContext, P: Profil
     // dem Kern spränge sonst zurück); Rahmen und Galerie bleiben Fanglinien
     const fx = field.user ? userXs : xs;
     const fy = field.user ? userYs : ys;
+    // Kernlinien für Nutzerfelder nur in der Nähe (USER_CORE_SNAP_MM)
+    const nx = field.user ? coreXs : [];
+    const ny = field.user ? coreYs : [];
     let rects: Rect[] = tiles.map((t) => ({
-      x0: snapEdge(t.x0, fx, 'x', t.y0, t.y1), y0: snapEdge(t.y0, fy, 'y', t.x0, t.x1), x1: snapEdge(t.x1, fx, 'x', t.y0, t.y1), y1: snapEdge(t.y1, fy, 'y', t.x0, t.x1),
+      x0: snapEdge(t.x0, fx, 'x', t.y0, t.y1, nx), y0: snapEdge(t.y0, fy, 'y', t.x0, t.x1, ny), x1: snapEdge(t.x1, fx, 'x', t.y0, t.y1, nx), y1: snapEdge(t.y1, fy, 'y', t.x0, t.x1, ny),
     })).filter((r) => r.x1 > r.x0 && r.y1 > r.y0);
     if (jointCore) rects = closeTileGaps(rects);
     for (const c of [...coreRects, ...galleryRects]) rects = rects.flatMap((r) => rectMinus(r, c));
+    // Kacheln eines Felds vereinigen (Staging 01.12.2026, schiefe Ecke): die gedrehte Kachel des zweiten Schenkels hat an der Ecke
+    // eine schräge Kante, ihr Hüllrechteck überdeckt den Streifen desselben L-Felds im Gelenk – doppelt gezählt zerfiel das Feld
+    rects = rects.reduce<Rect[]>((acc, r) => [...acc, ...acc.reduce<Rect[]>((rest, a) => rest.flatMap((q) => rectMinus(q, a)), [r])], []);
     rects = mergeRects(rects).filter((r) => r.x1 - r.x0 >= FIELD_MIN_PIECE_MM && r.y1 - r.y0 >= FIELD_MIN_PIECE_MM);
     if (!rects.length) return fail(`Feld ${i + 1} liegt vollständig im Kern`);
     if (rects.length > 2) return fail(`Feld ${i + 1} zerfällt in ${rects.length} Rechtecke`);
