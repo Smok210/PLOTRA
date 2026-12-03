@@ -827,14 +827,15 @@
     width: 100%;
     padding: 0;
     border: 0;
-    border-radius: var(--r-knopf-s);
+    /* Radius wie der Warnkasten (Callout), sonst steht die Auswahlkontur an den Ecken ab */
+    border-radius: var(--r-kasten);
     background: none;
     font: inherit;
     text-align: left;
     cursor: pointer;
   }
   .sec-warn.on {
-    box-shadow: 0 0 0 1px var(--ui-warn);
+    box-shadow: 0 0 0 1px var(--ui-warn-line);
   }
   @media (hover: hover) and (pointer: fine) {
   .sec-row:hover {

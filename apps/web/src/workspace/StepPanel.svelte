@@ -300,7 +300,7 @@
     background: var(--salbei);
   }
   .check-row.bad::before {
-    border-color: var(--ui-warn);
+    border-color: var(--ui-warn-line);
     background: var(--ui-warn-soft);
   }
   .check-row.bad .check-state {

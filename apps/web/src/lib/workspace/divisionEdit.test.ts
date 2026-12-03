@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildingObject } from '../types';
-import { divisionSegments, divisionVertices, offsetAcross, previewMoves, snapDivision, vertexMoves } from './divisionEdit';
+import { divisionSegments, divisionVertices, offsetAcross, previewMoves, retypeOutOfRange, snapDivision, vertexMoves } from './divisionEdit';
 
 const R = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 // drei Wohnungen: a 0–6, b 6–12 (unten), c oben über a und b, mit 0,5 m Streifen (Eckabschnitt) zwischen unten und oben
@@ -78,6 +78,17 @@ describe('Wohnungsteilung bearbeiten', () => {
     const moves = vertexMoves(v, segs, { x: 0.5, y: 0 });
     expect(moves.length).toBe(v.segments.length);
     expect(moves.some((m) => Math.abs(Math.abs(m.offset) - 0.5) < 1e-9)).toBe(true);
+  });
+
+  it('verschobene Wohnung außerhalb der Spanne ihres Typs bekommt den Typ nach Fläche', () => {
+    const t = (building().detailing as any).blocks[0].teilung;
+    // a: 6 × 8 = 48 m² brutto × 0,95 ≈ 46 m² – als 1-bed (52–70) zu klein → Studio; c (66 m² × 0,95) bleibt nicht 3-bed
+    const r = retypeOutOfRange(t, ['a', 'c'], 0.95);
+    expect(r.fields.find((f: any) => f.id === 'a')!.unitType).toBe('Studio');
+    expect(r.fields.find((f: any) => f.id === 'b')!.unitType).toBe('1-bed');
+    expect(r.fields.find((f: any) => f.id === 'c')!.unitType).toBe('1-bed');
+    // innerhalb der Spanne bleibt der Typ
+    expect(retypeOutOfRange(t, ['b'], 1.2)).toBe(t);
   });
 
   it('Raster 12,5 cm, mit Alt 1 cm', () => {

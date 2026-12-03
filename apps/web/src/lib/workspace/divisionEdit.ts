@@ -4,6 +4,8 @@
 // Wohnungsvolumen neu – 3D, Kennzahlen und Sonnenstunden folgen sofort, Grundrisse planen aus der Teilung wie bisher.
 import {
   applyTeilungVolumes,
+  fieldArea,
+  unitTypeForArea,
   mergeTeilungFields,
   moveTeilungBoundaries,
   releaseUserTeilung,
@@ -167,7 +169,31 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
   const r = moveTeilungBoundaries(t, real, { minWidth: 1.5, tol: 0.35 });
   if (r.rejected.length) return { error: r.rejected[0]!.reason };
   if (!r.moved.length) return { error: 'nothing' };
-  return { teilung: r.teilung, moved: r.moved };
+  return { teilung: retypeOutOfRange(r.teilung, r.moved, teilungNiaRatio(b as never, blockIndex)), moved: r.moved };
+}
+
+/** Flächenspannen der Wohnungstypen (m² Wohnfläche, wie die Engine UNIT_SIZES) */
+const TYPE_RANGE: Record<string, [number, number]> = { Studio: [35, 45], '1-bed': [52, 70], '2-bed': [68, 84], '3-bed': [80, 96], '4-bed': [90, 110] };
+const NOMINAL: Record<string, number> = { Studio: 40, '1-bed': 60, '2-bed': 76, '3-bed': 88, '4-bed': 100 };
+/**
+ * Verschobene Wohnungen, deren Fläche aus der Spanne ihres Typs fällt, bekommen den Typ nach Fläche (sonst plant der Grundriss-
+ * generator ein zu kleines Feld als 3-Zi nicht – „kein Grundgerüst trägt die Teilung“). Innerhalb der Spanne bleibt der Typ.
+ */
+export function retypeOutOfRange(t: Teilung, ids: readonly string[], niaRatio: number): Teilung {
+  let changed = false;
+  const fields = t.fields.map((f) => {
+    if (!ids.includes(f.id)) return f;
+    const nia = fieldArea(f) * niaRatio;
+    const [lo, hi] = TYPE_RANGE[f.unitType] ?? [0, Infinity];
+    if (nia >= lo * 0.95 && nia <= hi * 1.05) return f;
+    const unitType = unitTypeForArea(nia);
+    if (unitType === f.unitType) return f;
+    changed = true;
+    const { upType: _u, ...g } = f;
+    void _u;
+    return { ...g, unitType, nominalAreaM2: NOMINAL[unitType] ?? g.nominalAreaM2 };
+  });
+  return changed ? { ...t, fields } : t;
 }
 
 function applyMoves(b: BuildingObject, blockIndex: number, moves: BoundaryMove[]): DivisionEditResult {
