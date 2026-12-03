@@ -7,7 +7,7 @@
   import RangeSlider from '../../components/ui/RangeSlider.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
-  import { runAnalysis, SUN_PALETTE, VSC_PALETTE, type Prism } from '../../lib/scene/sunAnalysis';
+  import { onTerrain, runAnalysis, SUN_PALETTE, VSC_PALETTE, type Prism } from '../../lib/scene/sunAnalysis';
   import { scenarioPrisms } from '../../lib/scene/scenarioPrisms';
   import type { ContextBuildingNormalized } from '../../lib/types';
   import type { SunMode } from '../../lib/workspace/store.svelte';
@@ -42,7 +42,7 @@
 
   function prisms(): Prism[] {
     const out: Prism[] = scenarioPrisms(ws.objects);
-    if (ws.showContext) for (const b of contextBuildings) out.push({ polygon: b.polygon, height: b.height, scenario: false });
+    if (ws.showContext) for (const b of contextBuildings) out.push({ polygon: b.polygon, height: b.height, scenario: false, solidId: String(b.buildingId ?? b.id) });
     return out;
   }
 
@@ -53,11 +53,15 @@
     await new Promise((r) => setTimeout(r, 30));
     try {
       const [lon, lat] = ws.referencePoint;
+      // 3D-Gelände: Prismen auf ihren Sockel, Hänge verschatten (onTerrain)
+      const g = onTerrain(prisms(), view);
       ws.analysis = runAnalysis(
         ws.sun.mode === 'vsc' ? 'vsc' : 'sun',
-        prisms(),
+        g.prisms,
         { w: view.extent.w, h: view.extent.h, cx: view.extentCenter.x, cy: view.extentCenter.y },
-        { year: new Date().getFullYear(), month: ws.sun.month, day: ws.sun.day, fromMinutes: ws.sun.from, toMinutes: ws.sun.to, lat, lon }
+        { year: new Date().getFullYear(), month: ws.sun.month, day: ws.sun.day, fromMinutes: ws.sun.from, toMinutes: ws.sun.to, lat, lon },
+        4,
+        g.terrain
       );
       ws.analysisFilter = [0, 1];
     } finally {

@@ -4,7 +4,7 @@
 // den Streifen unter den Panels, 03.12.2026). Sonne und Analyse-Overlay der Szene werden danach wiederhergestellt.
 import type * as THREE from 'three';
 import type { SceneView } from './SceneView';
-import { buildAnalysisOverlay, runAnalysis, type AnalysisResult, type Prism } from './sunAnalysis';
+import { buildAnalysisOverlay, onTerrain, runAnalysis, type AnalysisResult, type Prism } from './sunAnalysis';
 import { localTimeToUTC, sunDirectionENU, sunPosition } from '../solar';
 import { matrixCell, rateStudy, studyDays, studyFigures, studyTimes, SUN_HOURS_DAY, utcOffset, type StudyDay, type StudyFigures, type StudyRating, type StudySettings } from '../workspace/sunStudy';
 import type { Point2 } from '../types';
@@ -96,13 +96,15 @@ export async function createSunStudy(view: SceneView, input: StudyInput): Promis
 
     // 2) Sonnenstunden und Himmelsanteil aus demselben Standpunkt, Sonne hoch und ohne Schatten (die Farben tragen die Aussage)
     const extent = { w: view.extent.w, h: view.extent.h, cx: view.extentCenter.x, cy: view.extentCenter.y };
+    // 3D-Gelände eingeschaltet: auf dem Gelände rechnen (Nutzer 03.12.2026)
+    const g = onTerrain(input.prisms, view);
     const span = daylight(year, SUN_HOURS_DAY.month, SUN_HOURS_DAY.day, lat, lon);
     const noon = sunPosition(localTimeToUTC(year, lat >= 0 ? 5 : 11, 21, 12 * 60, lon), lat, lon);
     const analyse = async (mode: 'sun' | 'vsc'): Promise<{ res: AnalysisResult; img: string } | null> => {
       if (input.cancelled?.()) return null;
-      const res = runAnalysis(mode, input.prisms, extent, { year, month: SUN_HOURS_DAY.month, day: SUN_HOURS_DAY.day, fromMinutes: span.from, toMinutes: span.to, lat, lon });
+      const res = runAnalysis(mode, g.prisms, extent, { year, month: SUN_HOURS_DAY.month, day: SUN_HOURS_DAY.day, fromMinutes: span.from, toMinutes: span.to, lat, lon }, 4, g.terrain);
       view.analysis.clear();
-      view.analysis.add(buildAnalysisOverlay(res));
+      view.analysis.add(buildAnalysisOverlay(res, [0, 1], g.terrain));
       view.setSun(sunDirectionENU(noon), false);
       const img = view.captureArea(MAP.w, MAP.h, input.area ?? null, 'image/jpeg', 0.9);
       view.analysis.clear();

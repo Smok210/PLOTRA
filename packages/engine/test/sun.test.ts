@@ -173,3 +173,42 @@ describe('Fassadenbesonnung (UMW-B5)', () => {
     expect(ms).toBeLessThan(2000);
   });
 });
+
+// Gelände (Nutzer 03.12.2026: Sonnensimulation auch mit 3D-Gelände)
+describe('runSunAnalysis mit Gelände', () => {
+  const params = { year: 2026, month: 3, day: 21, fromMinutes: 6 * 60, toMinutes: 18 * 60, lat: LAT, lon: LON };
+  const extent = { w: 200, h: 200 };
+  const valueAt = (res: ReturnType<typeof runSunAnalysis>, x: number, y: number) => {
+    const g = res.ground;
+    const i = Math.floor((x - g.x0) / g.step);
+    const j = Math.floor((y - g.y0) / g.step);
+    return g.grid[j * g.nx + i]!;
+  };
+
+  it('ohne Gelände und mit flachem Gelände gleich', () => {
+    const prisms: SunPrism[] = [{ polygon: rect(-10, -10, 10, 10), height: 15, scenario: true }];
+    const a = runSunAnalysis('sun', prisms, extent, params);
+    const b = runSunAnalysis('sun', prisms, extent, params, 4, { terrain: () => 0 });
+    expect(Array.from(b.ground.grid)).toEqual(Array.from(a.ground.grid));
+    expect(b.facades.map((f) => f.value)).toEqual(a.facades.map((f) => f.value));
+  });
+
+  it('ein Hang im Süden verschattet den Boden dahinter', () => {
+    // Wall von 20 m Höhe südlich (y < -20) – nördlich davon weniger Sonne als ohne Gelände
+    const wall = (_x: number, y: number) => (y < -20 && y > -40 ? 20 : 0);
+    const flat = runSunAnalysis('sun', [], extent, params);
+    const hill = runSunAnalysis('sun', [], extent, params, 4, { terrain: wall });
+    expect(valueAt(hill, 0, -14)).toBeLessThan(valueAt(flat, 0, -14) - 2);
+    // auf der Kuppe selbst bleibt die Sonne
+    expect(valueAt(hill, 0, -30)).toBeGreaterThan(valueAt(flat, 0, -30) - 0.6);
+  });
+
+  it('Prismen stehen auf ihrer Geländehöhe: Fassadenproben über ground', () => {
+    const terrain = () => 5;
+    const res = runSunAnalysis('sun', [{ polygon: rect(-10, -10, 10, 10), height: 6, ground: 5, scenario: true }], extent, params, 4, { terrain });
+    expect(Math.min(...res.facades.map((f) => f.z))).toBeCloseTo(6.5, 5);
+    // auf angehobenem, flachem Gelände dieselben Stunden wie im Flachen
+    const flat = runSunAnalysis('sun', [{ polygon: rect(-10, -10, 10, 10), height: 6, scenario: true }], extent, params);
+    expect(res.facades.map((f) => f.value)).toEqual(flat.facades.map((f) => f.value));
+  });
+});

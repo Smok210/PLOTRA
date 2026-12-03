@@ -106,7 +106,15 @@ export interface SunPrism {
   height: number;
   base?: number;
   scenario?: boolean;
+  /**
+   * Geländehöhe, auf der das Prisma steht (m, gleicher Bezug wie `terrain`; Standard 0). Höhe, Unterkante und Fassadenproben
+   * zählen ab hier (Nutzer 03.12.2026: Sonnensimulation auch mit 3D-Gelände).
+   */
+  ground?: number;
 }
+
+/** Geländehöhe an einer Lage (m über dem Bezugspunkt der Szene); fehlt sie, ist der Boden flach (0). */
+export type TerrainFn = (x: number, y: number) => number;
 
 /**
  * Höhenraster: je Zelle die größte Oberkante und die kleinste Unterkante der Prismen, deren Grundriss den Zellmittelpunkt
@@ -118,6 +126,12 @@ export class HeightField {
   data: Float32Array;
   /** Unterkante je Zelle (nur angelegt, wenn ein Prisma eine Unterkante > 0 hat) */
   low: Float32Array | null;
+  /** Geländehöhe je Zelle (nur mit Gelände) */
+  ter: Float32Array | null;
+  /** Zelle von einem Prisma belegt */
+  solid: Uint8Array;
+  /** höchste Oberkante (Gelände oder Prisma) */
+  top = 0;
   nx: number;
   ny: number;
   constructor(
@@ -126,11 +140,28 @@ export class HeightField {
     public w: number,
     public h: number,
     public cell: number,
-    prisms: readonly SunPrism[]
+    prisms: readonly SunPrism[],
+    terrain?: TerrainFn | null
   ) {
     this.nx = Math.ceil(w / cell);
     this.ny = Math.ceil(h / cell);
     this.data = new Float32Array(this.nx * this.ny);
+    this.solid = new Uint8Array(this.nx * this.ny);
+    this.ter = null;
+    if (terrain) {
+      // Gelände als Hindernis: jede Zelle mindestens so hoch wie das Gelände in ihrer Mitte (Hänge und Kuppen werfen Schatten)
+      this.ter = new Float32Array(this.nx * this.ny);
+      let top = -Infinity;
+      for (let j = 0; j < this.ny; j++)
+        for (let i = 0; i < this.nx; i++) {
+          const v = terrain(x0 + (i + 0.5) * cell, y0 + (j + 0.5) * cell);
+          const z = Number.isFinite(v) ? v : 0;
+          this.ter[j * this.nx + i] = z;
+          if (z > top) top = z;
+        }
+      this.data.set(this.ter);
+      this.top = top;
+    }
     this.low = prisms.some((p) => (p.base ?? 0) > 0) ? new Float32Array(this.nx * this.ny).fill(Infinity) : null;
     for (const pr of prisms) {
       let minX = Infinity;
@@ -145,6 +176,9 @@ export class HeightField {
       }
       const base = Math.max(0, pr.base ?? 0);
       if (!(pr.height > base)) continue;
+      const g0 = pr.ground ?? 0;
+      const zTop = g0 + pr.height;
+      if (zTop > this.top) this.top = zTop;
       const i0 = Math.max(0, Math.floor((minX - x0) / cell));
       const i1 = Math.min(this.nx - 1, Math.floor((maxX - x0) / cell));
       const j0 = Math.max(0, Math.floor((minY - y0) / cell));
@@ -154,8 +188,9 @@ export class HeightField {
           const c = { x: x0 + (i + 0.5) * cell, y: y0 + (j + 0.5) * cell };
           if (pointInPolygon(c, pr.polygon)) {
             const k = j * this.nx + i;
-            if (pr.height > this.data[k]!) this.data[k] = pr.height;
-            if (this.low && base < this.low[k]!) this.low[k] = base;
+            this.solid[k] = 1;
+            if (zTop > this.data[k]!) this.data[k] = zTop;
+            if (this.low && g0 + base < this.low[k]!) this.low[k] = g0 + base;
           }
         }
       }
@@ -166,6 +201,20 @@ export class HeightField {
     const j = Math.floor((y - this.y0) / this.cell);
     if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return 0;
     return this.data[j * this.nx + i]!;
+  }
+  /** Geländehöhe der Zelle (0 ohne Gelände) */
+  terrainAt(x: number, y: number): number {
+    if (!this.ter) return 0;
+    const i = Math.min(this.nx - 1, Math.max(0, Math.floor((x - this.x0) / this.cell)));
+    const j = Math.min(this.ny - 1, Math.max(0, Math.floor((y - this.y0) / this.cell)));
+    return this.ter[j * this.nx + i]!;
+  }
+  /** Liegt die Lage unter einem Prisma? */
+  isSolid(x: number, y: number): boolean {
+    const i = Math.floor((x - this.x0) / this.cell);
+    const j = Math.floor((y - this.y0) / this.cell);
+    if (i < 0 || j < 0 || i >= this.nx || j >= this.ny) return false;
+    return this.solid[j * this.nx + i] === 1;
   }
   /** Unterkante der Zelle (0 ohne Überbauung) */
   baseAt(x: number, y: number): number {
@@ -189,7 +238,8 @@ export class HeightField {
       const y = p.y + dy * d;
       if (x < this.x0 || y < this.y0 || x > this.x0 + this.w || y > this.y0 + this.h) return null;
       const zr = z + d * tanAlt;
-      if (this.at(x, y) > zr && (!this.low || this.baseAt(x, y) <= zr)) return { x, y, z: zr };
+      // verdeckt: unter der Oberkante und über der Unterkante einer Überbauung – oder unter dem Gelände
+      if (this.at(x, y) > zr && (!this.low || this.baseAt(x, y) <= zr || (this.ter !== null && this.terrainAt(x, y) > zr))) return { x, y, z: zr };
     }
     return null;
   }
@@ -388,7 +438,7 @@ export function facadeSamples(prisms: readonly SunPrism[], spacing = 3, floorH =
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n;
         const base = { x: a.x + (b.x - a.x) * t + normal.x * 0.35, y: a.y + (b.y - a.y) * t + normal.y * 0.35 };
-        for (let z = floorH / 2; z < pr.height; z += floorH) out.push({ p: base, z, normal });
+        for (let z = floorH / 2; z < pr.height; z += floorH) out.push({ p: base, z: (pr.ground ?? 0) + z, normal });
       }
     }
   }
@@ -414,6 +464,8 @@ export interface SunAnalysisResolution {
   groundCell?: number;
   /** Zeitschritt der Bodenfläche in min (Standard params.stepMinutes, sonst APP_GROUND_STEP_MINUTES) */
   groundStepMinutes?: number;
+  /** Gelände (3D-Relief der App): Bodenproben liegen darauf, Hänge verschatten; Prismen stehen auf `ground` */
+  terrain?: TerrainFn | null;
 }
 
 /**
@@ -434,9 +486,10 @@ export function runSunAnalysis(
   const y0 = (extent.cy ?? 0) - extent.h / 2;
   const cell = res.cell ?? SUN_CELL_M;
   const gCell = res.groundCell ?? APP_GROUND_CELL_M;
-  const hf = new HeightField(x0, y0, extent.w, extent.h, cell, prisms);
-  const ghf = gCell === cell ? hf : new HeightField(x0, y0, extent.w, extent.h, gCell, prisms);
-  const maxH = Math.max(1, ...prisms.map((p) => p.height));
+  const terrain = res.terrain ?? null;
+  const hf = new HeightField(x0, y0, extent.w, extent.h, cell, prisms, terrain);
+  const ghf = gCell === cell ? hf : new HeightField(x0, y0, extent.w, extent.h, gCell, prisms, terrain);
+  const maxH = Math.max(1, ...prisms.map((p) => p.height), hf.top);
   const facades = facadeSamples(prisms);
   const off = rayOffset(cell) - 0.35;
   const origin = (f: { p: Pt; normal: Pt }): Pt => ({ x: f.p.x + f.normal.x * off, y: f.p.y + f.normal.y * off });
@@ -452,11 +505,11 @@ export function runSunAnalysis(
     for (let j = 0; j < ny; j++) {
       for (let i = 0; i < nx; i++) {
         const p = { x: x0 + (i + 0.5) * groundStep, y: y0 + (j + 0.5) * groundStep };
-        if (ghf.at(p.x, p.y) > 0) {
+        if (ghf.isSolid(p.x, p.y)) {
           grid[j * nx + i] = -1; // unter Gebäude
           continue;
         }
-        grid[j * nx + i] = sunHoursAt(ghf, p, 0.2, null, gDirs, gStep / 60, maxH);
+        grid[j * nx + i] = sunHoursAt(ghf, p, ghf.terrainAt(p.x, p.y) + 0.2, null, gDirs, gStep / 60, maxH);
       }
     }
     const fSamples: Sample[] = facades.map((f) => ({ ...f, value: sunHoursAt(hf, origin(f), f.z, f.normal, dirs, step / 60, maxH) }));
@@ -472,11 +525,11 @@ export function runSunAnalysis(
   for (let j = 0; j < gny; j++) {
     for (let i = 0; i < gnx; i++) {
       const p = { x: x0 + (i + 0.5) * groundStepVsc, y: y0 + (j + 0.5) * groundStepVsc };
-      if (ghf.at(p.x, p.y) > 0) {
+      if (ghf.isSolid(p.x, p.y)) {
         ggrid[j * gnx + i] = -1;
         continue;
       }
-      ggrid[j * gnx + i] = skyViewAt(ghf, p, 0.2, maxH);
+      ggrid[j * gnx + i] = skyViewAt(ghf, p, ghf.terrainAt(p.x, p.y) + 0.2, maxH);
     }
   }
   const fSamples: Sample[] = facades.map((f) => ({ ...f, value: vscAt(hf, origin(f), f.z, f.normal, maxH) }));

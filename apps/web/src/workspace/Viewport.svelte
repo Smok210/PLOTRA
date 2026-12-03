@@ -354,11 +354,14 @@
           const [lon, lat] = localToLonLat({ x, y }, ref);
           return sample(lon, lat) - h0;
         });
+        // Sonnenanalyse auf flachem Boden gerechnet → passt nicht mehr zum Gelände, neu rechnen lassen
+        if (ws.analysis && !ws.analysis.terrain) ws.analysis = null;
       } else {
         view.setReliefDatum(null);
         view.setBridges(null);
         view.reliefMesh = 4;
         view.setRelief(null);
+        if (ws.analysis?.terrain) ws.analysis = null;
       }
       let ground = canvas;
       plateSrc = null;
@@ -852,7 +855,7 @@
     const res = ws.analysis;
     const filter = ws.analysisFilter;
     view.analysis.clear();
-    if (res) view.analysis.add(buildAnalysisOverlay(res, filter));
+    if (res) view.analysis.add(buildAnalysisOverlay(res, filter, res.terrain ?? null));
     view.invalidate();
   });
 

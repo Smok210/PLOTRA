@@ -1753,6 +1753,11 @@ export class SceneView {
     return this.relief ? this.relief(p.x, p.y) : 0;
   }
 
+  /** Sockelhöhe eines Körpers, sofern er schon auf dem Gelände steht (undefined: ohne Relief oder noch nicht aufgelegt) */
+  liftOf(id: string): number | undefined {
+    return this.relief ? this.reliefBase.get(id) : undefined;
+  }
+
   /** base lift of a building / context building (0 without relief) */
   baseOf(id: string | undefined): number {
     return id ? this.reliefBase.get(id) ?? 0 : 0;

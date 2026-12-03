@@ -4,12 +4,40 @@
 // mit 2-m-Raster und 30-min-Schritten (APP_GROUND_*), die Fassadenproben in Server-Auflösung (1 m, 10 min), damit die
 // Stunden an der Fassade mit dem Grundriss übereinstimmen; die Rechenzeit liegt damit wieder bei der bisherigen.
 import * as THREE from 'three';
-import { runSunAnalysis, type AnalysisResult, type Sample, type SunHoursParams, type SunPrism } from '@plotra/engine/sun';
+import { runSunAnalysis, type AnalysisResult as EngineResult, type Sample, type SunHoursParams, type SunPrism } from '@plotra/engine/sun';
 import { toV3 } from './SceneView';
+import type { HeightFn } from './relief';
 
 import { PAL, PALN } from '../palette.gen';
-export type { AnalysisResult, Sample, SunHoursParams };
-export type Prism = SunPrism & { scenario: boolean };
+export type { Sample, SunHoursParams };
+/** Ergebnis der Szene; `terrain` = auf diesem 3D-Gelände gerechnet (null: flacher Boden) */
+export type AnalysisResult = EngineResult & { terrain?: HeightFn | null };
+/** `solidId` = Gebäude/Modell/Umgebungsgebäude in der Szene (3D-Gelände: Sockelhöhe aus SceneView) */
+export type Prism = SunPrism & { scenario: boolean; solidId?: string };
+
+/** Was die Analyse vom 3D-Gelände braucht (SceneView) */
+export interface TerrainView {
+  relief: HeightFn | null;
+  liftOf(id: string): number | undefined;
+}
+
+/**
+ * 3D-Gelände (Nutzer 03.12.2026: Sonnensimulation auch mit Gelände): Prismen auf die Sockelhöhe stellen, mit der die Szene sie
+ * zeigt (geplante Gebäude auf dem höchsten, Umgebung auf dem tiefsten Geländepunkt); fehlt sie, aus den Ecken des Grundrisses.
+ * Ohne Relief bleiben die Prismen unverändert und das Gelände entfällt.
+ */
+export function onTerrain(prisms: Prism[], view: TerrainView | null | undefined): { prisms: Prism[]; terrain: HeightFn | null } {
+  const h = view?.relief ?? null;
+  if (!h) return { prisms, terrain: null };
+  const out = prisms.map((p) => {
+    const lift = p.solidId !== undefined ? view!.liftOf(p.solidId) : undefined;
+    if (lift !== undefined) return { ...p, ground: lift };
+    const zs = p.polygon.map((q) => h(q.x, q.y)).filter(Number.isFinite);
+    const ground = zs.length ? (p.scenario ? Math.max(...zs) : Math.min(...zs)) : 0;
+    return { ...p, ground };
+  });
+  return { prisms: out, terrain: h };
+}
 
 // Stufe 5, Sonnenlicht (Vase): Taupe für wenig, Licht-Gelb für viel Sonne – für Sonnenstunden und Himmelsanteil
 export const SUN_PALETTE = [PAL.sun1, PAL.sun2, PAL.sun3, PAL.sun4, PAL.sun5];
@@ -20,9 +48,10 @@ export function runAnalysis(
   prisms: Prism[],
   extent: { w: number; h: number; cx?: number; cy?: number },
   params: SunHoursParams,
-  groundStep = 4
+  groundStep = 4,
+  terrain: HeightFn | null = null
 ): AnalysisResult {
-  return runSunAnalysis(mode, prisms, extent, params, groundStep);
+  return { ...runSunAnalysis(mode, prisms, extent, params, groundStep, { terrain }), terrain };
 }
 
 export function paletteColor(palette: string[], t: number): THREE.Color {
@@ -32,8 +61,12 @@ export function paletteColor(palette: string[], t: number): THREE.Color {
   return c.lerp(new THREE.Color(palette[i + 1]), x - i);
 }
 
-/** Ergebnis als Overlay in die Szene legen (Boden: DataTexture, Fassaden: instanzierte Quads). */
-export function buildAnalysisOverlay(res: AnalysisResult, filter: [number, number] = [0, 1]): THREE.Group {
+/**
+ * Ergebnis als Overlay in die Szene legen (Boden: DataTexture, Fassaden: instanzierte Quads). Mit `terrain` (Ergebnis auf dem
+ * 3D-Gelände gerechnet) liegt die Bodenfläche auf dem Gelände und die Fassadenproben tragen schon ihre absolute Höhe – die
+ * Szene legt die Gruppe dann nicht noch einmal auf (reliefDone).
+ */
+export function buildAnalysisOverlay(res: AnalysisResult, filter: [number, number] = [0, 1], terrain: HeightFn | null = null): THREE.Group {
   const palette = res.mode === 'sun' ? SUN_PALETTE : VSC_PALETTE;
   const g = new THREE.Group();
   const { grid, nx, ny, x0, y0, step } = res.ground;
@@ -42,7 +75,9 @@ export function buildAnalysisOverlay(res: AnalysisResult, filter: [number, numbe
   for (let k = 0; k < nx * ny; k++) {
     const v = grid[k];
     if (v < 0) continue;
-    const t = v / groundMax;
+    // Zeitschritte mit beiden Enden ergeben bei voller Sonne einen halben Schritt mehr als die Skala (12,5 h bei 12 h) –
+    // auf die Skala begrenzen, sonst fielen gerade die sonnigsten Felder aus dem Filter und blieben ungefärbt
+    const t = Math.min(1, v / groundMax);
     if (t < filter[0] || t > filter[1]) continue;
     const c = paletteColor(palette, t);
     data[k * 4] = c.r * 255;
@@ -53,12 +88,25 @@ export function buildAnalysisOverlay(res: AnalysisResult, filter: [number, numbe
   const tex = new THREE.DataTexture(data, nx, ny, THREE.RGBAFormat);
   tex.magFilter = THREE.LinearFilter;
   tex.needsUpdate = true;
+  const cx = x0 + (nx * step) / 2;
+  const cy = y0 + (ny * step) / 2;
+  // auf dem Gelände: ein Netz mit höchstens 2 m Maschen, jede Ecke auf Geländehöhe (Ebene nach −90°-Drehung: lokales z = oben)
+  const seg = (n: number) => (terrain ? Math.min(400, Math.ceil((n * step) / 2)) : 1);
+  const geo = new THREE.PlaneGeometry(nx * step, ny * step, seg(nx), seg(ny));
+  if (terrain) {
+    const pos = geo.getAttribute('position');
+    for (let i = 0; i < pos.count; i++) {
+      const v = terrain(cx + pos.getX(i), cy + pos.getY(i));
+      pos.setZ(i, Number.isFinite(v) ? v : 0);
+    }
+    geo.computeBoundingSphere();
+  }
   const plane = new THREE.Mesh(
-    new THREE.PlaneGeometry(nx * step, ny * step),
-    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false })
+    geo,
+    new THREE.MeshBasicMaterial({ map: tex, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4 })
   );
   plane.rotation.x = -Math.PI / 2;
-  plane.position.copy(toV3(x0 + (nx * step) / 2, y0 + (ny * step) / 2, 0.4));
+  plane.position.copy(toV3(cx, cy, 0.4));
   plane.userData.category = 'analysis';
   plane.renderOrder = 3;
   g.add(plane);
@@ -74,12 +122,13 @@ export function buildAnalysisOverlay(res: AnalysisResult, filter: [number, numbe
       q.setFromUnitVectors(up, n);
       m.compose(toV3(f.p.x, f.p.y, f.z), q, new THREE.Vector3(1, 1, 1));
       inst.setMatrixAt(i, m);
-      const t = f.value / res.max;
+      const t = Math.min(1, f.value / res.max);
       inst.setColorAt(i, t < filter[0] || t > filter[1] ? new THREE.Color(PALN.fog10) : paletteColor(palette, t));
     });
     inst.userData.category = 'analysis';
     g.add(inst);
   }
   g.userData.category = 'analysis';
+  if (terrain) g.userData.reliefDone = true;
   return g;
 }

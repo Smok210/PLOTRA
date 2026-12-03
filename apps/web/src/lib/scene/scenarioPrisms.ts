@@ -9,7 +9,8 @@ import { stackParts } from '@plotra/engine/stack';
 import { isModelOverlay } from './modelImport';
 import { modelPrisms } from './modelPrisms';
 
-export type ScenarioPrism = SunPrism & { scenario: true; polygon: Point2[] };
+/** `solidId` = Objekt in der Szene (3D-Gelände: das Prisma steht auf dessen Sockelhöhe, SceneView.liftOf) */
+export type ScenarioPrism = SunPrism & { scenario: true; polygon: Point2[]; solidId?: string };
 
 /** Sichtbare Gebäude des Szenarios als Prismen (Blöcke detaillierter Gebäude einzeln); `excludeId` wird übergangen. */
 export function scenarioPrisms(objects: readonly PlotraObject[], excludeId?: string): ScenarioPrism[] {
@@ -21,20 +22,20 @@ export function scenarioPrisms(objects: readonly PlotraObject[], excludeId?: str
     const st = stackParts(b as any);
     if (st && st.parts.some((p) => p.modified)) {
       // Geschossstapel (Dok. 68): ein Prisma je Teil mit Unter- und Oberkante (Auskragungen werfen Schatten darunter durch)
-      for (const p of st.parts) out.push({ polygon: transformPoints(p.polygon, b.transformation), height: p.z1, ...(p.z0 > 0 ? { base: p.z0 } : {}), scenario: true });
+      for (const p of st.parts) out.push({ polygon: transformPoints(p.polygon, b.transformation), height: p.z1, ...(p.z0 > 0 ? { base: p.z0 } : {}), scenario: true, solidId: o.id });
       continue;
     }
     if (d.type === 'detailed' && d.blocks.length && b.footprint.type === 'polyline') {
       for (const bl of d.blocks) {
         const poly = transformPoints(blockPolygon(bl, b.footprint.width), b.transformation);
-        out.push({ polygon: poly, height: bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight, scenario: true });
+        out.push({ polygon: poly, height: bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight, scenario: true, solidId: o.id });
       }
-    } else out.push({ polygon: transformPoints(footprintPolygon(b.footprint), b.transformation), height: buildingHeight(b), scenario: true });
+    } else out.push({ polygon: transformPoints(footprintPolygon(b.footprint), b.transformation), height: buildingHeight(b), scenario: true, solidId: o.id });
   }
   // eingefügte 3D-Modelle (Nutzer 03.12.2026): gerasterte Prismen, sobald das Modell geladen ist (modelPrisms.ts)
   for (const o of objects) {
     if (!isModelOverlay(o) || o.properties.isVisible === false || o.id === excludeId) continue;
-    out.push(...modelPrisms(o));
+    for (const p of modelPrisms(o)) out.push({ ...p, solidId: o.id });
   }
   return out;
 }
