@@ -116,7 +116,9 @@ class SiteMapContext {
    * damit ein Blatt auch dann Höhenlinien und Planungsbilder zeigt, wenn die Ansicht vorher nie offen war.
    */
   async settle(projectId: string | null | undefined, origin: LonLat, sheets: readonly string[], withContours: boolean, timeoutMs = 8000) {
-    if (sheets.includes('ground') && withContours) this.ensureTerrain(origin);
+    // das Relief der Ebenen braucht das Höhenmodell immer (Höhenlinien nur, wenn der Plan keine hat)
+    void withContours;
+    this.ensureTerrain(origin);
     if (sheets.includes('planning') && projectId) this.ensurePlanning(projectId, origin);
     const open = [...this.#promises.values()];
     if (!open.length) return;

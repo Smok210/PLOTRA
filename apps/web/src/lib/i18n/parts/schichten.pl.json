@@ -1,0 +1,23 @@
+{
+ "Law and buildings": "Prawo i zabudowa",
+ "Networks": "Sieci",
+ "Open space and terrain": "Tereny otwarte i ukształtowanie",
+ "Building heights": "Wysokości budynków",
+ "Walking distance": "Dostępność pieszo",
+ "Amenities": "Usługi",
+ "Barriers": "Bariery",
+ "Default selection": "Wybór domyślny",
+ "Topics stacked on the terrain within the 10-minute area. The column carries the site through all levels.": "Tematy ułożone warstwami na terenie w obszarze 10 minut. Kolumna prowadzi działkę przez wszystkie poziomy.",
+ "relief true to scale": "rzeźba terenu w skali",
+ "relief {a}× exaggerated": "rzeźba terenu przewyższona {a}×",
+ "relief flattened to {a}×": "rzeźba terenu spłaszczona do {a}×",
+ "{n} building(s) as volumes, true to scale": "{n} {n:budynek|budynki|budynków} jako bryły, w skali",
+ "No storey data for the surroundings": "Brak danych o kondygnacjach w otoczeniu",
+ "{n} stop(s), catchment 300 m": "{n} {n:przystanek|przystanki|przystanków}, zasięg 300 m",
+ "No stops in the 10-minute area": "Brak przystanków w obszarze 10 minut",
+ "On foot in 5, 10 and 15 minutes": "Pieszo w 5, 10 i 15 minut",
+ "{n} destination(s) in the 10-minute area": "{n} {n:cel|cele|celów} w obszarze 10 minut",
+ "Water bodies and watercourses": "Zbiorniki i cieki wodne",
+ "No water in the 10-minute area": "Brak wód w obszarze 10 minut",
+ "Rail lines, wide waters, motorways": "Linie kolejowe, szerokie wody, autostrady"
+}

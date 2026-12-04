@@ -10,13 +10,27 @@
   import { formatNumber } from '../../../lib/util/math';
   import { t } from '../../../lib/i18n/index.svelte';
   import Icon from '../../../components/ui/Icon.svelte';
-  import { siteMap, POI_GROUPS, LAYER_SHEETS, sheetLabel } from '../../../lib/workspace/siteMap.svelte';
+  import { siteMap, POI_GROUPS, SHEET_GROUPS, DEFAULT_SHEETS, sheetLabel } from '../../../lib/workspace/siteMap.svelte';
   import { groupLabel } from '../../../lib/workspace/siteAnalysis.svelte';
   import { MAP_GROUP_COLOR } from '../../../lib/workspace/siteMapDraw';
   import { PICTOGRAMS } from './PoiSymbols.svelte';
   /** Dok. 74 Stufe 4: die Legende filtert – Themen (Erreichbarkeit, Wege) bzw. Ebenen (Schichten) per Klick ein/aus */
   const GROUP_PIC: Record<string, string> = { education: 'school', supply: 'cart', mobility: 'tram', leisure: 'culture', green: 'tree' };
-  const SHEET_ICON: Record<string, string> = { planning: 'zone-site', use: 'building', access: 'view-network', green: 'tree', ground: 'relief' };
+  const SHEET_ICON: Record<string, string> = {
+    planning: 'zone-site',
+    heights: 'height',
+    use: 'building',
+    access: 'view-network',
+    transit: 'view-routes',
+    reach: 'view-reach',
+    supply: 'target',
+    green: 'tree',
+    water: 'flood',
+    barriers: 'overlap',
+    ground: 'relief'
+  };
+  /** Ebenen weichen von der Grundauswahl ab → „Grundauswahl“ anbieten */
+  const offDefault = $derived(siteMap.sheets.length !== DEFAULT_SHEETS.length || DEFAULT_SHEETS.some((s) => !siteMap.sheets.includes(s)));
 
   let {
     view,
@@ -126,11 +140,20 @@
       {/each}
     </div>
   {:else if view === 'layers'}
-    <div class="filter" role="group" aria-label={t('Layers')}>
-      {#each LAYER_SHEETS as sh (sh)}
-        {@const on = siteMap.sheets.includes(sh)}
-        <button type="button" class="fchip" class:off={!on} aria-pressed={on} onclick={() => siteMap.toggleSheet(sh)}><Icon name={SHEET_ICON[sh]} size={14} />{sheetLabel(sh)}</button>
+    <!-- elf Ebenen in drei Gruppen (04.12.2026); „Grundauswahl“ stellt die fünf Ebenen von früher wieder her -->
+    <div class="sheet-groups" role="group" aria-label={t('Layers')}>
+      {#each SHEET_GROUPS as grp (grp.sheets[0])}
+        <div class="sgrp">
+          <span class="sgrp-t">{grp.label()}</span>
+          <div class="filter">
+            {#each grp.sheets as sh (sh)}
+              {@const on = siteMap.sheets.includes(sh)}
+              <button type="button" class="fchip" class:off={!on} aria-pressed={on} onclick={() => siteMap.toggleSheet(sh)}><Icon name={SHEET_ICON[sh]} size={14} />{sheetLabel(sh)}</button>
+            {/each}
+          </div>
+        </div>
       {/each}
+      {#if offDefault}<button type="button" class="sgrp-reset" onclick={() => siteMap.resetSheets()}>{t('Default selection')}</button>{/if}
     </div>
   {/if}
   <button type="button" class="lg-head" aria-expanded={open} aria-controls={listId} onclick={() => (open = !open)}>
@@ -187,6 +210,37 @@
     padding: 0 0 var(--p-abstand-bedien);
     margin-bottom: var(--p-abstand-bedien);
     border-bottom: 1px solid var(--linie-2);
+  }
+  .sheet-groups {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    padding: 0 0 var(--p-abstand-bedien);
+    margin-bottom: var(--p-abstand-bedien);
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .sheet-groups .filter {
+    padding: 0;
+    margin: 0;
+    border-bottom: 0;
+  }
+  .sgrp-t {
+    display: block;
+    margin-bottom: 2px;
+    font-size: var(--p-schrift-11, 11px);
+    color: var(--ui-text-3, var(--ui-text-2));
+  }
+  .sgrp-reset {
+    align-self: flex-start;
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    font-size: var(--p-schrift-12);
+    color: var(--ui-text-2);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+    cursor: pointer;
   }
   .fchip {
     display: inline-flex;

@@ -87,7 +87,7 @@ const editsSchema = z
             view: z.enum(['reach', 'routes', 'network', 'layers', 'scan']),
             mode: z.enum(['walk', 'bike']),
             groups: z.array(z.enum(['education', 'supply', 'mobility', 'leisure', 'green'])).max(5),
-            sheets: z.array(z.enum(['planning', 'use', 'access', 'green', 'ground'])).max(5),
+            sheets: z.array(z.enum(['planning', 'heights', 'use', 'access', 'transit', 'reach', 'supply', 'green', 'water', 'barriers', 'ground'])).max(11),
             rings: z.boolean().optional(),
           })
           .strict(),

@@ -179,6 +179,20 @@ export interface TerrainContours {
   min: number;
   max: number;
   interval: number;
+  /**
+   * Höhenraster (Zellmitten, Lücken mit dem Minimum gefüllt) für das Relief der Ansicht „Schichten“: Zelle (i, j) liegt bei
+   * o + ex·i + ey·j (lokale Meter). Fehlt bei älteren Zwischenständen.
+   */
+  grid?: ReliefGrid;
+}
+
+export interface ReliefGrid {
+  w: number;
+  h: number;
+  z: Float32Array;
+  o: [number, number];
+  ex: [number, number];
+  ey: [number, number];
 }
 
 /** gleitende Glättung einer offenen Linie (Chaikin, Enden bleiben) */
@@ -249,13 +263,19 @@ export function demContours(dem: DemLike, origin: LonLat, radius = 1200, cellM =
         if (v > max) max = v;
       }
     }
-  if (!Number.isFinite(min) || max - min < 0.5) return min <= max ? { contours: [], range: Math.max(0, max - min), min, max, interval: 0 } : null;
-  const interval = contourInterval(max - min);
-  const contours: { pts: Flat; z: number }[] = [];
-  // affine Näherung Raster → lokal reicht auf 2–3 km (Mercator-Stauchung < 0,1 %), aus drei Eckpunkten bestimmt
   const o = toLocal(0, 0);
   const ex = toLocal(1, 0);
   const ey = toLocal(0, 1);
+  let gmin = Infinity;
+  for (const v of grid) if (Number.isFinite(v) && v < gmin) gmin = v;
+  const filled = Float32Array.from(grid, (v) => (Number.isFinite(v) ? v : gmin));
+  const reliefGrid: ReliefGrid | undefined = Number.isFinite(gmin)
+    ? { w, h, z: filled, o, ex: [ex[0] - o[0], ex[1] - o[1]], ey: [ey[0] - o[0], ey[1] - o[1]] }
+    : undefined;
+  if (!Number.isFinite(min) || max - min < 0.5) return min <= max ? { contours: [], range: Math.max(0, max - min), min, max, interval: 0, grid: reliefGrid } : null;
+  const interval = contourInterval(max - min);
+  const contours: { pts: Flat; z: number }[] = [];
+  // affine Näherung Raster → lokal reicht auf 2–3 km (Mercator-Stauchung < 0,1 %), aus drei Eckpunkten bestimmt (o, ex, ey oben)
   const map = (gi: number, gj: number): [number, number] => [o[0] + (ex[0] - o[0]) * gi + (ey[0] - o[0]) * gj, o[1] + (ex[1] - o[1]) * gi + (ey[1] - o[1]) * gj];
   for (let z = Math.ceil(min / interval) * interval; z <= max; z += interval) {
     for (const line of marchingSquares(grid, w, h, z)) {
@@ -269,7 +289,7 @@ export function demContours(dem: DemLike, origin: LonLat, radius = 1200, cellM =
       if (pts.length >= 4 && lineLength(pts) >= cellM * 3) contours.push({ pts, z: Math.round(z * 10) / 10 });
     }
   }
-  return { contours, range: max - min, min, max, interval };
+  return { contours, range: max - min, min, max, interval, grid: reliefGrid };
 }
 
 /* ---------------- Kartenbilder → Maske ---------------- */

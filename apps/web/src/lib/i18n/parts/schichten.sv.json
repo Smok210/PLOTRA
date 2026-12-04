@@ -1,0 +1,23 @@
+{
+ "Law and buildings": "Regler och bebyggelse",
+ "Networks": "Nät",
+ "Open space and terrain": "Friytor och terräng",
+ "Building heights": "Byggnadshöjder",
+ "Walking distance": "Gångavstånd",
+ "Amenities": "Service",
+ "Barriers": "Barriärer",
+ "Default selection": "Standardval",
+ "Topics stacked on the terrain within the 10-minute area. The column carries the site through all levels.": "Teman staplade på terrängen inom 10-minutersområdet. Pelaren för tomten genom alla nivåer.",
+ "relief true to scale": "relief skalenlig",
+ "relief {a}× exaggerated": "relief {a}× överhöjd",
+ "relief flattened to {a}×": "relief sänkt till {a}×",
+ "{n} building(s) as volumes, true to scale": "{n} {n:byggnad|byggnader} som volymer, skalenligt",
+ "No storey data for the surroundings": "Inga våningsuppgifter för omgivningen",
+ "{n} stop(s), catchment 300 m": "{n} {n:hållplats|hållplatser}, upptagningsområde 300 m",
+ "No stops in the 10-minute area": "Inga hållplatser inom 10-minutersområdet",
+ "On foot in 5, 10 and 15 minutes": "Till fots på 5, 10 och 15 minuter",
+ "{n} destination(s) in the 10-minute area": "{n} {n:mål|mål} inom 10-minutersområdet",
+ "Water bodies and watercourses": "Vattenytor och vattendrag",
+ "No water in the 10-minute area": "Inget vatten inom 10-minutersområdet",
+ "Rail lines, wide waters, motorways": "Järnvägar, breda vatten, motorvägar"
+}

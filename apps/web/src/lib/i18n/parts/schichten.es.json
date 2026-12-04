@@ -1,0 +1,23 @@
+{
+ "Law and buildings": "Normativa y edificación",
+ "Networks": "Redes",
+ "Open space and terrain": "Espacio libre y terreno",
+ "Building heights": "Alturas de edificios",
+ "Walking distance": "Distancia a pie",
+ "Amenities": "Equipamientos",
+ "Barriers": "Barreras",
+ "Default selection": "Selección por defecto",
+ "Topics stacked on the terrain within the 10-minute area. The column carries the site through all levels.": "Temas apilados sobre el terreno dentro del área de 10 minutos. La columna lleva la parcela a través de todos los niveles.",
+ "relief true to scale": "relieve a escala",
+ "relief {a}× exaggerated": "relieve exagerado {a}×",
+ "relief flattened to {a}×": "relieve reducido a {a}×",
+ "{n} building(s) as volumes, true to scale": "{n} {n:edificio|edificios} como volúmenes, a escala",
+ "No storey data for the surroundings": "Sin datos de plantas para el entorno",
+ "{n} stop(s), catchment 300 m": "{n} {n:parada|paradas}, área de influencia 300 m",
+ "No stops in the 10-minute area": "Sin paradas en el área de 10 minutos",
+ "On foot in 5, 10 and 15 minutes": "A pie en 5, 10 y 15 minutos",
+ "{n} destination(s) in the 10-minute area": "{n} {n:destino|destinos} en el área de 10 minutos",
+ "Water bodies and watercourses": "Masas de agua y cursos de agua",
+ "No water in the 10-minute area": "Sin agua en el área de 10 minutos",
+ "Rail lines, wide waters, motorways": "Vías férreas, aguas anchas, autopistas"
+}

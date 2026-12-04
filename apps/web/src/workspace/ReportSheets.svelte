@@ -589,7 +589,7 @@
     void siteMapContext.planning;
     for (const s of list) {
       if (s.view !== 'layers' || siteMap.sharedView) continue;
-      if (s.sheets.includes('ground') && !m.base.contours.length) siteMapContext.ensureTerrain(m.base.origin);
+      siteMapContext.ensureTerrain(m.base.origin);
       if (s.sheets.includes('planning') && siteMap.projectId) siteMapContext.ensurePlanning(siteMap.projectId, m.base.origin);
     }
     const timer = setTimeout(() => {

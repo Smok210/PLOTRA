@@ -191,7 +191,8 @@
   const planningLegend = $derived([...planningRasters.flatMap((r) => r.legend ?? []).reduce((m, c) => (m.has(c.color.toLowerCase()) ? m : m.set(c.color.toLowerCase(), c)), new Map<string, { color: string; label: string }>()).values()].slice(0, 5));
   $effect(() => {
     if (!m || view !== 'layers' || mapProp !== undefined) return;
-    if (sheets.includes('ground') && !m.base.contours.length) siteMapContext.ensureTerrain(m.base.origin);
+    // Höhenmodell immer: die Ebenen liegen auf dem Relief (auch wenn die Höhenlinien aus dem Plan stammen)
+    siteMapContext.ensureTerrain(m.base.origin);
     if (sheets.includes('planning') && siteMap.projectId && !siteMap.sharedView) siteMapContext.ensurePlanning(siteMap.projectId, m.base.origin);
   });
 
@@ -1060,7 +1061,48 @@
 
   /* ---------- Schichten ---------- */
   .lm :global(.sheet-bg) { fill: var(--m-surface); opacity: 0.94; }
-  .lm :global(.sheet-l) { fill: none; stroke: var(--m-ink2); stroke-width: 1.3; }
+  .lm :global(.sheet-l) { fill: none; stroke: var(--m-ink2); stroke-width: 1.1; stroke-linejoin: round; }
+  /* Schichten auf dem Gelände (04.12.2026): Schnittkante vorn, Hangschattierung, Grundstückssäule, Hervorheben beim Zeigen */
+  .lm :global(.lay-skirt) { fill: color-mix(in srgb, var(--m-surface) 82%, var(--m-ink3)); stroke: color-mix(in srgb, var(--m-surface) 82%, var(--m-ink3)); stroke-width: 0.6; stroke-linejoin: round; }
+  .lm :global(.lay-skirt-l) { fill: none; stroke: var(--m-ink3); stroke-width: 0.8; stroke-linejoin: round; }
+  .lm :global(.hs) { opacity: 0.5; }
+  .lm :global(.hs.hs-strong) { opacity: 1; }
+  .lm :global(.hs-d) { fill: var(--m-ink); }
+  .lm :global(.hs-d0) { fill-opacity: 0.05; }
+  .lm :global(.hs-d1) { fill-opacity: 0.1; }
+  .lm :global(.hs-d2) { fill-opacity: 0.17; }
+  .lm :global(.hs-d3) { fill-opacity: 0.26; }
+  .lm :global(.hs-l) { fill: var(--white, #fff); }
+  .lm :global(.hs-l0) { fill-opacity: 0.18; }
+  .lm :global(.hs-l1) { fill-opacity: 0.32; }
+  .lm :global(.pillar) { fill: var(--m-plot); opacity: 0.16; pointer-events: none; }
+  .lm :global(.lay-g) { transition: opacity var(--p-dauer-flaeche, 200ms) var(--p-kurve-aus, ease-out); }
+  .lm :global(.layers:has(.lay-g:hover) .lay-g:not(:hover)) { opacity: 0.4; }
+  .lm :global(.hb-r) { stroke: var(--m-bldg-line); stroke-width: 0.4; stroke-linejoin: round; }
+  .lm :global(.hb-w), .lm :global(.hb-s) { stroke: var(--m-bldg-line); stroke-width: 0.3; stroke-linejoin: round; }
+  .lm :global(.hb-r.hb1) { fill: var(--height-1); }
+  .lm :global(.hb-r.hb2) { fill: var(--height-2); }
+  .lm :global(.hb-r.hb3) { fill: var(--height-3); }
+  .lm :global(.hb-r.hb4) { fill: var(--height-4); }
+  .lm :global(.hb-r.hb5) { fill: var(--height-5); }
+  .lm :global(.hb-w.hb1) { fill: color-mix(in srgb, var(--height-1) 88%, #000); }
+  .lm :global(.hb-w.hb2) { fill: color-mix(in srgb, var(--height-2) 88%, #000); }
+  .lm :global(.hb-w.hb3) { fill: color-mix(in srgb, var(--height-3) 88%, #000); }
+  .lm :global(.hb-w.hb4) { fill: color-mix(in srgb, var(--height-4) 88%, #000); }
+  .lm :global(.hb-w.hb5) { fill: color-mix(in srgb, var(--height-5) 88%, #000); }
+  .lm :global(.hb-s.hb1) { fill: color-mix(in srgb, var(--height-1) 74%, #000); }
+  .lm :global(.hb-s.hb2) { fill: color-mix(in srgb, var(--height-2) 74%, #000); }
+  .lm :global(.hb-s.hb3) { fill: color-mix(in srgb, var(--height-3) 74%, #000); }
+  .lm :global(.hb-s.hb4) { fill: color-mix(in srgb, var(--height-4) 74%, #000); }
+  .lm :global(.hb-s.hb5) { fill: color-mix(in srgb, var(--height-5) 74%, #000); }
+  .lm :global(.catch) { fill: var(--c-mob); opacity: 0.09; }
+  .lm :global(.bus-l) { fill: none; stroke: var(--m-ink3); stroke-dasharray: 4 3; }
+  .lm :global(.reach-band) { fill: var(--m-reach-15); fill-opacity: 0.55; stroke: var(--m-reach-line); stroke-width: 0.8; stroke-linejoin: round; }
+  .lm :global(.reach-10) { fill: var(--m-reach-10); }
+  .lm :global(.reach-5) { fill: var(--m-reach-fill); fill-opacity: 0.4; }
+  .lm :global(.poi-dot) { stroke: var(--m-surface); stroke-width: 1; }
+  .lm :global(.barrier-l) { fill: none; stroke: var(--m-ink2); stroke-width: 5; stroke-dasharray: 1.2 2.4; stroke-linejoin: round; }
+  .lm :global(.bridge-pt) { fill: var(--m-surface); stroke: var(--m-ink2); stroke-width: 1.4; }
   .lm :global(.contour) { fill: none; stroke: var(--m-ink3); stroke-width: 0.8; }
   .lm :global(.contour.major) { stroke-width: 1.3; }
   .lm :global(.u-b) { stroke: var(--m-bldg-line); stroke-width: 0.5; }

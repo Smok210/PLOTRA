@@ -19,8 +19,17 @@ export const MAP_VIEWS: MapView[] = ['reach', 'routes', 'network', 'layers'];
 export function asMapView(v: unknown): MapView {
   return MAP_VIEWS.includes(v as MapView) ? (v as MapView) : 'reach';
 }
-export type LayerSheet = 'planning' | 'use' | 'access' | 'green' | 'ground';
-export const LAYER_SHEETS: LayerSheet[] = ['planning', 'use', 'access', 'green', 'ground'];
+export type LayerSheet = 'planning' | 'heights' | 'use' | 'access' | 'transit' | 'reach' | 'supply' | 'green' | 'water' | 'barriers' | 'ground';
+/** alle Ebenen der Ansicht „Schichten“ in Stapelfolge (oben → unten); seit 04.12.2026 elf, zuschaltbar über die Legende */
+export const LAYER_SHEETS: LayerSheet[] = ['planning', 'heights', 'use', 'access', 'transit', 'reach', 'supply', 'green', 'water', 'barriers', 'ground'];
+/** Grundauswahl (die fünf Ebenen von früher) */
+export const DEFAULT_SHEETS: LayerSheet[] = ['planning', 'use', 'access', 'green', 'ground'];
+/** Gruppen der Ebenen für die Schalter */
+export const SHEET_GROUPS: { label: () => string; sheets: LayerSheet[] }[] = [
+  { label: () => t('Law and buildings'), sheets: ['planning', 'heights', 'use'] },
+  { label: () => t('Networks'), sheets: ['access', 'transit', 'reach', 'supply'] },
+  { label: () => t('Open space and terrain'), sheets: ['green', 'water', 'barriers', 'ground'] }
+];
 export const POI_GROUPS: PoiGroup[] = ['education', 'supply', 'mobility', 'leisure', 'green'];
 /** Werkzeug auf dem Plan: Auswahl (Pins anklicken, Plan verschieben), Skizzieren, automatische Elemente bearbeiten */
 export type MapTool = 'select' | SketchKind | 'edit';
@@ -35,14 +44,26 @@ export function viewCaption(v: MapView, mode: TravelMode = 'walk'): string {
     reach: mode === 'walk' ? t('What can be reached on foot in 5, 10 and 15 minutes, along real paths.') : t('What can be reached by bike in 2, 4 and 6 minutes, along real paths.'),
     routes: t('Shortest route to the nearest destination per topic. Dotted: the straight line for comparison.'),
     network: t('How the site is connected: axes, nodes, rail lines and green corridors.'),
-    layers: t('Five topics stacked within the 10-minute area. The lines carry the site through all levels.')
+    layers: t('Topics stacked on the terrain within the 10-minute area. The column carries the site through all levels.')
   }[v];
 }
 /** Symbol der Ansicht (components/ui/Icon) */
 export const VIEW_ICON: Record<MapView, string> = { reach: 'view-reach', routes: 'view-routes', network: 'view-network', layers: 'view-layers' };
 /** Name eines Blatts der Schichten-Ansicht (von oben nach unten) */
 export function sheetLabel(s: LayerSheet): string {
-  return { planning: t('Planning law'), use: t('Uses'), access: t('Access'), green: t('Green and trees'), ground: t('Terrain and water') }[s];
+  return {
+    planning: t('Planning law'),
+    heights: t('Building heights'),
+    use: t('Uses'),
+    access: t('Access'),
+    transit: t('Public transport'),
+    reach: t('Walking distance'),
+    supply: t('Amenities'),
+    green: t('Green and trees'),
+    water: t('Water'),
+    barriers: t('Barriers'),
+    ground: t('Terrain and water')
+  }[s];
 }
 /** Wirkt die Fortbewegung (zu Fuß / Rad) in dieser Ansicht? Netz und Schichten arbeiten mit festem Gebiet */
 export const MODE_VIEWS: MapView[] = ['reach', 'routes'];
@@ -99,10 +120,11 @@ type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: Laye
 const PREFS_KEY = 'siteMapPrefs';
 const prefs = {
   get: (): Prefs => {
-    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...LAYER_SHEETS], airRings: false, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
+    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...DEFAULT_SHEETS], airRings: false, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
     // ältere Einstellungen mit der entfallenen Ansicht 'scan' → Erreichbarkeit
     // Luftlinien-Ringe haben seit Dok. 74 Stufe 4 keinen Schalter mehr: immer aus (die Tabelle „Im Umkreis“ bleibt)
-    return { ...p, view: asMapView(p.view), airRings: false };
+    const sheets = Array.isArray(p.sheets) ? LAYER_SHEETS.filter((x) => p.sheets.includes(x)) : [...DEFAULT_SHEETS];
+    return { ...p, sheets, view: asMapView(p.view), airRings: false };
   },
   set: (p: Prefs) => storage.set(PREFS_KEY, p)
 };
@@ -124,7 +146,7 @@ class SiteMapStore {
   view = $state<MapView>('reach');
   mode = $state<TravelMode>('walk');
   groups = $state<PoiGroup[]>([...POI_GROUPS]);
-  sheets = $state<LayerSheet[]>([...LAYER_SHEETS]);
+  sheets = $state<LayerSheet[]>([...DEFAULT_SHEETS]);
   tool = $state<MapTool>('select');
   /** gewähltes Ziel (MapPoi.id) – Plan hebt es hervor, rechte Spalte zeigt Weg und Angaben */
   selectedPoi = $state<string | null>(null);
@@ -214,6 +236,11 @@ class SiteMapStore {
   }
   toggleSheet(s: LayerSheet) {
     this.sheets = this.sheets.includes(s) ? this.sheets.filter((x) => x !== s) : LAYER_SHEETS.filter((x) => x === s || this.sheets.includes(x));
+    this.savePrefs();
+  }
+  /** Ebenen auf die Grundauswahl zurücksetzen */
+  resetSheets() {
+    this.sheets = [...DEFAULT_SHEETS];
     this.savePrefs();
   }
 

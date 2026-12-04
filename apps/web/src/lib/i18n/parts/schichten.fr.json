@@ -1,0 +1,23 @@
+{
+ "Law and buildings": "Droit et bâti",
+ "Networks": "Réseaux",
+ "Open space and terrain": "Espaces libres et terrain",
+ "Building heights": "Hauteurs des bâtiments",
+ "Walking distance": "Distance à pied",
+ "Amenities": "Équipements",
+ "Barriers": "Coupures",
+ "Default selection": "Sélection par défaut",
+ "Topics stacked on the terrain within the 10-minute area. The column carries the site through all levels.": "Thèmes superposés sur le terrain dans la zone des 10 minutes. La colonne porte la parcelle à travers tous les niveaux.",
+ "relief true to scale": "relief à l’échelle",
+ "relief {a}× exaggerated": "relief exagéré {a}×",
+ "relief flattened to {a}×": "relief réduit à {a}×",
+ "{n} building(s) as volumes, true to scale": "{n} {n:bâtiment|bâtiments} en volumes, à l’échelle",
+ "No storey data for the surroundings": "Pas de données d’étages pour les environs",
+ "{n} stop(s), catchment 300 m": "{n} {n:arrêt|arrêts}, zone de desserte 300 m",
+ "No stops in the 10-minute area": "Aucun arrêt dans la zone des 10 minutes",
+ "On foot in 5, 10 and 15 minutes": "À pied en 5, 10 et 15 minutes",
+ "{n} destination(s) in the 10-minute area": "{n} {n:destination|destinations} dans la zone des 10 minutes",
+ "Water bodies and watercourses": "Plans d’eau et cours d’eau",
+ "No water in the 10-minute area": "Pas d’eau dans la zone des 10 minutes",
+ "Rail lines, wide waters, motorways": "Voies ferrées, larges cours d’eau, autoroutes"
+}

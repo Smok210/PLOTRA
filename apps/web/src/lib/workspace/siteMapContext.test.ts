@@ -79,10 +79,12 @@ describe('Ebene „Planungsrecht“', () => {
     const html = draw();
     expect(html).toContain('class="plan-raster"');
     // als Bild, nicht mehr als graue Maske (23.11.2026: die Flächen waren kaum zu sehen)
-    expect(html).toMatch(/<image[^>]*href="data:image\/png;base64,AAAA"[^>]*class="plan-raster"|<image[^>]*class="plan-raster"[^>]*href="data:image\/png;base64,AAAA"/);
+    // seit 04.12.2026 auf dem Relief: das Bild einmal in <defs>, gezeichnet in Dreieckskacheln (<use>) der Gruppe plan-raster
+    expect(html).toMatch(/<image[^>]*id="[^"]+-pr0"[^>]*href="data:image\/png;base64,AAAA"/);
+    expect(html).toMatch(/class="plan-raster"[\s\S]*?<use href="#[^"]+-pr0"/);
     expect(html).not.toContain('<mask');
     // innerhalb der beschnittenen Gruppe der Ebene
-    expect(html).toMatch(/<g clip-path="url\(#[^)]+-clip\)">(?:(?!<\/g>)[\s\S])*class="plan-raster"/);
+    expect(html).toMatch(/<g clip-path="url\(#[^)]+-clip\)">[\s\S]*?class="plan-raster"/);
     const s = text(html);
     expect(s).toContain('Bebauungspläne (Stadt Dresden)');
     expect(s).not.toMatch(/No planning (data available|geometry)/);

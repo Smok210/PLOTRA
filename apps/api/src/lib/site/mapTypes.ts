@@ -267,7 +267,7 @@ export interface SiteMapEdits {
 /** 'scan' (früherer „Umgebungs-Scan“) nur noch in alten gespeicherten Ständen: der Server nimmt ihn an, der Browser
  *  zeigt solche Blätter nicht mehr und sendet ihn nie */
 export type ReportView = 'reach' | 'routes' | 'network' | 'layers' | 'scan';
-export type ReportLayer = 'planning' | 'use' | 'access' | 'green' | 'ground';
+export type ReportLayer = 'planning' | 'heights' | 'use' | 'access' | 'transit' | 'reach' | 'supply' | 'green' | 'water' | 'barriers' | 'ground';
 export interface ReportSheet {
   view: ReportView;
   mode: TravelMode;

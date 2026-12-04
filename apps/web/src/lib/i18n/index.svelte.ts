@@ -114,6 +114,9 @@ export const groupSeparator = (): string =>
  * refer to them; in English the key is shown in this form instead.
  */
 const EN_MEHRZAHL: Record<string, string> = {
+  '{n} building(s) as volumes, true to scale': '{n} {n:building|buildings} as volumes, true to scale',
+  '{n} stop(s), catchment 300 m': '{n} {n:stop|stops}, catchment 300 m',
+  '{n} destination(s) in the 10-minute area': '{n} {n:destination|destinations} in the 10-minute area',
   'open · {n} check(s)': 'open · {n} {n:check|checks}',
   // kein Plural, aber englische Anzeige ohne Hilfszusatz im Schlüssel (02.12.2026)
   'Units (abbr.)': 'Units',
