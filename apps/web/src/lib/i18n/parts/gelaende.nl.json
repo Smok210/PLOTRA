@@ -1,0 +1,21 @@
+{
+  "Terrain modelling": "Terreinmodellering",
+  "Draw a level area; the terrain is cut and filled around it with an embankment.": "Teken een vlak terrein; eromheen wordt het terrein met een talud afgegraven en opgehoogd.",
+  "{h} m a.s.l.": "{h} m +NAP",
+  "Cut {v} m³": "Ontgraving {v} m³",
+  "Fill {v} m³": "Ophoging {v} m³",
+  "Turn on 3D terrain to model the ground.": "Zet 3D-terrein aan om het terrein te modelleren.",
+  "Level above sea level": "Hoogte boven NAP",
+  "Embankment slope 1 :": "Taludhelling 1 :",
+  "Earthworks": "Grondwerk",
+  "Cut & fill": "Beide",
+  "Cut only": "Afgraven",
+  "Fill only": "Ophogen",
+  "Cut": "Ontgraving",
+  "Fill": "Ophoging",
+  "Mass balance": "Grondbalans",
+  "Cut and fill are balanced.": "Af- en ophoging zijn in balans.",
+  "Soil must be brought in.": "Er moet grond worden aangevoerd.",
+  "Surplus soil must be removed.": "Overtollige grond moet worden afgevoerd.",
+  "Contour lines": "Hoogtelijnen"
+}

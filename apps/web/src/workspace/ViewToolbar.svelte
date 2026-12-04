@@ -276,6 +276,9 @@
           onchange={(v) => setTerrainPick(v as TerrainPick)}
         />
       </div>
+      {#if ws.terrain3d}
+        <div class="lrow"><Icon name="terrain" size={18} /><Toggle checked={ws.showContours} label={t('Contour lines')} onchange={(v) => ws.setShowContours(v)} /></div>
+      {/if}
       {#if analysisMode}
         <div class="terrain-info" data-testid="terrain-analysis">
           {#if !analysisState || analysisState.status === 'loading'}

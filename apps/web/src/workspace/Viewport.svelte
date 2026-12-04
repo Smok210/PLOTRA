@@ -13,7 +13,7 @@
   import { pushPointOnWall } from '../lib/workspace/contextBuildings.svelte';
   import { axisRect, sectionAxis, sectionOutline, sectionWalls } from '../lib/workspace/sectionFaces';
   import { pointInPolygon } from '../lib/util/geo';
-  import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
+  import type { BuildingObject, ParkingObject, TerrainModObject, ZoneObject } from '../lib/types';
   import { buildingDetailOf } from '../lib/types';
   import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
   import { stackParts } from '@plotra/engine/stack';
@@ -27,7 +27,8 @@
   import { loadDem, overlayTerrain, type TerrainMode } from '../lib/scene/terrain';
   import { computeAnalysis, drawAnalysis, isAnalysisMode, type AnalysisLayer, type AnalysisMode } from '../lib/scene/terrainAnalysis';
   import type { GeoBounds, LonLat } from '../lib/analysis/geoGrid';
-  import { demSampler } from '../lib/scene/relief';
+  import { blurHeights, demSampler, type HeightFn } from '../lib/scene/relief';
+  import { applyTerrainMods, massBalance, meanHeightIn, type TerrainMod } from '../lib/scene/terrainMod';
   import { basemapPixelsPerMeter, renderModelBasemap, renderVectorBasemap } from '../lib/scene/vectorBasemap';
   import { drawContours, drawPaperGrain, engraveRoads, engravingParams, lightTravel } from '../lib/scene/modelPlate';
   import type { Dem } from '../lib/scene/terrain';
@@ -138,9 +139,59 @@
           : null
   );
   // direct editing – handle being dragged (height / section / corner) and context building being moved
-  let handleDrag: { h: EditHandle; value: number | null; vertex: Point2 | null; ramp?: Point2[] | null } | null = null;
+  let handleDrag: { h: EditHandle; value: number | null; vertex: Point2 | null; ramp?: Point2[] | null; z0?: number | null } | null = null;
   let ctxMove: { id: number; start: Point2; d: Point2 } | null = null;
   let editLabel = $state<{ x: number; y: number; text: string } | null>(null);
+
+  // ---- Gelände: Glättung, Geländemodellierung, Höhenlinien (04.12.2026, nach Hektar) ----
+  const smoothCache = new WeakMap<Dem, Dem>();
+  function smoothedDem(d: Dem): Dem {
+    let s = smoothCache.get(d);
+    if (!s) {
+      s = { ...d, heights: blurHeights(d.heights, d.width, d.height, 2.5 / Math.max(0.25, d.mx)) };
+      smoothCache.set(d, s);
+    }
+    return s;
+  }
+  /** Bestandsgelände (Höhe über dem Bezugspunkt), ohne Geländemodellierung; null ohne 3D-Gelände */
+  let baseRelief: HeightFn | null = null;
+  /** Geländemodellierungen der Szene als Rechenflächen (Plateauhöhe relativ zum Bezugspunkt) */
+  function terrainMods(objs = ws.objects, datum = ws.terrainDatum): (TerrainMod & { id: string })[] {
+    if (datum == null) return [];
+    return objs
+      .filter((o): o is TerrainModObject => o.type === 'terrainMod' && o.properties.isVisible !== false && o.footprint?.type === 'polygon')
+      .map((o) => ({
+        id: o.id,
+        polygon: transformPoints(o.footprint.polygon, o.transformation),
+        z: o.properties.level - datum,
+        slope: o.properties.slope,
+        mode: o.properties.mode
+      }));
+  }
+  /** Relief der Szene = Bestand mit allen Geländemodellierungen; dazu die Massenbilanz je Fläche */
+  function applyRelief() {
+    if (!view || !baseRelief) return;
+    const mods = terrainMods();
+    view.setContours(untrack(() => ws.showContours));
+    view.setRelief(mods.length ? applyTerrainMods(baseRelief, mods) : baseRelief);
+    const bal: typeof ws.terrainBalance = {};
+    mods.forEach((m, i) => (bal[m.id] = massBalance(applyTerrainMods(baseRelief!, mods.slice(0, i)), m)));
+    ws.terrainBalance = bal;
+  }
+  // nur neu aufbauen, wenn sich eine Geländemodellierung geändert hat (nicht bei jedem anderen Objekt)
+  let terrainKey = '';
+  $effect(() => {
+    const key = JSON.stringify(terrainMods(ws.objects, ws.terrainDatum));
+    if (key === terrainKey) return;
+    terrainKey = key;
+    untrack(() => applyRelief());
+  });
+  $effect(() => {
+    const on = ws.showContours;
+    view?.setContours(on);
+  });
+  /** Höhenlinie unter dem Mauszeiger (Auswahlwerkzeug, über freiem Gelände) */
+  let contourLabel = $state<{ x: number; y: number; text: string } | null>(null);
   let hoverRaf = 0;
 
   onMount(() => {
@@ -335,7 +386,8 @@
       if (d && wantDem) ws.terrainDem = d;
       // 3D terrain: heights relative to the reference point (the scenario origin stays at 0)
       if (relief3d && d) {
-        const sample = demSampler(d);
+        // DGM1 für die Darstellung weichzeichnen (σ 2,5 m): Meter-Rauschen und Flecken weg, Dämme und Hänge bleiben
+        const sample = demSampler('resolutionM' in d ? smoothedDem(d) : d);
         const h0 = sample(ref[0], ref[1]);
         // h0 is the reference point's absolute elevation above sea level (NN) from the DEM: the datum for height labels
         view.setReliefDatum(h0);
@@ -350,16 +402,20 @@
             if (import.meta.env.DEV) console.info(`[Gelände] DGM1 ${d.width}×${d.height}, ${decks.length} Brückendecks`);
           });
         }
-        view.setRelief((x, y) => {
+        baseRelief = (x, y) => {
           const [lon, lat] = localToLonLat({ x, y }, ref);
           return sample(lon, lat) - h0;
-        });
+        };
+        ws.terrainDatum = h0;
+        applyRelief();
         // Sonnenanalyse auf flachem Boden gerechnet → passt nicht mehr zum Gelände, neu rechnen lassen
         if (ws.analysis && !ws.analysis.terrain) ws.analysis = null;
       } else {
         view.setReliefDatum(null);
         view.setBridges(null);
         view.reliefMesh = 4;
+        baseRelief = null;
+        ws.terrainDatum = null;
         view.setRelief(null);
         if (ws.analysis?.terrain) ws.analysis = null;
       }
@@ -1084,6 +1140,12 @@
       }
     }
     const obj = createFromDraw(r, ws.zoneTool, ws.objects, ws.vegetationDefaults);
+    // Geländemodellierung: Plateau auf mittlerer Geländehöhe der Fläche (Abtrag ≈ Auftrag), in m ü. NN
+    if (obj.type === 'terrainMod' && r.kind === 'zone') {
+      const h = view?.relief ?? null;
+      const datum = ws.terrainDatum ?? 0;
+      obj.properties.level = Math.round(((h ? meanHeightIn(h, r.polygon) : 0) + datum) * 10) / 10;
+    }
     // Darstellung aus der Unterleiste (Nutzer 01.12.2026): einfach = weiß mit Wohnungsteilung, detailliert = Fassade und Material
     if (obj.type === 'building') {
       const detail = ws.drawDetail;
@@ -1224,6 +1286,11 @@
       } else if (sel.type === 'zone') {
         const z = sel as ZoneObject;
         transformPoints(z.footprint.polygon, z.transformation).forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: z.id, index: i }));
+      } else if (sel.type === 'terrainMod') {
+        // Geländemodellierung: Ecken verschieben, Höhenpfeil in der Mitte (Hektar) – nur mit 3D-Gelände
+        const poly = transformPoints((sel as TerrainModObject).footprint.polygon, sel.transformation);
+        poly.forEach((p, i) => hs.push({ kind: 'vertex', at: p, z: 0.4, objectId: sel.id, index: i }));
+        if (ws.terrainDatum != null) hs.push({ kind: 'height', at: centroid(poly), z: 1.2, objectId: sel.id });
       } else if ((sel.type === 'parking' && (sel as ParkingObject).properties.type === 'ground-parking') || sel.type === 'park') {
         // Parkplatz und Park (Nutzer 01.12.2026): Ecken nach dem Zeichnen weiter verschiebbar wie bei Zonen
         if (sel.footprint.type === 'polygon')
@@ -1282,6 +1349,33 @@
 
   function floorsLabel(n: number, h: number) {
     return t('{n} storeys · {h} m', { n, h: h.toFixed(1) });
+  }
+
+  let terrainRaf = 0;
+  const fmtM3 = (v: number) => formatNumber(Math.round(v / 10) * 10, 0);
+  /** Plateauhöhe ziehen: Gelände live anheben/absenken, Höhe und Massen am Zeiger (Hektar) */
+  function dragTerrain(e: PointerEvent, o: TerrainModObject, z: number) {
+    if (!view || !handleDrag || !baseRelief || ws.terrainDatum == null) return;
+    const z0 = handleDrag.z0 ?? z;
+    const level = Math.round((o.properties.level + (z - z0)) * 10) / 10;
+    if (handleDrag.value === level) return;
+    handleDrag.value = level;
+    const datum = ws.terrainDatum;
+    const mods = terrainMods().map((m) => (m.id === o.id ? { ...m, z: level - datum } : m));
+    const i = mods.findIndex((m) => m.id === o.id);
+    const x = e.clientX;
+    const y = e.clientY;
+    cancelAnimationFrame(terrainRaf);
+    terrainRaf = requestAnimationFrame(() => {
+      if (!view || !baseRelief || !handleDrag) return;
+      view.previewGround(applyTerrainMods(baseRelief, mods));
+      const b = i >= 0 ? massBalance(applyTerrainMods(baseRelief, mods.slice(0, i)), mods[i], 2) : null;
+      editLabel = {
+        x,
+        y,
+        text: t('{h} m a.s.l.', { h: formatNumber(level, 1) }) + (b ? ` · ${t('Cut {v} m³', { v: fmtM3(b.cut) })} · ${t('Fill {v} m³', { v: fmtM3(b.fill) })}` : '')
+      };
+    });
   }
 
   /** live preview while a handle is dragged; returns the value to commit (storeys / height / –) */
@@ -1398,6 +1492,11 @@
     }
     const z = view.heightOnAxis(e.clientX, e.clientY, h.at);
     if (z === null) return;
+    const tm = h.objectId ? ws.objects.find((x) => x.id === h.objectId) : undefined;
+    if (tm?.type === 'terrainMod') {
+      dragTerrain(e, tm as TerrainModObject, z);
+      return;
+    }
     const top = z - (h.kind === 'section' ? 1 : 2.5);
     if (h.contextId) {
       const parts = contextBuildings.filter((p) => (p.buildingId ?? p.id) === h.contextId);
@@ -1445,6 +1544,19 @@
         const b = ws.objects.find((x) => x.id === h.objectId) as BuildingObject | undefined;
         if (b) await ws.sectionToTower(b, h.index!, handleDrag_ramp);
       }
+      return;
+    }
+    if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') {
+      cancelAnimationFrame(terrainRaf);
+      if (value == null) {
+        view.previewGround(null);
+        return;
+      }
+      ws.update(h.objectId, (x) => {
+        const q = x as TerrainModObject;
+        q.properties = { ...q.properties, level: value };
+        return q;
+      });
       return;
     }
     if (h.kind === 'ramp') {
@@ -1567,6 +1679,7 @@
       const h = view.handleAt(e.clientX, e.clientY);
       if (h) {
         handleDrag = { h, value: null, vertex: h.kind === 'wall' ? view.groundPoint(e.clientX, e.clientY) : null };
+        if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') handleDrag.z0 = view.heightOnAxis(e.clientX, e.clientY, h.at);
         view.hideHover();
         view.controls.enabled = false;
         (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
@@ -1833,6 +1946,10 @@
         if (tid !== treeHoverId) treeHoverId = tid;
         const cid = hit?.kind === 'context' ? hit.id : null;
         if (cid !== contextHoverId) contextHoverId = cid;
+        // Höhenlinie unter dem Zeiger hervorheben und ihre Höhe zeigen (Hektar), nur über freiem Gelände
+        const ct = !hit && view && !ws.readOnly ? view.hoverContour(e.clientX, e.clientY) : null;
+        if (!ct) view?.clearContourHover();
+        contourLabel = ct ? { x: e.clientX, y: e.clientY, text: ct.abs ? t('{h} m a.s.l.', { h: formatNumber(ct.level, ct.level % 1 ? 1 : 0) }) : formatNumber(ct.level, 0) } : null;
         // grips of the selection appear only near the pointer: arrows, a corner, or the face under it (tinted + arrow)
         view?.updateHover(e.clientX, e.clientY);
       });
@@ -2029,6 +2146,8 @@
     ws.parcels.hoverId = null;
     treeHoverId = null;
     contextHoverId = null;
+    contourLabel = null;
+    view?.clearContourHover();
   }}
   ondblclick={onDblClick}
   oncontextmenu={(e) => e.preventDefault()}
@@ -2099,6 +2218,9 @@
   <div class="google-attr" class:err={ws.google3dNote.startsWith('Google 3D')}>{ws.google3dNote.startsWith('Google') ? t(ws.google3dNote) : `Google · ${ws.google3dNote}`}</div>
 {/if}
 <PlanBriefCard />
+{#if contourLabel && !editLabel}
+  <div class="edit-label contour-label" style:left="{contourLabel.x + 14}px" style:top="{contourLabel.y - 22}px">{contourLabel.text}</div>
+{/if}
 {#if editLabel}
   <div class="edit-label" style:left="{editLabel.x + 16}px" style:top="{editLabel.y - 10}px">{editLabel.text}</div>
 {/if}

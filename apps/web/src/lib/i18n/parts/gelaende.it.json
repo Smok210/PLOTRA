@@ -1,0 +1,21 @@
+{
+  "Terrain modelling": "Modellazione del terreno",
+  "Draw a level area; the terrain is cut and filled around it with an embankment.": "Disegna un'area piana; il terreno attorno viene scavato e riempito con una scarpata.",
+  "{h} m a.s.l.": "{h} m s.l.m.",
+  "Cut {v} m³": "Scavo {v} m³",
+  "Fill {v} m³": "Riporto {v} m³",
+  "Turn on 3D terrain to model the ground.": "Attiva il terreno 3D per modellare il suolo.",
+  "Level above sea level": "Quota s.l.m.",
+  "Embankment slope 1 :": "Pendenza scarpata 1 :",
+  "Earthworks": "Movimento terra",
+  "Cut & fill": "Entrambi",
+  "Cut only": "Scavo",
+  "Fill only": "Riporto",
+  "Cut": "Scavo",
+  "Fill": "Riporto",
+  "Mass balance": "Bilancio delle masse",
+  "Cut and fill are balanced.": "Scavo e riporto sono in equilibrio.",
+  "Soil must be brought in.": "Occorre portare terreno.",
+  "Surplus soil must be removed.": "Il terreno in eccesso va portato via.",
+  "Contour lines": "Curve di livello"
+}

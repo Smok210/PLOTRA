@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import polygonClipping from 'polygon-clipping';
 import { GoogleTiles, type ClipAreas, type PhotorealSource } from './googleTiles';
 import { baseHeight, drape, type HeightFn } from './relief';
+import { contourStep, contourUniforms, installContours, nearestContour } from './contours';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { groundParkingLayout, plannedGarageLevels } from '../workspace/parkingLayout';
@@ -627,11 +628,13 @@ function shadeRelief(g: THREE.BufferGeometry, mat: THREE.MeshBasicMaterial) {
   if (!n) return;
   // lokale Ebene vor der Drehung: x Ost, y Nord, z oben
   const L = new THREE.Vector3(-0.5, 0.5, Math.SQRT1_2).normalize();
-  const STRENGTH = 1.6; // Überhöhung der Schummerung, das Gelände selbst bleibt maßstäblich
+  // 04.12.2026: 1,6 → 0,75 und engere Grenzen – mit Höhenlinien trägt die Schummerung nur noch die Großform (Hektar:
+  // helles, ruhiges Gelände; vorher wirkte jeder Buckel des DGM1 wie ein Fleck)
+  const STRENGTH = 0.75;
   const col = new Float32Array(n.count * 3);
   for (let i = 0; i < n.count; i++) {
     const d = n.getX(i) * L.x + n.getY(i) * L.y + n.getZ(i) * L.z;
-    const v = Math.min(1.18, Math.max(0.55, 1 + (d / L.z - 1) * STRENGTH));
+    const v = Math.min(1.06, Math.max(0.84, 1 + (d / L.z - 1) * STRENGTH));
     col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = v;
   }
   g.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -1706,6 +1709,73 @@ export class SceneView {
   /** Maschenweite des Geländenetzes in m (feiner bei amtlichem DGM1) */
   reliefMesh = 4;
 
+  // ---------------- Höhenlinien (contours.ts) ----------------
+  private contourU = contourUniforms();
+  private contoursOn = true;
+  /**
+   * Geländevorschau beim Ziehen einer Geländemodellierung (Hektar: Höhe live ziehen): nur die Bodennetze werden neu
+   * angehoben (Höhe, Normalen, Schummerung) – Gebäude, Bäume und aufgelegte Flächen folgen erst beim Übernehmen
+   * (setRelief). null = zurück auf das aktuelle Relief.
+   */
+  previewGround(fn: HeightFn | null) {
+    const h = fn ?? this.relief;
+    const lg = this.lastGround;
+    if (!h || !lg) return;
+    for (const c of this.ground.children) {
+      const m = c as THREE.Mesh;
+      const g = m.geometry as THREE.PlaneGeometry | undefined;
+      if (!m.isMesh || !g || g.type !== 'PlaneGeometry' || !(g.parameters?.widthSegments > 1)) continue;
+      const pos = g.getAttribute('position');
+      for (let i = 0; i < pos.count; i++) pos.setZ(i, h(lg.center.x + pos.getX(i), lg.center.y + pos.getY(i)));
+      pos.needsUpdate = true;
+      g.computeVertexNormals();
+      g.computeBoundingSphere();
+      const mat = m.material as THREE.MeshBasicMaterial;
+      if (mat.map && g.getAttribute('color')) shadeRelief(g, mat);
+    }
+    this.dirty = true;
+  }
+
+  clearContourHover() {
+    if (this.contourU.uContourHover.value === -1e9) return;
+    this.contourU.uContourHover.value = -1e9;
+    this.dirty = true;
+  }
+
+  /** Höhenlinien auf dem 3D-Gelände ein/aus */
+  setContours(on: boolean) {
+    this.contoursOn = on;
+    this.contourU.uContourOn.value = on && this.relief ? 1 : 0;
+    if (!on) this.contourU.uContourHover.value = -1e9;
+    this.dirty = true;
+  }
+  /** Abstand der Höhenlinien in m (0 = keine Linien, z. B. ohne Relief) */
+  get contourInterval(): number {
+    return this.relief && this.contoursOn ? this.contourU.uContourInterval.value : 0;
+  }
+  /**
+   * Höhenlinie unter dem Mauszeiger (Hektar: Linie hervorheben, Höhe anzeigen). Gibt die absolute Höhe der nächsten Linie
+   * zurück, wenn der Zeiger nahe genug an ihr liegt (≤ ¼ Linienabstand), sonst null; hebt sie zugleich hervor.
+   */
+  hoverContour(clientX: number, clientY: number): { level: number; abs: boolean } | null {
+    const iv = this.contourInterval;
+    let level: number | null = null;
+    if (iv > 0) {
+      const p = this.groundPoint(clientX, clientY);
+      if (p) {
+        const H = this.heightAt(p) + (this.reliefDatum ?? 0);
+        const n = nearestContour(H, iv);
+        if (Math.abs(H - n) <= iv * 0.25) level = n;
+      }
+    }
+    const v = level ?? -1e9;
+    if (this.contourU.uContourHover.value !== v) {
+      this.contourU.uContourHover.value = v;
+      this.dirty = true;
+    }
+    return level == null ? null : { level, abs: this.reliefDatum != null };
+  }
+
   /** Brückendecks ersetzen (null = keine) */
   setBridges(grp: THREE.Group | null) {
     disposeObject(this.bridges);
@@ -1851,6 +1921,7 @@ export class SceneView {
   setReliefDatum(nn: number | null) {
     if (nn === this.reliefDatum) return;
     this.reliefDatum = nn;
+    this.contourU.uContourDatum.value = nn ?? 0;
     this.updateHeightLabels();
   }
 
@@ -2166,6 +2237,20 @@ export class SceneView {
     const plane = new THREE.Mesh(groundGeo(), mat);
     this.texturizeBridges();
     if (relief && texture) shadeRelief(plane.geometry, mat as THREE.MeshBasicMaterial);
+    if (relief) {
+      // Höhenlinien: Abstand nach dem Höhenunterschied im Ausschnitt
+      const pz = plane.geometry.getAttribute('position');
+      let zlo = Infinity, zhi = -Infinity;
+      for (let i = 0; i < pz.count; i++) {
+        const z = pz.getZ(i);
+        if (z < zlo) zlo = z;
+        if (z > zhi) zhi = z;
+      }
+      this.contourU.uContourInterval.value = contourStep(zhi - zlo);
+      this.contourU.uContourDatum.value = this.reliefDatum ?? 0;
+      this.contourU.uContourOn.value = this.contoursOn ? 1 : 0;
+      installContours(mat as THREE.MeshBasicMaterial | THREE.MeshLambertMaterial, this.contourU);
+    } else this.contourU.uContourOn.value = 0;
     // tiefster Punkt des Geländes → Außenkarte darunter legen
     {
       const pos = plane.geometry.getAttribute('position');
@@ -3957,8 +4042,16 @@ export class SceneView {
       line = COLORS.parkLine;
       y = 0.12;
       category = 'park';
+    } else if (o.type === 'terrainMod') {
+      // Geländemodellierung (Hektar): blaue Fläche auf dem Plateau, gewählt kräftiger
+      fillColor = COLORS.siteSelected;
+      fillOpacity = 0.12;
+      line = COLORS.siteSelected;
+      y = 0.15;
+      category = 'terrain-mod';
     }
     if (o.type === 'zone' && this.outdoorPlotIds.has(o.id)) fillOpacity = 0.03;
+    const zoneish = o.type === 'zone' || o.type === 'terrainMod';
     const keepFill = o.type === 'parking' || o.type === 'park';
     const fill = flatShape(poly, y);
     if (fill) {
@@ -3967,26 +4060,26 @@ export class SceneView {
         // selected zones: #286bff at ~40 %, other highlights as before
         new THREE.MeshBasicMaterial({
           // Parkflächen behalten Farbe und Deckkraft (Asphalt mit weißer Markierung bleibt lesbar); Auswahl zeigt die Kontur
-          color: o.type === 'zone' && sel ? COLORS.selectedHovered : keepFill ? fillColor : (hl ?? fillColor),
+          color: o.type === 'terrainMod' ? COLORS.siteSelected : zoneish && sel ? COLORS.selectedHovered : keepFill ? fillColor : (hl ?? fillColor),
           transparent: true,
-          opacity: o.type === 'zone' && sel ? (this.outdoorPlotIds.has(o.id) ? 0.14 : 0.4) : hl && !keepFill ? (this.outdoorPlotIds.has(o.id) ? 0.1 : 0.3) : Math.max(fillOpacity, 0.02),
+          opacity: o.type === 'terrainMod' ? (sel ? 0.32 : hl ? 0.22 : 0.12) : zoneish && sel ? (this.outdoorPlotIds.has(o.id) ? 0.14 : 0.4) : hl && !keepFill ? (this.outdoorPlotIds.has(o.id) ? 0.1 : 0.3) : Math.max(fillOpacity, 0.02),
           depthWrite: false,
           side: THREE.DoubleSide
         })
       );
       m.userData.category = category;
       m.userData.objectId = o.id;
-      m.userData.noTint = (o.type === 'zone' && sel) || keepFill;
+      m.userData.noTint = (zoneish && sel) || keepFill;
       m.renderOrder = 1;
       grp.add(m);
     }
     // Kontur bleibt bei Auswahl sichtbar (Nutzer 22.11.2026): gewählt Violett 500 und etwas kräftiger, Hover Lavendel –
     // vorher wurde sie auf Lavendel 100 umgefärbt und verschwand auf der Auswahlfläche
     // Grundstück und Zonen: angewählt Blau (Nutzer 26.11.), sonst Petrol; übrige Flächen wie die Auswahl der Szene
-    const zoneLike = o.type === 'zone' && o.properties.type !== 'statistics-zone' && o.properties.type !== 'google-clip';
+    const zoneLike = (o.type === 'zone' && o.properties.type !== 'statistics-zone' && o.properties.type !== 'google-clip') || o.type === 'terrainMod';
     const hlLine = sel ? (zoneLike ? COLORS.siteSelected : COLORS.contextSelectedEdge) : COLORS.contextHoverEdge;
     const l =
-      o.type === 'zone'
+      zoneish
         ? this.fatLoop(poly, y + 0.05, hl ? hlLine : line, sel ? 2 : 1.25, dashed && !sel) // 26.11.: feiner
         : keepFill && hl
           ? this.fatLoop(poly, y + 0.05, hlLine, 1.5, false)

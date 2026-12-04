@@ -39,3 +39,24 @@ describe('relief base height', () => {
     expect(baseHeight(building(false), dip)).toBeLessThan(-2);
   });
 });
+
+import { blurHeights } from './relief';
+describe('blurHeights', () => {
+  it('lässt eine Ebene und eine schiefe Ebene unverändert (außer am Rand)', () => {
+    const w = 20, ht = 20;
+    const h = new Float32Array(w * ht);
+    for (let j = 0; j < ht; j++) for (let i = 0; i < w; i++) h[j * w + i] = 3 + 0.5 * i;
+    const b = blurHeights(h, w, ht, 2);
+    expect(b[10 * w + 10]).toBeCloseTo(8, 4);
+  });
+  it('dämpft einen einzelnen Ausreißer stark', () => {
+    const w = 21, ht = 21;
+    const h = new Float32Array(w * ht);
+    h[10 * w + 10] = 10;
+    const b = blurHeights(h, w, ht, 2.5);
+    expect(b[10 * w + 10]).toBeLessThan(0.5);
+    let s = 0;
+    for (const v of b) s += v;
+    expect(s).toBeCloseTo(10, 3); // Masse bleibt erhalten
+  });
+});

@@ -1,0 +1,21 @@
+{
+  "Terrain modelling": "Modelage du terrain",
+  "Draw a level area; the terrain is cut and filled around it with an embankment.": "Dessinez une surface plane ; le terrain est déblayé et remblayé autour avec un talus.",
+  "{h} m a.s.l.": "{h} m d'altitude",
+  "Cut {v} m³": "Déblai {v} m³",
+  "Fill {v} m³": "Remblai {v} m³",
+  "Turn on 3D terrain to model the ground.": "Activez le terrain 3D pour modeler le sol.",
+  "Level above sea level": "Altitude",
+  "Embankment slope 1 :": "Pente du talus 1 :",
+  "Earthworks": "Terrassement",
+  "Cut & fill": "Les deux",
+  "Cut only": "Déblai",
+  "Fill only": "Remblai",
+  "Cut": "Déblai",
+  "Fill": "Remblai",
+  "Mass balance": "Bilan des masses",
+  "Cut and fill are balanced.": "Déblai et remblai sont équilibrés.",
+  "Soil must be brought in.": "De la terre doit être apportée.",
+  "Surplus soil must be removed.": "La terre excédentaire doit être évacuée.",
+  "Contour lines": "Courbes de niveau"
+}

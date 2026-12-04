@@ -1,0 +1,21 @@
+{
+  "Terrain modelling": "Modelado del terreno",
+  "Draw a level area; the terrain is cut and filled around it with an embankment.": "Dibuja una superficie plana; el terreno a su alrededor se desmonta y rellena con un talud.",
+  "{h} m a.s.l.": "{h} m s. n. m.",
+  "Cut {v} m³": "Desmonte {v} m³",
+  "Fill {v} m³": "Terraplén {v} m³",
+  "Turn on 3D terrain to model the ground.": "Activa el terreno 3D para modelar el suelo.",
+  "Level above sea level": "Cota sobre el nivel del mar",
+  "Embankment slope 1 :": "Talud 1 :",
+  "Earthworks": "Movimiento de tierras",
+  "Cut & fill": "Ambos",
+  "Cut only": "Desmonte",
+  "Fill only": "Terraplén",
+  "Cut": "Desmonte",
+  "Fill": "Terraplén",
+  "Mass balance": "Balance de masas",
+  "Cut and fill are balanced.": "Desmonte y terraplén están equilibrados.",
+  "Soil must be brought in.": "Hay que aportar tierra.",
+  "Surplus soil must be removed.": "Hay que retirar la tierra sobrante.",
+  "Contour lines": "Curvas de nivel"
+}

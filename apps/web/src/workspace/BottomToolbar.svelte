@@ -73,7 +73,8 @@
     ],
     design: [
       { zone: 'generative-zone', icon: 'zone-gen' },
-      { zone: 'parking', icon: 'parking' }
+      { zone: 'parking', icon: 'parking' },
+      { zone: 'terrain', icon: 'terrain' }
     ],
     plans: [],
     review: [{ zone: 'statistics-zone', icon: 'zone-stats' }]
@@ -107,6 +108,8 @@
       ws.setTool('select');
       return;
     }
+    // Geländemodellierung braucht das 3D-Gelände
+    if (z === 'terrain' && !ws.terrain3d) ws.setTerrain3d(true);
     ws.zoneTool = z;
     ws.setTool('zone');
     ws.selectedId = null;
@@ -134,7 +137,7 @@
       />
     {/if}
     {#each zones as z (z.zone)}
-      <IconButton shape="square" icon={z.icon} label={t(ZONE_LABEL[z.zone])} description={z.zone === 'google-clip' ? t('Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.') : undefined} placement="top" selected={isZone(z.zone)} pressed={isZone(z.zone)} onclick={() => pickZone(z.zone)} />
+      <IconButton shape="square" icon={z.icon} label={t(ZONE_LABEL[z.zone])} description={z.zone === 'google-clip' ? t('Draw an area in which the Google 3D model is hidden – e.g. an existing building that is missing from the surroundings data.') : z.zone === 'terrain' ? t('Draw a level area; the terrain is cut and filled around it with an embankment.') : undefined} placement="top" selected={isZone(z.zone)} pressed={isZone(z.zone)} onclick={() => pickZone(z.zone)} />
     {/each}
     {#if showVegetation}
       <span class="rare"><IconButton shape="square" icon="vegetation" label={t('Vegetation')} description={t('Park, tree row or single tree')} placement="top" selected={vegActive} pressed={vegActive} onclick={() => pickVegetation()} /></span>

@@ -236,6 +236,15 @@ export interface ParkObject {
   properties: BaseProperties & { name: string; treeSpacing?: number; treeHeight?: number; heightVariation?: number; edgeDistance?: number; seed?: number };
 }
 
+/** Geländemodellierung (scene/terrainMod.ts): ebene Fläche auf `level` m ü. NN, Böschung 1 : `slope` bis zum Bestand */
+export interface TerrainModObject {
+  id: string;
+  type: 'terrainMod';
+  footprint: PolygonFootprint;
+  transformation: Transformation2D;
+  properties: BaseProperties & { name: string; level: number; slope: number; mode: 'cutfill' | 'cut' | 'fill' };
+}
+
 export interface GenericObject {
   id: string;
   type: 'imageOverlay' | 'linearNoise' | 'cadOverlay' | 'modelOverlay';
@@ -244,7 +253,7 @@ export interface GenericObject {
   properties: BaseProperties;
 }
 
-export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | GenericObject;
+export type PlotraObject = BuildingObject | ZoneObject | ParkingObject | TreeObject | TreeRowObject | RoadObject | ParkObject | TerrainModObject | GenericObject;
 
 export interface BlockPlanConfig {
   outerWallThickness: number;

@@ -1,0 +1,21 @@
+{
+  "Terrain modelling": "Modelowanie terenu",
+  "Draw a level area; the terrain is cut and filled around it with an embankment.": "Narysuj płaską powierzchnię; teren wokół zostanie wykopany i nasypany ze skarpą.",
+  "{h} m a.s.l.": "{h} m n.p.m.",
+  "Cut {v} m³": "Wykop {v} m³",
+  "Fill {v} m³": "Nasyp {v} m³",
+  "Turn on 3D terrain to model the ground.": "Włącz teren 3D, aby modelować teren.",
+  "Level above sea level": "Wysokość n.p.m.",
+  "Embankment slope 1 :": "Nachylenie skarpy 1 :",
+  "Earthworks": "Roboty ziemne",
+  "Cut & fill": "Oba",
+  "Cut only": "Wykop",
+  "Fill only": "Nasyp",
+  "Cut": "Wykop",
+  "Fill": "Nasyp",
+  "Mass balance": "Bilans mas",
+  "Cut and fill are balanced.": "Wykop i nasyp są zrównoważone.",
+  "Soil must be brought in.": "Trzeba dowieźć ziemię.",
+  "Surplus soil must be removed.": "Nadmiar ziemi trzeba wywieźć.",
+  "Contour lines": "Poziomice"
+}

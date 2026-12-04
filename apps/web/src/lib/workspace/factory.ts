@@ -1,5 +1,6 @@
 // Erzeugung neuer PlotraObjects aus Zeichenergebnissen.
-import type { BuildingObject, PlotraObject, ParkObject, ParkingObject, Point2, RoadObject, TreeObject, TreeRowObject, ZoneObject } from '../types';
+import type { BuildingObject, PlotraObject, ParkObject, ParkingObject, Point2, RoadObject, TerrainModObject, TreeObject, TreeRowObject, ZoneObject } from '../types';
+import { TERRAIN_MOD_DEFAULTS } from '../scene/terrainMod';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { DrawResult } from '../scene/drawTool';
 import { FIRST_FLOOR_HEIGHT, FLOOR_HEIGHT } from '../scene/drawTool';
@@ -18,6 +19,7 @@ export const ZONE_LABEL: Record<ZoneTool, string> = {
   'google-clip': 'Hide in Google 3D',
   parking: 'Parking',
   road: 'Road',
+  terrain: 'Terrain modelling',
   park: 'Park',
   'tree-row': 'Tree row',
   tree: 'Single tree'
@@ -102,6 +104,17 @@ export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: Plot
     };
     return p;
   }
+  if (zoneTool === 'terrain') {
+    // Plateauhöhe setzt der Viewport nach dem Zeichnen (mittlere Geländehöhe in der Fläche, m ü. NN)
+    const m: TerrainModObject = {
+      id: uid(),
+      type: 'terrainMod',
+      footprint,
+      transformation,
+      properties: { ...props, name: nextName(t('Terrain modelling'), existing, 'terrainMod'), level: 0, slope: TERRAIN_MOD_DEFAULTS.slope, mode: TERRAIN_MOD_DEFAULTS.mode }
+    };
+    return m;
+  }
   if (zoneTool === 'park') {
     const d = veg.park;
     const p: ParkObject = {
@@ -151,6 +164,8 @@ export function objectLabel(o: PlotraObject): string {
       return String(o.properties.name ?? t('Road'));
     case 'park':
       return String(o.properties.name ?? t('Park'));
+    case 'terrainMod':
+      return String(o.properties.name ?? t('Terrain modelling'));
     case 'treeRow':
       return String(o.properties.name ?? t('Tree row'));
     case 'tree':

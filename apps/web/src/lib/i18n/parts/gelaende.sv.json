@@ -1,0 +1,21 @@
+{
+  "Terrain modelling": "Terrängmodellering",
+  "Draw a level area; the terrain is cut and filled around it with an embankment.": "Rita en plan yta; terrängen runt den schaktas och fylls med en släntning.",
+  "{h} m a.s.l.": "{h} m ö.h.",
+  "Cut {v} m³": "Schakt {v} m³",
+  "Fill {v} m³": "Fyllning {v} m³",
+  "Turn on 3D terrain to model the ground.": "Slå på 3D-terräng för att modellera marken.",
+  "Level above sea level": "Höjd över havet",
+  "Embankment slope 1 :": "Släntlutning 1 :",
+  "Earthworks": "Markarbeten",
+  "Cut & fill": "Båda",
+  "Cut only": "Schakt",
+  "Fill only": "Fyllning",
+  "Cut": "Schakt",
+  "Fill": "Fyllning",
+  "Mass balance": "Massbalans",
+  "Cut and fill are balanced.": "Schakt och fyllning är i balans.",
+  "Soil must be brought in.": "Jord måste köras in.",
+  "Surplus soil must be removed.": "Överskottsjord måste köras bort.",
+  "Contour lines": "Höjdkurvor"
+}

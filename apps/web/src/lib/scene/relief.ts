@@ -278,3 +278,33 @@ export function drape(obj: THREE.Object3D, h: HeightFn, lift = 0) {
     if (fl.material?.dashed && typeof fl.computeLineDistances === 'function') fl.computeLineDistances();
   });
 }
+
+/**
+ * Höhenraster weichzeichnen (04.12.2026, Nutzer: „Relief sieht dreckig/fleckig aus, sehr detailliert“): Das DGM1 trägt
+ * Meter-Rauschen, Reste von Gebäudekanten und Interpolationsflecken; die Hangschattierung macht jeden davon sichtbar.
+ * Gauß-Näherung aus drei Kastenfiltern (gleitende Summe, O(n) unabhängig vom Radius), `sigmaPx` in Rasterpunkten.
+ */
+export function blurHeights(h: Float32Array, w: number, ht: number, sigmaPx: number): Float32Array {
+  if (!(sigmaPx > 0.3) || w < 3 || ht < 3) return h;
+  // drei Kastenfilter gleicher Breite: σ² = 3·((2r+1)² − 1)/12  →  r
+  const r = Math.max(1, Math.round((Math.sqrt(4 * sigmaPx * sigmaPx + 1) - 1) / 2));
+  let a = Float32Array.from(h);
+  let b = new Float32Array(h.length);
+  const pass = (src: Float32Array, dst: Float32Array, n: number, lines: number, stride: number, step: number) => {
+    for (let l = 0; l < lines; l++) {
+      const o = l * stride;
+      const at = (i: number) => src[o + Math.min(n - 1, Math.max(0, i)) * step];
+      let sum = 0;
+      for (let i = -r; i <= r; i++) sum += at(i);
+      for (let i = 0; i < n; i++) {
+        dst[o + i * step] = sum / (2 * r + 1);
+        sum += at(i + r + 1) - at(i - r);
+      }
+    }
+  };
+  for (let k = 0; k < 3; k++) {
+    pass(a, b, w, ht, w, 1); // Zeilen
+    pass(b, a, ht, w, 1, w); // Spalten
+  }
+  return a;
+}

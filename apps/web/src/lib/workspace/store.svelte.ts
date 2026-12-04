@@ -103,7 +103,7 @@ export type Step = 'site' | 'location' | 'design' | 'plans' | 'review';
 /** Reihenfolge der Schrittleiste (Tasten 1–5) */
 export const STEPS: Step[] = ['site', 'location', 'design', 'plans', 'review'];
 export type BuildingMode = 'polyline' | 'polygon';
-export type ZoneTool = ZoneType | 'parking' | 'road' | VegetationTool;
+export type ZoneTool = ZoneType | 'parking' | 'road' | 'terrain' | VegetationTool;
 /** Vegetation (21.11.2026): Fläche mit Zufallsbäumen, Baumreihe entlang einer Linie, Einzelbaum per Klick */
 export type VegetationTool = 'park' | 'tree-row' | 'tree';
 export const VEGETATION_TOOLS: VegetationTool[] = ['park', 'tree-row', 'tree'];
@@ -353,6 +353,16 @@ export class WorkspaceStore {
     this.terrain3d = v;
     storage.set('terrain3d.v2', v);
   }
+  /** Höhenlinien auf dem 3D-Gelände (04.12.2026, wie Hektar) */
+  showContours = $state<boolean>(storage.get('showContours', true));
+  setShowContours(v: boolean) {
+    this.showContours = v;
+    storage.set('showContours', v);
+  }
+  /** Massenbilanz je Geländemodellierung (vom Viewport gerechnet, m³), id → Abtrag/Auftrag/Plateaufläche */
+  terrainBalance = $state.raw<Record<string, { cut: number; fill: number; net: number; area: number; footprint: number }>>({});
+  /** absolute Höhe (m ü. NN) des Bezugspunkts der Szene; null ohne 3D-Gelände */
+  terrainDatum = $state<number | null>(null);
   /** elevation model of the context area (set by the viewport once loaded) */
   terrainDem = $state.raw<Dem | null>(null);
   terrainLoading = $state(false);

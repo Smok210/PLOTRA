@@ -88,6 +88,8 @@
     park: '<circle cx="12" cy="9" r="5"/><path d="M12 14v7M8 21h8"/>',
     // Vegetation (21.11.2026): Werkzeuggruppe, Park (Fläche mit Bäumen), Baumreihe (Linie mit Bäumen), Einzelbaum
     vegetation: '<path transform="translate(2 2)" d="M10 3a5 5 0 1 0 0 10 5 5 0 0 0 0-10Zm0 10v5"/>',
+    // Geländemodellierung: ebene Fläche mit Böschung über Höhenlinien
+    terrain: '<path d="M2 18h4l3-4h6l3 4h4"/><path d="M9 14h6" stroke-width="2.2"/><path d="M3 10c3-2 6-2 9 0s6 2 9 0" opacity=".55"/><path d="M12 4v6m-2-4 2-2 2 2"/>',
     'veg-park': '<path d="M3 8 8 4l13 3-2 13-15-2z"/><circle cx="9" cy="10" r="2"/><circle cx="15" cy="13" r="2"/><circle cx="9" cy="15.5" r="1.5"/>',
     'veg-row': '<path d="M3 20 21 4" stroke-dasharray="2 2.5"/><circle cx="6" cy="15" r="2.3"/><circle cx="12" cy="10" r="2.3"/><circle cx="18" cy="5" r="2.3"/>',
     'veg-tree': '<circle cx="12" cy="9" r="5.5"/><path d="M12 14.5V21M9 21h6"/><path d="m10 8 2 2 2-3" opacity=".6"/>',

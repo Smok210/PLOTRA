@@ -176,7 +176,7 @@
     }
     setProp('name', nameDraft.trim());
   }
-  const icon = $derived(!o ? 'sliders' : o.type === 'building' ? 'building' : o.type === 'zone' ? 'zone' : o.type === 'parking' ? 'parking' : o.type === 'road' ? 'road' : o.type === 'park' ? 'veg-park' : o.type === 'treeRow' ? 'veg-row' : o.type === 'tree' ? 'veg-tree' : o.type === 'imageOverlay' ? 'image' : o.type === 'cadOverlay' ? 'cad' : o.type === 'modelOverlay' ? 'cube' : 'tree');
+  const icon = $derived(!o ? 'sliders' : o.type === 'building' ? 'building' : o.type === 'zone' ? 'zone' : o.type === 'parking' ? 'parking' : o.type === 'road' ? 'road' : o.type === 'park' ? 'veg-park' : o.type === 'terrainMod' ? 'terrain' : o.type === 'treeRow' ? 'veg-row' : o.type === 'tree' ? 'veg-tree' : o.type === 'imageOverlay' ? 'image' : o.type === 'cadOverlay' ? 'cad' : o.type === 'modelOverlay' ? 'cube' : 'tree');
   // Vegetation: Anzahl Bäume (Park hängt an Gebäuden/Straßen/Stellplätzen, die ihn verdrängen)
   const treeCount = $derived(!o ? 0 : o.type === 'park' ? parkTrees(o, vegetationObstacles(ws.objects)).length : o.type === 'treeRow' ? rowTrees(o).length : 0);
   function setPark(p: Partial<ParkSettings>) {
@@ -258,6 +258,34 @@
           ]}
         />
         <ParkingPanel parking={o} />
+      {:else if o.type === 'terrainMod'}
+        <!-- Geländemodellierung (04.12.2026, nach Hektar): Plateauhöhe, Böschung, Art; Massenbilanz vom Viewport -->
+        {@const p = o.properties}
+        {@const bal = ws.terrainBalance[o.id]}
+        {@const off = ws.readOnly || p.isLocked}
+        {#if ws.terrainDatum == null}
+          <p class="muted small">{t('Turn on 3D terrain to model the ground.')}</p>
+        {/if}
+        <Slider label={t('Level above sea level')} unit="m" value={p.level} min={Math.floor(p.level - 30)} max={Math.ceil(p.level + 30)} step={0.1} decimals={1} disabled={off} onchange={(v) => setProp('level', v)} />
+        <Slider label={t('Embankment slope 1 :')} value={p.slope} min={0.5} max={5} step={0.1} decimals={1} disabled={off} onchange={(v) => setProp('slope', v)} />
+        <SegmentedControl
+          label={t('Earthworks')}
+          stretch
+          disabled={off}
+          value={p.mode}
+          options={[
+            { value: 'cutfill' as const, label: t('Cut & fill') },
+            { value: 'cut' as const, label: t('Cut only') },
+            { value: 'fill' as const, label: t('Fill only') }
+          ]}
+          onchange={(v) => setProp('mode', v)}
+        />
+        {#if bal}
+          <div class="kv"><span>{t('Cut')}</span><strong>{formatNumber(Math.round(bal.cut), 0)} m³</strong></div>
+          <div class="kv"><span>{t('Fill')}</span><strong>{formatNumber(Math.round(bal.fill), 0)} m³</strong></div>
+          <div class="kv"><span>{t('Mass balance')}</span><strong>{bal.net > 0 ? '+' : ''}{formatNumber(Math.round(bal.net), 0)} m³</strong></div>
+          <p class="muted small">{Math.abs(bal.net) < 0.05 * Math.max(1, bal.cut + bal.fill) ? t('Cut and fill are balanced.') : bal.net > 0 ? t('Soil must be brought in.') : t('Surplus soil must be removed.')}</p>
+        {/if}
       {:else if o.type === 'park'}
         <VegetationSettings kind="park" value={parkSettings(o)} count={treeCount} disabled={ws.readOnly || o.properties.isLocked} onchange={setPark} />
       {:else if o.type === 'treeRow'}
