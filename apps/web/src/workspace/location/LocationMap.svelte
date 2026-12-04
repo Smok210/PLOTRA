@@ -694,7 +694,7 @@
             map={layerMap ?? m}
             planning={planningRasters}
             terrainCredit={terrainExtra?.contours.length ? TERRAIN_CREDIT : undefined}
-            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} animate={!still} />
+            {sheets} axes={edited.axes} w={W} h={H} top={caption ? 88 : 28} {uid} planningNote={planNote} planningPara={planPara} avoid={legendBox} animate={!still} spread={siteMap.spread} />
           </g>
         {:else}
           <g transform="translate({tx} {ty}) scale({k})">

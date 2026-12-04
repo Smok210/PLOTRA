@@ -58,7 +58,8 @@
     avoid = undefined,
     planning = [],
     terrainCredit = undefined,
-    animate = false
+    animate = false,
+    spread = 50
   }: {
     map: SiteMap;
     sheets: LayerSheet[];
@@ -78,6 +79,8 @@
     terrainCredit?: string;
     /** beim Öffnen aus einem dichten Stapel gerade nach oben auffächern (nicht im Blatt, nicht bei reduzierter Bewegung) */
     animate?: boolean;
+    /** Fächer 0–100: Ebenenabstand von 0,4- bis 1,6-fach des Grundabstands (50 = Grundabstand) */
+    spread?: number;
   } = $props();
 
   const C30 = Math.cos(Math.PI / 6);
@@ -86,6 +89,7 @@
    * der Stapel nicht schmal und klein wird – verdeckte Teile zeigt das Hervorheben beim Zeigen
    */
   const gapFor = (n: number) => (n <= 5 ? 0.78 : Math.max(0.45, (0.78 * 4) / (n - 1)));
+  const spreadF = $derived(0.4 + 1.2 * Math.max(0, Math.min(100, spread)) / 100);
   const USES: BuildingUse[] = ['residential', 'mixed', 'commercial', 'public', 'other'];
   /** höchste Überhöhung des Reliefs */
   const EXAG_MAX = 5;
@@ -113,7 +117,7 @@
     const f = 0.45;
     const vz = Math.sqrt(1 - (f / C30) ** 2);
     const bh = isoBounds(outer, 1, 1, 0, f).h;
-    return Math.min(EXAG_MAX, (RELIEF_SHARE * gapFor(sheets.length) * bh) / (span * vz));
+    return Math.min(EXAG_MAX, (RELIEF_SHARE * gapFor(sheets.length) * spreadF * bh) / (span * vz));
   });
 
   /**
@@ -127,7 +131,7 @@
     // Stapel beginnt frühestens 16 px (plus Führungslinie) nach der breitesten Zeile der Titelspalte
     const labelW = Math.max(150, Math.min(w * 0.45, labelCol.right + LEAD - pad));
     const topPad = top + 24;
-    const gapF = gapFor(n);
+    const gapF = gapFor(n) * spreadF;
     const fanF = 0;
     const availW = Math.max(80, w - labelW - pad * 2);
     const availH = Math.max(80, h - topPad - pad - 20);
@@ -635,7 +639,7 @@
     sheets.forEach((s, i) => {
       const m = missing[s];
       if (!m) return;
-      if (avail >= NOTE_MIN) {
+      if (avail >= NOTE_MIN && layout.gap >= 34) {
         const c = geo.P3(0, 0, geo.zf(0, 0));
         const x = x0 + i * layout.fx;
         out[s] = { onSheet: true, x, y: c[1] + dy(i) + 5, lines: wrapText(m, Math.min(NOTE_MAX, avail), NOTE_PX, 2) };
@@ -648,9 +652,28 @@
    * Zeilen der Titelspalte je Ebene; reicht der Ebenenabstand nicht, entfallen erst Quellenzeile, dann Hinweis, dann wird der
    * Untertitel einzeilig (gekürzt) – zwei Ebenen-Titel überdecken sich nie.
    */
-  const rows = $derived.by(() =>
-    sheets.map((s) => {
-      const room = layout.gap - 22; // Platz unter dem Titel bis zum nächsten
+  /** Abstand zwischen zwei Titelblöcken (Unterkante → Oberkante des nächsten Titels) */
+  const ROW_GAP = 8;
+  /** Titelblock: Titel (Oberkante 15 px über y) plus Zeilen; nötiger Abstand bis zum nächsten y */
+  const rowStep = (r: { subL: string[]; noteL: string[]; creditL: string[] }) =>
+    18 + ROW_GAP + r.subL.length * 14 + r.noteL.length * 13 + r.creditL.length * 12;
+  /**
+   * Zeilen der Titelspalte je Ebene und ihre Lage. Jeder Titel möchte auf Höhe seiner Ebene stehen (linkester Punkt); reicht
+   * der Platz nicht (enger Fächer, viele Ebenen), entfallen erst Quellenzeile, dann Hinweis, dann wird der Untertitel kürzer
+   * (bis einzeilig, dann ganz ohne). Danach werden die Blöcke von oben nach unten geschoben, bis keiner den nächsten berührt,
+   * und – falls sie unten über den Rahmen liefen – von unten wieder hoch. Die Führungslinien laufen dann schräg zur Ebene;
+   * da die Reihenfolge gleich bleibt, kreuzen sie sich nie. Zwei Titel überdecken sich damit nie (Nutzer 04.12.2026).
+   */
+  const rows = $derived.by(() => {
+    const n = sheets.length;
+    const yTop = layout.topPad + 4;
+    const yBot = h - 18;
+    const want = sheets.map((_, i) => leftPoint[1] + i * layout.gap);
+    // Platz je Block: der Ebenenabstand, mindestens der gleichmäßig verteilte Rahmen
+    const span = Math.max(want[n - 1] ?? yTop, yBot) - Math.min(want[0] ?? yTop, yTop);
+    const per = Math.max(layout.gap, n > 1 ? span / n : span);
+    const out = sheets.map((s) => {
+      const room = per - 18 - ROW_GAP;
       let subL = wrapText(sub[s], SUB_MAX, SUB_PX, 3);
       let creditL = credit[s] ? wrapText(credit[s]!, SUB_MAX, CREDIT_PX, 2) : [];
       const nt = notes[s];
@@ -662,9 +685,18 @@
       if (hgt() > room) noteL = noteL.slice(0, 1);
       if (hgt() > room) subL = wrapText(sub[s], SUB_MAX, SUB_PX, 1);
       if (hgt() > room) noteL = [];
-      return { s, subL, noteL, creditL };
-    })
-  );
+      if (hgt() > room) subL = [];
+      return { s, subL, noteL, creditL, y: 0 };
+    });
+    // nach unten schieben, dann von unten begrenzen
+    for (let i = 0; i < n; i++) out[i].y = Math.max(i ? out[i - 1].y + rowStep(out[i - 1]) : yTop, want[i]);
+    const lastBottom = (i: number) => out[i].y + rowStep(out[i]) - ROW_GAP;
+    if (n && lastBottom(n - 1) > yBot) {
+      out[n - 1].y -= lastBottom(n - 1) - yBot;
+      for (let i = n - 2; i >= 0; i--) out[i].y = Math.min(out[i].y, out[i + 1].y - rowStep(out[i]));
+    }
+    return out;
+  });
 
   // Zeichenreihenfolge: unterste Ebene zuerst
   const order = $derived(sheets.map((s, i) => ({ s, i })).reverse());
@@ -806,7 +838,7 @@
   <g opacity={Math.max(0, Math.min(1, (open.current - 0.55) / 0.45))}>
   {#each rows as row, i (row.s)}
     {@const LP = [leftPoint[0], leftPoint[1] + i * layout.gap]}
-    {@const y = Math.max(layout.topPad + 4, LP[1])}
+    {@const y = row.y}
     {@const x = labelCol.x}
     <line x1={layout.labelRight + 6} y1={y} x2={LP[0] - 6} y2={LP[1]} class="lay-ln" vector-effect="non-scaling-stroke" />
     <text {x} y={y - 3} class="lay-t">{sheetLabel(row.s)}</text>

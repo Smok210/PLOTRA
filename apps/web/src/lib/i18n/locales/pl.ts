@@ -5294,5 +5294,6 @@ const dict: Record<string, string> = {
   "Water bodies and watercourses": "Zbiorniki i cieki wodne",
   "No water in the 10-minute area": "Brak wód w obszarze 10 minut",
   "Rail lines, wide waters, motorways": "Linie kolejowe, szerokie wody, autostrady",
+  "Fan out": "Rozsunięcie",
 };
 export default dict;

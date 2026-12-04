@@ -10,6 +10,7 @@
   import { formatNumber } from '../../../lib/util/math';
   import { t } from '../../../lib/i18n/index.svelte';
   import Icon from '../../../components/ui/Icon.svelte';
+  import Slider from '../../../components/ui/Slider.svelte';
   import { siteMap, POI_GROUPS, SHEET_GROUPS, DEFAULT_SHEETS, sheetLabel } from '../../../lib/workspace/siteMap.svelte';
   import { groupLabel } from '../../../lib/workspace/siteAnalysis.svelte';
   import { MAP_GROUP_COLOR } from '../../../lib/workspace/siteMapDraw';
@@ -154,6 +155,10 @@
         </div>
       {/each}
       {#if offDefault}<button type="button" class="sgrp-reset" onclick={() => siteMap.resetSheets()}>{t('Default selection')}</button>{/if}
+      <!-- Fächer: Abstand der Ebenen (dicht ↔ weit); der Stapel passt sich in den Rahmen ein -->
+      <div class="fan">
+        <Slider label={t('Fan out')} value={siteMap.spread} min={0} max={100} step={5} decimals={0} showInput={false} oninput={(v) => siteMap.setSpread(v, false)} onchange={(v) => siteMap.setSpread(v)} />
+      </div>
     </div>
   {/if}
   <button type="button" class="lg-head" aria-expanded={open} aria-controls={listId} onclick={() => (open = !open)}>
@@ -229,6 +234,9 @@
     margin-bottom: 2px;
     font-size: var(--p-schrift-11, 11px);
     color: var(--ui-text-3, var(--ui-text-2));
+  }
+  .fan {
+    margin-top: 2px;
   }
   .sgrp-reset {
     align-self: flex-start;

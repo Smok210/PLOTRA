@@ -116,15 +116,16 @@ function retryAfterSec(e: unknown): number | null {
 }
 
 /** Ansicht und Filter überdauern das Neuladen (je Browser); `airRings`: Luftlinien-Ringe in der Erreichbarkeit */
-type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: LayerSheet[]; airRings: boolean };
+type Prefs = { view: MapView; mode: TravelMode; groups: PoiGroup[]; sheets: LayerSheet[]; airRings: boolean; spread: number };
 const PREFS_KEY = 'siteMapPrefs';
 const prefs = {
   get: (): Prefs => {
-    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...DEFAULT_SHEETS], airRings: false, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
+    const p: Prefs = { view: 'reach', mode: 'walk', groups: [...POI_GROUPS], sheets: [...DEFAULT_SHEETS], airRings: false, spread: 50, ...storage.get<Partial<Prefs>>(PREFS_KEY, {}) };
     // ältere Einstellungen mit der entfallenen Ansicht 'scan' → Erreichbarkeit
     // Luftlinien-Ringe haben seit Dok. 74 Stufe 4 keinen Schalter mehr: immer aus (die Tabelle „Im Umkreis“ bleibt)
     const sheets = Array.isArray(p.sheets) ? LAYER_SHEETS.filter((x) => p.sheets.includes(x)) : [...DEFAULT_SHEETS];
-    return { ...p, sheets, view: asMapView(p.view), airRings: false };
+    const spread = typeof p.spread === 'number' && Number.isFinite(p.spread) ? Math.max(0, Math.min(100, p.spread)) : 50;
+    return { ...p, sheets, spread, view: asMapView(p.view), airRings: false };
   },
   set: (p: Prefs) => storage.set(PREFS_KEY, p)
 };
@@ -147,6 +148,8 @@ class SiteMapStore {
   mode = $state<TravelMode>('walk');
   groups = $state<PoiGroup[]>([...POI_GROUPS]);
   sheets = $state<LayerSheet[]>([...DEFAULT_SHEETS]);
+  /** Fächer der Schichten (0 = dicht, 100 = weit; 50 = Grundabstand) */
+  spread = $state(50);
   tool = $state<MapTool>('select');
   /** gewähltes Ziel (MapPoi.id) – Plan hebt es hervor, rechte Spalte zeigt Weg und Angaben */
   selectedPoi = $state<string | null>(null);
@@ -215,11 +218,12 @@ class SiteMapStore {
     this.mode = p.mode;
     this.groups = p.groups;
     this.sheets = p.sheets;
+    this.spread = p.spread;
     this.airRings = p.airRings;
   }
 
   private savePrefs() {
-    prefs.set({ view: this.view, mode: this.mode, groups: this.groups, sheets: this.sheets, airRings: this.airRings });
+    prefs.set({ view: this.view, mode: this.mode, groups: this.groups, sheets: this.sheets, airRings: this.airRings, spread: this.spread });
   }
   setView(v: MapView) {
     this.view = v;
@@ -237,6 +241,11 @@ class SiteMapStore {
   toggleSheet(s: LayerSheet) {
     this.sheets = this.sheets.includes(s) ? this.sheets.filter((x) => x !== s) : LAYER_SHEETS.filter((x) => x === s || this.sheets.includes(x));
     this.savePrefs();
+  }
+  /** Fächer der Schichten setzen (0–100); `save` erst beim Loslassen */
+  setSpread(v: number, save = true) {
+    this.spread = Math.max(0, Math.min(100, v));
+    if (save) this.savePrefs();
   }
   /** Ebenen auf die Grundauswahl zurücksetzen */
   resetSheets() {

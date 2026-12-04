@@ -19,5 +19,6 @@
  "{n} destination(s) in the 10-minute area": "{n} {n:destinazione|destinazioni} nell’area dei 10 minuti",
  "Water bodies and watercourses": "Specchi e corsi d’acqua",
  "No water in the 10-minute area": "Nessuna acqua nell’area dei 10 minuti",
- "Rail lines, wide waters, motorways": "Linee ferroviarie, acque larghe, autostrade"
+ "Rail lines, wide waters, motorways": "Linee ferroviarie, acque larghe, autostrade",
+ "Fan out": "Ventaglio"
 }
