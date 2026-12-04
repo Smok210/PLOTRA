@@ -20,6 +20,13 @@
   import { rotationToRad } from '../lib/util/geo';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { PanZoom } from '../lib/workspace/panZoom.svelte';
+  import SheetViewControls from './SheetViewControls.svelte';
+  import { outerWallBand, outerWallThickness } from '../lib/workspace/outerWall';
+  import { extractFloor, pointInRing, unitFloors } from '../lib/workspace/floorPlan';
+  import { localOf, worldOf } from '@plotra/engine/basement';
+  import { normalizeContextBuildings } from '../lib/scene/contextData';
+  import type { ZoneObject } from '../lib/types';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -27,8 +34,51 @@
   const gp = $derived(building ? groundFloorOf(building, ws.objects, effectivePlans(building), land) : null);
   const blocks = $derived(gp?.blocks ?? []);
   const rings = $derived(blocks.map((b) => b.outline));
+  // Außenwände wie in den Obergeschossen (Nutzer 04.12.2026): Stärke aus den Grundrissen darüber, Abschnitte zu einem Haus vereint
+  const wallT = $derived(building ? outerWallThickness(effectivePlans(building)) : 0.3);
+  const wall = $derived(outerWallBand(rings, wallT, 'union'));
+  const rp = (rs: Ring[]) => rs.map((r) => d(r)).join(' ');
+  /** Öffnung einer Tür durch die ganze Wandstärke (nach innen, wo die Fläche liegt) */
+  const doorCut = (a: [number, number], b: [number, number]): Ring => {
+    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
+    const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
+    const m: [number, number] = [(a[0] + b[0]) / 2 + nx * wallT * 0.5, (a[1] + b[1]) / 2 + ny * wallT * 0.5];
+    const s = rings.some((r) => pointInRing(m, r)) ? 1 : -1;
+    const e = 0.03;
+    return [[a[0] - nx * s * e, a[1] - ny * s * e], [b[0] - nx * s * e, b[1] - ny * s * e], [b[0] + nx * s * (wallT + e), b[1] + ny * s * (wallT + e)], [a[0] + nx * s * (wallT + e), a[1] + ny * s * (wallT + e)]];
+  };
 
   const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
+  // Grundstück und Umgebung (Nutzer 04.12.2026): Grundstücksgrenze, Nachbargebäude (Kontext) und die anderen Häuser des Entwurfs,
+  // gebäudelokal wie der Plan
+  const toLocal = $derived(building ? localOf(building as never) : null);
+  const site = $derived.by((): Ring[] => {
+    if (!building || !toLocal) return [];
+    const zones = ws.objects.filter((o): o is ZoneObject => o.type === 'zone');
+    // Grundstück: Grundstücksgrenze, sonst die Baufläche (Projekte ohne eigene Grenze)
+    const sb = zones.filter((z) => z.properties.type === 'site-boundary');
+    const zs = sb.length ? sb : zones.filter((z) => z.properties.type === 'generative-zone');
+    return zs.map((z) => { const w = worldOf(z as never); return z.footprint.polygon.map((p) => toLocal!(w(p))); });
+  });
+  const neighbours = $derived.by((): Ring[] => {
+    if (!building || !toLocal) return [];
+    const out: Ring[] = [];
+    for (const o of ws.objects) {
+      if (o.type !== 'building' || o.id === building.id) continue;
+      const ob = o as BuildingObject;
+      const f = unitFloors(ob)[0];
+      const fl = f === undefined ? null : extractFloor(ob, f);
+      if (!fl) continue;
+      const w = worldOf(ob as never);
+      for (const r of fl.outline) out.push(r.map(([x, y]) => toLocal!(w({ x, y }))));
+    }
+    return out;
+  });
+  const context = $derived.by((): Ring[] => {
+    if (!building || !toLocal || !ws.referencePoint) return [];
+    const list = normalizeContextBuildings(ws.contextBuildings.entities, ws.referencePoint);
+    return list.filter((c) => !c.hidden && c.polygon.length >= 3).map((c) => c.polygon.map((p) => toLocal!(p)));
+  });
   const ang = $derived(building && rings.length ? sheetAngle(frame?.angleRing ?? rings[0], building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
@@ -57,7 +107,7 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of frame?.rings.length ? frame.rings : rings)
+    for (const r of [...(frame?.rings.length ? frame.rings : rings), ...site])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
         minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
@@ -69,8 +119,17 @@
     const pad = Math.max(box.maxX - box.minX, box.maxY - box.minY) * 0.06 + 2.5;
     return { x: box.minX - pad, y: box.minY - pad, w: box.maxX - box.minX + 2 * pad, h: box.maxY - box.minY + 2 * pad + 3 };
   });
-  const vb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
-  const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)));
+  // Zoomen und Verschieben wie im Regelgeschoss (Nutzer 04.12.2026); der Export nimmt das ganze Blatt
+  const pz = new PanZoom(() => base);
+  const vb = $derived(pz.vb);
+  const baseVb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
+  $effect(() => {
+    void plan.buildingId;
+    void plan.floor;
+    pz.fit();
+  });
+  // Schrift wächst beim Zoomen langsamer als der Plan (wie im Regelgeschoss)
+  const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)) / Math.pow(pz.zoom, 0.6));
   const fits = (text: string, size: number, r: Ring, lines = 1) => {
     const [w, h] = span(r);
     return text.length * size * 0.54 + size * 0.4 <= w && lines * size * 1.3 <= h;
@@ -86,10 +145,10 @@
   const roomName = (r: GroundRoom) => (r.kind === 'commercial' ? `${t('Commercial unit')} ${r.no ?? ''}`.trim() : t(r.label));
   const has = (k: GroundRoom['kind']) => blocks.some((b) => b.rooms.some((r) => r.kind === k));
   const label = $derived(floorName(plan.floor));
-  let svgEl: SVGSVGElement | undefined = $state();
   function exportSvg() {
-    if (!svgEl) return;
-    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    if (!pz.svg) return;
+    const clone = pz.svg.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('viewBox', baseVb);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' });
     const a = document.createElement('a');
@@ -118,14 +177,36 @@
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
-    <div class="canvas" data-theme="light">
-      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Ground floor plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="canvas"
+      data-theme="light"
+      class:dragging={pz.dragging}
+      class:zoomed={pz.zoom > 1}
+      bind:clientWidth={pz.canvasW}
+      bind:clientHeight={pz.canvasH}
+      role="application"
+      aria-label={t('Floor plan, zoom with the mouse wheel, drag to move')}
+      tabindex="0"
+      use:pz.wheel
+      onpointerdown={pz.down}
+      onpointermove={pz.move}
+      onpointerup={pz.up}
+      onpointercancel={pz.up}
+      ondblclick={pz.dbl}
+      onkeydown={pz.key}
+    >
+      <svg bind:this={pz.svg} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Ground floor plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="eg-core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <rect width="0.6" height="0.6" fill={PAL.fog50} />
             <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
           </pattern>
         </defs>
+        <!-- Umgebung: Nachbargebäude und die anderen Häuser, darüber die Grundstücksgrenze -->
+        {#each context as r, i (i)}<path d={d(r)} fill={PAL.fog25} stroke={PAL.graphite50} stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
+        {#each neighbours as r, i (i)}<path d={d(r)} fill={PAL.fog10} stroke={PAL.graphite75} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
+        {#each site as r, i (i)}<path d={d(r)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke" />{/each}
         {#each blocks as b, bi (bi)}
           <!-- Achsen (quer: Zahlen, längs: Buchstaben) -->
           {#each b.axes as ax, i (i)}
@@ -178,9 +259,14 @@
           {#each b.columns as r, i (i)}
             <path d={d(r)} fill={PAL.graphite100} stroke="none" />
           {/each}
+        {/each}
+        <!-- Außenwand über den Raumflächen: weiß mit dunkler Kontur in der Stärke der Außenwände darüber -->
+        {#if wall.inner.length}<path d={`${rp(wall.outer)} ${rp(wall.inner)}`} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />{/if}
+        {#each blocks as b, bi (bi)}
           {#each b.doors as dr, i (i)}
             {@const a = rot(dr.a[0], dr.a[1])}
             {@const e = rot(dr.b[0], dr.b[1])}
+            <path d={d(doorCut(dr.a, dr.b))} fill={dr.kind === 'shop' ? PAL.frost50 : PAL.white} stroke="none" />
             <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={dr.kind === 'shop' ? PAL.frost100 : PAL.white} stroke-width="3.2" vector-effect="non-scaling-stroke" />
             {#if dr.kind === 'house'}
               {@const m = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2]}
@@ -188,7 +274,7 @@
             {/if}
           {/each}
         {/each}
-        <g transform="translate({box.minX} {box.maxY + 2.6})">
+        <g class="export-scale" transform="translate({box.minX} {box.maxY + 2.6})">
           <rect width="5" height="0.35" fill={PAL.graphite100} />
           <rect x="5" width="5" height="0.35" fill="none" stroke={PAL.graphite100} stroke-width="0.08" />
           <text x="0" y="1.4" font-size={fs * 0.65} fill={PAL.graphite75}>0</text>
@@ -202,6 +288,7 @@
         </svg>
         <span>N</span>
       </div>
+      <SheetViewControls {pz} />
     </div>
     <footer class="note">
       {t('Ground floor derived from the standard floor: cores carried down, entrance with mailboxes and ancillary rooms next to each core, the rest open commercial space. Column grid {a} m (three parking spaces below, two facade bays above); walls above that are not on an axis are carried by transfer beams. Not calculated by the floor plan generator.', { a: formatNumber(gp.axis, 2) })}
@@ -285,6 +372,25 @@
     position: relative;
     padding: 18px;
     background: var(--flaeche-plan);
+  }
+  .canvas {
+    cursor: default;
+    touch-action: none;
+    outline: none;
+    user-select: none;
+  }
+  .canvas.zoomed {
+    cursor: grab;
+  }
+  .canvas.dragging {
+    cursor: grabbing;
+  }
+  .canvas:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--zustand);
+  }
+  /* Maßstabsleiste im Blatt nur für den Export; auf dem Bildschirm steht sie am Rand (SheetViewControls) */
+  .export-scale {
+    display: none;
   }
   .canvas svg {
     width: 100%;

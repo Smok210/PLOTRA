@@ -146,8 +146,8 @@
   $effect(() => {
     const b = building;
     if (!b || ws.readOnly || ws.shareToken || !$environmentAllowed) return;
-    const e = environmentData.entries[b.id];
-    if (!e) void environmentData.load(ws.projectId, b);
+    void environmentData.entries[b.id];
+    environmentData.autoLoad(ws.projectId, b);
   });
   const envSummary = $derived.by(() => {
     const b = building;

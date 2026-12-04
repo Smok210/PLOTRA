@@ -57,6 +57,32 @@ class EnvironmentData {
     return this.isCurrent(b) ? (this.entries[b.id]?.environment ?? null) : null;
   }
 
+  /** automatische Versuche je Gebäude und Geometrie (Leerantwort, Zeitüberschreitung, Fehler: bis zu drei) */
+  private tries = new Map<string, number>();
+  private timer: ReturnType<typeof setTimeout> | null = null;
+
+  /**
+   * Von selbst laden (Nutzer 04.12.2026: Umweltdaten erst „nicht erkannt“, manuell problemlos): auch wenn sich die Geometrie seit
+   * dem letzten Abruf geändert hat (Übernahme nach dem Berechnen) und nach Fehlern oder leeren Antworten – kurz verzögert, damit
+   * sich die Geometrie erst setzt, und mit begrenzten Wiederholungen
+   */
+  autoLoad(projectId: string, b: BuildingObject): void {
+    const e = this.entries[b.id];
+    const signature = geometrySignature(b);
+    if (e?.status === 'loading' && e.signature === signature) return;
+    const bad = !e || e.signature !== signature || e.status === 'error' || (e.status === 'done' && !e.environment && !e.disabled);
+    if (!bad) return;
+    const key = `${b.id}|${signature}`;
+    const n = this.tries.get(key) ?? 0;
+    if (n >= 3) return;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.tries.set(key, n + 1);
+      void this.load(projectId, b);
+    }, n === 0 ? 400 : 4000 * n);
+  }
+
   async load(projectId: string, b: BuildingObject): Promise<void> {
     const signature = geometrySignature(b);
     if (this.entries[b.id]?.status === 'loading' && this.entries[b.id]?.signature === signature) return;

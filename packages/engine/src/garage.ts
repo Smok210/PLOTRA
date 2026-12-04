@@ -2310,11 +2310,32 @@ export function planGarageSized(
   const street = Object.fromEntries(SIDES.map((sd) => [sd, streetSide(sd)])) as Record<Side, boolean>;
   const growable = SIDES.filter((sd) => !street[sd]);
   const { a: aisleW } = gp(props);
+  let rectOnly = true;
   /** s ≥ 0: building rectangle grown by s (nur über Seiten ohne Straße); s < 0: cut back by −s along the long side */
   const extent = (s: number, forceBand = false): V[] | null => {
     let x0 = bx0, x1 = bx1, y0 = by0, y1 = by1;
     const grows = (sd: Side) => !growable.length || growable.includes(sd);
-    if (s >= 0) {
+    if (s >= 0 && rectOnly) {
+      // Nutzer 04.12.2026: Außenwände laufen bis ins UG durch, die Garage bleibt ein Rechteck – je Seite nur so weit wachsen,
+      // wie der neue Streifen ganz im Grundstück liegt (kein Anschnitt an der Grenze, keine geknickten Ränder)
+      const fit = (q: V[]) => polygonInside(q, zl, 0.05);
+      const grow = (mk: (g: number) => V[]): number => {
+        if (!fit(mk(0.05))) return 0;
+        if (fit(mk(s))) return s;
+        let lo = 0.05, hi = s;
+        for (let i = 0; i < 12; i++) {
+          const m = (lo + hi) / 2;
+          if (fit(mk(m))) lo = m;
+          else hi = m;
+        }
+        return lo < 0.5 ? 0 : lo;
+      };
+      const R = (ax: number, ay: number, bx: number, by: number): V[] => [{ x: ax, y: ay }, { x: bx, y: ay }, { x: bx, y: by }, { x: ax, y: by }];
+      if (grows('-y')) y0 -= grow((g) => R(x0, y0 - g, x1, y0));
+      if (grows('+y')) y1 += grow((g) => R(x0, y1, x1, y1 + g));
+      if (grows('-x')) x0 -= grow((g) => R(x0 - g, y0, x0, y1));
+      if (grows('+x')) x1 += grow((g) => R(x1, y0, x1 + g, y1));
+    } else if (s >= 0) {
       if (grows('-x')) x0 -= s;
       if (grows('+x')) x1 += s;
       if (grows('-y')) y0 -= s;
@@ -2378,6 +2399,12 @@ export function planGarageSized(
   const sMin = -Math.max(0, longLen - minLen);
   const sMax = grow0 + 1;
   const limit = Math.max(1, Math.floor(maxLevels));
+  // rechteckig bleiben, wenn die größte rechteckige Garage den Bedarf auf den erlaubten Ebenen fasst; sonst wie bisher bis an die Grenze
+  {
+    const PR = extent(sMax);
+    const n = PR ? bestRamp(PR, coresIn(PR), streetEdges, props, 8, true, buildingParts).spots : 0;
+    if (n * limit < required) rectOnly = false;
+  }
   // capacity of the largest garage with the full ramp search (the quick estimate may fall short and cost a level)
   const Pmax = extent(sMax);
   // Größenwahl grob: Rampe nach dem Layout über alle Aufstellungen ohne Feinstufe (nur eine Aufstellung schätzte mittlere Größen
