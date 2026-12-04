@@ -664,7 +664,8 @@
   const rows = $derived.by(() => {
     const n = sheets.length;
     const yTop = layout.topPad + 4;
-    const yBot = h - 18;
+    // unten links liegt der Knopf „Zum Grundstück“: Titelspalte endet darüber
+    const yBot = h - 52;
     const want = sheets.map((_, i) => leftPoint[1] + i * layout.gap);
     // Platz je Block: der Ebenenabstand, mindestens der gleichmäßig verteilte Rahmen
     const span = Math.max(want[n - 1] ?? yTop, yBot) - Math.min(want[0] ?? yTop, yTop);

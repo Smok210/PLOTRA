@@ -114,8 +114,37 @@ export async function renderModelBasemap(bounds: [number, number, number, number
   return renderBasemap(bounds, widthPx, heightPx, false, model, model !== 'map');
 }
 
+/** nur ein Kartenbild zugleich: mehrere unsichtbare Mapbox-Karten (Boden, Außenkarte, Isometrie) teilen sich sonst Netz und
+ *  GPU, und beim ersten Laden eines Projekts lief der Boden in die Zeitgrenze – die Szene stand dann ohne Straßen da */
+let queue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Kartenbild mit bis zu drei Versuchen (Nutzer 04.12.2026: „lädt zunächst ohne die weißen Straßenlinien, erst nach dem
+ * Umschalten“). Ein Fehlschlag (Zeitgrenze, Stilfehler) gab bisher null zurück, und der Boden blieb einfarbig.
+ */
 async function renderBasemap(bounds: [number, number, number, number], widthPx: number, heightPx: number, dark: boolean, model: ModelStyle, withMask: boolean): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
   if (!MAPBOX_TOKEN || typeof document === 'undefined') return null;
+  const run = queue.then(async () => {
+    for (let attempt = 0; attempt < 3; attempt++) {
+      const r = await renderBasemapOnce(bounds, widthPx, heightPx, dark, model, withMask, attempt > 0);
+      if (r) return r;
+      await new Promise((res) => setTimeout(res, 1200 * (attempt + 1)));
+    }
+    return null;
+  });
+  queue = run.catch(() => null);
+  return run;
+}
+
+async function renderBasemapOnce(
+  bounds: [number, number, number, number],
+  widthPx: number,
+  heightPx: number,
+  dark: boolean,
+  model: ModelStyle,
+  withMask: boolean,
+  retry: boolean
+): Promise<{ canvas: HTMLCanvasElement; mask: HTMLCanvasElement | null } | null> {
   mapboxgl.accessToken = MAPBOX_TOKEN;
   // Mapbox GL renders at window.devicePixelRatio → size the (hidden) container in CSS px accordingly
   const ratio = window.devicePixelRatio || 1;
@@ -135,7 +164,7 @@ async function renderBasemap(bounds: [number, number, number, number], widthPx: 
       // and ignores unknown query parameters, so a cache key does not help: `fresh=true` is its documented switch
       // for the current published version (no-cache). One style request per ground texture, so the lower rate
       // limit of fresh requests does not matter here.
-      style: dark || model !== 'map' ? style(zoom, lat, mapPaletteFor(model, dark)) : MAPBOX_TERRAIN_STYLE ? `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true` : style(zoom, lat),
+      style: dark || model !== 'map' ? style(zoom, lat, mapPaletteFor(model, dark)) : MAPBOX_TERRAIN_STYLE ? (retry ? MAPBOX_TERRAIN_STYLE : `${MAPBOX_TERRAIN_STYLE}${MAPBOX_TERRAIN_STYLE.includes('?') ? '&' : '?'}fresh=true`) : style(zoom, lat),
       bounds: [
         [bounds[0], bounds[1]],
         [bounds[2], bounds[3]]
@@ -149,13 +178,21 @@ async function renderBasemap(bounds: [number, number, number, number], widthPx: 
       projection: 'mercator'
     });
     const m = map;
+    const studio = !(dark || model !== 'map') && !!MAPBOX_TERRAIN_STYLE;
     await new Promise<void>((resolve, reject) => {
-      const t = setTimeout(() => reject(new Error('basemap timeout')), 20000);
+      const t = setTimeout(() => reject(new Error('basemap timeout')), retry ? 40000 : 30000);
       m.once('idle', () => {
         clearTimeout(t);
         resolve();
       });
-      m.once('error', () => undefined);
+      // Studio-Stil nicht ladbar (z. B. Ratenbegrenzung der frischen Stilabfrage): eingebauter Stil derselben Farben
+      let fellBack = false;
+      m.on('error', () => {
+        if (studio && !fellBack && !m.isStyleLoaded()) {
+          fellBack = true;
+          m.setStyle(style(zoom, lat));
+        }
+      });
     });
     try {
       const bg = m.getLayer('background') ? m.getPaintProperty('background', 'background-color') : null;

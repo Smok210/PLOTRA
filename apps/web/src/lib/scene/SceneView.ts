@@ -1831,31 +1831,42 @@ export class SceneView {
     this.dirty = true;
   }
 
-  /** Bodenbild (Karte/Luftbild) für die Deckoberseiten: UV aus der Lage über dem Boden-Rechteck */
+  /** Bodenbild (Karte/Luftbild) des Ausschnitts – bisher auch auf den Deckoberseiten, seit 04.12.2026 nicht mehr */
   private groundTex: { tex: THREE.Texture; x0: number; y0: number; w: number; h: number } | null = null;
+  /**
+   * Brücken in der Bildsprache der Umgebungsgebäude (Nutzer 04.12.2026: „fallen stark raus“): Körper in der Gebäudefarbe,
+   * Fahrbahn in der Farbe der Wege, dünne Kanten wie die Gebäude. Kein Kartenbild auf der Oberseite – das zeigte Gleise und
+   * Wasser darunter verzerrt und dunkel. Nach jedem Wechsel von Farbmodus oder Modellart neu (über setGround).
+   */
   private texturizeBridges() {
-    const gt = this.groundTex;
+    const edges: THREE.Object3D[] = [];
+    this.bridges.traverse((o) => {
+      if (o.userData.bridgeEdge) edges.push(o);
+    });
+    for (const e of edges) {
+      e.removeFromParent();
+      disposeObject(e);
+    }
+    const meshes: THREE.Mesh[] = [];
     this.bridges.traverse((o) => {
       const m = o as THREE.Mesh;
-      if (!m.isMesh || !m.userData.deckTop) return;
-      const old = m.material as THREE.Material;
-      if (!gt) {
-        if ((old as THREE.MeshLambertMaterial).map) {
-          m.material = new THREE.MeshLambertMaterial({ color: 0x9a9a98, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes });
-          old.dispose();
-        }
-        return;
-      }
-      const pos = m.geometry.getAttribute('position');
-      const uv = new Float32Array(pos.count * 2);
-      for (let i = 0; i < pos.count; i++) {
-        uv[i * 2] = (pos.getX(i) - gt.x0) / gt.w;
-        uv[i * 2 + 1] = (-pos.getZ(i) - gt.y0) / gt.h;
-      }
-      m.geometry.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
-      m.material = new THREE.MeshLambertMaterial({ map: gt.tex, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes });
-      old.dispose();
+      if (m.isMesh) meshes.push(m);
     });
+    for (const m of meshes) {
+      const old = m.material as THREE.Material;
+      const top = !!m.userData.deckTop;
+      m.material = new THREE.MeshLambertMaterial({ color: top ? COLORS.outdoorPaved : COLORS.context, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes });
+      old.dispose();
+      if (top || sceneTheme.contextEdgeOpacity <= 0) continue;
+      const eg = new THREE.EdgesGeometry(m.geometry, 35);
+      const line = new THREE.LineSegments(
+        eg,
+        new THREE.LineBasicMaterial({ color: COLORS.contextEdge, transparent: true, opacity: sceneTheme.contextEdgeOpacity, clippingPlanes: this.cutPlanes })
+      );
+      line.userData.bridgeEdge = true;
+      line.raycast = () => {};
+      m.parent?.add(line);
+    }
   }
 
   /** terrain height (0 without relief) */
