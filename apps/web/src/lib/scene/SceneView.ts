@@ -617,6 +617,39 @@ export function contactShadowGeometry(polys: Point2[][], width = 2.5, alpha = 1,
   return g;
 }
 
+/** Strecke a–b auf ein Rechteck zuschneiden (Liang–Barsky); null = ganz außerhalb, ohne Rechteck unverändert */
+export function clipSegment(a: Point2, b: Point2, box: { x0: number; x1: number; y0: number; y1: number } | null): [Point2, Point2] | null {
+  if (!box) return [a, b];
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  let t0 = 0;
+  let t1 = 1;
+  for (const [p, q] of [
+    [-dx, a.x - box.x0],
+    [dx, box.x1 - a.x],
+    [-dy, a.y - box.y0],
+    [dy, box.y1 - a.y]
+  ]) {
+    if (p === 0) {
+      if (q < 0) return null;
+      continue;
+    }
+    const r = q / p;
+    if (p < 0) {
+      if (r > t1) return null;
+      if (r > t0) t0 = r;
+    } else {
+      if (r < t0) return null;
+      if (r < t1) t1 = r;
+    }
+  }
+  if (t1 - t0 < 1e-9) return null;
+  return [
+    { x: a.x + dx * t0, y: a.y + dy * t0 },
+    { x: a.x + dx * t1, y: a.y + dy * t1 }
+  ];
+}
+
 /**
  * Hangschattierung des 3D-Geländes (22.11.2026): Die Kartentextur ist unbeleuchtet (genaue Stilfarben), dadurch las
  * sich das Relief nur an der Kante. Hektar zeichnet sein Gelände beleuchtet, Hänge bekommen Licht und Schatten. Hier
@@ -1227,7 +1260,9 @@ export class SceneView {
    * Draw all parcels as thin grey outlines on the ground; hovered parcel light green, selected parcels in the
    * generative-zone green with a 2.5 px outline. null removes everything.
    */
+  private lastParcels: Parameters<SceneView['setParcels']>[0] = null;
   setParcels(state: { parcels: { id: string; polygons: Point2[][][] }[]; selectedIds: string[]; hoverId: string | null } | null) {
+    this.lastParcels = state;
     const y = 0.3;
     if (!state) {
       disposeObject(this.parcelGroup);
@@ -1237,7 +1272,11 @@ export class SceneView {
       this.dirty = true;
       return;
     }
-    const key = state.parcels.length + ':' + (state.parcels[0]?.id ?? '');
+    // Flurstücke enden an der Kante des Geländeblocks (Nutzer 04.12.2026): Linien auf den Ausschnitt zuschneiden
+    const { w: ew, h: eh } = this.extent;
+    const ec = this.extentCenter;
+    const box = ew > 1 && eh > 1 ? { x0: ec.x - ew / 2, x1: ec.x + ew / 2, y0: ec.y - eh / 2, y1: ec.y + eh / 2 } : null;
+    const key = state.parcels.length + ':' + (state.parcels[0]?.id ?? '') + (box ? `|${box.x0},${box.y0},${box.x1},${box.y1}` : '');
     if (key !== this.parcelOutlineKey) {
       disposeObject(this.parcelGroup);
       this.parcelGroup.clear();
@@ -1246,13 +1285,13 @@ export class SceneView {
         for (const poly of p.polygons)
           for (const ring of poly)
             for (let i = 0; i < ring.length; i++) {
-              const a = ring[i];
-              const b = ring[(i + 1) % ring.length];
-              segs.push(a.x, y, -a.y, b.x, y, -b.y);
+              const s0 = clipSegment(ring[i], ring[(i + 1) % ring.length], box);
+              if (s0) segs.push(s0[0].x, y, -s0[0].y, s0[1].x, y, -s0[1].y);
             }
       const g = new LineSegmentsGeometry();
       g.setPositions(segs);
       const m = new LineMaterial({ color: PARCEL_LINE, linewidth: 1, transparent: true, opacity: 0.45, depthWrite: false });
+      m.clippingPlanes = this.cutPlanes;
       m.resolution.set(this.container.clientWidth || 800, this.container.clientHeight || 600);
       this.fatLineMaterials.add(m);
       m.addEventListener('dispose', () => this.fatLineMaterials.delete(m));
@@ -1276,7 +1315,7 @@ export class SceneView {
         const geo = new THREE.ShapeGeometry(shape);
         geo.rotateX(-Math.PI / 2);
         geo.translate(0, y - 0.05, 0);
-        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide }));
+        const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color, transparent: true, opacity, depthWrite: false, side: THREE.DoubleSide, clippingPlanes: this.cutPlanes }));
         mesh.renderOrder = 5;
         this.parcelGroup.add(mesh);
       }
@@ -1289,6 +1328,7 @@ export class SceneView {
       fill(p, PARCEL_SELECTED, 0.25);
       for (const poly of p.polygons) {
         const l = this.fatLoop(poly[0], y + 0.02, PARCEL_SELECTED, 2.5);
+        (l.material as THREE.Material).clippingPlanes = this.cutPlanes;
         l.renderOrder = 7;
         this.parcelGroup.add(l);
       }
@@ -2201,6 +2241,7 @@ export class SceneView {
       // Loch der Außenkarte und Zuschnitt der Umgebungsgebäude hängen am Ausschnitt
       if (this.lastSurround) this.setSurround(...this.lastSurround);
       if (this.lastContext) this.setContext(...this.lastContext);
+      if (this.lastParcels) this.setParcels(this.lastParcels);
     }
     this.ground.position.copy(toV3(center.x, center.y, 0));
     let mat: THREE.Material;

@@ -50,3 +50,13 @@ describe('Geländemodellierung', () => {
     expect(Math.abs(b.net) / (b.cut + b.fill)).toBeLessThan(0.15);
   });
 });
+
+import { clipSegment } from './SceneView';
+describe('Flurstückslinien am Geländeblock', () => {
+  const box = { x0: 0, x1: 10, y0: 0, y1: 10 };
+  it('schneidet eine Strecke an der Kante ab und verwirft äußere', () => {
+    expect(clipSegment({ x: -5, y: 5 }, { x: 5, y: 5 }, box)).toEqual([{ x: 0, y: 5 }, { x: 5, y: 5 }]);
+    expect(clipSegment({ x: 12, y: 0 }, { x: 15, y: 9 }, box)).toBeNull();
+    expect(clipSegment({ x: 2, y: 2 }, { x: 3, y: 3 }, null)).toEqual([{ x: 2, y: 2 }, { x: 3, y: 3 }]);
+  });
+});
