@@ -117,7 +117,7 @@ describe('UG mit echten Grundrissen: Schleusen und Türen am Podest', () => {
         const g = aug.find((o) => o.type === 'parking' && (o.properties as { garage?: unknown }).garage);
         if (process.env.UG_FIX_REPORT && g) { const B = await import('@plotra/engine/basement'); const pcN = aug.reduce((n, o) => n + ((o.properties as { planCores?: unknown[] }).planCores?.length ?? 0), 0); console.log('CORES', f, rot, (g.properties as { garage: { cores: unknown[] } }).garage.cores.length, B.garageCoresOf(g as never, aug as never).length, pcN); }
         const esc = g ? (await import('@plotra/engine/basement')).garageRooms(g as never, aug as never).escape : undefined;
-        if (process.env.UG_FIX_DUMP && g && rot === 0) {
+        if (process.env.UG_FIX_DUMP && g && rot === Number(process.env.UG_FIX_ROT ?? 0)) {
           const B = await import('@plotra/engine/basement');
           const { garageSvg } = await import('../../../../../packages/engine/test/garageAudit');
           const gr = B.garageRooms(g as never, aug as never);
