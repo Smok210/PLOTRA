@@ -2427,7 +2427,27 @@ export function planCoresOf(b: { properties?: unknown }): P[][] {
  */
 function withPlanCores(b: { properties?: unknown }, base: BasementBase | null): BasementBase | null {
   const pc = planCoresOf(b);
-  return base && pc.length ? { ...base, cores: pc } : base;
+  return base && pc.length ? { ...base, cores: [...pc, ...unmatchedCores(base.cores, pc)] } : base;
+}
+
+/**
+ * Kerne aus der Generierung, die kein Treppenraum aus dem Grundriss ersetzt (Nutzer 04.12.2026: ein Abschnitt ohne Grundriss
+ * verlor in der Tiefgarage sein Treppenhaus samt Schleuse und Kellern): jeder Treppenraum ersetzt den nächstgelegenen Kern
+ * (paarweise, kürzeste Abstände zuerst) – auch wenn er im Grundriss weit verlegt ist; die übrigen Kerne bleiben
+ */
+function unmatchedCores<T>(gen: readonly T[], plan: readonly P[][], at: (k: T) => P = (k) => centroidOf(k as unknown as P[])): T[] {
+  const pairs: { i: number; j: number; d: number }[] = [];
+  gen.forEach((k, i) => {
+    const a = at(k);
+    plan.forEach((r, j) => { const c = centroidOf(r); pairs.push({ i, j, d: Math.hypot(a[0] - c[0], a[1] - c[1]) }); });
+  });
+  const gi = new Set<number>(), pj = new Set<number>();
+  for (const x of pairs.sort((u, v) => u.d - v.d)) {
+    if (gi.has(x.i) || pj.has(x.j)) continue;
+    gi.add(x.i);
+    pj.add(x.j);
+  }
+  return gen.filter((_, i) => !gi.has(i));
 }
 
 /**
@@ -2451,7 +2471,14 @@ export function garageCoresOf(p: Parking, objects: readonly { type: string }[], 
     } catch {
       foot = [];
     }
-    if (foot.length) cores = cores.filter((k) => !foot.some((r) => pointInRing(centroidOf(k.map((v) => [v.x, v.y] as P)), r)));
+    // Kerne unter dem Haus: nur die, die ein Treppenraum des Grundrisses ersetzt, entfallen (ein Abschnitt ohne Grundriss behält seinen)
+    const kc0 = (k: V[]) => centroidOf(k.map((v) => [v.x, v.y] as P));
+    if (foot.length) {
+      const under = cores.filter((k) => foot.some((r) => pointInRing(kc0(k), r)));
+      const pcW = pc.map((r) => r.map((q) => { const v = w(toV(q)); return [v.x, v.y] as P; }));
+      const stay = new Set(unmatchedCores(under, pcW, kc0));
+      cores = cores.filter((k) => !under.includes(k) || stay.has(k));
+    }
     for (const r of pc) {
       const R = r.map((q) => w(toV(q)));
       const RP = R.map((v) => [v.x, v.y] as P), c = centroidOf(RP);
