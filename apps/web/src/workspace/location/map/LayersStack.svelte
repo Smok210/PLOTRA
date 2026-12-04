@@ -2,7 +2,8 @@
   // Standort-Tool (Dok. 59), Ansicht „Schichten“ – seit 04.12.2026 „auf dem Gelände“ (Form C der Vorschläge, Nutzer 04.12.):
   // die aktiven Ebenen übereinander (oberste zuerst genannt, von unten nach oben gezeichnet), jede auf die 10-Minuten-Fläche
   // zu Fuß beschnitten und auf das überhöhte Relief gelegt (Höhenmodell aus siteMapContext; ohne Höhenmodell eben). Jede Ebene
-  // hat vorn eine Schnittkante (Schürze), die den Geländeverlauf zeigt, und eine leichte Hangschattierung. Das Grundstück läuft
+  // folgt mit Umriss und Inhalt dem Gelände und hat eine leichte Hangschattierung – ohne Schnittkante darunter (Nutzer 04.12.:
+  // „mit Topografie, aber ohne Schnittkante“), die Ebenen bleiben dünne Häute. Das Grundstück läuft
   // als zarte Säule durch alle Ebenen; links Titel und Untertitel mit Führungslinie. Fährt der Zeiger über eine Ebene, treten
   // die übrigen zurück. Zusätzliche Ebenen (Gebäudehöhen als Körper, ÖPNV, Erreichbarkeit, Versorgung, Wasser, Barrieren)
   // speisen sich aus dem Plan selbst. Alles in Vektoren (Blattexport, PDF): Pfade werden Punkt für Punkt abgebildet
@@ -39,7 +40,7 @@
     type Box,
     type Pt
   } from '../../../lib/workspace/siteMapDraw';
-  import { affineFrom, densify, growTri, heightRange, heightSampler, hillshade, inRing, signedArea, skirtPath, warpPath } from '../../../lib/workspace/siteMapRelief';
+  import { affineFrom, growTri, heightRange, heightSampler, hillshade, inRing, signedArea, warpPath } from '../../../lib/workspace/siteMapRelief';
   import { formatNumber } from '../../../lib/util/math';
   import { onMount } from 'svelte';
   import { Tween } from 'svelte/motion';
@@ -95,8 +96,8 @@
   const EXAG_MAX = 5;
   /** Anteil des Ebenenabstands, den das Relief höchstens einnimmt */
   const RELIEF_SHARE = 0.42;
-  /** Höhe der Schnittkante unter dem tiefsten Punkt (px) */
-  const SKIRT_PX = 5;
+  /** Luft unter der untersten Ebene (px) */
+  const SKIRT_PX = 2;
 
   const clip = $derived(layerClipRings(map.reach));
   const clipD = $derived(ringsPath(clip));
@@ -276,18 +277,14 @@
     return out;
   }
 
-  /** Ebenenfläche: Umriss auf dem Gelände, Schürze vorn, Hangschattierung */
+  /** Ebenenfläche: Umriss auf dem Gelände und Hangschattierung (ohne Schnittkante) */
   const surface = $derived.by(() => {
     const g = geo;
-    const ring = densify(outer, 12);
-    const T = SKIRT_PX / (g.s * g.vz);
-    const top = (x: number, y: number) => g.P3(x, y, g.zf(x, y));
     const clipD = warpPath(ringsPath(clip), g.P, 12);
-    const skirt = skirtPath(ring, top, (x, y) => g.P3(x, y, -T));
     let ext = 0;
     for (let i = 0; i + 1 < outer.length; i += 2) ext = Math.max(ext, Math.abs(outer[i]), Math.abs(outer[i + 1]));
     const shade = g.exag > 0 ? hillshade(outer, g.zf, g.P3, Math.max(10, ext / 48)) : { dark: [], light: [] };
-    return { clipD, skirt, shade };
+    return { clipD, shade };
   });
 
   /** Gebäudehöhen: Körper auf dem Gelände (Höhe maßstäblich, nicht überhöht), von hinten nach vorn */
@@ -718,8 +715,6 @@
   </defs>
   {#each order as { s, i } (s)}
     <g class="lay-g" transform="translate(0 {dy(i).toFixed(1)})" data-sheet={s}>
-      <path d={surface.skirt.fill} class="lay-skirt" vector-effect="non-scaling-stroke" />
-      <path d={surface.skirt.edge} class="lay-skirt-l" vector-effect="non-scaling-stroke" />
       <path d={surface.clipD} class="sheet-bg" vector-effect="non-scaling-stroke" />
       <g clip-path="url(#{uid}-clip)">
         <!-- Hangschattierung: auf „Gelände“ kräftig, sonst zart -->

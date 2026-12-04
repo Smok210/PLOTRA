@@ -1062,9 +1062,7 @@
   /* ---------- Schichten ---------- */
   .lm :global(.sheet-bg) { fill: var(--m-surface); opacity: 0.94; }
   .lm :global(.sheet-l) { fill: none; stroke: var(--m-ink2); stroke-width: 1.1; stroke-linejoin: round; }
-  /* Schichten auf dem Gelände (04.12.2026): Schnittkante vorn, Hangschattierung, Grundstückssäule, Hervorheben beim Zeigen */
-  .lm :global(.lay-skirt) { fill: color-mix(in srgb, var(--m-surface) 82%, var(--m-ink3)); stroke: color-mix(in srgb, var(--m-surface) 82%, var(--m-ink3)); stroke-width: 0.6; stroke-linejoin: round; }
-  .lm :global(.lay-skirt-l) { fill: none; stroke: var(--m-ink3); stroke-width: 0.8; stroke-linejoin: round; }
+  /* Schichten auf dem Gelände (04.12.2026): Hangschattierung, Grundstückssäule, Hervorheben beim Zeigen */
   .lm :global(.hs) { opacity: 0.5; }
   .lm :global(.hs.hs-strong) { opacity: 1; }
   .lm :global(.hs-d) { fill: var(--m-ink); }

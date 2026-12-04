@@ -1,6 +1,6 @@
 // Ansicht „Schichten“ auf dem Gelände (Form C, Nutzer 04.12.2026): jede Ebene liegt auf dem überhöhten Relief. Hier die
-// Rechnung ohne Svelte – Höhe aus dem Raster, Projektion einzelner Punkte, Verzerren fertiger SVG-Pfade, Hangschattierung,
-// Schnittkante (Schürze) und Dreiecks-Abbildungen für Kartenbilder. Gezeichnet wird in LayersStack.svelte.
+// Rechnung ohne Svelte – Höhe aus dem Raster, Projektion einzelner Punkte, Verzerren fertiger SVG-Pfade, Hangschattierung
+// und Dreiecks-Abbildungen für Kartenbilder. Gezeichnet wird in LayersStack.svelte.
 import type { Flat } from './siteMapTypes';
 import type { ReliefGrid } from './siteMapTerrain';
 
@@ -114,64 +114,10 @@ export function warpPath(d: string, P: Project, maxSeg = 20): string {
   return out;
 }
 
-/** Ring (lokale Meter, Nord oben) gleichmäßig unterteilen: höchstens `maxSeg` Meter je Strecke */
-export function densify(ring: Flat, maxSeg: number, closed = true): Flat {
-  const out: number[] = [];
-  const n = ring.length / 2;
-  const last = closed ? n : n - 1;
-  for (let i = 0; i < last; i++) {
-    const ax = ring[2 * i];
-    const ay = ring[2 * i + 1];
-    const bx = ring[2 * ((i + 1) % n)];
-    const by = ring[2 * ((i + 1) % n) + 1];
-    const k = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / maxSeg));
-    for (let s = 0; s < k; s++) out.push(ax + ((bx - ax) * s) / k, ay + ((by - ay) * s) / k);
-  }
-  if (!closed && n) out.push(ring[2 * n - 2], ring[2 * n - 1]);
-  return out;
-}
-
 export function signedArea(r: Flat): number {
   let a = 0;
   for (let i = 0, j = r.length - 2; i + 1 < r.length; j = i, i += 2) a += r[j] * r[i + 1] - r[i] * r[j + 1];
   return a / 2;
-}
-
-/**
- * Schnittkante (Schürze) unter dem Rand einer Ebene: zwischen Geländeoberkante (`top`) und einer ebenen Unterkante
- * (`bottom`) – nur die zum Betrachter (Südost) gewandten Strecken; die übrigen verdeckt die Ebene selbst.
- * `ring` in lokalen Metern (Nord oben), bereits unterteilt.
- */
-export function skirtPath(ring: Flat, top: (x: number, y: number) => Pt, bottom: (x: number, y: number) => Pt): { fill: string; edge: string } {
-  const ccw = signedArea(ring) > 0;
-  const n = ring.length / 2;
-  let d = '';
-  /** Unterkante als Linienzug (aufeinanderfolgende Strecken ohne neues M) */
-  let edge = '';
-  let lastB = -1;
-  for (let i = 0; i < n; i++) {
-    const ax = ring[2 * i];
-    const ay = ring[2 * i + 1];
-    const bx = ring[2 * ((i + 1) % n)];
-    const by = ring[2 * ((i + 1) % n) + 1];
-    // Außennormale: bei Gegenuhrzeigersinn rechts der Laufrichtung
-    let nx = by - ay;
-    let ny = -(bx - ax);
-    if (!ccw) {
-      nx = -nx;
-      ny = -ny;
-    }
-    // Blick von Südost: Ost (+x) und Süd (−y) zeigen nach vorn
-    if (nx - ny <= 0) continue;
-    const a = top(ax, ay);
-    const b = top(bx, by);
-    const c = bottom(bx, by);
-    const e = bottom(ax, ay);
-    d += `M${r1(a[0])} ${r1(a[1])}L${r1(b[0])} ${r1(b[1])}L${r1(c[0])} ${r1(c[1])}L${r1(e[0])} ${r1(e[1])}Z`;
-    edge += lastB === i ? `L${r1(c[0])} ${r1(c[1])}` : `M${r1(e[0])} ${r1(e[1])}L${r1(c[0])} ${r1(c[1])}`;
-    lastB = (i + 1) % n;
-  }
-  return { fill: d, edge };
 }
 
 /**
