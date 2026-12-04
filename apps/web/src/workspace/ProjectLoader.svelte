@@ -22,7 +22,8 @@
       scenario: t('Buildings, apartments and key figures'),
       scene: t('Setting up model and view'),
       ground: t('Map and terrain of the project area'),
-      context: t('Neighbouring buildings and trees')
+      // erster Abruf des amtlichen 3D-Modells: dauert länger, das Ladebild wartet darauf
+      context: projectLoad.fetching ? t('Fetching the 3D model of the surroundings, this can take a moment') : t('Neighbouring buildings and trees')
     })[s];
   // für Screenreader: der Schritt, der gerade lädt
   const current = $derived(steps.find((s) => projectLoad.states[s] === 'active') ?? steps.find((s) => projectLoad.states[s] === 'pending'));

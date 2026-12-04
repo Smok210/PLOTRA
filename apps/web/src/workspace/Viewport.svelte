@@ -494,6 +494,11 @@
 
   /** trees are computed in the background on first load (slow sources) – fetch them once they are ready */
   async function pollContextTrees() {
+    await pollContext();
+    // der Server holt nichts mehr nach und es stehen keine Gebäude in der Szene: das Ladebild nicht länger aufhalten
+    if (view && !ws.contextBuildings.entities.length && !contextBuildings.length) projectLoad.done('context');
+  }
+  async function pollContext() {
     // anfangs häufiger nachfragen (Bäume sind oft nach wenigen Sekunden fertig), danach alle 3 s; große LoD2-Kacheln
     // (bis 160 MB) oder langsame Landesdienste brauchen beim ersten Abruf mehrere Minuten
     let errors = 0;
@@ -551,7 +556,10 @@
       // amtliches LoD2-Modell wird noch geholt: kein Mapbox-Ersatz (LoD1) zeigen, nur Gelände und Karte; die Gebäude kommen über
       // pollContextTrees bzw. die Meldung „contextBuildingsUpdated“. Das Ladebild wartet darauf (Nutzer 01.12.2026: Projekt öffnete
       // ohne Bäume und Umgebung) – „Umgebung“ meldet der Darstellungs-Effekt fertig, sobald Gebäude in der Szene stehen; bleibt
-      // LoD2 länger aus, gibt die Obergrenze in projectLoad den Arbeitsbereich frei, dann mit Hinweis
+      // LoD2 länger aus, gibt die Obergrenze in projectLoad den Arbeitsbereich frei, dann mit Hinweis. Die Obergrenze ist hier
+      // die lange (Nutzer 04.12.2026: die Szene soll erst öffnen, wenn die Gebäude geladen sind); meldet der Server, dass nichts
+      // mehr kommt, gibt pollContextTrees das Ladebild frei
+      projectLoad.extend();
       const iv = setInterval(() => {
         if (!view || ws.contextBuildings.entities.length || contextBuildings.length) return clearInterval(iv);
         if (!projectLoad.open) {

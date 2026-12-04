@@ -5295,5 +5295,6 @@ const dict: Record<string, string> = {
   "No water in the 10-minute area": "Inget vatten inom 10-minutersområdet",
   "Rail lines, wide waters, motorways": "Järnvägar, breda vatten, motorvägar",
   "Fan out": "Solfjäder",
+  "Fetching the 3D model of the surroundings, this can take a moment": "Hämtar 3D-modellen av omgivningen, det kan ta en stund",
 };
 export default dict;
