@@ -91,7 +91,33 @@ function buffered(q: V[], c: number): [Ring, ...Ring[]][] {
   }
 }
 
+/**
+ * Rechteck bzw. Polygon um c vergrößern. Treppenkerne aus dem Grundriss haben mehr als vier Ecken (Nische, Podest): die wurden
+ * früher wie ein Rechteck aus den ersten vier Ecken behandelt und lagen dann bis zu 3 m neben dem echten Kern (Kerne in Fahrgassen).
+ * Nicht-Rechtecke: konvexe Hülle, jede Kante um c nach außen.
+ */
 function grow(q: V[], c: number): V[] {
+  if (q.length !== 4) {
+    const pts = [...q].sort((a, b) => a.x - b.x || a.y - b.y);
+    const half = (src: V[]) => {
+      const h: V[] = [];
+      for (const p of src) {
+        while (h.length >= 2 && cross(sub(h[h.length - 1]!, h[h.length - 2]!), sub(p, h[h.length - 2]!)) <= 1e-12) h.pop();
+        h.push(p);
+      }
+      h.pop();
+      return h;
+    };
+    const hull = [...half(pts), ...half([...pts].reverse())]; // CCW
+    if (hull.length < 3) return q;
+    const n = hull.length;
+    const nrm = hull.map((p, i) => { const e = norm(sub(hull[(i + 1) % n]!, p)); return { x: e.y, y: -e.x }; });
+    return hull.map((p, i) => {
+      const a = nrm[(i - 1 + n) % n]!, b = nrm[i]!;
+      const m = add(a, b), k = 1 + dot(a, b);
+      return k < 1e-6 ? add(p, mul(b, c)) : add(p, mul(m, c / k));
+    });
+  }
   const u = norm(sub(q[1], q[0]));
   const w = norm(sub(q[3], q[0]));
   return [
@@ -951,7 +977,7 @@ function computeGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
     const r0 = arrangementBest(ctx, want);
     const r = r0;
     const linkedW = rampLinked(ctx.zones, r.drives, ctx.a);
-    return { spots: trimFar(r.spots, r.dead.far), perimeterLines: [], rampZones: ctx.zones, arrangement: want.key, frame: r.frame, grid: { frame: r.frame, phase: r.opt.phase ?? 0, pitch: r.spec.pitch }, drives: [...r.drives, ...(r.dead.links ?? [])], lines: r.lines, deadEnds: r.dead.aisles, deadEndSpots: 0, coresInAisles: r.coreHits, ...(linkedW !== undefined ? { rampLinked: linkedW } : {}) };
+    return clearAisles(ctx, { spots: trimFar(r.spots, r.dead.far), perimeterLines: [], rampZones: ctx.zones, arrangement: want.key, frame: r.frame, grid: { frame: r.frame, phase: r.opt.phase ?? 0, pitch: r.spec.pitch }, drives: [...r.drives, ...(r.dead.links ?? [])], lines: r.lines, deadEnds: r.dead.aisles, deadEndSpots: 0, coresInAisles: r.coreHits, ...(linkedW !== undefined ? { rampLinked: linkedW } : {}) });
   }
   // Automatisch: jede Aufstellung grob, die drei besten fein (Quergassen, Endreihen, Reihen an Kernen); das Ringlayout als
   // Rückfall für verwinkelte Umrisse. Bei fast gleicher Zahl gelten längs vor quer und senkrecht vor schräg (durchgehende
@@ -996,16 +1022,20 @@ function computeGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   }
   const linked = rampLinked(ctx.zones, best.r.drives, ctx.a);
   const single: GarageLayout = { spots: trimFar(best.r.spots, best.r.dead.far), perimeterLines: [], rampZones: ctx.zones, arrangement: best.k.key, frame: best.r.frame, grid: { frame: best.r.frame, phase: best.r.opt.phase ?? 0, pitch: best.r.spec.pitch }, drives: [...best.r.drives, ...(best.r.dead.links ?? [])], lines: best.r.lines, deadEnds: best.r.dead.aisles, deadEndSpots: 0, coresInAisles: best.r.coreHits, ...(linked !== undefined ? { rampLinked: linked } : {}) };
-  if (props.noSplit) return settleDeadEnds(ctx, single);
+  if (props.noSplit) return settleDeadEnds(ctx, clearAisles(ctx, single));
   // Teilung in zwei Bereiche nur, wenn sie mit einer Ausrichtung mehr Plätze bringt (Nutzer 03.12.2026)
   // beide Bereiche mit dem Winkel der ganzen Garage (ein Stellplatzwinkel je Geschoss)
   // ohne vorgegebenen Winkel: jeder Winkel einmal für beide Bereiche, der mit den meisten Plätzen gilt (80 × 60 m mit zehn Kernen:
   // 90° 17, 75° 64 Plätze)
   const angles = props.spotAngle ? [props.spotAngle] : [...new Set(allowed.map((k) => k.angle))];
-  let split = single;
+  // Gassen frei von Kernen (Nutzer 03.12.2026): jede Variante erst geprüft, dann verglichen
+  const single1 = clearAisles(ctx, single);
+  let split = single1;
   for (const angle of angles) {
-    const c = splitLayout(outline, cores, ramp, { ...props, spotAngle: angle }, obstacles, ctx, single);
-    if (c !== single && layoutScore(c) > layoutScore(split)) split = c;
+    const c0 = splitLayout(outline, cores, ramp, { ...props, spotAngle: angle }, obstacles, ctx, single);
+    if (c0 === single) continue;
+    const c = clearAisles(ctx, c0);
+    if (layoutScore(c) > layoutScore(split)) split = c;
   }
   return settleDeadEnds(ctx, split);
 }
@@ -1013,6 +1043,54 @@ function computeGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
 /** Plätze an Sackgassen hinter DEAD_END_MAX_M (bzw. an Gassen ohne Anschluss) entfallen – die Sackgasse endet dort */
 const trimFar = (spots: V[][], far: ReadonlySet<number> | undefined): V[][] => (far?.size ? spots.filter((_, i) => !far.has(i)) : spots);
 /** nachkürzen, bis kein Platz mehr hinter DEAD_END_MAX_M liegt (nach dem Kürzen kann sich die Lage der Anschlüsse verschieben) */
+/**
+ * Fahrgassen frei von Kernen (Nutzer 03.12.2026: „Stellplätze nicht durch eine ausreichend breite Fahrgasse erschlossen“, „Einbahnverkehr
+ * ist in Ordnung, solange die Fahrgassen durchgängig sind und nicht durch Kerne versperrt“): ein Platz, in dessen Gasse (volle Tiefe)
+ * ein Kern oder Nebenraum ragt, entfällt; bei Schrägplätzen (Einbahngasse) muss die Gasse der ganzen Reihe samt Anschluss an beiden
+ * Enden (eine Gassenbreite) frei sein, sonst entfällt die Reihe.
+ */
+function clearAisles(ctx: RowContext, l: GarageLayout): GarageLayout {
+  const solids = ctx.solids;
+  if (!solids.length || !l.spots.length) return l;
+  const hits = (q: V[]) => solids.some((k) => convexOverlap(q, k, 0.1));
+  const bad = new Set<V[]>();
+  for (const s of l.spots) if (hits(frontAisle(s, ctx.depthOf(s)))) bad.add(s);
+  // Reihen schräger Plätze: gleiche Gassenrichtung, Fronten auf einer Linie
+  const angled = l.spots.filter((s) => !bad.has(s) && ctx.depthOf(s) < ctx.fa - 1e-6 && dist(s[0], s[1]) < 1.8 * Math.abs(cross(norm(sub(s[1], s[0])), sub(s[3], s[0]))));
+  const rows = new Map<string, V[][]>();
+  for (const s of angled) {
+    const n = aisleDir(s);
+    const key = `${Math.round(Math.atan2(n.y, n.x) * 100)}:${Math.round(dot(n, s[0]) * 5)}`;
+    rows.set(key, [...(rows.get(key) ?? []), s]);
+  }
+  for (const row of rows.values()) {
+    const n = aisleDir(row[0]!), u = { x: -n.y, y: n.x };
+    // zusammenhängende Abschnitte der Reihe (Lücken bis eine Gassenbreite)
+    const order = [...row].sort((x, y) => Math.min(dot(u, x[0]), dot(u, x[1])) - Math.min(dot(u, y[0]), dot(u, y[1])));
+    let part: V[][] = [];
+    const flush = () => {
+      if (!part.length) return;
+      const t0 = Math.min(...part.flatMap((s) => [dot(u, s[0]), dot(u, s[1])])) - ctx.a, t1 = Math.max(...part.flatMap((s) => [dot(u, s[0]), dot(u, s[1])])) + ctx.a;
+      const d0 = dot(n, part[0]![0]), dep = ctx.depthOf(part[0]!);
+      const at = (t: number, k: number): V => add(mul(u, t), mul(n, k));
+      const lane = [at(t0, d0 + 0.05), at(t1, d0 + 0.05), at(t1, d0 + dep), at(t0, d0 + dep)];
+      if (hits(lane)) for (const s of part) bad.add(s);
+      part = [];
+    };
+    let last = -Infinity;
+    for (const s of order) {
+      const lo = Math.min(dot(u, s[0]), dot(u, s[1]));
+      if (lo - last > ctx.a) flush();
+      part.push(s);
+      last = Math.max(last, dot(u, s[0]), dot(u, s[1]));
+    }
+    flush();
+  }
+  if (!bad.size) return l;
+  const kept = l.spots.filter((s) => !bad.has(s));
+  return { ...l, spots: kept };
+}
+
 function settleDeadEnds(ctx: RowContext, l: GarageLayout): GarageLayout {
   if (!l.lines?.length) return l;
   const oneWay = !!l.arrangement && l.arrangement !== 'ring' && !l.arrangement.startsWith('90');

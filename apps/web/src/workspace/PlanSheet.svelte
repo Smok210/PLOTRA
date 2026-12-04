@@ -94,6 +94,8 @@
   // echten Lage, je Haus das gewählte Geschoss (oder sein nächstes Wohngeschoss); ein Klick öffnet das Haus
   const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
   const overview = $derived(!building && allBuildings.length > 1);
+  /** Haus unter dem Zeiger (Übersicht): nur dessen Name wird eingeblendet */
+  let hoverHouse = $state<string | null>(null);
   type Tf = (x: number, y: number) => [number, number];
   const houses = $derived.by(() => {
     if (!overview) return [];
@@ -2365,7 +2367,7 @@
             {#if h.fp}
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
-              <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
+              <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
                 <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
@@ -2384,8 +2386,9 @@
               </g>
             {/if}
           {/each}
+          <!-- Hausname nur beim Darüberfahren bzw. Fokus (Nutzer 03.12.2026: verdeckt sonst die Grundrisse) -->
           {#each houses as h (h.b.id)}
-            {#if h.fp?.outline[0]}
+            {#if h.fp?.outline[0] && hoverHouse === h.b.id}
               {@const c = h.tf(...labelPoint(h.fp.outline[0]))}
               <g class="house-label" pointer-events="none">
                 <rect x={c[0] - fs * 2.6} y={c[1] - fs * 0.95} width={fs * 5.2} height={fs * 1.45} rx={fs * 0.35} fill={PAL.graphite100} fill-opacity="0.86" />

@@ -84,7 +84,7 @@ describe('UG mit echten Grundrissen: Schleusen und Türen am Podest', () => {
         const plans = new Map(houses.map((b) => [b.id, [{ variant: placed(v, coresOf.get(b.id)!, rot) }]]));
         const plansOf = (o: BuildingObject) => plans.get(o.id) ?? [];
         const aug = withLandings(objs, plansOf);
-        let al = 0, alOk = 0, off = 0, need = 0, spots = 0, edgesN = 0;
+        let al = 0, alOk = 0, off = 0, need = 0, spots = 0, edgesN = 0, cRooms = 0, cAtLanding = 0, cells = 0;
         // Podestkanten aller Häuser in Weltlage (ein Raum darf an das Podest des Nachbarhauses grenzen)
         const W = (o: BuildingObject) => { const w = worldOf(o as never); return (q: P): P => { const v = w({ x: q[0], y: q[1] }); return [v.x, v.y]; }; };
         const allEdges = houses.flatMap((o) => landingEdges(plansOf(o)).map(([a, c]) => [W(o)(a), W(o)(c)] as [P, P]));
@@ -101,6 +101,8 @@ describe('UG mit echten Grundrissen: Schleusen und Türen am Podest', () => {
               const m: P = W(b)([(d.at[0][0] + d.at[1][0]) / 2, (d.at[0][1] + d.at[1][1]) / 2]);
               if (Math.min(...allEdges.map(([a, c]) => seg(m, a, c))) > 0.9) { off++; if (process.env.UG_FIX_REPORT) console.log('OFF', f, rot, room.kind, Math.min(...allEdges.map(([a, c]) => seg(m, a, c))).toFixed(2)); }
             }
+            if (room.kind === 'cellar') cells++;
+            if (room.kind === 'cellarRoom') { cRooms++; if (room.doors?.some((d) => d.to === 'core')) cAtLanding++; }
             if (room.kind === 'airlock') {
               al++;
               if (room.doors?.some((d) => d.to === 'core')) alOk++;
@@ -115,7 +117,20 @@ describe('UG mit echten Grundrissen: Schleusen und Türen am Podest', () => {
         const g = aug.find((o) => o.type === 'parking' && (o.properties as { garage?: unknown }).garage);
         if (process.env.UG_FIX_REPORT && g) { const B = await import('@plotra/engine/basement'); const pcN = aug.reduce((n, o) => n + ((o.properties as { planCores?: unknown[] }).planCores?.length ?? 0), 0); console.log('CORES', f, rot, (g.properties as { garage: { cores: unknown[] } }).garage.cores.length, B.garageCoresOf(g as never, aug as never).length, pcN); }
         const esc = g ? (await import('@plotra/engine/basement')).garageRooms(g as never, aug as never).escape : undefined;
-        rows.push({ f: f.replace('planModel-', ''), rot, edges: edgesN, need, airlocks: al, atLanding: alOk, offLanding: off, spotsLost: Math.round((base - spots / houses.length) * 10) / 10, escMax: esc ? Math.round(esc.maxM) : '-', escOver: esc?.over ?? '-' });
+        if (process.env.UG_FIX_DUMP && g && rot === Number(process.env.UG_FIX_ROT ?? 0)) {
+          const B = await import('@plotra/engine/basement');
+          const { garageSvg } = await import('../../../../../packages/engine/test/garageAudit');
+          const gr = B.garageRooms(g as never, aug as never);
+          const tw = B.worldOf(g as never);
+          const outline = ((g as unknown as { footprint: { polygon: { x: number; y: number }[] } }).footprint.polygon).map(tw);
+          const gp = (g.properties as { garage: { ramp?: { x: number; y: number }[] } }).garage;
+          const fs = await import('node:fs');
+          const labels = gr.rooms.map((r) => { const c = r.ring.reduce((a, q) => [a[0] + q[0] / r.ring.length, a[1] + q[1] / r.ring.length], [0, 0]); const k = r.kind === 'airlock' ? 'S' : r.kind === 'cellarRoom' ? 'K' : r.kind === 'cellar' ? '' : r.kind.slice(0, 3); return k ? `<text x="${c[0].toFixed(1)}" y="${(-c[1]).toFixed(1)}" font-size="1.2" text-anchor="middle">${k}</text>` : ''; }).join('');
+          const doors = gr.rooms.flatMap((r) => (r.doors ?? []).map((d) => `<line x1="${d.at[0][0]}" y1="${-d.at[0][1]}" x2="${d.at[1][0]}" y2="${-d.at[1][1]}" stroke="${d.to === 'core' ? '#d00' : '#090'}" stroke-width="0.4"/>`)).join('');
+          const svg = garageSvg(outline, B.garageCoresOf(g as never, aug as never), gp.ramp ? gp.ramp.map(tw) : null, gr.first, gr.rooms.map((r) => r.ring.map(([x, y]) => ({ x, y }))), []).replace('</svg>', `${labels}${doors}</svg>`);
+          fs.writeFileSync(`${process.env.UG_FIX_DUMP}/${f}.svg`, svg);
+        }
+        rows.push({ f: f.replace('planModel-', ''), rot, edges: edgesN, need, airlocks: al, atLanding: alOk, offLanding: off, cellars: cells, cellarRooms: cRooms, cellarAtLanding: cAtLanding, spotsLost: Math.round((base - spots / houses.length) * 10) / 10, escMax: esc ? Math.round(esc.maxM) : '-', escOver: esc?.over ?? '-' });
       }
     }
     if (process.env.UG_FIX_REPORT) console.table(rows);

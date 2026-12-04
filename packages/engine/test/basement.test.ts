@@ -118,7 +118,7 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
           const ds = r.ring.map((q) => Math.abs((q[0] - a[0]) * (b[1] - a[1]) - (q[1] - a[1]) * (b[0] - a[0])) / L);
           return Math.max(...ds);
         }));
-        expect(w, `${r.kind} ${r.area} m²`).toBeGreaterThanOrEqual(1.5);
+        expect(w, `${r.kind} ${r.area} m²`).toBeGreaterThanOrEqual(1.5 - 1e-3);
       }
     }
     expect(cellars).toBeGreaterThan(0);
