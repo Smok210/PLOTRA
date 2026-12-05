@@ -853,13 +853,15 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   const ramp = pr.garage?.ramp ? pr.garage.ramp.map(tw) : null;
   const props = garagePropsOf(pr);
   // Gebäude über dieser Garage: Einheiten und Kerne (Welt)
-  const houses: { id: string; units: number; cellars: number; cores: P[]; hr: { route: 'A' | 'B' | 'C' } | null; landing: [V, V][] }[] = [];
+  // planN: die ersten planN Kerne sind Treppenräume aus dem Grundriss, die übrigen Kerne von Abschnitten ohne Grundriss (0: keine
+  // Treppenräume aus dem Grundriss gespeichert, die Podestkanten gelten für alle Kerne)
+  const houses: { id: string; units: number; cellars: number; cores: P[]; planN: number; hr: { route: 'A' | 'B' | 'C' } | null; landing: [V, V][] }[] = [];
   for (const b of objects as Building[]) {
     if (b.type !== 'building' || b.detailing.type !== 'detailed' || houses.some((h) => h.id === b.id)) continue; // der Generator reicht Gebäude doppelt herein
     const base = withPlanCores(b, basementBase(meshesOf(b)));
     if (!base || !garagesUnder(b, base.outline, objects).some((g) => g.o.id === p.id)) continue;
     const w = worldOf(b);
-    houses.push({ id: b.id, units: base.units, cellars: cellarUnitsOf(b, base.units), cores: base.cores.map((c) => { const q = w(toV(centroidOf(c))); return [q.x, q.y] as P; }), hr: highRiseOf(b), landing: landingEdgesOf(b).map(([a, c]) => [w(toV(a)), w(toV(c))] as [V, V]) });
+    houses.push({ id: b.id, units: base.units, cellars: cellarUnitsOf(b, base.units), cores: base.cores.map((c) => { const q = w(toV(centroidOf(c))); return [q.x, q.y] as P; }), planN: planCoresOf(b).length, hr: highRiseOf(b), landing: landingEdgesOf(b).map(([a, c]) => [w(toV(a)), w(toV(c))] as [V, V]) });
   }
   const landings = houses.flatMap((h) => h.landing);
   const key = JSON.stringify([outline, cores, ramp, props, houses, bikesPerUnitOf(objects as never)]);
@@ -1324,9 +1326,12 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       // Kanten aus dem Grundriss vor, muss die Schleuse mit Türbreite an einer davon anliegen
       // Podestkanten dieses Treppenraums: innerhalb seines Umrisses bzw. höchstens 1 m davor (ohne Umriss: 4 m um die Kernmitte)
       const ringP = ring?.map((v) => [v.x, v.y] as P);
-      const segs = h.landing.filter(([a, b]) => { const m = mid([a, b]); return ringP ? pointInRing([m.x, m.y], ringP) || toRing([a, b]) < 1 : Math.hypot(m.x - c[0], m.y - c[1]) < 4; });
+      // Kern eines Abschnitts ohne Grundriss (Nutzer 04.12.2026): wie ein Haus ohne Grundriss – die Schleuse liegt am Kernumriss
+      const segs0 = h.landing.filter(([a, b]) => { const m = mid([a, b]); return ringP ? pointInRing([m.x, m.y], ringP) || toRing([a, b]) < 1 : Math.hypot(m.x - c[0], m.y - c[1]) < 4; });
+      const fromPlan = !h.planN || ci < h.planN || segs0.length > 0;
+      const segs = fromPlan ? segs0 : [];
       // Grundriss bekannt, aber dieser Treppenraum ohne freie Podestkante: keine Schleuse (sie wäre nicht erschlossen), gemeldet
-      if (h.landing.length && !segs.length) return;
+      if (fromPlan && h.landing.length && !segs.length) return;
       const toThis = segs.length ? (q: V[]) => roomLandingFit(q, segs) : toRing;
       const at: P = segs.length ? (() => { const sg = [...segs].sort((x, y) => Math.hypot(y[1].x - y[0].x, y[1].y - y[0].y) - Math.hypot(x[1].x - x[0].x, x[1].y - x[0].y))[0]!; const m = mid(sg); return [m.x, m.y] as P; })() : c;
       // ein Stellplatzfeld (Stellplatzbreite × 2,0 m) genügt als Schleuse
@@ -1398,8 +1403,11 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       }
     }
     const budget = Math.max(CORE_SPOTS_MIN, Math.floor((rest.spots.length * CELLAR_SPOT_SHARE) / Math.max(1, slots.length)));
-    for (const sl of slots) {
-      const want = Math.min(sl.T, quota.get(sl.h.id) ?? 0);
+    // zweiter Durchgang (Nutzer 04.12.2026: Keller fehlten, obwohl an anderen Kernen Platz war): was ein Treppenraum nicht
+    // unterbringt, übernehmen die anderen Treppenräume desselben Hauses – zuerst die ohne Block, nur auf Restfläche
+    const withBlock = new Set<(typeof slots)[number]>();
+    for (const pass of [0, 1]) for (const sl of pass ? [...slots].sort((a, b) => +withBlock.has(a) - +withBlock.has(b)) : slots) {
+      const want = pass ? quota.get(sl.h.id) ?? 0 : Math.min(sl.T, quota.get(sl.h.id) ?? 0);
       if (want <= 0) continue;
       const solid = [...cores, ...rooms.map((r) => r.ring.map(toV)), ...rampNoGo, ...(ramp && ramp.length === 4 ? [ramp] : []), ...accessKeep, ...(rest.drives ?? []), ...rest.spots.filter((_, i) => !removed.has(i)).map(frontOf)];
       let best: { q: V[]; cells: V[][]; score: number; hit: number[]; e: Entry } | null = null;
@@ -1424,7 +1432,8 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
             const q = [at(s0, w0), at(s0 + len, w0), at(s0 + len, w0 + W), at(s0, w0 + W)];
             if (areaOf(q) - ov(q, [outline]) > 0.05 || ov(q, solid) > 0.05) continue;
             const hit = rest.spots.map((sp, i) => ({ sp, i })).filter(({ sp, i }) => !removed.has(i) && bbHit(q, sp) && clip('intersection', q, sp).some((x) => areaOf(x) > 0.3)).map((x) => x.i);
-            if (hit.length > budget) continue;
+            // im zweiten Durchgang nur Restfläche: die Stellplätze hat der erste Durchgang je Treppenraum schon vergeben
+            if (hit.length > (pass ? 0 : budget)) continue;
             const n0 = Math.min(rows.length * k, want);
             if (n0 < Math.min(CORE_BLOCK_MIN, want)) break;
             // vom Flur der Schleuse: die Schleuse behält eine freie Seite zur Garage (1,2 m davor weder Kern, Raum noch Block)
@@ -1458,6 +1467,7 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
       const cutB = (list: Piece[]) => list.flatMap((pc) => clip('difference', pc.ring, blk).filter((x) => areaOf(x) >= 0.05).map((ring) => ({ ring, access: pc.access })));
       pool = cutB(pool);
       closed.splice(0, closed.length, ...cutB(closed));
+      withBlock.add(sl);
       emit('cellarRoom', blk, sl.h.id, { core: sl.ci });
       for (const c of best.cells) emit('cellar', c, sl.h.id, { no: ++no });
       quota.set(sl.h.id, (quota.get(sl.h.id) ?? 0) - best.cells.length);
@@ -2086,7 +2096,10 @@ export function garageRooms(p: Parking, objects: readonly { type: string }[], me
   // Abstellräume, Installationsflächen und eingeschlossene Restflächen werden je zusammenhängender Fläche vereint und neu in
   // Rechtecke im Raster der Reihen geteilt – keine getreppten Räume, keine weißen Flecken
   try {
-    const R = (q: readonly V[]): Polygon => [[...q.map((v) => [v.x, v.y] as P), [q[0]!.x, q[0]!.y] as P]];
+    // auf Millimeter gerundet: fast gleiche Kanten brachen sonst die Polygonbibliothek ab („Unable to find segment … in SweepLine
+    // tree“, Staging-Projekt 04.12.2026) – dann blieben alle Füllflächen zerstückelt
+    const r3 = (x: number) => Math.round(x * 1000) / 1000;
+    const R = (q: readonly V[]): Polygon => [[...q.map((v) => [r3(v.x), r3(v.y)] as P), [r3(q[0]!.x), r3(q[0]!.y)] as P]];
     const isFill = (r: GarageRoom) => r.kind === 'storage' || r.kind === 'installation';
     const fixed = rooms.filter((r) => !isFill(r));
     const fullA = fullAisleOf(props);
@@ -2393,8 +2406,13 @@ function placeDoors(rooms: BasementRoom[], outline: V[], cores: V[][], spots: V[
     }
     // Podest in der Nähe bekannt: Tür zum Treppenraum nur dort – sonst keine (die Schleuse bleibt ohne Kerntür und fällt auf)
     const landingNear = landings.some(([a, b]) => Math.min(...r.ring.map((q) => segDist(toV(q), a, b))) < 3);
-    if (r.kind === 'airlock' && landingDoor(r)) add(r, landingDoor(r), 'core');
-    else if (r.kind === 'airlock' && !landingNear) {
+    // ein Kern ohne eigene Podestkante (Abschnitt ohne Grundriss, Nutzer 04.12.2026) öffnet am Kernumriss – auch wenn das Podest
+    // eines Nachbarkerns in der Nähe liegt
+    const kA = r.kind === 'airlock' && r.core !== undefined ? nearestCore(r.ring, K) : null;
+    const ownLanding = !!kA && landings.some(([a, b]) => { const m: P = [(a.x + b.x) / 2, (a.y + b.y) / 2]; return pointInRing(m, kA) || kA.some((q, k) => segDist(toV(m), toV(q), toV(kA[(k + 1) % kA.length]!)) < 0.5); });
+    const ringDoor = !!kA && !ownLanding;
+    if (r.kind === 'airlock' && !ringDoor && landingDoor(r)) add(r, landingDoor(r), 'core');
+    else if (r.kind === 'airlock' && (!landingNear || ringDoor)) {
       const k = r.core !== undefined ? nearestCore(r.ring, K) : null;
       if (k) {
         const dk = (q: P) => Math.min(...k.map((_, i) => segDist(toV(q), toV(k[i]!), toV(k[(i + 1) % k.length]!))));

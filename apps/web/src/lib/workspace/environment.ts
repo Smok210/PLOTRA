@@ -496,9 +496,27 @@ const cross = (p: Point2, q: Point2) => p.x * q.y - p.y * q.x;
  * Tiefe vom Knick) und Knoten mit mehr als zwei Ästen bleiben ohne Gehrung. offset: Abstand der Linien vor der Fassade (m).
  */
 export function facadeOutline(b: BuildingObject, offset = 0): FacadeEdge[] {
-  const edges = facadeEdges(b)
-    .filter((e) => !e.party)
-    .map((e) => ({ ...e, a: add(e.a, mul(e.outward, offset)), b: add(e.b, mul(e.outward, offset)) }));
+  const raw = facadeEdges(b).filter((e) => !e.party);
+  const edges = raw.map((e) => ({ ...e, a: add(e.a, mul(e.outward, offset)), b: add(e.b, mul(e.outward, offset)) }));
+  // Gebäudeecken (Längsseite an Giebel, Nutzer 04.12.2026: Ausbisse an den Ecken): Kanten, deren Fassadenecken zusammenfallen,
+  // enden am Schnittpunkt ihrer versetzten Linien
+  const dir = (e: FacadeEdge) => unit(sub(e.b, e.a));
+  for (let i = 0; i < raw.length; i++)
+    for (const ai of ['a', 'b'] as const)
+      for (let j = i + 1; j < raw.length; j++)
+        for (const aj of ['a', 'b'] as const) {
+          const P = raw[i]![ai], Q = raw[j]![aj];
+          if (Math.hypot(P.x - Q.x, P.y - Q.y) > 0.05) continue;
+          const di = dir(raw[i]!), dj = dir(raw[j]!);
+          const den = cross(di, dj);
+          if (Math.abs(den) < 1e-3) continue;
+          const pi = edges[i]![ai], pj = edges[j]![aj];
+          const t = cross(sub(pj, pi), dj) / den;
+          const hit = add(pi, mul(di, t));
+          if (Math.hypot(hit.x - P.x, hit.y - P.y) > 3 * Math.max(offset, 0.5) + 1e-6) continue;
+          edges[i]![ai] = hit;
+          edges[j]![aj] = hit;
+        }
   type End = { e: FacadeEdge; at: 'a' | 'b'; v: Point2; away: Point2 };
   const ends: End[] = [];
   for (const e of edges) {
@@ -557,6 +575,13 @@ export function facadeBands(b: BuildingObject, env: SiteEnvironment | null | und
     if (color) out.push({ blockIndex: e.blockIndex, side: e.side, a: e.a, b: e.b, outward: e.outward, color, origin });
   }
   return out;
+}
+
+/** Farbsaum im Plan: je Kante ein Viereck zwischen inner und outer (m vor der Fassade), an allen Ecken auf Gehrung */
+export function facadeBandQuads(b: BuildingObject, env: SiteEnvironment | null | undefined, mode: BandMode, inner: number, outer: number): (FacadeBand & { quad: [Point2, Point2, Point2, Point2] })[] {
+  const n = facadeBands(b, env, mode, inner);
+  const f = facadeBands(b, env, mode, outer);
+  return n.map((x, i) => ({ ...x, quad: [x.a, x.b, f[i]!.b, f[i]!.a] }));
 }
 
 export interface FacadeStrip {

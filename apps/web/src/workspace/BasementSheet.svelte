@@ -28,6 +28,9 @@
   import { GARAGE_LEVEL_HEIGHT, RAMP_SLOPE } from '@plotra/engine/garage';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { PanZoom } from '../lib/workspace/panZoom.svelte';
+  import SheetViewControls from './SheetViewControls.svelte';
+  import { outerWallInner, outerWallThickness, OUTER_WALL_M } from '../lib/workspace/outerWall';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -36,6 +39,8 @@
   const overview = $derived(!building && allBuildings.length > 1);
   const bp = $derived(building ? basementPlan(building, ws.objects, effectivePlans(building), (o) => effectivePlans(o)) : null);
   const lv = $derived(overview ? basementOverview(allBuildings, ws.objects, -plan.floor, (b) => effectivePlans(b)) : (bp?.levels.find((l) => l.level === -plan.floor) ?? null));
+  const wallT = $derived(building ? outerWallThickness(effectivePlans(building)) : OUTER_WALL_M);
+  const wallInner = $derived(lv ? outerWallInner(lv.outline, wallT) : []);
 
   // derselbe Rahmen wie die Geschosspläne (sheetFrame.ts): Ausrichtung und Ausschnitt gleich, das Gebäude bleibt an seiner Stelle
   const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
@@ -81,8 +86,17 @@
     const pad = Math.max(box.maxX - box.minX, box.maxY - box.minY) * 0.05 + 1.5;
     return { x: box.minX - pad, y: box.minY - pad, w: box.maxX - box.minX + 2 * pad, h: box.maxY - box.minY + 2 * pad + 3 };
   });
-  const vb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
-  const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)));
+  // Zoomen und Verschieben wie im Regelgeschoss (Nutzer 04.12.2026); der Export nimmt das ganze Blatt
+  const pz = new PanZoom(() => base);
+  const vb = $derived(pz.vb);
+  const baseVb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
+  $effect(() => {
+    void plan.buildingId;
+    void plan.floor;
+    pz.fit();
+  });
+  // Schrift wächst beim Zoomen langsamer als der Plan (wie im Regelgeschoss)
+  const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)) / Math.pow(pz.zoom, 0.6));
   /** passt eine Beschriftung in den Raum (Geist ≈ 0,54 em je Zeichen) */
   const fits = (text: string, size: number, r: Ring, lines = 1) => {
     const [w, h] = span(r);
@@ -225,11 +239,11 @@
     };
   };
 
-  let svgEl: SVGSVGElement | undefined = $state();
   const label = $derived(floorName(plan.floor));
   function exportSvg() {
-    if (!svgEl) return;
-    const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    if (!pz.svg) return;
+    const clone = pz.svg.cloneNode(true) as SVGSVGElement;
+    clone.setAttribute('viewBox', baseVb);
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     const blob = new Blob([new XMLSerializer().serializeToString(clone)], { type: 'image/svg+xml' });
     const a = document.createElement('a');
@@ -268,8 +282,26 @@
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
     <!-- Planfläche bleibt Papier: auch im dunklen Modus hell (Farbkonzept B) -->
-    <div class="canvas" data-theme="light">
-      <svg bind:this={svgEl} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Basement plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
+    <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
+    <div
+      class="canvas"
+      data-theme="light"
+      class:dragging={pz.dragging}
+      class:zoomed={pz.zoom > 1}
+      bind:clientWidth={pz.canvasW}
+      bind:clientHeight={pz.canvasH}
+      role="application"
+      aria-label={t('Floor plan, zoom with the mouse wheel, drag to move')}
+      tabindex="0"
+      use:pz.wheel
+      onpointerdown={pz.down}
+      onpointermove={pz.move}
+      onpointerup={pz.up}
+      onpointercancel={pz.up}
+      ondblclick={pz.dbl}
+      onkeydown={pz.key}
+    >
+      <svg bind:this={pz.svg} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Basement plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <!-- Kerne wie in den Obergeschossen (PlanSheet core-hatch) -->
           <pattern id="ug-core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
@@ -279,6 +311,8 @@
         </defs>
         <!-- Umriss des Untergeschosses -->
         <path d={rp(lv.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
+        <!-- Außenwand in der Stärke der Außenwände darüber (weiß, Innenkante dunkel wie in den Obergeschossen) -->
+        {#if wallInner.length}<path d={rp(wallInner)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />{/if}
         <!-- Tiefgarage: Stellplätze aus der Engine (garageLayout, ein Raster je Garage) -->
         {#each lv.garages as g (g.id)}
           {#each g.aisles as r, i (i)}
@@ -380,7 +414,7 @@
             <path d={x.pts.map(([px, py], k) => { const [X, Y] = rot(px, py); return `${k ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ')} fill="none" stroke={PAL.graphite100} stroke-width="0.45" vector-effect="non-scaling-stroke" />
           {/if}
         {/each}
-        <g transform="translate({box.minX} {box.maxY + 1.8})">
+        <g class="export-scale" transform="translate({box.minX} {box.maxY + 1.8})">
           <rect width="5" height="0.35" fill={PAL.graphite100} />
           <rect x="5" width="5" height="0.35" fill="none" stroke={PAL.graphite100} stroke-width="0.08" />
           <text x="0" y="1.4" font-size={fs * 0.65} fill={PAL.graphite75}>0</text>
@@ -394,6 +428,7 @@
         </svg>
         <span>N</span>
       </div>
+      <SheetViewControls {pz} />
     </div>
     <footer class="note">
       {t('Simplified, rule-based basement plan: cores carried down from the upper floors, parking from the garage layout, one cellar compartment of {a} m² per apartment (house rule), plant and bicycle rooms. Not calculated by the floor plan generator.', { a: formatNumber(bp?.cellars.areaEach ?? 4, 1) })}
@@ -484,6 +519,25 @@
     position: relative;
     padding: 16px;
     background: var(--flaeche-plan);
+  }
+  .canvas {
+    cursor: default;
+    touch-action: none;
+    outline: none;
+    user-select: none;
+  }
+  .canvas.zoomed {
+    cursor: grab;
+  }
+  .canvas.dragging {
+    cursor: grabbing;
+  }
+  .canvas:focus-visible {
+    box-shadow: inset 0 0 0 2px var(--zustand);
+  }
+  /* Maßstabsleiste im Blatt nur für den Export; auf dem Bildschirm steht sie am Rand (SheetViewControls) */
+  .export-scale {
+    display: none;
   }
   .canvas svg {
     width: 100%;

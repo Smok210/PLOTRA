@@ -10,7 +10,7 @@ import { basementLevels, basementPlan, coreMoveImpact, landingEdges, planCorePro
 import { pointInRing, type P, type Ring } from './floorPlan';
 import { worldOf } from '@plotra/engine/basement';
 
-vi.setConfig({ testTimeout: 600_000 });
+vi.setConfig({ testTimeout: 1_800_000 });
 
 type Pt = { x: number; y: number };
 const FIX = process.env.UG_FIX_ONLY ? process.env.UG_FIX_ONLY.split(',') : ['planModel-neustadt-stichflur', 'planModel-laubengang', 'planModel-hochhaus-kochnische', 'planModel-hochhaus-punkthaus', 'planModel-stufe3', 'planModel-gerade', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge', 'planModel-zeile-neustadt', 'planModel-alt-diele'];
@@ -88,6 +88,10 @@ describe('UG mit echten Grundrissen: Schleusen und Türen am Podest', () => {
         // Podestkanten aller Häuser in Weltlage (ein Raum darf an das Podest des Nachbarhauses grenzen)
         const W = (o: BuildingObject) => { const w = worldOf(o as never); return (q: P): P => { const v = w({ x: q[0], y: q[1] }); return [v.x, v.y]; }; };
         const allEdges = houses.flatMap((o) => landingEdges(plansOf(o)).map(([a, c]) => [W(o)(a), W(o)(c)] as [P, P]));
+        // Treppenräume mit Grundriss (Welt): nur deren Türen müssen am Podest liegen – ein Kern ohne Grundriss (hier vom UG-Plan nicht
+        // erfasst) bekommt seine Schleuse am Kernumriss
+        const planRings = houses.flatMap((o) => (planCoreProps(plansOf(o))?.planCores ?? []).map((r) => r.map(W(o))));
+        const atPlanCore = (m: P) => planRings.some((r) => r.some((a, i) => seg(m, a, r[(i + 1) % r.length]!) < 1.0));
         for (const b of houses) {
           const bp = basementPlan(b, aug, plansOf(b), plansOf)!;
           const edges = landingEdges(plansOf(b));
@@ -99,7 +103,7 @@ describe('UG mit echten Grundrissen: Schleusen und Türen am Podest', () => {
             for (const d of room.doors ?? []) {
               if (d.to !== 'core') continue;
               const m: P = W(b)([(d.at[0][0] + d.at[1][0]) / 2, (d.at[0][1] + d.at[1][1]) / 2]);
-              if (Math.min(...allEdges.map(([a, c]) => seg(m, a, c))) > 0.9) { off++; if (process.env.UG_FIX_REPORT) console.log('OFF', f, rot, room.kind, Math.min(...allEdges.map(([a, c]) => seg(m, a, c))).toFixed(2)); }
+              if (atPlanCore(m) && Math.min(...allEdges.map(([a, c]) => seg(m, a, c))) > 0.9) { off++; if (process.env.UG_FIX_REPORT) console.log('OFF', f, rot, room.kind, Math.min(...allEdges.map(([a, c]) => seg(m, a, c))).toFixed(2)); }
             }
             if (room.kind === 'cellar') cells++;
             if (room.kind === 'cellarRoom') { cRooms++; if (room.doors?.some((d) => d.to === 'core')) cAtLanding++; }

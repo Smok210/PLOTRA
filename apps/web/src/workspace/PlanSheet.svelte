@@ -29,7 +29,7 @@
   import PlanSelection from './PlanSelection.svelte';
   import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
-  import { facadeBands, originLabel } from '../lib/workspace/environment';
+  import { facadeBandQuads, originLabel } from '../lib/workspace/environment';
   import { bandLegend } from '../lib/workspace/legends';
   import { unitTypeColor, unitTypeInk } from '../lib/scene/SceneView';
   import { roomFill } from '../lib/workspace/roomColors';
@@ -42,6 +42,7 @@
   import { basementOverview } from '../lib/workspace/basementPlan';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
+  import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
@@ -1193,7 +1194,9 @@
     return fp.units.filter((u) => !done.has(u.blockIndex)).map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null }));
   });
   /** Farbsaum der Fassaden nach Lärm bzw. Besonnung (Panel „Umwelt“), gebäude-lokal wie der Umriss */
-  const envBands = $derived(building ? facadeBands(building, environmentData.of(building), environmentData.bandMode, 0.9) : []);
+  // Farbsaum als Vierecke mit Gehrung (Nutzer 04.12.2026: Ecken ohne Ausbisse): Kontur 0,15–1,65 m, Farbe 0,3–1,5 m vor der Fassade
+  const envBands = $derived(building ? facadeBandQuads(building, environmentData.of(building), environmentData.bandMode, 0.3, 1.5) : []);
+  const envEdges = $derived(building ? facadeBandQuads(building, environmentData.of(building), environmentData.bandMode, 0.15, 1.65) : []);
   /** Legende der farbigen Fassadenränder (02.12.2026): vorher nur per Maus-Hinweis an der Linie erklärt */
   const envLegend = $derived(envBands.length ? bandLegend(environmentData.bandMode) : null);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
@@ -2398,12 +2401,10 @@
           {/each}
         {:else if fp}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
+        <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
+        {#each envEdges as eb, i (i)}<path d={d(eb.quad.map((q) => [q.x, q.y] as [number, number]))} fill={PAL.graphite100} stroke="none" pointer-events="none" />{/each}
         {#each envBands as eb, i (i)}
-          {@const [x0, y0] = rot(eb.a.x, eb.a.y)}
-          {@const [x1, y1] = rot(eb.b.x, eb.b.y)}
-          <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
-          <line x1={x0} y1={y0} x2={x1} y2={y1} stroke={PAL.graphite100} stroke-width="1.5" stroke-linecap="butt" pointer-events="none" />
-          <line class="env-band" x1={x0} y1={y0} x2={x1} y2={y1} stroke={eb.color} stroke-width="1.2" stroke-opacity="1" stroke-linecap="butt"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></line>
+          <path class="env-band" d={d(eb.quad.map((q) => [q.x, q.y] as [number, number]))} fill={eb.color} stroke={eb.color} stroke-width="0.4" vector-effect="non-scaling-stroke"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></path>
         {/each}
         <path d={rp(fp.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
@@ -2451,7 +2452,7 @@
         {/each}
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
-            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
@@ -2485,7 +2486,7 @@
         {/each}
         {/if}
         {#if scaleBar}
-          <g transform="translate({scaleBar.x} {scaleBar.y})">
+          <g class="export-scale" transform="translate({scaleBar.x} {scaleBar.y})">
             <rect width="5" height="0.35" fill={PAL.graphite100} />
             <rect x="5" width="5" height="0.35" fill="none" stroke={PAL.graphite100} stroke-width="0.08" />
             <text x="0" y="1.4" font-size={fs0 * 0.65} fill={PAL.graphite75}>0</text>
@@ -2708,6 +2709,7 @@
         </div>
       {/if}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
+      {#if scaleBar}<SheetViewControls pz={{ zoom, px, zoomAt, fit }} scaleOnly />{/if}
       <div class="zoom" onpointerdown={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()}>
         <IconButton size="small" icon="minus" label={t('Zoom out')} placement="top" disabled={zoom <= 1} onclick={() => zoomAt(1 / 1.5)} />
         <button class="pct" type="button" onclick={fit} title={t('Fit plan to sheet')}>{Math.round(zoom * 100)} %</button>
@@ -3028,6 +3030,10 @@
     height: 18px;
     background: var(--linie);
     margin: 0 4px;
+  }
+  /* Maßstabsleiste im Blatt nur für den Export; auf dem Bildschirm am Rand (SheetViewControls, Nutzer 04.12.2026) */
+  .export-scale {
+    display: none;
   }
   .canvas svg {
     width: 100%;

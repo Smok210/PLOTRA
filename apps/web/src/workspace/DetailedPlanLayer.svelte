@@ -40,6 +40,8 @@
     editing?: boolean;
     /** im Bearbeitungsmodus gewähltes Bauteil (Kennung des Modells) */
     selectedFp?: string | null;
+    /** Abschnitt der Auswahl: Kennungen (r5, w3 …) wiederholen sich je Abschnitt – nur dort markieren */
+    selectedBlock?: number | null;
     /** übrige Stücke der gewählten Wandlinie (werden mit verschoben; schwächer hervorgehoben) */
     selectedLine?: ReadonlySet<string> | null;
     /** Bauteile mit Hinweis aus der schnellen Prüfung */
@@ -47,7 +49,7 @@
     /** Blatt-Einheiten je Bildschirmpixel (Auswahlrahmen) */
     px?: number;
   }
-  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedLine = null, flagged, px }: Props = $props();
+  let { items, tf, fs, labels, furniture = true, roomColors = false, unitFill = false, unitLabels = false, order, selectedKey, onselect, edits, editing = false, selectedFp = null, selectedBlock = null, selectedLine = null, flagged, px }: Props = $props();
 
   const P = (p: PtM) => tf(p.x, p.y);
   const d = (ring: PtM[]) => ring.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ') + 'Z';
@@ -146,25 +148,29 @@
   const extraLock = (itemIndex: number, e: string | undefined): LockReason | undefined => (!editing ? undefined : e ? pieceLock(kindsOf[itemIndex]?.get(e)) : 'kern');
   /** Abschnitt im rechtwinkligen Rahmen einer schiefen Ecke (Stufe 3): nicht bearbeitbar */
   const rectified = $derived(!editing ? [] : items.map(({ variant }) => !!parseFpModel(variant)?.some((p) => p.skew?.rectified)));
+  /** gewählte Kennung in diesem Abschnitt (sonst keine) */
+  const selIn = (blockIndex: number): string | null => (selectedBlock == null || selectedBlock === blockIndex ? selectedFp : null);
+  const lineIn = (blockIndex: number): ReadonlySet<string> | null => (selectedBlock == null || selectedBlock === blockIndex ? selectedLine : null);
   /** Bearbeitungsmodus: gewählter Raum und Räume mit Hinweis (zu klein, ohne Tür) als Umriss */
   const roomMarks = $derived(
     !editing
       ? items.map(() => [])
-      : items.map(({ variant }) => {
+      : items.map(({ blockIndex, variant }) => {
           const parts = parseFpModel(variant);
           if (!parts) return [];
-          const ids = [...(selectedFp ? [selectedFp] : []), ...[...(flagged ?? [])].filter((id) => id !== selectedFp)];
+          const sf = selIn(blockIndex);
+          const ids = [...(sf ? [sf] : []), ...[...(flagged ?? [])].filter((id) => id !== sf)];
           return ids.flatMap((id) => {
             const part = partOfRoom(parts, id);
             const hit = part ? dtoRoomOf(variant, part, id) : null;
-            return hit ? [{ id, polygon: hit.room.polygon, sel: id === selectedFp }] : [];
+            return hit ? [{ id, polygon: hit.room.polygon, sel: id === sf }] : [];
           });
         })
   );
   const SEL = 'var(--ui-select)';
   const WARN = 'var(--ui-warn)';
   /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
-  const tone = (id: string, normal: string) => (selectedFp === id ? SEL : flagged?.has(id) ? WARN : normal);
+  const tone = (id: string, normal: string, sf: string | null) => (sf === id ? SEL : flagged?.has(id) ? WARN : normal);
   /** Greiffläche: Rechteck um alle Formen des Symbols (Esstisch = Tisch + Stühle, nicht nur die erste geschlossene Form) */
   const symbolHit = (sy: PmSymbol) => {
     const pts = sy.shapes.flatMap((x) => x.p);
@@ -212,6 +218,8 @@
 
 {#each items as { blockIndex, variant: v }, itemIndex (blockIndex)}
   {@const M = models[itemIndex]}
+  {@const sf = selIn(blockIndex)}
+  {@const sl = lineIn(blockIndex)}
   <g class="detailed" data-fp-lock={editing && rectified[itemIndex] ? 'stage3' : undefined}>
     <!-- Grundfläche weiß: Tür- und Fensteröffnungen in den Wänden zeigen Weiß, nicht die Wohnungsfarbe -->
     {#if v.drawing?.length}<path d={d(v.outline)} fill={PAL.white} stroke="none" />{/if}
@@ -243,9 +251,9 @@
         {#each M.symbols as sy (sy.id)}
           <g class="fp-symbol" class:pick={editing} data-fp={sy.id} data-fp-kind="furniture" data-block={blockIndex} data-type={sy.type}>
             <!-- Trefferfläche nur die Fläche: mit pointer-events="all" zählte der (unsichtbare) Strich von 1 m Planbreite mit, kleine Glieder (Stühle) verdeckten das Hauptmöbel -->
-            {#if editing}<path d={symbolHit(sy)} fill={selectedFp === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === sy.id ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
+            {#if editing}<path d={symbolHit(sy)} fill={sf === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={sf === sy.id ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
             {#each sy.shapes as sh, i (i)}
-              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, PAL.graphite50)} stroke-width={selectedFp === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
+              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, PAL.graphite50, sf)} stroke-width={sf === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
             {/each}
           </g>
         {/each}
@@ -263,7 +271,7 @@
       {#if editing}
         <!-- Innenwände greifbar (Dok. 52 E2a); Türen und Fenster liegen darüber und bleiben greifbar -->
         {#each wallHits[itemIndex] ?? [] as w (w.id)}
-          <path class="wall-hit" class:pick={editing && !w.lock} data-fp={w.id} data-fp-kind="wall" data-fp-lock={w.lock ?? undefined} data-block={blockIndex} d={d(w.ring)} fill={selectedFp === w.id || selectedLine?.has(w.id) ? SEL : 'transparent'} fill-opacity={selectedFp === w.id ? 0.55 : selectedLine?.has(w.id) ? 0.28 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
+          <path class="wall-hit" class:pick={editing && !w.lock} data-fp={w.id} data-fp-kind="wall" data-fp-lock={w.lock ?? undefined} data-block={blockIndex} d={d(w.ring)} fill={sf === w.id || sl?.has(w.id) ? SEL : 'transparent'} fill-opacity={sf === w.id ? 0.55 : sl?.has(w.id) ? 0.28 : 0} stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="all" />
         {/each}
       {/if}
       {#each M.windows as w (w.id)}
@@ -271,21 +279,21 @@
         {@const pick = editing && !w.door}
         <g class="fp-window" class:pick data-fp={w.id} data-fp-kind={pick ? 'window' : undefined} data-fp-lock={editing && w.door ? 'freisitz' : undefined} data-block={pick ? blockIndex : undefined}>
           {#if w.frame}<path d={d(w.frame)} fill={PAL.white} stroke="none" />{/if}
-          {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={selectedFp === w.id ? SEL : 'transparent'} stroke-opacity={selectedFp === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
+          {#if pick && w.lines[0]}<path d={seg(w.lines[0][0], w.lines[0][1])} fill="none" stroke={sf === w.id ? SEL : 'transparent'} stroke-opacity={sf === w.id ? 0.25 : 0} stroke-width="12" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#each w.lines as l, i (i)}
-            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? PAL.graphite100 : tone(w.id, PAL.graphite100)} stroke-width={!w.door && (selectedFp === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
+            <path d={seg(l[0], l[1])} fill="none" stroke={w.door ? PAL.graphite100 : tone(w.id, PAL.graphite100, sf)} stroke-width={!w.door && (sf === w.id || flagged?.has(w.id)) ? 1.3 : 0.6} vector-effect="non-scaling-stroke" />
           {/each}
         </g>
       {/each}
       {#each M.doors as dr (dr.id)}
         <g class="fp-door" class:pick={editing && dr.kind !== 'freisitz'} data-fp={dr.id} data-fp-kind="door" data-fp-lock={editing && dr.kind === 'freisitz' ? 'freisitz' : undefined} data-block={blockIndex}>
-          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={selectedFp === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={selectedFp === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
+          {#if editing}<path d={dr.sliding ? seg(dr.sliding[0][0], dr.sliding[0][1]) : doorSector(dr)} fill={sf === dr.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={sf === dr.id ? 0.1 : 0} stroke="transparent" stroke-width="10" vector-effect="non-scaling-stroke" pointer-events="all" />{/if}
           {#if dr.sliding}
             <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
             <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {:else}
-            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, PAL.graphite100)} stroke-width={selectedFp === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
-            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, PAL.graphite75)} stroke-width={selectedFp === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
+            <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={tone(dr.id, PAL.graphite100, sf)} stroke-width={sf === dr.id ? 1.4 : 0.8} vector-effect="non-scaling-stroke" />
+            <path class="fp-door-arc" d={doorArc(dr)} fill="none" stroke={tone(dr.id, PAL.graphite75, sf)} stroke-width={sf === dr.id ? 1 : 0.5} vector-effect="non-scaling-stroke" />
           {/if}
         </g>
       {/each}

@@ -1869,7 +1869,7 @@ function sizeEl(tag: string, type: RoomType, h: number, params: UnitParams, zimm
 
 /** Band element of a layout; `sub` = part of the column [x] × sub.y given to another room (wet-room stack, AP-5);
  *  with `sub.x` (RFC 017 Loggiaband) only [sub.x] × sub.y, the rest of the column stays with the element. */
-interface LayEl { tag: string; x: [number, number]; sub?: { tag: string; y: [number, number]; x?: [number, number] } }
+interface LayEl { tag: string; x: [number, number]; sub?: { tag: string; y: [number, number]; x?: [number, number] }; stack?: { tag: string; y: [number, number] }[] }
 interface Layout { placed: Placed[]; key: string; bands: { y: [number, number]; els: LayEl[] }[] }
 
 /** k-element subsets of xs in list order (lexicographic by index) */
@@ -2228,6 +2228,168 @@ function eckSwapLayouts(wf: WF, it: Inst, params: UnitParams, fr: { nx: number; 
   return out;
 }
 
+/**
+ * Kerbe an der Rückfassade (Nutzer 05.12.2026, Projekt Neustadt: „Abschnitt ohne Grundriss“ – die Teilung legt eine durchgesteckte
+ * Wohnung als L um einen Längskern an der Nordfassade; vorn die ganze Breite an der Tagfassade, dahinter ein Streifen neben dem Kern
+ * bis an die Rückfassade, die Giebel ohne Fenster). Die Bandsuche scheiterte dort an der Zuteilung (Vorder-/Rückzone zu kurz).
+ * Arbeitsrahmen: Tagfassade S, Kerbe hinten links (x ∈ [0, nx], y ∈ [vy, D]), Fenster im Streifen an der Rückfassade N.
+ *   vorn  (y ∈ [0, vy]):            Nachtraum A an der Trennwand x = 0 (reicht ein Türstück über die Kerbe hinaus) | Wohnraum
+ *   Streifen (x ∈ [nx, W], y > vy): Diele an der Kernwand (Wohnungstür) | Küche bzw. Wohnraum-Fortsatz, Bad, Abstellraum
+ *   hinten (y ∈ [yb, D]):           Nachtraum B über die ganze Streifenbreite an der Rückfassade
+ * Die Diele erschließt A (oben über die Kerbe hinaus), Wohnraum bzw. Küche, Bad, Abstellraum und B.
+ */
+/** lichte Mindestbreite des Streifens neben der Kerbe (Achsmaß), mm: Diele und Bad nebeneinander */
+const KRB_STRIP_MIN = 3500;
+/** Breite der Diele an der Kernwand (Achsmaß), mm */
+const KRB_DIELE_W = [1375, 1500, 1750] as const;
+/** Türstück von Nachtraum A über die Kerbe hinaus (Achsmaß), mm */
+const KRB_A_OVER = [1000, 1125, 1250, 1500] as const;
+/** Tiefe von Küche bzw. Wohnraum-Fortsatz im Streifen hinter dem Vorderband (Achsmaß), mm */
+const KRB_DAY_D = [1500, 2000, 2500, 3000] as const;
+/** Tiefe des Bads im Streifen (Achsmaß), mm */
+const KRB_BATH_D = [2000, 2250, 2625] as const;
+/** Tiefe des Abstellraums unter dem Bad (Achsmaß), mm */
+const KRB_AB_D = [1250, 1500, 1750] as const;
+
+/** Arbeitsrahmen der Kerbe an der Rückfassade: genau eine Kerbe hinten links bis an die Rückfassade, Fenster an S und im Streifen an N */
+function kerbFrame(wf: WF): { nx: number; vy: number } | null {
+  if (wf.voids.length !== 1) return null;
+  const v = wf.voids[0] as Rect;
+  if (v.x0 !== 0 || v.y1 !== wf.D || wf.W - v.x1 < KRB_STRIP_MIN || v.y0 < 3000) return null;
+  const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
+  if (!win.some((l) => l.side === 'S' && l.hi - l.lo >= wf.W - 1)) return null;
+  if (!win.some((l) => l.side === 'N' && l.lo <= v.x1 + 1 && l.hi >= wf.W - 1)) return null;
+  return { nx: v.x1, vy: v.y0 };
+}
+
+function kerbLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  const fr = kerbFrame(wf);
+  if (!fr) return [];
+  const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
+  if (!dTag || it.hasFl) return [];
+  const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
+  const bTag = it.service.find((t) => typeOf(t) === 'BAD');
+  const abTag = it.service.find((t) => typeOf(t) === 'ABSTELL');
+  if (!bTag || it.service.some((t) => t !== bTag && t !== abTag)) return [];
+  const living = it.dayChain[it.dayChain.length - 1];
+  if (!living || !it.rooms.find((r) => r.tag === living)?.living || it.dayChain.length > 2 || it.night.length < 1 || it.night.length > 2) return [];
+  const kTag = it.dayChain.length === 2 ? (it.dayChain[0] as string) : null;
+  const { W, D } = wf;
+  const { nx, vy } = fr;
+  const sx = (v: number) => snapTo(v, wf.px);
+  const sy = (v: number) => snapTo(v, wf.py);
+  const assigns: [string | null, string][] = it.night.length === 2
+    ? [[it.night[0] as string, it.night[1] as string], [it.night[1] as string, it.night[0] as string]]
+    : [[null, it.night[0] as string]];
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (const [nA, nB] of assigns) for (const over of nA ? KRB_A_OVER : [0]) for (const dw of KRB_DIELE_W) {
+    const xa = nA ? sx(nx + over) : 0;
+    const xd = sx(nx + dw);
+    if (nA && (xa >= xd || W - xa < 3000)) continue;
+    if (W - xd < 1875) continue;
+    for (const kd of KRB_DAY_D) for (const bd of KRB_BATH_D) for (const abd of abTag ? KRB_AB_D : [0]) {
+      const yk = sy(vy + kd);
+      const yBath = sy(yk + bd);
+      const yb = sy(yBath + abd);
+      if (D - yb < 2875) continue;
+      const placed: Placed[] = [];
+      if (nA) placed.push({ tag: nA, rect: { x0: 0, y0: 0, x1: xa, y1: vy } });
+      placed.push({ tag: living, rect: { x0: xa, y0: 0, x1: W, y1: vy } });
+      // Küche (bzw. Wohnraum-Fortsatz) im Streifen hinter dem Wohnraum, neben der Diele
+      placed.push({ tag: kTag ?? living, rect: { x0: xd, y0: vy, x1: W, y1: yk } });
+      placed.push({ tag: dTag, rect: { x0: nx, y0: vy, x1: xd, y1: yb } });
+      placed.push({ tag: bTag, rect: { x0: xd, y0: yk, x1: W, y1: yBath } });
+      if (abTag) placed.push({ tag: abTag, rect: { x0: xd, y0: yBath, x1: W, y1: yb } });
+      placed.push({ tag: nB, rect: { x0: nx, y0: yb, x1: W, y1: D } });
+      if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+      const key = `${wf.d4}|KRB|${placed.map((p) => `${p.tag}@${p.rect.x0},${p.rect.y0},${p.rect.x1},${p.rect.y1}`).join('/')}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      const stack: { tag: string; y: [number, number] }[] = [{ tag: kTag ?? living, y: [vy, yk] }, { tag: bTag, y: [yk, yBath] }];
+      if (abTag) stack.push({ tag: abTag, y: [yBath, yb] });
+      const front: LayEl[] = nA ? [{ tag: nA, x: [0, xa] }, { tag: living, x: [xa, W] }] : [{ tag: living, x: [0, W] }];
+      out.push({ placed, key, bands: [
+        { y: [0, vy], els: front },
+        { y: [vy, yb], els: [{ tag: '', x: [0, nx] }, { tag: dTag, x: [nx, xd] }, { tag: kTag ?? living, x: [xd, W], stack }] },
+        { y: [yb, D], els: [{ tag: '', x: [0, nx] }, { tag: nB, x: [nx, W] }] },
+      ] });
+    }
+  }
+  return out;
+}
+
+/**
+ * Schenkel zur schmalen Fassade (Nutzer 05.12.2026, L-Block B0): die Wohnung umgreift den Nachbarn als L; der breite Teil liegt
+ * an der vollen Fassade S, der schmale Schenkel (2,6–3,6 m) läuft zur kurzen Fassade N. Wohnküche (ggf. mit Küche) im breiten
+ * Teil an S, dahinter Bad (mit Abstellraum) und Diele, die als Flur in den Schenkel führt; der Nachtraum liegt am Schenkelende.
+ */
+const SKL_LIVING_D = [3500, 3750, 4000, 4500, 5000] as const;
+const SKL_CORR_D = [1250, 1500, 1750, 2000, 2250] as const;
+const SKL_BATH_W = [1500, 1625, 1750, 1875, 2000] as const;
+const SKL_AB_D = [1000, 1250, 1500] as const;
+const SKL_KITCHEN_W = [2500, 2750, 3000] as const;
+
+function schenkelFrame(wf: WF): { sw: number; yv: number } | null {
+  if (wf.voids.length !== 1) return null;
+  const v = wf.voids[0] as Rect;
+  if (v.x1 !== wf.W || v.y1 !== wf.D || v.x0 < 2600 || v.x0 > 3600 || v.y0 < 4000 || wf.D - v.y0 < 3000) return null;
+  const win = wf.fac.filter((l) => !l.gallery && !l.noWin);
+  if (!win.some((l) => l.side === 'S' && l.lo <= 1 && l.hi >= wf.W - 1)) return null;
+  if (!win.some((l) => l.side === 'N' && l.lo <= 1 && l.hi >= v.x0 - 1)) return null;
+  return { sw: v.x0, yv: v.y0 };
+}
+
+function schenkelLayouts(wf: WF, it: Inst, params: UnitParams): Layout[] {
+  const fr = schenkelFrame(wf);
+  if (!fr) return [];
+  const dTag = it.rooms.find((r) => r.type === 'DIELE')?.tag;
+  if (!dTag || it.hasFl || it.night.length !== 1) return [];
+  const typeOf = (t: string) => it.rooms.find((r) => r.tag === t)?.type;
+  const bTag = it.service.find((t) => typeOf(t) === 'BAD');
+  const abTag = it.service.find((t) => t !== bTag);
+  if (!bTag || it.service.length > 2) return [];
+  const living = it.dayChain[it.dayChain.length - 1];
+  if (!living || !it.rooms.find((r) => r.tag === living)?.living || it.dayChain.length > 2) return [];
+  const kTag = it.dayChain.length === 2 ? (it.dayChain[0] as string) : null;
+  const nTag = it.night[0] as string;
+  const { W, D } = wf;
+  const { sw, yv } = fr;
+  const sx = (v: number) => snapTo(v, wf.px);
+  const sy = (v: number) => snapTo(v, wf.py);
+  const out: Layout[] = [];
+  const seen = new Set<string>();
+  for (const ld of SKL_LIVING_D) for (const cd of SKL_CORR_D) for (const bw of SKL_BATH_W) for (const kw of kTag ? SKL_KITCHEN_W : [0]) for (const abd of abTag ? SKL_AB_D : [0]) {
+    const yl = sy(ld);
+    const yc = sy(yv + cd);
+    const xb = sx(bw);
+    const xk = kTag ? sx(W - kw) : W;
+    if (yv - yl < 1250 || D - yc < 3000 || sw - xb < 1125 || (kTag && xk < 3500)) continue;
+    const ym = abTag ? sy(yc - abd) : yc;
+    if (ym - yl < 2000) continue;
+    const front: LayEl[] = kTag ? [{ tag: living, x: [0, xk] }, { tag: kTag, x: [xk, W] }] : [{ tag: living, x: [0, W] }];
+    const bathEl: LayEl = abTag ? { tag: bTag, x: [0, xb], sub: { tag: abTag, y: [ym, yc] } } : { tag: bTag, x: [0, xb] };
+    const bands: Layout['bands'] = [
+      { y: [0, yl], els: front },
+      { y: [yl, yc], els: [bathEl, { tag: dTag, x: [xb, W] }] },
+      { y: [yc, D], els: [{ tag: nTag, x: [0, sw] }, { tag: '', x: [sw, W] }] },
+    ];
+    const placed: Placed[] = [];
+    for (const e of front) placed.push({ tag: e.tag, rect: { x0: e.x[0], y0: 0, x1: e.x[1], y1: yl } });
+    placed.push({ tag: bTag, rect: { x0: 0, y0: yl, x1: xb, y1: ym } });
+    if (abTag) placed.push({ tag: abTag, rect: { x0: 0, y0: ym, x1: xb, y1: yc } });
+    placed.push({ tag: dTag, rect: { x0: xb, y0: yl, x1: W, y1: yv } });
+    placed.push({ tag: dTag, rect: { x0: xb, y0: yv, x1: sw, y1: yc } });
+    placed.push({ tag: nTag, rect: { x0: 0, y0: yc, x1: sw, y1: D } });
+    if (!eckEntryOk(placed, wf, dTag, params.doorEnt)) continue;
+    const key = `${wf.d4}|SKL|${placed.map((p) => `${p.tag}@${p.rect.x0},${p.rect.y0},${p.rect.x1},${p.rect.y1}`).join('/')}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ placed, key, bands });
+  }
+  return out;
+}
+
 function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudget, fails: Map<string, number>, level: number, state: { evals: number; builds: number; cap: number; share?: number; deferred?: Deferred[] }, tier: Tier = 2, round: 0 | 1 | 2 = 2, hint?: ZoneSearchHint, lo?: LoggiaSituation, loggiaOnly = false): { wf: WF; lay: Layout; ev: Eval }[] {
   const zimmer = ctx.rooms;
   // RFC 017 § 11 Loggiaband: a pass of its own (`loggiaOnly`, zoneDeriveOver) builds only layouts with the loggia band
@@ -2296,6 +2458,24 @@ function search(ctx: SlotContext, it: Inst, params: UnitParams, budget: GenBudge
     // Eck-Bandstruktur (Planungshinweis Tagzone): zuerst, dann die übrigen Bandstrukturen
     if (ctx.dayZone && !loggia) {
       for (const l of eckLayouts(wf, it, params)) {
+        state.builds++;
+        state.evals++;
+        const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
+        if ('ruleId' in ev) {
+          const k = `${ev.ruleId}|${ev.message_de.replace(/[\d,.]+ m/g, '…')}`;
+          fails.set(k, (fails.get(k) ?? 0) + 1);
+          continue;
+        }
+        applyPriors(ev, wf, lo);
+        if (tier === 3) ev.wetTier = !('ruleId' in evaluate(l.placed, it, wf, params, zimmer, 2, true));
+        if (hint && !hint.accept(toDerivation(ctx, it, wf, l, ev, 0))) continue;
+        found.push({ wf, lay: l, ev });
+      }
+      if (done()) break;
+    }
+    // Kerbe an der Rückfassade (durchgesteckte Wohnung als L um einen Längskern): eigene Struktur vor den Bandstrukturen
+    if (!loggia) {
+      for (const l of [...kerbLayouts(wf, it, params), ...schenkelLayouts(wf, it, params)]) {
         state.builds++;
         state.evals++;
         const ev = evaluate(l.placed, it, wf, params, zimmer, tier);
@@ -3232,6 +3412,11 @@ function toCanonTree(lay: Layout, wf: WF): { tree: GuillotineTree; cuts: CutVar[
   };
   const column = (e: LayEl, b: { y: [number, number] }): (() => string) => {
     const full: Rect = { x0: e.x[0], y0: b.y[0], x1: e.x[1], y1: b.y[1] };
+    if (e.stack) {
+      // Kerbe an der Rückfassade: Küche, Bad und Abstellraum übereinander in einer Spalte neben der Diele
+      const cells = e.stack.map((c) => { const r: Rect = { x0: e.x[0], y0: c.y[0], x1: e.x[1], y1: c.y[1] }; return { rect: r, build: leaf(c.tag, r) }; });
+      return () => chain(cells, 'y', 7);
+    }
     if (!e.sub) return leaf(e.tag === '#C' ? '' : e.tag, full);
     const sub = e.sub;
     if (sub.x && (sub.x[0] > e.x[0] || sub.x[1] < e.x[1])) {
@@ -3569,7 +3754,7 @@ function zoneDeriveOver(ctx: SlotContext, cert: LibraryCertification, P: Profile
               // wird auf der gefundenen Geometrie geprüft und steht neben der offenen (prune verwirft dann 'openBay')
               const dt = doorTwin(it);
               if (dt) {
-                const lay = { ...c.lay, placed: asHwr(c.lay.placed), bands: c.lay.bands.map((b) => ({ ...b, els: b.els.map((e) => ({ ...e, ...(e.tag === 'a' ? { tag: 'hwr' } : {}), ...(e.sub ? { sub: { ...e.sub, ...(e.sub.tag === 'a' ? { tag: 'hwr' } : {}) } } : {}) })) })) };
+                const lay = { ...c.lay, placed: asHwr(c.lay.placed), bands: c.lay.bands.map((b) => ({ ...b, els: b.els.map((e) => ({ ...e, ...(e.tag === 'a' ? { tag: 'hwr' } : {}), ...(e.sub ? { sub: { ...e.sub, ...(e.sub.tag === 'a' ? { tag: 'hwr' } : {}) } } : {}), ...(e.stack ? { stack: e.stack.map((c) => (c.tag === 'a' ? { ...c, tag: 'hwr' } : c)) } : {}) })) })) };
                 const ev = evaluate(lay.placed, dt, c.wf, params, ctx.rooms, tier);
                 if (!('ruleId' in ev)) {
                   if (tier === 3) ev.wetTier = !('ruleId' in evaluate(lay.placed, dt, c.wf, params, ctx.rooms, 2, true));

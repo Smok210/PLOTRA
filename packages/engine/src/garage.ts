@@ -2335,15 +2335,34 @@ export function planGarageSized(
   const street = Object.fromEntries(SIDES.map((sd) => [sd, streetSide(sd)])) as Record<Side, boolean>;
   const growable = SIDES.filter((sd) => !street[sd]);
   const { a: aisleW } = gp(props);
+  /** Seiten, die bis an die Grenze wachsen dürfen (angeschnitten); die übrigen nur so weit, wie die Garage ein Rechteck bleibt */
+  let clipSides: ReadonlySet<Side> | 'all' = new Set<Side>();
   /** s ≥ 0: building rectangle grown by s (nur über Seiten ohne Straße); s < 0: cut back by −s along the long side */
   const extent = (s: number, forceBand = false): V[] | null => {
     let x0 = bx0, x1 = bx1, y0 = by0, y1 = by1;
     const grows = (sd: Side) => !growable.length || growable.includes(sd);
     if (s >= 0) {
-      if (grows('-x')) x0 -= s;
-      if (grows('+x')) x1 += s;
-      if (grows('-y')) y0 -= s;
-      if (grows('+y')) y1 += s;
+      // Nutzer 04.12.2026: Außenwände laufen bis ins UG durch, die Garage bleibt möglichst ein Rechteck – je Seite nur so weit
+      // wachsen, wie der neue Streifen ganz im Grundstück liegt (kein Anschnitt an der Grenze, keine geknickten Ränder); nur die
+      // Seiten in clipSides wachsen voll und werden an der Grenze beschnitten
+      const fit = (q: V[]) => polygonInside(q, zl, 0.05);
+      const grow = (sd: Side, mk: (g: number) => V[]): number => {
+        if (clipSides === 'all' || clipSides.has(sd)) return s;
+        if (!fit(mk(0.05))) return 0;
+        if (fit(mk(s))) return s;
+        let lo = 0.05, hi = s;
+        for (let i = 0; i < 12; i++) {
+          const m = (lo + hi) / 2;
+          if (fit(mk(m))) lo = m;
+          else hi = m;
+        }
+        return lo < 0.5 ? 0 : lo;
+      };
+      const R = (ax: number, ay: number, bx: number, by: number): V[] => [{ x: ax, y: ay }, { x: bx, y: ay }, { x: bx, y: by }, { x: ax, y: by }];
+      if (grows('-y')) y0 -= grow('-y', (g) => R(x0, y0 - g, x1, y0));
+      if (grows('+y')) y1 += grow('+y', (g) => R(x0, y1, x1, y1 + g));
+      if (grows('-x')) x0 -= grow('-x', (g) => R(x0 - g, y0, x0, y1));
+      if (grows('+x')) x1 += grow('+x', (g) => R(x1, y0, x1 + g, y1));
     } else if (longX) {
       if (keepStart) x1 = Math.max(x0 + minLen, x1 + s);
       else x0 = Math.min(x1 - minLen, x0 - s);
@@ -2403,6 +2422,28 @@ export function planGarageSized(
   const sMin = -Math.max(0, longLen - minLen);
   const sMax = grow0 + 1;
   const limit = Math.max(1, Math.floor(maxLevels));
+  // rechteckig bleiben, wenn die größte rechteckige Garage den Bedarf ohne zusätzliche Ebene fasst (ein zweites UG kostet mehr als
+  // ein schräger Rand); sonst nur die eine Seite bis an die Grenze, die dafür reicht; erst dann alle (früheres Verhalten)
+  {
+    const levelsOf = (k: number) => (k > 0 ? Math.ceil(required / k) : Infinity);
+    const spotsWith = (c: ReadonlySet<Side> | 'all') => {
+      clipSides = c;
+      const P = extent(sMax);
+      return P ? bestRamp(P, coresIn(P), streetEdges, props, 8, true, buildingParts).spots : 0;
+    };
+    const full = Math.min(limit, levelsOf(spotsWith('all')));
+    const opts: ReadonlySet<Side>[] = [new Set<Side>(), ...growable.map((sd) => new Set<Side>([sd]))];
+    let pick: ReadonlySet<Side> | 'all' = 'all';
+    let best = -1;
+    for (const c of opts) {
+      const n = spotsWith(c);
+      // die erste Stufe (keine, dann eine Seite), die ohne mehr Ebenen auskommt; unter den Einzelseiten die mit den meisten Plätzen
+      if (levelsOf(n) > full) continue;
+      if (c.size === 0) { pick = c; break; }
+      if (n > best) { best = n; pick = c; }
+    }
+    clipSides = pick;
+  }
   // capacity of the largest garage with the full ramp search (the quick estimate may fall short and cost a level)
   const Pmax = extent(sMax);
   // Größenwahl grob: Rampe nach dem Layout über alle Aufstellungen ohne Feinstufe (nur eine Aufstellung schätzte mittlere Größen
