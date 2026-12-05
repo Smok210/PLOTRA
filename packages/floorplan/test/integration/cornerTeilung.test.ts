@@ -2,7 +2,8 @@
  * Prüfstand Eckabschnitte: echte Eckmodule der Baukörper-Engine (Block `perimeter`, Fälle `zeilen`/`riegel` zum
  * Vergleich) durch den Generator (pipeline 'v2', feste Kerne + verankerte Teilung). Misst je Abschnitt Platte,
  * Skelett, Varianten, harte Befunde und Wohnungen; schreibt out/corner/cornerTeilung.json.
- * Abnahme: jede Ecke = Platte mit 2 Armen + 1 Gelenk; Kern der Variante deckt den festen Kern (±0,15 m);
+ * Abnahme: jede Ecke = Platte mit 2 Armen + 1 Gelenk; Kern der Variante deckt den festen Kern (±0,15 m, an der Innenecke bis eine
+ * halbe Außenwandstärke mehr: der Kern rückt dort auf die Achse der Außenwand, Nutzer 04.12.2026);
  * kein ANCHOR-FALLBACK; mindestens die Hälfte der Eckabschnitte hat eine Variante ohne harten Befund.
  */
 import { beforeAll, describe, expect, it } from 'vitest';
@@ -155,10 +156,13 @@ describe('Eckabschnitte mit Teilung', () => {
   });
 
   it('Kern liegt deckungsgleich auf dem festen Kern (±0,15 m): Skelett und Variante', () => {
+    // Nutzer 04.12.2026: an der Innenecke rückt die Kernkante von der Umrisslinie auf die Achse der Außenwand (≤ 0,175 m,
+    // gen/floor/plate.ts snapCoreToFacadeAxes) – Kern- und Außenwand laufen dann in einer Flucht
+    const tol = 0.15 + 0.175;
     for (const r of records.filter((x) => x.corner)) {
       expect(`${r.label}: Skelett-Kern ${r.skeletonCoreDeviationM}`).not.toBe(`${r.label}: Skelett-Kern null`);
-      expect(r.skeletonCoreDeviationM).toBeLessThanOrEqual(0.15);
-      if (r.variants > 0) expect(r.coreDeviationM).toBeLessThanOrEqual(0.15);
+      expect(r.skeletonCoreDeviationM).toBeLessThanOrEqual(tol);
+      if (r.variants > 0) expect(r.coreDeviationM).toBeLessThanOrEqual(tol);
     }
   });
 

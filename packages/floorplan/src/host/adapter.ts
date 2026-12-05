@@ -575,6 +575,8 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
       input.options = { ...(input.options ?? {}), customPatterns: [...(input.options?.customPatterns ?? []), ...add], upgradeOnlyPatterns: add.map((p) => p.id) };
     }
     if (fixedCores.length) input.fixedCores = fixedCores;
+    // Nutzer 04.12.2026: Eckkern in der Flucht der Außenwände (an schiefen Knicken entfernt, s. blockToGenInputs)
+    if (fixedCores.length) input.coreFacadeFlush = true;
     if (anchoredDivision.fields.length) input.anchoredDivision = anchoredDivision;
     // Mittelgang der Teilung (Dok. 63): Giebelspänner-Gerüst verlangen
     if (input.anchoredDivision && block.teilung.access === 'mittelgang') input.anchoredDivision.access = 'Mittelgang';
@@ -1208,7 +1210,8 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       const k = pi === 0 ? skewRoomMinScale(lg.bends) : 1;
       const reserve = k > 1 && project.skewReserve !== false;
       if (reserve) reserved = true;
-      const input0 = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+      const { coreFacadeFlush: _flush, ...plain } = a.input; // zurückgedrehte Ecke: Kern wie in der Teilung (die Stufen rechnen mit ihm)
+      const input0 = reserve ? { ...plain, options: { ...(plain.options ?? {}), skewRoomMinScale: k } } : plain;
       const joints = project.skewChains === true ? skewJointsOf(lg.bends, a.frame) : [];
       const input = joints.length ? { ...input0, skewJoints: joints } : input0;
       parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
@@ -1245,7 +1248,8 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
         const reserve = k > 1 && project.skewReserve !== false;
-        const input0 = reserve ? { ...a.input, options: { ...(a.input.options ?? {}), skewRoomMinScale: k } } : a.input;
+        const { coreFacadeFlush: _flush, ...plain } = a.input; // zurückgedrehte Ecke: Kern wie in der Teilung (die Stufen rechnen mit ihm)
+        const input0 = reserve ? { ...plain, options: { ...(plain.options ?? {}), skewRoomMinScale: k } } : plain;
         const joints = project.skewChains === true ? skewJointsOf(r.bends, a.frame) : [];
         const input = joints.length ? { ...input0, skewJoints: joints } : input0;
         return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}), ...(reserve ? { reserved: true } : {}) };

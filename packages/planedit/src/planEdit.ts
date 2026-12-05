@@ -440,6 +440,31 @@ export function dtoRoomOf(v: Pick<FpVariant, 'units'>, part: FpModel, modelRoomI
   const mr = part.rooms.find((r) => r.id === modelRoomId);
   if (!mr) return null;
   const p = fpModelToBuilding(part.frame, mr.at);
+  const hitUnit = (q: PtM): number => v.units.findIndex((u) => u.rooms.some((r) => r.polygon.length >= 3 && inRing(q, r.polygon)));
+  // Nutzer 04.12.2026: ein Raum wählte manchmal den Raum einer anderen Wohnung – der Punkt eines Modellraums liegt nach einer
+  // Bearbeitung oder an einer Wohnungstrennwand auch einmal in der Nachbarwohnung. Die Wohnung ergibt sich aus der Mehrheit der
+  // Räume derselben Wohnung im Modell; nur in ihr wird gesucht (Raum mit dem Punkt, sonst der nächste bis 0,5 m)
+  if (mr.unitId) {
+    const votes = new Map<number, number>();
+    for (const r of part.rooms) {
+      if (r.unitId !== mr.unitId) continue;
+      const ui = hitUnit(fpModelToBuilding(part.frame, r.at));
+      if (ui >= 0) votes.set(ui, (votes.get(ui) ?? 0) + 1);
+    }
+    let ui = -1, n = 0;
+    for (const [k, c] of votes) if (c > n) (ui = k), (n = c);
+    if (ui >= 0) {
+      const rooms = v.units[ui]!.rooms;
+      for (let ri = 0; ri < rooms.length; ri++) if (rooms[ri]!.polygon.length >= 3 && inRing(p, rooms[ri]!.polygon)) return { ui, ri, room: rooms[ri]! };
+      let best = -1, bd = 0.5;
+      for (let ri = 0; ri < rooms.length; ri++) {
+        if (rooms[ri]!.polygon.length < 3) continue;
+        const dd = distToRing(p, rooms[ri]!.polygon);
+        if (dd < bd) (bd = dd), (best = ri);
+      }
+      if (best >= 0) return { ui, ri: best, room: rooms[best]! };
+    }
+  }
   for (let ui = 0; ui < v.units.length; ui++) {
     const rooms = v.units[ui]!.rooms;
     for (let ri = 0; ri < rooms.length; ri++) if (rooms[ri]!.polygon.length >= 3 && inRing(p, rooms[ri]!.polygon)) return { ui, ri, room: rooms[ri]! };

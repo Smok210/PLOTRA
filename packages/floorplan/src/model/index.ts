@@ -975,6 +975,12 @@ export interface GenInput {
    */
   noFreeFallback?: boolean;
   /**
+   * Nutzer 04.12.2026: der feste Eckkern der Teilung rückt mit seinen Kanten an der Innenecke auf die Achsen der Außenwände
+   * (gen/floor/plate.ts snapCoreToFacadeAxes), damit Kern- und Außenwand in einer Flucht durch einen Knoten laufen. Nur ohne
+   * Zurückdrehen (host/adapter: Abschnitte ohne schiefen Knick); fehlt: Kern unverändert.
+   */
+  coreFacadeFlush?: boolean;
+  /**
    * Erschließung auf Wunsch (Nutzer 29.11.2026, Engine-Teilung mit `eckkern`): 'eckkernLaubengang' = ein Winkel mit dem Kern in der
    * Innenecke und Laubengängen an den Innenseiten (Skelette „Laubengang ab Eckkern“, mit Außentreppe am Ende einer Galerie bei zwei
    * Laubengängen). Die Skelettsuche nimmt dann nur diese Skelette – zwei Laubengänge vor einem; ohne passendes Skelett wie ohne Wunsch.

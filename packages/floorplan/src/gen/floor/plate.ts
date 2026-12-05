@@ -719,6 +719,41 @@ export function fixedJointCore(plate: PlateContext, input: Pick<GenInput, 'pipel
   return { joint, core, units, typology: units === 3 ? 'Dreispaenner' : units === 4 ? 'Vierspaenner' : 'Zweispaenner' };
 }
 
+/**
+ * Nutzer 04.12.2026 („Die Eckgeometrie der Treppenhäuser besteht immer noch aus versetzten Wänden“): die Teilung der Engine legt
+ * den Eckkern an die Umrisslinie (Außenkante der Fassade), der Generator die Außenwand auf ihre Achse – an der Innenecke liefen
+ * Kernwand und Außenwand um bis zu eine halbe Außenwandstärke versetzt weiter, ihre Achsen trafen sich in keinem Knoten. Eine
+ * Kernkante, die höchstens eine Außenwandstärke neben der Achse einer gleichgerichteten Fassade liegt, die an der Kernecke endet
+ * (nicht am Kern entlang läuft), rückt auf diese Achse: Kern- und Außenwand laufen in einer Flucht durch einen gemeinsamen Knoten.
+ */
+export function snapCoreToFacadeAxes(r: Rect, facades: readonly FacadeEdge[], wallHalf: number): Rect {
+  const tol = 2 * wallHalf;
+  const out: Rect = { ...r };
+  for (const f of facades) {
+    const h = f.seg.a.y === f.seg.b.y;
+    if (!h && f.seg.a.x !== f.seg.b.x) continue;
+    const line = h ? f.seg.a.y : f.seg.a.x;
+    const lo = h ? Math.min(f.seg.a.x, f.seg.b.x) : Math.min(f.seg.a.y, f.seg.b.y);
+    const hi = h ? Math.max(f.seg.a.x, f.seg.b.x) : Math.max(f.seg.a.y, f.seg.b.y);
+    // die Fassade endet an einer Kernecke (Innenecke des Winkels): ein Fassadenende höchstens eine Außenwandstärke neben einer Kernecke
+    const ends = [f.seg.a, f.seg.b];
+    const corners = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }];
+    if (!ends.some((e) => corners.some((c) => Math.abs(c.x - e.x) <= tol && Math.abs(c.y - e.y) <= tol))) continue;
+    // nicht am Kern entlang: Überdeckung bzw. Lücke mit der Kernkante höchstens eine Außenwandstärke
+    const ov = Math.min(hi, h ? r.x1 : r.y1) - Math.max(lo, h ? r.x0 : r.y0);
+    if (Math.abs(ov) > tol) continue;
+    // nur verkleinern: der Kern rückt von der Umrisslinie auf die Achse, nie über sie hinaus
+    if (h) {
+      if (line > r.y0 && line - r.y0 <= tol) out.y0 = line;
+      if (line < r.y1 && r.y1 - line <= tol) out.y1 = line;
+    } else {
+      if (line > r.x0 && line - r.x0 <= tol) out.x0 = line;
+      if (line < r.x1 && r.x1 - line <= tol) out.x1 = line;
+    }
+  }
+  return out.x1 - out.x0 > tol && out.y1 - out.y0 > tol ? out : r;
+}
+
 /** Half outer wall used by facade line matching (exported for context/skeleton). */
 export function wallHalfOf(P: ProfileView): number {
   return Math.round(outerWall(P) / 2);

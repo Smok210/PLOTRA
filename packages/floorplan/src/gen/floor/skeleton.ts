@@ -19,7 +19,7 @@ import { buildCoreBaustein, coreKindsFor } from './coreBaustein';
 import { noiseClassOf } from '@/rules';
 import { applicableProductions, typologyMixBonus, type FloorGuardCtx, type FloorProduction } from './floorGrammar';
 import { LG_CORE_DAY_COL_MM, LG_DEEP_MID3_MAX_MM, LG_DEEP_MID3_MIN_MM, LG_DEEP_MID_MAX_MM, LG_DEEP_MID_MIN_MM, LG_END_BODY_MM, MG_CORE_MAX_DEPTH_MM, MG_CORRIDOR_MM, MG_ENTRY_MAX_MM, MG_GANG_END_MM, MG_NORTH_MIN_MM, MG_SOUTH_MIN_MM, MIN_PIECE_MM, Z4_FLAP_MAX_MM } from './layout';
-import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, typologyRestriction, wallHalfOf } from './plate';
+import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, snapCoreToFacadeAxes, typologyRestriction, wallHalfOf } from './plate';
 import { MAX_UNIT_WIDTH_MM, PRECHECK_KNET, VORBEMESSUNG_MAX_UNIT_M2, VORBEMESSUNG_TOL } from './precheck';
 import {
   armFrame, armRect, boxSideOf, capFor, effectiveArm, entryMin, galleryWidth, isNorthish, minUnitWidth, mixMeanTarget, mixShares, rectInArm, roomsOf,
@@ -1047,7 +1047,7 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   const { plate, pre, P, input, rejections } = env;
   const fj = fixedJointCore(plate, input);
   if (!fj) return null;
-  const R = fj.core.rect;
+  const R = input.coreFacadeFlush ? snapCoreToFacadeAxes(fj.core.rect, plate.facades, wallHalfOf(P)) : fj.core.rect;
   const rw = R.x1 - R.x0;
   const rh = R.y1 - R.y0;
   // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)

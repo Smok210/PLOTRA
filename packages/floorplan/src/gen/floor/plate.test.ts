@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { GOLDEN_IDS, makeGenInput, makePlate25x13, makeProfileView } from '../../../test/fixtures/builders';
 import { areaMm2, polygonArea, rectsUnionArea } from '@/geom';
-import { FRINGE_MAX_LOSS_SHARE, analysePlate, pruneFringe, typologiesForDepth } from './plate';
+import { FRINGE_MAX_LOSS_SHARE, analysePlate, pruneFringe, snapCoreToFacadeAxes, typologiesForDepth } from './plate';
+import type { FacadeEdge } from '@/model';
 
 const P = makeProfileView('SN');
 
@@ -160,5 +161,18 @@ describe('Regelwerk Umweltfaktoren: Lärmstufen und Wind an den Fassaden', () =>
       expect(f.noise).toBeUndefined();
       expect(f.windExposed).toBeUndefined();
     }
+  });
+});
+
+describe('snapCoreToFacadeAxes (Nutzer 04.12.2026: Eckkern in der Flucht der Außenwände)', () => {
+  const fac = (id: string, a: [number, number], b: [number, number]) => ({ id, seg: { a: { x: a[0], y: a[1] }, b: { x: b[0], y: b[1] } } }) as unknown as FacadeEdge;
+  // Winkel: Außenwandachsen an der Innenecke (4550, 12825), Umrisslinie 175 mm weiter außen
+  const facades = [fac('w4', [4550, 17200], [4550, 12825]), fac('w5', [4550, 12825], [175, 12825]), fac('w1', [175, 175], [17200, 175])];
+  it('Kernkanten an der Innenecke rücken auf die Achsen der dort endenden Fassaden', () => {
+    expect(snapCoreToFacadeAxes({ x0: 4375, y0: 6875, x1: 11125, y1: 12875 }, facades, 175)).toEqual({ x0: 4550, y0: 6875, x1: 11125, y1: 12825 });
+  });
+  it('Fassaden, die am Kern entlang laufen oder weiter entfernt liegen, bleiben ohne Wirkung', () => {
+    expect(snapCoreToFacadeAxes({ x0: 6000, y0: 500, x1: 11000, y1: 5000 }, facades, 175)).toEqual({ x0: 6000, y0: 500, x1: 11000, y1: 5000 });
+    expect(snapCoreToFacadeAxes({ x0: 3800, y0: 6875, x1: 11125, y1: 12000 }, facades, 175)).toEqual({ x0: 3800, y0: 6875, x1: 11125, y1: 12000 });
   });
 });
