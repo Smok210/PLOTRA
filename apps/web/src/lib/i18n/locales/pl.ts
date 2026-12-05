@@ -5077,5 +5077,14 @@ const dict: Record<string, string> = {
   "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Przesunięta klatka schodowa zmienia piwnicę: {d} miejsc postojowych, {a} z {n} śluz przy spoczniku, {e} miejsc poza długością drogi ewakuacyjnej.",
   "Each section of the garage chooses the angle with the most spots.": "Każda część garażu wybiera kąt z największą liczbą miejsc.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Pomieszczenia pomocnicze są pokazane jako proste powierzchnie; ściany i poszczególne komórki lokatorskie pojawią się po wygenerowaniu rzutów.",
+  "Floor plan alternatives": "Alternatywne rzuty",
+  "{n} for this unit": "{n} dla tego mieszkania",
+  "Searching for alternative room layouts for this unit …": "Wyszukiwanie alternatywnych układów pomieszczeń dla tego mieszkania …",
+  "The alternatives could not be loaded.": "Nie udało się wczytać alternatyw.",
+  "This section is edited – reset the edits to adopt an alternative.": "Ta sekcja jest edytowana – cofnij edycję, aby przejąć alternatywę.",
+  "Room layout {n} – in the plan": "Układ {n} – w planie",
+  "Room layout {n} – adopt": "Układ {n} – przejmij",
+  "In the plan": "W planie",
+  "Adopt this room layout into the plan": "Przejmij ten układ pomieszczeń do planu",
 };
 export default dict;

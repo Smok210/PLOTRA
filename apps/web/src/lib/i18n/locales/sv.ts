@@ -5077,5 +5077,14 @@ const dict: Record<string, string> = {
   "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Flyttat trapphus ändrar källaren: {d} parkeringsplatser, {a} av {n} slussar vid vilplanet, {e} platser bortom utrymningsvägens längd.",
   "Each section of the garage chooses the angle with the most spots.": "Varje del av garaget väljer vinkeln med flest platser.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Biutrymmen visas som enkla ytor; väggar och enskilda källarförråd visas när planlösningarna har genererats.",
+  "Floor plan alternatives": "Planlösningsalternativ",
+  "{n} for this unit": "{n} för denna bostad",
+  "Searching for alternative room layouts for this unit …": "Söker alternativa rumsindelningar för denna bostad …",
+  "The alternatives could not be loaded.": "Alternativen kunde inte laddas.",
+  "This section is edited – reset the edits to adopt an alternative.": "Denna sektion är redigerad – återställ redigeringen för att ta över ett alternativ.",
+  "Room layout {n} – in the plan": "Rumsindelning {n} – i planen",
+  "Room layout {n} – adopt": "Rumsindelning {n} – ta över",
+  "In the plan": "I planen",
+  "Adopt this room layout into the plan": "Ta över denna rumsindelning i planen",
 };
 export default dict;

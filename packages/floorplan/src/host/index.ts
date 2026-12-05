@@ -23,6 +23,7 @@ import { skewModelVariant } from './skewModel';
 import { knotDTOAll } from './knot';
 import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
 import { placeFanArmDTO, type FanArmFrame } from './windmill';
+import { unitAlternativesOf, type UnitAlternativesResult, type UnitSwap } from './unitAlternatives';
 
 /** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
 function knotRulesOf(profile: KnotProfile | undefined) {
@@ -79,6 +80,25 @@ export function attributionText(): string | null {
 export function publicInput(input: GenInput): GenInput {
   return { ...input, options: { ...input.options, referenceMode: false, strategies: 'aus' } };
 }
+
+/**
+ * Grundrissbibliothek pro Wohnung: alternative Raumanordnungen der Wohnung `unitIndex` (1-basiert) in der Variante `variantKey`
+ * eines Teilstücks, jede als ganze Geschossvariante in Plan-Metern (IDENTITY_FRAME, wie der Server-Cache). `frame`/`skew` wie beim
+ * Lauf des Teilstücks (schiefe Ecke: derselbe Host-Filter, sonst wählt der Lauf andere Varianten). Rechnet den Lauf neu – auf dem
+ * Server über createUnitAlternativesRunner in einem eigenen Rechenprozess.
+ */
+export function unitAlternatives(
+  input: GenInput,
+  o: { variantKey: string; unitIndex: number; swaps?: readonly UnitSwap[]; max?: number; frame?: BlockFrame; skew?: readonly SkewBend[] },
+  opts: { internal?: boolean; caches?: PipelineCaches } = {},
+): UnitAlternativesResult {
+  const accept = o.frame ? skewAcceptor(o.frame, o.skew) : null;
+  return unitAlternativesOf(opts.internal ? input : publicInput(input), initData(), {
+    variantKey: o.variantKey, unitIndex: o.unitIndex, ...(o.swaps?.length ? { swaps: o.swaps } : {}), ...(o.max !== undefined ? { max: o.max } : {}), ...(accept ? { accept } : {}), ...(opts.caches ? { caches: opts.caches } : {}),
+  });
+}
+export { UNIT_ALTERNATIVES_SCHEMA, UNIT_ALTERNATIVES_MAX, type UnitAlternativesResult, type UnitAlternativeDTO, type UnitSwap } from './unitAlternatives';
+export { createUnitAlternativesRunner, type UnitAlternativesRunner } from './alternativesRunner';
 
 export interface GenerateOptions extends GenerateSyncOptions {
   /** nur für interne Tests: Eingabe unverändert durchreichen (Referenzmodus/Strategien wie angegeben) */

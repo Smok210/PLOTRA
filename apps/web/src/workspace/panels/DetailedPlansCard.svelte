@@ -26,6 +26,7 @@
   import { t } from '../../lib/i18n/index.svelte';
   import type { BuildingObject } from '../../lib/types';
   import PlanThumb from '../PlanThumb.svelte';
+  import UnitAlternatives from './UnitAlternatives.svelte';
   import LearnedHint from '../../components/learning/LearnedHint.svelte';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -69,6 +70,11 @@
   const findings = $derived(selected.flatMap((s) => (s.variant.findings ?? []).map((f) => ({ ...f, blockIndex: s.blockIndex, fromBase: s.edited }))));
   const hard = $derived(findings.filter((f) => f.severity === 'hard').length + editFindings.filter((f) => f.severity === 'error').length);
   const totals = $derived(selected.reduce((a, s) => ({ units: a.units + s.variant.metrics.wohnungen, wf: a.wf + s.variant.metrics.wohnflaecheM2 }), { units: 0, wf: 0 }));
+  /** Abschnitt der gewählten Wohnung (Grundrissalternativen) */
+  const unitBlock = $derived.by(() => {
+    const m = /^fp:(\d+):\d+$/.exec(plan.unitKey ?? '');
+    return m ? Number(m[1]) : null;
+  });
   const unit = $derived.by(() => {
     const m = /^fp:(\d+):(\d+)$/.exec(plan.unitKey ?? '');
     if (!m) return null;
@@ -471,6 +477,8 @@
           <li><span>{f.kind === 'loggia' ? t('Loggia') : t('Balcony')}</span><span><span class="hk-num">{formatNumber(f.areaM2, 1)}</span> <span class="hk-unit">m²</span></span></li>
         {/each}
       </ul>
+      <!-- Grundrissbibliothek pro Wohnung: alternative Raumanordnungen für das Feld dieser Wohnung -->
+      {#if unitBlock !== null}<UnitAlternatives {building} blockIndex={unitBlock} unitIndex={unit.index} {readOnly} />{/if}
     </div>
   {/if}
 

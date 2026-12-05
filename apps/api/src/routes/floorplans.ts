@@ -4,6 +4,7 @@
  *   POST   /api/compute/floor-plans          → 202 Auftrag (Blöcke aus dem Cache sind sofort fertig)
  *   GET    /api/compute/floor-plans/:jobId   → Stand und Ergebnisse (nur eigene Aufträge)
  *   DELETE /api/compute/floor-plans/:jobId   → abbrechen
+ *   POST   /api/compute/floor-plans/:jobId/unit-alternatives → Grundrissalternativen einer Wohnung (Grundrissbibliothek pro Wohnung)
  *   GET    /api/floor-plan-library           → Musterverzeichnis der Grundrissbibliothek (nur Lesen, angemeldet)
  *
  * Socket-Ereignisse an den Nutzer: floorPlanProgress (≤ 2/s), floorPlanReady (Auftrag beendet).
@@ -241,6 +242,41 @@ export function floorplanRouter(ctx: Ctx): Router {
     const job = service().get(req.params.jobId);
     if (!job || job.userId !== authOf(req).user.id) throw new HttpError(404, 'Job not found');
     res.json(await viewOf(job));
+  });
+
+  // Grundrissbibliothek pro Wohnung (Nutzer 05.12.2026): Alternativen für das Feld einer Wohnung eines eigenen, fertigen Auftrags; ohne
+  // Kosten (der Auftrag ist bezahlt), aber begrenzt – jeder Aufruf ohne Zwischenspeicher rechnet den Lauf eines Teilstücks neu
+  const altPerHour = createLimiter(120, 60 * 60 * 1000);
+  r.post('/compute/floor-plans/:jobId/unit-alternatives', async (req, res) => {
+    const body = parse(
+      z.object({
+        blockIndex: z.number().int().min(0).max(200),
+        variantIndex: z.number().int().min(0).max(50),
+        /** Wohnung im Blockplan, 1-basiert (units[].index) */
+        unitIndex: z.number().int().min(1).max(500),
+        /** schon übernommene Anordnungen derselben Blockvariante (Wohnung, Kennung der Ableitung) – gelten in jeder Alternative */
+        swaps: z.array(z.object({ unitIndex: z.number().int().min(1).max(500), id: z.string().min(1).max(300) }).strict()).max(200).default([]),
+      }),
+      req.body,
+    );
+    const { user } = authOf(req);
+    const job = service().get(String(req.params.jobId));
+    if (!job || job.userId !== user.id) throw new HttpError(404, 'Job not found');
+    if (!FLOORPLAN_PLANS.has(user.plan_type)) {
+      throw new HttpError(461, 'Floor plans are available from the Studio plan.', { reason: 'PLAN_REQUIRED', feature: 'floor-plans' });
+    }
+    if (job.status !== 'done') throw new HttpError(409, 'The floor plan calculation has not finished yet.');
+    const limit = altPerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Hourly limit for unit alternatives reached.', { retryAfter: limit.retryAfterSec });
+    }
+    const r0 = await service().unitAlternatives(job, body.blockIndex, body.variantIndex, body.unitIndex, body.swaps);
+    if ('unavailable' in r0) {
+      res.json({ schema: 'plotra-unit-alternatives/1', ...body, variantKey: null, reason_de: r0.unavailable, alternatives: [] });
+      return;
+    }
+    res.json(r0);
   });
 
   r.delete('/compute/floor-plans/:jobId', (req, res) => {

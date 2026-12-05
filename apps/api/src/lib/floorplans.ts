@@ -29,6 +29,34 @@ export interface FloorplanDTO { schema: string; buildingId: string; blockIndex: 
 interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean; candidates?: number; skeletons?: number } }
 interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number; partial?: GenResultLike }) => void): () => void; cancel(): void }
 interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => boolean }): HandleLike; dispose(): void }
+/** übernommene Raumanordnung: Wohnung (1-basiert) und Kennung der Ableitung */
+export interface UnitSwapLike { unitIndex: number; id: string }
+/** eine Raumanordnung einer Wohnung (floorplan host/unitAlternatives.ts); `variant` fehlt bei der gewählten ohne übernommene */
+export interface UnitAlternativeLike { id: string; patternId: string; cost: number; current: boolean; unit: { index: number; [k: string]: unknown }; variant?: FloorplanVariantDTO }
+interface UnitAlternativesResultLike { schema: string; variantKey: string; unitIndex: number; found: boolean; reason_de: string | null; alternatives: UnitAlternativeLike[] }
+interface UnitAlternativesRunnerLike {
+  run(input: unknown, o: { variantKey: string; unitIndex: number; swaps?: UnitSwapLike[]; max?: number; frame?: unknown; skew?: unknown[] }): Promise<UnitAlternativesResultLike>;
+  dispose(): void;
+}
+
+/** Antwort der Grundrissbibliothek pro Wohnung (Blockplan: platziert und mit den übrigen Teilstücken zusammengesetzt) */
+export interface UnitAlternativesView {
+  schema: 'plotra-unit-alternatives/1';
+  blockIndex: number;
+  variantIndex: number;
+  /** Schlüssel der Blockvariante, für die die Alternativen gelten (die App prüft, ob sie noch gilt) */
+  variantKey: string;
+  unitIndex: number;
+  /** übernommene Anordnungen, die in jeder Alternative gelten (wie angefragt) */
+  swaps: UnitSwapLike[];
+  /** warum es keine (weiteren) Alternativen gibt */
+  reason_de: string | null;
+  /** erst die gewählte Anordnung (current), dann die Alternativen mit ihrer ganzen Blockvariante */
+  alternatives: UnitAlternativeLike[];
+}
+
+/** Zwischenspeicher der Alternativen je Teilstück, Variante und Wohnung (Arbeitsspeicher, älteste fallen heraus) */
+const ALT_CACHE_MAX = 64;
 
 /**
  * Landesrecht-Profile, die der Dienst annimmt (= Blöcke in state-profiles.json des Generators, `stateProfileIds()`): alle 16
@@ -55,6 +83,8 @@ export interface FloorplanModule {
   generatorVersion(): string;
   /** Musterverzeichnis für die Bibliotheksansicht (nur Lesen); optional (ältere Pakete) */
   patternCatalog?(): unknown;
+  /** Grundrissbibliothek pro Wohnung: Rechenprozess für die Alternativen einer Wohnung; optional (ältere Pakete) */
+  createUnitAlternativesRunner?(o?: { deriveStorePath?: string; version?: string }): UnitAlternativesRunnerLike;
   IDENTITY_FRAME: unknown;
   /** Prüfteile für bearbeitete Grundrisse (lib/planCheck.ts); optional (ältere Pakete: Prüfung nicht verfügbar) */
   checkPlanDTO?: PlanCheckModule['checkPlanDTO'];
@@ -362,6 +392,8 @@ export class FloorplanService {
   private running: { job: FloorplanJob; handle: HandleLike | null } | null = null;
   private gen: GeneratorLike | null = null;
   private mod: FloorplanModule | null = null;
+  private altRunner: UnitAlternativesRunnerLike | null = null;
+  private altCache = new Map<string, Promise<UnitAlternativesResultLike>>();
 
   constructor(private ctx: Ctx, private deps: FloorplanServiceDeps) {}
 
@@ -483,6 +515,116 @@ export class FloorplanService {
     this.running?.handle?.cancel();
     this.gen?.dispose();
     this.gen = null;
+    this.altRunner?.dispose();
+    this.altRunner = null;
+  }
+
+  /**
+   * Grundrissbibliothek pro Wohnung (Nutzer 05.12.2026): die alternativen Raumanordnungen, die der Generator für das Feld der Wohnung
+   * `unitIndex` (1-basiert, units[].index des Blockplans) in der Blockvariante `variantIndex` findet – jede als ganze Blockvariante,
+   * in der nur diese Wohnung getauscht ist (platziert wie der Plan, mit den übrigen Teilstücken in derselben Variante zusammengesetzt).
+   * Der Lauf des Teilstücks wird in einem eigenen Rechenprozess neu gerechnet (deterministisch, gleiche Varianten wie der Auftrag) –
+   * ohne Kosten, Ergebnisse je Teilstück, Variante und Wohnung zwischengespeichert. `swaps`: schon übernommene Anordnungen derselben
+   * Blockvariante (Wohnung des Blockplans, Kennung der Ableitung) – sie gelten in jeder Alternative, auch in anderen Teilstücken. Nicht verfügbar (null + Grund), wenn der Plan des
+   * Abschnitts nicht aus der zuletzt gerechneten Teilung stammt (Ersatzteilung) oder der Generator die Funktion nicht kennt.
+   */
+  async unitAlternatives(job: FloorplanJob, blockIndex: number, variantIndex: number, unitIndex: number, swaps: readonly UnitSwapLike[] = []): Promise<UnitAlternativesView | { unavailable: string }> {
+    const mod = this.mod ?? (await loadFloorplan());
+    if (!mod?.createUnitAlternativesRunner) return { unavailable: 'Der Grundrissgenerator kennt die Grundrissbibliothek pro Wohnung noch nicht – packages/floorplan neu bauen.' };
+    const b = job.blocks.find((x) => x.blockIndex === blockIndex);
+    const v = b?.plan?.variants[variantIndex];
+    if (!b || !v) return { unavailable: 'Für diesen Abschnitt liegt kein Grundriss vor.' };
+    const none = 'Für diesen Abschnitt lassen sich keine Alternativen je Wohnung bilden (Grundriss aus einer Ersatzteilung oder Sonderform).';
+    // der ausgelieferte Plan muss aus den Teilstücken stammen, die der Block zuletzt gerechnet hat (combinePlans: Schlüssel mit „+“)
+    const pv = b.parts.map((p) => p.plan?.variants[variantIndex]);
+    if (!pv.length || pv.some((x) => !x) || pv.map((x) => x!.key).join('+') !== v.key || !b.geom) return { unavailable: none };
+    /** Teilstück und Wohnung darin (1-basiert) zu einer Wohnung des Blockplans */
+    const counts = pv.map((x) => ((x as { units?: unknown[] }).units ?? []).length);
+    const locate = (ui: number): { k: number; local: number } | null => {
+      let offset = 0;
+      for (let j = 0; j < counts.length; j++) {
+        if (ui > offset && ui <= offset + counts[j]!) return { k: j, local: ui - offset };
+        offset += counts[j]!;
+      }
+      return null;
+    };
+    const at = locate(unitIndex);
+    if (!at) return { unavailable: 'Diese Wohnung gibt es in der Variante nicht.' };
+    const swapsOf = new Map<number, UnitSwapLike[]>();
+    for (const sw of swaps) {
+      const l = locate(sw.unitIndex);
+      if (!l) return { unavailable: 'Eine übernommene Raumanordnung passt nicht mehr zu dieser Variante – bitte die Grundrisse neu berechnen.' };
+      swapsOf.set(l.k, [...(swapsOf.get(l.k) ?? []), { unitIndex: l.local, id: sw.id }]);
+    }
+    let inputs: ReturnType<FloorplanModule['blockToGenInputs']> | null = null;
+    /** Lauf eines Teilstücks im Rechenprozess (zwischengespeichert); null = Eingabe passt nicht mehr zum Auftrag */
+    const runPart = (k: number, local: number, sw: UnitSwapLike[]): Promise<UnitAlternativesResultLike> | null => {
+      const part = b.parts[k]!;
+      const ck = `${part.key}|${pv[k]!.key}|${local}|${JSON.stringify(sw)}`;
+      const hit = this.altCache.get(ck);
+      if (hit) return hit;
+      // Eingabe des Teilstücks wie beim Auftrag (deterministischer Adapter); nur wenn sie denselben Cache-Schlüssel ergibt
+      inputs ??= mod.blockToGenInputs(b.geom!, b.settings ?? {});
+      const cand = inputs.ok ? inputs.parts[k] : undefined;
+      if (!cand) return null;
+      const hash = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(cand.input));
+      if (cand.skew?.length) hash.update(JSON.stringify({ skew: cand.skew, frame: cand.frame }));
+      if (hash.digest('hex') !== part.key) return null;
+      this.altRunner ??= mod.createUnitAlternativesRunner!({ ...(this.ctx.cfg.floorplanUnitCache ? { deriveStorePath: this.ctx.cfg.floorplanUnitCache } : {}), version: mod.generatorVersion() });
+      const pending = this.altRunner.run(cand.input, { variantKey: pv[k]!.key, unitIndex: local, frame: cand.frame, ...(sw.length ? { swaps: sw } : {}), ...(cand.skew?.length ? { skew: cand.skew } : {}) });
+      this.altCache.set(ck, pending);
+      while (this.altCache.size > ALT_CACHE_MAX) this.altCache.delete(this.altCache.keys().next().value!);
+      pending.catch(() => this.altCache.delete(ck));
+      return pending;
+    };
+    const one = (variants: FloorplanVariantDTO[]): FloorplanDTO => ({ schema: 'plotra-floorplan/1', buildingId: '', blockIndex, variants, notice_de: null, attribution: null });
+    // übrige Teilstücke in dieser Variante: wie geplant, mit übernommenen Anordnungen ihre neu gebildete Variante (gesetzt)
+    const others: FloorplanDTO[] = [];
+    for (let j = 0; j < b.parts.length; j++) {
+      const p = b.parts[j]!;
+      const sw = swapsOf.get(j);
+      if (j === at.k || !sw?.length) {
+        others.push(one([p.plan!.variants[variantIndex]!]));
+        continue;
+      }
+      const run = runPart(j, sw[0]!.unitIndex, sw);
+      const cur = run ? (await run).alternatives.find((x) => x.current)?.variant : undefined;
+      if (!cur) return { unavailable: 'Die übernommenen Raumanordnungen lassen sich nicht mehr zusammen planen – bitte die Grundrisse neu berechnen.' };
+      others.push(placeMitred(mod, one([cur]), p.frame, p.skew, b));
+    }
+    const run = runPart(at.k, at.local, swapsOf.get(at.k) ?? []);
+    if (!run) return { unavailable: none };
+    const r = await run;
+    const part = b.parts[at.k]!;
+    const alternatives: UnitAlternativeLike[] = [];
+    for (const x of r.alternatives) {
+      // gewählte Anordnung ohne übernommene im Teilstück: die Wohnung des Blockplans (die App hat die Variante)
+      if (x.current && !x.variant) {
+        const u = (v as { units?: { index: number }[] }).units?.[unitIndex - 1];
+        if (u) alternatives.push({ id: x.id, patternId: x.patternId, cost: x.cost, current: true, unit: u });
+        continue;
+      }
+      if (!x.variant) continue;
+      // wie der Auftrag: setzen (Rahmen, schiefe Ecke, Gelenk, Sprünge, Verbund), dann mit den übrigen Teilstücken in dieser Variante
+      const placed = placeMitred(mod, one([x.variant]), part.frame, part.skew, b);
+      if (!placed.variants.length) continue;
+      const plans = others.map((p, j) => (j === at.k ? placed : p));
+      const combined = mod.combinePlans(plans, { buildingId: job.buildingId, blockIndex, attribution: b.plan!.attribution }).variants[0];
+      const u = (combined as { units?: { index: number }[] } | undefined)?.units?.[unitIndex - 1];
+      if (!combined || !u) continue;
+      alternatives.push({ id: x.id, patternId: x.patternId, cost: x.cost, current: x.current, unit: u, variant: { ...combined, rank: (v as { rank?: number }).rank ?? variantIndex + 1 } });
+    }
+    if (!alternatives.length && r.reason_de) return { unavailable: r.reason_de };
+    return {
+      schema: 'plotra-unit-alternatives/1',
+      blockIndex,
+      variantIndex,
+      variantKey: v.key,
+      unitIndex,
+      swaps: [...swaps],
+      reason_de: alternatives.length > 1 ? null : (r.reason_de ?? 'Der Generator findet für das Feld dieser Wohnung keine weitere Raumanordnung.'),
+      alternatives,
+    };
   }
 
   /** öffentliche Sicht eines Auftrags (ohne Eingaben, Rahmen und Cache-Schlüssel) */

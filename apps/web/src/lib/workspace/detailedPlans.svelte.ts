@@ -7,6 +7,7 @@ import { notify, openUpgrade, storage } from '../stores/ui';
 import { t } from '../i18n/index.svelte';
 import type { BuildingObject } from '../types';
 import type { FpJob, FpPlan, FpVariant } from './floorPlanDto';
+import type { FpUnitSwap } from './unitAlternatives.svelte';
 import { reverseRegion } from '../util/mapbox';
 import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, WIND_DIRS, isLegalState, lawOfRegion, resolveSetting, type DetectedLaw, type LegalState, type SiteRegion } from './siteDefaults';
 import type { SiteWind } from './siteWind';
@@ -86,6 +87,11 @@ interface Entry {
    * Übernehmen in der Karte
    */
   noiseAlternative?: { building: BuildingObject; summary_de: string } | null;
+  /**
+   * Grundrissbibliothek pro Wohnung: übernommene Blockvarianten (an plan.variants angehängt) je Abschnitt und Variantenschlüssel – mit
+   * der Variante des Servers, aus der sie entstanden sind, und den übernommenen Raumanordnungen (für die nächste Anfrage)
+   */
+  adopted?: Record<number, Record<string, { baseIndex: number; swaps: FpUnitSwap[] }>>;
   /** Übernahme eines Gebäudes vom Server (Teilung nach Lärm, genutzte Ersatzteilungen) – siehe start `opts` */
   adopt?: { adopt: (nb: BuildingObject) => void; current?: () => BuildingObject | undefined; done?: boolean };
 }
@@ -146,6 +152,22 @@ function loadOverrides(projectId: string): SiteOverrides {
   if (own) return validOverrides(own);
   const wind = storage.get<unknown>('fpWindFromDeg', null);
   return validOverrides({ streetNoise: storage.get<unknown>('fpStreetNoise', 'auto'), ...(typeof wind === 'number' ? { wind } : {}) });
+}
+
+/** übernommene Blockvarianten (Grundrissbibliothek pro Wohnung) bleiben, wenn der Server den Auftrag noch einmal schickt */
+function keepAdopted<J extends FpJob>(job: J, e: Entry): J {
+  if (!e.adopted || !e.job) return job;
+  const prev = e.job;
+  return {
+    ...job,
+    blocks: job.blocks.map((bl) => {
+      const keys = Object.keys(e.adopted?.[bl.blockIndex] ?? {});
+      const old = prev.blocks.find((x) => x.blockIndex === bl.blockIndex)?.plan;
+      if (!bl.plan || !old || !keys.length) return bl;
+      const extra = old.variants.filter((v) => keys.includes(v.key) && !bl.plan!.variants.some((w) => w.key === v.key));
+      return extra.length ? { ...bl, plan: { ...bl.plan, variants: [...bl.plan.variants, ...extra] } } : bl;
+    })
+  };
 }
 
 class DetailedPlans {
@@ -316,6 +338,41 @@ class DetailedPlans {
   }
 
   /**
+   * Grundrissbibliothek pro Wohnung: Anfrage für die gewählte Variante eines Abschnitts – die Variante des Servers und die schon
+   * übernommenen Raumanordnungen (bei einer übernommenen Variante die ihrer Herkunft). null = kein fertiges, aktuelles Ergebnis.
+   */
+  alternativesBase(b: BuildingObject, blockIndex: number): { jobId: string; variantIndex: number; swaps: FpUnitSwap[]; variant: FpVariant } | null {
+    const e = this.entries[b.id];
+    if (!e?.job || e.job.status !== 'done' || !this.isCurrent(b)) return null;
+    const plan = e.job.blocks.find((x) => x.blockIndex === blockIndex)?.plan;
+    const i = e.choice[blockIndex] ?? 0;
+    const v = plan?.variants[i];
+    if (!v) return null;
+    const o = e.adopted?.[blockIndex]?.[v.key];
+    return { jobId: e.job.id, variantIndex: o ? o.baseIndex : i, swaps: o ? o.swaps : [], variant: v };
+  }
+
+  /**
+   * Grundrissbibliothek pro Wohnung: eine Alternative übernehmen – ihre Blockvariante kommt zu den Varianten des Abschnitts (gleiche
+   * schon vorhanden: diese) und wird gewählt. `baseIndex`/`swaps`: Variante des Servers und übernommene Raumanordnungen der neuen
+   * Variante. Gilt wie die Variantenwahl für diese Sitzung; Plan-Blatt, 3D und Kennzahlen folgen der Wahl (effectivePlans).
+   */
+  adoptVariant(buildingId: string, blockIndex: number, variant: FpVariant, baseIndex: number, swaps: FpUnitSwap[]): number | null {
+    const e = this.entries[buildingId];
+    const bl = e?.job?.blocks.find((x) => x.blockIndex === blockIndex);
+    if (!e?.job || !bl?.plan) return null;
+    let i = bl.plan.variants.findIndex((x) => x.key === variant.key);
+    if (i < 0) {
+      i = bl.plan.variants.length;
+      const plan = { ...bl.plan, variants: [...bl.plan.variants, variant] };
+      e.job = { ...e.job, blocks: e.job.blocks.map((x) => (x === bl ? { ...x, plan } : x)) };
+    }
+    e.adopted = { ...e.adopted, [blockIndex]: { ...e.adopted?.[blockIndex], [variant.key]: { baseIndex, swaps } } };
+    e.choice = { ...e.choice, [blockIndex]: i };
+    return i;
+  }
+
+  /**
    * `scenarioPrisms`: Baukörper der übrigen Gebäude des Szenarios (Besonnung des Grundrisses, UMW-B5). `opts.adopt`: übernimmt das
    * Gebäude, wenn der Server die Teilung mit den Lärmwerten neu abgeleitet hat (Regel UMW-L12) – 3D, Kennzahlen und Grundrisse zeigen
    * dann dieselbe Teilung. `opts.current` liefert das Gebäude, wie es jetzt im Arbeitsbereich steht: hat der Nutzer es während der
@@ -409,7 +466,7 @@ class DetailedPlans {
         if (!now || this.signatureOf(now) === e.signature) adopt.adopt(nb);
         adopt = { ...adopt, done: true };
       }
-      this.entries[bid] = { ...e, job, ...(adopt ? { adopt } : {}) };
+      this.entries[bid] = { ...e, job: keepAdopted(job, e), ...(adopt ? { adopt } : {}) };
       if (job.status === 'failed' && was !== 'failed') notify.warning(job.error ?? t('No floor plan was found for this building.'), t('Floor plans'));
     } catch (err) {
       this.entries[bid]!.error = err instanceof Error ? err.message : String(err);

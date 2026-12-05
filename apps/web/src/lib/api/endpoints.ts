@@ -194,6 +194,13 @@ export const floorPlanApi = {
   // Raumflächen aus dem Bauteilmodell (Dok. 56 G3, planAreas.ts): Beschriftung, Wohnflächen und Kennzahlen folgen dem Modell
   get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
   cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
+  /**
+   * Grundrissbibliothek pro Wohnung: alternative Raumanordnungen für das Feld einer Wohnung eines fertigen Auftrags, jede als ganze
+   * Blockvariante (`swaps`: schon übernommene Anordnungen derselben Variante, sie gelten in jeder Alternative). Rechnet auf dem Server
+   * den Lauf des Teilstücks neu (Sekunden).
+   */
+  unitAlternatives: (jobId: string, body: { blockIndex: number; variantIndex: number; unitIndex: number; swaps?: { unitIndex: number; id: string }[] }) =>
+    http.post<import('../workspace/unitAlternatives.svelte').FpUnitAlternatives>(`/compute/floor-plans/${jobId}/unit-alternatives`, body, { timeout: 5 * 60_000 }),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };
