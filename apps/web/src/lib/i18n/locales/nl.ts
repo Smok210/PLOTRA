@@ -5296,5 +5296,10 @@ const dict: Record<string, string> = {
   "Rail lines, wide waters, motorways": "Spoorlijnen, brede wateren, snelwegen",
   "Fan out": "Waaier",
   "Fetching the 3D model of the surroundings, this can take a moment": "3D-model van de omgeving wordt opgehaald, dit kan even duren",
+  "First re-divides sections so that no apartment faces only the side with less than 1.5 h of sun on 21 March. Then lowers buildings or sections that still shade apartments of other buildings, one storey per round (at most 6 rounds, not below 3 storeys).": "Deelt eerst secties opnieuw in, zodat geen woning alleen aan de zijde met minder dan 1,5 uur zon op 21 maart ligt. Verlaagt daarna gebouwen of secties die woningen van andere volumes nog beschaduwen, één bouwlaag per ronde (hoogstens 6 rondes, niet onder 3 bouwlagen).",
+  "Apartments re-divided and storeys lowered. Undo with Ctrl/⌘ + Z.": "Woningen opnieuw ingedeeld en bouwlagen verlaagd. Ongedaan maken met Ctrl/⌘ + Z.",
+  "Apartments re-divided. Undo with Ctrl/⌘ + Z.": "Woningen opnieuw ingedeeld. Ongedaan maken met Ctrl/⌘ + Z.",
+  "Re-divided buildings": "Opnieuw ingedeelde gebouwen",
+  "Calculates a proposal first. Applying it changes the apartment division and the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Berekent eerst een voorstel. Overnemen wijzigt de woningindeling en de geometrie: beschaduwende gebouwen verliezen bouwlagen. Ongedaan maken met Ctrl/⌘ + Z.",
 };
 export default dict;

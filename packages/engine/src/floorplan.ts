@@ -14,6 +14,7 @@ import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isEckkernLgId, isLaubengangCId, isL
 import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
+import { blockSunPlan, teilungSunOf, type SunSides, type TeilungSun } from './sunDivision.js';
 import { fitWidths, lgMaxWidth, lgMinWidth, lgRange, type LgPos } from './laubengang.js';
 import { snapToAxes } from './axisSnap.js';
 import type { BlockPlanConfig, LineData, LineType, Mesh, MeshData, MeshProperties, MeshType } from './types.js';
@@ -135,6 +136,8 @@ export interface Teilung {
   corridors?: TeilungGallery[];
   /** Schallschutz-Grundriss (Regel UMW-L12, noiseDivision.ts): nur, wenn der Block eine laute und eine ruhigere Seite hat */
   noise?: TeilungNoise;
+  /** Besonnung in der Teilung (Regel BES-T1, sunDivision.ts): nur, wenn der Block eine dunkle und eine helle Längsseite hat und UMW-L12 nicht greift */
+  sun?: TeilungSun;
   /**
    * Ersatzteilung (schiefe Ecke mit 4-Zi-Eckmuster, Ecke zwischen verschieden tiefen Schenkeln): der Server rechnet sie, wenn diese
    * Teilung keinen Grundriss bekommt. Eine Ersatzteilung kann ihrerseits eine haben (Kette, der Server versucht höchstens drei).
@@ -289,6 +292,11 @@ export interface PlanBlockInput {
    * Ohne Angabe bzw. ohne laute und ruhigere Seite: Teilung wie bisher.
    */
   sideNoise?: SideNoiseMap;
+  /**
+   * Sonnenstunden je Blockseite (Regel BES-T1, sunDivision.ts, Block.sunSides): die dunkle Längsseite gilt für die Teilung wie die laute
+   * Seite (dieselben Schalter noiseKeepTypes/noiseReport/noiseHoldMix/noiseMeasureOnly); Lärm geht vor. Ergebnis in Teilung.sun.
+   */
+  sunSides?: SunSides;
   /** Regel UMW-L12 im Eckmodul nur mit denselben Wohnungstypen wie die Teilung ohne Lärm (Wohnungsmix ±10 %, building.ts) */
   noiseKeepTypes?: boolean;
   /**
@@ -2529,7 +2537,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // ohne regelkonforme Teilung die alte Teilung mit Querkern
   const landD = sharedLandingDepth();
   // Regel UMW-L12: laute und ruhigere Längsseite des Blocks (null: Teilung wie ohne Lärm)
-  const noisePlan = generic ? null : blockNoisePlan(input.sideNoise);
+  const lawNoisePlan = generic ? null : blockNoisePlan(input.sideNoise);
+  // Regel BES-T1: dunkle Längsseite wie die laute Seite (nur ohne Lärmlage)
+  const sunPlan = generic || lawNoisePlan ? null : blockSunPlan(input.sunSides);
+  const noisePlan = lawNoisePlan ?? sunPlan;
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
     layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? (input.noiseMeasureOnly ? { noise: noisePlan, noiseMeasureOnly: true } : { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport, noiseHoldMix: !!input.noiseHoldMix }) : {}) });
   const eckW = coreW + ECK_STICH;
@@ -2919,7 +2930,11 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // schiefe Ecke mit 4-Zi-L-Feld: building.ts legt dann die Teilung ohne 4-Zi-Eckmuster als Ersatz ab (Teilung.alt)
   const skewL4 = !!skew && !input.noL4Skew && !!corner?.types.some((t, i) => t === '3-bed' && (corner.layout.tiles[i]?.length ?? 0) > 1);
   if (teilung) annotateTeilungFit({ teilung, centerline: input.centerline, width: w, outerWallThickness: cfg.outerWallThickness, startGable: !!input.startGable, endGable: !!input.endGable, cornerViolations: corner?.violations ?? knotMiss });
-  if (teilung && noisePlan) teilung.noise = teilungNoise(noisePlan, layout, unitTypes, strips, t, !!input.startGable, !!input.endGable, corner ? corner.noise ?? null : undefined, mirror, teilung.access === 'laubengang');
+  if (teilung && noisePlan) {
+    const nz = teilungNoise(noisePlan, layout, unitTypes, strips, t, !!input.startGable, !!input.endGable, corner ? corner.noise ?? null : undefined, mirror, teilung.access === 'laubengang');
+    if (sunPlan) teilung.sun = teilungSunOf(nz);
+    else teilung.noise = nz;
+  }
   const wallEdges = generic ? [] : unitWallEdges(layout.tiles);
   // Point house storeys next to a lower wing (covered sides) – their own plan (two units with free facades)
   const coveredAt = (f: number) => new Set((point ? input.covered ?? [] : []).filter((c) => f < c.floors).map((c) => c.side));

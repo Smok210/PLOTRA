@@ -33,6 +33,7 @@ import {
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
 import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
+import { blockSunPlan, type SunSides } from './sunDivision.js';
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
@@ -75,6 +76,8 @@ export interface BlockSpec {
   sideNoise?: SideNoiseMap;
   /** Lärmwerte des Umweltdienstes je Seite (nur für die Teilung, nicht gespeichert; eigene Angaben haben Vorrang) */
   serviceNoise?: SideNoiseMap;
+  /** Sonnenstunden je Seite (Block.sunSides, wird gespeichert; Regel BES-T1, sunDivision.ts) */
+  sunSides?: SunSides;
 }
 
 export interface BuildingSpec {
@@ -488,6 +491,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           roof: bs.roof ?? { type: 'flat' },
           ...(plan.teilung ? { teilung: plan.teilung } : {}),
           ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
+          ...(bs.sunSides ? { sunSides: bs.sunSides } : {}),
         });
         return;
       }
@@ -513,7 +517,10 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // viele Schlafräume an die Straße wie vorher (Messung 16.11.2026, B2/B3/B6/B7)
     const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
     // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
-    const noiseIn = { ...(sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}) };
+    // Regel BES-T1: dunkle Längsseite wie die laute Seite (planBlock: nur ohne Lärmlage)
+    const sunSides = bs.sunSides;
+    const sunRule = !!sunSides && !(sideNoise && blockNoisePlan(sideNoise)) && !!blockSunPlan(sunSides);
+    const noiseIn = { ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), ...((sideNoise || sunRule) && keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}), ...(bs.jointEnds ? { jointEnds: bs.jointEnds } : {}) };
     let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
     const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
@@ -717,7 +724,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // mehr Felder außerhalb der gemessenen Spannen oder ohne Kernzugang.
     // Zweispänner behalten die Kernseite (beide Wohnungen durchgesteckt; mit dem Kern an der lauten Seite legte der Generator in
     // Leipziger 1 die Wohnküche an den Hof, Messung 16.11.2026)
-    if (sideNoise && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
+    if ((sunRule || (sideNoise && blockNoisePlan(sideNoise))) && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3) {
       const trialOf = (flip: boolean) => {
         const t = planBlock({
           centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,
@@ -726,7 +733,9 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         });
         const hard = (t.teilung ? teilungInfeasibleFields({ teilung: t.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) : 0) +
           t.layout.tiles.filter((x) => x.length && coreContact(x, t.layout.cores) < 0.99).length;
-        return { lob: t.teilung?.noise?.loudOnlyBedroomUnits ?? 0, lo: t.teilung?.noise?.loudOnly ?? 0, hard };
+        // Besonnung: jede Wohnung nur an der dunklen Seite zählt (auch 1 Zi)
+        const so = t.teilung?.sun?.darkOnly;
+        return { lob: so ?? t.teilung?.noise?.loudOnlyBedroomUnits ?? 0, lo: so ?? t.teilung?.noise?.loudOnly ?? 0, hard };
       };
       const cur = trialOf(flipped);
       if (cur.lo > 0) {
@@ -754,7 +763,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       flipped,
       covered: bs.covered,
       ...noiseIn,
-      ...(sideNoise ? { noiseReport: true, ...(mixLeave ? {} : { noiseHoldMix: true }) } : {}),
+      ...(sideNoise || sunRule ? { noiseReport: true, ...(mixLeave ? {} : { noiseHoldMix: true }) } : {}),
       ...(bs.mitre ? { mitre: bs.mitre } : {}),
     });
     // schiefe Ecke mit 4-Zi-Eckmuster (Nutzer 14.11.2026): die Teilung, die ohne das Muster gewählt würde, als Ersatz – der Server
@@ -820,18 +829,19 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Regel UMW-L12: Eckteilung nach Lärm – die Teilung ohne Lärm als Ersatz direkt dahinter (hinter einer Ersatzteilung ohne
     // 4-Zi-Eckmuster mit Lärm), damit der Server auf sie zurückfällt, wenn die neue Feldaufteilung keinen Grundriss bekommt (Nutzervorgabe:
     // kein Block ohne Plan); Laubengang-Ecken haben ihre eigene Kette
-    if (bs.corner && sideNoise && plan.teilung?.noise && plan.teilung.noise.stage !== 'none' && plan.teilung.access !== 'laubengang') {
+    const ruled = plan.teilung?.noise ?? plan.teilung?.sun;
+    if (bs.corner && (sideNoise || sunRule) && plan.teilung && ruled && ruled.stage !== 'none' && plan.teilung.access !== 'laubengang') {
       const blind = planBlock({
         centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
         firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
         blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
         // Teilung ohne Lärm, Lärmregel nur gemessen (Befund bleibt, wenn der Grundriss-Dienst sie übernimmt: adoptTeilungAlternatives)
-        sideNoise, noiseMeasureOnly: true,
+        ...(sideNoise ? { sideNoise } : {}), ...(sunSides ? { sunSides } : {}), noiseMeasureOnly: true,
       }).teilung;
       const known = new Set<string>();
       for (let t: Teilung | undefined = plan.teilung; t; t = t.alt) known.add(JSON.stringify(t.fields));
       if (blind && !known.has(JSON.stringify(blind.fields))) {
-        const after = plan.teilung.alt?.noise ? plan.teilung.alt : plan.teilung;
+        const after = plan.teilung.alt?.noise || plan.teilung.alt?.sun ? plan.teilung.alt! : plan.teilung;
         const copy: Teilung = { ...blind, alt: after.alt };
         if (!copy.alt) delete copy.alt;
         after.alt = copy;
@@ -916,6 +926,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
       ...(bs.covered?.length ? { coveredSides: bs.covered } : {}),
       ...(plan.teilung ? { teilung: plan.teilung } : {}),
       ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
+      ...(bs.sunSides ? { sunSides: bs.sunSides } : {}),
     });
   });
   const building: Building = {

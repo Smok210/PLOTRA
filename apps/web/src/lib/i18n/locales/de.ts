@@ -5296,5 +5296,10 @@ const dict: Record<string, string> = {
   "Rail lines, wide waters, motorways": "Bahntrassen, breite Gewässer, Autobahnen",
   "Fan out": "Fächer",
   "Fetching the 3D model of the surroundings, this can take a moment": "3D-Modell der Umgebung wird geholt, das kann einen Moment dauern",
+  "First re-divides sections so that no apartment faces only the side with less than 1.5 h of sun on 21 March. Then lowers buildings or sections that still shade apartments of other buildings, one storey per round (at most 6 rounds, not below 3 storeys).": "Teilt zuerst Abschnitte neu, damit keine Wohnung nur an der Seite mit weniger als 1,5 h Sonne am 21. März liegt. Senkt danach Gebäude oder Abschnitte, die Wohnungen anderer Baukörper noch verschatten, je Runde um ein Geschoss (höchstens 6 Runden, nicht unter 3 Geschosse).",
+  "Apartments re-divided and storeys lowered. Undo with Ctrl/⌘ + Z.": "Wohnungen neu geteilt und Geschosse abgesenkt. Rückgängig mit Strg/⌘ + Z.",
+  "Apartments re-divided. Undo with Ctrl/⌘ + Z.": "Wohnungen neu geteilt. Rückgängig mit Strg/⌘ + Z.",
+  "Re-divided buildings": "Neu geteilte Gebäude",
+  "Calculates a proposal first. Applying it changes the apartment division and the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Berechnet zuerst einen Vorschlag. Übernehmen verändert die Wohnungsteilung und die Geometrie: verschattende Gebäude verlieren Geschosse. Rückgängig mit Strg/⌘ + Z.",
 };
 export default dict;

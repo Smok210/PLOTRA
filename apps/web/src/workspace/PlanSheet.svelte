@@ -2698,7 +2698,7 @@
       {#if envLegend}
         <!-- Legende der farbigen Fassadenränder (02.12.2026): schwebend unten links, damit sie auch bei schmalem Blatt
              sichtbar bleibt (die Kopfzeilen-Legende weicht dort); vorher nur per Maus-Hinweis an der Linie erklärt -->
-        <div class="band-legend" role="group" aria-label={envLegend.name}>
+        <div class="band-legend" class:over-scale={!!scaleBar} role="group" aria-label={envLegend.name}>
           <span class="bl-titel">{envLegend.name}</span>
           {#if envLegend.title}<span class="bl-sub">{envLegend.title}</span>{/if}
           <ul>
@@ -2934,6 +2934,10 @@
     line-height: var(--p-zeile-klein);
     color: var(--tinte);
     cursor: default;
+  }
+  /* über der Maßstabsleiste am unteren Rand (SheetViewControls: 14 px Abstand + rund 20 px hoch), nicht auf ihr (Nutzer 05.12.2026) */
+  .band-legend.over-scale {
+    bottom: 48px;
   }
   .band-legend ul {
     display: flex;

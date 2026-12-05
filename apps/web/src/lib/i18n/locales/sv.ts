@@ -5296,5 +5296,10 @@ const dict: Record<string, string> = {
   "Rail lines, wide waters, motorways": "Järnvägar, breda vatten, motorvägar",
   "Fan out": "Solfjäder",
   "Fetching the 3D model of the surroundings, this can take a moment": "Hämtar 3D-modellen av omgivningen, det kan ta en stund",
+  "First re-divides sections so that no apartment faces only the side with less than 1.5 h of sun on 21 March. Then lowers buildings or sections that still shade apartments of other buildings, one storey per round (at most 6 rounds, not below 3 storeys).": "Delar först om sektioner så att ingen lägenhet bara vetter mot sidan med mindre än 1,5 h sol den 21 mars. Sänker sedan byggnader eller sektioner som fortfarande skuggar lägenheter i andra volymer, en våning per omgång (högst 6 omgångar, inte under 3 våningar).",
+  "Apartments re-divided and storeys lowered. Undo with Ctrl/⌘ + Z.": "Lägenheter omdelade och våningar sänkta. Ångra med Ctrl/⌘ + Z.",
+  "Apartments re-divided. Undo with Ctrl/⌘ + Z.": "Lägenheter omdelade. Ångra med Ctrl/⌘ + Z.",
+  "Re-divided buildings": "Omdelade byggnader",
+  "Calculates a proposal first. Applying it changes the apartment division and the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Beräknar först ett förslag. Att tillämpa det ändrar lägenhetsindelningen och geometrin: skuggande byggnader förlorar våningar. Ångra med Ctrl/⌘ + Z.",
 };
 export default dict;

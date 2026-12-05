@@ -76,6 +76,7 @@
   let applying = $state(false);
   let proposal = $state.raw<{ base: PlotraObject[]; p: SunProposal | null } | null>(null);
   const current = $derived(proposal && proposal.base === ws.objects ? proposal.p : undefined);
+  const hasProposal = $derived(!!current && (current.changes.length > 0 || current.redivided.length > 0));
   async function improve() {
     if (improving) return;
     improving = true;
@@ -83,7 +84,8 @@
     try {
       const base = ws.objects;
       const ctx = ws.showContext ? contextBuildings.map((b) => ({ polygon: b.polygon, height: b.height })) : [];
-      proposal = { base, p: proposeSunImprovement(base, ctx, ws.referencePoint) };
+      // erst die Teilung (Engine, ohne Flächenverlust), dann die Absenkung
+      proposal = { base, p: await proposeSunImprovement(base, ctx, ws.referencePoint, ws.readOnly ? {} : { redivide: (b) => ws.previewRegenerate(b) }) };
       // Ergebnis sichtbar machen: Einfärbung „Besonnung je Wohnung“
       if (proposal.p) ws.colorBy = 'unitSun';
     } finally {
@@ -92,11 +94,11 @@
   }
   async function applyProposal() {
     const p = current;
-    if (!p || !p.changes.length || applying) return;
+    if (!p || !(p.changes.length || p.redivided.length) || applying) return;
     applying = true;
     try {
-      const ok = await ws.applyFloorChanges(p.changes);
-      if (ok) notify.success(t('Storeys lowered. Undo with Ctrl/⌘ + Z.'), t('Improve sunlight'));
+      const ok = await ws.applySunImprovement(p.redivided, p.changes);
+      if (ok) notify.success(p.changes.length ? (p.redivided.length ? t('Apartments re-divided and storeys lowered. Undo with Ctrl/⌘ + Z.') : t('Storeys lowered. Undo with Ctrl/⌘ + Z.')) : t('Apartments re-divided. Undo with Ctrl/⌘ + Z.'), t('Improve sunlight'));
       proposal = null;
     } finally {
       applying = false;
@@ -179,10 +181,10 @@
 <!-- Besonnung verbessern (Planimetric „Improve sunlight“): Verschatter je Runde um ein Geschoss absenken, Vorschlag mit Vorher/Nachher -->
 <div class="section">
   <span class="lbl">{t('Sunlight per apartment')}</span>
-  <p class="desc">{t('Lowers buildings or sections that shade apartments of other buildings below 1.5 h on 21 March, one storey per round (at most 6 rounds, not below 3 storeys).')}</p>
+  <p class="desc">{t('First re-divides sections so that no apartment faces only the side with less than 1.5 h of sun on 21 March. Then lowers buildings or sections that still shade apartments of other buildings, one storey per round (at most 6 rounds, not below 3 storeys).')}</p>
   {#if current === null}
     <p class="muted small">{t('No apartments to assess. Detailed floor plans are needed.')}</p>
-  {:else if current && !current.changes.length}
+  {:else if current && !hasProposal}
     <p class="muted small">{t('No improvement found: {share} % of {count} apartments reach at least 1.5 h.', { share: sharePct(current.result.before.share), count: current.result.before.count })}</p>
   {:else if current}
     <dl class="proposal wert">
@@ -192,8 +194,14 @@
       <dd>{current.result.before.count} → {current.result.after.count}</dd>
       <dt>{t('Lost GFA')}</dt>
       <dd>{formatNumber(current.result.lostGfa, 0)} m²</dd>
-      <dt>{t('Lowered')}</dt>
-      <dd>{t('{n} buildings/sections, {r} rounds', { n: current.changes.length, r: current.result.rounds })}</dd>
+      {#if current.redivided.length}
+        <dt>{t('Re-divided buildings')}</dt>
+        <dd>{current.redivided.length}{#if current.divided && current.changes.length}{' '}({sharePct(current.divided.share)} %){/if}</dd>
+      {/if}
+      {#if current.changes.length}
+        <dt>{t('Lowered')}</dt>
+        <dd>{t('{n} buildings/sections, {r} rounds', { n: current.changes.length, r: current.result.rounds })}</dd>
+      {/if}
     </dl>
     {#if !ws.readOnly}
       <div class="row">
@@ -202,9 +210,9 @@
       </div>
     {/if}
   {/if}
-  {#if !current?.changes.length}
+  {#if !hasProposal}
     <!-- Hinweis am Knopf: das Übernehmen des Vorschlags verändert die Geometrie (Geschosse) -->
-    <span class="improve-tip" use:tooltip={{ text: t('Improve sunlight'), description: t('Calculates a proposal first. Applying it changes the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.'), placement: 'top' }}>
+    <span class="improve-tip" use:tooltip={{ text: t('Improve sunlight'), description: t('Calculates a proposal first. Applying it changes the apartment division and the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.'), placement: 'top' }}>
       <Button stretch icon="sun" loading={improving} disabled={ws.readOnly} onclick={improve}>{t('Improve sunlight')}</Button>
     </span>
   {/if}

@@ -3202,6 +3202,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         roof: bl.roof,
         covered: bl.coveredSides,
         ...(bl.sideNoise ? { sideNoise: bl.sideNoise } : {}),
+        ...(bl.sunSides ? { sunSides: bl.sunSides } : {}),
         ...(serviceNoise[i] ? { serviceNoise: serviceNoise[i] } : {}),
       };
     });

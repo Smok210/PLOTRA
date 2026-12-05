@@ -64,6 +64,8 @@ export type { TowerOptions, TowerResult } from './tower.js';
 export { sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, stairRun, ECK_STICH, hochhausCore, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 export { blockNoisePlan, mergeSideNoise, sleepNoiseLevel, NOISE_LOUD_NIGHT_DB, NOISE_LOUD_LA_DB, NOISE_VERY_HIGH_NIGHT_DB, NOISE_VERY_HIGH_LA_DB, NOISE_QUIETER_DB } from './noiseDivision.js';
 export type { SideNoiseValue, SideNoiseMap, BlockNoisePlan, TeilungNoise } from './noiseDivision.js';
+export { blockSunPlan, SUN_SIDE_MIN_H } from './sunDivision.js';
+export type { SunSides, TeilungSun } from './sunDivision.js';
 export { laubengangNoiseAlternative } from './noiseAlternative.js';
 export type { NoiseAlternative, NoiseVariantMetrics } from './noiseAlternative.js';
 export { galleryLegConflicts } from './teilungCheck.js';

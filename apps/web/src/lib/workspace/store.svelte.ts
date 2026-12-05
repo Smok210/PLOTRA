@@ -1234,6 +1234,43 @@ export class WorkspaceStore {
   }
 
   /**
+   * Gebäude von der Engine neu rechnen lassen, ohne das Ergebnis zu übernehmen (Besonnung verbessern: Teilung nach den Sonnenstunden
+   * je Blockseite, Block.sunSides – gleiche Abschnitte, Typologien und Varianten). null, wenn die Rechnung scheitert oder das
+   * Gebäude dabei in mehrere Teile zerfiele.
+   */
+  async previewRegenerate(b: BuildingObject, options: Record<string, unknown> = {}): Promise<BuildingObject | null> {
+    const noiseEnv = noiseEnvironmentOf(environmentData.of(b));
+    try {
+      const res = await computeApi.regenerateBuilding({
+        projectId: this.projectId,
+        building: persistable([b])[0] as BuildingObject,
+        blockPlanGenerationParamsList: this.gableParams(b),
+        userProjectDefaults: this.globalInputs,
+        options: { targetUnitDistribution: b.targets?.targetUnitDistribution, ...options },
+        ...(noiseEnv ? { environment: noiseEnv } : {})
+      });
+      const parts = res.success ? (res.plotraObjects.filter((o) => o.type === 'building') as BuildingObject[]) : [];
+      return parts.length === 1 ? carryOverrides(b, { ...parts[0]!, id: b.id }) : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Vorschlag von „Besonnung verbessern“ übernehmen: neu geteilte Gebäude einsetzen (sofern sie seit dem Vorschlag unverändert
+   * sind), dann die Geschosse absenken – zusammen ein Rückgängig-Schritt. false, wenn eine Neuberechnung scheitert.
+   */
+  async applySunImprovement(redivided: readonly BuildingObject[], changes: readonly FloorChange[]): Promise<boolean> {
+    if (this.readOnly || (!redivided.length && !changes.length)) return false;
+    const before = this.objects;
+    const byId = new Map(redivided.filter((b) => !(this.objects.find((o) => o.id === b.id) as BuildingObject | undefined)?.properties?.isLocked).map((b) => [b.id, b]));
+    if (byId.size) this.commit(this.objects.map((o) => byId.get(o.id) ?? o));
+    const ok = changes.length ? await this.applyFloorChanges(changes) : true;
+    this.squashSince(before, true);
+    return ok;
+  }
+
+  /**
    * Geschosszahlen mehrerer Gebäude bzw. Abschnitte ändern (Besonnung verbessern): einfache Gebäude direkt, detaillierte über die
    * Neuberechnung (Abschnitte, Wohnungen) – zusammen ein Rückgängig-Schritt. false, wenn eine Neuberechnung scheitert (die übrigen
    * Änderungen bleiben dann stehen und lassen sich ebenfalls in einem Schritt zurücknehmen).

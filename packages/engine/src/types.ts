@@ -4,6 +4,7 @@
  */
 import type { Teilung } from './floorplan.js';
 import type { SideNoiseMap } from './noiseDivision.js';
+import type { SunSides } from './sunDivision.js';
 import type { NoiseAlternative } from './noiseAlternative.js';
 
 export interface Point2 {
@@ -122,6 +123,11 @@ export interface Block {
    * (Regel UMW-L12, noiseDivision.ts); die Engine übernimmt sie beim Neuberechnen auf die Blöcke an gleicher Lage.
    */
   sideNoise?: SideNoiseMap;
+  /**
+   * Mögliche Sonnenstunden am 21. März je Seite (Regel BES-T1, sunDivision.ts): von „Besonnung verbessern“ gegen Szenario und Umgebung
+   * gerechnet. Die Teilung meidet damit Wohnungen nur an der dunklen Seite; bleibt beim Neuberechnen am Block gleicher Lage.
+   */
+  sunSides?: SunSides;
 }
 
 /** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
