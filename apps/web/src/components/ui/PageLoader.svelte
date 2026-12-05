@@ -17,23 +17,50 @@
   }
   let { label, fixed = true, delay = false }: Props = $props();
 
-  // Schleife: Punkt für Punkt (0…5), dann schließt sich der Umriss kurz, dann von vorn
-  let step = $state(0);
-  const lit = $derived(Math.min(step, 5));
-  const complete = $derived(step >= 6);
+  // Schleife, durchgehend im Uhrzeigersinn (05.12.2026: kein Rücksprung am Ende): die vier Ecken schwenken ein, das Zeichen macht
+  // eine Vierteldrehung, die Ecken schwenken nach vorn aus und kommen von hinten wieder. Die Drehung zählt hoch und geht nie zurück.
+  let lit = $state(0);
+  let complete = $state(false);
+  let leaving = $state(false);
+  let turns = $state(0);
   onMount(() => {
     if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-      step = 6;
+      lit = 4;
+      complete = true;
       return;
     }
-    const timer = setInterval(() => (step = step >= 7 ? 0 : step + 1), 440);
-    return () => clearInterval(timer);
+    let alive = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const wait = (ms: number) => new Promise<void>((r) => (timer = setTimeout(r, ms)));
+    void (async () => {
+      await wait(200);
+      while (alive) {
+        for (let i = 1; i <= 4 && alive; i++) {
+          lit = i;
+          await wait(440);
+        }
+        complete = true;
+        turns += 1;
+        await wait(900);
+        complete = false;
+        leaving = true;
+        await wait(700);
+        // die Ecken sind fort; von vorn
+        leaving = false;
+        lit = 0;
+        await wait(120);
+      }
+    })();
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
   });
 </script>
 
 <div class="loader" class:fixed class:delay role="status" aria-label={label ?? t('Loading')}>
   <div class="inner">
-    <LoaderMark {lit} {complete} />
+    <LoaderMark {lit} {complete} {turns} {leaving} />
     <p class="zeile" aria-hidden="true">{label ?? ' '}</p>
   </div>
 </div>
