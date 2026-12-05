@@ -139,6 +139,8 @@
     'zone-stats': '<path d="M4 8 10 4h7l3 6-3 9H7l-3-5z" stroke-dasharray="3 2.2"/><path d="M9.5 15v-2.5M12.5 15V9.5M15.5 15v-4"/>',
     'mode-whole': '<path d="M4 8 10 4h7l3 6-3 9H7l-3-5z"/><rect x="8" y="8.5" width="8.5" height="7" rx=".8"/>',
     'mode-subdivide': '<path d="M4 8 10 4h7l3 6-3 9H7l-3-5z"/><rect x="7.5" y="7.5" width="4" height="3.6" rx=".5"/><rect x="13" y="7.5" width="4" height="3.6" rx=".5"/><rect x="7.5" y="12.8" width="4" height="3.6" rx=".5"/><rect x="13" y="12.8" width="4" height="3.6" rx=".5"/>',
+    // Wohnungsteilung eines Riegels: Umriss mit Trennwänden – das Zonen-Icon mit vier Kästchen lief im kleinen Knopf zu einem Fleck zu
+    division: '<rect x="3.5" y="6.5" width="17" height="11"/><path d="M9.5 6.5v11M15 6.5v11M9.5 12H15"/>',
     'roof-flat': '<path d="M2 20h20M5 20v-9M19 20v-9M4 11h16"/>',
     'roof-gable': '<path d="M2 20h20M5 20v-8l7-6 7 6v8"/>',
     'roof-truncated': '<path d="M2 20h20M5 20v-8l3-2 1.5-3h5L16 10l3 2v8"/>',

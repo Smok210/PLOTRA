@@ -2317,7 +2317,7 @@
       {#if anyEdited && !editing}<span class="edited-tag">{t('Edited')}</span>{/if}
       {#if canDivide}
         {#if dividing && building && divisionBlocks.some((k) => hasUserDivision(building, k))}<Button size="small" variant="ghost" icon="refresh" onclick={resetDivision}>{t('Automatic division')}</Button>{/if}
-        <Button size="small" variant={dividing ? 'primary' : 'secondary'} icon={dividing ? 'check' : 'mode-subdivide'} onclick={() => { dividing = !dividing; mergeFrom = null; }} data-testid="division-edit-toggle">{dividing ? t('Done') : t('Edit division')}</Button>
+        <Button size="small" variant={dividing ? 'primary' : 'secondary'} icon={dividing ? 'check' : 'division'} onclick={() => { dividing = !dividing; mergeFrom = null; }} data-testid="division-edit-toggle">{dividing ? t('Done') : t('Edit division')}</Button>
       {/if}
       {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
       {#if viewLock && !editing}

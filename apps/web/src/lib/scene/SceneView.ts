@@ -1128,9 +1128,9 @@ export class SceneView {
   private fatLineMaterials = new Set<LineMaterial>();
 
   /** Closed polyline with a real pixel width (WebGL lines are always 1 px) – used for zone outlines (≈ 2 px). */
-  fatLoop(poly: Point2[], y: number, color: number, widthPx = 2, dashed = false) {
+  fatLoop(poly: Point2[], y: number, color: number, widthPx = 2, dashed = false, closed = true) {
     const pts: number[] = [];
-    for (const p of [...poly, poly[0]]) pts.push(p.x, y, -p.y);
+    for (const p of closed ? [...poly, poly[0]] : poly) pts.push(p.x, y, -p.y);
     const g = new LineGeometry();
     g.setPositions(pts);
     const m = new LineMaterial({ color, linewidth: widthPx, dashed, dashSize: 2, gapSize: 1.5, worldUnits: false });
@@ -5246,6 +5246,8 @@ export class SceneView {
       zone?: boolean;
       /** Parkplatz: Asphalt mit Stellplatzmarkierung schon beim Aufspannen (Nutzer 01.12.2026) */
       parking?: boolean;
+      /** Geländemodellierung: Vorschau im Blau der fertigen Fläche */
+      terrain?: boolean;
       closing?: boolean;
       finishing?: boolean;
       snapped?: boolean;
@@ -5257,9 +5259,12 @@ export class SceneView {
     // preview line: vertices + hover point; closed back to the first vertex once a polygon exists
     const pts = cursor && !opts.closing && !opts.finishing ? [...points, cursor] : [...points];
     const closeLine = closed || (opts.zone ? pts.length >= 3 : !!opts.closing);
+    // Flächen (Zonen, Geländemodellierung): kräftige Linie in der Farbe der fertigen Fläche ab dem zweiten Punkt – die helle
+    // 1-px-Linie verschwand auf dem hellen Gelände, die Form war erst nach dem Schließen zu sehen (Nutzer 05.12.2026)
+    const zoneColor = opts.terrain ? COLORS.siteSelected : COLORS.generative;
     if (pts.length >= 2) {
-      const l = lineLoop(pts, 0.3, COLORS.selectedHovered, false, closeLine);
-      (l.material as THREE.LineBasicMaterial).depthTest = false;
+      const l = opts.zone ? this.fatLoop(pts, 0.3, zoneColor, 2, false, closeLine) : lineLoop(pts, 0.3, COLORS.selectedHovered, false, closeLine);
+      (l.material as THREE.Material).depthTest = false;
       l.renderOrder = 997;
       this.overlay.add(l);
     }
@@ -5281,19 +5286,22 @@ export class SceneView {
       else {
         const f = flatShape(polygon, 0.25);
         // zone preview uses the generative-zone fill (mint, #b8b8b8 @ 20 %); buildings the selection blue
-        if (f)
-          this.overlay.add(
-            new THREE.Mesh(
-              f,
-              new THREE.MeshBasicMaterial({
-                color: opts.zone ? COLORS.generativeFill : COLORS.selected,
-                transparent: true,
-                opacity: opts.zone ? 0.2 : 0.35,
-                depthWrite: false,
-                side: THREE.DoubleSide
-              })
-            )
+        if (f) {
+          const m = new THREE.Mesh(
+            f,
+            new THREE.MeshBasicMaterial({
+              color: opts.zone ? zoneColor : COLORS.selected,
+              transparent: true,
+              opacity: opts.terrain ? 0.22 : opts.zone ? 0.14 : 0.35,
+              depthWrite: false,
+              // Flächen liegen flach zwischen ihren Ecken: am Hang deckte das Gelände sie sonst zu
+              depthTest: !opts.zone,
+              side: THREE.DoubleSide
+            })
           );
+          if (opts.zone) m.renderOrder = 995;
+          this.overlay.add(m);
+        }
       }
     }
     // markers: closing (first vertex) / finishing (last vertex) get the halo, others plain vertices

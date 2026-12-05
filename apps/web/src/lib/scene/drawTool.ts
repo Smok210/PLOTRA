@@ -85,6 +85,8 @@ export class DrawTool {
   onPreview?: (pts: Point2[]) => void;
   /** Zone wird ein Parkplatz: Vorschau mit Stellplätzen statt leerer Fläche */
   parking = false;
+  /** Zone wird eine Geländemodellierung: Vorschau im Blau der fertigen Fläche */
+  terrain = false;
   /** called when ←/↑/→ change the alignment, so the choice outside the tool follows */
   onAlignmentChange?: (a: Alignment) => void;
 
@@ -132,6 +134,7 @@ export class DrawTool {
     this.view.drawPreview(this.points, this.phase === 'points' ? this.cursor : null, this.kind === 'road' ? null : fp, h, closed && this.phase === 'height', {
       zone: this.kind === 'zone',
       parking: this.kind === 'zone' && this.parking,
+      terrain: this.kind === 'zone' && this.terrain,
       closing: this.hoverClosing,
       finishing: this.hoverFinishing,
       snapped: !!this.snapGuide || !!this.snapKind,
