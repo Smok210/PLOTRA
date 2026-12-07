@@ -76,17 +76,17 @@
     gsap.set(shards, { svgOrigin: '16 16', x: (i) => dirs[i][0] * 30, y: (i) => dirs[i][1] * 30, rotation: (i) => (i % 2 ? -120 : 120), opacity: 0 });
     gsap.set('.loader__word span', { yPercent: 110 });
     const tl = gsap.timeline({ onComplete: () => { loader.classList.add('is-done'); loader.remove(); } });
-    // höchstens 1 s (Nutzer 7.12.): die Seite liegt fertig dahinter, der Vorspann gibt sie nach 0,6 s frei und ist nach 0,95 s weg
-    tl.to(shards, { x: 0, y: 0, rotation: 0, opacity: 1, duration: 0.45, ease: 'expo.out', stagger: 0.03 }, 0)
-      .to(count, { v: 100, duration: 0.55, ease: 'power2.inOut', onUpdate: () => { num.textContent = Math.round(count.v); step.textContent = steps[Math.min(steps.length - 1, Math.floor(count.v / (100 / steps.length)))]; } }, 0)
-      .to('.loader__word span', { yPercent: 0, duration: 0.3 }, 0.12)
-      .to('.loader__mark', { rotation: 90, duration: 0.35, ease: 'expo.inOut', transformOrigin: '50% 50%' }, 0.3)
-      .to('.loader__word span', { yPercent: -110, duration: 0.2, ease: 'expo.in' }, 0.48)
-      .to('.loader__foot', { opacity: 0, duration: 0.15 }, 0.5)
-      .to('.loader__mark', { scale: 9, rotation: 180, duration: 0.35, ease: 'expo.in', transformOrigin: '50% 50%' }, 0.55)
-      .to('.loader__mark', { opacity: 0, duration: 0.12 }, 0.8)
-      .add(() => { lenis && lenis.start(); intro(); }, 0.6)
-      .to(loader, { clipPath: 'inset(0 0 100% 0)', duration: 0.35, ease: 'expo.inOut' }, 0.6);
+    // Die Animation darf länger laufen; warten muss die Seite davor höchstens kurz (Schriften max. 250 ms, Nutzer 7.12.)
+    tl.to(shards, { x: 0, y: 0, rotation: 0, opacity: 1, duration: 1.5, ease: 'expo.inOut', stagger: 0.07 }, 0.1)
+      .to(count, { v: 100, duration: 2.1, ease: 'power2.inOut', onUpdate: () => { num.textContent = Math.round(count.v); step.textContent = steps[Math.min(steps.length - 1, Math.floor(count.v / (100 / steps.length)))]; } }, 0.1)
+      .to('.loader__word span', { yPercent: 0, duration: 0.9 }, 1.1)
+      .to('.loader__mark', { rotation: 90, duration: 1, ease: 'expo.inOut', transformOrigin: '50% 50%' }, 1.5)
+      .to('.loader__word span', { yPercent: -110, duration: 0.6, ease: 'expo.in' }, 2.2)
+      .to('.loader__foot', { opacity: 0, duration: 0.4 }, 2.3)
+      .to('.loader__mark', { scale: 9, rotation: 180, duration: 1.1, ease: 'expo.in', transformOrigin: '50% 50%' }, 2.4)
+      .to('.loader__mark', { opacity: 0, duration: 0.35 }, 3.15)
+      .add(() => { lenis && lenis.start(); intro(); }, 2.88)
+      .to(loader, { clipPath: 'inset(0 0 100% 0)', duration: 1, ease: 'expo.inOut' }, 2.95);
     gsap.set(loader, { clipPath: 'inset(0 0 0% 0)' });
   }
 

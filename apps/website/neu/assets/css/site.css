@@ -3680,3 +3680,6 @@ input[type=range] { touch-action: pan-y; }
 .proc__end .addr--end { width: min(520px, 100%); transform: translateY(10px); transition: transform .6s var(--ease-out, ease); }
 .proc.is-end .proc__end .addr--end { transform: none; }
 @media (prefers-reduced-motion: reduce) { .proc__end { position: static; opacity: 1; visibility: visible; background: none; padding: 40px 16px; } .proc__end .addr--end { transform: none; } }
+/* Suchmaschinen und LCP (7.12.): Hero-Text ist ab dem ersten Bild sichtbar und liegt nur unter dem Vorspann;
+   seine Einstiegsanimation setzt kurz bevor der Vorspann aufgeht ein */
+.js .hero [data-split] { visibility: visible; }
