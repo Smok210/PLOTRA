@@ -32,7 +32,7 @@ export function page({ c, r, body, title, desc, cls = '', path, altPath, head = 
 <link rel="stylesheet" href="${r}assets/css/feat-look.css?v=${V}">
 <link rel="stylesheet" href="${r}assets/css/feat-bim.css?v=${V}">
 <link rel="stylesheet" href="${r}assets/css/seiten.css?v=${V}">
-<script>document.documentElement.classList.add('js');</script>
+<script>document.documentElement.classList.add('js');setTimeout(function(){var l=document.querySelector('.loader');if(l){l.remove();document.body.classList.remove('is-loading');dispatchEvent(new CustomEvent('plotra:intro'));}},2500);</script>
 ${head}</head>
 <body class="${cls}" data-root="${r}" data-app="${APP_URL}">
 <a class="skip" href="#inhalt">${c.lang === 'de' ? 'Zum Inhalt' : 'Skip to content'}</a>
