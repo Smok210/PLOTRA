@@ -442,6 +442,7 @@
       const f = eio(seg(fp, 0.02, 0.3)), th = lerp(-0.62, 0.5, seg(fp, 0.02, 1)) * f;
       const sc = lerp(1, 0.52, f), sq = lerp(1, 0.5, f), gap = 80 * f, co = Math.cos(th), si = Math.sin(th), cxs = W / 2 + 30 * f;
       const cyOf = (i) => H / 2 + ((ORD.length - 1) / 2 - i) * gap + 10 * f;
+      const edgeP = (i) => { const lx = W * 0.2, ly = H / 2 - 64; return [cxs + (lx * co - ly * si) * sc, cyOf(i) + (lx * si + ly * co) * sc * sq]; };
       const colP = (i) => { const lx = PX - W / 2, ly = PY - H / 2; return [cxs + (lx * co - ly * si) * sc, cyOf(i) + (lx * si + ly * co) * sc * sq]; };
       if (f > 0.002) {
         if (OV.reach) op(OV.reach.box, 0); if (OV.wege) op(OV.wege.box, 0);
@@ -458,7 +459,8 @@
         ORD.forEach((n, i) => {
           const q = colP(i); dot(ctx, q[0], q[1], f, '#2f6fd0');
           const la = f * seg(fp, 0.2 + i * 0.05, 0.32 + i * 0.05); if (la <= 0) return;
-          const t = X.names[i]; ctx.font = `600 ${FS(13)} ${FONT}`; const w = ctx.measureText(t).width + 20, x = q[0] + 14, y = q[1] - 12;
+          // Schild am sichtbaren Vorderrand der eigenen Ebene (am Grundstückspunkt läge es über der Ebene darüber)
+          const t = X.names[i]; ctx.font = `600 ${FS(13)} ${FONT}`; const lp = edgeP(i), w = ctx.measureText(t).width + 20, x = lp[0] - w / 2, y = lp[1] - 12;
           ctx.globalAlpha = la; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x, y, w, 24, 7); ctx.fill(); ctx.strokeStyle = '#dfe5e2'; ctx.lineWidth = 1; ctx.stroke();
           ctx.fillStyle = '#1b2222'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 10, y + 12.5); ctx.globalAlpha = 1;
         });
