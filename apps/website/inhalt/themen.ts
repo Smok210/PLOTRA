@@ -32,19 +32,19 @@ export const THEMEN: Thema[] = [
     grau: 'für Mehrfamilienhäuser.',
     satz: 'PLOTRA generiert für jeden Hausabschnitt möblierte Wohnungsgrundrisse und prüft sie nach Landesbauordnung. Was nicht passt, ändern Sie direkt im Plan.',
     karten: [
-      { titel: 'Ganzes Geschoss', text: 'Alle Wohnungen eines Geschosses auf einmal, mit Wänden, Türen, Fenstern und Möbeln.', szene: 'grundriss', alt: 'Ein Geschoss der U-Form zeichnet sich mit vier Wohnungen.' },
+      { titel: 'Ganzes Geschoss', text: 'Alle Wohnungen eines Geschosses auf einmal, mit Wänden, Türen, Fenstern und Möbeln.', szene: 'grundriss', alt: 'Das 1. Obergeschoss aller Häuser zeichnet sich mit 19 Wohnungen.' },
       { titel: 'Jede Wohnung', text: 'Ein Klick zeigt Zimmer, Wohnfläche und jeden Raum mit seiner Fläche.', szene: 'wohnung', alt: 'Eine Dreizimmerwohnung mit 75,5 m² wird gewählt.' },
       { titel: 'Im Plan ändern', text: 'Türen, Wände und Möbel verschieben. Flächen und Bewegungsflächen rechnen mit.', szene: 'editor', alt: 'Eine Tür wird verschoben, das Bett zeigt seine Bewegungsflächen.' },
     ],
     punkte: [
-      ['Typengrundrisse je Hausabschnitt', 'Ein Grundriss pro Abschnitt, auf alle Geschosse übertragen. Im Beispiel 100 Wohnungen, im Mittel 67 m².'],
-      ['Geprüft, nicht nur gezeichnet', 'Rettungswege bis zum Treppenraum gemessen, im Beispiel höchstens 21,7 m bei zulässigen 35 m.'],
+      ['Typengrundrisse je Hausabschnitt', 'Ein Grundriss pro Abschnitt, auf alle Geschosse übertragen. Im Beispiel 79 Wohnungen.'],
+      ['Geprüft, nicht nur gezeichnet', 'Rettungswege bis zum Treppenraum gemessen, gegen die zulässigen 35 m.'],
       ['Weiter im CAD', 'Die Grundrisse gehen als DXF ins CAD, das Modell als 3DM nach Rhino.'],
     ],
     fragen: [
       ['Erzeugt PLOTRA Bilder oder echte Grundrisse?', 'Echte Grundrisse: Wände, Türen, Fenster, Räume mit Flächen und Möbel als Geometrie, keine Bilder. Sie lassen sich bearbeiten und als DXF exportieren.'],
       ['Nach welcher Bauordnung wird geprüft?', 'Nach der Bauordnung des Standorts. Im Beispiel Dresden nach Sächsischer Bauordnung.'],
-      ['Ab welchem Tarif gibt es Grundrisse?', 'Grundrisse gehören zum Tarif Studio. Mit Free und Pro rechnen Sie Baukörper und Kennzahlen.'],
+      ['Ab welchem Tarif gibt es Grundrisse?', 'Grundrisse und Möblierung gehören zum Tarif Pro. Mit Free rechnen Sie Grundstück, Standort und Baukörper.'],
     ],
     artikel: ['ki-grundriss-generator', 'parametrischer-grundriss-generator', 'regelbasierte-grundrissplanung'],
     produkt: { name: 'Grundrisse', href: '/produkt/grundrisse/' },
@@ -84,13 +84,13 @@ export const THEMEN: Thema[] = [
     grau: 'in Varianten.',
     satz: 'Aus Grundstück, Ziel-GFZ und Bauform entstehen Baukörper, jede Variante gegen die Abstandsflächen geprüft und in Zahlen vergleichbar.',
     karten: [
-      { titel: 'Modell', text: 'Der Baukörper im Kontext der Nachbarbebauung, mit Geschossen und Höhen.', szene: 'modell', alt: 'Die U-Form mit Hochpunkt im 3D-Modell der Umgebung.' },
+      { titel: 'Modell', text: 'Der Baukörper im Kontext der Nachbarbebauung, mit Geschossen und Höhen.', szene: 'modell', alt: 'Die zwei L-Formen im 3D-Modell der Umgebung.' },
       { titel: 'Fünf Bauformen', text: 'Punkthäuser, Zeilen, Winkel, Blockrand und U-Form mit Hochpunkt.', szene: 'varianten', alt: 'Fünf Bauformen mit Wohnungszahl, GFZ und Abstandsflächen.' },
-      { titel: 'Lageplan', text: 'Alle Bauteile mit Geschossen und Höhen auf dem Grundstück.', szene: 'plan', alt: 'Lageplan der U-Form mit sechs Bauteilen.' },
+      { titel: 'Lageplan', text: 'Alle Bauteile mit Geschossen und Höhen auf dem Grundstück.', szene: 'plan', alt: 'Lageplan der gewählten Variante aus zwei L-Formen.' },
     ],
     punkte: [
       ['Parameter statt Handzeichnung', 'Ziel-GFZ, Geschosse und Bauform vorgeben, PLOTRA rechnet die Baukörper.'],
-      ['Vergleich in Zahlen', 'Im Beispiel 56 bis 100 Wohnungen und GFZ 1,53 bis 3,03 je nach Bauform.'],
+      ['Vergleich in Zahlen', 'Im Beispiel reicht die engere Wahl von GFZ 2,54 bis 3,45 je nach Bauform.'],
       ['Vom Volumen zum Grundriss', 'Die gewählte Variante bekommt im nächsten Schritt Grundrisse.'],
     ],
     fragen: [
@@ -110,7 +110,7 @@ export const THEMEN: Thema[] = [
     grau: 'schon im Entwurf.',
     satz: 'PLOTRA zeichnet die Abstandsfläche jeder Wand an den Baukörper und zeigt, wo sie sich überlagern oder über die Grenze reichen.',
     karten: [
-      { titel: 'Am Modell', text: 'Höhe und Tiefe jeder Abstandsfläche, direkt am Baukörper.', szene: 'modell', alt: 'Baukörper der U-Form im Modell.' },
+      { titel: 'Am Modell', text: 'Höhe und Tiefe jeder Abstandsfläche, direkt am Baukörper.', szene: 'modell', alt: 'Die zwei L-Formen im Modell.' },
       { titel: 'Je Variante', text: 'Jede Bauform zeigt, wie viele Abstandsflächen eingehalten sind.', szene: 'varianten', alt: 'Fünf Bauformen mit „18 von 18 Abstandsflächen“ und ähnlichen Angaben.' },
       { titel: 'Im Lageplan', text: 'Bauteile, Geschosse und Höhen, aus denen sich die Tiefen ergeben.', szene: 'plan', alt: 'Lageplan mit Bauteilen und Höhen.' },
     ],
@@ -136,19 +136,19 @@ export const THEMEN: Thema[] = [
     grau: 'nach Satzung.',
     satz: 'PLOTRA rechnet den Bedarf nach der Stellplatzsatzung der Stadt, mindert ihn nach Fahrplan und Carsharing und prüft, ob die Tiefgarage reicht.',
     karten: [
-      { titel: 'Rechnung', text: 'Im Beispiel 100 Wohnungen × 0,8 = 80, mit ÖPNV-Minderung und Carsharing 46.', szene: 'stellplaetze', alt: 'Stellplatzrechnung von 80 auf 46 Stellplätze, Straßenbahn in 77 m.' },
+      { titel: 'Rechnung', text: 'Im Beispiel 79 Wohnungen, nach Stellplatzsatzung mit ÖPNV-Minderung 45 Stellplätze.', szene: 'stellplaetze', alt: 'Stellplatzrechnung mit 45 Stellplätzen, Straßenbahn in 70 m.' },
       { titel: 'Lage', text: 'Fußwege zu Haltestelle, Supermarkt, Schule und Park, gemessen auf dem Wegenetz.', szene: 'erreichbarkeit', alt: 'Erreichbare Ziele in 5, 10 und 15 Minuten.' },
       { titel: 'Tabelle', text: 'Stellplätze stehen mit Flächen und Wohnungsmix in derselben Tabelle.', szene: 'tabelle', alt: 'Tabelle mit Kennzahlen der Variante.' },
     ],
     punkte: [
       ['Satzung der Stadt', 'Im Beispiel die Stellplatzsatzung Dresden.'],
-      ['Minderung durch Lage', 'Straßenbahn in 77 m, alle fünf Minuten: 30 % weniger.'],
-      ['Tiefgarage geprüft', 'Zu bauen 48, die Tiefgarage der Variante hat 59.'],
+      ['Minderung durch Lage', 'Straßenbahn in 70 m, alle fünf Minuten: Die Lage mindert den Bedarf.'],
+      ['Tiefgarage geprüft', 'Im Beispiel 45 Stellplätze für 79 Wohnungen, gegen die Plätze der Tiefgarage geprüft.'],
     ],
     fragen: [
       ['Gilt das nur für Dresden?', 'Nein. PLOTRA rechnet nach der Satzung des Standorts, soweit sie hinterlegt ist; das Beispiel zeigt Dresden.'],
       ['Woher kommt der Fahrplan?', 'Aus den offenen Fahrplandaten gtfs.de/DELFI (CC BY 4.0).'],
-      ['Wird die Tiefgarage geprüft?', 'Ja. Im Beispiel sind 48 Stellplätze zu bauen, die Tiefgarage der Variante hat 59.'],
+      ['Wird die Tiefgarage geprüft?', 'Ja. PLOTRA stellt den Bedarf nach Satzung den Plätzen in der Tiefgarage gegenüber, im Beispiel 45 Stellplätze.'],
     ],
     artikel: ['stellplatzsatzung-flaechenbedarf-machbarkeit'],
     produkt: { name: 'Grundstück', href: '/produkt/grundstueck/' },
@@ -163,17 +163,17 @@ export const THEMEN: Thema[] = [
     satz: 'Geben Sie den Zielmix vor. PLOTRA zeigt je Variante, wie nah sie ihm kommt, und färbt jede Wohnung nach Zimmerzahl.',
     karten: [
       { titel: 'Nach Zimmerzahl', text: 'Jede Wohnung im Modell nach Zimmerzahl eingefärbt.', szene: 'wohnungen', alt: 'Modell mit Wohnungen in vier Blautönen nach Zimmerzahl.' },
-      { titel: 'Mix in Zahlen', text: 'Im Beispiel 7 Ein-, 43 Zwei-, 39 Drei- und 11 Vierzimmerwohnungen.', szene: 'tabelle', alt: 'Tabelle mit Wohnungsmix.' },
+      { titel: 'Mix in Zahlen', text: 'Im Beispiel 4 Ein-, 34 Zwei-, 29 Drei- und 12 Vierzimmerwohnungen.', szene: 'tabelle', alt: 'Tabelle mit Wohnungsmix.' },
       { titel: 'Jede Wohnung', text: 'Zimmer, Wohnfläche und Räume einer Wohnung.', szene: 'wohnung', alt: 'Eine Dreizimmerwohnung mit 75,5 m².' },
     ],
     punkte: [
       ['Zielmix vorgeben', 'Anteile je Zimmerzahl festlegen, die Varianten richten sich danach.'],
-      ['Vergleichen', 'Im Beispiel trifft der Winkel 93 % des Zielmix.'],
-      ['Flächeneffizienz', 'NUF zu BGF je Variante, im Beispiel 79 % bei der U-Form.'],
+      ['Vergleichen', 'Je Variante zeigt PLOTRA, wie nah sie dem Zielmix kommt.'],
+      ['Flächeneffizienz', 'NUF zu BGF je Variante, im Beispiel 79 % bei den zwei L-Formen.'],
     ],
     fragen: [
       ['Woher kommen die Wohnungen?', 'Aus den generierten Grundrissen jedes Hausabschnitts, mit Räumen und Flächen.'],
-      ['Wie groß sind die Wohnungen?', 'Im Beispiel im Mittel 67 m²: Einzimmerwohnungen rund 45 m², Vierzimmerwohnungen rund 92 m².'],
+      ['Wie groß sind die Wohnungen?', 'Das ergibt sich aus Mix und Grundriss. PLOTRA zeigt für jede Wohnung Zimmer, Wohnfläche und jeden Raum mit seiner Fläche.'],
       ['Gehen die Zahlen in eine Tabelle?', 'Ja, Flächen und Wohnungsmix als XLSX.'],
     ],
     artikel: ['wohnungsmix-optimieren', 'flaecheneffizienz-grundriss', 'wohnflaeche-berechnen-bgf-nuf'],
@@ -189,7 +189,7 @@ export const THEMEN: Thema[] = [
     satz: 'PLOTRA rechnet Grundflächenzahl, Geschossflächenzahl und Flächen nach DIN 277 aus Grundstück und Baukörper, für jede Variante gleich.',
     karten: [
       { titel: 'Lageplan', text: 'Bebaute Fläche und Grundstück aus dem Kataster.', szene: 'plan', alt: 'Lageplan mit Bauteilen auf dem Grundstück.' },
-      { titel: 'Tabelle', text: 'GFZ 2,97, GRZ 0,57, BGF 10.581 m², NUF 8.327 m² im Beispiel.', szene: 'tabelle', alt: 'Tabelle mit Kennzahlen.' },
+      { titel: 'Tabelle', text: 'GFZ 2,54, GRZ 0,49, BGF 9.071 m², NUF 7.167 m² im Beispiel.', szene: 'tabelle', alt: 'Tabelle mit Kennzahlen.' },
       { titel: 'Modell', text: 'Geschosse und Höhen, aus denen sich die Geschossfläche ergibt.', szene: 'modell', alt: 'Baukörper im Modell.' },
     ],
     punkte: [
@@ -199,7 +199,7 @@ export const THEMEN: Thema[] = [
     ],
     fragen: [
       ['Woher kommt die Grundstücksfläche?', 'Aus dem amtlichen Kataster (ALKIS) der gewählten Flurstücke.'],
-      ['Rechnet PLOTRA auch die Nutzungsfläche?', 'Ja. Im Beispiel 8.327 m² NUF, 79 % der BGF.'],
+      ['Rechnet PLOTRA auch die Nutzungsfläche?', 'Ja. Im Beispiel 7.167 m² NUF, 79 % der BGF.'],
       ['Wo stehen die zulässigen Werte?', 'Im Bebauungsplan, falls vorhanden; sonst richtet sich das Maß nach der Umgebung (§ 34 BauGB).'],
     ],
     artikel: ['bebauungsplan-lesen-grz-gfz-berechnen', 'wohnflaeche-berechnen-bgf-nuf', 'paragraf-34-baugb-machbarkeit'],

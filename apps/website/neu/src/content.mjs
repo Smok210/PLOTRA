@@ -139,7 +139,7 @@ const de = {
   },
   faq: {
     h: ['Die wichtigsten', 'Fragen.'],
-    note: 'Etwas fehlt?', contact: 'Schreiben Sie uns', mail: 'hallo@plotra.ai',
+    note: 'Etwas fehlt?', contact: 'Schreiben Sie uns', mail: 'hello@plotra.ai',
     items: [
       ['Was kostet PLOTRA?', 'Der Einstieg ist kostenlos: ein Projekt und 50 Credits im Monat. Der Pro-Tarif kostet 79 € im Monat. Sie brauchen zum Start keine Kreditkarte.'],
       ['Für welche Grundstücke funktioniert PLOTRA?', 'Die Baurechtsprüfung gilt für Deutschland. Jedes der 16 Bundesländer hat ein eigenes Regelprofil nach seiner Landesbauordnung, mit Fundstelle je Wert.'],
@@ -156,7 +156,7 @@ const de = {
     cols: [
       { h: 'Produkt', links: [['So funktioniert’s', '#so-funktionierts'], ['KI-Assistent', '#assistent'], ['Funktionen', '#funktionen'], ['Export', '#export']] },
       { h: 'Einsatz', links: [['Projektentwicklung', '@dev'], ['Architekturbüros', '@arch'], ['Kommunen', '@city']] },
-      { h: 'PLOTRA', links: [['FAQ', '~preise/#faq'], ['Kontakt', 'mailto:hallo@plotra.ai'], ['Impressum', '/impressum/'], ['Datenschutz', '/datenschutz/']] },
+      { h: 'PLOTRA', links: [['FAQ', '~preise/#faq'], ['Kontakt', 'mailto:hello@plotra.ai'], ['Impressum', '/impressum/'], ['Datenschutz', '/datenschutz/']] },
     ],
     legal: '© 2026 PLOTRA',
     data: 'Daten: OpenStreetMap-Mitwirkende, Landeshauptstadt Dresden, BORIS Sachsen.',
@@ -371,7 +371,7 @@ const en = {
   },
   faq: {
     h: ['The most asked', 'questions.'],
-    note: 'Something missing?', contact: 'Write to us', mail: 'hallo@plotra.ai',
+    note: 'Something missing?', contact: 'Write to us', mail: 'hello@plotra.ai',
     items: [
       ['What does PLOTRA cost?', 'Getting started is free: one project and 50 credits a month. The Pro plan is €79 a month. No credit card needed to start.'],
       ['Which plots does PLOTRA work for?', 'The building law check applies to Germany. Each of the 16 federal states has its own rule profile based on its building code, with a citation for every value.'],
@@ -388,7 +388,7 @@ const en = {
     cols: [
       { h: 'Product', links: [['How it works', '#so-funktionierts'], ['AI assistant', '#assistent'], ['Features', '#funktionen'], ['Export', '#export']] },
       { h: 'Use cases', links: [['Developers', '@dev'], ['Architecture firms', '@arch'], ['Municipalities', '@city']] },
-      { h: 'PLOTRA', links: [['FAQ', '~pricing/#faq'], ['Contact', 'mailto:hallo@plotra.ai'], ['Imprint', '/impressum/'], ['Privacy', '/datenschutz/']] },
+      { h: 'PLOTRA', links: [['FAQ', '~pricing/#faq'], ['Contact', 'mailto:hello@plotra.ai'], ['Imprint', '/impressum/'], ['Privacy', '/datenschutz/']] },
     ],
     legal: '© 2026 PLOTRA',
     data: 'Data: OpenStreetMap contributors, City of Dresden, BORIS Saxony.',
