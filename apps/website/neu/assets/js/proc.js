@@ -22,8 +22,8 @@
     parcels: 'Flurstücke', create: 'Projekt erstellen', env: 'Umgebung', envp: 'Gelände, Gebäude und Geodaten werden geladen', plot: 'Neustadt, Flurstück 848/a +2', area: 'Fläche', open: 'Generator öffnen', zi: '-Zi.',
     s1: { parc: 'Flurstücke', src: 'Kataster · GeoSN', fl: 'Flurstück', tot: 'm² Grundstück', lay: 'Ebenenkarten', pick: 'Flurstücke anklicken' },
     layers: [['Planungsrecht', '§ 34 BauGB (orientierend)'], ['Gebäudehöhen', '283 Gebäude als Körper'], ['Nutzungen', 'Wohnen 27 %, Gewerbe 21 %'], ['ÖPNV', '17 Haltestellen im Umkreis'], ['Gelände und Wasser', 'Höhenunterschied 20,2 m']],
-    s2: { lay: ['Standortschichten', 'Jede Karte liegt als eigene Ebene über dem Grundstück.'], names: ['Grundkarte', 'ÖPNV-Netz', 'Wege', 'Erreichbarkeit'], maps: 'Karten',
-      modes: [['Erreichbarkeit', 'Was in 5, 10 und 15 Minuten zu Fuß erreichbar ist, entlang echter Wege.'], ['Wege', 'Der nächste Weg zu jedem Ziel, mit Gehzeit und Entfernung.'], ['ÖPNV-Netz', 'Linien und Haltestellen. Nähe und Takt mindern den Stellplatzbedarf.']],
+    s2: { lay: ['Standortschichten', 'Jede Karte liegt als eigene Ebene über dem Grundstück.'], names: ['Grundkarte', 'B-Pläne', 'ÖPNV-Netz', 'Wege', 'Erreichbarkeit'], maps: 'Karten',
+      modes: [['Erreichbarkeit', 'Was in 5, 10 und 15 Minuten zu Fuß erreichbar ist, entlang echter Wege.'], ['Wege', 'Der nächste Weg zu jedem Ziel, mit Gehzeit und Entfernung.'], ['ÖPNV-Netz', 'Linien und Haltestellen. Nähe und Takt mindern den Stellplatzbedarf.'], ['B-Pläne', 'Bebauungspläne rund um das Grundstück, direkt aus dem Planungsdienst der Stadt.']],
       reach: [['5 min', '14 Ziele'], ['10 min', '113 Ziele'], ['15 min', '268 Ziele']], wege: [['Straßenbahn', '1 min · 70 m'], ['Supermarkt', '5 min · 410 m'], ['Kita', '12 min · 930 m']],
       stop: ['Straßenbahn 4, 9', '70 m Fußweg'], r300: '300 m', card: 'Stellplatzbedarf', rows: [['Haltestelle', '70 m', 'unter 300 m'], ['Takt', 'alle 5 min', '12 Abfahrten je Stunde']], need: 'Stellplätze je Wohnung', note: 'Stellplatzsatzung Dresden, § 4 Abs. 3 · Ermessen der Behörde' },
     s3: { tabs: ['Ziel', 'Regeln'], dens: 'Dichteszenario', densv: ['Niedrig', 'Mittel', 'Hoch'], gfz: 'GFZ', bgf: '≈ 8.900 m² BGF', fl: 'Ø Geschosse', mix: 'Wohnungsmix', mixv: 'Ausgewogen',
@@ -46,8 +46,8 @@
     parcels: 'parcels', create: 'Create project', env: 'Surroundings', envp: 'Loading terrain, buildings and geodata', plot: 'Neustadt, parcel 848/a +2', area: 'Area', open: 'Open generator', zi: '-room',
     s1: { parc: 'Parcels', src: 'Cadastre · GeoSN', fl: 'Parcel', tot: 'm² plot', lay: 'Layer maps', pick: 'Click the parcels' },
     layers: [['Planning law', '§ 34 BauGB (indicative)'], ['Building heights', '283 buildings as volumes'], ['Uses', 'Residential 27 %, commercial 21 %'], ['Public transport', '17 stops nearby'], ['Terrain and water', 'Height difference 20.2 m']],
-    s2: { lay: ['Site layers', 'Every map sits as its own layer above the plot.'], names: ['Base map', 'Transit network', 'Routes', 'Reachability'], maps: 'Maps',
-      modes: [['Reachability', 'What can be reached on foot in 5, 10 and 15 minutes, along real paths.'], ['Routes', 'The nearest route to every destination, with walking time and distance.'], ['Transit network', 'Lines and stops. Proximity and frequency reduce the parking requirement.']],
+    s2: { lay: ['Site layers', 'Every map sits as its own layer above the plot.'], names: ['Base map', 'Zoning plans', 'Transit network', 'Routes', 'Reachability'], maps: 'Maps',
+      modes: [['Reachability', 'What can be reached on foot in 5, 10 and 15 minutes, along real paths.'], ['Routes', 'The nearest route to every destination, with walking time and distance.'], ['Transit network', 'Lines and stops. Proximity and frequency reduce the parking requirement.'], ['Zoning plans', 'Zoning plans around the plot, straight from the city’s planning service.']],
       reach: [['5 min', '14 destinations'], ['10 min', '113 destinations'], ['15 min', '268 destinations']], wege: [['Tram', '1 min · 70 m'], ['Supermarket', '5 min · 410 m'], ['Daycare', '12 min · 930 m']],
       stop: ['Tram 4, 9', '70 m on foot'], r300: '300 m', card: 'Parking requirement', rows: [['Stop', '70 m', 'under 300 m'], ['Frequency', 'every 5 min', '12 departures per hour']], need: 'Spaces per apartment', note: 'Dresden parking statute, § 4 (3) · at the authority’s discretion' },
     s3: { tabs: ['Target', 'Rules'], dens: 'Density scenario', densv: ['Low', 'Medium', 'High'], gfz: 'FAR', bgf: '≈ 8,900 m² GFA', fl: 'Avg. storeys', mix: 'Unit mix', mixv: 'Balanced',
@@ -354,7 +354,7 @@
 
   /* ---------- 2 · Standort (Karten aus der App): Erreichbarkeit → Wege → ÖPNV-Netz auf derselben Karte → am Schluss alle zusammen als Schichten ---------- */
   function scene2(ui, ask, el) {
-    const X = T.s2, PX = 0.455 * W, PY = 0.5 * H, ORD = ['base', 'netz', 'wege', 'reach'];
+    const X = T.s2, PX = 0.455 * W, PY = 0.5 * H, ORD = ['base', 'bplan', 'netz', 'wege', 'reach'];
     const sp = side(el, `<p class="u-label">${X.maps}</p>
       <ul class="sp-modes">${X.modes.map((m) => `<li><span>${m[0]}</span><i></i></li>`).join('')}</ul>
       <ul class="sp-facts"></ul>`);
@@ -432,16 +432,16 @@
     let mode = -2;
     const dot = (ctx, x, y, a, c = '#1d5e56') => { if (a <= 0) return; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; };
     const pulse = (ctx, x, y, t) => { if (t <= 0 || t >= 1) return; ctx.beginPath(); ctx.arc(x, y, 6 + 26 * eo(t), 0, 7); ctx.strokeStyle = `rgba(29,94,86,${0.7 * (1 - t)})`; ctx.lineWidth = 2; ctx.stroke(); };
-    // Bis FA laufen die drei Karten nacheinander (alte Zeitachse 0,295–1), danach fächern alle vier Ebenen auf.
+    // Bis FA laufen die drei Karten nacheinander (alte Zeitachse 0,295–1), danach fächern alle fünf Ebenen auf (mit den B-Plänen aus der App, tools/standort-bplan.py).
     const FA = 0.76;
     return (ctx, p0) => {
       load();
       ctx.fillStyle = '#f3f5f4'; ctx.fillRect(0, 0, W, H);
       const p = p0 < FA ? 0.295 + (p0 / FA) * 0.705 : 1, fp = seg(p0, FA, 1);
-      // Fächer: 0 = flach als ganze Karte, 1 = vier Ebenen übereinander, die sich drehen
+      // Fächer: 0 = flach als ganze Karte, 1 = fünf Ebenen übereinander, die sich drehen
       const f = eio(seg(fp, 0.02, 0.3)), th = lerp(-0.62, 0.5, seg(fp, 0.02, 1)) * f;
-      const sc = lerp(1, 0.52, f), sq = lerp(1, 0.5, f), gap = 96 * f, co = Math.cos(th), si = Math.sin(th), cxs = W / 2 + 30 * f;
-      const cyOf = (i) => H / 2 + (1.5 - i) * gap + 10 * f;
+      const sc = lerp(1, 0.52, f), sq = lerp(1, 0.5, f), gap = 80 * f, co = Math.cos(th), si = Math.sin(th), cxs = W / 2 + 30 * f;
+      const cyOf = (i) => H / 2 + ((ORD.length - 1) / 2 - i) * gap + 10 * f;
       const colP = (i) => { const lx = PX - W / 2, ly = PY - H / 2; return [cxs + (lx * co - ly * si) * sc, cyOf(i) + (lx * si + ly * co) * sc * sq]; };
       if (f > 0.002) {
         if (OV.reach) op(OV.reach.box, 0); if (OV.wege) op(OV.wege.box, 0);
@@ -453,7 +453,7 @@
           ctx.globalAlpha = a * (i ? 0.95 : 1); ctx.drawImage(im, -W / 2, -H / 2, W, H); parcels(ctx, -W / 2, -H / 2);
           ctx.globalAlpha = a * f; ctx.strokeStyle = '#1b2222'; ctx.lineWidth = 2.2; ctx.strokeRect(-W / 2, -H / 2, W, H);
           ctx.restore();
-          if (i < 3) { const q0 = colP(i), q1 = colP(i + 1); ctx.globalAlpha = f; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.strokeStyle = '#2f6fd0'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.globalAlpha = 1; }
+          if (i < ORD.length - 1) { const q0 = colP(i), q1 = colP(i + 1); ctx.globalAlpha = f; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.strokeStyle = '#2f6fd0'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.globalAlpha = 1; }
         });
         ORD.forEach((n, i) => {
           const q = colP(i); dot(ctx, q[0], q[1], f, '#2f6fd0');
