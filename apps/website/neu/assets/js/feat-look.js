@@ -332,6 +332,8 @@
      ==================================================================== */
   /* Baumreihe: 4 px je m. Vorgaben der App: Abstand 8 m (2–30), Baumhöhe 8 m (3–30), Krone 0,6 × Höhe (crownFor). */
   const ROW = { K: 4, X0: 32, X1: 288, Y: 75 };
+  /* 3D (feat-3d.js): Baumreihe entlang der Bauflucht des Grundstücks der Szene, 63 m (Ost, Nord in m) */
+  const ROW3 = { A: { x: -40, y: 62 }, B: { x: -14, y: 18 }, CAM: { x: -27, y: 40, z: 3, dist: 90, az: 105, polar: 58 } }; // entlang der Straße, Wilsdruffer Vorstadt
   /* Zahl der Felder wie pointsAlong(): n = round(Länge / Abstand), Bäume an beiden Enden */
   const rowFields = (lenM, spacing) => Math.max(1, Math.round(lenM / spacing));
 
@@ -399,6 +401,30 @@
     const chip = document.createElement('span');
     chip.className = 'fl-chip';
     svg.parentNode.appendChild(chip);
+    /* Baumreihe in der 3D-Szene der App; bis sie geladen ist (oder ohne WebGL) die Aufsicht in SVG */
+    let g3 = null, use3 = false;
+    const row3 = { f: 0, drawing: false };
+    const rowEnd = (f) => ({ x: ROW3.A.x + (ROW3.B.x - ROW3.A.x) * f, y: ROW3.A.y + (ROW3.B.y - ROW3.A.y) * f });
+    const ROWLEN3 = Math.hypot(ROW3.B.x - ROW3.A.x, ROW3.B.y - ROW3.A.y);
+    if (window.PlotraFeat3D && !reduce) {
+      const cv = document.createElement('canvas');
+      cv.className = 'fl-gl';
+      cv.setAttribute('aria-hidden', 'true');
+      svg.after(cv);
+      /* Bäume entlang der Linie wie pointsAlong(): n = round(Länge / Abstand) Felder */
+      const along = (f) => {
+        const e = rowEnd(f), L = ROWLEN3 * f, n = Math.max(1, Math.round(L / A.spacing)), out = [];
+        if (L < 0.5) return [];
+        for (let k = 0; k <= n; k++) out.push({ x: ROW3.A.x + (e.x - ROW3.A.x) * (k / n), y: ROW3.A.y + (e.y - ROW3.A.y) * (k / n) });
+        return out;
+      };
+      g3 = window.PlotraFeat3D.attach({
+        canvas: cv, cam: ROW3.CAM,
+        objects: () => (row3.drawing || row3.f <= 0 ? null : [{ id: 'web-treerow', type: 'treeRow', footprint: { type: 'polyline', points: [ROW3.A, rowEnd(row3.f)], width: 1 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { name: 'Baumreihe 1', treeSpacing: A.spacing, treeHeight: A.height, isVisible: true } }]),
+        draw: () => (row3.drawing ? { points: [ROW3.A], cursor: rowEnd(row3.f), opts: {} } : null),
+        ghosts: () => (row3.drawing ? along(row3.f).map((pos) => ({ pos, h: A.height, crown: Math.max(1.5, A.height * 0.6), id: 'web-ghost' })) : []),
+      });
+    }
     const dec = (v, n) => (de ? v.toFixed(n).replace('.', ',') : v.toFixed(n));
     const int = (v) => Math.round(v).toLocaleString(de ? 'de-DE' : 'en-GB');
     const setChip = (s) => { chip.textContent = s || ''; chip.classList.toggle('on', !!s); };
@@ -450,10 +476,13 @@
       rowEnds[0].setAttribute('transform', `translate(${ROW.X0} ${ROW.Y})`);
       rowEnds[1].setAttribute('transform', `translate(${f2(end)} ${ROW.Y})`);
       rowEnds.forEach((r) => (r.style.opacity = vis ? 1 : 0));
+      if (use3) { row3.f = A.len / L; row3.drawing = A.drawing; g3.update(); }
       inS.value = A.spacing; inH.value = A.height;
       outS.textContent = dec(A.spacing, 1) + ' m';
       outH.textContent = dec(A.height, 1) + ' m';
-      if (scene === 0) kpi.innerHTML = `<span>${T.length} <b>${dec(A.len / ROW.K, 1)} m</b></span><span><b>${shown}</b> ${T.trees}</span>`;
+      const lenM = use3 ? ROWLEN3 * (A.len / L) : A.len / ROW.K;
+      if (use3) shown = A.len > 0 ? Math.max(1, Math.round(lenM / A.spacing)) + 1 : 0;
+      if (scene === 0) kpi.innerHTML = `<span>${T.length} <b>${dec(lenM, 1)} m</b></span><span><b>${shown}</b> ${T.trees}</span>`;
     }
 
     /* ----- b) Gelände: Aufsicht mit Höhenlinien und Schnitt ----- */
@@ -545,6 +574,7 @@
     function setScene(i) {
       scene = i;
       gA.classList.toggle('on', i === 0); gB.classList.toggle('on', i === 1);
+      root.classList.toggle('is-row', i === 0);
       tabs.forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
       rows.forEach((r) => (r.hidden = +r.dataset.flRow !== i));
       svg.setAttribute('aria-label', T.alt[i]);
@@ -558,6 +588,7 @@
       setScene(i);
     }
     tabs.forEach((b, i) => b.addEventListener('click', () => settle(i)));
+    if (g3) g3.ready().then((ok) => { if (!ok) return; use3 = true; root.classList.add('is-3d'); if (scene === 0) paintRow(); });
     inS.addEventListener('input', () => { A.spacing = +inS.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
     const setB = (patch) => { Object.assign(B, patch, { amt: 1, pts: 4, hover: null, bld: 1 }); paintTerrain(); };
     inL.addEventListener('input', () => setB({ z: +inL.value }));
@@ -569,22 +600,31 @@
     if (reduce) return;
     const pl = player(root, { resume: () => (scene === 1 ? stepB : 0), rest: () => { A.spacing = 8; A.height = 8; B.z = zMean; B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
     const steps = [];
+    /* Zeiger auf einen Punkt der Baumreihe (x in der SVG-Aufsicht); in 3D auf den Punkt im Bild, Leinwand mit object-fit: cover */
+    const rowAt = (x, ms) => {
+      if (!use3) return pl.toSvg(svg, x, ROW.Y, ms);
+      const p = g3.project(rowEnd((x - ROW.X0) / (ROW.X1 - ROW.X0)));
+      if (!p) return;
+      const cv = root.querySelector('.fl-gl'), W = cv.clientWidth, H = cv.clientHeight;
+      const dw = Math.max(W, H * 1.5), dh = dw / 1.5;
+      pl.to(cv, (p[0] * dw - (dw - W) / 2) / W, (p[1] * dh - (dh - H) / 2) / H, ms);
+    };
     /* a) Linie ziehen, Bäume erscheinen im Abstand, dann Abstand 12 m → 8 m */
-    steps.push(() => { A.spacing = 12; A.height = 8; A.len = 0; A.drawing = false; setScene(0); pl.show(); pl.toSvg(svg, ROW.X0, ROW.Y, 520); return 600; });
+    steps.push(() => { A.spacing = 8; A.height = 8; A.len = 0; A.drawing = false; setScene(0); pl.show(); rowAt(ROW.X0, 520); return 600; });
     steps.push(() => {
       pl.click(); A.drawing = true; setChip(T.hint);
       const L = ROW.X1 - ROW.X0;
-      pl.run(1900, (e) => { A.len = L * e; paintRow(); pl.toSvg(svg, ROW.X0 + A.len, ROW.Y, 0); });
+      pl.run(1900, (e) => { A.len = L * e; paintRow(); rowAt(ROW.X0 + A.len, 0); });
       return 1980;
     });
     steps.push(() => { pl.click(); setTimeout(() => pl.click(), 230); A.drawing = false; setChip(''); paintRow(); return 1000; });
-    steps.push(() => { pl.toThumb(inS, 12, 620); return 680; });
-    steps.push(() => { pl.down(); pl.drag(inS, 8, 1300, (v) => { A.spacing = v; paintRow(); }); return 1360; });
-    steps.push(() => { pl.up(); return 900; });
-    /* Baumhöhe 8 m → 12 m: die Kronen wachsen mit (0,6 × Höhe) */
+    /* Baumhöhe 8 m → 14 m: die Kronen wachsen mit (0,6 × Höhe), dann Abstand 8 m → 12 m */
     steps.push(() => { pl.toThumb(inH, 8, 560); return 620; });
-    steps.push(() => { pl.down(); pl.drag(inH, 12, 1100, (v) => { A.height = v; paintRow(); }); return 1160; });
-    steps.push(() => { pl.up(); return 1500; });
+    steps.push(() => { pl.down(); pl.drag(inH, 14, 1300, (v) => { A.height = v; paintRow(); }); return 1360; });
+    steps.push(() => { pl.up(); return 900; });
+    steps.push(() => { pl.toThumb(inS, 8, 560); return 620; });
+    steps.push(() => { pl.down(); pl.drag(inS, 12, 1200, (v) => { A.spacing = v; paintRow(); }); return 1260; });
+    steps.push(() => { pl.up(); return 1600; });
     steps.push(() => { pl.to(tabs[1], 0.5, 0.6, 520); return 580; });
     /* b) ebene Fläche zeichnen, Gelände passt sich an, dann die Höhe absenken */
     const stepB = steps.length;

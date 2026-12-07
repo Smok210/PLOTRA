@@ -1,7 +1,8 @@
 /* PLOTRA Funktionskarte „Parken“: Stellplatzwerkzeug auf einem fiktiven Grundstück.
    Rechnet mit dem Rechenkern der App (assets/js/parking-engine.js, erzeugt aus packages/engine/src/parking.ts):
    Anordnung umlaufend oder Doppelreihen, Aufstellwinkel mit Stellplatztiefe und Fahrgasse der App (PARKING_ANGLES),
-   Darstellung wie der Lageplan der App: Asphalt mit weißen Markierungen, Schraffur der Restdreiecke schräger Reihen. */
+   Darstellung in der 3D-Szene der App (assets/js/feat-3d.js): Fläche Punkt für Punkt aufspannen, Asphalt mit Markierungen
+   schon beim Aufspannen (drawPreview), danach Anordnung und Winkel. Ohne WebGL derselbe Ablauf im Lageplan (SVG). */
 (function (root) {
   'use strict';
   if (!root || !root.document || !root.PlotraParking) return;
@@ -18,15 +19,23 @@
 
   var px = function (v) { return Math.round(v * S * 100) / 100; };
   var pts = function (P) { return P.map(function (p) { return px(p[0]) + ',' + px(p[1]); }).join(' '); };
+  // 3D: ebene Fläche (Plateau, 45° gedreht) östlich des Grundstücks der Szene (Ost, Nord in m), 56 × 36 m
+  var AREA3 = [[28, 99], [71, 85], [49, 36], [28, 35]]; // Freifläche zwischen den Wegen, Wilsdruffer Vorstadt
+  var NEED3 = 70;
+  var POLY3 = AREA3.map(function (p) { return { x: p[0], y: p[1] }; });
+  var AUTO3 = [['perimeter', 90], ['perimeter', 75], ['perimeter', 60], ['double-rows', 60], ['double-rows', 75]];
+  var CAM3 = { x: 50, y: 63, dist: 118, az: -30, polar: 50 };
   var avail = E.availableTypologies(POLY, {});
   var cache = {};
+  var gl = false; // 3D-Szene aktiv
   /** Wählen eines Winkels setzt Stellplatztiefe und Fahrgasse dieses Winkels (ParkingPanel.setAngle) */
   function layoutOf(typ, a) {
-    var k = typ + a;
+    var k = (gl ? '3' : '2') + typ + a;
     if (cache[k]) return cache[k];
     var spec = E.PARKING_ANGLES.filter(function (x) { return x.spotAngle === a; })[0] || E.PARKING_ANGLES[0];
     var props = { typology: typ, spotAngle: a, spotDepth: spec.spotDepth, aisleWidth: spec.aisleWidth, spotWidth: E.PARKING_DEFAULTS.spotWidth };
-    var L = E.parkingLayout(POLY, props);
+    var L = E.parkingLayout(gl ? POLY3 : POLY, props);
+    L.props = props;
     L.aisle = Math.max(spec.aisleWidth, E.minAisleWidth(a));
     return (cache[k] = L);
   }
@@ -63,6 +72,33 @@
     var nEl = el.querySelector('[data-fp-n]'), aisleEl = el.querySelector('[data-fp-aisle]'), stat = el.querySelector('[data-fp-stat]');
     var gen = 0, shown = 0, angle = 90, typ = avail.automatic || 'perimeter', closed = false, visible = false, pausedUntil = 0, resumeT = 0, countRaf = 0;
     var fmt = function (v) { var t = v.toFixed(1); return (en ? t : t.replace('.', ',')) + ' m'; };
+    // 3D: Zustand der Zeichnung, den feat-3d.js abfragt
+    var G = { n: 0, cursor: null, closed: false, typ: typ, angle: angle }, g3 = null, cur3 = null, stage = svg.parentNode;
+    if (root.PlotraFeat3D && !reduce) {
+      var cv = doc.createElement('canvas');
+      cv.className = 'fp__gl';
+      cv.setAttribute('aria-hidden', 'true');
+      cur3 = doc.createElement('i');
+      cur3.className = 'fp-cur3';
+      cur3.setAttribute('aria-hidden', 'true');
+      stage.appendChild(cv); stage.appendChild(cur3);
+      var pt = function (p) { return { x: p[0], y: p[1] }; };
+      g3 = root.PlotraFeat3D.attach({
+        canvas: cv, cam: CAM3,
+        objects: function () {
+          if (!G.closed) return null;
+          var L = layoutOf(G.typ, G.angle), pr = L.props;
+          return [{ id: 'web-parking', type: 'parking', footprint: { type: 'polygon', polygon: POLY3 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+            properties: { name: 'Parking 1', type: 'ground-parking', areaPerParkingSpot: 25, isVisible: true, typology: pr.typology, spotAngle: pr.spotAngle, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, spotWidth: pr.spotWidth } }];
+        },
+        draw: function () {
+          if (G.closed || !G.n) return null;
+          var P = AREA3.slice(0, G.n).map(pt), c = G.cursor ? pt(G.cursor) : null;
+          return { points: P, cursor: c, polygon: c && P.length >= 2 ? P.concat([c]) : null, opts: { parking: true } };
+        }
+      });
+    }
+    function sync3() { if (g3) g3.update(); }
 
     var sleep = function (ms, g) { return new Promise(function (res) { setTimeout(function () { if (g === gen) res(); }, ms); }); };
     var tween = function (ms, g, fn) {
@@ -105,7 +141,7 @@
 
     /** Markierungen der Anordnung zeichnen; sie laufen von der Zufahrt aus ein */
     function build(t, a, instant) {
-      typ = t; angle = a;
+      typ = t; angle = a; G.typ = t; G.angle = a; G.closed = closed; sync3();
       var L = layoutOf(t, a), html = '';
       var segs = L.markings.map(function (s) { return [s, 'fp-m']; }).concat(L.hatching.map(function (s) { return [s, 'fp-h']; }));
       var max = 1;
@@ -124,10 +160,12 @@
 
     function showArea(on) {
       closed = on;
+      G.closed = on; sync3();
       el.classList.toggle('is-closed', on);
     }
 
     function drawPts(n, extra) {
+      if (gl) { G.n = Math.min(n, AREA3.length); G.cursor = extra || null; sync3(); return; }
       var P = AREA.slice(0, n);
       outline.setAttribute('points', pts(extra ? P.concat([extra]) : n === AREA.length + 1 ? AREA.concat([AREA[0]]) : P));
       var h = '';
@@ -140,12 +178,17 @@
       gen++;
       cur.setAttribute('transform', 'translate(-40 -40)');
       el.classList.remove('is-drawing');
-      drawPts(AREA.length + 1);
+      drawPts((gl ? AREA3 : AREA).length + 1);
       showArea(true);
       build(t, a, instant);
     }
 
-    function moveCur(p) { cur.setAttribute('transform', 'translate(' + px(p[0]) + ' ' + px(p[1]) + ')'); }
+    function moveCur(p) {
+      if (!gl) { cur.setAttribute('transform', 'translate(' + px(p[0]) + ' ' + px(p[1]) + ')'); return; }
+      var f = g3.project({ x: p[0], y: p[1] });
+      if (f) cur3.style.transform = 'translate(' + (f[0] * stage.clientWidth).toFixed(1) + 'px,' + (f[1] * stage.clientHeight).toFixed(1) + 'px)';
+    }
+    function press3(on) { (gl ? cur3 : cur).classList.toggle('is-down', on); }
 
     async function play() {
       var g = ++gen;
@@ -155,39 +198,40 @@
       gMarks.innerHTML = '';
       drawPts(0);
       press(btns, 'data-fp-a', 90);
-      press(tbtns, 'data-fp-t', AUTO[0][0]);
-      aisleEl.textContent = fmt(layoutOf(AUTO[0][0], 90).aisle);
+      press(tbtns, 'data-fp-t', (gl ? AUTO3 : AUTO)[0][0]);
+      aisleEl.textContent = fmt(layoutOf((gl ? AUTO3 : AUTO)[0][0], 90).aisle);
       setCount(0, true);
       stat.classList.remove('is-ok', 'is-short');
-      var from = [58, 30];
+      var AR = gl ? AREA3 : AREA, AU = gl ? AUTO3 : AUTO;
+      var from = gl ? [40, 60] : [58, 30];
       moveCur(from);
       await sleep(450, g);
       // Polygon Punkt für Punkt
-      for (var i = 0; i <= AREA.length; i++) {
-        var to = AREA[i % AREA.length], f0 = from, n = i;
+      for (var i = 0; i <= AR.length; i++) {
+        var to = AR[i % AR.length], f0 = from, n = i;
         await tween(i ? 400 : 520, g, function (e) {
           var p = [f0[0] + (to[0] - f0[0]) * e, f0[1] + (to[1] - f0[1]) * e];
           moveCur(p);
           if (n) drawPts(n, p);
         });
-        drawPts(i < AREA.length ? i + 1 : AREA.length + 1);
-        cur.classList.add('is-down');
+        drawPts(i < AR.length ? i + 1 : AR.length + 1);
+        press3(true);
         await sleep(110, g);
-        cur.classList.remove('is-down');
+        press3(false);
         from = to;
       }
       el.classList.remove('is-drawing');
       showArea(true);
-      await tween(500, g, function (e) { moveCur([AREA[0][0] - 7 * e, AREA[0][1] + 9 * e]); });
+      await tween(500, g, function (e) { moveCur([AR[0][0] - 7 * e, AR[0][1] + (gl ? -9 : 9) * e]); });
       await sleep(150, g);
       // Füllen, dann Anordnung und Winkel durchspielen
-      for (var k = 0; k < AUTO.length; k++) {
+      for (var k = 0; k < AU.length; k++) {
         if (k) {
-          if (AUTO[k][0] !== AUTO[k - 1][0]) tap(tbtns, 'data-fp-t', AUTO[k][0]);
-          if (AUTO[k][1] !== AUTO[k - 1][1]) tap(btns, 'data-fp-a', AUTO[k][1]);
+          if (AU[k][0] !== AU[k - 1][0]) tap(tbtns, 'data-fp-t', AU[k][0]);
+          if (AU[k][1] !== AU[k - 1][1]) tap(btns, 'data-fp-a', AU[k][1]);
         }
-        build(AUTO[k][0], AUTO[k][1]);
-        await sleep(k === AUTO.length - 1 ? 3000 : 2400, g);
+        build(AU[k][0], AU[k][1]);
+        await sleep(k === AU.length - 1 ? 3000 : 2400, g);
       }
       if (g === gen) play();
     }
@@ -221,6 +265,17 @@
     el.addEventListener('keydown', onUser);
 
     showStatic(AUTO[1][0], 90, true);
+    // sobald die 3D-Szene steht: Lageplan aus, Ablauf in 3D von vorn
+    if (g3) g3.ready().then(function (ok) {
+      if (!ok) return;
+      gl = true;
+      need = NEED3;
+      var nb = el.querySelector('[data-fp-need]');
+      if (nb) nb.textContent = NEED3;
+      el.classList.add('is-3d');
+      showStatic('double-rows', 90, true);
+      if (visible && Date.now() >= pausedUntil) play();
+    });
     if (reduce || !('IntersectionObserver' in root)) return;
     new IntersectionObserver(function (es) {
       es.forEach(function (e) {

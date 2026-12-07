@@ -119,3 +119,6 @@
 .fl-veg .fl-kpi { margin-left: auto; }
 .fl-veg[data-fl-lang="en"] .fl-row > span { min-width: 9.6em; }
 .fl-veg[data-fl-lang="en"] .fl-row output { min-width: 5.2em; }
+/* Baumreihe in der 3D-Szene der App (feat-3d.js) über der Aufsicht */
+.fl-gl { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--map-land); }
+.fl-veg.is-3d.is-row .fl-gl { display: block; }
