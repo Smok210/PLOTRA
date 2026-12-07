@@ -330,12 +330,12 @@
   /* ====================================================================
      Vegetation und Gelände
      ==================================================================== */
-  /* Baumreihe: 4 px je m. Baumhöhe 8 m, Krone 0,6 × Höhe = 4,8 m (ROW_DEFAULTS, crownFor); Abstand voreingestellt 8 m. */
-  const ROW = { K: 4, X0: 32, X1: 288, Y: 75, CROWN: 4.8 };
+  /* Baumreihe: 4 px je m. Vorgaben der App: Abstand 8 m (2–30), Baumhöhe 8 m (3–30), Krone 0,6 × Höhe (crownFor). */
+  const ROW = { K: 4, X0: 32, X1: 288, Y: 75 };
   /* Zahl der Felder wie pointsAlong(): n = round(Länge / Abstand), Bäume an beiden Enden */
   const rowFields = (lenM, spacing) => Math.max(1, Math.round(lenM / spacing));
 
-  /* Gelände: 4 px je m, Aufsicht 80 × 36,5 m, darunter der Schnitt durch die Mitte der Fläche. Böschung 1 : 1,5 (TERRAIN_MOD_DEFAULTS). */
+  /* Gelände: 4 px je m, Aufsicht 80 × 36,5 m, darunter der Schnitt durch die Mitte der Fläche. Böschung 1 : 1,5 (TERRAIN_MOD_DEFAULTS, Regler 0,5–5), Erdarbeiten Beides / Abtrag / Auftrag. */
   const TE = { K: 4, W: 80, H: 36.5, SLOPE: 1.5, POLY: [[27, 9], [55, 9], [55, 27], [27, 27]], SY: 18, S0: 201, SB: 217, BLD: [31, 12.5, 51, 23.5], BH: 6.4 };
   const baseH = (x, y) => 203.2 + 0.105 * x + 0.9 * Math.sin(y / 9 + 0.6) + 0.5 * Math.sin(x / 13 + y / 17);
   /* Abstand zum Vieleck, innen 0 (terrainMod.ts: polygonDistance) */
@@ -352,7 +352,12 @@
     return inside ? 0 : best;
   }
   /* Abtrag und Auftrag: h' = clamp(h, z − d/n, z + d/n) (terrainMod.ts: applyOne) */
-  const modH = (h, d, z, amt) => h + (clamp(h, z - d / TE.SLOPE, z + d / TE.SLOPE) - h) * amt;
+  /* nur Abtrag: min(h, z + d/n), nur Auftrag: max(h, z − d/n) */
+  const modH = (h, d, z, amt, n, mode) => {
+    const lo = z - d / n, hi = z + d / n;
+    const t = mode === 'cut' ? Math.min(h, hi) : mode === 'fill' ? Math.max(h, lo) : clamp(h, lo, hi);
+    return h + (t - h) * amt;
+  };
   function field(nx, ny, x0, y0, dx, dy) {
     const h = new Float32Array(nx * ny), d = new Float32Array(nx * ny);
     for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
@@ -387,8 +392,10 @@
     const T = labels(root), de = root.dataset.flLang !== 'en';
     const svg = root.querySelector('.fl-svg'), kpi = root.querySelector('[data-fl-kpi]');
     const tabs = [...root.querySelectorAll('[data-fl-tab]')], rows = [...root.querySelectorAll('[data-fl-row]')];
-    const inS = root.querySelector('[data-fl-in="spacing"]'), inL = root.querySelector('[data-fl-in="level"]');
-    const outS = rows[0].querySelector('output'), outL = rows[1].querySelector('output');
+    const inp = (k) => root.querySelector(`[data-fl-in="${k}"]`), out = (i) => i.parentNode.querySelector('output');
+    const inS = inp('spacing'), inH = inp('height'), inL = inp('level'), inN = inp('slope');
+    const outS = out(inS), outH = out(inH), outL = out(inL), outN = out(inN);
+    const modes = [...root.querySelectorAll('[data-fl-mode]')];
     const chip = document.createElement('span');
     chip.className = 'fl-chip';
     svg.parentNode.appendChild(chip);
@@ -413,12 +420,12 @@
     const gTrees = el('g', {}, gA);
     const rowEnds = [el('rect', { class: 'fl-v-node', x: -2, y: -2, width: 4, height: 4 }, gA), el('rect', { class: 'fl-v-node', x: -2, y: -2, width: 4, height: 4 }, gA)];
     const trees = [];
-    const A = { spacing: 8, len: ROW.X1 - ROW.X0, drawing: false };
+    const A = { spacing: 8, height: 8, len: ROW.X1 - ROW.X0, drawing: false };
     function tree(i) {
       while (trees.length <= i) {
         const g = el('g', { class: 'fl-tree' }, gTrees), s = el('g', { class: 'fl-tree__s' }, g);
-        el('circle', { class: 'fl-tree__c', r: f2((ROW.CROWN / 2) * ROW.K) }, s);
-        el('circle', { class: 'fl-tree__t', r: 1.5 }, s);
+        el('circle', { class: 'fl-tree__sh', cx: 1.6, cy: 2 }, s);
+        el('circle', { class: 'fl-tree__c' }, s);
         g.style.transform = `translate(${ROW.X1}px,${ROW.Y}px)`;
         trees.push(g);
       }
@@ -434,16 +441,19 @@
         g.classList.toggle('on', on);
         if (on) shown++;
       }
+      /* Krone 0,6 × Baumhöhe, mindestens 1,5 m (crownFor) */
+      const r = f2((Math.max(1.5, A.height * 0.6) / 2) * ROW.K);
+      trees.forEach((g) => g.querySelectorAll('circle').forEach((c) => c.setAttribute('r', r)));
       const vis = A.len > 0 || A.drawing;
       rowLine.setAttribute('d', vis ? `M${ROW.X0} ${ROW.Y}H${f2(end)}` : '');
       rowLine.classList.toggle('is-draw', A.drawing);
       rowEnds[0].setAttribute('transform', `translate(${ROW.X0} ${ROW.Y})`);
       rowEnds[1].setAttribute('transform', `translate(${f2(end)} ${ROW.Y})`);
       rowEnds.forEach((r) => (r.style.opacity = vis ? 1 : 0));
-      inS.value = A.spacing;
-      const sp = dec(A.spacing, A.spacing % 1 ? 1 : 0) + ' m';
-      outS.textContent = sp;
-      if (scene === 0) kpi.innerHTML = `<span><b>${shown}</b> ${T.trees}</span><span>${T.spacing} <b>${sp}</b></span>`;
+      inS.value = A.spacing; inH.value = A.height;
+      outS.textContent = dec(A.spacing, 1) + ' m';
+      outH.textContent = dec(A.height, 1) + ' m';
+      if (scene === 0) kpi.innerHTML = `<span>${T.length} <b>${dec(A.len / ROW.K, 1)} m</b></span><span><b>${shown}</b> ${T.trees}</span>`;
     }
 
     /* ----- b) Gelände: Aufsicht mit Höhenlinien und Schnitt ----- */
@@ -453,7 +463,7 @@
     let zMean = 0, kIn = 0;
     for (let i = 0; i < M.h.length; i++) if (M.d[i] === 0) { zMean += M.h[i]; kIn++; }
     zMean = Math.round((zMean / kIn) * 10) / 10; // Vorgabe der Höhe: mittlere Geländehöhe in der Fläche (meanHeightIn)
-    const B = { z: zMean, amt: 1, pts: 4, hover: null, bld: 1 };
+    const B = { z: zMean, amt: 1, pts: 4, hover: null, bld: 1, n: 1.5, mode: 'cutfill' };
     inL.min = (zMean - 3).toFixed(1); inL.max = (zMean + 3).toFixed(1); inL.value = zMean;
     const K = TE.K, PH = TE.H * K, sy = (h) => 220 - (h - TE.S0) * K;
     el('rect', { class: 'fl-t-land', width: 320, height: f2(PH) }, gB);
@@ -485,8 +495,8 @@
       return d;
     }
     function paintTerrain() {
-      const z = B.z, amt = B.amt;
-      for (let i = 0; i < G.h.length; i++) G.v[i] = modH(G.h[i], G.d[i], z, amt);
+      const z = B.z, amt = B.amt, n = B.n, mode = B.mode;
+      for (let i = 0; i < G.h.length; i++) G.v[i] = modH(G.h[i], G.d[i], z, amt, n, mode);
       const minor = [], major = [];
       for (let lv = 202; lv <= 213; lv++) isoPath(G, lv, lv % 5 ? minor : major);
       pMinor.setAttribute('d', minor.join('')); pMajor.setAttribute('d', major.join(''));
@@ -500,11 +510,11 @@
       });
       /* Rand der bearbeiteten Fläche (Fläche und Böschung) */
       const edge = [];
-      if (amt > 0.02) { for (let i = 0; i < G.h.length; i++) G.v[i] = Math.abs(clamp(G.h[i], z - G.d[i] / TE.SLOPE, z + G.d[i] / TE.SLOPE) - G.h[i]); isoPath(G, 0.05, edge); }
+      if (amt > 0.02) { for (let i = 0; i < G.h.length; i++) G.v[i] = Math.abs(modH(G.h[i], G.d[i], z, 1, n, mode) - G.h[i]); isoPath(G, 0.05, edge); }
       pEdge.setAttribute('d', edge.join('')); pEdge.style.opacity = f2(amt);
       /* Massenbilanz gegen das Bestandsgelände (massBalance) */
       let cut = 0, fill = 0;
-      for (let i = 0; i < M.h.length; i++) { const d = modH(M.h[i], M.d[i], z, amt) - M.h[i]; if (d > 1e-4) fill += d * cellA; else if (d < -1e-4) cut -= d * cellA; }
+      for (let i = 0; i < M.h.length; i++) { const d = modH(M.h[i], M.d[i], z, amt, n, mode) - M.h[i]; if (d > 1e-4) fill += d * cellA; else if (d < -1e-4) cut -= d * cellA; }
       /* Vieleck: gezeichnete Ecken, dazu die Linie zum Zeiger */
       const P = TE.POLY.slice(0, B.pts).map((p) => [p[0] * K, p[1] * K]);
       let d = P.length ? 'M' + P.map((p) => f2(p[0]) + ' ' + f2(p[1])).join('L') : '';
@@ -512,28 +522,33 @@
       pPoly.setAttribute('d', d); pPoly.classList.toggle('is-set', B.pts >= 4 && !B.hover);
       nodes.forEach((n, i) => { n.setAttribute('transform', `translate(${TE.POLY[i][0] * K} ${TE.POLY[i][1] * K})`); n.style.opacity = i < B.pts ? 1 : 0; });
       /* Schnitt */
-      const cur = SH.map((h, i) => modH(h, SD[i], z, amt));
+      const cur = SH.map((h, i) => modH(h, SD[i], z, amt, n, mode));
       const line = (a) => 'M' + a.map((h, i) => f2(SX[i] * K) + ' ' + f2(sy(h))).join('L');
       sOld.setAttribute('d', line(SH)); sNew.setAttribute('d', line(cur));
       sGround.setAttribute('d', line(cur) + 'L320 220L0 220Z');
       sCut.setAttribute('d', areaPath(SH, cur, -1)); sFill.setAttribute('d', areaPath(SH, cur, 1));
-      const zb = modH(baseH(41, TE.SY), 0, z, amt);
+      const zb = modH(baseH(41, TE.SY), 0, z, amt, n, mode);
       bldS.setAttribute('y', f2(sy(zb + TE.BH)));
       bldP.style.opacity = bldS.style.opacity = f2(B.bld);
-      inL.value = z;
+      inL.value = z; inN.value = n;
       outL.textContent = dec(z, 1) + ' ' + T.asl;
+      outN.textContent = dec(n, 1);
+      modes.forEach((b) => { const on = b.dataset.flMode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       /* gerundet auf 10 m³ wie am Zeiger der App */
       const r10 = (v) => int(Math.round(v / 10) * 10);
+      const net = fill - cut, sg = Math.round(net / 10) > 0 ? '+' : '';
       if (scene === 1) kpi.innerHTML = `<span><i class="fl-dot fl-dot--cut"></i>${T.cut} <b>${r10(cut)} m³</b></span><span><i class="fl-dot fl-dot--fill"></i>${T.fill} <b>${r10(fill)} m³</b></span>`;
+      /* Massenbilanz als Schild in der Zeichnung, sobald die Fläche steht */
+      if (scene === 1) setChip(B.pts >= 4 && !B.hover && amt > 0.5 ? `${T.net} ${sg}${r10(net)} m³` : '');
     }
 
     function setScene(i) {
       scene = i;
       gA.classList.toggle('on', i === 0); gB.classList.toggle('on', i === 1);
       tabs.forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
-      rows.forEach((r, k) => (r.hidden = k !== i));
+      rows.forEach((r) => (r.hidden = +r.dataset.flRow !== i));
       svg.setAttribute('aria-label', T.alt[i]);
-      setChip(i === 1 ? T.slope : '');
+      setChip('');
       if (i === 0) paintRow(); else paintTerrain();
     }
     /* fertiger Zustand einer Szene (Nutzer wählt selbst, Ruhezustand, reduzierte Bewegung) */
@@ -544,14 +559,18 @@
     }
     tabs.forEach((b, i) => b.addEventListener('click', () => settle(i)));
     inS.addEventListener('input', () => { A.spacing = +inS.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
-    inL.addEventListener('input', () => { B.z = +inL.value; B.amt = 1; B.pts = 4; B.hover = null; B.bld = 1; paintTerrain(); });
+    const setB = (patch) => { Object.assign(B, patch, { amt: 1, pts: 4, hover: null, bld: 1 }); paintTerrain(); };
+    inL.addEventListener('input', () => setB({ z: +inL.value }));
+    inN.addEventListener('input', () => setB({ n: +inN.value }));
+    modes.forEach((b) => b.addEventListener('click', () => setB({ mode: b.dataset.flMode })));
+    inH.addEventListener('input', () => { A.height = +inH.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
     settle(0);
 
     if (reduce) return;
-    const pl = player(root, { resume: () => (scene === 1 ? stepB : 0), rest: () => { A.spacing = 8; B.z = zMean; settle(scene); } });
+    const pl = player(root, { resume: () => (scene === 1 ? stepB : 0), rest: () => { A.spacing = 8; A.height = 8; B.z = zMean; B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
     const steps = [];
     /* a) Linie ziehen, Bäume erscheinen im Abstand, dann Abstand 12 m → 8 m */
-    steps.push(() => { A.spacing = 12; A.len = 0; A.drawing = false; setScene(0); pl.show(); pl.toSvg(svg, ROW.X0, ROW.Y, 520); return 600; });
+    steps.push(() => { A.spacing = 12; A.height = 8; A.len = 0; A.drawing = false; setScene(0); pl.show(); pl.toSvg(svg, ROW.X0, ROW.Y, 520); return 600; });
     steps.push(() => {
       pl.click(); A.drawing = true; setChip(T.hint);
       const L = ROW.X1 - ROW.X0;
@@ -561,12 +580,16 @@
     steps.push(() => { pl.click(); setTimeout(() => pl.click(), 230); A.drawing = false; setChip(''); paintRow(); return 1000; });
     steps.push(() => { pl.toThumb(inS, 12, 620); return 680; });
     steps.push(() => { pl.down(); pl.drag(inS, 8, 1300, (v) => { A.spacing = v; paintRow(); }); return 1360; });
-    steps.push(() => { pl.up(); return 1700; });
+    steps.push(() => { pl.up(); return 900; });
+    /* Baumhöhe 8 m → 12 m: die Kronen wachsen mit (0,6 × Höhe) */
+    steps.push(() => { pl.toThumb(inH, 8, 560); return 620; });
+    steps.push(() => { pl.down(); pl.drag(inH, 12, 1100, (v) => { A.height = v; paintRow(); }); return 1160; });
+    steps.push(() => { pl.up(); return 1500; });
     steps.push(() => { pl.to(tabs[1], 0.5, 0.6, 520); return 580; });
     /* b) ebene Fläche zeichnen, Gelände passt sich an, dann die Höhe absenken */
     const stepB = steps.length;
     steps.push(() => {
-      pl.show(); pl.click(); B.z = zMean; B.amt = 0; B.pts = 0; B.hover = null; B.bld = 0; setScene(1);
+      pl.show(); pl.click(); B.z = zMean; B.n = 1.5; B.mode = 'cutfill'; B.amt = 0; B.pts = 0; B.hover = null; B.bld = 0; setScene(1);
       pl.toSvg(svg, TE.POLY[0][0] * K, TE.POLY[0][1] * K, 520);
       return 640;
     });
@@ -579,7 +602,13 @@
     steps.push(() => { pl.click(); B.hover = null; B.pts = 4; pl.run(950, (e) => { B.amt = e; paintTerrain(); }); return 1700; });
     steps.push(() => { pl.toThumb(inL, zMean, 620); return 680; });
     steps.push(() => { pl.down(); pl.drag(inL, zMean - 1.2, 1500, (v) => { B.z = Math.round(v * 10) / 10; paintTerrain(); }); return 1560; });
-    steps.push(() => { pl.up(); pl.run(600, (e) => { B.bld = e; paintTerrain(); }); return 2300; });
+    steps.push(() => { pl.up(); pl.run(600, (e) => { B.bld = e; paintTerrain(); }); return 1900; });
+    /* Böschung flacher 1 : 1,5 → 1 : 3, dann nur Abtrag */
+    steps.push(() => { pl.toThumb(inN, 1.5, 560); return 620; });
+    steps.push(() => { pl.down(); pl.drag(inN, 3, 1100, (v) => { B.n = Math.round(v * 10) / 10; paintTerrain(); }); return 1160; });
+    steps.push(() => { pl.up(); return 1200; });
+    steps.push(() => { pl.to(modes[1], 0.5, 0.6, 520); return 580; });
+    steps.push(() => { pl.click(); B.mode = 'cut'; paintTerrain(); return 2200; });
     steps.push(() => { pl.to(tabs[0], 0.5, 0.6, 520); return 560; });
     steps.push(() => { pl.click(); return 60; });
     pl.steps(steps);

@@ -7,29 +7,29 @@
 .fp-street { fill: #fff; }
 .fp-kerb { stroke: var(--fog-100); stroke-width: 1; }
 .fp-plot { fill: #e4ebe6; stroke: var(--graphite-75); stroke-width: .8; stroke-dasharray: 9 3 1.5 3; stroke-linejoin: round; }
-.fp-tree circle:first-child { fill: #b9cfbd; stroke: #7fa086; stroke-width: .8; }
-.fp-tree circle:last-child { fill: #8fb096; }
+/* Bäume wie im Lageplan der App: Krone Kartengrün (mapGreen) mit Schlagschatten */
+.fp-tree circle:first-child { fill: rgba(34, 41, 43, .16); }
+.fp-tree circle:last-child { fill: #c8d7cc; stroke: #9fb5a6; stroke-width: .6; }
 .fp-bshadow { fill: rgba(34, 41, 43, .14); }
 .fp-b { fill: #fff; stroke: var(--graphite-75); stroke-width: 1; stroke-linejoin: round; }
-.fp-ridge { stroke: var(--graphite-25); stroke-width: .8; }
 .fp-arrow { fill: var(--petrol-100); }
 .fp-lbl { font: 500 8.5px/1 var(--font-sans); fill: var(--graphite-75); letter-spacing: .02em; }
 
 /* Parkfläche: erscheint, sobald das Polygon geschlossen ist */
-.fp-area polygon { fill: #dfe3e1; }
+/* Asphalt der Parkfläche: COLORS.asphalt = graphite-25 */
+.fp-area polygon { fill: #c8cbcc; }
 .fp-area, .fp-arrow, .fp-lbl { opacity: 0; transition: opacity .35s; }
 .fp.is-closed .fp-area, .fp.is-closed .fp-arrow, .fp.is-closed .fp-lbl { opacity: 1; }
 .fp-outline { fill: none; stroke: var(--petrol-100); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
 .fp.is-drawing .fp-outline { stroke-dasharray: 4 3; }
-.fp-pts circle { fill: #fff; stroke: var(--petrol-100); stroke-width: 1.4; }
-.fp.is-closed:not(.is-drawing) .fp-pts circle { r: 2px; }
+.fp-pts rect { fill: #fff; stroke: var(--petrol-100); stroke-width: 1.2; }
+.fp.is-closed:not(.is-drawing) .fp-pts, .fp.is-closed:not(.is-drawing) .fp-outline { opacity: 0; transition: opacity .3s; }
 
-/* Fahrgassen und Stellplätze */
-.fp-axis { stroke: #fff; stroke-width: 1; stroke-dasharray: 5 5; opacity: .9; animation: fp-fade .4s both; }
-.fp-chev { fill: none; stroke: var(--graphite-75); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; animation: fp-fade .4s .2s both; }
-.fp-s { fill: #fff; stroke: var(--graphite-75); stroke-width: .7; stroke-linejoin: round; animation: fp-in .34s var(--ease-out) var(--d, 0ms) both; }
-.fp-spots.is-instant .fp-s { animation: none; }
-@keyframes fp-in { from { opacity: 0; fill: var(--petrol-50); } to { opacity: 1; fill: #fff; } }
+/* Markierungen und Schraffur aus parkingLayout(): weiß auf Asphalt wie in der App */
+.fp-m, .fp-h { stroke: #fff; stroke-linecap: round; animation: fp-fade .3s var(--ease-out) var(--d, 0ms) both; }
+.fp-m { stroke-width: .9; }
+.fp-h { stroke-width: .5; opacity: .85; }
+.fp-marks.is-instant > * { animation: none; }
 @keyframes fp-fade { from { opacity: 0; } }
 
 /* Zeiger der Zeichenphase */
@@ -58,6 +58,6 @@
 @media (pointer: coarse) { .fp__seg > button { height: 36px; min-width: 44px; } }
 
 @media (prefers-reduced-motion: reduce) {
-  .fp-s, .fp-axis, .fp-chev { animation: none; }
+  .fp-m, .fp-h { animation: none; }
   .fp-area, .fp-arrow, .fp-lbl, .fp-cur, .fp__stat i, .fp__stat [data-fp-n] { transition: none; }
 }

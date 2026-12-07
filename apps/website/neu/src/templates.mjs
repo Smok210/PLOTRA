@@ -47,6 +47,7 @@ ${body}
 <script type="module" src="${r}assets/js/scenes.js?v=${V}"></script>
 <script src="${r}assets/js/proc.js?v=${V}"></script>
 <script src="${r}assets/js/main.js?v=${V}"></script>
+<script src="${r}assets/js/parking-engine.js?v=${V}"></script>
 <script src="${r}assets/js/feat-park.js?v=${V}"></script>
 <script src="${r}assets/js/feat-look.js?v=${V}"></script>
 <script src="${r}assets/js/feat-bim.js?v=${V}"></script>
@@ -321,12 +322,16 @@ function features(c, r) {
   const veg = `<div class="fl fl-veg" data-fl="veg" data-fl-lang="${c.lang}" data-fl-t="${esc(JSON.stringify(f.veg))}">
       <div class="fl-stage"><svg class="fl-svg" viewBox="0 0 320 220" role="img" aria-label="${esc(f.veg.alt[0])}"></svg></div>
       <label class="fl-row" data-fl-row="0"><span>${esc(f.veg.spacing)}</span><input class="fl-range" type="range" min="2" max="30" step="0.5" value="8" data-fl-in="spacing"><output>8 m</output></label>
+      <label class="fl-row" data-fl-row="0"><span>${esc(f.veg.height)}</span><input class="fl-range" type="range" min="3" max="30" step="0.5" value="8" data-fl-in="height"><output>8 m</output></label>
       <label class="fl-row" data-fl-row="1" hidden><span>${esc(f.veg.level)}</span><input class="fl-range" type="range" min="0" max="1" step="0.1" value="0" data-fl-in="level"><output></output></label>
+      <label class="fl-row" data-fl-row="1" hidden><span>${esc(f.veg.slope)}</span><input class="fl-range" type="range" min="0.5" max="5" step="0.1" value="1.5" data-fl-in="slope"><output></output></label>
+      <div class="fl-row" data-fl-row="1" hidden><div class="seg seg--btn fl-mode" role="group" aria-label="${esc(f.veg.works)}">${f.veg.modes.map(([v, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-mode="${v}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div></div>
       <div class="d-ctl fl-ctl"><div class="seg seg--btn" role="group" aria-label="${esc(f.veg.t)}">${f.veg.tabs.map((t, i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-tab="${i}" aria-pressed="${i ? 'false' : 'true'}">${esc(t)}</button>`).join('')}</div><span class="fl-kpi" data-fl-kpi></span></div>
     </div>`;
   const park = `<div class="fp" data-fpark data-need="59" data-access="${esc(f.park.access)}">
       <svg class="fp__svg" viewBox="0 0 360 240" role="img" aria-label="${esc(f.park.alt)}"></svg>
       <div class="fp__ctl">
+        <div class="fp__row"><span>${esc(f.park.layout)}</span><div class="seg seg--btn fp__seg" role="group" aria-label="${esc(f.park.layout)}">${f.park.typs.map(([v, l], i) => `<button type="button" class="${i ? 'on' : ''}" data-fp-t="${v}" aria-pressed="${i ? 'true' : 'false'}">${esc(l)}</button>`).join('')}</div></div>
         <div class="fp__row"><span>${esc(f.park.angle)}</span><div class="seg seg--btn fp__seg" role="group" aria-label="${esc(f.park.angle)}">${[90, 75, 60, 45, 30].map((a, i) => `<button type="button" class="${i ? '' : 'on'}" data-fp-a="${a}" aria-pressed="${i ? 'false' : 'true'}">${a}°</button>`).join('')}</div></div>
         <div class="fp__row"><span class="fp__stat is-ok" data-fp-stat><i></i><b data-fp-n>68</b> ${esc(f.park.stalls)} · ${esc(f.park.need)} <b>59</b></span><span>${esc(f.park.aisle)} <b data-fp-aisle>${num(c, '7,5')} m</b></span></div>
       </div>

@@ -6,6 +6,10 @@
 /* Bedienzeile mit Schieber, Leiste mit Umschalter und Kennzahl */
 .fl-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px 0; font-size: var(--fs-klein); color: var(--text-2); }
 .fl-row[hidden] { display: none; }
+.fl-mode { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; }
+.fl-mode > button { border: 0; background: none; font: inherit; color: inherit; padding: 0 6px; white-space: nowrap; }
+.fl-mode > button.on { background: var(--petrol-100); color: #fff; }
+@media (hover: hover) { .fl-mode > button:not(.on):hover { background: var(--fog-50); color: var(--text); } }
 .fl-row > span { flex: none; }
 .fl-row output { flex: none; min-width: 6.6em; text-align: right; color: var(--text); font-weight: 500; white-space: nowrap; }
 .fl-fac .fl-row output { min-width: 11.6em; transition: color .2s; }
@@ -68,7 +72,7 @@
 /* a) Baumreihe */
 .fl-v-plot { fill: #e6ece7; }
 .fl-v-bld { fill: #fff; stroke: var(--graphite-75); stroke-width: .9; }
-.fl-v-old { fill: #cddbd0; stroke: #94ad9a; stroke-width: .7; }
+.fl-v-old { fill: #c8d7cc; stroke: #9fb5a6; stroke-width: .6; filter: drop-shadow(1.6px 2px 0 rgba(34, 41, 43, .16)); }
 .fl-v-walk { fill: var(--map-land); }
 .fl-v-park { fill: #e7e9e5; }
 .fl-v-road { fill: #dcdfdc; }
@@ -80,8 +84,10 @@
 .fl-tree { transition: transform .5s var(--ease-out); }
 .fl-tree__s { transform: scale(0); transform-origin: 0 0; transition: transform .45s var(--ease-out); }
 .fl-tree.on .fl-tree__s { transform: scale(1); }
-.fl-tree__c { fill: rgba(150, 183, 157, .86); stroke: #5f8a68; stroke-width: .9; }
-.fl-tree__t { fill: #4f7558; }
+/* Kronen wie im Lageplan der App: Kartengrün (mapGreen) mit Schlagschatten */
+.fl-tree__sh { fill: rgba(34, 41, 43, .16); }
+.fl-tree__c { fill: #c8d7cc; stroke: #9fb5a6; stroke-width: .6; }
+.fl-tree circle { transition: r .2s; }
 
 /* b) Gelände: Aufsicht mit Höhenlinien, darunter der Schnitt */
 .fl-t-land { fill: #eef1ea; }
@@ -106,3 +112,10 @@
   .fl-cur { display: none; }
   .fl *, .fl-sc, .fl-sc.on { transition: none !important; }
 }
+/* Vegetation und Gelände: Schieber untereinander bündig wie im Eigenschaftenfeld der App */
+.fl-veg .fl-row > span { min-width: 7.4em; }
+.fl-veg .fl-row output { min-width: 5.8em; }
+.fl-veg .fl-ctl { column-gap: 6px; }
+.fl-veg .fl-kpi { margin-left: auto; }
+.fl-veg[data-fl-lang="en"] .fl-row > span { min-width: 9.6em; }
+.fl-veg[data-fl-lang="en"] .fl-row output { min-width: 5.2em; }
