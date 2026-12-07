@@ -677,12 +677,21 @@
     const ch = htmlEl.dataset.themeChoice || 'auto';
     htmlEl.dataset.theme = ch === 'auto' ? (darkMq.matches ? 'dark' : 'light') : ch;
     $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === ch)));
+    const dk = htmlEl.dataset.theme === 'dark';
+    $$('img[data-dunkel]').forEach((i) => { const u = dk ? i.dataset.dunkel : i.dataset.hell; if (i.getAttribute('src') !== u) i.setAttribute('src', u); });
     const m = $('meta[name="theme-color"]'); if (m) m.content = htmlEl.dataset.theme === 'dark' ? '#121516' : '#AABCB7';
     window.dispatchEvent(new CustomEvent('plotra:theme', { detail: htmlEl.dataset.theme }));
   };
   $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
     htmlEl.dataset.themeChoice = b.dataset.themeSet;
     try { localStorage.setItem('plotra-theme', b.dataset.themeSet); } catch (e) { /* privat */ }
+    applyTheme();
+  }));
+  // Schalter im Menü oben: wechselt zwischen hell und dunkel (wie der Umschalter im Footer, ohne „Auto")
+  $$('[data-theme-toggle]').forEach((b) => b.addEventListener('click', () => {
+    const ch = htmlEl.dataset.theme === 'dark' ? 'light' : 'dark';
+    htmlEl.dataset.themeChoice = ch;
+    try { localStorage.setItem('plotra-theme', ch); } catch (e) { /* privat */ }
     applyTheme();
   }));
   darkMq.addEventListener('change', applyTheme);

@@ -6,7 +6,10 @@ const pad2 = (n) => String(n).padStart(2, '0');
 // Zahlen stehen deutsch im Quelltext; für die englische Seite Punkt und Komma tauschen
 const num = (c, s) => (c.lang === 'de' ? s : s.replace(/[.,]/g, (m) => (m === '.' ? ',' : '.')));
 // Echte Aufnahmen aus der App (assets/img/app) und Seiten der PDF-Mappe (assets/img/mappe)
-export const shot = (r, name, alt = '', cls = '') => `<img class="shot ${cls}" src="${r}assets/img/app/${name}.webp" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+// Helle App-Aufnahmen mit dunkler Fassung (tools/bilder-dunkel.py); main.js tauscht die Quelle beim Farbwechsel
+export const DUNKEL_BILDER = new Set(['law', 'park', 'sun', 'sun-wohnung', 'sun-simulation', 'sun-fassade', 'fac-holz', 'fac-klinker', 'arch', 'city']);
+export const bildDunkel = (r, name) => (DUNKEL_BILDER.has(name) ? ` data-hell="${r}assets/img/app/${name}.webp" data-dunkel="${r}assets/img/app/${name}-dunkel.webp"` : '');
+export const shot = (r, name, alt = '', cls = '') => `<img class="shot ${cls}" src="${r}assets/img/app/${name}.webp"${bildDunkel(r, name)} alt="${esc(alt)}" loading="lazy" decoding="async">`;
 // Szene des Ablaufs: wird von assets/js/scenes.js in Code gezeichnet und vom Scrollen gesteuert.
 const scene = (r, i, alt) => `<div class="proc__seq" data-seq data-scene="${i}" data-img="${r}assets/img/app/rendering.webp" data-v="${V}" role="img" aria-label="${esc(alt)}"><div class="proc__seq-in"></div></div>`;
 // Engere Wahl des Generators im Beispielprojekt: O-Form, U-Form, Zeile + U-Form
@@ -78,6 +81,7 @@ export function header(c, r, { home = false } = {}) {
           <span class="nav__burger"><i></i><i></i></span><span class="nav__toggle-txt" data-open="${esc(c.nav.close)}" data-closed="${esc(c.nav.menu)}">${esc(c.nav.menu)}</span>
         </button>
         <div class="nav__links">${c.nav.items.map(link).join('')}</div>
+        <button class="nav__theme" type="button" data-theme-toggle aria-label="${c.lang === 'de' ? 'Hell oder dunkel' : 'Light or dark'}" title="${c.lang === 'de' ? 'Hell oder dunkel' : 'Light or dark'}"><svg viewBox="0 0 20 20" aria-hidden="true"><circle cx="10" cy="10" r="7" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10 3a7 7 0 0 1 0 14z" fill="currentColor"/></svg></button>
       </div>
       <div class="nav__panel" id="nav-panel">
         <div class="nav__panel-in">
@@ -511,7 +515,7 @@ export function subPage(c, r, key, other) {
       <div class="block__txt"><span class="block__tag">${pad2(i + 1)} · ${esc(tag)}</span>
       <h2 class="block__t">${esc(t)}</h2>
       <p class="block__p">${esc(tx)}</p></div>
-      <figure class="block__fig${/^mappe|city|arch/.test(BLOCKBILD[key][i]) ? ' block__fig--ganz' : ''}"><img src="${r}assets/img/${BLOCKBILD[key][i]}.webp" alt="${esc(t)}" loading="lazy" decoding="async"></figure>
+      <figure class="block__fig${/^mappe|city|arch/.test(BLOCKBILD[key][i]) ? ' block__fig--ganz' : ''}"><img src="${r}assets/img/${BLOCKBILD[key][i]}.webp"${BLOCKBILD[key][i].startsWith('app/') ? bildDunkel(r, BLOCKBILD[key][i].slice(4)) : ''} alt="${esc(t)}" loading="lazy" decoding="async"></figure>
     </article>`
       )
       .join('')}

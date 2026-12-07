@@ -3691,3 +3691,11 @@ input[type=range] { touch-action: pan-y; }
 @media (max-width: 860px) { .foot__set { margin-left: 0; width: 100%; } }
 .foot__meta .seg { background: none; }
 .foot__meta .seg a { margin-left: 0; }
+
+/* Hell/Dunkel-Schalter im Menü oben (rund, im Menü-Balken wie bei fourmula.ai) */
+.nav__theme { display: grid; place-items: center; flex: none; width: 36px; height: 36px; margin-left: 4px; border: 0; border-radius: 50%; background: var(--fog-25); color: var(--text); cursor: pointer; transition: background .16s, transform .12s; }
+.nav__theme svg { width: 18px; height: 18px; transition: transform .45s var(--ease-out, ease); }
+.nav__theme:hover { background: var(--fog-50); }
+.nav__theme:active { transform: scale(.94); }
+[data-theme="dark"] .nav__theme svg { transform: rotate(180deg); }
+.nav__theme:focus-visible { outline: 2px solid var(--petrol-50); outline-offset: 2px; }

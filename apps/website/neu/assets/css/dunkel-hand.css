@@ -76,3 +76,6 @@
 [data-theme="dark"] .d-kpi__g div { background: var(--white); }
 [data-theme="dark"] .fp__seg > button.on { background: #6FA3A5; color: #0f1414; }
 [data-theme="dark"] .fl-mode > button.on { background: #6FA3A5; color: #0f1414; }
+/* KI-Abschnitt: Variantenkarten dunkel wie die Panels der App */
+[data-theme="dark"] .avar__in { background: rgba(28,33,34,.88); box-shadow: 0 20px 40px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08); }
+[data-theme="dark"] .avar span { color: var(--text-2); }
