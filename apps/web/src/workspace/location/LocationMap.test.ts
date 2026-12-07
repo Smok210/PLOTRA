@@ -32,7 +32,7 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
   });
   it('Erreichbarkeit: Isochronen, Minuten, Pins, Grundstück', () => {
     const html = draw('reach');
-    expect(html.match(/class="iso"><\/path>/g)?.length).toBe(3);
+    expect(html.match(/class="iso stufe-\d"><\/path>/g)?.length).toBe(3);
     expect(html).toContain('15 min');
     expect(html).toContain('class="pin g-');
     expect(html).toContain('class="m-plot"');
@@ -151,7 +151,7 @@ describe('LocationMap (Server-Rendering mit Beispielplan)', () => {
       expect(html.match(/class="t-lab ring-t"/g)?.length).toBe(3);
       expect(html).toMatch(/>1[.,]?000 m</);
       // über den Isochronenflächen: die Ringe stehen im SVG nach den Isochronen
-      expect(html.lastIndexOf('class="iso"></path>')).toBeLessThan(html.indexOf('class="ring"'));
+      expect(html.lastIndexOf('class="iso stufe-0"></path>')).toBeLessThan(html.indexOf('class="ring"'));
       // nur in der Erreichbarkeit, ohne Strahl
       expect(html).not.toContain('sweep-l');
       expect(draw('routes')).not.toContain('class="ring"');

@@ -21,12 +21,12 @@
 </script>
 
 <g class="reach">
-  <!-- Stufen nach Datenfarben 02.12.2026: nah Petrol, mittel Petrol 50, weit Petrol 10 (innerste = Stufe 0) -->
+  <!-- Stufen (07.12.2026): ein Petrol, Deckkraft und Kante nach außen zarter (innerste = Stufe 0), Farben in LocationMap -->
   {#each isos as iso, i (iso.minutes)}
     <path d={iso.d} class="iso-f stufe-{Math.min(2, isos.length - 1 - i)}" />
   {/each}
-  {#each isos as iso (iso.minutes)}
-    <path d={iso.d} class="iso" />
+  {#each isos as iso, i (iso.minutes)}
+    <path d={iso.d} class="iso stufe-{Math.min(2, isos.length - 1 - i)}" />
   {/each}
   {#if selected}
     <g class="{GROUP_CLASS[selected.group]} sel">

@@ -885,11 +885,15 @@
     --m-green-line: var(--theme-grn);
     /* Einfassung des Wegs zum Grün */
     --m-green-case: var(--theme-grn);
-    /* Erreichbarkeit: Petrol-Bänder, die sich nach innen verdichten, mit durchgezogener Kante */
+    /* Erreichbarkeit: Petrol-Flächen, die sich nach innen verdichten, mit durchgezogener Kante je Stufe */
     --m-reach-line: var(--reach-line);
     --m-reach-fill: var(--reach-fill);
-    --m-reach-10: var(--reach-10);
-    --m-reach-15: var(--reach-15);
+    /* Deckkraft je Stufe (0 = 5 min innen, 2 = 15 min außen) und Kante der äußeren Stufen; Dunkelmodus siehe unten */
+    --m-reach-a0: 0.28;
+    --m-reach-a1: 0.16;
+    --m-reach-a2: 0.08;
+    --m-reach-k1: 0.85;
+    --m-reach-k2: 0.65;
     /* Netz & Struktur (Nutzer 26.11.2026): Achsen und Knoten in Indigo statt Graphit, Nebenachsen zart */
     --m-net: var(--network);
     --m-net-soft: var(--network-soft);
@@ -928,6 +932,12 @@
   /* Dunkelmodus: die Grundkarte kommt aus siteMapPalette (--map-*), Schrift und Flächen aus den Tokens, die selbst umschalten */
   :global(:root[data-theme='dark']) .lm {
     --m-tree: var(--fog-75);
+    /* Petrol hell (reach-fill dunkel) auf dunklem Grund: etwas mehr Deckkraft, damit die äußere Stufe noch trägt (≈ 10 / 26 / 50 %) */
+    --m-reach-a0: 0.32;
+    --m-reach-a1: 0.18;
+    --m-reach-a2: 0.1;
+    --m-reach-k1: 0.75;
+    --m-reach-k2: 0.55;
   }
   svg {
     position: absolute;
@@ -1003,11 +1013,15 @@
   .lm :global(.pin-lead) { stroke: var(--c, var(--pin)); stroke-width: 1; opacity: 0.7; }
 
   /* ---------- Reichweite und Wege ---------- */
+  /* Erreichbarkeit (Nutzer 07.12.2026): alle Stufen in einem Petrol, nach außen nimmt nur die Deckkraft ab – keine grauen oder
+     weißlichen Töne mehr, die im Dunkelmodus wie Milchflecken wirkten. Die Flächen liegen übereinander (15 → 10 → 5 min), innen
+     summiert sich die Deckkraft (hell ≈ 8 / 23 / 44 %). Jede Stufe hat ihre eigene Kante, nach außen etwas zarter. */
   .lm :global(.iso) { fill: none; stroke: var(--m-reach-line); stroke-width: 1.4; stroke-linejoin: round; }
-  /* drei Stufen in eigenen Helligkeiten (Datenfarben 02.12.2026): nah kräftig, weit blass; halbdurchsichtig, damit die Karte durchscheint */
-  .lm :global(.iso-f) { fill: var(--m-reach-15); fill-opacity: 0.55; stroke: none; }
-  .lm :global(.iso-f.stufe-1) { fill: var(--m-reach-10); }
-  .lm :global(.iso-f.stufe-0) { fill: var(--m-reach-fill); fill-opacity: 0.4; }
+  .lm :global(.iso.stufe-1) { stroke-opacity: var(--m-reach-k1); }
+  .lm :global(.iso.stufe-2) { stroke-opacity: var(--m-reach-k2); }
+  .lm :global(.iso-f) { fill: var(--m-reach-fill); fill-opacity: var(--m-reach-a2); stroke: none; }
+  .lm :global(.iso-f.stufe-1) { fill-opacity: var(--m-reach-a1); }
+  .lm :global(.iso-f.stufe-0) { fill-opacity: var(--m-reach-a0); }
   .lm :global(.route) { fill: none; stroke: var(--c); stroke-width: 3.2; stroke-linejoin: round; stroke-linecap: round; transition: opacity var(--ui-fast) var(--p-kurve-aus); }
   .lm :global(.route-c) { fill: none; stroke: var(--m-halo); stroke-width: 6.5; stroke-linejoin: round; stroke-linecap: round; }
   .lm :global(.air) { fill: none; stroke: var(--c); stroke-width: 1.3; stroke-dasharray: 2 4; opacity: 0.9; }
@@ -1095,9 +1109,9 @@
   .lm :global(.hb-s.hb5) { fill: color-mix(in srgb, var(--height-5) 74%, #000); }
   .lm :global(.catch) { fill: var(--c-mob); opacity: 0.09; }
   .lm :global(.bus-l) { fill: none; stroke: var(--m-ink3); stroke-dasharray: 4 3; }
-  .lm :global(.reach-band) { fill: var(--m-reach-15); fill-opacity: 0.55; stroke: var(--m-reach-line); stroke-width: 0.8; stroke-linejoin: round; }
-  .lm :global(.reach-10) { fill: var(--m-reach-10); }
-  .lm :global(.reach-5) { fill: var(--m-reach-fill); fill-opacity: 0.4; }
+  .lm :global(.reach-band) { fill: var(--m-reach-fill); fill-opacity: var(--m-reach-a2); stroke: var(--m-reach-line); stroke-opacity: var(--m-reach-k2); stroke-width: 0.8; stroke-linejoin: round; }
+  .lm :global(.reach-10) { fill-opacity: var(--m-reach-a1); stroke-opacity: var(--m-reach-k1); }
+  .lm :global(.reach-5) { fill-opacity: var(--m-reach-a0); stroke-opacity: 1; }
   .lm :global(.poi-dot) { stroke: var(--m-surface); stroke-width: 1; }
   .lm :global(.barrier-l) { fill: none; stroke: var(--m-ink2); stroke-width: 5; stroke-dasharray: 1.2 2.4; stroke-linejoin: round; }
   .lm :global(.bridge-pt) { fill: var(--m-surface); stroke: var(--m-ink2); stroke-width: 1.4; }
