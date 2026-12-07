@@ -684,6 +684,25 @@ CREATE TABLE IF NOT EXISTS newsletter (
 CREATE INDEX IF NOT EXISTS newsletter_user ON newsletter(user_id);
 CREATE INDEX IF NOT EXISTS newsletter_status ON newsletter(status, updated_at);
 
+-- Warteliste der Closed Beta (lib/warteliste.ts): Interessenten von der Website, Double-Opt-in, Verwaltung · Warteliste
+CREATE TABLE IF NOT EXISTS waitlist (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL UNIQUE,                 -- klein geschrieben
+  status TEXT NOT NULL,                       -- pending | active | removed
+  lang TEXT NOT NULL DEFAULT 'de',
+  role TEXT,                                  -- Rolle (Freitext der Website, max. 80)
+  plot TEXT,                                  -- Grundstück, z. B. eingetippte Adresse (max. 300)
+  source TEXT,                                -- Quelle auf der Website, z. B. hero | cta | nav
+  token TEXT NOT NULL UNIQUE,                 -- Bestätigen und Austragen ohne Anmeldung
+  consent_at TEXT,
+  confirmed_at TEXT,
+  removed_at TEXT,
+  confirm_sent_at TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS waitlist_status ON waitlist(status, updated_at);
+
 -- Abgewiesene Buchungen (keine Credits mehr, Antwort 461): Verwaltung · Credits zeigt, wer an die Grenze stößt
 CREATE TABLE IF NOT EXISTS credit_denials (
   id INTEGER PRIMARY KEY AUTOINCREMENT,

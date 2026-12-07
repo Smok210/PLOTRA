@@ -58,6 +58,7 @@ import { metricsSnapshot } from '../lib/metrics.js';
 import { listCredits, parseCreditQuery } from '../lib/adminCredits.js';
 import { exportUserData } from '../lib/adminExport.js';
 import { adminUnsubscribe, listNewsletter, newsletterCsv } from '../lib/newsletter.js';
+import { adminRemoveWaitlist, listWaitlist, waitlistCsv } from '../lib/warteliste.js';
 import { listContactRequests, REQUEST_STATUS, updateContactRequest } from '../lib/contactRequests.js';
 import { parse } from '../lib/validate.js';
 
@@ -161,6 +162,25 @@ export function adminRouter(ctx: Ctx): Router {
   });
   r.post('/admin/newsletter/:id/unsubscribe', (req, res) => {
     adminUnsubscribe(ctx, authOf(req).user, String(req.params.id));
+    res.json({ ok: true });
+  });
+  r.get('/admin/waitlist', (req, res) =>
+    res.json(
+      listWaitlist(ctx, {
+        status: typeof req.query.status === 'string' ? req.query.status : undefined,
+        q: typeof req.query.q === 'string' ? req.query.q : undefined,
+        limit: Number(req.query.limit) || 100,
+        offset: Number(req.query.offset) || 0,
+      }),
+    ),
+  );
+  r.get('/admin/waitlist.csv', (req, res) => {
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-warteliste-${new Date().toISOString().slice(0, 10)}.csv"`);
+    res.send(waitlistCsv(ctx, authOf(req).user, csvCell));
+  });
+  r.post('/admin/waitlist/:id/remove', (req, res) => {
+    adminRemoveWaitlist(ctx, authOf(req).user, String(req.params.id));
     res.json({ ok: true });
   });
   r.get('/admin/credits', (req, res) => res.json(listCredits(ctx, parseCreditQuery(req.query as Record<string, unknown>))));
