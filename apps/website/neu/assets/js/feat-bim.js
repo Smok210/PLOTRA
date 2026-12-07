@@ -160,6 +160,46 @@
     M.corePoly = data.core.p.map(function (r) { return prism(ringOf(r), 0, 0, -1, 'core'); });
     M.coreLine = data.core.l.map(function (l) { return [pu(l[0] / 100, l[1] / 100), pd(l[0] / 100, l[1] / 100) * KY, pu(l[2] / 100, l[3] / 100), pd(l[2] / 100, l[3] / 100) * KY]; });
 
+    // Treppen: Antrittslauf steigt Stufe für Stufe bis zur Schnitthöhe, der Rest des Laufs und der Gegenlauf liegen als Linien im Plan
+    M.stairLines = [];
+    (data.stairs || []).forEach(function (sd) {
+      var it = add({ type: 'stair', pick: false }), hs = data.storeys[data.detail], r = hs / 2 / (sd.up.length + 1);
+      sd.up.forEach(function (q, k) {
+        var top = (k + 1) * r;
+        if (top <= CUT + 0.01) put(ringOf(q), Math.max(0, top - 0.07), top, it, 'stair'); // offene Trittstufen, lesbar aus jeder Blickrichtung
+        else M.stairLines.push(prism(ringOf(q), 0, 0, -1, 'line'));
+      });
+    });
+    // Fassade im geschlossenen Zustand: Fenster des ausgearbeiteten Geschosses auf jeder Außenkante, Balkone je Geschoss
+    var edgeOf = function (c) {
+      var best = -1, bd = 1e9;
+      for (var i = 0; i < M.ring.length; i++) {
+        var a = M.ring[i], b = M.ring[(i + 1) % M.ring.length], dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+        var t = Math.max(0, Math.min(1, ((c[0] - a[0]) * dx + (c[1] - a[1]) * dy) / L2));
+        var d = Math.hypot(a[0] + dx * t - c[0], a[1] + dy * t - c[1]);
+        if (d < bd) { bd = d; best = i; }
+      }
+      return best;
+    };
+    var vis = {};
+    M.plate.faces.forEach(function (F) { vis[F.i] = F.dark ? 2 : 1; });
+    M.facWins = [];
+    data.wins.forEach(function (w) {
+      var q = ringOf(w.p), c = centroid(q), i = edgeOf(c);
+      if (!vis[i]) return;
+      var a = M.ring[i], b = M.ring[(i + 1) % M.ring.length], L = Math.hypot(b[0] - a[0], b[1] - a[1]), dx = (b[0] - a[0]) / L, dy = (b[1] - a[1]) / L, t0 = 1e9, t1 = -1e9;
+      q.forEach(function (pt) { var t = (pt[0] - a[0]) * dx + (pt[1] - a[1]) * dy; t0 = Math.min(t0, t); t1 = Math.max(t1, t); });
+      M.facWins.push({ a: [a[0] + dx * t0, a[1] + dy * t0], b: [a[0] + dx * t1, a[1] + dy * t1], fd: w.fd, dark: vis[i] === 2 });
+    });
+    M.facBalc = [];
+    data.units.forEach(function (u) {
+      if (!u.fs) return;
+      var q = ringOf(u.fs);
+      if (!vis[edgeOf(centroid(q))]) return;
+      var P = prism(q, 0, 0.2, -1, 'balc'), R = prism(q, 0.2, 1.0, -1, 'rail');
+      finishFaces(P); finishFaces(R);
+      M.facBalc.push({ P: P, R: R });
+    });
     data.rooms.forEach(function (r, i) { var it = add({ type: 'room', room: i }); it.flat = flat(ringOf(r.p), it, 'room'); });
     data.units.forEach(function (u, i) { if (u.fs) { var it = add({ type: 'balc', unit: i, a: u.fa }); put(ringOf(u.fs), -0.22, 0.22, it, 'balc'); } });
     var wallPrisms = [];
@@ -351,6 +391,8 @@
     win: { top: '#9fc4c6', a: '#f1f4f3', b: '#d6dedb', line: '#5f9699' },
     glass: { top: '#9fc4c6', a: 'rgba(159,196,198,.5)', b: 'rgba(120,170,173,.55)', line: '#5f9699' },
     balc: { top: '#f6f9f8', a: '#e6ecea', b: '#d0dad6', line: '#7c8f8a' },
+    stair: { top: '#ffffff', a: '#e9eeec', b: '#d3dcd9', line: '#6f817c' },
+    rail: { top: 'rgba(0,0,0,0)', a: 'rgba(159,196,198,.28)', b: 'rgba(120,170,173,.34)', line: '#8fa6a2' },
     sel: { top: '#3e7c80', a: '#a9cdcf', b: '#6fa5a8', line: '#2c6367', topLine: '#2c6367' },
     hov: { top: '#7fb0b3', a: '#d6e8e8', b: '#b2d2d3', line: '#3e7c80', topLine: '#3e7c80' }
   };
@@ -392,16 +434,41 @@
       var pc = tone(sid, COL.plate);
       drawPrism(ctx, M.plate, S.base, cam, pc === COL.plate ? pc : { top: i === M.detail && e > 0.6 ? '#ffffff' : pc.a, a: pc.a, b: pc.b, line: pc.line }, 1);
       var zt = S.base + S.h, det = i === M.detail ? smooth(0.5, 1, e) : 0;
+      // Fassade: Fenster und Balkone, solange das Haus geschlossen ist
+      var shut = 1 - smooth(0, 0.45, e);
+      if (shut > 0.02 && pc === COL.plate) {
+        ctx.globalAlpha = S.alpha * shut;
+        var zl0 = S.base, wl = lw * 0.7;
+        ctx.lineWidth = wl; ctx.strokeStyle = '#5f9699';
+        for (k = 0; k < M.facWins.length; k++) {
+          var W0 = M.facWins[k], za = zl0 + (W0.fd ? 0.1 : 0.9), zb2 = zl0 + Math.min(S.h - 0.45, 2.35);
+          if (zb2 - za < 0.3) continue;
+          var ua = cam.ox + cam.s * pu(W0.a[0], W0.a[1]), va = pd(W0.a[0], W0.a[1]) * KY, ub = cam.ox + cam.s * pu(W0.b[0], W0.b[1]), vb = pd(W0.b[0], W0.b[1]) * KY;
+          ctx.beginPath();
+          ctx.moveTo(ua, cam.oy + cam.s * (va - KZ * za)); ctx.lineTo(ub, cam.oy + cam.s * (vb - KZ * za));
+          ctx.lineTo(ub, cam.oy + cam.s * (vb - KZ * zb2)); ctx.lineTo(ua, cam.oy + cam.s * (va - KZ * zb2)); ctx.closePath();
+          ctx.fillStyle = W0.dark ? '#86aeb0' : '#a9cacc'; ctx.fill(); ctx.stroke();
+        }
+        if (i > 0) for (k = 0; k < M.facBalc.length; k++) {
+          drawPrism(ctx, M.facBalc[k].P, zl0, cam, COL.balc, wl);
+          drawPrism(ctx, M.facBalc[k].R, zl0, cam, COL.rail, wl);
+        }
+        ctx.globalAlpha = S.alpha;
+      }
       // Kern auf jeder Platte: Treppe und Aufzug laufen durch alle Geschosse
       if (e > 0.4) {
         ctx.globalAlpha = S.alpha * smooth(0.4, 1, e) * (i === M.detail ? 1 : 0.55);
         ctx.fillStyle = '#eef2f0'; ctx.strokeStyle = '#93a39f'; ctx.lineWidth = lw * 0.8;
         for (k = 0; k < M.coreFill.length; k++) { pathFlat(ctx, M.coreFill[k], zt, cam); ctx.fill(); }
         for (k = 0; k < M.corePoly.length; k++) { pathFlat(ctx, M.corePoly[k], zt, cam); ctx.stroke(); }
-        if (i === M.detail && f > 0.3) {
-          ctx.beginPath();
-          for (k = 0; k < M.coreLine.length; k++) { var L = M.coreLine[k]; ctx.moveTo(cam.ox + cam.s * L[0], cam.oy + cam.s * (L[1] - KZ * zt)); ctx.lineTo(cam.ox + cam.s * L[2], cam.oy + cam.s * (L[3] - KZ * zt)); }
-          ctx.globalAlpha = S.alpha * smooth(0.3, 1, f) * 0.8; ctx.stroke();
+        ctx.beginPath();
+        for (k = 0; k < M.coreLine.length; k++) { var L = M.coreLine[k]; ctx.moveTo(cam.ox + cam.s * L[0], cam.oy + cam.s * (L[1] - KZ * zt)); ctx.lineTo(cam.ox + cam.s * L[2], cam.oy + cam.s * (L[3] - KZ * zt)); }
+        ctx.globalAlpha = S.alpha * smooth(0.4, 1, e) * (i === M.detail ? 0.85 : 0.5); ctx.stroke();
+        if (i === M.detail && det > 0.01) {
+          // Stufen oberhalb der Schnitthöhe: gestrichelt im Plan (Konvention)
+          ctx.setLineDash([3, 3]); ctx.globalAlpha = S.alpha * det * 0.8;
+          for (k = 0; k < M.stairLines.length; k++) { pathFlat(ctx, M.stairLines[k], zt, cam); ctx.stroke(); }
+          ctx.setLineDash([]);
         }
       }
       if (det > 0.01) {
