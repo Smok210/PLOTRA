@@ -158,16 +158,19 @@
     // Kern (Treppe, Aufzug): Flächen und Linien auf dem Boden
     M.coreFill = data.core.f.map(function (r) { return prism(ringOf(r), 0, 0, -1, 'core'); });
     M.corePoly = data.core.p.map(function (r) { return prism(ringOf(r), 0, 0, -1, 'core'); });
-    M.coreLine = data.core.l.map(function (l) { return [pu(l[0] / 100, l[1] / 100), pd(l[0] / 100, l[1] / 100) * KY, pu(l[2] / 100, l[3] / 100), pd(l[2] / 100, l[3] / 100) * KY]; });
+    // Trittlinien des Antrittslaufs entfallen im Plan: der Lauf steht dort in 3D
+    var upPts = [];
+    (data.stairs || []).forEach(function (sd) { sd.up.forEach(function (q) { for (var i = 0; i < q.length; i += 2) upPts.push([q[i], q[i + 1]]); }); });
+    var onUp = function (x, y) { return upPts.some(function (u) { return Math.abs(u[0] - x) < 3 && Math.abs(u[1] - y) < 3; }); };
+    M.coreLine = data.core.l.filter(function (l) { return !(onUp(l[0], l[1]) && onUp(l[2], l[3])); }).map(function (l) { return [pu(l[0] / 100, l[1] / 100), pd(l[0] / 100, l[1] / 100) * KY, pu(l[2] / 100, l[3] / 100), pd(l[2] / 100, l[3] / 100) * KY]; });
 
-    // Treppen: Antrittslauf steigt Stufe für Stufe bis zur Schnitthöhe, der Rest des Laufs und der Gegenlauf liegen als Linien im Plan
+    // Treppen: Antrittslauf massiv mit Stufen, geschnitten in Schnitthöhe wie die Wände (Stufe am Schnitt gekappt);
+    // der Gegenlauf (abwärts ins Geschoss darunter) liegt als Linien im Plan
     M.stairLines = [];
     (data.stairs || []).forEach(function (sd) {
       var it = add({ type: 'stair', pick: false }), hs = data.storeys[data.detail], r = hs / 2 / (sd.up.length + 1);
       sd.up.forEach(function (q, k) {
-        var top = (k + 1) * r;
-        if (top <= CUT + 0.01) put(ringOf(q), Math.max(0, top - 0.07), top, it, 'stair'); // offene Trittstufen, lesbar aus jeder Blickrichtung
-        else M.stairLines.push(prism(ringOf(q), 0, 0, -1, 'line'));
+        put(ringOf(q), 0, Math.min(CUT, (k + 1) * r), it, 'stair'); // massive Stufe vom Boden, seitlich gestuft
       });
     });
     // Fassade im geschlossenen Zustand: Fenster des ausgearbeiteten Geschosses auf jeder Außenkante, Balkone je Geschoss
