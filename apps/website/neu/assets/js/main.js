@@ -270,7 +270,8 @@
           .fromTo(views[4], { autoAlpha: 0, xPercent: 14 }, { autoAlpha: 1, xPercent: 0, duration: 0.14, ease: 'power2.out' }, 3.9)
           .set({}, {}, 5);
         show(0);
-        const DUR = [6, 14, 19, 17, 14];
+        // alle Schritte im Tempo von „Grundstück“ (Nutzer 7.12.): etwa ein Takt je 1,2–1,4 s
+        const DUR = [6, 10, 11, 10, 9];
         let t = 0, on = true, st = null;
         const tick = (time, dt) => {
           if (!on || !st || !st.isActive || document.hidden) return;
