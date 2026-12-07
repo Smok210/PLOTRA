@@ -334,6 +334,8 @@
   const ROW = { K: 4, X0: 32, X1: 288, Y: 75 };
   /* 3D (feat-3d.js): Baumreihe entlang der Bauflucht des Grundstücks der Szene, 63 m (Ost, Nord in m) */
   const ROW3 = { A: { x: -40, y: 62 }, B: { x: -14, y: 18 }, CAM: { x: -27, y: 40, z: 3, dist: 90, az: 105, polar: 58 } }; // entlang der Straße, Wilsdruffer Vorstadt
+  /* 3D-Gelände: ebene Fläche auf der Wiese westlich der Baumreihe, weit genug von der Parkfläche (die Karten teilen eine Szene) */
+  const TER3 = { POLY: [{ x: -58, y: 42 }, { x: -40, y: 46 }, { x: -34, y: 26 }, { x: -54, y: 22 }], CAM: { x: -45, y: 35, z: 2, dist: 64, az: -28, polar: 56 } };
   /* Zahl der Felder wie pointsAlong(): n = round(Länge / Abstand), Bäume an beiden Enden */
   const rowFields = (lenM, spacing) => Math.max(1, Math.round(lenM / spacing));
 
@@ -402,8 +404,9 @@
     chip.className = 'fl-chip';
     svg.parentNode.appendChild(chip);
     /* Baumreihe in der 3D-Szene der App; bis sie geladen ist (oder ohne WebGL) die Aufsicht in SVG */
-    let g3 = null, use3 = false;
+    let g3 = null, use3 = false, datum = 0, rel3 = null, zMean3 = 0;
     const row3 = { f: 0, drawing: false };
+    const cam3 = { ...ROW3.CAM };
     const rowEnd = (f) => ({ x: ROW3.A.x + (ROW3.B.x - ROW3.A.x) * f, y: ROW3.A.y + (ROW3.B.y - ROW3.A.y) * f });
     const ROWLEN3 = Math.hypot(ROW3.B.x - ROW3.A.x, ROW3.B.y - ROW3.A.y);
     if (window.PlotraFeat3D && !reduce) {
@@ -418,11 +421,21 @@
         for (let k = 0; k <= n; k++) out.push({ x: ROW3.A.x + (e.x - ROW3.A.x) * (k / n), y: ROW3.A.y + (e.y - ROW3.A.y) * (k / n) });
         return out;
       };
+      const closed3 = () => B.pts >= 4 && !B.hover3;
       g3 = window.PlotraFeat3D.attach({
-        canvas: cv, cam: ROW3.CAM,
-        objects: () => (row3.drawing || row3.f <= 0 ? null : [{ id: 'web-treerow', type: 'treeRow', footprint: { type: 'polyline', points: [ROW3.A, rowEnd(row3.f)], width: 1 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { name: 'Baumreihe 1', treeSpacing: A.spacing, treeHeight: A.height, isVisible: true } }]),
-        draw: () => (row3.drawing ? { points: [ROW3.A], cursor: rowEnd(row3.f), opts: {} } : null),
-        ghosts: () => (row3.drawing ? along(row3.f).map((pos) => ({ pos, h: A.height, crown: Math.max(1.5, A.height * 0.6), id: 'web-ghost' })) : []),
+        canvas: cv, cam: cam3,
+        objects: () => {
+          if (scene === 1) return closed3() ? [{ id: 'web-terrain', type: 'terrainMod', footprint: { type: 'polygon', polygon: TER3.POLY }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { name: 'Geländemodellierung 1', isVisible: true } }] : null;
+          return row3.drawing || row3.f <= 0 ? null : [{ id: 'web-treerow', type: 'treeRow', footprint: { type: 'polyline', points: [ROW3.A, rowEnd(row3.f)], width: 1 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { name: 'Baumreihe 1', treeSpacing: A.spacing, treeHeight: A.height, isVisible: true } }];
+        },
+        draw: () => {
+          if (scene === 1) return closed3() || !B.pts ? null : { points: TER3.POLY.slice(0, B.pts), cursor: B.hover3, opts: { zone: true, terrain: true } };
+          return row3.drawing ? { points: [ROW3.A], cursor: rowEnd(row3.f), opts: {} } : null;
+        },
+        ghosts: () => (scene === 0 && row3.drawing ? along(row3.f).map((pos) => ({ pos, h: A.height, crown: Math.max(1.5, A.height * 0.6), id: 'web-ghost' })) : []),
+        /* Geländemodellierung der App: Plateauhöhe relativ zum Bezugspunkt der Szene */
+        mods: () => (scene === 1 && closed3() && B.amt > 0.5 ? [mod3()] : null),
+        selected: () => (scene === 1 && closed3() ? ['web-terrain'] : null),
       });
     }
     const dec = (v, n) => (de ? v.toFixed(n).replace('.', ',') : v.toFixed(n));
@@ -492,7 +505,9 @@
     let zMean = 0, kIn = 0;
     for (let i = 0; i < M.h.length; i++) if (M.d[i] === 0) { zMean += M.h[i]; kIn++; }
     zMean = Math.round((zMean / kIn) * 10) / 10; // Vorgabe der Höhe: mittlere Geländehöhe in der Fläche (meanHeightIn)
-    const B = { z: zMean, amt: 1, pts: 4, hover: null, bld: 1, n: 1.5, mode: 'cutfill' };
+    const B = { z: zMean, amt: 1, pts: 4, hover: null, hover3: null, bld: 1, n: 1.5, mode: 'cutfill' };
+    const mod3 = () => ({ polygon: TER3.POLY, z: B.z - datum, slope: B.n, mode: B.mode });
+    const zM = () => (use3 ? zMean3 : zMean);
     inL.min = (zMean - 3).toFixed(1); inL.max = (zMean + 3).toFixed(1); inL.value = zMean;
     const K = TE.K, PH = TE.H * K, sy = (h) => 220 - (h - TE.S0) * K;
     el('rect', { class: 'fl-t-land', width: 320, height: f2(PH) }, gB);
@@ -543,7 +558,10 @@
       pEdge.setAttribute('d', edge.join('')); pEdge.style.opacity = f2(amt);
       /* Massenbilanz gegen das Bestandsgelände (massBalance) */
       let cut = 0, fill = 0;
-      for (let i = 0; i < M.h.length; i++) { const d = modH(M.h[i], M.d[i], z, amt, n, mode) - M.h[i]; if (d > 1e-4) fill += d * cellA; else if (d < -1e-4) cut -= d * cellA; }
+      if (use3) {
+        if (amt > 0.5) { const mb = window.PlotraFeat3D.terrain.massBalance(rel3, mod3(), 1); cut = mb.cut; fill = mb.fill; }
+        g3.update();
+      } else for (let i = 0; i < M.h.length; i++) { const d = modH(M.h[i], M.d[i], z, amt, n, mode) - M.h[i]; if (d > 1e-4) fill += d * cellA; else if (d < -1e-4) cut -= d * cellA; }
       /* Vieleck: gezeichnete Ecken, dazu die Linie zum Zeiger */
       const P = TE.POLY.slice(0, B.pts).map((p) => [p[0] * K, p[1] * K]);
       let d = P.length ? 'M' + P.map((p) => f2(p[0]) + ' ' + f2(p[1])).join('L') : '';
@@ -568,13 +586,15 @@
       const net = fill - cut, sg = Math.round(net / 10) > 0 ? '+' : '';
       if (scene === 1) kpi.innerHTML = `<span><i class="fl-dot fl-dot--cut"></i>${T.cut} <b>${r10(cut)} m³</b></span><span><i class="fl-dot fl-dot--fill"></i>${T.fill} <b>${r10(fill)} m³</b></span>`;
       /* Massenbilanz als Schild in der Zeichnung, sobald die Fläche steht */
-      if (scene === 1) setChip(B.pts >= 4 && !B.hover && amt > 0.5 ? `${T.net} ${sg}${r10(net)} m³` : '');
+      if (scene === 1) setChip(B.pts >= 4 && !B.hover && !B.hover3 && amt > 0.5 ? `${T.net} ${sg}${r10(net)} m³` : '');
     }
 
     function setScene(i) {
       scene = i;
       gA.classList.toggle('on', i === 0); gB.classList.toggle('on', i === 1);
       root.classList.toggle('is-row', i === 0);
+      Object.assign(cam3, i === 0 ? ROW3.CAM : TER3.CAM);
+      if (g3) g3.update();
       tabs.forEach((b, k) => { b.classList.toggle('on', k === i); b.setAttribute('aria-pressed', k === i ? 'true' : 'false'); });
       rows.forEach((r) => (r.hidden = +r.dataset.flRow !== i));
       svg.setAttribute('aria-label', T.alt[i]);
@@ -584,13 +604,23 @@
     /* fertiger Zustand einer Szene (Nutzer wählt selbst, Ruhezustand, reduzierte Bewegung) */
     function settle(i) {
       if (i === 0) { A.len = ROW.X1 - ROW.X0; A.drawing = false; }
-      else { B.amt = 1; B.pts = 4; B.hover = null; B.bld = 1; }
+      else { B.amt = 1; B.pts = 4; B.hover = null; B.hover3 = null; B.bld = 1; }
       setScene(i);
     }
     tabs.forEach((b, i) => b.addEventListener('click', () => settle(i)));
-    if (g3) g3.ready().then((ok) => { if (!ok) return; use3 = true; root.classList.add('is-3d'); if (scene === 0) paintRow(); });
+    if (g3) g3.ready().then((ok) => {
+      if (!ok) return;
+      const F = window.PlotraFeat3D;
+      use3 = true; datum = F.datum; rel3 = F.relief;
+      /* Vorgabe der Höhe wie in der App: mittlere Geländehöhe in der Fläche (meanHeightIn), Regler ± 3 m */
+      zMean3 = Math.round((datum + F.terrain.meanHeightIn(rel3, TER3.POLY)) * 10) / 10;
+      inL.min = (zMean3 - 3).toFixed(1); inL.max = (zMean3 + 3).toFixed(1);
+      if (Math.abs(B.z - zMean) < 1e-6) B.z = zMean3;
+      root.classList.add('is-3d');
+      if (scene === 0) paintRow(); else paintTerrain();
+    });
     inS.addEventListener('input', () => { A.spacing = +inS.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
-    const setB = (patch) => { Object.assign(B, patch, { amt: 1, pts: 4, hover: null, bld: 1 }); paintTerrain(); };
+    const setB = (patch) => { Object.assign(B, patch, { amt: 1, pts: 4, hover: null, hover3: null, bld: 1 }); paintTerrain(); };
     inL.addEventListener('input', () => setB({ z: +inL.value }));
     inN.addEventListener('input', () => setB({ n: +inN.value }));
     modes.forEach((b) => b.addEventListener('click', () => setB({ mode: b.dataset.flMode })));
@@ -598,17 +628,19 @@
     settle(0);
 
     if (reduce) return;
-    const pl = player(root, { resume: () => (scene === 1 ? stepB : 0), rest: () => { A.spacing = 8; A.height = 8; B.z = zMean; B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
+    const pl = player(root, { resume: () => (scene === 1 ? stepB : 0), rest: () => { A.spacing = 8; A.height = 8; B.z = zM(); B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
     const steps = [];
     /* Zeiger auf einen Punkt der Baumreihe (x in der SVG-Aufsicht); in 3D auf den Punkt im Bild, Leinwand mit object-fit: cover */
-    const rowAt = (x, ms) => {
-      if (!use3) return pl.toSvg(svg, x, ROW.Y, ms);
-      const p = g3.project(rowEnd((x - ROW.X0) / (ROW.X1 - ROW.X0)));
+    const at3 = (pt, ms) => {
+      const p = g3.project(pt);
       if (!p) return;
       const cv = root.querySelector('.fl-gl'), W = cv.clientWidth, H = cv.clientHeight;
       const dw = Math.max(W, H * 1.5), dh = dw / 1.5;
       pl.to(cv, (p[0] * dw - (dw - W) / 2) / W, (p[1] * dh - (dh - H) / 2) / H, ms);
     };
+    const rowAt = (x, ms) => (use3 ? at3(rowEnd((x - ROW.X0) / (ROW.X1 - ROW.X0)), ms) : pl.toSvg(svg, x, ROW.Y, ms));
+    /* Ecke i der Geländefläche (SVG-Aufsicht oder 3D) */
+    const terAt = (i, ms) => (use3 ? at3(TER3.POLY[i], ms) : pl.toSvg(svg, TE.POLY[i][0] * K, TE.POLY[i][1] * K, ms));
     /* a) Linie ziehen, Bäume erscheinen im Abstand, dann Abstand 12 m → 8 m */
     steps.push(() => { A.spacing = 8; A.height = 8; A.len = 0; A.drawing = false; setScene(0); pl.show(); rowAt(ROW.X0, 520); return 600; });
     steps.push(() => {
@@ -629,24 +661,36 @@
     /* b) ebene Fläche zeichnen, Gelände passt sich an, dann die Höhe absenken */
     const stepB = steps.length;
     steps.push(() => {
-      pl.show(); pl.click(); B.z = zMean; B.n = 1.5; B.mode = 'cutfill'; B.amt = 0; B.pts = 0; B.hover = null; B.bld = 0; setScene(1);
-      pl.toSvg(svg, TE.POLY[0][0] * K, TE.POLY[0][1] * K, 520);
+      pl.show(); pl.click(); B.z = zM(); B.n = 1.5; B.mode = 'cutfill'; B.amt = 0; B.pts = 0; B.hover = null; B.hover3 = null; B.bld = 0; setScene(1);
+      terAt(0, 520);
       return 640;
     });
+    /* Zeigerläufe enden nicht von selbst mit dem nächsten Schritt: ein später Rest darf die geschlossene Fläche nicht wieder öffnen */
+    let tg = 0;
     [1, 2, 3, 0].forEach((n) => steps.push(() => {
       pl.click(); B.pts = n === 0 ? 4 : n;
-      const a = TE.POLY[(n + 3) % 4], b = TE.POLY[n];
-      pl.run(430, (e) => { B.hover = [(a[0] + (b[0] - a[0]) * e) * K, (a[1] + (b[1] - a[1]) * e) * K]; paintTerrain(); pl.toSvg(svg, B.hover[0], B.hover[1], 0); });
+      const a = TE.POLY[(n + 3) % 4], b = TE.POLY[n], a3 = TER3.POLY[(n + 3) % 4], b3 = TER3.POLY[n], my = ++tg;
+      pl.run(430, (e) => {
+        if (my !== tg) return;
+        if (use3) { B.hover3 = { x: a3.x + (b3.x - a3.x) * e, y: a3.y + (b3.y - a3.y) * e }; paintTerrain(); at3(B.hover3, 0); return; }
+        B.hover = [(a[0] + (b[0] - a[0]) * e) * K, (a[1] + (b[1] - a[1]) * e) * K]; paintTerrain(); pl.toSvg(svg, B.hover[0], B.hover[1], 0);
+      });
       return 500;
     }));
-    steps.push(() => { pl.click(); B.hover = null; B.pts = 4; pl.run(950, (e) => { B.amt = e; paintTerrain(); }); return 1700; });
-    steps.push(() => { pl.toThumb(inL, zMean, 620); return 680; });
-    steps.push(() => { pl.down(); pl.drag(inL, zMean - 1.2, 1500, (v) => { B.z = Math.round(v * 10) / 10; paintTerrain(); }); return 1560; });
+    steps.push(() => { pl.click(); tg++; B.hover = null; B.hover3 = null; B.pts = 4; pl.run(950, (e) => { B.amt = e; paintTerrain(); }); return 1700; });
+    /* Höhe: in 3D wie in der App die Fläche anheben (Auftrag mit Böschung), auf der SVG-Aufsicht absenken */
+    const zUp = () => (use3 ? zM() + 2.5 : zM() - 1.2);
+    steps.push(() => { pl.toThumb(inL, zM(), 620); return 680; });
+    steps.push(() => { pl.down(); pl.drag(inL, zUp(), 1500, (v) => { B.z = Math.round(v * 10) / 10; paintTerrain(); }); return 1560; });
     steps.push(() => { pl.up(); pl.run(600, (e) => { B.bld = e; paintTerrain(); }); return 1900; });
-    /* Böschung flacher 1 : 1,5 → 1 : 3, dann nur Abtrag */
+    /* Böschung flacher 1 : 1,5 → 1 : 3 */
     steps.push(() => { pl.toThumb(inN, 1.5, 560); return 620; });
     steps.push(() => { pl.down(); pl.drag(inN, 3, 1100, (v) => { B.n = Math.round(v * 10) / 10; paintTerrain(); }); return 1160; });
     steps.push(() => { pl.up(); return 1200; });
+    /* 3D: Fläche unter das Gelände legen (Abtrag), dann nur Abtrag */
+    steps.push(() => { if (!use3) return 0; pl.toThumb(inL, B.z, 560); return 620; });
+    steps.push(() => { if (!use3) return 0; pl.down(); pl.drag(inL, zM() - 1.5, 1500, (v) => { B.z = Math.round(v * 10) / 10; paintTerrain(); }); return 1560; });
+    steps.push(() => { if (!use3) return 0; pl.up(); return 1200; });
     steps.push(() => { pl.to(modes[1], 0.5, 0.6, 520); return 580; });
     steps.push(() => { pl.click(); B.mode = 'cut'; paintTerrain(); return 2200; });
     steps.push(() => { pl.to(tabs[0], 0.5, 0.6, 520); return 560; });
