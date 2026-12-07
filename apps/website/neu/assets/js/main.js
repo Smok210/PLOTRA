@@ -273,16 +273,21 @@
         // alle Schritte im Tempo von „Grundstück“ (Nutzer 7.12.): etwa ein Takt je 1,2–1,4 s
         const DUR = [6, 10, 11, 10, 9];
         let t = 0, on = true, st = null;
+        const endEl = $('[data-proc-end]', root), endIn = endEl && $('input', endEl);
+        const endBusy = () => !!endIn && (document.activeElement === endIn || endIn.value.trim() !== '');
+        let endState = null;
+        const endOn = (v) => { if (!endEl || v === endState) return; endState = v; root.classList.toggle('is-end', v); endEl.inert = !v; };
         const tick = (time, dt) => {
           if (!on || !st || !st.isActive || document.hidden) return;
-          t += Math.min(dt, 100) / 1000 / DUR[Math.min(4, Math.floor(t))];
-          if (t >= 5.2) t = 0;
-          tl.time(Math.min(t, 5));
+          // am Ende steht das Eingabefeld (selbst ausprobieren); solange dort getippt wird, wartet die Schleife
+          if (!(t >= 4.95 && endBusy())) t += Math.min(dt, 100) / 1000 / DUR[Math.min(4, Math.floor(t))];
+          if (t >= 5.55) t = 0;
+          tl.time(Math.min(t, 5)); endOn(t >= 4.95);
         };
         gsap.ticker.add(tick);
         st = ScrollTrigger.create({ trigger: root, start: 'top 55%', end: 'bottom 45%' });
         tl.time(0.0001);
-        $$('[data-proc-go]', root).forEach((b) => b.addEventListener('click', () => { t = +b.dataset.procGo + 0.001; tl.time(t); }));
+        $$('[data-proc-go]', root).forEach((b) => b.addEventListener('click', () => { t = +b.dataset.procGo + 0.001; tl.time(t); endOn(false); }));
         // Telefon: zum nächsten bzw. vorigen Schritt wischen
         const go = (k) => { t = Math.max(0, Math.min(4, Math.floor(t) + k)) + 0.001; tl.time(t); };
         let sx = 0, sy = 0;
@@ -292,7 +297,7 @@
         const opt = { passive: true };
         body.addEventListener('touchstart', onStart, opt);
         body.addEventListener('touchend', onEnd, opt);
-        window.__proc = { set: (v) => { t = v; tl.time(Math.min(v, 5)); }, play: (v) => (on = v), get: () => [t, on, tl.time(), tl.paused()] };
+        window.__proc = { set: (v) => { t = v; tl.time(Math.min(v, 5)); endOn(v >= 4.95); }, play: (v) => (on = v), get: () => [t, on, tl.time(), tl.paused()] };
         return () => { gsap.ticker.remove(tick); st.kill(); body.removeEventListener('touchstart', onStart, opt); body.removeEventListener('touchend', onEnd, opt); };
       },
       '(prefers-reduced-motion: reduce)': () => {

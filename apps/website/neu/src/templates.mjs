@@ -251,6 +251,15 @@ function proc(c, r) {
           <div class="proc__view proc__view--${i + 1}">${scene(r, i, s.t)}</div>
         </article>`).join('\n        ')}
       </div>
+      <div class="proc__end" data-proc-end inert>
+        <h3 class="proc__end-h">${esc(c.how.end.h)}</h3>
+        <p class="proc__end-p">${esc(c.how.end.p)}</p>
+        <form class="addr addr--hero addr--end" data-ask action="${APP_URL}" method="get">
+          <label class="vh" for="end-q">${esc(c.hero.field)}</label>
+          <input id="end-q" name="q" type="text" autocomplete="off" placeholder="${esc(c.hero.field)}">
+          <button class="addr__go" type="submit" aria-label="${esc(c.hero.cta)}">${arrow}</button>
+        </form>
+      </div>
     </div>
   </div></div>
 </section>`;

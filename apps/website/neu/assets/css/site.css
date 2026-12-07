@@ -3669,3 +3669,14 @@ input[type=range] { touch-action: pan-y; }
 .ps-ui > .ps-ov { visibility: visible; opacity: 1; }
 .ps-ov, .ps-ov__l, .ps-ov svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .ps-ov__l { will-change: opacity; }
+/* Ende der fünf Schritte: selbst ausprobieren (7.12.) */
+.proc__win { position: relative; }
+.proc__end { position: absolute; inset: 0; z-index: 6; display: grid; place-content: center; justify-items: center; gap: 10px; padding: 24px;
+  text-align: center; background: rgba(243,245,244,.78); -webkit-backdrop-filter: blur(10px) saturate(1.1); backdrop-filter: blur(10px) saturate(1.1);
+  opacity: 0; visibility: hidden; transition: opacity .5s var(--ease-out, ease), visibility 0s linear .5s; }
+.proc.is-end .proc__end { opacity: 1; visibility: visible; transition: opacity .5s var(--ease-out, ease), visibility 0s; }
+.proc__end-h { margin: 0; font-size: var(--fs-h2, 2rem); line-height: 1.1; letter-spacing: -.02em; text-wrap: balance; }
+.proc__end-p { margin: 0 0 14px; color: var(--text-2); text-wrap: balance; }
+.proc__end .addr--end { width: min(520px, 100%); transform: translateY(10px); transition: transform .6s var(--ease-out, ease); }
+.proc.is-end .proc__end .addr--end { transform: none; }
+@media (prefers-reduced-motion: reduce) { .proc__end { position: static; opacity: 1; visibility: visible; background: none; padding: 40px 16px; } .proc__end .addr--end { transform: none; } }

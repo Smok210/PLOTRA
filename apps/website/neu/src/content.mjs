@@ -59,6 +59,7 @@ const de = {
   },
   how: {
     kicker: 'Und so funktioniert’s:',
+    end: { h: 'Und jetzt Ihr Grundstück.', p: 'Adresse eingeben und in Minuten sehen, was dort geht.' },
     steps: [
       { t: 'Grundstück', p: 'Adresse eingeben, Flurstück wählen. PLOTRA lädt Gelände, Umgebungsgebäude und Geodaten.' },
       { t: 'Standort', p: 'Analyse von Bebauungsplänen, Lärm, Hochwasser, Gelände oder ÖPNV als übersichtliche und anpassbare Diagramme.' },
@@ -103,7 +104,7 @@ const de = {
   },
   features: {
     kicker: 'Funktionen',
-    h: 'Ein Modell, *jede Prüfung.*',
+    h: 'Sonne, Gelände, Fassade. *Alles im selben Modell.*',
     text: 'Ändern Sie ein Geschoss, rechnet PLOTRA Schatten, Stellplätze, Kennzahlen und Abstandsflächen sofort neu. Sie sehen gleich, ob die Variante trägt.',
     items: {
       sun: { t: 'Sonne und Belichtung', p: 'Besonnung je Wohnung nach DIN EN 17037, Sonnenstunden auf Fassaden und Gelände, Belichtung je Fassadenkante.', tabs: [['Je Wohnung', '<b>21. März</b> · rot unter 1,5 h'], ['Simulation', '<b>21. März</b> · Sonnenstunden'], ['Je Fassade', 'Sonnenstunden je <b>Fassadenkante</b>']] },
@@ -292,6 +293,7 @@ const en = {
   },
   how: {
     kicker: 'How it works:',
+    end: { h: 'Now try your own plot.', p: 'Enter an address and see within minutes what it can take.' },
     steps: [
       { t: 'Plot', p: 'Enter an address, pick a parcel. PLOTRA loads terrain, surrounding buildings and geodata.' },
       { t: 'Site', p: 'Zoning plans, noise, flooding, terrain and public transport as clear, adjustable diagrams.' },
@@ -336,7 +338,7 @@ const en = {
   },
   features: {
     kicker: 'Features',
-    h: 'One model, *every check.*',
+    h: 'Sun, terrain, facade. *All in one model.*',
     text: 'Change a storey and PLOTRA recalculates shadows, parking, key figures and setbacks at once. You see straight away whether the option holds.',
     items: {
       sun: { t: 'Sun and daylight', p: 'Sunlight per apartment to DIN EN 17037, sun hours on facades and ground, daylight per facade edge.', tabs: [['Per unit', '<b>21 March</b> · red below 1.5 h'], ['Simulation', '<b>21 March</b> · sun hours'], ['Per facade', 'Sun hours per <b>facade edge</b>']] },
