@@ -236,13 +236,16 @@ export interface ParkObject {
   properties: BaseProperties & { name: string; treeSpacing?: number; treeHeight?: number; heightVariation?: number; edgeDistance?: number; seed?: number };
 }
 
-/** Geländemodellierung (scene/terrainMod.ts): ebene Fläche auf `level` m ü. NN, Böschung 1 : `slope` bis zum Bestand */
+/**
+ * Geländemodellierung (scene/terrainMod.ts): ebene Fläche auf `level` m ü. NN, Böschung bis zum Bestand – gerade mit
+ * Neigung 1 : `slope` oder weich über `width` m (`profile`, fehlt = gerade)
+ */
 export interface TerrainModObject {
   id: string;
   type: 'terrainMod';
   footprint: PolygonFootprint;
   transformation: Transformation2D;
-  properties: BaseProperties & { name: string; level: number; slope: number; mode: 'cutfill' | 'cut' | 'fill' };
+  properties: BaseProperties & { name: string; level: number; slope: number; mode: 'cutfill' | 'cut' | 'fill'; profile?: 'straight' | 'smooth'; width?: number };
 }
 
 export interface GenericObject {

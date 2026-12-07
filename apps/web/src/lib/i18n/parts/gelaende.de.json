@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Abtrag und Auftrag sind ausgeglichen.",
   "Soil must be brought in.": "Boden muss angeliefert werden.",
   "Surplus soil must be removed.": "Überschüssiger Boden muss abgefahren werden.",
-  "Contour lines": "Höhenlinien"
+  "Contour lines": "Höhenlinien",
+  "Embankment": "Böschung",
+  "Smooth": "Weich",
+  "Embankment width": "Böschungsbreite",
+  "Only lowers the ground: cuts where it lies above the level.": "Senkt das Gelände nur ab: trägt ab, wo es über der Höhe liegt.",
+  "Only raises the ground: fills where it lies below the level.": "Hebt das Gelände nur an: füllt auf, wo es unter der Höhe liegt.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Ebnet die Fläche auf die Höhe ein: trägt darüber ab, füllt darunter auf.",
+  "Boundary length": "Umfang",
+  "Volume": "Volumen",
+  "Net": "Netto"
 }

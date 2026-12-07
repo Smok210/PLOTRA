@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Af- en ophoging zijn in balans.",
   "Soil must be brought in.": "Er moet grond worden aangevoerd.",
   "Surplus soil must be removed.": "Overtollige grond moet worden afgevoerd.",
-  "Contour lines": "Hoogtelijnen"
+  "Contour lines": "Hoogtelijnen",
+  "Embankment": "Talud",
+  "Smooth": "Zacht",
+  "Embankment width": "Taludbreedte",
+  "Only lowers the ground: cuts where it lies above the level.": "Verlaagt alleen het terrein: graaft af waar het boven het niveau ligt.",
+  "Only raises the ground: fills where it lies below the level.": "Verhoogt alleen het terrein: vult aan waar het onder het niveau ligt.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Egaliseert het vlak op de ingestelde hoogte: graaft erboven af, vult eronder aan.",
+  "Boundary length": "Omtrek",
+  "Volume": "Volume",
+  "Net": "Netto"
 }

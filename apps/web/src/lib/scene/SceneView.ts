@@ -2150,8 +2150,8 @@ export class SceneView {
     }
   }
 
-  private addCornerPoints(grp: THREE.Group, poly: Point2[], y: number) {
-    const tex = SceneView.markerTexture('grenzpunkt');
+  private addCornerPoints(grp: THREE.Group, poly: Point2[], y: number, kind: 'grenzpunkt' | 'eckpunkt' = 'grenzpunkt') {
+    const tex = SceneView.markerTexture(kind);
     const ring = poly.length > 1 && poly[0].x === poly[poly.length - 1].x && poly[0].y === poly[poly.length - 1].y ? poly.slice(0, -1) : poly;
     for (const p of ring) {
       const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, depthTest: true, depthWrite: false, sizeAttenuation: false, transparent: true }));
@@ -4141,6 +4141,8 @@ export class SceneView {
     grp.add(l);
     // Grenzpunkte an den Ecken nur bei Auswahl (Nutzer 17.11.2026), nicht an Statistikzonen
     if (o.type === 'zone' && o.properties.type !== 'statistics-zone' && sel) this.addCornerPoints(grp, poly, y);
+    // Geländemodellierung (Hektar): Ecken als weiße Punkte mit blauem Ring im Blau der Fläche
+    if (o.type === 'terrainMod' && sel) this.addCornerPoints(grp, poly, y, 'eckpunkt');
     // selected zone: vertex handles (white circle, blue ring)
     // selected zone: its corners are drawn as edit handles (setHandles, draggable)
     if (o.type === 'parking' && o.properties.type === 'ground-parking') this.addParkingMarkings(grp, o, y);
@@ -4930,7 +4932,7 @@ export class SceneView {
 
   // ---- draw-tool markers (marker styles: Vertex, Hover, Snapped, Closing + ClosingHalo) ----
   private static markerTextures = new Map<string, THREE.Texture>();
-  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'grenzpunkt') {
+  private static markerTexture(kind: 'vertex' | 'hover' | 'snapped' | 'closing' | 'halo' | 'height' | 'section' | 'grenzpunkt' | 'eckpunkt') {
     const cached = SceneView.markerTextures.get(kind);
     if (cached) return cached;
     const size = 64;
@@ -4960,13 +4962,14 @@ export class SceneView {
       arrow(1);
       arrow(-1);
       g.fillRect(mid - 3.5, mid - 10, 7, 20);
-    } else if (kind === 'grenzpunkt') {
-      // Grenzpunkt = Ringgriff des Website-Auswahlrahmens: weißer Kreis mit violettem Ring
+    } else if (kind === 'grenzpunkt' || kind === 'eckpunkt') {
+      // Grenzpunkt = Ringgriff des Website-Auswahlrahmens: weißer Kreis mit violettem Ring; Eckpunkt (Geländemodellierung)
+      // mit dem Blau der gewählten Fläche
       g.fillStyle = PAL.white;
       g.beginPath();
       g.arc(mid, mid, 21, 0, Math.PI * 2);
       g.fill();
-      g.strokeStyle = PAL.graphite100;
+      g.strokeStyle = kind === 'eckpunkt' ? PAL.siteSelect : PAL.graphite100;
       g.lineWidth = 10;
       g.stroke();
     } else if (kind === 'halo') {
@@ -5134,6 +5137,42 @@ export class SceneView {
   /** hide the hover feedback (e.g. while dragging) */
   hideHover() {
     this.clearHover();
+  }
+
+  // Höhengriff der Geländemodellierung beim Ziehen (07.12.2026, Hektar): Doppelpfeil auf der neuen Höhe und eine dünne rote
+  // Lotlinie durch den Griff, oben durchgezogen, unten gestrichelt, beide über die Szene hinaus. Eigene Gruppe außerhalb
+  // von reliefPass: die Höhe ist absolut (Szenen-y), das Relief wird während des Ziehens nur als Vorschau angehoben.
+  private plumbGroup = new THREE.Group();
+  /**
+   * Höhengriff + Lotlinie bei `at` auf der absoluten Höhe `y` (m über dem Bezugspunkt, wie die Höhenfunktion) zeigen;
+   * `at` null = entfernen. Gibt die Bildschirmlage des Griffs zurück (für das Höhen-Schild daneben).
+   */
+  previewPlumb(at: Point2 | null, y = 0): { x: number; y: number } | null {
+    if (!this.plumbGroup.parent) this.scene.add(this.plumbGroup);
+    disposeObject(this.plumbGroup);
+    this.plumbGroup.clear();
+    this.dirty = true;
+    if (!at) return null;
+    const reach = 2000;
+    const mk = (y0: number, y1: number, dashed: boolean) => {
+      const g = new THREE.BufferGeometry().setFromPoints([toV3(at.x, at.y, y0), toV3(at.x, at.y, y1)]);
+      const mat = dashed
+        ? new THREE.LineDashedMaterial({ color: PALN.fehler, dashSize: 1, gapSize: 0.7, transparent: true, opacity: 0.9, depthTest: false })
+        : new THREE.LineBasicMaterial({ color: PALN.fehler, transparent: true, opacity: 0.9, depthTest: false });
+      const l = new THREE.Line(g, mat);
+      if (dashed) l.computeLineDistances();
+      l.renderOrder = 998;
+      l.raycast = () => {};
+      this.plumbGroup.add(l);
+    };
+    mk(y, y + reach, false);
+    mk(y - reach, y, true);
+    const sp = this.marker(at, 'height', 26);
+    sp.position.copy(toV3(at.x, at.y, y));
+    this.plumbGroup.add(sp);
+    const v = toV3(at.x, at.y, y).project(this.camera);
+    const r = this.renderer.domElement.getBoundingClientRect();
+    return { x: r.left + ((v.x + 1) / 2) * r.width, y: r.top + ((1 - v.y) / 2) * r.height };
   }
 
   /** handle under the pointer: arrows and the ramp by their marker, then a corner nearby, then the face under the pointer */

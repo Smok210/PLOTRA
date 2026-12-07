@@ -360,7 +360,7 @@ export class WorkspaceStore {
     storage.set('showContours', v);
   }
   /** Massenbilanz je Geländemodellierung (vom Viewport gerechnet, m³), id → Abtrag/Auftrag/Plateaufläche */
-  terrainBalance = $state.raw<Record<string, { cut: number; fill: number; net: number; area: number; footprint: number }>>({});
+  terrainBalance = $state.raw<Record<string, { cut: number; fill: number; net: number; area: number; footprint: number; perimeter: number }>>({});
   /** absolute Höhe (m ü. NN) des Bezugspunkts der Szene; null ohne 3D-Gelände */
   terrainDatum = $state<number | null>(null);
   /** elevation model of the context area (set by the viewport once loaded) */

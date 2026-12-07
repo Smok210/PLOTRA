@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Scavo e riporto sono in equilibrio.",
   "Soil must be brought in.": "Occorre portare terreno.",
   "Surplus soil must be removed.": "Il terreno in eccesso va portato via.",
-  "Contour lines": "Curve di livello"
+  "Contour lines": "Curve di livello",
+  "Embankment": "Scarpata",
+  "Smooth": "Morbida",
+  "Embankment width": "Larghezza scarpata",
+  "Only lowers the ground: cuts where it lies above the level.": "Abbassa solo il terreno: scava dove si trova sopra la quota.",
+  "Only raises the ground: fills where it lies below the level.": "Alza solo il terreno: riempie dove si trova sotto la quota.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Livella l’area alla quota impostata: scava sopra, riempie sotto.",
+  "Boundary length": "Perimetro",
+  "Volume": "Volume",
+  "Net": "Netto"
 }

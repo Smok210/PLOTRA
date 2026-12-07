@@ -111,7 +111,7 @@ export function createFromDraw(r: DrawResult, zoneTool: ZoneTool, existing: Plot
       type: 'terrainMod',
       footprint,
       transformation,
-      properties: { ...props, name: nextName(t('Terrain modelling'), existing, 'terrainMod'), level: 0, slope: TERRAIN_MOD_DEFAULTS.slope, mode: TERRAIN_MOD_DEFAULTS.mode }
+      properties: { ...props, name: nextName(t('Terrain modelling'), existing, 'terrainMod'), level: 0, slope: TERRAIN_MOD_DEFAULTS.slope, mode: TERRAIN_MOD_DEFAULTS.mode, profile: TERRAIN_MOD_DEFAULTS.profile, width: TERRAIN_MOD_DEFAULTS.width }
     };
     return m;
   }

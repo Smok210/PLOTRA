@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Schakt och fyllning är i balans.",
   "Soil must be brought in.": "Jord måste köras in.",
   "Surplus soil must be removed.": "Överskottsjord måste köras bort.",
-  "Contour lines": "Höjdkurvor"
+  "Contour lines": "Höjdkurvor",
+  "Embankment": "Slänt",
+  "Smooth": "Mjuk",
+  "Embankment width": "Släntbredd",
+  "Only lowers the ground: cuts where it lies above the level.": "Sänker bara marken: schaktar där den ligger över nivån.",
+  "Only raises the ground: fills where it lies below the level.": "Höjer bara marken: fyller där den ligger under nivån.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Jämnar ut ytan till vald höjd: schaktar ovanför, fyller nedanför.",
+  "Boundary length": "Omkrets",
+  "Volume": "Volym",
+  "Net": "Netto"
 }

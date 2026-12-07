@@ -21,6 +21,7 @@
   import { footprintPolygon, polygonArea, polylineLength } from '../../lib/util/geo';
   import { formatNumber, isSanitizedName } from '../../lib/util/math';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
+  import { TERRAIN_MOD_DEFAULTS } from '../../lib/scene/terrainMod';
   import type { PlotraObject } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { overlaySize, scaleOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
@@ -62,6 +63,12 @@
   const o = $derived(ws.selected);
   const area = $derived(o && o.type !== 'treeRow' && o.type !== 'cadOverlay' && o.type !== 'modelOverlay' && 'footprint' in o && o.footprint ? polygonArea(footprintPolygon(o.footprint)) : 0);
   /** Grundstück der Außenanlagen (Grundstücksgrenze, sonst Generative Zone) */
+  /** Geländemodellierung: Umfang des Plateaus (Kachel „Umfang“) */
+  const perimeter = $derived.by(() => {
+    if (o?.type !== 'terrainMod') return 0;
+    const q = footprintPolygon(o.footprint);
+    return q.length > 1 ? polylineLength([...q, q[0]]) : 0;
+  });
   const rowLength = $derived(o?.type === 'treeRow' && o.footprint.type === 'polyline' ? polylineLength(o.footprint.points) : 0);
 
   /** hochgeladener Plan: Breite im Gelände; Änderung skaliert um die Mitte (Seitenverhältnis bleibt) */
@@ -240,7 +247,7 @@
       {#if 'name' in o.properties}
         <TextInput label={t('Name')} bind:value={nameDraft} onblur={commitName} onkeydown={(e) => e.key === 'Enter' && commitName()} error={nameError} disabled={ws.readOnly} />
       {/if}
-      {#if area}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
+      {#if area && o.type !== 'terrainMod'}<div class="kv"><span>{t('Area')}</span><strong>{formatNumber(area, 0)} m²</strong></div>{/if}
       {#if rowLength}<div class="kv"><span>{t('Length')}</span><strong>{formatNumber(rowLength, 1)} m</strong></div>{/if}
       {#if o.type === 'parking'}
         <!-- Parkierungsart als Bildsymbole (Dok. 74 Stufe 3) -->
@@ -259,32 +266,75 @@
         />
         <ParkingPanel parking={o} />
       {:else if o.type === 'terrainMod'}
-        <!-- Geländemodellierung (04.12.2026, nach Hektar): Plateauhöhe, Böschung, Art; Massenbilanz vom Viewport -->
+        <!-- Geländemodellierung (04.12.2026, Aufbau wie Hektars Terrain Modification Tool seit 07.12.2026): Höhe, Böschungsform
+             und -breite bzw. -neigung, Erdarbeiten mit Erklärung, Fläche/Umfang als Kacheln, Volumen mit Anteilsbalken -->
         {@const p = o.properties}
         {@const bal = ws.terrainBalance[o.id]}
         {@const off = ws.readOnly || p.isLocked}
+        {@const profile = p.profile ?? 'straight'}
         {#if ws.terrainDatum == null}
           <p class="muted small">{t('Turn on 3D terrain to model the ground.')}</p>
         {/if}
         <Slider label={t('Level above sea level')} unit="m" value={p.level} min={Math.floor(p.level - 30)} max={Math.ceil(p.level + 30)} step={0.1} decimals={1} disabled={off} onchange={(v) => setProp('level', v)} />
-        <Slider label={t('Embankment slope 1 :')} value={p.slope} min={0.5} max={5} step={0.1} decimals={1} disabled={off} onchange={(v) => setProp('slope', v)} />
         <SegmentedControl
-          label={t('Earthworks')}
+          label={t('Embankment')}
           stretch
           disabled={off}
-          value={p.mode}
+          value={profile}
           options={[
-            { value: 'cutfill' as const, label: t('Cut & fill') },
-            { value: 'cut' as const, label: t('Cut only') },
-            { value: 'fill' as const, label: t('Fill only') }
+            { value: 'smooth' as const, label: t('Smooth'), icon: 'slope-smooth' },
+            { value: 'straight' as const, label: t('Straight'), icon: 'slope-straight' }
           ]}
-          onchange={(v) => setProp('mode', v)}
+          onchange={(v) => {
+            setProp('profile', v);
+            if (v === 'smooth' && p.width == null) setProp('width', TERRAIN_MOD_DEFAULTS.width);
+          }}
         />
+        {#if profile === 'smooth'}
+          <Slider label={t('Embankment width')} unit="m" value={p.width ?? TERRAIN_MOD_DEFAULTS.width} min={1} max={30} step={0.5} decimals={1} disabled={off} onchange={(v) => setProp('width', v)} />
+        {:else}
+          <Slider label={t('Embankment slope 1 :')} value={p.slope} min={0.5} max={5} step={0.1} decimals={1} disabled={off} onchange={(v) => setProp('slope', v)} />
+        {/if}
+        <div class="tm-mode">
+          <SegmentedControl
+            label={t('Earthworks')}
+            stretch
+            disabled={off}
+            value={p.mode}
+            options={[
+              { value: 'cutfill' as const, label: t('Cut & fill') },
+              { value: 'cut' as const, label: t('Cut only') },
+              { value: 'fill' as const, label: t('Fill only') }
+            ]}
+            onchange={(v) => setProp('mode', v)}
+          />
+          <p class="muted small">
+            {p.mode === 'cut'
+              ? t('Only lowers the ground: cuts where it lies above the level.')
+              : p.mode === 'fill'
+                ? t('Only raises the ground: fills where it lies below the level.')
+                : t('Levels the area to the set height: cuts above it, fills below it.')}
+          </p>
+        </div>
+        <dl class="ui-zahlen ui-zahlen--kasten tm-zahlen">
+          <div><dd class="hk-num">{formatNumber(area, 0)}</dd><dt>{t('Area')} (m²)</dt></div>
+          <div><dd class="hk-num">{formatNumber(perimeter, 1)}</dd><dt>{t('Boundary length')} (m)</dt></div>
+        </dl>
         {#if bal}
-          <div class="kv"><span>{t('Cut')}</span><strong>{formatNumber(Math.round(bal.cut), 0)} m³</strong></div>
-          <div class="kv"><span>{t('Fill')}</span><strong>{formatNumber(Math.round(bal.fill), 0)} m³</strong></div>
-          <div class="kv"><span>{t('Mass balance')}</span><strong>{bal.net > 0 ? '+' : ''}{formatNumber(Math.round(bal.net), 0)} m³</strong></div>
-          <p class="muted small">{Math.abs(bal.net) < 0.05 * Math.max(1, bal.cut + bal.fill) ? t('Cut and fill are balanced.') : bal.net > 0 ? t('Soil must be brought in.') : t('Surplus soil must be removed.')}</p>
+          {@const total = bal.cut + bal.fill}
+          <div class="tm-volumen">
+            <span class="tm-volumen-titel">{t('Volume')}</span>
+            <div class="tm-balken" role="img" aria-label="{t('Cut')} {formatNumber(Math.round(bal.cut), 0)} m³, {t('Fill')} {formatNumber(Math.round(bal.fill), 0)} m³">
+              {#if total > 0}
+                <i class="abtrag" style:flex-grow={bal.cut}></i>
+                <i class="auftrag" style:flex-grow={bal.fill}></i>
+              {/if}
+            </div>
+            <div class="kv"><span><b class="tm-marke abtrag"></b>{t('Cut')}</span><strong>{formatNumber(Math.round(bal.cut), 0)} m³</strong></div>
+            <div class="kv"><span><b class="tm-marke auftrag"></b>{t('Fill')}</span><strong>{formatNumber(Math.round(bal.fill), 0)} m³</strong></div>
+            <div class="kv"><span>{t('Net')}</span><strong>{bal.net > 0 ? '+' : ''}{formatNumber(Math.round(bal.net), 0)} m³</strong></div>
+            <p class="muted small">{Math.abs(bal.net) < 0.05 * Math.max(1, total) ? t('Cut and fill are balanced.') : bal.net > 0 ? t('Soil must be brought in.') : t('Surplus soil must be removed.')}</p>
+          </div>
         {/if}
       {:else if o.type === 'park'}
         <VegetationSettings kind="park" value={parkSettings(o)} count={treeCount} disabled={ws.readOnly || o.properties.isLocked} onchange={setPark} />
@@ -547,6 +597,62 @@
   .small {
     font-size: var(--ui-fs-1);
     line-height: var(--p-zeile-klein);
+  }
+  /* Geländemodellierung (07.12.2026): Abtrag Gelborange, Auftrag Wasserblau – das Paar der Datenfarben „Wasserblau gegen
+     Gelborange“ (packages/marke/DESIGN.md), kein Orange (Warnung) und kein Rot */
+  .tm-mode {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+  .tm-mode p {
+    margin: 0;
+  }
+  .tm-zahlen {
+    font-size: var(--ui-fs-1);
+  }
+  .tm-volumen {
+    --abtrag: var(--gelb-300);
+    --auftrag: var(--wasser-75);
+    display: flex;
+    flex-direction: column;
+  }
+  .tm-volumen-titel {
+    font-size: var(--fs-wert);
+    font-weight: var(--p-gewicht-betont);
+    color: var(--tinte);
+    margin-bottom: 8px;
+  }
+  /* Anteil Abtrag/Auftrag: Balken eckig (--r-balken), Teile per flex-grow im Verhältnis der Massen */
+  .tm-balken {
+    display: flex;
+    height: 8px;
+    gap: 2px;
+    margin-bottom: 4px;
+    background: var(--linie-2);
+    overflow: hidden;
+  }
+  .tm-balken i {
+    flex-basis: 0;
+    min-width: 0;
+  }
+  .tm-balken .abtrag,
+  .tm-marke.abtrag {
+    background: var(--abtrag);
+  }
+  .tm-balken .auftrag,
+  .tm-marke.auftrag {
+    background: var(--auftrag);
+  }
+  .tm-marke {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    margin-right: 8px;
+    vertical-align: 0;
+  }
+  .tm-volumen p {
+    margin: 8px 0 0;
   }
   .cad-layers {
     display: flex;

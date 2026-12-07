@@ -5301,5 +5301,14 @@ const dict: Record<string, string> = {
   "Apartments re-divided. Undo with Ctrl/⌘ + Z.": "Lägenheter omdelade. Ångra med Ctrl/⌘ + Z.",
   "Re-divided buildings": "Omdelade byggnader",
   "Calculates a proposal first. Applying it changes the apartment division and the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Beräknar först ett förslag. Att tillämpa det ändrar lägenhetsindelningen och geometrin: skuggande byggnader förlorar våningar. Ångra med Ctrl/⌘ + Z.",
+  "Embankment": "Slänt",
+  "Smooth": "Mjuk",
+  "Embankment width": "Släntbredd",
+  "Only lowers the ground: cuts where it lies above the level.": "Sänker bara marken: schaktar där den ligger över nivån.",
+  "Only raises the ground: fills where it lies below the level.": "Höjer bara marken: fyller där den ligger under nivån.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Jämnar ut ytan till vald höjd: schaktar ovanför, fyller nedanför.",
+  "Boundary length": "Omkrets",
+  "Volume": "Volym",
+  "Net": "Netto",
 };
 export default dict;

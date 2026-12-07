@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Desmonte y terraplén están equilibrados.",
   "Soil must be brought in.": "Hay que aportar tierra.",
   "Surplus soil must be removed.": "Hay que retirar la tierra sobrante.",
-  "Contour lines": "Curvas de nivel"
+  "Contour lines": "Curvas de nivel",
+  "Embankment": "Talud",
+  "Smooth": "Suave",
+  "Embankment width": "Anchura del talud",
+  "Only lowers the ground: cuts where it lies above the level.": "Solo rebaja el terreno: excava donde está por encima de la cota.",
+  "Only raises the ground: fills where it lies below the level.": "Solo eleva el terreno: rellena donde está por debajo de la cota.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Nivela el área a la cota fijada: excava por encima, rellena por debajo.",
+  "Boundary length": "Perímetro",
+  "Volume": "Volumen",
+  "Net": "Neto"
 }

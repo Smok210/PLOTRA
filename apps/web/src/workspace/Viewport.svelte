@@ -165,7 +165,9 @@
         polygon: transformPoints(o.footprint.polygon, o.transformation),
         z: o.properties.level - datum,
         slope: o.properties.slope,
-        mode: o.properties.mode
+        mode: o.properties.mode,
+        profile: o.properties.profile ?? 'straight',
+        width: o.properties.width
       }));
   }
   /** Relief der Szene = Bestand mit allen Geländemodellierungen; dazu die Massenbilanz je Fläche */
@@ -1362,7 +1364,10 @@
 
   let terrainRaf = 0;
   const fmtM3 = (v: number) => formatNumber(Math.round(v / 10) * 10, 0);
-  /** Plateauhöhe ziehen: Gelände live anheben/absenken, Höhe und Massen am Zeiger (Hektar) */
+  /**
+   * Plateauhöhe ziehen: Gelände live anheben/absenken (Hektar). Der Doppelpfeil wandert mit der Höhe, eine rote Lotlinie
+   * läuft durch ihn (07.12.2026); das Schild neben dem Griff zeigt die Höhe ü. NN und die Massen.
+   */
   function dragTerrain(e: PointerEvent, o: TerrainModObject, z: number) {
     if (!view || !handleDrag || !baseRelief || ws.terrainDatum == null) return;
     const z0 = handleDrag.z0 ?? z;
@@ -1374,14 +1379,17 @@
     const i = mods.findIndex((m) => m.id === o.id);
     const x = e.clientX;
     const y = e.clientY;
+    const at = handleDrag.h.at;
     cancelAnimationFrame(terrainRaf);
     terrainRaf = requestAnimationFrame(() => {
       if (!view || !baseRelief || !handleDrag) return;
-      view.previewGround(applyTerrainMods(baseRelief, mods));
+      const after = applyTerrainMods(baseRelief, mods);
+      view.previewGround(after);
+      const grip = view.previewPlumb(at, after(at.x, at.y) + 1.2);
       const b = i >= 0 ? massBalance(applyTerrainMods(baseRelief, mods.slice(0, i)), mods[i], 2) : null;
       editLabel = {
-        x,
-        y,
+        x: grip?.x ?? x,
+        y: grip?.y ?? y,
         text: t('{h} m a.s.l.', { h: formatNumber(level, 1) }) + (b ? ` · ${t('Cut {v} m³', { v: fmtM3(b.cut) })} · ${t('Fill {v} m³', { v: fmtM3(b.fill) })}` : '')
       };
     });
@@ -1557,6 +1565,7 @@
     }
     if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') {
       cancelAnimationFrame(terrainRaf);
+      view.previewPlumb(null);
       if (value == null) {
         view.previewGround(null);
         return;
@@ -1660,7 +1669,13 @@
     if (handleDrag) {
       const h = handleDrag.h;
       if (h.kind === 'vertex' || h.kind === 'wall' || h.kind === 'ramp') view.previewOutline(null);
-      else view.previewHeightScale({ objectId: h.objectId, contextId: h.contextId, blockIndex: h.kind === 'section' ? h.index : undefined }, null);
+      else if (h.kind === 'height' && h.objectId && ws.objects.find((x) => x.id === h.objectId)?.type === 'terrainMod') {
+        // Geländemodellierung: Vorschau verwerfen (Gelände, Griff, Lotlinie)
+        cancelAnimationFrame(terrainRaf);
+        view.previewGround(null);
+        view.previewPlumb(null);
+        editLabel = null;
+      } else view.previewHeightScale({ objectId: h.objectId, contextId: h.contextId, blockIndex: h.kind === 'section' ? h.index : undefined }, null);
       handleDrag = null;
     }
     if (ctxMove) {

@@ -5301,5 +5301,14 @@ const dict: Record<string, string> = {
   "Apartments re-divided. Undo with Ctrl/⌘ + Z.": "Logements redécoupés. Annuler avec Ctrl/⌘ + Z.",
   "Re-divided buildings": "Bâtiments redécoupés",
   "Calculates a proposal first. Applying it changes the apartment division and the geometry: shading buildings lose storeys. Undo with Ctrl/⌘ + Z.": "Calcule d'abord une proposition. L'appliquer modifie le découpage des logements et la géométrie : les bâtiments qui font de l'ombre perdent des étages. Annuler avec Ctrl/⌘ + Z.",
+  "Embankment": "Talus",
+  "Smooth": "Doux",
+  "Embankment width": "Largeur du talus",
+  "Only lowers the ground: cuts where it lies above the level.": "Abaisse seulement le terrain : déblaie là où il dépasse le niveau.",
+  "Only raises the ground: fills where it lies below the level.": "Rehausse seulement le terrain : remblaie là où il est sous le niveau.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Nivelle la surface à la hauteur choisie : déblaie au-dessus, remblaie en dessous.",
+  "Boundary length": "Périmètre",
+  "Volume": "Volume",
+  "Net": "Net",
 };
 export default dict;

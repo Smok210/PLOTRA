@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Wykop i nasyp są zrównoważone.",
   "Soil must be brought in.": "Trzeba dowieźć ziemię.",
   "Surplus soil must be removed.": "Nadmiar ziemi trzeba wywieźć.",
-  "Contour lines": "Poziomice"
+  "Contour lines": "Poziomice",
+  "Embankment": "Skarpa",
+  "Smooth": "Łagodna",
+  "Embankment width": "Szerokość skarpy",
+  "Only lowers the ground: cuts where it lies above the level.": "Tylko obniża teren: wykopuje tam, gdzie leży powyżej poziomu.",
+  "Only raises the ground: fills where it lies below the level.": "Tylko podnosi teren: nasypuje tam, gdzie leży poniżej poziomu.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Wyrównuje powierzchnię do zadanej wysokości: wykopuje powyżej, nasypuje poniżej.",
+  "Boundary length": "Obwód",
+  "Volume": "Objętość",
+  "Net": "Netto"
 }

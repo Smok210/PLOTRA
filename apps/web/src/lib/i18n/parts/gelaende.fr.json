@@ -17,5 +17,14 @@
   "Cut and fill are balanced.": "Déblai et remblai sont équilibrés.",
   "Soil must be brought in.": "De la terre doit être apportée.",
   "Surplus soil must be removed.": "La terre excédentaire doit être évacuée.",
-  "Contour lines": "Courbes de niveau"
+  "Contour lines": "Courbes de niveau",
+  "Embankment": "Talus",
+  "Smooth": "Doux",
+  "Embankment width": "Largeur du talus",
+  "Only lowers the ground: cuts where it lies above the level.": "Abaisse seulement le terrain : déblaie là où il dépasse le niveau.",
+  "Only raises the ground: fills where it lies below the level.": "Rehausse seulement le terrain : remblaie là où il est sous le niveau.",
+  "Levels the area to the set height: cuts above it, fills below it.": "Nivelle la surface à la hauteur choisie : déblaie au-dessus, remblaie en dessous.",
+  "Boundary length": "Périmètre",
+  "Volume": "Volume",
+  "Net": "Net"
 }
