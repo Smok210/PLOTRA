@@ -71,7 +71,9 @@ const REGISTERS: Register[] = [
         if (!c || c.length < 2) return [];
         const p = f.properties ?? {};
         const height = Number(p.baumhoehe_akt);
-        const crown = Number(p.kronendurchmesser_akt);
+        // Kataster liefert vereinzelt Zentimeter (z. B. 911): über 40 m als cm lesen, sonst verwerfen (07.12.2026)
+        const rawCrown = Number(p.kronendurchmesser_akt);
+        const crown = rawCrown > 40 ? (rawCrown / 100 >= 1 && rawCrown / 100 <= 40 ? Math.round(rawCrown / 10) / 10 : 0) : rawCrown;
         return [
           {
             id: treeId('dd', c[0]!, c[1]!),

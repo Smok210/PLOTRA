@@ -76,8 +76,21 @@ export function normalizeContextTrees(raw: unknown, ref: [number, number]): Cont
     .map((t) => {
       const [a, b] = t.position;
       const position = Math.abs(a) <= 180 && Math.abs(b) <= 90 && Math.abs(a) > 1e-3 ? lonLatToLocal(a, b, ref) : { x: a, y: b };
-      return { id: String(t.id), position, height: Number(t.height ?? 8), crownDiameter: t.crownDiameter ? Number(t.crownDiameter) : undefined, hidden: !!t.hidden };
+      return { id: String(t.id), position, height: Number(t.height ?? 8), crownDiameter: plausibleCrown(t.crownDiameter), hidden: !!t.hidden };
     });
+}
+
+/**
+ * Kronendurchmesser aus Baumkatastern plausibel halten (07.12.2026): Dresden liefert vereinzelt Werte wie 911 (offenbar cm).
+ * Ein solcher Baum wurde als 911-m-Krone gezeichnet, lag unsichtbar über allem und fing jeden Klick auf Flächen ab.
+ * Über 40 m: als Zentimeter lesen, wenn das 1–40 m ergibt, sonst verwerfen (dann Vorgabe aus der Höhe).
+ */
+export function plausibleCrown(v: unknown): number | undefined {
+  const n = Number(v);
+  if (!Number.isFinite(n) || n <= 0) return undefined;
+  if (n <= 40) return n;
+  const cm = n / 100;
+  return cm >= 1 && cm <= 40 ? Math.round(cm * 10) / 10 : undefined;
 }
 
 const cache = new Map<string, ContextBuildingNormalized[]>();
