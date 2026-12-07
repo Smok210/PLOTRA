@@ -45,6 +45,7 @@ ${body}
 <script src="${r}assets/js/hairline-embed.js"></script>
 <script src="${r}assets/js/hairline-figures.js"></script>
 <script type="module" src="${r}assets/js/scenes.js?v=${V}"></script>
+<script src="${r}assets/js/neigung.js?v=${V}"></script>
 <script src="${r}assets/js/proc.js?v=${V}"></script>
 <script src="${r}assets/js/main.js?v=${V}"></script>
 <script src="${r}assets/js/feat-3d.js?v=${V}"></script>
