@@ -231,7 +231,7 @@
           if (AU[k][1] !== AU[k - 1][1]) tap(btns, 'data-fp-a', AU[k][1]);
         }
         build(AU[k][0], AU[k][1]);
-        await sleep(k === AU.length - 1 ? 3000 : 2400, g);
+        await sleep(k === AU.length - 1 ? 2200 : 1250, g); // schneller durchschalten (Nutzer 7.12.)
       }
       if (g === gen) play();
     }

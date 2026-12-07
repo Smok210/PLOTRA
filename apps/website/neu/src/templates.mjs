@@ -320,15 +320,16 @@ function features(c, r) {
     { img: 'sun-stunden', t: f.sun.b, alt: `${f.sun.t}: ${f.sun.b}`, c: de ? '21. März · <b>64 %</b> der Südfassaden ≥ 1,5 h' : '21 March · <b>64%</b> of south façades ≥ 1.5 h' },
   ]);
   // Baumreihe und Geländemodellierung: gezeichnet und gerechnet in assets/js/feat-look.js
-  const veg = `<div class="fl fl-veg" data-fl="veg" data-fl-lang="${c.lang}" data-fl-t="${esc(JSON.stringify(f.veg))}">
-      <div class="fl-stage"><svg class="fl-svg" viewBox="0 0 320 220" role="img" aria-label="${esc(f.veg.alt[0])}"></svg></div>
-      <label class="fl-row" data-fl-row="0"><span>${esc(f.veg.spacing)}</span><input class="fl-range" type="range" min="2" max="30" step="0.5" value="8" data-fl-in="spacing"><output>8 m</output></label>
-      <label class="fl-row" data-fl-row="0"><span>${esc(f.veg.height)}</span><input class="fl-range" type="range" min="3" max="30" step="0.5" value="8" data-fl-in="height"><output>8 m</output></label>
-      <label class="fl-row" data-fl-row="1" hidden><span>${esc(f.veg.level)}</span><input class="fl-range" type="range" min="0" max="1" step="0.1" value="0" data-fl-in="level"><output></output></label>
-      <label class="fl-row" data-fl-row="1" hidden><span>${esc(f.veg.slope)}</span><input class="fl-range" type="range" min="0.5" max="5" step="0.1" value="1.5" data-fl-in="slope"><output></output></label>
-      <div class="fl-row" data-fl-row="1" hidden><div class="seg seg--btn fl-mode" role="group" aria-label="${esc(f.veg.works)}">${f.veg.modes.map(([v, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-mode="${v}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div></div>
-      <div class="d-ctl fl-ctl"><div class="seg seg--btn" role="group" aria-label="${esc(f.veg.t)}">${f.veg.tabs.map((t, i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-tab="${i}" aria-pressed="${i ? 'false' : 'true'}">${esc(t)}</button>`).join('')}</div><span class="fl-kpi" data-fl-kpi></span></div>
+  // Vegetation (Baumreihe) und Gelände (Geländemodellierung): zwei Karten mit demselben Baustein, je eine Szene (feat-look.js)
+  const vegCard = (sc) => `<div class="fl fl-veg" data-fl="veg" data-fl-scene="${sc}" data-fl-lang="${c.lang}" data-fl-t="${esc(JSON.stringify(f.veg))}">
+      <div class="fl-stage"><svg class="fl-svg" viewBox="0 0 320 220" role="img" aria-label="${esc(f.veg.alt[sc])}"></svg></div>
+      ${sc === 0 ? `<label class="fl-row" data-fl-row="0"><span>${esc(f.veg.spacing)}</span><input class="fl-range" type="range" min="2" max="30" step="0.5" value="8" data-fl-in="spacing"><output>8 m</output></label>
+      <label class="fl-row" data-fl-row="0"><span>${esc(f.veg.height)}</span><input class="fl-range" type="range" min="3" max="30" step="0.5" value="8" data-fl-in="height"><output>8 m</output></label>` : `<label class="fl-row" data-fl-row="1"><span>${esc(f.veg.level)}</span><input class="fl-range" type="range" min="0" max="1" step="0.1" value="0" data-fl-in="level"><output></output></label>
+      <label class="fl-row" data-fl-row="1"><span>${esc(f.veg.slope)}</span><input class="fl-range" type="range" min="0.5" max="5" step="0.1" value="1.5" data-fl-in="slope"><output></output></label>
+      <div class="fl-row" data-fl-row="1"><div class="seg seg--btn fl-mode" role="group" aria-label="${esc(f.veg.works)}">${f.veg.modes.map(([v, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-mode="${v}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div></div>`}
+      <div class="d-ctl fl-ctl"><span class="fl-kpi" data-fl-kpi></span></div>
     </div>`;
+  const veg = vegCard(0), ter = vegCard(1);
   const park = `<div class="fp" data-fpark data-need="59" data-access="${esc(f.park.access)}">
       <div class="fp__stage"><svg class="fp__svg" viewBox="0 0 360 240" role="img" aria-label="${esc(f.park.alt)}"></svg></div>
       <div class="fp__ctl">
@@ -382,7 +383,7 @@ function features(c, r) {
       <p class="lead" data-reveal>${esc(c.features.text)}</p>
     </div>
     <div class="feat__cards">
-      ${card('law', law)}${card('sun', sun)}${card('kpi', kpi)}${card('park', park)}${card('veg', veg)}${card('fac', fac)}${card('viz', viz)}${bimCard}
+      ${card('law', law)}${card('sun', sun)}${card('kpi', kpi)}${card('park', park)}${card('veg', veg)}${card('ter', ter)}${card('fac', fac)}${card('viz', viz)}${bimCard}
     </div>
   </div>
 </section>`;

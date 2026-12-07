@@ -377,7 +377,7 @@
   });
   ScrollTrigger.matchMedia({
     '(min-width: 861px) and (prefers-reduced-motion: no-preference)': () => {
-      const speeds = { sun: -40, viz: -170, veg: -90, park: -200, kpi: -60, law: -120, fac: -80 };
+      const speeds = { sun: -40, viz: -170, veg: -90, ter: -140, park: -200, kpi: -60, law: -120, fac: -80 };
       $$('.fc[data-speed]').forEach((c) => {
         const k = [...c.classList].find((x) => x.startsWith('fc--')).slice(4);
         gsap.fromTo(c, { y: -speeds[k] * 0.6 }, { y: speeds[k], ease: 'none', scrollTrigger: { trigger: '.feat__cards', start: 'top bottom', end: 'bottom top', scrub: 0.6 } });

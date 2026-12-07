@@ -1,7 +1,8 @@
 /* PLOTRA Funktionskarte BIM */
 /* Lage im Raster: eigene Zeile 4, breiter als die übrigen Karten (die Isometrie braucht Platz). */
 @media (min-width: 861px) {
-  .fc--bim { grid-column: 2 / 10; grid-row: 4; margin-top: 20px; }
+  .fc--bim { grid-column: 1 / 9; grid-row: 4; margin-top: 20px; }
+  .fc--ter { grid-column: 9 / 13; grid-row: 4; margin-top: 100px; } /* Gelände: eigene Karte neben BIM */
 }
 
 .fb { position: relative; }

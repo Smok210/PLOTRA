@@ -335,7 +335,8 @@
   /* 3D (feat-3d.js): Baumreihe entlang der Bauflucht des Grundstücks der Szene, 63 m (Ost, Nord in m) */
   const ROW3 = { A: { x: -40, y: 62 }, B: { x: -14, y: 18 }, CAM: { x: -27, y: 40, z: 3, dist: 90, az: 105, polar: 58 } }; // entlang der Straße, Wilsdruffer Vorstadt
   /* 3D-Gelände: ebene Fläche auf der Wiese westlich der Baumreihe, weit genug von der Parkfläche (die Karten teilen eine Szene) */
-  const TER3 = { POLY: [{ x: -58, y: 42 }, { x: -40, y: 46 }, { x: -34, y: 26 }, { x: -54, y: 22 }], CAM: { x: -45, y: 35, z: 2, dist: 64, az: -28, polar: 56 } };
+  /* eigene Karte, eigene Stelle: Wiese im Nordwesten der Szene, weit weg von Baumreihe und Parkfläche (eine gemeinsame Szene) */
+  const TER3 = { POLY: [{ x: -173, y: 149 }, { x: -152, y: 162 }, { x: -164, y: 180 }, { x: -184, y: 166 }], CAM: { x: -168, y: 164, z: 2, dist: 66, az: -28, polar: 56 } };
   /* Zahl der Felder wie pointsAlong(): n = round(Länge / Abstand), Bäume an beiden Enden */
   const rowFields = (lenM, spacing) => Math.max(1, Math.round(lenM / spacing));
 
@@ -394,9 +395,13 @@
 
   function initVeg(root) {
     const T = labels(root), de = root.dataset.flLang !== 'en';
+    /* jede Karte zeigt eine Szene: 0 Baumreihe (Vegetation), 1 Geländemodellierung (Gelände) */
+    const only = +(root.dataset.flScene || 0);
     const svg = root.querySelector('.fl-svg'), kpi = root.querySelector('[data-fl-kpi]');
     const tabs = [...root.querySelectorAll('[data-fl-tab]')], rows = [...root.querySelectorAll('[data-fl-row]')];
-    const inp = (k) => root.querySelector(`[data-fl-in="${k}"]`), out = (i) => i.parentNode.querySelector('output');
+    /* Regler der anderen Szene fehlen in dieser Karte: lose Platzhalter, die Rechnung beider Szenen bleibt gleich */
+    const stub = () => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'range'; l.append(i, document.createElement('output')); return i; };
+    const inp = (k) => root.querySelector(`[data-fl-in="${k}"]`) || stub(), out = (i) => i.parentNode.querySelector('output');
     const inS = inp('spacing'), inH = inp('height'), inL = inp('level'), inN = inp('slope');
     const outS = out(inS), outH = out(inH), outL = out(inL), outN = out(inN);
     const modes = [...root.querySelectorAll('[data-fl-mode]')];
@@ -625,10 +630,10 @@
     inN.addEventListener('input', () => setB({ n: +inN.value }));
     modes.forEach((b) => b.addEventListener('click', () => setB({ mode: b.dataset.flMode })));
     inH.addEventListener('input', () => { A.height = +inH.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
-    settle(0);
+    settle(only);
 
     if (reduce) return;
-    const pl = player(root, { resume: () => (scene === 1 ? stepB : 0), rest: () => { A.spacing = 8; A.height = 8; B.z = zM(); B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
+    const pl = player(root, { resume: () => 0, rest: () => { A.spacing = 8; A.height = 8; B.z = zM(); B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
     const steps = [];
     /* Zeiger auf einen Punkt der Baumreihe (x in der SVG-Aufsicht); in 3D auf den Punkt im Bild, Leinwand mit object-fit: cover */
     const at3 = (pt, ms) => {
@@ -657,7 +662,6 @@
     steps.push(() => { pl.toThumb(inS, 8, 560); return 620; });
     steps.push(() => { pl.down(); pl.drag(inS, 12, 1200, (v) => { A.spacing = v; paintRow(); }); return 1260; });
     steps.push(() => { pl.up(); return 1600; });
-    steps.push(() => { pl.to(tabs[1], 0.5, 0.6, 520); return 580; });
     /* b) ebene Fläche zeichnen, Gelände passt sich an, dann die Höhe absenken */
     const stepB = steps.length;
     steps.push(() => {
@@ -693,9 +697,7 @@
     steps.push(() => { if (!use3) return 0; pl.up(); return 1200; });
     steps.push(() => { pl.to(modes[1], 0.5, 0.6, 520); return 580; });
     steps.push(() => { pl.click(); B.mode = 'cut'; paintTerrain(); return 2200; });
-    steps.push(() => { pl.to(tabs[0], 0.5, 0.6, 520); return 560; });
-    steps.push(() => { pl.click(); return 60; });
-    pl.steps(steps);
+    pl.steps(only ? steps.slice(stepB) : steps.slice(0, stepB));
   }
 
   const boot = () => {
