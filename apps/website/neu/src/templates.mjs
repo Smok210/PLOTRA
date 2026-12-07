@@ -194,15 +194,16 @@ function problem(c) {
   return `<section class="problem" id="problem">
   <div class="wrap problem__grid">
     <h2 class="h2 problem__h" data-split="lines">${C.h.map((l, i) => `<span class="${i === C.h.length - 1 ? 'mute' : ''}">${esc(l)}</span>`).join(' ')}</h2>
-    <div class="facts" data-facts>
-      ${C.groups.map((g) => g.bars
-        ? `<div class="facts__grp facts__grp--bars"><p class="facts__lbl"><b>${esc(g.label)}</b><span>${esc(g.note)}</span></p>
-        <div class="fbars">${g.bars.map(([n, t], i) => `<div class="fbar${i ? ' fbar--goal' : ''}" style="--w:${(n / g.bars[g.bars.length - 1][0]).toFixed(3)}"><b data-count="${n}">${n.toLocaleString(loc)}</b><i><s></s></i><span>${esc(t)}</span></div>`).join('')}</div></div>`
-        : `<div class="facts__grp facts__grp--${g.facts.length}"><p class="facts__lbl"><b>${esc(g.label)}</b><span>${esc(g.note)}</span></p>
-        ${g.facts.map(([n, t]) => `<div class="fact${n === 1 ? ' fact--one' : ''}"><b${n > 1 ? ` data-count="${n}"` : ''}>${n.toLocaleString(loc)}</b><span>${esc(t)}</span></div>`).join('')}</div>`).join('')}
-      <p class="facts__sum">${esc(C.sum)}</p>
-      <p class="facts__src">${esc(C.src)}</p>
-    </div>
+    <figure class="gapc" data-facts>
+      <figcaption class="gapc__lbl">${esc(C.chart.label)}</figcaption>
+      <div class="gapc__bar" style="--w:${(C.chart.done[0] / C.chart.goal[0]).toFixed(3)}"><s></s><u></u></div>
+      <div class="gapc__keys" style="--w:${(C.chart.done[0] / C.chart.goal[0]).toFixed(3)}">
+        <p class="gapc__k gapc__k--done"><b data-count="${C.chart.done[0]}">${C.chart.done[0].toLocaleString(loc)}</b><span>${esc(C.chart.done[1])}</span></p>
+        <p class="gapc__k gapc__k--gap"><b data-count="${C.chart.goal[0] - C.chart.done[0]}">${(C.chart.goal[0] - C.chart.done[0]).toLocaleString(loc)}</b><span>${esc(C.chart.gap)}</span></p>
+        <p class="gapc__k gapc__k--goal"><b>${C.chart.goal[0].toLocaleString(loc)}</b><span>${esc(C.chart.goal[1])}</span></p>
+      </div>
+      <p class="gapc__sum">${esc(C.sum)}</p>
+    </figure>
   </div>
 </section>`;
 }

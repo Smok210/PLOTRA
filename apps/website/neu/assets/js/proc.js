@@ -174,7 +174,9 @@
     const cen = (b) => { const q = md.filter((r) => r.b === b && r.m.properties.type === 'block-volume'); let x = 0, y = 0; q.forEach((r) => { x += r.x; y += r.y; }); return [x / q.length + o.transformation.position.x, y / q.length + o.transformation.position.y]; };
     const shift = (m, z0, d) => { const p = m.mesh.positions.slice(); for (let i = 2; i < p.length; i += 3) if (p[i] > z0) p[i] += d; return { ...m, mesh: { ...m.mesh, positions: p } }; };
     const vol = (t) => t === 'block-volume' || t === 'staircase';
-    const mod = (dA, dB) => {
+    // full: Wohnungsansicht (Auswerten) – jedes Geschoss bis unter das Dach bleibt gefüllt, ein aufgestocktes Geschoss
+    // übernimmt die Wohnungen des bisher obersten. Ohne full (Holzmodell) fällt die Teilung unter dem Dach weg.
+    const mod = (dA, dB, full = false) => {
       const out = [];
       md.forEach((q) => {
         const t = q.m.properties.type, fi = q.m.properties.floorIndex;
@@ -183,7 +185,13 @@
         else if (vol(t)) out.push(shift(q.m, tt - 0.5, d));
         // Wohnungsteilung und Flächen des geänderten obersten Geschosses ausblenden (Nutzer 07.12.): sonst stünden ihre
         // Linien auf dem Dach bzw. über dem Dach; die Geschosse darunter bleiben im Volumen verborgen
-        else if (fi < Math.min(ft, ft + Math.round(d / 3))) out.push(q.m);
+        // Beim Absenken zählt die Höhe statt der Geschossnummer: alles, was bis an das neue Dach reicht, fällt weg (auch während des Ziehens)
+        else if (full) {
+          const nf = Math.round(d / 3);
+          if (fi <= ft + Math.min(0, nf)) out.push(q.m);
+          if (fi === ft) for (let k = 1; k <= nf; k++) out.push(shift(q.m, -1e9, 3 * k));
+        }
+        else if (d > 0 ? fi < ft : q.zt < tt + d - 0.4) out.push(q.m);
       });
       return { ...o, detailing: { ...o.detailing, meshDatas: out, blocks: bl.map((k, i) => (i === iA ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dA / 3) } : i === iB ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dB / 3) } : k)) } };
     };
@@ -297,7 +305,7 @@
           const on = seg(p, CL[q.s], CL[q.s] + 0.02), hov = seg(p, CL[q.s] - 0.035, CL[q.s] - 0.01) * (1 - on);
           if (on + hov <= 0) return;
           ctx.beginPath(); q.r.forEach((r) => ring(ctx, r, X, Y));
-          ctx.fillStyle = `rgba(47,111,208,${(0.3 * on + 0.13 * hov) * (1 - sa)})`; ctx.fill(); ctx.strokeStyle = `rgba(31,74,140,${(on + 0.6 * hov) * (1 - 0.6 * sa)})`; ctx.lineWidth = 1 + on; ctx.stroke();
+          ctx.fillStyle = `rgba(47,111,208,${(0.3 * on + 0.13 * hov) * (1 - sa) + 0.62 * on * sa})`; ctx.fill(); ctx.strokeStyle = `rgba(31,74,140,${on + 0.6 * hov})`; ctx.lineWidth = lerp(1 + on, 1.4, sa); ctx.lineJoin = 'round'; ctx.stroke(); // bleibt blau bis in die Standortkarte
         });
       }
       if (out < 1) { ctx.fillStyle = `rgba(244,246,245,${1 - out})`; ctx.fillRect(0, 0, W, H); const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(191,213,227,0)'); g.addColorStop(1, `rgba(176,201,235,${0.55 * (1 - out)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
@@ -318,7 +326,7 @@
     };
   }
 
-  /* ---------- 2 · Standort (Karten aus der App): Schichten fächern auf und drehen → Erreichbarkeit → Wege → ÖPNV-Netz auf derselben Karte ---------- */
+  /* ---------- 2 · Standort (Karten aus der App): Erreichbarkeit → Wege → ÖPNV-Netz auf derselben Karte → am Schluss alle zusammen als Schichten ---------- */
   function scene2(ui, ask, el) {
     const X = T.s2, PX = 0.455 * W, PY = 0.5 * H, ORD = ['base', 'netz', 'wege', 'reach'];
     const sp = side(el, `<p class="u-label">${X.maps}</p>
@@ -333,7 +341,16 @@
     ui.append(head, ...pills, card);
     const hb = head.firstChild, hs = head.lastChild, rows = [...card.querySelectorAll('.ps-tr__r')], nb = card.querySelector('.ps-tr__n b'), ns = card.querySelector('.ps-tr__n s'), nu = card.querySelector('.ps-tr__n u i'), ne = card.querySelector('.ps-tr__h em');
     const IM = {}; let asked = false;
-    const load = () => { if (asked) return; asked = true; ORD.forEach((n) => { const i = new Image(); i.decoding = 'async'; i.onload = () => { IM[n] = i; ask(); }; i.src = G3.base + 'site-' + n + HI(el) + '.webp' + VQ(el); }); };
+    // Wachstumsbänder (tools/standort-baender.mjs): Erreichbarkeit in 24 Stufen innerhalb der echten Isochronen, Wege in 16 Stufen entlang der Linien
+    const BD = { reach: [], wege: [] }, NBD = { reach: 24, wege: 16 };
+    let PAR = null;
+    const load = () => { if (asked) return; asked = true; ORD.forEach((n) => { const i = new Image(); i.decoding = 'async'; i.onload = () => { IM[n] = i; ask(); }; i.src = G3.base + 'site-' + n + HI(el) + '.webp' + VQ(el); });
+      Object.keys(NBD).forEach((n) => { for (let k = 0; k < NBD[n]; k++) { const i = new Image(); i.decoding = 'async'; i.onload = () => { BD[n][k] = i; ask(); }; i.src = G3.base + 'std/' + n + '-' + String(k).padStart(2, '0') + HI(el) + '.webp' + VQ(el); } });
+      fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()).then((d) => { PAR = d.p.filter((q) => q.s >= 0 && q.s < 3); ask(); }).catch(() => {}); };
+    // Grundstück bleibt blau markiert (Flurstücke aus Schritt 1, im Maßstab der Standortkarte)
+    const parcels = (ctx, ox = 0, oy = 0) => { if (!PAR) return; ctx.beginPath(); PAR.forEach((q) => q.r.forEach((r) => r.forEach((v, i) => { const x = 516 + v[0] * 0.234 + ox, y = 336 - v[1] * 0.234 + oy; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }) || ctx.closePath()));
+      ctx.fillStyle = 'rgba(47,111,208,.62)'; ctx.fill(); ctx.strokeStyle = '#1f4a8c'; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.stroke(); };
+    const grow = (ctx, n, u) => { const K = NBD[n]; if (u >= 1 && IM[n]) { ctx.drawImage(IM[n], 0, 0, W, H); return; } for (let k = 0; k < K; k++) { const a = cl(u * K - k); if (a <= 0) break; if (!BD[n][k]) continue; ctx.globalAlpha = a; ctx.drawImage(BD[n][k], 0, 0, W, H); } ctx.globalAlpha = 1; };
     const RMAX = Math.hypot(W * 0.55, H * 0.5) + 30;
     // Punkte auf der Karte (Bildpunkte der Zeichenfläche) und wohin das Schild zeigt
     const RP = [[580, 233, 16, -34], [650, 179, 16, -34], [681, 129, 16, -30]], WP = [[563, 310, -196, -46], [625, 283, 18, -44], [667, 460, 18, -6]], STOP = [530, 337];
@@ -341,11 +358,14 @@
     let mode = -2;
     const dot = (ctx, x, y, a, c = '#1d5e56') => { if (a <= 0) return; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; };
     const pulse = (ctx, x, y, t) => { if (t <= 0 || t >= 1) return; ctx.beginPath(); ctx.arc(x, y, 6 + 26 * eo(t), 0, 7); ctx.strokeStyle = `rgba(29,94,86,${0.7 * (1 - t)})`; ctx.lineWidth = 2; ctx.stroke(); };
-    return (ctx, p) => {
+    // Bis FA laufen die drei Karten nacheinander (alte Zeitachse 0,295–1), danach fächern alle vier Ebenen auf.
+    const FA = 0.76;
+    return (ctx, p0) => {
       load();
       ctx.fillStyle = '#f3f5f4'; ctx.fillRect(0, 0, W, H);
+      const p = p0 < FA ? 0.295 + (p0 / FA) * 0.705 : 1, fp = seg(p0, FA, 1);
       // Fächer: 0 = flach als ganze Karte, 1 = vier Ebenen übereinander, die sich drehen
-      const f = eio(seg(p, 0.015, 0.1)) * (1 - eio(seg(p, 0.215, 0.295))), th = lerp(-0.62, 0.5, seg(p, 0.015, 0.27)) * f;
+      const f = eio(seg(fp, 0.02, 0.3)), th = lerp(-0.62, 0.5, seg(fp, 0.02, 1)) * f;
       const sc = lerp(1, 0.52, f), sq = lerp(1, 0.5, f), gap = 96 * f, co = Math.cos(th), si = Math.sin(th), cxs = W / 2 + 30 * f;
       const cyOf = (i) => H / 2 + (1.5 - i) * gap + 10 * f;
       const colP = (i) => { const lx = PX - W / 2, ly = PY - H / 2; return [cxs + (lx * co - ly * si) * sc, cyOf(i) + (lx * si + ly * co) * sc * sq]; };
@@ -355,14 +375,14 @@
           const a = i ? cl(f * 1.6) : 1; if (a <= 0) return;
           ctx.save(); ctx.translate(cxs, cyOf(i)); ctx.scale(1, sq); ctx.rotate(th); ctx.scale(sc, sc);
           ctx.globalAlpha = a * 0.16 * f; ctx.fillStyle = '#16302a'; ctx.fillRect(-W / 2 + 10, -H / 2 + 26, W, H);
-          ctx.globalAlpha = a * (i ? 0.95 : 1); ctx.drawImage(im, -W / 2, -H / 2, W, H);
+          ctx.globalAlpha = a * (i ? 0.95 : 1); ctx.drawImage(im, -W / 2, -H / 2, W, H); parcels(ctx, -W / 2, -H / 2);
           ctx.globalAlpha = a * f; ctx.strokeStyle = '#1b2222'; ctx.lineWidth = 2.2; ctx.strokeRect(-W / 2, -H / 2, W, H);
           ctx.restore();
           if (i < 3) { const q0 = colP(i), q1 = colP(i + 1); ctx.globalAlpha = f; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.strokeStyle = '#2f6fd0'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.globalAlpha = 1; }
         });
         ORD.forEach((n, i) => {
           const q = colP(i); dot(ctx, q[0], q[1], f, '#2f6fd0');
-          const la = f * seg(p, 0.05 + i * 0.012, 0.085 + i * 0.012); if (la <= 0) return;
+          const la = f * seg(fp, 0.2 + i * 0.05, 0.32 + i * 0.05); if (la <= 0) return;
           const t = X.names[i]; ctx.font = `600 ${FS(13)} ${FONT}`; const w = ctx.measureText(t).width + 20, x = q[0] + 14, y = q[1] - 12;
           ctx.globalAlpha = la; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x, y, w, 24, 7); ctx.fill(); ctx.strokeStyle = '#dfe5e2'; ctx.lineWidth = 1; ctx.stroke();
           ctx.fillStyle = '#1b2222'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 10, y + 12.5); ctx.globalAlpha = 1;
@@ -372,11 +392,12 @@
         draw(IM.base);
         // Erreichbarkeit: der Kreis wächst in drei Stufen (5, 10, 15 Minuten)
         const g = [eio(seg(p, 0.31, 0.345)), eio(seg(p, 0.375, 0.41)), eio(seg(p, 0.44, 0.48))], rr = 132 * g[0] + 86 * g[1] + (RMAX - 218) * g[2];
-        const w1 = eio(seg(p, T0[1], T0[1] + 0.06)), w2 = eio(seg(p, T0[2], T0[2] + 0.06));
-        const clip = (r, im) => { if (!im || r <= 0) return; ctx.save(); ctx.beginPath(); ctx.arc(PX, PY, r, 0, 7); ctx.clip(); draw(im); ctx.restore(); };
-        if (w1 < 1) clip(rr, IM.reach); else if (w2 < 1) draw(IM.wege || IM.base);
-        if (w1 > 0 && w1 < 1) clip(RMAX * w1, IM.wege); if (w2 > 0) clip(RMAX * w2, IM.netz);
-        [[rr, g[2] < 1 && g[0] > 0], [RMAX * w1, w1 > 0 && w1 < 1], [RMAX * w2, w2 > 0 && w2 < 1]].forEach(([r, on]) => { if (on) { ctx.beginPath(); ctx.arc(PX, PY, r, 0, 7); ctx.strokeStyle = 'rgba(29,94,86,.55)'; ctx.lineWidth = 2; ctx.stroke(); } });
+        // Erreichbarkeit wächst innerhalb der echten Grenzen (5, 10, 15 Minuten), Wege laufen als Linien vom Grundstück zu den Zielen, das ÖPNV-Netz blendet über
+        const rfade = 1 - seg(p, T0[1], T0[1] + 0.03), uw = eo(seg(p, T0[1] + 0.01, T0[1] + 0.1)), w2 = eio(seg(p, T0[2], T0[2] + 0.05));
+        if (rfade > 0) { ctx.globalAlpha = rfade; grow(ctx, 'reach', (g[0] + g[1] + g[2]) / 3); ctx.globalAlpha = 1; }
+        if (uw > 0 && w2 < 1) grow(ctx, 'wege', uw);
+        if (w2 > 0 && IM.netz) { ctx.globalAlpha = w2; draw(IM.netz); ctx.globalAlpha = 1; }
+        parcels(ctx);
         if (p < T0[1]) RP.forEach((q, i) => dot(ctx, q[0], q[1], seg(p, 0.345 + i * 0.065, 0.365 + i * 0.065) * (1 - seg(p, 0.5, 0.52))));
         else if (p < T0[2]) WP.forEach((q, i) => { const t0 = 0.585 + i * 0.038; dot(ctx, q[0], q[1], seg(p, t0, t0 + 0.015) * (1 - seg(p, 0.7, 0.72))); pulse(ctx, q[0], q[1], seg(p, t0, t0 + 0.05)); });
         else {
@@ -386,10 +407,9 @@
           if (sa > 0) { ctx.globalAlpha = sa; ctx.beginPath(); ctx.moveTo(PX, PY); ctx.lineTo(STOP[0], STOP[1]); ctx.strokeStyle = '#c4320a'; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1; }
           dot(ctx, STOP[0], STOP[1], sa, '#c4320a'); pulse(ctx, STOP[0], STOP[1], seg(p, 0.785, 0.84));
         }
-        dot(ctx, PX, PY, 1, '#2f6fd0');
       }
       // Schilder
-      const k = p < 0.26 ? -1 : p < T0[1] ? 0 : p < T0[2] ? 1 : 2;
+      const k = p0 >= FA ? -1 : p < T0[1] ? 0 : p < T0[2] ? 1 : 2;
       if (k !== mode) {
         mode = k; const t = k < 0 ? X.lay : X.modes[k]; text(hb, t[0]); text(hs, t[1]);
         sm.forEach((li, j) => li.classList.toggle('on', k < 0 || j === k));
@@ -399,16 +419,17 @@
         pills.forEach((e, i) => { if (L[i]) { text(e.firstChild, L[i][0]); text(e.lastChild, L[i][1]); } });
       }
       [...sf.children].forEach((li, j) => li.classList.toggle('in', k === 0 ? p > 0.35 + j * 0.065 : k === 1 ? p > 0.59 + j * 0.038 : p > [0.8, 0.875, 0.92][j]));
-      const edges = [0.26, T0[1], T0[2]], near = Math.min(...edges.map((e) => Math.abs(p - e)));
-      show(head, seg(p, 0.02, 0.06) * cl(near / 0.018));
+      const edges = [T0[1], T0[2]], near = Math.min(...edges.map((e) => Math.abs(p - e)), Math.abs(p0 - FA) * 0.705 / FA);
+      show(head, seg(p0, 0.005, 0.04) * cl(near / 0.018));
       pills.forEach((e, i) => {
         let a = 0, q = [0, 0, 0, 0];
         if (k === 0) { q = RP[i]; a = seg(p, 0.35 + i * 0.065, 0.375 + i * 0.065) * (1 - seg(p, 0.495, 0.515)); }
         else if (k === 1) { q = WP[i]; a = seg(p, 0.59 + i * 0.038, 0.615 + i * 0.038) * (1 - seg(p, 0.695, 0.715)); }
         else if (k === 2 && i === 0) { q = [STOP[0], STOP[1], -188, 14]; a = seg(p, 0.79, 0.815); }
+        if (k < 0) a = 0;
         show(e, a, `translate(${q[0] + q[2]}px,${q[1] + q[3] + (1 - a) * 6}px)`);
       });
-      const ca = seg(p, 0.845, 0.875); show(card, ca, `translateX(${(1 - eo(ca)) * 24}px)`);
+      const ca = seg(p, 0.845, 0.875) * (1 - seg(p0, FA, FA + 0.04)); show(card, ca, `translateX(${(1 - eo(ca)) * 24}px)`);
       rows.forEach((r, j) => r.classList.toggle('in', p > 0.875 + j * 0.03));
       const red = eio(seg(p, 0.93, 0.98)); text(nb, nf(lerp(0.8, 0.56, red), 2)); nu.style.transform = `scaleX(${lerp(1, 0.7, red)})`;
       ns.style.opacity = red > 0.02 ? 1 : 0; ne.style.opacity = seg(red, 0.6, 1); card.classList.toggle('done', red >= 1);
@@ -536,7 +557,13 @@
       [E.a, E.b].forEach((i) => { const e = q(`.hu[data-i="${i}"]`); if (e) e.style.display = 'none'; });
       const ov = q('.ov');
       gE = S('g', { class: 'ed' }, ov);
-      rA = S('rect', { class: 'eu', y: E.y0, height: E.y1 - E.y0 }, gE); rB = S('rect', { class: 'eu', y: E.y0, height: E.y1 - E.y0 }, gE);
+      // die beiden Wohnungen folgen dem Umriss aus der App (Außenwand nicht ganz achsparallel): Flächen etwas größer zeichnen und auf die Umrisse zuschneiden
+      const rot = q('g[transform]'), cp = S('clipPath', { id: 'ed-clip' }, S('defs', {}, ov));
+      [E.a, E.b].forEach((i) => { const e = q(`.hu[data-i="${i}"]`); if (e) S('path', { d: e.getAttribute('d'), transform: rot ? rot.getAttribute('transform') : '' }, cp); });
+      gE.setAttribute('clip-path', 'url(#ed-clip)');
+      // Bettumriss (erster Pfad) und Drehung des Plans, damit die Bewegungsflächen genau am Bett sitzen
+      if (bed && rot) { const n = (bed.querySelector('path').getAttribute('d').match(/-?[\d.]+/g) || []).map(Number); bed._pts = []; for (let i = 0; i + 1 < n.length; i += 2) bed._pts.push([n[i], n[i + 1]]); bed._R = rot.transform.baseVal.consolidate().matrix; }
+      rA = S('rect', { class: 'eu', y: E.y0 - 1, height: E.y1 - E.y0 + 2 }, gE); rB = S('rect', { class: 'eu', y: E.y0 - 1, height: E.y1 - E.y0 + 2 }, gE);
       tA = txt(gE, 'ut'); tB = txt(gE, 'ut'); hl = S('line', { class: 'eh', y1: E.y0 - 0.5, y2: E.y1 + 0.5 }, gE); gr = S('circle', { class: 'eg', r: 0.55, cy: (E.y0 + E.y1) / 2 }, gE);
       const esc = q('.esc'); if (esc) esc.before(gE); // die Rettungswege bleiben über der Teilung sichtbar
       gA = S('g', { class: 'ap' }, ov);
@@ -565,9 +592,9 @@
         hu.forEach((e, n) => o(e, seg(p, 0.03 + n * 0.003, 0.05 + n * 0.003)));
         ers.forEach((e, n) => { const a = seg(p, 0.105 + n * 0.004, 0.14 + n * 0.004); o(e, Math.min(1, a * 4) * (1 - seg(p, 0.215, 0.235))); const d = (1 - eo(a)).toFixed(3); if (e._d !== d) { e._d = d; e.firstChild.style.strokeDashoffset = d; } o(e.lastChild, seg(a, 0.8, 1)); });
         // Wohnungsteilung: die Grenze wandert um ein Achsmaß
-        const xb = lerp(E.from, E.to, drag), aA = lerp(E.before[0][1], E.after[0][1], drag), aB = lerp(E.before[1][1], E.after[1][1], drag), tyA = aA < 50 ? 1 : 2, tyB = aB >= 70 ? 3 : 2;
+        const xb = lerp(E.from, E.to, drag), aA = lerp(E.before[0][1], E.after[0][1], drag), aB = lerp(E.before[1][1], E.after[1][1], drag), tyA = drag < 0.5 ? E.before[0][0] : E.after[0][0], tyB = drag < 0.5 ? E.before[1][0] : E.after[1][0];
         o(gE, seg(p, 0.045, 0.065) * (1 - det));
-        set(rA, 'x', E.x0); set(rA, 'width', xb - E.x0); set(rA, 'fill', COL[tyA]); set(rB, 'x', xb); set(rB, 'width', E.x1 - xb); set(rB, 'fill', COL[tyB]);
+        set(rA, 'x', E.x0 - 1); set(rA, 'width', xb - E.x0 + 1); set(rA, 'fill', COL[tyA]); set(rB, 'x', xb); set(rB, 'width', E.x1 + 1 - xb); set(rB, 'fill', COL[tyB]);
         [[tA, (E.x0 + xb) / 2, tyA, aA], [tB, (xb + E.x1) / 2, tyB, aB]].forEach(([t, x, ty, a]) => { set(t, 'x', x); set(t, 'y', (E.y0 + E.y1) / 2); text(t, `${ty}${T.zi} · ${Math.round(a)} m²`); o(t, z1); });
         set(hl, 'x1', xb); set(hl, 'x2', xb); set(gr, 'cx', xb); o(hl, divA); o(gr, divA);
         text(dl[0].firstChild, `${E.before[0][0]}${T.zi} · ${E.before[0][1]} m²`); text(dl[0].lastChild, `→ ${tyA}${T.zi} · ${Math.round(aA)} m²`);
@@ -581,7 +608,13 @@
           wm.forEach((e) => e.setAttribute('transform', e === bed ? `translate(${(mx + bx).toFixed(3)} ${(my + by).toFixed(3)})` : `translate(${mx.toFixed(3)} ${my.toFixed(3)})`));
           ws.forEach((w) => w.e.setAttribute('d', w.p.map((q, i) => `${i ? 'L' : 'M'}${(q[0] + q[2] * mx).toFixed(3)} ${(q[1] + q[2] * my).toFixed(3)}`).join(' ') + 'Z'));
         }
-        const dw = A.move * wt, b0 = A.bed[0] + dw, b1 = A.bed[2] + dw, y0 = A.bed[1] + bd, y1 = A.bed[3] + bd;
+        // Bewegungsflächen sitzen direkt am Bett: Umriss des Betts im Planrahmen messen statt fester Werte
+        const dw = A.move * wt;
+        let b0 = A.bed[0] + dw, b1 = A.bed[2] + dw, y0 = A.bed[1] + bd, y1 = A.bed[3] + bd;
+        if (bed && bed._pts) {
+          const R = bed._R, cs = bed._pts.map(([x, y]) => { x += mx + bx; y += my + by; return [R.a * x + R.c * y + R.e, R.b * x + R.d * y + R.f]; });
+          b0 = Math.min(...cs.map((c) => c[0])); b1 = Math.max(...cs.map((c) => c[0])); y0 = Math.min(...cs.map((c) => c[1])); y1 = Math.max(...cs.map((c) => c[1]));
+        }
         o(gA, z2);
         set(wl, 'x1', A.xw + dw); set(wl, 'x2', A.xw + dw); o(wl, seg(p, 0.545, 0.56) * (1 - seg(p, 0.625, 0.645)));
         set(tS, 'x', A.x10 + 0.95); set(tS, 'y', A.yf - 0.42); text(tS, `${X.sleep} ${nf(A.a4 + A.depth * dw, 1)} m²`); o(tS, seg(p, 0.545, 0.56));
@@ -645,7 +678,7 @@
         const C = cams(a3); a3.par(-1); a3.cand(null);
         if (!units) { woodShow(a3, GH5, -GH5); a3.sb(null); }
         else {
-          { const w = WOOD(a3); a3.show('units', () => [a3.zone, ...a3.rest.map((x) => (x === w.o ? w.mod(GH5, -GH5) : x))], { colorBy: 'unit' }); }
+          { const w = WOOD(a3); a3.show('units', () => [a3.zone, ...a3.rest.map((x) => (x === w.o ? w.mod(GH5, -GH5, true) : x))], { colorBy: 'unit' }); }
           if (CD && p > 0.6) a3.sb('ok', CD.ll.sb.filter((s) => s.k).map((s) => ({ polygon: s.polygon, ok: true }))); else a3.sb(null);
         }
         // ruhige Fahrt: erst etwas drehen, dann näher an die Wohnungen, zum Schluss langsam weiter

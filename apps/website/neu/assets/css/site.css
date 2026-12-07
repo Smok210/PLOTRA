@@ -3528,7 +3528,7 @@ input[type=range] { touch-action: pan-y; }
 .ps-ui .ps-pl svg { display: block; width: 100%; height: 100%; }
 .ps-pl .ho, .ps-pl .hk, .ps-pl .hu, .ps-pl .er, .ps-pl .hd, .ps-pl .ed, .ps-pl .ap, .ps-pl .eh, .ps-pl .eg, .ps-pl .zn, .ps-pl .wl, .ps-pl text.lb { opacity: 0; }
 .ps-pl .er path { vector-effect: none; stroke-width: .16; stroke-dasharray: 1; stroke-dashoffset: 1; }
-.ps-pl .eu { stroke: #22292b; stroke-width: .8; vector-effect: non-scaling-stroke; }
+.ps-pl .eu { stroke: #22292b; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .ps-pl .eh { stroke: #2f8f83; stroke-width: 3.5; vector-effect: non-scaling-stroke; stroke-linecap: round; }
 .ps-pl .eg { fill: #fff; stroke: #2f8f83; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
 .ps-pl text.lb { font-family: var(--font-sans); font-weight: 600; fill: #1b2222; paint-order: stroke; stroke: #fff; stroke-width: .32em; stroke-linejoin: round; }
@@ -3639,4 +3639,29 @@ input[type=range] { touch-action: pan-y; }
 }
 @media (min-width: 1800px) and (prefers-reduced-motion: no-preference) {
   .proc__body { grid-template-columns: clamp(340px, 20vw, 420px) minmax(0, 1fr); }
+}
+
+/* Problem (7.12.): These links ohne einzelne Wörter am Zeilenende, rechts ein Balken – fertig gegen Ziel, der Rest fehlt */
+.problem__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
+.problem__h { max-width: 15em; text-wrap: balance; }
+.problem__h > span { text-wrap: balance; }
+.gapc { margin: 0; display: grid; gap: 14px; }
+.gapc__lbl { font-size: var(--fs-ui); font-weight: 600; color: var(--text); }
+.gapc__bar { position: relative; display: flex; height: clamp(40px, 4.2vw, 56px); border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1.5px var(--fehler); }
+.gapc__bar s { display: block; flex: 0 0 calc(var(--w) * 100%); background: var(--petrol-100); transform: scaleX(0); transform-origin: left; transition: transform 1.4s cubic-bezier(.2,.7,.2,1); }
+.gapc__bar u { display: block; flex: 1; background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--fehler) 22%, transparent) 0 2px, transparent 2px 9px); opacity: 0; transition: opacity .6s .9s; }
+.facts.is-in .gapc__bar s, .gapc.is-in .gapc__bar s { transform: none; }
+.gapc.is-in .gapc__bar u { opacity: 1; }
+.gapc__keys { display: grid; grid-template-columns: calc(var(--w) * 100%) 1fr auto; column-gap: 12px; }
+.gapc__k { margin: 0; display: grid; gap: 4px; align-content: start; }
+.gapc__k b { font: 500 var(--fs-zahl)/1 var(--font-display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.gapc__k span { font-size: var(--fs-meta); color: var(--text-2); }
+.gapc__k--gap b { color: var(--fehler); }
+.gapc__k--goal { text-align: right; } .gapc__k--goal b { color: var(--text-2); }
+.gapc__sum { margin: clamp(8px, 1.6vw, 20px) 0 0; font-size: var(--fs-lead); font-weight: 500; text-wrap: balance; }
+@media (max-width: 860px) {
+  .problem__grid { grid-template-columns: 1fr; }
+  .gapc__keys { grid-template-columns: 1fr 1fr; row-gap: 12px; }
+  .gapc__k--goal { grid-column: 1 / -1; text-align: left; display: flex; gap: 8px; align-items: baseline; }
+  .gapc__k--goal b { font-size: var(--fs-meta); }
 }

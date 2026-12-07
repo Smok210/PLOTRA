@@ -384,6 +384,8 @@ export function rechtSeite(c, r, art, recht) {
 ${recht.ustId ? `<h2>Umsatzsteuer-ID</h2><p>Umsatzsteuer-Identifikationsnummer gemäß § 27 a Umsatzsteuergesetz: ${esc(recht.ustId)}</p>` : ''}
 <h2>Verantwortlich für den Inhalt nach § 18 Abs. 2 MStV</h2>
 <p>${adr}</p>
+<h2 id="quellen">Quellen</h2>
+<p>Zahlen auf der Startseite. Fertiggestellte Wohnungen 2025: Statistisches Bundesamt, Pressemitteilung Nr. 174 vom 22. Mai 2026. Ziel von 400.000 Wohnungen je Jahr: Koalitionsvertrag 2021. Bau-Turbo: Gesetz zur Beschleunigung des Wohnungsbaus, § 246e BauGB, in Kraft seit 30. Oktober 2025.</p>
 <h2>Verbraucherstreitbeilegung</h2>
 <p>Wir sind nicht bereit und nicht verpflichtet, an Streitbeilegungsverfahren vor einer Verbraucherschlichtungsstelle teilzunehmen.</p>`
     : `<p>Diese Erklärung gilt für die Website plotra.ai. Für die Anwendung unter app.plotra.ai gilt eine eigene Datenschutzerklärung, die dort abrufbar ist.</p>
