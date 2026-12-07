@@ -1,11 +1,13 @@
 // Seiten aus der alten Website im Stil der neuen: Blog, Glossar, Themen, Produkt, Kontakt, Newsletter, Rechtliches, 404.
-import { APP_URL } from './content.mjs';
+import { APP_URL, WL } from './content.mjs';
 import { page, header, footer, cta, faq, shot } from './templates.mjs';
 import { esc, arrow, grain, isoScene, VARIANTS } from './parts.mjs';
 import { CLUSTER, CLUSTER_IDS, PFAD, datumText } from './inhalt.mjs';
 
 export const SITE = 'https://plotra.ai';
 export const NEWSLETTER_API = 'https://staging.plotra.ai/api/newsletter';
+// Warteliste vor der Closed Beta (apps/api, routes/warteliste.ts): POST {email, lang, rolle, grundstueck, quelle, firma}
+export const WARTELISTE_API = 'https://staging.plotra.ai/api/warteliste';
 
 export const L = {
   de: {
@@ -19,7 +21,7 @@ export const L = {
     glossarDesc: 'Glossar für Bebauungsstudie und Grundrissplanung: GRZ, GFZ, BGF, NUF, Abstandsfläche, Baugrenze, Gebäudeklasse, Wohnungsmix und mehr, kurz erklärt.',
     recht: (s) => `Dieser Artikel ist keine Rechtsberatung. Stand: ${s}. Landesrecht, Satzungen und Bebauungspläne weichen im Einzelfall ab, verbindlich ist die Auskunft der zuständigen Bauaufsichtsbehörde.`,
     kontakt: 'Kontakt', newsletter: 'Newsletter', produkt: 'Produkt', ressourcen: 'Ressourcen', werkzeuge: 'Werkzeuge', feed: 'RSS-Feed',
-    weitereSchritte: 'Die anderen Schritte', start: 'Kostenlos starten', zumProdukt: 'Mehr zum Schritt',
+    weitereSchritte: 'Die anderen Schritte', start: 'Auf die Warteliste', zumProdukt: 'Mehr zum Schritt',
   },
   en: {
     blog: 'Blog', alle: 'All', themen: 'Topics', min: 'min read', read: 'Read', more: 'Read next', inhalt: 'Contents',
@@ -32,7 +34,7 @@ export const L = {
     glossarDesc: 'Massing and floor plan terms explained: FAR, site coverage, gross floor area, net-to-gross, unit mix, plus German terms like GRZ and Abstandsfläche.',
     recht: (s) => `Not legal advice. Last reviewed: ${s}. State law, bylaws and zoning plans vary; the local building authority decides.`,
     kontakt: 'Contact', newsletter: 'Newsletter', produkt: 'Product', ressourcen: 'Resources', werkzeuge: 'Tools', feed: 'RSS feed',
-    weitereSchritte: 'The other steps', start: 'Start for free', zumProdukt: 'More on this step',
+    weitereSchritte: 'The other steps', start: 'Join the waitlist', zumProdukt: 'More on this step',
   },
 };
 
@@ -117,7 +119,8 @@ export function artikelSeite(c, r, a, html, alle, altPath) {
   const lang = a.lang, t = L[lang], cl = CLUSTER[a.cluster][lang];
   const path = PFAD.artikel(lang, a.slug);
   const toc = a.toc.filter((x) => x.ebene === 2);
-  const ziel = a.cta?.ziel === 'kontakt' ? r + (lang === 'de' ? 'kontakt/' : 'en/contact/') : APP_URL;
+  // vor der Beta führen die Artikel-Knöpfe zur Warteliste; der Knopftext folgt dem Ziel
+  const kontakt = a.cta?.ziel === 'kontakt', ziel = kontakt ? r + (lang === 'de' ? 'kontakt/' : 'en/contact/') : WL(c), knopf = kontakt ? a.cta?.knopf : c.nav.cta;
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
 <article class="art">
@@ -134,7 +137,7 @@ export function artikelSeite(c, r, a, html, alle, altPath) {
       ${a.legal ? `<p class="art__note" role="note"><b>§</b><span>${esc(t.recht(datumText(lang, a.updatedAt)))}</span></p>` : ''}
       ${a.image ? `<figure class="art__fig art__fig--title"><img src="${r}${a.image.replace(/^\//, '')}" alt="${esc(a.imageAlt)}" width="1200" height="675" decoding="async"></figure>` : ''}
       ${html}
-      ${a.cta ? `<aside class="art__cta"><p class="art__cta-t">${esc(a.cta.titel)}</p><p>${esc(a.cta.text)}</p><a class="pill pill--accent" href="${ziel}"><span>${esc(a.cta.knopf)}</span>${arrow}</a></aside>` : ''}
+      ${a.cta ? `<aside class="art__cta"><p class="art__cta-t">${esc(a.cta.titel)}</p><p>${esc(a.cta.text)}</p><a class="pill pill--accent" href="${ziel}"><span>${esc(knopf)}</span>${arrow}</a></aside>` : ''}
     </div>
   </div>
 </article>
@@ -217,7 +220,7 @@ export function themaSeite(c, r, th, alle) {
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, {
   crumb: [[c.sub.back, r], [th.keyword]], h: [th.titel, th.grau], lead: th.satz,
-  extra: `<div class="phead__cta"><a class="pill pill--accent pill--lg" href="${APP_URL}"><span>${esc(c.nav.cta)}</span>${arrow}</a>${produkt ? `<a class="pill pill--line pill--lg" href="${produkt}"><span>${esc(L.de.zumProdukt)}: ${esc(th.produkt.name)}</span></a>` : ''}</div>`,
+  extra: `<div class="phead__cta"><a class="pill pill--accent pill--lg" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a>${produkt ? `<a class="pill pill--line pill--lg" href="${produkt}"><span>${esc(L.de.zumProdukt)}: ${esc(th.produkt.name)}</span></a>` : ''}</div>`,
 })}
 <section class="shots">
   <div class="wrap shots__grid">
@@ -278,7 +281,7 @@ export function produktSeite(c, r, p, alle, other) {
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, {
   crumb: [[c.sub.back, r + (c.home || '')], [L[lang].produkt], [p.nav]], h: p.h, lead: p.lead, cls: 'phead--product',
-  extra: `<div class="phead__cta"><a class="pill pill--accent pill--lg" href="${APP_URL}"><span>${esc(c.nav.cta)}</span>${arrow}</a></div>${p.hero ? `<div class="phead__shot" data-reveal>${szene(r, p.hero.scene || 'export', p.hero.alt || p.lead)}</div>` : ''}`,
+  extra: `<div class="phead__cta"><a class="pill pill--accent pill--lg" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a></div>${p.hero ? `<div class="phead__shot" data-reveal>${szene(r, p.hero.scene || 'export', p.hero.alt || p.lead)}</div>` : ''}`,
 })}
 ${p.sections.map((s, i) => abschnitt(r, s, i)).join('\n')}
 <section class="steps">
@@ -319,9 +322,9 @@ ${head(c, r, {
       <a class="pill pill--accent pill--lg" href="${mailto}"><span>${de ? 'Mail mit dieser Vorlage öffnen' : 'Open an email with this template'}</span>${arrow}</a>
     </div>
     <div class="contact__side" data-reveal style="--d:.08s">
-      <h2 class="h2">${de ? 'Selbst ausprobieren.' : 'Try it yourself.'}</h2>
-      <p class="lead">${de ? 'Free: ein Projekt und 50 Credits im Monat, von der Adresse bis zur Auswertung. Läuft im Browser.' : 'Free: one project and 50 credits a month, from address to review. Runs in the browser.'}</p>
-      <a class="pill pill--line" href="${APP_URL}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
+      <h2 class="h2">${de ? 'Bald selbst ausprobieren.' : 'Try it yourself soon.'}</h2>
+      <p class="lead">${de ? 'PLOTRA startet als geschlossene Beta, von der Adresse bis zur Auswertung im Browser. Tragen Sie sich ein, wir melden uns.' : 'PLOTRA is launching as a closed beta, from address to review in the browser. Sign up and we will be in touch.'}</p>
+      <a class="pill pill--line" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
       <address>PLOTRA, ${esc(recht.name)}<br>${esc(recht.strasse)}, ${esc(recht.ort)}</address>
     </div>
   </div>
@@ -370,6 +373,75 @@ ${footer(c, r)}
 })();
 </script>`;
   return page({ c, r, body, title: 'Newsletter – PLOTRA', desc: t.lead, cls: 'is-sub is-light', altPath });
+}
+
+// ---------- Warteliste (Ziel aller Knöpfe vor der Closed Beta) ----------
+export function wartelisteSeite(c, r, altPath) {
+  const de = c.lang === 'de';
+  const t = de
+    ? { h: ['Warteliste.', 'Die Beta startet bald.'], lead: 'PLOTRA startet als geschlossene Beta. Tragen Sie sich ein, dann laden wir Sie in einer der nächsten Runden ein, zuerst alle, die ein konkretes Grundstück prüfen wollen.',
+        crumb: 'Warteliste', mail: 'E-Mail-Adresse', rolle: 'Ich arbeite in', rollen: ['Projektentwicklung', 'Architekturbüro', 'Kommune oder Verwaltung', 'Wohnungsunternehmen', 'Bauträger', 'Etwas anderem'], waehle: 'Bitte wählen (freiwillig)',
+        grund: 'Grundstück oder Vorhaben', grundPh: 'z. B. Leipziger Straße 1, Dresden: rund 100 Wohnungen (freiwillig)', knopf: 'Auf die Warteliste', sendet: 'Wird gesendet …',
+        danke: 'Fast geschafft: Bitte bestätigen Sie Ihre Anmeldung über den Link in der E-Mail, die wir Ihnen gerade geschickt haben.', fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.', zuViele: 'Zu viele Anmeldungen in kurzer Zeit. Bitte versuchen Sie es später noch einmal.',
+        hinweis: 'Sie erhalten eine E-Mail zur Bestätigung. Wir schreiben Ihnen nur zur Beta und löschen Ihre Angaben auf Wunsch jederzeit. Mehr dazu in der', ds: 'Datenschutzerklärung',
+        punkte: [['In Runden', 'Wir laden in kleinen Gruppen ein und hören jeder Runde zu, bevor die nächste startet.'], ['Ihr Grundstück zuerst', 'Wer ein Grundstück nennt, kann es in der Beta als erstes Projekt rechnen.'], ['Kein Newsletter', 'Die Warteliste ist getrennt vom Newsletter. Sie hören nur von uns, wenn Ihre Einladung bereitsteht.']] }
+    : { h: ['Waitlist.', 'The beta starts soon.'], lead: 'PLOTRA is launching as a closed beta. Sign up and we will invite you in one of the next rounds, starting with everyone who wants to assess a specific plot.',
+        crumb: 'Waitlist', mail: 'Email address', rolle: 'I work in', rollen: ['Real estate development', 'Architecture', 'Municipality or public sector', 'Housing company', 'Construction', 'Something else'], waehle: 'Please choose (optional)',
+        grund: 'Plot or project', grundPh: 'e.g. Leipziger Straße 1, Dresden: around 100 apartments (optional)', knopf: 'Join the waitlist', sendet: 'Sending …',
+        danke: 'Almost done: please confirm your sign-up with the link in the email we just sent you.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups in a short time. Please try again later.',
+        hinweis: 'You will receive a confirmation email. We only write to you about the beta and delete your details whenever you ask. More in our', ds: 'privacy policy (German)',
+        punkte: [['In rounds', 'We invite small groups and listen to each round before the next one starts.'], ['Your plot first', 'If you name a plot, you can run it as your first project in the beta.'], ['No newsletter', 'The waitlist is separate from the newsletter. You only hear from us when your invitation is ready.']] };
+  const body = `${header(c, r)}
+<main id="inhalt" class="main main--sub main--light">
+${head(c, r, { crumb: [[c.sub.back, r + (c.home || '')], [t.crumb]], h: t.h, lead: t.lead })}
+<section class="wl">
+  <div class="wrap wl__grid">
+    <div>
+      <form class="wl__form" data-warteliste data-api="${WARTELISTE_API}" data-lang="${c.lang}" data-sendet="${esc(t.sendet)}" data-danke="${esc(t.danke)}" data-fehler="${esc(t.fehler)}" data-zuviele="${esc(t.zuViele)}">
+        <label class="wl__f wl__f--mail"><span>${esc(t.mail)}</span><input type="email" name="email" required autocomplete="email" placeholder="name@buero.de"></label>
+        <label class="wl__f"><span>${esc(t.rolle)}</span><select name="rolle"><option value="">${esc(t.waehle)}</option>${t.rollen.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
+        <label class="wl__f wl__f--wide"><span>${esc(t.grund)}</span><input type="text" name="grundstueck" maxlength="300" autocomplete="off" placeholder="${esc(t.grundPh)}"></label>
+        <input type="hidden" name="quelle" value="">
+        <label class="nl__trap" aria-hidden="true">Firma <input type="text" name="firma" tabindex="-1" autocomplete="off"></label>
+        <button class="pill pill--accent pill--lg wl__go" type="submit"><span>${esc(t.knopf)}</span>${arrow}</button>
+      </form>
+      <p class="nl__msg wl__msg" role="status" aria-live="polite"></p>
+      <p class="nl__note">${esc(t.hinweis)} <a href="${r}datenschutz/">${esc(t.ds)}</a>.</p>
+    </div>
+    <ul class="wl__pts">${t.punkte.map(([h, p]) => `<li><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('')}</ul>
+  </div>
+</section>
+${faq(c, [0, 5, 1, 2, 3, 4].map((i) => c.faq.items[i]), L[c.lang].faqH)}
+</main>
+${footer(c, r)}
+<script>
+(function () {
+  var f = document.querySelector('[data-warteliste]'); if (!f) return;
+  // Eingabe aus dem Hero, dem Ablauf oder dem Assistenten mitnehmen (?q=…&von=…)
+  var u = new URLSearchParams(location.search), q = (u.get('q') || '').trim().slice(0, 300);
+  if (q) f.grundstueck.value = q;
+  f.quelle.value = (u.get('von') || (q ? 'eingabe' : 'knopf')).slice(0, 60);
+  var msg = document.querySelector('.wl__msg'), btn = f.querySelector('button span'), txt = btn.textContent;
+  f.addEventListener('submit', function (e) {
+    e.preventDefault(); btn.textContent = f.dataset.sendet; msg.textContent = '';
+    var daten = { email: f.email.value.trim(), lang: f.dataset.lang, quelle: f.quelle.value };
+    if (f.rolle.value) daten.rolle = f.rolle.value;
+    if (f.grundstueck.value.trim()) daten.grundstueck = f.grundstueck.value.trim();
+    if (f.firma.value) daten.firma = f.firma.value;
+    fetch(f.dataset.api + '/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) })
+      .then(function (r) { if (r.ok) { f.hidden = true; msg.textContent = f.dataset.danke; } else { msg.textContent = r.status === 429 ? f.dataset.zuviele : f.dataset.fehler; } })
+      .catch(function () { msg.textContent = f.dataset.fehler; })
+      .finally(function () { btn.textContent = txt; });
+  });
+  if (q) f.email.focus();
+})();
+</script>`;
+  return page({ c, r, body, title: de ? 'Warteliste – PLOTRA' : 'Waitlist – PLOTRA', desc: t.lead, cls: 'is-sub is-light', altPath });
+}
+
+// Alte Preisseite: vorerst offline, leitet zur Warteliste (nicht in der Sitemap)
+export function umleitung(ziel) {
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="robots" content="noindex"><link rel="canonical" href="${ziel}"><meta http-equiv="refresh" content="0; url=${ziel}"><title>PLOTRA</title></head><body><a href="${ziel}">${ziel}</a></body></html>`;
 }
 
 // ---------- Rechtliches (nur Deutsch, Angaben aus inhalt/recht.json) ----------

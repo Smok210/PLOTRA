@@ -215,7 +215,7 @@ export const PRODUKT = {
         {
           type: 'formate',
           h: ['Formate für Ihre Programme.', ''],
-          lead: 'Alle Exporte ab dem Tarif Pro, 79 € im Monat. Im Tarif Free bleibt die Studie in PLOTRA.',
+          lead: 'Jede Studie geht in den Formaten weiter, mit denen Ihr Büro arbeitet.',
           // [gruppe, satz, [[name, [formate], inhalt], ...]]
           groups: [
             ['Präsentieren', 'Für Termin, Bauherrn und Gremium.', [
@@ -448,7 +448,7 @@ export const PRODUKT = {
         {
           type: 'formate',
           h: ['Formats for your software.', ''],
-          lead: 'All exports from the Pro plan, €79 per month. On the Free plan the study stays in PLOTRA.',
+          lead: 'Every study continues in the formats your office works with.',
           groups: [
             ['Present', 'For meetings, clients and committees.', [
               ['Presentation sheets', ['PDF'], 'Site report per scenario, A3 or A4'],

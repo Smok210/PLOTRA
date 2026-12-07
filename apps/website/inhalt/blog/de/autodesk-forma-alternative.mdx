@@ -68,13 +68,13 @@ Zur Produktfamilie gehören außerdem **Forma Board** für gemeinsame Entwurfspr
 |---|---|---|
 | Fokus und Phase | Geländeplanung, Machbarkeit und Entwurfsplanung bis zur Übergabe an Revit | frühe Bebauungsstudie im Wohnungsbau, vom Grundstück bis zum Grundriss mit Möbeln und zum Präsentationsblatt |
 | Region und Baurecht | international; Kontextdaten je nach Land unterschiedlich; Prüfung nach deutschem Bauordnungsrecht nicht öffentlich angegeben | beginnt mit deutschem Baurecht; Abstandsflächen 0,4 H, mindestens 3 m; Landesprofile für Sachsen und Bayern, sonst Musterbauordnung |
-| Ebene | Baukörper, Geschoss, Wohnung, Fassade (Fassade in Building Design) | Baukörper; ab Tarif Studio Grundrisse mit Wänden, Türen, Fenstern und Möbeln, im Editor anpassbar |
+| Ebene | Baukörper, Geschoss, Wohnung, Fassade (Fassade in Building Design) | Baukörper; Grundrisse mit Wänden, Türen, Fenstern und Möbeln, im Editor anpassbar |
 | Regeln und Prüfungen | Flächenkennzahlen, Wohnungsmix, Parken; Umweltanalysen (Sonne, Tageslicht, Wind, Lärm, Mikroklima, Solarenergie) | GRZ, GFZ, <Begriff id="bgf">BGF</Begriff>, Wohnungsmix, Stellplätze aus Stellplatzschlüssel; Abstandsflächen wandweise mit markierten Überschneidungen; Hochhausgrenze 22 m; Besonnung je Wohnung; Lärm aus der Lärmkarte |
 | Bebauungsplan | Abgleich mit Festsetzungen nicht öffentlich angegeben | Kartenebene, wo Länder oder Städte sie bereitstellen; kein automatischer Abgleich |
 | Datenimport | Data Marketplace, IFC, OBJ, Rhino-Erweiterung | Grundstück über Adresse oder Flurstück, Gelände und Umgebung; Zeichnungen als DXF, KML oder KMZ |
 | Export | OBJ, IFC (Beta), PNG, SVG, CSV; Revit nativ | PDF A3/A4, PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC, XLSX, CSV |
 | Plattform | Browser (Chrome), Cloud, API über Autodesk Platform Services | Browser |
-| Preis-Modell | Site Design als Abonnement (monatlich, jährlich, drei Jahre), Preise auf der Produkt- und Kaufseite; auch in der AEC Collection; 30 Tage Testversion | Free 0 €, Pro 79 € und Studio 249 € im Monat, Enterprise auf Anfrage |
+| Preis-Modell | Site Design als Abonnement (monatlich, jährlich, drei Jahre), Preise auf der Produkt- und Kaufseite; auch in der AEC Collection; 30 Tage Testversion | geschlossene Beta, Preise zum Start |
 
 Stand der Angaben zu Forma: November 2026.
 <Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/de/products/forma-site-design/overview (Preise, FAQ) und https://www.autodesk.com/products/forma-site-design/product-details, Stand November 2026</Todo>
@@ -85,7 +85,7 @@ Forma ist breit gebaut: viele Länder, viele Analysen, viele Anschlüsse. PLOTRA
 
 - **Abstandsflächen wandweise.** PLOTRA rechnet für jede Außenwand die Abstandsfläche nach der MBO-Grundregel: 0,4 H, mindestens 3 m, Dächer unter 70° zu einem Drittel angerechnet. Überschneidungen werden markiert. Landesprofile gibt es für Sachsen und Bayern, die übrigen Länder rechnen nach der Musterbauordnung; wie stark die Länder abweichen, zeigt der Artikel <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen: alle Bundesländer</Artikel>.
 - **Deutsche Kennzahlen.** GRZ, GFZ, BGF, Wohnungsmix und Stellplätze ändern sich mit jedem Baukörper. Baukörper zeichnen Sie, setzen sie aus Zeile, Winkel, Punkthaus und U-Form zusammen oder lassen sie zu einer Ziel-GFZ generieren; der KI-Assistent erzeugt und ändert Varianten auch per Chat.
-- **Vom Baukörper zur Wohnung.** Ab dem Tarif Studio teilt PLOTRA Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die Sie im Editor anpassen.
+- **Vom Baukörper zur Wohnung.** PLOTRA teilt Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die Sie im Editor anpassen.
 - **Ohne Ökosystem.** PLOTRA braucht kein Revit und keine Collection. Ergebnisse gehen als DXF, 3DM, IFC, OBJ oder Tabelle in die Werkzeuge, die Sie schon nutzen.
 
 <Kasten titel="Rechenbeispiel: zwei Riegel auf 2.000 m²">
@@ -146,7 +146,7 @@ Wir entwickeln PLOTRA, ein Werkzeug im Browser für die frühe Bebauungsstudie, 
 
 Ehrlich gesagt sind die Grenzen deutlich:
 
-- Grundrisse gibt es erst ab dem Tarif Studio; sie ersetzen keine Entwurfsplanung.
+- Grundrisse ersetzen keine Entwurfsplanung.
 - Landesprofile nur für Sachsen und Bayern, die übrigen Länder nach der Musterbauordnung.
 - Kein Abgleich mit Festsetzungen; Bebauungspläne nur als Kartenebene, wo Länder oder Städte sie bereitstellen.
 - Keine Prüfung von Rettungswegen, Barrierefreiheit oder Wohnfläche nach WoFlV.

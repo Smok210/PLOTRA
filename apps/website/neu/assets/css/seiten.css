@@ -167,3 +167,22 @@
 .nl__msg:empty { display: none; }
 .nl__note { margin-top: var(--s-16); max-width: 560px; font-size: var(--fs-ui); color: var(--text-3); }
 .nl__note a { text-decoration: underline; text-underline-offset: 3px; }
+/* ---------- Warteliste ---------- */
+.wl { padding: 0 0 var(--sec); }
+.wl__grid { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: var(--s-64, 64px); align-items: start; }
+.wl__form { display: grid; grid-template-columns: 1fr 1fr; gap: var(--s-16, 16px); padding: var(--s-24, 24px); background: var(--white); border-radius: var(--r-surface, 16px); box-shadow: 0 0 0 1px var(--line); }
+.wl__f { display: grid; gap: 6px; min-width: 0; }
+.wl__f--mail, .wl__f--wide { grid-column: 1 / -1; }
+.wl__f > span { font-size: var(--fs-klein); color: var(--text-2); }
+.wl__f :is(input, select) { width: 100%; height: 44px; padding: 0 12px; border: 0; border-radius: var(--r-ctl, 8px); background: var(--frost-50); box-shadow: inset 0 0 0 1px var(--line); font: inherit; color: var(--text); outline: none; transition: box-shadow .16s; }
+.wl__f select { appearance: none; padding-right: 36px; background-image: linear-gradient(45deg, transparent 50%, currentColor 50%), linear-gradient(135deg, currentColor 50%, transparent 50%); background-position: calc(100% - 18px) 50%, calc(100% - 13px) 50%; background-size: 5px 5px; background-repeat: no-repeat; }
+.wl__f :is(input, select):focus-visible { box-shadow: inset 0 0 0 1.5px var(--graphite-100); }
+.wl__f input::placeholder { color: var(--text-3); }
+.wl__go { grid-column: 1 / -1; justify-self: start; margin-top: 4px; }
+.wl .nl__note { margin-top: var(--s-16, 16px); max-width: 560px; font-size: var(--fs-klein); color: var(--text-2); }
+.wl .nl__note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+.wl__pts { display: grid; gap: var(--s-24, 24px); padding-top: var(--s-8, 8px); }
+.wl__pts li { display: grid; gap: 4px; padding-top: var(--s-16, 16px); border-top: 1px solid var(--line); }
+.wl__pts b { font-weight: 500; font-size: var(--fs-h3); line-height: 1.2; }
+.wl__pts span { color: var(--text-2); }
+@media (max-width: 860px) { .wl__grid { grid-template-columns: 1fr; gap: var(--s-48, 48px); } .wl__form { grid-template-columns: 1fr; padding: var(--s-16, 16px); } }

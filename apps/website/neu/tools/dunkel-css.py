@@ -24,6 +24,9 @@ TOK = """[data-theme="dark"] {
   --shadow-lift: 0 0 0 1px var(--fog-50), 0 30px 60px -30px rgba(0, 0, 0, 0.7);
 }
 """
+INV = re.compile(r'background(?:-color)?\s*:\s*var\(--(?:graphite-100|ink|graphite-75)\)', re.I)
+INVC = re.compile(r'(?<![-\w])color\s*:\s*(#fff\b|#ffffff\b|white\b)', re.I)
+inv = []
 WHITE = re.compile(r'background(?:-color)?\s*:\s*(#fff\b|#ffffff\b|white\b)', re.I)
 sels = []
 for f in ['site.css', 'seiten.css', 'feat-park.css', 'feat-look.css', 'feat-bim.css']:
@@ -39,12 +42,18 @@ for f in ['site.css', 'seiten.css', 'feat-park.css', 'feat-look.css', 'feat-bim.
         sel, body = m.group(1).strip(), m.group(2)
         if media or not sel or sel.startswith('@'):
             continue
+        if INV.search(body) and INVC.search(body):
+            for t in sel.split(','):
+                t = t.strip()
+                if t and t not in inv:
+                    inv.append(t)
         if WHITE.search(body):
             for s in sel.split(','):
                 s = s.strip()
                 if s and s not in sels and 'loader' not in s:
                     sels.append(s)
 auto = ',\n'.join(f'[data-theme="dark"] {s}' for s in sels) + ' { background-color: var(--white); }\n' if sels else ''
+auto += (',\n'.join(f'[data-theme="dark"] {s}' for s in inv) + ' { color: #131919; }\n') if inv else ''
 hand = (C / 'dunkel-hand.css').read_text() if (C / 'dunkel-hand.css').exists() else ''
 (C / 'dunkel.css').write_text('/* AUTOGENERIERT von tools/dunkel-css.py – Handarbeit in dunkel-hand.css */\n' + TOK + '\n/* feste Weißflächen */\n' + auto + '\n' + hand)
-print(len(sels), 'Weißflächen')
+print(len(sels), 'Weißflächen,', len(inv), 'helle Knöpfe')

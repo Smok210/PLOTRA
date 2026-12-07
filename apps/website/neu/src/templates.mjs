@@ -1,5 +1,5 @@
 const V = Date.now().toString(36);
-import { APP_URL } from './content.mjs';
+import { APP_URL, WL } from './content.mjs';
 import { esc, em, mark, logo, arrow, plus, check, spin, grain, isoScene, topPlan, floorPlan, VARIANTS } from './parts.mjs';
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -98,7 +98,7 @@ export function header(c, r, { home = false } = {}) {
       </div>
     </div>
   </nav>
-  <a class="pill pill--accent hdr__cta" href="${APP_URL}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
+  <a class="pill pill--accent hdr__cta" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
 </header>`;
 }
 
@@ -111,7 +111,7 @@ export function footer(c, r, { home = false } = {}) {
   <div class="foot__top">
     <div class="foot__lead">
       <p class="foot__claim"><span class="mute">${esc(c.footer.lead[0])}</span><br>${esc(c.footer.lead[1])}</p>
-      <a class="pill pill--accent" href="${APP_URL}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
+      <a class="pill pill--accent" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
     </div>
     <div class="foot__cols">
       ${c.footer.cols.map((col) => `<div class="foot__col"><h3>${esc(col.h)}</h3><ul>${col.links.map(([l, h]) => `<li><a href="${href(h)}">${esc(l)}</a></li>`).join('')}</ul></div>`).join('')}
@@ -140,9 +140,9 @@ export function faqList(items) {
 }
 
 function chatBox(c, id) {
-  return `<form class="ask" data-ask action="${APP_URL}" method="get">
+  return `<form class="ask" data-ask action="${WL(c)}" method="get">
     <label class="vh" for="${id}">${esc(c.cta.label)}</label>
-    <textarea id="${id}" name="q" rows="2" data-typed='${esc(JSON.stringify(c.cta.typed))}' placeholder=""></textarea>
+    <textarea id="${id}" name="q" rows="2" data-typed='${esc(JSON.stringify(c.cta.typed))}' placeholder=""></textarea><input type="hidden" name="von" value="cta">
     <span class="ask__ghost" aria-hidden="true"><span class="ask__typed"></span><i class="caret"></i></span>
     <button class="btn btn--main" type="submit"><span>${esc(c.cta.btn)}</span>${arrow}</button>
   </form>`;
@@ -165,9 +165,9 @@ function hero(c) {
     <h1 class="hero__h" data-split="hero">${c.hero.h.map((l, i) => `<span class="hero__l${i ? ' mute-ink' : ''}">${esc(l)}</span>`).join(' ')}</h1>
     <div class="hero__side">
       <p class="hero__teaser" data-split="lines">${esc(c.hero.teaser)}</p>
-      <form class="addr addr--hero" data-ask action="${APP_URL}" method="get">
+      <form class="addr addr--hero" data-ask action="${WL(c)}" method="get">
         <label class="vh" for="hero-q">${esc(c.hero.field)}</label>
-        <input id="hero-q" name="q" type="text" autocomplete="off" placeholder="${esc(c.hero.field)}">
+        <input id="hero-q" name="q" type="text" autocomplete="off" placeholder="${esc(c.hero.field)}"><input type="hidden" name="von" value="hero">
         <button class="addr__go" type="submit" aria-label="${esc(c.hero.cta)}">${arrow}</button>
       </form>
     </div>
@@ -260,9 +260,9 @@ function proc(c, r) {
       <div class="proc__end" data-proc-end inert>
         <h3 class="proc__end-h">${esc(c.how.end.h)}</h3>
         <p class="proc__end-p">${esc(c.how.end.p)}</p>
-        <form class="addr addr--hero addr--end" data-ask action="${APP_URL}" method="get">
+        <form class="addr addr--hero addr--end" data-ask action="${WL(c)}" method="get">
           <label class="vh" for="end-q">${esc(c.hero.field)}</label>
-          <input id="end-q" name="q" type="text" autocomplete="off" placeholder="${esc(c.hero.field)}">
+          <input id="end-q" name="q" type="text" autocomplete="off" placeholder="${esc(c.hero.field)}"><input type="hidden" name="von" value="ablauf">
           <button class="addr__go" type="submit" aria-label="${esc(c.hero.cta)}">${arrow}</button>
         </form>
       </div>
@@ -302,9 +302,9 @@ function ai(c) {
             <dl>${a.result.rows.map(([k, v]) => `<div><dt>${esc(k)}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>
           </div>
         </div></div>
-        <form class="chat__ask" data-ask action="${APP_URL}" method="get">
+        <form class="chat__ask" data-ask action="${WL(c)}" method="get">
           <label class="vh" for="ai-q">${esc(a.ask)}</label>
-          <input id="ai-q" name="q" type="text" autocomplete="off" placeholder="${esc(a.placeholder)}">
+          <input id="ai-q" name="q" type="text" autocomplete="off" placeholder="${esc(a.placeholder)}"><input type="hidden" name="von" value="assistent">
           <button class="addr__go" type="submit" aria-label="${esc(a.ask)}">${arrow}</button>
         </form>
         <i class="chat__cursor" aria-hidden="true"></i>
@@ -490,7 +490,7 @@ export function subPage(c, r, key, other) {
       <p class="crumb"><a href="${r}${c.home || './'}">${esc(c.sub.back)}</a><span>/</span>${esc(p.kicker)}</p>
       <h1 class="shero__h" data-split="hero">${esc(p.h[0])} <span class="mute-on">${esc(p.h[1])}</span></h1>
       <p class="lead shero__lead" data-split="lines">${esc(p.lead)}</p>
-      <div class="shero__cta"><a class="pill pill--accent pill--lg" href="${APP_URL}"><span>${esc(c.nav.cta)}</span>${arrow}</a><a class="pill pill--ghost pill--lg" href="#ablauf"><span>${esc(c.sub.stepsH)}</span></a></div>
+      <div class="shero__cta"><a class="pill pill--accent pill--lg" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a><a class="pill pill--ghost pill--lg" href="#ablauf"><span>${esc(c.sub.stepsH)}</span></a></div>
     </div>
     <div class="shero__fig" data-hairline-card>${figure(p.fig, figTheme)}<span class="shero__read" data-hairline-read aria-hidden="true"></span></div>
   </div>
@@ -578,7 +578,7 @@ ${pageHead(c, r, x)}
       <header class="plan__head"><h2 class="plan__name">${esc(pl.name)}</h2>${pl.hot ? `<span class="plan__hot">${esc(pl.hot)}</span>` : ''}</header>
       <p class="plan__price"><b>${esc(pl.price)}</b>${pl.per ? `<span>${esc(x[pl.per])}</span>` : ''}</p>
       <p class="plan__text">${esc(pl.text)}</p>
-      <a class="pill ${pl.hot ? 'pill--accent' : 'pill--line'} plan__cta" href="${pl.mail ? `mailto:${c.faq.mail}` : APP_URL}"><span>${esc(pl.cta)}</span>${arrow}</a>
+      <a class="pill ${pl.hot ? 'pill--accent' : 'pill--line'} plan__cta" href="${pl.mail ? `mailto:${c.faq.mail}` : WL(c)}"><span>${esc(pl.cta)}</span>${arrow}</a>
       <ul class="plan__list">${pl.items.map((t) => `<li><span class="plan__ok">${check}</span>${esc(t)}</li>`).join('')}</ul>
     </article>`
       )

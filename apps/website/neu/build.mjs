@@ -12,7 +12,7 @@ import { ladeInhalte, renderMdx, PFAD, CLUSTER, CLUSTER_IDS } from './src/inhalt
 import { PRODUKT } from './src/produkt.mjs';
 import {
   L, SITE, blogUebersicht, artikelSeite, glossarUebersicht, begriffSeite, themaSeite, produktSeite,
-  kontaktSeite, newsletterSeite, rechtSeite, fehlerSeite,
+  kontaktSeite, newsletterSeite, wartelisteSeite, umleitung, rechtSeite, fehlerSeite,
 } from './src/seiten.mjs';
 
 const neu = dirname(fileURLToPath(import.meta.url));
@@ -38,13 +38,13 @@ for (const lang of ['de', 'en']) {
   const c = content[lang], x = extra[lang], t = L[lang], de = lang === 'de';
   c.pricing = x.pricing; c.blog = x.blog; c.pv = pv[lang];
   c.faq.mail = recht.email;
-  c.nav.items.push({ label: x.nav.pricing, href: x.pricing.slug + '/', page: true });
+  // Preise vorerst offline (Nutzer 7.12.: erst Warteliste, dann Closed Beta)
   c.nav.items.push({ label: x.nav.blog, href: x.blog.slug + '/', page: true });
   const prod = PRODUKT[lang];
   c.footer.cols = [
-    { h: t.produkt, links: prod.map((p) => [p.nav, '~' + p.slug.replace(/^en\//, '')]).concat([[x.nav.pricing, '~' + x.pricing.slug + '/']]) },
+    { h: t.produkt, links: prod.map((p) => [p.nav, '~' + p.slug.replace(/^en\//, '')]).concat([[de ? 'Warteliste' : 'Waitlist', '~' + (de ? 'warteliste/' : 'waitlist/')]]) },
     c.footer.cols[1],
-    { h: t.ressourcen, links: [[x.nav.blog, '~blog/'], [t.glossar, '~' + (de ? 'glossar/' : 'glossary/')], [t.newsletter, '~newsletter/'], ['FAQ', '~' + x.pricing.slug + '/#faq']] },
+    { h: t.ressourcen, links: [[x.nav.blog, '~blog/'], [t.glossar, '~' + (de ? 'glossar/' : 'glossary/')], [t.newsletter, '~newsletter/'], ['FAQ', '~' + (de ? 'warteliste/' : 'waitlist/') + '#faq']] },
     { h: 'PLOTRA', links: [[t.kontakt, '~' + (de ? 'kontakt/' : 'contact/')], [de ? 'Impressum' : 'Imprint', '/impressum/'], [de ? 'Datenschutz' : 'Privacy', '/datenschutz/']] },
   ];
 }
@@ -57,8 +57,10 @@ for (const lang of ['de', 'en']) {
     const p = join(c.home, c.sub.pages[key].slug);
     out(p, subPage(c, tiefe(p), key, other));
   }
-  const pp = join(c.home, c.pricing.slug);
-  out(pp, pricePage(c, tiefe(pp), other));
+  // Preisseite offline: alte Adresse leitet zur Warteliste
+  const pp = join(c.home, c.pricing.slug), wp = lang === 'de' ? 'warteliste/' : 'en/waitlist/';
+  out(pp, umleitung('/' + wp), { sitemap: false });
+  out(wp, wartelisteSeite(c, tiefe(wp), lang === 'de' ? 'en/waitlist/' : 'warteliste/'));
 }
 
 // ---------- Blog ----------

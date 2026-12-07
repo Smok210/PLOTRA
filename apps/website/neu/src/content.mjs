@@ -1,6 +1,8 @@
 // Alle Texte der Website. de = Original, en = Übersetzung unter /en/.
-// APP_URL: Ziel aller „Kostenlos starten"-Aktionen, wie auf der bisherigen plotra.ai.
+// APP_URL: die App (Anmeldung). Vor der Beta führen alle Aktionen der Website zur Warteliste (WL).
 export const APP_URL = 'https://app.plotra.ai/signup';
+// Warteliste vor der Closed Beta (Nutzer 7.12.): Ziel aller Knöpfe und Eingabefelder; Seite aus seiten.mjs (wartelisteSeite)
+export const WL = (c) => (c.lang === 'en' ? '/en/waitlist/' : '/warteliste/');
 
 const de = {
   lang: 'de',
@@ -17,7 +19,7 @@ const de = {
       { label: 'Produkt', href: '#so-funktionierts' },
       { label: 'Für wen', href: '#fuer-wen', panel: true },
     ],
-    cta: 'Kostenlos starten',
+    cta: 'Auf die Warteliste',
     login: 'Anmelden',
     panelNote: 'Drei Einsatzfelder, ein Modell.',
   },
@@ -27,7 +29,7 @@ const de = {
     teaser: 'Eine Adresse genügt. PLOTRA zeigt in Minuten, was baurechtlich möglich ist, wie es aussieht und was es bringt.',
     field: 'Adresse oder Flurstück',
     example: 'Leipziger Straße 1, Dresden',
-    cta: 'Kostenlos starten',
+    cta: 'Auf die Warteliste',
     scroll: 'Weiter',
     hud: { variant: 'Variante', of: 'von', units: 'Wohnungen' },
     forms: ['Blockrand', 'Zeilen', 'Punkthäuser', 'U-Hof', 'Winkel mit Hochpunkt'],
@@ -100,7 +102,7 @@ const de = {
     chips: ['Rechne mir eine Variante mit mehr Zweizimmerwohnungen', 'Sind die Abstandsflächen eingehalten?', 'Erkläre BGF und Nutzungsfläche nach DIN 277', 'Variante mit L-Form', 'Tiefgarage, 0,8 Stellplätze je Wohnung'],
     placeholder: 'Sagen Sie PLOTRA, was Sie tun möchten …',
     ask: 'PLOTRA selbst fragen',
-    askNote: 'Ihre Frage öffnet sich im Assistenten. Kostenlos, ohne Kreditkarte.',
+    askNote: 'PLOTRA startet als geschlossene Beta. Ihre Frage nehmen wir mit auf die Warteliste.',
   },
   features: {
     kicker: 'Funktionen',
@@ -136,19 +138,19 @@ const de = {
     text: 'Mit einer Adresse. Oder mit einem Satz zu Ihrem Vorhaben.',
     typed: ['Leipziger Straße 1, Dresden: rund 100 Wohnungen, Gewerbe im Erdgeschoss', 'Rechne mir eine Variante mit Punkthäusern und GFZ 2,0', 'Was darf ich auf Flurstück 848/a bauen?'],
     label: 'Adresse oder Vorhaben',
-    btn: 'Kostenlos starten',
-    note: 'Ein Projekt und 50 Credits im Monat sind kostenlos.',
+    btn: 'Auf die Warteliste',
+    note: 'PLOTRA startet als geschlossene Beta. Wir laden in kleinen Runden ein.',
   },
   faq: {
     h: ['Die wichtigsten', 'Fragen.'],
     note: 'Etwas fehlt?', contact: 'Schreiben Sie uns', mail: 'hello@plotra.ai',
     items: [
-      ['Was kostet PLOTRA?', 'Der Einstieg ist kostenlos: ein Projekt und 50 Credits im Monat. Der Pro-Tarif kostet 79 € im Monat. Sie brauchen zum Start keine Kreditkarte.'],
+      ['Wann kann ich PLOTRA nutzen?', 'PLOTRA startet als geschlossene Beta. Tragen Sie sich in die Warteliste ein, dann laden wir Sie in einer der nächsten Runden ein. Preise veröffentlichen wir zum allgemeinen Start.'],
       ['Für welche Grundstücke funktioniert PLOTRA?', 'Die Baurechtsprüfung gilt für Deutschland. Jedes der 16 Bundesländer hat ein eigenes Regelprofil nach seiner Landesbauordnung, mit Fundstelle je Wert.'],
       ['Woher kommen die Daten?', 'Aus amtlichen Quellen: ALKIS-Kataster, LoD2-Gebäude und das Geländemodell DGM1, dazu Bebauungspläne, Lärm- und Hochwasserkarten. Die Quelle steht an jeder Karte.'],
       ['Ersetzt PLOTRA das Architekturbüro?', 'Nein. PLOTRA beschleunigt die frühe Phase: Machbarkeit, Varianten, Kennzahlen. Die Ergebnisse sind nachvollziehbar und lassen sich als DXF, IFC oder Rhino-Datei im eigenen Werkzeug weiterbearbeiten.'],
       ['Was macht der KI-Assistent?', 'Er übersetzt Ihr Vorhaben in Parameter, stellt Rückfragen, legt Varianten an und erklärt, warum etwas nicht geht. Jede Änderung müssen Sie zulassen, bevor sie ins Modell geht.'],
-      ['Was sind Credits?', 'Rechenintensive Schritte wie das Berechnen von Grundrissen verbrauchen Credits. Ansehen, Vergleichen und Exportieren vorhandener Ergebnisse kostet nichts.'],
+      ['Wer kommt zuerst in die Beta?', 'Wir laden in kleinen Runden ein: Projektentwicklung, Architekturbüros und Kommunen, die ein konkretes Grundstück prüfen wollen. Nennen Sie es bei der Anmeldung, dann können wir die Einladung darauf abstimmen.'],
       ['Kann ich eigene Pläne und Modelle verwenden?', 'Ja. Sie können eigene Pläne hochladen und IFC- oder OBJ-Modelle in die Umgebung laden.'],
       ['In welchen Formaten kann ich exportieren?', 'PDF-Mappe, DXF, XLSX, IFC, 3DM, GLB, OBJ und PNG.'],
     ],
@@ -158,7 +160,7 @@ const de = {
     cols: [
       { h: 'Produkt', links: [['So funktioniert’s', '#so-funktionierts'], ['KI-Assistent', '#assistent'], ['Funktionen', '#funktionen'], ['Export', '#export']] },
       { h: 'Einsatz', links: [['Projektentwicklung', '@dev'], ['Architekturbüros', '@arch'], ['Kommunen', '@city']] },
-      { h: 'PLOTRA', links: [['FAQ', '~preise/#faq'], ['Kontakt', 'mailto:hello@plotra.ai'], ['Impressum', '/impressum/'], ['Datenschutz', '/datenschutz/']] },
+      { h: 'PLOTRA', links: [['FAQ', '~warteliste/#faq'], ['Kontakt', 'mailto:hello@plotra.ai'], ['Impressum', '/impressum/'], ['Datenschutz', '/datenschutz/']] },
     ],
     legal: '© 2026 PLOTRA',
     data: 'Daten: OpenStreetMap-Mitwirkende, Landeshauptstadt Dresden, BORIS Sachsen.',
@@ -251,7 +253,7 @@ const en = {
       { label: 'Product', href: '#so-funktionierts' },
       { label: 'Who it’s for', href: '#fuer-wen', panel: true },
     ],
-    cta: 'Start for free',
+    cta: 'Join the waitlist',
     login: 'Log in',
     panelNote: 'Three fields of work, one model.',
   },
@@ -261,7 +263,7 @@ const en = {
     teaser: 'An address is all it takes. In minutes, PLOTRA shows what building law allows, what it looks like and what it yields.',
     field: 'Address or parcel',
     example: 'Leipziger Straße 1, Dresden',
-    cta: 'Start for free',
+    cta: 'Join the waitlist',
     scroll: 'Scroll',
     hud: { variant: 'Option', of: 'of', units: 'apartments' },
     forms: ['Perimeter block', 'Slabs', 'Point houses', 'U-shaped court', 'L-shape with tower'],
@@ -334,7 +336,7 @@ const en = {
     chips: ['Give me an option with more two-room apartments', 'Are the setbacks met?', 'Explain GFA and usable area', 'An option with an L-shape', 'Underground parking, 0.8 spaces per unit'],
     placeholder: 'Tell PLOTRA what you want to do …',
     ask: 'Ask PLOTRA yourself',
-    askNote: 'Your question opens in the assistant. Free, no credit card.',
+    askNote: 'PLOTRA is launching as a closed beta. We will take your question onto the waitlist.',
   },
   features: {
     kicker: 'Features',
@@ -370,19 +372,19 @@ const en = {
     text: 'With an address. Or with one sentence about your project.',
     typed: ['Leipziger Straße 1, Dresden: about 100 apartments, retail on the ground floor', 'Give me an option with point towers and FAR 2.0', 'What can I build on parcel 848/a?'],
     label: 'Address or project',
-    btn: 'Start for free',
-    note: 'One project and 50 credits a month are free.',
+    btn: 'Join the waitlist',
+    note: 'PLOTRA is launching as a closed beta. We invite people in small rounds.',
   },
   faq: {
     h: ['The most asked', 'questions.'],
     note: 'Something missing?', contact: 'Write to us', mail: 'hello@plotra.ai',
     items: [
-      ['What does PLOTRA cost?', 'Getting started is free: one project and 50 credits a month. The Pro plan is €79 a month. No credit card needed to start.'],
+      ['When can I use PLOTRA?', 'PLOTRA is launching as a closed beta. Join the waitlist and we will invite you in one of the next rounds. Pricing will be published at general launch.'],
       ['Which plots does PLOTRA work for?', 'The building law check applies to Germany. Each of the 16 federal states has its own rule profile based on its building code, with a citation for every value.'],
       ['Where does the data come from?', 'From official sources: the ALKIS cadastre, LoD2 buildings and the DGM1 terrain model, plus zoning plans, noise and flood maps. Every map names its source.'],
       ['Does PLOTRA replace the architect?', 'No. PLOTRA speeds up the early phase: feasibility, options, key figures. Results are traceable and can be taken further in your own tools as DXF, IFC or Rhino files.'],
       ['What does the AI assistant do?', 'It turns your intent into parameters, asks clarifying questions, creates options and explains why something won’t work. You approve every change before it reaches the model.'],
-      ['What are credits?', 'Compute-heavy steps such as calculating floor plans use credits. Viewing, comparing and exporting existing results is free.'],
+      ['Who gets into the beta first?', 'We invite people in small rounds: developers, architecture firms and municipalities with a specific plot to assess. Name it when you sign up so we can tailor the invitation.'],
       ['Can I use my own drawings and models?', 'Yes. You can upload your own plans and load IFC or OBJ models into the surroundings.'],
       ['Which export formats are there?', 'PDF set, DXF, XLSX, IFC, 3DM, GLB, OBJ and PNG.'],
     ],
@@ -392,7 +394,7 @@ const en = {
     cols: [
       { h: 'Product', links: [['How it works', '#so-funktionierts'], ['AI assistant', '#assistent'], ['Features', '#funktionen'], ['Export', '#export']] },
       { h: 'Use cases', links: [['Developers', '@dev'], ['Architecture firms', '@arch'], ['Municipalities', '@city']] },
-      { h: 'PLOTRA', links: [['FAQ', '~pricing/#faq'], ['Contact', 'mailto:hello@plotra.ai'], ['Imprint', '/impressum/'], ['Privacy', '/datenschutz/']] },
+      { h: 'PLOTRA', links: [['FAQ', '~waitlist/#faq'], ['Contact', 'mailto:hello@plotra.ai'], ['Imprint', '/impressum/'], ['Privacy', '/datenschutz/']] },
     ],
     legal: '© 2026 PLOTRA',
     data: 'Data: OpenStreetMap contributors, City of Dresden, BORIS Saxony.',

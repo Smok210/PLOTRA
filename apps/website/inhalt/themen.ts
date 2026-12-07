@@ -69,7 +69,7 @@ export const THEMEN: Thema[] = [
     ],
     fragen: [
       ['Brauche ich einen Bebauungsplan?', 'Nein. Ohne Bebauungsplan rechnet PLOTRA im Innenbereich nach § 34 BauGB mit der Umgebung. Liegt ein Plan vor, laden Sie ihn als Ebene.'],
-      ['Was kostet eine Studie?', 'Mit dem Tarif Free rechnen Sie ein Projekt mit 50 Credits im Monat. Größere Tarife stehen auf der Preisseite.'],
+      ['Wann kann ich PLOTRA nutzen?', 'PLOTRA startet als geschlossene Beta. Tragen Sie sich auf plotra.ai in die Warteliste ein, dann laden wir Sie in einer der nächsten Runden ein.'],
       ['Ersetzt das die Bauvoranfrage?', 'Nein. PLOTRA prüft vor und liefert eine belastbare Grundlage für das Gespräch mit Bauherrn und Amt.'],
     ],
     artikel: ['machbarkeitsstudie-software', 'machbarkeitsstudie-kosten', 'fallstudie-machbarkeitsstudie-innenstadt'],

@@ -17,7 +17,7 @@ imageAlt: "TestFit alternative: PLOTRA and TestFit compared schematically"
 relatedPosts: [floor-plan-generator-comparison, plotra-vs-forma]
 cta:
   titel: "Generate floor plans for German sites"
-  text: "Start from an address or parcel, generate the massing and get furnished floor plans pre-checked against the building code. Floor plans in the Studio plan."
+  text: "Start from an address or parcel, generate the massing and get furnished floor plans pre-checked against the building code."
   knopf: "Start for free"
   ziel: app
 faq:
@@ -53,7 +53,7 @@ Strengths: breadth of building types, parking, generative site design, deal metr
 |---|---|---|
 | Focus | feasibility from site to deal: massing, parking, generative layouts, pro forma | generated, furnished apartment floor plans pre-checked against building codes; massing as the step before |
 | Codes | zoning profile with FAR, density, parking ratio; site data US-based; setback computation not stated publicly | GFZ, GRZ, setbacks under the MBO basic rule, 22 m high-rise threshold; floor plans checked against state profiles for Saxony and Bavaria, MBO elsewhere |
-| Level | site, building, units, parking | massing; from the Studio plan, apartments with rooms and furniture |
+| Level | site, building, units, parking | massing; apartments with rooms and furniture |
 | Export | .dxf, .skp, .glTF, .csv, .pdf; Revit add-in | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV; no Revit add-in |
 | Price model | Urban Planner 75 USD/month, Parking Solver 195 USD/month, Site Solver from 15,000 USD/year, Portfolio from 20,000 USD/year | plans per our pricing page |
 
@@ -80,7 +80,7 @@ German sites are measured in <Begriff id="gfz">GFZ</Begriff> (floor area ratio) 
 
 With a fixed 3 m setback the blocks seem to fit 6 m apart; the height-based rule needs 10 m. PLOTRA marks such overlaps as the massing changes. States deviate, for example with a 2.50 m minimum; see the [German article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
 
-From the Studio plan, PLOTRA divides the massing into apartments and generates furnished floor plans, the step described in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>. TestFit works with unit types and mixes too; PLOTRA's focus is narrower, on European housing typologies.
+PLOTRA divides the massing into apartments and generates furnished floor plans, the step described in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>. TestFit works with unit types and mixes too; PLOTRA's focus is narrower, on European housing typologies.
 
 <Grafik bild="/img/blog/testfit-ablauf-en.svg" breite={1200} hoehe={420} alt="PLOTRA vs. TestFit workflow: from parcel to export in each tool, as a schematic flowchart" unterschrift="Both tools go from site to export, with a different focus." />
 
@@ -99,7 +99,7 @@ From the Studio plan, PLOTRA divides the massing into apartments and generates f
 
 ## What PLOTRA covers and what it doesn't
 
-PLOTRA runs in the browser. You start from an address or parcel, generate or draw the massing and read GFA, usable floor area, GFZ, GRZ, unit count and parking. From the Studio plan, it divides buildings into apartments with a <Begriff id="unit-mix">unit mix</Begriff> per section, generates furnished floor plans and pre-checks them against state profiles for Saxony and Bavaria, MBO elsewhere.
+PLOTRA runs in the browser. You start from an address or parcel, generate or draw the massing and read GFA, usable floor area, GFZ, GRZ, unit count and parking. It divides buildings into apartments with a <Begriff id="unit-mix">unit mix</Begriff> per section, generates furnished floor plans and pre-checks them against state profiles for Saxony and Bavaria, MBO elsewhere.
 
 Limits: only the MBO basic rule for setbacks; no automatic check against zoning plans (shown as a map layer where states and cities publish them); no financial modelling; no Revit add-in. PLOTRA is a young product focused on Germany and housing.
 

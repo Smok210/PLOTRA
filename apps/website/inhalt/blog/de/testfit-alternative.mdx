@@ -17,7 +17,7 @@ imageAlt: "TestFit Alternative: PLOTRA und TestFit im schematischen Vergleich"
 relatedPosts: [floor-plan-generator-comparison, plotra-vs-forma, plotra-vs-hektar]
 cta:
   titel: "Ein deutsches Grundstück gegen die MBO-Abstandsflächen prüfen"
-  text: "Grundstück über Adresse oder Flurstück finden, Baukörper zeichnen oder generieren und sehen, wie sich GFZ, GRZ, BGF, Wohnungsmix und Abstandsflächen mit jeder Änderung anpassen. Grundrisse sind ab dem Tarif Studio enthalten."
+  text: "Grundstück über Adresse oder Flurstück finden, Baukörper zeichnen oder generieren und sehen, wie sich GFZ, GRZ, BGF, Wohnungsmix und Abstandsflächen mit jeder Änderung anpassen."
   knopf: "Kostenlos starten"
   ziel: app
 faq:
@@ -66,12 +66,12 @@ Alle Angaben in diesem Abschnitt Stand: November 2026. Quellen: testfit.io, /pro
 |---|---|---|
 | Fokus und Phase | Machbarkeit vom Grundstück bis zur Projektentscheidung: Baukörper, Stellplätze, generative Lage- und Gebäudelayouts, Wirtschaftlichkeit | Frühe Bebauungs- und Machbarkeitsstudie für Wohnungsbau bis zum schematischen Geschossplan |
 | Region und Baurecht | Laut FAQ weltweit nutzbar; Zoning-Profil mit FAR, Dichte, Stellplatzschlüssel; Datenebenen aus den USA; konkrete Bauordnung auf den gelesenen Seiten nicht genannt | Beginnt mit deutschem Baurecht: GFZ, GRZ, BGF, Abstandsflächen nach MBO-Grundregel, Hochhausgrenze 22 m; Landesrecht für Sachsen und Bayern, sonst MBO |
-| Ebene | Grundstück, Gebäude, Wohnungstypen (Typen, Mix, Eck- und Endwohnungen), Stellplätze | Baukörper, Geschoss, Wohnungsteilung; Grundrisse bis zum Möbel mit Editor (Tarif Studio) |
+| Ebene | Grundstück, Gebäude, Wohnungstypen (Typen, Mix, Eck- und Endwohnungen), Stellplätze | Baukörper, Geschoss, Wohnungsteilung; Grundrisse bis zum Möbel mit Editor |
 | Regeln und Prüfungen | Zoning-Profil bewertet Varianten auf Einhaltung; Abstände („setbacks“) als Eingabe und Zoning-Datum genannt; Berechnungsweise nicht öffentlich angegeben | Abstandsflächen wandweise (0,4 H, mind. 3 m, Dächer unter 70° zu einem Drittel), Überschneidungen markiert; kein Abgleich mit Festsetzungen, keine Prüfung von Rettungswegen, Barrierefreiheit oder Wohnfläche |
 | Datenimport | Flurstücksdaten, Parzellennummer oder gezeichnete Grenze, Gelände, Zoning- und Umweltdaten; Wohnungsstandards als Vorlagen | Grundstück über Adresse oder Flurstück; Karte, Gelände, Umgebungsbebauung in 3D; Bebauungspläne nur als Kartenebene für Berlin und Hamburg |
 | Export | .dxf, .skp, .glTF, .csv, .pdf; Revit-Add-in | PDF (A3/A4), PNG, SVG, DXF, Rhino 3DM, OBJ, IFC, GLB, XLSX, CSV; kein Revit-Add-in |
 | Plattform | Web-App; Urban Planner als „web-based“ beschrieben | Browser |
-| Preismodell | Urban Planner 75 USD/Monat, Parking Solver 195 USD/Monat, Site Solver ab 15.000 USD/Jahr, Portfolio ab 20.000 USD/Jahr; keine Testversion genannt | Free 0 €, Pro 79 €/Monat, Studio 249 €/Monat, Enterprise auf Anfrage; Grundrisse ab Tarif Studio |
+| Preismodell | Urban Planner 75 USD/Monat, Parking Solver 195 USD/Monat, Site Solver ab 15.000 USD/Jahr, Portfolio ab 20.000 USD/Jahr; keine Testversion genannt | geschlossene Beta, Preise zum Start |
 
 <Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/pricing und https://www.testfit.io/product/integrations, Stand November 2026</Todo>
 
@@ -99,7 +99,7 @@ PLOTRA berechnet diese Flächen bei jeder Änderung für jede Wand und markiert 
 
 ### Die Wohnungsebene
 
-Ab dem Tarif Studio teilt PLOTRA den Baukörper in Wohnungen und erzeugt Grundrisse mit Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Das ist der Schritt aus <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>: Passt der Ziel-Mix in Gebäudetiefe und Kernabstände? Wie Sie Wohnungszahl gegen Fläche und Erlös abwägen, beschreibt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>. Auch TestFit arbeitet mit Wohnungstypen und Mix; PLOTRA ist enger aufgestellt, auf europäische Wohnungsbautypologien und deutsche Kennzahlen.
+PLOTRA teilt den Baukörper in Wohnungen und erzeugt Grundrisse mit Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Das ist der Schritt aus <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>: Passt der Ziel-Mix in Gebäudetiefe und Kernabstände? Wie Sie Wohnungszahl gegen Fläche und Erlös abwägen, beschreibt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>. Auch TestFit arbeitet mit Wohnungstypen und Mix; PLOTRA ist enger aufgestellt, auf europäische Wohnungsbautypologien und deutsche Kennzahlen.
 
 ### Im Browser, von der Adresse bis zum Export
 
@@ -137,7 +137,7 @@ Wenn Sie noch zwischen Werkzeugkategorien wählen, beginnen Sie mit der Übersic
 
 ## Was PLOTRA übernimmt und was nicht
 
-Wir entwickeln PLOTRA als Werkzeug im Browser für die frühe Bebauungsstudie, das mit deutschem Baurecht beginnt. Es deckt die Grundstückswahl ab, den Baukörper (gezeichnet, aus Bauformen wie Zeile, Winkel, Punkthaus und U-Form zusammengesetzt oder zu einer Ziel-GFZ generiert), Stellplatzbedarf nach Satzung oder Landesregel, laufende Kennzahlen, Abstandsflächen nach MBO-Grundregel und die Hochhausgrenze von 22 m. Grundrisse bis zum Möbel, mit Wohnfläche nach WoFlV und Editor, sind ab dem Tarif Studio enthalten.
+Wir entwickeln PLOTRA als Werkzeug im Browser für die frühe Bebauungsstudie, das mit deutschem Baurecht beginnt. Es deckt die Grundstückswahl ab, den Baukörper (gezeichnet, aus Bauformen wie Zeile, Winkel, Punkthaus und U-Form zusammengesetzt oder zu einer Ziel-GFZ generiert), Stellplatzbedarf nach Satzung oder Landesregel, laufende Kennzahlen, Abstandsflächen nach MBO-Grundregel und die Hochhausgrenze von 22 m. Dazu kommen Grundrisse bis zum Möbel, mit Wohnfläche nach WoFlV und Editor.
 
 Die Grenzen, offen benannt:
 

@@ -605,7 +605,7 @@ html:not(.js) .foot { position: relative; height: auto; } html:not(.js) .foot-re
 .flow { padding: var(--sec) 0; background: var(--frost-50); scroll-margin-top: 0; }
 .flow__list { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); margin-top: var(--s-48); counter-reset: f; }
 .flow__list li { background: var(--white); border-radius: var(--r-surface); box-shadow: 0 0 0 1px var(--line); padding: var(--s-24); min-height: 220px; display: flex; flex-direction: column; }
-.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-100); margin-bottom: auto; }
+.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-120); margin-bottom: auto; }
 .flow__list h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.2; margin-top: var(--s-32); }
 .flow__list p { color: var(--text-2); margin-top: 6px; font-size: var(--fs-meta); line-height: 1.4; }
 .aud--sub { border-top: 0; }
@@ -1416,7 +1416,7 @@ html:not(.js) .foot { position: relative; height: auto; } html:not(.js) .foot-re
 .flow { padding: var(--sec) 0; background: var(--frost-50); scroll-margin-top: 0; }
 .flow__list { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); margin-top: var(--s-48); counter-reset: f; }
 .flow__list li { background: var(--white); border-radius: var(--r-surface); box-shadow: 0 0 0 1px var(--line); padding: var(--s-24); min-height: 220px; display: flex; flex-direction: column; }
-.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-100); margin-bottom: auto; }
+.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-120); margin-bottom: auto; }
 .flow__list h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.2; margin-top: var(--s-32); }
 .flow__list p { color: var(--text-2); margin-top: 6px; font-size: var(--fs-meta); line-height: 1.4; }
 .aud--sub { border-top: 0; }
@@ -2154,7 +2154,7 @@ html:not(.js) .foot { position: relative; height: auto; } html:not(.js) .foot-re
 .flow { padding: var(--sec) 0; background: var(--frost-50); scroll-margin-top: 0; }
 .flow__list { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); margin-top: var(--s-48); counter-reset: f; }
 .flow__list li { background: var(--white); border-radius: var(--r-surface); box-shadow: 0 0 0 1px var(--line); padding: var(--s-24); min-height: 220px; display: flex; flex-direction: column; }
-.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-100); margin-bottom: auto; }
+.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-120); margin-bottom: auto; }
 .flow__list h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.2; margin-top: var(--s-32); }
 .flow__list p { color: var(--text-2); margin-top: 6px; font-size: var(--fs-meta); line-height: 1.4; }
 .aud--sub { border-top: 0; }
@@ -2901,7 +2901,7 @@ html:not(.js) .foot { position: relative; height: auto; } html:not(.js) .foot-re
 .flow { padding: var(--sec) 0; background: var(--frost-50); scroll-margin-top: 0; }
 .flow__list { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--s-16); margin-top: var(--s-48); counter-reset: f; }
 .flow__list li { background: var(--white); border-radius: var(--r-surface); box-shadow: 0 0 0 1px var(--line); padding: var(--s-24); min-height: 220px; display: flex; flex-direction: column; }
-.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-100); margin-bottom: auto; }
+.flow__list span { font: 500 var(--fs-h2)/1 var(--font-display); color: var(--fog-120); margin-bottom: auto; }
 .flow__list h3 { font-size: var(--fs-h3); font-weight: 500; line-height: 1.2; margin-top: var(--s-32); }
 .flow__list p { color: var(--text-2); margin-top: 6px; font-size: var(--fs-meta); line-height: 1.4; }
 .aud--sub { border-top: 0; }
@@ -3693,4 +3693,5 @@ input[type=range] { touch-action: pan-y; }
 .seg > [aria-current="page"], .seg > [aria-pressed="true"] { background: rgba(230,232,232,.12); color: var(--night-ink-100); cursor: default; }
 .seg > :focus-visible { outline: 2px solid var(--petrol-50); outline-offset: 1px; }
 @media (max-width: 860px) { .foot__set { margin-left: 0; width: 100%; } }
+.foot__meta .seg { background: none; }
 .foot__meta .seg a { margin-left: 0; }

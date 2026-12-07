@@ -43,6 +43,17 @@
 [data-theme="dark"] .ps-ui .ps-book img,
 [data-theme="dark"] .ps-ui .ps-hnd i,
 [data-theme="dark"] .art__fig img { background-color: var(--white); }
+[data-theme="dark"] .skip,
+[data-theme="dark"] .btn--main,
+[data-theme="dark"] .u-btn,
+[data-theme="dark"] .addr__in button,
+[data-theme="dark"] .faq__q[aria-expanded="true"] .faq__plus,
+[data-theme="dark"] .faq__q:hover .faq__plus,
+[data-theme="dark"] .addr__go,
+[data-theme="dark"] .tl__now span,
+[data-theme="dark"] .pill--line:hover,
+[data-theme="dark"] .sp-btn,
+[data-theme="dark"] .ps-grip b { color: #131919; }
 
 /* ---------- Dunkel: Handarbeit ---------- */
 [data-theme="dark"] body { background: var(--ground); color: var(--text); }
@@ -106,3 +117,19 @@
 [data-theme="dark"] :is(.field--page, .field--ai) { background: var(--app-schein), var(--app-raster), #121516; }
 [data-theme="dark"] .cta__bg { background: var(--app-schein), var(--app-raster), #121516; }
 [data-theme="dark"] .loader__bg { filter: none; background: var(--app-schein), var(--app-raster), #121516; }
+/* ---------- Kontrastprüfung 7.12.: feste Farben, die im Dunkeln verschwanden ---------- */
+[data-theme="dark"] .mute-ink { color: rgba(230,232,232,.52); }
+[data-theme="dark"] .btn--main { background: var(--graphite-100); color: #131919; }
+[data-theme="dark"] .btn--main:hover { background: #fff; }
+[data-theme="dark"] :is(.d-viz__la, .d-viz__lb) { background: rgba(18,21,22,.82); color: var(--text); }
+[data-theme="dark"] .fl-chip { background: rgba(26,30,32,.94); color: var(--text); }
+[data-theme="dark"] .proc__end { background: rgba(18,21,22,.8); }
+[data-theme="dark"] .foot__word { color: #2a3133; }
+[data-theme="dark"] :is(.tag--on, .fb__kick, .fp__stat.is-ok [data-fp-n]) { color: #6fc2b5; }
+[data-theme="dark"] :is(.ps-tool span, .ps-site span, .ps-c4__s, .ps-dd span) { color: #9aa5a2; }
+[data-theme="dark"] .ps-site b { color: var(--text); }
+[data-theme="dark"] :is(.ps-c4:last-child .ps-c4__h em, .sp-checks li.bad, .ps-check em.bad, .ps-din.fail .ps-c4__h em, .ps-kpi.bad p:nth-child(2) b) { color: #f39477; }
+[data-theme="dark"] .ps-din .ps-c4__h em { color: #6fc2b5; }
+[data-theme="dark"] .d-kpi__g div { background: var(--white); }
+[data-theme="dark"] .fp__seg > button.on { background: #6FA3A5; color: #0f1414; }
+[data-theme="dark"] .fl-mode > button.on { background: #6FA3A5; color: #0f1414; }
