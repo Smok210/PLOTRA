@@ -31,8 +31,9 @@ export function page({ c, r, body, title, desc, cls = '', path, altPath, head = 
 <link rel="stylesheet" href="${r}assets/css/feat-park.css?v=${V}">
 <link rel="stylesheet" href="${r}assets/css/feat-look.css?v=${V}">
 <link rel="stylesheet" href="${r}assets/css/feat-bim.css?v=${V}">
+<link rel="stylesheet" href="${r}assets/css/dunkel.css?v=${V}">
 <link rel="stylesheet" href="${r}assets/css/seiten.css?v=${V}">
-<script>document.documentElement.classList.add('js');setTimeout(function(){var l=document.querySelector('.loader');if(l){l.remove();document.body.classList.remove('is-loading');dispatchEvent(new CustomEvent('plotra:intro'));}},6000);</script>
+<script>(function(){var d=document.documentElement,t='auto';try{t=localStorage.getItem('plotra-theme')||'auto'}catch(e){}d.dataset.themeChoice=t;try{if(sessionStorage.getItem('plotra-vorspann'))d.classList.add('vorspann-gesehen')}catch(e){}d.dataset.theme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t})();document.documentElement.classList.add('js');setTimeout(function(){var l=document.querySelector('.loader');if(l){l.remove();document.body.classList.remove('is-loading');dispatchEvent(new CustomEvent('plotra:intro'));}},6000);</script>
 ${head}</head>
 <body class="${cls}" data-root="${r}" data-app="${APP_URL}">
 <a class="skip" href="#inhalt">${c.lang === 'de' ? 'Zum Inhalt' : 'Skip to content'}</a>
@@ -77,7 +78,6 @@ export function header(c, r, { home = false } = {}) {
           <span class="nav__burger"><i></i><i></i></span><span class="nav__toggle-txt" data-open="${esc(c.nav.close)}" data-closed="${esc(c.nav.menu)}">${esc(c.nav.menu)}</span>
         </button>
         <div class="nav__links">${c.nav.items.map(link).join('')}</div>
-        <a class="nav__lang" href="${r}${c.other.path}" title="${esc(c.other.title)}" hreflang="${c.lang === 'de' ? 'en' : 'de'}">${c.other.label}</a>
       </div>
       <div class="nav__panel" id="nav-panel">
         <div class="nav__panel-in">
@@ -93,7 +93,7 @@ export function header(c, r, { home = false } = {}) {
               )
               .join('')}
           </div>
-          <p class="nav__note">${esc(c.nav.panelNote)} <a href="${r}${c.other.path}" class="nav__note-lang">${esc(c.other.title)}</a></p>
+          <p class="nav__note">${esc(c.nav.panelNote)}</p>
         </div>
       </div>
     </div>
@@ -117,7 +117,12 @@ export function footer(c, r, { home = false } = {}) {
       ${c.footer.cols.map((col) => `<div class="foot__col"><h3>${esc(col.h)}</h3><ul>${col.links.map(([l, h]) => `<li><a href="${href(h)}">${esc(l)}</a></li>`).join('')}</ul></div>`).join('')}
     </div>
   </div>
-  <div class="foot__meta"><span>${esc(c.footer.legal)}</span><a href="${r}${c.other.path}">${esc(c.other.title)}</a></div>
+  <div class="foot__meta"><span>${esc(c.footer.legal)}</span>
+    <div class="foot__set">
+      <nav class="seg" aria-label="${c.lang === 'de' ? 'Sprache' : 'Language'}"><a aria-current="page" lang="${c.lang}">${c.lang.toUpperCase()}</a><a href="${r}${c.other.path}" hreflang="${c.lang === 'de' ? 'en' : 'de'}" lang="${c.lang === 'de' ? 'en' : 'de'}" title="${esc(c.other.title)}">${c.other.label}</a></nav>
+      <div class="seg" role="group" aria-label="${c.lang === 'de' ? 'Darstellung' : 'Appearance'}">${(c.lang === 'de' ? [['light', 'Hell'], ['dark', 'Dunkel'], ['auto', 'Auto']] : [['light', 'Light'], ['dark', 'Dark'], ['auto', 'Auto']]).map(([k, l]) => `<button type="button" data-theme-set="${k}" aria-pressed="false">${l}</button>`).join('')}</div>
+    </div>
+  </div>
   <div class="foot__word" aria-hidden="true"><span>PLOTRA</span></div>
 </footer>
 </div>`;

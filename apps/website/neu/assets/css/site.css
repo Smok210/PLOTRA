@@ -3683,3 +3683,14 @@ input[type=range] { touch-action: pan-y; }
 /* Suchmaschinen und LCP (7.12.): Hero-Text ist ab dem ersten Bild sichtbar und liegt nur unter dem Vorspann;
    seine Einstiegsanimation setzt kurz bevor der Vorspann aufgeht ein */
 .js .hero [data-split] { visibility: visible; }
+/* Vorspann nur beim ersten Laden je Sitzung */
+.vorspann-gesehen .loader { display: none; }
+/* Fuß: Sprache und Darstellung (7.12.) – der Fuß ist in beiden Darstellungen dunkel */
+.foot__set { margin-left: auto; display: flex; gap: var(--s-12); flex-wrap: wrap; align-items: center; }
+.seg { display: inline-flex; padding: 3px; gap: 2px; border-radius: var(--r-ctl); box-shadow: inset 0 0 0 1px rgba(230,232,232,.16); }
+.seg > a, .seg > button { display: inline-flex; align-items: center; height: 28px; padding: 0 10px; border: 0; border-radius: 6px; background: none; color: var(--night-ink-75); font: 500 var(--fs-ui)/1 var(--font-sans); cursor: pointer; transition: background .16s, color .16s; }
+.seg > a:hover, .seg > button:hover { color: var(--night-ink-100); }
+.seg > [aria-current="page"], .seg > [aria-pressed="true"] { background: rgba(230,232,232,.12); color: var(--night-ink-100); cursor: default; }
+.seg > :focus-visible { outline: 2px solid var(--petrol-50); outline-offset: 1px; }
+@media (max-width: 860px) { .foot__set { margin-left: 0; width: 100%; } }
+.foot__meta .seg a { margin-left: 0; }

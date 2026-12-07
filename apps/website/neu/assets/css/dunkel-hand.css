@@ -1,0 +1,25 @@
+/* ---------- Dunkel: Handarbeit ---------- */
+[data-theme="dark"] body { background: var(--ground); color: var(--text); }
+/* Gelbe Pille: Schrift bleibt dunkel */
+[data-theme="dark"] .pill--accent { color: #131919; }
+[data-theme="dark"] .pill--accent::before { background: #131919; }
+[data-theme="dark"] .pill--accent:hover { color: var(--akzent-100); }
+/* Bilder und Karten aus der App bleiben hell (Aufnahmen), bekommen aber keinen grellen Rand */
+[data-theme="dark"] img { filter: none; }
+/* Hero: das helle Modell erscheint als dunkles Arbeitsmodell (Farbton bleibt: das Grundstück bleibt blau) */
+[data-theme="dark"] .hero__scene canvas { filter: invert(.9) hue-rotate(180deg) saturate(1.1); }
+[data-theme="dark"] .field--hero { opacity: .22; }
+[data-theme="dark"] .hero__scene::after { background: linear-gradient(to top, #121516 0%, rgba(18,21,22,.94) 16%, rgba(18,21,22,.6) 32%, rgba(18,21,22,0) 52%); }
+/* Farbflächen: in der App-Dunkelskala sind blue-800/900 hell, daher feste dunkle Verläufe */
+[data-theme="dark"] .shero--blue, [data-theme="dark"] .plan--hot, [data-theme="dark"] .pc__track--auto, [data-theme="dark"] .cover--blue { background: linear-gradient(170deg, #22416F, #162A49); color: #fff; }
+[data-theme="dark"] .shero--sage, [data-theme="dark"] .cover--sage { background: linear-gradient(170deg, #2B3734, #1C2422); color: var(--text); }
+[data-theme="dark"] .shero--night, [data-theme="dark"] .cover--night { background: linear-gradient(170deg, #1A2220, #0E1213); color: var(--text); }
+[data-theme="dark"] .plan--hot { box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); }
+[data-theme="dark"] .field--page { background: radial-gradient(55% 70% at 100% 0%, rgba(70,105,150,.22), transparent 70%), radial-gradient(40% 60% at 0% 100%, rgba(238,243,154,.06), transparent 72%), linear-gradient(180deg, #161A1B, var(--ground)); }
+[data-theme="dark"] .cta__bg { background: linear-gradient(0deg, #1B2A3A 0%, #182120 30%, var(--ground) 70%); }
+[data-theme="dark"] .blob { opacity: .18; }
+[data-theme="dark"] .loader__bg { filter: invert(.92) hue-rotate(180deg); }
+/* Themen-Chips (Blog, Glossar) */
+[data-theme="dark"] .tchip { background: rgba(255,255,255,.04); color: var(--text); }
+[data-theme="dark"] .tchip:hover { background: rgba(255,255,255,.09); }
+[data-theme="dark"] .tchip.is-on { background: var(--text); color: var(--ground); }

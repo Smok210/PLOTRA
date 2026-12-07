@@ -66,7 +66,10 @@
 
   function runLoader() {
     const loader = $('.loader');
-    if (!loader || reduce) { loader && loader.remove(); intro(); return; }
+    // Vorspann nur beim ersten Laden je Sitzung (Nutzer 7.12.)
+    const seen = document.documentElement.classList.contains('vorspann-gesehen');
+    try { sessionStorage.setItem('plotra-vorspann', '1'); } catch (e) { /* privat */ }
+    if (!loader || reduce || seen) { loader && loader.remove(); intro(); return; }
     lenis && lenis.stop();
     const shards = $$('.loader__mark .mark__s');
     const dirs = [[1, -1], [1, 1], [-1, 1], [-1, -1]];
@@ -89,6 +92,14 @@
       .to(loader, { clipPath: 'inset(0 0 100% 0)', duration: 1, ease: 'expo.inOut' }, 2.95);
     gsap.set(loader, { clipPath: 'inset(0 0 0% 0)' });
   }
+
+  /* ---------- Logo: auf der Startseite nur nach oben zum Hero, ohne neu zu laden ---------- */
+  $$('.hdr__logo').forEach((a) => a.addEventListener('click', (e) => {
+    if (!body.classList.contains('is-home') || e.metaKey || e.ctrlKey || e.shiftKey || e.button) return;
+    e.preventDefault();
+    if (lenis) lenis.scrollTo(0, { duration: 1.2 }); else window.scrollTo({ top: 0, behavior: reduce ? 'auto' : 'smooth' });
+    if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+  }));
 
   /* ---------- Kopf und Menü ---------- */
   const nav = $('.nav'), panel = $('.nav__panel'), hdr = $('.hdr');
@@ -658,6 +669,23 @@
     queueTone();
     if (location.hash && $(location.hash)) setTimeout(() => scrollTo($(location.hash)), 400);
   };
+  /* ---------- Darstellung: hell, dunkel oder wie das System (wie in der App) ---------- */
+  const htmlEl = document.documentElement, darkMq = matchMedia('(prefers-color-scheme: dark)');
+  const applyTheme = () => {
+    const ch = htmlEl.dataset.themeChoice || 'auto';
+    htmlEl.dataset.theme = ch === 'auto' ? (darkMq.matches ? 'dark' : 'light') : ch;
+    $$('[data-theme-set]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeSet === ch)));
+    const m = $('meta[name="theme-color"]'); if (m) m.content = htmlEl.dataset.theme === 'dark' ? '#121516' : '#AABCB7';
+    window.dispatchEvent(new CustomEvent('plotra:theme', { detail: htmlEl.dataset.theme }));
+  };
+  $$('[data-theme-set]').forEach((b) => b.addEventListener('click', () => {
+    htmlEl.dataset.themeChoice = b.dataset.themeSet;
+    try { localStorage.setItem('plotra-theme', b.dataset.themeSet); } catch (e) { /* privat */ }
+    applyTheme();
+  }));
+  darkMq.addEventListener('change', applyTheme);
+  applyTheme();
+
   (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, sleep(250)]) : Promise.resolve()).then(start);
   addEventListener('load', () => { sizeFoot(); ScrollTrigger.refresh(); });
 })();
