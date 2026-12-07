@@ -1,0 +1,63 @@
+/* PLOTRA Funktionskarte „Parken“ */
+.fp { display: block; }
+.fp__svg { display: block; width: 100%; height: auto; aspect-ratio: 3 / 2; background: var(--map-land); }
+
+/* Lageplan */
+.fp-ground { fill: var(--map-land); }
+.fp-street { fill: #fff; }
+.fp-kerb { stroke: var(--fog-100); stroke-width: 1; }
+.fp-plot { fill: #e4ebe6; stroke: var(--graphite-75); stroke-width: .8; stroke-dasharray: 9 3 1.5 3; stroke-linejoin: round; }
+.fp-tree circle:first-child { fill: #b9cfbd; stroke: #7fa086; stroke-width: .8; }
+.fp-tree circle:last-child { fill: #8fb096; }
+.fp-bshadow { fill: rgba(34, 41, 43, .14); }
+.fp-b { fill: #fff; stroke: var(--graphite-75); stroke-width: 1; stroke-linejoin: round; }
+.fp-ridge { stroke: var(--graphite-25); stroke-width: .8; }
+.fp-arrow { fill: var(--petrol-100); }
+.fp-lbl { font: 500 8.5px/1 var(--font-sans); fill: var(--graphite-75); letter-spacing: .02em; }
+
+/* Parkfläche: erscheint, sobald das Polygon geschlossen ist */
+.fp-area polygon { fill: #dfe3e1; }
+.fp-area, .fp-arrow, .fp-lbl { opacity: 0; transition: opacity .35s; }
+.fp.is-closed .fp-area, .fp.is-closed .fp-arrow, .fp.is-closed .fp-lbl { opacity: 1; }
+.fp-outline { fill: none; stroke: var(--petrol-100); stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+.fp.is-drawing .fp-outline { stroke-dasharray: 4 3; }
+.fp-pts circle { fill: #fff; stroke: var(--petrol-100); stroke-width: 1.4; }
+.fp.is-closed:not(.is-drawing) .fp-pts circle { r: 2px; }
+
+/* Fahrgassen und Stellplätze */
+.fp-axis { stroke: #fff; stroke-width: 1; stroke-dasharray: 5 5; opacity: .9; animation: fp-fade .4s both; }
+.fp-chev { fill: none; stroke: var(--graphite-75); stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; animation: fp-fade .4s .2s both; }
+.fp-s { fill: #fff; stroke: var(--graphite-75); stroke-width: .7; stroke-linejoin: round; animation: fp-in .34s var(--ease-out) var(--d, 0ms) both; }
+.fp-spots.is-instant .fp-s { animation: none; }
+@keyframes fp-in { from { opacity: 0; fill: var(--petrol-50); } to { opacity: 1; fill: #fff; } }
+@keyframes fp-fade { from { opacity: 0; } }
+
+/* Zeiger der Zeichenphase */
+.fp-cur { pointer-events: none; opacity: 0; transition: opacity .25s; }
+.fp.is-drawing .fp-cur { opacity: 1; }
+.fp-cur path { fill: var(--graphite-100); stroke: #fff; stroke-width: 1.2; stroke-linejoin: round; transform-origin: 0 0; transition: transform .1s; }
+.fp-cur.is-down path { transform: scale(.86); }
+
+/* Bedienleiste */
+.fp__ctl { display: grid; gap: 8px; padding: 10px 12px 12px; font-size: var(--fs-ui); color: var(--text-2); }
+.fp__row { display: flex; align-items: center; justify-content: space-between; gap: 8px 12px; flex-wrap: wrap; min-height: 20px; }
+.fp__row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.fp__seg > button { min-width: 38px; border: 0; background: none; font: inherit; font-size: var(--fs-klein); color: inherit; font-variant-numeric: tabular-nums; }
+.fp__seg > button.on { background: var(--petrol-100); color: #fff; }
+.fp__seg > button.is-tap { transform: scale(.94); }
+.fp__seg > button:focus-visible { outline-offset: 1px; }
+@media (hover: hover) { .fp__seg > button:not(.on):hover { background: var(--fog-50); color: var(--text); } }
+.fp__stat { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.fp__stat i { align-self: center; width: 7px; height: 7px; margin-right: 2px; border-radius: 50%; background: var(--fog-100); transition: background .25s; }
+.fp__stat [data-fp-n] { display: inline-block; min-width: 2ch; text-align: right; transition: color .25s; }
+.fp__stat.is-ok i { background: var(--petrol-100); }
+.fp__stat.is-ok [data-fp-n] { color: #2c6367; }
+.fp__stat.is-short i { background: var(--fehler); }
+.fp__stat.is-short [data-fp-n] { color: var(--fehler); }
+
+@media (pointer: coarse) { .fp__seg > button { height: 36px; min-width: 44px; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .fp-s, .fp-axis, .fp-chev { animation: none; }
+  .fp-area, .fp-arrow, .fp-lbl, .fp-cur, .fp__stat i, .fp__stat [data-fp-n] { transition: none; }
+}

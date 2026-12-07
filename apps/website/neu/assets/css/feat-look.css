@@ -1,0 +1,108 @@
+/* PLOTRA Funktionskarten „Fassaden“ und „Vegetation und Gelände“ (assets/js/feat-look.js) */
+.fl { position: relative; }
+.fl-stage { position: relative; }
+.fl-svg { display: block; width: 100%; height: auto; aspect-ratio: 320 / 220; shape-rendering: geometricPrecision; }
+
+/* Bedienzeile mit Schieber, Leiste mit Umschalter und Kennzahl */
+.fl-row { display: flex; align-items: center; gap: 10px; padding: 10px 12px 0; font-size: var(--fs-klein); color: var(--text-2); }
+.fl-row[hidden] { display: none; }
+.fl-row > span { flex: none; }
+.fl-row output { flex: none; min-width: 6.6em; text-align: right; color: var(--text); font-weight: 500; white-space: nowrap; }
+.fl-fac .fl-row output { min-width: 11.6em; transition: color .2s; }
+.fl-fac.is-own .fl-row output { color: var(--petrol-100); }
+.fl-range { flex: 1; min-width: 56px; margin: 0; }
+.fl-range:focus-visible { outline: 2px solid var(--petrol-100); outline-offset: 2px; border-radius: 4px; }
+.fl-ctl { min-height: 54px; }
+.fl-ctl .seg--btn button:focus-visible, .fl-pre:focus-visible { outline: 2px solid var(--petrol-100); outline-offset: 2px; }
+.fl-kpi { display: grid; gap: 1px; text-align: right; font-size: var(--fs-klein); line-height: 1.3; white-space: nowrap; }
+.fl-kpi > span { display: block; }
+.fl-dot { display: inline-block; width: 7px; height: 7px; margin-right: 5px; border-radius: 2px; }
+.fl-dot--cut { background: #c98a2b; }
+.fl-dot--fill { background: var(--petrol-100); }
+@media (max-width: 420px) {
+  .fl-fac .fl-row { flex-wrap: wrap; row-gap: 2px; }
+  .fl-fac .fl-row output { margin-left: auto; min-width: 0; }
+  .fl-fac .fl-range { order: 3; flex-basis: 100%; }
+}
+
+/* Beschriftung in der Zeichnung */
+.fl-cap { position: absolute; left: 12px; right: 12px; top: 9px; display: grid; gap: 0; font-size: var(--fs-klein); line-height: 1.3; color: var(--text-2); pointer-events: none; }
+.fl-cap b { font-size: var(--fs-ui); font-weight: 500; color: var(--text); }
+.fl-cap b, .fl-cap span { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.fl-chip { position: absolute; left: 10px; top: 10px; padding: 4px 8px; border-radius: 6px; background: rgba(255, 255, 255, .94); box-shadow: 0 0 0 1px var(--fog-50); font-size: var(--fs-mini); line-height: 1.3; color: var(--text-2); opacity: 0; transition: opacity .25s; pointer-events: none; }
+.fl-chip.on { opacity: 1; }
+
+/* Gezeichneter Zeiger */
+.fl-cur { position: absolute; left: 0; top: 0; z-index: 3; width: 18px; height: 20px; margin: -2px 0 0 -3px; opacity: 0; pointer-events: none; transition: transform var(--d, 0ms) var(--ease-move), opacity .25s; background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 18 20'%3E%3Cpath d='M3 2v13.2l3.5-3.1 2.4 5.4 2.3-1-2.4-5.3 4.8-.3z' fill='%2322292b' stroke='%23fff' stroke-width='1.2' stroke-linejoin='round'/%3E%3C/svg%3E") no-repeat; will-change: transform; }
+.fl-cur.on { opacity: 1; }
+.fl-cur::after { content: ''; position: absolute; left: -6px; top: -7px; width: 18px; height: 18px; border-radius: 50%; border: 1.5px solid var(--petrol-100); opacity: 0; transform: scale(.4); transition: opacity .18s, transform .18s var(--ease-out); }
+.fl-cur.down::after { opacity: .9; transform: scale(1); }
+
+/* ---------- Fassaden ---------- */
+.fl-f-ground { fill: #edf0ec; }
+.fl-f-base { fill: none; stroke: var(--graphite-75); stroke-width: 1; }
+.fl-f-wall { transition: fill .6s; }
+.fl-f-tex { opacity: 0; transition: opacity .6s; pointer-events: none; }
+.fl-f-hatch { fill: none; stroke: rgba(34, 41, 43, .17); stroke-width: .5; }
+.fl-f-bars { fill: none; stroke: #41474b; stroke-width: .45; }
+.fl-f-trim rect { transition: fill .6s; }
+.fl-f-edge { fill: none; stroke: var(--graphite-75); stroke-width: .9; }
+.fl-f-rec { fill: #2f3a3d; }
+.fl-f-open { fill: #7d9299; stroke: var(--fl-frame, #3a4044); stroke-width: .8; transition: stroke .6s; }
+.fl-f-door { fill: #4a5558; }
+.fl-f-bar { stroke: var(--fl-frame, #3a4044); stroke-width: .7; transition: stroke .6s; }
+.fl-f-slab { fill: #dcdeda; stroke: var(--graphite-75); stroke-width: .5; }
+.fl-f-rail { fill: var(--fl-rail, rgba(169, 194, 196, .5)); stroke: #41474b; stroke-width: .6; }
+
+/* Umschalter der Fassadenordnungen: kleine Ansichten */
+.fl-presets { display: flex; gap: 6px; }
+.fl-pre { width: 34px; height: 28px; border-radius: 6px; overflow: hidden; box-shadow: 0 0 0 1px var(--fog-100); transition: box-shadow .16s, transform .16s; }
+.fl-pre svg { display: block; width: 100%; height: 100%; }
+.fl-pre.on { box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--petrol-100); }
+.fl-pre:active { transform: scale(.96); }
+
+/* ---------- Vegetation und Gelände ---------- */
+.fl-sc { opacity: 0; visibility: hidden; transition: opacity .35s, visibility 0s .35s; }
+.fl-sc.on { opacity: 1; visibility: visible; transition: opacity .35s; }
+
+/* a) Baumreihe */
+.fl-v-plot { fill: #e6ece7; }
+.fl-v-bld { fill: #fff; stroke: var(--graphite-75); stroke-width: .9; }
+.fl-v-old { fill: #cddbd0; stroke: #94ad9a; stroke-width: .7; }
+.fl-v-walk { fill: var(--map-land); }
+.fl-v-park { fill: #e7e9e5; }
+.fl-v-road { fill: #dcdfdc; }
+.fl-v-line { fill: none; stroke: #aab3af; stroke-width: .7; }
+.fl-v-mid { fill: none; stroke: #fff; stroke-width: 1.2; stroke-dasharray: 8 8; }
+.fl-v-row { fill: none; stroke: var(--petrol-100); stroke-width: 1.2; opacity: .5; }
+.fl-v-row.is-draw { opacity: 1; stroke-dasharray: 4 3; }
+.fl-v-node { fill: #fff; stroke: var(--petrol-100); stroke-width: 1.1; transition: opacity .2s; }
+.fl-tree { transition: transform .5s var(--ease-out); }
+.fl-tree__s { transform: scale(0); transform-origin: 0 0; transition: transform .45s var(--ease-out); }
+.fl-tree.on .fl-tree__s { transform: scale(1); }
+.fl-tree__c { fill: rgba(150, 183, 157, .86); stroke: #5f8a68; stroke-width: .9; }
+.fl-tree__t { fill: #4f7558; }
+
+/* b) Gelände: Aufsicht mit Höhenlinien, darunter der Schnitt */
+.fl-t-land { fill: #eef1ea; }
+.fl-t-iso { fill: none; stroke: #8fa19a; stroke-width: .6; stroke-linecap: round; }
+.fl-t-iso--5 { stroke: #5d716b; stroke-width: 1; }
+.fl-t-num { font: 500 6.5px/1 var(--font-sans); fill: #5d716b; paint-order: stroke; stroke: #eef1ea; stroke-width: 2.5px; stroke-linejoin: round; }
+.fl-t-reach { fill: none; stroke: var(--petrol-100); stroke-width: .7; stroke-opacity: .65; stroke-linecap: round; }
+.fl-t-cutline { fill: none; stroke: var(--graphite-50); stroke-width: .6; stroke-dasharray: 6 2 1 2; }
+.fl-t-poly { fill: rgba(62, 124, 128, 0); stroke: var(--petrol-100); stroke-width: 1.2; stroke-linejoin: round; stroke-dasharray: 4 3; transition: fill .4s; }
+.fl-t-poly.is-set { fill: rgba(62, 124, 128, .13); stroke-dasharray: none; }
+.fl-t-bld { fill: #fff; stroke: var(--graphite-75); stroke-width: .9; }
+.fl-t-sec { fill: #fbfcfb; }
+.fl-t-secline { fill: none; stroke: var(--fog-50); stroke-width: 1; }
+.fl-t-ground { fill: #e3e6df; }
+.fl-t-new { fill: none; stroke: var(--graphite-100); stroke-width: 1.1; stroke-linejoin: round; }
+.fl-t-old { fill: none; stroke: var(--graphite-50); stroke-width: .8; stroke-dasharray: 3 2.5; }
+.fl-t-cut { fill: rgba(201, 138, 43, .42); }
+.fl-t-fill { fill: rgba(62, 124, 128, .4); }
+.fl-t-lab { font: 500 7px/1 var(--font-sans); fill: var(--text-3); letter-spacing: .05em; text-transform: uppercase; }
+
+@media (prefers-reduced-motion: reduce) {
+  .fl-cur { display: none; }
+  .fl *, .fl-sc, .fl-sc.on { transition: none !important; }
+}

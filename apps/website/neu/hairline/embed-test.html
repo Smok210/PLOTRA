@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hairline embed test</title>
+<link rel="icon" href="data:,">
+<style>
+  body { margin: 0; padding: 32px; background: #EEF2F1; color: #22292B; font: 15px/1.4 system-ui, sans-serif; }
+  .row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; max-width: 1100px; margin: 0 auto 20px; }
+  .card { display: block; padding: 20px; border-radius: 18px; background: #F9FBFB; color: inherit; text-decoration: none; }
+  .card h3 { margin: 12px 0 2px; font-size: 18px; }
+  .card .read { font: 12px/1 ui-monospace, Menlo, monospace; opacity: .7; }
+  .card.mint { background: #DDEBE6; --hl-ground: #DDEBE6; }
+  .card.dark { background: #1F4A8C; color: #fff; }
+  .card:focus-visible { outline: 2px solid #3E7C80; outline-offset: 3px; }
+</style>
+</head>
+<body>
+<div class="row">
+  <a class="card" data-hairline-card href="#entwicklung">
+    <div data-hairline="parzelle"></div>
+    <h3>Projektentwicklung</h3>
+    <span class="read" data-hairline-read>GFZ 1,0</span>
+  </a>
+  <a class="card mint" data-hairline-card href="#architektur">
+    <div data-hairline="geschosse"></div>
+    <h3>Architekturbüros</h3>
+    <span class="read" data-hairline-read>5 Geschosse</span>
+  </a>
+  <a class="card" data-hairline-card href="#kommunen">
+    <div data-hairline="quartier"></div>
+    <h3>Kommunen</h3>
+    <span class="read" data-hairline-read>6 Baufelder</span>
+  </a>
+</div>
+<div class="row">
+  <a class="card dark" data-hairline-card data-hairline-theme="dark" href="#dunkel">
+    <div data-hairline="geschosse"></div>
+    <h3>Dunkle Karte</h3>
+    <span class="read" data-hairline-read>5 Geschosse</span>
+  </a>
+  <div class="card dark">
+    <div data-hairline="quartier" data-hairline-theme="dark"></div>
+    <h3>Ohne Karte, ohne Read-out</h3>
+  </div>
+</div>
+<script src="../assets/vendor/hairline-kernel.js"></script>
+<script src="../assets/js/hairline-embed.js"></script>
+<script src="../assets/js/hairline-figures.js"></script>
+</body>
+</html>

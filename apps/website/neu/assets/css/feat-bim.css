@@ -1,0 +1,45 @@
+/* PLOTRA Funktionskarte BIM */
+/* Lage im Raster: eigene Zeile 4, breiter als die übrigen Karten (die Isometrie braucht Platz). */
+@media (min-width: 861px) {
+  .fc--bim { grid-column: 2 / 10; grid-row: 4; margin-top: 20px; }
+}
+
+.fb { position: relative; }
+.fb__stage { position: relative; aspect-ratio: 16 / 11; background: var(--frost-10); overflow: hidden; }
+.fb__cv { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; outline: none; }
+.fb__cv:focus-visible { box-shadow: inset 0 0 0 2px var(--petrol-100); border-radius: 10px 10px 0 0; }
+/* Bis die Geometrie geladen ist: ruhiger Platzhalter statt leerer Fläche. */
+.fb:not(.is-ready) .fb__stage::after { content: ''; position: absolute; left: 50%; top: 50%; width: 34%; height: 2px; margin-left: -17%; border-radius: 2px; background: var(--fog-50); }
+.fb.is-failed .fb__stage::after { background: var(--fog-25); }
+
+/* Eigenschaftenfeld */
+.fb__info { position: absolute; left: 12px; top: 12px; min-width: 168px; max-width: min(248px, calc(100% - 24px)); padding: 10px 12px 11px; background: rgba(255, 255, 255, .94); border-radius: var(--r-ctl); box-shadow: var(--shadow-overlay); font-size: var(--fs-klein); line-height: 1.35; color: var(--text-2); pointer-events: none; }
+.fb__info[hidden] { display: none; }
+.fb__info.is-in { animation: fb-in .32s var(--ease-out) both; }
+.fb__kick { display: flex; align-items: center; gap: 6px; font-size: var(--fs-mini); letter-spacing: .04em; text-transform: uppercase; color: #2c6367; }
+.fb__kick::before { content: ''; width: 7px; height: 7px; border-radius: 2px; background: var(--petrol-100); }
+.fb__info strong { display: block; margin: 3px 0 7px; font: 500 var(--fs-meta)/1.2 var(--font-display); color: var(--text); }
+.fb__info dl { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 0; padding-top: 7px; border-top: 1px solid var(--line-2); }
+.fb__info dt { color: var(--text-3); }
+.fb__info dd { margin: 0; text-align: right; color: var(--text); font-variant-numeric: tabular-nums; }
+@keyframes fb-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+
+/* Gezeichneter Zeiger der Vorführung */
+.fb__cur { position: absolute; left: 0; top: 0; width: 20px; height: 20px; margin: -2px 0 0 -3px; opacity: 0; pointer-events: none; transition: transform .9s var(--ease-move), opacity .3s; will-change: transform; }
+.fb__cur.is-on { opacity: 1; }
+.fb__cur svg { display: block; overflow: visible; }
+.fb__cur path { fill: var(--graphite-100); stroke: #fff; stroke-width: 1.4; stroke-linejoin: round; }
+.fb__cur::after { content: ''; position: absolute; left: 3px; top: 2px; width: 26px; height: 26px; margin: -13px 0 0 -13px; border-radius: 50%; border: 1.5px solid var(--petrol-100); opacity: 0; }
+.fb__cur.is-click::after { animation: fb-click .5s var(--ease-out); }
+@keyframes fb-click { from { opacity: .9; transform: scale(.25); } to { opacity: 0; transform: scale(1); } }
+
+.fb .d-ctl span { text-align: right; }
+
+@media (max-width: 560px) {
+  .fb__stage { aspect-ratio: 1 / 1.08; }
+  .fb__info { left: 8px; top: 8px; padding: 8px 10px 9px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fb__info.is-in, .fb__cur.is-click::after { animation: none; }
+  .fb__cur { display: none; }
+}
