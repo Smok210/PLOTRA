@@ -78,7 +78,7 @@
     const ask = () => { if (!raf) raf = requestAnimationFrame(draw); };
     const me = G3.reg({ el, inner, ask, snap: document.createElement('canvas'), has: false });
     const scene = build(ui, ask, el, me);
-    new ResizeObserver(() => { const w = inner.clientWidth; if (!w) return; k = (w / W) * Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(W * k); cv.height = Math.round(H * k); ui.style.transform = `scale(${w / W})`; ui.style.setProperty('--ix', Math.max(0, (W - el.clientWidth / (w / W)) / 2).toFixed(1) + 'px'); ui.style.setProperty('--iy', Math.max(0, (H - el.clientHeight / (w / W)) / 2).toFixed(1) + 'px'); ui.classList.toggle('ps-narrow', el.clientWidth / (w / W) < 820); draw(); }).observe(inner);
+    new ResizeObserver(() => { const w = inner.clientWidth; if (!w) return; k = (w / W) * Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(W * k); cv.height = Math.round(H * k); ui.style.transform = `scale(${w / W})`; ui.style.setProperty('--s', (w / W).toFixed(4)); SC = w / W; ui.style.setProperty('--ix', Math.max(0, (W - el.clientWidth / (w / W)) / 2).toFixed(1) + 'px'); ui.style.setProperty('--iy', Math.max(0, (H - el.clientHeight / (w / W)) / 2).toFixed(1) + 'px'); ui.classList.toggle('ps-narrow', el.clientWidth / (w / W) < 820); draw(); }).observe(inner);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask);
     return (v) => { p = v; G3.act(me); ask(); };
   }
@@ -218,6 +218,9 @@
   const cur = (e, a, x, y, down) => show(e, a, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${down ? 0.86 : 1})`);
   // Punkt auf einem Linienzug: ks = [[p, x, y], …]
   const along = (ks, p) => { if (p <= ks[0][0]) return [ks[0][1], ks[0][2]]; for (let i = 1; i < ks.length; i++) if (p <= ks[i][0]) { const t = eio(seg(p, ks[i - 1][0], ks[i][0])); return [lerp(ks[i - 1][1], ks[i][1], t), lerp(ks[i - 1][2], ks[i][2], t)]; } const l = ks[ks.length - 1]; return [l[1], l[2]]; };
+  // Maßstab der Szene (Breite/1120); Schrift auf der Zeichenfläche folgt damit der Type Scale der Website (wie --ps-* in site.css)
+  let SC = 1;
+  const FS = (px) => (px / Math.max(SC, 0.72)).toFixed(2) + 'px';
   const VQ = (el) => '?v=' + (el.dataset.v || '1');
   // Karten doppelt aufgelöst, sobald die Zeichenfläche mehr als ~1900 Gerätepixel breit ist (große Bildschirme, 4K)
   const HI = (el) => ((el.clientWidth || 0) * Math.min(2, window.devicePixelRatio || 1) > 1900 ? '-2x' : '');
@@ -360,7 +363,7 @@
         ORD.forEach((n, i) => {
           const q = colP(i); dot(ctx, q[0], q[1], f, '#2f6fd0');
           const la = f * seg(p, 0.05 + i * 0.012, 0.085 + i * 0.012); if (la <= 0) return;
-          const t = X.names[i]; ctx.font = `600 12.5px ${FONT}`; const w = ctx.measureText(t).width + 20, x = q[0] + 14, y = q[1] - 12;
+          const t = X.names[i]; ctx.font = `600 ${FS(13)} ${FONT}`; const w = ctx.measureText(t).width + 20, x = q[0] + 14, y = q[1] - 12;
           ctx.globalAlpha = la; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x, y, w, 24, 7); ctx.fill(); ctx.strokeStyle = '#dfe5e2'; ctx.lineWidth = 1; ctx.stroke();
           ctx.fillStyle = '#1b2222'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 10, y + 12.5); ctx.globalAlpha = 1;
         });
@@ -379,7 +382,7 @@
         else {
           const sa = seg(p, 0.785, 0.8), ra = eio(seg(p, 0.8, 0.85));
           if (ra > 0) { ctx.save(); ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(STOP[0], STOP[1], 98, -Math.PI / 2, -Math.PI / 2 + 6.2832 * ra); ctx.strokeStyle = '#1d5e56'; ctx.lineWidth = 1.8; ctx.stroke(); ctx.restore();
-            ctx.globalAlpha = seg(ra, 0.7, 1); ctx.font = `600 11.5px ${FONT}`; ctx.fillStyle = '#1d5e56'; ctx.textBaseline = 'middle'; ctx.fillText(X.r300, STOP[0] + 62, STOP[1] + 88); ctx.globalAlpha = 1; }
+            ctx.globalAlpha = seg(ra, 0.7, 1); ctx.font = `600 ${FS(12)} ${FONT}`; ctx.fillStyle = '#1d5e56'; ctx.textBaseline = 'middle'; ctx.fillText(X.r300, STOP[0] + 62, STOP[1] + 88); ctx.globalAlpha = 1; }
           if (sa > 0) { ctx.globalAlpha = sa; ctx.beginPath(); ctx.moveTo(PX, PY); ctx.lineTo(STOP[0], STOP[1]); ctx.strokeStyle = '#c4320a'; ctx.lineWidth = 3; ctx.stroke(); ctx.globalAlpha = 1; }
           dot(ctx, STOP[0], STOP[1], sa, '#c4320a'); pulse(ctx, STOP[0], STOP[1], seg(p, 0.785, 0.84));
         }
