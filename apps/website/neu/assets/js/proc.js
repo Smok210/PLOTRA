@@ -88,6 +88,8 @@
   const G3 = (() => {
     let st = 0, api = null, view = null, host = null, owner = null, active = null, armed = false, base = '';
     const ALL = [], small = window.matchMedia('(max-width: 860px)').matches;
+    // gestapelt (alle Schritte untereinander) nur noch mit reduzierter Bewegung; sonst läuft auch auf dem Telefon eine Bühne
+    const stacked = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const start = (o) => {
       st = 1; owner = o;
       base = new URL(o.el.dataset.img.replace(/img\/app\/.*$/, 'scene/'), location.href).href;
@@ -124,7 +126,7 @@
       ALL.forEach((q) => { const r = q.el.getBoundingClientRect(), v = Math.abs(r.top + r.height / 2 - innerHeight / 2); if (v < d) { d = v; best = q; } });
       if (best && best !== active) { active = best; ALL.forEach((q) => q.ask()); }
     };
-    if (small) addEventListener('scroll', pick, { passive: true });
+    if (stacked) addEventListener('scroll', pick, { passive: true });
     return {
       get base() { return base || (ALL[0] ? new URL(ALL[0].el.dataset.img.replace(/img\/app\/.*$/, 'scene/'), location.href).href : ''); },
       reg(o) {
@@ -134,7 +136,7 @@
       },
       // nur der Schritt, den das Scrollen gerade steuert, bekommt die 3D-Fläche
       // am Rechner der Schritt, den das Scrollen steuert; auf dem Telefon der Schritt, der der Bildmitte am nächsten ist
-      act(o) { if (!small) active = o; else if (!active) pick(); },
+      act(o) { if (!stacked) active = o; else if (!active) pick(); },
       take(o) {
         if (!armed || st < 0 || o !== active) return null;
         if (!st) start(o);
@@ -171,7 +173,6 @@
     const fA = Math.max(...md.filter((q) => q.b === iA).map((q) => q.m.properties.floorIndex)), fB = Math.max(...md.filter((q) => q.b === iB).map((q) => q.m.properties.floorIndex));
     const cen = (b) => { const q = md.filter((r) => r.b === b && r.m.properties.type === 'block-volume'); let x = 0, y = 0; q.forEach((r) => { x += r.x; y += r.y; }); return [x / q.length + o.transformation.position.x, y / q.length + o.transformation.position.y]; };
     const shift = (m, z0, d) => { const p = m.mesh.positions.slice(); for (let i = 2; i < p.length; i += 3) if (p[i] > z0) p[i] += d; return { ...m, mesh: { ...m.mesh, positions: p } }; };
-    const up = (m, d) => { const p = m.mesh.positions.slice(); for (let i = 2; i < p.length; i += 3) p[i] += d; return { ...m, mesh: { ...m.mesh, positions: p } }; };
     const vol = (t) => t === 'block-volume' || t === 'staircase';
     const mod = (dA, dB) => {
       const out = [];
@@ -180,9 +181,9 @@
         const d = q.b === iA ? dA : q.b === iB ? dB : 0, ft = q.b === iA ? fA : fB, tt = q.b === iA ? tA : tB;
         if (!d) out.push(q.m);
         else if (vol(t)) out.push(shift(q.m, tt - 0.5, d));
-        else if (fi !== ft) out.push(q.m);
-        else if (d > 0) out.push(q.m, up(q.m, d));
-        else if (d > -2.9) out.push(up(q.m, d));
+        // Wohnungsteilung und Flächen des geänderten obersten Geschosses ausblenden (Nutzer 07.12.): sonst stünden ihre
+        // Linien auf dem Dach bzw. über dem Dach; die Geschosse darunter bleiben im Volumen verborgen
+        else if (fi < Math.min(ft, ft + Math.round(d / 3))) out.push(q.m);
       });
       return { ...o, detailing: { ...o.detailing, meshDatas: out, blocks: bl.map((k, i) => (i === iA ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dA / 3) } : i === iB ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dB / 3) } : k)) } };
     };

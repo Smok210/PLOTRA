@@ -3595,3 +3595,45 @@ input[type=range] { touch-action: pan-y; }
 .ps-ui .ps-hnd i { width: 14px; height: 14px; border-radius: 50%; background: #fff; border: 2px solid var(--ink, #1b2222); box-shadow: 0 2px 6px rgba(20,40,30,.25); }
 .ps-ui .ps-hnd b { font: 600 11px/1 var(--font-sans); padding: 4px 6px; border-radius: 6px; background: #1b2222; color: #fff; white-space: nowrap; transform: translateY(-14px); }
 .ps-ui .ps-hnd.on i { background: #e6f05a; }
+
+/* ---------- Ablauf auf dem Telefon: dieselbe Bühne wie am Rechner, die fünf Schritte laufen nacheinander ab ----------
+   Reiter oben schalten von Hand um, Wischen über das Bild ebenso; gestapelt bleibt es nur bei reduzierter Bewegung. */
+@media (max-width: 860px) and (prefers-reduced-motion: no-preference) {
+  .proc__stage { padding: 64px var(--pad) 32px; gap: 16px; }
+  .proc__win .win__bar { height: auto; padding: 6px 6px 6px 12px; gap: 8px; }
+  .proc__win .win__crumb { display: none; }
+  .proc__tabs { display: flex; flex: 1; justify-content: space-between; margin-left: 0; }
+  .proc__tabs li { flex: 0 0 auto; }
+  .proc__tabs button { height: 40px; min-width: 40px; padding: 0 10px; justify-content: center; }
+  .proc__tabs em { display: none; }
+  .proc__tabs .is-cur em { display: inline; }
+  .proc__tabs i { left: 8px; right: 8px; }
+  .proc__body { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; touch-action: pan-y; }
+  .proc__step { display: contents; }
+  .proc__step + .proc__step { border-top: 0; }
+  .proc__view, .proc__view--3 { grid-area: 1 / 1; aspect-ratio: 1 / 1; opacity: 0; visibility: hidden; will-change: transform, opacity; }
+  .proc__view--1 { opacity: 1; visibility: visible; }
+  .proc__side { grid-area: 2 / 1; padding: 16px 16px 18px; border-top: 1px solid var(--line-2); opacity: 0; visibility: hidden; transition: opacity .3s, visibility 0s .3s; }
+  .proc__step.is-on .proc__side { opacity: 1; visibility: visible; transition: opacity .45s .12s; }
+  .proc__ctl { display: none; }
+  .proc__t { margin: 4px 0 6px; }
+}
+
+/* ---------- Ablauf auf großen Bildschirmen (Nutzer 07.12.: 4K): die Bühne wächst mit der Fensterhöhe bis 1240 px, das
+   App-Fenster wird höchstens 1,9-mal so breit wie hoch (sonst schneidet die Szene oben und unten ab) und sitzt mittig;
+   Bedienfeld und Schrift wachsen ab 1800 px Breite mit. */
+@media (min-width: 861px) and (prefers-reduced-motion: no-preference) {
+  .proc__stage { --ph: min(100svh, 1240px); height: var(--ph); max-width: calc((var(--ph) - 170px) * 1.9 + 2 * var(--pad)); margin-inline: auto; }
+}
+@media (min-width: 1800px) {
+  .proc__win { font-size: 0.9375rem; }
+  .proc__win .win__bar { height: 60px; }
+  .proc__tabs button { height: 46px; padding: 0 14px; }
+  .proc__t { font-size: 2.125rem; }
+  .proc__p { font-size: 1.0625rem; }
+  .proc__n { font-size: 0.875rem; }
+  .proc__side { padding: 32px 28px 28px; }
+}
+@media (min-width: 1800px) and (prefers-reduced-motion: no-preference) {
+  .proc__body { grid-template-columns: clamp(340px, 20vw, 420px) minmax(0, 1fr); }
+}

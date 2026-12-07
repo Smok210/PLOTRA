@@ -234,7 +234,7 @@
       $$('[data-type]', parts[i]).forEach((t) => typeInto(t, t.dataset.type, 40));
     };
     ScrollTrigger.matchMedia({
-      '(min-width: 861px) and (prefers-reduced-motion: no-preference)': () => {
+      '(prefers-reduced-motion: no-preference)': () => {
         let cur = -1;
         const show = (i) => {
           if (i === cur) return;
@@ -282,10 +282,19 @@
         st = ScrollTrigger.create({ trigger: root, start: 'top 55%', end: 'bottom 45%' });
         tl.time(0.0001);
         $$('[data-proc-go]', root).forEach((b) => b.addEventListener('click', () => { t = +b.dataset.procGo + 0.001; tl.time(t); }));
+        // Telefon: zum nächsten bzw. vorigen Schritt wischen
+        const go = (k) => { t = Math.max(0, Math.min(4, Math.floor(t) + k)) + 0.001; tl.time(t); };
+        let sx = 0, sy = 0;
+        const body = $('.proc__body', root);
+        const onStart = (e) => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; };
+        const onEnd = (e) => { const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy; if (Math.abs(dx) > 48 && Math.abs(dx) > Math.abs(dy) * 1.4) go(dx < 0 ? 1 : -1); };
+        const opt = { passive: true };
+        body.addEventListener('touchstart', onStart, opt);
+        body.addEventListener('touchend', onEnd, opt);
         window.__proc = { set: (v) => { t = v; tl.time(Math.min(v, 5)); }, play: (v) => (on = v), get: () => [t, on, tl.time(), tl.paused()] };
-        return () => { gsap.ticker.remove(tick); st.kill(); };
+        return () => { gsap.ticker.remove(tick); st.kill(); body.removeEventListener('touchstart', onStart, opt); body.removeEventListener('touchend', onEnd, opt); };
       },
-      '(max-width: 860px), (prefers-reduced-motion: reduce)': () => {
+      '(prefers-reduced-motion: reduce)': () => {
         parts.forEach((el, i) => ScrollTrigger.create({ trigger: el, start: 'top 70%', once: true, onEnter: () => { el.classList.add('is-on'); activate(i); autoplay(i); } }));
       },
     });
