@@ -379,39 +379,27 @@ ${footer(c, r)}
 export function wartelisteSeite(c, r, altPath) {
   const de = c.lang === 'de';
   const t = de
-    ? { h: ['Warteliste.', 'Die Beta startet bald.'], lead: 'PLOTRA startet als geschlossene Beta. Tragen Sie sich ein, dann laden wir Sie in einer der nächsten Runden ein, zuerst alle, die ein konkretes Grundstück prüfen wollen.',
-        crumb: 'Warteliste', mail: 'E-Mail-Adresse', rolle: 'Ich arbeite in', rollen: ['Projektentwicklung', 'Architekturbüro', 'Kommune oder Verwaltung', 'Wohnungsunternehmen', 'Bauträger', 'Etwas anderem'], waehle: 'Bitte wählen (freiwillig)',
-        grund: 'Grundstück oder Vorhaben', grundPh: 'z. B. Leipziger Straße 1, Dresden: rund 100 Wohnungen (freiwillig)', knopf: 'Auf die Warteliste', sendet: 'Wird gesendet …',
-        danke: 'Fast geschafft: Bitte bestätigen Sie Ihre Anmeldung über den Link in der E-Mail, die wir Ihnen gerade geschickt haben.', fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.', zuViele: 'Zu viele Anmeldungen in kurzer Zeit. Bitte versuchen Sie es später noch einmal.',
-        hinweis: 'Sie erhalten eine E-Mail zur Bestätigung. Wir schreiben Ihnen nur zur Beta und löschen Ihre Angaben auf Wunsch jederzeit. Mehr dazu in der', ds: 'Datenschutzerklärung',
-        punkte: [['In Runden', 'Wir laden in kleinen Gruppen ein und hören jeder Runde zu, bevor die nächste startet.'], ['Ihr Grundstück zuerst', 'Wer ein Grundstück nennt, kann es in der Beta als erstes Projekt rechnen.'], ['Kein Newsletter', 'Die Warteliste ist getrennt vom Newsletter. Sie hören nur von uns, wenn Ihre Einladung bereitsteht.']] }
-    : { h: ['Waitlist.', 'The beta starts soon.'], lead: 'PLOTRA is launching as a closed beta. Sign up and we will invite you in one of the next rounds, starting with everyone who wants to assess a specific plot.',
-        crumb: 'Waitlist', mail: 'Email address', rolle: 'I work in', rollen: ['Real estate development', 'Architecture', 'Municipality or public sector', 'Housing company', 'Construction', 'Something else'], waehle: 'Please choose (optional)',
-        grund: 'Plot or project', grundPh: 'e.g. Leipziger Straße 1, Dresden: around 100 apartments (optional)', knopf: 'Join the waitlist', sendet: 'Sending …',
-        danke: 'Almost done: please confirm your sign-up with the link in the email we just sent you.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups in a short time. Please try again later.',
-        hinweis: 'You will receive a confirmation email. We only write to you about the beta and delete your details whenever you ask. More in our', ds: 'privacy policy (German)',
-        punkte: [['In rounds', 'We invite small groups and listen to each round before the next one starts.'], ['Your plot first', 'If you name a plot, you can run it as your first project in the beta.'], ['No newsletter', 'The waitlist is separate from the newsletter. You only hear from us when your invitation is ready.']] };
+    ? { h: ['Warteliste.'], lead: 'PLOTRA startet als geschlossene Beta. Wir laden in Runden ein.', crumb: 'Warteliste', mail: 'E-Mail-Adresse', knopf: 'Eintragen', sendet: 'Wird gesendet …',
+        danke: 'Bitte bestätigen Sie die Anmeldung über den Link in Ihrer E-Mail.', fehler: 'Das hat nicht geklappt. Bitte später noch einmal versuchen.', zuViele: 'Zu viele Anmeldungen. Bitte später noch einmal versuchen.',
+        hinweis: 'Nur E-Mails zur Beta.', ds: 'Datenschutz' }
+    : { h: ['Waitlist.'], lead: 'PLOTRA is launching as a closed beta. We invite in rounds.', crumb: 'Waitlist', mail: 'Email address', knopf: 'Sign up', sendet: 'Sending …',
+        danke: 'Please confirm your sign-up with the link in your email.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups. Please try again later.',
+        hinweis: 'Only emails about the beta.', ds: 'Privacy' };
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, { crumb: [[c.sub.back, r + (c.home || '')], [t.crumb]], h: t.h, lead: t.lead })}
 <section class="wl">
-  <div class="wrap wl__grid">
-    <div>
-      <form class="wl__form" data-warteliste data-api="${WARTELISTE_API}" data-lang="${c.lang}" data-sendet="${esc(t.sendet)}" data-danke="${esc(t.danke)}" data-fehler="${esc(t.fehler)}" data-zuviele="${esc(t.zuViele)}">
-        <label class="wl__f wl__f--mail"><span>${esc(t.mail)}</span><input type="email" name="email" required autocomplete="email" placeholder="name@buero.de"></label>
-        <label class="wl__f"><span>${esc(t.rolle)}</span><select name="rolle"><option value="">${esc(t.waehle)}</option>${t.rollen.map((x) => `<option>${esc(x)}</option>`).join('')}</select></label>
-        <label class="wl__f wl__f--wide"><span>${esc(t.grund)}</span><input type="text" name="grundstueck" maxlength="300" autocomplete="off" placeholder="${esc(t.grundPh)}"></label>
-        <input type="hidden" name="quelle" value="">
-        <label class="nl__trap" aria-hidden="true">Firma <input type="text" name="firma" tabindex="-1" autocomplete="off"></label>
-        <button class="pill pill--accent pill--lg wl__go" type="submit"><span>${esc(t.knopf)}</span>${arrow}</button>
-      </form>
-      <p class="nl__msg wl__msg" role="status" aria-live="polite"></p>
-      <p class="nl__note">${esc(t.hinweis)} <a href="${r}datenschutz/">${esc(t.ds)}</a>.</p>
-    </div>
-    <ul class="wl__pts">${t.punkte.map(([h, p]) => `<li><b>${esc(h)}</b><span>${esc(p)}</span></li>`).join('')}</ul>
+  <div class="wrap">
+    <form class="nl__form wl__form" data-warteliste data-api="${WARTELISTE_API}" data-lang="${c.lang}" data-sendet="${esc(t.sendet)}" data-danke="${esc(t.danke)}" data-fehler="${esc(t.fehler)}" data-zuviele="${esc(t.zuViele)}">
+      <input type="email" name="email" required autocomplete="email" placeholder="${esc(t.mail)}" aria-label="${esc(t.mail)}">
+      <input type="hidden" name="grundstueck" value=""><input type="hidden" name="quelle" value="">
+      <label class="nl__trap" aria-hidden="true">Firma <input type="text" name="firma" tabindex="-1" autocomplete="off"></label>
+      <button class="pill pill--accent" type="submit"><span>${esc(t.knopf)}</span>${arrow}</button>
+    </form>
+    <p class="nl__msg wl__msg" role="status" aria-live="polite"></p>
+    <p class="nl__note">${esc(t.hinweis)} <a href="${r}datenschutz/">${esc(t.ds)}</a></p>
   </div>
 </section>
-${faq(c, [0, 5, 1, 2, 3, 4].map((i) => c.faq.items[i]), L[c.lang].faqH)}
 </main>
 ${footer(c, r)}
 <script>
@@ -425,7 +413,6 @@ ${footer(c, r)}
   f.addEventListener('submit', function (e) {
     e.preventDefault(); btn.textContent = f.dataset.sendet; msg.textContent = '';
     var daten = { email: f.email.value.trim(), lang: f.dataset.lang, quelle: f.quelle.value };
-    if (f.rolle.value) daten.rolle = f.rolle.value;
     if (f.grundstueck.value.trim()) daten.grundstueck = f.grundstueck.value.trim();
     if (f.firma.value) daten.firma = f.firma.value;
     fetch(f.dataset.api + '/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) })

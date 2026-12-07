@@ -850,7 +850,6 @@ html { overflow-x: clip; }
 .phead { position: relative; padding: clamp(128px, 18vh, 200px) 0 clamp(40px, 6vw, 80px); overflow: hidden; isolation: isolate; }
 .field--page { z-index: -1; background:
   radial-gradient(55% 70% at 100% 0%, rgba(191,213,227,.6), transparent 70%),
-  radial-gradient(40% 60% at 0% 100%, rgba(238,243,154,.3), transparent 72%),
   linear-gradient(180deg, #f4f7f7, var(--ground)); }
 .field--page .grain { opacity: .35; }
 .phead__h { max-width: 16em; }
@@ -1661,7 +1660,6 @@ html { overflow-x: clip; }
 .phead { position: relative; padding: clamp(128px, 18vh, 200px) 0 clamp(40px, 6vw, 80px); overflow: hidden; isolation: isolate; }
 .field--page { z-index: -1; background:
   radial-gradient(55% 70% at 100% 0%, rgba(191,213,227,.6), transparent 70%),
-  radial-gradient(40% 60% at 0% 100%, rgba(238,243,154,.3), transparent 72%),
   linear-gradient(180deg, #f4f7f7, var(--ground)); }
 .field--page .grain { opacity: .35; }
 .phead__h { max-width: 16em; }
@@ -2399,7 +2397,6 @@ html { overflow-x: clip; }
 .phead { position: relative; padding: clamp(128px, 18vh, 200px) 0 clamp(40px, 6vw, 80px); overflow: hidden; isolation: isolate; }
 .field--page { z-index: -1; background:
   radial-gradient(55% 70% at 100% 0%, rgba(191,213,227,.6), transparent 70%),
-  radial-gradient(40% 60% at 0% 100%, rgba(238,243,154,.3), transparent 72%),
   linear-gradient(180deg, #f4f7f7, var(--ground)); }
 .field--page .grain { opacity: .35; }
 .phead__h { max-width: 16em; }
@@ -3146,7 +3143,6 @@ html { overflow-x: clip; }
 .phead { position: relative; padding: clamp(128px, 18vh, 200px) 0 clamp(40px, 6vw, 80px); overflow: hidden; isolation: isolate; }
 .field--page { z-index: -1; background:
   radial-gradient(55% 70% at 100% 0%, rgba(191,213,227,.6), transparent 70%),
-  radial-gradient(40% 60% at 0% 100%, rgba(238,243,154,.3), transparent 72%),
   linear-gradient(180deg, #f4f7f7, var(--ground)); }
 .field--page .grain { opacity: .35; }
 .phead__h { max-width: 16em; }
