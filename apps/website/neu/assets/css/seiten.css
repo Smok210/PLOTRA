@@ -171,3 +171,23 @@
 .wl { padding: 0 0 var(--sec); }
 .wl .nl__note { margin-top: 12px; font-size: var(--fs-klein); color: var(--text-2); }
 .wl .nl__note a { color: inherit; text-decoration: underline; text-underline-offset: 2px; }
+/* ---------- Zielgruppenseiten: Abschnitte mit Nahaufnahme aus der App ---------- */
+.blocks--bild { padding: var(--sec) 0 calc(var(--sec) / 2); scroll-margin-top: 64px; }
+.blocks--bild .wrap { display: grid; gap: clamp(48px, 7vw, 112px); }
+.block--bild { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: clamp(24px, 5vw, 80px); align-items: center; padding: 0; }
+.block--bild:nth-child(even) .block__txt { order: 2; }
+.block--bild .block__txt { display: grid; gap: var(--s-16, 16px); max-width: 30rem; }
+.block--bild .block__tag { color: var(--petrol-100); font-size: var(--fs-meta); font-weight: 500; }
+.block--bild .block__p { font-size: var(--fs-lead); color: var(--text-2); }
+.block__fig { margin: 0; aspect-ratio: 3 / 2; overflow: hidden; border-radius: 16px; background: var(--white); box-shadow: 0 0 0 1px var(--line), 0 30px 60px -40px rgba(19,25,25,.35); }
+.block__fig img { display: block; width: 100%; height: 100%; object-fit: cover; }
+[data-theme="dark"] .block__fig { box-shadow: 0 0 0 1px var(--line), 0 30px 60px -36px rgba(0,0,0,.7); }
+@media (max-width: 860px) { .block--bild { grid-template-columns: 1fr; } .block--bild:nth-child(even) .block__txt { order: 0; } }
+/* Weitere Einsatzfelder: kompakt statt halber Bildschirm leerer Fläche */
+.aud--sub { padding-block: calc(var(--sec) / 2) var(--sec); }
+.aud--sub .aud__card { display: grid; grid-template-columns: 160px 1fr; align-items: center; gap: var(--s-24, 24px); }
+.aud--sub .aud__fig { margin: 0; max-width: 160px; }
+.aud--sub .aud__foot { border-top: 0; padding-top: 0; }
+@media (max-width: 860px) { .aud--sub .aud__card { grid-template-columns: 96px 1fr; } .aud--sub .aud__fig { max-width: 96px; } }
+.block__fig--ganz { background: var(--frost-25, #eaeeed); }
+.block__fig--ganz img { object-fit: contain; padding: clamp(12px, 2vw, 24px); }

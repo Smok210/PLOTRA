@@ -477,6 +477,12 @@ ${footer(c, r, { home: true })}`;
 }
 
 // ---------- Unterseiten ----------
+// Nahaufnahmen aus der App je Abschnitt (assets/img/…)
+const BLOCKBILD = {
+  dev: ['app/law', 'app/city', 'app/fac-holz', 'mappe/p02'],
+  arch: ['app/fac-klinker', 'app/arch', 'app/law', 'mappe/p04'],
+  city: ['app/park', 'app/sun-simulation', 'mappe/p06', 'app/city'],
+};
 export function subPage(c, r, key, other) {
   const p = c.sub.pages[key];
   const figTheme = p.theme === 'sage' ? '' : 'dark';
@@ -497,14 +503,15 @@ export function subPage(c, r, key, other) {
   <div class="wrap shero__stats">${p.stats.map(([n, l]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>
 </section>
 
-<section class="blocks">
+<section class="blocks blocks--bild" id="ablauf">
   <div class="wrap">
     ${p.blocks
       .map(
-        ([tag, t, tx], i) => `<article class="block" data-reveal>
-      <span class="block__n">${pad2(i + 1)}</span><span class="block__tag">${esc(tag)}</span>
+        ([tag, t, tx], i) => `<article class="block block--bild" data-reveal>
+      <div class="block__txt"><span class="block__tag">${pad2(i + 1)} · ${esc(tag)}</span>
       <h2 class="block__t">${esc(t)}</h2>
-      <p class="block__p">${esc(tx)}</p>
+      <p class="block__p">${esc(tx)}</p></div>
+      <figure class="block__fig${/^mappe|city|arch/.test(BLOCKBILD[key][i]) ? ' block__fig--ganz' : ''}"><img src="${r}assets/img/${BLOCKBILD[key][i]}.webp" alt="${esc(t)}" loading="lazy" decoding="async"></figure>
     </article>`
       )
       .join('')}
@@ -521,13 +528,6 @@ export function subPage(c, r, key, other) {
         <p class="proof__note">${esc(p.kpiNote)}</p>
       </div>
     </div>
-  </div>
-</section>
-
-<section class="flow" id="ablauf">
-  <div class="wrap">
-    <h2 class="h2" data-split="lines">${esc(c.sub.stepsH)}</h2>
-    <ol class="flow__list">${p.steps.map(([t, tx], i) => `<li data-reveal style="--d:${i * 0.08}s"><span>${pad2(i + 1)}</span><h3>${esc(t)}</h3><p>${esc(tx)}</p></li>`).join('')}</ol>
   </div>
 </section>
 
