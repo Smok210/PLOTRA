@@ -52,6 +52,7 @@
 .fl-f-trim rect { transition: fill .6s; }
 .fl-f-edge { fill: none; stroke: var(--graphite-75); stroke-width: .9; }
 .fl-f-rec { fill: #2f3a3d; }
+.fl-f-sh, .fl-f-shg rect { fill: rgba(22, 28, 30, .3); mix-blend-mode: multiply; pointer-events: none; }
 .fl-f-open { fill: #7d9299; stroke: var(--fl-frame, #3a4044); stroke-width: .8; transition: stroke .6s; }
 .fl-f-door { fill: #4a5558; }
 .fl-f-bar { stroke: var(--fl-frame, #3a4044); stroke-width: .7; transition: stroke .6s; }

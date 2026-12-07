@@ -114,16 +114,18 @@
   FA.X0 = (320 - FA.W * FA.S) / 2;
   const SILL = [0.9, 0.5, 0, 0]; // plan, low, floor, floorTransom
   /* Wand, Rahmen und abgesetztes Material: Farben der App (FACADE_MATS, cornerMatFor) */
+  /* dep: Tiefe der Laibung bzw. Vorsprung von Lisenen, Bändern und Gesims in m (Schattenwurf, Licht von links oben) */
   const PRESETS = [
-    { id: 'calm', grid: 'narrow', format: 1, division: 'phi', rule: { action: 'loggia', target: 'top', pattern: 'alternate' }, trims: { plinth: 0.6 }, wall: '#f1f1ec', frame: '#3a4044', contrast: '#4b4543', tex: '', rail: 'glass' },
-    { id: 'pilasters', grid: 'narrow', format: 3, division: 'phi', rule: null, trims: { pilaster: 0.45, plinth: 0.9 }, wall: '#a4573f', frame: '#3a4044', contrast: '#f1f1ec', tex: 'brick', rail: 'bars' },
-    { id: 'loggias', grid: 'wide', format: 2, division: 'phi', rule: { action: 'loggia', target: 'typical', pattern: 'alternate' }, trims: { plinth: 0.6 }, wall: '#b9925f', frame: '#b08a5e', contrast: '#454b4f', tex: 'timber', rail: 'glass' },
-    { id: 'balconies', grid: 'narrow', format: 2, division: 'none', rule: { action: 'balcony', target: 'typical', pattern: 'stagger', n: 3 }, trims: {}, wall: '#cdbb9d', frame: '#eef0ed', contrast: '#4b4543', tex: 'brick', rail: 'bars' },
-    { id: 'bands', grid: 'wide', format: 0, division: 'phi', ribbon: true, rule: null, trims: { band: 0.6, cornice: 0.3 }, wall: '#b4b6b2', frame: '#7a6248', contrast: '#454b4f', tex: '', rail: 'glass' },
+    { id: 'deep', grid: 'narrow', format: 0, division: 'phi', rule: { action: 'loggia', target: 'top', pattern: 'alternate' }, trims: { plinth: 0.9, cornice: 0.45 }, dep: 0.34, wall: '#ebe6dc', frame: '#3a4044', contrast: '#d8d1c3', tex: '', rail: 'glass' },
+    { id: 'pilasters', grid: 'narrow', format: 3, division: 'phi', rule: null, trims: { pilaster: 0.45, plinth: 0.9, cornice: 0.35 }, dep: 0.26, wall: '#97503b', frame: '#2f3538', contrast: '#ece9e1', tex: 'brick', rail: 'bars' },
+    { id: 'grid', grid: 'wide', format: 1, division: 'phi', rule: null, trims: { pilaster: 0.6, band: 0.55, plinth: 0.6, cornice: 0.5 }, dep: 0.4, wall: '#5c6264', frame: '#262b2d', contrast: '#d9d5cb', tex: '', rail: 'glass' },
+    { id: 'loggias', grid: 'wide', format: 2, division: 'phi', rule: { action: 'loggia', target: 'typical', pattern: 'stagger', n: 2 }, trims: { plinth: 0.6, cornice: 0.3 }, dep: 0.24, wall: '#b9925f', frame: '#b08a5e', contrast: '#454b4f', tex: 'timber', rail: 'glass' },
+    { id: 'balconies', grid: 'narrow', format: 2, division: 'none', rule: { action: 'balcony', target: 'typical', pattern: 'stagger', n: 3 }, trims: {}, dep: 0.2, wall: '#cdbb9d', frame: '#eef0ed', contrast: '#4b4543', tex: 'brick', rail: 'bars' },
+    { id: 'bands', grid: 'wide', format: 0, division: 'phi', ribbon: true, rule: null, trims: { band: 0.6, cornice: 0.3 }, dep: 0.16, wall: '#b4b6b2', frame: '#7a6248', contrast: '#454b4f', tex: '', rail: 'glass' },
   ];
   const WMAP = [0, 1, 1, 2, 3, 3, 4, 5, 5]; // neun Achsen des engen Rasters auf sechs des weiten
   const GHOST = [0, 0, 1, 0, 0, 1, 0, 0, 1];
-  const NP = 25, NT = 18;
+  const NP = 26, NT = 19;
   const mod = (a, n) => ((a % n) + n) % n;
   /* Regeln der Ordnung (facadeRules.ts: targetMatches, patternMatches) */
   function ruleHits(r, axis, row, rows) {
@@ -170,6 +172,7 @@
       a[14] = X(railX); a[15] = Y(fy + FA.RAIL); a[16] = railW * S; a[17] = FA.RAIL * S; a[18] = rail;
       a[19] = X(x + w * m[0]); a[20] = m[1]; a[21] = X(x + w * m[2]); a[22] = m[3];
       a[23] = Y(fy + FA.GUARD); a[24] = transom && sill < FA.GUARD ? 1 : 0;
+      a[25] = (rec ? p.dep + 0.25 : p.dep) * S;
       cells.push(a);
     }
     /* Gliederung: Sockel, Geschossband, Gesims, Lisenen */
@@ -179,6 +182,7 @@
     t[4] = (tr.cornice || 0.3) * S; t[5] = tr.cornice ? 1 : 0;
     const pw = tr.pilaster || 0.3;
     t[6] = pw * S; t[7] = tr.pilaster ? 1 : 0;
+    t[18] = (p.dep || 0.2) * S;
     for (let k = 0; k < 10; k++) {
       const b = wide ? Math.round((k * 6) / 9) * 3.75 : k * 2.5;
       t[8 + k] = X(clamp(b - pw / 2, 0, FA.W - pw));
@@ -207,6 +211,11 @@
     el('path', { class: 'fl-f-ground', d: `M0 ${GY}H320V220H0Z` }, svg);
     const wall = el('rect', { class: 'fl-f-wall', x: f2(X0), y: f2(top), width: f2(WW), height: f2(GY - top) }, svg);
     const tex = { brick: el('rect', { class: 'fl-f-tex', x: f2(X0), y: f2(top), width: f2(WW), height: f2(GY - top), fill: `url(#${id}-brick)` }, svg), timber: el('rect', { class: 'fl-f-tex', x: f2(X0), y: f2(top), width: f2(WW), height: f2(GY - top), fill: `url(#${id}-timber)` }, svg) };
+    /* Schlagschatten der Gliederung: Lisenen nach rechts, Bänder und Gesims nach unten */
+    const gS = el('g', { class: 'fl-f-shg' }, svg);
+    const pilsS = Array.from({ length: 10 }, () => el('rect', { y: f2(top), height: f2(GY - top) }, gS));
+    const bandsS = [1, 2, 3, 4].map(() => el('rect', { x: f2(X0), width: f2(WW) }, gS));
+    const corniceS = el('rect', { x: f2(X0), width: f2(WW) }, gS);
     const gT = el('g', { class: 'fl-f-trim' }, svg);
     const plinth = el('rect', { x: f2(X0), width: f2(WW) }, gT);
     const bands = [1, 2, 3, 4].map(() => el('rect', { x: f2(X0), width: f2(WW) }, gT));
@@ -220,6 +229,8 @@
         rec: el('rect', { class: 'fl-f-rec' }, g),
         open: el('rect', { class: i === 4 ? 'fl-f-open fl-f-door' : 'fl-f-open' }, g),
         m1: el('line', { class: 'fl-f-bar' }, g), m2: el('line', { class: 'fl-f-bar' }, g), tr: el('line', { class: 'fl-f-bar' }, g),
+        sh: el('path', { class: 'fl-f-sh' }, g),
+        ss: el('rect', { class: 'fl-f-sh' }, g),
         slab: el('rect', { class: 'fl-f-slab' }, g),
         rail: el('rect', { class: 'fl-f-rail' }, g),
       });
@@ -231,6 +242,8 @@
     btns.forEach((b, i) => {
       const p = PRESETS[i], s = el('svg', { viewBox: '0 0 30 22', 'aria-hidden': 'true' }, null);
       el('rect', { width: 30, height: 22, fill: p.wall }, s);
+      if (p.trims.band) for (let r = 1; r < 3; r++) el('rect', { y: f2(r * 7 + 0.4), width: 30, height: 1.3, fill: p.contrast }, s);
+      if (p.trims.pilaster) for (let c = 0; c <= (p.grid === 'wide' ? 2 : 3); c++) { const x = c * (p.grid === 'wide' ? 15 : 10); el('rect', { x: f2(x - 0.8), width: 1.6, height: 22, fill: p.contrast }, s); el('rect', { x: f2(x + 0.8), width: 0.9, height: 22, fill: 'rgba(24,30,32,.3)' }, s); }
       const cols = p.grid === 'wide' ? 2 : 3, bw = 30 / cols, sill = [2.2, 1.2, 0, 0][p.format];
       for (let r = 0; r < 3; r++) for (let c = 0; c < cols; c++) {
         const hit = ruleHits(p.rule, c, r === 0 ? 4 : r, 5);
@@ -256,12 +269,23 @@
         const y1 = f2(a[1]), y2 = f2(a[1] + a[3]);
         p.m1.setAttribute('x1', f2(a[19])); p.m1.setAttribute('x2', f2(a[19])); p.m1.setAttribute('y1', y1); p.m1.setAttribute('y2', y2); p.m1.style.opacity = f2(a[20]);
         p.m2.setAttribute('x1', f2(a[21])); p.m2.setAttribute('x2', f2(a[21])); p.m2.setAttribute('y1', y1); p.m2.setAttribute('y2', y2); p.m2.style.opacity = f2(a[22]);
+        /* Laibungsschatten: Sturz oben, Leibung links */
+        const dw = a[25], sx = a[0], sy = a[1], sw = a[2], sh = a[3];
+        if (sw > 0.3 && sh > 0.3) {
+          const ty = Math.min(sh, dw * 0.85), lx = Math.min(sw, dw * 0.6);
+          p.sh.setAttribute('d', `M${f2(sx)} ${f2(sy)}h${f2(sw)}v${f2(ty)}H${f2(sx + lx)}V${f2(sy + sh)}H${f2(sx)}Z`);
+        } else p.sh.setAttribute('d', '');
+        p.ss.setAttribute('x', f2(a[9] + 0.18 * S)); p.ss.setAttribute('y', f2(a[10] + a[12])); p.ss.setAttribute('width', f2(Math.max(0, a[11]))); p.ss.setAttribute('height', f2(0.6 * S)); p.ss.style.opacity = f2(a[13]);
         p.tr.setAttribute('x1', f2(a[0])); p.tr.setAttribute('x2', f2(a[0] + a[2])); p.tr.setAttribute('y1', f2(a[23])); p.tr.setAttribute('y2', f2(a[23])); p.tr.style.opacity = f2(a[24]);
       }
       plinth.setAttribute('y', f2(GY - t[0])); plinth.setAttribute('height', f2(t[0])); plinth.style.opacity = f2(t[1]);
       bands.forEach((b, k) => { b.setAttribute('y', f2(GY - (k + 1) * FA.ST * S + 0.15 * S - t[2] / 2)); b.setAttribute('height', f2(t[2])); b.style.opacity = f2(t[3]); });
       cornice.setAttribute('height', f2(t[4])); cornice.style.opacity = f2(t[5]);
       pils.forEach((r, k) => { r.setAttribute('x', f2(t[8 + k])); r.setAttribute('width', f2(t[6])); r.style.opacity = f2(t[7]); });
+      const ds = t[18] * 0.6;
+      pilsS.forEach((r, k) => { r.setAttribute('x', f2(t[8 + k] + t[6])); r.setAttribute('width', f2(ds)); r.style.opacity = f2(t[7]); });
+      bandsS.forEach((b, k) => { b.setAttribute('y', f2(GY - (k + 1) * FA.ST * S + 0.15 * S + t[2] / 2)); b.setAttribute('height', f2(t[18] * 0.85)); b.style.opacity = f2(t[3]); });
+      corniceS.setAttribute('y', f2(top + t[4])); corniceS.setAttribute('height', f2(t[18] * 1.1)); corniceS.style.opacity = f2(t[5]);
       const pct = Math.round(facShare(c) * 100);
       nShare.textContent = de ? pct + ' %' : pct + '%';
     }
@@ -315,7 +339,7 @@
     if (reduce) return;
     const pl = player(root, { rest: () => setPreset(0, true) });
     const steps = [];
-    [1, 2, 3, 4, 0].forEach((i) => {
+    [1, 2, 3, 4, 5, 0].forEach((i) => {
       steps.push(() => { pl.show(); pl.to(btns[i], 0.55, 0.6, 520); return 580; });
       steps.push(() => { pl.click(); setPreset(i); return 1850; });
     });

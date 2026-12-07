@@ -315,10 +315,8 @@ function features(c, r) {
         <div class="fc__txt"><h3>${esc(f[key].t)}</h3><p>${esc(f[key].p)}</p></div>
       </div>
     </article>`;
-  const sun = swap([
-    { img: 'sun', t: f.sun.a, alt: `${f.sun.t}: ${f.sun.a}`, c: de ? '<b>15:00</b> Uhr · 6. Dezember' : '<b>3 pm</b> · 6 December' },
-    { img: 'sun-stunden', t: f.sun.b, alt: `${f.sun.t}: ${f.sun.b}`, c: de ? '21. März · <b>64 %</b> der Südfassaden ≥ 1,5 h' : '21 March · <b>64%</b> of south façades ≥ 1.5 h' },
-  ]);
+  // Sonne: Besonnung je Wohnung, Simulation der Sonnenstunden, Belichtung je Fassadenkante (Standardkarte der App)
+  const sun = swap(f.sun.tabs.map(([t, c], i) => ({ img: ['sun-wohnung', 'sun-simulation', 'sun-fassade'][i], t, alt: `${f.sun.t}: ${t}`, c })));
   // Baumreihe und Geländemodellierung: gezeichnet und gerechnet in assets/js/feat-look.js
   // Vegetation (Baumreihe) und Gelände (Geländemodellierung): zwei Karten mit demselben Baustein, je eine Szene (feat-look.js)
   const vegCard = (sc) => `<div class="fl fl-veg" data-fl="veg" data-fl-scene="${sc}" data-fl-lang="${c.lang}" data-fl-t="${esc(JSON.stringify(f.veg))}">
@@ -349,7 +347,7 @@ function features(c, r) {
   const fac = `<div class="fl fl-fac" data-fl="fac" data-fl-lang="${c.lang}" data-fl-t="${esc(JSON.stringify(f.fac))}">
       <div class="fl-stage"><svg class="fl-svg" viewBox="0 0 320 220" role="img" aria-label="${esc(f.fac.alt)}"></svg>
         <p class="fl-cap"><b data-fl-order>${esc(f.fac.presets[0][0])}</b><span data-fl-style>${esc(f.fac.presets[0][1])}</span></p></div>
-      <label class="fl-row"><span>${esc(f.fac.format)}</span><input class="fl-range" type="range" min="0" max="3" step="1" value="1" data-fl-in="format"><output>${esc(f.fac.formats[1])}</output></label>
+      <label class="fl-row"><span>${esc(f.fac.format)}</span><input class="fl-range" type="range" min="0" max="3" step="1" value="0" data-fl-in="format"><output>${esc(f.fac.formats[0])}</output></label>
       <div class="d-ctl fl-ctl"><div class="fl-presets" role="group" aria-label="${esc(f.fac.order)}">${f.fac.presets.map(([o, s], i) => `<button type="button" class="fl-pre${i ? '' : ' on'}" data-fl-pre="${i}" aria-pressed="${i ? 'false' : 'true'}" aria-label="${esc(`${o}, ${s}`)}" title="${esc(o)}"></button>`).join('')}</div><span>${esc(f.fac.share)} <b data-fl-share>${de ? '28 %' : '28%'}</b></span></div>
     </div>`;
   // Engere Wahl des Generators: BGF, Wohnungen, GFZ, Gebäude
