@@ -104,7 +104,13 @@
       const D = r.data, call = (n) => (D.calls.find((c) => c[0] === n) || [])[1];
       const oa = call('setObjects'), all = r.revive(oa[0]), oo = { ...r.revive(oa[1]), selectedId: null, selectedIds: undefined, hoverId: null };
       const zs = all.filter((o) => o.type === 'zone'), zone = zs[zs.length - 1], rest = all.filter((o) => o.type !== 'zone');
-      const K = { o: 'built', c: null, s: null, p: -1 };
+      const K = { o: 'built', c: null, s: null, p: -1, f: null };
+      // Fassaden aus der App (Fassadengenerator, Gebäude mit den Höhen aus Schritt 3): s = mit Wandschicht, f = ohne (Wohnungsfarben bleiben sichtbar)
+      let FD = null;
+      const getFD = () => { if (FD) return; FD = 1; const u = base + 'fassade.'; Promise.all([fetch(u + 'json').then((r) => r.json()), fetch(u + 'bin').then((r) => r.arrayBuffer())])
+        .then(([m, b]) => { const I = new Int16Array(b), dec = (o) => { const a = new Float32Array(o[1]); for (let i = 0; i < a.length; i++) a[i] = I[o[0] + i] / m.q; return a; };
+          FD = { items: m.items.map((it) => { const c = {}; Object.entries(it.c).forEach(([k, o]) => (c[k] = dec(o))); const v = (P) => { const r = { ...c }; Object.entries(P).forEach(([k, o]) => (r[k] = dec(o))); return r; }; return { ...it, s: v(it.s), f: v(it.f) }; }) };
+          const k = K.f; K.f = null; if (k) api.fac(k); ALL.forEach((q) => q.ask()); }).catch(() => {}); };
       Object.assign(api, {
         THREE: r.THREE, view, data: D, zone, rest,
         show(key, list, extra) { if (K.o === key) return; K.o = key; const l = list(); view.setObjects(l, extra ? { ...oo, ...extra } : oo); view.setUnderground(false, l, 1); view.invalidate(); },
@@ -115,6 +121,8 @@
         // Punkt (Ost, Nord, Höhe) auf die Zeichenfläche
         at(x, y, z) { const v = new r.THREE.Vector3(x, z, -y).project(view.camera); return [(v.x + 1) / 2 * W, (1 - v.y) / 2 * H]; },
         fov: (view.perspective && view.perspective.fov) || 40,
+        fac(k) { if (k) getFD(); if (K.f === k) return; K.f = k; if (k && !FD.items) return;
+          view.setFacades(k ? FD.items.map((it) => ({ id: it.id, key: 'web-' + k, position: it.position, rotation: it.rotation, meshes: it[k], wall: it.wall, walls: it.walls, designed: false, reveal: k === 's' ? it.reveal : 0 })) : []); view.invalidate(); },
       });
       view.setParcels(null); view.setGenCandidate(null); view.setSetbackAreas(null);
       // Die weite Umgebungskarte (mit der Elbe) bleibt auch im Nahbereich sichtbar.
@@ -193,7 +201,25 @@
         }
         else if (d > 0 ? fi < ft : q.zt < tt + d - 0.4) out.push(q.m);
       });
-      return { ...o, detailing: { ...o.detailing, meshDatas: out, blocks: bl.map((k, i) => (i === iA ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dA / 3) } : i === iB ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dB / 3) } : k)) } };
+      // Linien (Geschossdecken, Umriss, Trennwände der Blöcke und Wohnungen, Schacht) mit den Geschossen mitführen; sonst stünden
+      // die alten Wohnungsgrenzen und der Dachrand über einem abgesenkten Block bzw. im aufgestockten Geschoss
+      const lines = (o.detailing.lineDatas || []).map((l) => {
+        const b = l.properties.blockIndex, d = b === iA ? dA : b === iB ? dB : 0; if (!d) return l;
+        const tt = b === iA ? tA : tB, top = tt + d, nf = Math.round(d / 3), t = l.properties.type, pl = [];
+        const zs = (q) => { let lo = 1e9, hi = -1e9; for (let i = 2; i < q.length; i += 3) { lo = Math.min(lo, q[i]); hi = Math.max(hi, q[i]); } return [lo, hi]; };
+        const up = (q, z0, dd) => q.map((v, i) => (i % 3 === 2 && v > z0 ? v + dd : v));
+        l.polylines.forEach((q) => {
+          const [lo, hi] = zs(q);
+          if (t === 'block-outline' || t === 'block-separating-wall' || t === 'shaft-wall') pl.push(up(q, tt - 0.5, d));
+          else if (t === 'floor-slab') { if (lo < top - 0.1) pl.push(q); if (full && Math.abs(lo - (tt - 3)) < 0.2) for (let k = 0; k < nf; k++) pl.push(up(q, -1e9, 3 * (k + 1))); }
+          else if (t === 'unit-separating-wall') {
+            if (full) { if (hi <= top + 0.1) pl.push(q); if (hi > tt - 0.1) for (let k = 1; k <= nf; k++) pl.push(up(q, -1e9, 3 * k)); }
+            else if (hi < Math.min(tt, top) - 0.1) pl.push(q);
+          } else pl.push(q);
+        });
+        return { ...l, polylines: pl };
+      });
+      return { ...o, detailing: { ...o.detailing, meshDatas: out, lineDatas: lines, blocks: bl.map((k, i) => (i === iA ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dA / 3) } : i === iB ? { ...k, numberOfFloors: k.numberOfFloors + Math.round(dB / 3) } : k)) } };
     };
     // Abstandsflächen 0,4 H (mindestens 3 m) vor jeder Außenwand, aus den Blockachsen der App-Gebäude
     const sb = (dA, dB) => {
@@ -341,19 +367,67 @@
     ui.append(head, ...pills, card);
     const hb = head.firstChild, hs = head.lastChild, rows = [...card.querySelectorAll('.ps-tr__r')], nb = card.querySelector('.ps-tr__n b'), ns = card.querySelector('.ps-tr__n s'), nu = card.querySelector('.ps-tr__n u i'), ne = card.querySelector('.ps-tr__h em');
     const IM = {}; let asked = false;
-    // Wachstumsbänder (tools/standort-baender.mjs): Erreichbarkeit in 24 Stufen innerhalb der echten Isochronen, Wege in 16 Stufen entlang der Linien
-    const BD = { reach: [], wege: [] }, NBD = { reach: 24, wege: 16 };
     let PAR = null;
+    // Erreichbarkeit und Wege als Vektoren aus der App (tools/standort-svg.mjs): die Grenzen zeichnen sich als Kontur ringsherum,
+    // die Wege wachsen gleich schnell vom Grundstück bis zum Ziel, Ziele und Schilder erscheinen, wenn ihr Weg ankommt
+    const ov = h(`<div class="ps-ov"></div>`); ui.prepend(ov);
+    const OV = {};
+    const ctr = (e) => { const b = e.getBBox(), m = e.getCTM(); return new DOMPoint(b.x + b.width / 2, b.y + b.height / 2).matrixTransform(m); };
+    const inFill = (path, pt) => path.isPointInFill(pt.matrixTransform(path.getCTM().inverse()));
+    const area = (e) => { const b = e.getBBox(); return b.width * b.height; };
+    const ends = (e) => { const L = e.getTotalLength(), m = e.getCTM(); return [L, e.getPointAtLength(0).matrixTransform(m), e.getPointAtLength(L).matrixTransform(m)]; };
+    const dd = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    const prep = {
+      reach(svg) {
+        const fills = [...svg.querySelectorAll('[data-c^="iso-f"]')].sort((a, b) => area(a) - area(b));
+        const lines = [...svg.querySelectorAll('path[data-c="iso"]')].sort((a, b) => area(a) - area(b)).map((e) => { const L = e.getTotalLength(); e.style.strokeDasharray = `${L.toFixed(1)} ${(L + 2).toFixed(1)}`; return { e, L }; });
+        const items = [...svg.querySelectorAll('[data-c="pins"] > g, text[data-c~="iso-t"]')].map((e) => {
+          let k = 2;
+          if (e.tagName === 'text') { const m = /(\d+)\s*min/.exec(e.textContent); k = m ? Math.max(0, [5, 10, 15].indexOf(+m[1])) : 2; }
+          else { const pt = ctr(e); k = fills.findIndex((f) => inFill(f, pt)); if (k < 0) k = 2; }
+          return { e, k };
+        });
+        return { fills, lines, items };
+      },
+      wege(svg) {
+        const pl = svg.querySelector('[data-c="pin plot"]'), P0 = pl ? ctr(pl) : new DOMPoint(516, 336);
+        const rt = [...svg.querySelectorAll('path[data-c^="route"]')].map((e) => { const [L, a, b] = ends(e), rev = dd(b, P0) < dd(a, P0); return { e, L, rev, end: rev ? a : b }; });
+        const Lmax = Math.max(1, ...rt.map((r) => r.L));
+        const near = (pt) => { let best = null, bd = 1e9; rt.forEach((r) => { const d = dd(r.end, pt); if (d < bd) { bd = d; best = r; } }); return best; };
+        const items = [...svg.querySelectorAll('[data-c="pins"] > g, path[data-c^="air"], [data-c="routes"] > text')].map((e) => {
+          let pt; if (e.tagName === 'path') { const [, a, b] = ends(e); pt = dd(a, P0) > dd(b, P0) ? a : b; } else pt = ctr(e);
+          return { e, r: near(pt) };
+        });
+        return { rt, Lmax, items };
+      },
+    };
+    const getOv = () => ['reach', 'wege'].forEach((n) => fetch(G3.base + 'std/' + n + '.svg' + VQ(el)).then((r) => r.text()).then((t) => {
+      const d = document.createElement('div'); d.className = 'ps-ov__l'; d.style.opacity = '0'; d.innerHTML = t; ov.append(d);
+      requestAnimationFrame(() => { try { OV[n] = { ...prep[n](d.querySelector('svg')), box: d }; } catch (e) { console.warn(e); }
+        // das Grundstück bleibt die blaue Fläche, die Nadel der App fällt weg
+        d.querySelectorAll('[data-c="pin plot"]').forEach((e) => (e.style.display = 'none')); ask(); });
+    }).catch(() => {}));
+    const op = (e, v) => { const s = cl(v).toFixed(3); if (e._o !== s) { e._o = s; e.style.opacity = s; } };
+    // Erreichbarkeit, tr 0–3: je Stufe erst die Kontur ringsherum, dann Fläche, Beschriftung und Ziele
+    const drawReach = (R, tr) => {
+      R.lines.forEach(({ e, L }, k) => { const s = eio(cl((tr - k) / 0.75)), v = (L * (1 - s)).toFixed(1); if (e._d !== v) { e._d = v; e.style.strokeDashoffset = v; } op(e, s > 0 ? 1 : 0); });
+      R.fills.forEach((e, k) => op(e, (tr - k - 0.5) / 0.45));
+      R.items.forEach(({ e, k }) => op(e, (tr - k - 0.6) / 0.3));
+    };
+    // Wege: alle Linien wachsen gleich schnell vom Grundstück weg; Ziel, Schild und Luftlinie erscheinen bei Ankunft
+    const drawWege = (G, u) => {
+      const D = u * G.Lmax;
+      G.rt.forEach((r) => { const d = Math.min(r.L, D), k = d.toFixed(1); if (r.e._d === k) return; r.e._d = k;
+        r.e.style.strokeDasharray = r.rev ? `0 ${(r.L - d).toFixed(1)} ${k} 1` : `${k} ${(r.L + 1).toFixed(1)}`; });
+      G.items.forEach(({ e, r }) => op(e, r ? (D - r.L * 0.96) / (G.Lmax * 0.04) : u));
+    };
     const load = () => { if (asked) return; asked = true; ORD.forEach((n) => { const i = new Image(); i.decoding = 'async'; i.onload = () => { IM[n] = i; ask(); }; i.src = G3.base + 'site-' + n + HI(el) + '.webp' + VQ(el); });
-      Object.keys(NBD).forEach((n) => { for (let k = 0; k < NBD[n]; k++) { const i = new Image(); i.decoding = 'async'; i.onload = () => { BD[n][k] = i; ask(); }; i.src = G3.base + 'std/' + n + '-' + String(k).padStart(2, '0') + HI(el) + '.webp' + VQ(el); } });
-      fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()).then((d) => { PAR = d.p.filter((q) => q.s >= 0 && q.s < 3); ask(); }).catch(() => {}); };
+      getOv(); fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()).then((d) => { PAR = d.p.filter((q) => q.s >= 0 && q.s < 3); ask(); }).catch(() => {}); };
     // Grundstück bleibt blau markiert (Flurstücke aus Schritt 1, im Maßstab der Standortkarte)
     const parcels = (ctx, ox = 0, oy = 0) => { if (!PAR) return; ctx.beginPath(); PAR.forEach((q) => q.r.forEach((r) => r.forEach((v, i) => { const x = 516 + v[0] * 0.234 + ox, y = 336 - v[1] * 0.234 + oy; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }) || ctx.closePath()));
       ctx.fillStyle = 'rgba(47,111,208,.62)'; ctx.fill(); ctx.strokeStyle = '#1f4a8c'; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.stroke(); };
-    const grow = (ctx, n, u) => { const K = NBD[n]; if (u >= 1 && IM[n]) { ctx.drawImage(IM[n], 0, 0, W, H); return; } for (let k = 0; k < K; k++) { const a = cl(u * K - k); if (a <= 0) break; if (!BD[n][k]) continue; ctx.globalAlpha = a; ctx.drawImage(BD[n][k], 0, 0, W, H); } ctx.globalAlpha = 1; };
-    const RMAX = Math.hypot(W * 0.55, H * 0.5) + 30;
     // Punkte auf der Karte (Bildpunkte der Zeichenfläche) und wohin das Schild zeigt
-    const RP = [[580, 233, 16, -34], [650, 179, 16, -34], [681, 129, 16, -30]], WP = [[563, 310, -196, -46], [625, 283, 18, -44], [667, 460, 18, -6]], STOP = [530, 337];
+    const STOP = [530, 337];
     const T0 = [0.3, 0.52, 0.72];
     let mode = -2;
     const dot = (ctx, x, y, a, c = '#1d5e56') => { if (a <= 0) return; ctx.globalAlpha = a; ctx.beginPath(); ctx.arc(x, y, 6.5, 0, 7); ctx.fillStyle = '#fff'; ctx.fill(); ctx.beginPath(); ctx.arc(x, y, 4, 0, 7); ctx.fillStyle = c; ctx.fill(); ctx.globalAlpha = 1; };
@@ -370,6 +444,7 @@
       const cyOf = (i) => H / 2 + (1.5 - i) * gap + 10 * f;
       const colP = (i) => { const lx = PX - W / 2, ly = PY - H / 2; return [cxs + (lx * co - ly * si) * sc, cyOf(i) + (lx * si + ly * co) * sc * sq]; };
       if (f > 0.002) {
+        if (OV.reach) op(OV.reach.box, 0); if (OV.wege) op(OV.wege.box, 0);
         ORD.forEach((n, i) => {
           const im = IM[n] || IM.base; if (!im) return;
           const a = i ? cl(f * 1.6) : 1; if (a <= 0) return;
@@ -391,16 +466,14 @@
         const draw = (im) => ctx.drawImage(im, 0, 0, W, H);
         draw(IM.base);
         // Erreichbarkeit: der Kreis wächst in drei Stufen (5, 10, 15 Minuten)
-        const g = [eio(seg(p, 0.31, 0.345)), eio(seg(p, 0.375, 0.41)), eio(seg(p, 0.44, 0.48))], rr = 132 * g[0] + 86 * g[1] + (RMAX - 218) * g[2];
-        // Erreichbarkeit wächst innerhalb der echten Grenzen (5, 10, 15 Minuten), Wege laufen als Linien vom Grundstück zu den Zielen, das ÖPNV-Netz blendet über
-        const rfade = 1 - seg(p, T0[1], T0[1] + 0.03), uw = eo(seg(p, T0[1] + 0.01, T0[1] + 0.1)), w2 = eio(seg(p, T0[2], T0[2] + 0.05));
-        if (rfade > 0) { ctx.globalAlpha = rfade; grow(ctx, 'reach', (g[0] + g[1] + g[2]) / 3); ctx.globalAlpha = 1; }
-        if (uw > 0 && w2 < 1) grow(ctx, 'wege', uw);
+        // Erreichbarkeit zeichnet die echten Grenzen (5, 10, 15 Minuten), Wege laufen als Linien vom Grundstück zu den Zielen, das ÖPNV-Netz blendet über
+        const rfade = 1 - seg(p, T0[1], T0[1] + 0.03), uw = seg(p, T0[1] + 0.01, T0[1] + 0.13), w2 = eio(seg(p, T0[2], T0[2] + 0.05));
         if (w2 > 0 && IM.netz) { ctx.globalAlpha = w2; draw(IM.netz); ctx.globalAlpha = 1; }
         parcels(ctx);
-        if (p < T0[1]) RP.forEach((q, i) => dot(ctx, q[0], q[1], seg(p, 0.345 + i * 0.065, 0.365 + i * 0.065) * (1 - seg(p, 0.5, 0.52))));
-        else if (p < T0[2]) WP.forEach((q, i) => { const t0 = 0.585 + i * 0.038; dot(ctx, q[0], q[1], seg(p, t0, t0 + 0.015) * (1 - seg(p, 0.7, 0.72))); pulse(ctx, q[0], q[1], seg(p, t0, t0 + 0.05)); });
-        else {
+        if (OV.reach) { drawReach(OV.reach, 3 * cl((p - 0.3) / 0.2)); op(OV.reach.box, rfade); }
+        if (OV.wege) { drawWege(OV.wege, uw); op(OV.wege.box, (uw > 0 ? 1 : 0) * (1 - w2)); }
+        // Ziele und Schilder für Erreichbarkeit und Wege kommen aus den App-Vektoren
+        if (p >= T0[2]) {
           const sa = seg(p, 0.785, 0.8), ra = eio(seg(p, 0.8, 0.85));
           if (ra > 0) { ctx.save(); ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.arc(STOP[0], STOP[1], 98, -Math.PI / 2, -Math.PI / 2 + 6.2832 * ra); ctx.strokeStyle = '#1d5e56'; ctx.lineWidth = 1.8; ctx.stroke(); ctx.restore();
             ctx.globalAlpha = seg(ra, 0.7, 1); ctx.font = `600 ${FS(12)} ${FONT}`; ctx.fillStyle = '#1d5e56'; ctx.textBaseline = 'middle'; ctx.fillText(X.r300, STOP[0] + 62, STOP[1] + 88); ctx.globalAlpha = 1; }
@@ -423,9 +496,7 @@
       show(head, seg(p0, 0.005, 0.04) * cl(near / 0.018));
       pills.forEach((e, i) => {
         let a = 0, q = [0, 0, 0, 0];
-        if (k === 0) { q = RP[i]; a = seg(p, 0.35 + i * 0.065, 0.375 + i * 0.065) * (1 - seg(p, 0.495, 0.515)); }
-        else if (k === 1) { q = WP[i]; a = seg(p, 0.59 + i * 0.038, 0.615 + i * 0.038) * (1 - seg(p, 0.695, 0.715)); }
-        else if (k === 2 && i === 0) { q = [STOP[0], STOP[1], -188, 14]; a = seg(p, 0.79, 0.815); }
+        if (k === 2 && i === 0) { q = [STOP[0], STOP[1], -188, 14]; a = seg(p, 0.79, 0.815); }
         if (k < 0) a = 0;
         show(e, a, `translate(${q[0] + q[2]}px,${q[1] + q[3] + (1 - a) * 6}px)`);
       });
@@ -475,6 +546,7 @@
       const a3 = G3.take(me);
       let bgf = FIN, bad = 0;
       if (a3) {
+        a3.fac(null);
         const C = cams(a3), GN = a3.data.gen || [], fi = Math.max(0, GN.findIndex((q) => q.c && q.c.final)), fin = GN[fi], fc = fin && fin.c ? (me._fc || (me._fc = { ...fin.c, final: false })) : null;
         a3.par(-1);
         // die gewählte Variante (zwei L-Formen, höherer Teil links) bleibt am Schluss stehen, ohne Wechsel auf ein anderes Modell
@@ -672,10 +744,12 @@
       // bis 0,62 Kennzahlen und Prüfung (wie gestaltet, nur schneller), danach die Exportmappe
       const P = p, xp = seg(P, 0.62, 1);
       p = P <= 0.62 ? P * (0.7 / 0.62) : 0.7 + (P - 0.62) * (0.3 / 0.38);
-      const cnt = eo(seg(p, 0.14, 0.3)), ed = eio(seg(p, 0.44, 0.56)), units = p > 0.47;
+      const cnt = eo(seg(p, 0.14, 0.3)), ed = eio(seg(p, 0.44, 0.56)), units = p > 0.47 && P < 0.665;
       const a3 = G3.take(me);
       if (a3) {
         const C = cams(a3); a3.par(-1); a3.cand(null);
+        // Fassaden aus der App am Modell; wie in der App ausgeblendet, solange die Wohnungen farbig sind (zur Exportmappe wieder da)
+        a3.fac('s');
         if (!units) { woodShow(a3, GH5, -GH5); a3.sb(null); }
         else {
           { const w = WOOD(a3); a3.show('units', () => [a3.zone, ...a3.rest.map((x) => (x === w.o ? w.mod(GH5, -GH5, true) : x))], { colorBy: 'unit' }); }

@@ -3665,3 +3665,7 @@ input[type=range] { touch-action: pan-y; }
   .gapc__k--goal { grid-column: 1 / -1; text-align: left; display: flex; gap: 8px; align-items: baseline; }
   .gapc__k--goal b { font-size: var(--fs-meta); }
 }
+/* Standort: Erreichbarkeit und Wege als Vektoren aus der App (7.12.) */
+.ps-ui > .ps-ov { visibility: visible; opacity: 1; }
+.ps-ov, .ps-ov__l, .ps-ov svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.ps-ov__l { will-change: opacity; }

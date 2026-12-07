@@ -270,7 +270,7 @@
           .fromTo(views[4], { autoAlpha: 0, xPercent: 14 }, { autoAlpha: 1, xPercent: 0, duration: 0.14, ease: 'power2.out' }, 3.9)
           .set({}, {}, 5);
         show(0);
-        const DUR = [6, 11, 19, 17, 14];
+        const DUR = [6, 14, 19, 17, 14];
         let t = 0, on = true, st = null;
         const tick = (time, dt) => {
           if (!on || !st || !st.isActive || document.hidden) return;
