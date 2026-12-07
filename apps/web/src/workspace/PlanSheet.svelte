@@ -1,6 +1,7 @@
 <script lang="ts">
   import { unitRooms } from '../components/ui/Glyph.svelte';
-  import { PAL } from '../lib/palette.gen';
+  import { PAL, PAL_DARK } from '../lib/palette.gen';
+  import { theme } from '../lib/stores/theme.svelte';
   import { flushSync, untrack } from 'svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
@@ -2268,9 +2269,19 @@
     if (!building) return;
     downloadBlob(new Blob([floorPlanDXF(building, 'all', (x) => t(x))], { type: 'application/dxf' }), `${safeName(objectLabel(building))}-${safeName(t('Floor plans'))}.dxf`);
   }
+  /**
+   * Schema im dunklen Modus (Nutzer 07.12.2026, „wie im How-to“ der Website): Wohnungsflächen durchscheinend auf dunklem Grund,
+   * helle Kanten und Schrift. Detaillierte Grundrisse bleiben Papier. Die SVG-Ausgabe ist immer hell (`paper`).
+   */
+  let paper = $state(false);
+  const dk = $derived(theme.dark && !paper);
+  const SK = $derived(dk ? PAL_DARK : PAL);
+  const unitOp = $derived(dk ? 0.4 : 1);
   function exportSvg() {
     if (!svgEl) return;
+    flushSync(() => (paper = true));
     const clone = svgEl.cloneNode(true) as SVGSVGElement;
+    paper = false;
     clone.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
     clone.setAttribute('viewBox', baseVb);
     // der Auswahlrahmen gehört zur Bedienung, nicht in die Planausgabe
@@ -2361,8 +2372,8 @@
         <defs>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <!-- Treppenkern heller (Nutzer 26.11.) -->
-            <rect width="0.6" height="0.6" fill={PAL.fog25} />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
+            <rect width="0.6" height="0.6" fill={SK.fog25} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={dk ? PAL_DARK.fog100 : PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
         {#if overview}
@@ -2371,9 +2382,9 @@
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
-                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
+                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
-                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                  <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
                   {#if u.fit && !u.fit.ok}
                     <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.graphite100} fill-opacity="0.08" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
@@ -2382,7 +2393,7 @@
                   <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
                 {:else}
                   {#each hfp.cores as r, i (i)}
-                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
+                    <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
                   {/each}
                 {/if}
                 <path class="house-hit" d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill="transparent" stroke="transparent" stroke-width="2" vector-effect="non-scaling-stroke" />
@@ -2406,18 +2417,18 @@
         {#each envBands as eb, i (i)}
           <path class="env-band" d={d(eb.quad.map((q) => [q.x, q.y] as [number, number]))} fill={eb.color} stroke={eb.color} stroke-width="0.4" vector-effect="non-scaling-stroke"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></path>
         {/each}
-        <path d={rp(fp.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
+        <path d={rp(fp.outline)} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
-            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.white} stroke="none" />
-            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity="1" stroke="none" />
+            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={SK.white} stroke="none" />
+            <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke="none" />
             {#if u.fit && !u.fit.ok}
               <path d={u.rings.length === 1 ? d(u.ring) : tp(u.tris)} fill={PAL.graphite100} fill-opacity="0.08" stroke="none" pointer-events="none" />
               <path d={rp(u.rings)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
             {/if}
             {#if s}
               {#each s.rooms as rm, k (k)}
-                <path d={d(rm.ring)} fill={plan.layers.roomColors ? roomFill(rm.kind) : PAL.white} stroke={rm.ok ? PAL.graphite75 : PAL.graphite100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
+                <path d={d(rm.ring)} fill={plan.layers.roomColors ? roomFill(rm.kind) : dk ? 'none' : PAL.white} stroke={rm.ok ? SK.graphite75 : SK.graphite100} stroke-width={rm.ok ? 0.8 : 1.4} stroke-dasharray={rm.ok ? undefined : '4 2'} vector-effect="non-scaling-stroke" />
                 {#if plan.layers.labels}
                   {@const c = centroid(rm.ring)}
                   {@const area = `${formatNumber(rm.area, 1)} m²`}
@@ -2425,17 +2436,17 @@
                   {#if lay}
                     {@const y = roomLabelBaselines(lay)}
                     {#each lay.lines as ln, j (j)}
-                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill={PAL.graphite100}>{ln}</text>
+                      <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill={SK.graphite100}>{ln}</text>
                     {/each}
-                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
+                    <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill={SK.graphite75}>{area}</text>
                   {/if}
                 {/if}
               {/each}
             {:else}
               <!-- auch neben fertigen Grundrissen: Abschnitte ohne Grundriss zeigen weiter Typ und Fläche (Nutzer 23.11.2026) -->
               {@const c = rot(...labelPoint(u.ring))}
-              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill={unitTypeInk(u.type, order)} font-weight="600">{t(u.type)}</text>
-              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill={unitTypeInk(u.type, order)}>{formatNumber(u.nia, 0)} m²</text>
+              <text x={c[0]} y={c[1]} font-size={fs * 0.85} text-anchor="middle" fill={dk ? PAL_DARK.graphite100 : unitTypeInk(u.type, order)} font-weight="600">{t(u.type)}</text>
+              <text x={c[0]} y={c[1] + fs * 1.05} font-size={fs * 0.7} text-anchor="middle" fill={dk ? PAL_DARK.graphite75 : unitTypeInk(u.type, order)}>{formatNumber(u.nia, 0)} m²</text>
             {/if}
             {#if trials.get(u.key)}
               {@const cid = `${clipId}-${u.key.replace(/[^0-9a-z]/gi, '-')}`}
@@ -2446,7 +2457,7 @@
                 {/each}
               </g>
             {/if}
-            <path d={rp(u.rings)} fill="none" stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
+            <path d={rp(u.rings)} fill="none" stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none" />
             <path class="unit-outline" d={rp(u.rings)} fill="none" stroke="transparent" stroke-width="1.4" vector-effect="non-scaling-stroke" />
           </g>
         {/each}
@@ -2464,15 +2475,15 @@
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
             {#if fp.coreBlocks && !detailed.some((x) => x.blockIndex === fp.coreBlocks![i])}
-              <path d={d(r)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
+              <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}
         {:else}
           {#each fp.galleries ?? [] as r, i (i)}
-            <path d={d(r)} fill={PAL.fog10} stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {/each}
           {#each fp.cores as r, i (i)}
-            <path d={d(r)} fill="url(#core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/each}
         {/if}
         {#if dividing && building && divisionBlocks.length}
