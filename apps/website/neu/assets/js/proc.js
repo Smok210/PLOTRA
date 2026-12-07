@@ -80,6 +80,7 @@
     const scene = build(ui, ask, el, me);
     new ResizeObserver(() => { const w = inner.clientWidth; if (!w) return; k = (w / W) * Math.min(2, window.devicePixelRatio || 1); cv.width = Math.round(W * k); cv.height = Math.round(H * k); ui.style.transform = `scale(${w / W})`; ui.style.setProperty('--s', (w / W).toFixed(4)); SC = w / W; ui.style.setProperty('--ix', Math.max(0, (W - el.clientWidth / (w / W)) / 2).toFixed(1) + 'px'); ui.style.setProperty('--iy', Math.max(0, (H - el.clientHeight / (w / W)) / 2).toFixed(1) + 'px'); ui.classList.toggle('ps-narrow', el.clientWidth / (w / W) < 820); draw(); }).observe(inner);
     if (document.fonts && document.fonts.ready) document.fonts.ready.then(ask);
+    addEventListener('plotra:theme', ask);
     return (v) => { p = v; G3.act(me); ask(); };
   }
 
@@ -128,6 +129,18 @@
       // Die weite Umgebungskarte (mit der Elbe) bleibt auch im Nahbereich sichtbar.
       const P = Object.getPrototypeOf(view).updateSurroundFade;
       if (P) view.updateSurroundFade = function () { P.call(this); if (this.surroundMat) this.surroundMat.opacity = 1; if (this.surround) this.surround.visible = true; };
+      // Darkmode wie in der App: Betrachter im dunklen Thema, Boden und Umgebung aus den dunklen Kartenbildern (tools/karte-dunkel.py)
+      const GR = {}, mx = small ? 2048 : 4096;
+      const canv = (n) => GR[n] || (GR[n] = new Promise((res) => { const i = new Image(); i.onerror = () => res(null);
+        i.onload = () => { const k = Math.min(1, mx / i.width), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c); };
+        i.src = base + n; }));
+      let thm = false;
+      const theme = () => { const dk = DK(); if (dk === thm) return; thm = dk; view.setTheme(dk);
+        ALL.forEach((q) => { if (q !== owner) q.has = false; });
+        ['setGround', 'setSurround'].forEach((fn) => { const a = call(fn); if (!a || !a[2] || !a[2].__canvas) return;
+          canv(a[2].__canvas.replace('.webp', dk ? '-dunkel.webp' : '.webp')).then((c) => { if (!c || thm !== dk) return; view[fn](a[0], a[1], c, a[3]); view.invalidate(); ALL.forEach((q) => q.ask()); }); });
+        view.invalidate(); ALL.forEach((q) => q.ask()); };
+      theme(); addEventListener('plotra:theme', theme);
     };
     const pick = () => {
       let best = null, d = 1e9;
@@ -245,7 +258,7 @@
   };
   const woodShow = (a3, dA, dB) => { const w = WOOD(a3), k = 'wood' + dA + '|' + dB; a3.show(k, () => [a3.zone, ...a3.rest.map((x) => (x === w.o ? w.mod(dA, dB) : x))]); return w; };
   // Hintergrund, solange die 3D-Szene lädt oder einem anderen Schritt gehört
-  const back3 = (ctx, me) => { if (me.has) ctx.drawImage(me.snap, 0, 0, W, H); else { ctx.fillStyle = '#eef2ef'; ctx.fillRect(0, 0, W, H); } };
+  const back3 = (ctx, me) => { if (me.has) ctx.drawImage(me.snap, 0, 0, W, H); else { ctx.fillStyle = TB('#eef2ef'); ctx.fillRect(0, 0, W, H); } };
 
   const side = (el, html) => { const c = el.closest('.proc__step'), k = c && c.querySelector('.proc__ctl'); if (k) k.innerHTML = html; return k || document.createElement('div'); };
   const CUR = '<i class="ps-cur"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l11 9.2-5 .6 2.9 5.6-2.1 1-2.8-5.7L4 16.5z" fill="#1b2222" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg></i>';
@@ -256,6 +269,12 @@
   let SC = 1;
   const FS = (px) => (px / Math.max(SC, 0.72)).toFixed(2) + 'px';
   const VQ = (el) => '?v=' + (el.dataset.v || '1');
+  // Darkmode wie in der App: dunkle Kartenbilder (tools/karte-dunkel.py) und dunkle Flächen; Bilder je Fassung einmal geladen
+  const DK = () => document.documentElement.dataset.theme === 'dark';
+  const DN = () => (DK() ? '-dunkel' : '');
+  const PIC = {};
+  const pic = (url, ask) => { const c = PIC[url]; if (c) return c.ok ? c.i : null; const i = new Image(); i.decoding = 'async'; PIC[url] = { i, ok: false }; i.onload = () => { PIC[url].ok = true; ask(); }; i.src = url; return null; };
+  const TB = (l, d = '#15191a') => (DK() ? d : l);
   // Karten doppelt aufgelöst, sobald die Zeichenfläche mehr als ~1900 Gerätepixel breit ist (große Bildschirme, 4K)
   const HI = (el) => ((el.clientWidth || 0) * Math.min(2, window.devicePixelRatio || 1) > 1900 ? '-2x' : '');
   let CANDS = null; const cands = (el) => CANDS || (CANDS = fetch(G3.base + 'cands.json' + VQ(el)).then((r) => r.json()).catch(() => null));
@@ -289,15 +308,14 @@
         d.p.forEach((q) => { if (q.s >= 0 && q.s < 3) { const r = q.r[0]; let a = 0, x = 0, y = 0; r.forEach((v, i) => { const n = r[(i + 1) % r.length], c = v[0] * n[1] - n[0] * v[1]; a += c; x += (v[0] + n[0]) * c; y += (v[1] + n[1]) * c; }); cen[q.s] = [x / (3 * a), y / (3 * a)]; } });
         ask();
       }).catch(() => {});
-      const i = new Image(); i.decoding = 'async'; i.onload = () => { img = i; ask(); }; i.src = G3.base + 'canvas0.webp' + VQ(el);
     };
     const ring = (ctx, r, X, Y) => { r.forEach((v, i) => (i ? ctx.lineTo(X(v[0]), Y(v[1])) : ctx.moveTo(X(v[0]), Y(v[1])))); ctx.closePath(); };
     // Zoom-out am Schluss: von der Flurstückskarte bis in den Maßstab der Standortkarte (site-base.webp, Grundstück bei SB_X/SB_Y, SB_S Bildpunkte je Meter)
     const SB_S = 0.234, SB_X = 516, SB_Y = 336;
     let base = null;
-    const getBase = () => { if (base !== null) return; base = false; const i = new Image(); i.decoding = 'async'; i.onload = () => { base = i; ask(); }; i.src = G3.base + 'site-base' + HI(el) + '.webp' + VQ(el); };
+    const getBase = () => { base = pic(G3.base + 'site-base' + HI(el) + DN() + '.webp' + VQ(el), ask); };
     return (ctx, p) => {
-      get(); if (p > 0.4) getBase();
+      get(); img = pic(G3.base + 'canvas0' + DN() + '.webp' + VQ(el), ask); if (p > 0.4) getBase();
       // 3D-Szene für den Baukörper schon laden; sie liegt unsichtbar unter der Zeichenfläche
       if (p > 0.3) G3.take(me);
       // Startseite
@@ -309,18 +327,18 @@
       show(dd, d, `translateY(${(1 - d) * -8}px)`); dd.firstChild.classList.toggle('hl', p > 0.12);
       const n = CL.filter((v) => p >= v).length;
       const pc = { x: -3, y: 1 };
-      const S0 = lerp(2.3, 4.2, eio(seg(p, 0.2, 0.34))), z = eio(seg(p, 0.6, 0.94)), S = S0 * Math.pow(SB_S / S0, z);
+      const S0 = lerp(2.3, 4.2, eio(seg(p, 0.2, 0.34))), z = eio(seg(p, 0.6, 1)), S = S0 * Math.pow(SB_S / S0, z);
       // Lage des Grundstücksmittelpunkts auf dem Bild wandert von der Mitte an seinen Platz in der Standortkarte
       const Px = lerp(W / 2 - pc.x * S0, SB_X, z), Py = lerp(H / 2 + pc.y * S0, SB_Y, z);
       const X = (x) => Px + x * S, Y = (y) => Py - y * S;
       const sa = base ? cl((1.7 - S) / 1.2) : 0;
-      ctx.fillStyle = '#eef1ee'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = TB('#eef1ee'); ctx.fillRect(0, 0, W, H);
       if (sa > 0) { ctx.save(); ctx.globalAlpha = sa; ctx.drawImage(base, X(-SB_X / SB_S), Y(SB_Y / SB_S), W * S / SB_S, H * S / SB_S); ctx.restore(); }
       if (sa < 1) {
         ctx.save(); ctx.globalAlpha = 1 - sa;
         if (img) ctx.drawImage(img, X(-250), Y(250), 500 * S, 500 * S);
         if (map) {
-          ctx.beginPath(); map.b.forEach((r) => ring(ctx, r, X, Y)); ctx.fillStyle = 'rgba(255,255,255,.82)'; ctx.fill(); ctx.strokeStyle = 'rgba(70,90,84,.5)'; ctx.lineWidth = 0.8; ctx.stroke();
+          ctx.beginPath(); map.b.forEach((r) => ring(ctx, r, X, Y)); ctx.fillStyle = DK() ? 'rgba(46,53,55,.85)' : 'rgba(255,255,255,.82)'; ctx.fill(); ctx.strokeStyle = DK() ? 'rgba(150,165,160,.45)' : 'rgba(70,90,84,.5)'; ctx.lineWidth = 0.8; ctx.stroke();
           ctx.beginPath(); map.p.forEach((q) => q.r.forEach((r) => ring(ctx, r, X, Y))); ctx.strokeStyle = 'rgba(47,90,140,.42)'; ctx.lineWidth = 0.9; ctx.stroke();
         }
         ctx.restore();
@@ -334,7 +352,7 @@
           ctx.fillStyle = `rgba(47,111,208,${(0.3 * on + 0.13 * hov) * (1 - sa) + 0.62 * on * sa})`; ctx.fill(); ctx.strokeStyle = `rgba(31,74,140,${on + 0.6 * hov})`; ctx.lineWidth = lerp(1 + on, 1.4, sa); ctx.lineJoin = 'round'; ctx.stroke(); // bleibt blau bis in die Standortkarte
         });
       }
-      if (out < 1) { ctx.fillStyle = `rgba(244,246,245,${1 - out})`; ctx.fillRect(0, 0, W, H); const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(191,213,227,0)'); g.addColorStop(1, `rgba(176,201,235,${0.55 * (1 - out)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
+      if (out < 1) { ctx.fillStyle = DK() ? `rgba(18,21,22,${1 - out})` : `rgba(244,246,245,${1 - out})`; ctx.fillRect(0, 0, W, H); const g = ctx.createLinearGradient(0, H * 0.55, 0, H); g.addColorStop(0, 'rgba(191,213,227,0)'); g.addColorStop(1, `rgba(176,201,235,${0.55 * (1 - out)})`); ctx.fillStyle = g; ctx.fillRect(0, 0, W, H); }
       const m = seg(p, 0.23, 0.27) * (1 - seg(p, 0.57, 0.6));
       show(field, m, `translate(-50%,${(1 - m) * -10}px)`); show(bar, m, `translate(-50%,${(1 - m) * 14}px)`);
       text(bn, `${n} ${T.parcels}`); text(ba, `${nf(AR[n])} m²`); bb.classList.toggle('press', p > 0.545 && p < 0.575);
@@ -343,7 +361,7 @@
       const a = pt(0), b = pt(1), c = pt(2), xy = along([[0.3, 700, 470], [CL[0] - 0.012, a[0], a[1]], [CL[0] + 0.012, a[0], a[1]], [CL[1] - 0.012, b[0], b[1]], [CL[1] + 0.012, b[0], b[1]], [CL[2] - 0.012, c[0], c[1]], [CL[2] + 0.015, c[0], c[1]], [0.54, bx, by]], p);
       cur(cu, seg(p, 0.3, 0.325) * (1 - seg(p, 0.58, 0.6)), xy[0], xy[1], CL.some((v) => Math.abs(p - v - 0.004) < 0.008) || (p > 0.545 && p < 0.575));
       // Umgebung und Geodaten laden, während die Karte herauszoomt
-      const l = seg(p, 0.585, 0.61) * (1 - seg(p, 0.86, 0.9));
+      const l = seg(p, 0.585, 0.61) * (1 - seg(p, 0.9, 0.97));
       show(load, l, `translate(-50%,${(1 - l) * 10}px)`); spin.style.transform = `rotate(${p * 2600}deg)`;
       show(card, 0);
       // Bedienfeld links
@@ -421,7 +439,7 @@
         r.e.style.strokeDasharray = r.rev ? `0 ${(r.L - d).toFixed(1)} ${k} 1` : `${k} ${(r.L + 1).toFixed(1)}`; });
       G.items.forEach(({ e, r }) => op(e, r ? (D - r.L * 0.96) / (G.Lmax * 0.04) : u));
     };
-    const load = () => { if (asked) return; asked = true; ORD.forEach((n) => { const i = new Image(); i.decoding = 'async'; i.onload = () => { IM[n] = i; ask(); }; i.src = G3.base + 'site-' + n + HI(el) + '.webp' + VQ(el); });
+    const load = () => { ORD.forEach((n) => { IM[n] = pic(G3.base + 'site-' + n + HI(el) + DN() + '.webp' + VQ(el), ask); }); if (asked) return; asked = true;
       getOv(); fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()).then((d) => { PAR = d.p.filter((q) => q.s >= 0 && q.s < 3); ask(); }).catch(() => {}); };
     // Grundstück bleibt blau markiert (Flurstücke aus Schritt 1, im Maßstab der Standortkarte)
     const parcels = (ctx, ox = 0, oy = 0) => { if (!PAR) return; ctx.beginPath(); PAR.forEach((q) => q.r.forEach((r) => r.forEach((v, i) => { const x = 516 + v[0] * 0.234 + ox, y = 336 - v[1] * 0.234 + oy; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }) || ctx.closePath()));
@@ -436,7 +454,7 @@
     const FA = 0.76;
     return (ctx, p0) => {
       load();
-      ctx.fillStyle = '#f3f5f4'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = TB('#f3f5f4'); ctx.fillRect(0, 0, W, H);
       const p = p0 < FA ? 0.295 + (p0 / FA) * 0.705 : 1, fp = seg(p0, FA, 1);
       // Fächer: 0 = flach als ganze Karte, 1 = fünf Ebenen übereinander, die sich drehen
       const f = eio(seg(fp, 0.02, 0.3)), th = lerp(-0.62, 0.5, seg(fp, 0.02, 1)) * f;
@@ -452,7 +470,7 @@
           ctx.save(); ctx.translate(cxs, cyOf(i)); ctx.scale(1, sq); ctx.rotate(th); ctx.scale(sc, sc);
           ctx.globalAlpha = a * 0.16 * f; ctx.fillStyle = '#16302a'; ctx.fillRect(-W / 2 + 10, -H / 2 + 26, W, H);
           ctx.globalAlpha = a * (i ? 0.95 : 1); ctx.drawImage(im, -W / 2, -H / 2, W, H); parcels(ctx, -W / 2, -H / 2);
-          ctx.globalAlpha = a * f; ctx.strokeStyle = '#1b2222'; ctx.lineWidth = 2.2; ctx.strokeRect(-W / 2, -H / 2, W, H);
+          ctx.globalAlpha = a * f; ctx.strokeStyle = TB('#1b2222', '#8d9a97'); ctx.lineWidth = 2.2; ctx.strokeRect(-W / 2, -H / 2, W, H);
           ctx.restore();
           if (i < ORD.length - 1) { const q0 = colP(i), q1 = colP(i + 1); ctx.globalAlpha = f; ctx.beginPath(); ctx.moveTo(q0[0], q0[1]); ctx.lineTo(q1[0], q1[1]); ctx.strokeStyle = '#2f6fd0'; ctx.lineWidth = 2.4; ctx.stroke(); ctx.globalAlpha = 1; }
         });
@@ -461,8 +479,8 @@
           const la = f * seg(fp, 0.2 + i * 0.05, 0.32 + i * 0.05); if (la <= 0) return;
           // Schild am sichtbaren Vorderrand der eigenen Ebene (am Grundstückspunkt läge es über der Ebene darüber)
           const t = X.names[i]; ctx.font = `600 ${FS(13)} ${FONT}`; const lp = edgeP(i), w = ctx.measureText(t).width + 20, x = lp[0] - w / 2, y = lp[1] - 12;
-          ctx.globalAlpha = la; ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.roundRect(x, y, w, 24, 7); ctx.fill(); ctx.strokeStyle = '#dfe5e2'; ctx.lineWidth = 1; ctx.stroke();
-          ctx.fillStyle = '#1b2222'; ctx.textBaseline = 'middle'; ctx.fillText(t, x + 10, y + 12.5); ctx.globalAlpha = 1;
+          ctx.globalAlpha = la; ctx.fillStyle = TB('#fff', '#22282a'); ctx.beginPath(); ctx.roundRect(x, y, w, 24, 7); ctx.fill(); ctx.strokeStyle = TB('#dfe5e2', '#3a4244'); ctx.lineWidth = 1; ctx.stroke();
+          ctx.fillStyle = TB('#1b2222', '#e6ecea'); ctx.textBaseline = 'middle'; ctx.fillText(t, x + 10, y + 12.5); ctx.globalAlpha = 1;
         });
       } else if (IM.base) {
         const draw = (im) => ctx.drawImage(im, 0, 0, W, H);
@@ -646,7 +664,7 @@
       ask();
     }).catch(() => {});
     return (ctx, p) => {
-      ctx.fillStyle = '#f7f8f7'; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = TB('#f7f8f7'); ctx.fillRect(0, 0, W, H);
       const escA = seg(p, 0.095, 0.115) * (1 - seg(p, 0.215, 0.235)), z1 = eio(seg(p, 0.235, 0.275)) * (1 - eio(seg(p, 0.365, 0.4)));
       const drag = eio(seg(p, 0.295, 0.345)), divA = seg(p, 0.25, 0.275) * (1 - seg(p, 0.37, 0.39)), det = eio(seg(p, 0.4, 0.47));
       const z2 = eio(seg(p, 0.48, 0.54)) * (1 - eio(seg(p, 0.945, 1))), wt = eio(seg(p, 0.565, 0.62));

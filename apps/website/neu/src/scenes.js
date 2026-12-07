@@ -49,7 +49,8 @@ function siteScene(renderer) {
   const CAM = new THREE.Vector3(192, 112, 224), LOOK = new THREE.Vector3(-46, 4, -22);
   camera.position.copy(CAM); camera.lookAt(LOOK);
 
-  scene.add(new THREE.HemisphereLight(0xffffff, 0xd3dde2, 1.75));
+  const hemi = new THREE.HemisphereLight(0xffffff, 0xd3dde2, 1.75);
+  scene.add(hemi);
   const sun = new THREE.DirectionalLight(0xffffff, 1.7);
   sun.position.set(-150, 190, 60);
   sun.castShadow = true;
@@ -82,6 +83,7 @@ function siteScene(renderer) {
   const tp = tGeo.attributes.position;
   for (let i = 0; i < tp.count; i++) tp.setY(i, ground(tp.getX(i), tp.getZ(i)));
   tGeo.computeVertexNormals();
+  const LINE = { value: new THREE.Color(0.55, 0.63, 0.65) };
   const tMat = mat(0xf1f4f4);
   // Höhenlinien wie bei einem Schichtenmodell
   tMat.onBeforeCompile = (sh) => {
@@ -93,7 +95,8 @@ function siteScene(renderer) {
         float f = fract(vH / hStep);
         float dl = min(f, 1.0 - f) * hStep / max(fwidth(vH), 0.0001);
         float ln = (1.0 - smoothstep(0.0, 1.3, dl)) * smoothstep(0.4, 1.6, vH);
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.55, 0.63, 0.65), ln * 0.8);`);
+        diffuseColor.rgb = mix(diffuseColor.rgb, uLine, ln * 0.8);`).replace('#include <common>', '#include <common>\nuniform vec3 uLine;');
+    sh.uniforms.uLine = LINE;
   };
   const terrain = new THREE.Mesh(tGeo, tMat);
   terrain.receiveShadow = true;
@@ -287,6 +290,20 @@ function siteScene(renderer) {
     const cycle = () => gsap.delayedCall(3.6, () => { if (!document.hidden) show((vi + 1) % variants.length); cycle(); });
     cycle();
   }
+  // Darkmode wie in der App: dunkler Boden, helle Gebäude, grüne Bäume (Farben wie der 3D-Betrachter im dunklen Thema)
+  const PAL = {
+    light: { fog: 0xeef2f3, sky: 0xffffff, gnd: 0xd3dde2, hemi: 1.75, sun: 1.7, terr: 0xf1f4f4, line: [0.55, 0.63, 0.65], clay: 0xf7f9f9, roof: 0xeceff0, pad: 0xf9fbfb, edge: 0x93a5a6, tree: 0xcbd8d2, neu: 0xffffff, blau: 0x2f6fd0 },
+    dark: { fog: 0x15191a, sky: 0xdde5e8, gnd: 0x1b2122, hemi: 1.5, sun: 1.6, terr: 0x1c2223, line: [0.05, 0.065, 0.07], clay: 0xd3d8da, roof: 0xc2c8cb, pad: 0x2a3132, edge: 0x5c686a, tree: 0x7ba68f, neu: 0xe9eef1, blau: 0x5c97f0 },
+  };
+  const theme = () => {
+    const c = PAL[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light'];
+    scene.fog.color.setHex(c.fog); hemi.color.setHex(c.sky); hemi.groundColor.setHex(c.gnd); hemi.intensity = c.hemi; sun.intensity = c.sun;
+    tMat.color.setHex(c.terr); LINE.value.setRGB(...c.line); clay.color.setHex(c.clay); roofMat.color.setHex(c.roof); padMat.color.setHex(c.pad);
+    lineMat.color.setHex(c.edge); faint.color.setHex(c.edge); treeMat.color.setHex(c.tree); newMat.color.setHex(c.neu);
+    [plot.material, rim, newLine, newFloor].forEach((m) => m.color.setHex(c.blau));
+    needs = true;
+  };
+  theme(); window.addEventListener('plotra:theme', theme);
   window.addEventListener('plotra:intro', start);
   if (!document.body.classList.contains('is-loading')) start();
 

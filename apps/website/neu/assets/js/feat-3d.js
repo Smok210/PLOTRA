@@ -33,6 +33,18 @@
         OPTS = { ...r.revive(oa[1]), selectedId: null, selectedIds: undefined, hoverId: null };
         BASE_RELIEF = r.revive({ __fn: 'setRelief' });
         BASE = all.filter((o) => o.type !== 'zone'); // ohne Zonenrand: die Karten zeigen nur Baumreihe und Parkfläche
+        // Darkmode wie in der App: dunkles Thema und dunkle Kartenbilder für Boden und Umgebung (tools/karte-dunkel.py)
+        const GR = {}, mx = small ? 2048 : 4096, call = (n) => (r.data.calls.find((c) => c[0] === n) || [])[1];
+        const canv = (n) => GR[n] || (GR[n] = new Promise((res) => { const i = new Image(); i.onerror = () => res(null);
+          i.onload = () => { const k = Math.min(1, mx / i.width), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c); };
+          i.src = base + n; }));
+        let thm = false;
+        const theme = () => { const dk = document.documentElement.dataset.theme === 'dark'; if (dk === thm) return; thm = dk; V.setTheme(dk);
+          const redo = () => { cards.forEach((c) => (c.dirty = true)); kick(); };
+          ['setGround', 'setSurround'].forEach((fn) => { const a = call(fn); if (!a || !a[2] || !a[2].__canvas) return;
+            canv(a[2].__canvas.replace('.webp', dk ? '-dunkel.webp' : '.webp')).then((c) => { if (!c || thm !== dk) return; V[fn](a[0], a[1], c, a[3]); redo(); }); });
+          redo(); };
+        theme(); addEventListener('plotra:theme', theme);
         st = 2;
         cards.forEach((c) => (c.dirty = true));
         waiting.splice(0).forEach((f) => f(true));

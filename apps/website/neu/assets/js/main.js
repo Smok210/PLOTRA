@@ -266,14 +266,16 @@
             show(i);
             // kurz vor dem Wechsel übernimmt schon die nächste Szene (die 3D-Fläche wandert mit, die alte behält ein Standbild)
             // jede Szene läuft bis kurz vor den Wechsel, damit am Ende kein langes Standbild steht
-            if (i < 4 && t - i > 0.9) seqs[i + 1] && seqs[i + 1](0);
-            else seqs[i] && seqs[i](clamp01((t - i - 0.02) / 0.86));
+            // Grundstück → Standort ist ein durchgehender Zoom: er läuft bis zum Wechsel, ohne Standbild dazwischen
+            const ed = i === 0 ? 0.97 : 0.9;
+            if (i < 4 && t - i > ed) seqs[i + 1] && seqs[i + 1](0);
+            else seqs[i] && seqs[i](clamp01((t - i - 0.02) / (ed - 0.04)));
             tabs.forEach((el, j) => el.style.setProperty('--p', Math.max(0, Math.min(1, t - j)).toFixed(3)));
           },
         });
         // 1 → 2: dieselbe Karte, nur die Ebenen kommen dazu. Ab 2 → 3 seitliche Fahrt, die Karte bleibt flach:
         // das Alte nach links hinaus, das Neue von rechts herein.
-        tl.set(views[0], { autoAlpha: 0 }, 1).set(views[1], { autoAlpha: 1 }, 1)
+        tl.set(views[0], { autoAlpha: 0 }, 0.97).set(views[1], { autoAlpha: 1 }, 0.97)
           .to(views[1], { xPercent: -14, autoAlpha: 0, duration: 0.14, ease: 'power1.in' }, 1.86)
           .fromTo(views[2], { autoAlpha: 0, xPercent: 14 }, { autoAlpha: 1, xPercent: 0, duration: 0.14, ease: 'power2.out' }, 1.9)
           .to(views[2], { xPercent: -14, autoAlpha: 0, duration: 0.14, ease: 'power1.in' }, 2.86)

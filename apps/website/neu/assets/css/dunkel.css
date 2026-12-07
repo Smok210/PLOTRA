@@ -52,20 +52,57 @@
 [data-theme="dark"] .pill--accent:hover { color: var(--akzent-100); }
 /* Bilder und Karten aus der App bleiben hell (Aufnahmen), bekommen aber keinen grellen Rand */
 [data-theme="dark"] img { filter: none; }
-/* Hero: das helle Modell erscheint als dunkles Arbeitsmodell (Farbton bleibt: das Grundstück bleibt blau) */
-[data-theme="dark"] .hero__scene canvas { filter: invert(.9) hue-rotate(180deg) saturate(1.1); }
-[data-theme="dark"] .field--hero { opacity: .22; }
+/* Hero: die Szene färbt sich selbst um (src/scenes.js, dunkler Boden und helle Gebäude wie in der App) */
 [data-theme="dark"] .hero__scene::after { background: linear-gradient(to top, #121516 0%, rgba(18,21,22,.94) 16%, rgba(18,21,22,.6) 32%, rgba(18,21,22,0) 52%); }
 /* Farbflächen: in der App-Dunkelskala sind blue-800/900 hell, daher feste dunkle Verläufe */
 [data-theme="dark"] .shero--blue, [data-theme="dark"] .plan--hot, [data-theme="dark"] .pc__track--auto, [data-theme="dark"] .cover--blue { background: linear-gradient(170deg, #22416F, #162A49); color: #fff; }
 [data-theme="dark"] .shero--sage, [data-theme="dark"] .cover--sage { background: linear-gradient(170deg, #2B3734, #1C2422); color: var(--text); }
 [data-theme="dark"] .shero--night, [data-theme="dark"] .cover--night { background: linear-gradient(170deg, #1A2220, #0E1213); color: var(--text); }
 [data-theme="dark"] .plan--hot { box-shadow: 0 30px 60px -30px rgba(0,0,0,.7); }
-[data-theme="dark"] .field--page { background: radial-gradient(55% 70% at 100% 0%, rgba(70,105,150,.22), transparent 70%), radial-gradient(40% 60% at 0% 100%, rgba(238,243,154,.06), transparent 72%), linear-gradient(180deg, #161A1B, var(--ground)); }
-[data-theme="dark"] .cta__bg { background: linear-gradient(0deg, #1B2A3A 0%, #182120 30%, var(--ground) 70%); }
-[data-theme="dark"] .blob { opacity: .18; }
 [data-theme="dark"] .loader__bg { filter: invert(.92) hue-rotate(180deg); }
 /* Themen-Chips (Blog, Glossar) */
 [data-theme="dark"] .tchip { background: rgba(255,255,255,.04); color: var(--text); }
 [data-theme="dark"] .tchip:hover { background: rgba(255,255,255,.09); }
 [data-theme="dark"] .tchip.is-on { background: var(--text); color: var(--ground); }
+/* ---------- How-to-Szenen: Bedienelemente wie die App im Darkmode ---------- */
+[data-theme="dark"] .proc__seq { background: #15191a; }
+[data-theme="dark"] :is(.ps-card, .ps-in, .ps-dd, .ps-chip, .ps-bar, .ps-kpi, .ps-pill, .ps-sheet) { background: #1c2122; border-color: #2e3537; box-shadow: 0 16px 38px -16px rgba(0,0,0,.7); color: #e6ecea; }
+[data-theme="dark"] .ps-head--map { background: rgba(28,33,34,.92); box-shadow: 0 10px 28px -16px rgba(0,0,0,.7); }
+[data-theme="dark"] .ps-ui { color: #e6ecea; }
+[data-theme="dark"] :is(.ps-start__p, .ps-load span, .ps-bar__ad, .ps-plot p, .ps-head span, .ps-lab span, .ps-opt em, .ps-pill span, .ps-tr__r span, .ps-tr__n > span, .ps-sheet footer, .ps-dd span, .ps-kpi span, .ps-short__h span, .ps-k5 span, .ps-tr small) { color: #9aa5a2; }
+[data-theme="dark"] :is(.ps-kpi p, .ps-tr__r, .ps-tr__n, .ps-sheet footer) { border-color: #2a3133; }
+[data-theme="dark"] :is(.ps-opt, .ps-plot em) { border-color: #2e3537; }
+[data-theme="dark"] :is(.ps-opt.on, .ps-opt.pick, .ps-dd li.hl) { background: rgba(47,143,131,.18); border-color: #3fa89a; }
+[data-theme="dark"] .ps-in { border-color: #3a4244; }
+[data-theme="dark"] .ps-btn { background: #3a4244; color: #e6ecea; }
+[data-theme="dark"] :is(.ps-btn.hot, .ps-bar .ps-btn) { background: #e6ecea; color: #131919; }
+[data-theme="dark"] .ps-btn.press { background: #2f8f83; color: #fff; }
+[data-theme="dark"] :is(.ps-tr__n u, .ps-prog u, .ps-row i, .sp-sl > i, .sp-gfz > i) { background: #2a3133; }
+[data-theme="dark"] .ps-row s { background: #e6ecea; }
+[data-theme="dark"] .ps-rate .r2 { background: rgba(63,168,154,.22); color: #8fd6c9; }
+[data-theme="dark"] .ps-rate .r1 { background: rgba(214,170,60,.2); color: #e9c977; }
+[data-theme="dark"] .ps-rate .r0 { background: rgba(214,90,50,.22); color: #f0a184; }
+[data-theme="dark"] .ps-sheet header { border-color: #e6ecea; }
+[data-theme="dark"] .sp-seg { background: #22282a; } [data-theme="dark"] .sp-seg .on { background: #343c3e; color: #e6ecea; }
+[data-theme="dark"] .sp-modes li i::after { background: #e6ecea; }
+[data-theme="dark"] .ps-ui .ps-hnd i { background: #e6ecea; border-color: #131919; }
+[data-theme="dark"] .ps-ui .ps-hnd b { background: #e6ecea; color: #131919; }
+[data-theme="dark"] .ps-grip b { background: #e6ecea; color: #131919; }
+/* Grundrisse (Schritt 4): Planzeichnung im dunklen Planstil */
+[data-theme="dark"] .ps-pl svg, [data-theme="dark"] .ps-plan svg { filter: invert(.9) hue-rotate(180deg); }
+/* Erreichbarkeit: drei Stufen in einem Farbton statt hellgrauer Flächen */
+.ps-ov [data-c="iso-f stufe-0"] { fill: #2f8f83 !important; fill-opacity: .42 !important; }
+.ps-ov [data-c="iso-f stufe-1"] { fill: #2f8f83 !important; fill-opacity: .24 !important; }
+.ps-ov [data-c="iso-f stufe-2"] { fill: #2f8f83 !important; fill-opacity: .12 !important; }
+.ps-ov path[data-c="iso"] { stroke: #2f8f83 !important; }
+[data-theme="dark"] .ps-ov path[data-c="iso"] { stroke: #5cc2b3 !important; }
+/* ---------- Verläufe wie die App (Startbildschirm „Wo möchten Sie bauen?“): fast schwarzer Grund, feines Raster, kühler Schein von unten ---------- */
+[data-theme="dark"] {
+  --app-raster: linear-gradient(rgba(255,255,255,.028) 1px, transparent 1px) 0 0 / 56px 56px, linear-gradient(90deg, rgba(255,255,255,.028) 1px, transparent 1px) 0 0 / 56px 56px;
+  --app-schein: radial-gradient(70% 55% at 50% 115%, rgba(96,128,156,.34), rgba(70,98,120,.12) 45%, transparent 75%);
+}
+[data-theme="dark"] .blob { display: none; }
+[data-theme="dark"] .field--hero { opacity: 1; background: var(--app-schein), #121516; }
+[data-theme="dark"] :is(.field--page, .field--ai) { background: var(--app-schein), var(--app-raster), #121516; }
+[data-theme="dark"] .cta__bg { background: var(--app-schein), var(--app-raster), #121516; }
+[data-theme="dark"] .loader__bg { filter: none; background: var(--app-schein), var(--app-raster), #121516; }
