@@ -343,7 +343,8 @@ function features(c, r) {
       <div class="fl-stage"><svg class="fl-svg" viewBox="0 0 320 220" role="img" aria-label="${esc(f.veg.alt[sc])}"></svg></div>
       ${sc === 0 ? `<label class="fl-row" data-fl-row="0"><span>${esc(f.veg.spacing)}</span><input class="fl-range" type="range" min="2" max="30" step="0.5" value="8" data-fl-in="spacing"><output>8 m</output></label>
       <label class="fl-row" data-fl-row="0"><span>${esc(f.veg.height)}</span><input class="fl-range" type="range" min="3" max="30" step="0.5" value="8" data-fl-in="height"><output>8 m</output></label>` : `<label class="fl-row" data-fl-row="1"><span>${esc(f.veg.level)}</span><input class="fl-range" type="range" min="0" max="1" step="0.1" value="0" data-fl-in="level"><output></output></label>
-      <label class="fl-row" data-fl-row="1"><span>${esc(f.veg.slope)}</span><input class="fl-range" type="range" min="0.5" max="5" step="0.1" value="1.5" data-fl-in="slope"><output></output></label>
+      <div class="fl-row" data-fl-row="1"><div class="seg seg--btn fl-mode" role="group" aria-label="${esc(f.veg.profile)}">${f.veg.profiles.map(([v, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-prof="${v}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div></div>
+      <label class="fl-row" data-fl-row="1"><span data-fl-slab>${esc(f.veg.width)}</span><input class="fl-range" type="range" min="2" max="15" step="0.5" value="5" data-fl-in="slope"><output></output></label>
       <div class="fl-row" data-fl-row="1"><div class="seg seg--btn fl-mode" role="group" aria-label="${esc(f.veg.works)}">${f.veg.modes.map(([v, l], i) => `<button type="button" class="${i ? '' : 'on'}" data-fl-mode="${v}" aria-pressed="${i ? 'false' : 'true'}">${esc(l)}</button>`).join('')}</div></div>`}
       <div class="d-ctl fl-ctl"><span class="fl-kpi" data-fl-kpi></span></div>
     </div>`;

@@ -1,7 +1,7 @@
 # Dunkle Fassungen der hellen Kartenbilder aus der App (Boden der 3D-Szene, Standortkarten, Flurstückskarte),
 # angelehnt an den Kartenstil der App im Darkmode: Grund fast schwarz, Straßen etwas heller, Grün und Wasser dunkel getönt.
 # Farbtabelle (3D-LUT): bekannte Kartenfarben werden gezielt ersetzt, alles andere hell/dunkel gespiegelt bei gleichem Farbton.
-# Aufruf: python3 tools/karte-dunkel.py  →  assets/scene{,-feat}/<name>-dunkel.webp
+# Aufruf: python3 tools/karte-dunkel.py  →  assets/scene{,-feat,-ter}/<name>-dunkel.webp
 import colorsys, math, os
 from PIL import Image, ImageFilter
 H = lambda s: tuple(int(s[i:i + 2], 16) for i in (1, 3, 5))
@@ -29,7 +29,7 @@ for b in range(N):
         for r in range(N):
             tab.extend(f((r * 255 / (N - 1), g * 255 / (N - 1), b * 255 / (N - 1))))
 lut = ImageFilter.Color3DLUT(N, tab)
-for d, n in [(d, n) for d in [os.path.join(os.path.dirname(__file__), '..', 'assets', x) for x in ('scene', 'scene-feat')] for n in sorted(os.listdir(d))]:
+for d, n in [(d, n) for d in [os.path.join(os.path.dirname(__file__), '..', 'assets', x) for x in ('scene', 'scene-feat', 'scene-ter')] for n in sorted(os.listdir(d))]:
     if not n.endswith('.webp') or '-dunkel' in n or not (n.startswith('canvas') or n.startswith('site-')): continue
     im = Image.open(os.path.join(d, n)); a = im.getchannel('A') if im.mode == 'RGBA' else None
     o = im.convert('RGB').filter(lut)

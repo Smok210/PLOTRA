@@ -1,21 +1,23 @@
-/* Gemeinsame 3D-Szene der Funktionskarten „Vegetation“ und „Parken“.
-   Ein einziger Betrachter der App (assets/scene/plotra-scene.js) mit eigener gesicherter Szene (assets/scene-feat/:
-   ebenes Grundstück in der Wilsdruffer Vorstadt, Dresden, ohne Entwurf) rechnet
-   außerhalb des Bildes; jede Karte hat ihre eigene Kamera und ein eigenes Bild, in das nach jedem Zeichnen kopiert wird.
-   Die Karten melden ihre Objekte (Baumreihe, Parkfläche) und ihre Zeichenvorschau (Linie, Vorschaubäume, Asphalt mit
-   Markierungen) – gezeichnet wird mit den Funktionen der App: setObjects, drawPreview, setVegetationPreview. */
+/* Gemeinsame 3D-Szenen der Funktionskarten „Vegetation“, „Parken“ und „Gelände“.
+   Je gesicherter Szene ein Betrachter der App (assets/scene/plotra-scene.js), der außerhalb des Bildes rechnet:
+   'feat' = assets/scene-feat/ (ebenes Grundstück in der Wilsdruffer Vorstadt, Dresden: Baumreihe, Parken),
+   'ter'  = assets/scene-ter/  (Wiese am Elbhang in Loschwitz, Dresden: Geländemodellierung am Hang).
+   Jede Karte hat ihre eigene Kamera und ein eigenes Bild, in das nach jedem Zeichnen kopiert wird.
+   Die Karten melden ihre Objekte und ihre Zeichenvorschau – gezeichnet wird mit den Funktionen der App:
+   setObjects, drawPreview, setVegetationPreview. */
 (() => {
   'use strict';
   const small = matchMedia('(max-width: 860px)').matches;
   const W = small ? 540 : 720, H = Math.round(W / 1.5);
-  let st = 0, R = null, V = null, BASE = null, OPTS = null, raf = 0, objKey = '', aoT = 0;
-  const cards = new Set(), waiting = [];
+  const DIRS = { feat: 'assets/scene-feat/', ter: 'assets/scene-ter/' };
+  const scenes = {};
+  const sceneOf = (k) => scenes[k] || (scenes[k] = { key: k, st: 0, R: null, V: null, BASE: null, OPTS: null, BASE_RELIEF: null, raf: 0, objKey: '', modKey: '', modBox: null, aoT: 0, cards: new Set(), waiting: [] });
 
-  function load() {
-    if (st) return;
-    st = 1;
+  function load(S) {
+    if (S.st) return;
+    S.st = 1;
     const root = document.querySelector('script[src*="feat-3d.js"]').src.replace(/assets\/js\/.*$/, '');
-    const mod = new URL('assets/scene/', root).href, base = new URL('assets/scene-feat/', root).href;
+    const mod = new URL('assets/scene/', root).href, base = new URL(DIRS[S.key], root).href;
     const host = document.createElement('div');
     host.setAttribute('aria-hidden', 'true');
     host.style.cssText = `position:fixed;left:-${W + 400}px;top:0;width:${W}px;height:${H}px;pointer-events:none;contain:strict`;
@@ -24,15 +26,16 @@
     import(mod + 'plotra-scene.js?v=' + v)
       .then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096 }))
       .then((r) => {
-        R = r; V = r.view;
+        const V = r.view;
+        S.R = r; S.V = V;
         cancelAnimationFrame(V.raf); // eigener Takt: gezeichnet wird nur für eine Karte, die sich geändert hat
         V.renderer.setPixelRatio(1); V.resize();
         if (small) V.aoEnabled = false;
         const oa = r.data.calls.find((c) => c[0] === 'setObjects')[1];
         const all = r.revive(oa[0]);
-        OPTS = { ...r.revive(oa[1]), selectedId: null, selectedIds: undefined, hoverId: null };
-        BASE_RELIEF = r.revive({ __fn: 'setRelief' });
-        BASE = all.filter((o) => o.type !== 'zone'); // ohne Zonenrand: die Karten zeigen nur Baumreihe und Parkfläche
+        S.OPTS = { ...r.revive(oa[1]), selectedId: null, selectedIds: undefined, hoverId: null };
+        S.BASE_RELIEF = r.revive({ __fn: 'setRelief' });
+        S.BASE = all.filter((o) => o.type !== 'zone'); // ohne Zonenrand: die Karten zeigen nur ihre eigenen Objekte
         // Darkmode wie in der App: dunkles Thema und dunkle Kartenbilder für Boden und Umgebung (tools/karte-dunkel.py)
         const GR = {}, mx = small ? 2048 : 4096, call = (n) => (r.data.calls.find((c) => c[0] === n) || [])[1];
         const canv = (n) => GR[n] || (GR[n] = new Promise((res) => { const i = new Image(); i.onerror = () => res(null);
@@ -40,23 +43,24 @@
           i.src = base + n; }));
         let thm = false;
         const theme = () => { const dk = document.documentElement.dataset.theme === 'dark'; if (dk === thm) return; thm = dk; V.setTheme(dk);
-          const redo = () => { cards.forEach((c) => (c.dirty = true)); kick(); };
+          const redo = () => { S.cards.forEach((c) => (c.dirty = true)); kick(S); };
           ['setGround', 'setSurround'].forEach((fn) => { const a = call(fn); if (!a || !a[2] || !a[2].__canvas) return;
             canv(a[2].__canvas.replace('.webp', dk ? '-dunkel.webp' : '.webp')).then((c) => { if (!c || thm !== dk) return; V[fn](a[0], a[1], c, a[3]); redo(); }); });
           redo(); };
         theme(); addEventListener('plotra:theme', theme);
-        st = 2;
-        cards.forEach((c) => (c.dirty = true));
-        waiting.splice(0).forEach((f) => f(true));
-        kick();
+        S.st = 2;
+        S.cards.forEach((c) => (c.dirty = true));
+        S.waiting.splice(0).forEach((f) => f(true));
+        kick(S);
       })
-      .catch((e) => { st = -1; console.warn('[PLOTRA] 3D-Szene der Karten nicht geladen', e); waiting.splice(0).forEach((f) => f(false)); });
+      .catch((e) => { S.st = -1; console.warn('[PLOTRA] 3D-Szene der Karten nicht geladen', e); S.waiting.splice(0).forEach((f) => f(false)); });
   }
 
 
   /* ---- Geländemodellierung wie in der App (apps/web/src/lib/scene/terrainMod.ts, ohne Typen übernommen) ----
-     Vieleck als ebene Fläche auf Höhe z, ringsum Böschung 1 : n bis zum Bestandsgelände; Abtrag/Auftrag/Beides. */
-  const MAX_RISE = 60;
+     Vieleck als ebene Fläche auf Höhe z, ringsum Böschung bis zum Bestandsgelände; Abtrag/Auftrag/Beides.
+     Gerade: Neigung 1 : n, h' = clamp(h, z − d/n, z + d/n). Weich: feste Breite w, h' = mix(z, h, smoothstep(d / w)). */
+  const MAX_RISE = 60, DEF_W = 5;
   function polygonDistance(poly, x, y) {
     let inside = false, best = Infinity;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
@@ -69,21 +73,32 @@
     }
     return inside ? 0 : best;
   }
-  function prepare(m) {
-    if (m.polygon.length < 3 || !Number.isFinite(m.z)) return null;
-    const slope = Math.max(0.05, m.slope || 1.5);
-    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const p of m.polygon) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
-    return { ...m, slope, minX, minY, maxX, maxY, reach: MAX_RISE * slope };
-  }
-  function applyOne(m, h, x, y) {
-    if (x < m.minX - m.reach || x > m.maxX + m.reach || y < m.minY - m.reach || y > m.maxY + m.reach) return h;
-    const band = polygonDistance(m.polygon, x, y) / m.slope;
+  const smooth01 = (t) => { const u = t <= 0 ? 0 : t >= 1 ? 1 : t; return u * u * (3 - 2 * u); };
+  /** Höhe mit Abstand d vom Vieleck über dem Gelände h (terrainMod.ts: embankmentHeight) */
+  function embankmentHeight(h, d, m) {
+    if (m.profile === 'smooth') {
+      const w = m.width || DEF_W;
+      if (d >= w) return h;
+      const t = m.z + (h - m.z) * smooth01(d / w);
+      return m.mode === 'cut' ? Math.min(h, t) : m.mode === 'fill' ? Math.max(h, t) : t;
+    }
+    const band = d / m.slope;
     if (band > MAX_RISE) return h;
     const lo = m.z - band, hi = m.z + band;
     if (m.mode === 'cut') return Math.min(h, hi);
     if (m.mode === 'fill') return Math.max(h, lo);
     return Math.min(hi, Math.max(lo, h));
+  }
+  function prepare(m) {
+    if (m.polygon.length < 3 || !Number.isFinite(m.z)) return null;
+    const slope = Math.max(0.05, m.slope || 1.5), profile = m.profile === 'smooth' ? 'smooth' : 'straight', width = Math.max(0.5, m.width || DEF_W);
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+    for (const p of m.polygon) { minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y); }
+    return { ...m, slope, profile, width, minX, minY, maxX, maxY, reach: profile === 'smooth' ? width : MAX_RISE * slope };
+  }
+  function applyOne(m, h, x, y) {
+    if (x < m.minX - m.reach || x > m.maxX + m.reach || y < m.minY - m.reach || y > m.maxY + m.reach) return h;
+    return embankmentHeight(h, polygonDistance(m.polygon, x, y), m);
   }
   function applyTerrainMods(base, mods) {
     const ps = mods.map(prepare).filter(Boolean);
@@ -99,7 +114,7 @@
       const a = p.polygon[i], b = p.polygon[(i + 1) % n];
       for (let k = 0; k < 8; k++) { const t = k / 8; rise = Math.max(rise, Math.abs(before(a.x + (b.x - a.x) * t, a.y + (b.y - a.y) * t) - p.z)); }
     }
-    const r = Math.min(p.reach, Math.max(1, rise * 1.5 + 2) * p.slope) + 1;
+    const r = (p.profile === 'smooth' ? p.width : Math.min(p.reach, Math.max(1, rise * 1.5 + 2) * p.slope)) + 1;
     const after = applyTerrainMods(before, [p]);
     let cut = 0, fill = 0;
     const A = cell * cell;
@@ -117,19 +132,17 @@
     for (let y = minY + cell / 2; y < maxY; y += cell) for (let x = minX + cell / 2; x < maxX; x += cell) if (polygonDistance(poly, x, y) === 0) { s += h(x, y); k++; }
     return k ? s / k : 0;
   }
-  let BASE_RELIEF = null, modKey = '';
   /* Boden nur im Ausschnitt der Fläche neu anheben – wie previewGround() der App (Höhe, Normalen, Schummerung wie
      shadeRelief()), aber ohne das ganze 490-m-Netz: sonst kostet jeder Schritt beim Ziehen rund 60 ms */
-  let modBox = null;
   function boxOf(mods) {
     let b = null;
     for (const m of mods) {
-      const r = (Math.abs(m.z) + 4) * Math.max(0.05, m.slope || 1.5) + 3;
+      const r = (m.profile === 'smooth' ? m.width || DEF_W : (Math.abs(m.z) + 4) * Math.max(0.05, m.slope || 1.5)) + 3;
       for (const p of m.polygon) b = b ? { x0: Math.min(b.x0, p.x - r), y0: Math.min(b.y0, p.y - r), x1: Math.max(b.x1, p.x + r), y1: Math.max(b.y1, p.y + r) } : { x0: p.x - r, y0: p.y - r, x1: p.x + r, y1: p.y + r };
     }
     return b;
   }
-  function relift(h, box) {
+  function relift(V, h, box) {
     const lg = V.lastGround;
     if (!lg || !box) return;
     const L = { x: -0.5, y: 0.5, z: Math.SQRT1_2 }, ll = Math.hypot(L.x, L.y, L.z);
@@ -164,20 +177,21 @@
   }
 
 
-  const kick = () => { if (!raf && st === 2) raf = requestAnimationFrame(tick); };
+  const kick = (S) => { if (!S.raf && S.st === 2) S.raf = requestAnimationFrame(() => tick(S)); };
 
-  function setCam(c) {
-    const k = c.cam, az = (k.az * Math.PI) / 180, po = (k.polar * Math.PI) / 180, t = V.controls.target;
-    const z = k.z ?? V.heightAt({ x: k.x, y: k.y }) ?? 0;
+  function setCam(S, c) {
+    const V = S.V, k = c.cam, az = (k.az * Math.PI) / 180, po = (k.polar * Math.PI) / 180, t = V.controls.target;
+    const z = k.z ?? (S.BASE_RELIEF ? S.BASE_RELIEF(k.x, k.y) : V.heightAt({ x: k.x, y: k.y })) ?? 0;
     t.set(k.x, z, -k.y);
     V.perspective.position.set(t.x + k.dist * Math.sin(po) * Math.sin(az), t.y + k.dist * Math.cos(po), t.z + k.dist * Math.sin(po) * Math.cos(az));
     V.controls.update();
     V.perspective.updateMatrixWorld();
   }
 
-  function render(c, moving) {
+  function render(S, c, moving) {
+    const V = S.V;
     c.dirty = false;
-    setCam(c);
+    setCam(S, c);
     const d = c.draw ? c.draw() : null;
     if (d) V.drawPreview(d.points, d.cursor || null, d.polygon || null, 0, !!d.closed, d.opts || {});
     else V.clearOverlay();
@@ -189,64 +203,70 @@
     c.vp = cam.projectionMatrix.clone().multiply(cam.matrixWorldInverse);
     const g = c.ctx, cv = c.canvas;
     g.drawImage(V.renderer.domElement, 0, 0, cv.width, cv.height);
+    if (c.after) c.after();
     if (!c.shown) { c.shown = true; c.onReady && c.onReady(); }
   }
 
-  function tick() {
-    raf = 0;
-    if (st !== 2) return;
+  function tick(S) {
+    S.raf = 0;
+    if (S.st !== 2) return;
+    const V = S.V, cards = S.cards;
     const objs = [];
     cards.forEach((c) => { const o = c.objects ? c.objects() : null; if (o) objs.push(...o); });
     // Geländemodellierung der Karten: neue Höhenfunktion, Boden neu angehoben (previewGround), aufgelegte Flächen neu gebaut
     const mods = [];
     cards.forEach((c) => { const m = c.mods ? c.mods() : null; if (m) mods.push(...m); });
     const mk = JSON.stringify(mods);
-    if (mk !== modKey) {
-      modKey = mk;
-      V.relief = applyTerrainMods(BASE_RELIEF, mods);
-      const nb = boxOf(mods), ob = modBox, box = nb && ob ? { x0: Math.min(nb.x0, ob.x0), y0: Math.min(nb.y0, ob.y0), x1: Math.max(nb.x1, ob.x1), y1: Math.max(nb.y1, ob.y1) } : nb || ob;
-      relift(V.relief, box);
-      modBox = nb;
-      objKey = '';
+    if (mk !== S.modKey) {
+      S.modKey = mk;
+      V.relief = applyTerrainMods(S.BASE_RELIEF, mods);
+      const nb = boxOf(mods), ob = S.modBox, box = nb && ob ? { x0: Math.min(nb.x0, ob.x0), y0: Math.min(nb.y0, ob.y0), x1: Math.max(nb.x1, ob.x1), y1: Math.max(nb.y1, ob.y1) } : nb || ob;
+      relift(V, V.relief, box);
+      S.modBox = nb;
+      S.objKey = '';
     }
     const sel = [];
     cards.forEach((c) => { const x = c.selected ? c.selected() : null; if (x) sel.push(...x); });
     const key = JSON.stringify(objs) + sel.join();
-    if (key !== objKey) { objKey = key; V.setObjects([...BASE, ...objs], { ...OPTS, selectedIds: new Set(sel) }); cards.forEach((c) => (c.dirty = true)); }
+    if (key !== S.objKey) { S.objKey = key; V.setObjects([...S.BASE, ...objs], { ...S.OPTS, selectedIds: new Set(sel) }); cards.forEach((c) => (c.dirty = true)); }
     let any = false;
-    cards.forEach((c) => { if (c.dirty && (c.visible || !c.shown)) { render(c, true); any = true; } });
+    cards.forEach((c) => { if (c.dirty && (c.visible || !c.shown)) { render(S, c, true); any = true; } });
     // Eckverschattung, sobald nichts mehr läuft
-    if (any) { clearTimeout(aoT); aoT = setTimeout(() => { if (st === 2 && V.aoEnabled) cards.forEach((c) => c.shown && c.visible && render(c, false)); }, 260); }
+    if (any) { clearTimeout(S.aoT); S.aoT = setTimeout(() => { if (S.st === 2 && V.aoEnabled) cards.forEach((c) => c.shown && c.visible && render(S, c, false)); }, 260); }
   }
 
-  /** Karte anmelden: { canvas, cam, objects(), draw(), ghosts(), mods(), selected() } → Steuerung */
+  /** Karte anmelden: { scene: 'feat' | 'ter', canvas, cam, objects(), draw(), ghosts(), mods(), selected(), after() } → Steuerung */
   function attach(c) {
+    const S = sceneOf(c.scene || 'feat');
     c.ctx = c.canvas.getContext('2d');
     c.dirty = true; c.visible = false;
-    cards.add(c);
+    S.cards.add(c);
     const box = c.canvas.parentNode; // die Leinwand ist bis zum Laden ausgeblendet: Größe und Sichtbarkeit am Rahmen
-    const size = () => { const r = box.getBoundingClientRect(); if (!r.width) return; const w = Math.min(W, Math.round(r.width * Math.min(2, devicePixelRatio || 1))); c.canvas.width = w; c.canvas.height = Math.round(w / 1.5); c.dirty = true; kick(); };
+    const size = () => { const r = box.getBoundingClientRect(); if (!r.width) return; const w = Math.min(W, Math.round(r.width * Math.min(2, devicePixelRatio || 1))); c.canvas.width = w; c.canvas.height = Math.round(w / 1.5); c.dirty = true; kick(S); };
     new ResizeObserver(size).observe(box);
-    new IntersectionObserver((es) => { c.visible = es[0].isIntersecting; if (c.visible) { load(); c.dirty = true; kick(); } }, { rootMargin: '300px 0px' }).observe(box);
+    new IntersectionObserver((es) => { c.visible = es[0].isIntersecting; if (c.visible) { load(S); c.dirty = true; kick(S); } }, { rootMargin: '300px 0px' }).observe(box);
     return {
-      ready: () => (st === 2 ? Promise.resolve(true) : st === -1 ? Promise.resolve(false) : new Promise((f) => waiting.push(f))),
-      get ok() { return st === 2; },
-      update() { c.dirty = true; kick(); },
-      /** Weltpunkt (Ost, Nord) → Anteil am Bild (0–1), auf dem Gelände */
+      ready: () => (S.st === 2 ? Promise.resolve(true) : S.st === -1 ? Promise.resolve(false) : new Promise((f) => S.waiting.push(f))),
+      get ok() { return S.st === 2; },
+      get view() { return S.V; },
+      /** Bestandsgelände (Höhe relativ zum Bezugspunkt) und Höhe des Bezugspunkts über NN */
+      get relief() { return S.BASE_RELIEF; },
+      get datum() { return S.R ? S.R.meta.reliefDatum : 0; },
+      update() { c.dirty = true; kick(S); },
+      /** Weltpunkt (Ost, Nord[, Höhe relativ]) → Anteil am Bild (0–1); ohne Höhe auf dem Gelände */
       project(p) {
-        if (!c.vp || !R) return null;
-        const v = new R.THREE.Vector3(p.x, V.heightAt(p) ?? 0, -p.y).applyMatrix4(c.vp);
+        if (!c.vp || !S.R) return null;
+        const v = new S.R.THREE.Vector3(p.x, p.z ?? S.V.heightAt(p) ?? 0, -p.y).applyMatrix4(c.vp);
         return [(v.x + 1) / 2, (1 - v.y) / 2];
       },
     };
   }
 
   window.PlotraFeat3D = {
-    attach, cards, kick,
-    get view() { return V; },
-    /** Bestandsgelände (Höhe relativ zum Bezugspunkt) und Höhe des Bezugspunkts über NN */
-    get relief() { return BASE_RELIEF; },
-    get datum() { return R ? R.meta.reliefDatum : 0; },
+    attach,
+    get view() { return sceneOf('feat').V; },
+    get relief() { return sceneOf('feat').BASE_RELIEF; },
+    get datum() { const S = sceneOf('feat'); return S.R ? S.R.meta.reliefDatum : 0; },
     terrain: { applyTerrainMods, massBalance, meanHeightIn },
   };
 })();

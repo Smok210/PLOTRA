@@ -123,3 +123,13 @@
 /* Baumreihe in der 3D-Szene der App (feat-3d.js) über der Aufsicht */
 .fl-gl { display: none; position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; background: var(--map-land); }
 .fl-veg.is-3d .fl-gl { display: block; } /* Baumreihe und Gelände in der 3D-Szene der App */
+
+/* Höhengriff der Geländefläche (wie in der App): Doppelpfeil, beim Ziehen rote Lotlinie und Höhenschild */
+.fl-hd { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; opacity: 0; transition: opacity .25s; overflow: visible; }
+.fl-hd.on { opacity: 1; }
+.fl-hd__lot { fill: none; stroke: #e0493b; stroke-width: 1.2; }
+.fl-hd__lot--u { stroke-dasharray: 3 3; opacity: .7; }
+.fl-hd__g circle { fill: #fff; stroke: #22292b; stroke-width: 1.2; }
+.fl-hd__g path { fill: #22292b; }
+.fl-hd__tag { position: absolute; left: 0; top: 0; padding: 3px 7px; border-radius: 6px; background: rgba(255, 255, 255, .96); box-shadow: 0 0 0 1px var(--fog-50), 0 2px 6px rgba(0, 0, 0, .08); font-size: var(--fs-mini); line-height: 1.3; color: var(--text-1); white-space: nowrap; font-variant-numeric: tabular-nums; opacity: 0; transition: opacity .2s; pointer-events: none; }
+.fl-hd__tag.on { opacity: 1; }

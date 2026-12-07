@@ -358,9 +358,9 @@
   const ROW = { K: 4, X0: 32, X1: 288, Y: 75 };
   /* 3D (feat-3d.js): Baumreihe entlang der Bauflucht des Grundstücks der Szene, 63 m (Ost, Nord in m) */
   const ROW3 = { A: { x: -40, y: 62 }, B: { x: -14, y: 18 }, CAM: { x: -27, y: 40, z: 3, dist: 90, az: 105, polar: 58 } }; // entlang der Straße, Wilsdruffer Vorstadt
-  /* 3D-Gelände: ebene Fläche auf der Wiese westlich der Baumreihe, weit genug von der Parkfläche (die Karten teilen eine Szene) */
-  /* eigene Karte, eigene Stelle: Wiese im Nordwesten der Szene, weit weg von Baumreihe und Parkfläche (eine gemeinsame Szene) */
-  const TER3 = { POLY: [{ x: -173, y: 149 }, { x: -152, y: 162 }, { x: -164, y: 180 }, { x: -184, y: 166 }], CAM: { x: -168, y: 164, z: 2, dist: 66, az: -28, polar: 56 } };
+  /* 3D-Gelände: eigene Szene am Hang (assets/scene-ter: Wiese am Elbhang in Loschwitz, Dresden, rund 1 : 4 geneigt);
+     ebene Fläche quer zum Hang, Kamera von unten gegen den Hang wie im Video der App */
+  const TER3 = { POLY: [{ x: 236, y: -81 }, { x: 271, y: -85 }, { x: 277, y: -62 }, { x: 240, y: -61 }], CAM: { x: 257, y: -76, dist: 100, az: 200, polar: 54 } };
   /* Zahl der Felder wie pointsAlong(): n = round(Länge / Abstand), Bäume an beiden Enden */
   const rowFields = (lenM, spacing) => Math.max(1, Math.round(lenM / spacing));
 
@@ -382,9 +382,16 @@
   }
   /* Abtrag und Auftrag: h' = clamp(h, z − d/n, z + d/n) (terrainMod.ts: applyOne) */
   /* nur Abtrag: min(h, z + d/n), nur Auftrag: max(h, z − d/n) */
-  const modH = (h, d, z, amt, n, mode) => {
-    const lo = z - d / n, hi = z + d / n;
-    const t = mode === 'cut' ? Math.min(h, hi) : mode === 'fill' ? Math.max(h, lo) : clamp(h, lo, hi);
+  /* weiche Böschung (Vorgabe der App): feste Breite w, h' = mix(z, h, smoothstep(d / w)) */
+  const modH = (h, d, z, amt, n, mode, prof, w) => {
+    let t;
+    if (prof === 'smooth') {
+      const u = clamp(d / w, 0, 1), m = z + (h - z) * u * u * (3 - 2 * u);
+      t = mode === 'cut' ? Math.min(h, m) : mode === 'fill' ? Math.max(h, m) : m;
+    } else {
+      const lo = z - d / n, hi = z + d / n;
+      t = mode === 'cut' ? Math.min(h, hi) : mode === 'fill' ? Math.max(h, lo) : clamp(h, lo, hi);
+    }
     return h + (t - h) * amt;
   };
   function field(nx, ny, x0, y0, dx, dy) {
@@ -428,7 +435,7 @@
     const inp = (k) => root.querySelector(`[data-fl-in="${k}"]`) || stub(), out = (i) => i.parentNode.querySelector('output');
     const inS = inp('spacing'), inH = inp('height'), inL = inp('level'), inN = inp('slope');
     const outS = out(inS), outH = out(inH), outL = out(inL), outN = out(inN);
-    const modes = [...root.querySelectorAll('[data-fl-mode]')];
+    const modes = [...root.querySelectorAll('[data-fl-mode]')], profs = [...root.querySelectorAll('[data-fl-prof]')], slab = root.querySelector('[data-fl-slab]');
     const chip = document.createElement('span');
     chip.className = 'fl-chip';
     svg.parentNode.appendChild(chip);
@@ -451,8 +458,39 @@
         return out;
       };
       const closed3 = () => B.pts >= 4 && !B.hover3;
+      /* Höhengriff wie in der App: Doppelpfeil in der Mitte der Fläche, beim Ziehen rote Lotlinie und Höhenschild */
+      const hd = document.createElementNS(NS, 'svg');
+      hd.setAttribute('class', 'fl-hd'); hd.setAttribute('aria-hidden', 'true');
+      cv.after(hd);
+      const hdLine = el('path', { class: 'fl-hd__lot' }, hd), hdDash = el('path', { class: 'fl-hd__lot fl-hd__lot--u' }, hd);
+      const hdG = el('g', { class: 'fl-hd__g' }, hd);
+      el('circle', { r: 9 }, hdG);
+      el('path', { d: 'M0 -6.5L3.6 -1.8H-3.6ZM0 6.5L3.6 1.8H-3.6Z' }, hdG);
+      const hdTag = document.createElement('span');
+      hdTag.className = 'fl-hd__tag';
+      hd.after(hdTag);
+      const afterGl = () => {
+        const on = scene === 1 && closed3() && B.amt > 0.5;
+        hd.classList.toggle('on', on); hdTag.classList.toggle('on', on && performance.now() - B.lift < 1400);
+        if (!on) return;
+        const W = cv.clientWidth, H = cv.clientHeight, dw = Math.max(W, H * 1.5), dh = dw / 1.5;
+        const P = (q) => { const r = g3.project(q); return r && [r[0] * dw - (dw - W) / 2, r[1] * dh - (dh - H) / 2]; };
+        let cx = 0, cy = 0;
+        TER3.POLY.forEach((q) => { cx += q.x / TER3.POLY.length; cy += q.y / TER3.POLY.length; });
+        const z = B.z - datum, m = P({ x: cx, y: cy, z }), t = P({ x: cx, y: cy, z: z + 40 }), u = P({ x: cx, y: cy, z: z - 30 });
+        if (!m || !t || !u) return;
+        hd.setAttribute('viewBox', `0 0 ${W} ${H}`);
+        const lift = hdTag.classList.contains('on');
+        hdLine.setAttribute('d', lift ? `M${f2(t[0])} ${f2(t[1])}L${f2(m[0])} ${f2(m[1])}` : '');
+        hdDash.setAttribute('d', lift ? `M${f2(m[0])} ${f2(m[1])}L${f2(u[0])} ${f2(u[1])}` : '');
+        hdG.setAttribute('transform', `translate(${f2(m[0])} ${f2(m[1])})`);
+        hdTag.style.transform = `translate(${f2(m[0] + 16)}px,${f2(m[1] - 11)}px)`;
+        hdTag.textContent = dec(B.z, 1) + ' ' + T.asl;
+        if (lift) { clearTimeout(hdT); hdT = setTimeout(() => g3.update(), 1450); }
+      };
+      let hdT = 0;
       g3 = window.PlotraFeat3D.attach({
-        canvas: cv, cam: cam3,
+        scene: only === 1 ? 'ter' : 'feat', canvas: cv, cam: cam3,
         objects: () => {
           if (scene === 1) return closed3() ? [{ id: 'web-terrain', type: 'terrainMod', footprint: { type: 'polygon', polygon: TER3.POLY }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { name: 'Geländemodellierung 1', isVisible: true } }] : null;
           return row3.drawing || row3.f <= 0 ? null : [{ id: 'web-treerow', type: 'treeRow', footprint: { type: 'polyline', points: [ROW3.A, rowEnd(row3.f)], width: 1 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { name: 'Baumreihe 1', treeSpacing: A.spacing, treeHeight: A.height, isVisible: true } }];
@@ -465,6 +503,7 @@
         /* Geländemodellierung der App: Plateauhöhe relativ zum Bezugspunkt der Szene */
         mods: () => (scene === 1 && closed3() && B.amt > 0.5 ? [mod3()] : null),
         selected: () => (scene === 1 && closed3() ? ['web-terrain'] : null),
+        after: afterGl,
       });
     }
     const dec = (v, n) => (de ? v.toFixed(n).replace('.', ',') : v.toFixed(n));
@@ -534,8 +573,8 @@
     let zMean = 0, kIn = 0;
     for (let i = 0; i < M.h.length; i++) if (M.d[i] === 0) { zMean += M.h[i]; kIn++; }
     zMean = Math.round((zMean / kIn) * 10) / 10; // Vorgabe der Höhe: mittlere Geländehöhe in der Fläche (meanHeightIn)
-    const B = { z: zMean, amt: 1, pts: 4, hover: null, hover3: null, bld: 1, n: 1.5, mode: 'cutfill' };
-    const mod3 = () => ({ polygon: TER3.POLY, z: B.z - datum, slope: B.n, mode: B.mode });
+    const B = { z: zMean, amt: 1, pts: 4, hover: null, hover3: null, bld: 1, n: 1.5, mode: 'cutfill', prof: 'smooth', w: 5, lift: -1e9 };
+    const mod3 = () => ({ polygon: TER3.POLY, z: B.z - datum, slope: B.n, mode: B.mode, profile: B.prof, width: B.w });
     const zM = () => (use3 ? zMean3 : zMean);
     inL.min = (zMean - 3).toFixed(1); inL.max = (zMean + 3).toFixed(1); inL.value = zMean;
     const K = TE.K, PH = TE.H * K, sy = (h) => 220 - (h - TE.S0) * K;
@@ -568,8 +607,8 @@
       return d;
     }
     function paintTerrain() {
-      const z = B.z, amt = B.amt, n = B.n, mode = B.mode;
-      for (let i = 0; i < G.h.length; i++) G.v[i] = modH(G.h[i], G.d[i], z, amt, n, mode);
+      const z = B.z, amt = B.amt, n = B.n, mode = B.mode, pf = B.prof, w = B.w;
+      for (let i = 0; i < G.h.length; i++) G.v[i] = modH(G.h[i], G.d[i], z, amt, n, mode, pf, w);
       const minor = [], major = [];
       for (let lv = 202; lv <= 213; lv++) isoPath(G, lv, lv % 5 ? minor : major);
       pMinor.setAttribute('d', minor.join('')); pMajor.setAttribute('d', major.join(''));
@@ -583,14 +622,14 @@
       });
       /* Rand der bearbeiteten Fläche (Fläche und Böschung) */
       const edge = [];
-      if (amt > 0.02) { for (let i = 0; i < G.h.length; i++) G.v[i] = Math.abs(modH(G.h[i], G.d[i], z, 1, n, mode) - G.h[i]); isoPath(G, 0.05, edge); }
+      if (amt > 0.02) { for (let i = 0; i < G.h.length; i++) G.v[i] = Math.abs(modH(G.h[i], G.d[i], z, 1, n, mode, pf, w) - G.h[i]); isoPath(G, 0.05, edge); }
       pEdge.setAttribute('d', edge.join('')); pEdge.style.opacity = f2(amt);
       /* Massenbilanz gegen das Bestandsgelände (massBalance) */
       let cut = 0, fill = 0;
       if (use3) {
         if (amt > 0.5) { const mb = window.PlotraFeat3D.terrain.massBalance(rel3, mod3(), 1); cut = mb.cut; fill = mb.fill; }
         g3.update();
-      } else for (let i = 0; i < M.h.length; i++) { const d = modH(M.h[i], M.d[i], z, amt, n, mode) - M.h[i]; if (d > 1e-4) fill += d * cellA; else if (d < -1e-4) cut -= d * cellA; }
+      } else for (let i = 0; i < M.h.length; i++) { const d = modH(M.h[i], M.d[i], z, amt, n, mode, pf, w) - M.h[i]; if (d > 1e-4) fill += d * cellA; else if (d < -1e-4) cut -= d * cellA; }
       /* Vieleck: gezeichnete Ecken, dazu die Linie zum Zeiger */
       const P = TE.POLY.slice(0, B.pts).map((p) => [p[0] * K, p[1] * K]);
       let d = P.length ? 'M' + P.map((p) => f2(p[0]) + ' ' + f2(p[1])).join('L') : '';
@@ -598,17 +637,21 @@
       pPoly.setAttribute('d', d); pPoly.classList.toggle('is-set', B.pts >= 4 && !B.hover);
       nodes.forEach((n, i) => { n.setAttribute('transform', `translate(${TE.POLY[i][0] * K} ${TE.POLY[i][1] * K})`); n.style.opacity = i < B.pts ? 1 : 0; });
       /* Schnitt */
-      const cur = SH.map((h, i) => modH(h, SD[i], z, amt, n, mode));
+      const cur = SH.map((h, i) => modH(h, SD[i], z, amt, n, mode, pf, w));
       const line = (a) => 'M' + a.map((h, i) => f2(SX[i] * K) + ' ' + f2(sy(h))).join('L');
       sOld.setAttribute('d', line(SH)); sNew.setAttribute('d', line(cur));
       sGround.setAttribute('d', line(cur) + 'L320 220L0 220Z');
       sCut.setAttribute('d', areaPath(SH, cur, -1)); sFill.setAttribute('d', areaPath(SH, cur, 1));
-      const zb = modH(baseH(41, TE.SY), 0, z, amt, n, mode);
+      const zb = modH(baseH(41, TE.SY), 0, z, amt, n, mode, pf, w);
       bldS.setAttribute('y', f2(sy(zb + TE.BH)));
       bldP.style.opacity = bldS.style.opacity = f2(B.bld);
-      inL.value = z; inN.value = n;
+      const sm = pf === 'smooth';
+      inN.min = sm ? 2 : 0.5; inN.max = sm ? 15 : 5; inN.step = sm ? 0.5 : 0.1;
+      inL.value = z; inN.value = sm ? w : n;
+      if (slab) slab.textContent = sm ? T.width : T.slope;
+      profs.forEach((b) => { const on = b.dataset.flProf === pf; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       outL.textContent = dec(z, 1) + ' ' + T.asl;
-      outN.textContent = dec(n, 1);
+      outN.textContent = sm ? dec(w, 1) + ' m' : dec(n, 1);
       modes.forEach((b) => { const on = b.dataset.flMode === mode; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); });
       /* gerundet auf 10 m³ wie am Zeiger der App */
       const r10 = (v) => int(Math.round(v / 10) * 10);
@@ -640,7 +683,7 @@
     if (g3) g3.ready().then((ok) => {
       if (!ok) return;
       const F = window.PlotraFeat3D;
-      use3 = true; datum = F.datum; rel3 = F.relief;
+      use3 = true; datum = g3.datum; rel3 = g3.relief;
       /* Vorgabe der Höhe wie in der App: mittlere Geländehöhe in der Fläche (meanHeightIn), Regler ± 3 m */
       zMean3 = Math.round((datum + F.terrain.meanHeightIn(rel3, TER3.POLY)) * 10) / 10;
       inL.min = (zMean3 - 3).toFixed(1); inL.max = (zMean3 + 3).toFixed(1);
@@ -650,14 +693,15 @@
     });
     inS.addEventListener('input', () => { A.spacing = +inS.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
     const setB = (patch) => { Object.assign(B, patch, { amt: 1, pts: 4, hover: null, hover3: null, bld: 1 }); paintTerrain(); };
-    inL.addEventListener('input', () => setB({ z: +inL.value }));
-    inN.addEventListener('input', () => setB({ n: +inN.value }));
+    inL.addEventListener('input', () => setB({ z: +inL.value, lift: performance.now() }));
+    inN.addEventListener('input', () => setB(B.prof === 'smooth' ? { w: +inN.value } : { n: +inN.value }));
+    profs.forEach((b) => b.addEventListener('click', () => setB({ prof: b.dataset.flProf })));
     modes.forEach((b) => b.addEventListener('click', () => setB({ mode: b.dataset.flMode })));
     inH.addEventListener('input', () => { A.height = +inH.value; A.len = ROW.X1 - ROW.X0; A.drawing = false; setChip(''); paintRow(); });
     settle(only);
 
     if (reduce) return;
-    const pl = player(root, { resume: () => 0, rest: () => { A.spacing = 8; A.height = 8; B.z = zM(); B.n = 1.5; B.mode = 'cutfill'; settle(scene); } });
+    const pl = player(root, { resume: () => 0, rest: () => { A.spacing = 8; A.height = 8; B.z = zM(); B.n = 1.5; B.w = 5; B.prof = 'smooth'; B.mode = 'cutfill'; settle(scene); } });
     const steps = [];
     /* Zeiger auf einen Punkt der Baumreihe (x in der SVG-Aufsicht); in 3D auf den Punkt im Bild, Leinwand mit object-fit: cover */
     const at3 = (pt, ms) => {
@@ -689,7 +733,7 @@
     /* b) ebene Fläche zeichnen, Gelände passt sich an, dann die Höhe absenken */
     const stepB = steps.length;
     steps.push(() => {
-      pl.show(); pl.click(); B.z = zM(); B.n = 1.5; B.mode = 'cutfill'; B.amt = 0; B.pts = 0; B.hover = null; B.hover3 = null; B.bld = 0; setScene(1);
+      pl.show(); pl.click(); B.z = zM(); B.n = 1.5; B.w = 5; B.prof = 'smooth'; B.mode = 'cutfill'; B.amt = 0; B.pts = 0; B.hover = null; B.hover3 = null; B.bld = 0; setScene(1);
       terAt(0, 520);
       return 640;
     });
@@ -709,15 +753,15 @@
     /* Höhe: in 3D wie in der App die Fläche anheben (Auftrag mit Böschung), auf der SVG-Aufsicht absenken */
     const zUp = () => (use3 ? zM() + 2.5 : zM() - 1.2);
     steps.push(() => { pl.toThumb(inL, zM(), 620); return 680; });
-    steps.push(() => { pl.down(); pl.drag(inL, zUp(), 1500, (v) => { B.z = Math.round(v * 10) / 10; paintTerrain(); }); return 1560; });
+    steps.push(() => { pl.down(); pl.drag(inL, zUp(), 1500, (v) => { B.z = Math.round(v * 10) / 10; B.lift = performance.now(); paintTerrain(); }); return 1560; });
     steps.push(() => { pl.up(); pl.run(600, (e) => { B.bld = e; paintTerrain(); }); return 1900; });
-    /* Böschung flacher 1 : 1,5 → 1 : 3 */
-    steps.push(() => { pl.toThumb(inN, 1.5, 560); return 620; });
-    steps.push(() => { pl.down(); pl.drag(inN, 3, 1100, (v) => { B.n = Math.round(v * 10) / 10; paintTerrain(); }); return 1160; });
+    /* weiche Böschung breiter: 5 m → 10 m */
+    steps.push(() => { pl.toThumb(inN, 5, 560); return 620; });
+    steps.push(() => { pl.down(); pl.drag(inN, 10, 1100, (v) => { B.w = Math.round(v * 2) / 2; paintTerrain(); }); return 1160; });
     steps.push(() => { pl.up(); return 1200; });
     /* 3D: Fläche unter das Gelände legen (Abtrag), dann nur Abtrag */
     steps.push(() => { if (!use3) return 0; pl.toThumb(inL, B.z, 560); return 620; });
-    steps.push(() => { if (!use3) return 0; pl.down(); pl.drag(inL, zM() - 1.5, 1500, (v) => { B.z = Math.round(v * 10) / 10; paintTerrain(); }); return 1560; });
+    steps.push(() => { if (!use3) return 0; pl.down(); pl.drag(inL, zM() - 1.5, 1500, (v) => { B.z = Math.round(v * 10) / 10; B.lift = performance.now(); paintTerrain(); }); return 1560; });
     steps.push(() => { if (!use3) return 0; pl.up(); return 1200; });
     steps.push(() => { pl.to(modes[1], 0.5, 0.6, 520); return 580; });
     steps.push(() => { pl.click(); B.mode = 'cut'; paintTerrain(); return 2200; });
