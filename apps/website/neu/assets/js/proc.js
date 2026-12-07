@@ -219,6 +219,8 @@
   // Punkt auf einem Linienzug: ks = [[p, x, y], …]
   const along = (ks, p) => { if (p <= ks[0][0]) return [ks[0][1], ks[0][2]]; for (let i = 1; i < ks.length; i++) if (p <= ks[i][0]) { const t = eio(seg(p, ks[i - 1][0], ks[i][0])); return [lerp(ks[i - 1][1], ks[i][1], t), lerp(ks[i - 1][2], ks[i][2], t)]; } const l = ks[ks.length - 1]; return [l[1], l[2]]; };
   const VQ = (el) => '?v=' + (el.dataset.v || '1');
+  // Karten doppelt aufgelöst, sobald die Zeichenfläche mehr als ~1900 Gerätepixel breit ist (große Bildschirme, 4K)
+  const HI = (el) => ((el.clientWidth || 0) * Math.min(2, window.devicePixelRatio || 1) > 1900 ? '-2x' : '');
   let CANDS = null; const cands = (el) => CANDS || (CANDS = fetch(G3.base + 'cands.json' + VQ(el)).then((r) => r.json()).catch(() => null));
 
   /* ---------- 1 · Grundstück: Adresse → Flurstücke auf der Karte (2D, wie in der App) → Umgebung in 3D ---------- */
@@ -256,7 +258,7 @@
     // Zoom-out am Schluss: von der Flurstückskarte bis in den Maßstab der Standortkarte (site-base.webp, Grundstück bei SB_X/SB_Y, SB_S Bildpunkte je Meter)
     const SB_S = 0.234, SB_X = 516, SB_Y = 336;
     let base = null;
-    const getBase = () => { if (base !== null) return; base = false; const i = new Image(); i.decoding = 'async'; i.onload = () => { base = i; ask(); }; i.src = G3.base + 'site-base.webp' + VQ(el); };
+    const getBase = () => { if (base !== null) return; base = false; const i = new Image(); i.decoding = 'async'; i.onload = () => { base = i; ask(); }; i.src = G3.base + 'site-base' + HI(el) + '.webp' + VQ(el); };
     return (ctx, p) => {
       get(); if (p > 0.4) getBase();
       // 3D-Szene für den Baukörper schon laden; sie liegt unsichtbar unter der Zeichenfläche
@@ -328,7 +330,7 @@
     ui.append(head, ...pills, card);
     const hb = head.firstChild, hs = head.lastChild, rows = [...card.querySelectorAll('.ps-tr__r')], nb = card.querySelector('.ps-tr__n b'), ns = card.querySelector('.ps-tr__n s'), nu = card.querySelector('.ps-tr__n u i'), ne = card.querySelector('.ps-tr__h em');
     const IM = {}; let asked = false;
-    const load = () => { if (asked) return; asked = true; ORD.forEach((n) => { const i = new Image(); i.decoding = 'async'; i.onload = () => { IM[n] = i; ask(); }; i.src = G3.base + 'site-' + n + '.webp' + VQ(el); }); };
+    const load = () => { if (asked) return; asked = true; ORD.forEach((n) => { const i = new Image(); i.decoding = 'async'; i.onload = () => { IM[n] = i; ask(); }; i.src = G3.base + 'site-' + n + HI(el) + '.webp' + VQ(el); }); };
     const RMAX = Math.hypot(W * 0.55, H * 0.5) + 30;
     // Punkte auf der Karte (Bildpunkte der Zeichenfläche) und wohin das Schild zeigt
     const RP = [[580, 233, 16, -34], [650, 179, 16, -34], [681, 129, 16, -30]], WP = [[563, 310, -196, -46], [625, 283, 18, -44], [667, 460, 18, -6]], STOP = [530, 337];

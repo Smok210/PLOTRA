@@ -1114,7 +1114,7 @@ input[type=range] { touch-action: pan-y; }
 .ps-plan .o, .ps-plan .u, .ps-plan .sec, .ps-plan .x { opacity: 0; }
 /* Bedienelemente der Szenen: feste Bühne von 1120 × 652, per Skript auf die Fläche skaliert */
 .ps-ui { position: absolute; left: 0; top: 0; width: 1120px; height: 652px; transform-origin: 0 0; font: 400 13px/1.35 var(--font-sans); color: var(--ink); pointer-events: none; }
-.ps-ui > * { position: absolute; visibility: hidden; opacity: 0; will-change: transform, opacity; }
+.ps-ui > * { position: absolute; visibility: hidden; opacity: 0; }
 .ps-ui svg { width: 14px; height: 14px; flex: none; }
 .ps-ui > .ps-plan { visibility: visible; opacity: 1; left: 44px; right: 44px; top: 62px; bottom: 46px; will-change: auto; }
 .ps-ui .ps-plan svg { width: 100%; height: 100%; }
