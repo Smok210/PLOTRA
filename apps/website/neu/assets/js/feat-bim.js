@@ -386,19 +386,48 @@
   }
 
   /* ---------- Zeichnen ---------- */
-  var COL = {
-    plate: { top: '#ffffff', a: '#eef2f0', b: '#d9e1de', line: '#5d6f6a' },
-    wall: { top: '#34433f', a: '#f1f4f3', b: '#d6dedb', line: '#8b9995', topLine: '#34433f' },
-    furn: { top: '#ffffff', a: '#edf1ef', b: '#d9e1de', line: '#7c8f8a' },
-    door: { top: '#5f6669', a: '#f7f9f9', b: '#e2e8e6', line: '#7c8f8a' },
-    win: { top: '#9fc4c6', a: '#f1f4f3', b: '#d6dedb', line: '#5f9699' },
-    glass: { top: '#9fc4c6', a: 'rgba(159,196,198,.5)', b: 'rgba(120,170,173,.55)', line: '#5f9699' },
-    balc: { top: '#f6f9f8', a: '#e6ecea', b: '#d0dad6', line: '#7c8f8a' },
-    stair: { top: '#ffffff', a: '#e9eeec', b: '#d3dcd9', line: '#6f817c' },
-    rail: { top: 'rgba(0,0,0,0)', a: 'rgba(159,196,198,.28)', b: 'rgba(120,170,173,.34)', line: '#8fa6a2' },
-    sel: { top: '#3e7c80', a: '#a9cdcf', b: '#6fa5a8', line: '#2c6367', topLine: '#2c6367' },
-    hov: { top: '#7fb0b3', a: '#d6e8e8', b: '#b2d2d3', line: '#3e7c80', topLine: '#3e7c80' }
+  /* Linienzeichnung: Flächen in der Farbe der Bühne (verdeckte Kanten verschwinden), feine Kanten,
+     Wände im Schnitt als volle Fläche. Je eine Palette für hell und dunkel (html[data-theme]). */
+  var PAL = {
+    light: {
+      paper: '#f9fbfb', shade: '#eef2f1',
+      col: {
+        plate: { top: '#f9fbfb', a: '#f9fbfb', b: '#eef2f1', line: '#5f6669' },
+        wall: { top: '#22292b', a: '#f9fbfb', b: '#eef2f1', line: '#5f6669', topLine: '#22292b' },
+        furn: { top: '#f9fbfb', a: '#f9fbfb', b: '#f1f4f3', line: '#93989a' },
+        door: { top: '#93989a', a: '#f9fbfb', b: '#eef2f1', line: '#93989a' },
+        win: { top: '#9fc4c6', a: '#f9fbfb', b: '#eef2f1', line: '#5f9699' },
+        glass: { top: '#cfe2e3', a: 'rgba(159,196,198,.32)', b: 'rgba(120,170,173,.4)', line: '#5f9699' },
+        balc: { top: '#f9fbfb', a: '#f9fbfb', b: '#eef2f1', line: '#93989a' },
+        stair: { top: '#f9fbfb', a: '#f9fbfb', b: '#eef2f1', line: '#5f6669' },
+        rail: { top: 'rgba(0,0,0,0)', a: 'rgba(159,196,198,.18)', b: 'rgba(120,170,173,.24)', line: '#93989a' },
+        sel: { top: '#3e7c80', a: '#cfe2e3', b: '#9fc4c6', line: '#2c6367', topLine: '#2c6367' },
+        hov: { top: '#7fb0b3', a: '#e3efef', b: '#cfe2e3', line: '#3e7c80', topLine: '#3e7c80' }
+      },
+      facLine: '#5f9699', facA: '#e3efef', facB: '#cfe2e3', core: '#eef2f1', coreLine: '#93989a',
+      room: 'rgba(62,124,128,.12)', roomSel: 'rgba(62,124,128,.24)', acc: '#3e7c80', flat: '#c8cbcc', selDetail: '#e3efef', lab: '#5f6669', labAcc: '#2c6367'
+    },
+    dark: {
+      paper: '#121516', shade: '#181c1d',
+      col: {
+        plate: { top: '#121516', a: '#121516', b: '#181c1d', line: '#6e7b78' },
+        wall: { top: '#c9d1cf', a: '#121516', b: '#181c1d', line: '#6e7b78', topLine: '#c9d1cf' },
+        furn: { top: '#121516', a: '#121516', b: '#16191a', line: '#5a6366' },
+        door: { top: '#6e7b78', a: '#121516', b: '#181c1d', line: '#5a6366' },
+        win: { top: '#3e6d70', a: '#121516', b: '#181c1d', line: '#6fa3a5' },
+        glass: { top: '#1c2d2f', a: 'rgba(111,163,165,.22)', b: 'rgba(111,163,165,.3)', line: '#6fa3a5' },
+        balc: { top: '#121516', a: '#121516', b: '#181c1d', line: '#5a6366' },
+        stair: { top: '#121516', a: '#121516', b: '#181c1d', line: '#6e7b78' },
+        rail: { top: 'rgba(0,0,0,0)', a: 'rgba(111,163,165,.12)', b: 'rgba(111,163,165,.18)', line: '#5a6366' },
+        sel: { top: '#6fa3a5', a: '#24393b', b: '#1c2d2f', line: '#9fc4c6', topLine: '#9fc4c6' },
+        hov: { top: '#4f8689', a: '#1c2d2f', b: '#182628', line: '#6fa3a5', topLine: '#6fa3a5' }
+      },
+      facLine: '#6fa3a5', facA: '#1c2d2f', facB: '#182628', core: '#181c1d', coreLine: '#5a6366',
+      room: 'rgba(111,163,165,.12)', roomSel: 'rgba(111,163,165,.24)', acc: '#6fa3a5', flat: '#3a4043', selDetail: '#1c2d2f', lab: '#8a9092', labAcc: '#6fa3a5'
+    }
   };
+  var PX = PAL.light, COL = PX.col;
+  function setPal() { PX = PAL[document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light']; COL = PX.col; }
   function drawPrism(ctx, P, zb, cam, c, lw) {
     var s = cam.s, ox = cam.ox, oy = cam.oy, zl = zb + P.z0, zt = zl + P.h, i;
     ctx.lineWidth = lw; ctx.strokeStyle = c.line;
@@ -426,6 +455,7 @@
   function render(ctx, M, W, H, st, lang) {
     var e = st.e, f = st.f, cam = camFor(M, W, H, e, f), n = M.storeys.length, T = TXT[lang] || TXT.de, i, k;
     var lw = Math.max(0.6, Math.min(1, cam.s / 14));
+    setPal();
     ctx.clearRect(0, 0, W, H);
     ctx.lineJoin = 'round';
     var tone = function (id, base) { return id === st.sel ? COL.sel : id === st.hov ? COL.hov : base; };
@@ -435,14 +465,14 @@
       ctx.globalAlpha = S.alpha;
       M.plate.h = S.h;
       var pc = tone(sid, COL.plate);
-      drawPrism(ctx, M.plate, S.base, cam, pc === COL.plate ? pc : { top: i === M.detail && e > 0.6 ? '#ffffff' : pc.a, a: pc.a, b: pc.b, line: pc.line }, 1);
+      drawPrism(ctx, M.plate, S.base, cam, pc === COL.plate ? pc : { top: i === M.detail && e > 0.6 ? PX.paper : pc.a, a: pc.a, b: pc.b, line: pc.line }, 1);
       var zt = S.base + S.h, det = i === M.detail ? smooth(0.5, 1, e) : 0;
       // Fassade: Fenster und Balkone, solange das Haus geschlossen ist
       var shut = 1 - smooth(0, 0.45, e);
       if (shut > 0.02 && pc === COL.plate) {
         ctx.globalAlpha = S.alpha * shut;
         var zl0 = S.base, wl = lw * 0.7;
-        ctx.lineWidth = wl; ctx.strokeStyle = '#5f9699';
+        ctx.lineWidth = wl; ctx.strokeStyle = PX.facLine;
         for (k = 0; k < M.facWins.length; k++) {
           var W0 = M.facWins[k], za = zl0 + (W0.fd ? 0.1 : 0.9), zb2 = zl0 + Math.min(S.h - 0.45, 2.35);
           if (zb2 - za < 0.3) continue;
@@ -450,7 +480,7 @@
           ctx.beginPath();
           ctx.moveTo(ua, cam.oy + cam.s * (va - KZ * za)); ctx.lineTo(ub, cam.oy + cam.s * (vb - KZ * za));
           ctx.lineTo(ub, cam.oy + cam.s * (vb - KZ * zb2)); ctx.lineTo(ua, cam.oy + cam.s * (va - KZ * zb2)); ctx.closePath();
-          ctx.fillStyle = W0.dark ? '#86aeb0' : '#a9cacc'; ctx.fill(); ctx.stroke();
+          ctx.fillStyle = W0.dark ? PX.facB : PX.facA; ctx.fill(); ctx.stroke();
         }
         if (i > 0) for (k = 0; k < M.facBalc.length; k++) {
           drawPrism(ctx, M.facBalc[k].P, zl0, cam, COL.balc, wl);
@@ -461,7 +491,7 @@
       // Kern auf jeder Platte: Treppe und Aufzug laufen durch alle Geschosse
       if (e > 0.4) {
         ctx.globalAlpha = S.alpha * smooth(0.4, 1, e) * (i === M.detail ? 1 : 0.55);
-        ctx.fillStyle = '#eef2f0'; ctx.strokeStyle = '#93a39f'; ctx.lineWidth = lw * 0.8;
+        ctx.fillStyle = PX.core; ctx.strokeStyle = PX.coreLine; ctx.lineWidth = lw * 0.8;
         for (k = 0; k < M.coreFill.length; k++) { pathFlat(ctx, M.coreFill[k], zt, cam); ctx.fill(); }
         for (k = 0; k < M.corePoly.length; k++) { pathFlat(ctx, M.corePoly[k], zt, cam); ctx.stroke(); }
         ctx.beginPath();
@@ -481,12 +511,12 @@
           var F = M.flats[k], on = F.item === st.sel || F.item === st.hov;
           if (F.kind === 'room') {
             if (!on) continue;
-            pathFlat(ctx, F, zt, cam); ctx.fillStyle = F.item === st.sel ? 'rgba(62,124,128,.26)' : 'rgba(62,124,128,.12)'; ctx.fill();
-            ctx.strokeStyle = '#3e7c80'; ctx.lineWidth = lw; ctx.stroke();
+            pathFlat(ctx, F, zt, cam); ctx.fillStyle = F.item === st.sel ? PX.roomSel : PX.room; ctx.fill();
+            ctx.strokeStyle = PX.acc; ctx.lineWidth = lw; ctx.stroke();
           } else if (f > 0.3) {
             pathFlat(ctx, F, zt, cam);
-            if (on) { ctx.fillStyle = F.item === st.sel ? 'rgba(62,124,128,.26)' : 'rgba(62,124,128,.12)'; ctx.fill(); }
-            ctx.strokeStyle = on ? '#3e7c80' : '#aabcb7'; ctx.lineWidth = lw * 0.7; ctx.stroke();
+            if (on) { ctx.fillStyle = F.item === st.sel ? PX.roomSel : PX.room; ctx.fill(); }
+            ctx.strokeStyle = on ? PX.acc : PX.flat; ctx.lineWidth = lw * 0.7; ctx.stroke();
           }
         }
         for (k = 0; k < M.order.length; k++) {
@@ -497,7 +527,7 @@
             P.h = h * 0.28; P.z0 = h * 0.72; drawPrism(ctx, P, zt, cam, COL.glass, lw * 0.7); P.h = h; P.z0 = 0;
           } else drawPrism(ctx, P, zt, cam, c, P.kind === 'wall' ? lw * 0.8 : lw * 0.7);
           if (P.lines && f > 0.45 && cam.s > 9) {
-            ctx.strokeStyle = P.item === st.sel ? '#d6e8e8' : '#aabcb7'; ctx.lineWidth = lw * 0.6; ctx.beginPath();
+            ctx.strokeStyle = P.item === st.sel ? PX.selDetail : PX.flat; ctx.lineWidth = lw * 0.6; ctx.beginPath();
             for (var q = 0; q < P.lines.length; q++) {
               var Ln = P.lines[q];
               for (var r = 0; r < Ln.u.length; r++) { var X = cam.ox + cam.s * Ln.u[r], Y = cam.oy + cam.s * (Ln.v[r] - KZ * (zt + P.h)); if (r) ctx.lineTo(X, Y); else ctx.moveTo(X, Y); }
@@ -520,7 +550,7 @@
         ctx.globalAlpha = la;
         ctx.font = (i === M.detail ? '600 ' : '400 ') + '11px "Funnel Sans", system-ui, sans-serif';
         ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-        ctx.fillStyle = i === M.detail || sid === st.sel ? '#2c6367' : '#5f6669';
+        ctx.fillStyle = i === M.detail || sid === st.sel ? PX.labAcc : PX.lab;
         ctx.fillText(T.storey[i], cam.ox + cam.s * M.plate.u[li] - 9, cam.oy + cam.s * (M.plate.v[li] - KZ * (S.base + S.h / 2)));
       }
     }
@@ -719,6 +749,7 @@
         if (visible) { dirty = true; kick(); if (!auto.on) startAuto(); } else stopAuto();
       }, { threshold: 0.3 }).observe(root);
     } else { visible = true; load(); }
+    window.addEventListener('plotra:theme', function () { dirty = true; kick(); });
     document.addEventListener('visibilitychange', function () { if (document.hidden) stopAuto(); else if (visible) startAuto(); });
   }
 

@@ -360,7 +360,7 @@
   const ROW3 = { A: { x: -40, y: 62 }, B: { x: -14, y: 18 }, CAM: { x: -27, y: 40, z: 3, dist: 90, az: 105, polar: 58 } }; // entlang der Straße, Wilsdruffer Vorstadt
   /* 3D-Gelände: eigene Szene am Hang (assets/scene-ter: Wiese am Elbhang in Loschwitz, Dresden, rund 1 : 4 geneigt);
      ebene Fläche quer zum Hang, Kamera von unten gegen den Hang wie im Video der App */
-  const TER3 = { POLY: [{ x: 236, y: -81 }, { x: 271, y: -85 }, { x: 277, y: -62 }, { x: 240, y: -61 }], CAM: { x: 257, y: -76, dist: 100, az: 200, polar: 54 } };
+  const TER3 = { POLY: [{ x: 236, y: -81 }, { x: 271, y: -85 }, { x: 277, y: -62 }, { x: 240, y: -61 }], CAM: { x: 256, y: -72, z: null, dist: 100, az: 200, polar: 54 } }; // z: null = Bodenhöhe am Ziel (sonst erbt cam3 das z der Baumreihe)
   /* Zahl der Felder wie pointsAlong(): n = round(Länge / Abstand), Bäume an beiden Enden */
   const rowFields = (lenM, spacing) => Math.max(1, Math.round(lenM / spacing));
 

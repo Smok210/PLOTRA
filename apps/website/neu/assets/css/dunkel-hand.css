@@ -80,3 +80,7 @@
 /* KI-Abschnitt: Variantenkarten dunkel wie die Panels der App */
 [data-theme="dark"] .avar__in { background: rgba(28,33,34,.88); box-shadow: 0 20px 40px -20px rgba(0,0,0,.7), 0 0 0 1px rgba(255,255,255,.08); }
 [data-theme="dark"] .avar span { color: var(--text-2); }
+/* Baukörper-Schritt: gewählter Chip (Dichte) dunkel wie die übrigen Schalter */
+[data-theme="dark"] .sp-chips .on { border-color: #6FA3A5; background: #1C2D2F; color: var(--text); }
+/* BIM: Eigenschaftenfeld */
+[data-theme="dark"] .fb__info { background: rgba(26,30,32,.94); }
