@@ -29,7 +29,7 @@ export const PRODUKT = {
       sections: [
         {
           type: 'kapitel',
-          h: ['Alle Karten als Ebenen.', 'Obenauf das Planungsrecht.'],
+          h: ['Karten als Ebenen', 'mit Planungsrecht.'],
           lead: 'Gewässer, Grün, Erschließung, Nutzungen und Planungsrecht am Ort, aus öffentlichen Daten.',
           items: [
             ['Planungsrecht', 'Im Beispiel § 34 BauGB, kein Bebauungsplan. Liegt einer vor, legen Sie ihn als Ebene ab.'],
@@ -43,7 +43,7 @@ export const PRODUKT = {
         {
           type: 'karten',
           ruhig: true,
-          h: ['Was die Lage bedeutet.', 'Für Fußwege und Stellplätze.'],
+          h: ['Die Lage', 'für Fußwege und Stellplätze.'],
           cards: [
             { t: 'Weniger Stellplätze durch die Lage', text: 'Straßenbahn in 70 m, alle fünf Minuten: Nach Dresdner Satzung mindert die Lage den Bedarf, im Beispiel auf 45 Stellplätze.', scene: 'stellplaetze', alt: 'Haltestelle in 70 m mit Takt; Rechnung nach Stellplatzsatzung, im Beispiel 45 Stellplätze' },
             { t: 'Was zu Fuß erreichbar ist', text: 'Fußwege zu Haltestelle, Supermarkt, Schule und Park, gemessen auf dem Wegenetz.', scene: 'erreichbarkeit', delay: 300, alt: 'Umrisse für 5, 10 und 15 Minuten zu Fuß um das Grundstück, darin die Ziele nach Thema' },
@@ -51,7 +51,7 @@ export const PRODUKT = {
         },
         {
           type: 'abschnitt',
-          h: ['Jede Karte mit Quelle.', ''],
+          h: ['Quellen der Karten.', ''],
           lead: 'Auswahl der 13 Karten am Beispielgrundstück, mit Abdeckung und Herausgeber.',
           groups: [
             ['Grundlagen', [['Luftbild', 'weltweit · Mapbox'], ['Topografische Karte', 'bundesweit · BKG'], ['Luftbild Sachsen, DOP 20 cm', 'Sachsen · GeoSN']]],
@@ -109,7 +109,7 @@ export const PRODUKT = {
       sections: [
         {
           type: 'kapitel',
-          h: ['Jedes Geschoss', 'mit Rettungswegen geprüft.'],
+          h: ['Geschosse', 'mit geprüften Rettungswegen.'],
           lead: 'Im 1. Obergeschoss liegen 19 Wohnungen, jede mit gemessenem Rettungsweg.',
           items: [
             ['Rettungswege gemessen', 'Laufweg bis zum Treppenraum, geprüft gegen die zulässigen 35 m.'],
@@ -130,7 +130,7 @@ export const PRODUKT = {
         },
         {
           type: 'raumausschnitte',
-          h: ['Jeder Raum mit Fläche.', ''],
+          h: ['Räume mit Flächen.', ''],
           lead: 'Ausschnitte aus Bauteil 1 im 1. Obergeschoss, alle im gleichen Maßstab.',
           items: [
             ['Wohnküche', '26,0 m²', 'Grundrissausschnitt: Wohnküche mit 26,0 m², Küchenzeile und Esstisch'],
@@ -165,7 +165,7 @@ export const PRODUKT = {
       sections: [
         {
           type: 'kapitel',
-          h: ['Jede Zahl', 'in einer Tabelle.'],
+          h: ['Kennzahlen', 'in einer Tabelle.'],
           lead: 'BGF, Nutzfläche, Wohnungsmix und Stellplätze in einer Tabelle, als XLSX für Bauherrn und Amt.',
           items: [
             ['Flächen nach DIN 277', '9.071 m² BGF, davon 7.167 m² Nutzfläche, 79 %.'],
@@ -185,7 +185,7 @@ export const PRODUKT = {
         },
         {
           type: 'variantenvergleich',
-          h: ['Varianten gegen eine Referenz.', ''],
+          h: ['Variantenvergleich.', ''],
           lead: 'Die gewählten L-Formen als Referenz, daneben die U-Form aus der engeren Wahl mit 11 % mehr BGF und GFZ.',
           caption: 'Variantenvergleich Leipziger Straße 1: Variante 1 aus zwei L-Formen als Referenz gegen Variante 2 U-Form',
           cols: ['Kennwert', ['Variante 1', 'L-Formen', 'Referenz'], ['Variante 2', 'U-Form', '']],
@@ -200,7 +200,7 @@ export const PRODUKT = {
       nav: 'Export',
       title: 'Export',
       desc: 'Export aus PLOTRA: Grundstücksexposé je Variante, A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.',
-      h: ['Das Exposé für den Termin,', 'Dateien für Ihre Programme.'],
+      h: ['Exposé als PDF,', 'Dateien für CAD und BIM.'],
       lead: 'Das Grundstücksexposé als PDF in A3 oder A4, dazu DXF, 3DM, IFC und XLSX.',
       hero: {
         component: 'AusgabeFenster',
@@ -253,7 +253,7 @@ export const PRODUKT = {
       sections: [
         {
           type: 'kapitel',
-          h: ['Every map as a layer.', 'Planning law on top.'],
+          h: ['Maps as layers', 'with planning law.'],
           lead: 'Water, green, access, uses and planning law on site, from public data.',
           items: [
             ['Planning law', 'In the example § 34 BauGB, no development plan. If there is one, add it as a layer.'],
@@ -267,7 +267,7 @@ export const PRODUKT = {
         {
           type: 'karten',
           ruhig: true,
-          h: ['What the location means.', 'For walking and parking.'],
+          h: ['The location', 'for walking and parking.'],
           cards: [
             { t: 'Fewer parking spots thanks to the location', text: 'Tram 70 m away, every five minutes: under the Dresden bylaw the location lowers the demand, to 45 parking spots in the example.', scene: 'stellplaetze', alt: 'Stop 70 m away with timetable; calculation under the parking bylaw, 45 parking spots in the example' },
             { t: 'What is within walking distance', text: 'Walking routes to the stop, supermarket, school and park, measured on the path network.', scene: 'erreichbarkeit', delay: 300, alt: 'Outlines for 5, 10 and 15 minutes on foot around the plot, with destinations by theme' },
@@ -275,7 +275,7 @@ export const PRODUKT = {
         },
         {
           type: 'abschnitt',
-          h: ['Every map with its source.', ''],
+          h: ['Map sources.', ''],
           lead: 'A selection of the 13 maps at the example plot, with coverage and publisher.',
           groups: [
             ['Basics', [['Aerial image', 'worldwide · Mapbox'], ['Topographic map', 'Germany · BKG'], ['Aerial image Saxony, DOP 20 cm', 'Saxony · GeoSN']]],
@@ -334,7 +334,7 @@ export const PRODUKT = {
       sections: [
         {
           type: 'kapitel',
-          h: ['Every floor', 'checked for escape routes.'],
+          h: ['Floors', 'with checked escape routes.'],
           lead: 'The first floor has 19 units, each with a measured escape route.',
           items: [
             ['Escape routes measured', 'Route to the staircase, checked against the permitted 35 m.'],
@@ -355,7 +355,7 @@ export const PRODUKT = {
         },
         {
           type: 'raumausschnitte',
-          h: ['Every room with its area.', ''],
+          h: ['Rooms with areas.', ''],
           lead: 'Details from section 1 on the first floor, all at the same scale.',
           items: [
             ['Living/kitchen', '26.0 m²', 'Floor plan detail: living/kitchen with 26.0 m², kitchen run and dining table'],
@@ -392,7 +392,7 @@ export const PRODUKT = {
       sections: [
         {
           type: 'kapitel',
-          h: ['Every figure', 'in one table.'],
+          h: ['Key figures', 'in one table.'],
           lead: 'GFA, net internal area, unit mix and parking in one table, as XLSX for the client and the authority.',
           items: [
             ['Areas under DIN 277', '9,071 m² GFA, of which 7,167 m² net internal area, 79 %.'],
@@ -418,7 +418,7 @@ export const PRODUKT = {
         },
         {
           type: 'variantenvergleich',
-          h: ['Scenarios against a reference.', ''],
+          h: ['Option comparison.', ''],
           lead: 'The chosen L-shapes as the reference, next to the U-shape from the shortlist with 11 % more GFA and FAR.',
           caption: 'Scenario comparison Leipziger Straße 1: scenario 1 of two L-shapes as reference against scenario 2 U-shape',
           cols: ['Figure', ['Scenario 1', 'L-shapes', 'Reference'], ['Scenario 2', 'U-shape', '']],
@@ -433,7 +433,7 @@ export const PRODUKT = {
       nav: 'Export',
       title: 'Export',
       desc: 'Export from PLOTRA: a site report per scenario, A3 or A4 as PDF, plus PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC and XLSX.',
-      h: ['The site report for the meeting,', 'files for your software.'],
+      h: ['Site report as PDF,', 'files for CAD and BIM.'],
       lead: 'The site report as a PDF in A3 or A4, plus DXF, 3DM, IFC and XLSX.',
       hero: {
         component: 'AusgabeFenster',

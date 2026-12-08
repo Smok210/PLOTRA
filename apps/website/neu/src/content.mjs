@@ -176,7 +176,7 @@ const de = {
         title: 'PLOTRA für Projektentwicklung',
         desc: 'Grundstückspotenzial in Minuten: BGF, Wohnfläche, Wohnungen und Risiken, bevor das Gebot rausgeht.',
         kicker: 'Für Projektentwicklung',
-        h: ['Wissen, was ein Grundstück trägt,', 'bevor Sie bieten.'],
+        h: ['Grundstückspotenzial', 'vor dem Gebot.'],
         lead: 'Aus einer Adresse werden in Minuten Baukörper, Flächen und Wohnungszahlen. Geprüft nach Landesbauordnung, mit Fundstelle je Wert.',
         stats: [['Minuten', 'von der Adresse zur ersten Variante'], ['16', 'Landesbauordnungen als Regelprofil'], ['9', 'Exportformate für Bank, Büro und Behörde']],
         blocks: [
@@ -197,7 +197,7 @@ const de = {
         title: 'PLOTRA für Architekturbüros',
         desc: 'Variantenstudien, möblierte Grundrisse und Prüfungen nach Landesbauordnung in einem Modell.',
         kicker: 'Für Architekturbüros',
-        h: ['Mehr Entwurf,', 'weniger Flächenrechnen.'],
+        h: ['Variantenstudien', 'mit Grundrissen und Prüfung.'],
         lead: 'PLOTRA spielt Varianten durch und rechnet nach. Sie entscheiden, welche weitergezeichnet wird.',
         stats: [['Hunderte', 'städtebauliche Varianten in Sekunden'], ['Laufend', 'Abstandsflächen und Rettungswege geprüft'], ['DXF · IFC · 3DM', 'weiter im eigenen Werkzeug']],
         blocks: [
@@ -218,7 +218,7 @@ const de = {
         title: 'PLOTRA für Kommunen und Stadtplanung',
         desc: 'Potenzialflächen bewerten, Szenarien verständlich zeigen, Entwürfe auf gleicher Datengrundlage vergleichen.',
         kicker: 'Für Kommunen und Stadtplanung',
-        h: ['Potenziale im Bestand', 'sichtbar machen.'],
+        h: ['Potenzialflächen', 'im Bestand bewerten.'],
         lead: 'Baulücke, Konversionsfläche oder Quartier: PLOTRA zeigt, was auf einer Fläche möglich ist, und macht es für Gremien und Öffentlichkeit anschaulich.',
         stats: [['Amtlich', 'ALKIS, LoD2, DGM1 als Grundlage'], ['3D', 'Szenarien mit Schatten und Umgebung'], ['Gleiche Basis', 'für jeden Entwurf dieselben Kennzahlen']],
         blocks: [
@@ -410,7 +410,7 @@ const en = {
         title: 'PLOTRA for developers',
         desc: 'Plot potential in minutes: GFA, living area, apartments and risks before the bid goes out.',
         kicker: 'For developers',
-        h: ['Know what a plot can carry', 'before you bid.'],
+        h: ['Plot potential', 'before the bid.'],
         lead: 'An address becomes massing, areas and unit counts in minutes. Checked against the state building code, with a citation for every value.',
         stats: [['Minutes', 'from address to first option'], ['16', 'state building codes as rule profiles'], ['9', 'export formats for bank, office and authority']],
         blocks: [
@@ -431,7 +431,7 @@ const en = {
         title: 'PLOTRA for architecture firms',
         desc: 'Option studies, furnished floor plans and building code checks in one model.',
         kicker: 'For architecture firms',
-        h: ['More design,', 'less area counting.'],
+        h: ['Option studies', 'with floor plans and checks.'],
         lead: 'PLOTRA runs through the options and does the arithmetic. You decide which one gets drawn further.',
         stats: [['Hundreds', 'of urban layouts in seconds'], ['Continuous', 'setback and escape route checks'], ['DXF · IFC · 3DM', 'carry on in your own tools']],
         blocks: [
@@ -452,7 +452,7 @@ const en = {
         title: 'PLOTRA for municipalities and urban planning',
         desc: 'Assess potential sites, show scenarios clearly, compare designs on the same data.',
         kicker: 'For municipalities and urban planning',
-        h: ['Make potential in the', 'existing city visible.'],
+        h: ['Assess potential sites', 'in the existing city.'],
         lead: 'Gap site, brownfield or neighbourhood: PLOTRA shows what is possible on a site and makes it tangible for committees and the public.',
         stats: [['Official', 'ALKIS, LoD2, DGM1 as the basis'], ['3D', 'scenarios with shadows and surroundings'], ['Same basis', 'the same figures for every design']],
         blocks: [
