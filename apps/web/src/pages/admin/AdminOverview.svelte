@@ -161,7 +161,7 @@
     background: var(--petrol-100);
   }
   .hinweise li.bad i {
-    background: var(--fehler);
+    background: var(--sunrise-100);
   }
   .hinweise li.warn i {
     background: var(--sunrise-50, var(--sunrise-100));
@@ -313,6 +313,8 @@
     margin: 0;
   }
   .err {
-    color: var(--fehler);
+    color: var(--tinte);
+    padding-left: 8px;
+    border-left: 2px solid var(--sunrise-100);
   }
 </style>

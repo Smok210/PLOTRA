@@ -392,10 +392,6 @@ html.has-dot-cursor, html.has-dot-cursor a, html.has-dot-cursor button, html.has
   --z-abstand-flaeche: #8FB3A4;
   --z-abstand-linie: #5F8F78;
   --z-zone-text: #4D615B;
-  --fehler: #E5484D;
-  --fehler-tief: #C9383D;
-  --fehler-text: #B42F34;
-  --fehler-dunkel: #8A3B3B;
 }
 
 /* ---------- Ergänzungen für die Website ---------- */

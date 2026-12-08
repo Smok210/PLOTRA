@@ -103,7 +103,6 @@
   --akzent-100: #EEF39A;
   --akzent-50: #F4F7BC;
   --akzent-10: #FAFBE4;
-  --fehler: #E5484D;
   --gelb-50: #FEF1CD;
   --gelb-200: #FED167;
   --gelb-300: #FDB022;
@@ -205,7 +204,6 @@
   --p-farbe-inhalt: var(--site-select);
   --p-farbe-hinweis: var(--sunrise-100);
   --p-farbe-hinweis-flaeche: var(--sunrise-10);
-  --p-farbe-fehler: var(--fehler);
   --p-farbe-fokus: var(--petrol-100);
   --p-farbe-balken: var(--graphite-75);
   --p-text-mini: var(--p-schrift-11);
@@ -453,9 +451,6 @@
   --z-abstand-flaeche: #8FB3A4;
   --z-abstand-linie: #5F8F78;
   --z-zone-text: #4D615B;
-  --fehler-tief: #C9383D;
-  --fehler-text: #B42F34;
-  --fehler-dunkel: #8A3B3B;
   --font-display: var(--font-funnel-display), "Funnel Display", system-ui, sans-serif;
   --font-sans: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;
   --font-mono: var(--font-funnel-sans), "Funnel Sans", system-ui, sans-serif;

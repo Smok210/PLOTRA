@@ -337,7 +337,8 @@
     font-variant-numeric: tabular-nums;
   }
   .zahlen li.schlecht b {
-    color: var(--fehler);
+    color: var(--tinte);
+    box-shadow: inset 0 -2px 0 var(--sunrise-100);
   }
   .weiter {
     display: inline-flex;

@@ -68,7 +68,6 @@
       "inhalt": { "$value": "{marke.siteSelect}", "$description": "Grundstück, Auswahl in Szene und Plan" },
       "hinweis": { "$value": "{marke.sunrise100}" },
       "hinweis-flaeche": { "$value": "{marke.sunrise10}" },
-      "fehler": { "$value": "{marke.fehler}" },
       "fokus": { "$value": "{marke.petrol100}" },
       "balken": { "$value": "{marke.graphite75}", "$description": "Ist-Wert in Messbalken (Graphit 75: ≥ 3:1 gegen die Spur, 02.12.2026)" }
     },

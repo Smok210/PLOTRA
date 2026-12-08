@@ -253,7 +253,9 @@
     margin: 0;
   }
   .err {
-    color: var(--fehler);
+    color: var(--tinte);
+    padding-left: 8px;
+    border-left: 2px solid var(--sunrise-100);
     font-size: var(--p-schrift-13);
     margin: 8px 0 0;
   }

@@ -21,7 +21,6 @@ Stand 2026-12-02. Diese Seite gilt für App (`apps/web`) und Website (`apps/webs
 | Salbei | `--sage-100`, `-200`, `-600`, `-800`, `-900` | Marke „Farbfeld“ (01.12.2026): Farbfelder, Schein, dunkle Flächen |
 | Blau dunkel, Tinte | `--blue-800`, `--blue-900`, `--ink-brand` | Farbfelder und Text der Website, dunkle Bühne der App |
 | Akzent | `--akzent-100`, `-50`, `-10` | Gelb der Website (Kopfknopf, Auswahlmarke) |
-| Fehler | `--fehler` | nur echte Fehler |
 | Sunrise | `--sunrise-100 … --sunrise-10` | nicht mehr Marke/Licht (Nutzer 30.11.2026); in der App nur noch Warnungen (Hinweis/Verstoß) und Datenfarben |
 | Daten | Karte, Nutzungen, Raumarten, Sonne, Lärm, Standort-Themen | nur auf Marken in Szene, Plan, Karte, Grafik |
 
@@ -72,7 +71,7 @@ Kleine Unterschiede an vielen Stellen ergeben das „etwas off“. Das System le
 | Kurve | aus `cubic-bezier(0.16, 1, 0.3, 1)` · bewegung `cubic-bezier(0.77, 0, 0.175, 1)` |
 
 ### Rollen (bedeutung)
-- **Farbe:** `--p-farbe-text`, `-text-2`, `-text-3`, `-grund`, `-flaeche`, `-vertieft`, `-hover`, `-linie`, `-linie-2`, `-linie-stark`, `-aktion`, `-aktion-hover`, `-auf-aktion`, `-zustand`, `-zustand-flaeche`, `-zustand-linie`, `-auf-zustand`, `-inhalt`, `-hinweis`, `-hinweis-flaeche`, `-fehler`, `-fokus`, `-balken`. Sie zeigen auf Markenfarben und kippen mit ihnen im dunklen Modus.
+- **Farbe:** `--p-farbe-text`, `-text-2`, `-text-3`, `-grund`, `-flaeche`, `-vertieft`, `-hover`, `-linie`, `-linie-2`, `-linie-stark`, `-aktion`, `-aktion-hover`, `-auf-aktion`, `-zustand`, `-zustand-flaeche`, `-zustand-linie`, `-auf-zustand`, `-inhalt`, `-hinweis`, `-hinweis-flaeche`, `-fokus`, `-balken`. Sie zeigen auf Markenfarben und kippen mit ihnen im dunklen Modus.
 - **Schrift:** App-Bedienung `--p-text-mini` (11) · `-klein` (12) · `-ui` (13); Website `-meta` (15) · `-fliess` (16) · `-lead` · `-h3` · `-zahl` · `-h2` · `-h1` (gleitend, an den Referenzen gemessen).
 - **Tiefe:** `--p-schatten-schwebe` (Haarlinie als Ring) und `--p-schatten-overlay` (nur Menüs, Dialoge).
 
@@ -147,7 +146,7 @@ Nur aus den Designfarben Petrol, Salbei, Hellgelb, Orange, Lila und dem Blau des
 | Grundstücksnutzung | Gebäude Graphit, Parken Graphit 50, Wege Graphit 25, Grün Salbeigrün, frei Gelände 1 |
 | Abstandsflächen | Schraffur Salbei 800, Konflikt Orange 500 |
 
-Orange heißt in Daten wie in der Bedienung „kritisch/Warnung“; Rot nur für echte Fehler.
+Orange heißt in Daten wie in der Bedienung „kritisch/Warnung“ und steht auch für Fehler; ein eigenes Fehler-Rot gibt es nicht mehr (Nutzer 08.12.2026).
 
 ### Bewegung: eine Regel für App und Website (seit 02.12.2026)
 Tokens in `system.json` (`roh.dauer`, `roh.kurve`); für Motion/GSAP/Svelte als Zahlen in `bewegung.ts` (Website-Kopie `komponenten/bewegung.gen.ts`).

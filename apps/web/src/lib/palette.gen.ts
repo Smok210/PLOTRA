@@ -102,7 +102,6 @@ const HEX = {
   akzent100: '#EEF39A',
   akzent50: '#F4F7BC',
   akzent10: '#FAFBE4',
-  fehler: '#B42318',
   gelb50: '#FEF1CD',
   gelb200: '#FED167',
   gelb300: '#FDB022',
@@ -240,7 +239,6 @@ export const PALN: Readonly<Record<PalKey, number>> = {
   akzent100: 0xeef39a,
   akzent50: 0xf4f7bc,
   akzent10: 0xfafbe4,
-  fehler: 0xb42318,
   gelb50: 0xfef1cd,
   gelb200: 0xfed167,
   gelb300: 0xfdb022,
@@ -312,7 +310,6 @@ export const PAL_DARK: Readonly<Record<PalKey, string>> = {
   networkMinor: '#3C4570',
   akzent50: '#4A4E25',
   akzent10: '#24261A',
-  fehler: '#F97066',
 };
 /** Palettenfarbe mit Deckkraft als rgba()-Zeichenkette (Canvas, Mapbox, SVG) */
 export function palA(key: PalKey, alpha: number): string {

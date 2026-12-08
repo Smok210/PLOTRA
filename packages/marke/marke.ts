@@ -102,7 +102,6 @@ export const MARKE = {
   akzent100: '#EEF39A',
   akzent50: '#F4F7BC',
   akzent10: '#FAFBE4',
-  fehler: '#B42318',
   gelb50: '#FEF1CD',
   gelb200: '#FED167',
   gelb300: '#FDB022',

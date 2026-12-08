@@ -86,6 +86,8 @@
 }
 .fehler {
   margin: 0;
-  color: var(--fehler-text);
+  padding-left: 8px;
+  border-left: 2px solid var(--sunrise-100);
+  color: var(--ink);
   font-size: var(--p-schrift-13);
 }

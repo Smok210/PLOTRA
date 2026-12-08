@@ -203,8 +203,6 @@
   --akzent-50: #F4F7BC;
   --color-brand-akzent10: #FAFBE4;
   --akzent-10: #FAFBE4;
-  --color-brand-fehler: #B42318;
-  --fehler: #B42318;
   --color-brand-gelb50: #FEF1CD;
   --gelb-50: #FEF1CD;
   --color-brand-gelb200: #FED167;
@@ -409,9 +407,9 @@
   --color-semantic-border: #D5DEDB;
   --control-border-color: #D5DEDB;
   --color-semantic-border-strong: #AABCB7;
-  --color-semantic-error: #B42318;
-  --error-color: #B42318;
-  --color-semantic-error-hover: #B42318;
+  --color-semantic-error: #FF7A45;
+  --error-color: #FF7A45;
+  --color-semantic-error-hover: #FF7A45;
   --color-semantic-error-surface: #FFF2EC;
   --color-semantic-warning: #FF7A45;
   --warning-color: #FF7A45;
@@ -804,8 +802,6 @@
   --akzent-50: #4A4E25;
   --color-brand-akzent10: #24261A;
   --akzent-10: #24261A;
-  --color-brand-fehler: #F97066;
-  --fehler: #F97066;
   --color-white: #1A1E20;
   --color-black: #E6E8E8;
   --black: #E6E8E8;
@@ -896,9 +892,6 @@
   --color-semantic-border: #2C3133;
   --control-border-color: #2C3133;
   --color-semantic-border-strong: #4A5154;
-  --color-semantic-error: #F97066;
-  --error-color: #F97066;
-  --color-semantic-error-hover: #F97066;
   --color-semantic-success: #E6E8E8;
   --color-semantic-info: #9A9FA1;
   --color-semantic-focus-ring: #E6E8E8;

@@ -308,7 +308,7 @@
     background: var(--sunrise-50, var(--sunrise-100));
   }
   .status i.bad {
-    background: var(--fehler);
+    background: var(--sunrise-100);
   }
   dl {
     display: grid;
@@ -344,7 +344,7 @@
     background: var(--tinte);
   }
   .bar.voll i {
-    background: var(--fehler);
+    background: var(--sunrise-100);
   }
   .head {
     display: flex;
@@ -390,6 +390,8 @@
     font-weight: var(--p-gewicht-betont);
   }
   .err {
-    color: var(--fehler);
+    color: var(--tinte);
+    padding-left: 8px;
+    border-left: 2px solid var(--sunrise-100);
   }
 </style>

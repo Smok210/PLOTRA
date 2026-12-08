@@ -221,7 +221,9 @@
     margin: 0;
   }
   .err {
-    color: var(--fehler);
+    color: var(--tinte);
+    padding-left: 8px;
+    border-left: 2px solid var(--sunrise-100);
   }
   @media (max-width: 640px) {
     dl {

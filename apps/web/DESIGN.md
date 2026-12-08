@@ -48,7 +48,7 @@ Nur die Markenpalette aus `tokens.json` (`color.brand`), je mit 75/50/25/10 %-St
 | Blau (Inhalt) | Auswahl `#2F6FD0` (`--site-select`), Wohnungen `apt1–5` `#D3E1F4` `#B0C9EB` `#8AADDD` `#6590CC` `#4372B8` | **Inhalt:** Grundstück, Auswahl, Wohnungen in Szene und Plan |
 | Petrol | 100 `#3E7C80`, 50 `#9FC4C6`, 10 `#E3EFEF` | **nur Zustand der Bedienung** |
 | Akzent (Gelb) | 100 `#EEF39A`, 50 `#F4F7BC`, 10 `#FAFBE4` | Gelb der Website; in der App derzeit nicht verwendet |
-| Fehler | `#B42318` (dunkel `#F97066`) | nur echte Fehler (`--error-color`, Fehlertext) |
+| Fehler | Sunrise 100 | wie Hinweis: Marke/Punkt/Kante in Sunrise, Text bleibt Graphit (`--error-color`); kein eigenes Rot (Nutzer 08.12.2026) |
 | Sunrise | 100 `#FF7A45` … 10 `#FFF2EC` | **nur Warnungen** (Hinweis/Verstoß: Fläche 10, Marke/Balken 100) und Datenfarben; kein Licht, kein Verlauf, kein Akzent (Nutzer 01.12.2026: Warnungen in Orange besser als in Gelb) |
 | French Gray, Steel, Mist | `#C1CDD5`, `#ADB7BC`, `#EAEEF1` | Karte (Wasser), leise Hilfsflächen |
 

@@ -941,16 +941,6 @@
           }
         }
       },
-      "fehler": {
-        "$value": "#B42318",
-        "$type": "color",
-        "$description": "Marke 2026-12: echtes Rot nur für Fehler (statt Sunrise); App --error-color",
-        "$extensions": {
-          "plotra": {
-            "cssVar": "--fehler"
-          }
-        }
-      },
       "gelb50": {
         "$value": "#FEF1CD",
         "$type": "color",
@@ -1269,7 +1259,6 @@
     "color.brand.networkSoft": "#262C4A",
     "color.brand.networkMinor": "#3C4570",
     "color.brand.akzent50": "#4A4E25",
-    "color.brand.akzent10": "#24261A",
-    "color.brand.fehler": "#F97066"
+    "color.brand.akzent10": "#24261A"
   }
 }
