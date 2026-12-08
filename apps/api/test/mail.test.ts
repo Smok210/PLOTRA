@@ -8,7 +8,7 @@ import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { renderMail } from '../src/lib/mail.js';
 
-type Sent = { from: string; replyTo: string; to: string; subject: string; text: string; html: string };
+type Sent = Parameters<import('../src/lib/mail.js').Mailer['send']>[0];
 const outbox: Sent[] = [];
 let ctx: Ctx;
 let app: ReturnType<typeof createApp>;
@@ -40,10 +40,15 @@ describe('Mailversand', () => {
     expect(m.subject).toContain('Bestätigungscode');
     expect(m.text).toMatch(/Ihr Code: \d{6}/);
     expect(m.text).toContain('Hallo Erika,');
-    expect(m.text).toContain('melden Sie sich jederzeit gern bei mir');
-    expect(m.text).toContain('Vorschläge für weitere Funktionen');
-    expect(m.text).toContain('Nicolai Scheinhardt');
+    expect(m.text).toContain('Antworten Sie einfach auf diese E-Mail');
+    expect(m.text).toContain('Herzliche Grüße\nNicolai');
+    expect(m.text).not.toContain('Scheinhardt');
+    expect(m.html).not.toContain('Scheinhardt');
     expect(m.html).toContain('Herzliche Grüße');
+    expect(m.html).toContain('Willkommen bei PLOTRA.');
+    expect(m.html).toContain('https://plotra.ai/impressum/');
+    expect(m.html).toContain('cid:plotra-zeichen');
+    expect(m.attachments?.[0]).toMatchObject({ cid: 'plotra-zeichen', contentType: 'image/png' });
   });
 
   it('Passwort-Reset nur für bekannte Adressen (gleiche Antwort für unbekannte)', async () => {
