@@ -205,8 +205,11 @@ function problem(c) {
   <div class="wrap problem__grid">
     <h2 class="h2 problem__h" data-split="lines">${C.h.map((l, i) => `<span class="${i === C.h.length - 1 ? 'mute' : ''}">${esc(l)}</span>`).join(' ')}</h2>
     <figure class="gapc" data-facts>
-      <figcaption class="gapc__lbl">${esc(C.chart.label)}</figcaption>
-      <div class="gapc__bar" style="--w:${(C.chart.done[0] / C.chart.goal[0]).toFixed(3)}"><s></s><u></u></div>
+      <figcaption class="gapc__lbl">${esc(C.chart.label)}<span>${esc(C.chart.unit)}</span></figcaption>
+      <div class="gapc__grid" role="img" aria-label="${esc(`${C.chart.done[0].toLocaleString(loc)} ${C.chart.done[1]}, ${(C.chart.goal[0] - C.chart.done[0]).toLocaleString(loc)} ${C.chart.gap}, ${C.chart.goal[1]} ${C.chart.goal[0].toLocaleString(loc)}`)}">${(() => {
+        const n = Math.round(C.chart.goal[0] / 1000), f = Math.round(C.chart.done[0] / 1000);
+        return Array.from({ length: n }, (_, i) => (i < f ? `<i class="f" style="--c:${Math.floor(i / 10)}"></i>` : '<i></i>')).join('');
+      })()}</div>
       <div class="gapc__keys" style="--w:${(C.chart.done[0] / C.chart.goal[0]).toFixed(3)}">
         <p class="gapc__k gapc__k--done"><b data-count="${C.chart.done[0]}">${C.chart.done[0].toLocaleString(loc)}</b><span>${esc(C.chart.done[1])}</span></p>
         <p class="gapc__k gapc__k--gap"><b data-count="${C.chart.goal[0] - C.chart.done[0]}">${(C.chart.goal[0] - C.chart.done[0]).toLocaleString(loc)}</b><span>${esc(C.chart.gap)}</span></p>

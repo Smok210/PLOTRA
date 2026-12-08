@@ -3637,26 +3637,30 @@ input[type=range] { touch-action: pan-y; }
   .proc__body { grid-template-columns: clamp(340px, 20vw, 420px) minmax(0, 1fr); }
 }
 
-/* Problem (7.12.): These links ohne einzelne Wörter am Zeilenende, rechts ein Balken – fertig gegen Ziel, der Rest fehlt */
+/* Problem (8.12.): These links, rechts ein Raster ohne Farbe – 1 Feld = 1.000 Wohnungen; gefüllt = fertig 2025, leer = fehlt.
+   Vorher Petrol gegen Rot: Rot ist in der App für Fehler reserviert, und die Lücke ist kein Fehler im Produkt. */
 .problem__grid { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); align-items: center; }
 .problem__h { max-width: 15em; text-wrap: balance; }
 .problem__h > span { text-wrap: balance; }
-.gapc { margin: 0; display: grid; gap: 14px; }
-.gapc__lbl { font-size: var(--fs-ui); font-weight: 600; color: var(--text); }
-.gapc__bar { position: relative; display: flex; height: clamp(40px, 4.2vw, 56px); border-radius: 6px; overflow: hidden; box-shadow: inset 0 0 0 1.5px var(--fehler); }
-.gapc__bar s { display: block; flex: 0 0 calc(var(--w) * 100%); background: var(--petrol-100); transform: scaleX(0); transform-origin: left; transition: transform 1.4s cubic-bezier(.2,.7,.2,1); }
-.gapc__bar u { display: block; flex: 1; background: repeating-linear-gradient(-45deg, color-mix(in srgb, var(--fehler) 22%, transparent) 0 2px, transparent 2px 9px); opacity: 0; transition: opacity .6s .9s; }
-.facts.is-in .gapc__bar s, .gapc.is-in .gapc__bar s { transform: none; }
-.gapc.is-in .gapc__bar u { opacity: 1; }
+.gapc { margin: 0; display: grid; gap: 14px; --rows: 10; }
+.gapc__lbl { display: flex; justify-content: space-between; gap: 12px; font-size: var(--fs-ui); font-weight: 600; color: var(--text); }
+.gapc__lbl span { font-weight: 400; color: var(--text-2); font-size: var(--fs-meta); }
+.gapc__grid { display: grid; grid-auto-flow: column; grid-template-rows: repeat(var(--rows), auto); grid-auto-columns: minmax(0, 1fr); gap: clamp(2px, .28vw, 4px); }
+.gapc__grid i { aspect-ratio: 1; border-radius: 1.5px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); }
+.gapc__grid i.f { background: var(--text); box-shadow: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .gapc__grid i.f { background: transparent; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--text) 22%, transparent); transition: background-color .35s ease, box-shadow .35s ease; transition-delay: calc(var(--c) * 45ms + .2s); }
+  .gapc.is-in .gapc__grid i.f { background: var(--text); box-shadow: none; }
+}
 .gapc__keys { display: grid; grid-template-columns: calc(var(--w) * 100%) 1fr auto; column-gap: 12px; }
 .gapc__k { margin: 0; display: grid; gap: 4px; align-content: start; }
 .gapc__k b { font: 500 var(--fs-zahl)/1 var(--font-display); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .gapc__k span { font-size: var(--fs-meta); color: var(--text-2); }
-.gapc__k--gap b { color: var(--fehler); }
 .gapc__k--goal { text-align: right; } .gapc__k--goal b { color: var(--text-2); }
 .gapc__sum { margin: clamp(8px, 1.6vw, 20px) 0 0; font-size: var(--fs-lead); font-weight: 500; text-wrap: balance; }
 @media (max-width: 860px) {
   .problem__grid { grid-template-columns: 1fr; }
+  .gapc { --rows: 20; }
   .gapc__keys { grid-template-columns: 1fr 1fr; row-gap: 12px; }
   .gapc__k--goal { grid-column: 1 / -1; text-align: left; display: flex; gap: 8px; align-items: baseline; }
   .gapc__k--goal b { font-size: var(--fs-meta); }
