@@ -2,7 +2,7 @@
 import { APP_URL, WL } from './content.mjs';
 import { page, header, footer, cta, faq, shot, live } from './templates.mjs';
 import { esc, arrow, grain, isoScene, VARIANTS } from './parts.mjs';
-import { CLUSTER, CLUSTER_IDS, PFAD, datumText } from './inhalt.mjs';
+import { CLUSTER, CLUSTER_IDS, PFAD, datumText, mitVersion } from './inhalt.mjs';
 
 export const SITE = 'https://plotra.ai';
 export const NEWSLETTER_API = 'https://staging.plotra.ai/api/newsletter';
@@ -72,7 +72,7 @@ function head(c, r, { crumb, h, lead, cls = '', extra = '' }) {
 
 // ---------- Blog ----------
 // Titelbild des Artikels (Zeichnung zum Thema); ohne Bild die Isometrie der Themenfarbe
-const bildPfad = (r, a) => r + a.image.replace(/^\//, '');
+const bildPfad = (r, a) => r + mitVersion(a.image).replace(/^\//, '');
 const cover = (a, cls = '', r = '') => {
   if (a.image) return `<span class="cover cover--bild ${cls}" aria-hidden="true"><img src="${bildPfad(r, a)}" alt="" width="1200" height="675" loading="lazy" decoding="async"></span>`;
   const cl = CLUSTER[a.cluster];

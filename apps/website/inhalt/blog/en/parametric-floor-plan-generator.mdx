@@ -60,25 +60,13 @@ The output is a set of floor plates with units and cores, plus metrics such as u
 
 More in <Artikel k="ai-floor-plan-generator">AI Floor Plan Generator vs. Parametric Floor Plans</Artikel>.
 
-## How a floor plan generator works
+## What comes out
 
-Most generators work in stages. Each stage narrows the options before the next adds detail.
-
-<Grafik bild="/img/blog/grundriss-pipeline-en.svg" breite={1200} hoehe={380} alt="How a parametric floor plan generator works in five stages: skeleton with cores, division into apartments, room zoning, walls and doors, evaluation with metrics" unterschrift="Five stages from building outline to floor plate." />
-
-| Stage | What gets decided |
-|---|---|
-| 1. Skeleton | core positions, driven by circulation type, escape routes and length |
-| 2. Division | units along the facade, scored against target mix, widths and depth |
-| 3. Room zoning | living spaces on the facade, bathroom and storage towards the core |
-| 4. Walls and doors | thicknesses, door positions, usability checks |
-| 5. Evaluation | unit count, mix and areas from the actual plan |
-
-In stage 5 the metrics are taken from the generated plan instead of from a rule of thumb applied to <Begriff id="bgf">gross floor area</Begriff>.
+For feasibility, the result is what counts: stair core positions, apartments with room count and area, rooms down to the furniture, and metrics per floor. What matters is that the metrics are measured on the generated plan instead of derived from a rule of thumb applied to <Begriff id="bgf">gross floor area</Begriff>. Only then do they change when you change depth, circulation or mix.
 
 ## Worked example: one bar, three circulation types
 
-Take a bar building of 34 × 12 m with four storeys: 408 m² gross floor area per storey, 1,632 m² in total. The rule of thumb gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 apartments. The PLOTRA floor plan generator divides the same bar into two 17 m sections, each with its own stair core; with an access gallery, one core serves the whole bar.
+Take a bar building of 34 × 12 m with four storeys: 408 m² gross floor area per storey, 1,632 m² in total. The rule of thumb gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 apartments. The PLOTRA floor plan generator divides the same bar around two stair cores; with an access gallery, one core serves the whole bar.
 
 In German practice the core types have their own names: a *Zweispänner* has two apartments per core and floor, a *Dreispänner* three, and a *Laubengang* is an external access gallery.
 
@@ -139,7 +127,7 @@ A market overview: <Artikel k="floor-plan-generator-comparison">Best Floor Plan 
 
 ## How PLOTRA generates floor plans
 
-We build PLOTRA. It generates furnished floor plans and pre-checks them against building codes, starting with German ones. You start from an address or parcel, generate or draw the massing and read gross floor area, NUF, GFZ, GRZ, apartments and parking spaces. PLOTRA divides buildings into apartments: the building is split into sections, each with one stair core; for each section the engine picks a typology (two-, three- or four-unit core, access gallery) and a unit mix from a catalogue. The division is deterministic: the same inputs give the same apartments. Each apartment then gets walls, doors, windows and furniture and is checked against the building code of the state where the site lies (profiles for all 16 states); the editor lets you move walls and doors while areas update. Exports include DXF, IFC, XLSX and PDF.
+We build PLOTRA. It generates furnished floor plans and pre-checks them against building codes, starting with German ones. You start from an address or parcel, generate or draw the massing and read gross floor area, NUF, GFZ, GRZ, apartments and parking spaces. PLOTRA divides buildings into apartments with two-, three- or four-unit cores or an access gallery, to the unit mix you set. The same inputs give the same apartments. Each apartment gets walls, doors, windows and furniture and is checked against the building code of the state where the site lies (profiles for all 16 states); the editor lets you move walls and doors while areas update. Exports include DXF, IFC, XLSX and PDF.
 
 ## Further reading
 

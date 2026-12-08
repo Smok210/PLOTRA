@@ -3,6 +3,8 @@
 // zu statischem HTML im Stil der neuen Website.
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
+import { createHash } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { evaluate } from '@mdx-js/mdx';
 import remarkGfm from 'remark-gfm';
@@ -69,6 +71,20 @@ export function datumText(lang, iso) {
   return d.toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' });
 }
 
+// Bildadressen mit Inhaltskennung: plotra.ai lässt Bilder 24 h zwischenspeichern, neue Fassungen unter
+// gleichem Dateinamen kämen sonst erst am nächsten Tag an
+const PUBLIC = fileURLToPath(new URL('../../public/', import.meta.url));
+const kennung = new Map();
+export function mitVersion(pfad) {
+  if (!pfad || !pfad.startsWith('/') || pfad.includes('?')) return pfad;
+  if (!kennung.has(pfad)) {
+    const datei = join(PUBLIC, pfad.slice(1));
+    kennung.set(pfad, existsSync(datei) ? createHash('md5').update(readFileSync(datei)).digest('hex').slice(0, 8) : '');
+  }
+  const v = kennung.get(pfad);
+  return v ? `${pfad}?v=${v}` : pfad;
+}
+
 export function ladeInhalte(wurzel) {
   const artikel = [], begriffe = [];
   for (const lang of SPRACHEN) {
@@ -123,7 +139,7 @@ export async function renderMdx(eintrag, alle, r) {
   const { lang } = eintrag;
   const zuArtikel = (k) => alle.artikel.find((a) => a.lang === lang && a.translationKey === k);
   const zuBegriff = (k) => alle.begriffe.find((b) => b.lang === lang && b.translationKey === k);
-  const bild = (src) => (src && src.startsWith('/') ? r + src.slice(1) : src);
+  const bild = (src) => (src && src.startsWith('/') ? r + mitVersion(src).slice(1) : src);
   const Ueberschrift = (Tag) => ({ children }) => h(Tag, { id: anker(textVon(children)) }, children);
   const components = {
     h2: Ueberschrift('h2'),

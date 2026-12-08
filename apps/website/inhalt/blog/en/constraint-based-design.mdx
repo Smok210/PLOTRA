@@ -78,7 +78,7 @@ In practice, most automated layout generation works in stages: stair cores, then
 
 ## Worked example: three valid solutions for one building
 
-A bar building of 34 × 12 m with four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor, 1,632 m² in total. With two-unit or three-unit cores (German *Zweispänner* and *Dreispänner*: two or three apartments off one stair per floor), the PLOTRA division engine splits it into two 17 m segments, each with its own stair. With an access deck on the north side, one stair serves the whole bar. The same rules yield three valid layouts:
+A bar building of 34 × 12 m with four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor, 1,632 m² in total. With two-unit or three-unit cores (German *Zweispänner* and *Dreispänner*: two or three apartments off one stair per floor), PLOTRA divides it around two stairs. With an access deck on the north side, one stair serves the whole bar. The same rules yield three valid layouts:
 
 <Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={580} alt="Constraint-based design, solution 1 from the PLOTRA floor plan generator: two two-unit cores in a 34 × 12 m bar with four 2-bedroom apartments of 79 to 82 m²" unterschrift="Solution 1: two two-unit cores, four apartments per floor." />
 
@@ -113,7 +113,7 @@ The useful output is the **conflict set**: the smallest group of rules that cann
 
 ## What PLOTRA checks
 
-We build PLOTRA. It generates massing and furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. On the massing, setbacks under the building code of the site's state and the 22 m high-rise threshold are checked. Buildings are divided into apartments with a unit mix per segment; floor plans are checked against the building code of that state (profiles for all 16 states), and the escape route from each apartment to the stair is measured. Floor plans show the living area under WoFlV.
+We build PLOTRA. It generates massing and furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. On the massing, setbacks under the building code of the site's state and the 22 m high-rise threshold are checked. Buildings are divided into apartments to the unit mix you set; floor plans are checked against the building code of that state (profiles for all 16 states), and the escape route from each apartment to the stair is measured. Floor plans show the living area under WoFlV.
 
 The search methods above are general methods, not a description of how PLOTRA works internally. Accessible apartments are pre-checked against DIN 18040-2 on the floor plan (door widths, hallways, manoeuvring spaces); thresholds, control heights and sanitary fittings remain design evidence. PLOTRA does not replace a fire safety concept.
 

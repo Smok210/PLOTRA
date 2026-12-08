@@ -17,17 +17,17 @@ import sys
 PAL = dict(white='#FFFFFF', graphite100='#22292B', graphite75='#5F6669', graphite50='#93989A', graphite25='#C8CBCC',
            graphite10='#E8EAEA', fog10='#F3F6F5', fog50='#D5DEDB', petrol100='#3E7C80')
 APT = ['#DDEAF3', '#BFD5E3', '#9DBCD1', '#7CA4BE', '#5C8DAB']  # apt1 … apt5 (1 … 5 Zimmer)
-ROOM = {  # roomColors.ts ROOM_FILL
-    'WOHNEN': '#FDE7A6', 'ESSEN': '#FDE7A6', 'WOHNKUECHE': '#FDE7A6', 'KUECHE': '#FCCFBF',
-    'SCHLAFEN': '#DCD3F1', 'ZIMMER': '#DCD3F1', 'BAD': '#BFD3E1', 'WC': '#BFD3E1', 'WCC': '#BFD3E1', 'WCD': '#BFD3E1',
-    'WCW': '#BFD3E1', 'DIELE': '#F1F1EC', 'DIELE_MITTELZONE': '#F1F1EC', 'FLUR': '#F1F1EC', 'ABSTELL': '#D5DEDB',
-    'HWR': '#D5DEDB', 'FREISITZ': '#C9DDB8',
+ROOM = {  # Raumfarben aus dem Website-Farbfeld (Blau/Nebel/Petrol), nicht roomColors.ts (Lila/Gelb = altes Farbkonzept)
+    'WOHNEN': '#BFD5E3', 'ESSEN': '#BFD5E3', 'WOHNKUECHE': '#BFD5E3', 'KUECHE': '#D3E2EC',
+    'SCHLAFEN': '#E4EDF3', 'ZIMMER': '#E4EDF3', 'BAD': '#D5DEDB', 'WC': '#D5DEDB', 'WCC': '#D5DEDB', 'WCD': '#D5DEDB',
+    'WCW': '#D5DEDB', 'DIELE': '#F3F6F5', 'DIELE_MITTELZONE': '#F3F6F5', 'FLUR': '#F3F6F5', 'ABSTELL': '#E8EAEA',
+    'HWR': '#E8EAEA', 'FREISITZ': '#DCE8E2',
 }
 EN = {'Wohnküche': 'Kitchen-living', 'Wohnen/Kochen/Essen': 'Living/kitchen', 'Wohnen': 'Living', 'Essen': 'Dining',
       'Küche': 'Kitchen', 'Schlafen': 'Bedroom', 'Zimmer': 'Room', 'Bad': 'Bath', 'WC': 'WC', 'Diele': 'Hall',
       'Flur': 'Corridor', 'Abstellraum': 'Storage', 'HWR': 'Utility', 'Balkon': 'Balcony', 'Loggia': 'Loggia',
       'Terrasse': 'Terrace', 'Gäste-WC': 'Guest WC'}
-FL = {'kgf': '#5F6669', 'vf': '#FDE7A6', 'nuf': '#BFD5E3', 'fr': '#F3F6F5'}  # Flächenarten (Modus flaechen)
+FL = {'kgf': '#5F6669', 'vf': '#B9D3D2', 'nuf': '#BFD5E3', 'fr': '#F3F6F5'}  # Flächenarten (Modus flaechen)
 FONT = "'Funnel Sans', Helvetica, Arial, sans-serif"
 
 
@@ -117,7 +117,7 @@ def main():
         elif cls == 's-window':
             out.append(re.sub(r'class="[^"]+"', f'fill="{PAL["white"]}" stroke="{PAL["graphite100"]}" stroke-width="12"', t))
         elif cls == 's-freisitz':
-            out.append(re.sub(r'class="[^"]+"', f'fill="{"#C9DDB8" if mode == "detail" else PAL["fog10"]}" stroke="{PAL["graphite50"]}" stroke-width="14"', t))
+            out.append(re.sub(r'class="[^"]+"', f'fill="{"#DCE8E2" if mode == "detail" else PAL["fog10"]}" stroke="{PAL["graphite50"]}" stroke-width="14"', t))
         elif cls == 's-furniture':
             if mode == 'detail' and (not mark or unit in mark):
                 out.append(re.sub(r'class="[^"]+"', f'fill="none" stroke="{PAL["graphite50"]}" stroke-width="11"', t))

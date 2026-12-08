@@ -60,25 +60,13 @@ Das Ergebnis sind Geschosspläne mit Wohnungen und Treppenhäusern, dazu Kennzah
 
 Mehr dazu in <Artikel k="ai-floor-plan-generator">KI-Grundriss-Generator oder parametrische Grundrisse</Artikel>.
 
-## Arbeitsweise in fünf Stufen
+## Was am Ende herauskommt
 
-Die meisten Generatoren arbeiten in Stufen. Jede Stufe schränkt die Möglichkeiten ein, bevor die nächste Details ergänzt.
-
-<Grafik bild="/img/blog/grundriss-pipeline-de.svg" breite={1200} hoehe={380} alt="So arbeitet ein parametrischer Grundriss-Generator in fünf Stufen: Grundgerüst mit Treppenkernen, Teilung in Wohnungen, Raumzonierung, Wände und Türen, Auswertung mit Kennzahlen" unterschrift="Fünf Stufen vom Baukörper zum Geschossplan." />
-
-| Stufe | Was entschieden wird |
-|---|---|
-| 1. Grundgerüst | Lage der Treppenhäuser, abhängig von Erschließungstyp, Rettungswegen und Länge |
-| 2. Teilung | Wohnungen entlang der Fassade, bewertet nach Zielmix, Breiten und Tiefe |
-| 3. Raumzonierung | Wohnräume an der Fassade, Bad und Abstellraum zum Kern |
-| 4. Wände und Türen | Dicken, Türlagen, Prüfung der Nutzbarkeit |
-| 5. Auswertung | Wohnungszahl, Mix, Flächen aus dem tatsächlichen Plan |
-
-In Stufe 5 werden die Kennzahlen aus dem erzeugten Grundriss gemessen und nicht über einen Pauschalfaktor aus der <Begriff id="bgf">BGF</Begriff> abgeleitet.
+Für die Machbarkeit zählt das Ergebnis: Lage der Treppenhäuser, Wohnungen mit Zimmerzahl und Fläche, Räume bis zum Möbel und Kennzahlen je Geschoss. Wichtig ist, dass die Kennzahlen aus dem erzeugten Grundriss gemessen und nicht über einen Pauschalfaktor aus der <Begriff id="bgf">BGF</Begriff> abgeleitet werden. Nur dann ändern sie sich, wenn Sie Tiefe, Erschließung oder Mix ändern.
 
 ## Rechenbeispiel: Riegel 34 × 12 m mit drei Erschließungstypen
 
-Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² Geschossfläche je Geschoss, 1.632 m² gesamt. Der Pauschal-Überschlag lautet 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen. Die PLOTRA-Engine teilt denselben Riegel in zwei Abschnitte zu 17 m mit je einem Treppenhaus; beim Laubengang erschließt ein Treppenhaus den ganzen Riegel.
+Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² Geschossfläche je Geschoss, 1.632 m² gesamt. Der Pauschal-Überschlag lautet 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen. PLOTRA teilt denselben Riegel mit zwei Treppenhäusern; beim Laubengang erschließt ein Treppenhaus den ganzen Riegel.
 
 <Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Parametrischer Grundriss-Generator, zwei Zweispänner: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 79 bis 82 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
 
@@ -137,7 +125,7 @@ Einen Marktüberblick gibt <Artikel k="floor-plan-generator-comparison">Grundris
 
 ## Grundrisserzeugung in PLOTRA
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper und lesen Kennzahlen wie BGF, NUF, GFZ, GRZ, Wohnungen und Stellplätze. PLOTRA teilt Baukörper in Wohnungen: Der Baukörper wird in Abschnitte mit je einem Treppenhaus geteilt; je Abschnitt wählt die Engine eine Typologie (Zwei-, Drei-, Vierspänner, Laubengang) und einen Wohnungsmix aus einem Katalog. Die Teilung ist deterministisch: Gleiche Eingaben ergeben dieselben Wohnungen. Daraus entstehen Grundrisse mit Wänden, Türen, Fenstern und Möbeln, die nach der Bauordnung des Landes vorgeprüft werden, in dem das Grundstück liegt (Profile für alle 16 Länder), und sich im Editor anpassen lassen. Exportieren lässt sich unter anderem als DXF, IFC, XLSX oder PDF.
+Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper und lesen Kennzahlen wie BGF, NUF, GFZ, GRZ, Wohnungen und Stellplätze. PLOTRA teilt Baukörper in Wohnungen, mit Zwei-, Drei-, Vierspännern oder Laubengang und dem Wohnungsmix, den Sie vorgeben. Gleiche Eingaben ergeben dieselben Wohnungen. Es entstehen Grundrisse mit Wänden, Türen, Fenstern und Möbeln, die nach der Bauordnung des Landes vorgeprüft werden, in dem das Grundstück liegt (Profile für alle 16 Länder), und sich im Editor anpassen lassen. Exportieren lässt sich unter anderem als DXF, IFC, XLSX oder PDF.
 
 ## Weiterlesen
 

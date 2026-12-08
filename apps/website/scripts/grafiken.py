@@ -600,7 +600,6 @@ def main():
         schreibe(f'varianten-{L}.svg', varianten(L))
         schreibe(f'abstand-schnitt-{L}.svg', schnitt_abstand(L))
         schreibe(f'abstand-laender-{L}.svg', laender(L))
-        schreibe(f'grundriss-pipeline-{L}.svg', pipeline(L))
         schreibe(f'wohnungsmix-{L}.svg', mix(L))
         schreibe(f'grz-gfz-{L}.svg', grz_gfz(L))
         schreibe(f'abstand-aufsicht-{L}.svg', abstand_aufsicht(L))

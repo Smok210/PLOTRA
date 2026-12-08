@@ -4,6 +4,7 @@
   Grundrisse   – echte Ergebnisse des Grundrissgenerators (packages/floorplan), über app_grundriss.py in App-Farben
   3D-Ansichten – Ausschnitte der Aufnahmen aus dem Betrachter der App (neu/assets/img/app, neu/assets/scene)
   Lagepläne    – entstehen in app_lageplan.mjs (sitePlanSVG der App)
+  Rettungswege – titel-gebaeudeklassen.svg entsteht in app_rettungswege.py
 
 Aufruf (aus apps/website/scripts): python3 app_titel.py GEN_DIR
 GEN_DIR enthält die Generator-SVGs (Dateinamen siehe PLAENE), erzeugt mit dem Generator-Test (siehe app_grundriss.py).
@@ -30,7 +31,6 @@ RASTER = {
     'vs-hektar': ('fac-holz.webp', .5, .5, 1.0),
     'vs-forma': ('sun-simulation.webp', .5, .5, 1.0),
     'machbarkeit-minuten': ('rendering.webp', .5, .5, 1.0),
-    'gebaeudeklassen': ('sun-fassade.webp', .5, .5, 1.0),
     'abstandsflaechen-prinzip': ('law.webp', .5, .5, 1.0),
     'vs-testfit': ('sun-wohnung.webp', .5, .5, 1.0),
     'machbarkeitsstudie-kosten': ('s3-15.webp', .36, .55, 1.35),
