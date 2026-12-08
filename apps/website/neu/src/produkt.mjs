@@ -34,7 +34,7 @@ export const PRODUKT = {
           items: [
             ['Planungsrecht', 'Im Beispiel § 34 BauGB, kein Bebauungsplan. Liegt einer vor, legen Sie ihn als Ebene ab.'],
             ['Lärm und Hochwasser', 'Straßen- und Schienenlärm sowie Hochwassergefahrenflächen als zuschaltbare Ebenen.'],
-            ['Eigene Pläne', 'Eigene Pläne laden Sie als weitere Ebene hoch.'],
+            ['Eigene Pläne', 'Hochladen und als weitere Ebene ablegen.'],
           ],
           scene: 'schichten',
           dauer: 3400,
@@ -43,7 +43,7 @@ export const PRODUKT = {
         {
           type: 'karten',
           ruhig: true,
-          h: ['Was die Lage bedeutet.', 'Zu Fuß und für Stellplätze.'],
+          h: ['Was die Lage bedeutet.', 'Für Fußwege und Stellplätze.'],
           cards: [
             { t: 'Weniger Stellplätze durch die Lage', text: 'Straßenbahn in 70 m, alle fünf Minuten: Nach Dresdner Satzung mindert die Lage den Bedarf, im Beispiel auf 45 Stellplätze.', scene: 'stellplaetze', alt: 'Haltestelle in 70 m mit Takt; Rechnung nach Stellplatzsatzung, im Beispiel 45 Stellplätze' },
             { t: 'Was zu Fuß erreichbar ist', text: 'Fußwege zu Haltestelle, Supermarkt, Schule und Park, gemessen auf dem Wegenetz.', scene: 'erreichbarkeit', delay: 300, alt: 'Umrisse für 5, 10 und 15 Minuten zu Fuß um das Grundstück, darin die Ziele nach Thema' },
@@ -52,7 +52,7 @@ export const PRODUKT = {
         {
           type: 'abschnitt',
           h: ['Jede Karte mit Quelle.', ''],
-          lead: 'Auswahl der 13 Karten am Beispielgrundstück. Eigene Pläne laden Sie als weitere Ebene hoch.',
+          lead: 'Auswahl der 13 Karten am Beispielgrundstück, mit Abdeckung und Herausgeber.',
           groups: [
             ['Grundlagen', [['Luftbild', 'weltweit · Mapbox'], ['Topografische Karte', 'bundesweit · BKG'], ['Luftbild Sachsen, DOP 20 cm', 'Sachsen · GeoSN']]],
             ['Kataster', [['Flurstücke Sachsen', 'Sachsen · GeoSN']]],
@@ -68,17 +68,17 @@ export const PRODUKT = {
       title: 'Baukörper',
       desc: 'Baukörper in PLOTRA: Ziel-GFZ vorgeben, U-Form, Zeilen, Winkel, Blockrand oder Punkthaus generieren, Abstandsflächen eingerechnet.',
       h: ['Baukörper', 'aus Parametern generiert.'],
-      lead: 'Aus 128 Varianten bleiben die, die Abstandsflächen einhalten: PLOTRA setzt U-Form, Zeilen, Winkel oder Punkthaus mit Abstandsflächen und Tiefgarage. Danach verschieben, stocken oder zeichnen Sie jeden Baukörper frei.',
+      lead: 'PLOTRA rechnet 128 Varianten mit U-Form, Zeilen, Winkeln oder Punkthäusern und Tiefgarage. Übrig bleiben die, die Abstandsflächen einhalten.',
       hero: { scene: 'modell', dauer: 3600, alt: 'Die gewählte Variante aus zwei L-Formen als Holzmodell auf dem Grundstück' },
       sections: [
         {
           type: 'kapitel',
-          h: ['Fünf Bauformen,', 'jede gegen die Abstandsflächen geprüft.'],
-          lead: 'Ziel-GFZ vorgeben, PLOTRA setzt die Bauformen auf das Grundstück. Sie wählen eine, PLOTRA rechnet weiter.',
+          h: ['Fünf Bauformen,', 'geprüft auf Abstandsflächen.'],
+          lead: 'Sie geben eine Ziel-GFZ vor, PLOTRA setzt die Bauformen auf das Grundstück. Mit der gewählten Form wird weitergerechnet.',
           items: [
             ['Ziel-GFZ', 'Im Beispiel erreichen zwei L-Formen mit fünf bis sechs Geschossen GFZ 2,54.'],
             ['Bauformen', 'U-Form, Zeile, L-Form, O-Form, Punkt und Solitär in freier Form.'],
-            ['Frei weiterzeichnen', 'Verschieben, stocken oder zeichnen Sie jeden Baukörper frei; die Zahlen rechnen mit.'],
+            ['Frei weiterzeichnen', 'Baukörper verschieben, aufstocken oder frei zeichnen. Die Kennzahlen rechnen mit.'],
           ],
           scene: 'varianten',
           alt: 'Punkthäuser, Zeilen, Winkel, Blockrand und U-Form mit Hochpunkt erscheinen nacheinander mit Wohnungszahl, GFZ und Abstandsflächen; zwei L-Formen werden gewählt',
@@ -87,7 +87,7 @@ export const PRODUKT = {
           type: 'abstandsflaechen',
           ruhig: true,
           h: ['Abstandsflächen schon im Entwurf.', ''],
-          lead: '0,4 H, mindestens 3 m nach Sächsischer Bauordnung. Jeder generierte Baukörper hält sie ein, bevor Sie auswerten.',
+          lead: 'Nach Sächsischer Bauordnung 0,4 H, mindestens 3 m. Jeder generierte Baukörper hält sie ein.',
           panel: {
             title: 'Abstandsflächen',
             rows: [['Tiefe', '0,4 H'], ['Mindestens', '3,0 m'], ['Landesrecht', 'SächsBO'], ['Konfliktfläche', '0 m²']],
@@ -104,16 +104,16 @@ export const PRODUKT = {
       title: 'Grundrisse',
       desc: 'Grundrisse in PLOTRA: generierte, möblierte Typengrundrisse je Hausabschnitt, Rettungswege gemessen, Schlafräume zur ruhigen Seite, vorgeprüft nach Landesbauordnung.',
       h: ['Möblierte Grundrisse', 'für jede Wohnung.'],
-      lead: 'PLOTRA generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Landesbauordnung vor. Im Beispiel 79 Wohnungen.',
+      lead: 'PLOTRA generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Landesbauordnung vor. Im Beispiel sind es 79 Wohnungen.',
       hero: { scene: 'grundriss', alt: 'Grundriss von Bauteil 1 im 1. Obergeschoss zeichnet sich: vier Wohnungen mit zwei und drei Zimmern, möbliert und beschriftet' },
       sections: [
         {
           type: 'kapitel',
           h: ['Jedes Geschoss', 'mit Rettungswegen geprüft.'],
-          lead: 'Im 1. Obergeschoss 19 Wohnungen. Für jede misst PLOTRA den Rettungsweg bis zum Treppenraum.',
+          lead: 'Im 1. Obergeschoss liegen 19 Wohnungen, jede mit gemessenem Rettungsweg.',
           items: [
-            ['Rettungswege gemessen', 'Jeder Laufweg bis zum Treppenraum gegen die zulässigen 35 m.'],
-            ['Wohnungsmix je Geschoss', 'Teilen Sie das Geschoss neu auf, folgen die Grundrisse.'],
+            ['Rettungswege gemessen', 'Laufweg bis zum Treppenraum, geprüft gegen die zulässigen 35 m.'],
+            ['Wohnungsmix je Geschoss', 'Wird das Geschoss neu aufgeteilt, passen sich die Grundrisse an.'],
             ['Landesrecht vom Standort', 'Geprüft nach der Bauordnung des Landes, in dem das Grundstück liegt, hier der Sächsischen.'],
           ],
           scene: 'geschoss',
@@ -122,16 +122,16 @@ export const PRODUKT = {
         {
           type: 'karten',
           ruhig: true,
-          h: ['Wählen und ändern.', 'Direkt im Plan.'],
+          h: ['Wohnungen wählen', 'und im Plan ändern.'],
           cards: [
             { t: 'Wohnung wählen', text: 'Ein Klick zeigt Zimmer, Wohnfläche und jeden Raum.', scene: 'wohnung', alt: 'Wohnung 1 wird gewählt: 3 Zimmer, 75,5 m² Wohnfläche, Räume mit Flächen' },
-            { t: 'Per Drag & Drop ändern', text: 'Türen, Wände und Möbel verschieben. Flächen und Bewegungsflächen rechnen mit.', scene: 'editor', delay: 300, alt: 'Im Editor wird eine Tür versetzt und ein Bett verschoben; die Bewegungsflächen erscheinen' },
+            { t: 'Per Drag & Drop ändern', text: 'Türen, Wände und Möbel verschieben, Flächen und Bewegungsflächen rechnen mit.', scene: 'editor', delay: 300, alt: 'Im Editor wird eine Tür versetzt und ein Bett verschoben; die Bewegungsflächen erscheinen' },
           ],
         },
         {
           type: 'raumausschnitte',
           h: ['Jeder Raum mit Fläche.', ''],
-          lead: 'Ausschnitte aus Bauteil 1 im 1. Obergeschoss, alle im gleichen Maßstab: Wohnküche, Bad und Zimmer, Treppenhaus mit Aufzug, zwei Schlafzimmer.',
+          lead: 'Ausschnitte aus Bauteil 1 im 1. Obergeschoss, alle im gleichen Maßstab.',
           items: [
             ['Wohnküche', '26,0 m²', 'Grundrissausschnitt: Wohnküche mit 26,0 m², Küchenzeile und Esstisch'],
             ['Bad und Zimmer', '5,3 m² · 11,5 m²', 'Grundrissausschnitt: Bad mit 5,3 m² und Zimmer mit 11,5 m², davor die Diele'],
@@ -142,7 +142,7 @@ export const PRODUKT = {
         {
           type: 'laermregel',
           h: ['Schlafen auf der ruhigen Seite.', ''],
-          lead: 'Landesrecht und Straßenlärm liest PLOTRA aus dem Standort, hier Sächsische Bauordnung und Lärmkarte. Schlafräume liegen zur ruhigen Seite, Wohnräume dürfen zur Straße.',
+          lead: 'PLOTRA liest Landesrecht und Straßenlärm aus dem Standort, hier die Sächsische Bauordnung und die Lärmkarte.',
           panel: {
             title: 'Detaillierte Grundrisse',
             detected: ['Erkannt', [['Landesrecht', 'SächsBO, aus dem Standort'], ['Straßenlärm', 'aus der Lärmkarte'], ['Hauptwindrichtung', 'aus der DWD-Windrose']]],
@@ -166,11 +166,11 @@ export const PRODUKT = {
         {
           type: 'kapitel',
           h: ['Jede Zahl', 'in einer Tabelle.'],
-          lead: 'Von der BGF bis zur Nutzfläche, dazu Wohnungsmix und Stellplätze. Die Tabelle geht als XLSX an Bauherrn und Amt.',
+          lead: 'BGF, Nutzfläche, Wohnungsmix und Stellplätze in einer Tabelle, als XLSX für Bauherrn und Amt.',
           items: [
             ['Flächen nach DIN 277', '9.071 m² BGF, davon 7.167 m² Nutzfläche, 79 %.'],
             ['Stellplätze nach Satzung', '45 Stellplätze nach Dresdner Satzung, für 79 Wohnungen.'],
-            ['Abstandsflächen', 'Alle Flächen eingehalten, Überschneidungen zeigt die Szene als Konflikt.'],
+            ['Abstandsflächen', 'Alle eingehalten. Überschneidungen erscheinen als Konflikt.'],
           ],
           scene: 'tabelle',
           alt: 'Tabellenblatt mit Wohnungsmix, Summe, BGF, NUF, GFZ, GRZ und Stellplätzen',
@@ -178,7 +178,7 @@ export const PRODUKT = {
         {
           type: 'sonne',
           h: ['Schatten zu jeder Stunde.', ''],
-          lead: 'Im Bild der 21. Juni, 18 Uhr, mit der echten Nachbarbebauung. Dazu die direkten Sonnenstunden je Fassade.',
+          lead: 'Im Bild der 21. Juni um 18 Uhr mit der vorhandenen Nachbarbebauung. Dazu kommen die direkten Sonnenstunden je Fassade.',
           image: '/img/app/sonne-buehne.jpg',
           panel: { rows: [['Ansicht', 'Schatten'], ['Datum', '21. Juni'], ['Uhrzeit', '18:00'], ['Weitere Ansicht', 'Direkte Sonnenstunden']] },
           alt: 'PLOTRA: Schattenwurf der Häuser und der Nachbarbebauung am 21. Juni um 18 Uhr',
@@ -186,7 +186,7 @@ export const PRODUKT = {
         {
           type: 'variantenvergleich',
           h: ['Varianten gegen eine Referenz.', ''],
-          lead: 'Die gewählten L-Formen gegen die U-Form aus der engeren Wahl: 11 % mehr BGF und GFZ. Abweichungen über 5 % sind hervorgehoben.',
+          lead: 'Die gewählten L-Formen als Referenz, daneben die U-Form aus der engeren Wahl mit 11 % mehr BGF und GFZ.',
           caption: 'Variantenvergleich Leipziger Straße 1: Variante 1 aus zwei L-Formen als Referenz gegen Variante 2 U-Form',
           cols: ['Kennwert', ['Variante 1', 'L-Formen', 'Referenz'], ['Variante 2', 'U-Form', '']],
           rows: VERGLEICH_DE,
@@ -200,8 +200,8 @@ export const PRODUKT = {
       nav: 'Export',
       title: 'Export',
       desc: 'Export aus PLOTRA: Grundstücksexposé je Variante, A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.',
-      h: ['Das Exposé für den Termin.', 'Und Dateien für Ihre Programme.'],
-      lead: 'Das Grundstücksexposé als PDF in A3 oder A4. Dazu DXF, 3DM, IFC und XLSX für Ihre eigenen Programme.',
+      h: ['Das Exposé für den Termin,', 'Dateien für Ihre Programme.'],
+      lead: 'Das Grundstücksexposé als PDF in A3 oder A4, dazu DXF, 3DM, IFC und XLSX.',
       hero: {
         component: 'AusgabeFenster',
         files: [
@@ -214,8 +214,8 @@ export const PRODUKT = {
       sections: [
         {
           type: 'formate',
-          h: ['Formate für Ihre Programme.', ''],
-          lead: 'Jede Studie geht in den Formaten weiter, mit denen Ihr Büro arbeitet.',
+          h: ['Formate nach Verwendung.', ''],
+          lead: 'Jede Studie lässt sich in diesen Formaten exportieren.',
           // [gruppe, satz, [[name, [formate], inhalt], ...]]
           groups: [
             ['Präsentieren', 'Für Termin, Bauherrn und Gremium.', [
@@ -258,7 +258,7 @@ export const PRODUKT = {
           items: [
             ['Planning law', 'In the example § 34 BauGB, no development plan. If there is one, add it as a layer.'],
             ['Noise and flooding', 'Road and rail noise as well as flood hazard areas as switchable layers.'],
-            ['Your own plans', 'Upload your own plans as another layer.'],
+            ['Your own plans', 'Upload them and add them as another layer.'],
           ],
           scene: 'schichten',
           dauer: 3400,
@@ -267,7 +267,7 @@ export const PRODUKT = {
         {
           type: 'karten',
           ruhig: true,
-          h: ['What the location means.', 'On foot and for parking.'],
+          h: ['What the location means.', 'For walking and parking.'],
           cards: [
             { t: 'Fewer parking spots thanks to the location', text: 'Tram 70 m away, every five minutes: under the Dresden bylaw the location lowers the demand, to 45 parking spots in the example.', scene: 'stellplaetze', alt: 'Stop 70 m away with timetable; calculation under the parking bylaw, 45 parking spots in the example' },
             { t: 'What is within walking distance', text: 'Walking routes to the stop, supermarket, school and park, measured on the path network.', scene: 'erreichbarkeit', delay: 300, alt: 'Outlines for 5, 10 and 15 minutes on foot around the plot, with destinations by theme' },
@@ -276,7 +276,7 @@ export const PRODUKT = {
         {
           type: 'abschnitt',
           h: ['Every map with its source.', ''],
-          lead: 'A selection of the 13 maps at the example plot. Upload your own plans as another layer.',
+          lead: 'A selection of the 13 maps at the example plot, with coverage and publisher.',
           groups: [
             ['Basics', [['Aerial image', 'worldwide · Mapbox'], ['Topographic map', 'Germany · BKG'], ['Aerial image Saxony, DOP 20 cm', 'Saxony · GeoSN']]],
             ['Cadastre', [['Parcels Saxony', 'Saxony · GeoSN']]],
@@ -292,17 +292,17 @@ export const PRODUKT = {
       title: 'Massing',
       desc: 'Massing in PLOTRA: set a target FAR, generate a U-shape, rows, L-shape, perimeter block or point house, with setback areas included.',
       h: ['Massing', 'generated from parameters.'],
-      lead: 'Of 128 options, the ones that keep their setback areas remain: PLOTRA places a U-shape, rows, an L-shape or point houses with setback areas and an underground garage. Then move, add floors to or freely draw every building.',
+      lead: 'PLOTRA calculates 128 options with a U-shape, rows, L-shapes or point houses and an underground garage. The ones that meet the setback areas remain.',
       hero: { scene: 'modell', dauer: 3600, alt: 'The chosen option of two L-shapes as a wood model on the plot' },
       sections: [
         {
           type: 'kapitel',
-          h: ['Five building types,', 'each checked against the setback areas.'],
-          lead: 'Set a target FAR and PLOTRA places the building types on the plot. You pick one, PLOTRA keeps calculating.',
+          h: ['Five building types,', 'checked for setback areas.'],
+          lead: 'You set a target FAR, PLOTRA places the building types on the plot. Calculation continues with the type you pick.',
           items: [
             ['Target FAR', 'In the example two L-shapes with five to six floors reach FAR 2.54.'],
             ['Building types', 'U-shape, row, L-shape, O-shape, point house and free-form solitaire.'],
-            ['Keep drawing freely', 'Move, add floors to or freely draw every building; the figures update.'],
+            ['Keep drawing freely', 'Move buildings, add floors or draw them freely. The figures update.'],
           ],
           scene: 'varianten',
           alt: 'Point houses, rows, L-shape, perimeter block and U-shape with high point appear one after another with units, FAR and setback areas; two L-shapes are selected',
@@ -311,7 +311,7 @@ export const PRODUKT = {
           type: 'abstandsflaechen',
           ruhig: true,
           h: ['Setback areas from the first draft.', ''],
-          lead: '0.4 H, at least 3 m under the Saxon building code. Every generated building meets them before you review.',
+          lead: 'Under the Saxon building code 0.4 H, at least 3 m. Every generated building meets them.',
           panel: {
             title: 'Setback areas',
             rows: [['Depth', '0.4 H'], ['Minimum', '3.0 m'], ['State law', 'SächsBO'], ['Conflict area', '0 m²']],
@@ -329,16 +329,16 @@ export const PRODUKT = {
       title: 'Floor plans',
       desc: 'Floor plans in PLOTRA: generated, furnished typical floor plans per building section, escape routes measured, bedrooms on the quiet side, pre-checked against German state building law.',
       h: ['Furnished floor plans', 'for every unit.'],
-      lead: 'PLOTRA generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against German state building law. In the example 79 units.',
+      lead: 'PLOTRA generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against German state building law. The example has 79 units.',
       hero: { scene: 'grundriss', alt: 'The floor plan of section 1 on the first floor is drawn: four units with two and three rooms, furnished and labelled' },
       sections: [
         {
           type: 'kapitel',
           h: ['Every floor', 'checked for escape routes.'],
-          lead: '19 units on the first floor. For each, PLOTRA measures the escape route to the staircase.',
+          lead: 'The first floor has 19 units, each with a measured escape route.',
           items: [
-            ['Escape routes measured', 'Every route to the staircase against the permitted 35 m.'],
-            ['Unit mix per floor', 'Divide the floor differently and the floor plans follow.'],
+            ['Escape routes measured', 'Route to the staircase, checked against the permitted 35 m.'],
+            ['Unit mix per floor', 'If the floor is divided differently, the floor plans adjust.'],
             ['State law from the location', 'Checked against the building code of the German state the plot is in, here Saxony. Building law checks currently cover Germany only.'],
           ],
           scene: 'geschoss',
@@ -347,16 +347,16 @@ export const PRODUKT = {
         {
           type: 'karten',
           ruhig: true,
-          h: ['Select and change.', 'Right in the plan.'],
+          h: ['Select units', 'and change them in the plan.'],
           cards: [
             { t: 'Select a unit', text: 'One click shows rooms, living area and every space.', scene: 'wohnung', alt: 'Unit 1 is selected: 3 rooms, 75.5 m² living area, rooms with areas' },
-            { t: 'Change by drag and drop', text: 'Move doors, walls and furniture. Areas and clearances update as you go.', scene: 'editor', delay: 300, alt: 'In the editor a door is moved and a bed shifted; the clearances appear' },
+            { t: 'Change by drag and drop', text: 'Move doors, walls and furniture, and areas and clearances update.', scene: 'editor', delay: 300, alt: 'In the editor a door is moved and a bed shifted; the clearances appear' },
           ],
         },
         {
           type: 'raumausschnitte',
           h: ['Every room with its area.', ''],
-          lead: 'Details from section 1 on the first floor, all at the same scale: living/kitchen, bath and room, staircase with lift, two bedrooms.',
+          lead: 'Details from section 1 on the first floor, all at the same scale.',
           items: [
             ['Living/kitchen', '26.0 m²', 'Floor plan detail: living/kitchen with 26.0 m², kitchen run and dining table'],
             ['Bath and room', '5.3 m² · 11.5 m²', 'Floor plan detail: bath with 5.3 m² and room with 11.5 m², the hall in front'],
@@ -367,7 +367,7 @@ export const PRODUKT = {
         {
           type: 'laermregel',
           h: ['Sleeping on the quiet side.', ''],
-          lead: 'PLOTRA reads state law and road noise from the location, here the Saxon building code and the noise map. Bedrooms face the quiet side, living rooms may face the street.',
+          lead: 'PLOTRA reads state law and road noise from the location, here the Saxon building code and the noise map.',
           panel: {
             title: 'Detailed floor plans',
             detected: ['Detected', [['State law', 'SächsBO, from the location'], ['Road noise', 'from the noise map'], ['Prevailing wind', 'from the DWD wind rose']]],
@@ -393,11 +393,11 @@ export const PRODUKT = {
         {
           type: 'kapitel',
           h: ['Every figure', 'in one table.'],
-          lead: 'From GFA to net internal area, plus unit mix and parking. The table goes to the client and the authority as XLSX.',
+          lead: 'GFA, net internal area, unit mix and parking in one table, as XLSX for the client and the authority.',
           items: [
             ['Areas under DIN 277', '9,071 m² GFA, of which 7,167 m² net internal area, 79 %.'],
             ['Parking under the bylaw', '45 parking spots under the Dresden bylaw, for 79 units.'],
-            ['Setback areas', 'All areas met; the scene shows overlaps as conflicts.'],
+            ['Setback areas', 'All met. Overlaps appear as conflicts.'],
           ],
           scene: 'tabelle',
           alt: 'Spreadsheet with unit mix, total, GFA, NIA, FAR, GRZ and parking spots',
@@ -405,8 +405,8 @@ export const PRODUKT = {
         {
           type: 'kapitel',
           ruhig: true,
-          h: ['Shadow at any hour.', 'With the real neighbours.'],
-          lead: 'Sun and shadow for any day and time, with the real neighbouring buildings, plus the direct sun hours per facade.',
+          h: ['Shadow at any hour,', 'with the neighbouring buildings.'],
+          lead: 'Sun and shadow for any day and time, plus the direct sun hours per facade.',
           items: [
             ['Shadow', 'Any date and time, e.g. 21 June at 6 pm.'],
             ['Sun hours', 'Direct sun hours per facade, for daylight and balconies.'],
@@ -419,7 +419,7 @@ export const PRODUKT = {
         {
           type: 'variantenvergleich',
           h: ['Scenarios against a reference.', ''],
-          lead: 'The chosen L-shapes against the U-shape from the shortlist: 11 % more GFA and FAR. Differences above 5 % are highlighted.',
+          lead: 'The chosen L-shapes as the reference, next to the U-shape from the shortlist with 11 % more GFA and FAR.',
           caption: 'Scenario comparison Leipziger Straße 1: scenario 1 of two L-shapes as reference against scenario 2 U-shape',
           cols: ['Figure', ['Scenario 1', 'L-shapes', 'Reference'], ['Scenario 2', 'U-shape', '']],
           rows: VERGLEICH_EN,
@@ -433,8 +433,8 @@ export const PRODUKT = {
       nav: 'Export',
       title: 'Export',
       desc: 'Export from PLOTRA: a site report per scenario, A3 or A4 as PDF, plus PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC and XLSX.',
-      h: ['The site report for the meeting.', 'And files for your software.'],
-      lead: 'The site report as a PDF in A3 or A4. Plus DXF, 3DM, IFC and XLSX for your own software.',
+      h: ['The site report for the meeting,', 'files for your software.'],
+      lead: 'The site report as a PDF in A3 or A4, plus DXF, 3DM, IFC and XLSX.',
       hero: {
         component: 'AusgabeFenster',
         files: [
@@ -447,8 +447,8 @@ export const PRODUKT = {
       sections: [
         {
           type: 'formate',
-          h: ['Formats for your software.', ''],
-          lead: 'Every study continues in the formats your office works with.',
+          h: ['Formats by use.', ''],
+          lead: 'Every study can be exported in these formats.',
           groups: [
             ['Present', 'For meetings, clients and committees.', [
               ['Presentation sheets', ['PDF'], 'Site report per scenario, A3 or A4'],

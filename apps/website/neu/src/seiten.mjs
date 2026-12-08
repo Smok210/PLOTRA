@@ -17,7 +17,7 @@ export const L = {
     blogLead: 'Fachartikel zu Bebauungsstudie, Baurecht und parametrischen Grundrissen, für Architektur, Projektentwicklung und Kommunen.',
     blogDesc: 'Fachartikel zu Volumenstudie, Machbarkeitsstudie, Baurecht und parametrischen Grundrissen: GRZ, GFZ, Abstandsflächen und Wohnungsmix verständlich erklärt.',
     glossarH: ['Glossar.', 'Begriffe kurz erklärt.'],
-    glossarLead: 'Die wichtigsten Begriffe aus Bebauungsplan, Flächenberechnung und Grundrissplanung.',
+    glossarLead: 'Begriffe aus Bebauungsplan, Flächenberechnung und Grundrissplanung.',
     glossarDesc: 'Glossar für Bebauungsstudie und Grundrissplanung: GRZ, GFZ, BGF, NUF, Abstandsfläche, Baugrenze, Gebäudeklasse, Wohnungsmix und mehr, kurz erklärt.',
     recht: (s) => `Dieser Artikel ist keine Rechtsberatung. Stand: ${s}. Landesrecht, Satzungen und Bebauungspläne weichen im Einzelfall ab, verbindlich ist die Auskunft der zuständigen Bauaufsichtsbehörde.`,
     kontakt: 'Kontakt', newsletter: 'Newsletter', produkt: 'Produkt', ressourcen: 'Ressourcen', werkzeuge: 'Werkzeuge', feed: 'RSS-Feed',
@@ -323,7 +323,7 @@ ${head(c, r, {
     </div>
     <div class="contact__side" data-reveal style="--d:.08s">
       <h2 class="h2">${de ? 'Bald selbst ausprobieren.' : 'Try it yourself soon.'}</h2>
-      <p class="lead">${de ? 'PLOTRA startet als geschlossene Beta, von der Adresse bis zur Auswertung im Browser. Tragen Sie sich ein, wir melden uns.' : 'PLOTRA is launching as a closed beta, from address to review in the browser. Sign up and we will be in touch.'}</p>
+      <p class="lead">${de ? 'PLOTRA startet als geschlossene Beta. Von der Adresse bis zur Auswertung läuft alles im Browser.' : 'PLOTRA is launching as a closed beta. Everything from address to review runs in the browser.'}</p>
       <a class="pill pill--line" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a>
       <address>PLOTRA, ${esc(recht.name)}<br>${esc(recht.strasse)}, ${esc(recht.ort)}</address>
     </div>
@@ -338,8 +338,8 @@ ${footer(c, r)}`;
 export function newsletterSeite(c, r, altPath) {
   const de = c.lang === 'de';
   const t = de
-    ? { h: ['Newsletter.', 'Einmal im Monat, höchstens.'], lead: 'Neue Funktionen von PLOTRA und Fachartikel zu Machbarkeitsstudien und Baurecht.', feld: 'E-Mail-Adresse', knopf: 'Anmelden', sendet: 'Wird gesendet …', danke: 'Fast geschafft: Bitte bestätigen Sie die Anmeldung über den Link in der E-Mail, die wir Ihnen gerade geschickt haben.', fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.', zuViele: 'Zu viele Anmeldungen in kurzer Zeit. Bitte versuchen Sie es später noch einmal.', hinweis: 'Sie erhalten eine E-Mail zur Bestätigung. Abmelden geht jederzeit über den Link in jeder Ausgabe. Mehr dazu in der', ds: 'Datenschutzerklärung' }
-    : { h: ['Newsletter.', 'About once a month, at most.'], lead: 'New PLOTRA features and articles on feasibility studies and building regulations.', feld: 'Email address', knopf: 'Subscribe', sendet: 'Sending …', danke: 'Almost done: please confirm your subscription with the link in the email we just sent you.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups in a short time. Please try again later.', hinweis: 'You will receive a confirmation email. You can unsubscribe at any time using the link in every issue. More in our', ds: 'privacy policy (German)' };
+    ? { h: ['Newsletter.', 'Höchstens einmal im Monat.'], lead: 'Neue Funktionen von PLOTRA und Fachartikel zu Machbarkeitsstudien und Baurecht.', feld: 'E-Mail-Adresse', knopf: 'Anmelden', sendet: 'Wird gesendet …', danke: 'Bitte bestätigen Sie die Anmeldung über den Link in der E-Mail, die wir Ihnen gerade geschickt haben.', fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.', zuViele: 'Zu viele Anmeldungen in kurzer Zeit. Bitte versuchen Sie es später noch einmal.', hinweis: 'Sie erhalten eine E-Mail zur Bestätigung. Abmelden geht jederzeit über den Link in jeder Ausgabe. Mehr dazu in der', ds: 'Datenschutzerklärung' }
+    : { h: ['Newsletter.', 'At most once a month.'], lead: 'New PLOTRA features and articles on feasibility studies and building regulations.', feld: 'Email address', knopf: 'Subscribe', sendet: 'Sending …', danke: 'Please confirm your subscription with the link in the email we just sent you.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups in a short time. Please try again later.', hinweis: 'You will receive a confirmation email. You can unsubscribe at any time using the link in every issue. More in our', ds: 'privacy policy (German)' };
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, { crumb: [[c.sub.back, r + (c.home || '')], ['Newsletter']], h: t.h, lead: t.lead })}
