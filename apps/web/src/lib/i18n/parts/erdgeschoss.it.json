@@ -26,5 +26,7 @@
  "{a} m² of ancillary rooms find no space in the entrance zones.": "{a} m² di locali accessori non trovano posto nelle zone d’ingresso.",
  "{n} levels · {s} spaces": "{n} livelli · {s} posti",
  "Ground floor and basement": "Piano terra e interrato",
- "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} posti auto toccano un pilastro del piano terra commerciale – allineare le file dell’autorimessa alla maglia di {a} m."
+ "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} posti auto toccano un pilastro del piano terra commerciale – allineare le file dell’autorimessa alla maglia di {a} m.",
+ "Door": "Porta",
+ "Garage ramp": "Rampa del garage"
 }

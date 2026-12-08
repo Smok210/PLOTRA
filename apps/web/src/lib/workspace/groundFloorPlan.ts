@@ -51,7 +51,9 @@ export interface GroundRoom {
   /** Gewerbeeinheit: laufende Nummer */
   no?: number;
 }
-export type GroundDoorKind = 'house' | 'court' | 'shop' | 'outside';
+export type GroundDoorKind = 'house' | 'court' | 'shop' | 'outside' | 'inner';
+/** Wand des Erdgeschosses (Mittellinie, Stärke in m): Kernwände aus dem Regelgeschoss, Trennwände zwischen den Räumen */
+export interface GroundWall { a: P; b: P; t: number; kind: 'core' | 'partition' }
 export interface GroundFloorNeeds {
   /** Wohnungen des Gebäudes (Briefkästen, Raumgrößen) */
   units: number;
@@ -67,6 +69,8 @@ export interface GroundFloorNeeds {
   axis?: number;
 }
 export interface GroundFloorBlock {
+  /** Abschnitt des Gebäudes (Grundriss darüber: Kerne, Außenwände, Fenster wie dort gezeichnet) */
+  blockIndex?: number;
   outline: Ring;
   rooms: GroundRoom[];
   mailboxes: { ring: Ring; columns: number }[];
@@ -78,8 +82,14 @@ export interface GroundFloorBlock {
   beams: { a: P; b: P }[];
   stairs: Ring[];
   landings: Ring[];
+  /** Geschosspodeste (Podest, an dem darüber die Wohnungstüren liegen): Zugang vom Foyer nur hierher, nicht unter das Zwischenpodest */
+  floorLandings?: Ring[];
   lifts: Ring[];
   shafts: Ring[];
+  /** Kern- und Trennwände (Außenwand zeichnet das Blatt aus dem Umriss) */
+  partitions: GroundWall[];
+  /** Fläche des Umrisses, die weder Raum noch Kern ist (m², nach dem Schließen der Lücken ≈ 0) */
+  holeM2: number;
   /** tragende Querwände darüber im Gewerbe: auf Achse / abgefangen */
   walls: { onAxis: number; transfer: number };
 }
@@ -103,7 +113,7 @@ const rh = (r: R) => r.v1 - r.v0;
 const ra = (r: R) => Math.max(0, rw(r)) * Math.max(0, rh(r));
 
 /** lokaler Rahmen des Abschnitts: u längs der längsten Umrisskante, v quer; Ursprung in der Ecke des Umrissrechtecks */
-function frameOf(outline: readonly PtM[]) {
+export function frameOf(outline: readonly PtM[]) {
   let best = 0, ang = 0;
   for (let i = 0; i < outline.length; i++) {
     const a = outline[i]!, b = outline[(i + 1) % outline.length]!;
@@ -170,9 +180,15 @@ export function groundNeeds(n: GroundFloorNeeds): { kind: GroundRoomKind; area: 
 export function groundFloorBlock(v: FpVariant, needs: GroundFloorNeeds, share = 1): GroundFloorBlock | null {
   if (v.outline.length < 3 || !v.cores.length) return null;
   const wings = wingsOf(v);
-  if (wings.length <= 1) return wingPlan(v, needs, share);
+  if (wings.length <= 1) { const g = wingPlan(v, needs, share); return g ? finishBlock(v, g) : null; }
   // Winkel, U, …: je rechteckigem Flügel für sich (Kern dort, wo sein Mittelpunkt liegt); fremde Kerne werden ausgespart
-  const coreRing = (c: FpVariant['cores'][number]): Ring => { const b = bboxXY([...c.stair, ...c.landing, ...(c.lift ?? [])]); return [[b.x0, b.y0], [b.x1, b.y0], [b.x1, b.y1], [b.x0, b.y1]]; };
+  // Hüllrechteck im Raster des Abschnitts (nicht achsparallel im Gebäude: am gedrehten Flügel gab das schräge Raumkanten, 08.12.2026)
+  const fr = frameOf(v.outline);
+  const coreRing = (c: FpVariant['cores'][number]): Ring => {
+    const q = [...c.stair, ...c.landing, ...(c.lift ?? [])].map(fr.toUV);
+    const u0 = Math.min(...q.map((p) => p[0])), u1 = Math.max(...q.map((p) => p[0])), v0 = Math.min(...q.map((p) => p[1])), v1 = Math.max(...q.map((p) => p[1]));
+    return [fr.toXY(u0, v0), fr.toXY(u1, v0), fr.toXY(u1, v1), fr.toXY(u0, v1)];
+  };
   const total = v.cores.length;
   const parts: GroundFloorBlock[] = [];
   for (const w of wings) {
@@ -193,7 +209,7 @@ export function groundFloorBlock(v: FpVariant, needs: GroundFloorNeeds, share = 
   if (!parts.length) return null;
   const out: GroundFloorBlock & { unplaced?: number } = {
     outline: v.outline.map((p) => [p.x, p.y] as P),
-    rooms: [], mailboxes: [], doors: [], columns: [], axes: [], beams: [], stairs: [], landings: [], lifts: [], shafts: [], walls: { onAxis: 0, transfer: 0 },
+    rooms: [], mailboxes: [], doors: [], columns: [], axes: [], beams: [], stairs: [], landings: [], lifts: [], shafts: [], partitions: [], holeM2: 0, walls: { onAxis: 0, transfer: 0 },
   };
   let no = 0, unplaced = 0;
   for (const g of parts as (GroundFloorBlock & { unplaced?: number })[]) {
@@ -204,7 +220,7 @@ export function groundFloorBlock(v: FpVariant, needs: GroundFloorNeeds, share = 
     unplaced += g.unplaced ?? 0;
   }
   if (unplaced > 0.5) out.unplaced = unplaced;
-  return out;
+  return finishBlock(v, out);
 }
 
 const bboxXY = (pts: readonly PtM[]) => ({ x0: Math.min(...pts.map((p) => p.x)), x1: Math.max(...pts.map((p) => p.x)), y0: Math.min(...pts.map((p) => p.y)), y1: Math.max(...pts.map((p) => p.y)) });
@@ -280,6 +296,7 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
   const pt = (u: number, vv: number): P => fr.toXY(u, vv);
 
   // ---- Kerne (Treppe, Podest, Aufzug, angrenzende Schächte) ----
+  // (die Schächte bestimmen nur das Band am Kern; gezeichnet werden sie im EG nicht, ihre Fläche geht an den Raum daneben)
   const shaftR = v.shafts.map((s) => bboxUV(uv(s)));
   let cores: R[] = v.cores.map((c) => bboxUV(uv([...c.stair, ...c.landing, ...(c.lift ?? [])])));
   for (let i = 0; i < cores.length; i++) for (const s of shaftR) if (near(cores[i]!, s, 0.6)) cores[i] = union(cores[i]!, s);
@@ -340,6 +357,8 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
     // Reserve 20 %: Räume teilen sich nicht über zwei Zonen, kleine Räume haben eine Mindesttiefe
     const roomW = need > 0.5 ? Math.max(ROOM_MIN_W, (need * 1.2) / D) + extra * F : 0;
     const pass = dir > 0 ? { u0: c.u1, u1: c.u1 + PASSAGE_M } : { u0: c.u0 - PASSAGE_M, u1: c.u0 };
+    /** Haus- und Hofeingang im Durchgang am Kern (auch wenn das Foyer bis zur Feldlinie breiter wird) */
+    const door = { ...pass };
     let outerU = dir > 0 ? snapOut(pass.u1 + roomW, 1) : snapOut(pass.u0 - roomW, -1);
     // kein schmaler Gewerberest am Giebel bzw. vor dem Nachbarkern (kleinste Gewerbeeinheit 4,50 m breit)
     const limitR = i < cores.length - 1 ? cores[i + 1]!.u0 : L, limitL = i > 0 ? cores[i - 1]!.u1 : 0;
@@ -347,15 +366,26 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
     if (dir < 0 && outerU - limitL < MIN_SHOP_W) outerU = i > 0 ? Math.max(outerU, limitL) : 0;
     const strip: R = dir > 0 ? { u0: c.u0, u1: Math.min(L, outerU), v0: 0, v1: D } : { u0: Math.max(0, outerU), u1: c.u1, v0: 0, v1: D };
     strips.push(strip);
+    // Nebenräume ganz hinter dem Kern und nur ein Feldrest neben dem Durchgang (unter 2,40 m): das Band endet am Durchgang, der Rest
+    // gehört zur Gewerbeeinheit daneben (Nutzer 08.12.2026: „Vermeide kleinteilige und/oder schmale Räume“ – ein Rest von 1,70 m
+    // wurde zum Streifen; als Teil des Foyers war es „zu groß“). Grenzt kein Gewerbe an (Giebel, Nachbarkern), bleibt er beim Foyer.
+    const sideW = dir > 0 ? strip.u1 - pass.u1 : pass.u0 - strip.u0;
+    if (need === 0 && sideW > 0.05 && sideW < ROOM_MIN_W) {
+      const shopBeyond = dir > 0 ? limitR - strip.u1 >= MIN_SHOP_W : strip.u0 - limitL >= MIN_SHOP_W;
+      if (shopBeyond) { if (dir > 0) strip.u1 = pass.u1; else strip.u0 = pass.u0; }
+      else if (dir > 0) pass.u1 = strip.u1;
+      else pass.u0 = strip.u0;
+    }
     // Foyer: Durchgang Straße–Hof neben dem Kern und der Raum zwischen Kern und Straße
     const passR: R = { ...pass, v0: 0, v1: D };
     const foyerParts: R[] = [passR];
-    if (rh(before) > 0.3) foyerParts.push(before);
+    // (ein Streifen unter 1,20 m vor dem Kern ist kein Foyer, sondern Kern bis an die Fassade – sonst ein 35-cm-Arm des Foyers)
+    if (rh(before) >= 1.2) foyerParts.push(before);
     if (rh(behind) > 0.3 && rh(behind) < 1.8) foyerParts.push(behind);
     const foyerRing = unionRings(foyerParts.map(ring));
     rooms.push({ kind: 'foyer', ring: foyerRing, area: foyerParts.reduce((s, r) => s + ra(r), 0), label: 'Entrance hall' });
-    doors.push({ kind: 'house', a: pt(pass.u0 + 0.25, streetV), b: pt(pass.u1 - 0.25, streetV) });
-    doors.push({ kind: 'court', a: pt(pass.u0 + 0.25, courtV), b: pt(pass.u1 - 0.25, courtV) });
+    doors.push({ kind: 'house', a: pt(door.u0 + 0.25, streetV), b: pt(door.u1 - 0.25, streetV) });
+    doors.push({ kind: 'court', a: pt(door.u0 + 0.25, courtV), b: pt(door.u1 - 0.25, courtV) });
     // Briefkastenanlage an der Foyerwand zu den Nebenräumen, ab 1,0 m hinter dem Hauseingang
     const cols = Math.max(1, Math.ceil(unitsHere / MAILBOX_ROWS));
     const len = Math.min(cols * MAILBOX_COL_M, D / 2 - 1);
@@ -367,8 +397,12 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
     // Nebenräume: Zone neben dem Durchgang, dann hinter dem Kern; hofseitig beginnend
     const zone: R = dir > 0 ? { u0: pass.u1, u1: strip.u1, v0: 0, v1: D } : { u0: strip.u0, u1: pass.u0, v0: 0, v1: D };
     const zones: R[] = [];
+    // genügt die Fläche hinter dem Kern und ist die Zone neben dem Durchgang breit wie ein Laden, zuerst hinter dem Kern (die Zone
+    // bleibt am Stück und wird Gewerbe statt Müll- und Kinderwagenraum mit Reststück)
+    const behindFirst = need === 0 && behindUse > 0 && rw(zone) >= MIN_SHOP_W;
+    if (behindFirst) zones.push(behind);
     if (rw(zone) > 0.5) zones.push(zone);
-    if (behindUse > 0) zones.push(behind);
+    if (!behindFirst && behindUse > 0) zones.push(behind);
     let zi = 0, cursor = 0;
     const take = (z: R, from: number, depth: number): R => (streetLow ? { u0: z.u0, u1: z.u1, v0: z.v1 - from - depth, v1: z.v1 - from } : { u0: z.u0, u1: z.u1, v0: z.v0 + from, v1: z.v0 + from + depth });
     for (const it of list) {
@@ -386,13 +420,17 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
           cursor = 0;
           continue;
         }
-        const depth = Math.min(room, Math.max(1.6, left / rw(z)));
+        // Mindesttiefe 2,00 m, in breiten Zonen bis 2,40 m (Nutzer 08.12.2026: „kleinteilige und/oder schmale Räume vermeiden“;
+        // vorher 1,60 m – Streifen von 1,60 × 5,95 m)
+        // (reicht der Platz so nicht und wird das Band verbreitert, genügen 2,00 m)
+        const minDepth = extra > 0 ? NARROW_M : Math.min(ROOM_MIN_W, Math.max(NARROW_M, rw(z) * 0.45));
+        const depth = Math.min(room, Math.max(minDepth, left / rw(z)));
         const r = take(z, cursor, depth);
         addRoom(it.kind, r, it.label);
         if (it.kind === 'waste' && Math.abs((streetLow ? r.v1 : r.v0) - courtV) < 0.05) sideDoor('outside', r.u0, r.u1, courtV);
         left -= ra(r);
         cursor += depth;
-        if (rh(z) - cursor < 1.2) {
+        if (rh(z) - cursor < NARROW_M) {
           // Rest der Zone dem letzten Raum zuschlagen
           const restR = take(z, cursor, rh(z) - cursor);
           if (ra(restR) > 0.05 && rooms.length) {
@@ -426,14 +464,24 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
     const r: R = { u0: a, u1: b, v0: 0, v1: D };
     if (rw(r) < MIN_SHOP_W) { addRoom('storage', r, 'Ancillary room'); continue; }
     no++;
-    rooms.push({ kind: 'commercial', ring: ring(r), area: ra(r), label: 'Commercial unit', no });
-    // WC/Teeküche am Eingangsband, hofseitig
+    // WC/Teeküche am Eingangsband, hofseitig – aus der Gewerbefläche ausgeschnitten (Prüfstand 05.12.2026: sie lag doppelt)
+    let san: R | null = null;
     if (rw(r) >= 6) {
       const nearStrip = cuts.some((s) => Math.abs(s.u1 - a) < 0.05) ? 'left' : 'right';
       const su0 = nearStrip === 'left' ? a : b - 2.4, su1 = nearStrip === 'left' ? a + 2.4 : b;
-      const san: R = streetLow ? { u0: su0, u1: su1, v0: D - 2.2, v1: D } : { u0: su0, u1: su1, v0: 0, v1: 2.2 };
-      rooms.push({ kind: 'sanitary', ring: ring(san), area: ra(san), label: 'WC / tea kitchen' });
+      san = streetLow ? { u0: su0, u1: su1, v0: D - 2.2, v1: D } : { u0: su0, u1: su1, v0: 0, v1: 2.2 };
     }
+    let shop: Ring = ring(r);
+    if (san) {
+      try {
+        const m = polygonClipping.difference([[...shop, shop[0]!]], [[...ring(san), ring(san)[0]!]]);
+        if (m.length === 1 && m[0]!.length === 1) shop = m[0]![0]!.slice(0, -1) as Ring;
+      } catch {
+        /* Rechteck behalten */
+      }
+    }
+    rooms.push({ kind: 'commercial', ring: shop, area: ra(r) - (san && shop.length > 4 ? ra(san) : 0), label: 'Commercial unit', no });
+    if (san) rooms.push({ kind: 'sanitary', ring: ring(san), area: ra(san), label: 'WC / tea kitchen' });
     // Ladeneingang straßenseitig in der Mitte eines Feldes
     const mids = fieldLines.map((x) => x + F / 2).filter((m) => m > a + 0.8 && m < b - 0.8);
     const m = mids.length ? mids[Math.floor((mids.length - 1) / 2)]! : (a + b) / 2;
@@ -496,10 +544,563 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
     stairs: v.cores.map((c) => c.stair.map((p) => [p.x, p.y] as P)),
     landings: v.cores.map((c) => c.landing.map((p) => [p.x, p.y] as P)),
     lifts: v.cores.flatMap((c) => (c.lift ? [c.lift.map((p) => [p.x, p.y] as P)] : [])),
-    shafts: v.shafts.map((s) => s.map((p) => [p.x, p.y] as P)),
+    // keine Schächte im EG (Nutzer 08.12.2026: „zeichne keine Schächte“) – ihre Fläche gehört zu den Räumen
+    shafts: [],
+    partitions: [],
+    holeM2: 0,
     walls: { onAxis: wOn, transfer: wTr },
     ...(unplaced > 0.5 ? { unplaced } : {}),
   } as GroundFloorBlock & { unplaced?: number };
+}
+
+/**
+ * Wandstärken der Obergeschosse (Nutzer 08.12.2026: „wie die Darstellung der Obergeschosse“): tragende Trenn- und Kernwände
+ * (heavy) und leichte Innenwände (light) als Median der Wände darüber; ohne Angabe 25 bzw. 10 cm wie der Grundrissgenerator.
+ */
+export function upperWallThickness(v: Pick<FpVariant, 'walls'>): { heavy: number; light: number } {
+  const med = (k: string[], d: number) => {
+    const ts = (v.walls ?? []).filter((w) => k.includes(w.kind) && w.thicknessM > 0.05).map((w) => w.thicknessM).sort((a, b) => a - b);
+    return ts.length ? ts[Math.floor(ts.length / 2)]! : d;
+  };
+  return { heavy: med(['party', 'core'], 0.25), light: med(['inner'], 0.1) };
+}
+/** Stärke der Trennwand je Raumart (m): WC/Teeküche im Gewerbe leicht wie Innenwände, alle übrigen (F90) wie Trennwände darüber */
+const partitionT = (k: GroundRoomKind, th: { heavy: number; light: number }): number => (k === 'sanitary' ? th.light : th.heavy);
+/** Nebenräume mit Tür zum Foyer */
+const NEEDS_DOOR: GroundRoomKind[] = ['waste', 'pram', 'bike', 'utility', 'technical', 'storage'];
+const DOOR_W = 1.0;
+
+/** gemeinsame Kantenstücke zweier Ringe (kollinear, überlappend, Toleranz tol) */
+export function sharedSegments(r1: Ring, r2: Ring, tol = 0.05): [P, P][] {
+  const out: [P, P][] = [];
+  for (let i = 0; i < r1.length; i++) {
+    const a = r1[i]!, b = r1[(i + 1) % r1.length]!;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L < 1e-6) continue;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    for (let j = 0; j < r2.length; j++) {
+      const c = r2[j]!, d = r2[(j + 1) % r2.length]!;
+      const dist = (p: P) => Math.abs((p[0] - a[0]) * uy - (p[1] - a[1]) * ux);
+      if (dist(c) > tol || dist(d) > tol) continue;
+      const tc = (c[0] - a[0]) * ux + (c[1] - a[1]) * uy, td = (d[0] - a[0]) * ux + (d[1] - a[1]) * uy;
+      const t0 = Math.max(0, Math.min(tc, td)), t1 = Math.min(L, Math.max(tc, td));
+      if (t1 - t0 > tol) out.push([[a[0] + ux * t0, a[1] + uy * t0], [a[0] + ux * t1, a[1] + uy * t1]]);
+    }
+  }
+  return out;
+}
+const segLen = (s: [P, P]) => Math.hypot(s[1][0] - s[0][0], s[1][1] - s[0][1]);
+
+/** Polygon-Ringe (ohne Schlusspunkt) aus einem MultiPolygon, nur Außenringe */
+const outers = (m: MultiPolygon): Ring[] => m.map((pg) => pg[0]!.slice(0, -1).map((p) => [p[0], p[1]] as P));
+const closed = (r: Ring) => [[...r, r[0]!]] as MultiPolygon[number];
+
+/**
+ * Abschluss eines Erdgeschoss-Abschnitts (Nutzer 05.12.2026: „Treppenkerne erhalten keine Wände wie in den Obergeschossen,
+ * Nebenräume keine Wände und Grundrisse haben Lücken“):
+ * 1. Lücken – Umriss ohne Räume, Kerne und Schächte – gehen an den Raum mit der längsten gemeinsamen Kante (sonst Nebenraum);
+ * 2. Kernwände (Treppenraum, Aufzug, Schächte) aus dem Regelgeschoss, Trennwände auf allen Raumgrenzen im Inneren;
+ * 3. Nebenräume erhalten eine Tür zum Foyer (bzw. zum Nachbarraum, der ans Foyer grenzt).
+ */
+function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
+  const outline = g.outline;
+  const fr = frameOf(v.outline);
+  // Rechteck je Kern aus Treppe, Podest und Aufzug, bis an die Außenwand, wenn er höchstens 0,5 m davor endet (dort liegt im
+  // Regelgeschoss die Außenwand)
+  const toWall = (bx: R): R => ({ u0: bx.u0 < 0.5 ? 0 : bx.u0, u1: fr.L - bx.u1 < 0.5 ? fr.L : bx.u1, v0: bx.v0 < 0.5 ? 0 : bx.v0, v1: fr.D - bx.v1 < 0.5 ? fr.D : bx.v1 });
+  // Schächte am Kern gehören mit ins Rechteck: im EG Kernfläche ohne Schachtwände, sonst stünden an ihrer Stelle Nischen im Foyer
+  // (Nutzer 08.12.2026: „Foyer … hat jetzt Nischen an der Stelle der Schächte“)
+  const coreBoxes = v.cores.map((c) => {
+    let bx = bboxUV([...c.stair, ...c.landing, ...(c.lift ?? [])].map(fr.toUV));
+    for (const s of v.shafts ?? []) {
+      const sb = bboxUV(s.map(fr.toUV));
+      // (nur wenn das Rechteck dadurch höchstens 0,6 m wächst: ein tieferer Schacht zöge sonst ein Kernband über die ganze Kernbreite)
+      const ub = union(bx, sb);
+      if (near(bx, sb, 0.6) && Math.max(bx.u0 - ub.u0, ub.u1 - bx.u1, bx.v0 - ub.v0, ub.v1 - bx.v1) <= 0.6) bx = ub;
+    }
+    return toWall(bx);
+  });
+  const boxRing = (bx: R): Ring => [fr.toXY(bx.u0, bx.v0), fr.toXY(bx.u1, bx.v0), fr.toXY(bx.u1, bx.v1), fr.toXY(bx.u0, bx.v1)];
+  // Podestflächen des Regelgeschosses gehören zum Kern, aber nur im Kernrechteck: der Stichflur darüber ragte sonst als Kasten
+  // in den Laden (Nutzer 08.12.2026: „was sollen die merkwürdigen Flächen hier sein?“)
+  for (const c of v.circulation ?? []) {
+    if (c.kind !== 'LANDING' || c.polygon.length < 3) continue;
+    const ring = closed(c.polygon.map((p) => [p.x, p.y] as P));
+    for (const bx of coreBoxes) {
+      let m: MultiPolygon = [];
+      try { m = polygonClipping.intersection(ring, closed(boxRing(bx))) as MultiPolygon; } catch { /* ohne Stichflur */ }
+      for (const r of outers(m)) if (Math.abs(area(r)) > 0.05) { g.landings.push(r); (g.floorLandings ??= []).push(cleanRing(r)); }
+    }
+  }
+  const occupied: Ring[] = [...g.stairs, ...g.landings, ...g.lifts, ...g.shafts].filter((r) => r.length >= 3);
+  const holesOf = (): Ring[] => {
+    try {
+      const used = [...g.rooms.map((r) => r.ring), ...occupied].filter((r) => r.length >= 3).map(closed);
+      const snap = (pg: MultiPolygon[number]) => pg.map((r) => r.map((p) => [Math.round(p[0]! * 1000) / 1000, Math.round(p[1]! * 1000) / 1000] as [number, number]));
+      let diff: MultiPolygon;
+      try {
+        diff = (used.length ? polygonClipping.difference(closed(outline), ...used) : [closed(outline)]) as MultiPolygon;
+      } catch {
+        // polygon-clipping scheitert gelegentlich an fast kollinearen Kanten: auf mm gerundet nochmals
+        diff = (used.length ? polygonClipping.difference(snap(closed(outline)), ...used.map(snap)) : [closed(outline)]) as MultiPolygon;
+      }
+      // Lücke rings um einen Kern (Polygon mit Loch): an den Kanten des Lochs zerschneiden, sonst deckte ihr Außenring den Kern zu
+      const out: Ring[] = [];
+      for (const pg of diff) {
+        if (pg.length === 1) { out.push(...outers([pg])); continue; }
+        const q = pg[0]!.map((p) => fr.toUV({ x: p[0], y: p[1] }));
+        const cu = uniq([Math.min(...q.map((p) => p[0])), Math.max(...q.map((p) => p[0])), ...pg.slice(1).flatMap((h) => h.map((p) => fr.toUV({ x: p[0], y: p[1] })[0]))]);
+        const cv = uniq([Math.min(...q.map((p) => p[1])), Math.max(...q.map((p) => p[1])), ...pg.slice(1).flatMap((h) => h.map((p) => fr.toUV({ x: p[0], y: p[1] })[1]))]);
+        for (let i = 0; i + 1 < cu.length; i++)
+          for (let j = 0; j + 1 < cv.length; j++) {
+            const cell: Ring = [fr.toXY(cu[i]!, cv[j]!), fr.toXY(cu[i + 1]!, cv[j]!), fr.toXY(cu[i + 1]!, cv[j + 1]!), fr.toXY(cu[i]!, cv[j + 1]!)];
+            let m: MultiPolygon;
+            try { m = polygonClipping.intersection([pg] as MultiPolygon, closed(cell)) as MultiPolygon; } catch { m = polygonClipping.intersection([snap(pg)] as MultiPolygon, snap(closed(cell))) as MultiPolygon; }
+            out.push(...outers(m));
+          }
+      }
+      // (Rückläufer längs der Außenwand aus der Verschneidung entfernen, sonst hinge das Stück über eine Kante am Nachbarn)
+      return out.map(cleanRing).filter((r) => Math.abs(area(r)) > 0.05);
+    } catch {
+      return [];
+    }
+  };
+  // 1. Lücken schließen (mehrere Durchgänge: Stücke einer zerschnittenen Lücke hängen auch an schon verteilten Stücken)
+  // Fugen zwischen Treppe, Podest und Aufzug (Wandstärke, kein Quadrat 0,5 m passt hinein) gehören zum Kern
+  // nur innerhalb des Rechtecks aus Treppe, Podest und Aufzug eines Kerns (sonst Inseln im Laden neben dem Stichflur darüber)
+  const atCore = (r: Ring) => occupied.some((o) => sharedSegments(r, o).reduce((s, x) => s + segLen(x), 0) > 0.1);
+  const touchesCore = (r: Ring) => {
+    const q = r.map((p) => fr.toUV({ x: p[0], y: p[1] }));
+    const inBox = coreBoxes.some((bx) => q.every((p) => p[0] >= bx.u0 - 0.3 && p[0] <= bx.u1 + 0.3 && p[1] >= bx.v0 - 0.3 && p[1] <= bx.v1 + 0.3));
+    return inBox && atCore(r);
+  };
+  // schmale Stücke am Kern (unter 1,20 m) erst nach den übrigen: in einen Nachbarraum, der davon nicht schmal wird, sonst zum Kern
+  // (sonst ein Arm des Foyers oder Ladens neben dem Treppenhaus)
+  const slim: Ring[] = [];
+  const inCoreBox = (r: Ring) => {
+    const q = r.map((p) => fr.toUV({ x: p[0], y: p[1] }));
+    return coreBoxes.some((bx) => q.every((p) => p[0] >= bx.u0 - 0.3 && p[0] <= bx.u1 + 0.3 && p[1] >= bx.v0 - 0.3 && p[1] <= bx.v1 + 0.3));
+  };
+  let open = holesOf().filter((h) => {
+    // alles im Kernrechteck ist Kern (Schachtflächen, Fugen)
+    if (inCoreBox(h)) { g.landings.push(h); occupied.push(h); return false; }
+    if (!atCore(h)) return true;
+    // Fuge zwischen Kernteilen nur, wenn kein Raum daran grenzt – sonst stünden Raumwand und Kernwand doppelt (Nutzer 08.12.2026:
+    // „Wandstärken … teilweise deutlich zu dick“)
+    const atRoom = g.rooms.some((r) => sharedSegments(h, r.ring).reduce((s, x) => s + segLen(x), 0) > 0.3);
+    if (!atRoom && narrowParts(h, fr, 0.5).wide < 0.05) { g.landings.push(h); occupied.push(h); return false; }
+    if (narrowParts(h, fr, 1.2).wide < 0.05) { slim.push(h); return false; }
+    return true;
+  });
+  for (let pass = 0; pass < 4 && open.length; pass++) {
+    const rest: Ring[] = [];
+    for (const hole of open) {
+      const cands = g.rooms
+        .map((r) => ({ r, len: sharedSegments(hole, r.ring).reduce((s, x) => s + segLen(x), 0) * (r.kind === 'commercial' ? 0.8 : 1) })) // lieber Foyer/Nebenraum als Gewerbe
+        .filter((c) => c.len > 0.2)
+        .sort((a, b) => b.len - a.len);
+      const hit = cands.find((c) => mergeInto(c.r, hole));
+          if (!hit) rest.push(hole);
+    }
+    if (rest.length === open.length) break;
+    open = rest;
+  }
+  for (const h of slim) {
+      // (Foyer zuletzt: ein Schachtstreifen am Kern wäre dort eine Nische, Nutzer 08.12.2026)
+    const ok = g.rooms
+      .filter((r) => r.kind !== 'sanitary' && sharedSegments(h, r.ring).reduce((s, x) => s + segLen(x), 0) > 0.8)
+      .sort((x, y) => Number(x.kind === 'foyer') - Number(y.kind === 'foyer'))
+      .some((r) => {
+        const u = unionSolid(r.ring, h);
+        // (das Foyer ist Durchgang: es nimmt den Streifen bis an die Kernwand auf, aber nicht als Nische – dann bekommt sein Umriss
+        // mehr Ecken, Nutzer 08.12.2026: „Foyer … hat jetzt Nischen an der Stelle der Schächte“; der Streifen gehört dann zum Kern)
+        if (!u) return false;
+        if (r.kind === 'foyer' ? cleanRing(u).length > cleanRing(r.ring).length : narrowParts(u, fr).narrow > narrowParts(r.ring, fr).narrow + 0.1) return false;
+        return mergeInto(r, h);
+      });
+    if (!ok) { g.landings.push(h); occupied.push(h); }
+  }
+  // Reste ohne Nachbarraum: kleine am Kern gehören zum Kern (Nebenflächen des Treppenhauses darüber), sonst Nebenraum
+  for (const hole of open) {
+    const a = Math.abs(area(hole));
+    if (a < SMALL_REST_M2 && touchesCore(hole)) { g.landings.push(hole); occupied.push(hole); continue; }
+    g.rooms.push({ kind: 'storage', ring: hole, area: a, label: 'Ancillary room' });
+  }
+  // schmale Streifen und Kleinstflächen auflösen (Nutzer 08.12.2026: „Vermeide kleinteilige und/oder schmale Räume im Erdgeschoss“)
+  tidyRooms(v, g, (piece) => {
+    if (Math.abs(area(piece)) >= SMALL_REST_M2 || !touchesCore(piece)) return false;
+    g.landings.push(piece);
+    occupied.push(piece);
+    return true;
+  });
+  // große Restflächen (≥ 40 m²) sind kein Nebenraum: zum angrenzenden Gewerbe, sonst eigene Gewerbeeinheit
+  for (let k = g.rooms.length - 1; k >= 0; k--) {
+    const r = g.rooms[k]!;
+    if (r.kind !== 'storage' || r.label !== 'Ancillary room' || r.area < 40) continue;
+    const shop = g.rooms.filter((o) => o.kind === 'commercial').map((o) => ({ o, len: sharedSegments(r.ring, o.ring).reduce((s, x) => s + segLen(x), 0) })).sort((a, b) => b.len - a.len)[0];
+    if (shop && shop.len >= 2 && mergeInto(shop.o, r.ring)) {
+      g.rooms.splice(k, 1);
+    } else {
+      r.kind = 'commercial';
+      r.label = 'Commercial unit';
+      // Ladentür in der längsten Kante an der Außenwand
+      const out = r.ring
+        .map((a, i) => sharedSegments([a, r.ring[(i + 1) % r.ring.length]!], outline, 0.05))
+        .flat()
+        .sort((p, q) => segLen(q) - segLen(p))[0];
+      if (out && segLen(out) >= 2) {
+        const m: P = [(out[0][0] + out[1][0]) / 2, (out[0][1] + out[1][1]) / 2], L = segLen(out);
+        const ux = (out[1][0] - out[0][0]) / L, uy = (out[1][1] - out[0][1]) / L;
+        g.doors.push({ kind: 'shop', a: [m[0] - ux * 0.625, m[1] - uy * 0.625], b: [m[0] + ux * 0.625, m[1] + uy * 0.625] });
+      }
+    }
+  }
+  // Zugang zum Geschosspodest: liegt das Foyer auf der anderen Seite des Kerns (die Tür führte sonst unter das Zwischenpodest,
+  // Nutzer 08.12.2026), ein Flur von 1,50 m längs des Kerns aus Gewerbe- bzw. Restfläche bis an das Podest
+  accessCorridors(g, fr, coreBoxes, occupied);
+  // Ringe glätten: Schlitze und Spitzen ohne Fläche (aus gerundeten Verschneidungen) würden sonst als Trennwand gezeichnet
+  for (const r of g.rooms) r.ring = cleanRing(r.ring);
+  // Ladentüren nur in der Fassade (die Grenze zwischen zwei Flügeln eines Abschnitts liegt im Laden, Nutzer 08.12.2026); eine Einheit
+  // ohne Tür bekommt sie in der längsten Kante an der Außenwand
+  const onOutline = (d: { a: P; b: P }) => sharedSegments([d.a, d.b], outline, 0.05).reduce((s2, x) => s2 + segLen(x), 0) > 0.5;
+  g.doors = g.doors.filter((d) => d.kind !== 'shop' || onOutline(d));
+  for (const r of g.rooms.filter((x) => x.kind === 'commercial')) {
+    if (g.doors.some((d) => d.kind === 'shop' && sharedSegments([d.a, d.b], r.ring, 0.05).length)) continue;
+    const out = r.ring
+      .map((a, i) => sharedSegments([a, r.ring[(i + 1) % r.ring.length]!], outline, 0.05))
+      .flat()
+      .sort((p2, q) => segLen(q) - segLen(p2))[0];
+    if (!out || segLen(out) < 2) continue;
+    const m: P = [(out[0][0] + out[1][0]) / 2, (out[0][1] + out[1][1]) / 2], L = segLen(out);
+    const ux = (out[1][0] - out[0][0]) / L, uy = (out[1][1] - out[0][1]) / L;
+    g.doors.push({ kind: 'shop', a: [m[0] - ux * 0.625, m[1] - uy * 0.625], b: [m[0] + ux * 0.625, m[1] + uy * 0.625] });
+  }
+  let no = 0;
+  for (const r of g.rooms) if (r.kind === 'commercial') r.no = ++no;
+  g.holeM2 = holesOf().reduce((s, r) => s + Math.abs(area(r)), 0);
+  // 2. Wände: Kern und Schacht aus dem Regelgeschoss
+  const walls: GroundWall[] = v.walls.filter((w) => w.kind === 'core').map((w) => ({ a: [w.a.x, w.a.y] as P, b: [w.b.x, w.b.y] as P, t: w.thicknessM, kind: 'core' as const }));
+  // Trennwände auf jeder Raumkante, die nicht auf dem Umriss liegt (Außenwand)
+  const th = upperWallThickness(v);
+  for (const r of g.rooms) {
+    const t = partitionT(r.kind, th);
+    for (let i = 0; i < r.ring.length; i++) {
+      const a = r.ring[i]!, b = r.ring[(i + 1) % r.ring.length]!;
+      if (Math.hypot(b[0] - a[0], b[1] - a[1]) < 0.05) continue;
+      const onOutline = sharedSegments([a, b], outline, 0.05).reduce((s, x) => s + segLen(x), 0);
+      if (onOutline >= Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.05) continue;
+      // Stücke außerhalb der Außenwand; zwischen Laden und seinem WC zieht das WC die leichte Wand (keine tragende Wand darauf)
+      const san = r.kind === 'commercial' ? g.rooms.filter((x) => x.kind === 'sanitary').flatMap((x) => sharedSegments([a, b], x.ring, 0.05)) : [];
+      const pieces = subtractSegments([a, b], [...sharedSegments([a, b], outline, 0.05), ...san]);
+      for (const [p, q] of pieces) walls.push({ a: p, b: q, t, kind: 'partition' });
+    }
+  }
+  g.partitions = walls;
+  // 3. Türen der Nebenräume zum Foyer (oder über einen Nebenraum, der ans Foyer grenzt)
+  const foyers = g.rooms.filter((r) => r.kind === 'foyer');
+  const hasDoor = new Set<GroundRoom>();
+  const doorOn = (r: GroundRoom, other: GroundRoom): boolean => {
+    const seg = sharedSegments(r.ring, other.ring).filter((x) => segLen(x) >= DOOR_W + 0.3).sort((p, q) => segLen(q) - segLen(p))[0];
+    if (!seg) return false;
+    const m: P = [(seg[0][0] + seg[1][0]) / 2, (seg[0][1] + seg[1][1]) / 2];
+    const L = segLen(seg), ux = (seg[1][0] - seg[0][0]) / L, uy = (seg[1][1] - seg[0][1]) / L;
+    g.doors.push({ kind: 'inner', a: [m[0] - ux * DOOR_W / 2, m[1] - uy * DOOR_W / 2], b: [m[0] + ux * DOOR_W / 2, m[1] + uy * DOOR_W / 2] });
+    hasDoor.add(r);
+    return true;
+  };
+  const anc = g.rooms.filter((r) => NEEDS_DOOR.includes(r.kind));
+  for (const r of anc) for (const f of foyers) if (!hasDoor.has(r) && doorOn(r, f)) break;
+  for (let pass = 0; pass < 3; pass++)
+    for (const r of anc) {
+      if (hasDoor.has(r)) continue;
+      for (const o of anc) if (o !== r && hasDoor.has(o) && doorOn(r, o)) break;
+    }
+  // WC/Teeküche und Nebenräume ohne Zugang aus Foyer oder Nebenraum: Tür zur Gewerbeeinheit daneben (Prüfstand 05.12.2026)
+  const shops = g.rooms.filter((r) => r.kind === 'commercial');
+  for (const r of g.rooms.filter((x) => x.kind === 'sanitary' || NEEDS_DOOR.includes(x.kind)))
+    for (const o of shops) if (!hasDoor.has(r) && doorOn(r, o)) break;
+  return g;
+}
+
+/** schmaler als das (Durchgang und WC ausgenommen; Nutzer 08.12.2026) */
+export const NARROW_M = 2.0;
+/** Restflächen (Nebenraum ohne Zweck, Gewerbe) darunter gehen im Nachbarraum auf */
+export const SMALL_REST_M2 = 6;
+type Frame = ReturnType<typeof frameOf>;
+const uniq = (a: number[]) => [...a].sort((x, y) => x - y).filter((x, i, s) => i === 0 || x - s[i - 1]! > 0.01);
+
+/**
+ * Teile eines im Rahmen des Abschnitts rechtwinkligen Raums, in die kein Quadrat w × w passt (morphologische Öffnung):
+ * schmale Streifen und Arme. `wide` = Fläche des übrigen Raums.
+ */
+export function narrowParts(ring: Ring, fr: Frame, w = NARROW_M): { parts: Ring[]; narrow: number; wide: number } {
+  const q = ring.map((p) => fr.toUV({ x: p[0], y: p[1] }));
+  const us = uniq(q.map((p) => p[0])), vs = uniq(q.map((p) => p[1]));
+  if (us.length < 2 || vs.length < 2) return { parts: [], narrow: 0, wide: 0 };
+  const base = us.slice(0, -1).map((u, i) => vs.slice(0, -1).map((vv, j) => insideRing([(u + us[i + 1]!) / 2, (vv + vs[j + 1]!) / 2], q)));
+  const e = 1e-6;
+  const fits = (x0: number, y0: number) => {
+    const x1 = x0 + w, y1 = y0 + w;
+    if (x0 < us[0]! - e || x1 > us[us.length - 1]! + e || y0 < vs[0]! - e || y1 > vs[vs.length - 1]! + e) return false;
+    for (let i = 0; i + 1 < us.length; i++) {
+      if (us[i + 1]! <= x0 + e || us[i]! >= x1 - e) continue;
+      for (let j = 0; j + 1 < vs.length; j++) if (!(vs[j + 1]! <= y0 + e || vs[j]! >= y1 - e) && !base[i]![j]) return false;
+    }
+    return true;
+  };
+  const grid = (c: number[]) => uniq([...c, ...c.map((x) => x - w), ...c.map((x) => x + w)].filter((x) => x >= c[0]! - e && x <= c[c.length - 1]! + e));
+  const gu = grid(us), gv = grid(vs);
+  const cand = (c: number[], a: number, b: number) => uniq([...c, ...c.map((x) => x - w), a, b - w]).filter((x) => x >= b - w - e && x <= a + e);
+  const bad: boolean[][] = [];
+  let narrow = 0, wide = 0;
+  for (let i = 0; i + 1 < gu.length; i++) {
+    bad.push([]);
+    for (let j = 0; j + 1 < gv.length; j++) {
+      const a = (gu[i + 1]! - gu[i]!) * (gv[j + 1]! - gv[j]!);
+      if (!insideRing([(gu[i]! + gu[i + 1]!) / 2, (gv[j]! + gv[j + 1]!) / 2], q)) { bad[i]!.push(false); continue; }
+      // Zellmitte von einem Quadrat bedeckt (die Ränder der Öffnung liegen auf den Linien c, c ± w: je Zelle einheitlich)
+      const mu = (gu[i]! + gu[i + 1]!) / 2, mv = (gv[j]! + gv[j + 1]!) / 2;
+      const xs = cand(us, mu, mu), ys = cand(vs, mv, mv);
+      const ok = xs.some((x0) => ys.some((y0) => fits(x0, y0)));
+      bad[i]!.push(!ok);
+      if (ok) wide += a; else narrow += a;
+    }
+  }
+  // zusammenhängende schmale Zellen je ein Teil
+  const parts: Ring[] = [];
+  const seen = bad.map((r) => r.map(() => false));
+  for (let i = 0; i < bad.length; i++)
+    for (let j = 0; j < bad[i]!.length; j++) {
+      if (!bad[i]![j] || seen[i]![j]) continue;
+      const cells: Ring[] = [];
+      const st: [number, number][] = [[i, j]];
+      seen[i]![j] = true;
+      while (st.length) {
+        const [a, b] = st.pop()!;
+        cells.push([fr.toXY(gu[a]!, gv[b]!), fr.toXY(gu[a + 1]!, gv[b]!), fr.toXY(gu[a + 1]!, gv[b + 1]!), fr.toXY(gu[a]!, gv[b + 1]!)]);
+        for (const [c, d] of [[a + 1, b], [a - 1, b], [a, b + 1], [a, b - 1]] as [number, number][])
+          if (bad[c]?.[d] && !seen[c]![d]) { seen[c]![d] = true; st.push([c, d]); }
+      }
+      parts.push(unionRings(cells));
+    }
+  return { parts, narrow, wide };
+}
+
+/**
+ * Schmale Teile (< NARROW_M) von Gewerbe- und Nebenräumen dem Nachbarraum zuschlagen, in dem sie aufgehen (dort nicht wieder
+ * schmal), sonst – klein und am Kern – dem Kern (`toCore`); schmale oder kleine Restflächen (Nebenraum ohne Zweck, Gewerbe) ganz.
+ * Durchgang (Foyer) und WC bleiben.
+ */
+function tidyRooms(v: FpVariant, g: GroundFloorBlock, toCore: (piece: Ring) => boolean): void {
+  const fr = frameOf(v.outline);
+  const isRest = (r: GroundRoom) => r.kind === 'commercial' || (r.kind === 'storage' && r.label === 'Ancillary room');
+  const narrowOf = (r: Ring) => narrowParts(r, fr).narrow;
+  /** Nachbar, der `piece` aufnimmt, ohne schmaler zu werden: längste gemeinsame Kante zuerst, Foyer zuletzt */
+  const absorb = (from: GroundRoom, piece: Ring, loose = false): boolean => {
+    const cands = g.rooms
+      .filter((o) => o !== from && o.kind !== 'sanitary')
+      .map((o) => ({ o, len: sharedSegments(piece, o.ring).reduce((s, x) => s + segLen(x), 0) * (o.kind === 'foyer' ? 0.3 : 1) }))
+      .filter((c) => c.len >= 0.8)
+      .sort((a, b) => b.len - a.len);
+    for (const { o } of cands) {
+      const u = unionSolid(o.ring, piece);
+      if (!u) continue;
+      const au = Math.abs(area(u));
+      if (au < Math.abs(area(o.ring)) + Math.abs(area(piece)) - 0.05) continue;
+      if (!loose && o.kind !== 'foyer' && narrowOf(u) > narrowOf(o.ring) + 0.1) continue;
+      o.ring = u;
+      o.area = au;
+      return true;
+    }
+    return false;
+  };
+  for (let pass = 0; pass < 3; pass++) {
+    let changed = false;
+    for (const r of [...g.rooms]) {
+      if (r.kind === 'foyer' || r.kind === 'sanitary' || !g.rooms.includes(r)) continue;
+      const np = narrowParts(r.ring, fr);
+      if (isRest(r) && (np.wide < 0.5 || r.area < SMALL_REST_M2)) {
+        // kleine Reste notfalls auch als Nische (lieber eine Ecke im Nachbarraum als ein Kleinstraum)
+        if (absorb(r, r.ring) || (r.area < SMALL_REST_M2 && absorb(r, r.ring, true))) { g.rooms.splice(g.rooms.indexOf(r), 1); changed = true; }
+        continue;
+      }
+      for (const piece of np.parts) {
+        const a = Math.abs(area(piece));
+        if (a < 0.3) continue;
+        const cut = subtract(r.ring, piece);
+        // nur wenn der Rest zusammenhängt (sonst ginge Fläche verloren)
+        if (!cut || cut.length < 3 || Math.abs(Math.abs(area(cut)) - (Math.abs(area(r.ring)) - a)) > 0.1) continue;
+        // kein Nachbarraum nimmt es auf: kleine Stücke am Kern (Nische neben dem Treppenhaus) gehören zum Kern
+        if (!absorb(r, piece) && !toCore(piece)) continue;
+        r.ring = cut;
+        r.area = Math.abs(area(cut));
+        changed = true;
+      }
+    }
+    if (!changed) break;
+  }
+}
+
+/**
+ * Vereinigung zweier Ringe als ein Polygon; null, wenn sie zerfällt oder ein Loch über 0,3 m² umschließt (ein Loch wäre ein Kern,
+ * der sonst unter dem Raum verschwände, 08.12.2026). Kleinere Löcher (Fugen) deckt der Raum mit.
+ */
+function unionSolid(a: Ring, b: Ring): Ring | null {
+  let m: MultiPolygon;
+  try { m = polygonClipping.union(closed(a), closed(b)) as MultiPolygon; } catch { m = []; }
+  if (m.length !== 1) {
+    // auf mm gerundet: Lückenstücke aus einer gerundeten Verschneidung liegen sonst Bruchteile eines mm neben dem Raum
+    const mmR = (r: Ring) => closed(r.map((p) => [Math.round(p[0] * 1000) / 1000, Math.round(p[1] * 1000) / 1000] as P));
+    try { m = polygonClipping.union(mmR(a), mmR(b)) as MultiPolygon; } catch { m = []; }
+  }
+  if (m.length !== 1) {
+    // Punkte, die Bruchteile eines mm neben der Kante des anderen Rings liegen (schräge Abschnitte), auf die Kante ziehen
+    const onto = (r: Ring, o: Ring): Ring => r.map((p) => {
+      for (let i = 0; i < o.length; i++) {
+        const q = o[i]!, w = o[(i + 1) % o.length]!, dx = w[0] - q[0], dy = w[1] - q[1], l2 = dx * dx + dy * dy;
+        if (!l2) continue;
+        const t = Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / l2));
+        const f: P = [q[0] + dx * t, q[1] + dy * t];
+        if (Math.hypot(f[0] - p[0], f[1] - p[1]) < 0.003) return f;
+      }
+      return p;
+    });
+    try { m = polygonClipping.union(closed(a), closed(onto(b, a))) as MultiPolygon; } catch { return null; }
+  }
+  if (m.length !== 1 || m[0]!.slice(1).some((h) => Math.abs(area(h)) >= 0.3)) return null;
+  return outers(m)[0]!;
+}
+
+/**
+ * Ring ohne doppelte und kollineare Punkte, Spitzen und Schlitze ohne Fläche: Punkte, deren Dreieck mit den Nachbarn unter 5 cm² hat
+ * oder deren Nachbarn zusammenfallen, entfallen (wiederholt, bis nichts mehr wegfällt)
+ */
+export function cleanRing(r: Ring): Ring {
+  let q = r.slice();
+  for (let changed = true; changed && q.length > 3;) {
+    changed = false;
+    for (let i = 0; i < q.length && q.length > 3; i++) {
+      const a = q[(i - 1 + q.length) % q.length]!, b = q[i]!, c = q[(i + 1) % q.length]!;
+      const tri = Math.abs((b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1])) / 2;
+      // Zipfel: spitzer Winkel an b, Fuß a–c nur wenige Zentimeter breit (sonst als langer Strich im Raum gezeichnet, Nutzer 08.12.2026)
+      const ab = Math.hypot(b[0] - a[0], b[1] - a[1]), cb = Math.hypot(b[0] - c[0], b[1] - c[1]);
+      const cos = ab && cb ? ((a[0] - b[0]) * (c[0] - b[0]) + (a[1] - b[1]) * (c[1] - b[1])) / (ab * cb) : 1;
+      // (fast null Grad: Rückläufer längs einer Kante, z. B. 7 m über die Außenwand zurück)
+      const sliver = (cos > Math.cos((10 * Math.PI) / 180) && Math.hypot(c[0] - a[0], c[1] - a[1]) < 0.1) || cos > Math.cos((2 * Math.PI) / 180);
+      if (ab < 0.005 || tri < 0.0005 || sliver) { q.splice(i, 1); changed = true; i--; }
+    }
+  }
+  return q;
+}
+
+/** Kante von `land` (≥ 1,20 m) parallel zu einer Kante von `room`, höchstens 0,6 m entfernt und ≥ 1,20 m überlappend (Platz für die Tür) */
+export function reachesLanding(room: Ring, land: Ring): boolean {
+  for (let i = 0; i < land.length; i++) {
+    const f0 = land[i]!, f1 = land[(i + 1) % land.length]!;
+    const M = Math.hypot(f1[0] - f0[0], f1[1] - f0[1]);
+    if (M < 1.2) continue;
+    for (let j = 0; j < room.length; j++) {
+      const e0 = room[j]!, e1 = room[(j + 1) % room.length]!;
+      const L = Math.hypot(e1[0] - e0[0], e1[1] - e0[1]);
+      if (L < 1.2) continue;
+      const ux = (e1[0] - e0[0]) / L, uy = (e1[1] - e0[1]) / L;
+      if (Math.abs(ux * (f1[1] - f0[1]) - uy * (f1[0] - f0[0])) / M > 0.02) continue;
+      if (Math.abs(-uy * (f0[0] - e0[0]) + ux * (f0[1] - e0[1])) > 0.6) continue;
+      const t0 = (f0[0] - e0[0]) * ux + (f0[1] - e0[1]) * uy, t1 = (f1[0] - e0[0]) * ux + (f1[1] - e0[1]) * uy;
+      if (Math.min(L, Math.max(t0, t1)) - Math.max(0, Math.min(t0, t1)) >= 1.2) return true;
+    }
+  }
+  return false;
+}
+
+const CORRIDOR_M = 1.5;
+/** Flur vom Foyer zum Geschosspodest, wenn das Foyer es nicht erreicht (siehe finishBlock) */
+function accessCorridors(g: GroundFloorBlock, fr: Frame, coreBoxes: R[], occupied: Ring[]): void {
+  const fl = g.floorLandings ?? [];
+  if (!fl.length) return;
+  const uvBox = (r: Ring) => bboxUV(r.map((p) => fr.toUV({ x: p[0], y: p[1] })));
+  const toRing = (r: R): Ring => [fr.toXY(r.u0, r.v0), fr.toXY(r.u1, r.v0), fr.toXY(r.u1, r.v1), fr.toXY(r.u0, r.v1)];
+  for (const f of g.rooms.filter((r) => r.kind === 'foyer')) {
+    if (fl.some((l) => reachesLanding(f.ring, l))) continue;
+    const fb = uvBox(f.ring);
+    let best: { ring: Ring; cost: number; cuts: { r: GroundRoom; ring: Ring }[] } | null = null;
+    for (const l of fl) {
+      const lb = uvBox(l);
+      const cb = coreBoxes.find((bx) => near(bx, lb, 0.05)) ?? lb;
+      const cands: R[] = [];
+      // Foyer jenseits des Kerns in v: Flur links oder rechts am Kern; in u: Flur davor oder dahinter
+      const vs = fb.v0 >= lb.v1 - 0.05 ? [lb.v0, fb.v0] : fb.v1 <= lb.v0 + 0.05 ? [fb.v1, lb.v1] : null;
+      if (vs) {
+        if (Math.abs(lb.u1 - cb.u1) < 0.3) cands.push({ u0: cb.u1, u1: cb.u1 + CORRIDOR_M, v0: vs[0]!, v1: vs[1]! });
+        if (Math.abs(lb.u0 - cb.u0) < 0.3) cands.push({ u0: cb.u0 - CORRIDOR_M, u1: cb.u0, v0: vs[0]!, v1: vs[1]! });
+      }
+      const us = fb.u0 >= lb.u1 - 0.05 ? [lb.u0, fb.u0] : fb.u1 <= lb.u0 + 0.05 ? [fb.u1, lb.u1] : null;
+      if (us) {
+        if (Math.abs(lb.v1 - cb.v1) < 0.3) cands.push({ v0: cb.v1, v1: cb.v1 + CORRIDOR_M, u0: us[0]!, u1: us[1]! });
+        if (Math.abs(lb.v0 - cb.v0) < 0.3) cands.push({ v0: cb.v0 - CORRIDOR_M, v1: cb.v0, u0: us[0]!, u1: us[1]! });
+      }
+      for (const c of cands) {
+        if (c.u0 < -0.01 || c.v0 < -0.01 || c.u1 > fr.L + 0.01 || c.v1 > fr.D + 0.01) continue;
+        // ganz neben dem Foyer (Flur endet an seiner Kante)
+        if (vs && (c.u0 < fb.u0 - 0.05 || c.u1 > fb.u1 + 0.05)) continue;
+        if (!vs && (c.v0 < fb.v0 - 0.05 || c.v1 > fb.v1 + 0.05)) continue;
+        let ring: Ring | null = toRing(c);
+        // Kernflächen (Fugen neben dem Kernrechteck) bleiben Kern
+        for (const o of occupied) { if (!ring) break; ring = subtract(ring, o); }
+        if (!ring || Math.abs(area(ring)) < 0.5 * ra(c)) continue;
+        let cost = 0, ok = true;
+        const cuts: { r: GroundRoom; ring: Ring }[] = [];
+        for (const r of g.rooms) {
+          if (r === f) continue;
+          let m: MultiPolygon = [];
+          try { m = polygonClipping.intersection(closed(r.ring), closed(ring)) as MultiPolygon; } catch { ok = false; break; }
+          const a = m.reduce((s2, pg) => s2 + Math.abs(area(pg[0]!)), 0);
+          if (a < 0.05) continue;
+          // nur aus Gewerbe- und Restflächen, die dabei zusammenhängen
+          if (r.kind !== 'commercial' && !(r.kind === 'storage' && r.label === 'Ancillary room')) { ok = false; break; }
+          let rest: MultiPolygon = [];
+          try { rest = polygonClipping.difference(closed(r.ring), closed(ring)) as MultiPolygon; } catch { ok = false; break; }
+          const big = rest.filter((pg) => Math.abs(area(pg[0]!)) > 0.3);
+          if (big.length !== 1) { ok = false; break; }
+          cuts.push({ r, ring: outers([big[0]!])[0]! });
+          cost += a;
+        }
+        if (ok && (!best || cost < best.cost)) best = { ring, cost, cuts };
+      }
+    }
+    if (!best) continue;
+    const u = unionSolid(f.ring, best.ring);
+    if (!u) continue;
+    for (const { r, ring } of best.cuts) { r.ring = ring; r.area = Math.abs(area(ring)); }
+    f.ring = u;
+    f.area = Math.abs(area(u));
+  }
+}
+
+/** Fläche `piece` dem Raum zuschlagen, nur wenn die Vereinigung zusammenhängt (sonst ginge ein Teil verloren) */
+function mergeInto(r: GroundRoom, piece: Ring): boolean {
+  const a0 = Math.abs(area(r.ring)), a1 = Math.abs(area(piece));
+  const u = unionSolid(r.ring, piece);
+  if (!u) return false;
+  const au = Math.abs(area(u));
+  if (au < a0 + a1 - 0.05) return false;
+  r.ring = u;
+  r.area = au;
+  return true;
+}
+
+/** Strecke [a, b] ohne die kollinearen Stücke `cut` */
+function subtractSegments(s: [P, P], cut: [P, P][]): [P, P][] {
+  const [a, b] = s;
+  const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  if (!cut.length) return [s];
+  const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+  const iv = cut.map(([p, q]) => { const t0 = (p[0] - a[0]) * ux + (p[1] - a[1]) * uy, t1 = (q[0] - a[0]) * ux + (q[1] - a[1]) * uy; return [Math.min(t0, t1), Math.max(t0, t1)] as [number, number]; }).sort((x, y) => x[0] - y[0]);
+  const out: [P, P][] = [];
+  let at = 0;
+  for (const [t0, t1] of iv) { if (t0 > at + 0.05) out.push([[a[0] + ux * at, a[1] + uy * at], [a[0] + ux * t0, a[1] + uy * t0]]); at = Math.max(at, t1); }
+  if (L > at + 0.05) out.push([[a[0] + ux * at, a[1] + uy * at], b]);
+  return out;
 }
 
 function unionRings(rings: Ring[]): Ring {
@@ -549,9 +1150,14 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
   const blocks: (GroundFloorBlock & { unplaced?: number })[] = [];
   for (const p of plans) {
     const b = groundFloorBlock(p.variant, needs, total ? coresOf(p.variant) / total : 1);
-    if (b) blocks.push(b);
+    if (b) blocks.push({ ...b, blockIndex: p.blockIndex });
   }
   if (!blocks.length) return null;
+  // Trennwand zwischen benachbarten Abschnitten (dort liegt keine Außenwand)
+  const joint = upperWallThickness(plans[0]!.variant).heavy;
+  for (let i = 0; i < blocks.length; i++)
+    for (let j = i + 1; j < blocks.length; j++)
+      for (const [a, b] of sharedSegments(blocks[i]!.outline, blocks[j]!.outline, 0.1)) blocks[i]!.partitions.push({ a, b, t: joint, kind: 'core' });
   const sum = (k: GroundRoomKind[]) => blocks.reduce((s, b) => s + b.rooms.filter((r) => k.includes(r.kind)).reduce((t, r) => t + r.area, 0), 0);
   return {
     blocks,

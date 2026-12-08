@@ -2,6 +2,7 @@
   import { unitRooms } from '../components/ui/Glyph.svelte';
   import { PAL } from '../lib/palette.gen';
   import { flushSync, untrack } from 'svelte';
+  import { sheetView } from '../lib/workspace/panZoom.svelte';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   // Plan-Blatt über der Szene im Schritt „Grundrisse“ (Redesign 2026-11-09, Plan-Editor-Layout).
@@ -1268,11 +1269,22 @@
     zoom = 1;
     origin = null;
   }
-  // a different building (or the overview) starts with the whole plan again
+  // Ausschnitt wie im zuletzt gezeigten Geschoss (gleiches Blatt, auch EG und UG): kein Sprung beim Geschosswechsel (Nutzer
+  // 08.12.2026); ein anderes Haus (oder die Übersicht) hat ein anderes Blatt und beginnt mit dem ganzen Plan
   $effect(() => {
-    void plan.buildingId;
-    void overview;
-    fit();
+    const k = baseVb;
+    untrack(() => {
+      if (sheetView.base === k) {
+        zoom = sheetView.zoom;
+        origin = sheetView.origin;
+      } else fit();
+    });
+  });
+  $effect(() => {
+    if (!fp && !(overview && Number.isFinite(box.minX))) return;
+    sheetView.base = baseVb;
+    sheetView.zoom = zoom;
+    sheetView.origin = origin;
   });
 
   /** screen point → plan units (respects the letterboxing of preserveAspectRatio) */

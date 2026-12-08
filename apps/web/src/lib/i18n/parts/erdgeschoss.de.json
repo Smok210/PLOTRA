@@ -26,5 +26,7 @@
  "{a} m² of ancillary rooms find no space in the entrance zones.": "{a} m² Nebenräume finden in den Eingangszonen keinen Platz.",
  "{n} levels · {s} spaces": "{n} Ebenen · {s} Stellplätze",
  "Ground floor and basement": "Erdgeschoss und Untergeschoss",
- "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} Stellplätze berühren eine Stütze des Gewerbe-EG – Reihen der Tiefgarage am Raster {a} m ausrichten."
+ "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} Stellplätze berühren eine Stütze des Gewerbe-EG – Reihen der Tiefgarage am Raster {a} m ausrichten.",
+ "Door": "Tür",
+ "Garage ramp": "Rampe Tiefgarage"
 }

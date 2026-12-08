@@ -110,9 +110,12 @@ describe('UG-Prüfstand (Nutzer 03.12.2026)', () => {
     for (const r of rows) console.log(`${r.name.padEnd(16)} Plätze ${String(r.spots).padStart(3)}  unerreichbar ${r.unreachable}  Rest ${String(r.leftover).padStart(4)} m²  Räume ${r.rooms}  Rampe unter Geb. ${r.rampUnder}  quer ${r.rampCross}  zur Straße ${r.beyondToStreet} m²`);
     expect(rows.length).toBe(UG_CASES.length);
     for (const r of rows) {
-      // Pflicht: alle Stellplätze erreichbar, Rampe quer zur Straße
+      // Pflicht: alle Stellplätze erreichbar; Rampe ganz im Gebäude (Tor) oder ganz daneben, nie halb unter der Außenwand (Nutzer
+      // 03./07.12.2026), quer zur Straße – längs nur, wo keine Querrampe geht (Leipziger Str.: quer läge sie halb unter dem Haus, längs
+      // liegt sie ganz darin)
       expect(r.unreachable, r.name).toBe(0);
-      expect(r.rampCross, r.name).toBe(true);
+      expect(r.rampUnder !== null && r.rampUnder > 0.1 && r.rampUnder < 0.9, `${r.name}: Rampe zu ${r.rampUnder} unter dem Gebäude`).toBe(false);
+      expect(r.rampCross || (r.rampUnder ?? 0) >= 0.9, r.name).toBe(true);
       // Ziel lückenlos; heute bleiben Zufahrtsflächen zu einzelnen Plätzen als Rest (Stand 03.12.2026: höchstens 85 m²)
       expect(r.leftover, r.name).toBeLessThanOrEqual(100);
     }

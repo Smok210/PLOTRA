@@ -49,10 +49,22 @@ describe('Erdgeschoss mit Gewerbe (Dok. 96 Stufe 1)', () => {
     // Band: von der Kernkante bis zu einer Feldlinie (Vielfaches von 3,75 m ab der Achsphase)
     const right = shops.map((r) => Math.min(...xs(r.ring as [number, number][]))).find((x) => x > 15)!;
     expect(Math.abs(right / (AXIS_M / 2) - Math.round(right / (AXIS_M / 2)))).toBeLessThan(1e-6);
-    // Gewerbe + Band = ganzer Abschnitt
     // Gewerbe + Band + Kern mit Schacht (12,4–17,5 × 0–5 m) = ganzer Abschnitt
-    const total = g.rooms.filter((r) => r.kind !== 'sanitary').reduce((s, r) => s + r.area, 0);
-    expect(total + 5.1 * 5).toBeCloseTo(30 * 12.5, 1);
+    // lückenlos (Nutzer 05.12.2026): Räume + Treppe, Podest, Aufzug, Schacht = ganzer Abschnitt, keine Restfläche
+    // (Fugen und schmale Reste neben Treppe und Schacht zählen seit 08.12.2026 zum Kern)
+    const total = g.rooms.reduce((s, r) => s + r.area, 0);
+    const shoelace = (r: readonly (readonly number[])[]) => Math.abs(r.reduce((s, p, i) => { const q = r[(i + 1) % r.length]!; return s + p[0]! * q[1]! - q[0]! * p[1]!; }, 0) / 2);
+    const core = [...g.stairs, ...g.landings, ...g.lifts, ...g.shafts].reduce((s, r) => s + shoelace(r), 0);
+    // (Schächte zeichnet das EG nicht, Nutzer 08.12.2026: ihre Fläche gehört zum Raum daneben)
+    expect(g.shafts).toHaveLength(0);
+    expect(core).toBeGreaterThanOrEqual(2.6 * 5 + 1.9 * 3.2 + 1.9 * 1.8 - 0.01);
+    expect(core).toBeLessThan(5.1 * 5 + 0.01);
+    expect(total + core).toBeCloseTo(30 * 12.5, 1);
+    expect(g.holeM2).toBeLessThan(0.05);
+    // Wände: Trennwände zwischen den Räumen; jeder Nebenraum mit Tür
+    expect(g.partitions.filter((w) => w.kind === 'partition').length).toBeGreaterThan(4);
+    const anc = g.rooms.filter((r) => ['waste', 'pram', 'storage'].includes(r.kind));
+    expect(g.doors.filter((d) => d.kind === 'inner').length).toBeGreaterThanOrEqual(anc.length);
   });
 
   it('Stützen auf den Achsen im Gewerbe, Abfangträger unter der Wand neben der Achse', () => {

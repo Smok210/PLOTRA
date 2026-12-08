@@ -26,5 +26,7 @@
  "{a} m² of ancillary rooms find no space in the entrance zones.": "{a} m² bijruimten vinden geen plaats in de entreezones.",
  "{n} levels · {s} spaces": "{n} lagen · {s} plaatsen",
  "Ground floor and basement": "Begane grond en kelder",
- "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} parkeerplaatsen raken een kolom van de begane grond – rijen van de garage op het stramien van {a} m uitlijnen."
+ "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} parkeerplaatsen raken een kolom van de begane grond – rijen van de garage op het stramien van {a} m uitlijnen.",
+ "Door": "Deur",
+ "Garage ramp": "Garagehelling"
 }

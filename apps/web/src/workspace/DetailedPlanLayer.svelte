@@ -9,6 +9,7 @@
   import { t } from '../lib/i18n/index.svelte';
   import { ZI_TO_UNIT, fpModelToBuilding, fpWallPoint, parseFpModel, type FpDraw, type FpVariant, type PtM } from '../lib/workspace/floorPlanDto';
   import PlanSelection from './PlanSelection.svelte';
+  import PlanCoreShapes from './PlanCoreShapes.svelte';
   import { CORE_STYLES, drawFromModel, type PlanModelEdit, type PmDoor, type PmSymbol } from '../lib/workspace/planModelDraw';
   import { isEditableWall } from '../lib/workspace/planWall';
   import { dtoRoomOf, partOfRoom } from '../lib/workspace/planEdit';
@@ -90,8 +91,6 @@
   const unitKey = (blockIndex: number, index: number) => `fp:${blockIndex}:${index}`;
   const line = (pts: PtM[]) => pts.map((p, i) => { const [X, Y] = P(p); return `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`; }).join(' ');
   const DARK = new Set(['wallOuter', 'wallParty', 'wallCore']);
-  /** Füllung der Kernflächen: Treppenhaus/Kern Graphite 25 %, Schächte Graphite 10 %, Öffnungen weiß */
-  const CORE_FILL: Record<string, string> = { core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10 }; // 26.11.: heller
   /** Zeichnung nach Ebenen (Reihenfolge = Zeichenreihenfolge) */
   const layersOf = (dr: FpDraw[]) => ({
     core: dr.filter((x) => CORE_STYLES.has(x.s)),
@@ -205,16 +204,7 @@
   const gap = (a: PtM, b: PtM) => wallPath(a, b, 0.42);
 </script>
 
-<!-- Kern: Treppe, Aufzug, Rettungsweg im Hochhauskern (Dok. 81: Sicherheitstreppenraum und Vorräume abgesetzt), Türöffnungen, Schächte, Beschriftung -->
-{#snippet coreShape(x: FpDraw)}
-  {#if x.k === 'text'}
-    {#if labels && x.t}{@const q = P(x.p[0])}<text x={q[0]} y={q[1]} font-size={fs * 0.42} text-anchor="middle" fill={PAL.graphite100} pointer-events="none">{x.t.split('\n')[0]}</text>{/if}
-  {:else if x.k === 'poly'}
-    <path d={d(x.p)} fill={CORE_FILL[x.s] ?? PAL.white} stroke={x.s === 'gap' ? 'none' : PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
-  {:else}
-    <path d={line(x.p)} fill="none" stroke={PAL.graphite100} stroke-width="0.45" vector-effect="non-scaling-stroke" />
-  {/if}
-{/snippet}
+<!-- Kern: Treppe, Aufzug, Rettungsweg im Hochhauskern (Dok. 81: Sicherheitstreppenraum und Vorräume abgesetzt), Türöffnungen, Schächte, Beschriftung – PlanCoreShapes, wie im EG -->
 
 {#each items as { blockIndex, variant: v }, itemIndex (blockIndex)}
   {@const M = models[itemIndex]}
@@ -246,7 +236,7 @@
 
     {#if M}
       <!-- aus dem Bauteilmodell (Dok. 53 E4): Treppe und Aufzug weiter aus der Zeichnung -->
-      {#each M.core as x, i (i)}{@render coreShape(x)}{/each}
+      <PlanCoreShapes shapes={M.core} {tf} {fs} {labels} />
       {#if furniture}
         {#each M.symbols as sy (sy.id)}
           <g class="fp-symbol" class:pick={editing} data-fp={sy.id} data-fp-kind="furniture" data-block={blockIndex} data-type={sy.type}>
@@ -300,7 +290,7 @@
     {:else if v.drawing?.length}
       {@const L = layersOf(v.drawing)}
       <!-- Treppe (Läufe, Stufen, Podeste) und Aufzug (Kreuz) -->
-      {#each L.core as x, i (i)}{@render coreShape(x)}{/each}
+      <PlanCoreShapes shapes={L.core} {tf} {fs} {labels} />
       {#if furniture}
         {#each L.furniture as x, i (i)}
           <path d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke={PAL.graphite50} stroke-width="0.4" vector-effect="non-scaling-stroke" />

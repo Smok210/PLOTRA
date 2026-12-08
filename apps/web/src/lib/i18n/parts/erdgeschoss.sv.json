@@ -26,5 +26,7 @@
  "{a} m² of ancillary rooms find no space in the entrance zones.": "{a} m² biutrymmen får inte plats i entrézonerna.",
  "{n} levels · {s} spaces": "{n} plan · {s} platser",
  "Ground floor and basement": "Bottenvåning och källare",
- "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} parkeringsplatser berör en pelare i bottenvåningen – rikta garagets rader efter rastret {a} m."
+ "{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.": "{n} parkeringsplatser berör en pelare i bottenvåningen – rikta garagets rader efter rastret {a} m.",
+ "Door": "Dörr",
+ "Garage ramp": "Garageramp"
 }

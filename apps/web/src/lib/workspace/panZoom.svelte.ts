@@ -6,6 +6,13 @@ export interface SheetBox { x: number; y: number; w: number; h: number }
 
 export const MAX_ZOOM = 16;
 
+/**
+ * Gemeinsamer Ausschnitt aller Plan-Blätter (Regelgeschoss, EG, UG): sie haben dasselbe Blatt (sheetFrame), also bleiben Maßstab
+ * und Lage beim Geschosswechsel erhalten (Nutzer 08.12.2026: „alle Grundrisse perfekt übereinander … keinen Maßstabssprung“).
+ * Gilt nur für dasselbe Blatt (`base` als viewBox-Text); ein anderes Haus beginnt wieder mit dem ganzen Blatt.
+ */
+export const sheetView = $state<{ base: string; zoom: number; origin: { x: number; y: number } | null }>({ base: '', zoom: 1, origin: null });
+
 export class PanZoom {
   zoom = $state(1);
   /** linke obere Ecke des sichtbaren Ausschnitts in Planeinheiten (null = ganzes Blatt) */
@@ -35,6 +42,20 @@ export class PanZoom {
   fit = () => {
     this.zoom = 1;
     this.origin = null;
+  };
+
+  /** Ausschnitt des Blatts `key` übernehmen (aus einem anderen Geschoss), sonst ganzes Blatt */
+  restore = (key: string) => {
+    if (sheetView.base === key) {
+      this.zoom = sheetView.zoom;
+      this.origin = sheetView.origin;
+    } else this.fit();
+  };
+  /** eigenen Ausschnitt für die anderen Geschosse merken (in einem $effect: verfolgt Zoom und Lage) */
+  save = (key: string) => {
+    sheetView.base = key;
+    sheetView.zoom = this.zoom;
+    sheetView.origin = this.origin;
   };
 
   toPlan(clientX: number, clientY: number): { x: number; y: number } | null {

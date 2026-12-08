@@ -5077,5 +5077,7 @@ const dict: Record<string, string> = {
   "Moved stairwell changes the basement: {d} parking spaces, {a} of {n} airlocks at the landing, {e} parking spaces beyond the escape route limit.": "Verplaatst trappenhuis verandert de kelder: {d} parkeerplaatsen, {a} van {n} sluizen aan het bordes, {e} plaatsen voorbij de vluchtweglengte.",
   "Each section of the garage chooses the angle with the most spots.": "Elk deel van de garage kiest de hoek met de meeste parkeerplaatsen.",
   "Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.": "Bijruimten worden als eenvoudige vlakken weergegeven; wanden en afzonderlijke bergingen volgen zodra de plattegronden zijn gegenereerd.",
+  "Door": "Deur",
+  "Garage ramp": "Garagehelling",
 };
 export default dict;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { basementBase, buildingBasement, CELLAR_SPOT_SHARE, centroidOf, coresWithoutAirlock, garageLevels, garagePropsOf, garageRooms, pointInRing, zoneObstacles } from '../src/basement.js';
+import { basementBase, buildingBasement, CELLAR_M2, CELLAR_SPOT_SHARE, centroidOf, coresWithoutAirlock, garageLevels, garagePropsOf, garageRooms, pointInRing, zoneObstacles } from '../src/basement.js';
 import { aisleDir, fullAisleOf, garageLayout, rampZones } from '../src/garage.js';
 import { computeStatistics, detailedMeshes } from '../src/statistics.js';
 import type { Building, Parking, PlotraObject } from '../src/types.js';
@@ -101,7 +101,7 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
       bb!.zone.rooms.forEach((r, i) => {
         if (r.kind === 'installation' || r.kind === 'storage' || r.kind === 'cellarRoom') return;
         expect(reach.has(`room:${i}`), `${r.kind} ${r.no ?? ''} ohne Tür erreichbar`).toBe(true);
-        if (r.kind === 'cellar') cellars++;
+        if (r.kind === 'cellar' || r.kind === 'ancillary') cellars++;
         // Tür in einer Kante des Raums, lichte Breite 0,9 m
         for (const d of r.doors ?? []) expect(Math.hypot(d.at[1][0] - d.at[0][0], d.at[1][1] - d.at[0][1])).toBeCloseTo(0.9, 2);
       });
@@ -111,7 +111,9 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
       for (const r of bb!.zone.rooms.filter((x) => x.kind !== 'installation' && x.kind !== 'storage' && x.kind !== 'cellar')) {
         // Ecken ohne die Versätze der Kernumrisse (bis 15 cm)
         const corners = r.ring.filter((a, i) => Math.hypot(r.ring[(i + 1) % r.ring.length]![0] - a[0], r.ring[(i + 1) % r.ring.length]![1] - a[1]) > 0.15).length;
-        expect(corners, `${r.kind} ${r.area} m²`).toBeLessThanOrEqual(8);
+        // ein Nebenraum füllt ein ganzes Zonenstück (Nutzer 08.12.2026) und folgt Umriss und Kernen: mehr Ecken; seine Front zur
+        // Fahrfläche prüft die UG-Prüfung (Nischen, ug.roomInDrive)
+        if (r.kind !== 'ancillary') expect(corners, `${r.kind} ${r.area} m²`).toBeLessThanOrEqual(8);
         const w = Math.min(...r.ring.map((a, i) => {
           const b = r.ring[(i + 1) % r.ring.length]!;
           const L = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -214,9 +216,16 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     // Stressfall (jede Wohnung ein Abteil): Abteile zuerst in Restflächen, dann auf Stellplätzen nächst den Kernen – je Stellplatz zwei
     // (hinten und vorn, dazwischen der Gang) –, aber höchstens CELLAR_SPOT_SHARE der Stellplätze (Nutzer 02.12.2026: „ohne eine
     // immense Stellplatzanzahl einzubüßen“); der Rest wird gemeldet (needed > placed)
+    // seit Nutzer 08.12.2026: je Zonenstück EIN Nebenraum, Abteile (2 × 2 m) sind Bedarf an dessen Fläche nach Technik/HA – keine
+    // Stellplätze mehr für Abteile; untergebracht ist genau, was die Nebenraumfläche nach der Technik fasst
     const placedAll = withUg.reduce((n, bb) => n + bb!.zone.cellars.placed, 0);
-    expect(placedAll).toBeGreaterThanOrEqual(Math.floor(units * 0.5));
+    expect(placedAll).toBeGreaterThan(0);
     expect(placedAll).toBeLessThanOrEqual(units);
+    for (const bb of withUg) {
+      const d = bb!.zone.demand;
+      if (!d) continue;
+      expect(bb!.zone.cellars.placed).toBe(Math.min(bb!.zone.cellars.needed, Math.floor(Math.max(0, d.areaM2 - d.technicalM2) / CELLAR_M2 + 1e-6)));
+    }
     const gl = garageLevels(p2, all)!;
     const none = garageLevels(p, objs)!;
     // das volle Layout bleibt; für Abteile weichen höchstens CELLAR_SPOT_SHARE der Plätze (dazu Schleusen, Technik je ein Platz)

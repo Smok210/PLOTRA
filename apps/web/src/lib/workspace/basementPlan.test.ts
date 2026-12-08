@@ -4,10 +4,10 @@ import { describe, expect, it, vi } from 'vitest';
 
 // Generierung einer Zone mit Tiefgarage dauert mit der Aufstellungssuche einige Sekunden (parallel länger)
 vi.setConfig({ testTimeout: 60_000 });
-import { basementLevels, basementPlan, CELLAR_M2 } from './basementPlan';
+import { basementLevels, basementPlan } from './basementPlan';
 import { extractFloor, ringArea, unitFloors } from './floorPlan';
 import { plannedGarageLayout, plannedGarageLevels } from './parkingLayout';
-import { convexOverlap } from '@plotra/engine/garage';
+import polygonClipping from 'polygon-clipping';
 import { floorPlanDXF } from '../export/dxf';
 import { computeScenarioStatistics } from './statistics';
 import type { BuildingObject, ParkingObject, PlotraObject } from '../types';
@@ -67,25 +67,29 @@ describe('basementPlan', () => {
     expect(computeScenarioStatistics(objs as PlotraObject[]).quantities.numberOfParkingSpots).toBe(gl.spots);
     const eng = await import('@plotra/engine');
     expect((eng.computeStatistics(objs as never) as { name: string; value: number }[]).find((x) => x.name === 'UNDERGROUND_PARKING_SPOTS')!.value).toBe(gl.spots);
-    // Kellerabteile je Wohnung (Hausregel 4 m²; auf einem weichenden Stellplatz in dessen Breite), Technik beim nächsten Kern
+    // Nebenräume (Nutzer 08.12.2026): je Zonenstück EIN Nebenraum mit Tür zur Schleuse oder zum Treppenraum; Keller (je Wohnung
+    // CELLAR_M2), Fahrräder und Technik/HA sind Bedarf an dessen Fläche – früher je Wohnung ein Kellerabteil als eigener Raum
     expect(bp.units).toBeGreaterThan(0);
-    const cellars = ug.rooms.filter((r) => r.kind === 'cellar');
-    expect(cellars.length).toBe(bp.cellars.placed);
+    const anc = ug.rooms.filter((r) => r.kind === 'ancillary');
+    expect(anc.length).toBeGreaterThan(0);
+    expect(anc.every((r) => (r.doors ?? []).length > 0 && r.doors!.every((d) => d.to !== 'garage'))).toBe(true);
     expect(bp.cellars.placed).toBeGreaterThan(0);
-    expect(cellars.every((c) => Math.abs(ringArea(c.ring)) >= CELLAR_M2 - 1e-6)).toBe(true);
-    expect(ug.rooms.some((r) => r.kind === 'technical')).toBe(bp.technical);
-    // keine zwei Kellerabteile überlappen (genaue Prüfung: Abteile auf schrägen Stellplätzen sind Parallelogramme)
-    const V = (r: [number, number][]) => r.map(([x, y]) => ({ x, y }));
-    for (let i = 0; i < cellars.length; i++)
-      for (let j = i + 1; j < cellars.length; j++) expect(convexOverlap(V(cellars[i]!.ring), V(cellars[j]!.ring), 0.01)).toBe(false);
+    expect(bp.cellars.placed).toBeLessThanOrEqual(bp.cellars.needed);
+    expect(bp.technical).toBe(true);
+    // keine zwei Nebenräume überlappen (Räume sind nicht konvex: Schnittfläche)
+    for (let i = 0; i < ug.rooms.length; i++)
+      for (let j = i + 1; j < ug.rooms.length; j++) {
+        const x = polygonClipping.intersection([ug.rooms[i]!.ring], [ug.rooms[j]!.ring]);
+        expect(x.reduce((s0, poly) => s0 + poly.reduce((s1, r, k) => s1 + (k ? -1 : 1) * Math.abs(ringArea(r as [number, number][])), 0), 0)).toBeLessThan(0.05);
+      }
     // BGF des 1. UG: mindestens die Tiefgarage
     expect(ug.gfa).toBeGreaterThanOrEqual(Math.abs(ringArea(g1.outline)) - 0.5);
     // DXF: Untergeschosse mit eigenen Layern vor den Wohngeschossen; ohne UG-Plan wie bisher
     const dxf = floorPlanDXF(b, 'all', (x) => x, [], bp);
     expect(dxf).toContain('HK_STELLPLAETZE_UG1');
     expect(dxf).toContain('HK_KERNE_UG1');
-    // Abteile sind über die ganze Garage durchnummeriert: das erste dieses Gebäudes
-    expect(dxf).toContain(`Cellar ${cellars[0]!.no}`);
+    // Nebenräume mit Bezeichnung und Fläche
+    expect(dxf).toContain(`${anc[0]!.label} ${anc[0]!.area.toFixed(1)} m2`);
     expect(dxf).toContain(`HK_UMRISS_UG${levels}`);
     expect(dxf.indexOf('HK_UMRISS_UG1')).toBeLessThan(dxf.indexOf('HK_UMRISS_EG'));
     const plain = floorPlanDXF(b, 'all', (x) => x, [], null);
