@@ -260,7 +260,7 @@
   // Hintergrund, solange die 3D-Szene lädt oder einem anderen Schritt gehört
   const back3 = (ctx, me) => { if (me.has) ctx.drawImage(me.snap, 0, 0, W, H); else { ctx.fillStyle = TB('#eef2ef'); ctx.fillRect(0, 0, W, H); } };
 
-  const side = (el, html) => { const c = el.closest('.proc__step'), k = c && c.querySelector('.proc__ctl'); if (k) k.innerHTML = html; return k || document.createElement('div'); };
+  const side = (el, html) => { const c = el.closest('.proc__step'), k = c && c.querySelector('.proc__ctl'); if (k) { k.innerHTML = html; return k; } const d = document.createElement('div'); d.innerHTML = html; return d; }; // außerhalb der Startseite (Unterseiten): unsichtbares Bedienfeld
   const CUR = '<i class="ps-cur"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 2l11 9.2-5 .6 2.9 5.6-2.1 1-2.8-5.7L4 16.5z" fill="#1b2222" stroke="#fff" stroke-width="1.2" stroke-linejoin="round"/></svg></i>';
   const cur = (e, a, x, y, down) => show(e, a, `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${down ? 0.86 : 1})`);
   // Punkt auf einem Linienzug: ks = [[p, x, y], …]

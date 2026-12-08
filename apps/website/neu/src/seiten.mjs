@@ -1,6 +1,6 @@
 // Seiten aus der alten Website im Stil der neuen: Blog, Glossar, Themen, Produkt, Kontakt, Newsletter, Rechtliches, 404.
 import { APP_URL, WL } from './content.mjs';
-import { page, header, footer, cta, faq, shot } from './templates.mjs';
+import { page, header, footer, cta, faq, shot, live } from './templates.mjs';
 import { esc, arrow, grain, isoScene, VARIANTS } from './parts.mjs';
 import { CLUSTER, CLUSTER_IDS, PFAD, datumText } from './inhalt.mjs';
 
@@ -42,9 +42,16 @@ export const L = {
 const SZENE = {
   flurstuecke: 's1-5', schichten: 's2d', stellplaetze: 'park', erreichbarkeit: 's2a', modell: 's3-16', varianten: 's3-3',
   plan: 's4-p', grundriss: 's4-0', geschoss: 's4-1', wohnung: 's4-4', wohnungen: 's4-2', editor: 'arch', tabelle: 's5-0',
-  export: 's5-1', sonne: 'sun', mappe: 's4-p', abstand: 'law',
+  export: 's5-1', sonne: 'sun', mappe: 's4-p', abstand: 'law', raeume: 's4-4', teilung: 's4-1',
 };
-export const szene = (r, name, alt = '') => shot(r, SZENE[name] ?? 'rendering', alt);
+// Ausschnitte der Ablauf-Szenen der Startseite als Schleife: [Szene, von, bis, Sekunden]
+const LIVE = {
+  flurstuecke: [0, 0, 0.55, 9], erreichbarkeit: [1, 0, 0.25, 7], stellplaetze: [1, 0.53, 0.75, 7], schichten: [1, 0.78, 1, 6],
+  varianten: [2, 0, 0.55, 9], modell: [2, 0.55, 1, 8],
+  grundriss: [3, 0, 0.62, 12], geschoss: [3, 0, 0.2, 6], teilung: [3, 0.2, 0.46, 7], wohnung: [3, 0.44, 0.62, 6], editor: [3, 0.62, 0.95, 8],
+  tabelle: [4, 0, 0.3, 7], wohnungen: [4, 0.36, 0.64, 7], export: [4, 0.66, 1, 8], mappe: [4, 0.66, 1, 8],
+};
+export const szene = (r, name, alt = '') => (LIVE[name] ? live(r, LIVE[name], alt) : shot(r, SZENE[name] ?? 'rendering', alt));
 
 const hash = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 const ldJson = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>\n`;
@@ -64,13 +71,16 @@ function head(c, r, { crumb, h, lead, cls = '', extra = '' }) {
 }
 
 // ---------- Blog ----------
-const cover = (a, cls = '') => {
+// Titelbild des Artikels (Zeichnung zum Thema); ohne Bild die Isometrie der Themenfarbe
+const bildPfad = (r, a) => r + a.image.replace(/^\//, '');
+const cover = (a, cls = '', r = '') => {
+  if (a.image) return `<span class="cover cover--bild ${cls}" aria-hidden="true"><img src="${bildPfad(r, a)}" alt="" width="1200" height="675" loading="lazy" decoding="async"></span>`;
   const cl = CLUSTER[a.cluster];
   return `<span class="cover cover--${cl.theme} ${cls}" aria-hidden="true">${grain('cv-' + a.slug)}${isoScene(VARIANTS[hash(a.slug) % VARIANTS.length], { cls: 'iso--cover' })}</span>`;
 };
 const meta = (a) => `<span class="post__meta"><span class="post__tag">${esc(CLUSTER[a.cluster][a.lang].name)}</span><span>${esc(datumText(a.lang, a.publishedAt))}</span><span>${a.readingTime} ${esc(L[a.lang].min)}</span></span>`;
 export const karte = (r, a, { lead = false, d = 0 } = {}) => `<a class="post${lead ? ' post--lead' : ''}" href="${r}${PFAD.artikel(a.lang, a.slug)}" data-reveal${d ? ` style="--d:${d}s"` : ''}>
-        ${cover(a)}
+        ${cover(a, '', r)}
         <span class="post__body">${meta(a)}<span class="post__t">${esc(a.title)}</span>${lead || a.description ? `<span class="post__p">${esc(a.lead || a.description)}</span>` : ''}<span class="post__go">${esc(L[a.lang].read)}${arrow}</span></span>
       </a>`;
 
@@ -130,12 +140,11 @@ export function artikelSeite(c, r, a, html, alle, altPath) {
     <p class="lead art__lead">${esc(a.lead || a.description)}</p>
     ${meta(a)}${a.updatedAt && a.updatedAt !== a.publishedAt ? `<span class="post__meta art__upd">${esc(t.aktualisiert)} ${esc(datumText(lang, a.updatedAt))}</span>` : ''}
   </header>
-  <div class="wrap">${cover(a, 'cover--wide')}</div>
+  <div class="wrap">${a.image ? `<figure class="cover cover--bild cover--wide"><img src="${bildPfad(r, a)}" alt="${esc(a.imageAlt)}" width="1200" height="675" decoding="async" fetchpriority="high"></figure>` : cover(a, 'cover--wide')}</div>
   <div class="art__wrap">
     ${toc.length >= 3 ? `<nav class="art__toc" aria-label="${esc(t.inhalt)}"><p>${esc(t.inhalt)}</p><ol>${toc.map((x) => `<li><a href="#${x.id}">${esc(x.text)}</a></li>`).join('')}</ol></nav>` : '<span></span>'}
     <div class="art__body art__body--mdx">
       ${a.legal ? `<p class="art__note" role="note"><b>§</b><span>${esc(t.recht(datumText(lang, a.updatedAt)))}</span></p>` : ''}
-      ${a.image ? `<figure class="art__fig art__fig--title"><img src="${r}${a.image.replace(/^\//, '')}" alt="${esc(a.imageAlt)}" width="1200" height="675" decoding="async"></figure>` : ''}
       ${html}
       ${a.cta ? `<aside class="art__cta"><p class="art__cta-t">${esc(a.cta.titel)}</p><p>${esc(a.cta.text)}</p><a class="pill pill--accent" href="${ziel}"><span>${esc(knopf)}</span>${arrow}</a></aside>` : ''}
     </div>
@@ -246,8 +255,8 @@ function normal(s) {
   switch (s.type) {
     case 'abstandsflaechen': return { ...s, rows: p.rows, note: p.check, scene: 'abstand' };
     case 'sonne': return { ...s, rows: p.rows, scene: 'sonne' };
-    case 'laermregel': return { ...s, items: p.detected?.[1], quote: p.quote, note: p.check, scene: s.scene || 'geschoss' };
-    case 'raumausschnitte': return { ...s, rows: s.items.map(([n, w]) => [n, w]), items: null, scene: 'wohnung' };
+    case 'laermregel': return { ...s, items: p.detected?.[1], quote: p.quote, note: p.check, scene: s.scene || 'teilung' };
+    case 'raumausschnitte': return { ...s, rows: s.items.map(([n, w]) => [n, w]), items: null, scene: 'raeume' };
     case 'formate': return { ...s, groups: s.groups.map(([g, satz, rows]) => [g, rows.map(([n, f, tx]) => [`${n} · ${f.join(', ')}`, tx])]) };
     case 'variantenvergleich': return { ...s, rows: null, table: { cols: s.cols, rows: s.rows, caption: s.caption, foot: s.foot } };
     default: return s;

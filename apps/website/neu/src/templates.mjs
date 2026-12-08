@@ -10,8 +10,10 @@ const num = (c, s) => (c.lang === 'de' ? s : s.replace(/[.,]/g, (m) => (m === '.
 export const DUNKEL_BILDER = new Set(['law', 'park', 'sun', 'sun-wohnung', 'sun-simulation', 'sun-fassade', 'fac-holz', 'fac-klinker', 'arch', 'city']);
 export const bildDunkel = (r, name) => (DUNKEL_BILDER.has(name) ? ` data-hell="${r}assets/img/app/${name}.webp" data-dunkel="${r}assets/img/app/${name}-dunkel.webp"` : '');
 export const shot = (r, name, alt = '', cls = '') => `<img class="shot ${cls}" src="${r}assets/img/app/${name}.webp"${bildDunkel(r, name)} alt="${esc(alt)}" loading="lazy" decoding="async">`;
+// Ausschnitt einer Ablauf-Szene (Schritt i, Fortschritt from–to) als Endlosschleife auf Unterseiten; main.js spielt ihn ab, sobald er im Bild ist
+export const live = (r, [i, from, to, dur], alt = '') => `<div class="live" data-live="${i}" data-from="${from}" data-to="${to}" data-dur="${dur}">${scene(r, i, alt)}</div>`;
 // Szene des Ablaufs: wird von assets/js/scenes.js in Code gezeichnet und vom Scrollen gesteuert.
-const scene = (r, i, alt) => `<div class="proc__seq" data-seq data-scene="${i}" data-img="${r}assets/img/app/rendering.webp" data-v="${V}" role="img" aria-label="${esc(alt)}"><div class="proc__seq-in"></div></div>`;
+export const scene = (r, i, alt) => `<div class="proc__seq" data-seq data-scene="${i}" data-img="${r}assets/img/app/rendering.webp" data-v="${V}" role="img" aria-label="${esc(alt)}"><div class="proc__seq-in"></div></div>`;
 // Engere Wahl des Generators im Beispielprojekt: O-Form, U-Form, Zeile + U-Form
 const AIV = [VARIANTS[5], VARIANTS[2], [[4, 4, 52, 10, 16], [4, 22, 11, 20, 16], [45, 22, 11, 20, 16], [15, 32, 30, 10, 16]]];
 const MAPPE = [3, 2, 4, 6, 9];

@@ -695,6 +695,32 @@
     applyTheme();
   }));
   darkMq.addEventListener('change', applyTheme);
+  /* ---------- Unterseiten: Ausschnitte der Ablauf-Szenen als Schleife (templates.mjs: live) ---------- */
+  // Jeder Ausschnitt spielt den Fortschritt from–to in dur Sekunden, hält kurz am Ende und beginnt von vorn – nur solange er im Bild ist.
+  (() => {
+    const boxes = $$('[data-live]');
+    if (!boxes.length || !window.PlotraScenes) return;
+    const HOLD = 1800;
+    // Alle Szenen teilen sich eine 3D-Fläche: es läuft nur die am besten sichtbare Schleife, die anderen behalten ihr Standbild.
+    let raf = 0, last = 0, cur = null;
+    const L = boxes.map((box) => {
+      const seq = $('[data-seq]', box), i = +box.dataset.live, a = +box.dataset.from, b = +box.dataset.to, dur = (+box.dataset.dur || 8) * 1000;
+      const o = { box, r: 0, t: 0, draw: null };
+      o.set = (p) => { if (!o.draw) o.draw = window.PlotraScenes.mount(seq, i); o.draw(p); };
+      o.step = (dt) => { o.t += dt; const x = (o.t % (dur + HOLD)) / dur; o.set(a + (b - a) * Math.min(1, x)); };
+      o.end = () => o.set(b);
+      return o;
+    });
+    const pick = () => { const v = L.filter((o) => o.r > 0).sort((x, y) => y.r - x.r)[0] || null; if (v !== cur) { cur = v; last = 0; if (v) v.t = 0; } if (cur && !raf && !reduce) raf = requestAnimationFrame(loop); };
+    const loop = (now) => { raf = 0; if (!cur) return; const dt = Math.min(64, now - (last || now)); last = now; cur.step(dt); raf = requestAnimationFrame(loop); };
+    const io = new IntersectionObserver((es) => {
+      es.forEach((e) => { const o = L.find((q) => q.box === e.target); o.r = e.isIntersecting ? e.intersectionRatio : 0; if (o.r > 0 && !o.draw) o.end(); });
+      pick();
+    }, { threshold: [0, 0.2, 0.4, 0.6, 0.8, 1] });
+    L.forEach((o) => io.observe(o.box));
+    window.__live = L;
+  })();
+
   applyTheme();
 
   (document.fonts && document.fonts.ready ? Promise.race([document.fonts.ready, sleep(250)]) : Promise.resolve()).then(start);

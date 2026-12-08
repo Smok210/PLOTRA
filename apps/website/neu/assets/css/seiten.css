@@ -191,3 +191,17 @@
 @media (max-width: 860px) { .aud--sub .aud__card { grid-template-columns: 96px 1fr; } .aud--sub .aud__fig { max-width: 96px; } }
 .block__fig--ganz { background: var(--frost-25, #eaeeed); }
 .block__fig--ganz img { object-fit: contain; padding: clamp(12px, 2vw, 24px); }
+
+/* Blog: Titelzeichnung des Artikels als Bild der Karte */
+.cover--bild { background: #fff; box-shadow: inset 0 0 0 1px var(--line); }
+.cover--bild img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .6s var(--ease-out); }
+.post:hover .cover--bild img { transform: scale(1.03); }
+figure.cover--bild { margin: 0; }
+.cover--bild.cover--wide { aspect-ratio: 2 / 1; }
+@media (max-width: 860px) { .cover--bild.cover--wide { aspect-ratio: 16 / 10; } }
+@media (prefers-reduced-motion: reduce) { .post:hover .cover--bild img { transform: none; } }
+
+/* Unterseiten: Ausschnitt einer Ablauf-Szene statt Standbild */
+.live { position: relative; aspect-ratio: 1120 / 652; overflow: hidden; }
+.live .proc__seq { border-radius: 0; }
+.shotcard__img .live { aspect-ratio: auto; height: 100%; }
