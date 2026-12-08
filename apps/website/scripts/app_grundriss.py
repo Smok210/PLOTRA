@@ -51,6 +51,12 @@ def main():
     for m in re.finditer(r'<text class="s-label" data-id="(unit:\d+)"[^>]*x="(\d+)" y="(\d+)"[^>]*>.*?<tspan[^>]*>([^<]*)</tspan><tspan[^>]*>(\d) Zi · ([\d,]+) m²</tspan></text>', body, re.S):
         units[m.group(1)] = dict(x=float(m.group(2)), y=float(m.group(3)), we=m.group(4), zi=int(m.group(5)), wf=m.group(6))
 
+    # Aufzugsschächte: Rechtecke, deren Diagonalen der Generator als Kreuz zeichnet
+    lifts = set()
+    for m in re.finditer(r'<line class="s-core"[^>]*x1="([\d.]+)" y1="([\d.]+)" x2="([\d.]+)" y2="([\d.]+)"', body):
+        x1, y1, x2, y2 = map(float, m.groups())
+        if x1 != x2 and y1 != y2:
+            lifts.add((min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2)))
     out = []
     summe = {}
     rooms = {}  # Wohnung → [(Fläche, cx, cy)] für die Beschriftung im größten Raum
@@ -95,7 +101,13 @@ def main():
                 out.append(re.sub(r'class="[^"]+"', f'stroke="{PAL["graphite75"]}" stroke-width="14"', t))
         elif cls == 's-core':
             if t.startswith('<polygon'):
-                out.append(re.sub(r'class="[^"]+"', f'fill="url(#hatch)" stroke="{PAL["graphite100"]}" stroke-width="22"' if 'core:' in t else f'fill="{PAL["graphite10"]}" stroke="{PAL["graphite75"]}" stroke-width="14"', t))
+                # Aufzug (Polygon mit Kreuz) grau schraffiert, Treppe und Podest hell mit Stufen
+                pb = re.search(r'points="([^"]+)"', t).group(1)
+                xs = [float(q.split(',')[0]) for q in pb.split()]
+                ys = [float(q.split(',')[1]) for q in pb.split()]
+                lift = (min(xs), min(ys), max(xs), max(ys)) in lifts
+                fill = 'url(#hatch)' if lift else PAL['fog10']
+                out.append(re.sub(r'class="[^"]+"', f'fill="{fill}" stroke="{PAL["graphite100"]}" stroke-width="{22 if "core:" in t else 14}"', t))
             else:
                 out.append(re.sub(r'class="[^"]+"', f'stroke="{PAL["graphite75"]}" stroke-width="14"', t))
         elif cls in ('s-door',):

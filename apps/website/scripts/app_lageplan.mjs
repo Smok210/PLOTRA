@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Lagepläne für den Blog aus der App: sitePlanModel/sitePlanSVG (apps/web/src/lib/workspace/sitePlan.ts, dieselbe Funktion wie
-// der SVG-Export und die Berichtsblätter) mit den echten Daten des Beispielprojekts Leipziger Straße 1 in Dresden
-// (neu/assets/scene: Objekte und Umgebung aus scene.json, Baukörper-Kandidaten des Generators mit Abstandsflächen aus cands.json).
+// der SVG-Export und die Berichtsblätter) mit den Ergebnissen des Baukörper- und Stellplatzgenerators (packages/floorplan,
+// generateMassings + withParking) für das Grundstück Leipziger Straße 1 in Dresden (Testgrundstück dresden-848):
+// scripts/daten/massen-dresden-848.json. Flurstücke für den Ankauf-Titel aus neu/assets/scene/scene.json.
 //
 // Aufruf (aus apps/website): node scripts/app_lageplan.mjs   → public/img/blog/<name>-{de,en}.svg
 // Braucht esbuild (node_modules des Monorepos).
@@ -22,40 +23,39 @@ const { sitePlanModel, sitePlanSVG } = await import(join(tmp, 'sp.mjs'));
 
 const SC = join(WEB, 'neu/assets/scene');
 const scene = JSON.parse(readFileSync(join(SC, 'scene.json'), 'utf8'));
-const cands = JSON.parse(readFileSync(join(SC, 'cands.json'), 'utf8'));
 const call = (n) => scene.calls.find((c) => c[0] === n)[1];
-const objects = call('setObjects')[0];
-const context = call('setContext')[0];
-const zone = objects.filter((o) => o.type === 'zone').at(-1);
+const sceneContext = call('setContext')[0];
 const P = (q) => q.map((p) => ({ x: p.x, y: p.y }));
 
+const D = JSON.parse(readFileSync(join(HERE, 'daten/massen-dresden-848.json'), 'utf8'));
+const context = D.ctx.map((c, i) => ({ id: `c${i}`, buildingId: `c${i}`, polygon: c.f, height: c.h, base: 0, hidden: false }));
+const obj = (id, type, pts, props = {}) => ({ id, type, footprint: { type: 'polygon', polygon: pts }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isVisible: true, ...props } });
+const site = obj('site', 'zone', D.boundary, { type: 'site-boundary' });
+
+// Varianten des Generators (Index in D.variants) und ihre Namen
 const NAMES = {
-  lh: ['L-Form mit Hochpunkt', 'L-shape with tower'],
-  u: ['U-Form', 'U-shape'],
-  o: ['Blockrand', 'Perimeter block'],
-  ll: ['Zwei L-Formen', 'Two L-shapes'],
+  0: ['Blockrand an der Bauflucht', 'Perimeter block on the building line'],
+  2: ['Winkel an der Bauflucht', 'L-shape on the building line'],
+  4: ['Riegel an der Bauflucht', 'Bar on the building line'],
+  6: ['U-Form', 'U-shape'],
+  7: ['Zwei Zeilen', 'Two rows'],
 };
 const FONT = "'Funnel Sans', Helvetica, Arial, sans-serif";
 const fmt = (v, lang, d = 0) => Number(v).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { minimumFractionDigits: d, maximumFractionDigits: d });
 
-/** Kandidat als Objektliste: Zone (Grundstück) + je Viereck ein Gebäudeteil mit Geschosszahl */
-function model(key) {
-  const c = cands[key];
-  const objs = [{ ...zone, properties: { ...zone.properties, type: 'site-boundary' } }];
+/** Variante als Objektliste: Grundstück + je Baukörperteil ein Gebäude mit Geschosszahl, dazu weitere Objekte */
+function model(k, extra = []) {
+  const v = D.variants[k];
+  const objs = [site, ...extra];
   const floors = new Map();
-  c.c.buildings.forEach((b, i) => b.quads.forEach((q, j) => {
-    const id = `${key}-${i}-${j}`;
-    floors.set(id, b.floors);
-    objs.push({ id, type: 'building', footprint: { type: 'polygon', polygon: P(q) }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isVisible: true } });
-  }));
+  v.buildings.flat().forEach((x, i) => { objs.push(obj(`b${i}`, 'building', x.f)); floors.set(`b${i}`, x.s); });
   const m = sitePlanModel(objs, { floors, context });
-  const setbacks = c.sb.map((s) => ({ pts: P(s.polygon), kind: s.ok ? 'free' : 'conflict' }));
-  return { m, setbacks, c };
+  return { m, setbacks: v.setbacks.map((pts) => ({ pts, kind: 'free' })), v };
 }
 
 /** sitePlanSVG als eingebettete Grafik: Rahmen in Pixel, Inhalt aus der App */
-function plan(key, { aspect = 1.4, setbacks = true, labels = true, scaleBar = true, northArrow = true } = {}) {
-  const { m, setbacks: sb } = model(key);
+function plan(k, { aspect = 1.4, setbacks = true, labels = true, scaleBar = true, northArrow = true } = {}) {
+  const { m, setbacks: sb } = model(k);
   return sitePlanSVG(m, { aspect, labels, scaleBar, northArrow, setbacks: setbacks ? sb : undefined });
 }
 const embed = (svg, x, y, w, h) => svg.replace('<svg ', `<svg x="${x}" y="${y}" width="${w}" height="${h}" `);
@@ -80,19 +80,11 @@ function legend(lang, x, y, items) {
   return o;
 }
 
-/** Stellplätze aus dem Generator (scripts/daten/stellplaetze-dresden-848.json): ebenerdige Reihen oder Tiefgarage */
-const pk = JSON.parse(readFileSync(join(HERE, 'daten/stellplaetze-dresden-848.json'), 'utf8'));
+/** Stellplätze aus dem Generator (Riegel an der Bauflucht): ebenerdige Reihen oder Tiefgarage */
+const pk = D.parking;
 function parkPlan(mode, { aspect, labels = true, scaleBar = false, northArrow = true }) {
-  const obj = (id, type, pts, props = {}) => ({ id, type, footprint: { type: 'polygon', polygon: pts }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isVisible: true, ...props } });
-  const objs = [obj('site', 'zone', pk.boundary, { type: 'site-boundary' })];
-  const floors = new Map();
-  pk.buildings.flat().forEach((v, i) => { objs.push(obj(`b${i}`, 'building', v.f)); floors.set(`b${i}`, v.s); });
-  if (mode === 'ebenerdig') {
-    pk.aisles.forEach((a, i) => objs.push(obj(`a${i}`, 'parking', a)));
-    pk.stalls.forEach((s, i) => objs.push(obj(`s${i}`, 'parking', s)));
-  }
-  const ctx = pk.ctx.map((c, i) => ({ id: `c${i}`, buildingId: `c${i}`, polygon: c.f, height: c.h, base: 0, hidden: false }));
-  let svg = sitePlanSVG(sitePlanModel(objs, { floors, context: ctx }), { aspect, labels, scaleBar, northArrow });
+  const extra = mode === 'ebenerdig' ? [...pk.aisles.map((a, i) => obj(`a${i}`, 'parking', a)), ...pk.stalls.map((s, i) => obj(`s${i}`, 'parking', s))] : [];
+  let svg = sitePlanSVG(model(pk.variant, extra).m, { aspect, labels, scaleBar, northArrow });
   if (mode === 'tiefgarage') {
     const w = Number(svg.match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/)[1]) / 100;
     const d = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)} ${(-p.y).toFixed(2)}`).join('') + 'Z';
@@ -105,31 +97,34 @@ function parkPlan(mode, { aspect, labels = true, scaleBar = false, northArrow = 
 
 const files = [];
 for (const lang of ['de', 'en']) {
-  // 1 Abstandsflächen in der Aufsicht: gewählte Variante „Zwei L-Formen“ mit allen Abstandsflächen
+  // 1 Abstandsflächen in der Aufsicht: Winkel an der Bauflucht mit allen Abstandsflächen
   {
     const W = 1200, H = 760;
-    const body = embed(plan('ll', { aspect: W / (H - 60) }), 0, 0, W, H - 60) + legend(lang, 28, H - 24, ['sb', 'site', 'ctx']);
+    const body = embed(plan(2, { aspect: W / (H - 60) }), 0, 0, W, H - 60) + legend(lang, 28, H - 24, ['sb', 'site', 'ctx']);
     files.push([`abstand-aufsicht-${lang}.svg`, wrap(W, H, body)]);
   }
   // 2 Vier Bauformen des Baukörper-Generators auf demselben Grundstück
   {
     const W = 1200, H = 950, cw = 590, ch = 380;
     let body = '';
-    ['lh', 'u', 'o', 'll'].forEach((k, i) => {
+    [0, 2, 4, 7].forEach((k, i) => {
       const x = (i % 2) * (cw + 20), y = Math.floor(i / 2) * (ch + 62);
-      const c = cands[k];
+      const v = D.variants[k];
       body += embed(plan(k, { aspect: cw / ch, scaleBar: i === 0, northArrow: i === 0 }), x, y, cw, ch);
-      const bad = Number(c.bad);
       body += txt(x + 4, y + ch + 26, NAMES[k][lang === 'de' ? 0 : 1], 18, '#22292B', 600)
-        + txt(x + 4, y + ch + 50, `${lang === 'de' ? 'BGF' : 'GFA'} ${fmt(c.bgf, lang)} m² · ${lang === 'de' ? 'GFZ' : 'FAR'} ${fmt(c.gfz, lang, 2)} · ${bad ? (lang === 'de' ? `${bad} Abstandsflächen im Konflikt` : `${bad} setback conflicts`) : (lang === 'de' ? 'Abstandsflächen frei' : 'setbacks clear')}`, 15, '#5F6669');
+        + txt(x + 4, y + ch + 50, `${lang === 'de' ? 'BGF' : 'GFA'} ${fmt(v.bgf, lang)} m² · ${lang === 'de' ? 'GFZ' : 'FAR'} ${fmt(v.gfz, lang, 2)} · ${v.units} ${lang === 'de' ? 'Wohnungen' : 'units'}`, 15, '#5F6669');
     });
-    body += legend(lang, 4, H - 16, ['sb', 'cf', 'site', 'ctx']);
+    body += legend(lang, 4, H - 16, ['sb', 'site', 'ctx']);
     files.push([`varianten-${lang}.svg`, wrap(W, H, body)]);
   }
-  // 3 Konflikte: L-Form mit Hochpunkt, zwei Abstandsflächen überschneiden sich (vom Generator markiert)
+  // 3 Konflikt: zweite Zeile 3 m an die erste gerückt, neu bewertet (evaluateMassing), Überdeckung markiert
   {
-    const W = 1200, H = 760;
-    const body = embed(plan('lh', { aspect: W / (H - 60) }), 0, 0, W, H - 60) + legend(lang, 28, H - 24, ['sb', 'cf', 'site', 'ctx']);
+    const W = 1200, H = 760, vs = D.verschoben;
+    const objs = [site];
+    const floors = new Map();
+    vs.buildings.flat().forEach((x, i) => { objs.push(obj(`m${i}`, 'building', x.f)); floors.set(`m${i}`, x.s); });
+    const svg = sitePlanSVG(sitePlanModel(objs, { floors, context }), { aspect: W / (H - 60), labels: true, scaleBar: true, northArrow: true, setbacks: vs.setbacks.map((s) => ({ pts: s.pts, kind: s.conflict ? 'conflict' : 'free' })) });
+    const body = embed(svg, 0, 0, W, H - 60) + legend(lang, 28, H - 24, ['sb', 'cf', 'site', 'ctx']);
     files.push([`forma-lageplan-${lang}.svg`, wrap(W, H, body)]);
   }
   // 4 Stellplätze aus dem Generator: dieselbe Variante ebenerdig und mit Tiefgarage
@@ -155,14 +150,13 @@ for (const lang of ['de', 'en']) {
 // Titelbilder 1200 × 675 (ohne Text, für beide Sprachen)
 {
   const W = 1200, H = 675, A = W / H;
-  const site = { ...zone, properties: { ...zone.properties, type: 'site-boundary' } };
   const t = (name, svg) => files.push([`titel-${name}.svg`, wrap(W, H, embed(svg, 0, 0, W, H))]);
-  // Abstandsflächen: Zwei L-Formen mit allen Abstandsflächen
-  t('abstandsflaechen', plan('ll', { aspect: A, scaleBar: false }));
+  // Abstandsflächen: Winkel an der Bauflucht mit allen Abstandsflächen
+  t('abstandsflaechen', plan(2, { aspect: A, scaleBar: false }));
   // GFZ: Blockrand mit Geschosszahlen, ohne Abstandsflächen
-  t('gfz', plan('o', { aspect: A, setbacks: false, scaleBar: false }));
-  // Machbarkeitsstudie-Software: U-Form
-  t('machbarkeit-software', plan('u', { aspect: A, setbacks: false, scaleBar: false }));
+  t('gfz', plan(0, { aspect: A, setbacks: false, scaleBar: false }));
+  // Machbarkeitsstudie-Software: zwei Zeilen
+  t('machbarkeit-software', plan(7, { aspect: A, setbacks: false, scaleBar: false }));
   // § 34: nur Grundstück und Umgebung, noch kein Entwurf
   t('paragraf-34', sitePlanSVG(sitePlanModel([site], { context }), { aspect: A, labels: false, scaleBar: false, northArrow: true }));
   // Grundstücksankauf: Flurstücke aus dem Liegenschaftskataster, die drei gewählten hervorgehoben
@@ -171,7 +165,7 @@ for (const lang of ['de', 'en']) {
     const rings = scene.parcels.flatMap((p) => p.polygons.map((poly) => ({ sel: sel.has(p.id), pts: P(poly[0]) })));
     const chosen = rings.filter((r) => r.sel);
     const objs = chosen.map((r, i) => ({ id: `fs-${i}`, type: 'zone', footprint: { type: 'polygon', polygon: r.pts }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isVisible: true, type: 'site-boundary' } }));
-    let svg = sitePlanSVG(sitePlanModel(objs, { context }), { aspect: A, labels: false, scaleBar: false, northArrow: true });
+    let svg = sitePlanSVG(sitePlanModel(objs, { context: sceneContext }), { aspect: A, labels: false, scaleBar: false, northArrow: true });
     const d = (pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${p.x.toFixed(2)} ${(-p.y).toFixed(2)}`).join('') + 'Z';
     const w = Number(svg.match(/viewBox="[-\d.]+ [-\d.]+ ([\d.]+)/)[1]) / 100;
     const lines = `<g fill="none" stroke="#93989A" stroke-width="${(w * 0.1).toFixed(2)}">${rings.filter((r) => !r.sel).map((r) => `<path d="${d(r.pts)}"/>`).join('')}</g>`
@@ -183,10 +177,10 @@ for (const lang of ['de', 'en']) {
   {
     const cw = (W - 12) / 2, ch = (H - 12) / 2;
     let body = '';
-    ['lh', 'u', 'o', 'll'].forEach((k, i) => { body += embed(plan(k, { aspect: cw / ch, scaleBar: false, northArrow: false, labels: false }), (i % 2) * (cw + 12), Math.floor(i / 2) * (ch + 12), cw, ch); });
+    [0, 2, 4, 7].forEach((k, i) => { body += embed(plan(k, { aspect: cw / ch, scaleBar: false, northArrow: false, labels: false }), (i % 2) * (cw + 12), Math.floor(i / 2) * (ch + 12), cw, ch); });
     files.push(['titel-volumenstudie.svg', wrap(W, H, body)]);
   }
-  // Stellplätze: Stellplatzgenerator (withParking, ebenerdig) auf dem Testgrundstück Dresden (Fixture dresden-848)
+  // Stellplätze: Stellplatzgenerator (withParking, ebenerdig), Riegel an der Bauflucht
   t('stellplaetze', parkPlan('ebenerdig', { aspect: A, labels: true }));
 }
 for (const [n, s] of files) writeFileSync(join(OUT, n), s);
