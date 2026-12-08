@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, residualwert, unit-mix-optimizat
 cta:
   titel: "Compare efficiency on generated floor plans"
   text: "Generate furnished floor plans per option, pre-checked against German codes, and compare NUF/GFA."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "How do you calculate the net-to-gross ratio?"
@@ -29,17 +29,17 @@ faq:
     antwort: "Usually yes. On the example block, net-to-gross for two paired cores rises from 0.70 at 11 m to 0.76 at 14 m depth. The unit count stays the same; the units get larger."
 ---
 
-**Floor plan efficiency** is mostly measured with the <Begriff id="net-to-gross">net-to-gross ratio</Begriff>: usable area divided by <Begriff id="bgf">gross floor area</Begriff> (GFA). The figure only compares when numerator and denominator are named. And it depends less on area than on <Begriff id="erschliessungstyp">circulation type</Begriff> and building depth.
+**Floor plan efficiency** is mostly measured with the <Begriff id="net-to-gross">net-to-gross ratio</Begriff>: usable area divided by <Begriff id="bgf">gross floor area</Begriff> (GFA). The figure can only be compared when numerator and denominator are stated. It depends mainly on the <Begriff id="erschliessungstyp">circulation type</Begriff> and the building depth.
 
 <Kasten titel="In short">
 
-- A net-to-gross ratio without its reference areas can't be compared with anything.
+- A net-to-gross ratio without its reference areas cannot be compared.
 - On a 34 × 12 m block, paired cores, gallery access and three-unit cores land between 0.71 and 0.73, but give 16, 20 or 24 apartments.
-- Extra depth raises efficiency; the units get larger, not more numerous.
+- Extra depth raises efficiency; the units get larger while their number stays the same.
 
 </Kasten>
 
-## Floor plan efficiency metrics at a glance
+## Four floor plan efficiency metrics
 
 | Metric | Formula | What it shows |
 |---|---|---|
@@ -52,13 +52,13 @@ faq:
 
 We define the core more narrowly than circulation area under DIN 277, the German standard for building areas: stair and lift with their enclosing walls only. It is a working metric, not a standard term.
 
-## Net-to-gross: which reference area?
+## Reference areas for the net-to-gross ratio
 
 | Question | Options |
 |---|---|
-| **Numerator** | living area under the German living space ordinance (WoFlV: finished surfaces, reduced under low ceilings, balconies usually at a quarter) or <Begriff id="nuf">usable floor area (NUF)</Begriff> under DIN 277 (neither) |
-| **Denominator** | GFA of fully enclosed areas only (DIN 277 standard case R) or including open ones (special case S); with or without basement |
-| **Level** | typical floor or whole building |
+| Numerator | living area under the German living space ordinance (WoFlV: finished surfaces, reduced under low ceilings, balconies usually at a quarter) or <Begriff id="nuf">usable floor area (NUF)</Begriff> under DIN 277 (neither) |
+| Denominator | GFA of fully enclosed areas only (DIN 277 standard case R) or including open ones (special case S); with or without basement |
+| Level | typical floor or whole building |
 
 On a typical floor without sloping ceilings, living area and NUF are close; in an attic they are far apart. The rules are explained in the [German article on living area, GFA and NUF](/de/blog/wohnflaeche-berechnen-bgf-nuf/) (in German).
 
@@ -82,9 +82,9 @@ A block of 34 × 12 m on four storeys, 408 m² floor area per storey. The PLOTRA
 
 </Tabelle>
 
-With gallery access, circulation runs as a gallery along the facade, so the engine needs only one stair core. The gallery sits within the 12 m depth and takes up unit area; the saving from the second core is lost. Whether one stair is enough is a fire safety question; see the [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). If an open gallery is added outside the facade instead, DIN 277 counts it as special case S. Then compare with the same GFA definition.
+With gallery access, circulation runs as a gallery along the facade, so the engine needs only one stair core. The gallery sits within the 12 m depth and takes up unit area; the saving from the second core is lost. Whether one stair is enough is a fire safety question; see the [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). If an open gallery is added outside the facade instead, DIN 277 counts it as special case S; compare all options with the same GFA definition.
 
-Efficiency differs by two hundredths, just under 10 m² of unit area per floor. The unit count rises from 16 to 24, by half. The usual rule of thumb with 0.75 and 70 m² (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) overstates the efficiency of all three layouts.
+Efficiency differs by two hundredths, just under 10 m² of unit area per floor, while the unit count rises by half, from 16 to 24. The usual rule of thumb with 0.75 and 70 m² (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) overstates the efficiency of all three layouts.
 
 ## Building depth and efficiency: 11 to 14 m
 
@@ -106,9 +106,9 @@ Same block, 34 m long; only the depth changes.
 
 Stair cores and party walls are spread over more area, so efficiency rises. The unit count stays at 16 and 24; from 13.5 m, the 2-bedroom units in the paired-core layout become 3-bedroom units. Facade length stays the same, so each square metre gets less window frontage.
 
-## What PLOTRA does and does not do
+## Efficiency metrics in PLOTRA
 
-We are building PLOTRA: it divides massing into apartments, generates furnished floor plans and pre-checks them against German building codes. The statistics panel then shows NUF/GFA as space efficiency, an approximation from the unit layout based on DIN 277, not living area under WoFlV. It also shows units per circulation core.
+We build PLOTRA. It divides massing into apartments, generates furnished floor plans and pre-checks them against German building codes. The statistics panel then shows NUF/GFA as space efficiency, an approximation from the unit layout based on DIN 277, not living area under WoFlV. It also shows units per circulation core.
 
 PLOTRA does not report core ratio or facade length per unit as separate metrics; export the area figures as XLSX or CSV into your own calculation.
 

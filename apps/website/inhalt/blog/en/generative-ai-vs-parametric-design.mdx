@@ -18,7 +18,7 @@ relatedPosts: [ai-floor-plan-generator, parametric-floor-plan-generator, constra
 cta:
   titel: "Floor plans calculated, not guessed"
   text: "Generate massing to a target FAR, then furnished floor plans pre-checked against building codes."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "What is the difference between generative design and generative AI?"
@@ -29,13 +29,13 @@ faq:
     antwort: "Work that is mostly language: structuring briefs, summarizing zoning texts, drafting scripts, writing reports. Every number and every legal statement has to be checked against the source or a calculation."
 ---
 
-**Generative AI vs. parametric design** is not a contest; the two solve different problems. A parametric tool calculates: it produces geometry from rules, and every area can be measured. A large language model (LLM) writes: it translates requirements and drafts scripts, but without a tool it doesn't calculate reliably.
+**Generative AI vs. parametric design** compares two methods that solve different problems. A parametric tool calculates: it produces geometry from rules, and every area can be measured. A large language model (LLM) writes: it translates requirements and drafts scripts, but without a tool it does not calculate reliably.
 
 <Kasten titel="In short">
 
 - Generative design computes from rules; generative AI continues learned patterns.
 - LLMs are strong with text and weak with areas, totals and code values.
-- The best division of labour: the LLM translates, the engine calculates, a person checks.
+- A workable division of labour: the LLM translates, the engine calculates, a person checks.
 
 </Kasten>
 
@@ -52,7 +52,7 @@ faq:
 
 <Grafik bild="/img/blog/genai-vergleich-en.svg" breite={1200} hoehe={520} alt="Generative AI vs parametric design compared: parameters and rules to variants with metrics on the left, training data and prompt to text or image on the right" unterschrift="Generative design computes from rules; generative AI continues learned patterns." />
 
-## What LLMs can and can't do in planning
+## Planning tasks for language models
 
 | Task | LLM suitable? | watch out for |
 |---|---|---|
@@ -63,11 +63,11 @@ faq:
 | Areas and totals without a calculator | no | can be wrong and still sound convincing |
 | Code values "from memory" | no | outdated version, other jurisdiction or invented value |
 
-German state building codes change regularly; the Bavarian code (BayBO), for example, was last amended by a law of 23 April 2026. A model doesn't know about changes after its training cut-off.
+German state building codes change regularly; the Bavarian code (BayBO), for example, was last amended by a law of 23 April 2026. A model does not know about changes after its training cut-off.
 
 ## Constructed example: fact-checking a 34 × 12 m bar
 
-The example is **constructed**, not the output of any particular model. Assumption: a bar building 34 × 12 m, four storeys, 408 m² gross floor area per floor. The constructed answer to "How many apartments fit?":
+The example is constructed, not the output of any particular model. Assumption: a bar building 34 × 12 m, four storeys, 408 m² gross floor area per floor. The constructed answer to "How many apartments fit?":
 
 > 6 apartments per floor at 68 m², 398 m² in total, which is below the 408 m² floor area. 24 apartments overall. Setbacks: 0.4 H, at least 3 m, the same in every German state.
 
@@ -82,21 +82,21 @@ For comparison, the PLOTRA layout engine split the same bar:
 
 <Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Generative AI vs parametric design fact check: two three-unit cores from the PLOTRA engine in a 34 × 12 m bar with six apartments per floor between 38 and 54 m²" unterschrift="Six units per floor do fit, but at an average of 48 m², not 68 m²." />
 
-The real error is confusing gross floor area with net internal area. Even a clean rule of thumb (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) misses: the actual split gives 16, 20 or 24, depending on the cores. State-by-state setback rules are covered in the [German article on setback distances](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+The main error is confusing gross floor area with net internal area. A correctly applied rule of thumb (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) is also off: the actual split gives 16, 20 or 24, depending on the cores. State-by-state setback rules are covered in the [German article on setback distances](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
 
 ## Combining generative AI and parametric design
 
-1. **Translate:** the LLM turns a brief or bylaw into structured parameters with a source reference.
-2. **Check:** a person compares the parameters with the source.
-3. **Calculate:** a parametric engine produces buildings, floor plates and metrics.
-4. **Check rules:** explicit rules check the geometry; see <Artikel k="rules-as-code">Rules as Code</Artikel>.
-5. **Explain:** the LLM writes the report, using only numbers from steps 3 and 4.
+1. Translate: the LLM turns a brief or bylaw into structured parameters with a source reference.
+2. Check: a person compares the parameters with the source.
+3. Calculate: a parametric engine produces buildings, floor plates and metrics.
+4. Check rules: explicit rules check the geometry; see <Artikel k="rules-as-code">Rules as Code</Artikel>.
+5. Explain: the LLM writes the report, using only numbers from steps 3 and 4.
 
 <Grafik bild="/img/blog/genai-ablauf-en.svg" breite={1200} hoehe={400} alt="Generative AI and parametric design combined: workflow from brief via language model, human check, parametric engine and rule check to the report" unterschrift="The LLM translates and reports; the numbers come from the calculation." />
 
-**Data privacy:** a cloud AI service is a third party. Personal data falls under the GDPR, purchase prices and unpublished plans often under contractual confidentiality. This is not legal advice; ask your data protection officer.
+Data privacy: a cloud AI service is a third party. Personal data falls under the GDPR, purchase prices and unpublished plans often under contractual confidentiality. This is not legal advice; ask your data protection officer.
 
-## What PLOTRA does and doesn't do
+## What PLOTRA calculates
 
 We build PLOTRA. It generates massing and furnished floor plans from algorithmic parameters and pre-checks them against building codes, starting with Germany. You draw buildings or generate them to a target <Begriff id="gfz">FAR</Begriff>; <Begriff id="grz">site coverage</Begriff>, FAR, <Begriff id="bgf">GFA</Begriff>, unit count and parking update live. <Begriff id="abstandsflaeche">Setback distances</Begriff> are checked under the basic rule of the German model building code (MBO). The engine divides buildings into apartments with furnished floor plans, as in the example above. An AI assistant takes the brief in the chat, asks follow-up questions and runs the generators; the numbers still come from the calculation.
 

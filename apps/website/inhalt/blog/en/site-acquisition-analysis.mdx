@@ -18,7 +18,7 @@ relatedPosts: [residualwert, volumenstudie-machbarkeitsstudie, machbarkeitsstudi
 cta:
   titel: "From address to pre-checked floor plans"
   text: "Load a site, generate massing and furnished floor plans and export the metrics as XLSX or CSV for your appraisal."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "How do you analyse a development site before buying it?"
@@ -29,19 +29,19 @@ faq:
     antwort: "No. It is an average for a notional reference plot. What you can pay follows from the residual land value and your return target; the standard value shows whether your bid fits the location and the seller's expectations."
 ---
 
-A **site acquisition analysis** answers one question: how much can you bid for this site without putting your scheme at risk? The answer comes from a chain that runs from the address through planning law and constraints to a massing option, a unit count and a residual land value. The bid comes last. PLOTRA starts with German regulations, so the legal references here are German; the sequence works anywhere.
+A **site acquisition analysis** determines how much you can bid for a site without putting your scheme at risk. It runs from the address through planning law and constraints to a massing option, a unit count and a residual land value, and ends with the bid. PLOTRA starts with German regulations, so the legal references here are German; the sequence applies elsewhere as well.
 
 <Kasten titel="In short">
 
-- You are not looking for market value but for the ceiling up to which your scheme works.
+- The analysis looks for the highest price at which your scheme still works, which differs from market value.
 - Cadastral maps and land values are often open; the register of encumbrances and the land register need a legitimate interest.
 - Every bid rests on a unit count: in the example, the same block yields 16, 20 or 24 apartments.
 
 </Kasten>
 
-## Site acquisition analysis: a bid, not a market value
+## Market value and affordable land price
 
-A valuer looks for market value, which section 194 of the German Federal Building Code (BauGB) describes as the price achievable in ordinary business dealings. A developer looks for the ceiling up to which *their* concept works. That affordable land price is a residual: revenue minus costs minus profit. Revenue follows floor area, floor area follows the massing, and the massing follows planning law and constraints. An early error reaches the bid with leverage, see <Artikel k="residualwert">Residual Land Value</Artikel>.
+A valuer looks for market value, which section 194 of the German Federal Building Code (BauGB) describes as the price achievable in ordinary business dealings. A developer looks for the ceiling up to which *their* concept works. That affordable land price is a residual: revenue minus costs minus profit. Revenue follows floor area, floor area follows the massing, and the massing follows planning law and constraints. An error early in this chain has a magnified effect on the bid; see <Artikel k="residualwert">Residual Land Value</Artikel>.
 
 ## The ten steps of site analysis for developers
 
@@ -64,7 +64,7 @@ A valuer looks for market value, which section 194 of the German Federal Buildin
 
 Within a qualified <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>, anything that does not contradict its provisions is permitted (section 30(1) BauGB). You read off use, <Begriff id="grz">site coverage (GRZ)</Begriff>, <Begriff id="gfz">floor area ratio (GFZ)</Begriff>, storeys and building limits. In a built-up area without a plan, section 34 BauGB applies: the project must fit into its surroundings, density is a range rather than a number, and your bid rests on a judgement. Where you go well beyond the existing buildings, consider a preliminary building decision (Bauvorbescheid) before purchase or a contract conditional on one. Background: <Artikel k="german-building-code">German Building Regulations Explained</Artikel>.
 
-Standard land values (Bodenrichtwerte) are, under section 196(1) BauGB, average location values for a reference plot with stated characteristics, determined in built-up areas as if the land were undeveloped. They are a cross-check, not a bid: if your site differs in density, adjust the value, and demolition comes off your numbers on top.
+Standard land values (Bodenrichtwerte) are, under section 196(1) BauGB, average location values for a reference plot with stated characteristics, determined in built-up areas as if the land were undeveloped. They serve as a cross-check for the bid: if your site differs in density, adjust the value, and deduct demolition costs separately.
 
 ## Which data is open and which is not
 
@@ -83,7 +83,7 @@ A Baulast, for example a setback or parking obligation in favour of a neighbour,
 
 ## Worked example: the unit count behind the bid
 
-Step 8 matters more than it looks. A slab block of 34 × 12 m on four storeys has 1,632 m² of gross floor area. The rule of thumb, 1,632 m² × 0.75 ÷ 70 m², gives about 17.5 apartments. The PLOTRA engine splits the same block into two 17 m sections, each with one stair core:
+A slab block of 34 × 12 m on four storeys has 1,632 m² of gross floor area. The rule of thumb, 1,632 m² × 0.75 ÷ 70 m², gives about 17.5 apartments. The PLOTRA engine splits the same block into two 17 m sections, each with one stair core:
 
 <Tabelle rechts="2,3,4,5">
 
@@ -98,11 +98,11 @@ Step 8 matters more than it looks. A slab block of 34 × 12 m on four storeys ha
 
 <Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Site acquisition analysis example: 34 × 12 m block from the PLOTRA engine with two stair cores and five apartments per floor" unterschrift="Two cores, five flats per floor: 20 apartments instead of about 17.5." />
 
-Net internal area varies by less than 3 % between layouts, the unit count by up to 50 %. Each extra apartment means one more parking space, bathroom and front door. And the rule of thumb, at 1,224 m², is above all three layouts. Whether your efficiency assumption holds cannot be settled with a rule of thumb, but it can with an actual unit layout. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+Net internal area varies by less than 3 % between layouts, the unit count by up to 50 %. Each extra apartment means one more parking space, bathroom and front door. The rule of thumb, at 1,224 m², is above all three layouts; an actual unit layout shows whether the efficiency assumption holds. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
-## What PLOTRA does and does not do
+## Steps covered by PLOTRA
 
-We are building PLOTRA: it generates massing and furnished floor plans and pre-checks them against building codes, starting with German ones. In a site acquisition analysis it covers steps 1, 5, 7 and 8: pick the site by address or parcel, see terrain and surroundings, place building volumes or generate them to a target GFZ. <Begriff id="bgf">GFA</Begriff>, net floor area, GFZ, GRZ, units and parking update with every volume, and <Begriff id="abstandsflaeche">setback distances</Begriff> follow the basic rule of the model building code. PLOTRA splits volumes into apartments with furnished floor plans. You export the metrics as XLSX or CSV for your residual appraisal.
+We build PLOTRA. It generates massing and furnished floor plans and pre-checks them against building codes, starting with German ones. In a site acquisition analysis it covers steps 1, 5, 7 and 8: pick the site by address or parcel, see terrain and surroundings, place building volumes or generate them to a target GFZ. <Begriff id="bgf">GFA</Begriff>, net floor area, GFZ, GRZ, units and parking update with every volume, and <Begriff id="abstandsflaeche">setback distances</Begriff> follow the basic rule of the model building code. PLOTRA splits volumes into apartments with furnished floor plans. You export the metrics as XLSX or CSV for your residual appraisal.
 
 It shows noise, flood and heavy-rain maps for the site, and for some states standard land values and listed buildings. It does not provide Baulasten, land register or contamination data, nor the residual value itself. Zoning plans appear as a map layer where states and cities publish them, without automatic checking against their provisions.
 

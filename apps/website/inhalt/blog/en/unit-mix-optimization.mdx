@@ -1,5 +1,5 @@
 ---
-title: "Unit Mix Optimization: Fitting More (and Better) Apartments on a Floor Plate"
+title: "Unit Mix Optimization: Three Mixes Compared in One Building"
 description: "Unit mix optimization trades unit count against area, parking and your goal. A worked example: three mixes in the same bar building from the PLOTRA engine."
 translationKey: unit-mix-optimization
 primaryKeyword: unit mix optimization
@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, floor-plan-efficiency, residualw
 cta:
   titel: "Test unit mixes as real floor plans"
   text: "Divide the massing into apartments, change the unit mix and get furnished floor plans pre-checked against the building code."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "What is unit mix optimization?"
@@ -29,7 +29,7 @@ faq:
     antwort: "A floor consists of whole apartments, so fixed shares can rarely be hit exactly. Ranges leave room to pick the best of several valid combinations."
 ---
 
-**Unit mix optimization** means finding, among the possible ways to divide a building, the one that best meets your goal. More units, more area, family apartments or requirements from subsidies and land tenders pull in different directions. "Optimal" only exists together with a goal.
+**Unit mix optimization** means finding, among the possible ways to divide a building, the one that best meets your goal. Unit count, area, family apartments and requirements from subsidies or land tenders conflict, so an optimum can only be defined for a stated goal.
 
 <Kasten titel="In short">
 
@@ -50,7 +50,7 @@ The <Begriff id="unit-mix">unit mix</Begriff> is the distribution of apartments 
 | Revenue | small units often fetch more per m², but not more area |
 | Quality | good positions such as corners and gable ends are limited |
 
-The <Begriff id="erschliessungstyp">circulation type</Begriff> sets how many apartments each stair core serves per floor. Every segment between two cores has to work on its own. That is why the mix should be set as ranges, not fixed shares: a floor consists of whole apartments.
+The <Begriff id="erschliessungstyp">circulation type</Begriff> sets how many apartments each stair core serves per floor. Every segment between two cores has to work on its own. Because a floor consists of whole apartments, the mix should be set as ranges rather than fixed shares.
 
 ## Worked example: one 34 × 12 m bar, three mixes
 
@@ -78,11 +78,11 @@ A bar building of 34 × 12 m with four storeys and 408 m² <Begriff id="bgf">GFA
 
 Net internal area (NIA) in total = NIA per floor from the engine × 4; not living area under the German WoFlV. Net-to-gross = NIA per floor ÷ 408 m².
 
-Eight more units cost 32.4 m² of area, just under 3 percent. In return, every extra unit needs its own bathroom, kitchen and entrance, and at a parking ratio of 1.0 its own parking space (16, 20 or 24).
+Eight more units cost 32.4 m² of area, just under 3 percent. Each extra unit also needs its own bathroom, kitchen and entrance, and at a parking ratio of 1.0 its own parking space (16, 20 or 24).
 
-## Unit mix revenue: only with assumptions
+## Revenue by unit mix (assumptions)
 
-**All prices are assumptions for the example, not market values.**
+All prices are assumptions for the example, not market values.
 
 <Tabelle rechts="2,3,4">
 
@@ -93,9 +93,9 @@ Eight more units cost 32.4 m² of area, just under 3 percent. In return, every e
 
 </Tabelle>
 
-Prices by type are calculated with the rounded areas of the individual units. At a uniform price the family mix wins because it has the most area. With prices by type the ranking flips: small units lead by €492,960. At an assumed €36,000 per underground parking space, the eight extra spaces cost €288,000, leaving €204,960 before the extra bathrooms, kitchens and entrances. Carry options through to the <Artikel k="residualwert">residual land value</Artikel>.
+Prices by type are calculated with the rounded areas of the individual units. At a uniform price the family mix gives the highest revenue because it has the most area. With prices by type, the small-unit mix leads by €492,960. At an assumed €36,000 per underground parking space, the eight extra spaces cost €288,000, leaving €204,960 before the extra bathrooms, kitchens and entrances. Carry options through to the <Artikel k="residualwert">residual land value</Artikel>.
 
-## The goal decides
+## Unit mix by project goal
 
 | Goal | Likely mix |
 |---|---|
@@ -105,9 +105,9 @@ Prices by type are calculated with the rounded areas of the individual units. At
 
 In Germany, state housing programmes and the documents of concept-based land tenders (*Konzeptvergabe*, where land goes to the best concept rather than the highest bid) differ and change regularly. Enter such requirements as constraints first, then optimize the rest. Where parking is required per apartment, as under § 37(1) of the Baden-Württemberg building code, it grows with every unit; see our [German article on parking bylaws](/de/blog/stellplatzsatzung-flaechenbedarf-machbarkeit/) (in German).
 
-## What PLOTRA does
+## Unit mix in PLOTRA
 
-We are building PLOTRA: it generates furnished floor plans and pre-checks them against building codes, starting with German regulations. PLOTRA divides buildings into apartments with a unit mix per segment; unit count and parking change with the division. You run the revenue calculation with your own prices, for example after exporting to XLSX or CSV. Of the subsidy programmes, only the area limits of Saxony's rental housing programme (FRL gMW) are built into the floor plan rules; other programme requirements you enter yourself.
+We build PLOTRA. It generates furnished floor plans and pre-checks them against building codes, starting with German regulations. PLOTRA divides buildings into apartments with a unit mix per segment; unit count and parking change with the division. You run the revenue calculation with your own prices, for example after exporting to XLSX or CSV. Of the subsidy programmes, only the area limits of Saxony's rental housing programme (FRL gMW) are built into the floor plan rules; other programme requirements have to be entered manually.
 
 ## Further reading
 

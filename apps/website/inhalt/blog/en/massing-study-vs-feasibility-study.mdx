@@ -18,7 +18,7 @@ imageAlt: "Massing study in axonometric view: two residential bars with setback 
 cta:
   titel: "From massing to pre-checked floor plans"
   text: "Generate massing with live density and setbacks, then furnished floor plans pre-checked against building codes."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "What is the difference between a massing study and a feasibility study?"
@@ -35,7 +35,7 @@ The difference in **massing study vs feasibility study** comes down to the quest
 
 - The massing study delivers volumes and floor area; the feasibility study delivers a recommendation.
 - None of these terms is defined by law or a binding standard, so put the scope in writing.
-- Floor area is not a unit count. Only dividing the building into apartments shows that.
+- The unit count follows from dividing the building into apartments; floor area alone does not show it.
 
 </Kasten>
 
@@ -48,7 +48,7 @@ The difference in **massing study vs feasibility study** comes down to the quest
 | Test fit | Does a specific programme fit? | schematic floor plans, unit counts | after the massing study |
 | Feasibility study | Is the project legally, technically and financially viable? | report with options, costs, risks and recommendation | before the investment decision |
 
-You will also hear **capacity study** for a massing study focused on maximum units, and **massing model** for the 3D result. In Germany the equivalents are the *Volumenstudie* (massing study), the *Bebauungsstudie* (several site layout options, typically used to align with the planning department), the *Testentwurf* (test fit) and the *Machbarkeitsstudie* (feasibility study). A good massing study also shows spacing rules; in Germany these are <Begriff id="abstandsflaeche">height-based setback distances</Begriff>, which often cap height on dense sites.
+You will also hear **capacity study** for a massing study focused on maximum units, and **massing model** for the 3D result. In Germany the equivalents are the *Volumenstudie* (massing study), the *Bebauungsstudie* (several site layout options, typically used to align with the planning department), the *Testentwurf* (test fit) and the *Machbarkeitsstudie* (feasibility study). A massing study should also show spacing rules; in Germany these are <Begriff id="abstandsflaeche">height-based setback distances</Begriff>, which often cap height on dense sites.
 
 <Grafik bild="/img/blog/studienarten-en.svg" breite={1200} hoehe={590} alt="Massing study vs feasibility study: the massing study, site layout study and test fit as building blocks of a feasibility study, plus zoning, technical constraints, cost and revenue, and risks" unterschrift="The massing study is one building block of a feasibility study, not a substitute for it." />
 
@@ -69,13 +69,13 @@ In Germany the binding plan is the <Begriff id="bebauungsplan">Bebauungsplan</Be
 
 ## A worked massing study example
 
-All values are **assumptions for the example**, not benchmarks: a 2,000 m² site in a general residential zone, GRZ 0.4, GFZ 1.2, at most four full storeys, 3.0 m floor-to-floor, flat roof.
+All values are assumptions for the example, not benchmarks: a 2,000 m² site in a general residential zone, GRZ 0.4, GFZ 1.2, at most four full storeys, 3.0 m floor-to-floor, flat roof.
 
-**What zoning allows:** 2,000 × 0.4 = **800 m²** footprint and 2,000 × 1.2 = **2,400 m²** floor area. Four storeys reach the cap with a 600 m² footprint; three storeys need the full 800 m². A detail international developers often miss: in Germany underground parking counts towards coverage, and the footprint may usually be exceeded by up to 50 % for parking, driveways and basements (here up to 1,200 m²) unless the plan says otherwise.
+Zoning limits: 2,000 × 0.4 = 800 m² footprint and 2,000 × 1.2 = 2,400 m² floor area. Four storeys reach the cap with a 600 m² footprint; three storeys need the full 800 m². In Germany, underground parking counts towards coverage, and the footprint may usually be exceeded by up to 50 % for parking, driveways and basements (here up to 1,200 m²) unless the plan says otherwise.
 
 <Grafik bild="/img/blog/grz-gfz-en.svg" breite={1200} hoehe={520} alt="Massing study coverage and floor area ratio: 600 m² footprint on a 2,000 m² site gives coverage 0.3, four storeys give FAR 1.2" unterschrift="Coverage and density on the example site: area in plan, storeys in section." />
 
-**What spacing allows:** four storeys give a wall height of about 12 m. Under the German model building code (MBO), the clear zone in front of each wall is 0.4 × wall height, so **4.8 m**; two parallel bars need at least 9.6 m between them. Each state adjusts this rule slightly.
+Setback limits: four storeys give a wall height of about 12 m. Under the German model building code (MBO), the clear zone in front of each wall is 0.4 × wall height, so 4.8 m; two parallel bars need at least 9.6 m between them. Each state adjusts this rule slightly.
 
 <Tabelle rechts="3,4,5,6,7">
 
@@ -87,13 +87,13 @@ All values are **assumptions for the example**, not benchmarks: a 2,000 m² site
 
 </Tabelle>
 
-Option C leaves density unused but may still win: more connected open space, more dual-aspect apartments. Weighing that is what turns a capacity check into a design study.
+Option C leaves density unused but offers more connected open space and more dual-aspect apartments. Weighing such qualities against floor area is the step from a capacity check to a design study.
 
 <Grafik bild="/img/blog/varianten-en.svg" breite={1200} hoehe={560} alt="Massing study options in site plan: two bars, an L-shaped block and three point blocks with setback zones, coverage and FAR per option" unterschrift="Three options of the same massing study, schematic." />
 
 ### From floor area to units
 
-This is where a massing study without floor plans runs out of certainty. Take a 34 × 12 m bar with four storeys, 1,632 m² floor area in total. The rule of thumb 1,632 m² × 0.75 ÷ 70 m² gives about 17.5 units (both values are assumptions). The PLOTRA engine splits the bar into two 17 m sections with one stair core each:
+Without floor plans, a massing study cannot give a reliable unit count. Take a 34 × 12 m bar with four storeys, 1,632 m² floor area in total. The rule of thumb 1,632 m² × 0.75 ÷ 70 m² gives about 17.5 units (both values are assumptions). The PLOTRA engine splits the bar into two 17 m sections with one stair core each:
 
 <Tabelle rechts="2,3">
 
@@ -107,9 +107,9 @@ This is where a massing study without floor plans runs out of certainty. Take a 
 
 <Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="From massing study to floor plan: 34 × 12 m bar from the PLOTRA engine with a two-unit and a three-unit core, two 2-bedroom, two 1-bedroom apartments and one studio per floor" unterschrift="One two-unit and one three-unit core: five apartments per floor." />
 
-Net-to-gross here means apartment area (NIA) per floor ÷ 408 m². Almost the same usable area, yet 16 to 24 units: the count follows from circulation. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+Net-to-gross here means apartment area (NIA) per floor ÷ 408 m². The usable area is almost the same, but the count ranges from 16 to 24 units depending on the circulation. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
-## How the regulatory context shapes the study
+## Planning law situations and their effect on the study
 
 | Situation (German Federal Building Code, BauGB) | What applies | Consequence for the massing study |
 |---|---|---|
@@ -117,7 +117,7 @@ Net-to-gross here means apartment area (NIA) per floor ÷ 408 m². Almost the sa
 | built-up area without plan (§ 34) | the project must fit the character of its surroundings | derive a frame from nearby heights, footprints and depths; it stays an assessment |
 | outside built-up areas (§ 35) | only privileged uses generally permitted | housing usually needs a new plan first; the study is groundwork, not a basis for acquisition |
 
-Common mistakes come from assumptions, not geometry:
+Common mistakes come from assumptions:
 
 | Mistake | Why it hurts |
 |---|---|
@@ -127,7 +127,7 @@ Common mistakes come from assumptions, not geometry:
 | optimistic efficiency | a flat ratio misses the effect of circulation, see the example above |
 | parking and fire safety too late | ramps, aisles and the <Begriff id="gebaeudeklasse">building class</Begriff> can change the unit count |
 
-## Which study do you need, and what does it cost?
+## Choosing the study type, and fees
 
 | Situation | Study |
 |---|---|

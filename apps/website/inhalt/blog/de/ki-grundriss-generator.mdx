@@ -1,5 +1,5 @@
 ---
-title: "KI-Grundriss-Generator oder parametrische Grundrisse: Warum Regeln wichtiger sind als Pixel"
+title: "KI-Grundriss-Generator: Verfahren, Normwerte und Regelprüfung"
 description: "Was ein KI-Grundriss-Generator kann, welche Verfahren es gibt und warum baubare Wohnungsgrundrisse Regeln brauchen: Maße, Normen, Prüfbeispiel."
 translationKey: ai-floor-plan-generator
 primaryKeyword: KI Grundriss Generator
@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, constraint-based-design, generat
 cta:
   titel: "Baukörper in Wohnungen teilen"
   text: "Baukörper setzen oder generieren und in Wohnungen teilen, mit Wohnungsmix je Abschnitt."
-  knopf: "Kostenlos starten"
+  knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Kann man einen Grundriss mit KI erstellen?"
@@ -29,19 +29,19 @@ faq:
     antwort: "Ein lernender Generator leitet Grundrisse aus Beispielen ab, ein parametrischer aus ausdrücklichen Regeln. Parametrische Ergebnisse lassen sich auf ihre Regeln zurückführen und bearbeiten."
 ---
 
-Ein **KI-Grundriss-Generator** erzeugt in Sekunden Grundrisse, die plausibel aussehen. Ob sie baubar sind, ist eine andere Frage: Türbreiten, Flure und Rettungswege hält ein Modell, das aus Beispielbildern gelernt hat, nicht verlässlich ein. Produkte vergleichen wir hier nicht; dafür gibt es <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
+Ein **KI-Grundriss-Generator** erzeugt in Sekunden Grundrisse, die plausibel aussehen. Türbreiten, Flure und Rettungswege hält ein Modell, das aus Beispielbildern gelernt hat, aber nicht verlässlich ein. Produkte vergleichen wir hier nicht; dafür gibt es <Artikel k="floor-plan-generator-comparison">Grundriss-Software im Vergleich</Artikel>.
 
 <Kasten titel="Kurz gesagt">
 
 - „KI“ steht für fünf sehr verschiedene Verfahren; nur regelbasierte und hybride liefern maßhaltige Pläne.
 - Normwerte wie Türbreiten oder die 35-m-Regel sind Geometrie und damit prüfbar, aber nur gegen ausdrückliche Regeln.
-- Lernende Verfahren helfen bei Ideen; für eine Wohnungszahl, mit der ein Grundstück gekauft wird, sollte die Regel das letzte Wort haben.
+- Lernende Verfahren helfen bei Ideen. Eine Wohnungszahl, auf deren Grundlage ein Grundstück gekauft wird, sollte gegen Regeln geprüft sein.
 
 </Kasten>
 
-## Fünf Arten von KI-Grundriss-Generator
+## Fünf Verfahren im Überblick
 
-Ein Grundriss für die Machbarkeitsstudie muss **maßhaltig**, **vorschriftsgemäß** und **bearbeitbar** sein, weil sich Baukörper, <Begriff id="unit-mix">Wohnungsmix</Begriff> und <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> früh ständig ändern.
+Ein Grundriss für die Machbarkeitsstudie muss maßhaltig, vorschriftsgemäß und bearbeitbar sein, weil sich Baukörper, <Begriff id="unit-mix">Wohnungsmix</Begriff> und <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> früh ständig ändern.
 
 <Grafik bild="/img/blog/ki-kategorien-de.svg" breite={1200} hoehe={480} alt="KI Grundriss Generator: fünf Kategorien im Schema, Bildmodell, Layout- und Graphmodell, Sprachmodell, regelbasierter Generator und Hybrid mit Eingabe und Ausgabe" unterschrift="Nur regelbasierte und hybride Verfahren liefern maßhaltige Pläne." />
 
@@ -53,17 +53,17 @@ Ein Grundriss für die Machbarkeitsstudie muss **maßhaltig**, **vorschriftsgem�
 | regelbasiert | Suche oder Constraint-Solver über Regeln | Vektorgrundriss | ja | ja |
 | Hybrid | Vorschlag plus Regelprüfung | meist Vektor | wenn Regeln zuletzt prüfen | meist ja |
 
-Ein Bildmodell kennt keine Regel „Flur mindestens 1,20 m“, nur, wie breit Flure in seinen Beispielen aussahen. Beschriftete Flächen im Bild sind Text, keine Messung. Wie regelbasierte Generatoren arbeiten, erklären <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel> und <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung</Artikel>.
+Ein Bildmodell kennt keine Regel „Flur mindestens 1,20 m“, es kennt nur die Flurbreiten seiner Beispiele. Flächenangaben im Bild sind Beschriftung und wurden nicht gemessen. Wie regelbasierte Generatoren arbeiten, erklären <Artikel k="parametric-floor-plan-generator">Parametrischer Grundriss-Generator</Artikel> und <Artikel k="constraint-based-design">Regelbasierte Grundrissplanung</Artikel>.
 
-## Warum Regeln wichtiger sind als Pixel
+## Normwerte als prüfbare Geometrie
 
-Viele Anforderungen sind reine Geometrie: In barrierefrei nutzbaren Wohnungen nach DIN 18040-2:2011-09 brauchen Flure mindestens 120 cm nutzbare Breite, Türen in der Wohnung 80 cm, die Wohnungseingangstür 90 cm lichte Breite, dazu je 120 × 120 cm Bewegungsfläche vor WC, Waschtisch und im Duschplatz. Nach § 35 Abs. 2 MBO muss von jeder Stelle eines Aufenthaltsraums ein Ausgang in einen notwendigen Treppenraum oder ins Freie in höchstens 35 m erreichbar sein. Was je <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff> gilt, steht in <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
+Viele Anforderungen sind Geometrie. In barrierefrei nutzbaren Wohnungen nach DIN 18040-2:2011-09 brauchen Flure mindestens 120 cm nutzbare Breite, Türen in der Wohnung 80 cm, die Wohnungseingangstür 90 cm lichte Breite, dazu je 120 × 120 cm Bewegungsfläche vor WC, Waschtisch und im Duschplatz. Nach § 35 Abs. 2 MBO muss von jeder Stelle eines Aufenthaltsraums ein Ausgang in einen notwendigen Treppenraum oder ins Freie in höchstens 35 m erreichbar sein. Was je <Begriff id="gebaeudeklasse">Gebäudeklasse</Begriff> gilt, steht in <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
 
-Ein Modell, das solche Werte nur statistisch „kennt“, hält sie mal ein und mal nicht. Eine Wohnung, die im Bild 60 m² hat, aber 54 m² misst, verändert Wohnungszahl und <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>. Und nur ein Regelgenerator kann begründen, warum es 24 und nicht 26 Wohnungen sind.
+Ein Modell, das solche Werte nur statistisch „kennt“, hält sie mal ein und mal nicht. Eine Wohnung, die im Bild mit 60 m² beschriftet ist, aber 54 m² misst, verändert Wohnungszahl und <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>. Ein Regelgenerator kann außerdem begründen, warum es 24 und nicht 26 Wohnungen sind.
 
-## Prüfbeispiel: ein plausibler Grundriss gegen die Regeln
+## Prüfbeispiel: 2-Zimmer-Wohnung am Laubengang
 
-**Schematisch und konstruiert**, keine Ausgabe eines bestimmten Produkts. Annahme: 2-Zimmer-Wohnung am Ende eines Laubengangs, Gebäudeklasse 4, barrierefrei nutzbar, etwa weil sie im Geschoss liegt, das nach § 50 Abs. 1 MBO barrierefrei erreichbar sein muss.
+Das Beispiel ist schematisch und konstruiert, keine Ausgabe eines bestimmten Produkts. Annahme: 2-Zimmer-Wohnung am Ende eines Laubengangs, Gebäudeklasse 4, barrierefrei nutzbar, etwa weil sie im Geschoss liegt, das nach § 50 Abs. 1 MBO barrierefrei erreichbar sein muss.
 
 <Grafik bild="/img/blog/ki-pruefbeispiel-de.svg" breite={1200} hoehe={500} alt="Grundriss mit KI erstellt und gegen Regeln geprüft: schematische 2-Zimmer-Wohnung mit markierten Fehlern bei Türbreite, Flurbreite, Bad und 35-m-Rettungsweg" unterschrift="Konstruiertes Prüfbeispiel: sechs Regelverstöße in einem plausibel wirkenden Grundriss." />
 
@@ -77,21 +77,21 @@ Ein Modell, das solche Werte nur statistisch „kennt“, hält sie mal ein und 
 | Rettungsweg | ≤ 35 m (§ 35 Abs. 2 MBO) | 38 m |
 | Fläche | gemessen | 54 statt beschriftet 60 m² |
 
-Keiner dieser Fehler fällt im Bild auf. Die Korrektur kostet Fläche, die Wohnung passt nicht mehr in denselben Abschnitt, und aus dem „fast fertigen“ Grundriss wird eine neue Teilung des Geschosses. Deshalb gehören Regeln an den Anfang.
+Keiner dieser Fehler fällt im Bild auf. Die Korrektur kostet Fläche, die Wohnung passt nicht mehr in denselben Abschnitt, und das Geschoss muss neu geteilt werden. Deshalb sollten die Regeln schon bei der Erzeugung gelten.
 
-## Wo KI im Grundriss hilft
+## Einsatzbereiche lernender Verfahren
 
-Lernende Verfahren sind gut bei Ideen, Varianten zu einem Raumprogramm, Stil und als Bedienoberfläche in Worten. Sinnvoll ist oft ein Hybrid: Lernende Verfahren erweitern den Suchraum, Regeln entscheiden, was gültig ist.
+Lernende Verfahren eignen sich für Ideen, Varianten zu einem Raumprogramm, Stilfragen und als Bedienung per Sprache. Oft ist ein Hybrid sinnvoll: Lernende Verfahren erweitern den Suchraum, Regeln entscheiden, was gültig ist.
 
 <Grafik bild="/img/blog/ki-hybrid-de.svg" breite={1200} hoehe={500} alt="KI Wohnungsgrundriss im Hybrid-Ablauf: lernender Vorschlag, Regelprüfung, Korrektur und Kennzahlen als Kreislauf" unterschrift="Der lernende Vorschlag wird gegen Regeln geprüft und korrigiert, bevor Kennzahlen entstehen." />
 
-Fragen Sie jedes Werkzeug: Vektor oder Bild? Welche Regeln, für welches Land? Gleiche Eingabe, gleiches Ergebnis? Startet es von Ihrem Baukörper?
+Bei jedem Werkzeug lohnt es sich zu prüfen, ob es Vektoren oder Bilder ausgibt, welche Regeln für welches Land es kennt, ob gleiche Eingaben gleiche Ergebnisse liefern und ob es von Ihrem Baukörper ausgeht.
 
-## Was PLOTRA dabei übernimmt und was nicht
+## Funktionsumfang von PLOTRA
 
 Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Der KI-Assistent nimmt das Vorhaben im Chat auf, stellt Rückfragen und erzeugt oder ändert Varianten; die Geometrie rechnet dabei der Generator. Technisch teilt er den Baukörper in Abschnitte mit je einem Treppenhaus und wählt je Abschnitt Typologie und Mix aus einem Katalog, deterministisch. Ein Riegel 34 × 12 m wird so in zwei Abschnitte zu 17 m geteilt; mit einem Zweispänner und einem Dreispänner ergeben sich fünf Wohnungen je Geschoss. <Begriff id="gfz">GFZ</Begriff>, <Begriff id="grz">GRZ</Begriff>, <Begriff id="bgf">BGF</Begriff>, Wohnungen und Stellplätze ändern sich mit jedem Baukörper; PLOTRA erzeugt Grundrisse bis zum Möbel, mit Wohnfläche nach WoFlV, anpassbar im Editor.
 
-**Nicht** abschließend geprüft werden Rettungswege und Barrierefreiheit nach DIN 18040-2. Die Prüfpunkte aus dem Beispiel bleiben Aufgabe der Planung.
+Rettungswege und Barrierefreiheit nach DIN 18040-2 prüft PLOTRA nicht abschließend. Die Prüfpunkte aus dem Beispiel bleiben Aufgabe der Planung.
 
 ## Weiterlesen
 

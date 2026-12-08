@@ -1,5 +1,5 @@
 ---
-title: "Barrierefreie Grundrisse nach DIN 18040-2: Was ein Generator automatisch prüfen muss"
+title: "DIN 18040-2 Grundriss: Maße, Rechtslage und automatische Prüfung barrierefreier Wohnungen"
 description: "DIN 18040-2 Grundriss: Bewegungsflächen, Türbreiten und Bad für barrierefreie und rollstuhlgerechte Wohnungen, Rechtslage nach MBO und was Software prüfen kann."
 translationKey: din-18040-2-grundriss
 primaryKeyword: DIN 18040-2 Grundriss
@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, constraint-based-design, gebaeud
 cta:
   titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
   text: "Baukörper setzen und in Wohnungen teilen, als Grundlage für Ihre barrierefreie Planung."
-  knopf: "Kostenlos starten"
+  knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Wie viele Wohnungen müssen barrierefrei sein?"
@@ -29,7 +29,7 @@ faq:
     antwort: "Über die Technischen Baubestimmungen ja, soweit Wohnungen nach Landesrecht barrierefrei sein müssen. Die Muster-Verwaltungsvorschrift MVV TB 2025/1 nimmt allerdings alle R-Anforderungen von der Einführung aus. Der R-Standard gilt deshalb meist nur, wenn er vereinbart, gefördert oder gesondert verlangt ist."
 ---
 
-Ein **DIN 18040-2 Grundriss** ist ein Wohnungsgrundriss, in dem Türen, Flure und Räume so bemessen sind, dass sich Menschen mit Gehhilfe oder Rollstuhl darin bewegen können. Der Kern sind Bewegungsflächen: 120 × 120 cm in jedem Raum und vor jedem Sanitärobjekt, 150 × 150 cm in rollstuhlgerechten Wohnungen. Fast alles davon ist Geometrie und lässt sich deshalb automatisch prüfen.
+Ein **DIN 18040-2 Grundriss** ist ein Wohnungsgrundriss, in dem Türen, Flure und Räume so bemessen sind, dass sich Menschen mit Gehhilfe oder Rollstuhl darin bewegen können. Zentral sind die Bewegungsflächen: 120 × 120 cm in jedem Raum und vor jedem Sanitärobjekt, 150 × 150 cm in rollstuhlgerechten Wohnungen. Die meisten Anforderungen sind geometrisch und lassen sich automatisch prüfen.
 
 <Kasten titel="Kurz gesagt">
 
@@ -39,26 +39,26 @@ Ein **DIN 18040-2 Grundriss** ist ein Wohnungsgrundriss, in dem Türen, Flure un
 
 </Kasten>
 
-Grundlage sind **DIN 18040-2:2011-09** (Barrierefreies Bauen – Planungsgrundlagen – Teil 2: Wohnungen) und die Bauordnungen in den Fassungen vom 13.11.2026.
+Grundlage sind DIN 18040-2:2011-09 (Barrierefreies Bauen – Planungsgrundlagen – Teil 2: Wohnungen) und die Bauordnungen in den Fassungen vom 13.11.2026.
 
-## Rechtsrahmen: § 50 MBO und die Länder
+## Rechtsrahmen: § 50 MBO und Landesbauordnungen
 
-Nach **§ 50 Abs. 1 MBO** (Fassung 09/2024) müssen in Gebäuden mit mehr als zwei Wohnungen die Wohnungen eines Geschosses barrierefrei erreichbar sein; die Pflicht kann auf mehrere Geschosse verteilt werden. Barrierefrei sein müssen dort die Aufenthaltsräume, eine Toilette, ein Bad, die Küche und, soweit vorhanden, ein Freisitz. Ausgenommen sind zusätzliche Wohnungen durch Dachgeschossausbau, Aufstockung um bis zu zwei Geschosse oder Teilung von Wohnungen. Liegt das oberste Geschoss mehr als 13 m über dem Gelände, braucht das Gebäude nach § 39 Abs. 4 MBO Aufzüge, einer davon für Rollstühle (siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen nach MBO</Artikel>).
+Nach § 50 Abs. 1 MBO (Fassung 09/2024) müssen in Gebäuden mit mehr als zwei Wohnungen die Wohnungen eines Geschosses barrierefrei erreichbar sein; die Pflicht kann auf mehrere Geschosse verteilt werden. Barrierefrei sein müssen dort die Aufenthaltsräume, eine Toilette, ein Bad, die Küche und, soweit vorhanden, ein Freisitz. Ausgenommen sind zusätzliche Wohnungen durch Dachgeschossausbau, Aufstockung um bis zu zwei Geschosse oder Teilung von Wohnungen. Liegt das oberste Geschoss mehr als 13 m über dem Gelände, braucht das Gebäude nach § 39 Abs. 4 MBO Aufzüge, einer davon für Rollstühle (siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen nach MBO</Artikel>).
 
 | Land | Regel | Fundstelle |
 |---|---|---|
 | MBO | Wohnungen eines Geschosses barrierefrei erreichbar | § 50 Abs. 1 MBO |
-| Nordrhein-Westfalen | in Gebäuden der GK 3 bis 5 **alle** Wohnungen barrierefrei | § 49 Abs. 1 BauO NRW |
-| Bayern | wie MBO; bei erforderlichem Aufzug zusätzlich **ein Drittel** barrierefrei erreichbar | Art. 48 Abs. 1 BayBO |
-| Hamburg | wie MBO; bei Aufzug nach § 39 Abs. 4 zusätzlich **ein Drittel** | § 50 Abs. 1 HBauO |
-| Berlin | Wohnungen eines Geschosses barrierefrei; bei erforderlichem Aufzug **die Hälfte**, für Vorhaben ab 01.01.2025 **drei Viertel** barrierefrei erreichbar und je 100 Wohnungen eine rollstuhlgerecht | § 50 Abs. 1 BauO Bln |
+| Nordrhein-Westfalen | in Gebäuden der GK 3 bis 5 alle Wohnungen barrierefrei | § 49 Abs. 1 BauO NRW |
+| Bayern | wie MBO; bei erforderlichem Aufzug zusätzlich ein Drittel barrierefrei erreichbar | Art. 48 Abs. 1 BayBO |
+| Hamburg | wie MBO; bei Aufzug nach § 39 Abs. 4 zusätzlich ein Drittel | § 50 Abs. 1 HBauO |
+| Berlin | Wohnungen eines Geschosses barrierefrei; bei erforderlichem Aufzug die Hälfte, für Vorhaben ab 01.01.2025 drei Viertel barrierefrei erreichbar und je 100 Wohnungen eine rollstuhlgerecht | § 50 Abs. 1 BauO Bln |
 | Baden-Württemberg | barrierefrei erreichbare Wohnungen mit einer BGF mindestens gleich der des Erdgeschosses | § 35 Abs. 1 LBO BW |
 
 Die Berliner Drei-Viertel-Regel und die Rollstuhlquote gelten nur, wenn ein Aufzug erforderlich ist. Die übrigen Länder sind hier nicht ausgewertet.
 
-Verbindlich wird die Norm über die Technischen Baubestimmungen. Die **MVV TB 2025/1** führt DIN 18040-2 für Wohnungen nach § 50 Abs. 1 MBO ein, nimmt aber die Abschnitte 4.3.6 (Treppen), 4.4 (Orientierung) und **alle R-Anforderungen** aus (Anlage A 4.2/3). Die Bayerischen Technischen Baubestimmungen (Ausgabe November 2025, Anlage A 4.2/3Bay) nehmen zusätzlich den Freisitz (5.6) aus; Sachsen übernimmt die MVV TB 2025/1.
+Verbindlich wird die Norm über die Technischen Baubestimmungen. Die MVV TB 2025/1 führt DIN 18040-2 für Wohnungen nach § 50 Abs. 1 MBO ein, nimmt aber die Abschnitte 4.3.6 (Treppen), 4.4 (Orientierung) und alle R-Anforderungen aus (Anlage A 4.2/3). Die Bayerischen Technischen Baubestimmungen (Ausgabe November 2025, Anlage A 4.2/3Bay) nehmen zusätzlich den Freisitz (5.6) aus; Sachsen übernimmt die MVV TB 2025/1.
 
-## DIN 18040-2 Grundriss: die wesentlichen Maße
+## DIN 18040-2 Grundriss: Bewegungsflächen und Türbreiten
 
 Die Norm unterscheidet barrierefrei nutzbare Wohnungen und solche, die zusätzlich uneingeschränkt mit dem Rollstuhl nutzbar sind (R). Alle Maße sind Fertigmaße; die Tabelle fasst sie sinngemäß zusammen, für die Planung gilt der Normtext.
 
@@ -77,7 +77,7 @@ Hausflure und Laubengänge brauchen 150 cm; 120 cm genügen mit Wendeflächen vo
 
 <Grafik bild="/img/blog/bad-bewegungsflaechen-de.svg" breite={1200} hoehe={680} alt="DIN 18040-2 Bewegungsfläche im Bad: Grundriss mit überlagerten 120 × 120 cm Flächen vor WC, Waschtisch und im bodengleichen Duschplatz" unterschrift="Bad mit überlagerten Bewegungsflächen; gestrichelt die größere Fläche für den R-Standard." />
 
-## Was ein Grundriss-Generator prüfen kann
+## Automatisch prüfbare und nicht prüfbare Anforderungen
 
 | Geometrisch prüfbar | Nicht geometrisch prüfbar |
 |---|---|
@@ -91,7 +91,7 @@ Technisch wird die Bewegungsfläche als Rechteck in das freie Raumpolygon gelegt
 
 <Grafik bild="/img/blog/wohnung-barrierefrei-de.svg" breite={1200} hoehe={560} alt="Barrierefreie Wohnung Grundriss: Prüfung der Bewegungsflächen 120 × 120 cm in jedem Raum und der Flur- und Türbreiten durch einen Generator" unterschrift="Was sich am Grundriss automatisch prüfen lässt – und was nicht." />
 
-## Beispiel: Mehrfläche und Quote
+## Beispiel: Mehrfläche je Wohnung und Quote je Gebäude
 
 Eigene Modellrechnung für eine 2-Zimmer-Wohnung mit rund 55 m², keine Statistik. Die Standardmaße sind Planungsannahmen, keine Normwerte.
 
@@ -107,11 +107,11 @@ Eigene Modellrechnung für eine 2-Zimmer-Wohnung mit rund 55 m², keine Statisti
 
 </Tabelle>
 
-Das sind rund **10 %** mehr Fläche; geschickte Grundrisse holen einen Teil zurück. Laufendes Beispiel dieser Reihe: 2.000 m², WA, GRZ 0,4, GFZ 1,2, vier Vollgeschosse. Annahme: 7 Wohnungen je Geschoss, 28 insgesamt, oberstes Geschoss bei rund 9 m, also Gebäudeklasse 4 ohne Aufzugspflicht. Nach MBO sind dann 7 Wohnungen barrierefrei; die Regeln in Bayern, Hamburg und Berlin greifen ohne erforderlichen Aufzug nicht, in NRW sind es alle 28. Das verschiebt Wohnungszahl oder <Begriff id="unit-mix">Wohnungsmix</Begriff>.
+Das sind rund 10 % mehr Fläche; ein Teil lässt sich durch die Grundrissplanung ausgleichen. Laufendes Beispiel dieser Reihe: 2.000 m², WA, GRZ 0,4, GFZ 1,2, vier Vollgeschosse. Annahme: 7 Wohnungen je Geschoss, 28 insgesamt, oberstes Geschoss bei rund 9 m, also Gebäudeklasse 4 ohne Aufzugspflicht. Nach MBO sind dann 7 Wohnungen barrierefrei; die Regeln in Bayern, Hamburg und Berlin greifen ohne erforderlichen Aufzug nicht, in NRW sind es alle 28. Die Quote wirkt sich auf Wohnungszahl oder <Begriff id="unit-mix">Wohnungsmix</Begriff> aus.
 
-## Was PLOTRA dabei übernimmt und was nicht
+## Barrierefreiheit in PLOTRA
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. PLOTRA teilt Baukörper in Wohnungen; die Pläne exportieren Sie unter anderem als DXF, PDF oder 3DM. **PLOTRA prüft Barrierefreiheit nach DIN 18040-2 nicht**: Bewegungsflächen, Türbreiten und Bäder weisen Sie selbst nach. Im Grundriss zeigt PLOTRA nur, wie viele barrierefreie Wohnungen die Landesbauordnung verlangt. Den Flächenaufschlag setzen Sie in der frühen Phase selbst an, etwa über größere Wohnungen im Wohnungsmix.
+PLOTRA ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Es teilt Baukörper in Wohnungen; die Pläne lassen sich unter anderem als DXF, PDF oder 3DM exportieren. Barrierefreiheit nach DIN 18040-2 prüft PLOTRA nicht: Bewegungsflächen, Türbreiten und Bäder weisen Sie selbst nach. Im Grundriss zeigt PLOTRA nur, wie viele barrierefreie Wohnungen die Landesbauordnung verlangt. Den Flächenaufschlag setzen Sie in der frühen Phase selbst an, etwa über größere Wohnungen im Wohnungsmix.
 
 ## Weiterlesen
 

@@ -1,5 +1,5 @@
 ---
-title: "Parametric Design in Architecture: 10 Use Cases in Residential Projects Beyond Form-Finding"
+title: "Parametric Design in Architecture: 10 Use Cases in Residential Projects"
 description: "Parametric design architecture beyond form-finding: 10 residential use cases, from zoning and setbacks to unit mix, parking, costs and option comparison."
 translationKey: parametric-design-architecture
 primaryKeyword: parametric design architecture
@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, massing-to-floor-plan, constrain
 cta:
   titel: "Parametric massing to pre-checked floor plans"
   text: "Generate massing from parameters, then furnished floor plans pre-checked against building codes; FAR, GFA and units update live."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "What is parametric design in architecture?"
@@ -29,12 +29,12 @@ faq:
     antwort: "Not necessarily. Visual programming lets you build parametric models without writing code, and specialised tools encode common rules for you."
 ---
 
-**Parametric design in architecture** means a building model driven by parameters and the rules connecting them: change the storey count or the depth, and everything that depends on it updates. In housing, its most useful applications are not spectacular shapes but faster, consistent checks of density, setbacks, unit mix, parking and costs.
+**Parametric design in architecture** means a building model driven by parameters and the rules connecting them: if the storey count or the depth changes, everything that depends on it updates. In housing it is used mainly for fast, consistent checks of density, setbacks, unit mix, parking and costs.
 
 <Kasten titel="In short">
 
-- Parametric design is a method, not a style; it links decisions instead of drawing fixed shapes.
-- In residential projects it pays off from the zoning check through to option comparison.
+- Parametric design is a method rather than a style; it links design decisions to geometry.
+- In residential projects it is used from the zoning check through to option comparison.
 - A model only checks the rules it contains; wrong assumptions give consistently wrong numbers.
 
 </Kasten>
@@ -66,8 +66,8 @@ Models are built with visual programming, for example Grasshopper, described by 
 
 <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> are height-based setback zones in front of each wall. Under the model building code (§ 6 MBO) the depth is 0.4 H, at least 3 m. Assumption: four storeys of 3.0 m, H = 12.0 m.
 
-- setback depth: 0.4 × 12.0 m = **4.80 m**
-- two parallel bars: at least 2 × 4.80 m = **9.60 m** apart
+- setback depth: 0.4 × 12.0 m = 4.80 m
+- two parallel bars: at least 2 × 4.80 m = 9.60 m apart
 - one storey more (H = 15.0 m): 6.00 m each, 12.00 m apart
 
 <Grafik bild="/img/blog/parametrisch-setback-en.svg" breite={1200} hoehe={540} alt="Parametric setback envelope: two parallel bars of 25 × 12 m with 4.80 m setback zones and the minimum distance of 9.60 m between them" unterschrift="Four storeys: 4.80 m setback zones, at least 9.60 m between the bars." />
@@ -92,9 +92,9 @@ A bar of 34 × 12 m, four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per f
 
 Net-to-gross = net internal area per floor ÷ 408 m². More in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
 
-## What PLOTRA does
+## Parametric functions in PLOTRA
 
-We are building PLOTRA. It generates massing and furnished floor plans from algorithmic parameters and pre-checks them against building codes, starting with German regulations. You place or generate buildings and see GFA, net internal area, FAR, site coverage, units and parking. Setbacks follow the model code's base rule, and the 22 m high-rise threshold is checked. PLOTRA divides buildings into apartments with a mix per segment and furnished floor plans, checked against state profiles for Saxony and Bavaria or the model code elsewhere. Exports: PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV. Zoning plans appear as a map layer where states and cities publish them, without automatic checks. Costs you calculate with your own rates, for example after exporting to XLSX.
+We build PLOTRA. It generates massing and furnished floor plans from algorithmic parameters and pre-checks them against building codes, starting with German regulations. You place or generate buildings and see GFA, net internal area, FAR, site coverage, units and parking. Setbacks follow the model code's base rule, and the 22 m high-rise threshold is checked. PLOTRA divides buildings into apartments with a mix per segment and furnished floor plans, checked against state profiles for Saxony and Bavaria or the model code elsewhere. Exports: PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV. Zoning plans appear as a map layer where states and cities publish them, without automatic checks. Costs are calculated with your own rates, for example after exporting to XLSX.
 
 ## Further reading
 

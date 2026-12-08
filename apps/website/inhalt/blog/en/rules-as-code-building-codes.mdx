@@ -18,7 +18,7 @@ relatedPosts: [constraint-based-design, parametric-floor-plan-generator, german-
 cta:
   titel: "Floor plans pre-checked against building codes"
   text: "Load a German site, generate massing and furnished floor plans and see setbacks wall by wall under the MBO base rule."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "What does rules as code mean?"
@@ -53,7 +53,7 @@ The OECD report [Cracking the Code](https://oecd-opsi.org/publications/cracking-
 | Exceptions | When not, or differently? | 0.2 H in commercial and industrial areas; 3 m for small residential buildings; walls on the boundary |
 | References | Which other rules? | zoning plan, § 34 BauGB, local bylaws, deviations under § 67 MBO |
 
-Without exceptions and references, a coded rule is just a formula.
+A coded rule without exceptions and references covers only the formula.
 
 <Grafik bild="/img/blog/rules-anatomie-en.svg" breite={1200} hoehe={480} alt="Rules as code: anatomy of a building code rule, the setback sentence of § 6 MBO split into condition, consequence, parameters, exceptions and references" unterschrift="One sentence of § 6 MBO, five parts." />
 
@@ -70,7 +70,7 @@ check  zones on own plot; zones of different walls do not overlap
 output depth, H, factor, rule id, legal version, exceptions not evaluated
 ```
 
-**Assumption for the example:** 2,000 m² site in a general residential area, two bars of 25 × 12 m, four storeys, flat roof, wall height 12.0 m. Depth = max(0.4 × 12.0 m, 3.0 m) = **4.80 m**; the bars must be at least **9.60 m** apart.
+Assumption for the example: 2,000 m² site in a general residential area, two bars of 25 × 12 m, four storeys, flat roof, wall height 12.0 m. Depth = max(0.4 × 12.0 m, 3.0 m) = 4.80 m; the bars must be at least 9.60 m apart.
 
 <Grafik bild="/img/blog/parametrisch-setback-en.svg" breite={1200} hoehe={540} alt="Setback calculation automation: site plan with two 25 by 12 m bars, 4.80 m setback zones and 9.60 m minimum distance, plus section with H = 12.0 m" unterschrift="H = 12.0 m: 4.80 m setback per wall, at least 9.60 m between the bars." />
 
@@ -90,11 +90,11 @@ Assumptions for the example:
 
 </Tabelle>
 
-The MBO adds one third only "below" 70 degrees; Bavaria's code includes 70 degrees. A test suite catches exactly such differences.
+The MBO adds one third only "below" 70 degrees; Bavaria's code includes 70 degrees. A test suite detects such differences between state codes.
 
-## Where rules as code stops
+## Limits of rules as code
 
-| Limit | Example | Honest output |
+| Limit | Example | Output |
 |---|---|---|
 | Indefinite legal terms | § 34(1) BauGB: a project must fit into the character of its surroundings; § 6(1) MBO refers to it ([§ 34 BauGB](/de/blog/paragraf-34-baugb-machbarkeit/), in German) | collect evidence, do not decide |
 | Discretion | § 67(1) MBO: the authority *should* permit deviations compatible with public interests | "not met; a deviation could be applied for" |
@@ -110,9 +110,9 @@ Germany has one model code and 16 state codes. The minimum setback is 3 m under 
 
 Site-specific rules come from the <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>: <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="baugrenze">Baugrenze</Begriff>, storeys. The exchange standard [XPlanung](/de/blog/xplanung-bebauungsplan-digital/) (in German), currently XPlanGML 6.1, stores many contents as structured objects; written provisions can remain text.
 
-## What PLOTRA does and doesn't do
+## Coded rules in PLOTRA
 
-We build PLOTRA: it generates furnished floor plans and pre-checks them against building codes encoded as rules, with state profiles for Saxony and Bavaria and the MBO elsewhere. For the massing it checks <Begriff id="abstandsflaeche">setback zones</Begriff> wall by wall under the MBO base rule, with overlaps marked, and the 22 m high-rise threshold; deviating state setback rules are not modelled. Zoning plans appear as a map layer where states and cities publish them; PLOTRA does not compare designs with plan provisions.
+We build PLOTRA. It generates furnished floor plans and pre-checks them against building codes encoded as rules, with state profiles for Saxony and Bavaria and the MBO elsewhere. For the massing it checks <Begriff id="abstandsflaeche">setback zones</Begriff> wall by wall under the MBO base rule, with overlaps marked, and the 22 m high-rise threshold; deviating state setback rules are not modelled. Zoning plans appear as a map layer where states and cities publish them; PLOTRA does not compare designs with plan provisions.
 
 ## Further reading
 

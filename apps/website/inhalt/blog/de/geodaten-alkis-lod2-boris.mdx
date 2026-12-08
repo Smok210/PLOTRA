@@ -1,5 +1,5 @@
 ---
-title: "Geodaten in Deutschland: ALKIS, LoD2, Bodenrichtwerte und was davon offen ist"
+title: "Geodaten in Deutschland: ALKIS, LoD2, Bodenrichtwerte und Open Data je Land"
 description: "Geodaten für die Machbarkeit: was ALKIS, LoD2, DGM, Orthofotos und Bodenrichtwerte sind und welche Länder sie offen anbieten, Stand November 2026."
 translationKey: geodaten-alkis-lod2
 primaryKeyword: Geodaten ALKIS LoD2
@@ -18,7 +18,7 @@ relatedPosts: [grundstuecksbewertung-projektentwicklung, paragraf-34-baugb, xpla
 cta:
   titel: "Grundstück per Adresse oder Flurstück laden"
   text: "Grundstück über Adresse oder Flurstück wählen, Gelände und Umgebung sehen und Bestandsgebäude als 3D-Kontext neben Ihren Baukörpern prüfen."
-  knopf: "Kostenlos starten"
+  knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Sind ALKIS-Daten kostenlos?"
@@ -29,17 +29,17 @@ faq:
     antwort: "Nein. Grundbucheinsicht erhält nach § 12 Abs. 1 GBO nur, wer ein berechtigtes Interesse darlegt; auch Eigentümerdaten aus dem Liegenschaftskataster geben die Länder nur mit berechtigtem Interesse ab."
 ---
 
-**Geodaten** zu ALKIS, LoD2 und Bodenrichtwerten sind die Grundlage jeder frühen Machbarkeit: Flurstücke, 3D-Gebäude der Nachbarschaft, Gelände, Luftbilder und Bodenwert. In vielen Ländern sind sie frei herunterladbar, aber nicht überall gleich, und die Eigentümerangaben sind es nirgends.
+**Geodaten** zu ALKIS, LoD2 und Bodenrichtwerten bilden die Grundlage der frühen Machbarkeit: Flurstücke, 3D-Gebäude der Nachbarschaft, Gelände, Luftbilder und Bodenwert. In vielen Ländern sind sie frei herunterladbar, in unterschiedlichem Umfang; Eigentümerangaben sind in keinem Land offen.
 
 <Kasten titel="Kurz gesagt">
 
 - ALKIS liefert Flurstücke und amtliche Fläche, LoD2 die Höhen und Dachformen der Nachbarn.
-- Offen heißt nicht gleich: Lizenz, Umfang und Quellenvermerk unterscheiden sich je Land.
-- Aus LoD2 lassen sich Traufhöhen für § 34 BauGB ablesen, eine Vermessung ersetzt das nicht.
+- Lizenz, Umfang und Quellenvermerk offener Daten unterscheiden sich je Land.
+- Aus LoD2 lassen sich Traufhöhen für § 34 BauGB ablesen; eine Vermessung ersetzt das nicht.
 
 </Kasten>
 
-## Geodaten für die Machbarkeit: ALKIS, LoD2 und Co. im Überblick
+## Geodaten für die Machbarkeit: ALKIS, LoD2, DGM, Orthofotos und BORIS
 
 | Datensatz | Inhalt | Wofür |
 |---|---|---|
@@ -49,13 +49,13 @@ faq:
 | DOP (Orthofotos) | entzerrte Luftbilder, in Brandenburg aktuell 20 cm Bodenauflösung | Bestand, Bäume, Zufahrten |
 | Bodenrichtwerte (BORIS) | durchschnittliche Lagewerte nach § 196 Abs. 1 BauGB je Richtwertzone | Gegencheck zum Grundstückspreis |
 
-Die Höhengenauigkeit von LoD2 gibt Brandenburg mit etwa 1 m an, Bayern mit normalerweise 20 bis 30 cm, im Einzelfall auch über 1 m. Bodenrichtwerte sind nach § 196 Abs. 3 BauGB zu veröffentlichen; online heißen die Systeme meist BORIS, ergänzt durch das Länderprojekt BORIS-D. Wie Sie den Bodenrichtwert gegen den eigenen Projektwert stellen, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
+Die Höhengenauigkeit von LoD2 gibt Brandenburg mit etwa 1 m an, Bayern mit normalerweise 20 bis 30 cm, im Einzelfall auch über 1 m. Bodenrichtwerte sind nach § 196 Abs. 3 BauGB zu veröffentlichen; online heißen die Systeme meist BORIS, ergänzt durch das Länderprojekt BORIS-D. Wie sich der Bodenrichtwert mit dem eigenen Projektwert vergleichen lässt, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
 
 Nicht in den Geodaten stehen Baulasten, Grundbuchbelastungen, Altlasten oder die Festsetzungen eines <Begriff id="bebauungsplan">Bebauungsplans</Begriff> als Regel; dazu <Artikel k="xplanung">XPlanung</Artikel>.
 
 <Grafik bild="/img/blog/geodaten-schichten-de.svg" breite={1200} hoehe={630} alt="Geodaten ALKIS LoD2 als Datenschichten eines Grundstücks: Orthofoto, DGM, Flurstücke und Gebäude aus ALKIS, LoD2-Gebäude und Bodenrichtwertzone übereinander" unterschrift="Fünf offene Datenschichten, das Baugrundstück in jeder markiert." />
 
-## Offene Geodaten je Land
+## Offene Geodaten in sieben Ländern
 
 Geprüft auf den amtlichen Seiten der Vermessungsverwaltungen, Stand November 2026. Die übrigen Länder sind nicht ausgewertet; das Geoportal Thüringens war beim Abruf nicht erreichbar.
 
@@ -69,17 +69,17 @@ Geprüft auf den amtlichen Seiten der Vermessungsverwaltungen, Stand November 20
 | Brandenburg | DL-DE BY 2.0 | ja (Standardabgabe) | ja (CityGML, 3D-PDF) | ja (DGM1) |
 | Niedersachsen | CC BY 4.0 seit 09.06.2024 | ja | ja (CityGML, 3D-Shape) | ja (DGM1) |
 
-- **Zero oder Namensnennung:** Unter DL-DE Zero (NRW, Berlin) brauchen Sie keinen Quellenvermerk, bei DL-DE BY 2.0 und CC BY 4.0 schon, etwa „Quelle: GeoSN, dl-de/by-2-0“.
-- **Präsentationsausgaben:** Sachsen erlaubt Liegenschaftskarte und Flurstücksnachweise nur für den eigenen Gebrauch.
-- **EU-Recht:** Die Durchführungsverordnung (EU) 2023/138 zählt Gebäude, Adressen und Flurstücke zu den hochwertigen Datensätzen, die offen lizenziert bereitstehen müssen.
+- Quellenvermerk: Unter DL-DE Zero (NRW, Berlin) ist keiner nötig, bei DL-DE BY 2.0 und CC BY 4.0 schon, etwa „Quelle: GeoSN, dl-de/by-2-0“.
+- Präsentationsausgaben: Sachsen erlaubt Liegenschaftskarte und Flurstücksnachweise nur für den eigenen Gebrauch.
+- EU-Recht: Die Durchführungsverordnung (EU) 2023/138 zählt Gebäude, Adressen und Flurstücke zu den hochwertigen Datensätzen, die offen lizenziert bereitstehen müssen.
 
-## Eigentümerangaben sind nicht offen
+## Eigentümerangaben und Grundbuch
 
 Brandenburg gibt personenbezogene Daten nur gegen Nachweis eines berechtigten Interesses ab, Sachsen bietet ALKIS „ohne Eigentümerdaten“ an, Niedersachsen den Datensatz zu Eigentumsangaben nur gegen Gebühr. Für das Grundbuch gilt § 12 Abs. 1 GBO: Einsicht nur bei berechtigtem Interesse. Als Kaufinteressent hilft eine Vollmacht des Eigentümers oder der Weg über Makler oder Notar.
 
 ## Rechenbeispiel: Traufhöhen aus LoD2 für § 34 BauGB
 
-Ohne Bebauungsplan muss sich ein Vorhaben nach § 34 BauGB in die nähere Umgebung einfügen; beim Maß zählen die nach außen sichtbaren Größen, darunter die Höhe. Wir übernehmen die sechs Nachbargebäude aus <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>. **Annahme:** schematische Werte, nicht aus einem echten Datensatz. Traufhöhe = Traufkante − Geländehöhe am Gebäude, beide in m über NHN.
+Ohne Bebauungsplan muss sich ein Vorhaben nach § 34 BauGB in die nähere Umgebung einfügen; beim Maß zählen die nach außen sichtbaren Größen, darunter die Höhe. Die sechs Nachbargebäude stammen aus <Artikel k="paragraf-34-baugb">§ 34 BauGB: Machbarkeit im unbeplanten Innenbereich</Artikel>. Annahme: schematische Werte, nicht aus einem echten Datensatz. Traufhöhe = Traufkante − Geländehöhe am Gebäude, beide in m über NHN.
 
 <Tabelle rechts="2,3,4">
 
@@ -99,11 +99,11 @@ Ohne Bebauungsplan muss sich ein Vorhaben nach § 34 BauGB in die nähere Umgebu
 
 Variante A mit 13,0 m liegt im Rahmen, Variante B mit 19,0 m darüber. Am Hang zählt der Bezug auf das Gelände am jeweiligen Gebäude. LoD2 enthält weder Vollgeschosse noch Nutzung und zeigt nur den Stand der letzten Aktualisierung; für eine Bauvoranfrage ersetzt die Auswertung keine Vermessung.
 
-## Was PLOTRA dabei übernimmt und was nicht
+## Geodaten in PLOTRA
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie wählen das Grundstück über Adresse oder Flurstück und sehen Gelände und Umgebung. Bestandsgebäude erscheinen als 3D-Kontext, in Sachsen aus den LoD2-Daten des GeoSN, sonst aus OpenStreetMap; in die Kennzahlen gehen sie nicht ein. Bebauungspläne zeigt PLOTRA nur als Kartenebene, wo Länder oder Städte sie bereitstellen (etwa Berlin, Hamburg, Bayern, München, Köln oder Leipzig), ohne automatischen Abgleich.
+PLOTRA ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Das Grundstück wird über Adresse oder Flurstück gewählt, Gelände und Umgebung werden mitgeladen. Bestandsgebäude erscheinen als 3D-Kontext, in Sachsen aus den LoD2-Daten des GeoSN, sonst aus OpenStreetMap; in die Kennzahlen gehen sie nicht ein. Bebauungspläne zeigt PLOTRA nur als Kartenebene, wo Länder oder Städte sie bereitstellen (etwa Berlin, Hamburg, Bayern, München, Köln oder Leipzig), ohne automatischen Abgleich.
 
-Bodenrichtwerte liefert PLOTRA bisher nur für Sachsen, Berlin und Nordrhein-Westfalen. Nicht enthalten: Eigentümer- und Grundbuchdaten, Baulasten, die Traufhöhenauswertung nach § 34 und die Lizenzprüfung für Ihre Weiterverwendung amtlicher Daten.
+Bodenrichtwerte liefert PLOTRA bisher nur für Sachsen, Berlin und Nordrhein-Westfalen. Nicht enthalten: Eigentümer- und Grundbuchdaten, Baulasten, die Traufhöhenauswertung nach § 34 und die Lizenzprüfung für die Weiterverwendung amtlicher Daten.
 
 ## Weiterlesen
 

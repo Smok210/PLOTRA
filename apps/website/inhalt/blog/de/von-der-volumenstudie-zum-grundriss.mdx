@@ -1,6 +1,6 @@
 ---
-title: "Von der Volumenstudie zum Grundriss: wie viele Wohnungen passen wirklich?"
-description: "Von der Volumenstudie zum Grundriss: warum Fläche geteilt durch Wohnungsgröße die Wohnungszahl verfehlt und welche drei Stellgrößen wirklich zählen."
+title: "Von der Volumenstudie zum Grundriss: Wohnungszahl aus der Teilung"
+description: "Von der Volumenstudie zum Grundriss: warum Fläche geteilt durch Wohnungsgröße die Wohnungszahl verfehlt und wie Erschließung, Länge und Tiefe sie bestimmen."
 translationKey: massing-to-floor-plan
 primaryKeyword: von der Volumenstudie zum Grundriss
 secondaryKeywords: [Testentwurf, Grundrissstudie, Gebäudetiefe Wohnungsbau, Baukörper in Wohnungen teilen, Grundriss aus Baukörper, Wohnungen pro Geschoss, Wohnungszahl berechnen, Zweispänner Dreispänner]
@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie
 cta:
   titel: "Baukörper in Wohnungen teilen"
   text: "Setzen Sie Baukörper auf Ihr Grundstück und lassen Sie PLOTRA sie in Wohnungen teilen."
-  knopf: "Kostenlos starten"
+  knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Wie viele Wohnungen passen in einen Baukörper?"
@@ -29,23 +29,23 @@ faq:
     antwort: "Nicht automatisch. Bei gleicher Geschossfläche wird ein tieferer Baukörper kürzer, und die Wohnungen werden tiefer statt zahlreicher. Mehr Wohnungen entstehen erst, wenn sich auch die Teilung ändert."
 ---
 
-Der Schritt **von der Volumenstudie zum Grundriss** entscheidet, ob die Wohnungszahl einer Machbarkeitsstudie stimmt. Die Volumenstudie liefert Geschossfläche. Wie viele Wohnungen daraus werden, zeigt erst die Teilung des Baukörpers – und die hängt an Treppenkernen, Länge und Tiefe.
+Im Schritt **von der Volumenstudie zum Grundriss** zeigt sich, ob die Wohnungszahl einer Machbarkeitsstudie stimmt. Die Volumenstudie liefert Geschossfläche; wie viele Wohnungen daraus werden, ergibt erst die Teilung des Baukörpers, die von Treppenkernen, Länge und Tiefe abhängt.
 
 <Kasten titel="Kurz gesagt">
 
 - Fläche × Effizienzfaktor ÷ Wohnungsgröße ist ein Schätzwert, keine Wohnungszahl.
-- Die stärkste Stellgröße ist der Erschließungstyp: wie viele Wohnungen ein Kern je Geschoss erreicht.
-- Teilen Sie den Baukörper, solange Sie ihn noch ändern können – vor dem Grundstücksgebot.
+- Den größten Einfluss hat der Erschließungstyp, also wie viele Wohnungen ein Kern je Geschoss erschließt.
+- Die Teilung sollte vor dem Grundstücksgebot erfolgen, solange der Baukörper noch geändert werden kann.
 
 </Kasten>
 
-## Warum die Pauschalrechnung danebenliegt
+## Grenzen der Pauschalrechnung
 
-Die übliche Überschlagsrechnung lautet: <Begriff id="bgf">BGF</Begriff> × <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> ÷ mittlere Wohnungsgröße. Sie unterstellt, dass jeder Baukörper gleich gut teilbar ist. Das stimmt nicht: Kerne, Trennwände, Ecken und schlecht belichtete Innenzonen hängen von der Form ab, nicht von der Fläche.
+Die übliche Überschlagsrechnung lautet: <Begriff id="bgf">BGF</Begriff> × <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> ÷ mittlere Wohnungsgröße. Sie unterstellt, dass jeder Baukörper gleich gut teilbar ist. Kerne, Trennwände, Ecken und schlecht belichtete Innenzonen hängen aber von der Form ab und nicht von der Fläche.
 
-## Rechenbeispiel: von der Volumenstudie zum Grundriss
+## Rechenbeispiel: Riegel 34 × 12 m mit drei Teilungen
 
-Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag mit 0,75 und 70 m² ergibt **rund 17 Wohnungen**. Jetzt lassen wir die Teilungs-Engine in PLOTRA denselben Riegel in Wohnungen teilen. Bei dieser Länge bildet sie zwei Abschnitte mit je einem Treppenhaus; je Abschnitt wählen wir einen Zweispänner oder einen Dreispänner:
+Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag mit 0,75 und 70 m² ergibt rund 17 Wohnungen. Zum Vergleich teilt die Teilungs-Engine in PLOTRA denselben Riegel in Wohnungen. Bei dieser Länge bildet sie zwei Abschnitte mit je einem Treppenhaus; je Abschnitt ist ein Zweispänner oder ein Dreispänner gewählt:
 
 <Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Zweispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
 
@@ -66,19 +66,19 @@ Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläch
 
 Netto-Brutto hier: Wohnungsfläche (NIA) je Geschoss geteilt durch 408 m² Geschossfläche.
 
-Dasselbe Haus, fast dieselbe nutzbare Fläche – und trotzdem 16, 20 oder 24 Wohnungen. Die Zahl folgt aus der Erschließung: Ein Treppenhaus mit drei Wohnungen bringt eine Wohnung mehr, macht aber alle kleiner. Der Überschlag kann das nicht unterscheiden. Was das für den Grundstückspreis bedeutet, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
+Bei fast gleicher nutzbarer Fläche ergeben sich 16, 20 oder 24 Wohnungen, je nach Erschließung: Ein Treppenhaus mit drei Wohnungen bringt eine Wohnung mehr, alle Wohnungen werden aber kleiner. Der Überschlag bildet diesen Unterschied nicht ab. Was das für den Grundstückspreis bedeutet, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
 
-## Drei Stellgrößen beim Baukörper in Wohnungen teilen
+## Stellgrößen beim Teilen in Wohnungen
 
 | Stellgröße | Wirkt auf |
 |---|---|
-| **Erschließungstyp** (Zweispänner, Dreispänner, Laubengang) | Wohnungen je Kern und Geschoss, Verkehrsfläche, Ausrichtung |
-| **Länge** | ob sich der Riegel ohne Restfläche in Wohnungsbreiten teilen lässt |
-| **Gebäudetiefe** | Zuschnitt, Innenzone, durchgesteckte Wohnungen – selten die Zahl |
+| Erschließungstyp (Zweispänner, Dreispänner, Laubengang) | Wohnungen je Kern und Geschoss, Verkehrsfläche, Ausrichtung |
+| Länge | ob sich der Riegel ohne Restfläche in Wohnungsbreiten teilen lässt |
+| Gebäudetiefe | Zuschnitt, Innenzone, durchgesteckte Wohnungen; selten die Zahl |
 
-Ecken brauchen eine eigene Teilung: Im inneren Winkel entsteht eine schlecht belichtete Zone. Und wer die Tiefe erhöht, muss die <Begriff id="gfz">GFZ</Begriff> erneut prüfen – ein tieferer Riegel gleicher Länge hat mehr Geschossfläche.
+Ecken brauchen eine eigene Teilung, weil im inneren Winkel eine schlecht belichtete Zone entsteht. Wird die Tiefe erhöht, ist die <Begriff id="gfz">GFZ</Begriff> erneut zu prüfen, da ein tieferer Riegel gleicher Länge mehr Geschossfläche hat.
 
-## So sieht der Übergang in PLOTRA aus
+## Übergang vom Baukörper zur Teilung in PLOTRA
 
 Wir entwickeln PLOTRA. Baukörper, Wohnungsteilung und Kennzahlen liegen dort im selben Modell. Die Bilder stammen aus einem Demoprojekt in Dresden.
 
@@ -86,9 +86,9 @@ Wir entwickeln PLOTRA. Baukörper, Wohnungsteilung und Kennzahlen liegen dort im
 
 <Grafik bild="/img/blog/screens/plotra-kennzahlen-de.webp" breite={1600} hoehe={633} alt="PLOTRA Kennzahlen einer Variante: BGF, NUF, Zahl der Wohnungen und Stellplätze neben dem 3D-Modell" unterschrift="Auswerten: BGF, NUF, Wohnungen und Stellplätze der Variante." />
 
-Ändern Sie den Baukörper, ändern sich Wohnungszahl und Kennzahlen im selben Schritt. So wird aus der linearen Folge Volumenstudie → Testentwurf eine Schleife: Baukörper setzen, teilen, Abweichungen lesen, Baukörper anpassen.
+Ändert sich der Baukörper, ändern sich Wohnungszahl und Kennzahlen im selben Schritt. Aus der linearen Folge Volumenstudie, dann Testentwurf, wird so eine Schleife: Baukörper setzen, teilen, Abweichungen lesen, Baukörper anpassen.
 
-Die Teilung ist eine Machbarkeitsaussage, kein Entwurf. Entwurfs- und Genehmigungsplanung ersetzt sie nicht.
+Die Teilung ist eine Machbarkeitsaussage und ersetzt weder Entwurfs- noch Genehmigungsplanung.
 
 ## Weiterlesen
 

@@ -1,6 +1,6 @@
 ---
-title: "Regelbasierte Grundrissplanung erklärt: Wie Algorithmen Wohnungen anordnen"
-description: "Regelbasierte Grundrissplanung erklärt: harte und weiche Randbedingungen, Suchverfahren, Konflikte und drei gültige Teilungen desselben Riegels im Beispiel."
+title: "Regelbasierte Grundrissplanung: Randbedingungen, Suchverfahren und Konflikte"
+description: "Regelbasierte Grundrissplanung: harte und weiche Randbedingungen, Suchverfahren, Konflikte ohne Lösung und drei gültige Teilungen desselben Riegels."
 translationKey: constraint-based-design
 primaryKeyword: regelbasierte Grundrissplanung
 secondaryKeywords: [Constraint-basiertes Entwerfen, Grundriss Algorithmus, automatische Grundrissplanung, Randbedingungen Entwurf, harte und weiche Randbedingungen, Constraint Solver Architektur, Zielfunktion Entwurf, Grundrissregeln prüfen]
@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, ai-floor-
 cta:
   titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
   text: "Baukörper setzen und in Wohnungen teilen."
-  knopf: "Kostenlos starten"
+  knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Was ist regelbasierte Grundrissplanung?"
@@ -29,17 +29,17 @@ faq:
     antwort: "Dann widersprechen sich harte Regeln. Ein gutes Werkzeug nennt die Regeln, die gemeinsam den Konflikt auslösen, und zeigt, welche Änderung ihn auflöst, zum Beispiel ein längerer Abschnitt."
 ---
 
-**Regelbasierte Grundrissplanung** heißt: Sie formulieren, was ein Grundriss erfüllen muss und was er möglichst erfüllen soll, und ein Algorithmus sucht Anordnungen, die diese Regeln einhalten. Verbindliche Regeln trennen gültige von ungültigen Lösungen, Ziele reihen die gültigen.
+Bei der **regelbasierten Grundrissplanung** wird festgelegt, was ein Grundriss erfüllen muss und was er möglichst erfüllen soll; ein Algorithmus sucht dann Anordnungen, die diese Regeln einhalten. Verbindliche Regeln trennen gültige von ungültigen Lösungen, Ziele reihen die gültigen.
 
 <Kasten titel="Kurz gesagt">
 
-- Harte Regeln entscheiden, ob eine Lösung gültig ist; weiche Regeln und Ziele, welche die beste ist.
+- Harte Regeln entscheiden, ob eine Lösung gültig ist; weiche Regeln und Ziele bestimmen die Rangfolge der gültigen Lösungen.
 - Dieselben Regeln lassen oft mehrere Lösungen zu: im Beispiel 16, 20 oder 24 Wohnungen im selben Riegel.
-- Keine Lösung ist auch ein Ergebnis, wenn das Werkzeug die widersprüchlichen Regeln benennt.
+- Findet das Werkzeug keine Lösung, sollte es die widersprüchlichen Regeln benennen.
 
 </Kasten>
 
-## Regelbasierte Grundrissplanung: harte und weiche Randbedingungen
+## Harte und weiche Randbedingungen
 
 Im Englischen heißt das Prinzip *constraint-based design*. Eine Randbedingung ist eine Aussage über den Entwurf, die wahr oder falsch ist oder sich bewerten lässt.
 
@@ -49,9 +49,9 @@ Im Englischen heißt das Prinzip *constraint-based design*. Eine Randbedingung i
 | weiche Randbedingung | soll erfüllt sein; Verletzung kostet Punkte | eine Durchsteckwohnung je Abschnitt |
 | Ziel | soll möglichst groß oder klein werden | Wohnungsfläche, Wohnungszahl |
 
-Harte Regeln können eine Aufgabe unlösbar machen, weiche nie. Wer jeden Wunsch hart einträgt, bekommt kein Ergebnis. Wer Pflichten nur weich einträgt, bekommt Grundrisse, die nicht genehmigungsfähig sind.
+Harte Regeln können eine Aufgabe unlösbar machen, weiche nie. Wer jeden Wunsch als harte Regel einträgt, bekommt oft kein Ergebnis; wer Pflichten nur weich einträgt, bekommt Grundrisse, die nicht genehmigungsfähig sind.
 
-Entscheidend ist, woher eine Zahl stammt:
+Wichtig ist außerdem, woher eine Zahl stammt:
 
 | Regel | Herkunft | Typ |
 |---|---|---|
@@ -61,9 +61,9 @@ Entscheidend ist, woher eine Zahl stammt:
 | Mindestbreite einer Wohnung an der Fassade | Planungsannahme des Büros | hart oder weich |
 | <Begriff id="unit-mix">Wohnungsmix</Begriff> als Spannen | Programm des Bauherrn | weich, bei Förderung teilweise hart |
 
-Die 35 m stehen im Gesetz (<Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>). Eine Mindestbreite von 4,50 m steht in keiner Vorschrift. Ein gutes Werkzeug kennzeichnet beides unterschiedlich.
+Die 35 m stehen im Gesetz (<Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>). Eine Mindestbreite von 4,50 m steht in keiner Vorschrift. Ein Werkzeug sollte beide Arten von Regeln unterschiedlich kennzeichnen.
 
-## Wie ein Grundriss-Algorithmus Lösungen sucht
+## Suchverfahren
 
 Die Suche ist kombinatorisch: Schon die Frage, ob jede von zwölf Wohnungen nach Norden, nach Süden oder durchgesteckt liegt, hat 3¹² = 531.441 Möglichkeiten.
 
@@ -74,9 +74,9 @@ Die Suche ist kombinatorisch: Schon die Frage, ob jede von zwölf Wohnungen nach
 | ganzzahlige Optimierung | Zielfunktion über alle gültigen Lösungen | kann bei passender Formulierung die beste Lösung belegen |
 | Heuristiken | gierige Verfahren, lokale Suche, evolutionäre Algorithmen | schnell, aber ohne Garantie für Optimum oder „keine Lösung“ |
 
-Praktisch zerlegen die meisten Generatoren die Aufgabe in Stufen: Treppenkerne, dann Wohnungen, dann Räume, Wände und Türen. Eine frühe Entscheidung wie die Lage der Kerne kann spätere Lösungen ausschließen.
+In der Praxis zerlegen die meisten Generatoren die Aufgabe in Stufen: Treppenkerne, dann Wohnungen, dann Räume, Wände und Türen. Eine frühe Entscheidung wie die Lage der Kerne kann spätere Lösungen ausschließen.
 
-## Rechenbeispiel: drei gültige Lösungen für denselben Riegel
+## Rechenbeispiel: drei gültige Teilungen eines Riegels
 
 Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss, 1.632 m² gesamt. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus. Je Abschnitt passt ein Zweispänner oder ein Dreispänner. Dieselben Regeln ergeben drei gültige Teilungen:
 
@@ -99,19 +99,19 @@ Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Be
 
 Wohnungsfläche = Wohnungsfläche (NIA) im Regelgeschoss. Netto-Brutto = NIA je Geschoss ÷ 408 m².
 
-Welche Lösung die beste ist, entscheidet die Zielfunktion. Zählt die Fläche, gewinnen zwei Zweispänner. Zählt die Wohnungszahl, gewinnen zwei Dreispänner, mit 8,1 m² weniger Wohnungsfläche je Geschoss. Die Gewichtung gehört deshalb offen auf den Tisch; mehr dazu in <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+Welche Lösung die beste ist, entscheidet die Zielfunktion. Bei maximaler Fläche liegen zwei Zweispänner vorn, bei maximaler Wohnungszahl zwei Dreispänner, mit 8,1 m² weniger Wohnungsfläche je Geschoss. Die Gewichtung sollte deshalb offen festgelegt werden; mehr dazu in <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
 
-## Wenn es keine Lösung gibt
+## Beispiel ohne Lösung
 
-Ein kleines Beispiel mit **Annahmen**: Abschnitt mit 20 m Fassade je Seite, nutzbare Tiefe 5 m einseitig und 10 m durchgesteckt, Wohnungsbreite 4,50 bis 12 m (Planungsannahmen). Gesucht sind Wohnungen mit 35, 70 und 90 m².
+Ein kleines Beispiel mit Annahmen: Abschnitt mit 20 m Fassade je Seite, nutzbare Tiefe 5 m einseitig und 10 m durchgesteckt, Wohnungsbreite 4,50 bis 12 m (Planungsannahmen). Gesucht sind Wohnungen mit 35, 70 und 90 m².
 
 Propagation streicht zuerst Unmögliches: Die 1-Zimmer-Wohnung wäre durchgesteckt 3,5 m schmal, also nur einseitig mit 7 m. Die 3- und 4-Zimmer-Wohnung wären einseitig 14 und 18 m breit, also nur durchgesteckt mit 7 und 9 m. Zusammen belegen sie beidseitig 16 m. Je Seite bleiben 4 m, der 1-Zimmer-Wohnung fehlen 3 m.
 
 <Grafik bild="/img/blog/regelbasiert-konflikt-de.svg" breite={1200} hoehe={470} alt="Regelbasierte Grundrissplanung im Konflikt: Abschnitt 20 Meter mit 3-Zimmer- und 4-Zimmer-Wohnung durchgesteckt, für die 1-Zimmer-Wohnung fehlen 3 Meter Fassade" unterschrift="Ohne Lösung: 35 + 70 + 90 m² braucht 23 m Fassade." />
 
-Hilfreich ist dann nicht die Meldung „keine Lösung“, sondern die **Konfliktmenge**: die kleinste Gruppe von Regeln, die gemeinsam unerfüllbar ist. Nicht jeder Ausweg hilft. Eine Höchstbreite von 14 m lässt die 3-Zimmer-Wohnung einseitig zu, dann braucht eine Seite 14 + 9 = 23 m. Erst ein Abschnitt mit 23 m löst den Konflikt.
+Hilfreicher als die Meldung „keine Lösung“ ist die Angabe der **Konfliktmenge**, also der kleinsten Gruppe von Regeln, die gemeinsam unerfüllbar ist. Nicht jede Änderung löst den Konflikt. Eine Höchstbreite von 14 m lässt die 3-Zimmer-Wohnung einseitig zu, dann braucht eine Seite 14 + 9 = 23 m. Erst ein Abschnitt mit 23 m löst den Konflikt.
 
-## Was PLOTRA dabei übernimmt
+## Funktionsumfang von PLOTRA
 
 Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. Sie setzen oder generieren Baukörper; Abstandsflächen nach der MBO-Grundregel und die Hochhausgrenze von 22 m werden geprüft. PLOTRA teilt Baukörper in Wohnungen, mit Wohnungsmix je Abschnitt, und erzeugt Grundrisse bis zum Möbel, die sich im Editor anpassen lassen.
 

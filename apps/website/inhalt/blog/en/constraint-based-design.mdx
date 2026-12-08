@@ -18,7 +18,7 @@ relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, rules-as-
 cta:
   titel: "Generated floor plans, pre-checked against codes"
   text: "Divide your buildings into apartments and generate furnished floor plans, pre-checked against German building codes."
-  knopf: "Start for free"
+  knopf: "Join the waitlist"
   ziel: app
 faq:
   - frage: "What is constraint-based design?"
@@ -29,13 +29,13 @@ faq:
     antwort: "Then hard rules contradict each other. A good tool names the rules that jointly cause the conflict and shows which change resolves it, for example a longer segment."
 ---
 
-**Constraint-based design** means you state what a floor plan must achieve and what it should achieve, and an algorithm searches for arrangements that satisfy those rules. Mandatory rules separate valid from invalid solutions; goals rank the valid ones.
+In **constraint-based design** you state what a floor plan must achieve and what it should achieve, and an algorithm searches for arrangements that satisfy those rules. Mandatory rules separate valid from invalid solutions; goals rank the valid ones.
 
 <Kasten titel="In short">
 
 - Hard rules decide whether a solution is valid; soft rules and goals decide which one is best.
 - The same rules often allow several solutions: 16, 20 or 24 apartments in the same building in our example.
-- No solution is a result too, as long as the tool names the conflicting rules.
+- If no solution exists, the tool should name the conflicting rules.
 
 </Kasten>
 
@@ -49,9 +49,9 @@ A constraint is a statement about the design that is either true or false or can
 | soft constraint | should be met; a violation costs points | one dual-aspect apartment per segment |
 | objective | should be as large or as small as possible | apartment area, unit count |
 
-Hard rules can make a problem unsolvable; soft rules never can. Enter every wish as hard and you get no result. Enter legal requirements as soft and you get floor plans that fail permitting.
+Hard rules can make a problem unsolvable; soft rules cannot. If every wish is entered as hard, there is often no result. If legal requirements are entered as soft, the floor plans may fail permitting.
 
-The origin of a number decides how it may be used. PLOTRA starts with German regulations, so the examples are German:
+The source of a rule determines how it may be used. PLOTRA starts with German regulations, so the examples are German:
 
 | Rule | Source | Type |
 |---|---|---|
@@ -61,7 +61,7 @@ The origin of a number decides how it may be used. PLOTRA starts with German reg
 | minimum apartment width at the facade | the practice's planning assumption | hard or soft |
 | <Begriff id="unit-mix">unit mix</Begriff> as ranges | client brief | soft, partly hard with subsidies |
 
-The 35 m is law; see our [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). A minimum width of 4.50 m appears in no regulation. A good tool labels the two differently; how rules become machine-checkable is covered in <Artikel k="rules-as-code">rules as code</Artikel>.
+The 35 m is law; see our [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). A minimum width of 4.50 m appears in no regulation. A tool should label the two differently; how rules become machine-checkable is covered in <Artikel k="rules-as-code">rules as code</Artikel>.
 
 ## How a floor plan algorithm searches
 
@@ -99,21 +99,21 @@ A bar building of 34 × 12 m with four storeys, 408 m² <Begriff id="bgf">GFA</B
 
 Apartment area = net internal area (NIA) on a typical floor. Net-to-gross = NIA per floor ÷ 408 m².
 
-Which solution is best depends on the objective function. If area counts, two two-unit cores win. If unit count counts, two three-unit cores win, at 8.1 m² less apartment area per floor. That is why the weighting belongs on the table; more in <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>.
+Which solution is best depends on the objective function. Two two-unit cores give the most apartment area; two three-unit cores give the most units, at 8.1 m² less apartment area per floor. The weighting should therefore be stated explicitly; more in <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>.
 
-## When there is no solution
+## Infeasible rule sets and conflict sets
 
-A small example with **assumptions**: a segment with 20 m of facade per side, usable depth 5 m single-aspect and 10 m for through-units, apartment width 4.50 to 12 m (planning assumptions). We want apartments of 35, 70 and 90 m².
+A small example, based on assumptions: a segment with 20 m of facade per side, usable depth 5 m single-aspect and 10 m for through-units, apartment width 4.50 to 12 m (planning assumptions). We want apartments of 35, 70 and 90 m².
 
 Propagation first strikes what is impossible. The studio would be 3.5 m wide as a through-unit, so it can only be single-aspect at 7 m. The 2-bed and 3-bed would be 14 and 18 m wide single-aspect, so they can only be through-units at 7 and 9 m. Together they take 16 m on both sides. That leaves 4 m per side; the studio is 3 m short.
 
 <Grafik bild="/img/blog/regelbasiert-konflikt-en.svg" breite={1200} hoehe={470} alt="Infeasible design constraints: 20 metre segment with 2-bed and 3-bed through-units, the studio is 3 metres of facade short" unterschrift="No solution: 35 + 70 + 90 m² needs 23 m of facade." />
 
-What helps is not the message "no solution" but the **conflict set**: the smallest group of rules that cannot be met together. Not every remedy works. A maximum width of 14 m lets the 2-bed go single-aspect, but then one side needs 14 + 9 = 23 m. Only a 23 m segment resolves the conflict.
+The useful output is the **conflict set**: the smallest group of rules that cannot be met together. Not every remedy works: a maximum width of 14 m lets the 2-bed go single-aspect, but then one side needs 14 + 9 = 23 m. Only a 23 m segment resolves the conflict.
 
-## What PLOTRA does
+## What PLOTRA checks
 
-We are building PLOTRA: it generates massing and furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. On the massing, setbacks under the MBO base rule and the 22 m high-rise threshold are checked. Buildings are divided into apartments with a unit mix per segment; floor plans are checked against the state profile for Saxony or Bavaria, otherwise the MBO, and the escape route from each apartment to the stair is measured.
+We build PLOTRA. It generates massing and furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. On the massing, setbacks under the MBO base rule and the 22 m high-rise threshold are checked. Buildings are divided into apartments with a unit mix per segment; floor plans are checked against the state profile for Saxony or Bavaria, otherwise the MBO, and the escape route from each apartment to the stair is measured.
 
 The search methods above are general methods, not a description of how PLOTRA works internally. PLOTRA does not check accessibility under DIN 18040-2 and does not replace a fire safety concept.
 

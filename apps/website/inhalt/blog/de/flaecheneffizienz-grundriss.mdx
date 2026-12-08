@@ -18,7 +18,7 @@ relatedPosts: [wohnflaeche-bgf, residualwert, parametric-floor-plan-generator]
 cta:
   titel: "Flächeneffizienz Ihrer Varianten vergleichen"
   text: "Baukörper setzen, in Wohnungen teilen und NUF/BGF je Variante vergleichen."
-  knopf: "Kostenlos starten"
+  knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Wie berechnet man das Netto-Brutto-Verhältnis?"
@@ -29,17 +29,17 @@ faq:
     antwort: "Meist ja. Im Beispielriegel steigt das Netto-Brutto-Verhältnis zweier Zweispänner von 0,70 bei 11 m auf 0,76 bei 14 m Tiefe. Die Wohnungszahl bleibt gleich, die Wohnungen werden größer."
 ---
 
-Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>: nutzbare Fläche geteilt durch <Begriff id="bgf">BGF</Begriff>. Der Wert ist nur vergleichbar, wenn Zähler und Nenner benannt sind. Und er hängt weniger an der Fläche als an <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und Gebäudetiefe.
+Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>: nutzbare Fläche geteilt durch <Begriff id="bgf">BGF</Begriff>. Der Wert ist nur vergleichbar, wenn Zähler und Nenner benannt sind. Er hängt vor allem von <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und Gebäudetiefe ab.
 
 <Kasten titel="Kurz gesagt">
 
 - Ein Netto-Brutto-Verhältnis ohne Bezugsgröße lässt sich mit keinem anderen Wert vergleichen.
 - Im Riegel 34 × 12 m liegen Zweispänner, Laubengang und Dreispänner nur zwischen 0,71 und 0,73, ergeben aber 16, 20 oder 24 Wohnungen.
-- Mehr Tiefe hebt die Effizienz; die Wohnungen werden größer, nicht zahlreicher.
+- Mehr Tiefe hebt die Effizienz; die Wohnungen werden größer, ihre Zahl bleibt gleich.
 
 </Kasten>
 
-## Die Kennzahlen der Flächeneffizienz im Grundriss
+## Kennzahlen der Flächeneffizienz im Grundriss
 
 | Kennzahl | Rechnung | Was sie zeigt |
 |---|---|---|
@@ -50,19 +50,19 @@ Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id=
 
 <Grafik bild="/img/blog/flaechenarten-regelgeschoss-de.svg" breite={1200} hoehe={460} alt="Flächeneffizienz im Grundriss: Regelgeschoss eines Riegels mit farbig markierter Konstruktionsfläche, Verkehrsfläche, Kernfläche, Nutzungsfläche und Fassadenabwicklung" unterschrift="Welche Fläche wohin zählt: Wände, Treppenräume, Wohnungen, Fassade." />
 
-Den Kernanteil fassen wir enger als die Verkehrsfläche nach DIN 277: nur Treppenraum und Aufzug mit ihren Wänden. Er ist eine Arbeitskennzahl, keine Normgröße.
+Den Kernanteil fassen wir enger als die Verkehrsfläche nach DIN 277: nur Treppenraum und Aufzug mit ihren Wänden. Er ist eine Arbeitskennzahl und keine Normgröße.
 
 ## Netto-Brutto-Verhältnis berechnen: welche Bezugsgröße?
 
 | Frage | Varianten |
 |---|---|
-| **Zähler** | Wohnfläche nach WoFlV (lichte Maße, Höhenminderung, Balkone meist zu einem Viertel) oder <Begriff id="nuf">NUF</Begriff> nach DIN 277 (ohne beides) |
-| **Nenner** | BGF nur der umschlossenen Bereiche (Regelfall R) oder mit nicht umschlossenen (Sonderfall S); mit oder ohne Untergeschoss |
-| **Ebene** | Regelgeschoss oder ganzes Gebäude |
+| Zähler | Wohnfläche nach WoFlV (lichte Maße, Höhenminderung, Balkone meist zu einem Viertel) oder <Begriff id="nuf">NUF</Begriff> nach DIN 277 (ohne beides) |
+| Nenner | BGF nur der umschlossenen Bereiche (Regelfall R) oder mit nicht umschlossenen (Sonderfall S); mit oder ohne Untergeschoss |
+| Ebene | Regelgeschoss oder ganzes Gebäude |
 
 Im Regelgeschoss ohne Schrägen liegen Wohnfläche und NUF nah beieinander, im Dachgeschoss weit auseinander. Die Regeln erklärt <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen: BGF, NUF und WoFlV</Artikel>.
 
-## Rechenbeispiel: Zweispänner, Laubengang, Dreispänner
+## Rechenbeispiel: Riegel 34 × 12 m als Zweispänner, Laubengang und Dreispänner
 
 Ein Riegel 34 × 12 m mit vier Geschossen, 408 m² Geschossfläche je Geschoss. Die Teilungs-Engine in PLOTRA teilt ihn auf drei Arten. Netto-Brutto heißt hier: Wohnungsfläche (NIA) je Geschoss ÷ 408 m².
 
@@ -82,13 +82,13 @@ Ein Riegel 34 × 12 m mit vier Geschossen, 408 m² Geschossfläche je Geschoss. 
 
 </Tabelle>
 
-Beim Laubengang liegt die Erschließung als Galerie an der Fassade; die Engine braucht dafür nur ein Treppenhaus. Die Galerie liegt innerhalb der 12 m Tiefe und kostet Wohnungsfläche; der Vorteil des gesparten Treppenhauses geht dabei verloren. Ob ein Treppenraum für den Laubengang genügt, entscheidet das Brandschutzkonzept; siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>. Liegt ein offener Gang dagegen vor der Fassade, zählt er nach DIN 277 zum Sonderfall (S). Vergleichen Sie dann mit derselben BGF-Abgrenzung.
+Beim Laubengang liegt die Erschließung als Galerie an der Fassade; die Engine braucht dafür nur ein Treppenhaus. Die Galerie liegt innerhalb der 12 m Tiefe und kostet Wohnungsfläche; der Vorteil des gesparten Treppenhauses geht dabei verloren. Ob ein Treppenraum für den Laubengang genügt, entscheidet das Brandschutzkonzept; siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>. Liegt ein offener Gang dagegen vor der Fassade, zählt er nach DIN 277 zum Sonderfall (S); Varianten sind dann mit derselben BGF-Abgrenzung zu vergleichen.
 
-Die Effizienz unterscheidet sich um zwei Hundertstel, knapp 10 m² Wohnungsfläche je Geschoss. Die Wohnungszahl dagegen steigt von 16 auf 24, um die Hälfte. Der Pauschal-Überschlag mit 0,75 und 70 m² (1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen) überschätzt die Effizienz aller drei Varianten.
+Die Effizienz unterscheidet sich um zwei Hundertstel, knapp 10 m² Wohnungsfläche je Geschoss, die Wohnungszahl dagegen um die Hälfte (16 bis 24). Der Pauschal-Überschlag mit 0,75 und 70 m² (1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen) überschätzt die Effizienz aller drei Varianten.
 
-## Gebäudetiefe und Effizienz: 11 bis 14 m
+## Gebäudetiefe und Effizienz bei 11 bis 14 m Tiefe
 
-Derselbe Riegel, 34 m lang, nur die Tiefe ändert sich.
+Derselbe Riegel mit 34 m Länge, bei unterschiedlicher Tiefe:
 
 <Grafik bild="/img/blog/tiefe-effizienz-de.svg" breite={1200} hoehe={620} alt="Gebäudetiefe und Flächeneffizienz im Grundriss: Netto-Brutto-Verhältnis zweier Zweispänner und zweier Dreispänner bei 11 bis 14 m Tiefe" unterschrift="Mehr Tiefe hebt die Effizienz, die Wohnungszahl bleibt gleich." />
 
@@ -104,13 +104,13 @@ Derselbe Riegel, 34 m lang, nur die Tiefe ändert sich.
 
 </Tabelle>
 
-Treppenhäuser und Wohnungstrennwände verteilen sich auf mehr Fläche, die Effizienz steigt. Die Zahl der Wohnungen bleibt bei 16 und 24; ab 13,5 m werden aus den 3-Zimmer-Wohnungen im Zweispänner 4-Zimmer-Wohnungen. Die Fassadenlänge bleibt gleich, also bekommt jeder Quadratmeter weniger Fensterfront.
+Mit der Tiefe verteilen sich Treppenhäuser und Wohnungstrennwände auf mehr Fläche, deshalb steigt die Effizienz. Die Zahl der Wohnungen bleibt bei 16 und 24; ab 13,5 m werden aus den 3-Zimmer-Wohnungen im Zweispänner 4-Zimmer-Wohnungen. Da die Fassadenlänge gleich bleibt, entfällt auf jeden Quadratmeter weniger Fensterfront.
 
-## Was PLOTRA dabei übernimmt und was nicht
+## Flächeneffizienz in PLOTRA
 
-Wir entwickeln PLOTRA, ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau. PLOTRA teilt Baukörper in Wohnungen. Das Statistik-Panel weist dann NUF/BGF als Flächeneffizienz aus, als Näherung aus der Wohnungsteilung in Anlehnung an DIN 277, keine Wohnfläche nach WoFlV. Dazu kommt die Zahl der Wohnungen je Erschließungskern.
+PLOTRA ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau und teilt Baukörper in Wohnungen. Das Statistik-Panel weist dann NUF/BGF als Flächeneffizienz aus. Der Wert ist eine Näherung aus der Wohnungsteilung in Anlehnung an DIN 277 und keine Wohnfläche nach WoFlV. Dazu kommt die Zahl der Wohnungen je Erschließungskern.
 
-Kernanteil und Fassadenlänge je Wohnung weist PLOTRA nicht als eigene Kennzahlen aus; die Flächenwerte exportieren Sie als XLSX oder CSV in Ihre eigene Rechnung.
+Kernanteil und Fassadenlänge je Wohnung weist PLOTRA nicht als eigene Kennzahlen aus; die Flächenwerte lassen sich als XLSX oder CSV für eine eigene Rechnung exportieren.
 
 ## Weiterlesen
 
