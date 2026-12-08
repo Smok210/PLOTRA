@@ -1,5 +1,6 @@
 // Grundrissbibliothek: Musterverzeichnis unseres Grundrissgenerators (GET /api/floor-plan-library, nur Lesen) –
-// Suche, Filter nach Wohnungstyp und Feldart, Raumfarben und gemeinsamer Maßstab der Beispielgrundrisse.
+// Suche, Filter nach Wohnungstyp und Feldart, Eingangspfeil und gemeinsamer Maßstab der Beispielgrundrisse (Raumfarben:
+// roomColors.ts, wie im Grundriss).
 import type { Bounds } from './planThumbs';
 
 export type CatalogRect = [number, number, number, number];
@@ -8,6 +9,8 @@ export interface PatternPreview {
   rooms: { type: string; rects: CatalogRect[] }[];
   voids: CatalogRect[];
   shafts: CatalogRect[];
+  /** Wohnungseingang: Mitte der Tür auf der Außenkante (m), Richtung ins Innere (Einheitsvektor) */
+  entry?: { x: number; y: number; dx: number; dy: number };
 }
 export interface CatalogPattern {
   id: string;
@@ -98,33 +101,31 @@ export function countByUnitType(list: CatalogPattern[]): Record<string, number> 
   return out;
 }
 
-/** Raumgruppe für die Farbe der Vorschau */
-export function roomGroup(type: string): 'live' | 'sleep' | 'wet' | 'circ' | 'store' | 'kitchen' {
-  switch (type) {
-    case 'WOHNEN':
-    case 'WOHNKUECHE':
-    case 'ESSEN':
-      return 'live';
-    case 'KUECHE':
-    case 'KOCHNISCHE':
-      return 'kitchen';
-    case 'SCHLAFEN':
-    case 'ZIMMER':
-    case 'SCHALTZIMMER':
-      return 'sleep';
-    case 'BAD':
-    case 'WC':
-      return 'wet';
-    case 'DIELE':
-    case 'FLUR':
-      return 'circ';
-    default:
-      return 'store';
-  }
+/** Länge des Eingangspfeils vor der Wohnungstür (m) */
+export const ENTRY_ARROW_M = 1.5;
+
+/**
+ * Eingangspfeil eines Beispielgrundrisses (SVG, y nach oben negativ): Schaft von außen bis kurz vor die Wand, Spitze auf
+ * der Wand an der Wohnungstür. Längen in Metern.
+ */
+export function entryArrow(e: NonNullable<PatternPreview['entry']>, len = ENTRY_ARROW_M, head = 0.6, half = 0.38): { shaft: string; head: string } {
+  const px = -e.dy, py = e.dx; // quer zur Pfeilrichtung
+  const P = (x: number, y: number) => `${+x.toFixed(3)} ${+(-y).toFixed(3)}`;
+  const bx = e.x - e.dx * head, by = e.y - e.dy * head;
+  return {
+    shaft: `M${P(e.x - e.dx * len, e.y - e.dy * len)}L${P(bx, by)}`,
+    head: `M${P(e.x, e.y)}L${P(bx + px * half, by + py * half)}L${P(bx - px * half, by - py * half)}Z`
+  };
 }
 
 /** Ausdehnung eines Beispielgrundrisses (Feld) in Metern */
-export const previewBounds = (p: PatternPreview): Bounds => ({ minX: 0, minY: 0, maxX: p.field.w, maxY: p.field.d });
+// mit dem Eingangspfeil vor der Tür (ENTRY_ARROW_M), damit er im gemeinsamen Rahmen nicht abgeschnitten wird
+export function previewBounds(p: PatternPreview): Bounds {
+  const b = { minX: 0, minY: 0, maxX: p.field.w, maxY: p.field.d };
+  if (!p.entry) return b;
+  const tx = p.entry.x - p.entry.dx * ENTRY_ARROW_M, ty = p.entry.y - p.entry.dy * ENTRY_ARROW_M;
+  return { minX: Math.min(b.minX, tx), minY: Math.min(b.minY, ty), maxX: Math.max(b.maxX, tx), maxY: Math.max(b.maxY, ty) };
+}
 
 /** Fläche (m², auf Wandachsen) eines Raums aus Rechtecken */
 export const roomArea = (rects: CatalogRect[]) => rects.reduce((s, [x0, y0, x1, y1]) => s + (x1 - x0) * (y1 - y0), 0);

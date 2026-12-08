@@ -5086,5 +5086,6 @@ const dict: Record<string, string> = {
   "Room layout {n} – adopt": "Rumsindelning {n} – ta över",
   "In the plan": "I planen",
   "Adopt this room layout into the plan": "Ta över denna rumsindelning i planen",
+  "Apartment entrance": "Lägenhetsentré",
 };
 export default dict;

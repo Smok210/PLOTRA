@@ -28,7 +28,8 @@ const strip = (W: number, D: number, entry: { lo: number; hi: number }, shaftY0:
 describe('Z2-2Zi-STREIFEN_TIEF-a (tiefer 2-Zi-Streifen)', () => {
   it('ist Teil der Standardbibliothek, ohne Küchenvarianten', () => {
     expect(LIBRARY.map((p) => p.id)).toContain(Z2_2ZI_STREIFEN_TIEF_A.id);
-    expect(LIBRARY.some((p) => p.id.startsWith(`${Z2_2ZI_STREIFEN_TIEF_A.id}-`))).toBe(false);
+    // Varianten der Variantenfabrik (-V…) sind andere Raumanordnungen, keine Küchenvarianten
+    expect(LIBRARY.some((p) => p.id.startsWith(`${Z2_2ZI_STREIFEN_TIEF_A.id}-`) && !p.id.startsWith(`${Z2_2ZI_STREIFEN_TIEF_A.id}-V`))).toBe(false);
   });
   for (const [name, ctx] of [
     ['4,53 × 12,80 m, Eingang hinten', strip(4525, 12800, { lo: 6775, hi: 12650 }, 5275)],

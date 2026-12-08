@@ -168,6 +168,7 @@ export function arbeitszimmerVariant(tpl: UnitTemplate): UnitTemplate | null {
  *    and the WC.
  */
 interface CodeVariant { id: string; template: string; variant: TemplateVariant }
+const HALLE_NOTE = 'Swiss Dwellings v3 (Auswertung 08.12.2026, CC BY 4.0): Wohnhalle – alle Zimmer vom Wohnraum, rund 8 % von 25.565 Wohnungen; in DE regelkonform über den Essbereich als Halle (C-H2 verbietet Wohnen–Schlafen).';
 const LG_NOTE = 'RFC 023 (Nutzerskizze 05.11.2026, Laubengang tief): Diele am Gang, Flur neben dem innenliegenden Bad, alle Räume Rechtecke.';
 export const CODE_VARIANTS: readonly CodeVariant[] = [
   {
@@ -274,4 +275,61 @@ export const CODE_VARIANTS: readonly CodeVariant[] = [
       },
     } as TemplateVariant,
   },
+  {
+    // Nutzer 08.12.2026 („Wohnhalle first“): Diele offen in die Esshalle, von dort die Individualräume; Wohnen und Küche
+    // offen an der Halle, Bad und Abstellraum an der Diele
+    id: 'wohnhalle',
+    template: '2Zi',
+    variant: {
+      label_de: 'Wohnhalle: Diele in die Esshalle, Schlafen von der Halle, Wohnen und Küche offen daran',
+      status: 'vorlage',
+      deviations_de: [],
+      note_de: HALLE_NOTE,
+      patch: {
+        removeEdges: [
+          { a: 'd', b: 'w' },
+          { a: 'd', b: 's' },
+        ],
+        addEdges: [
+          { a: 'd', b: 'e', kind: 'door|open', required: true },
+          { a: 'e', b: 's', kind: 'door', required: true },
+        ],
+        maxDepth: 4,
+        maxDepthByType: { DIELE: 1, ESSEN: 2, WOHNEN: 3, KUECHE: 3, SCHLAFEN: 3, BAD: 2, ABSTELL: 2, FREISITZ: 4 },
+        wohnflur: true,
+      },
+    } as TemplateVariant,
+  },
+  {
+    // Nutzer 08.12.2026 („Wohnhalle first“): Diele offen in die Esshalle, von dort die Individualräume; Wohnen und Küche
+    // offen an der Halle, Bad und Abstellraum an der Diele
+    id: 'wohnhalle',
+    template: '3Zi',
+    variant: {
+      label_de: 'Wohnhalle: Diele in die Esshalle, Schlafen und Zimmer von der Halle, Wohnen und Küche offen daran',
+      status: 'vorlage',
+      deviations_de: [],
+      note_de: HALLE_NOTE,
+      patch: {
+        removeEdges: [
+          { a: 'd', b: 'w' },
+          { a: 'd|fl', b: 's' },
+          { a: 'd|fl', b: 'z1' },
+          { a: 'd|fl', b: 'b' },
+          { a: 'd', b: 'fl' },
+        ],
+        removeNodes: ['fl'],
+        addEdges: [
+          { a: 'd', b: 'e', kind: 'door|open', required: true },
+          { a: 'e', b: 's', kind: 'door', required: true },
+          { a: 'e', b: 'z1', kind: 'door', required: true },
+          { a: 'd', b: 'b', kind: 'door', required: true },
+        ],
+        maxDepth: 4,
+        maxDepthByType: { DIELE: 1, ESSEN: 2, WOHNEN: 3, KUECHE: 3, SCHLAFEN: 3, ZIMMER: 3, BAD: 2, ABSTELL: 2, FREISITZ: 4 },
+        wohnflur: true,
+      },
+    } as TemplateVariant,
+  },
+
 ];

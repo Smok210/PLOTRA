@@ -198,7 +198,8 @@ export function floorplanRouter(ctx: Ctx): Router {
     if (!fp?.patternCatalog) {
       throw new HttpError(503, `The floor plan generator (@plotra/floorplan) is not available. Build packages/floorplan first.${floorplanLoadError() ? ` Cause: ${floorplanLoadError()}` : ''}`);
     }
-    res.setHeader('Cache-Control', 'private, max-age=3600');
+    // jedes Mal nachfragen (ETag → 304): nach einem Bibliotheksstand zeigt der Browser sofort die neuen Beispielgrundrisse
+    res.setHeader('Cache-Control', 'private, no-cache');
     res.json(fp.patternCatalog());
   });
 

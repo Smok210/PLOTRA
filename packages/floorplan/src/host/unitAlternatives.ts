@@ -4,13 +4,15 @@
  *
  * Ablauf: derselbe Lauf wie die Berechnung (deterministisch, gleiche Eingabe → gleiche Varianten und resultHash-Werte), dabei
  * meldet die Pipeline jede Geschossbelegung (CandidateCollector). Zur gewählten Variante (resultHash = DTO-Schlüssel) liefert das
- * Feld der Wohnung seine Ableitungen: die des Laufs, eine zweite Ableitung mit mehr Grundrissen je Feld und die Zonen-Suche. Jede andere Anordnung
+ * Feld der Wohnung seine Ableitungen: die des Laufs, eine zweite Ableitung mit mehr Grundrissen je Feld, die generierten Grundrisse
+ * der Standardbibliothek (Variantenfabrik, Zonenbaukasten) und die Zonen-Suche. Jede andere Anordnung
  * wird in die Belegung eingesetzt und wie im Lauf detailliert, geprüft und bewertet (eigene Schächte, Wände, Türen, Fenster, Note).
- * Anordnungen, die sich nicht detaillieren lassen, entfallen.
+ * Anordnungen, die sich nicht detaillieren lassen, entfallen; je Raumanordnung (ohne Maße) bleibt nur die günstigste.
  */
 import type { FloorAssembly, GenInput, Id, UnitDerivation } from '@/model';
 import { generateSync, withResultHash, type CandidateFilter, type CollectedCandidate, type PipelineCaches } from '@/gen/pipeline';
 import { toFloorFrame } from '@/gen/assemble';
+import { arrangementSignature } from '@/gen/unit/arrangement';
 import { variantToDTO, type FloorPlanUnitDTO, type FloorPlanVariantDTO } from './dto';
 import type { BlockFrame } from './adapter';
 
@@ -70,12 +72,12 @@ export interface UnitAlternativesOptions {
 
 const IDENTITY: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, y: 0 }, ey: { x: 0, y: 1 }, shift: { x: 0, y: 0 } };
 
-/** Raumanordnung einer Ableitung (Raumarten und Rechtecke, feldlokal) – gleiche Signatur = gleiche Anordnung */
+/**
+ * Raumanordnung einer Ableitung ohne Maße (Raumarten, Fassadenseiten, Nachbarn) – gleiche Signatur = gleiche Anordnung. Eine nur
+ * verschobene Trennwand ist keine eigene Alternative (Nutzer 05.12.2026).
+ */
 function layoutSignature(d: UnitDerivation): string {
-  return d.rooms
-    .map((r) => `${r.type}:${r.rects.map((q) => `${q.x0},${q.y0},${q.x1},${q.y1}`).join(';')}`)
-    .sort()
-    .join('|');
+  return arrangementSignature(d.rooms);
 }
 
 const byCost = (a: UnitDerivation, b: UnitDerivation): number => a.cost - b.cost || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -117,7 +119,10 @@ export function unitAlternativesOf(input: GenInput, init: Parameters<typeof gene
       const more = tryGet(() => c.derive(slot.ctx, DERIVE_MORE).derivations);
       // Zonen-Suche: Anordnungen auch dort, wo die Muster genügen (eigene Kosten – erst nach den Mustern des Felds)
       const zones = tryGet(() => c.zones(slot.ctx, DERIVE_MORE));
-      pool = [...[...slot.result.derivations, ...more].sort(byCost), ...zones.sort(byCost)];
+      // generierte Grundrisse der Standardbibliothek (Variantenfabrik, Zonenbaukasten; Nutzer 05.12.2026) – die automatische
+      // Planung nimmt sie nicht, hier stehen sie nach den Mustern des Felds und vor der Zonen-Suche zur Wahl
+      const generated = tryGet(() => c.generated(slot.ctx, DERIVE_MORE));
+      pool = [...[...slot.result.derivations, ...more].sort(byCost), ...generated.sort(byCost), ...zones.sort(byCost)];
       pools.set(u.slotId, pool);
     }
     return { at, slot, pool };

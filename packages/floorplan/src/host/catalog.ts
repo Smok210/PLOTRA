@@ -18,6 +18,8 @@ export interface PatternPreview {
   rooms: { type: string; rects: CatalogRect[] }[];
   voids: CatalogRect[];
   shafts: CatalogRect[];
+  /** Wohnungseingang: Mitte der Tür auf der Außenkante (m), Richtung ins Innere der Wohnung (Einheitsvektor) */
+  entry?: { x: number; y: number; dx: number; dy: number };
 }
 export interface CatalogPattern {
   id: string;

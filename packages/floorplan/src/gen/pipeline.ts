@@ -27,7 +27,7 @@ import {
   addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
   precheck, projectAnchor,
 } from '@/gen/floor';
-import { activeLibrary, customPatternsKey, alignCost, deriveUnit, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, zoneDerive, type AlignHint } from '@/gen/unit';
+import { activeLibrary, customPatternsKey, alignCost, deriveUnit, GENERATED_LIBRARY, generatedPattern, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, zoneDerive, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
@@ -389,6 +389,8 @@ export interface CollectedCandidate {
   derive: (ctx: DerivedSlot['ctx'], n: number) => DeriveResult;
   /** Zonen-Suche des Felds mit `n` Grundrissen (auch dort, wo die Muster genügen und der Lauf sie nicht braucht) */
   zones: (ctx: DerivedSlot['ctx'], n: number) => UnitDerivation[];
+  /** generierte Muster der Standardbibliothek (Variantenfabrik, Zonenbaukasten) im Feld, `n` Grundrisse – nur für die Alternativen */
+  generated: (ctx: DerivedSlot['ctx'], n: number) => UnitDerivation[];
 }
 /** nimmt jeden Kandidaten mit seiner Belegung entgegen (nur für die Alternativen; ändert kein Ergebnis) */
 export type CandidateCollector = (variantId: Id, c: CollectedCandidate) => void;
@@ -753,7 +755,7 @@ export function solveSkeleton(
           if (seenIds.has(id)) continue;
           seenIds.add(id);
           candidates.push({ variant });
-          collect?.(id, { asm0, part, sp, pass, slots: clean, finish: (a) => candidateOf(a, part, sp, pass)?.variant ?? null, derive: (c, n) => { const cc = canonicalizeContext(c); return deriveUnit(cc, activeLibrary(options), forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, options); }, zones: (c, n) => { const cc = canonicalizeContext(c); return zoneDerive(cc, forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, undefined, options).derivations; } });
+          collect?.(id, { asm0, part, sp, pass, slots: clean, finish: (a) => candidateOf(a, part, sp, pass)?.variant ?? null, derive: (c, n) => { const cc = canonicalizeContext(c); return deriveUnit(cc, activeLibrary(options), forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, options); }, zones: (c, n) => { const cc = canonicalizeContext(c); return zoneDerive(cc, forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, undefined, options).derivations; }, generated: (c, n) => { const cc = canonicalizeContext(c); return deriveUnit(cc, GENERATED_LIBRARY, forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, options).derivations.filter((d) => generatedPattern(d.patternId)); } });
           stats.candidates++;
           if (pass === 1) {
             for (const u of df.units) {

@@ -11,7 +11,8 @@
  *
  * Fixer round 1 (Phase C): a derivation counts as DERIVED only if it also passes `derivationQuality` on its room
  * geometry – the Bad touches a shaft of the slot (rules.json needsShaft, D5 „Bad am Schacht“; from 4 Zi Bad or WC, as
- * the zone search), a separate Küche
+ * the zone search; off the slot's shafts it passes when a shaft of its own fits in the bath's corner, as gen/floor
+ * addOwnWetShafts gives it – core ownShaftSeat, Nutzer 07.12.2026), a separate Küche
  * without window frontage touches a shaft (KUECHE.windowlessRequires 'mechVent+shaft'), and every room keeps its hard
  * minimum area on the merged room (BAD.minArea 3,8 m², D3; net area of the union, not the sum of the inset pieces).
  *
@@ -35,9 +36,9 @@ import type {
   UnitTypeKey,
 } from '@/model';
 import { UNIT_TYPE_KEYS } from '@/model';
-import { BUDGETS, deriveSeed, hashHex, resolveProjectOptions, stableStringify } from '@/core';
+import { BUDGETS, deriveSeed, hashHex, ownShaftSeat, resolveProjectOptions, stableStringify } from '@/core';
 import { newRunEnv, runPattern, selectAndPolish } from '../engine/derive';
-import { facadeContact, frameOf, type FCtx } from '../engine/frame';
+import { contactLen, facadeContact, frameOf, type FCtx } from '../engine/frame';
 import { evalIntents } from '../engine/intents';
 import { unitParams, windowNeed, type UnitParams } from '../engine/params';
 import { sideInset } from '../engine/roomCost';
@@ -451,6 +452,9 @@ export function roomNetArea(rects: readonly Rect[], f: FCtx, params: UnitParams)
 export interface DerivationQuality {
   /** every Bad (else WC) touches a shaft of the slot */
   bathAtShaft: boolean;
+  /** Bad (else WC) off the slot's shafts, but a shaft of its own fits in its corner (gen/floor addOwnWetShafts gives it,
+   *  core ownShaftSeat): tags of the wet rooms with such an own shaft (Nutzer 07.12.2026, freistehender Kern) */
+  ownShaft: string[];
   /** rooms that need a shaft contact and have none (the Bad – from 4 Zi Bad or WC –, a windowless Küche) (tags) */
   shaftMissing: string[];
   /** a separate Küche (KUECHE) without window frontage on a facade */
@@ -482,7 +486,21 @@ export function derivationQuality(d: UnitDerivation, ctx: SlotContext, P: Profil
   const bathAtShaft = shafts.length > 0 && (baths.length ? baths : wcs).some((r) => atShaft(r.rects));
   // as the zone search (D5, Phase C): the bath at a shaft; from 4 Zi the second wet room (WC) at the shaft is
   // acceptable (the floor's wet-led shaft plan gives the bath its own shaft)
-  const wetOk = shafts.length === 0 || bathAtShaft || (ctx.rooms >= 4 && wcs.some((r) => atShaft(r.rects)));
+  const wetAtShared = shafts.length === 0 || bathAtShaft || (ctx.rooms >= 4 && wcs.some((r) => atShaft(r.rects)));
+  // Nutzer 03.11. / 07.12.2026: a Bad off the slot's shafts gets a shaft of its own in the floor (gen/floor
+  // addOwnWetShafts, stacked over the storeys) – derivable when that own shaft fits (freestanding core in the middle)
+  const ownShaft: string[] = [];
+  if (!wetAtShared) {
+    const facade = (q: Rect) => (side: 'W' | 'E' | 'S' | 'N') => f.facades.some((l) => l.side === side && contactLen(q, l) > 0);
+    const linked = (tag: string) => new Set(d.intents.filter((it) => (it.kind === 'door' || it.kind === 'open') && (it.a === tag || it.b === tag)).map((it) => (it.a === tag ? it.b : it.a)));
+    const r = (baths.length ? baths : wcs)[0];
+    if (r && r.rects.length === 1) {
+      const nb = linked(r.tag);
+      const avoid = d.rooms.filter((x) => nb.has(x.tag)).flatMap((x) => x.rects);
+      if (ownShaftSeat(r.rects[0]!, r.type === 'BAD' ? 'BAD' : 'WC', facade(r.rects[0]!), avoid, f.voids)) ownShaft.push(r.tag);
+    }
+  }
+  const wetOk = wetAtShared || ownShaft.length > 0;
   if (!wetOk && (baths.length || wcs.length)) {
     const r = baths[0] ?? wcs[0]!;
     shaftMissing.push(r.tag);
@@ -510,7 +528,7 @@ export function derivationQuality(d: UnitDerivation, ctx: SlotContext, P: Profil
       }
     }
   }
-  return { bathAtShaft, shaftMissing, kitchenWindowless, kitchenWindowlessNoShaft, belowMinArea: below, netM2, ok: reasons.length === 0, reasons_de: reasons };
+  return { bathAtShaft, ownShaft, shaftMissing, kitchenWindowless, kitchenWindowlessNoShaft, belowMinArea: below, netM2, ok: reasons.length === 0, reasons_de: reasons };
 }
 
 export interface DerivabilityCell {

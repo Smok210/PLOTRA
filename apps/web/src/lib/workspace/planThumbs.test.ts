@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { commonFrame, fpVariantShape, frameViewBox, mainAxisAngle, orient, pxPerMetre, ringsBounds, scaleBarMetres, shapeBounds, wallRing, type ThumbShape } from './planThumbs';
 import { nextSectionOnClick } from './sectionFocus.svelte';
-import { countByUnitType, filterPatterns, previewBounds, roomArea, roomGroup, type CatalogPattern } from './patternLibrary';
+import { countByUnitType, entryArrow, filterPatterns, previewBounds, roomArea, type CatalogPattern } from './patternLibrary';
 import type { FpVariant } from './floorPlanDto';
 import type { Ring } from './floorPlan';
 
@@ -125,11 +125,18 @@ describe('Grundrissbibliothek', () => {
     expect(countByUnitType(list)).toEqual({ '3Zi': 1, '2Zi': 2 });
   });
 
-  it('Raumgruppen, Fläche und Ausdehnung der Beispielgrundrisse', () => {
-    expect(roomGroup('WOHNKUECHE')).toBe('live');
-    expect(roomGroup('BAD')).toBe('wet');
-    expect(roomGroup('SCHACHT')).toBe('store');
+  it('Fläche und Ausdehnung der Beispielgrundrisse', () => {
     expect(roomArea([[0, 0, 2, 3], [2, 0, 3, 1]])).toBeCloseTo(7);
     expect(previewBounds({ field: { w: 9, d: 11.5, variant: 'dual', label_de: '' }, rooms: [], voids: [], shafts: [] })).toEqual({ minX: 0, minY: 0, maxX: 9, maxY: 11.5 });
+  });
+
+  it('Eingangspfeil: von außen auf die Wohnungstür, in der Ausdehnung enthalten', () => {
+    // Eingang in der rechten Seitenwand (x = 9), Richtung ins Innere nach links
+    const pv = { field: { w: 9, d: 11.5, variant: 'dual', label_de: '' }, rooms: [], voids: [], shafts: [], entry: { x: 9, y: 6, dx: -1, dy: 0 } };
+    expect(previewBounds(pv)).toEqual({ minX: 0, minY: 0, maxX: 10.5, maxY: 11.5 });
+    const a = entryArrow(pv.entry);
+    // Schaft beginnt 1,5 m vor der Wand, Spitze auf der Wand (SVG: y negativ)
+    expect(a.shaft).toBe('M10.5 -6L9.6 -6');
+    expect(a.head).toBe('M9 -6L9.6 -5.62L9.6 -6.38Z');
   });
 });

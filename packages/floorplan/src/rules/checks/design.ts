@@ -105,7 +105,17 @@ const maxAspect: CheckFn = (ri, P) => {
 };
 
 /** Area-plausibility cap and target of a room (m²) with its source: data prior, storage option or core/roomCaps. */
+/**
+ * Wohnhalle (Nutzer 08.12.2026, Familie HALLE): der eigenständige Essbereich 'e' ist die Halle – Essplatz und Verteiler zu den
+ * Zimmern – und erhält wie im Generator (engine/roomCost) 16 m² mehr Spanne (Swiss Dwellings v3: Hallen mit Essplatz 20–30 m²).
+ */
+const HALL_EXTRA_M2 = 16;
 function areaCap(P: ProfileView, ri: RuleInput, u: DetailedUnit, room: Room, zi: number): { cap: number; target: number; prior: ResolvedRoomPrior | null; note: string } | null {
+  const c = areaCapBase(P, ri, u, room, zi);
+  if (!c || room.type !== 'ESSEN' || room.tag !== 'e') return c;
+  return { ...c, cap: c.cap + HALL_EXTRA_M2, target: c.target + HALL_EXTRA_M2 / 2, note: c.note ? `${c.note}; Wohnhalle` : 'Wohnhalle' };
+}
+function areaCapBase(P: ProfileView, ri: RuleInput, u: DetailedUnit, room: Room, zi: number): { cap: number; target: number; prior: ResolvedRoomPrior | null; note: string } | null {
   const spec = P.room(room.type);
   if (spec.maxArea !== undefined) return null; // hard maximum: EV-WC-MAX (RFC 011, D3)
   const merged = room.mergedTags.length > 1 || room.tag.includes('+');

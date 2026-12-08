@@ -25,7 +25,7 @@ export { GARDEROBE_REACH_MM,
   storageBalance, placementsAreaM2, nicheAreaM2, storageNicheRoomIds, hwrApplianceM2, hwrCountedM2, STORAGE_ROOM_MIN_WIDTH_MM, STORAGE_ROOM_MAX_ASPECT,
   STORAGE_NICHE_LABEL_DE, STORAGE_CUPBOARD_LABEL_DE, STORAGE_CUPBOARD_MAX_DEPTH_MM, STORAGE_NICHE_MAX_AREA_M2, STORAGE_NICHE_MAX_DEPTH_MM, STORAGE_OPEN_BAY_LABEL_DE, isOpenBay, isCirculationRoom, type StorageRoomInput, type StorageBalanceM2,
 } from './storage';
-export { SHAFT_HOST, SHAFT_WET_CONTACT_MM, shaftSeated } from './shaftSeat';
+export { bathMinusShaft, OWN_SHAFT, OWN_SHAFT_BATH_MIN_NET, OWN_SHAFT_DOOR_CLEAR, OWN_SHAFT_MIN_CLEAR, OWN_SHAFT_WALL, ownShaftFits, ownShaftSeat, SHAFT_HOST, SHAFT_WET_CONTACT_MM, shaftSeated } from './shaftSeat';
 export { passageCheck, passageBottleneck, type PassageQuery, type PassageResult, type PassageZone } from './passage';
 export { blindCornerWalls, fireWallCuts, innerCorner, jointEdge, lArms, plateAxisLength, type FireWallCut, type FireWallPlate } from './fireWall';
 export { type RelaxationStep, relaxationSteps, markRelaxed, withRelaxation, withRelaxationAsync } from './relax';

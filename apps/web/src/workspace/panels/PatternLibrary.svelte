@@ -13,8 +13,10 @@
   import type { AccessVariant } from '../../lib/workspace/accessVariants';
   import Badge from '../../components/ui/Badge.svelte';
   import Button from '../../components/ui/Button.svelte';
-  import { commonFrame, frameViewBox, scaleBarMetres } from '../../lib/workspace/planThumbs';
-  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, roomGroup, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
+  import { commonFrame } from '../../lib/workspace/planThumbs';
+  import { roomFill } from '../../lib/workspace/roomColors';
+  import PatternPlan from '../agent/PatternPlan.svelte';
+  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
   import { formatNumber } from '../../lib/util/math';
   import { t } from '../../lib/i18n/index.svelte';
 
@@ -116,49 +118,21 @@
   /** ein Rahmen für alle Beispielgrundrisse: gleicher Maßstab */
   const frame = $derived(commonFrame(all.filter((p) => p.preview).map((p) => previewBounds(p.preview!)), 4 / 3, 0.6));
   const stale = $derived(!!catalog && !!catalog.previewsVersion && catalog.previewsVersion !== catalog.handLibraryVersion);
-  const barM = $derived(scaleBarMetres(frame.w));
 
-  const COLORS: Record<ReturnType<typeof roomGroup>, string> = {
-    live: PAL.frost50,
-    kitchen: PAL.frost25,
-    sleep: PAL.fog10,
-    wet: PAL.frost50,
-    circ: PAL.fog50,
-    store: PAL.fog75
-  };
-  const LEGEND: [ReturnType<typeof roomGroup>, string][] = [
-    ['live', 'Living rooms'],
-    ['kitchen', 'Kitchen'],
-    ['sleep', 'Bedrooms'],
-    ['wet', 'Bath/WC'],
-    ['circ', 'Hall/corridor'],
-    ['store', 'Storage rooms']
+  // Legende in den Raumfarben des Grundrisses (roomColors.ts), dazu Loggia und der Eingangspfeil
+  const LEGEND: [string, string][] = [
+    ['WOHNEN', 'Living rooms'],
+    ['KUECHE', 'Kitchen'],
+    ['SCHLAFEN', 'Bedrooms'],
+    ['BAD', 'Bath/WC'],
+    ['DIELE', 'Hall/corridor'],
+    ['ABSTELL', 'Storage rooms'],
+    ['FREISITZ', 'Loggia']
   ];
-  const rectPath = (rs: [number, number, number, number][]) => rs.map(([x0, y0, x1, y1]) => `M${x0} ${-y0}H${x1}V${-y1}H${x0}Z`).join('');
 </script>
 
 {#snippet plan(p: CatalogPattern)}
-  {@const pv = p.preview!}
-  {@const vb = frameViewBox(previewBounds(pv), frame)}
-  <svg class="plan" viewBox="{vb.x} {vb.y} {vb.w} {vb.h}" role="img" aria-label={`${t('Example floor plan')} ${p.id}`}>
-    {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill={COLORS[roomGroup(r.type)]} />
-    {/each}
-    {#each pv.voids as v, i (i)}
-      <path d={rectPath([v])} fill={PAL.fog50} />
-    {/each}
-    {#each pv.shafts as s, i (i)}
-      <path d={rectPath([s])} fill={PAL.graphite100} opacity="0.8" />
-    {/each}
-    {#each pv.rooms as r, i (i)}
-      <path d={rectPath(r.rects)} fill="none" stroke={PAL.graphite100} stroke-width="0.11" stroke-linejoin="miter" />
-    {/each}
-    <rect x="0" y={-pv.field.d} width={pv.field.w} height={pv.field.d} fill="none" stroke={PAL.graphite100} stroke-width="0.3" />
-    <g transform="translate({vb.x + vb.w * 0.04} {vb.y + vb.h * 0.95})">
-      <rect width={barM} height={vb.h * 0.02} fill={PAL.graphite100} />
-      <text x={barM + vb.w * 0.015} y={vb.h * 0.02} font-size={vb.h * 0.055} fill={PAL.graphite75}>{barM} m</text>
-    </g>
-  </svg>
+  <PatternPlan preview={p.preview!} {frame} label={p.id} />
 {/snippet}
 
 <div use:portal>
@@ -185,7 +159,8 @@
       <label class="only"><input type="checkbox" bind:checked={onlyPreview} /> {t('only with example plan')} ({withPreview})</label>
     </div>
     <div class="legend" aria-hidden="true">
-      {#each LEGEND as [g, l] (g)}<span><i style:background={COLORS[g]}></i>{t(l)}</span>{/each}
+      {#each LEGEND as [g, l] (g)}<span><i style:background={roomFill(g)}></i>{t(l)}</span>{/each}
+      <span><svg class="arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5H9" stroke={PAL.graphite100} stroke-width="1.6" /><path d="M15 5L8 1V9Z" fill={PAL.graphite100} /></svg>{t('Apartment entrance')}</span>
       <span class="muted">{t('All example plans in the same scale, rooms on wall axes.')}</span>
     </div>
     {#if stale}
@@ -381,6 +356,10 @@
     align-items: center;
     gap: 4px;
   }
+  .legend .arrow {
+    width: 16px;
+    height: 10px;
+  }
   .legend i {
     width: 9px;
     height: 9px;
@@ -416,11 +395,6 @@
   .fig.none {
     aspect-ratio: auto;
     height: 52px;
-  }
-  .plan {
-    display: block;
-    width: 100%;
-    height: 100%;
   }
   .nofig {
     height: 100%;

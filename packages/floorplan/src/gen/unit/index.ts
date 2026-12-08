@@ -12,7 +12,7 @@ import { genericDerive } from './generic';
 import { streifenMemoTag, streifenMild, withSkewStrict, zoneDerive } from './zones';
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
-import { LIBRARY_VERSION } from './library';
+import { GENERATED_LIBRARY, generatedPattern, LIBRARY_VERSION } from './library';
 import { ASPECT_SEVERE } from '@/rules';
 
 import { stichLast, trimStich } from './stich';
@@ -21,7 +21,7 @@ import { wohnflurVariant } from './wohnflur';
 import { strategyDerive } from './strategies';
 
 export {
-  activeLibrary, customPatternsKey, buildDataPatterns, candidateReviewHash, DATA_PATTERNS, HAND_LIBRARY, HAND_LIBRARY_VERSION, HAND_PREVIEW, LIBRARY, LIBRARY_PREVIEW, LIBRARY_VERSION, PatternDataError, PHASE_D_LIBRARY, WOHNFLUR_LIBRARY,
+  activeLibrary, customPatternsKey, buildDataPatterns, candidateReviewHash, DATA_PATTERNS, GENERATED_LIBRARY, generatedPattern, HAND_LIBRARY, HAND_LIBRARY_VERSION, HAND_PREVIEW, LIBRARY, LIBRARY_PREVIEW, LIBRARY_VERSION, PatternDataError, PHASE_D_LIBRARY, WOHNFLUR_LIBRARY,
   type DataPatternSet, type PatternCandidate,
 } from './library';
 export { compileGuard, type CompiledGuard, type GuardEnv } from './engine/guards';
@@ -244,18 +244,28 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
     .map((x) => x.p);
   const cands: Cand[] = [];
   let unbound = 0;
-  for (const p of pats) {
-    if (env.work.exhausted) {
-      env.stats.budgetExhausted = true;
-      break;
+  // Nutzer 05.12.2026 (Bibliothek auf mehrere Hundert Grundrisse): the generated patterns (Variantenfabrik '-V…',
+  // Zonenbaukasten 'ZB-…') run only in a derivation with GENERATED_LIBRARY itself (alternatives of a unit) – the automatic
+  // derivation stays that of the hand patterns and the zone search
+  const onlyGenerated = lib === GENERATED_LIBRARY;
+  const handPats = onlyGenerated ? [] : pats.filter((p) => !generatedPattern(p.id));
+  const genPats = onlyGenerated ? pats : [];
+  const runList = (list: readonly UnitPattern[]) => {
+    for (const p of list) {
+      if (env.work.exhausted) {
+        env.stats.budgetExhausted = true;
+        break;
+      }
+      const b = bindingOf(cert, p);
+      if (!b || !b.ok || !b.instanceId) {
+        unbound++;
+        continue;
+      }
+      for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, env)) cands.push(c);
     }
-    const b = bindingOf(cert, p);
-    if (!b || !b.ok || !b.instanceId) {
-      unbound++;
-      continue;
-    }
-    for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, env)) cands.push(c);
-  }
+  };
+  runList(handPats);
+  runList(genPats);
   if (unbound) env.rejections.push(rejection('contract', ctx.cacheKey, 'CONTRACT', `${unbound} Muster ohne gültige Vertragsbindung übersprungen`, { count: unbound }));
   // the trigger is part of the explanation of every pattern layout of the slot (RFC 017 § 11)
   const loggiaTrace = loggiaHere ? trace('derive', 'LOGGIA_TRIGGER', `Loggia untersucht: ${loggiaWhy}; Muster ohne Loggia +${loggiaPenalty.toFixed(2).replace('.', ',')}`, ['RFC 017', 'B-10']) : null;
@@ -272,12 +282,16 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   const alt = cands.length ? null : altDayContext(ctx);
   if (alt) {
     const envB = newRunEnv(frameOf(alt, 'pattern'), params, P, budget, env.work);
-    for (const p of pats) {
-      if (envB.work.exhausted) break;
-      const b = bindingOf(cert, p);
-      if (!b || !b.ok || !b.instanceId) continue;
-      for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, envB)) cands.push(c);
-    }
+    const runAlt = (list: readonly UnitPattern[]) => {
+      for (const p of list) {
+        if (envB.work.exhausted) break;
+        const b = bindingOf(cert, p);
+        if (!b || !b.ok || !b.instanceId) continue;
+        for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, envB)) cands.push(c);
+      }
+    };
+    runAlt(handPats);
+    runAlt(genPats);
     env.stats.patternsTried += envB.stats.patternsTried;
     env.stats.repairNodes += envB.stats.repairNodes;
     env.stats.memoHits += envB.stats.memoHits;

@@ -336,7 +336,7 @@ export function customPatternGuide(unitType?: string) {
       'Vertrag (contract): Name eines vorhandenen Vertrags oder {template, tags: [{tag, type}], intents: [{a, b, kind}]} mit kind door | open | entrance | adjShaft (b = Tag, "EXT" oder "SHAFT"). Ein eigener Vertrag muss einer zertifizierten Zugangsform der Wohnungsvorlage entsprechen (Diele/Flur als Verteiler, Bad am Schacht, Wohnraum am Freisitz) – sonst meldet die Prüfung, was abweicht.',
       'Freisitz (FREISITZ, tag f) steht im Vertrag, wird aber vom Generator gesetzt – keine room-Regel nötig (außer Loggia im Umriss).',
       'slotKinds: dual (zweiseitig belichtet), single (einseitig), corner, head (Kopf), L, point. typologies: Einspaenner, Zweispaenner, Dreispaenner, Vierspaenner, Punkthaus, Laubengang, Mittelgang (leer = alle).',
-      'family: DIELE_MITTELZONE, DURCHWOHNEN, NACHTFLUR, RING, KOPF, LAUBENGANG, EINSEITIG, PUNKT_ECK, GENERIC.',
+      'family: DIELE_MITTELZONE, DURCHWOHNEN, NACHTFLUR, RING, KOPF, LAUBENGANG, EINSEITIG, PUNKT_ECK, HALLE, GENERIC.',
     ],
     roomTypes: ['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'KUECHE', 'KOCHNISCHE', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER', 'DIELE', 'FLUR', 'BAD', 'WC', 'ABSTELL', 'FREISITZ'],
     typicalSizesM: {

@@ -141,7 +141,8 @@ export function buildConstraintsT(
       }
     }
     // facade window (habitable): Σ facade overlap ≥ need(area) – linearised at the current geometry
-    if (isHabitableRoom(type, tag, params, zimmer)) {
+    // Wohnhalle: the hall 'e' is lit through the open Wohnen (roomCost) – no window constraint of its own
+    if (isHabitableRoom(type, tag, params, zimmer) && !(type === 'ESSEN' && tag === 'e')) {
       // RFC 023 R7: a room behind a recess of the gallery (Luftraum) may have its window on the gallery side
       const night = NIGHT_TYPES.has(type) && !isGalleryRecess(patternId, tag);
       const sum = lin();

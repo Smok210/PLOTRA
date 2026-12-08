@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { SlotContext, UnitPattern } from '@/model';
 import { BUDGETS, resolveBudget, stableStringify } from '@/core';
 import { applyD4Rect } from '@/geom';
-import { deriveUnit, genericDerive, intentsRealisable, LIBRARY, PHASE_D_LIBRARY, polish, searchDerive } from './index';
+import { deriveUnit, generatedPattern, genericDerive, intentsRealisable, LIBRARY, PATTERN_EXTRA, PHASE_D_LIBRARY, polish, searchDerive } from './index';
 import { certifyLibrary } from '@/graph';
 import { unitParams } from './engine/params';
 import { stichLast } from './stich';
@@ -40,7 +40,8 @@ describe('deriveUnit', () => {
     (OVERSIZED_FIXTURES.has(name) ? it.skip : it)(`${name}: Ableitungen erfüllen 4.7.1${OVERSIZED_FIXTURES.has(name) ? ' (BEKANNTE LÜCKE: Slot zu groß für den Typ – harte Höchstfläche 05.11.2026)' : ''}`, () => {
       const r = deriveUnit(ctx, LIBRARY, CERT, P, BUDGETS.normal);
       expect(r.derivations.length).toBeGreaterThan(0);
-      expect(r.derivations.length).toBeLessThanOrEqual(BUDGETS.normal.derivationsPerContext);
+      // RFC 021: with more derivable patterns than places up to PATTERN_EXTRA more places (bigger library since 05.12.2026)
+      expect(r.derivations.length).toBeLessThanOrEqual(BUDGETS.normal.derivationsPerContext + PATTERN_EXTRA);
       for (const d of r.derivations) {
         expect(derivationProblems(d, ctx)).toEqual([]);
         expect(d.cacheKey).toBe(ctx.cacheKey);
@@ -253,6 +254,12 @@ describe('Musterbibliothek – Ableitbarkeit', () => {
     // PH-3Zi-BAND-a (26.11.2026, Dok. 81 §22): 3 Zi im Band vor dem Flurring des Punkthaus-Hochhauses, 11,65 × 6,0 m mit Eingang am Ring
     // – kein Referenzkontext dieser Form; abgeleitet in test/integration/hochhausPunkthaus.test.ts (alle vier Eckwohnungen)
     for (const k of ['', '-kg', '-kn']) phaseD.add('PH-3Zi-BAND-a' + k);
+    // generierte Muster (Variantenfabrik, Zonenbaukasten, 05.12.2026) sind je in ihrem Nachweisfeld belegt
+    // (library/variantenFabrik.test.ts, __tests__/fixtures/nachweisfelder.json)
+    for (const p of LIBRARY) if (generatedPattern(p.id)) phaseD.add(p.id);
+    // Typologien aus Referenzen (05.12.2026) gelten je für ein Feld aus dem Generator (Dreispänner-Ende, Mittelflur, Zweispänner
+    // 14 m); Ableitbarkeit belegt library/typologien.test.ts
+    for (const p of LIBRARY) if (p.id.startsWith('TYP-')) phaseD.add(p.id);
     for (const p of LIBRARY.filter((x) => !phaseD.has(x.id))) {
       let ok = 0;
       for (const ctx of ctxs) {

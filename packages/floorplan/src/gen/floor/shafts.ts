@@ -12,7 +12,7 @@ import {
   type Id, type Mm, type PlateContext, type ProfileView, type Rect, type ShaftPlan, type ShaftSlot, type Skeleton, type Slot,
   type RoomRect, type SlotPartition,
 } from '@/model';
-import { cmpStr, floorTo, hashHex, makeId, roundScore, shaftSeated, trace } from '@/core';
+import { cmpStr, floorTo, hashHex, makeId, OWN_SHAFT, ownShaftFits, roundScore, shaftSeated, trace } from '@/core';
 import { applyD4Rect, axisPositions, intersection, intersects, polygonBBox, rect, sharedSegment } from '@/geom';
 import { skeletonFrames } from './layout';
 import { segInterval } from './util';
@@ -466,36 +466,8 @@ export function planShaftsAtWet(
   };
 }
 
-/** Own shaft of a single Bad/WC: one stack (Fallleitung + Abluft) incl. Vorwand, across × along on the 125-mm grid [ANNAHME BKG-H]. */
-export const OWN_SHAFT = Object.freeze({ across: 375, along: 750 });
-/** Smallest clear width (mm) beside an own shaft: Bad 1,50 m (Bürovorgabe, hart), WC 1,20 m. */
-const OWN_SHAFT_MIN_CLEAR = Object.freeze({ BAD: 1500, WC: 1200 });
-/** Smallest net area (mm²) of a Bad beside its own shaft – 3,8 m² (Bürovorgabe). */
-const OWN_SHAFT_BATH_MIN_NET = 3_800_000;
-/** Distance (mm) an own shaft keeps from the rooms the bath has a door or opening to (one door width). */
-const OWN_SHAFT_DOOR_CLEAR = 900;
-/** Inner wall (mm) for the net estimate on axis rects [ANNAHME BKG-H, ≈ T.inner]. */
-const OWN_SHAFT_WALL = 115;
-
-/** q minus the shaft r flush at one side of q: the full-length main rect plus the rest of the shaft strip (0–1 rects). */
-function bathMinusShaft(q: Rect, r: Rect): Rect[] {
-  const out: Rect[] = [];
-  const alongY = r.y1 - r.y0 > r.x1 - r.x0;
-  if (alongY && r.x0 === q.x0) {
-    out.push(rect(r.x1, q.y0, q.x1, q.y1));
-    if (r.y0 > q.y0) out.push(rect(q.x0, q.y0, r.x1, r.y0)); else if (r.y1 < q.y1) out.push(rect(q.x0, r.y1, r.x1, q.y1));
-  } else if (alongY) {
-    out.push(rect(q.x0, q.y0, r.x0, q.y1));
-    if (r.y0 > q.y0) out.push(rect(r.x0, q.y0, q.x1, r.y0)); else if (r.y1 < q.y1) out.push(rect(r.x0, r.y1, q.x1, q.y1));
-  } else if (r.y0 === q.y0) {
-    out.push(rect(q.x0, r.y1, q.x1, q.y1));
-    if (r.x0 > q.x0) out.push(rect(q.x0, q.y0, r.x0, r.y1)); else if (r.x1 < q.x1) out.push(rect(r.x1, q.y0, q.x1, r.y1));
-  } else {
-    out.push(rect(q.x0, q.y0, q.x1, r.y0));
-    if (r.x0 > q.x0) out.push(rect(q.x0, r.y0, r.x0, q.y1)); else if (r.x1 < q.x1) out.push(rect(r.x1, r.y0, q.x1, q.y1));
-  }
-  return out;
-}
+/** Own shaft of a single Bad/WC and its acceptance: core/shaftSeat.ts (shared with the library bench). */
+export { OWN_SHAFT } from '@/core';
 
 /**
  * Nutzer 03.11.2026 („Bäder können alle ihre eigenen Schächte haben, bestenfalls gekoppelt mit dem Schacht der Küche“):
@@ -529,17 +501,8 @@ export function addOwnWetShafts(
       if (!q0) continue;
       const linked = new Set(p.derivation.intents.filter((it) => (it.kind === 'door' || it.kind === 'open') && (it.a === room.tag || it.b === room.tag)).map((it) => (it.a === room.tag ? it.b : it.a)));
       const avoid = rooms.filter((r) => linked.has(r.tag)).flatMap((r) => r.rects);
-      const minW = OWN_SHAFT_MIN_CLEAR[room.type === 'BAD' ? 'BAD' : 'WC'] + OWN_SHAFT_WALL;
-      const accept = (r: Rect, q: Rect): boolean => {
-        const main = bathMinusShaft(q, r)[0];
-        if (!main) return false;
-        // the shaft takes its own wall (half a wall on its two room sides) – measured: without it baths came out at 3,65–3,78 m²
-        const net = (q.x1 - q.x0 - OWN_SHAFT_WALL) * (q.y1 - q.y0 - OWN_SHAFT_WALL) - (r.x1 - r.x0 + OWN_SHAFT_WALL) * (r.y1 - r.y0 + OWN_SHAFT_WALL);
-        // the door stays backed by full room depth: the shaft keeps a door width from every room the bath opens to
-        // (a shaft in the corner beside the bath door left the door on the shaft, golden doorBacked G4, 03.11.2026)
-        if (avoid.some((q) => rectGap(r, q) < OWN_SHAFT_DOOR_CLEAR)) return false;
-        return Math.min(main.x1 - main.x0, main.y1 - main.y0) >= minW && (room.type !== 'BAD' || net >= OWN_SHAFT_BATH_MIN_NET);
-      };
+      const wetType = room.type === 'BAD' ? 'BAD' : 'WC';
+      const accept = (r: Rect, q: Rect): boolean => ownShaftFits(q, r, wetType, avoid);
       const taken = [...sp.shafts.map((sh) => sh.rect), ...fresh.map((f) => f.rect)];
       const r = shaftInBath([q0], slot, part, sk, taken, false, avoid, accept, OWN_SHAFT);
       if (!r) continue;

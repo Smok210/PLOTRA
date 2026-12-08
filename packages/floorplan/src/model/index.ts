@@ -1766,7 +1766,7 @@ export interface DoorIntent {
 
 export type PatternFamily =
   | 'DIELE_MITTELZONE' | 'DURCHWOHNEN' | 'NACHTFLUR' | 'RING' | 'KOPF'
-  | 'LAUBENGANG' | 'EINSEITIG' | 'PUNKT_ECK' | 'GENERIC';
+  | 'LAUBENGANG' | 'EINSEITIG' | 'PUNKT_ECK' | 'HALLE' | 'GENERIC';
 
 export interface UnitPattern {
   id: string;                         // e.g. 'Z2-3Zi-DURCH-a'

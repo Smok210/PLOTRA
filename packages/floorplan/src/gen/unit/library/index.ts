@@ -15,6 +15,9 @@ import { TIEFE_FELDER_PATTERNS } from './tiefeFelder';
 import { DREIZIMMER_TIEF_PATTERNS } from './dreizimmerTief';
 import { EK_3ZI_L_SPANGE_A } from './eckL';
 import { EK_4ZI_L_A } from './eckL4';
+import { TYPOLOGIE_PATTERNS } from './typologien';
+import { factoryVariants } from './variantenFabrik';
+import { baukastenNeedsVariant, baukastenPatterns } from './zonenBaukasten';
 import {
   Z2_2ZI_DIELE_A,
   Z2_3ZI_DIELE_MZ_A,
@@ -35,7 +38,7 @@ export { buildDataPatterns, parseAcceptedFile, parseCandidatesFile, PatternDataE
 export { candidateReviewHash, guardrailViolations, SITE_SHARE_MAX, type PatternCandidate, type PatternCandidatesFile } from './dataSchemas';
 
 /** Version of the authored hand library (part of LIBRARY_VERSION). */
-export const HAND_LIBRARY_VERSION = 'lib-2026-11-16.2';
+export const HAND_LIBRARY_VERSION = 'lib-2026-12-08.1';
 
 /** Authored base patterns (kitchen as authored: 'k+e' beside Wohnen or Wohnküche 'k+e+w'). */
 const BASE: readonly UnitPattern[] = [
@@ -107,24 +110,42 @@ const BASE: readonly UnitPattern[] = [
   // Nutzer 13.11.2026: Spange hinter den Aufenthaltsräumen auch im Eck-L-Feld (flacherer Kern, Band 6,8 m tief; library/eckL.ts)
   EK_3ZI_L_SPANGE_A,
   EK_4ZI_L_A,
+  // Typologien aus Referenzen (05.12.2026, library/typologien.ts): Dreispänner-Endwohnung neben dem Kern (2/3 Zi),
+  // einseitig flache 2 Zi am Mittelflur, 4 Zi mit Installationskern im Zweispänner 14 m – je per `requires` auf ihr Feld begrenzt
+  ...TYPOLOGIE_PATTERNS,
 ];
 
 const byId = (a: UnitPattern, b: UnitPattern) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 
 /**
- * Authored unit patterns (module-contracts §4.7, MVP M2 list plus Wohnküche, Sanitärkern, Schaltzimmer, 5 Zi) and
- * their kitchen variants (RFC 011, D4: '-kn' separable kitchen bay, '-kg' closed kitchen; library/kitchenVariants).
- * Sorted by id. Every pattern carries a graph contract that must bind to exactly one certified instance.
+ * Authored unit patterns (module-contracts §4.7, MVP M2 list plus Wohnküche, Sanitärkern, Schaltzimmer, 5 Zi), their
+ * kitchen variants (RFC 011, D4: '-kn' separable kitchen bay, '-kg' closed kitchen; library/kitchenVariants) and the
+ * bench-checked variants of the Variantenfabrik ('-V…', other room order; library/variantenFabrik.ts, varianten.json –
+ * without kitchen variants of their own, the parent carries those) and the bench-checked floor plans of the
+ * Zonenbaukasten ('ZB-…', zone schemes Tag-/Installations-/Nachtzone; library/zonenBaukasten.ts, zonenBaukasten.json –
+ * kitchen as Wohnküche and as Kochen/Essen beside Wohnen enumerated there). Sorted by id. Every pattern carries a graph contract that must bind to exactly one certified instance.
  */
-export const HAND_LIBRARY: readonly UnitPattern[] = Object.freeze([...BASE, ...kitchenVariants(BASE)].sort(byId));
+/** Zonenbaukasten-Muster (einmal aufgebaut) und die davon, die nur mit Vorlagenvariante binden */
+const BAUKASTEN = baukastenPatterns();
+const BAUKASTEN_WF = BAUKASTEN.filter(baukastenNeedsVariant);
+
+export const HAND_LIBRARY: readonly UnitPattern[] = Object.freeze([...BASE, ...kitchenVariants(BASE), ...factoryVariants(BASE), ...BAUKASTEN.filter((p) => !baukastenNeedsVariant(p))].sort(byId));
+
+/** Generated pattern (Variantenfabrik '-V…' or Zonenbaukasten 'ZB-…', kitchen suffix allowed) – not authored by hand. */
+export function generatedPattern(id: string): boolean {
+  return id.startsWith('ZB-') || /-V[rs][0-9x_rs]*(-k[gn])?$/.test(id);
+}
+
+/** Parents of the Variantenfabrik (library/variantenFabrik.ts): the authored base patterns, sorted by id. */
+export const FACTORY_PARENTS: readonly UnitPattern[] = Object.freeze([...BASE].sort(byId));
 
 /** Phase-D hand patterns (vierzimmer.ts: 4/5-Zi End-, L-Feld- and Eckwohnungen) and their kitchen variants – part of
  *  HAND_LIBRARY since the integration of Phase D B/C (listed separately for their own tests). */
 export const PHASE_D_LIBRARY: readonly UnitPattern[] = Object.freeze([...PHASE_D_PATTERNS, ...kitchenVariants(PHASE_D_PATTERNS)].sort(byId));
 
 /**
- * Authored hand patterns under office review that are active only with the preview option. Empty since the Phase-D
- * 4-Zi patterns moved into the default library (integration Phase D B/C); kept as the slot for future hand patterns.
+ * Authored hand patterns under office review that are active only with the preview option (empty: the typologies
+ * derived from references, library/typologien.ts, are part of the standard library since 05.12.2026).
  */
 export const HAND_PREVIEW: readonly UnitPattern[] = Object.freeze([]);
 
@@ -136,6 +157,18 @@ export const DATA_PATTERNS: DataPatternSet = bundledDataPatterns(new Set([...HAN
  * (patterns-accepted.json, decision 'freigegeben'), sorted by id. Unreviewed candidates are NOT part of it.
  */
 export const LIBRARY: readonly UnitPattern[] = Object.freeze([...HAND_LIBRARY, ...DATA_PATTERNS.accepted].sort(byId));
+
+/**
+ * The generated patterns of the standard library (Variantenfabrik, Zonenbaukasten), sorted by id. They are part of LIBRARY
+ * and of the catalog, but the automatic derivation (deriveUnit with any other library) skips them – the generator's
+ * floors stay those of the hand patterns and the zone search (no regression in the golden cases and the conformity
+ * tests, 05.12.2026). deriveUnit with exactly this array derives them: the Grundrissbibliothek pro Wohnung offers them as
+ * alternatives of a unit (host/unitAlternatives.ts).
+ */
+// mit den Baukasten-Mustern der Vorlagenvariante (WOHNFLUR_LIBRARY): ohne „Vorlagenvarianten“ bleiben sie ungebunden und
+// werden in deriveUnit übersprungen
+export const GENERATED_LIBRARY: readonly UnitPattern[] = Object.freeze([...LIBRARY, ...BAUKASTEN_WF].filter((p) => generatedPattern(p.id)).sort(byId));
+
 
 /**
  * Library with the option „Datenmuster (ungeprüft, Vorschau)“: LIBRARY ∪ the Phase-D hand patterns under review
@@ -160,7 +193,8 @@ export const LIBRARY_VERSION = `${HAND_LIBRARY_VERSION}+acc:${DATA_PATTERNS.acce
 // RFC 023: the Laubengang-tief end unit binds to the variant 'arbeitszimmer' (Zimmer an der Wohnküche)
 const WOHNFLUR_BASE: readonly UnitPattern[] = [MG_3ZI_NORD_A, MG_3ZI_NORD_C, ...LG_TIEF_WOHNFLUR_PATTERNS];
 // MG-3Zi-NORD-c: Wohnküche aus drei Teilen (L) – keine Küchenvarianten (k / e+w getrennt passt nicht in das L)
-export const WOHNFLUR_LIBRARY: readonly UnitPattern[] = Object.freeze([...WOHNFLUR_BASE, ...kitchenVariants(WOHNFLUR_BASE.filter((p) => p !== MG_3ZI_NORD_C && !LG_TIEF_WOHNFLUR_PATTERNS.includes(p)))].sort(byId));
+// Zonenbaukasten mit Zimmer an der Wohnküche (C3_WK_AZ): ohne eigene Küchenvarianten, wie im Baukasten aufgezählt
+export const WOHNFLUR_LIBRARY: readonly UnitPattern[] = Object.freeze([...WOHNFLUR_BASE, ...kitchenVariants(WOHNFLUR_BASE.filter((p) => p !== MG_3ZI_NORD_C && !LG_TIEF_WOHNFLUR_PATTERNS.includes(p))), ...BAUKASTEN_WF].sort(byId));
 const LIBRARY_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY, ...WOHNFLUR_LIBRARY].sort(byId));
 const LIBRARY_PREVIEW_WF: readonly UnitPattern[] = Object.freeze([...LIBRARY_PREVIEW, ...WOHNFLUR_LIBRARY].sort(byId));
 

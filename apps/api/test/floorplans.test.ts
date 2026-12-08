@@ -143,6 +143,10 @@ describe('Grundrissbibliothek', () => {
     const h = await token();
     const r = await request(app).get('/api/floor-plan-library').set(h).expect(200);
     expect(r.body.patterns.map((p: { id: string }) => p.id)).toEqual(['T-2Zi-a']);
+    // nachfragen statt eine Stunde zwischenspeichern: neue Beispielgrundrisse erscheinen sofort, unverändert → 304
+    expect(r.headers['cache-control']).toBe('private, no-cache');
+    expect(r.headers.etag).toBeTruthy();
+    await request(app).get('/api/floor-plan-library').set(h).set('If-None-Match', r.headers.etag).expect(304);
   });
 });
 
