@@ -307,4 +307,3 @@ def main():
     schreibe('bad-bewegungsflaechen-de.svg', bad_bewegungsflaechen())
     schreibe('wohnung-barrierefrei-de.svg', wohnung_barrierefrei())
     schreibe('feuerwehr-lageplan-de.svg', feuerwehr_lageplan())
-    schreibe('rettungswege-grundrisse-de.svg', rettungswege_grundrisse())

@@ -81,7 +81,15 @@ def signal(x, y):
     return f'<circle cx="{x}" cy="{y}" r="9" fill="none" stroke="{TINTE}" stroke-width="1.2"/><circle cx="{x}" cy="{y}" r="4.5" fill="{GELB}"/>'
 
 
+# Diese Bilder entstehen inzwischen aus echten App-Ergebnissen (app_*.py, app_lageplan.mjs) und dürfen von den
+# alten Schemazeichnungen nicht überschrieben werden
+APP_BILDER = re.compile(r'^(titel-.*|varianten-..|abstand-aufsicht-..|forma-lageplan-..|stellplatz-generator-..|plan-.*|tiefe-effizienz-..'
+                        r'|flaechenarten-regelgeschoss-..|wohnung-barrierefrei-de|rettungswege-grundrisse-de|ki-pruefbeispiel-..)\.svg$')
+
+
 def schreibe(name, inhalt):
+    if APP_BILDER.match(name):
+        return
     # Schrift in Signal-Orange ist auf Weiß zu hell: für <text> das dunkle Signal verwenden
     inhalt = re.sub(r'(<text[^>]*?fill=")' + VIOLETT + '"', lambda m: m.group(1) + '#C4502A"', inhalt)
     os.makedirs(OUT, exist_ok=True)

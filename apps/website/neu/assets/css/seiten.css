@@ -80,7 +80,9 @@
 .art__cta { margin-top: var(--s-64) !important; padding: var(--s-32); border-radius: var(--r-surface); background: var(--night, #131919); color: #fff; display: grid; gap: 12px; justify-items: start; }
 .art__cta p { color: rgba(255,255,255,.75); }
 .art__cta .art__cta-t { font: 500 var(--fs-zahl)/1.15 var(--font-display); color: #fff; }
-.art__cta .pill { margin-top: 8px; text-decoration: none; color: inherit; }
+.art__cta .pill { margin-top: 8px; text-decoration: none; }
+.art__cta .pill--accent { color: #131919; }
+.art__cta .pill--accent:hover { color: var(--akzent-100); }
 .art__todo { background: #fff3b0; }
 
 /* Glossar */

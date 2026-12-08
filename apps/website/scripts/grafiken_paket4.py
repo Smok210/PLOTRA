@@ -262,7 +262,6 @@ def param_setback():
 def main_p4():
     for L in ('de', 'en'):
         schreibe(f'ki-kategorien-{L}.svg', ki_kategorien(L))
-        schreibe(f'ki-pruefbeispiel-{L}.svg', ki_pruefung(L))
         schreibe(f'ki-hybrid-{L}.svg', ki_hybrid(L))
     schreibe('grasshopper-bausteine-en.svg', gh_bausteine())
     schreibe('grasshopper-matrix-en.svg', gh_matrix())
