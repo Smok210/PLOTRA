@@ -432,6 +432,10 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   }
   if (wid < 2 * fw) return;
   const L = core.landing;
+  // Aufzug im Treppenauge (stair2+liftInEye): der Kern ist breiter als tief, die Läufe laufen trotzdem quer zum Podest
+  // beiderseits des Schachts – vorher lagen sie nach dem Seitenverhältnis längs und der Schacht quer über einem Lauf
+  const eyeLift = core.placement.baustein.kind === 'stair2+liftInEye' && core.liftRect ? core.liftRect : null;
+  if (eyeLift) return eyeLiftSteps(c, core, eyeLift, base);
   // Geschosspodest at the low end of the long axis if the landing lies there
   const landLow = core.hochhaus ? core.hochhaus.stairEntryLow : alongY ? (L.y1 <= s.y0 + 1 || (L.y0 + L.y1) / 2 < (s.y0 + s.y1) / 2) : (L.x1 <= s.x0 + 1 || (L.x0 + L.x1) / 2 < (s.x0 + s.x1) / 2);
   const p0 = alongY ? s.y0 : s.x0;
@@ -450,6 +454,37 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   push(c, { ...base, kind: 'line', pts: alongY ? [{ x: mid, y: Math.round(runLo) }, { x: mid, y: Math.round(runHi) }] : [{ x: Math.round(runLo), y: mid }, { x: Math.round(runHi), y: mid }] });
   for (let k = 1; k < n; k++) {
     const t = runLo + ((runHi - runLo) * k) / n;
+    push(c, { ...base, kind: 'line', pts: seg(t, q0, q0 + fw) });
+    push(c, { ...base, kind: 'line', pts: seg(t, q1 - fw, q1) });
+  }
+}
+
+/**
+ * Zweiläufige Treppe mit dem Aufzug im Auge: Läufe quer zum Geschosspodest links und rechts des Schachts, Zwischenpodest an
+ * der Rückwand hinter dem Schacht. Die Stufen beginnen am Zwischenpodest im echten Auftritt; wo der Schacht tiefer ist als ein
+ * Lauf, bleibt vor dem Geschosspodest ein Stück Podest neben dem Schacht. Kein Augenstrich – dort steht der Aufzug.
+ */
+function eyeLiftSteps(c: Ctx, core: CoreLayout, li: Rect, base: { layer: DxfLayer; style: 'core'; elementId: Id; zone: Zone }): void {
+  const s = core.stairRect;
+  const L = core.landing;
+  const fw = core.flightWidth;
+  const alongY = L.y0 >= s.y1 - 1 || L.y1 <= s.y0 + 1;
+  const p0 = alongY ? s.y0 : s.x0;
+  const p1 = alongY ? s.y1 : s.x1;
+  const q0 = alongY ? s.x0 : s.y0;
+  const q1 = alongY ? s.x1 : s.y1;
+  const landLow = alongY ? (L.y0 + L.y1) / 2 < (s.y0 + s.y1) / 2 : (L.x0 + L.x1) / 2 < (s.x0 + s.x1) / 2;
+  const seg = (t: number, a: number, b: number) => (alongY ? [{ x: Math.round(a), y: Math.round(t) }, { x: Math.round(b), y: Math.round(t) }] : [{ x: Math.round(t), y: Math.round(a) }, { x: Math.round(t), y: Math.round(b) }]);
+  // Zwischenpodest: von der Rückwand bis an die Rückseite des Schachts
+  const podest = landLow ? (alongY ? li.y1 : li.x1) : alongY ? li.y0 : li.x0;
+  const free = landLow ? podest - p0 : p1 - podest;
+  if (free <= 0 || q1 - q0 < 2 * fw) return;
+  push(c, { ...base, kind: 'line', pts: seg(podest, q0, q1) });
+  const n = Math.max(1, Math.ceil((core.placement.baustein.risers ?? 16) / 2) - 1);
+  const tread = Math.min(core.placement.baustein.tread ?? free / n, free / n);
+  const dir = landLow ? -1 : 1;
+  for (let k = 1; k <= n; k++) {
+    const t = podest + dir * k * tread;
     push(c, { ...base, kind: 'line', pts: seg(t, q0, q0 + fw) });
     push(c, { ...base, kind: 'line', pts: seg(t, q1 - fw, q1) });
   }

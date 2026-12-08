@@ -47,6 +47,18 @@ describe('buildCoreBaustein', () => {
     }
   });
 
+  it('stair2+liftInEye: Schacht zwischen den Läufen, Zwischenpodest an der Rückwand hinter ihm', () => {
+    const P = makeProfileView('SN');
+    const cb = buildCoreBaustein('stair2+liftInEye', P, b6, 'standard');
+    const st = stairDims(P, b6.storeyHeight);
+    const l = cb.lift!;
+    expect(l.y0).toBeGreaterThanOrEqual(st.coreWall + cb.flightWidth); // nicht im Zwischenpodest
+    expect(l.y1).toBe(cb.landing.y0); // Tür zum Geschosspodest
+    expect(l.x0).toBeGreaterThanOrEqual(cb.flightWidth); // nicht in einem Lauf
+    expect(l.x1).toBeLessThanOrEqual(cb.w - cb.flightWidth);
+    expect(cb.tread).toBe(st.tread);
+  });
+
   it('stairPunkthaus: landing hall fits two entries on each side; inside core with smoke vent', () => {
     const cb = buildCoreBaustein('stairPunkthaus', makeProfileView('SN'), b6, 'standard');
     expect(cb.landing.y1 - cb.landing.y0).toBeGreaterThanOrEqual(2250);

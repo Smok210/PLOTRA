@@ -187,7 +187,10 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
       const l = lift as NonNullable<typeof lift>;
       const ld = landingDepth(P, mode, fw, true);
       w = up(2 * fw + l.w + 2 * st.coreWall);
-      const d0 = Math.max(st.stairD, up(l.d + st.coreWall));
+      // Der Aufzug steht im Auge zwischen den Läufen, das Zwischenpodest läuft an der Rückwand hinter ihm durch: Rückwand +
+      // Zwischenpodest + Schacht. Vorher nur Rückwand + Schacht – der Schacht ragte ins Zwischenpodest, im Plan lag er quer
+      // über einem Lauf (Blog-Grafiken 08.12.2026, G1-Z2-25x13 Var. 1/2/4/10). Läufe kürzer als der Schacht enden am Podest.
+      const d0 = Math.max(st.stairD, up(st.coreWall + fw + l.d));
       d = d0 + ld;
       stair = rect(0, 0, w, d0);
       const lx = up(Math.floor((w - l.w) / 2 / GRID_MM) * GRID_MM);
@@ -361,6 +364,7 @@ export function buildCoreBaustein(kind: CoreKind, P: ProfileView, b: BuildingPar
     refs: [...new Set(refs)],
   };
   if (landingExt) out.landingExt = landingExt;
+  if (kind === 'stair2+liftInEye') out.tread = st.tread;
   if (liftR && lift) {
     out.lift = liftR;
     out.liftCar = quer ? quer.car : lift.car;
