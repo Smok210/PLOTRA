@@ -44,7 +44,6 @@ export const THEMEN: Thema[] = [
     fragen: [
       ['Erzeugt PLOTRA Bilder oder echte Grundrisse?', 'Grundrisse als Geometrie: Wände, Türen, Fenster, Räume mit Flächen und Möbel. Sie lassen sich bearbeiten und als DXF exportieren.'],
       ['Nach welcher Bauordnung wird geprüft?', 'Nach der Bauordnung des Standorts. Im Beispiel Dresden nach Sächsischer Bauordnung.'],
-      ['Ab welchem Tarif gibt es Grundrisse?', 'Grundrisse und Möblierung gehören zum Tarif Pro. Mit Free rechnen Sie Grundstück, Standort und Baukörper.'],
     ],
     artikel: ['ki-grundriss-generator', 'parametrischer-grundriss-generator', 'regelbasierte-grundrissplanung'],
     produkt: { name: 'Grundrisse', href: '/produkt/grundrisse/' },

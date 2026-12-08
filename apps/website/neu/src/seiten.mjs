@@ -303,14 +303,14 @@ export function kontaktSeite(c, r, recht, altPath) {
   const text = de ? 'Adresse oder Flurstück:\nBundesland:\nWas Sie wissen möchten:\n' : 'Address or parcel:\nGerman state:\nWhat you would like to know:\n';
   const mailto = `mailto:${recht.email}?subject=${encodeURIComponent(betreff)}&body=${encodeURIComponent(text)}`;
   const zeilen = de
-    ? [['Adresse oder Flurstück', 'Leipziger Straße 1, Dresden oder 848/a'], ['Bundesland', 'bestimmt die Landesbauordnung, im Beispiel die Sächsische'], ['Ihre Frage', 'Termin oder Tarif Team']]
-    : [['Address or parcel', 'Leipziger Straße 1, Dresden or 848/a'], ['German state', 'sets the building code, Saxony in the example'], ['Your question', 'a demo or the Team plan']];
+    ? [['Adresse oder Flurstück', 'Leipziger Straße 1, Dresden oder 848/a'], ['Bundesland', 'bestimmt die Landesbauordnung, im Beispiel die Sächsische'], ['Ihre Frage', 'Termin für eine Demo']]
+    : [['Address or parcel', 'Leipziger Straße 1, Dresden or 848/a'], ['German state', 'sets the building code, Saxony in the example'], ['Your question', 'a date for a demo']];
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, {
   crumb: [[c.sub.back, r + (c.home || '')], [L[c.lang].kontakt]],
   h: de ? ['Demo an Ihrem Grundstück.', ''] : ['A demo on your plot.', ''],
-  lead: de ? 'Schicken Sie uns Adresse oder Flurstück, wir melden uns mit einem Termin. Fragen zum Tarif Team gehen an dieselbe Adresse.' : 'Send us an address or parcel and we will get back to you with a date. Questions about the Team plan go to the same address.',
+  lead: de ? 'Schicken Sie uns Adresse oder Flurstück, wir melden uns mit einem Termin.' : 'Send us an address or parcel and we will get back to you with a date.',
   extra: `<p class="phead__mail"><a href="mailto:${recht.email}">${esc(recht.email)}</a></p>`,
 })}
 <section class="contact">

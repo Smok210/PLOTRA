@@ -561,51 +561,6 @@ ${footer(c, r)}`;
   return page({ c, r, body, title: p.title, desc: p.desc, cls: 'is-sub', altPath: `${other.home}${other.sub.pages[key].slug}/` });
 }
 
-// ---------- Preise ----------
-export function pageHead(c, r, x, cls = '') {
-  return `<section class="phead ${cls}">
-  <div class="field field--page" aria-hidden="true">${grain('ph')}</div>
-  <div class="wrap">
-    <p class="crumb"><a href="${r}${c.home || './'}">${esc(c.sub.back)}</a><span>/</span>${esc(x.crumb)}</p>
-    <h1 class="h1 phead__h" data-split="hero">${esc(x.h[0])} <span class="mute">${esc(x.h[1])}</span></h1>
-    <p class="lead phead__lead" data-split="lines">${esc(x.lead)}</p>
-  </div>
-</section>`;
-}
-
-export function pricePage(c, r, other) {
-  const x = c.pricing;
-  const body = `${header(c, r)}
-<main id="inhalt" class="main main--sub main--light">
-${pageHead(c, r, x)}
-<section class="plans">
-  <div class="wrap plans__grid">
-    ${x.plans
-      .map(
-        (pl, i) => `<article class="plan${pl.hot ? ' plan--hot' : ''}" data-reveal style="--d:${i * 0.08}s">
-      <header class="plan__head"><h2 class="plan__name">${esc(pl.name)}</h2>${pl.hot ? `<span class="plan__hot">${esc(pl.hot)}</span>` : ''}</header>
-      <p class="plan__price"><b>${esc(pl.price)}</b>${pl.per ? `<span>${esc(x[pl.per])}</span>` : ''}</p>
-      <p class="plan__text">${esc(pl.text)}</p>
-      <a class="pill ${pl.hot ? 'pill--accent' : 'pill--line'} plan__cta" href="${pl.mail ? `mailto:${c.faq.mail}` : WL(c)}"><span>${esc(pl.cta)}</span>${arrow}</a>
-      <ul class="plan__list">${pl.items.map((t) => `<li><span class="plan__ok">${check}</span>${esc(t)}</li>`).join('')}</ul>
-    </article>`
-      )
-      .join('')}
-  </div>
-</section>
-<section class="credits">
-  <div class="wrap credits__grid">
-    <div><h2 class="h2" data-split="lines">${esc(x.creditsH)}</h2><p class="lead" data-reveal>${esc(x.creditsP)}</p></div>
-    <ul class="credits__list" data-reveal>${x.credits.map(([t, v]) => `<li><span>${esc(t)}</span><b class="${v === '0' ? '' : 'is-cost'}">${esc(v)}</b></li>`).join('')}</ul>
-  </div>
-</section>
-${faq(c, x.faq.map((i) => c.faq.items[i]), c.sub.faqH)}
-${cta(c, { pin: false })}
-</main>
-${footer(c, r)}`;
-  return page({ c, r, body, title: x.title, desc: x.desc, cls: 'is-sub is-light', altPath: `${other.home}${other.pricing.slug}/` });
-}
-
 // ---------- Blog ----------
 const cover = (post, cls = '') => `<span class="cover cover--${post.theme} ${cls}" aria-hidden="true">${grain('cv-' + post.slug)}${isoScene(VARIANTS[post.variant], { cls: 'iso--cover' })}</span>`;
 const postMeta = (c, post) => `<span class="post__meta"><span class="post__tag">${esc(post.tag)}</span><span>${esc(post.date)}</span><span>${post.min} ${esc(c.blog.min)}</span></span>`;

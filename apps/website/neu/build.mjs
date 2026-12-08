@@ -5,7 +5,7 @@ import { mkdirSync, writeFileSync, rmSync, cpSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { content } from './src/content.mjs';
-import { homePage, subPage, pricePage } from './src/templates.mjs';
+import { homePage, subPage } from './src/templates.mjs';
 import { extra } from './src/extra.mjs';
 import { pv } from './src/problem.mjs';
 import { ladeInhalte, renderMdx, PFAD, CLUSTER, CLUSTER_IDS } from './src/inhalt.mjs';

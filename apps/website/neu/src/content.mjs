@@ -145,7 +145,7 @@ const de = {
     h: ['Häufige', 'Fragen.'],
     note: 'Etwas fehlt?', contact: 'Schreiben Sie uns', mail: 'hello@plotra.ai',
     items: [
-      ['Wann kann ich PLOTRA nutzen?', 'PLOTRA startet als geschlossene Beta. Tragen Sie sich in die Warteliste ein, dann laden wir Sie in einer der nächsten Runden ein. Preise veröffentlichen wir zum allgemeinen Start.'],
+      ['Wann kann ich PLOTRA nutzen?', 'PLOTRA startet als geschlossene Beta. Tragen Sie sich in die Warteliste ein, dann laden wir Sie in einer der nächsten Runden ein.'],
       ['Für welche Grundstücke funktioniert PLOTRA?', 'Die Baurechtsprüfung gilt für Deutschland. Jedes der 16 Bundesländer hat ein eigenes Regelprofil nach seiner Landesbauordnung, mit Fundstelle je Wert.'],
       ['Woher kommen die Daten?', 'Aus amtlichen Quellen: ALKIS-Kataster, LoD2-Gebäude und das Geländemodell DGM1, dazu Bebauungspläne, Lärm- und Hochwasserkarten. Die Quelle steht an jeder Karte.'],
       ['Ersetzt PLOTRA das Architekturbüro?', 'Nein. PLOTRA beschleunigt die frühe Phase: Machbarkeit, Varianten, Kennzahlen. Die Ergebnisse sind nachvollziehbar und lassen sich als DXF, IFC oder Rhino-Datei im eigenen Werkzeug weiterbearbeiten.'],
@@ -379,7 +379,7 @@ const en = {
     h: ['Common', 'questions.'],
     note: 'Something missing?', contact: 'Write to us', mail: 'hello@plotra.ai',
     items: [
-      ['When can I use PLOTRA?', 'PLOTRA is launching as a closed beta. Join the waitlist and we will invite you in one of the next rounds. Pricing will be published at general launch.'],
+      ['When can I use PLOTRA?', 'PLOTRA is launching as a closed beta. Join the waitlist and we will invite you in one of the next rounds.'],
       ['Which plots does PLOTRA work for?', 'The building law check applies to Germany. Each of the 16 federal states has its own rule profile based on its building code, with a citation for every value.'],
       ['Where does the data come from?', 'From official sources: the ALKIS cadastre, LoD2 buildings and the DGM1 terrain model, plus zoning plans, noise and flood maps. Every map names its source.'],
       ['Does PLOTRA replace the architect?', 'No. PLOTRA speeds up the early phase: feasibility, options, key figures. Results are traceable and can be taken further in your own tools as DXF, IFC or Rhino files.'],
