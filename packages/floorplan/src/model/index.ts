@@ -1412,6 +1412,8 @@ export interface CoreBaustein {
   stair: Rect;
   flightWidth: Mm;
   risers: number;
+  /** Auftrittstiefe (nur stair2+liftInEye: die Läufe neben dem Aufzug sind kürzer als der Schacht, Stufen im echten Maß) */
+  tread?: Mm;
   lift?: Rect;
   liftCar?: [Mm, Mm];
   landing: Rect;                      // free landing / Podest (>= 1.5×1.5 BF)
