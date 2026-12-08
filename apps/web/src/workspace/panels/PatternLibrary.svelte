@@ -1,0 +1,493 @@
+<script lang="ts">
+  import { PAL } from '../../lib/palette.gen';
+  // Grundrissbibliothek (Prinzip wie die Typenbibliotheken anderer Planungswerkzeuge, Inhalt ausschließlich unsere
+  // eigenen Muster aus @plotra/floorplan): durchsuchbar, gefiltert nach Wohnungstyp und Feldart, je Muster
+  // Beschreibung, Anwendungsbereich und – soweit vorhanden – ein vom Generator abgeleiteter Beispielgrundriss.
+  // Alle Beispielgrundrisse im gleichen Maßstab.
+  import Modal from '../../components/ui/Modal.svelte';
+  import SearchInput from '../../components/ui/SearchInput.svelte';
+  import Spinner from '../../components/ui/Spinner.svelte';
+  import { accessVariantApi, floorPlanApi, unitPatternApi } from '../../lib/api/endpoints';
+  import AccessVariantCard from '../agent/AccessVariantCard.svelte';
+  import { officeAccessVariants } from '../../lib/workspace/accessVariants.svelte';
+  import type { AccessVariant } from '../../lib/workspace/accessVariants';
+  import Badge from '../../components/ui/Badge.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import { commonFrame } from '../../lib/workspace/planThumbs';
+  import { roomFill } from '../../lib/workspace/roomColors';
+  import PatternPlan from '../agent/PatternPlan.svelte';
+  import { countByUnitType, filterPatterns, officeAsCatalog, previewBounds, roomArea, type CatalogPattern, type OfficePattern, type PatternCatalog } from '../../lib/workspace/patternLibrary';
+  import { formatNumber } from '../../lib/util/math';
+  import { t } from '../../lib/i18n/index.svelte';
+
+  let { open = $bindable(false) }: { open: boolean } = $props();
+
+  /** Dialog an <body> hängen: das linke Panel bildet einen eigenen Stapelkontext (sonst liegt der Inspector darüber) */
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
+  let catalog = $state<PatternCatalog | null>(null);
+  let error = $state<string | null>(null);
+  let loading = $state(false);
+  let query = $state('');
+  let unitType = $state<string | null>(null);
+  let slotKind = $state<string | null>(null);
+  let onlyPreview = $state(false);
+  let openId = $state<string | null>(null);
+
+  /** eigene Muster des Büros (vom Assistenten entworfen), jedes Öffnen neu geladen */
+  let office = $state<OfficePattern[]>([]);
+  let officeBusy = $state<string | null>(null);
+  $effect(() => {
+    if (!open) return;
+    unitPatternApi
+      .list()
+      .then((r) => (office = r.patterns))
+      .catch(() => (office = []));
+  });
+  async function setOffice(p: OfficePattern, s: 'active' | 'off' | 'delete') {
+    officeBusy = p.id;
+    try {
+      if (s === 'delete') {
+        await unitPatternApi.remove(p.id);
+        office = office.filter((x) => x.id !== p.id);
+      } else {
+        const n = await unitPatternApi.setStatus(p.id, s);
+        office = office.map((x) => (x.id === p.id ? n : x));
+      }
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    } finally {
+      officeBusy = null;
+    }
+  }
+  /** Erschließungsvarianten des Büros */
+  let access = $state<AccessVariant[]>([]);
+  $effect(() => {
+    if (!open) return;
+    accessVariantApi
+      .list()
+      .then((r) => (access = r.variants))
+      .catch(() => (access = []));
+  });
+  async function removeAccess(v: AccessVariant) {
+    try {
+      await accessVariantApi.remove(v.id);
+      access = access.filter((x) => x.id !== v.id);
+      await officeAccessVariants.load(true);
+    } catch (e) {
+      error = e instanceof Error ? e.message : String(e);
+    }
+  }
+  const officeList = $derived(filterPatterns(office.map(officeAsCatalog), { query, unitType, slotKind }).map((c) => office.find((o) => o.id === c.id)!));
+
+  $effect(() => {
+    if (!open || catalog || loading) return;
+    loading = true;
+    error = null;
+    floorPlanApi
+      .library()
+      .then((c) => (catalog = c))
+      .catch((e) => (error = e instanceof Error ? e.message : String(e)))
+      .finally(() => (loading = false));
+  });
+
+  const UNIT_TYPES = ['1Zi', '2Zi', '3Zi', '4Zi', '5Zi'];
+  const KINDS: [string, string][] = [
+    ['dual', 'through unit'],
+    ['single', 'single-aspect unit'],
+    ['head', 'end unit'],
+    ['corner', 'corner unit'],
+    ['L', 'L-shaped unit at the core'],
+    ['point', 'point house']
+  ];
+  const kindLabel = (k: string) => t(KINDS.find((x) => x[0] === k)?.[1] ?? k);
+  const zi = (u: string) => t('{n}-room', { n: u.replace('Zi', '') });
+
+  const all = $derived(catalog?.patterns ?? []);
+  const counts = $derived(countByUnitType(all));
+  // Muster mit Beispielgrundriss zuerst (sonst Reihenfolge der Bibliothek, nach Kennung)
+  const list = $derived(
+    filterPatterns(all, { query, unitType, slotKind })
+      .filter((p) => !onlyPreview || p.preview)
+      .sort((a, b) => Number(!!b.preview) - Number(!!a.preview))
+  );
+  const withPreview = $derived(all.filter((p) => p.preview).length);
+  /** ein Rahmen für alle Beispielgrundrisse: gleicher Maßstab */
+  const frame = $derived(commonFrame(all.filter((p) => p.preview).map((p) => previewBounds(p.preview!)), 4 / 3, 0.6));
+  const stale = $derived(!!catalog && !!catalog.previewsVersion && catalog.previewsVersion !== catalog.handLibraryVersion);
+
+  // Legende in den Raumfarben des Grundrisses (roomColors.ts), dazu Loggia und der Eingangspfeil
+  const LEGEND: [string, string][] = [
+    ['WOHNEN', 'Living rooms'],
+    ['KUECHE', 'Kitchen'],
+    ['SCHLAFEN', 'Bedrooms'],
+    ['BAD', 'Bath/WC'],
+    ['DIELE', 'Hall/corridor'],
+    ['ABSTELL', 'Storage rooms'],
+    ['FREISITZ', 'Loggia']
+  ];
+</script>
+
+{#snippet plan(p: CatalogPattern)}
+  <PatternPlan preview={p.preview!} {frame} label={p.id} />
+{/snippet}
+
+<div use:portal>
+<Modal bind:open title={t('Floor plan library')} description={t('Our own unit patterns of the floor plan generator – searchable, filtered by unit type and field kind.')} width="min(64rem, 96vw)">
+  {#if loading}
+    <div class="center"><Spinner /></div>
+  {:else if error}
+    <p class="err">{error}</p>
+  {:else if catalog}
+    <div class="bar">
+      <SearchInput bind:value={query} placeholder={t('Search patterns (e.g. Wohnküche, Laubengang, Z2-3Zi)')} label={t('Search patterns')} stretch />
+    </div>
+    <div class="chips" role="radiogroup" aria-label={t('Unit type')}>
+      <button role="radio" aria-checked={unitType === null} class:on={unitType === null} onclick={() => (unitType = null)}>{t('All')} <span class="n">{all.length}</span></button>
+      {#each UNIT_TYPES as u (u)}
+        <button role="radio" aria-checked={unitType === u} class:on={unitType === u} disabled={!counts[u]} onclick={() => (unitType = unitType === u ? null : u)}>{zi(u)} <span class="n">{counts[u] ?? 0}</span></button>
+      {/each}
+    </div>
+    <div class="chips" role="radiogroup" aria-label={t('Field kind')}>
+      <button role="radio" aria-checked={slotKind === null} class:on={slotKind === null} onclick={() => (slotKind = null)}>{t('All field kinds')}</button>
+      {#each KINDS as [k] (k)}
+        <button role="radio" aria-checked={slotKind === k} class:on={slotKind === k} onclick={() => (slotKind = slotKind === k ? null : k)}>{kindLabel(k)}</button>
+      {/each}
+      <label class="only"><input type="checkbox" bind:checked={onlyPreview} /> {t('only with example plan')} ({withPreview})</label>
+    </div>
+    <div class="legend" aria-hidden="true">
+      {#each LEGEND as [g, l] (g)}<span><i style:background={roomFill(g)}></i>{t(l)}</span>{/each}
+      <span><svg class="arrow" viewBox="0 0 16 10" aria-hidden="true"><path d="M1 5H9" stroke={PAL.graphite100} stroke-width="1.6" /><path d="M15 5L8 1V9Z" fill={PAL.graphite100} /></svg>{t('Apartment entrance')}</span>
+      <span class="muted">{t('All example plans in the same scale, rooms on wall axes.')}</span>
+    </div>
+    {#if stale}
+      <p class="warn">{t('Example plans are from library version {a}, the library is at {b} – regenerate the previews.', { a: catalog.previewsVersion ?? '–', b: catalog.handLibraryVersion })}</p>
+    {/if}
+
+    {#if access.length}
+      <h3 class="sec">{t('Access variants of your office')}</h3>
+      <p class="muted">{t('Designed with the assistant: own numbers of units per section, unit types, depths and lengths on the access types of the generator. Active variants are used by every generation of your office where they fit.')}</p>
+      <ul class="grid">
+        {#each access as v (v.id)}
+          <li class="acard">
+            <AccessVariantCard variant={v} />
+            <Button size="small" variant="ghost" onclick={() => removeAccess(v)}>{t('Delete')}</Button>
+          </li>
+        {/each}
+      </ul>
+    {/if}
+    {#if officeList.length}
+      <h3 class="sec">{t('Patterns of your office')}</h3>
+      <p class="muted">{t('Designed with the assistant and checked on the test bench of the generator. Active patterns are used by every floor plan calculation of your office next to the built-in ones.')}</p>
+      <ul class="grid">
+        {#each officeList as o (o.id)}
+          {@const p = officeAsCatalog(o)}
+          <li class="card">
+            <div class="fig" class:none={!p.preview}>
+              {#if p.preview}{@render plan(p)}{:else}<div class="nofig">{t('No example plan')}</div>{/if}
+            </div>
+            <div class="body">
+              <div class="head">
+                <span class="tags">
+                  {#if o.status === 'active'}<Badge tone="green">{t('active for the office')}</Badge>{:else if o.status === 'off'}<Badge tone="grey">{t('switched off')}</Badge>{:else}<Badge tone="grey">{t('draft')}</Badge>{/if}
+                  <span class="tag">{zi(o.unitType)}</span>
+                  {#each o.slotKinds as k (k)}<span class="tag soft">{kindLabel(k)}</span>{/each}
+                </span>
+              </div>
+              <p class="label">{o.label}</p>
+              <p class="muted">{o.bench.passes ? t('Test bench: works in {n} of {m} test fields', { n: o.bench.derived, m: o.bench.applicable }) : t('Test bench: works in no test field yet')}</p>
+              <div class="oact">
+                {#if o.status === 'active'}
+                  <Button size="small" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'off')}>{t('Switch off')}</Button>
+                {:else if o.bench.passes}
+                  <Button size="small" variant="primary" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'active')}>{t('Activate for the office')}</Button>
+                {/if}
+                <Button size="small" variant="ghost" disabled={officeBusy === o.id} onclick={() => setOffice(o, 'delete')}>{t('Delete')}</Button>
+              </div>
+            </div>
+          </li>
+        {/each}
+      </ul>
+      <h3 class="sec">{t('Built-in patterns')}</h3>
+    {/if}
+    <p class="count">{t('{n} of {m} patterns', { n: list.length, m: all.length })} · <span class="mono">{catalog.handLibraryVersion}</span></p>
+    <ul class="grid">
+      {#each list as p (p.id)}
+        <li class="card">
+          <div class="fig" class:none={!p.preview}>
+            {#if p.preview}
+              {@render plan(p)}
+            {:else}
+              <div class="nofig">{t('No example plan')}</div>
+            {/if}
+          </div>
+          <div class="body">
+            <div class="head">
+              <span class="mono id">{p.id}</span>
+              <span class="tags">
+                {#each p.unitTypes as u (u)}<span class="tag">{zi(u)}</span>{/each}
+                {#each p.slotKinds as k (k)}<span class="tag soft">{kindLabel(k)}</span>{/each}
+              </span>
+            </div>
+            <p class="label">{p.label_de}</p>
+            {#if p.preview}
+              <p class="muted">{t('Example: field {w} × {d} m, {kind}', { w: formatNumber(p.preview.field.w, 2), d: formatNumber(p.preview.field.d, 2), kind: p.preview.field.label_de })} · {p.preview.rooms.length} {t('rooms')} · {formatNumber(p.preview.rooms.reduce((s, r) => s + roomArea(r.rects), 0), 0)} m²</p>
+            {/if}
+            <button class="more" type="button" aria-expanded={openId === p.id} onclick={() => (openId = openId === p.id ? null : p.id)}>{openId === p.id ? t('Less') : t('Details')}</button>
+            {#if openId === p.id}
+              <dl>
+                <dt>{t('Applies when')}</dt><dd class="mono">{p.requires || '–'}</dd>
+                {#if p.typologies.length}<dt>{t('Typologies')}</dt><dd>{p.typologies.join(', ')}</dd>{/if}
+                <dt>{t('Family')}</dt><dd class="mono">{p.family}</dd>
+                {#if p.kitchenVariants.length}<dt>{t('Kitchen variants')}</dt><dd>{p.kitchenVariants.map((k) => (k === 'kn' ? t('kitchen niche') : t('closed kitchen'))).join(', ')}</dd>{/if}
+                {#if p.freisitz}<dt>{t('Outdoor space')}</dt><dd>{t('Loggia')}</dd>{/if}
+                {#if p.source_de}<dt>{t('Source')}</dt><dd>{p.source_de}</dd>{/if}
+              </dl>
+            {/if}
+          </div>
+        </li>
+      {:else}
+        <li class="empty">{t('No pattern matches the filter.')}</li>
+      {/each}
+    </ul>
+  {/if}
+</Modal>
+</div>
+
+<style>
+  .sec {
+    margin: 12px 0 4px;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .acard {
+    list-style: none;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+    align-items: flex-start;
+  }
+  .oact {
+    display: flex;
+    gap: 6px;
+    margin-top: 6px;
+  }
+  .center {
+    display: grid;
+    place-items: center;
+    padding: 40px;
+  }
+  .err,
+  .warn {
+    font-size: var(--ui-fs-2);
+    color: var(--ui-danger);
+  }
+  .warn {
+    color: var(--ui-warn-text);
+  }
+  .bar {
+    margin-bottom: 8px;
+  }
+  .chips {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px;
+    margin-bottom: 6px;
+  }
+  /* Filter: Zweitknopf klein (Haarlinie var(--fog-75)), gewählt = Fliederhauch mit violetter Kante */
+  .chips button {
+    height: 28px;
+    padding: 0 10px;
+    border: 1px solid var(--linie-knopf);
+    border-radius: var(--r-knopf-s);
+    background: var(--white);
+    font: inherit;
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte);
+    cursor: pointer;
+    transition: border-color 160ms var(--kurve), background-color 160ms var(--kurve);
+  }
+  .chips button:hover:not(:disabled):not(.on) {
+    border-color: var(--tinte);
+  }
+  .chips button.on {
+    border-color: var(--zustand);
+    background: var(--v-50);
+    color: var(--tinte);
+    font-weight: 600;
+  }
+  .chips button:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  .chips button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .chips .n {
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
+  }
+  .only {
+    margin-left: auto;
+    display: inline-flex;
+    gap: 5px;
+    align-items: center;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .legend {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 12px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    margin: 4px 0 6px;
+  }
+  .legend span {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+  }
+  .legend .arrow {
+    width: 16px;
+    height: 10px;
+  }
+  .legend i {
+    width: 9px;
+    height: 9px;
+    border-radius: var(--r-balken);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--graphite-100) 15%, transparent);
+  }
+  .count {
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+    margin: 6px 0;
+  }
+  .grid {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+    gap: 10px;
+  }
+  .card {
+    display: flex;
+    flex-direction: column;
+    border: 1px solid var(--linie);
+    border-radius: var(--r-panel);
+    overflow: hidden;
+    background: var(--white);
+  }
+  .fig {
+    background: var(--flaeche-plan);
+    border-bottom: 1px solid var(--linie-2);
+    aspect-ratio: 4 / 3;
+  }
+  .fig.none {
+    aspect-ratio: auto;
+    height: 52px;
+  }
+  .nofig {
+    height: 100%;
+    display: grid;
+    place-items: center;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .body {
+    padding: 8px 10px 10px;
+    display: flex;
+    flex-direction: column;
+    gap: 4px;
+  }
+  .head {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 8px;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .id {
+    font: 500 var(--fs-wert) var(--font-family-mono);
+    color: var(--tinte);
+  }
+  .mono {
+    font-family: var(--font-family-mono);
+    font-size: var(--ui-fs-1);
+  }
+  .tags {
+    display: inline-flex;
+    flex-wrap: wrap;
+    gap: 3px;
+  }
+  .tag {
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
+    font-size: 11.5px;
+    font-weight: 500;
+  }
+  .tag.soft {
+    background: var(--segment);
+    color: var(--tinte-2);
+  }
+  .label {
+    margin: 0;
+    font-size: var(--ui-fs-2);
+    color: var(--ui-text);
+    line-height: 1.35;
+  }
+  .muted {
+    margin: 0;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  .more {
+    align-self: flex-start;
+    border: 0;
+    background: none;
+    padding: 0;
+    font: inherit;
+    font-size: var(--ui-fs-1);
+    font-weight: 600;
+    color: var(--v-500);
+    cursor: pointer;
+  }
+  .more:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  dl {
+    margin: 2px 0 0;
+    display: grid;
+    grid-template-columns: max-content 1fr;
+    gap: 2px 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--ui-text-2);
+  }
+  dt {
+    font-weight: 500;
+    color: var(--tinte);
+  }
+  dd {
+    margin: 0;
+    overflow-wrap: anywhere;
+  }
+  .empty {
+    grid-column: 1 / -1;
+    padding: 20px;
+    text-align: center;
+    color: var(--ui-text-2);
+    font-size: var(--ui-fs-2);
+  }
+</style>

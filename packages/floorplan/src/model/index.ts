@@ -108,7 +108,17 @@ export const HWR_TAG = 'hwr' as const;
 export const ANKLEIDE_TAG = 'ak' as const;
 
 export type Mode = 'standard' | 'BF' | 'R';
-export type StateId = 'SN' | 'BY';
+/** Kürzel der 16 Länder (ISO 3166-2:DE). */
+export const LAND_IDS = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH'] as const;
+export type LandId = (typeof LAND_IDS)[number];
+/** Profil der Musterbauordnung: Rückfall für jedes Land ohne eigenes Profil (Nutzerentscheidung 17.11.2026). */
+export const FALLBACK_STATE = 'MBO' as const;
+/**
+ * Landesrecht einer Berechnung: ein Land oder die Musterbauordnung. Ob ein Land ein eigenes Profil hat, entscheiden
+ * allein die Daten (Block in state-profiles.json); ohne Block wird nach `FALLBACK_STATE` gerechnet (core/stateLaw.ts).
+ * Ein weiteres Land braucht deshalb keine Änderung an diesem Typ.
+ */
+export type StateId = LandId | typeof FALLBACK_STATE;
 export type FundingId = 'SN' | 'BY' | 'BE2026' | 'WIEN' | 'CH' | 'free';
 /** 'KalibriertCH' (RFC 010/011, AP-4): weights calibrated against SD v3 (AP-11); until then equal to 'Default'. */
 /** RFC 020 (Nutzer 04.11.2026): priorities Ausgewogen (Default), Wirtschaftlichkeit, Wohnqualität, Förderung (GefoerdertDE) set the group weights. */
@@ -116,6 +126,14 @@ export type ScoringPresetId = 'Default' | 'Wirtschaftlich' | 'Wohnqualitaet' | '
 export type Effort = 'fast' | 'normal' | 'thorough';
 
 export type FacadeTag = 'quiet' | 'noisy' | 'gallery' | 'street' | 'court' | 'noWindows';
+
+/**
+ * Lärmklasse einer Fassade (Regelwerk Umweltfaktoren, rules/environment.ts): ruhig (Lärmpegelbereich I–II,
+ * maßgeblicher Außenlärmpegel ≤ 60 dB(A)), mäßig (III, 61–65), laut (IV, 66–70), sehr laut (V–VII, > 70).
+ */
+export type NoiseClass = 'quiet' | 'moderate' | 'loud' | 'very_loud';
+/** Lärmpegelbereich nach DIN 4109-1:2018-01, Tabelle 7 */
+export type Laermpegelbereich = 'I' | 'II' | 'III' | 'IV' | 'V' | 'VI' | 'VII';
 
 // =====================================================================================
 // 2. Raw data files (typed views; validated by rules/loader with zod)
@@ -374,15 +392,13 @@ export interface ProfileParam<T = unknown> {
 }
 
 /**
- * Typed view of research/state-profiles.json: common block + one block per Land.
- * A further Land = a further top-level key with the same parameter names; no code change
- * except adding the id to StateId and a row in rules/paramMap (module-contracts.md §6).
+ * Typed view of research/state-profiles.json: common block + one block per profile (Länder, MBO).
+ * A further Land = a further top-level key with the same parameter names; no code change (docs/landesprofil-anlegen.md).
+ * A profile block may restate a parameter of `common`; it then replaces the common entry for that profile
+ * (value, Fundstelle, verified) – so each Land cites its own statute.
  */
-export interface StateProfilesFile {
-  common: Record<string, ProfileParam>;
-  SN: Record<string, ProfileParam>;
-  BY: Record<string, ProfileParam>;
-}
+export type StateProfilesFile = { common: Record<string, ProfileParam>; MBO: Record<string, ProfileParam>; SN: Record<string, ProfileParam>; BY: Record<string, ProfileParam> }
+  & Partial<Record<LandId, Record<string, ProfileParam>>>;
 
 // =====================================================================================
 // 3. Resolved profile (pluggable state profile with provenance)
@@ -399,7 +415,11 @@ export interface ParamValueMap {
   // ---------- law (state-profiles.json) ----------
   'law.gk': Record<string, unknown>;
   'law.hochhausAbove': number;
+  /** Dok. 78 G1: Hochhausrichtlinie des Landes (SächsHHBauR 2019, HHR BY 2015, MHHR 2008 als Rückfall), Profil `hochhaus`. */
+  'law.hochhaus': HochhausLaw;
   'law.elevator.requiredAbove': number;
+  /** BE/MV: Aufzugspflicht über so vielen oberirdischen Geschossen; 0 = Höhenregel (law.elevator.requiredAbove) */
+  'law.elevator.requiredAboveStoreys': number;
   'law.elevator.car': { stretcher: [number, number]; wheelchair: [number, number]; doorClearWidth: number; frontAreaDIN18040: [number, number]; [k: string]: unknown };
   'law.elevator.exceptions': Record<string, unknown>;
   'law.unitEntryDoor.withElevator': number;
@@ -531,6 +551,9 @@ export interface KitchenRules {
   kochnischeFromRoomsBelow: number;
 }
 export type ParamKey = keyof ParamValueMap;
+/** Grenzen der gelernten Raumgrößen-Faktoren (GenInput.learnedRoomScale), je Raumtyp */
+export const LEARNED_ROOM_SCALE_MIN = 0.7;
+export const LEARNED_ROOM_SCALE_MAX = 1.3;
 export type ParamCategory = 'law' | 'funding' | 'design';
 export type ParamSource = 'base' | 'common' | 'state' | 'funding' | 'mode' | 'project' | 'missing';
 
@@ -544,6 +567,26 @@ export interface BarrierFreeRule {
   washingMachineSpace: boolean;    // BY true (Art. 48 BayBO)
   relief?: string;
   generatorCount?: string;
+  /** HE § 54 Abs. 1 HBO: Quote statt Geschossregel – ⌈share · n⌉, höchstens maxUnits */
+  quota?: { share: number; maxUnits?: number };
+  /** TH § 53 Abs. 1 S. 1 Nr. 2 ThürBO: bei Aufzugspflicht die Wohnungen von so vielen Geschossen */
+  storeysIfElevatorRequired?: number;
+  /** SL § 50 Abs. 1 S. 2 LBO: bei Aufzugspflicht alle Wohnungen */
+  allUnitsIfElevatorRequired?: boolean;
+  /** NI § 49 Abs. 1 NBauO: alle Wohnungen (oberhalb des Triggers) */
+  allUnits?: boolean;
+  /** SL § 50 Abs. 1 S. 4 LBO, HB § 50 Abs. 1 BremLBO: rollstuhlgerechte Wohnungen (R) ab mehr als `above` Wohnungen, je Stufe `count` */
+  wheelchairUnits?: { above: number; count: number }[];
+  /** NI § 49 Abs. 1 NBauO (je 8), BE § 50 Abs. 1 S. 5 BauO Bln (je 100 ab mehr als 100): ⌊n / per⌋ rollstuhlgerecht, wenn n > above */
+  wheelchairEvery?: { per: number; above: number };
+  /** RP § 51 Abs. 1 LBauO: eine von den ersten `first` Wohnungen, je `per` weitere eine (volle Gruppen) */
+  wheelchairFirstThenEvery?: { first: number; per: number };
+  /** SL § 50 Abs. 1 S. 4 LBO: Rollstuhlquote nur bei Aufzugspflicht */
+  wheelchairOnlyIfElevatorRequired?: boolean;
+  /** BE § 50 Abs. 1 S. 4 BauO Bln: bei Aufzugspflicht dieser Anteil aller Wohnungen (⌈share · n⌉) */
+  quotaIfElevatorRequired?: { share: number };
+  /** NW § 49 Abs. 1 BauO NRW: Pflicht nur in diesen Gebäudeklassen ('GK3' …); fehlt = alle */
+  appliesToGK?: string[];
 }
 
 /** Normalised funding caps (m² WoFlV), keyed '1-1', '2-2', '3-3', ... (rooms-persons) and/or persons only. */
@@ -658,14 +701,152 @@ export interface MixTarget {
   persons?: number;
 }
 
+/**
+ * Eckgelenk einer schiefen Ecke in der rechtwinkligen Fassung (Plan-Koordinaten, mm). Das Gelenk ist das Rechteck
+ * {p − u·intoB − v·intoA : 0 ≤ u ≤ spanU, 0 ≤ v ≤ spanV}: p = Innenecke (Drehpunkt), intoA/intoB = Einheitsvektoren von p in
+ * den ersten (unverändert) bzw. zweiten Schenkel (zurückgedreht). Die Gelenkseite zum ersten Schenkel und die Außenfassade
+ * gegenüber dem zweiten Schenkel gehören zur Lage A, die übrigen beiden Seiten zur Lage B.
+ */
+export interface SkewJointInput {
+  p: Vec2;
+  intoA: Vec2;
+  intoB: Vec2;
+  /** Ausdehnung quer zum ersten Schenkel (dessen Tiefe), mm */
+  spanU: Mm;
+  /** Ausdehnung quer zum zweiten Schenkel (dessen Tiefe), mm */
+  spanV: Mm;
+  /** tan |Δ| der Drehung rechtwinklig → echt */
+  tan: number;
+  /** das echte Gelenk ist kleiner als das rechtwinklige (spitze Ecke): der Eckraum verliert Fläche */
+  shrink: boolean;
+}
+
+/** Eckgelenk im Slot-Rahmen (SlotContext.skew): Gelenkrechteck und Anker der beiden Lagen (Rechtecke, slot-lokal, mm) */
+export interface SkewSlotCtx {
+  joint: Rect;
+  /** Bereiche, deren Berührung einen Raum an Lage A bindet: Schenkel A, Außenfassade A, Kerne im Schenkel A */
+  a: Rect[];
+  b: Rect[];
+  /**
+   * Kerne im Gelenk (nur spitze Ecke: der Keil zum Kern schließt sich, kein Trapezkern): der Host wählt ihre Lage selbst
+   * (host/skew.ts, beide Lagen probiert); `coreFrames` = die Lagen, in denen der Kern nicht schon am Nachbarschenkel klemmt
+   */
+  cores: Rect[];
+  coreFrames: ('A' | 'B')[];
+  /** Innenecke (Drehpunkt) als Punkt-Rechteck: Berührungen nahe an ihr ergeben nur einen schmalen Keil (Vorsatzschale) */
+  pi: Rect;
+  /** Außenfassaden des Gelenks (für den Eckraum): Bereich jenseits der Fassade A bzw. B */
+  facA: Rect;
+  facB: Rect;
+  tan: number;
+  shrink: boolean;
+}
+
 export interface FixedCore {
   id: Id;
   /** plan coordinates (before LOCAL rotation) */
   polygon: Polygon;
   kind: 'stair' | 'stair+lift';
+  /**
+   * Externer Kern (Dok. 70, Knotenmodul „Kern im Keil“): der Kern steht im Nachbarstück jenseits einer Haustrennwand dieses
+   * Abschnitts (außerhalb des Umrisses). `polygon` ist ein achsparalleles Ersatzrechteck an dieser Trennwand, `a`/`b` das Stück der
+   * Trennwand (Plan-mm), an dem Podest bzw. Flur des Kerns anliegen: nur dort darf die Wohnungstür in der Trennwand liegen. Der
+   * Kern selbst gehört zum Nachbarstück – Zeichnung und Kernliste dieses Abschnitts enthalten ihn nicht.
+   */
+  external?: {
+    a: Vec2;
+    b: Vec2;
+    /**
+     * Eigener Kern des Keils (Dok. 70 §2): der Kern gehört zu diesem Plan und steht unverändert in `polygon` (Kernart nach Größe,
+     * Podest zur Wohnung, Stichflur des Eckkerns am Ende `b`); er wird gezeichnet und ausgeliefert. Ohne: Ersatzkern des Nachbarstücks.
+     */
+    own?: true;
+  };
 }
 
 export interface FacadeTagInput { edgeIndex: number; tags: FacadeTag[] }
+
+/**
+ * Trennwand-Spanne einer Umrisskante (Paket G2, Dok. 56 §1.2): Stück der Kante `edgeIndex`, an das ein Nachbarabschnitt stößt
+ * (Stoß-Ecke: der abgehende Arm beginnt an der Längsseite des durchlaufenden). Der Generator führt das Stück als eigene Fassade
+ * mit Tag 'noWindows' (keine Fenster, keine Freisitze, keine belichtete Seite); die übrige Kante behält ihre Fassaden-ID.
+ * `a`/`b`: Plan-Koordinaten (mm) auf oder nahe der Kante; maßgeblich ist ihre Projektion auf die Kante.
+ */
+export interface PartyWallSpanInput { edgeIndex: number; a: Vec2; b: Vec2 }
+
+/**
+ * Lärmwert einer Fassade (UMW-L*, Schnittstelle für Lärmkarten der App/des Servers). Eine der Angaben genügt; Vorrang:
+ * levelDbA vor lpb vor class. levelDbA = maßgeblicher Außenlärmpegel La in dB(A) (DIN 4109-2, Tag; bei Schlafräumen
+ * der um 3 dB erhöhte Nachtwert, wenn höher).
+ */
+export interface FacadeNoiseLevel {
+  levelDbA?: number;
+  /** Lnight in dB(A) aus der Lärmkarte, mit Eigenabschirmung (UMW-L9: Schlafräume); ohne Angabe gilt die Tagstufe */
+  levelNightDbA?: number;
+  /** Lden in dB(A) aus der Lärmkarte, mit Eigenabschirmung (UMW-L11: Freisitz) */
+  levelDenDbA?: number;
+  lpb?: Laermpegelbereich;
+  class?: NoiseClass;
+  /** Herkunft für den Bericht (z. B. 'Lärmkarte Straßenverkehr 2022') */
+  source_de?: string;
+}
+
+export interface FacadeNoiseInput extends FacadeNoiseLevel { edgeIndex: number }
+
+/**
+ * Besonnung und Tageslicht einer Fassade (Regelwerk Umweltfaktoren UMW-B5–B8, Dok. 49), aus der Sonnenrechnung des Servers
+ * mit Verschattung durch Umgebung und eigene Baukörper. Fehlt die Angabe, gilt die Näherung EV-13 je Himmelsrichtung.
+ */
+export interface FacadeSunLevel {
+  /** mögliche Sonnenstunden am 21.3. (Tag-und-Nacht-Gleiche), ungünstigstes Wohngeschoss */
+  hours21Mar?: number;
+  /** mögliche Sonnenstunden am 17.1. (DIN 5034-1), ungünstigstes Wohngeschoss */
+  hours17Jan?: number;
+  /** Vertical Sky Component in % (BRE 209), ungünstigstes Wohngeschoss */
+  vscPct?: number;
+  /** Herkunft für den Bericht */
+  source_de?: string;
+}
+
+export interface FacadeSunInput extends FacadeSunLevel { edgeIndex: number }
+
+/**
+ * Standortgefahren des Grundstücks (Regelwerk Umweltfaktoren UMW-H*, UMW-R1, UMW-S1, Dok. 49), aus öffentlichen Karten des
+ * Servers. Jede Angabe optional; fehlt sie, gilt „nicht bekannt“ (kein Befund, keine Wirkung).
+ */
+export interface SiteHazardsInput {
+  /** festgesetztes/vorläufig gesichertes Überschwemmungsgebiet (HQ100), § 76/78 WHG */
+  floodHQ100?: boolean;
+  /** Risikogebiet / Hochwassergefahrenfläche HQextrem, § 78b WHG */
+  floodHQextrem?: boolean;
+  /**
+   * HQ100 laut Landesdienst festgesetzt bzw. vorläufig gesichert (§ 76 WHG, UMW-H1); false: Landesdienst hat geantwortet,
+   * keine Festsetzung (HQ100 dann nur Gefahrenfläche, UMW-H2); fehlt: Festsetzung nicht bekannt (ebenfalls UMW-H2)
+   */
+  floodDesignated?: boolean;
+  /** Wassertiefe am Baukörper bei HQ100 (bzw. HQextrem, wenn nur diese bekannt) in m */
+  floodDepthM?: number;
+  /** größte Wassertiefe der Starkregen-Hinweiskarte (Szenario extrem) am Baukörper in m */
+  heavyRainDepthM?: number;
+  /** Radonpotential bzw. Radonvorsorgegebiet (StrlSchG § 121) */
+  radon?: { potential?: number; precautionArea?: boolean };
+  /** Abstand zum nächsten Störfall-Betriebsbereich in m (12. BImSchV) und, falls bekannt, dessen Achtungsabstand */
+  seveso?: { distanceM: number; guidanceDistanceM?: number };
+  /** Herkunft je Angabe für den Bericht (Dienst, Datenstand, Namensnennung) */
+  sources_de?: string[];
+}
+
+/** Umweltdaten der Eingabe (Regelwerk Umweltfaktoren). Fehlt das Feld, gelten nur die Fassaden-Tags. */
+export interface EnvironmentInput {
+  /** Lärm je Umrisskante; überschreibt die Lärmwirkung der Tags noisy/quiet derselben Kante */
+  facadeNoise?: FacadeNoiseInput[];
+  /** Hauptwindrichtung (Herkunft, Azimut im Uhrzeigersinn ab Nord, Grad); Mitteleuropa meist West–Südwest (≈ 240°) */
+  windFromDeg?: Deg;
+  /** Besonnung/Tageslicht je Umrisskante (UMW-B5–B8); ersetzt die Näherung EV-13 derselben Kante */
+  facadeSun?: FacadeSunInput[];
+  /** Standortgefahren (UMW-H*, UMW-R1, UMW-S1) */
+  hazards?: SiteHazardsInput;
+}
 
 export interface BuildingParams {
   storeys: number;                    // above ground incl. ground floor
@@ -695,13 +876,68 @@ export interface GenBudget {
  * (dasselbe Koordinatensystem wie {@link GenInput.outline}), mit fest vorgegebenem Wohnungstyp. */
 export interface AnchoredField {
   rect: Polygon;        // Feld-Rechteck, Plan-mm
+  /** alle Kacheln des Felds (Plan-mm), z. B. L-Feld am Kern = zwei Rechtecke; fehlt = nur {@link rect} (Dok. 41 Schritt 1d) */
+  rects?: Polygon[];
   unitType: UnitTypeKey; // fixer Typ dieses Feldes
+  /**
+   * größerer Typ, den ein eigenes Wohnungsmuster des Büros hier tragen darf (Teilung der Engine, Nutzer 29.11.2026: flache Endfelder
+   * am Flurring des Punkthochhauses). Der Adapter hebt das Feld an (unitType = upType, fallbackType = alter Typ), wenn das Büro ein
+   * freigegebenes Muster dieses Typs hat
+   */
+  upType?: UnitTypeKey;
+  /**
+   * Feld angehoben (siehe {@link upType}): der Generator nimmt hier nur Grundrisse aus eigenen Mustern des Büros – ohne einen solchen
+   * plant er das Feld als fallbackType (eingebaute Muster und Zonenplan des größeren Typs passen nicht in das Feld)
+   */
+  fallbackType?: UnitTypeKey;
+  /**
+   * Feldgrenzen vom Nutzer gesetzt (Grundriss-Editor, Dok. 52 E5: verschobene Wohnungstrennwand): die Kanten rasten nicht auf
+   * Kernlinien (Fangweite der Engine-Felder), nur auf das Raster und die Fassaden – sonst spränge die Grenze zurück
+   */
+  user?: true;
+  /**
+   * Planungshinweis Tagzone (Plan-mm, Rechteck): der Wohnraum liegt über dieser Zone, Schlafräume und Nebenräume (Bad, WC, Abstellraum)
+   * nehmen keine Fassade in ihr (Dok. 69 §16 R3/R4: die Polygonecke einer Kreuzteilung gehört dem Wohnraum). Eine Entwurfsvorgabe der
+   * Teilung, kein Umweltdatum: sie ändert weder Besonnung, Lärm noch Ausrichtung und erscheint in keinem Befund
+   */
+  dayZone?: Polygon;
+  /**
+   * Fläche der Tagzone, die beim Setzen auf den echten Umriss entfällt (m²; Polygonecke schneidet die Plattenecke): der Wohnraum über der
+   * Zone braucht sie als Reserve über seiner Mindestfläche. Nur mit {@link dayZone}
+   */
+  dayZoneLossM2?: number;
+  /**
+   * Zuwachs der Raumtiefe an den geraden Fassaden beim Setzen auf den echten Umriss (m; Platte kleiner als die Wohnung): die Räume dort
+   * wachsen, ihre Fenster nicht – der Fensterbedarf rechnet mit der gewachsenen Fläche. Nur mit {@link dayZone}
+   */
+  facadeGrowthM?: number;
+  /**
+   * Ecke dem Nachtraum (Dok. 69 §22, Nutzer 23.11.2026, Zwölfeck): die Polygonecke ist flach (alle Innenwinkel ≥ 145°), der Wohnraum
+   * liegt an der Halbseite neben dem Bad (Küche am Badschacht), ein Zimmer nimmt die Ecke. Nur mit {@link dayZone}
+   */
+  cornerNight?: boolean;
+  /**
+   * Echter Umriss der Wohnung (Plan-Koordinaten wie {@link rect}), wenn die Platte ihn nur näherungsweise abdeckt (Windmühle: die Platte
+   * ragt über die Polygonecke, an den geraden Halbseiten reicht die Wohnung über die Platte hinaus). Mit {@link cornerNight}: Raumflächen
+   * werden gegen ihn geprüft (Dok. 69 §22)
+   */
+  realOutline?: Polygon;
 }
 /** Verankerte Teilung: der Generator sucht nur noch Grundrisse INNERHALB dieser Felder. Die Kerne kommen weiter
  * über {@link GenInput.fixedCores}; hier stehen die Feldgrenzen (Trennwände dürfen um ±{@link tolMm} abweichen) und
  * der fixe Typ je Feld. Fehlt das Feld, sucht der Generator wie bisher frei. */
 export interface AnchoredDivision {
   fields: AnchoredField[];
+  /**
+   * Erschließungsform der Teilung (Dok. 63): 'Mittelgang' = Giebelspänner (RFC 022) – Flur in der Tiefenmitte, der Kern der Teilung
+   * an der Fassade; die Felder liegen wie die Slots von giebelSteps. Fehlt = nach Wohnungen je Kern (bzw. Galerie-Tag)
+   */
+  access?: 'Mittelgang' | 'Flur';
+  /** Dok. 81 §11: Hochhaus-Mittelgang – Brandschutzweg, für den die Engine den Kern reserviert hat ('A' = K1-M, 'B' = K2-F2,
+   *  'C' = zwei Treppenräume K3-F und K3-T, Dok. 81 Phase G) */
+  hochhausRoute?: 'A' | 'B' | 'C';
+  /** Dok. 78 G3 ('Flur', Punkthaus-Hochhaus): Flurstreifen neben dem Hochhauskern, Plan-mm (Erschließung, nie Wohnfläche) */
+  corridors?: Polygon[];
   /** erlaubte Abweichung der Trennwände von der Feldgrenze, mm; Standard = AXIS_GRID_MM (625) */
   tolMm: number;
 }
@@ -713,10 +949,49 @@ export interface GenInput {
   /** azimuth (clockwise from north) of the plan +Y direction; 0 = plan up is north */
   northDeg: Deg;
   facadeTags?: FacadeTagInput[];
+  /** Trennwand-Spannen innerhalb von Umrisskanten (Stoß eines Nachbarabschnitts an der Längsseite); fehlt = keine */
+  partyWallSpans?: PartyWallSpanInput[];
+  /** Regelwerk Umweltfaktoren: Lärmwerte je Fassade, Hauptwindrichtung */
+  environment?: EnvironmentInput;
   fixedCores?: FixedCore[];
   fixedShafts?: Polygon[];
+  /**
+   * Schiefe Ecken (host/skew): Eckgelenke, die der Host nach dem Planen um die Innenecke zurückdreht. Der Generator bevorzugt
+   * dort Grundrisse, die sich starr zurückdrehen lassen (Kosten 'skewChain' / 'skewCorner', gen/unit/skewJoint.ts). Ohne
+   * Angabe: keine Wirkung.
+   */
+  skewJoints?: SkewJointInput[];
   /** Konzept Schritt 2: verankerte Teilung des Baukörpers (Felder + Typ je Feld). Undefiniert = freie Suche. */
   anchoredDivision?: AnchoredDivision;
+  /**
+   * Umbau Dok. 41, Phase 1: 'v2' plant bei verankerter Teilung genau EINE Aufteilung (die beste innerhalb der Felder)
+   * statt bis zu maxPartitionsPerSkeleton je Durchgang – keine freie Typwahl, kein k_net-Durchgang 2, keine
+   * Sperr-Runden. Ohne verankerte Teilung und bei 'legacy'/undefiniert bleibt das Verhalten unverändert.
+   */
+  pipeline?: 'legacy' | 'v2';
+  /**
+   * Dok. 41: kein automatischer Rückfall auf die freie Suche, wenn die verankerte Teilung keine Variante liefert. Das
+   * Ergebnis bleibt dann leer und nennt je Wohnung ohne Grundriss eine Ablehnung 'FIELD-NO-PLAN'.
+   */
+  noFreeFallback?: boolean;
+  /**
+   * Erschließung auf Wunsch (Nutzer 29.11.2026, Engine-Teilung mit `eckkern`): 'eckkernLaubengang' = ein Winkel mit dem Kern in der
+   * Innenecke und Laubengängen an den Innenseiten (Skelette „Laubengang ab Eckkern“, mit Außentreppe am Ende einer Galerie bei zwei
+   * Laubengängen). Die Skelettsuche nimmt dann nur diese Skelette – zwei Laubengänge vor einem; ohne passendes Skelett wie ohne Wunsch.
+   */
+  accessPreference?: 'eckkernLaubengang';
+  /**
+   * Laubengang (14.11.2026): Kerne nur innerhalb des Umrisses – der Umriss ist der Baukörper der Engine (Blockrand,
+   * Riegel), ein Aufzugs- oder Treppenturm vor der Galerie stünde im Straßenraum bzw. Hof und fehlte in 3D und Kennzahlen.
+   * Der Laubengang nimmt dann den Laubengangkern mit innenliegendem Aufzug ('stairLaubengang+lift') statt des Turms.
+   */
+  coresInsideOutline?: boolean;
+  /**
+   * Knotenmodul „Kern im Keil“ (Dok. 70, host/keil.ts): Nutzfläche (m²) der echten Platte, wenn der Host den rechtwinklig geplanten
+   * Grundriss danach auf eine größere Fläche setzt (Eckwohnung im Keil: die Schrägen nimmt der Wohnraum auf). Gilt nur für D-11
+   * (Summe der Mindestflächen ≤ 95 % NUF); fehlt = Schätzung aus dem Umriss.
+   */
+  nufHintM2?: number;
   state: StateId;
   funding: FundingId;
   mode: Mode;
@@ -739,6 +1014,13 @@ export interface GenInput {
   overrideJustifications?: Partial<Record<ParamKey, string>>;
   ruleOverrides?: Record<RuleId, RuleOverride>;
   deviations?: Record<RuleId, DeviationRequest>;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3, Paket L-b): Faktor je Raumtyp auf Ziel- und Plausibilitätsfläche der Raumgrößen-Priors
+   * (z. B. { BAD: 1.1 } = Bäder 10 % größer anstreben). Gelernt aus Nutzerkorrekturen (Server, apps/api lib/learning.ts), auf
+   * LEARNED_ROOM_SCALE_MIN…MAX begrenzt; harte Mindest- und Höchstflächen (RoomSpec.minArea/maxArea) bleiben unverändert.
+   * Fehlt das Feld oder ist es leer, rechnet der Generator wie ohne Lernen (gleicher Profil-Hash).
+   */
+  learnedRoomScale?: Partial<Record<RoomType, number>>;
   /**
    * User options of the office (RFC 011, D1–D4). Absent fields = DEFAULT_PROJECT_OPTIONS; the defaults reproduce
    * the behaviour before RFC 011 except for the new rules (WC cap, storage check). Resolve with
@@ -813,6 +1095,9 @@ export interface ProjectOptions {
    *  BayBO); default 4 (decision 2026-11-02). Every core gets a lift if storeys ≥ n or the law requires one; null ⇒
    *  law only. An office lift is not an Aufzugspflicht: law checks (BY one-third rule) keep the statutory trigger. */
   liftFromStoreys: number | null;
+  /** Reserve auf Mindestfläche/-breite der Räume für Teile mit spitzem schiefem Eckgelenk (host/skew: das echte Gelenk ist kleiner
+   *  als das rechtwinklige). Nur gesetzt, wenn ≠ 1 (sonst unverändert, Ergebnis-Hashes stabil). */
+  skewRoomMinScale?: number;
   /** Nutzer 03.11.2026: option „Alle Wohnungen durchgesteckt“ (e.g. second escape route over the opposite facade);
    *  default false. On ⇒ only typologies whose units all reach both long facades (Zweispänner, Laubengang) and several
    *  stair cores on a short bar are no deviation. Off ⇒ a second core with ≤ 2 units per core is a severe deviation. */
@@ -823,9 +1108,90 @@ export interface ProjectOptions {
   secondEscape: SecondEscapeMode;
   /** RFC 024 L6: option „Laubengang“ ('gewinn' | 'neutral' | 'nachteil'); default 'neutral'. */
   galleryAttitude: GalleryAttitude;
+  /** Dok. 78 G1: Brandschutzweg im Hochhaus ('A' baulich, 'B' Sprinkler, 'C' zwei Treppenräume, 'auto'). Nur gesetzt, wenn
+   *  ≠ 'auto' (Ergebnis-Hashes stabil). */
+  fireRoute?: FireRoute;
+  /** Dok. 78 G1: Hochhaus-Vorschau – LBO-HOCHHAUS bricht nicht ab, der Generator plant mit den heutigen Kernen und meldet die
+   *  Hochhausregeln (noch ohne Hochhauskern). Nur gesetzt, wenn true. */
+  highRisePreview?: boolean;
+  /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
+   *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
+  customPatterns?: UnitPattern[];
+  /** Eingebaute Muster nur für angehobene Felder der Teilung (Slot.fallbackType; host/upgradePatterns.ts): in anderen Slots verworfen.
+   *  Nur gesetzt, wenn ein Feld angehoben wurde. */
+  upgradeOnlyPatterns?: string[];
+  /** Option „Rollstuhlgerechte Wohnungen mitplanen“ (29.11.2026): im Modus BF plant das Regelgeschoss die nach Landesrecht
+   *  geforderten R-Wohnungen in den größten Slots im Modus R (gen/floor/context.ts rSlotIds). Nur gesetzt, wenn an. */
+  wheelchairUnits?: boolean;
+  /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
+  facadeGrid?: FacadeGridOption;
+}
+
+/** Dok. 78 § 2.2: Brandschutzweg im Hochhaus. A baulich ohne Sprinkler (Sicherheitstreppenraum außen am offenen Gang),
+ *  B mit Sprinkler (Sicherheitstreppenraum innen mit Vorraum), C zwei notwendige Treppenräume (bis 30 m, SN/BY). D (über 60 m)
+ *  ist noch nicht gebaut. */
+export type FireRoute = 'A' | 'B' | 'C' | 'auto';
+export const FIRE_ROUTES: readonly FireRoute[] = ['auto', 'A', 'B', 'C'] as const;
+/** Höhenstufe nach Fußboden des obersten Aufenthaltsgeschosses: über 22 bis 30 m, über 30 bis 60 m, über 60 m. In der
+ *  Muster-Fassung gibt es die Grenze 30 m nicht; dann ist die erste Stufe 'bis60'. */
+export type HochhausTier = 'bis30' | 'bis60' | 'ueber60';
+
+/** Profilwert `hochhaus` (state-profiles.json; Maße in m, Flächen in m²). */
+export interface HochhausLaw {
+  tierHeights: number[];
+  safetyStairUpTo60m: number;
+  exteriorIfNoSprinkler: boolean;
+  allSafetyStairsAbove60m: boolean;
+  twoStairwellsUpTo30m: boolean;
+  escapeRouteWidth: number;
+  unitDoorToCorridor: number;
+  maxDistance: number;
+  deadEnd: number;
+  stairDoorDistance: number;
+  fireLiftCoverage: number;
+  fireLiftLobbyMinArea: number;
+  fireLiftDoorToCorridorDoor: number;
+  fireLiftCar: [number, number];
+  liftsPerStorey: number;
+  sharedLobbyUpTo60m: boolean;
+  unitsAtLobbyWithSprinkler: number;
+  cellMaxUnitArea: number;
+  cellParapet: number;
+  [k: string]: unknown;
+}
+
+/** Ein Brandschutzweg in der Vorprüfung: zulässig in Stufe und Land, gebaut im Generator, Begründung. */
+export interface FireRouteOption {
+  route: Exclude<FireRoute, 'auto'> | 'D';
+  /** rechtlich zulässig in dieser Höhenstufe und diesem Land */
+  allowed: boolean;
+  /** der Generator hat die Kernbausteine dafür (Dok. 78 G2 ff.) */
+  built: boolean;
+  reason_de: string;
+}
+
+/** Dok. 78 § 3.3: Einstufung des Hochhauses in der Vorprüfung. */
+export interface HochhausAssessment {
+  tier: HochhausTier;
+  /** Fußboden des obersten Aufenthaltsgeschosses über Gelände, mm */
+  topFFL: Mm;
+  /** Geschosshöhe (Dok. 81 Phase F: Oberkante Dach = topFFL + storeyHeight) */
+  storeyHeight?: Mm;
+  /** gewünschter Weg (Option); 'auto' = Generator wählt */
+  requested: FireRoute;
+  /** gewählter Weg: der gewünschte, wenn zulässig, sonst die Voreinstellung (Dok. 78 § 7.4); null = keiner zulässig */
+  route: Exclude<FireRoute, 'auto'> | 'D' | null;
+  options: FireRouteOption[];
+  /** Vorschau (Option highRisePreview): geplant wird mit den heutigen Kernen, solange der Weg nicht gebaut ist */
+  preview: boolean;
+  /** Dok. 78 G3: der Generator hat Kerne und Flur für den gewählten Weg – geplant wird mit Hochhauskernen */
+  built: boolean;
 }
 
 /** Partial user input; missing fields fall back to DEFAULT_PROJECT_OPTIONS field by field. */
+/** Fassadenraster: Fenster auf Feldmitten je Fassadenlinie, Breiten aus der Familie (gen/detail/windows.ts) */
+export interface FacadeGridOption { fieldMm: Mm; widthsMm: Mm[] }
+
 export interface ProjectOptionsInput {
   storage?: Partial<StorageOptions>;
   avoidPassThrough?: boolean;
@@ -836,10 +1202,22 @@ export interface ProjectOptionsInput {
   referenceMode?: boolean;
   strategies?: StrategyMode;
   liftFromStoreys?: number | null;
+  skewRoomMinScale?: number;
   allThrough?: boolean;
   freisitz?: FreisitzMode;
   secondEscape?: SecondEscapeMode;
   galleryAttitude?: GalleryAttitude;
+  fireRoute?: FireRoute;
+  highRisePreview?: boolean;
+  /** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen, vom Büro freigegeben; Nutzer 29.11.2026): werden der Bibliothek
+   *  angehängt. Nur gesetzt, wenn nicht leer (Ergebnis-Hashes ohne eigene Muster stabil). */
+  customPatterns?: UnitPattern[];
+  /** Eingebaute Muster nur für angehobene Felder der Teilung (Slot.fallbackType; host/upgradePatterns.ts): in anderen Slots verworfen.
+   *  Nur gesetzt, wenn ein Feld angehoben wurde. */
+  upgradeOnlyPatterns?: string[];
+  wheelchairUnits?: boolean;
+  /** Fassadenraster (Dok. 94 §7 Schritt 1): Feldmaß und Formatfamilie der Fensterbreiten (Rohbau, mm); nur gesetzt, wenn gewählt */
+  facadeGrid?: FacadeGridOption;
 }
 
 /** Office defaults (decision 2026-10-30, D1–D4; RFC 012; RFC 013; RFC 014; RFC 017 E3). Single source for UI defaults and core.resolveProjectOptions(). */
@@ -869,12 +1247,34 @@ export interface FacadeEdge {
   outwardAzimuth: Deg;
   sector: Sector8;
   tags: FacadeTag[];
-  sunHours: number;                   // EV-13 approximation (21.3., no shading)
+  /** Lärmklasse aus GenInput.environment.facadeNoise (nur wenn angegeben; sonst gilt der Tag noisy/quiet) */
+  noise?: NoiseClass;
+  /** Lärmpegel dB(A) der Eingabe, falls angegeben (UMW-L5 Schallschutznachweis) */
+  noiseDbA?: number;
+  /** Nachtstufe aus FacadeNoiseLevel.levelNightDbA (UMW-L9, Schlafräume); fehlt sie, gilt `noise` */
+  noiseNight?: NoiseClass;
+  /** Lnight / Lden der Eingabe in dB(A) (Bericht UMW-L9, UMW-L11) */
+  noiseNightDbA?: number;
+  noiseDenDbA?: number;
+  /** Fassade zur Hauptwindrichtung (UMW-W1, nur mit GenInput.environment.windFromDeg) */
+  windExposed?: true;
+  sunHours: number;                   // EV-13 approximation (21.3., no shading); with sunMeasured: hours21Mar of GenInput.environment.facadeSun
+  /** sunHours stammt aus der Sonnenrechnung (GenInput.environment.facadeSun, UMW-B5), nicht aus EV-13 */
+  sunMeasured?: true;
+  /** mögliche Sonnenstunden am 17.1. der Sonnenrechnung (UMW-B6, DIN 5034-1) */
+  sunHours17Jan?: number;
+  /** Vertical Sky Component in % der Sonnenrechnung (UMW-B7) */
+  vscPct?: number;
   orientationWeight: number;          // S 1.0, E/W 0.6, N 0.4 (rules.orientation)
   kind: 'facade' | 'gable';
   sourceEdgeIndex: number;            // index in input outline
   /** true if produced by the inner rectilinear approximation of an angled edge (N1 warning) */
   approximated: boolean;
+  /**
+   * Teilstück einer Umrisskante (GenInput.partyWallSpans): das Ende a bzw. b ist eine Trennstelle innerhalb der Kante, keine
+   * Ecke – die Innenlinie (facadeInnerLine) reicht dort nicht über das Stück hinaus.
+   */
+  cut?: { a?: true; b?: true };
 }
 
 export interface Arm {
@@ -920,8 +1320,12 @@ export interface PlateContext {
    * PLATTE-FORM pruned wedges/curves); absent for rectilinear plates. Drawn hatched with its m² in every plan.
    */
   residualLocal?: Polygon[];
-  fixedCoresLocal: { id: Id; rect: Rect; kind: FixedCore['kind'] }[];
+  fixedCoresLocal: { id: Id; rect: Rect; kind: FixedCore['kind']; /** externer Kern (FixedCore.external) im LOCAL-Rahmen */ external?: { a: Vec2; b: Vec2; own?: true } }[];
   fixedShaftsLocal: Rect[];
+  /** schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen; fehlt ohne Angabe */
+  skewJointsLocal?: SkewSlotCtx[];
+  /** Tagzonen der verankerten Felder (AnchoredField.dayZone) im LOCAL-Rahmen; fehlt ohne Angabe */
+  dayZonesLocal?: { rect: Rect; lossMm2: number; growthMm: number; cornerNight?: boolean; outline?: Vec2[] }[];
   warnings: Finding[];                // N1 etc.
 }
 
@@ -937,6 +1341,8 @@ export interface PrecheckResult {
   liftRequired: boolean;
   /** RFC 017 (E3): cores get a lift (law or office option „Aufzug ab n Geschossen“); absent ⇒ = liftRequired */
   liftPlanned?: boolean;
+  /** Dok. 78 G1: Einstufung als Hochhaus (nur bei gk 'Hochhaus'). */
+  hochhaus?: HochhausAssessment;
 }
 
 // =====================================================================================
@@ -946,7 +1352,50 @@ export interface PrecheckResult {
 /** 'stairOutside' (RFC 018 §4.6, Nutzer 03.11.2026): offene Außentreppe am Ende eines Laubengangs (zweiter Rettungsweg). */
 /** 'stairOutside1' (RFC 024 § 6 Nr. 1, Skizze 06.11.2026): einläufige offene Außentreppe parallel vor dem Laubengang.
  *  'liftOutside' (RFC 024 § 6 Nr. 2): Aufzugsturm ohne Treppe vor dem Laubengang (Podest in der Galerie) – kein Rettungsweg. */
-export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside';
+/** 'stairHH-flach' / 'stairHH-tief' (Dok. 78 G2, Dok. 79 K2-F2 / K2-T1): Hochhauskerne für Weg B – innenliegender
+ *  Sicherheitstreppenraum, Vorraum, Feuerwehraufzug und zweiter Aufzug, Schächte; Teile in CoreBaustein.hochhaus. */
+export type CoreKind = 'stair2' | 'stair2+lift' | 'stair2+liftInEye' | 'stair2+liftOpposite' | 'stairQuer+lift' | 'stairLaengs+lift' | 'stairEck+lift' |'stairLaubengang' | 'stairLaubengang+liftOutside' | 'stairLaubengang+lift' | 'stairPunkthaus' | 'stairOutside' | 'stairOutside1' | 'liftOutside' | 'stairHH-flach' | 'stairHH-tief' | 'stairHH-A' | 'stairHH-AM' | 'stairHH-C' | 'stairHH-CT' | 'stairHH-CG' | 'stairHH-CS';
+
+/** Tür im Hochhauskern (Achse der Wand, Kernrahmen). 'flur' führt auf den notwendigen Flur (= Podest des Bausteins). */
+export interface HochhausCoreDoor {
+  id: string;
+  kind: 'treppe' | 'fwa' | 'aufzug' | 'flur';
+  seg: Segment;
+  /** Index in HochhausCoreParts.lobbies; −1: Treppenraumtür unmittelbar am notwendigen Flur (K3-S, Dok. 81 §22) */
+  lobby: number;
+  /** Tür eines Vorraums, die zum offenen Gang führt (K1-G): zählt im Türabstand am Gang */
+  onGang?: boolean;
+}
+
+export interface HochhausCoreLobby {
+  rect: Rect;
+  /** Vorraum vor dem Treppenraum */
+  stair: boolean;
+  /** Vorraum vor dem Feuerwehraufzug */
+  fireLift: boolean;
+  /** offener Gang (Weg A, Nr. 4.2.7) statt Vorraum: nicht druckbelüftet, Türabstand 1,50 m */
+  open?: boolean;
+  /** offener Gang als Nische, Längsseite bündig mit der Fassade (Nr. 4.2.7 Nr. 2, K1-M): Türabstand 3,00 m */
+  recessed?: boolean;
+  /** Stück des notwendigen Flurs im Kern (K1-M: Durchgang vom Mittelgang zum offenen Gang), kein Vorraum */
+  passage?: boolean;
+}
+
+/** Teile eines Hochhauskerns (Dok. 79). `CoreBaustein.lift` ist der Feuerwehraufzug, `lift2` der zweite Aufzug. */
+export interface HochhausCoreParts {
+  /** K3-F / K3-T: Treppenpaar des Wegs C (Dok. 78 § 4.4) – K3-F mit Aufzugsgruppe (wie K2-F2 ohne Druckbelüftung und Sprinkler),
+   *  K3-T nur Treppenraum mit Vorraum */
+  variant: 'K2-F2' | 'K2-T1' | 'K1-G' | 'K1-M' | 'K3-F' | 'K3-T' | 'K3-GT' | 'K3-S';
+  lobbies: HochhausCoreLobby[];
+  /** zweiter Aufzug; fehlt bei K3-T */
+  lift2?: Rect;
+  lift2Car?: [Mm, Mm];
+  /** Technikraum (Druckbelüftung), soweit nicht in den Schächten */
+  technik: Rect[];
+  doors: HochhausCoreDoor[];
+  /** Nutzung je Schacht (CoreBaustein.shafts, gleiche Reihenfolge): Druckbelüftung, Elektro (Nr. 7.2.1), Sprinkler (Nr. 6.3.1.2) */
+  shaftUses: ('druck' | 'elektro' | 'sprinkler' | 'steigleitung')[];
+}
 
 /** Parametric core building block (dimensions from profile). Local core frame: origin bottom-left, facade side = S. */
 export interface CoreBaustein {
@@ -960,13 +1409,18 @@ export interface CoreBaustein {
   lift?: Rect;
   liftCar?: [Mm, Mm];
   landing: Rect;                      // free landing / Podest (>= 1.5×1.5 BF)
+  /** Stichflur des Eckkerns (stairEck+lift): Podestfläche vom Podest bis an die Gegenseite des Kerns (weitere Wohnungstür) */
+  landingExt?: Rect;
   shafts: Rect[];
+  /** Dok. 78 G2: Vorräume, zweiter Aufzug und Türen der Hochhauskerne */
+  hochhaus?: HochhausCoreParts;
   needsFacade: boolean;               // true: window ≥ 0.5 m²/storey (A-16); false: inside with smoke vent ≥ 1 m²
   smokeVentTop: boolean;
   refs: string[];
 }
 
-export type CorePosition = 'facadeQuiet' | 'facadeNorth' | 'facadeOther' | 'inside' | 'gable' | 'joint' | 'centre' | 'fixed';
+/** 'external' (Dok. 70): Kern im Nachbarstück jenseits einer Haustrennwand (FixedCore.external), nicht Teil dieses Abschnitts */
+export type CorePosition = 'facadeQuiet' | 'facadeNorth' | 'facadeOther' | 'inside' | 'gable' | 'joint' | 'centre' | 'fixed' | 'external';
 
 export interface CorePlacement {
   id: Id;
@@ -975,6 +1429,8 @@ export interface CorePlacement {
   transform: Transform2;              // core frame → LOCAL
   rect: Rect;                         // LOCAL footprint incl. landing
   landing: Rect;                      // LOCAL
+  /** LOCAL: Stichflur (baustein.landingExt) */
+  landingExt?: Rect;
   position: CorePosition;
   fixed: boolean;
 }
@@ -1014,6 +1470,8 @@ export interface Slot {
   index: number;                      // order along arm
   armId: Id | null;
   unitType: UnitTypeKey;
+  /** angehobenes Feld der Teilung (AnchoredField.fallbackType): nur Grundrisse aus eigenen Mustern, sonst dieser Typ */
+  fallbackType?: UnitTypeKey;
   kind: SlotKind;
   /** LOCAL rects whose union is the unit area (wall-axis); first = main rect, second = annex (behind core) */
   rects: Rect[];
@@ -1022,6 +1480,9 @@ export interface Slot {
   facadeIds: Id[];
   partyNeighbourSlotIds: Id[];
   mirrorOfSlotId?: Id;
+  /** Dok. 41 Schritt 1d: Typologie dieses Slots, wenn sie nicht aus dem Skelett folgt (Felder der Teilung direkt als
+   *  Slots: Zwei-/Drei-/Vierspänner nach Wohnungen je Kern); fehlt = Typologie des Skelett-Arms */
+  typology?: Typology;
   targetArea: M2;                     // WoFlV target
   areaBand: [M2, M2];
   /** estimated WoFlV from DP (pass 1: k_net default; pass 2: calibrated) */
@@ -1081,8 +1542,21 @@ export interface BoundaryLabel {
   azimuth?: Deg;
   sector?: Sector8;
   tags?: FacadeTag[];
+  /** Lärmklasse der Fassade (nur wenn in der Eingabe angegeben; sonst Tag noisy → laut, quiet → ruhig) */
+  noise?: NoiseClass;
+  /** Nachtstufe der Fassade (UMW-L9, nur mit Lnight in der Eingabe) */
+  noiseNight?: NoiseClass;
   weight?: number;                    // orientation weight
   sunHours?: number;
+  /** sunHours stammt aus der Sonnenrechnung (FacadeEdge.sunMeasured, UMW-B5); nur dann wirken die Kosten UMW-B6–B8 */
+  sunMeasured?: true;
+  /** Vertical Sky Component der Fassade in % (FacadeEdge.vscPct, UMW-B7) */
+  vscPct?: number;
+  /**
+   * Außennormale im West-Sektor von UMW-B8 (rules inWestSector), nur mit sunMeasured. Eigenes Kennzeichen, weil
+   * canonicalizeContext() azimuth/sector auf den Vertreter der Spiegelklasse (W→E, SW→SE) setzt; es steht im Cache-Schlüssel.
+   */
+  westFacing?: true;
   best?: boolean;                     // argmax(weight·sunHours) among facade labels of this slot
   neighbourSlotId?: Id;               // PARTY
   acousticWeight?: number;            // CORE_LIFT 2.0, CORE_STAIR 1.5, foreign PARTY 1.0 (EV-16)
@@ -1118,6 +1592,18 @@ export interface SlotContext {
   toCanonical: Transform2;
   /** RNG seed for this context = deriveSeed(input.seed, cacheKey) – NEVER the job seed */
   seed: number;
+  /** schiefe Ecke: der Slot liegt im Eckgelenk (Kosten skewChain/skewCorner); steht im cacheKey */
+  skew?: SkewSlotCtx;
+  /** Planungshinweis Tagzone im Slot-Rahmen (AnchoredField.dayZone ∩ Slot); steht im cacheKey, kein Umweltdatum */
+  dayZone?: Rect;
+  /** Reserve des Wohnraums über der Tagzone (AnchoredField.dayZoneLossM2, mm²); nur mit dayZone */
+  dayZoneLossMm2?: number;
+  /** Zuwachs der Raumtiefe an den Fassaden beim Setzen (AnchoredField.facadeGrowthM, mm); nur mit dayZone */
+  facadeGrowthMm?: number;
+  /** Ecke dem Nachtraum (AnchoredField.cornerNight); nur mit dayZone, steht im cacheKey */
+  cornerNight?: boolean;
+  /** echter Umriss der Wohnung im Slot-Rahmen (AnchoredField.realOutline); nur mit cornerNight, steht im cacheKey */
+  realOutline?: Vec2[];
 }
 
 // =====================================================================================
@@ -1280,7 +1766,7 @@ export interface DoorIntent {
 
 export type PatternFamily =
   | 'DIELE_MITTELZONE' | 'DURCHWOHNEN' | 'NACHTFLUR' | 'RING' | 'KOPF'
-  | 'LAUBENGANG' | 'EINSEITIG' | 'PUNKT_ECK' | 'GENERIC';
+  | 'LAUBENGANG' | 'EINSEITIG' | 'PUNKT_ECK' | 'HALLE' | 'GENERIC';
 
 export interface UnitPattern {
   id: string;                         // e.g. 'Z2-3Zi-DURCH-a'
@@ -1603,6 +2089,16 @@ export interface CoreLayout {
   stairRect: Rect;
   flightWidth: Mm;
   liftRect?: Rect;
+  /** Dok. 78 G3: Teile des Hochhauskerns in LOCAL (Vorräume, zweiter Aufzug, Technik, Türen in Wandachse) */
+  hochhaus?: {
+    lobbies: Rect[];
+    lift2?: Rect;
+    technik: Rect[];
+    doors: { id: string; kind: HochhausCoreDoor['kind']; seg: Segment }[];
+    /** Geschosspodest am unteren (x0/y0) Ende des Treppenraums – Seite der Treppenraumtür */
+    stairEntryLow: boolean;
+    shaftUses: HochhausCoreParts['shaftUses'];
+  };
   landing: Rect;
   shafts: Rect[];
   window?: Window;
@@ -2219,7 +2715,9 @@ export type DxfLayer = (typeof DXF_LAYERS)[keyof typeof DXF_LAYERS];
 export type DrawStyle =
   | 'room' | 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'door' | 'doorSwing' | 'window'
   | 'core' | 'shaft' | 'freisitz' | 'furniture' | 'axisGrid' | 'graphAccess' | 'graphAdjacency'
-  | 'graphNode' | 'label' | 'dimension' | 'outline' | 'residual';
+  | 'graphNode' | 'label' | 'dimension' | 'outline' | 'residual'
+  /** Dok. 81 Phase B: Rettungsweg im Hochhauskern (Sicherheitstreppenraum, Vorräume) und Türöffnung in einer Kernwand */
+  | 'escape' | 'gap';
 
 export interface DrawPrimitive {
   id: Id;

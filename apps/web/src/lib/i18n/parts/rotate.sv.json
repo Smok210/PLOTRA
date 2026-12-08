@@ -1,0 +1,12 @@
+{
+  "Rotate": "Rotera",
+  "Choose pivot point": "Välj rotationspunkt",
+  "Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.": "Flytta för att rotera, klicka för att verkställa. Fäster parallellt med väggar och möbler i närheten. Skriv en siffra för en exakt vinkel; B rotationspunkt, R +90°, Alt fritt, Esc avbryter.",
+  "Click the pivot point.": "Klicka på rotationspunkten.",
+  "R · click, move, click": "R · klicka, flytta, klicka",
+  "Shift + R": "Skift + R",
+  "Drag to move or type a value. R rotates freely, Del removes.": "Dra eller skriv ett värde. R roterar fritt, Del tar bort.",
+  "Rotate (click, move, click)": "Rotera (klicka, flytta, klicka)",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R (click, move, click; snaps parallel to walls and furniture) · 90°: Shift+R · Deselect: Esc": "Ångra: Ctrl/Cmd+Z · Gör om: Ctrl/Cmd+Skift+Z · Ta bort: Del · Rotera: R (klicka, flytta, klicka; fäster parallellt med väggar och möbler) · 90°: Skift+R · Avmarkera: Esc",
+  "Parallel/perpendicular": "Parallell/vinkelrät"
+}

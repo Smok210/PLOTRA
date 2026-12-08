@@ -1,0 +1,16 @@
+{
+ "Report": "Informe",
+ "Files": "Archivos",
+ "Wind": "Viento",
+ "Loading environmental data…": "Cargando datos ambientales…",
+ "Loaded": "Cargado",
+ "Sky view (VSC)": "Fracción de cielo (VSC)",
+ "Image and 3D": "Imagen y 3D",
+ "Plans and tables": "Planos y tablas",
+ "Site plan and floor plans": "Plano de situación y plantas",
+ "For CAD: site plan with plot, zones, buildings, parking and trees; floor plans of all floors as a second file. Layers, in metres.": "Para CAD: plano de situación con parcela, zonas, edificios, aparcamiento y árboles; plantas de todos los pisos como segundo archivo. En capas, en metros.",
+ "Building and apartment lists": "Listas de edificios y viviendas",
+ "Two files: one row per building, one row per apartment.": "Dos archivos: una fila por edificio, una fila por vivienda.",
+ "Sun hours": "Horas de sol",
+ "Files to continue working in other programs. Presentation sheets: “Report” in the Review step.": "Archivos para seguir trabajando en otros programas. Láminas de presentación: «Informe» en el paso Evaluar."
+}

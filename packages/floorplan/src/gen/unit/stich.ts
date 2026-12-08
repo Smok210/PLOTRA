@@ -1,6 +1,6 @@
 import type { DoorIntent, Mm, Rect, RoomRect, RoomType, SlotContext, UnitDerivation } from '@/model';
 import { GRID_MM } from '@/model';
-import { fmtM, fmtM2, trace } from '@/core';
+import { fmtM, fmtM2, roomHardCap, trace } from '@/core';
 import { sharedSegment } from '@/geom';
 import { contactLen, frameOf } from './engine/frame';
 import { evalIntents } from './engine/intents';
@@ -9,6 +9,7 @@ import { inscribed } from './zones';
 import { passFrameOf, unitPassage } from './engine/passage';
 import { retagPiece } from './retag';
 import { windowNeed, type UnitParams } from './engine/params';
+import { roomStrips, stripTotal } from './engine/strips';
 
 /**
  * RFC 014 § 3.2 (U3b) – EV-FLUR-STICH and the repair STICH_KUERZEN: a FLUR ends at its last door. The part of a
@@ -380,7 +381,11 @@ function capOf(params: UnitParams, r: RoomRect, zimmer: number): number {
   // the last bedroom may grow a little beyond its plausibility cap (U3b: „das letzte Schlafzimmer größer“)
   const base = NIGHT_RECEIVER.has(r.type) ? Math.round(rp.capA * NIGHT_CAP_FACTOR) : rp.capA;
   const cap = r.tag.includes('+') ? base + 8e6 : base;
-  return rp.hardMaxA !== null && !r.tag.includes('+') ? Math.min(cap, rp.hardMaxA) : cap;
+  // NUTZER 05.11.2026: harte Höchstfläche der Aufenthaltsräume (Spanne + 15 %, B2-MAXAREA-HART) gilt auch hier – sonst wächst das
+  // letzte Schlafzimmer am Flurende auf 1,5 × und die ganze Variante fällt (Staging-U 13.11.2026: Schlafen 22,08 > 21,03 m²)
+  const hard = r.tag.includes('+') ? Number.POSITIVE_INFINITY : roomHardCap(rp.capA, r.type);
+  const capped = Math.min(cap, Math.floor(hard * 0.995));
+  return rp.hardMaxA !== null && !r.tag.includes('+') ? Math.min(capped, rp.hardMaxA) : capped;
 }
 
 /**
@@ -408,6 +413,7 @@ export function trimStich(d: UnitDerivation, ctx: SlotContext, params: UnitParam
     const cuts = [...stichCuts(rooms, d.intents, params, f.phase, f.entry), ...sliverCuts(rooms)];
     if (!cuts.length) break;
     let applied = false;
+    const stripBefore = stripTotal(roomStrips(rooms, f, params));
     for (const c of cuts) {
       const fl = rooms.find((r) => r.tag === c.flTag) as RoomRect;
       const lShaped = (r: RoomRect): boolean => NIGHT_RECEIVER.has(r.type) && r.rects.length === 1 && mergeInto(r.rects, c.cut).length > 1;
@@ -471,6 +477,10 @@ export function trimStich(d: UnitDerivation, ctx: SlotContext, params: UnitParam
               ? { ...x, rects: recv }
               : x,
         );
+        // Nutzer 17.11.2026 („keine schmalen, langen Raumfortsätze in irgendeinem Raum“, Regel STREIFEN): das Dielen-/Flurende geht
+        // nicht an einen Raum, der damit einen Fortsatz schmaler als 1,25 m netto bekommt (Mickten B1 k3: das 0,5-m-Ende der
+        // Diele wurde ein Streifen des Bads), und die Kürzung lässt keinen schmalen Dielen-/Flurrest stehen
+        if (stripTotal(roomStrips(next, f, params)) > stripBefore + 0.01) continue;
         // EV-PASSAGE after the cut (the join to the Diele and every door contact is kept by construction)
         const pass = unitPassage(next, d.intents, f.entry, params, undefined, passFrameOf(f));
         if (pass && !pass.ok) continue;
@@ -511,4 +521,15 @@ export function trimStich(d: UnitDerivation, ctx: SlotContext, params: UnitParam
   }
   if (!steps.length) return d;
   return { ...d, rooms, tree, cuts: treeCuts, trace: [...d.trace, ...steps] };
+}
+
+/**
+ * Nutzer 14.11.2026: Ableitungen, deren Flur nach STICH_KUERZEN noch über die letzte Tür hinausläuft (EV-FLUR-STICH im Bericht),
+ * hinter die übrigen stellen (stabil) – sonst gewinnt z. B. Z3-3Zi-FLACH-b die Auswahl je Feld und die Variante fällt am Ende.
+ */
+export function stichLast(ds: readonly UnitDerivation[], ctx: SlotContext, params: UnitParams): UnitDerivation[] {
+  const f = frameOf(ctx, 'canon');
+  const bad = (d: UnitDerivation): boolean => stichCuts(d.rooms, d.intents, params, f.phase, f.entry).some((c) => c.len > params.stichMax);
+  const flags = ds.map(bad);
+  return [...ds.filter((_, i) => !flags[i]), ...ds.filter((_, i) => flags[i])];
 }

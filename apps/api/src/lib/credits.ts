@@ -9,35 +9,64 @@ export interface Credits {
   licenseMax: number;
 }
 
-const today = () => new Date().toISOString().slice(0, 10);
+/** Abrechnungsmonat des Free-Tarifs (UTC, „JJJJ-MM“); steht in der Spalte credits_free_day (Name aus der Zeit der Tagescredits) */
+export const freeCreditPeriod = (d = new Date()) => d.toISOString().slice(0, 7);
 
-/** Applies the daily free-credit reset (UTC day) and returns the current credit state. */
+/** Applies the monthly free-credit reset (UTC calendar month) and returns the current credit state. */
 export function getCredits(ctx: Ctx, userId: string): Credits {
   const user = ctx.db.prepare('SELECT * FROM users WHERE id = ?').get(userId) as UserRow | undefined;
   if (!user) throw new HttpError(404, 'User not found');
-  const day = today();
-  if (user.credits_free_day !== day) {
+  const period = freeCreditPeriod();
+  if (user.credits_free_day !== period) {
     ctx.db
       .prepare('UPDATE users SET credits_free = ?, credits_free_day = ? WHERE id = ?')
-      .run(ctx.cfg.freeDailyCredits, day, userId);
-    user.credits_free = ctx.cfg.freeDailyCredits;
+      .run(ctx.cfg.freeMonthlyCredits, period, userId);
+    user.credits_free = ctx.cfg.freeMonthlyCredits;
   }
   return { free: user.credits_free, license: user.credits_license, licenseMax: user.credits_license_max };
 }
 
 export function outOfCreditsMessage(plan: string): string {
-  if (plan === 'PRO') return 'You have used all credits of your plan. Your credits renew at the start of your next billing period.';
+  if (plan === 'PRO' || plan === 'STUDIO' || plan === 'ENTERPRISE') return 'You have used all credits of your plan. Your credits renew at the start of your next billing period.';
   if (plan === 'TRIAL') return 'Your trial credits are used up. Upgrade your plan to get more credits.';
-  return "You've reached today's free credit limit. Upgrade your plan to get more credits or come back tomorrow.";
+  return "You've used this month's free credits. Upgrade your plan to get more credits or come back next month.";
 }
 
 /**
- * Charges `amount` credits (FREE → daily free pool, TRIAL/PRO → license pool).
+ * Charges `amount` credits (FREE → monthly free pool, TRIAL/PRO/STUDIO/ENTERPRISE → license pool).
  * Throws 461 RequiresPlanUpgrade when insufficient. Emits `onCreditsChanged` to the user's socket room.
  */
 export function chargeCredits(ctx: Ctx, userId: string, amount: number, reason: string, ref?: string): Credits {
   if (amount <= 0) return getCredits(ctx, userId);
-  const result = ctx.db.transaction(() => {
+  let result: Credits;
+  try {
+    result = charge(ctx, userId, amount, reason, ref);
+  } catch (err) {
+    // keine Credits mehr: festhalten (Verwaltung · Credits), dann wie bisher 461 an den Aufrufer. Erst im nächsten Durchlauf
+    // der Ereignisschleife schreiben: läuft chargeCredits in einer äußeren Transaktion (Variante speichern, Rendering), rollt
+    // der 461 sie zurück – ein sofortiges INSERT ginge dabei mit verloren.
+    if (err instanceof HttpError && err.status === 461) {
+      const d = err.extra as { required?: number; available?: number } | undefined;
+      const zeit = nowIso();
+      setImmediate(() => {
+        try {
+          const plan = (ctx.db.prepare('SELECT plan_type FROM users WHERE id = ?').get(userId) as { plan_type: string } | undefined)?.plan_type ?? null;
+          ctx.db
+            .prepare('INSERT INTO credit_denials (user_id, reason, required, available, plan, created_at) VALUES (?, ?, ?, ?, ?, ?)')
+            .run(userId, reason, d?.required ?? amount, d?.available ?? 0, plan, zeit);
+        } catch {
+          /* Protokoll darf nichts stören (z. B. Datenbank schon geschlossen) */
+        }
+      });
+    }
+    throw err;
+  }
+  ctx.rt.toUser(userId, 'onCreditsChanged', result);
+  return result;
+}
+
+function charge(ctx: Ctx, userId: string, amount: number, reason: string, ref?: string): Credits {
+  return ctx.db.transaction(() => {
     const credits = getCredits(ctx, userId);
     const user = ctx.db.prepare('SELECT plan_type FROM users WHERE id = ?').get(userId) as { plan_type: string };
     const pool = user.plan_type === 'FREE' ? 'free' : 'license';
@@ -52,8 +81,6 @@ export function chargeCredits(ctx: Ctx, userId: string, amount: number, reason: 
       .run(objectId(), userId, -amount, pool, reason, ref ?? null, nowIso());
     return pool === 'free' ? { ...credits, free: credits.free - amount } : { ...credits, license: credits.license - amount };
   })();
-  ctx.rt.toUser(userId, 'onCreditsChanged', result);
-  return result;
 }
 
 export function isFlagEnabled(ctx: Ctx, key: string): boolean {

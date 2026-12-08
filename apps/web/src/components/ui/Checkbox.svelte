@@ -17,9 +17,9 @@
   <input type="checkbox" bind:checked {disabled} {indeterminate} aria-label={ariaLabel} onchange={() => onchange?.(checked)} />
   <span class="mark" aria-hidden="true">
     {#if indeterminate}
-      <svg viewBox="0 0 18 18"><path d="M5 9h8" stroke="white" stroke-width="2" /></svg>
+      <svg viewBox="0 0 18 18"><path d="M5 9h8" stroke="white" stroke-width="1.5" vector-effect="non-scaling-stroke" /></svg>
     {:else}
-      <svg viewBox="0 0 18 18"><path d="m4.5 9.5 3 3 6-7" stroke="white" stroke-width="2" fill="none" stroke-linecap="round" /></svg>
+      <svg viewBox="0 0 18 18"><path d="m4.5 9.5 3 3 6-7" stroke="white" stroke-width="1.5" fill="none" stroke-linecap="square" stroke-linejoin="miter" vector-effect="non-scaling-stroke" /></svg>
     {/if}
   </span>
   {#if label || children || description}
@@ -35,27 +35,28 @@
   .cb {
     display: inline-flex;
     align-items: flex-start;
-    gap: 0.6rem;
+    gap: 10px;
     cursor: pointer;
-    font-size: var(--fs-sm);
+    font-size: 13px;
     position: relative;
   }
   input {
     position: absolute;
     opacity: 0;
-    width: 18px;
-    height: 18px;
+    width: 16px;
+    height: 16px;
     margin: 0;
   }
   .mark {
-    width: 18px;
-    height: 18px;
-    border-radius: var(--radius-xs);
-    border: 2px solid var(--grey-300);
+    width: 16px;
+    height: 16px;
+    margin-top: 1px;
+    border-radius: var(--r-marke);
+    border: 1px solid var(--linie-knopf);
     background: var(--white);
     display: inline-flex;
     flex-shrink: 0;
-    transition: background var(--transition-control), border-color var(--transition-control);
+    transition: background-color 160ms var(--kurve), border-color 160ms var(--kurve);
   }
   .mark svg {
     width: 100%;
@@ -63,30 +64,31 @@
     opacity: 0;
   }
   .cb:hover .mark {
-    border-color: var(--grey-400);
+    border-color: var(--tinte-2);
   }
   input:checked + .mark,
   input:indeterminate + .mark {
-    background: var(--green-600);
-    border-color: var(--green-600);
+    background: var(--zustand);
+    border-color: var(--zustand);
   }
   input:checked + .mark svg,
   input:indeterminate + .mark svg {
     opacity: 1;
   }
   input:focus-visible + .mark {
-    outline: 2px solid var(--focus-ring-color);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .text {
     display: flex;
     flex-direction: column;
+    gap: 2px;
     line-height: 1.3;
-    color: var(--grey-700);
+    color: var(--tinte);
   }
   .desc {
-    color: var(--grey-400);
-    font-size: var(--fs-xs);
+    color: var(--tinte-2);
+    font-size: 11.5px;
   }
   .disabled {
     opacity: 0.5;

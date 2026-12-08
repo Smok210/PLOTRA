@@ -30,6 +30,8 @@ const THEMES: Record<'light' | 'print', Theme> = {
     doorSwing: 'fill:none;stroke:#000;stroke-width:9',
     window: 'fill:#ffffff;stroke:#000;stroke-width:9',
     core: 'fill:#eef0f4;stroke:#57606a;stroke-width:15',
+    escape: 'fill:#efe8fd;stroke:#57606a;stroke-width:15',
+    gap: 'fill:#ffffff;stroke:none',
     shaft: 'fill:#f6f8fa;stroke:#57606a;stroke-width:12',
     freisitz: 'fill:#fff4e5;stroke:#bc4c00;stroke-width:15',
     residual: 'fill:url(#bkg-rest);stroke:#cf222e;stroke-width:15;stroke-dasharray:150 100',
@@ -55,6 +57,8 @@ const THEMES: Record<'light' | 'print', Theme> = {
     doorSwing: 'fill:none;stroke:#000;stroke-width:9',
     window: 'fill:#fff;stroke:#000;stroke-width:9',
     core: 'fill:#fff;stroke:#000;stroke-width:12',
+    escape: 'fill:#fff;stroke:#000;stroke-width:12',
+    gap: 'fill:#fff;stroke:none',
     shaft: 'fill:#fff;stroke:#000;stroke-width:10',
     freisitz: 'fill:#fff;stroke:#000;stroke-width:12',
     residual: 'fill:url(#bkg-rest);stroke:#000;stroke-width:12;stroke-dasharray:150 100',
@@ -80,7 +84,7 @@ const num = (x: number): string => {
 };
 
 const STYLES: readonly DrawStyle[] = [
-  'outline', 'room', 'wallOuter', 'wallParty', 'wallCore', 'wallInner', 'door', 'doorSwing', 'window', 'core', 'shaft',
+  'outline', 'room', 'wallOuter', 'wallParty', 'wallCore', 'wallInner', 'door', 'doorSwing', 'window', 'core', 'escape', 'gap', 'shaft',
   'freisitz', 'furniture', 'axisGrid', 'graphAccess', 'graphAdjacency', 'graphNode', 'label', 'dimension',
 ];
 

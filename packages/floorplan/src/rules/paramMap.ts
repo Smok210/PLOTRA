@@ -159,7 +159,11 @@ const DEFS: Record<ParamKey, Def> = {
   // ---------- law (state-profiles.json) ----------
   'law.gk': law([c('gebaeudeklassen')]),
   'law.hochhausAbove': law([c('hochhausAbove')], { expect: 'number', strictness: 'max' }),
+  // Dok. 78 G1: Hochhausrichtlinie je Land (SN SächsHHBauR 2019, BY HHR 2015, sonst MHHR 2008 über das Profil MBO)
+  'law.hochhaus': law([s('hochhaus')]),
   'law.elevator.requiredAbove': law([c('elevatorRequiredAbove')], { expect: 'number', strictness: 'max' }),
+  // BE § 39 Abs. 4 BauO Bln, MV § 39 Abs. 4 LBauO M-V: Geschosszahl statt Höhe; sonst 0 (core/liftObligation)
+  'law.elevator.requiredAboveStoreys': law([s('elevatorRequiredAboveStoreys'), k(0, 'keine Geschossregel – Aufzugspflicht nach Höhe')], { expect: 'number' }),
   'law.elevator.car': law([c('elevatorCar')]),
   'law.elevator.exceptions': law([s('elevatorExceptions')]),
   'law.unitEntryDoor.withElevator': law([c('unitEntryDoorWhenElevator')], { expect: 'number', strictness: 'min' }),
@@ -316,7 +320,7 @@ export const PARAM_KEYS: readonly ParamKey[] = Object.freeze(Object.keys(PARAM_M
  */
 export const INFORMATIONAL_PROFILE_KEYS: readonly string[] = Object.freeze([
   'basementDefinition', 'brandwandVariants', 'decken', 'elevatorShaft', 'fireResistanceMapping',
-  'gk4SplitUnits', 'handrails', 'hochhaus', 'legalBasis',
+  'gk4SplitUnits', 'handrails', 'lawTexts', 'legalBasis',
   'mboComparison', 'municipal', 'parking', 'parkingFahrgassen', 'parkingSpaceDimensions', 'playground', 'schema',
   'setbackBigCity', 'setbackOutbuildings', 'setbackProjections', 'stairs', 'stairwellExit', 'stairwellOpenings',
   'stairwellRequired', 'stairwellWalls', 'subsidy', 'trennwandOpeningsLimited', 'unbuiltAreas',

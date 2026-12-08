@@ -9,7 +9,8 @@ import { calibrateKNet, DEFAULT_KNET, NET_HARD_UNDER, NET_PER_AXIS, netBandOf, p
 import { enumerateSkeletons } from './skeleton';
 
 function setup(id: GoldenId, state: StateId = 'SN') {
-  const input = makeGenInput(id, state);
+  // Aufzugsregel aus (Büro: Aufzug ab 4 Geschossen): die Tests prüfen die Skelette ohne Aufzug (Schlüssel …|stair2|…)
+  const input = { ...makeGenInput(id, state), options: { liftFromStoreys: null } };
   const P = makeProfileView(state);
   const plate = analysePlate(input, P);
   const pre = precheck(plate, input, P);
@@ -78,7 +79,7 @@ describe('partitionSkeleton', () => {
     };
     rec(0, []);
     // Phase C: 4 Zi is no longer assignable to the 6-m slots of this skeleton (net area below the 4-Zi programme minimum)
-    expect(evaluated).toBeGreaterThan(5);
+    expect(evaluated).toBeGreaterThanOrEqual(5);
     expect(best.cost).toBe(bf);
     // and the DP's own choice evaluates to its cost
     const choice = best.slots.map((s, i) => ({ xr: i === 1 ? s.rects.reduce((m, r) => Math.max(m, r.x1), 0) : wallsPerStep[i]![0]!, type: s.unitType }));

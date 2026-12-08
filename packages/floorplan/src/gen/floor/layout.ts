@@ -430,6 +430,9 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
       // Eckkern: the piece of the joint on the stair side of the core joins the first unit at the joint end
       const su = ek?.strip ? rectInArm(f, ek.strip) : null;
       const stripLo = !!su && su.u1 === f.u0 && su.v0 >= f.v0 && su.v1 <= f.v1;
+      // Nutzer 29.11.2026 („ein Stück hinter dem Kern ohne Grundriss“): das Stück liegt am Ende des Arms (Eckkern mit zwei Laubengängen,
+      // Podest an der Innenecke) – die letzte Wohnung des Arms nimmt es auf
+      const stripHi = !stripLo && !!su && su.u0 === f.u1 && su.v0 >= f.v0 && su.v1 <= f.v1;
       // Nutzer 03.11.2026: the unit with the strip under the core is entered from the Eckkern landing (one more unit on the
       // core, the gallery serves the next ones)
       const withStrip: SlotSpec = {
@@ -472,7 +475,16 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
       const stripOnly = stripLo && endLo === null && !forced.length && galEnd - f.u0 < 2 * minW;
       if (stripOnly) steps.push({ type: 'one', spec: withStrip, walls: [galEnd], start: f.u0 });
       else if (stripLo) steps.push({ type: 'one', spec: withStrip, walls: gridRange(f.u0 + minW, Math.min(f.u0 + LG_STRIP_UNIT_MAX_MM, galEnd - minW), LG_WALL_GRID_MM), start: f.u0 });
-      const ends = stripOnly ? [] : [...forced, galEnd];
+      // Stück am Armende: die Reihe endet vor der letzten Wohnung, die das Stück mitnimmt (Breite wie die Wohnung mit dem Stück am Anfang)
+      // Nutzer 29.11.2026 („der Laubengang sollte nicht ins Leere laufen“): Gegenstück zu stripOnly – das Stück liegt am Armende (Gelenk),
+      // die Galerie endet am anderen Ende vor der Wohnung über die volle Tiefe; reicht der Rest nicht für zwei Wohnungen, nimmt die
+      // Wohnung am Stück ihn allein (sonst fand die Teilung keine Wohnung zwischen Endwohnung und Stück, A-04)
+      const stripOnlyHi = !stripOnly && stripHi && endHi === null && !forced.length && galEnd - (endLo ?? f.u0) < 2 * minW;
+      if (stripOnlyHi) steps.push({ type: 'one', spec: withStrip, walls: [galEnd], ...(endLo === null ? { start: f.u0 } : {}) });
+      const hiWall = stripHi && endHi === null && !stripOnly && !stripOnlyHi
+        ? (gridRange(Math.max(f.u0 + minW, galEnd - LG_STRIP_UNIT_MAX_MM), galEnd - minW, LG_WALL_GRID_MM).at(-1) ?? null)
+        : null;
+      const ends = stripOnly || stripOnlyHi ? [] : [...forced, hiWall ?? galEnd];
       const lead = steps[steps.length - 1];
       let start = endLo ?? f.u0;
       if (endLo === null && stripLo && lead?.type === 'one') start = Math.min(...lead.walls);
@@ -483,6 +495,7 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
         start = end;
       }
       if (endHi !== null) steps.push({ type: 'one', spec: full, walls: [f.u1] });
+      else if (hiWall !== null) steps.push({ type: 'one', spec: withStrip, walls: [galEnd] });
     }
     if (typology !== 'Laubengang') {
       const ac = cores.filter((c) => c.armId === f.id && c.a >= f.u0 && c.b <= f.u1).sort((x, y) => x.a - y.a);
@@ -497,14 +510,20 @@ export function buildLayout(sk: Skeleton, plate: PlateContext, P: ProfileView): 
  * from gable to gable – corner unit, `m` single-aspect units, corner unit. Every slot touches the corridor ≥ eMin.
  */
 function giebelSteps(sk: Skeleton, f: ArmFrame, armCores: CoreInfo[], minW: Mm, eMin: Mm): Step[] {
-  const c = armCores[0];
-  // the main corridor is the longest CORRIDOR rect of the core (the connector to a shallow core is short)
-  const crs = sk.circulation.filter((x) => x.kind === 'CORRIDOR' && x.coreId === c?.placement.id).map((x) => rectInArm(f, x.rect));
+  // Weg C (Dok. 81 Phase G): zwei Kerne im Nordband (K3-F, K3-T) – Nordwohnung am Anfang vor dem ersten, am Ende hinter dem zweiten,
+  // dazwischen einseitige Wohnungen zur Kernseite (Zahl aus dem Schlüssel des Gerüsts, n…)
+  const cs = [...armCores].sort((x, y) => x.a - y.a);
+  const c = cs[0];
+  const cEnd = cs[cs.length - 1];
+  // the main corridor is the longest CORRIDOR rect of the cores (the connector to a shallow core is short)
+  const crs = sk.circulation.filter((x) => x.kind === 'CORRIDOR' && cs.some((k) => x.coreId === k.placement.id)).map((x) => rectInArm(f, x.rect));
   const g = crs.sort((x, y) => (y.u1 - y.u0) - (x.u1 - x.u0))[0];
-  if (!c || armCores.length !== 1 || !g) return [];
+  if (!c || !cEnd || armCores.length > 2 || !g) return [];
   const NB: [Mm, Mm] = c.side === 'hi' ? [g.v1, f.v1] : [f.v0, g.v0];
   const SB: [Mm, Mm] = c.side === 'hi' ? [f.v0, g.v0] : [g.v1, f.v1];
-  const m = Math.max(0, Number(/\|s(\d+)e\d+$/.exec(sk.key)?.[1] ?? 0));
+  const km = /\|s(\d+)e\d+(?:n(\d+))?$/.exec(sk.key);
+  const m = Math.max(0, Number(km?.[1] ?? 0));
+  const kN = cs.length === 2 ? Math.max(1, Number(km?.[2] ?? 1)) : 0;
   const base = { armId: f.id, coreId: c.placement.id, typology: 'Mittelgang' as Typology, axisWall: true, entryFrom: 'CORRIDOR' as const, entryMax: MG_ENTRY_MAX_MM };
   const onCorridor = (xl: Mm, xr: Mm) => Math.min(xr, g.u1) - Math.max(xl, g.u0) >= eMin;
   const north = (lo: boolean): SlotSpec => ({
@@ -512,7 +531,7 @@ function giebelSteps(sk: Skeleton, f: ArmFrame, armCores: CoreInfo[], minW: Mm, 
     // Nutzerskizze 05.11.2026 (Wohnküche über Eck, Diele neben der Wohnküche): the entrance may lie anywhere on the corridor
     entryMax: Infinity,
     geometry: () => {
-      const rs = lo ? [armRect(f, f.u0, c.a, NB[0], NB[1])] : [armRect(f, c.b, f.u1, NB[0], NB[1])];
+      const rs = lo ? [armRect(f, f.u0, c.a, NB[0], NB[1])] : [armRect(f, cEnd.b, f.u1, NB[0], NB[1])];
       return pieceOk(rs) ? rs : null;
     },
   });
@@ -533,11 +552,24 @@ function giebelSteps(sk: Skeleton, f: ArmFrame, armCores: CoreInfo[], minW: Mm, 
     },
   });
   const walls = gridRange(f.u0 + minW, f.u1 - minW);
-  const steps: Step[] = [
-    { type: 'one', spec: north(true), walls: [1], start: 0 },
-    { type: 'one', spec: north(false), walls: [2] },
+  // einseitige Wohnung zur Kernseite zwischen den Kernen (Weg C), Eingang vom Flur
+  const northMid: SlotSpec = {
+    ...base, role: 'MGM', kind: 'single', minW, maxW: Infinity, axisWall: true, depth: NB[1] - NB[0], entryMax: MG_ENTRY_MAX_MID_MM,
+    geometry: (xl, xr) => {
+      if (xl < c.b || xr > cEnd.a || !onCorridor(xl, xr)) return null;
+      const rs = [armRect(f, xl, xr, NB[0], NB[1])];
+      return pieceOk(rs) ? rs : null;
+    },
+  };
+  const steps: Step[] = [{ type: 'one', spec: north(true), walls: [1], start: 0 }];
+  if (cs.length === 2) {
+    const mids = gridRange(c.b + minW, cEnd.a - minW);
+    for (let k = 0; k < kN; k++) steps.push({ type: 'one', spec: northMid, walls: k === kN - 1 ? [cEnd.a] : mids, ...(k === 0 ? { start: c.b } : {}) });
+  }
+  steps.push(
+    { type: 'one', spec: north(false), walls: [2], ...(cs.length === 2 ? { start: 1 } : {}) },
     { type: 'one', spec: southSpec('MGS', 'corner', true), walls: [g.u0], start: f.u0 },
-  ];
+  );
   // the party walls of the corner units stand at the corridor ends; the last single-aspect unit closes at the far end
   for (let k = 0; k < m; k++) steps.push({ type: 'one', spec: southSpec('MGM', 'single', true), walls: k === m - 1 ? [g.u1] : walls.filter((w) => w > g.u0 && w < g.u1) });
   steps.push({ type: 'one', spec: southSpec('MGS', 'corner', false), walls: [f.u1] });

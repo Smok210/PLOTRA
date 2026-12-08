@@ -1,0 +1,20 @@
+{
+ "Base maps": "Cartografia di base",
+ "Cadastre": "Catasto",
+ "Planning law": "Pianificazione urbanistica",
+ "Land values": "Valori fondiari",
+ "Environment & risks": "Ambiente e rischi",
+ "Protected areas & monuments": "Aree protette e monumenti",
+ "Own plans": "Piani propri",
+ "No longer offered": "Non più disponibile",
+ "Checking which maps have data here…": "Verifica delle mappe con dati qui…",
+ "{n} maps with data at this site": "{n} mappe con dati in questo sito",
+ "{n} more maps have no data at this site and are hidden.": "Altre {n} mappe non hanno dati in questo sito e sono nascoste.",
+ "Reload image": "Ricarica immagine",
+ "Remove from project": "Rimuovi dal progetto",
+ "The provider did not deliver an image. Reload or try later.": "Il fornitore non ha fornito un'immagine. Ricarica o riprova più tardi.",
+ "Service not reachable right now – data at this site unchecked.": "Servizio al momento non raggiungibile – dati non verificati in questo sito.",
+ "Sources": "Fonti",
+ "Upload your own plan": "Carica un piano",
+ "Status: {date}": "Aggiornamento {date}"
+}

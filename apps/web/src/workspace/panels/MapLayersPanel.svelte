@@ -1,166 +1,192 @@
 <script lang="ts">
-  // "Layers" panel: stack listed top-first, search (only with >1 layer),
-  // pointer-capture drag reordering, Upload + Add. Scene draping lives in lib/scene/layers/sceneLayers.svelte.ts.
-  import PanelHeader from './PanelHeader.svelte';
-  import SearchInput from '../../components/ui/SearchInput.svelte';
-  import Button from '../../components/ui/Button.svelte';
+  // Kartenebenen (Neuaufbau 13.11.2026, Dok. 46): kein Katalog-Dialog mit Kartenkacheln mehr, sondern eine kompakte,
+  // thematisch gruppierte Liste direkt im Panel. Ein Schalter je Karte (beim ersten Einschalten holt der Server das
+  // Bild für das Gelände), Deckkraft erscheint erst, wenn die Karte an ist. Angeboten wird nur, was am Projektort
+  // tatsächlich Daten hat (Gültigkeitsgebiet + Datenprüfung des Servers). Die Stapelreihenfolge ergibt sich aus dem
+  // Thema (Grundlage unten, Kataster und eigene Pläne oben) – kein Sortieren per Hand.
+  // Herkunft und Lizenz der eingeschalteten Karten stehen als Fußzeile unter der Liste.
+  import { untrack } from 'svelte';
+  import Icon from '../../components/ui/Icon.svelte';
   import Spinner from '../../components/ui/Spinner.svelte';
-  import LayerCard from './layers/LayerCard.svelte';
-  import AddLayersModal from './layers/AddLayersModal.svelte';
+  import Modal from '../../components/ui/Modal.svelte';
+  import Button from '../../components/ui/Button.svelte';
+  import LayerRow from './layers/LayerRow.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { miscApi } from '../../lib/api/endpoints';
-    import type { StackEntry } from '../../lib/scene/layers/sceneLayers.svelte';
+  import { LAYER_GROUPS, type CatalogSceneLayer, type ImportedSceneLayer, type LayerGroup } from '../../lib/scene/layers/sceneLayers.svelte';
   import { isImageOverlay, type ImageOverlayObject } from '../../lib/scene/layers/imageOverlays';
-  import { t } from '../../lib/i18n/index.svelte';
+  import { layerLegends } from '../../lib/scene/layers/layerLegends.svelte';
+  import { layerLegendModel, type LegendModel } from '../../lib/workspace/legends';
+  import { storage, notify } from '../../lib/stores/ui';
+  import { t, tServer } from '../../lib/i18n/index.svelte';
 
   const ws = getWorkspace();
   const layers = $derived(ws.sceneLayers);
-  let search = $state('');
-  let addOpen = $state(false);
-  let listEl: HTMLDivElement | undefined = $state();
+  const canEdit = $derived(!ws.shareToken && !ws.readOnly);
 
-  // drag state (pointer capture on the handle, live re-ordering by midpoint crossing)
-  let dragId = $state<string | null>(null);
-  let dragOrder = $state<StackEntry[]>([]);
-  /** live opacity while dragging an upload's slider (committed on change) */
-  let refOpacity = $state<Record<string, number>>({});
-  let dragTop = $state(0);
-  let heights = new Map<string, number>();
-  let gap = 0;
-  let firstOffset = 0;
-  let grabOffset = 0;
+  const GROUP_META: Record<LayerGroup, { label: string; icon: string }> = {
+    base: { label: 'Base maps', icon: 'satellite' },
+    cadastre: { label: 'Cadastre', icon: 'parcel' },
+    planning: { label: 'Planning law', icon: 'zone-site' },
+    value: { label: 'Land values', icon: 'receipt' },
+    demography: { label: 'Population & housing', icon: 'users' },
+    environment: { label: 'Environment & risks', icon: 'alert' },
+    protection: { label: 'Protected areas & monuments', icon: 'shield' }
+  };
+
+  interface Row {
+    key: string;
+    name: string;
+    source: string;
+    region?: string;
+    stand?: string;
+    description?: string;
+    group: LayerGroup;
+    cat?: CatalogSceneLayer;
+    imp?: ImportedSceneLayer;
+    unknown: boolean;
+  }
+
+  /** Katalog ∪ Projektebenen; Karten ohne Daten am Ort fallen weg (außer sie sind schon im Projekt). */
+  const rows = $derived.by<Row[]>(() => {
+    if (!layers) return [];
+    const imported = layers.imported;
+    const byLayer = new Map(imported.map((l) => [l.layerId, l]));
+    const out: Row[] = [];
+    const seen = new Set<string>();
+    for (const c of layers.catalogue) {
+      const imp = byLayer.get(c.id);
+      if (c.status === 'noData' && !imp) continue;
+      seen.add(c.id);
+      out.push({
+        key: c.id,
+        name: c.displayName,
+        source: c.dataSource,
+        region: c.metadata?.regionName,
+        stand: c.metadata?.stand,
+        description: c.metadata?.description,
+        group: c.group,
+        cat: c,
+        imp,
+        unknown: c.status === 'unknown'
+      });
+    }
+    for (const l of imported) {
+      if (seen.has(l.layerId)) continue;
+      out.push({ key: l.layerId, name: l.displayName, source: l.dataSource, region: l.metadata?.regionName, stand: l.metadata?.stand, description: l.metadata?.description, group: l.group, imp: l, unknown: false });
+    }
+    return out;
+  });
+  const retired = $derived(rows.filter((r) => r.imp && !r.imp.available));
+  const grouped = $derived(LAYER_GROUPS.map((g) => ({ g, rows: rows.filter((r) => r.group === g && !(r.imp && !r.imp.available)) })).filter((x) => x.rows.length));
+  const hiddenCount = $derived(layers ? layers.catalogue.filter((c) => c.status === 'noData' && !layers.imported.some((l) => l.layerId === c.id)).length : 0);
+  const checking = $derived(!!layers && layers.catalogue.some((c) => c.status === 'checking'));
 
   const overlays = $derived(ws.objects.filter(isImageOverlay) as ImageOverlayObject[]);
-  /** top-first (`[...stack].reverse()`) */
-  const stack = $derived(layers ? (void layers.imported, layers.stack(overlays).reverse()) : []);
-  const q = $derived(search.trim().toLowerCase());
-  const nameOf = (e: StackEntry) => (e.kind === 'wms' ? e.layer.displayName : e.overlay.properties.name);
-  const shown = $derived(dragId !== null ? dragOrder : stack.filter((e) => !q || nameOf(e).toLowerCase().includes(q)));
-  const sortable = $derived(shown.length > 1 && !q);
-  const dragged = $derived(dragId ? dragOrder.find((e) => e.id === dragId) : undefined);
+  /** live opacity while dragging an upload's slider (committed on change) */
+  let refOpacity = $state<Record<string, number>>({});
+
+  const isOn = (r: Row) => !!r.imp && !!layers?.getState(r.imp.projectLayerId).visible;
+
+  /* ---------- auf-/zuklappen (je Thema gemerkt; Themen mit aktiven Karten starten offen) ---------- */
+  let open = $state<Record<string, boolean>>(untrack(() => storage.get<Record<string, boolean>>('mapLayersOpen', {})));
+  const isOpen = (g: string, list: Row[]) => open[g] ?? (g === 'uploads' || list.some(isOn) || g === 'planning' || g === 'environment');
+  function toggleGroup(g: string, list: Row[]) {
+    open = { ...open, [g]: !isOpen(g, list) };
+    storage.set('mapLayersOpen', open);
+  }
+
+  /* ---------- Legenden (Nutzer 17.11.2026): bei jeder eingeschalteten Karte, aufklappbar; Zustand je Karte gemerkt ---------- */
+  $effect(() => {
+    const ids = rows.filter((r) => isOn(r) && (r.cat || r.imp?.available)).map((r) => r.key);
+    untrack(() => void layerLegends.ensure(ids));
+  });
+  let legendOpen = $state<Record<string, boolean>>(untrack(() => storage.get<Record<string, boolean>>('mapLayerLegendOpen', {})));
+  function toggleLegend(key: string) {
+    legendOpen = { ...legendOpen, [key]: !legendOpen[key] };
+    storage.set('mapLayerLegendOpen', legendOpen);
+    // ein gescheiterter Abruf wird beim Aufklappen noch einmal versucht
+    if (legendOpen[key]) void layerLegends.ensure([key], true);
+  }
+  const legendOf = (r: Row): LegendModel | 'loading' | 'error' | null => {
+    const s = layerLegends.of(r.key);
+    if (!s) return null;
+    return s.status === 'done' ? layerLegendModel(r.name, s.legend) : s.status;
+  };
+
+  /* ---------- Aktionen ---------- */
+  async function setOn(r: Row, on: boolean) {
+    if (!layers) return;
+    if (!on) {
+      if (r.imp) layers.setVisible(r.imp.projectLayerId, false);
+      return;
+    }
+    if (r.imp) layers.setVisible(r.imp.projectLayerId, true);
+    else if (r.cat) {
+      try {
+        await layers.activate(r.cat);
+      } catch (e) {
+        notify.error(tServer((e as Error)?.message) || t('Failed to load layer image “{name}”.', { name: r.name }));
+      }
+    }
+  }
 
   function updateOverlay(id: string, patch: Record<string, unknown>) {
     ws.update(id, (o) => ({ ...o, properties: { ...o.properties, ...patch } }) as typeof o);
   }
+  let confirmDelete = $state<ImageOverlayObject | null>(null);
   async function removeOverlay(o: ImageOverlayObject) {
+    confirmDelete = null;
     ws.commit(ws.objects.filter((x) => x.id !== o.id));
     if (ws.selectedId === o.id) ws.selectedId = null;
     await miscApi.deleteReference(o.id);
   }
 
-  $effect(() => {
-    if (stack.length <= 1) search = '';
+  /** Fußzeile: Namensnennung der eingeschalteten Karten (Pflicht nach dl-de/by bzw. CC BY). */
+  const credits = $derived.by(() => {
+    const out = new Map<string, string>();
+    for (const r of rows) {
+      if (!isOn(r)) continue;
+      const meta = r.cat?.metadata ?? r.imp?.metadata;
+      const text = meta?.attribution ?? `© ${r.source}`;
+      out.set(text, meta?.license ?? '');
+    }
+    return [...out].map(([text, license]) => ({ text, license }));
   });
-
-  function startDrag(e: PointerEvent, l: StackEntry) {
-    if (e.button !== 0 || !listEl) return;
-    e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    const rects = Array.from(listEl.children)
-      .filter((c) => (c as HTMLElement).dataset.card)
-      .map((c) => c.getBoundingClientRect());
-    const idx = stack.findIndex((x) => x.id === l.id);
-    const top = listEl.getBoundingClientRect().top;
-    heights = new Map(stack.map((x, i) => [x.id, rects[i]?.height ?? 0]));
-    gap = rects.length > 1 ? rects[1].top - rects[0].bottom : 0;
-    firstOffset = rects[0].top - top;
-    grabOffset = e.clientY - rects[idx].top;
-    dragTop = rects[idx].top - top;
-    dragOrder = [...stack];
-    dragId = l.id;
-  }
-
-  function moveDrag(e: PointerEvent) {
-    if (dragId === null || !listEl) return;
-    const top = listEl.getBoundingClientRect().top;
-    dragTop = e.clientY - grabOffset - top;
-    let y = top + firstOffset;
-    let target = 0;
-    for (const l of dragOrder) {
-      const h = heights.get(l.id) ?? 0;
-      if (l.id !== dragId && e.clientY > y + h / 2) target++;
-      y += h + gap;
-    }
-    const from = dragOrder.findIndex((l) => l.id === dragId);
-    if (target === from) return;
-    const rest = dragOrder.filter((l) => l.id !== dragId);
-    rest.splice(target, 0, dragOrder[from]);
-    dragOrder = rest;
-  }
-
-  function endDrag(commit: boolean) {
-    if (dragId === null) return;
-    if (commit && layers) {
-      const bottomUp = [...dragOrder].reverse().map((l) => l.id);
-      const current = [...stack].reverse().map((l) => l.id);
-      if (bottomUp.some((id, i) => current[i] !== id)) layers.reorderStack(bottomUp);
-    }
-    dragId = null;
-  }
-
 </script>
 
-<svelte:window onpointermove={moveDrag} onpointerup={() => endDrag(true)} onpointercancel={() => endDrag(false)} />
-
-<PanelHeader title={t('Layers')}>
-  {#snippet actions()}
-    <div class="acts">
-      <Button size="small" icon="upload" disabled={!!ws.shareToken || ws.readOnly} onclick={() => (ws.uploadOpen = true)}>{t('Upload')}</Button>
-      <Button size="small" icon="plus" disabled={!layers || !!ws.shareToken} onclick={() => (addOpen = true)}>{t('Add')}</Button>
-    </div>
-  {/snippet}
-</PanelHeader>
-
 {#if !layers}
-  <Spinner size={18} />
+  <div class="loading"><Spinner size={18} /></div>
 {:else}
-  {#if stack.length > 1}
-    <div class="search"><SearchInput bind:value={search} placeholder={t('Search layers...')} label={t('Search layers')} stretch /></div>
-  {/if}
-  {#if stack.length === 0}
-    <p class="empty">{t('No layers in the project yet. Use Add to bring in map data or upload your own image.')}</p>
-  {:else if shown.length === 0}
-    <p class="empty">{t('No layers match your search.')}</p>
-  {:else}
-    <div class="list" role="list" bind:this={listEl}>
-      {#each shown as e (e.id)}
-        <div data-card="1">
-          {#if e.kind === 'wms'}
-            {@const l = e.layer}
-            {@const st = layers.getState(l.projectLayerId)}
-            <LayerCard
-              displayName={l.displayName}
-              dataSource={l.dataSource}
-              metadata={l.metadata}
-              previewUrl={l.previewUrl}
-              imported
-              {sortable}
-              dragging={dragId === e.id}
-              visible={st.visible}
-              opacity={st.opacity}
-              loading={layers.loading.has(l.projectLayerId)}
-              onRefresh={l.type === 'live' ? undefined : () => layers.refreshLayer(l)}
-              onRemove={() => layers.removeLayer(l)}
-              onToggleVisible={() => layers.setVisible(l.projectLayerId, !st.visible)}
-              onOpacityInput={(v) => layers.setOpacity(l.projectLayerId, v)}
-              onDragStart={(ev) => startDrag(ev, e)}
-            />
-          {:else}
-            {@const o = e.overlay}
-            <LayerCard
-              displayName={o.properties.name}
-              dataSource={t('Uploaded file')}
-              previewUrl={o.properties.imageUrl}
-              imported
-              {sortable}
-              dragging={dragId === e.id}
-              visible={o.properties.isVisible !== false}
+  <p class="site-line">
+    {#if checking}
+      <Spinner size={12} /> {t('Checking which maps have data here…')}
+    {:else}
+      <Icon name="target" size={14} /> {t('{n} maps with data at this site', { n: rows.filter((r) => r.cat).length })}
+    {/if}
+  </p>
+
+  <!-- eigene Pläne (hochgeladene PDFs/Bilder) -->
+  {#if overlays.length || canEdit}
+    {@const upOpen = isOpen('uploads', [])}
+    <section class="group">
+      <button type="button" class="group-head" aria-expanded={upOpen} onclick={() => toggleGroup('uploads', [])}>
+        <Icon name="image" size={15} />
+        <span class="hk-group-title">{t('Own plans')}</span>
+        {#if overlays.length}<span class="count hk-num">{overlays.filter((o) => o.properties.isVisible !== false).length}/{overlays.length}</span>{/if}
+        <span class="chev" class:open={upOpen}><Icon name="chevron-down" size={14} /></span>
+      </button>
+      {#if upOpen}
+        <ul class="rows">
+          {#each [...overlays].reverse() as o (o.id)}
+            <LayerRow
+              name={o.properties.name}
+              meta={t('Uploaded file')}
+              on={o.properties.isVisible !== false}
               opacity={refOpacity[o.id] ?? o.properties.opacity ?? 1}
               locked={!!o.properties.isLocked}
-              removeConfirmation={{ title: t('Delete {name}?', { name: o.properties.name }), description: t('This will permanently delete the uploaded file from the project.'), confirmButtonText: t('Delete') }}
-              onRemove={() => removeOverlay(o)}
-              onToggleVisible={() => updateOverlay(o.id, { isVisible: o.properties.isVisible === false })}
-              onToggleLock={() => updateOverlay(o.id, { isLocked: !o.properties.isLocked })}
+              disabled={!canEdit}
+              onToggle={(v) => updateOverlay(o.id, { isVisible: v })}
               onOpacityInput={(v) => {
                 refOpacity = { ...refOpacity, [o.id]: v };
                 ws.view?.setImageOverlayOpacity(o.id, v);
@@ -170,53 +196,194 @@
                 refOpacity = rest;
                 updateOverlay(o.id, { opacity: v });
               }}
-              onDragStart={(ev) => startDrag(ev, e)}
+              onToggleLock={canEdit ? () => updateOverlay(o.id, { isLocked: !o.properties.isLocked }) : undefined}
+              onRemove={canEdit ? () => (confirmDelete = o) : undefined}
+              removeLabel={t('Delete')}
             />
+          {/each}
+          {#if canEdit}
+            <li><button type="button" class="add-plan" onclick={() => (ws.uploadOpen = true)}><Icon name="upload" size={14} /> {t('Upload your own plan')}</button></li>
           {/if}
-        </div>
-      {/each}
-      {#if dragged}
-        <div class="ghost" style={`top:${dragTop}px`}>
-          {#if dragged.kind === 'wms'}
-            {@const st = layers.getState(dragged.id)}
-            <LayerCard displayName={dragged.layer.displayName} dataSource={dragged.layer.dataSource} previewUrl={dragged.layer.previewUrl} imported sortable visible={st.visible} opacity={st.opacity} />
-          {:else}
-            <LayerCard displayName={dragged.overlay.properties.name} dataSource={t('Uploaded file')} previewUrl={dragged.overlay.properties.imageUrl} imported sortable visible={dragged.overlay.properties.isVisible !== false} opacity={dragged.overlay.properties.opacity ?? 1} locked={!!dragged.overlay.properties.isLocked} />
-          {/if}
-        </div>
+        </ul>
       {/if}
-    </div>
+    </section>
   {/if}
-  <AddLayersModal bind:open={addOpen} {layers} />
+
+  {#each grouped as { g, rows: list } (g)}
+    {@const gOpen = isOpen(g, list)}
+    {@const active = list.filter(isOn).length}
+    <section class="group">
+      <button type="button" class="group-head" aria-expanded={gOpen} onclick={() => toggleGroup(g, list)}>
+        <Icon name={GROUP_META[g].icon} size={15} />
+        <span class="hk-group-title">{t(GROUP_META[g].label)}</span>
+        <span class="count hk-num" class:active={active > 0}>{active ? `${active}/${list.length}` : list.length}</span>
+        <span class="chev" class:open={gOpen}><Icon name="chevron-down" size={14} /></span>
+      </button>
+      {#if gOpen}
+        <ul class="rows">
+          {#each list as r (r.key)}
+            {@const id = r.imp?.projectLayerId}
+            <LayerRow
+              name={r.name}
+              meta={[r.region, r.source].filter(Boolean).join(' · ')}
+              description={[r.description, r.stand ? t('Status: {date}', { date: r.stand }) : ''].filter(Boolean).join(' ')}
+              on={isOn(r)}
+              opacity={id ? layers.getState(id).opacity : 1}
+              busy={layers.activating.has(r.key) || (!!id && layers.loading.has(id))}
+              failed={!!id && layers.failed.has(id)}
+              unknown={r.unknown && !r.imp}
+              disabled={!canEdit && !r.imp}
+              onToggle={(v) => setOn(r, v)}
+              onOpacityInput={id ? (v) => layers.setOpacity(id, v) : undefined}
+              onRefresh={canEdit && r.imp && r.imp.type !== 'live' ? () => void layers.refreshLayer(r.imp!).catch(() => notify.error(t('Failed to load layer image “{name}”.', { name: r.name }))) : undefined}
+              onRemove={canEdit && r.imp ? () => void layers.removeLayer(r.imp!) : undefined}
+              removeLabel={t('Remove from project')}
+              legend={legendOf(r)}
+              legendOpen={!!legendOpen[r.key]}
+              onToggleLegend={() => toggleLegend(r.key)}
+            />
+          {/each}
+        </ul>
+      {/if}
+    </section>
+  {/each}
+
+  {#if retired.length}
+    <section class="group">
+      <div class="group-head static">
+        <Icon name="cloud-off" size={15} />
+        <span class="hk-group-title">{t('No longer offered')}</span>
+      </div>
+      <ul class="rows">
+        {#each retired as r (r.key)}
+          <LayerRow name={r.name} meta={r.source} on={false} disabled onRemove={canEdit && r.imp ? () => void layers.removeLayer(r.imp!) : undefined} removeLabel={t('Remove from project')} />
+        {/each}
+      </ul>
+    </section>
+  {/if}
+
+  {#if !rows.length && !checking}
+    <p class="empty">{t('No layers available for this location.')}</p>
+  {/if}
+
+  <footer class="credits">
+    {#if hiddenCount}<p>{t('{n} more maps have no data at this site and are hidden.', { n: hiddenCount })}</p>{/if}
+    {#if credits.length}
+      <p><span class="lbl">{t('Sources')}:</span> {#each credits as c, i (c.text)}<span title={c.license}>{c.text}</span>{i < credits.length - 1 ? ' · ' : ''}{/each}</p>
+    {/if}
+  </footer>
 {/if}
 
+<Modal open={!!confirmDelete} title={t('Delete {name}?', { name: confirmDelete?.properties.name ?? '' })} width="26rem" onclose={() => (confirmDelete = null)}>
+  <p class="confirm-text">{t('This will permanently delete the uploaded file from the project.')}</p>
+  {#snippet footer()}
+    <Button variant="secondary" onclick={() => (confirmDelete = null)}>{t('Cancel')}</Button>
+    <Button variant="danger" onclick={() => confirmDelete && removeOverlay(confirmDelete)}>{t('Delete')}</Button>
+  {/snippet}
+</Modal>
+
 <style>
-  .acts {
+  /* Website-Sprache (18.11.2026): Gruppen zwischen Haarlinien, Gruppentitel 13/600, Zähler Geist Mono Variable (aktiv violett),
+     Textlink violett. */
+  .loading {
     display: flex;
-    gap: 0.3rem;
+    justify-content: center;
+    padding: 24px 0;
   }
-  .search {
-    margin-top: 0.25rem;
+  .site-line {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin: 0 0 8px;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
   }
-  .empty {
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
-    margin-top: 0.75rem;
+  .group {
+    border-top: 1px solid var(--linie-2);
   }
-  .list {
-    position: relative;
-    margin-top: 0.75rem;
+  .group-head {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    width: 100%;
+    padding: 10px 2px;
+    color: var(--tinte-2);
+    text-align: left;
+    border-radius: var(--r-knopf-s);
+  }
+  .group-head .hk-group-title {
+    transition: color 160ms var(--kurve);
+  }
+  .group-head:not(.static):hover .hk-group-title {
+    color: var(--v-500);
+  }
+  .group-head:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  .count {
+    margin-left: auto;
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
+  }
+  .count.active {
+    color: var(--v-500);
+  }
+  .chev {
+    display: flex;
+    color: var(--tinte-2);
+    transition: transform 160ms var(--kurve);
+  }
+  .chev.open {
+    transform: rotate(180deg);
+  }
+  .rows {
+    list-style: none;
+    margin: 0 0 8px;
+    padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
   }
-  .ghost {
-    position: absolute;
-    left: 0;
-    right: 0;
-    z-index: 2;
-    pointer-events: none;
-    box-shadow: 0 6px 18px rgba(0, 0, 0, 0.12);
-    border-radius: var(--radius-md);
+  .add-plan {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px;
+    font-size: var(--fs-wert);
+    font-weight: 600;
+    color: var(--v-500);
+    border-radius: var(--r-marke);
+  }
+  .add-plan:hover {
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  .add-plan:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  .empty {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    margin-top: 12px;
+  }
+  .credits {
+    border-top: 1px solid var(--linie-2);
+    margin-top: 4px;
+    padding-top: 10px;
+    font-size: 11.5px;
+    line-height: 1.45;
+    color: var(--ui-text-3);
+  }
+  .credits p {
+    margin: 0 0 4px;
+  }
+  .credits .lbl {
+    color: var(--tinte-2);
+  }
+  .confirm-text {
+    font-size: 14px;
+    line-height: 1.5;
+    color: var(--tinte-2);
   }
 </style>

@@ -1,0 +1,15 @@
+{
+ "Unlock all parts of the building complex to edit its outline.": "Entsperren Sie alle Teile des Gebäudeverbunds, um seinen Umriss zu bearbeiten.",
+ "The parts enclose a courtyard; such an outline cannot be edited as one polygon.": "Die Teile umschließen einen Hof; ein solcher Umriss lässt sich nicht als ein Polygon bearbeiten.",
+ "The parts of this building complex do not form one connected outline.": "Die Teile dieses Gebäudeverbunds ergeben keinen zusammenhängenden Umriss.",
+ "Delete building complex?": "Gebäudeverbund löschen?",
+ "This building is part of a building complex with {n} parts. Delete the whole complex or only this part?": "Dieses Gebäude ist Teil eines Gebäudeverbunds mit {n} Teilen. Den ganzen Verbund löschen oder nur dieses Teil?",
+ "Only this part": "Nur dieses Teil",
+ "Whole complex ({n} parts)": "Ganzen Verbund ({n} Teile)",
+ "Select this part only": "Nur dieses Teil auswählen",
+ "Select whole building complex": "Ganzen Verbund auswählen",
+ "{n} parts move, rotate and delete together": "{n} Teile werden gemeinsam verschoben, gedreht und gelöscht",
+ "Outline of the building complex: drag the corners, then divide it again into parts.": "Umriss des Verbunds: Ecken ziehen, danach neu in Teile zerlegen.",
+ "Divide into parts again": "Neu zerlegen",
+ "Edit outline of the complex": "Umriss des Verbunds bearbeiten"
+}

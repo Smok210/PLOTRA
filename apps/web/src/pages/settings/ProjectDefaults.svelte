@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  import Card from '../../components/ui/Card.svelte';
+  import PreloadSetting from '../../components/settings/PreloadSetting.svelte';
+  import Card from './Section.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { userSettings } from '../../lib/stores/session';
@@ -28,8 +29,9 @@
     }
   }, 600);
 
-  function reset(group: 'blockPlanConfig' | 'parkingConfig') {
-    (values as any)[group] = deepClone(DEFAULT_GLOBAL_INPUTS[group]);
+  /** nur die Werte dieser Karte zurücksetzen (Wandstärken und Tiefen liegen in derselben Gruppe) */
+  function reset(params: { group: 'blockPlanConfig' | 'parkingConfig'; key: string }[]) {
+    for (const p of params) (values as any)[p.group][p.key] = (DEFAULT_GLOBAL_INPUTS as any)[p.group][p.key];
     save();
   }
 </script>
@@ -41,7 +43,7 @@
     {@const g = group.params[0].group}
     <Card title={t(group.title)}>
       {#snippet actions()}
-        <Button size="small" icon="refresh" onclick={() => reset(g)}>{t('Reset')}</Button>
+        <Button size="small" icon="refresh" onclick={() => reset(group.params)}>{t('Reset')}</Button>
       {/snippet}
       <div class="params">
         {#each group.params as p (p.key)}
@@ -60,19 +62,26 @@
     </Card>
   {/each}
 </div>
+<PreloadSetting />
 
 <style>
   .h {
-    font-size: var(--fs-xl);
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
   }
   .sub {
-    color: var(--grey-400);
-    margin: 0.5rem 0 1.5rem;
+    color: var(--tinte-2);
+    font-size: 15px;
+    line-height: 1.55;
+    margin: 10px 0 28px;
+    max-width: 34em;
   }
   .groups {
     display: grid;
     grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 1rem;
+    gap: 0 48px;
     max-width: 60rem;
   }
   .params {

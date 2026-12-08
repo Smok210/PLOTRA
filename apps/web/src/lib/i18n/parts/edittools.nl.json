@@ -1,0 +1,14 @@
+{
+ "Move: click the target point, or type a distance in m and press Enter (Alt: no snapping, Esc: cancel)": "Verplaatsen: klik op het doelpunt of typ een afstand in m en druk op Enter (Alt: zonder snappen, Esc: annuleren)",
+ "Rotate: click the pivot point, e.g. a corner – or type an angle in ° and press Enter": "Draaien: klik op het draaipunt, bijv. een hoek – of typ een hoek in ° en druk op Enter",
+ "Rotate: click a point of the reference direction, or type an angle in ° and press Enter": "Draaien: klik op een punt van de referentierichting of typ een hoek in ° en druk op Enter",
+ "Rotate: click the new direction, or type an angle in ° and press Enter (Shift: 15° steps, Esc: cancel)": "Draaien: klik op de nieuwe richting of typ een hoek in ° en druk op Enter (Shift: stappen van 15°, Esc: annuleren)",
+ "Measure: click the start point, e.g. a corner": "Meten: klik op het beginpunt, bijv. een hoek",
+ "Measure: click the end point (Alt: no snapping, Esc: cancel)": "Meten: klik op het eindpunt (Alt: zonder snappen, Esc: annuleren)",
+ "Edit tools": "Bewerken",
+ "M · then type a distance in m": "M · typ daarna een afstand in m",
+ "R · then type an angle in °": "R · typ daarna een hoek in °",
+ "Measure": "Meten",
+ "Type distance (move) or angle (rotate) · Confirm": "Afstand (verplaatsen) of hoek (draaien) typen · Bevestigen",
+ "Measure distance": "Afstand meten"
+}

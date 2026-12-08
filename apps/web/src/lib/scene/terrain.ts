@@ -7,7 +7,10 @@
 import { latToY, lonToX } from './mapTiles';
 import type { Point2 } from '../types';
 
-export type TerrainMode = 'none' | 'elevation' | 'slope';
+import { palRgb } from '../palette.gen';
+/** Geländefärbung: Höhen und Neigung direkt aus dem Höhenmodell; TWI, HAND, Oberflächenwärme und Blau-grünes Gerüst sind
+ *  abgeleitete Analysen (scene/terrainAnalysis.ts, lib/analysis) */
+export type TerrainMode = 'none' | 'elevation' | 'slope' | 'twi' | 'hand' | 'heat' | 'bluegreen';
 
 export interface Dem {
   /** heights in m, row-major, north at the top */
@@ -37,21 +40,22 @@ function loadImage(url: string): Promise<HTMLImageElement | null> {
 
 const demCache = new Map<string, Promise<Dem | null>>();
 
-/** Heights for the bounds (cached per bounds). Zoom ≤ 15 (~3–5 m pixels; the underlying data is often 10–30 m). */
-export function loadDem(bounds: [number, number, number, number]): Promise<Dem | null> {
-  const key = bounds.join(',');
+/** Heights for the bounds (cached per bounds). Zoom ≤ 15 (~3–5 m pixels; the underlying data is often 10–30 m).
+ *  `maxPx`: höchstens so viele Pixel in der Breite (kleiner = gröberes Raster, z. B. für die Hydrologie mit Rand) */
+export function loadDem(bounds: [number, number, number, number], maxPx = 1600): Promise<Dem | null> {
+  const key = bounds.join(',') + (maxPx === 1600 ? '' : `|${maxPx}`);
   let p = demCache.get(key);
   if (!p) {
-    p = composeDem(bounds);
+    p = composeDem(bounds, maxPx);
     demCache.set(key, p);
   }
   return p;
 }
 
-async function composeDem(bounds: [number, number, number, number]): Promise<Dem | null> {
+async function composeDem(bounds: [number, number, number, number], maxPx: number): Promise<Dem | null> {
   // zoom: ~1 px per 3–5 m for the context area, at most 15
   let z = 15;
-  while (z > 10 && (lonToX(bounds[2], z) - lonToX(bounds[0], z)) * DEM_TILE > 1600) z--;
+  while (z > 10 && (lonToX(bounds[2], z) - lonToX(bounds[0], z)) * DEM_TILE > maxPx) z--;
   const x0 = lonToX(bounds[0], z);
   const x1 = lonToX(bounds[2], z);
   const y0 = latToY(bounds[3], z);
@@ -107,20 +111,20 @@ export function slopeAt(d: Dem, i: number, j: number): number {
 
 /** slope classes (%) with colours, flat → steep */
 export const SLOPE_CLASSES: { max: number; color: [number, number, number]; label: string }[] = [
-  { max: 2, color: [214, 234, 205], label: '0–2 %' },
-  { max: 5, color: [168, 214, 150], label: '2–5 %' },
-  { max: 10, color: [244, 211, 94], label: '5–10 %' },
-  { max: 15, color: [240, 150, 60], label: '10–15 %' },
-  { max: Infinity, color: [200, 60, 50], label: '> 15 %' },
+  { max: 2, color: palRgb('frost50'), label: '0–2 %' },
+  { max: 5, color: palRgb('frost100'), label: '2–5 %' },
+  { max: 10, color: palRgb('fog100'), label: '5–10 %' },
+  { max: 15, color: palRgb('graphite50'), label: '10–15 %' },
+  { max: Infinity, color: palRgb('graphite75'), label: '> 15 %' },
 ];
 
-/** elevation ramp: low (blue-green) → high (brown) */
+/** elevation ramp (Designsystem D): low (sage) → high (dark green) */
 const RAMP: [number, number, number][] = [
-  [56, 128, 160],
-  [120, 180, 140],
-  [220, 210, 140],
-  [200, 140, 80],
-  [140, 90, 60],
+  palRgb('frost50'),
+  palRgb('frost100'),
+  palRgb('fog100'),
+  palRgb('graphite50'),
+  palRgb('graphite75'),
 ];
 export const elevationColor = (t: number): [number, number, number] => {
   const x = Math.min(1, Math.max(0, t)) * (RAMP.length - 1);
@@ -132,7 +136,8 @@ export const ELEVATION_RAMP_CSS = `linear-gradient(90deg, ${RAMP.map((c) => `rgb
 
 /** Lay the analysis over a base-map canvas (same bounds). Returns a new canvas. */
 export function overlayTerrain(base: HTMLCanvasElement, d: Dem, mode: TerrainMode, alpha = 0.6): HTMLCanvasElement {
-  if (mode === 'none') return base;
+  // abgeleitete Analysen legt terrainAnalysis.ts (drawAnalysis) eigens darüber
+  if (mode !== 'elevation' && mode !== 'slope') return base;
   const over = document.createElement('canvas');
   over.width = d.width;
   over.height = d.height;

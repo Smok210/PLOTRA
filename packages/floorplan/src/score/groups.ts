@@ -53,6 +53,8 @@ export const RULE_GROUP: Readonly<Record<string, ScoreGroupId>> = {
   'EV-KUECHE-GESCHLOSSEN': 'nutzung', 'EV-KUECHE-ZONE': 'nutzung',
   // EV-FLUCHT is measured in technik (s_fluchten) since RFC 020
   'EV-17': 'technik',
+  // Regelwerk Umweltfaktoren: Ruhe und Besonnung (Gruppe Licht, darin s_acoustic/s_sun)
+  'UMW-L1': 'licht', 'UMW-L3': 'licht', 'UMW-B3': 'licht', 'UMW-B6': 'licht',
 };
 export const GROUP_PENALTY_SCALE: Readonly<Record<ScoreGroupId, number>> = {
   // measured 04.11.2026: 2,5 / 3 / 4 drove nutzung to 0 on G4/G5 together with the listed deviations (no separation left)
@@ -60,7 +62,11 @@ export const GROUP_PENALTY_SCALE: Readonly<Record<ScoreGroupId, number>> = {
 };
 
 /** Barrier-free checks (DIN 18040-2 related) for the separate value `barrierefrei` (not part of S). */
-export const BF_RULE_IDS: ReadonlySet<string> = new Set(['LBO-BARRIEREFREI', 'FOE-BF-ALLE', 'EV-PASSAGE', 'EV-04']);
+export const BF_RULE_IDS: ReadonlySet<string> = new Set([
+  'LBO-BARRIEREFREI', 'FOE-BF-ALLE', 'EV-PASSAGE', 'EV-04',
+  // DIN 18040-2 (checks/din18040.ts); BF-NACHWEIS ist nur Hinweis
+  'BF-WOHNUNGSTUER', 'BF-TUEREN', 'BF-SANITAER-TUER', 'BF-FLUR', 'BF-BEWEGUNG', 'BF-FREISITZ', 'BF-STUFENLOS', 'BF-AUFZUG', 'BF-ERSCHLIESSUNG', 'BF-R', 'BF-EMPFEHLUNG',
+]);
 
 /** FloorMetrics.reportOnly key: facade length (m) per m² WF of the storey. */
 export const FASSADE_KEY = 'fassadeProM2WF';

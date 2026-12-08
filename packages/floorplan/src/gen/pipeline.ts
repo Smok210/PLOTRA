@@ -13,28 +13,28 @@
 import type {
   Candidate, DecisionPath, DeriveResult, DetailedFloor, FloorAssembly, FloorGraph, FloorPlan, GenInput, GenResult, GenStats, Id,
   LibraryCertification, PreparedGeneration, ProjectOptions, Rejection, ResolvedProfileData, ShaftPlan, Skeleton, SkeletonJobResult, SlotPartition,
-  TraceStep, Typology, Unit, UnitGraphs, UnitMetrics, Variant, WorkerInitData,
+  TraceStep, Typology, Unit, UnitDerivation, UnitGraphs, UnitMetrics, Variant, WorkerInitData,
+  UnitTypeKey, Mode, ProfileView,
 } from '@/model';
 import {
   InvariantError, aggregateRejections, byKey, hash64Hex, hashHex, m2, makeId, rejection, resolveBudget, resolveProjectOptions, shaftSeated,
-  roundScore, safetyBrake, stableSortBy, trace, withRelaxation, type SafetyBrake,
+  roundScore, safetyBrake, stableSortBy, trace, withRelaxation, NO_TIMER, type SafetyBrake, type StageTimer,
 } from '@/core';
 import { areaMm2, bboxOf, fluchtNearMisses, invertT, partyWallLines } from '@/geom';
 import { evaluateRules, profileView, resolveProfile, resolveProfileForInput } from '@/rules';
 import { attachUnitGraphs, buildFloorGraph, certifyLibrary, escapeDistances } from '@/graph';
 import {
-  addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
-  precheck,
+  addOwnWetShafts, analysePlate, buildSlotContexts, calibrateKNet, canonicalizeContext, enumerateSkeletons, partitionFromFields, partitionSkeleton, planShafts, planShaftsAtWet, slotBanKey,
+  precheck, projectAnchor,
 } from '@/gen/floor';
-import { projectAnchor } from '@/gen/floor/segmentDP';
-import { activeLibrary, alignCost, deriveUnit, mapHints, OWN_SHAFT, withAlignHints, type AlignHint } from '@/gen/unit';
+import { activeLibrary, customPatternsKey, alignCost, deriveUnit, GENERATED_LIBRARY, generatedPattern, mapHints, OWN_SHAFT, SKEW_CHAIN_COST, SKEW_CHAIN_TERM, streifenMemoTag, withAlignHints, withStreifenMild, zoneDerive, type AlignHint } from '@/gen/unit';
 import { deriveReference, referenceMemoTag, withReferences } from '@/gen/reference';
 
 /** test hook: truly cold runs also need the module-level deriveUnit memo dropped (gen/unit) */
 export { resetDeriveMemo } from '@/gen/unit';
 import { assembleFloor, canonicalToFloor, toFloorFrame, type DerivedSlot } from '@/gen/assemble';
 import { detailFloor } from '@/gen/detail';
-import { computeMetrics, resolveWeights, scoreVariant, selectVariants, type SelectOptions } from '@/score';
+import { computeMetrics, resolveWeights, scoreVariant, selectVariants, SKEW_TRACE, type SelectOptions } from '@/score';
 
 // =====================================================================================================================
 // caches
@@ -83,6 +83,9 @@ export class BoundedMap<K, V> extends Map<K, V> {
   }
 }
 
+/** Ausweichtyp je Wohnungstyp, wenn ein Feld der vorgegebenen Teilung keinen Grundriss findet (Nutzer 28.11.2026) */
+const TYPE_FALLBACK: Partial<Record<string, UnitTypeKey>> = { '5Zi': '4Zi', '4Zi': '3Zi' };
+
 export function newCaches(): PipelineCaches {
   return { derive: new BoundedMap<string, DeriveResult>(DERIVE_MEMO_MAX), library: new BoundedMap<string, LibraryCertification>(8) };
 }
@@ -98,7 +101,9 @@ export function libraryFor(init: WorkerInitData, profile: ResolvedProfileData, c
   const preview = options?.dataPatternsPreview === true;
   // RFC 013: the option „Vorlagenvarianten“ adds the instances of the enabled template variants ('aus' ≡ absent)
   const tv = options?.templateVariants !== undefined && options.templateVariants !== 'aus' ? options.templateVariants : undefined;
-  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}`;
+  // eigene Muster des Büros (Nutzer 29.11.2026): andere Bibliothek, andere Zertifizierung
+  const cp = customPatternsKey(options?.customPatterns);
+  const key = `${profile.hash}${relaxed ? '|pt' : ''}${preview ? '|dp' : ''}${tv ? `|tv:${tv}` : ''}${cp ? `|cp:${cp}` : ''}`;
   const hit = caches.library.get(key);
   if (hit) return hit;
   const lib = certifyLibrary(activeLibrary(options), init.rules, profileView(profile), {
@@ -130,12 +135,19 @@ export function deriveMemoKey(cacheKey: string, budget: PreparedGeneration['budg
 // =====================================================================================================================
 
 /** S0–S3: profile, plate, precheck, skeletons. precheck.ok = false ⇒ no skeletons (the result explains why). */
-export function prepare(input: GenInput, init: WorkerInitData, token: number): PreparedGeneration {
-  const profile = resolveProfileForInput(init, input);
+export function prepare(input: GenInput, init: WorkerInitData, token: number, timer: StageTimer = NO_TIMER): PreparedGeneration {
+  const profile = timer.time('S0.profile', () => resolveProfileForInput(init, input));
   const P = profileView(profile);
   const budget = resolveBudget(input.effort, input.budgetOverride);
-  const plate = analysePlate(input, P);
-  const pre = precheck(plate, input, P);
+  const plate = timer.time('S1.plate', () => analysePlate(input, P));
+  const pre = timer.time('S2.precheck', () => precheck(plate, input, P));
+  // Dok. 41: mit Teilung erfindet der Generator nie einen Kern – ein Teilstück ohne Kern der Teilung bleibt ungeplant
+  if (input.noFreeFallback && input.anchoredDivision && !input.fixedCores?.length) {
+    const rej = rejection('skeleton', 'anchoredDivision', 'ANCHOR-NO-CORE', input.anchoredDivision.fields.length
+      ? 'Teilstück ohne Treppenkern der Teilung (Kern liegt im abgeschnittenen Stück der schiefen Ecke) – nicht geplant'
+      : 'Teilstück ohne Wohnungen der Teilung – nicht geplant');
+    return { token, input, inputHash: hashHex(input), budget, profile, plate, precheck: pre, skeletons: [], rejections: [rej] };
+  }
   let skeletons: Skeleton[] = [];
   let rejections: Rejection[] = [];
   if (pre.ok) {
@@ -144,7 +156,7 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number): P
     // skeleton position 'fixed'). partitionSkeleton then restricts the party walls to the field boundaries (±tolMm) and
     // pins the type per field (solveSkeleton passes PartitionOptions.anchor). Without an anchored division the behaviour
     // is unchanged (free search over the full skeleton budget).
-    const r = enumerateSkeletons(plate, pre, P, input, budget);
+    const r = timer.time('S3.skeletons', () => enumerateSkeletons(plate, pre, P, input, budget));
     rejections = r.rejections;
     if (input.anchoredDivision) {
       // Robustness (staging 11.11.2026, „0/0 Grundgerüste untersucht“): the single best skeleton by upperBound is not
@@ -155,12 +167,26 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number): P
       const div = input.anchoredDivision;
       // anchorDeviate = true is a superset of the hard-pinned partitioning (every type may stand in, at a penalty), so a
       // skeleton that can host the division either exactly or via a benannte Abweichung passes this one check.
-      const compatible = r.skeletons.find((sk) =>
+      // Dok. 41 Schritt 1d: mit pipeline 'v2' zuerst das Skelett, das die Felder der Teilung unverändert als Slots trägt
+      // (Typologie nach Feldern je Kern: 2 → Zweispänner, 3 → Dreispänner, sonst Vierspänner; danach jedes andere)
+      const fromFields = input.pipeline === 'v2' ? timer.time('S3.anchorSelect', () => {
+        const perCore = Math.round(div.fields.length / Math.max(1, input.fixedCores?.length ?? 1));
+        // Laubengang der Teilung: Galerie als Fassaden-Tag (Adapter) – dann trägt nur das Laubengang-Skelett die Felder
+        const gallery = plate.facades.some((fc) => fc.tags.includes('gallery'));
+        // Mittelgang der Teilung (Dok. 63): nur das Giebelspänner-Gerüst (Flur in der Tiefenmitte) trägt ihre Felder
+        const want = div.access === 'Mittelgang' ? 'Mittelgang' : gallery ? 'Laubengang' : perCore <= 2 ? 'Zweispaenner' : perCore === 3 ? 'Dreispaenner' : 'Vierspaenner';
+        const matches = (sk: Skeleton) => Object.values(sk.typologyByArm).every((t) => t === want);
+        const ordered = [...r.skeletons.filter(matches), ...r.skeletons.filter((sk) => !matches(sk))];
+        return ordered.find((sk) => partitionFromFields(sk, plate, P, input.mix, div).partitions.length > 0);
+      }) : undefined;
+      const compatible = fromFields ?? timer.time('S3.anchorSelect', () => r.skeletons.find((sk) =>
         projectAnchor(sk, plate, P, div) !== null &&
-        partitionSkeleton(sk, plate, P, input.mix, { K: budget.maxPartitionsPerSkeleton, pass: 1, anchor: div, anchorDeviate: true }).partitions.length > 0);
+        partitionSkeleton(sk, plate, P, input.mix, { K: budget.maxPartitionsPerSkeleton, pass: 1, anchor: div, anchorDeviate: true }).partitions.length > 0));
       skeletons = compatible ? [compatible] : [];
       if (!compatible && r.skeletons.length) {
-        rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', 'Kein Grundgerüst trägt die verankerte Teilung (keine Aufteilung innerhalb der Felder ±tol) – freie Suche als Rückfall')];
+        rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', input.noFreeFallback
+          ? 'Kein Grundgerüst trägt die Teilung dieses Abschnitts (Kern oder Felder passen nicht zum Umriss) – nicht geplant'
+          : 'Kein Grundgerüst trägt die verankerte Teilung (keine Aufteilung innerhalb der Felder ±tol) – freie Suche als Rückfall')];
       }
     } else {
       skeletons = r.skeletons;
@@ -348,8 +374,30 @@ function kNetDeviates(used: Record<string, number>, calibrated: Record<string, n
 /** Retry rounds of the partitioning with failed slot × type combinations banned (solveSkeleton). */
 const BAN_ROUNDS = 4;
 
+/**
+ * Geschossbelegung eines Kandidaten mit allem, was die Grundrissalternativen einer Wohnung brauchen (host/unitAlternatives.ts):
+ * `slots` = abgeleitete Felder der Belegung, `finish` = dieselbe Kandidatenbildung wie im Lauf (null = nicht detaillierbar), `derive` =
+ * Ableitung eines Felds mit `n` Grundrissen statt budget.derivationsPerContext.
+ */
+export interface CollectedCandidate {
+  asm0: FloorAssembly;
+  part: SlotPartition;
+  sp: ShaftPlan;
+  pass: 1 | 2;
+  slots: readonly DerivedSlot[];
+  finish: (asm: FloorAssembly) => Candidate['variant'] | null;
+  derive: (ctx: DerivedSlot['ctx'], n: number) => DeriveResult;
+  /** Zonen-Suche des Felds mit `n` Grundrissen (auch dort, wo die Muster genügen und der Lauf sie nicht braucht) */
+  zones: (ctx: DerivedSlot['ctx'], n: number) => UnitDerivation[];
+  /** generierte Muster der Standardbibliothek (Variantenfabrik, Zonenbaukasten) im Feld, `n` Grundrisse – nur für die Alternativen */
+  generated: (ctx: DerivedSlot['ctx'], n: number) => UnitDerivation[];
+}
+/** nimmt jeden Kandidaten mit seiner Belegung entgegen (nur für die Alternativen; ändert kein Ergebnis) */
+export type CandidateCollector = (variantId: Id, c: CollectedCandidate) => void;
+
 export function solveSkeleton(
-  prep: PreparedGeneration, init: WorkerInitData, skeletonId: Id, caches: PipelineCaches, brake: SafetyBrake,
+  prep: PreparedGeneration, init: WorkerInitData, skeletonId: Id, caches: PipelineCaches, brake: SafetyBrake, timer: StageTimer = NO_TIMER,
+  collect?: CandidateCollector,
 ): SkeletonJobResult {
   const jobKey = jobKeyOf(prep, skeletonId);
   const sk = prep.skeletons.find((s) => s.id === skeletonId) as Skeleton;
@@ -357,11 +405,23 @@ export function solveSkeleton(
   // Konzept Schritt 2b: plan only within the anchored division (party walls on the field boundaries ±tolMm, type pinned
   // per field); passed into every partitionSkeleton call via PartitionOptions.anchor. Undefined ⇒ free partitioning.
   const anchor = input.anchoredDivision;
+  // Dok. 41 Phase 1: das Grundgerüst ist fix – genau eine Aufteilung innerhalb der Felder (siehe GenInput.pipeline)
+  const strict = input.pipeline === 'v2' && anchor !== undefined;
   const P = profileView(prep.profile);
   const budget = prep.budget;
   const plate = prep.plate;
   const options = resolveProjectOptions(input.options);
-  const lib = libraryFor(init, prep.profile, caches, options);
+  const lib = timer.time('S0.library', () => libraryFor(init, prep.profile, caches, options));
+  // Slots im Modus R (rollstuhlgerechte Wohnungen im BF-Geschoss, context.ts rSlotIds): eigenes Profil und Bibliothek
+  let modeR: { P: ProfileView; lib: LibraryCertification } | null = null;
+  const forCtx = (c: { mode: Mode }): { P: ProfileView; lib: LibraryCertification } => {
+    if (c.mode === P.mode) return { P, lib };
+    if (!modeR) {
+      const prof = resolveProfileForInput(init, { ...input, mode: c.mode });
+      modeR = { P: profileView(prof), lib: libraryFor(init, prof, caches, options) };
+    }
+    return modeR;
+  };
   const weights = resolveWeights(init.rules, input.preset, input.weightsOverride);
   const stats = emptyStats();
   const rejections: Rejection[] = [];
@@ -374,18 +434,109 @@ export function solveSkeleton(
   const reachWC = Math.round(P.get('design.shaftMaxDist').WC * 1000);
   // slot geometry × type without any layout (slotBanKey): banned in the retry partitioning below
   const failedSlots = new Set<string>();
+  /**
+   * Kandidat aus einer Geschossbelegung (S5 eigene Schächte, S15–S18): Detaillierung, Graphen, Regelprüfung, Kennzahlen, Note.
+   * null = nicht detaillierbar (Ablehnung eingetragen). Auch für die Grundrissalternativen einer Wohnung (collect).
+   */
+  const candidateOf = (asm0: FloorAssembly, part: SlotPartition, sp: ShaftPlan, pass: 1 | 2): { variant: Candidate['variant']; df: DetailedFloor; m: ReturnType<typeof computeMetrics> } | null => {
+    // Nutzer 03.11.2026: a Bad/WC off the shafts gets a shaft of its own (the layout stays, the bath goes round it)
+    const own = timer.time('S5.shafts', () => addOwnWetShafts(part, sk, asm0.shaftPlan, asm0.placed, reachWC));
+    const asm: FloorAssembly = own
+      ? { ...asm0, shaftPlan: own.shaftPlan, placed: asm0.placed.map((p) => ({ ...p, roomsLocal: own.roomsBySlot.get(p.slotId) ?? p.roomsLocal })), trace: [...asm0.trace, ...own.shaftPlan.trace.slice(-1)] }
+      : asm0;
+    // RFC 014 U4: a floor with an adapted reference unit (layout from outside the grammar) that cannot be detailed
+    // with GED = 0 is dropped with a rejection instead of failing the job; without reference units unchanged
+    const withRef = asm.placed.some((p) => p.derivation.patternId.startsWith('REF:'));
+    let detailed: { df: DetailedFloor; ug: Record<Id, UnitGraphs>; fg: FloorGraph; esc: ReturnType<typeof escapeDistances> };
+    try {
+      const df = timer.time('S15.detail', () => detailFloor(asm, lib, P));
+      const ug = timer.time('S16.graphs', () => attachUnitGraphs(df, P));
+      const fg = timer.time('S16.graphs', () => buildFloorGraph(df));
+      const esc = timer.time('S16.graphs', () => escapeDistances(df, fg));
+      for (const u of df.units) {
+        const g = ug[u.id];
+        if (!g || !g.fidelity.equalToCertified) {
+          throw new InvariantError(
+            `GED ≠ 0: Wohnung ${u.id} (${u.patternId}) weicht von der zertifizierten Instanz ab` +
+              (g ? ` – fehlend [${g.fidelity.missingEdges.join(', ')}], zusätzlich [${g.fidelity.extraEdges.join(', ')}]` : ' – kein Graph'),
+          );
+        }
+      }
+      detailed = { df, ug, fg, esc };
+    } catch (e) {
+      if (!(e instanceof InvariantError)) throw e;
+      if (withRef) {
+        rejections.push(rejection('detail', part.id, 'REFERENCE', `Geschoss mit Wohnung nach Schweizer Vorbild nicht detaillierbar – verworfen (${e.message})`));
+        return null;
+      }
+      // Integrator round 1 (Phase E): a floor whose detailing realises another access graph than the certified
+      // instance (GED ≠ 0, e.g. Refit Kopfbau NB-kopf-4091) is dropped with a rejection instead of aborting the
+      // whole run – the cause stays visible in the rejections (root cause open: door realisation in gen/detail)
+      if (!/Zugangsgraph|GED ≠ 0/.test(e.message)) throw e;
+      rejections.push(rejection('detail', part.id, 'GED0', `Geschoss nicht detaillierbar (Zugangsgraph ≠ zertifizierte Instanz) – verworfen (${e.message})`));
+      return null;
+    }
+    const { df, ug, fg, esc } = detailed;
+    const report = timer.time('S17.rules', () => evaluateRules({ input, plate, precheck: prep.precheck, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc }, P));
+    const m = timer.time('S18.score', () => computeMetrics({ input, plate, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc, pairTerms: asm.pairTerms }, P));
+    const sc = timer.time('S18.score', () => scoreVariant(m, report, weights, input.preset, input.exploration, asm.pairTerms, input.groupWeightsOverride));
+    const floor = composeFloorPlan(df, ug, m.units, fg);
+    const decisionPath: DecisionPath = {
+      skeletonKey: sk.key,
+      partitionId: part.id,
+      shaftPlanId: asm.shaftPlan.id,
+      perSlot: asm.placed.map((p) => {
+        const ctx = asm.contexts.find((c) => c.slotId === p.slotId);
+        return {
+          slotId: p.slotId, cacheKey: ctx?.cacheKey ?? '', patternId: p.derivation.patternId, instanceId: p.derivation.instanceId,
+          derivationId: p.derivation.id, synthesizer: p.derivation.synthesizer,
+        };
+      }),
+    };
+    const id = makeId('var', hashHex(decisionPath));
+    const fallbackUnits = df.units.filter((u) => u.synthesizer === 'generic' || u.synthesizer === 'search').length;
+    // schiefe Ecke (gen/unit/skewJoint.ts): Ketten aus Bad/WC/Abstell quer zur Lagengrenze im Geschoss (Vorrang in S19)
+    const skewStrict = plate.skewJointsLocal?.length ? asm.placed.reduce((n, p) => n + ((p.derivation.costTerms[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9 ? 1 : 0), 0) : 0;
+    const steps: TraceStep[] = [
+      ...sk.trace, ...part.trace, ...sp.trace, ...asm.trace,
+      ...(plate.skewJointsLocal?.length ? [trace('score', SKEW_TRACE, `Schiefe Ecke: ${skewStrict} Wohnung(en) mit Kette aus Bad/WC/Abstell quer zur Lagengrenze`, ['Dok. 53 E1'], { skewStrict })] : []),
+      trace('score', 'CANDIDATE_SCORED', `Kandidat aus Skelett ${sk.key}, Partition ${part.id} (Pass ${pass}): S = ${roundScore(sc.S).toFixed(3).replace('.', ',')}`, ['E2'], {
+        pass, units: df.units.length, fallbackUnits, hard: report.hard.length, warnings: report.warnings.length,
+      }),
+    ];
+    const variant: Candidate['variant'] = {
+      id,
+      seed: input.seed,
+      state: input.state,
+      inputHash: prep.inputHash,
+      profileHash: prep.profile.hash,
+      // Leistung: der Ergebnis-Hash wird erst für die ausgewählten Varianten berechnet (withResultHash)
+      resultHash: '',
+      decisionPath,
+      floor,
+      metrics: m.floor,
+      score: sc,
+      report,
+      trace: steps,
+      flags: { fallbackUnits, exploration: sc.G < 1 },
+    };
+    return { variant, df, m };
+  };
+
   const runPartitions = (parts: SlotPartition[], pass: 1 | 2): void => {
     // Wandfluchten: the refinement runs on the first ALIGN_MAX_PARTITIONS partitions of a pass (DP order = cost order)
     let aligned = 0;
     for (const part of parts) {
       stats.partitions++;
       // shaft plans: the default plan, plus the access-end plan when it differs (Laubengang/Mittelgang, D5)
-      const sp0 = planShafts(part, sk, plate, P);
-      const spA = planShafts(part, sk, plate, P, 'access');
+      const sp0 = timer.time('S5.shafts', () => planShafts(part, sk, plate, P));
+      const spA = timer.time('S5.shafts', () => planShafts(part, sk, plate, P, 'access'));
       const plans: ShaftPlan[] = spA.id === sp0.id ? [sp0] : [sp0, spA];
       const basePlans = plans.length;
       let freed = 0;
-      const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number }>();
+      const wetInfo = new Map<Id, { base: ShaftPlan; placed: FloorAssembly['placed']; keep: Set<Id>; depth: number; own?: true }>();
+      const customIds = new Set((options.customPatterns ?? []).map((p) => p.id));
+      const upgradeOnly = new Set(options.upgradeOnlyPatterns ?? []);
       for (let pi = 0; pi < plans.length; pi++) {
         // safety brake also between the shaft plans of a partition (Fixer round 1: it was only checked after all plans)
         if (pi > 0 && brake.hit()) {
@@ -393,18 +544,18 @@ export function solveSkeleton(
           break;
         }
         const sp = plans[pi] as ShaftPlan;
-        const ctxs = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed);
+        const ctxs = timer.time('S6.contexts', () => buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed));
         const derived: DerivedSlot[] = [];
         // Fixer round 1 (G1 < 5 s): a default / access-end plan with a slot without any layout cannot be assembled –
         // the remaining slots are not derived (≈ 80 % of the work of G1 job 0 went into such partitions). Wet-led
         // plans derive every slot: their failing slots decide the retry with kept shafts (`keep` below).
         const stopOnFail = !wetInfo.has(sp.id);
         let failed = false;
-        for (const c of ctxs) {
+        for (let c of ctxs) {
           if (failed && stopOnFail) break;
           stats.unitContexts++;
           // RFC 014 U4: the key carries the reference library version when the reference mode is on
-          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options);
+          const memoKey = deriveMemoKey(c.cacheKey, budget, c.seed, options) + referenceMemoTag(options) + streifenMemoTag();
           const hit = caches.derive.get(memoKey);
           let result: DeriveResult;
           if (hit) {
@@ -412,13 +563,74 @@ export function solveSkeleton(
             result = hit;
           } else {
             const cc = canonicalizeContext(c);
-            result = deriveUnit(cc, activeLibrary(options), lib, P, budget, options);
+            const m = forCtx(cc);
+            result = timer.time('S7.derive', () => deriveUnit(cc, activeLibrary(options), m.lib, m.P, budget, options));
             // RFC 014 U4 (Referenzmodus, interner Testgenerator): adapted Swiss reference units compete with the
             // pattern/zone layouts of the slot (no library loaded or option off ⇒ result unchanged)
             if (options.referenceMode) result = withReferences(result, deriveReference(cc, lib, P, budget, options, init.rules.referenceMode));
             caches.derive.set(memoKey, result);
             stats.expansions += result.stats.expansions;
             stats.repairNodes += result.stats.repairNodes;
+          }
+          // Ausweichtyp (Nutzer 28.11.2026, Leipziger 1 Hochpunkt: 4-Zi-Eckfeld 12,53 × 9,15 m ohne Grundriss, das ganze Bauteil blieb
+          // leer): findet ein Feld der vorgegebenen Teilung für seinen Wohnungstyp keinen Grundriss, wird es mit einem Zimmer weniger
+          // geplant – die Teilung bleibt, das Bauteil bekommt einen vollständigen Grundriss; der Bericht nennt die Abweichung
+          // eingebaute Muster für angehobene Felder (Nutzer 30.11.2026) nur dort – in allen anderen Slots verworfen
+          const notRaised = (r: DeriveResult): DeriveResult => {
+            if (!upgradeOnly.size || !r.derivations.some((d) => upgradeOnly.has(d.patternId))) return r;
+            const s0 = part.slots.find((x) => x.id === c.slotId);
+            return s0?.fallbackType && s0.unitType !== s0.fallbackType ? r : { ...r, derivations: r.derivations.filter((d) => !upgradeOnly.has(d.patternId)) };
+          };
+          result = notRaised(result);
+          const down = TYPE_FALLBACK[c.unitType];
+          if (!result.derivations.length && down && input.anchoredDivision) {
+            const sl = part.slots.find((x) => x.id === c.slotId);
+            if (sl && sl.unitType === c.unitType) {
+              const old = sl.unitType;
+              sl.unitType = down;
+              const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+              const rx = cx ? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), forCtx(cx).lib, forCtx(cx).P, budget, options)) : null;
+              if (cx && rx && rx.derivations.length) {
+                rejections.push(...result.rejections);
+                rejections.push(rejection('assemble', `${part.id}|${sl.id}`, 'FIELD-TYPE-FALLBACK', `Wohnung ${sl.index + 1}: ${old.replace('Zi', ' Zi')} im Feld nicht planbar – als ${down.replace('Zi', ' Zi')} geplant`, { measured: sl.index + 1 }));
+                result = rx;
+                c = cx;
+              } else sl.unitType = old;
+            }
+          }
+          // angehobenes Feld der Teilung (Nutzer 29.11.2026: flaches Endfeld am Flurring, 2 Zi nur mit einem eigenen Muster des Büros):
+          // nur Grundrisse aus eigenen Mustern – ohne einen solchen der alte Typ (eingebaute Muster und Zonenplan des größeren Typs
+          // passen nicht ins Feld)
+          const slUp = part.slots.find((x) => x.id === c.slotId);
+          if (slUp?.fallbackType && slUp.unitType !== slUp.fallbackType && slUp.unitType === c.unitType) {
+            const own = result.derivations.filter((d) => customIds.has(d.patternId));
+            if (own.length) result = { ...result, derivations: own };
+            else {
+              const old = slUp.unitType;
+              slUp.unitType = slUp.fallbackType;
+              const cx = buildSlotContexts(part, sk, sp, plate, P.track('slotContext'), input.seed).find((x) => x.slotId === c.slotId);
+              const rx = cx ? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cx), activeLibrary(options), forCtx(cx).lib, forCtx(cx).P, budget, options)) : null;
+              if (cx && rx) {
+                rejections.push(...result.rejections);
+                result = rx;
+                c = cx;
+              } else slUp.unitType = old;
+            }
+          }
+          // rollstuhlgerechter Slot (Modus R) ohne Grundriss: im Modus des Geschosses planen – die Variante bleibt erhalten,
+          // LBO-BARRIEREFREI nennt den Nachweis der rollstuhlgerechten Wohnung dann als offen
+          if (!result.derivations.length && c.mode !== P.mode) {
+            const cb = { ...c, mode: P.mode };
+            const keyB = `${memoKey}|modeFallback`;
+            const hitB = caches.derive.get(keyB);
+            const rb = hitB ?? timer.time('S7.derive', () => deriveUnit(canonicalizeContext(cb), activeLibrary(options), lib, P, budget, options));
+            if (!hitB) caches.derive.set(keyB, rb);
+            const rbx = notRaised(rb);
+            if (rbx.derivations.length) {
+              rejections.push(...result.rejections);
+              result = rbx;
+              c = cb;
+            }
           }
           // rejections are reported on hits too, so that counts do not depend on cache warmth (worker count)
           rejections.push(...result.rejections);
@@ -431,18 +643,18 @@ export function solveSkeleton(
         // shaft of its own, C-H8 'shaftReach' would fail) never take part in a final floor – they only seed the wet-led plan
         const clean = derived.map((d) => (d.result.derivations.some(isProvisional) ? { ...d, result: { ...d.result, derivations: d.result.derivations.filter((x) => !isProvisional(x)) } } : d));
         const cleanFailed = failed || clean.some((d) => d.result.derivations.length === 0);
-        const asms = cleanFailed ? [] : assembleFloor(sk, part, sp, plate, clean, P, budget);
+        const asms = cleanFailed ? [] : timer.time('S14.assemble', () => assembleFloor(sk, part, sp, plate, clean, P, budget));
         // Wandfluchten über Wohnungsgrenzen: the best assembly is refined against the neighbours' wall lines
         const alignedSlots = asms[0] && aligned < ALIGN_MAX_PARTITIONS ? alignDerived(asms[0], part, clean, (cc, ids) => {
           const pats = activeLibrary(options).filter((p) => ids.has(p.id));
-          return pats.length ? deriveUnit(cc, pats, lib, P, budget, options) : null;
+          return pats.length ? timer.time('S7.derive', () => deriveUnit(cc, pats, forCtx(cc).lib, forCtx(cc).P, budget, options)) : null;
         }) : null;
         if (alignedSlots) aligned++;
         // the aligned assemblies lead; the assemblies without the refinement stay behind them (variety: the floor beam of
         // the aligned slots may drop combinations the default beam kept, e.g. a copy of a pattern with an equal layout)
         const sigOf = (a: FloorAssembly) => a.placed.map((p) => p.derivation.id).join('|');
         const asmsA = alignedSlots ? (() => {
-          const al = assembleFloor(sk, part, sp, plate, alignedSlots, P, budget);
+          const al = timer.time('S14.assemble', () => assembleFloor(sk, part, sp, plate, alignedSlots, P, budget));
           const seenA = new Set(al.map(sigOf));
           return [...al, ...asms.filter((a) => !seenA.has(sigOf(a)))];
         })() : asms;
@@ -451,13 +663,14 @@ export function solveSkeleton(
         // default plan. Followed once more (WET_ROUNDS); slots without a layout around a new shaft keep the base one.
         const failing = clean.filter((d) => d.result.derivations.length === 0).map((d) => d.ctx.slotId);
         const info = wetInfo.get(sp.id);
-        const follow = (base: ShaftPlan, placed: FloorAssembly['placed'], depth: number, keep: Set<Id> = new Set()): void => {
-          // deterministic work cap (Fixer round 1): at most MAX_WET_PLANS wet-led re-derivations per partition
-          if (plans.length - basePlans >= MAX_WET_PLANS) return;
-          const spW = planShaftsAtWet(part, sk, base, placed, keep);
+        const follow = (base: ShaftPlan, placed: FloorAssembly['placed'], depth: number, keep: Set<Id> = new Set(), own = false, retry = false): void => {
+          // deterministic work cap (Fixer round 1): at most MAX_WET_PLANS wet-led re-derivations per partition (the retry
+          // of a Tageslichtbad plan below may add one more)
+          if (plans.length - basePlans >= MAX_WET_PLANS + (retry ? 1 : 0)) return;
+          const spW = timer.time('S5.shafts', () => planShaftsAtWet(part, sk, base, placed, keep));
           if (spW && !plans.some((q) => q.id === spW.id)) {
             plans.push(spW);
-            wetInfo.set(spW.id, { base, placed, keep, depth });
+            wetInfo.set(spW.id, own ? { base, placed, keep, depth, own } : { base, placed, keep, depth });
           }
         };
         // the shafts follow the aligned assembly (Wandfluchten): a bath or WC moved onto a neighbour line gets its shaft there
@@ -471,8 +684,8 @@ export function solveSkeleton(
         // the best assembly with a provisional unit is followed as well: only the wet-led plan gives its Tageslichtbad
         // the shaft of its own (planShaftsAtWet); the units are then derived around it like every wet-led plan
         if (!failed && (!info || info.depth < WET_ROUNDS) && derived.some((d) => d.result.derivations.some(isProvisional))) {
-          const own = assembleFloor(sk, part, sp, plate, derived, P, budget).find(hasOwnShaft);
-          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1);
+          const own = timer.time('S14.assemble', () => assembleFloor(sk, part, sp, plate, derived, P, budget)).find(hasOwnShaft);
+          if (own) follow(sp, own.placed, info ? info.depth + 1 : 1, new Set(), true);
         }
         // Wandfluchten (Nutzer 03.11.2026 „Fluchten vor Mix“, the shaft follows): a unit that still ends beside a
         // neighbour line because its own bath shaft (kind 'unit', serving only it) pins the wet rooms is derived again
@@ -492,12 +705,12 @@ export function solveSkeleton(
             if (!pinned.length || freed >= ALIGN_FREE_MAX) continue;
             freed++;
             const spX: ShaftPlan = { ...sp, id: makeId(sp.id, 'frei', id), shafts: sp.shafts.filter((sh) => !pinned.includes(sh)) };
-            const cX = buildSlotContexts(part, sk, spX, plate, P.track('slotContext'), input.seed).find((c) => c.slotId === id);
+            const cX = timer.time('S6.contexts', () => buildSlotContexts(part, sk, spX, plate, P.track('slotContext'), input.seed)).find((c) => c.slotId === id);
             if (!cX) continue;
             const ids = new Set(d.result.derivations.map((x) => x.patternId));
             const pats = activeLibrary(options).filter((q) => ids.has(q.id));
             if (!pats.length) continue;
-            const res = deriveUnit(withAlignHints(canonicalizeContext(cX), mapHints(invertT(canonicalToFloor(cX)), lines)), pats, lib, P, budget, options);
+            const res = timer.time('S7.derive', () => deriveUnit(withAlignHints(canonicalizeContext(cX), mapHints(invertT(canonicalToFloor(cX)), lines)), pats, forCtx(cX).lib, forCtx(cX).P, budget, options));
             const best = res.derivations
               .map((x) => ({ x, rooms: toFloorFrame(x, cX) }))
               .map((y) => ({ ...y, miss: fluchtNearMisses(y.rooms.flatMap((r) => r.rects), lines, box) }))
@@ -511,6 +724,12 @@ export function solveSkeleton(
           for (const id of empty) {
             const sl = part.slots.find((x) => x.id === id);
             if (sl) failedSlots.add(slotBanKey(sl.unitType, sl.rects));
+            // Dok. 41: je Wohnung ohne Grundriss eine benannte Ablehnung (die Oberfläche zeigt sie statt eines Rückfalls)
+            if (sl && strict) {
+              const wM = (sl.bbox.x1 - sl.bbox.x0) / 1000;
+              const dM = (sl.bbox.y1 - sl.bbox.y0) / 1000;
+              rejections.push(rejection('assemble', `${part.id}|${sl.id}`, 'FIELD-NO-PLAN', `Wohnung ${sl.index + 1} (${sl.unitType.replace('Zi', ' Zi')}, ${wM.toFixed(2).replace('.', ',')} × ${dM.toFixed(2).replace('.', ',')} m): kein Grundriss gefunden`, { measured: sl.index + 1 }));
+            }
           }
           rejections.push(rejection('assemble', part.id, 'ASSEMBLE', empty.length
             ? `Keine vollständige Geschossbelegung: ${empty.length} Wohnung(en) ohne zulässigen Grundriss`
@@ -520,88 +739,23 @@ export function solveSkeleton(
         // it (otherwise the unit would carry a dead shaft, and the golden wetAtShaft check fails – G5, round 2) and
         // did not become a corridor plan (WET_CIRC_MAX)
         const usable = info ? asmsA.filter((asm) => movedShaftsUsed(asm, info.base, info.placed)) : asmsA;
+        // Zweig dielen (16.11.2026, Leipziger 1 B3): a plan for a Tageslichtbad whose floors are all unusable (the same plan
+        // moved a neighbour's bath shaft into the corner between Diele and Zimmer, movedShaftsUsed) is retried once with
+        // only the Tageslichtbad getting a shaft – the other units keep theirs. Only as a retry (one plan beyond MAX_WET_PLANS):
+        // as the first plan it shifted the goldens (G1/G2/G4/G11: more zone-search units, larger Diele + Flur in G4)
+        if (info?.own && !info.keep.size && !usable.length) {
+          const others = new Set(info.placed.filter((p) => !isProvisional(p.derivation)).map((p) => p.slotId));
+          if (others.size) follow(info.base, info.placed, info.depth, others, false, true);
+        }
         for (const asm0 of usable) {
-          // Nutzer 03.11.2026: a Bad/WC off the shafts gets a shaft of its own (the layout stays, the bath goes round it)
-          const own = addOwnWetShafts(part, sk, asm0.shaftPlan, asm0.placed, reachWC);
-          const asm: FloorAssembly = own
-            ? { ...asm0, shaftPlan: own.shaftPlan, placed: asm0.placed.map((p) => ({ ...p, roomsLocal: own.roomsBySlot.get(p.slotId) ?? p.roomsLocal })), trace: [...asm0.trace, ...own.shaftPlan.trace.slice(-1)] }
-            : asm0;
-          // RFC 014 U4: a floor with an adapted reference unit (layout from outside the grammar) that cannot be detailed
-          // with GED = 0 is dropped with a rejection instead of failing the job; without reference units unchanged
-          const withRef = asm.placed.some((p) => p.derivation.patternId.startsWith('REF:'));
-          let detailed: { df: DetailedFloor; ug: Record<Id, UnitGraphs>; fg: FloorGraph; esc: ReturnType<typeof escapeDistances> };
-          try {
-            const df = detailFloor(asm, lib, P);
-            const ug = attachUnitGraphs(df, P);
-            const fg = buildFloorGraph(df);
-            const esc = escapeDistances(df, fg);
-            for (const u of df.units) {
-              const g = ug[u.id];
-              if (!g || !g.fidelity.equalToCertified) {
-                throw new InvariantError(
-                  `GED ≠ 0: Wohnung ${u.id} (${u.patternId}) weicht von der zertifizierten Instanz ab` +
-                    (g ? ` – fehlend [${g.fidelity.missingEdges.join(', ')}], zusätzlich [${g.fidelity.extraEdges.join(', ')}]` : ' – kein Graph'),
-                );
-              }
-            }
-            detailed = { df, ug, fg, esc };
-          } catch (e) {
-            if (!(e instanceof InvariantError)) throw e;
-            if (withRef) {
-              rejections.push(rejection('detail', part.id, 'REFERENCE', `Geschoss mit Wohnung nach Schweizer Vorbild nicht detaillierbar – verworfen (${e.message})`));
-              continue;
-            }
-            // Integrator round 1 (Phase E): a floor whose detailing realises another access graph than the certified
-            // instance (GED ≠ 0, e.g. Refit Kopfbau NB-kopf-4091) is dropped with a rejection instead of aborting the
-            // whole run – the cause stays visible in the rejections (root cause open: door realisation in gen/detail)
-            if (!/Zugangsgraph|GED ≠ 0/.test(e.message)) throw e;
-            rejections.push(rejection('detail', part.id, 'GED0', `Geschoss nicht detaillierbar (Zugangsgraph ≠ zertifizierte Instanz) – verworfen (${e.message})`));
-            continue;
-          }
-          const { df, ug, fg, esc } = detailed;
-          const report = evaluateRules({ input, plate, precheck: prep.precheck, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc }, P);
-          const m = computeMetrics({ input, plate, floor: df, unitGraphs: ug, floorGraph: fg, escape: esc, pairTerms: asm.pairTerms }, P);
-          const sc = scoreVariant(m, report, weights, input.preset, input.exploration, asm.pairTerms, input.groupWeightsOverride);
-          const floor = composeFloorPlan(df, ug, m.units, fg);
-          const decisionPath: DecisionPath = {
-            skeletonKey: sk.key,
-            partitionId: part.id,
-            shaftPlanId: asm.shaftPlan.id,
-            perSlot: asm.placed.map((p) => {
-              const ctx = asm.contexts.find((c) => c.slotId === p.slotId);
-              return {
-                slotId: p.slotId, cacheKey: ctx?.cacheKey ?? '', patternId: p.derivation.patternId, instanceId: p.derivation.instanceId,
-                derivationId: p.derivation.id, synthesizer: p.derivation.synthesizer,
-              };
-            }),
-          };
-          const id = makeId('var', hashHex(decisionPath));
+          const built = candidateOf(asm0, part, sp, pass);
+          if (!built) continue;
+          const { variant, df, m } = built;
+          const id = variant.id;
           if (seenIds.has(id)) continue;
           seenIds.add(id);
-          const fallbackUnits = df.units.filter((u) => u.synthesizer === 'generic' || u.synthesizer === 'search').length;
-          const steps: TraceStep[] = [
-            ...sk.trace, ...part.trace, ...sp.trace, ...asm.trace,
-            trace('score', 'CANDIDATE_SCORED', `Kandidat aus Skelett ${sk.key}, Partition ${part.id} (Pass ${pass}): S = ${roundScore(sc.S).toFixed(3).replace('.', ',')}`, ['E2'], {
-              pass, units: df.units.length, fallbackUnits, hard: report.hard.length, warnings: report.warnings.length,
-            }),
-          ];
-          const variant: Candidate['variant'] = {
-            id,
-            seed: input.seed,
-            state: input.state,
-            inputHash: prep.inputHash,
-            profileHash: prep.profile.hash,
-            // Leistung: der Ergebnis-Hash wird erst für die ausgewählten Varianten berechnet (withResultHash)
-            resultHash: '',
-            decisionPath,
-            floor,
-            metrics: m.floor,
-            score: sc,
-            report,
-            trace: steps,
-            flags: { fallbackUnits, exploration: sc.G < 1 },
-          };
           candidates.push({ variant });
+          collect?.(id, { asm0, part, sp, pass, slots: clean, finish: (a) => candidateOf(a, part, sp, pass)?.variant ?? null, derive: (c, n) => { const cc = canonicalizeContext(c); return deriveUnit(cc, activeLibrary(options), forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, options); }, zones: (c, n) => { const cc = canonicalizeContext(c); return zoneDerive(cc, forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, undefined, options).derivations; }, generated: (c, n) => { const cc = canonicalizeContext(c); return deriveUnit(cc, GENERATED_LIBRARY, forCtx(cc).lib, forCtx(cc).P, { ...budget, derivationsPerContext: n }, options).derivations.filter((d) => generatedPattern(d.patternId)); } });
           stats.candidates++;
           if (pass === 1) {
             for (const u of df.units) {
@@ -621,16 +775,34 @@ export function solveSkeleton(
     }
   };
 
-  const K = budget.maxPartitionsPerSkeleton;
-  const p1 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor });
+  const K = strict ? 1 : budget.maxPartitionsPerSkeleton;
+  // Dok. 41 Schritt 1d: mit pipeline 'v2' die Felder der Teilung unverändert als Slots; nur wenn das nicht geht, die Wandsuche
+  const pFields = strict && anchor ? timer.time('S4.partition', () => partitionFromFields(sk, plate, P, input.mix, anchor)) : null;
+  const p1 = pFields && pFields.partitions.length > 0 ? pFields : timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor }));
+  if (pFields && !pFields.partitions.length) rejections.push(...pFields.rejections);
   rejections.push(...p1.rejections);
+  const strictRejMark = rejections.length;
   runPartitions(p1.partitions, 1);
   // Nutzer 02.11.2026 („Mix noch nicht festgelegt, die Größe entscheidet“): without „Mix strikt“ a second pass lets every
   // type compete by slot area and office targets; it adds the partitions the mix pass did not have (same partition budget)
-  if (!aborted && !options.mixStrict) {
+  if (!aborted && !options.mixStrict && !strict) {
     const seenP = new Set(p1.partitions.map((x) => x.id));
-    const pf = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor });
+    const pf = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor }));
     runPartitions(pf.partitions.filter((x) => !seenP.has(x.id)), 1);
+  }
+
+  // Prüfung 16.11.2026 (Blockrand 70 B0): fand die strenge Schlauch-Regel der Zonen-Suche (EV-AUFENTHALT-STREIFEN) für dieses
+  // Skelett keine Belegung, werden dieselben Partitionen einmal mit der milden Regel abgeleitet (Schlauch als Kosten und
+  // Befund), bevor die Teilung abweicht – sonst gewann eine andere Skelettvariante mit anderer Schachtlage (4-Zi Diele + Flur
+  // 14,6 statt 12,8 m², 2-Zi Wohnküche 40,1 m² und 3-Zi ohne Abstellraum). Lieber ein Befund als ein schlechterer Plan. Die
+  // Ablehnungen „ohne Grundriss“ des strengen Laufs entfallen dann (die Wohnungen haben einen Grundriss)
+  if (!aborted && candidates.length === 0 && p1.partitions.length > 0) {
+    const mark = rejections.length;
+    withStreifenMild(() => runPartitions(p1.partitions, 1));
+    if (candidates.length > 0) {
+      const rest = rejections.splice(strictRejMark);
+      rejections.push(...rest.filter((r, i) => i >= mark - strictRejMark || r.ruleId !== 'FIELD-NO-PLAN'));
+    }
   }
 
   // Konzept Schritt 3 (benannte Abweichung): the hard-pinned anchored passes found nothing – a field's pinned type does
@@ -638,32 +810,32 @@ export function solveSkeleton(
   // within ±tol and the pinned type wherever feasible, and only changes the type of an otherwise-impossible field. Each
   // such change is reported per field (toPartition → ANCHOR_TYPE_DEVIATION, carried into the variant trace).
   if (!aborted && anchor && candidates.length === 0) {
-    const pd = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor, anchorDeviate: true });
+    const pd = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, anchor, anchorDeviate: true }));
     rejections.push(...pd.rejections);
     const seenD = new Set(pd.partitions.map((x) => x.id));
     runPartitions(pd.partitions, 1);
-    if (!options.mixStrict && candidates.length === 0) {
-      const pdf = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor, anchorDeviate: true });
+    if (!options.mixStrict && !strict && candidates.length === 0) {
+      const pdf = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: true, anchor, anchorDeviate: true }));
       runPartitions(pdf.partitions.filter((x) => !seenD.has(x.id)), 1);
     }
   }
 
   // no partition could be assembled: partition again without the slot × type combinations that had no layout (at most
   // twice; e.g. G4 with lift cores – a 4 Zi beside the wider core fails, the same slot as 3 Zi derives)
-  for (let round = 0; round < BAN_ROUNDS && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
+  for (let round = 0; round < BAN_ROUNDS && !strict && !aborted && candidates.length === 0 && failedSlots.size > 0; round++) {
     const before = failedSlots.size;
-    const pb = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: !options.mixStrict, ban: new Set(failedSlots), anchor });
+    const pb = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 1, freeTypes: !options.mixStrict, ban: new Set(failedSlots), anchor }));
     if (!pb.partitions.length) break;
     runPartitions(pb.partitions, 1);
     if (failedSlots.size === before) break;
   }
 
   // S13: k_net calibration ⇒ Segment-DP pass 2 (once)
-  if (!aborted && kNetSamples.length > 0 && p1.partitions.length > 0) {
+  if (!aborted && !strict && kNetSamples.length > 0 && p1.partitions.length > 0) {
     const used = p1.partitions[0]!.kNet;
     const calibrated = calibrateKNet(kNetSamples);
     if (kNetDeviates(used, calibrated)) {
-      const p2 = partitionSkeleton(sk, plate, P, input.mix, { K, pass: 2, kNet: calibrated, anchor });
+      const p2 = timer.time('S4.partition', () => partitionSkeleton(sk, plate, P, input.mix, { K, pass: 2, kNet: calibrated, anchor }));
       rejections.push(...p2.rejections);
       runPartitions(p2.partitions, 2);
     }
@@ -707,6 +879,8 @@ export function selectOptionsFor(input: GenInput): SelectOptions {
   return { n, lambda: 0.35, exploration: input.exploration, paretoMax: 4, nicheCap: Math.ceil(n / 3), requestedTypes, freisitz: resolveProjectOptions(input.options).freisitz };
 }
 
+export type CandidateFilter = (v: Candidate['variant']) => boolean | string;
+
 export interface FinalizeOptions {
   token: number;
   done: boolean;
@@ -716,11 +890,41 @@ export interface FinalizeOptions {
   /** Ergebnis-Hashes der ausgewählten Varianten berechnen (Standard); der Pool rechnet sie erst an den vollständigen
    *  Varianten nach dem Abruf aus den Workern (die Kandidaten im Hauptthread sind gekürzt) */
   hashes?: boolean;
+  /**
+   * Host-Filter vor der Auswahl (S19): nur Kandidaten, für die er true liefert, kommen in die Auswahl. Der Kern kennt keine
+   * Host-Daten – der Host (z. B. Sicherheitsprüfung nach dem Zurückdrehen schiefer Ecken, host/index.ts skewAcceptor) reicht
+   * sie als Callback herein. true = zulassen; false oder ein Text (Grund, deutsch) = ablehnen. Bleibt kein berechtigter
+   * Kandidat übrig, ist das Ergebnis leer (mit Ablehnung 'SKEW-UNSAFE' samt Gründen): die Lockerungsleiter versucht dann
+   * andere Läufe, und der Host meldet die Ablehnung, wenn auch diese keinen sicheren Kandidaten liefern.
+   */
+  accept?: CandidateFilter;
 }
 
 /** resultHash über Grundriss und Prüfbericht (golden determinism); nur für ausgewählte Varianten berechnet. */
 export function withResultHash<T extends Variant>(v: T): T {
   return v.resultHash ? v : { ...v, resultHash: hash64Hex({ floor: v.floor, report: v.report }) };
+}
+
+/**
+ * Wendet den Host-Filter auf die auswählbaren Kandidaten an (dieselbe Zulassung wie selectVariants: G = 1, bei Exploration
+ * G > 0). Sicher nachrückende Alternativen ersetzen so verworfene. Ohne einen akzeptierten Kandidaten: leerer Pool und eine
+ * Ablehnung 'SKEW-UNSAFE' mit den (höchstens drei verschiedenen) Gründen.
+ */
+function acceptedCandidates(cands: readonly Candidate[], accept: CandidateFilter, exploration: boolean): { pool: readonly Candidate[]; rejected: Rejection[] } {
+  const eligible = (c: Candidate): boolean => (exploration ? c.variant.score.G > 0 : c.variant.score.G === 1);
+  const ok = new Set<Candidate>();
+  const reasons = new Set<string>();
+  let any = false;
+  for (const c of cands) {
+    if (!eligible(c)) continue;
+    any = true;
+    const v = accept(c.variant);
+    if (v === true) ok.add(c);
+    else if (typeof v === 'string') reasons.add(v);
+  }
+  if (!any || ok.size > 0) return { pool: cands.filter((c) => !eligible(c) || ok.has(c)), rejected: [] };
+  const msg = `Kein Kandidat lässt sich regelsicher zurückdrehen${reasons.size ? ` (${[...reasons].sort().slice(0, 3).join('; ')})` : ''}.`;
+  return { pool: [], rejected: [rejection('select', 'host-accept', 'SKEW-UNSAFE', msg, { measured: cands.filter(eligible).length })] };
 }
 
 const NUMERIC_STATS = ['partitions', 'unitContexts', 'cacheHits', 'expansions', 'repairNodes', 'derivations', 'fallbackDerivations'] as const;
@@ -740,7 +944,19 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
       cands.push(c);
     }
   }
-  const variants: Variant[] = prep.precheck.ok && cands.length > 0 ? selectVariants(cands, selectOptionsFor(prep.input)) : [];
+  const selOpts = selectOptionsFor(prep.input);
+  const filtered = prep.precheck.ok && o.accept ? acceptedCandidates(cands, o.accept, selOpts.exploration === true) : { pool: cands, rejected: [] as Rejection[] };
+  // Eckkern mit Laubengängen (Nutzer 29.11.2026: „die letzte Wohnung geht über die volle Tiefe und der Laubengang ist nur halb so
+  // lang“): unter den regelkonformen Plänen die mit den meisten verkürzten Galerien (Skelett „|Ende …“) – kein Gang am Giebel, den
+  // niemand braucht; ohne solche Pläne wie bisher
+  let pool = filtered.pool;
+  if (prep.input.accessPreference === 'eckkernLaubengang') {
+    const ends = (c: Candidate): number => (c.variant.decisionPath?.skeletonKey ?? '').split('|Ende').length - 1;
+    const conform = pool.filter((c) => c.variant.score.G === 1);
+    const most = Math.max(0, ...conform.map(ends));
+    if (most > 0) pool = conform.filter((c) => ends(c) === most);
+  }
+  const variants: Variant[] = prep.precheck.ok && pool.length > 0 ? selectVariants(pool, selOpts) : [];
   const stats: GenStats = {
     elapsedMs: o.elapsedMs ?? 0,
     skeletons: prep.skeletons.length,
@@ -760,7 +976,7 @@ export function finalizeResult(prep: PreparedGeneration, results: readonly Skele
     done: o.done,
     variants: outVariants,
     precheck: prep.precheck,
-    rejections: aggregateRejections([...prep.rejections, ...sorted.flatMap((r) => r.rejections)]),
+    rejections: aggregateRejections([...prep.rejections, ...sorted.flatMap((r) => r.rejections), ...filtered.rejected]),
     profile: { id: prep.profile.id, hash: prep.profile.hash, gaps: prep.profile.gaps, warnings_de: prep.profile.warnings_de },
     library: lib ? { coverage: lib.coverage, errors: lib.errors } : { coverage: [], errors: [] },
     stats,
@@ -774,6 +990,12 @@ export interface GenerateSyncOptions {
   brake?: SafetyBrake;
   /** brake per skeleton job (created when the job starts; inline runner: core.jobSafetyBrake); wins over `brake` */
   brakeFor?: (skeletonId: Id) => SafetyBrake;
+  /** Zeitmessung je Stufe (Diagnose/Benchmark; beeinflusst kein Ergebnis) */
+  timer?: StageTimer;
+  /** Host-Filter der Kandidaten vor der Auswahl (siehe FinalizeOptions.accept) */
+  accept?: CandidateFilter;
+  /** jeden Kandidaten mit seiner Belegung melden (Grundrissalternativen einer Wohnung, host/unitAlternatives.ts) */
+  collect?: CandidateCollector;
 }
 
 /** Reference runner: one thread, same results as the worker pool. */
@@ -784,7 +1006,7 @@ export function generateSync(input: GenInput, init: WorkerInitData, opts: Genera
   // on the anchored input (so legitimate anchored/exploration variants are never pre-empted) and it still has no variant
   // (precheck passed ⇒ a free result is possible), re-run WITHOUT the anchored division and return those, marked. The
   // result is never empty solely because anchoredDivision was set, and the free search is itself relaxed if it needs to be.
-  if (input.anchoredDivision && r.precheck.ok && r.variants.length === 0) {
+  if (input.anchoredDivision && !input.noFreeFallback && r.precheck.ok && r.variants.length === 0) {
     const free = withRelaxation({ ...input, anchoredDivision: undefined }, (i) => generateOnce(i, init, opts));
     if (free.variants.length > 0) return markAnchorFallback(free, 'Grundgerüst/Teilung oder Grundrisse der Felder auch nach Lockerung nicht lösbar');
   }
@@ -813,9 +1035,10 @@ function generateOnce(input: GenInput, init: WorkerInitData, opts: GenerateSyncO
   const token = opts.token ?? 0;
   const caches = opts.caches ?? newCaches();
   const brake = opts.brake ?? safetyBrake(Number.POSITIVE_INFINITY);
-  const prep = prepare(input, init, token);
+  const timer = opts.timer ?? NO_TIMER;
+  const prep = prepare(input, init, token, timer);
   const lib = libraryFor(init, prep.profile, caches);
   const results: SkeletonJobResult[] = [];
-  for (const sk of prep.skeletons) results.push(solveSkeleton(prep, init, sk.id, caches, opts.brakeFor ? opts.brakeFor(sk.id) : brake));
-  return finalizeResult(prep, results, lib, { token, done: true });
+  for (const sk of prep.skeletons) results.push(solveSkeleton(prep, init, sk.id, caches, opts.brakeFor ? opts.brakeFor(sk.id) : brake, timer, opts.collect));
+  return timer.time('S19.select', () => finalizeResult(prep, results, lib, { token, done: true, ...(opts.accept ? { accept: opts.accept } : {}) }));
 }

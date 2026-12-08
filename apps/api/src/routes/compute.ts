@@ -3,7 +3,8 @@ import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { PERMISSIONS, fromJson } from '../db.js';
-import { engineLoadError, loadEngine, type PlotraEngine } from '../engine.js';
+import { engineLoadError, loadEngine, runEngine, type PlotraEngine } from '../engine.js';
+import { PoolError } from '../enginePool.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { DEFAULT_GLOBAL_INPUTS } from '../lib/defaults.js';
 import { getEvaluation } from '../lib/domain.js';
@@ -11,6 +12,8 @@ import { HttpError } from '../lib/errors.js';
 import { createLimiter, rateLimit } from '../lib/rateLimit.js';
 import { requireProject } from '../lib/permissions.js';
 import { objectIdSchema, parse } from '../lib/validate.js';
+import { cachedNoise } from '../lib/environment/index.js';
+import { serviceNoiseOf } from '../lib/environment/teilung.js';
 
 const P = PERMISSIONS;
 const obj = z.record(z.string(), z.unknown());
@@ -84,7 +87,31 @@ export function computeRouter(ctx: Ctx): Router {
     );
   });
 
-  // Abstandsflächen check of a scenario (SächsBO § 6), see packages/engine/src/abstand.ts
+  // Tiefgarage nach dem Generieren (22.11.2026): generate-on-parcel mit `deferGarage` liefert die Gebäude sofort und Garagenaufträge;
+  // die App schickt sie mit den Objekten der Zone hierher (Rechenpool) und setzt die Garage danach ein
+  r.post('/compute/plan-garage/:evaluationId', async (req, res) => {
+    const ev = getEvaluation(ctx, req.params.evaluationId);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    projectAccess(req, ev.project_id);
+    const body = parse(z.object({ garageJobs: z.array(obj).max(50), plotraObjects: z.array(obj).max(1000) }), req.body);
+    const engine = await engineOrFail();
+    fn(engine, 'planDeferredGarage');
+    // die App bricht ab, sobald ihr Browser-Ergebnis fertig ist (meist nach unter einer Sekunde): dann rechnet der Server nicht zu Ende
+    const ctrl = new AbortController();
+    res.on('close', () => {
+      if (!res.writableFinished) ctrl.abort();
+    });
+    try {
+      const result = await runEngine('planDeferredGarage', [body], ctrl.signal);
+      if (!ctrl.signal.aborted) res.json(normalizeComputeResult(result));
+    } catch (err) {
+      if (ctrl.signal.aborted || (err instanceof PoolError && err.code === 'POOL_ABORTED')) return;
+      console.warn('[api] engine error', err);
+      res.json({ plotraObjects: [], messages: [{ message: err instanceof Error ? err.message : String(err) }], success: false });
+    }
+  });
+
+  // Abstandsflächen check of a scenario (§ 6 MBO, gleichlautend § 6 SächsBO und Art. 6 BayBO: 0,4 H, mindestens 3 m), see packages/engine/src/abstand.ts
   r.post('/compute/setback-check', async (req, res) => {
     const body = parse(z.object({ plotraObjects: z.array(obj).max(1000), rules: obj.optional(), context: z.array(obj).max(5000).optional() }), req.body);
     const engine = await engineOrFail();
@@ -101,14 +128,25 @@ export function computeRouter(ctx: Ctx): Router {
           blockPlanGenerationParamsList: z.array(obj),
           userProjectDefaults: obj,
           options: obj,
+          /** Regel UMW-L12: Lärmwerte des Umweltdienstes, die die App für dieses Gebäude geladen hat (je Block und Seite) */
+          environment: z
+            .object({ blocks: z.array(z.object({ blockIndex: z.number().int().min(0).max(1000), sideNoise: z.record(z.string(), obj).optional() })).max(1000) })
+            .optional(),
         })
         .passthrough(),
       req.body,
     );
-    projectAccess(req, body.projectId);
+    const access = projectAccess(req, body.projectId);
     const engine = await engineOrFail();
     const regen = fn(engine, 'regenerateBuilding');
-    await run(res, () => regen(body), normalizeComputeResult);
+    // Regel UMW-L12: Lärmwerte für die Teilung – die der Server für diese Fassaden schon kennt (keine neue Abfrage), sonst die, die die
+    // App geladen hat (nach einem Neustart des Servers); ohne beide fiele die Teilung nach Lärm bei jeder Änderung am Baukörper auf die
+    // Teilung ohne Lärm zurück
+    const known = cachedNoise(ctx, access.project, body.building);
+    const environment = known ? { blocks: serviceNoiseOf({ blocks: known }) } : body.environment ?? null;
+    const { environment: _e, ...rest } = body;
+    void _e;
+    await run(res, () => regen(environment?.blocks.length ? { ...rest, environment } : rest), normalizeComputeResult);
   });
 
   // one section of a detailed building → free-standing point tower (inner core); the rest of the

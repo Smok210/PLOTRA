@@ -1,6 +1,7 @@
 import type { CertifiedInstance, ContractBinding, DeriveResult, GenBudget, LibraryCertification, ProfileView, ProjectOptions, Rejection, SlotContext, UnitDerivation, UnitPattern } from '@/model';
-import { aggregateRejections, byKey, hashHex, mulberry32, rejection, resolveProjectOptions, roundScore, stableSortBy, trace } from '@/core';
-import { newRunEnv, runPattern, selectAndPolish, type Cand } from './engine/derive';
+import { aggregateRejections, byKey, DIELE_MAX_M2, hashHex, mulberry32, rejection, resolveProjectOptions, roundScore, stableSortBy, trace } from '@/core';
+import { newRunEnv, runPattern, selectAndPolish, STRIP_TERM, type Cand } from './engine/derive';
+import { circNetM2 } from './engine/strips';
 import { dropFlagged, flagsOf, type Fx2Rule } from './engine/design';
 import { alignHintsOf, alignKey } from './engine/align';
 import { frameOf } from './engine/frame';
@@ -8,17 +9,19 @@ import { OWN_SHAFT } from './engine/intents';
 import { Lru } from './engine/memo';
 import { unitParams, type CompactOptions } from './engine/params';
 import { genericDerive } from './generic';
-import { zoneDerive } from './zones';
+import { streifenMemoTag, streifenMild, withSkewStrict, zoneDerive } from './zones';
 import { hasLoggia, loggiaSituation } from './loggiaTrigger';
 import { AUTO_KINDS, contractKitchenKind, kitchenAccepts, kitchenKindOf, kitchenRank, kochnischeBelow, type KitchenKind } from './kitchen';
-import { LIBRARY_VERSION } from './library';
+import { GENERATED_LIBRARY, generatedPattern, LIBRARY_VERSION } from './library';
+import { ASPECT_SEVERE } from '@/rules';
 
-import { trimStich } from './stich';
+import { stichLast, trimStich } from './stich';
+import { SKEW_CHAIN_COST, SKEW_CHAIN_TERM } from './skewJoint';
 import { wohnflurVariant } from './wohnflur';
 import { strategyDerive } from './strategies';
 
 export {
-  activeLibrary, buildDataPatterns, candidateReviewHash, DATA_PATTERNS, HAND_LIBRARY, HAND_LIBRARY_VERSION, HAND_PREVIEW, LIBRARY, LIBRARY_PREVIEW, LIBRARY_VERSION, PatternDataError, PHASE_D_LIBRARY, WOHNFLUR_LIBRARY,
+  activeLibrary, customPatternsKey, buildDataPatterns, candidateReviewHash, DATA_PATTERNS, GENERATED_LIBRARY, generatedPattern, HAND_LIBRARY, HAND_LIBRARY_VERSION, HAND_PREVIEW, LIBRARY, LIBRARY_PREVIEW, LIBRARY_VERSION, PatternDataError, PHASE_D_LIBRARY, WOHNFLUR_LIBRARY,
   type DataPatternSet, type PatternCandidate,
 } from './library';
 export { compileGuard, type CompiledGuard, type GuardEnv } from './engine/guards';
@@ -38,7 +41,8 @@ export { passageQueryOf, unitPassage } from './engine/passage';
 export { runProbes, furnitureCost, type ProbeRoom } from './probes';
 export { genericDerive, genericPattern, instanceIntents } from './generic';
 export { searchDerive } from './search';
-export { zoneDerive, type ZoneSearchHint } from './zones';
+export { streifenMemoTag, withStreifenMild, zoneDerive, type ZoneSearchHint } from './zones';
+export { SKEW_CHAIN_COST, SKEW_CHAIN_TERM } from './skewJoint';
 export { STRATEGY_SEARCH_SHARE, STRATEGY_SEARCH_SHARE_FIRST, strategyDerive, type StrategyDeriveResult } from './strategies';
 export { AUTO_KINDS, KITCHEN_ALONG, contractKitchenKind, diverseByKind, kitchenAccepts, kitchenKindOf, kitchenRank, type KitchenKind } from './kitchen';
 export { kitchenVariant, kitchenVariants } from './library/kitchenVariants';
@@ -58,6 +62,23 @@ export function resetDeriveMemo(): void {
 const FALLBACK_INSTANCES = 3;
 /** Fixer 2 (Phase C): share of the search budget of the zone search after flagged pattern layouts */
 const DESIGN_FALLBACK_SHARE = 0.5;
+/** The layout has a rectangular room above ASPECT_SEVERE × maxAspectHard on its axis box (the report's design-hard B2-ASPECT). */
+/** Zonen-Ableitung mit Raumstreifen (zones.ts evaluate, Terme livingStrip / roomStrip) */
+function hasZoneStrip(d: UnitDerivation): boolean {
+  return d.costTerms['livingStrip'] !== undefined || d.costTerms['roomStrip'] !== undefined;
+}
+
+function severeAspect(d: UnitDerivation, P: ProfileView): boolean {
+  return d.rooms.some((r) => {
+    if (r.rects.length !== 1 || r.tag.includes('+') || (r.mergedTags?.length ?? 0) > 1) return false;
+    const hard = P.room(r.type).maxAspectHard;
+    if (typeof hard !== 'number' || !(hard > 0)) return false;
+    const q = r.rects[0] as { x0: number; y0: number; x1: number; y1: number };
+    const w = q.x1 - q.x0;
+    const h = q.y1 - q.y0;
+    return Math.max(w, h) / Math.max(1, Math.min(w, h)) > hard * ASPECT_SEVERE + 1e-9;
+  });
+}
 /** RFC 017 § 11: share of the zone-search budget for the Loggiaband beside pattern layouts without loggia (only the loggia pass; ANNAHME, run time – G9-SN finds no band at 0,25 or 0,5, measured 05.11.2026) */
 const LOGGIA_BESIDE_SHARE = 0.25;
 /** Dreispänner-Mitte nach Büroskizze (library/einseitig.ts): its slots also get the zone search (variety) */
@@ -78,6 +99,8 @@ const KITCHEN_FALLBACK_SHARE = 0.5;
  */
 const VARIANT_SEARCH_SHARE = 0.5;
 const VARIANT_DERIVATIONS_MAX = 3;
+/** schiefe Ecke: Budget-Anteil der Zonen-Suche, wenn alle Grundrisse eines Gelenk-Felds eine Kette aus Nebenräumen haben */
+const SKEW_SEARCH_SHARE = 1;
 
 /** Context fingerprint without toFloor / slotId (the result must not depend on them). */
 function ctxKey(ctx: SlotContext): string {
@@ -155,7 +178,7 @@ export function deriveUnit(ctx: SlotContext, lib: readonly UnitPattern[], cert: 
     cache = new Lru<DeriveResult>(512);
     RESULT_CACHE.set(lib, cache);
   }
-  const key = hashHex([ctxKey(ctx), alignKey(ctx), cert.profileHash, P.data.hash, hashHex(cert.bindings), budget, LIBRARY_VERSION, opts]);
+  const key = hashHex([ctxKey(ctx), alignKey(ctx), cert.profileHash, P.data.hash, hashHex(cert.bindings), budget, LIBRARY_VERSION, opts]) + streifenMemoTag();
   const hit = cache.get(key);
   if (hit) return hit;
   let res = deriveUncached(ctx, lib, cert, P, budget, opts);
@@ -221,18 +244,28 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
     .map((x) => x.p);
   const cands: Cand[] = [];
   let unbound = 0;
-  for (const p of pats) {
-    if (env.work.exhausted) {
-      env.stats.budgetExhausted = true;
-      break;
+  // Nutzer 05.12.2026 (Bibliothek auf mehrere Hundert Grundrisse): the generated patterns (Variantenfabrik '-V…',
+  // Zonenbaukasten 'ZB-…') run only in a derivation with GENERATED_LIBRARY itself (alternatives of a unit) – the automatic
+  // derivation stays that of the hand patterns and the zone search
+  const onlyGenerated = lib === GENERATED_LIBRARY;
+  const handPats = onlyGenerated ? [] : pats.filter((p) => !generatedPattern(p.id));
+  const genPats = onlyGenerated ? pats : [];
+  const runList = (list: readonly UnitPattern[]) => {
+    for (const p of list) {
+      if (env.work.exhausted) {
+        env.stats.budgetExhausted = true;
+        break;
+      }
+      const b = bindingOf(cert, p);
+      if (!b || !b.ok || !b.instanceId) {
+        unbound++;
+        continue;
+      }
+      for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, env)) cands.push(c);
     }
-    const b = bindingOf(cert, p);
-    if (!b || !b.ok || !b.instanceId) {
-      unbound++;
-      continue;
-    }
-    for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, env)) cands.push(c);
-  }
+  };
+  runList(handPats);
+  runList(genPats);
   if (unbound) env.rejections.push(rejection('contract', ctx.cacheKey, 'CONTRACT', `${unbound} Muster ohne gültige Vertragsbindung übersprungen`, { count: unbound }));
   // the trigger is part of the explanation of every pattern layout of the slot (RFC 017 § 11)
   const loggiaTrace = loggiaHere ? trace('derive', 'LOGGIA_TRIGGER', `Loggia untersucht: ${loggiaWhy}; Muster ohne Loggia +${loggiaPenalty.toFixed(2).replace('.', ',')}`, ['RFC 017', 'B-10']) : null;
@@ -249,12 +282,16 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   const alt = cands.length ? null : altDayContext(ctx);
   if (alt) {
     const envB = newRunEnv(frameOf(alt, 'pattern'), params, P, budget, env.work);
-    for (const p of pats) {
-      if (envB.work.exhausted) break;
-      const b = bindingOf(cert, p);
-      if (!b || !b.ok || !b.instanceId) continue;
-      for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, envB)) cands.push(c);
-    }
+    const runAlt = (list: readonly UnitPattern[]) => {
+      for (const p of list) {
+        if (envB.work.exhausted) break;
+        const b = bindingOf(cert, p);
+        if (!b || !b.ok || !b.instanceId) continue;
+        for (const c of runPattern({ pattern: p, instanceId: b.instanceId, synthesizer: 'pattern' }, envB)) cands.push(c);
+      }
+    };
+    runAlt(handPats);
+    runAlt(genPats);
     env.stats.patternsTried += envB.stats.patternsTried;
     env.stats.repairNodes += envB.stats.repairNodes;
     env.stats.memoHits += envB.stats.memoHits;
@@ -296,7 +333,7 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
   // is added, so that a bath moved onto a neighbour line can seed the wet-led plan (the shaft follows)
   if (alignHintsOf(ctx).length) {
     const prov = provCands.length ? selectAndPolish(provCands, Math.max(1, budget.derivationsPerContext), selEnv, selCtx).map((d) => ({ ...d, id: `${d.id}:${OWN_SHAFT}` })) : [];
-    return { derivations: [...derivations, ...prov].map((d) => trimStich(d, ctx, params)), rejections: aggregateRejections(env.rejections), stats: statsOf(env) };
+    return { derivations: stichLast([...derivations, ...prov].map((d) => trimStich(d, ctx, params)), ctx, params), rejections: aggregateRejections(env.rejections), stats: statsOf(env) };
   }
   // … and when every pattern layout has a Diele at least as large as the living room, the zone search (half budget)
   // may find one without (lexicographic as above); otherwise the pattern layouts stay. Only for this flag: with the
@@ -312,6 +349,51 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
         const replaced = patCands.map((c) => c.spec.pattern.id).filter((x, i, a) => a.indexOf(x) === i).sort().join(',');
         for (const d of derivations) d.trace.unshift(trace('fallback', 'DESIGN_FALLBACK', `Muster nur mit Entwurfsabweichung (${why}) – Zonen-Suche mit besserem Raumprogramm (${pats.length} Muster geprüft)`, ['architektur-generator §4.12', 'Phase C Fixer 2'], { patterns: replaced }));
       }
+    }
+  }
+  // Nutzer 14.11.2026 („Dielen von 13–21 m²“): Diele + Flur zusammen über CIRC_UNIT_MAX_AXIS der Wohnfläche (Achsmaß) – solche
+  // Muster-Grundrisse fallen weg, wenn der Kontext Muster darunter hat (keine Zonen-Suche als Ersatz: sie verdrängte im
+  // Golden-Vergleich gute Handmuster, PH-4Zi-ECK-b, LG-2Zi-DS-a)
+  if (derivations.length) {
+    const lean = derivations.filter((d) => !circOverUnit(d));
+    if (lean.length && lean.length < derivations.length) derivations = lean;
+  }
+  // Nutzer 17.11.2026 („keine schmalen, langen Raumfortsätze in irgendeinem Raum“, Prüfregel STREIFEN): Muster-Grundrisse mit
+  // einem Raumteil schmaler als 1,25 m netto (engine/derive Term `strip`) fallen weg, wenn das Feld Muster-Grundrisse ohne hat;
+  // hat es keine, sucht die Zonen-Suche (halbes Budget, Streifen dort bis Stufe 2 zurückgestellt) und ersetzt sie, wo sie einen
+  // Grundriss ohne Streifen findet (zeilen g0 b1: Z2-2Zi-STREIFEN_TIEF-a mit 1,03 m breitem Eingangsstreifen neben dem Kern)
+  if (derivations.length && !streifenMild()) {
+    const clean = derivations.filter((d) => d.costTerms[STRIP_TERM] === undefined);
+    if (clean.length && clean.length < derivations.length) derivations = clean;
+    else if (!clean.length) {
+      const z = zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, DESIGN_FALLBACK_SHARE);
+      // … ohne die Wohnung zu verschlechtern: hatte ein Muster-Grundriss einen Abstellraum, muss der Ersatz einen haben
+      const store = (d: UnitDerivation) => d.rooms.some((r) => r.type === 'ABSTELL');
+      const needStore = derivations.some(store);
+      const zc = z.derivations.filter((d) => !hasZoneStrip(d) && (!needStore || store(d)));
+      if (zc.length) {
+        derivations = zc;
+        for (const d of derivations) d.trace.unshift(trace('fallback', 'STRIP_FALLBACK', `Muster nur mit Raumstreifen schmaler als 1,25 m – Zonen-Suche (${pats.length} Muster geprüft)`, ['EV-AUFENTHALT-STREIFEN', 'Dok. 53']));
+      }
+    }
+    // Nutzervorgabe „Dielen höchstens 12 m²“: Muster-Grundrisse mit Diele und Flur darüber fallen weg, wenn das Feld welche darunter
+    // hat (die Ableitung bewertet die Fläche im Polish mit Kosten, Term dieleMax)
+    const fc = frameOf(ctx, 'canon');
+    const lean = derivations.filter((d) => circNetM2(d.rooms, fc, params) <= DIELE_MAX_M2);
+    if (lean.length && lean.length < derivations.length) derivations = lean;
+  }
+  // B2-ASPECT (Prüfstand 12.11.2026, Riegel/schiefer Block): maxAspectHard is only a cost in the pattern engine
+  // (term 'aspectHard'), the report rejects a rectangular room above ASPECT_SEVERE × maxAspectHard as design-hard (G = 0,
+  // e.g. the 4,8 × 1,15 m Abstellraum of Z2-3Zi-KERN-a in a 7-m field). When EVERY layout of the slot has such a room,
+  // the zone search (half budget; it enforces the hard proportion in every tier) runs and replaces them wherever it
+  // finds a layout without; else they stay. (Milder cases – between the limit and the severe limit – are only a
+  // weighted deviation „Proportion“ and keep the pattern layouts.)
+  if (derivations.length && derivations.every((d) => severeAspect(d, P))) {
+    const z = zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, DESIGN_FALLBACK_SHARE);
+    const clean = z.derivations.filter((d) => !severeAspect(d, P));
+    if (clean.length) {
+      derivations = clean;
+      for (const d of derivations) d.trace.unshift(trace('fallback', 'ASPECT_FALLBACK', `Muster nur mit zu langem Raum (Seitenverhältnis über maxAspectHard) – Zonen-Suche (${pats.length} Muster geprüft)`, ['B2-ASPECT', 'AP-4']));
     }
   }
   // RFC 017 E1: where only Z3-2Zi-MITTE-a derives (Dreispänner-Mitte, one layout family), the zone search runs beside it
@@ -419,6 +501,26 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
       d.trace.unshift(trace('fallback', 'TEMPLATE_VARIANT', `Kein Grundriss aus den Standardvorlagen – Vorlagenvariante „${v.label_de}“${dev}`, ['RFC 013', 'Regelwerk C4'], { variant: v.id, status: v.status }));
     }
   }
+  // schiefe Ecke (gen/unit/skewJoint.ts, Koordinator 17.11.2026): haben alle Grundrisse des Felds eine Kette aus Bad, WC oder
+  // Abstell quer zur Lagengrenze (Rückdrehen nur in Stufe 3), sucht die Zonen-Suche (volles Budget, Ketten vor der Bewertung
+  // übergangen) mit; ihre Grundrisse mit
+  // kürzerer Kette kommen vor die übrigen – die bisherigen bleiben (kein Planverlust), die Kosten entscheiden im Geschoss
+  if (ctx.skew && derivations.length && derivations.every((d) => (d.costTerms[SKEW_CHAIN_TERM] ?? 0) > SKEW_CHAIN_COST + 1e-9)) {
+    const worst = Math.min(...derivations.map((d) => d.costTerms[SKEW_CHAIN_TERM] ?? 0));
+    const z = withSkewStrict(() => zoneDerive(ctx, baseCert, P, budget, undefined, opts, undefined, SKEW_SEARCH_SHARE));
+    env.rejections.push(...z.rejections);
+    let better = z.derivations.filter((d) => (d.costTerms[SKEW_CHAIN_TERM] ?? 0) < worst - 1e-9);
+    if (!better.length && opts.storage.enabled) {
+      // … auch mit den Instanzen ohne Abstellraum (weniger Nebenräume am Gelenk; EV-STORAGE meldet den fehlenden Raum)
+      const zs = withSkewStrict(() => zoneDerive(ctx, baseCert, P, budget, undefined, { ...opts, storage: { ...opts.storage, enabled: false } }, undefined, SKEW_SEARCH_SHARE));
+      env.rejections.push(...zs.rejections);
+      better = zs.derivations.filter((d) => (d.costTerms[SKEW_CHAIN_TERM] ?? 0) < worst - 1e-9);
+    }
+    if (better.length) {
+      for (const d of better) d.trace.unshift(trace('derive', 'SKEW_CHAIN', 'Schiefe Ecke: Zonen-Suche ohne Kette aus Nebenräumen quer zur Lagengrenze (starres Rückdrehen)', ['Dok. 53 E1']));
+      derivations = [...better, ...derivations].slice(0, Math.max(derivations.length, budget.derivationsPerContext) + better.length);
+    }
+  }
   // RFC 015 (strategie-engine §6.2): option „Entwurfsstrategien“ – situation, strategy plan and the layouts of the
   // strategies' zone hints; strategies add candidates and replace none: pattern layouts keep their place, layouts of
   // the fallbacks (GENERIC / zone search) go behind the strategy layouts. Option 'aus' ⇒ not called.
@@ -448,7 +550,7 @@ function deriveUncached(ctx: SlotContext, lib: readonly UnitPattern[], cert: Lib
     for (const d of selectAndPolish(provCands, 1, selEnv, selCtx)) derivations = [...derivations.slice(0, cap - 1), { ...d, id: `${d.id}:${OWN_SHAFT}` }];
   }
   // RFC 014 (U3b) STICH_KUERZEN: every corridor ends at its last door, the freed end goes to the last room
-  derivations = derivations.map((d) => trimStich(d, ctx, params));
+  derivations = stichLast(derivations.map((d) => trimStich(d, ctx, params)), ctx, params);
   return {
     derivations,
     rejections: aggregateRejections(env.rejections),
@@ -464,4 +566,19 @@ function statsOf(env: ReturnType<typeof newRunEnv>): DeriveResult['stats'] {
     repairNodes: env.stats.repairNodes,
     budgetExhausted: env.stats.budgetExhausted,
   };
+}
+
+/** Nutzer 14.11.2026: Anteil Diele + Flur an der Wohnfläche (Achsmaße), ab dem ein Grundriss nur ohne Alternative bleibt */
+export const CIRC_UNIT_MAX_AXIS = 0.18;
+const CIRC_UNIT_FLOOR_AXIS_M2 = 9;
+function circOverUnit(d: UnitDerivation): boolean {
+  let circ = 0;
+  let total = 0;
+  for (const r of d.rooms) {
+    const a = r.rects.reduce((t, q) => t + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
+    if (r.type === 'FREISITZ' || r.type === 'SCHACHT') continue;
+    total += a;
+    if (r.type === 'DIELE' || r.type === 'FLUR') circ += a;
+  }
+  return circ > Math.max(CIRC_UNIT_FLOOR_AXIS_M2 * 1e6, CIRC_UNIT_MAX_AXIS * total);
 }

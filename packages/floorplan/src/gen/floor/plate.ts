@@ -15,8 +15,9 @@ import { cmpStr, fmtM2, fmtNum, m2, makeId, resolveProjectOptions, toM } from '@
 import {
   areaMm2, aspect, bboxOf, clipDifference, decomposeArms, dominantAxisDeg, innerRectilinearApprox, insetRectilinear, isRectilinear,
   localFrameOrigin, maxRectDecomposition, normalizePolygon, outwardAzimuth, polygonArea, polygonBBox, polygonEdges, rect,
-  rectsToPolygons, sector8, snapPolygon, toLocal,
+  rectsToPolygons, sector8, snapPolygon, toLocal, toLocalPoint,
 } from '@/geom';
+import { facesWind, laOfLevel, ldenOfLevel, measuredSunHours, nightClassOfLevel, noiseClassOfLevel, noiseTags } from '@/rules';
 import { floorFinding } from './findings';
 import { minUnitWidth, orientationWeightOf, outerWall, sunHoursOf } from './util';
 
@@ -64,6 +65,9 @@ export function typologyRestriction(input: Pick<GenInput, 'typologies' | 'option
 /** RFC 023: arm depth (m, incl. the gallery strip) from which the Laubengang is the deep variant (Nebenraumzone innen). */
 export const LG_DEEP_FROM_M = 11.5;
 
+/** v2: ein fester Kern, dessen Rand höchstens so weit von der Plattengrenze liegt, sitzt „an der Fassade“ (Wand, Fuge) – mm. */
+const FIXED_CORE_FACADE_TOL_MM = 1000;
+
 export function typologiesForDepth(depth: number, hasGallery: boolean, restrict?: readonly Typology[]): Typology[] {
   const d = toM(depth);
   const out: Typology[] = [];
@@ -87,7 +91,7 @@ export function typologiesForDepth(depth: number, hasGallery: boolean, restrict?
  * Facade edges of the working outline (LOCAL, CCW). `seg` lies on the outer wall axis; sourceEdgeIndex is the
  * index of the best matching input edge (same outward direction, nearest midpoint).
  */
-function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: Deg, wallHalf: number, P: ProfileView): FacadeEdge[] {
+function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: Deg, wallHalf: number, P: ProfileView, origin: Vec2): FacadeEdge[] {
   const edges = polygonEdges(work);
   const origEdges: { seg: Segment; idx: number }[] = [];
   const o = original.outer;
@@ -98,11 +102,39 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
     if (a.x === b.x && a.y === b.y) continue;
     origEdges.push({ seg: ccw ? { a, b } : { a: b, b: a }, idx: i });
   }
+  // Regelwerk Umweltfaktoren (UMW-L*): eine Lärmangabe der Kante ersetzt die Lärm-Tags noisy/quiet der Kante und
+  // setzt sie neu aus ihrer Stufe (laut/sehr laut → noisy, ruhig → quiet, mäßig → keiner), damit Tag-/Kernseite und
+  // Freisitz der Stufe folgen; die Stufe selbst steht in FacadeEdge.noise (Kosten je Stufe)
+  const noiseOf = (idx: number) => {
+    const n = (input.environment?.facadeNoise ?? []).find((x) => x.edgeIndex === idx);
+    const cls = n ? noiseClassOfLevel(n) : null;
+    // UMW-L9/L11 (Lärmkarten, Dok. 49 U1): Nachtstufe und Lden, nur mit Tagangabe derselben Kante
+    return n && cls ? { cls, la: laOfLevel(n), night: nightClassOfLevel(n), nightDb: n.levelNightDbA, den: ldenOfLevel(n) } : null;
+  };
   const tagsOf = (idx: number): FacadeTag[] => {
     const ts = new Set<FacadeTag>();
     for (const t of input.facadeTags ?? []) if (t.edgeIndex === idx) for (const x of t.tags) ts.add(x);
+    const n = noiseOf(idx);
+    if (n) {
+      ts.delete('noisy');
+      ts.delete('quiet');
+      for (const x of noiseTags(n.cls)) ts.add(x);
+    }
     return [...ts].sort(cmpStr);
   };
+  // Besonnung (UMW-B5): Sonnenstunden der Sonnenrechnung je Kante statt der Näherung EV-13 je Himmelsrichtung
+  const sunOf = (idx: number) => {
+    const s = (input.environment?.facadeSun ?? []).find((x) => x.edgeIndex === idx);
+    const h = s ? measuredSunHours(s) : null;
+    if (!s || h === null) return null;
+    return {
+      sunHours: h,
+      sunMeasured: true as const,
+      ...(typeof s.hours17Jan === 'number' && Number.isFinite(s.hours17Jan) ? { sunHours17Jan: Math.round(s.hours17Jan * 10) / 10 } : {}),
+      ...(typeof s.vscPct === 'number' && Number.isFinite(s.vscPct) ? { vscPct: Math.round(s.vscPct * 10) / 10 } : {}),
+    };
+  };
+  const wind = input.environment?.windFromDeg;
   const n = edges.length;
   const out: FacadeEdge[] = [];
   for (let i = 0; i < n; i++) {
@@ -143,18 +175,112 @@ function facadeEdges(work: Polygon, original: Polygon, input: GenInput, rotDeg: 
     const approximated = !best || best.dist > GRID_MM;
     const az = outwardAzimuth(seg, input.northDeg, rotDeg);
     const sector = sector8(az);
+    const noise = noiseOf(srcIdx);
     out.push({
       id: makeId('fac', i),
       seg,
       outwardAzimuth: az,
       sector,
       tags: tagsOf(srcIdx),
+      ...(noise ? { noise: noise.cls } : {}),
+      ...(noise && noise.la !== null ? { noiseDbA: noise.la } : {}),
+      ...(noise?.night && noise.nightDb !== undefined ? { noiseNight: noise.night, noiseNightDbA: noise.nightDb } : {}),
+      ...(noise && noise.den !== null ? { noiseDenDbA: noise.den } : {}),
+      ...(typeof wind === 'number' && Number.isFinite(wind) && facesWind(az, wind) ? { windExposed: true as const } : {}),
       sunHours: sunHoursOf(sector),
+      ...(sunOf(srcIdx) ?? {}),
       orientationWeight: orientationWeightOf(sector, P),
       kind: 'facade',
       sourceEdgeIndex: srcIdx,
       approximated,
     });
+  }
+  return splitPartySpans(out, input, rotDeg, origin);
+}
+
+/** Kürzere offene Reststücke neben einer Trennwand-Spanne tragen kein Fenster und gehören zur Spanne (mm). */
+const PARTY_SPAN_REST_MIN_MM = 625;
+/** Spannen kürzer als dies bleiben unbeachtet (Rundung, Berührung an der Ecke) – mm. */
+const PARTY_SPAN_MIN_MM = 500;
+/** Höchster Abstand der Spannenpunkte von der Fassadenachse (angenäherte Kanten, Raster) – mm. */
+const PARTY_SPAN_LINE_TOL_MM = 1000;
+
+/**
+ * Paket G2 (Dok. 56 §1.2): Trennwand-Spannen (GenInput.partyWallSpans) als eigene Fassadenstücke mit Tag 'noWindows'. Stößt ein
+ * Nachbarabschnitt an die Längsseite (Stoß-Ecke), ist das Wandstück dort Trennwand: keine Fenster, keine Freisitze, keine belichtete
+ * Seite – alle Verbraucher lesen das Tag je Fassade. Das längste offene Reststück behält die ID der Kante (Editor, gelernte
+ * Präferenzen), weitere Stücke bekommen abgeleitete IDs (`fac:i:tw:k` Trennwand, `fac:i:r:k` Rest). Keine kollinearen Umrisspunkte:
+ * die Kantennummern und Fassaden-IDs der übrigen Kanten bleiben unverändert.
+ */
+function splitPartySpans(facades: FacadeEdge[], input: GenInput, rotDeg: Deg, origin: Vec2): FacadeEdge[] {
+  const spans = input.partyWallSpans ?? [];
+  if (!spans.length) return facades;
+  const out: FacadeEdge[] = [];
+  for (const f of facades) {
+    const mine = spans.filter((s) => s.edgeIndex === f.sourceEdgeIndex);
+    const L = Math.hypot(f.seg.b.x - f.seg.a.x, f.seg.b.y - f.seg.a.y);
+    if (!mine.length || !(L > 0)) {
+      out.push(f);
+      continue;
+    }
+    const d = unitDir(f.seg);
+    // Intervalle längs der Fassade (0 … L ab seg.a), in Plankoordinaten nach außen auf das Raster gerundet
+    const base = f.seg.a.x * d.x + f.seg.a.y * d.y;
+    let ivs: [number, number][] = [];
+    for (const s of mine) {
+      const pa = toLocalPoint(s.a, rotDeg, origin);
+      const pb = toLocalPoint(s.b, rotDeg, origin);
+      const ta = (pa.x - f.seg.a.x) * d.x + (pa.y - f.seg.a.y) * d.y;
+      const tb = (pb.x - f.seg.a.x) * d.x + (pb.y - f.seg.a.y) * d.y;
+      const off = (p: Vec2) => Math.abs((p.x - f.seg.a.x) * d.y - (p.y - f.seg.a.y) * d.x);
+      if (off(pa) > PARTY_SPAN_LINE_TOL_MM || off(pb) > PARTY_SPAN_LINE_TOL_MM) continue;
+      const lo = Math.max(0, Math.floor((base + Math.min(ta, tb)) / GRID_MM + 1e-9) * GRID_MM - base);
+      const hi = Math.min(L, Math.ceil((base + Math.max(ta, tb)) / GRID_MM - 1e-9) * GRID_MM - base);
+      if (hi - lo >= PARTY_SPAN_MIN_MM) ivs.push([lo, hi]);
+    }
+    if (!ivs.length) {
+      out.push(f);
+      continue;
+    }
+    ivs.sort((p, q) => p[0] - q[0]);
+    const merged: [number, number][] = [];
+    for (const iv of ivs) {
+      const last = merged[merged.length - 1];
+      if (last && iv[0] <= last[1] + PARTY_SPAN_REST_MIN_MM) last[1] = Math.max(last[1], iv[1]);
+      else merged.push([iv[0], iv[1]]);
+    }
+    // kurze Reste an den Kantenenden zur Spanne
+    const first = merged[0]!;
+    if (first[0] < PARTY_SPAN_REST_MIN_MM) first[0] = 0;
+    const lastIv = merged[merged.length - 1]!;
+    if (L - lastIv[1] < PARTY_SPAN_REST_MIN_MM) lastIv[1] = L;
+    ivs = merged;
+    const pieces: { lo: number; hi: number; party: boolean }[] = [];
+    let t = 0;
+    for (const [lo, hi] of ivs) {
+      if (lo > t) pieces.push({ lo: t, hi: lo, party: false });
+      pieces.push({ lo, hi, party: true });
+      t = hi;
+    }
+    if (t < L) pieces.push({ lo: t, hi: L, party: false });
+    const open = pieces.filter((p) => !p.party);
+    const keep = [...open].sort((p, q) => (q.hi - q.lo) - (p.hi - p.lo) || p.lo - q.lo)[0];
+    const at = (u: number): Vec2 => (u <= 0 ? { ...f.seg.a } : u >= L ? { ...f.seg.b } : { x: Math.round(f.seg.a.x + d.x * u), y: Math.round(f.seg.a.y + d.y * u) });
+    let nTw = 0;
+    let nRest = 0;
+    for (const p of pieces) {
+      const id = p.party ? makeId(f.id, 'tw', nTw++) : p === keep ? f.id : makeId(f.id, 'r', nRest++);
+      const cut: { a?: true; b?: true } = {};
+      if (p.lo > 0) cut.a = true;
+      if (p.hi < L) cut.b = true;
+      out.push({
+        ...f,
+        id,
+        seg: { a: at(p.lo), b: at(p.hi) },
+        ...(p.party ? { tags: [...new Set<FacadeTag>([...f.tags, 'noWindows'])].sort(cmpStr) } : {}),
+        ...(cut.a || cut.b ? { cut } : {}),
+      });
+    }
   }
   return out;
 }
@@ -164,10 +290,15 @@ export function facadeInnerLine(f: FacadeEdge, wallHalf: number): { horizontal: 
   const horizontal = f.seg.a.y === f.seg.b.y;
   const d = unitDir(f.seg);
   const inward = { x: -d.y, y: d.x };
+  // Teilstück einer Kante (Trennwand-Spanne, G2): an der Trennstelle keine Zugabe, sonst überlappten sich die Stücke
+  const ca = f.cut?.a ? 0 : wallHalf;
+  const cb = f.cut?.b ? 0 : wallHalf;
   if (horizontal) {
-    return { horizontal, at: f.seg.a.y + Math.round(inward.y * wallHalf), lo: Math.min(f.seg.a.x, f.seg.b.x) - wallHalf, hi: Math.max(f.seg.a.x, f.seg.b.x) + wallHalf };
+    const aLow = f.seg.a.x <= f.seg.b.x;
+    return { horizontal, at: f.seg.a.y + Math.round(inward.y * wallHalf), lo: Math.min(f.seg.a.x, f.seg.b.x) - (aLow ? ca : cb), hi: Math.max(f.seg.a.x, f.seg.b.x) + (aLow ? cb : ca) };
   }
-  return { horizontal, at: f.seg.a.x + Math.round(inward.x * wallHalf), lo: Math.min(f.seg.a.y, f.seg.b.y) - wallHalf, hi: Math.max(f.seg.a.y, f.seg.b.y) + wallHalf };
+  const aLow = f.seg.a.y <= f.seg.b.y;
+  return { horizontal, at: f.seg.a.x + Math.round(inward.x * wallHalf), lo: Math.min(f.seg.a.y, f.seg.b.y) - (aLow ? ca : cb), hi: Math.max(f.seg.a.y, f.seg.b.y) + (aLow ? cb : ca) };
 }
 
 /** Facade ids touching a given side line of a rect (inner face), sorted. */
@@ -252,6 +383,9 @@ export function pruneFringe(inner: Polygon): { inner: Polygon; droppedMm2: numbe
   return { inner: cur, droppedMm2: dropped };
 }
 
+/** Teilstück gilt als quadratisch (Armachse folgt dem festen Längskern), wenn Länge/Tiefe ≤ dieser Wert. */
+const SQUAT_AXIS_MAX_ASPECT = 1.15;
+
 /** Fixer 1: Restfläche pieces below this area are not kept (125-mm staircase slivers) – mm². */
 export const RESIDUAL_MIN_MM2 = 50_000;
 
@@ -294,7 +428,12 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   const half = Math.round(wall / 2);
   let inner = insetRectilinear(work, wall);
   // fringe pruning: unownable joint cells (staircase of angled edges, small bumps) would block every skeleton
-  const pre0 = inner.outer.length >= 4 ? decomposeArms(inner, 1.5) : null;
+  // Eckabschnitt (v2, fester Kern der Teilung): a squat L (corner square + short leg) splits into two arms + joint
+  // instead of losing its short leg (decomposeArms, second pass); other inputs keep the single pass
+  // Teilung mit L-Feldern (Kacheln eines Felds, z. B. Kreuzteilung der Windmühle): der kurze Schenkel neben dem Kern gehört zur Wohnung
+  const lField = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.some((f) => (f.rects?.length ?? 0) > 1);
+  const relaxedArms = input.pipeline === 'v2' && (input.fixedCores?.length ?? 0) === 1 ? (lField ? 'leg' as const : true) : false;
+  const pre0 = inner.outer.length >= 4 ? decomposeArms(inner, 1.5, relaxedArms) : null;
   const blocked = pre0 !== null && (pre0.arms.length
     ? pre0.joints.some((j) => areaMm2(j) >= NOISE_JOINT_MM2 && !jointOwnable(j, pre0.arms))
     : !(inner.outer.length === 4 && areaMm2(polygonBBox(inner)) === polygonArea(inner)));
@@ -313,11 +452,17 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
       }),
     );
   }
+  // fixed cores and shafts in LOCAL
+  const toLocalRect = (p: Polygon): Rect => polygonBBox(toLocal(p, rotDeg, origin));
+  const toLocalPt = (q: Vec2): Vec2 => toLocal({ outer: [q] }, rotDeg, origin).outer[0] as Vec2;
+  const fixedCoresLocal = (input.fixedCores ?? [])
+    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind, ...(c.external ? { external: { a: toLocalPt(c.external.a), b: toLocalPt(c.external.b), ...(c.external.own ? { own: true as const } : {}) } } : {}) }))
+    .sort((a, b) => cmpStr(a.id, b.id));
   const innerArea = polygonArea(inner);
-  const facades = facadeEdges(work, localRaw, input, rotDeg, half, P);
+  const facades = facadeEdges(work, localRaw, input, rotDeg, half, P, origin);
 
   // arms and joints
-  const dec = inner.outer.length >= 4 ? decomposeArms(inner, 1.5) : { arms: [] as Rect[], joints: [] as Rect[] };
+  const dec = inner.outer.length >= 4 ? decomposeArms(inner, 1.5, relaxedArms) : { arms: [] as Rect[], joints: [] as Rect[] };
   let armRects = dec.arms;
   let jointRects = dec.joints;
   const innerBB = inner.outer.length ? polygonBBox(inner) : rect(0, 0, 0, 0);
@@ -330,7 +475,17 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   // Solche Stücke werden als kurzer Riegel behandelt (Zweispänner) statt als Punkthaus.
   const minPointSide = 2 * minUnitWidth(P) + 4000;
   const pointBigEnough = Math.min(innerBB.x1 - innerBB.x0, innerBB.y1 - innerBB.y0) >= minPointSide;
-  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough) {
+  // Gerader Abschnitt mit festem Kern an der Fassade (v2, Teilung der Engine): ein Punkthaus hat den Kern in der Mitte. Liegt
+  // der feste Kern an einer Längs-/Stirnfassade, ist das Stück ein kurzer Riegel – bei 14,0 m Tiefe (17,1 × 14,0 m, Seitenverhältnis
+  // 1,23 ≤ 1,3) wurde es sonst fälschlich Punkthaus (nur 4 WE, D-11 scheitert, ANCHOR-INCOMPATIBLE), bei 13 m (1,35) nicht.
+  const fixedCoreOnFacade = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && fixedCoresLocal.some((c) =>
+    Math.min(c.rect.x0 - innerBB.x0, innerBB.x1 - c.rect.x1, c.rect.y0 - innerBB.y0, innerBB.y1 - c.rect.y1) <= FIXED_CORE_FACADE_TOL_MM);
+  // Punkthaus der Engine (v2, 17.11.2026): fester Kern innen (nicht an der Fassade), die Felder der Teilung liegen als Windmühle
+  // um ihn. Das freie Punkthaus-Skelett setzt einen eigenen Zentralkern und kennt keine Armrahmen – die Felder ließen sich nie
+  // übernehmen („Kein Grundgerüst trägt die Teilung"). Solche Stücke gelten als ein Arm; das Skelett mit dem festen Innenkern
+  // (skeleton.ts fixedInnerCoreSkeletons) übernimmt Kern und Felder unverändert.
+  const fixedCoreInside = input.pipeline === 'v2' && !!input.anchoredDivision?.fields.length && fixedCoresLocal.length === 1 && !fixedCoreOnFacade;
+  if (!armRects.length && isSingleRect && aspect(innerBB) <= ptRatio[1] + 1e-9 && pointBigEnough && !fixedCoreOnFacade && !fixedCoreInside) {
     shapeClass = 'point';
     jointRects = [];
   } else {
@@ -349,8 +504,22 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   }
 
   const galleryTagged = (ids: Id[]) => ids.some((id) => facades.find((f) => f.id === id)?.tags.includes('gallery'));
+  // Quadratisches Teilstück mit festem Längskern (v2, z. B. kurzer Zweispänner 12,15 × 12 m): die Engine legt den Kern mit
+  // seiner langen Seite quer zur Blockrichtung an die Längsfassade. Bei Seitenverhältnis ≤ 1,15 ist die „längere“ Seite
+  // Zufall – Armachse dann so wählen, dass der Kern quer zum Arm liegt (sonst gilt er als Eckkern der Armlänge, ANCHOR-INCOMPATIBLE).
+  const squatCoreAxis = ((): 'x' | 'y' | null => {
+    const fc = input.fixedCores ?? [];
+    const r0 = armRects[0];
+    if (input.pipeline !== 'v2' || fc.length !== 1 || armRects.length !== 1 || jointRects.length !== 0 || !r0) return null;
+    if (aspect(r0) > SQUAT_AXIS_MAX_ASPECT + 1e-9) return null;
+    const cr = polygonBBox(toLocal((fc[0] as { polygon: Polygon }).polygon, rotDeg, origin));
+    const cw = cr.x1 - cr.x0;
+    const ch = cr.y1 - cr.y0;
+    if (Math.max(cw, ch) < 1.5 * Math.min(cw, ch)) return null;
+    return ch > cw ? 'x' : 'y';
+  })();
   const arms: Arm[] = armRects.map((r, i) => {
-    const longAxis = r.x1 - r.x0 >= r.y1 - r.y0 ? 'x' : 'y';
+    const longAxis = squatCoreAxis ?? (r.x1 - r.x0 >= r.y1 - r.y0 ? 'x' : 'y');
     const length = longAxis === 'x' ? r.x1 - r.x0 : r.y1 - r.y0;
     const depth = longAxis === 'x' ? r.y1 - r.y0 : r.x1 - r.x0;
     const fac = longAxis === 'x'
@@ -419,11 +588,10 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
   }
 
   // fixed cores and shafts in LOCAL
-  const toLocalRect = (p: Polygon): Rect => polygonBBox(toLocal(p, rotDeg, origin));
-  const fixedCoresLocal = (input.fixedCores ?? [])
-    .map((c) => ({ id: c.id, rect: toLocalRect(c.polygon), kind: c.kind }))
-    .sort((a, b) => cmpStr(a.id, b.id));
   const fixedShaftsLocal = (input.fixedShafts ?? []).map(toLocalRect).sort((a, b) => a.y0 - b.y0 || a.x0 - b.x0);
+  const skewJointsLocal = skewJointsToLocal(input, rotDeg, origin, fixedCoresLocal);
+  // Planungshinweis Tagzone der verankerten Felder (Dok. 69 §16 R3): nur Pipeline v2 (dort gelten die Felder)
+  const dayZonesLocal = input.pipeline === 'v2' ? (input.anchoredDivision?.fields ?? []).flatMap((f) => (f.dayZone ? [{ rect: toLocalRect(f.dayZone), lossMm2: Math.round((f.dayZoneLossM2 ?? 0) * 1e6), growthMm: Math.round((f.facadeGrowthM ?? 0) * 1000), ...(f.cornerNight ? { cornerNight: true } : {}), ...(f.cornerNight && f.realOutline ? { outline: f.realOutline.outer.map(toLocalPt) } : {}) }] : [])) : [];
 
   const nufEstimate: M2 = m2(innerArea * NUF_FACTOR);
   // Fixer 1: the real outline outside the usable plate (wedge, curve, staircase) is kept as Restfläche and drawn
@@ -448,8 +616,107 @@ export function analysePlate(input: GenInput, P: ProfileView): PlateContext {
     ...(residualLocal.length ? { residualLocal } : {}),
     fixedCoresLocal,
     fixedShaftsLocal,
+    ...(skewJointsLocal.length ? { skewJointsLocal } : {}),
+    ...(dayZonesLocal.length ? { dayZonesLocal } : {}),
     warnings,
   };
+}
+
+/** Reichweite der Anker-Bereiche (Schenkel, Fassaden) über das Gelenk hinaus; je Slot auf dessen Umgebung beschnitten */
+const SKEW_FAR = 100_000;
+/** Kern berührt die Gelenkseite zu einem Schenkel (Trennwand dazwischen), mm */
+const SKEW_CORE_TOUCH = 450;
+
+/**
+ * Schiefe Eckgelenke (GenInput.skewJoints) im LOCAL-Rahmen: Gelenkrechteck und Anker der Lagen A/B (gen/unit/skewJoint.ts).
+ * Kerne gehen wie im Host (host/skew.ts jointObjects) mit dem Schenkel, in den sie reichen, sonst mit der näheren Gelenkseite.
+ */
+function skewJointsToLocal(input: GenInput, rotDeg: Deg, origin: Vec2, cores: readonly { rect: Rect }[]): NonNullable<PlateContext['skewJointsLocal']> {
+  const out: NonNullable<PlateContext['skewJointsLocal']> = [];
+  for (const j of input.skewJoints ?? []) {
+    const P = toLocalPoint(j.p, rotDeg, origin);
+    const dir = (d: Vec2): Vec2 => {
+      const q = toLocalPoint({ x: j.p.x + d.x * 10_000, y: j.p.y + d.y * 10_000 }, rotDeg, origin);
+      const v = { x: (q.x - P.x) / 10_000, y: (q.y - P.y) / 10_000 };
+      // LOCAL ist achsparallel zu den Schenkeln: auf die Achse runden
+      return Math.abs(v.x) >= Math.abs(v.y) ? { x: Math.sign(v.x), y: 0 } : { x: 0, y: Math.sign(v.y) };
+    };
+    const A = dir(j.intoA);
+    const B = dir(j.intoB);
+    if (A.x * B.x + A.y * B.y !== 0) continue;
+    const at = (u: number, v: number): Vec2 => ({ x: P.x + B.x * u + A.x * v, y: P.y + B.y * u + A.y * v });
+    const box = (u0: number, u1: number, v0: number, v1: number): Rect => {
+      const p = at(u0, v0);
+      const q = at(u1, v1);
+      return { x0: Math.min(p.x, q.x), y0: Math.min(p.y, q.y), x1: Math.max(p.x, q.x), y1: Math.max(p.y, q.y) };
+    };
+    const U = j.spanU;
+    const V = j.spanV;
+    const a: Rect[] = [box(-U - SKEW_FAR, 0, 0, SKEW_FAR)];
+    const b: Rect[] = [box(0, SKEW_FAR, -V - SKEW_FAR, 0)];
+    const jc: Rect[] = [];
+    // spitzes Gelenk: ein Kern, der bis an einen Nachbarschenkel reicht, kann nicht in die andere Lage (der Keil schlösse sich
+    // gegen die starren Räume des Schenkels); stumpfes Gelenk: der Keil öffnet sich (Trapezkern), Kerne binden nicht
+    let canA = true;
+    let canB = true;
+    for (const c of cores) {
+      const r = c.rect;
+      const cs = [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }];
+      const uv = cs.map((p) => ({ u: (p.x - P.x) * B.x + (p.y - P.y) * B.y, v: (p.x - P.x) * A.x + (p.y - P.y) * A.y }));
+      const near = uv.some((q) => q.u > -U - 1000 && q.u < 1000 && q.v > -V - 1000 && q.v < 1000);
+      if (!near) continue;
+      const hasA = uv.some((q) => q.v > 50);
+      const hasB = uv.some((q) => q.u > 50);
+      if (hasA && hasB) continue;
+      if (hasA) a.push({ ...r });
+      else if (hasB) b.push({ ...r });
+      else if (j.shrink) {
+        jc.push({ ...r });
+        if (uv.some((q) => q.v > -SKEW_CORE_TOUCH)) canB = false;
+        if (uv.some((q) => q.u > -SKEW_CORE_TOUCH)) canA = false;
+      }
+    }
+    const coreFrames: ('A' | 'B')[] = canA && canB ? ['A', 'B'] : canA ? ['A'] : canB ? ['B'] : ['A', 'B'];
+    out.push({
+      joint: box(-U, 0, -V, 0),
+      a,
+      b,
+      facA: box(-U - SKEW_FAR, -U, -V - SKEW_FAR, SKEW_FAR),
+      facB: box(-U - SKEW_FAR, SKEW_FAR, -V - SKEW_FAR, -V),
+      cores: jc,
+      coreFrames: jc.length ? coreFrames : [],
+      pi: { x0: P.x, y0: P.y, x1: P.x, y1: P.y },
+      tan: j.tan,
+      shrink: j.shrink,
+    });
+  }
+  return out;
+}
+
+/**
+ * Eckabschnitt der Baukörper-Engine (v2): L-Platte aus zwei Armen und einem Gelenk (Eckquadrat), ein fester Kern der
+ * Teilung, dessen Schwerpunkt im Gelenk liegt. Der Kern bleibt dann unverändert an seiner Stelle (kein A-16-Verlegen), die
+ * Felder der Teilung tragen die Wohnungen. Wohnungen je Kern: 3 → Dreispänner, 4 → Vierspänner, sonst Zweispänner.
+ */
+export interface FixedJointCore {
+  joint: JointCell;
+  core: { id: Id; rect: Rect };
+  /** Wohnungen der Teilung */
+  units: number;
+  typology: Typology;
+}
+
+export function fixedJointCore(plate: PlateContext, input: Pick<GenInput, 'pipeline' | 'anchoredDivision'>): FixedJointCore | null {
+  if (input.pipeline !== 'v2' || !input.anchoredDivision?.fields.length) return null;
+  if (!plate.isRectilinear || plate.shapeClass !== 'L' || plate.arms.length !== 2 || plate.joints.length !== 1 || plate.fixedCoresLocal.length !== 1) return null;
+  const joint = plate.joints[0] as JointCell;
+  const core = plate.fixedCoresLocal[0] as { id: Id; rect: Rect };
+  const cx = (core.rect.x0 + core.rect.x1) / 2;
+  const cy = (core.rect.y0 + core.rect.y1) / 2;
+  const j = joint.rect;
+  if (!(cx > j.x0 && cx < j.x1 && cy > j.y0 && cy < j.y1)) return null;
+  const units = input.anchoredDivision.fields.length;
+  return { joint, core, units, typology: units === 3 ? 'Dreispaenner' : units === 4 ? 'Vierspaenner' : 'Zweispaenner' };
 }
 
 /** Half outer wall used by facade line matching (exported for context/skeleton). */

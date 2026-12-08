@@ -1,0 +1,21 @@
+{
+ "Division removed": "Indeling verwijderd",
+ "Building dimensions": "Afmetingen",
+ "floor height": "verdiepingshoogte",
+ "Set-back, projection, twist": "Terugsprong, uitkraging, draaiing",
+ "Varied": "Wisselend",
+ "Accent": "Accent",
+ "Point house": "Punthuis",
+ "On the boundary": "Op de grens",
+ "Arrangement, angle and spot sizes: on the parking area after generating.": "Opstelling, hoek en parkeervakmaten: op het parkeervlak na het genereren.",
+ "Keep": "Aanhouden",
+ "Height profile": "Hoogteprofiel",
+ "PLOTRA varies high points and gradients from click to click.": "PLOTRA wisselt hoogtepunten en verlopen per klik.",
+ "One section at a corner or street rises towards the max. storeys, the others are lowered to keep the floor area.": "Eén deel op een hoek of aan de straat stijgt tot het max. aantal lagen, de rest wordt verlaagd zodat het oppervlak blijft.",
+ "Storeys rise across the zone; neighbouring sections differ by at most one storey.": "De lagen stijgen over de zone; naburige delen verschillen hooguit één laag.",
+ "Optimise for": "Optimaliseren op",
+ "below 22 m": "onder 22 m",
+ "Stair cores with two to four units each, chosen by depth.": "Trappenhuizen met elk twee tot vier woningen, gekozen naar de diepte.",
+ "Depths": "Diepten",
+ "Spot sizes": "Parkeervakmaten"
+}

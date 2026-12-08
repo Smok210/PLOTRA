@@ -240,6 +240,22 @@ export const C4_LG_ENDE: UnitPattern['contract'] = {
   ],
 };
 
+/**
+ * 4Zi wie C4_WK_DZ (Zimmer z1, z2 an der Diele) mit dem Abstellraum an der Diele wie C4_WK_DA – Eck-L-Feld mit flachem Band
+ * (Nutzer 14.11.2026, EK-4Zi-L-a): Diele über der Kerbe, Zimmer davor an der Fassade, Flur zu Schlafen und Bad.
+ */
+export const C4_WK_DZA: UnitPattern['contract'] = {
+  template: '4Zi',
+  tags: [
+    t('d', 'DIELE'), t('fl', 'FLUR'), t('k+e+w', 'WOHNKUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('z2', 'ZIMMER'),
+    t('b', 'BAD'), t('wc', 'WC'), t('a', 'ABSTELL'), t('f', 'FREISITZ'),
+  ] as Tags,
+  intents: [
+    entrance('d'), door('d', 'k+e+w'), open('d', 'fl'), door('d', 'wc'), door('fl', 's'), door('d', 'z1'), door('d', 'z2'), door('fl', 'b'),
+    door('d', 'a'), door('k+e+w', 'f'), shaft('b'), shaft('wc'), shaft('k+e+w'),
+  ],
+};
+
 /** 4Zi, Wohnküche (k+e+w), Nachtflur, Abstellraum an der Diele (Eck- und Laubengangwohnungen, Phase D). */
 export const C4_WK_DA: UnitPattern['contract'] = {
   template: '4Zi',
@@ -280,4 +296,24 @@ export const C5_FLUR: UnitPattern['contract'] = {
     entrance('d'), door('d', 'w'), open('d', 'fl'), door('d', 'wc'), door('fl', 's'), door('fl', 'z1'), door('fl', 'z2'), door('fl', 'z3'),
     door('fl', 'b'), door('fl', 'a'), open('k+e', 'w'), door('w', 'f'), shaft('b'), shaft('wc'), shaft('k+e'),
   ],
+};
+
+/**
+ * Wohnhalle (Nutzer 08.12.2026 „Wohnhalle first“, Swiss Dwellings v3: alle Zimmer vom Wohnraum, rund 8 % der Wohnungen;
+ * Vorlagenvariante 'wohnhalle', graph/variants CODE_VARIANTS): die Diele öffnet sich in die Esshalle 'e' (ESSEN, eigener
+ * Raum), von der Halle gehen Schlafen und Zimmer ab, Wohnen 'w' und Küche 'k' liegen offen an der Halle; Bad und
+ * Abstellraum bleiben an der Diele (C-H4). Regelkonform, weil nur Wohnen–Schlafen bzw. Wohnen–Zimmer verboten sind (C-H2),
+ * die Halle ist der Essbereich.
+ */
+export const C2_HALLE: UnitPattern['contract'] = {
+  template: '2Zi',
+  tags: [t('d', 'DIELE'), t('e', 'ESSEN'), t('w', 'WOHNEN'), t('k', 'KUECHE'), t('s', 'SCHLAFEN'), t('b', 'BAD'), t('a', 'ABSTELL'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), open('d', 'e'), open('e', 'w'), open('k', 'e'), door('e', 's'), door('d', 'b'), door('d', 'a'), door('w', 'f'), shaft('b'), shaft('k')],
+};
+
+/** Wohnhalle 3Zi (siehe C2_HALLE): Schlafen und Zimmer von der Esshalle. */
+export const C3_HALLE: UnitPattern['contract'] = {
+  template: '3Zi',
+  tags: [t('d', 'DIELE'), t('e', 'ESSEN'), t('w', 'WOHNEN'), t('k', 'KUECHE'), t('s', 'SCHLAFEN'), t('z1', 'ZIMMER'), t('b', 'BAD'), t('a', 'ABSTELL'), t('f', 'FREISITZ')] as Tags,
+  intents: [entrance('d'), open('d', 'e'), open('e', 'w'), open('k', 'e'), door('e', 's'), door('e', 'z1'), door('d', 'b'), door('d', 'a'), door('w', 'f'), shaft('b'), shaft('k')],
 };

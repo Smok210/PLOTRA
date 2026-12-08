@@ -61,34 +61,41 @@
 
 <style>
   .btn {
-    --btn-bg: var(--grey-50);
-    --btn-fg: var(--grey-600);
-    --btn-border: var(--grey-200);
-    --btn-bg-hover: var(--green-50);
-    --btn-border-hover: var(--green-300);
-    --btn-bg-active: var(--green-100);
+    /* Redesign 25.11.2026: Zweitknopf weiß mit Haarlinie, Hover Kante Grau; Hauptknopf Graphit mit weißer Schrift,
+       Hover Schwarz – genau einer je Ansicht. Tertiär: Textlink (ghost). */
+    --btn-bg: var(--white);
+    --btn-fg: var(--tinte);
+    --btn-border: var(--linie-knopf);
+    --btn-bg-hover: var(--frost);
+    --btn-border-hover: var(--fog);
+    --btn-bg-active: var(--hover);
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    gap: 0.6em;
-    padding: 10px 18px;
+    gap: 8px;
+    padding: 0 16px;
     min-height: 40px;
-    border-radius: var(--radius-md);
-    border: 2px solid var(--btn-border);
+    border-radius: var(--r-pill);
+    border: 1px solid var(--btn-border);
     background: var(--btn-bg);
     color: var(--btn-fg);
-    font-size: var(--fs-sm);
-    font-weight: 600;
-    line-height: 1;
+    font: 500 13px/1 var(--font-family-sans);
+    letter-spacing: -0.005em;
     white-space: nowrap;
     text-decoration: none;
-    transition: background var(--transition-control), border-color var(--transition-control), color var(--transition-control);
+    transition:
+      background-color 160ms var(--kurve),
+      border-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      transform 120ms var(--kurve);
     max-width: 100%;
     cursor: pointer;
   }
   .btn-label {
     overflow: hidden;
     text-overflow: ellipsis;
+    /* Unterlängen nicht abschneiden */
+    padding-block: 2px;
   }
   .btn:hover:not(:disabled) {
     background: var(--btn-bg-hover);
@@ -98,55 +105,70 @@
   .btn.selected {
     background: var(--btn-bg-active);
   }
+  .btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+  .btn.selected {
+    border-color: var(--zustand);
+  }
   .btn:focus-visible {
-    outline: 2px solid var(--focus-ring-color);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
   .primary {
-    --btn-bg: var(--green-600);
-    --btn-fg: var(--green-50);
+    --btn-bg: var(--aktion);
+    --btn-fg: var(--auf-aktion);
     --btn-border: transparent;
-    --btn-bg-hover: var(--green-700);
+    --btn-bg-hover: var(--aktion-hover);
     --btn-border-hover: transparent;
-    --btn-bg-active: var(--green-700);
+    --btn-bg-active: var(--aktion-gedrueckt);
   }
   .ghost {
     --btn-bg: transparent;
     --btn-border: transparent;
     --btn-border-hover: transparent;
+    --btn-bg-hover: var(--hover);
   }
+  /* Stufe 4: kein Sunrise auf Knöpfen – auch destruktive Aktionen sind Graphite */
   .danger {
-    --btn-bg: var(--pink-400);
-    --btn-fg: var(--white);
+    --btn-bg: var(--graphite-100);
+    --btn-fg: var(--on-primary);
     --btn-border: transparent;
-    --btn-bg-hover: var(--pink-500);
+    --btn-bg-hover: var(--graphite-75);
     --btn-border-hover: transparent;
-    --btn-bg-active: var(--pink-600);
+    --btn-bg-active: var(--graphite-75);
   }
   .small {
-    font-size: var(--fs-xs);
-    padding: 5px 12px;
-    min-height: 30px;
+    font-size: 12px;
+    padding: 0 12px;
+    min-height: 32px;
+    border-radius: var(--r-pill);
   }
   .large {
-    font-size: var(--fs-base);
-    padding: 14px 22px;
-    min-height: 48px;
+    font-size: 14.5px;
+    padding: 0 20px;
+    min-height: 44px;
   }
   .stretch {
     width: 100%;
   }
+  /* deaktiviert: ruhige Frostfläche ohne Kante */
   .btn:disabled {
-    background: transparent;
-    color: var(--grey-400);
-    border: 2px dashed var(--grey-300);
+    background: var(--frost);
+    color: var(--ink-60);
+    border-color: transparent;
     cursor: not-allowed;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .btn:active:not(:disabled) {
+      transform: none;
+    }
   }
   .spinner {
     width: 1em;
     height: 1em;
     border-radius: 50%;
-    border: 2px solid currentColor;
+    border: 1.5px solid currentColor;
     border-right-color: transparent;
     animation: spin 0.75s linear infinite;
   }

@@ -11,7 +11,8 @@
  *
  * Fixer round 1 (Phase C): a derivation counts as DERIVED only if it also passes `derivationQuality` on its room
  * geometry – the Bad touches a shaft of the slot (rules.json needsShaft, D5 „Bad am Schacht“; from 4 Zi Bad or WC, as
- * the zone search), a separate Küche
+ * the zone search; off the slot's shafts it passes when a shaft of its own fits in the bath's corner, as gen/floor
+ * addOwnWetShafts gives it – core ownShaftSeat, Nutzer 07.12.2026), a separate Küche
  * without window frontage touches a shaft (KUECHE.windowlessRequires 'mechVent+shaft'), and every room keeps its hard
  * minimum area on the merged room (BAD.minArea 3,8 m², D3; net area of the union, not the sum of the inset pieces).
  *
@@ -35,9 +36,9 @@ import type {
   UnitTypeKey,
 } from '@/model';
 import { UNIT_TYPE_KEYS } from '@/model';
-import { BUDGETS, deriveSeed, hashHex, resolveProjectOptions, stableStringify } from '@/core';
+import { BUDGETS, deriveSeed, hashHex, ownShaftSeat, resolveProjectOptions, stableStringify } from '@/core';
 import { newRunEnv, runPattern, selectAndPolish } from '../engine/derive';
-import { facadeContact, frameOf, type FCtx } from '../engine/frame';
+import { contactLen, facadeContact, frameOf, type FCtx } from '../engine/frame';
 import { evalIntents } from '../engine/intents';
 import { unitParams, windowNeed, type UnitParams } from '../engine/params';
 import { sideInset } from '../engine/roomCost';
@@ -57,12 +58,21 @@ export const BENCH_WIDTHS: Readonly<Record<UnitTypeKey, readonly number[]>> = {
 export const BENCH_DEPTHS: readonly number[] = [6.5, 7.5, 8.5, 10.0, 11.5, 13.0];
 
 /** Slot-kind variants of the bench. 'L' slots carry the notch at the core (four facade configurations). */
-export type BenchVariant = 'dual' | 'laubengang' | 'single' | 'single-rand' | 'corner' | 'head' | 'L-dual' | 'L-head' | 'L-corner' | 'L-single';
+export type BenchVariant = 'dual' | 'laubengang' | 'single' | 'single-rand' | 'single-flur' | 'corner' | 'head' | 'L-dual' | 'L-head' | 'L-corner' | 'L-single';
 export type BenchShaft = 'schacht' | 'paar';
 /** Notch of the L slots: 'schmal' 1,375 × 5,0 m (core notch as in the G1 fixture U1), 'breit' 2,5 × 3,5 m. */
 export type BenchNotch = 'schmal' | 'breit';
 
 export const BENCH_VARIANTS: readonly BenchVariant[] = ['dual', 'laubengang', 'single', 'single-rand', 'corner', 'head', 'L-dual', 'L-head', 'L-corner', 'L-single'];
+/**
+ * Zusatzfelder nur für eigene Muster des Büros (Prüfstand des Assistenten, Nutzer 29.11.2026): 'single-flur' = flaches Endfeld am
+ * Flurring des Punkthochhauses (rund 9,4 × 5,4 m, eine Fassade, Eingang über die ganze Länge am Flur, Paarschacht an der Trennwand
+ * neben dem Flur). Die Handbibliothek und die Machbarkeitstabelle rechnen ohne sie (unverändert).
+ */
+export const BENCH_EXTRA_VARIANTS: readonly BenchVariant[] = ['single-flur'];
+/** Breiten und Tiefen des Felds 'single-flur' (m): Ringtiefe 9,375 m des Kerns K2-F2, Feldtiefe ab 4,9 m (HH_POINT_MIN_DEPTH_M) */
+const FLUR_WIDTHS: readonly number[] = [8.5, 9.375, 10.5];
+const FLUR_DEPTHS: readonly number[] = [5.0, 5.375, 5.5, 6.0, 6.5];
 const NOTCH: Readonly<Record<BenchNotch, { w: number; d: number }>> = { schmal: { w: 1375, d: 5000 }, breit: { w: 2500, d: 3500 } };
 export const BENCH_NOTCH_LABEL_DE: Readonly<Record<BenchNotch, string>> = { schmal: 'Kerbe 1,375 × 5,0 m', breit: 'Kerbe 2,5 × 3,5 m' };
 export const BENCH_VARIANT_LABEL_DE: Readonly<Record<BenchVariant, string>> = {
@@ -70,6 +80,7 @@ export const BENCH_VARIANT_LABEL_DE: Readonly<Record<BenchVariant, string>> = {
   laubengang: 'durchgesteckt am Laubengang',
   single: 'einseitig (Mittelgang/Dreispänner), Eingang mittig',
   'single-rand': 'einseitig (Mittelgang/Dreispänner), Eingang am Rand',
+  'single-flur': 'einseitig flach am Flurring (Punkthochhaus; Typologie Vierspaenner/Dreispaenner), Eingang über die ganze Länge',
   corner: 'Eckwohnung',
   head: 'Kopfwohnung (3 Fassaden)',
   'L-dual': 'L-Feld durchgesteckt, Kerbe am Kern',
@@ -83,7 +94,7 @@ export const BENCH_SHAFT_LABEL_DE: Readonly<Record<BenchShaft, string>> = {
 };
 
 const KIND_OF: Readonly<Record<BenchVariant, SlotKind>> = {
-  dual: 'dual', laubengang: 'dual', single: 'single', 'single-rand': 'single', corner: 'corner', head: 'head', 'L-dual': 'L', 'L-head': 'L', 'L-corner': 'L', 'L-single': 'L',
+  dual: 'dual', laubengang: 'dual', single: 'single', 'single-rand': 'single', 'single-flur': 'single', corner: 'corner', head: 'head', 'L-dual': 'L', 'L-head': 'L', 'L-corner': 'L', 'L-single': 'L',
 };
 /** typologies a variant stands for (the context takes the first one the pattern lists) */
 const TYPOLOGIES_OF: Readonly<Record<BenchVariant, readonly Typology[]>> = {
@@ -91,6 +102,8 @@ const TYPOLOGIES_OF: Readonly<Record<BenchVariant, readonly Typology[]>> = {
   laubengang: ['Laubengang'],
   single: ['Mittelgang', 'Dreispaenner', 'Vierspaenner'],
   'single-rand': ['Mittelgang', 'Dreispaenner', 'Vierspaenner', 'Laubengang'],
+  // Felder der Teilung als Slots: Typologie nach Wohnungen je Kern (segmentDP), am Flurring vier und mehr bzw. drei bei Weg C
+  'single-flur': ['Vierspaenner', 'Dreispaenner'],
   corner: ['Punkthaus', 'Dreispaenner', 'Vierspaenner', 'Zweispaenner'],
   head: ['Zweispaenner', 'Dreispaenner', 'Einspaenner', 'Punkthaus'],
   'L-dual': ['Zweispaenner', 'Dreispaenner', 'Vierspaenner'],
@@ -184,6 +197,16 @@ function specOf(variant: BenchVariant, shaft: BenchShaft, W: number, D: number, 
         shafts: [shaft === 'schacht' ? { x0: e0 + 1375, y0: D - 500, x1: e0 + 2625, y1: D } : pairAt('W', D - 1250)],
       };
     }
+    case 'single-flur':
+      // Endfeld am Flurring: Flur über die ganze Länge (N), Wohnungen links und rechts, Paarschacht an einer Trennwand 0,25 m hinter dem Flur
+      return {
+        W, D, nightSide: 'N', voids,
+        facades: [{ side: 'S' }],
+        entry: { side: 'N', lo: 0, hi: W },
+        party: [{ side: 'W', lo: 0, hi: D }, { side: 'E', lo: 0, hi: D }],
+        core: [],
+        shafts: [shaft === 'schacht' ? pairAt('W', D - 1500) : pairAt('E', D - 1500)],
+      };
     case 'corner':
       return {
         W, D, nightSide: 'W', voids,
@@ -305,7 +328,8 @@ export function benchContext(unitType: UnitTypeKey, variant: BenchVariant, shaft
 export function benchMatrix(unitType: UnitTypeKey, variant: BenchVariant): BenchContext[] {
   const out: BenchContext[] = [];
   const notches: (BenchNotch | null)[] = variant.startsWith('L-') ? ['schmal', 'breit'] : [null];
-  for (const W of BENCH_WIDTHS[unitType]) for (const D of BENCH_DEPTHS) for (const sh of ['schacht', 'paar'] as const) for (const n of notches) {
+  const flur = variant === 'single-flur';
+  for (const W of flur ? FLUR_WIDTHS : BENCH_WIDTHS[unitType]) for (const D of flur ? FLUR_DEPTHS : BENCH_DEPTHS) for (const sh of ['schacht', 'paar'] as const) for (const n of notches) {
     const c = benchContext(unitType, variant, sh, W, D, n);
     if (c) out.push(c);
   }
@@ -313,11 +337,12 @@ export function benchMatrix(unitType: UnitTypeKey, variant: BenchVariant): Bench
 }
 
 /** Bench variants for a pattern (its slot kinds; all variants if it lists none). */
-export function benchVariantsOf(p: Pick<UnitPattern, 'slotKinds'>): BenchVariant[] {
+export function benchVariantsOf(p: Pick<UnitPattern, 'slotKinds'>, extra = false): BenchVariant[] {
   const kinds = p.slotKinds.length ? p.slotKinds : (['dual', 'single', 'corner', 'head', 'L'] as SlotKind[]);
   const set = new Set<BenchVariant>();
   for (const k of kinds) for (const v of VARIANTS_OF_KIND[k]) set.add(v);
-  return BENCH_VARIANTS.filter((v) => set.has(v));
+  if (extra && kinds.includes('single')) set.add('single-flur');
+  return [...BENCH_VARIANTS, ...(extra ? BENCH_EXTRA_VARIANTS : [])].filter((v) => set.has(v));
 }
 
 /** The bench context with the typology the pattern accepts for that variant (first match, else the default). */
@@ -427,6 +452,9 @@ export function roomNetArea(rects: readonly Rect[], f: FCtx, params: UnitParams)
 export interface DerivationQuality {
   /** every Bad (else WC) touches a shaft of the slot */
   bathAtShaft: boolean;
+  /** Bad (else WC) off the slot's shafts, but a shaft of its own fits in its corner (gen/floor addOwnWetShafts gives it,
+   *  core ownShaftSeat): tags of the wet rooms with such an own shaft (Nutzer 07.12.2026, freistehender Kern) */
+  ownShaft: string[];
   /** rooms that need a shaft contact and have none (the Bad – from 4 Zi Bad or WC –, a windowless Küche) (tags) */
   shaftMissing: string[];
   /** a separate Küche (KUECHE) without window frontage on a facade */
@@ -458,7 +486,21 @@ export function derivationQuality(d: UnitDerivation, ctx: SlotContext, P: Profil
   const bathAtShaft = shafts.length > 0 && (baths.length ? baths : wcs).some((r) => atShaft(r.rects));
   // as the zone search (D5, Phase C): the bath at a shaft; from 4 Zi the second wet room (WC) at the shaft is
   // acceptable (the floor's wet-led shaft plan gives the bath its own shaft)
-  const wetOk = shafts.length === 0 || bathAtShaft || (ctx.rooms >= 4 && wcs.some((r) => atShaft(r.rects)));
+  const wetAtShared = shafts.length === 0 || bathAtShaft || (ctx.rooms >= 4 && wcs.some((r) => atShaft(r.rects)));
+  // Nutzer 03.11. / 07.12.2026: a Bad off the slot's shafts gets a shaft of its own in the floor (gen/floor
+  // addOwnWetShafts, stacked over the storeys) – derivable when that own shaft fits (freestanding core in the middle)
+  const ownShaft: string[] = [];
+  if (!wetAtShared) {
+    const facade = (q: Rect) => (side: 'W' | 'E' | 'S' | 'N') => f.facades.some((l) => l.side === side && contactLen(q, l) > 0);
+    const linked = (tag: string) => new Set(d.intents.filter((it) => (it.kind === 'door' || it.kind === 'open') && (it.a === tag || it.b === tag)).map((it) => (it.a === tag ? it.b : it.a)));
+    const r = (baths.length ? baths : wcs)[0];
+    if (r && r.rects.length === 1) {
+      const nb = linked(r.tag);
+      const avoid = d.rooms.filter((x) => nb.has(x.tag)).flatMap((x) => x.rects);
+      if (ownShaftSeat(r.rects[0]!, r.type === 'BAD' ? 'BAD' : 'WC', facade(r.rects[0]!), avoid, f.voids)) ownShaft.push(r.tag);
+    }
+  }
+  const wetOk = wetAtShared || ownShaft.length > 0;
   if (!wetOk && (baths.length || wcs.length)) {
     const r = baths[0] ?? wcs[0]!;
     shaftMissing.push(r.tag);
@@ -486,7 +528,7 @@ export function derivationQuality(d: UnitDerivation, ctx: SlotContext, P: Profil
       }
     }
   }
-  return { bathAtShaft, shaftMissing, kitchenWindowless, kitchenWindowlessNoShaft, belowMinArea: below, netM2, ok: reasons.length === 0, reasons_de: reasons };
+  return { bathAtShaft, ownShaft, shaftMissing, kitchenWindowless, kitchenWindowlessNoShaft, belowMinArea: below, netM2, ok: reasons.length === 0, reasons_de: reasons };
 }
 
 export interface DerivabilityCell {
@@ -526,11 +568,11 @@ export interface DerivabilityResult {
 }
 
 /** Runs the bench of a pattern (all contexts of its Zi and slot kinds). Deterministic. */
-export function derivability(p: UnitPattern, cert: LibraryCertification, P: ProfileView, budget: GenBudget = BUDGETS.normal, options?: ProjectOptions): DerivabilityResult {
+export function derivability(p: UnitPattern, cert: LibraryCertification, P: ProfileView, budget: GenBudget = BUDGETS.normal, options?: ProjectOptions, variants?: readonly BenchVariant[]): DerivabilityResult {
   const unitType = p.contract.template;
   const cells: DerivabilityCell[] = [];
   const byVariant: DerivabilityResult['byVariant'] = {};
-  for (const v of benchVariantsOf(p)) {
+  for (const v of variants ?? benchVariantsOf(p)) {
     for (const bc of benchMatrix(unitType, v)) {
       const ctx = forPattern(bc, p);
       const run = derivePatternOnly(ctx, p, cert, P, budget, options);

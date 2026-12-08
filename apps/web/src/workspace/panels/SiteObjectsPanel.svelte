@@ -1,5 +1,5 @@
 <script lang="ts">
-  import PanelHeader from './PanelHeader.svelte';
+  import { untrack } from 'svelte';
   import IconButton from '../../components/ui/IconButton.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
@@ -18,8 +18,24 @@
     ['parking', 'Parking', 'No parking', 'parking'],
     ['park', 'Parks', 'No parks', 'park'],
     ['tree', 'Trees', 'No trees', 'tree'],
-    ['imageOverlay', 'Image overlays', 'No image overlays', 'image']
+    ['imageOverlay', 'Image overlays', 'No image overlays', 'image'],
+    ['cadOverlay', 'Drawings', 'No drawings', 'cad']
   ] as const;
+
+  // Auswahl in der Szene auch in der Liste zeigen: die passende Gruppe öffnen und den Eintrag in Sicht holen
+  let listEl = $state<HTMLElement | null>(null);
+  $effect(() => {
+    const id = ws.selectedId;
+    const cbId = cb?.selectedId;
+    const ctId = ct?.selectedId;
+    let group: string | null = null;
+    if (id) group = untrack(() => ws.objects.find((o) => o.id === id)?.type) ?? null;
+    else if (cbId != null) group = 'context';
+    else if (ctId != null) group = 'trees';
+    if (!group || (id && !GROUPS.some(([g]) => g === group))) return;
+    open = group;
+    queueMicrotask(() => listEl?.querySelector<HTMLElement>('button.active')?.scrollIntoView({ block: 'nearest' }));
+  });
 
   function toggleType(type: string) {
     ws.hiddenTypes = ws.hiddenTypes.includes(type) ? ws.hiddenTypes.filter((x) => x !== type) : [...ws.hiddenTypes, type];
@@ -28,13 +44,14 @@
   const inline = (label: string) => (locale.current === 'de' ? t(label) : t(label).toLowerCase());
 </script>
 
-<PanelHeader title={t('Site objects')} />
+<div class="objects" bind:this={listEl}>
+<!-- keine eigene Überschrift: der Reiter „Objekte“ benennt den Abschnitt schon (Anordnung 25.11.2026) -->
 <h5 class="sub">{t('Scenario objects')}</h5>
 <ul class="groups">
   {#each GROUPS as [type, label, empty, icon] (type)}
     {@const items = ws.objects.filter((o) => o.type === type)}
     <li>
-      <div class="group-row">
+      <div class="group-row" class:is-hidden={ws.hiddenTypes.includes(type)}>
         <button class="expand" aria-expanded={open === type} onclick={() => (open = open === type ? null : type)}>
           <Icon name={open === type ? 'chevron-down' : 'chevron-right'} size={14} />
           <Icon name={icon} size={16} />
@@ -60,12 +77,6 @@
 
 <h5 class="sub">{t('Project references')}</h5>
 <ul class="groups">
-  <li>
-    <div class="group-row">
-      <span class="expand static"><Icon name="image" size={16} /><span>{t('Reference images')}</span><span class="count">0</span></span>
-    </div>
-    <p class="empty-row">{t('No reference images')}</p>
-  </li>
   <li>
     <div class="group-row">
       <button class="expand" aria-expanded={open === 'context'} onclick={() => (open = open === 'context' ? null : 'context')}>
@@ -107,6 +118,7 @@
         <span>{t('Context trees')}</span>
         <span class="count">{ws.contextCounts.trees}</span>
       </button>
+      <span class="eye-slot" aria-hidden="true"></span>
     </div>
     {#if open === 'trees'}
       {#if !ct.entities.length}
@@ -124,7 +136,7 @@
                 {tr.species ?? t('Tree')} <span class="muted">{Math.round(tr.height)} m</span>
               </button>
               {#if !ws.readOnly}
-                <IconButton size="small" icon={tr.hidden ? 'eye-off' : 'eye'} label={tr.hidden ? t('Show tree') : t('Hide context tree')} onclick={() => ct.setHidden(tr.id, !tr.hidden)} />
+                <IconButton size="small" icon={tr.hidden ? 'eye-off' : 'eye'} label={tr.hidden ? t('Show context tree') : t('Hide context tree')} onclick={() => ct.setHidden(tr.id, !tr.hidden)} />
                 <IconButton size="small" icon="trash" label={t('Delete context tree')} onclick={() => ct.remove(tr.id)} />
               {/if}
             </li>
@@ -134,12 +146,34 @@
     {/if}
   </li>
 </ul>
+</div>
 
 <style>
+  /* Auge erst beim Überfahren (Briefing 83 §5.1); ausgeblendete Gruppen zeigen ihr durchgestrichenes Auge immer */
+  .group-row > :global(.ib) {
+    opacity: 0;
+    transition: opacity 160ms var(--kurve);
+  }
+  .group-row:hover > :global(.ib),
+  .group-row:focus-within > :global(.ib),
+  .group-row.is-hidden > :global(.ib) {
+    opacity: 1;
+  }
+  @media (hover: none) {
+    .group-row > :global(.ib) {
+      opacity: 1;
+    }
+  }
+  /* nur Bezug für die Listensuche, ohne eigene Box */
+  .objects {
+    display: contents;
+  }
+  /* Website-Sprache (18.11.2026): Ebenenliste wie `.s-fp-ebenen` – Zeilen 8/6 px, Radius 6, Hover Salbei hell,
+     Zähler in Geist Mono Variable; gewählter Eintrag mit Fliederhauch und violettem Innenring. */
   .cb-row {
     display: flex;
     align-items: center;
-    gap: 0.15rem;
+    gap: 2px;
   }
   .cb-row > button {
     flex: 1;
@@ -149,18 +183,26 @@
     opacity: 0.5;
   }
   .muted {
-    color: var(--grey-400);
-    margin-left: 0.25rem;
+    font: 400 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
+    margin-left: 4px;
   }
   .sub {
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
+    font-size: var(--fs-ui);
+    color: var(--tinte);
     font-weight: 600;
-    margin: 0.5rem 0 0.35rem;
+    letter-spacing: -0.005em;
+    margin: 0 0 6px;
+  }
+  .groups + .sub {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .groups,
   .items {
     list-style: none;
+    margin: 0;
     padding: 0;
   }
   .group-row {
@@ -171,42 +213,64 @@
   .expand {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
-    font-size: var(--fs-xs);
-    color: var(--grey-700);
-    padding: 0.35rem 0.25rem;
-    border-radius: var(--radius-sm);
+    gap: 8px;
+    font-size: var(--fs-wert);
+    font-weight: 500;
+    color: var(--tinte);
+    padding: 8px 6px;
+    border-radius: var(--r-knopf-s);
     flex: 1;
     text-align: left;
+    transition: background-color 160ms var(--kurve);
+  }
+  .expand :global(svg) {
+    flex: none;
+    color: var(--tinte-2);
   }
   button.expand:hover {
-    background: var(--grey-100);
+    background: var(--salbei-2);
   }
-  .static {
-    padding-left: 1.4rem;
+  button.expand:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .count {
     margin-left: auto;
-    margin-right: 0.4rem;
-    color: var(--grey-400);
+    margin-right: 6px;
+    font: 500 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
+  }
+  /* Platz des Auges auch ohne Schalter: alle Zähler stehen auf einer rechten Achse */
+  .eye-slot {
+    flex: none;
+    width: 28px;
   }
   .empty-row {
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
-    font-style: italic;
-    padding: 0.15rem 0 0.4rem 2.6rem;
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    padding: 2px 0 8px 50px;
   }
   .items li button {
     width: 100%;
     text-align: left;
-    font-size: var(--fs-xs);
-    padding: 0.25rem 0.5rem 0.25rem 2.6rem;
-    border-radius: var(--radius-sm);
-    color: var(--grey-600);
+    font-size: var(--fs-wert);
+    padding: 5px 8px 5px 50px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
-  .items li button:hover,
+  .items li button:hover {
+    background: var(--salbei-2);
+    color: var(--tinte);
+  }
   .items li button.active {
-    background: var(--green-50);
-    color: var(--green-600);
+    background: var(--v-50);
+    box-shadow: inset 0 0 0 1px var(--zustand);
+    color: var(--tinte);
+  }
+  .items li button:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
 </style>

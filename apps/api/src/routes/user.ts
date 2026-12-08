@@ -1,14 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
+import { forgetFeedback } from '../lib/learning.js';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { toJson } from '../db.js';
 import { authOf, clearRefreshCookie, requireAuth, verifyPassword } from '../lib/auth.js';
 import { getCredits } from '../lib/credits.js';
 import { getUser, marketingConsent, userSettings, userToJson } from '../lib/domain.js';
+import { syncUserNewsletter } from '../lib/newsletter.js';
 import { HttpError } from '../lib/errors.js';
+import { LEARNING_MODES, applyLearningMode } from '../lib/learning.js';
 import { nowIso } from '../lib/ids.js';
+import { WORK_MODES } from '../lib/modes.js';
 import { parse, sanitizedName } from '../lib/validate.js';
 
 const num = z.number().finite();
@@ -42,6 +46,12 @@ const settingsPatch = z
     projectDefaults: globalInputsSchema.optional(),
     onboarding: z.object({ firstBuildingGuideCompleted: z.boolean() }).optional(),
     aiChatMode: z.enum(['read-only', 'ask-for-approval', 'accept-edits']).optional(),
+    /** Lernen aus Korrekturen (Dok. 52 §3): 'on' Büro und global (Standard), 'office' nur fürs eigene Büro, 'off' aus */
+    learning: z.enum(LEARNING_MODES).optional(),
+    /** Kartenebenen vorladen (Dok. 56 §3): 'all' im Hintergrund beim Anlegen/Öffnen (Standard), 'onDemand' erst beim Einschalten */
+    preloadLayers: z.enum(['all', 'onDemand']).optional(),
+    /** Arbeitsmodus (Dok. 61): Standard für neue Projekte und die Projektübersicht */
+    mode: z.enum(WORK_MODES).optional(),
   })
   .strict();
 
@@ -99,6 +109,9 @@ export function userRouter(ctx: Ctx): Router {
     }
     const projectIds = (ctx.db.prepare('SELECT id FROM projects WHERE creator_id = ?').all(user.id) as { id: string }[]).map((p) => p.id);
     ctx.db.transaction(() => {
+      // Lernprotokolle: Büro-Daten löschen, globale Beiträge ohne Personen- und Projektbezug behalten
+      forgetFeedback(ctx.db, { userId: user.id });
+      for (const id of projectIds) forgetFeedback(ctx.db, { projectId: id });
       ctx.db.prepare('DELETE FROM projects WHERE creator_id = ?').run(user.id);
       ctx.db.prepare('DELETE FROM evaluations WHERE creator_id = ?').run(user.id);
       ctx.db.prepare('DELETE FROM users WHERE id = ?').run(user.id);
@@ -129,6 +142,7 @@ export function userRouter(ctx: Ctx): Router {
     );
     const next = { ...marketingConsent(user), ...body };
     ctx.db.prepare('UPDATE users SET marketing_consent = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
+    if (body.newsletterOptIn !== undefined) syncUserNewsletter(ctx, user, body.newsletterOptIn, 'settings');
     res.json(next);
   });
 
@@ -147,8 +161,12 @@ export function userRouter(ctx: Ctx): Router {
       ...(body.projectDefaults ? { projectDefaults: body.projectDefaults } : {}),
       ...(body.onboarding ? { onboarding: { ...current.onboarding, ...body.onboarding } } : {}),
       ...(body.aiChatMode ? { aiChatMode: body.aiChatMode } : {}),
+      ...(body.learning ? { learning: body.learning } : {}),
+      ...(body.preloadLayers ? { preloadLayers: body.preloadLayers } : {}),
+      ...(body.mode ? { mode: body.mode } : {}),
     };
     ctx.db.prepare('UPDATE users SET settings = ?, updated_at = ? WHERE id = ?').run(toJson(next), nowIso(), user.id);
+    if (body.learning) applyLearningMode(ctx.db, user.id, body.learning);
     res.json(next);
   });
 

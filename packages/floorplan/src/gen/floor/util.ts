@@ -207,7 +207,8 @@ export function effectiveArm(plate: PlateContext, effId: Id): { frame: ArmFrame;
     rs.push(j.rect);
   }
   const bb = bboxOf(rs);
-  const axis = bb.x1 - bb.x0 >= bb.y1 - bb.y0 ? 'x' : 'y';
+  // ohne Gelenk gilt die Achse der Platte (bei quadratischem Teilstück mit festem Längskern nicht die längere Seite, plate.ts)
+  const axis = jointIds.length === 0 ? arm.longAxis : bb.x1 - bb.x0 >= bb.y1 - bb.y0 ? 'x' : 'y';
   return { frame: armFrame(effId, bb, axis), arm, jointIds };
 }
 

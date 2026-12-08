@@ -20,24 +20,49 @@ const dot = (a: P, b: P) => a.x * b.x + a.y * b.y;
 
 export const isClosedLine = (pts: P[]) => pts.length > 3 && dist(pts[0], pts[pts.length - 1]) < 0.05;
 
-/** centreline of a drawn/stored line (alignment: the line is the left / right facade, or the centre) */
-export function centreline(points: P[], width: number, alignment: Alignment): P[] {
-  if (alignment === 'left') return offsetPolyline(points, -width / 2);
-  if (alignment === 'right') return offsetPolyline(points, width / 2);
+/**
+ * centreline of a drawn/stored line (alignment: the line is the left / right facade, or the centre); `width` je Seite möglich
+ * (Tiefe je Schenkel: jede Seite rückt um ihre halbe Tiefe)
+ */
+export function centreline(points: P[], width: number | readonly number[], alignment: Alignment): P[] {
+  const half = typeof width === 'number' ? width / 2 : width.map((w) => w / 2);
+  const neg = typeof half === 'number' ? -half : half.map((h) => -h);
+  if (alignment === 'left') return offsetPolyline(points, neg);
+  if (alignment === 'right') return offsetPolyline(points, half);
   return points.map((p) => ({ ...p }));
+}
+
+/** Werte je Seite (Tiefe je Schenkel, Erschließung) */
+export interface Side {
+  w: number;
+  lg: boolean | null;
+}
+
+/** Werte je Seite eines Linien-Footprints (fehlende Einträge: Standardtiefe, automatische Erschließung) */
+export function footprintSides(fp: { points: P[]; width: number; widths?: number[]; laubengang?: (boolean | null)[] }): Side[] {
+  return fp.points.slice(1).map((_, i) => ({ w: fp.widths?.[i] && fp.widths[i] > 0 ? fp.widths[i] : fp.width, lg: fp.laubengang?.[i] ?? null }));
 }
 
 /** world centreline of a line building */
 export function worldCentreline(b: BuildingObject): P[] | null {
   if (b.footprint.type !== 'polyline') return null;
   const fp = b.footprint;
-  return transformPoints(centreline(fp.points, fp.width, fp.alignment ?? 'center'), b.transformation);
+  return transformPoints(centreline(fp.points, fp.widths?.length ? footprintSides(fp).map((x) => x.w) : fp.width, fp.alignment ?? 'center'), b.transformation);
 }
 
 interface End {
   building: BuildingObject;
   line: P[];
+  sides: Side[];
   atStart: boolean;
+}
+
+/**
+ * Werte je Seite nach joinLines: gerade Fortsetzung (beide Endpunkte entfallen, a.length + b.length − 2 Punkte) → die beiden
+ * Endseiten werden eine (Werte der Seite von `a`); sonst bleiben alle Seiten.
+ */
+export function joinSides(a: P[], b: P[], joined: P[], sa: Side[], sb: Side[]): Side[] {
+  return joined.length === a.length + b.length - 2 ? [...sa, ...sb.slice(1)] : [...sa, ...sb];
 }
 
 /** open ends of the line buildings whose centre or gable corner lies within JOIN_TOL of `p` */
@@ -48,18 +73,20 @@ function endAt(p: P, objects: PlotraObject[], skip?: { id: string; atStart: bool
     if (o.type !== 'building' || o.footprint.type !== 'polyline' || o.properties.isLocked || o.properties.isVisible === false) continue;
     const line = worldCentreline(o);
     if (!line || line.length < 2 || isClosedLine(line)) continue;
-    const w = o.footprint.width;
+    const sides = footprintSides(o.footprint);
     for (const atStart of [true, false]) {
       if (skip && skip.id === o.id && skip.atStart === atStart) continue;
       const e = atStart ? line[0] : line[line.length - 1];
       const inner = atStart ? line[1] : line[line.length - 2];
       const d = norm(sub(e, inner));
       const n = { x: -d.y, y: d.x };
+      // Giebelecken mit der Tiefe der Endseite
+      const w = (atStart ? sides[0]?.w : sides[sides.length - 1]?.w) ?? o.footprint.width;
       for (const c of [e, add(e, mul(n, w / 2)), sub(e, mul(n, w / 2))]) {
         const dd = dist(c, p);
         if (dd < bestD) {
           bestD = dd;
-          best = { building: o, line, atStart };
+          best = { building: o, line, sides, atStart };
         }
       }
     }
@@ -110,6 +137,14 @@ export function closeRing(line: P[], w: number): P[] | null {
   return ring.length >= 4 ? ring : null;
 }
 
+/** Werte je Seite nach closeRing (gleiche Fallunterscheidung wie dort) */
+export function closeRingSides(line: P[], ring: P[], s: Side[]): Side[] {
+  const n = line.length;
+  // gerade: Ring über line[1 … n−2] zurück zu line[1] – erste und letzte Seite werden eine (Werte der letzten)
+  if (ring.length === n - 1) return s.slice(1);
+  return s.slice();
+}
+
 export interface JoinResult {
   /** the joined building (id of the first existing building) – footprint in its own local frame */
   building: BuildingObject;
@@ -130,13 +165,19 @@ export function joinDrawnBuilding(drawn: { points: P[]; width: number; alignment
   const host = (startEnd ?? endEnd)!;
   const w = host.building.footprint.type === 'polyline' ? host.building.footprint.width : drawn.width;
   let line = centreline(drawn.points, drawn.width, drawn.alignment);
+  // Werte je Seite mitführen (Tiefe je Schenkel und Erschließung der bestehenden Gebäude bleiben erhalten)
+  // die neue Linie übernimmt wie bisher die Standardtiefe des Gastgebers
+  let sides: Side[] = line.slice(1).map(() => ({ w, lg: null }));
+  const orientedSides = (e: End) => (e.atStart ? [...e.sides].reverse() : e.sides);
   const removeIds: string[] = [];
   let closed = false;
   // orient the host so that its matched end comes last, then append the new line (its matched end first)
   const oriented = (e: End) => (e.atStart ? [...e.line].reverse() : e.line);
   if (startEnd) {
-    const j = joinLines(oriented(startEnd), line, w);
+    const a = oriented(startEnd);
+    const j = joinLines(a, line, w);
     if (!j) return null;
+    sides = joinSides(a, line, j, orientedSides(startEnd), sides);
     line = j;
   }
   if (endEnd) {
@@ -144,6 +185,7 @@ export function joinDrawnBuilding(drawn: { points: P[]; width: number; alignment
       // both ends on the same building → ring
       const r = closeRing(line, w);
       if (!r) return null;
+      sides = closeRingSides(line, r, sides);
       line = r;
       closed = true;
     } else if (startEnd) {
@@ -151,6 +193,7 @@ export function joinDrawnBuilding(drawn: { points: P[]; width: number; alignment
       const other = endEnd.atStart ? endEnd.line : [...endEnd.line].reverse();
       const j = joinLines(line, other, w);
       if (!j) return null;
+      sides = joinSides(line, other, j, sides, endEnd.atStart ? endEnd.sides : [...endEnd.sides].reverse());
       line = j;
       removeIds.push(endEnd.building.id);
     } else {
@@ -158,6 +201,7 @@ export function joinDrawnBuilding(drawn: { points: P[]; width: number; alignment
       const hostLine = endEnd.atStart ? endEnd.line : [...endEnd.line].reverse();
       const j = joinLines(line, hostLine, w);
       if (!j) return null;
+      sides = joinSides(line, hostLine, j, sides, endEnd.atStart ? endEnd.sides : [...endEnd.sides].reverse());
       line = j;
     }
   }
@@ -172,5 +216,10 @@ export function joinDrawnBuilding(drawn: { points: P[]; width: number; alignment
   });
   const building: BuildingObject = JSON.parse(JSON.stringify(hb));
   building.footprint = { type: 'polyline', points: local, width: w, alignment: 'center' };
+  // Tiefe je Schenkel / Erschließung je Seite nur, wenn eine Seite abweicht
+  if (sides.length === local.length - 1) {
+    if (sides.some((x) => Math.abs(x.w - w) > 1e-6)) building.footprint.widths = sides.map((x) => x.w);
+    if (sides.some((x) => x.lg !== null)) building.footprint.laubengang = sides.map((x) => x.lg);
+  }
   return { building, removeIds, closed };
 }

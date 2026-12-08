@@ -77,3 +77,34 @@ export function jobSafetyBrake(runDeadline: number, safetyMs: number, now: () =>
   return safetyBrake(Math.min(runDeadline, now() + safetyMs), now);
 }
 
+
+/**
+ * Zeitmessung je Pipeline-Stufe (nur Diagnose/Benchmark). Geht NIE in ein Ergebnis oder einen Hash ein: der Zeitmesser
+ * wird von außen übergeben und nur vom Aufrufer gelesen. Verschachtelte Stufen zählen in beiden Stufen.
+ */
+export interface StageTimer {
+  readonly ms: Record<string, number>;
+  readonly calls: Record<string, number>;
+  time<T>(stage: string, f: () => T): T;
+}
+
+export function stageTimer(now: () => number = defaultNow): StageTimer {
+  const ms: Record<string, number> = {};
+  const calls: Record<string, number> = {};
+  return {
+    ms,
+    calls,
+    time<T>(stage: string, f: () => T): T {
+      const t0 = now();
+      try {
+        return f();
+      } finally {
+        ms[stage] = (ms[stage] ?? 0) + (now() - t0);
+        calls[stage] = (calls[stage] ?? 0) + 1;
+      }
+    },
+  };
+}
+
+/** Zeitmesser ohne Uhr: ruft nur f auf (Standard, wenn keine Messung gewünscht ist). */
+export const NO_TIMER: StageTimer = { ms: {}, calls: {}, time: <T>(_stage: string, f: () => T): T => f() };

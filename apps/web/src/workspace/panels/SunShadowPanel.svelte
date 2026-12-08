@@ -3,17 +3,19 @@
   import { onDestroy } from 'svelte';
   import PanelHeader from './PanelHeader.svelte';
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
-  import Select from '../../components/ui/Select.svelte';
   import Slider from '../../components/ui/Slider.svelte';
   import RangeSlider from '../../components/ui/RangeSlider.svelte';
   import Button from '../../components/ui/Button.svelte';
   import { getWorkspace } from '../../lib/workspace/context';
   import { runAnalysis, SUN_PALETTE, VSC_PALETTE, type Prism } from '../../lib/scene/sunAnalysis';
-  import { footprintPolygon, polylineToPolygon, transformPoints } from '../../lib/util/geo';
-  import { buildingHeight } from '../../lib/workspace/statistics';
+  import { scenarioPrisms } from '../../lib/scene/scenarioPrisms';
   import type { ContextBuildingNormalized } from '../../lib/types';
   import type { SunMode } from '../../lib/workspace/store.svelte';
   import { t } from '../../lib/i18n/index.svelte';
+  import { proposeSunImprovement, sharePct, type SunProposal } from '../../lib/workspace/sunImprove';
+  import { formatNumber } from '../../lib/util/math';
+  import { notify } from '../../lib/stores/ui';
+  import type { PlotraObject } from '../../lib/types';
 
   let { contextBuildings }: { contextBuildings: ContextBuildingNormalized[] } = $props();
   const ws = getWorkspace();
@@ -24,7 +26,6 @@
     ['Autumn', 8, 22],
     ['Winter', 11, 21]
   ];
-  const daysIn = $derived(new Date(new Date().getFullYear(), ws.sun.month + 1, 0).getDate());
   const fmtTime = (m: number) => `${String(Math.floor(m / 60) % 25).padStart(2, '0')}:${String(Math.round(m % 60)).padStart(2, '0')}`;
 
   // Panel offen → Schatten aktiv
@@ -39,17 +40,7 @@
   };
 
   function prisms(): Prism[] {
-    const out: Prism[] = [];
-    for (const o of ws.objects) {
-      if (o.type !== 'building' || o.properties.isVisible === false) continue;
-      const d = o.detailing;
-      if (d.type === 'detailed' && d.blocks.length && o.footprint.type === 'polyline') {
-        for (const bl of d.blocks) {
-          const poly = transformPoints(polylineToPolygon(bl.centerline, o.footprint.width, 'center'), o.transformation);
-          out.push({ polygon: poly, height: bl.firstFloorHeight + Math.max(0, bl.numberOfFloors - 1) * bl.floorHeight, scenario: true });
-        }
-      } else out.push({ polygon: transformPoints(footprintPolygon(o.footprint), o.transformation), height: buildingHeight(o), scenario: true });
-    }
+    const out: Prism[] = scenarioPrisms(ws.objects);
     if (ws.showContext) for (const b of contextBuildings) out.push({ polygon: b.polygon, height: b.height, scenario: false });
     return out;
   }
@@ -75,6 +66,37 @@
   function remove() {
     ws.analysis = null;
   }
+  // Besonnung verbessern (Planimetric „Improve sunlight“): Vorschlag gegen den Stand, auf dem er gerechnet wurde
+  let improving = $state(false);
+  let applying = $state(false);
+  let proposal = $state.raw<{ base: PlotraObject[]; p: SunProposal | null } | null>(null);
+  const current = $derived(proposal && proposal.base === ws.objects ? proposal.p : undefined);
+  async function improve() {
+    if (improving) return;
+    improving = true;
+    await new Promise((r) => setTimeout(r, 30));
+    try {
+      const base = ws.objects;
+      const ctx = ws.showContext ? contextBuildings.map((b) => ({ polygon: b.polygon, height: b.height })) : [];
+      proposal = { base, p: proposeSunImprovement(base, ctx, ws.referencePoint) };
+      // Ergebnis sichtbar machen: Einfärbung „Besonnung je Wohnung“
+      if (proposal.p) ws.colorBy = 'unitSun';
+    } finally {
+      improving = false;
+    }
+  }
+  async function applyProposal() {
+    const p = current;
+    if (!p || !p.changes.length || applying) return;
+    applying = true;
+    try {
+      const ok = await ws.applyFloorChanges(p.changes);
+      if (ok) notify.success(t('Storeys lowered. Undo with Ctrl/⌘ + Z.'), t('Improve sunlight'));
+      proposal = null;
+    } finally {
+      applying = false;
+    }
+  }
   const res = $derived(ws.analysis);
   const palette = $derived(res?.mode === 'vsc' ? VSC_PALETTE : SUN_PALETTE);
 </script>
@@ -89,35 +111,16 @@
     if (res && ((v === 'vsc') !== (res.mode === 'vsc') || v === 'shadows')) remove();
   }}
   options={[
-    { value: 'shadows', label: t('Shadows'), icon: 'clock' },
-    { value: 'sun', label: t('Direct sun hours'), icon: 'sun' },
-    { value: 'vsc', label: t('VSC'), icon: 'globe' }
+    { value: 'shadows', label: t('Shadows') },
+    { value: 'sun', label: t('Sun hours') },
+    { value: 'vsc', label: t('Sky') }
   ]}
 />
 {#if ws.sun.mode !== 'shadows'}<p class="desc">{t(DESCRIPTIONS[ws.sun.mode])}</p>{/if}
 
+<!-- Dok. 74 Stufe 5: Datum über die vier Jahreszeiten (21.3., 21.6., 23.9., 21.12.) statt Tag-im-Jahr-Regler bzw. Monat/Tag -->
 <div class="section">
-  {#if ws.sun.mode === 'shadows'}
-    <span class="lbl">{t('{month} {day}', { month: t(MONTHS[ws.sun.month]), day: ws.sun.day })}</span>
-    <Slider
-      value={new Date(new Date().getFullYear(), ws.sun.month, ws.sun.day).getTime() / 86400000 - new Date(new Date().getFullYear(), 0, 1).getTime() / 86400000}
-      min={0}
-      max={364}
-      step={1}
-      showInput={false}
-      oninput={(v) => {
-        const d = new Date(new Date().getFullYear(), 0, 1 + v);
-        ws.sun.month = d.getMonth();
-        ws.sun.day = d.getDate();
-      }}
-    />
-  {:else if ws.sun.mode === 'sun'}
-    <span class="lbl">{t('Date')}</span>
-    <div class="date">
-      <Select ariaLabel={t('Month')} size="small" stretch bind:value={ws.sun.month} options={MONTHS.map((m, i) => ({ value: i, label: t(m) }))} />
-      <Select ariaLabel={t('Day')} size="small" bind:value={ws.sun.day} options={Array.from({ length: daysIn }, (_, i) => ({ value: i + 1, label: String(i + 1) }))} />
-    </div>
-  {/if}
+  {#if ws.sun.mode !== 'vsc'}<span class="lbl">{t('{month} {day}', { month: t(MONTHS[ws.sun.month]), day: ws.sun.day })}</span>{/if}
   {#if ws.sun.mode !== 'vsc'}
     <div class="pills" role="group" aria-label={t('Season presets')}>
       {#each SEASONS as [label, m, d] (label)}
@@ -137,28 +140,17 @@
 
 {#if ws.sun.mode === 'shadows'}
   <div class="section">
-    <span class="lbl">{fmtTime(ws.sun.minutes)}</span>
+    <span class="lbl wert">{fmtTime(ws.sun.minutes)}</span>
     <Slider bind:value={ws.sun.minutes} min={0} max={1439} step={15} showInput={false} />
-    <div class="pills">
-      {#each [9, 12, 15, 18] as h (h)}
-        <button class="pill tabular" class:active={ws.sun.minutes === h * 60} aria-pressed={ws.sun.minutes === h * 60} onclick={() => (ws.sun.minutes = h * 60)}>{String(h).padStart(2, '0')}:00</button>
-      {/each}
-    </div>
   </div>
 {:else}
-  {#if ws.sun.mode === 'sun'}
-    <div class="section">
-      <span class="lbl">{t('Time range')}</span>
-      <RangeSlider label={t('Time range')} min={0} max={1440} step={30} bind:low={ws.sun.from} bind:high={ws.sun.to} ticks={[0, 360, 720, 1080, 1440]} format={(v) => String(v / 60).padStart(2, '0')} />
-      <span class="muted small">{fmtTime(ws.sun.from)} – {fmtTime(ws.sun.to)}</span>
-    </div>
-  {/if}
+  <!-- Sonnenstunden im Standard-Zeitraum 6–18 Uhr (Zeitraum-Regler entfällt, Dok. 74 §12) -->
   {#if res}
     <div class="section">
       <span class="lbl">{res.mode === 'sun' ? t('Filter sun hours [h]') : t('Filter VSC [%]')}</span>
       <div class="gradient" style:background="linear-gradient(to right, {palette.join(', ')})"></div>
       <RangeSlider label={t('Filter')} min={0} max={1} step={0.01} bind:low={ws.analysisFilter[0]} bind:high={ws.analysisFilter[1]} />
-      <div class="legend-scale muted small"><span>0</span><span>{res.max.toFixed(res.mode === 'sun' ? 0 : 1)} {res.unit}</span></div>
+      <div class="legend-scale muted small wert"><span>0</span><span>{res.max.toFixed(res.mode === 'sun' ? 0 : 1)} {res.unit}</span></div>
     </div>
     <div class="section">
       <span class="lbl">{t('Facade distribution')}</span>
@@ -167,7 +159,7 @@
           {@const frac = (i + 0.5) / res.histogram.length}
           <div class="bar-col" class:muted={frac < ws.analysisFilter[0] || frac > ws.analysisFilter[1]}>
             <span class="pct">{h > 0.02 ? Math.round(h * 100) + ' %' : ''}</span>
-            <span class="bar" style:height="{Math.max(2, h * 100)}%" style:background={`linear-gradient(${palette[Math.min(palette.length - 1, Math.floor(frac * palette.length))]}, ${palette[Math.min(palette.length - 1, Math.floor(frac * palette.length))]})`}></span>
+            <span class="bar" style:height="{Math.max(2, h * 100)}%" style:background={palette[Math.min(palette.length - 1, Math.floor(frac * palette.length))]}></span>
           </div>
         {/each}
       </div>
@@ -179,51 +171,108 @@
   {/if}
 {/if}
 
+<!-- Besonnung verbessern (Planimetric „Improve sunlight“): Verschatter je Runde um ein Geschoss absenken, Vorschlag mit Vorher/Nachher -->
+<div class="section">
+  <span class="lbl">{t('Sunlight per apartment')}</span>
+  <p class="desc">{t('Lowers buildings or sections that shade apartments of other buildings below 1.5 h on 21 March, one storey per round (at most 6 rounds, not below 3 storeys).')}</p>
+  {#if current === null}
+    <p class="muted small">{t('No apartments to assess. Detailed floor plans are needed.')}</p>
+  {:else if current && !current.changes.length}
+    <p class="muted small">{t('No improvement found: {share} % of {count} apartments reach at least 1.5 h.', { share: sharePct(current.result.before.share), count: current.result.before.count })}</p>
+  {:else if current}
+    <dl class="proposal wert">
+      <dt>{t('Apartments ≥ 1.5 h')}</dt>
+      <dd>{sharePct(current.result.before.share)} % → <strong>{sharePct(current.result.after.share)} %</strong></dd>
+      <dt>{t('Apartments')}</dt>
+      <dd>{current.result.before.count} → {current.result.after.count}</dd>
+      <dt>{t('Lost GFA')}</dt>
+      <dd>{formatNumber(current.result.lostGfa, 0)} m²</dd>
+      <dt>{t('Lowered')}</dt>
+      <dd>{t('{n} buildings/sections, {r} rounds', { n: current.changes.length, r: current.result.rounds })}</dd>
+    </dl>
+    {#if !ws.readOnly}
+      <div class="row">
+        <Button variant="primary" loading={applying} onclick={applyProposal}>{t('Apply')}</Button>
+        <Button variant="ghost" disabled={applying} onclick={() => (proposal = null)}>{t('Discard')}</Button>
+      </div>
+    {/if}
+  {/if}
+  {#if !current?.changes.length}
+    <Button stretch icon="sun" loading={improving} disabled={ws.readOnly} onclick={improve}>{t('Improve sunlight')}</Button>
+  {/if}
+</div>
+
 <style>
+  /* Website-Sprache (18.11.2026): Abschnitte zwischen Haarlinien, Vorgaben als Segmentschiene (gewählt weiß mit
+     violettem Ring), Zeiten/Achsen in Geist Mono Variable. Die Sonnenstunden-Farbskala ist eine Datenskala, kein Schmuckverlauf. */
   .desc {
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
-    margin: 0.6rem 0;
+    font-size: var(--ui-fs-1);
+    line-height: 1.45;
+    color: var(--tinte-2);
+    margin: 8px 0 0;
   }
   .section {
     display: flex;
     flex-direction: column;
-    gap: 0.5rem;
-    margin: 0.85rem 0;
+    gap: 8px;
+    margin: 14px 0;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   .lbl {
-    font-size: var(--fs-xs);
-    color: var(--grey-600);
+    font-size: var(--fs-wert);
+    color: var(--tinte-2);
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
   }
-  .date {
-    display: grid;
-    grid-template-columns: 1fr 4.5rem;
-    gap: 0.4rem;
+  .lbl.wert {
+    color: var(--tinte);
   }
   .pills {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
-    gap: 0.35rem;
+    gap: 0;
+    padding: 2px;
+    border-radius: var(--r-knopf);
+    background: var(--segment);
   }
   .pill {
-    font-size: var(--fs-2xs);
-    padding: 6px 4px;
-    border: 1px solid var(--grey-200);
-    border-radius: var(--radius-sm);
-    color: var(--grey-600);
+    font-size: var(--ui-fs-1);
+    font-weight: 500;
+    padding: 5px 4px;
+    border-radius: var(--r-knopf);
+    color: var(--tinte-2);
+    white-space: nowrap;
+    font-variant-numeric: tabular-nums;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .pill:hover {
+    color: var(--tinte);
   }
   .pill.active {
-    background: var(--green-100);
-    border-color: var(--green-300);
-    color: var(--green-600);
+    background: var(--white);
+    color: var(--tinte);
+    font-weight: 600;
+    box-shadow: 0 0 0 1px var(--zustand);
+  }
+  .pill:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .small {
-    font-size: var(--fs-2xs);
+    font-size: var(--ui-fs-1);
   }
+  .muted {
+    color: var(--tinte-2);
+  }
+  .small.wert {
+    font-weight: 400;
+    font-size: 11px;
+  }
+  /* Datenskala (Sonnenstunden/VSC) */
   .gradient {
-    height: 10px;
-    border-radius: 3px;
+    height: 8px;
+    border-radius: var(--r-balken);
   }
   .legend-scale {
     display: flex;
@@ -234,6 +283,7 @@
     align-items: flex-end;
     gap: 4px;
     height: 80px;
+    border-bottom: 1px solid var(--linie);
   }
   .bar-col {
     flex: 1;
@@ -249,10 +299,30 @@
   }
   .bar {
     width: 100%;
-    border-radius: 2px 2px 0 0;
+    border-radius: var(--r-balken) var(--r-balken) 0 0;
+  }
+  .proposal {
+    display: grid;
+    grid-template-columns: auto 1fr;
+    gap: 4px 12px;
+    margin: 0;
+    font-size: var(--ui-fs-1);
+  }
+  .proposal dt {
+    color: var(--tinte-2);
+  }
+  .proposal dd {
+    margin: 0;
+    text-align: right;
+    font-variant-numeric: tabular-nums;
+  }
+  .row {
+    display: flex;
+    gap: 8px;
   }
   .pct {
-    font-size: 9px;
-    color: var(--grey-400);
+    font: 400 10.5px var(--font-family-mono);
+    color: var(--tinte-2);
+    font-variant-numeric: tabular-nums;
   }
 </style>

@@ -1,5 +1,6 @@
 <script lang="ts">
-  // /project/new – Mapbox-Karte, Adresssuche, quadratischer Kontextbereich (356–800 m), Create project.
+  import { palA } from '../lib/palette.gen';
+  // /project/new – Mapbox-Karte, Adresssuche, quadratischer Kontextbereich (500–1200 m), Create project.
   import { onMount, onDestroy } from 'svelte';
   import mapboxgl from 'mapbox-gl';
   import 'mapbox-gl/dist/mapbox-gl.css';
@@ -12,7 +13,7 @@
   import { MAPBOX_TOKEN, MAPBOX_STYLE_LIGHT, MAPBOX_STYLE_SATELLITE, DEFAULT_MAP_CENTER } from '../lib/config';
   import { geocode, type GeocodeResult } from '../lib/util/mapbox';
   import { metersPerPixel, parseCoordinates, squareBounds } from '../lib/util/geo';
-  import { projectApi, miscApi } from '../lib/api/endpoints';
+  import { projectApi, miscApi, chatApi } from '../lib/api/endpoints';
   import { ApiError, Status } from '../lib/api/http';
   import { navigate } from '../lib/router';
   import { notify, openUpgrade } from '../lib/stores/ui';
@@ -20,8 +21,9 @@
   import { ParcelMapLayer } from '../lib/workspace/parcelMap.svelte';
   import { intlLocale, t, tServer } from '../lib/i18n/index.svelte';
 
-  const CONTEXT_MIN_M = 356;
-  const CONTEXT_MAX_M = 800;
+  // 22.11.2026 größer (vorher 356–800 m): mehr Umgebung im 3D-Modell
+  const CONTEXT_MIN_M = 500;
+  const CONTEXT_MAX_M = 1200;
 
   const client = useQueryClient();
   let container: HTMLDivElement | undefined = $state();
@@ -54,6 +56,114 @@
   let searchCtrl: AbortController | null = null;
   let searchTimer: ReturnType<typeof setTimeout> | undefined;
 
+  // Einstieg (Nutzer 28.11.2026): immer erst die Adresse. Die Karte schlägt das Grundstück vor (Flurstück an der Adresse und
+  // eingeschlossene Restflächen), danach legt „Projekt anlegen“ an – die Umgebung lädt im Projekt, und der Assistent fragt, was
+  // gebaut werden soll. „Direkt auf der Karte wählen“ überspringt die Adresse.
+  let phase = $state<'address' | 'map'>('address');
+  let addressEl: HTMLInputElement | undefined = $state();
+  let locating = $state(false);
+  /** Stufe der Ortssuche, als Statuszeile unter dem Feld */
+  let locateStage = $state('');
+  /** gefundener Ort; `extra` = dazu vorgeschlagene Restflächen (Nummern) */
+  let located = $state<{ place: string; parcel: boolean; asked: string | null; extra: string[] } | null>(null);
+  let locateNote = $state<string | null>(null);
+
+  function toMap() {
+    phase = 'map';
+    locateNote = null;
+    showResults = false;
+  }
+
+  const flyAndWait = (center: [number, number], z: number) =>
+    new Promise<void>((resolve) => {
+      if (!map) return resolve();
+      const done = setTimeout(resolve, 4000);
+      map.once('moveend', () => {
+        clearTimeout(done);
+        resolve();
+      });
+      map.flyTo({ center, zoom: z, speed: 1.8 });
+    });
+
+  /** zum Ort fahren und das Grundstück vorschlagen: Flurstück am Adresspunkt (oder nach Nummer) plus eingeschlossene Restflächen */
+  async function goTo(hit: GeocodeResult, parcelNo: string | null = null) {
+    q = hit.title;
+    showResults = false;
+    results = [];
+    locateStage = t('Marking the parcel…');
+    const precise = /^(address|poi|coords)/.test(String(hit.id));
+    await flyAndWait(hit.center, precise || parcelNo ? 17.3 : 15.6);
+    const ready = parcels ? await parcels.whenReady() : false;
+    const id = ready && parcels ? parcels.findParcel(precise ? hit.center : null, parcelNo) : null;
+    let extra: string[] = [];
+    if (id && parcels) {
+      const more = parcels.enclosedFor([id]);
+      parcels.setSelection([id, ...more]);
+      extra = parcels.labelsOf(more);
+    }
+    located = { place: [hit.title, hit.subtitle].filter(Boolean).join(', '), parcel: !!id, asked: parcelNo, extra };
+  }
+
+  /** Eingabe ohne gewählten Treffer: Adresse oder Flurstück aus dem Text lesen (Server), suchen und hinfahren */
+  async function findFromText() {
+    const text = q.trim();
+    if (!text || locating) return;
+    locating = true;
+    locateNote = null;
+    located = null;
+    try {
+      for (let i = 0; i < 100 && mapLoading; i++) await new Promise((r) => setTimeout(r, 100));
+      const coords = parseCoordinates(text);
+      if (coords) return void (await goTo({ id: 'coords', title: text, subtitle: '', center: coords } as GeocodeResult));
+      locateStage = t('Searching for “{place}”…', { place: text });
+      const c = map?.getCenter();
+      let hit = (await geocode(text, c ? [c.lng, c.lat] : undefined).catch(() => []))[0];
+      let parcelNo: string | null = null;
+      // „Flurstück 848/a, Gemarkung Neustadt“ und freie Texte: Ort und Nummer lesen lassen
+      if (!hit || /flurst|gemarkung/i.test(text)) {
+        const loc = await chatApi.locate(text).catch(() => null);
+        parcelNo = loc?.parcel ?? null;
+        const query = loc?.query ?? loc?.district ?? null;
+        if (query) hit = (await geocode(query, c ? [c.lng, c.lat] : undefined).catch(() => []))[0] ?? hit;
+      }
+      if (!hit) {
+        locateNote = t('“{place}” was not found. Search the address above or move the map.', { place: text });
+        return;
+      }
+      await goTo(hit, parcelNo);
+    } finally {
+      locating = false;
+      locateStage = '';
+      phase = 'map';
+    }
+  }
+
+  async function pickResult(r: GeocodeResult) {
+    if (locating) return;
+    locating = true;
+    locateNote = null;
+    located = null;
+    try {
+      for (let i = 0; i < 100 && mapLoading; i++) await new Promise((res) => setTimeout(res, 100));
+      await goTo(r);
+    } finally {
+      locating = false;
+      locateStage = '';
+      phase = 'map';
+    }
+  }
+
+  function onAddressKey(e: KeyboardEvent) {
+    if (e.key === 'Enter' && !(showResults && active >= 0)) {
+      e.preventDefault();
+      const r = showResults ? results[0] : undefined;
+      if (r && r.id !== 'coords') void pickResult(r);
+      else void findFromText();
+      return;
+    }
+    onSearchKey(e);
+  }
+
   // Erstellung
   let creating = $state(false);
   let stepText = $state('Setting up your project');
@@ -74,9 +184,9 @@
     if (!map || !site) return;
     const [w, s, e, n] = site.bbox;
     const center: [number, number] = [(w + e) / 2, (s + n) / 2];
-    // context area ≈ 1.6 × site, within the allowed 356–800 m
-    const want = Math.max(CONTEXT_MIN_M, Math.min(CONTEXT_MAX_M, (parcels?.siteSizeM() ?? 0) * 1.6));
-    map.easeTo({ center, zoom: Math.min(18, Math.max(14.8, zoomForContext(want, center[1]))), duration: 600 });
+    // context area ≈ 2.4 × site, within the allowed CONTEXT_MIN_M–CONTEXT_MAX_M
+    const want = Math.max(CONTEXT_MIN_M, Math.min(CONTEXT_MAX_M, (parcels?.siteSizeM() ?? 0) * 2.4));
+    map.easeTo({ center, zoom: Math.min(18, Math.max(14, zoomForContext(want, center[1]))), duration: 600 });
   }
 
   const mpp = $derived(metersPerPixel(centerLat, zoom));
@@ -87,6 +197,8 @@
   const boxPx = $derived(Math.min(sizeM / mpp, Math.min(viewport.w, viewport.h) * 0.92));
 
   onMount(() => {
+    // Einstieg: gleich lostippen können
+    if (phase === 'address') requestAnimationFrame(() => addressEl?.focus({ preventScroll: true }));
     if (!MAPBOX_TOKEN || !container) {
       mapLoading = false;
       return;
@@ -96,7 +208,7 @@
       container,
       style: MAPBOX_STYLE_LIGHT,
       center: DEFAULT_MAP_CENTER,
-      zoom: 15.4, // auf Dresdens Breite liegt der Umgebungsbereich damit unter 800 m
+      zoom: 15, // auf Dresdens Breite liegt der Umgebungsbereich damit bei ≈ 700–800 m
       attributionControl: true,
       pitchWithRotate: false,
       dragRotate: false
@@ -168,15 +280,9 @@
     }, 250);
   }
 
+  /** Treffer der Suche: hinfahren und (bei einer Adresse) das Grundstück vorschlagen */
   function choose(r: GeocodeResult) {
-    q = r.title;
-    showResults = false;
-    results = [];
-    if (!map) return;
-    // Zielzoom so wählen, dass der Kontextbereich ≈ 500 m groß ist
-    const targetMpp = 500 / Math.max(200, desiredPx);
-    const z = Math.log2((Math.cos((r.center[1] * Math.PI) / 180) * 2 * Math.PI * 6378137) / (512 * targetMpp));
-    map.flyTo({ center: r.center, zoom: Math.min(18, Math.max(14, z)), speed: 1.6 });
+    void pickResult(r);
   }
 
   function onSearchKey(e: KeyboardEvent) {
@@ -220,6 +326,14 @@
       const project = res?.project ?? res;
       const pid = project?._id ?? res?.projectId;
       const evalId = res?.evaluationId ?? res?.evaluation?._id ?? project?.evaluations?.[0]?._id;
+      // im Projekt öffnet sich der Assistent und fragt, was gebaut werden soll (die Umgebung lädt derweil)
+      if (pid) {
+        try {
+          sessionStorage.setItem(`plotra.intake.${pid}`, JSON.stringify({ ask: true, at: Date.now() }));
+        } catch {
+          /* kein Speicher: ohne Assistent weiter */
+        }
+      }
       if (pid && evalId) navigate(`/project/${pid}/scenario/${evalId}`);
       else if (pid) navigate(`/project/${pid}`);
       else navigate('/');
@@ -236,6 +350,7 @@
   }
 </script>
 
+
 <div class="page">
   <AppTopbar title={t('Create new project')} />
   <div class="map-wrap">
@@ -245,7 +360,7 @@
       <div class="no-token">Map unavailable: set <code>VITE_MAPBOX_TOKEN</code> in <code>.env.local</code>.</div>
     {/if}
 
-    <div class="location-search">
+    <div class="location-search" class:hidden={phase === 'address'}>
       <SearchInput
         bind:value={q}
         stretch
@@ -276,7 +391,7 @@
       {/if}
     </div>
 
-    {#if viewport.w > 0}
+    {#if viewport.w > 0 && phase === 'map'}
       <div class="context-box" class:far={tooFar} style:width="{boxPx}px" style:height="{boxPx}px">
         <div class="dimension-label">{t('Select your context area:')}<br />{sizeM} m x {sizeM} m</div>
         <span class="center-dot"></span>
@@ -287,56 +402,131 @@
       <div class="zoom-message" role="status">{t('Zoom in to create project')}</div>
     {/if}
 
-    <div class="map-controls">
+    <div class="map-controls" class:hidden={phase === 'address'}>
       <IconButton shape="square" variant="secondary" icon="plus" label={t('Zoom in')} onclick={() => map?.zoomIn()} />
       <IconButton shape="square" variant="secondary" icon="minus" label={t('Zoom out')} onclick={() => map?.zoomOut()} />
-      <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(rgba(22, 51, 47, 0.38), rgba(22, 51, 47, 0.38)), url("${satThumb}")` : undefined}>
+      <button class="sat" class:active={satellite} aria-pressed={satellite} aria-label={t('Satellite view')} onclick={toggleSatellite} style:background-image={satThumb ? `linear-gradient(${palA('graphite100', 0.38)}, ${palA('graphite100', 0.38)}), url("${satThumb}")` : undefined}>
         <Icon name={satellite ? 'globe' : 'satellite'} size={18} />
         <span>{satellite ? t('Map') : t('Satellite')}</span>
       </button>
     </div>
 
+    <div class="bottom-stack" class:hidden={phase === 'address'}>
     {#if parcels && !mapLoading && !tooFar}
       <div class="site-bar" role="status" aria-live="polite">
         {#if parcels.selectedIds.length}
           <span class="chip"><span class="swatch"></span><b>{parcels.selectedIds.length === 1 ? t('{n} parcel', { n: 1 }) : t('{n} parcels', { n: parcels.selectedIds.length })}</b> <span class="muted">{fmtM2(parcels.selectedArea)} m²</span></span>
+          {#if located?.parcel}<span class="place" title={located.place}><Icon name="flag" size={13} />{located.place}</span>{/if}
           <button class="icon" aria-label={t('Clear site')} onclick={() => parcels?.clear()}><Icon name="x" size={14} /></button>
-          <span class="row" class:warn={parcels.restarted || siteTooLarge}>
-            {parcels.restarted
-              ? t('That parcel does not adjoin – started a new selection.')
-              : siteTooLarge
-                ? t('The site is larger than the maximum context area (800 m).')
-                : t('The first scenario starts with a generative zone on this site. Add adjoining parcels to extend it.')}
+          <span class="row" class:warn={parcels.restarted || siteTooLarge} class:detail={!!parcels.hover}>
+            {parcels.hover
+              ? [parcels.hover.label, `${fmtM2(parcels.hover.area)} m²`, parcels.hover.landUse, parcels.hover.location].filter(Boolean).join(' · ')
+              : parcels.restarted
+                ? t('That parcel does not adjoin – started a new selection.')
+                : siteTooLarge
+                  ? t('The site is larger than the maximum context area (1200 m).')
+                  : located?.parcel
+                    ? located.extra.length
+                      ? t('Suggested: the parcel at the address and the enclosed small parcels {list} – click parcels to change the site.', { list: located.extra.join(', ') })
+                      : t('Suggested: the parcel at the address – click adjoining parcels to extend the site.')
+                    : t('The first scenario starts with a generative zone on this site. Add adjoining parcels to extend it.')}
           </span>
         {:else if parcels.status === 'zoom'}
           <span class="row">{t('Zoom in to pick your site from cadastral parcels (optional).')}</span>
         {:else if parcels.status === 'loading'}
           <span class="row">{t('Loading parcels…')}</span>
         {:else if parcels.status === 'unsupported'}
-          <span class="row">{t("Parcels aren't available here yet (currently Saxony).")}</span>
+          <span class="row">{t("Parcels aren't available for this location (only in Germany).")}</span>
         {:else if parcels.status === 'error'}
           <span class="row">{t("Couldn't load parcels.")}</span>
         {:else}
           <span class="row">{t('Click a parcel to pick your site (optional).')}</span>
         {/if}
-        {#if parcels.status === 'ready' || parcels.selectedIds.length}
+        {#if !parcels.selectedIds.length && parcels.status === 'ready'}
           <span class="row hover" class:empty={!parcels.hover}>
             {parcels.hover
               ? [parcels.hover.label, `${fmtM2(parcels.hover.area)} m²`, parcels.hover.landUse, parcels.hover.location].filter(Boolean).join(' · ')
               : t('Hover a parcel for details')}
           </span>
+        {/if}
+        {#if parcels.status === 'ready' || parcels.selectedIds.length}
           {#if parcels.attribution}<span class="row attribution">{t('Parcels {attribution}', { attribution: parcels.attribution })}</span>{/if}
         {/if}
       </div>
     {/if}
 
-    <div class="bottom">
-      <Button variant="primary" size="large" icon="arrow-right" disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating} onclick={create}>
-        {t('Create project')}
-      </Button>
+    {#if (located && !(located.parcel && parcels?.selectedIds.length)) || locateNote}
+      <div class="found" role="status">
+        <Icon name={located ? 'flag' : 'info'} size={14} />
+        <span>
+          {#if located}
+            {located.asked
+              ? t('Found {place}, but not parcel {parcel}. Click your parcel on the map.', { place: located.place, parcel: located.asked })
+              : t('Found {place}. Click your parcel on the map.', { place: located.place })}
+          {:else}{locateNote}{/if}
+        </span>
+        <button class="icon" aria-label={t('Close')} onclick={() => ((located = null), (locateNote = null))}><Icon name="x" size={13} /></button>
+      </div>
+    {/if}
+    {#if phase === 'map'}
+      <div class="create-bar">
+        <span class="create-hint">{t('Next, PLOTRA loads the surroundings and the assistant asks what you want to build.')}</span>
+        <Button variant="primary" iconRight="arrow-right" disabled={tooFar || mapLoading || !MAPBOX_TOKEN} loading={creating} onclick={() => void create()}>{t('Create project')}</Button>
+      </div>
+    {/if}
     </div>
 
-    {#if mapLoading && MAPBOX_TOKEN}
+    {#if phase === 'address'}
+      <!-- Einstieg (Nutzer 28.11.2026): immer erst die Adresse; danach Karte mit Grundstücksvorschlag, dann Assistent im Projekt -->
+      <section class="describe" aria-labelledby="address-title">
+        <div class="describe-inner">
+          <h1 id="address-title">{t('Where do you want to build?')}</h1>
+          <p class="lead">{t('Enter the address or parcel. The map suggests the site; then PLOTRA loads the surroundings and the assistant asks what you want to build.')}</p>
+          <form
+            class="address"
+            role="search"
+            onsubmit={(e) => {
+              e.preventDefault();
+              void findFromText();
+            }}
+          >
+            <Icon name="search" size={18} />
+            <input
+              bind:this={addressEl}
+              bind:value={q}
+              type="text"
+              role="combobox"
+              autocomplete="off"
+              aria-label={t('Address, coordinates or property')}
+              aria-controls="address-results"
+              aria-expanded={showResults}
+              aria-activedescendant={active >= 0 ? `ares-${active}` : undefined}
+              placeholder={t('e.g. Leipziger Straße 1, Dresden')}
+              oninput={() => onSearchInput(q)}
+              onkeydown={onAddressKey}
+              disabled={locating}
+            />
+            <Button type="submit" variant="primary" icon="arrow-right" loading={locating} disabled={!q.trim()}>{t('Continue')}</Button>
+            {#if showResults && results.length}
+              <ul class="results address-results" id="address-results" role="listbox">
+                {#each results as r, i (r.id)}
+                  <li id="ares-{i}" role="option" aria-selected={i === active}>
+                    <button type="button" class="result" class:active={i === active} onclick={() => void pickResult(r)}>
+                      <Icon name="flag" size={14} />
+                      <span><span class="result-title">{r.title}</span><span class="result-subtitle">{r.subtitle}</span></span>
+                    </button>
+                  </li>
+                {/each}
+              </ul>
+            {/if}
+          </form>
+          <p class="locating" role="status">{locating ? locateStage : ''}</p>
+          <button type="button" class="skip" onclick={toMap} disabled={locating}><Icon name="parcel" size={15} />{t('Or pick the site directly on the map')}</button>
+        </div>
+      </section>
+    {/if}
+
+    {#if mapLoading && MAPBOX_TOKEN && phase === 'map'}
       <div class="map-loading-overlay">{t('Preparing map...')}</div>
     {/if}
     {#if creating}
@@ -385,6 +575,11 @@
     width: min(26rem, calc(100% - 32px));
     z-index: 5;
   }
+  .location-search.hidden,
+  .bottom-stack.hidden,
+  .map-controls.hidden {
+    display: none;
+  }
   .location-search :global(.search) {
     background: var(--white);
     box-shadow: var(--shadow-sm);
@@ -394,7 +589,7 @@
     margin-top: 4px;
     padding: 4px;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
     max-height: 18rem;
     overflow: auto;
@@ -406,7 +601,7 @@
     width: 100%;
     text-align: left;
     padding: 0.5rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
   }
   .result:hover,
   .result.active {
@@ -438,27 +633,27 @@
     left: 50%;
     top: 50%;
     transform: translate(-50%, -50%);
-    border: 1.5px dashed rgba(0, 0, 0, 0.55);
-    box-shadow: 0 0 0 200vmax rgba(40, 36, 32, 0.28);
+    border: 1px dashed color-mix(in srgb, var(--graphite-100) 55%, transparent);
+    box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--shadow-ink) 28%, transparent);
     pointer-events: none;
     z-index: 2;
     transition: border-color 0.2s;
   }
   .context-box.far {
-    border-color: rgba(204, 20, 66, 0.7);
+    border-color: color-mix(in srgb, var(--graphite-100) 70%, transparent);
   }
   .dimension-label {
     position: absolute;
     top: 0.5rem;
     left: 50%;
     transform: translateX(-50%);
-    background: #000000b3;
+    background: color-mix(in srgb, var(--graphite-100) 70%, transparent);
     color: var(--white);
     font-size: var(--fs-2xs);
     line-height: 1.3;
     text-align: center;
     padding: 4px 10px;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-marke);
     white-space: nowrap;
   }
   .center-dot {
@@ -477,11 +672,11 @@
     left: 50%;
     transform: translate(-50%, -50%);
     z-index: 3;
-    background: #00000099;
+    background: color-mix(in srgb, var(--graphite-100) 60%, transparent);
     color: var(--white);
     font-weight: 500;
     padding: 0.6rem 1.2rem;
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
   }
   .map-controls {
@@ -499,8 +694,8 @@
   .sat {
     width: 54px;
     height: 54px;
-    border-radius: var(--radius-sm);
-    border: 2px solid var(--white);
+    border-radius: var(--r-knopf);
+    border: 1px solid var(--white);
     background: var(--grey-600) center / cover no-repeat;
     color: var(--white);
     display: flex;
@@ -513,32 +708,38 @@
   .sat.active {
     background-color: var(--grey-500);
   }
-  .bottom {
+  /* Projektbeschreibung: Chat-Eingabefeld unten mittig (Claude/ChatGPT-artig), wächst mit dem Text */
+  .bottom-stack {
     position: absolute;
     left: 50%;
-    bottom: 1.5rem;
+    bottom: 1.25rem;
     transform: translateX(-50%);
     z-index: 4;
+    width: min(44rem, calc(100% - 2rem));
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+  .bottom-stack > :global(*) {
+    pointer-events: auto;
   }
   .site-bar {
-    position: absolute;
-    left: 50%;
-    bottom: 5.25rem;
-    transform: translateX(-50%);
-    z-index: 4;
+    max-width: min(36rem, 100%) !important;
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: center;
     gap: 0.3rem 0.6rem;
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-md);
     padding: 0.5rem 0.8rem;
     font-size: var(--fs-sm);
     color: var(--grey-700);
     width: max-content;
-    max-width: min(40rem, calc(100% - 2rem));
+    max-width: 100%;
   }
   .site-bar .chip {
     display: inline-flex;
@@ -549,9 +750,9 @@
   .site-bar .swatch {
     width: 1rem;
     height: 1rem;
-    border-radius: 3px;
-    background: #23966d40;
-    border: 1.5px solid var(--green-400);
+    border-radius: var(--r-balken);
+    background: var(--parcel-10);
+    border: 1px solid var(--parcel-100);
   }
   .site-bar .muted {
     color: var(--grey-500);
@@ -559,7 +760,7 @@
   .site-bar .icon {
     display: inline-flex;
     padding: 0.25rem;
-    border-radius: var(--radius-sm);
+    border-radius: var(--r-knopf-s);
   }
   .site-bar .icon:hover {
     background: var(--grey-100);
@@ -568,7 +769,23 @@
     flex-basis: 100%;
     text-align: center;
     font-size: var(--fs-xs);
+    line-height: 1.4;
     color: var(--grey-600);
+  }
+  .site-bar .place {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    min-width: 0;
+    max-width: 22rem;
+    color: var(--grey-600);
+    font-size: var(--fs-xs);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .site-bar .row.detail {
+    color: var(--grey-700);
   }
   .site-bar .row.warn {
     color: var(--green-500);
@@ -582,29 +799,28 @@
     color: var(--grey-700);
   }
   .site-bar .row.hover.empty {
-    color: var(--grey-400, #aaa);
+    color: var(--grey-400, var(--fog-100));
   }
   .site-bar .row.attribution {
     font-size: 10px;
     color: var(--grey-500);
   }
-  .bottom :global(.btn:disabled) {
-    background: var(--white);
-  }
+
   .map-loading-overlay {
     position: absolute;
     inset: 0;
     display: flex;
     align-items: center;
     justify-content: center;
-    background: var(--grey-100);
-    color: var(--grey-500);
+    background: var(--horizon);
+    color: var(--ink-60);
     z-index: 6;
   }
   .waiting {
     position: absolute;
     inset: 0;
-    background: #ffffffeb;
+    /* Projekt wird angelegt: Laden mit Verlauf „Horizon“ */
+    background: var(--horizon);
     z-index: 10;
     display: flex;
     align-items: center;
@@ -621,15 +837,15 @@
   .progress {
     width: 100%;
     height: 4px;
-    background: var(--green-100);
-    border-radius: 2px;
+    background: var(--zustand-flaeche);
+    border-radius: var(--r-balken);
     overflow: hidden;
   }
   .progress span {
     display: block;
     height: 100%;
     width: 40%;
-    background: var(--green-500);
+    background: var(--zustand); /* Fortschritt ist Zustand: Petrol */
     animation: progress-indeterminate 2.4s infinite ease-in-out;
   }
   @keyframes progress-indeterminate {
@@ -640,9 +856,181 @@
       transform: translateX(250%);
     }
   }
+  /* Einstieg (Dok. 88 §14): Frage mittig auf dem Verlauf „Horizon“ (01.12.2026, Marke „Farbfeld“: ruhiger Schein aus
+     Salbei und Blau mit Korn; deckt die Karte, die erst im nächsten Schritt gebraucht wird). Darüber ein feines Raster,
+     zur Mitte hin ausgeblendet. Das Adressfeld bleibt weiß. */
+  .describe {
+    position: absolute;
+    inset: 0;
+    z-index: 8;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 1rem;
+    background: var(--horizon);
+    isolation: isolate;
+  }
+  .describe::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background: var(--raster);
+    mask-image: radial-gradient(75% 70% at 50% 42%, transparent 18%, #000 75%);
+    pointer-events: none;
+  }
+  .describe-inner {
+    width: min(44rem, 100%);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 14px;
+    margin-top: -6vh;
+  }
+  .describe h1 {
+    font-size: clamp(1.5rem, 3.2vw, 2.1rem);
+    font-weight: 600;
+    letter-spacing: -0.01em;
+    color: var(--tinte, var(--grey-700));
+    text-align: center;
+    text-wrap: balance;
+  }
+  .describe .lead {
+    max-width: 36rem;
+    text-align: center;
+    color: var(--ink-60);
+    font-size: var(--fs-sm);
+    line-height: 1.5;
+    text-wrap: pretty;
+  }
+  .skip {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: var(--fs-sm);
+    color: var(--grey-600);
+    padding: 6px 10px;
+    border-radius: var(--r-knopf);
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+  .skip:hover:not(:disabled),
+  .skip:focus-visible {
+    background: var(--grey-100);
+    color: var(--grey-700);
+  }
+  .skip:disabled {
+    opacity: 0.5;
+  }
+  /* Einstieg: Adressfeld (Nutzer 28.11.2026) */
+  .address {
+    position: relative;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-top: 6px;
+    padding: 8px 8px 8px 16px;
+    background: var(--panel);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf);
+    transition: box-shadow 160ms ease, border-color 160ms ease;
+  }
+  .address:focus-within {
+    border-color: var(--zustand);
+    box-shadow: var(--focus-ring-halo);
+  }
+  .address > :global(svg) {
+    flex-shrink: 0;
+    color: var(--grey-500);
+  }
+  .address input {
+    flex: 1;
+    min-width: 0;
+    border: 0;
+    background: transparent;
+    font-size: var(--fs-md, 15px);
+    color: var(--tinte, var(--grey-700));
+    padding: 8px 0;
+  }
+  .address input:focus {
+    outline: none;
+  }
+  .address input::placeholder {
+    color: var(--grey-400);
+  }
+  .address :global(.btn:disabled:not([aria-busy])) {
+    opacity: 0.35;
+  }
+  .address-results {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: calc(100% + 6px);
+    z-index: 2;
+    text-align: left;
+  }
+  .locating {
+    min-height: 1.4em;
+    font-size: var(--fs-sm);
+    color: var(--grey-600);
+  }
+  /* Kartenschritt: Anlegen */
+  .create-bar {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-md);
+    padding: 10px 10px 10px 16px;
+  }
+  .create-hint {
+    flex: 1;
+    min-width: 0;
+    font-size: var(--fs-xs);
+    line-height: 1.4;
+    color: var(--grey-600);
+  }
+  .create-bar > :global(.btn) {
+    flex-shrink: 0;
+  }
+  .found {
+    display: flex;
+    align-items: flex-start;
+    gap: 8px;
+    max-width: min(36rem, 100%);
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--shadow-md);
+    padding: 0.55rem 0.6rem 0.55rem 0.8rem;
+    font-size: var(--fs-sm);
+    color: var(--grey-700);
+    line-height: 1.4;
+  }
+  .found > :global(svg) {
+    flex-shrink: 0;
+    margin-top: 2px;
+    color: var(--grey-500);
+  }
+  .found .icon {
+    display: inline-flex;
+    padding: 3px;
+    border-radius: 6px;
+    color: var(--grey-500);
+    margin-left: auto;
+  }
+  .found .icon:hover {
+    background: var(--grey-100);
+  }
   @keyframes overlay-in {
     from {
       opacity: 0;
+    }
+  }
+  @media (max-width: 1180px) {
+    .map-controls {
+      bottom: 9rem;
     }
   }
   @media (max-width: 576px) {
@@ -650,7 +1038,10 @@
       top: 0.75rem;
     }
     .map-controls {
-      bottom: 5.5rem;
+      bottom: 9rem;
+    }
+    .create-hint {
+      display: none;
     }
   }
 </style>

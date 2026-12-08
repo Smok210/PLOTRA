@@ -1,21 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { hashHex, monogramText } from './monogram';
-import { fillTile, imageSize, liveZoom, livePreviewUrl, tileCorners, tileOf } from './sceneLayers.svelte';
+import { fillTile, groupOf, imageSize, liveZoom, livePreviewUrl, rankedOrder, tileCorners, tileOf } from './sceneLayers.svelte';
 
 describe('map layer helpers', () => {
-  it('monogram text', () => {
-    expect(monogramText('GEOSN')).toBe('GEOSN');
-    expect(monogramText('BfN')).toBe('BfN');
-    expect(monogramText('Umweltbundesamt')).toBe('UM');
-    expect(monogramText('Copernicus Land Monitoring Service')).toBe('CLM');
-    expect(monogramText('Lantmäteriet')).toBe('LM');
-    expect(monogramText('European Environment Agency')).toBe('EEA');
-    expect(monogramText('Regionale Planungsverbände Sachsen')).toBe('RPS');
+  it('group from catalogue metadata, unknown → environment', () => {
+    expect(groupOf({ group: 'cadastre' })).toBe('cadastre');
+    expect(groupOf({ category: 'base' })).toBe('base');
+    expect(groupOf({ category: 'Noise' })).toBe('environment');
+    expect(groupOf(undefined)).toBe('environment');
   });
 
-  it('hash is stable 16 hex chars', () => {
-    expect(hashHex('Umweltbundesamt')).toMatch(/^[0-9a-f]{16}$/);
-    expect(hashHex('a')).toBe(hashHex('a'));
+  it('stack order: base at the bottom, cadastre lines and uploads on top, stable inside a theme', () => {
+    const e = (id: string, group?: 'base' | 'cadastre' | 'environment' | 'planning') =>
+      group ? { id, kind: 'wms' as const, layer: { group } } : { id, kind: 'reference' as const };
+    expect(rankedOrder([e('parcels', 'cadastre'), e('upload'), e('noise1', 'environment'), e('dop', 'base'), e('noise2', 'environment'), e('bplan', 'planning')])).toEqual([
+      'dop',
+      'noise1',
+      'noise2',
+      'bplan',
+      'parcels',
+      'upload'
+    ]);
   });
 
   it('image size: long side 4096', () => {

@@ -1,0 +1,1690 @@
+{
+  "quelle": "Recherche Satzungen Teil 2, 20.11.2026",
+  "rules": [
+    {
+      "id": "koeln",
+      "scope": "municipality",
+      "name": "Köln",
+      "land": "NW",
+      "ags": "05315000",
+      "source": {
+        "title": "Stellplatzsatzung Köln",
+        "date": "31.05.2022",
+        "url": "https://cdn.stadt-koeln.de/mediaasset/content/bekanntmachungen/2022/2022.06.22_0126-01_stellplatzsatzung_31.05.2022.pdf",
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 49.99,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": 74.99,
+          "perUnit": 0.6667
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.0
+        }
+      ],
+      "subsidized": {
+        "factor": 0.8,
+        "ref": "Anlage 1 Nr. 1.3"
+      },
+      "zones": [
+        {
+          "id": "r10",
+          "label": "ÖPNV-Reduktionsfläche 10 %",
+          "factor": 0.9,
+          "criteria": "Karte Anlage 2 (Reduktionsflächen)"
+        },
+        {
+          "id": "r20",
+          "label": "ÖPNV-Reduktionsfläche 20 %",
+          "factor": 0.8,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "r25",
+          "label": "ÖPNV-Reduktionsfläche 25 %",
+          "factor": 0.75,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "r30",
+          "label": "ÖPNV-Reduktionsfläche 30 %",
+          "factor": 0.7,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "r40",
+          "label": "ÖPNV-Reduktionsfläche 40 %",
+          "factor": 0.6,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "r50",
+          "label": "ÖPNV-Reduktionsfläche 50 %",
+          "factor": 0.5,
+          "criteria": "Karte Anlage 2"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Förderung Car-Sharing",
+          "condition": "nur ab 81 notwendigen Stellplätzen; öffentliche CS-Station mit 3–5 Plätzen auf dem Grundstück oder ≤ 200 m, oder Car-Pooling; Vertrag",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "§ 4 Abs. 2, Anlage 3"
+        },
+        {
+          "id": "oepnv-ticket",
+          "kind": "mobilityConcept",
+          "label": "ÖPNV-Vergünstigung (Mieterticket u. ä.)",
+          "condition": "nur ab 81 notwendigen Stellplätzen; Job-, Semester- oder Mietertickets für die Nutzer",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "rad",
+          "kind": "bikeSubstitution",
+          "label": "Radverkehrsförderung",
+          "condition": "nur ab 81 notwendigen Stellplätzen; z. B. +30 % Abstellplätze, Lastenradverleih, E-Bike-Laden, Leihstation",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept mit Gutachten",
+          "condition": "nur ab 81 notwendigen Stellplätzen; weitere Minderung im Einzelfall mit gutachterlichem Nachweis",
+          "pctRange": [
+            0,
+            50
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        }
+      ],
+      "maxReductionPct": 50,
+      "capIncludesZone": true,
+      "rounding": "round",
+      "bike": {
+        "perArea": {
+          "m2": 30,
+          "spots": 1
+        },
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebietszone I": 15320,
+          "Gebietszone II": 10600,
+          "Gebietszone III": 7420
+        },
+        "note": "Stand 2022; Anpassung alle zwei Jahre nach Baukostenindex (§ 8 Abs. 2). Über 50 % hinausgehende Minderung ist abzulösen (§ 6 Abs. 2)."
+      },
+      "verified": true,
+      "note": "Größengrenzen: unter 50 m², 50 bis unter 75 m², ab 75 m². Gefördert: Faktor 0,5 bei Einkommensklasse A mit 30-jähriger Bindung (auch barrierefreie Single-Wohnungen ≤ 55 m²), sonst 0,8. Fahrrad: Wohnungen unter 75 m² 1 je Wohnung, darüber 1 je 30 m²."
+    },
+    {
+      "id": "duesseldorf",
+      "scope": "municipality",
+      "name": "Düsseldorf",
+      "land": "NW",
+      "ags": "05111000",
+      "source": {
+        "title": "Stellplatzsatzung Düsseldorf",
+        "date": "28.08.2019",
+        "url": "https://www.duesseldorf.de/stadtrecht/6/60-1/601041-berechnung-kfz-stellplaetze-im-wohnungsbau",
+        "ref": "Anlage 1a Ziff. 4"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 130,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.75,
+        "ref": "Anlage 1a Ziff. 4"
+      },
+      "zones": [
+        {
+          "id": "sehr-gut",
+          "label": "ÖPNV-Lagegunst sehr gut",
+          "factor": 0.5,
+          "criteria": "grün in Karte Anlage 2; Matrix: <40 m² 0,33, bis 87 m² 0,5, 88–130 m² 0,67, >130 m² 1,0 je WE"
+        },
+        {
+          "id": "gut",
+          "label": "ÖPNV-Lagegunst gut",
+          "factor": 0.81,
+          "criteria": "gelb in Karte Anlage 2 (im Haltestellenkreis der roten Fläche ebenfalls); Matrix: 0,5 / 0,75 / 1,0 / 2,0 je WE"
+        },
+        {
+          "id": "mittel",
+          "label": "ÖPNV-Lagegunst mittel",
+          "factor": 1.0,
+          "criteria": "rot in Karte Anlage 2; im Haltestellenkreis gilt 'gut'"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "mobil-info",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsinformationen",
+          "condition": "nur wenn mehr als 10 notwendige Stellplätze; öffentlich-rechtlich gesichert",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 7, Anlage 4"
+        },
+        {
+          "id": "parkraum",
+          "kind": "mobilityConcept",
+          "label": "Parkraumbewirtschaftung",
+          "condition": "mehr als 10 Stellplätze; mind. 20 €/Monat offen, 40 €/Monat überdacht",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "oepnv-ticket",
+          "kind": "mobilityConcept",
+          "label": "ÖPNV-Vergünstigung",
+          "condition": "mehr als 10 Stellplätze; JobTicket, SemesterTicket, QuartiersTicket",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Förderung Car-Sharing",
+          "condition": "mehr als 10 Stellplätze; Car-Sharing-Station oder Car-Pooling-Plattform",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "rad",
+          "kind": "bikeSubstitution",
+          "label": "Radverkehrsförderung",
+          "condition": "mehr als 10 Stellplätze; Spezialrad- und Anhängerverleih, Reparatur",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "radverleih",
+          "kind": "bikeSubstitution",
+          "label": "Fahrradvermietstation",
+          "condition": "mehr als 10 Stellplätze; Station auf dem Grundstück, Vergünstigung für Bewohner",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "mobilstation",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsstation",
+          "condition": "mehr als 10 Stellplätze; z. B. Ladesäulen",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "fahrrad-ersatz",
+          "kind": "bikeSubstitution",
+          "label": "Zusätzliche Fahrradplätze statt Stellplätze",
+          "condition": "4 zusätzliche Fahrradplätze ersetzen 1 Stellplatz, bis 1/4; nicht für Behindertenstellplätze",
+          "pctRange": [
+            0,
+            25
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 8"
+        }
+      ],
+      "rounding": "ceil",
+      "bike": {
+        "perArea": {
+          "m2": 35,
+          "spots": 1
+        },
+        "ref": "Anlage 3 Nr. 1.1"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebietszone I": 6135,
+          "Gebietszone II": 5365,
+          "Gebietszone III": 3575
+        },
+        "note": "Ablösefall Wohnen; kein Anspruch auf Ablöse."
+      },
+      "verified": false,
+      "note": "Matrix Lage × Größe vereinfacht: Grundzahl = Lage 'mittel' (Zelle > 130 m² leer, Wert 2 aus Lage 'gut' übernommen); Zonenfaktoren sind Mittelwerte der Matrixverhältnisse. Gefördert/Studenten/Senioren eigene Zeilen (bis 87 m²: 0,33–0,75), hier ungünstigster Wert 0,75."
+    },
+    {
+      "id": "dortmund",
+      "scope": "municipality",
+      "name": "Dortmund",
+      "land": "NW",
+      "ags": "05913000",
+      "source": {
+        "title": "Stellplatzsatzung Dortmund",
+        "date": "29.09.2022, geändert 23.05.2024 und 04.07.2024",
+        "url": "https://dortmund.de/dortmund/projekte/rathaus/verwaltung/stadtplanungs-und-bauordnungsamt/downloads/bauordnung/satzungen/neufassung-stellplatzsatzung-mit-anlagen.pdf",
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [],
+      "perArea": {
+        "m2": 50,
+        "spots": 1
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "Zone I – City",
+          "factor": 0.7,
+          "criteria": "Wallring und Innenstadt-West innerhalb des Walls (Anlage 2)"
+        },
+        {
+          "id": "ii",
+          "label": "Zone II – Innenstadt",
+          "factor": 0.75,
+          "criteria": "Stadtbezirke Innenstadt-Nord/-Ost/-West ohne Dorstfeld"
+        },
+        {
+          "id": "iii",
+          "label": "Zone III – Stadtteilzentren",
+          "factor": 0.8,
+          "criteria": "Dorstfeld und neun Stadtbezirkszentren (stat. Unterbezirke, § 10 Abs. 4)"
+        },
+        {
+          "id": "iv",
+          "label": "Zone IV – PHOENIX-West",
+          "factor": 0.85,
+          "criteria": "Flurstücksplan Anlage 3"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "schiene-10",
+          "kind": "publicTransport",
+          "label": "Schiene ≤ 500 m, 10-Minuten-Takt",
+          "condition": "Haltestelle des Schienenverkehrs im 500-m-Umkreis (Fußweg), mind. eine Linie alle 10 min (6–19 Uhr)",
+          "pct": 15,
+          "group": "schiene",
+          "auto": {
+            "maxDistanceM": 500,
+            "distance": "walk",
+            "modes": [
+              "tram",
+              "subway",
+              "rail"
+            ],
+            "minPerHour": 6
+          },
+          "byRight": true,
+          "ref": "§ 4 Abs. 3, 5"
+        },
+        {
+          "id": "schiene-20",
+          "kind": "publicTransport",
+          "label": "Schiene ≤ 500 m, 20-Minuten-Takt",
+          "condition": "wie oben, Takt höchstens 20 min",
+          "pct": 10,
+          "group": "schiene",
+          "auto": {
+            "maxDistanceM": 500,
+            "distance": "walk",
+            "modes": [
+              "tram",
+              "subway",
+              "rail"
+            ],
+            "minPerHour": 3
+          },
+          "byRight": true,
+          "ref": "§ 4 Abs. 3, 5"
+        },
+        {
+          "id": "schiene-30",
+          "kind": "publicTransport",
+          "label": "Schiene ≤ 500 m, 30-Minuten-Takt",
+          "condition": "wie oben, Takt höchstens 30 min",
+          "pct": 5,
+          "group": "schiene",
+          "auto": {
+            "maxDistanceM": 500,
+            "distance": "walk",
+            "modes": [
+              "tram",
+              "subway",
+              "rail"
+            ],
+            "minPerHour": 2
+          },
+          "byRight": true,
+          "ref": "§ 4 Abs. 3, 5"
+        },
+        {
+          "id": "bus-10",
+          "kind": "publicTransport",
+          "label": "Bus ≤ 300 m, 10-Minuten-Takt",
+          "condition": "Bushaltestelle im 300-m-Umkreis (Fußweg), mind. eine Linie alle 10 min (6–19 Uhr)",
+          "pct": 10,
+          "group": "bus",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "walk",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 6
+          },
+          "byRight": true,
+          "ref": "§ 4 Abs. 4, 5"
+        },
+        {
+          "id": "bus-20",
+          "kind": "publicTransport",
+          "label": "Bus ≤ 300 m, 20-Minuten-Takt",
+          "condition": "wie oben, Takt höchstens 20 min",
+          "pct": 5,
+          "group": "bus",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "walk",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 3
+          },
+          "byRight": true,
+          "ref": "§ 4 Abs. 4, 5"
+        },
+        {
+          "id": "gefoerdert",
+          "kind": "subsidizedHousing",
+          "label": "Öffentlich geförderter Wohnungsbau",
+          "condition": "öffentlich geförderter Wohnungsbau; zusätzlich zu den Boni",
+          "pct": 30,
+          "byRight": false,
+          "ref": "§ 4 Abs. 6"
+        },
+        {
+          "id": "mobil-wohnen",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsmanagement Wohnen",
+          "condition": "nur in Zonen I–IV; mehrere Maßnahmen, z. B. Mieterticket je Haushalt, 24/7-Fahrradverleih, Lastenräder; Vertrag mit der Stadt",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "§ 6 Abs. 2"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Öffentliche Carsharing-Stellplätze",
+          "condition": "nur in Zonen I–IV; auf dem Grundstück; Vertrag mit der Stadt",
+          "replaces": 4,
+          "maxSharePct": 10,
+          "byRight": false,
+          "ref": "§ 6 Abs. 3"
+        }
+      ],
+      "maxReductionPct": 90,
+      "capIncludesZone": true,
+      "rounding": "round",
+      "bike": {
+        "perArea": {
+          "m2": 37.5,
+          "spots": 1
+        },
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Zone I": 12000,
+          "Zone II": 7800,
+          "Zone III": 6250,
+          "Zone IV": 9300
+        },
+        "note": "Nur in Zonen I–IV; gefördert/Denkmal 4.800/3.120/2.500/3.720 €."
+      },
+      "verified": false,
+      "note": "Bemessung 1 Stellplatz je 50 m² NUF 1 (DIN 277); hier NUF ≈ Wohnfläche angenommen. Die Satzung summiert alle Boni (Zentralität, Schiene, Bus, gefördert, Mobilität) additiv, zusammen max. 90 %."
+    },
+    {
+      "id": "essen",
+      "scope": "municipality",
+      "name": "Essen",
+      "land": "NW",
+      "ags": "05113000",
+      "source": {
+        "title": "Stellplatzsatzung Essen",
+        "date": "30.08.2023",
+        "url": "https://media.essen.de/media/wwwessende/aemter/15/SR6_25neu.pdf",
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [],
+      "perArea": {
+        "m2": 75,
+        "spots": 1.5
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "ÖPNV-Qualität optimal (bis −70 %)",
+          "factor": 0.3,
+          "criteria": "Karte Anlage 2: ≤ 500 m zu zentralen Stadtbahnhöfen (5-Min.-Takt), umsteigefrei in ≥ 3 Hauptrichtungen; Minderung 'bis zu'"
+        },
+        {
+          "id": "ii",
+          "label": "ÖPNV-Qualität sehr gut (bis −50 %)",
+          "factor": 0.5,
+          "criteria": "Karte Anlage 2: 5-Min.-Takt HVZ/10-Min.-Takt NVZ bzw. S-/Regionalbahn ≥ 6/h"
+        },
+        {
+          "id": "iii",
+          "label": "ÖPNV-Qualität gut (bis −30 %)",
+          "factor": 0.7,
+          "criteria": "Karte Anlage 2: mind. 20-Min.-Takt, S-/Regionalbahn halbstündlich"
+        },
+        {
+          "id": "iv",
+          "label": "ÖPNV-Qualität einfach (bis −10 %)",
+          "factor": 0.9,
+          "criteria": "Karte Anlage 2: mind. halbstündlich"
+        },
+        {
+          "id": "keine",
+          "label": "keine wirksame ÖPNV-Bedienung",
+          "factor": 1.0,
+          "criteria": "weiße Fläche der Karte"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "mobil-info",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsinformationen",
+          "condition": "nur wenn nach Anlage 1 mehr als 50 Stellplätze; gutachterliches Mobilitätskonzept; Maßnahmen zusammen max. 20 %",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 8, Anlage 3"
+        },
+        {
+          "id": "parkraum",
+          "kind": "mobilityConcept",
+          "label": "Parkraumbewirtschaftung",
+          "condition": "> 50 Stellplätze; mind. 20 €/Monat offen, 40 €/Monat überdacht",
+          "pctRange": [
+            5,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "oepnv-ticket",
+          "kind": "mobilityConcept",
+          "label": "ÖPNV-Vergünstigung",
+          "condition": "> 50 Stellplätze; Job-, Semester- oder QuartiersTicket",
+          "pctRange": [
+            5,
+            20
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Förderung Car-Sharing",
+          "condition": "> 50 Stellplätze; Car-Sharing-Station oder Car-Pooling-Plattform",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "rad",
+          "kind": "bikeSubstitution",
+          "label": "Radverkehrsförderung",
+          "condition": "> 50 Stellplätze; Spezialrad- und Anhängerverleih, Reparatur",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "radverleih",
+          "kind": "bikeSubstitution",
+          "label": "Fahrradvermietsystem",
+          "condition": "> 50 Stellplätze; Vermietstation auf dem Grundstück",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "Anlage 3"
+        }
+      ],
+      "maxReductionPct": 70,
+      "capIncludesZone": true,
+      "rounding": "round",
+      "bike": {
+        "perArea": {
+          "m2": 37.5,
+          "spots": 1
+        },
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebietszone I": 15000,
+          "Gebietszone II": 7500,
+          "Gebietszone III": 3000
+        },
+        "note": "Reine Wohngebäude (ab 1. OG) in Zone I und an Fußgängerzonen Borbeck/Steele/Werden: 5.000 €."
+      },
+      "verified": false,
+      "note": "Bemessung 1,5 Stellplätze und 2 Fahrradplätze je 100 m² BGF; umgerechnet mit Wohnfläche = 0,75 × BGF. Zonenminderung 'bis zu' (Ermessen); Mobilitätsmaßnahmen zusammen max. 20 %, mit Zone zusammen max. 70 %."
+    },
+    {
+      "id": "bochum",
+      "scope": "municipality",
+      "name": "Bochum",
+      "land": "NW",
+      "ags": "05911000",
+      "source": {
+        "title": "Stellplatzsatzung Bochum",
+        "date": "30.07.2026",
+        "url": "https://www.bochum.de/C125830C0042AB74/vwContentByKey/W2DWU95D581BOCMDE/$FILE/Stellplatzsatzung_2026_07_30_komplett.pdf",
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [],
+      "perArea": {
+        "m2": 80,
+        "spots": 1.2
+      },
+      "subsidized": {
+        "factor": 0.75,
+        "ref": "Anlage 1 Nr. 1.3 (0,9 je 80 m²)"
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "ÖPNV-Lagegunst Zone I",
+          "factor": 0.7,
+          "criteria": "Karte Anlage 2; Haupteingang in der Zone"
+        },
+        {
+          "id": "iia",
+          "label": "Zone II a",
+          "factor": 0.75,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "iib",
+          "label": "Zone II b",
+          "factor": 0.8,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "iiia",
+          "label": "Zone III a",
+          "factor": 0.85,
+          "criteria": "Karte Anlage 2"
+        },
+        {
+          "id": "iiib",
+          "label": "Zone III b",
+          "factor": 0.9,
+          "criteria": "Karte Anlage 2"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Qualifiziertes Mobilitätskonzept",
+          "condition": "Gutachten oder (Wohnen § 34 BauGB) Checkliste Anlage 3; dauerhafte Sicherung, Berichte nach 3, 7, 10 Jahren",
+          "pctRange": [
+            0,
+            20
+          ],
+          "group": "mobil",
+          "byRight": false,
+          "ref": "§ 3 Abs. 6–8"
+        },
+        {
+          "id": "checkliste-nahversorgung",
+          "kind": "mobilityConcept",
+          "label": "Checkliste: Nahversorgung + 2 Maßnahmen",
+          "condition": "Vollsortimenter ≤ 600 m Luftlinie und zwei aus: 24/7-Radverleih (≥ 5 Räder), Lastenräder (1 je 40 Haushalte, ≥ 2), Mietertickets",
+          "pct": 10,
+          "group": "mobil",
+          "byRight": false,
+          "ref": "Anlage 3"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Car-Sharing-Stellplätze (Checkliste)",
+          "condition": "auf dem Grundstück, mind. 2 Car-Sharing-Fahrzeuge",
+          "replaces": 3,
+          "maxSharePct": 10,
+          "byRight": false,
+          "ref": "Anlage 3"
+        }
+      ],
+      "maxReductionPct": 50,
+      "capIncludesZone": true,
+      "rounding": "round",
+      "bike": {
+        "perArea": {
+          "m2": 40,
+          "spots": 1
+        },
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Zone I": 10000,
+          "Zone II": 8000,
+          "Zone III": 3000
+        },
+        "note": "Geförderter Wohnungsbau, Baulücken und Nutzungsänderungen (Zone I/II) 3.000 €."
+      },
+      "verified": true,
+      "note": "Ersetzt die Satzung vom 06.07.2022; vor Inkrafttreten (Anfang August 2026) eingegangene Bauanträge nach alter Fassung. Zonenminderung 'kann' (bis 30 %), mit Mobilitätskonzept zusammen max. 50 %."
+    },
+    {
+      "id": "bielefeld",
+      "scope": "municipality",
+      "name": "Bielefeld",
+      "land": "NW",
+      "ags": "05711000",
+      "source": {
+        "title": "Stellplatzsatzung Bielefeld (VI-4 a)",
+        "date": "12.12.2018",
+        "url": "https://www.bielefeld.de/sites/default/files/dokumente/6_4a.pdf",
+        "ref": "§ 3 Abs. 2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 24.99,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": 39.99,
+          "perUnit": 0.6667
+        },
+        {
+          "maxUnitArea": 129.99,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.5
+        }
+      ],
+      "zones": [
+        {
+          "id": "oepnv-gut",
+          "label": "Überdurchschnittlich gute ÖPNV-Anbindung",
+          "factor": 0.57,
+          "criteria": "Haltestelle < 600 m vom Hauseingang, werktags 6–19 Uhr Takt ≤ 30 min je Richtung; Matrix 0,25 / 0,33 / 0,5 / 0,67 / 1,0 je WE",
+          "auto": {
+            "maxDistanceM": 600,
+            "minPerHour": 2
+          }
+        }
+      ],
+      "reductions": [],
+      "rounding": "round",
+      "payInLieu": {
+        "byZone": {
+          "Zone I Innenstadt Bielefeld": 6650,
+          "Zone II Innenstadt Brackwede": 4650,
+          "Zone III übriges Stadtgebiet": 2660
+        }
+      },
+      "verified": false,
+      "note": "Matrix vereinfacht: Grundzahl = 'sonstige Lagen'; Zonenfaktor = Mittelwert der Verhältnisse (0,5–0,67). Keine Rundungs- und Fahrradregel in der Satzung (Fahrrad nach StellplatzVO NRW); Studentenwohnanlagen 1 je 6 Plätze."
+    },
+    {
+      "id": "bonn",
+      "scope": "municipality",
+      "name": "Bonn",
+      "land": "NW",
+      "ags": "05314000",
+      "source": {
+        "title": "Stellplatzsatzung Bonn (Ortsrecht 61-27)",
+        "date": "21.05.2025",
+        "url": "https://www.bonn.de/service-bieten/stadtpolitik-ortsrecht/ortsrecht/bauen-stadtgestaltung/stellplatzsatzung.php",
+        "ref": "Anlage 2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 29.99,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": 55,
+          "perUnit": 0.6
+        },
+        {
+          "maxUnitArea": 87,
+          "perUnit": 0.8
+        },
+        {
+          "maxUnitArea": 117,
+          "perUnit": 0.9
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.1
+        }
+      ],
+      "subsidized": {
+        "factor": 0.6,
+        "ref": "Anlage 2"
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "Lagezone I",
+          "factor": 0.72,
+          "criteria": "Karte Anlage 3; Matrix 0,3 / 0,4 / 0,6 / 0,7 / 0,9 je WE"
+        },
+        {
+          "id": "ii",
+          "label": "Lagezone II",
+          "factor": 0.86,
+          "criteria": "Karte Anlage 3; Matrix 0,4 / 0,5 / 0,7 / 0,8 / 1,0 je WE"
+        },
+        {
+          "id": "iii",
+          "label": "Lagezone III",
+          "factor": 1.0,
+          "criteria": "Karte Anlage 3"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Öffentlicher Carsharing-Stellplatz",
+          "condition": "mehr als 10 notwendige Stellplätze (gefördert > 5); auf dem Grundstück; Mobilitätskonzept eines Ingenieurbüros",
+          "replaces": 5,
+          "maxSharePct": 25,
+          "byRight": false,
+          "ref": "§ 3 Abs. 7, Anlage 4"
+        },
+        {
+          "id": "parkgebuehren",
+          "kind": "mobilityConcept",
+          "label": "Parkgebühren für Dauerparker",
+          "condition": "> 10 Stellplätze (gefördert > 5); mind. 30 €/Monat offen, 60 €/Monat Garage",
+          "pctRange": [
+            0,
+            15
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "rad",
+          "kind": "bikeSubstitution",
+          "label": "Radverkehrsförderung",
+          "condition": "> 10 Stellplätze (gefördert > 5); Duschen, Spezialradverleih, Reparatur u. ä.",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "oepnv-ticket",
+          "kind": "mobilityConcept",
+          "label": "ÖPNV-Tickets (VRS)",
+          "condition": "> 10 Stellplätze (gefördert > 5); Job-/Semesterticket o. ä. für Nutzende und Bewohnende",
+          "pctRange": [
+            0,
+            20
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        }
+      ],
+      "maxReductionPct": 30,
+      "capIncludesZone": false,
+      "rounding": "round",
+      "bike": {
+        "tiers": [
+          {
+            "maxUnitArea": 29.99,
+            "perUnit": 1
+          },
+          {
+            "maxUnitArea": 55,
+            "perUnit": 1.5
+          },
+          {
+            "maxUnitArea": 87,
+            "perUnit": 2.5
+          },
+          {
+            "maxUnitArea": 117,
+            "perUnit": 3
+          },
+          {
+            "maxUnitArea": null,
+            "perUnit": 4
+          }
+        ],
+        "ref": "Anlage 2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebietszone I": 17800,
+          "Gebietszone II": 8500,
+          "Gebietszone III": 8500
+        },
+        "note": "Ablösesatzung 2024; § 3 am 23.06.2026 geändert – Beträge prüfen."
+      },
+      "verified": false,
+      "note": "Matrix Zone × Größe vereinfacht: Grundzahl = Zone III, Zonenfaktoren und Förderfaktor (gefördert 0,35–0,55 je WE) sind Mittelwerte. Reduzierung auf null nicht möglich."
+    },
+    {
+      "id": "muenster",
+      "scope": "municipality",
+      "name": "Münster",
+      "land": "NW",
+      "ags": "05515000",
+      "source": {
+        "title": "Stellplatzsatzung Münster (63.13)",
+        "date": "16.12.2019",
+        "url": "https://www.stadt-muenster.de/recht/ortsrecht/satzungen/detailansicht/satzungsnummer/63.13",
+        "ref": "Anlage 1 Nr. 1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 29.99,
+          "perUnit": 0.25
+        },
+        {
+          "maxUnitArea": 50,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": 150,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.5,
+        "ref": "Anlage 1 Nr. 1.5"
+      },
+      "zones": [
+        {
+          "id": "altstadt",
+          "label": "Altstadt und östlicher Bahnhofsbereich (−20 %)",
+          "factor": 0.8,
+          "criteria": "Karte Anlage 3 (hoher ÖPNV-Anteil); Minderung 'kann'"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "bus-10",
+          "kind": "publicTransport",
+          "label": "Bushaltestelle 300 m, 10-Minuten-Takt",
+          "condition": "Einzugsradius 300 m einer Bushaltestelle mit 10-Minuten-Takt",
+          "pct": 15,
+          "group": "bus",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "air",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 6
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 1"
+        },
+        {
+          "id": "bus-20",
+          "kind": "publicTransport",
+          "label": "Bushaltestelle 300 m, 20-Minuten-Takt",
+          "condition": "Einzugsradius 300 m einer Bushaltestelle mit 20-Minuten-Takt",
+          "pct": 10,
+          "group": "bus",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "air",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 3
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 1"
+        },
+        {
+          "id": "fahrrad-ersatz",
+          "kind": "bikeSubstitution",
+          "label": "Fahrradplätze statt Stellplätze",
+          "condition": "4 Fahrradplätze ersetzen 1 Stellplatz, bis 1/4",
+          "pctRange": [
+            0,
+            25
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 6"
+        },
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept",
+          "condition": "besondere Maßnahmen, nachhaltige Minderung nachgewiesen, öffentlich-rechtlich gesichert; Einzelfall",
+          "pctRange": [
+            0,
+            100
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 8"
+        }
+      ],
+      "rounding": "ceil",
+      "bike": {
+        "perArea": {
+          "m2": 30,
+          "spots": 1
+        },
+        "ref": "Anlage 2 Nr. 1.1"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Zone I": 12500,
+          "Zone II": 7970,
+          "Zone III": 5490
+        }
+      },
+      "verified": true,
+      "note": "Größengrenzen: unter 30 m², bis 50 m², über 50 m², über 150 m² (2. Platz darf gefangen sein). Ob Altstadt- und Bus-Minderung kumulieren, regelt § 3 Abs. 1 nicht (Aufzählung eher als Alternativen)."
+    },
+    {
+      "id": "aachen",
+      "scope": "municipality",
+      "name": "Aachen",
+      "land": "NW",
+      "ags": "05334002",
+      "source": {
+        "title": "Stellplatzsatzung Aachen",
+        "date": "23.06.2025, in Kraft 01.08.2025",
+        "url": "https://offenedaten.aachen.de/dataset/1879ba2f-fdd3-4497-b00c-2b080b3aaa76/resource/a3a0fcdc-5a04-47de-bb89-113da7fc6d7b/download/stellplatzsatzung-der-stadt-aachen.pdf",
+        "ref": "Anlage 1 Nr. 1.3"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 24.99,
+          "perUnit": 0.6
+        },
+        {
+          "maxUnitArea": 50,
+          "perUnit": 0.7
+        },
+        {
+          "maxUnitArea": 65,
+          "perUnit": 0.8
+        },
+        {
+          "maxUnitArea": 80,
+          "perUnit": 0.9
+        },
+        {
+          "maxUnitArea": 95,
+          "perUnit": 1.0
+        },
+        {
+          "maxUnitArea": 110,
+          "perUnit": 1.1
+        },
+        {
+          "maxUnitArea": 125,
+          "perUnit": 1.3
+        },
+        {
+          "maxUnitArea": 155,
+          "perUnit": 1.6
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 2.1
+        }
+      ],
+      "subsidized": {
+        "factor": 0.8,
+        "ref": "Anlage 1 Nr. 1.4"
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "Gebietszone I",
+          "factor": 0.5,
+          "criteria": "Karte Anlage 2 und Flurstücksliste Anlage 3 (Open Data)"
+        },
+        {
+          "id": "ii",
+          "label": "Gebietszone II",
+          "factor": 0.75,
+          "criteria": "Karte Anlage 2/Flurstücksliste; teilweise in Zone II: Nachweis der Erreichbarkeit"
+        },
+        {
+          "id": "iii",
+          "label": "Gebietszone III",
+          "factor": 1.0,
+          "criteria": "übriges Stadtgebiet"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "rad-dach",
+          "kind": "bikeSubstitution",
+          "label": "Überdachte Fahrradabstellplätze",
+          "condition": "dauerhafte Überdachung aller notwendigen Fahrradplätze (anteilig); vordefinierte Maßnahmen zusammen max. 20 %",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 1a"
+        },
+        {
+          "id": "rad-abschliessbar",
+          "kind": "bikeSubstitution",
+          "label": "Abschließbare Fahrradabstellplätze",
+          "condition": "dauerhaft abschließbar, nicht öffentlich zugänglich (anteilig)",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 1b"
+        },
+        {
+          "id": "rad-reparatur",
+          "kind": "bikeSubstitution",
+          "label": "Fahrradreparaturstation",
+          "condition": "Station mit Mindestausstattung, dauerhaft",
+          "pct": 2,
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 1c"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Carsharingstation",
+          "condition": "nur Wohnen; öffentlich zugänglich, Anbieter nach CsG, 10 Jahre; ≤ 100 m bis 20 %, 100–300 m bis 10 %",
+          "replaces": 5,
+          "maxSharePct": 20,
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 2"
+        },
+        {
+          "id": "pedelec",
+          "kind": "bikeSubstitution",
+          "label": "Pedelec-Verleihstation",
+          "condition": "im städtischen System, ≤ 150 m; je 6 Stationsplätze (3 Pedelecs) 1 Stellplatz; 10 Jahre",
+          "pctRange": [
+            0,
+            7.5
+          ],
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 3"
+        },
+        {
+          "id": "lastenpedelec",
+          "kind": "bikeSubstitution",
+          "label": "Lastenpedelec-Verleih",
+          "condition": "nur Wohnen, auf dem Grundstück; je 2 Lastenpedelecs 1 Stellplatz; 10 Jahre",
+          "pctRange": [
+            0,
+            7.5
+          ],
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 4"
+        },
+        {
+          "id": "ticket-parkraum",
+          "kind": "mobilityConcept",
+          "label": "ÖPNV-Vollticket + Parkraumbewirtschaftung",
+          "condition": "Parkticket mind. doppelt so teuer wie Ticket-Eigenanteil; 10 Jahre; nicht für Besucheranteil",
+          "pct": 20,
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 5"
+        },
+        {
+          "id": "solidarticket",
+          "kind": "mobilityConcept",
+          "label": "Solidarfinanziertes ÖPNV-Vollticket",
+          "condition": "von allen Nutzenden finanziert (z. B. Semesterticket); 10 Jahre",
+          "pct": 20,
+          "byRight": false,
+          "ref": "Anlage 4 Nr. 6"
+        },
+        {
+          "id": "mobilitaetskonzept",
+          "kind": "mobilityConcept",
+          "label": "Individuelles Mobilitätskonzept",
+          "condition": "qualifiziertes Ingenieurbüro, Evaluierungskonzept, jährlicher Nachweis",
+          "pctRange": [
+            0,
+            40
+          ],
+          "byRight": false,
+          "ref": "Anlage 5"
+        }
+      ],
+      "maxReductionPct": 40,
+      "capIncludesZone": false,
+      "rounding": "round",
+      "bike": {
+        "tiers": [
+          {
+            "maxUnitArea": 24.99,
+            "perUnit": 1
+          },
+          {
+            "maxUnitArea": 50,
+            "perUnit": 1
+          },
+          {
+            "maxUnitArea": 65,
+            "perUnit": 2
+          },
+          {
+            "maxUnitArea": 80,
+            "perUnit": 2
+          },
+          {
+            "maxUnitArea": 95,
+            "perUnit": 3
+          },
+          {
+            "maxUnitArea": 110,
+            "perUnit": 3
+          },
+          {
+            "maxUnitArea": null,
+            "perUnit": 4
+          }
+        ],
+        "ref": "Anlage 1 Nr. 1.3"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebietszone I": 14450,
+          "Gebietszone II": 11850,
+          "Gebietszone III": 7950
+        },
+        "note": "Wohnungen; ohne Härtefall ablösbar: Zone I bis 10 %, Zone II/III bis 15 %."
+      },
+      "verified": false,
+      "note": "Gefördert eigene Staffel 0,4–1,9 je WE (Rollstuhl-Wohnungen mit verschobenen Grenzen); hier als Mittelwert-Faktor 0,8. Vordefinierte Maßnahmen zusammen max. 20 %, besondere Maßnahmen insgesamt max. 40 % zusätzlich zur Zone."
+    },
+    {
+      "id": "moenchengladbach",
+      "scope": "municipality",
+      "name": "Mönchengladbach",
+      "land": "NW",
+      "ags": "05116000",
+      "source": {
+        "title": "Mobilitätssatzung Mönchengladbach (63.1)",
+        "date": "11.12.2019",
+        "url": "https://www.moenchengladbach.de/fileadmin/news_import/Ortsrecht/60-ff/63.1_-__Mobilit%C3%A4tssatzung.pdf",
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [],
+      "perArea": {
+        "m2": 75,
+        "spots": 1.2
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "Zone I – Innerstädtischer Bereich (Lage-Bonus 10 %)",
+          "factor": 0.9,
+          "criteria": "Stadtteile Am Wasserturm, Dahl, Eicken, Geistenbeck, Gladbach, Heyden, Hardterbroich, Pesch, Rheydt, Westend u. a. (§ 3 Abs. 3 a)"
+        },
+        {
+          "id": "ii",
+          "label": "Zone II – Übergangsbereich (Lage-Bonus 5 %)",
+          "factor": 0.95,
+          "criteria": "Stadtteile Bettrath-Hoven, Bonnenbroich, Giesenkirchen-Mitte, Lürrip, Neuwerk-Mitte, Odenkirchen-Mitte, Rheindahlen-Mitte, Wickrath-Mitte u. a."
+        },
+        {
+          "id": "iii",
+          "label": "Zone III – Übriger Bereich",
+          "factor": 1.0,
+          "criteria": "übrige Stadtteile"
+        }
+      ],
+      "reductions": [
+        {
+          "id": "bus-zone1",
+          "kind": "publicTransport",
+          "label": "ÖPNV-Bonus Zone I",
+          "condition": "nur Zone I; auf Antrag; 300 m Radius um Bushaltestelle mit mind. 20-Min.-Takt Mo–Fr 7–18 Uhr",
+          "pct": 10,
+          "group": "oepnv",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "air",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 3
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 3 a"
+        },
+        {
+          "id": "bus-zone23",
+          "kind": "publicTransport",
+          "label": "ÖPNV-Bonus Zone II/III",
+          "condition": "nur Zone II oder III; auf Antrag; 300 m Radius um Bushaltestelle mit mind. 20-Min.-Takt Mo–Fr 7–18 Uhr",
+          "pct": 5,
+          "group": "oepnv",
+          "auto": {
+            "maxDistanceM": 300,
+            "distance": "air",
+            "modes": [
+              "bus"
+            ],
+            "minPerHour": 3
+          },
+          "byRight": false,
+          "ref": "§ 3 Abs. 3 b, c"
+        },
+        {
+          "id": "spnv-10",
+          "kind": "publicTransport",
+          "label": "SPNV-Bonus 10 %",
+          "condition": "Zone I: 1.000 m um Hbf MG oder Hbf Rheydt; Zone II: dto. oder 600 m um Lürrip, Rheindahlen-Mitte, Wickrath, Rheydt-Odenkirchen; auf Antrag",
+          "pct": 10,
+          "group": "spnv",
+          "byRight": false,
+          "ref": "§ 3 Abs. 3 a, b"
+        },
+        {
+          "id": "spnv-5",
+          "kind": "publicTransport",
+          "label": "SPNV-Bonus 5 % (Zone III)",
+          "condition": "Zone III: 600 m um Lürrip, Herrath, Rheydt-Odenkirchen oder MG-Genhausen; auf Antrag",
+          "pct": 5,
+          "group": "spnv",
+          "byRight": false,
+          "ref": "§ 3 Abs. 3 c"
+        },
+        {
+          "id": "mobil-info",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsinformationen",
+          "condition": "mehr als 10 Stellplätze; öffentlich-rechtlicher Vertrag; Maßnahmen zusammen max. 50 %",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "§ 3 Abs. 5, Anlage 4"
+        },
+        {
+          "id": "parkraum",
+          "kind": "mobilityConcept",
+          "label": "Parkraumbewirtschaftung",
+          "condition": "> 10 Stellplätze; mind. 20 €/Monat offen, 40 €/Monat überdacht",
+          "pctRange": [
+            5,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "oepnv-ticket",
+          "kind": "mobilityConcept",
+          "label": "ÖPNV-Vergünstigung",
+          "condition": "> 10 Stellplätze; vergünstigte Zeitkarten für die Hauptnutzer",
+          "pctRange": [
+            5,
+            20
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "carsharing",
+          "kind": "carSharing",
+          "label": "Förderung CarSharing",
+          "condition": "> 10 Stellplätze; CarSharing-Station oder Car-Pooling-Plattform",
+          "pctRange": [
+            0,
+            10
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "fahrrad-ersatz",
+          "kind": "bikeSubstitution",
+          "label": "Zusätzliche Fahrradabstellplätze",
+          "condition": "4 zusätzliche Fahrradplätze ersetzen 1 Stellplatz, bis 1/4; nicht mit notwendigen verrechenbar",
+          "pctRange": [
+            0,
+            25
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "radverleih",
+          "kind": "bikeSubstitution",
+          "label": "Fahrradverleihsystem",
+          "condition": "> 10 Stellplätze; Verleihstation, Lastenräder, Reparatur",
+          "pctRange": [
+            0,
+            5
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        },
+        {
+          "id": "weitere",
+          "kind": "other",
+          "label": "Weitere Maßnahmen",
+          "condition": "> 10 Stellplätze; im Vertrag festgelegt",
+          "pctRange": [
+            0,
+            25
+          ],
+          "byRight": false,
+          "ref": "Anlage 4"
+        }
+      ],
+      "rounding": "ceil",
+      "bike": {
+        "perArea": {
+          "m2": 25,
+          "spots": 1
+        },
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "payInLieu": {
+        "note": "0,8 × (6.250 € + 25 m² × Bodenpreis/Bodenrichtwert), auf volle 100 € aufgerundet; Fahrradplatz 1.250 € (§ 6)."
+      },
+      "verified": false,
+      "note": "Bemessung 1,2 Stellplätze und 3 Fahrradplätze je ANGEFANGENE 100 m² BGF (also aufrunden), umgerechnet mit Wohnfläche = 0,75 × BGF. ÖPNV-/SPNV-Bonus hängen von der Zone ab und liegen außerhalb der 50-%-Grenze der Mobilitätsmaßnahmen."
+    },
+    {
+      "id": "bremen",
+      "scope": "municipality",
+      "name": "Bremen",
+      "land": "HB",
+      "ags": "04011000",
+      "source": {
+        "title": "Mobilitäts-Bau-Ortsgesetz Bremen (MobBauOG)",
+        "date": "20.09.2022",
+        "url": "https://www.gesetzblatt.bremen.de/fastmedia/218/2022_09_28_GBl_Nr_0092_signed.pdf",
+        "ref": "Anlage 2 Nr. 1.2–1.4"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": 39.99,
+          "perUnit": 0.5
+        },
+        {
+          "maxUnitArea": null,
+          "perUnit": 0.8
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.5,
+        "ref": "Anlage 2 Nr. 1.4"
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "Gebietszone I (inneres Stadtgebiet)",
+          "factor": 0.75,
+          "criteria": "Karte Anlage 1; Richtzahlen 0,6 (≥ 40 m²) bzw. 0,25 (< 40 m²) je WE; Stellplatzbau nur ausnahmsweise",
+          "maxBuildFactor": 0
+        },
+        {
+          "id": "ii",
+          "label": "Gebietszone II (innenstadtnahe Quartiere u. a.)",
+          "factor": 0.75,
+          "criteria": "Karte Anlage 1; Richtzahlen wie Zone I",
+          "maxBuildFactor": 0.5
+        },
+        {
+          "id": "iii",
+          "label": "Gebietszone III (übriges Stadtgebiet)",
+          "factor": 1.0,
+          "criteria": "Karte Anlage 1",
+          "maxBuildFactor": 0.75
+        }
+      ],
+      "reductions": [
+        {
+          "id": "mobilitaetsmanagement",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätsmanagement statt Stellplätze",
+          "condition": "Ersatz durch Maßnahmen nach Anlage 3 (z. B. Carsharing, Tickets); Kapitaleinsatz ≈ 90 % des Ablösebetrags; Pflichtanteil I 75 %, II 50 %, III 25 % (ab 8 Plätzen)",
+          "pctRange": [
+            0,
+            100
+          ],
+          "byRight": false,
+          "ref": "§ 6, § 7, Anlage 3"
+        }
+      ],
+      "rounding": "round",
+      "bike": {
+        "perArea": {
+          "m2": 30,
+          "spots": 1
+        },
+        "ref": "Anlage 2 Nr. 1.2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Gebietszone I": 12600,
+          "Gebietszone II": 12600,
+          "Gebietszone III": 5600
+        },
+        "note": "Wohnen; ermäßigt (nur per Abweichung) 7.900/7.900/3.500 €."
+      },
+      "verified": false,
+      "note": "Pflicht erst für Gebäude mit mehr als 3 Wohnungen bzw. ab 4 Stellplätzen; ab 01.01.2027 keine Pflicht für Wohngebäude bis 10 Wohnungen (§ 49 BremLBO). Zonenfaktor 0,625 = Mittel aus 0,75 (≥ 40 m²) und 0,5 (< 40 m²); gefördert in Zone I/II 0,25. Mobilitätsmanagement-Pflichtanteile mindern die Zahl nicht, sie ersetzen Stellplätze gegen Geld; Höchstbauanteile 0/0,5/0,75 aus § 7 abgeleitet. Der Zonenfaktor 0,75 gilt für Wohnungen ab 40 m² (0,6 statt 0,8); für kleinere und geförderte Wohnungen nennt das Ortsgesetz 0,25 statt 0,5."
+    },
+    {
+      "id": "mainz",
+      "scope": "municipality",
+      "name": "Mainz",
+      "land": "RP",
+      "ags": "07315000",
+      "source": {
+        "title": "Stellplatzsatzung Mainz",
+        "date": "13.11.2020",
+        "url": "https://www.mainz.de/verzeichnisse/ortsrecht/stellplatzsatzung-der-landeshauptstadt-mainz-vom-13-11-2020.php.media/181117/stellplatzsatzung-mainz-vom-13-11-2020.pdf",
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1.0
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.8,
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "zones": [
+        {
+          "id": "i",
+          "label": "Gebietszone I (ÖPNV-Bonus −30 %)",
+          "factor": 0.7,
+          "criteria": "parzellenscharfe Karte (§ 4 Abs. 3)"
+        },
+        {
+          "id": "ii",
+          "label": "Gebietszone II (−20 %)",
+          "factor": 0.8,
+          "criteria": "Karte § 4 Abs. 3"
+        },
+        {
+          "id": "iii",
+          "label": "Gebietszone III (−10 %)",
+          "factor": 0.9,
+          "criteria": "Karte § 4 Abs. 3"
+        },
+        {
+          "id": "rest",
+          "label": "übriges Stadtgebiet",
+          "factor": 1.0
+        }
+      ],
+      "reductions": [
+        {
+          "id": "mobil-pauschal",
+          "kind": "mobilityConcept",
+          "label": "Qualifizierte Mobilitätsverbesserung",
+          "condition": "mind. 5 Stellplätze; 2 von 4: Fahrradplätze +50 %, Carsharing ≤ 300 m, ÖPNV-Zeitkarten, Rad-/Lastenrad-Sharing ≤ 100 m; jährlicher Nachweis",
+          "pct": 10,
+          "group": "mobil",
+          "byRight": false,
+          "ref": "§ 5 Abs. 1"
+        },
+        {
+          "id": "mobil-gutachten",
+          "kind": "mobilityConcept",
+          "label": "Mobilitätskonzept mit Gutachten",
+          "condition": "wie § 5 Abs. 1 plus Sachverständigengutachten mit Nachweis des Reduktionspotenzials",
+          "pctRange": [
+            10,
+            30
+          ],
+          "group": "mobil",
+          "byRight": false,
+          "ref": "§ 5 Abs. 2"
+        }
+      ],
+      "rounding": "round",
+      "bike": {
+        "tiers": [
+          {
+            "maxUnitArea": 50,
+            "perUnit": 1
+          },
+          {
+            "maxUnitArea": 85,
+            "perUnit": 2
+          },
+          {
+            "maxUnitArea": 120,
+            "perUnit": 3
+          },
+          {
+            "maxUnitArea": 155,
+            "perUnit": 4
+          },
+          {
+            "maxUnitArea": null,
+            "perUnit": 5
+          }
+        ],
+        "ref": "Anlage 1 Nr. 1.2"
+      },
+      "payInLieu": {
+        "byZone": {
+          "Zone 1 Innenstadt": 13651.49,
+          "Zone 2 übriges Stadtgebiet": 7669.38
+        },
+        "note": "Ablösesatzung 2008; Anpassung über die Haushaltssatzung vorbehalten."
+      },
+      "verified": true,
+      "note": "Besucheranteil 10 % ist in der Grundzahl enthalten. § 5-Minderung bezieht sich auf das Ergebnis nach Zonenminderung (wirkt multiplikativ); keine Gesamtobergrenze. Fahrrad: 1 bis 50 m², je weitere angefangene 35 m² +1 (über 155 m² entsprechend weiter)."
+    }
+  ]
+}

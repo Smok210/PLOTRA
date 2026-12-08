@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { dxfLayerName, dxfText, sitePlanDXF, writeDXF } from './dxf';
+import { readFileSync } from 'node:fs';
+import { dxfLayerName, dxfText, floorPlanDXF, setFloorPlanDetail, sitePlanDXF, writeDXF } from './dxf';
 import { buildingsCSV, toCSV } from './tables';
 import { planWindow, roman, scaleBarLength, sitePlanModel, sitePlanSVG } from '../workspace/sitePlan';
-import type { PlotraObject } from '../types';
+import { parseFpModel, type FpVariant } from '../workspace/floorPlanDto';
+import { applyPlanOps } from '../workspace/planEdit';
+import type { BuildingObject, PlotraObject } from '../types';
 
 const T = { position: { x: 0, y: 0 }, rotation: 0 };
 const sq = (x: number, y: number, s: number) => ({ type: 'polygon' as const, polygon: [{ x, y }, { x: x + s, y }, { x: x + s, y: y + s }, { x, y: y + s }] });
@@ -18,7 +21,10 @@ describe('site plan model', () => {
   it('keeps visible objects, bounds from the site boundary, nearby context only', () => {
     expect(m.shapes.map((s) => s.id)).toEqual(['c1', 'b1', 'site']);
     expect(m.bounds).toEqual({ minX: 0, minY: 0, maxX: 100, maxY: 100 });
-    expect(m.trees).toHaveLength(1);
+    // Außenanlagen (Dok. 73) ersetzen den Generator-Baum auf dem Grundstück durch Hofbäume; ausgeschaltet bleibt er allein
+    expect(m.trees.length).toBeGreaterThan(1);
+    const off = objects.map((o) => (o.id === 'site' ? { ...o, properties: { ...o.properties, outdoor: { enabled: false } } } : o)) as typeof objects;
+    expect(sitePlanModel(off).trees).toHaveLength(1);
     expect(m.shapes.find((s) => s.id === 'b1')?.floors).toBe(4);
   });
   it('window has the requested aspect and contains the site', () => {
@@ -68,6 +74,36 @@ describe('dxf', () => {
   it('names and text', () => {
     expect(dxfLayerName('Grün & Straße')).toBe('GRUN_STRASSE');
     expect(dxfText('abc')).toBe('abc');
+  });
+  it('floor plans: sections with a detailed (edited) plan are written from it – units, rooms and walls of the model', async () => {
+    const eng = await import('@plotra/engine');
+    const raw = {
+      id: 'b1', type: 'building',
+      footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 48, y: 0 }], width: 13, alignment: 'center' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      detailing: { type: 'detailed', blocks: [], facadeAlignment: 'center' },
+      properties: {}
+    };
+    const b = eng.regenerateBuilding({ building: raw as never, options: { changedParameter: 'width' } }).plotraObjects[0] as unknown as BuildingObject;
+    const plain = floorPlanDXF(b, 'all', (s) => s, []);
+    expect(plain).not.toContain('HK_WAENDE');
+    const base = JSON.parse(readFileSync(new URL('../workspace/__fixtures__/planModel-zeile-neustadt.json', import.meta.url), 'utf8')) as FpVariant;
+    const edited = applyPlanOps(base, [{ op: 'room.rename', id: 'r1', label: 'Duschbad' }]).variant;
+    const dxf = floorPlanDXF(b, [1], (s) => s, [{ blockIndex: 0, variant: edited }]);
+    expect(dxf).toContain('HK_WAENDE');
+    expect(dxf).toContain('Duschbad');
+    expect(dxf).toContain(`Studio ${edited.units[0]!.woflvM2.toFixed(1)} m2`);
+    // eine Wand je Modellwand mit Stärke, ein Raum je Raumpolygon
+    const walls = (dxf.match(/POLYLINE\r\n  8\r\nHK_WAENDE\r\n/g) ?? []).length;
+    expect(walls).toBe(parseFpModel(edited)![0]!.walls.filter((w) => w.thickness > 0).length);
+    // Quelle des Arbeitsbereichs: ohne Argument gilt sie
+    setFloorPlanDetail(() => [{ blockIndex: 0, variant: edited }]);
+    try {
+      expect(floorPlanDXF(b, [1])).toContain('Duschbad');
+    } finally {
+      setFloorPlanDetail(null);
+    }
+    expect(floorPlanDXF(b, [1])).not.toContain('Duschbad');
   });
 });
 

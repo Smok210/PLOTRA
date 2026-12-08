@@ -43,79 +43,85 @@
   class:selected
   aria-label={label}
   aria-pressed={pressed}
+  aria-haspopup={hasMenu ? 'menu' : undefined}
   use:tooltip={{ text: label, description, placement }}
   {...rest}
 >
   <Icon name={icon} size={isz} />
-  {#if hasMenu}<span class="corner" aria-hidden="true"></span>{/if}
 </button>
 
 <style>
+  /* Website-Sprache (18.11.): ein Aussehen für alle Werkzeugknöpfe. Radius 6 (auch „round“ – Kreise nur für
+     Ringgriff, Statuspunkt, Kippschalter, Avatar). Gewählt = Fliederhauch, violetter Innenring, violettes Symbol. */
   .ib {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    color: var(--grey-600);
-    border: 2px solid transparent;
-    transition: background var(--transition-control), color var(--transition-control);
+    color: var(--tinte-2);
+    border-radius: var(--r-knopf);
+    transition:
+      background-color 160ms var(--kurve),
+      border-color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve),
+      color 160ms var(--kurve);
     flex-shrink: 0;
   }
   .round {
-    width: 2rem;
-    height: 2rem;
-    border-radius: 50%;
+    width: 32px;
+    height: 32px;
   }
   .round.small {
-    width: 1.75rem;
-    height: 1.75rem;
+    width: 28px;
+    height: 28px;
   }
   .square {
-    border-radius: var(--radius-md);
+    width: 32px;
+    height: 32px;
+  }
+  .square.small {
+    width: 28px;
+    height: 28px;
+  }
+  .square.large {
     width: 40px;
     height: 40px;
   }
-  .square.small {
-    width: 30px;
-    height: 30px;
-  }
-  .square.large {
-    width: 48px;
-    height: 48px;
-  }
   .ib:hover:not(:disabled) {
-    background: var(--grey-200);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .secondary {
-    background: var(--grey-50);
-    border-color: var(--grey-200);
+    background: var(--white);
+    border: 1px solid var(--fog);
   }
   .secondary:hover:not(:disabled) {
-    background: var(--green-50);
-    border-color: var(--green-300);
+    background: var(--white);
+    border-color: var(--tinte);
   }
+  /* Hauptaktion wie der Hauptknopf: Lavendel, Symbol in Bühnengrün (auf Weiß und auf Grün gleich) */
   .primary {
-    background: var(--green-600);
-    color: var(--green-50);
+    background: var(--aktion);
+    color: var(--auf-aktion);
   }
   .primary:hover:not(:disabled) {
-    background: var(--green-700);
+    background: var(--aktion-hover);
+    color: var(--auf-aktion);
   }
-  .selected {
-    background: var(--green-100);
-    color: var(--green-700);
+  .primary:active:not(:disabled) {
+    background: var(--aktion-gedrueckt);
+  }
+  .ib.selected,
+  .ib.selected:hover:not(:disabled) {
+    background: var(--zustand);
+    color: var(--auf-zustand);
+  }
+  .ib:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .ib:disabled {
     opacity: 0.4;
     cursor: not-allowed;
-  }
-  .corner {
-    position: absolute;
-    right: 2px;
-    top: 2px;
-    width: 0;
-    height: 0;
-    border-left: 6px solid transparent;
-    border-top: 6px solid var(--grey-400);
   }
 </style>

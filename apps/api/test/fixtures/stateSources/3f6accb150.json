@@ -1,0 +1,51 @@
+
+  {
+    "type": "FeatureCollection",
+    "features": [
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2080",
+          "Shape": "Punkt",
+          "OBJECTID": "2080",
+          "Id_1": "3852",
+          "strhn_1": "Kappenstraße 8",
+          "text_1": "Kappenstraße 8, Wohn- und Geschäftshaus, 1899 von Joh. Karl Heidt (Ensemblebestandteil im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572618,01",
+          "Y_1": "5455589,52",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      },
+      {
+        "type": "Feature",
+        "geometry": null,
+        "properties": {
+          "OBJECTID_1": "2082",
+          "Shape": "Punkt",
+          "OBJECTID": "2082",
+          "Id_1": "3847",
+          "strhn_1": "Kappenstraße 12",
+          "text_1": "Kappenstraße 12, Haus ?Die drei Tauben?, Wohnhaus, 2. Hälfte 18. Jh./1. Viertel 19. Jh., im 19. Jh. Gaststätte, 1974 Instandsetzung (Einzeldenkmal im Ensemble Altstadt St. Johann)",
+          "Idr": " ",
+          "kreis_1": "Regionalverband Saarbrücken",
+          "gemeinde_1": "Saarbrücken",
+          "ortsteil_1": "St. Johann (SB-Mitte)",
+          "gemarkung_": "St. Johann",
+          "X_1": "2572629,49",
+          "Y_1": "5455598,541",
+          "Baud_Land": "https://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkmalliste_Saarland_2022_07_01.pdf?__blob=publicationFile",
+          "Baud_Bergb": "http://www.saarland.de/SharedDocs/Downloads/DE/LDA/Denkm%C3%A4ler_des_Steinkohlebergbaus_im_Saarland.pdf?__blob=publicationFile"
+        },
+        "layerName": "Baudenkmale"	
+      }
+    ]
+  }
+  

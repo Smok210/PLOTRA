@@ -29,7 +29,7 @@ afterAll(() => {
 describe.skipIf(!process.env.REAL_FLOORPLAN)('Grundrisse mit dem echten Generator', () => {
   it('zwei gleiche Riegel-Blöcke: einer gerechnet, einer aus dem Cache, Ergebnis in Gebäudekoordinaten', async () => {
     const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
-    ctx.db.prepare("UPDATE users SET plan_type = 'PRO', credits_license = 50 WHERE id = ?").run(userId);
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 50 WHERE id = ?").run(userId);
     const projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
     const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
     const h = { Authorization: `Bearer ${login.body.accessToken as string}` };

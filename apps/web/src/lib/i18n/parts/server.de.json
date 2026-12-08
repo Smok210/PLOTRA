@@ -39,7 +39,7 @@
  "Please confirm your email address first.": "Bitte bestätigen Sie zuerst Ihre E-Mail-Adresse.",
  "Project not found": "Projekt nicht gefunden",
  "Render not found": "Rendering nicht gefunden",
- "Scenario not found": "Szenario nicht gefunden",
+ "Scenario not found": "Variante nicht gefunden",
  "Session not found": "Sitzung nicht gefunden",
  "Session revoked": "Sitzung widerrufen",
  "Share link not found": "Freigabelink nicht gefunden",
@@ -54,7 +54,7 @@
  "The project owner cannot leave the project": "Der Projektinhaber kann das Projekt nicht verlassen",
  "The render limit has been reached.": "Das Rendering-Limit ist erreicht.",
  "The role of the project owner cannot be changed": "Die Rolle des Projektinhabers kann nicht geändert werden",
- "The scenario has been changed by another save. Please reload the scenario.": "Das Szenario wurde zwischenzeitlich anderweitig gespeichert. Bitte laden Sie das Szenario neu.",
+ "The scenario has been changed by another save. Please reload the scenario.": "Die Variante wurde zwischenzeitlich anderweitig gespeichert. Bitte laden Sie die Variante neu.",
  "The selected typologies do not fit this zone; other typologies were used.": "Die gewählten Typologien passen nicht in diese Zone; es wurden andere Typologien verwendet.",
  "This account is not active": "Dieses Konto ist nicht aktiv",
  "This share link has expired.": "Dieser Freigabelink ist abgelaufen.",
@@ -64,5 +64,8 @@
  "You are not allowed to invite members to this project": "Sie dürfen keine Mitglieder zu diesem Projekt einladen",
  "You are not allowed to revoke this share link": "Sie dürfen diesen Freigabelink nicht widerrufen",
  "You must agree to the terms of use and the privacy policy": "Sie müssen den Nutzungsbedingungen und der Datenschutzerklärung zustimmen",
- "bbox is too large – zoom in": "Ausschnitt zu groß – bitte hineinzoomen"
+ "bbox is too large – zoom in": "Ausschnitt zu groß – bitte hineinzoomen",
+ "Too many login attempts. Please try again later.": "Zu viele Anmeldeversuche. Bitte in spätestens 15 Minuten erneut versuchen.",
+ "Too many requests. Please try again later.": "Zu viele Anfragen. Bitte später erneut versuchen.",
+ "The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.": "Die Ziel-GFZ ist mit den gewählten Typologien und Geschossen auf dieser Zone nicht erreichbar: ohne Abstandsflächen etwa {max}, mit Abstandsflächen {far}."
 }

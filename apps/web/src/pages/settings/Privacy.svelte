@@ -1,6 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
   import Icon from '../../components/ui/Icon.svelte';
+  import LearningSetting from '../../components/learning/LearningSetting.svelte';
   const LINKS = [
     ['/privacy-policy', 'Privacy Policy', 'How we collect and process your data'],
     ['/terms-and-conditions', 'Terms & Conditions', 'The terms of using PLOTRA'],
@@ -9,46 +10,68 @@
 </script>
 
 <h2 class="h">{t('Privacy settings')}</h2>
-<div class="links">
+<ul class="links">
   {#each LINKS as [href, title, desc] (href)}
-    <a class="link-card" {href}>
-      <Icon name="file" size={20} />
-      <span><strong>{t(title)}</strong><br /><span class="muted">{t(desc)}</span></span>
-      <Icon name="chevron-right" size={16} />
-    </a>
+    <li>
+      <a class="link" {href}>
+        <span class="text"><strong>{t(title)}</strong><span class="desc">{t(desc)}</span></span>
+        <Icon name="chevron-right" size={16} />
+      </a>
+    </li>
   {/each}
-</div>
+</ul>
+<LearningSetting />
 
 <style>
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 2rem;
   }
   .links {
-    display: flex;
-    flex-direction: column;
-    gap: 0.75rem;
-    max-width: 36rem;
+    list-style: none;
+    padding: 0;
+    margin: 0;
+    max-width: 44rem;
+    border-bottom: 1px solid var(--linie-2);
   }
-  .link-card {
+  li {
+    border-top: 1px solid var(--linie-2);
+  }
+  .link {
     display: flex;
     align-items: center;
     gap: 1rem;
-    border: 2px solid var(--grey-200);
-    border-radius: var(--radius-lg);
-    padding: 1rem;
-    color: var(--grey-700);
+    padding: 0.875rem 0.5rem;
+    color: var(--tinte);
     text-decoration: none;
     font-size: var(--fs-sm);
+    transition: background-color 160ms var(--kurve);
   }
-  .link-card > span {
+  .link :global(svg) {
+    color: var(--ui-text-3);
+  }
+  .text {
     flex: 1;
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
   }
-  .link-card:hover {
-    background: var(--green-50);
-    border-color: var(--green-300);
+  strong {
+    font-weight: 600;
   }
-  .muted {
+  .desc {
     font-size: var(--fs-xs);
+    color: var(--tinte-2);
+  }
+  .link:hover {
+    background: var(--hover);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .link {
+      transition: none;
+    }
   }
 </style>

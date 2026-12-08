@@ -41,6 +41,8 @@ export const DEFAULT_USER_SETTINGS = {
   projectDefaults: DEFAULT_GLOBAL_INPUTS,
   onboarding: { firstBuildingGuideCompleted: false },
   aiChatMode: 'ask-for-approval',
+  /** Kartenebenen im Hintergrund vorladen (Dok. 56 §3) */
+  preloadLayers: 'all',
 };
 
 export const DEFAULT_MARKETING_CONSENT = {
@@ -52,14 +54,14 @@ export const DEFAULT_MARKETING_CONSENT = {
 export const CONTRACTS = {
   'terms-of-use': {
     type: 'terms-of-use',
-    version: '2026-11-11',
+    version: '2026-11-29',
     title: 'Nutzungsbedingungen',
     url: 'https://app.plotra.ai/terms-and-conditions',
     content: TERMS_OF_USE_DE,
   },
   'privacy-policy': {
     type: 'privacy-policy',
-    version: '2026-11-11',
+    version: '2026-11-29',
     title: 'Datenschutzerklärung',
     url: 'https://app.plotra.ai/privacy-policy',
     content: PRIVACY_POLICY_DE,

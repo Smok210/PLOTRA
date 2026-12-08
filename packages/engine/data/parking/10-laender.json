@@ -1,0 +1,465 @@
+{
+  "quelle": "Recherche Landesrecht 20.11.2026",
+  "rules": [
+    {
+      "id": "land-bw",
+      "scope": "state",
+      "name": "Baden-Württemberg",
+      "land": "BW",
+      "source": {
+        "title": "§ 37 LBO Baden-Württemberg",
+        "date": "Neufassung 16.03.2026 (GBl. 2026 Nr. 44)",
+        "url": "https://www.landesrecht-bw.de/bsbw/document/jlr-BauOBW2010V17P37",
+        "ref": "§ 37 Abs. 1 S. 1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "payInLieu": {
+        "note": "Ablöse für Wohnungen ausgeschlossen (§ 37 Abs. 7 S. 1); stattdessen Anspruch auf Abweichung bei Unmöglichkeit/Unzumutbarkeit (Abs. 7 S. 2)."
+      },
+      "verified": true,
+      "note": "Keine ÖPNV-Minderung und kein Fahrrad-Ersatz für Wohnungen; Aussetzung bei nachweislich fehlendem Bedarf mit Baulast (Abs. 4), kein Mehrbedarf bei Ausbau/Aufstockung/Teilung, wenn Genehmigung ≥ 5 Jahre alt (Abs. 3). Gemeinde kann per Satzung einschränken oder auf bis zu 2 erhöhen (§ 74 Abs. 2)."
+    },
+    {
+      "id": "land-by",
+      "scope": "state",
+      "name": "Bayern",
+      "land": "BY",
+      "source": {
+        "title": "Art. 47 BayBO, GaStellV-Anlage",
+        "date": "BayBO gültig ab 01.05.2026; GaStellV gültig ab 01.10.2025",
+        "url": "https://www.gesetze-bayern.de/Content/Document/BayBO-47",
+        "ref": "Art. 47 Abs. 1, 2; GaStellV Anlage Nr. 1.1"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Pflicht nur durch Gemeindesatzung (Art. 47 Abs. 1). Ordnet sie die Pflicht an, gilt höchstens die GaStellV-Anlage: 2 je Wohnung, 0,5 je gebundener Mietwohnung (BayWoFG); die Satzung darf nur weniger festlegen."
+    },
+    {
+      "id": "land-bb",
+      "scope": "state",
+      "name": "Brandenburg",
+      "land": "BB",
+      "source": {
+        "title": "§§ 49, 87 BbgBO",
+        "date": "Bek. 15.11.2018, zuletzt geändert 29.06.2026",
+        "url": "https://bravors.brandenburg.de/gesetze/bbgbo_2016",
+        "ref": "§ 49 Abs. 1; § 87 Abs. 4"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Pflicht nur durch Gemeindesatzung; Satzung höchstens 1 je Wohnung, bis 1/5 durch Fahrradplätze ersetzbar (4 je Stellplatz), Ablöse höchstens 60 % der Herstellungskosten (§ 87 Abs. 4)."
+    },
+    {
+      "id": "land-be",
+      "scope": "state",
+      "name": "Berlin",
+      "land": "BE",
+      "source": {
+        "title": "§ 49 BauO Bln",
+        "date": "Fassung 09.07.2026, gültig ab 23.07.2026",
+        "url": "https://gesetze.berlin.de/perma?j=BauO_BE_!_49",
+        "ref": "§ 49 Abs. 1, 2"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Keine Kfz-Stellplatzpflicht; nur Behindertenstellplätze bei öffentlich zugänglichen Anlagen. Fahrradabstellplätze in ausreichender Zahl (ablösbar); die frühere Richtzahl-AV ist am 30.06.2026 ausgelaufen."
+    },
+    {
+      "id": "land-hb",
+      "scope": "state",
+      "name": "Bremen",
+      "land": "HB",
+      "source": {
+        "title": "§ 49 BremLBO",
+        "date": "29.05.2024, zuletzt geändert 01.09.2026",
+        "url": "https://www.transparenz.bremen.de/metainformationen/bremische-landesbauordnung-vom-29-mai-2024-232736?asl=bremen203_tpgesetz.c.55340.de&template=20_gp_ifg_meta_detail_d",
+        "ref": "§ 49 Abs. 1"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Pflicht nur durch Ortsgesetz (§ 86 Abs. 1 Nr. 4); in der Stadt Bremen gilt das Mobilitäts-Bau-Ortsgesetz (eigene Gemeinderegel), Bremerhaven hat ein eigenes Ortsgesetz."
+    },
+    {
+      "id": "land-hh",
+      "scope": "state",
+      "name": "Hamburg",
+      "land": "HH",
+      "source": {
+        "title": "§ 49 HBauO",
+        "date": "06.01.2025, gültig ab 01.01.2026",
+        "url": "https://www.landesrecht-hamburg.de/bsha/document/jlr-NNLHH000064FCNN00000000065",
+        "ref": "§ 49 Abs. 2"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Für Wohnungen und Wohnheime keine Stellplatz- und keine Mobilitätsnachweispflicht; Fahrradabstellplätze in ausreichender Zahl. Die Bauaufsicht kann Kfz-Stellplätze untersagen (Abs. 5)."
+    },
+    {
+      "id": "land-he",
+      "scope": "state",
+      "name": "Hessen",
+      "land": "HE",
+      "source": {
+        "title": "§ 52 HBO, Fahrradabstellplatzverordnung",
+        "date": "§ 52 gültig ab 14.10.2025; VO 14.05.2020 (bis 31.12.2027)",
+        "url": "https://www.rv.hessenrecht.hessen.de/perma?j=BauO_HE_!_52",
+        "ref": "§ 52 Abs. 1, 1a, 4"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "bike": {
+        "perArea": {
+          "m2": 35,
+          "spots": 1
+        },
+        "ref": "FahrradabstellplatzVO Anlage Nr. 1.2 (mind. 1 je Wohnung, Gebäude > 2 Wohnungen)"
+      },
+      "verified": true,
+      "note": "Pflicht nur durch Gemeindesatzung; in kreisfreien Städten bis Ende 2030 höchstens 0 (bis 14 Wohnungen) bzw. 0,5 je Wohnung (mehr als 14). Gesetzlich bis 1/4 durch Fahrradplätze ersetzbar (4 je Stellplatz), Ablöse höchstens 60 %."
+    },
+    {
+      "id": "land-mv",
+      "scope": "state",
+      "name": "Mecklenburg-Vorpommern",
+      "land": "MV",
+      "source": {
+        "title": "§ 49 LBauO M-V",
+        "date": "Bek. 15.10.2015, § 49 gültig ab 12.06.2026",
+        "url": "https://www.landesrecht-mv.de/bsmv/document/jlr-NNLMV000070AENN00000000122",
+        "ref": "§ 49 Abs. 1; § 86 Abs. 1 Nr. 4"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Pflicht nur durch Gemeindesatzung (Zahl und Ablöse regelt die Satzung); keine Pflicht bei Teilung, Umnutzung, Aufstockung oder Dachausbau im Bestand."
+    },
+    {
+      "id": "land-ni",
+      "scope": "state",
+      "name": "Niedersachsen",
+      "land": "NI",
+      "source": {
+        "title": "§ 47 NBauO",
+        "date": "Fassung ab 01.07.2025",
+        "url": "https://voris.wolterskluwer-online.de/browse/document/9efa1b3f-0920-35dc-b963-d14ac9f8c7fc",
+        "ref": "§ 47 Abs. 1 S. 3"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Für Wohnungen mit Bauantrag nach dem 30.06.2024 muss kein Stellplatzbedarf gedeckt werden, laut Wortlaut auch nicht bei einer Gemeindesatzung. Fahrradabstellanlagen bleiben Pflicht (§ 48, ohne Zahl)."
+    },
+    {
+      "id": "land-nw",
+      "scope": "state",
+      "name": "Nordrhein-Westfalen",
+      "land": "NW",
+      "source": {
+        "title": "StellplatzVO NRW",
+        "date": "14.03.2022, in Kraft 01.07.2022",
+        "url": "https://recht.nrw.de/lrgv/rechtsverordnung/01072022-verordnung-ueber-notwendige-stellplaetze-fuer-kraftfahrzeuge-und/",
+        "ref": "§§ 3, 4; Anlage Teil A Nr. 1.2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1
+        }
+      ],
+      "subsidized": {
+        "perUnit": 0.5,
+        "ref": "Anlage Teil A Nr. 1.2.1"
+      },
+      "reductions": [
+        {
+          "id": "integrierte-lage",
+          "kind": "publicTransport",
+          "label": "Integrierte Lage mit ÖPNV-Erschließung",
+          "condition": "Nachweis einer integrierten Lage unter Berücksichtigung der ÖPNV-Erschließung (Gebäude ab GK 3); ablösefrei; keine Meter- oder Taktkriterien",
+          "pct": 20,
+          "byRight": true,
+          "ref": "§ 4 Abs. 1 Nr. 1 a; Anlage A 1.2.2, 1.2.4",
+          "group": "anlage"
+        },
+        {
+          "id": "besondere-massnahmen",
+          "kind": "mobilityConcept",
+          "label": "Besondere Maßnahmen",
+          "condition": "Nachweis, dass der Bedarf durch besondere Maßnahmen nachhaltig verringert wird; öffentlich-rechtlich zu sichern",
+          "pct": 30,
+          "byRight": true,
+          "ref": "§ 4 Abs. 1 Nr. 1 b; Anlage A 1.2.3, 1.2.5",
+          "group": "anlage"
+        }
+      ],
+      "rounding": "round",
+      "bike": {
+        "tiers": [
+          {
+            "maxUnitArea": null,
+            "perUnit": 1.5
+          }
+        ],
+        "ref": "Anlage Teil A Nr. 1.2"
+      },
+      "payInLieu": {
+        "note": "Betrag setzt die Gemeinde fest; bei Wohnungsbau nur ohne erhebliche Verkehrsbeeinträchtigung (§ 6)."
+      },
+      "verified": true,
+      "note": "Gilt, soweit die Gemeinde keine Satzung hat. Die Anlage nennt die Minderungen als eigene Zeilen (1,0 → 0,8 bzw. 0,7; gefördert 0,5 → 0,4 bzw. 0,3) und regelt ihr Zusammenwirken nicht; bei geförderten Wohnungen entspricht 0,3 einer Minderung um 40 %, nicht 30 %. Rundung erst nach der Minderung (§ 4 Abs. 1)."
+    },
+    {
+      "id": "land-rp",
+      "scope": "state",
+      "name": "Rheinland-Pfalz",
+      "land": "RP",
+      "source": {
+        "title": "§ 47 LBauO, VV Stellplätze Rheinland-Pfalz",
+        "date": "§ 47 gültig ab 01.11.2025; VV 24.07.2000, geändert 09.10.2025",
+        "url": "https://www.landesrecht.rlp.de/bsrp/document/VVRP-VVRP000006179",
+        "ref": "§ 47 Abs. 1; VV Nr. 2, 2.1"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1
+        }
+      ],
+      "subsidized": {
+        "perUnit": 1,
+        "ref": "VV Nr. 2.1 (geförderter Wohnungsbau: 'kann regelmäßig ein Stellplatz ausreichend sein')"
+      },
+      "reductions": [],
+      "maxReductionPct": 30,
+      "rounding": "ceil",
+      "payInLieu": {
+        "note": "Mit Zustimmung der Gemeinde, Betrag per Satzung, höchstens 60 % der Herstellungskosten (§ 47 Abs. 4)."
+      },
+      "verified": false,
+      "note": "Richtzahl der VV nicht belegt (Anlage nur als Scan); 1 je Wohnung ist ein Planungswert. ÖPNV- und Mobilitätsminderung bis zusammen 30 % gibt es laut VV für Wohngebäude nur ausnahmsweise (v. a. Zentren größerer Städte), daher keine Minderungen eingetragen."
+    },
+    {
+      "id": "land-sh",
+      "scope": "state",
+      "name": "Schleswig-Holstein",
+      "land": "SH",
+      "source": {
+        "title": "§ 49 LBO Schleswig-Holstein",
+        "date": "Bek. 05.07.2024",
+        "url": "https://www.gesetze-rechtsprechung.sh.juris.de/perma?j=BauO_SH_!_49",
+        "ref": "§ 49 Abs. 1 S. 5, 6"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0.7
+        }
+      ],
+      "reductions": [
+        {
+          "id": "oepnv-oder-mobilitaetskonzept",
+          "kind": "publicTransport",
+          "label": "Günstige ÖPNV-Anbindung oder Mobilitätskonzept",
+          "condition": "günstige Anbindung an den ÖPNV oder kommunales Mobilitätskonzept lässt geringeren Bedarf erwarten: 0,3 statt 0,7 je Wohnung",
+          "pct": 57.142857,
+          "byRight": true,
+          "ref": "§ 49 Abs. 1 S. 5 Hs. 2"
+        }
+      ],
+      "rounding": "ceil",
+      "bike": {
+        "tiers": [
+          {
+            "maxUnitArea": null,
+            "perUnit": 1.5
+          }
+        ],
+        "ref": "§ 49 Abs. 1 S. 6"
+      },
+      "payInLieu": {
+        "note": "Nur wenn eine Satzung Ablöse vorsieht; höchstens 80 % der Herstellungskosten (§ 49 Abs. 3)."
+      },
+      "verified": true,
+      "note": "0,7 gilt im mehrgeschossigen Wohnungsbau 'in der Regel'; Satzungen gehen vor. Die Gemeinde kann ganz auf Stellplätze und Ablöse verzichten (Abs. 3), kein Mehrbedarf bei Teilung, Umnutzung, Aufstockung, Dachausbau."
+    },
+    {
+      "id": "land-sl",
+      "scope": "state",
+      "name": "Saarland",
+      "land": "SL",
+      "source": {
+        "title": "§ 47 LBO Saarland",
+        "date": "§ 47 gültig ab 26.04.2025",
+        "url": "https://recht.saarland.de/bssl/document/jlr-NNLSL00009DF9NN00000000176",
+        "ref": "§ 47 Abs. 1 S. 5, 6"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Für Wohnungen und Wohnheime keine Pflicht, außer die Gemeinde bestimmt es per Satzung; je uneingeschränkt rollstuhlgerechter Wohnung ist aber 1 Stellplatz (3,5 × 5 m) herzustellen."
+    },
+    {
+      "id": "land-sn",
+      "scope": "state",
+      "name": "Sachsen",
+      "land": "SN",
+      "source": {
+        "title": "§ 49 SächsBO, VwVSächsBO",
+        "date": "SächsBO zuletzt geändert 01.03.2024; VwV Fassung ab 01.06.2019",
+        "url": "https://www.revosax.sachsen.de/vorschrift/2374",
+        "ref": "§ 49 Abs. 1; VwVSächsBO Nr. 49.1.2 Tabelle Nr. 1.1, Nr. 49.1.5.3"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "bike": {
+        "tiers": [
+          {
+            "maxUnitArea": null,
+            "perUnit": 1
+          }
+        ],
+        "ref": "VwVSächsBO Tabelle Nr. 1.1 (1 bis 2 je Wohnung)"
+      },
+      "payInLieu": {
+        "note": "Nur per Gemeindesatzung; höchstens 60 % der durchschnittlichen Kosten (§ 49 Abs. 3)."
+      },
+      "verified": true,
+      "note": "Richtzahl 1 bis 2 je Wohnung (unterer Wert eingetragen), gilt soweit keine Satzung; Fahrrad ebenfalls 1 bis 2. Eine ÖPNV-Minderung ist für Wohngebäude laut VwV ausgeschlossen; Seniorenwohnungen 1 je 6 Wohnungen."
+    },
+    {
+      "id": "land-st",
+      "scope": "state",
+      "name": "Sachsen-Anhalt",
+      "land": "ST",
+      "source": {
+        "title": "§ 48 BauO LSA",
+        "date": "Bek. 10.09.2013, § 48 gültig ab 24.01.2026",
+        "url": "https://www.landesrecht.sachsen-anhalt.de/bsst/document/jlr-NNLST000040E3NN00000000103",
+        "ref": "§ 48 Abs. 1, 2"
+      },
+      "obligation": false,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 0
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "verified": true,
+      "note": "Pflicht nur durch Gemeindesatzung; Ablöse höchstens 60 % der Herstellungskosten, die ersten acht Stellplätze bleiben bei der Berechnung außer Betracht."
+    },
+    {
+      "id": "land-th",
+      "scope": "state",
+      "name": "Thüringen",
+      "land": "TH",
+      "source": {
+        "title": "§ 52 ThürBO",
+        "date": "ThürBO 02.07.2024, § 52 i. d. F. 06.07.2026 (gültig ab 24.07.2026)",
+        "url": "https://landesrecht.thueringen.de/bsth/document/jlr-NNLTH00003894NN00000000136",
+        "ref": "§ 52 Abs. 1, 2"
+      },
+      "obligation": true,
+      "tiers": [
+        {
+          "maxUnitArea": null,
+          "perUnit": 1
+        }
+      ],
+      "reductions": [],
+      "rounding": "ceil",
+      "payInLieu": {
+        "note": "Mit Einverständnis der Gemeinde, Betrag per Satzung, höchstens 60 % der Herstellungskosten (§ 52 Abs. 4)."
+      },
+      "verified": false,
+      "note": "Keine Zahl im Gesetz ('im erforderlichen Umfang', mit ÖPNV und Mobilitätskonzepten); 1 je Wohnung ist ein Planungswert. Wohngebäude der Gebäudeklassen 1 und 2 sind befreit; größere Städte können die Zahl per Satzung festlegen."
+    }
+  ]
+}

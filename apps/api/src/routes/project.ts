@@ -1,8 +1,15 @@
 import { mails, sendMail } from '../lib/mail.js';
+import { contextJobs } from '../lib/contextJobs.js';
+import { preloadProjectLayers } from '../lib/layerPreload.js';
+import { startSiteAnalysis } from '../lib/site/index.js';
+import fs from 'node:fs';
 import path from 'node:path';
-import { computeContextBuildings } from '../lib/contextBuilder.js';
+import { createCanvas, loadImage } from '@napi-rs/canvas';
+import { computeContextBuildings, type ContextBuilding } from '../lib/contextBuilder.js';
+import { osmGapBuildings } from '../lib/osmBuildings.js';
+import { overtureGapBuildings } from '../lib/overtureBuildings.js';
 import { computeContextTrees } from '../lib/contextTrees.js';
-import { computeLod2Buildings, inSaxony } from '../lib/lod2.js';
+import { computeLod2Buildings, hasLod2Source, lod2Attribution } from '../lib/lod2Providers.js';
 import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
@@ -19,12 +26,16 @@ import {
   projectMembers,
   projectToJson,
   userSettings,
+  ISO_STYLE,
 } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { boundsCenter, MAX_CONTEXT_M, validContextBounds, type LonLat } from '../lib/geo.js';
-import { nowIso, objectId, uuid } from '../lib/ids.js';
+import { nowIso, objectId, randomToken, uuid } from '../lib/ids.js';
 import { accessFor, getProject, getRole, hasPerm, requireProject, roleLevelPermission, type ProjectRow } from '../lib/permissions.js';
-import { hexColor, lowercaseEmail, objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
+import { userModeOf, WORK_MODES } from '../lib/modes.js';
+import { favouritesByProject, projectFiguresFor } from '../lib/projectFigures.js';
+import { queueOverviewSuitability } from '../lib/suitabilityBackground.js';
+import { hexColor, lowercaseEmail, objectIdSchema, optionalSanitizedName, parse, sanitizedName } from '../lib/validate.js';
 
 const P = PERMISSIONS;
 
@@ -40,11 +51,14 @@ const projectUpdate = z.object({
   updates: z
     .object({
       name: sanitizedName.optional(),
-      city: sanitizedName.optional(),
-      district: sanitizedName.optional(),
+      // Stadt und Stadtteil sind freiwillig: leer leert das Feld (sonst scheitert jedes Speichern ohne Stadt)
+      city: optionalSanitizedName.optional(),
+      district: optionalSanitizedName.optional(),
       description: z.string().max(5000).optional(),
       defaultBuildingWidth: z.number().min(3).max(1000).optional(),
       unitDistributionSettings: unitDistributionSettings.optional(),
+      /** Arbeitsmodus am Projekt (Dok. 61 §4); null = wieder dem Modus des Erstellers folgen */
+      mode: z.enum(WORK_MODES).nullable().optional(),
     })
     .strict(),
 });
@@ -79,6 +93,9 @@ export function finalizeProjectContext(ctx: Ctx, projectId: string, userId: stri
   ctx.rt.toUser(userId, 'contextReady', payload);
   ctx.rt.toProject(projectId, 'contextReady', payload);
   ctx.rt.toUser(userId, 'projectUpdated', { projectId });
+  // Kartenebenen im Hintergrund vorladen (Dok. 56 §3) und die Standortanalyse anstoßen (Dok. 56 §4)
+  void preloadProjectLayers(ctx, projectId, userId, () => ctx.rt.toProject(projectId, 'projectLayersUpdated', projectId));
+  void startSiteAnalysis(ctx, projectId);
 }
 
 export function projectRouter(ctx: Ctx): Router {
@@ -87,7 +104,7 @@ export function projectRouter(ctx: Ctx): Router {
 
   /* ---------------- list / create / update ---------------- */
 
-  r.get('/project', (req, res) => {
+  r.get('/project', async (req, res) => {
     const { user } = authOf(req);
     const rows = ctx.db
       .prepare(
@@ -95,7 +112,24 @@ export function projectRouter(ctx: Ctx): Router {
          WHERE m.user_id = ? AND p.deleted_at IS NULL ORDER BY p.created_at DESC`,
       )
       .all(user.id) as ProjectRow[];
-    res.json(rows.map((p) => projectToJson(ctx, p, user.id)));
+    // Kennwerte der Projektübersicht je Modus (Dok. 61 §5.1): aus dem Zwischenspeicher, bei geändertem Stand einmal neu gerechnet
+    const favs = favouritesByProject(ctx, user.id);
+    // Eignung im Hintergrund (Stufe 2), nur wenn die Liste Spalten daraus zeigt: Entwicklung (Eignung, offene Prüfungen) und
+    // Städtebau (ÖPNV, Lärm, Grünanteil); Entwurf braucht sie nicht
+    const viewerMode = userModeOf(user);
+    const wantsSuitability = viewerMode === 'development' || viewerMode === 'urban';
+    const out = [];
+    for (const p of rows) {
+      let figures: Awaited<ReturnType<typeof projectFiguresFor>> | null = null;
+      try {
+        figures = await projectFiguresFor(ctx, p, favs.get(p.id) ?? null);
+        if (wantsSuitability && queueOverviewSuitability(ctx, user.id, p, figures)) figures.suitabilityPending = true;
+      } catch (e) {
+        console.warn('[api] project figures failed', p.id, (e as Error).message);
+      }
+      out.push({ ...projectToJson(ctx, p, user.id), figures });
+    }
+    res.json(out);
   });
 
   r.post('/project', (req, res) => {
@@ -138,16 +172,18 @@ export function projectRouter(ctx: Ctx): Router {
     ctx.db
       .prepare(
         `UPDATE projects SET name = ?, city = ?, district = ?, description = ?, default_building_width = ?,
-           unit_distribution_settings = ?, updated_at = ? WHERE id = ?`,
+           unit_distribution_settings = ?, mode = ?, updated_at = ? WHERE id = ?`,
       )
       .run(
-        u.name ?? p.name,
+        u.name?.trim() ?? p.name,
         u.city ?? p.city,
         u.district ?? p.district,
         u.description ?? p.description,
         u.defaultBuildingWidth ?? p.default_building_width,
         u.unitDistributionSettings ? toJson(u.unitDistributionSettings) : p.unit_distribution_settings,
-        nowIso(),
+        u.mode === undefined ? (p.mode ?? null) : u.mode,
+        // nur der Arbeitsmodus geändert: kein inhaltlicher Stand – „zuletzt geändert“ der Projektübersicht bleibt
+        Object.keys(u).every((k) => k === 'mode') ? p.updated_at : nowIso(),
         p.id,
       );
     const updated = projectToJson(ctx, getProject(ctx, p.id)!, user.id);
@@ -446,7 +482,11 @@ export function projectRouter(ctx: Ctx): Router {
   const treesJobs = new Map<string, Promise<void>>();
   const lod2Tried = new Set<string>();
   const storeysTried = new Set<string>();
-  const lod2Jobs = new Map<string, Promise<void>>();
+  const lod2Jobs = contextJobs;
+  /** Projekte, deren LoD2-Lücken schon mit OSM gefüllt wurden (oder gerade werden) */
+  const osmFillTried = new Set<string>();
+  /** Projekte, deren Kontext schon mit Overture ergänzt wurde (oder gerade wird) */
+  const overtureFillTried = new Set<string>();
   r.get('/project/:projectId/context', async (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
@@ -459,16 +499,20 @@ export function projectRouter(ctx: Ctx): Router {
         p.context_buildings = toJson(buildings);
       }
     }
-    // in Saxony the context buildings are replaced once by the official LoD2 model (roof shapes), computed in
-    // the background; the client re-requests the context while `buildingsPending` is true
+    // the context buildings are replaced once by the official LoD2 model of the state(s) (roof shapes, Dok. 89),
+    // computed in the background; the client re-requests the context while `buildingsPending` is true
     const bounds = fromJson<number[]>(p.context_bounds, []);
     const stored = fromJson<{ source?: string }[]>(p.context_buildings, []);
-    if (p.context_status === 'READY' && !ctx.cfg.offlineLayers && inSaxony(bounds) && !stored.some((b) => b?.source === 'lod2') && !lod2Tried.has(p.id)) {
+    if (p.context_status === 'READY' && !ctx.cfg.offlineLayers && hasLod2Source(bounds) && untouchedMapboxContext(stored) && !lod2Tried.has(p.id)) {
       lod2Tried.add(p.id);
       const id = p.id;
       const job = computeLod2Buildings(bounds, path.join(path.dirname(ctx.cfg.filesDir), 'lod2'))
-        .then((bs) => {
-          if (bs?.length) ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(bs), id);
+        .then(async (bs) => {
+          if (!bs?.length) return;
+          // Lücken des LoD2 (Laserscan 2016) mit aktuellen OSM-Gebäuden füllen
+          const gaps = await osmGapBuildings(bounds, bs);
+          if (gaps) osmFillTried.add(id);
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...bs, ...(gaps ?? [])]), id);
         })
         .catch((e) => console.warn('[api] LoD2 failed', (e as Error).message))
         .finally(() => lod2Jobs.delete(id));
@@ -489,6 +533,56 @@ export function projectRouter(ctx: Ctx): Router {
           ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson(next), id);
         })
         .catch((e) => console.warn('[api] LoD2 storeys failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    // LoD2-Kontexte von vor dem 22.11.2026: Lücken einmal mit OSM-Gebäuden füllen (Nutzeränderungen bleiben unberührt)
+    if (stored.some((b) => b?.source === 'lod2') && !stored.some((b) => b?.source === 'osm') && !osmFillTried.has(p.id) && !lod2Jobs.has(p.id) && !ctx.cfg.offlineLayers) {
+      osmFillTried.add(p.id);
+      const id = p.id;
+      const job = osmGapBuildings(bounds, stored.filter((b) => b?.source === 'lod2') as unknown as ContextBuilding[])
+        .then((gaps) => {
+          if (!gaps) {
+            osmFillTried.delete(id); // OSM nicht erreichbar: beim nächsten Abruf erneut
+            return;
+          }
+          if (!gaps.length) return;
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          const cur = fromJson<Record<string, unknown>[]>(row?.context_buildings, []);
+          if (cur.some((b) => b.source === 'osm')) return;
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...cur, ...gaps]), id);
+        })
+        .catch((e) => console.warn('[api] OSM gap fill failed', (e as Error).message))
+        .finally(() => lod2Jobs.delete(id));
+      lod2Jobs.set(id, job);
+    }
+    // Overture-Lückenfüller (Dok. 85 §5): einmal je Projekt Gebäude ergänzen, die in Mapbox/LoD2/OSM fehlen (Esri Community Maps,
+    // ML-Gebäude aus Luftbildern). Erst wenn LoD2 und OSM fertig sind (LoD2 ersetzt den Kontext) oder LoD2 ohne Ergebnis blieb; Nutzeränderungen
+    // bleiben, gelöschte Gebäude zählen weiter als belegt und kommen nicht wieder.
+    if (
+      p.context_status === 'READY' &&
+      !ctx.cfg.offlineLayers &&
+      stored.length > 0 &&
+      !stored.some((b) => b?.source === 'overture') &&
+      (!hasLod2Source(bounds) || stored.some((b) => b?.source === 'lod2') || lod2Tried.has(p.id)) &&
+      !overtureFillTried.has(p.id) &&
+      !lod2Jobs.has(p.id)
+    ) {
+      overtureFillTried.add(p.id);
+      const id = p.id;
+      const job = overtureGapBuildings(bounds, stored as unknown as ContextBuilding[])
+        .then((gaps) => {
+          if (!gaps) {
+            overtureFillTried.delete(id); // Overture nicht erreichbar: beim nächsten Abruf erneut
+            return;
+          }
+          if (!gaps.length) return;
+          const row = ctx.db.prepare('SELECT context_buildings FROM projects WHERE id = ?').get(id) as { context_buildings: string } | undefined;
+          const cur = fromJson<Record<string, unknown>[]>(row?.context_buildings, []);
+          if (cur.some((b) => b.source === 'overture')) return;
+          ctx.db.prepare('UPDATE projects SET context_buildings = ? WHERE id = ?').run(toJson([...cur, ...gaps]), id);
+        })
+        .catch((e) => console.warn('[api] Overture gap fill failed', (e as Error).message))
         .finally(() => lod2Jobs.delete(id));
       lod2Jobs.set(id, job);
     }
@@ -521,7 +615,9 @@ export function projectRouter(ctx: Ctx): Router {
       const row = ctx.db.prepare('SELECT context_trees FROM projects WHERE id = ?').get(p.id) as { context_trees: string } | undefined;
       if (row) p.context_trees = row.context_trees;
     }
-    res.json({ ...projectContext(ctx, p), treesPending: treesJobs.has(p.id), buildingsPending: lod2Jobs.has(p.id) });
+    // solange der Kontext noch berechnet wird (direkt nach dem Anlegen), „ausstehend“ melden: sonst fragt die App nie wieder
+    // nach und LoD2/Lückenfüller starten erst beim nächsten Öffnen (Live-Test 28.11.2026)
+    res.json({ ...projectContext(ctx, p), treesPending: treesJobs.has(p.id) || p.context_status !== 'READY', buildingsPending: lod2Jobs.has(p.id) || p.context_status !== 'READY' });
   });
 
   r.get('/project/:projectId/image-overlays', (req, res) => {
@@ -539,10 +635,51 @@ export function projectRouter(ctx: Ctx): Router {
     res.json(body.imageOverlays);
   });
 
+  /* ---------------- Isometrie für die Projektübersicht ---------------- */
+
+  // Der Arbeitsbereich schickt nach dem Öffnen und nach dem Speichern (gedrosselt) eine Isometrie der geplanten Gebäude.
+  // Das Bild wird dekodiert und als JPEG neu kodiert (keine fremden Bytes ablegen), unter einem nicht erratbaren Pfad
+  // gespeichert (Abruf über /api/files ohne Anmeldung, wie die Renderings) und ersetzt das vorige. updated_at bleibt:
+  // die Isometrie ist keine Änderung am Projekt.
+  r.put('/project/:projectId/iso-image', async (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId, P.UPDATE_PROJECT);
+    const body = parse(z.object({ image: z.string().min(32).max(8_000_000) }), req.body);
+    const m = /^data:image\/(png|jpeg);base64,/i.exec(body.image);
+    if (!m) throw new HttpError(400, 'Expected a PNG or JPEG data URL');
+    let jpeg: Buffer;
+    try {
+      const img = await loadImage(Buffer.from(body.image.slice(m[0].length), 'base64'));
+      if (img.width < 16 || img.height < 16 || img.width > 2400 || img.height > 2400) throw new Error('size');
+      const c = createCanvas(img.width, img.height);
+      c.getContext('2d').drawImage(img, 0, 0);
+      jpeg = await c.encode('jpeg', 85);
+    } catch {
+      throw new HttpError(400, 'Invalid image');
+    }
+    const id = access.project.id;
+    const rel = path.posix.join(id, 'iso', `iso-${ISO_STYLE}-${randomToken(18)}.jpg`);
+    const abs = path.join(ctx.cfg.filesDir, rel);
+    fs.mkdirSync(path.dirname(abs), { recursive: true });
+    fs.writeFileSync(abs, jpeg);
+    const prev = (ctx.db.prepare('SELECT iso_image FROM projects WHERE id = ?').get(id) as { iso_image: string | null } | undefined)?.iso_image;
+    ctx.db.prepare('UPDATE projects SET iso_image = ? WHERE id = ?').run(rel, id);
+    if (prev && prev !== rel) fs.rm(path.join(ctx.cfg.filesDir, prev), { force: true }, () => {});
+    res.json({ isoImage: `/api/files/${rel}` });
+  });
+
   return r;
 }
 
 /** Context geometry: no external data source → empty building/tree lists, but valid shape. */
+/**
+ * LoD2 replaces only the untouched first context (Mapbox buildings, nothing hidden, raised or filled in yet): projects
+ * outside Saxony created before the nationwide LoD2 (28.11.2026) keep their edited context.
+ */
+function untouchedMapboxContext(stored: { source?: string; hidden?: boolean; heightDelta?: number }[]): boolean {
+  return stored.every((b) => !b?.source && !b.hidden && !b.heightDelta);
+}
+
 export function projectContext(ctx: Ctx, p: ProjectRow) {
   void ctx;
   const bounds = fromJson<number[]>(p.context_bounds, []);
@@ -556,6 +693,8 @@ export function projectContext(ctx: Ctx, p: ProjectRow) {
     roads: [],
     terrain: null,
     contextBuildings: fromJson(p.context_buildings, [] as unknown[]),
+    /** licence notes of the official LoD2 models among the context buildings (one per state) */
+    buildingAttribution: lod2Attribution(fromJson(p.context_buildings, [] as { source?: string; state?: string }[])),
     contextTrees: fromJson(p.context_trees, [] as unknown[]),
     property: fromJson(p.property, null),
     // shape: { project, evaluations, references, context: { terrain, buildings, trees } }

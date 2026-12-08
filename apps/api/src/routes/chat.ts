@@ -11,7 +11,11 @@ import { nowIso, objectId, uuid } from '../lib/ids.js';
 import { hasPerm, requireProject, type ProjectAccess } from '../lib/permissions.js';
 import { objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
 import { agentLLM, claudeApprove, claudeDeny, claudeMessage, clearTranscript, hasClaudeApproval } from '../lib/agent/agent.js';
+import { listIterations, restoreIteration } from '../lib/agent/iterations.js';
+import { canWrite } from '../lib/agent/tools.js';
 import { llmErrorMessage } from '../lib/agent/llm.js';
+import { locate } from '../lib/agent/locate.js';
+import { createLimiter } from '../lib/rateLimit.js';
 
 type Mode = 'read-only' | 'ask-for-approval' | 'accept-edits';
 type Part =
@@ -25,7 +29,8 @@ type Part =
       status: 'pending' | 'approved' | 'denied';
       input: unknown;
       description: string;
-    };
+    }
+  | { type: 'question' | 'brief' | 'variant' | 'iteration' | 'suggestions'; id: string; [k: string]: unknown };
 
 interface MessageRow {
   id: string;
@@ -50,7 +55,11 @@ interface Statistic {
 const selectionItem = z.union([z.string().max(100), z.object({ id: z.string().max(100), type: z.string().max(40).optional() }).passthrough()]);
 const contextSchema = z.object({ evaluationId: objectIdSchema.optional(), selection: z.array(selectionItem).max(200).optional() }).optional();
 const selectionIds = (sel: z.infer<typeof selectionItem>[] | undefined): string[] =>
-  (sel ?? []).map((x) => (typeof x === 'string' ? x : x.type ? `${x.type} ${x.id}` : x.id));
+  (sel ?? []).map((x) => {
+    if (typeof x === 'string') return x;
+    const name = typeof x.name === 'string' ? x.name.replace(/["\n]/g, ' ').trim().slice(0, 80) : '';
+    return `${x.type ? `${x.type} ` : ''}${x.id}${name ? ` "${name}"` : ''}`;
+  });
 const modeSchema = z.enum(['read-only', 'ask-for-approval', 'accept-edits']);
 
 /* ---------------- SSE helpers ---------------- */
@@ -62,10 +71,18 @@ function openSse(res: Response) {
   res.setHeader('Connection', 'keep-alive');
   res.setHeader('X-Accel-Buffering', 'no');
   res.flushHeaders();
+  // Herzschlag (SSE-Kommentar) alle 15 s: hält Proxys offen und lässt den Browser einen abgebrochenen Server erkennen –
+  // ohne Daten über längere Zeit beendet er den Stream mit einer Meldung (lib/api/http.ts, streamSSE)
+  const beat = setInterval(() => {
+    if (!res.writableEnded) res.write(': ping\n\n');
+  }, SSE_HEARTBEAT_MS);
+  beat.unref?.();
+  res.on('close', () => clearInterval(beat));
   return (event: Record<string, unknown>) => {
     res.write(`data: ${JSON.stringify(event)}\n\n`);
   };
 }
+export const SSE_HEARTBEAT_MS = 15_000;
 
 function chunks(text: string): string[] {
   return text.match(/[^\s]+\s*|\s+/g) ?? [text];
@@ -253,6 +270,23 @@ export function chatRouter(ctx: Ctx): Router {
   const r = Router();
   r.use('/chat', requireAuth(ctx));
 
+  /**
+   * Ort aus der Projektbeschreibung (Dok. 88 §14): Einstieg per Chat vor der Grundstückswahl. Kein Projekt nötig, keine Credits;
+   * je Nutzer höchstens 40 Anfragen pro Stunde.
+   */
+  const locatePerHour = createLimiter(40, 60 * 60 * 1000);
+  r.post('/chat/locate', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ text: z.string().trim().min(1).max(2000) }), req.body);
+    const limit = locatePerHour.hit(user.id);
+    if (!limit.ok) {
+      res.setHeader('Retry-After', String(limit.retryAfterSec));
+      throw new HttpError(429, 'Too many requests. Please try again later.', { retryAfter: limit.retryAfterSec });
+    }
+    // Testumgebung (ctx.llm gesetzt): nur Muster, nie die echte API
+    res.json(await locate(body.text, { apiKey: ctx.llm ? null : ctx.cfg.anthropicApiKey, model: ctx.cfg.locateModel }));
+  });
+
   const messageJson = (m: MessageRow) => ({
     _id: m.id,
     role: m.role,
@@ -278,6 +312,53 @@ export function chatRouter(ctx: Ctx): Router {
     return (ctx.db.prepare('SELECT * FROM evaluations WHERE project_id = ? ORDER BY updated_at DESC LIMIT 1').get(projectId) as EvaluationRow | undefined) ?? null;
   };
 
+  /** Frage-Karte im gespeicherten Chat als beantwortet markieren (für die Anzeige nach dem Neuladen) */
+  const markQuestionAnswered = (projectId: string, userId: string, questionId: string, answers: unknown) => {
+    const rows = ctx.db
+      .prepare("SELECT id, parts FROM chat_messages WHERE project_id = ? AND user_id = ? AND role = 'assistant' AND instr(parts, ?) > 0 ORDER BY created_at DESC LIMIT 3")
+      .all(projectId, userId, questionId) as { id: string; parts: string }[];
+    for (const r of rows) {
+      const parts = fromJson<Part[]>(r.parts, []);
+      let hit = false;
+      const next = parts.map((p) => (p.type === 'question' && p.id === questionId ? ((hit = true), { ...p, status: 'answered', answers }) : p));
+      if (hit) {
+        ctx.db.prepare('UPDATE chat_messages SET parts = ? WHERE id = ?').run(toJson(next), r.id);
+        return;
+      }
+    }
+  };
+
+  /** Verlauf der Iterationen (Dok. 88): alle vom Agenten gespeicherten Stände des Projekts */
+  r.get('/chat/project/:projectId/iterations', (req, res) => {
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, req.params.projectId);
+    res.json({ iterations: listIterations(ctx, req.params.projectId) });
+  });
+
+  /** Stand vor oder nach einer Iteration wiederherstellen */
+  r.post('/chat/project/:projectId/iterations/:iterationId/restore', async (req, res) => {
+    const { user } = authOf(req);
+    const access = requireProject(ctx, user.id, req.params.projectId);
+    if (!canWrite(access)) throw new HttpError(403, 'You may not edit this project.');
+    const body = parse(z.object({ which: z.enum(['before', 'after']) }), req.body);
+    try {
+      const out = await restoreIteration({ ctx, user, access, evaluationId: null, lang: 'en' }, req.params.iterationId, body.which);
+      // Karte im gespeicherten Chat markieren (Anzeige nach dem Neuladen)
+      const rows = ctx.db
+        .prepare('SELECT id, parts FROM chat_messages WHERE project_id = ? AND user_id = ? AND instr(parts, ?) > 0')
+        .all(access.project.id, user.id, req.params.iterationId) as { id: string; parts: string }[];
+      for (const r of rows) {
+        const parts = fromJson<Part[]>(r.parts, []).map((p) => (p.type === 'iteration' && p.iterationId === req.params.iterationId ? { ...p, restored: body.which } : p));
+        ctx.db.prepare('UPDATE chat_messages SET parts = ? WHERE id = ?').run(toJson(parts), r.id);
+      }
+      res.json({ success: true, ...out });
+    } catch (err) {
+      if (err instanceof Error && err.message === 'not-found') throw new HttpError(404, 'Iteration not found');
+      if (err instanceof Error && err.message === 'scenario-gone') throw new HttpError(404, 'Scenario not found');
+      throw err;
+    }
+  });
+
   r.get('/chat/project/:projectId', (req, res) => {
     const { user } = authOf(req);
     requireProject(ctx, user.id, req.params.projectId);
@@ -300,9 +381,21 @@ export function chatRouter(ctx: Ctx): Router {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
     const body = parse(
-      z.object({ content: z.string().trim().min(1, 'content should not be empty').max(2000), context: contextSchema, mode: modeSchema.optional() }),
+      z.object({
+        content: z.string().trim().min(1, 'content should not be empty').max(4000),
+        context: contextSchema,
+        mode: modeSchema.optional(),
+        // Rückfragen (ask_user): Antworten auf die Karten, Frage-id → Option(en) oder eigener Text
+        answers: z.record(z.string().max(40), z.union([z.string().max(500), z.array(z.string().max(500)).max(5)])).optional(),
+        questionId: z.string().max(80).optional(),
+        // erste Nachricht aus der Grundstücksauswahl (Dok. 88)
+        intake: z.boolean().optional(),
+        // Sprache der Oberfläche (Browser), sonst die gespeicherte Einstellung
+        lang: z.string().regex(/^[a-z]{2}$/).optional(),
+      }),
       req.body,
     );
+    if (body.answers && body.questionId) markQuestionAnswered(access.project.id, user.id, body.questionId, body.answers);
     // 1 credit per message – charged before streaming (461 as JSON), also when the stream ends with an error
     chargeCredits(ctx, user.id, ctx.cfg.chatCost, 'chat-message', access.project.id);
     const mode = (body.mode ?? userSettings(user).aiChatMode) as Mode;
@@ -324,12 +417,14 @@ export function chatRouter(ctx: Ctx): Router {
             evaluationId: evaluation?.id ?? null,
             selection: selectionIds(body.context?.selection),
             mode,
-            lang: (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
+            lang: body.lang ?? (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
             messageId,
             send,
             signal: abort.signal,
+            intake: body.intake,
           },
           body.content,
+          body.answers,
         );
         const createdAt = nowIso();
         ctx.db
@@ -387,7 +482,7 @@ export function chatRouter(ctx: Ctx): Router {
   r.post('/chat/project/:projectId/approve', async (req, res) => {
     const { user } = authOf(req);
     const access = requireProject(ctx, user.id, req.params.projectId);
-    const body = parse(z.object({ approvalId: z.string().uuid(), mode: z.enum(['ask-for-approval', 'accept-edits']), context: contextSchema }), req.body);
+    const body = parse(z.object({ approvalId: z.string().uuid(), mode: z.enum(['ask-for-approval', 'accept-edits']), context: contextSchema, lang: z.string().regex(/^[a-z]{2}$/).optional() }), req.body);
     const approval = loadApproval(access.project.id, user.id, body.approvalId);
     const llm = agentLLM(ctx);
     if (llm && hasClaudeApproval(ctx, access.project.id, user.id, approval.id)) {
@@ -411,7 +506,7 @@ export function chatRouter(ctx: Ctx): Router {
             evaluationId: body.context?.evaluationId ?? null,
             selection: selectionIds(body.context?.selection),
             mode: body.mode,
-            lang: (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
+            lang: body.lang ?? (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
             messageId: approval.message_id,
             send,
             signal: abort.signal,

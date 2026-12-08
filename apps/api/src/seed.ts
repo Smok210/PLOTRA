@@ -7,6 +7,7 @@ import { DEFAULT_GLOBAL_INPUTS, DEFAULT_MARKETING_CONSENT, DEFAULT_USER_SETTINGS
 import { getUserByEmail, initialZone, insertEvaluation, insertProject } from './lib/domain.js';
 import { nowIso, objectId } from './lib/ids.js';
 import { recordAgreement } from './routes/auth.js';
+import { freeCreditPeriod } from './lib/credits.js';
 
 export const DEMO_EMAIL = 'demo@plotra.local';
 export const DEMO_REFERENCE_POINT: [number, number] = [13.736234, 51.063757];
@@ -33,7 +34,7 @@ export function seedDemo(ctx: Ctx) {
         'Germany',
         toJson(DEFAULT_USER_SETTINGS),
         toJson(DEFAULT_MARKETING_CONSENT),
-        new Date().toISOString().slice(0, 10),
+        freeCreditPeriod(),
         now,
         now,
       );

@@ -2,7 +2,7 @@
   "version": 8,
   "name": "PLOTRA Terrain",
   "metadata": {
-    "description": "Terrain base map for PLOTRA: no labels, no building footprints, white roads (widths in metres, calibrated for lat 51\u00b0), sage green areas."
+    "description": "Terrain base map for PLOTRA: no labels, no building footprints, white roads (widths in metres, calibrated for lat 51°), sage green areas."
   },
   "center": [
     13.7362,
@@ -20,7 +20,7 @@
       "id": "background",
       "type": "background",
       "paint": {
-        "background-color": "#f4f7f6"
+        "background-color": "#F1F5F2"
       }
     },
     {
@@ -59,8 +59,8 @@
             "pitch",
             "agriculture"
           ],
-          "#e4f0ec",
-          "#d9e8e2"
+          "#E4EBE6",
+          "#BFD0C4"
         ]
       }
     },
@@ -82,7 +82,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#eff2ef"
+        "fill-color": "#F1F5F2"
       }
     },
     {
@@ -103,7 +103,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#eef3f1"
+        "fill-color": "#F1F5F2"
       }
     },
     {
@@ -128,7 +128,7 @@
         false
       ],
       "paint": {
-        "fill-color": "#eef3f1"
+        "fill-color": "#F1F5F2"
       }
     },
     {
@@ -137,7 +137,7 @@
       "source": "composite",
       "source-layer": "landuse_overlay",
       "paint": {
-        "fill-color": "#d9e8e2",
+        "fill-color": "#BFD0C4",
         "fill-opacity": 0.5
       }
     },
@@ -147,7 +147,7 @@
       "source": "composite",
       "source-layer": "water",
       "paint": {
-        "fill-color": "#c5ddd6"
+        "fill-color": "#C1CDD5"
       }
     },
     {
@@ -156,7 +156,7 @@
       "source": "composite",
       "source-layer": "waterway",
       "paint": {
-        "line-color": "#c5ddd6",
+        "line-color": "#ADB7BC",
         "line-width": [
           "interpolate",
           [
@@ -220,7 +220,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -231,9 +231,9 @@
             "zoom"
           ],
           12,
-          0.1665,
+          0.0999,
           22,
-          170.52
+          102.3
         ]
       }
     },
@@ -284,7 +284,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -295,9 +295,9 @@
             "zoom"
           ],
           12,
-          0.333,
+          0.2498,
           22,
-          341.04
+          255.8
         ]
       }
     },
@@ -349,7 +349,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -360,9 +360,9 @@
             "zoom"
           ],
           12,
-          0.333,
+          0.2498,
           22,
-          341.04
+          255.8
         ]
       }
     },
@@ -419,7 +419,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -430,9 +430,9 @@
             "zoom"
           ],
           12,
-          0.5828,
+          0.3747,
           22,
-          596.82
+          383.69
         ]
       }
     },
@@ -483,7 +483,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -494,9 +494,9 @@
             "zoom"
           ],
           12,
-          0.8326,
+          0.4995,
           22,
-          852.6
+          511.49
         ]
       }
     },
@@ -547,7 +547,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -558,9 +558,9 @@
             "zoom"
           ],
           12,
-          0.9159,
+          0.5828,
           22,
-          937.86
+          596.79
         ]
       }
     },
@@ -611,7 +611,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -622,9 +622,9 @@
             "zoom"
           ],
           12,
-          1.0824,
+          0.6661,
           22,
-          1108.38
+          682.09
         ]
       }
     },
@@ -676,7 +676,7 @@
         "line-join": "round"
       },
       "paint": {
-        "line-color": "#ffffff",
+        "line-color": "#FFFFFF",
         "line-width": [
           "interpolate",
           [
@@ -687,9 +687,9 @@
             "zoom"
           ],
           12,
-          1.3322,
+          0.8326,
           22,
-          1364.16
+          852.58
         ]
       }
     }

@@ -1,5 +1,6 @@
 import { isGalleryRecess } from '@/core';
 import { alignCost } from './align';
+import { skewJointTerms } from '../skewJoint';
 import type {
   CostTerms,
   DeriveResult,
@@ -23,7 +24,7 @@ import { furnitureCost, HARD_IN_BF, runProbesP, type ProbeRoom } from '../probes
 import { buildConstraintsT, slack, type FastCon } from './constraints';
 import { compilePattern, type CPattern } from './extents';
 import { expand, slotGuardEnv, type Part, type XCtx } from './expand';
-import { contactLen, facadeContact, rectContact, voidArea, type FCtx } from './frame';
+import { contactLen, facadeContact, rectContact, voidArea, type FCtx, type FLabel } from './frame';
 import { addDesignFlags, designFlags, SHAFT_FAR_COST, WET_OFF_SHAFT } from './design';
 import { compileGuard } from './guards';
 import { evalIntents, OWN_SHAFT, ownShaftBath, shaftContactOf, shaftGapOf, shaftRule } from './intents';
@@ -33,8 +34,11 @@ import type { UnitParams } from './params';
 import { repairFast, type CutInfo } from './repair';
 import { freisitzEval, hasCorridorDiele, netDims, roomEval, roomLabel } from './roomCost';
 import { NIGHT_TYPES, hasKitchen, isLiving } from './tags';
+import { circNetM2, roomStrips, stripTotal } from './strips';
+import { DIELE_MAX_M2 } from '@/core';
 import { bestDecomposition, carveVoids, decompositions, locksHold, mainDecomposition, cutValues, layoutValid, leafRect, rectsByTag, roomRects, toModelTree, toTopo, type Topo } from './tree';
 import type { ProfileView } from '@/model';
+import { FAMILY_MIN_ROOMS, SUN_CONTACT_MIN, SUN_FAMILY_COST, SUN_MIN_COST, SUN_MIN_H, VSC_DEPTH_COST, VSC_DEPTH_MAX_MM, VSC_LOW_PCT, WEST_SLEEP_COST } from '@/rules';
 
 /** Pattern as run by the engine (authored pattern or generated GENERIC grammar). */
 export interface RunSpec {
@@ -107,6 +111,8 @@ export const LIVING_NORTH_COST = 0.8;
 const NORTH_SUN_MAX_H = 2;
 /** facade contact that counts as a window side of the living room (mm) */
 const LIVING_NORTH_MIN_CONTACT = 1000;
+/** Aufenthaltsräume für UMW-B6 (Mindestbesonnung) */
+const SUN_HABITABLE: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
 /** smallest bath window (rough, gen/detail) and the cost of a bath facade strip too short for it */
 const BATH_WINDOW_NET = 885;
 const BATH_BLIND_COST = 0.4;
@@ -222,6 +228,18 @@ function withShaftBites(rects: readonly Rect[], shafts: readonly Rect[]): Rect[]
   return Math.abs(filled.reduce((a, r) => a + areaMm2(r), 0) - areaMm2(bb)) < 1 ? [bb] : [...rects];
 }
 
+/** Kostenterm Streifen (Nutzer 17.11.2026, wie zones.ts LIVING_STRIP_COST: Grundkosten, dazu 1 je m²) */
+export const STRIP_TERM = 'strip';
+const STRIP_COST = 3.0;
+/** Kostenterm Diele + Flur über DIELE_MAX_M2 (wie zones.ts dieleMax) */
+export const DIELE_MAX_TERM = 'dieleMax';
+const DIELE_MAX_COST = 1.0;
+const DIELE_MAX_COST_M2 = 0.5;
+/** Zielwert des Polish (m²): 0,25 m² unter DIELE_MAX_M2 – die Nettofläche der Ableitung weicht vom Plan um bis zu ≈ 0,3 m² ab */
+const DIELE_POLISH_M2 = DIELE_MAX_M2 - 0.25;
+/** true während polishVals (der Term dieleMax gilt nur dort) */
+let polishing = false;
+
 /** RFC 017: net width from which the arm of a living room beside its loggia counts as a room piece, not a sliver (ANNAHME). */
 const LOGGIA_ARM_MIN: Mm = 1500;
 
@@ -316,6 +334,62 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
       terms[k] = (terms[k] ?? 0) + v;
       cost += v;
     };
+    // UMW-B6–B8 (Dok. 49, rules/environment.sun.ts): nur mit Werten der Sonnenrechnung (Label.sunMeasured); mit der
+    // Näherung EV-13 bleibt alles wie bisher
+    {
+      const measured = f.facades.filter((l) => l.sunMeasured && !l.gallery && !l.tags.includes('noWindows'));
+      const touches = (r: { rects: readonly Rect[] }, ls: readonly FLabel[]) => r.rects.some((q) => ls.some((l) => contactLen(q, l) >= SUN_CONTACT_MIN));
+      // B6: hat die Wohnung eine Fensterfassade mit ≥ 1,5 h am 21.3., soll ein Aufenthaltsraum dort liegen …
+      const sunny = measured.filter((l) => l.sunHours >= SUN_MIN_H);
+      const hab = list.filter((r) => SUN_HABITABLE.has(r.type));
+      if (sunny.length && hab.length && !hab.some((r) => touches(r, sunny))) add('sunMin', SUN_MIN_COST);
+      // … in Familienwohnungen (ab 3 Zimmern) der Wohnraum selbst
+      const living = list.filter((r) => isLiving(r.type));
+      if (zimmer >= FAMILY_MIN_ROOMS && sunny.length && living.length && !living.some((r) => touches(r, sunny))) add('sunFamily', SUN_FAMILY_COST);
+      // B7: an stark verbauten Fassaden (VSC < 15 %) flache Aufenthaltsräume (Tiefe senkrecht zur Fassade ≤ 5 m, Achsmaß)
+      const dark = measured.filter((l) => typeof l.vscPct === 'number' && l.vscPct < VSC_LOW_PCT && l.side !== null);
+      if (dark.length) {
+        for (const r of hab) {
+          let over = 0;
+          for (const q of r.rects) {
+            for (const l of dark) {
+              if (contactLen(q, l) < SUN_CONTACT_MIN) continue;
+              const depth = l.side === 'S' || l.side === 'N' ? q.y1 - q.y0 : q.x1 - q.x0;
+              over = Math.max(over, Math.ceil((depth - VSC_DEPTH_MAX_MM) / 1000));
+            }
+          }
+          if (over > 0) add('vscDepth', VSC_DEPTH_COST * over);
+        }
+      }
+      // B8: Schlafraum mit Fenstern ausschließlich nach Westen (sommerliche Überwärmung)
+      for (const r of list) {
+        if (!NIGHT_TYPES.has(r.type)) continue;
+        const ls = measured.filter((l) => touches(r, [l]));
+        if (ls.length && ls.every((l) => l.westFacing === true)) add('westSleep', WEST_SLEEP_COST);
+      }
+    }
+    // Nutzer 17.11.2026 („keine schmalen, langen Raumfortsätze in irgendeinem Raum“, Prüfregel STREIFEN): ein Raumteil schmaler als
+    // 1,25 m netto (Flur 1,20 m, Nebenräume nur Fortsätze) kostet wie in der Zonen-Suche – die Ableitung schiebt die Schnitte, bis
+    // er verschwindet; bleibt er, fällt die Ableitung in der Auswahl je Feld hinter die ohne Streifen (unit/index)
+    {
+      const strip = stripTotal(roomStrips(list, f, params));
+      if (strip > 0) add(STRIP_TERM, STRIP_COST + strip);
+    }
+    // schiefe Ecke (gen/unit/skewJoint.ts): keine Kette aus Nebenräumen quer zur Lagengrenze, Eckraum mit Reserve
+    if (f.skew) {
+      const k = params.options.skewRoomMinScale ?? 1;
+      const st = skewJointTerms(list.map((r) => ({ tag: r.tag, type: r.type, rects: r.rects, area: r.area, minA: params.room(r.type, zimmer).minA / k })), f.skew);
+      for (const [name, v] of Object.entries(st)) add(name, v);
+    }
+    // Nutzervorgabe „Dielen höchstens 12 m²“ (Diele und Flur zusammen, netto – im Plan ein Raum, EV-DIELE-MAX): Kosten wie in der
+    // Zonen-Suche, damit die Schnitte die Fläche den Nebenräumen geben; die Auswahl je Feld zieht Ableitungen darunter vor (unit/index).
+    // Nur im Polish (polishVals, Koordinatenabstieg vom gefundenen Optimum): in der Suche selbst verschob der Term auch Grundrisse
+    // unter 12 m² in ein schlechteres Optimum (Leipziger 1 B3, Z2-3Zi-TIEF-a 2,06 → 2,65), und das Geschoss wich auf andere Felder aus
+    if (polishing) {
+      // netto wie im Plan (Wandanteile je Randstrecke) – die Fläche des Hauptrechtecks unterschätzt eine L-förmige Diele
+      const circ = circNetM2(list, f, params);
+      if (circ > DIELE_POLISH_M2) add(DIELE_MAX_TERM, DIELE_MAX_COST + DIELE_MAX_COST_M2 * (circ - DIELE_POLISH_M2));
+    }
     for (const r of list) {
       // KUECHE.windowlessRequires 'mechVent+shaft': a Küche of its own with less frontage than one window (0,885 m +
       // piers) is windowless and must touch a shaft (G1/SN: 1,8 m of south facade without a window, 2 m from the shaft)
@@ -667,6 +741,32 @@ export function polishVals(
   nonRoom: ReadonlySet<string>,
   maxSweeps: number,
   patternId = '',
+): { vals: number[]; cost: number; terms: CostTerms; sweeps: number } | null {
+  // Nutzervorgabe „Dielen höchstens 12 m²“: zuerst mit dem Term dieleMax; bleibt die Diele mit Flur darüber, gilt der Polish ohne
+  // ihn (unverändert wie bisher) – der Term verschob sonst nur Fläche zwischen Flur, Bad und Abstellraum, ohne die 12 m² zu
+  // erreichen (Z2-4Zi-MITTELZONE-a: Diele 12,4 → 12,5 m², Abstellraum 3,3 → 2,7 m²)
+  const was = polishing;
+  polishing = true;
+  let r: ReturnType<typeof polishRun>;
+  try {
+    r = polishRun(topo, vals0, fast, f, params, intents, nonRoom, maxSweeps, patternId);
+  } finally {
+    polishing = was;
+  }
+  if (r && r.terms[DIELE_MAX_TERM] === undefined) return r;
+  return polishRun(topo, vals0, fast, f, params, intents, nonRoom, maxSweeps, patternId);
+}
+
+function polishRun(
+  topo: Topo,
+  vals0: readonly number[],
+  fast: readonly FastCon[],
+  f: FCtx,
+  params: UnitParams,
+  intents: readonly DoorIntent[],
+  nonRoom: ReadonlySet<string>,
+  maxSweeps: number,
+  patternId: string,
 ): { vals: number[]; cost: number; terms: CostTerms; sweeps: number } | null {
   const vals = [...vals0];
   const byCut: FastCon[][] = topo.cuts.map(() => []);

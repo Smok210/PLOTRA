@@ -1,0 +1,15 @@
+{
+ "Unlock all parts of the building complex to edit its outline.": "Odblokuj wszystkie części zespołu budynków, aby edytować jego obrys.",
+ "The parts enclose a courtyard; such an outline cannot be edited as one polygon.": "Części otaczają dziedziniec; takiego obrysu nie można edytować jako jednego wielokąta.",
+ "The parts of this building complex do not form one connected outline.": "Części tego zespołu budynków nie tworzą spójnego obrysu.",
+ "Delete building complex?": "Usunąć zespół budynków?",
+ "This building is part of a building complex with {n} parts. Delete the whole complex or only this part?": "Ten budynek jest częścią zespołu budynków z {n} częściami. Usunąć cały zespół czy tylko tę część?",
+ "Only this part": "Tylko tę część",
+ "Whole complex ({n} parts)": "Cały zespół ({n} części)",
+ "Select this part only": "Zaznacz tylko tę część",
+ "Select whole building complex": "Zaznacz cały zespół budynków",
+ "{n} parts move, rotate and delete together": "{n} części jest przesuwanych, obracanych i usuwanych razem",
+ "Outline of the building complex: drag the corners, then divide it again into parts.": "Obrys zespołu: przeciągnij wierzchołki, a potem ponownie podziel go na części.",
+ "Divide into parts again": "Podziel ponownie",
+ "Edit outline of the complex": "Edytuj obrys zespołu"
+}

@@ -8,9 +8,17 @@
  *   Abgebrochene Läufe (Sicherheitsbremse) werden nicht gespeichert.
  * - Aufträge liegen im Speicher (1 h nach Abschluss gelöscht); Ergebnisse überdauern über den Cache.
  */
+import { mitreWarp } from '@plotra/engine/mitre';
+import { reliefDTO } from '@plotra/engine/relief';
+import { reliefPlanModel } from '@plotra/planedit/planRelief';
+import { coverDTO } from '@plotra/engine/decompose';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
+import type { NoiseMapStatus } from './environment/types.js';
+import type { JobWind, WindSource } from './environment/wind.js';
+import type { PlanCheckModule } from './planCheck.js';
+import type { LearnedInfo, LearnedPrefs } from './learning.js';
 
 /* ---------------- Schnittstelle zu @plotra/floorplan (dynamisch geladen, wie die Engine) ---------------- */
 
@@ -20,19 +28,143 @@ export interface FloorplanVariantDTO { key: string; aborted: boolean; [k: string
 export interface FloorplanDTO { schema: string; buildingId: string; blockIndex: number; variants: FloorplanVariantDTO[]; notice_de: string | null; attribution: string | null }
 interface GenResultLike { variants: unknown[]; stats: { safetyBrakeHit?: boolean; candidates?: number; skeletons?: number } }
 interface HandleLike { result: Promise<GenResultLike>; onProgress(cb: (p: { phase: string; jobsDone: number; jobsTotal: number; partial?: GenResultLike }) => void): () => void; cancel(): void }
-interface GeneratorLike { generate(input: unknown): HandleLike; dispose(): void }
+interface GeneratorLike { generate(input: unknown, ro?: { accept?: (v: any) => boolean }): HandleLike; dispose(): void }
+/** übernommene Raumanordnung: Wohnung (1-basiert) und Kennung der Ableitung */
+export interface UnitSwapLike { unitIndex: number; id: string }
+/** eine Raumanordnung einer Wohnung (floorplan host/unitAlternatives.ts); `variant` fehlt bei der gewählten ohne übernommene */
+export interface UnitAlternativeLike { id: string; patternId: string; cost: number; current: boolean; unit: { index: number; [k: string]: unknown }; variant?: FloorplanVariantDTO }
+interface UnitAlternativesResultLike { schema: string; variantKey: string; unitIndex: number; found: boolean; reason_de: string | null; alternatives: UnitAlternativeLike[] }
+interface UnitAlternativesRunnerLike {
+  run(input: unknown, o: { variantKey: string; unitIndex: number; swaps?: UnitSwapLike[]; max?: number; frame?: unknown; skew?: unknown[] }): Promise<UnitAlternativesResultLike>;
+  dispose(): void;
+}
+
+/** Antwort der Grundrissbibliothek pro Wohnung (Blockplan: platziert und mit den übrigen Teilstücken zusammengesetzt) */
+export interface UnitAlternativesView {
+  schema: 'plotra-unit-alternatives/1';
+  blockIndex: number;
+  variantIndex: number;
+  /** Schlüssel der Blockvariante, für die die Alternativen gelten (die App prüft, ob sie noch gilt) */
+  variantKey: string;
+  unitIndex: number;
+  /** übernommene Anordnungen, die in jeder Alternative gelten (wie angefragt) */
+  swaps: UnitSwapLike[];
+  /** warum es keine (weiteren) Alternativen gibt */
+  reason_de: string | null;
+  /** erst die gewählte Anordnung (current), dann die Alternativen mit ihrer ganzen Blockvariante */
+  alternatives: UnitAlternativeLike[];
+}
+
+/** Zwischenspeicher der Alternativen je Teilstück, Variante und Wohnung (Arbeitsspeicher, älteste fallen heraus) */
+const ALT_CACHE_MAX = 64;
+
+/**
+ * Landesrecht-Profile, die der Dienst annimmt (= Blöcke in state-profiles.json des Generators, `stateProfileIds()`): alle 16
+ * Länder (Sachsen und Bayern seit 2026-11, die übrigen 14 seit 29.11.2026) und die Musterbauordnung (Rückfall für Standorte ohne
+ * erkanntes Land, Nutzerentscheidung 17.11.2026). Ein Profil wird hier und in der App (siteDefaults.ts) eingetragen – siehe
+ * packages/floorplan/docs/landesprofil-anlegen.md.
+ */
+export const LEGAL_STATES = ['BW', 'BY', 'BE', 'BB', 'HB', 'HH', 'HE', 'MV', 'NI', 'NW', 'RP', 'SL', 'SN', 'ST', 'SH', 'TH', 'MBO'] as const;
+export type LegalState = (typeof LEGAL_STATES)[number];
 
 export interface FloorplanModule {
   blocksOfBuilding(b: unknown): FloorplanBlockGeometry[];
   /** ein oder mehrere Eingaben je Block (schiefe Ecken werden in gerade Teilstücke geteilt) */
-  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown }[]; split: boolean } | { ok: false; reason_de: string };
+  blockToGenInputs(block: FloorplanBlockGeometry, project: unknown): { ok: true; parts: { input: unknown; frame: unknown; skew?: unknown[] }[]; split: boolean; skewed?: boolean; quietRetry?: boolean; reserved?: boolean } | { ok: false; reason_de: string };
+  /** Erschließungsanteil (Diele + Flur je Wohnung, größter Wert der ersten Variante); optional (ältere Pakete: keine Auswahl danach) */
+  planCirculationShare?(plan: FloorplanDTO): number;
   combinePlans(plans: FloorplanDTO[], ctx: { buildingId: string; blockIndex: number; attribution: string | null }): FloorplanDTO;
-  createServerGenerator(o?: { workers?: number }): GeneratorLike;
+  createServerGenerator(o?: { workers?: number; deriveStorePath?: string }): GeneratorLike;
   resultToDTO(r: GenResultLike, frame: unknown, ctx: { buildingId: string; blockIndex: number; attribution: string | null; maxVariants?: number }): FloorplanDTO;
-  placeDTO<T>(dto: T, frame: unknown): T;
+  placeDTO<T>(dto: T, frame: unknown, skew?: unknown[]): T;
+  /** Filter der Kandidaten vor der Auswahl (schiefe Ecken: nur Varianten, die sich regelsicher zurückdrehen lassen); optional (ältere Pakete) */
+  skewAcceptor?(frame: unknown, skew: unknown[] | undefined): ((v: any) => boolean) | null;
   attributionText(): string | null;
   generatorVersion(): string;
+  /** Musterverzeichnis für die Bibliotheksansicht (nur Lesen); optional (ältere Pakete) */
+  patternCatalog?(): unknown;
+  /** Grundrissbibliothek pro Wohnung: Rechenprozess für die Alternativen einer Wohnung; optional (ältere Pakete) */
+  createUnitAlternativesRunner?(o?: { deriveStorePath?: string; version?: string }): UnitAlternativesRunnerLike;
   IDENTITY_FRAME: unknown;
+  /** Prüfteile für bearbeitete Grundrisse (lib/planCheck.ts); optional (ältere Pakete: Prüfung nicht verfügbar) */
+  checkPlanDTO?: PlanCheckModule['checkPlanDTO'];
+  narrowStrips?: PlanCheckModule['narrowStrips'];
+  initData?: PlanCheckModule['initData'];
+  stateLaw?: PlanCheckModule['stateLaw'];
+  /** eigene Wohnungsmuster (Assistent, Nutzer 29.11.2026); optional (ältere Pakete) */
+  customPatternFromSpec?(spec: unknown, author?: string): { ok: boolean; pattern: (Record<string, unknown> & { id: string; label_de: string; unitTypes: string[] }) | null; errors: string[] };
+  benchCustomPattern?(pattern: unknown, state?: string): Record<string, unknown> & { bound: boolean; passes: boolean; derived: number; applicable: number };
+  customPatternGuide?(unitType?: string): unknown;
+  validCustomPatterns?(list: unknown): { id: string }[];
+}
+
+/**
+ * Längste Kette von Ersatzteilungen (Teilung.alt → alt.alt …), die der Dienst je Block nacheinander rechnet, bevor an den Ecken geteilt
+ * wird: 4 = Laubengang-Ecke mit drei Ersatzteilungen und der Galerie ohne Kerne und Felder (Regel LG-6a, engine building.ts
+ * LG_CORNER_ALTS); die Kette der Tiefe je Schenkel hat höchstens drei (engine MAX_ALT_CHAIN)
+ */
+const MAX_ALT = 4;
+/** Windmühle/Kreuzteilung (Dok. 69 §13–15): Ersatzkette je Wohnung – Türlagen × Platten × Typ, zuletzt mit HWR */
+const FAN_MAX_ALT = 8;
+
+/** Umweltwerte eines Blocks (Dok. 49): Lärm und Besonnung je Seite, Standortgefahren */
+const ENV_FIELDS = ['sideNoise', 'sideSun', 'hazards'] as const;
+
+export function hasEnvironmentValues(g: FloorplanBlockGeometry | undefined): boolean {
+  return !!g && ENV_FIELDS.some((k) => g[k] !== undefined);
+}
+
+/**
+ * Blockgeometrie ohne die Umweltwerte der Kartendienste (Rückfall: wie vor Dok. 49 mit Blockrand-Tags und Projekteinstellungen).
+ * `user`: dieselbe Blockgeometrie aus dem Gebäude der Anfrage (vor applyEnvironment) – deren eigene Angaben (manuelle Korrektur
+ * der App) bleiben; ohne sie fallen alle Umweltwerte weg.
+ */
+export function withoutEnvironmentValues(g: FloorplanBlockGeometry, user?: FloorplanBlockGeometry): FloorplanBlockGeometry {
+  const out = { ...g };
+  for (const k of ENV_FIELDS) {
+    if (user?.[k] !== undefined) out[k] = user[k];
+    else delete out[k];
+  }
+  return out;
+}
+
+/** Die Kartendienste haben dem Block Umweltwerte hinzugefügt (sonst gibt es keinen Rückfall ohne sie) */
+export function addedEnvironmentValues(g: FloorplanBlockGeometry | undefined, user?: FloorplanBlockGeometry): boolean {
+  if (!g || !hasEnvironmentValues(g)) return false;
+  if (!user) return true;
+  return ENV_FIELDS.some((k) => JSON.stringify(g[k]) !== JSON.stringify(user[k]));
+}
+
+/**
+ * Lärmregel der Teilung einer Stufe (Regel UMW-L12, Teilung.noise): Wohnungen mit Schlafraum nur an der lauten Seite und Schlafräume
+ * ohne Fenster zur ruhigen Seite; null ohne Teilung.noise (Regel greift nicht)
+ */
+type NoiseKey = [number, number];
+export function noiseKeyOf(g: FloorplanBlockGeometry | undefined): NoiseKey | null {
+  const n = (g?.['teilung'] as { noise?: { loudOnlyBedroomUnits?: number; loudBedrooms?: number } } | undefined)?.noise;
+  return n ? [n.loudOnlyBedroomUnits ?? 0, n.loudBedrooms ?? 0] : null;
+}
+
+/**
+ * Ist der Plan einer Stufe besser als der bisher beste der Kette? Regelkonform vor nicht regelkonform; unter regelkonformen mit Lärmregel
+ * an beiden Teilungen (Nutzervorgabe 17.11.2026) zuerst weniger Wohnungen mit Schlafraum nur an der lauten Seite, dann weniger
+ * Schlafräume ohne Fenster zur ruhigen Seite, erst dann der kleinere Erschließungsanteil; ohne Lärmregel nur der Anteil. Unter nicht
+ * regelkonformen bleibt der erste.
+ */
+export function betterStage(cur: { conform: boolean; share: number; noise: NoiseKey | null }, best: { conform: boolean; share: number; noise: NoiseKey | null } | undefined): boolean {
+  if (!best) return true;
+  if (cur.conform !== best.conform) return cur.conform;
+  if (!cur.conform) return false;
+  if (cur.noise && best.noise) {
+    if (cur.noise[0] !== best.noise[0]) return cur.noise[0] < best.noise[0];
+    if (cur.noise[1] !== best.noise[1]) return cur.noise[1] < best.noise[1];
+  }
+  return cur.share < best.share - 1e-9;
+}
+
+/** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
+function conformPlan(p: FloorplanDTO | undefined): boolean {
+  return !!p?.variants.some((v) => v.conform !== false);
 }
 
 let override: FloorplanModule | null | undefined;
@@ -66,6 +198,12 @@ export type JobStatus = 'queued' | 'running' | 'done' | 'failed' | 'cancelled';
 
 export interface BlockJob {
   blockIndex: number;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2): gerade Mittellinie und halbe Knickwinkel; der gesetzte Plan wird geschert */
+  mitre?: { line: [Pt, Pt]; start?: number; end?: number };
+  /** Verbund (Dok. 69): verdeckte Fassadenstrecken des Gebäudes – dort keine Fenster/Freisitze (engine coverDTO) */
+  covered?: { a: Pt; b: Pt }[];
+  /** plastische Fassade (Dok. 68 §5.4): Sprünge des Abschnitts, der gesetzte Plan wird angepasst (engine reliefDTO) */
+  relief?: { line: [Pt, Pt]; width: number; jogs: { side: 1 | -1; u0: number; u1: number; d: number }[] };
   status: BlockStatus;
   reason?: string;
   /** schiefe Ecke: in gerade Teilstücke geteilt */
@@ -78,6 +216,34 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
+  /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT; Laubengang: andere Wohnungsfolge,
+   * dann dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
+  altTried?: number;
+  /** Geometrie mit der gewählten Teilung (vor den Ersatzteilungen) – für den Lauf ohne Reserve der schiefen Ecke */
+  geom0?: FloorplanBlockGeometry;
+  /** Teilstück mit Reserve der spitzen schiefen Ecke geplant (skewRoomMinScale) */
+  reserved?: boolean;
+  /** Lauf ohne diese Reserve schon versucht */
+  noReserveTried?: boolean;
+  /**
+   * bester bisheriger Plan der Kette, solange weitere Ersatzteilungen gerechnet werden: ein regelkonformer vor einem nicht
+   * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
+   * Teilung, die 3D und Kennzahlen zeigen)
+   */
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
+  /**
+   * ausgelieferter Plan aus einer Ersatzteilung: Stufe der Kette Teilung.alt (1 = erste Ersatzteilung); fehlt = Teilung des Blocks.
+   * Das Gebäude übernimmt diese Teilung (engine adoptTeilungAlternatives, routes/floorplans.ts).
+   */
+  teilungAlt?: number;
+  /** schiefe Ecke mit Lärmseite (UMW-L*): ohne Grundriss noch einmal ohne Lärmangaben rechnen (skewNoise false) */
+  quietRetry?: boolean;
+  /** Rückfall ohne Lärmangaben für die aktuelle Teilung schon versucht */
+  quietTried?: boolean;
+  /** Rückfall ohne Umweltwerte (sideNoise/sideSun/hazards, Dok. 49) schon versucht */
+  envTried?: boolean;
+  /** Blockgeometrie aus dem Gebäude der Anfrage vor applyEnvironment (eigene Umweltangaben des Nutzers für den Rückfall) */
+  geomUser?: FloorplanBlockGeometry;
   /** vorläufige beste Auswahl während der Berechnung (wird beim Abschluss durch `plan` ersetzt) */
   preview?: FloorplanDTO;
 }
@@ -85,6 +251,8 @@ export interface BlockJob {
 interface PartJob {
   input?: unknown;
   frame: unknown;
+  /** Knickdaten eines leicht schiefen, rechtwinklig geplanten Blocks (Zurückdrehen beim Platzieren) */
+  skew?: unknown[];
   key: string;
   /** platzierter Plan des Teilstücks */
   plan?: FloorplanDTO;
@@ -104,6 +272,44 @@ export interface FloorplanJob {
   charged: boolean;
   error?: string;
   progress: JobProgress | null;
+  /** Teilung nach Lärm (Regel UMW-L12), siehe JobRequest.noise */
+  noise?: JobNoise;
+  /** Gebäude, aus dem die Grundrisse entstehen (ohne Kartenwerte), für die Übernahme genutzter Ersatzteilungen (siehe JobRequest.adoptBase) */
+  adoptBase?: Record<string, unknown>;
+  /** Gebäude mit den übernommenen Ersatzteilungen (einmal berechnet, routes/floorplans.ts); null = nichts zu übernehmen */
+  adopted?: { building: Record<string, unknown>; blocks: number[] } | null;
+  /** Einstellungen, mit denen gerechnet wird (die App zeigt genau diese an), siehe JobSettings */
+  settings: JobSettings;
+}
+
+/**
+ * Einstellungen eines Auftrags, wie sie an den Generator gehen: Landesrecht, Hauptwindrichtung (null = keine Windregel), Straßenlärm
+ * von Hand (null = keiner) und die Herkunft des Lärms (Nutzer 17.11.2026: Straße immer nach der Lärmkarte) –
+ * 'map': die Lärmkarte hat alle Außenfassaden beantwortet, es gilt allein die Karte (nichts kartiert = unter der Kartierungsschwelle;
+ * die Angabe von Hand entfällt); 'partial': die Karte hat nur einen Teil beantwortet, für die übrigen Straßenseiten gilt der Rückfall
+ * (streetNoise bzw. Standardannahme); 'manual'/'default': Rückfall, weil die Lärmkarte nicht abrufbar war – Angabe von Hand bzw.
+ * Standardannahme des Generators (Straße laut, Hof ruhig). `noiseMap`: Stand der Karte (Abdeckung, Ballungsraum, Zahl der Fassaden).
+ */
+export interface JobSettings {
+  state: LegalState;
+  windFromDeg: number | null;
+  /**
+   * Herkunft der Windrichtung (Nutzer 17.11.2026: aus Daten): 'station' = aus den Windrosen der DWD-Stationen am Bezugspunkt des
+   * Projekts (`wind`: nächste Station, Entfernung, Zeitraum, Quellenvermerk); 'manual' = Übersteuerung des Nutzers (auch „keine
+   * Windregel“, windFromDeg null); 'default' = Annahme 240°, keine Station in der Nähe (environment/wind.ts)
+   */
+  windSource: WindSource;
+  wind?: JobWind;
+  streetNoise: 'quiet' | 'moderate' | 'loud' | 'very_loud' | null;
+  noiseSource: 'map' | 'partial' | 'manual' | 'default';
+  noiseMap?: NoiseMapStatus;
+  /**
+   * Lernen aus Korrekturen (Dok. 52 §3): gelernte Präferenzen, mit denen gerechnet wurde (Version, Ebene, Faktoren, Text); fehlt =
+   * ohne (Standard, oder der Nutzer hat das Lernen abgeschaltet)
+   */
+  learned?: LearnedInfo;
+  /** eigene Wohnungsmuster des Büros, mit denen gerechnet wurde (Bezeichnungen); fehlt = ohne */
+  customPatterns?: string[];
 }
 
 /**
@@ -125,8 +331,44 @@ export interface JobRequest {
   userId: string;
   projectId: string;
   building: Record<string, unknown> & { id?: string };
+  /**
+   * Gebäude der Anfrage vor applyEnvironment (Dok. 49): für den Rückfall ohne Kartenwerte, der die eigenen Angaben des Nutzers
+   * (sideNoise/sideSun/Gefahren) behält. Ohne Angabe fallen im Rückfall alle Umweltwerte weg.
+   */
+  userBuilding?: Record<string, unknown>;
   blockIndex?: number;
-  project: { state: 'SN' | 'BY'; mix?: Record<string, number>; effort?: 'fast' | 'normal' };
+  /**
+   * windFromDeg: Hauptwindrichtung (UMW-W1); streetNoise: Lärmstufe der Straßenseite im geschlossenen Blockrand (UMW-L*,
+   * Projekteinstellung der App); Lärmwerte je Fassade kommen mit dem Gebäude (Block.sideNoise, siehe blocksOfBuilding)
+   */
+  project: { state: LegalState; mix?: Record<string, number>; effort?: 'fast' | 'normal'; windFromDeg?: number; streetNoise?: 'quiet' | 'moderate' | 'loud' | 'very_loud'; facadeGrid?: { fieldMm: number; widthsMm: number[] } };
+  /**
+   * Regel UMW-L12: der Server hat die Teilung dieser Blöcke mit den Lärmwerten neu abgeleitet (routes/floorplans.ts, environment/teilung.ts);
+   * `alternative`: bewertete Laubengang-Fassung bei sehr hohem Lärm (ohne ihr Gebäude)
+   */
+  noise?: JobNoise;
+  /**
+   * Gebäude, aus dem die Grundrisse entstehen, wie es die App bekommt (ohne Kartenwerte): plant ein Block erst mit einer Ersatzteilung,
+   * übernimmt die Antwort sie in dieses Gebäude (Befund, Teilung.noise und Mixangaben passen dann zum Grundriss)
+   */
+  adoptBase?: Record<string, unknown>;
+  /** Herkunft des Lärms (JobSettings.noiseSource); ohne Angabe aus project.streetNoise abgeleitet ('manual' bzw. 'default') */
+  noiseSource?: JobSettings['noiseSource'];
+  /** Stand der Lärmkarte (JobSettings.noiseMap) */
+  noiseMap?: NoiseMapStatus;
+  /** Herkunft der Windrichtung (JobSettings.windSource, .wind); ohne Angabe 'manual' mit project.windFromDeg, sonst keine Windregel */
+  windSource?: WindSource;
+  wind?: JobWind;
+  /** wirksame gelernte Präferenzen des Nutzers (lib/learning.ts effectiveLearned); gehen als ProjectSettings.learned an den Generator */
+  learned?: { settings: LearnedPrefs; info: LearnedInfo } | null;
+  /** freigegebene eigene Wohnungsmuster des Büros (lib/unitPatterns.ts); gehen als ProjectSettings.customPatterns an den Generator */
+  customPatterns?: { patterns: unknown[]; labels: string[] } | null;
+}
+
+/** Teilung nach Lärm im Auftrag (Regel UMW-L12) */
+export interface JobNoise {
+  blocks: number[];
+  alternative?: { kind: string; selected: boolean; summary_de: string; base: unknown; alt: unknown; depthReducedM: number };
 }
 
 export interface FloorplanServiceDeps {
@@ -135,6 +377,11 @@ export interface FloorplanServiceDeps {
 }
 
 const KEEP_FINISHED_MS = 60 * 60 * 1000;
+/**
+ * Erschließungsanteil (Diele + Flur ≤ ~15 % der Wohnfläche, Qualitätsmaß des Nutzers), ab dem der Server nach einem gelieferten Plan
+ * die übrigen Ersatzteilungen der Kette ebenfalls rechnet und den kompaktesten nimmt (wie CIRCULATION_SHARE_LIMIT in @plotra/floorplan)
+ */
+const CIRCULATION_LIMIT = 0.15;
 const PROGRESS_MIN_MS = 500;
 /** vorläufige Auswahl höchstens alle 2 s umrechnen (DTO + Zeichnung kosten Zeit im Hauptthread) */
 const PREVIEW_MIN_MS = 2000;
@@ -145,11 +392,20 @@ export class FloorplanService {
   private running: { job: FloorplanJob; handle: HandleLike | null } | null = null;
   private gen: GeneratorLike | null = null;
   private mod: FloorplanModule | null = null;
+  private altRunner: UnitAlternativesRunnerLike | null = null;
+  private altCache = new Map<string, Promise<UnitAlternativesResultLike>>();
 
   constructor(private ctx: Ctx, private deps: FloorplanServiceDeps) {}
 
   get(id: string): FloorplanJob | undefined {
     return this.jobs.get(id);
+  }
+
+  /** jüngster Auftrag eines Nutzers für ein Gebäude im Projekt (Assistent: Grundrisse lesen) */
+  latestFor(userId: string, projectId: string, buildingId: string): FloorplanJob | undefined {
+    let best: FloorplanJob | undefined;
+    for (const j of this.jobs.values()) if (j.userId === userId && j.projectId === projectId && j.buildingId === buildingId && (!best || j.createdAt >= best.createdAt)) best = j;
+    return best;
   }
 
   openJobsOf(userId: string): number {
@@ -166,22 +422,26 @@ export class FloorplanService {
     if (!mod) throw new Error(`@plotra/floorplan nicht verfügbar${lastError ? `: ${lastError}` : ''}`);
     this.mod = mod;
     const buildingId = String(req.building.id ?? '');
-    const geoms = mod.blocksOfBuilding(req.building);
+    const geoms = mod.blocksOfBuilding(req.building).map((g, i) => withComplex(req.building, i, g));
+    const userGeoms = req.userBuilding && req.userBuilding !== req.building ? mod.blocksOfBuilding(req.userBuilding).map((g, i) => withComplex(req.userBuilding!, i, g)) : null;
     const picked = req.blockIndex === undefined ? geoms.map((g, i) => [i, g] as const) : geoms[req.blockIndex] ? [[req.blockIndex, geoms[req.blockIndex]!] as const] : [];
-    const settings = { state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs };
+    const settings = {
+      state: req.project.state, mix: req.project.mix, effort: req.project.effort ?? 'normal', nVariants: 10, safetyMs: this.ctx.cfg.floorplanSafetyMs,
+      ...(req.project.windFromDeg !== undefined ? { windFromDeg: req.project.windFromDeg } : {}),
+      ...(req.project.streetNoise ? { streetNoise: req.project.streetNoise } : {}),
+      // Fassadenraster (Dok. 94): Fenster auf Feldmitten, Breiten aus der Formatfamilie; steckt im Eingang des Generators und damit im Cache-Schlüssel
+      ...(req.project.facadeGrid ? { facadeGrid: req.project.facadeGrid } : {}),
+      ...(req.learned ? { learned: req.learned.settings } : {}),
+      ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.patterns } : {}),
+    };
     const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, settings };
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}), ...mitreOf(req.building, blockIndex) };
       if (!this.plan(mod, b, settings)) return b;
-      if (b.parts.every((p) => p.plan)) {
+      // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
+      // die Warteschlange
+      while (b.status === 'pending' && b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
-        // Winkel ohne Variante im Cache: Rückfall sofort aus dem Cache, sonst in die Warteschlange
-        if (this.needsSplit(b)) {
-          b.retried = true;
-          b.status = 'pending';
-          delete b.plan;
-          this.plan(mod, b, { ...settings, splitCorners: 'all' });
-          if (b.parts.every((p) => p.plan)) this.finishBlock(mod, b, buildingId, 'cached');
-        }
+        this.nextStage(mod, b, settings);
       }
       return b;
     });
@@ -197,6 +457,19 @@ export class FloorplanService {
       cost: pending ? this.ctx.cfg.floorplanCost : 0,
       charged: false,
       progress: null,
+      settings: {
+        state: req.project.state,
+        windFromDeg: req.project.windFromDeg ?? null,
+        windSource: req.windSource ?? 'manual',
+        ...(req.wind ? { wind: req.wind } : {}),
+        streetNoise: req.project.streetNoise ?? null,
+        noiseSource: req.noiseSource ?? (req.project.streetNoise ? 'manual' : 'default'),
+        ...(req.noiseMap ? { noiseMap: req.noiseMap } : {}),
+        ...(req.learned ? { learned: req.learned.info } : {}),
+        ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.labels } : {}),
+      },
+      ...(req.noise ? { noise: req.noise } : {}),
+      ...(req.adoptBase ? { adoptBase: req.adoptBase } : {}),
       ...(pending ? {} : { finishedAt: nowIso() }),
     };
     this.jobs.set(job.id, job);
@@ -206,6 +479,23 @@ export class FloorplanService {
     } else this.emit(job, 'floorPlanReady');
     this.gc();
     return job;
+  }
+
+  /**
+   * Interner Generatorlauf außerhalb der Warteschlange (Benchmark-Gate des Lernens): ein Block, Ergebnis als DTO; rechnet im
+   * selben Pool wie die Aufträge, ohne Cache, ohne Kosten.
+   */
+  async runInternal(block: unknown, settings: Record<string, unknown>): Promise<{ variants: { grade?: string; conform?: boolean; findings?: unknown[] }[]; meta?: { skeletonKey: string | null; accessPreferenceMissed: boolean } } | null> {
+    const mod = await loadFloorplan();
+    if (!mod) return null;
+    const a = mod.blockToGenInputs(block as never, settings as never) as { parts?: { input: unknown }[] } | null;
+    const part = a?.parts?.[0];
+    if (!part) return null;
+    const r = await this.generator(mod).generate(part.input).result;
+    const dto = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: 'learning-gate', blockIndex: 0, attribution: null, maxVariants: 5 }) as unknown as Record<string, unknown>;
+    // für Prüfungen des Assistenten (nicht für die App): gewähltes Skelett und ob ein Erschließungswunsch nicht erfüllbar war
+    const rr = r as unknown as { variants?: { decisionPath?: { skeletonKey?: string } }[]; rejections?: { ruleId?: string; key?: string }[] };
+    return { ...dto, meta: { skeletonKey: rr.variants?.[0]?.decisionPath?.skeletonKey ?? null, accessPreferenceMissed: (rr.rejections ?? []).some((x) => x.ruleId === 'ACCESS-PREF' && x.key === 'accessPreference') } } as never;
   }
 
   cancel(id: string): FloorplanJob | undefined {
@@ -225,6 +515,116 @@ export class FloorplanService {
     this.running?.handle?.cancel();
     this.gen?.dispose();
     this.gen = null;
+    this.altRunner?.dispose();
+    this.altRunner = null;
+  }
+
+  /**
+   * Grundrissbibliothek pro Wohnung (Nutzer 05.12.2026): die alternativen Raumanordnungen, die der Generator für das Feld der Wohnung
+   * `unitIndex` (1-basiert, units[].index des Blockplans) in der Blockvariante `variantIndex` findet – jede als ganze Blockvariante,
+   * in der nur diese Wohnung getauscht ist (platziert wie der Plan, mit den übrigen Teilstücken in derselben Variante zusammengesetzt).
+   * Der Lauf des Teilstücks wird in einem eigenen Rechenprozess neu gerechnet (deterministisch, gleiche Varianten wie der Auftrag) –
+   * ohne Kosten, Ergebnisse je Teilstück, Variante und Wohnung zwischengespeichert. `swaps`: schon übernommene Anordnungen derselben
+   * Blockvariante (Wohnung des Blockplans, Kennung der Ableitung) – sie gelten in jeder Alternative, auch in anderen Teilstücken. Nicht verfügbar (null + Grund), wenn der Plan des
+   * Abschnitts nicht aus der zuletzt gerechneten Teilung stammt (Ersatzteilung) oder der Generator die Funktion nicht kennt.
+   */
+  async unitAlternatives(job: FloorplanJob, blockIndex: number, variantIndex: number, unitIndex: number, swaps: readonly UnitSwapLike[] = []): Promise<UnitAlternativesView | { unavailable: string }> {
+    const mod = this.mod ?? (await loadFloorplan());
+    if (!mod?.createUnitAlternativesRunner) return { unavailable: 'Der Grundrissgenerator kennt die Grundrissbibliothek pro Wohnung noch nicht – packages/floorplan neu bauen.' };
+    const b = job.blocks.find((x) => x.blockIndex === blockIndex);
+    const v = b?.plan?.variants[variantIndex];
+    if (!b || !v) return { unavailable: 'Für diesen Abschnitt liegt kein Grundriss vor.' };
+    const none = 'Für diesen Abschnitt lassen sich keine Alternativen je Wohnung bilden (Grundriss aus einer Ersatzteilung oder Sonderform).';
+    // der ausgelieferte Plan muss aus den Teilstücken stammen, die der Block zuletzt gerechnet hat (combinePlans: Schlüssel mit „+“)
+    const pv = b.parts.map((p) => p.plan?.variants[variantIndex]);
+    if (!pv.length || pv.some((x) => !x) || pv.map((x) => x!.key).join('+') !== v.key || !b.geom) return { unavailable: none };
+    /** Teilstück und Wohnung darin (1-basiert) zu einer Wohnung des Blockplans */
+    const counts = pv.map((x) => ((x as { units?: unknown[] }).units ?? []).length);
+    const locate = (ui: number): { k: number; local: number } | null => {
+      let offset = 0;
+      for (let j = 0; j < counts.length; j++) {
+        if (ui > offset && ui <= offset + counts[j]!) return { k: j, local: ui - offset };
+        offset += counts[j]!;
+      }
+      return null;
+    };
+    const at = locate(unitIndex);
+    if (!at) return { unavailable: 'Diese Wohnung gibt es in der Variante nicht.' };
+    const swapsOf = new Map<number, UnitSwapLike[]>();
+    for (const sw of swaps) {
+      const l = locate(sw.unitIndex);
+      if (!l) return { unavailable: 'Eine übernommene Raumanordnung passt nicht mehr zu dieser Variante – bitte die Grundrisse neu berechnen.' };
+      swapsOf.set(l.k, [...(swapsOf.get(l.k) ?? []), { unitIndex: l.local, id: sw.id }]);
+    }
+    let inputs: ReturnType<FloorplanModule['blockToGenInputs']> | null = null;
+    /** Lauf eines Teilstücks im Rechenprozess (zwischengespeichert); null = Eingabe passt nicht mehr zum Auftrag */
+    const runPart = (k: number, local: number, sw: UnitSwapLike[]): Promise<UnitAlternativesResultLike> | null => {
+      const part = b.parts[k]!;
+      const ck = `${part.key}|${pv[k]!.key}|${local}|${JSON.stringify(sw)}`;
+      const hit = this.altCache.get(ck);
+      if (hit) return hit;
+      // Eingabe des Teilstücks wie beim Auftrag (deterministischer Adapter); nur wenn sie denselben Cache-Schlüssel ergibt
+      inputs ??= mod.blockToGenInputs(b.geom!, b.settings ?? {});
+      const cand = inputs.ok ? inputs.parts[k] : undefined;
+      if (!cand) return null;
+      const hash = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(cand.input));
+      if (cand.skew?.length) hash.update(JSON.stringify({ skew: cand.skew, frame: cand.frame }));
+      if (hash.digest('hex') !== part.key) return null;
+      this.altRunner ??= mod.createUnitAlternativesRunner!({ ...(this.ctx.cfg.floorplanUnitCache ? { deriveStorePath: this.ctx.cfg.floorplanUnitCache } : {}), version: mod.generatorVersion() });
+      const pending = this.altRunner.run(cand.input, { variantKey: pv[k]!.key, unitIndex: local, frame: cand.frame, ...(sw.length ? { swaps: sw } : {}), ...(cand.skew?.length ? { skew: cand.skew } : {}) });
+      this.altCache.set(ck, pending);
+      while (this.altCache.size > ALT_CACHE_MAX) this.altCache.delete(this.altCache.keys().next().value!);
+      pending.catch(() => this.altCache.delete(ck));
+      return pending;
+    };
+    const one = (variants: FloorplanVariantDTO[]): FloorplanDTO => ({ schema: 'plotra-floorplan/1', buildingId: '', blockIndex, variants, notice_de: null, attribution: null });
+    // übrige Teilstücke in dieser Variante: wie geplant, mit übernommenen Anordnungen ihre neu gebildete Variante (gesetzt)
+    const others: FloorplanDTO[] = [];
+    for (let j = 0; j < b.parts.length; j++) {
+      const p = b.parts[j]!;
+      const sw = swapsOf.get(j);
+      if (j === at.k || !sw?.length) {
+        others.push(one([p.plan!.variants[variantIndex]!]));
+        continue;
+      }
+      const run = runPart(j, sw[0]!.unitIndex, sw);
+      const cur = run ? (await run).alternatives.find((x) => x.current)?.variant : undefined;
+      if (!cur) return { unavailable: 'Die übernommenen Raumanordnungen lassen sich nicht mehr zusammen planen – bitte die Grundrisse neu berechnen.' };
+      others.push(placeMitred(mod, one([cur]), p.frame, p.skew, b));
+    }
+    const run = runPart(at.k, at.local, swapsOf.get(at.k) ?? []);
+    if (!run) return { unavailable: none };
+    const r = await run;
+    const part = b.parts[at.k]!;
+    const alternatives: UnitAlternativeLike[] = [];
+    for (const x of r.alternatives) {
+      // gewählte Anordnung ohne übernommene im Teilstück: die Wohnung des Blockplans (die App hat die Variante)
+      if (x.current && !x.variant) {
+        const u = (v as { units?: { index: number }[] }).units?.[unitIndex - 1];
+        if (u) alternatives.push({ id: x.id, patternId: x.patternId, cost: x.cost, current: true, unit: u });
+        continue;
+      }
+      if (!x.variant) continue;
+      // wie der Auftrag: setzen (Rahmen, schiefe Ecke, Gelenk, Sprünge, Verbund), dann mit den übrigen Teilstücken in dieser Variante
+      const placed = placeMitred(mod, one([x.variant]), part.frame, part.skew, b);
+      if (!placed.variants.length) continue;
+      const plans = others.map((p, j) => (j === at.k ? placed : p));
+      const combined = mod.combinePlans(plans, { buildingId: job.buildingId, blockIndex, attribution: b.plan!.attribution }).variants[0];
+      const u = (combined as { units?: { index: number }[] } | undefined)?.units?.[unitIndex - 1];
+      if (!combined || !u) continue;
+      alternatives.push({ id: x.id, patternId: x.patternId, cost: x.cost, current: x.current, unit: u, variant: { ...combined, rank: (v as { rank?: number }).rank ?? variantIndex + 1 } });
+    }
+    if (!alternatives.length && r.reason_de) return { unavailable: r.reason_de };
+    return {
+      schema: 'plotra-unit-alternatives/1',
+      blockIndex,
+      variantIndex,
+      variantKey: v.key,
+      unitIndex,
+      swaps: [...swaps],
+      reason_de: alternatives.length > 1 ? null : (r.reason_de ?? 'Der Generator findet für das Feld dieser Wohnung keine weitere Raumanordnung.'),
+      alternatives,
+    };
   }
 
   /** öffentliche Sicht eines Auftrags (ohne Eingaben, Rahmen und Cache-Schlüssel) */
@@ -239,7 +639,13 @@ export class FloorplanService {
       progress: job.progress,
       position: job.status === 'queued' ? this.queue.indexOf(job) + 1 : 0,
       error: job.error ?? null,
-      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null) })),
+      // womit gerechnet wird: die App zeigt diese Werte an (erkannt bzw. übersteuert), Server und App laufen nicht auseinander
+      settings: job.settings,
+      // Generatorstand (Cache-Schlüssel): der Editor friert ihn mit der Ausgangsfassung ein und erkennt so einen neueren Stand (Dok. 52 E4)
+      generatorVersion: this.mod?.generatorVersion() ?? null,
+      // Regel UMW-L12: Blöcke mit neu abgeleiteter Teilung und Laubengang-Alternative (Bericht)
+      noiseTeilung: job.noise ? { blocks: job.noise.blocks, alternative: job.noise.alternative ?? null } : null,
+      blocks: job.blocks.map((b) => ({ blockIndex: b.blockIndex, status: b.status, reason: b.reason ?? null, split: b.split ?? false, plan: b.plan ?? null, preview: b.plan ? null : (b.preview ?? null), ...(b.teilungAlt ? { teilungAlt: b.teilungAlt } : {}) })),
     };
   }
 
@@ -255,24 +661,129 @@ export class FloorplanService {
       return false;
     }
     b.parts = a.parts.map((p) => {
-      const key = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(p.input)).digest('hex');
+      // die Auswahl hängt bei schiefen Ecken von den Knickdaten ab (skewAcceptor) – sie gehören dann in den Schlüssel
+      const hash = crypto.createHash('sha256').update(mod.generatorVersion()).update(JSON.stringify(p.input));
+      if (p.skew?.length) hash.update(JSON.stringify({ skew: p.skew, frame: p.frame }));
+      const key = hash.digest('hex');
       const hit = this.cacheGet(key);
-      return hit ? { frame: p.frame, key, plan: mod.placeDTO(hit, p.frame) } : { input: p.input, frame: p.frame, key };
+      const skew = p.skew?.length ? { skew: p.skew } : {};
+      return hit ? { frame: p.frame, ...skew, key, plan: placeMitred(mod, hit, p.frame, p.skew, b) } : { input: p.input, frame: p.frame, ...skew, key };
     });
     b.split = a.split || undefined;
     if (!b.split) delete b.split;
+    b.quietRetry = a.quietRetry || undefined;
+    if (!b.quietRetry) delete b.quietRetry;
+    b.reserved = a.reserved || undefined;
+    if (!b.reserved) delete b.reserved;
     return true;
+  }
+
+  /**
+   * Rückfallkette nach einem fertig zusammengesetzten Plan (finishBlock). Reihenfolge:
+   * 0. ohne Plan, schiefe Ecke mit Lärmseite (Regelwerk Umweltfaktoren, `quietRetry`): dieselbe Teilung ohne Lärmangaben
+   *    (skewNoise false) – wie vor dem Regelwerk; je Teilung einmal (quietTried wird bei der nächsten Ersatzteilung zurückgesetzt);
+   * 0b. ohne Plan, Block mit Umweltwerten der Kartendienste (Dok. 49, sideNoise/sideSun/hazards): dieselbe Teilung ohne sie, eigene
+   *    Angaben des Nutzers (userBuilding) bleiben (einmal je Block; danach
+   *    rechnen auch die Ersatzteilungen ohne Umweltwerte);
+   * 1. Ersatzteilungen der Engine (Teilung.alt → alt.alt …, höchstens MAX_ALT), solange kein Plan der Kette regelkonform ist
+   *    (keine Variante oder keine regelkonforme, Zweig Laubengang) oder seine Erschließung über CIRCULATION_LIMIT liegt (Zweig Tiefe
+   *    je Schenkel). Laubengang: andere Wohnungsfolge an derselben Galerie, zuletzt dieselbe Galerie ohne Kerne und Felder (freie
+   *    Suche an der Galerieseite, Regel LG-6). Von den gelieferten Plänen gilt am Ende ein regelkonformer mit dem kleinsten Anteil,
+   *    ohne regelkonformen der erste mit Varianten (gleiche Erschließung wie die Teilung in 3D);
+   * 2. ohne Plan (nicht nach SKEW-UNSAFE): die gewählte Teilung ohne Reserve der spitzen schiefen Ecke (die Regelprüfung nach dem
+   *    Zurückdrehen bleibt);
+   * 3. ohne Plan: an den Ecken in gerade Arme teilen (nicht bei SKEW-UNSAFE, Nutzervorgabe).
+   * true = neue Stufe angelegt (Status pending; ihre Teilstücke können schon aus dem Cache kommen).
+   */
+  private nextStage(mod: FloorplanModule, b: BlockJob, settings: Record<string, unknown>): boolean {
+    const has = !!b.plan?.variants.length;
+    if (has) {
+      const share = mod.planCirculationShare?.(b.plan!) ?? 0;
+      const conform = conformPlan(b.plan);
+      const noise = noiseKeyOf(b.geom);
+      if (betterStage({ conform, share, noise }, b.best)) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
+    }
+    const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
+      // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis
+      // stehen. Vorher überschrieb „Teilstücke zu kurz“ den eigentlichen Grund des Generators (23.11.2026: Eckabschnitt mit neun
+      // Geschossen, Hochhaus – außerhalb des Anwendungsbereichs).
+      const prev = { status: b.status, plan: b.plan, geom: b.geom, parts: b.parts, split: b.split, quietRetry: b.quietRetry, reserved: b.reserved, reason: b.reason };
+      b.status = 'pending';
+      delete b.plan;
+      b.geom = geom;
+      if (this.plan(mod, b, s)) return true;
+      Object.assign(b, prev);
+      for (const k of ['plan', 'geom', 'split', 'quietRetry', 'reserved', 'reason'] as const) if (prev[k] === undefined) delete b[k];
+      return false;
+    };
+    if (!has && b.quietRetry && !b.quietTried) {
+      b.quietTried = true;
+      if (restart(b.geom!, { ...settings, skewNoise: false })) return true;
+    }
+    // Umweltwerte (Dok. 49: Lärmkarte, Besonnung, Gefahren) dürfen höchstens umsortieren: ohne Plan dieselbe Teilung ohne sie
+    if (!has && !b.envTried && addedEnvironmentValues(b.geom, b.geomUser)) {
+      b.envTried = true;
+      if (restart(withoutEnvironmentValues(b.geom!, b.geomUser), settings)) return true;
+    }
+    const alt = (b.geom?.['teilung'] as { alt?: unknown } | undefined)?.alt;
+    if ((!b.best || !b.best.conform || b.best.share > CIRCULATION_LIMIT) && alt && (b.altTried ?? 0) < MAX_ALT) {
+      b.altTried = (b.altTried ?? 0) + 1;
+      b.quietTried = false;
+      if (restart({ ...b.geom!, teilung: alt }, settings)) return true;
+    }
+    // Windmühle (Dok. 69 §13): Wohnung ohne regelkonformen Grundriss – nächste Platte bzw. ein Typ kleiner (fanArm.alt)
+    const fanAlt = (b.geom?.['fanArm'] as { alt?: unknown } | undefined)?.alt;
+    if ((!b.best || !b.best.conform) && fanAlt && (b.altTried ?? 0) < FAN_MAX_ALT) {
+      b.altTried = (b.altTried ?? 0) + 1;
+      if (restart({ ...b.geom!, fanArm: fanAlt }, settings)) return true;
+    }
+    if (b.best) {
+      // bester gelieferter Plan der Kette
+      b.plan = b.best.plan;
+      b.status = b.best.status === 'done' || b.status === 'done' ? 'done' : b.best.status;
+      if (b.best.split) b.split = true;
+      else delete b.split;
+      if (b.best.depth > 0) b.teilungAlt = b.best.depth;
+      else delete b.teilungAlt;
+      delete b.best;
+      delete b.preview;
+      return false;
+    }
+    // nicht nach SKEW-UNSAFE: ohne Reserve ließe sich der Grundriss noch schlechter zurückdrehen; die Meldung bleibt (kein Teilen)
+    if (b.reserved && !b.noReserveTried && b.geom0 && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE')) {
+      b.noReserveTried = true;
+      if (restart(b.envTried ? withoutEnvironmentValues(b.geom0, b.geomUser) : b.geom0, { ...settings, skewReserve: false })) return true;
+    }
+    if (this.needsSplit(b)) {
+      b.retried = true;
+      return restart(b.geom ?? b.geom0!, { ...settings, splitCorners: 'all' });
+    }
+    return false;
   }
 
   /** Winkel (Knick in der Mittellinie) ohne Variante und ohne Rückfall-Versuch */
   private needsSplit(b: BlockJob): boolean {
-    return !b.retried && !b.plan?.variants.length && (b.geom?.centerline.length ?? 0) >= 3;
+    // SKEW-UNSAFE: kein Rückfall auf Teilen (Nutzervorgabe), die Meldung wird ausgeliefert
+    return !b.retried && !b.plan?.variants.length && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE') && (b.geom?.centerline.length ?? 0) >= 3;
   }
 
   /** setzt den Plan des Blocks aus den platzierten Teilstücken zusammen (Quellenhinweis aktuell, nicht aus dem Cache) */
   private finishBlock(mod: FloorplanModule, b: BlockJob, buildingId: string, status: 'done' | 'cached') {
     const plans = b.parts.map((p) => p.plan).filter((p): p is FloorplanDTO => !!p);
     b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
+    // Eckteilung aus einer älteren Engine-Version (vor Revision 2: Wohnungen über beliebige Kernseiten erschlossen) ohne Grundriss:
+    // Hinweis, den Baukörper neu zu generieren (Nutzer 13.11.2026: Eingänge nur am Geschosspodest, Eckkern mit Stichflur)
+    const rev = (b.geom?.['teilung'] as { revision?: number } | undefined)?.revision;
+    if (!b.plan.variants.length && (b.geom?.centerline.length ?? 0) >= 3 && b.geom?.['teilung'] && (rev ?? 1) < 2) {
+      const hint = 'Die Wohnungsteilung dieser Ecke stammt aus einer älteren Version – bitte den Baukörper neu generieren und die Grundrisse danach berechnen.';
+      b.plan = { ...b.plan, notice_de: b.plan.notice_de ? `${b.plan.notice_de} ${hint}` : hint };
+    }
+    // Punkthaus-Teilung vor Revision 16 (Querkern innen: die Wohnung hinter Treppe und Aufzug hat keinen Eingang) ohne Grundriss:
+    // derselbe Hinweis – seit Revision 16 steht dort der Eckkern mit Stichflur, die gespeicherte Teilung muss neu entstehen
+    if (!b.plan.variants.length && b.geom && (rev ?? 1) < 16 && isOldPointTeilung(b.geom)) {
+      const hint = 'Die Wohnungsteilung dieses Punkthauses stammt aus einer älteren Version (Kern ohne Stichflur) – bitte den Baukörper neu generieren und die Grundrisse danach berechnen.';
+      b.plan = { ...b.plan, notice_de: b.plan.notice_de ? `${b.plan.notice_de} ${hint}` : hint };
+    }
     delete b.preview;
     b.status = status;
     for (const p of b.parts) delete p.input;
@@ -280,7 +791,8 @@ export class FloorplanService {
 
   private generator(mod: FloorplanModule): GeneratorLike {
     const w = this.ctx.cfg.floorplanWorkers;
-    this.gen ??= mod.createServerGenerator(w > 0 ? { workers: w } : {});
+    const unitCache = this.ctx.cfg.floorplanUnitCache;
+    this.gen ??= mod.createServerGenerator({ ...(w > 0 ? { workers: w } : {}), ...(unitCache ? { deriveStorePath: unitCache } : {}) });
     return this.gen;
   }
 
@@ -322,10 +834,11 @@ export class FloorplanService {
           // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
           const hit = this.cacheGet(part.key);
           if (hit) {
-            part.plan = mod.placeDTO(hit, part.frame);
+            part.plan = placeMitred(mod, hit, part.frame, part.skew, b);
             continue;
           }
-          const h = this.generator(mod).generate(part.input);
+          const accept = mod.skewAcceptor?.(part.frame, part.skew);
+          const h = this.generator(mod).generate(part.input, accept ? { accept } : undefined);
           if (this.running) this.running.handle = h;
           let last = 0;
           let lastPreview = 0;
@@ -350,7 +863,7 @@ export class FloorplanService {
               try {
                 const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
                 dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
-                const placed = mod.placeDTO(dto, part.frame);
+                const placed = placeMitred(mod, dto, part.frame, part.skew, b);
                 const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
                 b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
                 job.progress.previewRev++;
@@ -368,7 +881,7 @@ export class FloorplanService {
           const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
           // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
           if (!r.stats.safetyBrakeHit) this.cachePut(part.key, plan);
-          part.plan = mod.placeDTO(plan, part.frame);
+          part.plan = placeMitred(mod, plan, part.frame, part.skew, b);
           fresh = true;
         }
         if ((job.status as JobStatus) === 'cancelled') {
@@ -377,14 +890,9 @@ export class FloorplanService {
         }
         this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
         if (fresh) computed++;
-        if (this.needsSplit(b)) {
-          // Rückfall: Winkel ohne Variante → an den Ecken in gerade Arme teilen und erneut rechnen
-          b.retried = true;
-          b.status = 'pending';
-          delete b.plan;
-          this.plan(mod, b, { ...b.settings, splitCorners: 'all' });
-          retry.push(b);
-        }
+        // Rückfallkette: ohne Lärmangaben, Ersatzteilungen (auch bei nicht regelkonformen Plänen), ohne Reserve der schiefen Ecke,
+        // Ecken teilen (siehe nextStage)
+        if (this.nextStage(mod, b, b.settings ?? {})) retry.push(b);
       } catch (err) {
         if ((job.status as JobStatus) === 'cancelled') {
           b.status = 'cancelled';
@@ -434,4 +942,106 @@ export class FloorplanService {
     const cutoff = Date.now() - KEEP_FINISHED_MS;
     for (const [id, j] of this.jobs) if (j.finishedAt && Date.parse(j.finishedAt) < cutoff) this.jobs.delete(id);
   }
+}
+
+/**
+ * Punkthaus-Teilung (Windmühle): gerader Abschnitt mit genau einem Kern und vier Feldern, der Kern liegt innen – jede Kernecke
+ * bleibt mindestens 2,5 m hinter der Längsfassade (Abstand zur Mittellinie ≤ halbe Tiefe − 2,5 m).
+ */
+/**
+ * Verbund (Dok. 69 §8): Fugen und verdeckte Strecken des Gebäudes als Trennwände an den Generator (BlockGeometry.partyEnds und
+ * partySpans, wie Stoß-Ecken im selben Gebäude). So plant er dort von vornherein keine Fenster und Freisitze und legt Kern und
+ * Nebenräume an die Wand, statt dass coverDTO Fenster nachträglich entfernt.
+ */
+export function withComplex(building: Record<string, unknown>, blockIndex: number, g: FloorplanBlockGeometry): FloorplanBlockGeometry {
+  const fp = building.footprint as { type?: string; points?: Pt[]; joints?: { start?: number; end?: number }; covered?: { a: Pt; b: Pt }[] } | undefined;
+  if (!fp || (!fp.joints && !fp.covered?.length)) return g;
+  const cl = g.centerline;
+  const near = (p: Pt, q: Pt | undefined) => !!q && Math.hypot(p.x - q.x, p.y - q.y) <= 0.5;
+  const pts = fp.points ?? [];
+  const pe = (g.partyEnds ?? {}) as { start?: boolean; end?: boolean };
+  const partyEnds = {
+    start: pe.start || (fp.joints?.start !== undefined && near(cl[0]!, pts[0])),
+    end: pe.end || (fp.joints?.end !== undefined && near(cl[cl.length - 1]!, pts[pts.length - 1])),
+  };
+  // verdeckte Strecke (auf der Fassadenlinie) auf die Mittellinie projizieren: Segment, dessen halbe Tiefe passt
+  const spans: { side: 'left' | 'right'; a: Pt; b: Pt }[] = [...((g.partySpans as { side: 'left' | 'right'; a: Pt; b: Pt }[] | undefined) ?? [])];
+  const widths = g.widths as number[] | undefined;
+  for (const c of fp.covered ?? []) {
+    for (let k = 0; k + 1 < cl.length; k++) {
+      const a = cl[k]!;
+      const d = { x: cl[k + 1]!.x - a.x, y: cl[k + 1]!.y - a.y };
+      const L = Math.hypot(d.x, d.y);
+      if (L < 1e-6) continue;
+      const u = { x: d.x / L, y: d.y / L };
+      const half = (widths?.[k] ?? g.width) / 2;
+      const loc = (p: Pt) => ({ s: (p.x - a.x) * u.x + (p.y - a.y) * u.y, n: u.x * (p.y - a.y) - u.y * (p.x - a.x) });
+      const la = loc(c.a);
+      const lb = loc(c.b);
+      if (Math.abs(Math.abs(la.n) - half) > 0.5 || Math.abs(Math.abs(lb.n) - half) > 0.5 || Math.sign(la.n) !== Math.sign(lb.n)) continue;
+      const s0 = Math.max(0, Math.min(la.s, lb.s));
+      const s1 = Math.min(L, Math.max(la.s, lb.s));
+      if (s1 - s0 < 0.5) continue;
+      spans.push({ side: la.n > 0 ? 'left' : 'right', a: { x: a.x + u.x * s0, y: a.y + u.y * s0 }, b: { x: a.x + u.x * s1, y: a.y + u.y * s1 } });
+    }
+  }
+  return { ...g, partyEnds, ...(spans.length ? { partySpans: spans } : {}) };
+}
+
+/** Gelenkdaten eines Blocks (gerade Mittellinie mit `mitre`, engine segmentation.ts) */
+function mitreOf(building: Record<string, unknown>, blockIndex: number): { mitre?: BlockJob['mitre']; relief?: BlockJob['relief']; covered?: BlockJob['covered'] } {
+  const bl = ((building.detailing as { blocks?: Record<string, any>[] } | undefined)?.blocks ?? [])[blockIndex];
+  const cov = (building.footprint as { covered?: { a: Pt; b: Pt }[] } | undefined)?.covered;
+  const clr = bl?.centerline as Pt[] | undefined;
+  const jogs = bl?.relief as { side: 1 | -1; u0: number; u1: number; d: number }[] | undefined;
+  const width = Number(bl?.widths?.[0] ?? (building.footprint as { width?: number } | undefined)?.width ?? 0);
+  const relief = {
+    ...(jogs?.length && clr?.length === 2 && width > 0 ? { relief: { line: [clr[0]!, clr[1]!] as [Pt, Pt], width, jogs } } : {}),
+    ...(cov?.length ? { covered: cov } : {}),
+  };
+  const m = bl?.mitre as { start?: number; end?: number } | undefined;
+  const cl = bl?.centerline as Pt[] | undefined;
+  if (!m || !cl || cl.length !== 2 || !(Math.abs(m.start ?? 0) > 1e-6 || Math.abs(m.end ?? 0) > 1e-6)) return relief;
+  return { ...relief, mitre: { line: [cl[0]!, cl[1]!], ...(m.start !== undefined ? { start: m.start } : {}), ...(m.end !== undefined ? { end: m.end } : {}) } };
+}
+
+/** Plan setzen und am Gelenk scheren: jeder Punkt {x, y} des gesetzten Plans (Gebäudekoordinaten) geht durch mitreWarp */
+function placeMitred<T>(mod: FloorplanModule, dto: T, frame: unknown, skew: unknown[] | undefined, b: BlockJob): T {
+  const placed0 = mod.placeDTO(dto, frame, skew);
+  // plastische Fassade: Sprünge nach dem Setzen (und nach der Gelenk-Scherung, die die Enden betrifft – Sprünge halten Abstand dazu)
+  // das Bauteilmodell des Editors bekommt dieselben Sprünge (planedit planRelief.ts) – sonst zeichnet und rechnet er in der alten Flucht
+  const placed1 = b.relief ? reliefPlanModel(placed0, reliefDTO(placed0, b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs), b.relief.line[0], b.relief.line[1], b.relief.width, b.relief.jogs) : placed0;
+  // Verbund: an verdeckten Strecken keine Fenster, Freisitz-Türen, Freisitze
+  const placed = b.covered?.length ? coverDTO(placed1, b.covered) : placed1;
+  if (!b.mitre) return placed;
+  const f = mitreWarp(b.mitre.line[0], b.mitre.line[1], b.mitre);
+  const walk = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(walk);
+    if (v && typeof v === 'object') {
+      const o = v as Record<string, unknown>;
+      if (typeof o.x === 'number' && typeof o.y === 'number' && Object.keys(o).every((k) => k === 'x' || k === 'y' || k === 'z')) {
+        const q = f({ x: o.x, y: o.y });
+        return { ...o, x: q.x, y: q.y };
+      }
+      const out: Record<string, unknown> = {};
+      // Bauteilmodell: lokale Punkte über den affinen Rahmen {o, ox, oy} – der Rahmen darf nicht geschert werden (das Modell bliebe
+      // sonst verzerrt); das Modell bleibt am Gelenk rechteckig
+      for (const [k, x] of Object.entries(o)) out[k] = k === 'frame' ? x : walk(x);
+      return out;
+    }
+    return v;
+  };
+  return walk(placed) as T;
+}
+
+function isOldPointTeilung(geom: FloorplanBlockGeometry): boolean {
+  const t = geom['teilung'] as { cores?: { rect?: { x: number; y: number }[] }[]; fields?: unknown[] } | undefined;
+  const cl = geom.centerline;
+  if (!t || cl.length !== 2 || t.cores?.length !== 1 || t.fields?.length !== 4) return false;
+  const pts = t.cores[0]?.rect ?? [];
+  const [a, b] = cl as [{ x: number; y: number }, { x: number; y: number }];
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!pts.length || !(len > 0)) return false;
+  const off = (p: { x: number; y: number }) => Math.abs(((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len);
+  return pts.every((p) => off(p) <= geom.width / 2 - 2.5);
 }

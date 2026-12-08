@@ -14,10 +14,10 @@
   <AppTopbar />
   <main class="wrap">
     {#if success}
-      <h3>{t('Welcome to PLOTRA Pro!')}</h3>
+      <h1>{t('Welcome to PLOTRA Pro!')}</h1>
       <p>{t('Your subscription is active. It may take a moment until your new credits show up.')}</p>
     {:else}
-      <h3>{t('Checkout canceled')}</h3>
+      <h1>{t('Checkout canceled')}</h1>
       <p>{t('No payment was made. You can upgrade at any time.')}</p>
     {/if}
     <div class="actions">
@@ -29,18 +29,31 @@
 
 <style>
   .wrap {
-    max-width: 36rem;
+    width: min(36rem, 100% - 2 * clamp(20px, 4vw, 56px));
     margin: 0 auto;
-    padding: 4rem 16px;
-    text-align: center;
+    padding: clamp(48px, 8vw, 96px) 0;
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 12px;
+  }
+  h1 {
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    text-wrap: balance;
+  }
+  p {
+    max-width: 34em;
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--tinte-2);
   }
   .actions {
     display: flex;
-    gap: 0.5rem;
-    justify-content: center;
+    gap: 8px;
+    margin-top: 16px;
     flex-wrap: wrap;
   }
 </style>

@@ -72,7 +72,7 @@
     <TextInput
       bind:value={email}
       type="email"
-      placeholder="name@work-email.com"
+      placeholder={t('name@company.com')}
       autocomplete="email"
       aria-label={t('Work email')}
       {error}
@@ -86,36 +86,30 @@
   form {
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    gap: 12px;
   }
   .divider {
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    color: var(--grey-400);
-    font-size: var(--fs-xs);
-    margin: 0.5rem 0;
+    gap: 12px;
+    color: var(--tinte-2);
+    font-size: 12.5px;
+    margin: 6px 0;
   }
   .divider::before,
   .divider::after {
     content: '';
     flex: 1;
     height: 1px;
-    background: var(--grey-300);
+    background: var(--linie-2);
   }
   .last {
-    font-size: var(--fs-2xs);
-    background: var(--green-100);
-    color: var(--green-600);
-    padding: 1px 6px;
-    border-radius: 4px;
-    margin-left: 0.4rem;
+    font-size: 12px;
+    font-weight: 400;
+    color: var(--tinte-2);
+    margin-left: 6px;
   }
   .forgot {
-    text-align: center;
-    font-size: var(--fs-xs);
-  }
-  .forgot a {
-    color: var(--grey-500);
+    font-size: 13px;
   }
 </style>

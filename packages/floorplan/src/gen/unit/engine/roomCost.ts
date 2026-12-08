@@ -1,3 +1,4 @@
+import { NOISE_QUIET_TERM, hasNightData, nightSleepNoiseCost, patternSleepNoiseCost, quietestOf, sleepClassOf } from '../noise';
 import type { BoxSide, ContactGroup, CostTerms, ProfileView, Rect, Rejection, RoomType, RuleId, SlotContext } from '@/model';
 import { fmtM, fmtM2, rejection, roundScore, roomHardCap, roomHardPctDe } from '@/core';
 import type { Mm } from '@/model';
@@ -192,7 +193,10 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
   }
   // NUTZER 05.11.2026: an Aufenthaltsraum never more than ROOM_OVER_HARD_FACTOR × the plausibility cap (merged rooms:
   // cap + 8 m² as the zone search) – hard after the repair (B2-MAXAREA-HART in the report, G = 0)
-  const hardCap = roomHardCap(rp.capA + ((o.tag ?? '').includes('+') ? 8e6 : 0), type);
+  // Wohnhalle (Nutzer 08.12.2026): the stand-alone Essbereich 'e' is the hall – Essplatz plus the circulation to the rooms –
+  // and gets twice the allowance of a merged room (Swiss Dwellings v3: Hallen mit Essplatz 20–30 m²)
+  const hall = type === 'ESSEN' && o.tag === 'e';
+  const hardCap = roomHardCap(rp.capA + (hall ? 16e6 : (o.tag ?? '').includes('+') ? 8e6 : 0), type);
   if (!o.lenient && !o.partial && area > hardCap) {
     return { ok: false, ruleId: 'B2-MAXAREA', group: 'minArea', measured: area, required: hardCap, message_de: `${roomLabel(type)}: Fläche ${fmtM2(area / 1e6)} > Höchstfläche ${fmtM2(hardCap / 1e6)} (Spanne + ${roomHardPctDe(type)})` };
   }
@@ -216,7 +220,9 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
   const facDirect = facadeContact(r, f, false) + (o.extraFacade ?? 0);
   const facAll = facDirect + facLoggia;
   const habitable = isHabitableRoom(type, o.tag, params, o.zimmer);
-  if (habitable && !o.partial && !o.deferFacade) {
+  // Wohnhalle: the hall is always open to the Wohnen (contracts C2/C3_HALLE, open e–w) and is lit through it – one
+  // Aufenthaltsraum with the Wohnen in the sense of the LBO, no window of its own
+  if (habitable && !o.partial && !o.deferFacade && !hall) {
     const fac = night && !o.galleryRecess ? facadeContact(r, f, true) + (o.extraFacade ?? 0) + facLoggia : facAll;
     if (fac <= 0) {
       if (night && facAll > 0) return { ok: false, ruleId: 'C-H7', group: 'gallery', measured: 0, required: 1, message_de: `${roomLabel(type)}: Fenster nur zum Laubengang möglich` };
@@ -235,7 +241,7 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
   // linear – the surplus of a large slot goes to the living room or is spread, not into one 26-m² Zimmer
   terms['area'] = d > 0 ? (circ ? 0.6 : 0.25) * Math.min(d, 3) + (!circ && !isLiving(type) && habitable ? 0.12 * Math.min(d, 3) ** 2 : 0) : 0.8 * d * d;
   // above the plausibility cap (priors p90 / built-in cap, AP-5): strong linear cost, wet rooms most (D3: compact Bad)
-  if (!o.partial && area > rp.capA && !(o.tag ?? '').includes('+')) terms['oversize'] = (circ ? 1.5 : 0.6) * Math.min(3, (area - rp.capA) / rp.capA);
+  if (!o.partial && area > rp.capA + (hall ? 16e6 : 0) && !(o.tag ?? '').includes('+')) terms['oversize'] = (circ ? 1.5 : 0.6) * Math.min(3, (area - rp.capA) / rp.capA);
   // NUTZER 05.11.2026: above the hard area (lenient pass, before the repair) a steep cost, so that the candidate
   // ranking and the polish move the cuts away from it; the final pass rejects (above)
   if (!o.partial && area > hardCap) terms['oversize'] = (terms['oversize'] ?? 0) + OVER_HARD_COST_PER_M2 * ((area - hardCap) / 1e6);
@@ -280,7 +286,20 @@ export function roomEval(type: RoomType, r: Rect, f: FCtx, params: UnitParams, o
   if (night) {
     let ac = 0;
     for (const l of f.acoustic) ac += (contactLen(r, l) / 1000) * 0.05 * l.acoustic;
-    for (const l of f.facades) if (l.tags.includes('noisy') && contactLen(r, l) > 0) ac += 0.15;
+    // Lärmseite (UMW-L1, Nutzer 14.11.2026): Stufe der lautesten berührten Fassade, in einfacher Stärke (die
+    // Verdopplung bei ruhiger Fassade gilt nur in der Zonen-Suche, siehe noise.ts patternSleepNoiseCost)
+    if (hasNightData(f.facades)) {
+      // UMW-L9 (Lärmkarten, Dok. 49 U1): Nachtstufe über der leisesten Nachtseite der Wohnung, einfache Stärke wie hier üblich
+      const usable = f.facades.filter((l) => !l.gallery && !l.tags.includes('noWindows'));
+      const nc = nightSleepNoiseCost(type, usable.filter((l) => contactLen(r, l) > 0).map(sleepClassOf), quietestOf(usable.map(sleepClassOf)), 1);
+      if (nc > 0) terms[NOISE_QUIET_TERM] = nc;
+    } else {
+      const quietSide = f.facades.some((l) => !l.gallery && l.noise === 'quiet');
+      const nc = patternSleepNoiseCost(type, f.facades.filter((l) => contactLen(r, l) > 0).map((l) => l.noise), quietSide);
+      // mit ruhiger Fassade eigener Term (NOISE_QUIET_TERM): er wiegt in dropFlagged gegen „Bad am Schacht“
+      if (quietSide && nc > 0) terms[NOISE_QUIET_TERM] = nc;
+      else ac += nc;
+    }
     if (ac > 0) terms['acoustic'] = ac;
   }
   if (rp.daylight === 'preferred' && !rp.habitable && facAll <= 0) terms['kitchenLight'] = 0.15;

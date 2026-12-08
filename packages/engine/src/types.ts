@@ -3,6 +3,8 @@
  * All coordinates are local metres ({x,y}) relative to Evaluation.referencePoint.
  */
 import type { Teilung } from './floorplan.js';
+import type { SideNoiseMap } from './noiseDivision.js';
+import type { NoiseAlternative } from './noiseAlternative.js';
 
 export interface Point2 {
   x: number;
@@ -34,20 +36,62 @@ export type Alignment = 'left' | 'center' | 'right';
 export interface PolylineFootprint {
   type: 'polyline';
   points: Point2[];
+  /** Gebäudetiefe (m); bei Tiefe je Schenkel die Standardtiefe für Seiten ohne eigenen Wert */
   width: number;
   alignment: Alignment;
+  /**
+   * Tiefe je Seite (Segment i von points[i] nach points[i+1]; Nutzer 14.11.2026, z. B. Blockrand mit 12 m tiefem Nord- und 14 m
+   * tiefem Südschenkel). Fehlt das Feld oder ein Eintrag, gilt `width`. Bei alignment left/right bleibt die Bezugslinie die Fassade,
+   * die Tiefe wächst nach innen.
+   */
+  widths?: number[];
+  /** Erschließung je Seite: true = Laubengang (Tiefe 9,5–12 m), false = Spänner, null/fehlend = automatisch nach Tiefe */
+  laubengang?: (boolean | null)[];
+  /** Mittelgang je Seite (Dok. 63): true = Mittelgang gewählt (nur gerade Gebäude, 15–18,5 m Tiefe); fehlt/null = nicht */
+  mittelgang?: (boolean | null)[];
+  /**
+   * Eckkern mit Laubengängen (Nutzer 29.11.2026): ein Winkel aus zwei Schenkeln wird EIN Eckabschnitt mit dem Kern in der Innenecke und
+   * Galerien an beiden Innenseiten (Familien LGE*_corner). Nur bei Laubengang-Tiefe (9,5–12 m) und Schenkeln bis 33 m; sonst wie ohne.
+   */
+  eckkern?: boolean;
+  /**
+   * Fugen an den Enden (Dok. 69): das Ende stößt an ein anderes Teil eines Verbunds – kein Giebel; Wert = Gehrungswinkel (Grad,
+   * 0 = rechtwinklig, Vorzeichen wie mitre.ts)
+   */
+  joints?: { start?: number; end?: number };
+  /** verdeckte Fassadenstrecken (lokal, a–b auf der Fassade): dort stößt ein anderes Teil an – keine Fenster, keine Freisitze */
+  covered?: { a: Point2; b: Point2 }[];
+  /** Verbund (Dok. 69): bei der Zerlegung geglättete Fassadensprünge (Strecke a→b, Versatz d m; + = vor) – die Fassade zeigt sie wieder (relief.ts reliefFromRuns) */
+  facadeRuns?: { a: Point2; b: Point2; d: number }[];
 }
 
 export type Footprint = PolygonFootprint | PolylineFootprint;
 
+/**
+ * Dachgeschoss (Planimetric-Idee, Dok. 85): den Dachraum eines geneigten Dachs als Geschoss nutzen (`attic`) – Fläche mit lichter
+ * Höhe ≥ 1,5 m zählt als Dachgeschoss in den Kennzahlen (web `lib/scene/attic.ts`); `atticWin`: Gauben oder Dachflächenfenster
+ * je Fensterachse der Fassade (Standard Gauben).
+ */
+export interface RoofAttic {
+  attic?: boolean;
+  atticWin?: 'dormer' | 'skylight' | 'none';
+}
+
 export type Roof =
   | { type: 'flat' }
-  | { type: 'gable'; angle: number; rotated: boolean }
-  | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
-  | { type: 'monopitch'; angle: number; flipped: boolean };
+  | (
+    | { type: 'gable'; angle: number; rotated: boolean }
+    | { type: 'truncatedGable'; angle: number; capHeight: number; rotated: boolean }
+    | { type: 'monopitch'; angle: number; flipped: boolean }
+    /** Dachformen-Übersicht (Nutzer 27.11.2026): Walm, Krüppelwalm, Zelt, Fußwalm, Nur-, Mansard(walm)-, Tonnen-, Schmetterlings-,
+     *  versetztes Pult-, Shed- und Paralleldach; `flipped` kehrt Pult-/Shedrichtung um */
+    | { type: 'hip' | 'halfHip' | 'pyramid' | 'footHip' | 'aframe' | 'mansard' | 'mansardHip' | 'barrel' | 'butterfly' | 'splitMonopitch' | 'sawtooth' | 'parallel'; angle: number; flipped?: boolean }
+  ) & RoofAttic;
 
 export interface Block {
   centerline: Point2[];
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); nur gesetzt, wenn sie von footprint.width abweicht */
+  widths?: number[];
   typologyId: string;
   variantId: string;
   numberOfFloors: number;
@@ -59,6 +103,10 @@ export interface Block {
   zOffset: number;
   floorFunctionIds: string[];
   roof?: Roof;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2): halber Knickwinkel am Anfang/Ende (Grad), Übergangsfeld mitre.ts */
+  mitre?: { start?: number; end?: number };
+  /** Vor-/Rücksprünge der plastischen Fassade (Dok. 68 §5.4, relief.ts): Seite, Spanne längs der Mittellinie, Versatz */
+  relief?: { side: 1 | -1; u0: number; u1: number; d: number }[];
   /**
    * Sides of the block covered by an abutting building part up to that many storeys (point tower next to a
    * lower wing) – those storeys get a plan whose units all keep a free facade. Sides in strip terms: x0 = start, x1 =
@@ -67,9 +115,17 @@ export interface Block {
   coveredSides?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
   /** verankerte Teilung des Blocks (Konzept Schritt 2a): Kerne + Felder + Typ je Feld, gebäude-lokale Meter */
   teilung?: Teilung;
+  /** Wohnungs- und Kernvolumen aus diesem Grundriss übernommen (adoptFloorplan); fehlt = aus der Teilung */
+  floorplanKey?: string;
+  /**
+   * Lärmwerte je Seite (eigene Korrektur der App, Panel „Umwelt“; Vorrang vor den Werten des Umweltdienstes). Die Teilung liest sie
+   * (Regel UMW-L12, noiseDivision.ts); die Engine übernimmt sie beim Neuberechnen auf die Blöcke an gleicher Lage.
+   */
+  sideNoise?: SideNoiseMap;
 }
 
-export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'GFA' | 'GIA' | 'NIA';
+/** 'gallery': Laubengang je Wohngeschoss (Erschließungsfläche, keine Wohnung) */
+export type MeshType = 'block-volume' | 'staircase' | 'commercial' | 'apartment' | 'gallery' | 'GFA' | 'GIA' | 'NIA';
 
 export interface MeshProperties {
   type: MeshType;
@@ -112,6 +168,8 @@ export interface BasicDetailing {
   floors: { height: number; functionId: string }[];
   niaToGfaRatio: number;
   roof?: Roof;
+  /** Fächerteilung eines Vieleck-Punkthauses (Dok. 68 §5.3, fan.ts): Kern und Wohnungen je Regelgeschoss, lokale Koordinaten */
+  fan?: import('./fan.js').FanDivision;
 }
 
 /** Detail line types: floor slabs, unit/shaft walls, block separations and outlines. */
@@ -147,6 +205,10 @@ export interface TargetUnitDistribution {
 export interface ObjectBaseProperties {
   isLocked: boolean;
   isVisible: boolean;
+  /** Geschossstapel (Dok. 68): Operationen für Geschosse mit eigenem Umriss, nur Gebäude (stack.ts) */
+  stack?: import('./stack.js').StackOp[];
+  /** Plastische Fassade (Dok. 68 §5.4): aus | leicht | stark, nur Gebäude (relief.ts) */
+  plasticity?: import('./relief.js').Plasticity;
 }
 
 export interface Building {
@@ -159,7 +221,8 @@ export interface Building {
   properties: ObjectBaseProperties;
 }
 
-export type ZoneType = 'site-boundary' | 'statistics-zone' | 'generative-zone';
+/** google-clip: Fläche, in der das Google-3D-Mesh ausgeblendet wird (Bestand, der in den Umgebungsdaten fehlt) – keine Planung */
+export type ZoneType = 'site-boundary' | 'statistics-zone' | 'generative-zone' | 'google-clip';
 
 export interface ZoneProperties extends Partial<ObjectBaseProperties> {
   type: ZoneType;
@@ -190,8 +253,10 @@ export interface ParkingProperties extends ObjectBaseProperties {
   typology?: 'perimeter' | 'double-rows' | 'single-row' | 'parallel';
   /** Required spots of the zone (units × parking ratio), carried by the zone's first generated parking */
   requiredSpots?: number;
+  /** Herleitung von requiredSpots nach Ortsrecht (Regel, Schritte, Minderung), wenn der Bedarf aus einer Regel stammt */
+  demand?: import('./parkingDemand.js').ParkingDemand;
   /** Underground garage planned by the generator (object-relative coordinates) */
-  garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean };
+  garage?: { ramp: Point2[] | null; cores: Point2[][]; spotsPerLevel: number; maxLevels: number; limited: boolean; /** gewählte Aufstellung (garage.ts GARAGE_ARRANGEMENTS), leer = automatisch */ arrangement?: string | null; /** Land der Garagenverordnung, leer = M-GarVO */ land?: string | null; /** Aufstellung aus der Größenwahl, kommt sicher in die automatische Suche (nur Rechenzeit) */ hint?: string | null; /** vorgegebener Stellplatzwinkel, leer = automatisch je Abschnitt */ angle?: number | null };
 }
 
 export interface Parking {
@@ -260,8 +325,22 @@ export interface BlockPlanConfig {
   shaftWallThickness: number;
   unitSeparatingWallThickness: number;
   landingDepth: number;
+  /**
+   * Dok. 81 Phase G, Weg C: das Land kennt zwei notwendige Treppenräume statt eines Sicherheitstreppenraums bis 30 m (Nr. 4.2.3 Satz 2
+   * SächsHHBauR / HHR Bayern; Generator law.hochhaus.twoStairwellsUpTo30m). Dann teilt die Engine Hochhaus-Mittelgänge bis 30 m in
+   * lange Abschnitte (MG_BLOCK_HH_C) mit zwei Treppenräumen je Abschnitt (Teilung.hochhausRoute 'C'). Die App setzt es aus dem Land
+   * des Projekts; ohne Angabe nicht.
+   */
+  hochhausWegC?: boolean;
   areaSpansStraight?: AreaSpan[];
   areaSpansCorner?: AreaSpan[];
+  /**
+   * Erschließungsvarianten des Büros (Nutzer 29.11.2026, typologies.ts KX-…): freigegebene Familien, die die Teilung neben den
+   * eingebauten wählen kann. Fehlt = nur die eingebauten.
+   */
+  customFamilies?: string[];
+  /** nur die Erschließungsvarianten des Büros, wo eine passt (Assistent: „mit dieser Erschließung generieren“) */
+  onlyCustomFamilies?: boolean;
 }
 
 export interface ParkingConfig {
@@ -281,9 +360,11 @@ export interface GlobalInputs {
 
 export type VolumePriority = 'targets' | 'targetsAndSkyViewFactor' | 'targetsAndDirectSun';
 export type ParkingSolution = 'parkingGarage' | 'undergroundParking' | 'groundParking' | 'underCourtyardParking';
-export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m';
+export type PointHouseVariant = 'pointHouse16m' | 'pointHouse17m' | 'pointHouse18m' | 'pointHouse24m';
 
 export interface GenerateOnParcelInputs {
+  /** Plastische Fassade der erzeugten Gebäude (Dok. 68 §5.4): aus | leicht | stark; fehlt = aus */
+  plasticity?: import('./relief.js').Plasticity;
   volumePriority: VolumePriority;
   targetFloorAreaRatio: number;
   averageNumberOfFloorsMin: number;
@@ -311,7 +392,9 @@ export interface GenerateOnParcelInputs {
   /** Roof of the generated buildings (default flat) */
   roof?: Roof;
   /** Abstandsflächen (MBO/SächsBO § 6) – enabled by default, see abstand.ts */
-  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean };
+  /** intern: Straßenkanten der Zone (aus streetHalfWidths) – Zufahrt der Tiefgarage nur von dort */
+  accessStreets?: { a: Point2; b: Point2; half: number }[];
+  setbackRules?: { enabled?: boolean; factor?: number; minDepth?: number; depthByGK?: { GK3: number; GK4: number; GK5: number }; exemptAngleDeg?: number; streets?: { a: Point2; b: Point2; half: number }[]; overlapSameBuilding?: boolean; boundaryBuilding?: boolean };
   /** Take up the building lines (Fluchten) of the neighbours along the streets (default on) */
   alignToContext?: boolean;
   /** Stagger the section heights after the neighbouring buildings (default on) */
@@ -333,6 +416,33 @@ export interface GenerateOnParcelInputs {
   accentFloors?: number;
   /** Compass direction of the high point within the zone (N, NE, E, SE, S, SW, W, NW); implies a high point */
   accentDirection?: 'N' | 'NE' | 'E' | 'SE' | 'S' | 'SW' | 'W' | 'NW';
+  /**
+   * Point the high point is aimed at (scenario coordinates, x = east, y = north), e.g. the corner of two streets resolved by the agent
+   * (Nutzer 28.11.2026: „Hochpunkt Ecke Leipziger Str. / Eisenbahnstraße“). Wins over accentDirection: the section nearest to it takes
+   * the high point; implies a high point.
+   */
+  accentPoint?: { x: number; y: number };
+  /**
+   * „Höhenverlauf“ (0 … 1, default 0 = off; Dok. 66 P4): the section storeys rise linearly across the zone in
+   * `gradientDirection`, by up to strength · 3 storeys, neighbouring sections of a building at most 1 storey apart,
+   * the target FAR kept by shifting the whole profile. Not set and variation > 0: a weak gradient on some clicks.
+   */
+  /** Durchgänge und Rücksprünge als Varianten (Dok. 66 P3, wie Spacios „Openness“); Standard an, wirkt nur mit Variation */
+  openings?: boolean;
+  /**
+   * Bauform „Solitär“ (Dok. 69 Schritt 2): ein allseitig frei stehender Einzelbaukörper beliebiger Form je Zone – Vieleck bzw. Rundbau
+   * (Fächerteilung um einen Mittelkern) oder freie Form aus zwei Riegeln in den Richtungen der Straßen und Nachbargebäude
+   * (verschnitten als Kreuz/T, als L oder mit Knick). Gewählt hat er Vorrang; passt keiner, die übrigen Bauformen.
+   */
+  solitaireBuildings?: boolean;
+  /** Bestandsbäume schützen (DIN 18920: Kronentraufe + 1,50 m frei); Standard an, wirkt mit GenerateOnParcelRequest.contextTrees */
+  protectTrees?: boolean;
+  heightGradient?: number;
+  /**
+   * Direction of the rise in world coordinates, degrees clockwise from north (0 = north is high, south low;
+   * 90 = east high). Missing: random per click with variation, otherwise 0.
+   */
+  gradientDirection?: number;
   /** Shape of the high point – 'section' (raised section of the block, default) or 'point' (free-standing point house with inner core) */
   accentShape?: 'section' | 'point';
   /** Keep every section below the high-rise limit (SächsBO § 2 (4) Nr. 1: top floor level ≤ 22 m) */
@@ -346,6 +456,24 @@ export interface GenerateOnParcelInputs {
    * garage.ts). Off = underground/courtyard parking sized by area, none for ground.
    */
   plannedParking?: boolean;
+  /**
+   * Stellplatzbedarf nach Ortsrecht (parkingDemand.ts): Regel aus parkingRules.ts über ihre Id, dazu Zone, gewählte Minderungen und
+   * Anteil geförderter Wohnungen. Ohne Angabe (oder mit unbekannter Id) gilt Wohnungen × targetParkingRatio.
+   */
+  parkingDemand?: { ruleId: string; choices?: import('./parkingDemand.js').ParkingChoices };
+  /** Bundesland des Standorts (ISO 3166-2 ohne „DE-“): die Garage wird gegen dessen Garagenverordnung geprüft (garageRules.ts) */
+  garageLand?: string;
+  /**
+   * Laubengang (14.11.2026): gerade Abschnitte als Laubengang (Galerie an der Kernfassade, Wohnungen nebeneinander) bei
+   * Gebäudetiefen von 9,5 bis 12 m. Ohne Angabe nur automatisch bei 9,5 bis unter 11 m (dort gibt es sonst keine Teilung);
+   * false schaltet auch das ab.
+   */
+  laubengang?: boolean;
+  /**
+   * Mittelflur (Nutzer 27.11.2026): gerade Riegel mit Flur in der Tiefenmitte (Dok. 63, Tiefe 15–18,5 m); die Riegeltiefe rückt dafür in
+   * dieses Band. Ecken, Höfe und andere Formen bleiben Spänner.
+   */
+  mittelgang?: boolean;
 }
 
 export interface V2 {
@@ -364,6 +492,43 @@ export interface GenerateOnParcelRequest {
   variation?: number;
   /** Existing neighbour buildings (scenario coordinates, wall height H) – their Abstandsflächen are kept free */
   contextBuildings?: { id: string; polygon: V2[]; height: number }[];
+  /** Bestandsbäume (Szenariokoordinaten): Kronendurchmesser bzw. Höhe; Quelle 'fill' (geschätzter Füllwald) wird nicht geschützt */
+  contextTrees?: { id?: string; position: V2; height?: number; crownDiameter?: number; source?: string }[];
+  /** Tiefgarage nicht planen, sondern als Auftrag zurückgeben (ComputeResult.garageJobs → planDeferredGarage) – die App zeigt die Gebäude sofort */
+  deferGarage?: boolean;
+  /** Spur der Suche zurückgeben (ComputeResult.trace): alle geprüften Anordnungen, für die Vorschau in 3D (Nutzer 28.11.2026) */
+  trace?: boolean;
+  /** genau diese Anordnung (Form-Schlüssel aus der Spur, `GenTraceEntry.form`) wählen statt der besten – „Alternative übernehmen“ */
+  pickForm?: string;
+}
+
+/** eine geprüfte Anordnung der Generator-Suche (Szenariokoordinaten) */
+export interface GenTraceEntry {
+  /** je Gebäude die Grundflächen-Vierecke, die Höhe (m) und die Geschosse (höchster Abschnitt) */
+  buildings: { quads: V2[][]; height: number; floors: number }[];
+  gfa: number;
+  /** überbaute Fläche (m²) */
+  footprint: number;
+  /** Abschnitte, deren Abstandsflächen auch mit dem Mindestgeschoss noch verletzt sind (0 = eingehalten, −1 = nach der Bewertung aussortiert, nicht geprüft) */
+  violations: number;
+  /** Bewertung der Suche (kleiner = besser) */
+  score: number;
+  /** Form-Schlüssel (für `pickForm`) */
+  form: string;
+  /** Bauformen der Gebäude, z. B. ['U'] */
+  shapes: string[];
+  /** gewählt */
+  chosen?: boolean;
+  /** Rang unter den verschiedenen Formen der engeren Wahl (0 = beste) */
+  rank?: number;
+}
+
+export interface GenTrace {
+  zoneId?: string;
+  zoneArea: number;
+  /** Zahl der geprüften Anordnungen (die Liste ist auf eine Auswahl gekürzt) */
+  tested: number;
+  entries: GenTraceEntry[];
 }
 
 export interface ComputeMessage {
@@ -375,6 +540,14 @@ export interface ComputeResult {
   plotraObjects: PlotraObject[];
   messages: ComputeMessage[];
   success: boolean;
+  /** bewertete Alternativen, die nicht übernommen wurden (Regel UMW-L12: Laubengang an der Lärmseite, noiseAlternative.ts) */
+  alternatives?: NoiseAlternative[];
+  /** mit `deferGarage`: Tiefgaragen, die noch zu planen sind (planDeferredGarage; reine Daten, generate.ts GarageJob) */
+  garageJobs?: unknown[];
+  /** mit `trace`: die geprüften Anordnungen der Suche je Zone */
+  trace?: GenTrace[];
+  /** mit `pickForm`: true, wenn genau diese Anordnung erzeugt wurde; false = es gab sie nicht, das Ergebnis ist die beste */
+  picked?: boolean;
 }
 
 export interface BlockPlanGenerationParams {
@@ -402,6 +575,12 @@ export interface RegenerateBuildingOptions {
   targetUnitDistribution?: TargetUnitDistribution;
   editedFootprint?: PolylineFootprint;
   changedParameter?: ChangedParameter;
+  /**
+   * Galerieseite je Seite des Umrisses für den Laubengang-Lauf (true = Hof, false = Straße, null = frei; Regel LG-1/LG-7). Nur beim
+   * Neuzuschnitt (editedFootprint) und nur im Laubengang-Lauf mit Stoß-Ecken bzw. Laubengang-Eckabschnitten wirksam; lässt die Vorgabe
+   * keine Belegung nach Regel LG-2 zu, schlägt die Neuberechnung fehl. Intern für die Lärmfassung (noiseAlternative.ts, UMW-L12).
+   */
+  galleryCourt?: (boolean | null)[];
 }
 
 export interface RegenerateBuildingRequest {
@@ -411,6 +590,13 @@ export interface RegenerateBuildingRequest {
   userProjectDefaults?: Partial<GlobalInputs>;
   options?: RegenerateBuildingOptions;
   seed?: number;
+  /**
+   * Lärmwerte des Umweltdienstes je Block und Seite (Server, Dok. 49; Blockindex des übergebenen Gebäudes). Die Teilung nutzt sie
+   * unter den eigenen Angaben am Block (Block.sideNoise, Vorrang) für die Regel UMW-L12; sie werden nicht am Gebäude gespeichert.
+   */
+  environment?: { blocks: { blockIndex: number; sideNoise?: SideNoiseMap }[] };
+  /** Laubengang-Alternative bei sehr hohem Lärm prüfen (Regel UMW-L12, noiseAlternative.ts); nur mit true (Server vor den Grundrissen) */
+  noiseAlternative?: boolean;
 }
 
 export interface GenerateOnBlockRequest {

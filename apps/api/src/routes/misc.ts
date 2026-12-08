@@ -1,4 +1,3 @@
-import { mails, sendMail } from '../lib/mail.js';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,16 +7,30 @@ import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
-import { layerCatalog, layersAt, PLANS, timeZoneAt } from '../lib/catalog.js';
+import { isMapLayer, layerCatalog, layersAt, PLANS, timeZoneAt } from '../lib/catalog.js';
 import { CONTRACTS } from '../lib/defaults.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken, sha256 } from '../lib/ids.js';
 import { placeholderPng } from '../lib/png.js';
 import { renderPdfPages } from '../lib/pdfPages.js';
-import { fetchLayerImage, imageSizeFor, isFullyTransparent, mapLimit, toMercator, writeLayerFile } from '../lib/layerImages.js';
+import { layerLegends } from '../lib/layerLegends.js';
+import { fetchLayerImage, writeLayerFile } from '../lib/layerImages.js';
+import { nextStackIndex, preloadProjectLayers, preloadState, projectLayerStatuses, renderStaticLayer, repairLayerImages } from '../lib/layerPreload.js';
 import { requireProject } from '../lib/permissions.js';
+import { pdfPlanInfo } from '../lib/planInfo.js';
 import { MAX_BBOX_DEG, providerFor, searchParcels, type Bbox } from '../lib/parcels.js';
+import { setBavarianCacheDir } from '../lib/parcelsRaster.js';
 import { parse } from '../lib/validate.js';
+import { createContactRequest } from '../lib/contactRequests.js';
+import { AUDIENCE_PLANS } from '../lib/adminSystem.js';
+
+/** Demo-Anfrage (Seite /book-demo) */
+const demoRequest = z.object({
+  company: z.string().max(200).optional(),
+  phone: z.string().max(60).optional(),
+  message: z.string().trim().min(3).max(2000),
+  preferred: z.string().max(200).optional(),
+});
 
 const P = PERMISSIONS;
 const num = (v: unknown) => (v === undefined || v === '' ? undefined : Number(v));
@@ -31,16 +44,22 @@ export function miscRouter(ctx: Ctx): Router {
   r.get('/contract/terms-of-use', (_req, res) => res.json(CONTRACTS['terms-of-use']));
   r.get('/contract/privacy-policy', (_req, res) => res.json(CONTRACTS['privacy-policy']));
 
-  r.get('/notification', auth, (_req, res) => {
+  r.get('/notification', auth, (req, res) => {
     const now = nowIso();
+    const plan = authOf(req).user.plan_type;
     const rows = ctx.db
       .prepare(
         `SELECT * FROM notifications WHERE (active_from IS NULL OR active_from <= ?) AND (active_until IS NULL OR active_until > ?)
          ORDER BY created_at DESC`,
       )
-      .all(now, now) as { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null }[];
+      .all(now, now) as { id: string; level: string; message: string; action: string | null; active_from: string | null; active_until: string | null; audience: string | null }[];
+    // Zielgruppe nach Tarif (Verwaltung · Mitteilungen)
+    const fuerMich = rows.filter((n) => {
+      const plaene = AUDIENCE_PLANS[(n.audience ?? 'all') as keyof typeof AUDIENCE_PLANS];
+      return !plaene || plaene.includes(plan);
+    });
     res.json(
-      rows.map((n) => ({ _id: n.id, level: n.level, message: n.message, action: fromJson(n.action, null), activeFrom: n.active_from, activeUntil: n.active_until })),
+      fuerMich.map((n) => ({ _id: n.id, level: n.level, message: n.message, action: fromJson(n.action, null), activeFrom: n.active_from, activeUntil: n.active_until })),
     );
   });
 
@@ -52,7 +71,21 @@ export function miscRouter(ctx: Ctx): Router {
   /* ---------------- mapbox / geodata ---------------- */
 
   r.get('/mapbox/layer', auth, (req, res) => {
-    res.json(layersAt(ctx.cfg, num(req.query.longitude), num(req.query.latitude)));
+    res.json(layersAt(ctx.cfg, num(req.query.longitude), num(req.query.latitude)).filter((l) => isMapLayer(l.layerId)));
+  });
+
+  /**
+   * Legenden der Kartenebenen (Nutzer 17.11.2026): ?layerIds=a,b,… → LayerLegend[]. Nur Ebenen aus dem Katalog (die Anfrage nennt
+   * Ids, nie eine URL); der Server holt die Legende aus dem Dienst der Ebene und speichert sie zwischen (lib/layerLegends.ts).
+   */
+  r.get('/mapbox/layer-legend', auth, async (req, res) => {
+    const ids = String(req.query.layerIds ?? '')
+      .split(',')
+      .map((x) => x.trim())
+      .filter((x) => /^[a-z0-9-]{1,80}$/i.test(x))
+      .slice(0, 60);
+    res.setHeader('Cache-Control', 'private, max-age=3600');
+    res.json(await layerLegends(ctx.cfg, ids));
   });
 
   r.get('/mapbox/time-zone', auth, (req, res) => {
@@ -74,7 +107,9 @@ export function miscRouter(ctx: Ctx): Router {
   });
 
   r.get('/property-search', auth, (_req, res) => res.json([]));
-  // cadastral parcels for site selection (Saxony via GeoSN ALKIS WFS, see lib/parcels.ts)
+  // cadastral parcels for site selection (open ALKIS/INSPIRE services of the states; Bavaria derived from the open
+  // Parzellarkarte, tiles cached next to the files – see lib/parcels.ts, lib/parcelsRaster.ts)
+  setBavarianCacheDir(path.join(path.dirname(ctx.cfg.filesDir), 'parcels-by'));
   r.get('/property-search/parcels', auth, async (req, res) => {
     const bbox = String(req.query.bbox ?? '')
       .split(',')
@@ -117,9 +152,12 @@ export function miscRouter(ctx: Ctx): Router {
   r.post('/billing/change-tier/preview', auth, notAvailable('Changing the plan'));
   r.delete('/billing/change-tier', auth, notAvailable('Changing the plan'));
   r.post('/billing/request-enterprise', auth, (req, res) => {
-    const { user } = authOf(req);
-    sendMail(ctx, mails.enterpriseRequest(ctx.cfg.smtp.contact, user.email, [user.first_name, user.last_name].filter(Boolean).join(' ')));
+    // gespeichert (Verwaltung · Anfragen) und an MAIL_CONTACT gemeldet
+    createContactRequest(ctx, authOf(req).user, 'enterprise');
     res.json({ success: true });
+  });
+  r.post('/contact/demo', auth, (req, res) => {
+    res.json({ success: true, ...createContactRequest(ctx, authOf(req).user, 'demo', parse(demoRequest, req.body)) });
   });
 
   const billingAccount = (req: Request) => {
@@ -350,6 +388,29 @@ export function miscRouter(ctx: Ctx): Router {
     res.json(refJson(ctx.db.prepare('SELECT * FROM project_references WHERE id = ?').get(row.id) as RefRow));
   });
 
+  /** Planangaben für Einpassen und Einmessen (PDF: Blattgröße, Maßstab aus dem Text, Fangpunkte); je Seite zwischengespeichert */
+  r.get('/reference/:referenceId/plan-info', auth, async (req, res) => {
+    const row = loadRef(req, req.params.referenceId as string);
+    const f = ctx.db.prepare('SELECT rel_path, mime_type FROM files WHERE id = ?').get(row.file_id) as { rel_path: string; mime_type: string } | undefined;
+    if (!f || f.mime_type !== 'application/pdf') return res.json({ sheet: null, scale: null, snap: [] });
+    const page = Math.max(1, row.page_number);
+    const cache = path.join(ctx.cfg.filesDir, path.posix.dirname(f.rel_path), `page-${page}.info2.json`);
+    if (fs.existsSync(cache)) return res.type('application/json').send(fs.readFileSync(cache));
+    let info;
+    try {
+      info = await pdfPlanInfo(fs.readFileSync(path.join(ctx.cfg.filesDir, f.rel_path)), page);
+    } catch {
+      info = null;
+    }
+    const body = JSON.stringify(info ?? { sheet: null, scale: null, snap: [] });
+    try {
+      fs.writeFileSync(cache, body);
+    } catch {
+      // ohne Zwischenspeicher weiter
+    }
+    res.type('application/json').send(body);
+  });
+
   r.delete('/reference/:referenceId', auth, (req, res) => {
     const row = loadRef(req, req.params.referenceId as string);
     ctx.db.prepare('DELETE FROM project_references WHERE id = ?').run(row.id);
@@ -396,6 +457,10 @@ export function miscRouter(ctx: Ctx): Router {
       opacity: row.opacity,
       stackIndex: row.sort_order,
       metadata: cat?.metadata,
+      // Zeichen der Ebene (Farbe, Text) – der Standort-Plan zeigt sie in seiner Legende
+      legendClasses: cat?.legend?.classes?.map((c) => ({ color: c.color, label: c.label })) ?? [],
+      // false: Ebene wurde aus dem Katalog genommen (Dienst defekt/entfernt) – die Oberfläche bietet nur noch „Entfernen“ an
+      available: !!cat,
     };
     if (row.mode === 'live') return { ...base, type: 'live', serviceUrl: cat?.serviceUrl };
     return {
@@ -408,7 +473,9 @@ export function miscRouter(ctx: Ctx): Router {
     };
   };
   const layersOf = (projectId: string) =>
-    (ctx.db.prepare('SELECT * FROM project_layers WHERE project_id = ? ORDER BY sort_order, created_at').all(projectId) as LayerRow[]).map(layerJson);
+    (ctx.db.prepare('SELECT * FROM project_layers WHERE project_id = ? ORDER BY sort_order, created_at').all(projectId) as LayerRow[])
+      .filter((r) => isMapLayer(r.layer_id))
+      .map(layerJson);
   const loadLayer = (req: Request, id: string, perm: string = P.UPDATE_PROJECT) => {
     const row = ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow | undefined;
     if (!row) throw new HttpError(404, 'Layer not found');
@@ -419,16 +486,8 @@ export function miscRouter(ctx: Ctx): Router {
   const bboxSchema = z.array(z.number()).length(4);
   const staticReq = z.object({ bbox: bboxSchema, width: z.number().int().min(1).max(8192), height: z.number().int().min(1).max(8192) });
 
-  /** Render + store the static image; returns warning text when the provider delivered no (or a smaller) image. */
-  async function renderStatic(layer: ReturnType<typeof layerCatalog>[number], projectId: string, rowId: string, req: z.infer<typeof staticReq>) {
-    const img = await fetchLayerImage(layer, req.bbox, req.width, req.height, ctx.cfg);
-    if (!img) return { rel: null as string | null, warning: 'The data provider did not return an image for this area. Try refreshing the layer later.' };
-    const ext = img.contentType.includes('jpeg') ? 'jpg' : 'png';
-    const rel = `project-layers/${projectId}/${rowId}-${Date.now()}.${ext}`;
-    writeLayerFile(ctx.cfg, rel, img.buffer);
-    const warning = img.width < req.width ? `The provider limits image size; loaded at ${img.width}×${img.height} px.` : undefined;
-    return { rel, warning };
-  }
+  const renderStatic = (layer: ReturnType<typeof layerCatalog>[number], projectId: string, rowId: string, req: z.infer<typeof staticReq>) =>
+    renderStaticLayer(ctx, layer, projectId, rowId, req);
 
   r.post('/project-layer', auth, async (req, res) => {
     const { user } = authOf(req);
@@ -448,20 +507,13 @@ export function miscRouter(ctx: Ctx): Router {
     let warning: string | undefined;
     if (!cat.isLive) ({ rel, warning } = await renderStatic(cat, body.projectId, id, body as z.infer<typeof staticReq>));
     // Stack index: new layers go on top (highest index), shared stack with uploaded references.
-    const max = (
-      ctx.db
-        .prepare(
-          `SELECT MAX(m) AS m FROM (SELECT COALESCE(MAX(sort_order), -1) AS m FROM project_layers WHERE project_id = ?
-             UNION ALL SELECT COALESCE(MAX(stack_index), -1) FROM project_references WHERE project_id = ?)`,
-        )
-        .get(body.projectId, body.projectId) as { m: number }
-    ).m;
+    const max = nextStackIndex(ctx, body.projectId) - 1;
     ctx.db
       .prepare(
         `INSERT INTO project_layers (id, project_id, layer_id, mode, bbox, width, height, is_visible, opacity, sort_order, image_path, imported_at, created_by, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?, ?, ?)`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, max + 1, rel, now, user.id, now, now);
+      .run(id, body.projectId, body.layerId, cat.isLive ? 'live' : 'static', cat.isLive ? null : toJson(body.bbox), body.width ?? null, body.height ?? null, cat.defaultOpacity ?? 1, max + 1, rel, now, user.id, now, now);
     layersChanged(body.projectId);
     res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(id) as LayerRow), ...(warning ? { warning } : {}) });
   });
@@ -482,55 +534,32 @@ export function miscRouter(ctx: Ctx): Router {
     res.send('OK');
   });
 
-  /** 256-px thumbnails for every non-live catalogue layer at the project's terrain bbox, cached per project. */
-  const previewJobs = new Map<string, Promise<unknown>>();
+  /**
+   * 256-px thumbnails for every non-live catalogue layer at the project's terrain bbox, cached per project (lib/layerPreload.ts).
+   * Startet außerdem das Vorladen aller Ebenen mit Daten im Hintergrund (Dok. 56 §3), sofern der Nutzer es nicht abgeschaltet hat.
+   */
   r.get('/project-layer/previews/:projectId', auth, async (req, res) => {
     const projectId = req.params.projectId as string;
-    requireProject(ctx, authOf(req).user.id, projectId);
-    const p = ctx.db.prepare('SELECT context_bounds FROM projects WHERE id = ?').get(projectId) as { context_bounds: string } | undefined;
-    const b = fromJson<number[]>(p?.context_bounds, []);
-    if (b.length !== 4) return void res.json([]);
-    const [cx, cy] = [(b[0]! + b[2]!) / 2, (b[1]! + b[3]!) / 2];
-    const layers = layersAt(ctx.cfg, cx, cy).filter((l) => !l.isLive);
-    const [x0, y0] = toMercator(b[0]!, b[1]!);
-    const [x1, y1] = toMercator(b[2]!, b[3]!);
-    const bbox = [x0, y0, x1, y1];
-    const size = imageSizeFor((x1 - x0) / (y1 - y0));
-    const tw = Math.round((size.width / 4096) * 256);
-    const th = Math.round((size.height / 4096) * 256);
-    const dir = `project-layers/${projectId}/thumbnails`;
-    const statusFile = path.join(ctx.cfg.filesDir, dir, `status-${sha256(bbox.join(',')).slice(0, 12)}.json`);
-    let status: Record<string, 'data' | 'noData' | 'unknown'> = fromJson(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {});
-    const missing = layers.filter((l) => !status[l.layerId]);
-    if (missing.length) {
-      const key = statusFile;
-      let job = previewJobs.get(key);
-      if (!job) {
-        job = mapLimit(missing, 8, async (l) => {
-          // statuses: data | noData (fully transparent image) | unknown (provider failed → still selectable, monogram)
-          const img = await fetchLayerImage(l, bbox, tw, th, ctx.cfg, 15_000);
-          if (!img) return [l.layerId, 'unknown'] as const;
-          const empty = isFullyTransparent(img.buffer);
-          if (!empty) writeLayerFile(ctx.cfg, `${dir}/${l.layerId}.png`, img.buffer);
-          return [l.layerId, empty ? 'noData' : 'data'] as const;
-        }).then((pairs) => {
-          const merged = { ...fromJson<Record<string, string>>(fs.existsSync(statusFile) ? fs.readFileSync(statusFile, 'utf8') : null, {}), ...Object.fromEntries(pairs) };
-          // only definitive answers are cached; 'unknown' is retried on the next request
-          const definitive = Object.fromEntries(Object.entries(merged).filter(([, v]) => v !== 'unknown'));
-          fs.mkdirSync(path.dirname(statusFile), { recursive: true });
-          fs.writeFileSync(statusFile, JSON.stringify(definitive));
-          return merged;
-        }).finally(() => previewJobs.delete(key));
-        previewJobs.set(key, job);
-      }
-      status = (await job) as Record<string, 'data' | 'noData' | 'unknown'>;
+    const access = requireProject(ctx, authOf(req).user.id, projectId);
+    const out = await projectLayerStatuses(ctx, projectId);
+    if (!out) return void res.json([]);
+    if (access.permissions.includes(P.UPDATE_PROJECT)) {
+      void preloadProjectLayers(ctx, projectId, authOf(req).user.id, () => layersChanged(projectId));
+      // alte 4096-px-Bilder beschrifteter Ebenen einmalig maßstabsgerecht ersetzen (Dok. 56 §1)
+      void repairLayerImages(ctx, projectId, () => layersChanged(projectId));
     }
     res.json(
-      layers.map((l) => {
-        const st = status[l.layerId] ?? 'unknown';
-        return { layerId: l.layerId, imageUrl: st === 'data' ? `/api/files/${dir}/${l.layerId}.png` : null, status: st };
+      out.layers.map((l) => {
+        const st = out.status[l.layerId] ?? 'unknown';
+        return { layerId: l.layerId, imageUrl: st === 'data' ? `/api/files/${out.dir}/${l.layerId}.png` : null, status: st };
       }),
     );
+  });
+
+  /** Stand des Vorladens: { running, total, done } (null: kein Lauf) */
+  r.get('/project-layer/preload/:projectId', auth, (req, res) => {
+    requireProject(ctx, authOf(req).user.id, req.params.projectId as string);
+    res.json(preloadState(req.params.projectId as string));
   });
 
   r.post('/project-layer/:layerId/refresh', auth, async (req, res) => {
@@ -550,6 +579,39 @@ export function miscRouter(ctx: Ctx): Router {
     } else ctx.db.prepare('UPDATE project_layers SET imported_at = ?, updated_at = ? WHERE id = ?').run(now, now, row.id);
     layersChanged(row.project_id);
     res.json({ layer: layerJson(ctx.db.prepare('SELECT * FROM project_layers WHERE id = ?').get(row.id) as LayerRow), ...(warning ? { warning } : {}) });
+  });
+
+  /**
+   * Kartenbild einer Projektebene für einen größeren Ausschnitt (Standort-Plan, Ansicht „Schichten“: das ganze
+   * 10-Minuten-Gebiet statt nur des 3D-Ausschnitts). bbox in EPSG:3857; höchstens AREA_MAX_M je Kante und nur rund um den
+   * gespeicherten Ausschnitt der Ebene. Das Bild wird nicht gespeichert, nur kurz im Speicher gehalten.
+   */
+  const AREA_MAX_M = 9000;
+  const areaCache = new Map<string, { at: number; png: Buffer | null }>();
+  r.get('/project-layer/:layerId/area', auth, async (req, res) => {
+    const row = loadLayer(req, req.params.layerId as string, P.READ_PROJECT);
+    const cat = layerCatalog(ctx.cfg).find((l) => l.layerId === row.layer_id);
+    if (!cat || cat.isLive) throw new HttpError(404, 'Layer not found in catalogue');
+    const bbox = String(req.query.bbox ?? '').split(',').map(Number);
+    const own = fromJson<number[] | null>(row.bbox, null);
+    if (bbox.length !== 4 || bbox.some((v) => !Number.isFinite(v)) || bbox[2]! <= bbox[0]! || bbox[3]! <= bbox[1]!) throw new HttpError(400, 'bbox is required.');
+    const [x0, y0, x1, y1] = bbox as [number, number, number, number];
+    if (x1 - x0 > AREA_MAX_M || y1 - y0 > AREA_MAX_M) throw new HttpError(400, 'The area is too large.');
+    // nur rund um das Projekt: der Ausschnitt muss den gespeicherten der Ebene schneiden
+    if (!own || own.length !== 4 || x1 < own[0]! || x0 > own[2]! || y1 < own[1]! || y0 > own[3]!) throw new HttpError(400, 'The area lies outside the project.');
+    const key = `${row.layer_id}|${bbox.map((v) => Math.round(v / 10)).join(',')}`;
+    let hit = areaCache.get(key);
+    if (!hit || Date.now() - hit.at > 3600_000) {
+      const k = 1280 / Math.max(x1 - x0, y1 - y0);
+      const img = await fetchLayerImage(cat, bbox, Math.max(16, Math.round((x1 - x0) * k)), Math.max(16, Math.round((y1 - y0) * k)), ctx.cfg, 20_000);
+      hit = { at: Date.now(), png: img && /png/i.test(img.contentType) ? img.buffer : null };
+      if (areaCache.size >= 24) areaCache.delete(areaCache.keys().next().value as string);
+      areaCache.set(key, hit);
+    }
+    if (!hit.png) throw new HttpError(404, 'No image for this area.');
+    res.setHeader('Content-Type', 'image/png');
+    res.setHeader('Cache-Control', 'private, max-age=600');
+    res.send(hit.png);
   });
 
   r.post('/project-layer/:layerId/state', auth, (req, res) => {

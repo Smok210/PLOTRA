@@ -4,15 +4,15 @@
   import ReadOnlyScene from '../workspace/ReadOnlyScene.svelte';
   import Wordmark from '../components/ui/Wordmark.svelte';
   import Select from '../components/ui/Select.svelte';
-  import Badge from '../components/ui/Badge.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
   import { WorkspaceStore } from '../lib/workspace/store.svelte';
   import { shareApi } from '../lib/api/endpoints';
   import { query, navigate } from '../lib/router';
   import { authStatus, user } from '../lib/stores/session';
   import { storage } from '../lib/stores/ui';
   import { t } from '../lib/i18n/index.svelte';
+  import { variantName } from '../lib/workspace/variants';
 
   const token = $query.get('token') ?? '';
   let ws = $state<WorkspaceStore | null>(null);
@@ -62,19 +62,19 @@
 </script>
 
 {#if status === 'loading'}
-  <div class="center"><Spinner size={32} /></div>
+  <PageLoader label={t('Opening project')} />
 {:else if status === 'unavailable' || !ws}
   <main class="center">
     <Wordmark />
-    <h3>{t('This link is no longer available')}</h3>
+    <h1>{t('This link is no longer available')}</h1>
     <p class="muted">{t('The link may have expired or been revoked. Ask the person who shared it with you for a new one.')}</p>
-    <Button href="/login">{t('Go to PLOTRA')}</Button>
+    <Button variant="primary" href="/login">{t('Go to PLOTRA')}</Button>
   </main>
 {:else}
   <ReadOnlyScene {ws}>
     {#snippet header()}
       <header class="bar">
-        <Wordmark href="/login" />
+        <Wordmark href="/login" hell />
         <span class="name">{ws?.project?.name}</span>
         {#if evaluations.length > 1}
           <Select
@@ -82,12 +82,12 @@
             ariaLabel={t('Scenario')}
             bind:value={evalId}
             onchange={(v) => v && loadEval(v)}
-            options={evaluations.map((e) => ({ value: e._id, label: e.name }))}
+            options={evaluations.map((e) => ({ value: e._id, label: variantName(e.name) }))}
           />
         {:else}
-          <span class="muted">{ws?.evaluation?.name}</span>
+          <span class="variante">{variantName(ws?.evaluation?.name)}</span>
         {/if}
-        <Badge tone="grey">{t('View only')}</Badge>
+        <span class="view-only">{t('View only')}</span>
         <span class="spacer"></span>
         <Button size="small" variant="primary" href="/signup">{t('Try PLOTRA')}</Button>
       </header>
@@ -96,6 +96,49 @@
 {/if}
 
 <style>
+  /* Marke „Nur ansehen“ in der Fassung auf Grün */
+  .view-only {
+    padding: 2px 7px;
+    border: 1px solid var(--g-linie-stark);
+    border-radius: var(--r-marke);
+    font-size: 12px;
+    font-weight: 500;
+    color: var(--g-text);
+    white-space: nowrap;
+  }
+  .center h1 {
+    margin-top: 16px;
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    text-wrap: balance;
+  }
+  .center .muted {
+    font-size: 15px;
+    line-height: 1.55;
+    color: var(--tinte-2);
+  }
+  .variante {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: var(--g-text);
+    white-space: nowrap;
+  }
+  /* Auswahl auf Grün */
+  .bar :global(.trigger) {
+    border-color: var(--g-linie-stark);
+    background-color: transparent;
+    color: var(--g-text);
+  }
+  .bar :global(.trigger:focus-visible) {
+    outline-color: var(--fokus);
+  }
+  .bar ::selection {
+    background: var(--v-300);
+    color: var(--g-800);
+  }
   .center {
     min-height: 100vh;
     display: flex;
@@ -109,17 +152,24 @@
     margin: 0 auto;
   }
   .bar {
-    height: var(--topbar-height);
+    height: 44px;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0 1rem;
-    border-bottom: 1px solid var(--grey-200);
+    gap: 14px;
+    padding: 0 12px 0 14px;
+    background: var(--g-800);
+    color: var(--g-text);
+    border-bottom: 1px solid var(--g-linie);
     min-width: 0;
+    --focus-ring-color: var(--v-300);
+  }
+  .bar :global(img) {
+    height: 18px;
+    width: auto;
   }
   .name {
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
+    font-size: 12.5px;
+    color: var(--g-text-2);
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;

@@ -1,0 +1,294 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128565",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.51345709229343,
+          9.959258411406275
+        ]
+      },
+      "properties": {
+        "standort": "H\u0026R Ölwerke Schindler GmbH",
+        "adresse": "Neuhöfer Brückenstraße 127-152, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbhroel"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128566",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.5063177146398,
+          9.949386701814326
+        ]
+      },
+      "properties": {
+        "standort": "Green Ports (Hamburg) GmbH",
+        "adresse": "Kattwykstraße 20, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbgreen"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128567",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.508543131100254,
+          9.92812954629961
+        ]
+      },
+      "properties": {
+        "standort": "HHLA Container Terminal Altenwerder GmbH",
+        "adresse": "Am Ballinkai 1, 21129",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbhhla"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128568",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.478861540276746,
+          9.952103824118131
+        ]
+      },
+      "properties": {
+        "standort": "Holborn Europa Raffinerie GmbH",
+        "adresse": "Moorburger Straße 16, 21079",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbholborn"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128576",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.47886664948719,
+          9.981472827016397
+        ]
+      },
+      "properties": {
+        "standort": "Shell Global Solutions GmbH",
+        "adresse": "Hohe-Schaar-Straße 36, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbshell"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128578",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.50887184516674,
+          9.925151029245011
+        ]
+      },
+      "properties": {
+        "standort": "Ernst GmbH, Wilhelm - Altenwerder",
+        "adresse": "Altenwerder Hauptstraße 2, 21129",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbwilhelm"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128587",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.50721467650489,
+          9.961997491283027
+        ]
+      },
+      "properties": {
+        "standort": "EVOS Hamburg GmbH",
+        "adresse": "Alter Rethedamm 2, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbvopak"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128588",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.50821143011011,
+          10.004739226840382
+        ]
+      },
+      "properties": {
+        "standort": "Reher \u0026 Ramsden Nachflg. GmbH \u0026 Co. KG",
+        "adresse": "Rubbertstraße 44, 21109",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbreher"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128589",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.497121983401755,
+          9.983839074626543
+        ]
+      },
+      "properties": {
+        "standort": "TWG Tanklager Wilhelmsburg GmbH",
+        "adresse": "Schluisgrove 27, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbtwg"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128590",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.495972358843694,
+          9.971632043171214
+        ]
+      },
+      "properties": {
+        "standort": "PROGAS GmbH",
+        "adresse": "Hohe-Schaar-Straße 6, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbprogas"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128593",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.50896749810845,
+          9.967571314025546
+        ]
+      },
+      "properties": {
+        "standort": "UNA-HAKRA Hanseatische Kraftfutterges. mbH",
+        "adresse": "Neuhöfer Damm 116, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbuna"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128595",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.49498190103586,
+          9.990452435199122
+        ]
+      },
+      "properties": {
+        "standort": "Finalin GmbH \u0026 Co. KG ",
+        "adresse": "Georg-Wilhelm-Straße 189, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbfinalin"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128601",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.496460745419675,
+          9.965718758731763
+        ]
+      },
+      "properties": {
+        "standort": "Lübker Spedition GmbH \u0026 Co KG Safety Cargo Logistics",
+        "adresse": "Auf der Hohen Schaar 5, 21079",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbluebker"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128604",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.49989559900049,
+          9.98432542272291
+        ]
+      },
+      "properties": {
+        "standort": "Haltermann Carless Deutschland GmbH",
+        "adresse": "Schlengendeich 17, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbhaltermann"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128605",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.46330343084787,
+          9.99272754437485
+        ]
+      },
+      "properties": {
+        "standort": "BRENNTAG GmbH, Niederlassung Nord,  Lager Hamburg",
+        "adresse": "Hannoversche Straße 40, 21079",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbbrenntag"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128607",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.50678644223141,
+          9.973809416446855
+        ]
+      },
+      "properties": {
+        "standort": "PCH Packing Center Hamburg GmbH, Wollkämmereistraße",
+        "adresse": "Wollkämmereistraße 1, 21107",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbpch"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    },
+    {
+      "type": "Feature",
+      "id": "APP_STOERFALLBETRIEB_128615",
+      "geometry": {
+        "type": "Point",
+        "coordinates": [
+          53.50301724990384,
+          9.926666963796409
+        ]
+      },
+      "properties": {
+        "standort": "Symotion GmbH",
+        "adresse": "Altenwerder Hauptstraße 5, 21129",
+        "standort_stoerfall_www": "https://www.hk24.de/sfbsymotion"
+      },
+      "srsName": "urn:ogc:def:crs:EPSG::4326"
+    }
+  ]
+}

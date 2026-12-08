@@ -27,27 +27,27 @@
     display: flex;
     align-items: center;
     justify-content: space-between;
-    gap: 0.5rem;
-    margin-bottom: 0.9rem;
+    gap: 8px;
+    margin-bottom: 12px;
   }
   .title-section {
     display: flex;
     align-items: center;
-    gap: 0.4rem;
+    gap: 6px;
     min-width: 0;
   }
   .title-text {
-    font-size: var(--fs-sm);
-    font-weight: 500;
-    color: var(--grey-700);
-    letter-spacing: 0;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+    letter-spacing: -0.005em;
     white-space: nowrap;
     overflow: hidden;
     text-overflow: ellipsis;
   }
   .info {
-    color: var(--grey-400);
-    font-size: var(--fs-xs);
+    display: inline-flex;
+    color: var(--ui-text-3);
     cursor: help;
   }
 </style>

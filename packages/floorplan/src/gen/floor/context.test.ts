@@ -11,7 +11,8 @@ import { planShafts } from './shafts';
 import { enumerateSkeletons } from './skeleton';
 
 function setup(id: GoldenId, state: StateId = 'SN') {
-  const input = makeGenInput(id, state);
+  // Aufzugsregel aus (Büro: Aufzug ab 4 Geschossen): die Tests prüfen die Skelette ohne Aufzug (Schlüssel …|stair2|…)
+  const input = { ...makeGenInput(id, state), options: { liftFromStoreys: null } };
   const P = makeProfileView(state);
   const plate = analysePlate(input, P);
   const pre = precheck(plate, input, P);
@@ -101,6 +102,31 @@ describe('buildSlotContexts', () => {
     expect(strip(canonicalizeContext(ctxs[0]!))).toEqual(strip(canonicalizeContext(ctxs[1]!)));
   });
 
+  it('UMW-B8 mit Sonnenrechnung: West- und Osthälfte gleicher Stunden/VSC haben verschiedene Schlüssel (westFacing), kanonisch erhalten', () => {
+    const key = 'Zweispaenner|facadeNorth|stair2|splitBoth';
+    const pick = (ps: ReturnType<typeof partitionSkeleton>['partitions']) => ps.find((p) => p.slots[0]!.unitType === p.slots[1]!.unitType)!;
+    const { input, P, plate: plate0 } = setup('G1-Z2-25x13');
+    // gleiche gemessene Werte an allen Kanten: nur der Azimut unterscheidet die Hälften
+    const sunInput = { ...input, environment: { ...(input.environment ?? {}), facadeSun: plate0.facades.map((f) => ({ edgeIndex: f.sourceEdgeIndex, hours21Mar: 4, vscPct: 30 })) } };
+    const plate = analysePlate(sunInput, P);
+    const pre = precheck(plate, sunInput, P);
+    const sk = enumerateSkeletons(plate, pre, P, sunInput, resolveBudget('normal')).skeletons.find((s) => s.key === key)!;
+    const part = pick(partitionSkeleton(sk, plate, P, sunInput.mix, { K: 6, pass: 1 }).partitions);
+    const ctxs = buildSlotContexts(part, sk, planShafts(part, sk, plate, P), plate, P.track('slotContext'), sunInput.seed);
+    const west = (c: SlotContext) => c.labels.filter((l) => l.kind === 'FACADE' && l.westFacing).length;
+    const westOf = (c: SlotContext) => c.labels.some((l) => l.kind === 'FACADE' && l.sector === 'W');
+    expect(ctxs).toHaveLength(2);
+    for (const c of ctxs) for (const l of c.labels) if (l.kind === 'FACADE') expect(l.sunMeasured).toBe(true);
+    const [w, e] = westOf(ctxs[0]!) ? [ctxs[0]!, ctxs[1]!] : [ctxs[1]!, ctxs[0]!];
+    expect(westOf(w) && !westOf(e)).toBe(true);
+    expect(west(w)).toBeGreaterThan(0);
+    expect(west(e)).toBe(0);
+    expect(w.cacheKey).not.toBe(e.cacheKey);
+    // canonicalizeContext setzt azimuth/sector auf den Klassenvertreter (W→E), das Kennzeichen bleibt
+    expect(west(canonicalizeContext(w))).toBe(west(w));
+    expect(canonicalizeContext(w).labels.filter((l) => l.kind === 'FACADE' && l.sector === 'W')).toHaveLength(0);
+  });
+
   it('cache keys are deterministic and change with the profile subset (SN → BY roomMin)', () => {
     const a = contexts('G1-Z2-25x13', 'Zweispaenner|facadeNorth|stair2|splitBoth').ctxs;
     const b = contexts('G1-Z2-25x13', 'Zweispaenner|facadeNorth|stair2|splitBoth').ctxs;
@@ -151,6 +177,32 @@ describe('buildSlotContexts', () => {
     }
   });
 
+  it('Laubengang mit Garten nach Norden: eine Brandwand (noWindows) ist nie Tag- oder Nachtseite einer Laubengangwohnung', () => {
+    // Prüfung 15.11.2026 (Laubengang-Blockrand bei 11,5 m, Nordflügel): der Garten hat 0 Sonnenstunden, die fensterlose Stirnwand am
+    // Stoß zum Nachbarabschnitt wurde Tagseite, der Rahmen drehte und die Suche legte das Schlafen an Galerie und Brandwand
+    const base = makeGenInput('G3-LG-40x11');
+    const input = { ...base, northDeg: 180, facadeTags: [...(base.facadeTags ?? []), { edgeIndex: 1, tags: ['noWindows' as const] }, { edgeIndex: 3, tags: ['noWindows' as const] }], options: { liftFromStoreys: null } };
+    const P = makeProfileView('SN');
+    const plate = analysePlate(input, P);
+    const pre = precheck(plate, input, P);
+    const { skeletons } = enumerateSkeletons(plate, pre, P, input, resolveBudget('normal'));
+    const sk = skeletons.find((s) => s.key.startsWith('Laubengang'))!;
+    expect(sk).toBeTruthy();
+    const part = partitionSkeleton(sk, plate, P, input.mix, { K: 6, pass: 1 }).partitions[0]!;
+    const ctxs = buildSlotContexts(part, sk, planShafts(part, sk, plate, P), plate, P.track('slotContext'), input.seed);
+    const blind = (c: SlotContext, side: string) => c.labels.some((l) => l.kind === 'FACADE' && l.side === side && (l.tags ?? []).includes('noWindows'));
+    let ends = 0;
+    for (const c of ctxs) {
+      if (c.labels.some((l) => l.kind === 'FACADE' && (l.tags ?? []).includes('noWindows'))) ends++;
+      expect(c.labels.filter((l) => l.best).every((l) => !(l.tags ?? []).includes('noWindows'))).toBe(true);
+      expect(blind(c, c.daySide)).toBe(false);
+      expect(c.daySide).toBe('S');
+      if (c.nightSide !== c.daySide) expect(blind(c, c.nightSide)).toBe(false);
+    }
+    // die Endwohnungen liegen an den Brandwänden
+    expect(ends).toBeGreaterThanOrEqual(2);
+  });
+
   it('G5 Punkthaus: four corner contexts with two facades each, lift labelled', () => {
     const { ctxs } = contexts('G5-PH-22x22', 'Punkthaus|centre@y|stairPunkthaus|none', 'BY');
     expect(ctxs).toHaveLength(4);
@@ -160,5 +212,32 @@ describe('buildSlotContexts', () => {
       expect(c.labels.filter((l) => l.kind === 'ENTRY')).toHaveLength(1);
     }
     expect(ctxs.some((c) => c.labels.some((l) => l.kind === 'CORE_LIFT' && l.acousticWeight === 2))).toBe(true);
+  });
+});
+
+describe('Regelwerk Umweltfaktoren UMW-L2: Tagseite zur lauteren Seite', () => {
+  const dayOf = (environment: unknown) => {
+    const input = { ...makeGenInput('G1-Z2-25x13'), options: { liftFromStoreys: null }, environment } as ReturnType<typeof makeGenInput>;
+    const P = makeProfileView('SN');
+    const plate = analysePlate(input, P);
+    const pre = precheck(plate, input, P);
+    const sk = enumerateSkeletons(plate, pre, P, input, resolveBudget('normal')).skeletons.find((s) => s.key.startsWith('Zweispaenner'))!;
+    const part = partitionSkeleton(sk, plate, P, input.mix, { K: 6, pass: 1 }).partitions[0]!;
+    const c = buildSlotContexts(part, sk, planShafts(part, sk, plate, P), plate, P.track('slotContext'), input.seed)[0]!;
+    const fac = (cls: string) => c.labels.find((l) => l.kind === 'FACADE' && l.noise === cls);
+    return { c, fac };
+  };
+
+  it('mäßig (Lärmpegelbereich III) gegenüber ruhig: die mäßige Seite wird Tagseite, die ruhige Nachtseite', () => {
+    // Kante 2 = Nord (vorher Tag noisy), Kante 0 = Süd (sonnig)
+    const { c, fac } = dayOf({ facadeNoise: [{ edgeIndex: 2, levelDbA: 63 }, { edgeIndex: 0, lpb: 'I' }] });
+    expect(fac('moderate')!.side).toBe(c.daySide);
+    expect(fac('quiet')!.side).toBe(c.nightSide);
+  });
+
+  it('mäßig ohne ruhige Gegenseite: Tagseite nach der Besonnung (Süd)', () => {
+    const { c, fac } = dayOf({ facadeNoise: [{ edgeIndex: 2, levelDbA: 63 }] });
+    expect(fac('moderate')!.side).not.toBe(c.daySide);
+    expect(c.labels.find((l) => l.kind === 'FACADE' && l.best)!.side).toBe(c.daySide);
   });
 });

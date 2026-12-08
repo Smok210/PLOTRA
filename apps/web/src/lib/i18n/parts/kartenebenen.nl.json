@@ -1,0 +1,20 @@
+{
+ "Base maps": "Basiskaarten",
+ "Cadastre": "Kadaster",
+ "Planning law": "Ruimtelijke ordening",
+ "Land values": "Grondwaarden",
+ "Environment & risks": "Milieu en risico's",
+ "Protected areas & monuments": "Beschermde gebieden en monumenten",
+ "Own plans": "Eigen plannen",
+ "No longer offered": "Niet meer aangeboden",
+ "Checking which maps have data here…": "Controleren welke kaarten hier gegevens hebben…",
+ "{n} maps with data at this site": "{n} kaarten met gegevens op deze locatie",
+ "{n} more maps have no data at this site and are hidden.": "{n} andere kaarten hebben op deze locatie geen gegevens en zijn verborgen.",
+ "Reload image": "Afbeelding opnieuw laden",
+ "Remove from project": "Uit project verwijderen",
+ "The provider did not deliver an image. Reload or try later.": "De aanbieder leverde geen afbeelding. Laad opnieuw of probeer het later.",
+ "Service not reachable right now – data at this site unchecked.": "Dienst nu niet bereikbaar – gegevens op deze locatie niet gecontroleerd.",
+ "Sources": "Bronnen",
+ "Upload your own plan": "Eigen plan uploaden",
+ "Status: {date}": "Stand {date}"
+}

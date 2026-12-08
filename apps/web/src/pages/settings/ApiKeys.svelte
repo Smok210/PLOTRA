@@ -1,7 +1,7 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import Checkbox from '../../components/ui/Checkbox.svelte';
@@ -47,7 +47,7 @@
       {#each ($keys.data as any[]) ?? [] as k (k.apiKeyId ?? k._id)}
         <div class="key">
           <span><strong>{k.name}</strong> <code>{k.prefix}…</code></span>
-          <span class="muted">{k.lastUsedAt ? t('Last used {date}', { date: formatDate(k.lastUsedAt) }) : t('Never used')}</span>
+          <span class="muted used">{k.lastUsedAt ? t('Last used {date}', { date: formatDate(k.lastUsedAt) }) : t('Never used')}</span>
           <Button size="small" onclick={() => http.del(`/api-key/${k.apiKeyId ?? k._id}`).then(() => client.invalidateQueries({ queryKey: ['api-keys'] }))}>{t('Delete')}</Button>
         </div>
       {/each}
@@ -56,14 +56,20 @@
 </div>
 
 <style>
+  .muted {
+    color: var(--tinte-2);
+  }
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 8px;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0;
     max-width: 44rem;
   }
   .f {
@@ -76,18 +82,31 @@
     margin-top: 1rem;
   }
   .empty-state {
-    border: 1px dashed var(--grey-300);
-    border-radius: var(--radius-md);
-    padding: 1rem;
-    color: var(--grey-400);
+    font-size: var(--fs-sm);
+    color: var(--tinte-2);
+  }
+  .key code {
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
+    font: 500 11.5px var(--font-family-mono);
+  }
+  .key strong {
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  .used {
+    font-size: 12.5px;
   }
   .key {
+    font-size: 13.5px;
     display: flex;
     gap: 1rem;
     align-items: center;
     justify-content: space-between;
-    padding: 0.5rem 0;
-    border-bottom: 1px solid var(--grey-200);
+    padding: 10px 0;
+    border-bottom: 1px solid var(--linie-2);
     flex-wrap: wrap;
   }
 </style>

@@ -1,0 +1,12 @@
+{
+  "Rotate": "Draaien",
+  "Choose pivot point": "Draaipunt kiezen",
+  "Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.": "Beweeg om te draaien, klik om toe te passen. Snapt parallel aan wanden en meubels in de buurt. Typ een getal voor een exacte hoek; B draaipunt, R +90°, Alt vrij, Esc annuleert.",
+  "Click the pivot point.": "Klik op het draaipunt.",
+  "R · click, move, click": "R · klikken, bewegen, klikken",
+  "Shift + R": "Shift + R",
+  "Drag to move or type a value. R rotates freely, Del removes.": "Sleep of typ een waarde. R draait vrij, Del verwijdert.",
+  "Rotate (click, move, click)": "Draaien (klikken, bewegen, klikken)",
+  "Undo: Ctrl/Cmd+Z · Redo: Ctrl/Cmd+Shift+Z · Delete: Del · Rotate: R (click, move, click; snaps parallel to walls and furniture) · 90°: Shift+R · Deselect: Esc": "Ongedaan maken: Ctrl/Cmd+Z · Opnieuw: Ctrl/Cmd+Shift+Z · Verwijderen: Del · Draaien: R (klikken, bewegen, klikken; snapt parallel aan wanden en meubels) · 90°: Shift+R · Selectie opheffen: Esc",
+  "Parallel/perpendicular": "Parallel/haaks"
+}

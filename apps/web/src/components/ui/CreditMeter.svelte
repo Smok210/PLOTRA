@@ -1,102 +1,125 @@
 <script lang="ts">
   import { t } from '../../lib/i18n/index.svelte';
-  // Credit-Meter: Balkenfarbe nach Stand (≥ 60 % grün, ≥ 30 % gelb/orange, darunter dunkelrot).
+  // Credit-Anzeige (17.11.): nur Zahl und Wort, „400 Credits“ in tabellarischen Ziffern – kein Icon, kein Dauerbalken.
+  // Wenig Guthaben färbt den Text gelborange, leer rot. Den Balken gibt es nur mit Bezugsgröße (Einstellungen > Tarife).
   import { creditInfo } from '../../lib/stores/session';
-  import Icon from './Icon.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { creditLevel } from '../../lib/util/credit';
 
   interface Props {
-    compact?: boolean;
+    /** Balken zum Monats-/Tageskontingent zeigen (nur dort, wo das Kontingent daneben steht) */
+    bar?: boolean;
+    /** Fassung auf Bühnengrün (Kopfleiste) */
+    gruen?: boolean;
   }
-  let { compact = false }: Props = $props();
+  let { bar = false, gruen = false }: Props = $props();
 
   const level = $derived(creditLevel($creditInfo.ratio));
+  // Zahl = Wert (Geist Mono Variable), Wort in Geist: die übersetzte Zeile an der Zahl teilen
+  const MARK = '\u0000';
+  const parts = $derived((bar ? t('{n} credits left', { n: MARK }) : t('{n} credits', { n: MARK })).split(MARK));
+  const left = $derived(t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }));
 </script>
 
 <a
   href="/settings/plans"
-  class="generation-bar {level}"
-  class:compact
-  aria-label={t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max })}
-  use:tooltip={{ text: t('Credits'), description: t('{remaining} of {max} credits left', { remaining: $creditInfo.remaining, max: $creditInfo.max }) }}
+  class="credits {level}"
+  class:empty={$creditInfo.remaining <= 0}
+  class:withbar={bar}
+  class:gruen
+  aria-label={left}
+  use:tooltip={{ text: t('Credits'), description: left }}
 >
-  <Icon name="sparkles" size={16} />
-  <span class="usage">
-    <span class="usage-label">{compact ? $creditInfo.remaining : t('{n} credits left', { n: $creditInfo.remaining })}</span>
+  <span class="amount">{parts[0]}<span class="n">{$creditInfo.remaining}</span>{parts.slice(1).join('')}</span>
+  {#if bar}
     <span class="bar" role="meter" aria-valuemin="0" aria-valuemax={$creditInfo.max} aria-valuenow={$creditInfo.remaining}>
       <span class="fill" style:width="{$creditInfo.ratio * 100}%"></span>
     </span>
-  </span>
+  {/if}
 </a>
 
 <style>
-  .generation-bar {
+  .credits {
     display: inline-flex;
     align-items: center;
-    gap: 0.5rem;
-    width: 10rem;
     text-decoration: none;
-    color: var(--grey-600);
+    color: var(--tinte-2);
     padding: 4px 6px;
-    border-radius: var(--radius-sm);
-  }
-  .generation-bar:hover {
-    background: var(--grey-100);
-  }
-  .compact {
-    width: auto;
-    min-width: 4.5rem;
-    gap: 0.4rem;
-  }
-  .compact .usage-label {
-    font-variant-numeric: tabular-nums;
-    font-family: var(--font-family-num);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -0.02em;
-  }
-  .usage {
-    display: flex;
-    flex-direction: column;
-    gap: 3px;
-    flex: 1;
-  }
-  .usage-label {
-    font-size: var(--fs-2xs);
-    font-weight: 600;
-    line-height: 1;
-    color: var(--grey-700);
+    border-radius: var(--r-knopf-s);
+    font-size: 12.5px;
     white-space: nowrap;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve);
+  }
+  .credits:hover {
+    background: var(--hover);
+    color: var(--tinte);
+  }
+  .n {
+    font-family: var(--font-family-mono);
+    font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    color: var(--tinte);
+  }
+  .withbar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 10rem;
+    padding: 4px 0;
+  }
+  .withbar:hover {
+    background: none;
+  }
+  .amount {
+    line-height: 1.2;
+  }
+  .low .amount,
+  .low .n {
+    color: var(--ui-warn-text);
+  }
+  .empty .amount,
+  .empty .n {
+    color: var(--ui-danger);
+  }
+  /* auf Bühnengrün: Zahl hell, Wort gedämpft; Signale in hellen Tönen für Kontrast */
+  .gruen {
+    color: var(--g-text-2);
+  }
+  .gruen .n {
+    color: var(--g-text);
+  }
+  .gruen:hover {
+    background: var(--g-hover);
+    color: var(--g-text);
+  }
+  .gruen.low .amount,
+  .gruen.low .n {
+    color: var(--graphite-100);
+  }
+  .gruen.empty .amount,
+  .gruen.empty .n {
+    color: var(--graphite-100);
   }
   .bar {
     display: block;
-    height: 6px;
-    background: var(--grey-200);
-    border-radius: 999px;
+    height: 4px;
+    background: var(--segment);
+    border-radius: var(--r-balken);
     overflow: hidden;
   }
   .fill {
     display: block;
     height: 100%;
-    border-radius: 999px;
-    transition: width 0.3s;
+    background: var(--v-500);
+    transition: width 200ms var(--kurve);
   }
-  .high .fill {
-    background: var(--green-300);
-  }
-  .medium .fill {
-    background: var(--yellow-300);
-  }
+  /* knapp: Warnung in Sunrise (Nutzer 01.12.: Warnungen bleiben orange) */
   .low .fill {
-    background: var(--pink-500);
+    background: var(--sunrise-100);
   }
-  .high :global(svg) {
-    color: var(--green-500);
-  }
-  .medium :global(svg) {
-    color: var(--yellow-500);
-  }
-  .low :global(svg) {
-    color: var(--pink-500);
+  .empty .fill {
+    background: var(--ui-danger);
   }
 </style>

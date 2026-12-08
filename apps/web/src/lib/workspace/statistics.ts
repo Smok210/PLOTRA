@@ -1,8 +1,11 @@
 // Client-Kennzahlen. Detaillierte Gebäude: Summen aus meshDatas-Properties;
 // basic/volume: Client-Formeln. Ohne meshDatas (Server entfernt sie beim Speichern) → Näherung aus Blöcken.
 import type { BuildingObject, PlotraObject, MeshData, Point2, ZoneObject } from '../types';
-import { groundParkingLayout, plannedGarageLayout } from './parkingLayout';
+import { groundParkingLayout, plannedGarageLevels } from './parkingLayout';
+import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from '@plotra/engine/stack';
+import { fanMatches } from '@plotra/engine/fan';
 import { t } from '../i18n/index.svelte';
+import { buildingAttic } from '../scene/attic';
 import { footprintPolygon, pointInPolygon, polygonArea, polygonPerimeter, polylineLength, transformPoints, centroid } from '../util/geo';
 
 export const UNIT_TYPES = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as const;
@@ -20,6 +23,10 @@ export interface Totals {
   unitsByType: Record<string, number>;
   floors: number[];
   approximate: boolean;
+  /** Dachgeschoss (attic.ts): Grundfläche mit lichter Höhe ≥ 1,5 m – in `gfa` enthalten, nicht in der GFZ */
+  roofGfa: number;
+  /** Dachgeschoss: Wohnfläche nach WoFlV (gewichtet) – in `nia` enthalten */
+  roofLiving: number;
 }
 
 export interface Areas {
@@ -33,6 +40,10 @@ export interface Areas {
   parkingArea: number;
   openArea?: number;
   siteArea?: number;
+  /** Dachgeschoss-BGF (lichte Höhe ≥ 1,5 m), in grossFloorArea enthalten */
+  roofStoreyArea?: number;
+  /** Dachgeschoss-Wohnfläche (WoFlV), in netInternalArea enthalten */
+  roofStoreyLiving?: number;
 }
 export interface Ratios {
   floorAreaRatio?: number;
@@ -72,7 +83,9 @@ const zeroTotals = (): Totals => ({
   staircases: 0,
   unitsByType: Object.fromEntries(UNIT_TYPES.map((t) => [t, 0])),
   floors: [],
-  approximate: false
+  approximate: false,
+  roofGfa: 0,
+  roofLiving: 0
 });
 
 function addMeshes(t: Totals, meshes: MeshData[]) {
@@ -111,11 +124,31 @@ export function buildingHeight(b: BuildingObject): number {
 export function buildingFloors(b: BuildingObject): number {
   const d = b.detailing;
   if (d.type === 'basic') return d.floors.length;
-  if (d.type === 'volume') return Math.max(1, Math.round(d.height / 3.2));
+  if (d.type === 'volume') return Math.max(1, Math.round(d.height / 3));
   return Math.max(0, ...d.blocks.map((bl) => bl.numberOfFloors));
 }
 
+/**
+ * Kennzahlen eines Gebäudes. Ein genutztes Dachgeschoss (Dach-Option „Dachgeschoss nutzen“, attic.ts) kommt dazu: seine Fläche
+ * mit lichter Höhe ≥ 1,5 m zur BGF (gfa, gia), seine Wohnfläche nach WoFlV zur NUF; getrennt in `roofGfa` / `roofLiving`.
+ */
 export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?: Record<string, number>): Totals {
+  const t = buildingTotalsBase(b, outerWall, targetShares);
+  const at = buildingAttic(b);
+  if (at && at.total.gross > 0) {
+    // innerhalb der Außenwände: mit dem Verhältnis der übrigen Geschosse
+    const giaRatio = t.gfa > 0 ? Math.min(1, t.gia / t.gfa) : 0.91;
+    t.roofGfa = at.total.gross;
+    t.roofLiving = at.total.living;
+    t.gfa += at.total.gross;
+    t.gia += at.total.gross * giaRatio;
+    t.nia += at.total.living;
+    t.approximate ||= at.approximate;
+  }
+  return t;
+}
+
+function buildingTotalsBase(b: BuildingObject, outerWall = 0.5, targetShares?: Record<string, number>): Totals {
   const t = zeroTotals();
   const poly = footprintPolygon(b.footprint);
   const fpArea = polygonArea(poly);
@@ -123,21 +156,31 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
   const d = b.detailing;
   if (d.type === 'detailed') {
     if (d.meshDatas?.length) {
-      addMeshes(t, d.meshDatas);
+      // Geschossstapel (Dok. 68): veränderte Geschosse ohne Wohnungen, als Baukörper aus ihren Umrissen
+      addMeshes(t, stackAdjustedMeshes(b as any, d.meshDatas as any, outerWall) as unknown as MeshData[]);
     } else {
+      const st = stackParts(b as any);
       // Näherung (meshDatas beim Speichern entfernt)
       t.approximate = true;
       const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
       for (const bl of d.blocks) {
         const len = polylineLength(bl.centerline);
-        const fa = len * width;
-        const gfa = fa * bl.numberOfFloors;
+        // Tiefe je Schenkel: Fläche je Segment mit dessen Tiefe
+        const fa = bl.widths?.length
+          ? bl.centerline.slice(1).reduce((s, p, i) => s + Math.hypot(p.x - bl.centerline[i].x, p.y - bl.centerline[i].y) * (bl.widths![Math.min(i, bl.widths!.length - 1)] ?? width), 0)
+          : len * width;
+        // Stapel: ab dem ersten veränderten Geschoss zählen die Umrisse der Teile
+        const bi = d.blocks.indexOf(bl);
+        const fm = st?.firstModified.get(bi);
+        const modGfa = fm === undefined ? 0 : st!.parts.filter((p) => p.blockIndex === bi && p.modified).reduce((s2, p) => s2 + polygonArea(p.polygon) * p.floorHeights.length, 0);
+        const gfa = fm === undefined ? fa * bl.numberOfFloors : fa * fm + modGfa;
         t.footprint += fa;
         t.gfa += gfa;
         t.gia += gfa * 0.91;
         t.nia += gfa * 0.79;
         t.staircases += 1;
-        const aptFloors = bl.floorFunctionIds.filter((f) => f === 'apartments').length || Math.max(0, bl.numberOfFloors - 1);
+        const keptFloors = fm === undefined ? bl.numberOfFloors : fm;
+        const aptFloors = bl.floorFunctionIds.slice(0, keptFloors).filter((f) => f === 'apartments').length || Math.max(0, keptFloors - 1);
         const aptNia = fa * aptFloors * 0.79;
         t.apartmentNia += aptNia;
         const shares = targetShares ?? { Studio: 0, '1-bed': 0.4, '2-bed': 0.4, '3-bed': 0.2, '4-bed': 0 };
@@ -151,8 +194,27 @@ export function buildingTotals(b: BuildingObject, outerWall = 0.5, targetShares?
     if (!t.footprint) t.footprint = fpArea;
     return t;
   }
-  const floors = d.type === 'basic' ? d.floors.length : Math.max(1, Math.round(d.height / 3.2));
+  const floors = d.type === 'basic' ? d.floors.length : Math.max(1, Math.round(d.height / 3));
   const ratio = d.type === 'basic' ? d.niaToGfaRatio : 0.8;
+  if (d.type === 'basic' && d.fan?.units.length && b.footprint.type === 'polygon' && fanMatches(d.fan as any, b.footprint.polygon)) {
+    // Vieleck-Punkthaus (Dok. 68 §5.3): Wohnungen je Wohngeschoss aus der Fächerteilung; veränderte Stapel-Geschosse ohne Wohnungen
+    const sp = stackParts(b as any);
+    const aptFloors = d.floors.filter((f, k) => f.functionId === 'apartments' && (!sp || sp.rotation || !sp.parts.some((p) => p.modified && k >= p.floorFrom && k <= p.floorTo))).length;
+    t.units += d.fan.units.length * aptFloors;
+    t.apartmentNia += d.fan.units.reduce((s2, u) => s2 + u.netArea, 0) * aptFloors;
+    for (const u of d.fan.units) t.unitsByType[u.unitType] = (t.unitsByType[u.unitType] ?? 0) + aptFloors;
+  }
+  const st = stackedSimpleTotals(b as any, outerWall);
+  if (st) {
+    // Geschossstapel (Dok. 68): jedes Geschoss mit seinem Umriss
+    t.footprint = st.footprint;
+    t.gfa = st.gfa;
+    t.gia = st.gia;
+    t.nia = st.gfa * ratio;
+    t.floors = [floors];
+    t.facade = st.facade;
+    return t;
+  }
   t.footprint = fpArea;
   t.gfa = fpArea * floors; // hgt
   t.gia = Math.max(0, (fpArea - outerWall * perim) * floors); // pgt
@@ -171,7 +233,7 @@ function objArea(o: PlotraObject): number {
   return polygonArea(footprintPolygon(o.footprint));
 }
 
-function parkingSpots(o: PlotraObject, filter?: (pt: Point2) => boolean): number {
+function parkingSpots(o: PlotraObject, objects: readonly PlotraObject[], filter?: (pt: Point2) => boolean): number {
   if (o.type !== 'parking') return 0;
   const area = objArea(o);
   const per = Number(o.properties.areaPerParkingSpot ?? 25);
@@ -181,8 +243,9 @@ function parkingSpots(o: PlotraObject, filter?: (pt: Point2) => boolean): number
     return filter ? l.spotCenters.filter((c) => filter(c)).length : l.spotCount;
   }
   // a garage planned by the generator counts the spots of its layout per level (recomputed, so edits of the
-  // garage outline update the count)
-  if (o.properties.garage) return plannedGarageLayout(o).spots.length * Number(o.properties.numberOfStoreys ?? 1);
+  // garage outline update the count); the 1st basement without the cellar zone of the buildings above (= UG plan)
+  const gl = o.properties.garage ? plannedGarageLevels(o, objects) : null;
+  if (gl) return gl.spots;
   return per <= 0 ? 0 : (area / per) * Number(o.properties.numberOfStoreys ?? 1); // DK – keine Rundung
 }
 
@@ -199,7 +262,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     if (o.properties?.isVisible === false) continue;
     // ground parking in a zone: its spots inside the zone count, regardless of the centroid
     if (filter && o.type === 'parking' && o.properties.type === 'ground-parking') {
-      const n = parkingSpots(o, filter);
+      const n = parkingSpots(o, objects, filter);
       if (n > 0) {
         spots += n;
         required += Number(o.properties.requiredSpots ?? 0);
@@ -222,6 +285,8 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       totals.staircases += t.staircases;
       totals.floors.push(...t.floors);
       totals.approximate ||= t.approximate;
+      totals.roofGfa += t.roofGfa;
+      totals.roofLiving += t.roofLiving;
       for (const [k, v] of Object.entries(t.unitsByType)) totals.unitsByType[k] = (totals.unitsByType[k] ?? 0) + v;
       buildings.push({ buildingId: o.id, gfa: t.gfa, nia: t.nia, units: t.units, floors: Math.max(0, ...t.floors) });
     } else if (o.type === 'park') park += objArea(o);
@@ -230,7 +295,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       road += fp.type === 'polyline' ? polylineLength(fp.points) * fp.width : polygonArea(fp.polygon); // dgt
     } else if (o.type === 'parking') {
       parking += objArea(o);
-      spots += parkingSpots(o);
+      spots += parkingSpots(o, objects);
       required += Number(o.properties.requiredSpots ?? 0);
     }
   }
@@ -242,7 +307,8 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     footprintArea: totals.footprint,
     parkArea: park,
     roadArea: road,
-    parkingArea: parking
+    parkingArea: parking,
+    ...(totals.roofGfa > 0 ? { roofStoreyArea: totals.roofGfa, roofStoreyLiving: totals.roofLiving } : {})
   };
   if (plotArea !== undefined) {
     areas.siteArea = plotArea;
@@ -254,7 +320,8 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
     niaGfaRatio: totals.gfa > 0 ? totals.nia / totals.gfa : undefined // ogt
   };
   if (plotArea && plotArea > 0) {
-    ratios.floorAreaRatio = totals.gfa / plotArea; // vpe
+    // GFZ (§ 20 BauNVO): nur Vollgeschosse – das Dachgeschoss bleibt draußen (Vollgeschoss nach Landesrecht nicht geprüft)
+    ratios.floorAreaRatio = (totals.gfa - totals.roofGfa) / plotArea; // vpe
     ratios.siteCoverageRatio = totals.footprint / plotArea; // bpe
     if (totals.units > 0) ratios.parkingPerApartment = spots / totals.units; // ype
   }
@@ -283,12 +350,13 @@ export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0
   if (inside) {
     const within = aggregate(objects, siteArea, outerWall, inside);
     if (within.quantities.numberOfBuildings > 0) {
-      all.ratios.floorAreaRatio = within.areas.grossFloorArea / siteArea!;
+      all.ratios.floorAreaRatio = (within.areas.grossFloorArea - (within.areas.roofStoreyArea ?? 0)) / siteArea!;
       all.ratios.siteCoverageRatio = within.areas.footprintArea / siteArea!;
     }
   }
   const statisticsZones = objects
-    .filter((o): o is ZoneObject => o.type === 'zone')
+    // Ausblendflächen für Google 3D sind keine Planungsflächen
+    .filter((o): o is ZoneObject => o.type === 'zone' && o.properties.type !== 'google-clip')
     .map((z) => {
       const poly = worldPoly(z);
       const area = polygonArea(poly);
@@ -324,6 +392,8 @@ const DIN: Record<string, [string, string]> = {
   ROAD_AREA: ['Traffic area [m²]', 'Road length × road width.'],
   DEDICATED_PARKING_AREA: ['Parking area [m²]', 'Area of the parking objects.'],
   FLOOR_AREA_RATIO: ['GFZ', 'Floor area ratio (§ 20 BauNVO): floor area / site area. Here from the BGF of all full storeys.'],
+  ROOF_STOREY: ['Roof storey BGF [m²]', 'Roof storey: floor area with a clear height of at least 1.5 m. Included in the BGF; not in the GFZ, because whether it is a full storey under state law (Vollgeschoss) is not checked.'],
+  ROOF_STOREY_LIVING: ['Roof storey living area (WoFlV) [m²]', 'Living area of the roof storey according to § 4 WoFlV: clear height from 2 m in full, 1–2 m by half, below 1 m not at all; minus walls and stairs. Included in the NUF.'],
   SITE_COVERAGE_RATIO: ['GRZ', 'Site coverage ratio (§ 19 BauNVO): built-up area / site area (without ancillary structures/underground garage).'],
   AVERAGE_UNITS_STAIRCASE_RATIO: ['Units per staircase', 'Residential units per circulation core.'],
   GIA_GFA_RATIO: ['Internal area / BGF [%]', 'Share of the area within the external walls in the BGF.'],
@@ -358,6 +428,12 @@ function statRowsIntl(s: Pick<ScenarioStatistics, 'areas' | 'ratios' | 'quantiti
     { key: 'GFA', label: 'GFA [m²]', value: a.grossFloorArea, decimals: -1, description: 'The total area of all floors combined. Including the external and internal walls.' },
     { key: 'GIA', label: 'GIA [m²]', value: a.grossInternalArea, decimals: -1, description: 'Gross internal area, measured to the internal face of the building envelope.' },
     { key: 'NIA', label: 'NIA [m²]', value: a.netInternalArea, decimals: -1, description: 'Internal floor area of the living units and the ground floor. Technical shafts and any additional internal walls on the ground floor are unaccounted for.' },
+    ...(a.roofStoreyArea
+      ? [
+          { key: 'ROOF_STOREY', label: 'Roof storey [m²]', value: a.roofStoreyArea, decimals: -1, description: 'Usable roof storey: floor area with a clear height of at least 1.5 m. Included in the GFA, not in the FAR (full storeys are not checked).', indent: true },
+          { key: 'ROOF_STOREY_LIVING', label: 'Roof storey living area [m²]', value: a.roofStoreyLiving ?? 0, decimals: -1, description: 'Living area of the roof storey according to WoFlV: clear height from 2 m in full, 1–2 m by half; minus walls and stairs. Included in the NIA.', indent: true }
+        ]
+      : []),
     { key: 'AVERAGE_UNIT_SIZE', label: 'Avg. unit size [m²]', value: a.averageUnitSize, decimals: 0, description: 'Average net internal area of the apartments (commercial areas excluded).', divider: true },
     { key: 'FOOTPRINT_AREA', label: 'Footprint area [m²]', value: a.footprintArea, decimals: 0, description: 'Ground area covered by buildings.' },
     { key: 'PARK_AREA', label: 'Park area [m²]', value: a.parkArea, decimals: 0, description: 'Total area of parks.' },

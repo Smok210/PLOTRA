@@ -5,26 +5,32 @@
 
 <footer class="legal">
   <a href="/terms-and-conditions">{t('Terms & Conditions')}</a>
-  <span aria-hidden="true">|</span>
   <a href="/privacy-policy">{t('Privacy Policy')}</a>
-  <span aria-hidden="true">|</span>
   <a href="/cookies">{t('Cookies')}</a>
 </footer>
 
 <style>
   .legal {
     display: flex;
-    gap: 0.5rem;
+    gap: 4px 20px;
     justify-content: center;
     flex-wrap: wrap;
-    font-size: var(--fs-2xs);
-    color: var(--grey-400);
-    padding: 1.5rem 0;
+    font-size: 12.5px;
+    padding: 20px 0;
   }
   a {
-    color: var(--grey-400);
+    color: var(--tinte-2);
+    text-decoration: none;
+    text-underline-offset: 3px;
+    transition: color 160ms var(--kurve);
   }
   a:hover {
-    color: var(--grey-600);
+    color: var(--tinte);
+    text-decoration: underline;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    a {
+      transition: none;
+    }
   }
 </style>

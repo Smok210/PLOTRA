@@ -98,8 +98,16 @@ export const locale = {
 /** BCP 47 tag for Intl (dates, numbers). */
 export const intlLocale = (): string => ({ en: 'en-GB', de: 'de-DE', fr: 'fr-FR', it: 'it-IT', es: 'es-ES', nl: 'nl-NL', pl: 'pl-PL', sv: 'sv-SE' })[current];
 
-/** Decimal separator of the UI language (thousands stay a space). */
+/** Decimal separator of the UI language. */
 export const decimalSeparator = (): string => (current === 'en' ? '.' : ',');
+
+/**
+ * Thousands separator of the UI language, as on plotra.ai („10.965 m²“).
+ * A real character, not a space: in Geist Mono Variable a space is as wide as a digit
+ * and splits one number visually into two. fr/sv/pl keep their space.
+ */
+export const groupSeparator = (): string =>
+  current === 'en' ? ',' : current === 'fr' || current === 'sv' || current === 'pl' ? '\u00A0' : '.';
 
 /** Translate an English source text. */
 export function t(src: string, params?: Record<string, string | number>): string {
@@ -113,6 +121,28 @@ export function t(src: string, params?: Record<string, string | number>): string
  * (the numbers are re-inserted).
  */
 const SERVER_PATTERNS: [RegExp, string, string[]][] = [
+  [/^Parking: the underground garage may reach under the root zone of (\d+) protected tree\(s\); please check\.$/, 'Parking: the underground garage may reach under the root zone of {n} protected tree(s); please check.', ['n']],
+  [/^Solitaire: high point with (\d+) storeys on one wing\.$/, 'Solitaire: high point with {n} storeys on one wing.', ['n']],
+  [/^Solitaire: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Solitaire: storeys rise from {a} to {b} across the wings.', ['a', 'b']],
+  [/^Solitaire as a cross of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a cross of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as a T of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a T of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as an L of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as an L of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as a kinked block of two wings at (\d+)°, (\d+) storeys\.$/, 'Solitaire as a kinked block of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Solitaire as a polygon with (\d+) corners, (\d+) storeys, units around a central core\.$/, 'Solitaire as a polygon with {n} corners, {f} storeys, units around a central core.', ['n', 'f']],
+  [/^Solitaire as a round building, (\d+) storeys, units around a central core\.$/, 'Solitaire as a round building, {f} storeys, units around a central core.', ['f']],
+  [/^Solitaire as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Solitaire as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
+  // frei stehender Winkelbau der Bauform L-Winkel (Nutzer 30.11.2026, früher beim Solitär)
+  [/^Corner building: high point with (\d+) storeys on one wing\.$/, 'Corner building: high point with {n} storeys on one wing.', ['n']],
+  [/^Corner building: storeys rise from (\d+) to (\d+) across the wings\.$/, 'Corner building: storeys rise from {a} to {b} across the wings.', ['a', 'b']],
+  [/^Free-standing corner building as a cross of two wings at (\d+)°, (\d+) storeys\.$/, 'Free-standing corner building as a cross of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Free-standing corner building as a T of two wings at (\d+)°, (\d+) storeys\.$/, 'Free-standing corner building as a T of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Free-standing corner building as an L of two wings at (\d+)°, (\d+) storeys\.$/, 'Free-standing corner building as an L of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Free-standing corner building as a kinked block of two wings at (\d+)°, (\d+) storeys\.$/, 'Free-standing corner building as a kinked block of two wings at {n}°, {f} storeys.', ['n', 'f']],
+  [/^Free-standing corner building as an obtuse corner of two wings at (\d+)°, (\d+) storeys, core in the wedge\.$/, 'Free-standing corner building as an obtuse corner of two wings at {n}°, {f} storeys, core in the wedge.', ['n', 'f']],
+  [/^The corner building reaches a FAR of ([\d.]+); the target is not reached\.$/, 'The corner building reaches a FAR of {x}; the target is not reached.', ['x']],
+  [/^Existing trees protected: (\d+) \(crown \+ 1\.5 m, DIN 18920\)\.$/, 'Existing trees protected: {n} (crown + 1.5 m, DIN 18920).', ['n']],
+  [/^The solitaire reaches a FAR of ([\d.]+); the target is not reached\.$/, 'The solitaire reaches a FAR of {x}; the target is not reached.', ['x']],
+  [/^Divided into (\d+) parts of one building complex \((\d+) with a unit division\)\.$/, 'Divided into {n} parts of one building complex ({k} with a unit division).', ['n', 'k']],
   [/^Subdivided into (\d+) zones$/, 'Subdivided into {n} zones', ['n']],
   [/^Abstandsflächen: (\d+) wall\(s\) still violate the setback rules\.$/, 'Abstandsflächen: {n} wall(s) still violate the setback rules.', ['n']],
   [
@@ -120,8 +150,20 @@ const SERVER_PATTERNS: [RegExp, string, string[]][] = [
     'Abstandsflächen ({factor} H, min. {min} m) limit position and height of the buildings; the target FAR is not reached.',
     ['factor', 'min']
   ],
+  [
+    /^The target FAR cannot be reached with the selected typologies and storeys on this zone: about ([\d.]+) without Abstandsflächen, ([\d.]+) with them\.$/,
+    'The target FAR cannot be reached with the selected typologies and storeys on this zone: about {max} without Abstandsflächen, {far} with them.',
+    ['max', 'far']
+  ],
+  [/^Parking: demand (\d+) spot\(s\) by (.+?) \((.+); base ([\d.]+), reduction (\d+) %\)\.$/, 'Parking: demand {n} spot(s) by {rule} ({src}; base {base}, reduction {p} %).', ['n', 'rule', 'src', 'base', 'p']],
+  [/^Garage: spot length ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot length {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
+  [/^Garage: spot width ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: spot width {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
+  [/^Garage: aisle width ([\d.]+) m is below the minimum ([\d.]+) m \((.+)\)\.$/, 'Garage: aisle width {v} m is below the minimum {min} m ({law}).', ['v', 'min', 'law']],
+  [/^Garage: ramp slope ([\d.]+) % exceeds the maximum ([\d.]+) % \((.+)\)\.$/, 'Garage: ramp slope {v} % exceeds the maximum {max} % ({law}).', ['v', 'max', 'law']],
+  [/^Garage: a level has (\d+) m², more than one fire or smoke section of (\d+) m² \((.+)\)\.$/, 'Garage: a level has {a} m², more than one fire or smoke section of {max} m² ({law}).', ['a', 'max', 'law']],
   [/^Parking: (\d+) of (\d+) required spots provided\.$/, 'Parking: {got} of {need} required spots provided.', ['got', 'need']],
   [/^Parking: the underground garage is limited to (\d+) level\(s\)\.$/, 'Parking: the underground garage is limited to {n} level(s).', ['n']],
+  [/^Parking: (\d+) spot\(s\) of the 1st basement give way to the cellar zone\.$/, 'Parking: {n} spot(s) of the 1st basement give way to the cellar zone.', ['n']],
   [/^High point with (\d+) storeys; the other sections were lowered to keep the floor area\.$/, 'High point with {n} storeys; the other sections were lowered to keep the floor area.', ['n']],
   [
     /^High-rise: sections with (\d+) storeys have their top floor level above 22 m – high-rise rules apply \(e\.g\. a second structural escape route\)\.$/,

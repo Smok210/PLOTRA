@@ -1,0 +1,418 @@
+/**
+ * Bausteinbibliothek der KI-Renderings (Dok. 64 Stufe 1). Der Prompt entsteht aus Voreinstellungen und Projektdaten:
+ *
+ *   Sperre (vorn) → Stil (Augenhöhe/Luftbild) → Eingabebild → Geometrie → Fassade/Fenster/Dach/Erdgeschoss
+ *   → Hintergrund → Vegetation → Atmosphäre → Personen → Notizen → Sperre (hinten)
+ *
+ * Grundsätze (aus der Analyse von Vorform übernommen, eigene Formulierungen):
+ * - Das Eingabebild trägt Form, Licht und Materialverteilung; das Modell soll nur Oberflächen veredeln, nichts erfinden.
+ * - Die Geometrie-Sperre steht am Anfang und am Ende.
+ * - „Automatisch“ erzeugt keine Zeile (oder eine aus den Projektdaten abgeleitete), damit der Prompt kurz bleibt.
+ * - Bauteile aus dem Eingabebild (Fenster, Balkone) werden als „wie im Eingabebild – nichts hinzufügen oder verschieben“ formuliert.
+ */
+
+export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'collage'] as const;
+/** `asModelled`: Gebäude mit eigener Fassadengestaltung (Dok. 76) – Materialien stehen im Eingabebild und in der Materialkarte */
+export const FACADE_MATERIALS = ['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete', 'asModelled'] as const;
+
+/**
+ * Materialkarte (Dok. 76 §15): zweites Eingabebild derselben Ansicht, in dem jede Fläche eines gestalteten Gebäudes in einer
+ * reinen Farbe für ihr Material steht (schwarz = keine Angabe). Die Legende ordnet die Farben in dieser Reihenfolge zu.
+ * Gleiche Liste und Reihenfolge wie apps/web/src/lib/scene/renderMask.ts (dort gegen diese Datei geprüft).
+ */
+export const MASK_COLOURS = [
+  ['#ff0000', 'red'],
+  ['#00ff00', 'green'],
+  ['#0000ff', 'blue'],
+  ['#ffff00', 'yellow'],
+  ['#ff00ff', 'magenta'],
+  ['#00ffff', 'cyan'],
+  ['#ff8000', 'orange'],
+  ['#8000ff', 'violet'],
+] as const;
+/** Materialien, die in der Karte stehen können: Kennung der Fassadengestaltung → Beschreibung fürs Modell */
+export const MASK_MATERIALS = {
+  plaster_white: 'smooth white mineral render',
+  plaster_warm: 'warm grey fine-grained render',
+  plaster_sage: 'sage green mineral render',
+  brick_red: 'red clinker brick in stretcher bond',
+  brick_light: 'sand-coloured facing brick',
+  brick_dark: 'dark anthracite clinker brick',
+  concrete: 'fair-faced concrete with fine formwork joints',
+  timber: 'vertical larch timber cladding',
+  timber_grey: 'silver-grey weathered timber cladding',
+  metal_dark: 'dark standing-seam metal',
+  metal_light: 'light anodised aluminium panels',
+  stone: 'light limestone cladding',
+  textile_green: 'green fabric awnings',
+  textile_sand: 'sand-coloured fabric awnings',
+  textile_terracotta: 'terracotta fabric awnings',
+  roof_gravel: 'gravel-covered flat roof',
+  roof_green: 'extensive green roof with sedum',
+  roof_membrane: 'grey roofing membrane',
+  roof_tile_red: 'red clay roof tiles',
+  roof_tile_dark: 'dark anthracite clay roof tiles',
+  roof_slate: 'natural slate roofing',
+  roof_seam: 'grey standing-seam zinc roofing',
+} as const;
+export const MASK_MATERIAL_IDS = Object.keys(MASK_MATERIALS) as [keyof typeof MASK_MATERIALS, ...(keyof typeof MASK_MATERIALS)[]];
+export const ROOFS = ['auto', 'gravel', 'green', 'solar', 'clayTile', 'standingSeam'] as const;
+export const WINDOW_FRAMES = ['auto', 'anthracite', 'white', 'timber', 'aluminium'] as const;
+export const GROUND_FLOORS = ['auto', 'shops', 'residential', 'office'] as const;
+export const BACKGROUNDS = ['auto', 'urban', 'suburban', 'rural', 'studio'] as const;
+export const VEGETATIONS = ['auto', 'streetTrees', 'meadow', 'lawn', 'none'] as const;
+export const WEATHERS = ['clear', 'partlyCloudy', 'overcast', 'rain', 'snow', 'fog'] as const;
+/** Tageszeit (Wert `light` aus Kompatibilitätsgründen): evening = goldene Stunde, dusk = blaue Stunde */
+export const LIGHTS = ['auto', 'morning', 'noon', 'afternoon', 'evening', 'dusk', 'night'] as const;
+export const SEASONS = ['auto', 'spring', 'summer', 'autumn', 'winter'] as const;
+export const MOODS = ['natural', 'warm', 'crisp', 'soft', 'dramatic', 'hazy'] as const;
+/** Seitenverhältnisse, die das Bildmodell kennt (Gemini 3 Pro Image) */
+export const ASPECT_RATIOS = ['1:1', '4:3', '3:4', '3:2', '2:3', '5:4', '4:5', '16:9', '9:16', '21:9'] as const;
+
+type Of<T extends readonly string[]> = T[number];
+
+export interface BuildingMaterial {
+  material: Of<typeof FACADE_MATERIALS>;
+  /** Bildposition der Gebäudemitte im Eingabebild, −1 (links/oben) … 1 (rechts/unten) */
+  x: number;
+  y: number;
+}
+
+export interface RenderPromptInput {
+  style?: Of<typeof RENDER_STYLES>;
+  facadeMaterial?: Of<typeof FACADE_MATERIALS>;
+  /** Material je Gebäude (Dok. 64): mit Bildposition, damit das Modell die Gebäude zuordnen kann */
+  buildingMaterials?: BuildingMaterial[];
+  roof?: Of<typeof ROOFS>;
+  windowFrames?: Of<typeof WINDOW_FRAMES>;
+  groundFloor?: Of<typeof GROUND_FLOORS>;
+  background?: Of<typeof BACKGROUNDS>;
+  vegetation?: Of<typeof VEGETATIONS>;
+  weather?: Of<typeof WEATHERS>;
+  light?: Of<typeof LIGHTS>;
+  season?: Of<typeof SEASONS>;
+  mood?: Of<typeof MOODS>;
+  timeOfDayMinutes?: number;
+  dayOfYear?: number;
+  showPeopleAndCars?: boolean;
+  notes?: string;
+  floorCounts?: number[];
+  buildingFunctions?: Record<string, unknown>[];
+  cameraPitchDeg?: number;
+  /** Fassade aus dem Grundriss im Eingabebild (Fenster, Türen, Balkone sichtbar) */
+  hasFacades?: boolean;
+  /** Eingabebild ist die Ansicht mit Google-3D-Umgebung (Photogrammetrie) statt des schattierten Modells */
+  withPhoto?: boolean;
+  /** Ortsname für den Hintergrund (optional) */
+  locationName?: string;
+  /** Materialien der Materialkarte in der Reihenfolge der Kartenfarben (Dok. 76 §15) */
+  materialLegend?: (keyof typeof MASK_MATERIALS)[];
+  /** die Materialkarte geht als zweites Bild ans Modell (sonst nennt der Prompt die Materialien nur als Text) */
+  withMaterialMap?: boolean;
+  /**
+   * Referenzbild des Nutzers als letztes Bild (Nutzer 29.11.2026): 'surroundings' = Anhalt für Bestand und Straßenraum,
+   * 'mood' = Anhalt für Licht, Farben und Bildstimmung. Nur Vorlage, wird nie kopiert.
+   */
+  reference?: Of<typeof REFERENCE_PURPOSES>;
+}
+
+/** Zweck des Referenzbilds */
+export const REFERENCE_PURPOSES = ['surroundings', 'mood'] as const;
+const REFERENCE: Record<Of<typeof REFERENCE_PURPOSES>, string> = {
+  surroundings:
+    'The last image is a reference photo of the real site surroundings supplied by the designer. Use it only as guidance for the character of the existing neighbouring buildings and the street space – facade materials, colours, window rhythm, roof forms, trees. ' +
+    'Do not copy it or its composition: the camera, perspective, framing and all building volumes come from the first image. The proposed new buildings keep the materials given here.',
+  mood:
+    'The last image is a mood reference supplied by the designer. Use it only for light, colour palette, atmosphere and rendering character. ' +
+    'Do not copy its content, buildings or composition: the camera, perspective, framing and all volumes come from the first image.',
+};
+
+const LOCK =
+  'Keep the camera, perspective and framing of the input image exactly – same zoom, no closer crop, no reframing, no change of viewpoint: the four image edges must show the same content as the input. Change only surfaces, light and surroundings.';
+const LOCK_END =
+  'Keep the framing of the input exactly: same zoom and the same content at all four image edges. Match the geometry of the input: do not extend the buildings, do not add storeys and do not add new buildings. No text, labels, logos or watermarks.';
+
+/** Stil je Blickhöhe (Augenhöhe unter 35° Neigung, sonst Luftbild) */
+const STYLE: Record<Of<typeof RENDER_STYLES>, { eye: string; aerial: string }> = {
+  photorealistic: {
+    eye: 'Architectural photograph at eye level of a newly completed residential scheme. Natural light, true colours, crisp detail, as if taken with a full-frame camera.',
+    aerial:
+      'Aerial architectural photograph of a newly completed residential scheme, taken from exactly this drone position. Natural light, true colours, crisp detail.',
+  },
+  lineAndWash: {
+    eye: 'Architectural line-and-wash illustration at eye level: fine black ink lines with light, transparent watercolour washes on white paper.',
+    aerial:
+      'Architectural line-and-wash illustration seen from above: fine black ink lines with light, transparent watercolour washes on white paper.',
+  },
+  physicalModel: {
+    eye: 'Photograph of a physical architectural model, camera at model eye level: new buildings in matt white foam board with crisp edges, context in light birch wood, small abstract model trees, soft studio light.',
+    aerial:
+      'Photograph of a physical architectural model on a table, seen from above: new buildings in matt white foam board with crisp edges, context in light birch wood, small abstract model trees, soft studio light.',
+  },
+  collage: {
+    eye: 'Architectural competition collage at eye level: flat photographic textures, cut-out people and trees, muted pastel sky, slightly graphic look.',
+    aerial:
+      'Architectural competition collage seen from above: flat photographic textures, cut-out trees, muted pastel colours, slightly graphic look.',
+  },
+};
+
+const FACADE: Record<Of<typeof FACADE_MATERIALS>, string> = {
+  mixed: 'Facades: calm contemporary materials that vary slightly between buildings – light render, brick and some timber accents.',
+  redBrick: 'Facades: red clinker brick with fine light mortar joints, matt.',
+  lightBrick: 'Facades: light sand-coloured brick with matching joints, matt.',
+  whiteRender: 'Facades: smooth white mineral render, matt, clean edges.',
+  woodCladding: 'Facades: vertical timber cladding, untreated larch, fresh and evenly toned.',
+  glassAndSteel: 'Facades: glass curtain wall with slim dark steel mullions and transoms.',
+  zinc: 'Facades: standing-seam zinc in dark blue-grey, regular vertical seams, matt.',
+  concrete: 'Facades: smooth fair-faced concrete with a regular formwork pattern, light grey.',
+  asModelled: 'Facades: keep the facade materials exactly as modelled in the input – every material stays on the surfaces where the input shows it.',
+};
+
+const ROOF: Record<Of<typeof ROOFS>, string> = {
+  auto: '',
+  gravel: 'Flat roofs: light grey gravel with a slim parapet.',
+  green: 'Flat roofs: extensive green roof with low sedum planting.',
+  solar: 'Flat roofs: rows of dark solar panels on a light roof membrane.',
+  clayTile: 'Pitched roofs: red clay tiles.',
+  standingSeam: 'Roofs: dark grey standing-seam metal.',
+};
+
+const FRAMES: Record<Of<typeof WINDOW_FRAMES>, string> = {
+  auto: '',
+  anthracite: 'window frames in dark anthracite metal',
+  white: 'window frames in white',
+  timber: 'window frames in natural oak',
+  aluminium: 'window frames in light anodised aluminium',
+};
+
+const GROUND_FLOOR: Record<Exclude<Of<typeof GROUND_FLOORS>, 'auto'>, string> = {
+  shops: 'Ground floors: shops and cafés with large shopfront windows and slim canopies.',
+  residential: 'Ground floors: apartments with private front gardens behind low hedges.',
+  office: 'Ground floors: offices with tall glazed fronts.',
+};
+
+const BACKGROUND: Record<Exclude<Of<typeof BACKGROUNDS>, 'auto'>, string> = {
+  urban:
+    'Surroundings: an existing European city quarter – neighbouring facades with windows and roofs, streets and pavements, a few street trees, photographically real, no landmarks.',
+  suburban: 'Surroundings: a calm suburban neighbourhood with detached houses, gardens and mature trees.',
+  rural: 'Surroundings: open fields, hedgerows and a small village edge.',
+  studio: 'Background: a plain light grey studio backdrop without landscape or horizon.',
+};
+
+const VEGETATION: Record<Exclude<Of<typeof VEGETATIONS>, 'auto'>, string> = {
+  streetTrees: 'Planting: street trees and small groups of trees in the open spaces, neatly kept.',
+  meadow: 'Planting: wild flower meadow in the open spaces, tall grasses, unmown.',
+  lawn: 'Planting: mown lawns and low shrubs in the open spaces.',
+  none: 'No added planting beyond what the input shows.',
+};
+
+const WEATHER: Record<Of<typeof WEATHERS>, string> = {
+  clear: 'clear blue sky',
+  partlyCloudy: 'partly cloudy sky',
+  overcast: 'overcast sky with soft, diffuse light',
+  rain: 'light rain, wet reflective ground',
+  snow: 'light snow on roofs and ground',
+  fog: 'light morning fog softening the distance',
+};
+
+const LIGHT: Record<Exclude<Of<typeof LIGHTS>, 'auto'>, string> = {
+  morning: 'low, cool morning sun',
+  noon: 'high midday sun with crisp shadows',
+  afternoon: 'warm afternoon sun from the side, soft long shadows',
+  evening: 'golden hour – low, warm evening sun with long shadows and glowing facades',
+  dusk: 'blue hour at dusk – deep blue sky, warm light in the windows and street lamps just on',
+  night: 'night – dark blue sky, warmly lit windows, street lamps and facade lighting, no daylight',
+};
+
+/** kurz für die Atmosphäre-Zeile; ausführlich als eigene Zeile, weil die Jahreszeit sonst kaum umgesetzt wurde (Probe 21.11.: Winter mit grünen Wiesen) */
+const SEASON: Record<Exclude<Of<typeof SEASONS>, 'auto'>, string> = {
+  spring: 'spring',
+  summer: 'summer',
+  autumn: 'autumn',
+  winter: 'winter',
+};
+const SEASON_LINE: Record<Exclude<Of<typeof SEASONS>, 'auto'>, string> = {
+  spring: 'Season: spring – trees in fresh light-green leaf, some blossoming fruit trees, bright green lawns, first flowers in the beds.',
+  summer: 'Season: summer – trees in full dark-green foliage, lush lawns and planting, strong daylight.',
+  autumn: 'Season: autumn – deciduous trees in yellow, orange and red leaves, some fallen leaves on lawns and pavements, evergreens stay green.',
+  winter:
+    'Season: winter – every deciduous tree and shrub is completely bare, only branches and twigs, no leaves at all; lawns are dormant, dull brown-green or faded; no flowers, no fresh green; evergreen conifers and hedges stay dark green; cold, low winter light.',
+};
+
+const MOOD: Record<Exclude<Of<typeof MOODS>, 'natural'>, string> = {
+  warm: 'Light mood: warm and inviting, golden tones, gentle contrast.',
+  crisp: 'Light mood: bright and crisp, clean whites, high clarity, saturated but true colours.',
+  soft: 'Light mood: soft and calm, low contrast, pale airy tones, open shadows.',
+  dramatic: 'Light mood: dramatic, strong contrast between sunlit facades and deep shadows, sculpted clouds.',
+  hazy: 'Light mood: hazy and atmospheric, slight haze in the distance, muted colours.',
+};
+
+function lightFromTime(minutes?: number): string {
+  if (minutes === undefined) return '';
+  const h = minutes / 60;
+  if (h < 6.5 || h >= 20.5) return LIGHT.dusk;
+  if (h < 9.5) return LIGHT.morning;
+  if (h >= 17.5) return LIGHT.evening;
+  return LIGHT.noon;
+}
+
+function seasonOf(day?: number, chosen?: Of<typeof SEASONS>): Exclude<Of<typeof SEASONS>, 'auto'> | null {
+  if (chosen && chosen !== 'auto') return chosen;
+  if (day === undefined) return null;
+  if (day < 80 || day >= 355) return 'winter';
+  if (day < 172) return 'spring';
+  if (day < 266) return 'summer';
+  return 'autumn';
+}
+
+/** „links“, „vorn rechts“, „in der Mitte“ … aus der Bildposition */
+function where(x: number, y: number): string {
+  const h = x < -0.33 ? 'left' : x > 0.33 ? 'right' : '';
+  const v = y > 0.33 ? 'front' : y < -0.33 ? 'back' : '';
+  if (!h && !v) return 'in the centre';
+  if (!v) return `on the ${h}`;
+  if (!h) return v === 'front' ? 'in the foreground' : 'in the background';
+  return `${v} ${h}`;
+}
+
+/**
+ * Fassaden je Gebäude; null, wenn alle gleich (dann gilt die allgemeine Fassadenzeile). Die Gebäude werden von links nach rechts
+ * gezählt (bei gleicher Lage von hinten nach vorn) – grobe Lagewörter allein unterschieden Häuser in einer Reihe nicht (Probe Cotta 21.11.).
+ */
+function facadesPerBuilding(list?: BuildingMaterial[]): string | null {
+  if (!list?.length || new Set(list.map((b) => b.material)).size < 2) return null;
+  const sorted = [...list].sort((a, b) => a.x - b.x || a.y - b.y);
+  const groups = new Map<string, number[]>();
+  sorted.forEach((b, i) => groups.set(b.material, [...(groups.get(b.material) ?? []), i + 1]));
+  const join = (n: number[]) => (n.length === 1 ? `building ${n[0]}` : `buildings ${n.slice(0, -1).join(', ')} and ${n.at(-1)}`);
+  const parts = [...groups].map(
+    ([mat, nums]) => `${join(nums)} – ${FACADE[mat as Of<typeof FACADE_MATERIALS>].replace(/^Facades: /, '').replace(/\.$/, '')}`,
+  );
+  const hint = sorted.length > 1 ? ` (${sorted.map((b, i) => `building ${i + 1} ${where(b.x, b.y)}`).join(', ')})` : '';
+  return `Facades differ per building – each volume is tinted in its material colour in the input. Counting the new buildings from left to right${hint}: ${parts.join('; ')}.`;
+}
+
+function storeysLine(floorCounts?: number[]): string {
+  const floors = (floorCounts ?? []).filter((n) => Number.isFinite(n) && n > 0);
+  if (!floors.length) return '';
+  const min = Math.min(...floors);
+  const max = Math.max(...floors);
+  return `The new buildings have ${min === max ? `${min}` : `${min} to ${max}`} storeys – keep exactly the storeys of the input.`;
+}
+
+function hasCommercialGround(fns?: Record<string, unknown>[]): boolean {
+  for (const b of fns ?? []) {
+    const floors = (Array.isArray(b.floors) ? b.floors : []) as { name?: unknown }[];
+    const first = floors[0]?.name;
+    if (typeof first === 'string' && /retail|shop|commerc|gewerbe|laden|handel|gastro|café|cafe|office|büro/i.test(first)) return true;
+  }
+  return false;
+}
+
+/** Baut den Prompt. Leere Bausteine fallen weg; Reihenfolge siehe Dateikopf. */
+export function buildRenderPrompt(p: RenderPromptInput): string {
+  const style = p.style ?? 'photorealistic';
+  const aerial = (p.cameraPitchDeg ?? 30) >= 35;
+  const realistic = style === 'photorealistic' || style === 'collage';
+  const lines: string[] = [LOCK, STYLE[style][aerial ? 'aerial' : 'eye']];
+
+  if (p.withPhoto) {
+    lines.push(
+      'The input image has two layers. Foreground: the proposed new buildings, shown as plain untextured volumes – they are the subject; apply the materials and details below to them. ' +
+        `Backdrop: a photogrammetric 3D scan of the real neighbourhood${p.locationName ? ` of ${p.locationName}` : ''} with typical artefacts (blobby trees, blurry textures, melted cars). ` +
+        'Keep the backdrop recognisable and in place, but make it read as a real photograph; match the light of the new buildings to it.',
+    );
+  } else {
+    lines.push(
+      'The input is a shaded 3D model view: the new buildings are the coloured volumes with dark outlines, neighbouring buildings are pale grey. ' +
+        'The ground is a pale map: white bands are streets – make them asphalt roads with pavements and kerbs; pale green areas are lawns and planting; the light grey-green rest is a mix of paving, gardens and grass. ' +
+        'Replace every flat model surface with real materials; keep every volume where it is.',
+    );
+  }
+  lines.push('Keep every building with its exact outline, height and roof shape.');
+  const storeys = storeysLine(p.floorCounts);
+  if (storeys) lines.push(storeys);
+
+  const perBuilding = facadesPerBuilding(p.buildingMaterials);
+  const single = p.buildingMaterials?.length && !perBuilding ? p.buildingMaterials[0]!.material : (p.facadeMaterial ?? 'mixed');
+  if (realistic) lines.push(perBuilding ?? FACADE[single]);
+  else if (style === 'lineAndWash' && p.facadeMaterial && p.facadeMaterial !== 'mixed')
+    lines.push(`Washes hint at the facade material: ${FACADE[p.facadeMaterial].replace(/^Facades: /, '')}`);
+
+  // gestaltete Gebäude: Materialkarte als zweites Bild mit Legende, sonst die Materialien als Text
+  const legend = (p.materialLegend ?? []).filter((id) => id in MASK_MATERIALS).slice(0, MASK_COLOURS.length);
+  if (legend.length && style !== 'physicalModel') {
+    if (p.withMaterialMap)
+      lines.push(
+        `The second image is a material map of the same view, not a picture to reproduce: on the modelled buildings each flat colour marks one material – ${legend
+          .map((id, i) => `${MASK_COLOURS[i]![1]}: ${MASK_MATERIALS[id]}`)
+          .join('; ')}. Apply each material exactly within its coloured area and keep the boundaries between materials where the map shows them. Black areas carry no material instruction. Never show the map colours in the result.`,
+      );
+    else lines.push(`Materials of the modelled facades, placed as the input shows them: ${legend.map((id) => MASK_MATERIALS[id]).join('; ')}.`);
+  }
+
+  const frames = FRAMES[p.windowFrames ?? 'auto'];
+  if (p.hasFacades) {
+    lines.push(
+      `Match the input – windows, doors and balconies: keep their number, size and position${frames ? `, ${frames}` : ''}; don't add, invent or move any.`,
+    );
+  } else if (style !== 'physicalModel') {
+    lines.push(
+      `Windows: a calm, regular window pattern that follows the storey heights${frames ? `, ${frames}` : ''}; no balconies unless the input shows them.`,
+    );
+  }
+  if (realistic && ROOF[p.roof ?? 'auto']) lines.push(ROOF[p.roof ?? 'auto']);
+
+  if (style !== 'physicalModel') {
+    const gf = p.groundFloor ?? 'auto';
+    if (gf !== 'auto') lines.push(GROUND_FLOOR[gf]);
+    else if (hasCommercialGround(p.buildingFunctions)) lines.push(GROUND_FLOOR.shops);
+  }
+
+  if (style !== 'physicalModel' && !p.withPhoto) {
+    const bg = p.background ?? 'auto';
+    if (bg !== 'auto') lines.push(BACKGROUND[bg]);
+    else
+      lines.push(
+        'Surroundings: turn the grey neighbouring volumes into plausible, calm existing buildings with windows and roofs; streets and pavements in real materials.',
+      );
+  }
+  if (realistic) {
+    const veg = p.vegetation ?? 'auto';
+    if (veg !== 'auto') lines.push(VEGETATION[veg]);
+  }
+
+  if (style !== 'physicalModel') {
+    const chosenLight = p.light && p.light !== 'auto';
+    const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
+    const se = seasonOf(p.dayOfYear, p.season);
+    const atmo = [WEATHER[p.weather ?? 'partlyCloudy'], light, se ? SEASON[se] : ''].filter(Boolean).join(', ');
+    lines.push(`Atmosphere: ${atmo}.`);
+    if (se && realistic) lines.push(SEASON_LINE[se]);
+    // gewählte Tageszeit weicht oft vom Sonnenstand der Szene ab: Schatten im Eingabebild nur als Anhalt
+    if (chosenLight) lines.push('Relight the whole scene for this time of day; the shadows in the input are only a rough guide.');
+    if (p.mood && p.mood !== 'natural') lines.push(MOOD[p.mood]);
+    lines.push(p.showPeopleAndCars === false ? 'No people and no cars.' : 'A few people on the paths and some parked or passing cars, to scale.');
+  }
+
+  if (p.reference) lines.push(REFERENCE[p.reference]);
+  if (p.notes?.trim()) lines.push(`Designer notes (follow them unless they contradict the geometry): ${p.notes.trim()}`);
+  lines.push(LOCK_END);
+  return lines.join('\n');
+}
+
+/** nächstes Seitenverhältnis des Bildmodells zu Breite/Höhe */
+export function nearestAspectRatio(width: number, height: number): Of<typeof ASPECT_RATIOS> {
+  const r = width / Math.max(1, height);
+  let best: Of<typeof ASPECT_RATIOS> = '4:3';
+  let diff = Infinity;
+  for (const a of ASPECT_RATIOS) {
+    const [w, h] = a.split(':').map(Number) as [number, number];
+    const d = Math.abs(Math.log(r / (w / h)));
+    if (d < diff) {
+      diff = d;
+      best = a;
+    }
+  }
+  return best;
+}

@@ -51,7 +51,7 @@ const minWidth: CheckFn = (ri, P) => {
 /** ANNAHME BKG-H: tolerance on rules.json maxAspect before B2-ASPECT reports (the zone search uses the same 10 %). */
 export const ASPECT_TOLERANCE = 1.1;
 /** B2-ASPECT: above this multiple of maxAspectHard a room stays a hard finding (Schlauch) [ANNAHME BKG-H]. */
-const ASPECT_SEVERE = 1.25;
+export const ASPECT_SEVERE = 1.25;
 
 /** Net bounding-box dimensions [short, long] of a room (axis rects minus one inner wall per dimension). */
 function netBox(room: Room, iw: number): [number, number] {
@@ -105,7 +105,17 @@ const maxAspect: CheckFn = (ri, P) => {
 };
 
 /** Area-plausibility cap and target of a room (m²) with its source: data prior, storage option or core/roomCaps. */
+/**
+ * Wohnhalle (Nutzer 08.12.2026, Familie HALLE): der eigenständige Essbereich 'e' ist die Halle – Essplatz und Verteiler zu den
+ * Zimmern – und erhält wie im Generator (engine/roomCost) 16 m² mehr Spanne (Swiss Dwellings v3: Hallen mit Essplatz 20–30 m²).
+ */
+const HALL_EXTRA_M2 = 16;
 function areaCap(P: ProfileView, ri: RuleInput, u: DetailedUnit, room: Room, zi: number): { cap: number; target: number; prior: ResolvedRoomPrior | null; note: string } | null {
+  const c = areaCapBase(P, ri, u, room, zi);
+  if (!c || room.type !== 'ESSEN' || room.tag !== 'e') return c;
+  return { ...c, cap: c.cap + HALL_EXTRA_M2, target: c.target + HALL_EXTRA_M2 / 2, note: c.note ? `${c.note}; Wohnhalle` : 'Wohnhalle' };
+}
+function areaCapBase(P: ProfileView, ri: RuleInput, u: DetailedUnit, room: Room, zi: number): { cap: number; target: number; prior: ResolvedRoomPrior | null; note: string } | null {
   const spec = P.room(room.type);
   if (spec.maxArea !== undefined) return null; // hard maximum: EV-WC-MAX (RFC 011, D3)
   const merged = room.mergedTags.length > 1 || room.tag.includes('+');
@@ -171,6 +181,8 @@ const maxRoomArea: CheckFn = (ri, P) => {
  */
 const maxRoomAreaHard: CheckFn = (ri, P) => {
   const out: RuleOutcome[] = [];
+  // Ecke dem Nachtraum (Dok. 69 §22): die Platte ragt über die Polygonecke – gemessen wird die Fläche im echten Umriss
+  const outline = ri.plate.dayZonesLocal?.find((z) => z.cornerNight && z.outline)?.outline;
   for (const u of sortedUnits(ri)) {
     const zi = roomCount(u.unitType);
     for (const room of sortedRooms(u)) {
@@ -179,7 +191,7 @@ const maxRoomAreaHard: CheckFn = (ri, P) => {
       if (!c) continue;
       const hard = roomHardCap(c.cap, room.type);
       const pct = roomHardPctDe(room.type);
-      const a = room.areaNet;
+      const a = outline ? Math.min(room.areaNet, areaInOutline(room.polygonNet.outer, outline)) : room.areaNet;
       const ok = a <= hard + 0.005;
       out.push({
         status: ok ? 'pass' : 'fail',
@@ -192,6 +204,44 @@ const maxRoomAreaHard: CheckFn = (ri, P) => {
   }
   return out;
 };
+
+/** Außenwand beim Setzen auf den echten Umriss (host/windmill), mm */
+const OUTLINE_WALL = 350;
+
+/**
+ * Fläche eines Raums (LOCAL, mm) innerhalb des echten Umrisses (Dok. 69 §22): geschnitten mit den schrägen Fassadenkanten, je um die
+ * Außenwand nach innen versetzt (m²). Achsparallele Kanten (Trennwände, Kerbe, gerade Halbseiten) schneiden nicht.
+ */
+function areaInOutline(poly: readonly { x: number; y: number }[], ring: readonly { x: number; y: number }[]): number {
+  const n = ring.length;
+  const c = ring.reduce((m, v) => ({ x: m.x + v.x / n, y: m.y + v.y / n }), { x: 0, y: 0 });
+  let pts = poly.map((v) => ({ x: v.x, y: v.y }));
+  for (let i = 0; i < n && pts.length >= 3; i++) {
+    const a = ring[i]!;
+    const b = ring[(i + 1) % n]!;
+    if (Math.abs(a.x - b.x) < 1 || Math.abs(a.y - b.y) < 1) continue;
+    const L = Math.hypot(b.x - a.x, b.y - a.y);
+    let nx = -(b.y - a.y) / L;
+    let ny = (b.x - a.x) / L;
+    if (nx * (c.x - a.x) + ny * (c.y - a.y) < 0) { nx = -nx; ny = -ny; }
+    const d = nx * a.x + ny * a.y + OUTLINE_WALL;
+    const next: { x: number; y: number }[] = [];
+    for (let k = 0; k < pts.length; k++) {
+      const p = pts[k]!;
+      const q = pts[(k + 1) % pts.length]!;
+      const fp = nx * p.x + ny * p.y - d;
+      const fq = nx * q.x + ny * q.y - d;
+      if (fp >= 0) next.push(p);
+      if ((fp >= 0) !== (fq >= 0)) {
+        const t = fp / (fp - fq);
+        next.push({ x: p.x + (q.x - p.x) * t, y: p.y + (q.y - p.y) * t });
+      }
+    }
+    pts = next;
+  }
+  if (pts.length < 3) return 0;
+  return Math.abs(pts.reduce((s, p, k) => s + p.x * pts[(k + 1) % pts.length]!.y - pts[(k + 1) % pts.length]!.x * p.y, 0)) / 2 / 1e6;
+}
 
 /** Door segment [lo, hi] along its wall and the wall coordinate; vertical = wall along y (from the door's wall). */
 function doorSeg(d: Door, walls: ReadonlyMap<string, Wall>, rooms: readonly Room[]): { vertical: boolean; c: number; lo: number; hi: number } {
@@ -545,7 +595,8 @@ const d05: CheckFn = (ri) => {
 
 const d11: CheckFn = (ri, P) => {
   const unit = P.get('design.unit');
-  const nuf = ri.plate.nufEstimate;
+  // Keil (Dok. 70): der Host setzt die rechtwinklig geplante Eckwohnung danach auf die größere echte Fläche (GenInput.nufHintM2)
+  const nuf = Math.max(ri.plate.nufEstimate, ri.plate.input.nufHintM2 ?? 0);
   if (!(nuf > 0)) return [{ status: 'notCheckable', message_de: 'Keine NUF-Schätzung der Platte vorhanden.' }];
   let sum = 0;
   for (const u of ri.floor.units) {

@@ -4,6 +4,7 @@ import {
   DEFAULT_PROJECT_OPTIONS,
   type FreisitzMode,
   type GalleryAttitude,
+  type FireRoute,
   type SecondEscapeMode,
   type KitchenMode,
   type ProjectOptions,
@@ -38,6 +39,10 @@ export interface OptionsPatch {
   secondEscape?: SecondEscapeMode;
   /** RFC 024 „Laubengang“ (Haltung) */
   galleryAttitude?: GalleryAttitude;
+  /** Dok. 78 G1 „Brandschutz“ im Hochhaus */
+  fireRoute?: FireRoute;
+  /** Dok. 78 G1 Hochhaus-Vorschau */
+  highRisePreview?: boolean;
 }
 
 /** Flächen in der Oberfläche auf 0,1 m² runden (Eingabefelder). */
@@ -65,6 +70,8 @@ export function compactOptions(o: ProjectOptions): ProjectOptionsInput | undefin
   if (o.freisitz !== d.freisitz) out.freisitz = o.freisitz;
   if (o.secondEscape !== d.secondEscape) out.secondEscape = o.secondEscape;
   if (o.galleryAttitude !== d.galleryAttitude) out.galleryAttitude = o.galleryAttitude;
+  if (o.fireRoute !== undefined && o.fireRoute !== 'auto') out.fireRoute = o.fireRoute;
+  if (o.highRisePreview === true) out.highRisePreview = true;
   return Object.keys(out).length ? out : undefined;
 }
 
@@ -91,6 +98,8 @@ export function patchOptions(cur: ProjectOptionsInput | undefined, p: OptionsPat
       freisitz: p.freisitz ?? r.freisitz,
       secondEscape: p.secondEscape ?? r.secondEscape,
       galleryAttitude: p.galleryAttitude ?? r.galleryAttitude,
+      fireRoute: p.fireRoute ?? r.fireRoute,
+      highRisePreview: p.highRisePreview ?? r.highRisePreview,
     }),
   );
 }

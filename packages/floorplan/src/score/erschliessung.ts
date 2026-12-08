@@ -49,7 +49,7 @@ function openCore(k: FloorPlan['cores'][number], outline: Polygon | undefined): 
   const kind = k.placement.baustein.kind;
   // the stair of a Laubengang house is open / unheated (outside the thermal envelope, Nutzer 06.11.2026: „offene bzw.
   // ungedämmte Erschließung“)
-  if (kind === 'stairOutside' || kind === 'stairOutside1' || kind === 'liftOutside' || kind === 'stairLaubengang' || kind === 'stairLaubengang+liftOutside') return true;
+  if (kind === 'stairOutside' || kind === 'stairOutside1' || kind === 'liftOutside' || kind === 'stairLaubengang' || kind === 'stairLaubengang+liftOutside' || kind === 'stairLaubengang+lift') return true;
   if (!outline) return false;
   const r = k.placement.rect;
   const c = { x: (r.x0 + r.x1) / 2, y: (r.y0 + r.y1) / 2 };

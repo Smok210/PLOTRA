@@ -1,6 +1,6 @@
 {
   "schema": "plotra-feasibility/1",
-  "libraryVersion": "lib-2026-11-05.8+acc:741638a50e0d1583+cand:842f16d6539468f8",
+  "libraryVersion": "lib-2026-12-08.1+acc:741638a50e0d1583+cand:842f16d6539468f8",
   "profile": "SN/standard",
   "cells": [
     {
@@ -610,10 +610,10 @@
       "wMm": 5000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 0.363,
+      "share": 1,
+      "cost": 3.604,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|corner|W5000|D11500",
@@ -623,7 +623,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 0.511,
+      "cost": 3.829,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -658,10 +658,10 @@
       "wMm": 5000,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
-      "cost": 0.229,
+      "share": 1,
+      "cost": 3.548,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|corner|W5000|D8500",
@@ -670,10 +670,10 @@
       "wMm": 5000,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 0.28,
+      "share": 1,
+      "cost": 3.599,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|corner|W6250|D10000",
@@ -682,10 +682,10 @@
       "wMm": 6250,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 3.543,
+      "share": 1,
+      "cost": 3.552,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|corner|W6250|D11500",
@@ -718,10 +718,10 @@
       "wMm": 6250,
       "dMm": 6500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 2.099,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|corner|W6250|D7500",
@@ -730,10 +730,10 @@
       "wMm": 6250,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 2.169,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|corner|W6250|D8500",
@@ -742,10 +742,10 @@
       "wMm": 6250,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 2.238,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|dual|W3750|D10000",
@@ -1367,7 +1367,7 @@
       "dMm": 6500,
       "ok": true,
       "share": 1,
-      "cost": 0.283,
+      "cost": 0.33,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -1379,7 +1379,7 @@
       "dMm": 7500,
       "ok": true,
       "share": 1,
-      "cost": 0.338,
+      "cost": 0.399,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -1391,7 +1391,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 0.406,
+      "cost": 0.467,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -1690,10 +1690,10 @@
       "wMm": 5000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 0.381,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W5000|D11500",
@@ -1702,10 +1702,10 @@
       "wMm": 5000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 0.956,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W5000|D13000",
@@ -1738,10 +1738,10 @@
       "wMm": 5000,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 0.169,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W5000|D8500",
@@ -1750,10 +1750,10 @@
       "wMm": 5000,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 0.169,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W6250|D10000",
@@ -1761,11 +1761,11 @@
       "variant": "single",
       "wMm": 6250,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 2.572,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W6250|D11500",
@@ -1797,11 +1797,11 @@
       "variant": "single",
       "wMm": 6250,
       "dMm": 6500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 2.019,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W6250|D7500",
@@ -1809,11 +1809,11 @@
       "variant": "single",
       "wMm": 6250,
       "dMm": 7500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 2.074,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "1Zi|single|W6250|D8500",
@@ -1821,11 +1821,11 @@
       "variant": "single",
       "wMm": 6250,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 2.142,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|L-corner|W10500|D10000",
@@ -2337,11 +2337,11 @@
       "variant": "L-dual",
       "wMm": 9000,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 10.012,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|L-dual|W9000|D11500",
@@ -2349,11 +2349,11 @@
       "variant": "L-dual",
       "wMm": 9000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 10.26,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|L-dual|W9000|D13000",
@@ -2397,11 +2397,11 @@
       "variant": "L-dual",
       "wMm": 9000,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 9.721,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|L-head|W10500|D10000",
@@ -2986,10 +2986,10 @@
       "wMm": 10500,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 8.715,
+      "share": 1,
+      "cost": 7.928,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W10500|D11500",
@@ -3021,11 +3021,11 @@
       "variant": "corner",
       "wMm": 10500,
       "dMm": 6500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 5.881,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|corner|W10500|D7500",
@@ -3035,7 +3035,7 @@
       "dMm": 7500,
       "ok": true,
       "share": 0.5,
-      "cost": 7.762,
+      "cost": 5.438,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -3046,10 +3046,10 @@
       "wMm": 10500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 8.222,
+      "share": 1,
+      "cost": 2.023,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W6000|D10000",
@@ -3130,10 +3130,10 @@
       "wMm": 7500,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 6.053,
+      "share": 1,
+      "cost": 2.199,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W7500|D11500",
@@ -3142,10 +3142,10 @@
       "wMm": 7500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 10.395,
+      "share": 1,
+      "cost": 10.247,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W7500|D13000",
@@ -3178,10 +3178,10 @@
       "wMm": 7500,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
-      "cost": 2.731,
+      "share": 1,
+      "cost": 0.843,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W7500|D8500",
@@ -3190,10 +3190,10 @@
       "wMm": 7500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 4.803,
+      "share": 1,
+      "cost": 3.227,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W9000|D10000",
@@ -3202,10 +3202,10 @@
       "wMm": 9000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 7.066,
+      "share": 1,
+      "cost": 2.814,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W9000|D11500",
@@ -3214,10 +3214,10 @@
       "wMm": 9000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 13.09,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W9000|D13000",
@@ -3250,10 +3250,10 @@
       "wMm": 9000,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
-      "cost": 3.444,
+      "share": 1,
+      "cost": 1.103,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|corner|W9000|D8500",
@@ -3262,10 +3262,10 @@
       "wMm": 9000,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 6.593,
+      "share": 1,
+      "cost": 1.309,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W10500|D10000",
@@ -3275,7 +3275,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 0.5,
-      "cost": 11.642,
+      "cost": 14.388,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -3335,7 +3335,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 0.5,
-      "cost": 13.934,
+      "cost": 13.935,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -3346,10 +3346,10 @@
       "wMm": 6000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 2.087,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W6000|D11500",
@@ -3358,10 +3358,10 @@
       "wMm": 6000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 1.747,
+      "share": 1,
+      "cost": 2.008,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W6000|D13000",
@@ -3370,10 +3370,10 @@
       "wMm": 6000,
       "dMm": 13000,
       "ok": true,
-      "share": 0.5,
-      "cost": 2.738,
+      "share": 1,
+      "cost": 3.833,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W6000|D6500",
@@ -3418,10 +3418,10 @@
       "wMm": 7500,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 1.81,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W7500|D11500",
@@ -3430,10 +3430,10 @@
       "wMm": 7500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 2.416,
+      "share": 1,
+      "cost": 2.384,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W7500|D13000",
@@ -3442,10 +3442,10 @@
       "wMm": 7500,
       "dMm": 13000,
       "ok": true,
-      "share": 0.5,
-      "cost": 3.273,
+      "share": 1,
+      "cost": 4.359,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W7500|D6500",
@@ -3478,10 +3478,10 @@
       "wMm": 7500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 6.682,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|dual|W9000|D10000",
@@ -3503,7 +3503,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 4.32,
+      "cost": 4.338,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -3515,7 +3515,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.5,
-      "cost": 6.332,
+      "cost": 7.015,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -3633,11 +3633,11 @@
       "variant": "head",
       "wMm": 6000,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 5.411,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|head|W6000|D11500",
@@ -3645,11 +3645,11 @@
       "variant": "head",
       "wMm": 6000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 5.218,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|head|W6000|D13000",
@@ -3657,11 +3657,11 @@
       "variant": "head",
       "wMm": 6000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 5.969,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|head|W6000|D6500",
@@ -3705,11 +3705,11 @@
       "variant": "head",
       "wMm": 7500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 8.543,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|head|W7500|D11500",
@@ -3717,11 +3717,11 @@
       "variant": "head",
       "wMm": 7500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 8.682,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|head|W7500|D13000",
@@ -3729,11 +3729,11 @@
       "variant": "head",
       "wMm": 7500,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 10.992,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "2Zi|head|W7500|D6500",
@@ -3886,10 +3886,10 @@
       "wMm": 10500,
       "dMm": 6500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 1.944,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|laubengang|W10500|D7500",
@@ -3995,7 +3995,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 1,
-      "cost": 2.399,
+      "cost": 2.409,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4007,7 +4007,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 4.311,
+      "cost": 7.745,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4042,10 +4042,10 @@
       "wMm": 7500,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
-      "cost": 0.632,
+      "share": 1,
+      "cost": 3.982,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|laubengang|W7500|D8500",
@@ -4055,7 +4055,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 0.812,
+      "cost": 0.854,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4067,7 +4067,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 1,
-      "cost": 2.692,
+      "cost": 2.787,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4079,7 +4079,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 9.876,
+      "cost": 10.522,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4115,7 +4115,7 @@
       "dMm": 7500,
       "ok": true,
       "share": 1,
-      "cost": 0.937,
+      "cost": 0.94,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4127,7 +4127,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 1.149,
+      "cost": 1.185,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4137,11 +4137,11 @@
       "variant": "single-rand",
       "wMm": 10500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 8.136,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W10500|D11500",
@@ -4150,10 +4150,10 @@
       "wMm": 10500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 18.675,
+      "share": 1,
+      "cost": 15.623,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W10500|D13000",
@@ -4185,11 +4185,11 @@
       "variant": "single-rand",
       "wMm": 10500,
       "dMm": 7500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 7.272,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W10500|D8500",
@@ -4197,11 +4197,11 @@
       "variant": "single-rand",
       "wMm": 10500,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 6.896,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W6000|D10000",
@@ -4282,10 +4282,10 @@
       "wMm": 7500,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 4.753,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W7500|D11500",
@@ -4294,10 +4294,10 @@
       "wMm": 7500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 9.947,
+      "share": 1,
+      "cost": 5.835,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W7500|D13000",
@@ -4342,10 +4342,10 @@
       "wMm": 7500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 5.853,
+      "share": 1,
+      "cost": 4.816,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W9000|D10000",
@@ -4354,10 +4354,10 @@
       "wMm": 9000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 6.32,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W9000|D11500",
@@ -4366,10 +4366,10 @@
       "wMm": 9000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 12.512,
+      "share": 1,
+      "cost": 10.512,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W9000|D13000",
@@ -4402,10 +4402,10 @@
       "wMm": 9000,
       "dMm": 7500,
       "ok": true,
-      "share": 0.5,
-      "cost": 7.666,
+      "share": 1,
+      "cost": 6.521,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single-rand|W9000|D8500",
@@ -4414,10 +4414,10 @@
       "wMm": 9000,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 5.501,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single|W10500|D10000",
@@ -4427,7 +4427,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 1,
-      "cost": 3.576,
+      "cost": 3.747,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4438,10 +4438,10 @@
       "wMm": 10500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 13.206,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "2Zi|single|W10500|D13000",
@@ -4487,7 +4487,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 1.2,
+      "cost": 1.133,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4583,7 +4583,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 3.815,
+      "cost": 7.758,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4619,7 +4619,7 @@
       "dMm": 7500,
       "ok": true,
       "share": 1,
-      "cost": 0.432,
+      "cost": 0.478,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4631,7 +4631,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 0.564,
+      "cost": 0.609,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4655,7 +4655,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 9.048,
+      "cost": 9.697,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4703,7 +4703,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 0.742,
+      "cost": 0.835,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -4713,11 +4713,11 @@
       "variant": "L-corner",
       "wMm": 10500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 7.263,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-corner|W10500|D11500",
@@ -4869,11 +4869,11 @@
       "variant": "L-corner",
       "wMm": 7500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 6.611,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-corner|W7500|D13000",
@@ -4881,11 +4881,11 @@
       "variant": "L-corner",
       "wMm": 7500,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 14.405,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-corner|W7500|D6500",
@@ -4941,11 +4941,11 @@
       "variant": "L-corner",
       "wMm": 9000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 5.236,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-corner|W9000|D13000",
@@ -5157,11 +5157,11 @@
       "variant": "L-dual",
       "wMm": 7500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 11.728,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-dual|W7500|D13000",
@@ -5241,11 +5241,11 @@
       "variant": "L-dual",
       "wMm": 9000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 31.716,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-dual|W9000|D6500",
@@ -5445,11 +5445,11 @@
       "variant": "L-head",
       "wMm": 7500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 11.965,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-head|W7500|D13000",
@@ -5529,11 +5529,11 @@
       "variant": "L-head",
       "wMm": 9000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 32.755,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|L-head|W9000|D6500",
@@ -5879,7 +5879,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 27.656,
+      "cost": 8.697,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -5889,11 +5889,11 @@
       "variant": "corner",
       "wMm": 10500,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 9.555,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|corner|W10500|D6500",
@@ -5913,11 +5913,11 @@
       "variant": "corner",
       "wMm": 10500,
       "dMm": 7500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 1.762,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|corner|W10500|D8500",
@@ -5926,10 +5926,10 @@
       "wMm": 10500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 8.048,
+      "share": 1,
+      "cost": 2.17,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|corner|W12000|D10000",
@@ -5997,11 +5997,11 @@
       "variant": "corner",
       "wMm": 12000,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 14.323,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|corner|W7500|D10000",
@@ -6083,7 +6083,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 0.5,
-      "cost": 19.778,
+      "cost": 20.228,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -6094,10 +6094,10 @@
       "wMm": 9000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 23.957,
+      "share": 1,
+      "cost": 24.073,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|corner|W9000|D13000",
@@ -6155,7 +6155,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 0.5,
-      "cost": 3.148,
+      "cost": 3.157,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -6179,7 +6179,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.5,
-      "cost": 5.581,
+      "cost": 5.706,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -6226,10 +6226,10 @@
       "wMm": 12000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 3.974,
+      "share": 1,
+      "cost": 3.983,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|dual|W12000|D11500",
@@ -6238,10 +6238,10 @@
       "wMm": 12000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 5.735,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|dual|W12000|D13000",
@@ -6323,7 +6323,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 1,
-      "cost": 7.865,
+      "cost": 1.369,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -6395,7 +6395,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.5,
-      "cost": 3.807,
+      "cost": 3.908,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -6525,11 +6525,11 @@
       "variant": "head",
       "wMm": 12000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 16.356,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|head|W12000|D13000",
@@ -6599,7 +6599,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 10.873,
+      "cost": 12.301,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -6611,7 +6611,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 1,
-      "cost": 7.078,
+      "cost": 11.78,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -6731,7 +6731,7 @@
       "dMm": 10000,
       "ok": true,
       "share": 1,
-      "cost": 5.442,
+      "cost": 4.437,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -6743,7 +6743,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 26.32,
+      "cost": 26.531,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -6791,7 +6791,7 @@
       "dMm": 8500,
       "ok": true,
       "share": 1,
-      "cost": 4.628,
+      "cost": 4.205,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -6959,7 +6959,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 21.764,
+      "cost": 21.958,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -7018,10 +7018,10 @@
       "wMm": 10500,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 10.881,
+      "share": 1,
+      "cost": 13.115,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single-rand|W10500|D11500",
@@ -7029,11 +7029,11 @@
       "variant": "single-rand",
       "wMm": 10500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 26.216,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|single-rand|W10500|D13000",
@@ -7078,10 +7078,10 @@
       "wMm": 10500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
-      "cost": 4.422,
+      "share": 1,
+      "cost": 7.277,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single-rand|W12000|D10000",
@@ -7234,10 +7234,10 @@
       "wMm": 9000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 20.533,
+      "share": 1,
+      "cost": 20.003,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single-rand|W9000|D11500",
@@ -7246,10 +7246,10 @@
       "wMm": 9000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 24.937,
+      "share": 1,
+      "cost": 24.327,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single-rand|W9000|D13000",
@@ -7306,10 +7306,10 @@
       "wMm": 10500,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 9.595,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single|W10500|D11500",
@@ -7317,11 +7317,11 @@
       "variant": "single",
       "wMm": 10500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 26.947,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|single|W10500|D13000",
@@ -7353,11 +7353,11 @@
       "variant": "single",
       "wMm": 10500,
       "dMm": 7500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 8.734,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single|W10500|D8500",
@@ -7366,10 +7366,10 @@
       "wMm": 10500,
       "dMm": 8500,
       "ok": true,
-      "share": 0.5,
+      "share": 1,
       "cost": 3.135,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single|W12000|D10000",
@@ -7413,11 +7413,11 @@
       "variant": "single",
       "wMm": 12000,
       "dMm": 6500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 7.984,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "3Zi|single|W12000|D7500",
@@ -7425,11 +7425,11 @@
       "variant": "single",
       "wMm": 12000,
       "dMm": 7500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 4.794,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single|W12000|D8500",
@@ -7522,10 +7522,10 @@
       "wMm": 9000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.5,
-      "cost": 16.491,
+      "share": 1,
+      "cost": 16.574,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single|W9000|D11500",
@@ -7534,10 +7534,10 @@
       "wMm": 9000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 20.938,
+      "share": 1,
+      "cost": 21.132,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "3Zi|single|W9000|D13000",
@@ -7607,7 +7607,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 4.108,
+      "cost": 13.346,
       "applicableCtx": 4,
       "derivedCtx": 2
     },
@@ -7666,10 +7666,10 @@
       "wMm": 12000,
       "dMm": 10000,
       "ok": true,
-      "share": 0.25,
+      "share": 0.5,
       "cost": 6.949,
       "applicableCtx": 4,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|L-corner|W12000|D11500",
@@ -7679,7 +7679,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 7.784,
+      "cost": 8.251,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -7895,7 +7895,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 2.935,
+      "cost": 3.009,
       "applicableCtx": 4,
       "derivedCtx": 2
     },
@@ -7907,7 +7907,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.25,
-      "cost": 3.296,
+      "cost": 3.358,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -7966,10 +7966,10 @@
       "wMm": 12000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 3.626,
+      "share": 0.75,
+      "cost": 3.696,
       "applicableCtx": 4,
-      "derivedCtx": 2
+      "derivedCtx": 3
     },
     {
       "key": "4Zi|L-dual|W12000|D13000",
@@ -8085,11 +8085,11 @@
       "variant": "L-dual",
       "wMm": 13500,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 15.87,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|L-dual|W9000|D10000",
@@ -8111,7 +8111,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 2.639,
+      "cost": 2.823,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -8123,7 +8123,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.25,
-      "cost": 3.072,
+      "cost": 3.091,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -8183,7 +8183,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 4.413,
+      "cost": 4.419,
       "applicableCtx": 4,
       "derivedCtx": 2
     },
@@ -8195,7 +8195,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.25,
-      "cost": 5.114,
+      "cost": 5.017,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -8255,7 +8255,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 5.225,
+      "cost": 5.267,
       "applicableCtx": 4,
       "derivedCtx": 2
     },
@@ -8267,7 +8267,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.25,
-      "cost": 5.858,
+      "cost": 5.975,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -8373,11 +8373,11 @@
       "variant": "L-head",
       "wMm": 13500,
       "dMm": 8500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.25,
+      "cost": 16.49,
       "applicableCtx": 4,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|L-head|W9000|D10000",
@@ -8399,7 +8399,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 4.117,
+      "cost": 4.223,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -8411,7 +8411,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.25,
-      "cost": 5.654,
+      "cost": 5.673,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -8758,10 +8758,10 @@
       "wMm": 10500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 4.628,
+      "share": 1,
+      "cost": 4.774,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|corner|W10500|D13000",
@@ -9033,11 +9033,11 @@
       "variant": "dual",
       "wMm": 10500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 10.901,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W10500|D11500",
@@ -9045,11 +9045,11 @@
       "variant": "dual",
       "wMm": 10500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 11.777,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W10500|D13000",
@@ -9059,7 +9059,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.5,
-      "cost": 6.469,
+      "cost": 6.558,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -9105,11 +9105,11 @@
       "variant": "dual",
       "wMm": 12000,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 11.472,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W12000|D11500",
@@ -9117,11 +9117,11 @@
       "variant": "dual",
       "wMm": 12000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 12.133,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W12000|D13000",
@@ -9129,11 +9129,11 @@
       "variant": "dual",
       "wMm": 12000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 13.162,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W12000|D6500",
@@ -9177,11 +9177,11 @@
       "variant": "dual",
       "wMm": 13500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 11.467,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|dual|W13500|D11500",
@@ -9189,11 +9189,11 @@
       "variant": "dual",
       "wMm": 13500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 13.05,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W13500|D13000",
@@ -9261,11 +9261,11 @@
       "variant": "dual",
       "wMm": 9000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 12.183,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W9000|D13000",
@@ -9273,11 +9273,11 @@
       "variant": "dual",
       "wMm": 9000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 12.68,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|dual|W9000|D6500",
@@ -9321,11 +9321,11 @@
       "variant": "head",
       "wMm": 10500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 6.815,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W10500|D11500",
@@ -9334,10 +9334,10 @@
       "wMm": 10500,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 4.934,
+      "share": 1,
+      "cost": 5.086,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W10500|D13000",
@@ -9347,7 +9347,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 1,
-      "cost": 5.995,
+      "cost": 6.365,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -9393,11 +9393,11 @@
       "variant": "head",
       "wMm": 12000,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 7.434,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W12000|D11500",
@@ -9405,11 +9405,11 @@
       "variant": "head",
       "wMm": 12000,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 7.004,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W12000|D13000",
@@ -9417,11 +9417,11 @@
       "variant": "head",
       "wMm": 12000,
       "dMm": 13000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 8.534,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W12000|D6500",
@@ -9465,11 +9465,11 @@
       "variant": "head",
       "wMm": 13500,
       "dMm": 10000,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 0.5,
+      "cost": 12.816,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 1
     },
     {
       "key": "4Zi|head|W13500|D11500",
@@ -9477,11 +9477,11 @@
       "variant": "head",
       "wMm": 13500,
       "dMm": 11500,
-      "ok": false,
-      "share": 0,
-      "cost": null,
+      "ok": true,
+      "share": 1,
+      "cost": 7.933,
       "applicableCtx": 2,
-      "derivedCtx": 0
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W13500|D13000",
@@ -9550,10 +9550,10 @@
       "wMm": 9000,
       "dMm": 11500,
       "ok": true,
-      "share": 0.5,
-      "cost": 4.611,
+      "share": 1,
+      "cost": 4.695,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W9000|D13000",
@@ -9562,10 +9562,10 @@
       "wMm": 9000,
       "dMm": 13000,
       "ok": true,
-      "share": 0.5,
-      "cost": 4.913,
+      "share": 1,
+      "cost": 4.935,
       "applicableCtx": 2,
-      "derivedCtx": 1
+      "derivedCtx": 2
     },
     {
       "key": "4Zi|head|W9000|D6500",
@@ -10847,7 +10847,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 3.584,
+      "cost": 3.655,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -10919,7 +10919,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 5.555,
+      "cost": 5.646,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -11135,7 +11135,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 4.276,
+      "cost": 5.278,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -11207,7 +11207,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 8.187,
+      "cost": 22.484,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -11279,7 +11279,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.25,
-      "cost": 10.203,
+      "cost": 26.141,
       "applicableCtx": 4,
       "derivedCtx": 1
     },
@@ -12011,7 +12011,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 0.5,
-      "cost": 6.437,
+      "cost": 6.46,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -12287,7 +12287,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 0.5,
-      "cost": 5.386,
+      "cost": 5.481,
       "applicableCtx": 2,
       "derivedCtx": 1
     },
@@ -12299,7 +12299,7 @@
       "dMm": 13000,
       "ok": true,
       "share": 1,
-      "cost": 5.903,
+      "cost": 6.007,
       "applicableCtx": 2,
       "derivedCtx": 2
     },
@@ -12359,7 +12359,7 @@
       "dMm": 11500,
       "ok": true,
       "share": 1,
-      "cost": 10.536,
+      "cost": 24.233,
       "applicableCtx": 2,
       "derivedCtx": 2
     },

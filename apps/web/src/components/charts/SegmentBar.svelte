@@ -13,17 +13,16 @@
     legend?: 'rows' | 'inline';
     height?: number;
   }
-  let { segments, label, unit = 'm²', legend = 'rows', height = 20 }: Props = $props();
+  let { segments, label, unit = 'm²', legend = 'rows', height = 12 }: Props = $props();
   const pct = (s: number) => (s > 0 && s < 0.01 ? '<1' : formatNumber(s * 100, 0));
   const text = (s: Segment) => `${s.label}: ${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %`;
 </script>
 
 <figure class="segbar" aria-label={label}>
   <div class="bar" style:height="{height}px" role="list">
-    {#each segments as s (s.key)}
+    {#each segments as s, i (s.key)}
       <!-- svelte-ignore a11y_no_noninteractive_tabindex -->
-      <span class="seg" class:rest={s.rest} role="listitem" tabindex="0" aria-label={text(s)} style:flex-grow={Math.max(s.share, 0.004)} style:background={s.color} use:tooltip={{ text: s.label, description: `${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %` }}>
-        {#if s.share >= 0.14 && height >= 18}<span class="in" class:dark={s.rest}>{pct(s.share)} %</span>{/if}
+      <span class="seg" class:rest={s.rest} role="listitem" tabindex="0" aria-label={text(s)} style:flex-grow={Math.max(s.share, 0.004)} style:background={s.color} style:--i={i} use:tooltip={{ text: s.label, description: `${formatNumber(s.value, 0)} ${unit} · ${pct(s.share)} %` }}>
       </span>
     {/each}
   </div>
@@ -41,13 +40,15 @@
 </figure>
 
 <style>
+  /* Website-Sprache (18.11.2026): Balken wie `.wb-mix` (Segmente Radius 2, 2 px Fuge), Legende als Tabelle wie
+     `.gr-mix__tabelle` (Zeilen 7 px zwischen Haarlinien, Farbfeld 9×9, Zahlen Geist Mono Variable rechts). Wächst einmal. */
   .segbar {
     margin: 0;
     display: flex;
     flex-direction: column;
     gap: 8px;
     font-size: var(--chart-fs, var(--ui-fs-1));
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .bar {
     display: flex;
@@ -60,22 +61,25 @@
     align-items: center;
     justify-content: center;
     overflow: hidden;
-    border-radius: 4px;
+    border-radius: var(--r-balken);
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
   .seg:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
   }
-  .in {
-    color: #fff;
-    font-size: 11px;
-    font-weight: 600;
-    white-space: nowrap;
+  @media (prefers-reduced-motion: no-preference) {
+    .seg {
+      transform-origin: 0 50%;
+      animation: seg-grow 700ms var(--kurve) both;
+      animation-delay: calc(140ms + var(--i) * 70ms);
+    }
   }
-  .in.dark {
-    color: var(--ui-text-2);
+  @keyframes seg-grow {
+    from {
+      transform: scaleX(0);
+    }
   }
   .legend {
     width: 100%;
@@ -84,30 +88,39 @@
   .legend th {
     text-align: left;
     font-weight: 400;
-    color: var(--ui-text-2);
-    padding: 2px 0;
+    color: var(--tinte-2);
+    padding: 7px 0;
     white-space: nowrap;
+    border-bottom: 1px solid var(--linie-2);
   }
   .legend td {
-    padding: 2px 0 2px 10px;
+    padding: 7px 0 7px 10px;
     text-align: right;
     white-space: nowrap;
+    font-family: var(--font-family-num);
+    font-weight: 500;
     font-variant-numeric: tabular-nums;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .legend tr:last-child th,
+  .legend tr:last-child td {
+    border-bottom: 0;
   }
   .legend .share {
-    width: 3.2em;
-    color: var(--ui-text-2);
+    width: 3.4em;
+    color: var(--tinte-2);
   }
   .unit {
-    color: var(--ui-text-3);
+    font-weight: 400;
+    color: var(--tinte-2);
   }
   .sw {
     display: inline-block;
-    width: 10px;
-    height: 10px;
-    margin-right: 7px;
-    border-radius: 3px;
-    vertical-align: -1px;
+    width: 9px;
+    height: 9px;
+    margin-right: 8px;
+    border-radius: var(--r-balken);
+    vertical-align: 0;
     print-color-adjust: exact;
     -webkit-print-color-adjust: exact;
   }
@@ -122,10 +135,20 @@
     align-items: baseline;
     gap: 6px;
   }
+  .legend.inline th,
   .legend.inline td {
     padding: 0;
+    border-bottom: 0;
   }
   .legend.inline .share {
     width: auto;
+  }
+  :global(.report) .seg {
+    animation: none;
+  }
+  @media print {
+    .seg {
+      animation: none;
+    }
   }
 </style>

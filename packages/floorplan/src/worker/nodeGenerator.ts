@@ -7,12 +7,15 @@ import { availableParallelism } from 'node:os';
 import { Worker as NodeWorker } from 'node:worker_threads';
 import { createGeneratorWith, type Generator, type GeneratorOptions } from './orchestratorCore';
 import { workerEndpoint } from './nodeEndpoint';
+import type { DeriveStoreConfig } from './deriveStore';
 
 export interface NodeGeneratorOptions extends Omit<GeneratorOptions, 'workerFactory'> {
   /** Pfad/URL des Worker-Bundles; Standard: worker.js neben diesem Modul (dist/) */
   workerUrl?: URL | string;
   /** Speicherlimit je Rechenprozess in MB (Standard 1024) */
   maxOldGenerationSizeMb?: number;
+  /** persistenter Speicher der Wohnungs-Ableitungen (SQLite-Datei, je Rechenprozess geöffnet); ohne: nur Arbeitsspeicher */
+  deriveStore?: DeriveStoreConfig;
 }
 
 /** Kerne minus einer für API/Datenbank, mindestens 1, höchstens 8. */
@@ -26,6 +29,7 @@ export function createNodeGenerator(o: NodeGeneratorOptions): Generator {
     const w = new NodeWorker(url, {
       name: 'plotra-floorplan',
       resourceLimits: { maxOldGenerationSizeMb: o.maxOldGenerationSizeMb ?? 1024 },
+      ...(o.deriveStore ? { workerData: { deriveStore: o.deriveStore } } : {}),
     });
     return workerEndpoint(w) as unknown as Worker;
   };

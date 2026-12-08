@@ -55,7 +55,7 @@
     z-index: 20;
     max-height: calc(100% - 6.5rem);
     background: var(--white);
-    border-radius: var(--radius-md);
+    border-radius: var(--r-panel);
     box-shadow: var(--shadow-sm);
     pointer-events: auto;
   }
@@ -75,14 +75,6 @@
     gap: 0.4rem;
     width: var(--tab-width);
     align-items: center;
-  }
-  .tab-list :global(.ib) {
-    border-radius: var(--radius-sm);
-    color: var(--grey-700);
-    transition: background 0.3s;
-  }
-  li.active :global(.ib) {
-    background: var(--green-200);
   }
   .panel {
     width: 18.5rem;

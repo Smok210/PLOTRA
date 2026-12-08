@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { clamp, clampStep, roundDisplay, formatNumber } from './util/math';
+import { clamp, clampStep, roundDisplay, formatNumber, normalizeNumberInput } from './util/math';
+import { setLocale } from './i18n/index.svelte';
 import { farFromGfa, gfaFromFar, targetRange, validateTargets, validateUnitDistribution, DEFAULT_GENERATION_INPUTS } from './far';
 import { sunPosition, localTimeToUTC } from './solar';
 import { polygonArea, polylineToPolygon, lonLatToLocal, localToLonLat } from './util/geo';
@@ -18,9 +19,23 @@ describe('clamp', () => {
   });
   it('rounds statistics (decimalPlaces -1 → tens)', () => {
     expect(roundDisplay(15369, -1)).toBe('15370');
-    expect(formatNumber(15369, -1)).toBe('15 370');
-    expect(formatNumber(12287, -1)).toBe('12 290');
-    expect(formatNumber(2562.4, 0)).toBe('2 562');
+    expect(formatNumber(15369, -1)).toBe('15,370');
+    expect(formatNumber(12287, -1)).toBe('12,290');
+    expect(formatNumber(2562.4, 0)).toBe('2,562');
+  });
+  it('groups thousands like plotra.ai in German and reads them back', async () => {
+    await setLocale('de', false);
+    try {
+      expect(formatNumber(10965, 0)).toBe('10.965');
+      expect(formatNumber(-2070, 0)).toBe('-2.070');
+      expect(formatNumber(1234.5, 1)).toBe('1.234,5');
+      expect(normalizeNumberInput('10.965')).toBe('10965');
+      expect(normalizeNumberInput('1.234,5')).toBe('1234.5');
+      expect(normalizeNumberInput('3,5')).toBe('3.5');
+      expect(normalizeNumberInput('3.5')).toBe('3.5');
+    } finally {
+      await setLocale('en', false);
+    }
   });
 });
 
@@ -36,9 +51,9 @@ describe('GFA ⇄ FAR coupling', () => {
     const r = targetRange(DEFAULT_GENERATION_INPUTS, 10000);
     expect(r.scrBot).toBeCloseTo(0.25);
     expect(r.scrTop).toBeCloseTo(0.6);
-    expect(r.maxNumberOfStories).toBe(31);
-    expect(r.avgFloorHeightBot).toBeCloseTo(16.8);
-    expect(r.avgFloorHeightTop).toBeCloseTo(39.2);
+    expect(r.maxNumberOfStories).toBe(33); // Geschosshöhe 3,0 m (Nutzer 13.11.2026)
+    expect(r.avgFloorHeightBot).toBeCloseTo(16);
+    expect(r.avgFloorHeightTop).toBeCloseTo(37);
   });
   it('validates avg floors range 3–15 and SCR ≤ 1', () => {
     const errs = validateTargets({ ...DEFAULT_GENERATION_INPUTS, averageNumberOfFloorsMin: 2, averageNumberOfFloorsMax: 16 }, 4000);

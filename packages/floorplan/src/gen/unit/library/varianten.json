@@ -1,0 +1,94 @@
+{
+  "variants": {
+    "EK-3Zi-SPALTE-a": [
+      "s2.0"
+    ],
+    "EK-3Zi-STREIFEN-a": [
+      "r1",
+      "r2"
+    ],
+    "LG-2Zi-DS-a": [
+      "r1"
+    ],
+    "LG-3Zi-DS-a": [
+      "r1"
+    ],
+    "LG-3Zi-a": [
+      "s1.0"
+    ],
+    "PH-4Zi-ECK-b": [
+      "s13.1",
+      "s1.0+r12"
+    ],
+    "Z2-2Zi-STREIFEN_TIEF-a": [
+      "r7"
+    ],
+    "Z2-3Zi-DIELE_MZ-a": [
+      "s6.1"
+    ],
+    "Z2-3Zi-KERN-a": [
+      "s6.0",
+      "s6.1"
+    ],
+    "Z2-3Zi-TIEF-a": [
+      "r9"
+    ],
+    "Z2-3Zi-TIEF_LL-a": [
+      "r6"
+    ],
+    "Z2-3Zi-WK-a": [
+      "s6.1"
+    ],
+    "Z2-4Zi-ENDE-a": [
+      "s11.0"
+    ],
+    "Z2-4Zi-ENDE-b": [
+      "s10.0"
+    ],
+    "Z2-4Zi-MITTELZONE-a": [
+      "r6",
+      "r9",
+      "r15",
+      "r6+r15",
+      "r9+r15"
+    ],
+    "Z2-4Zi-TAGZIMMER-a": [
+      "s7.1"
+    ],
+    "Z2-4Zi-TIEF_SCHMAL-a": [
+      "r11"
+    ],
+    "Z2-5Zi-ENDE-a": [
+      "s11.0",
+      "r21",
+      "s11.0+r21"
+    ],
+    "Z2-5Zi-ENDE-c": [
+      "r3",
+      "s13.0",
+      "r3+s13.0"
+    ],
+    "Z2-5Zi-ENDE-c-LO": [
+      "s13.0",
+      "s1.1+s13.0"
+    ],
+    "Z3-2Zi-EINSEITIG-a": [
+      "s1.1"
+    ],
+    "Z3-2Zi-MITTE-a-LO": [
+      "r9",
+      "r10"
+    ],
+    "Z3-3Zi-FLACH-b": [
+      "r0"
+    ],
+    "Z3-3Zi-FLACH-e": [
+      "r0",
+      "r5",
+      "r0+r13"
+    ],
+    "Z3-3Zi-FLACH-e-kg": [
+      "r5"
+    ]
+  }
+}

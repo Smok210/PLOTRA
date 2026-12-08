@@ -1,11 +1,10 @@
 <script lang="ts">
   import { t, tServer } from '../../lib/i18n/index.svelte';
   import { createQuery, useQueryClient } from '@tanstack/svelte-query';
-  import Card from '../../components/ui/Card.svelte';
+  import Card from './Section.svelte';
   import Button from '../../components/ui/Button.svelte';
   import TextInput from '../../components/ui/TextInput.svelte';
   import Modal from '../../components/ui/Modal.svelte';
-  import Badge from '../../components/ui/Badge.svelte';
   import Icon from '../../components/ui/Icon.svelte';
   import PasswordRequirements from '../../components/ui/PasswordRequirements.svelte';
   import { authApi, userApi } from '../../lib/api/endpoints';
@@ -131,10 +130,10 @@
           <tbody>
             {#each $sessions.data ?? [] as s (s._id)}
               <tr>
-                <td>{device(s.userAgent)}{#if s.ip}<br /><span class="muted">{s.ip}</span>{/if}</td>
-                <td>{formatDate(s.createdAt)}</td>
+                <td>{device(s.userAgent)}{#if s.ip}<br /><span class="muted wert ip">{s.ip}</span>{/if}</td>
+                <td class="datum">{formatDate(s.createdAt)}</td>
                 <td class="r">
-                  {#if s.isCurrent}<Badge>{t('Current session')}</Badge>{:else}<Button size="small" onclick={() => endSession(s._id)}>{t('Sign out')}</Button>{/if}
+                  {#if s.isCurrent}<span class="current">{t('Current session')}</span>{:else}<Button size="small" onclick={() => endSession(s._id)}>{t('Sign out')}</Button>{/if}
                 </td>
               </tr>
             {/each}
@@ -167,17 +166,25 @@
 </Modal>
 
 <style>
+  .muted {
+    color: var(--tinte-2);
+  }
   .h {
-    font-size: var(--fs-xl);
-    margin-bottom: 1.5rem;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 8px;
   }
   .stack {
     display: flex;
     flex-direction: column;
-    gap: 1rem;
+    gap: 0;
     max-width: 44rem;
   }
   .row {
+    margin: 0;
+    font-size: var(--fs-sm);
     display: flex;
     gap: 0.5rem;
     align-items: center;
@@ -195,6 +202,8 @@
     gap: 0.5rem;
   }
   .sso-row {
+    font-size: var(--fs-sm);
+    color: var(--tinte);
     display: flex;
     justify-content: space-between;
     align-items: center;
@@ -210,17 +219,28 @@
   }
   .sessions-table th {
     text-align: left;
-    font-weight: 500;
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
-    padding: 0.4rem;
+    font-weight: 400;
+    font-size: 12.5px;
+    color: var(--tinte-2);
+    padding: 0 10px 10px 0;
+    border-bottom: 1px solid var(--tinte);
   }
   .sessions-table td {
-    padding: 0.5rem 0.4rem;
-    border-top: 1px solid var(--grey-200);
+    padding: 9px 10px 9px 0;
+    border-bottom: 1px solid var(--linie-2);
+    color: var(--tinte);
+  }
+  .sessions-table td.wert,
+  .sessions-table td.datum,
+  .ip {
+    font-size: 12px;
   }
   .r {
     text-align: right;
+  }
+  .current {
+    font-size: var(--fs-xs);
+    color: var(--tinte-2);
   }
   .end-all,
   .mt {

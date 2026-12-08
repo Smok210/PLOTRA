@@ -9,7 +9,7 @@ import type {
 } from '@/model';
 import { AXIS_GRID_MM } from '@/model';
 import { InvariantError, fmtM, hashHex, makeId, mm, resolveProjectOptions, trace } from '@/core';
-import { applyD4Rect, axisPositions, nearestOf, polygonArea, rectsToPolygons } from '@/geom';
+import { applyD4Point, applyD4Rect, axisPositions, nearestOf, polygonArea, rectsToPolygons } from '@/geom';
 import { buildWalls, unitIdOf } from './walls';
 import { netRooms } from './rooms';
 import { attachRoom, freisitzLabel, loggiaFacades, loggiaFromLeaf, placeFreisitz } from './freisitz';
@@ -31,12 +31,34 @@ export function galleryFacades(circulation: readonly CirculationSpace[], facades
     const r = c.rect;
     const opp = { S: 'N', N: 'S', W: 'E', E: 'W' } as const;
     const side = opp[real.side];
-    const seg = side === 'S' ? { a: { x: r.x0, y: r.y0 }, b: { x: r.x1, y: r.y0 } }
-      : side === 'N' ? { a: { x: r.x0, y: r.y1 }, b: { x: r.x1, y: r.y1 } }
-        : side === 'W' ? { a: { x: r.x0, y: r.y0 }, b: { x: r.x0, y: r.y1 } }
-          : { a: { x: r.x1, y: r.y0 }, b: { x: r.x1, y: r.y1 } };
-    const f = real.facade;
-    out.push({ ...f, id: makeId('galfac', c.id), seg, tags: [...new Set([...f.tags, 'gallery' as const])].sort(), kind: 'facade', approximated: false });
+    const segOf = (lo: Mm, hi: Mm) => side === 'S' ? { a: { x: lo, y: r.y0 }, b: { x: hi, y: r.y0 } }
+      : side === 'N' ? { a: { x: lo, y: r.y1 }, b: { x: hi, y: r.y1 } }
+        : side === 'W' ? { a: { x: r.x0, y: lo }, b: { x: r.x0, y: hi } }
+          : { a: { x: r.x1, y: lo }, b: { x: r.x1, y: hi } };
+    const horiz = side === 'S' || side === 'N';
+    const pseudo = (f: FacadeEdge, id: Id, seg: { a: { x: Mm; y: Mm }; b: { x: Mm; y: Mm } }): FacadeEdge =>
+      ({ ...f, id, seg, tags: [...new Set([...f.tags, 'gallery' as const])].sort(), kind: 'facade', approximated: false });
+    // Paket G2: liegt die Galerie vor einer geteilten Kante (Stoßspanne 'noWindows' + offenes Reststück, FacadeEdge.cut), bekommt jedes
+    // Stück seine eigene Galerie-Pseudofassade – sonst übertrug das längste Stück sein 'noWindows' auf die ganze Galerie (Bench
+    // lg-block-t10.5 b2: Küche hinter dem offenen Galerieteil ohne Fenster). Ohne Teilung wie bisher eine Fassade über die ganze Galerie.
+    const pieces = contacts.filter((k) => k.side === real.side && k.line === real.line && k.facade.sourceEdgeIndex === real.facade.sourceEdgeIndex);
+    if (pieces.length < 2 || !pieces.some((k) => k.facade.cut)) {
+      out.push(pseudo(real.facade, makeId('galfac', c.id), segOf(horiz ? r.x0 : r.y0, horiz ? r.x1 : r.y1)));
+      continue;
+    }
+    pieces.sort((a, b) => a.lo - b.lo);
+    const open = pieces.filter((k) => !k.facade.tags.includes('noWindows'));
+    const keep = [...(open.length ? open : pieces)].sort((a, b) => (b.hi - b.lo) - (a.hi - a.lo) || a.lo - b.lo)[0]!;
+    const rlo = horiz ? r.x0 : r.y0;
+    const rhi = horiz ? r.x1 : r.y1;
+    let k = 0;
+    pieces.forEach((pc, i) => {
+      // Stücke lückenlos über die Galerie: das erste ab Galerieanfang, das letzte bis Galerieende
+      const lo = i === 0 ? rlo : pc.lo;
+      const hi = i === pieces.length - 1 ? rhi : pieces[i + 1]!.lo;
+      if (hi <= lo) return;
+      out.push(pseudo(pc.facade, pc === keep ? makeId('galfac', c.id) : makeId('galfac', c.id, k++), segOf(lo, hi)));
+    });
   }
   return out;
 }
@@ -63,6 +85,33 @@ function gridByFacade(asm: FloorAssembly, facades: readonly FacadeEdge[]): Recor
   return out;
 }
 
+/** Strecke einer Kern-Fassade für das Treppenhausfenster: ohne Aufzug und Schächte, die an der Fassade liegen; die längste freie
+ *  Strecke (≥ Fensterbreite); null, wenn Aufzug und Schächte die Fassade des Kerns ganz belegen (dann kein Fenster) */
+const CORE_WINDOW_MM = 1260;
+const CORE_WINDOW_DEPTH_MM = 1500;
+function windowSpan(k: { side: 'S' | 'N' | 'W' | 'E'; lo: Mm; hi: Mm; edge: Mm }, blocks: readonly (Rect | undefined)[]): [Mm, Mm] | null {
+  const horizontal = k.side === 'S' || k.side === 'N';
+  const cut: [Mm, Mm][] = [];
+  for (const r of blocks) {
+    if (!r) continue;
+    // Abstand der Fläche zur Fassade (Innenseite der Außenwand bzw. Kante des Kerns)
+    const gapTo = k.side === 'S' ? r.y0 - k.edge : k.side === 'N' ? k.edge - r.y1 : k.side === 'W' ? r.x0 - k.edge : k.edge - r.x1;
+    if (gapTo > CORE_WINDOW_DEPTH_MM) continue;
+    const a = horizontal ? r.x0 : r.y0, b = horizontal ? r.x1 : r.y1;
+    if (b <= k.lo || a >= k.hi) continue;
+    cut.push([a, b]);
+  }
+  if (!cut.length) return [k.lo, k.hi];
+  cut.sort((x, y) => x[0] - y[0]);
+  let best: [Mm, Mm] | null = null;
+  let cur = k.lo;
+  for (const [a, b] of [...cut, [k.hi, k.hi] as [Mm, Mm]]) {
+    if (a - cur >= CORE_WINDOW_MM && (!best || a - cur > best[1] - best[0])) best = [cur, a];
+    cur = Math.max(cur, b);
+  }
+  return best;
+}
+
 function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>): CoreLayout[] {
   const T = wallThicknesses(P);
   const win = P.get('design.window');
@@ -78,13 +127,33 @@ function coreLayouts(asm: FloorAssembly, P: ProfileView, grid: Record<Id, Mm[]>)
       smokeVent: b.smokeVentTop || !b.needsFacade,
     };
     if (b.lift) layout.liftRect = applyD4Rect(c.transform, b.lift);
+    if (b.hochhaus) {
+      const hh = b.hochhaus;
+      const tf = (r: Rect) => applyD4Rect(c.transform, r);
+      const stair = layout.stairRect;
+      const alongY = stair.y1 - stair.y0 >= stair.x1 - stair.x0;
+      const t = hh.doors.find((d) => d.kind === 'treppe');
+      const tm = t ? applyD4Point(c.transform, { x: (t.seg.a.x + t.seg.b.x) / 2, y: (t.seg.a.y + t.seg.b.y) / 2 }) : null;
+      layout.hochhaus = {
+        lobbies: hh.lobbies.map((l) => tf(l.rect)),
+        ...(hh.lift2 ? { lift2: tf(hh.lift2) } : {}),
+        technik: hh.technik.map(tf),
+        doors: hh.doors.map((d) => ({ id: d.id, kind: d.kind, seg: { a: applyD4Point(c.transform, d.seg.a), b: applyD4Point(c.transform, d.seg.b) } })),
+        stairEntryLow: !tm || (alongY ? tm.y < (stair.y0 + stair.y1) / 2 : tm.x < (stair.x0 + stair.x1) / 2),
+        shaftUses: [...hh.shaftUses],
+      };
+    }
     if (b.needsFacade) {
       const contacts = facadeContacts(c.rect, asm.plate.facades.filter((f) => !f.tags.includes('noWindows')), T.outer)
         .sort((x, y) => (y.hi - y.lo) - (x.hi - x.lo) || cmpStr(x.facade.id, y.facade.id));
       const k = contacts[0];
       if (k) {
-        const mid = Math.round((k.lo + k.hi) / 2);
-        const g = (grid[k.facade.id] ?? []).filter((p) => p - 630 >= k.lo && p + 630 <= k.hi);
+        // nicht vor Aufzug und Schächten (Nutzer 26.11.2026): nur die Strecke, hinter der Treppe bzw. Podest an der Fassade liegen
+        const span = windowSpan(k, [layout.liftRect, ...layout.shafts, ...(layout.hochhaus ? [layout.hochhaus.lift2, ...layout.hochhaus.technik] : [])]);
+        if (!span) return layout;
+        const [lo, hi] = span;
+        const mid = Math.round((lo + hi) / 2);
+        const g = (grid[k.facade.id] ?? []).filter((p) => p - 630 >= lo && p + 630 <= hi);
         const t = g.length ? nearestOf(mid, g) : mid;
         const sill = mm(win.sill);
         const w: Window = {
@@ -210,7 +279,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
           : trace('detail', 'FREISITZ_MISSING', 'Kein Freisitz unterzubringen: keine Tagfassade mit ausreichender Breite', ['C-S9'], { unitId }));
       }
     }
-    u.windows = placeWindows(u, unitFacades, grid, P, storeyFFL, typology);
+    u.windows = placeWindows(u, unitFacades, grid, P, storeyFFL, typology, options.facadeGrid ? { facadeGrid: options.facadeGrid } : {});
     // gallery pseudo facades: resolve the real gallery wall
     for (const w of u.windows) {
       if (w.wallId.startsWith('wall:outer:galfac')) w.wallId = wallAt(w.center, floorWalls)?.id ?? w.wallId;
@@ -254,6 +323,7 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
   // RFC 022 (Nutzer 04.11.2026): door between Treppenraum and notwendigem Flur, centred in its wall, opening into the
   // Treppenraum (escape direction); clear width as a unit entrance door
   const circulationDoors: Door[] = [];
+  const hhCores = new Set(asm.skeleton.cores.filter((c) => !!c.baustein.hochhaus).map((c) => c.id));
   const dcl = P.get('design.doorClear');
   const stairClear = Math.max(mm(dcl.entrance), liftPresent ? mm(P.tryGet('law.unitEntryDoor.withElevator') ?? dcl.entrance) : 0);
   for (const w of floorWalls.filter((x) => x.id.includes('stair-corridor')).sort((a, b) => cmpStr(a.id, b.id))) {
@@ -263,6 +333,8 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     const coreId = w.sides.find((x) => x !== null && sortedCoreIds.has(x)) ?? null;
     const corrId = w.sides.find((x) => x !== null && x !== coreId) ?? null;
     if (!coreId || !corrId) continue;
+    // Dok. 78 G3: Hochhauskern – die Türen der Vorräume zum notwendigen Flur stehen an ihren festen Stellen (Türabstände)
+    if (hhCores.has(coreId)) continue;
     const landing = circulation.find((c) => c.kind === 'LANDING' && c.coreId === coreId);
     const door: Door = {
       id: makeId('door', 'stair', coreId, corrId), wallId: w.id, between: [landing?.id ?? coreId, corrId],
@@ -272,6 +344,61 @@ export function detailFloor(asm: FloorAssembly, cert: LibraryCertification, P: P
     };
     circulationDoors.push(door);
     wallsById.get(w.id)?.openingIds.push(door.id);
+  }
+  // Dok. 78 G3: Flurtüren der Hochhauskerne (Vorraum → notwendiger Flur) an den Stellen des Kernplans, auf der Wand, die sie trifft
+  for (const c of asm.skeleton.cores) {
+    const hh = c.baustein.hochhaus;
+    if (!hh) continue;
+    // Weg A (K1-G): auch Treppenraum- und Fahrschachttür am offenen Gang stehen in der Wand Kern | Galerie
+    // K3-S (Dok. 81 §22): Treppenraumtüren unmittelbar am notwendigen Flur (lobby −1) in der Kernaußenwand
+    for (const d of hh.doors.filter((x) => x.kind === 'flur' || hh.lobbies[x.lobby]?.open || (x.kind === 'treppe' && x.lobby === -1))) {
+      const a = applyD4Point(c.transform, d.seg.a);
+      const b = applyD4Point(c.transform, d.seg.b);
+      const m = { x: Math.round((a.x + b.x) / 2), y: Math.round((a.y + b.y) / 2) };
+      const w = [...floorWalls].sort((p, q) => cmpStr(p.id, q.id)).find((x) => {
+        const horiz = x.a.y === x.b.y;
+        const [lo, hi] = horiz ? [Math.min(x.a.x, x.b.x), Math.max(x.a.x, x.b.x)] : [Math.min(x.a.y, x.b.y), Math.max(x.a.y, x.b.y)];
+        const along = horiz ? m.x : m.y;
+        const off = horiz ? Math.abs(m.y - x.a.y) : Math.abs(m.x - x.a.x);
+        return off <= 200 && along - 500 >= lo - 1 && along + 500 <= hi + 1;
+      });
+      if (!w) continue;
+      const corrId = w.sides.find((x) => x !== null && x !== c.id) ?? c.id;
+      const clear = Math.round(Math.hypot(b.x - a.x, b.y - a.y));
+      // Fluchtrichtung (Nr. 4.4.1): Tür des Treppen-Vorraums schlägt in den Vorraum (zur Treppe), die des Aufzugs-Vorraums in den Flur
+      const lob = hh.lobbies[d.lobby];
+      const landingCirc = circulation.find((x) => x.kind === 'LANDING' && x.coreId === c.id);
+      // offener Gang: Treppenraumtür schlägt in den Treppenraum (Fluchtrichtung), Fahrschachttür ist eine Schiebetür, die Tür des
+      // Aufzugs-Vorraums schlägt auf den Gang
+      const gangDoor = !!lob?.open;
+      // K1-M (Dok. 81 §11): Durchgang vom Mittelgang zum offenen Gang – die Tür am Mittelgang schlägt in den Durchgang, die am Gang
+      // auf den Gang (Fluchtrichtung); Türen am Mittelgang schlagen in den Mittelgang (das Podest ist hier der Gang)
+      const nische = hh.lobbies.some((l) => l.recessed);
+      const direct = d.kind === 'treppe' && d.lobby === -1;
+      // K3-S (Nutzer 26.11.2026): die Flurtür des Aufzugs-Vorraums schlägt in den Vorraum (er liegt nicht am Fluchtweg)
+      const intoLobby = hh.variant === 'K3-S' && d.kind === 'flur' && !!lob?.fireLift;
+      const into = direct ? `${c.id}:treppe` : intoLobby ? `${c.id}:vorraum${d.lobby}` : lob?.passage
+        ? (d.onGang ? corrId : `${c.id}:vorraum${d.lobby}`)
+        : gangDoor ? (d.kind === 'treppe' ? `${c.id}:treppe` : (landingCirc?.id ?? corrId)) : lob?.stair ? `${c.id}:vorraum${d.lobby}` : nische ? corrId : (landingCirc?.id ?? corrId);
+      const swing: Door['swing'] = direct || intoLobby ? 'in' : lob?.passage ? (d.onGang ? 'out' : 'in') : gangDoor ? (d.kind === 'fwa' || d.kind === 'aufzug' ? 'sliding' : 'in') : lob?.stair ? 'in' : 'out';
+      // Schiebetür: das Blatt läuft zu der Seite, auf der es vor der Kernwand bleibt (im gespiegelten Kern sonst ins Nachbarzimmer)
+      let hinge: Door['hinge'] = 'a';
+      if (swing === 'sliding') {
+        const horiz = w.a.y === w.b.y;
+        const dir = horiz ? Math.sign(w.b.x - w.a.x) : Math.sign(w.b.y - w.a.y);
+        const tA = (horiz ? m.x : m.y) - dir * clear * 1.5;
+        const [lo, hi] = horiz ? [c.rect.x0, c.rect.x1] : [c.rect.y0, c.rect.y1];
+        if (tA < lo - 1 || tA > hi + 1) hinge = 'b';
+      }
+      const door: Door = {
+        id: makeId('door', 'hh', c.id, d.id), wallId: w.id, between: [c.id, corrId],
+        center: { x: w.a.y === w.b.y ? m.x : w.a.x, y: w.a.y === w.b.y ? w.a.y : m.y },
+        clearWidth: clear, roughWidth: roughDoorWidth(clear), hinge, swing, swingInto: into,
+        kind: 'interior', accessEdge: null,
+      };
+      circulationDoors.push(door);
+      wallsById.get(w.id)?.openingIds.push(door.id);
+    }
   }
   for (const w of wallsById.values()) w.openingIds.sort();
 

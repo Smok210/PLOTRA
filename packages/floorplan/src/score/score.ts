@@ -84,6 +84,12 @@ export const DESIGN_PENALTY: Readonly<Record<string, number>> = Object.freeze({
   'EV-KUECHE-GESCHLOSSEN': 0.12, 'EV-KUECHE-ZONE': 0.12,
   // Wandfluchten (Nutzer 03.11.2026): per near miss at a party wall (FLUCHT_K below, at most FLUCHT_MAX per unit)
   'EV-FLUCHT': 0.06,
+  // Regelwerk Umweltfaktoren (14.11.2026): Schlafraum am Lärm trotz ruhiger Fassade der Wohnung (UMW-L1), Freisitz am
+  // Lärm trotz ruhigerer Fassade (UMW-L3), Familienwohnung nur nach Norden (UMW-B3) – Abzug in der Gruppe Licht/Ruhe.
+  // Nur wo das Geschoss eine laute und eine ruhige Fassade hat (Lärmdaten/Blockrand); ohne Lärmunterschied keine Prüfung
+  'UMW-L1': 0.2, 'UMW-L3': 0.04, 'UMW-B3': 0.1,
+  // Sonnenrechnung (Dok. 49, Paket U2): Wohnung ohne Aufenthaltsraum mit 1,5 h am 21.3. (ersetzt UMW-B3 mit Werten der Rechnung)
+  'UMW-B6': 0.1,
 });
 /** EV-FLUCHT: penalty per near-miss wall end, counted up to FLUCHT_MAX per unit. [ANNAHME BKG-H] */
 export const FLUCHT_K = 0.06;

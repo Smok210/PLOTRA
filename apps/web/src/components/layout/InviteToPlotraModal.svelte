@@ -42,7 +42,7 @@
 <style>
   .row-form {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: flex-start;
   }
   .row-form :global(.grow) {

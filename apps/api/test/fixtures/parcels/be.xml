@@ -1,0 +1,188 @@
+<?xml version="1.0" encoding="UTF-8"?><wfs:FeatureCollection xmlns:xs="http://www.w3.org/2001/XMLSchema" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:alkis_flurstuecke="alkis_flurstuecke" xmlns:gml="http://www.opengis.net/gml/3.2" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" next="https://gdi.berlin.de/services/wfs/alkis_flurstuecke?REQUEST=GetFeature&amp;BBOX=52.5160%2C13.3970%2C52.5185%2C13.4010%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;SRSNAME=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;VERSION=2.0.0&amp;TYPENAMES=alkis_flurstuecke%3Aflurstuecke&amp;COUNT=5&amp;SERVICE=WFS&amp;STARTINDEX=5" numberMatched="40" numberReturned="5" timeStamp="2026-11-28T17:43:27.277+01:00" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd alkis_flurstuecke https://gdi.berlin.de/services/wfs/alkis_flurstuecke?service=WFS&amp;version=2.0.0&amp;request=DescribeFeatureType&amp;typeName=alkis_flurstuecke%3Aflurstuecke http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd">
+  <wfs:boundedBy>
+    <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+      <gml:lowerCorner>52.51575885 13.39769703</gml:lowerCorner>
+      <gml:upperCorner>52.51644953 13.398225</gml:upperCorner>
+    </gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+    <alkis_flurstuecke:flurstuecke gml:id="flurstuecke.DEBE00YYhi0000ls">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.51628669 13.39769703</gml:lowerCorner>
+          <gml:upperCorner>52.51644765 13.3979789</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis_flurstuecke:uuid>DEBE00YYhi0000ls</alkis_flurstuecke:uuid>
+      <alkis_flurstuecke:bezeich>AX_Flurstueck</alkis_flurstuecke:bezeich>
+      <alkis_flurstuecke:afl>238.0</alkis_flurstuecke:afl>
+      <alkis_flurstuecke:fsko>11000182000471____</alkis_flurstuecke:fsko>
+      <alkis_flurstuecke:zae>471</alkis_flurstuecke:zae>
+      <alkis_flurstuecke:nen/>
+      <alkis_flurstuecke:gmk>0001</alkis_flurstuecke:gmk>
+      <alkis_flurstuecke:namgmk>Mitte</alkis_flurstuecke:namgmk>
+      <alkis_flurstuecke:fln>820</alkis_flurstuecke:fln>
+      <alkis_flurstuecke:gdz>11000001</alkis_flurstuecke:gdz>
+      <alkis_flurstuecke:namgem>Mitte</alkis_flurstuecke:namgem>
+      <alkis_flurstuecke:dst>1134</alkis_flurstuecke:dst>
+      <alkis_flurstuecke:beg>2020-12-15</alkis_flurstuecke:beg>
+      <alkis_flurstuecke:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="flurstuecke.DEBE00YYhi0000ls.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="flurstuecke.DEBE00YYhi0000ls.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.51628863 13.39775181 52.51629631 13.3978687 52.51629881 13.39790682 52.51638829 13.39789101 52.51639404 13.3979789 52.51644765 13.39796947 52.51644193 13.39788198 52.51643941 13.39784346 52.51643282 13.39774274 52.51643176 13.39772657 52.51642983 13.39769703 52.51640168 13.39770201 52.51628669 13.3977223 52.51628863 13.39775181</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis_flurstuecke:geom>
+    </alkis_flurstuecke:flurstuecke>
+  </wfs:member>
+  <wfs:member>
+    <alkis_flurstuecke:flurstuecke gml:id="flurstuecke.DEBE00YYhi0000lt">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.51614373 13.3977223</gml:lowerCorner>
+          <gml:upperCorner>52.51629881 13.39793205</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis_flurstuecke:uuid>DEBE00YYhi0000lt</alkis_flurstuecke:uuid>
+      <alkis_flurstuecke:bezeich>AX_Flurstueck</alkis_flurstuecke:bezeich>
+      <alkis_flurstuecke:afl>202.0</alkis_flurstuecke:afl>
+      <alkis_flurstuecke:fsko>11000182000472____</alkis_flurstuecke:fsko>
+      <alkis_flurstuecke:zae>472</alkis_flurstuecke:zae>
+      <alkis_flurstuecke:nen/>
+      <alkis_flurstuecke:gmk>0001</alkis_flurstuecke:gmk>
+      <alkis_flurstuecke:namgmk>Mitte</alkis_flurstuecke:namgmk>
+      <alkis_flurstuecke:fln>820</alkis_flurstuecke:fln>
+      <alkis_flurstuecke:gdz>11000001</alkis_flurstuecke:gdz>
+      <alkis_flurstuecke:namgem>Mitte</alkis_flurstuecke:namgem>
+      <alkis_flurstuecke:dst>1134</alkis_flurstuecke:dst>
+      <alkis_flurstuecke:beg>2020-01-27</alkis_flurstuecke:beg>
+      <alkis_flurstuecke:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="flurstuecke.DEBE00YYhi0000lt.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="flurstuecke.DEBE00YYhi0000lt.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.51614567 13.39777702 52.51615335 13.3978939 52.51615585 13.39793205 52.51629881 13.39790682 52.51629631 13.3978687 52.51628863 13.39775181 52.51628669 13.3977223 52.51614373 13.39774751 52.51614567 13.39777702</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis_flurstuecke:geom>
+    </alkis_flurstuecke:flurstuecke>
+  </wfs:member>
+  <wfs:member>
+    <alkis_flurstuecke:flurstuecke gml:id="flurstuecke.DEBE00YYhi0000lu">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.51600078 13.39774751</gml:lowerCorner>
+          <gml:upperCorner>52.51615585 13.39795728</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis_flurstuecke:uuid>DEBE00YYhi0000lu</alkis_flurstuecke:uuid>
+      <alkis_flurstuecke:bezeich>AX_Flurstueck</alkis_flurstuecke:bezeich>
+      <alkis_flurstuecke:afl>202.0</alkis_flurstuecke:afl>
+      <alkis_flurstuecke:fsko>11000182000473____</alkis_flurstuecke:fsko>
+      <alkis_flurstuecke:zae>473</alkis_flurstuecke:zae>
+      <alkis_flurstuecke:nen/>
+      <alkis_flurstuecke:gmk>0001</alkis_flurstuecke:gmk>
+      <alkis_flurstuecke:namgmk>Mitte</alkis_flurstuecke:namgmk>
+      <alkis_flurstuecke:fln>820</alkis_flurstuecke:fln>
+      <alkis_flurstuecke:gdz>11000001</alkis_flurstuecke:gdz>
+      <alkis_flurstuecke:namgem>Mitte</alkis_flurstuecke:namgem>
+      <alkis_flurstuecke:dst>1134</alkis_flurstuecke:dst>
+      <alkis_flurstuecke:beg>2020-01-27</alkis_flurstuecke:beg>
+      <alkis_flurstuecke:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="flurstuecke.DEBE00YYhi0000lu.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="flurstuecke.DEBE00YYhi0000lu.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.51600272 13.39780222 52.5160104 13.3979191 52.5160129 13.39795728 52.51615585 13.39793205 52.51615335 13.3978939 52.51614567 13.39777702 52.51614373 13.39774751 52.51600078 13.39777274 52.51600272 13.39780222</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis_flurstuecke:geom>
+    </alkis_flurstuecke:flurstuecke>
+  </wfs:member>
+  <wfs:member>
+    <alkis_flurstuecke:flurstuecke gml:id="flurstuecke.DEBE00YYhi0000lv">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.51575885 13.39777274</gml:lowerCorner>
+          <gml:upperCorner>52.5160129 13.398225</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis_flurstuecke:uuid>DEBE00YYhi0000lv</alkis_flurstuecke:uuid>
+      <alkis_flurstuecke:bezeich>AX_Flurstueck</alkis_flurstuecke:bezeich>
+      <alkis_flurstuecke:afl>453.0</alkis_flurstuecke:afl>
+      <alkis_flurstuecke:fsko>11000182000474____</alkis_flurstuecke:fsko>
+      <alkis_flurstuecke:zae>474</alkis_flurstuecke:zae>
+      <alkis_flurstuecke:nen/>
+      <alkis_flurstuecke:gmk>0001</alkis_flurstuecke:gmk>
+      <alkis_flurstuecke:namgmk>Mitte</alkis_flurstuecke:namgmk>
+      <alkis_flurstuecke:fln>820</alkis_flurstuecke:fln>
+      <alkis_flurstuecke:gdz>11000001</alkis_flurstuecke:gdz>
+      <alkis_flurstuecke:namgem>Mitte</alkis_flurstuecke:namgem>
+      <alkis_flurstuecke:dst>1134</alkis_flurstuecke:dst>
+      <alkis_flurstuecke:beg>2020-01-30</alkis_flurstuecke:beg>
+      <alkis_flurstuecke:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="flurstuecke.DEBE00YYhi0000lv.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="flurstuecke.DEBE00YYhi0000lv.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.51597904 13.39796326 52.5160129 13.39795728 52.5160104 13.3979191 52.51600272 13.39780222 52.51600078 13.39777274 52.51599097 13.39777449 52.51595254 13.39778128 52.5159147 13.3978047 52.51578896 13.39788253 52.51575885 13.39790116 52.51576772 13.39793969 52.51582755 13.39819945 52.51583343 13.398225 52.51584187 13.3982198 52.51584449 13.39821818 52.51585514 13.39821161 52.51585833 13.39820965 52.51585699 13.39820383 52.51588205 13.39818823 52.51590526 13.39812128 52.51590828 13.39811258 52.51591913 13.39808126 52.51592107 13.39808006 52.51590476 13.39800922 52.51597904 13.39796326</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis_flurstuecke:geom>
+    </alkis_flurstuecke:flurstuecke>
+  </wfs:member>
+  <wfs:member>
+    <alkis_flurstuecke:flurstuecke gml:id="flurstuecke.DEBE00YYhi0000lw">
+      <gml:boundedBy>
+        <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:lowerCorner>52.51639404 13.39796947</gml:lowerCorner>
+          <gml:upperCorner>52.51644953 13.39800761</gml:upperCorner>
+        </gml:Envelope>
+      </gml:boundedBy>
+      <alkis_flurstuecke:uuid>DEBE00YYhi0000lw</alkis_flurstuecke:uuid>
+      <alkis_flurstuecke:bezeich>AX_Flurstueck</alkis_flurstuecke:bezeich>
+      <alkis_flurstuecke:afl>12.0</alkis_flurstuecke:afl>
+      <alkis_flurstuecke:fsko>11000182000475____</alkis_flurstuecke:fsko>
+      <alkis_flurstuecke:zae>475</alkis_flurstuecke:zae>
+      <alkis_flurstuecke:nen/>
+      <alkis_flurstuecke:gmk>0001</alkis_flurstuecke:gmk>
+      <alkis_flurstuecke:namgmk>Mitte</alkis_flurstuecke:namgmk>
+      <alkis_flurstuecke:fln>820</alkis_flurstuecke:fln>
+      <alkis_flurstuecke:gdz>11000001</alkis_flurstuecke:gdz>
+      <alkis_flurstuecke:namgem>Mitte</alkis_flurstuecke:namgem>
+      <alkis_flurstuecke:dst>1134</alkis_flurstuecke:dst>
+      <alkis_flurstuecke:beg>2020-06-16</alkis_flurstuecke:beg>
+      <alkis_flurstuecke:geom>
+        <gml:MultiSurface srsName="urn:ogc:def:crs:EPSG::4258" gml:id="flurstuecke.DEBE00YYhi0000lw.geom">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="flurstuecke.DEBE00YYhi0000lw.geom.1">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>52.51639592 13.39800761 52.51644953 13.39799818 52.51644765 13.39796947 52.51639404 13.3979789 52.51639592 13.39800761</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </alkis_flurstuecke:geom>
+    </alkis_flurstuecke:flurstuecke>
+  </wfs:member>
+</wfs:FeatureCollection>

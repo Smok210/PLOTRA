@@ -2,8 +2,12 @@
 export interface TooltipOpts {
   text: string;
   description?: string;
+  /** Tastenkürzel, rechts in der Titelzeile als Taste gesetzt (z. B. '2', 'Ctrl/⌘ + Z') */
+  shortcut?: string;
   placement?: 'top' | 'bottom' | 'left' | 'right';
   disabled?: boolean;
+  /** Verzögerung bis zum Erscheinen in ms (Standard 250; Hauptnavigation länger, damit der Hinweis beim Überstreichen nicht aufspringt) */
+  delay?: number;
 }
 
 let el: HTMLDivElement | null = null;
@@ -29,6 +33,12 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
       const title = document.createElement('div');
       title.className = 'hk-tooltip-title';
       title.textContent = opts.text;
+      if (opts.shortcut) {
+        const k = document.createElement('kbd');
+        k.className = 'hk-tooltip-key';
+        k.textContent = opts.shortcut;
+        title.appendChild(k);
+      }
       t.appendChild(title);
       if (opts.description) {
         const d = document.createElement('div');
@@ -55,7 +65,7 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
       y = Math.max(6, Math.min(window.innerHeight - tr.height - 6, y));
       t.style.left = `${x}px`;
       t.style.top = `${y}px`;
-    }, 250);
+    }, opts.delay ?? 250);
   }
   function hide() {
     if (timer) clearTimeout(timer);
@@ -68,7 +78,10 @@ export function tooltip(node: HTMLElement, initial: TooltipOpts | string) {
   node.addEventListener('mousedown', hide);
   return {
     update(n: TooltipOpts | string) {
+      const was = opts?.disabled;
       opts = typeof n === 'string' ? { text: n } : n;
+      // abgeschaltet (z. B. Menü des Knopfs geöffnet): ein wartender bzw. gezeigter Tooltip verschwindet sofort
+      if (opts.disabled && !was) hide();
     },
     destroy() {
       hide();

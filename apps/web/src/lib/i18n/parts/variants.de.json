@@ -1,0 +1,20 @@
+{
+  "Scenario {n}": "Variante {n}",
+  "(copy)": "(Kopie)",
+  "New scenario": "Weitere Variante",
+  "New scenario with the same site and generative zones – for comparable results": "Neue Variante mit demselben Grundstück und denselben generativen Zonen (samt Einstellungen) – für vergleichbare Ergebnisse",
+  "Compare all scenarios": "Alle Varianten vergleichen",
+  "Compare selected scenarios": "Ausgewählte Varianten vergleichen",
+  "Scenario comparison": "Variantenvergleich",
+  "Deviations of more than 5 % (unit mix: 5 percentage points) from the reference are highlighted.": "Abweichungen von mehr als 5 % (Wohnungsmix: 5 Prozentpunkte) gegenüber der Referenz sind hervorgehoben.",
+  "Only differences": "Nur Unterschiede",
+  "Open scenario": "Variante öffnen",
+  "Open now": "Geöffnet",
+  "Units & mix": "Wohnungen & Mix",
+  "Areas & efficiency": "Flächen & Effizienz",
+  "Density": "Dichte",
+  "Create at least a second scenario to compare.": "Für einen Vergleich mindestens eine zweite Variante anlegen.",
+  "higher than the reference": "höher als die Referenz",
+  "lower than the reference": "niedriger als die Referenz",
+  "{n} pp": "{n} %-Pkt."
+}

@@ -1,0 +1,14 @@
+{
+ "Move: click the target point, or type a distance in m and press Enter (Alt: no snapping, Esc: cancel)": "Flytta: klicka på målpunkten eller skriv ett avstånd i m och tryck Enter (Alt: utan fästning, Esc: avbryt)",
+ "Rotate: click the pivot point, e.g. a corner – or type an angle in ° and press Enter": "Rotera: klicka på rotationspunkten, t.ex. ett hörn – eller skriv en vinkel i ° och tryck Enter",
+ "Rotate: click a point of the reference direction, or type an angle in ° and press Enter": "Rotera: klicka på en punkt i referensriktningen eller skriv en vinkel i ° och tryck Enter",
+ "Rotate: click the new direction, or type an angle in ° and press Enter (Shift: 15° steps, Esc: cancel)": "Rotera: klicka på den nya riktningen eller skriv en vinkel i ° och tryck Enter (Shift: steg om 15°, Esc: avbryt)",
+ "Measure: click the start point, e.g. a corner": "Mät: klicka på startpunkten, t.ex. ett hörn",
+ "Measure: click the end point (Alt: no snapping, Esc: cancel)": "Mät: klicka på slutpunkten (Alt: utan fästning, Esc: avbryt)",
+ "Edit tools": "Redigera",
+ "M · then type a distance in m": "M · skriv sedan ett avstånd i m",
+ "R · then type an angle in °": "R · skriv sedan en vinkel i °",
+ "Measure": "Mät",
+ "Type distance (move) or angle (rotate) · Confirm": "Skriv avstånd (flytta) eller vinkel (rotera) · Bekräfta",
+ "Measure distance": "Mät avstånd"
+}

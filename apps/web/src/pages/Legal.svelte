@@ -51,23 +51,44 @@
 
 <style>
   .wrap {
-    max-width: 48rem;
+    width: min(44rem, 100% - 2 * clamp(20px, 4vw, 56px));
     margin: 0 auto;
-    padding: 3rem 16px;
+    padding: clamp(40px, 6vw, 72px) 0;
   }
-  .markdown-body :global(h1),
+  /* Lesefläche: Titel eng, Text 15 px mit ruhigem Zeilenabstand, höchstens ~70 Zeichen */
+  .markdown-body {
+    color: var(--tinte-2);
+  }
+  .markdown-body :global(h1) {
+    margin: 0 0 20px;
+    font-size: 32px;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+  }
   .markdown-body :global(h2) {
-    margin: 1.5rem 0 0.75rem;
-    font-size: var(--fs-xl);
+    margin: 36px 0 12px;
+    font-size: 22px;
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
   }
   .markdown-body :global(h3) {
-    margin: 1.25rem 0 0.5rem;
-    font-size: var(--fs-md);
+    margin: 24px 0 8px;
+    font-size: 17px;
+    letter-spacing: -0.02em;
+    color: var(--tinte);
   }
   .markdown-body :global(p),
   .markdown-body :global(li) {
-    font-size: var(--fs-sm);
-    margin-bottom: 0.6rem;
+    font-size: 15px;
+    line-height: 1.6;
+    margin-bottom: 10px;
     overflow-wrap: anywhere;
+  }
+  .markdown-body :global(a) {
+    color: var(--v-500);
+    font-weight: 500;
+    text-underline-offset: 3px;
   }
 </style>

@@ -39,6 +39,9 @@ nicht deterministisch – nicht cachen.
 
 Recherche-Daten (Quelle von `src/data`) liegen außerhalb des Repos: `PLOTRA_RESEARCH_DIR=/pfad/research`.
 
+Landesrecht: Profile `SN`, `BY` und `MBO` (Musterbauordnung, Rückfall für Länder ohne eigenes Profil) in
+`src/data/state-profiles.json`; ein weiteres Land anlegen: [docs/landesprofil-anlegen.md](docs/landesprofil-anlegen.md).
+
 ## Laufzeiten (10.11.2026, MacBook Air, unter Last durch andere Programme)
 
 | Fall | 1 Prozess | 2 Prozesse | 3 Prozesse | erste Varianten |
@@ -70,6 +73,59 @@ Sicherheitsbremse (Job > 15 s bei `effort: normal`) – die Messung auf dem Serv
   „Ecke geteilt“.
 
 Diagnose: `DIAG=1 [DIAG_ONLY=…] npx vitest run test/smoke/diag-winkel.test.ts`.
+
+### Umweltfaktoren (Regelwerk UMW-*, `src/rules/environment.ts`)
+
+- Regeln mit Id, Begründung, Quelle (DIN 4109-1/-2, DIN 5034-1, TA Lärm …) und Wirkungsort: Lärm UMW-L1–L5, Besonnung
+  UMW-B1–B4, Wind UMW-W1. Im Regelkatalog (`catalog.ts`) mit Prüfung im Bericht: UMW-L1 (Schlafraum am Lärm trotz
+  ruhiger Fassade der Wohnung, Score-Abzug Gruppe Licht), UMW-L3 (Freisitz), UMW-L5 (R′w,ges je Fassade mit Pegel),
+  UMW-B3 (reine Nordwohnung ab 3 Zi); die übrigen wirken als Ableitungskosten.
+- Lärmdaten: ohne Angabe gelten die Fassaden-Tags (Blockrand: außen `street`+`noisy`, Hof `court`+`quiet`). Mit
+  `BlockGeometry.sideNoise` (`{ right, left, start, end }`, je `{ levelDbA | lpb | class, source_de }`) setzt der
+  Host `GenInput.environment.facadeNoise`; die Stufe (ruhig/mäßig/laut/sehr laut nach Lärmpegelbereich) bestimmt die
+  Kosten der Schlafräume, die Tags und den Freisitz. `ProjectSettings.windFromDeg` → `environment.windFromDeg` (UMW-W1).
+  Lärmkarten-Werte kommen mit dem Gebäude: `detailing.blocks[i].sideNoise` (gleiche Form) übernimmt
+  `blocksOfBuilding` nach Prüfung der Felder; die API reicht `windFromDeg` und `streetNoise` aus `POST /api/compute/floor-plans` durch.
+- UMW-L2: eine mäßige, laute oder sehr laute Seite gegenüber einer ruhigen wird Tagseite (lauteste zuerst); UMW-L4:
+  mäßig zählt für die Kernseite wie laut. Bad abseits des Schachts zugunsten ruhiger Schlafräume (dropFlagged) nur in
+  Schachtreichweite, nie mit eigenem Schacht.
+- Leicht schiefe Ecken behalten die Lärmseite; ohne Grundriss rechnen Server und Eck-Matrix die Ecke mit
+  `skewNoise: false` ohne Lärmangaben (Rückfall, `blockToGenInputs(…).quietRetry`).
+- UMW-L1 wirkt in der Zonen-Suche doppelt, wenn die Wohnung eine ruhige Fassade hat, in der Musterableitung einfach
+  (die Handmuster legen Tag- und Nachtseite fest; doppelt verschlechterte sich Leipziger 1, B1 ohne Lärmgewinn).
+  Liegen an der ruhigen Fassade nur Neben- oder Nassräume, meldet der Bericht einen Hinweis (info) ohne Score-Abzug.
+- Projekteinstellung Straßenlärm: `ProjectSettings.streetNoise` (Stufe ruhig/mäßig/laut/sehr laut) gilt für Längsseiten
+  mit Tag `street` ohne eigene `sideNoise`-Angabe. Die App (Karte „Detaillierte Grundrisse“) sendet `streetNoise` und
+  `windFromDeg` an `POST /api/compute/floor-plans`, nur wenn gesetzt (ohne Angabe bleibt der Cache-Schlüssel gleich).
+- UMW-L1/UMW-L3 werten im Bericht ab Stufe mäßig (dieselbe Schwelle wie die Tagseite nach UMW-L2). Der Generator nutzt
+  dieselbe Schwelle: hat die Wohnung eine ruhige Fassade, zählt „mäßig“ in Zonen-Suche und Musterableitung wie „laut“
+  (`noiseStrength`); die Abstufung mäßig < laut < sehr laut wirkt nur ohne ruhige Fassade. Leipziger 1 mit
+  `streetNoise = moderate` liefert damit denselben Grundriss wie die Standardeinstellung (0 UMW-L1-Abweichungen,
+  SCHLAFEN 15/22 und ZIMMER 4/16 zum Hof; vorher B2 mit 2 Abweichungen, 14/22 und 3/16).
+- App: Ein Ergebnis gilt als veraltet, sobald sich Baukörper, Lärmkarten-Werte am Gebäude (`sideNoise`), Bundesland,
+  Straßenlärm oder Windrichtung ändern (`planSignature`).
+
+Grenzen (begründet offen, Prüfung 15.11.2026):
+- Lärmkarten-Werte je Fassade (`sideNoise`) erfasst die App nicht selbst. Host und API nehmen sie am Gebäude an und die
+  App rechnet sie in die Signatur ein. Eine Eingabe je Fassade braucht eine Fassadenwahl in der Karte und den Import
+  einer Lärmkarte (Pegel/LPB je Kante). Ein Auswahlfeld je Block und Seite (rechts/links/Anfang/Ende der Mittellinie)
+  wäre für Nutzer nicht zuordenbar. Bis dahin gilt die Projekteinstellung Straßenlärm.
+- Wirkung in Leipziger 1: 7 von 22 SCHLAFEN und 12 von 16 ZIMMER liegen zur Straße, auch mit „sehr laut“. Sie liegen in
+  Wohnungen hinter dem Podest der Mittelblöcke und in 3-/4-Zi-Wohnungen, deren Hofseite Schacht, Bad und Diele aufnimmt.
+  Dort meldet der Bericht nur einen Hinweis (UMW-L1 info, an der ruhigen Fassade liegen nur Neben-/Nassräume). Auch mit
+  20-facher Lärmgewichtung findet die Zonen-Suche dort keinen Grundriss mit beiden Schlafräumen am Hof. Spiegelungen
+  sind schon abgedeckt: Handmuster in beiden Spiegellagen, Zonen-Suche in allen 8 Lagen. Eine Drehung der Muster würde
+  die Tagseite S (C-S9) verletzen. Mehr Schlafräume zum Hof bräuchte eine andere Lage von Schacht und Erschließung,
+  also eine Änderung im Geschossgerüst. Das gehört nicht in das Regelwerk.
+- Schiefe Ecken: In 13 von 68 schiefen Abschnitten der Eck-Matrix findet der Generator mit Lärmseite keinen Grundriss.
+  Ursache ist meist das 4-Zi-Feld 9,15 × 12,15 m, in a-O-96 der Baukörper. Dann rechnen Server und Matrix die Ecke ohne
+  Lärmangaben (`quietRetry`), damit kein Block ohne Grundriss bleibt. Für diese Ecken gilt die Lärmregel nicht. Der
+  zweite Lauf ist nur nötig, wenn der erste nichts liefert. Die Matrix nennt je Abschnitt den Grund.
+- Kleine Abstellnischen (≈ 1,2 m² in Leipziger 1, B0 2 Zi und Süd-Eckblock) und Dielen mit 15,1 bis 15,2 m² stammen aus
+  dem Muster STREIFEN_TIEF und der Wandfeinabstimmung (polish, tree.ts). Die Wandfeinabstimmung verschiebt Wände
+  unabhängig vom Mindestmaß des Musters. In B0 schneidet zusätzlich das Zurückdrehen der schiefen Ecke die Nische (roh
+  1,37 m² → 1,11 m²). Sechs Fassungen in tiefeFelder.ts haben B0 nur behoben, wenn B1 das Muster verlor oder die
+  4-Zi-Diele auf 16,9 m² wuchs. Das ist kein Umweltthema. Es gehört zum Paket Grundrissqualität (Mindestmaße in polish).
 
 ## Leistung (10.11.2026)
 

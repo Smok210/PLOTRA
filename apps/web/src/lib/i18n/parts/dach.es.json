@@ -1,0 +1,10 @@
+{
+ "Roof, red tiles": "Cubierta, teja roja",
+ "Roof, dark tiles": "Cubierta, teja oscura",
+ "Roof, slate": "Cubierta, pizarra",
+ "Roof, standing seam": "Cubierta, junta alzada",
+ "A pitched roof suits this facade.": "A esta fachada le va una cubierta inclinada.",
+ "A flat roof with a parapet suits this facade.": "A esta fachada le va una cubierta plana con peto.",
+ "Give the building a gable roof": "Aplicar cubierta a dos aguas",
+ "Give the building a flat roof": "Aplicar cubierta plana"
+}

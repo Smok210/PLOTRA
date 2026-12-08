@@ -13,18 +13,25 @@
   import Billing from './Billing.svelte';
   import SettingsPlans from './SettingsPlans.svelte';
   import ApiKeys from './ApiKeys.svelte';
+  import LearningAdmin from './LearningAdmin.svelte';
+  import { learningApi } from '../../lib/api/learning';
 
   let { params }: { params: Record<string, string> } = $props();
   let menuOpen = $state(false);
 
   const apiKeysAllowed = $derived($planType !== 'FREE');
+  /** Lernen aus Korrekturen: Admin-Ansicht nur für Admins des Servers (ADMIN_EMAILS) */
+  let learningAdmin = $state(false);
+  $effect(() => {
+    learningApi.status().then((s) => (learningAdmin = s.admin), () => (learningAdmin = false));
+  });
   const NAV = $derived([
     {
       cat: 'Account',
       items: [
         ['account', 'Profile', 'user'],
         ['billing', 'Billing', 'receipt'],
-        ['plans', 'Plans', 'sparkles']
+        ['plans', 'Plans', 'card']
       ]
     },
     { cat: 'Security', items: [['security', 'Password & Security', 'shield'], ...(apiKeysAllowed ? [['api-keys', 'API keys', 'lock']] : [])] },
@@ -33,14 +40,17 @@
       cat: 'Workspace',
       items: [
         ['project-defaults', 'Project Defaults', 'sliders'],
-        ['shared-links', 'Shared links', 'link']
+        ['shared-links', 'Shared links', 'link'],
+        ...(learningAdmin ? [['admin', 'Administration', 'shield']] : [])
       ]
     }
   ]);
   const section = $derived(params.section);
-  const valid = ['account', 'billing', 'plans', 'security', 'privacy', 'project-defaults', 'shared-links', 'api-keys'];
+  const valid = ['account', 'billing', 'plans', 'security', 'privacy', 'project-defaults', 'shared-links', 'api-keys', 'learning-admin'];
   $effect(() => {
-    if (!valid.includes(section) || (section === 'api-keys' && !apiKeysAllowed)) navigate('/settings/account', { replace: true });
+    // Lernen (Verwaltung) ist in die Verwaltung umgezogen
+    if (section === 'learning-admin') navigate('/admin/learning', { replace: true });
+    else if (!valid.includes(section) || (section === 'api-keys' && !apiKeysAllowed)) navigate('/settings/account', { replace: true });
   });
 </script>
 
@@ -65,7 +75,7 @@
       {#each NAV as group (group.cat)}
         <div class="nav-category">{t(group.cat)}</div>
         {#each group.items as [key, label, icon] (key)}
-          <a class="navItem" class:active={section === key} aria-current={section === key ? 'page' : undefined} href="/settings/{key}" onclick={() => (menuOpen = false)}>
+          <a class="navItem" class:active={section === key} aria-current={section === key ? 'page' : undefined} href={key === 'admin' ? '/admin/overview' : `/settings/${key}`} onclick={() => (menuOpen = false)}>
             <Icon name={icon} size={16} class="nav-icon" />
             {t(label)}
           </a>
@@ -80,7 +90,8 @@
       {:else if section === 'shared-links'}<SharedLinks />
       {:else if section === 'billing'}<Billing />
       {:else if section === 'plans'}<SettingsPlans />
-      {:else if section === 'api-keys'}<ApiKeys />{/if}
+      {:else if section === 'api-keys'}<ApiKeys />
+      {:else if section === 'learning-admin'}<LearningAdmin />{/if}
     </main>
   </div>
 </div>
@@ -98,72 +109,98 @@
     min-width: 0;
   }
   .side-bar-menu {
-    width: max(17rem, 15%);
-    max-width: 20rem;
+    width: 15rem;
     flex-shrink: 0;
-    background: var(--green-50);
-    padding: 2rem 1.25rem;
+    background: var(--white);
+    border-right: 1px solid var(--linie);
+    padding: 28px 16px;
     display: flex;
     flex-direction: column;
-    gap: 0.2rem;
+    gap: 2px;
   }
   .back {
     display: flex;
-    gap: 0.4rem;
+    gap: 6px;
     align-items: center;
-    font-size: var(--fs-xs);
-    color: var(--grey-500);
+    align-self: flex-start;
+    padding: 2px 10px;
+    font-size: 13px;
+    font-weight: 600;
+    white-space: nowrap;
+    color: var(--v-500);
     text-decoration: none;
-    margin-bottom: 1rem;
+    text-underline-offset: 3px;
+    margin-bottom: 20px;
+  }
+  .back:hover {
+    text-decoration: underline;
   }
   .me {
     display: flex;
     flex-direction: column;
-    font-size: var(--fs-sm);
-    color: var(--grey-700);
-    margin-bottom: 1rem;
+    gap: 2px;
+    padding: 0 10px;
+    font-size: 13.5px;
+    color: var(--tinte);
+    margin-bottom: 12px;
     min-width: 0;
   }
+  .me strong {
+    font-weight: 600;
+  }
   .me span {
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
+    font-size: 12.5px;
+    color: var(--tinte-2);
     overflow: hidden;
     text-overflow: ellipsis;
   }
+  /* Gruppentitel in normaler Schreibung (DESIGN.md: keine Versalien-Zeilen) */
   .nav-category {
-    font-size: var(--fs-2xs);
+    font-size: 12.5px;
     font-weight: 600;
-    letter-spacing: 0.08em;
-    text-transform: uppercase;
-    color: var(--grey-400);
-    margin: 0.9rem 0 0.3rem;
+    color: var(--tinte-2);
+    margin: 18px 10px 4px;
   }
   .navItem {
     display: flex;
-    gap: 0.6rem;
+    gap: 10px;
     align-items: center;
-    padding: 0.45rem 0.6rem;
-    border-radius: var(--radius-sm);
-    font-size: var(--fs-sm);
-    color: var(--grey-600);
+    min-height: 34px;
+    padding: 0 10px;
+    border-radius: var(--r-knopf-s);
+    font-size: 14px;
+    font-weight: 500;
+    color: var(--tinte-2);
     text-decoration: none;
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .navItem :global(.nav-icon) {
-    color: var(--green-600);
-    opacity: 0.7;
+    color: var(--ui-text-3);
   }
-  .navItem:hover {
-    background: var(--green-200);
+  .navItem:hover:not(.active) {
+    background: var(--hover);
+    color: var(--tinte);
   }
+  /* aktiver Ort: Petrol-10-Grund mit Petrol-Marke links, Text und Symbol Graphit */
   .navItem.active {
-    background: var(--green-100);
-    color: var(--green-600);
+    background: var(--v-50);
+    color: var(--tinte);
     font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--zustand);
+  }
+  .navItem.active :global(.nav-icon) {
+    color: var(--v-500);
   }
   .content {
     flex: 1;
     min-width: 0;
-    padding: 2.5rem;
+    padding: 32px clamp(24px, 4vw, 56px) 48px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .navItem,
+    .side-bar-menu {
+      transition: none !important;
+    }
   }
   .burger,
   .close-button,
@@ -181,7 +218,7 @@
       bottom: 0;
       z-index: var(--z-modal);
       transform: translateX(-100%);
-      transition: transform 0.25s var(--ease-standard);
+      transition: transform 240ms var(--kurve);
       width: min(18rem, 85vw);
       overflow-y: auto;
     }
@@ -197,11 +234,11 @@
       display: block;
       position: fixed;
       inset: 0;
-      background: #0000008c;
+      background: color-mix(in srgb, var(--shadow-ink) 65%, transparent);
       z-index: var(--z-modal-backdrop);
     }
     .content {
-      padding: 1.5rem 16px;
+      padding: 24px 16px;
     }
   }
 </style>

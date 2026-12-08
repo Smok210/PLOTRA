@@ -25,7 +25,7 @@ const TYPOLOGIES: Record<Typology, true> = {
 const SLOT_KINDS: Record<SlotKind, true> = { dual: true, single: true, corner: true, head: true, L: true, point: true };
 const MODES: Record<Mode, true> = { standard: true, BF: true, R: true };
 const FAMILIES: Record<PatternFamily, true> = {
-  DIELE_MITTELZONE: true, DURCHWOHNEN: true, NACHTFLUR: true, RING: true, KOPF: true, LAUBENGANG: true, EINSEITIG: true, PUNKT_ECK: true, GENERIC: true,
+  DIELE_MITTELZONE: true, DURCHWOHNEN: true, NACHTFLUR: true, RING: true, KOPF: true, LAUBENGANG: true, EINSEITIG: true, PUNKT_ECK: true, HALLE: true, GENERIC: true,
 };
 const SIDES: Record<BoxSide, true> = { S: true, N: true, W: true, E: true };
 const DECISIONS: Record<PatternReviewDecision, true> = { freigegeben: true, abgelehnt: true, zurueckgestellt: true };
@@ -46,7 +46,7 @@ const sizeSpec = z.strictObject({
 });
 
 const rhs = z.discriminatedUnion('kind', [
-  z.strictObject({ kind: z.literal('split'), axis: z.enum(['along', 'across']), order: z.enum(['fixed', 'mirrorable']), children: z.array(z.strictObject({ sym, size: sizeSpec })).min(2) }),
+  z.strictObject({ kind: z.literal('split'), axis: z.enum(['along', 'across']), order: z.enum(['fixed', 'mirrorable']), children: z.array(z.strictObject({ sym, size: sizeSpec })).min(1) }),
   z.strictObject({
     kind: z.literal('anchor'),
     to: z.enum(['entry', 'shaft', 'core', 'facadeDay', 'facadeNight', 'party']),

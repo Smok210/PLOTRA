@@ -9,6 +9,7 @@ export const STATUS_NAMES: Record<number, string> = {
   409: 'Conflict',
   412: 'PreconditionFailed',
   413: 'PayloadTooLarge',
+  422: 'UnprocessableEntity',
   424: 'FailedDependency',
   429: 'TooManyRequests',
   460: 'AgreementMissing',
@@ -56,6 +57,15 @@ export function notFoundHandler(req: Request, res: Response) {
   res.status(404).json({ name: 'NotFound', status: 404, message: `Cannot ${req.method} ${req.originalUrl.split('?')[0]}` });
 }
 
+/** Verwaltung · Serverfehler: createApp hinterlegt die Ablage (lib/serverErrors.ts); Fehler dort dürfen die Antwort nicht stören */
+function melden(err: unknown, req: Request) {
+  try {
+    (req.app?.locals?.errorSink as ((err: unknown, req: Request) => void) | undefined)?.(err, req);
+  } catch {
+    /* ignorieren */
+  }
+}
+
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 export function errorHandler(err: unknown, req: Request, res: Response, _next: NextFunction) {
   if (res.headersSent) {
@@ -67,6 +77,8 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
   if (err instanceof HttpError) {
+    // bewusst geworfene 500 (z. B. beschädigte gespeicherte Daten) ebenfalls unter Verwaltung · Serverfehler ablegen
+    if (err.status === 500) melden(err, req);
     res.status(err.status).json(err.toJSON());
     return;
   }
@@ -93,5 +105,6 @@ export function errorHandler(err: unknown, req: Request, res: Response, _next: N
     return;
   }
   console.error('[api] unhandled error', err);
+  melden(err, req);
   res.status(500).json({ name: 'InternalServerError', status: 500, message: 'Internal server error' });
 }

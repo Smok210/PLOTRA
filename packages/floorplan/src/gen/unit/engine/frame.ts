@@ -1,7 +1,9 @@
-import type { BoxSide, D4, FacadeTag, LabelKind, Mm, Mode, Rect, SlotContext, SlotKind, Transform2, Typology, UnitTypeKey, Vec2 } from '@/model';
+import type { BoxSide, D4, FacadeTag, LabelKind, Mm, Mode, NoiseClass, Rect, SlotContext, SlotKind, Transform2, Typology, UnitTypeKey, Vec2 } from '@/model';
+import { noiseClassOf } from '@/rules';
 import { GRID_MM } from '@/model';
 import { applyD4Linear, applyD4Point, applyD4Rect, applyD4Side, composeT, d4ToOrigin, invertT, intersection, areaMm2 } from '@/geom';
 import { alignHintsOf, mapHints, type AlignHint } from './align';
+import { mapSkew, type SkewFrame } from '../skewJoint';
 
 /**
  * A boundary label of the slot resolved to an actual line piece in a working frame.
@@ -17,8 +19,18 @@ export interface FLabel {
   hi: Mm;
   rect?: Rect;
   tags: FacadeTag[];
+  /** Lärmklasse (UMW-L1): Stufe der Eingabe, sonst aus den Tags noisy/quiet; null = keine Lärmangabe */
+  noise: NoiseClass | null;
+  /** Nachtstufe (UMW-L9, Lärmkarten): nur mit Lnight in der Eingabe; Schlafräume werten sie statt `noise` */
+  noiseNight?: NoiseClass;
   weight: number;
   sunHours: number;
+  /** Sonnenstunden aus der Sonnenrechnung (UMW-B5); ohne: EV-13-Näherung, dann keine Kosten UMW-B6–B8 */
+  sunMeasured?: boolean;
+  /** VSC in % (UMW-B7), nur mit Sonnenrechnung */
+  vscPct?: number;
+  /** Außennormale im West-Sektor (UMW-B8, BoundaryLabel.westFacing), nur mit Sonnenrechnung */
+  westFacing?: boolean;
   best: boolean;
   acoustic: number;
   gallery: boolean;
@@ -61,6 +73,14 @@ export interface FCtx {
   targetArea: number;
   /** wall lines of the neighbours at the shared walls (align.ts), empty without hints */
   align: AlignHint[];
+  /** schiefes Eckgelenk im Arbeitsrahmen (gen/unit/skewJoint.ts); fehlt außerhalb von Gelenken */
+  skew?: SkewFrame;
+  /** Planungshinweis Tagzone im Rahmen (SlotContext.dayZone) */
+  dayZone?: Rect;
+  dayZoneLossMm2?: number;
+  facadeGrowthMm?: number;
+  cornerNight?: boolean;
+  realOutline?: Vec2[];
 }
 
 const CACHE = new WeakMap<SlotContext, Map<string, FCtx>>();
@@ -113,8 +133,13 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
       id: l.id,
       kind: l.kind,
       tags: [...(l.tags ?? [])],
+      noise: l.kind === 'FACADE' ? noiseClassOf(l.tags, l.noise) : null,
+      ...(l.kind === 'FACADE' && l.noiseNight ? { noiseNight: l.noiseNight } : {}),
       weight: l.weight ?? 0,
       sunHours: l.sunHours ?? 0,
+      ...(l.sunMeasured ? { sunMeasured: true } : {}),
+      ...(typeof l.vscPct === 'number' ? { vscPct: l.vscPct } : {}),
+      ...(l.westFacing ? { westFacing: true } : {}),
       best: l.best === true,
       acoustic: l.acousticWeight ?? (l.kind === 'CORE_LIFT' ? 2 : l.kind === 'CORE_STAIR' ? 1.5 : 0),
       gallery: l.kind === 'GALLERY' || (l.tags ?? []).includes('gallery'),
@@ -132,7 +157,7 @@ function mapContext(ctx: SlotContext, t: Transform2): RawFrame {
   const e = ctx.entry;
   const ec = resolveSideCoord(e.side, e.interval.lo, e.interval.hi, ctx.box, ctx.voids);
   const em = mapSeg(t, e.side, ec, e.interval.lo, e.interval.hi);
-  const entry: FLabel = { id: 'entry', kind: 'ENTRY', ...em, tags: [], weight: 0, sunHours: 0, best: false, acoustic: 0, gallery: false };
+  const entry: FLabel = { id: 'entry', kind: 'ENTRY', ...em, tags: [], noise: null, weight: 0, sunHours: 0, best: false, acoustic: 0, gallery: false };
   const axis: { side: BoxSide; pos: Mm[] }[] = [];
   for (const g of ctx.facadeAxisGrid) {
     const c = g.side === 'S' ? ctx.box.y0 : g.side === 'N' ? ctx.box.y1 : g.side === 'W' ? ctx.box.x0 : ctx.box.x1;
@@ -222,6 +247,8 @@ function build(ctx: SlotContext, kindOfFrame: 'canon' | 'pattern'): FCtx {
     typology: ctx.typology,
     targetArea: ctx.targetArea,
     align: mapHints(t, alignHintsOf(ctx)),
+    ...(ctx.skew ? { skew: mapSkew(t, ctx.skew) } : {}),
+    ...(ctx.dayZone ? { dayZone: applyD4Rect(t, ctx.dayZone), ...(ctx.dayZoneLossMm2 ? { dayZoneLossMm2: ctx.dayZoneLossMm2 } : {}), ...(ctx.facadeGrowthMm ? { facadeGrowthMm: ctx.facadeGrowthMm } : {}), ...(ctx.cornerNight ? { cornerNight: true } : {}), ...(ctx.realOutline ? { realOutline: ctx.realOutline.map((v) => applyD4Point(t, v)) } : {}) } : {}),
   };
 }
 

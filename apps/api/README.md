@@ -130,7 +130,7 @@ OpenStreetMap und optional TopoExport. Ohne Mapbox-Token bzw. mit `OFFLINE_LAYER
   PLOTRA Agent mit Claude (bei gesetztem `ANTHROPIC_API_KEY`, Tools für Generierung und Bearbeitung), sonst regelbasierter Assistent (DE/EN): beantwortet Kennzahlen-Fragen (Tool `read_statistics`, z. B. „Wie groß ist die BGF?“)
   und benennt Szenarien um (Tool `rename_scenario`; Modus `ask-for-approval` → Approval-Part, dann `/approve` (SSE) oder `/deny`;
   `accept-edits` direkt; `read-only` lehnt ab). Verlauf: `GET /chat/project/:id` → `{projectId, messages:[{_id, role, parts, context, feedback, createdAt}]}`.
-- **Karten**: `/mapbox/layer` statischer Layer-Katalog (WMS/WMTS, u. a. GeoSN, BfN/BfS über `/proxy/mapbox-layer/...`), serverseitig
+- **Karten**: `/mapbox/layer` Katalog amtlicher Kartendienste je Bundesland/bundesweit mit Thema, Gebiet, Lizenz (Dok. 46), Datenprüfung je Projektort, serverseitig
   gerenderte Layer-Bilder je Projekt, `/mapbox/time-zone` offline-Schätzung, `/mapbox/style-preview-image` Platzhalter-PNG,
   `/property-search` → `[]`, `/property-search/parcels` → Flurstücke in Sachsen (GeoSN ALKIS WFS), sonst leere FeatureCollection.
 - **Billing**: `/billing/plans` (Free, Pro €25/Monat/500 Credits, Enterprise „Custom“), FREE-Daten für Subscriptions/Billing-Account,

@@ -4,7 +4,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 NAME="${1:?Name fehlt, z. B. SMTP_PASS}"
-case "$NAME" in SMTP_PASS|ANTHROPIC_API_KEY|MAPBOX_TOKEN|TOPOEXPORT_API_KEY|JWT_SECRET) ;; *) echo "nicht erlaubt: $NAME"; exit 1 ;; esac
+case "$NAME" in SMTP_PASS|ANTHROPIC_API_KEY|GEMINI_API_KEY|MAPBOX_TOKEN|TOPOEXPORT_API_KEY|JWT_SECRET|ZENSUS_DB_USER|ZENSUS_DB_PASSWORD|TURNSTILE_SECRET_KEY|FAL_KEY) ;; *) echo "nicht erlaubt: $NAME"; exit 1 ;; esac
 IFS= read -r VALUE || true
 [ -n "$VALUE" ] || { echo "leerer Wert"; exit 1; }
 case "$VALUE" in *"'"*) echo "einfaches Anführungszeichen im Wert nicht unterstützt"; exit 1 ;; esac

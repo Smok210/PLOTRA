@@ -1,0 +1,12 @@
+{
+ "street assumed loud": "straat als luid aangenomen",
+ "below 55 dB according to the noise map": "onder 55 dB volgens de geluidskaart",
+ "not mapped on this street – below 55 dB according to the noise map": "aan deze straat niet gekarteerd – onder 55 dB volgens de geluidskaart",
+ "noise map only partly available – fallback for the other street sides: {level}": "geluidskaart slechts deels beschikbaar – terugval voor de overige straatzijden: {level}",
+ "noise map not available – fallback, set manually: {level}": "geluidskaart niet beschikbaar – terugval, handmatig: {level}",
+ "noise map not available – fallback: street assumed loud, courtyard quiet": "geluidskaart niet beschikbaar – terugval: straat als luid aangenomen, binnenhof rustig",
+ "Outside the mapped agglomerations the noise map only covers major roads, major railways and major airports. The street is rated by the map (below 55 dB); a single facade can be corrected in the card “Environment”.": "Buiten de gekarteerde agglomeraties bevat de geluidskaart alleen hoofdwegen, hoofdspoorwegen en grote luchthavens. De straat wordt volgens de kaart beoordeeld (onder 55 dB); een afzonderlijke gevel kan in de kaart ‘Omgeving’ worden gecorrigeerd.",
+ "Street noise while the noise map is not available (fallback)": "Straatgeluid zolang de geluidskaart niet beschikbaar is (terugval)",
+ "Only used for facades the noise map could not be queried for. As soon as the noise map answers, its values apply – including “not mapped” (below 55 dB).": "Geldt alleen voor gevels waarvoor de geluidskaart niet kon worden opgevraagd. Zodra de geluidskaart antwoordt, gelden haar waarden – ook ‘niet gekarteerd’ (onder 55 dB).",
+ "Street noise always follows the noise map: where nothing is mapped, the map value applies (below 55 dB Lden, 50 dB at night) – no assumed loud street. Single facades can be corrected in the card “Environment”.": "Het straatgeluid volgt altijd de geluidskaart: waar niets is gekarteerd, geldt de waarde van de kaart (onder 55 dB Lden, 50 dB ’s nachts) – geen aangenomen luide straat. Afzonderlijke gevels kunnen in de kaart ‘Omgeving’ worden gecorrigeerd."
+}

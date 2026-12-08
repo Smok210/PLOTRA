@@ -1,0 +1,6 @@
+{
+ "Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.": "Suelta para añadir {from} a {into}: un muro con puerta cierra el resto del pasillo.",
+ "{into} now reaches the wall ({area} m²); the {from} keeps a door to it.": "{into} llega ahora hasta el muro ({area} m²); {from} conserva una puerta hacia él.",
+ "Extended a room to the wall ({place})": "Habitación ampliada hasta el muro ({place})",
+ "Extended a room to the wall": "Habitación ampliada hasta el muro"
+}

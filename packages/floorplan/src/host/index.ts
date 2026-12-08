@@ -6,18 +6,49 @@
  *  - Referenzmodus aus (Referenzbibliothek ist nur für interne Testbuilds freigegeben),
  *  - Strategie-Katalog aus (nicht zur Auslieferung freigegeben).
  */
-import type { GenInput, GenResult, RulesJson, StateProfilesFile, WorkerInitData } from '@/model';
+import type { GenInput, GenResult, RulesJson, Variant, Candidate, StateProfilesFile, WorkerInitData } from '@/model';
 import rulesJson from '@/data/rules.json';
 import stateProfilesJson from '@/data/state-profiles.json';
 import { generateSync, newCaches, type GenerateSyncOptions, type PipelineCaches } from '@/gen/pipeline';
 import { bundledAttributionText, loadBundledData } from '@/rules';
 import { hash64Hex } from '@/core';
 import { planToBuilding, type BlockFrame } from './adapter';
-import { createNodeGenerator, serverWorkerCount, type Generator, type NodeGeneratorOptions } from '@/worker';
+import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } from './dto';
+import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
+import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
+import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
+import { clipModelAtParty, clipWallAtParty, markModelSkew, withModelProbe, type FloorPlanModelDTO } from './model';
+import { extendLiftWalls, fitLiftsToSlantedWalls, mergeLandings } from './landing';
+import { skewModelVariant } from './skewModel';
+import { knotDTOAll } from './knot';
+import { knotCheck, placeFugeDTO, placeKeilDTO, type FugeFrame, type KeilFrame, type KnotProfile } from './keil';
+import { placeFanArmDTO, type FanArmFrame } from './windmill';
+import { unitAlternativesOf, type UnitAlternativesResult, type UnitSwap } from './unitAlternatives';
+
+/** Prüfung nach dem Setzen am Knoten (Dok. 70 §7): Regeln des Profils wie beim Zurückdrehen schiefer Ecken, Räume höchstens 15 % kleiner */
+function knotRulesOf(profile: KnotProfile | undefined) {
+  return profile ? skewRulesOf([{ profile } as unknown as SkewBend]) : undefined;
+}
+function knotCheckOf(profile: KnotProfile | undefined) {
+  const rules = knotRulesOf(profile);
+  return knotCheck(rules, (b, a, r) => checkSkewVariant(b, a, [], r, SKEW_MODEL_MAX_ROOM_LOSS).violations);
+}
+import { profileView, resolveProfileForInput } from '@/rules';
+import { createNodeGenerator, serverWorkerCount, type GenerateRunOptions, type Generator, type NodeGeneratorOptions } from '@/worker';
 
 export type { GenInput, GenResult, Variant, FloorPlan, WorkerInitData } from '@/model';
 export { newCaches, type PipelineCaches, type GenerateSyncOptions };
+/** nur Diagnose/Benchmark (scripts/bench-buildings.mjs): Zeitmessung je Stufe und Leeren des Modul-Memos */
+export { stageTimer, type StageTimer } from '@/core';
+export { resetDeriveMemo } from '@/gen/pipeline';
 export { resolveProjectOptions, defaultProjectOptions } from '@/core';
+// Landesrecht als Daten: Profile der ausgelieferten state-profiles.json, Rückfall MBO (docs/landesprofil-anlegen.md)
+export { stateLaw, stateProfileIds, hasStateProfile, profileIdFor, type StateLaw, type LawTexts } from '@/core';
+export { FALLBACK_STATE, LAND_IDS, type StateId, type LandId } from '@/model';
+/** Musterverzeichnis (nur Lesen) für die Bibliotheksansicht der Web-App */
+export { patternCatalog, type PatternCatalog, type CatalogPattern, type PatternPreview } from './catalog';
+/** Eigene Wohnungsmuster des Büros (vom Assistenten entworfen): Prüfung, Prüfstand, Anleitung */
+export { customPatternFromSpec, validCustomPatterns, benchCustomPattern, customPatternGuide, CUSTOM_PATTERN_PREFIX, NAMED_CONTRACTS, type CustomPatternSpec, type CustomPatternCheck, type CustomPatternBench } from './customPatterns';
 
 let INIT: WorkerInitData | null = null;
 
@@ -50,6 +81,25 @@ export function publicInput(input: GenInput): GenInput {
   return { ...input, options: { ...input.options, referenceMode: false, strategies: 'aus' } };
 }
 
+/**
+ * Grundrissbibliothek pro Wohnung: alternative Raumanordnungen der Wohnung `unitIndex` (1-basiert) in der Variante `variantKey`
+ * eines Teilstücks, jede als ganze Geschossvariante in Plan-Metern (IDENTITY_FRAME, wie der Server-Cache). `frame`/`skew` wie beim
+ * Lauf des Teilstücks (schiefe Ecke: derselbe Host-Filter, sonst wählt der Lauf andere Varianten). Rechnet den Lauf neu – auf dem
+ * Server über createUnitAlternativesRunner in einem eigenen Rechenprozess.
+ */
+export function unitAlternatives(
+  input: GenInput,
+  o: { variantKey: string; unitIndex: number; swaps?: readonly UnitSwap[]; max?: number; frame?: BlockFrame; skew?: readonly SkewBend[] },
+  opts: { internal?: boolean; caches?: PipelineCaches } = {},
+): UnitAlternativesResult {
+  const accept = o.frame ? skewAcceptor(o.frame, o.skew) : null;
+  return unitAlternativesOf(opts.internal ? input : publicInput(input), initData(), {
+    variantKey: o.variantKey, unitIndex: o.unitIndex, ...(o.swaps?.length ? { swaps: o.swaps } : {}), ...(o.max !== undefined ? { max: o.max } : {}), ...(accept ? { accept } : {}), ...(opts.caches ? { caches: opts.caches } : {}),
+  });
+}
+export { UNIT_ALTERNATIVES_SCHEMA, UNIT_ALTERNATIVES_MAX, type UnitAlternativesResult, type UnitAlternativeDTO, type UnitSwap } from './unitAlternatives';
+export { createUnitAlternativesRunner, type UnitAlternativesRunner } from './alternativesRunner';
+
 export interface GenerateOptions extends GenerateSyncOptions {
   /** nur für interne Tests: Eingabe unverändert durchreichen (Referenzmodus/Strategien wie angegeben) */
   internal?: boolean;
@@ -61,49 +111,523 @@ export function generate(input: GenInput, opts: GenerateOptions = {}): GenResult
   return generateSync(internal ? input : publicInput(input), initData(), rest);
 }
 
-export { serverWorkerCount, type Generator };
+export { serverWorkerCount, type Generator, type GenerateRunOptions };
 export type { GenerationHandle, GenProgress } from '@/model';
 
 /**
  * Generator mit Rechenprozessen für den Server (worker_threads, Work-Stealing, Zwischenergebnisse). Erzwingt die
  * Optionen des öffentlichen Betriebs (publicInput). Ergebnisse sind identisch mit `generate` (Determinismus).
  */
-export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init'> & { internal?: boolean } = {}): Generator {
-  const { internal, ...rest } = o;
-  const g = createNodeGenerator({ ...rest, init: initData() });
+export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'deriveStore'> & { internal?: boolean; /** SQLite-Datei für die Wohnungs-Ableitungen; ohne: nur Arbeitsspeicher */ deriveStorePath?: string } = {}): Generator {
+  const { internal, deriveStorePath, ...rest } = o;
+  const g = createNodeGenerator({ ...rest, init: initData(), ...(deriveStorePath ? { deriveStore: { path: deriveStorePath, version: generatorVersion() } } : {}) });
   return {
-    generate: (input) => g.generate(internal ? input : publicInput(input)),
+    generate: (input, ro) => g.generate(internal ? input : publicInput(input), ro),
     rescore: (...a) => g.rescore(...a),
     dispose: () => g.dispose(),
   };
 }
 
-export { blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
+export { fanArmGenInput, fanArmWarp, fanArmPlate, fanArmBlocks, placeFanArmDTO, type FanArmSpec, type FanArmFrame } from './windmill';
+export { keilGenInput, keilWarp, keilPlate, placeKeilDTO, fugeGenInput, fugeWarp, placeFugeDTO, type KeilSpec, type KeilFrame, type FugeSpec, type FugeFrame } from './keil';
+export { learnedGenFields, type LearnedSettings, blockToGenInput, blockToGenInputs, splitObliqueCorners, blocksOfBuilding, type EngineBuildingLike, planToBuilding, toMix, ENGINE_UNIT_TO_ZI, ZI_TO_ENGINE_UNIT, DEFAULT_MIX, type BlockGeometry, type BlockFrame, type ProjectSettings, type AdapterResult, type PtM } from './adapter';
+export { rectifyBend, rectifyBends, rectifyTeilung, skewDTO, skewDTOAll, checkSkewVariant, MAX_SKEW_DEG, type SkewBend, type SkewRules } from './skew';
+/** Prüfregeln auf dem ausgelieferten DTO (Dok. 53, E0): Messgröße, noch keine Nutzerregel */
+export { checkPlanDTO, countByRule, narrowStrips, facadeDirections, unitHoles, DTO_RULES, type DtoViolation, type DtoRuleId, type DtoCheckOptions } from './dtoChecks';
+/** Bauteilmodell im DTO (Dok. 53 E2) */
+export { modelToBuilding, DIN18100_WIDTHS_MM, DIN18100_HEIGHTS_MM, DOOR_HEIGHT_MM, DOOR_REVEAL_MM, type FloorPlanModelDTO, type ModelWallDTO, type ModelDoorDTO, type ModelWindowDTO, type ModelOpeningDTO, type ModelFurnitureDTO, type ModelBalconyDTO, type ModelRoomDTO, type ModelSkewDTO, type ModelLiningDTO, type ModelPt, type ModelWallKind, type ModelWallFacade, type ModelDoorKind } from './model';
+export type { FurnType } from '@/export';
 export { teilungToAnchored, buildingToPlan, type Teilung, type TeilungCore, type TeilungField } from './teilung';
-export { variantToDTO, resultToDTO, combinePlans, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO } from './dto';
+export { SKEW_UNSAFE, variantToDTO, resultToDTO, combinePlans, planCirculationShare, CIRCULATION_SHARE_LIMIT, FLOORPLAN_DTO_SCHEMA, type FloorPlanDTO, type FloorPlanVariantDTO, type FloorPlanUnitDTO, type FloorPlanRoomDTO, type FloorPlanDoorDTO, type FloorPlanWindowDTO, type FloorPlanFindingDTO, type FloorPlanGrade } from './dto';
 
 const PACKAGE_VERSION = '0.1.0';
 /**
- * Bei jeder Änderung am Inhalt des FloorPlanDTO ODER am Ergebnis/Verhalten des Generators erhöhen – sonst liefert der
- * Server (floorplan_cache) alte Pläne weiter, weil generatorVersion unverändert bleibt (reine Code-Änderungen fließen
- * NICHT in den Regel-/Landesdaten-Hash ein). 6 = Eck-Fix (fast-quadratische Stücke → Riegel statt Punkthaus), 12.11.2026.
+ * Bei jeder Änderung am Inhalt des FloorPlanDTO erhöhen. Änderungen am Verhalten des Generators müssen hier NICHT mehr
+ * eingetragen werden: der Build bettet einen Hash aller gebündelten Quelldateien ein (BUILD_HASH, scripts/build.mjs),
+ * der in generatorVersion einfließt. 7 = Qualitätsstufe (grade) statt Bewertungszahl im DTO, 12.11.2026. 8 = leicht schiefe
+ * Ecken (≤ 12°) rechtwinklig geplant und zurückgedreht (Trapezwohnung), 12.11.2026.
+ * 12–18 wurden am 14./15.11.2026 in vier parallelen Zweigen unabhängig vergeben (Werte überschneiden sich):
+ * - Zweig Diele: 12 = EK-4Zi-L-a mit schmalem Gang in der Flucht der Diele; 13 = schiefe Ecke ohne Kleinstkanten, Bad/Abstell/HWR
+ *   nur noch letzter Ausgleichsraum; 14 = EK-4Zi-L-a bei tiefer Kerbe mit breitem Bad statt Schlauchbad 1 : 2, Zeichnungslinien der
+ *   schiefen Ecke offen; 15 = breites Bad auch bei Kerbkanten abseits des Rasters.
+ * - Zweig Umweltfaktoren: 12 = Regelwerk Umweltfaktoren (UMW-*-Befunde, Lärmseite in schiefen Ecken); 13 = UMW-L2 mit Stufe mäßig,
+ *   Bad-Abwägung nur in Schachtreichweite; 14 = UMW-L1 in der Musterableitung, Hinweis bei Nebenräumen; 15 = UMW-L1/L3 ab Stufe
+ *   mäßig, Projekteinstellung Straßenlärm (streetNoise); 16 = Stufe mäßig in Generator und Bericht mit gleicher Schwelle.
+ * - Zweig Tiefe je Schenkel: 12 = Block.widths (Umriss mit Gehrung je Segmenttiefe, schiefe Ecken mit zwei Tiefen); 13 = stärkere
+ *   Raumreserve im Gelenk schiefer Ecken mit zwei Tiefen.
+ * - Zweig Laubengang: 12 = Kerne nur im Umriss; 13 = Galerie-Tag je Arm; 14 = Laubengang-Ecke als Stoß (Blockanfang an der
+ *   Längsseite ist Trennwand); 15 = Eckabschnitt als Stoß zweier gerader Teilstücke, ein Kern je ≥ 17,5 m Galerie;
+ *   16 = Mindestausdehnungen der Muster je Parametersatz, Felder auf ihr Teilstück zugeschnitten; 17 = Gangende einer mehrteiligen
+ *   Diele mit Tür (LG-6c); 18 = Brandwand nie Tag-/Nachtseite der Laubengangwohnung.
+ * 19 = Zusammenführung der vier Zweige (Diele, Umweltfaktoren, Tiefe je Schenkel, Laubengang), 15.11.2026.
+ * 20 = Umweltfaktoren (Dok. 49), je Zweig auf Basis 19 gesetzt:
+ * - Zweig Lärm (U1): Lnight/Lden je Fassade aus der Lärmkarte, UMW-L9–L11 in Kosten und Bericht, Tagseite nach Lden,
+ *   UMW-L10 nur mit Kartenwerten.
+ * - Zweig Sonne (U2): Sonnenstunden je Kante aus der Sonnenrechnung (facadeSun, UMW-B5) statt EV-13, Kosten UMW-B6–B8 nur mit
+ *   Sonnenrechnung, West-Kennzeichen (UMW-B8) im Cache-Schlüssel.
+ * - Zweig Gefahren (U3): UMW-H1–H4/R1/S1 im Bericht (UMW-H3: Schlafplätze im EG als Warnung, Grundriss unverändert).
+ * - Zweig Dielen (U5): Z3-3Zi-FLACH-e (Bad in eigener Spalte, Gang 1,625 m, bis 6,6 m Tiefe), Z2-3Zi-TIEF-a ab 12,0 m Tiefe;
+ *   Schacht am Bad: ein Tageslichtbad umschließt einen in es verlegten Schacht, sonst einmal wiederholter Schachtplan.
+ * 21 = Zusammenführung der Umwelt-Zweige (Lärm, Sonne, Gefahren, Dielen, App), 16.11.2026.
+ * 22 (Zweig grundriss) = Grundrissfehler aus den Nutzer-Screenshots 16.11.2026: Trapezkern auch außerhalb des Gelenks (Keil ins
+ *    Treppenhaus, Wohnungsgrenze am Podest gerade; nur mit schmalem Keil in der eigenen Schenkellage), Zonen-Suche ohne Schläuche
+ *    < 1,25 m in Aufenthaltsräumen (Stufe 0–2 hart, Stufe 3 Kosten; in Stufe 3 Vorrang vor der übrigen Auswahl, wenn nach Kosten
+ *    nicht schlechter), Zonen-Suche mit Kosten für Diele + Flur über 12 m², Türen/Aufschläge/Möbel beim Zurückdrehen starr,
+ *    neue Berichtsregeln EV-AUFENTHALT-STREIFEN, EV-DIELE-MAX, EV-ABSTELL-NUTZBAR, EV-TUER-MOEBEL, EV-DIELE-TUEREN (alle
+ *    Türen), EV-BAD-FASSADE.
+ * 22 (Zweig teilung) = Regelbericht mit UMW-L12 (Wohnung mit Schlafraum nur an der lauten Seite, Ergebnis der Teilung nach Lärm);
+ *   Grundrisse unverändert, nur der Bericht der Pläne im Cache bekäme den Eintrag sonst nicht.
+ * 23 = Zusammenführung grundriss + teilung (beide 22).
+ * 24 = Bauteilmodell `model` im DTO (Dok. 53 E2): Wände, Türen DIN 18100, Fenster, Möbel, Balkone, Räume mit IDs.
+ * 25 = Streifenregel netto für alle Räume (Diele/Flur/Bad/WC/Abstell), Dielen > 12 m² seltener, kompakte Abstellräume.
+ * 26 (Zweig bauteil-e1, Dok. 53 E1) = schiefe Ecken starr je Bauteil: Wände (Achse starr, Knoten gelöst), Türen samt Blatt und
+ *    Bogen, Fenster, Möbel, Balkone als Ganzes mit ihrer Lage; Ausgleichsräume aus den Wänden; Lagenwahl in Stufen (1 streng, 2 Diele/Flur
+ *    trapezförmig, 3 Übergang: Rückdrehen wie vor E1); Vorsatzschale als Wandfläche; skewStage je Variante; Prüfregeln checkPlanDTO.
+ * 27 (Zweig bauteil-e3, Dok. 53 E3) = Rückdrehen auf dem Bauteilmodell (skewModel.ts) als Stufe 4 zwischen Stufe 2 und 3: Wände je
+ *    Lage starr gedreht (durchlaufende Linien, Knoten als Achsschnitt), Gelenk gleitet längs der Fassaden (Versatz auf mehrere Räume),
+ *    Räume aus den Wänden neu (Flächen exakt), Türen/Fenster auf ihrer Achse, Möbel/Balkone starr, Vorsatzschale an Diele/Flur,
+ *    Trapezkern; Zeichnung aus dem Modell erzeugt; Modell im Gebäuderahmen (skew.rectified false, skewStage 4).
+ * 28 (Zweig bauteil-e5, Dok. 53 E5) = Modellstufe: Pfeiler zwischen gleitenden Öffnungen bleiben (Prüfregel PFEILER, hart),
+ *    Möbeldrehung im Gebäuderahmen; Modell mit Wandöffnungen ohne Tür (`openings`).
+ * 29 (Zweig modell12, Dok. 53 E5) = Bauteilmodell auch in den Stufen 1 und 2 im Gebäuderahmen (skew.rectified false): Wände,
+ *    Türen, Fenster, Möbel, Balkone und Räume folgen dem zurückgedrehten Plan; nur Stufe 3 bleibt im rechtwinkligen Rahmen.
+ *    Dazu (Zweig wt/punkthaus): Punkthaus der Teilung (Windmühle um den innenliegenden Kern): Skelett mit festem Innenkern (Eckkern mit
+ *    Stichflur), Felder der Teilung unverändert – vorher „Kein Grundgerüst trägt die Teilung".
+ * 30 (Zweig g2, Dok. 56 §1.2) = Stoßspannen als Trennwand: das Wandstück der Längsseite, an das ein Nachbarabschnitt stößt
+ *    (Laubengang-Ecke LG-2, Spänner-Stoß), ist eigenes Fassadenstück mit Tag noWindows (GenInput.partyWallSpans) – keine Fenster,
+ *    keine Freisitze, keine belichtete Seite; vorher Fenster an der Brandwand.
  */
-const DTO_REVISION = 6;
+/* 31 (Dok. 56 G3, zusammen mit G2 = 30) = Ecken Stufe 1/2: Knoten des zurückgedrehten Modells geschlossen (fluchtende Wände verschiedener Lage:
+ *    die Querwand wird bis zum äußersten Schnitt verlängert, virtuelle Wände wieder an ihre Wand), Lochprüfung auf dem Modell (sonst bleibt
+ *    es im rechtwinkligen Rahmen), Raumflächen aus dem Modell, Keile als Vorsatzschale im Modell (`linings`, Zeichnung mit `e`);
+ *    Modell an der Gebäudefuge wie die Zeichnung (halbierte Außenwände).
+ */
+/* 32 (Dok. 58, Normabstände) = Möblierung nach @plotra/engine/clearances: Esstisch nur an den Stuhlseiten mit Stuhlzone + 0,30/0,70 m,
+ *    Tischlängen 1,30/1,80 m, Küchenzeile 1,20 m davor und 0,10 m zur Türleibung, Sofa 0,70 m davor, Bad mit Seitenabständen,
+ *    Waschtisch 0,55 m tief, Türaufschlag über höchstens der Hälfte einer Bewegungsfläche (Anschlag/Aufschlag nach außen/Schiebetür
+ *    in Bad und WC, normDoors).
+ */
+/* 33 = Einbauschränke ohne Normfehler: Nettoflächen mit Eckwürfel – ein Wandende, das auf eine quer laufende Wand stößt, reicht bis zu
+ *    deren Außenfläche (gen/detail/rooms.ts endCap); ein Raum, der eine Außenecke nur über Eck berührt (Diele um die Badecke), verliert
+ *    das Eckquadrat, der Nischenschrank ragt nicht mehr in die Wand (MOEBEL-STELLFLAECHE). Nischenschränke: Rückseite an der Wand mit
+ *    offener Gegenseite (export/furnish builtInBack), Durchgangsprüfung schon bei der Wahl der Nische, Abstand zum Türflügel
+ *    (Rohbaubreite + 0,20 m ab Wandachse) – vorher Bewegungsfläche vor einer Wand bzw. Schrank im Aufschlag der Wohnungstür.
+ */
+/* 34 = Fassade der Wand im Bauteilmodell (model.walls[].facade, optional): 'galerie' an der Wohnungsseite eines Laubengangs,
+ *    'nowindows' an Fassaden ohne Fenster (Brandwand, Tag noWindows) – der Editor (planedit planFacade.ts) setzt dort keine
+ *    Schlafraumfenster bzw. gar keine Fenster und hält die Galeriebrüstung.
+ */
+/* 35 = Wand zwischen Wohnung und Laubengang im Bauteilmodell als Außenwand (`kind: 'aussen'`, `facade: 'galerie'`) statt Brüstung –
+ *    fachlich die Außenwand der Wohnung; nur die dünne Brüstung an der offenen Seite bleibt `bruestung`. Der Editor (planedit
+ *    parseFpModel) liest ältere Pläne (Brüstung mit facade 'galerie') als Außenwand.
+ */
+/* 36 (Zweig wt/zerlegung, Dok. 70 §7) = Knotenmodul „Kern im Keil“: Keil-Abschnitt mit polygonalem Treppenhaus (Podest und
+ *    Podest-Verlängerung in circulation, Schacht und Kernwände vom Host gezeichnet) und Eckwohnung, rechtwinklig geplant und auf die
+ *    Schrägen gesetzt (host/keil.ts, Modell im rechtwinkligen Rahmen `skew.rectified`); Fugenabschnitte ohne eigenen Kern (externer
+ *    Kern nicht in cores/circulation/Zeichnung), Fugenwohnung A über den Fuß unter dem Podest gestreckt.
+ */
+/* 37 (Zweig wt/zerlegung, Dok. 69 §13) = Windmühle: Vieleck-Punkthäuser mit vier Wohnungen – je Wohnung ein Block (fanArm), rechteckige
+ *    Platte mit externem Kern, danach die Fassadenränder auf das Vieleck gesetzt (host/windmill.ts); Kern am ersten Arm gezeichnet.
+ */
+/* 38 (Zweig wt/zerlegung, Dok. 69 §14) = Windmühlen-Kern: Kern je Gebäude gesucht (A/D), Wohnungstür dort, wo der Vorraum die
+ *    Kernseite berührt; Treppe mit Stufen und Aufzugsschacht am ersten Arm gezeichnet.
+ */
+/* 39 (Zweig wt/zerlegung, Dok. 69 §15) = kompakte L-Felder (Kreuzteilung): Schenkel neben dem Kern bleibt Teil der Platte (kein
+ *    Restflächen-Schnitt), Zonen-Suche tauscht Schlafen/Zimmer zwischen den Bändern, Band neben der Kerbe ab dem kleinsten Nachtraum.
+ */
+/* 40 (Zweig wt/zerlegung, Dok. 69 §16) = Planungshinweis Tagzone (AnchoredField.dayZone) für die Wohnungen der Kreuzteilung: Polygonecke
+ *    dem Wohnraum, Schlaf-/Nebenräume an die Halbseiten (Kosten + lexikografisch in der Zonen-Suche), Tag-/Nachtseite aus der Zone.
+ */
+/* 41 (Zweig wt/zerlegung, Dok. 69 §16) = Eck-Bandstruktur der Zonen-Suche (Wohnraum über der Ecke, Nachträume an den Halbseiten,
+ *    Bad/Diele an der Kerbe), Eck-Platte 'fit' in der Kette, Reserve für die Polygonecke, Flächen geschrumpfter Räume nachgeführt.
+ */
+/* 42 (Zweig wt/zerlegung, Dok. 69 §18) = Fenster wachsen beim Setzen der Windmühlen-Wohnungen mit dem Raum (growWindows): Fensteranteil
+ *    der an den Halbseiten gewachsenen Räume hält, 3 Zi auch am Zwölfeck und am gedrehten Achteck.
+ */
+/* 43 (Zweig wt/zerlegung, Dok. 69 §19) = keine spitzen Ecken an Vielecksecken: Wände knicken auch an Ecken auf die spitz getroffene
+ *    Kante ab (Zwölfeck: 60°-Wohnküchen), Faltung der Raumumrisse über einer Vielecksecke aufgelöst (untangleRing).
+ */
+/* 44 (Zweig wt/zerlegung, Dok. 69 §20) = Eck-Bandstruktur: gibt Nachtraum B den Streifen am Mittelband dem Wohnraum ab, endet die Diele
+ *    bündig mit dem Dielenstich (keine vom Wohnraum umschlossene Fluraufweitung mehr); Dielenstich so breit wie das Mittelband tief;
+ *    Schrankmöbel (Nischen) in Diele/Flur nur im Eingangsbereich (alle Grundrisse).
+ */
+/* 45 (Zweig wt/zerlegung, Dok. 69 §21) = Ersatzkern eines externen Kerns liegt längs der Trennwand so, dass er am wenigsten Feldfläche
+ *    nimmt (Windmühle: kein leerer Spalt mehr zwischen Kern und Bad); Fenster an Innenwänden der Windmühle gekürzt (trimWindowsAtWalls).
+ */
+/* 46 (Zweig wt/zerlegung, Dok. 69 §22) = Ecke dem Nachtraum bei flachen Polygonecken (Zwölfeck, Nutzerskizze): Wohnküche am Eingang,
+ *    Abstellraum am Dielenende, Zimmer in der Ecke, Schlafen über dem Bad; Raumflächen gegen den echten Umriss, Lücken an der Ecke gefüllt.
+ */
+/* 47 (Zweig wt/hochhaus, Dok. 78 G2/G3) = Hochhaus mit Weg B: Hochhauskern K2-F2 (Vorräume, Feuerwehraufzug, zweiter Aufzug,
+ *    Schächte) im Mittelgang und im Punkthaus mit Flurring; Flurregeln HH-* gemessen.
+ */
+/* 48 (Dok. 81 Phase A/B) = Grundriss-Daten tragen die Hochhausregeln mit Messwert (variant.hochhaus); Meldung „Teilung trägt keinen
+ *    Hochhauskern“.
+ */
+/* 50 (Dok. 81 Phase E, Zweig wt/hochhaus; 49 belegt die Wandachsen-Arbeit im Hauptordner) = Hochhaus am Laubengang mit Weg A
+ *    (Kern K1-G am offenen Gang, Regeln Weg A); Eckwohnungen mit größerer Wohnküche und Kochnische (5202f91).
+ */
+/* 51 (Dok. 81 §10/§11, Zweig wt/hochhaus) = Hochhaus-Mittelgang mit Weg A (Kern K1-M, offener Gang als Nische an der Nordfassade), wo
+ *    die Teilung ihn reserviert; Türabstände am offenen Gang im Ergebnis HH-TUERABSTAND-GANG; Schiebetüren im Kern.
+ */
+/* 52 (Dok. 81 Phase F, Zweig wt/hochhaus) = Erdgeschoss des Hochhauses im Ergebnis (hochhaus.groundFloor: Foyer mit Feuerwehreingang,
+ *    Brandmeldezentrale, Müll- und Fahrradraum am Kern; Ausgang des Treppenraums ins Freie) und die Befunde HH-EG-*.
+ */
+/* 53 (Dok. 81 Phase F, Zweig wt/hochhaus) = Dach des Hochhauses im Ergebnis (hochhaus.roof: Aufbauten über den Kernen mit
+ *    Rauchableitung, Höhe über Gelände) und die Befunde HH-DACH-*.
+ */
+/* 54 (Dok. 81 Phase G, Zweig wt/hochhaus) = Weg C: Mittelgang mit zwei Treppenräumen (Kerne K3-F und K3-T, Teilung hochhausRoute 'C'),
+ *    Stich und Rauchabschnitt mit zwei Fluchtrichtungen, Rauchschutztür zwischen den Treppenräumen, HH-RW-UNABHAENGIG.
+ */
+/* 55 (Dok. 81 §17–18) = Weg C-Nordhinweis HH-W-C-NORD; Weg C am Laubengang: Kern K1-G und Treppenraum K3-GT an der Galerie
+ *    (stairHH-CG), Treppenpaar am offenen Gang, Teilung hochhausRoute 'C' auch am Laubengang.
+ */
+/* 56 (Dok. 81 §21–22) = Weg C im Punkthaus-Hochhaus: Kern K3-S mit Scherentreppenhaus (stairHH-CS, zwei Treppenräume in einem Schacht,
+ *    Türen unmittelbar am Flurring), zwei Rauchschutztüren im Ring, zwei Ausgänge im Erdgeschoss, Hinweis HH-W-SCHERE; Flurraster mit
+ *    Rand; Ersatzteilung Weg B.
+ */
+/* 57 (Nutzer 29.11.2026, Zweig wt/eck-schief) = Bauteilmodell auch in Stufe 3 und am Knotenmodul im Gebäuderahmen (skew.rectified
+ *    false): die Wandenden des Modells laufen durch dieselbe Abbildung wie die Zeichnung (MODEL_PROBE_KEY), T-Stöße werden wieder an
+ *    ihre Wand gelegt, Türen/Fenster/Möbel/Räume wie in Stufe 1 und 2 (rectifyModel). Vorher lag hinter der verzerrten Eckwohnung die
+ *    rechtwinklige Struktur, der Editor griff an ihr. Bleibt das Modell offen, bleibt es wie bisher rechtwinklig (nicht bearbeitbar).
+ */
+const DTO_REVISION = 57;
+declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
+/** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
+export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
 let VERSION: string | null = null;
 /**
- * Stand des Generators für Cache-Schlüssel: Paketversion + Hash der Regel- und Landesdaten. Ändert sich bei jeder
- * Daten- oder Versionsänderung, damit alte Ergebnisse nicht wiederverwendet werden.
+ * Stand des Generators für Cache-Schlüssel: Paketversion + DTO-Revision + Hash der gebündelten Quellen + Hash der
+ * Regel- und Landesdaten. Ändert sich bei jeder Code-, Daten- oder Versionsänderung, damit alte Ergebnisse nicht
+ * wiederverwendet werden.
  */
 export function generatorVersion(): string {
-  VERSION ??= `${PACKAGE_VERSION}+dto${DTO_REVISION}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
+  VERSION ??= `${PACKAGE_VERSION}+dto${DTO_REVISION}+src${BUILD_HASH}+${hash64Hex({ r: rulesJson, s: stateProfilesJson })}`;
   return VERSION;
 }
 
 /** Blockrahmen ohne Verschiebung: DTO-Koordinaten = Plan-Meter (für den Cache, unabhängig von der Blocklage). */
 export const IDENTITY_FRAME: BlockFrame = { origin: { x: 0, y: 0 }, ex: { x: 1, y: 0 }, ey: { x: 0, y: 1 }, shift: { x: 0, y: 0 } };
 
-/** Bildet ein in Plan-Metern (IDENTITY_FRAME) erzeugtes DTO in den Gebäuderahmen eines Blocks ab. */
-export function placeDTO<T>(dto: T, frame: BlockFrame): T {
+/**
+ * Bildet ein in Plan-Metern (IDENTITY_FRAME) erzeugtes DTO in den Gebäuderahmen eines Blocks ab. Mit `skew` (Knickdaten
+ * eines rechtwinklig geplanten, leicht schiefen Blocks) wird der Plan danach in die echte Lage zurückgedreht
+ * (Trapezwohnung) und je Variante auf Regelsicherheit geprüft: eine Variante, deren Wohnungen/Räume dabei Fläche
+ * verlieren oder deren Wände/Öffnungen kürzer werden, wird NICHT ausgeliefert (Meldung „SKEW-UNSAFE“, kein Rückfall).
+ */
+export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[]): T {
+  // Knotenmodul (Dok. 70): Keil – Eckwohnung auf die Schrägen gesetzt, Flur über dem Kern (host/keil.ts)
+  // Windmühle (Dok. 69 §13): Wohnung eines Vieleck-Punkthauses auf ihr Vieleck gesetzt
+  if ((frame as FanArmFrame).fanArm) return withMergedLandings(placeFanArmDTO(dto, frame as FanArmFrame, knotCheckOf((frame as FanArmFrame).profile), knotRulesOf((frame as FanArmFrame).profile)));
+  if ((frame as KeilFrame).keil) return withMergedLandings(placeKeilDTO(dto, frame as KeilFrame, knotCheckOf((frame as KeilFrame).profile)));
+  if ((frame as FugeFrame).fuge) return withMergedLandings(placeFugeDTO(dto, frame as FugeFrame, knotCheckOf((frame as FugeFrame).profile)));
+  const placed = placeDTOPlain(dto, frame);
+  return withMergedLandings(skew?.length ? markModelSkew(skewPlaced(placed, skew), placed, skew) : placed);
+}
+
+/** Podest und Stichflur je Treppenhaus als eine Fläche, Aufzugswand zur Treppe bis an die Treppenhauswand (landing.ts) – letzter Schritt vor der Auslieferung */
+function withMergedLandings<T>(dto: T): T {
+  const d = dto as unknown as { variants?: FloorPlanVariantDTO[] };
+  if (!Array.isArray(d.variants)) return dto;
+  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v))) : v)) } as T;
+}
+
+
+/** Aufenthaltsräume mit Fensterpflicht (wie HABITABLE_FALLBACK der Regelprüfung) */
+const HABITABLE_TYPES: ReadonlySet<string> = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER', 'SCHALTZIMMER']);
+/** Räume ohne Größenregel (B2-MINAREA/B2-MINWIDTH überspringen sie) */
+const NO_SIZE_RULE: ReadonlySet<string> = new Set(['FREISITZ', 'SCHACHT']);
+
+/** Schwellen der Regelprüfung aus dem Profil des Plans (dieselben Werte wie B2-MINAREA, B2-MINWIDTH, law.window.ratio, design.unit) */
+export function skewRulesOf(bends: readonly SkewBend[]): SkewRules | undefined {
+  const pr = bends[0]?.profile;
+  if (!pr) return undefined;
+  const P = profileView(resolveProfileForInput(initData(), pr as unknown as GenInput));
+  const unit = P.get('design.unit');
+  return {
+    roomMinArea: (type) => {
+      if (NO_SIZE_RULE.has(type)) return 0;
+      const spec = P.room(type as never);
+      const min = spec.effMinArea;
+      if (!(min > 0)) return 0;
+      // wie B2-MINAREA: im Standardmodus gilt die Toleranz als Untergrenze
+      return P.mode === 'standard' && spec.toleranceArea !== undefined ? spec.toleranceArea : min;
+    },
+    roomMinWidth: (type) => (NO_SIZE_RULE.has(type) ? 0 : Math.max(0, P.room(type as never).effMinWidth)),
+    habitable: (type) => HABITABLE_TYPES.has(type),
+    windowRatio: P.get('law.window.ratio'),
+    unitMinArea: (unitType) => unit.defaultTarget[String(Number.parseInt(unitType, 10))]?.[0] ?? 0,
+  };
+}
+
+/** Reserve eines Raums gegenüber seiner Mindestfläche (Fläche / Mindestfläche; ohne Anforderung: unendlich), siehe SkewOptions.reserve */
+function skewOptionsOf(rules: SkewRules | undefined): SkewOptions | undefined {
+  return rules ? { reserve: (type, area) => { const min = rules.roomMinArea(type); return min > 0 ? area / min : Number.POSITIVE_INFINITY; } } : undefined;
+}
+
+/** Prüfregeln auf dem ausgelieferten DTO, die das Rückdrehen nicht verschlechtern darf (Dok. 53 E1) */
+const SKEW_DTO_RULES: readonly DtoRuleId[] = ['TUER', 'WAND', 'STREIFEN', 'RECHTWINKLIG', 'TRAPEZ', 'LOCH', 'PFEILER'];
+/** Prüfregeln, die nach dem Zurückdrehen in jedem Fall 0 sein müssen (Koordinator 17.11.2026: Löcher sind ein harter Fehler) */
+const SKEW_DTO_HARD: readonly DtoRuleId[] = ['LOCH', 'PFEILER'];
+
+/**
+ * Rückdrehen einer platzierten Variante + Regelprüfung in zwei Stufen (Stufe 1 streng, Stufe 2 nur ohne Lösung in Stufe 1, siehe
+ * SkewOptions.stage): zurückgedrehte Variante oder die Verletzungen. Dok. 53 E1: nur noch die
+ * starre Lagenwahl (kleinster Schnitt, Bauteile starr je Lage) – kein schrittweiser oder bilinearer Rückfall mehr. Verworfen wird,
+ * was sich nicht starr zurückdrehen lässt, was die Regeln des Regelwerks danach nicht hält (checkSkewVariant, u. a. höchstens 10 %
+ * Flächenverlust je Aufenthaltsraum) und was nach den Prüfregeln auf dem DTO (checkPlanDTO: Türen, Wände, Streifen, Möbel/Balkone, keine
+ * Trapez-Nebenräume) mehr Verstöße hat als der rechtwinklige Plan. Ohne regelsichere Lösung rückt die nächste Variante nach.
+ */
+function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
+  // Knotenmodul (stumpfe Ecke über MAX_SKEW_DEG, Dok. 69 §10): eigene Abbildung um die Außenecke (knot.ts), keine Lagenwahl
+  if (skew.some((b) => b.knot)) return skewTryKnot(v, skew, rules);
+  if (SKEW_FORCE_STAGE3) {
+    const s = skewTryLegacy(v, skew, rules);
+    return 'after' in s ? mark(s.after, 3) : s;
+  }
+  const s1 = skewTryStage(v, skew, rules, 1);
+  if ('after' in s1) return mark(s1.after, 1);
+  // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
+  const s2 = skewTryStage(v, skew, rules, 2);
+  if ('after' in s2) return mark(s2.after, 2);
+  // Stufe 4 = Bauteilmodell (Dok. 53 E3): Rückdrehen auf dem Modell, Zeichnung neu erzeugt – vor dem Übergang
+  const s4 = SKEW_MODEL_OFF ? { violations: ['Bauteilmodell abgeschaltet'] } : skewTryModel(v, skew, rules);
+  if ('after' in s4) return mark(s4.after, 4);
+  // Stufe 3 (Übergang): das Rückdrehen vor E1 (skewLegacy) mit seinen Rückfällen – kein Planverlust gegenüber dem Hauptstand
+  const s3 = skewTryLegacy(v, skew, rules);
+  if ('after' in s3) {
+    const a = s3.after as { findings?: unknown[] };
+    // Löcher (Prüfregel LOCH) werden im Übergang gemessen und als Befund ausgewiesen (Koordinator 17.11.2026)
+    const holes = unitHoles(s3.after as FloorPlanVariantDTO);
+    a.findings = [
+      ...(a.findings ?? []),
+      {
+        severity: 'warning',
+        category: 'Schiefe Ecke',
+        title: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang)',
+        message: 'Schiefe Ecke: Ausgleich Stufe 3 (Übergang) – Wände/Türen können verzogen sein, wird mit dem Bauteilmodell behoben.',
+        refs: [],
+      },
+      ...(holes.length
+        ? [{
+            severity: 'warning',
+            category: 'Schiefe Ecke',
+            title: 'Schiefe Ecke: Lücke zwischen Räumen',
+            message: `Nach dem Ausgleich (Stufe 3) bleiben Flächen ohne Raum: ${holes.map((h) => `Wohnung ${h.unit} ${h.areaM2.toFixed(2)} m²`).join(', ')}.`,
+            refs: [],
+          }]
+        : []),
+    ];
+    return mark(s3.after, 3);
+  }
+  return { violations: [...s1.violations, ...s2.violations.map((x) => `Stufe 2: ${x}`), ...s4.violations.map((x) => `Bauteilmodell: ${x}`), ...s3.violations.map((x) => `Stufe 3: ${x}`)] };
+}
+
+/**
+ * Knotenmodul (Dok. 69 §10): Zurückdrehen um die Außenecke (knot.ts knotDTOAll). Die Räume des Gelenks nehmen den Keil auf und werden
+ * größer, keiner kleiner; geschert werden die Wände der Eckwohnung und am Kern. Geprüft wie Stufe 4: Regeln des Regelwerks
+ * (checkSkewVariant: Mindestflächen/-breiten, Fensteranteil, Kern frei, Türen/Fenster nicht kürzer) und die harten Prüfregeln auf dem
+ * DTO (LOCH, PFEILER); Wände und Türen (TUER, WAND) nicht schlechter als im rechtwinkligen Plan. Schräge Wände im Gelenk (TRAPEZ,
+ * RECHTWINKLIG) sind hier gewollt und als Befund ausgewiesen. Ausgeliefert als Stufe 3 (Zeichnung abgebildet, Modell rechtwinklig).
+ * Mehrere Knicke je Teilstück: nur, wenn alle Knotenmodul-Ecken sind.
+ */
+function skewTryKnot(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown; stage: SkewStage } | { violations: string[] } {
+  if (!skew.every((b) => b.knot)) return { violations: ['Knotenmodul mit leicht schiefer Ecke im selben Teilstück'] };
+  const after = (knotDTOAll({ variants: [withModelProbe(v)] }, skew) as { variants: unknown[] }).variants[0]!;
+  const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
+  const violations = [...c.violations];
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
+  const now = countByRule(nowAll);
+  for (const r of ['TUER', 'WAND', 'LOCH', 'PFEILER'] as const) {
+    if (now[r] <= (SKEW_DTO_HARD.includes(r) ? 0 : before[r])) continue;
+    const x = nowAll.filter((y) => y.rule === r).slice(0, 3).map((y) => y.detail).join(' | ');
+    violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${now[r]} statt ${before[r]}${x ? `: ${x}` : ''})`);
+  }
+  if (violations.length) return { violations: violations.map((x) => `Knotenmodul: ${x}`) };
+  const a = after as { findings?: unknown[] };
+  a.findings = [
+    ...(a.findings ?? []),
+    {
+      severity: 'info',
+      category: 'Schiefe Ecke',
+      title: 'Stumpfe Ecke: Knotenmodul',
+      message: 'Die stumpfe Ecke wurde rechtwinklig geplant und um die Außenecke zurückgedreht: Fassaden und Fenster unverändert, der Keil zur Innenecke vergrößert die Räume am Kern und in der Eckwohnung (schräge Innenwände im Gelenk).',
+      refs: [],
+    },
+  ];
+  return mark(after, 3);
+}
+
+/** Schalter für Vergleichsläufe (Eck-Matrix vorher/nachher): SKEW_MODEL_OFF=1 überspringt Stufe 4 */
+const SKEW_MODEL_OFF = typeof process !== 'undefined' && process.env?.['SKEW_MODEL_OFF'] === '1';
+/** Schalter für Tests (Stufe 3 im Gebäuderahmen): SKEW_FORCE_STAGE3=1 rechnet jede schiefe Ecke nur im Übergang (skewLegacy) */
+const SKEW_FORCE_STAGE3 = typeof process !== 'undefined' && process.env?.['SKEW_FORCE_STAGE3'] === '1';
+/** Flächenverlust je Aufenthaltsraum im Bauteilmodell (Dok. 53 E3: höchstens 15 %) */
+export const SKEW_MODEL_MAX_ROOM_LOSS = 0.15;
+
+/**
+ * Stufe 4 (Dok. 53 E3): Rückdrehen auf dem Bauteilmodell (skewModel.ts). Danach dieselben Prüfungen wie in Stufe 2: Regeln des
+ * Regelwerks (checkSkewVariant mit höchstens 15 % Flächenverlust je Aufenthaltsraum, Mindestflächen/-breiten) und die Prüfregeln
+ * auf dem DTO (checkPlanDTO: TUER/WAND/STREIFEN/RECHTWINKLIG/TRAPEZ nicht mehr als im rechtwinkligen Plan); nur Diele und Flur
+ * dürfen trapezförmig werden (Befund im Bericht).
+ */
+function skewTryModel(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  let trapezDiele: DtoViolation[] = [];
+  const accept = (after: FloorPlanVariantDTO): string[] => {
+    const c = checkSkewVariant(v, after, skew, rules, SKEW_MODEL_MAX_ROOM_LOSS);
+    const violations = [...c.violations];
+    const nowAll = checkPlanDTO(after);
+    trapezDiele = nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code));
+    const now = nowAll.filter((x) => !trapezDiele.includes(x));
+    const cnt = countByRule(now);
+    for (const rr of SKEW_DTO_RULES) {
+      if (cnt[rr] <= (SKEW_DTO_HARD.includes(rr) ? 0 : before[rr])) continue;
+      const x = now.find((y) => y.rule === rr);
+      violations.push(`Prüfregel ${rr} nach dem Zurückdrehen (${cnt[rr]} statt ${before[rr]}${x ? `: ${x.detail}` : ''})`);
+    }
+    return violations;
+  };
+  const r = skewModelVariant(v as FloorPlanVariantDTO, skew, { ...(rules ? { rules } : {}), maxRoomLoss: SKEW_MODEL_MAX_ROOM_LOSS, accept });
+  if ('unsafe' in r) return { violations: r.unsafe };
+  const after = r.after;
+  const where = trapezDiele.map((x) => x.detail).join('; ');
+  after.findings = [
+    ...(after.findings ?? []),
+    {
+      severity: 'warning',
+      category: 'Schiefe Ecke',
+      title: 'Schiefe Ecke: Ausgleich über das Bauteilmodell',
+      message: `Die schiefe Ecke wurde auf dem Bauteilmodell ausgeglichen: Wände je Schenkel gedreht, der Versatz der Außenecke auf mehrere Räume längs der Fassade verteilt${where ? `; trapezförmige Diele bzw. Flur (${where})` : ''}${r.info.length ? ` (${r.info.join('; ')})` : ''}.`,
+      refs: [],
+    },
+  ];
+  return { after };
+}
+
+/** Kennzeichen der Stufe je Variante (maschinenlesbar, FloorPlanVariantDTO.skewStage) */
+function mark(after: unknown, stage: SkewStage): { after: unknown; stage: SkewStage } {
+  (after as { skewStage?: number }).skewStage = stage;
+  return { after, stage };
+}
+
+/** Stufe 3: das Rückdrehen des Hauptstands vor E1 (umbau/pipeline-v2 9d803c0) unverändert */
+function skewTryLegacy(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined): { after: unknown } | { violations: string[] } {
+  const o = skewOptionsOf(rules);
+  // Wandenden des Modells laufen mit (markModelSkew legt das Modell danach in den Gebäuderahmen)
+  const vp = withModelProbe(v);
+  const after = (skewDTOAllLegacy({ variants: [vp] }, skew, o) as { variants: unknown[] }).variants[0]!;
+  const c = checkSkewVariantLegacy(v, after, skew, rules);
+  if (c.ok) return { after };
+  const afterG = (skewDTOAllLegacy({ variants: [vp] }, skew, { ...o, solver: 'greedy' }) as { variants: unknown[] }).variants[0]!;
+  if (checkSkewVariantLegacy(v, afterG, skew, rules).ok) return { after: afterG };
+  const after2 = (skewDTOAllLegacy({ variants: [vp] }, skew, { ...o, rigid: false }) as { variants: unknown[] }).variants[0]!;
+  const c2 = checkSkewVariantLegacy(v, after2, skew, rules);
+  return c2.ok ? { after: after2 } : { violations: c.violations };
+}
+
+/** Raumarten, die in Stufe 2 trapezförmig werden dürfen (Prüfregel TRAPEZ, Code = Raumart) */
+const STAGE2_TRAPEZ: ReadonlySet<string> = new Set(['DIELE', 'FLUR']);
+
+function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undefined, stage: 1 | 2): { after: unknown } | { violations: string[] } {
+  const unsafe: string[] = [];
+  const after = (skewDTOAll({ variants: [v] }, skew, { ...skewOptionsOf(rules), stage, onUnsafe: (r) => unsafe.push(r) }) as { variants: unknown[] }).variants[0]!;
+  if (unsafe.length) return { violations: [...new Set(unsafe)].map((r) => `nicht starr zurückdrehbar: ${r}`) };
+  // Stufe 2: Aufenthaltsräume dürfen bis zur Mindestfläche verlieren (die Mindestflächen prüft checkSkewVariant weiter)
+  const c = checkSkewVariant(v, after, skew, rules, stage === 2 ? 1 : undefined);
+  const violations = [...c.violations];
+  const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
+  const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
+  const trapezDiele = stage === 2 ? nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)) : [];
+  const now = nowAll.filter((x) => !trapezDiele.includes(x));
+  const cnt = countByRule(now);
+  for (const r of SKEW_DTO_RULES) {
+    if (cnt[r] <= (SKEW_DTO_HARD.includes(r) ? 0 : before[r])) continue;
+    const x = now.find((y) => y.rule === r);
+    violations.push(`Prüfregel ${r} nach dem Zurückdrehen (${cnt[r]} statt ${before[r]}${x ? `: ${x.detail}` : ''})`);
+  }
+  if (violations.length) return { violations };
+  if (stage === 2) {
+    // Befund im Bericht des Plans: welche Stufe gegriffen hat
+    const a = after as { findings?: unknown[] };
+    const where = trapezDiele.map((x) => x.detail).join('; ');
+    a.findings = [
+      ...(a.findings ?? []),
+      {
+        severity: 'warning',
+        category: 'Schiefe Ecke',
+        title: 'Schiefe Ecke: Ausgleich Stufe 2',
+        message: `Die schiefe Ecke ließ sich nicht mit rechtwinkligen Nebenräumen ausgleichen (Stufe 1). Ausgleich in Stufe 2: ${where ? `trapezförmige Diele bzw. Flur (${where}); ` : ''}Aufenthaltsräume bis zur Mindestfläche, Treppenhaus mit breiterem Keil.`,
+        refs: [],
+      },
+    ];
+  }
+  return { after };
+}
+
+/**
+ * Skew-bewusste Auswahl (Nutzer 12.11.2026): Filter für den Generator (GenerateSyncOptions.accept / GenerateRunOptions.accept),
+ * der VOR der Auswahl der auszuliefernden Varianten jeden konformen Kandidaten rückdreht und auf Regelsicherheit prüft
+ * (dasselbe wie placeDTO danach). So rücken sichere Alternativen nach, statt dass die zuerst gewählten Top-Varianten alle
+ * verworfen werden. Ohne Knickdaten: null (kein Filter). Ergebnis je Kandidat wird zwischengespeichert (Variant-Objekt).
+ */
+export function skewAcceptor(frame: BlockFrame, skew: readonly SkewBend[] | undefined): ((v: Candidate['variant']) => boolean | string) | null {
+  if (!skew?.length) return null;
+  const rules = skewRulesOf(skew);
+  const memo = new WeakMap<object, boolean | string>();
+  return (v) => {
+    const hit = memo.get(v);
+    if (hit !== undefined) return hit;
+    const placed = placeDTOPlain({ variants: [variantToDTO({ ...v, rank: 0, flags: { ...v.flags } as Variant['flags'] }, IDENTITY_FRAME)] }, frame).variants[0]!;
+    const tr = skewTry(placed, skew, rules);
+    const ok: boolean | string = 'after' in tr ? true : [...new Set(tr.violations)].join(', ') || false;
+    memo.set(v, ok);
+    return ok;
+  };
+}
+
+function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
+  const d = placed as unknown as { variants?: unknown[]; notice_de?: string | null };
+  if (!Array.isArray(d.variants)) return placed;
+  const rules = skewRulesOf(skew);
+  const kept: unknown[] = [];
+  const problems: string[] = [];
+  const stages: number[] = [];
+  for (const v of d.variants) {
+    const t = skewTry(v, skew, rules);
+    if ('after' in t) {
+      kept.push(t.after);
+      stages.push(t.stage);
+    } else problems.push(...t.violations);
+  }
+  // Stufe 3 als Malus (Koordinator 17.11.2026): eine gleichwertige Variante (gleiche Qualitätsstufe) aus Stufe 1/2 geht vor; Stufe 4
+  // (Bauteilmodell, E3) liegt dazwischen: hinter gleichwertigen Varianten aus Stufe 1/2, vor Stufe 3
+  const GR = ['A', 'B', 'C'];
+  const gi = (x: unknown) => GR.indexOf(String((x as { grade?: string }).grade ?? 'C'));
+  const worse = (x: number | undefined, y: number | undefined) => (x === 3 && y !== 3) || (x === 4 && (y === 1 || y === 2));
+  const order = kept.map((_, i) => i);
+  for (let i = 0; i < order.length; i++) {
+    for (let j = order.length - 1; j > i; j--) {
+      const a = order[j - 1]!;
+      const b = order[j]!;
+      if (worse(stages[a], stages[b]) && gi(kept[b]) <= gi(kept[a])) {
+        order[j - 1] = b;
+        order[j] = a;
+      }
+    }
+  }
+  const sorted = order.map((i, r) => ({ ...(kept[i] as object), rank: r + 1 }));
+  kept.length = 0;
+  kept.push(...sorted);
+  const notice = kept.length
+    ? (d.notice_de ?? null)
+    : d.variants.length
+      ? `${SKEW_UNSAFE}: Der Grundriss der leicht schiefen Ecke kann nicht regelsicher zurückgedreht werden (${[...new Set(problems)].slice(0, 3).join('; ')}). Die Ecke an dieser Stelle anpassen (Winkel oder Wohnungstyp).`
+      : (d.notice_de ?? null);
+  return { ...(placed as object), variants: kept, notice_de: notice } as T;
+}
+
+function placeDTOPlain<T>(dto: T, frame: BlockFrame): T {
   const walk = (v: unknown): unknown => {
     if (Array.isArray(v)) return v.map(walk);
     if (v && typeof v === 'object') {
@@ -166,7 +690,7 @@ function clipLine(pts: Pt[], c: { p: Pt; n: Pt }): Pt[][] {
  * (the generator computed the outer wall there) are cut, so two neighbouring sections share one party wall.
  */
 function clipAtParty<T>(dto: T, cuts: { p: Pt; n: Pt }[]): T {
-  const d = dto as unknown as { variants?: { outline?: Pt[]; drawing?: { s: string; k: 'poly' | 'line'; p: Pt[] }[] }[] };
+  const d = dto as unknown as { variants?: { outline?: Pt[]; drawing?: { s: string; k: 'poly' | 'line'; p: Pt[] }[]; walls?: { a: Pt; b: Pt; thicknessM: number }[]; model?: FloorPlanModelDTO[] }[] };
   if (!Array.isArray(d.variants)) return dto;
   const variants = d.variants.map((v) => {
     let outline = v.outline;
@@ -181,7 +705,15 @@ function clipAtParty<T>(dto: T, cuts: { p: Pt; n: Pt }[]): T {
       for (const c of cuts) runs = runs.flatMap((r) => clipLine(r, c));
       return runs.map((p) => ({ ...it, p }));
     });
-    return { ...v, ...(outline ? { outline } : {}), ...(drawing ? { drawing } : {}) };
+    // Bauteilmodell wie die Zeichnung (Dok. 56 G3): halbierte Wände an der Fuge mit ihrer gezeichneten Stärke und Achse
+    // Wände des Plans ebenso (Bauteilmodell und Wandliste bleiben eins zu eins zugeordnet)
+    const model = v.model?.map((md) => clipModelAtParty(md, cuts));
+    const r3 = (n: number): number => Math.round(n * 1000) / 1000;
+    const walls = v.walls?.map((w) => {
+      const c = clipWallAtParty(w.a, w.b, w.thicknessM, cuts);
+      return c.a === w.a && c.b === w.b && c.t === w.thicknessM ? w : { ...w, a: { x: r3(c.a.x), y: r3(c.a.y) }, b: { x: r3(c.b.x), y: r3(c.b.y) }, thicknessM: r3(c.t) };
+    });
+    return { ...v, ...(outline ? { outline } : {}), ...(drawing ? { drawing } : {}), ...(walls ? { walls } : {}), ...(model ? { model } : {}) };
   });
   return { ...(dto as object), variants } as T;
 }

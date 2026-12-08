@@ -2,7 +2,7 @@
 // Ergebnis. Nur @plotra/engine – der Grundrissgenerator (@plotra/floorplan) gelangt nie in den Browser.
 import * as engine from '@plotra/engine';
 
-type Req = { id: number; name: 'generateOnParcel' | 'regenerateBuilding'; payload: unknown };
+type Req = { id: number; name: 'generateOnParcel' | 'regenerateBuilding' | 'adoptFloorplan' | 'planDeferredGarage'; payload: unknown };
 
 self.onmessage = (e: MessageEvent<Req | { warmup: true }>) => {
   const m = e.data;

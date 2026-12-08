@@ -44,7 +44,7 @@
 <div class="page">
   <AppTopbar />
   <main class="wrap">
-    <h3>{t('Project invitations')}</h3>
+    <h1>{t('Project invitations')}</h1>
     {#if $invites.isPending}
       <p class="loading"><Spinner size={18} /> {t('Loading project invitations')}</p>
     {:else if !list.length}
@@ -58,13 +58,13 @@
             <div class="thumb">{#if p.thumbnail || staticMapUrl(p.contextBounds)}<img src={p.thumbnail || staticMapUrl(p.contextBounds)} alt="" />{/if}</div>
             <div class="info">
               <strong>{p.projectName ?? p.name ?? t('Project')}</strong>
-              <span class="muted">{p.city ?? ''}</span>
+              {#if p.city}<span class="muted">{p.city}</span>{/if}
               <span>{t('You have been invited as a project {role}', { role: t(String(inv.role?.name ?? inv.roleName ?? 'member').toLowerCase()) })}</span>
               {#if errors[pid]}<span class="field-error">{errors[pid]}</span>{/if}
             </div>
             <div class="actions">
               <Button onclick={() => act(inv, false)} disabled={busy === pid}>{t('Decline')}</Button>
-              <Button variant="primary" loading={busy === pid} onclick={() => act(inv, true)}>{t('Accept invitation')}</Button>
+              <Button variant={list.length === 1 ? 'primary' : 'secondary'} loading={busy === pid} onclick={() => act(inv, true)}>{t('Accept invitation')}</Button>
             </div>
           </li>
         {/each}
@@ -75,43 +75,51 @@
 
 <style>
   .wrap {
-    max-width: 52rem;
+    width: min(52rem, 100% - 2 * clamp(20px, 4vw, 56px));
     margin: 0 auto;
-    padding: 3rem 16px;
+    padding: clamp(40px, 6vw, 72px) 0;
   }
-  h3 {
-    margin-bottom: 1.5rem;
+  h1 {
+    font-size: 32px;
+    font-weight: 600;
+    line-height: 1.06;
+    letter-spacing: -0.035em;
+    color: var(--tinte);
+    margin-bottom: 28px;
   }
   .loading {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
     align-items: center;
+    font-size: 14px;
+    color: var(--tinte-2);
   }
   .empty {
-    color: var(--grey-400);
-    font-style: italic;
+    font-size: 15px;
+    color: var(--tinte-2);
   }
+  /* Zeilen zwischen Haarlinien statt Karten */
   .list {
     list-style: none;
     padding: 0;
     display: flex;
     flex-direction: column;
-    gap: 0.75rem;
+    border-bottom: 1px solid var(--linie-2);
   }
   .invite {
     display: flex;
-    gap: 1rem;
+    gap: 16px;
     align-items: center;
-    border: 2px solid var(--grey-200);
-    border-radius: var(--radius-lg);
-    padding: 0.75rem;
+    border-top: 1px solid var(--linie-2);
+    padding: 16px 0;
     flex-wrap: wrap;
   }
   .thumb {
     width: 96px;
     height: 64px;
-    border-radius: var(--radius-sm);
-    background: var(--grey-100);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-kasten);
+    background: var(--flaeche);
     overflow: hidden;
   }
   .thumb img {
@@ -124,10 +132,20 @@
     min-width: 12rem;
     display: flex;
     flex-direction: column;
-    font-size: var(--fs-sm);
+    gap: 2px;
+    font-size: 13.5px;
+    color: var(--tinte);
+  }
+  .info strong {
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .info .muted {
+    font-size: 12.5px;
+    color: var(--tinte-2);
   }
   .actions {
     display: flex;
-    gap: 0.5rem;
+    gap: 8px;
   }
 </style>

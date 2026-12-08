@@ -140,7 +140,8 @@ describe('C – zone sizes', () => {
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
   });
   it('C4 150x150 → elevated courtyard parking and ~25 trees', () => {
-    const r = run(rect(150, 150));
+    // Hofgarage ausdrücklich (Standard ist seit 21.11.2026 die Tiefgarage)
+    const r = run(rect(150, 150), { parkingSolution: ['underCourtyardParking', 'undergroundParking'] });
     commonChecks(r);
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
     expect(r.parkings).toHaveLength(1);
@@ -149,7 +150,7 @@ describe('C – zone sizes', () => {
     expect(r.trees.length).toBeLessThanOrEqual(40);
   });
   it('C5 300x200 without site division → floors capped at the band maximum (hard band), target not forced, many trees', () => {
-    const r = run(rect(300, 200));
+    const r = run(rect(300, 200), { parkingSolution: ['underCourtyardParking', 'undergroundParking'] }); // Hofgarage ausdrücklich (Standard: Tiefgarage)
     commonChecks(r); // hard band [5,12]: no soft override above averageNumberOfFloorsMax
     // the band maximum (12 storeys) is the hard cap: a big block cannot reach FAR 3 without exceeding it, so the
     // generator stops at 12 storeys and undershoots instead of silently building 15–16 (the old soft-max behaviour)
@@ -281,7 +282,7 @@ describe('F – volume priority', () => {
 
 describe('G – rotation and irregular polygons', () => {
   it('G1 rotated 30° → buildings inside the rotated zone, elevated courtyard parking', () => {
-    const r = run(R8060, {}, { rotation: 30 });
+    const r = run(R8060, { parkingSolution: ['underCourtyardParking', 'undergroundParking'] }, { rotation: 30 }); // Hofgarage ausdrücklich (Standard: Tiefgarage)
     commonChecks(r);
     expect(Math.abs(r.far - 3)).toBeLessThanOrEqual(0.3);
     for (const b of r.buildings) expect(b.transformation.rotation).toBe(0);
@@ -325,11 +326,15 @@ describe('G – rotation and irregular polygons', () => {
 });
 
 describe('H – depth', () => {
-  it('H1 depth 10 → Generic_straight blocks, width 10', () => {
+  it('H1 depth 10 → Laubengang (automatisch unter 11 m), mit laubengang: false Generic_straight, width 10', () => {
+    // 14.11.2026: unter 11 m Tiefe hatte die Engine keine Teilung (Generic); dort ist der Laubengang die naheliegende Typologie
     const r = run(R8060, { slabDepth: 10, slabBuildings: true });
     commonChecks(r);
     for (const b of r.buildings) expect((b.footprint as PolylineFootprint).width).toBe(10);
-    for (const bl of blocksOf(r)) expect(bl.typologyId).toBe('Generic_straight');
+    for (const bl of blocksOf(r)) expect(bl.typologyId).toMatch(/^(LG[3-6]_a|Generic_straight)$/);
+    expect(blocksOf(r).some((bl) => /^LG/.test(bl.typologyId))).toBe(true);
+    const off = run(R8060, { slabDepth: 10, slabBuildings: true, laubengang: false });
+    for (const bl of blocksOf(off)) expect(bl.typologyId).toBe('Generic_straight');
   });
   it('H2 depth 16 → width 16 with AO/AF deep families', () => {
     const r = run(R8060, { slabDepth: 16, lDepth: 16, uDepth: 16, oDepth: 16, slabBuildings: true });
@@ -439,7 +444,10 @@ describe('robustness (beyond the fixtures)', () => {
     const share = (n: string) => names.filter((x) => x === n).length / names.length;
     expect(Math.abs(share('1-bed') - 0.4)).toBeLessThanOrEqual(0.12);
     expect(Math.abs(share('2-bed') - 0.4)).toBeLessThanOrEqual(0.12);
-    expect(Math.abs(share('3-bed') - 0.2)).toBeLessThanOrEqual(0.12);
+    // 0,15 statt 0,12 (12.11.2026, Dok. 41 Schritt 1e): die Teilung meidet Felder, für die der Grundrissgenerator nach
+    // Messung keinen Grundriss findet. 4-Zi-Wohnungen sind als L-Feld am Kern und einseitig heute nicht planbar, ihr
+    // Anteil weicht deshalb stärker vom Ziel ab (gemessen 0,133). Zurück auf 0,12, sobald die 4-Zi-Muster da sind (1f).
+    expect(Math.abs(share('3-bed') - 0.2)).toBeLessThanOrEqual(0.15);
     expect(share('4-bed')).toBe(0);
   });
 });
@@ -471,8 +479,8 @@ describe('height profiles, coverage, high-rise', () => {
   });
   it('stayBelowHighRise caps the storeys at a top floor level of 22 m', () => {
     const r = run(R6040, { averageNumberOfFloorsMin: 8, averageNumberOfFloorsMax: 12, targetFloorAreaRatio: 5, stayBelowHighRise: true, setbackRules: { enabled: false } });
-    // 4 m ground floor + 3.2 m storeys: 7 storeys → 20.8 m, 8 → 24 m
-    expect(Math.max(...floorsOfRun(r))).toBeLessThanOrEqual(7);
+    // 4 m ground floor + 3.0 m storeys (Standard seit 13.11.2026): top floor level of 8 storeys = 4 + 6 × 3 = 22 m, 9 → 25 m
+    expect(Math.max(...floorsOfRun(r))).toBeLessThanOrEqual(8);
     expect(r.result.messages.some((m) => /High-rise/.test(m.message))).toBe(false);
   });
   it('flags sections above the high-rise limit', () => {

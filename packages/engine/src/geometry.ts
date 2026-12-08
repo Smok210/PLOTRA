@@ -250,8 +250,11 @@ export function polylineLength(pts: V[]): number {
 /**
  * Offset an open polyline sideways by d (positive = left) with mitred joins.
  */
-export function offsetPolyline(pts: V[], d: number): V[] {
-  if (Math.abs(d) < EPS || pts.length < 2) return pts.map((p) => ({ ...p }));
+/** Versatz einer Polylinie um d (links positiv); `d` je Segment möglich (Tiefe je Schenkel), Ecken als Schnitt der Versatzlinien */
+export function offsetPolyline(pts: V[], dist0: number | readonly number[]): V[] {
+  const dOf = (i: number): number => (typeof dist0 === 'number' ? dist0 : dist0.length ? dist0[Math.min(i, dist0.length - 1)] : 0);
+  const allZero = typeof dist0 === 'number' ? Math.abs(dist0) < EPS : dist0.every((x) => Math.abs(x) < EPS);
+  if (allZero || pts.length < 2) return pts.map((p) => ({ ...p }));
   const closed = pts.length > 2 && dist(pts[0], pts[pts.length - 1]) < 1e-6;
   const base = closed ? pts.slice(0, -1) : pts;
   const n = base.length;
@@ -261,7 +264,7 @@ export function offsetPolyline(pts: V[], d: number): V[] {
     const a = base[i];
     const b = base[(i + 1) % n];
     const dir = norm(sub(b, a));
-    lines.push({ p: add(a, mul(perp(dir), d)), dir });
+    lines.push({ p: add(a, mul(perp(dir), dOf(i))), dir });
   }
   const out: V[] = [];
   for (let i = 0; i < n; i++) {
@@ -270,7 +273,7 @@ export function offsetPolyline(pts: V[], d: number): V[] {
       continue;
     }
     if (!closed && i === n - 1) {
-      out.push(add(base[n - 1], mul(perp(lines[segs - 1].dir), d)));
+      out.push(add(base[n - 1], mul(perp(lines[segs - 1].dir), dOf(segs - 1))));
       continue;
     }
     const prev = lines[(i - 1 + segs) % segs];
@@ -368,6 +371,59 @@ export function dominantAngle(poly: V[]): number {
     }
   }
   return ang;
+}
+
+/**
+ * Cut narrow protrusions ("ears") off a polygon, e.g. the access strip of a flag lot or a small added parcel: a chain
+ * of vertices between two reflex corners that lie closer together than `maxWidth`. No building fits on such a strip,
+ * but it breaks the generation: the zone inset collapses there (micro edges, no per-edge street inset) and every
+ * building line along that side is split. The result stays inside the input polygon; at most `maxLoss` of the area
+ * is cut off in total.
+ */
+export function removeEars(polyIn: V[], maxWidth: number, maxLoss = 0.1): V[] {
+  let poly = ensureCCW(polyIn);
+  const area0 = polygonArea(poly);
+  let lost = 0;
+  for (let iter = 0; iter < 8; iter++) {
+    const n = poly.length;
+    if (n < 5) break;
+    const reflex = poly.map((v, i) => cross(sub(v, poly[(i - 1 + n) % n]), sub(poly[(i + 1) % n], v)) < -1e-9);
+    let best: { i: number; len: number; area: number } | null = null;
+    for (let i = 0; i < n; i++) {
+      if (!reflex[i]) continue;
+      for (let len = 2; len <= Math.min(6, n - 3); len++) {
+        const j = (i + len + 1) % n;
+        if (!reflex[j]) continue;
+        const a = poly[i];
+        const b = poly[j];
+        if (dist(a, b) >= maxWidth) continue;
+        const chain = [a];
+        for (let k = 1; k <= len; k++) chain.push(poly[(i + k) % n]);
+        chain.push(b);
+        const area = signedArea(chain);
+        if (area <= 1e-6) continue; // not a protrusion
+        // the chord must not cross the rest of the outline
+        let crosses = false;
+        for (let k = j; k !== i; k = (k + 1) % n) {
+          const p = poly[k];
+          const q = poly[(k + 1) % n];
+          if (k === j || (k + 1) % n === i) continue; // edges touching the chord's ends
+          if (segIntersect(a, b, p, q)) {
+            crosses = true;
+            break;
+          }
+        }
+        if (crosses) continue;
+        if (!best || area < best.area) best = { i, len, area };
+      }
+    }
+    if (!best || lost + best.area > maxLoss * area0) break;
+    lost += best.area;
+    const drop = new Set<number>();
+    for (let k = 1; k <= best.len; k++) drop.add((best.i + k) % n);
+    poly = poly.filter((_, k) => !drop.has(k));
+  }
+  return poly;
 }
 
 /**

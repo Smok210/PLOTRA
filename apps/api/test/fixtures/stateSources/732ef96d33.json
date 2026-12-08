@@ -1,0 +1,46 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "baudenkmal.LFDH12107092627805",
+   "geometry": null,
+   "geometry_name": "geometry",
+   "properties": {
+    "inspireID": "LFDH12107092627805",
+    "legalFoundationDate": null,
+    "legalFoundationDocument": "<p>Erbaut: 1826-27</p>\r\n<p>Architekt: Heinrich J. Zengerle, Baurat</p>\r\n<p>Das Bowling-Green auf der Nordseite s&auml;um",
+    "siteDesignation": "baudenkmal",
+    "siteName": "Wiesbaden, Stadt_Wiesbaden_Die Villengebiete_Friedrich-von-Thiersch-Weg 2",
+    "siteProtectionClassification": "cultural",
+    "publicationSource": "http://denkxweb.denkmalpflege-hessen.de/926278/",
+    "designationLegalDefinition": "gruenflaecheHE",
+    "z": null
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "flaechendenkmal.LFDH12107019599403",
+   "geometry": null,
+   "geometry_name": "geometry",
+   "properties": {
+    "inspireID": "LFDH12107019599403",
+    "legalFoundationDate": null,
+    "legalFoundationDocument": "<p>Alwinenstra&szlig;e 1 -25; 2-28</p>\r\n<p>Amselberg 3 - 9; 2 - 6</p>\r\n<p>Augustastra&szlig;e 1-11</p>\r\n<p>Beethovenstra",
+    "siteDesignation": "flaechendenkmal",
+    "siteName": "Wiesbaden, Stadt_Wiesbaden_Die Villengebiete_Gesamtanlage I: Östliches Villengebiet",
+    "siteProtectionClassification": "cultural",
+    "publicationSource": "http://denkxweb.denkmalpflege-hessen.de/195994/",
+    "designationLegalDefinition": "gesamtanlageHE"
+   }
+  }
+ ],
+ "totalFeatures": "unknown",
+ "numberReturned": 2,
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:EPSG::3857"
+  }
+ }
+}

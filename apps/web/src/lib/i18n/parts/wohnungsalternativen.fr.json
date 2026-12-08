@@ -1,0 +1,11 @@
+{
+  "Floor plan alternatives": "Variantes de plan",
+  "{n} for this unit": "{n} pour ce logement",
+  "Searching for alternative room layouts for this unit …": "Recherche de distributions alternatives pour ce logement …",
+  "The alternatives could not be loaded.": "Impossible de charger les variantes.",
+  "This section is edited – reset the edits to adopt an alternative.": "Cette section est modifiée – réinitialisez les modifications pour adopter une variante.",
+  "Room layout {n} – in the plan": "Distribution {n} – dans le plan",
+  "Room layout {n} – adopt": "Distribution {n} – adopter",
+  "In the plan": "Dans le plan",
+  "Adopt this room layout into the plan": "Adopter cette distribution dans le plan"
+}

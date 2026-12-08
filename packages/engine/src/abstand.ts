@@ -1,18 +1,59 @@
 /**
- * Abstandsflächen (setback areas) after the German model building code (MBO § 6, here SächsBO § 6):
+ * Abstandsflächen (setback areas) after the German model building code (§ 6 MBO, Fassung 09/2024). The engine has no
+ * Landesrecht switch: the values used here – 0.4 H, at least 3 m (§ 6 Abs. 5 S. 1), 75° (Abs. 3 Nr. 1), roofs below 70°
+ * one third (Abs. 4), street middle (Abs. 2) – are the same in the MBO, § 6 SächsBO and Art. 6 BayBO (checked 17.11.2026
+ * against the texts; profiles in packages/floorplan/src/data/state-profiles.json). A Land with other values would pass
+ * them in `SetbackRules` (factor, minDepth). Rule:
  * in front of every external wall lies a free strip of depth `factor · H` (0.4 H), at least `minDepth` (3 m).
  * It must lie on the building's own plot and must not overlap another one; walls of the same building that stand
  * at more than 75° to each other are exempt from the overlap rule (inner corners).
- * Roofs (SächsBO § 6 Abs. 4, VwV figures): eaves walls H = Hw + D/3 (pitch < 70°, else + D); gable walls are walls up
+ * Roofs (§ 6 Abs. 4 MBO/SächsBO, VwVSächsBO figures): eaves walls H = Hw + D/3 (pitch < 70°, else + D); gable walls are walls up
  * to the roof outline, so the area follows the gable (depth 0.4 · local height, pentagon / trapezoid); the high wall of
  * a monopitch roof reaches Hw + D. Not modelled: Baulast, 16 m privilege, Gewerbegebiete, dormers, sloped terrain,
  * the § 6 Abs. 5 relief for GK 1/2.
  */
 import { add, centroid, clipPolygon, dist, dot, ensureCCW, mul, norm, perp, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { profileHeightAt, profileRise, roofChain, roofProfile } from './roofProfile.js';
 import type { Roof } from './types.js';
+
+/**
+ * Vorbauten (Dok. 68 §5.5, Stufe 4): bei der Bemessung der Abstandsflächen außer Betracht, wenn sie die Bedingungen des Landes
+ * erfüllen. Werte aus den amtlich abgerufenen Fassungen (Referenzkorpus, Abruf 13.11.2026), § 6 Abs. 6 Nr. 2 bzw. Art. 6 / § 5:
+ * - `maxDepth`: höchstens so weit vor die Außenwand,
+ * - `maxShare`: insgesamt höchstens dieser Anteil der Breite der Außenwand (null = kein Anteilskriterium),
+ * - `maxEach`: jeder Vorbau höchstens so breit (BayBO: je 5 m, LBO BW: 5 m),
+ * - `minBoundaryDist`: Abstand der Vorderseite zur gegenüberliegenden Nachbargrenze (zur Straße hin nicht gefordert).
+ */
+export interface ProjectionRule {
+  law: string;
+  maxDepth: number;
+  maxShare: number | null;
+  maxEach: number | null;
+  minBoundaryDist: number;
+}
+
+export const PROJECTION_RULES: Readonly<Record<string, ProjectionRule>> = {
+  MBO: { law: 'MBO § 6 Abs. 6 Nr. 2', maxDepth: 1.5, maxShare: 1 / 3, maxEach: null, minBoundaryDist: 2 },
+  SN: { law: 'SächsBO § 6 Abs. 6 Nr. 2', maxDepth: 1.5, maxShare: 1 / 3, maxEach: null, minBoundaryDist: 2 },
+  BY: { law: 'BayBO Art. 6 Abs. 6 Nr. 2', maxDepth: 1.5, maxShare: 1 / 3, maxEach: 5, minBoundaryDist: 2 },
+  NW: { law: 'BauO NRW § 6 Abs. 6 Nr. 2', maxDepth: 1.6, maxShare: 1 / 3, maxEach: null, minBoundaryDist: 2 },
+  TH: { law: 'ThürBO § 6 Abs. 6 Nr. 2', maxDepth: 1.6, maxShare: 1 / 3, maxEach: null, minBoundaryDist: 2 },
+  HH: { law: 'HBauO § 6 Abs. 6 Nr. 2', maxDepth: 1.5, maxShare: 1 / 3, maxEach: null, minBoundaryDist: 2.5 },
+  BW: { law: 'LBO BW § 5 Abs. 6 Nr. 2', maxDepth: 1.5, maxShare: null, maxEach: 5, minBoundaryDist: 2 },
+};
+
+/** Regel des Landes (ISO-Kürzel wie „SN“); andere Länder und unbekannte Standorte: MBO (Näherung) */
+export function projectionRuleFor(land?: string | null): ProjectionRule & { exact: boolean } {
+  const r = land ? PROJECTION_RULES[land] : undefined;
+  return r ? { ...r, exact: true } : { ...PROJECTION_RULES.MBO!, exact: false };
+}
 
 export interface SetbackRules {
   enabled: boolean;
+  /** Bundesland (ISO 3166-2 ohne „DE-“) für die Vorbauten-Regel; fehlt = MBO */
+  land?: string | null;
+  /** Vorbauten nach Landesrecht außer Betracht lassen (Standard aus, Schalter in der App) */
+  projections?: boolean;
   /** share of the wall height (MBO/SächsBO: 0.4) */
   factor: number;
   /** minimum depth in m (3 m) */
@@ -28,14 +69,34 @@ export interface SetbackRules {
    * shared underground garage) count as one building.
    */
   overlapSameBuilding?: boolean;
+  /**
+   * Grenzbebauung (Nutzer 20.11.2026, geschlossene Bauweise, § 6 Abs. 1 S. 3 MBO/SächsBO): a wall standing on a plot
+   * edge to a neighbour (no street) needs no setback area there – neither the new wall nor a neighbour's wall on that
+   * line (firewall). Per zone: `zone.properties.boundaryBuilding`; the generator passes it here.
+   */
+  boundaryBuilding?: boolean;
+  /**
+   * Feste Tiefe je Gebäudeklasse statt factor · H (MV § 6 Abs. 5 LBauO M-V: GK 1–3 3 m, GK 4 4 m, GK 5 5 m). Die
+   * Gebäudeklasse wird aus der Wandhöhe geschätzt (gkOfWallHeight, ANNAHME: Fußboden oberstes Geschoss = H − 3,00 m).
+   */
+  depthByGK?: { GK3: number; GK4: number; GK5: number };
 }
+
+/** ANNAHME: Abstand Wandoberkante – Fußboden des obersten Geschosses (Geschoss + Attika), für die Gebäudeklasse aus H */
+export const WALL_TOP_ABOVE_TOP_FFL = 3.0;
+/** Gebäudeklasse aus der Wandhöhe (m): FFB oben ≤ 7 m → GK 1–3, ≤ 13 m → GK 4, sonst GK 5 (§ 2 Abs. 3 MBO) */
+export const gkOfWallHeight = (h: number): 'GK3' | 'GK4' | 'GK5' => {
+  const ffl = h - WALL_TOP_ABOVE_TOP_FFL;
+  return ffl <= 7 + 1e-9 ? 'GK3' : ffl <= 13 + 1e-9 ? 'GK4' : 'GK5';
+};
 
 export const DEFAULT_SETBACK_RULES: SetbackRules = { enabled: true, factor: 0.4, minDepth: 3, exemptAngleDeg: 75 };
 
 /** Generator default: off; the UI switches it on per zone. */
 export const resolveSetbackRules = (r?: Partial<SetbackRules> | null): SetbackRules => ({ ...DEFAULT_SETBACK_RULES, ...(r ?? {}), enabled: r?.enabled ?? false });
 
-export const setbackDepth = (height: number, rules: SetbackRules = DEFAULT_SETBACK_RULES): number => Math.max(rules.minDepth, rules.factor * height);
+export const setbackDepth = (height: number, rules: SetbackRules = DEFAULT_SETBACK_RULES): number =>
+  rules.depthByGK ? rules.depthByGK[gkOfWallHeight(height)] : Math.max(rules.minDepth, rules.factor * height);
 
 /**
  * Pitched roof over one strip part: profile across `across` (unit vector, centred on `center`, width `span`);
@@ -55,10 +116,10 @@ export interface SetbackBuilding {
   group?: string;
   /** Id of the building complex (abutting parts of a split block) – merged before the check */
   complex?: string;
-  parts: { quad: V[]; height: number; roof?: PartRoof }[];
+  /** `base`: Unterkante (m über Gelände) eines Teils im Geschossstapel (Dok. 68); fehlt = 0 */
+  parts: { quad: V[]; height: number; roof?: PartRoof; base?: number }[];
 }
 
-const tanOf = (deg: number) => Math.tan((Math.min(89, Math.max(0, deg)) * Math.PI) / 180);
 
 /**
  * Roof of a strip quad `[a−n·w/2, b−n·w/2, b+n·w/2, a+n·w/2]` (segmentRect order). Ridge along the strip, or across it
@@ -74,33 +135,25 @@ export function partRoof(roof: Roof | undefined, quad: V[]): PartRoof | undefine
   return { roof, center: centroid(quad), across: rotated ? dir : perp(dir), span: rotated ? len : wid };
 }
 
-/** Roof height above the eaves at profile coordinate u (−span/2 … span/2). */
+/** Roof height above the eaves at profile coordinate u (−span/2 … span/2), from the shared cross-section (roofProfile.ts). */
 export function roofHeightAt(r: PartRoof, u: number): number {
   const h = r.span / 2;
-  const uu = Math.max(-h, Math.min(h, u));
-  const t = tanOf(r.roof.angle);
-  if (r.roof.type === 'gable') return (h - Math.abs(uu)) * t;
-  if (r.roof.type === 'truncatedGable') return Math.min(Math.max(0, r.roof.capHeight), (h - Math.abs(uu)) * t);
-  // monopitch
-  return (r.roof.flipped ? h - uu : uu + h) * t;
+  const prof = roofProfile(r.roof, r.span);
+  return prof ? profileHeightAt(prof, Math.max(-h, Math.min(h, u))) : 0;
 }
 
 /** Highest point of the roof above the eaves (D). */
 export function roofRise(r: PartRoof): number {
-  if (r.roof.type === 'monopitch') return r.span * tanOf(r.roof.angle);
-  return roofHeightAt(r, 0);
+  const prof = roofProfile(r.roof, r.span);
+  return prof ? profileRise(prof) : 0;
 }
 
 /** Profile break points (u) where the roof height changes slope. */
 function roofBreaks(r: PartRoof): number[] {
-  if (r.roof.type === 'gable') return [0];
-  if (r.roof.type === 'truncatedGable') {
-    const t = tanOf(r.roof.angle);
-    const run = t > 1e-9 ? Math.max(0, r.roof.capHeight) / t : 0;
-    const x = r.span / 2 - run;
-    return x > 0 ? [-x, x] : [0];
-  }
-  return [];
+  const prof = roofProfile(r.roof, r.span);
+  if (!prof) return [];
+  const h = r.span / 2;
+  return [...new Set(roofChain(prof).pts.map((p) => p[0]).filter((u) => Math.abs(u) < h - 1e-9))];
 }
 
 export type SetbackIssue = 'plot' | 'overlap' | 'building';
@@ -117,22 +170,79 @@ export interface SetbackArea {
   issues: SetbackIssue[];
   /** area (m²) of the rectangle falling off the plot or onto another area/building */
   conflictArea: number;
+  /**
+   * Notes that do not count as a violation. 'street': the area reaches past the middle of an adjoining street
+   * (§ 6 Abs. 2 MBO/SächsBO). Since 20.11.2026 (user) only a note – in built-up streets this is common and usually
+   * settled by the building line or a deviation (Abweichung).
+   */
+  notes?: ('street' | 'boundary')[];
+  /** area (m²) beyond the street middle (note 'street') */
+  streetExcess?: number;
+  /** Unterkante der Wand über Gelände (Geschossstapel, Dok. 68); fehlt = 0 */
+  base?: number;
+  /**
+   * Vorbau (Dok. 68 §5.5): die Fläche beginnt an der Außenwand dahinter (`polygon`); `ownCheck` ist der Teil vor der Vorderseite
+   * des Vorbaus, gegen den das eigene Gebäude geprüft wird; `projection` = wie weit der Vorbau vortritt (m)
+   */
+  projection?: number;
+  ownCheck?: V[];
+  /** Länge der ganzen Wand, zu der die Fläche gehört (m) – kurze Sprungwände der Plastizität, s. STEP_WALL */
+  wallLength?: number;
+}
+
+/**
+ * Sprung- und Leibungswände (Plastizität, Loggien, Vor- und Rücksprünge bis 2 m, Nutzer 26.11.2026): ihre Flächen schneiden
+ * sich mit Flächen und Teilen desselben Gebäudes zwangsläufig (gegenüberliegende Leibungen einer Loggia, Nachbarvorsprung).
+ * Wie Vorbauten (§ 6 Abs. 6 MBO) bleiben solche Konflikte innerhalb eines Gebäudes außer Betracht; Grundstücksgrenze und
+ * andere Gebäude prüft die Fläche weiter.
+ */
+const STEP_WALL = 2;
+
+/** Ein außer Betracht gelassener Vorbau (Vorderseite a–c, Tiefe, Rechtsgrundlage) */
+export interface ProjectionInfo {
+  buildingId: string;
+  a: V;
+  c: V;
+  depth: number;
+  law: string;
 }
 
 export interface SetbackCheck {
   areas: SetbackArea[];
   violations: number;
   conflictArea: number;
+  /** areas with a note 'street' only (past the street middle), not counted in `violations`; Grenzbebauung walls carry 'boundary' */
+  notes: number;
+  /** m² beyond the street middle */
+  streetExcessArea: number;
   /** setback areas of existing (context) buildings that reach onto the checked plots, with their conflicts */
   context?: SetbackArea[];
+  /** Vorbauten, die nach Landesrecht außer Betracht blieben (Dok. 68 §5.5) */
+  projections?: ProjectionInfo[];
+  /** angewandte Vorbauten-Regel; `exact` = eigenes Landesrecht, sonst MBO als Näherung */
+  projectionRule?: ProjectionRule & { exact: boolean };
 }
 
 const SAMPLE = 0.5;
 
 /** Exposed wall runs of a building: quad edges not covered by another part of the same building. */
-function exposedWalls(b: SetbackBuilding): { a: V; c: V; normal: V; height: number; roof?: PartRoof }[] {
-  const out: { a: V; c: V; normal: V; height: number; roof?: PartRoof }[] = [];
-  const quads = b.parts.map((p) => ({ quad: ensureCCW(p.quad), height: p.height, roof: p.roof }));
+export interface ExposedWall {
+  a: V;
+  c: V;
+  normal: V;
+  height: number;
+  roof?: PartRoof;
+  base: number;
+  /** Vorbau: Vorderseite liegt so weit vor der Außenwand (a/c schon auf die Außenwand zurückgesetzt) */
+  projection?: number;
+}
+
+function exposedWalls(b: SetbackBuilding): ExposedWall[] {
+  const out: ExposedWall[] = [];
+  const quads = b.parts.map((p) => ({ quad: ensureCCW(p.quad), height: p.height, roof: p.roof, base: p.base ?? 0 }));
+  // verdeckt: am Boden stehende Teile wie bisher von jedem anderen Teil; ein hochliegender Teil (Staffel, Auskragung)
+  // nur von einem Teil, der seinen ganzen Höhenbereich abdeckt
+  const covers = (o: { base: number; height: number }, q: { base: number; height: number }) => o.base <= q.base + 0.01 && (q.base <= 0.01 || o.height >= q.height - 0.01);
   quads.forEach((q, qi) => {
     const n = q.quad.length;
     for (let i = 0; i < n; i++) {
@@ -145,14 +255,14 @@ function exposedWalls(b: SetbackBuilding): { a: V; c: V; normal: V; height: numb
       const steps = Math.max(1, Math.round(L / SAMPLE));
       let runStart: number | null = null;
       const flush = (endT: number) => {
-        if (runStart !== null && endT - runStart > 0.3) out.push({ a: add(p0, mul(dir, runStart)), c: add(p0, mul(dir, endT)), normal, height: q.height, roof: q.roof });
+        if (runStart !== null && endT - runStart > 0.3) out.push({ a: add(p0, mul(dir, runStart)), c: add(p0, mul(dir, endT)), normal, height: q.height, roof: q.roof, base: q.base });
         runStart = null;
       };
       for (let s = 0; s < steps; s++) {
         const t0 = (s / steps) * L;
         const tm = ((s + 0.5) / steps) * L;
         const probe = add(add(p0, mul(dir, tm)), mul(normal, 0.05));
-        const covered = quads.some((o, oi) => oi !== qi && pointInPolygon(probe, o.quad));
+        const covered = quads.some((o, oi) => oi !== qi && covers(o, q) && pointInPolygon(probe, o.quad));
         if (covered) flush(t0);
         else if (runStart === null) runStart = t0;
       }
@@ -196,14 +306,21 @@ export function wallHeightProfile(a: V, c: V, Hw: number, r: PartRoof | undefine
 }
 
 /** All setback areas of the buildings (without checks). Walls with a varying height give one trapezoid per piece. */
-export function setbackAreas(buildings: SetbackBuilding[], rules: SetbackRules = DEFAULT_SETBACK_RULES): SetbackArea[] {
+export function setbackAreas(
+  buildings: SetbackBuilding[],
+  rules: SetbackRules = DEFAULT_SETBACK_RULES,
+  adjust?: (b: SetbackBuilding, walls: ExposedWall[]) => ExposedWall[],
+): SetbackArea[] {
   const areas: SetbackArea[] = [];
   for (const b of buildings) {
-    for (const w of exposedWalls(b)) {
+    const walls0 = exposedWalls(b);
+    for (const w of adjust ? adjust(b, walls0) : walls0) {
       const prof = wallHeightProfile(w.a, w.c, w.height, w.roof);
       const dir = norm(sub(w.c, w.a));
       // depth = max(min, f·H): insert the points where f·H crosses the minimum so each piece is linear (convex)
       const pts: { s: number; H: number }[] = [];
+      // feste Tiefe je Gebäudeklasse (MV): eine Tiefe je Wand, Klasse aus ihrer höchsten Stelle (Giebel) – keine Stufen am Giebel
+      const fixed = rules.depthByGK ? rules.depthByGK[gkOfWallHeight(Math.max(...prof.map((x) => x.H)))] : null;
       for (let i = 0; i < prof.length; i++) {
         if (i > 0) {
           const p = prof[i - 1];
@@ -217,12 +334,13 @@ export function setbackAreas(buildings: SetbackBuilding[], rules: SetbackRules =
         const p = pts[i - 1];
         const q = pts[i];
         if (q.s - p.s < 0.05) continue;
-        const d0 = setbackDepth(p.H, rules);
-        const d1 = setbackDepth(q.H, rules);
+        const d0 = fixed ?? setbackDepth(p.H, rules);
+        const d1 = fixed ?? setbackDepth(q.H, rules);
         const A = add(w.a, mul(dir, p.s));
         const C = add(w.a, mul(dir, q.s));
         areas.push({
           buildingId: b.id,
+          wallLength: dist(w.a, w.c),
           polygon: [A, C, add(C, mul(w.normal, d1)), add(A, mul(w.normal, d0))],
           depth: Math.max(d0, d1),
           height: Math.max(p.H, q.H),
@@ -230,6 +348,13 @@ export function setbackAreas(buildings: SetbackBuilding[], rules: SetbackRules =
           ok: true,
           issues: [],
           conflictArea: 0,
+          ...(w.base > 0.01 ? { base: w.base } : {}),
+          ...(w.projection
+            ? {
+                projection: w.projection,
+                ownCheck: [add(A, mul(w.normal, w.projection)), add(C, mul(w.normal, w.projection)), add(C, mul(w.normal, Math.max(d1, w.projection + 0.01))), add(A, mul(w.normal, Math.max(d0, w.projection + 0.01)))],
+              }
+            : {}),
         });
       }
     }
@@ -237,8 +362,32 @@ export function setbackAreas(buildings: SetbackBuilding[], rules: SetbackRules =
   return areas;
 }
 
+/** Bounding boxes, cached per polygon: most pairs of areas / parts are far apart and need no clipping at all. */
+type Box = [number, number, number, number];
+const boxes = new WeakMap<V[], Box>();
+const boxOf = (p: V[]): Box => {
+  let b = boxes.get(p);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const q of p) {
+      if (q.x < b[0]) b[0] = q.x;
+      if (q.y < b[1]) b[1] = q.y;
+      if (q.x > b[2]) b[2] = q.x;
+      if (q.y > b[3]) b[3] = q.y;
+    }
+    boxes.set(p, b);
+  }
+  return b;
+};
+const apart = (a: V[], b: V[]): boolean => {
+  const x = boxOf(a);
+  const y = boxOf(b);
+  return x[2] <= y[0] || y[2] <= x[0] || x[3] <= y[1] || y[3] <= x[1];
+};
+
 /** Overlap of a convex rectangle with any simple polygon. */
 const overlapArea = (rect: V[], other: V[]) => {
+  if (apart(rect, other)) return 0;
   const c = clipPolygon(ensureCCW(other), ensureCCW(rect));
   return c.length >= 3 ? polygonArea(c) : 0;
 };
@@ -250,6 +399,33 @@ const overlapArea = (rect: V[], other: V[]) => {
 export interface SetbackPlot {
   polygon: V[];
   streets?: { a: V; b: V; half: number }[];
+  /** Grenzbebauung allowed on the neighbour edges of this plot (see SetbackRules.boundaryBuilding) */
+  boundaryBuilding?: boolean;
+}
+
+/**
+ * Does the wall a→b (of a setback area) stand on a neighbour edge (no street) of the plot, facing across it?
+ * Both wall ends within `tol` of the same edge, parallel, the area (outward normal `n`) lying outside the plot.
+ */
+export function wallOnNeighbourEdge(a: V, b: V, n: V, plot: SetbackPlot, tol = 0.35): boolean {
+  if (dist(a, b) < 1) return false;
+  const P = plot.polygon;
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    const q = P[(i + 1) % P.length];
+    const L = dist(p, q);
+    if (L < 1) continue;
+    const d = norm(sub(q, p));
+    const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
+    const along = (v: V) => dot(sub(v, p), d);
+    if (off(a) > tol || off(b) > tol) continue;
+    if (Math.min(along(a), along(b)) < -tol || Math.max(along(a), along(b)) > L + tol) continue;
+    if (streetHalfFor(p, q, plot.streets) > 0) return false;
+    // the area must lie on the far side of the edge (outside the plot)
+    const mid = add(mul(add(a, b), 0.5), mul(n, 0.5));
+    return !pointInPolygon(mid, P);
+  }
+  return false;
 }
 
 /** Strips in front of the street edges (outside the plot, depth = half street width). */
@@ -317,6 +493,17 @@ export function streetHalfFor(a: V, b: V, streets: { a: V; b: V; half: number }[
   return hits >= 0.6 * N ? h : 0;
 }
 
+/** The street strips of a plot, computed once per plot object (they were rebuilt for every single wall area). */
+const stripCache = new WeakMap<SetbackPlot, V[][]>();
+const stripsOf = (plot: SetbackPlot): V[][] => {
+  let st = stripCache.get(plot);
+  if (!st) {
+    st = streetStrips(plot.polygon, plot.streets ?? []).map(ensureCCW);
+    stripCache.set(plot, st);
+  }
+  return st;
+};
+
 /** Area of convex `rect` outside the plot and outside the street halves in front of it. */
 function outsideArea(rect: V[], plot: SetbackPlot): number {
   const r = ensureCCW(rect);
@@ -327,10 +514,15 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
   // allowed = plot ∪ street strips, by inclusion–exclusion: strips overlap each other at reentrant plot corners and may
   // reach over the plot there; without the corrections those parts counted twice and hid real violations.
   // (convex pieces: rect, strips; the plot may be concave – it is only ever the subject of a convex clip)
-  const strips = streetStrips(plot.polygon, plot.streets ?? []).map(ensureCCW);
+  const strips = stripsOf(plot);
+  // A strip that only touches the rectangle along a line (wall on the street line: the area starts exactly on the plot
+  // edge) clips to a polygon without area. Used as a clip below it cuts nothing – every point lies "inside" a
+  // degenerate polygon – so the whole plot area was subtracted from `allowed` and the wall got a phantom "plot"
+  // violation of the size of the plot. Such leftovers are no strip part.
   const inRect = strips.map((st) => {
+    if (apart(st, r)) return null;
     const c = clipPolygon(st, r);
-    return c.length >= 3 ? ensureCCW(c) : null;
+    return c.length >= 3 && polygonArea(c) > 1e-6 ? ensureCCW(c) : null;
   });
   const sub = (a: V[] | null, clip: V[]) => {
     if (!a) return 0;
@@ -349,6 +541,44 @@ function outsideArea(rect: V[], plot: SetbackPlot): number {
   return Math.max(0, polygonArea(r) - allowed);
 }
 
+/** A neighbour's area whose wall lies on a neighbour edge of `plot` and points into it (firewall on the boundary). */
+function onEdgeInto(e: SetbackArea, plot: SetbackPlot, tol = 0.8): boolean {
+  const a = e.polygon[0];
+  const b = e.polygon[1];
+  if (dist(a, b) < 1) return false;
+  const P = plot.polygon;
+  for (let i = 0; i < P.length; i++) {
+    const p = P[i];
+    const q = P[(i + 1) % P.length];
+    const L = dist(p, q);
+    if (L < 1) continue;
+    const d = norm(sub(q, p));
+    const off = (v: V) => Math.abs(dot(sub(v, p), { x: -d.y, y: d.x }));
+    if (off(a) > tol || off(b) > tol) continue;
+    const along = (v: V) => dot(sub(v, p), d);
+    // overlapping the edge at all (the neighbour's wall may be longer than our edge)
+    if (Math.max(along(a), along(b)) < 0 || Math.min(along(a), along(b)) > L) continue;
+    if (streetHalfFor(p, q, plot.streets) > 0) return false;
+    return pointInPolygon(add(mul(add(a, b), 0.5), mul(e.normal, 0.5)), P);
+  }
+  return false;
+}
+
+/**
+ * The plot with its street strips reaching far across the street (instead of to the middle): what an area covers
+ * beyond the street middle counts as allowed here, so `outsideArea` against it leaves only the hard part (neighbour
+ * plots). Cached per plot object; null without streets.
+ */
+const FAR_STREET = 60;
+const farCache = new WeakMap<SetbackPlot, SetbackPlot | null>();
+function farStreetPlot(plot: SetbackPlot): SetbackPlot | null {
+  if (!farCache.has(plot)) {
+    const st = plot.streets?.filter((x) => x.half > 0) ?? [];
+    farCache.set(plot, st.length ? { polygon: plot.polygon, streets: st.map((x) => ({ ...x, half: Math.max(x.half, FAR_STREET) })) } : null);
+  }
+  return farCache.get(plot)!;
+}
+
 /**
  * Check all setback areas: on the plot (if given), no overlap with each other (inner-corner exemption for walls of the
  * same building at > 75°), no building inside another building's area.
@@ -363,7 +593,18 @@ export function checkSetbacks(
   tolArea = 0.5,
   existing: SetbackBuilding[] = [],
 ): SetbackCheck {
-  const areas = setbackAreas(buildings, rules);
+  // nur auf Wunsch (Dok. 68 §7 Nr. 2 offen; BayBO verlangt untergeordnete, eingeschossige Vorbauten): Standard aus
+  const projRule = rules.projections ? projectionRuleFor(rules.land) : null;
+  const projections: ProjectionInfo[] = [];
+  const plotOf = (id: string): SetbackPlot | null => {
+    const raw = typeof plot === 'function' ? plot(id) : plot;
+    return !raw ? null : Array.isArray(raw) ? { polygon: raw } : raw;
+  };
+  const all = setbackAreas(buildings, rules, projRule ? (b, walls) => applyProjections(b, walls, projRule, plotOf(b.id), projections) : undefined);
+  // Grenzbebauung: areas of walls on a neighbour edge fall away (kept with a note, not checked)
+  const boundaryOk = (p: SetbackPlot | null) => !!p && (!!p.boundaryBuilding || !!rules.boundaryBuilding);
+  const exempt: SetbackArea[] = [];
+  const areas: SetbackArea[] = [];
   const groupOf = new Map(buildings.map((b) => [b.id, b.group ?? b.id]));
   const sameBuilding = (x: string, y: string) => x === y || (groupOf.get(x) ?? x) === (groupOf.get(y) ?? y);
   const cosExempt = Math.cos((rules.exemptAngleDeg * Math.PI) / 180);
@@ -376,22 +617,45 @@ export function checkSetbacks(
     }
     return plots.get(id)!;
   };
+  for (const a of all) {
+    const pl = plotFor(a.buildingId);
+    if (boundaryOk(pl) && wallOnNeighbourEdge(a.polygon[0], a.polygon[1], a.normal, pl!)) {
+      a.notes = ['boundary'];
+      exempt.push(a);
+    } else areas.push(a);
+  }
   for (const a of areas) {
     const plotCCW = plotFor(a.buildingId);
     if (plotCCW) {
       const off = outsideArea(a.polygon, plotCCW);
       if (off > tolArea) {
-        a.issues.push('plot');
-        a.conflictArea += off;
+        // the part in front of a street edge but past its middle is only a note; the rest (neighbour plots) stays hard
+        const far = farStreetPlot(plotCCW);
+        const hard = far ? Math.min(off, outsideArea(a.polygon, far)) : off;
+        const street = off - hard;
+        if (hard > tolArea) {
+          a.issues.push('plot');
+          a.conflictArea += hard;
+        }
+        if (street > tolArea) {
+          a.notes = ['street'];
+          a.streetExcess = street;
+        }
       }
     }
     for (const b of [...buildings, ...existing]) {
       for (const p of b.parts) {
-        // own building: only parts the wall does not belong to and that lie in front of it
-        const ov = overlapArea(a.polygon, p.quad);
+        // own building: only parts the wall does not belong to and that lie in front of it; ein Vorbau steht in der Fläche
+        // seiner Außenwand – geprüft wird das eigene Gebäude erst vor seiner Vorderseite
+        const ov = overlapArea(b.id === a.buildingId && a.ownCheck ? a.ownCheck : a.polygon, p.quad);
         if (ov > tolArea) {
           // with the switch: wings of the same building (or of its group) may stand in its own areas (courtyards)
           if (rules.overlapSameBuilding && sameBuilding(b.id, a.buildingId)) continue;
+          // Geschossstapel (Dok. 68): die Fläche einer hochliegenden Wand (Staffel, Rücksprung) liegt über dem eigenen Dach
+          // darunter; hochliegende Teile des eigenen Gebäudes (Auskragung, gedrehte Geschosse) stehen nicht auf der Fläche
+          if (b.id === a.buildingId && (a.base ?? 0) > 0.01 && p.height <= (a.base ?? 0) + 0.01) continue;
+          if (b.id === a.buildingId && (p.base ?? 0) > 0.01) continue;
+          if (sameBuilding(b.id, a.buildingId) && (a.wallLength ?? Infinity) <= STEP_WALL) continue;
           if (b.id === a.buildingId) {
             // a wing of the same building standing in front of the wall (e.g. courtyard opposite wall)
             const wallDir = norm(sub(a.polygon[1], a.polygon[0]));
@@ -409,7 +673,11 @@ export function checkSetbacks(
       const A = areas[i];
       const B = areas[j];
       if (rules.overlapSameBuilding && sameBuilding(A.buildingId, B.buildingId)) continue;
+      // Sprungwände der Plastizität (Loggienleibungen, Vorsprünge) gegeneinander und gegen die Fassaden desselben Gebäudes
+      if (sameBuilding(A.buildingId, B.buildingId) && Math.min(A.wallLength ?? Infinity, B.wallLength ?? Infinity) <= STEP_WALL) continue;
       if (A.buildingId === B.buildingId) {
+        // Geschossstapel (Dok. 68): Flächen übereinanderliegender Wände desselben Gebäudes sind keine Hofsituation
+        if ((A.base ?? 0) > 0.01 || (B.base ?? 0) > 0.01) continue;
         // walls at > 75° to each other may overlap (inner corners); parallel walls (courtyards) may not
         const da = norm(sub(A.polygon[1], A.polygon[0]));
         const db = norm(sub(B.polygon[1], B.polygon[0]));
@@ -430,11 +698,14 @@ export function checkSetbacks(
   let context: SetbackArea[] | undefined;
   if (existing.length) {
     const plotsUsed = [...new Set(buildings.map((b) => plotFor(b.id)).filter((p): p is SetbackPlot => !!p))];
+    // Grenzbebauung: a neighbour's wall on our neighbour edge (firewall) throws no area onto our plot
+    const onOurBoundary = (e: SetbackArea) => plotsUsed.some((p) => boundaryOk(p) && onEdgeInto(e, p));
     context = setbackAreas(existing, rules).filter(
       (e) =>
-        plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
-        areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
-        buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea)),
+        !onOurBoundary(e) &&
+        (plotsUsed.some((p) => overlapArea(e.polygon, p.polygon) > tolArea) ||
+          areas.some((a) => overlapArea(a.polygon, e.polygon) > tolArea) ||
+          buildings.some((b) => b.parts.some((p) => overlapArea(e.polygon, p.quad) > tolArea))),
     );
     for (const e of context) {
       for (const a of areas) {
@@ -457,12 +728,126 @@ export function checkSetbacks(
   }
   let violations = 0;
   let conflictArea = 0;
+  let notes = 0;
+  let streetExcessArea = 0;
   for (const a of [...areas, ...(context ?? [])]) {
     a.ok = a.issues.length === 0;
     if (!a.ok) violations++;
+    else if (a.notes?.includes('street')) notes++;
     conflictArea += a.conflictArea;
+    streetExcessArea += a.streetExcess ?? 0;
   }
-  return { areas, violations, conflictArea: Math.round(conflictArea * 10) / 10, ...(context ? { context } : {}) };
+  for (const a of exempt) a.ok = true;
+  return {
+    areas: [...areas, ...exempt],
+    violations,
+    conflictArea: Math.round(conflictArea * 10) / 10,
+    notes,
+    streetExcessArea: Math.round(streetExcessArea * 10) / 10,
+    ...(context ? { context } : {}),
+    ...(projRule ? { projectionRule: projRule } : {}),
+    ...(projections.length ? { projections } : {}),
+  };
+}
+
+/**
+ * Vorbauten eines Gebäudes erkennen (nur am Boden stehende Wände): je Fassadenrichtung ist die Ebene mit der größten Wandlänge
+ * die Außenwand; Wandstücke bis `maxDepth` davor sind Vorbauten, wenn sie zusammen höchstens `maxShare` der Fassadenbreite und
+ * je höchstens `maxEach` einnehmen und ihre Vorderseite `minBoundaryDist` zur gegenüberliegenden Nachbargrenze hält (nicht zur
+ * Straße). Ihre Fläche wird ab der Außenwand gemessen; die kurzen Seitenwände (bis `maxDepth`) entfallen.
+ */
+export function applyProjections(b: SetbackBuilding, walls: ExposedWall[], rule: ProjectionRule, plot: SetbackPlot | null, out: ProjectionInfo[]): ExposedWall[] {
+  const ground = walls.filter((w) => w.base <= 0.01);
+  if (ground.length < 3) return walls;
+  const cos3 = Math.cos((3 * Math.PI) / 180);
+  const L = (w: ExposedWall) => dist(w.a, w.c);
+  const clusters: ExposedWall[][] = [];
+  for (const w of ground) {
+    const c = clusters.find((k) => dot(k[0]!.normal, w.normal) > cos3);
+    if (c) c.push(w);
+    else clusters.push([w]);
+  }
+  const replaced = new Map<ExposedWall, ExposedWall>();
+  const fronts: { w: ExposedWall; s0: number; sf: number; n: V; t0: number; t1: number }[] = [];
+  for (const k of clusters) {
+    const n = k[0]!.normal;
+    const t = { x: -n.y, y: n.x };
+    const sOf = (w: ExposedWall) => (dot(w.a, n) + dot(w.c, n)) / 2;
+    // Ebenen nach Lage gruppieren, Außenwand = Ebene mit der größten Länge
+    const levels: { s: number; len: number }[] = [];
+    for (const w of k) {
+      const s = sOf(w);
+      const lv = levels.find((x) => Math.abs(x.s - s) < 0.05);
+      if (lv) lv.len += L(w);
+      else levels.push({ s, len: L(w) });
+    }
+    const main = levels.reduce((m, x) => (x.len > m.len + 1e-6 ? x : m));
+    const cands = k.filter((w) => {
+      const d = sOf(w) - main.s;
+      return d > 0.05 && d <= rule.maxDepth + 0.005;
+    });
+    if (!cands.length) continue;
+    // Breite der Außenwand: Ausdehnung längs der Fassade über Außenwand und Vorbauten
+    const span = k.filter((w) => {
+      const d = sOf(w) - main.s;
+      return d > -0.05 && d <= rule.maxDepth + 0.005;
+    });
+    const ts = span.flatMap((w) => [dot(w.a, t), dot(w.c, t)]);
+    const W = Math.max(...ts) - Math.min(...ts);
+    const ok = cands.filter((w) => {
+      if (rule.maxEach !== null && L(w) > rule.maxEach + 1e-6) return false;
+      if (!plot) return true;
+      // Abstand der Vorderseite zur gegenüberliegenden Nachbargrenze (zur Straße hin nicht gefordert)
+      const m = mul(add(w.a, w.c), 0.5);
+      const hit = rayToPlot(m, n, plot);
+      return !hit || hit.street || hit.dist >= rule.minBoundaryDist - 1e-6;
+    });
+    const total = ok.reduce((sum, w) => sum + L(w), 0);
+    if (!ok.length || (rule.maxShare !== null && total > rule.maxShare * W + 1e-6)) continue;
+    for (const w of ok) {
+      const d = sOf(w) - main.s;
+      replaced.set(w, { ...w, a: sub(w.a, mul(n, d)), c: sub(w.c, mul(n, d)), projection: d });
+      const t0 = Math.min(dot(w.a, t), dot(w.c, t));
+      const t1 = Math.max(dot(w.a, t), dot(w.c, t));
+      fronts.push({ w, s0: main.s, sf: sOf(w), n, t0, t1 });
+      out.push({ buildingId: b.id, a: w.a, c: w.c, depth: Math.round(d * 100) / 100, law: rule.law });
+    }
+  }
+  if (!fronts.length) return walls;
+  // Seitenwände der Vorbauten: kurz (bis maxDepth), zwischen Außenwand und Vorderseite eines anerkannten Vorbaus
+  const isSide = (w: ExposedWall) =>
+    w.base <= 0.01 &&
+    L(w) <= rule.maxDepth + 0.05 &&
+    fronts.some((f) => {
+      if (Math.abs(dot(w.normal, f.n)) > 0.1) return false;
+      const t = { x: -f.n.y, y: f.n.x };
+      const sa = dot(w.a, f.n);
+      const sc = dot(w.c, f.n);
+      const lo = Math.min(sa, sc);
+      const hi = Math.max(sa, sc);
+      const tw = (dot(w.a, t) + dot(w.c, t)) / 2;
+      return Math.abs(lo - f.s0) < 0.06 && Math.abs(hi - f.sf) < 0.06 && tw >= f.t0 - 0.06 && tw <= f.t1 + 0.06;
+    });
+  return walls.filter((w) => !isSide(w)).map((w) => replaced.get(w) ?? w);
+}
+
+/** erster Schnitt eines Strahls (Punkt p, Richtung n) mit dem Grundstücksrand: Abstand und ob die Kante an einer Straße liegt */
+function rayToPlot(p: V, n: V, plot: SetbackPlot): { dist: number; street: boolean } | null {
+  const P = plot.polygon;
+  let best: { dist: number; street: boolean } | null = null;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!;
+    const c = P[(i + 1) % P.length]!;
+    const e = sub(c, a);
+    const den = n.x * e.y - n.y * e.x;
+    if (Math.abs(den) < 1e-9) continue;
+    const w = sub(a, p);
+    const t = (w.x * e.y - w.y * e.x) / den;
+    const u = (w.x * n.y - w.y * n.x) / den;
+    if (t <= 1e-6 || u < -1e-6 || u > 1 + 1e-6) continue;
+    if (!best || t < best.dist) best = { dist: t, street: streetHalfFor(a, c, plot.streets) > 0 };
+  }
+  return best;
 }
 
 /** Height of a building with `floors` storeys. */

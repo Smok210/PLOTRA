@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Grüne Hint-Pill über der Toolbar + HUD (Geschosse, Breite, Höhe, Fläche).
+  // Hinweisleiste über der Werkzeugleiste (D, 17.11.: weiße schwebende Fläche, Tasten als <kbd>) + HUD (Geschosse, Breite, Höhe, Fläche).
   import Icon from '../components/ui/Icon.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { formatNumber } from '../lib/util/math';
@@ -15,7 +15,7 @@
       // line mode: the alignment selector replaces the hint (user request)
       return ws.buildingMode === 'polygon' ? 'polygon' : null;
     }
-    if (ws.tool === 'zone') return ws.parcelMode ? null : 'zone';
+    if (ws.tool === 'zone') return ws.parcelMode ? null : ws.zoneTool === 'tree' ? 'tree' : 'zone';
     if (ws.transformMode === 'move') return 'move';
     if (ws.transformMode === 'rotate') return 'rotate';
     return null;
@@ -29,7 +29,7 @@
     ['right', 'Right', 'align-right']
   ] as const;
 
-  // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<b class="prompt-key">).
+  // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<kbd class="prompt-key">).
   const KEYS: Record<string, string> = { arrows: '←/↑/→', enter: 'Enter ↵', esc: 'Esc', p: 'P', l: 'L' };
   function message(k: string): string {
     switch (k) {
@@ -41,6 +41,8 @@
         return t('Move up/down to set the number of floors, or type a height. Click or {enter} to confirm.');
       case 'zone':
         return t('Click to place vertices. Double-click or {enter} to finish.');
+      case 'tree':
+        return t('Click to plant a tree. {esc} to stop.');
       case 'move':
       case 'rotate':
         // Nutzer 11.11.2026: Schritt-für-Schritt-Hinweis (Basispunkt/Zielpunkt bzw. Drehpunkt) zeigt der Viewport
@@ -79,10 +81,10 @@
   </div>
 {/if}
 
-{#if text && dismissed !== text}
+{#if text && dismissed !== text && message(text)}
   <div class="tool-prompt" role="status" aria-live="polite">
     <span class="msg">
-      {#each keyParts(message(text)) as part, i (i)}{#if part.key}<b class="prompt-key">{part.text}</b>{:else}{part.text}{/if}{/each}
+      {#each keyParts(message(text)) as part, i (i)}{#if part.key}<kbd class="prompt-key">{part.text}</kbd>{:else}{part.text}{/if}{/each}
     </span>
     <span class="prompt-divider"></span>
     <button class="prompt-dismiss" aria-label={t('Dismiss hint')} onclick={() => (dismissed = text)}><Icon name="x" size={14} /></button>
@@ -117,120 +119,153 @@
 {/if}
 
 <style>
+  /* Website-Sprache: Hinweis als Schwebepanel (weiß, Radius 10, Haarlinie + Schwebeschatten), Tasten als Kürzel-Marke
+     (Salbei, Geist Mono Variable), Maße in Geist Mono Variable; der tippbare Wert trägt eine violette Kante. */
   .readout-row.editable .readout-value {
-    outline: 1px solid var(--grey-300);
-    background: var(--white);
+    box-shadow: inset 0 0 0 1px var(--v-300);
   }
   .tool-prompt {
     display: flex;
     align-items: center;
-    gap: 0.6rem;
-    background: var(--green-600);
-    color: var(--green-50);
-    font-size: var(--fs-sm);
-    padding: 0.5rem 0.9rem;
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
+    gap: 10px;
+    background: var(--white);
+    color: var(--tinte);
+    font-size: 13px;
+    line-height: 1.45;
+    padding: 8px 8px 8px 14px;
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
     max-width: 100%;
-    animation: hint-fade 0.4s ease-out;
   }
   .prompt-stack {
     position: absolute;
-    left: 50%;
+    left: calc(50% + var(--ws-left, 0px) / 2);
     bottom: 4.75rem;
     transform: translateX(-50%);
     z-index: 26;
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 0.4rem;
+    gap: 8px;
     width: max-content;
-    max-width: min(44rem, calc(100% - 2rem));
+    max-width: min(44rem, calc(100% - var(--ws-left, 0px) - 2rem));
     pointer-events: none;
   }
   .prompt-stack > * {
     pointer-events: auto;
   }
+  @media (prefers-reduced-motion: no-preference) {
+    .tool-prompt,
+    .draw-align {
+      animation: hint-fade 240ms var(--kurve);
+    }
+  }
   .draw-align {
     display: flex;
     align-items: center;
-    gap: 0.25rem;
+    gap: 2px;
     background: var(--white);
-    border-radius: var(--radius-md);
-    box-shadow: var(--shadow-sm);
-    padding: 0.25rem;
-    font-size: var(--fs-xs);
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+    padding: 4px;
+    font-size: 12.5px;
   }
   .draw-align-lbl {
-    color: var(--grey-500);
-    padding: 0 0.4rem;
+    color: var(--tinte-2);
+    padding: 0 6px 0 8px;
   }
   .draw-align button {
     display: flex;
     align-items: center;
-    gap: 0.3rem;
-    padding: 0.3rem 0.55rem;
-    border-radius: var(--radius-sm);
-    border: 1px solid transparent;
-    color: var(--grey-600);
+    gap: 6px;
+    height: 30px;
+    padding: 0 10px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    font-weight: 500;
+    transition:
+      background-color 160ms var(--kurve),
+      color 160ms var(--kurve),
+      box-shadow 160ms var(--kurve);
   }
   .draw-align button:hover {
-    background: var(--grey-100);
+    background: var(--hover);
+    color: var(--tinte);
   }
   .draw-align button.checked {
-    background: var(--green-100);
-    color: var(--green-500);
-    border-color: var(--green-300);
+    background: var(--v-50);
+    color: var(--v-500);
+    box-shadow: inset 0 0 0 1px var(--zustand);
   }
   .prompt-key {
-    font-weight: 600;
-    color: var(--white);
+    font: 500 11.5px/1.4 var(--font-family-mono);
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    background: var(--salbei);
+    color: var(--tinte);
+    white-space: nowrap;
   }
   .prompt-divider {
     width: 1px;
-    align-self: stretch;
-    background: rgba(255, 255, 255, 0.25);
+    height: 16px;
+    background: var(--linie);
   }
   .prompt-dismiss {
-    color: inherit;
+    color: var(--tinte-2);
     display: flex;
+    padding: 5px;
+    border-radius: var(--r-knopf-s);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
+  .prompt-dismiss:hover {
+    background: var(--hover);
+    color: var(--tinte);
+  }
+  /* Live-Messwerte am Cursor */
   .tool-readout {
     position: fixed;
     z-index: 10000;
     background: var(--white);
-    border-radius: var(--radius-lg);
-    box-shadow: var(--shadow-md);
-    padding: 0.5rem;
+    border-radius: var(--r-kasten);
+    box-shadow: var(--ui-float-shadow);
+    padding: 6px 8px;
     display: flex;
     flex-direction: column;
-    gap: 0.25rem;
+    gap: 2px;
     pointer-events: none;
-    font-size: var(--fs-xs);
+    font-size: 12px;
     min-width: 6.5rem;
   }
   .readout-row {
     display: flex;
     align-items: center;
-    gap: 0.5rem;
-    color: var(--grey-500);
+    gap: 8px;
+    color: var(--tinte-2);
   }
   .readout-value {
     flex: 1;
     text-align: right;
-    background: var(--grey-100);
-    border-radius: var(--radius-xs);
-    padding: 1px 6px;
-    color: var(--grey-700);
+    border-radius: var(--r-marke);
+    padding: 1px 4px;
+    color: var(--tinte);
+    font: 500 12.5px/1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
   }
   .readout-unit {
-    color: var(--grey-400);
+    font-weight: 400;
+    font-size: 11.5px;
+    color: var(--tinte-2);
   }
+  /* getippter Wert = Wertmarke */
   .typed {
-    text-align: right;
-    color: var(--green-600);
-    font-weight: 600;
+    align-self: flex-end;
+    margin-top: 2px;
+    padding: 2px 7px;
+    border-radius: var(--r-marke);
+    background: var(--v-500);
+    color: var(--white);
+    font: 500 11.5px/1.3 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
   }
   @keyframes hint-fade {
     from {

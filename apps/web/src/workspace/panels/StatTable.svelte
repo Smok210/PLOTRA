@@ -40,20 +40,24 @@
 </section>
 
 <style>
-  .stat-section {
-    margin-bottom: 1rem;
+  /* Wertzeilen wie `.wb-werte`: Name links gedämpft (Geist), Wert rechts in Geist Mono Variable, Haarlinie leise dazwischen */
+  .stat-section + :global(.stat-section) {
+    margin-top: 14px;
+    padding-top: 14px;
+    border-top: 1px solid var(--linie-2);
   }
   h4 {
-    font-size: var(--ui-fs-3);
+    font-size: var(--fs-ui);
     font-weight: 600;
-    color: var(--ui-text);
-    margin-bottom: 0.5rem;
+    letter-spacing: -0.005em;
+    color: var(--tinte);
+    margin: 0 0 4px;
     display: flex;
-    gap: 0.35rem;
+    gap: 6px;
     align-items: center;
   }
   .i {
-    font-size: var(--ui-fs-1);
+    display: inline-flex;
     color: var(--ui-text-3);
     cursor: help;
   }
@@ -63,16 +67,21 @@
   .row {
     display: flex;
     justify-content: space-between;
-    gap: 0.5rem;
-    font-size: var(--ui-fs-2);
-    padding: 3px 0;
+    align-items: center;
+    gap: 10px;
+    font-size: var(--fs-wert);
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
+  }
+  .row:last-child {
+    border-bottom: 0;
   }
   .indent dt {
-    padding-left: 0.9rem;
+    padding-left: 12px;
     color: var(--ui-text-3);
   }
   dt {
-    color: var(--ui-text-2);
+    color: var(--tinte-2);
     cursor: help;
   }
   /* redesign: no bullet dashes – alignment and the hairlines carry the structure */
@@ -81,25 +90,24 @@
   }
   dd {
     margin: 0;
-    color: var(--ui-text);
-    font-weight: 500;
+    color: var(--tinte);
+    font: 500 var(--fs-wert) / 1.3 var(--font-family-mono);
     font-variant-numeric: tabular-nums;
     text-align: right;
     display: flex;
     flex-direction: column;
     align-items: flex-end;
   }
+  /* Gruppentrenner: die Zeile davor trägt schon die Haarlinie, hier nur Luft */
   hr {
     border: none;
-    border-top: 1px solid var(--ui-line);
-    margin: 0.35rem 0;
+    margin: 6px 0 0;
   }
   .difference {
-    font-size: 11px;
-    font-weight: 600;
+    font: 500 11.5px/1.3 var(--font-family-mono);
   }
   .positive {
-    color: var(--ui-accent);
+    color: var(--g-600);
   }
   .negative {
     color: var(--ui-danger);

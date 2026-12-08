@@ -80,25 +80,31 @@
   .edit-popup {
     display: flex;
     flex-direction: column;
-    gap: 0.9rem;
+    gap: 14px;
   }
   .two {
     display: grid;
     grid-template-columns: 1fr 1fr;
-    gap: 0.6rem;
+    gap: 10px;
   }
   textarea {
     resize: vertical;
   }
   .count {
-    font-size: var(--fs-2xs);
+    font: 400 11.5px var(--font-family-mono);
+    color: var(--tinte-2);
     text-align: right;
     display: block;
+    margin-top: 4px;
   }
+  /* Fuß wie im Dialog: Haarlinie oben, rechts der eine Hauptknopf */
   .actions {
     display: flex;
     justify-content: flex-end;
-    gap: 0.5rem;
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 16px;
+    border-top: 1px solid var(--linie-2);
   }
   @media (max-width: 480px) {
     .two {

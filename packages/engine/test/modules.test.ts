@@ -87,9 +87,11 @@ describe('typology catalogue', () => {
     expect(count('AF3_a')).toBe(105);
     expect(count('AF4_a')).toBe(115);
     expect(count('AO4_a')).toBe(129);
-    expect(count('AF3_c_corner')).toBe(3);
+    // Eckfamilien: 3 Varianten mit drei Wohnungen (wie im Katalog), dazu Varianten mit vier und fünf Wohnungen am Eckkern (12.11.2026)
+    expect(getVariants('AF3_c_corner').filter((v) => v.units.length === 3)).toHaveLength(3);
+    expect(count('AF3_c_corner')).toBeGreaterThan(3);
     expect(getVariants('AF3_a')[0].variantId).toBe('1');
-    for (const f of FAMILIES) for (const v of getVariants(f.id)) expect(v.units).toHaveLength(f.spans);
+    for (const f of FAMILIES) for (const v of getVariants(f.id)) expect(v.units.length === f.spans || (!!f.corner && (v.units.length === 4 || v.units.length === 5))).toBe(true);
   });
   const block = (L: number, w?: number): Block => ({
     centerline: [
@@ -217,11 +219,15 @@ describe('floor plan per block', () => {
   });
   it('every apartment touches a staircase core (all families, lengths, corner blocks)', () => {
     const cases: { cl: { x: number; y: number }[]; w: number; units: string[]; id: string }[] = [];
-    for (const f of FAMILIES) {
+    // Mittelgang (Dok. 63): die Wohnungen gegenüber dem Kern liegen am Flur, nicht am Kern
+    // (Eckkern mit Laubengängen, Nutzer 29.11.2026: die Armwohnungen liegen an der Galerie ab Eckkern – geprüft mit dem Generator,
+    // packages/floorplan test/integration/eckkernLaubengang.test.ts)
+    for (const f of FAMILIES.filter((x) => !x.mittelgang && !x.eckkern)) {
       for (const r of f.ranges) {
         const w = (r.w[0] + r.w[1]) / 2;
         for (const L of [r.L[0], (r.L[0] + r.L[1]) / 2, r.L[1]]) {
-          for (const v of getVariants(f.id).slice(0, 6)) {
+          // Eckvarianten mit vier Wohnungen brauchen das Eckquadrat mit beiden Schenkeln (nicht bei den kürzesten Ecken)
+          for (const v of getVariants(f.id).slice(0, 6).filter((x) => !f.corner || x.units.length === 3 || L >= 29)) {
             const cl = f.corner
               ? [
                   { x: 0, y: 0 },
@@ -259,7 +265,16 @@ describe('floor plan per block', () => {
           buildingId: 'b',
           cfg: DEFAULT_BLOCK_PLAN_CONFIG,
         });
+        // Laubengang: jede Wohnung liegt mit mindestens einer Türbreite an der Galerie (nicht am Kern)
+        // (die Laubengang-Ecke liegt gespiegelt: Galerie an der Hofseite, d. h. an y1 bei einer Linksdrehung)
+        const gal = p.teilung?.access === 'laubengang' ? -c.w / 2 + DEFAULT_BLOCK_PLAN_CONFIG.outerWallThickness + 1.35 : null;
         p.layout.tiles.forEach((unit, i) => {
+          if (gal !== null) {
+            const at = (lo: boolean) => unit.filter((t) => Math.abs((lo ? t.y0 : -t.y1) - gal) < 1e-6).reduce((s, t) => s + t.x1 - t.x0, 0);
+            const front = Math.max(at(true), at(false));
+            if (front < 1.25) throw new Error(`${c.id} w=${c.w} unit ${i} (${c.units[i]}) an der Galerie nur ${front.toFixed(2)} m`);
+            return;
+          }
           const contact = coreContact(unit, p.layout.cores);
           if (contact < 0.99) throw new Error(`${c.id} L=${c.cl.length} w=${c.w} unit ${i} (${c.units[i]}) contact ${contact.toFixed(2)} m`);
         });

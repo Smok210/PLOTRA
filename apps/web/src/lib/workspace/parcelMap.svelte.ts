@@ -3,10 +3,12 @@
 // hovered/selected via feature-state; clicking selects adjoining parcels (a disconnected one starts over). The union
 // outline (lon/lat) is handed to the workspace, which turns it into a "Site boundary" zone.
 import type mapboxgl from 'mapbox-gl';
-import { http } from '../api/http';
-import { localToLonLat, lonLatToLocal, polygonArea } from '../util/geo';
+import { http, TIMEOUT } from '../api/http';
+import { localToLonLat, lonLatToLocal, pointInPolygon, polygonArea } from '../util/geo';
 import { adjoining, toLocalParcels, unionOutline, type LocalParcel } from './parcels.svelte';
+import { enclosedNeighbours, isStreetUse } from './parcelEnclosed';
 
+import { PAL } from '../palette.gen';
 interface ParcelFeature {
   type: 'Feature';
   id: string;
@@ -65,8 +67,8 @@ export class ParcelMapLayer {
       type: 'fill',
       source: SRC,
       paint: {
-        // UI palette: hover green-300, selection green-400
-        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#5b4ba3', '#9c8ad0'],
+        // angewählte Flurstücke Blau (Nutzer 26.11.2026), sonst Fog
+        'fill-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.siteSelect, PAL.fog100],
         'fill-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 0.28, ['boolean', ['feature-state', 'hover'], false], 0.25, 0.01]
       }
     });
@@ -75,7 +77,7 @@ export class ParcelMapLayer {
       type: 'line',
       source: SRC,
       paint: {
-        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], '#5b4ba3', '#5c706c'],
+        'line-color': ['case', ['boolean', ['feature-state', 'selected'], false], PAL.siteSelect, PAL.graphite75],
         'line-width': ['case', ['boolean', ['feature-state', 'selected'], false], 2.5, 0.9],
         'line-opacity': ['case', ['boolean', ['feature-state', 'selected'], false], 1, 0.5]
       }
@@ -114,6 +116,8 @@ export class ParcelMapLayer {
     try {
       const fc = await http.get<{ features: ParcelFeature[]; provider: string | null; attribution?: string }>('/property-search/parcels', {
         query: { bbox: bbox.map((v) => v.toFixed(6)).join(',') },
+        // Bavaria derives parcels from map tiles; the first load of an area can take up to a minute
+        timeout: TIMEOUT.long,
         signal: ctrl.signal
       });
       if (ctrl.signal.aborted) return;
@@ -177,6 +181,67 @@ export class ParcelMapLayer {
     this.selectedIds = ids;
     this.site = this.computeSite();
     this.onSelection();
+  }
+
+  /** geladene Flurstücke sind da (für den Vorschlag aus der Projektbeschreibung, Dok. 88 §14) */
+  whenReady(timeoutMs = 8000): Promise<boolean> {
+    return new Promise((resolve) => {
+      const start = Date.now();
+      const tick = () => {
+        if (this.status === 'ready' && this.features.size) return resolve(true);
+        if (this.status === 'unsupported' || this.status === 'error' || Date.now() - start > timeoutMs) return resolve(false);
+        setTimeout(tick, 150);
+      };
+      tick();
+    });
+  }
+
+  /** Flurstück an einem Punkt (lon/lat) bzw. mit dieser Nummer im Namen („Flurstück 2523/19“); null, wenn keines oder mehrere */
+  findParcel(at: [number, number] | null, number?: string | null): string | null {
+    if (number) {
+      const re = new RegExp(`Flurstück ${number.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&')}(?![\\d/])`);
+      const hits = [...this.features.values()].filter((f) => re.test(f.properties.label ?? ''));
+      if (hits.length === 1) return String(hits[0].id);
+      if (hits.length > 1 && at) {
+        const near = hits.find((f) => this.contains(f, at));
+        if (near) return String(near.id);
+      }
+    }
+    if (!at) return null;
+    const f = [...this.features.values()].find((f) => this.contains(f, at));
+    return f ? String(f.id) : null;
+  }
+
+  /**
+   * Kleine, eingeschlossene Nachbar-Flurstücke zu `ids` (Restflächen am Block, Nutzer 28.11.2026: „beim Grundstück fehlt ein
+   * Flurstück“) – siehe `enclosedNeighbours`. Nur aus den geladenen Flurstücken.
+   */
+  enclosedFor(ids: string[]): string[] {
+    const first = this.features.get(ids[0] ?? '');
+    const p0 = first?.geometry.coordinates[0]?.[0]?.[0];
+    if (!p0) return [];
+    const ref: [number, number] = [p0[0], p0[1]];
+    const conv = (f: ParcelFeature) => ({
+      id: String(f.id),
+      ring: (f.geometry.coordinates[0]?.[0] ?? []).slice(0, -1).map((c) => lonLatToLocal(c[0], c[1], ref)),
+      area: f.properties.area ?? 0,
+      street: isStreetUse(f.properties.landUse)
+    });
+    const all = [...this.features.values()].map(conv);
+    const sel = all.filter((p) => ids.includes(p.id));
+    return enclosedNeighbours(sel, all);
+  }
+
+  /** Bezeichnungen (Nummern) der Flurstücke */
+  labelsOf(ids: string[]): string[] {
+    return ids.map((id) => (this.features.get(id)?.properties.label ?? id).replace(/^.*Flurstück\s*/, ''));
+  }
+
+  private contains(f: ParcelFeature, at: [number, number]): boolean {
+    return f.geometry.coordinates.some((poly) => {
+      const outer = poly[0];
+      return !!outer && pointInPolygon({ x: at[0], y: at[1] }, outer.map((c) => ({ x: c[0], y: c[1] })));
+    });
   }
 
   clear() {

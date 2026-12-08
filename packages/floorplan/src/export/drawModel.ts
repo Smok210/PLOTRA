@@ -13,9 +13,11 @@ import {
   type Zone,
 } from '@/model';
 import { fmtM2 } from '@/core';
+import { ringSmokeDoors, smokeDoorAt } from '@/gen/floor/hochhausCore';
 import { areaMm2, bboxOf, expandRect, intersection, mergeIntervals, normDeg, polygonBBox, rectToPolygon, toPlanPoint } from '@/geom';
-import { furnishPrims } from './furnish';
+import { furnishPrims, withNormDoors } from './furnish';
 import { wallContours, type WallQuad } from './wallOutline';
+import { liftDoorOf, liftDoorSpan } from '../gen/detail/liftDoor';
 
 export interface DrawOptions {
   frame: 'plan' | 'local';
@@ -315,7 +317,12 @@ function regionRects(floor: FloorPlan): Map<Id, Rect[]> {
     for (const f of u.freisitz) m.set(f.id, [f.rect]);
   }
   for (const cs of floor.circulation) m.set(cs.id, [cs.rect]);
-  for (const c of floor.cores) m.set(c.id, [c.placement.rect]);
+  for (const c of floor.cores) {
+    m.set(c.id, [c.placement.rect]);
+    // Dok. 78 G3: Vorräume des Hochhauskerns (Aufschlagseite der Flurtüren)
+    c.hochhaus?.lobbies.forEach((l, i) => m.set(`${c.id}:vorraum${i}`, [l]));
+    if (c.hochhaus) m.set(`${c.id}:treppe`, [c.stairRect]);
+  }
   return m;
 }
 
@@ -351,9 +358,21 @@ function doorPrims(c: Ctx, d: Door, w: Wall | undefined, regions: Map<Id, Rect[]
   const face = (side * w.thickness) / 2;
   // threshold / jamb line on the swing-side face
   if (d.swing === 'sliding') {
-    const off = face + side * 60;
-    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, t - half, off), at(f, t + half, off)] });
-    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, t - half + s * d.clearWidth, off + side * 40), at(f, t + half + s * d.clearWidth, off + side * 40)] });
+    // Schiebetür (Nutzer 26.11.2026: „keine Tür und ein komischer Strich“): Blatt geschlossen vor der Öffnung, an beiden Seiten 5 cm
+    // über die Leibung, als Doppellinie (Blattdicke 4 cm); Pfeil in Laufrichtung zur Seite des Anschlags
+    const off = face + side * 50;
+    const lo = t - half - 50;
+    const hi = t + half + 50;
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, lo, off), at(f, hi, off)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, lo, off + side * 40), at(f, hi, off + side * 40)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, lo, off), at(f, lo, off + side * 40)] });
+    push(c, { ...base, style: 'door', kind: 'line', pts: [at(f, hi, off), at(f, hi, off + side * 40)] });
+    const ay = off + side * 220;
+    const a0 = t - s * 200;
+    const a1 = t + s * 200;
+    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, a0, ay), at(f, a1, ay)] });
+    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, a1, ay), at(f, a1 - s * 90, ay + 70)] });
+    push(c, { ...base, style: 'doorSwing', kind: 'line', pts: [at(f, a1, ay), at(f, a1 - s * 90, ay - 70)] });
     return;
   }
   const hinge = at(f, t + s * half, face);
@@ -414,7 +433,7 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   if (wid < 2 * fw) return;
   const L = core.landing;
   // Geschosspodest at the low end of the long axis if the landing lies there
-  const landLow = alongY ? (L.y1 <= s.y0 + 1 || (L.y0 + L.y1) / 2 < (s.y0 + s.y1) / 2) : (L.x1 <= s.x0 + 1 || (L.x0 + L.x1) / 2 < (s.x0 + s.x1) / 2);
+  const landLow = core.hochhaus ? core.hochhaus.stairEntryLow : alongY ? (L.y1 <= s.y0 + 1 || (L.y0 + L.y1) / 2 < (s.y0 + s.y1) / 2) : (L.x1 <= s.x0 + 1 || (L.x0 + L.x1) / 2 < (s.x0 + s.x1) / 2);
   const p0 = alongY ? s.y0 : s.x0;
   const p1 = alongY ? s.y1 : s.x1;
   // Zwischenpodest line
@@ -436,7 +455,271 @@ function stairSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'c
   }
 }
 
-function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
+/**
+ * Dok. 78 G3: Hochhauskern – Treppenraum, Vorräume, Feuerwehraufzug, zweiter Aufzug, Technik und Schächte als eigene Räume
+ * (dazwischen die Kernwände), innere Türen: Treppenraumtür schlägt in den Treppenraum (Fluchtrichtung), Fahrschachttüren als
+ * Schiebetüren. Das Podest ist hier der Flur (gezeichnet vom Flur), deshalb kein eigenes Podestrechteck.
+ */
+/**
+ * Treppenraum des Hochhauskerns (Prüfbericht Dok. 80): das Geschosspodest (1,50 m) liegt IM Treppenraum an der Türseite, dahinter
+ * die beiden Läufe, am anderen Ende das Zwischenpodest. Stufenlinien je Auftritt, Treppenauge zwischen den Läufen.
+ */
+/**
+ * Dok. 81 §22: Scherentreppenhaus (K3-S) – Geschosspodeste an beiden Schachtenden, dazwischen zwei einläufige Läufe nebeneinander,
+ * getrennt durch die feuerbeständige Wand; jeder Lauf gehört abwechselnd zum einen und zum anderen Treppenraum.
+ */
+function scissorSteps(c: Ctx, core: CoreLayout, base: { layer: DxfLayer; style: 'core'; elementId: Id; zone: Zone }): void {
+  const s = core.stairRect;
+  const fw = core.flightWidth;
+  const alongY = s.y1 - s.y0 > s.x1 - s.x0;
+  const p0 = alongY ? s.y0 : s.x0;
+  const p1 = alongY ? s.y1 : s.x1;
+  const q0 = alongY ? s.x0 : s.y0;
+  const q1 = alongY ? s.x1 : s.y1;
+  const LAND = 1500;
+  if (p1 - p0 < 2 * LAND + 1000) return;
+  const a = p0 + LAND;
+  const b = p1 - LAND;
+  const seg = (t: number, u0: number, u1: number) => (alongY ? [{ x: Math.round(u0), y: Math.round(t) }, { x: Math.round(u1), y: Math.round(t) }] : [{ x: Math.round(t), y: Math.round(u0) }, { x: Math.round(t), y: Math.round(u1) }]);
+  const run = (u: number, t0: number, t1: number) => (alongY ? [{ x: Math.round(u), y: Math.round(t0) }, { x: Math.round(u), y: Math.round(t1) }] : [{ x: Math.round(t0), y: Math.round(u) }, { x: Math.round(t1), y: Math.round(u) }]);
+  // Podestkanten über die ganze Schachtbreite
+  push(c, { ...base, kind: 'line', pts: seg(a, q0, q1) });
+  push(c, { ...base, kind: 'line', pts: seg(b, q0, q1) });
+  // Trennwand zwischen den Läufen (beide Wandseiten)
+  const w0 = q0 + fw;
+  const w1 = q1 - fw;
+  push(c, { ...base, kind: 'line', pts: run(w0, a, b) });
+  push(c, { ...base, kind: 'line', pts: run(w1, a, b) });
+  // Stufen beider Läufe
+  const n = Math.max(1, (core.placement.baustein.risers ?? 18) - 1);
+  for (let k = 1; k < n; k++) {
+    const t = a + ((b - a) * k) / n;
+    push(c, { ...base, kind: 'line', pts: seg(t, q0, w0) });
+    push(c, { ...base, kind: 'line', pts: seg(t, w1, q1) });
+  }
+}
+
+function hhStairSteps(c: Ctx, core: CoreLayout, entryLow: boolean, base: { layer: DxfLayer; style: 'core'; elementId: Id; zone: Zone }): void {
+  const s = core.stairRect;
+  const fw = core.flightWidth;
+  const alongY = s.y1 - s.y0 >= s.x1 - s.x0;
+  const p0 = alongY ? s.y0 : s.x0;
+  const p1 = alongY ? s.y1 : s.x1;
+  const q0 = alongY ? s.x0 : s.y0;
+  const q1 = alongY ? s.x1 : s.y1;
+  const LAND = 1500;
+  if (p1 - p0 < LAND + fw + 500) return;
+  const land = entryLow ? p0 + LAND : p1 - LAND;
+  const zw = entryLow ? p1 - fw : p0 + fw;
+  const seg = (t: number, a: number, b: number) => (alongY ? [{ x: Math.round(a), y: Math.round(t) }, { x: Math.round(b), y: Math.round(t) }] : [{ x: Math.round(t), y: Math.round(a) }, { x: Math.round(t), y: Math.round(b) }]);
+  push(c, { ...base, kind: 'line', pts: seg(land, q0, q1) });
+  push(c, { ...base, kind: 'line', pts: seg(zw, q0, q1) });
+  const lo = Math.min(land, zw);
+  const hi = Math.max(land, zw);
+  const mid = Math.round((q0 + q1) / 2);
+  push(c, { ...base, kind: 'line', pts: alongY ? [{ x: mid, y: Math.round(lo) }, { x: mid, y: Math.round(hi) }] : [{ x: Math.round(lo), y: mid }, { x: Math.round(hi), y: mid }] });
+  const n = Math.max(1, Math.ceil((core.placement.baustein.risers ?? 18) / 2) - 1);
+  for (let k = 1; k < n; k++) {
+    const t = lo + ((hi - lo) * k) / n;
+    push(c, { ...base, kind: 'line', pts: seg(t, q0, q0 + fw) });
+    push(c, { ...base, kind: 'line', pts: seg(t, q1 - fw, q1) });
+  }
+}
+
+/** Länge des notwendigen Flurs, ab der eine Rauchschutztür ihn in Rauchabschnitte teilt (SächsBO § 36 Abs. 3, Soll 30 m) */
+const RAUCHABSCHNITT_MM = 30000;
+
+/**
+ * Dok. 78 G3 (Prüfbericht Dok. 80): Flurring des Punkthaus-Hochhauses über 30 m – zweiflügelige Rauchschutztür (rauchdicht,
+ * selbstschließend) in der Mitte des Flurstreifens gegenüber dem Kern; beide Rauchabschnitte führen zu den Vorräumen.
+ */
+function rauchschutzPrims(c: Ctx, floor: FloorPlan): void {
+  // Weg C (Dok. 81 Phase G): Mittelgang zwischen zwei Treppenräumen über 30 m – Rauchschutztür in der Mitte zwischen den Kernen
+  for (const sp of floor.circulation.filter((x) => x.kind === 'CORRIDOR')) {
+    const len = Math.max(sp.rect.x1 - sp.rect.x0, sp.rect.y1 - sp.rect.y0);
+    const m = len > RAUCHABSCHNITT_MM ? smokeDoorAt(sp, floor.cores) : null;
+    if (m === null) continue;
+    const r = sp.rect;
+    const horiz = r.x1 - r.x0 >= r.y1 - r.y0;
+    const a = horiz ? r.y0 : r.x0;
+    const b = horiz ? r.y1 : r.x1;
+    smokeDoorPrims(c, `${sp.id}:rs`, horiz, m, a, b);
+  }
+  // Dok. 81 §21: Flurring mit zwei Treppenräumen (Punkthaus Weg C) – zwei Rauchschutztüren, je Rauchabschnitt ein Treppenraum
+  ringSmokeDoors(floor.circulation, floor.cores).forEach((d, i) => smokeDoorPrims(c, `ring:rs:${i}`, d.horiz, d.m, d.horiz ? d.rect.y0 : d.rect.x0, d.horiz ? d.rect.y1 : d.rect.x1));
+  for (const core of floor.cores) {
+    if (!core.hochhaus) continue;
+    const strips = floor.circulation.filter((x) => x.kind === 'CORRIDOR').map((x) => x.rect);
+    const land = floor.circulation.find((x) => x.kind === 'LANDING' && x.coreId === core.id)?.rect;
+    if (!land || strips.length < 3) continue;
+    const len = [...strips, land].reduce((a, r) => a + Math.max(r.x1 - r.x0, r.y1 - r.y0), 0);
+    if (len <= RAUCHABSCHNITT_MM) continue;
+    const lc = { x: (land.x0 + land.x1) / 2, y: (land.y0 + land.y1) / 2 };
+    const far = [...strips].sort((a, b) => Math.hypot((b.x0 + b.x1) / 2 - lc.x, (b.y0 + b.y1) / 2 - lc.y) - Math.hypot((a.x0 + a.x1) / 2 - lc.x, (a.y0 + a.y1) / 2 - lc.y))[0]!;
+    const horiz = far.x1 - far.x0 >= far.y1 - far.y0;
+    const m = horiz ? Math.round((far.x0 + far.x1) / 2) : Math.round((far.y0 + far.y1) / 2);
+    const a = horiz ? far.y0 : far.x0;
+    const b = horiz ? far.y1 : far.x1;
+    smokeDoorPrims(c, `${core.id}:rs`, horiz, m, a, b);
+  }
+}
+
+/** zweiflügelige Rauchschutztür quer im Flur an der Stelle `m` (Flurwände bei a und b) */
+function smokeDoorPrims(c: Ctx, id: string, horiz: boolean, m: number, a: number, b: number): void {
+  const half = (b - a) / 2;
+  const base = { layer: DXF_LAYERS.door, elementId: id } as const;
+  const P = (t: number, q: number): Vec2 => (horiz ? { x: Math.round(t), y: Math.round(q) } : { x: Math.round(q), y: Math.round(t) });
+  // Blätter von beiden Wandseiten bis zur Mitte, je ein Viertelkreis
+  push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, a), P(m + half, a)] });
+  push(c, { ...base, style: 'door', kind: 'line', pts: [P(m, b), P(m + half, b)] });
+  push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, a)], arc: { center: P(m, a), r: half, startDeg: horiz ? 0 : 0, endDeg: horiz ? 90 : 90 } });
+  push(c, { ...base, style: 'doorSwing', kind: 'arc', pts: [P(m, b)], arc: { center: P(m, b), r: half, startDeg: horiz ? 270 : 180, endDeg: horiz ? 360 : 270 } });
+  push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [P(m - 450, (a + b) / 2)], text: 'RS', textHeight: 180, elementId: id });
+}
+
+function corePrimsHH(c: Ctx, core: CoreLayout, hh: NonNullable<CoreLayout['hochhaus']>, pair = false): void {
+  const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
+  const label = (r: Rect, text: string) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((r.x0 + r.x1) / 2), y: Math.round((r.y0 + r.y1) / 2) }], text: `${text}\n${fmtM2(areaMm2(r) / 1e6)}`, textHeight: ROOM_TEXT_HEIGHT, elementId: core.id });
+  // Rettungsweg (Sicherheitstreppenraum, Vorräume) farblich abgesetzt (Dok. 81 Phase B)
+  const esc = { ...base, style: 'escape' as const };
+  rectPrim(c, core.stairRect, esc);
+  if (core.placement.baustein.hochhaus?.variant === 'K3-S') scissorSteps(c, core, base);
+  else hhStairSteps(c, core, hh.stairEntryLow, base);
+  // Weg A (K1-G): der offene Gang ist die Galerie (eigene Zeichnung); der Vorraum des zweiten Aufzugs ist kein Rettungsweg
+  const lobMeta = core.placement.baustein.hochhaus?.lobbies ?? [];
+  const gang = lobMeta.some((l) => l.open);
+  hh.lobbies.forEach((l, i) => {
+    if (lobMeta[i]?.open) return;
+    // K1-M: der Durchgang zum offenen Gang ist Rettungsweg (notwendiger Flur)
+    rectPrim(c, l, gang && !lobMeta[i]?.stair && !lobMeta[i]?.passage ? base : esc);
+  });
+  if (core.liftRect) {
+    rectPrim(c, core.liftRect, base);
+    crossLines(c, core.liftRect, base);
+  }
+  if (hh.lift2) {
+    rectPrim(c, hh.lift2, base);
+    crossLines(c, hh.lift2, base);
+  }
+  for (const t of hh.technik) rectPrim(c, t, base);
+  const sb = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: core.id };
+  for (const sh of core.shafts) rectPrim(c, sh, sb);
+  // Türöffnungen in den Kernwänden (weiß überdeckt), dann Türblatt bzw. Schiebetür
+  const WALL = 250;
+  for (const [k, d] of hh.doors.entries()) {
+    if (d.kind === 'flur') continue;
+    // Türen am offenen Gang (K1-G) zeichnet die Wand Kern | Galerie (detailFloor)
+    if (lobMeta[core.placement.baustein.hochhaus?.doors[k]?.lobby ?? -1]?.open) continue;
+    // K3-S: Treppenraumtüren in der Kernaußenwand zeichnet die Wand Kern | Flur (detailFloor)
+    if (d.kind === 'treppe' && core.placement.baustein.hochhaus?.doors[k]?.lobby === -1) continue;
+    const horiz = d.seg.a.y === d.seg.b.y;
+    const lo = horiz ? Math.min(d.seg.a.x, d.seg.b.x) : Math.min(d.seg.a.y, d.seg.b.y);
+    const hi = horiz ? Math.max(d.seg.a.x, d.seg.b.x) : Math.max(d.seg.a.y, d.seg.b.y);
+    const ax = horiz ? d.seg.a.y : d.seg.a.x;
+    const gap: Rect = horiz ? { x0: lo, y0: ax - WALL / 2 - 10, x1: hi, y1: ax + WALL / 2 + 10 } : { x0: ax - WALL / 2 - 10, y0: lo, x1: ax + WALL / 2 + 10, y1: hi };
+    push(c, { layer: DXF_LAYERS.wallCore, style: 'gap', kind: 'polygon', pts: rectToPolygon(gap).outer, closed: true, elementId: core.id });
+    const db = { layer: DXF_LAYERS.door, elementId: `${core.id}:${d.id}` } as const;
+    if (d.kind === 'treppe') {
+      // Blatt in den Treppenraum: Seite der Wand, auf der der Treppenraum liegt
+      const s = core.stairRect;
+      const side = horiz ? ((s.y0 + s.y1) / 2 > ax ? 1 : -1) : ((s.x0 + s.x1) / 2 > ax ? 1 : -1);
+      const face = ax + (side * WALL) / 2;
+      const hinge = horiz ? { x: lo, y: face } : { x: face, y: lo };
+      const w = hi - lo;
+      const leaf = horiz ? { x: lo, y: face + side * w } : { x: face + side * w, y: lo };
+      push(c, { ...db, style: 'door', kind: 'line', pts: [hinge, leaf] });
+      const [st, en] = horiz ? (side > 0 ? [0, 90] : [270, 360]) : (side > 0 ? [0, 90] : [90, 180]);
+      push(c, { ...db, style: 'doorSwing', kind: 'arc', pts: [hinge], arc: { center: hinge, r: w, startDeg: st, endDeg: en } });
+    } else {
+      const off = 40;
+      push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax - off }, { x: hi, y: ax - off }] : [{ x: ax - off, y: lo }, { x: ax - off, y: hi }] });
+      push(c, { ...db, style: 'door', kind: 'line', pts: horiz ? [{ x: lo, y: ax + off }, { x: hi, y: ax + off }] : [{ x: ax + off, y: lo }, { x: ax + off, y: hi }] });
+    }
+  }
+  // Wandhydrant mit nasser Steigleitung je Vorraum (Nr. 6.3.2.1): Nische 0,80 × 0,25 m in der Mitte einer Wand ohne Tür;
+  // Weg A: nur am offenen Gang (in der Kernwand zum Gang)
+  for (const [i, l] of hh.lobbies.entries()) {
+    if (gang && !lobMeta[i]?.open) continue;
+    const cx = Math.round((l.x0 + l.x1) / 2);
+    const cy = Math.round((l.y0 + l.y1) / 2);
+    const cands: { n: Rect; t: Vec2 }[] = [
+      { n: { x0: l.x1 - 250, y0: cy - 400, x1: l.x1, y1: cy + 400 }, t: { x: l.x1 - 470, y: cy } },
+      { n: { x0: l.x0, y0: cy - 400, x1: l.x0 + 250, y1: cy + 400 }, t: { x: l.x0 + 470, y: cy } },
+      { n: { x0: cx - 400, y0: l.y1 - 250, x1: cx + 400, y1: l.y1 }, t: { x: cx, y: l.y1 - 430 } },
+      { n: { x0: cx - 400, y0: l.y0, x1: cx + 400, y1: l.y0 + 250 }, t: { x: cx, y: l.y0 + 430 } },
+    ];
+    // offener Gang: Nische in der Kernwand zum Gang, möglichst nahe der Treppenraumtür
+    if (lobMeta[i]?.open) {
+      const s = core.stairRect;
+      const edges = [
+        { horiz: true, at: l.y0, inward: 1 }, { horiz: true, at: l.y1, inward: -1 },
+        { horiz: false, at: l.x0, inward: 1 }, { horiz: false, at: l.x1, inward: -1 },
+      ].sort((a, b) => {
+        // Kante, an der der Treppenraum liegt (Abstand zur nächsten Treppenraumkante; ohne Überdeckung entlang der Kante weit weg)
+        const gap = (e: { horiz: boolean; at: number }) => e.horiz
+          ? (s.x1 > l.x0 && s.x0 < l.x1 ? Math.min(Math.abs(s.y0 - e.at), Math.abs(s.y1 - e.at)) : Infinity)
+          : (s.y1 > l.y0 && s.y0 < l.y1 ? Math.min(Math.abs(s.x0 - e.at), Math.abs(s.x1 - e.at)) : Infinity);
+        return gap(a) - gap(b);
+      });
+      const e = edges[0]!;
+      cands.length = 0;
+      const lo = e.horiz ? l.x0 : l.y0;
+      const hi = e.horiz ? l.x1 : l.y1;
+      for (let p = lo + 500; p + 500 <= hi; p += 250) {
+        const n: Rect = e.horiz
+          ? { x0: p - 400, x1: p + 400, y0: e.inward > 0 ? e.at : e.at - 250, y1: e.inward > 0 ? e.at + 250 : e.at }
+          : { y0: p - 400, y1: p + 400, x0: e.inward > 0 ? e.at : e.at - 250, x1: e.inward > 0 ? e.at + 250 : e.at };
+        const t = e.horiz ? { x: p, y: e.at + e.inward * 430 } : { x: e.at + e.inward * 470, y: p };
+        cands.push({ n, t });
+      }
+      const tDoor = hh.doors.find((d) => d.kind === 'treppe');
+      if (tDoor) {
+        const tm = { x: (tDoor.seg.a.x + tDoor.seg.b.x) / 2, y: (tDoor.seg.a.y + tDoor.seg.b.y) / 2 };
+        cands.sort((a, b) => Math.hypot(a.t.x - tm.x, a.t.y - tm.y) - Math.hypot(b.t.x - tm.x, b.t.y - tm.y));
+      }
+    }
+    const free = cands.find((k) => !hh.doors.some((d) => {
+      const e = { x0: Math.min(d.seg.a.x, d.seg.b.x) - 300, x1: Math.max(d.seg.a.x, d.seg.b.x) + 300, y0: Math.min(d.seg.a.y, d.seg.b.y) - 300, y1: Math.max(d.seg.a.y, d.seg.b.y) + 300 };
+      return k.n.x0 < e.x1 && e.x0 < k.n.x1 && k.n.y0 < e.y1 && e.y0 < k.n.y1;
+    }));
+    if (!free) continue;
+    push(c, { layer: DXF_LAYERS.core, style: 'shaft', kind: 'polygon', pts: rectToPolygon(free.n).outer, closed: true, elementId: core.id });
+    push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [free.t], text: 'WH', textHeight: 150, elementId: core.id });
+  }
+  // Weg C (K3-F, K3-T; am Laubengang K1-G neben K3-GT, Dok. 81 §18): notwendiger Treppenraum, kein Sicherheitstreppenraum
+  const variant = core.placement.baustein.hochhaus?.variant;
+  label(core.stairRect, variant === 'K3-S' ? 'Scherentreppenhaus (2 Treppenräume)' : pair || variant === 'K3-F' || variant === 'K3-T' || variant === 'K3-GT' ? 'Treppenraum' : 'Sicherheitstreppenraum');
+  hh.lobbies.forEach((l, i) => {
+    if (lobMeta[i]?.open) return; // Galerie trägt ihre eigene Beschriftung
+    label(l, lobMeta[i]?.passage ? 'Flur' : gang ? 'Vorraum Aufzug' : hh.lobbies.length > 1 ? (i === 0 ? 'Vorraum Treppe' : 'Vorraum Aufzüge') : 'Vorraum');
+  });
+  if (core.liftRect) label(core.liftRect, 'FwA');
+  if (hh.lift2) label(hh.lift2, 'Aufzug');
+  for (const t of hh.technik) label(t, 'Technik');
+  // Schächte: Kurzzeichen (Druckbelüftung, Elektro, Sprinkler) ohne Fläche – zu klein für die Raumbeschriftung
+  const SH: Record<string, string> = { druck: 'DBA', elektro: 'E', sprinkler: 'SPR', steigleitung: 'SL' };
+  core.shafts.forEach((sh, i) => push(c, { layer: DXF_LAYERS.roomText, style: 'label', kind: 'text', pts: [{ x: Math.round((sh.x0 + sh.x1) / 2), y: Math.round((sh.y0 + sh.y1) / 2) }], text: SH[hh.shaftUses[i] ?? ''] ?? 'S', textHeight: 180, elementId: core.id }));
+}
+
+/** Aufzugstür: Schiebetür als zwei Linien in der Öffnung (Fahrkorb- und Schachttür) */
+function liftDoorPrims(c: Ctx, core: CoreLayout, base: Omit<PrimInit, 'kind' | 'pts' | 'closed'>): void {
+  const ld = liftDoorOf(core);
+  if (!ld) return;
+  const [a, b] = liftDoorSpan(ld);
+  const horiz = ld.side === 'S' || ld.side === 'N';
+  // in der Öffnung der Schachtwand (20 cm, host/dto.ts): Schacht- und Fahrkorbtür
+  const dir = ld.landingEdge > ld.edge ? -1 : 1;
+  for (const off of [60, 140]) {
+    const q = ld.edge + dir * off;
+    push(c, { ...base, kind: 'line', pts: horiz ? [{ x: a, y: q }, { x: b, y: q }] : [{ x: q, y: a }, { x: q, y: b }] });
+  }
+}
+
+function corePrims(c: Ctx, core: CoreLayout, pair = false): void {
+  if (core.hochhaus) {
+    corePrimsHH(c, core, core.hochhaus, pair);
+    return;
+  }
   const base = { layer: DXF_LAYERS.core, style: 'core' as const, elementId: core.id, zone: 'core' as Zone };
   if (core.stairRect.x1 > core.stairRect.x0 && core.stairRect.y1 > core.stairRect.y0) rectPrim(c, core.stairRect, base);
   // stair eye: drawn in stairSteps between the flights only (not through the landings)
@@ -445,8 +728,11 @@ function corePrims(c: Ctx, core: CoreLayout, showShafts: boolean): void {
   if (core.liftRect) {
     rectPrim(c, core.liftRect, base);
     crossLines(c, core.liftRect, base);
+    liftDoorPrims(c, core, base);
   }
-  for (const sh2 of showShafts ? core.shafts : []) {
+  // Nutzer 28.11.2026 (Leipziger 1): der Installationsschacht des Kerns (hinter dem Aufzug) wird immer gezeichnet, als
+  // umschlossener Schacht – sonst bleibt dort eine leere Fläche ohne Wand; die Wohnungsschächte bleiben Lagehinweise
+  for (const sh2 of core.shafts) {
     const sb = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: core.id };
     rectPrim(c, sh2, sb);
     crossLines(c, sh2, sb);
@@ -485,7 +771,9 @@ function computeBBox(prims: readonly DrawPrimitive[]): Rect {
 }
 
 /** Builds the drawing model of a variant (see file header). */
-export function buildDrawModel(v: Variant, o: DrawOptions): DrawModel {
+export function buildDrawModel(v0: Variant, o: DrawOptions): DrawModel {
+  // Türen der Sanitärräume normgerecht (VDI 6000-1 9.2), wie Bauteilmodell und Türliste (host/dto)
+  const v = withNormDoors(v0);
   const floor = v.floor;
   const rot = o.frame === 'plan' ? floor.frameRotationDeg : 0;
   const origin = floor.frameOrigin;
@@ -527,15 +815,23 @@ export function buildDrawModel(v: Variant, o: DrawOptions): DrawModel {
     for (const f of u.freisitz) rectPrim(c, f.rect, { layer: DXF_LAYERS.freisitz, style: 'freisitz', elementId: f.id, zone: 'outdoor', unitId: u.id });
   }
   // 4. circulation (landing / gallery / corridor) and cores
-  for (const cs of floor.circulation) rectPrim(c, cs.rect, { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
-  for (const core of floor.cores) corePrims(c, core, o.includeShafts === true);
+  // externer Kern (Dok. 70, Knotenmodul): gehört zum Nachbarstück (Keil), dort gezeichnet – hier weder Kern noch Podest
+  const externalIds = new Set(floor.cores.filter((k) => k.placement.position === 'external').map((k) => k.id));
+  // Hochhaus (Nutzer 26.11.2026): die Stücke des notwendigen Flurs (Kernflur, Seitenstreifen) ohne Umrisslinie – sonst erscheinen ihre
+  // Stoßkanten als Linien im Flur; die Wände begrenzen den Flur
+  const hhCoreIds = new Set(floor.cores.filter((x) => !!x.hochhaus).map((x) => x.id));
+  for (const cs of floor.circulation) if (!externalIds.has(cs.coreId)) rectPrim(c, cs.rect, hhCoreIds.has(cs.coreId) && (cs.kind === 'CORRIDOR' || cs.kind === 'LANDING') ? { layer: DXF_LAYERS.core, style: 'room', elementId: cs.id, zone: 'core' } : { layer: DXF_LAYERS.core, style: 'core', elementId: cs.id, zone: 'circulation' });
+  // Weg C: zwei Hochhauskerne mit eigenem Treppenraum im Geschoss (Treppenpaar)
+  const hhPair = floor.cores.filter((x) => !!x.hochhaus).length >= 2 && floor.cores.some((x) => ['K3-T', 'K3-GT'].includes(x.placement.baustein.hochhaus?.variant ?? ''));
+  for (const core of floor.cores) if (!externalIds.has(core.id)) corePrims(c, core, hhPair);
+  rauchschutzPrims(c, floor);
   // 5. shafts (only on request, Nutzer 03./04.11.2026: Schächte nur als Lagehinweis)
   for (const sh of o.includeShafts ? floor.shafts : []) {
     const base = { layer: DXF_LAYERS.shaft, style: 'shaft' as const, elementId: sh.id };
     rectPrim(c, sh.rect, base);
     crossLines(c, sh.rect, base);
   }
-  const hiddenShafts: Rect[] = o.includeShafts ? [] : [...floor.shafts.map((s) => s.rect), ...floor.cores.flatMap((k) => k.shafts)];
+  const hiddenShafts: Rect[] = o.includeShafts ? [] : floor.shafts.map((s) => s.rect);
   if (!o.includeShafts) shaftPatches(c, floor, hiddenShafts);
   // 6. furniture (RFC 025 § 4): symbols after the office Möbel/Sanitär sheets, placed on the probe positions and
   //    with their movement areas kept free (the areas themselves are not drawn)

@@ -4,45 +4,80 @@
   let { open = $bindable() }: { open: boolean } = $props();
   const MOD = typeof navigator !== 'undefined' && /Mac/.test(navigator.platform) ? '⌘' : 'Ctrl';
   const GROUPS = $derived<[string, [string, string][]][]>([
-    [t('Navigation'), [[t('Right mouse drag / {mod} + drag', { mod: MOD }), t('Orbit')], [t('Left or middle mouse drag'), t('Pan')], [t('Scroll'), t('Zoom to cursor')], ['← / → · ↑ / ↓', t('Rotate · Tilt')], ['Shift + ← ↑ → ↓', t('Pan')], ['+ / −', t('Zoom')], ['N · H', t('North up · Home view')]]],
+    [t('Workflow'), [['1–5', t('Choose a step; again: show or hide the panel')], ['6', t('AI assistant')]]],
+    [t('Navigation'), [[t('Right mouse drag / {mod} + drag', { mod: MOD }), t('Orbit')], [t('Left or middle mouse drag'), t('Pan')], [t('Scroll'), t('Zoom to cursor')], ['← / → · ↑ / ↓', t('Rotate · Tilt')], ['Shift + ← ↑ → ↓', t('Pan')], ['+ / −', t('Zoom')], ['N · H', t('North up · Home view')], ['X', t('Exploded axonometry')]]],
     [t('Pedestrian view'), [[t('Click on the ground'), t('Stand there (eye level 1.7 m)')], [t('Drag'), t('Look around')], ['W A S D · ↑ ↓', t('Walk')], ['← / →', t('Turn')], ['Shift', t('Faster')], [t('Scroll'), t('Step')], ['Esc', t('End')]]],
     [t('General'), [[MOD + ' + S', t('Save scenario')], [MOD + ' + Z · ' + MOD + ' + Y / ' + MOD + ' + Shift + Z', t('Undo · Redo')], [MOD + ' + C · ' + MOD + ' + V', t('Copy · Paste selection')], [t('Esc · Del / ⌫'), t('Deselect · Delete selection')], ['?', t('Toggle this sheet')]]],
     [t('Tools'), [['B', t('Building tool')], ['Esc · ↵', t('Cancel tool · Reactivate last tool')], ['⌫', t('Remove last point')], ['← / ↑ / →', t('Building alignment left/center/right')], ['0–9', t('Type building width / height')], [t('Enter / Double-click'), t('Finish drawing')], ['P / L', t('Polygon / Line footprint')]]],
-    [t('Selection'), [['M · R · Esc', t('Move · Rotate · Deselect')]]]
+    [t('Selection'), [['M · R · Esc', t('Move · Rotate · Deselect')], ['0–9 · ↵', t('Type distance (move) or angle (rotate) · Confirm')], ['D', t('Measure distance')]]],
+    // Schritt „Standort“: Analyseplan, Skizzen und Bearbeiten der vorgeschlagenen Achsen und Grünzüge
+    [t('Location analysis plan'), [[t('Drag · Scroll'), t('Pan · Zoom')], ['← ↑ → ↓', t('Pan')], ['+ / − · 0', t('Zoom · Fit plan')], [t('Enter / Double-click'), t('Finish line or area')], ['⌫', t('Remove last point')], ['Shift', t('Snap direction to 15°')], ['Esc', t('End tool · Deselect')], [t('Del / ⌫'), t('Remove selected sketch or suggestion')], [MOD + ' + Z · ' + MOD + ' + Shift + Z', t('Undo · Redo')]]],
+    [t('Floor plan editor'), [[t('Drag'), t('Move furniture, door or interior wall')], [MOD + ' + Z · ' + MOD + ' + Shift + Z', t('Undo · Redo')], ['R', t('Rotate furniture 90°')], [MOD + ' + D', t('Duplicate furniture')], [t('Del / ⌫'), t('Delete selection')], ['← ↑ → ↓ · Shift', t('Move wall by 62.5 mm · by 0.25 m')], ['← ↑ → ↓ · Shift', t('Move furniture, door or window by 5 cm · by 25 cm')], ['Esc', t('Deselect')]]]
   ]);
+  // Nur echte Tasten stehen als Taste (Geist Mono Variable, Haarlinie); Mausgesten und Wörter bleiben Text in Geist.
+  const SEP = /^\s[+/·]\s$/;
+  const NAMED = /^(Shift|Enter|Esc|Ctrl|Strg|Alt|Tab|Del|Entf|Supr|Suppr|Canc|Space)$/i;
+  const isKey = (p: string) => NAMED.test(p) || ([...p].length === 1 && !/\p{Ll}/u.test(p)) || /^\d–\d$/.test(p);
+  const parts = (k: string) => k.split(/(\s\+\s|\s\/\s|\s·\s|\s)/).filter((p) => p !== '');
 </script>
 
 <Modal bind:open title={t('Keyboard shortcuts')} width="34rem">
   <div class="keyboard-shortcuts-modal">
     {#each GROUPS as [title, rows] (title)}
       <h6>{title}</h6>
-      {#each rows as [k, a] (k)}
-        <div class="shortcut-row"><span class="shortcut-key">{k}</span><span>{a}</span></div>
+      {#each rows as [k, a] (k + a)}
+        <div class="shortcut-row">
+          <span class="keys">
+            {#each parts(k) as p, i (i)}
+              {#if SEP.test(p)}<span class="sep">{p.trim()}</span>{:else if /^\s$/.test(p)}{' '}{:else if isKey(p)}<kbd>{p}</kbd>{:else}{p}{/if}
+            {/each}
+          </span>
+          <span class="action">{a}</span>
+        </div>
       {/each}
     {/each}
   </div>
 </Modal>
 
 <style>
+  /* Tasten als Kürzel-Marke (Salbei, Geist Mono Variable, Radius 4), Beschreibung Geist; Zeilen zwischen leisen Haarlinien */
   h6 {
-    margin: 0.75rem 0 0.35rem;
-    font-size: var(--fs-xs);
-    color: var(--grey-400);
-    text-transform: uppercase;
-    letter-spacing: 0.06em;
+    margin: 20px 0 4px;
+    font-size: var(--fs-ui);
+    font-weight: 600;
+    color: var(--tinte);
+  }
+  h6:first-child {
+    margin-top: 0;
   }
   .shortcut-row {
     display: flex;
     justify-content: space-between;
-    gap: 1rem;
-    font-size: var(--fs-xs);
-    padding: 0.2rem 0;
+    align-items: center;
+    gap: 16px;
+    font-size: var(--fs-ui);
+    padding: 7px 0;
+    border-bottom: 1px solid var(--linie-2);
   }
-  .shortcut-key {
-    font-family: var(--font-mono);
-    background: var(--grey-100);
-    border: 1px solid var(--grey-300);
-    border-radius: var(--radius-xs);
-    padding: 0 6px;
+  .keys {
+    color: var(--tinte-2);
+  }
+  .action {
+    color: var(--tinte);
+    text-align: right;
+  }
+  .sep {
+    margin: 0 4px;
+    color: var(--ui-text-3);
+  }
+  kbd {
+    display: inline-block;
+    min-width: 20px;
+    padding: 1px 6px;
+    border-radius: var(--r-marke);
+    font: 500 11.5px/1.4 var(--font-family-mono);
+    text-align: center;
+    color: var(--tinte);
+    background: var(--salbei);
   }
 </style>

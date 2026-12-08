@@ -1,4 +1,4 @@
-import { decimalSeparator, intlLocale, locale } from '../i18n/index.svelte';
+import { decimalSeparator, groupSeparator, intlLocale, locale } from '../i18n/index.svelte';
 /** Wert auf [min, max] begrenzen; NaN → min. */
 export function clamp(value: number, min: number, max: number): number {
   if (Number.isNaN(value)) return min;
@@ -29,14 +29,31 @@ export function roundDisplay(value: number, decimalPlaces: number): string {
   return (Math.round(value * t) / t).toFixed(0);
 }
 
-/** Tausendertrenner = Leerzeichen. */
+/** Tausendertrenner nach Sprache (de „10.965“, en „10,965“). */
 export function formatNumber(value: number, decimalPlaces = 0): string {
   const s = roundDisplay(value, decimalPlaces);
   const [int, frac] = s.split('.');
   const neg = int.startsWith('-');
   const digits = neg ? int.slice(1) : int;
-  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, groupSeparator());
   return (neg ? '-' : '') + grouped + (frac ? decimalSeparator() + frac : '');
+}
+
+/**
+ * Eingabe in Zahl-Schreibweise der Sprache zurückführen („10.965“ → „10965“,
+ * „3,5“ → „3.5“). Leerzeichen fallen weg; Tausenderpunkte nur, wenn sie wie
+ * Gruppen stehen (sonst ist ein Punkt in de das Komma der Eingabe: „3.5“).
+ */
+export function normalizeNumberInput(v: string): string {
+  let s = v.replace(/[\s\u00A0\u202F]/g, '');
+  const g = groupSeparator();
+  const d = decimalSeparator();
+  if (g === '.' || g === ',') {
+    const esc = (c: string) => '\\' + c;
+    const grouped = new RegExp(`^-?\\d{1,3}(${esc(g)}\\d{3})+(${esc(d)}\\d*)?$`);
+    if (grouped.test(s)) s = s.split(g).join('');
+  }
+  return s.replace(',', '.');
 }
 
 export function formatDate(iso?: string | number): string {
@@ -44,6 +61,14 @@ export function formatDate(iso?: string | number): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleDateString(locale.current === 'en' ? 'en-US' : intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
+}
+
+/** Datum mit Uhrzeit, kurz (28. Nov. 2026, 14:32) */
+export function formatDateTime(iso?: string | number): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString(locale.current === 'en' ? 'en-US' : intlLocale(), { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 export function uid(): string {

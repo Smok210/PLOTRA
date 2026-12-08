@@ -1,0 +1,7 @@
+{
+ "This outline cannot be divided into units yet and stays a massing. Simplify or widen it to divide it.": "Questo contorno non può ancora essere suddiviso in alloggi e resta un volume. Semplificalo o allargalo per suddividerlo.",
+ "This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.": "Questo contorno è profondo più di 18,5 m e troppo grande per una palazzina attorno a un nucleo; non può ancora essere suddiviso e resta un volume.",
+ "This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.": "Questo contorno è profondo più di 18,5 m e troppo allungato per una palazzina; non può ancora essere suddiviso e resta un volume. Rendilo più stretto o più compatto.",
+ "No floor plans for this division yet": "Ancora nessuna pianta per questa suddivisione",
+ "Point houses with more than four units per floor do not get floor plans yet. Make the outline smaller (about 600 m² at most) or generate the building again in the massing step.": "Le torri con più di quattro alloggi per piano non ricevono ancora piante. Riduci il contorno (al massimo circa 600 m²) o genera di nuovo l’edificio nella fase Volumetria."
+}

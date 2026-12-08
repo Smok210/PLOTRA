@@ -31,7 +31,7 @@ export function loadRules(json: unknown): RulesJson {
   return res.data as unknown as RulesJson;
 }
 
-/** Validates state-profiles.json: blocks common/SN/BY with {value, ref, verified, level?} entries. Throws RulesSchemaError. */
+/** Validates state-profiles.json: block common plus one block per profile (MBO required, Länder as data) with {value, ref, verified, level?} entries. Throws RulesSchemaError. */
 export function loadStateProfiles(json: unknown): StateProfilesFile {
   const res = stateProfilesSchema.safeParse(json);
   if (!res.success) fail('state-profiles.json', res.error);

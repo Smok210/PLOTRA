@@ -1,5 +1,6 @@
 import type { GlobalInputs } from './types';
 
+import { PAL } from './palette.gen';
 /** Standard-Projektparameter. */
 export const DEFAULT_GLOBAL_INPUTS: GlobalInputs = {
   blockPlanConfig: {
@@ -7,7 +8,13 @@ export const DEFAULT_GLOBAL_INPUTS: GlobalInputs = {
     coreSeparatingWallThickness: 0.3,
     shaftWallThickness: 0.3,
     unitSeparatingWallThickness: 0.2,
-    landingDepth: 2
+    landingDepth: 2,
+    // Typologie-Tiefen des Generators als Bürostandard (Dok. 74 §12; vorher je Zone im Generator)
+    slabDepth: 13,
+    lDepth: 13,
+    uDepth: 13,
+    oDepth: 13,
+    pointHouseSize: 18
   },
   parkingConfig: {
     standardParkingDepth: 5,
@@ -42,6 +49,16 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
     ]
   },
   {
+    title: 'Building depths for generating',
+    params: [
+      { group: 'blockPlanConfig', key: 'slabDepth', label: 'Slab depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'lDepth', label: 'L depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'uDepth', label: 'U depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'oDepth', label: 'O depth', unit: 'm', min: 6, max: 30, step: 0.5 },
+      { group: 'blockPlanConfig', key: 'pointHouseSize', label: 'Point house size', unit: 'm', min: 16, max: 18, step: 1 }
+    ]
+  },
+  {
     title: 'Parking configuration',
     params: [
       { group: 'parkingConfig', key: 'standardParkingDepth', label: 'Parking spot length', unit: 'm', min: 4, max: 7, step: 0.1 },
@@ -54,14 +71,46 @@ export const PROJECT_DEFAULT_PARAMS: { title: string; params: ParamDef[] }[] = [
   }
 ];
 
-/** Farben für Gebäudefunktionen: Flieder-, Grünblau- und Neutralstufen der PLOTRA-Palette. */
-export const FUNCTION_SWATCHES = [
-  '#f4f1fa', '#e6e0f4', '#d9d1ee', '#cfc6ea', '#bcb0e0', '#9c8ad0', '#7f6dbd', '#5b4ba3', '#483b85', '#eef6f3', '#e4f0ec', '#d2e7e0',
-  '#bfddd3', '#8fc4b5', '#3f9486', '#2c7a6e', '#256a5f', '#f7faf9', '#dde5e1', '#c4d2cd', '#8a9a96', '#5c706c', '#ffffff'
-];
+/** Nutzungsarten (30.11.2026, aus dem Farbkonzept): Wohnen Sunrise 50, Büro Indigo 50, Handel/Gewerbe Petrol 100,
+ * Gemeinbedarf Kartengrün, Sonderbau Indigo 25, Technik/Garage Graphit 50. Wohnen und Gewerbe unterscheiden sich in Farbton
+ * und Helligkeit. Ältere gespeicherte Farben ordnet normalizeFunctionColors nach Namen neu zu. */
+export const USE_COLORS = {
+  residential: PAL.useResidential,
+  office: PAL.useOffice,
+  retail: PAL.useRetail,
+  civic: PAL.useCivic,
+  special: PAL.useSpecial,
+  technical: PAL.useTechnical
+} as const;
+
+/** Auswahl im Projektdialog: die sechs Nutzungsfarben */
+export const FUNCTION_SWATCHES = Object.values(USE_COLORS);
 
 export const DEFAULT_BUILDING_FUNCTIONS = [
-  { id: 'apartments', name: 'Apartments', color: '#e6e0f4' },
-  { id: 'commercial', name: 'Commercial', color: '#9c8ad0' },
-  { id: 'other', name: 'Other', color: '#ffffff' }
+  { id: 'apartments', name: 'Apartments', color: USE_COLORS.residential },
+  { id: 'commercial', name: 'Commercial', color: USE_COLORS.retail },
+  { id: 'other', name: 'Other', color: USE_COLORS.technical }
 ];
+
+const USE_SET = new Set<string>(FUNCTION_SWATCHES.map((c) => c.toUpperCase()));
+const USE_BY_HINT: [RegExp, string][] = [
+  [/apart|wohn|resid|living/i, USE_COLORS.residential],
+  [/office|büro|buero|dienst|service/i, USE_COLORS.office],
+  [/commerc|retail|gewerbe|handel|shop|laden|gastro/i, USE_COLORS.retail],
+  [/civic|social|sozial|kita|schule|school|gemein|public|öffentl/i, USE_COLORS.civic],
+  [/hotel|sonder|special|kultur|culture/i, USE_COLORS.special],
+  [/garage|park|technik|tech|other|sonstig|neben/i, USE_COLORS.technical]
+];
+
+/**
+ * Gespeicherte Nutzungsfarben aus älteren Farbständen (Weiß, Frost, French Gray …) auf die Nutzungsfarben abbilden.
+ * Bereits gewählte Nutzungsfarben bleiben; sonst nach Kennung/Name, zuletzt der Reihe nach.
+ */
+export function normalizeFunctionColors<T extends { id: string; name: string; color: string }>(list: T[]): T[] {
+  const pool = FUNCTION_SWATCHES;
+  return list.map((f, i) => {
+    if (f.color && USE_SET.has(f.color.toUpperCase())) return f;
+    const hint = USE_BY_HINT.find(([re]) => re.test(f.id) || re.test(f.name));
+    return { ...f, color: hint ? hint[1] : pool[i % pool.length] };
+  });
+}

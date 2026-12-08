@@ -1,16 +1,18 @@
 <script lang="ts">
   import { t } from './lib/i18n/index.svelte';
   import { QueryClientProvider } from '@tanstack/svelte-query';
-  import { onMount, type Component } from 'svelte';
+  import { onMount, untrack, type Component } from 'svelte';
   import { queryClient } from './lib/query';
-  import { pathname, navigate, matchPath } from './lib/router';
+  import { pathname, navigate, matchPath, safeRedirect } from './lib/router';
   import { routes, type RouteDef } from './routes';
   import { authStatus, bootstrap } from './lib/stores/session';
   import Toasts from './components/ui/Toasts.svelte';
   import UpgradeModal from './components/layout/UpgradeModal.svelte';
-  import Spinner from './components/ui/Spinner.svelte';
+  import PageLoader from './components/ui/PageLoader.svelte';
   import NotificationBanners from './components/layout/NotificationBanners.svelte';
   import AgreementGate from './pages/auth/AgreementGate.svelte';
+  import ProjectLoader from './workspace/ProjectLoader.svelte';
+  import { projectLoad } from './lib/workspace/projectLoad.svelte';
 
   onMount(() => {
     void bootstrap();
@@ -55,7 +57,8 @@
       return;
     }
     if (m.route.access === 'guest' && status === 'authenticated') {
-      navigate('/', { replace: true });
+      // nach dem Anmelden zur ursprünglich gewünschten Seite (?redirect=…), sonst Projekte
+      navigate(safeRedirect(new URLSearchParams(location.search).get('redirect')), { replace: true });
       return;
     }
     if (m.route.title) document.title = `${t(m.route.title)} · PLOTRA`;
@@ -67,6 +70,14 @@
         if (loadingFor === key) loaded = { key, comp: mod.default };
       });
     }
+  });
+
+  // Ladebild beim Öffnen eines Projekts: beginnt mit der Route, also schon während der Arbeitsbereich nachgeladen wird
+  $effect(() => {
+    const m = match;
+    const opens = $authStatus === 'authenticated' && !!m && (m.route.path === '/project/:projectId' || m.route.path.startsWith('/project/:projectId/scenario/'));
+    const id = m?.params.projectId;
+    untrack(() => (opens && id ? projectLoad.begin(id) : projectLoad.leave()));
   });
 
   const blockedByAuth = $derived(
@@ -83,21 +94,16 @@
   {#if ($authStatus === 'agreement' || $authStatus === 'onboarding') && match?.route.access !== 'public'}
     <AgreementGate />
   {:else if blockedByAuth || !Page}
-    <div class="boot"><Spinner size={32} /></div>
+    <!-- beim Start sofort, beim Nachladen einer Seite erst nach kurzer Wartezeit; unter dem Projekt-Ladebild unsichtbar -->
+    <PageLoader delay={$authStatus !== 'loading'} />
   {:else}
     {#key match?.route.path + JSON.stringify(match?.params)}
       <Page params={match?.params ?? {}} />
     {/key}
   {/if}
+  {#if projectLoad.open}
+    <ProjectLoader />
+  {/if}
   <UpgradeModal />
   <Toasts />
 </QueryClientProvider>
-
-<style>
-  .boot {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
-</style>

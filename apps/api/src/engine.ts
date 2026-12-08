@@ -59,6 +59,19 @@ export async function loadEngine(): Promise<PlotraEngine | null> {
   }
 }
 
+/**
+ * Engine-Aufruf, den der Aufrufer abbrechen kann (22.11.2026): im Rechenpool mit `signal` (wartend → aus der Schlange, laufend → Prozess
+ * beendet); ohne Pool (Tests, ENGINE_WORKERS=0) oder mit Test-Engine direkt und ohne Abbruch.
+ */
+export async function runEngine(name: string, args: unknown[], signal?: AbortSignal): Promise<unknown> {
+  const engine = await loadEngine();
+  if (!engine) throw new Error('@plotra/engine is not available');
+  if (pool && override === undefined && (POOLED as readonly string[]).includes(name)) return pool.run(name, args, signal);
+  const f = engine[name];
+  if (typeof f !== 'function') throw new Error(`@plotra/engine does not export ${name}()`);
+  return (f as (...a: unknown[]) => unknown)(...args);
+}
+
 export function engineLoadError(): string | null {
   return lastError;
 }

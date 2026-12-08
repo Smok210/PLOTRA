@@ -21,7 +21,14 @@ const FORWARDED = [
   'contextReady',
   'contextFailed',
   'floorPlanProgress',
-  'floorPlanReady'
+  'floorPlanReady',
+  'siteMapUpdated',
+  'siteMapEditsUpdated',
+  'projectFiguresUpdated',
+  // Bestand vom Assistenten abgerissen oder wieder eingeblendet: Kontextgebäude neu laden
+  'contextBuildingsUpdated',
+  // Mitteilungen der Verwaltung geändert: Banner neu laden
+  'onNotificationsChanged'
 ];
 
 export function connectSocket() {
@@ -46,8 +53,14 @@ export function connectSocket() {
     const { user } = await import('./stores/session');
     user.update((u) => (u ? { ...u, planType: p?.planType ?? p } : u));
   });
+  on('onNotificationsChanged', async () => {
+    const { loadBanners } = await import('./stores/session');
+    void loadBanners().catch(() => {});
+  });
   on('userInvitedToProject', () => queryClient.invalidateQueries({ queryKey: qk.invitations }));
   on('projectUpdated', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
+  // Kennwerte der Projektübersicht (Eignung im Hintergrund fertig, Dok. 61 Stufe 2)
+  on('projectFiguresUpdated', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
   on('contextReady', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
   on('contextFailed', () => queryClient.invalidateQueries({ queryKey: qk.projects }));
 }

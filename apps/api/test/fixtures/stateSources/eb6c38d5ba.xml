@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<msGMLOutput 
+	 xmlns:gml="http://www.opengis.net/gml"
+	 xmlns:xlink="http://www.w3.org/1999/xlink"
+	 xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance">
+	<Denkmal-mit-Flaechencharakter_layer>
+	<gml:name>Denkmal mit Flächencharakter</gml:name>
+		<Denkmal-mit-Flaechencharakter_feature>
+			<gml:boundedBy>
+				<gml:Box srsName="EPSG:4326">
+					<gml:coordinates>12.557415,52.411015 12.571764,52.417050</gml:coordinates>
+				</gml:Box>
+			</gml:boundedBy>
+			<gid>42</gid>
+			<gml_id>93975d09-5e29-4742-8d9a-1427c512dcb6</gml_id>
+			<datensatzn>09145198</datensatzn>
+			<listentext>Dominsel</listentext>
+			<kreis>Brandenburg</kreis>
+			<gemeinde>Brandenburg an der Havel</gemeinde>
+			<plz>14776</plz>
+			<ort>Brandenburg</ort>
+			<adresse></adresse>
+			<datierungen></datierungen>
+		</Denkmal-mit-Flaechencharakter_feature>
+	</Denkmal-mit-Flaechencharakter_layer>
+</msGMLOutput>

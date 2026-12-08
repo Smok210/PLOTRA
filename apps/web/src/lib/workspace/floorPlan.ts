@@ -5,9 +5,14 @@
 //    Aufenthaltsräume an der Fassade, Nasszone/Flur an der Kernseite, Raumprogramm nach Wohnungstyp,
 //    Prüfung von Mindestbreiten und -flächen. Ohne Möblierung, ohne Fenster-Geometrie.
 import type { BuildingObject } from '../types';
+import polygonClipping, { type Polygon } from 'polygon-clipping';
+import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
+import { fanMatches } from '@plotra/engine/fan';
 
-export type P = [number, number];
-export type Ring = P[];
+// Umrisse aus den meshDatas: dieselben Funktionen wie die Nebenraumzone der Engine (basement.ts)
+export { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring };
+
+export type UnitFit = { ok: boolean; kind: 'dual' | 'head' | 'L' | 'Ll' | 'single' | 'corner' | 'Ecke' | 'gallery'; widthM: number; depthM: number; range: [number, number] | null };
 
 export interface PlanUnit {
   key: string;
@@ -22,164 +27,51 @@ export interface PlanUnit {
   rings: Ring[];
   /** Grundfläche exakt wie im 3D-Modell: die Dreiecke der Prismen-Unterseite */
   tris: P[][];
+  /** Machbarkeit laut Engine (Ampel); null = keine Messung */
+  fit: UnitFit | null;
 }
 export interface FloorPlan {
   floors: number;
   floor: number;
   units: PlanUnit[];
   cores: Ring[];
+  /** Abschnitt je Kern (parallel zu cores); fehlt beim Windmühlen-Punkthaus */
+  coreBlocks?: number[];
+  /** Laubengang (Galerie) des Geschosses – Erschließungsfläche, keine Wohnung */
+  galleries?: Ring[];
   outline: Ring[];
   bounds: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
-const EPS = 0.02;
 /** the subset of the engine's MeshData read here (web types keep these fields optional) */
 interface MD {
   properties: { type: string; floorIndex: number; unitIndex: number; blockIndex: number; unitTypeName?: string | null; netInternalArea: number; grossFloorArea: number };
   mesh: { positions: number[]; indices: number[] };
 }
 
-/** bottom face triangles (all three vertices at the mesh's lowest z) projected to XY */
-function bottomTriangles(positions: number[], indices: number[]): P[][] {
-  let zmin = Infinity;
-  for (let i = 2; i < positions.length; i += 3) zmin = Math.min(zmin, positions[i]);
-  const out: P[][] = [];
-  for (let i = 0; i + 2 < indices.length; i += 3) {
-    const tri = [indices[i], indices[i + 1], indices[i + 2]];
-    if (tri.every((k) => Math.abs(positions[k * 3 + 2] - zmin) < EPS)) out.push(tri.map((k) => [positions[k * 3], positions[k * 3 + 1]] as P));
-  }
-  return out;
-}
-
-/** T-junction tolerance (m): the engine rounds to mm – a vertex this close to an edge lies on it */
-const T_EPS = 0.004;
-const mmKey = (p: P) => `${Math.round(p[0] * 1000)},${Math.round(p[1] * 1000)}`;
-
-/**
- * Outer boundary loops of a triangle set, collinear points removed.
- * Directed edges: every triangle is turned counter-clockwise, an edge inside the set occurs once in each direction
- * and cancels – the diagonal of a box face as well as the seam between two touching boxes. Edges are split at
- * T-junctions first (an L-shaped unit has corners on the edge of the neighbouring box; Nutzer 11.11.2026: eine
- * Wohnung = ein Umriss). Undirected counting split the diagonals of thin boxes (wall bridges of 0,1–0,2 m) at nearby
- * corners as well, a real boundary edge then counted three times and vanished – the outline fell apart or jumped
- * diagonally (Nutzer 11.11.2026 „zerschnittene Wohnungen“). Where two parts only touch at a corner, the walk takes
- * the sharpest left turn, so every loop stays simple.
- */
-export function boundaryRings(tris: P[][]): Ring[] {
-  const verts = new Map<string, P>();
-  for (const t of tris) for (const p of t) if (!verts.has(mmKey(p))) verts.set(mmKey(p), p);
-  const vlist = [...verts.values()];
-  const split = (a: P, b: P): P[] => {
-    const dx = b[0] - a[0], dy = b[1] - a[1];
-    const l2 = dx * dx + dy * dy;
-    if (l2 < 1e-9) return [a, b];
-    const inner: { t: number; p: P }[] = [];
-    for (const p of vlist) {
-      const t = ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2;
-      if (t <= 1e-6 || t >= 1 - 1e-6) continue;
-      const qx = a[0] + t * dx, qy = a[1] + t * dy;
-      if (Math.hypot(p[0] - qx, p[1] - qy) < T_EPS) inner.push({ t, p });
-    }
-    inner.sort((x, y) => x.t - y.t);
-    return [a, ...inner.map((x) => x.p), b];
-  };
-  // net count per undirected segment: +1 for a→b (a < b by key), −1 for b→a
-  const net = new Map<string, { a: P; b: P; n: number }>();
-  for (const t0 of tris) {
-    const area2 = (t0[1][0] - t0[0][0]) * (t0[2][1] - t0[0][1]) - (t0[1][1] - t0[0][1]) * (t0[2][0] - t0[0][0]);
-    if (Math.abs(area2) < 1e-9) continue;
-    const t = area2 > 0 ? t0 : [t0[0], t0[2], t0[1]];
-    for (let i = 0; i < 3; i++) {
-      const pts = split(t[i], t[(i + 1) % 3]);
-      for (let j = 0; j + 1 < pts.length; j++) {
-        const ka = mmKey(pts[j]);
-        const kb = mmKey(pts[j + 1]);
-        if (ka === kb) continue;
-        const fwd = ka < kb;
-        const k = fwd ? `${ka}|${kb}` : `${kb}|${ka}`;
-        const e = net.get(k) ?? net.set(k, { a: verts.get(fwd ? ka : kb)!, b: verts.get(fwd ? kb : ka)!, n: 0 }).get(k)!;
-        e.n += fwd ? 1 : -1;
-      }
-    }
-  }
-  // directed boundary edges (interior on the left)
-  const out = new Map<string, P[]>();
-  let left = 0;
-  for (const { a, b, n } of net.values()) {
-    if (n === 0) continue;
-    const [p, q] = n > 0 ? [a, b] : [b, a];
-    (out.get(mmKey(p)) ?? out.set(mmKey(p), []).get(mmKey(p))!).push(q);
-    left++;
-  }
-  const rings: Ring[] = [];
-  const take = (from: P, to: P) => {
-    const l = out.get(mmKey(from))!;
-    l.splice(l.indexOf(to), 1);
-    left--;
-  };
-  let guard = 0;
-  while (left > 0 && guard++ < 100000) {
-    const startK = [...out.keys()].find((k) => out.get(k)!.length > 0);
-    if (!startK) break;
-    const start = verts.get(startK)!;
-    let prev = start;
-    let cur = out.get(startK)![0]!;
-    take(prev, cur);
-    const ring: P[] = [start];
-    let steps = 0;
-    while (mmKey(cur) !== startK && steps++ < 100000) {
-      ring.push(cur);
-      const cands = out.get(mmKey(cur)) ?? [];
-      if (!cands.length) break;
-      // sharpest left turn relative to the incoming direction
-      const din = Math.atan2(cur[1] - prev[1], cur[0] - prev[0]);
-      let best = cands[0]!;
-      let bestTurn = -Infinity;
-      for (const c of cands) {
-        let turn = Math.atan2(c[1] - cur[1], c[0] - cur[0]) - din;
-        while (turn <= -Math.PI) turn += 2 * Math.PI;
-        while (turn > Math.PI) turn -= 2 * Math.PI;
-        if (turn > bestTurn) {
-          bestTurn = turn;
-          best = c;
-        }
-      }
-      take(cur, best);
-      prev = cur;
-      cur = best;
-    }
-    if (ring.length >= 3) rings.push(simplify(ring));
-  }
-  return rings.filter((r) => r.length >= 3);
-}
-
-function simplify(r: Ring): Ring {
-  const out: Ring = [];
-  for (let i = 0; i < r.length; i++) {
-    const a = r[(i - 1 + r.length) % r.length];
-    const b = r[i];
-    const c = r[(i + 1) % r.length];
-    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
-    const len = Math.hypot(b[0] - a[0], b[1] - a[1]) * Math.hypot(c[0] - b[0], c[1] - b[1]);
-    if (len > 1e-9 && Math.abs(cross) / len > 1e-3) out.push(b);
-  }
-  return out;
-}
-
-export function ringArea(r: Ring): number {
-  let a = 0;
-  for (let i = 0; i < r.length; i++) {
-    const p = r[i];
-    const q = r[(i + 1) % r.length];
-    a += p[0] * q[1] - q[0] * p[1];
-  }
-  return a / 2;
-}
-
 /**
  * Beschriftungspunkt einer Fläche: der Innenpunkt mit dem größten Abstand zum Rand (Rastersuche, dann verfeinert) –
  * bei L-Formen nicht der Schwerpunkt, der nahe an einer Wand oder außerhalb liegen kann (Nutzer 11.11.2026).
  */
+/**
+ * Teile eines Kerns zu einer Form vereinigen (Nutzer 30.11.2026): an schiefen Ecken (Knotenmodul, ab 12°) besteht der Eckkern aus
+ * Rechteck und Keil, deren Ecken nicht genau auf einander liegen – die Ränder wurden einzeln gezeichnet, mit Teilungslinie.
+ * Koordinaten auf 1 mm gerundet; Ringe, die sich nicht berühren, bleiben getrennt.
+ */
+export function mergeTouching(rs: Ring[]): Ring[] {
+  if (rs.length < 2) return rs;
+  const r3 = (v: number) => Math.round(v * 1000) / 1000;
+  const polys: Polygon[] = rs.map((r) => [r.map(([x, y]) => [r3(x), r3(y)] as [number, number])]);
+  try {
+    const u = polygonClipping.union(polys[0]!, ...polys.slice(1));
+    if (u.length >= rs.length) return rs;
+    // Außenring ohne den wiederholten Schlusspunkt
+    return u.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => [x, y] as P) as Ring);
+  } catch {
+    return rs;
+  }
+}
+
 export function labelPoint(r: Ring): P {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of r) {
@@ -218,29 +110,83 @@ export function labelPoint(r: Ring): P {
   return best;
 }
 
-export function pointInRing(p: P, r: Ring): boolean {
-  let inside = false;
-  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
-    const [xi, yi] = r[i];
-    const [xj, yj] = r[j];
-    if (yi > p[1] !== yj > p[1] && p[0] < ((xj - xi) * (p[1] - yi)) / (yj - yi) + xi) inside = !inside;
-  }
-  return inside;
+/**
+ * Windmühle (Dok. 69 §13): Fächerteilung eines einfachen Vieleck-Punkthauses mit vier Wohnungen um den Mittelkern, für die der Server
+ * Grundrisse rechnet – ein Block je Wohnung (Block i = Wohnung i der Teilung, Kern nur an Block 0). null, wenn das Gebäude keine
+ * (oder eine veraltete) Windmühlen-Teilung hat.
+ */
+export function pinwheelFan(b: BuildingObject): NonNullable<Extract<BuildingObject['detailing'], { type: 'basic' }>['fan']> | null {
+  const d = b.detailing;
+  if (d.type !== 'basic' || (d.fan?.layout !== 'pinwheel' && d.fan?.layout !== 'cross') || b.footprint.type !== 'polygon') return null;
+  if (!d.fan.units.length || !d.fan.units.every((u) => u.arm) || !fanMatches(d.fan, b.footprint.polygon)) return null;
+  return d.fan;
+}
+
+/** Gebäude mit Wohnungsteilung, für das es Grundrisse gibt: detailliert oder Windmühlen-Punkthaus */
+export function hasPlanDivision(b: BuildingObject): boolean {
+  return b.detailing.type === 'detailed' || !!pinwheelFan(b);
+}
+
+/** Zahl der Grundriss-Blöcke (Abschnitte bzw. bei der Windmühle Wohnungen) */
+export function planBlockCount(b: BuildingObject): number {
+  if (b.detailing.type === 'detailed') return b.detailing.blocks.length;
+  return pinwheelFan(b)?.units.length ?? 0;
 }
 
 /** number of apartment floors of a detailed building (0 when it has no unit division) */
 export function unitFloors(b: BuildingObject): number[] {
+  if (pinwheelFan(b) && b.detailing.type === 'basic') return b.detailing.floors.flatMap((f, i) => (f.functionId === 'apartments' ? [i] : []));
   if (b.detailing.type !== 'detailed') return [];
   const s = new Set<number>();
   for (const m of (b.detailing.meshDatas ?? []) as MD[]) if (m.properties.type === 'apartment' || m.properties.type === 'commercial') s.add(m.properties.floorIndex);
   return [...s].filter((f) => f >= 0).sort((a, b) => a - b);
 }
 
-export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null {
+/** Geschoss eines Windmühlen-Punkthauses aus der Fächerteilung: Wohnung i = Block i (eine Wohnung je Block), Kern, Umriss */
+function pinwheelFloor(b: BuildingObject, floor: number): FloorPlan | null {
+  const fan = pinwheelFan(b);
+  const floors = unitFloors(b);
+  if (!fan || b.footprint.type !== 'polygon' || !floors.includes(floor)) return null;
+  const ring = (pts: { x: number; y: number }[]): Ring => pts.map((p) => [p.x, p.y] as P);
+  const outline = [ring(b.footprint.polygon)];
+  const units: PlanUnit[] = fan.units.map((u, i) => {
+    const r = ring(u.polygon);
+    const tris: P[][] = [];
+    for (let k = 1; k + 1 < r.length; k++) tris.push([r[0], r[k], r[k + 1]]);
+    return { key: `${i}:0`, blockIndex: i, unitIndex: 0, type: u.unitType, nia: u.netArea, gfa: u.grossArea, ring: r, rings: [r], tris, fit: null };
+  });
+  let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
+  for (const [x, y] of outline[0]) {
+    minX = Math.min(minX, x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, x);
+    maxY = Math.max(maxY, y);
+  }
+  return { floors: floors.length, floor, units, cores: [ring(fan.core)], outline, bounds: { minX, minY, maxX, maxY } };
+}
+
+/** Volumen, die adoptFloorplan in einem Abschnitt ersetzt: Wohnungen, Gewerbe und Treppenräume */
+export const DIVISION_MESH_TYPES = new Set(['apartment', 'commercial', 'staircase']);
+
+/**
+ * `division`: Wohnungs- und Kernvolumen der Teilung je Abschnitt, bevor ein Grundriss sie ersetzt hat (store.divisionMeshes). Für
+ * Abschnitte mit übernommenem Grundriss (floorplanKey) zeichnet der Plan dann die Teilung statt der Grundriss-Wohnungen – während
+ * der Berechnung sollen alle Abschnitte gleich aussehen: übernommene Wohnungen sind Innenflächen, zwischen ihnen stünden sonst
+ * Außen- und Trennwände, und der Kern der Teilung passte nicht zu ihnen (Nutzer 23.11.2026).
+ */
+export function extractFloor(b: BuildingObject, floor: number, division?: ReadonlyMap<number, readonly unknown[]> | null): FloorPlan | null {
+  if (pinwheelFan(b)) return pinwheelFloor(b, floor);
   if (b.detailing.type !== 'detailed' || !b.detailing.meshDatas?.length) return null;
-  const md = (b.detailing.meshDatas as MD[]).filter((m) => m.mesh?.positions?.length);
+  const blocks = b.detailing.blocks;
+  const swap = new Set([...(division?.keys() ?? [])].filter((k) => !!blocks?.[k]?.floorplanKey));
+  const all = swap.size
+    ? [...(b.detailing.meshDatas as MD[]).filter((m) => !(swap.has(m.properties.blockIndex) && DIVISION_MESH_TYPES.has(m.properties.type))), ...[...swap].flatMap((k) => division!.get(k) as MD[])]
+    : (b.detailing.meshDatas as MD[]);
+  const md = all.filter((m) => m.mesh?.positions?.length);
   const units: PlanUnit[] = [];
   const cores: Ring[] = [];
+  const coreBlocks: number[] = [];
+  const galleries: Ring[] = [];
   const outline: Ring[] = [];
   const blockTris: P[][] = [];
   for (const m of md) {
@@ -249,12 +195,24 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       const tris = bottomTriangles(m.mesh.positions, m.mesh.indices);
       const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
       const ring = rings[0];
-      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris });
+      if (ring) units.push({ key: `${p.blockIndex}:${p.unitIndex}`, blockIndex: p.blockIndex, unitIndex: p.unitIndex, type: p.unitTypeName ?? (p.type === 'commercial' ? 'Commercial' : 'Generic'), nia: p.netInternalArea, gfa: p.grossFloorArea, ring, rings, tris, fit: p.type === 'apartment' && (swap.has(p.blockIndex) || !b.detailing.blocks?.[p.blockIndex]?.floorplanKey) ? (b.detailing.blocks?.[p.blockIndex]?.teilung?.fields?.[p.unitIndex]?.fit ?? null) : null });
+    } else if (p.type === 'gallery' && p.floorIndex === floor) {
+      galleries.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
     } else if (p.type === 'staircase') {
-      cores.push(...boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)));
+      const rs = boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
+      cores.push(...rs);
+      coreBlocks.push(...rs.map(() => p.blockIndex));
     } else if (p.type === 'block-volume') {
       blockTris.push(...bottomTriangles(m.mesh.positions, m.mesh.indices));
     }
+  }
+  // Kernteile eines Abschnitts zu einer Form (Eckkern aus Rechteck und Keil, siehe mergeTouching)
+  if (new Set(coreBlocks).size < coreBlocks.length) {
+    const byBlock = new Map<number, Ring[]>();
+    cores.forEach((r, i) => byBlock.set(coreBlocks[i]!, [...(byBlock.get(coreBlocks[i]!) ?? []), r]));
+    cores.length = 0;
+    coreBlocks.length = 0;
+    for (const [k, rs] of byBlock) for (const r of mergeTouching(rs)) { cores.push(r); coreBlocks.push(k); }
   }
   // one outline for all sections: shared end faces (Haustrennwand) are inner edges and drop out (Nutzer 11.11.2026)
   outline.push(...boundaryRings(blockTris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x))));
@@ -267,7 +225,7 @@ export function extractFloor(b: BuildingObject, floor: number): FloorPlan | null
       maxX = Math.max(maxX, x);
       maxY = Math.max(maxY, y);
     }
-  return { floors: unitFloors(b).length, floor, units, cores, outline, bounds: { minX, minY, maxX, maxY } };
+  return { floors: unitFloors(b).length, floor, units, cores, coreBlocks, ...(galleries.length ? { galleries } : {}), outline, bounds: { minX, minY, maxX, maxY } };
 }
 
 // ---------------- room schema (stage 1) ----------------

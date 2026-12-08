@@ -1,0 +1,6 @@
+{
+  "Model Building Code": "Modellbyggnadsordningen",
+  "Model Building Code (MBO)": "Modellbyggnadsordningen (MBO)",
+  "{law} (no state profile for {land} yet)": "{law} (ännu ingen delstatsprofil för {land})",
+  "There is no building-law profile for {land} yet – the calculation uses the Model Building Code (MBO), which the state building codes follow. Individual rules of {land} may differ.": "Det finns ännu ingen byggrättsprofil för {land} – beräkningen följer modellbyggnadsordningen (MBO), som delstaternas byggnadsordningar utgår från. Enskilda regler i {land} kan avvika."
+}

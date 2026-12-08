@@ -25,6 +25,58 @@
     "./garage": {
       "types": "./dist/garage.d.ts",
       "import": "./dist/garage.js"
+    },
+    "./basement": {
+      "types": "./dist/basement.d.ts",
+      "import": "./dist/basement.js"
+    },
+    "./sun": {
+      "types": "./dist/environment/sun.d.ts",
+      "import": "./dist/environment/sun.js"
+    },
+    "./clearances": {
+      "types": "./dist/clearances.d.ts",
+      "import": "./dist/clearances.js"
+    },
+    "./siteFigures": {
+      "types": "./dist/siteFigures.d.ts",
+      "import": "./dist/siteFigures.js"
+    },
+    "./parkingDemand": {
+      "types": "./dist/parkingDemand.d.ts",
+      "import": "./dist/parkingDemand.js"
+    },
+    "./parkingRules": {
+      "types": "./dist/parkingRules.d.ts",
+      "import": "./dist/parkingRules.js"
+    },
+    "./decompose": {
+      "types": "./dist/decompose.d.ts",
+      "import": "./dist/decompose.js"
+    },
+    "./fan": {
+      "types": "./dist/fan.d.ts",
+      "import": "./dist/fan.js"
+    },
+    "./relief": {
+      "types": "./dist/relief.d.ts",
+      "import": "./dist/relief.js"
+    },
+    "./mitre": {
+      "types": "./dist/mitre.d.ts",
+      "import": "./dist/mitre.js"
+    },
+    "./polygonLine": {
+      "types": "./dist/polygonLine.d.ts",
+      "import": "./dist/polygonLine.js"
+    },
+    "./stack": {
+      "types": "./dist/stack.d.ts",
+      "import": "./dist/stack.js"
+    },
+    "./garageRules": {
+      "types": "./dist/garageRules.d.ts",
+      "import": "./dist/garageRules.js"
     }
   },
   "files": [

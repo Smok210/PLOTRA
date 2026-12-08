@@ -1,25 +1,44 @@
 /**
  * Assembly of Building objects (blocks + meshDatas) from centrelines.
  */
-import { planBlock, type PlanBlockResult } from './floorplan.js';
+import { applyRelief, mergeRelief, planRelief, plasticityOf, type Relief } from './relief.js';
+import { MITRE_TRANSITION_M } from './mitre.js';
+import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
+import { pushPrism } from './adoptFloorplan.js';
+import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
+import { teilungInfeasibleFields } from './teilungCheck.js';
 import {
+  CORNER_IDS,
   GENERIC_ID,
   chooseTypologyForMix,
   chooseVariant,
+  rankVariants,
   emptyCounter,
   estimateFloorNia,
+  FAMILIES,
+  customFamiliesOf,
+  familyFits,
+  familyNia,
+  feasibleFamilies,
   getFamily,
   getVariant,
+  isLaubengangId,
   targetShares,
+  THROUGH_MIN_DEPTH,
+  UNIT_SIZES,
   type UnitCounter,
+  type UnitType,
 } from './typologies.js';
 import type { Block, BlockPlanConfig, Building, LineData, MeshData, Roof, TargetUnitDistribution } from './types.js';
+import { blockNoisePlan, mergeSideNoise, type SideNoiseMap } from './noiseDivision.js';
 
 export interface BlockSpec {
   /** world (evaluation-frame) centreline */
   centerline: V[];
+  /** Tiefe je Segment der Mittellinie (Tiefe je Schenkel); fehlt = BuildingSpec.width */
+  widths?: number[];
   typologyId: string;
   /** keep this variant (regenerate with unchanged mix); otherwise chosen */
   variantId?: string;
@@ -35,8 +54,27 @@ export interface BlockSpec {
   roof?: Roof;
   /** allow switching to another family of the same depth/length when choosing the variant */
   allowFamilyChange?: boolean;
+  /** Gelenk an einem flachen Knick (Dok. 68 §5.2, segmentation.ts SegBlock.mitre) */
+  mitre?: { start?: number; end?: number };
+  /** Laubengang unter 11 m: Galerie an der Hofseite (true) oder Straßenseite (false), aus der Segmentierung (Regel LG-7) */
+  courtGallery?: boolean;
+  /** Laubengang-Eckabschnitt: Galerie des zweiten Arms an der Außenseite der Drehung (Regel LG-7a, segmentation.ts); wird als
+   * `isFlipped` des Blocks gespeichert */
+  lgArmBOuter?: boolean;
   /** Sides covered by abutting parts up to a storey count (point tower next to a lower wing) */
   covered?: { side: 'x0' | 'x1' | 'y0' | 'y1'; floors: number }[];
+  /** Verbund (Dok. 69 §8): Kern an die verdeckte Strecke – Mitte längs der Mittellinie (m) und Seite (left = +y, Kernseite `isFlipped`) */
+  coreAt?: { x: number; left: boolean };
+  /** Verbund: alle verdeckten Strecken des Abschnitts (Seite +1 = links, längs u0…u1) – keine Sprünge der plastischen Fassade dort */
+  coveredRuns?: { side: 1 | -1; u0: number; u1: number }[];
+  /** Verbund: Enden, die Fugen zu einem anderen Teil sind (Abstand der Sprünge wie am Giebel) */
+  jointEnds?: { start?: boolean; end?: boolean };
+  /** gezeichnete Vor-/Rücksprünge des Abschnitts (aus Footprint.facadeRuns, relief.ts reliefFromRuns) – gelten auch ohne Plastizität */
+  ownRelief?: Relief[];
+  /** Lärmwerte je Seite, eigene Angabe am Block (Block.sideNoise, wird gespeichert; Regel UMW-L12) */
+  sideNoise?: SideNoiseMap;
+  /** Lärmwerte des Umweltdienstes je Seite (nur für die Teilung, nicht gespeichert; eigene Angaben haben Vorrang) */
+  serviceNoise?: SideNoiseMap;
 }
 
 export interface BuildingSpec {
@@ -44,6 +82,8 @@ export interface BuildingSpec {
   /** world centreline (closed rings repeat the first point) */
   points: V[];
   width: number;
+  /** Tiefe je Seite der Mittellinie (Footprint.widths, Tiefe je Schenkel); fehlt = `width` überall */
+  widths?: number[];
   blocks: BlockSpec[];
   firstFloorHeight: number;
   floorHeight: number;
@@ -68,7 +108,7 @@ export interface BuildingSpec {
  * living rooms and the small unit in front of the core. Score per side: north component of the facade normal
  * + 0.5 if it faces the courtyard. Northern hemisphere assumed (no latitude in the engine).
  */
-export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V): boolean {
+export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V, opts: { gallery?: boolean; courtGallery?: boolean } = {}): boolean {
   // longest segment defines the block orientation
   let dir: V = { x: 1, y: 0 };
   let mid: V = centerline[0] ?? { x: 0, y: 0 };
@@ -85,18 +125,54 @@ export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg
   const leftWorld = rotate(leftLocal, rotationDeg);
   // courtyard side: interior of a bent / closed building, else towards the hint
   let courtLeft = 0;
+  let courtW = 0.5;
   const pts = buildingPoints.length > 2 ? buildingPoints : [];
   const area = pts.length ? signedArea(pts) : 0;
   const len = polylineLength(buildingPoints);
-  if (pts.length && Math.abs(area) > 0.02 * len * len) courtLeft = area > 0 ? 1 : -1;
-  else if (courtyardHint) {
+  if (pts.length && Math.abs(area) > 0.02 * len * len) {
+    courtLeft = area > 0 ? 1 : -1;
+    // geschlossener Blockrand (Nutzer 14.11.2026, Lärm): die Außenseite liegt an der Straße – Kern und Schlafräume zum
+    // ruhigen Hof, Wohnräume zur Straße; der Hof wiegt dann schwerer als die Nordlage
+    if (isClosed(buildingPoints)) courtW = 1.5;
+    // Laubengang im Blockrand und im Winkel (Regel LG-1): die Galerie liegt in JEDEM Flügel auf derselben Seite – sonst wechselt
+    // sie an den Ecken die Seite und die Galerien zweier Flügel treffen sich nie. Nordlage zählt hier nicht.
+    //  - ab 11 m Tiefe (Ecken als Spänner-Eckmodul): an der Straßenseite (A-08, Nutzer 14.11.2026 „Schlafräume an den
+    //    straßenabgewandten Seiten“) – Wohnen und Schlafen ruhig zum Hof; Abwägung am Südflügel: Lärm vor Besonnung, die
+    //    Wohnräume liegen dort nach Norden zum Hof, die Küchen an der Galerie nach Süden.
+    //  - unter 11 m (Laubengang-Ecken als Stoß, Regel LG-2): je Arm aus der Segmentierung (opts.courtGallery, Regel LG-7
+    //    segmentation.ts assignGalleries): Lärm und Besonnung je Arm abgewogen, der an einer Stoß-Ecke durchlaufende Arm hat die
+    //    Galerie zum Hof (seine Eckwohnung braucht Straße und Giebel als Fensterseiten); im Rechteck-Blockrand liegen damit die
+    //    Galerien des Nord- und Südflügels an der Straße. Laubengang-Eckabschnitte binden ebenso (Regel LG-7a, Galerie des zweiten
+    //    Arms über `lgArmBOuter`). Ohne Angabe aus der Segmentierung (Baukörper von Hand): zum Hof.
+    if (opts.gallery) return opts.courtGallery ? courtLeft > 0 : courtLeft < 0;
+  } else if (courtyardHint) {
     const h = sub(courtyardHint, mid);
     const side = leftLocal.x * h.x + leftLocal.y * h.y;
     if (Math.abs(side) > 1e-6) courtLeft = side > 0 ? 1 : -1;
   }
-  const scoreLeft = leftWorld.y + 0.5 * (courtLeft > 0 ? 1 : 0);
-  const scoreRight = -leftWorld.y + 0.5 * (courtLeft < 0 ? 1 : 0);
+  // Laubengang am freien Riegel (Regel LG-1, A-08): Galerie zur Nordseite und weg vom Grundstücksinneren (Wohnen zum Garten)
+  if (opts.gallery) courtLeft = -courtLeft;
+  const scoreLeft = leftWorld.y + courtW * (courtLeft > 0 ? 1 : 0);
+  const scoreRight = -leftWorld.y + courtW * (courtLeft < 0 ? 1 : 0);
   return scoreLeft > scoreRight + 1e-9; // true → core on the left (+y) facade = flipped
+}
+
+/**
+ * Ersatzteilungen einer Laubengang-Ecke mit anderer Wohnungsfolge (Regel LG-6a). Mit der Teilung selbst und der freien Suche am Ende
+ * bleibt die Kette im Rahmen des Servers (apps/api MAX_ALT = 4 Ersatzstufen).
+ */
+export const LG_CORNER_ALTS = 3;
+
+/**
+ * Laubengang-Teilung ohne Kerne und Felder (Regel LG-6): nur die Galerien. Der Adapter markiert damit die Galerieseite, verankert
+ * aber nichts – der Generator sucht frei mit Kernen im Umriss. Letzte Rückfallebene einer Laubengang-Teilung (Teilung.alt).
+ */
+export function galleryOnly(t: Teilung): Teilung {
+  return { schema: t.schema, revision: t.revision, cores: [], fields: [], typologyId: t.typologyId, variantId: t.variantId, access: 'laubengang', galleries: t.galleries };
+}
+
+function isClosed(pts: V[]): boolean {
+  return pts.length >= 4 && dist(pts[0], pts[pts.length - 1]) <= 0.5;
 }
 
 export function defaultFloorFunctions(floors: number): string[] {
@@ -110,12 +186,243 @@ export function adjustFloorFunctions(ids: string[] | undefined, floors: number):
   return out;
 }
 
+/** längste Kette von Ersatzteilungen (Teilung.alt → alt.alt …) der Tiefe je Schenkel; der Server versucht bis zu MAX_ALT = 4 (apps/api floorplans.ts, Laubengang-Ecke) */
+const MAX_ALT_CHAIN = 3;
+
 export interface AssembledBuilding {
   building: Building;
   plans: PlanBlockResult[];
 }
 
+/** Wohnungen je Typ einer Teilung je Block (Wohnungen je Wohngeschoss mal Wohngeschosse) */
+function blockUnitCounts(bl: Block, types?: readonly string[]): Record<string, number> {
+  const t = bl.teilung?.fields.length ? bl.teilung : bl.teilung?.alt;
+  const floors = bl.floorFunctionIds.filter((f) => f === 'apartments').length;
+  const out: Record<string, number> = {};
+  for (const u of types ?? (t?.fields ?? []).map((f) => f.unitType)) out[u] = (out[u] ?? 0) + floors;
+  return out;
+}
+
+/** größte Abweichung des Wohnungsmix (Prozentpunkte, je Typ) vom Ziel */
+function mixDeviationOf(counts: readonly Record<string, number>[], shares: Record<UnitType, number>): number {
+  const n: Record<string, number> = {};
+  let total = 0;
+  for (const c of counts) for (const [k, v] of Object.entries(c)) {
+    n[k] = (n[k] ?? 0) + v;
+    total += v;
+  }
+  if (!total) return 0;
+  let worst = 0;
+  for (const k of Object.keys(UNIT_SIZES) as UnitType[]) worst = Math.max(worst, Math.abs((100 * (n[k] ?? 0)) / total - 100 * (shares[k] ?? 0)));
+  return worst;
+}
+
+/** größte Abweichung des Wohnungsmix der Teilung eines Gebäudes vom Ziel (Prozentpunkte je Typ) */
+export function mixDeviation(blocks: readonly Block[], shares: Record<UnitType, number>): number {
+  return mixDeviationOf(blocks.map((bl) => blockUnitCounts(bl)), shares);
+}
+
+/** Wohnungsmix der Teilung: zulässige Abweichung je Typ vom Ziel (Prozentpunkte, Nutzervorgabe ±10 %) */
+export const MIX_TOLERANCE_PP = 10;
+
+/**
+ * Gebäude aus Abschnitten. Mit Lärmwerten (Regel UMW-L12) darf die Eckteilung die Wohnungstypen eines Eckmoduls ändern (z. B. 4 Zi an
+ * der lauten Außenecke → 2 Zi). Verlässt der Wohnungsmix dadurch ±10 % (bzw. die Abweichung der Teilung ohne Lärm, wenn diese schon
+ * größer ist), behalten so wenige Eckmodule wie nötig die Wohnungstypen der Teilung ohne Lärm (dort folgt nur die Lage der Felder dem
+ * Lärm): gewählt wird die Auswahl, die am wenigsten der gewonnenen Schlafräume an der ruhigen Seite aufgibt. Ein Ausgleich über die
+ * geraden Abschnitte (sie nähmen die abgegebenen Typen als durchgesteckte Wohnungen auf) ist geprüft und nicht eingebaut: in Leipziger 1
+ * nimmt kein gerader Zweispänner (16,3 × 12 m) eine 4-Zi-Wohnung auf (Variante 4 Zi + 3 Zi mit einem Feld außerhalb der gemessenen
+ * Spanne), in den Ringen der Tests tritt die Zurücknahme nicht auf (Prüfung 16.11.2026).
+ * Danach (Nutzerentscheid 16.11.2026 „Mix kann verlassen werden“): Eckmodule mit sehr hohem Lärm nehmen eine Wohnung mehr bzw. weniger,
+ * wenn das weniger Wohnungen mit Schlafraum nur an der lauten Seite ergibt (layoutCorner, Teilung.noise.mixLeft); die Abweichung des Mix
+ * steht im Befund (reportMixLeft). Ohne solche Module bleibt die Teilung mit gehaltenem Mix.
+ */
 export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
+  const counter0 = spec.counter ? { ...spec.counter } : null;
+  const first = assembleOnce(spec);
+  const held = holdMix(spec, first, counter0);
+  // Nutzerentscheid 16.11.2026 („Mix kann verlassen werden“): Eckmodule mit sehr hohem Lärm, deren Teilung mit einer Wohnung mehr bzw.
+  // weniger weniger Wohnungen mit Schlafraum nur an der lauten Seite hat, nehmen diese – auf der Teilung mit gehaltenem Mix (gleiche
+  // Auswahl keepNoiseTypes); nur dann wird ein weiteres Mal gerechnet
+  if (!held.res.plans.some((p) => mixLeaveCandidate(p.teilung))) return held.res;
+  if (counter0 && spec.counter) Object.assign(spec.counter, counter0);
+  return reportMixLeft(assembleOnce(spec, held.keep ?? undefined, true), targetShares(spec.targetUnitDistribution));
+}
+
+/** Eckmodul mit sehr hohem Lärm, dessen Teilung mit einer Wohnung mehr bzw. weniger weniger Wohnungen mit Schlafraum nur an der lauten Seite hat */
+function mixLeaveCandidate(t: Teilung | undefined): boolean {
+  const n = t?.noise;
+  if (!n?.veryHigh || !n.unitsAlt) return false;
+  const lob = n.loudOnlyBedroomUnits ?? 0;
+  return [n.unitsAlt.more, n.unitsAlt.fewer].some((v) => v !== null && v < lob);
+}
+
+/** Teilung mit gehaltenem Wohnungsmix (Eckmodule nach Lärm, so wenige wie nötig mit den Typen ohne Lärm; siehe assembleBuilding) */
+function holdMix(spec: BuildingSpec, first: AssembledBuilding, counter0: UnitCounter | null): { res: AssembledBuilding; keep: Set<number> | null } {
+  const changed = first.plans.map((p, i) => (p.noiseTypesChanged && p.noiseBlind ? i : -1)).filter((i) => i >= 0);
+  if (!changed.length) return { res: first, keep: null };
+  const shares = targetShares(spec.targetUnitDistribution);
+  const blocks = (first.building.detailing as { blocks: Block[] }).blocks;
+  const own = blocks.map((bl) => blockUnitCounts(bl));
+  const blindCounts = blocks.map((bl, i) => (changed.includes(i) ? blockUnitCounts(bl, first.plans[i]!.noiseBlind!.types) : own[i]!));
+  const gain = changed.map((i) => Math.max(0, first.plans[i]!.noiseBlind!.loudBedrooms - (first.plans[i]!.teilung?.noise?.loudBedrooms ?? 0)));
+  const keep = keepNoiseTypes(changed, own, blindCounts, gain, shares);
+  if (!keep) return { res: first, keep: null };
+  if (counter0 && spec.counter) Object.assign(spec.counter, counter0);
+  return { res: assembleOnce(spec, keep), keep };
+}
+
+/** Wohnungstyp der Engine als Zimmerzahl (Befund) */
+const ZI: Record<string, string> = { Studio: '1 Zi', '1-bed': '2 Zi', '2-bed': '3 Zi', '3-bed': '4 Zi', '4-bed': '5 Zi' };
+const ppTxt = (v: number): string => `${v > 0 ? '+' : v < 0 ? '−' : '±'}${Math.abs(v).toFixed(1).replace('.', ',')}`;
+/** Wohnungstypen als „2× 2 Zi, 1× 3 Zi“ */
+function typesTxt(types: readonly string[]): string {
+  const n = new Map<string, number>();
+  for (const t of [...types].sort((a, b) => (UNIT_SIZES[a as UnitType]?.nominal ?? 0) - (UNIT_SIZES[b as UnitType]?.nominal ?? 0))) n.set(t, (n.get(t) ?? 0) + 1);
+  return [...n].map(([t, k]) => `${k}× ${ZI[t] ?? t}`).join(', ');
+}
+
+/**
+ * Regel UMW-L12, Eckmodule mit Teilung.noise.mixLeft: Abweichung des Wohnungsmix des Gebäudes je Typ (Prozentpunkte) – mit dem Wechsel
+ * und wie sie wäre, wenn alle diese Module den Mix hielten – in Teilung.noise.mixLeft und als Satz im Befund (App, Grundrissbericht)
+ */
+function reportMixLeft(res: AssembledBuilding, shares: Record<UnitType, number>): AssembledBuilding {
+  mixLeftReport((res.building.detailing as { blocks?: Block[] }).blocks ?? [], shares);
+  return res;
+}
+
+const MIX_LEFT_DE = 'Mix zugunsten des Schallschutzes verlassen:';
+
+/** Befund ohne den Satz zum verlassenen Mix (für eine neue Berechnung der Abweichung) */
+function withoutMixLeftSentence(befund: string | undefined): string | undefined {
+  if (!befund) return befund;
+  const i = befund.indexOf(MIX_LEFT_DE);
+  if (i < 0) return befund;
+  let pre = befund.slice(0, i);
+  if (pre === 'Regel UMW-L12: ') pre = '';
+  pre = pre.trimEnd();
+  return pre || undefined;
+}
+
+function mixLeftReport(blocks: Block[], shares: Record<UnitType, number>): void {
+  const left = blocks.map((bl, i) => (bl.teilung?.noise?.mixLeft ? i : -1)).filter((i) => i >= 0);
+  if (!left.length) return;
+  const counts = blocks.map((bl) => blockUnitCounts(bl));
+  const held = blocks.map((bl, i) => (left.includes(i) ? blockUnitCounts(bl, bl.teilung!.noise!.mixLeft!.typesHeld) : counts[i]!));
+  const n: Record<string, number> = {};
+  let total = 0;
+  for (const c of counts) for (const [k, v] of Object.entries(c)) {
+    n[k] = (n[k] ?? 0) + v;
+    total += v;
+  }
+  const dev: Record<string, number> = {};
+  for (const k of Object.keys(UNIT_SIZES) as UnitType[]) {
+    if (!(n[k] ?? 0) && !(shares[k] ?? 0)) continue;
+    dev[k] = Math.round((total ? (100 * (n[k] ?? 0)) / total : 0) * 10 - 1000 * (shares[k] ?? 0)) / 10;
+  }
+  const maxPp = Math.round(mixDeviationOf(counts, shares) * 10) / 10;
+  const maxHeldPp = Math.round(mixDeviationOf(held, shares) * 10) / 10;
+  const devTxt = Object.entries(dev).map(([k, v]) => `${ZI[k] ?? k} ${ppTxt(v)}`).join(', ');
+  for (const i of left) {
+    const nz = blocks[i]!.teilung!.noise!;
+    const ml = nz.mixLeft!;
+    ml.deviationPp = dev;
+    ml.maxPp = maxPp;
+    ml.maxHeldPp = maxHeldPp;
+    const plus: string[] = [...ml.types];
+    const minus: string[] = [];
+    for (const t of ml.typesHeld) {
+      const j = plus.indexOf(t);
+      if (j >= 0) plus.splice(j, 1);
+      else minus.push(t);
+    }
+    const sentence =
+      `Mix zugunsten des Schallschutzes verlassen: Eckmodul mit ${ml.types.length} statt ${ml.typesHeld.length} Wohnungen je Geschoss (${typesTxt(plus)} statt ${typesTxt(minus)}), ` +
+      `damit ${nz.loudOnlyBedroomUnits ?? 0} statt ${ml.loudOnlyBedroomUnitsHeld} Wohnung(en) mit Schlafraum nur an der lauten Seite. ` +
+      `Wohnungsmix des Gebäudes gegenüber dem Ziel: ${devTxt} Prozentpunkte; größte Abweichung ${String(maxPp).replace('.', ',')} Pp ` +
+      `(mit gehaltenem Mix ${String(maxHeldPp).replace('.', ',')} Pp, Vorgabe ±${MIX_TOLERANCE_PP} %).`;
+    const pre = withoutMixLeftSentence(nz.befund_de);
+    nz.befund_de = pre ? `${pre} ${sentence}` : `Regel UMW-L12: ${sentence}`;
+  }
+}
+
+/** Block, dessen Grundriss aus einer Ersatzteilung stammt (Grundriss-Dienst): Stufe der Kette Teilung.alt (1 = erste Ersatzteilung) */
+export interface TeilungAltPick {
+  blockIndex: number;
+  depth: number;
+}
+
+/**
+ * Grundriss aus einer Ersatzteilung → Teilung des Gebäudes (Prüfung 17.11.2026: Befund, Kennzahlen, Teilung.noise und Wohnungsgrenzen
+ * dürfen keine Teilung zeigen, die keinen Grundriss bekommen hat). Der Grundriss-Dienst rechnet je Block die Kette Teilung → Teilung.alt
+ * → …; plant erst eine Ersatzteilung, wird sie hier die Teilung des Blocks (mit dem Rest der Kette als Ersatz). Dazu ein Satz im Befund
+ * (UMW-L12), und die Mixangaben der übrigen Eckmodule, die den Mix verlassen (Teilung.noise.mixLeft), werden mit dem neuen Mix neu
+ * gerechnet. Nicht übernommen: gesperrte Gebäude (properties.isLocked), Blöcke mit übernommenem Grundriss (floorplanKey) und Stufen
+ * ohne Felder (freie Suche an der Galerie, Regel LG-6 – die Felder ergeben sich dort erst aus dem Grundriss). Volumen und Kennzahlen
+ * folgen dem Grundriss ohnehin (adoptFloorplan in der App). `changed`: Blöcke mit übernommener Ersatzteilung; leer = Gebäude unverändert.
+ */
+export function adoptTeilungAlternatives(building: Building, picks: readonly TeilungAltPick[]): { building: Building; changed: number[] } {
+  const det = building.detailing as { type?: string; blocks?: Block[] } | undefined;
+  if ((building.properties as { isLocked?: boolean } | undefined)?.isLocked || det?.type !== 'detailed' || !det.blocks) return { building, changed: [] };
+  const blocks = det.blocks.map((bl) => bl);
+  const changed: number[] = [];
+  for (const p of picks) {
+    const bl = blocks[p.blockIndex];
+    // Vorgabe des Nutzers (Grundriss-Editor, Dok. 52 E5) nie still durch eine Ersatzteilung ersetzen (Review 18.11.)
+    if (!bl?.teilung || p.depth < 1 || (bl as { floorplanKey?: string }).floorplanKey || bl.teilung.user) continue;
+    const before = bl.teilung;
+    let t: Teilung | undefined = bl.teilung;
+    for (let k = 0; k < p.depth && t; k++) t = t.alt;
+    if (!t || !Array.isArray(t.fields) || !t.fields.length || !Array.isArray(before.fields)) continue;
+    const next: Teilung = JSON.parse(JSON.stringify(t)) as Teilung;
+    if (next.noise) {
+      const note = `Grundriss aus der Ersatzteilung: die Teilung mit ${before.fields.length} Wohnungen je Geschoss (${typesTxt(before.fields.map((f) => f.unitType))}) bekam keinen Grundriss; es gilt die Teilung mit ${next.fields.length} Wohnungen (${typesTxt(next.fields.map((f) => f.unitType))}).`;
+      next.noise.befund_de = next.noise.befund_de ? `${next.noise.befund_de} ${note}` : `Regel UMW-L12: ${note}`;
+    }
+    blocks[p.blockIndex] = { ...bl, teilung: next };
+    changed.push(p.blockIndex);
+  }
+  if (!changed.length) return { building, changed };
+  const out: Building = { ...building, detailing: { ...(building.detailing as object), blocks } as Building['detailing'] };
+  // Mixangaben der Eckmodule, die den Mix verlassen, mit dem Mix nach der Übernahme (Kopien, das Gebäude der Anfrage bleibt unverändert)
+  for (let i = 0; i < blocks.length; i++) if (!changed.includes(i) && blocks[i]!.teilung?.noise?.mixLeft) blocks[i] = { ...blocks[i]!, teilung: JSON.parse(JSON.stringify(blocks[i]!.teilung!)) as Teilung };
+  const dist = (building as { targets?: { targetUnitDistribution?: TargetUnitDistribution } }).targets?.targetUnitDistribution;
+  if (dist) mixLeftReport(blocks, targetShares(dist));
+  return { building: out, changed };
+}
+
+/**
+ * Welche Eckmodule behalten die Wohnungstypen der Teilung ohne Lärm (Regel UMW-L12, Mix ±10 %)? `changed`: Blöcke, deren Eckteilung
+ * mit Lärm andere Typen hat; `own`/`blindCounts`: Wohnungen je Typ und Block mit bzw. ohne die Typen nach Lärm; `gain`: gewonnene
+ * Schlafräume zur ruhigen Seite je geändertem Block. null, wenn der Mix mit allen Änderungen hält (Grenze: ±10 % bzw. die Abweichung
+ * ohne Lärm, wenn diese größer ist); sonst die Auswahl mit der kleinsten Einbuße, die den Mix hält (höchstens 2^10 Auswahlen; ab dem
+ * elften geänderten Block behalten alle weiteren ihre Typen), bzw. alle, wenn keine Auswahl reicht.
+ */
+export function keepNoiseTypes(
+  changed: readonly number[],
+  own: readonly Record<string, number>[],
+  blindCounts: readonly Record<string, number>[],
+  gain: readonly number[],
+  shares: Record<UnitType, number>,
+): Set<number> | null {
+  const limit = Math.max(MIX_TOLERANCE_PP, mixDeviationOf(blindCounts, shares)) + 1e-9;
+  if (mixDeviationOf(own, shares) <= limit) return null;
+  const k = Math.min(changed.length, 10);
+  let best: { mask: number; loss: number } | null = null;
+  for (let mask = 1; mask < 1 << k; mask++) {
+    const counts = own.map((c, i) => {
+      const j = changed.indexOf(i);
+      return j >= 0 && (j >= k || mask & (1 << j)) ? blindCounts[i]! : c;
+    });
+    if (mixDeviationOf(counts, shares) > limit) continue;
+    let loss = 0;
+    for (let j = 0; j < k; j++) if (mask & (1 << j)) loss += gain[j]! + 1e-3;
+    if (!best || loss < best.loss - 1e-9) best = { mask, loss };
+  }
+  return new Set(changed.filter((_, j) => j >= k || !best || best.mask & (1 << j)));
+}
+
+function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, mixLeave = false): AssembledBuilding {
   const center: V = spec.position
     ? { x: spec.position.x, y: spec.position.y }
     : (() => {
@@ -131,11 +438,84 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
   const plans: PlanBlockResult[] = [];
   spec.blocks.forEach((bs, index) => {
     const centerline = bs.centerline.map(rel);
+    // Tiefe je Schenkel: die Tiefe des ersten Segments steuert Typologie/Variante (bei Ecken der Schenkel mit dem Kern)
+    const widths = bs.widths?.length ? bs.widths.slice(0, Math.max(1, centerline.length - 1)) : undefined;
+    const bw = widths?.[0] ?? spec.width;
+    const ownWidths = !!widths && widths.some((x) => Math.abs(x - spec.width) > 1e-6);
+    // Flächenschätzung einer Ecke mit verschieden tiefen Schenkeln: Tiefe nach Schenkellänge gewichtet
+    const wEff = widths && widths.length > 1 && centerline.length === widths.length + 1
+      ? (() => {
+          let sl = 0;
+          let sw = 0;
+          for (let i = 0; i < widths.length; i++) {
+            const l = dist(centerline[i], centerline[i + 1]);
+            sl += l;
+            sw += l * widths[i];
+          }
+          return sl > 0 ? sw / sl : bw;
+        })()
+      : bw;
     const floors = Math.max(1, Math.round(bs.numberOfFloors));
+    // Knotenmodul (Dok. 70): Keil und Fugenabschnitte einer stumpfen Ecke – eigene Teilung (knot.ts), keine Variantenwahl
+    if (bs.typologyId === KEIL_ID || bs.typologyId === FUGE_ID) {
+      const coreD = keilCoreDepth(floors, spec.firstFloorHeight, spec.floorHeight);
+      const nb = bs.typologyId === FUGE_ID ? keilNeighbour(spec.blocks, index) : null;
+      const g = bs.typologyId === KEIL_ID ? keilGeom(centerline, bw, coreD) : nb ? keilGeom(spec.blocks[nb.index]!.centerline.map(rel), bw, coreD) : null;
+      if (g) {
+        const ffIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+        const plan = planKnotBlock({
+          role: bs.typologyId === KEIL_ID ? 'keil' : 'fuge', centerline, width: bw, keil: g, ...(nb ? { side: nb.side, keilIndex: nb.index } : {}),
+          numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
+          buildingId: spec.id, blockIndex: index, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
+        });
+        for (const u of plan.units) if (u.floor > 0) counter[u.type] += 1;
+        plans.push(plan);
+        meshDatas.push(...plan.meshDatas);
+        lineDatas.push(...plan.lineDatas);
+        blocks.push({
+          centerline,
+          ...(ownWidths ? { widths } : {}),
+          typologyId: bs.typologyId,
+          variantId: '1',
+          numberOfFloors: floors,
+          floorsBelowLevelZero: bs.floorsBelowLevelZero ?? 0,
+          firstFloorHeight: spec.firstFloorHeight,
+          floorHeight: spec.floorHeight,
+          isFlipped: false,
+          isMirrored: false,
+          zOffset: bs.zOffset ?? 0,
+          floorFunctionIds: ffIds,
+          roof: bs.roof ?? { type: 'flat' },
+          ...(plan.teilung ? { teilung: plan.teilung } : {}),
+          ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
+        });
+        return;
+      }
+    }
     const fam = getFamily(bs.typologyId);
     let typologyId = bs.typologyId;
     let variantId = '1';
     let units = getVariant(bs.typologyId, '1').units;
+    const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
+    let altPick: (() => { typologyId: string; variantId: string; units: UnitType[] }) | null = null;
+    let altFallback: ((primary: Teilung, primarySig?: string) => Teilung[]) | null = null;
+    let lgAltPick: (() => { typologyId: string; variantId: string; units: UnitType[] }[]) | null = null;
+    const twoDepthCorner = !!bs.corner && !!widths && widths.some((x) => Math.abs(x - widths[0]) > 1e-6);
+    // Gebäude mit Tiefe je Schenkel: auch gerade Abschnitte bekommen eine Ersatzteilung (Ring 80 × 62 m, 96°: ein 13-m-Abschnitt
+    // mit der Teilung 2 Zi/1 Zi/1 Zi blieb ohne Grundriss, die nächste Variante des Mix plant)
+    const altStraight = !bs.corner && !!spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6);
+    // Laubengang-Eckabschnitt: `flipped` legt die Galerie des zweiten Arms an die Außenseite der Drehung (Regel LG-7a; der erste Arm
+    // hat sie immer an der Innenseite, floorplan.ts); ohne Angabe beide an der Innenseite. Galerieseite ohne Angabe der Segmentierung
+    // nach der Tiefe des Abschnitts (Tiefe je Schenkel: bw, nicht die Gebäudetiefe)
+    const lgCornerBlock = !!bs.corner && isLaubengangId(bs.typologyId);
+    // Regel UMW-L12: Lärmwerte je Seite (eigene Angabe vor Umweltdienst) für die Teilung. Die Kernseite gerader Abschnitte bleibt (Kern
+    // zum Hof im Blockrand): mit dem Kern an der lauten Seite legte der Generator in Leipziger 1 die Wohnküche an den Hof und ebenso
+    // viele Schlafräume an die Straße wie vorher (Messung 16.11.2026, B2/B3/B6/B7)
+    const sideNoise = mergeSideNoise(bs.sideNoise, bs.serviceNoise);
+    // (mit der Kernvorgabe des Verbunds, Dok. 69 §8 – sie gilt für jede Probeteilung wie die Lärmwerte)
+    const noiseIn = { ...(sideNoise ? { sideNoise, ...(keepNoiseTypes?.has(index) ? { noiseKeepTypes: true } : {}) } : {}), ...(bs.coreAt ? { coreAt: bs.coreAt.x } : {}) };
+    let flipped = bs.coreAt && !lgCornerBlock ? bs.coreAt.left : lgCornerBlock ? (bs.lgArmBOuter ?? bs.isFlipped ?? false) : bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined, { gallery: isLaubengangId(bs.typologyId), courtGallery: bs.courtGallery ?? bw < THROUGH_MIN_DEPTH - 1e-6 });
+    const flipped0 = flipped;
     if (bs.typologyId !== GENERIC_ID && fam) {
       if (bs.variantId) {
         const v = getVariant(bs.typologyId, bs.variantId);
@@ -145,28 +525,219 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
         const length = polylineLength(centerline);
         const joint =
           bs.allowFamilyChange && !bs.corner
-            ? chooseTypologyForMix({ width: spec.width, length, startGable: bs.startGable, endGable: bs.endGable, corner: false }, spec.cfg, floors - 1, counter, shares)
+            ? chooseTypologyForMix({ width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: !!fam.laubengang, mittelgang: !!fam.mittelgang, ...(fam.hochhausC ? { hochhausC: true } : {}) }, spec.cfg, floors - 1, counter, shares)
             : null;
         const v =
           joint ??
-          chooseVariant(bs.typologyId, estimateFloorNia(length, spec.width, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner), floors - 1, counter, shares, {
+          chooseVariant(bs.typologyId, estimateFloorNia(length, wEff, spec.cfg, fam.spans, bs.startGable, bs.endGable, bs.corner, !!fam.laubengang), floors - 1, counter, shares, {
             length,
-            width: spec.width,
+            width: bw,
             cfg: spec.cfg,
           });
-        typologyId = v.typologyId;
-        variantId = v.variantId;
-        units = v.units;
+        // Dok. 41 Schritt 1e: die besten Varianten wirklich auslegen und die erste nehmen, deren durchgesteckte Felder in
+        // der gemessenen Spanne des Grundrissgenerators liegen (sonst die mit den wenigsten Feldern außerhalb)
+        const vFam = getFamily(v.typologyId) ?? fam;
+        const avail = estimateFloorNia(length, wEff, spec.cfg, vFam.spans, bs.startGable, bs.endGable, bs.corner, !!vFam.laubengang);
+        const ranked = rankVariants(v.typologyId, avail, floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg });
+        // Eckmodule: alle Varianten prüfen (die Teilung ist zwischengespeichert; die Eckteilung entscheidet, ob eine Variante geht)
+        // Eckmodule: auch die Varianten der anderen Eck-Typologie (AF3_c_corner / AF3_cm_corner werden beim Segmentieren nur abwechselnd
+        // vergeben; AF3_cm_corner hat drei Varianten – Staging-Ring 14.11.2026: keine davon teilte die Ecke regelkonform, viele der anderen)
+        const otherCorner = bs.corner && !fam.laubengang
+          ? CORNER_IDS.filter((id) => id !== v.typologyId && getFamily(id)).flatMap((id) => rankVariants(id, avail, floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
+          : [];
+        // Laubengang: alle Varianten aller Laubengang-Familien (die Ampel je Feld entscheidet – die Mix-Reihung allein wählt sonst
+        // 3-Zi-Wohnungen, die an der Galerie nicht planbar sind), auch außerhalb der gemessenen Abschnittslänge: ein 30-m-Riegel bei
+        // 11 m Tiefe ist mitunter nur mit drei Wohnungen planbar, LG3 ist aber auf 19–28 m gemessen
+        // (Laubengang-Ecke: nur die Laubengang-Eckfamilien)
+        const lgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: !!bs.corner, laubengang: true };
+        // (Eckkern mit Laubengängen: die Familie folgt der Länge des Winkels – keine Ersatzfamilien)
+        const otherLg = fam.laubengang && !fam.eckkern
+          // Weg C am Laubengang (Dok. 81 §18): nur die Familien mit zwei Treppenräumen untereinander, sonst nur die übrigen
+          ? [...FAMILIES, ...customFamiliesOf(spec.cfg)].filter((f) => f.laubengang && !!f.corner === !!bs.corner && !!f.hochhausC === !!fam.hochhausC && !!f.eckkern === !!fam.eckkern && f.id !== v.typologyId
+            // Dok. 81 §24: Weg C mit drei Kernen (über 44 m) nur in der Länge der Familie – breitere Wohnungen überschreiten die 50 m zum
+            // Feuerwehraufzug; bis 44 m (zwei Kerne) nur die Familien mit zwei Kernen (LGC6_a/LGC7_a). §25: Abschnitte an einer
+            // Haustrennwand (70–88 m) dürfen auf die Familien nur mit 1 und 2 Zi ausweichen – sonst bleibt am Kern K1-G ein zu
+            // langes Feld ohne Grundriss
+            && (!fam.hochhausC || (lgCtx.length <= 44.5
+              ? f.ranges.some((r) => r.L[0] <= 44.5) || !(bs.startGable && bs.endGable)
+              : familyFits(f, lgCtx))))
+              // gemessene Abschnittslänge zuerst, die übrigen erst danach
+              .sort((a, b) => Number(!familyFits(a, lgCtx)) - Number(!familyFits(b, lgCtx))).flatMap((f) => rankVariants(f.id, familyNia(f, lgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }))
+          : [];
+        // gerade Abschnitte: bis 40 Varianten in der Reihenfolge des Mix (vorher 12). Die erste ohne nicht planbares Feld gewinnt –
+        // dieselbe wie bisher, wenn eine der ersten zwölf planbar ist; sonst blieb ein rot markiertes Feld stehen, obwohl eine planbare
+        // Variante existiert (Ring 72 × 58 m mit 14 m tiefem Südschenkel: Abschnitt 24,9 m mit 4-Zi-Feld 10,3 m ohne Grundriss)
+        // Gebäude mit Tiefe je Schenkel: gerade Abschnitte auch mit den anderen Spänner-Familien dieser Länge und Tiefe (nach der eigenen
+        // Familie). Die Abschnittslängen ergeben sich an Ecken zwischen verschieden tiefen Schenkeln anders als bei einheitlicher Tiefe
+        // (Leipziger 1 mit 12/14 m: Abschnitt 17,0 m × 14 m als Zweispänner mit zwei 4-Zi-Feldern 9,5 × 13,3 m ohne Grundriss, der
+        // Dreispänner plant)
+        const spCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, laubengang: false };
+        const otherSp = altStraight && !fam.laubengang
+          ? feasibleFamilies(spCtx, spec.cfg).filter((f) => f.id !== v.typologyId && !f.laubengang).flatMap((f) => rankVariants(f.id, familyNia(f, spCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 12))
+          : [];
+        // Mittelgang (Dok. 63): auch die anderen Mittelgang-Familien dieser Länge (mehr oder weniger Wohnungen am Flur)
+        const mgCtx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false, mittelgang: true };
+        const otherMg = fam.mittelgang
+          ? [...FAMILIES, ...customFamiliesOf(spec.cfg)].filter((f) => f.mittelgang && f.id !== v.typologyId && familyFits(f, mgCtx)).flatMap((f) => rankVariants(f.id, familyNia(f, mgCtx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg }).slice(0, 16))
+          : [];
+        const own = [v, ...ranked.filter((c) => c.variantId !== v.variantId)];
+        // Laubengang: bis 120 Kandidaten (Zweig Laubengang), Eckmodule 80, gerade Spänner-Abschnitte 40 (Zweig Tiefe je Schenkel)
+        const candidates = [...own.slice(0, otherSp.length ? 28 : own.length), ...otherCorner, ...otherLg, ...otherMg, ...otherSp].slice(0, fam.laubengang ? 120 : bs.corner ? 80 : 40);
+        // Probeläufe zwischengespeichert: die Ersatzteilung (unten) und die Wahl ohne 4-Zi-Eckmuster prüfen dieselben Kandidaten
+        const trials = new Map<string, ReturnType<typeof planBlock>>();
+        const evalTrial = (c: (typeof candidates)[number], noL4Skew: boolean, excludeCorner?: string[], flip = flipped) => {
+          // Schlüssel nach der Kernseite relativ zur ersten Wahl (`flipped` kann danach wechseln: Kern als Puffer, Regel UMW-L12)
+          const tk = `${c.typologyId}|${c.variantId}|${noL4Skew ? 1 : 0}${flip === flipped0 ? '' : '|f'}${excludeCorner?.length ? '|' + excludeCorner.join('/') : ''}`;
+          const trial = trials.get(tk) ?? planBlock({
+            centerline, width: bw, widths, typologyId: c.typologyId, variantId: c.variantId, units: c.units, numberOfFloors: floors,
+            firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+            blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped: flip, covered: bs.covered, noL4Skew, ...noiseIn,
+            ...(excludeCorner?.length ? { excludeCorner } : {}),
+          });
+          trials.set(tk, trial);
+          // übergroße oder zu kleine Wohnungen (z. B. am Eckkern) zählen wie nicht planbare Felder
+          // Wohnungen ohne Kernkontakt (z. B. vier Wohnungen in einer zu kurzen Ecke) zählen ebenso
+          // Laubengang: jede Wohnung liegt an der Galerie (Eingang dort), nicht am Kern
+          const noAccess = trial.teilung?.access === 'laubengang' || trial.teilung?.access === 'mittelgang' ? 0 : trial.layout.tiles.filter((t) => t.length && coreContact(t, trial.layout.cores) < 0.99).length;
+          const floor0 = trial.units[0]?.floor;
+          const offBand = trial.units.filter((u) => u.floor === floor0).filter((u) => { const r = UNIT_SIZES[u.type]; return !!r && (u.area < r.min * 0.93 || u.area > r.max * 1.07); }).length;
+          // hart: nicht planbare Felder, Wohnungen ohne Kern, verletzte Eckregeln; dazu Wohnungen außerhalb des Flächenbands
+          const hard = (trial.teilung
+            ? teilungInfeasibleFields({ teilung: trial.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable })
+            : 0) + noAccess + trial.cornerViolations;
+          return { trial, bad: hard + offBand, hard, offBand };
+        };
+        const choose = (noL4Skew: boolean, list = candidates, flip = flipped, skip?: (c: (typeof candidates)[number]) => boolean) => {
+        let pick = v;
+        let pickBad = Infinity;
+        for (const c of list) {
+          if (skip?.(c)) continue;
+          const { bad } = evalTrial(c, noL4Skew, undefined, flip);
+          if (bad < pickBad) {
+            pick = c;
+            pickBad = bad;
+          }
+          if (bad === 0) break;
+        }
+        return { pick, bad: pickBad };
+        };
+        const { pick } = choose(false);
+        // Laubengang bleibt Laubengang (Regel LG-5, Prüfung 15.11.2026): kein Wechsel auf den Spänner, wenn keine Variante lauter
+        // planbare Felder hat – die Rückfallebenen der Teilung (andere Wohnungsfolge, dann freie Suche an derselben Galerie, siehe
+        // unten) sichern den Grundriss, und 3D, Kennzahlen und Grundriss zeigen dieselbe Erschließung
+        altPick = bs.corner && !fam.laubengang ? () => choose(true).pick : null;
+        // Laubengang: Ersatzteilung mit einer anderen planbaren Wohnungsfolge an derselben Galerie (Rückfallebene des Servers,
+        // wenn der Generator die erste Teilung nicht plant – z. B. je nach Himmelsrichtung andere Muster)
+        // Laubengang-Ecken (Regel LG-6a, Prüfung 15.11.2026: schiefe Ecken bei 10 m): bis zu LG_CORNER_ALTS Ersatzteilungen mit je
+        // anderer Wohnungsfolge und lauter planbaren Feldern – die Ampel misst gerade Felder; an der schiefen Ecke scheiterte der
+        // Generator mitunter an einem grünen Eckfeld (3-Zi-Feld 9,8 × 7,8 m mit Schräge, Diele über die letzte Tür hinaus), und mit nur
+        // einer Ersatzteilung fiel die Ecke auf die freie Suche mit fast nur 1-Zi-Wohnungen
+        if (isLaubengangId(pick.typologyId)) {
+          const seen = new Set([pick.units.join(',')]);
+          const lgList = candidates.filter((c) => isLaubengangId(c.typologyId));
+          lgAltPick = () => {
+            const out: { typologyId: string; variantId: string; units: UnitType[] }[] = [];
+            for (let i = 0; i < (bs.corner ? LG_CORNER_ALTS : 1); i++) {
+              const r = choose(false, lgList, flipped, (c) => seen.has(c.units.join(',')));
+              if (r.bad !== 0) break;
+              seen.add(r.pick.units.join(','));
+              out.push(r.pick);
+            }
+            return out;
+          };
+        }
+        // Ecke zwischen verschieden tiefen Schenkeln: für ihre Teilung gibt es keine Messung (Eckprüfstand nur gleich tief). Ersatz
+        // für den Server, falls die gewählte Teilung keinen Grundriss bekommt: die regelkonforme Teilung mit anderen Feldern und den
+        // wenigsten mehrteiligen (L-)Feldern, danach den wenigsten Wohnungen außerhalb des Flächenbands (Ring 80 × 62 m, 84°-Ecke
+        // 13/14 m: drei L-Felder ohne Grundriss, die Teilung 1 Zi/Studio/1 Zi/1 Zi mit einem L-Feld plant). Gerade Abschnitte eines
+        // Gebäudes mit Tiefe je Schenkel: die nächste planbare Variante des Mix mit anderen Feldern. Laubengang hat seine eigene Kette
+        // (lgAltPick, Regel LG-6/6a: andere Wohnungsfolge an derselben Galerie, zuletzt die Galerie ohne Kerne und Felder).
+        if ((twoDepthCorner || altStraight) && !fam.laubengang) {
+          altFallback = (primary: Teilung, primarySig?: string) => {
+            const primaryKey = JSON.stringify(primary.fields);
+            const found: { t: Teilung; score: number; order: number }[] = [];
+            const keys = new Set<string>([primaryKey]);
+            const score = (t: Teilung, offBand: number): number => (bs.corner ? t.fields.filter((f) => f.rects.length > 1).length * 10 : 0) + offBand;
+            const consider = (trial: ReturnType<typeof planBlock>, hard: number, offBand: number) => {
+              if (hard !== 0 || !trial.teilung) return;
+              const k = JSON.stringify(trial.teilung.fields);
+              if (keys.has(k)) return;
+              keys.add(k);
+              found.push({ t: trial.teilung, score: score(trial.teilung, offBand), order: found.length });
+            };
+            // Laufzeit: nach einem Fund höchstens noch einige neue Probeläufe (die Kandidaten stehen in der Reihenfolge des Mix)
+            let fresh = 0;
+            for (const c of candidates) {
+              if (found.length && fresh >= (bs.corner ? 16 : 8)) break;
+              if (!trials.has(`${c.typologyId}|${c.variantId}|0`)) fresh++;
+              const { trial, hard, offBand } = evalTrial(c, false);
+              consider(trial, hard, offBand);
+              // ohne L-Feld und ohne Wohnung außerhalb des Flächenbands gibt es keine bessere (spart Probeläufe)
+              if (!bs.corner && found.some((f) => f.score === 0)) break;
+            }
+            // Ecke: die anderen Feldaufteilungen derselben Ecke (die Eckteilung leitet die Typen aus den Flächen ab – oft ergeben alle
+            // Varianten dieselbe Aufteilung). Bis zu drei Runden; jede schließt die schon gefundenen aus (Leipziger 1 mit 12/14 m, 84°-Ecke:
+            // die gewählte Teilung und die ohne L-Feld planen nicht, die beiden mit einem 2-Zi-L-Feld schon)
+            if (bs.corner && primarySig && found.length < MAX_ALT_CHAIN) {
+              const seenShares = new Set<string>();
+              const distinct = candidates.filter((c) => {
+                const k = c.units.map((u) => UNIT_SIZES[u].nominal).sort((a, b) => a - b).join(',');
+                if (seenShares.has(k)) return false;
+                seenShares.add(k);
+                return true;
+              }).slice(0, 4);
+              const excl = [primarySig];
+              for (let round = 0; round < 3 && found.length < MAX_ALT_CHAIN; round++) {
+                const sigs: string[] = [];
+                for (const c of distinct) {
+                  const { trial, hard, offBand } = evalTrial(c, false, excl.slice());
+                  if (!trial.cornerSig) continue;
+                  if (!excl.includes(trial.cornerSig) && !sigs.includes(trial.cornerSig)) sigs.push(trial.cornerSig);
+                  consider(trial, hard, offBand);
+                }
+                if (!sigs.length) break;
+                excl.push(...sigs);
+              }
+            }
+            // Kette für den Server: die besten (wenigsten L-Felder, dann Wohnungen außerhalb des Flächenbands, dann Mix-Reihenfolge)
+            return found.sort((a, b) => a.score - b.score || a.order - b.order).slice(0, MAX_ALT_CHAIN).map((f) => f.t);
+          };
+        }
+        typologyId = pick.typologyId;
+        variantId = pick.variantId;
+        units = pick.units;
       }
       for (const u of units) counter[u] += Math.max(0, floors - 1);
     } else if (!fam) {
       units = [];
     }
-    const floorFunctionIds = adjustFloorFunctions(bs.floorFunctionIds, floors);
-    const flipped = bs.isFlipped ?? chooseCoreSide(centerline, spec.points.map(rel), spec.rotation ?? 0, spec.courtyardHint ? rel(spec.courtyardHint) : undefined);
+    // Regel UMW-L12, Kern als Puffer: gerade Spänner-Abschnitte mit drei und mehr Wohnungen haben vor dem Kern eine Wohnung nur an
+    // einer Längsseite – mit dem Kern an der lauten Seite liegt sie zur ruhigen Seite. Die andere Kernseite gilt, wenn sie weniger
+    // Wohnungen mit Schlafraum ohne ruhige Fassade hat (bei Gleichstand weniger Wohnungen nur an der lauten Seite, auch 1 Zi) und nicht
+    // mehr Felder außerhalb der gemessenen Spannen oder ohne Kernzugang.
+    // Zweispänner behalten die Kernseite (beide Wohnungen durchgesteckt; mit dem Kern an der lauten Seite legte der Generator in
+    // Leipziger 1 die Wohnküche an den Hof, Messung 16.11.2026)
+    if (sideNoise && !bs.coreAt && !bs.corner && fam && !fam.laubengang && typologyId !== GENERIC_ID && units.length >= 3 && blockNoisePlan(sideNoise)) {
+      const trialOf = (flip: boolean) => {
+        const t = planBlock({
+          centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight,
+          floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable, blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
+          flipped: flip, covered: bs.covered, ...noiseIn,
+        });
+        const hard = (t.teilung ? teilungInfeasibleFields({ teilung: t.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) : 0) +
+          t.layout.tiles.filter((x) => x.length && coreContact(x, t.layout.cores) < 0.99).length;
+        return { lob: t.teilung?.noise?.loudOnlyBedroomUnits ?? 0, lo: t.teilung?.noise?.loudOnly ?? 0, hard };
+      };
+      const cur = trialOf(flipped);
+      if (cur.lo > 0) {
+        const other = trialOf(!flipped);
+        if ((other.lob < cur.lob || (other.lob === cur.lob && other.lo < cur.lo)) && other.hard <= cur.hard) flipped = !flipped;
+      }
+    }
     const plan = planBlock({
       centerline,
-      width: spec.width,
+      width: bw,
+      widths,
       typologyId,
       variantId,
       units,
@@ -182,12 +753,153 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       zOffset: bs.zOffset ?? 0,
       flipped,
       covered: bs.covered,
+      ...noiseIn,
+      ...(sideNoise ? { noiseReport: true, ...(mixLeave ? {} : { noiseHoldMix: true }) } : {}),
+      ...(bs.mitre ? { mitre: bs.mitre } : {}),
     });
+    // schiefe Ecke mit 4-Zi-Eckmuster (Nutzer 14.11.2026): die Teilung, die ohne das Muster gewählt würde, als Ersatz – der Server
+    // rechnet sie, wenn die Ecke mit dem 4-Zi-Muster keinen Grundriss bekommt (Eck-Matrix: 88°/92° plant, 96° nicht immer)
+    if (plan.skewL4 && plan.teilung) {
+      const a = altPick ? altPick() : { typologyId, variantId, units };
+      const alt = planBlock({
+        centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, noL4Skew: true, ...noiseIn,
+      }).teilung;
+      if (alt && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) plan.teilung.alt = alt;
+    }
+    // Ersatzteilungen der Tiefe je Schenkel an die Kette hängen (hinter die des 4-Zi-Eckmusters), höchstens MAX_ALT_CHAIN insgesamt
+    if (altFallback && plan.teilung && plan.cornerViolations === 0) {
+      let tail: Teilung = plan.teilung;
+      let n = 0;
+      const have = new Set<string>([JSON.stringify(plan.teilung.fields)]);
+      while (tail.alt && n < MAX_ALT_CHAIN) {
+        tail = tail.alt;
+        have.add(JSON.stringify(tail.fields));
+        n++;
+      }
+      for (const a of altFallback(plan.teilung, plan.cornerSig)) {
+        if (n >= MAX_ALT_CHAIN) break;
+        if (have.has(JSON.stringify(a.fields))) continue;
+        const copy: Teilung = { ...a };
+        delete copy.alt;
+        tail.alt = copy;
+        tail = copy;
+        n++;
+      }
+    }
+    if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
+      let last = plan.teilung;
+      const seenFields = new Set([JSON.stringify(plan.teilung.fields)]);
+      for (const a of lgAltPick()) {
+        const alt = planBlock({
+          centerline, width: bw, widths, typologyId: a.typologyId, variantId: a.variantId, units: a.units, numberOfFloors: floors,
+          firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+          blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
+        }).teilung;
+        if (!alt || seenFields.has(JSON.stringify(alt.fields))) continue;
+        seenFields.add(JSON.stringify(alt.fields));
+        last.alt = alt;
+        last = alt;
+      }
+    }
+    // Regel UMW-L12, Eckmodul mit einer Wohnung mehr bzw. weniger bei sehr hohem Lärm (Teilung.noise.mixLeft): die Teilung nach Lärm mit
+    // gehaltenem Mix als erster Ersatz – der Server fällt auf sie zurück, wenn die neue Wohnungszahl keinen Grundriss bekommt
+    if (bs.corner && plan.teilung?.noise?.mixLeft) {
+      const held = planBlock({
+        centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn, noiseReport: true, noiseHoldMix: true,
+      }).teilung;
+      if (held && JSON.stringify(held.fields) !== JSON.stringify(plan.teilung.fields)) {
+        const copy: Teilung = { ...held, alt: plan.teilung.alt };
+        if (!copy.alt) delete copy.alt;
+        plan.teilung.alt = copy;
+      }
+    }
+    // Regel UMW-L12: Eckteilung nach Lärm – die Teilung ohne Lärm als Ersatz direkt dahinter (hinter einer Ersatzteilung ohne
+    // 4-Zi-Eckmuster mit Lärm), damit der Server auf sie zurückfällt, wenn die neue Feldaufteilung keinen Grundriss bekommt (Nutzervorgabe:
+    // kein Block ohne Plan); Laubengang-Ecken haben ihre eigene Kette
+    if (bs.corner && sideNoise && plan.teilung?.noise && plan.teilung.noise.stage !== 'none' && plan.teilung.access !== 'laubengang') {
+      const blind = planBlock({
+        centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered,
+        // Teilung ohne Lärm, Lärmregel nur gemessen (Befund bleibt, wenn der Grundriss-Dienst sie übernimmt: adoptTeilungAlternatives)
+        sideNoise, noiseMeasureOnly: true,
+      }).teilung;
+      const known = new Set<string>();
+      for (let t: Teilung | undefined = plan.teilung; t; t = t.alt) known.add(JSON.stringify(t.fields));
+      if (blind && !known.has(JSON.stringify(blind.fields))) {
+        const after = plan.teilung.alt?.noise ? plan.teilung.alt : plan.teilung;
+        const copy: Teilung = { ...blind, alt: after.alt };
+        if (!copy.alt) delete copy.alt;
+        after.alt = copy;
+      }
+    }
+    // letzte Rückfallebene jeder Laubengang-Teilung (Regel LG-6): dieselbe Galerie ohne Kerne und Felder – der Generator sucht dann
+    // frei an der markierten Galerieseite (Kerne im Umriss); so bleibt kein Laubengang-Abschnitt ohne Grundriss (Prüfung 15.11.2026:
+    // Riegel 30 × 11 m mit 6 Geschossen, L-Winkel 11,5 m, schiefer Blockrand – die verankerten Teilungen planten dort nicht)
+    // (Eckkern mit Laubengängen: die Teilung ist Vorschau, der Generator plant den Winkel ohnehin frei mit seinen Eckkern-Skeletten)
+    if (plan.teilung?.access === 'laubengang' && plan.teilung.galleries?.length && !plan.teilung.eckkern) {
+      // hat keine Laubengang-Teilung lauter planbare Felder (Ampel), rechnet der Server zuerst die freie Suche an der Galerie und
+      // erst danach die verankerte Teilung: deren aussichtsloser Versuch kostete 4–6 min je Block (Prüfung 15.11.2026, kurze Riegel
+      // 15–17 m). 3D und Kennzahlen bleiben bei der Teilung der Engine, die Galerie ist dieselbe.
+      // Laubengang-Eckabschnitte (schiefe und zur Straße drehende Ecken, Regel LG-2) wie gerade Abschnitte: der Host-Adapter plant die
+      // verankerte Eckteilung als Stoß zweier gerader Teilstücke (Regel LG-2c, packages/floorplan host/adapter.ts
+      // laubengangCornerParts) in Sekunden mit dem Mix der Teilung – die freie Suche über Eck brauchte 96–111 s und lieferte fast nur
+      // 1-Zi-Wohnungen (Prüfung 15.11.2026). Eine Ersatzteilung gibt es nur mit lauter planbaren Feldern, sie kommt vor der freien Suche.
+      const red = teilungInfeasibleFields({ teilung: plan.teilung, centerline, width: bw, outerWallThickness: spec.cfg.outerWallThickness, startGable: !!bs.startGable, endGable: !!bs.endGable }) > 0;
+      // Weg C (Dok. 81 §18): die Teilung reserviert die beiden Treppenräume – sie bleibt vorn, die freie Suche plante nur Weg A
+      if (red && !plan.teilung.alt && plan.teilung.hochhausRoute !== 'C') plan.teilung = { ...galleryOnly(plan.teilung), alt: plan.teilung };
+      else {
+        let last = plan.teilung;
+        while (last.alt) last = last.alt;
+        last.alt = galleryOnly(plan.teilung);
+      }
+    }
+    // Eckmodule: die Typen ergeben sich aus den Feldflächen (Regel B) – der Zähler der Wohnungsverteilung folgt dem Plan
+    // (Laubengang mit der freien Suche zuerst: die Felder stehen in der Ersatzteilung dahinter)
+    const fieldsOf = plan.teilung?.fields.length ? plan.teilung : plan.teilung?.alt;
+    if (bs.corner && fieldsOf && bs.typologyId !== GENERIC_ID && fam) {
+      for (const u of units) counter[u] -= Math.max(0, floors - 1);
+      for (const f of fieldsOf.fields) counter[f.unitType as UnitType] += Math.max(0, floors - 1);
+    }
+    // Plastische Fassade (Dok. 68 §5.4): Kern und Mittelwohnung gerader Spänner-Abschnitte rücken aus (Nutzer 21.11.2026)
+    const level = plasticityOf((spec.properties as { plasticity?: unknown } | undefined)?.plasticity);
+    let relief: Relief[] = [];
+    const ownRelief = centerline.length === 2 && !bs.corner ? (bs.ownRelief ?? []) : [];
+    if ((level !== 'off' || ownRelief.length) && centerline.length === 2 && !bs.corner && plan.teilung?.fields.length && !plan.teilung.access) {
+      const Lb = dist(centerline[0]!, centerline[1]!);
+      const T = Math.min(MITRE_TRANSITION_M, Lb / 3) + 0.5;
+      const planned = level === 'off' ? [] : planRelief({
+        centerline,
+        width: widths?.[0] ?? bw,
+        fields: plan.teilung.fields.map((f) => ({ rects: f.rects })),
+        cores: plan.teilung.cores.map((c) => c.rect),
+        level,
+        blockIndex: index,
+        keepOff: { start: bs.mitre?.start ? T : bs.startGable ? 1.5 : bs.jointEnds?.start ? 3 : 0, end: bs.mitre?.end ? T : bs.endGable ? 1.5 : bs.jointEnds?.end ? 3 : 0 },
+        ...(bs.coveredRuns?.length ? { blocked: bs.coveredRuns } : {}),
+      });
+      // gezeichnete Sprünge (Zerlegung, Dok. 69) haben Vorrang vor den geplanten
+      relief = mergeRelief(ownRelief, planned);
+      if (relief.length) {
+        const rr = applyRelief(plan.meshDatas, plan.lineDatas, centerline[0]!, centerline[1]!, widths?.[0] ?? bw, relief, (outline, z0, z1) => {
+          const m = { positions: [] as number[], indices: [] as number[] };
+          pushPrism(m, outline, z0, z1);
+          return m;
+        });
+        plan.meshDatas = rr.meshDatas;
+        plan.lineDatas = rr.lineDatas;
+      }
+    }
     plans.push(plan);
     meshDatas.push(...plan.meshDatas);
     lineDatas.push(...plan.lineDatas);
     blocks.push({
       centerline,
+      ...(ownWidths ? { widths } : {}),
       typologyId,
       variantId,
       numberOfFloors: floors,
@@ -199,14 +911,23 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
       zOffset: bs.zOffset ?? 0,
       floorFunctionIds,
       roof: bs.roof ?? { type: 'flat' },
+      ...(bs.mitre ? { mitre: { ...bs.mitre } } : {}),
+      ...(relief.length ? { relief } : {}),
       ...(bs.covered?.length ? { coveredSides: bs.covered } : {}),
       ...(plan.teilung ? { teilung: plan.teilung } : {}),
+      ...(bs.sideNoise ? { sideNoise: bs.sideNoise } : {}),
     });
   });
   const building: Building = {
     id: spec.id,
     type: 'building',
-    footprint: { type: 'polyline', points: spec.points.map(rel), width: spec.width, alignment: 'center' },
+    footprint: {
+      type: 'polyline',
+      points: spec.points.map(rel),
+      width: spec.width,
+      alignment: 'center',
+      ...(spec.widths?.some((x) => Math.abs(x - spec.width) > 1e-6) ? { widths: spec.widths.slice() } : {}),
+    },
     detailing: { type: 'detailed', facadeAlignment: spec.facadeAlignment ?? 'left', blocks, meshDatas, lineDatas },
     transformation: { position: { x: center.x, y: center.y, z: spec.position?.z ?? 0 }, rotation: 0 },
     targets: { targetUnitDistribution: spec.targetUnitDistribution },
@@ -219,6 +940,7 @@ export function assembleBuilding(spec: BuildingSpec): AssembledBuilding {
 export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p: V) => V, allowFamilyChange = true): BlockSpec[] {
   return blocks.map((b) => ({
     centerline: b.centerline.map(toWorld),
+    widths: b.widths.slice(),
     typologyId: b.typologyId,
     startGable: b.startGable,
     endGable: b.endGable,
@@ -226,5 +948,8 @@ export function segBlocksToSpecs(blocks: SegBlock[], floors: number, toWorld: (p
     numberOfFloors: floors,
     isMirrored: b.typologyId === 'AF3_cm_corner',
     allowFamilyChange,
+    ...(b.courtGallery !== undefined ? { courtGallery: b.courtGallery } : {}),
+    ...(b.lgArmBOuter !== undefined ? { lgArmBOuter: b.lgArmBOuter } : {}),
+    ...(b.mitre ? { mitre: { ...b.mitre } } : {}),
   }));
 }

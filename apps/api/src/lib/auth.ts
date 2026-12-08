@@ -17,7 +17,7 @@ export interface UserRow {
   company: string | null;
   use_case: string | null;
   utm_parameters: string | null;
-  plan_type: 'FREE' | 'TRIAL' | 'PRO';
+  plan_type: 'FREE' | 'TRIAL' | 'PRO' | 'STUDIO' | 'ENTERPRISE';
   license_status: string;
   status: string;
   onboarding_completed: number;

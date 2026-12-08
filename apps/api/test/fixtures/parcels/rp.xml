@@ -1,0 +1,143 @@
+<?xml version='1.0' encoding="UTF-8" ?>
+<wfs:FeatureCollection
+   xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0"
+   xmlns:gml="http://www.opengis.net/gml/3.2"
+   xmlns:wfs="http://www.opengis.net/wfs/2.0"
+   xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+   xsi:schemaLocation="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/2.0 https://geo5.service24.rlp.de/wfs/alkis_rp.fcgi?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;TYPENAME=ave:Flurstueck&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B%20version%3D3.2 http://www.opengis.net/wfs/2.0 http://repository.gdi-de.org/schemas/adv/wfs/1.0/WFS-basic.xsd http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://repository.gdi-de.org/schemas/adv/wfs/1.0/WFS-basic.xsd http://schemas.opengis.net/gml/3.2.1/gml.xsd"
+   timeStamp="2026-11-28T17:44:14" numberMatched="unknown" numberReturned="3"
+   next="https://geo5.service24.rlp.de/wfs/alkis_rp.fcgi?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=GetFeature&amp;TYPENAMES=ave%3AFlurstueck&amp;COUNT=3&amp;SRSNAME=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;BBOX=49.9977%2C8.2710%2C50.0004%2C8.2750%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;STARTINDEX=3">
+      <wfs:boundedBy>
+      	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+      		<gml:lowerCorner>49.997870 8.273568</gml:lowerCorner>
+      		<gml:upperCorner>49.999796 8.274820</gml:upperCorner>
+      	</gml:Envelope>
+      </wfs:boundedBy>
+    <wfs:member>
+      <ave:Flurstueck gml:id="Flurstueck.138236">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+        		<gml:lowerCorner>49.997870 8.273568</gml:lowerCorner>
+        		<gml:upperCorner>49.997919 8.273671</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ave:geometrie>
+          <gml:Polygon gml:id="Flurstueck.138236.1" srsName="urn:ogc:def:crs:EPSG::4258">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">49.997919 8.273660 49.997895 8.273568 49.997879 8.273575 49.997870 8.273577 49.997894 8.273671 49.997919 8.273660 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </ave:geometrie>
+        <ave:oid>DERPLP150000eFCBFL</ave:oid>
+        <ave:aktualit gml:id="Flurstueck.138236.aktualit"><gml:timePosition>2010-09-20</gml:timePosition></ave:aktualit>
+        <ave:idflurst>DERPLP150000eFCB</ave:idflurst>
+        <ave:flaeche>22</ave:flaeche>
+        <ave:flstkennz>07370100200130______</ave:flstkennz>
+        <ave:land>Rheinland-Pfalz</ave:land>
+        <ave:landschl>07</ave:landschl>
+        <ave:gemarkung>Mainz</ave:gemarkung>
+        <ave:gemaschl>073701</ave:gemaschl>
+        <ave:flur>Flur 2</ave:flur>
+        <ave:flurschl>073701002</ave:flurschl>
+        <ave:flstnrzae>130</ave:flstnrzae>
+        <ave:flstnrnen></ave:flstnrnen>
+        <ave:regbezirk></ave:regbezirk>
+        <ave:regbezschl></ave:regbezschl>
+        <ave:kreis>Stadt Mainz</ave:kreis>
+        <ave:kreisschl>07315</ave:kreisschl>
+        <ave:gemeinde>Mainz</ave:gemeinde>
+        <ave:gmdschl>07315000</ave:gmdschl>
+        <ave:abwrecht>Kein abweichender Rechtszustand</ave:abwrecht>
+        <ave:lagebeztxt>Leichhofstraße 8</ave:lagebeztxt>
+        <ave:tntxt>Gebäude- und Freifläche Mischnutzung mit Wohnen;22</ave:tntxt>
+        <ave:gid>138236</ave:gid>
+      </ave:Flurstueck>
+    </wfs:member>
+    <wfs:member>
+      <ave:Flurstueck gml:id="Flurstueck.138246">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+        		<gml:lowerCorner>49.999791 8.274797</gml:lowerCorner>
+        		<gml:upperCorner>49.999796 8.274820</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ave:geometrie>
+          <gml:Polygon gml:id="Flurstueck.138246.1" srsName="urn:ogc:def:crs:EPSG::4258">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">49.999796 8.274819 49.999793 8.274797 49.999791 8.274798 49.999792 8.274820 49.999796 8.274819 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </ave:geometrie>
+        <ave:oid>DERPLP150000eFI4FL</ave:oid>
+        <ave:aktualit gml:id="Flurstueck.138246.aktualit"><gml:timePosition>2022-08-31</gml:timePosition></ave:aktualit>
+        <ave:idflurst>DERPLP150000eFI4</ave:idflurst>
+        <ave:flaeche>0.48</ave:flaeche>
+        <ave:flstkennz>073701003002060003__</ave:flstkennz>
+        <ave:land>Rheinland-Pfalz</ave:land>
+        <ave:landschl>07</ave:landschl>
+        <ave:gemarkung>Mainz</ave:gemarkung>
+        <ave:gemaschl>073701</ave:gemaschl>
+        <ave:flur>Flur 3</ave:flur>
+        <ave:flurschl>073701003</ave:flurschl>
+        <ave:flstnrzae>206</ave:flstnrzae>
+        <ave:flstnrnen>3</ave:flstnrnen>
+        <ave:regbezirk></ave:regbezirk>
+        <ave:regbezschl></ave:regbezschl>
+        <ave:kreis>Stadt Mainz</ave:kreis>
+        <ave:kreisschl>07315</ave:kreisschl>
+        <ave:gemeinde>Mainz</ave:gemeinde>
+        <ave:gmdschl>07315000</ave:gmdschl>
+        <ave:abwrecht>Kein abweichender Rechtszustand</ave:abwrecht>
+        <ave:lagebeztxt>Seilergasse</ave:lagebeztxt>
+        <ave:tntxt>Kultur;0</ave:tntxt>
+        <ave:gid>138246</ave:gid>
+      </ave:Flurstueck>
+    </wfs:member>
+    <wfs:member>
+      <ave:Flurstueck gml:id="Flurstueck.138250">
+        <gml:boundedBy>
+        	<gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+        		<gml:lowerCorner>49.999520 8.274305</gml:lowerCorner>
+        		<gml:upperCorner>49.999534 8.274436</gml:upperCorner>
+        	</gml:Envelope>
+        </gml:boundedBy>
+        <ave:geometrie>
+          <gml:Polygon gml:id="Flurstueck.138250.1" srsName="urn:ogc:def:crs:EPSG::4258">
+            <gml:exterior>
+              <gml:LinearRing>
+                <gml:posList srsDimension="2">49.999534 8.274308 49.999528 8.274305 49.999525 8.274316 49.999522 8.274338 49.999520 8.274349 49.999520 8.274392 49.999521 8.274404 49.999524 8.274425 49.999527 8.274436 49.999532 8.274434 49.999534 8.274308 </gml:posList>
+              </gml:LinearRing>
+            </gml:exterior>
+          </gml:Polygon>
+        </ave:geometrie>
+        <ave:oid>DERPLP150000eFKgFL</ave:oid>
+        <ave:aktualit gml:id="Flurstueck.138250.aktualit"><gml:timePosition>2010-09-20</gml:timePosition></ave:aktualit>
+        <ave:idflurst>DERPLP150000eFKg</ave:idflurst>
+        <ave:flaeche>11</ave:flaeche>
+        <ave:flstkennz>073701003003590008__</ave:flstkennz>
+        <ave:land>Rheinland-Pfalz</ave:land>
+        <ave:landschl>07</ave:landschl>
+        <ave:gemarkung>Mainz</ave:gemarkung>
+        <ave:gemaschl>073701</ave:gemaschl>
+        <ave:flur>Flur 3</ave:flur>
+        <ave:flurschl>073701003</ave:flurschl>
+        <ave:flstnrzae>359</ave:flstnrzae>
+        <ave:flstnrnen>8</ave:flstnrnen>
+        <ave:regbezirk></ave:regbezirk>
+        <ave:regbezschl></ave:regbezschl>
+        <ave:kreis>Stadt Mainz</ave:kreis>
+        <ave:kreisschl>07315</ave:kreisschl>
+        <ave:gemeinde>Mainz</ave:gemeinde>
+        <ave:gmdschl>07315000</ave:gmdschl>
+        <ave:abwrecht>Kein abweichender Rechtszustand</ave:abwrecht>
+        <ave:lagebeztxt>Markt 19, 21, 23, 25, 27, 29</ave:lagebeztxt>
+        <ave:tntxt>Handel;11</ave:tntxt>
+        <ave:gid>138250</ave:gid>
+      </ave:Flurstueck>
+    </wfs:member>
+</wfs:FeatureCollection>
+

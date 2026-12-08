@@ -1,0 +1,14 @@
+{
+ "Move: click the target point, or type a distance in m and press Enter (Alt: no snapping, Esc: cancel)": "Mover: haz clic en el punto de destino o escribe una distancia en m y pulsa Intro (Alt: sin forzado, Esc: cancelar)",
+ "Rotate: click the pivot point, e.g. a corner – or type an angle in ° and press Enter": "Girar: haz clic en el punto de giro, p. ej. una esquina, o escribe un ángulo en ° y pulsa Intro",
+ "Rotate: click a point of the reference direction, or type an angle in ° and press Enter": "Girar: haz clic en un punto de la dirección de referencia o escribe un ángulo en ° y pulsa Intro",
+ "Rotate: click the new direction, or type an angle in ° and press Enter (Shift: 15° steps, Esc: cancel)": "Girar: haz clic en la nueva dirección o escribe un ángulo en ° y pulsa Intro (Mayús: pasos de 15°, Esc: cancelar)",
+ "Measure: click the start point, e.g. a corner": "Medir: haz clic en el punto inicial, p. ej. una esquina",
+ "Measure: click the end point (Alt: no snapping, Esc: cancel)": "Medir: haz clic en el punto final (Alt: sin forzado, Esc: cancelar)",
+ "Edit tools": "Editar",
+ "M · then type a distance in m": "M · después escribe una distancia en m",
+ "R · then type an angle in °": "R · después escribe un ángulo en °",
+ "Measure": "Medir",
+ "Type distance (move) or angle (rotate) · Confirm": "Escribir distancia (mover) o ángulo (girar) · Confirmar",
+ "Measure distance": "Medir distancia"
+}

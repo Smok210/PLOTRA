@@ -1,0 +1,110 @@
+<?xml version='1.0' encoding='UTF-8'?><wfs:FeatureCollection xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:wfs="http://www.opengis.net/wfs/2.0" xmlns:gml="http://www.opengis.net/gml/3.2" xsi:schemaLocation="http://www.opengis.net/wfs/2.0 http://schemas.opengis.net/wfs/2.0/wfs.xsd http://www.opengis.net/gml/3.2 http://schemas.opengis.net/gml/3.2.1/gml.xsd http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/1.0 https://www.geoproxy.geoportal-th.de/geoproxy/services/adv_alkis_wfs?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=DescribeFeatureType&amp;OUTPUTFORMAT=application%2Fgml%2Bxml%3B+version%3D3.2&amp;TYPENAME=ave:Flurstueck&amp;NAMESPACES=xmlns(ave,http%3A%2F%2Frepository.gdi-de.org%2Fschemas%2Fadv%2Fprodukt%2Falkis-vereinfacht%2F1.0)" timeStamp="2026-11-28T16:44:19Z" numberMatched="3" numberReturned="3" next="https://www.geoproxy.geoportal-th.de/geoproxy/services/adv_alkis_wfs?SERVICE=WFS&amp;VERSION=2.0.0&amp;REQUEST=GetFeature&amp;TYPENAMES=ave%3AFlurstueck&amp;SRSNAME=urn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A4258&amp;BBOX=642%2C000%2C5%2C649%2C000%2C642%2C300%2C5%2C649%2C300%2Curn%3Aogc%3Adef%3Acrs%3AEPSG%3A%3A25832&amp;COUNT=3&amp;STARTINDEX=3">
+  <wfs:boundedBy>
+    <gml:Envelope srsName="urn:ogc:def:crs:EPSG::4258">
+      <gml:lowerCorner>50.97486100 11.02637231</gml:lowerCorner>
+      <gml:upperCorner>50.97574450 11.02901142</gml:upperCorner>
+    </gml:Envelope>
+  </wfs:boundedBy>
+  <wfs:member>
+    <ave:Flurstueck xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/1.0" gml:id="Flurstueck_DETHL51P0000OGNNFL">
+      <gml:identifier codeSpace="urn:adv:oid:">DETHL51P0000OGNNFL</gml:identifier>
+      <ave:oid>DETHL51P0000OGNNFL</ave:oid>
+      <ave:aktualit>2022-12-01</ave:aktualit>
+      <ave:geometrie>
+        <!--Inlined geometry 'Flurstueck_DETHL51P0000OGNNFL_AVE_GEOMETRIE'-->
+        <gml:MultiSurface gml:id="Flurstueck_DETHL51P0000OGNNFL_AVE_GEOMETRIE" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_3c9bf066-4075-4d79-a0a6-03dc6e31595a" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>50.97550069 11.02802924 50.97549592 11.02799370 50.97547153 11.02781215 50.97545566 11.02769405 50.97543933 11.02757249 50.97541562 11.02739608 50.97541513 11.02739595 50.97540714 11.02733430 50.97539101 11.02720999 50.97538349 11.02709726 50.97539463 11.02707494 50.97539418 11.02706898 50.97539180 11.02703799 50.97538919 11.02700369 50.97539234 11.02690880 50.97539614 11.02677000 50.97539780 11.02673927 50.97539971 11.02670420 50.97539068 11.02668651 50.97539155 11.02662939 50.97539366 11.02654141 50.97539619 11.02654140 50.97540038 11.02654143 50.97540150 11.02649244 50.97539846 11.02649395 50.97538085 11.02639298 50.97524999 11.02649607 50.97527869 11.02658811 50.97530862 11.02672587 50.97531108 11.02682870 50.97531231 11.02687968 50.97531424 11.02696001 50.97530105 11.02703165 50.97530111 11.02705869 50.97530116 11.02707942 50.97530899 11.02716852 50.97531140 11.02726095 50.97529265 11.02727008 50.97528348 11.02727947 50.97527093 11.02729056 50.97524596 11.02730349 50.97525294 11.02739127 50.97526381 11.02745069 50.97526712 11.02746880 50.97530905 11.02769824 50.97531262 11.02771779 50.97533962 11.02786546 50.97537933 11.02808274 50.97535574 11.02810048 50.97530847 11.02793801 50.97526756 11.02779749 50.97524762 11.02772900 50.97524545 11.02773046 50.97521889 11.02756947 50.97521346 11.02753662 50.97520944 11.02751219 50.97520751 11.02750044 50.97520436 11.02748135 50.97520868 11.02745738 50.97519536 11.02737979 50.97517937 11.02733991 50.97518103 11.02733711 50.97516231 11.02727093 50.97512273 11.02713102 50.97507963 11.02697864 50.97507334 11.02695640 50.97502161 11.02677352 50.97501860 11.02676591 50.97501241 11.02675024 50.97498692 11.02668558 50.97496414 11.02670409 50.97491091 11.02674736 50.97489952 11.02675661 50.97490486 11.02677269 50.97492564 11.02683535 50.97492832 11.02683242 50.97492897 11.02683171 50.97493742 11.02685636 50.97493840 11.02685923 50.97501767 11.02709062 50.97500528 11.02710411 50.97503621 11.02722364 50.97507853 11.02738379 50.97509218 11.02743590 50.97511205 11.02751166 50.97512102 11.02757097 50.97512232 11.02757879 50.97512660 11.02759380 50.97514036 11.02764229 50.97516268 11.02772087 50.97518294 11.02781009 50.97511502 11.02784789 50.97512186 11.02786914 50.97513846 11.02792060 50.97531158 11.02845559 50.97534321 11.02854821 50.97537076 11.02862313 50.97543315 11.02879280 50.97552144 11.02900367 50.97570261 11.02882147 50.97563941 11.02861041 50.97559517 11.02846263 50.97558798 11.02842964 50.97550069 11.02802924</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </ave:geometrie>
+      <ave:idflurst>DETHL51P0000OGNN</ave:idflurst>
+      <ave:flaeche>4608</ave:flaeche>
+      <ave:flstkennz>160101142001270005__</ave:flstkennz>
+      <ave:land>Thüringen</ave:land>
+      <ave:gemarkung>Erfurt-Mitte</ave:gemarkung>
+      <ave:flur>Flur 142</ave:flur>
+      <ave:flurstnr>127/5</ave:flurstnr>
+      <ave:gmdschl>16051000</ave:gmdschl>
+      <ave:regbezirk>unbesetzt</ave:regbezirk>
+      <ave:kreis>Erfurt</ave:kreis>
+      <ave:gemeinde>Erfurt</ave:gemeinde>
+      <ave:lagebeztxt>Breitstrom</ave:lagebeztxt>
+      <ave:tntxt>Unland Vegetationslose Flaeche; 1154|Fliessgewaesser; 3454</ave:tntxt>
+    </ave:Flurstueck>
+  </wfs:member>
+  <wfs:member>
+    <ave:Flurstueck xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/1.0" gml:id="Flurstueck_DETHL51P0000enZYFL">
+      <gml:identifier codeSpace="urn:adv:oid:">DETHL51P0000enZYFL</gml:identifier>
+      <ave:oid>DETHL51P0000enZYFL</ave:oid>
+      <ave:aktualit>2018-04-19</ave:aktualit>
+      <ave:geometrie>
+        <!--Inlined geometry 'Flurstueck_DETHL51P0000enZYFL_AVE_GEOMETRIE'-->
+        <gml:MultiSurface gml:id="Flurstueck_DETHL51P0000enZYFL_AVE_GEOMETRIE" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_7f315b5f-dae1-4734-9852-e1db4e463f06" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>50.97526874 11.02689806 50.97524649 11.02672792 50.97523640 11.02665077 50.97523235 11.02661980 50.97520654 11.02663744 50.97522334 11.02676841 50.97522669 11.02679446 50.97522799 11.02680458 50.97523061 11.02682504 50.97525867 11.02704376 50.97525434 11.02704528 50.97525974 11.02708424 50.97526344 11.02708883 50.97530111 11.02705869 50.97530105 11.02703165 50.97528684 11.02703640 50.97526874 11.02689806</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </ave:geometrie>
+      <ave:idflurst>DETHL51P0000enZY</ave:idflurst>
+      <ave:flaeche>109</ave:flaeche>
+      <ave:flstkennz>160101142001210002__</ave:flstkennz>
+      <ave:land>Thüringen</ave:land>
+      <ave:gemarkung>Erfurt-Mitte</ave:gemarkung>
+      <ave:flur>Flur 142</ave:flur>
+      <ave:flurstnr>121/2</ave:flurstnr>
+      <ave:gmdschl>16051000</ave:gmdschl>
+      <ave:regbezirk>unbesetzt</ave:regbezirk>
+      <ave:kreis>Erfurt</ave:kreis>
+      <ave:gemeinde>Erfurt</ave:gemeinde>
+      <ave:lagebeztxt>Lange Brücke</ave:lagebeztxt>
+      <ave:tntxt>Flaeche Gemischter Nutzung; 109</ave:tntxt>
+    </ave:Flurstueck>
+  </wfs:member>
+  <wfs:member>
+    <ave:Flurstueck xmlns:ave="http://repository.gdi-de.org/schemas/adv/produkt/alkis-vereinfacht/1.0" gml:id="Flurstueck_DETHL51P0000enXTFL">
+      <gml:identifier codeSpace="urn:adv:oid:">DETHL51P0000enXTFL</gml:identifier>
+      <ave:oid>DETHL51P0000enXTFL</ave:oid>
+      <ave:aktualit>2019-11-12</ave:aktualit>
+      <ave:geometrie>
+        <!--Inlined geometry 'Flurstueck_DETHL51P0000enXTFL_AVE_GEOMETRIE'-->
+        <gml:MultiSurface gml:id="Flurstueck_DETHL51P0000enXTFL_AVE_GEOMETRIE" srsName="urn:ogc:def:crs:EPSG::4258">
+          <gml:surfaceMember>
+            <gml:Polygon gml:id="GEOMETRY_363d5d68-7e01-4e70-a8f2-59fa0b174da8" srsName="urn:ogc:def:crs:EPSG::4258">
+              <gml:exterior>
+                <gml:LinearRing>
+                  <gml:posList>50.97530862 11.02672587 50.97527869 11.02658811 50.97523235 11.02661980 50.97523640 11.02665077 50.97524649 11.02672792 50.97526874 11.02689806 50.97528684 11.02703640 50.97530105 11.02703165 50.97531424 11.02696001 50.97531231 11.02687968 50.97531108 11.02682870 50.97530862 11.02672587</gml:posList>
+                </gml:LinearRing>
+              </gml:exterior>
+            </gml:Polygon>
+          </gml:surfaceMember>
+        </gml:MultiSurface>
+      </ave:geometrie>
+      <ave:idflurst>DETHL51P0000enXT</ave:idflurst>
+      <ave:flaeche>160</ave:flaeche>
+      <ave:flstkennz>16010114200037______</ave:flstkennz>
+      <ave:land>Thüringen</ave:land>
+      <ave:gemarkung>Erfurt-Mitte</ave:gemarkung>
+      <ave:flur>Flur 142</ave:flur>
+      <ave:flurstnr>37</ave:flurstnr>
+      <ave:gmdschl>16051000</ave:gmdschl>
+      <ave:regbezirk>unbesetzt</ave:regbezirk>
+      <ave:kreis>Erfurt</ave:kreis>
+      <ave:gemeinde>Erfurt</ave:gemeinde>
+      <ave:lagebeztxt>Lange Brücke 13</ave:lagebeztxt>
+      <ave:tntxt>Flaeche Gemischter Nutzung; 160</ave:tntxt>
+    </ave:Flurstueck>
+  </wfs:member>
+</wfs:FeatureCollection>

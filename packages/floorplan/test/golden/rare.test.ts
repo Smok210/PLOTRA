@@ -16,6 +16,7 @@ import { PIPELINE_READY } from '../integration/ready';
 import { ALL_INVARIANTS } from './fixtures';
 import { plausibilityViolations, checkVariant, doorSwingOverlaps } from './invariants';
 import { type RareGapKey, type RareGoldenCase, RARE_GOLDEN_IDS, rareGoldenCase, rareGoldenMatrix, rareHashKey } from './rare-fixtures';
+import { GOLDEN_TIMEOUT_MS } from './timeout';
 
 /** Fixer 1: Restfläche share of the outline above which a rare fixture does not count as solved. */
 const RESIDUAL_MAX_SHARE = 0.1;
@@ -118,6 +119,6 @@ describe.skipIf(!PIPELINE_READY)('golden G7–G11 · generateSync', () => {
       const { generateSync } = await import('@/gen/pipeline');
       const r = generateSync(c.input, INIT);
       checkRare(c, r);
-    }, 300_000);
+    }, GOLDEN_TIMEOUT_MS);
   }
 });

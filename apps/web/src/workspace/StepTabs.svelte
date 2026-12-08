@@ -1,11 +1,20 @@
 <script lang="ts">
-  // Ablauf-Schritte des Arbeitsbereichs (Redesign 2026-11-09): Grundstück · Entwerfen · Prüfen · Vergleichen.
-  // Klick auf den aktiven Schritt klappt dessen Panel ein/aus. Tasten 1–4 (siehe Workspace).
+  // Ablauf-Schritte des Arbeitsbereichs (Redesign 2026-11-09): Grundstück · Standort · Baukörper · Grundrisse · Auswerten
+  // (Standort seit 18.11.2026, Dok. 59). Klick auf den aktiven Schritt klappt dessen Panel ein/aus. Tasten 1–5 (siehe Workspace).
+  // Redesign 25.11.2026 (Briefing 83 §3.1, Lovable-Editor): Nummer im Kreis und Name nebeneinander, aktiver Schritt Graphit
+  // (gefüllter Kreis, weiße Ziffer, 2-px-Strich unten); erreicht (stepReach: es gibt Inhalt dafür) = Häkchen im Kreis;
+  // noch nicht erreicht = graue Ziffer, der Grund steht im Tooltip. Kurze Haarlinie zwischen den Schritten.
+  // Schrittleiste je Arbeitsmodus (Dok. 61 §5.2, lib/modes/stepBar.ts): Entwicklung und Städtebau zeigen vier Schritte; Grundrisse
+  // stehen dort eingeklappt unter Baukörper (Entwicklung, Unterreiter im Panel) bzw. im Menü „Weitere Schritte“ am Ende der Leiste
+  // (Städtebau). Ist ein Schritt außerhalb der Leiste aktiv, leuchtet sein Elternschritt.
+  import { tooltip, clickOutside } from '../lib/actions/tooltip';
   import Icon from '../components/ui/Icon.svelte';
-  import { tooltip } from '../lib/actions/tooltip';
   import { getWorkspace } from '../lib/workspace/context';
   import type { Step } from '../lib/workspace/store.svelte';
   import { t } from '../lib/i18n/index.svelte';
+  import { stepReach } from '../lib/workspace/stepReach';
+  import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
+  import { barStepFor, keyForStep, stepHint, stepLayout, stepName } from '../lib/modes/stepBar';
 
   interface Props {
     panelOpen: boolean;
@@ -14,12 +23,29 @@
   let { panelOpen, onToggle }: Props = $props();
   const ws = getWorkspace();
 
-  const STEPS = $derived<{ key: Step; icon: string; label: string; hint: string }[]>([
-    { key: 'site', icon: 'step-site', label: t('Site'), hint: t('Plot, zones, surroundings, map layers') },
-    { key: 'design', icon: 'step-design', label: t('Massing'), hint: t('Generate and draw buildings, parking') },
-    { key: 'plans', icon: 'step-plans', label: t('Floor plans'), hint: t('Unit division, rooms, plan export') },
-    { key: 'review', icon: 'step-check', label: t('Review'), hint: t('Key figures, sun, scenarios, render, export') }
-  ]);
+  const mode = $derived(ws.project?.effectiveMode);
+  const layout = $derived(stepLayout(mode));
+  const STEPS = $derived<{ key: Step; label: string; hint: string }[]>(layout.bar.map((key) => ({ key, label: stepName(key, mode), hint: stepHint(key, mode) })));
+  /** Schritt der Leiste, der für den aktiven Schritt leuchtet */
+  const activeBar = $derived(barStepFor(mode, ws.step));
+  /** ausgeblendete Schritte (Menü am Ende der Leiste) */
+  const hidden = $derived(layout.hidden);
+  let menuOpen = $state(false);
+  let moreBtn: HTMLButtonElement | undefined = $state();
+  /** Menü als festes Overlay (die Mitte der Kopfleiste schneidet Überhänge ab) */
+  let menuPos = $state({ top: 0, right: 0 });
+  // Schrittwechsel (Taste, Sprung aus einem Panel) schließt das Menü
+  $effect(() => {
+    void ws.step;
+    menuOpen = false;
+  });
+  function toggleMenu() {
+    if (!menuOpen && moreBtn) {
+      const r = moreBtn.getBoundingClientRect();
+      menuPos = { top: r.bottom + 6, right: Math.max(8, window.innerWidth - r.right) };
+    }
+    menuOpen = !menuOpen;
+  }
 
   function pick(s: Step) {
     if (ws.step === s) onToggle();
@@ -28,74 +54,212 @@
       if (!panelOpen) onToggle();
     }
   }
+  /** Grund, warum ein Schritt noch nicht erreicht ist (Tooltip) */
+  const notYet = $derived<Record<Step, string>>({
+    site: '',
+    location: '',
+    design: t('No buildings yet.'),
+    plans: t('No detailed floor plans calculated yet.'),
+    review: t('No buildings yet.')
+  });
+  const reached = $derived(stepReach(ws.objects, (b) => detailedPlans.selected(b).length > 0));
 </script>
+
+<svelte:window onkeydown={(e) => menuOpen && e.key === 'Escape' && (menuOpen = false)} />
 
 <nav class="steps" aria-label={t('Workflow')}>
   {#each STEPS as s, i (s.key)}
-    {#if i > 0}<span class="link" aria-hidden="true"></span>{/if}
+    {@const on = activeBar === s.key}
     <button
       class="step"
-      class:active={ws.step === s.key}
-      aria-current={ws.step === s.key ? 'step' : undefined}
+      class:active={on}
+      class:ahead={!reached[s.key]}
+      data-step={s.key}
+      aria-current={on ? 'step' : undefined}
       aria-expanded={ws.step === s.key ? panelOpen : undefined}
-      use:tooltip={{ text: s.label, description: `${s.hint} · ${i + 1}`, placement: 'bottom' }}
+      use:tooltip={{ text: s.label, description: ws.step === s.key ? undefined : reached[s.key] ? s.hint : `${s.hint}. ${notYet[s.key]}`, shortcut: keyForStep(mode, s.key), placement: 'bottom', delay: 700 }}
       onclick={() => pick(s.key)}
     >
-      <Icon name={s.icon} size={18} strokeWidth={1.6} />
-      <span class="label">{s.label}</span>
+      <!-- einheitlich nummeriert; erreichte Schritte mit kleinem Punkt (vorher Haken neben Zahlen – unklar, was offen ist) -->
+      <span class="nr" aria-hidden="true">{i + 1}</span>
+      {#if reached[s.key] && !on}<span class="done-dot" aria-hidden="true"></span>{/if}
+      <span class="name">{s.label}</span>
     </button>
+    {#if i < STEPS.length - 1}<span class="kante" class:done={reached[s.key] && reached[STEPS[i + 1].key]} aria-hidden="true"></span>{/if}
   {/each}
+  {#if hidden.length}
+    <!-- ausgeblendete Schritte des Modus (Städtebau: Grundrisse) bleiben erreichbar: Menü am Ende der Leiste -->
+    <div class="more" use:clickOutside={() => (menuOpen = false)}>
+      <button
+        bind:this={moreBtn}
+        class="more-btn"
+        class:on={hidden.includes(ws.step)}
+        aria-haspopup="menu"
+        aria-expanded={menuOpen}
+        aria-label={t('More steps')}
+        use:tooltip={{ text: t('More steps'), description: hidden.map((h) => stepName(h, mode)).join(', '), placement: 'bottom', disabled: menuOpen }}
+        onclick={toggleMenu}
+      ><Icon name="more" size={16} /></button>
+      {#if menuOpen}
+        <div class="menu" role="menu" style:top="{menuPos.top}px" style:right="{menuPos.right}px">
+          {#each hidden as h (h)}
+            <button
+              role="menuitem"
+              class="item"
+              class:on={ws.step === h}
+              onclick={() => {
+                menuOpen = false;
+                pick(h);
+              }}
+            >
+              <span>{stepName(h, mode)}</span>
+              <span class="hint">{t('optional')}</span>
+              <kbd>{keyForStep(mode, h)}</kbd>
+            </button>
+          {/each}
+        </div>
+      {/if}
+    </div>
+  {/if}
 </nav>
 
 <style>
+  /* Schritte wie im Lovable-Mockup (Stufe 3): Text mit Mono-Nummer, erledigt = Häkchen, aktiver Schritt als schwarzes Rechteck */
   .steps {
     display: flex;
     align-items: center;
-    gap: 2px;
-    padding: 3px;
-    background: var(--ui-sunken);
-    border-radius: 12px;
-  }
-  .link {
-    width: 6px;
-    height: 1px;
-    background: var(--ui-line-strong);
-    flex-shrink: 0;
+    align-self: center;
+    gap: 3px;
   }
   .step {
+    position: relative;
+    flex: none;
     display: flex;
     align-items: center;
-    gap: 7px;
-    height: 34px;
-    padding: 0 12px 0 10px;
-    border-radius: 9px;
-    color: var(--ui-text-2);
-    font-size: var(--ui-fs-2);
-    font-weight: 500;
+    gap: 6px;
+    height: 32px;
+    padding: 0 8px;
+    border-radius: var(--r-knopf);
+    color: var(--slate);
+    font-size: 12px;
+    font-weight: 400;
+    line-height: 14px;
     white-space: nowrap;
     transition:
-      background var(--ui-fast) var(--ui-ease),
-      color var(--ui-fast) var(--ui-ease),
-      box-shadow var(--ui-fast) var(--ui-ease);
+      color var(--ui-fast) var(--kurve, ease-out),
+      background-color 200ms var(--kurve, ease-out);
   }
-  .step:hover {
-    color: var(--ui-text);
-    background: rgba(255, 255, 255, 0.6);
+  .step:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
+  }
+  .step:hover:not(.active) {
+    background: var(--frost);
+    color: var(--ink);
+  }
+  .done-dot {
+    position: absolute;
+    top: 6px;
+    right: 5px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: var(--zustand);
   }
   .step.active {
-    background: var(--ui-surface);
-    color: var(--ui-accent-ink);
-    box-shadow: 0 1px 2px rgba(27, 24, 24, 0.08);
+    background: var(--zustand);
+    color: var(--auf-zustand);
   }
-  .step.active :global(.icon) {
-    color: var(--ui-accent);
+  .step.ahead:not(.active):not(:hover) {
+    color: var(--ink-60);
   }
+  .nr {
+    flex: none;
+    display: inline-grid;
+    place-items: center;
+    min-width: 10px;
+    font: 400 11px/1 var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+  }
+  .kante { display: none; }
+  /* Menü „Weitere Schritte“ (Städtebau): leiser Knopf am Ende der Leiste, Liste wie die Auswahlmenüs */
+  .more {
+    position: relative;
+    flex: none;
+    display: flex;
+    align-items: center;
+    margin-left: 2px;
+  }
+  .more-btn {
+    width: 28px;
+    height: 28px;
+    display: grid;
+    place-items: center;
+    border-radius: var(--r-knopf-s);
+    color: var(--ink-60);
+    transition: color var(--ui-fast) var(--kurve, ease-out), background-color var(--ui-fast) var(--kurve, ease-out);
+  }
+  .more-btn:hover,
+  .more-btn.on {
+    color: var(--ink);
+    background: var(--frost);
+  }
+  .more-btn:focus-visible {
+    outline: 2px solid var(--fokus);
+  }
+  .menu {
+    position: fixed;
+    z-index: 60;
+    min-width: 200px;
+    padding: 4px;
+    background: var(--white);
+    border: 1px solid var(--fog);
+    box-shadow: var(--schatten-feld);
+  }
+  .item {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte);
+    font-size: 12.5px;
+    text-align: left;
+  }
+  .item:hover,
+  .item.on {
+    background: var(--hover);
+  }
+  .item .hint {
+    flex: 1;
+    color: var(--tinte-2);
+    font-size: 11.5px;
+  }
+  .item kbd {
+    font: 500 11px var(--font-family-mono);
+    color: var(--tinte-2);
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .step {
+      transition: none;
+    }
+  }
+  /* schmale Fenster: nur der Name des aktiven Schritts bleibt */
   @media (max-width: 1180px) {
-    .label {
+    .step {
+      padding: 0 8px;
+    }
+    .step:not(.active) .name {
+      display: none;
+    }
+  }
+  @media (max-width: 760px) {
+    .step .name {
       display: none;
     }
     .step {
-      padding: 0 9px;
+      padding: 0 6px;
     }
   }
 </style>

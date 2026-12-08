@@ -4,8 +4,11 @@
  */
 import { checkSetbacks, partRoof, resolveSetbackRules, type SetbackBuilding, type SetbackCheck, type SetbackPlot, type SetbackRules } from './abstand.js';
 import { blockHeight } from './floorplan.js';
+import { profileRise, roofProfile } from './roofProfile.js';
 import { mitredParts } from './layout.js';
 import { add, centroid, offsetPolyline, pointInPolygon, rotate, segmentRect, type V } from './geometry.js';
+import { blockOutline, stackParts } from './stack.js';
+import { hasMitre, mitreWarp } from './mitre.js';
 import type { Building, PlotraObject, Roof, Zone } from './types.js';
 
 /**
@@ -21,17 +24,14 @@ export function roofAddition(roof: Roof | undefined, depth: number): number {
 /** Eaves addition (⅓ / full) and the full roof height D (for gable walls). */
 export function roofAdditionParts(roof: Roof | undefined, depth: number): { eaves: number; full: number } {
   if (!roof || roof.type === 'flat') return { eaves: 0, full: 0 };
-  const t = Math.tan((Math.min(89, Math.max(0, roof.angle)) * Math.PI) / 180);
-  let h = 0;
-  if (roof.type === 'gable') h = (depth / 2) * t;
-  else if (roof.type === 'monopitch') h = depth * t;
-  else if (roof.type === 'truncatedGable') h = Math.min(Math.max(0, roof.capHeight ?? 0), (depth / 2) * t);
+  const prof = roofProfile(roof, depth);
+  const h = prof ? profileRise(prof) : 0;
   return { eaves: roof.angle < 70 ? h / 3 : h, full: h };
 }
 
 const toWorld = (t: { position: V; rotation?: number }) => (p: V): V => add(t.position, rotate(p, t.rotation ?? 0));
 
-function stripQuads(center: V[], w: number, openStart: boolean, openEnd: boolean): V[][] {
+function stripQuads(center: V[], w: number | readonly number[], openStart: boolean, openEnd: boolean): V[][] {
   // exact outline pieces, mitred at the corners: rectangles extended by w/2 overshoot oblique corners and threw
   // Abstandsflächen from wall pieces that do not exist. Ends (gables and the straight joints between blocks) are cut
   // square; exposedWalls drops the shared joints.
@@ -42,10 +42,22 @@ function stripQuads(center: V[], w: number, openStart: boolean, openEnd: boolean
 
 const closedLine = (pts: V[]) => pts.length > 3 && Math.hypot(pts[0].x - pts[pts.length - 1].x, pts[0].y - pts[pts.length - 1].y) < 0.05;
 
-function centerline(points: V[], w: number, alignment: string): V[] {
-  if (alignment === 'left') return offsetPolyline(points, -w / 2);
-  if (alignment === 'right') return offsetPolyline(points, w / 2);
+function centerline(points: V[], w: number | readonly number[], alignment: string): V[] {
+  // Tiefe je Schenkel: bei Bezugslinie an einer Fassade rückt jede Seite um ihre halbe Tiefe (wie generate.ts centerlineFromFootprint)
+  const half = typeof w === 'number' ? w / 2 : w.map((x) => x / 2);
+  const neg = typeof half === 'number' ? -half : half.map((x) => -x);
+  if (alignment === 'left') return offsetPolyline(points, neg);
+  if (alignment === 'right') return offsetPolyline(points, half);
   return points;
+}
+
+/** Tiefe je Seite eines Footprints (fehlende/ungültige Einträge: `width`) oder die einheitliche Tiefe */
+function sideWidths(fp: { points: V[]; width: number; widths?: number[] }): number | number[] {
+  if (!fp.widths?.length) return fp.width;
+  return Array.from({ length: Math.max(1, fp.points.length - 1) }, (_, i) => {
+    const v = fp.widths![i];
+    return typeof v === 'number' && v > 3 ? v : fp.width;
+  });
 }
 
 /** A scenario building as solids in world coordinates. */
@@ -53,6 +65,22 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
   const w2 = toWorld(b.transformation);
   const d = b.detailing;
   const parts: SetbackBuilding['parts'] = [];
+  const st = stackParts(b);
+  if (st && st.parts.some((p) => p.modified)) {
+    // Geschossstapel (Dok. 68): jeder Teil mit eigenem Umriss, Unterkante und Oberkante; ein geneigtes Dach als
+    // gleichmäßiger Zuschlag auf den obersten Teil eines Abschnitts
+    const roofOf = (bi: number | null): Roof | undefined => (d.type === 'detailed' ? d.blocks[bi ?? 0]?.roof : d.roof);
+    const depth = b.footprint.type === 'polyline' ? b.footprint.width : 12;
+    const topOf = new Map<number, number>();
+    for (const p of st.parts) topOf.set(p.blockIndex ?? -1, Math.max(topOf.get(p.blockIndex ?? -1) ?? 0, p.floorTo));
+    for (const p of st.parts) {
+      const top = p.floorTo === topOf.get(p.blockIndex ?? -1);
+      const extra = top ? roofAddition(roofOf(p.blockIndex), depth) : 0;
+      parts.push({ quad: p.polygon.map(w2), height: p.z1 + extra, base: p.z0 });
+    }
+    const complex = (b.properties as { complexId?: string } | undefined)?.complexId;
+    return complex ? { id: b.id, parts, complex } : { id: b.id, parts };
+  }
   if (b.footprint.type === 'polyline') {
     const fp = b.footprint;
     if (d.type === 'detailed' && d.blocks.length) {
@@ -60,18 +88,27 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
       const closed = closedLine(all);
       d.blocks.forEach((bl, bi) => {
         const H = blockHeight(bl.numberOfFloors, bl.firstFloorHeight, bl.floorHeight) + (bl.zOffset ?? 0);
-        const quads = stripQuads(bl.centerline, fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
+        if (bl.relief?.length && bl.centerline.length === 2) {
+          // plastische Fassade (Dok. 68 §5.4): ein Teil mit Sprüngen; Vorsprünge können als Vorbauten außer Betracht bleiben
+          const quad = blockOutline(bl, fp.width).map(w2);
+          parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
+          return;
+        }
+        const quads = stripQuads(bl.centerline, bl.widths?.length ? bl.widths : fp.width, !closed && bi === 0, !closed && bi === d.blocks.length - 1);
+        // Gelenk (Dok. 68 §5.2): Abschnittsenden auf der Winkelhalbierenden, keine Keile an der Fuge
+        const mw = hasMitre(bl.mitre) && bl.centerline.length === 2 ? mitreWarp(bl.centerline[0], bl.centerline[1], bl.mitre) : null;
         for (const q of quads) {
-          const quad = q.map(w2);
+          const quad = (mw ? q.map(mw) : q).map(w2);
           parts.push({ quad, height: H, roof: partRoof(bl.roof, quad) });
         }
       });
     } else {
       const H = d.type === 'basic' ? d.floors.reduce((s, f) => s + f.height, 0) : d.type === 'volume' ? d.height : 0;
       const roof = d.type !== 'detailed' ? d.roof : undefined;
-      const c = centerline(fp.points, fp.width, fp.alignment);
+      const ws = sideWidths(fp);
+      const c = centerline(fp.points, ws, fp.alignment);
       const closed = closedLine(c);
-      for (const q of stripQuads(c, fp.width, !closed, !closed)) {
+      for (const q of stripQuads(c, ws, !closed, !closed)) {
         const quad = q.map(w2);
         parts.push({ quad, height: H, roof: partRoof(roof, quad) });
       }
@@ -94,7 +131,8 @@ export function buildingSolid(b: Building): SetbackBuilding | null {
 const zonePlot = (z: Zone): SetbackPlot => {
   const P = z.footprint.polygon.map(toWorld(z.transformation));
   const halves = (z.properties as { streetHalfWidths?: number[] }).streetHalfWidths ?? [];
-  return { polygon: P, streets: P.map((a, i) => ({ a, b: P[(i + 1) % P.length], half: Number(halves[i]) || 0 })).filter((s) => s.half > 0) };
+  const boundaryBuilding = !!(z.properties as { boundaryBuilding?: boolean }).boundaryBuilding;
+  return { polygon: P, streets: P.map((a, i) => ({ a, b: P[(i + 1) % P.length], half: Number(halves[i]) || 0 })).filter((s) => s.half > 0), ...(boundaryBuilding ? { boundaryBuilding } : {}) };
 };
 
 /** An existing (context) building for the setback check: footprint in scenario coordinates, wall height H in m. */

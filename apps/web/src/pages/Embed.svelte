@@ -4,7 +4,7 @@
   import ReadOnlyScene from '../workspace/ReadOnlyScene.svelte';
   import Wordmark from '../components/ui/Wordmark.svelte';
   import Button from '../components/ui/Button.svelte';
-  import Spinner from '../components/ui/Spinner.svelte';
+  import PageLoader from '../components/ui/PageLoader.svelte';
   import { WorkspaceStore } from '../lib/workspace/store.svelte';
   import { miscApi } from '../lib/api/endpoints';
   import { squareBounds } from '../lib/util/geo';
@@ -69,13 +69,13 @@
 </script>
 
 {#if !ws}
-  <div class="center"><Spinner size={32} /></div>
+  <PageLoader />
 {:else}
   <ReadOnlyScene {ws}>
     {#snippet header()}
       <header class="bar">
-        <Wordmark href="" />
-        <span class="muted">{t('Interactive demo')}</span>
+        <Wordmark href="" hell />
+        <span class="hinweis">{t('Interactive demo')}</span>
         <span class="spacer"></span>
         <Button size="small" variant="primary" href="/signup" data-external>{t('Sign up for free')}</Button>
       </header>
@@ -84,19 +84,24 @@
 {/if}
 
 <style>
-  .center {
-    min-height: 100vh;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-  }
   .bar {
-    height: 52px;
+    height: 44px;
     display: flex;
     align-items: center;
-    gap: 0.75rem;
-    padding: 0 1rem;
-    border-bottom: 1px solid var(--grey-200);
+    gap: 14px;
+    padding: 0 12px 0 14px;
+    background: var(--g-800);
+    color: var(--g-text);
+    border-bottom: 1px solid var(--g-linie);
+    --focus-ring-color: var(--v-300);
+  }
+  .bar :global(img) {
+    height: 18px;
+    width: auto;
+  }
+  .hinweis {
+    font-size: 12.5px;
+    color: var(--g-text-2);
   }
   .spacer {
     flex: 1;

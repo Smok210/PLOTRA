@@ -1,0 +1,20 @@
+{
+  "Scenario {n}": "Scenario {n}",
+  "(copy)": "(kopie)",
+  "New scenario": "Nieuw scenario",
+  "New scenario with the same site and generative zones – for comparable results": "Nieuw scenario met hetzelfde perceel en dezelfde generatieve zones – voor vergelijkbare resultaten",
+  "Compare all scenarios": "Alle scenario’s vergelijken",
+  "Compare selected scenarios": "Geselecteerde scenario’s vergelijken",
+  "Scenario comparison": "Scenariovergelijking",
+  "Deviations of more than 5 % (unit mix: 5 percentage points) from the reference are highlighted.": "Afwijkingen van meer dan 5 % (woningmix: 5 procentpunten) ten opzichte van de referentie zijn gemarkeerd.",
+  "Only differences": "Alleen verschillen",
+  "Open scenario": "Scenario openen",
+  "Open now": "Geopend",
+  "Units & mix": "Woningen en mix",
+  "Areas & efficiency": "Oppervlakken en efficiëntie",
+  "Density": "Dichtheid",
+  "Create at least a second scenario to compare.": "Maak minstens een tweede scenario om te vergelijken.",
+  "higher than the reference": "hoger dan de referentie",
+  "lower than the reference": "lager dan de referentie",
+  "{n} pp": "{n} pp"
+}

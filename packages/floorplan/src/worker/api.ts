@@ -3,7 +3,7 @@
  * for tests, behind a MessageChannel in the same thread. Each instance owns its memo caches; because context
  * seeds depend only on (input.seed, cacheKey), cache hits are bit-identical to recomputation.
  */
-import type { Candidate, GeneratorWorkerApi, Id, PreparedGeneration, SkeletonJobResult, WorkerInitData } from '@/model';
+import type { Candidate, DeriveResult, GeneratorWorkerApi, Id, PreparedGeneration, SkeletonJobResult, WorkerInitData } from '@/model';
 import { jobSafetyBrake, rejection, resolveProjectOptions, type SafetyBrake } from '@/core';
 import { initLibraryErrors, libraryFor, newCaches, prepare, solveSkeleton } from '@/gen/pipeline';
 import { REFERENCE_LOAD_FAILED_DE, ensureReferenceLibrary, referenceLoadState } from './referenceData';
@@ -32,9 +32,15 @@ export function slimCandidate(c: Candidate): Candidate {
   return { ...c, variant: { ...v, report: { ...v.report, passed: [] } } };
 }
 
-export function createWorkerApi(): WorkerApi {
+export interface WorkerApiOptions {
+  /** Memo der Wohnungs-Ableitungen (Standard: Arbeitsspeicher); der Node-Rechenprozess übergibt einen persistenten Speicher */
+  derive?: Map<string, DeriveResult>;
+}
+
+export function createWorkerApi(o: WorkerApiOptions = {}): WorkerApi {
   let init: WorkerInitData | null = null;
-  const caches = newCaches();
+  const base = newCaches();
+  const caches = o.derive ? { ...base, derive: o.derive } : base;
   const prepared = new Map<number, PreparedGeneration>();
   const cancelled = new Set<number>();
   /** full candidates per token (same retention as `prepared`) */

@@ -1,17 +1,16 @@
 <script lang="ts">
-  // Wohnungsmix: je Typ Grundriss-Piktogramm (Zimmerzahl, Typfarbe), Flächenspanne, Soll-Anteil als Balken mit Ist-Marke.
-  // Oben ein gestapelter Balken über alle Typen; Summe muss 100 ergeben.
+  // Wohnungsmix (Stufe 5, Nutzer 25.11.): je Typ nur Farbfeld + Name, Soll-Anteil als Balken mit Ist-Marke.
+  // Oben ein hoher gestapelter Balken über alle Typen mit Prozentwerten; Summe muss 100 ergeben.
   import { validateUnitDistribution, DEFAULT_UNIT_DISTRIBUTION } from '../../lib/far';
   import type { UnitDistributionEntry } from '../../lib/types';
   import { t } from '../../lib/i18n/index.svelte';
   import { unitTypeColor } from '../../lib/scene/SceneView';
-  import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import Icon from '../../components/ui/Icon.svelte';
 
   interface Props {
     target: UnitDistributionEntry[];
     current?: Record<string, number> | null;
-    /** area span per type (m²) – shown under the name */
+    /** Typen in der Reihenfolge der Flächenspannen (bestimmt die Farbe) */
     spans?: { name: string; areaSpan?: { t0: number; t1: number } }[];
     onchange: (t: UnitDistributionEntry[]) => void;
   }
@@ -28,14 +27,13 @@
     const v = Math.max(0, Math.min(100, Math.round(n || 0)));
     onchange(target.map((e, k) => (k === i ? { ...e, percentage: v } : e)));
   }
-  const span = (name: string) => spans.find((s) => s.name === name)?.areaSpan;
 </script>
 
 <div class="mix">
   <div class="stack" class:bad={!!error} role="img" aria-label={t('Target mix: {list}', { list: target.filter((e) => e.percentage > 0).map((e) => `${t(e.name)} ${e.percentage} %`).join(', ') })}>
     {#each target as e (e.name)}
       {#if e.percentage > 0}
-        <span class="seg" style:flex-grow={e.percentage} style:background={unitTypeColor(e.name, order)} title="{t(e.name)} · {e.percentage} %"></span>
+        <span class="seg" style:flex-grow={e.percentage} style:background={unitTypeColor(e.name, order)} title="{t(e.name)} · {e.percentage} %">{#if e.percentage >= 10}<span class="seg-pct hk-num">{e.percentage} %</span>{/if}</span>
       {/if}
     {/each}
     {#if total < 100}<span class="seg rest" style:flex-grow={100 - total}></span>{/if}
@@ -43,12 +41,10 @@
 
   {#each target as e, i (e.name)}
     {@const cur = current && curTotal ? Math.round(((current[e.name] ?? 0) / curTotal) * 100) : null}
-    {@const sp = span(e.name)}
     <div class="row" class:off={e.percentage === 0}>
-      <Glyph kind="unit" value={unitRooms(e.name)} color={unitTypeColor(e.name, order)} size={26} />
+      <span class="swatch" style:background={unitTypeColor(e.name, order)} aria-hidden="true"></span>
       <div class="name">
         <span class="n">{t(e.name)}</span>
-        {#if sp}<span class="sp hk-num">{sp.t0}–{sp.t1} <span class="hk-unit">m²</span></span>{/if}
       </div>
       <div class="bar" title={cur === null ? undefined : t('Current {cur} %, target {target} %', { cur, target: e.percentage })}>
         <input
@@ -93,6 +89,8 @@
 </div>
 
 <style>
+  /* Website-Sprache (18.11.2026): Mixbalken wie `.wb-mix` (10 px, Segmente Radius 2, Fliederstufen aus
+     unitTypeColor), Zeilenschienen 6 px #EEEEEE mit hartem Stopp, Werte Geist Mono Variable. */
   .mix {
     display: flex;
     flex-direction: column;
@@ -102,29 +100,44 @@
   .stack {
     display: flex;
     gap: 2px;
-    height: 8px;
-    margin-bottom: 4px;
+    height: 28px;
+    margin-bottom: 8px;
   }
   .seg {
     min-width: 2px;
-    border-radius: 2px;
+    border-radius: var(--r-balken);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .seg-pct {
+    color: var(--graphite-100);
+    font-size: 11px;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .swatch {
+    width: 14px;
+    height: 14px;
+    border: 1px solid color-mix(in srgb, var(--graphite-100) 18%, transparent);
   }
   .seg.rest {
-    background: var(--ui-sunken);
-    outline: 1px dashed var(--ui-line-strong);
+    background: var(--segment);
+    outline: 1px dashed var(--linie-knopf);
     outline-offset: -1px;
   }
   .row {
     display: grid;
-    grid-template-columns: 26px 4.6rem 1fr 3.2rem;
+    grid-template-columns: 14px 4.6rem 1fr 3.4rem;
     align-items: center;
     gap: 8px;
-    color: var(--ui-text);
+    color: var(--tinte);
   }
   .row.off {
     color: var(--ui-text-3);
   }
-  .row.off :global(.glyph) {
+  .row.off .swatch {
     opacity: 0.55;
   }
   .name {
@@ -134,56 +147,53 @@
     min-width: 0;
   }
   .n {
+    font-size: var(--fs-wert);
     font-weight: 500;
-  }
-  .sp {
-    color: var(--ui-text-3);
-    font-size: 11px;
-    white-space: nowrap;
   }
   .bar {
     position: relative;
     display: flex;
     align-items: center;
-    height: 20px;
+    height: 24px;
   }
   .bar input {
     appearance: none;
     width: 100%;
-    height: 20px;
+    height: 24px;
     margin: 0;
     background: transparent;
     cursor: pointer;
   }
+  /* harter Stopp = Füllung der Schiene, kein Verlauf */
   .bar input::-webkit-slider-runnable-track {
-    height: 8px;
-    border-radius: 0 4px 4px 0;
-    background: linear-gradient(to right, var(--c) var(--pct), var(--ui-sunken) var(--pct));
+    height: 12px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--c) var(--pct), var(--segment) var(--pct));
   }
   .bar input::-moz-range-track {
-    height: 8px;
-    border-radius: 0 4px 4px 0;
-    background: linear-gradient(to right, var(--c) var(--pct), var(--ui-sunken) var(--pct));
+    height: 12px;
+    border-radius: var(--r-balken);
+    background: linear-gradient(to right, var(--c) var(--pct), var(--segment) var(--pct));
   }
   .bar input::-webkit-slider-thumb {
     appearance: none;
-    width: 4px;
-    height: 16px;
-    margin-top: -4px;
-    border-radius: 2px;
-    background: var(--ui-text);
+    width: 3px;
+    height: 18px;
+    margin-top: -3px;
+    border-radius: var(--r-balken);
+    background: var(--tinte);
   }
   .bar input::-moz-range-thumb {
-    width: 4px;
-    height: 16px;
+    width: 3px;
+    height: 18px;
     border: none;
-    border-radius: 2px;
-    background: var(--ui-text);
+    border-radius: var(--r-balken);
+    background: var(--tinte);
   }
   .bar input:focus-visible {
-    outline: 2px solid var(--ui-select);
+    outline: 2px solid var(--fokus);
     outline-offset: 2px;
-    border-radius: 4px;
+    border-radius: var(--r-marke);
   }
   /* Ist-Anteil: kleine Marke unter dem Balken */
   .cur {
@@ -194,7 +204,7 @@
     margin-left: -4px;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 5px solid var(--ui-text-2);
+    border-bottom: 5px solid var(--tinte-2);
     pointer-events: none;
   }
   .pct {
@@ -205,26 +215,34 @@
   .pct input {
     width: 100%;
     min-width: 0;
+    height: 26px;
+    box-sizing: border-box;
     text-align: right;
-    border: 1px solid var(--ui-line);
-    border-radius: var(--ui-r-sm);
-    padding: 3px 5px;
-    background: var(--ui-surface);
+    border: 1px solid var(--linie);
+    border-radius: var(--r-knopf-s);
+    padding: 0 6px;
+    background: var(--white);
     color: inherit;
-    font-size: var(--ui-fs-1);
+    font-size: var(--fs-wert);
+    transition: border-color 160ms var(--kurve), box-shadow 160ms var(--kurve);
+  }
+  .pct input:hover {
+    border-color: var(--linie-knopf);
   }
   .pct input:focus {
     outline: none;
-    border-color: var(--ui-accent-line);
+    border-color: var(--v-500);
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
   .foot {
     display: flex;
     align-items: center;
     gap: 8px;
     min-height: 24px;
-    padding-top: 6px;
-    border-top: 1px solid var(--ui-line);
-    color: var(--ui-text-3);
+    padding-top: 7px;
+    border-top: 1px solid var(--linie-2);
+    color: var(--tinte-2);
   }
   .legend,
   .err {
@@ -242,11 +260,11 @@
     height: 0;
     border-left: 4px solid transparent;
     border-right: 4px solid transparent;
-    border-bottom: 5px solid var(--ui-text-2);
+    border-bottom: 5px solid var(--tinte-2);
   }
   .sum {
-    font-weight: 600;
-    color: var(--ui-text);
+    font-size: var(--fs-wert);
+    color: var(--tinte);
   }
   .sum.bad {
     color: var(--ui-danger);
@@ -254,11 +272,16 @@
   .reset {
     display: inline-flex;
     padding: 4px;
-    border-radius: var(--ui-r-sm);
-    color: var(--ui-text-2);
+    border-radius: var(--r-knopf-s);
+    color: var(--tinte-2);
+    transition: background-color 160ms var(--kurve), color 160ms var(--kurve);
   }
   .reset:hover {
-    background: var(--ui-sunken);
-    color: var(--ui-text);
+    background: var(--hover);
+    color: var(--tinte);
+  }
+  .reset:focus-visible {
+    outline: 2px solid var(--fokus);
+    outline-offset: 2px;
   }
 </style>

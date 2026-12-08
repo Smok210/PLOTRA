@@ -39,9 +39,10 @@ export const DEFAULT_INPUTS: GenerateOnParcelInputs = {
   streetWidth: 15,
   typicalBlockSideLengthTop: 120,
   typicalBlockSideLengthBot: 60,
-  parkingSolution: ['underCourtyardParking', 'undergroundParking'],
+  // Nutzer 21.11.2026: Tiefgarage als Standard (vorher Hofgarage mit Tiefgarage)
+  parkingSolution: ['undergroundParking'],
   firstFloorHeight: 4,
-  floorHeight: 3.2,
+  floorHeight: 3, // Nutzer 13.11.2026: Standard 3,0 m (einstellbar; Treppe/Kern folgen, coreDepth.ts)
   pointHouseBuildings: false,
   slabBuildings: false,
   lShapedBuildings: false,
@@ -85,10 +86,22 @@ export const PLAN = {
   minFacing: 12,
   /** Minimum clear distance between two point houses. */
   minPointGap: 14,
-  /** Core (staircase + lift) length along the block. */
-  coreLength: 4.4,
-  /** Stair flight depth (core depth = landing + flight). */
-  stairFlightDepth: 2.6,
+  /**
+   * Core (staircase + lift) length along the block. Gemeinsamer querliegender Kern von Engine und Grundrissgenerator
+   * (Büro-Vorgabe 12.11.2026, Kernart 'stairQuer+lift' in packages/floorplan/src/gen/floor/coreBaustein.ts): 5,125 m an
+   * der Fassade = coreLength + 2 × shaftWallThickness (0,3).
+   */
+  coreLength: 4.525,
+  /**
+   * Längskern für Zweispänner (Büro-Vorgabe 12.11.2026, Kernart 'stairLaengs+lift'): 3,125 m an der Fassade
+   * = laengsCoreLength + 2 × shaftWallThickness. Die Kerntiefen (Quer und Längs) rechnet coreDepth.ts aus Geschosshöhe
+   * und Aufzugsart wie der Grundrissgenerator (Nutzer 13.11.2026).
+   */
+  laengsCoreLength: 2.525,
+  /** Aufzug für Krankentragen, wenn der Fußboden des obersten Geschosses höher liegt (m; § 39 Abs. 4 MBO, § 39 Abs. 4 SächsBO, Art. 37 Abs. 4 BayBO) */
+  stretcherLiftAboveM: 13,
+  /** Der Längskern braucht hinter sich mindestens so viel Tiefe (m) bis zur Gegenfassade; sonst bleibt der Querkern */
+  laengsMinRest: 2.5,
   /** Generic_straight block lengths. */
   genericBlock: 11,
   /** Tree spacing and free-area per tree. */

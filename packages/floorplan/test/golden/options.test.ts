@@ -10,6 +10,7 @@ import { makeProfileView, makeRulesJson, makeStateProfiles } from '../fixtures/b
 import { PIPELINE_READY } from '../integration/ready';
 import { goldenCase } from './fixtures';
 import { checkVariant, doorSwingOverlaps } from './invariants';
+import { GOLDEN_TIMEOUT_MS } from './timeout';
 
 const INIT: WorkerInitData = { rules: makeRulesJson(), stateProfiles: makeStateProfiles() };
 
@@ -41,7 +42,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
     const closed = r.variants[0]!.floor.units.flatMap((u) => kitchens(u).filter((k) => hasDoor(u, k.id)));
     expect(closed.length, 'Rang 1 hat mindestens eine geschlossene Küche mit Tür').toBeGreaterThan(0);
     expect(r.variants.map((v) => v.resultHash)).not.toEqual(base.r.variants.map((v) => v.resultHash));
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D4 G5 · BY – „Wohnküche“: jede Küche offen zum Wohn-/Essbereich (keine geschlossene Küche), Invarianten', async () => {
     const { r } = await run('G5-PH-22x22', 'BY', { kitchenMode: 'wohnkueche' });
@@ -54,7 +55,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
         expect(u.openings.some((o) => o.between.includes(k.id) && o.between.some((x) => day.has(x))), `${v.id}/${u.id}: ${k.id} offen`).toBe(true);
       }
     }
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D1 G3 · SN – Abstellraum an/aus: an ⇒ Bilanz und EV-STORAGE je Wohnung; aus ⇒ weder Bilanz noch EV-STORAGE', async () => {
     // D1: "separate Räume schaden nie" – with the option off the generator may still plan a storage room (patterns
@@ -93,7 +94,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
         }
       }
     }
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D1 G1 · SN – HWR „bevorzugt“: das HWR trägt die Bezeichnung „HWR“, EV-HWR prüft es (Gerätefläche, Wasseranschluss)', async () => {
     const { r } = await run('G1-Z2-25x13', 'SN', { storage: { hwr: 'prefer' } });
@@ -106,7 +107,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
       expect(f.length, `${v.id}/${x.id}: EV-HWR geprüft`).toBeGreaterThan(0);
     }
     for (const v of r.variants) expect(invariantsOk(v, 'G1-Z2-25x13', 'SN').map((y) => JSON.stringify(y).slice(0, 300)), v.id).toEqual([]);
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D2 G1 · SN – „Durchgangszimmer vermeiden“ aus: C-H3 nie hart für Individualräume, Invarianten', async () => {
     const { r } = await run('G1-Z2-25x13', 'SN', { avoidPassThrough: false });
@@ -115,7 +116,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
       expect(invariantsOk(v, 'G1-Z2-25x13', 'SN').map((x) => JSON.stringify(x).slice(0, 300)), v.id).toEqual([]);
       expect(v.report.hard.filter((f) => f.ruleId === 'C-H3').map((f) => f.message_de), v.id).toEqual([]);
     }
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D5 G2 · SN – Schacht folgt dem Bad: jede Wohnung hat einen eigenen Schacht, ≥ 65 % der Bäder der Top-3 am Schacht, Invarianten', async () => {
     // Phase B round 2: wet-led shaft plans (gen/floor planShaftsAtWet) compete with the default plan in the ranking
@@ -139,7 +140,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
     }
     expect(atShaft / baths, `${atShaft}/${baths} Bäder am Schacht`).toBeGreaterThanOrEqual(0.65);
     expect(r.variants[0]!.trace.some((t) => t.code === 'SHAFT_PLAN_WET' || t.code === 'SHAFT_PLAN')).toBe(true);
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D3 alle Fälle der Optionen: kein WC über 3,8 m² und keine WC-Breite unter 1,20 m (übersprungen, solange kein WC erzeugt wird)', async (ctx) => {
     // Fixer round 2 (review): the golden plates yield no 4-Zi unit (AP-5: no 4-Zi derivation in the oversized slots,
@@ -155,7 +156,7 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
       }
     }
     if (n === 0) ctx.skip('kein WC in den Varianten (4-Zi-Ableitung fehlt, AP-5) – D3 nur regelseitig geprüft');
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 
   it('D2 G1 · SN – Balkontür am Schlafzimmer macht es nicht zum Durchgangszimmer (erzeugtes Geschoss)', async () => {
     // Fixer round 2 (review): the generator attaches the Freisitz to the living room only (template edge w–f); the
@@ -181,5 +182,5 @@ describe.skipIf(!PIPELINE_READY)('golden option cases (RFC 011)', () => {
     const out = rule.check(ri, P).map((o) => makeFinding(rule, P, o));
     expect(out.length).toBeGreaterThan(0);
     expect(out.filter((f) => f.status === 'fail').map((f) => f.message_de)).toEqual([]);
-  }, 240_000);
+  }, GOLDEN_TIMEOUT_MS);
 });

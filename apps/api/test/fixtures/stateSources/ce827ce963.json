@@ -1,0 +1,45 @@
+{
+ "type": "FeatureCollection",
+ "features": [
+  {
+   "type": "Feature",
+   "id": "flaechendenkmal.LFDH12107019599403",
+   "geometry": null,
+   "geometry_name": "geometry",
+   "properties": {
+    "inspireID": "LFDH12107019599403",
+    "legalFoundationDate": null,
+    "legalFoundationDocument": "<p>Alwinenstra&szlig;e 1 -25; 2-28</p>\r\n<p>Amselberg 3 - 9; 2 - 6</p>\r\n<p>Augustastra&szlig;e 1-11</p>\r\n<p>Beethovenstra",
+    "siteDesignation": "flaechendenkmal",
+    "siteName": "Wiesbaden, Stadt_Wiesbaden_Die Villengebiete_Gesamtanlage I: Östliches Villengebiet",
+    "siteProtectionClassification": "cultural",
+    "publicationSource": "http://denkxweb.denkmalpflege-hessen.de/195994/",
+    "designationLegalDefinition": "gesamtanlageHE"
+   }
+  },
+  {
+   "type": "Feature",
+   "id": "flaechendenkmal.LFDH12107019664003",
+   "geometry": null,
+   "geometry_name": "geometry",
+   "properties": {
+    "inspireID": "LFDH12107019664003",
+    "legalFoundationDate": null,
+    "legalFoundationDocument": "<p>Abeggstra&szlig;e 1 - 21; 2 - 10</p>\r\n<p>Adolfsberg 2; 3, unbebautes Grundst&uuml;ck 320/22 und Stra&szlig;enabschnit",
+    "siteDesignation": "flaechendenkmal",
+    "siteName": "Wiesbaden, Stadt_Wiesbaden_Die Villengebiete_Gesamtanlage II: Nördliches Villengebiet",
+    "siteProtectionClassification": "cultural",
+    "publicationSource": "http://denkxweb.denkmalpflege-hessen.de/196640/",
+    "designationLegalDefinition": "gesamtanlageHE"
+   }
+  }
+ ],
+ "totalFeatures": "unknown",
+ "numberReturned": 2,
+ "crs": {
+  "type": "name",
+  "properties": {
+   "name": "urn:ogc:def:crs:EPSG::3857"
+  }
+ }
+}
