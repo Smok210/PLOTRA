@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-residualwert.svg
-imageAlt: "Residual land value: revenue minus cost blocks leaves the land value a scheme can carry"
+imageAlt: "Floor plan from the PLOTRA floor plan generator: 34 × 12 m block with two two-unit cores, the basis of the residual calculation"
 relatedPosts: [volumenstudie-machbarkeitsstudie, floor-plan-efficiency, unit-mix-optimization]
 cta:
   titel: "Floor plans and areas for your appraisal"
@@ -34,8 +34,8 @@ faq:
 <Kasten titel="In short">
 
 - Revenue follows saleable area, building cost follows gross floor area. The ratio between the two is a central input of the appraisal.
-- In the example, two hundredths of net-to-gross cut the affordable land price by about 31%.
-- A rule-of-thumb 0.75 overstates both real layouts of the example.
+- In the example, about six hundredths of net-to-gross cut the affordable land price by about 45%.
+- A rule-of-thumb 0.75 is too low for the two-unit and three-unit cores and too high for the access deck.
 
 </Kasten>
 
@@ -60,44 +60,46 @@ The residual also carries transfer tax, notary fees and land interest, hence the
 | Sales, developer's profit | % of revenue |
 | Acquisition costs | % of land price |
 
-<Grafik bild="/img/blog/residualwert-wasserfall-en.svg" breite={1200} hoehe={540} alt="Residual land value waterfall: from €8.34m revenue through construction costs, sales, risk and profit to a residual land value of €0.54m" unterschrift="From revenue to land price: two-unit cores on 34 × 12 m (assumptions)." />
+<Grafik bild="/img/blog/residualwert-wasserfall-en.svg" breite={1200} hoehe={540} alt="Residual land value waterfall: from €9.02m revenue through construction costs, fees, finance, sales, risk and profit and acquisition costs to an affordable land price of €1.05m" unterschrift="From revenue to land price: two two-unit cores on 34 × 12 m with 1,289 m² of apartment area (assumptions)." />
 
 ## The residual method in German valuation law
 
 The term does not appear in the ImmoWertV, Germany's valuation ordinance of 14 July 2021. Under section 40(1), land value is determined primarily by comparison; where comparables or a suitable standard land value are missing, it "can be determined deductively or in another suitable way" (section 40(3), our translation). A residual based on your own return target is not market value under section 194 of the Federal Building Code (BauGB). Cross-check it against the *Bodenrichtwert*, the standard land value per m² under section 196 BauGB, at a comparable <Begriff id="gfz">floor area ratio (FAR)</Begriff>.
 
-## Worked example: one block, two layouts
+## Worked example: one block, three layouts
 
-A slab block of 34 × 12 m with four storeys, 1,632 m² GFA. PLOTRA's layout engine splits it into two sections with one stair core each. Two flats per core give 16 apartments and a <Begriff id="net-to-gross">net-to-gross ratio</Begriff> of 0.73; three flats per core give 24 apartments and 0.71.
+A slab block of 34 × 12 m with four storeys, 1,632 m² GFA. PLOTRA's floor plan generator either splits it into two sections with one stair core each or serves it from an access deck with one stair core. Two flats per core give 16 apartments and a <Begriff id="net-to-gross">net-to-gross ratio</Begriff> of 0.79, three flats per core 24 apartments at 0.79 as well, the access deck 16 apartments at 0.73.
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Residual land value, area side: slab block 34 × 12 m with two cores and four 2-bedroom apartments per floor, net-to-gross 0.73" unterschrift="Two flats per core: 297.8 m² of apartment area per floor." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={580} alt="Residual land value, area side: two two-unit cores in a 34 × 12 m slab block from the PLOTRA floor plan generator with four 2-bedroom apartments of 79 to 82 m² per floor, net-to-gross 0.79" unterschrift="Two flats per core: 322 m² of apartment area per floor." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Residual land value, area side: slab block 34 × 12 m with two cores and six apartments per floor, net-to-gross 0.71" unterschrift="Three flats per core: 289.7 m² of apartment area per floor." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={580} alt="Residual land value, area side: two three-unit cores in a 34 × 12 m slab block from the PLOTRA floor plan generator with four 1-bedroom apartments of 56 to 61 m² and two studios of 42 and 46 m² per floor, net-to-gross 0.79" unterschrift="Three flats per core: also 322 m² of apartment area per floor, but six apartments instead of four." />
 
-All euro figures are assumptions, not market values: sales price €7,000/m² of apartment area, building cost €2,500/m² GFA, 16 underground parking spaces at €36,000 each, site preparation and external works as lump sums of €100,000 and €200,000, fees 20% and finance 5% of cost, sales 3% and profit 15% of revenue, acquisition costs 10%. Apartment area is the net internal area (NIA) from the engine, not living space under the German WoFlV ordinance.
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Residual land value, area side: access deck on the north side of a 34 × 12 m slab block from the PLOTRA floor plan generator with one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m² per floor, net-to-gross 0.73" unterschrift="Access deck: 300 m² of apartment area per floor; the deck takes up area." />
+
+All euro figures are assumptions, not market values: sales price €7,000/m² of apartment area, building cost €2,500/m² GFA, 16 underground parking spaces at €36,000 each, site preparation and external works as lump sums of €100,000 and €200,000, fees 20% and finance 5% of cost, sales 3% and profit 15% of revenue, acquisition costs 10%. Apartment area is living area under the German WoFlV ordinance from the floor plan generator, with balconies counted in part.
 
 <Tabelle rechts="2,3,4">
 
-| | Rule of thumb 0.75 | two flats per core, 0.73 | three flats per core, 0.71 |
+| | Rule of thumb 0.75 | two or three flats per core, 0.79 | access deck, 0.73 |
 |---|---:|---:|---:|
-| Apartment area | 1,224.0 m² | 1,191.2 m² | 1,158.8 m² |
-| Revenue | €8,568,000 | €8,338,400 | €8,111,600 |
+| Apartment area | 1,224 m² | 1,289 m² | 1,199 m² |
+| Revenue | €8,568,000 | €9,023,000 | €8,393,000 |
 | Costs incl. fees and finance | €6,244,560 | €6,244,560 | €6,244,560 |
-| Sales and profit (18%) | €1,542,240 | €1,500,912 | €1,460,088 |
-| Residual | €781,200 | €592,928 | €406,952 |
-| **Land bid** | **≈ €710,000** | **≈ €539,000** | **≈ €370,000** |
+| Sales and profit (18%) | €1,542,240 | €1,624,140 | €1,510,740 |
+| Residual | €781,200 | €1,154,300 | €637,700 |
+| **Land bid** | **≈ €710,000** | **≈ €1,049,000** | **≈ €580,000** |
 
 </Tabelle>
 
-Costs: €4,956,000 construction, €991,200 fees, €297,360 finance. The two layouts differ by 32.4 m² of apartment area, about 2.7%. That cuts the affordable land price by about €169,000, or 31%. The rule of thumb would have overstated the bid by €171,000 to €340,000.
+Costs: €4,956,000 construction, €991,200 fees, €297,360 finance. Two and three flats per core give the same apartment area; between them and the access deck lie 90 m², about 7%. That cuts the affordable land price by about €470,000, or 45%. The rule of thumb would have understated the bid by about €339,000 for the core layouts and overstated it by about €130,000 for the access deck.
 
-The second layout has eight more apartments. If each needs its own underground space (assumption: one space per unit), 24 instead of 16 spaces cost another €362,880 including fees and finance, leaving a land bid of about €40,000. Whether higher prices for small units close the gap: see <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+Three flats per core give eight more apartments. If each needs its own underground space (assumption: one space per unit), 24 instead of 16 spaces cost another €362,880 including fees and finance. The land bid drops by about €330,000 to about €719,000. Whether higher prices for small units close the gap: see <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
 
-<Grafik bild="/img/blog/effizienz-grundstueckspreis-en.svg" breite={1200} hoehe={500} alt="Residual land value by division: rule of thumb €0.71m, two-unit cores €0.54m, three-unit cores €0.37m, with eight extra parking spaces €0.04m" unterschrift="Same floor area, four division assumptions: the land price almost halves." />
+<Grafik bild="/img/blog/effizienz-grundstueckspreis-en.svg" breite={1200} hoehe={500} alt="Residual land value by division: rule of thumb €0.71m, two-unit cores €1.05m, access deck €0.58m, three-unit cores with eight extra parking spaces €0.72m" unterschrift="Same floor area, four division assumptions: the highest land price is about 1.8 times the lowest." />
 
 ## Sensitivity of the residual
 
-In the 0.73 case, revenue is about 14 times the residual. Every euro of lost revenue reduces the residual by 82 cents after the 18% of revenue-linked deductions. For this reason, run scenarios and use the area of an actual layout rather than a flat factor.
+In the two-unit core case, revenue is about eight times the residual. Every euro of lost revenue reduces the residual by 82 cents after the 18% of revenue-linked deductions. For this reason, run scenarios and use the area of an actual layout rather than a flat factor.
 
 ## What PLOTRA supplies for the appraisal
 

@@ -14,7 +14,7 @@ draft: false
 legal: false
 relatedPosts: [ai-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
 image: /img/blog/titel-grundriss-generator.svg
-imageAlt: "Parametric floor plan generator output: floor plate of an apartment building with units by room count and two stair cores"
+imageAlt: "Floor plan from the PLOTRA floor plan generator: 25 × 13 m two-unit core, units by room count"
 cta:
   titel: "Generate furnished floor plans for your site"
   text: "Set up the massing and unit mix, get floor plans pre-checked against the building code."
@@ -34,7 +34,7 @@ A **parametric floor plan generator** creates apartment layouts from parameters 
 <Kasten titel="In short">
 
 - Parametric means rule-based: every result can be traced back to its inputs and rules.
-- In a 34 × 12 m bar, the circulation type alone yields 16, 20 or 24 apartments on almost the same area.
+- In a 34 × 12 m bar, two two-unit cores give 16 apartments and two three-unit cores 24, on the same living area.
 - A generator is a feasibility tool; design and permit drawings are still needed.
 
 </Kasten>
@@ -78,34 +78,34 @@ In stage 5 the metrics are taken from the generated plan instead of from a rule 
 
 ## Worked example: one bar, three circulation types
 
-Take a bar building of 34 × 12 m with four storeys: 408 m² gross floor area per storey, 1,632 m² in total. The rule of thumb gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 apartments. The PLOTRA engine divides the same bar into two 17 m sections, each with its own stair core; with an access gallery, one core serves the whole bar.
+Take a bar building of 34 × 12 m with four storeys: 408 m² gross floor area per storey, 1,632 m² in total. The rule of thumb gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 apartments. The PLOTRA floor plan generator divides the same bar into two 17 m sections, each with its own stair core; with an access gallery, one core serves the whole bar.
 
 In German practice the core types have their own names: a *Zweispänner* has two apartments per core and floor, a *Dreispänner* three, and a *Laubengang* is an external access gallery.
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Parametric floor plan generator, two two-unit cores: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 74 and 75 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={580} alt="Parametric floor plan generator, two two-unit cores: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 79 to 82 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor." />
 
-<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={602} alt="Access gallery from the floor plan generator: 34 × 12 m bar with one stair core and five 1-bedroom apartments from 47 to 61 m²" unterschrift="Access gallery: five 1-bedroom apartments off one core." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Access gallery from the floor plan generator: 34 × 12 m bar with a gallery on the north side, one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m²" unterschrift="Access gallery: four apartments off one core." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Two three-unit cores from the floor plan generator: 34 × 12 m bar with one studio and two 1-bedroom apartments per core" unterschrift="Two three-unit cores: six apartments per floor." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={580} alt="Two three-unit cores from the floor plan generator: 34 × 12 m bar with one studio and two 1-bedroom apartments per core, the 1-bedroom apartments 56 to 61 m², the studios 42 and 46 m²" unterschrift="Two three-unit cores: six apartments per floor." />
 
 <Tabelle rechts="2,3,4,5,6">
 
-| Division | Units per floor | Units total | NIA per floor | Avg. unit | Net-to-gross |
+| Division | Units per floor | Units total | Living area per floor | Avg. unit | Net-to-gross |
 |---|---:|---:|---:|---:|---:|
 | Rule of thumb | – | approx. 17.5 | – | 70 m² | 0.75 |
-| two two-unit cores | 4 | 16 | 297.8 m² | 74 m² | 0.73 |
-| access gallery | 5 | 20 | 288.4 m² | 58 m² | 0.71 |
-| two three-unit cores | 6 | 24 | 289.7 m² | 48 m² | 0.71 |
+| two two-unit cores | 4 | 16 | 322.2 m² | 81 m² | 0.79 |
+| access gallery | 4 | 16 | 299.8 m² | 75 m² | 0.73 |
+| two three-unit cores | 6 | 24 | 322.2 m² | 54 m² | 0.79 |
 
 </Tabelle>
 
-NIA = net internal area of the apartments from the engine, typical floor; not living area under the German WoFlV standard. Net-to-gross = NIA per floor ÷ 408 m².
+Living area under the German WoFlV from the floor plan generator, typical floor, balconies counted in part. Net-to-gross = living area per floor ÷ 408 m².
 
-On almost the same area, the bar holds 16 to 24 apartments. The mix is a second parameter: a two-unit core combined with a three-unit core gives five apartments per floor.
+Two two-unit cores and two three-unit cores give the same living area, but 16 or 24 apartments; the access gallery needs only one stair core and loses area to the gallery. The mix is a second parameter: with the same two three-unit cores, the generator can form two studios, two 1-bedroom and two 2-bedroom apartments per floor instead of four 1-bedroom apartments and two studios.
 
-<Grafik bild="/img/blog/plan-mix-gemischt-en.svg" breite={1200} hoehe={602} alt="Mixed unit mix from the floor plan generator: two-unit core with a 3-bedroom and a 2-bedroom apartment next to a three-unit core with a studio and two 1-bedroom apartments" unterschrift="Mixed: five apartments from studio to 3-bedroom per floor." />
+<Grafik bild="/img/blog/plan-mix-gemischt-en.svg" breite={1200} hoehe={549} alt="Mixed unit mix from the floor plan generator: two three-unit cores, each with a studio, a 1-bedroom and a 2-bedroom apartment, from 36 to 68 m²" unterschrift="Mixed: six apartments from studio to 2-bedroom per floor." />
 
-With a 3-bedroom of 79.5 m² and a 2-bedroom of 69.4 m² in the two-unit core, the bar reaches 20 apartments, 293.8 m² NIA per floor and 0.72. How to weigh mixes against each other: <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+With 2-bedroom apartments of 66 and 68 m², 1-bedroom apartments of 52 and 58 m² and studios of 36 and 42 m², the bar stays at 24 apartments and 0.79, with 321.7 m² of living area per floor. How to weigh mixes against each other: <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
 
 ## Rules and codes in a parametric floor plan generator
 

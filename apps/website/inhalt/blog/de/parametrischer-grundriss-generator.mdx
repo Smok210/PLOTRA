@@ -14,7 +14,7 @@ draft: false
 legal: true
 relatedPosts: [ai-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
 image: /img/blog/titel-grundriss-generator.svg
-imageAlt: "Ergebnis eines parametrischen Grundriss-Generators: Geschossplan eines Mehrfamilienhauses mit Wohnungen nach Zimmerzahl und zwei Treppenkernen"
+imageAlt: "Geschossplan aus dem PLOTRA-Grundrissgenerator: Zweispänner 25 × 13 m, Wohnungen nach Zimmerzahl"
 cta:
   titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
   text: "Baukörper setzen und in Wohnungen teilen."
@@ -34,7 +34,7 @@ Ein **parametrischer Grundriss-Generator** erzeugt Wohnungsgrundrisse aus Parame
 <Kasten titel="Kurz gesagt">
 
 - Parametrisch heißt regelbasiert: Jedes Ergebnis lässt sich auf Eingaben und Regeln zurückführen.
-- Im Riegel 34 × 12 m ergibt allein der Erschließungstyp 16, 20 oder 24 Wohnungen bei fast gleicher Fläche.
+- Im Riegel 34 × 12 m ergeben zwei Zweispänner 16 und zwei Dreispänner 24 Wohnungen bei gleicher Wohnfläche.
 - Ein Generator dient der Machbarkeitsprüfung; Entwurf und Genehmigungsplanung ersetzt er nicht.
 
 </Kasten>
@@ -80,30 +80,30 @@ In Stufe 5 werden die Kennzahlen aus dem erzeugten Grundriss gemessen und nicht 
 
 Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² Geschossfläche je Geschoss, 1.632 m² gesamt. Der Pauschal-Überschlag lautet 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen. Die PLOTRA-Engine teilt denselben Riegel in zwei Abschnitte zu 17 m mit je einem Treppenhaus; beim Laubengang erschließt ein Treppenhaus den ganzen Riegel.
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Parametrischer Grundriss-Generator, zwei Zweispänner: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Parametrischer Grundriss-Generator, zwei Zweispänner: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 79 bis 82 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
 
-<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={602} alt="Laubengang aus dem Grundriss-Generator: Riegel 34 × 12 m mit einem Treppenhaus und fünf 2-Zimmer-Wohnungen von 47 bis 61 m²" unterschrift="Laubengang: fünf 2-Zimmer-Wohnungen an einem Treppenhaus." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Laubengang aus dem Grundriss-Generator: Riegel 34 × 12 m mit Laubengang an der Nordseite, einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m²" unterschrift="Laubengang: vier Wohnungen an einem Treppenhaus." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Dreispänner aus dem Grundriss-Generator: Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Zwei Dreispänner aus dem Grundriss-Generator: Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen, die 2-Zimmer-Wohnungen 56 bis 61 m², die 1-Zimmer-Wohnungen 42 und 46 m²" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss." />
 
 <Tabelle rechts="2,3,4,5,6">
 
-| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | NIA je Geschoss | Ø Wohnung | Netto-Brutto |
+| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | Wohnfläche je Geschoss | Ø Wohnung | Netto-Brutto |
 |---|---:|---:|---:|---:|---:|
 | Pauschalwert | – | rund 17,5 | – | 70 m² | 0,75 |
-| zwei Zweispänner | 4 | 16 | 297,8 m² | 74 m² | 0,73 |
-| Laubengang | 5 | 20 | 288,4 m² | 58 m² | 0,71 |
-| zwei Dreispänner | 6 | 24 | 289,7 m² | 48 m² | 0,71 |
+| zwei Zweispänner | 4 | 16 | 322,2 m² | 81 m² | 0,79 |
+| Laubengang | 4 | 16 | 299,8 m² | 75 m² | 0,73 |
+| zwei Dreispänner | 6 | 24 | 322,2 m² | 54 m² | 0,79 |
 
 </Tabelle>
 
-NIA = Wohnungsfläche je Wohnung aus der Engine, Regelgeschoss, keine Wohnfläche nach WoFlV. Netto-Brutto = NIA je Geschoss ÷ 408 m².
+Wohnfläche nach WoFlV aus dem Grundrissgenerator, Regelgeschoss, Balkone anteilig. Netto-Brutto = Wohnfläche je Geschoss ÷ 408 m².
 
-Bei fast gleicher Fläche ergeben sich 16 bis 24 Wohnungen. Der Mix ist ein zweiter Parameter: Kombiniert man einen Zweispänner mit einem Dreispänner, entstehen fünf Wohnungen je Geschoss.
+Zwei Zweispänner und zwei Dreispänner liefern dieselbe Wohnfläche, aber 16 oder 24 Wohnungen; der Laubengang braucht nur ein Treppenhaus und verliert Fläche an den Gang. Der Mix ist ein zweiter Parameter: Bei gleicher Erschließung mit zwei Dreispännern lassen sich statt vier 2-Zimmer- und zwei 1-Zimmer-Wohnungen auch je zwei 1-, 2- und 3-Zimmer-Wohnungen bilden.
 
-<Grafik bild="/img/blog/plan-mix-gemischt-de.svg" breite={1200} hoehe={602} alt="Gemischter Wohnungsmix aus dem Grundriss-Generator: Zweispänner mit 4- und 3-Zimmer-Wohnung neben Dreispänner mit 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Gemischt: fünf Wohnungen von 1 bis 4 Zimmern je Geschoss." />
+<Grafik bild="/img/blog/plan-mix-gemischt-de.svg" breite={1200} hoehe={549} alt="Gemischter Wohnungsmix aus dem Grundriss-Generator: zwei Dreispänner mit je einer 1-, 2- und 3-Zimmer-Wohnung von 36 bis 68 m²" unterschrift="Gemischt: sechs Wohnungen von 1 bis 3 Zimmern je Geschoss." />
 
-Mit 4-Zi 79,5 m² und 3-Zi 69,4 m² im Zweispänner kommt der Riegel auf 20 Wohnungen, 293,8 m² NIA je Geschoss und 0,72. Wie sich Mixe vergleichen lassen, zeigt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+Mit 3-Zi 66 und 68 m², 2-Zi 52 und 58 m² sowie 1-Zi 36 und 42 m² bleibt der Riegel bei 24 Wohnungen und 0,79, mit 321,7 m² Wohnfläche je Geschoss. Wie sich Mixe vergleichen lassen, zeigt <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
 
 ## Abgebildete Vorschriften
 

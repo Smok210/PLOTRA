@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-regelbasiert.svg
-imageAlt: "Regelbasierte Grundrissplanung: Geschossplatte mit Maßketten und erfüllten Regeln"
+imageAlt: "Ausschnitt aus einem Geschossplan des PLOTRA-Grundrissgenerators: Dreispänner mit Räumen und Möbeln"
 relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, ai-floor-plan-generator]
 cta:
   titel: "Grundrissvarianten für Ihr Grundstück erzeugen"
@@ -34,7 +34,7 @@ Bei der **regelbasierten Grundrissplanung** wird festgelegt, was ein Grundriss e
 <Kasten titel="Kurz gesagt">
 
 - Harte Regeln entscheiden, ob eine Lösung gültig ist; weiche Regeln und Ziele bestimmen die Rangfolge der gültigen Lösungen.
-- Dieselben Regeln lassen oft mehrere Lösungen zu: im Beispiel 16, 20 oder 24 Wohnungen im selben Riegel.
+- Dieselben Regeln lassen oft mehrere Lösungen zu: im Beispiel 16 oder 24 Wohnungen im selben Riegel.
 - Findet das Werkzeug keine Lösung, sollte es die widersprüchlichen Regeln benennen.
 
 </Kasten>
@@ -78,28 +78,28 @@ In der Praxis zerlegen die meisten Generatoren die Aufgabe in Stufen: Treppenker
 
 ## Rechenbeispiel: drei gültige Teilungen eines Riegels
 
-Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss, 1.632 m² gesamt. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus. Je Abschnitt passt ein Zweispänner oder ein Dreispänner. Dieselben Regeln ergeben drei gültige Teilungen:
+Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss, 1.632 m² gesamt. Mit Zwei- oder Dreispännern bildet die Teilungs-Engine in PLOTRA zwei Abschnitte zu 17 m mit je einem Treppenhaus; mit einem Laubengang an der Nordseite genügt ein Treppenhaus für den ganzen Riegel. Dieselben Regeln ergeben drei gültige Teilungen:
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Regelbasierte Grundrissplanung, Lösung 1: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen" unterschrift="Lösung 1: zwei Zweispänner, vier Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Regelbasierte Grundrissplanung, Lösung 1 aus dem PLOTRA-Grundrissgenerator: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen von 79 bis 82 m²" unterschrift="Lösung 1: zwei Zweispänner, vier Wohnungen je Geschoss." />
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Regelbasierte Grundrissplanung, Lösung 2: Zweispänner und Dreispänner im Riegel 34 × 12 m mit fünf Wohnungen von 1 bis 3 Zimmern" unterschrift="Lösung 2: Zweispänner und Dreispänner, fünf Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Regelbasierte Grundrissplanung, Lösung 2 aus dem PLOTRA-Grundrissgenerator: Laubengang an der Nordseite im Riegel 34 × 12 m mit einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m²" unterschrift="Lösung 2: Laubengang, vier Wohnungen je Geschoss an einem Treppenhaus." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Regelbasierte Grundrissplanung, Lösung 3: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Lösung 3: zwei Dreispänner, sechs Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Regelbasierte Grundrissplanung, Lösung 3 aus dem PLOTRA-Grundrissgenerator: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen von 42 bis 61 m²" unterschrift="Lösung 3: zwei Dreispänner, sechs Wohnungen je Geschoss." />
 
 <Tabelle rechts="2,3,4,5">
 
-| Lösung | Wohnungen je Geschoss | Wohnungen gesamt | Wohnungsfläche je Geschoss | <Begriff id="net-to-gross">Netto-Brutto</Begriff> |
+| Lösung | Wohnungen je Geschoss | Wohnungen gesamt | Wohnfläche je Geschoss | <Begriff id="net-to-gross">Netto-Brutto</Begriff> |
 |---|---:|---:|---:|---:|
-| zwei Zweispänner | 4 | 16 | 297,8 m² | 0,73 |
-| Zweispänner und Dreispänner | 5 | 20 | 293,8 m² | 0,72 |
-| zwei Dreispänner | 6 | 24 | 289,7 m² | 0,71 |
+| zwei Zweispänner | 4 | 16 | 322,2 m² | 0,79 |
+| Laubengang | 4 | 16 | 299,8 m² | 0,73 |
+| zwei Dreispänner | 6 | 24 | 322,2 m² | 0,79 |
 | zum Vergleich: Pauschalwert 0,75 und 70 m² | – | rund 17,5 | – | – |
 
 </Tabelle>
 
-Wohnungsfläche = Wohnungsfläche (NIA) im Regelgeschoss. Netto-Brutto = NIA je Geschoss ÷ 408 m².
+Wohnfläche = Wohnfläche nach WoFlV im Regelgeschoss, Balkone anteilig. Netto-Brutto = Wohnfläche je Geschoss ÷ 408 m².
 
-Welche Lösung die beste ist, entscheidet die Zielfunktion. Bei maximaler Fläche liegen zwei Zweispänner vorn, bei maximaler Wohnungszahl zwei Dreispänner, mit 8,1 m² weniger Wohnungsfläche je Geschoss. Die Gewichtung sollte deshalb offen festgelegt werden; mehr dazu in <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+Welche Lösung die beste ist, entscheidet die Zielfunktion. Bei maximaler Fläche liegen zwei Zweispänner und zwei Dreispänner gleichauf, bei maximaler Wohnungszahl liegen zwei Dreispänner vorn. Der Laubengang spart ein Treppenhaus, hat aber 22,4 m² weniger Wohnfläche je Geschoss. Die Gewichtung sollte deshalb offen festgelegt werden; mehr dazu in <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
 
 ## Beispiel ohne Lösung
 

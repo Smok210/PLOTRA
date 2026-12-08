@@ -160,11 +160,11 @@ RW = {
     'de': {'titel': 'Vom Erlös zum tragbaren Grundstückspreis: zwei Zweispänner, 34 × 12 m (Annahmen)', 'mio': 'Mio. €',
            'pos': ['Erlös', 'KG 200–600', 'KG 700', 'KG 800', 'Vertrieb', 'Wagnis, Gewinn', 'Erwerbsneben-\nkosten', 'Grundstücks-\npreis'],
            'eff_titel': 'Teilung und tragbarer Grundstückspreis (Riegel 34 × 12 m, Annahmen)',
-           'eff': [('Überschlag', 'Netto-Brutto 0,75'), ('zwei Zweispänner', '16 WE · 0,73'), ('zwei Dreispänner', '24 WE · 0,71'), ('zwei Dreispänner', '+ 8 Stellplätze')]},
+           'eff': [('Überschlag', 'Netto-Brutto 0,75'), ('zwei Zweispänner', '16 WE · 0,79'), ('Laubengang', '16 WE · 0,73'), ('zwei Dreispänner', '24 WE · 0,79 · + 8 Stellplätze')]},
     'en': {'titel': 'From revenue to residual land value: two-unit cores, 34 × 12 m (assumptions)', 'mio': 'm €',
            'pos': ['Revenue', 'Cost groups\n200–600', 'Fees (700)', 'Finance (800)', 'Sales', 'Risk, profit', 'Acquisition\ncosts', 'Land\nprice'],
            'eff_titel': 'Division and residual land value (bar 34 × 12 m, assumptions)',
-           'eff': [('Rule of thumb', 'net-to-gross 0.75'), ('Two-unit cores', '16 units · 0.73'), ('Three-unit cores', '24 units · 0.71'), ('Three-unit cores', '+ 8 parking spaces')]},
+           'eff': [('Rule of thumb', 'net-to-gross 0.75'), ('Two-unit cores', '16 units · 0.79'), ('Access deck', '16 units · 0.73'), ('Three-unit cores', '24 units · 0.79 · + 8 parking')]},
 }
 
 
@@ -176,8 +176,8 @@ def zahl(v, L):
 def residual_wasserfall(L):
     t = RW[L]
     o = [kopfzeile(1200, t['titel'])]
-    werte = [8.34, -4.96, -0.99, -0.30, -0.25, -1.25, -0.05, 0.54]
-    basis, sk, x, stand = 470, 38, 70, 0.0
+    werte = [9.02, -4.96, -0.99, -0.30, -0.27, -1.35, -0.10, 1.05]
+    basis, sk, x, stand = 470, 35, 70, 0.0
     for i, v in enumerate(werte):
         if i == 0:
             o.append(rect(x, basis - v * sk, 100, v * sk, '#fff', TINTE, 2)); stand = v
@@ -200,8 +200,8 @@ def residual_wasserfall(L):
 def effizienz_preis(L):
     t = RW[L]
     o = [kopfzeile(1200, t['eff_titel'])]
-    werte = [0.71, 0.54, 0.37, 0.04]
-    basis, sk = 400, 380
+    werte = [0.71, 1.05, 0.58, 0.72]
+    basis, sk = 400, 255
     for i, (v, (l1, l2)) in enumerate(zip(werte, t['eff'])):
         x = 110 + i * 260
         ueberschlag = i == 0
@@ -211,8 +211,8 @@ def effizienz_preis(L):
         o.append(text(x + 75, basis + 28, l1, 15, TINTE, 'middle', 600))
         o.append(text(x + 75, basis + 50, l2, 14, TINTE2, 'middle'))
     o.append(linie(80, basis, 1140, basis, TINTE, 1.6))
-    o.append(text(60, 480, ('Erlös 7.000 €/m² Wohnungsfläche, Kosten und Abschläge wie im Artikel; Teilungen aus der PLOTRA-Engine'
-                            if L == 'de' else 'Revenue €7,000/m² net internal area, costs and deductions as in the article; divisions from the PLOTRA engine'), 13, TINTE2))
+    o.append(text(60, 480, ('Erlös 7.000 €/m² Wohnfläche (WoFlV), Kosten und Abschläge wie im Artikel; Grundrisse aus dem PLOTRA-Grundrissgenerator'
+                            if L == 'de' else 'Revenue €7,000/m² living area (WoFlV), costs and deductions as in the article; floor plans from the PLOTRA floor plan generator'), 13, TINTE2))
     return svg(1200, 500, ''.join(o), t['eff_titel'])
 
 

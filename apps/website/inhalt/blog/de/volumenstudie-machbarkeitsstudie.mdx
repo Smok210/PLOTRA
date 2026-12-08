@@ -14,7 +14,7 @@ draft: false
 legal: true
 relatedPosts: [machbarkeitsstudie-kosten, bebauungsplan-grz-gfz, massing-to-floor-plan]
 image: /img/blog/titel-volumenstudie.svg
-imageAlt: "Volumenstudie in der Isometrie: zwei Riegel mit Abstandsflächen auf einem Grundstück zwischen Bestandsgebäuden"
+imageAlt: "Vier Bauformen aus dem PLOTRA-Baukörper-Generator auf demselben Grundstück, Leipziger Straße, Dresden"
 cta:
   titel: "Volumenstudie für Ihr Grundstück starten"
   text: "Adresse eingeben, Baukörper generieren oder zeichnen, GRZ, GFZ und Abstandsflächen ablesen. Im Browser, ohne Installation."
@@ -89,25 +89,27 @@ Für die Abstandsflächen gilt: Vier Geschosse ergeben rund 12 m Wandhöhe. Nach
 
 Variante C schöpft die GFZ nicht aus, bietet aber mehr zusammenhängende Freifläche und mehr Wohnungen mit zwei Ausrichtungen. Solche Abwägungen sind Gegenstand einer Bebauungsstudie.
 
-<Grafik bild="/img/blog/varianten-de.svg" breite={1200} hoehe={560} alt="Bebauungsstudie mit drei Varianten im Lageplan: zwei Riegel, ein Winkelbau und drei Punkthäuser mit Abstandsflächen, GRZ und GFZ je Variante" unterschrift="Drei Varianten derselben Volumenstudie, schematisch." />
+Wie das in der Software aussieht, zeigt ein echtes Projekt statt des Rechenbeispiels: Für das Grundstück an der Leipziger Straße in Dresden hat der Baukörper-Generator von PLOTRA vier Bauformen erzeugt und ihre Abstandsflächen geprüft.
+
+<Grafik bild="/img/blog/varianten-de.svg" breite={1200} hoehe={950} alt="Vier Bauformen aus dem PLOTRA-Baukörper-Generator im Lageplan, Leipziger Straße, Dresden: L-Form mit Hochpunkt, U-Form, Blockrand und zwei L-Formen, je mit BGF, GFZ und Abstandsflächen" unterschrift="Vier Bauformen auf demselben Grundstück: von 8.229 m² BGF (GFZ 2,31, zwei Abstandsflächen im Konflikt) bis 12.298 m² (GFZ 3,45)." />
 
 ### Von der Geschossfläche zur Wohnungszahl
 
-Ohne Grundrisse lässt sich die Wohnungszahl nur schätzen. Wie stark sie von der Teilung abhängt, zeigt ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag 1.632 m² × 0,75 ÷ 70 m² ergibt rund 17,5 Wohnungen (beides Annahmen). Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus:
+Ohne Grundrisse lässt sich die Wohnungszahl nur schätzen. Wie stark sie von der Teilung abhängt, zeigt ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag 1.632 m² × 0,75 ÷ 70 m² ergibt rund 17,5 Wohnungen (beides Annahmen). Der Grundrissgenerator in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus oder erschließt den Riegel über einen Laubengang mit einem Treppenhaus:
 
 <Tabelle rechts="2,3">
 
 | Teilung | Wohnungen gesamt | Netto-Brutto |
 |---|---:|---:|
-| zwei Zweispänner | 16 | 0,73 |
-| Zweispänner und Dreispänner | 20 | 0,72 |
-| zwei Dreispänner | 24 | 0,71 |
+| zwei Zweispänner | 16 | 0,79 |
+| Laubengang | 16 | 0,73 |
+| zwei Dreispänner | 24 | 0,79 |
 
 </Tabelle>
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Volumenstudie zum Grundriss: Riegel 34 × 12 m mit Zweispänner und Dreispänner aus der PLOTRA-Engine, zwei 3-Zimmer-, zwei 2-Zimmer- und eine 1-Zimmer-Wohnung je Geschoss" unterschrift="Zweispänner und Dreispänner: fünf Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Volumenstudie zum Grundriss: Riegel 34 × 12 m mit Laubengang an der Nordseite aus dem PLOTRA-Grundrissgenerator, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m² je Geschoss" unterschrift="Laubengang: vier Wohnungen je Geschoss an einem Treppenhaus." />
 
-Netto-Brutto hier: Wohnungsfläche (NIA) je Geschoss ÷ 408 m². Bei fast gleicher Fläche ergeben sich je nach Erschließung 16 bis 24 Wohnungen. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+Netto-Brutto hier: Wohnfläche nach WoFlV je Geschoss ÷ 408 m². Zwei- und Dreispänner liefern dieselbe Wohnfläche, ergeben aber 16 oder 24 Wohnungen; der Laubengang verliert Fläche an den Gang, braucht aber nur ein Treppenhaus. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
 
 ## Planungsrechtliche Ausgangslage
 

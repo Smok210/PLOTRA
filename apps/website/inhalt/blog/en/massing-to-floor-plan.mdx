@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-volumen-grundriss.svg
-imageAlt: "Massing to floor plan: building volume with the floor plate of units and a stair core above it"
+imageAlt: "Detail of the floor plan of an L-shaped building from the PLOTRA floor plan generator"
 relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie, unit-mix-optimization]
 cta:
   titel: "Turn your massing into furnished floor plans"
@@ -45,28 +45,28 @@ The usual estimate is <Begriff id="bgf">gross floor area (GFA)</Begriff> × <Beg
 
 ## Worked example: from massing to floor plan
 
-A bar of 34 × 12 m with four storeys, 1,632 m² of floor area in total. The estimate with 0.75 and 70 m² gives about 17.5 apartments. The PLOTRA division engine splits the same bar into apartments. At this length it forms two sections with one stair core each; for each section we choose a two-unit core or a three-unit core (German *Zweispänner* and *Dreispänner*):
+A bar of 34 × 12 m with four storeys, 1,632 m² of floor area in total. The estimate with 0.75 and 70 m² gives about 17.5 apartments. The PLOTRA division engine splits the same bar into apartments. With two-unit or three-unit cores (German *Zweispänner* and *Dreispänner*), it forms two sections at this length, each with one stair core. As a third option, an access deck on the north side reaches all apartments from one stair core:
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Two two-unit cores from the PLOTRA engine: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 74 and 75 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={580} alt="Two two-unit cores from the PLOTRA floor plan generator: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 79 to 82 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor, 322 m² of living area in total." />
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Two-unit and three-unit core from the PLOTRA engine: 34 × 12 m bar with two 2-bedroom, two 1-bedroom apartments and one studio" unterschrift="Two-unit plus three-unit core: five apartments per floor." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Access deck from the PLOTRA floor plan generator: 34 × 12 m bar with an access deck on the north side, one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m²" unterschrift="Access deck: four apartments per floor off one stair core, 300 m² of living area in total." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Two three-unit cores from the PLOTRA engine: 34 × 12 m bar with four 1-bedroom apartments of 53 and 54 m² and two studios of 38 m²" unterschrift="Two three-unit cores: six apartments per floor." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={580} alt="Two three-unit cores from the PLOTRA floor plan generator: 34 × 12 m bar with two stair cores, four 1-bedroom apartments of 56 to 61 m² and two studios of 42 and 46 m²" unterschrift="Two three-unit cores: six apartments per floor, 322 m² of living area in total." />
 
 <Tabelle rechts="2,3,4,5">
 
 | Division | Units per floor | Total units | Avg. unit | Net-to-gross |
 |---|---:|---:|---:|---:|
 | Rule of thumb | – | about 17.5 | 70 m² | 0.75 |
-| Two two-unit cores | 4 | 16 | 74 m² | 0.73 |
-| Two-unit plus three-unit core | 5 | 20 | 59 m² | 0.72 |
-| Two three-unit cores | 6 | 24 | 48 m² | 0.71 |
+| Two two-unit cores | 4 | 16 | 81 m² | 0.79 |
+| Access deck | 4 | 16 | 75 m² | 0.73 |
+| Two three-unit cores | 6 | 24 | 54 m² | 0.79 |
 
 </Tabelle>
 
-Net-to-gross here: net internal area (NIA) of the units per floor divided by 408 m² of floor area.
+Net-to-gross here: living area under the German WoFlV per floor divided by 408 m² of floor area.
 
-With almost the same usable area, the building holds 16, 20 or 24 apartments. The count follows from the circulation: a core serving three units adds one apartment per floor but makes all of them smaller. The estimate does not capture this. What that means for the land price is shown in <Artikel k="residualwert">Residual Land Value</Artikel>.
+Two two-unit cores and two three-unit cores give the same living area of 322 m² per floor, but 16 or 24 apartments: a core serving three units adds one apartment per section, and all apartments get smaller. The access deck needs only one stair core but loses area to the deck, reaching 300 m² per floor with 16 apartments. The estimate does not capture this. What that means for the land price is shown in <Artikel k="residualwert">Residual Land Value</Artikel>.
 
 ## Three drivers when dividing a massing into apartments
 

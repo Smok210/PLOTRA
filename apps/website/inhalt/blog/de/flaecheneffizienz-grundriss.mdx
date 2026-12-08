@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-flaecheneffizienz.svg
-imageAlt: "Flächeneffizienz im Grundriss: Wohnfläche, Treppenkerne und Wände eines Geschosses"
+imageAlt: "Geschossplan aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit zwei Dreispännern, Wohnungen nach Zimmerzahl"
 relatedPosts: [wohnflaeche-bgf, residualwert, parametric-floor-plan-generator]
 cta:
   titel: "Flächeneffizienz Ihrer Varianten vergleichen"
@@ -24,9 +24,9 @@ faq:
   - frage: "Wie berechnet man das Netto-Brutto-Verhältnis?"
     antwort: "Nutzbare Fläche geteilt durch Brutto-Grundfläche (BGF). Als nutzbare Fläche dient die Wohnfläche nach WoFlV oder die Nutzungsfläche (NUF) nach DIN 277. Nennen Sie die Bezugsgröße immer mit, denn beide ergeben unterschiedliche Werte."
   - frage: "Ist ein Laubengang effizienter als ein Zweispänner?"
-    antwort: "Nicht automatisch. Er spart Treppenhäuser, doch die Galerie kostet selbst Fläche. Im Beispielriegel 34 × 12 m kommt der Laubengang auf 0,71, zwei Zweispänner auf 0,73."
+    antwort: "Nicht automatisch. Er spart Treppenhäuser, doch die Galerie kostet selbst Fläche. Im Beispielriegel 34 × 12 m kommt der Laubengang auf 0,73, zwei Zweispänner auf 0,79."
   - frage: "Macht eine größere Gebäudetiefe den Grundriss effizienter?"
-    antwort: "Meist ja. Im Beispielriegel steigt das Netto-Brutto-Verhältnis zweier Zweispänner von 0,70 bei 11 m auf 0,76 bei 14 m Tiefe. Die Wohnungszahl bleibt gleich, die Wohnungen werden größer."
+    antwort: "Ja, aber nur leicht. Im Riegel 34 m mit zwei Zweispännern steigt Wohnfläche ÷ BGF von 0,78 bei 11 m auf 0,81 bei 14 m Tiefe. Die Wohnungszahl bleibt gleich, die Wohnungen werden größer."
 ---
 
 Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff>: nutzbare Fläche geteilt durch <Begriff id="bgf">BGF</Begriff>. Der Wert ist nur vergleichbar, wenn Zähler und Nenner benannt sind. Er hängt vor allem von <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und Gebäudetiefe ab.
@@ -34,7 +34,7 @@ Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id=
 <Kasten titel="Kurz gesagt">
 
 - Ein Netto-Brutto-Verhältnis ohne Bezugsgröße lässt sich mit keinem anderen Wert vergleichen.
-- Im Riegel 34 × 12 m liegen Zweispänner, Laubengang und Dreispänner nur zwischen 0,71 und 0,73, ergeben aber 16, 20 oder 24 Wohnungen.
+- Im Riegel 34 × 12 m erreichen zwei Zweispänner und zwei Dreispänner beide 0,79, ergeben aber 16 oder 24 Wohnungen; der Laubengang liegt bei 0,73.
 - Mehr Tiefe hebt die Effizienz; die Wohnungen werden größer, ihre Zahl bleibt gleich.
 
 </Kasten>
@@ -48,7 +48,7 @@ Die **Flächeneffizienz im Grundriss** messen Sie vor allem mit dem <Begriff id=
 | Kernanteil je Geschoss | Kernfläche ÷ BGF des Geschosses | was jedes zusätzliche Treppenhaus kostet |
 | Fassadenlänge je Wohnung | belichtbare Fassade ÷ Zahl der Wohnungen | wie viel Fensterfront jede Wohnung bekommt |
 
-<Grafik bild="/img/blog/flaechenarten-regelgeschoss-de.svg" breite={1200} hoehe={460} alt="Flächeneffizienz im Grundriss: Regelgeschoss eines Riegels mit farbig markierter Konstruktionsfläche, Verkehrsfläche, Kernfläche, Nutzungsfläche und Fassadenabwicklung" unterschrift="Welche Fläche wohin zählt: Wände, Treppenräume, Wohnungen, Fassade." />
+<Grafik bild="/img/blog/flaechenarten-regelgeschoss-de.svg" breite={1200} hoehe={580} alt="Flächenarten im Regelgeschoss: Geschossplan aus dem PLOTRA-Grundrissgenerator, Riegel 34 × 12 m mit zwei Zweispännern, Wände als KGF, Treppenräume und Dielen der Kerne als VF, Wohnungen als NUF" unterschrift="Welche Fläche wohin zählt, an einem echten Plan: Wände (KGF), Treppenraum und Flur (VF), Wohnungen (NUF)." />
 
 Den Kernanteil fassen wir enger als die Verkehrsfläche nach DIN 277: nur Treppenraum und Aufzug mit ihren Wänden. Er ist eine Arbeitskennzahl und keine Normgröße.
 
@@ -64,47 +64,42 @@ Im Regelgeschoss ohne Schrägen liegen Wohnfläche und NUF nah beieinander, im D
 
 ## Rechenbeispiel: Riegel 34 × 12 m als Zweispänner, Laubengang und Dreispänner
 
-Ein Riegel 34 × 12 m mit vier Geschossen, 408 m² Geschossfläche je Geschoss. Die Teilungs-Engine in PLOTRA teilt ihn auf drei Arten. Netto-Brutto heißt hier: Wohnungsfläche (NIA) je Geschoss ÷ 408 m².
+Ein Riegel 34 × 12 m mit vier Geschossen, 408 m² Geschossfläche je Geschoss. Die Teilungs-Engine in PLOTRA teilt ihn auf drei Arten. Netto-Brutto heißt hier: Wohnfläche nach WoFlV je Geschoss ÷ 408 m².
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Flächeneffizienz im Grundriss, zwei Zweispänner: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss, Netto-Brutto 0,73." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Flächeneffizienz im Grundriss, zwei Zweispänner aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 79 bis 82 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss, Netto-Brutto 0,79." />
 
-<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={602} alt="Flächeneffizienz im Grundriss, Laubengang: Riegel 34 × 12 m mit einem Treppenhaus, Galerie an der Fassade und fünf 2-Zimmer-Wohnungen" unterschrift="Laubengang: ein Treppenhaus, fünf 2-Zimmer-Wohnungen, Netto-Brutto 0,71." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Flächeneffizienz im Grundriss, Laubengang aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit Laubengang an der Nordseite, einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m²" unterschrift="Laubengang: ein Treppenhaus, vier Wohnungen je Geschoss, Netto-Brutto 0,73." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Flächeneffizienz im Grundriss, zwei Dreispänner: Riegel 34 × 12 m mit vier 2-Zimmer-Wohnungen und zwei 1-Zimmer-Wohnungen" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss, Netto-Brutto 0,71." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Flächeneffizienz im Grundriss, zwei Dreispänner aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit zwei Treppenhäusern, vier 2-Zimmer-Wohnungen mit 56 bis 61 m² und zwei 1-Zimmer-Wohnungen mit 42 und 46 m²" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss, Netto-Brutto 0,79." />
 
 <Tabelle rechts="2,3,4,5,6,7">
 
-| Teilung | Treppenhäuser | Wohnungen je Geschoss | Wohnungen gesamt | NIA je Geschoss | Ø Wohnung | Netto-Brutto |
+| Teilung | Treppenhäuser | Wohnungen je Geschoss | Wohnungen gesamt | Wohnfläche je Geschoss | Ø Wohnung | Netto-Brutto |
 |---|---:|---:|---:|---:|---:|---:|
-| zwei Zweispänner | 2 | 4 | 16 | 297,8 m² | 74 m² | 0,73 |
-| Laubengang | 1 | 5 | 20 | 288,4 m² | 58 m² | 0,71 |
-| zwei Dreispänner | 2 | 6 | 24 | 289,7 m² | 48 m² | 0,71 |
+| zwei Zweispänner | 2 | 4 | 16 | 322,2 m² | 81 m² | 0,79 |
+| Laubengang | 1 | 4 | 16 | 299,8 m² | 75 m² | 0,73 |
+| zwei Dreispänner | 2 | 6 | 24 | 322,2 m² | 54 m² | 0,79 |
 
 </Tabelle>
 
 Beim Laubengang liegt die Erschließung als Galerie an der Fassade; die Engine braucht dafür nur ein Treppenhaus. Die Galerie liegt innerhalb der 12 m Tiefe und kostet Wohnungsfläche; der Vorteil des gesparten Treppenhauses geht dabei verloren. Ob ein Treppenraum für den Laubengang genügt, entscheidet das Brandschutzkonzept; siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>. Liegt ein offener Gang dagegen vor der Fassade, zählt er nach DIN 277 zum Sonderfall (S); Varianten sind dann mit derselben BGF-Abgrenzung zu vergleichen.
 
-Die Effizienz unterscheidet sich um zwei Hundertstel, knapp 10 m² Wohnungsfläche je Geschoss, die Wohnungszahl dagegen um die Hälfte (16 bis 24). Der Pauschal-Überschlag mit 0,75 und 70 m² (1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen) überschätzt die Effizienz aller drei Varianten.
+Zwei Zweispänner und zwei Dreispänner erreichen dieselbe Wohnfläche je Geschoss, die Wohnungszahl unterscheidet sich dagegen um die Hälfte (16 gegen 24). Der Laubengang liegt mit rund 22 m² weniger Wohnfläche je Geschoss sechs Hundertstel darunter. Der Pauschal-Überschlag mit 0,75 und 70 m² (1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen) unterschätzt die Effizienz der beiden Spänner-Varianten und überschätzt die des Laubengangs.
 
 ## Gebäudetiefe und Effizienz bei 11 bis 14 m Tiefe
 
-Derselbe Riegel mit 34 m Länge, bei unterschiedlicher Tiefe:
+Derselbe Riegel mit 34 m Länge, je mit zwei Zweispännern geteilt; nur die Tiefe ändert sich. Die Pläne sind die besten Ergebnisse des Grundrissgenerators je Tiefe:
 
-<Grafik bild="/img/blog/tiefe-effizienz-de.svg" breite={1200} hoehe={620} alt="Gebäudetiefe und Flächeneffizienz im Grundriss: Netto-Brutto-Verhältnis zweier Zweispänner und zweier Dreispänner bei 11 bis 14 m Tiefe" unterschrift="Mehr Tiefe hebt die Effizienz, die Wohnungszahl bleibt gleich." />
+<Grafik bild="/img/blog/tiefe-effizienz-de.svg" breite={1200} hoehe={728} alt="Vier Grundrisse aus dem PLOTRA-Grundrissgenerator: Riegel 34 m lang mit zwei Zweispännern bei 11, 12, 13 und 14 m Tiefe, Wohnfläche ÷ BGF von 0,78 bis 0,81" unterschrift="Wohnfläche ÷ BGF steigt von 0,78 (11 m) auf 0,81 (14 m); es bleiben vier Wohnungen je Geschoss." />
 
-<Tabelle rechts="2,3,4,5">
+| Tiefe | BGF je Geschoss | Wohnfläche je Geschoss | Wohnfläche ÷ BGF | Ø Wohnung |
+|---|---|---|---|---|
+| 11 m | 374 m² | 290,0 m² | 0,78 | 72 m² |
+| 12 m | 408 m² | 322,2 m² | 0,79 | 81 m² |
+| 13 m | 442 m² | 354,7 m² | 0,80 | 89 m² |
+| 14 m | 476 m² | 386,9 m² | 0,81 | 97 m² |
 
-| Tiefe | Zweispänner (16 WE) | Ø Wohnung | Dreispänner (24 WE) | Ø Wohnung |
-|---|---:|---:|---:|---:|
-| 11 m | 0,70 | 65 m² | 0,69 | 43 m² |
-| 12 m | 0,73 | 74 m² | 0,71 | 48 m² |
-| 13 m | 0,75 | 83 m² | 0,73 | 54 m² |
-| 13,5 m | 0,75 | 87 m² | 0,74 | 56 m² |
-| 14 m | 0,76 | 91 m² | 0,75 | 59 m² |
-
-</Tabelle>
-
-Mit der Tiefe verteilen sich Treppenhäuser und Wohnungstrennwände auf mehr Fläche, deshalb steigt die Effizienz. Die Zahl der Wohnungen bleibt bei 16 und 24; ab 13,5 m werden aus den 3-Zimmer-Wohnungen im Zweispänner 4-Zimmer-Wohnungen. Da die Fassadenlänge gleich bleibt, entfällt auf jeden Quadratmeter weniger Fensterfront.
+Treppenhäuser und Wohnungstrennwände bleiben gleich groß und verteilen sich mit der Tiefe auf mehr Fläche, deshalb steigt die Effizienz. Je Meter Tiefe sind das rund ein Prozentpunkt. Die Zahl der Wohnungen bleibt bei vier je Geschoss, die Wohnungen werden größer: aus 72 m² bei 11 m werden 97 m² bei 14 m. Bei 14 m legt der Generator eine Wohnung als Vierzimmerwohnung mit 117 m² an. Die Fassadenlänge bleibt gleich, also entfällt auf jeden Quadratmeter weniger Fensterfront. Wer kleinere Wohnungen braucht, gewinnt mit mehr Tiefe deshalb wenig.
 
 ## Flächeneffizienz in PLOTRA
 

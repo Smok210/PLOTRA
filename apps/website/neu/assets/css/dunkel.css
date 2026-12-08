@@ -144,5 +144,5 @@
 [data-theme="dark"] .fb__info { background: rgba(26,30,32,.94); }
 /* Blog-Zeichnungen (weißes Papier) im Darkmode umkehren, Farbton bleibt */
 [data-theme="dark"] .cover--bild { background: #171a1b; }
-[data-theme="dark"] :is(.cover--bild img, .art__fig img[src$=".svg"]) { filter: invert(.91) hue-rotate(180deg); }
+[data-theme="dark"] :is(.cover--bild img[src$=".svg"], .art__fig img[src$=".svg"]) { filter: invert(.91) hue-rotate(180deg); }
 [data-theme="dark"] .art__fig img[src$=".svg"] { background: #fff; }

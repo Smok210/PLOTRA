@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-parametrisch.svg
-imageAlt: "Parametric design architecture: massing options driven by parameters"
+imageAlt: "Floor plan of a 40 × 11 m access-deck block from the PLOTRA floor plan generator"
 relatedPosts: [parametric-floor-plan-generator, massing-to-floor-plan, constraint-based-design]
 cta:
   titel: "Parametric massing to pre-checked floor plans"
@@ -76,21 +76,21 @@ All states compared: [setback distances in all German states](/de/blog/abstandsf
 
 ## Example: unit mix and cores in one bar
 
-A bar of 34 × 12 m, four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor (1,632 m² in total). A flat estimate gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units. A parametric division counts whole units: the PLOTRA engine splits the bar into two 17 m segments with one stair each and picks a typology per segment (German *Zweispänner* and *Dreispänner*: two or three units off one stair per floor).
+A bar of 34 × 12 m, four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor (1,632 m² in total). A flat estimate gives 1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units. A parametric division counts whole units: with two-unit or three-unit cores (German *Zweispänner* and *Dreispänner*: two or three units off one stair per floor), the PLOTRA floor plan generator splits the bar into two 17 m segments with one stair each; with an access deck on the north side, one stair serves the whole bar.
 
 <Tabelle rechts="2,3">
 
 | Division | Units in total | <Begriff id="net-to-gross">Net-to-gross</Begriff> |
 |---|---:|---:|
-| two two-unit cores | 16 | 0.73 |
-| two-unit + three-unit core | 20 | 0.72 |
-| two three-unit cores | 24 | 0.71 |
+| two two-unit cores | 16 | 0.79 |
+| access deck | 16 | 0.73 |
+| two three-unit cores | 24 | 0.79 |
 
 </Tabelle>
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Parametric design architecture example: 34 × 12 m bar divided into a two-unit core and a three-unit core with five apartments per floor" unterschrift="Two-unit plus three-unit core: five apartments per floor, 20 in total." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Parametric design architecture example: 34 × 12 m bar from the PLOTRA floor plan generator with an access deck on the north side and one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m² per floor" unterschrift="Access deck: four apartments per floor, 16 in total." />
 
-Net-to-gross = net internal area per floor ÷ 408 m². More in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+Net-to-gross = living area under the German WoFlV per floor ÷ 408 m². More in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
 
 ## Parametric functions in PLOTRA
 

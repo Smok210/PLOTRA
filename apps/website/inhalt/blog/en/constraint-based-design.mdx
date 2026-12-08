@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-regelbasiert.svg
-imageAlt: "Constraint-based design: floor plate with dimension chains and satisfied rules"
+imageAlt: "Detail of a plan from the PLOTRA floor plan generator: three-unit core with rooms and furniture"
 relatedPosts: [parametric-floor-plan-generator, unit-mix-optimization, rules-as-code]
 cta:
   titel: "Generated floor plans, pre-checked against codes"
@@ -34,7 +34,7 @@ In **constraint-based design** you state what a floor plan must achieve and what
 <Kasten titel="In short">
 
 - Hard rules decide whether a solution is valid; soft rules and goals decide which one is best.
-- The same rules often allow several solutions: 16, 20 or 24 apartments in the same building in our example.
+- The same rules often allow several solutions: 16 or 24 apartments in the same building in our example.
 - If no solution exists, the tool should name the conflicting rules.
 
 </Kasten>
@@ -78,28 +78,28 @@ In practice, most automated layout generation works in stages: stair cores, then
 
 ## Worked example: three valid solutions for one building
 
-A bar building of 34 × 12 m with four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor, 1,632 m² in total. The PLOTRA division engine splits it into two 17 m segments, each with its own stair. Each segment takes a two-unit or a three-unit core (German *Zweispänner* and *Dreispänner*: two or three apartments off one stair per floor). The same rules yield three valid layouts:
+A bar building of 34 × 12 m with four storeys, 408 m² <Begriff id="bgf">GFA</Begriff> per floor, 1,632 m² in total. With two-unit or three-unit cores (German *Zweispänner* and *Dreispänner*: two or three apartments off one stair per floor), the PLOTRA division engine splits it into two 17 m segments, each with its own stair. With an access deck on the north side, one stair serves the whole bar. The same rules yield three valid layouts:
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Constraint-based design, solution 1: two two-unit cores in a 34 × 12 m bar with four 2-bedroom apartments" unterschrift="Solution 1: two two-unit cores, four apartments per floor." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={580} alt="Constraint-based design, solution 1 from the PLOTRA floor plan generator: two two-unit cores in a 34 × 12 m bar with four 2-bedroom apartments of 79 to 82 m²" unterschrift="Solution 1: two two-unit cores, four apartments per floor." />
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Constraint-based design, solution 2: a two-unit and a three-unit core in a 34 × 12 m bar with five apartments from studio to 2-bedroom" unterschrift="Solution 2: two-unit plus three-unit core, five apartments per floor." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Constraint-based design, solution 2 from the PLOTRA floor plan generator: access deck on the north side of a 34 × 12 m bar with one stair, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m²" unterschrift="Solution 2: access deck, four apartments per floor off one stair." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Constraint-based design, solution 3: two three-unit cores in a 34 × 12 m bar, each with a studio and two 1-bedroom apartments" unterschrift="Solution 3: two three-unit cores, six apartments per floor." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={580} alt="Constraint-based design, solution 3 from the PLOTRA floor plan generator: two three-unit cores in a 34 × 12 m bar, each with a studio and two 1-bedroom apartments, from 42 to 61 m²" unterschrift="Solution 3: two three-unit cores, six apartments per floor." />
 
 <Tabelle rechts="2,3,4,5">
 
 | Solution | Units per floor | Units total | Apartment area per floor | <Begriff id="net-to-gross">Net-to-gross</Begriff> |
 |---|---:|---:|---:|---:|
-| two two-unit cores | 4 | 16 | 297.8 m² | 0.73 |
-| two-unit + three-unit core | 5 | 20 | 293.8 m² | 0.72 |
-| two three-unit cores | 6 | 24 | 289.7 m² | 0.71 |
+| two two-unit cores | 4 | 16 | 322.2 m² | 0.79 |
+| access deck | 4 | 16 | 299.8 m² | 0.73 |
+| two three-unit cores | 6 | 24 | 322.2 m² | 0.79 |
 | for comparison: rule of thumb 0.75 and 70 m² | – | about 17.5 | – | – |
 
 </Tabelle>
 
-Apartment area = net internal area (NIA) on a typical floor. Net-to-gross = NIA per floor ÷ 408 m².
+Apartment area = living area under the German WoFlV on a typical floor, balconies counted in part. Net-to-gross = apartment area per floor ÷ 408 m².
 
-Which solution is best depends on the objective function. Two two-unit cores give the most apartment area; two three-unit cores give the most units, at 8.1 m² less apartment area per floor. The weighting should therefore be stated explicitly; more in <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>.
+Which solution is best depends on the objective function. For maximum area, two two-unit cores and two three-unit cores are level; for the most units, two three-unit cores lead. The access deck saves a stair but has 22.4 m² less apartment area per floor. The weighting should therefore be stated explicitly; more in <Artikel k="unit-mix-optimization">unit mix optimization</Artikel>.
 
 ## Infeasible rule sets and conflict sets
 

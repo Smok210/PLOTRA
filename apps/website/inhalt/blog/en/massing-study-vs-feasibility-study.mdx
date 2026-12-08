@@ -14,7 +14,7 @@ draft: false
 legal: true
 relatedPosts: [machbarkeitsstudie-kosten, massing-to-floor-plan, german-building-code]
 image: /img/blog/titel-volumenstudie.svg
-imageAlt: "Massing study in axonometric view: two residential bars with setback zones on a site between existing buildings"
+imageAlt: "Four building forms from the PLOTRA massing generator on the same plot, Leipziger Straße, Dresden"
 cta:
   titel: "From massing to pre-checked floor plans"
   text: "Generate massing with live density and setbacks, then furnished floor plans pre-checked against building codes."
@@ -89,25 +89,27 @@ Setback limits: four storeys give a wall height of about 12 m. Under the German 
 
 Option C leaves density unused but offers more connected open space and more dual-aspect apartments. Weighing such qualities against floor area is the step from a capacity check to a design study.
 
-<Grafik bild="/img/blog/varianten-en.svg" breite={1200} hoehe={560} alt="Massing study options in site plan: two bars, an L-shaped block and three point blocks with setback zones, coverage and FAR per option" unterschrift="Three options of the same massing study, schematic." />
+Here is what that looks like in software, on a real project instead of the worked example: for the plot on Leipziger Straße in Dresden, the PLOTRA massing generator produced four building forms and checked their setback areas.
+
+<Grafik bild="/img/blog/varianten-en.svg" breite={1200} hoehe={950} alt="Four building forms from the PLOTRA massing generator in site plan, Leipziger Straße, Dresden: L-shape with tower, U-shape, perimeter block and two L-shapes, each with GFA, FAR and setback areas" unterschrift="Four building forms on the same plot: from 8,229 m² GFA (FAR 2.31, two setback conflicts) to 12,298 m² (FAR 3.45)." />
 
 ### From floor area to units
 
-Without floor plans, a massing study cannot give a reliable unit count. Take a 34 × 12 m bar with four storeys, 1,632 m² floor area in total. The rule of thumb 1,632 m² × 0.75 ÷ 70 m² gives about 17.5 units (both values are assumptions). The PLOTRA engine splits the bar into two 17 m sections with one stair core each:
+Without floor plans, a massing study cannot give a reliable unit count. Take a 34 × 12 m bar with four storeys, 1,632 m² floor area in total. The rule of thumb 1,632 m² × 0.75 ÷ 70 m² gives about 17.5 units (both values are assumptions). The PLOTRA floor plan generator splits the bar into two 17 m sections with one stair core each, or serves it from an access deck with one stair core:
 
 <Tabelle rechts="2,3">
 
 | Division | Units in total | Net-to-gross |
 |---|---:|---:|
-| two two-unit cores | 16 | 0.73 |
-| one two-unit, one three-unit core | 20 | 0.72 |
-| two three-unit cores | 24 | 0.71 |
+| two two-unit cores | 16 | 0.79 |
+| access deck | 16 | 0.73 |
+| two three-unit cores | 24 | 0.79 |
 
 </Tabelle>
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="From massing study to floor plan: 34 × 12 m bar from the PLOTRA engine with a two-unit and a three-unit core, two 2-bedroom, two 1-bedroom apartments and one studio per floor" unterschrift="One two-unit and one three-unit core: five apartments per floor." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="From massing study to floor plan: 34 × 12 m bar from the PLOTRA floor plan generator with an access deck on the north side and one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m² per floor" unterschrift="Access deck: four apartments per floor off one stair core." />
 
-Net-to-gross here means apartment area (NIA) per floor ÷ 408 m². The usable area is almost the same, but the count ranges from 16 to 24 units depending on the circulation. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+Net-to-gross here means living area under the German WoFlV per floor ÷ 408 m². Two-unit and three-unit cores give the same living area but 16 or 24 units; the access deck loses area to the deck but needs only one stair core. More in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
 ## Planning law situations and their effect on the study
 

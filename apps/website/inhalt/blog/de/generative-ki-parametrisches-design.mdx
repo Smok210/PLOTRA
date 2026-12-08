@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-genai-parametrisch.svg
-imageAlt: "Generative KI und parametrisches Design: Sprachmodell-Vorschlag, Prüfung und maßhaltige Geschossplatte"
+imageAlt: "Geschossplan eines Punkthauses 22 × 22 m aus dem PLOTRA-Grundrissgenerator, Wohnungen nach Zimmerzahl"
 relatedPosts: [ai-floor-plan-generator, parametric-floor-plan-generator, constraint-based-design]
 cta:
   titel: "Kennzahlen rechnen lassen statt schätzen"
@@ -72,18 +72,18 @@ Das Beispiel ist konstruiert und keine Ausgabe eines bestimmten Modells. Annahme
 
 > Je Geschoss 6 Wohnungen à 68 m², zusammen 398 m², das liegt unter 408 m² Geschossfläche. Insgesamt 24 Wohnungen. Abstandsflächen: 0,4 H, mindestens 3 m, das gilt in allen Bundesländern.
 
-Zum Vergleich hat die Teilungs-Engine von PLOTRA denselben Riegel geteilt:
+Zum Vergleich hat der Grundrissgenerator von PLOTRA denselben Riegel geteilt:
 
 | Prüfpunkt | Aussage im Text | nachgerechnet | Ergebnis |
 |---|---|---|---|
 | Summe | 398 m² | 6 × 68 = 408 m² | Rechenfehler |
-| Bezugsgröße | „unter 408 m² Geschossfläche“ | Maßstab ist die Wohnungsfläche: bei sechs Wohnungen 289,7 m² (Netto-Brutto 0,71) | 118 m² zu viel |
-| Zahl und Größe | 24 Wohnungen à 68 m² | zwei Dreispänner: 24 Wohnungen, Ø 48 m²; zwei Zweispänner: 16 Wohnungen, Ø 74 m² | passt nicht zusammen |
+| Bezugsgröße | „unter 408 m² Geschossfläche“ | Maßstab ist die Wohnfläche: bei sechs Wohnungen 322 m² (Netto-Brutto 0,79) | 76 m² zu viel |
+| Zahl und Größe | 24 Wohnungen à 68 m² | zwei Dreispänner: 24 Wohnungen, Ø 54 m²; zwei Zweispänner: 16 Wohnungen, Ø 81 m² | passt nicht zusammen |
 | Abstandsflächen | „in allen Bundesländern gleich“ | Bayern kennt nach Art. 6 Abs. 5a BayBO einen Sonderfall mit 1 H in Gemeinden über 250 000 Einwohner | so nicht richtig |
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Faktencheck generative KI und parametrisches Design: zwei Dreispänner aus der PLOTRA-Engine im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss zwischen 38 und 54 m²" unterschrift="Sechs Wohnungen je Geschoss passen, aber mit Ø 48 m² statt 68 m²." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Faktencheck generative KI und parametrisches Design: zwei Dreispänner aus dem PLOTRA-Grundrissgenerator im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss, vier 2-Zimmer-Wohnungen von 56 bis 61 m² und zwei 1-Zimmer-Wohnungen mit 42 und 46 m²" unterschrift="Sechs Wohnungen je Geschoss passen, aber mit Ø 54 m² statt 68 m²." />
 
-Schwerer als der Rechenfehler wiegt die Verwechslung von Geschossfläche und Wohnungsfläche. Auch ein sauberer Überschlag hilft nur begrenzt: 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen, während die Teilung je nach Erschließung 16, 20 oder 24 ergibt. Die Länderunterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen</Artikel>.
+Schwerer als der Rechenfehler wiegt die Verwechslung von Geschossfläche und Wohnfläche. Auch ein sauberer Überschlag hilft nur begrenzt: 1.632 m² × 0,75 ÷ 70 m² ≈ 17,5 Wohnungen, während die Teilung je nach Erschließung 16 oder 24 ergibt. Die Länderunterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen</Artikel>.
 
 ## Generative KI und parametrisches Design kombinieren
 

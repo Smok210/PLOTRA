@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-residualwert.svg
-imageAlt: "Residualwertverfahren: Erlös abzüglich Kostenblöcken ergibt den tragbaren Grundstückswert"
+imageAlt: "Geschossplan aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit zwei Zweispännern, Grundlage der Residualwertrechnung"
 relatedPosts: [volumenstudie-machbarkeitsstudie, floor-plan-efficiency, unit-mix-optimization]
 cta:
   titel: "Wohnungsmix und Fläche für Ihr Grundstück ermitteln"
@@ -33,9 +33,9 @@ Das **Residualwertverfahren** rechnet vom Ende her: Vom erwarteten Erlös eines 
 
 <Kasten titel="Kurz gesagt">
 
-- Der Erlös hängt an der Wohnungsfläche, die Bauwerkskosten hängen an der BGF. Ihr Verhältnis steht mitten in der Rechnung.
-- Im Beispiel senken zwei Hundertstel Netto-Brutto den tragbaren Grundstückspreis um rund 31 %.
-- Der Pauschalwert 0,75 überschätzt beide tatsächlichen Teilungen des Beispiels.
+- Der Erlös hängt an der Wohnfläche, die Bauwerkskosten hängen an der BGF. Ihr Verhältnis steht mitten in der Rechnung.
+- Im Beispiel senken rund sechs Hundertstel Netto-Brutto den tragbaren Grundstückspreis um rund 45 %.
+- Der Pauschalwert 0,75 liegt bei Zwei- und Dreispännern zu niedrig, beim Laubengang zu hoch.
 
 </Kasten>
 
@@ -53,14 +53,14 @@ Das Residuum trägt auch Grunderwerbsteuer, Notar, Grundbuch und die Zinsen für
 
 | Position | Bezugsgröße |
 |---|---|
-| Erlös Wohnen | Wohnungsfläche × Preis je m² |
+| Erlös Wohnen | Wohnfläche × Preis je m² |
 | KG 300 + 400 Bauwerk (DIN 276) | <Begriff id="bgf">BGF</Begriff> × Kostenkennwert |
 | KG 200, 500, Tiefgarage | Pauschalen, Stellplätze |
 | KG 700 Baunebenkosten, KG 800 Finanzierung | % der Kosten |
 | Vertrieb, Wagnis und Gewinn | % des Erlöses |
 | Erwerbsnebenkosten | % des Kaufpreises |
 
-<Grafik bild="/img/blog/residualwert-wasserfall-de.svg" breite={1200} hoehe={540} alt="Residualwertverfahren als Wasserfall: vom Erlös 8,34 Mio. € über Baukosten, Vertrieb, Wagnis und Gewinn zum tragbaren Grundstückspreis von 0,54 Mio. €" unterschrift="Vom Erlös zum Grundstückspreis: zwei Zweispänner auf 34 × 12 m (Annahmen)." />
+<Grafik bild="/img/blog/residualwert-wasserfall-de.svg" breite={1200} hoehe={540} alt="Residualwertverfahren als Wasserfall: vom Erlös 9,02 Mio. € über Baukosten, Baunebenkosten, Finanzierung, Vertrieb, Wagnis und Gewinn sowie Erwerbsnebenkosten zum tragbaren Grundstückspreis von 1,05 Mio. €" unterschrift="Vom Erlös zum Grundstückspreis: zwei Zweispänner auf 34 × 12 m mit 1.289 m² Wohnfläche (Annahmen)." />
 
 ## Residualwertverfahren im Wertermittlungsrecht
 
@@ -68,38 +68,40 @@ Der Begriff steht nicht in der ImmoWertV vom 14. Juli 2021. Nach § 40 Abs. 1 Im
 
 Zum Abgleich dient der Bodenrichtwert nach § 196 BauGB, ein durchschnittlicher Lagewert je Quadratmeter. Beim Vergleich ist das Maß der Nutzung zu beachten, etwa die <Begriff id="gfz">GFZ</Begriff> des Richtwertgrundstücks.
 
-## Rechenbeispiel: zwei Teilungen eines Riegels
+## Rechenbeispiel: drei Teilungen eines Riegels
 
-Ein Riegel mit 34 × 12 m und vier Geschossen, 1.632 m² BGF. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte mit je einem Treppenhaus. Zwei Zweispänner ergeben 16 Wohnungen und ein <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> von 0,73, zwei Dreispänner 24 Wohnungen und 0,71.
+Ein Riegel mit 34 × 12 m und vier Geschossen, 1.632 m² BGF. Der Grundrissgenerator in PLOTRA teilt ihn entweder in zwei Abschnitte mit je einem Treppenhaus oder erschließt ihn über einen Laubengang mit einem Treppenhaus. Zwei Zweispänner ergeben 16 Wohnungen und ein <Begriff id="net-to-gross">Netto-Brutto-Verhältnis</Begriff> von 0,79, zwei Dreispänner 24 Wohnungen bei ebenfalls 0,79, der Laubengang 16 Wohnungen und 0,73.
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Residualwertverfahren, Flächenseite: zwei Zweispänner im Riegel 34 × 12 m mit vier 3-Zimmer-Wohnungen je Geschoss, Netto-Brutto 0,73" unterschrift="Zwei Zweispänner: 297,8 m² Wohnungsfläche je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Residualwertverfahren, Flächenseite: zwei Zweispänner im Riegel 34 × 12 m aus dem PLOTRA-Grundrissgenerator mit vier 3-Zimmer-Wohnungen je Geschoss von 79 bis 82 m², Netto-Brutto 0,79" unterschrift="Zwei Zweispänner: 322 m² Wohnfläche je Geschoss." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Residualwertverfahren, Flächenseite: zwei Dreispänner im Riegel 34 × 12 m mit sechs Wohnungen je Geschoss, Netto-Brutto 0,71" unterschrift="Zwei Dreispänner: 289,7 m² Wohnungsfläche je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Residualwertverfahren, Flächenseite: zwei Dreispänner im Riegel 34 × 12 m aus dem PLOTRA-Grundrissgenerator mit vier 2-Zimmer-Wohnungen von 56 bis 61 m² und zwei 1-Zimmer-Wohnungen mit 42 und 46 m² je Geschoss, Netto-Brutto 0,79" unterschrift="Zwei Dreispänner: ebenfalls 322 m² Wohnfläche je Geschoss, aber sechs statt vier Wohnungen." />
 
-Alle Euro-Werte sind Annahmen, keine Marktwerte: Verkaufspreis 7.000 €/m² Wohnungsfläche, Bauwerk 2.500 €/m² BGF, 16 Tiefgaragenstellplätze zu je 36.000 €, KG 200 und KG 500 pauschal 100.000 € und 200.000 €, KG 700 20 % der KG 200–600, KG 800 5 % der KG 200–700, Vertrieb 3 % und Wagnis und Gewinn 15 % des Erlöses, Erwerbsnebenkosten 10 %. Wohnungsfläche ist hier die Wohnungsfläche (NIA) aus der Engine, keine Wohnfläche nach WoFlV.
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Residualwertverfahren, Flächenseite: Laubengang an der Nordseite des Riegels 34 × 12 m aus dem PLOTRA-Grundrissgenerator mit einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m² je Geschoss, Netto-Brutto 0,73" unterschrift="Laubengang: 300 m² Wohnfläche je Geschoss, der Gang kostet Fläche." />
+
+Alle Euro-Werte sind Annahmen, keine Marktwerte: Verkaufspreis 7.000 €/m² Wohnfläche, Bauwerk 2.500 €/m² BGF, 16 Tiefgaragenstellplätze zu je 36.000 €, KG 200 und KG 500 pauschal 100.000 € und 200.000 €, KG 700 20 % der KG 200–600, KG 800 5 % der KG 200–700, Vertrieb 3 % und Wagnis und Gewinn 15 % des Erlöses, Erwerbsnebenkosten 10 %. Wohnfläche ist hier die Wohnfläche nach WoFlV aus dem Grundrissgenerator, Balkone anteilig.
 
 <Tabelle rechts="2,3,4">
 
-| | Pauschal 0,75 | zwei Zweispänner 0,73 | zwei Dreispänner 0,71 |
+| | Pauschal 0,75 | zwei Zwei- oder Dreispänner 0,79 | Laubengang 0,73 |
 |---|---:|---:|---:|
-| Wohnungsfläche | 1.224,0 m² | 1.191,2 m² | 1.158,8 m² |
-| Erlös | 8.568.000 € | 8.338.400 € | 8.111.600 € |
+| Wohnfläche | 1.224 m² | 1.289 m² | 1.199 m² |
+| Erlös | 8.568.000 € | 9.023.000 € | 8.393.000 € |
 | Kosten KG 200–800 | 6.244.560 € | 6.244.560 € | 6.244.560 € |
-| Vertrieb, Wagnis und Gewinn (18 %) | 1.542.240 € | 1.500.912 € | 1.460.088 € |
-| Residuum | 781.200 € | 592.928 € | 406.952 € |
-| **Tragbarer Grundstückspreis** | **≈ 710.000 €** | **≈ 539.000 €** | **≈ 370.000 €** |
+| Vertrieb, Wagnis und Gewinn (18 %) | 1.542.240 € | 1.624.140 € | 1.510.740 € |
+| Residuum | 781.200 € | 1.154.300 € | 637.700 € |
+| **Tragbarer Grundstückspreis** | **≈ 710.000 €** | **≈ 1.049.000 €** | **≈ 580.000 €** |
 
 </Tabelle>
 
-Die Kosten setzen sich zusammen aus 4.956.000 € (KG 200–600), 991.200 € (KG 700) und 297.360 € (KG 800). Zwischen den beiden Teilungen liegen 32,4 m² Wohnungsfläche, gut 2,7 %. Der tragbare Grundstückspreis sinkt dadurch um rund 169.000 €, also 31 %. Der Pauschalwert hätte das Gebot um 171.000 € bis 340.000 € zu hoch angesetzt.
+Die Kosten setzen sich zusammen aus 4.956.000 € (KG 200–600), 991.200 € (KG 700) und 297.360 € (KG 800). Zwei- und Dreispänner liefern dieselbe Wohnfläche; zwischen ihnen und dem Laubengang liegen 90 m², rund 7 %. Der tragbare Grundstückspreis sinkt dadurch um rund 470.000 €, also 45 %. Der Pauschalwert hätte das Gebot bei Zwei- und Dreispännern um rund 339.000 € zu niedrig, beim Laubengang um rund 130.000 € zu hoch angesetzt.
 
-Die Dreispänner haben acht Wohnungen mehr. Braucht jede einen eigenen Tiefgaragenstellplatz (Annahme: Stellplatzschlüssel 1,0), kosten 24 statt 16 Stellplätze einschließlich KG 700 und 800 weitere 362.880 €. Vom tragbaren Grundstückspreis blieben rund 40.000 €. Kleine Wohnungen erzielen oft höhere Preise je m²; ob das den Unterschied ausgleicht, rechnet <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel> mit Typpreisen durch.
+Die Dreispänner haben acht Wohnungen mehr. Braucht jede einen eigenen Tiefgaragenstellplatz (Annahme: Stellplatzschlüssel 1,0), kosten 24 statt 16 Stellplätze einschließlich KG 700 und 800 weitere 362.880 €. Der tragbare Grundstückspreis sinkt damit um rund 330.000 € auf rund 719.000 €. Kleine Wohnungen erzielen oft höhere Preise je m²; ob das den Unterschied ausgleicht, rechnet <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel> mit Typpreisen durch.
 
-<Grafik bild="/img/blog/effizienz-grundstueckspreis-de.svg" breite={1200} hoehe={500} alt="Tragbarer Grundstückspreis je Teilung: Überschlag 0,71 Mio. €, zwei Zweispänner 0,54 Mio. €, zwei Dreispänner 0,37 Mio. €, mit acht zusätzlichen Stellplätzen 0,04 Mio. €" unterschrift="Dieselbe Geschossfläche, vier Annahmen zur Teilung: Der Grundstückspreis halbiert sich fast." />
+<Grafik bild="/img/blog/effizienz-grundstueckspreis-de.svg" breite={1200} hoehe={500} alt="Tragbarer Grundstückspreis je Teilung: Überschlag 0,71 Mio. €, zwei Zweispänner 1,05 Mio. €, Laubengang 0,58 Mio. €, zwei Dreispänner mit acht zusätzlichen Stellplätzen 0,72 Mio. €" unterschrift="Dieselbe Geschossfläche, vier Annahmen zur Teilung: Der höchste Grundstückspreis ist rund 1,8-mal so hoch wie der niedrigste." />
 
 ## Empfindlichkeit des Residuums
 
-Im Zweispänner-Fall ist der Erlös rund 14-mal so groß wie das Residuum. Jeder Euro Erlös, der fehlt, fehlt nach 18 % erlösabhängigen Abzügen zu 82 % im Residuum. Sinnvoll sind deshalb Szenarien statt eines einzelnen Werts und die Fläche einer konkreten Teilung statt eines Pauschalfaktors. Weitere Grenzen: Die einfache Form rechnet statisch, Kosten in KG 200 wie Baugrund und Altlasten sind vor dem Ankauf oft nur grob schätzbar.
+Im Zweispänner-Fall ist der Erlös rund achtmal so groß wie das Residuum. Jeder Euro Erlös, der fehlt, fehlt nach 18 % erlösabhängigen Abzügen zu 82 % im Residuum. Sinnvoll sind deshalb Szenarien statt eines einzelnen Werts und die Fläche einer konkreten Teilung statt eines Pauschalfaktors. Weitere Grenzen: Die einfache Form rechnet statisch, Kosten in KG 200 wie Baugrund und Altlasten sind vor dem Ankauf oft nur grob schätzbar.
 
 ## Funktionsumfang von PLOTRA
 

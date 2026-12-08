@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-volumen-grundriss.svg
-imageAlt: "Von der Volumenstudie zum Grundriss: Baukörper und darüber der Geschossplan mit Wohnungen und Treppenkern"
+imageAlt: "Ausschnitt aus dem Geschossplan eines L-förmigen Baukörpers aus dem PLOTRA-Grundrissgenerator"
 relatedPosts: [parametric-floor-plan-generator, volumenstudie-machbarkeitsstudie, unit-mix-optimization]
 cta:
   titel: "Baukörper in Wohnungen teilen"
@@ -45,28 +45,28 @@ Die übliche Überschlagsrechnung lautet: <Begriff id="bgf">BGF</Begriff> × <Be
 
 ## Rechenbeispiel: Riegel 34 × 12 m mit drei Teilungen
 
-Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag mit 0,75 und 70 m² ergibt rund 17,5 Wohnungen. Zum Vergleich teilt die Teilungs-Engine in PLOTRA denselben Riegel in Wohnungen. Bei dieser Länge bildet sie zwei Abschnitte mit je einem Treppenhaus; je Abschnitt ist ein Zweispänner oder ein Dreispänner gewählt:
+Ein Riegel mit 34 × 12 m und vier Geschossen, zusammen 1.632 m² Geschossfläche. Der Überschlag mit 0,75 und 70 m² ergibt rund 17,5 Wohnungen. Zum Vergleich teilt die Teilungs-Engine in PLOTRA denselben Riegel in Wohnungen. Mit Zwei- oder Dreispännern bildet sie bei dieser Länge zwei Abschnitte mit je einem Treppenhaus. Als dritte Variante erschließt ein Laubengang an der Nordseite alle Wohnungen über ein Treppenhaus:
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Zweispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 74 und 75 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-de.svg" breite={1200} hoehe={580} alt="Zwei Zweispänner aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit zwei Treppenhäusern und vier 3-Zimmer-Wohnungen mit 79 bis 82 m²" unterschrift="Zwei Zweispänner: vier 3-Zimmer-Wohnungen je Geschoss, zusammen 322 m² Wohnfläche." />
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zweispänner und Dreispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit zwei 3-Zimmer-, zwei 2-Zimmer- und einer 1-Zimmer-Wohnung" unterschrift="Zweispänner und Dreispänner: fünf Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Laubengang aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit Laubengang an der Nordseite, einem Treppenhaus und zwei 2-Zimmer-Wohnungen mit 63 und 67 m² sowie zwei 3-Zimmer-Wohnungen mit 83 und 87 m²" unterschrift="Laubengang: vier Wohnungen je Geschoss an einem Treppenhaus, zusammen 300 m² Wohnfläche." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Zwei Dreispänner aus der PLOTRA-Engine: Riegel 34 × 12 m mit vier 2-Zimmer-Wohnungen mit 53 und 54 m² und zwei 1-Zimmer-Wohnungen mit 38 m²" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Zwei Dreispänner aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit zwei Treppenhäusern, vier 2-Zimmer-Wohnungen mit 56 bis 61 m² und zwei 1-Zimmer-Wohnungen mit 42 und 46 m²" unterschrift="Zwei Dreispänner: sechs Wohnungen je Geschoss, zusammen 322 m² Wohnfläche." />
 
 <Tabelle rechts="2,3,4,5">
 
 | Teilung | Wohnungen je Geschoss | Wohnungen gesamt | Ø Wohnung | Netto-Brutto |
 |---|---:|---:|---:|---:|
 | Pauschalwert | – | rund 17,5 | 70 m² | 0,75 |
-| zwei Zweispänner | 4 | 16 | 74 m² | 0,73 |
-| Zweispänner und Dreispänner | 5 | 20 | 59 m² | 0,72 |
-| zwei Dreispänner | 6 | 24 | 48 m² | 0,71 |
+| zwei Zweispänner | 4 | 16 | 81 m² | 0,79 |
+| Laubengang | 4 | 16 | 75 m² | 0,73 |
+| zwei Dreispänner | 6 | 24 | 54 m² | 0,79 |
 
 </Tabelle>
 
-Netto-Brutto hier: Wohnungsfläche (NIA) je Geschoss geteilt durch 408 m² Geschossfläche.
+Netto-Brutto hier: Wohnfläche nach WoFlV je Geschoss geteilt durch 408 m² Geschossfläche.
 
-Bei fast gleicher nutzbarer Fläche ergeben sich 16, 20 oder 24 Wohnungen, je nach Erschließung: Ein Treppenhaus mit drei Wohnungen bringt eine Wohnung mehr, alle Wohnungen werden aber kleiner. Der Überschlag bildet diesen Unterschied nicht ab. Was das für den Grundstückspreis bedeutet, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
+Zwei Zweispänner und zwei Dreispänner liefern dieselbe Wohnfläche von 322 m² je Geschoss, ergeben aber 16 oder 24 Wohnungen: Ein Treppenhaus mit drei Wohnungen bringt je Abschnitt eine Wohnung mehr, alle Wohnungen werden aber kleiner. Der Laubengang braucht nur ein Treppenhaus, verliert aber Fläche an den Gang und kommt mit 16 Wohnungen auf 300 m² je Geschoss. Der Überschlag bildet diesen Unterschied nicht ab. Was das für den Grundstückspreis bedeutet, zeigt <Artikel k="residualwert">das Residualwertverfahren</Artikel>.
 
 ## Stellgrößen beim Teilen in Wohnungen
 

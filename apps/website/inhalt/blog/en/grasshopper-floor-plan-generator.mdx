@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-grasshopper.svg
-imageAlt: "Grasshopper floor plan generator: parametric node graph driving a floor plate"
+imageAlt: "Floor plan of an L-shaped building from the PLOTRA floor plan generator"
 relatedPosts: [parametric-floor-plan-generator, constraint-based-design, rules-as-code]
 cta:
   titel: "Try a ready-made floor plan generator"
@@ -99,9 +99,9 @@ Assumption: 3 German states, 12 studies per year. Initial build: 160 + 80 + 2 ×
 
 ## Hybrid workflow: tool plus scripts
 
-A tool handles site, massing and the first division into apartments; your Grasshopper definitions add facade grids, bathroom modules or office-specific checks. In PLOTRA the engine splits a building into segments with one stair core each and picks, per segment, a typology (two-, three- or four-unit core, or gallery access) and a mix from a catalogue, deterministically. On a 34 × 12 m bar with four storeys, two segments of 17 m give, for example, 20 apartments:
+A tool handles site, massing and the first division into apartments; your Grasshopper definitions add facade grids, bathroom modules or office-specific checks. In PLOTRA the engine splits a building into segments with one stair core each and picks, per segment, a typology (two-, three- or four-unit core, or gallery access) and a mix from a catalogue, deterministically. On a 34 × 12 m bar with four storeys, an access deck on the north side with one stair gives, for example, 16 apartments:
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Grasshopper floor plan starting point: 34 × 12 m bar divided into a two-unit core and a three-unit core with five apartments per floor" unterschrift="Two segments, five apartments per floor, ready to export to Rhino." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Grasshopper floor plan starting point from the PLOTRA floor plan generator: 34 × 12 m bar with an access deck on the north side and one stair, two 1-bedroom and two 2-bedroom apartments of 63 to 87 m² per floor" unterschrift="Access deck, four apartments per floor, ready to export to Rhino." />
 
 <Grafik bild="/img/blog/grasshopper-hybrid-en.svg" breite={1200} hoehe={400} alt="Hybrid workflow: Grasshopper floor plan scripts on top of massing and floor plates exported from a SaaS tool as Rhino 3DM" unterschrift="Massing and division from a tool, special cases scripted in Grasshopper." />
 

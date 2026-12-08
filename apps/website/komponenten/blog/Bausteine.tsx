@@ -90,8 +90,8 @@ const THEMA_BILD: Record<ClusterId, string> = {
   baurecht: '/img/blog/titel-abstandsflaechen.svg',
   machbarkeit: '/img/blog/titel-volumenstudie.svg',
   vergleiche: '/img/blog/titel-software-vergleich.svg',
-  daten: '/img/blog/titel-geodaten.svg',
-  fallstudien: '/img/blog/titel-fallstudie.svg',
+  daten: '/img/blog/titel-geodaten.webp',
+  fallstudien: '/img/blog/titel-fallstudie.webp',
 };
 export const vorschaubild = (a: Artikel) => a.image ?? THEMA_BILD[a.cluster];
 

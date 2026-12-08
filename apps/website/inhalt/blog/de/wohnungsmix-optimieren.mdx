@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-wohnungsmix.svg
-imageAlt: "Wohnungsmix optimieren: Geschossplatte mit Wohnungen nach Zimmerzahl"
+imageAlt: "Geschossplan aus dem PLOTRA-Grundrissgenerator: Riegel 34 × 12 m mit gemischtem Wohnungsmix, Wohnungen nach Zimmerzahl"
 relatedPosts: [parametric-floor-plan-generator, floor-plan-efficiency, residualwert]
 cta:
   titel: "Wohnungsmix für Ihr Grundstück durchspielen"
@@ -24,7 +24,7 @@ faq:
   - frage: "Was bedeutet es, einen Wohnungsmix zu optimieren?"
     antwort: "Unter mehreren gültigen Aufteilungen eines Geschosses diejenige zu wählen, die das Ziel des Projekts am besten erfüllt. Weil Wohnungszahl, Fläche, Erlös und Qualität sich widersprechen, gehört immer eine Gewichtung dazu."
   - frage: "Bringen mehr Wohnungen je Geschoss automatisch mehr Erlös?"
-    antwort: "Nein. Mehr Wohnungen kosten etwas Fläche und bringen mehr Stellplätze, Bäder und Eingänge. Ob sich das lohnt, hängt an den Preisen je Wohnungstyp und an den Folgekosten."
+    antwort: "Nein. Mehr Wohnungen bringen mehr Stellplätze, Bäder und Eingänge und können Fläche kosten. Ob sich das lohnt, hängt an den Preisen je Wohnungstyp und an den Folgekosten."
   - frage: "Was ist ein Wohnungsschlüssel?"
     antwort: "Meist gleichbedeutend mit Wohnungsmix: die Verteilung der Wohnungen nach Zimmerzahl oder Größe. Angegeben wird er als Stückzahl, als Anteil an allen Wohnungen oder als Anteil an der Fläche."
 ---
@@ -33,7 +33,7 @@ Einen **Wohnungsmix optimieren** heißt, unter den möglichen Aufteilungen eines
 
 <Kasten titel="Kurz gesagt">
 
-- Mehr Wohnungen kosten etwas Fläche: im Beispiel sinkt das Netto-Brutto-Verhältnis von 0,73 auf 0,71.
+- Mehr Wohnungen kosten nicht zwingend Fläche: im Beispiel liegen 16 und 24 Wohnungen beide bei einem Netto-Brutto-Verhältnis von 0,79.
 - Jede zusätzliche Wohnung bringt einen Stellplatz, ein Bad und einen Eingang mehr.
 - Welcher Mix am besten passt, hängt vom Ziel ab, etwa Förderung, Vermarktung oder Konzeptvergabe.
 
@@ -56,29 +56,29 @@ Der <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> legt fest, wie v
 
 Ein Riegel mit 34 × 12 m und vier Geschossen, 408 m² <Begriff id="bgf">BGF</Begriff> je Geschoss. Die Teilungs-Engine in PLOTRA bildet zwei Abschnitte zu 17 m mit je einem Treppenhaus. Je Abschnitt ist ein Zweispänner oder ein Dreispänner gewählt:
 
-<Grafik bild="/img/blog/plan-mix-familie-de.svg" breite={1200} hoehe={602} alt="Wohnungsmix optimieren, Familienmix: zwei Zweispänner im Riegel 34 × 12 m mit je einer 4-Zimmer- und einer 3-Zimmer-Wohnung" unterschrift="Familienmix: vier Wohnungen je Geschoss, davon zwei mit vier Zimmern." />
+<Grafik bild="/img/blog/plan-mix-familie-de.svg" breite={1200} hoehe={580} alt="Wohnungsmix optimieren, Familienmix aus dem PLOTRA-Grundrissgenerator: zwei Zweispänner im Riegel 34 × 12 m mit einer 2-Zimmer-Wohnung mit 65 m², zwei 3-Zimmer-Wohnungen mit 81 m² und einer 4-Zimmer-Wohnung mit 95 m²" unterschrift="Familienmix: vier Wohnungen je Geschoss von 2 bis 4 Zimmern." />
 
-<Grafik bild="/img/blog/plan-mix-gemischt-de.svg" breite={1200} hoehe={602} alt="Gemischter Wohnungsmix: Zweispänner mit 4- und 3-Zimmer-Wohnung neben Dreispänner mit 1-Zimmer- und zwei 2-Zimmer-Wohnungen im Riegel 34 × 12 m" unterschrift="Gemischt: fünf Wohnungen je Geschoss von 1 bis 4 Zimmern." />
+<Grafik bild="/img/blog/plan-mix-gemischt-de.svg" breite={1200} hoehe={549} alt="Gemischter Wohnungsmix aus dem PLOTRA-Grundrissgenerator: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-, 2- und 3-Zimmer-Wohnung von 36 bis 68 m²" unterschrift="Gemischt: sechs Wohnungen je Geschoss von 1 bis 3 Zimmern." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Kleinteiliger Wohnungsmix: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen" unterschrift="Kleinteilig: sechs Wohnungen je Geschoss." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-de.svg" breite={1200} hoehe={580} alt="Kleinteiliger Wohnungsmix aus dem PLOTRA-Grundrissgenerator: zwei Dreispänner im Riegel 34 × 12 m mit je einer 1-Zimmer- und zwei 2-Zimmer-Wohnungen von 42 bis 61 m²" unterschrift="Kleinteilig: sechs Wohnungen je Geschoss." />
 
 <Tabelle rechts="2,3,4">
 
 | | Familienmix | gemischt | kleinteilig |
 |---|---:|---:|---:|
-| 1-Zimmer | – | 4 | 8 |
-| 2-Zimmer | – | 8 | 16 |
-| 3-Zimmer | 8 | 4 | – |
-| 4-Zimmer | 8 | 4 | – |
-| Wohnungen gesamt | 16 | 20 | 24 |
-| Wohnungsfläche gesamt | 1.191,2 m² | 1.175,2 m² | 1.158,8 m² |
-| <Begriff id="net-to-gross">Netto-Brutto</Begriff> | 0,73 | 0,72 | 0,71 |
+| 1-Zimmer | – | 8 | 8 |
+| 2-Zimmer | 4 | 8 | 16 |
+| 3-Zimmer | 8 | 8 | – |
+| 4-Zimmer | 4 | – | – |
+| Wohnungen gesamt | 16 | 24 | 24 |
+| Wohnfläche gesamt | 1.285,6 m² | 1.286,8 m² | 1.288,8 m² |
+| <Begriff id="net-to-gross">Netto-Brutto</Begriff> | 0,79 | 0,79 | 0,79 |
 
 </Tabelle>
 
-Wohnungsfläche gesamt = Wohnungsfläche (NIA) je Geschoss aus der Engine × 4, keine Wohnfläche nach WoFlV. Netto-Brutto = NIA je Geschoss ÷ 408 m².
+Wohnfläche gesamt = Wohnfläche nach WoFlV je Geschoss aus dem Grundrissgenerator × 4, Balkone anteilig. Netto-Brutto = Wohnfläche je Geschoss ÷ 408 m².
 
-Acht Wohnungen mehr kosten 32,4 m² Fläche, knapp 3 Prozent. Außerdem braucht jede zusätzliche Wohnung ein eigenes Bad, eine Küche und einen Eingang, bei einem Stellplatzschlüssel von 1,0 auch einen Stellplatz (16, 20 oder 24).
+Acht Wohnungen mehr kosten in diesem Riegel keine Fläche: Alle drei Mixe liegen zwischen 1.285,6 und 1.288,8 m². Jede zusätzliche Wohnung braucht aber ein eigenes Bad, eine Küche und einen Eingang, bei einem Stellplatzschlüssel von 1,0 auch einen Stellplatz (16 oder 24).
 
 ## Erlös je Wohnungsmix
 
@@ -88,12 +88,12 @@ Alle Preise sind Annahmen für das Beispiel, keine Marktwerte.
 
 | Annahme | Familienmix | gemischt | kleinteilig |
 |---|---:|---:|---:|
-| einheitlich 7.000 €/m² | 8.338.400 € | 8.226.400 € | 8.111.600 € |
-| je Typ: 1 Zi 7.800, 2 Zi 7.200, 3 Zi 6.900, 4 Zi 6.600 €/m² | 8.028.480 € | 8.274.960 € | 8.521.440 € |
+| einheitlich 7.000 €/m² | 8.999.200 € | 9.007.600 € | 9.021.600 € |
+| je Typ: 1 Zi 7.800, 2 Zi 7.200, 3 Zi 6.900, 4 Zi 6.600 €/m² | 8.835.120 € | 9.291.360 € | 9.489.120 € |
 
 </Tabelle>
 
-Typpreise gerechnet mit den gerundeten Einzelflächen der Wohnungen. Bei einheitlichem Preis liegt der Familienmix vorn, weil er die meiste Fläche hat. Mit Typpreisen kehrt sich die Reihenfolge um, der kleinteilige Mix liegt 492.960 € vorn. Bei angenommenen 36.000 € je Tiefgaragenstellplatz kosten die acht zusätzlichen Stellplätze 288.000 €; übrig bleiben 204.960 €, vor den Mehrkosten für Bäder, Küchen und Eingänge. Für einen belastbaren Vergleich sind die Varianten bis zum <Artikel k="residualwert">Residualwert</Artikel> durchzurechnen.
+Typpreise gerechnet mit den auf eine Nachkommastelle gerundeten Einzelflächen der Wohnungen. Bei einheitlichem Preis liegen die drei Mixe fast gleichauf, weil sie fast dieselbe Fläche haben; der Abstand beträgt höchstens 22.400 €. Mit Typpreisen liegt der kleinteilige Mix 654.000 € vor dem Familienmix. Bei angenommenen 36.000 € je Tiefgaragenstellplatz kosten die acht zusätzlichen Stellplätze 288.000 €; übrig bleiben 366.000 €, vor den Mehrkosten für Bäder, Küchen und Eingänge. Für einen belastbaren Vergleich sind die Varianten bis zum <Artikel k="residualwert">Residualwert</Artikel> durchzurechnen.
 
 ## Mix nach Projektziel
 

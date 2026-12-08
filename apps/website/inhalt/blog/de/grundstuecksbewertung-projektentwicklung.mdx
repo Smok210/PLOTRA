@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: true
 image: /img/blog/titel-grundstueck-ankauf.svg
-imageAlt: "Grundstücksbewertung in der Projektentwicklung: Flurstücke, hervorgehobenes Grundstück und geplanter Baukörper"
+imageAlt: "Flurstücke aus dem Liegenschaftskataster in PLOTRA, die drei gewählten Flurstücke an der Leipziger Straße, Dresden hervorgehoben"
 relatedPosts: [residualwert, volumenstudie-machbarkeitsstudie, paragraf-34-baugb]
 cta:
   titel: "Grundstück per Adresse prüfen"
@@ -35,7 +35,7 @@ Eine **Grundstücksbewertung in der Projektentwicklung** ermittelt, wie viel fü
 
 - Gesucht ist die Obergrenze, bis zu der das eigene Konzept trägt; der Verkehrswert ist eine andere Größe.
 - Liegenschaftskarte und Bodenrichtwert sind oft frei zugänglich, Baulastenverzeichnis und Grundbuch nur bei berechtigtem Interesse.
-- Das Gebot hängt von der angenommenen Wohnungszahl ab; im Beispiel ergibt derselbe Riegel 16, 20 oder 24 Wohnungen.
+- Das Gebot hängt von der angenommenen Wohnungszahl ab; im Beispiel ergibt derselbe Riegel 16 oder 24 Wohnungen.
 
 </Kasten>
 
@@ -79,26 +79,26 @@ Bodenrichtwerte sind nach § 196 Abs. 1 BauGB durchschnittliche Lagewerte für e
 
 Baulasten wirken auch gegenüber dem Käufer. Wie Kataster und 3D-Daten aufgebaut sind, behandelt <Artikel k="geodaten-alkis-lod2">Geodaten für Projektentwickler</Artikel>.
 
-<Grafik bild="/img/blog/ankauf-ebenen-de.svg" breite={1200} hoehe={760} alt="Grundstücksanalyse in Schichten: Flurstück aus dem Liegenschaftskataster, Bestandsgebäude als LoD2-Modell, Planungsrecht und Restriktionen übereinander" unterschrift="Vier Datenebenen eines Grundstücks, nicht alle frei verfügbar." />
+<Grafik bild="/img/blog/app-kartenebenen.webp" breite={1100} hoehe={1095} alt="Datenebenen eines Grundstücks in PLOTRA, Leipziger Straße, Dresden: Planungsrecht, Nutzungen, Erschließung, ÖPNV, Erreichbarkeit, Grün und Gelände übereinander" unterschrift="Die Datenebenen eines Grundstücks in PLOTRA. Baulasten und Grundbuch stehen in keiner offenen Quelle." />
 
 ## Rechenbeispiel: Wohnungszahl eines Riegels 34 × 12 m
 
-Schritt 8 hat großen Einfluss auf das Ergebnis. Ein Riegel mit 34 × 12 m und vier Geschossen hat 1.632 m² Geschossfläche. Der Überschlag 1.632 m² × 0,75 ÷ 70 m² ergibt rund 17,5 Wohnungen. Die PLOTRA-Engine teilt denselben Riegel in zwei Abschnitte zu 17 m mit je einem Treppenhaus:
+Schritt 8 hat großen Einfluss auf das Ergebnis. Ein Riegel mit 34 × 12 m und vier Geschossen hat 1.632 m² Geschossfläche. Der Überschlag 1.632 m² × 0,75 ÷ 70 m² ergibt rund 17,5 Wohnungen. Der Grundrissgenerator in PLOTRA teilt denselben Riegel in zwei Abschnitte zu 17 m mit je einem Treppenhaus oder erschließt ihn über einen Laubengang mit einem Treppenhaus:
 
 <Tabelle rechts="2,3,4,5">
 
-| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | Wohnungsfläche gesamt | Netto-Brutto |
+| Teilung | Wohnungen je Geschoss | Wohnungen gesamt | Wohnfläche gesamt | Netto-Brutto |
 |---|---:|---:|---:|---:|
 | Pauschalwert | – | ≈ 17,5 | 1.224 m² | 0,75 |
-| zwei Zweispänner | 4 | 16 | 1.191 m² | 0,73 |
-| Zweispänner und Dreispänner | 5 | 20 | 1.175 m² | 0,72 |
-| zwei Dreispänner | 6 | 24 | 1.159 m² | 0,71 |
+| zwei Zweispänner | 4 | 16 | 1.289 m² | 0,79 |
+| Laubengang | 4 | 16 | 1.199 m² | 0,73 |
+| zwei Dreispänner | 6 | 24 | 1.289 m² | 0,79 |
 
 </Tabelle>
 
-<Grafik bild="/img/blog/plan-zweispaenner-dreispaenner-de.svg" breite={1200} hoehe={602} alt="Grundstücksbewertung Projektentwicklung im Beispiel: Riegel 34 × 12 m aus der PLOTRA-Engine mit Zweispänner und Dreispänner, fünf Wohnungen je Geschoss" unterschrift="Zweispänner und Dreispänner: 20 Wohnungen statt rund 17,5 aus dem Überschlag." />
+<Grafik bild="/img/blog/plan-laubengang-de.svg" breite={1200} hoehe={660} alt="Grundstücksbewertung Projektentwicklung im Beispiel: Riegel 34 × 12 m aus dem PLOTRA-Grundrissgenerator mit Laubengang an der Nordseite und einem Treppenhaus, zwei 2-Zimmer-Wohnungen mit 63 und 67 m² und zwei 3-Zimmer-Wohnungen mit 83 und 87 m² je Geschoss" unterschrift="Laubengang: 16 Wohnungen statt rund 17,5 aus dem Überschlag, 300 m² Wohnfläche je Geschoss." />
 
-Die Wohnungsfläche schwankt zwischen den Teilungen um knapp 3 %, die Wohnungszahl um bis zu 50 %. Jede Wohnung mehr bringt einen Stellplatz, ein Bad und einen Eingang mehr. Der Pauschalwert liegt mit 1.224 m² über jeder der drei Teilungen; ob eine Effizienzannahme hält, zeigt erst eine konkrete Wohnungsteilung. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+Die Wohnfläche schwankt zwischen den Teilungen um rund 7 %, die Wohnungszahl um bis zu 50 %. Zwei- und Dreispänner liefern dieselbe Wohnfläche, aber 16 oder 24 Wohnungen. Jede Wohnung mehr bringt einen Stellplatz, ein Bad und einen Eingang mehr. Der Pauschalwert liegt mit 1.224 m² unter Zwei- und Dreispännern und über dem Laubengang; ob eine Effizienzannahme hält, zeigt erst eine konkrete Wohnungsteilung. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
 
 ## Ankaufsprüfung in PLOTRA
 

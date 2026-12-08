@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-genai-parametrisch.svg
-imageAlt: "Generative AI vs parametric design: language model proposal, check and floor plate to scale"
+imageAlt: "Floor plan of a 22 × 22 m point block from the PLOTRA floor plan generator, units by room count"
 relatedPosts: [ai-floor-plan-generator, parametric-floor-plan-generator, constraint-based-design]
 cta:
   titel: "Floor plans calculated, not guessed"
@@ -71,18 +71,18 @@ The example is constructed, not the output of any particular model. Assumption: 
 
 > 6 apartments per floor at 68 m², 398 m² in total, which is below the 408 m² floor area. 24 apartments overall. Setbacks: 0.4 H, at least 3 m, the same in every German state.
 
-For comparison, the PLOTRA layout engine split the same bar:
+For comparison, the PLOTRA floor plan generator split the same bar:
 
 | Check | Statement | recalculated | Result |
 |---|---|---|---|
 | Total | 398 m² | 6 × 68 = 408 m² | arithmetic error |
-| Reference area | "below 408 m² floor area" | the limit is net internal area: 289.7 m² with six units (net-to-gross 0.71) | 118 m² over |
-| Count and size | 24 units at 68 m² | two three-unit cores: 24 units, avg. 48 m²; two two-unit cores: 16 units, avg. 74 m² | don't fit together |
+| Reference area | "below 408 m² floor area" | the limit is living area: 322 m² with six units (net-to-gross 0.79) | 76 m² over |
+| Count and size | 24 units at 68 m² | two three-unit cores: 24 units, avg. 54 m²; two two-unit cores: 16 units, avg. 81 m² | don't fit together |
 | Setbacks | "same in every state" | Bavaria has a special case with 1 H in municipalities over 250,000 inhabitants (Art. 6(5a) BayBO) | not correct as stated |
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Generative AI vs parametric design fact check: two three-unit cores from the PLOTRA engine in a 34 × 12 m bar with six apartments per floor between 38 and 54 m²" unterschrift="Six units per floor do fit, but at an average of 48 m², not 68 m²." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={580} alt="Generative AI vs parametric design fact check: two three-unit cores from the PLOTRA floor plan generator in a 34 × 12 m bar with six apartments per floor, four 1-bedroom apartments of 56 to 61 m² and two studios of 42 and 46 m²" unterschrift="Six units per floor do fit, but at an average of 54 m², not 68 m²." />
 
-The main error is confusing gross floor area with net internal area. A correctly applied rule of thumb (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) is also off: the actual split gives 16, 20 or 24, depending on the cores. State-by-state setback rules are covered in the [German article on setback distances](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
+The main error is confusing gross floor area with net internal area. A correctly applied rule of thumb (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) is also off: the actual split gives 16 or 24, depending on the access type. State-by-state setback rules are covered in the [German article on setback distances](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German).
 
 ## Combining generative AI and parametric design
 

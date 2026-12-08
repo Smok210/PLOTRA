@@ -13,7 +13,7 @@ pillar: false
 draft: false
 legal: false
 image: /img/blog/titel-flaecheneffizienz.svg
-imageAlt: "Floor plan efficiency: living area, stair cores and walls of one floor"
+imageAlt: "Floor plan from the PLOTRA floor plan generator: 34 × 12 m block with two three-unit cores, units by room count"
 relatedPosts: [parametric-floor-plan-generator, residualwert, unit-mix-optimization]
 cta:
   titel: "Compare efficiency on generated floor plans"
@@ -24,9 +24,9 @@ faq:
   - frage: "How do you calculate the net-to-gross ratio?"
     antwort: "Usable area divided by gross floor area (GFA). In Germany, usable area is either living area under the living space ordinance (WoFlV) or usable floor area (NUF) under DIN 277. They give different results, so always state which one you used."
   - frage: "Is gallery access more efficient than a stair core serving two units?"
-    antwort: "Not automatically. It saves stair cores, but the gallery takes up area itself. On the 34 × 12 m example block, gallery access reaches 0.71 and two paired cores 0.73."
+    antwort: "Not automatically. It saves stair cores, but the gallery takes up area itself. On the 34 × 12 m example block, gallery access reaches 0.73 and two paired cores 0.79."
   - frage: "Does a deeper building make the floor plan more efficient?"
-    antwort: "Usually yes. On the example block, net-to-gross for two paired cores rises from 0.70 at 11 m to 0.76 at 14 m depth. The unit count stays the same; the units get larger."
+    antwort: "Yes, but only slightly. In a 34 m block with two two-unit cores, living area to GFA rises from 0.78 at 11 m to 0.81 at 14 m depth. The unit count stays the same; the units get larger."
 ---
 
 **Floor plan efficiency** is mostly measured with the <Begriff id="net-to-gross">net-to-gross ratio</Begriff>: usable area divided by <Begriff id="bgf">gross floor area</Begriff> (GFA). The figure can only be compared when numerator and denominator are stated. It depends mainly on the <Begriff id="erschliessungstyp">circulation type</Begriff> and the building depth.
@@ -34,7 +34,7 @@ faq:
 <Kasten titel="In short">
 
 - A net-to-gross ratio without its reference areas cannot be compared.
-- On a 34 × 12 m block, paired cores, gallery access and three-unit cores land between 0.71 and 0.73, but give 16, 20 or 24 apartments.
+- On a 34 × 12 m block, two paired cores and two three-unit cores both reach 0.79 but give 16 or 24 apartments; gallery access reaches 0.73.
 - Extra depth raises efficiency; the units get larger while their number stays the same.
 
 </Kasten>
@@ -48,7 +48,7 @@ faq:
 | Core-to-floor ratio | core area ÷ GFA of the floor | what each additional stair core costs |
 | Facade length per unit | daylit facade ÷ number of units | how much window frontage each unit gets |
 
-<Grafik bild="/img/blog/flaechenarten-regelgeschoss-en.svg" breite={1200} hoehe={460} alt="Floor plan efficiency metrics: typical floor of an apartment block with structure, circulation, core, usable area and facade length highlighted" unterschrift="Which area counts where: walls, stairs, units, facade." />
+<Grafik bild="/img/blog/flaechenarten-regelgeschoss-en.svg" breite={1200} hoehe={580} alt="Area types on a typical floor: plan from the PLOTRA floor plan generator, 34 × 12 m block with two two-unit cores, walls as construction area, stairs and core landings as circulation, units as usable area" unterschrift="Which area counts where, on a real plan: walls (construction), stair and corridor (circulation), units (usable area)." />
 
 We define the core more narrowly than circulation area under DIN 277, the German standard for building areas: stair and lift with their enclosing walls only. It is a working metric, not a standard term.
 
@@ -64,47 +64,42 @@ On a typical floor without sloping ceilings, living area and NUF are close; in a
 
 ## Worked example: paired cores, gallery access, three-unit cores
 
-A block of 34 × 12 m on four storeys, 408 m² floor area per storey. The PLOTRA layout engine splits it three ways. In German practice these are called *Zweispänner* (one stair core serving two units per floor), *Laubengang* (gallery access) and *Dreispänner* (one core serving three). Net-to-gross here means net internal area (NIA) of the units per floor ÷ 408 m².
+A block of 34 × 12 m on four storeys, 408 m² floor area per storey. The PLOTRA layout engine splits it three ways. In German practice these are called *Zweispänner* (one stair core serving two units per floor), *Laubengang* (gallery access) and *Dreispänner* (one core serving three). Net-to-gross here means living area under the German WoFlV per floor ÷ 408 m².
 
-<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Floor plan efficiency with two paired stair cores: 34 × 12 m block with four 2-bedroom apartments of 74 and 75 m²" unterschrift="Two paired cores: four 2-bedroom units per floor, net-to-gross 0.73." />
+<Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={580} alt="Floor plan efficiency with two paired stair cores from the PLOTRA floor plan generator: 34 × 12 m block with two stair cores and four 2-bedroom apartments of 79 to 82 m²" unterschrift="Two paired cores: four 2-bedroom units per floor, net-to-gross 0.79." />
 
-<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={602} alt="Floor plan efficiency with gallery access: 34 × 12 m block with one stair core, a gallery along the facade and five 1-bedroom apartments" unterschrift="Gallery access: one stair core, five 1-bedroom units, net-to-gross 0.71." />
+<Grafik bild="/img/blog/plan-laubengang-en.svg" breite={1200} hoehe={660} alt="Floor plan efficiency with gallery access from the PLOTRA floor plan generator: 34 × 12 m block with a gallery on the north side, one stair core, two 1-bedroom apartments of 63 and 67 m² and two 2-bedroom apartments of 83 and 87 m²" unterschrift="Gallery access: one stair core, four units per floor, net-to-gross 0.73." />
 
-<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={602} alt="Floor plan efficiency with two three-unit cores: 34 × 12 m block with four 1-bedroom apartments and two studios" unterschrift="Two three-unit cores: six units per floor, net-to-gross 0.71." />
+<Grafik bild="/img/blog/plan-zwei-dreispaenner-en.svg" breite={1200} hoehe={580} alt="Floor plan efficiency with two three-unit cores from the PLOTRA floor plan generator: 34 × 12 m block with two stair cores, four 1-bedroom apartments of 56 to 61 m² and two studios of 42 and 46 m²" unterschrift="Two three-unit cores: six units per floor, net-to-gross 0.79." />
 
 <Tabelle rechts="2,3,4,5,6,7">
 
-| Layout | Stair cores | Units per floor | Units in total | NIA per floor | Average unit | Net-to-gross |
+| Layout | Stair cores | Units per floor | Units in total | Living area per floor | Average unit | Net-to-gross |
 |---|---:|---:|---:|---:|---:|---:|
-| two paired cores | 2 | 4 | 16 | 297.8 m² | 74 m² | 0.73 |
-| gallery access | 1 | 5 | 20 | 288.4 m² | 58 m² | 0.71 |
-| two three-unit cores | 2 | 6 | 24 | 289.7 m² | 48 m² | 0.71 |
+| two paired cores | 2 | 4 | 16 | 322.2 m² | 81 m² | 0.79 |
+| gallery access | 1 | 4 | 16 | 299.8 m² | 75 m² | 0.73 |
+| two three-unit cores | 2 | 6 | 24 | 322.2 m² | 54 m² | 0.79 |
 
 </Tabelle>
 
 With gallery access, circulation runs as a gallery along the facade, so the engine needs only one stair core. The gallery sits within the 12 m depth and takes up unit area; the saving from the second core is lost. Whether one stair is enough is a fire safety question; see the [German article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German). If an open gallery is added outside the facade instead, DIN 277 counts it as special case S; compare all options with the same GFA definition.
 
-Efficiency differs by two hundredths, just under 10 m² of unit area per floor, while the unit count rises by half, from 16 to 24. The usual rule of thumb with 0.75 and 70 m² (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) overstates the efficiency of all three layouts.
+Two paired cores and two three-unit cores reach the same living area per floor, while the unit count differs by half (16 against 24). Gallery access is six hundredths lower, with about 22 m² less living area per floor. The usual rule of thumb with 0.75 and 70 m² (1,632 m² × 0.75 ÷ 70 m² ≈ 17.5 units) understates the efficiency of the two core layouts and overstates that of gallery access.
 
 ## Building depth and efficiency: 11 to 14 m
 
-Same block, 34 m long; only the depth changes.
+Same block, 34 m long, split by two two-unit cores; only the depth changes. Each plan is the best result of the floor plan generator for that depth:
 
-<Grafik bild="/img/blog/tiefe-effizienz-en.svg" breite={1200} hoehe={620} alt="Building depth and floor plan efficiency: net-to-gross ratio of two paired cores and two three-unit cores at 11 to 14 m depth" unterschrift="More depth raises efficiency; the unit count stays the same." />
+<Grafik bild="/img/blog/tiefe-effizienz-en.svg" breite={1200} hoehe={728} alt="Four floor plans from the PLOTRA floor plan generator: a 34 m block with two two-unit cores at 11, 12, 13 and 14 m depth, living area to GFA from 0.78 to 0.81" unterschrift="Living area to GFA rises from 0.78 (11 m) to 0.81 (14 m); there are still four units per floor." />
 
-<Tabelle rechts="2,3,4,5">
+| Depth | GFA per floor | Living area per floor | Living area ÷ GFA | Avg. unit |
+|---|---|---|---|---|
+| 11 m | 374 m² | 290.0 m² | 0.78 | 72 m² |
+| 12 m | 408 m² | 322.2 m² | 0.79 | 81 m² |
+| 13 m | 442 m² | 354.7 m² | 0.80 | 89 m² |
+| 14 m | 476 m² | 386.9 m² | 0.81 | 97 m² |
 
-| Depth | Paired cores (16 units) | Average unit | Three-unit cores (24 units) | Average unit |
-|---|---:|---:|---:|---:|
-| 11 m | 0.70 | 65 m² | 0.69 | 43 m² |
-| 12 m | 0.73 | 74 m² | 0.71 | 48 m² |
-| 13 m | 0.75 | 83 m² | 0.73 | 54 m² |
-| 13.5 m | 0.75 | 87 m² | 0.74 | 56 m² |
-| 14 m | 0.76 | 91 m² | 0.75 | 59 m² |
-
-</Tabelle>
-
-Stair cores and party walls are spread over more area, so efficiency rises. The unit count stays at 16 and 24; from 13.5 m, the 2-bedroom units in the paired-core layout become 3-bedroom units. Facade length stays the same, so each square metre gets less window frontage.
+Stair cores and party walls keep their size and are spread over more area as the block gets deeper, so efficiency rises by about one percentage point per metre. The unit count stays at four per floor and the units grow from 72 m² at 11 m to 97 m² at 14 m; at 14 m the generator turns one of them into a 117 m² three-bedroom unit. Facade length stays the same, so each square metre gets less window frontage. If you need smaller units, extra depth buys you little.
 
 ## Efficiency metrics in PLOTRA
 
