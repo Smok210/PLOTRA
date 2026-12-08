@@ -113,9 +113,9 @@ The useful output is the **conflict set**: the smallest group of rules that cann
 
 ## What PLOTRA checks
 
-We build PLOTRA. It generates massing and furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. On the massing, setbacks under the MBO base rule and the 22 m high-rise threshold are checked. Buildings are divided into apartments with a unit mix per segment; floor plans are checked against the state profile for Saxony or Bavaria, otherwise the MBO, and the escape route from each apartment to the stair is measured.
+We build PLOTRA. It generates massing and furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. On the massing, setbacks under the building code of the site's state and the 22 m high-rise threshold are checked. Buildings are divided into apartments with a unit mix per segment; floor plans are checked against the building code of that state (profiles for all 16 states), and the escape route from each apartment to the stair is measured. Floor plans show the living area under WoFlV.
 
-The search methods above are general methods, not a description of how PLOTRA works internally. PLOTRA does not check accessibility under DIN 18040-2 and does not replace a fire safety concept.
+The search methods above are general methods, not a description of how PLOTRA works internally. Accessible apartments are pre-checked against DIN 18040-2 on the floor plan (door widths, hallways, manoeuvring spaces); thresholds, control heights and sanitary fittings remain design evidence. PLOTRA does not replace a fire safety concept.
 
 ## Further reading
 

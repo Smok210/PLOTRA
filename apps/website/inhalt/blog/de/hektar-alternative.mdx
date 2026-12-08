@@ -17,18 +17,18 @@ imageAlt: "Hektar Alternative: PLOTRA und Hektar im schematischen Vergleich"
 relatedPosts: [floor-plan-generator-comparison, plotra-vs-testfit, plotra-vs-forma]
 cta:
   titel: "PLOTRA am eigenen Grundstück testen"
-  text: "Adresse eingeben, Baukörper setzen oder generieren, Abstandsflächen nach der MBO-Grundregel prüfen und den Baukörper in Wohnungen teilen."
+  text: "Adresse eingeben, Baukörper setzen oder generieren, Abstandsflächen nach dem Landesrecht des Standorts prüfen und den Baukörper in Wohnungen teilen."
   knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Was ist eine Alternative zu Hektar für Projekte in Deutschland?"
-    antwort: "Hektar ist nach eigener Darstellung auf nordische und nordeuropäische Märkte ausgerichtet (Stand: November 2026). Für deutsche Grundstücke kommen Werkzeuge infrage, die mit deutschem Baurecht arbeiten. PLOTRA, das wir entwickeln, prüft Abstandsflächen nach der MBO-Grundregel, rechnet GRZ, GFZ und BGF und teilt Baukörper in Wohnungen."
+    antwort: "Hektar ist nach eigener Darstellung auf nordische und nordeuropäische Märkte ausgerichtet (Stand: November 2026). Für deutsche Grundstücke kommen Werkzeuge infrage, die mit deutschem Baurecht arbeiten. PLOTRA, das wir entwickeln, prüft Abstandsflächen nach dem Landesrecht des Standorts, rechnet GRZ, GFZ und BGF und teilt Baukörper in Wohnungen."
   - frage: "Erzeugt Hektar Wohnungsgrundrisse?"
     antwort: "Auf den offiziellen Seiten beschreibt Hektar die Verteilung eines Wohnungsmix auf die Geschosse mit Anzahl und Flächen, aber keine Wohnungsgrundrisse mit Räumen (Stand: November 2026). PLOTRA erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln."
   - frage: "Für wen ist Hektar die bessere Wahl?"
     antwort: "Für Projekte in Schweden, Norwegen, Dänemark und den Niederlanden, für Masterpläne mit vielen Parzellen und für Teams, die Besonnung, Lärm und Hochwasserrisiko schon in der Volumenstudie vergleichen wollen. Dort bringt Hektar laut eigener Website passende Datenebenen und Kennzahlen mit."
   - frage: "Prüft PLOTRA Bebauungspläne automatisch?"
-    antwort: "Nein. PLOTRA zeigt Bebauungspläne als Kartenebene, wo Länder oder Städte sie bereitstellen, gleicht Festsetzungen aber nicht automatisch ab. Geprüft werden Abstandsflächen nach der MBO-Grundregel und die Hochhausgrenze von 22 m; Landesprofile gibt es für Sachsen und Bayern."
+    antwort: "Nein. PLOTRA zeigt Bebauungspläne als Kartenebene, wo Länder oder Städte sie bereitstellen, gleicht Festsetzungen aber nicht automatisch ab. Geprüft werden Abstandsflächen nach dem Landesrecht des Standorts und die Hochhausgrenze von 22 m; Grundrisse prüft PLOTRA nach der Bauordnung des Landes vor, Profile gibt es für alle 16 Länder."
 ---
 
 Eine **Hektar Alternative** kommt vor allem in Frage, wenn das Grundstück in Deutschland liegt und über die Volumenstudie hinaus Wohnungen im Geschoss gebraucht werden. Hektar ist ein Werkzeug für generative Volumenstudien mit Schwerpunkt auf nordischen und nordeuropäischen Märkten. PLOTRA arbeitet mit deutschem Baurecht und teilt Baukörper in Wohnungen. Für Projekte in Schweden, Norwegen, Dänemark oder den Niederlanden ist Hektar nach heutigem Stand meist die passendere Wahl.
@@ -69,14 +69,14 @@ Angaben zu Hektar: Stand November 2026, aus den offiziellen Seiten.
 |---|---|---|
 | Fokus und Phase | Generative Volumenstudie vor dem Bebauungsplan, vom Grundstück bis zum Masterplan | Frühe Bebauungsstudie für ein Grundstück, vom Baukörper bis zum Grundriss mit Möbeln |
 | Region | Schweden, Norwegen, Dänemark, Niederlande als Hauptmärkte; Deutschland nicht öffentlich angegeben | Beginnt mit Deutschland |
-| Baurecht und Kennzahlen | Schwedische Begriffe im Hilfe-Center (BTA, BOA, BYA, E-tal); Höhen- und Dichteziele als Anforderungen | <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="bgf">BGF</Begriff>; <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach MBO-Grundregel; Hochhausgrenze 22 m |
+| Baurecht und Kennzahlen | Schwedische Begriffe im Hilfe-Center (BTA, BOA, BYA, E-tal); Höhen- und Dichteziele als Anforderungen | <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="bgf">BGF</Begriff>; <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach dem Landesrecht des Standorts; Hochhausgrenze 22 m |
 | Ebene | Baukörper und Verteilung des Wohnungsmix auf die Geschosse; Wohnungsgrundrisse nicht öffentlich angegeben | Baukörper, Geschoss und Wohnung: Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, im Editor anpassbar |
 | Umweltanalysen | Besonnung, Tageslicht (Sky View Factor), Lärm, Hochwasser | Besonnung je Wohnung, Sonne und Schatten; Straßenlärm, Hochwasser, Starkregen und Radon als Kartenebenen |
 | Bebauungspläne | *detaljplaner* als Kartenebene in Schweden; automatische Auswertung als Forschungsprojekt | Kartenebene, wo Länder oder Städte sie bereitstellen; kein Abgleich mit Festsetzungen |
-| Parken | Stellplatzquote als Kennzahl laut Hilfe-Center | Stellplätze aus Stellplatzschlüssel: Tiefgarage, Parkhaus, oberirdisch |
+| Parken | Stellplatzquote als Kennzahl laut Hilfe-Center | Stellplatzbedarf nach Satzung (31 Gemeinden), Landesregel oder Schlüssel: Tiefgarage, Parkhaus, oberirdisch |
 | Export | Rhino (.3dm), OBJ, IFC, PDF, Excel, CSV | PDF A3/A4, PNG, SVG, DXF, Rhino (.3dm), OBJ, GLB, IFC, XLSX, CSV |
 | Plattform | Browser; Server in der EU laut Hilfe-Center | Browser |
-| Preismodell | Free (0 €/Monat, 20 Credits pro Tag), Pro in drei Stufen nach Nutzung, Enterprise auf Anfrage | geschlossene Beta |
+| Preismodell | Free (0 €/Monat, 20 Credits pro Tag), Pro in drei Stufen nach Nutzung, Enterprise auf Anfrage | Warteliste |
 
 <Todo>verifizieren – Angaben zu Hektar laut https://hektar.ai/, https://hektar.ai/pricing und https://hektar.ai/support, Stand November 2026</Todo>
 
@@ -86,11 +86,11 @@ Angaben zu Hektar: Stand November 2026, aus den offiziellen Seiten.
 
 ### Teilung in Wohnungen und Grundrisse
 
-Hektar verteilt laut Startseite einen Wohnungsmix auf die Geschosse und zeigt Anzahl und Flächen. PLOTRA teilt den Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Eine Wohnfläche nach WoFlV berechnet PLOTRA nicht. Die Grundrisse ersetzen keine Entwurfsplanung, zeigen aber, ob der <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und der Mix in die Gebäudetiefe passen. Warum das für die Wohnungszahl zählt, erklärt <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+Hektar verteilt laut Startseite einen Wohnungsmix auf die Geschosse und zeigt Anzahl und Flächen. PLOTRA teilt den Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Die Grundrisse weisen die Wohnfläche nach WoFlV je Wohnung aus. Die Grundrisse ersetzen keine Entwurfsplanung, zeigen aber, ob der <Begriff id="erschliessungstyp">Erschließungstyp</Begriff> und der Mix in die Gebäudetiefe passen. Warum das für die Wohnungszahl zählt, erklärt <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
 
 ### Regeln nach deutschem Baurecht
 
-PLOTRA prüft <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach der Grundregel der Musterbauordnung: 0,4 H, mindestens 3 m, Dächer unter 70° zu einem Drittel angerechnet. Überschneidungen werden markiert. Landesprofile gibt es für Sachsen und Bayern, die übrigen Länder rechnen nach der Musterbauordnung; abweichende Landesregeln sind selbst zu prüfen (siehe <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen nach Bundesland</Artikel>).
+PLOTRA prüft <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise mit Faktor und Mindesttiefe des Landes, in dem das Grundstück liegt, nach MBO etwa 0,4 H, mindestens 3 m; Dächer unter 70° werden zu einem Drittel angerechnet. Überschneidungen werden markiert. Dachzuschläge, Mittelwert- und Giebelregeln einzelner Länder sind nicht abgebildet und selbst zu prüfen (siehe <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen nach Bundesland</Artikel>).
 
 <Kasten titel="Rechenweg: Abstandsfläche nach MBO-Grundregel">
 
@@ -137,9 +137,9 @@ Für einen direkten Vergleich lässt sich dasselbe Grundstück in beiden Werkzeu
 
 ## Funktionsumfang und Grenzen von PLOTRA
 
-PLOTRA ist ein Werkzeug im Browser für die frühe Bebauungsstudie und beginnt mit deutschem Baurecht. Das Grundstück wird über Adresse oder Flurstück gesucht; Baukörper lassen sich zeichnen, aus Bauformen (Zeile, Winkel, Punkthaus, U-Form) zusammensetzen oder zu einer Ziel-GFZ generieren; ein KI-Assistent erzeugt und ändert Varianten per Chat und prüft Kennzahlen und Abstandsflächen. Exportiert wird als PDF, PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC, XLSX und CSV.
+PLOTRA ist ein Werkzeug im Browser für die frühe Bebauungsstudie und beginnt mit deutschem Baurecht. Das Grundstück wird über Adresse oder Flurstück gesucht; Baukörper lassen sich zeichnen, aus Bauformen (Zeile, Winkel, Punkthaus, U-Form, Blockrand) zusammensetzen oder zu einer Ziel-GFZ generieren; ein KI-Assistent erzeugt und ändert Varianten per Chat und prüft Kennzahlen und Abstandsflächen. Exportiert wird als PDF, PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC, XLSX und CSV.
 
-Grenzen: Landesprofile gibt es nur für Sachsen und Bayern, sonst gilt die Musterbauordnung. Festsetzungen werden nicht abgeglichen, Bebauungspläne gibt es nur als Kartenebene, wo Länder oder Städte sie bereitstellen. Rettungswege, Barrierefreiheit und Wohnfläche nach WoFlV prüft PLOTRA nicht. Der Fokus liegt auf Deutschland; PLOTRA ist ein junges Produkt.
+Grenzen: Bei Abstandsflächen sind Dachzuschläge, Mittelwert- und Giebelregeln einzelner Länder nicht abgebildet. Festsetzungen werden nicht abgeglichen, Bebauungspläne gibt es nur als Kartenebene, wo Länder oder Städte sie bereitstellen. Ein Brandschutzkonzept ersetzt PLOTRA nicht: Die Grundrisse messen den Rettungsweg bis zum Treppenraum, zweiter Rettungsweg und Feuerwehrzufahrt bleiben Planung. Barrierefreiheit nach DIN 18040-2 prüft PLOTRA am Grundriss vor; Schwellen, Bedienhöhen und Sanitärobjekte bleiben Nachweis der Planung. Der Fokus liegt auf Deutschland; PLOTRA ist ein junges Produkt.
 
 ## Weiterlesen
 

@@ -17,14 +17,14 @@ imageAlt: "Grundriss-Software im Vergleich: fünf Werkzeugkategorien nebeneinand
 relatedPosts: [machbarkeitsstudie-software, ai-floor-plan-generator, parametric-floor-plan-generator]
 cta:
   titel: "Bebauungsstudie mit deutschem Baurecht ausprobieren"
-  text: "Baukörper setzen oder zu einer Ziel-GFZ generieren und Abstandsflächen nach der MBO-Grundregel sehen."
+  text: "Baukörper setzen oder zu einer Ziel-GFZ generieren und Abstandsflächen nach dem Landesrecht des Standorts sehen."
   knopf: "Auf die Warteliste"
   ziel: app
 faq:
   - frage: "Welche Grundriss-Software ist die beste?"
     antwort: "Das hängt von Ihrer Frage ab: Zum Einrichten einer Wohnung genügt ein Zeichenprogramm, für die Wohnungszahl auf einem Grundstück brauchen Sie Test-Fit-Software oder einen regelbasierten Generator, für die Ausführungsplanung BIM. Ein Werkzeug, das alle Ebenen gleich gut abdeckt, haben wir nicht gefunden."
   - frage: "Gibt es Grundriss-Software, die deutsches Baurecht prüft?"
-    antwort: "Auf den Herstellerseiten der hier genannten Produkte haben wir keine Prüfung nach deutschem Bauordnungsrecht gefunden (Stand: November 2026). PLOTRA prüft Abstandsflächen nach der Grundregel der Musterbauordnung und die Hochhausgrenze von 22 m; Landesprofile gibt es für Sachsen und Bayern, ein Abgleich mit Bebauungsplänen fehlt."
+    antwort: "Auf den Herstellerseiten der hier genannten Produkte haben wir keine Prüfung nach deutschem Bauordnungsrecht gefunden (Stand: November 2026). PLOTRA prüft Abstandsflächen nach dem Landesrecht des Standorts und die Hochhausgrenze von 22 m und prüft Grundrisse nach der Bauordnung des Landes vor (Profile für alle 16 Länder); ein Abgleich mit Bebauungsplänen fehlt."
   - frage: "Welche Grundriss-Software exportiert DXF oder IFC?"
     antwort: "Laut Herstellerseiten exportieren unter anderem Maket, Architechtures, Rhino und PLOTRA DXF; IFC nennen Architechtures, Revit, Autodesk Forma Site Design (dort als Beta) und PLOTRA, das außerdem Rhino 3DM liefert; prüfen Sie den aktuellen Stand beim Hersteller."
 ---
@@ -150,7 +150,7 @@ Nach Produkt, soweit öffentlich angegeben:
 | Revit + Dynamo | alle | nein | IFC, 3DM u. a. | Abo |
 | Architechtures | Baukörper, Geschoss, Wohnung | nein | XLSX, DXF, IFC | Jahresabo, Anfrage |
 | Finch | Geschoss, Wohnung | nein | nicht öffentlich angegeben | nicht öffentlich angegeben |
-| PLOTRA | Grundstück, Baukörper, Geschoss, Wohnung | Abstandsflächen 0,4 H, 22-m-Grenze, Landesprofile Sachsen und Bayern | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | – |
+| PLOTRA | Grundstück, Baukörper, Geschoss, Wohnung | Abstandsflächen nach Landesrecht, 22-m-Grenze, Grundrisse nach Landesprofilen aller 16 Länder | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | – |
 
 „Nein“ heißt: auf den gelesenen Herstellerseiten nicht zugesagt, nicht: in Deutschland unbrauchbar. Stand: November 2026.
 <Todo>verifizieren – Angaben zu RoomSketcher, Floorplanner, Maket, TestFit, Forma Site Design, Rhino/Grasshopper, Revit/Dynamo, Architechtures und Finch laut den in den Abschnitten oben genannten Herstellerseiten (roomsketcher.com, floorplanner.com, maket.ai, testfit.io, autodesk.com/products/forma-site-design/product-details, rhino3d.com/features, autodesk.com/products/revit/overview, dynamobim.org, architechtures.com/en, finch3d.com, docs.finch3d.com), Stand November 2026</Todo>
@@ -169,14 +169,14 @@ Kein Werkzeug deckt die ganze Kette ab; wichtig ist, dass die Übergabe zwischen
 
 ## Einordnung von PLOTRA
 
-PLOTRA ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau, das mit deutschem Baurecht beginnt: Kategorie 3, mit Teilen von Kategorie 5.
+PLOTRA ist ein Werkzeug im Browser für frühe Bebauungsstudien im Wohnungsbau, das mit deutschem Baurecht beginnt: Kategorie 5 (regelbasierter Generator), beginnt aber wie Kategorie 3 beim Grundstück und Baukörper.
 
 | Kann | Kann (noch) nicht |
 |---|---|
-| Baukörper setzen oder zu einer Ziel-<Begriff id="gfz">GFZ</Begriff> generieren | Abgleich mit einem <Begriff id="bebauungsplan">Bebauungsplan</Begriff>; Pläne nur als Kartenebene, wo Länder oder Städte sie bereitstellen |
-| BGF, NUF, GFZ, GRZ, Wohnungen, Stellplätze je Variante | Landesprofile außer Sachsen und Bayern; sonst Musterbauordnung |
-| <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> nach MBO-Grundregel, Hochhausgrenze 22 m | Rettungswege, Barrierefreiheit, Wohnfläche nach WoFlV |
-| Grundrisse mit Wänden, Türen, Fenstern und Möbeln, Wohnungsmix je Abschnitt, Editor | Wind- und Mikroklimaanalysen |
+| Baukörper setzen, zu einer Ziel-<Begriff id="gfz">GFZ</Begriff> generieren oder dem KI-Assistenten beschreiben | Abgleich mit einem <Begriff id="bebauungsplan">Bebauungsplan</Begriff>; Pläne nur als Kartenebene, wo Länder oder Städte sie bereitstellen |
+| BGF, NUF, GFZ, GRZ, Wohnungen, Stellplätze je Variante | Dachzuschläge, Mittelwert- und Giebelregeln einzelner Länder bei Abstandsflächen |
+| <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> nach dem Landesrecht des Standorts, Hochhausgrenze 22 m, Sonne und Schatten | Brandschutzkonzept, Tragwerk; Schwellen, Bedienhöhen und Sanitärobjekte nach DIN 18040-2 |
+| Grundrisse mit Wänden, Türen, Fenstern und Möbeln, Wohnungsmix je Abschnitt, Editor; Vorprüfung nach der Bauordnung des Landes, Rettungsweg bis zum Treppenraum, Barrierefreiheit nach DIN 18040-2, Wohnfläche nach WoFlV | Wind- und Mikroklimaanalysen |
 | Export PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | Projekte außerhalb Deutschlands |
 
 PLOTRA ist ein junges Produkt; Forma bietet mehr Umweltanalysen, TestFit mehr Funktionen zum Parken.

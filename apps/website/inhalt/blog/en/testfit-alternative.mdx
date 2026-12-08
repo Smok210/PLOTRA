@@ -26,7 +26,7 @@ faq:
   - frage: "Does TestFit work outside the United States?"
     antwort: "According to the FAQ on TestFit's pricing page (as of November 2026), TestFit works globally with the same core features, but some data layers such as parcels, flood zones or zoning may not be available in all countries. Support and training are in English, during US business hours."
   - frage: "Does PLOTRA check German setback rules?"
-    antwort: "PLOTRA checks setbacks wall by wall under the basic rule of the German model building code (MBO): 0.4 H, at least 3 m, roofs pitched below 70° counted at one third, with overlaps marked. Setback rules of states that deviate from the model code are not modelled; floor plans are checked against state profiles for Saxony and Bavaria."
+    antwort: "PLOTRA checks setbacks wall by wall with the factor and minimum depth of the state where the site lies (under the model building code, MBO: 0.4 H, at least 3 m), counts roofs pitched below 70° at one third and marks overlaps. Roof surcharges, averaging and gable rules of individual states remain yours to check. Floor plans are pre-checked against the state building code, with profiles for all 16 states."
 ---
 
 For housing on German sites, a **TestFit alternative** that starts with German regulations saves a translation step: PLOTRA works in GFZ and GRZ, checks setback zones wall by wall and generates furnished floor plans pre-checked against German codes. If your sites are in the US, or parking, industrial buildings or financial modelling drive your deals, TestFit is the broader, more established platform. Disclosure: we build PLOTRA. Everything about TestFit comes from its public pages, as of November 2026; we did not use a trial.
@@ -52,10 +52,10 @@ Strengths: breadth of building types, parking, generative site design, deal metr
 | Criterion | TestFit (as of November 2026) | PLOTRA |
 |---|---|---|
 | Focus | feasibility from site to deal: massing, parking, generative layouts, pro forma | generated, furnished apartment floor plans pre-checked against building codes; massing as the step before |
-| Codes | zoning profile with FAR, density, parking ratio; site data US-based; setback computation not stated publicly | GFZ, GRZ, setbacks under the MBO basic rule, 22 m high-rise threshold; floor plans checked against state profiles for Saxony and Bavaria, MBO elsewhere |
+| Codes | zoning profile with FAR, density, parking ratio; site data US-based; setback computation not stated publicly | GFZ, GRZ, setbacks under the building code of the site's state, 22 m high-rise threshold; floor plans checked against state profiles for all 16 states |
 | Level | site, building, units, parking | massing; apartments with rooms and furniture |
 | Export | .dxf, .skp, .glTF, .csv, .pdf; Revit add-in | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV; no Revit add-in |
-| Price model | Urban Planner 75 USD/month, Parking Solver 195 USD/month, Site Solver from 15,000 USD/year, Portfolio from 20,000 USD/year | – |
+| Price model | Urban Planner 75 USD/month, Parking Solver 195 USD/month, Site Solver from 15,000 USD/year, Portfolio from 20,000 USD/year | waitlist |
 
 <Todo>verifizieren – Angaben zu TestFit laut https://www.testfit.io/pricing und https://www.testfit.io/product/integrations, Stand November 2026</Todo>
 
@@ -90,7 +90,7 @@ PLOTRA divides the massing into apartments and generates furnished floor plans, 
 
 | Your situation (TestFit as of November 2026) | Better fit |
 |---|---|
-| Housing sites in Germany, GFZ/GRZ and MBO setbacks needed early | PLOTRA |
+| Housing sites in Germany, GFZ/GRZ and state setback rules needed early | PLOTRA |
 | Sites in the US, US data layers useful | TestFit |
 | Parking garages, wrap or podium buildings | TestFit |
 | Industrial, data centre, retail or hotel | TestFit |
@@ -99,9 +99,9 @@ PLOTRA divides the massing into apartments and generates furnished floor plans, 
 
 ## PLOTRA features and limits
 
-PLOTRA runs in the browser. You start from an address or parcel, generate or draw the massing and read GFA, usable floor area, GFZ, GRZ, unit count and parking. It divides buildings into apartments with a <Begriff id="unit-mix">unit mix</Begriff> per section, generates furnished floor plans and pre-checks them against state profiles for Saxony and Bavaria, MBO elsewhere.
+PLOTRA runs in the browser. You start from an address or parcel, generate or draw the massing and read GFA, usable floor area, GFZ, GRZ, unit count and parking. It divides buildings into apartments with a <Begriff id="unit-mix">unit mix</Begriff> per section, generates furnished floor plans and pre-checks them against the building code of the state where the site lies (profiles for all 16 states).
 
-Limits: only the MBO basic rule for setbacks; no automatic check against zoning plans (shown as a map layer where states and cities publish them); no financial modelling; no Revit add-in. PLOTRA is a young product focused on Germany and housing.
+Limits: no roof surcharges, averaging or gable rules of individual states for setbacks; no fire safety concept and no accessibility evidence (the escape route to the stair and DIN 18040-2 are pre-checked on the floor plan); no automatic check against zoning plans (shown as a map layer where states and cities publish them); no financial modelling; no Revit add-in. PLOTRA is a young product focused on Germany and housing.
 
 ## Further reading
 

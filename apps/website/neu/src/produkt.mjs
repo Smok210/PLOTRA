@@ -77,7 +77,7 @@ export const PRODUKT = {
           lead: 'Sie geben eine Ziel-GFZ vor, PLOTRA setzt die Bauformen auf das Grundstück. Mit der gewählten Form wird weitergerechnet.',
           items: [
             ['Ziel-GFZ', 'Im Beispiel erreichen zwei L-Formen mit fünf bis sechs Geschossen GFZ 2,54.'],
-            ['Bauformen', 'U-Form, Zeile, L-Form, O-Form, Punkt und Solitär in freier Form.'],
+            ['Bauformen', 'U-Form, Zeile, L-Form, O-Form und Punkthaus. Dazu kommen Solitäre in freier Form.'],
             ['Frei weiterzeichnen', 'Baukörper verschieben, aufstocken oder frei zeichnen. Die Kennzahlen rechnen mit.'],
           ],
           scene: 'varianten',
@@ -301,7 +301,7 @@ export const PRODUKT = {
           lead: 'You set a target FAR, PLOTRA places the building types on the plot. Calculation continues with the type you pick.',
           items: [
             ['Target FAR', 'In the example two L-shapes with five to six floors reach FAR 2.54.'],
-            ['Building types', 'U-shape, row, L-shape, O-shape, point house and free-form solitaire.'],
+            ['Building types', 'U-shape, row, L-shape, O-shape and point house. Free-form solitaires come on top.'],
             ['Keep drawing freely', 'Move buildings, add floors or draw them freely. The figures update.'],
           ],
           scene: 'varianten',

@@ -24,7 +24,7 @@ faq:
   - frage: "What is the best floor plan generator?"
     antwort: "It depends on the question you need answered: a drawing app to furnish an apartment, test-fit software or a rule-based generator to count units on a site, BIM for permit and construction drawings. In our research no single tool covers every level equally well."
   - frage: "Is there floor plan software that checks building codes?"
-    antwort: "Some tools check zoning parameters or design criteria, but the scope differs by product and country, so ask which rules are actually encoded. PLOTRA starts with German regulations: it checks setback distances under the basic rule of the German model building code and the 22 m high-rise threshold, and checks floor plans against state profiles for Saxony and Bavaria, with the model code as the fallback for other states. Zoning plan provisions are not checked."
+    antwort: "Some tools check zoning parameters or design criteria, but the scope differs by product and country, so ask which rules are actually encoded. PLOTRA starts with German regulations: it checks setback distances under the building code of the state where the site lies and the 22 m high-rise threshold, and pre-checks floor plans against that state's building code (profiles for all 16 states). Zoning plan provisions are not checked."
   - frage: "Which floor plan software exports DXF or IFC?"
     antwort: "According to the vendors' pages, Maket, Architechtures, Rhino and PLOTRA export DXF among others; Architechtures, Revit, Autodesk Forma Site Design (as a beta) and PLOTRA list IFC. PLOTRA also exports Rhino 3DM; check the vendor's current page before you rely on it."
 ---
@@ -150,7 +150,7 @@ By product, as far as vendors state it publicly:
 | Revit + Dynamo | all | no | IFC, 3DM and more | subscription |
 | Architechtures | massing, floor plate, apartment | no | XLSX, DXF, IFC | annual, quote |
 | Finch | floor plate, apartment | no | not stated publicly | not stated publicly |
-| PLOTRA | site, massing, floor plate, apartment | setbacks (model code basic rule), 22 m threshold; floor plans per Saxon and Bavarian state profiles | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | – |
+| PLOTRA | site, massing, floor plate, apartment | setbacks per state code, 22 m threshold; floor plans per state profiles for all 16 states | PDF, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | – |
 
 "No" means not promised on the vendor pages we read, not that a product is useless in Germany. As of November 2026.
 <Todo>verifizieren – Angaben zu RoomSketcher, Floorplanner, Maket, TestFit, Forma Site Design, Rhino/Grasshopper, Revit/Dynamo, Architechtures und Finch laut den in den Abschnitten oben genannten Herstellerseiten (roomsketcher.com, floorplanner.com, maket.ai, testfit.io, autodesk.com/products/forma-site-design/product-details, rhino3d.com/features, autodesk.com/products/revit/overview, dynamobim.org, architechtures.com/en, finch3d.com, docs.finch3d.com), Stand November 2026</Todo>
@@ -167,15 +167,15 @@ By product, as far as vendors state it publicly:
 
 ## PLOTRA features and limits
 
-PLOTRA generates furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. It belongs to category 5 but starts from the site like category 3.
+PLOTRA generates furnished apartment floor plans from algorithmic parameters and pre-checks them against German building codes. It belongs to category 5 (rule-based generator) but starts from the site and massing like category 3.
 
 | Does | Doesn't (yet) |
 |---|---|
 | Place massing, generate it to a target <Begriff id="gfz">floor area ratio (FAR)</Begriff> or describe the brief to the AI assistant | Check against a <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>; plans appear only as a map layer where states and cities publish them |
-| Gross and net floor area, FAR, site coverage, units, parking per option | State rule sets beyond Saxony and Bavaria; other states fall back to the model building code (Musterbauordnung, MBO) |
-| <Begriff id="abstandsflaeche">Setback distances</Begriff> under the MBO basic rule, 22 m high-rise threshold, sun and shadow | Fire safety, accessibility, structure |
-| Floor plans with walls, doors, windows and furniture, editable, with a unit mix per section | Projects outside Germany |
-| Export PDF sheets, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | |
+| Gross and net floor area, FAR, site coverage, units, parking per option | Roof surcharges, averaging and gable rules of individual states for setbacks |
+| <Begriff id="abstandsflaeche">Setback distances</Begriff> under the building code of the site's state, 22 m high-rise threshold, sun and shadow | Fire safety concept, structure; thresholds, control heights and sanitary fittings under DIN 18040-2 |
+| Floor plans with walls, doors, windows and furniture, editable, with a unit mix per section; pre-checked against the state building code, escape route to the stair, accessibility under DIN 18040-2, living area under WoFlV | Wind and microclimate analysis |
+| Export PDF sheets, PNG, SVG, DXF, 3DM, OBJ, GLB, IFC, XLSX, CSV | Projects outside Germany |
 
 PLOTRA is a young product; Forma offers more in environmental analysis, TestFit in parking.
 

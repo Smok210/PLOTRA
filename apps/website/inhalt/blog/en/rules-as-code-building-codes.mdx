@@ -17,7 +17,7 @@ imageAlt: "Rules as code: building code text with a marked rule turned into a ch
 relatedPosts: [constraint-based-design, parametric-floor-plan-generator, german-building-code]
 cta:
   titel: "Floor plans pre-checked against building codes"
-  text: "Load a German site, generate massing and furnished floor plans and see setbacks wall by wall under the MBO base rule."
+  text: "Load a German site, generate massing and furnished floor plans and see setbacks wall by wall under the building code of the site's state."
   knopf: "Join the waitlist"
   ziel: app
 faq:
@@ -106,13 +106,13 @@ The MBO adds one third only "below" 70 degrees; Bavaria's code includes 70 degre
 
 ## State variation, versions and explanations
 
-Germany has one model code and 16 state codes. The minimum setback is 3 m under the MBO but 2.50 m in Hamburg and Hesse; Bavaria has 1 H for certain large cities; Mecklenburg-Western Pomerania uses fixed depths per building class. A library needs one rule set per state ([all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/), in German). Each rule should carry source, legal version, effective date and test cases; each result should state its derivation, assumptions and what was not checked.
+Germany has one model code and 16 state codes. The minimum setback is 3 m under the MBO but 2.50 m in Hamburg, Hesse and Baden-Württemberg (2 m for walls up to 5 m wide in Baden-Württemberg); Bavaria has 1 H for certain large cities; Mecklenburg-Western Pomerania uses fixed depths per building class. A library needs one rule set per state ([all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/), in German). Each rule should carry source, legal version, effective date and test cases; each result should state its derivation, assumptions and what was not checked.
 
 Site-specific rules come from the <Begriff id="bebauungsplan">zoning plan (Bebauungsplan)</Begriff>: <Begriff id="grz">GRZ</Begriff>, <Begriff id="gfz">GFZ</Begriff>, <Begriff id="baugrenze">Baugrenze</Begriff>, storeys. The exchange standard [XPlanung](/de/blog/xplanung-bebauungsplan-digital/) (in German), currently XPlanGML 6.1, stores many contents as structured objects; written provisions can remain text.
 
 ## Coded rules in PLOTRA
 
-We build PLOTRA. It generates furnished floor plans and pre-checks them against building codes encoded as rules, with state profiles for Saxony and Bavaria and the MBO elsewhere. For the massing it checks <Begriff id="abstandsflaeche">setback zones</Begriff> wall by wall under the MBO base rule, with overlaps marked, and the 22 m high-rise threshold; deviating state setback rules are not modelled. Zoning plans appear as a map layer where states and cities publish them; PLOTRA does not compare designs with plan provisions.
+We build PLOTRA. It generates furnished floor plans and pre-checks them against building codes encoded as rules, with state profiles for all 16 states; the MBO applies only as a fallback when no state is detected. For the massing it checks <Begriff id="abstandsflaeche">setback zones</Begriff> wall by wall with the factor and minimum depth of the site's state, with overlaps marked, and the 22 m high-rise threshold; roof surcharges, averaging and gable rules of individual states are not modelled. Zoning plans appear as a map layer where states and cities publish them; PLOTRA does not compare designs with plan provisions.
 
 ## Further reading
 

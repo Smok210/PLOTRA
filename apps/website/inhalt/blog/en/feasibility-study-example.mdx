@@ -27,7 +27,7 @@ faq:
   - frage: "What data do you need for a feasibility study?"
     antwort: "At a minimum: the site (address or land parcel), the planning framework (in Germany a zoning plan or § 34 of the Federal Building Code for infill sites), the local parking requirements and the client's goals, such as unit count, unit mix and target group. Cost and revenue assumptions are added for the financial appraisal."
   - frage: "Does a software-based feasibility study replace approval by the building authority?"
-    antwort: "No. Software calculates metrics and pre-checks specific rules; PLOTRA, for example, checks setbacks under the basic rule of the German model building code and the 22 m high-rise threshold, and pre-checks floor plans against state building code profiles. Only the building authority can confirm what is permissible, for instance through a preliminary building decision (Bauvorbescheid)."
+    antwort: "No. Software calculates metrics and pre-checks specific rules; PLOTRA, for example, checks setbacks under the building code of the state where the site lies and the 22 m high-rise threshold, and pre-checks floor plans against that state's building code. Only the building authority can confirm what is permissible, for instance through a preliminary building decision (Bauvorbescheid)."
 ---
 
 <Todo>Platzhalter – article stays draft until all project data is available and the client has agreed to publication (including whether they may be named or must be anonymised)</Todo>
@@ -94,19 +94,19 @@ In this project: <Todo>Platzhalter – which building forms were chosen for each
 
 ### 3. Check setbacks and the high-rise threshold
 
-PLOTRA shows <Begriff id="abstandsflaeche">setback zones (Abstandsflächen)</Begriff> wall by wall under the basic rule of the German model building code (0.4 H, at least 3 m) and highlights overlaps. Setback rules of states that deviate from the model code are not modelled. Where state law differs, setbacks have to be recalculated; the differences are listed in the [article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German). PLOTRA also checks whether a building reaches the 22 m high-rise threshold.
+PLOTRA shows <Begriff id="abstandsflaeche">setback zones (Abstandsflächen)</Begriff> wall by wall with the factor and minimum depth of the state where the site lies (under the model building code 0.4 H, at least 3 m) and highlights overlaps. Roof surcharges, averaging and gable rules of individual states are not modelled and have to be recalculated; the differences are listed in the [article on setbacks in all 16 states](/de/blog/abstandsflaechen-berechnen-bundeslaender/) (in German). PLOTRA also checks whether a building reaches the 22 m high-rise threshold.
 
 In this project: <Todo>Platzhalter – which option had setback conflicts, where (site boundary, between own buildings) and how they were resolved; which state law applies and whether setbacks were recalculated</Todo>
 
 ### 4. Read metrics, unit mix and parking
 
-<Begriff id="bgf">Gross floor area (GFA)</Begriff>, FAR, site coverage, unit mix and parking update with every building. Parking follows from the parking ratio, as an underground garage, parking structure or surface parking, so every change updates the parking demand. How unit count and mix interact is covered in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
+<Begriff id="bgf">Gross floor area (GFA)</Begriff>, FAR, site coverage, unit mix and parking update with every building. Parking demand follows from the municipal parking bylaw (stored for 31 municipalities), otherwise from the state rule or the parking ratio you enter, planned as an underground garage, parking structure or surface parking, so every change updates the parking demand. How unit count and mix interact is covered in <Artikel k="unit-mix-optimization">Unit Mix Optimization</Artikel>.
 
 In this project: <Todo>Platzhalter – which parking ratio and parking solution were used and which net-to-gross assumption applied</Todo>
 
 ### 5. Floor plates
 
-PLOTRA divides buildings into apartments with a unit mix and generates furnished floor plans with stair cores, walls, doors and windows, pre-checked against the state profile (Saxony, Bavaria, otherwise the model code). Rooms and apartments show their areas; the plans can be edited directly. For a feasibility study, this is enough to check whether the assumed mix fits the building depth. More on this in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
+PLOTRA divides buildings into apartments with a unit mix and generates furnished floor plans with stair cores, walls, doors and windows, pre-checked against the building code of the state where the site lies. Rooms and apartments show their areas, including the living area under WoFlV per apartment; the plans can be edited directly. For a feasibility study, this is enough to check whether the assumed mix fits the building depth. More on this in <Artikel k="massing-to-floor-plan">From Massing to Floor Plan</Artikel>.
 
 In this project: <Todo>Platzhalter – whether floor plates were generated, for which option and what they revealed (e.g. building depth, number of cores)</Todo>
 
@@ -120,7 +120,7 @@ In this project: <Todo>Platzhalter – which exports were used and for what (e.g
 
 <Grafik bild="/img/blog/fallstudie-lageplan-en.svg" breite={1200} hoehe={490} alt="Feasibility study example with three massing options in a schematic site plan: the same inner-city site with different buildings and setback zones" unterschrift="Schematic options without dimensions – the real building forms follow with the project data." />
 
-The table sets the options side by side. All values come from PLOTRA; setbacks refer to the basic rule of the model building code (MBO).
+The table sets the options side by side. All values come from PLOTRA; setbacks refer to the building code of the site's state.
 
 | Metric | Option A | Option B | Option C |
 |---|---|---|---|
@@ -132,7 +132,7 @@ The table sets the options side by side. All values come from PLOTRA; setbacks r
 | Apartments | [placeholder] | [placeholder] | [placeholder] |
 | Unit mix | [placeholder] | [placeholder] | [placeholder] |
 | Parking spaces and solution | [placeholder] | [placeholder] | [placeholder] |
-| Setbacks met (MBO basic rule) | [placeholder] | [placeholder] | [placeholder] |
+| Setbacks met (state code) | [placeholder] | [placeholder] | [placeholder] |
 
 <Todo>Platzhalter – options table, for each option A, B, C: building form, storeys, GFA in m², FAR, site coverage, number of apartments, unit mix (shares), parking (number and solution: underground garage, parking structure, surface), setbacks met yes/no (with location of conflict)</Todo>
 
@@ -148,14 +148,14 @@ A feasibility study ends with a recommendation; the design follows later. Its fi
 
 ## Checks done outside PLOTRA
 
-PLOTRA does not check the following points. They belong in every feasibility study and have to be handled outside the tool:
+PLOTRA does not check the following points, or only in part. They belong in every feasibility study and have to be handled outside the tool:
 
 - Zoning plan parameters: no automatic check. Building lines, land use and density have to be compared by hand. Under § 34 BauGB, whether a project fits in remains a professional judgement.
-- State law on setbacks: PLOTRA uses the basic rule of the model building code. Different depths and special rules of the respective state have to be recalculated.
-- Parking bylaw: PLOTRA uses the municipal bylaw or state rule where one is stored, otherwise the parking ratio you enter. Whether the stored rule is current and whether the obligation can be bought out has to be checked against the state building code and the local bylaw.
+- State law on setbacks: PLOTRA uses the factor and minimum depth of the state. Roof surcharges, averaging and gable rules of the respective state have to be recalculated.
+- Parking bylaw: PLOTRA uses the municipal bylaw where one is stored (31 municipalities), otherwise the state rule or the parking ratio you enter. Whether the stored rule is current and whether the obligation can be bought out has to be checked against the state building code and the local bylaw.
 - Fire safety: not checked; the floor plans only measure the escape route from each apartment to the stair. Building class, second escape route and fire brigade access belong to the design; see the [article on building classes and escape routes](/de/blog/gebaeudeklassen-rettungswege-mbo/) (in German).
-- Accessibility: no check against DIN 18040-2, the German standard for accessible housing.
-- Living area under WoFlV: the floor plans show a living area per apartment, but a WoFlV calculation for letting or sale stays with you; GFA is not living area.
+- Accessibility: PLOTRA pre-checks door widths, hallways and manoeuvring spaces on the floor plan against DIN 18040-2, the German standard for accessible housing; thresholds, control heights, sanitary fittings and the building entrance remain design evidence.
+- Living area under WoFlV: the floor plans show it per apartment, but the binding calculation for letting or sale stays with you. For buildings without floor plans PLOTRA calculates only GFA and net floor area; GFA is not living area.
 - Costs and revenues: PLOTRA provides quantities, not prices.
 - Coordination with the city and neighbours, ground conditions, contamination, noise and heritage protection.
 

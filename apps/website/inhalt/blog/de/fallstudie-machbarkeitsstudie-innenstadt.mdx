@@ -27,7 +27,7 @@ faq:
   - frage: "Welche Daten braucht man für eine Machbarkeitsstudie?"
     antwort: "Mindestens das Grundstück (Adresse oder Flurstück), das Planungsrecht (Bebauungsplan oder § 34 BauGB), die örtliche Stellplatzsatzung und die Ziele des Bauherrn, etwa Wohnungszahl, Wohnungsmix und Zielgruppe. Für die Wirtschaftlichkeit kommen Kosten- und Erlösannahmen hinzu."
   - frage: "Ersetzt eine softwaregestützte Machbarkeitsstudie die Prüfung durch die Bauaufsicht?"
-    antwort: "Nein. Software rechnet Kennzahlen und prüft einzelne Regeln, in PLOTRA etwa Abstandsflächen nach der MBO-Grundregel und die Hochhausgrenze. Verbindlich klärt die Zulässigkeit nur die Bauaufsichtsbehörde, zum Beispiel über einen Bauvorbescheid."
+    antwort: "Nein. Software rechnet Kennzahlen und prüft einzelne Regeln, in PLOTRA etwa Abstandsflächen nach dem Landesrecht des Standorts und die Hochhausgrenze; Grundrisse prüft PLOTRA nach der Bauordnung des Landes vor. Verbindlich klärt die Zulässigkeit nur die Bauaufsichtsbehörde, zum Beispiel über einen Bauvorbescheid."
 ---
 
 <Todo>Platzhalter – Artikel bleibt draft, bis alle Projektdaten vorliegen und der Bauherr der Veröffentlichung zugestimmt hat (auch: Name nennen oder anonymisieren)</Todo>
@@ -88,25 +88,25 @@ Im Projekt: <Todo>Platzhalter – wie das Grundstück gewählt wurde (Adresse od
 
 ### 2. Baukörper zeichnen oder zu einer Ziel-GFZ generieren
 
-Baukörper lassen sich frei zeichnen, aus Bauformen wie Zeile, Winkel, Punkthaus und U-Form zusammensetzen oder zu einer Ziel-GFZ generieren. Geschosszahl und Dachform werden je Baukörper eingestellt, sodass jede Variante eine bestimmte Bauform und Höhe hat.
+Baukörper lassen sich frei zeichnen, aus Bauformen wie Zeile, Winkel, Punkthaus, U-Form und Blockrand zusammensetzen oder zu einer Ziel-GFZ generieren; der KI-Assistent erzeugt Varianten auch aus einer Beschreibung im Chat. Geschosszahl und Dachform werden je Baukörper eingestellt, sodass jede Variante eine bestimmte Bauform und Höhe hat.
 
 Im Projekt: <Todo>Platzhalter – welche Bauformen je Variante gewählt wurden und ob gezeichnet oder generiert wurde</Todo>
 
 ### 3. Abstandsflächen und Hochhausgrenze prüfen
 
-PLOTRA zeigt die <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise nach der Grundregel der Musterbauordnung (0,4 H, mindestens 3 m) und markiert Überschneidungen. Landesprofile gibt es für Sachsen und Bayern, die übrigen Länder rechnen nach der Musterbauordnung. Wo das Landesrecht abweicht, muss nachgerechnet werden; die Unterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen in allen 16 Bundesländern</Artikel>. Außerdem prüft PLOTRA, ob ein Baukörper die Hochhausgrenze von 22 m erreicht.
+PLOTRA zeigt die <Begriff id="abstandsflaeche">Abstandsflächen</Begriff> wandweise mit Faktor und Mindesttiefe des Landes, in dem das Grundstück liegt (nach MBO 0,4 H, mindestens 3 m), und markiert Überschneidungen. Dachzuschläge, Mittelwert- und Giebelregeln einzelner Länder sind nicht abgebildet und müssen nachgerechnet werden; die Unterschiede zeigt <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen in allen 16 Bundesländern</Artikel>. Außerdem prüft PLOTRA, ob ein Baukörper die Hochhausgrenze von 22 m erreicht.
 
 Im Projekt: <Todo>Platzhalter – welche Variante Abstandsflächen-Konflikte hatte, wo (Nachbargrenze, zwischen eigenen Baukörpern) und wie sie gelöst wurden; welches Landesrecht gilt und ob nachgerechnet wurde</Todo>
 
 ### 4. Kennzahlen, Wohnungsmix und Stellplätze ablesen
 
-<Begriff id="bgf">BGF</Begriff>, GFZ, GRZ, Wohnungsmix und Stellplätze ändern sich mit jedem Baukörper. Die Stellplätze ergeben sich aus dem Stellplatzschlüssel, wahlweise als Tiefgarage, Parkhaus oder oberirdisch. Bei jeder Änderung ist sichtbar, wie sich eine zusätzliche Etage auf Wohnungszahl und Stellplatzbedarf auswirkt. Wie Wohnungszahl und Mix zusammenhängen, vertieft <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
+<Begriff id="bgf">BGF</Begriff>, GFZ, GRZ, Wohnungsmix und Stellplätze ändern sich mit jedem Baukörper. Der Stellplatzbedarf ergibt sich aus der Stellplatzsatzung (für 31 Gemeinden hinterlegt), sonst aus der Landesregel oder dem eingegebenen Schlüssel; geplant wird wahlweise als Tiefgarage, Parkhaus oder oberirdisch. Bei jeder Änderung ist sichtbar, wie sich eine zusätzliche Etage auf Wohnungszahl und Stellplatzbedarf auswirkt. Wie Wohnungszahl und Mix zusammenhängen, vertieft <Artikel k="unit-mix-optimization">Wohnungsmix optimieren</Artikel>.
 
 Im Projekt: <Todo>Platzhalter – welcher Stellplatzschlüssel und welche Stellplatzlösung angesetzt wurden und welche Annahme zur Netto-Brutto-Relation galt</Todo>
 
 ### 5. Grundrisse erzeugen
 
-PLOTRA teilt die Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Eine Wohnfläche nach WoFlV berechnet PLOTRA nicht. Für eine Machbarkeitsstudie reicht das, um zu prüfen, ob der angenommene Mix in die Gebäudetiefe passt. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
+PLOTRA teilt die Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die sich im Editor anpassen lassen. Die Grundrisse werden nach der Bauordnung des Landes vorgeprüft und weisen die Wohnfläche nach WoFlV je Wohnung aus. Für eine Machbarkeitsstudie reicht das, um zu prüfen, ob der angenommene Mix in die Gebäudetiefe passt. Mehr dazu in <Artikel k="massing-to-floor-plan">Von der Volumenstudie zum Grundriss</Artikel>.
 
 Im Projekt: <Todo>Platzhalter – ob Grundrisse erzeugt wurden, für welche Variante und welche Erkenntnis sie brachten (z. B. Gebäudetiefe, Zahl der Kerne)</Todo>
 
@@ -120,7 +120,7 @@ Im Projekt: <Todo>Platzhalter – welche Exporte genutzt wurden und wofür (z. B
 
 <Grafik bild="/img/blog/fallstudie-lageplan-de.svg" breite={1200} hoehe={490} alt="Machbarkeitsstudie Beispiel mit drei Bebauungsvarianten im schematischen Lageplan: dasselbe Innenstadtgrundstück mit unterschiedlichen Baukörpern und Abstandsflächen" unterschrift="Schematische Varianten ohne Maße – die echten Bauformen folgen mit den Projektdaten." />
 
-Die Tabelle stellt die Varianten nebeneinander. Alle Werte stammen aus PLOTRA; die Abstandsflächen beziehen sich auf die MBO-Grundregel.
+Die Tabelle stellt die Varianten nebeneinander. Alle Werte stammen aus PLOTRA; die Abstandsflächen beziehen sich auf das Landesrecht des Standorts.
 
 | Kennzahl | Variante A | Variante B | Variante C |
 |---|---|---|---|
@@ -132,7 +132,7 @@ Die Tabelle stellt die Varianten nebeneinander. Alle Werte stammen aus PLOTRA; d
 | Wohnungen (WE) | [Platzhalter] | [Platzhalter] | [Platzhalter] |
 | Wohnungsmix | [Platzhalter] | [Platzhalter] | [Platzhalter] |
 | Stellplätze und Lösung | [Platzhalter] | [Platzhalter] | [Platzhalter] |
-| Abstandsflächen (MBO-Grundregel) eingehalten | [Platzhalter] | [Platzhalter] | [Platzhalter] |
+| Abstandsflächen (Landesrecht) eingehalten | [Platzhalter] | [Platzhalter] | [Platzhalter] |
 
 <Todo>Platzhalter – Variantentabelle, je Variante A, B, C: Bauform, Geschosse, BGF in m², GFZ, GRZ, Zahl der Wohnungen, Wohnungsmix (Anteile), Stellplätze (Zahl und Lösung: Tiefgarage, Parkhaus, oberirdisch), Abstandsflächen eingehalten ja/nein (mit Ort des Konflikts)</Todo>
 
@@ -148,14 +148,14 @@ Eine Machbarkeitsstudie endet mit einer Empfehlung, die sich auf die Kennzahlen 
 
 ## Manuell geprüfte Punkte
 
-Diese Punkte gehören in jede Machbarkeitsstudie, PLOTRA prüft sie aber nicht:
+Diese Punkte gehören in jede Machbarkeitsstudie, PLOTRA prüft sie nicht oder nur teilweise:
 
 - **Festsetzungen des Bebauungsplans:** Es gibt keinen automatischen Abgleich. Baugrenzen, Baulinien, Art der Nutzung und Maß der Nutzung müssen Sie selbst mit den Varianten vergleichen. Im Innenbereich nach § 34 BauGB bleibt das Einfügen eine fachliche Beurteilung.
-- **Landesrecht bei Abstandsflächen:** PLOTRA rechnet mit 0,4 H, mindestens 3 m; Landesprofile gibt es nur für Sachsen und Bayern. Abweichende Tiefen und Sonderregeln des jeweiligen Landes sind nachzurechnen.
-- **Stellplatzsatzung:** PLOTRA rechnet mit dem eingegebenen Schlüssel. Welcher Schlüssel gilt und ob die Herstellungspflicht abgelöst werden kann, regeln Landesbauordnung und örtliche Satzung.
-- **Brandschutz und Rettungswege:** keine Prüfung. Gebäudeklasse, zweiter Rettungsweg und Anleiterbarkeit gehören zur Planung, siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
-- **Barrierefreiheit:** keine Prüfung nach DIN 18040-2.
-- **Wohnfläche nach WoFlV:** noch nicht berechnet; die BGF ist keine Wohnfläche, siehe <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen</Artikel>.
+- **Landesrecht bei Abstandsflächen:** PLOTRA rechnet mit Faktor und Mindesttiefe des Landes. Dachzuschläge, Mittelwert- und Giebelregeln des jeweiligen Landes sind nachzurechnen.
+- **Stellplatzsatzung:** PLOTRA rechnet nach der Satzung, wo eine hinterlegt ist (31 Gemeinden), sonst nach der Landesregel oder dem eingegebenen Schlüssel. Ob die hinterlegte Regel aktuell ist und ob die Herstellungspflicht abgelöst werden kann, regeln Landesbauordnung und örtliche Satzung.
+- **Brandschutz und Rettungswege:** keine Prüfung; die Grundrisse messen nur den Rettungsweg aus jeder Wohnung bis zum Treppenraum. Gebäudeklasse, zweiter Rettungsweg und Anleiterbarkeit gehören zur Planung, siehe <Artikel k="gebaeudeklassen-mbo">Gebäudeklassen und Rettungswege nach MBO</Artikel>.
+- **Barrierefreiheit:** PLOTRA prüft Türbreiten, Flure und Bewegungsflächen nach DIN 18040-2 am Grundriss vor; Schwellen, Bedienhöhen, Sanitärobjekte und Hauseingang bleiben Nachweis der Planung.
+- **Wohnfläche nach WoFlV:** Die Grundrisse weisen sie je Wohnung aus, die verbindliche Berechnung für Vermietung oder Verkauf bleibt bei Ihnen. Für Baukörper ohne Grundrisse rechnet PLOTRA nur BGF und NUF; die BGF ist keine Wohnfläche, siehe <Artikel k="wohnflaeche-bgf">Wohnfläche berechnen</Artikel>.
 - **Kosten und Erlöse:** PLOTRA liefert Mengen, keine Preise.
 - **Abstimmung mit Stadt und Nachbarn**, Baugrund, Altlasten, Lärm und Denkmalschutz.
 

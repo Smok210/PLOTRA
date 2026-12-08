@@ -45,7 +45,7 @@ The usual estimate is <Begriff id="bgf">gross floor area (GFA)</Begriff> × <Beg
 
 ## Worked example: from massing to floor plan
 
-A bar of 34 × 12 m with four storeys, 1,632 m² of floor area in total. The estimate with 0.75 and 70 m² gives about 17 apartments. The PLOTRA division engine splits the same bar into apartments. At this length it forms two sections with one stair core each; for each section we choose a two-unit core or a three-unit core (German *Zweispänner* and *Dreispänner*):
+A bar of 34 × 12 m with four storeys, 1,632 m² of floor area in total. The estimate with 0.75 and 70 m² gives about 17.5 apartments. The PLOTRA division engine splits the same bar into apartments. At this length it forms two sections with one stair core each; for each section we choose a two-unit core or a three-unit core (German *Zweispänner* and *Dreispänner*):
 
 <Grafik bild="/img/blog/plan-zwei-zweispaenner-en.svg" breite={1200} hoehe={602} alt="Two two-unit cores from the PLOTRA engine: 34 × 12 m bar with two stair cores and four 2-bedroom apartments of 74 and 75 m²" unterschrift="Two two-unit cores: four 2-bedroom apartments per floor." />
 
@@ -57,7 +57,7 @@ A bar of 34 × 12 m with four storeys, 1,632 m² of floor area in total. The est
 
 | Division | Units per floor | Total units | Avg. unit | Net-to-gross |
 |---|---:|---:|---:|---:|
-| Rule of thumb | – | about 17 | 70 m² | 0.75 |
+| Rule of thumb | – | about 17.5 | 70 m² | 0.75 |
 | Two two-unit cores | 4 | 16 | 74 m² | 0.73 |
 | Two-unit plus three-unit core | 5 | 20 | 59 m² | 0.72 |
 | Two three-unit cores | 6 | 24 | 48 m² | 0.71 |
@@ -80,7 +80,7 @@ Corners need their own division: the inside of the angle creates a poorly lit zo
 
 ## Dividing the massing in PLOTRA
 
-We build PLOTRA. It generates furnished apartment floor plans from the massing and pre-checks them against building codes: state profiles for Saxony and Bavaria, the model code elsewhere. Massing, division into apartments and metrics live in the same model, and floor plans are editable directly. The screenshots come from a demo project in Dresden.
+We build PLOTRA. It generates furnished apartment floor plans from the massing and pre-checks them against the building code of the state where the site lies, with profiles for all 16 states. Massing, division into apartments and metrics live in the same model, and floor plans are editable directly. The screenshots come from a demo project in Dresden.
 
 <Grafik bild="/img/blog/screens/plotra-baukoerper-de.webp" breite={1600} hoehe={850} alt="PLOTRA massing generator: perimeter block on a site in Dresden with target FAR 3.0 and storey range in the side panel" unterschrift="Massing: set target FAR, storey range, building form and setbacks (German interface)." />
 

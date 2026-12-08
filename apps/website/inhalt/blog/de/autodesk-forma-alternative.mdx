@@ -17,7 +17,7 @@ imageAlt: "Autodesk Forma Alternative: PLOTRA und Forma im schematischen Verglei
 relatedPosts: [floor-plan-generator-comparison, plotra-vs-testfit, plotra-vs-hektar]
 cta:
   titel: "Ihre Volumenstudie nach deutschem Baurecht prüfen"
-  text: "Grundstück über Adresse oder Flurstück laden, Baukörper setzen oder zu einer Ziel-GFZ generieren und Abstandsflächen nach der MBO-Grundregel wandweise sehen."
+  text: "Grundstück über Adresse oder Flurstück laden, Baukörper setzen oder zu einer Ziel-GFZ generieren und Abstandsflächen nach dem Landesrecht des Standorts wandweise sehen."
   knopf: "Auf die Warteliste"
   ziel: app
 faq:
@@ -67,14 +67,14 @@ Zur Produktfamilie gehören außerdem Forma Board für gemeinsame Entwurfsprüfu
 | Kriterium | Autodesk Forma (Site Design / Building Design) | PLOTRA |
 |---|---|---|
 | Fokus und Phase | Geländeplanung, Machbarkeit und Entwurfsplanung bis zur Übergabe an Revit | frühe Bebauungsstudie im Wohnungsbau, vom Grundstück bis zum Grundriss mit Möbeln und zum Präsentationsblatt |
-| Region und Baurecht | international; Kontextdaten je nach Land unterschiedlich; Prüfung nach deutschem Bauordnungsrecht nicht öffentlich angegeben | beginnt mit deutschem Baurecht; Abstandsflächen 0,4 H, mindestens 3 m; Landesprofile für Sachsen und Bayern, sonst Musterbauordnung |
+| Region und Baurecht | international; Kontextdaten je nach Land unterschiedlich; Prüfung nach deutschem Bauordnungsrecht nicht öffentlich angegeben | beginnt mit deutschem Baurecht; Abstandsflächen nach dem Landesrecht des Standorts; Grundrisse nach Landesprofilen aller 16 Länder |
 | Ebene | Baukörper, Geschoss, Wohnung, Fassade (Fassade in Building Design) | Baukörper; Grundrisse mit Wänden, Türen, Fenstern und Möbeln, im Editor anpassbar |
-| Regeln und Prüfungen | Flächenkennzahlen, Wohnungsmix, Parken; Umweltanalysen (Sonne, Tageslicht, Wind, Lärm, Mikroklima, Solarenergie) | GRZ, GFZ, <Begriff id="bgf">BGF</Begriff>, Wohnungsmix, Stellplätze aus Stellplatzschlüssel; Abstandsflächen wandweise mit markierten Überschneidungen; Hochhausgrenze 22 m; Besonnung je Wohnung; Lärm aus der Lärmkarte |
+| Regeln und Prüfungen | Flächenkennzahlen, Wohnungsmix, Parken; Umweltanalysen (Sonne, Tageslicht, Wind, Lärm, Mikroklima, Solarenergie) | GRZ, GFZ, <Begriff id="bgf">BGF</Begriff>, Wohnungsmix, Stellplatzbedarf nach Satzung, Landesregel oder Schlüssel; Abstandsflächen wandweise mit markierten Überschneidungen; Hochhausgrenze 22 m; Besonnung je Wohnung; Lärm aus der Lärmkarte |
 | Bebauungsplan | Abgleich mit Festsetzungen nicht öffentlich angegeben | Kartenebene, wo Länder oder Städte sie bereitstellen; kein automatischer Abgleich |
 | Datenimport | Data Marketplace, IFC, OBJ, Rhino-Erweiterung | Grundstück über Adresse oder Flurstück, Gelände und Umgebung; Zeichnungen als DXF, KML oder KMZ |
 | Export | OBJ, IFC (Beta), PNG, SVG, CSV; Revit nativ | PDF A3/A4, PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC, XLSX, CSV |
 | Plattform | Browser (Chrome), Cloud, API über Autodesk Platform Services | Browser |
-| Preis-Modell | Site Design als Abonnement (monatlich, jährlich, drei Jahre), Preise auf der Produkt- und Kaufseite; auch in der AEC Collection; 30 Tage Testversion | geschlossene Beta |
+| Preis-Modell | Site Design als Abonnement (monatlich, jährlich, drei Jahre), Preise auf der Produkt- und Kaufseite; auch in der AEC Collection; 30 Tage Testversion | Warteliste |
 
 Stand der Angaben zu Forma: November 2026.
 <Todo>verifizieren – Angaben zu Autodesk Forma laut https://www.autodesk.com/de/products/forma-site-design/overview (Preise, FAQ) und https://www.autodesk.com/products/forma-site-design/product-details, Stand November 2026</Todo>
@@ -83,8 +83,8 @@ Stand der Angaben zu Forma: November 2026.
 
 Forma deckt viele Länder, Analysen und Schnittstellen ab. PLOTRA hat einen engeren Umfang und beginnt beim deutschen Bauordnungs- und Planungsrecht, nach dem sich die erste Frage zu einem Grundstück meist entscheidet.
 
-- **Abstandsflächen wandweise.** PLOTRA rechnet für jede Außenwand die Abstandsfläche nach der MBO-Grundregel: 0,4 H, mindestens 3 m, Dächer unter 70° zu einem Drittel angerechnet. Überschneidungen werden markiert. Landesprofile gibt es für Sachsen und Bayern, die übrigen Länder rechnen nach der Musterbauordnung; wie stark die Länder abweichen, zeigt der Artikel <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen: alle Bundesländer</Artikel>.
-- **Deutsche Kennzahlen.** GRZ, GFZ, BGF, Wohnungsmix und Stellplätze ändern sich mit jedem Baukörper. Baukörper lassen sich zeichnen, aus Zeile, Winkel, Punkthaus und U-Form zusammensetzen oder zu einer Ziel-GFZ generieren; der KI-Assistent erzeugt und ändert Varianten auch per Chat.
+- **Abstandsflächen wandweise.** PLOTRA rechnet für jede Außenwand die Abstandsfläche mit Faktor und Mindesttiefe des Landes, in dem das Grundstück liegt, nach MBO etwa 0,4 H, mindestens 3 m; Dächer unter 70° werden zu einem Drittel angerechnet. Überschneidungen werden markiert. Dachzuschläge, Mittelwert- und Giebelregeln einzelner Länder sind nicht abgebildet; wie stark die Länder abweichen, zeigt der Artikel <Artikel k="abstandsflaechen-bundeslaender">Abstandsflächen berechnen: alle Bundesländer</Artikel>.
+- **Deutsche Kennzahlen.** GRZ, GFZ, BGF, Wohnungsmix und Stellplätze ändern sich mit jedem Baukörper. Baukörper lassen sich zeichnen, aus Zeile, Winkel, Punkthaus, U-Form und Blockrand zusammensetzen oder zu einer Ziel-GFZ generieren; der KI-Assistent erzeugt und ändert Varianten auch per Chat.
 - **Vom Baukörper zur Wohnung.** PLOTRA teilt Baukörper in Wohnungen und erzeugt Grundrisse mit Treppenkernen, Wänden, Türen, Fenstern und Möbeln, die im Editor angepasst werden können.
 - **Ohne Revit.** PLOTRA setzt kein Revit und keine Collection voraus. Ergebnisse lassen sich als DXF, 3DM, IFC, OBJ oder Tabelle in andere Werkzeuge übernehmen.
 
@@ -147,9 +147,11 @@ PLOTRA ist ein Werkzeug im Browser für die frühe Bebauungsstudie nach deutsche
 Grenzen:
 
 - Grundrisse ersetzen keine Entwurfsplanung.
-- Landesprofile nur für Sachsen und Bayern, die übrigen Länder nach der Musterbauordnung.
+- Abstandsflächen ohne Dachzuschläge, Mittelwert- und Giebelregeln einzelner Länder.
 - Kein Abgleich mit Festsetzungen; Bebauungspläne nur als Kartenebene, wo Länder oder Städte sie bereitstellen.
-- Keine Prüfung von Rettungswegen, Barrierefreiheit oder Wohnfläche nach WoFlV.
+- Kein Brandschutzkonzept: Die Grundrisse messen den Rettungsweg bis zum Treppenraum, zweiter Rettungsweg und Feuerwehrzufahrt bleiben Planung.
+- Barrierefreiheit nach DIN 18040-2 wird am Grundriss vorgeprüft; Schwellen, Bedienhöhen und Sanitärobjekte bleiben Nachweis der Planung.
+- Wohnfläche nach WoFlV nur in den Grundrissen, nicht für Baukörper ohne Grundrisse.
 - Fokus auf Deutschland; PLOTRA ist ein junges Produkt.
 
 Weitere Vergleiche: <Artikel k="plotra-vs-testfit">PLOTRA und TestFit</Artikel> sowie <Artikel k="plotra-vs-hektar">PLOTRA und Hektar</Artikel>.
