@@ -106,8 +106,8 @@ const de = {
   },
   features: {
     kicker: 'Funktionen',
-    h: 'Sonne, Gelände, Fassade. *Alles im selben Modell.*',
-    text: 'Ändern Sie ein Geschoss, rechnet PLOTRA Schatten, Stellplätze, Kennzahlen und Abstandsflächen sofort neu. Sie sehen gleich, ob die Variante trägt.',
+    h: 'Alle Werkzeuge *im selben Modell.*',
+    text: 'Änderungen am Entwurf aktualisieren Schatten, Stellplätze, Kennzahlen und Abstandsflächen.',
     items: {
       sun: { t: 'Sonne und Belichtung', p: 'Besonnung je Wohnung nach DIN EN 17037, Sonnenstunden auf Fassaden und Gelände, Belichtung je Fassadenkante.', tabs: [['Je Wohnung', '<b>21. März</b> · rot unter 1,5 h'], ['Simulation', '<b>21. März</b> · Sonnenstunden'], ['Je Fassade', 'Sonnenstunden je <b>Fassadenkante</b>']] },
       ter: { t: 'Gelände', p: 'Ebene Flächen ins Gelände legen, Höhe und Böschung wählen. PLOTRA rechnet Abtrag, Auftrag und Massenbilanz.' },
@@ -340,8 +340,8 @@ const en = {
   },
   features: {
     kicker: 'Features',
-    h: 'Sun, terrain, facade. *All in one model.*',
-    text: 'Change a storey and PLOTRA recalculates shadows, parking, key figures and setbacks at once. You see straight away whether the option holds.',
+    h: 'All tools *in one model.*',
+    text: 'Changes to the design update shadows, parking, key figures and setbacks.',
     items: {
       sun: { t: 'Sun and daylight', p: 'Sunlight per apartment to DIN EN 17037, sun hours on facades and ground, daylight per facade edge.', tabs: [['Per unit', '<b>21 March</b> · red below 1.5 h'], ['Simulation', '<b>21 March</b> · sun hours'], ['Per facade', 'Sun hours per <b>facade edge</b>']] },
       ter: { t: 'Terrain', p: 'Lay level areas into the terrain and set height and embankment slope. PLOTRA calculates cut, fill and the mass balance.' },
