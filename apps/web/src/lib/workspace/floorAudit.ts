@@ -475,20 +475,23 @@ function auditGarageFloor(lv: BasementLevel, frame: number, opts: BasementAuditO
   }
   const reached = (p: P) => { const k = cellOf(p); return k >= 0 && !!reach[k]; };
   // Fahrweg (Nutzer 08.12.2026: „von der Rampe muss ein Auto ungehindert bis zu jedem Stellplatz fahren“): Boden um die halbe
-  // Fahrzeugbreite verkleinert (Gassenbreite, an der Rampe vorbei deren Breite), Flutung von der Abfahrt vor der Mündung – die Gasse vor
+  // Fahrzeugbreite (Kreisscheibe) verkleinert (Gassenbreite, an der Rampe vorbei deren Breite), Flutung von der Abfahrt vor der Mündung – die Gasse vor
   // jedem Platz muss erreicht werden; ein Raum, der die Gasse einschnürt, unterbricht den Weg
   if (ramps.length && nSpotNeed) {
     const rampW = Math.min(...ramps.filter((r) => r.length === 4).map((r) => Math.hypot(r[1]![0] - r[0]![0], r[1]![1] - r[0]![1])));
     const R = Math.max(1.25, Math.min(a, Number.isFinite(rampW) ? rampW : a) / 2 - DRIVE_TOL_M);
     const w = Math.max(0, Math.ceil(R / G - 0.5));
-    const S = new Int32Array((nu + 1) * (nv + 1));
-    for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) S[(i + 1) * (nv + 1) + j + 1] = (cls[i * nv + j] ? 0 : 1) + S[i * (nv + 1) + j + 1]! + S[(i + 1) * (nv + 1) + j]! - S[i * (nv + 1) + j]!;
+    // Fahrzeug als Kreisscheibe (Breite in jeder Richtung gleich – ein Quadrat im Raster verlangte schräg zum Raster bis zu 41 % mehr)
+    const disc: number[] = [];
+    for (let x = -w; x <= w; x++) for (let y = -w; y <= w; y++) if (x * x + y * y <= (w + 0.5) * (w + 0.5)) disc.push(x * nv + y);
     const ok = new Uint8Array(nu * nv);
     for (let i = w; i < nu - w; i++)
       for (let j = w; j < nv - w; j++) {
-        if (!cls[i * nv + j]) continue;
-        const a0 = i - w, a1 = i + w, b0 = j - w, b1 = j + w;
-        if (S[(a1 + 1) * (nv + 1) + b1 + 1]! - S[a0 * (nv + 1) + b1 + 1]! - S[(a1 + 1) * (nv + 1) + b0]! + S[a0 * (nv + 1) + b0]! === 0) ok[i * nv + j] = 1;
+        const k0 = i * nv + j;
+        if (!cls[k0]) continue;
+        let all = 1;
+        for (const o of disc) if (!cls[k0 + o]) { all = 0; break; }
+        ok[k0] = all;
       }
     const mouths: { r: Ring; x0: number; x1: number; y0: number; y1: number }[] = ramps
       .filter((r) => r.length === 4)

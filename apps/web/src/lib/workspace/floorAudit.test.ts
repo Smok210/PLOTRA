@@ -163,8 +163,17 @@ describe('Prüfstand EG/UG Neustadt 848/a', () => {
       return Math.hypot(e0[0] + ex * k - p[0], e0[1] + ey * k - p[1]) < 0.1;
     }));
     const moved = g.spots.map((q) => (atWall(q) ? (q.map((p) => add(p, unit(q[3]!, q[0]!), 1.5)) as Ring) : q));
-    expect(moved.some((q, i) => q !== g.spots[i])).toBe(true);
-    expect(rulesOf({ ...lv, garages: [{ ...g, spots: moved }, ...lv.garages.slice(1)] }).has('ug.wallStrip')).toBe(true);
+    if (moved.some((q, i) => q !== g.spots[i])) expect(rulesOf({ ...lv, garages: [{ ...g, spots: moved }, ...lv.garages.slice(1)] }).has('ug.wallStrip')).toBe(true);
+    else {
+      // alle Reihen stehen am Band (Nebenräume unter den Fassaden, Nutzer 09.12.2026): ein Platz 1,5 m vor der längsten Außenwand
+      const [e0, e1] = [...edges].sort((x, y) => Math.hypot(y[1][0] - y[0][0], y[1][1] - y[0][1]) - Math.hypot(x[1][0] - x[0][0], x[1][1] - x[0][1]))[0]!;
+      const te = unit(e0, e1), me: [number, number] = [(e0[0] + e1[0]) / 2, (e0[1] + e1[1]) / 2];
+      let ne: [number, number] = [-te[1], te[0]];
+      const pir = (q: [number, number], r: Ring) => { let c = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i]![1] > q[1]) !== (r[j]![1] > q[1]) && q[0] < ((r[j]![0] - r[i]![0]) * (q[1] - r[i]![1])) / (r[j]![1] - r[i]![1]) + r[i]![0]) c = !c; return c; };
+      if (!lv.outline.some((r) => pir(add(me, ne, 1), r))) ne = [-ne[0], -ne[1]];
+      const sp: Ring = [add(add(me, te, 1.25), ne, 6.5), add(add(me, te, -1.25), ne, 6.5), add(add(me, te, -1.25), ne, 1.5), add(add(me, te, 1.25), ne, 1.5)];
+      expect(rulesOf({ ...lv, rooms: [], otherRooms: [], cores: [], otherCores: [], garages: [{ ...g, spots: [sp], ramp: null, rests: [] }] }).has('ug.wallStrip')).toBe(true);
+    }
     // ein Nebenraum weg: seine Fläche bliebe leer (je Zonenstück EIN Nebenraum, Nutzer 08.12.2026 – früher der größte Abstellraum;
     // die großen Nebenräume liegen jetzt zwischen zwei Fahrflächen, ohne sie wäre ihr Boden eine Durchfahrt (route), keine Sackfläche)
     const ancs = [...lv.rooms].filter((r) => r.kind === 'ancillary').sort((x, y) => y.area - x.area);
