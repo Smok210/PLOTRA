@@ -40,8 +40,10 @@
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
-  import { sheetFrame } from '../lib/workspace/sheetFrame';
-  import { basementOverview } from '../lib/workspace/basementPlan';
+  import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
+  import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
+  import { outerWallThickness } from '../lib/workspace/outerWall';
+  import { EG_BLOCK, groundFloorVariants, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -126,8 +128,26 @@
   const fpJob = $derived(building ? (detailedPlans.entries[building.id]?.job ?? null) : null);
   /** detaillierte Grundrisse (Server); während der Berechnung die vorläufig beste Variante je Abschnitt */
   const hasUnits = $derived(!!building && !!fp && fp.units.length > 0);
+  /**
+   * Erdgeschoss mit Gewerbe als bearbeitbarer Grundriss (Nutzer 09.12.2026: „wie die Obergeschosse“): je Abschnitt eine Variante aus
+   * dem EG-Plan im Rahmen des Regelgeschosses (groundFloorModel.ts), Abschnittsnummer EG_BLOCK + Abschnitt
+   */
+  const ground = $derived.by(() => {
+    if (!building || plan.floor !== 0 || calculating) return null;
+    const pl = effectivePlans(building);
+    if (!hasGroundFloorPlan(building, pl)) return null;
+    const gp = groundFloorOf(building, ws.objects, pl);
+    const v = gp ? groundFloorVariants(gp, pl, outerWallThickness(pl)) : [];
+    if (!gp || !v.length) return null;
+    return { gp, plans: v.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1', buildingId: building.id, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false })) };
+  });
+  const groundPlans = $derived(ground?.plans ?? null);
+  /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
+  const groundGp = $derived(ground?.gp ?? null);
+  /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
+  const srcBlock = (bi: number) => (isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
-  const detailed = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
+  const detailed = $derived(groundPlans ?? (!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly }))));
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
@@ -160,7 +180,7 @@
     if (canEdit || ws.readOnly) return null;
     if (overview) return 'overview';
     if (pinwheel && mode === 'final') return 'pinwheel';
-    if (fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
+    if (!groundPlans && fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
     if (mode === 'final' && building && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'stage3-all';
     return null;
   });
@@ -184,7 +204,7 @@
   // nur in Abschnitten ohne angezeigten Grundriss (schematische Ansicht); jede Änderung ist ein Rückgängig-Schritt des Arbeitsbereichs
   let dividing = $state(false);
   let mergeFrom = $state<string | null>(null);
-  const divisionBlocks = $derived(building && !overview ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
+  const divisionBlocks = $derived(building && !overview && !groundPlans ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
   const canDivide = $derived(!ws.readOnly && !editing && divisionBlocks.length > 0);
   $effect(() => { if (!canDivide && dividing) { dividing = false; mergeFrom = null; } });
   const selUnit = $derived.by(() => {
@@ -1328,7 +1348,7 @@
    *  Ergebnis als Hintergrund für Abschnitte, die noch nichts haben */
   const zoned = $derived.by(() => {
     if (!fp) return [];
-    const done = new Set(detailed.map((x) => x.blockIndex));
+    const done = new Set(detailed.map((x) => srcBlock(x.blockIndex)));
     // Abschnitte mit Grundriss ohne Umriss-Unterlage (sonst schiene sie durch Tür- und Fensteröffnungen)
     return fp.units.filter((u) => !done.has(u.blockIndex)).map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null }));
   });
@@ -1425,14 +1445,8 @@
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     if (overview) {
-      for (const h of houses)
-        for (const r of h.fp?.outline ?? [])
-          for (const [x, y] of r) {
-            const [X, Y] = h.tf(x, y);
-            minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
-          }
-      // derselbe Ausschnitt wie die UG-Übersicht (BasementSheet): Tiefgaragen in Weltlage einbeziehen
-      for (const r of basementOverview(allBuildings, ws.objects, 1)?.outline ?? [])
+      // derselbe Ausschnitt in allen Geschossen samt EG und UG (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026)
+      for (const r of overviewFrameRings(allBuildings, ws.objects))
         for (const [x, y] of r) {
           minX = Math.min(minX, x); minY = Math.min(minY, -y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, -y);
         }
@@ -2688,6 +2702,15 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            {#if groundGp}
+              <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
+              <g pointer-events="none">
+                {#each groundGp.blocks as gb, gi (gi)}
+                  {#each gb.columns as r, i (i)}<path d={d(r)} fill={SK.graphite100} stroke="none" />{/each}
+                  {#each gb.mailboxes as m, i (i)}<path d={d(m.ring)} fill={SK.graphite50} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke"><title>{t('Mailboxes')}: {m.columns * 5}</title></path>{/each}
+                {/each}
+              </g>
+            {/if}
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
@@ -2698,7 +2721,7 @@
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
-            {#if fp.coreBlocks && !detailed.some((x) => x.blockIndex === fp.coreBlocks![i])}
+            {#if fp.coreBlocks && !detailed.some((x) => srcBlock(x.blockIndex) === fp.coreBlocks![i])}
               <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}

@@ -16,11 +16,11 @@
   import { basementOverview, basementPlan, type BasementRoom } from '../lib/workspace/basementPlan';
   import { garageColumns } from '../lib/workspace/groundFloorOf';
   import { floorName } from '../lib/workspace/floorName';
-  import { pointInRing, ringArea, type Ring } from '../lib/workspace/floorPlan';
+  import { hasPlanDivision, pointInRing, ringArea, type Ring } from '../lib/workspace/floorPlan';
   import polygonClipping from 'polygon-clipping';
   import { CELLAR_SPOT_SHARE, centroidOf } from '@plotra/engine/basement';
   import { sheetAngle } from '../lib/workspace/planOrientation';
-  import { sheetFrame } from '../lib/workspace/sheetFrame';
+  import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { floorPlanDXF } from '../lib/export/dxf';
   import { downloadBlob, safeName } from '../lib/scene/exporters';
   import { formatNumber } from '../lib/util/math';
@@ -29,6 +29,7 @@
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
   import { PanZoom } from '../lib/workspace/panZoom.svelte';
+  import { untrack } from 'svelte';
   import SheetViewControls from './SheetViewControls.svelte';
   import { outerWallInner, outerWallThickness, OUTER_WALL_M } from '../lib/workspace/outerWall';
 
@@ -74,7 +75,10 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of lv ? (!overview && frame?.rings.length ? frame.rings : [...lv.outline, ...lv.above]) : [])
+    // Übersicht: derselbe Ausschnitt wie die Geschosse darüber (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026)
+    const frameHouses = ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject));
+    const ov = overview ? overviewFrameRings(frameHouses, ws.objects) : [];
+    for (const r of lv ? (overview ? (ov.length ? ov : [...lv.outline, ...lv.above]) : frame?.rings.length ? frame.rings : [...lv.outline, ...lv.above]) : [])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
         minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
@@ -90,10 +94,16 @@
   const pz = new PanZoom(() => base);
   const vb = $derived(pz.vb);
   const baseVb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
+  // Ausschnitt wie im zuletzt gezeigten Geschoss (gleiches Blatt, auch in der Übersicht aller Häuser): kein Sprung beim
+  // Geschosswechsel (Nutzer 09.12.2026)
   $effect(() => {
     void plan.buildingId;
     void plan.floor;
-    pz.fit();
+    const k = baseVb;
+    untrack(() => pz.restore(k));
+  });
+  $effect(() => {
+    if (Number.isFinite(box.minX)) pz.save(baseVb);
   });
   // Schrift wächst beim Zoomen langsamer als der Plan (wie im Regelgeschoss)
   const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)) / Math.pow(pz.zoom, 0.6));

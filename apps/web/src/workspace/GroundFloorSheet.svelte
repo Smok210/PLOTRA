@@ -244,7 +244,6 @@
         {#if has('utility') || has('technical') || has('bike') || has('pram') || has('storage')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke={PAL.graphite50} /></svg>{t('Ancillary room')}</span>{/if}
         {/if}
         <span class="lg"><svg width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="6" height="6" fill={PAL.graphite100} /></svg>{t('Column')}</span>
-        {#if gp.beams}<span class="lg"><svg width="18" height="12" aria-hidden="true"><path d="M1 6H17" stroke={PAL.sunrise100} stroke-width="2.4" stroke-dasharray="5 2" /></svg>{t('Transfer beam')}</span>{/if}
       </span>
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
@@ -306,11 +305,6 @@
               <path d={d(r)} fill="url(#eg-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/each}
           {/if}
-          {#each b.beams as bm, i (i)}
-            {@const a = rot(bm.a[0], bm.a[1])}
-            {@const e = rot(bm.b[0], bm.b[1])}
-            <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={PAL.sunrise100} stroke-width="2.4" stroke-dasharray="5 2" vector-effect="non-scaling-stroke"><title>{t('Transfer beam under a load-bearing wall above')}</title></line>
-          {/each}
           {#each b.columns as r, i (i)}
             <path d={d(r)} fill={PAL.graphite100} stroke="none" />
           {/each}

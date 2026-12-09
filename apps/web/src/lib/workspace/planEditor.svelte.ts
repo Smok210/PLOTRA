@@ -8,6 +8,7 @@
 import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
+import { isGroundBlock } from './groundBlock';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 import type { ClearanceMode } from '@plotra/engine/clearances';
 
@@ -160,7 +161,8 @@ class PlanEditor {
     const blocks: { blockIndex: number; base: FpVariant }[] = [];
     const missing: number[] = [];
     for (const e of Object.values(this.entries)) {
-      if (e.buildingId !== buildingId || (!e.ops.length && e.revision === 0)) continue;
+      // (EG-Bearbeitungen, Abschnitt ab EG_BLOCK, gehören nicht zu den Plänen des Regelgeschosses)
+      if (e.buildingId !== buildingId || isGroundBlock(e.blockIndex) || (!e.ops.length && e.revision === 0)) continue;
       if (e.base) blocks.push({ blockIndex: e.blockIndex, base: e.base });
       else missing.push(e.blockIndex);
     }
@@ -176,7 +178,7 @@ class PlanEditor {
   emptyBases(buildingId: string): { blockIndex: number; base: FpVariant }[] {
     const out: { blockIndex: number; base: FpVariant }[] = [];
     for (const e of Object.values(this.entries)) {
-      if (e.buildingId === buildingId && e.base && !e.ops.length && e.revision === 0) out.push({ blockIndex: e.blockIndex, base: e.base });
+      if (e.buildingId === buildingId && !isGroundBlock(e.blockIndex) && e.base && !e.ops.length && e.revision === 0) out.push({ blockIndex: e.blockIndex, base: e.base });
     }
     return out.sort((a, b) => a.blockIndex - b.blockIndex);
   }

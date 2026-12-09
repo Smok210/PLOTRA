@@ -165,7 +165,8 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   const base = baseCoverage(md0, drawing, drawnByWall);
   // Stufe 3 im Gebäuderahmen (DTO 57): die Zeichnung des Generators ist Punkt für Punkt abgebildet (geknickte, geteilte Stücke), das
   // Modell gerade gerichtet – Wände ganz aus dem Modell, sonst läge die Zeichnung neben den Griffen des Editors (Nutzer 29.11.2026)
-  const stage3 = md0.skew?.stage === 3 && !md0.skew.rectified;
+  // (ebenso das EG aus dem Regelgeschoss: ohne Zeichnung des Generators, Wände ganz aus dem Modell – groundFloorModel.ts)
+  const stage3 = (md0.skew?.stage === 3 && !md0.skew.rectified) || md0.wallsFromModel === true;
   const match = new Map<string, { own: PtM[][]; matched: boolean[]; extra: FpDraw[] }>();
   for (const ax of axes.values()) {
     const drawn = drawnByWall.get(ax.w.id) ?? [];

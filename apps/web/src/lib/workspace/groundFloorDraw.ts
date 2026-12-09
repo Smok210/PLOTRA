@@ -113,7 +113,7 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   const core: FpDraw[] = [];
   const coreWalls: Polygon[] = [];
   const doors: PmDoor[] = [];
-  const windows: PmWindow[] = [];
+  const windows: (PmWindow & { cut?: PtM[] })[] = [];
   let coreShapesOutside = 0, coreWallsFromModel = 0, coreWallT = 0;
   /** Lage der Türen in den Kernwänden darüber: daran liegt das Geschosspodest (Zugang zum Treppenraum) */
   const upperDoorAt: P[] = [];
@@ -180,7 +180,17 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
       if (!main) continue;
       const ux = (main[1].x - main[0].x) / (len(main) || 1), uy = (main[1].y - main[0].y) / (len(main) || 1);
       const lines = w.lines.filter((l) => len(l) > 0.05 && Math.abs(((l[1].x - l[0].x) * uy - (l[1].y - l[0].y) * ux) / len(l)) < 0.05);
-      windows.push({ ...w, lines, door: false });
+      // Öffnung über die ganze Wanddicke (Nutzer 09.12.2026: „Fenster richtig wie in den Obergeschossen“): im OG enden die Wandstücke
+      // an der Laibung; das Außenwandband des EG läuft durch und wird hier ausgespart, sonst liefen die Wandkanten durchs Fenster
+      const nx = -uy, ny = ux;
+      const offs = lines.map((l) => (l[0].x - main[0].x) * nx + (l[0].y - main[0].y) * ny);
+      const lo = Math.min(...offs), hi = Math.max(...offs), c = (lo + hi) / 2;
+      const half = Math.max((hi - lo) / 2, wallT / 2) + 0.01;
+      const t0 = Math.min(...lines.flatMap((l) => l.map((q) => (q.x - main[0].x) * ux + (q.y - main[0].y) * uy)));
+      const t1 = Math.max(...lines.flatMap((l) => l.map((q) => (q.x - main[0].x) * ux + (q.y - main[0].y) * uy)));
+      const at = (t: number, o: number): PtM => ({ x: main[0].x + ux * t + nx * o, y: main[0].y + uy * t + ny * o });
+      const cut = [at(t0, c - half), at(t1, c - half), at(t1, c + half), at(t0, c + half)];
+      windows.push({ ...w, lines, door: false, cut });
     }
   }
 
@@ -318,7 +328,10 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
       coreDoors.push({ a, b: e });
     }
   // Fensterrahmen sparen die Außenwand aus wie die Wandstücke im OG
-  for (const w of windows) if (w.frame && w.frame.length >= 3) openings.push(polyOf(w.frame.map(ptm)));
+  for (const w of windows) {
+    const r = w.cut ?? w.frame;
+    if (r && r.length >= 3) openings.push(polyOf(r.map(ptm)));
+  }
   const openM = unionAll(openings);
 
   const heavyM = diff(inter(unionAll([...heavyP, ...bandM.map((pg) => pg)]), houseM), openM);
