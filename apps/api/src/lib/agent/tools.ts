@@ -11,6 +11,7 @@ import { z } from 'zod';
 import type { Ctx } from '../../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../../db.js';
 import { loadEngine } from '../../engine.js';
+import { computeStatisticsCached } from '../statistics.js';
 import type { UserRow } from '../auth.js';
 import { computeChecksum, getEvaluation, stripMeshData, touchProject, type EvaluationRow } from '../domain.js';
 import { nowIso, uuid } from '../ids.js';
@@ -194,16 +195,8 @@ const stackOf = (o: Obj): Obj => (Array.isArray(o.properties?.stack) && o.proper
 
 /** Kennzahlen der Engine für eine Objektliste (bei Fehlern die bisherigen) */
 export async function statisticsOf(objects: unknown[], fallback: unknown[] = []): Promise<unknown[]> {
-  const engine = await loadEngine();
-  if (engine?.computeStatistics) {
-    try {
-      const list = await engine.computeStatistics(objects);
-      if (Array.isArray(list)) return list;
-    } catch (err) {
-      console.warn('[api] agent: computeStatistics failed', err);
-    }
-  }
-  return fallback;
+  // im Rechenpool und je Objektliste gemerkt (lib/statistics.ts)
+  return (await computeStatisticsCached(objects)) ?? fallback;
 }
 
 /** Save objects like an autosave (no extra credit: the chat message is already charged). Im Entwurf nur die Kopie. */
@@ -341,9 +334,7 @@ const getStatistics: ToolSpec<typeof empty> = {
     const ev = currentEvaluation(t);
     let stats = fromJson<Obj[]>(ev.statistics, []);
     if (!stats.length) {
-      const engine = await loadEngine();
-      const list = engine?.computeStatistics ? await engine.computeStatistics(objectsOf(ev)) : [];
-      stats = Array.isArray(list) ? (list as Obj[]) : [];
+      stats = ((await computeStatisticsCached(objectsOf(ev))) ?? []) as Obj[];
     }
     return stats.map((s) => ({ name: s.name, label: s.displayName, value: s.value, unit: s.unit }));
   },

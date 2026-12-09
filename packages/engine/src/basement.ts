@@ -19,7 +19,7 @@
  * Hausanschlussraum ≥ 2,0 m breit (DIN 18012) und Technikraum max(10 m², 0,3 m² je WE) (ANNAHME).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { convexOverlap, drivesToWalls, fullAisleOf, garageDeadEnds, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
+import { convexOverlap, drivesToWalls, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
 import type { Block, Building, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 import { rotate } from './geometry.js';
@@ -912,7 +912,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   let spots0 = spotsToWalls(rest.spots, P0, [...cores, ...(rest.drives ?? []), ...(ramp && rz ? [ramp, rz.occupied] : [])]);
   const spotsAll = spots0.length;
   if (giveUp.length) spots0 = spots0.filter((s0) => !giveUp.some((q) => Math.hypot(mid(q).x - mid(s0).x, mid(q).y - mid(s0).y) < 0.5));
-  const zoneOf0 = (sp: V[][]) => planZones({ outline, cores, ramp, spots: sp, drives: rest.drives ?? [], frame, fullAisle: fullAisleOf(props), aisle: props.aisleWidth ?? 6.5, farOf: (obs) => garageDeadEnds(outline, cores, ramp, props, { ...rest, spots: sp }, obs).far + sp.length - reachableWith(outline, cores, ramp, props, obs, sp).length });
+  const zoneOf0 = (sp: V[][]) => planZones({ outline, cores, ramp, spots: sp, drives: rest.drives ?? [], frame, fullAisle: fullAisleOf(props), aisle: props.aisleWidth ?? 6.5, farOf: (obs) => { const fr = garageFarReach(outline, cores, ramp, props, { ...rest, spots: sp }, obs, sp); return fr.far + sp.length - fr.reachable; } });
   // Stellplätze, die dem Fahrweg von der Rampe zu den übrigen Plätzen im Weg stehen, weichen (Nutzer 08.12.2026: „ein Auto muss
   // ungehindert von der Rampe bis zu jedem Stellplatz fahren“)
   const zoneOf = (sp: V[][]) => {
@@ -967,7 +967,13 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   /** Gehwege der Schleusen durch die Zone (bleiben Garagenboden) */
   const walkK = new Set<number>();
   const alOf = new Int32Array(nCells).fill(-1);
-  const inQ = (p: V, q: V[]) => pointInRing([p.x, p.y], q.map((v) => [v.x, v.y] as P));
+  /** Ring als P[] je Polygon gemerkt (Performance 09.12.2026; die Polygone werden nach dem Anlegen nicht verändert) */
+  const ringP = new WeakMap<V[], P[]>();
+  const inQ = (p: V, q: V[]) => {
+    let r = ringP.get(q);
+    if (!r) { r = q.map((v) => [v.x, v.y] as P); ringP.set(q, r); }
+    return pointInRing([p.x, p.y], r);
+  };
   /** Zonenpunkt (genau an Kernen, Rampe und schrägen Wänden), nicht in einer Schleuse */
   const zoneish = (p: V, ck: number) => (ck === Cls.Zone || ((ck === Cls.Core || ck === Cls.Ramp || ck === Cls.Out) && inQ(p, P0) && !cores.some((kk) => inQ(p, kk)) && !(ramp && inQ(p, ramp)))) && !airlocks.some((o) => inQ(p, o.q));
   const du = rotate({ x: 1, y: 0 }, frame), dv = rotate({ x: 0, y: 1 }, frame);
@@ -977,7 +983,20 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
    * Fahrfläche über Zonenzellen mit 1,5 m lichter Breite, Abbiegen kostet 0,6 m; mit `spots` auch über Stellplätze (je Platz 15 m
    * Aufschlag, er weicht). Rückgabe: Kosten je Zelle und der Weg (Zellen) von einer Zelle bis auf die Fahrfläche.
    */
+  /** Zustand der Zellklassen als Schlüssel (Performance 09.12.2026: Ergebnisse je Zustand merken) */
+  const clsKey = (): string => {
+    let key = '';
+    for (let t = 0; t < cls.length; t += 8192) key += String.fromCharCode(...cls.subarray(t, t + 8192));
+    return key;
+  };
+  const walkMemo = new Map<string, ReturnType<typeof walkField0>>();
   const walkField = (spotsOk: boolean) => {
+    const key = (spotsOk ? '1' : '0') + clsKey();
+    let r = walkMemo.get(key);
+    if (!r) { r = walkField0(spotsOk); walkMemo.set(key, r); }
+    return r;
+  };
+  const walkField0 = (spotsOk: boolean) => {
     const base = new Uint8Array(nCells);
     for (let k = 0; k < nCells; k++) {
       const c0 = cls[k]!;
@@ -1025,20 +1044,37 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       }
     }
     const costAt = (k: number) => Math.min(dist[k * 4]!, dist[k * 4 + 1]!, dist[k * 4 + 2]!, dist[k * 4 + 3]!);
+    // Weg je Startzelle gemerkt (Performance 09.12.2026: dieselbe Zelle wird für viele Tür- und Schleusenlagen abgefragt)
+    const paths = new Map<number, number[]>();
     const pathFrom = (k: number): number[] => {
+      const hit = paths.get(k);
+      if (hit) return hit;
       let st = [0, 1, 2, 3].map((d) => k * 4 + d).sort((x, y) => dist[x]! - dist[y]!)[0]!;
       const out: number[] = [];
       for (let guard = 0; st >= 0 && guard < 100000; guard++) { out.push(st >> 2); if (dist[st] === 0) break; st = pred[st]!; }
+      paths.set(k, out);
       return out;
     };
     return { ok, costAt, pathFrom };
   };
   /** Zellen eines Gehwegs (1,5 m breit) entlang der Zellmitten `path` und vom Türpunkt `o` bis zur ersten Zelle */
+  const walkOffs = [-0.7, -0.35, 0, 0.35, 0.7];
+  /** Zellen des Gehwegs entlang eines Wegs (Reihenfolge wie beim Markieren), je Weg gemerkt (Performance 09.12.2026) */
+  const pathMarks = new WeakMap<number[], number[]>();
+  const marksOf = (path: number[]): number[] => {
+    let r = pathMarks.get(path);
+    if (!r) {
+      const out = new Set<number>();
+      for (const k of path) { const p = cellMid(g, k); for (const x of walkOffs) for (const y of walkOffs) { const kk = cellAt(g, offAt(p, x, y)); if (kk >= 0) out.add(kk); } }
+      r = [...out];
+      pathMarks.set(path, r);
+    }
+    return r;
+  };
   const walkCells = (path: number[], o: V, s: V): number[] => {
-    const out = new Set<number>();
-    const offs = [-0.7, -0.35, 0, 0.35, 0.7];
+    const out = new Set<number>(marksOf(path));
+    const offs = walkOffs;
     const mark = (p: V) => { for (const x of offs) for (const y of offs) { const kk = cellAt(g, offAt(p, x, y)); if (kk >= 0) out.add(kk); } };
-    for (const k of path) mark(cellMid(g, k));
     const L = Math.hypot(s.x - o.x, s.y - o.y);
     for (let t = 0; t <= L; t += 0.25) mark({ x: o.x + ((s.x - o.x) * t) / L, y: o.y + ((s.y - o.y) * t) / L });
     return [...out];
@@ -1057,7 +1093,21 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
    * mehr frei, darf sie auf Garagenboden außerhalb der Gassen vor den Plätzen stehen und bis `maxSpots` Plätze verdrängen; dann alle
    * Lagen nach Güte (der Fahrzeugtest entscheidet danach)
    */
+  /**
+   * Lagen je Zustand gemerkt (Performance 09.12.2026): airlockAt hängt nur von den Zellklassen, den gesetzten Schleusen, dem Treppenraum
+   * und den Argumenten ab; placeAll fragt nach dem Zurücksetzen dieselben Zustände erneut ab
+   */
+  const alMemo = new Map<string, ALc[]>();
   const airlockAt = (sl: Slot, maxSpots: number, strict = true, floorOk = false, want?: (q: V[]) => boolean, direct = false): ALc[] => {
+    if (want) return airlockAt0(sl, maxSpots, strict, floorOk, want, direct);
+    let key = `${slots.indexOf(sl)},${maxSpots},${strict},${floorOk},${direct}|`;
+    for (const o of airlocks) key += `${slots.indexOf(o.slot)}:${o.q.map((v) => `${v.x},${v.y}`).join(';')}|`;
+    key += clsKey();
+    let r = alMemo.get(key);
+    if (!r) { r = airlockAt0(sl, maxSpots, strict, floorOk, want, direct); alMemo.set(key, r); }
+    return r;
+  };
+  const airlockAt0 = (sl: Slot, maxSpots: number, strict = true, floorOk = false, want?: (q: V[]) => boolean, direct = false): ALc[] => {
     const K = sl.K, c = mid(K);
     const wf = walkField(maxSpots > 0);
     let best: ALc | null = null;

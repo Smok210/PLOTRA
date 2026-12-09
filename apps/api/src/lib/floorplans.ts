@@ -355,11 +355,19 @@ const CIRCULATION_LIMIT = 0.15;
 const PROGRESS_MIN_MS = 500;
 /** vorläufige Auswahl höchstens alle 2 s umrechnen (DTO + Zeichnung kosten Zeit im Hauptthread) */
 const PREVIEW_MIN_MS = 2000;
+/** Aufträge, die gleichzeitig rechnen (Performance 09.12.2026); die Worker teilt der Generator, ältere Läufe zuerst */
+const MAX_RUNNING_JOBS = 3;
 
 export class FloorplanService {
   private jobs = new Map<string, FloorplanJob>();
   private queue: FloorplanJob[] = [];
-  private running: { job: FloorplanJob; handle: HandleLike | null } | null = null;
+  /**
+   * laufende Aufträge mit ihren offenen Generatorläufen (Performance 09.12.2026: bis zu MAX_RUNNING_JOBS zugleich, Blöcke eines Auftrags
+   * parallel; der Generator verteilt die Skelett-Jobs aller Läufe über eine gemeinsame Schlange, ältere zuerst)
+   */
+  private running = new Map<FloorplanJob, Set<HandleLike>>();
+  /** gleiche Teilstücke, die gerade gerechnet werden (Cache-Schlüssel → Ergebnis), statt sie doppelt zu rechnen */
+  private inflight = new Map<string, Promise<{ plan: FloorplanDTO; braked: boolean }>>();
   private gen: GeneratorLike | null = null;
   private mod: FloorplanModule | null = null;
 
@@ -381,7 +389,7 @@ export class FloorplanService {
   }
 
   queueLength(): number {
-    return this.queue.length + (this.running ? 1 : 0);
+    return this.queue.length + this.running.size;
   }
 
   /** Legt einen Auftrag an. Blöcke aus dem Cache sind sofort fertig; die übrigen gehen in die Warteschlange. */
@@ -470,7 +478,7 @@ export class FloorplanService {
     const job = this.jobs.get(id);
     if (!job || (job.status !== 'queued' && job.status !== 'running')) return job;
     this.queue = this.queue.filter((j) => j !== job);
-    if (this.running?.job === job) this.running.handle?.cancel();
+    for (const h of this.running.get(job) ?? []) h.cancel();
     for (const b of job.blocks) if (b.status === 'pending' || b.status === 'running') b.status = 'cancelled';
     job.status = 'cancelled';
     job.finishedAt = nowIso();
@@ -480,7 +488,7 @@ export class FloorplanService {
 
   dispose() {
     for (const j of this.queue) this.cancel(j.id);
-    this.running?.handle?.cancel();
+    for (const hs of this.running.values()) for (const h of hs) h.cancel();
     this.gen?.dispose();
     this.gen = null;
   }
@@ -660,15 +668,16 @@ export class FloorplanService {
   }
 
   private pump() {
-    if (this.running) return;
-    const job = this.queue.shift();
-    if (!job) return;
-    this.running = { job, handle: null };
-    job.status = 'running';
-    void this.runJob(job).finally(() => {
-      this.running = null;
-      this.pump();
-    });
+    while (this.running.size < MAX_RUNNING_JOBS) {
+      const job = this.queue.shift();
+      if (!job) return;
+      this.running.set(job, new Set());
+      job.status = 'running';
+      void this.runJob(job).finally(() => {
+        this.running.delete(job);
+        this.pump();
+      });
+    }
   }
 
   private async runJob(job: FloorplanJob) {
@@ -681,91 +690,61 @@ export class FloorplanService {
       return;
     }
     let computed = 0;
-    const retry: BlockJob[] = [];
-    const queue = [...job.blocks];
-    for (let qi = 0; qi < queue.length || retry.length; qi++) {
-      if (qi >= queue.length) queue.push(retry.shift()!);
-      const b = queue[qi]!;
-      if (b.status !== 'pending') continue;
-      if ((job.status as JobStatus) === 'cancelled') break;
-      b.status = 'running';
-      let fresh = false;
-      try {
-        for (const part of b.parts) {
-          if (part.plan) continue;
-          if ((job.status as JobStatus) === 'cancelled') break;
-          // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
-          const hit = this.cacheGet(part.key);
-          if (hit) {
-            part.plan = placeMitred(mod, hit, part.frame, part.skew, b);
-            continue;
-          }
-          const accept = mod.skewAcceptor?.(part.frame, part.skew);
-          const h = this.generator(mod).generate(part.input, accept ? { accept } : undefined);
-          if (this.running) this.running.handle = h;
-          let last = 0;
-          let lastPreview = 0;
-          const t0 = Date.now();
-          const off = h.onProgress((p) => {
-            const now = Date.now();
-            const prev = job.progress?.blockIndex === b.blockIndex ? job.progress : null;
-            const found = p.partial ? p.partial.variants.length : (prev?.found ?? 0);
-            job.progress = {
-              blockIndex: b.blockIndex,
-              phase: p.phase,
-              jobsDone: p.jobsDone,
-              jobsTotal: p.jobsTotal,
-              checked: Math.max(prev?.checked ?? 0, p.partial?.stats.candidates ?? 0),
-              found,
-              elapsedMs: now - t0,
-              previewRev: prev?.previewRev ?? 0,
-            };
-            // bereits gefundene Varianten sofort zeigen (vorläufig, ohne Ergebnis-Hash)
-            if (p.partial?.variants.length && p.phase !== 'final' && now - lastPreview >= PREVIEW_MIN_MS) {
-              lastPreview = now;
-              try {
-                const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
-                dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
-                const placed = placeMitred(mod, dto, part.frame, part.skew, b);
-                const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
-                b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
-                job.progress.previewRev++;
-              } catch (err) {
-                console.warn('[api] floorplan preview failed', err instanceof Error ? err.message : err);
+    // Blöcke gleichzeitig (Performance 09.12.2026): jeder Block geht seine Teilstücke und seine Rückfallkette (nextStage) selbst
+    // durch; welcher Plan entsteht, hängt nur von seinen eigenen Eingaben ab, nicht von der Reihenfolge
+    const runBlock = async (b: BlockJob): Promise<void> => {
+      while (b.status === 'pending') {
+        if ((job.status as JobStatus) === 'cancelled') return;
+        b.status = 'running';
+        let fresh = false;
+        try {
+          await Promise.all(b.parts.map(async (part) => {
+            if (part.plan || (job.status as JobStatus) === 'cancelled') return;
+            // gleiches Teilstück weiter vorn im Auftrag (oder parallel gerechnet) → aus dem Cache
+            const hit = this.cacheGet(part.key);
+            if (hit) {
+              part.plan = placeMitred(mod, hit, part.frame, part.skew, b);
+              return;
+            }
+            const same = this.inflight.get(part.key);
+            if (same) {
+              const r = await same;
+              if (!r.braked) {
+                part.plan = placeMitred(mod, r.plan, part.frame, part.skew, b);
+                return;
               }
             }
-            if (now - last >= PROGRESS_MIN_MS) {
-              last = now;
-              this.emit(job, 'floorPlanProgress');
+            const run = this.runPart(mod, job, b, part);
+            this.inflight.set(part.key, run);
+            try {
+              const r = await run;
+              part.plan = placeMitred(mod, r.plan, part.frame, part.skew, b);
+              fresh = true;
+            } finally {
+              if (this.inflight.get(part.key) === run) this.inflight.delete(part.key);
             }
-          });
-          const r = await h.result;
-          off();
-          const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
-          // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
-          if (!r.stats.safetyBrakeHit) this.cachePut(part.key, plan);
-          part.plan = placeMitred(mod, plan, part.frame, part.skew, b);
-          fresh = true;
+          }));
+          if ((job.status as JobStatus) === 'cancelled') {
+            b.status = 'cancelled';
+            return;
+          }
+          this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
+          if (fresh) computed++;
+          // Rückfallkette: ohne Lärmangaben, Ersatzteilungen (auch bei nicht regelkonformen Plänen), ohne Reserve der schiefen Ecke,
+          // Ecken teilen (siehe nextStage)
+          this.nextStage(mod, b, b.settings ?? {});
+        } catch (err) {
+          if ((job.status as JobStatus) === 'cancelled') {
+            b.status = 'cancelled';
+            return;
+          }
+          b.status = 'failed';
+          b.reason = err instanceof Error ? err.message : String(err);
+          console.warn('[api] floorplan block failed', job.id, b.blockIndex, b.reason);
         }
-        if ((job.status as JobStatus) === 'cancelled') {
-          b.status = 'cancelled';
-          break;
-        }
-        this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
-        if (fresh) computed++;
-        // Rückfallkette: ohne Lärmangaben, Ersatzteilungen (auch bei nicht regelkonformen Plänen), ohne Reserve der schiefen Ecke,
-        // Ecken teilen (siehe nextStage)
-        if (this.nextStage(mod, b, b.settings ?? {})) retry.push(b);
-      } catch (err) {
-        if ((job.status as JobStatus) === 'cancelled') {
-          b.status = 'cancelled';
-          break;
-        }
-        b.status = 'failed';
-        b.reason = err instanceof Error ? err.message : String(err);
-        console.warn('[api] floorplan block failed', job.id, b.blockIndex, b.reason);
       }
-    }
+    };
+    await Promise.all(job.blocks.map(runBlock));
     if ((job.status as JobStatus) === 'cancelled') return;
     const anyOk = job.blocks.some((b) => b.status === 'done' || b.status === 'cached');
     if (computed > 0 && job.cost > 0) {
@@ -781,6 +760,61 @@ export class FloorplanService {
     job.finishedAt = nowIso();
     job.progress = null;
     this.emit(job, 'floorPlanReady');
+  }
+
+  /** ein Teilstück im Generator rechnen (mit Fortschritt und Vorschau); Ergebnisse ohne Notbremse kommen in den Cache */
+  private async runPart(mod: FloorplanModule, job: FloorplanJob, b: BlockJob, part: BlockJob['parts'][number]): Promise<{ plan: FloorplanDTO; braked: boolean }> {
+    const accept = mod.skewAcceptor?.(part.frame, part.skew);
+    const h = this.generator(mod).generate(part.input, accept ? { accept } : undefined);
+    const handles = this.running.get(job);
+    handles?.add(h);
+    let last = 0;
+    let lastPreview = 0;
+    const t0 = Date.now();
+    const off = h.onProgress((p) => {
+      const now = Date.now();
+      const prev = job.progress?.blockIndex === b.blockIndex ? job.progress : null;
+      const found = p.partial ? p.partial.variants.length : (prev?.found ?? 0);
+      job.progress = {
+        blockIndex: b.blockIndex,
+        phase: p.phase,
+        jobsDone: p.jobsDone,
+        jobsTotal: p.jobsTotal,
+        checked: Math.max(prev?.checked ?? 0, p.partial?.stats.candidates ?? 0),
+        found,
+        elapsedMs: now - t0,
+        previewRev: prev?.previewRev ?? 0,
+      };
+      // bereits gefundene Varianten sofort zeigen (vorläufig, ohne Ergebnis-Hash)
+      if (p.partial?.variants.length && p.phase !== 'final' && now - lastPreview >= PREVIEW_MIN_MS) {
+        lastPreview = now;
+        try {
+          const dto = mod.resultToDTO(p.partial, mod.IDENTITY_FRAME, { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
+          dto.variants = dto.variants.map((v, i) => ({ ...v, key: `preview-${i}` }));
+          const placed = placeMitred(mod, dto, part.frame, part.skew, b);
+          const others = b.parts.filter((q) => q !== part && q.plan).map((q) => q.plan!);
+          b.preview = others.length ? mod.combinePlans([...others, placed], { buildingId: job.buildingId, blockIndex: b.blockIndex, attribution: null }) : placed;
+          job.progress.previewRev++;
+        } catch (err) {
+          console.warn('[api] floorplan preview failed', err instanceof Error ? err.message : err);
+        }
+      }
+      if (now - last >= PROGRESS_MIN_MS) {
+        last = now;
+        this.emit(job, 'floorPlanProgress');
+      }
+    });
+    try {
+      const r = await h.result;
+      const plan = mod.resultToDTO(r, mod.IDENTITY_FRAME, { buildingId: '', blockIndex: b.blockIndex, attribution: null, maxVariants: 5 });
+      // auch Ergebnisse ohne Variante speichern (gleicher erfolgloser Lauf nicht noch einmal); abgebrochene nie
+      const braked = !!r.stats.safetyBrakeHit;
+      if (!braked) this.cachePut(part.key, plan);
+      return { plan, braked };
+    } finally {
+      off();
+      handles?.delete(h);
+    }
   }
 
   private emit(job: FloorplanJob, event: 'floorPlanProgress' | 'floorPlanReady') {

@@ -28,6 +28,9 @@ export const POOLED = [
   'scenarioSetbackCheck',
   'createStreetNetwork',
   'getBlockPlanTypologies',
+  // Kennzahlen (Performance 09.12.2026): mit Tiefgarage rechnet computeStatistics den Zonenplan des 1. UG – Sekunden bis Minuten, die den
+  // Hauptthread (Socket, Grundriss-Aufträge, Health-Check) sonst blockierten
+  'computeStatistics',
 ] as const;
 
 const WORKER_SOURCE = `
@@ -62,6 +65,8 @@ export interface PoolOptions {
   name?: string;
   /** Threads halten den Prozess nicht am Leben (z. B. Tests, die den Pool nicht schließen) */
   unref?: boolean;
+  /** eigene Zeitgrenze je Funktion (ms), sonst `timeoutMs` des Pools */
+  timeouts?: Record<string, number>;
 }
 
 interface Task { id: number; name: string; args: unknown[]; resolve: (v: unknown) => void; reject: (e: Error) => void; timer?: NodeJS.Timeout; timedOut?: boolean; aborted?: boolean }
@@ -99,7 +104,7 @@ export class EnginePool {
           t.aborted
             ? new PoolError('Rechnung abgebrochen', 'POOL_ABORTED')
             : t.timedOut
-              ? new PoolError(`Rechenprozess nach ${this.timeoutMs} ms beendet (Zeitgrenze)`, 'POOL_TIMEOUT', { ms: this.timeoutMs })
+              ? new PoolError(`Rechenprozess nach ${this.opts.timeouts?.[t.name] ?? this.timeoutMs} ms beendet (Zeitgrenze)`, 'POOL_TIMEOUT', { ms: this.opts.timeouts?.[t.name] ?? this.timeoutMs })
               : new PoolError(why),
         );
       }
@@ -158,11 +163,12 @@ export class EnginePool {
       const t = this.queue.shift();
       if (!t) return;
       slot.task = t;
+      const limit = this.opts.timeouts?.[t.name] ?? this.timeoutMs;
       t.timer = setTimeout(() => {
         // hängender Aufruf: Prozess beenden und ersetzen (fail() lehnt die Aufgabe ab)
         t.timedOut = true;
         void slot.worker.terminate();
-      }, this.timeoutMs);
+      }, limit);
       slot.worker.postMessage({ id: t.id, name: t.name, args: t.args });
     }
   }

@@ -2,7 +2,6 @@ import { Router } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../db.js';
-import { loadEngine } from '../engine.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { chargeCredits, chargeOnSaveEnabled } from '../lib/credits.js';
 import {
@@ -29,6 +28,7 @@ import { requireProject } from '../lib/permissions.js';
 import type { LonLat } from '../lib/geo.js';
 import { plotChanged } from '../lib/site/siteMap.js';
 import { objectIdSchema, parse, sanitizedName } from '../lib/validate.js';
+import { cachedStatistics, computeStatisticsCached } from '../lib/statistics.js';
 
 const P = PERMISSIONS;
 
@@ -45,19 +45,32 @@ const saveSchema = z.object({
   name: sanitizedName.optional(),
 });
 
-/** Statistics: arrays are stored as sent; the client object form is converted via @plotra/engine.computeStatistics if available. */
-async function resolveStatistics(objects: unknown[], statistics: unknown, previous: unknown[]): Promise<{ list: unknown[]; raw: unknown }> {
-  if (Array.isArray(statistics)) return { list: statistics, raw: null };
-  const engine = await loadEngine();
-  if (engine?.computeStatistics) {
+/**
+ * Statistics: arrays are stored as sent; the client object form is converted via @plotra/engine.computeStatistics.
+ * Performance 09.12.2026: die Umrechnung wartet die Speicherung nicht mehr ab (mit Tiefgarage dauerte sie Minuten im Hauptthread). Liegt
+ * das Ergebnis für genau diese Objektliste schon vor (lib/statistics.ts), wird es sofort gespeichert; sonst zunächst die bisherigen
+ * Kennzahlen (`pending`), und die Rechnung im Rechenpool trägt das Ergebnis nach (refreshStatistics), solange die Variante noch genau
+ * diese Objekte hat.
+ */
+function resolveStatistics(objects: unknown[], statistics: unknown, previous: unknown[]): { list: unknown[]; raw: unknown; pending: boolean } {
+  if (Array.isArray(statistics)) return { list: statistics, raw: null, pending: false };
+  const hit = cachedStatistics(objects);
+  if (hit) return { list: hit, raw: statistics ?? null, pending: false };
+  return { list: previous, raw: statistics ?? null, pending: true };
+}
+
+/** Kennzahlen im Hintergrund rechnen und eintragen, wenn die Variante noch dieselbe Prüfsumme hat (kein neuerer Stand überschrieben) */
+function refreshStatistics(ctx: Ctx, evaluationId: string, projectId: string, checksum: string, objects: unknown[], updatedBy: string) {
+  void computeStatisticsCached(objects).then((list) => {
+    if (!list) return;
     try {
-      const list = await engine.computeStatistics(objects);
-      if (Array.isArray(list)) return { list, raw: statistics ?? null };
+      const r = ctx.db.prepare('UPDATE evaluations SET statistics = ? WHERE id = ? AND checksum = ?').run(toJson(list), evaluationId, checksum);
+      // gleiche Prüfsumme: die geöffnete Variante lädt nicht neu, Übersichten anderer Varianten holen die Kennzahlen
+      if (r.changes) ctx.rt.toProject(projectId, 'evaluationUpdated', { projectId, evaluationId, checksum, updatedBy, statisticsOnly: true });
     } catch (err) {
-      console.warn('[api] computeStatistics failed', err);
+      console.warn('[api] statistics update failed', err instanceof Error ? err.message : err);
     }
-  }
-  return { list: statistics === undefined ? previous : [], raw: statistics ?? null };
+  });
 }
 
 export function evaluationRouter(ctx: Ctx): Router {
@@ -243,8 +256,13 @@ export function evaluationRouter(ctx: Ctx): Router {
     const body = parse(saveSchema, req.body);
     const objects = stripMeshData(body.plotraObjects);
     const config = { blockPlanConfig: body.globalInputs.blockPlanConfig, parkingConfig: body.globalInputs.parkingConfig };
-    const stats = await resolveStatistics(objects, body.statistics, fromJson(ev.statistics, []));
     const checksum = computeChecksum(objects, config);
+    // nichts geändert (gleiche Prüfsumme): weder Kennzahlen rechnen noch speichern (die Prüfung im Schreibvorgang unten bleibt maßgeblich)
+    if (!body.duplicate && ev.checksum && checksum === ev.checksum && (body.expectedChecksum === undefined || body.expectedChecksum === ev.checksum)) {
+      res.json(evaluationSummary(ctx, ev, user.id));
+      return;
+    }
+    const stats = resolveStatistics(objects, body.statistics, fromJson(ev.statistics, []));
 
     if (body.duplicate) {
       const copy = ctx.db.transaction(() => {
@@ -263,6 +281,7 @@ export function evaluationRouter(ctx: Ctx): Router {
           generatorTargets: parseGeneratorTargets(ev.generator_targets),
         });
       })();
+      if (stats.pending) refreshStatistics(ctx, copy.id, ev.project_id, copy.checksum, objects, user.id);
       copyPlanEdits(ctx.db, ev.project_id, ev.id, copy.id);
       prunePlanEdits(ctx.db, ev.project_id, copy.id, buildingIdsOf(objects));
       ctx.rt.toProject(ev.project_id, 'evaluationCreated', { projectId: ev.project_id, evaluationId: copy.id, sourceEvaluationId: ev.id });
@@ -296,6 +315,7 @@ export function evaluationRouter(ctx: Ctx): Router {
       return;
     }
     const saved = written;
+    if (stats.pending) refreshStatistics(ctx, ev.id, ev.project_id, saved.checksum, objects, user.id);
     ctx.rt.toProject(ev.project_id, 'evaluationUpdated', {
       projectId: ev.project_id,
       evaluationId: ev.id,

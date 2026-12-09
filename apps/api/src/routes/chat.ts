@@ -2,7 +2,7 @@ import { Router, type Response } from 'express';
 import { z } from 'zod';
 import type { Ctx } from '../context.js';
 import { PERMISSIONS, fromJson, toJson } from '../db.js';
-import { loadEngine } from '../engine.js';
+import { computeStatisticsCached } from '../lib/statistics.js';
 import { authOf, requireAuth, type UserRow } from '../lib/auth.js';
 import { chargeCredits } from '../lib/credits.js';
 import { getEvaluation, userSettings, type EvaluationRow } from '../lib/domain.js';
@@ -129,14 +129,8 @@ async function statisticsOf(ev: EvaluationRow): Promise<Statistic[]> {
   if (stored.length > 0) return stored;
   const objects = fromJson<unknown[]>(ev.plotra_objects, []);
   if (objects.length === 0) return [];
-  const engine = await loadEngine();
-  if (!engine?.computeStatistics) return [];
-  try {
-    const list = await engine.computeStatistics(objects);
-    return Array.isArray(list) ? (list as Statistic[]) : [];
-  } catch {
-    return [];
-  }
+  // im Rechenpool und je Objektliste gemerkt (lib/statistics.ts)
+  return ((await computeStatisticsCached(objects)) ?? []) as Statistic[];
 }
 
 interface RunInput {

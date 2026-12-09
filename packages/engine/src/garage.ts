@@ -538,6 +538,37 @@ function pointIn(p: V, poly: V[]): boolean {
   return inside;
 }
 
+/**
+ * Zellen außerhalb des Umrisses (1) – je Umriss einmal gerechnet (Performance 09.12.2026: die Erreichbarkeitsprüfung baut das Raster
+ * für dieselbe Garage tausendfach; nur Kerne, Nebenräume und Stellplätze ändern sich)
+ */
+const outsideMemo: { key: string; grid: Uint8Array }[] = [];
+function outsideRaster(P: V[], x0: number, y0: number, nx: number, ny: number, at: (i: number, j: number) => V): Uint8Array {
+  let key = `${x0},${y0},${nx},${ny}`;
+  for (const p of P) key += `;${p.x},${p.y}`;
+  const hit = outsideMemo.find((e) => e.key === key);
+  if (hit) return hit.grid;
+  const grid = new Uint8Array(nx * ny);
+  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!pointIn(at(i, j), P)) grid[j * nx + i] = 1;
+  outsideMemo.push({ key, grid });
+  if (outsideMemo.length > 8) outsideMemo.shift();
+  return grid;
+}
+
+/** Raster der Stellplätze (1) je Platzmenge und Raster gemerkt (Performance 09.12.2026) */
+const spotMemo: { key: string; grid: Uint8Array }[] = [];
+function spotMask(spots: V[][], x0: number, y0: number, nx: number, ny: number, fill: (g: Uint8Array) => void): Uint8Array {
+  let key = `${x0},${y0},${nx},${ny}`;
+  for (const s of spots) { key += '|'; for (const p of s) key += `${p.x},${p.y};`; }
+  const hit = spotMemo.find((e) => e.key === key);
+  if (hit) return hit.grid;
+  const grid = new Uint8Array(nx * ny);
+  fill(grid);
+  spotMemo.push({ key, grid });
+  if (spotMemo.length > 16) spotMemo.shift();
+  return grid;
+}
+
 /** Mittellinie einer Fahrgasse mit Stellplätzen (Reihenmuster), halbe Breite h */
 export interface AisleLine {
   a: V;
@@ -586,9 +617,8 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     const j0 = Math.max(0, Math.floor((Math.min(...poly.map((p) => p.y)) - y0) / CELL)), j1 = Math.min(ny - 1, Math.floor((Math.max(...poly.map((p) => p.y)) - y0) / CELL));
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointIn(at(i, j), poly)) grid[j * nx + i] = v;
   };
-  // fest: außerhalb des Umrisses und auf Kernen/Nebenräumen
-  const fixed = new Uint8Array(nx * ny);
-  for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (!pointIn(at(i, j), P)) fixed[j * nx + i] = 1;
+  // fest: außerhalb des Umrisses und auf Kernen/Nebenräumen (das Umrissraster hängt nur vom Umriss ab: gemerkt, Performance 09.12.2026)
+  const fixed = Uint8Array.from(outsideRaster(P, x0, y0, nx, ny, at));
   for (const c of solids) mark(fixed, c, 1);
   // Rampe: ihre Spur (Rampenkörper mit Verlängerung um die Gassenbreite) ist immer befahrbar und Ausgangspunkt der Erreichbarkeit.
   // Die Manövrierzonen nicht pauschal (Nutzer 30.11.2026, Prüfstand): sonst galt eine Mündung in einen 2,7 m schmalen Streifen
@@ -664,7 +694,9 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   };
   const build0 = (spots: V[][]) => {
     const occ = Uint8Array.from(fixed);
-    for (const s of spots) mark(occ, s, 1);
+    // Stellplätze als Maske, je Platzmenge und Raster einmal (Performance 09.12.2026); mark setzt nur 1, die Reihenfolge ist egal
+    const sm = spotMask(spots, x0, y0, nx, ny, (g) => { for (const s of spots) mark(g, s, 1); });
+    for (let k = 0; k < occ.length; k++) if (sm[k]) occ[k] = 1;
     // Abstand zum nächsten Hindernis (Chamfer 3-4, in Zellen × 3); der Rand des Rasters liegt außerhalb des Umrisses (belegt)
     const D = chamfer(occ);
     // befahrbar: Mittelpunkt einer Durchfahrt der vollen Breite (Abstand zu Hindernissen mindestens die halbe Breite)
@@ -742,7 +774,9 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     const { comp, main } = build(spots);
     // nur über Fahrflächen (Gassen, Quergassen, Rampe): freie Restflächen werden Nebenräume und sind keine Durchfahrt
     const lane = Uint8Array.from(rampCells);
-    for (const d of drives) mark(lane, d, 1);
+    // Fahrflächen als Maske je Raster gemerkt (wie spotMask; mark setzt nur 1)
+    const dm = spotMask(drives, x0, y0, nx, ny, (gr) => { for (const d of drives) mark(gr, d, 1); });
+    for (let k = 0; k < lane.length; k++) if (dm[k]) lane[k] = 1;
     const ok = (k: number) => k >= 0 && main >= 0 && comp[k] === main && lane[k] === 1;
     let aisles = 0;
     const deadSpots = new Set<number>();
@@ -1006,6 +1040,23 @@ export function garageDeadEnds(outline: V[], cores: V[][], ramp: V[] | null, pro
   const oneWay = !!l.arrangement && l.arrangement !== 'ring' && !l.arrangement.startsWith('90');
   const d = makeReach(P, solids, zones, (oneWay ? g.oneWay : g.twoWay) / 2).deadEnds(l.spots, l.lines ?? [], l.drives ?? []);
   return { aisles: d.aisles, longest: d.longest, far: d.far.size };
+}
+
+/**
+ * garageDeadEnds(…, l, obstacles).far und reachableWith(…, obstacles, spots).length in einem Zug (Performance 09.12.2026, Zonenplan des
+ * 1. UG): bei gleicher Durchfahrtsbreite rechnen beide auf demselben Erreichbarkeitsraster – es wird nur einmal aufgebaut. Ergebnisse
+ * genau wie die beiden Einzelaufrufe.
+ */
+export function garageFarReach(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, l: GarageLayout, obstacles: V[][], spots: V[][]): { far: number; reachable: number } {
+  const g = gp(props);
+  const P = ensureCCW(outline);
+  const zones = ramp && ramp.length === 4 ? rampZones(ramp, g.a) : null;
+  const solids = [...cores.map((c) => grow(ensureCCW(c), 0.3)), ...obstacles.map((o) => ensureCCW(o))];
+  const oneWay = !!l.arrangement && l.arrangement !== 'ring' && !l.arrangement.startsWith('90');
+  const rTwo = makeReach(P, solids, zones, g.twoWay / 2);
+  const rDead = oneWay && g.oneWay !== g.twoWay ? makeReach(P, solids, zones, g.oneWay / 2) : rTwo;
+  const far = rDead.deadEnds(l.spots, l.lines ?? [], l.drives ?? []).far.size;
+  return { far, reachable: rTwo.filter(spots, aisleDepth(props)).length };
 }
 
 /**

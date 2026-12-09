@@ -46,7 +46,8 @@ export async function loadEngine(): Promise<PlotraEngine | null> {
     // schwere Funktionen in Rechenprozesse auslagern (gleiche Signatur, Ergebnis als Promise)
     const n = engineWorkerCount();
     if (n > 0) {
-      pool ??= new EnginePool(import.meta.resolve(spec), n, Number(process.env.ENGINE_TIMEOUT_MS ?? 120_000));
+      // Kennzahlen mit großer Tiefgarage brauchen länger als ein Baukörper (Zonenplan des 1. UG): eigene Zeitgrenze
+      pool ??= new EnginePool(import.meta.resolve(spec), n, Number(process.env.ENGINE_TIMEOUT_MS ?? 120_000), { timeouts: { computeStatistics: Number(process.env.STATISTICS_TIMEOUT_MS ?? 600_000) } });
       const p = pool;
       for (const name of POOLED) if (typeof cached[name] === 'function') cached[name] = (...args: unknown[]) => p.run(name, args);
     }

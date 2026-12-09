@@ -129,6 +129,27 @@ describe('orchestrator (fake workers)', () => {
     expect(hashes[2]).toEqual(hashes[0]);
   });
 
+  it('concurrent: gleichzeitige Läufe teilen die Worker und liefern dasselbe wie einzeln (Performance 09.12.2026)', async () => {
+    const solo = await poolGenerator(3).generate(input()).result;
+    const other = makeGenInput('G1-Z2-25x13', 'BY');
+    const soloOther = await poolGenerator(3).generate(other).result;
+    const g = createGeneratorWith({ init: INIT, workers: 3, concurrent: true, workerFactory: channelFactory((i) => fakeApi(i)) }, async () => fakeDeps);
+    gens.push(g);
+    // mehr Läufe als MAX_ACTIVE_RUNS: die übrigen warten, keiner verliert seine Vorbereitung
+    const hs = [g.generate(input()), g.generate(other), g.generate(input()), g.generate(other), g.generate(input()), g.generate(other)];
+    const rs = await Promise.all(hs.map((h) => h.result));
+    const [a, b, c] = rs;
+    for (const [k, r] of rs.entries()) expect(r.variants.map((v) => v.resultHash)).toEqual((k % 2 ? soloOther : solo).variants.map((v) => v.resultHash));
+    expect(a!.variants.map((v) => v.resultHash)).toEqual(solo.variants.map((v) => v.resultHash));
+    expect(b!.variants.map((v) => v.resultHash)).toEqual(soloOther.variants.map((v) => v.resultHash));
+    expect(c!.variants.map((v) => v.resultHash)).toEqual(solo.variants.map((v) => v.resultHash));
+    // ein abgebrochener Lauf hält die anderen nicht auf
+    const h1 = g.generate(input()), h2 = g.generate(other);
+    h1.cancel();
+    await expect(h1.result).rejects.toThrow(/abgebrochen/);
+    expect((await h2.result).variants.map((v) => v.resultHash)).toEqual(soloOther.variants.map((v) => v.resultHash));
+  });
+
   it('variants whose full report cannot be fetched carry a German notice (review round 2)', async () => {
     // the fake worker API has no fetchCandidates ⇒ every selected variant stays slim
     const r = await poolGenerator(2).generate(input()).result;

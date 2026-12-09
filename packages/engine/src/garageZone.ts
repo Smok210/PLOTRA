@@ -544,16 +544,40 @@ export function planZones(inp: ZoneInput): ZonePlan {
       if (blockers.size === nb && (!path.length || !carvedN)) for (const n of cellLanes.get(goal) ?? []) gone.add(n);
     }
   }
+  /**
+   * Performance 09.12.2026: Rechtecke der Zone und ihr Sackgassenwert (inp.farOf) hängen nur von der Menge der Zonenzellen ab – je
+   * Zustand einmal gerechnet (die Versuche unten prüfen denselben Zustand oft mehrfach, z. B. nach dem Zurücknehmen eines Versuchs)
+   */
+  const zoneMemo = new Map<string, { rects: V[][]; far?: number }>();
+  const zoneState = (): { rects: V[][]; far?: number } => {
+    const codes: number[] = [];
+    let acc = 0, nb = 0;
+    for (let k = 0; k < cls.length; k++) {
+      acc = (acc << 1) | (cls[k] === Cls.Zone ? 1 : 0);
+      if (++nb === 15) { codes.push(acc); acc = 0; nb = 0; }
+    }
+    codes.push(acc, nb);
+    let key = '';
+    for (let t = 0; t < codes.length; t += 4096) key += String.fromCharCode(...codes.slice(t, t + 4096));
+    let e = zoneMemo.get(key);
+    if (!e) {
+      const free = new Uint8Array(cls.length);
+      for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
+      e = { rects: rectBlocks(grid, free, new Uint8Array(cls.length)).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1)) };
+      zoneMemo.set(key, e);
+    }
+    return e;
+  };
+  /** inp.farOf der aktuellen Zone (gemerkt) */
+  const farZ = (): number => {
+    const e = zoneState();
+    if (e.far === undefined) e.far = inp.farOf!(e.rects);
+    return e.far;
+  };
   // (ist schon mit allen Gassen nicht jede erreichbar, darf keine erreichbare verloren gehen – je Platz)
   fixBase();
-  /** Zone als Rechtecke (Welt): Hindernisse für den Sackgassentest */
-  const zoneRectsNow = (): V[][] => {
-    const free = new Uint8Array(cls.length);
-    for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
-    return rectBlocks(grid, free, new Uint8Array(cls.length)).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1));
-  };
   // Plätze hinter zu langen Sackgassen vor dem Umwidmen der Gassen (am Ende des Saumschritts geprüft) und die umgewidmeten Gassen
-  const fDrop = inp.farOf && D.length ? inp.farOf(zoneRectsNow()) : 0;
+  const fDrop = inp.farOf && D.length ? farZ() : 0;
   const dropLog: number[][] = [];
   const order = D.map((_, n) => n).sort((a, b) => (dB[b]!.u1 - dB[b]!.u0) * (dB[b]!.v1 - dB[b]!.v0) - (dB[a]!.u1 - dB[a]!.u0) * (dB[a]!.v1 - dB[a]!.v0));
   const dropped = new Set<number>();
@@ -597,13 +621,8 @@ export function planZones(inp: ZoneInput): ZonePlan {
   // überall ein Saum (1, 2, 3 m), dann je Gasse so viel zurück, wie ohne Verlust geht; reicht das nicht, der kürzeste Weg durch die Zone
   if (inp.farOf) {
     const cen = (k: number): V => ({ x: (us[Math.floor(k / nv)]! + us[Math.floor(k / nv) + 1]!) / 2, y: (vs[k % nv]! + vs[(k % nv) + 1]!) / 2 });
-    const zoneRects = (): V[][] => {
-      const free = new Uint8Array(cls.length);
-      for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
-      return rectBlocks(grid, free, new Uint8Array(cls.length)).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1));
-    };
     const f0 = inp.farOf([]);
-    let f = inp.farOf(zoneRects());
+    let f = farZ();
     if (f > f0) {
       // Verbindungsgassen (Cls.Drive) als Stücke
       const driveComps: number[][] = [];
@@ -639,7 +658,7 @@ export function planZones(inp: ZoneInput): ZonePlan {
       for (const r of [1, 2, 3]) {
         const c = near(allDrive, r, (k) => isZone(k) || carved.has(k));
         for (const k of c) cls[k] = Cls.Drive;
-        const fc = inp.farOf(zoneRects());
+        const fc = farZ();
         if (fc < f) { f = fc; carved = new Set(c); }
         for (const k of c) if (!carved.has(k)) cls[k] = Cls.Zone;
         if (f <= f0) break;
@@ -652,7 +671,7 @@ export function planZones(inp: ZoneInput): ZonePlan {
             const back = near(dc, 3, (k) => carved.has(k)).filter((k) => !keep.has(k));
             if (!back.length) continue;
             for (const k of back) cls[k] = Cls.Zone;
-            const fc = inp.farOf(zoneRects());
+            const fc = farZ();
             if (fc <= f) { for (const k of back) carved.delete(k); f = fc; }
             else { for (const k of back) cls[k] = Cls.Drive; break; }
           }
@@ -719,7 +738,7 @@ export function planZones(inp: ZoneInput): ZonePlan {
         for (const path of paths) {
           const carve = near(path, inp.aisle / 2, carvable);
           for (const k of carve) cls[k] = Cls.Drive;
-          const fc = inp.farOf(zoneRects());
+          const fc = farZ();
           for (const k of carve) cls[k] = Cls.Zone;
           if (fc < f && (!best || fc < best.f || (fc === best.f && carve.length < best.cells.length))) best = { f: fc, cells: carve };
         }
@@ -733,14 +752,14 @@ export function planZones(inp: ZoneInput): ZonePlan {
   // Zone für die Schleusen bleibt), wird eine umgewidmete Gasse wieder Fahrfläche, die das allein behebt (Prüfstand: Plätze hinter
   // DEAD_END_MAX_M)
   if (inp.farOf && dropLog.length) {
-    let f = inp.farOf(zoneRectsNow());
+    let f = farZ();
     for (const cells of [...dropLog].sort((a, b) => b.length - a.length)) {
       if (f <= fDrop) break;
       const back = cells.filter((k) => cls[k] === Cls.Zone);
       if (!back.length) continue;
       for (const k of back) cls[k] = Cls.Drive;
       // nur eine Gasse, die den Rundweg ganz wieder schließt (ein halber Erfolg ließe nur Boden ohne Aufgabe zurück)
-      const fc = inp.farOf(zoneRectsNow());
+      const fc = farZ();
       if (fc <= fDrop) f = fc;
       else for (const k of back) cls[k] = Cls.Zone;
     }
@@ -769,19 +788,14 @@ export function planZones(inp: ZoneInput): ZonePlan {
     for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Drive && !nearSet.has(k)) freeD[k] = 1;
     const allB = rectBlocks(grid, freeD, new Uint8Array(cls.length));
     void sw;
-    const zr = () => {
-      const free = new Uint8Array(cls.length);
-      for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
-      return rectBlocks(grid, free, new Uint8Array(cls.length)).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1));
-    };
     // ein Rundweg, den die Plätze brauchen (Sackgassen höchstens DEAD_END_MAX_M), bleibt Gasse
-    let fNow = inp.farOf && allB.length ? inp.farOf(zr()) : 0;
+    let fNow = inp.farOf && allB.length ? farZ() : 0;
     /** Zellen zur Zone, wenn das Fahrzeug jede Gasse weiter erreicht und keine Sackgasse länger wird; sonst zurück */
     const tryZone = (cc: number[]): boolean => {
       if (!cc.length) return false;
       for (const k of cc) cls[k] = Cls.Zone;
       if (!reachOk()) { for (const k of cc) cls[k] = Cls.Drive; return false; }
-      const fc = inp.farOf ? inp.farOf(zr()) : 0;
+      const fc = inp.farOf ? farZ() : 0;
       if (fc <= fNow) { fNow = fc; return true; }
       for (const k of cc) cls[k] = Cls.Drive;
       return false;
@@ -868,12 +882,7 @@ export function planZones(inp: ZoneInput): ZonePlan {
   // Seiten über Eck) wird Zone, solange das Fahrzeug jede Gasse erreicht, keine Gasse vor einem Platz betroffen ist und keine Sackgasse
   // länger wird – die Stufen, die der Fahrweg an den Ecken des Rings lässt, füllen sich so zu geraden Kanten
   if (seed >= 0) {
-    const zr2 = () => {
-      const free = new Uint8Array(cls.length);
-      for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
-      return rectBlocks(grid, free, new Uint8Array(cls.length)).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1));
-    };
-    let fq = inp.farOf ? inp.farOf(zr2()) : 0;
+    let fq = inp.farOf ? farZ() : 0;
     const bad = new Uint8Array(cls.length);
     const isZ = (i: number, j: number) => i >= 0 && j >= 0 && i < nu && j < nv && cls[idx(i, j)] === Cls.Zone;
     for (let it = 0; it < 60; it++) {
@@ -887,14 +896,14 @@ export function planZones(inp: ZoneInput): ZonePlan {
       if (!cand.length) break;
       const prev = cand.map((k) => cls[k]!);
       for (const k of cand) cls[k] = Cls.Zone;
-      const okAll = reachOk() && (!inp.farOf || inp.farOf(zr2()) <= fq);
+      const okAll = reachOk() && (!inp.farOf || farZ() <= fq);
       if (okAll) continue;
       cand.forEach((k, n) => (cls[k] = prev[n]!));
       // einzeln
       let any = false;
       cand.forEach((k, n) => {
         cls[k] = Cls.Zone;
-        if (reachOk() && (!inp.farOf || inp.farOf(zr2()) <= fq)) any = true;
+        if (reachOk() && (!inp.farOf || farZ() <= fq)) any = true;
         else { cls[k] = prev[n]!; bad[k] = 1; }
       });
       if (!any) break;
@@ -966,9 +975,21 @@ export function cellAt(g: ZoneGrid, p: V): number {
   return i < 0 || j < 0 ? -1 : i * g.nv + j;
 }
 /** Mittelpunkt einer Zelle (Welt) */
+/** Zellmitten je Raster (Welt), einmal gerechnet – dieselben Werte wie rotate() je Aufruf (Performance 09.12.2026) */
+const midsOf = new WeakMap<ZoneGrid, Float64Array>();
 export const cellMid = (g: ZoneGrid, k: number): V => {
-  const i = Math.floor(k / g.nv), j = k % g.nv;
-  return rotate({ x: (g.us[i]! + g.us[i + 1]!) / 2, y: (g.vs[j]! + g.vs[j + 1]!) / 2 }, g.frame);
+  let m = midsOf.get(g);
+  if (!m) {
+    m = new Float64Array(g.nu * g.nv * 2);
+    for (let i = 0; i < g.nu; i++)
+      for (let j = 0; j < g.nv; j++) {
+        const q = rotate({ x: (g.us[i]! + g.us[i + 1]!) / 2, y: (g.vs[j]! + g.vs[j + 1]!) / 2 }, g.frame);
+        m[(i * g.nv + j) * 2] = q.x;
+        m[(i * g.nv + j) * 2 + 1] = q.y;
+      }
+    midsOf.set(g, m);
+  }
+  return { x: m[k * 2]!, y: m[k * 2 + 1]! };
 };
 export const cellArea = (g: ZoneGrid, k: number): number => {
   const i = Math.floor(k / g.nv), j = k % g.nv;
@@ -1000,9 +1021,110 @@ export interface GBlock {
 
 /**
  * Zonenzellen (`free`) in Rechtecke des Rasters zerlegen, gierig das größte zuerst (Fläche der Zonenzellen); `wild` Zellen (Saum an
- * schrägen Wänden und gedrehten Kernen) dürfen mit hinein, sie werden später genau abgeschnitten
+ * schrägen Wänden und gedrehten Kernen) dürfen mit hinein, sie werden später genau abgeschnitten.
+ *
+ * Schnell und ergebnisgleich mit rectBlocksRef (Performance 09.12.2026): ein Rechteck liegt immer ganz in einer Zusammenhangskomponente
+ * der freien Zellen, und das Histogramm einer Komponente hängt nur von ihren eigenen Zellen ab. Das größte Rechteck wird daher je
+ * Komponente einmal gesucht und nur für die Komponente neu, in die das gewählte Rechteck schneidet. Gleichstand wie im vollen Durchlauf:
+ * das zuerst gefundene (Zeile i, dann Spalte j des Abräumens) gewinnt.
  */
 export function rectBlocks(g: ZoneGrid, free: Uint8Array, wild: Uint8Array): GBlock[] {
+  const { nu, nv, us, vs } = g;
+  const N = nu * nv;
+  const used = new Uint8Array(N);
+  const okAt = (k: number) => !used[k] && (free[k] || wild[k]);
+  const out: GBlock[] = [];
+  let left = 0;
+  for (let k = 0; k < free.length; k++) if (free[k]) left++;
+  if (!left) return out;
+  /** Komponente je Zelle (-1 = keine) */
+  const compOf = new Int32Array(N).fill(-1);
+  interface Best { i0: number; i1: number; j0: number; j1: number; a: number; key: number }
+  interface Comp { cells: number[]; ci0: number; ci1: number; cj0: number; cj1: number; best: Best | null }
+  const comps: (Comp | null)[] = [];
+  const hgt = new Float64Array(nv + 1), cnt = new Int32Array(nv + 1);
+  const st = new Int32Array(nv + 2);
+  /** größtes Rechteck einer Komponente – derselbe Histogrammdurchlauf wie rectBlocksRef, nur über ihr Begrenzungsrechteck */
+  const bestOf = (id: number, c: Comp): Best | null => {
+    let best: Best | null = null;
+    const { ci0, ci1, cj0, cj1 } = c;
+    for (let j = cj0; j <= cj1; j++) { hgt[j] = 0; cnt[j] = 0; }
+    for (let i = ci0; i <= ci1; i++) {
+      const du = us[i + 1]! - us[i]!;
+      for (let j = cj0; j <= cj1; j++) {
+        if (compOf[i * nv + j] === id) { hgt[j] += du; cnt[j]++; } else { hgt[j] = 0; cnt[j] = 0; }
+      }
+      let sp = 0;
+      for (let j = cj0; j <= cj1 + 1; j++) {
+        const cur = j <= cj1 ? hgt[j]! : 0;
+        while (sp && hgt[st[sp - 1]!]! >= cur) {
+          const top = st[--sp]!;
+          const H = hgt[top]!;
+          const lo = sp ? st[sp - 1]! + 1 : cj0;
+          const W = vs[j]! - vs[lo]!;
+          if (H > 0 && H * W > (best?.a ?? 0)) best = { i0: i - cnt[top]! + 1, i1: i, j0: lo, j1: j - 1, a: H * W, key: i * (nv + 2) + j };
+        }
+        if (j <= cj1) st[sp++] = j;
+      }
+    }
+    return best;
+  };
+  /** neue Komponenten aus den freien Zellen von `cand` (noch ohne Komponente) */
+  const flood = (cand: Iterable<number>) => {
+    for (const k0 of cand) {
+      if (compOf[k0]! >= 0 || !okAt(k0)) continue;
+      const id = comps.length;
+      const cells = [k0];
+      compOf[k0] = id;
+      let ci0 = nu, ci1 = -1, cj0 = nv, cj1 = -1;
+      for (let t = 0; t < cells.length; t++) {
+        const k = cells[t]!;
+        const i = Math.floor(k / nv), j = k - i * nv;
+        if (i < ci0) ci0 = i;
+        if (i > ci1) ci1 = i;
+        if (j < cj0) cj0 = j;
+        if (j > cj1) cj1 = j;
+        if (i > 0 && compOf[k - nv]! < 0 && okAt(k - nv)) { compOf[k - nv] = id; cells.push(k - nv); }
+        if (i + 1 < nu && compOf[k + nv]! < 0 && okAt(k + nv)) { compOf[k + nv] = id; cells.push(k + nv); }
+        if (j > 0 && compOf[k - 1]! < 0 && okAt(k - 1)) { compOf[k - 1] = id; cells.push(k - 1); }
+        if (j + 1 < nv && compOf[k + 1]! < 0 && okAt(k + 1)) { compOf[k + 1] = id; cells.push(k + 1); }
+      }
+      const c: Comp = { cells, ci0, ci1, cj0, cj1, best: null };
+      comps.push(c);
+      c.best = bestOf(id, c);
+    }
+  };
+  const all: number[] = [];
+  for (let k = 0; k < N; k++) if (free[k] || wild[k]) all.push(k);
+  flood(all);
+  for (let iter = 0; left > 0 && iter < 4000; iter++) {
+    let bi = -1;
+    let best: Best | null = null;
+    for (let n = 0; n < comps.length; n++) {
+      const b = comps[n]?.best;
+      if (b && (!best || b.a > best.a || (b.a === best.a && b.key < best.key))) { best = b; bi = n; }
+    }
+    if (!best) break;
+    const cells: number[] = [], extra: number[] = [];
+    let area = 0;
+    for (let i = best.i0; i <= best.i1; i++)
+      for (let j = best.j0; j <= best.j1; j++) {
+        const k = i * nv + j;
+        if (free[k]) { cells.push(k); area += cellArea(g, k); left--; } else extra.push(k);
+        used[k] = 1;
+      }
+    if (cells.length) out.push({ i0: best.i0, i1: best.i1, j0: best.j0, j1: best.j1, cells, extra, area });
+    // die getroffene Komponente zerfällt in neue (nur sie)
+    const hitC = comps[bi]!;
+    comps[bi] = null;
+    for (const k of hitC.cells) compOf[k] = -1;
+    flood(hitC.cells);
+  }
+  return out;
+}
+
+/** Bezugsfassung von rectBlocks (voller Histogrammdurchlauf je Rechteck), nur für den Gleichheitstest */
+export function rectBlocksRef(g: ZoneGrid, free: Uint8Array, wild: Uint8Array): GBlock[] {
   const { nu, nv, us, vs } = g;
   const used = new Uint8Array(nu * nv);
   const ok = (k: number) => !used[k] && (free[k] || wild[k]);

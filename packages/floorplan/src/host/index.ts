@@ -100,7 +100,9 @@ export type { GenerationHandle, GenProgress } from '@/model';
  */
 export function createServerGenerator(o: Omit<NodeGeneratorOptions, 'init' | 'deriveStore'> & { internal?: boolean; /** SQLite-Datei für die Wohnungs-Ableitungen; ohne: nur Arbeitsspeicher */ deriveStorePath?: string } = {}): Generator {
   const { internal, deriveStorePath, ...rest } = o;
-  const g = createNodeGenerator({ ...rest, init: initData(), ...(deriveStorePath ? { deriveStore: { path: deriveStorePath, version: generatorVersion() } } : {}) });
+  // Performance 09.12.2026: mehrere Läufe zugleich (gemeinsame Job-Schlange, Ergebnis je Lauf unverändert); Zwischenauswahl nur noch
+  // jede Sekunde – der Server zeigt sie höchstens alle 2 s als Vorschau
+  const g = createNodeGenerator({ concurrent: true, partialIntervalMs: 1000, ...rest, init: initData(), ...(deriveStorePath ? { deriveStore: { path: deriveStorePath, version: generatorVersion() } } : {}) });
   return {
     generate: (input, ro) => g.generate(internal ? input : publicInput(input), ro),
     rescore: (...a) => g.rescore(...a),

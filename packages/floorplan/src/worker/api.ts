@@ -8,8 +8,8 @@ import { jobSafetyBrake, rejection, resolveProjectOptions, type SafetyBrake } fr
 import { initLibraryErrors, libraryFor, newCaches, prepare, solveSkeleton } from '@/gen/pipeline';
 import { REFERENCE_LOAD_FAILED_DE, ensureReferenceLibrary, referenceLoadState } from './referenceData';
 
-/** Number of prepared generations kept per worker (older tokens are dropped). */
-const KEEP_PREPARED = 2;
+/** Number of prepared generations kept per worker (older tokens are dropped). 8 (Performance 09.12.2026): der Server rechnet mehrere Läufe zugleich (orchestratorCore concurrent) – jeder braucht seinen Stand bis zum Ende. */
+const KEEP_PREPARED = 8;
 
 /** Wall clock of this thread in epoch ms (comparable across workers; used for the safety deadline only). */
 const epochNow = (): number => performance.timeOrigin + performance.now();
