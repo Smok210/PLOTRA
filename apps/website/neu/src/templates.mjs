@@ -32,33 +32,14 @@ export function page({ c, r, body, title, desc, cls = '', path, altPath, head = 
 <link rel="icon" href="${r}assets/img/favicon.svg" type="image/svg+xml">
 <link rel="preload" href="${r}assets/fonts/funnel-display.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="${r}assets/fonts/funnel-sans.woff2" as="font" type="font/woff2" crossorigin>
-<link rel="stylesheet" href="${r}assets/css/site.css?v=${V}">
-<link rel="stylesheet" href="${r}assets/css/feat-park.css?v=${V}">
-<link rel="stylesheet" href="${r}assets/css/feat-look.css?v=${V}">
-<link rel="stylesheet" href="${r}assets/css/feat-bim.css?v=${V}">
-<link rel="stylesheet" href="${r}assets/css/dunkel.css?v=${V}">
-<link rel="stylesheet" href="${r}assets/css/seiten.css?v=${V}">
+<link rel="stylesheet" href="${r}assets/css/plotra.css?v=${V}">
 <script>(function(){var d=document.documentElement,t='auto';try{t=localStorage.getItem('plotra-theme')||'auto'}catch(e){}d.dataset.themeChoice=t;try{if(sessionStorage.getItem('plotra-vorspann'))d.classList.add('vorspann-gesehen')}catch(e){}d.dataset.theme=t==='auto'?(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):t})();document.documentElement.classList.add('js');setTimeout(function(){var l=document.querySelector('.loader');if(l){l.remove();document.body.classList.remove('is-loading');dispatchEvent(new CustomEvent('plotra:intro'));}},6000);</script>
 ${head}</head>
 <body class="${cls}" data-root="${r}" data-app="${APP_URL}">
 <a class="skip" href="#inhalt">${c.lang === 'de' ? 'Zum Inhalt' : 'Skip to content'}</a>
 ${body}
-<script src="${r}assets/vendor/gsap.min.js"></script>
-<script src="${r}assets/vendor/ScrollTrigger.min.js"></script>
-<script src="${r}assets/vendor/SplitText.min.js"></script>
-<script src="${r}assets/vendor/lenis.min.js"></script>
-<script src="${r}assets/vendor/hairline-kernel.js"></script>
-<script src="${r}assets/js/hairline-embed.js"></script>
-<script src="${r}assets/js/hairline-figures.js"></script>
+<script src="${r}assets/js/plotra.js?v=${V}"></script>
 <script type="module" src="${r}assets/js/scenes.js?v=${V}"></script>
-<script src="${r}assets/js/neigung.js?v=${V}"></script>
-<script src="${r}assets/js/proc.js?v=${V}"></script>
-<script src="${r}assets/js/main.js?v=${V}"></script>
-<script src="${r}assets/js/feat-3d.js?v=${V}"></script>
-<script src="${r}assets/js/parking-engine.js?v=${V}"></script>
-<script src="${r}assets/js/feat-park.js?v=${V}"></script>
-<script src="${r}assets/js/feat-look.js?v=${V}"></script>
-<script src="${r}assets/js/feat-bim.js?v=${V}"></script>
 </body>
 </html>
 `;

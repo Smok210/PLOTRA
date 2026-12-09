@@ -277,6 +277,7 @@
   const TB = (l, d = '#15191a') => (DK() ? d : l);
   // Karten doppelt aufgelöst, sobald die Zeichenfläche mehr als ~1900 Gerätepixel breit ist (große Bildschirme, 4K)
   const HI = (el) => ((el.clientWidth || 0) * Math.min(2, window.devicePixelRatio || 1) > 1900 ? '-2x' : '');
+  let MAP2D = null; const map2d = (el) => MAP2D || (MAP2D = fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()));
   let CANDS = null; const cands = (el) => CANDS || (CANDS = fetch(G3.base + 'cands.json' + VQ(el)).then((r) => r.json()).catch(() => null));
 
   /* ---------- 1 · Grundstück: Adresse → Flurstücke auf der Karte (2D, wie in der App) → Umgebung in 3D ---------- */
@@ -303,7 +304,7 @@
     let map = null, img = null, asked = false, cen = [[-20, 20], [-10, 30], [0, 0]];
     const get = () => {
       if (asked) return; asked = true;
-      fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()).then((d) => {
+      map2d(el).then((d) => {
         map = d;
         d.p.forEach((q) => { if (q.s >= 0 && q.s < 3) { const r = q.r[0]; let a = 0, x = 0, y = 0; r.forEach((v, i) => { const n = r[(i + 1) % r.length], c = v[0] * n[1] - n[0] * v[1]; a += c; x += (v[0] + n[0]) * c; y += (v[1] + n[1]) * c; }); cen[q.s] = [x / (3 * a), y / (3 * a)]; } });
         ask();
@@ -440,7 +441,7 @@
       G.items.forEach(({ e, r }) => op(e, r ? (D - r.L * 0.96) / (G.Lmax * 0.04) : u));
     };
     const load = () => { ORD.forEach((n) => { IM[n] = pic(G3.base + 'site-' + n + HI(el) + DN() + '.webp' + VQ(el), ask); }); if (asked) return; asked = true;
-      getOv(); fetch(G3.base + 'map2d.json' + VQ(el)).then((r) => r.json()).then((d) => { PAR = d.p.filter((q) => q.s >= 0 && q.s < 3); ask(); }).catch(() => {}); };
+      getOv(); map2d(el).then((d) => { PAR = d.p.filter((q) => q.s >= 0 && q.s < 3); ask(); }).catch(() => {}); };
     // Grundstück bleibt blau markiert (Flurstücke aus Schritt 1, im Maßstab der Standortkarte)
     const parcels = (ctx, ox = 0, oy = 0) => { if (!PAR) return; ctx.beginPath(); PAR.forEach((q) => q.r.forEach((r) => r.forEach((v, i) => { const x = 516 + v[0] * 0.234 + ox, y = 336 - v[1] * 0.234 + oy; i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); }) || ctx.closePath()));
       ctx.fillStyle = 'rgba(47,111,208,.62)'; ctx.fill(); ctx.strokeStyle = '#1f4a8c'; ctx.lineWidth = 1.4; ctx.lineJoin = 'round'; ctx.stroke(); };
@@ -640,7 +641,8 @@
     const o = (e, v) => { if (!e) return; v = cl(v).toFixed(3); if (e._o !== v) { e._o = v; e.style.opacity = v; } };
     const txt = (par, cls) => { const t = S('text', { class: 'lb ' + cls, 'text-anchor': 'middle', 'dominant-baseline': 'middle' }, par); texts.push(t); return t; };
     const rows = (u) => { const c = {}; let a = 0; u.forEach(([t, ar]) => { c[t] = (c[t] || 0) + 1; a += ar; }); const s = Object.keys(c).sort().map((t) => `<li><span>${c[t]} × ${t}${T.zi}</span><i style="background:${COL[t]}"></i></li>`).join('') + `<li><span>${u.length} ${X.units}</span><b>${nf(Math.round(a))} m²</b></li>`; if (s !== side0) { side0 = s; sr.innerHTML = s; } };
-    fetch(G3.base + 'plan.svg' + VQ(el)).then((r) => r.text()).then((t) => {
+    // plan.svg (rund 380 kB) erst laden, wenn der Schritt in die Nähe kommt
+    const loadPlan = () => fetch(G3.base + 'plan.svg' + VQ(el)).then((r) => r.text()).then((t) => {
       plan.innerHTML = t; svg = plan.firstElementChild; if (!svg) return;
       M = JSON.parse(svg.dataset.meta); E = M.edit; A = M.apt;
       const q = (s) => svg.querySelector(s), qa = (s) => [...svg.querySelectorAll(s)];
@@ -663,6 +665,7 @@
       wl = S('line', { class: 'wl', y1: A.yd, y2: A.yf }, gA); tS = txt(gA, 'rt');
       ask();
     }).catch(() => {});
+    if ('IntersectionObserver' in window) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); loadPlan(); } }, { rootMargin: '150% 0px' }); io.observe(el); } else loadPlan();
     return (ctx, p) => {
       ctx.fillStyle = TB('#f7f8f7'); ctx.fillRect(0, 0, W, H);
       const escA = seg(p, 0.095, 0.115) * (1 - seg(p, 0.215, 0.235)), z1 = eio(seg(p, 0.235, 0.275)) * (1 - eio(seg(p, 0.365, 0.4)));

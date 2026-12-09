@@ -19,8 +19,9 @@ export const plus = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><pa
 export const check = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 export const spin = '<svg class="ico ico--spin" viewBox="0 0 16 16" aria-hidden="true"><path d="M13 8a5 5 0 1 1-1.6-3.7M13 2.5v2.4h-2.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>';
 
-export const grain = (id) =>
-  `<svg class="grain" aria-hidden="true"><filter id="korn-${id}"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/></filter><rect width="100%" height="100%" filter="url(#korn-${id})"/></svg>`;
+// Korn: einmal gerechnetes Rauschbild (assets/img/korn.svg, gleicher feTurbulence-Filter) als Kachel statt eines
+// Live-Filters je Fläche. Sieht gleich aus, wird aber nicht bei jedem Bild der darunterliegenden Animation neu gerechnet.
+export const grain = () => '<i class="grain" aria-hidden="true"></i>';
 
 // ---------- Isometrie ----------
 const iso = (x, y, z) => [(x - y) * 0.866, (x + y) * 0.5 - z];

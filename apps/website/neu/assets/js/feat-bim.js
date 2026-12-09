@@ -608,7 +608,7 @@
     function size() {
       var w = stage.clientWidth, h = stage.clientHeight;
       if (!w || !h) return;
-      dpr = Math.min(window.devicePixelRatio || 1, 3);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
       W = w; H = h; cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
       dirty = true; kick();
     }

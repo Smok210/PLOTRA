@@ -16,7 +16,7 @@
   function load(S) {
     if (S.st) return;
     S.st = 1;
-    const root = document.querySelector('script[src*="feat-3d.js"]').src.replace(/assets\/js\/.*$/, '');
+    const root = document.querySelector('script[src*="assets/js/plotra.js"], script[src*="feat-3d.js"]').src.replace(/assets\/js\/.*$/, ''); // einzeln oder im Bündel
     const mod = new URL('assets/scene/', root).href, base = new URL(DIRS[S.key], root).href;
     const host = document.createElement('div');
     host.setAttribute('aria-hidden', 'true');

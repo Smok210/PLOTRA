@@ -1,7 +1,9 @@
 // Erzeugt die ganze Website nach apps/website/out/ (statisch, für den Webspace).
 // Aufruf: node neu/build.mjs  (aus apps/website; npm run build tut das).
 // Inhalte aus dem Redaktionssystem: inhalt/blog, inhalt/glossar, inhalt/recht.json (Keystatic), Themen aus inhalt/themen.ts.
-import { mkdirSync, writeFileSync, rmSync, cpSync, existsSync } from 'node:fs';
+import { mkdirSync, writeFileSync, rmSync, cpSync, existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
+import { brotliCompressSync, gzipSync, constants as Z } from 'node:zlib';
+import { CSS_LISTE, JS_LISTE } from './src/buendel.mjs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { content } from './src/content.mjs';
@@ -110,6 +112,11 @@ writeFileSync(
     .join('')}</g></svg>`
 );
 
+// Bündel: alle Stile und alle klassischen Skripte je in einer Datei (Reihenfolge wie vorher einzeln, siehe src/buendel.mjs)
+const A = join(OUT, 'assets');
+writeFileSync(join(A, 'css/plotra.css'), CSS_LISTE.map((f) => `/* ${f} */\n` + readFileSync(join(A, 'css', f), 'utf8')).join('\n'));
+writeFileSync(join(A, 'js/plotra.js'), JS_LISTE.map((f) => `/* ${f} */\n` + readFileSync(join(A, f), 'utf8').replace(/\/\/# sourceMappingURL=\S+\s*$/, '')).join('\n;\n'));
+
 // Feeds
 const x = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 for (const lang of ['de', 'en']) {
@@ -159,6 +166,32 @@ ${weiter.map(([a, b]) => `RewriteRule ${a} ${b} [R=301,L,NE]`).join('\n')}
 ErrorDocument 404 /404.html
 AddType application/rss+xml .xml
 
+# Vorkomprimierte Fassungen (build.mjs legt .br und .gz neben js/css/svg/json/bin unter assets/)
+AddEncoding br .br
+AddEncoding gzip .gz
+RemoveLanguage .br
+RewriteCond %{HTTP:Accept-Encoding} \\bbr\\b
+RewriteCond %{REQUEST_FILENAME}.br -f
+RewriteRule ^(assets/.+\\.(?:js|css|svg|json|bin))$ /$1.br [L,E=no-gzip:1]
+RewriteCond %{HTTP:Accept-Encoding} \\bgzip\\b
+RewriteCond %{REQUEST_FILENAME}.gz -f
+RewriteRule ^(assets/.+\\.(?:js|css|svg|json|bin))$ /$1.gz [L,E=no-gzip:1]
+<FilesMatch "\\.js\\.(br|gz)$">
+  ForceType text/javascript
+</FilesMatch>
+<FilesMatch "\\.css\\.(br|gz)$">
+  ForceType text/css
+</FilesMatch>
+<FilesMatch "\\.svg\\.(br|gz)$">
+  ForceType image/svg+xml
+</FilesMatch>
+<FilesMatch "\\.json\\.(br|gz)$">
+  ForceType application/json
+</FilesMatch>
+<FilesMatch "\\.bin\\.(br|gz)$">
+  ForceType application/octet-stream
+</FilesMatch>
+
 <IfModule mod_headers.c>
   # Vorabversion: nicht in Suchmaschinen aufnehmen (bei Freigabe entfernen)
   Header always set X-Robots-Tag "noindex, nofollow"
@@ -166,13 +199,35 @@ AddType application/rss+xml .xml
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
   Header always set X-Frame-Options "SAMEORIGIN"
-  <FilesMatch "\\.(js|css|woff2|svg|png|jpg|webp)$">
-    Header set Cache-Control "public, max-age=86400"
+  <FilesMatch "\\.(js|css|svg|json|bin|br|gz)$">
+    Header append Vary Accept-Encoding
   </FilesMatch>
+  <FilesMatch "\\.(js|css|woff2|svg|png|jpg|webp|json|bin|br|gz)$">
+    Header set Cache-Control "public, max-age=86400, stale-while-revalidate=604800"
+  </FilesMatch>
+  # mit Versionskennung (?v=…, ändert sich bei jedem Build): ein Jahr, unveränderlich
+  <If "%{QUERY_STRING} =~ /(^|&)v=/">
+    Header set Cache-Control "public, max-age=31536000, immutable"
+  </If>
   <FilesMatch "\\.html$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
 </IfModule>
 `);
+
+// Vorkomprimiert: .br und .gz neben jeder Text- und Datendatei unter assets/ (die .htaccess liefert sie je nach Accept-Encoding aus).
+// Der Webspace komprimiert selbst nur HTML; ohne das kämen Skripte, Stile, SVG, JSON und Geländedaten roh an.
+let roh = 0, br = 0;
+const packe = (d) => readdirSync(d).forEach((n) => {
+  const f = join(d, n), st = statSync(f);
+  if (st.isDirectory()) return packe(f);
+  if (!/\.(js|css|svg|json|bin)$/.test(n) || st.size < 1024) return;
+  const b = readFileSync(f), zb = brotliCompressSync(b, { params: { [Z.BROTLI_PARAM_QUALITY]: 11, [Z.BROTLI_PARAM_SIZE_HINT]: b.length } });
+  if (zb.length > b.length * 0.9) return;
+  writeFileSync(f + '.br', zb); writeFileSync(f + '.gz', gzipSync(b, { level: 9 }));
+  roh += b.length; br += zb.length;
+});
+packe(A);
+console.log(`✓ vorkomprimiert: ${(roh / 1048576).toFixed(1)} MB → ${(br / 1048576).toFixed(1)} MB (Brotli)`);
 
 console.log(`✓ ${seiten.length} Seiten, ${alle.artikel.length} Artikel, ${alle.begriffe.length} Begriffe → ${OUT}`);
