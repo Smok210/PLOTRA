@@ -1,5 +1,6 @@
 # PLOTRA App hinter Caddy (automatisches HTTPS über Let's Encrypt).
 # APP_DOMAIN z. B. app.plotra.ai oder staging.plotra.ai; Vorschaltschutz über BASIC_AUTH_HASH (caddy-start.sh).
+# APP_ALIASES: weitere Adressen derselben App (durch Leerzeichen getrennt, z. B. app.plotra.ai), gleiche Regeln und gleicher Schutz.
 {
 	email {$ACME_EMAIL}
 }
@@ -26,7 +27,7 @@
 	}
 }
 
-{$APP_DOMAIN} {
+{$APP_DOMAIN} {$APP_ALIASES} {
 	encode zstd gzip
 	import sicherheit
 
