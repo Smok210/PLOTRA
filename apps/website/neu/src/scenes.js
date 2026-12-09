@@ -2,6 +2,7 @@
 // Wird mit esbuild zu assets/js/scenes.js gebündelt.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const gsap = window.gsap;
@@ -14,7 +15,8 @@ function boot(canvas, setup) {
     canvas.style.display = 'none';
     return;
   }
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+  // höchstens 1,5-fach: auf Retina sonst mehr als doppelt so viele Pixel je Bild, ohne sichtbaren Gewinn bei weichen Szenen
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
   renderer.outputColorSpace = THREE.SRGBColorSpace;
   const api = setup(renderer);
   let visible = false, raf = 0, w = 0, h = 0;
@@ -42,6 +44,11 @@ function boot(canvas, setup) {
 function siteScene(renderer) {
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  // Die Schattenkarte wird nur neu gezeichnet, solange sich Baukörper bewegen (Auftakt, Variantenwechsel).
+  // Die Sonne dreht mit der Stadt (siehe unten), deshalb bleibt die Karte beim Schwenken gültig.
+  renderer.shadowMap.autoUpdate = false;
+  let shadowUntil = Infinity; // bis zum Auftakt jedes Bild
+  const shadowFor = (s) => { shadowUntil = Math.max(shadowUntil === Infinity ? 0 : shadowUntil, performance.now() + s * 1000); };
   const FOG = 0xeef2f3;
   const scene = new THREE.Scene();
   scene.fog = new THREE.Fog(FOG, 330, 820);
@@ -57,10 +64,9 @@ function siteScene(renderer) {
   sun.shadow.mapSize.set(2048, 2048);
   Object.assign(sun.shadow.camera, { left: -300, right: 300, top: 300, bottom: -300, near: 1, far: 700 });
   sun.shadow.radius = 6; sun.shadow.bias = -0.0005; sun.shadow.normalBias = 0.8;
-  scene.add(sun);
-
   const world = new THREE.Group();
   scene.add(world);
+  world.add(sun, sun.target); // Sonne dreht mit: Schatten liegen fest auf dem Modell
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: 0.95, metalness: 0, ...o });
   const rnd = (() => { let s = 11; return () => ((s = (s * 16807) % 2147483647) / 2147483647); })();
   const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -131,7 +137,7 @@ function siteScene(renderer) {
     parent.add(mesh);
     return mesh;
   };
-  const ctx = [];
+  const ctx = [], pads = [];
   let blockY = null;
   /** Ein Haus: Körper mit Geschosslinien und einer Dachform. sink: Sockel für Häuser am Hang. */
   function house(x, z, w, d, floors, roof, sink = 0) {
@@ -165,7 +171,7 @@ function siteScene(renderer) {
     if (Math.hypot(cx, cz) > CITY) continue;
     const pad = new THREE.Mesh(box, padMat);
     pad.position.set(cx, 0, cz); pad.scale.set(BW + 6, PADY, BD + 6); pad.receiveShadow = true;
-    world.add(pad);
+    world.add(pad); pads.push(pad);
     const t = PLAN[ix + ',' + iz];
     if (!t) continue; // das Grundstück
     blockY = PADY;
@@ -248,6 +254,34 @@ function siteScene(renderer) {
   const rim = new THREE.MeshBasicMaterial({ color: 0x2f6fd0 });
   [[0, -PD / 2, PW + 0.8, 0.8], [0, PD / 2, PW + 0.8, 0.8], [-PW / 2, 0, 0.8, PD], [PW / 2, 0, 0.8, PD]].forEach(([x, z, w, d]) => { const m = new THREE.Mesh(box, rim); m.position.set(x, PY, z); m.scale.set(w, 0.5, d); world.add(m); });
 
+  // ---- Zusammenfassen: Nach dem Auftakt steht die Stadt still. Dann werden alle Häuser, Sockel und Linien
+  // je Material zu einem Objekt verschmolzen – rund 15 statt 600 Zeichenaufrufe je Bild, gleiches Aussehen.
+  function bake() {
+    if (!ctx.length) return;
+    world.updateMatrixWorld(true);
+    const inv = world.matrixWorld.clone().invert(), M2 = new THREE.Matrix4();
+    const groups = new Map();
+    const take = (o) => {
+      if (!groups.has(o.material)) groups.set(o.material, { line: !!o.isLineSegments, geos: [] });
+      let g = o.geometry.clone().applyMatrix4(M2.multiplyMatrices(inv, o.matrixWorld));
+      if (g.index) g = g.toNonIndexed();
+      for (const n of Object.keys(g.attributes)) if (n !== 'position' && n !== 'normal') g.deleteAttribute(n);
+      groups.get(o.material).geos.push(g);
+    };
+    const roots = [...ctx, ...pads];
+    roots.forEach((r) => r.traverse((o) => { if ((o.isMesh || o.isLineSegments) && o.visible) take(o); }));
+    roots.forEach((r) => r.removeFromParent());
+    groups.forEach(({ line, geos }, m) => {
+      const g = mergeGeometries(geos);
+      geos.forEach((x) => x.dispose());
+      const o = line ? new THREE.LineSegments(g, m) : new THREE.Mesh(g, m);
+      if (!line) { o.castShadow = m !== padMat; o.receiveShadow = true; }
+      world.add(o);
+    });
+    ctx.length = 0; pads.length = 0;
+    needs = true; shadowFor(0.2);
+  }
+
   // Varianten: [x, z, w, d, Geschosse] relativ zur Grundstücksmitte
   // Grundstück 78 x 62, 3 m Abstand zur Grenze, Gebäudetiefe 13, Abstände >= 0,4 H je Seite
   const O = [0, 0, 0.01, 0.01, 1];
@@ -270,6 +304,7 @@ function siteScene(renderer) {
   let vi = 0, started = false, needs = true;
   function show(i, first) {
     vi = i;
+    shadowFor(first ? 3 : 2.2);
     window.dispatchEvent(new CustomEvent('plotra:variant', { detail: i }));
     blds.forEach((m, k) => {
       const [x, z, w, d, f] = variants[i][k], h = f * F;
@@ -282,7 +317,9 @@ function siteScene(renderer) {
   }
   function start() {
     if (started) return; started = true;
-    if (reduce || !gsap) { show(0, true); return; }
+    shadowUntil = performance.now() + 3200;
+    if (reduce || !gsap) { show(0, true); bake(); return; }
+    gsap.delayedCall(3.0, bake); // Auftakt der Stadt ist nach 0,2 + 1,1 + 1,6 s fertig
     gsap.from(ctx.map((m) => m.scale), { y: 0.01, duration: 1.6, ease: 'expo.out', stagger: { amount: 1.1, from: 'random' }, delay: 0.2 });
     gsap.from(world.rotation, { y: -0.5, duration: 2.8, ease: 'expo.out' });
     gsap.from(camera, { fov: 36, duration: 2.8, ease: 'expo.out', onUpdate: () => camera.updateProjectionMatrix() });
@@ -320,6 +357,7 @@ function siteScene(renderer) {
       camera.updateProjectionMatrix(); needs = true;
     },
     tick(t) {
+      renderer.shadowMap.needsUpdate = performance.now() < shadowUntil;
       ptr.x += (ptr.tx - ptr.x) * 0.05; ptr.y += (ptr.ty - ptr.y) * 0.05;
       const sc = Math.min(scrollY / innerHeight, 1.2);
       world.rotation.y += ((reduce ? 0 : Math.sin(t * 0.13) * 0.07) + ptr.x * 0.16 + sc * 0.28 - world.rotation.y) * 0.05;
