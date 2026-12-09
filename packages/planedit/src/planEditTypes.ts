@@ -20,7 +20,7 @@ export type PlanOpBody =
    * E2a). `line`: die ganze gerade Wandlinie in der Wohnung (Stücke, die nur durch seitlich anstoßende Wände getrennt sind; diese werden
    * gestreckt bzw. gekürzt – planWall.ts wallChain); ohne nur die Kette wie bisher
    */
-  | { op: 'wall.move'; id: string; delta: number; line?: boolean }
+  | { op: 'wall.move'; id: string; delta: number; line?: boolean; /** Lage, an der eine angeschlossene Wand entfällt (planWall.ts wallCollapses): ihre Türen gedreht in die Kette bzw. entfernt */ collapse?: 'rotate' | 'remove' }
   /** Treppenhaus als Ganzes verschieben (Nutzer 27.11.2026): Kern der Kernwand `id` um `delta` längs ihrer Normalen (links positiv) */
   | { op: 'core.move'; id: string; delta: number }
   /**

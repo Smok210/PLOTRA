@@ -225,6 +225,135 @@ export function setTeilungFieldType(t: Teilung, id: string, unitType: UnitType):
   return { teilung: markUserFields({ ...t, fields }, [id]), fields: [id] };
 }
 
+export type SweepError = 'no-boundary' | 'overlap' | 'too-small' | 'split' | 'not-rectangular' | 'nothing';
+/** Fläche (m²), die eine Wohnung beim Überstreichen mindestens behält */
+const SWEEP_MIN_AREA = 12;
+/** Reststreifen der abgebenden Wohnung unter dieser Breite (m) gehen mit (die Grenze springt an die nächste Kante, z. B. die Kernecke) */
+const SWEEP_SLIVER = 0.9;
+
+/**
+ * Grenze zwischen zwei Wohnungen überstreichen (Nutzer 9.12.2026: L-förmige Wohnung am Kern – das schmale Stück neben dem Treppenhaus
+ * blockierte jede Verschiebung mit „schmaler als 1,5 m“, die Grenze ließ sich nicht bis zur Kernecke oder darüber hinaus ziehen).
+ * Statt eine Kachelkante zu verschieben (moveTeilungBoundaries), wechselt die überstrichene Fläche die Wohnung: der Streifen längs der
+ * Grenze (Länge der Grenze, von ihr bis zur neuen Lage) geht von der Wohnung, in die die Grenze wandert, an die andere – über so viele
+ * Kacheln, wie er trifft. Kerne, Galerien und Dritte bleiben unberührt (nur Fläche der abgebenden Wohnung wechselt), ein schmaler Streifen
+ * zwischen beiden Wohnungen (Eckabschnitt) geht mit, wenn er frei ist. Reste der abgebenden Wohnung unter SWEEP_SLIVER gehen ebenfalls
+ * mit. Die abgebende Wohnung muss zusammenhängend und mindestens SWEEP_MIN_AREA groß bleiben.
+ */
+export function sweepTeilungBoundary(t: Teilung, mv: { a: TeilungPt; b: TeilungPt; offset: number }, opts: { tol?: number } = {}): { teilung: Teilung; moved: string[] } | { error: SweepError } {
+  const tol = opts.tol ?? 0.35;
+  const len = Math.hypot(mv.b.x - mv.a.x, mv.b.y - mv.a.y);
+  if (!(len > 0.05) || !Number.isFinite(mv.offset)) return { error: 'no-boundary' };
+  if (Math.abs(mv.offset) < 0.005) return { error: 'nothing' };
+  const u = { x: (mv.b.x - mv.a.x) / len, y: (mv.b.y - mv.a.y) / len };
+  const fr: Frame = { o: mv.a, u, n: { x: -u.y, y: u.x } };
+  // Spiegeln, damit die Grenze immer nach +o wandert: dann gibt die Wohnung auf der +o-Seite ab
+  const s = mv.offset > 0 ? 1 : -1;
+  const off = Math.abs(mv.offset);
+  const toL = (r: LRect): LRect => (s > 0 ? r : { t0: r.t0, t1: r.t1, o0: -r.o1, o1: -r.o0 });
+  const fromL = toL; // Spiegelung ist ihre eigene Umkehrung
+  const tiles = t.fields.map((f) => f.rects.map((ring) => { const r = rectIn(fr, ring); return r ? toL(r) : null; }));
+  const overlapT = (r: LRect) => Math.min(r.t1, len) - Math.max(r.t0, 0);
+  // Kacheln an der Grenze: abgebend (Körper auf +o, Kante bei 0), aufnehmend (Körper auf −o)
+  const score = (pick: (r: LRect) => boolean) => {
+    const m = new Map<number, number>();
+    tiles.forEach((rs, fi) => rs.forEach((r) => { if (r && pick(r) && overlapT(r) > 0.3) m.set(fi, (m.get(fi) ?? 0) + overlapT(r)); }));
+    return [...m].sort((a, b) => b[1] - a[1])[0]?.[0];
+  };
+  const li = score((r) => Math.abs(r.o0) <= tol && r.o1 > r.o0 + 0.01);
+  const gi = score((r) => Math.abs(r.o1) <= tol && r.o0 < r.o1 - 0.01);
+  if (li === undefined || gi === undefined || li === gi) return { error: 'no-boundary' };
+  const loser = t.fields[li]!, gainer = t.fields[gi]!;
+  if (tiles[li]!.some((r) => !r) || tiles[gi]!.some((r) => !r)) return { error: 'not-rectangular' };
+  const L = tiles[li] as LRect[], G = tiles[gi] as LRect[];
+  // Kante der aufnehmenden Wohnung an der Grenze (Eckabschnitt: Streifen zwischen beiden)
+  const gEdge = Math.max(...G.filter((r) => Math.abs(r.o1) <= tol && overlapT(r) > 0.3).map((r) => r.o1));
+  const box: LRect = { t0: 0, t1: len, o0: -tol - 0.01, o1: off };
+  const inter = (a: LRect, b: LRect): LRect | null => {
+    const r = { t0: Math.max(a.t0, b.t0), t1: Math.min(a.t1, b.t1), o0: Math.max(a.o0, b.o0), o1: Math.min(a.o1, b.o1) };
+    return r.t1 - r.t0 > 0.01 && r.o1 - r.o0 > 0.01 ? r : null;
+  };
+  const minus = (a: LRect, b: LRect): LRect[] => {
+    const x = inter(a, b);
+    if (!x) return [a];
+    const out: LRect[] = [];
+    if (x.t0 > a.t0 + 0.01) out.push({ ...a, t1: x.t0 });
+    if (x.t1 < a.t1 - 0.01) out.push({ ...a, t0: x.t1 });
+    if (x.o0 > a.o0 + 0.01) out.push({ t0: x.t0, t1: x.t1, o0: a.o0, o1: x.o0 });
+    if (x.o1 < a.o1 - 0.01) out.push({ t0: x.t0, t1: x.t1, o0: x.o1, o1: a.o1 });
+    return out;
+  };
+  let gained: LRect[] = [];
+  let kept: LRect[] = [];
+  for (const r of L) {
+    const x = inter(r, box);
+    if (!x) { kept.push(r); continue; }
+    gained.push(x);
+    // Reste: schmale Streifen jenseits der neuen Lage gehen mit
+    for (const rest of minus(r, box)) {
+      const thin = rest.t0 >= x.t0 - 0.01 && rest.t1 <= x.t1 + 0.01 && rest.o0 >= x.o1 - 0.01 && rest.o1 - rest.o0 < SWEEP_SLIVER;
+      if (thin) gained.push(rest); else kept.push(rest);
+    }
+  }
+  if (!gained.length) return { error: 'overlap' };
+  // freier Streifen zwischen beiden Wohnungen (Eckabschnitt) geht mit
+  const lEdge = Math.min(...L.filter((r) => Math.abs(r.o0) <= tol && overlapT(r) > 0.3).map((r) => r.o0));
+  if (lEdge - gEdge > 0.01) {
+    const strip: LRect = { t0: Math.max(0, Math.min(...gained.map((r) => r.t0))), t1: Math.min(len, Math.max(...gained.map((r) => r.t1))), o0: gEdge, o1: lEdge };
+    const others = [
+      ...t.cores.map((c) => c.rect), ...(t.galleries ?? []).map((g) => g.rect), ...(t.corridors ?? []).map((g) => g.rect),
+      ...t.fields.flatMap((f, fi) => (fi === li || fi === gi ? [] : f.rects)),
+    ].map((ring) => { const r = rectIn(fr, ring); return r ? toL(r) : null; });
+    if (strip.t1 - strip.t0 > 0.05 && others.every((o) => !o || !inter(o, { t0: strip.t0 + 0.01, t1: strip.t1 - 0.01, o0: strip.o0 + 0.01, o1: strip.o1 - 0.01 }))) gained.push(strip);
+  }
+  kept = mergeLRects(kept);
+  gained = mergeLRects([...G, ...gained]);
+  const area = (rs: LRect[]) => rs.reduce((a, r) => a + (r.t1 - r.t0) * (r.o1 - r.o0), 0);
+  if (area(kept) < SWEEP_MIN_AREA) return { error: 'too-small' };
+  if (!connected(kept) || !connected(gained)) return { error: 'split' };
+  const ccwOf = (f: TeilungField) => (f.rects[0] ? signedArea(f.rects[0]) > 0 : true);
+  const ring = (r: LRect, ccw: boolean) => ringIn(fr, fromL(r), ccw);
+  const nl: TeilungField = { ...loser, rects: kept.map((r) => ring(r, ccwOf(loser))) };
+  const ng: TeilungField = { ...gainer, rects: gained.map((r) => ring(r, ccwOf(gainer))) };
+  const fields = t.fields.map((f, i) => (i === li ? nl : i === gi ? ng : f));
+  return { teilung: markUserFields({ ...t, fields }, [loser.id, gainer.id]), moved: [loser.id, gainer.id] };
+}
+
+/** Rechtecke zusammenfassen, die eine ganze Kante teilen (gleiche Spanne längs bzw. quer) */
+function mergeLRects(rs: LRect[]): LRect[] {
+  const out = rs.map((r) => ({ ...r }));
+  const near = (a: number, b: number) => Math.abs(a - b) < 0.01;
+  for (let changed = true; changed;) {
+    changed = false;
+    for (let i = 0; i < out.length && !changed; i++)
+      for (let j = i + 1; j < out.length && !changed; j++) {
+        const a = out[i]!, b = out[j]!;
+        let m: LRect | null = null;
+        if (near(a.t0, b.t0) && near(a.t1, b.t1) && (near(a.o1, b.o0) || near(b.o1, a.o0))) m = { t0: a.t0, t1: a.t1, o0: Math.min(a.o0, b.o0), o1: Math.max(a.o1, b.o1) };
+        else if (near(a.o0, b.o0) && near(a.o1, b.o1) && (near(a.t1, b.t0) || near(b.t1, a.t0))) m = { t0: Math.min(a.t0, b.t0), t1: Math.max(a.t1, b.t1), o0: a.o0, o1: a.o1 };
+        if (m) { out.splice(j, 1); out[i] = m; changed = true; }
+      }
+  }
+  return out;
+}
+
+/** hängen die Rechtecke über gemeinsame Kanten (≥ 0,5 m) zusammen? */
+function connected(rs: readonly LRect[]): boolean {
+  if (rs.length <= 1) return true;
+  const touch = (a: LRect, b: LRect): boolean => {
+    const ot = Math.min(a.t1, b.t1) - Math.max(a.t0, b.t0), oo = Math.min(a.o1, b.o1) - Math.max(a.o0, b.o0);
+    // bis 0,65 m Abstand: Streifen zwischen zwei Wohnungen im Eckabschnitt (closeGaps schließt ihn bei den Volumen)
+    return (ot >= 0.5 && oo > -0.65) || (oo >= 0.5 && ot > -0.65);
+  };
+  const seen = new Set([0]);
+  const todo = [0];
+  while (todo.length) {
+    const i = todo.pop()!;
+    rs.forEach((r, j) => { if (!seen.has(j) && touch(rs[i]!, r)) { seen.add(j); todo.push(j); } });
+  }
+  return seen.size === rs.length;
+}
+
 /**
  * Flächenfaktoren der Wohnungen eines Abschnitts: Wohnfläche (NIA) bzw. Kennzahl GIA der Engine je m² Feldfläche der Teilung (die
  * Felder liegen innerhalb der Außenwände; die Engine zieht je Wohnung Wände ab). Aus den aktuellen Volumen eines Wohngeschosses;

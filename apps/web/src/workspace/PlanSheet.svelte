@@ -46,10 +46,10 @@
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
+  import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
-  import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
+  import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
@@ -560,18 +560,30 @@
     const trims = (['a', 'b'] as const).map((k) => { const r = wallTrimRange(sel.part, sel.id, k); return r && r.max - r.min > 1e-3 ? r : null; });
     return { ends: [...ends], wallIds: [sel.id, sel.id], trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
-  // ---- Mehrfachauswahl von Wänden (Nutzer 28.11.2026): Umschalt + Klick; gemeinsam ziehen bzw. mit den Pfeiltasten verschieben ----
-  let multi = $state<{ blockIndex: number; ids: string[] } | null>(null);
-  /** gewählte Wände des Abschnitts (mindestens die eine Auswahl) */
-  function multiIds(blockIndex: number): string[] {
+  // ---- Mehrfachauswahl (Nutzer 28.11.2026 Wände mit Umschalt + Klick; 9.12.2026 auch Räume und Möbel, mit ⌘/Strg + Klick): gewählte
+  // Wände gemeinsam ziehen bzw. mit den Pfeiltasten verschieben, Möbel ebenso, Räume zusammenlegen; Entf löscht alles Gewählte ----
+  type MultiKind = 'wall' | 'room' | 'furniture';
+  let multi = $state<{ blockIndex: number; kind: MultiKind; ids: string[] } | null>(null);
+  /** gewählte Bauteile einer Art im Abschnitt (mindestens die eine Auswahl; leer ohne Mehrfachauswahl) */
+  function multiIds(blockIndex: number, kind: MultiKind = 'wall'): string[] {
     const s = planEditor.selection;
-    if (!multi || multi.blockIndex !== blockIndex || s?.kind !== 'wall' || !multi.ids.includes(s.id)) return [];
+    if (!multi || multi.blockIndex !== blockIndex || multi.kind !== kind || s?.kind !== kind || !multi.ids.includes(s.id)) return [];
     return multi.ids;
+  }
+  /** Bauteil zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen (⌘/Strg bzw. Umschalt + Klick); eine andere Art beginnt neu */
+  function toggleMulti(blockIndex: number, kind: MultiKind, id: string) {
+    if (!building) return;
+    const key = planEditKey(building.id, blockIndex);
+    const s = planEditor.selection;
+    const cur = multiIds(blockIndex, kind).length ? multiIds(blockIndex, kind) : s?.kind === kind && s.key === key ? [s.id] : [];
+    const ids = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    multi = ids.length ? { blockIndex, kind, ids } : null;
+    planEditor.selection = ids.length ? { key, kind, id: ids[ids.length - 1]! } : null;
   }
   // Auswahl wechselt auf etwas anderes: Mehrfachauswahl endet
   $effect(() => {
     const s = planEditor.selection;
-    untrack(() => { if (multi && (s?.kind !== 'wall' || !multi.ids.includes(s.id))) multi = null; });
+    untrack(() => { if (multi && (s?.kind !== multi.kind || !multi.ids.includes(s.id))) multi = null; });
   });
   /** Knoten (Modellpunkte) der gewählten Wände */
   function multiPoints(part: FpModel, ids: readonly string[]): FpModelPt[] {
@@ -760,6 +772,110 @@
     const ops = (into ? sel.intoOptions.find((o) => o.into === into)?.ops : undefined) ?? sel.removal.ops ?? sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
     if (planEditor.pushGroup(building.id, sel.blockIndex, ops.map((o) => ({ ...o }) as PlanOp), 'room')) planEditor.selection = null;
   }
+  // ---- Mehrfachauswahl: löschen, Räume zusammenlegen, Möbel gemeinsam verschieben (Nutzer 9.12.2026) ----
+  /** gewählte Möbel gemeinsam ziehen */
+  let furnGroupGrab = $state<{ blockIndex: number; part: FpModel; ids: string[]; p0: FpModelPt; x: number; y: number; moved: boolean; ops: PlanOp[]; d: FpModelPt } | null>(null);
+  /** Möbel um den Modellvektor d versetzen: je Möbel an seiner Wand neu verankert (wie Ziehen eines einzelnen) */
+  function furnitureShiftOps(blockIndex: number, part: FpModel, ids: readonly string[], d: FpModelPt): PlanOp[] {
+    if (Math.hypot(d[0], d[1]) < 0.005) return [];
+    const rooms = roomPolys(blockIndex);
+    return ids.flatMap((id): PlanOp[] => {
+      const f = part.furniture.find((x) => x.id === id);
+      const back = f ? furnitureBack(part, f) : null;
+      if (!f || !back) return [];
+      const pl = placeFurniture(part, f, [back[0] + d[0], back[1] + d[1]], f.rotation, { rooms });
+      return [{ op: 'furniture.move', id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId }];
+    });
+  }
+  /** Pfeiltasten: gewählte Möbel gemeinsam um ein Raster (Umschalt 1 cm) */
+  function nudgeFurnitureMulti(key: string, fine: boolean): boolean {
+    if (sel?.kind !== 'furniture' || !building) return false;
+    const ids = multiIds(sel.blockIndex, 'furniture');
+    if (ids.length < 2) return false;
+    const v = screenStep(sel.part, key, fine ? NUDGE_FINE_M : WALL_GRID_M);
+    const ops = v ? furnitureShiftOps(sel.blockIndex, sel.part, ids, v) : [];
+    if (ops.length) planEditor.pushGroup(building.id, sel.blockIndex, ops);
+    return true;
+  }
+  /**
+   * Räume zusammenlegen: nacheinander je zwei benachbarte gewählte Räume über ihre gemeinsamen Wände verbinden (wie „Raum löschen“ zum
+   * gewählten Nachbarn, roomRemoval mit Wandstücken), bis einer übrig ist; der größere Raum bleibt jeweils mit seiner Art. null, wenn
+   * keine zwei der Räume eine löschbare Wand teilen.
+   */
+  function mergeRoomOps(blockIndex: number, ids: readonly string[]): { ops: PlanOp[]; left: number } | null {
+    const base = baseOf(blockIndex);
+    if (!building || !base) return null;
+    const prior = planEditor.entry(building.id, blockIndex)?.ops ?? [];
+    let acc: PlanOp[] = [];
+    for (let guard = 0; guard < ids.length + 2; guard++) {
+      const res = applyPlanOps(base, [...prior, ...acc]);
+      const parts = res.parts ?? editableParts(res.variant) ?? [];
+      const alive = ids.filter((id) => partOfRoom(parts, id));
+      if (alive.length <= 1) return acc.length ? { ops: acc, left: 0 } : null;
+      let step: PlanOp[] | null = null;
+      for (const a of alive) {
+        const part = partOfRoom(parts, a)!;
+        const rm = roomRemoval(part, a, { partial: true });
+        if (!('into' in rm)) continue;
+        const options = rm.options ?? [{ into: rm.into, ops: rm.ops ?? rm.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true })) }];
+        const o = options.find((x) => x.into !== a && alive.includes(x.into));
+        if (o) { step = o.ops.map((x) => ({ ...x }) as PlanOp); break; }
+      }
+      if (!step) return acc.length ? { ops: acc, left: alive.length - 1 } : null;
+      const next = [...acc, ...step];
+      if (applyPlanOps(base, [...prior, ...next]).skipped > res.skipped) return acc.length ? { ops: acc, left: alive.length - 1 } : null;
+      acc = next;
+    }
+    return acc.length ? { ops: acc, left: 0 } : null;
+  }
+  function mergeRoomsSel() {
+    if (sel?.kind !== 'room' || !building) return;
+    const ids = multiIds(sel.blockIndex, 'room');
+    if (ids.length < 2) return;
+    const r = mergeRoomOps(sel.blockIndex, ids);
+    if (!r) { noteRoom(t('Only neighbouring rooms of the same apartment can be joined.')); return; }
+    const bi = sel.blockIndex;
+    if (!planEditor.pushGroup(building.id, bi, r.ops, 'merge')) return;
+    multi = null;
+    // der übrig gebliebene Raum ist gewählt
+    const now = partsOf(bi) ?? [];
+    const keep = ids.find((id) => partOfRoom(now, id));
+    planEditor.selection = keep ? { key: planEditKey(building.id, bi), kind: 'room', id: keep } : null;
+    noteRoom(r.left ? t('Rooms joined; {n} of them share no wall with the others and stay separate.', { n: r.left }) : t('Rooms joined.'));
+  }
+  /**
+   * Entf bei Mehrfachauswahl: alle gewählten Möbel, löschbaren Wände bzw. Räume (jeder mit seinem Nachbarn verbunden) als ein Schritt.
+   * false ohne Mehrfachauswahl.
+   */
+  function removeMultiSel(): boolean {
+    if (!sel || !building || (sel.kind !== 'room' && sel.kind !== 'furniture' && sel.kind !== 'wall')) return false;
+    const bi = sel.blockIndex;
+    const ids = multiIds(bi, sel.kind);
+    if (ids.length < 2) return false;
+    let ops: PlanOp[] = [];
+    if (sel.kind === 'furniture') ops = ids.map((id): PlanOp => ({ op: 'furniture.remove', id }));
+    else if (sel.kind === 'wall') ops = ids.filter((id) => isRemovableWall(sel.part, id)).map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
+    else {
+      // Räume nacheinander löschen: jeder geht im Nachbarn mit der längsten löschbaren Wand auf (nicht ins Bad, solange es anders geht)
+      const base = baseOf(bi);
+      if (!base) return true;
+      const prior = planEditor.entry(building.id, bi)?.ops ?? [];
+      for (const id of ids) {
+        const res = applyPlanOps(base, [...prior, ...ops]);
+        const parts = res.parts ?? editableParts(res.variant) ?? [];
+        const part = partOfRoom(parts, id);
+        if (!part) continue;
+        const rm = roomRemoval(part, id, { partial: true, avoid: WET_TYPES });
+        if (!('into' in rm)) continue;
+        const step = (rm.ops ?? rm.walls.map((w): PlanOp => ({ op: 'wall.remove', id: w, clean: true }))).map((x) => ({ ...x }) as PlanOp);
+        if (applyPlanOps(base, [...prior, ...ops, ...step]).skipped > res.skipped) continue;
+        ops = [...ops, ...step];
+      }
+    }
+    if (!ops.length) { noteRoom(t('None of the selected items can be deleted.')); return true; }
+    if (planEditor.pushGroup(building.id, bi, ops, sel.kind === 'room' ? 'room' : undefined)) { multi = null; planEditor.selection = null; }
+    return true;
+  }
   // ---- Raum ziehen: tauschen bzw. versetzen (planRoomDrag.ts, Nutzerwunsch 20.11.) ----
   /** gedrückt halten (ms), bis ein nicht gewählter Raum am Zeiger hängt; ein gewählter Raum zieht gleich (ab ROOM_DRAG_PX) */
   const ROOM_HOLD_MS = 350;
@@ -796,6 +912,23 @@
       }
     }
     return null;
+  }
+  /** Zeiger am Schild eines Raums (Schwerpunkt seines Polygons, wo Name und Fläche stehen; ± 34 px)? */
+  function nearRoomLabel(hit: { blockIndex: number; roomId: string }, clientX: number, clientY: number): boolean {
+    const it = shown.find((x) => x.blockIndex === hit.blockIndex);
+    const part = it ? partOfRoom(partsOf(hit.blockIndex) ?? [], hit.roomId) : null;
+    const poly = it && part ? dtoRoomOf(it.variant, part, hit.roomId)?.room.polygon : null;
+    const p = toPlan(clientX, clientY);
+    if (!poly?.length || !p) return false;
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const q = poly[i]!, r = poly[(i + 1) % poly.length]!;
+      const k = q.x * r.y - r.x * q.y;
+      a += k; cx += (q.x + r.x) * k; cy += (q.y + r.y) * k;
+    }
+    if (Math.abs(a) < 1e-9) return false;
+    const [X, Y] = rot(cx / (3 * a), cy / (3 * a));
+    return Math.hypot(p.x - X, p.y - Y) <= 34 * px;
   }
   /** warum es für den Raum kein Ziel gibt */
   const roomMoveReasonText = (plan: RoomMoveCandidates): string =>
@@ -907,11 +1040,15 @@
   const selectedLine = $derived.by(() => {
     void dragging; // `grab` ist kein Zustand: beim Ziehen neu lesen
     if (sel?.kind === 'wall' && multiIds(sel.blockIndex).length > 1) return new Set(multiIds(sel.blockIndex));
+    // Räume bzw. Möbel der Mehrfachauswahl (DetailedPlanLayer hebt sie wie die gewählte hervor)
+    if ((sel?.kind === 'room' || sel?.kind === 'furniture') && multiIds(sel.blockIndex, sel.kind).length > 1) return new Set(multiIds(sel.blockIndex, sel.kind));
     const c = grab?.kind === 'wall' ? grab.chain : sel?.kind === 'wall' ? sel.chain : null;
     return c?.line ? new Set(c.ids) : null;
   });
   /** Wand verschieben: mit der ganzen Wandlinie, wenn die Kette eine ist (planWall.ts wallChain `line`) */
   const wallMoveOp = (id: string, delta: number, chain: WallChain): PlanOp => ({ op: 'wall.move', id, delta, ...(chain.line ? { line: true } : {}) });
+  /** Wand über eine kurze Querwand mit Tür hinaus geschoben (wallCollapses): Tür gedreht in die Wand setzen oder löschen (Nutzer 9.12.2026) */
+  let collapseMode = $state<'rotate' | 'remove'>('rotate');
   /** Kernwand gewählt: ganzes Treppenhaus verschieben (Nutzer 27.11.2026, Operation core.move) statt nur der Wand */
   let coreMode = $state(false);
   const coreOn = () => coreMode && sel?.kind === 'wall' && sel.wall.kind === 'kern';
@@ -1391,7 +1528,7 @@
   }
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
   // E1: je Ziehvorgang die Kandidatengeometrie des Fangs (einmal beim Greifen) und die Variante vor dem Ziehen (Maßeingabe)
-  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number; absorb?: StripAbsorbPlan; absorbMemo?: { raw: number; plan: StripAbsorbPlan | null } };
+  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number; absorb?: StripAbsorbPlan; absorbMemo?: { raw: number; plan: StripAbsorbPlan | null }; collapse?: WallCollapse; collapseMemo?: Map<string, boolean> };
   type Grab =
     | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
@@ -1728,7 +1865,10 @@
       // Ziehen die Ansicht wie bisher; ein Klick wählt den Raum (editClick)
       const hit = roomUnder(e.clientX, e.clientY);
       if (!hit) return false;
-      const own = sel?.kind === 'room' && sel.id === hit.roomId && sel.blockIndex === hit.blockIndex;
+      // gewählter Raum oder Griff am Schild (Name und Fläche in der Raummitte, Nutzer 9.12.2026: „das Bad in der Mitte anfassen und auf
+      // den Abstellraum ziehen“): zieht gleich, ohne Gedrückthalten; Ctrl/⌘/Umschalt: Mehrfachauswahl (Klick), kein Ziehen
+      const multiKey = e.metaKey || e.ctrlKey || e.shiftKey;
+      const own = !multiKey && ((sel?.kind === 'room' && sel.id === hit.roomId && sel.blockIndex === hit.blockIndex) || nearRoomLabel(hit, e.clientX, e.clientY));
       const target = e.currentTarget as HTMLElement, pid = e.pointerId;
       const hold = (): void => {
         const rp = roomPress;
@@ -1740,7 +1880,7 @@
         if (startRoomDrag(rp.blockIndex, rp.roomId)) roomDragAt(rp.x, rp.y);
         moved = true;
       };
-      roomPress = { ...hit, x: e.clientX, y: e.clientY, armed: own, timer: own ? null : setTimeout(hold, ROOM_HOLD_MS) };
+      roomPress = { ...hit, x: e.clientX, y: e.clientY, armed: own, timer: own || multiKey ? null : setTimeout(hold, ROOM_HOLD_MS) };
       if (!own) return false;
       target.setPointerCapture(pid);
       return true;
@@ -1758,7 +1898,18 @@
     dim = null;
     // Variante vor dem Ziehen (Raumpolygone für Fang und Maßeingabe)
     const variant = shown.find((x) => x.blockIndex === blockIndex)?.variant ?? item.variant;
-    if (kind === 'furniture') {
+    if (kind === 'furniture' && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+      // ⌘/Strg bzw. Umschalt + Klick: Möbel zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
+      toggleMulti(blockIndex, 'furniture', id);
+      moved = true;
+      return true;
+    } else if (kind === 'furniture' && multiIds(blockIndex, 'furniture').includes(id) && multiIds(blockIndex, 'furniture').length > 1) {
+      // gewählte Möbel gemeinsam ziehen
+      const part = partOfFurniture(parts, id);
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !p0) return true;
+      furnGroupGrab = { blockIndex, part, ids: multiIds(blockIndex, 'furniture'), p0, x: e.clientX, y: e.clientY, moved: false, ops: [], d: [0, 0] };
+    } else if (kind === 'furniture') {
       const part = partOfFurniture(parts, id);
       const f = part?.furniture.find((x) => x.id === id);
       const back = part && f ? furnitureBack(part, f) : null;
@@ -1766,12 +1917,9 @@
       if (!part || !f || !back || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
-    } else if (kind === 'wall' && e.shiftKey) {
-      // Umschalt + Klick: Wand zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
-      const cur = multi?.blockIndex === blockIndex && sel?.kind === 'wall' && multi.ids.includes(sel.id) ? multi.ids : sel?.kind === 'wall' && sel.blockIndex === blockIndex ? [sel.id] : [];
-      const ids = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-      multi = ids.length ? { blockIndex, ids } : null;
-      planEditor.selection = ids.length ? { key: planEditKey(building.id, blockIndex), kind, id: ids[ids.length - 1]! } : null;
+    } else if (kind === 'wall' && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+      // Umschalt bzw. ⌘/Strg + Klick: Wand zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
+      toggleMulti(blockIndex, 'wall', id);
       moved = true;
       return true;
     } else if (kind === 'wall' && multiIds(blockIndex).includes(id) && multiIds(blockIndex).length > 1) {
@@ -1852,6 +2000,20 @@
       const ops = roomMoveOps(base, planEditor.entry(building.id, rg.blockIndex)?.ops ?? [], rg.roomId, v);
       roomGrab = { ...rg, moved: true, ops, v };
       planEditor.setPreview(building.id, rg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
+      return true;
+    }
+    if (furnGroupGrab && building) {
+      const fg = furnGroupGrab;
+      if (!fg.moved && Math.hypot(e.clientX - fg.x, e.clientY - fg.y) < 4) return true;
+      const q = modelPoint(fg.part, e.clientX, e.clientY);
+      if (!q) return true;
+      let d: FpModelPt = [Math.round((q[0] - fg.p0[0]) * 100) / 100, Math.round((q[1] - fg.p0[1]) * 100) / 100];
+      if (e.shiftKey) d = Math.abs(d[0]) >= Math.abs(d[1]) ? [d[0], 0] : [0, d[1]];
+      dragging = true;
+      if (fg.moved && Math.hypot(d[0] - fg.d[0], d[1] - fg.d[1]) < 0.005) return true;
+      const ops = furnitureShiftOps(fg.blockIndex, fg.part, fg.ids, d);
+      furnGroupGrab = { ...fg, moved: true, ops, d };
+      planEditor.setPreview(building.id, fg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
       return true;
     }
     if (multiGrab && building) {
@@ -1949,7 +2111,32 @@
       const n = grab.chain.n;
       const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 100) / 100;
       const base = baseOf(grab.blockIndex);
+      // bis in die Flucht einer Nachbarwand gezogen, eine kurze angeschlossene Wand (mit Tür) dazwischen (Nutzer 9.12.2026): die Wand
+      // rastet dort ein, die kurze Wand entfällt, ihre Tür wird gedreht in die Wand gesetzt bzw. entfällt (Leiste: collapseMode)
+      const hadCollapse = !!grab.collapse;
+      grab.collapse = undefined;
       if (base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && graphOk(grab.blockIndex, grab.part)) {
+        const g = grab;
+        const prior = planEditor.entry(building.id, g.blockIndex)?.ops ?? [];
+        const memo = (g.collapseMemo ??= new Map());
+        const works = (c: WallCollapse): boolean => {
+          const k = `${c.delta}:${collapseMode}`;
+          if (!memo.has(k)) memo.set(k, applyPlanOps(base, [...prior, { ...wallMoveOp(g.id, c.delta, g.chain), collapse: collapseMode } as PlanOp]).skipped === applyPlanOps(base, prior).skipped);
+          return memo.get(k)!;
+        };
+        const c = wallCollapses(g.part, g.chain)
+          .filter((x) => Math.sign(x.delta) === Math.sign(raw) && Math.abs(raw) >= Math.abs(x.delta) - 0.25 && Math.abs(raw) <= Math.abs(x.delta) + 0.6)
+          .sort((a, b) => Math.abs(a.delta - raw) - Math.abs(b.delta - raw))
+          .find(works);
+        if (c) {
+          grab.collapse = c;
+          grab.op = { ...wallMoveOp(g.id, c.delta, g.chain), collapse: collapseMode } as PlanOp;
+          grab.pre = undefined;
+          snap = null;
+          if (!hadCollapse) noteRoom(c.doors.length ? (collapseMode === 'rotate' ? t('Release to align the wall: the short wall between goes, its door turns into this wall.') : t('Release to align the wall: the short wall between goes with its door.')) : t('Release to align the wall: the short wall between goes.'));
+        }
+      }
+      if (!grab.collapse && base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && graphOk(grab.blockIndex, grab.part)) {
         const plan = Math.abs((grab.pushRaw ?? NaN) - raw) < 0.01 && grab.pre ? null : wallPushPlan(base, planEditor.entry(building.id, grab.blockIndex)?.ops ?? [], grab.id, raw, { line: grab.chain.line });
         if (plan && plan.ops.length > 1) { grab.op = plan.ops[plan.ops.length - 1]!; grab.pre = plan.ops.slice(0, -1); grab.pushRaw = raw; }
       }
@@ -1957,7 +2144,7 @@
       // auf – Querwand mit Tür zum übrigen Flur, Raumwand fort (planStripAbsorb.ts); Vorschau, beim Loslassen ein Schritt
       const hadAbsorb = !!grab.absorb;
       grab.absorb = undefined;
-      if (base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && !(grab.pre?.length) && graphOk(grab.blockIndex, grab.part)) {
+      if (!grab.collapse && base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && !(grab.pre?.length) && graphOk(grab.blockIndex, grab.part)) {
         const m = grab.absorbMemo;
         // neu rechnen, wenn die Richtung wechselt bzw. (ohne Plan) die Wand ein Stück weiter gezogen ist
         const plan = m && Math.sign(m.raw) === Math.sign(raw) && (m.plan || Math.abs(raw) - Math.abs(m.raw) < 0.05) ? m.plan : (() => {
@@ -2026,6 +2213,16 @@
       moved = true;
       return true;
     }
+    if (furnGroupGrab && building) {
+      const fg = furnGroupGrab;
+      furnGroupGrab = null;
+      dragging = false;
+      if (fg.moved && fg.ops.length) {
+        if (!planEditor.pushGroup(building.id, fg.blockIndex, fg.ops)) planEditor.setPreview(building.id, fg.blockIndex, null);
+      } else planEditor.setPreview(building.id, fg.blockIndex, null);
+      moved = true;
+      return true;
+    }
     if (multiGrab && building) {
       const mg = multiGrab;
       multiGrab = null;
@@ -2073,6 +2270,15 @@
       editBlock = g.blockIndex;
       if (planEditor.pushGroup(building.id, g.blockIndex, [...(g.pre ?? []), g.op], 'absorb')) noteRoom(t('{into} now reaches the wall ({area} m²); the {from} keeps a door to it.', { into: g.absorb.intoLabel, from: g.absorb.fromLabel, area: formatNumber(g.absorb.areaM2, 1) }));
     } else if (g.moved && g.op && g.pre?.length) { editBlock = g.blockIndex; planEditor.pushGroup(building.id, g.blockIndex, [...g.pre, g.op]); }
+    else if (g.moved && g.op && g.collapse) {
+      const c = g.collapse;
+      if (pushOp(g.blockIndex, g.op) && c.doors.length && collapseMode === 'rotate') {
+        // gedrehte Tür: hat sie in der Wand Platz gefunden?
+        const now = partsOf(g.blockIndex) ?? [];
+        const kept = c.doors.filter((id) => now.some((p) => p.doors.some((d) => d.id === id)));
+        noteRoom(kept.length === c.doors.length ? t('Wall aligned; the door now sits in this wall.') : t('Wall aligned; there was no room for the door in this wall, it was removed.'));
+      } else if (c.doors.length) noteRoom(t('Wall aligned; the short wall and its door were removed.'));
+    }
     else if (g.moved && g.op) pushOp(g.blockIndex, g.op);
     else planEditor.setPreview(building.id, g.blockIndex, null);
     // der folgende Klick gehört zum Bauteil: wegen der Zeigererfassung zielt er auf den Container und würde sonst in
@@ -2095,6 +2301,8 @@
         const hit = r.unitId ? dtoRoomOf(it.variant, part, r.id) : null;
         if (hit && inRing(hit.room.polygon)) {
           planEditor.begin(building.id, it.blockIndex, detailed.find((x) => x.blockIndex === it.blockIndex)!.variant);
+          // ⌘/Strg bzw. Umschalt + Klick: Raum zur Mehrfachauswahl (Räume zusammenlegen bzw. löschen)
+          if (e.metaKey || e.ctrlKey || e.shiftKey) { toggleMulti(it.blockIndex, 'room', r.id); editBlock = it.blockIndex; return; }
           planEditor.selection = { key: planEditKey(building.id, it.blockIndex), kind: 'room', id: r.id };
           lastRoomPoint = { roomId: r.id, q: toModel(part.frame, b) };
           editBlock = it.blockIndex;
@@ -2189,6 +2397,7 @@
       if (e.key === 'Escape') {
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
         if (roomGrab) { const rg = roomGrab; roomGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, rg.blockIndex, null); }
+        if (furnGroupGrab) { const fg = furnGroupGrab; furnGroupGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, fg.blockIndex, null); }
         if (multiGrab) { const mg = multiGrab; multiGrab = null; dragging = false; moved = true; dim = null; previewReason = null; planEditor.setPreview(building.id, mg.blockIndex, null); }
         else if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
         else if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
@@ -2209,9 +2418,12 @@
       if (tool) {
         if (e.key.toLowerCase() === 'r') { turnTool(); e.preventDefault(); return; }
       } else {
-        // Entf löscht, was gewählt ist: Möbel, Wand (zwischen Räumen derselben Wohnung) oder Innentür
-        if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.kind !== 'room') {
-          if (sel.kind === 'furniture') removeSel();
+        // Entf löscht, was gewählt ist: Möbel, Wand (zwischen Räumen derselben Wohnung), Innentür, Fenster oder Raum (mit dem Nachbarn
+        // verbunden) – bei Mehrfachauswahl alle gewählten als ein Schritt (Nutzer 9.12.2026)
+        if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !(sel.kind === 'room' && sel.common)) {
+          if (removeMultiSel()) { e.preventDefault(); return; }
+          if (sel.kind === 'room') removeRoomSel();
+          else if (sel.kind === 'furniture') removeSel();
           else if (sel.kind === 'wall') removeWallSel();
           else if (sel.kind === 'door') removeDoorSel();
           else if (sel.kind === 'window') removeWindowSel();
@@ -2223,7 +2435,7 @@
         if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { startWallRotate(); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'd' && (e.metaKey || e.ctrlKey) && sel?.kind === 'furniture') { duplicateSel(); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'k' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { insertBend(lastPtr.cx, lastPtr.cy); e.preventDefault(); return; }
-        if (e.key.startsWith('Arrow') && (nudgeMulti(e.key, e.shiftKey) || nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
+        if (e.key.startsWith('Arrow') && (nudgeFurnitureMulti(e.key, e.shiftKey) || nudgeMulti(e.key, e.shiftKey) || nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
     }
     const step = win.w * 0.12;
@@ -2577,6 +2789,13 @@
             <span class="hint" title={t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}>{rotMode.state?.phase === 'pivot' ? t('Click the pivot point.') : t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}</span>
             {/if}
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelRotate} />
+          {:else if (sel?.kind === 'room' || sel?.kind === 'furniture') && multiIds(sel.blockIndex, sel.kind).length > 1}
+            <!-- Mehrfachauswahl (⌘/Strg + Klick, Nutzer 9.12.2026) -->
+            {@const n = multiIds(sel.blockIndex, sel.kind).length}
+            <span class="wall-label">{sel.kind === 'room' ? t('{n} rooms selected', { n }) : t('{n} pieces of furniture selected', { n })}</span>
+            {#if sel.kind === 'room'}<Button size="small" variant="secondary" onclick={mergeRoomsSel}>{t('Join rooms')}</Button>{/if}
+            <IconButton size="small" icon="trash" label={t('Delete')} description={sel.kind === 'room' ? t('Each room is joined with its neighbour · Del') : t('Del')} placement="bottom" onclick={() => removeMultiSel()} />
+            <span class="hint">{sel.kind === 'room' ? t('⌘ + click adds or removes rooms. Join rooms removes the walls between them.') : t('⌘ + click adds or removes furniture. Drag or use the arrow keys to move all of them.')}</span>
           {:else if sel?.kind === 'furniture'}
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
             {@const cur = entryOf(sel.f)}
@@ -2653,6 +2872,10 @@
             {:else if nodeHandles}<span class="hint">{t('Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.')}</span>
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
+            {#if sel.chain && wallCollapses(sel.part, sel.chain).some((c) => c.doors.length)}
+              <!-- Wand über eine kurze Querwand mit Tür hinaus schieben: was mit der Tür geschieht (Nutzer 9.12.2026) -->
+              <div class="sel" use:tooltip={t('Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.')}><Select size="small" ariaLabel={t('Door when the short wall goes')} value={collapseMode} options={[{ value: 'rotate', label: t('Turn door into the wall') }, { value: 'remove', label: t('Remove door') }]} onchange={(v) => (collapseMode = v === 'remove' ? 'remove' : 'rotate')} /></div>
+            {/if}
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
             <span class="wall-label">{t('Stairwell')}</span>

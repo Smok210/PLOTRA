@@ -158,11 +158,14 @@
           const parts = parseFpModel(variant);
           if (!parts) return [];
           const sf = selIn(blockIndex);
-          const ids = [...(sf ? [sf] : []), ...[...(flagged ?? [])].filter((id) => id !== sf)];
+          // Mehrfachauswahl von Räumen (⌘ + Klick): alle gewählten als Umriss
+          const sl = lineIn(blockIndex);
+          const chosen = new Set([...(sf ? [sf] : []), ...(sl ?? [])]);
+          const ids = [...chosen, ...[...(flagged ?? [])].filter((id) => !chosen.has(id))];
           return ids.flatMap((id) => {
             const part = partOfRoom(parts, id);
             const hit = part ? dtoRoomOf(variant, part, id) : null;
-            return hit ? [{ id, polygon: hit.room.polygon, sel: id === sf }] : [];
+            return hit ? [{ id, polygon: hit.room.polygon, sel: chosen.has(id) }] : [];
           });
         })
   );
@@ -241,9 +244,9 @@
         {#each M.symbols as sy (sy.id)}
           <g class="fp-symbol" class:pick={editing} data-fp={sy.id} data-fp-kind="furniture" data-block={blockIndex} data-type={sy.type}>
             <!-- Trefferfläche nur die Fläche: mit pointer-events="all" zählte der (unsichtbare) Strich von 1 m Planbreite mit, kleine Glieder (Stühle) verdeckten das Hauptmöbel -->
-            {#if editing}<path d={symbolHit(sy)} fill={sf === sy.id ? 'var(--ui-select)' : 'transparent'} fill-opacity={sf === sy.id ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
+            {#if editing}<path d={symbolHit(sy)} fill={sf === sy.id || sl?.has(sy.id) ? 'var(--ui-select)' : 'transparent'} fill-opacity={sf === sy.id || sl?.has(sy.id) ? 0.1 : 0} stroke="none" pointer-events="fill" />{/if}
             {#each sy.shapes as sh, i (i)}
-              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={tone(sy.id, PAL.graphite50, sf)} stroke-width={sf === sy.id || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
+              <path d={symbolPath(sy, sh.p, sh.closed)} fill="none" stroke={sl?.has(sy.id) ? SEL : tone(sy.id, PAL.graphite50, sf)} stroke-width={sf === sy.id || sl?.has(sy.id) || flagged?.has(sy.id) ? 1.2 : 0.4} vector-effect="non-scaling-stroke" />
             {/each}
           </g>
         {/each}

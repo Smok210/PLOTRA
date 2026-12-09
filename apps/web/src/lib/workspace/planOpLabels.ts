@@ -179,7 +179,7 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
     const group = labels.slice(i, end);
     // eine einzelne Wand aus Rechteck bzw. Polygon (übrige Seiten auf bestehenden Wänden) heißt nach ihrem Werkzeug
     const tool = group.length === 1 ? groupKind(group[0]!.op.group) : null;
-    out.push({ index: i, count: group.length, text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' ? group[0]!.text : groupText(group) });
+    out.push({ index: i, count: group.length, text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' && tool !== 'merge' ? group[0]!.text : groupText(group) });
     i = end;
   }
   return out;
@@ -202,6 +202,8 @@ function groupText(group: readonly OpLabel[]): OpText {
     const sets = group.map((l) => l.op).filter((o): o is Extract<PlanOp, { op: 'room.set' }> => o.op === 'room.set');
     return sets.length === 2 && sets[0]!.label && sets[1]!.label ? { key: 'Swapped {a} and {b}', values: { a: sets[1]!.label, b: sets[0]!.label } } : { key: 'Swapped two rooms' };
   }
+  // Räume zusammengelegt (Mehrfachauswahl, Nutzer 9.12.2026)
+  if (gk === 'merge') return { key: 'Joined rooms' };
   // Flurstreifen aufgenommen (planStripAbsorb.ts): Ort aus der gelöschten Raumwand („zwischen Flur und Wohnküche“)
   if (gk === 'absorb') {
     const rm = group.find((l) => l.op.op === 'wall.remove')?.text.values?.place;

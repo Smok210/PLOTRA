@@ -748,7 +748,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
     } else if (op.op === 'wall.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       // Wandgraph; wo das Modell dort nicht geschlossen ist (Lücken an schiefen Ecken), die bisherige Polygonrechnung
-      const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part), op.line === true) : null;
+      const r = part ? wallMoveAny(part, units, op.id, op.delta, useGraph(part), op.line === true, op.collapse) : null;
       if (!r) { skipped++; return; }
       units = r.units;
       for (const id of r.touched) touchedWalls.add(id);
@@ -1231,7 +1231,8 @@ export function compactOps(ops: readonly PlanOp[]): PlanOp[] {
       out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
       continue;
     }
-    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && Math.sign(last.delta) === Math.sign(op.delta) && (last.line === true) === (op.line === true)) {
+    // mit entfallender Wand (collapse) nie zusammenfassen: die Lage gilt nur auf dem Stand davor
+    if (last && last.op === 'wall.move' && op.op === 'wall.move' && last.id === op.id && !last.collapse && !op.collapse && Math.sign(last.delta) === Math.sign(op.delta) && (last.line === true) === (op.line === true)) {
       out[out.length - 1] = { ...last, delta: Math.round((last.delta + op.delta) * 10000) / 10000 };
     } else if (last && last.op === op.op && last.id === op.id && (op.op === 'furniture.move' || op.op === 'door.move' || op.op === 'furniture.swap')) out[out.length - 1] = op;
     // Hinzufügen und gleich danach Verschieben bzw. Tauschen: ein Hinzufügen in der neuen Lage

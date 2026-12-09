@@ -58,7 +58,8 @@ describe('Wohnungsteilung bearbeiten', () => {
     const xs = (id: string) => r.teilung.fields.find((f) => f.id === id)!.rects.flat().map((p) => p.x);
     expect(Math.max(...xs('a'))).toBe(7);
     expect(Math.min(...xs('b'))).toBe(7);
-    expect(previewMoves(b, 0, [{ a: ab.a, b: ab.b, offset: offsetAcross(ab, { x: 5.5, y: 0 }) }])).toEqual({ error: 'too-narrow' });
+    // b behielte 0,5 m: über die Fläche (Überstreichen) zu klein
+    expect(previewMoves(b, 0, [{ a: ab.a, b: ab.b, offset: offsetAcross(ab, { x: 5.5, y: 0 }) }])).toEqual({ error: 'too-small' });
   });
 
   it('Grenze über dem Streifen verschieben: beide Kanten springen auf die neue Linie', () => {
@@ -70,6 +71,26 @@ describe('Wohnungsteilung bearbeiten', () => {
     expect(ys('a')).toEqual([[0, 9.25]]);
     // c: nur das Stück über a wandert (an den Enden der Grenze geteilt)
     expect(ys('c').some(([y0]) => Math.abs(y0! - 9.25) < 1e-6)).toBe(true);
+  });
+
+  it('L-Wohnung am Kern (Nutzer 9.12.2026): Grenze über das schmale Stück hinaus bis an den Kern und weiter', () => {
+    const b = building();
+    const t = (b.detailing as unknown as { blocks: { teilung: { cores: unknown[]; fields: { id: string; rects: unknown[] }[] } }[] }).blocks[0]!.teilung;
+    // a mit schmalem Streifen 6–7 × 4–8 neben einem Kern 6–9 × 0–4, b daneben 7–12 × 4–8 und 9–12 × 0–4
+    t.cores = [{ id: 'k', rect: R(6, 0, 9, 4), kind: 'stair' }];
+    t.fields[0]!.rects = [R(0, 0, 6, 8), R(6, 4, 7, 8)];
+    t.fields[1]!.rects = [R(7, 4, 12, 8), R(9, 0, 12, 4)];
+    const ab = divisionSegments(b, 0).find((s) => s.fields.join() === 'a,b' && Math.abs(s.a.x - 7) < 1e-6)!;
+    expect(ab).toBeDefined();
+    const go = (dx: number) => previewMoves(b, 0, [{ a: ab.a, b: ab.b, offset: offsetAcross(ab, { x: dx, y: 0 }) }]);
+    const xs = (r: ReturnType<typeof go>, id: string) => ('error' in r ? [] : r.teilung.fields.find((f) => f.id === id)!.rects.flat().map((p) => p.x));
+    const toCore = go(-1);
+    expect('error' in toCore).toBe(false);
+    expect(Math.min(...xs(toCore, 'b'))).toBe(6);
+    const beyond = go(-3);
+    expect('error' in beyond).toBe(false);
+    expect(Math.min(...xs(beyond, 'b'))).toBe(4);
+    expect(Math.max(...xs(beyond, 'a'))).toBe(6);
   });
 
   it('Eckpunkt: jede Grenze wandert um ihren Anteil quer zu ihr', () => {

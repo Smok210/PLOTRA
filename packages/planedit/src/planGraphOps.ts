@@ -18,7 +18,7 @@ import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
 import { addWall as gAddWall, moveChain, moveNodes, slideOnHost, removeWall as gRemoveWall, splitWall, translateNodes, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
 import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from './planGraph/sync.js';
 import { dist, onSeg, pointInRing as pointInRingG, ringDist as ringDistG, segDist, sub, unit, type Pt } from './planGraph/geom.js';
-import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallMoveRange } from './planWall.js';
+import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallCollapses, wallMoveRange } from './planWall.js';
 import { addWall as legacyAddWall, removeWall as legacyRemoveWall } from './planRoomEdit.js';
 import { clearGraphFailure, lastGraphFailure, setGraphFailure } from './planGraph/sync.js';
 import { matchRoom } from './planGraph/match.js';
@@ -83,12 +83,17 @@ function roomChecks(part: FpModel, units: readonly FpUnit[]): { roomId: string; 
 }
 
 /** Wand verschieben (Kette bzw. mit `line` ganze Wandlinie, Versatz längs der linken Normalen der Wand) */
-export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number, line = false): GraphOpOut | null {
+export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, delta: number, line = false, collapse?: 'rotate' | 'remove'): GraphOpOut | null {
   const chain = wallChain(part, wallId, { line });
   if (!Number.isFinite(delta)) return setGraphFailure('invalid');
   if (!chain) return setGraphFailure(fixedReason(part, wallId));
   const [lo, hi] = wallMoveRange(part, chain);
-  if (delta < lo - 1e-3 || delta > hi + 1e-3) return setGraphFailure('range');
+  // über den Spielraum hinaus: nur auf eine Lage, an der eine angeschlossene Wand ganz entfällt (`collapse`: ihre Türen gedreht in die
+  // Kette bzw. entfernt; Nutzer 9.12.2026)
+  const gone = delta < lo - 1e-3 || delta > hi + 1e-3 ? (collapse ? wallCollapses(part, chain).find((c) => Math.abs(c.delta - delta) <= 2e-3) : undefined) : undefined;
+  if (gone) delta = gone.delta;
+  else if (delta < lo - 1e-3 || delta > hi + 1e-3) return setGraphFailure('range');
+  const goneDoors = gone ? part.doors.filter((d) => gone.doors.includes(d.id)).map((d) => ({ ...d })) : [];
   if (Math.abs(delta) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
   // Wohnungsumrisse liegen auf der Achse von Trenn- und Kernwänden: sie folgen
   const trenn = chain.ax.w.kind === 'trenn' || chain.ax.w.kind === 'kern';
@@ -97,7 +102,33 @@ export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, de
   // Verschieben teilt und verbindet keine Räume
   if (!res) return null;
   if (res.merged.length || res.split.length) return setGraphFailure('topology');
+  if (gone && part.walls.some((w) => w.id === gone.wallId)) return setGraphFailure('range');
+  if (gone && collapse === 'rotate') for (const d of goneDoors) rotateDoorInto(part, chain.ids, d);
   return { units: res.units, touched: res.touched, res };
+}
+
+/**
+ * Tür einer entfallenen Wand um 90° gedreht in die Kette setzen (Nutzer 9.12.2026): auf das Kettenstück, das am Ort der entfallenen
+ * Wand endet, mit Pfeiler neben der Ecke; dieselben Räume wie vorher, sonst die beiden Räume an der Kette. Ohne Platz entfällt sie.
+ */
+function rotateDoorInto(part: FpModel, chainIds: readonly string[], d: FpModelDoor): void {
+  const pieces = part.walls.filter((w) => chainIds.includes(w.id));
+  const old = d.rooms.filter((r): r is string => !!r);
+  // Kettenstück, das beide Räume der Tür trennt (bzw. das längste mit einem davon)
+  const score = (w: FpModelWall) => [w.roomLeft, w.roomRight].filter((r) => r && old.includes(r)).length * 100 + Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  const host = [...pieces].sort((a, b) => score(b) - score(a))[0];
+  if (!host) return;
+  const len = Math.hypot(host.b[0] - host.a[0], host.b[1] - host.a[1]);
+  const need = d.width + 2 * PIER_M + NEW_WALL_M;
+  if (len < need) return;
+  // Ende an der entfallenen Wand: das, an dem eine Querwand weiterläuft (Ecke), sonst das Ende näher der alten Tür
+  const occupied = part.doors.filter((x) => x.wallId === host.id);
+  const cands = [d.width / 2 + PIER_M + NEW_WALL_M / 2, len - d.width / 2 - PIER_M - NEW_WALL_M / 2, len / 2];
+  const t = cands.find((c) => occupied.every((o) => Math.abs(o.t - c) >= (o.width + d.width) / 2 + PIER_M));
+  if (t === undefined) return;
+  const rooms: [string | null, string | null] = [host.roomLeft ?? null, host.roomRight ?? null];
+  const swingInto = d.swingInto && rooms.includes(d.swingInto) ? d.swingInto : (rooms.find((r) => r && old.includes(r)) ?? rooms[0]);
+  part.doors.push({ ...d, wallId: host.id, t: r4(t), rooms, swingInto: swingInto ?? null });
 }
 
 /** Grund, warum eine Wand fest ist (für Hinweise) */
@@ -640,10 +671,10 @@ function fallback(move = false): boolean {
   return why === '' || why === 'edit' || why.startsWith('edit:') || why === 'pinched' || why === 'nosplit' || why.startsWith('ambiguous:') || why.startsWith('mismatch:') || why.startsWith('absorb:') || (move && why.startsWith('shared:'));
 }
 /** Wand verschieben: über den Graphen, wo er das Teilstück wiedergibt (`capable`), sonst bzw. im Rückfall mit Polygonen */
-export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean, line = false): { units: FpUnit[]; touched: string[]; res?: GraphEditResult } | null {
+export function wallMoveAny(part: FpModel, units: FpUnit[], wallId: string, delta: number, capable: boolean, line = false, collapse?: 'rotate' | 'remove'): { units: FpUnit[]; touched: string[]; res?: GraphEditResult } | null {
   clearGraphFailure();
   if (!capable) return legacyMoveWall(part, units, wallId, delta, line);
-  return graphMoveWall(part, units, wallId, delta, line) ?? (fallback(true) ? legacyMoveWall(part, units, wallId, delta, line) : null);
+  return graphMoveWall(part, units, wallId, delta, line, collapse) ?? (fallback(true) ? legacyMoveWall(part, units, wallId, delta, line) : null);
 }
 export function wallRemoveAny(part: FpModel, units: FpUnit[], wallId: string, capable: boolean): { units: FpUnit[]; touched: string[]; removedRoom: string | null; res?: GraphEditResult } | null {
   clearGraphFailure();
