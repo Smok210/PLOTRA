@@ -819,6 +819,13 @@ export interface GarageRooms {
 }
 
 const roomsMemo = new WeakMap<object, { key: string; value: GarageRooms }>();
+/**
+ * Dieselbe Garage über Aufrufe hinweg (Performance 09.12.2026): beim Speichern kommen die Objekte jedes Mal neu eingelesen an, der
+ * Merkspeicher je Objekt griff dann nie. Der Schlüssel ist derselbe Inhaltsschlüssel wie oben (Umriss, Kerne, Rampe, Eigenschaften,
+ * Häuser darüber, Fahrradschlüssel) – ändert sich etwas anderes im Projekt, rechnet die Garage nicht neu.
+ */
+const roomsByKey = new Map<string, GarageRooms>();
+const ROOMS_KEEP = 24;
 
 /** Eigenschaften der Garage, mit denen Layout, Statistik und Plan rechnen (auch die gewählte Aufstellung) */
 export const garagePropsOf = (pr: Parking['properties']) => ({ spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, hint: pr.garage?.hint ?? null, maxSpotsPerRow: (pr as { maxSpotsPerRow?: number | null }).maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null });
@@ -873,15 +880,27 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     const w = worldOf(b);
     houses.push({ id: b.id, units: base.units, cellars: cellarUnitsOf(b, base.units), cores: base.cores.map((c) => { const q = w(toV(centroidOf(c))); return [q.x, q.y] as P; }), planN: planCoresOf(b).length, hr: highRiseOf(b), landing: landingEdgesOf(b).map(([a, c]) => [w(toV(a)), w(toV(c))] as [V, V]) });
   }
-  const key = JSON.stringify([outline, cores, ramp, props, houses, bikesPerUnitOf(objects as never)]);
+  // Geschosse und Stellplatzbedarf bestimmen, wie viele Plätze im 1. UG bleiben müssen (minFirst unten) – gehören in den Schlüssel
+  const key = JSON.stringify([outline, cores, ramp, props, houses, bikesPerUnitOf(objects as never), pr.numberOfStoreys ?? 1, pr.requiredSpots ?? null]);
   const memo = roomsMemo.get(p);
   if (!giveUp.length && memo?.key === key) return memo.value;
+  const known = giveUp.length ? undefined : roomsByKey.get(key);
+  if (known) {
+    roomsByKey.delete(key);
+    roomsByKey.set(key, known); // zuletzt benutzt nach hinten
+    roomsMemo.set(p, { key, value: known });
+    return known;
+  }
 
   const rest = garageLayout(outline, cores, ramp, props);
   const bikeRate = bikesPerUnitOf(objects as never);
   const byBuilding: GarageRooms['byBuilding'] = new Map(houses.map((h) => [h.id, { rooms: [], cellars: { needed: h.cellars, placed: 0 }, bikes: { spaces: Math.ceil(h.units * bikeRate), placed: 0 }, technical: false }]));
   const done = (value: GarageRooms) => {
-    if (!giveUp.length) roomsMemo.set(p, { key, value });
+    if (!giveUp.length) {
+      roomsMemo.set(p, { key, value });
+      roomsByKey.set(key, value);
+      while (roomsByKey.size > ROOMS_KEEP) roomsByKey.delete(roomsByKey.keys().next().value!);
+    }
     return value;
   };
   const units = houses.reduce((s0, h) => s0 + h.units, 0);
@@ -996,18 +1015,42 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     if (!r) { r = walkField0(spotsOk); walkMemo.set(key, r); }
     return r;
   };
+  /**
+   * Geometrie der Wegsuche, einmal je Raster (Performance 09.12.2026): Mündung je Zellmitte, die neun Nachbarzellen (±0,7 m) und die
+   * Schrittlängen zu den vier Nachbarn hängen nicht vom Planungsstand ab. Dieselben Ausdrücke wie zuvor in walkField0.
+   */
+  let walkGeo: { mouth: Uint8Array; nb9: Int32Array; step: Float64Array } | null = null;
+  const walkGeoOf = () => {
+    if (walkGeo) return walkGeo;
+    const mouth = new Uint8Array(nCells), nb9 = new Int32Array(nCells * 9), step = new Float64Array(nCells * 4).fill(NaN);
+    const offs = [-0.7, 0, 0.7];
+    for (let k = 0; k < nCells; k++) {
+      const m = cellMid(g, k);
+      mouth[k] = inMouth(m) ? 1 : 0;
+      let o = 0;
+      for (const x of offs) for (const y of offs) nb9[k * 9 + o++] = cellAt(g, offAt(m, x, y));
+      const i = Math.floor(k / g.nv), j = k % g.nv;
+      const to = (q: number, d2: number) => { const mm = cellMid(g, q); step[k * 4 + d2] = Math.hypot(mm.x - m.x, mm.y - m.y); };
+      if (i + 1 < g.nu) to(k + g.nv, 0);
+      if (i > 0) to(k - g.nv, 1);
+      if (j + 1 < g.nv) to(k + 1, 2);
+      if (j > 0) to(k - 1, 3);
+    }
+    return (walkGeo = { mouth, nb9, step });
+  };
   const walkField0 = (spotsOk: boolean) => {
+    const { mouth, nb9, step } = walkGeoOf();
     const base = new Uint8Array(nCells);
     for (let k = 0; k < nCells; k++) {
       const c0 = cls[k]!;
-      base[k] = isFloorC(c0) ? (inMouth(cellMid(g, k)) ? 0 : 1) : c0 === Cls.Zone ? 2 : c0 === Cls.Spot && spotsOk ? 3 : 0;
+      base[k] = isFloorC(c0) ? (mouth[k] ? 0 : 1) : c0 === Cls.Zone ? 2 : c0 === Cls.Spot && spotsOk ? 3 : 0;
     }
     const ok = new Uint8Array(nCells);
-    const offs = [-0.7, 0, 0.7];
     for (let k = 0; k < nCells; k++) {
       if (!base[k]) continue;
-      const m = cellMid(g, k);
-      if (offs.every((x) => offs.every((y) => { const kk = cellAt(g, offAt(m, x, y)); return kk >= 0 && base[kk]! > 0; }))) ok[k] = base[k]!;
+      let all = true;
+      for (let o = 0; o < 9; o++) { const kk = nb9[k * 9 + o]!; if (!(kk >= 0 && base[kk]! > 0)) { all = false; break; } }
+      if (all) ok[k] = base[k]!;
     }
     // Dijkstra über (Zelle, Richtung)
     const S = nCells * 4, dist = new Float64Array(S).fill(Infinity), pred = new Int32Array(S).fill(-1);
@@ -1029,16 +1072,12 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       const st = pop(), k = st >> 2, d = st & 3, dk = dist[st]!;
       if (dk > AIRLOCK_PATH_M + 15) break;
       const i = Math.floor(k / g.nv), j = k % g.nv;
-      const nb: [number, number][] = [];
-      if (i + 1 < g.nu) nb.push([k + g.nv, 0]);
-      if (i > 0) nb.push([k - g.nv, 1]);
-      if (j + 1 < g.nv) nb.push([k + 1, 2]);
-      if (j > 0) nb.push([k - 1, 3]);
-      const mk = cellMid(g, k);
-      for (const [m, d2] of nb) {
+      // Nachbarn in derselben Reihenfolge wie zuvor (+u, −u, +v, −v), Schrittlänge aus walkGeoOf
+      for (let d2 = 0; d2 < 4; d2++) {
+        const m = d2 === 0 ? (i + 1 < g.nu ? k + g.nv : -1) : d2 === 1 ? (i > 0 ? k - g.nv : -1) : d2 === 2 ? (j + 1 < g.nv ? k + 1 : -1) : j > 0 ? k - 1 : -1;
+        if (m < 0) continue;
         if (ok[m]! < 2) continue;
-        const mm = cellMid(g, m);
-        const cost = dk + Math.hypot(mm.x - mk.x, mm.y - mk.y) + (d2 !== d && ok[k] !== 1 ? 0.6 : 0) + (ok[m] === 3 && !(ok[k] === 3 && g.spot[k] === g.spot[m]) ? 15 : 0);
+        const cost = dk + step[k * 4 + d2]! + (d2 !== d && ok[k] !== 1 ? 0.6 : 0) + (ok[m] === 3 && !(ok[k] === 3 && g.spot[k] === g.spot[m]) ? 15 : 0);
         const s2 = m * 4 + d2;
         if (cost < dist[s2]! - 1e-9) { dist[s2] = cost; pred[s2] = st; push(s2); }
       }
@@ -1107,11 +1146,18 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     if (!r) { r = airlockAt0(sl, maxSpots, strict, floorOk, want, direct); alMemo.set(key, r); }
     return r;
   };
-  const airlockAt0 = (sl: Slot, maxSpots: number, strict = true, floorOk = false, want?: (q: V[]) => boolean, direct = false): ALc[] => {
+  /**
+   * Kandidaten der Schleuse je Treppenraum mit ihren Abtastpunkten und deren Rasterzellen (Performance 09.12.2026): sie hängen nur von
+   * der Geometrie des Kerns und vom Raster ab, nicht vom Planungsstand – airlockAt fragt denselben Kern oft ab. Reihenfolge und
+   * Rechenausdrücke wie in der Schleife zuvor, die Abtastung zeilenweise in derselben Folge (x außen, y innen).
+   */
+  interface ALcand { a: V; t: V; L: number; wA: number; d: number; ar: number; s: number; q: V[]; c0: number; c1: number; w0: V; w1: V; ps: V[]; ks: Int32Array }
+  const alCands = new WeakMap<Slot, ALcand[]>();
+  const candsOf = (sl: Slot): ALcand[] => {
+    const hit = alCands.get(sl);
+    if (hit) return hit;
     const K = sl.K, c = mid(K);
-    const wf = walkField(maxSpots > 0);
-    let best: ALc | null = null;
-    const all: ALc[] = [];
+    const out: ALcand[] = [];
     for (let i = 0; i < K.length; i++) {
       const a = K[i]!, b = K[(i + 1) % K.length]!;
       const L = Math.hypot(b.x - a.x, b.y - a.y);
@@ -1124,34 +1170,55 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
         for (const d of [2.0, 2.25, 2.5, 2.75, 3.0, 3.25, 3.5, 4.0, 4.5]) {
           const ar = wA * d;
           if (ar < 4.8 || ar > 8.5) continue;
-          // längs der Kernwand, auch über die Kernecke hinaus (die Tür zum Treppenraum braucht DOOR_EDGE an der Wand)
           for (let s = -(wA - DOOR_W - 0.2); s <= L - DOOR_W - 0.2 + 1e-6; s += 0.25) {
             const q0 = { x: a.x + t.x * s, y: a.y + t.y * s }, q1 = { x: a.x + t.x * (s + wA), y: a.y + t.y * (s + wA) };
             const q = [q0, q1, { x: q1.x + n.x * d, y: q1.y + n.y * d }, { x: q0.x + n.x * d, y: q0.y + n.y * d }];
-            if (want && !want(q)) continue;
             const c0 = Math.max(0, s), c1 = Math.min(L, s + wA);
             const w0 = { x: a.x + t.x * c0, y: a.y + t.y * c0 }, w1 = { x: a.x + t.x * c1, y: a.y + t.y * c1 };
+            const ps: V[] = [];
+            const kk: number[] = [];
+            for (let x = 0.04; x <= wA - 0.04 + 1e-9; x += Math.max(0.2, (wA - 0.08) / Math.ceil((wA - 0.08) / 0.25))) {
+              for (let y = 0.08; y <= d - 0.04 + 1e-9; y += Math.max(0.2, (d - 0.12) / Math.ceil((d - 0.12) / 0.25))) {
+                const p = { x: q0.x + t.x * x + n.x * y, y: q0.y + t.y * x + n.y * y };
+                ps.push(p);
+                kk.push(cellAt(g, p));
+              }
+            }
+            out.push({ a, t, L, wA, d, ar, s, q, c0, c1, w0, w1, ps, ks: Int32Array.from(kk) });
+          }
+        }
+      }
+    }
+    alCands.set(sl, out);
+    return out;
+  };
+  const airlockAt0 = (sl: Slot, maxSpots: number, strict = true, floorOk = false, want?: (q: V[]) => boolean, direct = false): ALc[] => {
+    const wf = walkField(maxSpots > 0);
+    let best: ALc | null = null;
+    const all: ALc[] = [];
+    for (const cd of candsOf(sl)) {
+          const { a, t, L, wA, ar, s, q, c0, c1, w0, w1, ps, ks } = cd;
+          {
+            if (want && !want(q)) continue;
             // die Wand der Schleuse am Kern deckt ein Stück freier Podestkante in Türbreite (samt 10 cm zum Eck): dort liegt die Tür
             // zum Treppenraum in der Kernwand (Prüfung ug.airlockPath); nur wo keine Podestkante so weit reicht, genügt die Nähe
             if (sl.segs.length ? (strict ? landingRun(sl.segs, a, t, c0, c1) < DOOR_W + 0.2 : landingFit([w0, w1], sl.segs, true) > AIRLOCK_REACH) : c1 - c0 < DOOR_W + 0.2) continue;
-            // Inneres abtasten (Raster 0,25 m, 8 cm von der Kernwand)
+            // Inneres abtasten (Raster 0,25 m, 8 cm von der Kernwand; Punkte und Zellen aus candsOf)
             const removed = new Set<number>();
             const floorP: V[] = [];
             let nS = 0;
             let bad = false;
             // (seitlich und vorn bis 4 cm an den Rand: auch ein schmaler Überstand in die Gasse vor einem Stellplatz zählt)
-            for (let x = 0.04; x <= wA - 0.04 + 1e-9 && !bad; x += Math.max(0.2, (wA - 0.08) / Math.ceil((wA - 0.08) / 0.25))) {
-              for (let y = 0.08; y <= d - 0.04 + 1e-9; y += Math.max(0.2, (d - 0.12) / Math.ceil((d - 0.12) / 0.25))) {
-                const p = { x: q0.x + t.x * x + n.x * y, y: q0.y + t.y * x + n.y * y };
-                const k = cellAt(g, p);
-                const ck = k < 0 ? Cls.Out : cls[k]!;
-                nS++;
-                if (ck === Cls.Spot && maxSpots > 0) { removed.add(g.spot[k]!); continue; }
-                if (zoneish(p, ck)) continue;
-                if (floorOk && isFloorC(ck) && !inMouth(p)) { floorP.push(p); continue; }
-                bad = true;
-                break;
-              }
+            for (let m = 0; m < ks.length; m++) {
+              const p = ps[m]!;
+              const k = ks[m]!;
+              const ck = k < 0 ? Cls.Out : cls[k]!;
+              nS++;
+              if (ck === Cls.Spot && maxSpots > 0) { removed.add(g.spot[k]!); continue; }
+              if (zoneish(p, ck)) continue;
+              if (floorOk && isFloorC(ck) && !inMouth(p)) { floorP.push(p); continue; }
+              bad = true;
+              break;
             }
             if (bad || removed.size > maxSpots) continue;
             // Rückfall: die Schleuse steht vor einer Reihe und verdrängt deren nächsten Platz (nicht frei im Garagenboden)
@@ -1194,8 +1261,6 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
             if (floorOk) all.push(cand);
             else if (!best || score < best.score - 1e-9) best = cand;
           }
-        }
-      }
     }
     return floorOk ? all.sort((x, y) => x.score - y.score) : best ? [best] : [];
   };

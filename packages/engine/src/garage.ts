@@ -555,6 +555,9 @@ function outsideRaster(P: V[], x0: number, y0: number, nx: number, ny: number, a
   return grid;
 }
 
+/** Rasterzellen je Vieleck und Raster (makeReach.mark), gemerkt (Performance 09.12.2026) */
+const polyCells = new Map<string, Int32Array>();
+
 /** Raster der Stellplätze (1) je Platzmenge und Raster gemerkt (Performance 09.12.2026) */
 const spotMemo: { key: string; grid: Uint8Array }[] = [];
 function spotMask(spots: V[][], x0: number, y0: number, nx: number, ny: number, fill: (g: Uint8Array) => void): Uint8Array {
@@ -612,10 +615,23 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     const i = Math.floor((p.x - x0) / CELL), j = Math.floor((p.y - y0) / CELL);
     return i < 0 || j < 0 || i >= nx || j >= ny ? -1 : j * nx + i;
   };
+  // Zellen eines Vielecks je Raster gemerkt (Performance 09.12.2026): dieselben Kerne, Zonenrechtecke und Rampen kommen bei jeder
+  // Zonenvariante wieder; gesetzt wird wie zuvor jede Zelle, deren Mitte im Vieleck liegt
+  const rkey = `${x0},${y0},${nx},${ny}|`;
   const mark = (grid: Uint8Array, poly: V[], v: number) => {
-    const i0 = Math.max(0, Math.floor((Math.min(...poly.map((p) => p.x)) - x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((Math.max(...poly.map((p) => p.x)) - x0) / CELL));
-    const j0 = Math.max(0, Math.floor((Math.min(...poly.map((p) => p.y)) - y0) / CELL)), j1 = Math.min(ny - 1, Math.floor((Math.max(...poly.map((p) => p.y)) - y0) / CELL));
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointIn(at(i, j), poly)) grid[j * nx + i] = v;
+    let key = rkey;
+    for (const p of poly) key += `${p.x},${p.y};`;
+    let cells = polyCells.get(key);
+    if (!cells) {
+      const i0 = Math.max(0, Math.floor((Math.min(...poly.map((p) => p.x)) - x0) / CELL)), i1 = Math.min(nx - 1, Math.floor((Math.max(...poly.map((p) => p.x)) - x0) / CELL));
+      const j0 = Math.max(0, Math.floor((Math.min(...poly.map((p) => p.y)) - y0) / CELL)), j1 = Math.min(ny - 1, Math.floor((Math.max(...poly.map((p) => p.y)) - y0) / CELL));
+      const out: number[] = [];
+      for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointIn(at(i, j), poly)) out.push(j * nx + i);
+      cells = Int32Array.from(out);
+      polyCells.set(key, cells);
+      if (polyCells.size > 4000) polyCells.delete(polyCells.keys().next().value!);
+    }
+    for (let m = 0; m < cells.length; m++) grid[cells[m]!] = v;
   };
   // fest: außerhalb des Umrisses und auf Kernen/Nebenräumen (das Umrissraster hängt nur vom Umriss ab: gemerkt, Performance 09.12.2026)
   const fixed = Uint8Array.from(outsideRaster(P, x0, y0, nx, ny, at));
@@ -790,6 +806,23 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
       const u = norm(sub(l.b, l.a));
       return { ...l, u, n: { x: -u.y, y: u.x }, L: dist(l.a, l.b) };
     });
+    /**
+     * Bänder der Gassen je Zellmitte als Bitmaske, beim ersten Besuch gerechnet (Performance 09.12.2026): inOther fragt dieselben Zellen
+     * für jede Gasse und jeden Ausgang ab. Gleiche Bedingung wie zuvor; bei mehr als 30 Gassen wie bisher je Aufruf
+     */
+    const bandBits = geo.length <= 30 ? new Int32Array(nx * ny).fill(-1) : null;
+    const bandsAt = (k: number, c: V): number => {
+      let m = bandBits![k]!;
+      if (m >= 0) return m;
+      m = 0;
+      for (let gi = 0; gi < geo.length; gi++) {
+        const g = geo[gi]!;
+        const al = dot(sub(c, g.a), g.u);
+        if (al >= -0.5 && al <= g.L + 0.5 && Math.abs(dot(sub(c, g.a), g.n)) <= g.h) m |= 1 << gi;
+      }
+      bandBits![k] = m;
+      return m;
+    };
     for (let li = 0; li < geo.length; li++) {
       const { a, h, u, n, L } = geo[li]!;
       if (L < 2) continue;
@@ -819,7 +852,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         for (let qi = 0; qi < q0.length && free.size < 20000; qi++) {
           const k = q0[qi]!;
           const c = at(k % nx, Math.floor(k / nx));
-          if (rampCells[k] || inOther(c)) {
+          if (rampCells[k] || (bandBits ? (bandsAt(k, c) & ~(1 << li)) !== 0 : inOther(c))) {
             // Weg über freie Fläche als Anschluss merken
             const cells: number[] = [];
             for (let x: number | undefined = k; x !== undefined; x = parent.get(x)) if (!lane[x]) cells.push(x);
