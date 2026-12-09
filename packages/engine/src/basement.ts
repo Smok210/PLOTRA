@@ -804,6 +804,12 @@ const ANC_MIN_M2 = 10;
 const BAND_CORE_M = 3.2;
 /** schmaler als dies (m) ist eine Zone außerhalb der Gebäude Restfläche (Garagenboden) */
 const BAND_MIN_M = 3.0;
+/** so viele Stellplätze nebeneinander unter einem Gebäude weichen dem Band (Nutzer 09.12.2026) */
+const BAND_STRAY = 4;
+/** … wenn einer davon so nah (m) an einem Kern liegt */
+const BAND_STRAY_CORE_M = 6;
+/** … und keiner näher (m) an Rampe und Abfahrt */
+const BAND_RAMP_M = 8;
 /** Müllraum im UG: höchstens so weit (m) vom Rampenfuß, sonst im Erdgeschoss (ANNAHME) */
 const WASTE_REACH = 15;
 /** kleinste Restfläche, die ein Raum wird */
@@ -957,6 +963,31 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   let spots0 = spotsToWalls(rest.spots, P0, [...cores, ...(rest.drives ?? []), ...(ramp && rz ? [ramp, rz.occupied] : [])]);
   const spotsAll = spots0.length;
   if (giveUp.length) spots0 = spots0.filter((s0) => !giveUp.some((q) => Math.hypot(mid(q).x - mid(s0).x, mid(q).y - mid(s0).y) < 0.5));
+  // Band schärfen (Nutzer 09.12.2026: „einfach die Treppenhäuser miteinander verbinden“): kleine Gruppen von Stellplätzen unter einem
+  // Gebäude nahe einem Kern (höchstens BAND_STRAY Plätze nebeneinander) weichen dem Nebenraumband – solange die geforderte Zahl bleibt
+  if (feetP.length) {
+    const under = (sp: V[]) => { const m0 = mid(sp); return feetP.some((f) => pointInRing([m0.x, m0.y], f)); };
+    const near = (sp: V[]) => cores.some((K) => sp.some((v) => segDistMin(v, K) < BAND_STRAY_CORE_M) || K.some((v) => segDistMin(v, sp) < BAND_STRAY_CORE_M));
+    const n0 = spots0.length;
+    const par = spots0.map((_, i) => i);
+    const find = (i: number): number => (par[i] === i ? i : (par[i] = find(par[i]!)));
+    const touch = (x: V[], y: V[]) => x.filter((v) => y.some((w) => Math.hypot(v.x - w.x, v.y - w.y) < 0.15)).length >= 2;
+    for (let i = 0; i < n0; i++) for (let j = i + 1; j < n0; j++) if (touch(spots0[i]!, spots0[j]!)) par[find(i)] = find(j);
+    const groups = new Map<number, number[]>();
+    for (let i = 0; i < n0; i++) { const r = find(i); groups.set(r, [...(groups.get(r) ?? []), i]); }
+    const lv = Math.max(1, Math.round(Number(pr.numberOfStoreys ?? 1)));
+    const minF = pr.requiredSpots != null ? Math.max(0, Math.ceil(pr.requiredSpots - rest.spots.length * (lv - 1))) : Math.ceil(spotsAll * (1 - CELLAR_SPOT_SHARE));
+    const drop = new Set<number>();
+    const rampNear = ramp && rz ? [...ramp, ...rz.occupied] : null;
+    for (const gi of groups.values()) {
+      if (gi.length > BAND_STRAY || !gi.every((i) => under(spots0[i]!)) || !gi.some((i) => near(spots0[i]!))) continue;
+      // nicht an der Rampe: dort bleibt Fahrfläche (die Zone würde die Zufahrt einschnüren)
+      if (rampNear && gi.some((i) => spots0[i]!.some((v) => segDistMin(v, rampNear) < BAND_RAMP_M) || rampNear.some((v) => segDistMin(v, spots0[i]!) < BAND_RAMP_M))) continue;
+      if (n0 - drop.size - gi.length < minF) continue;
+      for (const i of gi) drop.add(i);
+    }
+    if (drop.size) spots0 = spots0.filter((_, i) => !drop.has(i));
+  }
   const zoneOf0 = (sp: V[][]) => planZones({ outline, cores, ramp, spots: sp, drives: rest.drives ?? [], frame, fullAisle: fullAisleOf(props), aisle: props.aisleWidth ?? 6.5, farOf: (obs) => { const fr = garageFarReach(outline, cores, ramp, props, { ...rest, spots: sp }, obs, sp); return fr.far + sp.length - fr.reachable; } });
   // Stellplätze, die dem Fahrweg von der Rampe zu den übrigen Plätzen im Weg stehen, weichen (Nutzer 08.12.2026: „ein Auto muss
   // ungehindert von der Rampe bis zu jedem Stellplatz fahren“)
