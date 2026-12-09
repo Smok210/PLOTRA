@@ -1047,6 +1047,93 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
           else { bandM = keep; yard = yardOf(); }
         }
       }
+      // Stellplätze zwischen den Kernen (Nutzer 09.12.2026, Skizze U-Hof: „zwischen den Kernen können auch Stellplätze liegen“): an der
+      // Hofseite des Bands (Streifen von der Kerntiefe eine Platztiefe nach außen, nicht an Kernen und Rampe) senkrechte Plätze mit der
+      // Front zum Hof, wo davor eine Gasse frei ist; der Rest des Streifens bleibt Nebenraum
+      // nur wo das Band mehr als die Hälfte der Plätze kostet (enge Höfe); ein Hof mit gedecktem, ruhigem Raster bleibt
+      if (r1 && okL(r1.l) && bandM.length && r1.l.spots.length < 0.5 * rest.spots.length) {
+        try {
+          const sw = props.spotWidth ?? 2.5, sd = props.spotDepth ?? 5, aisleP = props.aisleWidth ?? 6.5;
+          const rnd = (m: MultiPolygon): MultiPolygon => m.map((pg) => pg.map((ring) => ring.map(([x, y]) => [R3b(x), R3b(y)] as P)));
+          let pocket = polygonClipping.intersection(rnd(bandM), rnd(bandOf(outline, cores, bldsB, ramp, Math.max(aisleP, 5.5), sd + 0.1)));
+          // an den Kernen geteilt: je Lücke zwischen zwei Kernen ein Stück mit eigener Richtung
+          const kAx = (K: V[]) => { const L0 = Math.hypot(K[1]!.x - K[0]!.x, K[1]!.y - K[0]!.y) || 1, e0 = { x: (K[1]!.x - K[0]!.x) / L0, y: (K[1]!.y - K[0]!.y) / L0 }; return [e0, { x: -e0.y, y: e0.x }] as const; };
+          pocket = rnd(polygonClipping.difference(pocket, ...cores.map((K) => { const [e0, e1] = kAx(K); return rnd(dilateAx(mpb(K), 0.3, e0, e1)); })));
+          const keepOut = cores.map((K) => mpb(K));
+          if (ramp && ramp.length === 4) keepOut.push(mpb(ramp));
+          const kOut = (q: V[]) => keepOut.some((k) => polygonClipping.intersection(mpb(q), k).some((pg) => Math.abs(ringArea(openRing(pg[0]!))) > 0.01));
+          const near = (q: V[], m: V[]) => q.some((v) => segDistMin(v, m) < 0.5) || m.some((v) => segDistMin(v, q) < 0.5);
+          const lay = r1.l.spots;
+          const inBandP = (p: V) => inMP(p, bandM);
+          const insideG = (p: V) => pointInRing([p.x, p.y], outline.map(toP));
+          const add: V[][] = [], lanes: V[][] = [];
+          for (const pg of pocket) {
+            const ring = openRing(pg[0]!).map(toV);
+            if (Math.abs(ringArea(ring.map(toP))) < sw * sd * 0.9) continue;
+            // Richtung: die längste Kante mit Hof davor (Front)
+            let best: { a: V; b: V; n: V; L: number } | null = null;
+            for (let k = 0; k < ring.length; k++) {
+              const a = ring[k]!, b = ring[(k + 1) % ring.length]!, L = Math.hypot(b.x - a.x, b.y - a.y);
+              if (L < sw) continue;
+              let n = { x: -(b.y - a.y) / L, y: (b.x - a.x) / L };
+              const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+              if (pointInRing([m.x + n.x * 0.2, m.y + n.y * 0.2], ring.map(toP))) n = { x: -n.x, y: -n.y };
+              const out = { x: m.x + n.x * 0.5, y: m.y + n.y * 0.5 };
+              if (inBandP(out) || !insideG(out)) continue;
+              if (!best || L > best.L) best = { a, b, n, L };
+            }
+            if (!best) continue;
+            const t = { x: (best.b.x - best.a.x) / best.L, y: (best.b.y - best.a.y) / best.L }, n = best.n;
+            for (let x = 0; x + sw <= best.L + 1e-6; x += sw) {
+              const f0 = { x: best.a.x + t.x * x, y: best.a.y + t.y * x }, f1 = { x: f0.x + t.x * sw, y: f0.y + t.y * sw };
+              const sp = [f0, f1, { x: f1.x - n.x * sd, y: f1.y - n.y * sd }, { x: f0.x - n.x * sd, y: f0.y - n.y * sd }];
+              // ganz im Streifen, nicht an Kern/Rampe
+              if (polygonClipping.intersection(mpb(sp), [pg]).reduce((u2, q) => u2 + Math.abs(ringArea(openRing(q[0]!))), 0) < sw * sd - 0.05 || kOut(sp)) continue;
+              // Gasse davor frei: im Umriss, nicht im Band, kein Platz, Kern oder Rampe
+              const lane = [f0, f1, { x: f1.x + n.x * aisleP, y: f1.y + n.y * aisleP }, { x: f0.x + n.x * aisleP, y: f0.y + n.y * aisleP }];
+              const probes = [0.1, 0.5, 0.9].flatMap((u) => [0.5, aisleP / 2, aisleP - 0.3].map((w) => ({ x: f0.x + t.x * sw * u + n.x * w, y: f0.y + t.y * sw * u + n.y * w })));
+              if (!probes.every((p0) => insideG(p0) && !inBandP(p0) && segDistMin(p0, outline) > 0.2)) continue;
+              if (kOut(lane) || add.some((o) => polygonClipping.intersection(mpb(o), mpb(lane)).some((q) => Math.abs(ringArea(openRing(q[0]!))) > 0.05))) continue;
+              void near;
+              add.push(sp);
+              lanes.push(lane);
+            }
+          }
+          // gegenüber jeder Streifengasse eine Hofreihe mit der Front zur Gasse; die übrigen Hofplätze bleiben, wo sie keiner Gasse im
+          // Weg stehen; gilt, wenn unterm Strich mehr Plätze bleiben
+          if (add.length >= 2) {
+            const ov = (a0: V[], b0: V[]) => polygonClipping.intersection(mpb(a0), mpb(b0)).some((q) => Math.abs(ringArea(openRing(q[0]!))) > 0.05);
+            const Qp = r1.Q.map(toP);
+            const inQ2 = (q: V[]) => q.every((v) => pointInRing([v.x, v.y], Qp) || segDistMin(v, r1!.Q) < 0.05);
+            const mirror: V[][] = [];
+            for (const ln of lanes) {
+              const g0 = ln[3]!, g1 = ln[2]!, f0 = ln[0]!, Lw = Math.hypot(g0.x - f0.x, g0.y - f0.y) || 1, n = { x: (g0.x - f0.x) / Lw, y: (g0.y - f0.y) / Lw };
+              const c = [g0, g1, { x: g1.x + n.x * sd, y: g1.y + n.y * sd }, { x: g0.x + n.x * sd, y: g0.y + n.y * sd }];
+              if (!inQ2(c) || kOut(c) || [...c, { x: (g0.x + g1.x) / 2 + n.x * sd / 2, y: (g0.y + g1.y) / 2 + n.y * sd / 2 }].some(inBandP)) continue;
+              if (lanes.some((l2) => ov(c, l2)) || [...add, ...mirror].some((o) => ov(c, o))) continue;
+              mirror.push(c);
+            }
+            // nur zusammenhängende Reihen (ab drei Plätzen nebeneinander), keine verstreuten Einzelplätze
+            const adj = (a0: V[], b0: V[]) => a0.filter((v) => b0.some((w) => Math.hypot(v.x - w.x, v.y - w.y) < 0.05)).length >= 2;
+            const par = mirror.map((_, k) => k);
+            const fd = (k: number): number => (par[k] === k ? k : (par[k] = fd(par[k]!)));
+            for (let a1 = 0; a1 < mirror.length; a1++) for (let b1 = a1 + 1; b1 < mirror.length; b1++) if (adj(mirror[a1]!, mirror[b1]!)) par[fd(a1)] = fd(b1);
+            const cnt = new Map<number, number>();
+            mirror.forEach((_, k) => cnt.set(fd(k), (cnt.get(fd(k)) ?? 0) + 1));
+            const rows = mirror.filter((_, k) => (cnt.get(fd(k)) ?? 0) >= 3);
+            mirror.length = 0; mirror.push(...rows);
+            const court0 = lay.filter((o) => !lanes.some((l2) => ov(o, l2)) && !mirror.some((m2) => ov(o, m2)));
+            // angeschnittene Hofgruppen: unter drei Plätzen keine Reihe mehr (vereinzelte Plätze)
+            const grp = (xs: V[][]) => { const pr = xs.map((_, k) => k); const f2 = (k: number): number => (pr[k] === k ? k : (pr[k] = f2(pr[k]!))); for (let a1 = 0; a1 < xs.length; a1++) for (let b1 = a1 + 1; b1 < xs.length; b1++) if (adj(xs[a1]!, xs[b1]!)) pr[f2(a1)] = f2(b1); const c2 = new Map<number, number>(); xs.forEach((_, k) => c2.set(f2(k), (c2.get(f2(k)) ?? 0) + 1)); return xs.filter((_, k) => (c2.get(f2(k)) ?? 0) >= 3); };
+            const court = court0.length === lay.length ? court0 : grp(court0);
+            if (add.length + mirror.length + court.length > lay.length + 1) {
+              bandM = polygonClipping.difference(rnd(bandM), ...add.map(mpb)).filter((pg) => Math.abs(ringArea(openRing(pg[0]!))) > 4);
+              yard = yardOf();
+              r1 = { ...r1, l: { ...r1.l, spots: [...court, ...mirror, ...add] } };
+            }
+          }
+        } catch { /* Streifen unmöglich: Band bleibt */ }
+      }
       // das Band hat Vorrang (Nutzer 09.12.2026); nur ein offensichtlich missglückter Hof (unter 60 %) fällt zurück
       if (r1 && okL(r1.l)) { lay1 = r1.l; Q1 = r1.Q; }
     } catch {
@@ -2613,7 +2700,7 @@ const shapeOk = (r: { kind: BasementRoomKind; ring: readonly P[] }, ring: readon
  * Mittellinie), so tief, dass die Innenkanten aller Kerne des Hauses darin liegen – die Innenkante verbindet die Kerneckpunkte parallel
  * zur Fassade, auch über Ecken (Gehrung wie die Obergeschosse). Geschnitten mit Garage, ohne Rampe und Abfahrt. Äußere Ringe (Welt, CCW).
  */
-function bandOf(outline: V[], cores: V[][], blds: { fp: Footprint; w: (p: V) => V }[], ramp: V[] | null, aisle: number): MultiPolygon {
+function bandOf(outline: V[], cores: V[][], blds: { fp: Footprint; w: (p: V) => V }[], ramp: V[] | null, aisle: number, innerDepth?: number): MultiPolygon {
   if (!blds.length || !cores.length) return [];
   const R3 = (x: number) => Math.round(x * 1000) / 1000;
   const mp = (r: readonly P[]): MultiPolygon => [[closeRing(ccw([...r]).map(([x, y]) => [R3(x), R3(y)] as P))]];
@@ -2636,7 +2723,7 @@ function bandOf(outline: V[], cores: V[][], blds: { fp: Footprint; w: (p: V) => 
     const F = footprintOutline(fp).map(w);
     const ks = cores.filter((K) => { const c = cen(K); return pointInRing([c.x, c.y], F.map((v) => [v.x, v.y] as P)); });
     if (!ks.length) continue;
-    if (fp.type !== 'polyline' || fp.points.length < 2) { pieces.push(polygonClipping.intersection(mpV(F), G)); continue; }
+    if (fp.type !== 'polyline' || fp.points.length < 2) { if (innerDepth === undefined) pieces.push(polygonClipping.intersection(mpV(F), G)); continue; }
     const pts = fp.points.map((q) => w(q));
     const nS = pts.length - 1;
     const ws = Array.from({ length: nS }, (_, i) => (fp.widths?.[i] && fp.widths[i]! > 0 ? fp.widths[i]! : fp.width));
@@ -2664,7 +2751,9 @@ function bandOf(outline: V[], cores: V[][], blds: { fp: Footprint; w: (p: V) => 
     const left = toL >= toR;
     let D = 0;
     for (const K of ks) for (const v of K) { const q = sd(v); D = Math.max(D, left ? lOff[q.i]! - q.d : q.d - rOff[q.i]!); }
-    const outer = left ? lOff : rOff, inner = outer.map((o, i) => (left ? Math.max(rOff[i]!, o - D) : Math.min(lOff[i]!, o + D)));
+    const outer0 = left ? lOff : rOff, inner = outer0.map((o, i) => (left ? Math.max(rOff[i]!, o - D) : Math.min(lOff[i]!, o + D)));
+    // innerDepth: nur der Streifen an der Hofseite des Bands (von der Kerntiefe innerDepth nach außen)
+    const outer = innerDepth === undefined ? outer0 : inner.map((o, i) => (left ? Math.min(outer0[i]!, o + innerDepth) : Math.max(outer0[i]!, o - innerDepth)));
     const closedL = pts.length > 3 && Math.hypot(pts[0]!.x - pts[nS]!.x, pts[0]!.y - pts[nS]!.y) < 1e-3;
     try {
       if (closedL) {
@@ -2686,6 +2775,22 @@ function bandOf(outline: V[], cores: V[][], blds: { fp: Footprint; w: (p: V) => 
     band = polygonClipping.difference(band, mpV(ramp), mpV(rz.occupied), ...rz.maneuvering.map(mpV));
   }
   return band.filter((pg) => Math.abs(ringArea(openRing(pg[0]!))) - pg.slice(1).reduce((n, h) => n + Math.abs(ringArea(openRing(h))), 0) > 4);
+}
+/** Dilatation einer Fläche mit dem Quadrat [−h, h]² in den Achsen du/dv (Minkowski-Summe) */
+function dilateAx(m: MultiPolygon, h: number, du: V, dv: V): MultiPolygon {
+  if (!m.length) return m;
+  const R3 = (x: number) => Math.round(x * 1000) / 1000;
+  const shift = (q: MultiPolygon, o: V): MultiPolygon => q.map((pg) => pg.map((ring) => ring.map(([x, y]) => [R3(x + o.x), R3(y + o.y)] as [number, number])));
+  const dilSeg = (q: MultiPolygon, d: V): MultiPolygon => {
+    const quads: MultiPolygon = [];
+    for (const pg of q) for (const ring of pg) for (let i = 0; i + 1 < ring.length; i++) {
+      const a = ring[i]!, b = ring[i + 1]!;
+      if (Math.abs((b[0] - a[0]) * d.y - (b[1] - a[1]) * d.x) < 1e-9) continue;
+      quads.push([[[a[0], a[1]], [b[0], b[1]], [R3(b[0] + d.x), R3(b[1] + d.y)], [R3(a[0] + d.x), R3(a[1] + d.y)], [a[0], a[1]]]]);
+    }
+    return polygonClipping.union(q, shift(q, d), ...quads);
+  };
+  return dilSeg(dilSeg(shift(m, { x: -h * (du.x + dv.x), y: -h * (du.y + dv.y) }), { x: 2 * h * du.x, y: 2 * h * du.y }), { x: 2 * h * dv.x, y: 2 * h * dv.y });
 }
 /** Erosion einer Fläche mit dem Quadrat [−h, h]² in den Achsen du/dv (exakte Minkowski-Summe des Komplements) */
 function erodeAx(m: MultiPolygon, h: number, du: V, dv: V): MultiPolygon {
