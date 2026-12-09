@@ -1054,16 +1054,18 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     }
     // Dijkstra über (Zelle, Richtung)
     const S = nCells * 4, dist = new Float64Array(S).fill(Infinity), pred = new Int32Array(S).fill(-1);
+    // Binärhaufen wie zuvor (gleiche Vergleiche, gleiche Tauschfolge), ohne Hilfsfelder je Tausch (Performance 09.12.2026)
     const heap: number[] = [];
     const push = (st: number) => {
       heap.push(st);
-      for (let i = heap.length - 1; i > 0; ) { const pi = (i - 1) >> 1; if (dist[heap[pi]!]! <= dist[heap[i]!]!) break; [heap[pi], heap[i]] = [heap[i]!, heap[pi]!]; i = pi; }
+      for (let i = heap.length - 1; i > 0; ) { const pi = (i - 1) >> 1; const hp = heap[pi]!, hi = heap[i]!; if (dist[hp]! <= dist[hi]!) break; heap[pi] = hi; heap[i] = hp; i = pi; }
     };
     const pop = () => {
       const top = heap[0]!, last = heap.pop()!;
       if (heap.length) {
         heap[0] = last;
-        for (let i = 0; ; ) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < heap.length && dist[heap[l]!]! < dist[heap[m]!]!) m = l; if (r < heap.length && dist[heap[r]!]! < dist[heap[m]!]!) m = r; if (m === i) break; [heap[m], heap[i]] = [heap[i]!, heap[m]!]; i = m; }
+        const n = heap.length;
+        for (let i = 0; ; ) { const l = 2 * i + 1, r = l + 1; let m = i; if (l < n && dist[heap[l]!]! < dist[heap[m]!]!) m = l; if (r < n && dist[heap[r]!]! < dist[heap[m]!]!) m = r; if (m === i) break; const hm = heap[m]!; heap[m] = heap[i]!; heap[i] = hm; i = m; }
       }
       return top;
     };
