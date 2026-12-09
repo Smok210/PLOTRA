@@ -5335,5 +5335,17 @@ const dict: Record<string, string> = {
   "Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.": "Arrastra el muro más allá del muro corto con puerta para alinearlo con el siguiente muro. La puerta gira entonces a este muro o se elimina.",
   "Door when the short wall goes": "Puerta cuando desaparece el muro corto",
   "Turn door into the wall": "Girar la puerta al muro",
+  "Changed by the assistant": "Modificado por el asistente",
+  "Assistant": "Asistente",
+  "About the selection in the plan": "Sobre la selección en el plano",
+  "About this floor plan": "Sobre esta planta",
+  "Short names": "Nombres cortos",
+  "Always": "Siempre",
+  "Read the floor plan": "Leer la planta",
+  "Change the floor plan": "Modificar la planta",
+  "Preview of the floor plan change": "Vista previa del cambio de planta",
+  "Undo floor plan changes": "Deshacer cambios en la planta",
+  "Floor plan before and after": "Planta antes y después",
+  "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Nombres cortos de estancias (r5), muros (w28), puertas (d3), ventanas (f1) y viviendas (W2): el asistente usa los mismos nombres.",
 };
 export default dict;

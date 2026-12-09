@@ -29,13 +29,13 @@ import { PERMISSIONS } from '../db.js';
 import { authOf, requireAuth } from '../lib/auth.js';
 import { getEvaluation } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
-import { isObjectId, nowIso } from '../lib/ids.js';
+import { isObjectId } from '../lib/ids.js';
 import { requireProject } from '../lib/permissions.js';
 import { parsePlanEditBody, parsePlanEditKey, planEditFromRow, type PlanEdit, type PlanEditRow, type PlanOp } from '../lib/planEdits.js';
 import { LEGAL_STATES, loadFloorplan } from '../lib/floorplans.js';
 import { checkEditedPlan, parseCheckBody, type CheckModel, type CheckUnit, type CheckVariant, type PlanCheckModule, type PlanFinding } from '../lib/planCheck.js';
-import { recordPlanFeedback } from '../lib/learning.js';
-import { chargeReplay, replayStored, serverResultOf } from '../lib/planReplay.js';
+import { chargeReplay, replayStored } from '../lib/planReplay.js';
+import { parseOps, savePlanEditCore } from '../lib/planEditSave.js';
 import { checkFacades, compareVariants, type PlanReplay } from '@plotra/planedit';
 
 /** Prüfung: Umfang je Anfrage (ein Abschnitt hat typisch < 100 Räume) und Anfragen je Nutzer und Minute */
@@ -67,9 +67,7 @@ export function planEditRouter(ctx: Ctx): Router {
   type Key = ReturnType<typeof target>;
   const WHERE = 'project_id = ? AND scenario_id = ? AND building_id = ? AND block_index = ?';
   const keyArgs = (k: Key) => [k.projectId, k.scenarioId, k.buildingId, k.blockIndex] as const;
-  const loadMeta = (k: Key) => ctx.db.prepare(`SELECT ${META} FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(k)) as Omit<PlanEditRow, 'base'> | undefined;
 
-  const conflict = (message: string, edit: PlanEdit | null, reason: string) => new HttpError(409, message, { error: message, reason, edit });
 
   r.get('/projects/:projectId/plan-edits', (req, res) => {
     const { user } = authOf(req);
@@ -109,84 +107,9 @@ export function planEditRouter(ctx: Ctx): Router {
     requireProject(ctx, user.id, req.params.projectId, WRITE);
     const key = target(req.params);
     const input = parsePlanEditBody(req.body);
-    const now = nowIso();
-    // Nachrechnen (Dok. 57 E4) vor dem Schreiben: auf der gespeicherten Ausgangsfassung bzw. der mitgeschickten (erstes Speichern)
-    chargeReplay(user.id);
-    const stored = ctx.db.prepare(`SELECT base, base_hash, ops, revision, variant_key FROM floorplan_edits WHERE ${WHERE}`).get(...keyArgs(key)) as
-      { base: string; base_hash: string; ops: string; revision: number; variant_key: string } | undefined;
-    const baseHash = stored?.base_hash ?? input.base?.hash;
-    const baseJson = stored?.base ?? input.base?.json;
-    // Konflikte (409, unten in der Transaktion) gehen vor: dann nicht erst nachrechnen
-    const conflicting = stored
-      ? (input.ifRevision !== undefined && input.ifRevision !== stored.revision) || input.variantKey !== stored.variant_key || (!!input.base && (input.base.hash !== stored.base_hash || input.ifRevision === undefined))
-      : input.ifRevision !== undefined && input.ifRevision !== 0;
-    let next: PlanReplay | null = null;
-    let prev: PlanReplay | null = null;
-    if (baseHash && baseJson && !conflicting) {
-      next = await replayStored(baseHash, baseJson, input.ops, input.opsJson);
-      if (next?.parts) {
-        // vorige Fassung (für den Vergleich übersprungener Operationen und das Lernen); scheitert sie an den Grenzen, zählt sie nicht
-        try {
-          prev = stored ? await replayStored(baseHash, baseJson, parseOps(stored.ops), stored.ops) : await replayStored(baseHash, baseJson, [], '[]');
-        } catch {
-          prev = null;
-        }
-        const allowed = stored ? (prev?.parts ? prev.skipped : Infinity) : 0;
-        if (next.skipped > allowed) {
-          const at = next.skippedAt.slice(0, 20);
-          throw new HttpError(422, `${next.skipped === 1 ? 'One step' : `${next.skipped} steps`} of the edit cannot be applied to this floor plan`, {
-            reason: 'SKIPPED', skipped: next.skipped, skippedAt: at, ops: at.map((i) => input.ops[i]?.op ?? null),
-          });
-        }
-      }
-    }
-    const serverResult = JSON.stringify(serverResultOf(next, input.ops.length, now));
-    let prevOps = '[]';
-    const saved = ctx.db.transaction((): Omit<PlanEditRow, 'base'> => {
-      const existing = loadMeta(key);
-      prevOps = existing?.ops ?? '[]';
-      if (!existing) {
-        // die Bearbeitung, auf die sich der Aufrufer bezieht, gibt es nicht (mehr): nicht stillschweigend neu anlegen
-        if (input.ifRevision !== undefined && input.ifRevision !== 0) {
-          throw conflict('The edit was reset in the meantime.', null, 'REVISION');
-        }
-        if (!input.base) throw new HttpError(400, 'base: the floor plan variant is required when saving for the first time');
-        ctx.db
-          .prepare(
-            `INSERT INTO floorplan_edits (project_id, scenario_id, building_id, block_index, variant_key, generator_version, base, base_hash, ops,
-               revision, created_at, updated_at, updated_by, server_result)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
-          )
-          .run(...keyArgs(key), input.variantKey, input.generatorVersion, input.base.json, input.base.hash, input.opsJson, now, now, user.id, serverResult);
-      } else {
-        const current = planEditFromRow(existing);
-        if (input.ifRevision !== undefined && input.ifRevision !== existing.revision) {
-          throw conflict('The edit was changed by someone else in the meantime.', current, 'REVISION');
-        }
-        if (input.variantKey !== existing.variant_key) {
-          throw conflict('The edit belongs to a different floor plan variant.', current, 'VARIANT');
-        }
-        if (input.base && input.base.hash !== existing.base_hash) {
-          throw conflict('The floor plan has changed since the edit was started.', current, 'BASE');
-        }
-        // erstes Speichern (mit Ausgangsfassung, ohne Fassung) trifft auf eine vorhandene Bearbeitung: nicht überschreiben (Review 17.11.:
-        // sonst ersetzt ein zweiter Nutzer, der den Abschnitt gleichzeitig begonnen hat, die Operationen des ersten ohne Warnung)
-        if (input.base && input.ifRevision === undefined) {
-          throw conflict('Someone else has started editing this section in the meantime.', current, 'REVISION');
-        }
-        // Ausgangsfassung und ihr Generatorstand bleiben unverändert; nur die Operationen werden ersetzt
-        ctx.db
-          .prepare(`UPDATE floorplan_edits SET ops = ?, revision = revision + 1, updated_at = ?, updated_by = ?, server_result = ? WHERE ${WHERE}`)
-          .run(input.opsJson, now, user.id, serverResult, ...keyArgs(key));
-      }
-      return loadMeta(key)!;
-    })();
-    // Lernen aus Korrekturen (Dok. 52 §3, L-a): neue bzw. geänderte Operationen als Signale protokollieren (nie blockierend)
-    // mit den Server-Ergebnissen beider Fassungen: Raumvergleich statt Deutung einzelner Operationen (Dok. 57 E4)
-    const plans = prev?.parts && next?.parts && prevOps === (stored?.ops ?? '[]') ? { prev, next } : undefined;
-    recordPlanFeedback(ctx, user, key, prevOps, saved.ops, (req.body as { learningContext?: unknown } | undefined)?.learningContext, plans);
+    const out = await savePlanEditCore(ctx, user, key, input, (req.body as { learningContext?: unknown } | undefined)?.learningContext);
     res.setHeader('Cache-Control', 'no-store');
-    res.json({ edit: planEditFromRow(saved), server: { replayed: !!next?.parts, skipped: next?.parts ? next.skipped : null } });
+    res.json(out);
   });
 
   // Prüfung läuft synchron im Server: Umfang je Anfrage und Häufigkeit je Nutzer begrenzen (Review 17.11.)
@@ -266,16 +189,6 @@ export function planEditRouter(ctx: Ctx): Router {
   });
 
   return r;
-}
-
-/** gespeicherte Operationen (beschädigt: keine) */
-function parseOps(json: string): PlanOp[] {
-  try {
-    const v = JSON.parse(json) as unknown;
-    return Array.isArray(v) ? (v as PlanOp[]) : [];
-  } catch {
-    return [];
-  }
 }
 
 /** Fassadenbefunde des Editors als Prüfbefunde (Wohnung aus dem Raum des Bauteils) */

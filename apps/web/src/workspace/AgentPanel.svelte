@@ -30,6 +30,8 @@
   import PatternCard from './agent/PatternCard.svelte';
   import AccessVariantCard from './agent/AccessVariantCard.svelte';
   import type { Answers, Brief, IterationInfo, Preview, Question } from './agent/types';
+  import { planEditor } from '../lib/workspace/planEditor.svelte';
+  import { planFocus } from '../lib/workspace/planFocus.svelte';
 
   interface Part extends Partial<IterationInfo> {
     type: 'text' | 'tool' | 'approval' | 'error' | 'question' | 'brief' | 'variant' | 'iteration' | 'suggestions' | 'pattern';
@@ -130,6 +132,10 @@
     design_access_variant: 'Design and test an access variant',
     set_access_variant_status: 'Change an access variant',
     set_building_access: 'Change the access of a building',
+    get_floor_plan_detail: 'Read the floor plan',
+    edit_floor_plan: 'Change the floor plan',
+    'edit_floor_plan:preview': 'Preview of the floor plan change',
+    revert_floor_plan_edit: 'Undo floor plan changes',
   };
   const toolLabel = (name?: string) => (name && TOOL_LABELS[name] ? t(TOOL_LABELS[name]) : (name ?? t('Tool')));
   const MODES: { value: AgentMode; label: string; desc: string }[] = [
@@ -344,6 +350,10 @@
         // Grundrisse starten wie mit dem Knopf im Gebäudepanel (der Assistent liest das Ergebnis danach selbst)
         if (Array.isArray(ev.buildingIds)) void startAgentFloorPlans(ws as never, { evaluationId: String(ev.evaluationId ?? ''), buildingIds: ev.buildingIds.map(String), effort: ev.effort === 'fast' ? 'fast' : 'normal' });
         break;
+      case 'planEdit':
+        // Grundriss vom Assistenten gespeichert (Dok. 113): Plan-Blatt lädt den Abschnitt neu
+        if (String(ev.evaluationId ?? '') === ws.evaluationId && ev.buildingId) void planEditor.reload(String(ev.buildingId), Number(ev.blockIndex) || 0, Number(ev.revision) || 0);
+        break;
       case 'navigate':
         // neue Variante: erst nach dem Ende der Antwort öffnen (der Wechsel lädt den Arbeitsbereich neu)
         pendingNav = String(ev.evaluationId ?? '') || null;
@@ -413,6 +423,8 @@
     spendCredits(1);
     // the agent works on the saved scenario → save pending edits first
     if (ws.saveState === 'dirty') await ws.flush();
+    // ungespeicherte Schritte im Plan-Blatt ebenso (der Assistent liest und speichert den Grundriss auf dem Server)
+    await planEditor.flush();
     // erste Nachricht aus der Grundstücksauswahl: Straßenkanten und -namen bestimmen und speichern (Dok. 88)
     // erste Nachricht nach dem Einstieg über die Adresse: als Projektbeschreibung planen lassen
     if (intakeAsk && !extra.intake && !messages.some((m, k) => m.role === 'user' && k < messages.length - 1)) {
@@ -422,7 +434,7 @@
     if (extra.intake) await ws.prepareForAgent();
     await runStream(chatApi.messagesPath(ws.projectId), {
       content,
-      context: { evaluationId: ws.evaluationId, selection: sel },
+      context: { evaluationId: ws.evaluationId, selection: sel, plan: planFocus.current },
       mode,
       lang: locale.current,
       ...extra
@@ -488,7 +500,7 @@
   async function approve(p: Part, always: boolean) {
     p.status = 'approved';
     if (always) setMode('accept-edits');
-    await runStream(chatApi.approvePath(ws.projectId), { approvalId: p.approvalId, mode: always ? 'accept-edits' : 'ask-for-approval', context: { evaluationId: ws.evaluationId }, lang: locale.current });
+    await runStream(chatApi.approvePath(ws.projectId), { approvalId: p.approvalId, mode: always ? 'accept-edits' : 'ask-for-approval', context: { evaluationId: ws.evaluationId, plan: planFocus.current }, lang: locale.current });
   }
   async function deny(p: Part) {
     p.status = 'denied';
@@ -642,6 +654,9 @@
                 <!-- Skript: Probelauf (nichts gespeichert) mit Skizze und Folgen -->
                 <p class="preview-sum"><span class="kicker">{t('Dry run')}</span> {p.preview.summary}</p>
                 {#if p.preview.plan && (p.status ?? 'pending') === 'pending'}<PlanSketch plan={p.preview.plan} height={150} />{/if}
+                {#if p.preview.image && (p.status ?? 'pending') === 'pending'}<img class="preview-img" src={p.preview.image} alt={t('Floor plan before and after')} />{/if}
+                {#if p.preview.lines?.length}<ul class="preview-lines">{#each p.preview.lines as l, k (k)}<li>{l}</li>{/each}</ul>{/if}
+                {#if p.preview.findings?.length}<ul class="preview-lines warn">{#each p.preview.findings as l, k (k)}<li>{l}</li>{/each}</ul>{/if}
               {/if}
               {#if (p.status ?? 'pending') === 'pending'}
                 <div class="actions">
@@ -909,6 +924,19 @@
     font-weight: var(--p-gewicht-normal);
     color: var(--tinte-2);
   }
+  .preview-img {
+    display: block;
+    width: 100%;
+    margin: 6px 0;
+    border-radius: 8px;
+    background: #fff;
+  }
+  .preview-lines {
+    margin: 4px 0;
+    padding-left: 16px;
+    font-size: 0.75rem;
+  }
+  .preview-lines.warn { color: var(--warn, #b25d00); }
   .preview-sum {
     font-size: var(--ui-fs-1);
     color: var(--tinte);

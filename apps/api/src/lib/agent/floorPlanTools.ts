@@ -31,11 +31,11 @@ export function clearFloorPlanRequests() {
 }
 
 /** Name wie in der App (eigener Name, sonst „Haus n“); wird beim Lesen der Gebäude gesetzt */
-const nameOf = (b: Obj) => String(b.__label ?? b.properties?.name ?? '') || b.id;
+export const nameOf = (b: Obj) => String(b.__label ?? b.properties?.name ?? '') || b.id;
 /** Gebäude, für das der Grundriss-Dienst Grundrisse plant: detailliert (Abschnitte) oder Windmühlen-Punkthaus (fan) */
 export const plannable = (b: Obj) => b.type === 'building' && (b.detailing?.type === 'detailed' ? (b.detailing.blocks ?? []).length > 0 : b.detailing?.type === 'basic' && !!b.detailing?.fan);
 
-function buildingsOf(t: ToolCtx, ids: string[] | undefined): { all: Obj[]; picked: Obj[] } {
+export function buildingsOf(t: ToolCtx, ids: string[] | undefined): { all: Obj[]; picked: Obj[] } {
   const objects = objectsOf(currentEvaluation(t));
   const all: Obj[] = objects.filter((o) => o.type === 'building').map((o) => ({ ...o, __label: buildingLabel(objects, o, t.lang) }));
   if (!ids?.length) return { all, picked: all.filter(plannable) };

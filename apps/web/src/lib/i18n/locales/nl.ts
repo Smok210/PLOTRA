@@ -5335,5 +5335,17 @@ const dict: Record<string, string> = {
   "Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.": "Sleep de wand voorbij de korte wand met deur om hem uit te lijnen met de volgende wand. De deur draait dan in deze wand of wordt verwijderd.",
   "Door when the short wall goes": "Deur als de korte wand vervalt",
   "Turn door into the wall": "Deur in de wand draaien",
+  "Changed by the assistant": "Gewijzigd door de assistent",
+  "Assistant": "Assistent",
+  "About the selection in the plan": "Over de selectie in de plattegrond",
+  "About this floor plan": "Over deze plattegrond",
+  "Short names": "Korte namen",
+  "Always": "Altijd",
+  "Read the floor plan": "Plattegrond lezen",
+  "Change the floor plan": "Plattegrond wijzigen",
+  "Preview of the floor plan change": "Voorbeeld van de plattegrondwijziging",
+  "Undo floor plan changes": "Plattegrondwijzigingen ongedaan maken",
+  "Floor plan before and after": "Plattegrond voor en na",
+  "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Korte namen van ruimtes (r5), wanden (w28), deuren (d3), ramen (f1) en woningen (W2) – de assistent gebruikt dezelfde namen.",
 };
 export default dict;
