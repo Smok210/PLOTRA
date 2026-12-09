@@ -1064,6 +1064,69 @@ export function garageRuleOf(land: string | null | undefined): { rule: GarageRul
   return { rule: own ?? mbo, geometry: mbo.geometry!, fallback: true };
 }
 
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Rampenquerschnitt je Land (von Hand gepflegt – NICHT aus garvo-laender.json erzeugt). Wortlaut am 08.12.2026 an den amtlichen bzw.
+// amtlich bereitgestellten Texten geprüft (`verified`; die übrigen Länder: M-GarVO als Anhalt). Alle geprüften Länder: Fahrbahn auf Rampen von Mittel- und Großgaragen ≥ 2,75 m,
+// in gewendelten Rampenteilen ≥ 3,50 m; Großgaragen: getrennte Fahrbahnen für Zu- und Abfahrt und ein Gehweg ≥ 0,80 m neben der
+// Fahrbahn (erhöht oder verkehrssicher abgegrenzt). Ein Schrammbord schreibt keines der Länder vor (curb 0). Kleingaragen (≤ 100 m²)
+// regeln die Verordnungen nicht; Mittelgaragen bis 1.000 m², Großgaragen darüber (Nutzfläche).
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+export interface RampSectionRule {
+  /** Fahrbahn auf geraden Rampen (m) */
+  lane: number;
+  /** Fahrbahn in gewendelten Rampenteilen (m) */
+  laneCurved: number;
+  /** Gehweg neben der Fahrbahn in Großgaragen (m) */
+  walkwayLarge: number;
+  /** Großgaragen: getrennte Fahrbahnen für Zu- und Abfahrt */
+  separateLanesLarge: boolean;
+  /** Schrammbord je Fahrbahnseite (m); 0 = nicht vorgeschrieben */
+  curb: number;
+  refs: string;
+  url: string | null;
+  verified: boolean;
+  note?: string;
+}
+
+const MBO_RAMP: RampSectionRule = {
+  lane: 2.75,
+  laneCurved: 3.5,
+  walkwayLarge: 0.8,
+  separateLanesLarge: true,
+  curb: 0,
+  refs: 'M-GarVO § 3 Abs. 3–5, § 4 Abs. 1 und 3',
+  url: 'https://www.bauministerkonferenz.de/verzeichnis.aspx?id=991&o=759O986O991',
+  verified: true,
+};
+
+export const RAMP_SECTIONS: Readonly<Record<string, RampSectionRule>> = {
+  MBO: MBO_RAMP,
+  BY: { ...MBO_RAMP, refs: 'GaStellV § 2 Abs. 3–5, § 3 Abs. 1–3', url: 'https://www.gesetze-bayern.de/Content/Document/BayGaV-2' },
+  HH: { ...MBO_RAMP, refs: 'GarVO § 3 Abs. 3–5, § 4 Abs. 1 und 3', url: 'https://www.hamburg.de/resource/blob/1120164/1e03ac94b293b75a4224f6b81cec2291/garagenverordnung-garvo-nichtamtliche-lesefassung-data.pdf', note: 'nichtamtliche Lesefassung der Stadt' },
+  NW: { ...MBO_RAMP, refs: 'SBauVO § 123 Abs. 3–5, § 124 Abs. 1 und 3', url: 'https://recht.nrw.de/lrgv/rechtsverordnung/15112019-verordnung-ueber-bau-und-betrieb-von-sonderbauten/', note: 'Gehweg an Zu- und Abfahrten ohne Maß (§ 123 Abs. 5), auf Rampen 0,80 m; getrennte Fahrbahnen: Ausnahme für Wohngebäude mit Gutachten (§ 123 Abs. 4 S. 2)' },
+  SN: { ...MBO_RAMP, refs: 'SächsGarStellplVO § 3 Abs. 3–5, § 4 Abs. 1 und 3', url: 'https://www.revosax.sachsen.de/vorschrift/12067-Saechsische-Garagen-und-Stellplatzverordnung' },
+  BB: { ...MBO_RAMP, refs: 'BbgGStV § 3, § 4', url: 'https://bravors.brandenburg.de/verordnungen/bbggstv' },
+};
+
+/** Garagenklasse nach der Nutzfläche (m²) */
+export const garageClassOf = (areaM2: number): 'klein' | 'mittel' | 'gross' => (areaM2 <= 100 ? 'klein' : areaM2 <= 1000 ? 'mittel' : 'gross');
+
+/**
+ * Lichter Querschnitt der geraden Rampe (m) nach Land und Nutzfläche (Nutzer 08.12.2026): eine Fahrbahn, in Großgaragen dazu der
+ * Gehweg, Schrammborde, wo ein Land sie fordert. `separateLanes`: die Verordnung verlangt in Großgaragen getrennte Fahrbahnen für Zu-
+ * und Abfahrt (zweite Fahrbahn, Gegenverkehr oder Ampelregelung mit Abweichung) – nur gemeldet, nicht eingerechnet. Länder ohne
+ * geprüften Eintrag rechnen mit der M-GarVO (`fallback`).
+ */
+export function rampSectionOf(land: string | null | undefined, areaM2: number): { cls: 'klein' | 'mittel' | 'gross'; lane: number; walkway: number; curb: number; width: number; separateLanes: boolean; rule: RampSectionRule; fallback: boolean } {
+  const own = land ? RAMP_SECTIONS[land] : undefined;
+  const rule = own ?? MBO_RAMP;
+  const cls = garageClassOf(areaM2);
+  const walkway = cls === 'gross' ? rule.walkwayLarge : 0;
+  const width = Math.round((rule.lane + walkway + 2 * rule.curb) * 100) / 100;
+  return { cls, lane: rule.lane, walkway, curb: rule.curb, width, separateLanes: cls === 'gross' && rule.separateLanesLarge, rule, fallback: !own };
+}
+
 function fromTable(t: [number, number][], width: number, interpolate: boolean): number {
   if (width <= t[0]![0]) return t[0]![1];
   for (let i = 1; i < t.length; i++) {

@@ -93,6 +93,8 @@ export interface BasementPlan {
   technical: boolean;
   /** Schleusen zwischen den Treppenräumen in der Tiefgarage und der Garage (Raumgraph der Engine) */
   airlocks: { needed: number; placed: number };
+  /** Nebenraumbedarf (Technik/HA, Keller, Fahrräder) und Fläche der Nebenräume des Hauses (Nutzer 08.12.2026) */
+  demand?: import('@plotra/engine/basement').AncillaryDemand;
   /** Dok. 81 Phase F: Hochhaus – Sicherheitsschleusen und Technikräume im 1. UG */
   highRise?: import('@plotra/engine/basement').HighRiseBasement;
 }
@@ -133,6 +135,26 @@ function basementOf(b: BuildingObject, objects: readonly PlotraObject[]) {
 export function basementFrameRings(b: BuildingObject, objects: readonly PlotraObject[]): Ring[] {
   const bb = basementOf(b, objects);
   return bb ? [...bb.garages.map((g) => g.outline), ...bb.outline] : [];
+}
+
+/**
+ * Rampen der Tiefgaragen unter dem Gebäude (gebäudelokal) – für das EG-Blatt (Nutzer 05.12.2026: „Rampendarstellung im EG fehlt“).
+ * Punkte 0–1: Einfahrt an der Straße (EG-Niveau), 2–3: Mündung im 1. UG.
+ */
+export function garageRampsOf(b: BuildingObject, objects: readonly PlotraObject[]): Ring[] {
+  const bb = basementOf(b, objects);
+  if (!bb) return [];
+  const loc = localOf(b);
+  const out: Ring[] = [];
+  const seen = new Set<string>();
+  for (const g of bb.garages) {
+    const r = (g.o.properties as ParkingObject['properties']).garage?.ramp;
+    if (!r || r.length !== 4 || seen.has(g.o.id)) continue;
+    seen.add(g.o.id);
+    const w = worldOf(g.o);
+    out.push(r.map((q) => loc(w(q))));
+  }
+  return out;
 }
 
 /** Zahl der Untergeschosse eines Gebäudes (0 = keins) */
@@ -275,7 +297,7 @@ export function basementPlan(
       bounds: boundsOf([...outline, ...bb.outline])
     });
   }
-  return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical, airlocks: bb.zone.airlocks ?? { needed: 0, placed: 0 }, ...(bb.zone.highRise ? { highRise: bb.zone.highRise } : {}) };
+  return { levels, units, cellars: { ...bb.zone.cellars, areaEach: CELLAR_M2 }, bikes: bb.zone.bikes, technical: bb.zone.technical, airlocks: bb.zone.airlocks ?? { needed: 0, placed: 0 }, ...(bb.zone.demand ? { demand: bb.zone.demand } : {}), ...(bb.zone.highRise ? { highRise: bb.zone.highRise } : {}) };
 }
 
 /**
@@ -427,23 +449,37 @@ export function planCoreRings(detailed: readonly { variant: FpVariant }[]): Ring
       }
     }
     for (const g of groups) {
-      // Wand: jede Kante als Band und jede Ecke als Quadrat der Wandstärke dazu
+      // Wand (Nutzer 05.12.2026: „Treppenkerne mit merkwürdiger Verbreiterung“): erst die Flächen vereinigen, dann jede Außenkante als
+      // Band der Wandstärke, an beiden Enden um die Wandstärke verlängert – das schließt die Ecken. Früher lag an jeder Ecke ein
+      // achsparalleles Quadrat: bei gedrehten Häusern ragten die Quadrate als Zacken heraus
       const t = CORE_WALL;
-      const parts: Polygon[] = g.map((r) => [closeRing(r)]);
-      for (const r of g)
-        r.forEach((a, i) => {
-          const b = r[(i + 1) % r.length]!;
-          const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
-          if (L < 1e-6) return;
-          const n: P = [((a[1] - b[1]) / L) * t, ((b[0] - a[0]) / L) * t];
-          parts.push([closeRing([[a[0] + n[0], a[1] + n[1]], [b[0] + n[0], b[1] + n[1]], [b[0] - n[0], b[1] - n[1]], [a[0] - n[0], a[1] - n[1]]])]);
-          parts.push([closeRing([[a[0] - t, a[1] - t], [a[0] + t, a[1] - t], [a[0] + t, a[1] + t], [a[0] - t, a[1] + t]])]);
-        });
+      let base: MultiPolygon;
+      try {
+        base = polygonClipping.union(...(g.map((r) => [closeRing(r)]) as [Polygon, ...Polygon[]])) as MultiPolygon;
+      } catch {
+        base = g.map((r) => [closeRing(r)]);
+      }
+      const parts: Polygon[] = [...base];
+      for (const pg of base)
+        for (const ring of pg) {
+          const r = ring.slice(0, -1) as P[];
+          r.forEach((a, i) => {
+            const b = r[(i + 1) % r.length]!;
+            const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+            if (L < 1e-6) return;
+            const u: P = [((b[0] - a[0]) / L) * t, ((b[1] - a[1]) / L) * t];
+            const n: P = [-u[1], u[0]];
+            const a0: P = [a[0] - u[0], a[1] - u[1]], b0: P = [b[0] + u[0], b[1] + u[1]];
+            parts.push([closeRing([[a0[0] + n[0], a0[1] + n[1]], [b0[0] + n[0], b0[1] + n[1]], [b0[0] - n[0], b0[1] - n[1]], [a0[0] - n[0], a0[1] - n[1]]])]);
+          });
+        }
       try {
         const u = polygonClipping.union(...(parts as [Polygon, ...Polygon[]])) as MultiPolygon;
-        // Teile ohne Berührung (Hochhaus: Podest jenseits des Flurrings) bilden einen Treppenraum: ihre konvexe Hülle
-        const rings = u.length > 1 ? [hull(u.flatMap((pg) => pg[0]!.slice(0, -1) as P[]))] : u.map((pg) => pg[0]!.slice(0, -1) as P[]);
-        for (const r0 of rings) out.push(r0.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] as P));
+        // ein Rechteck im Raster des Hauses (Nutzer 07.12.2026 (3): „warum haben die Treppenkerne alle eine merkwürdige Geometrie statt
+        // eines einfachen Rechtecks?“): das umschließende Rechteck von Podest, Treppe und Aufzug samt Wand, ausgerichtet an der längsten
+        // Kante der lichten Flächen – Schleusen, Räume und Stellplätze halten sich an dieses Rechteck
+        const pts = u.flatMap((pg) => pg[0]!.slice(0, -1) as P[]);
+        out.push(gridRect(pts, base).map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] as P));
       } catch {
         /* ohne Umriss */
       }
@@ -452,14 +488,20 @@ export function planCoreRings(detailed: readonly { variant: FpVariant }[]): Ring
   return out;
 }
 
-/** konvexe Hülle (Monotone Chain), gegen den Uhrzeigersinn */
-function hull(pts: P[]): Ring {
-  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  const cross = (o: P, a: P, b: P) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-  const lo: P[] = [], hi: P[] = [];
-  for (const q of p) { while (lo.length >= 2 && cross(lo[lo.length - 2]!, lo[lo.length - 1]!, q) <= 0) lo.pop(); lo.push(q); }
-  for (const q of [...p].reverse()) { while (hi.length >= 2 && cross(hi[hi.length - 2]!, hi[hi.length - 1]!, q) <= 0) hi.pop(); hi.push(q); }
-  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
+/** umschließendes Rechteck von `pts` (gegen den Uhrzeigersinn), ausgerichtet an der längsten Kante von `ref` */
+function gridRect(pts: readonly P[], ref: MultiPolygon): Ring {
+  let ang = 0, best = -1;
+  for (const pg of ref)
+    for (const ring of pg)
+      for (let i = 0; i + 1 < ring.length; i++) {
+        const a = ring[i]!, b = ring[i + 1]!;
+        const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        if (L > best + 1e-6) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+      }
+  const c = Math.cos(ang), s = Math.sin(ang);
+  const us = pts.map((p) => p[0] * c + p[1] * s), vs = pts.map((p) => -p[0] * s + p[1] * c);
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  return ([[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as P[]).map(([u, v]) => [u * c - v * s, u * s + v * c] as P);
 }
 
 const sameRing = (a: Ring, b: Ring) => a.length === b.length && a.every((p, i) => Math.hypot(p[0] - b[i]![0], p[1] - b[i]![1]) < 1e-6);

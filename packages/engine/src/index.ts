@@ -75,5 +75,5 @@ export { OCCUPANCY, OCCUPANCY_DEFAULT, estimateResidents, openSpaceArea, openSpa
 export { parkingDemand, suggestChoices, transitMatch, baseSpotsOfUnit, chosenPct } from './parkingDemand.js';
 export type { ParkingRule, ParkingChoices, ParkingDemand, ParkingDemandStep, ParkingReduction, ParkingZone, TransitCriteria, TransitStop } from './parkingDemand.js';
 export { PARKING_RULES, PLANNING_RULE, parkingRuleById, parkingRulesFor } from './parkingRules.js';
-export { GARAGE_RULES, garageRuleOf, minAisleByRule, checkGarage } from './garageRules.js';
-export type { GarageRule, GarageGeometry, GarageFinding } from './garageRules.js';
+export { GARAGE_RULES, garageRuleOf, minAisleByRule, checkGarage, RAMP_SECTIONS, rampSectionOf, garageClassOf } from './garageRules.js';
+export type { GarageRule, GarageGeometry, GarageFinding, RampSectionRule } from './garageRules.js';

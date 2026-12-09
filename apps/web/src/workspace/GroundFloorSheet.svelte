@@ -11,6 +11,7 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { groundFloorOf } from '../lib/workspace/groundFloorOf';
+  import { garageRampsOf } from '../lib/workspace/basementPlan';
   import type { GroundRoom } from '../lib/workspace/groundFloorPlan';
   import { floorName } from '../lib/workspace/floorName';
   import type { Ring } from '../lib/workspace/floorPlan';
@@ -20,35 +21,67 @@
   import { rotationToRad } from '../lib/util/geo';
   import type { BuildingObject } from '../lib/types';
   import { t } from '../lib/i18n/index.svelte';
+  import { untrack } from 'svelte';
   import { PanZoom } from '../lib/workspace/panZoom.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
-  import { outerWallBand, outerWallThickness } from '../lib/workspace/outerWall';
+  import { outerWallThickness } from '../lib/workspace/outerWall';
   import { extractFloor, pointInRing, unitFloors } from '../lib/workspace/floorPlan';
   import { localOf, worldOf } from '@plotra/engine/basement';
   import { normalizeContextBuildings } from '../lib/scene/contextData';
   import type { ZoneObject } from '../lib/types';
+  import { groundFloorDrawing } from '../lib/workspace/groundFloorDraw';
+  import type { PmDoor, PmWindow } from '../lib/workspace/planModelDraw';
+  import type { PtM } from '../lib/workspace/floorPlanDto';
+  import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
+  import Toggle from '../components/ui/Toggle.svelte';
+  import PlanCoreShapes from './PlanCoreShapes.svelte';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
   const land = $derived(detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.overrides.state ?? detailedPlans.law?.land ?? null));
-  const gp = $derived(building ? groundFloorOf(building, ws.objects, effectivePlans(building), land) : null);
-  const blocks = $derived(gp?.blocks ?? []);
+  const plans = $derived(building ? effectivePlans(building) : []);
+  const gp = $derived(building ? groundFloorOf(building, ws.objects, plans, land) : null);  const blocks = $derived(gp?.blocks ?? []);
   const rings = $derived(blocks.map((b) => b.outline));
   // Außenwände wie in den Obergeschossen (Nutzer 04.12.2026): Stärke aus den Grundrissen darüber, Abschnitte zu einem Haus vereint
   const wallT = $derived(building ? outerWallThickness(effectivePlans(building)) : 0.3);
-  const wall = $derived(outerWallBand(rings, wallT, 'union'));
+  /**
+   * Zeichnung wie die Obergeschosse (Nutzer 08.12.2026): Kern, Kernwände und Fenster aus dem Grundriss darüber, Wände weiß mit Kontur
+   * (tragend kräftig, leicht fein), Türen mit Blatt und Aufschlag (lib/workspace/groundFloorDraw.ts)
+   */
+  const drw = $derived(gp ? groundFloorDrawing(gp, plans, wallT) : null);
   const rp = (rs: Ring[]) => rs.map((r) => d(r)).join(' ');
-  /** Öffnung einer Tür durch die ganze Wandstärke (nach innen, wo die Fläche liegt) */
-  const doorCut = (a: [number, number], b: [number, number]): Ring => {
-    const l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
-    const nx = -(b[1] - a[1]) / l, ny = (b[0] - a[0]) / l;
-    const m: [number, number] = [(a[0] + b[0]) / 2 + nx * wallT * 0.5, (a[1] + b[1]) / 2 + ny * wallT * 0.5];
-    const s = rings.some((r) => pointInRing(m, r)) ? 1 : -1;
-    const e = 0.03;
-    return [[a[0] - nx * s * e, a[1] - ny * s * e], [b[0] - nx * s * e, b[1] - ny * s * e], [b[0] + nx * s * (wallT + e), b[1] + ny * s * (wallT + e)], [a[0] + nx * s * (wallT + e), a[1] + ny * s * (wallT + e)]];
+  const mp = (m: Ring[][]) => m.map((pg) => rp(pg)).join(' ');
+  const P = (p: PtM) => rot(p.x, p.y);
+  const seg = (a: PtM, b: PtM) => { const [x1, y1] = P(a), [x2, y2] = P(b); return `M${x1.toFixed(3)} ${y1.toFixed(3)}L${x2.toFixed(3)} ${y2.toFixed(3)}`; };
+  const pd = (ring: readonly PtM[]) => d(ring.map((p) => [p.x, p.y] as [number, number]));
+  /** Türbogen um die Angel vom Blattende zur geschlossenen Lage (wie DetailedPlanLayer) */
+  const doorArc = (dr: PmDoor) => {
+    const [hx, hy] = P(dr.hinge), [lx, ly] = P(dr.leafEnd), [cx, cy] = P(dr.closedEnd);
+    const r = Math.hypot(lx - hx, ly - hy);
+    const sweep = (lx - hx) * (cy - hy) - (ly - hy) * (cx - hx) > 0 ? 1 : 0;
+    return `M${lx.toFixed(3)} ${ly.toFixed(3)}A${r.toFixed(3)} ${r.toFixed(3)} 0 0 ${sweep} ${cx.toFixed(3)} ${cy.toFixed(3)}`;
   };
+  const winKey = (w: PmWindow, i: number) => `${w.id}:${i}`;
 
   const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
+  /**
+   * Rampen der Tiefgarage (Nutzer 05.12.2026): offene Rampe neben dem Haus mit Gefällestrichen je Meter und Pfeil abwärts; eine
+   * Rampe unter dem Haus (Tor in der Außenwand) gestrichelt, sie liegt unter der Decke des EG.
+   */
+  const ramps = $derived.by(() => {
+    if (!building) return [];
+    return garageRampsOf(building, ws.objects).map((r) => {
+      const mid = (p: [number, number], q: [number, number]): [number, number] => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const top = mid(r[0] as [number, number], r[1] as [number, number]), low = mid(r[2] as [number, number], r[3] as [number, number]);
+      const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
+      const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
+      const ticks: [Ring[number], Ring[number]][] = [];
+      for (let k = 1; k < L; k += 1) ticks.push([[r[0][0] + u[0] * k, r[0][1] + u[1] * k], [r[1][0] + u[0] * k, r[1][1] + u[1] * k]]);
+      const covered = rings.some((o) => pointInRing(mid(top, low), o));
+      const arrow: Ring = [top, [top[0] + u[0] * Math.min(L - 1, 6), top[1] + u[1] * Math.min(L - 1, 6)]];
+      return { ring: r, ticks, covered, arrow, label: mid(top, low) };
+    });
+  });
   // Grundstück und Umgebung (Nutzer 04.12.2026): Grundstücksgrenze, Nachbargebäude (Kontext) und die anderen Häuser des Entwurfs,
   // gebäudelokal wie der Plan
   const toLocal = $derived(building ? localOf(building as never) : null);
@@ -97,6 +130,37 @@
     }
     return a ? rot(cx / (3 * a), cy / (3 * a)) : rot(r[0][0], r[0][1]);
   };
+  /** Beschriftungspunkt: Schwerpunkt, in L-förmigen Räumen (Laden um den Kern) der Punkt mit dem größten Abstand zu den Wänden */
+  const labelAt = (r: Ring): [number, number] => {
+    const edgeDist = (p: [number, number]) => {
+      let m = Infinity;
+      for (let i = 0; i < r.length; i++) {
+        const a = r[i], b = r[(i + 1) % r.length];
+        const dx = b[0] - a[0], dy = b[1] - a[1], l2 = dx * dx + dy * dy || 1;
+        const t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l2));
+        m = Math.min(m, Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dy * t));
+      }
+      return m;
+    };
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [x0, y0] = r[i], [x1, y1] = r[(i + 1) % r.length], f = x0 * y1 - x1 * y0;
+      a += f; cx += (x0 + x1) * f; cy += (y0 + y1) * f;
+    }
+    const c: [number, number] = a ? [cx / (3 * a), cy / (3 * a)] : [r[0][0], r[0][1]];
+    if (pointInRing(c, r) && edgeDist(c) >= 1.5) return rot(c[0], c[1]);
+    const xs = r.map((p) => p[0]), ys = r.map((p) => p[1]);
+    const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    let best = c, bd = pointInRing(c, r) ? edgeDist(c) : -1;
+    for (let i = 1; i < 24; i++)
+      for (let j = 1; j < 24; j++) {
+        const p: [number, number] = [x0 + ((x1 - x0) * i) / 24, y0 + ((y1 - y0) * j) / 24];
+        if (!pointInRing(p, r)) continue;
+        const d = edgeDist(p);
+        if (d > bd + 0.05) { bd = d; best = p; }
+      }
+    return rot(best[0], best[1]);
+  };
   const span = (r: Ring): [number, number] => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const [x, y] of r) {
@@ -107,7 +171,8 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    for (const r of [...(frame?.rings.length ? frame.rings : rings), ...site])
+    // derselbe Ausschnitt wie die Obergeschosse (sheetFrame): das Haus bleibt beim Geschosswechsel an seiner Stelle und im selben Maßstab
+    for (const r of [...(frame?.rings ?? []), ...rings])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
         minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
@@ -116,23 +181,26 @@
   });
   const base = $derived.by(() => {
     if (!Number.isFinite(box.minX)) return { x: 0, y: 0, w: 10, h: 10 };
-    const pad = Math.max(box.maxX - box.minX, box.maxY - box.minY) * 0.06 + 2.5;
+    const pad = Math.max(box.maxX - box.minX, box.maxY - box.minY) * 0.05 + 1.5;
     return { x: box.minX - pad, y: box.minY - pad, w: box.maxX - box.minX + 2 * pad, h: box.maxY - box.minY + 2 * pad + 3 };
   });
   // Zoomen und Verschieben wie im Regelgeschoss (Nutzer 04.12.2026); der Export nimmt das ganze Blatt
   const pz = new PanZoom(() => base);
   const vb = $derived(pz.vb);
   const baseVb = $derived(`${base.x} ${base.y} ${base.w} ${base.h}`);
+  // Ausschnitt wie im zuletzt gezeigten Geschoss (gleiches Blatt): kein Sprung beim Geschosswechsel (Nutzer 08.12.2026)
   $effect(() => {
-    void plan.buildingId;
-    void plan.floor;
-    pz.fit();
+    const k = baseVb;
+    untrack(() => pz.restore(k));
+  });
+  $effect(() => {
+    if (Number.isFinite(box.minX)) pz.save(baseVb);
   });
   // Schrift wächst beim Zoomen langsamer als der Plan (wie im Regelgeschoss)
-  const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 40)) / Math.pow(pz.zoom, 0.6));
+  const fs = $derived(Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) / Math.pow(pz.zoom, 0.6));
   const fits = (text: string, size: number, r: Ring, lines = 1) => {
     const [w, h] = span(r);
-    return text.length * size * 0.54 + size * 0.4 <= w && lines * size * 1.3 <= h;
+    return text.length * size * 0.54 + size * 0.6 <= w && lines * size * 1.3 <= h;
   };
   const north = $derived.by(() => {
     if (!building) return 0;
@@ -167,10 +235,14 @@
       <span class="floor">{label}</span>
       <span class="mode">{t('Ground floor with commercial use')}</span>
       <span class="spacer"></span>
+      <!-- Raumfarben wie im Regelgeschoss: aus = Räume weiß (Nutzer 08.12.2026) -->
+      <span class="room-colors"><Toggle checked={plan.layers.roomColors} label={t('Room colours')} onchange={(v) => plan.setRoomColors(v)} /></span>
       <span class="legend">
-        <span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.commercial} stroke={PAL.graphite75} /></svg>{t('Commercial unit')}</span>
-        <span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.foyer} stroke={PAL.graphite75} /></svg>{t('Entrance hall')}</span>
-        {#if has('utility') || has('technical') || has('bike') || has('pram') || has('storage')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke={PAL.graphite75} /></svg>{t('Ancillary room')}</span>{/if}
+        {#if plan.layers.roomColors}
+        <span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.commercial} stroke={PAL.graphite50} /></svg>{t('Commercial unit')}</span>
+        <span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.foyer} stroke={PAL.graphite50} /></svg>{t('Entrance hall')}</span>
+        {#if has('utility') || has('technical') || has('bike') || has('pram') || has('storage')}<span class="lg"><svg width="14" height="12" aria-hidden="true"><rect x="1" y="1" width="12" height="10" fill={FILL.bike} stroke={PAL.graphite50} /></svg>{t('Ancillary room')}</span>{/if}
+        {/if}
         <span class="lg"><svg width="12" height="12" aria-hidden="true"><rect x="3" y="3" width="6" height="6" fill={PAL.graphite100} /></svg>{t('Column')}</span>
         {#if gp.beams}<span class="lg"><svg width="18" height="12" aria-hidden="true"><path d="M1 6H17" stroke={PAL.sunrise100} stroke-width="2.4" stroke-dasharray="5 2" /></svg>{t('Transfer beam')}</span>{/if}
       </span>
@@ -199,9 +271,13 @@
       <svg bind:this={pz.svg} viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={`${t('Ground floor plan')} ${label}`} font-family="Geist Variable, Geist, sans-serif">
         <defs>
           <pattern id="eg-core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <rect width="0.6" height="0.6" fill={PAL.fog50} />
-            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite50} stroke-width="0.12" />
+            <!-- wie die Kerne im Regelgeschoss ohne Grundriss (PlanSheet core-hatch) -->
+            <rect width="0.6" height="0.6" fill={PAL.fog25} />
+            <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
           </pattern>
+          <marker id="eg-ramp-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M0 0L10 5L0 10Z" fill={PAL.graphite100} />
+          </marker>
         </defs>
         <!-- Umgebung: Nachbargebäude und die anderen Häuser, darüber die Grundstücksgrenze -->
         {#each context as r, i (i)}<path d={d(r)} fill={PAL.fog25} stroke={PAL.graphite50} stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
@@ -216,41 +292,20 @@
             <circle cx={a[0]} cy={a[1]} r={fs * 0.55} fill={PAL.white} stroke={PAL.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
             <text x={a[0]} y={a[1] + fs * 0.2} font-size={fs * 0.55} text-anchor="middle" fill={PAL.graphite100}>{ax.label}</text>
           {/each}
-          <path d={d(b.outline)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
+          <path d={d(b.outline)} fill={PAL.white} stroke="none" />
+          <!-- Räume wie im Regelgeschoss: weiß, mit „Raumfarben“ nach Raumart; feine Raumkante -->
           {#each b.rooms as r, i (i)}
-            <path d={d(r.ring)} fill={FILL[r.kind]} stroke={PAL.graphite75} stroke-width={r.kind === 'commercial' ? 1.1 : 0.7} vector-effect="non-scaling-stroke" />
-          {/each}
-          {#each b.rooms.filter((r) => r.kind !== 'sanitary') as r, i (i)}
-            {@const c = centroid(r.ring)}
-            {@const name = roomName(r)}
-            {@const area = `${formatNumber(r.area, 1)} m²`}
-            {#if fits(name, fs * 0.62, r.ring, 2)}
-              <text x={c[0]} y={c[1] - fs * 0.1} font-size={fs * 0.62} text-anchor="middle" fill={PAL.graphite100}>{name}</text>
-              <text x={c[0]} y={c[1] + fs * 0.62} font-size={fs * 0.54} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
-            {:else if fits(area, fs * 0.5, r.ring)}
-              <text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}><title>{name}</title>{area}</text>
-            {/if}
-          {/each}
-          {#each b.rooms.filter((r) => r.kind === 'sanitary') as r, i (i)}
-            {@const c = centroid(r.ring)}
-            {#if fits('WC', fs * 0.5, r.ring)}<text x={c[0]} y={c[1] + fs * 0.18} font-size={fs * 0.5} text-anchor="middle" fill={PAL.graphite75}><title>{t(r.label)}</title>WC</text>{/if}
+            <path d={d(r.ring)} fill={plan.layers.roomColors ? FILL[r.kind] : PAL.white} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {/each}
           {#each b.mailboxes as m, i (i)}
             <path d={d(m.ring)} fill={PAL.graphite50} stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke"><title>{t('Mailboxes')}: {m.columns * 5}</title></path>
           {/each}
-          <!-- Kerne aus dem Regelgeschoss -->
-          {#each b.stairs as r, i (i)}
-            <path d={d(r)} fill="url(#eg-core-hatch)" stroke={PAL.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
-          {/each}
-          {#each b.landings as r, i (i)}
-            <path d={d(r)} fill={PAL.fog25} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
-          {/each}
-          {#each b.lifts as r, i (i)}
-            <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
-          {/each}
-          {#each b.shafts as r, i (i)}
-            <path d={d(r)} fill={PAL.graphite100} fill-opacity="0.18" stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
-          {/each}
+          <!-- Kerne ohne Bauteilmodell darüber: schraffiert wie im Regelgeschoss ohne Grundriss -->
+          {#if !drw?.core.length}
+            {#each [...b.stairs, ...b.lifts] as r, i (i)}
+              <path d={d(r)} fill="url(#eg-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            {/each}
+          {/if}
           {#each b.beams as bm, i (i)}
             {@const a = rot(bm.a[0], bm.a[1])}
             {@const e = rot(bm.b[0], bm.b[1])}
@@ -260,19 +315,68 @@
             <path d={d(r)} fill={PAL.graphite100} stroke="none" />
           {/each}
         {/each}
-        <!-- Außenwand über den Raumflächen: weiß mit dunkler Kontur in der Stärke der Außenwände darüber -->
-        {#if wall.inner.length}<path d={`${rp(wall.outer)} ${rp(wall.inner)}`} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />{/if}
-        {#each blocks as b, bi (bi)}
-          {#each b.doors as dr, i (i)}
-            {@const a = rot(dr.a[0], dr.a[1])}
-            {@const e = rot(dr.b[0], dr.b[1])}
-            <path d={d(doorCut(dr.a, dr.b))} fill={dr.kind === 'shop' ? PAL.frost50 : PAL.white} stroke="none" />
-            <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={dr.kind === 'shop' ? PAL.frost100 : PAL.white} stroke-width="3.2" vector-effect="non-scaling-stroke" />
-            {#if dr.kind === 'house'}
-              {@const m = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2]}
-              <circle cx={m[0]} cy={m[1]} r={fs * 0.28} fill={PAL.graphite100}><title>{t('House entrance')}</title></circle>
+        <!-- Kerne aus dem Regelgeschoss: Treppe, Podest, Aufzug, Schacht wie oben gezeichnet -->
+        {#if drw?.core.length}<PlanCoreShapes shapes={drw.core} tf={rot} {fs} labels />{/if}
+        <!-- Rampe der Tiefgarage -->
+        {#each ramps as rm, i (i)}
+          <path d={d(rm.ring)} fill={rm.covered ? 'none' : PAL.fog10} stroke={PAL.graphite100} stroke-width="1" stroke-dasharray={rm.covered ? '6 3' : 'none'} vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
+          {#if !rm.covered}
+            {#each rm.ticks as [p, q], k (k)}
+              {@const a = rot(p[0], p[1])}
+              {@const e = rot(q[0], q[1])}
+              <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            {/each}
+          {/if}
+          {@const a0 = rot(rm.arrow[0][0], rm.arrow[0][1])}
+          {@const a1 = rot(rm.arrow[1][0], rm.arrow[1][1])}
+          <line x1={a0[0]} y1={a0[1]} x2={a1[0]} y2={a1[1]} stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" marker-end="url(#eg-ramp-arrow)" />
+          {@const c = rot(rm.label[0], rm.label[1])}
+          <text x={c[0]} y={c[1]} font-size={fs * 0.6} text-anchor="middle" fill={PAL.graphite100} paint-order="stroke" stroke={PAL.white} stroke-width={fs * 0.2}>{t('Garage ramp')}</text>
+        {/each}
+        {#if drw}
+          <!-- Wände weiß mit Kontur wie im Regelgeschoss: erst alle Konturen (tragend kräftig, leicht fein), dann die Flächen weiß -->
+          {#if drw.light.length}<path d={mp(drw.light)} fill="none" stroke={PAL.graphite100} stroke-width="1.1" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />{/if}
+          {#if drw.heavy.length}<path d={mp(drw.heavy)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />{/if}
+          {#if drw.light.length}<path d={mp(drw.light)} fill={PAL.white} fill-rule="evenodd" stroke="none" />{/if}
+          {#if drw.heavy.length}<path d={mp(drw.heavy)} fill={PAL.white} fill-rule="evenodd" stroke="none" />{/if}
+          <!-- Fenster der Außenwand wie darüber -->
+          {#each drw.windows as w, i (winKey(w, i))}
+            {#if w.frame}<path d={pd(w.frame)} fill={PAL.white} stroke="none" />{/if}
+            {#each w.lines as l, k (k)}<path d={seg(l[0], l[1])} fill="none" stroke={PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
+          {/each}
+          <!-- Türen mit Blatt und Aufschlag -->
+          {#each drw.doors as dr, i (i)}
+            {#if dr.sliding}
+              <path d={seg(dr.sliding[0][0], dr.sliding[0][1])} fill="none" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+              <path d={seg(dr.sliding[1][0], dr.sliding[1][1])} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
+            {:else}
+              <path d={seg(dr.hinge, dr.leafEnd)} fill="none" stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke"><title>{t('Door')}</title></path>
+              <path d={doorArc(dr)} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}
+        {/if}
+        {#each blocks as b, bi (bi)}
+          {#each b.doors.filter((x) => x.kind === 'house') as dr, i (i)}
+            {@const a = rot(dr.a[0], dr.a[1])}
+            {@const e = rot(dr.b[0], dr.b[1])}
+            {@const m = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2]}
+            <circle cx={m[0]} cy={m[1]} r={fs * 0.28} fill={PAL.graphite100}><title>{t('House entrance')}</title></circle>
+          {/each}
+          <!-- Beschriftung wie im Regelgeschoss (planRoomLabel): Name ein- oder zweizeilig, Fläche darunter -->
+          <g pointer-events="none">
+            {#each b.rooms as r, i (i)}
+              {@const c = labelAt(r.ring)}
+              {@const area = `${formatNumber(r.area, 1)} m²`}
+              {@const lay = roomLabelLayout(roomName(r), r.kind === 'sanitary' ? 'WC' : undefined, area, (text, size, lines) => fits(text, size, r.ring, lines), { name: fs * 0.62, area: fs * 0.52 })}
+              {#if lay}
+                {@const y = roomLabelBaselines(lay)}
+                {#each lay.lines as ln, j (j)}
+                  <text x={c[0]} y={c[1] + y.names[j]} font-size={lay.size} text-anchor="middle" fill={PAL.graphite100}>{ln}</text>
+                {/each}
+                <text x={c[0]} y={c[1] + y.area} font-size={lay.areaSize} text-anchor="middle" fill={PAL.graphite75}>{area}</text>
+              {/if}
+            {/each}
+          </g>
         {/each}
         <g class="export-scale" transform="translate({box.minX} {box.maxY + 2.6})">
           <rect width="5" height="0.35" fill={PAL.graphite100} />

@@ -60,6 +60,79 @@ export function hasGroundFloorPlan(b: BuildingObject, plans: Plans): boolean {
 }
 
 /**
+ * Stützen der Tiefgarage aus ihrer Aufstellung (Nutzer 05.12.2026: „Stützen, die wild in der Garage rumstehen“): in der Mittellinie
+ * jeder Doppelreihe (Plätze Rücken an Rücken), an jeder dritten Platzgrenze – so bleiben Fahrgassen und Plätze frei, und die Felder
+ * messen drei Plätze (7,5 m). Wandreihen tragen auf der Wand. `size` = Kantenlänge der Stütze (m).
+ */
+export function garageColumns(spots: readonly Ring[], size = 0.3): Ring[] {
+  type Edge = { a: P; b: P; s: number };
+  const L = (p: P, q: P) => Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const mid = (p: P, q: P): P => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+  // je Platz die beiden kurzen Kanten (Breite), Rechtecke mit vier Ecken
+  const backs: Edge[] = [];
+  spots.forEach((r, s) => {
+    if (r.length !== 4) return;
+    const e = [0, 1, 2, 3].map((i) => ({ a: r[i]!, b: r[(i + 1) % 4]!, s }));
+    const short = [...e].sort((x, y) => L(x.a, x.b) - L(y.a, y.b)).slice(0, 2);
+    backs.push(...short);
+  });
+  // Kanten zweier Plätze, die aufeinanderliegen (Rücken an Rücken)
+  const pairs: { m: P; a: P; b: P }[] = [];
+  const used = new Set<number>();
+  for (let i = 0; i < backs.length; i++) {
+    if (used.has(i)) continue;
+    const x = backs[i]!, mx = mid(x.a, x.b);
+    for (let j = i + 1; j < backs.length; j++) {
+      const y = backs[j]!;
+      if (y.s === x.s || used.has(j)) continue;
+      if (L(mx, mid(y.a, y.b)) < 0.15) {
+        pairs.push({ m: mx, a: x.a, b: x.b });
+        used.add(i);
+        used.add(j);
+        break;
+      }
+    }
+  }
+  // Reihen: gleiche Richtung und gleiche Rückenlinie; längs sortiert, zusammenhängende Läufe
+  const rows = new Map<string, { t: number; m: P; u: P; n: P; w: number }[]>();
+  for (const p of pairs) {
+    const w = L(p.a, p.b) || 1;
+    let u: P = [(p.b[0] - p.a[0]) / w, (p.b[1] - p.a[1]) / w];
+    if (u[0] < -1e-6 || (Math.abs(u[0]) <= 1e-6 && u[1] < 0)) u = [-u[0], -u[1]];
+    const n: P = [-u[1], u[0]];
+    const off = p.m[0] * n[0] + p.m[1] * n[1];
+    const key = `${Math.round(Math.atan2(u[1], u[0]) * 50)}:${Math.round(off * 5)}`;
+    rows.set(key, [...(rows.get(key) ?? []), { t: p.m[0] * u[0] + p.m[1] * u[1], m: p.m, u, n, w }]);
+  }
+  const out: Ring[] = [];
+  const h = size / 2;
+  for (const row of rows.values()) {
+    row.sort((x, y) => x.t - y.t);
+    let run: typeof row = [];
+    const flush = () => {
+      // Grenzen zwischen den Plätzen des Laufs; jede dritte trägt eine Stütze (nicht an den Enden des Laufs)
+      for (let k = 3; k < run.length; k += 3) {
+        const p = run[k - 1]!, q = run[k]!;
+        const c = mid(p.m, q.m), u = p.u, n = p.n;
+        out.push([
+          [c[0] - u[0] * h - n[0] * h, c[1] - u[1] * h - n[1] * h],
+          [c[0] + u[0] * h - n[0] * h, c[1] + u[1] * h - n[1] * h],
+          [c[0] + u[0] * h + n[0] * h, c[1] + u[1] * h + n[1] * h],
+          [c[0] - u[0] * h + n[0] * h, c[1] - u[1] * h + n[1] * h],
+        ]);
+      }
+      run = [];
+    };
+    for (const x of row) {
+      if (run.length && x.t - run[run.length - 1]!.t > x.w * 1.2) flush();
+      run.push(x);
+    }
+    flush();
+  }
+  return out;
+}
+
+/**
  * Stützen des Gewerbe-EG in der Tiefgarage (Dok. 96 Stufe 2): Stellplätze, die eine Stütze berühren (Stütze ragt in das
  * Stellplatzrechteck). Die Stellplatzreihen der Garage richtet die Engine noch nicht am Raster aus – die Zahl zeigt, wie weit
  * Garage und Raster auseinanderliegen.

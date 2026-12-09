@@ -14,7 +14,7 @@
   import { plan } from '../lib/workspace/planState.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { basementOverview, basementPlan, type BasementRoom } from '../lib/workspace/basementPlan';
-  import { garageColumnClashes, groundFloorOf } from '../lib/workspace/groundFloorOf';
+  import { garageColumns } from '../lib/workspace/groundFloorOf';
   import { floorName } from '../lib/workspace/floorName';
   import { pointInRing, ringArea, type Ring } from '../lib/workspace/floorPlan';
   import polygonClipping from 'polygon-clipping';
@@ -195,9 +195,9 @@
   const AREA_FILL = PAL.frost25;
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   const ramps = $derived((lv?.garages ?? []).flatMap((g) => (g.ramp ? [g.ramp] : [])));
-  // Dok. 96 Stufe 2: Stützen des Gewerbe-EG laufen durch die Tiefgarage; Stellplätze, die eine Stütze berühren
-  const egColumns = $derived(building && !overview && lv?.garages.length ? (groundFloorOf(building, ws.objects, effectivePlans(building))?.blocks.flatMap((b) => b.columns) ?? []) : []);
-  const clashes = $derived(egColumns.length ? garageColumnClashes(egColumns, (lv?.garages ?? []).flatMap((g) => g.spots)) : 0);
+  // Stützen aus der Aufstellung der Garage (Nutzer 05.12.2026): in der Mitte der Doppelreihen, alle drei Plätze – nie in Gassen oder
+  // auf Plätzen. Das Gewerbe-EG übernimmt sie (groundFloorOf).
+  const egColumns = $derived(lv?.garages.length ? garageColumns((lv?.garages ?? []).flatMap((g) => g.spots)) : []);
   /**
    * Steigung der Rampe (statt Pfeil, Nutzer 02.12.2026): Keil von der Mündung (Punkte 2–3, tief) zur Einfahrtskante (Punkte 0–1, hoch)
    * – Spitze am hohen Ende –, Querstriche je Meter Höhe, Höhenkoten an beiden Enden und die Zufahrt an der Außenwand (1. UG)
@@ -433,7 +433,6 @@
     <footer class="note">
       {t('Simplified, rule-based basement plan: cores carried down from the upper floors, parking from the garage layout, one cellar compartment of {a} m² per apartment (house rule), plant and bicycle rooms. Not calculated by the floor plan generator.', { a: formatNumber(bp?.cellars.areaEach ?? 4, 1) })}
       {#if lv.rooms.some((r) => r.kind === 'cellar' || r.kind === 'cellarRoom') && !generated}<span class="hint">{t('Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.')}</span>{/if}
-      {#if clashes}<span class="warn">{t('{n} parking spaces touch a column of the commercial ground floor – align the garage rows with the {a} m grid.', { n: clashes, a: '7,50' })}</span>{/if}
       {#each lv?.garages.filter((g) => g.escape && g.escape.over > 0) ?? [] as g (g.id)}<span class="warn">{t('{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.', { n: g.escape!.over, limit: g.escape!.limit, m: Number.isFinite(g.escape!.maxM) ? formatNumber(g.escape!.maxM, 0) : '–' })}</span>{/each}
       {#if undrawn}<span class="hint">{t('Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.')}</span>{/if}
       {#if !overview && bp && bp.cellars.placed < bp.cellars.needed && lv.level === 1}<span class="warn">{t('{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.', { n: bp.cellars.needed - bp.cellars.placed, p: Math.round(CELLAR_SPOT_SHARE * 100) })}</span>{/if}

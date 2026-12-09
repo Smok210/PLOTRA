@@ -5310,5 +5310,7 @@ const dict: Record<string, string> = {
   "Boundary length": "Périmètre",
   "Volume": "Volume",
   "Net": "Net",
+  "Door": "Porte",
+  "Garage ramp": "Rampe du parking",
 };
 export default dict;

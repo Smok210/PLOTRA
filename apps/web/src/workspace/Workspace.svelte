@@ -818,6 +818,13 @@
 {#if compareOpen}<CompareModal bind:open={compareOpen} ids={compareIds} />{/if}
 
 <style>
+  /* Plan-Blätter (Regelgeschoss, EG, UG): Hinweiszeile unter dem Plan in allen Geschossen gleich hoch, sonst wäre die Zeichenfläche
+     je Geschoss anders hoch und der Plan spränge beim Geschosswechsel in Maßstab und Lage (Nutzer 08.12.2026); längerer Text rollt */
+  :global(section.sheet > footer.note) {
+    box-sizing: border-box;
+    height: calc(3lh + 21px);
+    overflow-y: auto;
+  }
   .scene-page {
     height: 100vh;
     height: 100dvh;

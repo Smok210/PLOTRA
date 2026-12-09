@@ -44,7 +44,7 @@ describe('Dok. 81 Phase F: Hochhaus im Untergeschoss', () => {
       expect(hr.route).toBe('B');
       expect(hr.separateStair).toBe(false);
       expect(hr.rooms.map((x) => x.kind).sort()).toEqual(['emergencyPower', 'fireWater', 'pressurisation', 'sprinkler']);
-      expect(hr.rooms.every((x) => x.placed), JSON.stringify(hr)).toBe(true);
+      expect(hr.rooms.every((x) => x.placed), JSON.stringify({ hr, demand: bb.zone.demand })).toBe(true);
       expect(hr.airlocks.needed).toBe(bb.cores.length);
       expect(hr.airlocks.placed).toBe(hr.airlocks.needed);
       // jede Schleuse grenzt an einen Kern (höchstens 1 m Abstand: Wand bzw. Stellplatz am Kern)
@@ -58,8 +58,10 @@ describe('Dok. 81 Phase F: Hochhaus im Untergeschoss', () => {
         expect(d).toBeLessThanOrEqual(1.25);
         expect(al.area).toBeGreaterThanOrEqual(4.9);
       }
-      const spr = bb.zone.rooms.find((x) => x.kind === 'sprinkler')!;
-      expect(spr.area).toBeGreaterThanOrEqual(HIGH_RISE_ROOM_M2.sprinkler * 0.9);
+      // je Zonenstück EIN Nebenraum (Nutzer 08.12.2026): die Hochhausräume sind Technikbedarf an dessen Fläche, zuerst gedeckt
+      const d = bb.zone.demand!;
+      expect(d.technicalM2).toBeGreaterThanOrEqual(HIGH_RISE_ROOM_M2.sprinkler + HIGH_RISE_ROOM_M2.fireWater + HIGH_RISE_ROOM_M2.emergencyPower + HIGH_RISE_ROOM_M2.pressurisation);
+      expect(d.areaM2).toBeGreaterThanOrEqual(HIGH_RISE_ROOM_M2.sprinkler + HIGH_RISE_ROOM_M2.fireWater + HIGH_RISE_ROOM_M2.emergencyPower + HIGH_RISE_ROOM_M2.pressurisation);
     }
     // Stellplätze: die Räume belegen das 1. UG wie die übrigen Nebenräume (Statistik = Plan)
     const gl = garageLevels(p, objs)!;
