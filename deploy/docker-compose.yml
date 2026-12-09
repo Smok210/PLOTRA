@@ -37,6 +37,7 @@ services:
       - api
     environment:
       APP_DOMAIN: ${APP_DOMAIN}
+      APP_ALIASES: ${APP_ALIASES:-}
       ACME_EMAIL: ${ACME_EMAIL}
       BASIC_AUTH_USER: ${BASIC_AUTH_USER:-plotra}
       BASIC_AUTH_HASH: ${BASIC_AUTH_HASH:-}
