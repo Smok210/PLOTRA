@@ -425,6 +425,58 @@ export function insetRings(poly: V[], dist0: number): V[][] {
 }
 
 /** the zones around a ramp [wall-start, wall-end, inner-end, inner-start] (`clearanceZones`) */
+/**
+ * Bemessungsfahrzeug für die Schleppkurve (Nutzer 09.12.2026: „Wenderadien vor der Rampe bedenken“; Vorbild Spacio: Fahrzeugkörper
+ * entlang Gerade–Bogen–Gerade abfahren statt eines pauschalen Radius). Pkw 4,70 × 1,80 m, Radstand 2,70 m, Überhang vorn 0,90 m,
+ * Wendekreis 11,50 m (EAR / M-GarVO-Kommentar: Wendekreis ≤ 11,5 m; Spacio: L 4,7, B 1,8)
+ */
+export const DESIGN_CAR = { L: 4.7, W: 1.8, wb: 2.7, fo: 0.9, turn: 11.5 };
+/** Radius der Hinterachsmitte bei vollem Lenkeinschlag (wie Spacio: √(Ro² − (Radstand + Überhang)²) − B/2) */
+export const RAMP_TURN_R = Math.sqrt((DESIGN_CAR.turn / 2) ** 2 - (DESIGN_CAR.wb + DESIGN_CAR.fo) ** 2) - DESIGN_CAR.W / 2;
+
+/**
+ * Fahrzeugkörper (Rechtecke, Abstand `mg` rundum) eines Pkw, der aus der Rampenmündung fährt, `s0` m geradeaus und dann mit vollem
+ * Einschlag um 90° nach `sg` (+1: Richtung ramp[0]→ramp[1], −1: Gegenrichtung) abbiegt und 2 m weiterfährt – alle 0,5 m Weg.
+ * Der erste Körper steht mit der Front an der Mündung.
+ */
+export function rampTurnBodies(ramp: V[], sg: 1 | -1, s0: number, mg = 0.3): V[][] {
+  if (ramp.length !== 4) return [];
+  const { L, W, wb, fo } = DESIGN_CAR;
+  const ro = Math.max(0.3, L - wb - fo), R = RAMP_TURN_R;
+  const e0 = mul(add(ramp[0], ramp[1]), 0.5), e1 = mul(add(ramp[2], ramp[3]), 0.5);
+  const u = norm(sub(e1, e0)), ws = mul(norm(sub(ramp[1], ramp[0])), sg);
+  const body = (p: V, h: V): V[] => {
+    const n = { x: -h.y, y: h.x }, b = -ro - mg, f = wb + fo + mg, c = W / 2 + mg;
+    return [add(add(p, mul(h, b)), mul(n, c)), add(add(p, mul(h, f)), mul(n, c)), add(add(p, mul(h, f)), mul(n, -c)), add(add(p, mul(h, b)), mul(n, -c))];
+  };
+  const out: V[][] = [];
+  // gerade: Hinterachse von „Front an der Mündung“ bis s0 hinter der Mündung
+  const a0 = -(wb + fo);
+  for (let s = a0; s < s0; s += 0.5) out.push(body(add(e1, mul(u, s)), u));
+  const P0 = add(e1, mul(u, s0)), C = add(P0, mul(ws, R));
+  const steps = Math.max(2, Math.ceil(((Math.PI / 2) * R) / 0.5));
+  for (let k = 0; k <= steps; k++) {
+    const th = (k / steps) * (Math.PI / 2);
+    const p = add(C, add(mul(ws, -R * Math.cos(th)), mul(u, R * Math.sin(th))));
+    out.push(body(p, norm(add(mul(u, Math.cos(th)), mul(ws, Math.sin(th))))));
+  }
+  const P1 = add(C, mul(u, R));
+  for (let s = 0.5; s <= 2 + 1e-9; s += 0.5) out.push(body(add(P1, mul(ws, s)), ws));
+  return out;
+}
+
+/**
+ * Wendefläche vor der Rampe: ein Pkw kommt aus der Mündung nach links oder rechts um die Ecke – die Kurve darf an der Mündung oder
+ * bis zwei Gassen weiter beginnen. `free` prüft einen Punkt (Ecken und Kantenmitten jedes Fahrzeugkörpers mit 0,3 m Abstand)
+ */
+export function rampTurnFree(ramp: V[], aisle: number, free: (p: V) => boolean): boolean {
+  if (ramp.length !== 4) return true;
+  const pts = (q: V[]) => q.flatMap((p, i) => [p, mul(add(p, q[(i + 1) % 4]!), 0.5)]);
+  for (const s0 of [0, aisle / 2, aisle, 2 * aisle])
+    for (const sg of [1, -1] as const) if (rampTurnBodies(ramp, sg, s0).every((q) => pts(q).every(free))) return true;
+  return false;
+}
+
 export function rampZones(ramp: V[], aisle: number): RampZones {
   const a = mul(add(ramp[0], ramp[1]), 0.5);
   const b = mul(add(ramp[2], ramp[3]), 0.5);
@@ -3102,6 +3154,17 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
       return polygonInside([p], P, 0) && (!buildings.length || inB(p));
     });
   };
+  const coreHouses = buildings.filter((b) => b.length >= 3 && cores.some((K) => K.length && polygonInside([{ x: K.reduce((t, v) => t + v.x, 0) / K.length, y: K.reduce((t, v) => t + v.y, 0) / K.length }], b, 0)));
+  const mouthInBand = (r: V[]): boolean => {
+    if (!coreHouses.length || r.length !== 4) return false;
+    const e0 = mul(add(r[0]!, r[1]!), 0.5), e1 = mul(add(r[2]!, r[3]!), 0.5);
+    const u = norm(sub(e1, e0)), w = norm(sub(r[1]!, r[0]!)), half = Math.max(dist(r[0]!, r[1]!), a) / 2 - 0.3;
+    return [0.5, 3, 5.5].some((k) => [-half, 0, half].some((t) => { const q = add(add(e1, mul(u, k)), mul(w, t)); return polygonInside([q], P, 0) && coreHouses.some((b) => polygonInside([q], b, 0)); }));
+  };
+  // Wenderadius vor der Rampe (Nutzer 09.12.2026: „auch Wenderadien vor der Rampe bedenken“): aus der Mündung muss ein Pkw nach links
+  // oder rechts abbiegen können – Schleppkurve des Bemessungsfahrzeugs (rampTurnBodies) frei von Kernen, Außenwand und Band (Häuser mit
+  // Kern), Beginn an der Mündung oder bis zwei Gassen weiter; auf der Rampe selbst ist frei
+  const turnOk = (r: V[]): boolean => rampTurnFree(r, a, (q) => polygonInside([q], r, 0) || (polygonInside([q], P, 0) && !cores.some((K) => K.length >= 3 && polygonInside([q], K, 0)) && !coreHouses.some((b) => polygonInside([q], b, 0))));
   const classOf = (c: Cand): number => {
     if (portalBlocked(c.ramp)) return -1;
     const sec = sectionOf(c.ramp);
@@ -3109,7 +3172,9 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     // Längsrampe aus der Ecke: ganz im Gebäude oder ganz daneben, nie zum Teil darunter
     if (c.fromCorner && lastShare > 0.1 && lastShare < 0.9) return -1;
     if (sec === 'part') return 4;
-    return (c.parallel ? 2 : 0) + (sec === 'in' ? 1 : 0);
+    // Nebenraumband (Nutzer 09.12.2026: Nebenräume unter den Häusern mit Kern, „beachte die Rampenlage“): mündet die Rampe unter ein
+    // Haus mit Treppenkern, zerschneidet ihre Abfahrt das Band; ebenso ohne Wendefläche – nur, wenn keine saubere Lage geht (Klassen 5–8)
+    return (c.parallel ? 2 : 0) + (sec === 'in' ? 1 : 0) + (mouthInBand(c.ramp) || !turnOk(c.ramp) ? 5 : 0);
   };
   // Längsrampe: die breiteste Lage, deren Klasse zulässig ist – füllt die breite Rampe den Streifen nur, indem sie halb unter die
   // Außenwand gerät, wird sie schrittweise schmaler (bis zum Querschnitt nach der Verordnung)
@@ -3124,9 +3189,9 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     if (!classed) return pick(group);
     let fallback: { ramp: V[] | null; spots: number; cls: number } | null = null;
     let best: { ramp: V[] | null; spots: number; cls: number } | null = null;
-    for (let k = 0; k < 5; k++) {
-      // Teilweise unter dem Gebäude (Klasse 4) nur, wenn keine andere Lage geht
-      if (k === 4 && best) break;
+    // saubere Klassen, dann die mit Mündung im Band, zuletzt teilweise unter dem Gebäude (Klasse 4) – die späteren nur ohne frühere
+    for (const k of [0, 1, 2, 3, 5, 6, 7, 8, 4]) {
+      if ((k >= 4) && best) break;
       const g = group.filter((c) => classed.find((x) => x.c === c)!.k === k);
       if (!g.length) continue;
       const r = pick(g);

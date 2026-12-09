@@ -19,7 +19,7 @@
  * Hausanschlussraum ≥ 2,0 m breit (DIN 18012) und Technikraum max(10 m², 0,3 m² je WE) (ANNAHME).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { convexOverlap, drivesToWalls, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
+import { convexOverlap, drivesToWalls, rampTurnBodies, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
 import type { Block, Building, Footprint, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 import { offsetPolyline, rotate } from './geometry.js';
@@ -1020,6 +1020,34 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
           const wA = Math.max(rwM, props.aisleWidth ?? 6.5), hw2 = wA / 2 + Math.max(0, wA - rwM) / 2 + 0.9;
           const k0 = 2 * Math.max(props.aisleWidth ?? 6.5, 5.5);
           bandM = cut(bandM, laneAt(u, k0, hw2, 0));
+          // Schleppkurve hinter der Abfahrt (Nutzer 09.12.2026: „Wenderadien vor der Rampe bedenken“, Vorbild Spacio): ein Pkw muss aus der
+          // Mündung um 90° abbiegen können – die Richtung und der Kurvenbeginn, die am wenigsten Band kosten, ohne Kern und Außenwand;
+          // was der Fahrzeugkörper überstreicht, wird Garagenboden statt Nebenraum
+          try {
+            const inOl = (q: V) => pointInRing([q.x, q.y], outline.map(toP)) || pointInRing([q.x, q.y], ramp.map(toP));
+            let best: { mp: MultiPolygon; cost: number } | null = null;
+            for (const s0 of [0, (props.aisleWidth ?? 6.5) / 2, props.aisleWidth ?? 6.5, k0])
+              for (const sg of [1, -1] as const) {
+                const bs = rampTurnBodies(ramp, sg, s0, 0.3);
+                if (!bs.length || !bs.every((q) => q.every(inOl)) || bs.some((q) => cores.some((K) => convexOverlap(q, K, 0.02)))) continue;
+                const mp = polygonClipping.union(mpb(bs[0]!), ...bs.slice(1).map(mpb));
+                const cost = polygonClipping.intersection(bandM, mp).reduce((t, pg) => t + Math.abs(ringArea(openRing(pg[0]!))), 0);
+                if (!best || cost < best.cost - 0.01) best = { mp, cost };
+              }
+            if (best && best.cost > 0.5) {
+              bandM = polygonClipping.difference(bandM, best.mp).filter((pg) => {
+                const a2 = Math.abs(ringArea(openRing(pg[0]!)));
+                if (a2 <= 4) return false;
+                // Reste an der Schleppkurve (unter CUT_REST_M2 ohne Kerne) werden Garagenboden, wie beim Schnitt an der Gasse
+                const touch = openRing(pg[0]!).some((v) => best!.mp.some((q) => segDistMin(toV(v), openRing(q[0]!).map(toV)) < 0.2));
+                if (!touch) return true;
+                const net = a2 - cores.reduce((t, K) => t + polygonClipping.intersection([pg], mpb(K)).reduce((u2, q) => u2 + Math.abs(ringArea(openRing(q[0]!))), 0), 0);
+                return net >= CUT_REST_M2;
+              });
+            }
+          } catch {
+            /* Schnitt gescheitert: Band wie bisher */
+          }
         }
         if (reachShare(bandM, null) < 0.85) bandM = laneSearch(bandM, null) ?? bandM;
         yard = yardOf();
