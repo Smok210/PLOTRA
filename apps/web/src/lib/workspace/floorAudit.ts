@@ -9,7 +9,7 @@ import { drawFromModel } from './planModelDraw';
 import type { FpVariant } from './floorPlanDto';
 import type { BasementLevel, BasementPlan } from './basementPlan';
 import { rampSectionOf } from '@plotra/engine';
-import { blocksAisle, floorLeftovers, notchesToFloor, openSides } from '@plotra/engine/basement';
+import { blocksAisle, floorLeftovers, notchCorners, openSides } from '@plotra/engine/basement';
 import { pointInRing, ringArea, type P, type Ring } from './floorPlan';
 
 export interface AuditIssue {
@@ -277,11 +277,15 @@ function auditGarageFloor(lv: BasementLevel, frame: number, opts: BasementAuditO
   const cores = [...lv.cores, ...lv.otherCores].filter((r) => r.length >= 3);
   const ramps = lv.garages.flatMap((x) => (x.ramp ? [x.ramp] : []));
   const bbOf = (r: Ring) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (const p of r) { x0 = Math.min(x0, p[0]); x1 = Math.max(x1, p[0]); y0 = Math.min(y0, p[1]); y1 = Math.max(y1, p[1]); } return { r, x0, y0, x1, y1 }; };
+  // Restflächen der Engine (schmaler Garagenboden vor der Fassadenflucht, blass gezeichnet – Nutzer 09.12.2026) sind gewollt: weder Nische
+  // noch leere Fläche
+  const rests = lv.garages.flatMap((x) => x.rests ?? []);
   const solids = [...spots, ...cores, ...rooms.map((r) => r.ring), ...ramps].map(bbOf);
+  const restB = rests.map(bbOf);
   const inBB = (p: P, b: { x0: number; y0: number; x1: number; y1: number }) => p[0] >= b.x0 && p[0] <= b.x1 && p[1] >= b.y0 && p[1] <= b.y1;
   const inside = (p: P) => lv.outline.filter((r) => pointInRing(p, r)).length % 2 === 1;
   const floor = (p: P) => inside(p) && !solids.some((b) => inBB(p, b) && pointInRing(p, b.r));
-  const fixedB = [...cores, ...rooms.map((r) => r.ring)].map(bbOf);
+  const fixedB = [...cores, ...rooms.map((r) => r.ring), ...rests].map(bbOf);
   const spotB = [...spots, ...ramps].map(bbOf);
   const floorAt = (p: P): 'floor' | 'fixed' | 'spot' => (!inside(p) || fixedB.some((b) => inBB(p, b) && pointInRing(p, b.r)) ? 'fixed' : spotB.some((b) => inBB(p, b) && pointInRing(p, b.r)) ? 'spot' : 'floor');
   // Räume in der Fahrgasse
@@ -319,9 +323,11 @@ function auditGarageFloor(lv: BasementLevel, frame: number, opts: BasementAuditO
     if (m2 > DRIVE_NOISE_M2) out.push({ rule: 'ug.roomInDrive', detail: `Kern ragt ${m2.toFixed(1)} m² in die Fahrgasse` });
   }
   // Raumfront zur Fahrfläche gerade: keine einspringende Ecke, deren Nische Garagenboden ist
+  const facade = lv.above.flatMap((r) => r.map((a, i) => [a, r[(i + 1) % r.length]!] as [P, P]));
   for (const r of rooms) {
     if (r.kind === 'corridor') continue;
-    const n = notchesToFloor(r.ring, floorAt);
+    // eine Stufe an der Fassadenflucht darüber ist gewollt (Wände der Tiefgarage unter den Außenwänden, Nutzer 09.12.2026)
+    const n = notchCorners(r.ring, floorAt).filter((c) => !facade.some(([a, b]) => distSeg(c.v, a, b) < 0.3)).length;
     if (n) out.push({ rule: 'ug.roomInDrive', detail: `${r.label} (${r.area.toFixed(0)} m²) mit ${n} Nische(n) zur Fahrfläche (Front nicht gerade)` });
   }
   // Reststreifen hinter Reihen bis zur Außenwand
@@ -422,7 +428,8 @@ function auditGarageFloor(lv: BasementLevel, frame: number, opts: BasementAuditO
   const left = floorLeftovers({
     bbox: lv.outline.flat(),
     frame,
-    floor,
+    // Restflächen sind begehbarer Garagenboden (Weg zur Schleusentür), aber keine leere Fläche
+    floor: (p) => floor(p) && !restB.some((b) => inBB(p, b) && pointInRing(p, b.r)),
     traffic: (p) => trafficB.some((b) => inBB(p, b) && pointInRing(p, b.r)),
     door: (p) => doorB.some((b) => inBB(p, b) && pointInRing(p, b.r)),
     // eine Durchfahrt (gut 2,5 m breit) zwischen zwei Stellen der Fahrfläche ist Fahrfläche, keine Restfläche
@@ -713,7 +720,14 @@ export function auditBasement(bp: BasementPlan, opts: BasementAuditOpts = {}): A
   if (bp.airlocks.placed < bp.airlocks.needed) out.push({ rule: 'ug.airlockMissing', detail: `${bp.airlocks.needed - bp.airlocks.placed} Treppenraum/-räume ohne Schleuse` });
   for (const r of lv.rooms.filter((x) => x.kind === 'airlock')) {
     if ((r.doors?.length ?? 0) < 2) out.push({ rule: 'ug.airlockDoors', detail: `Schleuse mit ${r.doors?.length ?? 0} Tür(en)` });
-    if (r.area < 4.5 || r.area > 9) out.push({ rule: 'ug.airlockSize', detail: `Schleuse ${r.area.toFixed(1)} m²` });
+    if (r.area < 4.5 || r.area > 14) out.push({ rule: 'ug.airlockSize', detail: `Schleuse ${r.area.toFixed(1)} m²` });
+    // Garagenverordnung (nach M-GarVO, z. B. § 13 BbgGStV): Tür zur Garage mindestens 3 m von der Tür zum Treppenraum (Türmitten)
+    const cd = r.doors?.find((x) => x.to === 'core'), gd = r.doors?.find((x) => x.to === 'garage');
+    if (cd && gd) {
+      const m = (x: typeof cd) => [(x.at[0][0] + x.at[1][0]) / 2, (x.at[0][1] + x.at[1][1]) / 2];
+      const dd = Math.hypot(m(cd)[0]! - m(gd)[0]!, m(cd)[1]! - m(gd)[1]!);
+      if (dd < 2.98) out.push({ rule: 'ug.airlockDoorDist', detail: `Schleuse: Türen nur ${dd.toFixed(1)} m auseinander (mindestens 3 m)` });
+    }
   }
   // Nebenräume (außer Abteilen und Gängen) mit Tür – auch Installationsflächen (Nutzer 07.12.2026: jeder Raum hat eine Tür)
   for (const r of lv.rooms) if (!['cellar', 'corridor'].includes(r.kind) && !(r.doors?.length)) out.push({ rule: 'ug.roomDoor', detail: `${r.label} (${r.area.toFixed(1)} m²) ohne Tür` });

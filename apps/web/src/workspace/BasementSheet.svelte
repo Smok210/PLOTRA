@@ -308,6 +308,14 @@
             <rect width="0.6" height="0.6" fill={PAL.fog25} />
             <line x1="0" y1="0" x2="0" y2="0.6" stroke={PAL.graphite25} stroke-width="0.12" />
           </pattern>
+          <!-- Kerne wie in EG und Obergeschossen (Nutzer 09.12.2026: „keine Verbreiterung, doppelte Linien oder Wände“): die Wände der
+               Nebenräume und Schleusen laufen nicht an der Kernkante entlang – dort steht die Kernwand aus dem Grundriss -->
+          <mask id="ug-no-core-walls" maskUnits="userSpaceOnUse" x={box.minX - 100} y={box.minY - 100} width={box.maxX - box.minX + 200} height={box.maxY - box.minY + 200}>
+            <rect x={box.minX - 100} y={box.minY - 100} width={box.maxX - box.minX + 200} height={box.maxY - box.minY + 200} fill="white" />
+            {#each [...lv.cores, ...lv.otherCores] as r, i (i)}
+              <path d={d(r)} fill="black" stroke="black" stroke-width={WALL + 2 * WALL_EDGE + 0.1} stroke-linejoin="miter" />
+            {/each}
+          </mask>
         </defs>
         <!-- Umriss des Untergeschosses -->
         <path d={rp(lv.outline)} fill={PAL.white} fill-rule="evenodd" stroke={PAL.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
@@ -319,6 +327,10 @@
             <path d={d(r)} fill="none" stroke={PAL.fog75} stroke-width="0.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
           {/each}
           {#each g.spots as s, i (i)}
+            <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
+          {/each}
+          <!-- schmale Restflächen: Garagenboden, blass wie die Stellplätze (keine Nebenräume) -->
+          {#each g.rests ?? [] as s, i (i)}
             <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
           {/each}
         {/each}
@@ -347,12 +359,14 @@
           {#each cellars as r, i (i)}
             <path d={d(r.ring)} fill="none" stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
           {/each}
-          {#each areas as r, i (i)}
-            <path d={d(r.ring)} fill="none" stroke={PAL.graphite100} stroke-width={WALL + 2 * WALL_EDGE} stroke-linejoin="miter" />
-          {/each}
-          {#each areas as r, i (i)}
-            <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" />
-          {/each}
+          <g mask="url(#ug-no-core-walls)">
+            {#each areas as r, i (i)}
+              <path d={d(r.ring)} fill="none" stroke={PAL.graphite100} stroke-width={WALL + 2 * WALL_EDGE} stroke-linejoin="miter" />
+            {/each}
+            {#each areas as r, i (i)}
+              <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" />
+            {/each}
+          </g>
           {#each doors as dr, i (i)}
             <path class="ug-door" d={dr.gap} fill="none" stroke={PAL.white} stroke-width={WALL + 2 * WALL_EDGE + 0.04} />
             <path d={dr.leaf} fill="none" stroke={PAL.graphite75} stroke-width="0.5" vector-effect="non-scaling-stroke" />
@@ -394,15 +408,16 @@
         <!-- Kerne aus den Obergeschossen (gleiche Lage): einfache schraffierte Fläche wie in den Obergeschossen -->
         {#each lv.otherCores as r, i (i)}
           {#if drawnIn(otherCoreDraw, r)}
-            <path d={d(r)} fill={PAL.white} stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
+            <path d={d(r)} fill={PAL.white} stroke="none" />
           {:else}
             <path d={d(r)} fill="url(#ug-core-hatch)" fill-opacity="0.6" stroke={PAL.graphite75} stroke-width="1" vector-effect="non-scaling-stroke" />
           {/if}
         {/each}
         {#each lv.cores as r, i (i)}
           {#if drawnIn(coreDraw, r)}
-            <!-- generiert: Treppenraum aus dem Grundriss über einer weißen Kernfläche -->
-            <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
+            <!-- generiert: Treppenraum aus dem Grundriss über einer weißen Kernfläche – ohne eigenen Umriss (die Kernwände zeichnet der
+                 Grundriss, wie in EG und Obergeschossen) -->
+            <path d={d(r)} fill={PAL.white} stroke="none" />
           {:else}
             <path d={d(r)} fill="url(#ug-core-hatch)" stroke={PAL.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
           {/if}
