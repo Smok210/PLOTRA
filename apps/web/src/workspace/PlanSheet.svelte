@@ -157,7 +157,10 @@
   /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
   const srcBlock = (bi: number) => (isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
-  const detailed = $derived(groundPlans ?? (!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly }))));
+  const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
+  // EG: Abschnitte ohne Gewerbe (Wohnungen im EG) zeigen den Regelgrundriss wie bisher – sonst stünde dort nur die Vorschau der
+  // Wohnungsumrisse neben den Gewerbeabschnitten (Browserprüfung 10.12.)
+  const detailed = $derived(groundPlans ? (groundGp ? [...groundPlans, ...regular.filter((x) => !groundPlans.some((g) => srcBlock(g.blockIndex) === x.blockIndex))] : groundPlans) : regular);
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
@@ -732,6 +735,8 @@
   const roomHandles = $derived.by(() => {
     if (!editing || sel?.kind !== 'room' || rotMode.active || draw.active || tool || dragging) return null;
     if (!graphOk(sel.blockIndex, sel.part)) return null;
+    // EG/UG: das Treppenhaus läuft durch alle Geschosse und bleibt fest (Kernwände fixed bzw. außen)
+    if (sel.common && isGroundBlock(sel.blockIndex)) return null;
     const part = sel.part;
     const r = part.rooms.find((x) => x.id === sel.id);
     if (!r) return null;
@@ -2965,7 +2970,7 @@
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
             <span class="wall-label">{t('Stairwell')}</span>
-            <span class="hint">{t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
+            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors and stays fixed on this floor.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />

@@ -5352,5 +5352,6 @@ const dict: Record<string, string> = {
   "Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.": "Untergeschoss als bearbeitbarer Plan: Wände der Nebenräume und Schleusen, Türen und Stellplätze lassen sich ändern; Kerne, Außenwände und die Räume der Nachbarhäuser bleiben fest.",
   "Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.": "Erdgeschoss als bearbeitbarer Plan: aus dem Regelgeschoss abgeleitet, Kerne und Außenwände bleiben fest.",
   "Partition wall": "Trennwand",
+  "The stairwell runs through all floors and stays fixed on this floor.": "Das Treppenhaus läuft durch alle Geschosse und bleibt in diesem Geschoss fest.",
 };
 export default dict;

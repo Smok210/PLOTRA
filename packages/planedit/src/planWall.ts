@@ -56,7 +56,7 @@ const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export const isMovableWall = (w: FpModelWall): boolean => w.kind === 'innen' && w.thickness > 0;
 /** im Editor verschiebbar: Innenwände, (E2c) Wohnungstrennwände und (22.11.) Kernwände des Treppenhauses */
-export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0;
+export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0 && !w.fixed;
 /**
  * Wände dieser Arten folgen einer verschobenen Kette (ihr Ende wandert mit); andere halten fest. An einer Kernwand folgen auch die
  * Wohnungstrennwände, die von der Wohnungsseite an sie stoßen (sie strecken bzw. kürzen sich)

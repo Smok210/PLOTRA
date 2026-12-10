@@ -64,6 +64,19 @@ export function groundFloorVariants(gp: GroundFloorPlan, plans: Plans, wallT: nu
     const v = groundVariant(bl, up.variant, parts[0]!, drw);
     if (v) out.push({ blockIndex: EG_BLOCK + bl.blockIndex, variant: v });
   }
+  // Gewerbeeinheiten über das ganze Haus nummerieren (der EG-Plan zählt je Abschnitt: „Gewerbe 1“ stand sonst in jedem Abschnitt,
+  // Browserprüfung 10.12.)
+  // Raumnummern (R n.m) über das Haus eindeutig: Gewerbe n trägt n, die Allgemeinflächen folgen danach
+  out.sort((a, b) => a.blockIndex - b.blockIndex);
+  let k = 0;
+  for (const o of out) {
+    o.variant = { ...o.variant, units: o.variant.units.map((u) => {
+      if (!u.name?.startsWith(LABEL.commercial)) return u;
+      const name = `${LABEL.commercial} ${++k}`;
+      return { ...u, name, no: k, rooms: u.rooms.map((r) => (r.label?.startsWith(LABEL.commercial) ? { ...r, label: name } : r)) };
+    }) };
+  }
+  for (const o of out) o.variant = { ...o.variant, units: o.variant.units.map((u) => (u.no ? u : { ...u, no: ++k })) };
   return out;
 }
 
@@ -114,7 +127,7 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
 
   const walls0: FpModelWall[] = [
     ...outer,
-    ...inner.map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2 }))
+    ...inner.map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2, ...(w.core ? { fixed: true } : {}) }))
   ];
   const { faces } = graphAndFaces(walls0 as never);
   // Räume: je Fläche der EG-Raum an derselben Stelle; Flächen im Kern des EG (Treppe, Podest, Aufzug) sind der Treppenraum

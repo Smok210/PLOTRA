@@ -17,6 +17,8 @@ export interface FpUnit {
   freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
   /** Name statt Wohnungstyp (EG: „Gewerbe 1“, „Allgemeinflächen“, groundFloorModel.ts); Wohnungen ohne */
   name?: string;
+  /** Nummer für Raumnummern (R n.m) statt `index`, wenn der Index nur im Abschnitt gilt (EG über alle Abschnitte, groundFloorModel.ts) */
+  no?: number;
 }
 export interface FpOpening { a: PtM; b: PtM }
 export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }
@@ -140,7 +142,7 @@ export type FpModelWallKind = 'aussen' | 'trenn' | 'kern' | 'innen' | 'schacht' 
  * Die Galeriewand ist eine Außenwand (ab DTO 35; DTO 34 lieferte sie als Brüstung, parseFpModel normalisiert).
  */
 export type FpModelWallFacade = 'galerie' | 'nowindows';
-export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string; /** nur Fassadenwände, ab DTO 34 */ facade?: FpModelWallFacade }
+export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string; /** nur Fassadenwände, ab DTO 34 */ facade?: FpModelWallFacade; /** fest (nicht verschiebbar): Kernwände im EG, die mit den Geschossen darüber durchlaufen */ fixed?: boolean }
 export type FpModelDoorKind = 'wohnungseingang' | 'innen' | 'freisitz' | 'treppenhaus';
 /** Tür: Lage `t` längs der Wandachse (m ab a), Rohbaurichtmaße DIN 18100 (width/height) und lichte Maße */
 export interface FpModelDoor {

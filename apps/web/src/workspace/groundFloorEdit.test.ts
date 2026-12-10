@@ -62,6 +62,22 @@ describe('EG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(moved / tried).toBeGreaterThan(0.9);
   });
 
+  it('Kern fest, Gewerbe über das Haus durchnummeriert, Raumnummern eindeutig', () => {
+    const vs = groundFloorVariants(gp, plans, outerWallThickness(plans));
+    const names: string[] = [];
+    const nos: number[] = [];
+    for (const { variant } of vs) {
+      const p = parseFpModel(variant)![0]!;
+      const core = p.walls.filter((w) => w.kind === 'kern');
+      expect(core.length).toBeGreaterThan(0);
+      expect(core.every((w) => w.fixed && !wallChain(p, w.id))).toBe(true);
+      expect(applyPlanOps(variant, [{ op: 'core.move', id: core[0]!.id, delta: 0.5 }]).skipped).toBe(1);
+      for (const u of variant.units) { if (u.name?.startsWith('Gewerbe')) names.push(u.name); nos.push(u.no!); }
+    }
+    expect(names).toEqual(names.map((_, i) => `Gewerbe ${i + 1}`));
+    expect(new Set(nos).size).toBe(nos.length);
+  });
+
   it('EG-Fenster sparen die Außenwand über die ganze Dicke aus', () => {
     const drw = groundFloorDrawing(gp, plans, outerWallThickness(plans));
     const cuts = drw.windows.map((w) => (w as { cut?: unknown[] }).cut);

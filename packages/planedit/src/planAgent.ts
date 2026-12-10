@@ -156,7 +156,7 @@ export function roomNumber(v: Pick<FpVariant, 'units'>, part: FpModel, roomId: s
   const hit = dtoRoomOf(v, part, roomId);
   if (!hit) return null;
   const u = v.units[hit.ui];
-  return u ? `${u.index}.${hit.ri + 1}` : null;
+  return u ? `${u.no ?? u.index}.${hit.ri + 1}` : null;
 }
 export const unitRef = (unitId: string | null | undefined): string | null => (unitId ? `W${unitId.replace(/^u/i, '')}` : null);
 const unitIdOf = (ref: string): string => `u${ref.replace(/^w/i, '')}`;

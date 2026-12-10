@@ -756,6 +756,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       noteBased(r);
     } else if (op.op === 'core.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
+      if (part?.walls.find((w) => w.id === op.id)?.fixed) { skipped++; return; }
       const r = part && useGraph(part) ? graphMoveCore(part, units, op.id, op.delta) : (part ? setGraphFailure('nograph') : null);
       if (!r) { skipped++; return; }
       units = r.units;

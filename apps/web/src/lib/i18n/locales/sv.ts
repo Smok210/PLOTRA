@@ -5352,5 +5352,6 @@ const dict: Record<string, string> = {
   "Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.": "Källare som redigerbar plan: väggar i förråd och slussar, dörrar och parkeringsplatser kan ändras; kärnor, ytterväggar och grannhusens rum ligger fast.",
   "Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.": "Bottenvåning som redigerbar plan: härledd från normalplanet, kärnor och ytterväggar ligger fast.",
   "Partition wall": "Mellanvägg",
+  "The stairwell runs through all floors and stays fixed on this floor.": "Trapphuset går genom alla våningar och ligger fast på denna våning.",
 };
 export default dict;

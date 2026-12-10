@@ -184,7 +184,7 @@
       const hit = part ? dtoRoomOf(variant, part, id) : null;
       if (!hit) continue;
       const u = variant.units[hit.ui]!;
-      return { polygon: hit.room.polygon, name: `R ${u.index}.${hit.ri + 1}`, label: hit.room.label, area: hit.room.areaM2 };
+      return { polygon: hit.room.polygon, name: `R ${u.no ?? u.index}.${hit.ri + 1}`, label: hit.room.label, area: hit.room.areaM2 };
     }
     return null;
   });
