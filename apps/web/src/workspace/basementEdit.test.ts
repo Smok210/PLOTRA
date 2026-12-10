@@ -46,7 +46,11 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
       const d = hi > 0.3 ? 0.3 : lo < -0.3 ? -0.3 : 0;
       if (!d) continue;
       tried++;
-      if (!applyPlanOps(v, [{ op: 'wall.move', id: w.id, delta: d }]).skipped) moved++;
+      const ops = [{ op: 'wall.move' as const, id: w.id, delta: d }];
+      const r = applyPlanOps(v, ops);
+      if (!r.skipped) moved++;
+      // Stellplätze an der Außenwand ragen nach einer Wandverschiebung nicht aus dem Garagenraum (Browserprüfung 10.12.)
+      if (tried <= 5) expect(checkPlanEdit(r, ops).filter((i) => i.code === 'MOEBEL-AUSSERHALB')).toEqual([]);
     }
     expect(tried).toBeGreaterThan(20);
     expect(moved).toBe(tried);
@@ -56,7 +60,11 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     const all = u.lv.garages.flatMap((g) => g.spots);
     for (const f of spots.slice(0, 10)) {
       const r = furnitureRect(p, f)!;
-      expect(all.some((sp) => r.every((q) => sp.some((c) => Math.hypot(c[0] - q[0], c[1] - q[1]) < 0.02)))).toBe(true);
+      // gleiche Größe wie ein Platz des Generators, höchstens 1 m abgerückt (von Wänden weg, basementModel.ts placeSpot)
+      const dims = (q: readonly (readonly number[])[]) => [Math.hypot(q[1]![0]! - q[0]![0]!, q[1]![1]! - q[0]![1]!), Math.hypot(q[2]![0]! - q[1]![0]!, q[2]![1]! - q[1]![1]!)].sort((a, b) => a - b);
+      const mid = (q: readonly (readonly number[])[]) => [q.reduce((a, c) => a + c[0]!, 0) / 4, q.reduce((a, c) => a + c[1]!, 0) / 4];
+      const [rw, rd] = dims(r), rc = mid(r);
+      expect(all.some((sp) => { const [w, d] = dims(sp), c = mid(sp); return Math.abs(w - rw) < 0.02 && Math.abs(d - rd) < 0.02 && Math.hypot(c[0]! - rc[0]!, c[1]! - rc[1]!) <= 1.01; })).toBe(true);
     }
     const f0 = spots[0]!;
     expect(applyPlanOps(v, [{ op: 'furniture.move', id: f0.id, t: f0.t + 1, offset: f0.offset, rotation: f0.rotation, refWallId: f0.refWallId }]).skipped).toBe(0);

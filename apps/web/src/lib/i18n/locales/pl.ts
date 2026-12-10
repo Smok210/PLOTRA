@@ -5349,5 +5349,8 @@ const dict: Record<string, string> = {
   "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Krótkie nazwy pomieszczeń (r5), ścian (w28), drzwi (d3), okien (f1) i mieszkań (W2) – asystent używa tych samych nazw.",
   "parking spaces": "miejsca postojowe",
   "Accessible parking space": "Miejsce postojowe dla niepełnosprawnych",
+  "Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.": "Piwnica jako edytowalny rzut: ściany pomieszczeń pomocniczych i śluz, drzwi i miejsca postojowe można zmieniać; trzony, ściany zewnętrzne i pomieszczenia sąsiednich budynków pozostają stałe.",
+  "Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.": "Parter jako edytowalny rzut: wyprowadzony z kondygnacji typowej, trzony i ściany zewnętrzne pozostają stałe.",
+  "Partition wall": "Ściana działowa",
 };
 export default dict;

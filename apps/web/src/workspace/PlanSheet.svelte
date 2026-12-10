@@ -45,6 +45,7 @@
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { basementPlansOf, isBasementBlock } from '../lib/workspace/basementModel';
+  import { floorName } from '../lib/workspace/floorName';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -1412,7 +1413,7 @@
   /** Legende der farbigen Fassadenränder (02.12.2026): vorher nur per Maus-Hinweis an der Linie erklärt */
   const envLegend = $derived(envBands.length ? bandLegend(environmentData.bandMode) : null);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
-  const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
+  const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.filter((u) => !u.name).map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
   /** Legende nach Zimmerzahl geordnet (nicht in Auftrittsreihenfolge) */
   const legendTypes = $derived([...legendTypesRaw].sort((a, b) => unitRooms(a) - unitRooms(b)));
@@ -2552,7 +2553,7 @@
     const [w, h] = span(r);
     return text.length * size * 0.54 + size * 0.6 <= w && lines * size * 1.3 <= h;
   };
-  const floorLabel = (f: number) => (f === 0 ? t('GF') : t('{n}. fl.', { n: f }));
+  const floorLabel = floorName;
   const WET = new Set(['bath', 'wc']);
 
   let svgEl: SVGSVGElement | undefined = $state();
@@ -2782,7 +2783,7 @@
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
-            {#if !groundLv && fp.coreBlocks && !detailed.some((x) => srcBlock(x.blockIndex) === fp.coreBlocks![i])}
+            {#if (!groundLv || !groundLv.coreDraw.length) && fp.coreBlocks && !detailed.some((x) => srcBlock(x.blockIndex) === fp.coreBlocks![i])}
               <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}
@@ -2932,8 +2933,8 @@
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             {@const nMulti = multiIds(sel.blockIndex).length}
-            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
-            {#if sel.wall.kind === 'trenn' || sel.wall.kind === 'kern'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
+            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
+            {#if !groundLv && !groundGp && (sel.wall.kind === 'trenn' || sel.wall.kind === 'kern')}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.wall.kind === 'kern'}<span use:tooltip={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><Checkbox bind:checked={coreMode} label={t('Whole stairwell')} /></span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
             {#if nMulti < 2 && (sel.wall.kind === 'innen' || sel.wall.kind === 'trenn' || sel.wall.kind === 'kern' || sel.wall.kind === 'schacht')}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
@@ -3056,6 +3057,10 @@
         {t('Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.')}
       {:else if calculating}
         {t('The first variants appear here as soon as they are found.')}
+      {:else if groundLv}
+        {t('Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.')}
+      {:else if groundGp}
+        {t('Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.')}
       {:else if detailed.length}
         {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
         {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}

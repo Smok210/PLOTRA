@@ -580,6 +580,9 @@ class PlanEditor {
     const api = this.#api;
     if (!e || !api?.check) return;
     // ohne Operationen gilt die Ausgangsfassung: nichts aus der Bearbeitung zu prüfen
+    // EG und UG (groundFloorModel.ts, basementModel.ts): die Prüfung des Grundrissgenerators kennt nur Wohnungsregeln – Gewerbe,
+    // Tiefgarage und Nebenräume prüft sie nicht sinnvoll; dort gelten die Prüfungen des Editors
+    if (isGroundBlock(e.blockIndex)) return this.#clearCheck(key);
     const c = this.committed(e.buildingId, e.blockIndex);
     if (!c || !c.res.parts) return this.#clearCheck(key);
     // Prüfmodus gehört zum geprüften Stand (Umschalten verwirft ein laufendes Ergebnis)

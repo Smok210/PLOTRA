@@ -5349,5 +5349,8 @@ const dict: Record<string, string> = {
   "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Korte namen van ruimtes (r5), wanden (w28), deuren (d3), ramen (f1) en woningen (W2) – de assistent gebruikt dezelfde namen.",
   "parking spaces": "parkeerplaatsen",
   "Accessible parking space": "Toegankelijke parkeerplaats",
+  "Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.": "Kelder als bewerkbare plattegrond: wanden van bergingen en sluizen, deuren en parkeerplaatsen zijn aan te passen; kernen, buitenmuren en de ruimten van naburige gebouwen blijven vast.",
+  "Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.": "Begane grond als bewerkbare plattegrond: afgeleid van de standaardverdieping, kernen en buitenmuren blijven vast.",
+  "Partition wall": "Scheidingswand",
 };
 export default dict;

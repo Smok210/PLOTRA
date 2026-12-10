@@ -5349,5 +5349,8 @@ const dict: Record<string, string> = {
   "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Kortnamn för rum (r5), väggar (w28), dörrar (d3), fönster (f1) och lägenheter (W2) – assistenten använder samma namn.",
   "parking spaces": "parkeringsplatser",
   "Accessible parking space": "Tillgänglig parkeringsplats",
+  "Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.": "Källare som redigerbar plan: väggar i förråd och slussar, dörrar och parkeringsplatser kan ändras; kärnor, ytterväggar och grannhusens rum ligger fast.",
+  "Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.": "Bottenvåning som redigerbar plan: härledd från normalplanet, kärnor och ytterväggar ligger fast.",
+  "Partition wall": "Mellanvägg",
 };
 export default dict;

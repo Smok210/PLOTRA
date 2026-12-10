@@ -82,7 +82,17 @@ type Seg = { a: Pt; b: Pt; t: number; kind: 'aussen' | 'innen' };
  * UG-Variante einer Ebene; null, wenn das Geschoss keine eigenen Räume hat oder die Wände keinen Raumgraphen ergeben (dann bleibt das UG
  * ein reines Anzeigeblatt). `wallT` = Stärke der Außenwand.
  */
+/** zuletzt gebaute Varianten nach Inhalt der Ebene (das Abrücken der Stellplätze kostet ~0,1 s; die Ebene wird bei jeder Änderung neu geplant) */
+const variantMemo = new Map<string, FpVariant | null>();
 export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | null {
+  const sig = `${wallT}|${JSON.stringify(lv)}`;
+  if (variantMemo.has(sig)) return variantMemo.get(sig)!;
+  const v = buildVariant(lv, wallT);
+  variantMemo.set(sig, v);
+  if (variantMemo.size > 12) variantMemo.delete(variantMemo.keys().next().value!);
+  return v;
+}
+function buildVariant(lv: BasementLevel, wallT: number): FpVariant | null {
   if (lv.outline.length !== 1) return null;
   const outlineRing = lv.outline[0]!;
   const axis = inset(outlineRing, wallT / 2);
@@ -207,14 +217,54 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
   // Rückseite = erste Kante des Platzes, Tiefe in den Platz; Bezug die nächste Wand (Lage längs, Abstand quer). So verschiebt, dreht und
   // löscht der Editor sie wie Möbel; ihr Umriss ist die Zeichnung (Art furniture, Kennung des Platzes).
   const furniture: FpModelFurniture[] = [];
+  // Der Generator legt die Plätze bis an den Umriss (Außenkante) und an Räume heran bzw. halb unter sie; im Modell stehen Möbel vor
+  // der Wandfläche. Plätze, die in die Außenwand oder in Räume, Kerne und ihre Wände ragen, rücken längs oder quer um das Nötigste
+  // ab (höchstens 1 m); geht das nicht, entfallen sie (Browserprüfung 10.12.: nach einer Wandverschiebung meldete die Prüfung
+  // MOEBEL-AUSSERHALB für jeden Platz an der Außenwand und an den Nebenräumen)
+  const inner = inset(outlineRing, wallT - 0.02);
+  const bbox = (r: readonly Pt[]) => r.reduce((b, q) => [Math.min(b[0], q[0]), Math.min(b[1], q[1]), Math.max(b[2], q[0]), Math.max(b[3], q[1])], [Infinity, Infinity, -Infinity, -Infinity]);
+  const blockers = [
+    ...lv.cores.map((r) => ({ r, t: CORE_WALL })),
+    ...own.map((r) => ({ r: r.ring, t: r.kind === 'cellar' ? CELLAR_WALL : WALL })),
+    ...lv.otherRooms.filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => ({ r: r.ring, t: WALL }))
+  ].map(({ r, t }) => { const ring = inset(r, -(t / 2 - 0.02)); return { ring, bb: bbox(ring) }; });
+  const poly = (q: readonly Pt[]): Polygon => [[...q.map((c) => [c[0], c[1]] as [number, number]), [q[0]![0], q[0]![1]]]];
+  const areaMP = (mp: ReturnType<typeof polygonClipping.intersection>) => mp.reduce((s, pg) => s + pg.reduce((t, ring, i) => t + (i ? -1 : 1) * Math.abs(area2(ring)), 0), 0);
+  // polygon-clipping scheitert selten an Rundung („Unable to complete output ring“): dann zählt jede Ecke im Hindernis als Überlappung
+  const cut = (q: readonly Pt[], r: readonly Pt[], none: number): number => { try { return areaMP(polygonClipping.intersection(poly(q), poly(r))); } catch { return none; } };
+  const overlap = (q: readonly Pt[]): number => {
+    const bb = bbox(q);
+    let o = q.every((c) => pip(c, inner)) ? 0 : Math.max(0, Math.abs(area2(q)) - cut(q, inner, 0));
+    for (const k of blockers) {
+      if (k.bb[0] > bb[2] || k.bb[2] < bb[0] || k.bb[1] > bb[3] || k.bb[3] < bb[1]) continue;
+      o += cut(q, k.ring, q.some((c) => pip(c, k.ring)) ? 1 : 0);
+    }
+    return o;
+  };
+  const OK_M2 = 0.01;
+  const placeSpot = (q: Pt[]): Pt[] | null => {
+    if (overlap(q) <= OK_M2) return q;
+    const e1 = sub(q[1]!, q[0]!), e2 = sub(q[2]!, q[1]!);
+    const dirs = [e1, e2].map((e) => { const l = len(e) || 1; return [e[0] / l, e[1] / l] as Pt; }).flatMap((u) => [u, [-u[0], -u[1]] as Pt]);
+    for (let k = 1; k <= 50; k++) {
+      for (const u of dirs) {
+        const moved = q.map((c) => [c[0] + u[0] * k * 0.02, c[1] + u[1] * k * 0.02] as Pt);
+        if (overlap(moved) <= OK_M2) return moved;
+      }
+    }
+    return null;
+  };
   const spotDraw: FpDraw[] = [];
   const roomRings = [...lv.rooms, ...lv.otherRooms].filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => r.ring);
   const garageRooms = rs.filter((r) => r.kind === 'garage');
   for (const g of lv.garages) {
-    for (const sp of g.spots) {
-      if (sp.length !== 4) continue;
+    for (const sp0 of g.spots) {
+      if (sp0.length !== 4) continue;
+      const c0: Pt = [sp0.reduce((a, q) => a + q[0], 0) / 4, sp0.reduce((a, q) => a + q[1], 0) / 4];
+      if (roomRings.some((r) => pointInRing(c0 as P, r))) continue;
+      const sp = placeSpot(sp0 as Pt[]);
+      if (!sp) continue;
       const c: Pt = [sp.reduce((a, q) => a + q[0], 0) / 4, sp.reduce((a, q) => a + q[1], 0) / 4];
-      if (roomRings.some((r) => pointInRing(c as P, r))) continue;
       const host = garageRooms.find((r) => pip(c, r.f.axis as Pt[]));
       if (!host) continue;
       // Kante p0→p1 als Rückseite, Tiefe nach links in den Platz (sonst die Kante umgekehrt)
@@ -229,7 +279,11 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
       if (!ref) continue;
       const ax = sub(ref.x.b, ref.x.a), L = len(ax) || 1, ex = ax[0] / L, ey = ax[1] / L;
       const rel = sub(back, ref.x.a);
-      const id = `p${furniture.length + 1}`;
+      // Kennung aus der Lage des Generatorplatzes (Dezimeter): bleibt stabil, wenn andere Plätze entfallen oder abrücken – gespeicherte
+      // Bearbeitungen treffen denselben Platz
+      const dm = (x: number) => (x < 0 ? `m${Math.round(-x * 10)}` : `${Math.round(x * 10)}`);
+      let id = `p${dm(c0[0])}_${dm(c0[1])}`;
+      while (furniture.some((f) => f.id === id)) id += 'x';
       furniture.push({ id, type: 'STELLPLATZ', roomId: roomOf.get(host)!, refWallId: ref.x.id, t: r4(rel[0] * ex + rel[1] * ey), offset: r4(-rel[0] * ey + rel[1] * ex), rotation: r4((Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI), w: r4(w), d: r4(d) });
       spotDraw.push({ s: 'furniture', k: 'poly', p: sp.map(([x, y]) => ({ x, y })), e: id });
     }
