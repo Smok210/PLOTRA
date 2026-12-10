@@ -5355,5 +5355,7 @@ const dict: Record<string, string> = {
   "The stairwell runs through all floors and stays fixed on this floor.": "Klatka schodowa przechodzi przez wszystkie kondygnacje i na tej kondygnacji pozostaje stała.",
   "The building or the garage below has changed since this plan was edited.": "Budynek lub garaż pod nim zmienił się od czasu edycji tego rzutu.",
   'The parking spaces of this shared garage are edited in the basement of {house}.': 'Miejsca postojowe tego wspólnego garażu edytuje się w piwnicy budynku {house}.',
+  "Part map (not sent to the model)": "Mapa elementów (nie trafia do modelu)",
+  "Material fidelity": "Wierność materiałów",
 };
 export default dict;

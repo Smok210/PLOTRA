@@ -11,6 +11,8 @@
  * - Bauteile aus dem Eingabebild (Fenster, Balkone) werden als „wie im Eingabebild – nichts hinzufügen oder verschieben“ formuliert.
  */
 
+import { partTableText, type PartRegion } from './renderParts.js';
+
 export const RENDER_STYLES = ['photorealistic', 'lineAndWash', 'physicalModel', 'collage'] as const;
 /** `asModelled`: Gebäude mit eigener Fassadengestaltung (Dok. 76) – Materialien stehen im Eingabebild und in der Materialkarte */
 export const FACADE_MATERIALS = ['mixed', 'redBrick', 'lightBrick', 'whiteRender', 'woodCladding', 'glassAndSteel', 'zinc', 'concrete', 'asModelled'] as const;
@@ -136,6 +138,11 @@ export interface RenderPromptInput {
   reference?: Of<typeof REFERENCE_PURPOSES>;
   /** Mehrere Referenzbilder (Nutzer 03.12.2026), in Reihenfolge – die letzten Bilder der Anfrage; ersetzt `reference` */
   references?: Of<typeof REFERENCE_PURPOSES>[];
+  /**
+   * Bauteiltabelle (Dok. 115 Stufe A): ausgewertete Bauteilkarte – je Gebäude Bauteil, Material und Bildbereiche. Ersetzt die
+   * Materialzeilen (Fassade je Gebäude, Legende der Materialkarte); die Karte selbst geht nie ans Modell.
+   */
+  partRegions?: PartRegion[];
 }
 
 /** Bis zu so viele Referenzbilder je Rendering */
@@ -406,13 +413,28 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
 
   const perBuilding = facadesPerBuilding(p.buildingMaterials);
   const single = p.buildingMaterials?.length && !perBuilding ? p.buildingMaterials[0]!.material : (p.facadeMaterial ?? 'mixed');
-  if (realistic) lines.push(perBuilding ?? FACADE[single]);
+  // Bauteiltabelle (Dok. 115): sagt je Gebäude, welches Material wo sitzt; die allgemeine Fassadenzeile bleibt nur für Gebäude ohne
+  // Wandangabe (Material „gemischt“) und ist dann ausdrücklich auf diese beschränkt
+  const parts = realistic ? partTableText(p.partRegions ?? []) : null;
+  const tableWalls = parts ? new Set((p.partRegions ?? []).filter((r) => r.part === 'walls').map((r) => r.building)) : null;
+  if (realistic && tableWalls?.size) {
+    if ((p.facadeMaterial ?? 'mixed') === 'mixed')
+      lines.push(`${FACADE.mixed.replace(/\.$/, '')} – only for new buildings without walls in the table below.`);
+  } else if (realistic) lines.push(perBuilding ?? FACADE[single]);
   else if (style === 'lineAndWash' && p.facadeMaterial && p.facadeMaterial !== 'mixed')
     lines.push(`Washes hint at the facade material: ${FACADE[p.facadeMaterial].replace(/^Facades: /, '')}`);
 
   // gestaltete Gebäude: Materialkarte als zweites Bild mit Legende, sonst die Materialien als Text
   const legend = (p.materialLegend ?? []).filter((id) => id in MASK_MATERIALS).slice(0, MASK_COLOURS.length);
-  if (legend.length && style !== 'physicalModel') {
+  if (parts) {
+    lines.push(parts);
+    if (p.withMaterialMap && (p.materialMapKind ?? 'colour') === 'outline')
+      lines.push(
+        'The second image is a black-and-white boundary map of the same view, not a picture to reproduce: thin black lines on white mark exactly where one material ends and the next begins. ' +
+          'It carries no colour. Keep every change of material exactly on these lines, and never draw the lines themselves.',
+      );
+    lines.push('Every surface shows the true colour of its real material. No flat signal colours such as magenta, violet, cyan, neon green or bright yellow on the buildings.');
+  } else if (legend.length && style !== 'physicalModel') {
     const kind = p.materialMapKind ?? 'colour';
     const names = legend.map((id) => MASK_MATERIALS[id]).join('; ');
     if (p.withMaterialMap && kind === 'outline')
