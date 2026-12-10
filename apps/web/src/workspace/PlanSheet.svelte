@@ -2786,7 +2786,7 @@
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
-            {#if fp.coreBlocks && !detailed.some((x) => srcBlock(x.blockIndex) === fp.coreBlocks![i])}
+            {#if !groundLv && fp.coreBlocks && !detailed.some((x) => srcBlock(x.blockIndex) === fp.coreBlocks![i])}
               <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}

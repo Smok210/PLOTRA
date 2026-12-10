@@ -13,6 +13,7 @@ vi.mock('../lib/workspace/effectivePlans.svelte', () => ({ effectivePlans: (o: {
 import Host from './__test__/PlanSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
+import { basementLevels } from '../lib/workspace/basementPlan';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps } from '../lib/workspace/planEdit';
@@ -24,10 +25,9 @@ const b = fx.objects.find((o) => o.id === bid)!;
 const plansOf = (o: BuildingObject) => fx.plans[o.id] ?? [];
 
 describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
-  it('1. UG: Graph fähig, Einheiten, Türen, Wände der Nebenräume verschiebbar; tiefere Ebenen bleiben Anzeige', () => {
+  it('1. UG: Graph fähig, Einheiten, Türen, Wände der Nebenräume verschiebbar', () => {
     const u = basementPlansOf(b, fx.objects as never, plansOf, 1)!;
     expect(u.variants.map((x) => x.blockIndex)).toEqual([UG_BLOCK]);
-    expect(basementPlansOf(b, fx.objects as never, plansOf, 2)).toBeNull();
     const v = u.variants[0]!.variant;
     const p = parseFpModel(v)![0]!;
     expect(graphMismatches(p, v.units)).toEqual([]);
@@ -58,5 +58,25 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(body).not.toContain('NaN');
     expect(body).toContain('Tiefgarage');
     expect(body).toContain('Schleuse');
+  });
+
+  it('generierte Anlage mit drei UG: jede Ebene bearbeitbar, 2. UG nur Garage und Kerne', async () => {
+    const eng = await import('@plotra/engine');
+    const rect = (w: number, h: number) => [{ x: -w / 2, y: -h / 2 }, { x: w / 2, y: -h / 2 }, { x: w / 2, y: h / 2 }, { x: -w / 2, y: h / 2 }];
+    const zone = { id: 'zone-ug', type: 'zone', footprint: { type: 'polygon', polygon: rect(80, 60) }, transformation: { position: { x: 120, y: -40 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'Zone' } };
+    const objs = eng.generateOnParcel({ generativeZone: zone as never, inputs: { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } } as never, plotraObjects: [], seed: 7 }).plotraObjects as unknown as BuildingObject[];
+    const houses = objs.filter((o) => o.type === 'building' && o.detailing.type === 'detailed' && basementLevels(o, objs as never) > 0);
+    expect(houses.length).toBeGreaterThan(0);
+    for (const h of houses) {
+      for (let l = 1; l <= basementLevels(h, objs as never); l++) {
+        const u = basementPlansOf(h, objs as never, () => [], l)!;
+        expect(u.variants[0]!.blockIndex).toBe(UG_BLOCK + l - 1);
+        const v = u.variants[0]!.variant;
+        const p = parseFpModel(v)![0]!;
+        expect(graphMismatches(p, v.units)).toEqual([]);
+        expect(p.rooms.some((r) => r.type === 'GARAGE')).toBe(true);
+        if (l > 1) expect(p.rooms.every((r) => r.type === 'GARAGE' || r.type === 'LANDING')).toBe(true);
+      }
+    }
   });
 });

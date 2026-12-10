@@ -9,7 +9,7 @@
 //   – Räume aus den Flächen zwischen den Wänden (planGraph): Art aus dem UG-Raum an derselben Stelle, Rest = Tiefgarage,
 //   – Türen aus den Türen der UG-Räume; Treppe und Aufzug als Zeichnung.
 // Einheiten (Auswahl im Plan): Tiefgarage, Nebenräume, Schleusen. Modellrahmen = gebäudelokaler Rahmen. Bearbeitung unter UG_BLOCK.
-// Offen (Grundgerüst): 2. UG und tiefer, Kellerabteile als einzelne Räume, Stellplätze als Bauteile.
+// Kellerabteile sind einzelne Räume (leichte Trennwände). Offen: Stellplätze als Bauteile, UG in „Alle Häuser“ (dort das UG-Blatt).
 import type { FpDraw, FpDrawStyle, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { basementPlan, type BasementLevel } from './basementPlan';
@@ -44,9 +44,12 @@ function hit(p: Pt, u: Pt, a: Pt, b: Pt): Pt | null {
 const WALL = 0.2;
 /** Kernwand (m) */
 const CORE_WALL = 0.25;
+/** Trennwand der Kellerabteile (m) */
+const CELLAR_WALL = 0.05;
 
 const TYPE: Record<string, { type: string; label: string; unit: 'rooms' | 'airlock' }> = {
   airlock: { type: 'SCHLEUSE', label: 'Schleuse', unit: 'airlock' },
+  cellar: { type: 'KELLERABTEIL', label: 'Kellerabteil', unit: 'rooms' },
   ancillary: { type: 'NEBENRAUM', label: 'Nebenraum', unit: 'rooms' },
   cellarRoom: { type: 'KELLER', label: 'Kellerabteile', unit: 'rooms' },
   corridor: { type: 'FLUR', label: 'Gang', unit: 'rooms' },
@@ -76,22 +79,24 @@ function inset(r: Ring, d: number): Pt[] {
 type Seg = { a: Pt; b: Pt; t: number; kind: 'aussen' | 'innen' };
 
 /**
- * UG-Variante des 1. UG; null, wenn das Geschoss keine eigenen Räume hat oder die Wände keinen Raumgraphen ergeben (dann bleibt das UG
+ * UG-Variante einer Ebene; null, wenn das Geschoss keine eigenen Räume hat oder die Wände keinen Raumgraphen ergeben (dann bleibt das UG
  * ein reines Anzeigeblatt). `wallT` = Stärke der Außenwand.
  */
 export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | null {
-  if (lv.level !== 1 || lv.outline.length !== 1 || !lv.rooms.length) return null;
+  if (lv.outline.length !== 1) return null;
   const outlineRing = lv.outline[0]!;
   const axis = inset(outlineRing, wallT / 2);
   const outer: FpModelWall[] = axis.map((p, i) => ({ id: `w${i + 1}`, a: rp(p), b: rp(axis[(i + 1) % axis.length]!), thickness: wallT, kind: 'aussen' as const, tragend: true })).filter((w) => len(sub(w.b, w.a)) > 0.05);
 
   // Kanten der Kerne und Räume (eigene beweglich, Kerne und fremde Räume fest)
-  const own = lv.rooms.filter((r) => r.kind in TYPE);
+  // kleinste zuerst: ein Kellerabteil liegt im Kellerraum, der Punkt einer Fläche gehört dem Abteil
+  const own = lv.rooms.filter((r) => r.kind in TYPE).sort((a, b) => a.area - b.area);
   const segs: Seg[] = [];
   const addRing = (r: Ring, t: number, kind: Seg['kind']) => { for (let i = 0; i < r.length; i++) segs.push({ a: r[i] as Pt, b: r[(i + 1) % r.length] as Pt, t, kind }); };
   for (const c of lv.cores) addRing(c, CORE_WALL, 'aussen');
   for (const r of lv.otherRooms.filter((x) => x.kind in TYPE)) addRing(r.ring, WALL, 'aussen');
-  for (const r of own) addRing(r.ring, WALL, 'innen');
+  // Abteile trennen leichte Wände (Lattenverschlag, 5 cm), Räume 20 cm
+  for (const r of own) addRing(r.ring, r.kind === 'cellar' ? CELLAR_WALL : WALL, 'innen');
 
   // Stücke auf der Außenwand entfallen; Enden an der Außenwand bis zu deren Achse
   const onOuter = (s: Seg) => outer.some((o) => { const da = lineDist(s.a, o.a, o.b), db = lineDist(s.b, o.a, o.b); const pad = 0.3 / da.L; return da.d < o.thickness / 2 + 0.08 && db.d < o.thickness / 2 + 0.08 && da.s > -pad && da.s < 1 + pad && db.s > -pad && db.s < 1 + pad; });
@@ -135,20 +140,21 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
 
   // Räume je Fläche: eigener UG-Raum, Kern (Treppenraum), fremder Raum (fest, ohne Einheit) oder Tiefgarage
   type Kind = 'own' | 'core' | 'other' | 'garage';
-  type R = { f: Face; seed: Pt; kind: Kind; t?: (typeof TYPE)[string] };
+  type R = { f: Face; seed: Pt; kind: Kind; t?: (typeof TYPE)[string]; no?: number };
   const rs: R[] = [];
   for (const f of faces) {
     if (f.area < 0.3) continue;
     const seed = faceSeed(f) as Pt;
     if (!pointInRing(seed as P, outlineRing)) continue;
     const o = own.find((r) => pointInRing(seed as P, r.ring));
-    if (o) { rs.push({ f, seed, kind: 'own', t: TYPE[o.kind]! }); continue; }
+    if (o) { rs.push({ f, seed, kind: 'own', t: TYPE[o.kind]!, ...(o.no !== undefined ? { no: o.no } : {}) }); continue; }
     if (lv.cores.some((c) => pointInRing(seed as P, c))) { rs.push({ f, seed, kind: 'core' }); continue; }
     const x = lv.otherRooms.find((r) => pointInRing(seed as P, r.ring));
     if (x) { rs.push({ f, seed, kind: 'other', t: TYPE[x.kind] }); continue; }
     rs.push({ f, seed, kind: 'garage' });
   }
-  if (!rs.some((r) => r.kind === 'own')) return null;
+  // Ebenen nur mit Garage (2. UG und tiefer) sind auch bearbeitbar – dort gibt es nur die Garage selbst
+  if (!rs.some((r) => r.kind === 'own' || r.kind === 'garage')) return null;
   const unitKey = (r: R): keyof typeof UNIT_NAME | null => (r.kind === 'garage' ? 'garage' : r.kind === 'own' ? r.t!.unit : null);
   const keys = (['garage', 'rooms', 'airlock'] as const).filter((k) => rs.some((r) => unitKey(r) === k));
   const unitNo = (k: keyof typeof UNIT_NAME) => keys.indexOf(k) + 1;
@@ -178,6 +184,7 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
   // Türen der eigenen Räume (Kellerabteile ohne Tür, wie im UG-Blatt)
   const doors: FpModelDoor[] = [];
   for (const r of own) {
+    if (r.kind === 'cellar') continue;
     for (const dr of r.doors ?? []) {
       const a = dr.at[0] as Pt, b = dr.at[1] as Pt;
       const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
@@ -206,7 +213,7 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
       const best = u.map((pg) => pg[0]!).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
       if (best && best.length >= 4) outline = best.slice(0, -1) as Pt[];
     } catch { /* Rückfall: größte Fläche */ }
-    const fr = mine.map((r) => ({ type: rooms.find((x) => x.id === roomOf.get(r))!.type, label: r.kind === 'garage' ? 'Tiefgarage' : r.t!.label, areaM2: Math.round(r.f.area * 100) / 100, polygon: ring((r.f.clear.length ? r.f.clear : r.f.axis) as Pt[]) }));
+    const fr = mine.map((r) => ({ type: rooms.find((x) => x.id === roomOf.get(r))!.type, label: r.kind === 'garage' ? 'Tiefgarage' : r.no !== undefined ? `${r.t!.label} ${r.no}` : r.t!.label, areaM2: Math.round(r.f.area * 100) / 100, polygon: ring((r.f.clear.length ? r.f.clear : r.f.axis) as Pt[]) }));
     return { index: unitNo(k), unitType: '1Zi' as const, name: UNIT_NAME[k], woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(outline), rooms: fr, freisitze: [] };
   });
   const drawing: FpDraw[] = lv.coreDraw.map((c) => ({ s: c.style as FpDrawStyle, k: c.kind, p: c.pts.map(([x, y]) => ({ x, y })) }));
@@ -251,7 +258,7 @@ export function basementPlansOf(
   plansOf: (o: BuildingObject) => readonly { blockIndex: number; variant: FpVariant }[],
   level: number
 ): { lv: BasementLevel; variants: { blockIndex: number; variant: FpVariant }[] } | null {
-  if (level !== 1) return null;
+  if (level < 1) return null;
   const plans = plansOf(b);
   const bp = basementPlan(b, objects, plans, plansOf);
   const lv = bp?.levels.find((l) => l.level === level);
