@@ -518,6 +518,8 @@ export function rampSweep(bodies: V[][]): [number, number][][][] | null {
   return null;
 }
 
+/** Ziele je Ausgang, zu denen ein gerader bzw. rechtwinkliger Anschluss probiert wird (Nutzer 10.12.2026: keine Treppenwege) */
+const LINK_TRIES = 60;
 /** Kurvenbeginn hinter der Mündung (m): an der Mündung, halbe und ganze Gasse, dann je Meter bis 30 m (eine Gasse kann erst hinter einem Kern abzweigen) */
 export function rampTurnStarts(aisle: number): number[] {
   const out = [0, aisle / 2, aisle];
@@ -986,6 +988,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         // Breitensuche über Fahrflächen; über freie Fläche (voller Breite, im Hauptbereich) höchstens LINK_MAX weit – ein kurzer
         // Anschluss schließt die Schleife (Nutzer 30.11.2026: „möglichst als Rundweg … zurück zur Rampe“) und wird Fahrfläche
         const free = new Map<number, number>([[k0, 0]]);
+        let tries = 0;
         const parent = new Map<number, number>();
         const q0 = [k0];
         for (let qi = 0; qi < q0.length && free.size < 20000; qi++) {
@@ -1018,14 +1021,57 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
                     if (!hit(rect(a, b, c, d))) return rect(a, b, c, d);
                 return rect(xa, xb, ya, yb);
               };
-              const parts: V[][] = [];
-              let run: V[] = [];
-              for (const p of ps) {
-                const xs = [...run, p].map((q) => q.x), ys = [...run, p].map((q) => q.y);
-                if (run.length >= 2 && Math.max(...xs) - Math.min(...xs) > 0.5 && Math.max(...ys) - Math.min(...ys) > 0.5) { parts.push(box(run)); run = [run[run.length - 1]!]; }
-                run.push(p);
-              }
-              if (run.length) parts.push(box(run));
+              // Nutzer 10.12.2026: Anschlüsse nur rechtwinklig oder parallel zu den Gassen (Außenkante), nie als Treppe schräg durch die
+              // freie Fläche – gerade, sonst mit einem Knick (L), sonst mit zwei Knicken (Z); jedes Stück frei von Kernen, die Mittellinie
+              // in der befahrbaren Fläche. Geht keiner, ist der Ausgang kein Anschluss
+              // in den Achsen der eigenen Gasse, sonst im Rahmen der ersten Gasse (zwei Bereiche mit eigenem Winkel)
+              const tryIn = (deg: number): V[][] | null => {
+                const wp = cells.map((x) => rotate(at(x % nx, Math.floor(x / nx)), -deg));
+                const sP = wp[wp.length - 1]!, tP = wp[0]!;
+                const rectOf = (p: V, q: V, pd = pad): V[] => {
+                  const xa = Math.min(p.x, q.x) - pd, xb = Math.max(p.x, q.x) + pd, ya = Math.min(p.y, q.y) - pd, yb = Math.max(p.y, q.y) + pd;
+                  return [{ x: xa, y: ya }, { x: xb, y: ya }, { x: xb, y: yb }, { x: xa, y: yb }].map((v) => rotate(v, deg));
+                };
+                const okSeg = (p: V, q: V): V[] | null => {
+                  const L0 = Math.hypot(q.x - p.x, q.y - p.y), n0 = Math.max(1, Math.ceil(L0 / CELL));
+                  for (let t = 0; t <= n0; t++) {
+                    const k = idx(rotate({ x: p.x + ((q.x - p.x) * t) / n0, y: p.y + ((q.y - p.y) * t) / n0 }, deg));
+                    if (k < 0 || main < 0 || comp[k] !== main) return null;
+                  }
+                  // an einem Kern bis 1 m schmaler (wie bisher: die Durchfahrt reicht nicht in den Kern)
+                  for (let pd = pad; pd >= pad - 1 - 1e-9; pd -= 0.25) {
+                    const r = rectOf(p, q, pd);
+                    if (!solids.some((c) => convexOverlap(r, c, 0.06))) return r;
+                  }
+                  return null;
+                };
+                const route = (pts: V[]): V[][] | null => {
+                  const out: V[][] = [];
+                  for (let i = 0; i + 1 < pts.length; i++) {
+                    const p = pts[i]!, q = pts[i + 1]!;
+                    if (Math.hypot(q.x - p.x, q.y - p.y) < 0.05) continue;
+                    const r = okSeg(p, q);
+                    if (!r) return null;
+                    out.push(r);
+                  }
+                  return out.length ? out : [rectOf(sP, tP)];
+                };
+                const cands: V[][] = [];
+                if (Math.abs(tP.y - sP.y) <= pad) cands.push([sP, { x: tP.x, y: sP.y }]);
+                if (Math.abs(tP.x - sP.x) <= pad) cands.push([sP, { x: sP.x, y: tP.y }]);
+                cands.push([sP, { x: tP.x, y: sP.y }, tP], [sP, { x: sP.x, y: tP.y }, tP]);
+                for (let f = 0.1; f < 0.95; f += 0.1) {
+                  const mx = sP.x + (tP.x - sP.x) * f, my = sP.y + (tP.y - sP.y) * f;
+                  cands.push([sP, { x: mx, y: sP.y }, { x: mx, y: tP.y }, tP], [sP, { x: sP.x, y: my }, { x: tP.x, y: my }, tP]);
+                }
+                for (const c of cands) { const r = route(c); if (r) return r; }
+                return null;
+              };
+              const ownDeg = (Math.atan2(u.y, u.x) * 180) / Math.PI;
+              const parts = tryIn(ownDeg) ?? (Math.abs(((ownDeg - frameDeg) % 90 + 90) % 90) > 0.5 ? tryIn(frameDeg) : null);
+              // kein gerader Weg zu diesem Ziel: weitersuchen (ein anderes Ziel derselben Gasse kann gerade erreichbar sein), höchstens
+              // LINK_TRIES Ziele je Ausgang
+              if (!parts) { if (++tries > LINK_TRIES) return false; continue; }
               // kein Anschluss über den Rampenkörper (er wäre eine Gasse, die die Rampe quert)
               if (zones && parts.some((l) => convexOverlap(l, zones.body, 0.05))) return false;
               links.push(...parts);
