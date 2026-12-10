@@ -3421,8 +3421,13 @@ function orthoCells(partsLoc: V[][], zl: V[], x0: number, x1: number, y0: number
  * it grows on all sides beyond the buildings, never beyond the zone (plot). The fewest levels that can meet the demand
  * are used, and for them the smallest garage that still meets it (bisection on the size).
  */
-/** Mindestabstand Hauskante–Grenze, ab dem die Garage zu dieser Seite wächst (m; eine Platzreihe samt Zugabe) */
-const SIDE_MIN_ROOM = 7.5;
+/**
+ * Mindestabstand Hauskante–Grenze, ab dem die Garage zu dieser Seite wächst: eine Platzreihe mit eigener Gasse (Platztiefe + gesetzliche
+ * Gasse) – unter der Hauskante liegt das Nebenraumband, ein schmalerer Streifen wäre von dort nicht anfahrbar (fx-eg-ug, 10.12.2026)
+ */
+const sideMinRoom = (props: GarageProps) => gp(props).d + gp(props).legal90;
+/** Mindestabstand, wenn die Garage sonst eine Ebene mehr bräuchte (ein 2. UG ist unverhältnismäßig teuer, Nutzer 10.12.2026) */
+const SIDE_MIN_ROOM_LOOSE = 7.5;
 
 export function planGarageSized(
   zone: V[],
@@ -3499,6 +3504,7 @@ export function planGarageSized(
    */
   /** Abstand je Hüllkante bis zur Grenze: so tief, wie der Streifen davor ganz im Grundstück liegt */
   const spotD = gp(props).d;
+  let minRoom = sideMinRoom(props);
   const roomMemo = new Map<number, number>();
   const sideRoom = (e: (typeof hullEdges)[number]): number => {
     const k = hullEdges.indexOf(e);
@@ -3525,7 +3531,7 @@ export function planGarageSized(
       // und Erdbau nicht (dann bleibt die Wand an der Hauskante, die Garage wächst zur anderen Seite); und nie um weniger als eine
       // Platztiefe
       const room = sideRoom(e);
-      if (room < SIDE_MIN_ROOM || s < spotD) return 0;
+      if (room < minRoom || s < spotD) return 0;
       return Math.min(s, room);
     };
     const big = Math.max(zx1 - zx0, zy1 - zy0) + 10;
@@ -3641,6 +3647,17 @@ export function planGarageSized(
       if (n > best) { best = n; pick = c; }
     }
     clipSides = pick;
+    // schmalere Seitenstreifen nur, wenn die Garage damit eine Ebene spart oder sonst den Bedarf nicht deckt
+    if (full > 1) {
+      const strict = minRoom;
+      const nStrict = spotsWith(pick);
+      minRoom = SIDE_MIN_ROOM_LOOSE;
+      const nLoose = spotsWith(pick);
+      clipSides = pick;
+      const saves = Math.min(limit, levelsOf(nLoose)) < full;
+      const short = nStrict * full < required && nLoose > nStrict;
+      if (!saves && !short) minRoom = strict;
+    }
   }
   // capacity of the largest garage with the full ramp search (the quick estimate may fall short and cost a level)
   const Pmax = extent(sMax);
