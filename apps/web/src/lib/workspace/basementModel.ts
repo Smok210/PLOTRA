@@ -1,0 +1,261 @@
+// Untergeschoss als bearbeitbarer Grundriss (Nutzer 10.12.2026: „Im Untergeschoss lässt sich gar nichts bearbeiten“) – Grundgerüst
+// wie das EG (groundFloorModel.ts): aus dem 1. UG des UG-Plans (basementPlan.ts, Generator in packages/engine/basement.ts) entsteht
+// eine Variante mit Bauteilmodell, auf der derselbe Editor (planEdit/planGraph) arbeitet. Gelesen wird nur das Ergebnis des
+// Generators (Umriss, Kerne, Räume mit Türen, Kernzeichnung), nicht seine Bauweise – ein neuer Generator ändert hier nichts.
+//   – Außenwände: Umriss des Geschosses (Außenkante → Wandachse um die halbe Stärke nach innen),
+//   – feste Wände: Treppenkerne dieses Hauses und Räume der Nachbarhäuser in derselben Tiefgarage (Art „aussen“: nicht verschiebbar;
+//     ein Kern im UG muss unter dem Kern darüber bleiben, fremde Räume gehören zur Bearbeitung des Nachbarhauses),
+//   – bewegliche Wände: um die eigenen Nebenräume und Schleusen (20 cm, auf der Raumkante),
+//   – Räume aus den Flächen zwischen den Wänden (planGraph): Art aus dem UG-Raum an derselben Stelle, Rest = Tiefgarage,
+//   – Türen aus den Türen der UG-Räume; Treppe und Aufzug als Zeichnung.
+// Einheiten (Auswahl im Plan): Tiefgarage, Nebenräume, Schleusen. Modellrahmen = gebäudelokaler Rahmen. Bearbeitung unter UG_BLOCK.
+// Offen (Grundgerüst): 2. UG und tiefer, Kellerabteile als einzelne Räume, Stellplätze als Bauteile.
+import type { FpDraw, FpDrawStyle, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
+import { basementPlan, type BasementLevel } from './basementPlan';
+import { outerWallThickness } from './outerWall';
+import type { BuildingObject, PlotraObject } from '../types';
+import { pointInRing, type P, type Ring } from './floorPlan';
+import polygonClipping, { type Polygon } from 'polygon-clipping';
+import { UG_BLOCK } from './groundBlock';
+
+export { UG_BLOCK, isBasementBlock } from './groundBlock';
+
+type Pt = [number, number];
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
+const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1];
+const cross = (a: Pt, b: Pt) => a[0] * b[1] - a[1] * b[0];
+const len = (a: Pt) => Math.hypot(a[0], a[1]);
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+const rp = (p: Pt): Pt => [r4(p[0]), r4(p[1])];
+const area2 = (r: readonly (readonly number[])[]): number => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0]! * r[i]![1]! - r[i]![0]! * r[j]![1]!; return a / 2; };
+function lineDist(p: Pt, a: Pt, b: Pt): { d: number; s: number; L: number } {
+  const ab = sub(b, a), L = len(ab) || 1;
+  return { d: Math.abs(cross(ab, sub(p, a))) / L, s: dot(sub(p, a), ab) / (L * L), L };
+}
+function hit(p: Pt, u: Pt, a: Pt, b: Pt): Pt | null {
+  const v = sub(b, a), den = cross(u, v);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = cross(sub(a, p), v) / den;
+  return [p[0] + u[0] * t, p[1] + u[1] * t];
+}
+
+/** Wandstärke der Kellerinnenwände (m, wie BasementSheet) */
+const WALL = 0.2;
+/** Kernwand (m) */
+const CORE_WALL = 0.25;
+
+const TYPE: Record<string, { type: string; label: string; unit: 'rooms' | 'airlock' }> = {
+  airlock: { type: 'SCHLEUSE', label: 'Schleuse', unit: 'airlock' },
+  ancillary: { type: 'NEBENRAUM', label: 'Nebenraum', unit: 'rooms' },
+  cellarRoom: { type: 'KELLER', label: 'Kellerabteile', unit: 'rooms' },
+  corridor: { type: 'FLUR', label: 'Gang', unit: 'rooms' },
+  utility: { type: 'HAUSANSCHLUSS', label: 'Hausanschluss', unit: 'rooms' },
+  technical: { type: 'TECHNIK', label: 'Technik', unit: 'rooms' },
+  bike: { type: 'FAHRRAD', label: 'Fahrradraum', unit: 'rooms' },
+  waste: { type: 'MUELL', label: 'Müllraum', unit: 'rooms' }
+};
+const UNIT_NAME = { garage: 'Tiefgarage', rooms: 'Nebenräume', airlock: 'Schleusen' } as const;
+
+/** Ring um d nach innen versetzt (Gehrung; Ring gegen den Uhrzeigersinn = innen links) */
+function inset(r: Ring, d: number): Pt[] {
+  const ring = area2(r) < 0 ? [...r].reverse() : r;
+  const n = ring.length;
+  const out: Pt[] = [];
+  for (let i = 0; i < n; i++) {
+    const a = ring[(i - 1 + n) % n]!, b = ring[i]!, c = ring[(i + 1) % n]!;
+    const u = sub(b as Pt, a as Pt), v = sub(c as Pt, b as Pt);
+    const lu = len(u) || 1, lv = len(v) || 1;
+    const nu: Pt = [-u[1] / lu, u[0] / lu], nv: Pt = [-v[1] / lv, v[0] / lv];
+    const p1: Pt = [a[0] + nu[0] * d, a[1] + nu[1] * d], p2: Pt = [c[0] + nv[0] * d, c[1] + nv[1] * d];
+    out.push(hit(p1, u, p2, [p2[0] - v[0], p2[1] - v[1]]) ?? [b[0] + nu[0] * d, b[1] + nu[1] * d]);
+  }
+  return out;
+}
+
+type Seg = { a: Pt; b: Pt; t: number; kind: 'aussen' | 'innen' };
+
+/**
+ * UG-Variante des 1. UG; null, wenn das Geschoss keine eigenen Räume hat oder die Wände keinen Raumgraphen ergeben (dann bleibt das UG
+ * ein reines Anzeigeblatt). `wallT` = Stärke der Außenwand.
+ */
+export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | null {
+  if (lv.level !== 1 || lv.outline.length !== 1 || !lv.rooms.length) return null;
+  const outlineRing = lv.outline[0]!;
+  const axis = inset(outlineRing, wallT / 2);
+  const outer: FpModelWall[] = axis.map((p, i) => ({ id: `w${i + 1}`, a: rp(p), b: rp(axis[(i + 1) % axis.length]!), thickness: wallT, kind: 'aussen' as const, tragend: true })).filter((w) => len(sub(w.b, w.a)) > 0.05);
+
+  // Kanten der Kerne und Räume (eigene beweglich, Kerne und fremde Räume fest)
+  const own = lv.rooms.filter((r) => r.kind in TYPE);
+  const segs: Seg[] = [];
+  const addRing = (r: Ring, t: number, kind: Seg['kind']) => { for (let i = 0; i < r.length; i++) segs.push({ a: r[i] as Pt, b: r[(i + 1) % r.length] as Pt, t, kind }); };
+  for (const c of lv.cores) addRing(c, CORE_WALL, 'aussen');
+  for (const r of lv.otherRooms.filter((x) => x.kind in TYPE)) addRing(r.ring, WALL, 'aussen');
+  for (const r of own) addRing(r.ring, WALL, 'innen');
+
+  // Stücke auf der Außenwand entfallen; Enden an der Außenwand bis zu deren Achse
+  const onOuter = (s: Seg) => outer.some((o) => { const da = lineDist(s.a, o.a, o.b), db = lineDist(s.b, o.a, o.b); const pad = 0.3 / da.L; return da.d < o.thickness / 2 + 0.08 && db.d < o.thickness / 2 + 0.08 && da.s > -pad && da.s < 1 + pad && db.s > -pad && db.s < 1 + pad; });
+  const snap = (p: Pt, dir: Pt): Pt => {
+    for (const o of outer) {
+      const q = lineDist(p, o.a, o.b);
+      const pad = (o.thickness + 0.1) / q.L;
+      if (q.d < o.thickness / 2 + 0.1 && q.d > 1e-4 && q.s > -pad && q.s < 1 + pad && Math.abs(cross(dir, sub(o.b, o.a))) / q.L > 0.3) { const x = hit(p, dir, o.a, o.b); if (x) return x; }
+    }
+    return p;
+  };
+  const kept: Seg[] = [];
+  for (const s of segs) {
+    const u0 = sub(s.b, s.a), L0 = len(u0);
+    if (L0 < 0.05 || onOuter(s)) continue;
+    const u: Pt = [u0[0] / L0, u0[1] / L0];
+    kept.push({ ...s, a: snap(s.a, u), b: snap(s.b, u) });
+  }
+  // gleiche Linien: an den Enden der anderen teilen, doppelte Stücke einmal (feste vor beweglichen, die stärkere)
+  const pieces = new Map<string, Seg>();
+  for (const s of kept) {
+    const L = len(sub(s.b, s.a));
+    const cuts = new Set<number>([0, 1]);
+    for (const o of kept) {
+      if (o === s) continue;
+      for (const p of [o.a, o.b]) { const q = lineDist(p, s.a, s.b); if (q.d < 0.02 && q.s > 0.02 / L && q.s < 1 - 0.02 / L) cuts.add(q.s); }
+    }
+    const ts = [...cuts].sort((x, y) => x - y);
+    for (let i = 0; i + 1 < ts.length; i++) {
+      const a = rp([s.a[0] + (s.b[0] - s.a[0]) * ts[i]!, s.a[1] + (s.b[1] - s.a[1]) * ts[i]!]);
+      const b = rp([s.a[0] + (s.b[0] - s.a[0]) * ts[i + 1]!, s.a[1] + (s.b[1] - s.a[1]) * ts[i + 1]!]);
+      if (len(sub(b, a)) < 0.03) continue;
+      const k = (p: Pt) => `${Math.round(p[0] * 50)},${Math.round(p[1] * 50)}`;
+      const key = [k(a), k(b)].sort().join('|');
+      const prev = pieces.get(key);
+      if (!prev || (prev.kind === 'innen' && s.kind === 'aussen') || (prev.kind === s.kind && s.t > prev.t)) pieces.set(key, { a, b, t: s.t, kind: s.kind });
+    }
+  }
+  const walls0: FpModelWall[] = [...outer, ...[...pieces.values()].map((s, i): FpModelWall => ({ id: `u${i + 1}`, a: s.a, b: s.b, thickness: s.t, kind: s.kind, tragend: s.kind === 'aussen' }))];
+  const { faces } = graphAndFaces(walls0 as never);
+
+  // Räume je Fläche: eigener UG-Raum, Kern (Treppenraum), fremder Raum (fest, ohne Einheit) oder Tiefgarage
+  type Kind = 'own' | 'core' | 'other' | 'garage';
+  type R = { f: Face; seed: Pt; kind: Kind; t?: (typeof TYPE)[string] };
+  const rs: R[] = [];
+  for (const f of faces) {
+    if (f.area < 0.3) continue;
+    const seed = faceSeed(f) as Pt;
+    if (!pointInRing(seed as P, outlineRing)) continue;
+    const o = own.find((r) => pointInRing(seed as P, r.ring));
+    if (o) { rs.push({ f, seed, kind: 'own', t: TYPE[o.kind]! }); continue; }
+    if (lv.cores.some((c) => pointInRing(seed as P, c))) { rs.push({ f, seed, kind: 'core' }); continue; }
+    const x = lv.otherRooms.find((r) => pointInRing(seed as P, r.ring));
+    if (x) { rs.push({ f, seed, kind: 'other', t: TYPE[x.kind] }); continue; }
+    rs.push({ f, seed, kind: 'garage' });
+  }
+  if (!rs.some((r) => r.kind === 'own')) return null;
+  const unitKey = (r: R): keyof typeof UNIT_NAME | null => (r.kind === 'garage' ? 'garage' : r.kind === 'own' ? r.t!.unit : null);
+  const keys = (['garage', 'rooms', 'airlock'] as const).filter((k) => rs.some((r) => unitKey(r) === k));
+  const unitNo = (k: keyof typeof UNIT_NAME) => keys.indexOf(k) + 1;
+
+  const rooms: FpModelRoom[] = [];
+  const roomOf = new Map<R, string>();
+  rs.forEach((r, i) => {
+    const id = `r${i + 1}`;
+    roomOf.set(r, id);
+    const uk = unitKey(r);
+    rooms.push({ id, type: r.kind === 'garage' ? 'GARAGE' : r.kind === 'core' ? 'LANDING' : r.t?.type ?? 'NEBENRAUM', unitId: uk ? `u${unitNo(uk)}` : null, wallIds: r.f.wallIds, at: rp(r.seed), areaM2: Math.round(r.f.area * 1000) / 1000 });
+  });
+  const pip = (p: Pt, ring: readonly Pt[]) => pointInRing(p as P, ring as never);
+  const faceSide = (w: FpModelWall, side: 1 | -1): R | undefined => {
+    const d = sub(w.b, w.a), L = len(d) || 1;
+    const m: Pt = [(w.a[0] + w.b[0]) / 2 - (d[1] / L) * side * (w.thickness / 2 + 0.05), (w.a[1] + w.b[1]) / 2 + (d[0] / L) * side * (w.thickness / 2 + 0.05)];
+    return rs.find((r) => r.f.wallIds.includes(w.id) && pip(m, r.f.axis as Pt[]));
+  };
+  const walls: FpModelWall[] = walls0.map((w) => {
+    const L = faceSide(w, 1), Rr = faceSide(w, -1);
+    const lu = L ? rooms.find((x) => x.id === roomOf.get(L))?.unitId : undefined, ru = Rr ? rooms.find((x) => x.id === roomOf.get(Rr))?.unitId : undefined;
+    const kind = w.kind === 'innen' && lu && ru && lu !== ru ? 'trenn' : w.kind;
+    const unitId = w.kind === 'innen' && lu && lu === ru ? lu : undefined;
+    return { ...w, kind, ...(L ? { roomLeft: roomOf.get(L)! } : {}), ...(Rr ? { roomRight: roomOf.get(Rr)! } : {}), ...(unitId ? { unitId } : {}) };
+  });
+
+  // Türen der eigenen Räume (Kellerabteile ohne Tür, wie im UG-Blatt)
+  const doors: FpModelDoor[] = [];
+  for (const r of own) {
+    for (const dr of r.doors ?? []) {
+      const a = dr.at[0] as Pt, b = dr.at[1] as Pt;
+      const mid: Pt = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      const width = len(sub(b, a));
+      if (width < 0.5) continue;
+      const w = walls.filter((x) => x.thickness > 0).map((x) => ({ x, q: lineDist(mid, x.a, x.b) })).filter(({ x, q }) => q.d < x.thickness / 2 + 0.15 && q.s > 0 && q.s < 1 && Math.abs(cross(sub(b, a), sub(x.b, x.a))) / (width * q.L) < 0.1).sort((p, q) => p.q.d - q.q.d)[0];
+      if (!w) continue;
+      const t = w.q.s * w.q.L;
+      if (doors.some((d) => d.wallId === w.x.id && Math.abs(d.t - t) < width)) continue;
+      const into = rs.find((x) => x.kind === 'own' && pointInRing(x.seed as P, r.ring));
+      doors.push({
+        id: `t${doors.length + 1}`, wallId: w.x.id, t: r4(t), width: r4(width + 0.075), height: 2.135, clearWidth: r4(width), clearHeight: 2.06,
+        hinge: 'a', swing: 'in', swingInto: into ? roomOf.get(into)! : null, kind: w.x.kind === 'aussen' ? 'treppenhaus' : 'innen',
+        rooms: [w.x.roomLeft ?? null, w.x.roomRight ?? null]
+      });
+    }
+  }
+
+  const model: FpModel = { frame: { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } }, walls, doors, windows: [], openings: [], furniture: [], balconies: [], rooms, wallsFromModel: true };
+  const ring = (r: readonly Pt[]): PtM[] => r.map((p) => ({ x: r4(p[0]), y: r4(p[1]) }));
+  const units: FpUnit[] = keys.map((k) => {
+    const mine = rs.filter((r) => unitKey(r) === k);
+    let outline: Pt[] = mine.reduce((a, b) => (b.f.area > a.f.area ? b : a)).f.axis as Pt[];
+    try {
+      const u = polygonClipping.union(...(mine.map((r) => [(r.f.axis as Pt[]).map((p) => [p[0], p[1]] as [number, number])]) as [Polygon, ...Polygon[]]));
+      const best = u.map((pg) => pg[0]!).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
+      if (best && best.length >= 4) outline = best.slice(0, -1) as Pt[];
+    } catch { /* Rückfall: größte Fläche */ }
+    const fr = mine.map((r) => ({ type: rooms.find((x) => x.id === roomOf.get(r))!.type, label: r.kind === 'garage' ? 'Tiefgarage' : r.t!.label, areaM2: Math.round(r.f.area * 100) / 100, polygon: ring((r.f.clear.length ? r.f.clear : r.f.axis) as Pt[]) }));
+    return { index: unitNo(k), unitType: '1Zi' as const, name: UNIT_NAME[k], woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(outline), rooms: fr, freisitze: [] };
+  });
+  const drawing: FpDraw[] = lv.coreDraw.map((c) => ({ s: c.style as FpDrawStyle, k: c.kind, p: c.pts.map(([x, y]) => ({ x, y })) }));
+  return {
+    key: `ug:${lv.level}`,
+    rank: 1,
+    aborted: false,
+    outline: ring(outlineRing as Pt[]),
+    units,
+    walls: [],
+    doors: [],
+    windows: [],
+    cores: [],
+    shafts: lv.shafts.map((r) => ring(r as Pt[])),
+    circulation: [],
+    drawing,
+    metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} },
+    grade: 'A',
+    findings: [],
+    conform: true,
+    model: [model]
+  };
+}
+
+/** UG-Varianten eines Gebäudes (je bearbeitbarer Ebene eine, Abschnittsnummer UG_BLOCK + Ebene − 1) */
+export function basementVariants(levels: readonly BasementLevel[], wallT: number): { blockIndex: number; level: number; variant: FpVariant }[] {
+  const out: { blockIndex: number; level: number; variant: FpVariant }[] = [];
+  for (const lv of levels) {
+    const v = basementVariant(lv, wallT);
+    if (v) out.push({ blockIndex: UG_BLOCK + lv.level - 1, level: lv.level, variant: v });
+  }
+  return out;
+}
+
+/**
+ * UG eines Gebäudes als bearbeitbarer Grundriss auf Ebene `level` (1 = 1. UG): UG-Ebene und Variante; null, wenn sich die Ebene nicht
+ * als Grundriss bearbeiten lässt (dann zeigt der Arbeitsbereich das UG-Blatt)
+ */
+export function basementPlansOf(
+  b: BuildingObject,
+  objects: readonly PlotraObject[],
+  plansOf: (o: BuildingObject) => readonly { blockIndex: number; variant: FpVariant }[],
+  level: number
+): { lv: BasementLevel; variants: { blockIndex: number; variant: FpVariant }[] } | null {
+  if (level !== 1) return null;
+  const plans = plansOf(b);
+  const bp = basementPlan(b, objects, plans, plansOf);
+  const lv = bp?.levels.find((l) => l.level === level);
+  if (!lv) return null;
+  const v = basementVariant(lv, outerWallThickness(plans));
+  return v ? { lv, variants: [{ blockIndex: UG_BLOCK + level - 1, variant: v }] } : null;
+}

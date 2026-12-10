@@ -20,7 +20,8 @@
   import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
-  import { extractFloor, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
+  import { extractFloor, hasPlanDivision, labelPoint, pinwheelFan, pointInRing, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
+  import { centroidOf } from '@plotra/engine/basement';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
@@ -44,6 +45,7 @@
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
+  import { basementPlansOf, isBasementBlock } from '../lib/workspace/basementModel';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -138,15 +140,24 @@
    * dem EG-Plan im Rahmen des Regelgeschosses (groundFloorModel.ts), Abschnittsnummer EG_BLOCK + Abschnitt
    */
   const ground = $derived.by(() => {
-    if (!building || plan.floor !== 0 || calculating) return null;
+    if (!building || plan.floor > 0 || calculating) return null;
+    if (plan.floor < 0) {
+      // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
+      const u = basementPlansOf(building, ws.objects, (o) => effectivePlans(o), -plan.floor);
+      return u ? { gp: null, lv: u.lv, plans: groundItems(building.id, u.variants) } : null;
+    }
     const g = groundPlansOf(building, ws.objects, effectivePlans(building));
-    return g ? { gp: g.gp, plans: groundItems(building.id, g.variants) } : null;
+    return g ? { gp: g.gp, lv: null, plans: groundItems(building.id, g.variants) } : null;
   });
+  /** UG-Ebene: Stellplätze, Fahrgassen und Rampe (nicht bearbeitbar) */
+  const groundLv = $derived(ground?.lv ?? null);
+  /** Räume im UG: Stellplätze darunter (ehemalige, dem Nebenraumband gewichen) zeichnet das Blatt nicht */
+  const groundLvRooms = $derived(groundLv ? [...groundLv.rooms, ...groundLv.otherRooms].filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => r.ring) : []);
   const groundPlans = $derived(ground?.plans ?? null);
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
   const groundGp = $derived(ground?.gp ?? null);
   /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
-  const srcBlock = (bi: number) => (isGroundBlock(bi) ? bi - EG_BLOCK : bi);
+  const srcBlock = (bi: number) => (isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
   const detailed = $derived(groundPlans ?? (!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly }))));
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
@@ -2747,6 +2758,15 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            {#if groundLv}
+              <!-- UG: Stellplätze und Rampe wie im UG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
+              <g pointer-events="none">
+                {#each groundLv.garages as g (g.id)}
+                  {#each g.spots.filter((r) => !groundLvRooms.some((q) => pointInRing(centroidOf(r), q))) as r, i (i)}<path d={d(r)} fill="none" stroke={SK.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />{/each}
+                  {#if g.ramp}<path d={d(g.ramp)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Ramp access')}</title></path>{/if}
+                {/each}
+              </g>
+            {/if}
             {#if groundGp}
               <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
               <g pointer-events="none">

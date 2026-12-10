@@ -56,6 +56,7 @@
   import GroundFloorSheet from './GroundFloorSheet.svelte';
   import { commercialGroundBlocks, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { groundFloorEditable } from '../lib/workspace/groundFloorModel';
+  import { basementPlansOf } from '../lib/workspace/basementModel';
   import { persisted, notify, storage } from '../lib/stores/ui';
   import { projectStepKey, startViewFor } from '../lib/modes/startView';
   import { tooltip } from '../lib/actions/tooltip';
@@ -149,6 +150,12 @@
     const pl = effectivePlans(b);
     // bearbeitbares EG (groundFloorModel.ts, Nutzer 09.12.2026) im Grundrissblatt; sonst das reine Anzeigeblatt
     return hasGroundFloorPlan(b, pl) && !groundFloorEditable(commercialGroundBlocks(b), pl);
+  });
+  // UG als bearbeitbarer Grundriss im Grundrissblatt (basementModel.ts, Nutzer 10.12.2026), sonst das UG-Blatt
+  const basementEditable = $derived.by(() => {
+    if (plan.floor >= 0) return false;
+    const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
+    return !!b && !!basementPlansOf(b, ws.objects, (o) => effectivePlans(o), -plan.floor);
   });
   onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
@@ -723,7 +730,7 @@
         {/if}
         {#if ws.step === 'plans' && plan.sheet}
           <!-- Untergeschosse (negative Geschossnummern): eigenes, vereinfachtes Blatt ohne Editor -->
-          {#if plan.floor < 0}<BasementSheet />{:else if plan.floor === 0 && groundSheet}<GroundFloorSheet />{:else}<PlanSheet />{/if}
+          {#if plan.floor < 0 && !basementEditable}<BasementSheet />{:else if plan.floor === 0 && groundSheet}<GroundFloorSheet />{:else}<PlanSheet />{/if}
         {/if}
         {#if ws.step === 'location'}
           <LocationSheet />
