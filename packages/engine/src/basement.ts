@@ -2823,6 +2823,58 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       /* Restfläche bleibt Garagenboden */
     }
   }
+  // ---- Raumkanten begradigen (Nutzer 10.12.2026: „ruhige Kante, keine verwinkelten Wandverläufe“): je Nebenraum in seinen Achsen
+  // Kerben bis 3 m Breite schließen (wo frei: keine Plätze, Gassen, Kerne, Rampe, Kurve, Schleusentür, andere Räume) und dünne Zacken
+  // bis 2 m abschneiden (die werden Garagenboden); übernommen nur mit weniger Ecken und ohne Platz, der seine Zufahrt verliert
+  if (rooms.some((r) => r.kind !== 'airlock')) {
+    try {
+      const R4 = (x: number) => Math.round(x * 1000) / 1000;
+      const rnd = (m: MultiPolygon): MultiPolygon => m.map((pg) => pg.map((ring) => ring.map(([x, y]) => [R4(x), R4(y)] as P)));
+      const mq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+      const aisle = props.aisleWidth ?? 6.5;
+      const laneOf = (q: V[]): V[] => { const n = aisleDir(q); return [q[0]!, q[1]!, { x: q[1]!.x + n.x * aisle, y: q[1]!.y + n.y * aisle }, { x: q[0]!.x + n.x * aisle, y: q[0]!.y + n.y * aisle }]; };
+      const airPads = rooms.filter((r) => r.kind === 'airlock').map((r) => mq(hullV(r.ring.flatMap((v) => [-1.5, 1.5].flatMap((dx) => [-1.5, 1.5].map((dy) => ({ x: v[0] + dx, y: v[1] + dy })))))));
+      const fixed: MultiPolygon[] = [...spotsT.map(mq), ...spotsT.map((q) => mq(laneOf(q))), ...cores.map(mq), ...(ramp && ramp.length === 4 ? [mq(ramp)] : []), ...airPads, ...(reachClear.length ? [rnd(reachClear)] : [])];
+      const forbid = polygonClipping.union(fixed[0] ?? [], ...fixed.slice(1));
+      const blk = (rs: GarageRoom[]) => reachObs(rs.map((r) => r.ring.map(toV)));
+      let base = reachableWith(outline, cores, ramp, props, blk(rooms), spotsT).length;
+      const O = mq(outline);
+      for (let i = 0; i < rooms.length; i++) {
+        const r = rooms[i]!;
+        if (r.kind === 'airlock' || r.kind === 'cellar') continue;
+        const ring = ccw(r.ring);
+        // Achsen des Raums: seine längste Kante
+        let bi = 0, bl = 0;
+        ring.forEach((a, k) => { const b = ring[(k + 1) % ring.length]!; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > bl) { bl = l; bi = k; } });
+        const a0 = ring[bi]!, b0 = ring[(bi + 1) % ring.length]!;
+        const du = { x: (b0[0] - a0[0]) / bl, y: (b0[1] - a0[1]) / bl }, dv = { x: -du.y, y: du.x };
+        const me: MultiPolygon = [[closeRing(ring.map(([x, y]) => [R4(x), R4(y)] as P))]];
+        const others = rooms.filter((_, j) => j !== i).map((x) => mq(x.ring.map(toV)));
+        // schließen: dilatieren und erodieren (Kerben bis 3 m), nur in freier Fläche
+        let m = rnd(erodeAx(rnd(dilateAx(me, 1.5, du, dv)), 1.5, du, dv));
+        m = polygonClipping.intersection(m, O);
+        const add = polygonClipping.difference(m, me, forbid, ...others);
+        m = polygonClipping.union(me, add);
+        // öffnen: erodieren und dilatieren (Zacken bis 2 m)
+        const op = polygonClipping.intersection(rnd(dilateAx(rnd(erodeAx(m, 1.0, du, dv)), 1.0, du, dv)), m);
+        if (op.length) m = op;
+        // das größte Stück, ohne Löcher
+        const pg = [...m].sort((x, y) => Math.abs(ringArea(openRing(y[0]!))) - Math.abs(ringArea(openRing(x[0]!))))[0];
+        if (!pg) continue;
+        const nr = ccw(simplifyRing(openRing(pg[0]!)));
+        const na = Math.abs(ringArea(nr));
+        if (cornersOf(nr) >= cornersOf(ring) || na < 0.8 * r.area || na < 4) continue;
+        const next = rooms.slice();
+        next[i] = { ...r, ring: nr, area: Math.round(na * 10) / 10, doors: [] };
+        const got = reachableWith(outline, cores, ramp, props, blk(next), spotsT).length;
+        if (got < base) continue;
+        rooms.splice(0, rooms.length, ...next);
+        base = got;
+      }
+    } catch {
+      /* Räume wie geschnitten */
+    }
+  }
   // ---- Türen: Schleuse zum Treppenraum und zur Garage, jeder Nebenraum zu jeder Schleuse, an die er grenzt, sonst zum Podest ----
   // Zone, die das Bereinigen keinem Raum mehr gab (Zwickel, Kerben), ist Garagenboden: dort darf eine Garagentür liegen
   const zoneLeft = (p: V) => { const k = cellAt(g, p); return k >= 0 && cls[k] === Cls.Zone && !rooms.some((r) => pointInRing([p.x, p.y], r.ring)); };
