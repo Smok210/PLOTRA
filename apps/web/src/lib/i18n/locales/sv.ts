@@ -5347,5 +5347,6 @@ const dict: Record<string, string> = {
   "Undo floor plan changes": "Ångra planändringar",
   "Floor plan before and after": "Planlösning före och efter",
   "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Kortnamn för rum (r5), väggar (w28), dörrar (d3), fönster (f1) och lägenheter (W2) – assistenten använder samma namn.",
+  "parking spaces": "parkeringsplatser",
 };
 export default dict;

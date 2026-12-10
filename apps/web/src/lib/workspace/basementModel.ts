@@ -9,8 +9,8 @@
 //   – Räume aus den Flächen zwischen den Wänden (planGraph): Art aus dem UG-Raum an derselben Stelle, Rest = Tiefgarage,
 //   – Türen aus den Türen der UG-Räume; Treppe und Aufzug als Zeichnung.
 // Einheiten (Auswahl im Plan): Tiefgarage, Nebenräume, Schleusen. Modellrahmen = gebäudelokaler Rahmen. Bearbeitung unter UG_BLOCK.
-// Kellerabteile sind einzelne Räume (leichte Trennwände). Offen: Stellplätze als Bauteile, UG in „Alle Häuser“ (dort das UG-Blatt).
-import type { FpDraw, FpDrawStyle, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpUnit, FpVariant, PtM } from './floorPlanDto';
+// Kellerabteile sind einzelne Räume (leichte Trennwände), Stellplätze Bauteile (Möbelart STELLPLATZ). „Alle Häuser“ zeigt das UG-Blatt.
+import type { FpDraw, FpDrawStyle, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { basementPlan, type BasementLevel } from './basementPlan';
 import { outerWallThickness } from './outerWall';
@@ -203,7 +203,38 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
     }
   }
 
-  const model: FpModel = { frame: { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } }, walls, doors, windows: [], openings: [], furniture: [], balconies: [], rooms, wallsFromModel: true };
+  // Stellplätze als Bauteile (Nutzer 10.12.2026: „Stellplätze angehen“): je Platz ein Möbel der Art STELLPLATZ im Garagenraum –
+  // Rückseite = erste Kante des Platzes, Tiefe in den Platz; Bezug die nächste Wand (Lage längs, Abstand quer). So verschiebt, dreht und
+  // löscht der Editor sie wie Möbel; ihr Umriss ist die Zeichnung (Art furniture, Kennung des Platzes).
+  const furniture: FpModelFurniture[] = [];
+  const spotDraw: FpDraw[] = [];
+  const roomRings = [...lv.rooms, ...lv.otherRooms].filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => r.ring);
+  const garageRooms = rs.filter((r) => r.kind === 'garage');
+  for (const g of lv.garages) {
+    for (const sp of g.spots) {
+      if (sp.length !== 4) continue;
+      const c: Pt = [sp.reduce((a, q) => a + q[0], 0) / 4, sp.reduce((a, q) => a + q[1], 0) / 4];
+      if (roomRings.some((r) => pointInRing(c as P, r))) continue;
+      const host = garageRooms.find((r) => pip(c, r.f.axis as Pt[]));
+      if (!host) continue;
+      // Kante p0→p1 als Rückseite, Tiefe nach links in den Platz (sonst die Kante umgekehrt)
+      let p0 = sp[0] as Pt, p1 = sp[1] as Pt;
+      const e = sub(p1, p0), w = len(e);
+      if (w < 1) continue;
+      const nl: Pt = [-e[1] / w, e[0] / w];
+      if (dot(nl, sub(c, p0)) < 0) [p0, p1] = [p1, p0];
+      const d = len(sub(sp[2] as Pt, sp[1] as Pt));
+      const back: Pt = [(p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2];
+      const ref = walls.filter((x) => x.thickness > 0).map((x) => ({ x, q: lineDist(back, x.a, x.b) })).sort((a, b) => a.q.d - b.q.d)[0];
+      if (!ref) continue;
+      const ax = sub(ref.x.b, ref.x.a), L = len(ax) || 1, ex = ax[0] / L, ey = ax[1] / L;
+      const rel = sub(back, ref.x.a);
+      const id = `p${furniture.length + 1}`;
+      furniture.push({ id, type: 'STELLPLATZ', roomId: roomOf.get(host)!, refWallId: ref.x.id, t: r4(rel[0] * ex + rel[1] * ey), offset: r4(-rel[0] * ey + rel[1] * ex), rotation: r4((Math.atan2(p1[1] - p0[1], p1[0] - p0[0]) * 180) / Math.PI), w: r4(w), d: r4(d) });
+      spotDraw.push({ s: 'furniture', k: 'poly', p: sp.map(([x, y]) => ({ x, y })), e: id });
+    }
+  }
+  const model: FpModel = { frame: { o: { x: 0, y: 0 }, ox: { x: 100, y: 0 }, oy: { x: 0, y: 100 } }, walls, doors, windows: [], openings: [], furniture, balconies: [], rooms, wallsFromModel: true };
   const ring = (r: readonly Pt[]): PtM[] => r.map((p) => ({ x: r4(p[0]), y: r4(p[1]) }));
   const units: FpUnit[] = keys.map((k) => {
     const mine = rs.filter((r) => unitKey(r) === k);
@@ -216,7 +247,7 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
     const fr = mine.map((r) => ({ type: rooms.find((x) => x.id === roomOf.get(r))!.type, label: r.kind === 'garage' ? 'Tiefgarage' : r.no !== undefined ? `${r.t!.label} ${r.no}` : r.t!.label, areaM2: Math.round(r.f.area * 100) / 100, polygon: ring((r.f.clear.length ? r.f.clear : r.f.axis) as Pt[]) }));
     return { index: unitNo(k), unitType: '1Zi' as const, name: UNIT_NAME[k], woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(outline), rooms: fr, freisitze: [] };
   });
-  const drawing: FpDraw[] = lv.coreDraw.map((c) => ({ s: c.style as FpDrawStyle, k: c.kind, p: c.pts.map(([x, y]) => ({ x, y })) }));
+  const drawing: FpDraw[] = [...lv.coreDraw.map((c) => ({ s: c.style as FpDrawStyle, k: c.kind, p: c.pts.map(([x, y]) => ({ x, y })) })), ...spotDraw];
   return {
     key: `ug:${lv.level}`,
     rank: 1,

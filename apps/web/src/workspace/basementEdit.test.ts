@@ -16,7 +16,7 @@ import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
 import { basementLevels } from '../lib/workspace/basementPlan';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
-import { applyPlanOps } from '../lib/workspace/planEdit';
+import { applyPlanOps, checkPlanEdit, furnitureRect } from '../lib/workspace/planEdit';
 import { wallChain, wallMoveRange } from '../lib/workspace/planWall';
 import { drawFromModel } from '../lib/workspace/planModelDraw';
 
@@ -47,6 +47,19 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     }
     expect(tried).toBeGreaterThan(20);
     expect(moved).toBe(tried);
+    // Stellplätze als Bauteile: Umriss wie der Platz, verschieben und löschen wie Möbel, ohne Befund
+    const spots = p.furniture.filter((f) => f.type === 'STELLPLATZ');
+    expect(spots.length).toBeGreaterThan(30);
+    const all = u.lv.garages.flatMap((g) => g.spots);
+    for (const f of spots.slice(0, 10)) {
+      const r = furnitureRect(p, f)!;
+      expect(all.some((sp) => r.every((q) => sp.some((c) => Math.hypot(c[0] - q[0], c[1] - q[1]) < 0.02)))).toBe(true);
+    }
+    const f0 = spots[0]!;
+    expect(applyPlanOps(v, [{ op: 'furniture.move', id: f0.id, t: f0.t + 1, offset: f0.offset, rotation: f0.rotation, refWallId: f0.refWallId }]).skipped).toBe(0);
+    expect(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).skipped).toBe(0);
+    expect(drawFromModel(v)!.symbols.length).toBe(spots.length);
+    expect(checkPlanEdit(v, [], {})).toEqual([]);
     // Kerne und Räume der Nachbarhäuser bleiben fest
     expect(p.walls.filter((w) => w.kind === 'kern').length).toBe(0);
   });
@@ -58,6 +71,7 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(body).not.toContain('NaN');
     expect(body).toContain('Tiefgarage');
     expect(body).toContain('Schleuse');
+    expect(body).toContain('data-fp-kind="furniture"');
   });
 
   it('generierte Anlage mit drei UG: jede Ebene bearbeitbar, 2. UG nur Garage und Kerne', async () => {

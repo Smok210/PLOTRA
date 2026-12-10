@@ -5347,5 +5347,6 @@ const dict: Record<string, string> = {
   "Undo floor plan changes": "Plattegrondwijzigingen ongedaan maken",
   "Floor plan before and after": "Plattegrond voor en na",
   "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Korte namen van ruimtes (r5), wanden (w28), deuren (d3), ramen (f1) en woningen (W2) – de assistent gebruikt dezelfde namen.",
+  "parking spaces": "parkeerplaatsen",
 };
 export default dict;

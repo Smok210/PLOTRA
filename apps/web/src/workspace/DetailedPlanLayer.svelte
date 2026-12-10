@@ -188,6 +188,8 @@
     }
     return null;
   });
+  /** Stellplätze der Tiefgarage im (bearbeiteten) Modell (basementModel.ts: Möbelart STELLPLATZ) */
+  const spotCount = (v: FpVariant): number => (parseFpModel(v) ?? []).reduce((s, p) => s + p.furniture.filter((f) => f.type === 'STELLPLATZ').length, 0);
   const SEL = 'var(--ui-select)';
   const WARN = 'var(--ui-warn)';
   /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
@@ -413,7 +415,8 @@
 {#each items as { blockIndex, variant: v } (blockIndex)}
   {#each v.units as u (u.index)}
     {#if selectedKey === unitKey(blockIndex, u.index)}
-      <PlanSelection rings={[u.polygon.map(P)]} name={u.name ? u.name : `W${u.index} · ${typeShort(u)}`} value={`${formatNumber(u.woflvM2, 0)} m²`} px={px ?? fs * 0.1} />
+      {@const spots = u.name ? spotCount(v) : 0}
+      <PlanSelection rings={[u.polygon.map(P)]} name={u.name ? (spots && u.rooms.some((r) => r.type === 'GARAGE') ? `${u.name} · ${spots} ${t('parking spaces')}` : u.name) : `W${u.index} · ${typeShort(u)}`} value={`${formatNumber(u.woflvM2, 0)} m²`} px={px ?? fs * 0.1} />
     {/if}
   {/each}
 {/each}
