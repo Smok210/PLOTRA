@@ -4,7 +4,7 @@
  * einer Rampe gequert / blockiert werden.“ Unabhängig von der Garagenlogik: Rasterflutung (0,25 m) mit Fahrzeugbreite, von der
  * Rampenmündung aus.
  */
-import { aisleDir, convexOverlap, fullAisleOf, type GarageLayout, type GarageProps } from '../src/garage.js';
+import { aisleDir, convexOverlap, fullAisleOf, spotSideGaps, type GarageLayout, type GarageProps } from '../src/garage.js';
 import type { V } from '../src/geometry.js';
 
 const CELL = 0.25;
@@ -40,6 +40,26 @@ export interface AuditResult {
   leftover: number;
   /** Mittelpunkte der Restzellen (Darstellung) */
   leftoverCells: V[];
+  /**
+   * Breite nach Lage (Dok. 116): Plätze, an deren Längsseite Wand, Kern, Raum oder Rampe näher als `edgeWidths.gap` steht und die
+   * schmaler sind als für begrenzte Plätze gefordert (nur mit props.edgeWidths)
+   */
+  narrow: number;
+  narrowSpots: V[][];
+}
+
+/** Plätze, die für ihre Lage zu schmal sind (Wand, Kern, Raum, Rampe an der Längsseite) */
+export function narrowSpots(outline: V[], walls: V[][], spots: V[][], edge: { one: number; both: number; gap: number }): V[][] {
+  return spots.filter((sp) => {
+    if (sp.length !== 4) return false;
+    const f = { x: sp[1]!.x - sp[0]!.x, y: sp[1]!.y - sp[0]!.y }, s = { x: sp[3]!.x - sp[0]!.x, y: sp[3]!.y - sp[0]!.y };
+    const fl = Math.hypot(f.x, f.y), sl = Math.hypot(s.x, s.y);
+    if (sl < 1e-6 || fl > 1.8 * sl) return false;
+    const w = Math.abs(f.x * s.y - f.y * s.x) / sl;
+    const [gl, gr] = spotSideGaps(sp, outline, walls);
+    const n = (gl < edge.gap - 1e-6 ? 1 : 0) + (gr < edge.gap - 1e-6 ? 1 : 0);
+    return n > 0 && w < (n === 2 ? edge.both : edge.one) - 0.01;
+  });
 }
 
 export function auditGarage(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, l: GarageLayout, obstacles: V[][] = []): AuditResult {
@@ -195,7 +215,8 @@ export function auditGarage(outline: V[], cores: V[][], ramp: V[] | null, props:
       if (convexOverlap(f, ramp, 0.05)) rampOnSpotAisle++;
     }
   }
-  return { spots: l.spots.length, unreachable: bad.length, rampOnDrive, rampOnSpotAisle, mouthBlocked: !!ramp && mouthBlocked, deadEnds: l.deadEnds ?? 0, deadEndSpots: l.deadEndSpots ?? 0, bad, leftover: leftoverCells.length * CELL * CELL, leftoverCells };
+  const narrowL = props.edgeWidths ? narrowSpots(outline, [...cores, ...obstacles, ...(ramp ? [ramp] : [])], l.spots, props.edgeWidths) : [];
+  return { narrow: narrowL.length, narrowSpots: narrowL, spots: l.spots.length, unreachable: bad.length, rampOnDrive, rampOnSpotAisle, mouthBlocked: !!ramp && mouthBlocked, deadEnds: l.deadEnds ?? 0, deadEndSpots: l.deadEndSpots ?? 0, bad, leftover: leftoverCells.length * CELL * CELL, leftoverCells };
 }
 
 /** SVG eines Garagengeschosses für die Durchsicht: Umriss, Kerne, Hindernisse, Fahrgassen, Stellplätze (unerreichbare rot), Rampe */

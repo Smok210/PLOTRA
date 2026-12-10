@@ -9,7 +9,7 @@
   import { PARKING_ANGLES, PARKING_DEFAULTS, availableTypologies, minAisleWidth, type ParkingTypology } from '@plotra/engine/parking';
   import { getWorkspace } from '../../lib/workspace/context';
   import { groundParkingLayout, plannedGarageLevels, streetEdgesOf } from '../../lib/workspace/parkingLayout';
-  import { GARAGE_ARRANGEMENTS, bestRamp, garageArrangements, garageLayout, rampOnStreet } from '@plotra/engine/garage';
+  import { GARAGE_ARRANGEMENTS, bestRamp, garageArrangements, garageLayout, garageSizeProps, rampOnStreet } from '@plotra/engine/garage';
   import { t } from '../../lib/i18n/index.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { formatNumber } from '../../lib/util/math';
@@ -59,7 +59,7 @@
     if (!garage) return;
     const t0 = parking.transformation;
     const toW = (q: { x: number; y: number }[]) => transformPoints(q, t0);
-    const r = bestRamp(world, garage.cores.map(toW), streetEdgesOf(ws.objects), { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: garage.arrangement ?? null, land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null });
+    const r = bestRamp(world, garage.cores.map(toW), streetEdgesOf(ws.objects), { ...garageSizeProps(p), arrangement: garage.arrangement ?? null, land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null });
     if (!r.ramp) return;
     const rel = r.ramp.map((q) => ({ x: +(q.x - t0.position.x).toFixed(3), y: +(q.y - t0.position.y).toFixed(3) }));
     set({ garage: { ...garage, ramp: rel, spotsPerLevel: r.spots } });
@@ -72,7 +72,7 @@
     const t0 = parking.transformation;
     const ramp = garage.ramp ? transformPoints(garage.ramp, t0) : null;
     const cores = garage.cores.map((k) => transformPoints(k, t0));
-    const props = { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null };
+    const props = { ...garageSizeProps(p), land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null };
     // Aufstellungen des gewählten Stellplatzwinkels (Fahrgassen längs oder quer); Winkel „Automatisch“: alle
     const all = garageArrangements(world, cores, ramp, props);
     const own = garage.angle == null ? all : all.filter((a) => a.angle === garage.angle);
@@ -115,6 +115,26 @@
     const d = PARKING_ANGLES.find((x) => x.spotAngle === 90)!;
     set({ spotDepth: d.spotDepth, aisleWidth: Math.max(p.aisleWidth ?? 0, minAisleWidth(90)), garage: { ...garage, angle: null, arrangement: null } });
   }
+  // Maßstufe der Tiefgarage (Dok. 116, Nutzer 10.12.2026): Mindestmaß des Landes, Empfehlung, Komfort oder eigene Maße; leer = Empfehlung
+  type SizeLevel = 'min' | 'standard' | 'comfort' | 'custom';
+  const LEVELS: { key: SizeLevel; label: string; tip: string }[] = [
+    { key: 'min', label: 'Legal minimum', tip: 'Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).' },
+    { key: 'standard', label: 'Recommended', tip: 'Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.' },
+    { key: 'comfort', label: 'Comfort', tip: 'EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.' },
+    { key: 'custom', label: 'Custom', tip: 'Spot width, depth and aisle set by hand; never below the state regulation.' }
+  ];
+  const level = $derived<SizeLevel>(garage ? (garage.sizeLevel ?? 'standard') : 'custom');
+  const gsize = $derived(garage ? garageSizeProps(p) : null);
+  function setLevel(l: SizeLevel) {
+    if (!garage) return;
+    // „Eigene“: mit den Maßen der bisherigen Stufe beginnen
+    set({ ...(l === 'custom' && gsize ? { spotWidth: gsize.spotWidth, spotDepth: gsize.spotDepth, aisleWidth: gsize.aisleWidth } : {}), garage: { ...garage, sizeLevel: l } });
+  }
+  /** ein Regler verstellt: bei einer Stufe wird daraus „Eigene“ mit den Maßen der Stufe als Ausgang */
+  function setSize(patch: Partial<ParkingObject['properties']>) {
+    if (garage && level !== 'custom' && gsize) set({ spotWidth: gsize.spotWidth, spotDepth: gsize.spotDepth, aisleWidth: gsize.aisleWidth, ...patch, garage: { ...garage, sizeLevel: 'custom' } });
+    else set(patch);
+  }
   // Winkel der Tiefgarage: die Aufstellungen der Engine (90°, 75°, 60°, 45°); ebenerdig alle Winkel des Parken-Tools
   const GARAGE_ANGLES = new Set<number>(GARAGE_ARRANGEMENTS.map((k) => k.angle));
   const angles = $derived(garage ? PARKING_ANGLES.filter((a) => GARAGE_ANGLES.has(a.spotAngle)) : PARKING_ANGLES);
@@ -122,7 +142,18 @@
 
 {#snippet sizes()}
       <!-- Stellplatzmaße in einer Gruppe (Dok. 74 Stufe 3): Winkel, Gasse, Breite, Tiefe, Reihenlänge -->
-      <Disclosure id="pk-sizes" icon="spot-width" title={t('Spot sizes')} summary={`${autoAngle ? t('Automatic') : `${angle}°`} · ${formatNumber(p.spotWidth ?? PARKING_DEFAULTS.spotWidth, 1)} × ${formatNumber(p.spotDepth ?? PARKING_DEFAULTS.spotDepth, 1)} m`}>
+      <Disclosure id="pk-sizes" icon="spot-width" title={t('Spot sizes')} summary={`${autoAngle ? t('Automatic') : `${angle}°`} · ${formatNumber(gsize?.spotWidth ?? p.spotWidth ?? PARKING_DEFAULTS.spotWidth, 2)} × ${formatNumber(gsize?.spotDepth ?? p.spotDepth ?? PARKING_DEFAULTS.spotDepth, 2)} m`}>
+      {#if garage}
+        <div class="row">
+          <span class="lbl" use:tooltip={{ text: t('Size standard'), description: t('Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.') }}>{t('Size standard')}</span>
+          <div class="chips" role="radiogroup" aria-label={t('Size standard')}>
+            {#each LEVELS as l (l.key)}
+              <button role="radio" aria-checked={level === l.key} class:on={level === l.key} disabled={locked} onclick={() => setLevel(l.key)} use:tooltip={{ text: t(l.label), description: t(l.tip) }}><span>{t(l.label)}</span></button>
+            {/each}
+          </div>
+        </div>
+        {#if gsize?.edgeWidths}<p class="muted small">{t('Next to a wall or column {one} m, between two {both} m', { one: formatNumber(gsize.edgeWidths.one, 2), both: formatNumber(gsize.edgeWidths.both, 2) })}{#if gsize.aisleWider} · {t('aisle {a} or {b} m, whichever gives more spots', { a: formatNumber(gsize.aisleWidth ?? 6, 2), b: formatNumber(gsize.aisleWider, 2) })}{/if}</p>{/if}
+      {/if}
       <div class="row">
         <span class="lbl" use:tooltip={{ text: t('Spot angle'), description: t('Angle between the spots and the drive aisle. Angled spots need a one-way aisle.') }}><Glyph kind="spot" value={angle} size={18} />{t('Spot angle')}</span>
         <div class="chips" role="radiogroup" aria-label={t('Spot angle')}>
@@ -134,9 +165,13 @@
           {/each}
         </div>
       </div>
-      <Slider label={t('Drive aisle width')} unit="m" value={Math.max(p.aisleWidth ?? PARKING_DEFAULTS.aisleWidth, minAisleWidth(angle))} min={minAisleWidth(angle)} max={10} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ aisleWidth: v })} />
-      <Slider label={t('Spot width')} unit="m" value={p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotWidth: v })} />
-      <Slider label={t('Spot depth')} unit="m" value={p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.1} decimals={1} disabled={locked} onchange={(v) => set({ spotDepth: v })} />
+      {#if gsize && angle === 90}
+        <Slider label={t('Drive aisle width')} unit="m" value={gsize.aisleWidth ?? 6} min={5} max={10} step={0.05} decimals={2} disabled={locked} onchange={(v) => setSize({ aisleWidth: v })} />
+      {:else}
+        <Slider label={t('Drive aisle width')} unit="m" value={Math.max(p.aisleWidth ?? PARKING_DEFAULTS.aisleWidth, minAisleWidth(angle))} min={minAisleWidth(angle)} max={10} step={0.1} decimals={1} disabled={locked} onchange={(v) => setSize({ aisleWidth: v })} />
+      {/if}
+      <Slider label={t('Spot width')} unit="m" value={gsize?.spotWidth ?? p.spotWidth ?? PARKING_DEFAULTS.spotWidth} min={2} max={4} step={0.05} decimals={2} disabled={locked} onchange={(v) => setSize({ spotWidth: v })} />
+      <Slider label={t('Spot depth')} unit="m" value={gsize?.spotDepth ?? p.spotDepth ?? PARKING_DEFAULTS.spotDepth} min={4} max={7} step={0.05} decimals={2} disabled={locked} onchange={(v) => setSize({ spotDepth: v })} />
       <Slider label={t('Max spots per middle row (0 = no limit)')} value={p.maxSpotsPerRow ?? 0} min={0} max={50} step={1} decimals={0} disabled={locked} onchange={(v) => set({ maxSpotsPerRow: v > 0 ? v : null })} />
       </Disclosure>
 {/snippet}

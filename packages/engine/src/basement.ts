@@ -19,10 +19,10 @@
  * Hausanschlussraum ≥ 2,0 m breit (DIN 18012) und Technikraum max(10 m², 0,3 m² je WE) (ANNAHME).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { aisleDir, convexOverlap, drivesToWalls, GARAGE_PARALLEL, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
+import { aisleDir, convexOverlap, drivesToWalls, GARAGE_PARALLEL, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, garageSizeProps, spotSideGaps, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
 import type { Block, Building, Footprint, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
-import { offsetPolyline, rotate } from './geometry.js';
+import { offsetPolyline, pointInPolygon, polygonInside, rotate } from './geometry.js';
 import { footprintOutline } from './stack.js';
 import { cellArea, cellAt, cellMid, cellsPolygon, clipOp, Cls, mpOf, neighbours, outerRings, planZones, rectBlocks, ZONE_MIN_M2 } from './garageZone.js';
 
@@ -852,7 +852,7 @@ const roomsByKey = new Map<string, GarageRooms>();
 const ROOMS_KEEP = 24;
 
 /** Eigenschaften der Garage, mit denen Layout, Statistik und Plan rechnen (auch die gewählte Aufstellung) */
-export const garagePropsOf = (pr: Parking['properties']) => ({ spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, hint: pr.garage?.hint ?? null, maxSpotsPerRow: (pr as { maxSpotsPerRow?: number | null }).maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null });
+export const garagePropsOf = (pr: Parking['properties']): GarageProps => ({ ...garageSizeProps(pr), arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, hint: pr.garage?.hint ?? null, maxSpotsPerRow: (pr as { maxSpotsPerRow?: number | null }).maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null });
 
 /** Kerben unter 0,05 m² (Ecke eines Nachbarplatzes, Schnittreste) aus einem Raumumriss nehmen – keine Zacken und Mini-Stufen */
 function dropNotches(r: Ring): Ring {
@@ -1225,7 +1225,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   const frame = lay1.frame ?? rest.frame ?? garageFrame(outline);
   const P0 = ccwV(outline);
   const rz = ramp && ramp.length === 4 ? rampZones(ramp, aisleW) : null;
-  let spots0 = spotsToWalls(lay1.spots, Q1 ? ccwV(Q1) : P0, [...cores, ...(lay1.drives ?? []), ...(ramp && rz ? [ramp, rz.occupied] : [])]);
+  let spots0 = spotsToWalls(lay1.spots, Q1 ? ccwV(Q1) : P0, [...cores, ...(lay1.drives ?? []), ...(ramp && rz ? [ramp, rz.occupied] : [])], props.edgeWidths?.one ?? 0);
   const spotsAll = spots0.length;
   if (giveUp.length) spots0 = spots0.filter((s0) => !giveUp.some((q) => Math.hypot(mid(q).x - mid(s0).x, mid(q).y - mid(s0).y) < 0.5));
   // Band schärfen (Nutzer 09.12.2026: „einfach die Treppenhäuser miteinander verbinden“): kleine Gruppen von Stellplätzen unter einem
@@ -3156,6 +3156,8 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       /* Plätze wie gesetzt */
     }
   }
+  // Breite nach Lage (Dok. 116): ein Raum an der Längsseite begrenzt den Platz wie eine Wand – der Raum gibt den fehlenden Streifen ab
+  if (props.edgeWidths && spotsT.length && rooms.length) spotsT = widenAtRooms(spotsT, rooms, P0, [...cores, ...(ramp ? [ramp] : [])], props.edgeWidths);
   const first: GarageLayout = { ...lay1, spots: spotsT, ...(turnBodies ? { rampTurn: turnBodies } : {}), ...(lay1.drives ? { drives: drivesToWalls(lay1.drives, P0, [...cores, ...(ramp ? [ramp] : []), ...spotsT, ...obstacles]) } : {}) };
   const escape = escapeRoutes(rooms, outline, cores, first.spots);
   for (const r of rooms) byBuilding.get(r.building)?.rooms.push(r);
@@ -4428,11 +4430,63 @@ function segDist(p: V, a: V, b: V): number {
   return Math.hypot(p.x - (a.x + dx * t), p.y - (a.y + dy * t));
 }
 
+/**
+ * Breite nach Lage im 1. UG (Dok. 116, Nutzer 10.12.2026): steht an einer Längsseite eines Platzes ein Raum (oder Wand, Kern, Rampe)
+ * näher als `edge.gap`, braucht der Platz die Breite für begrenzte Plätze. Fehlt sie, wächst er zuerst in den Spalt, dann in den Raum
+ * hinein (der Raum verliert den Streifen); an Wand, Kern oder Rampe allein entfällt er (wie fitSpotWidths). Räume werden verändert.
+ */
+function widenAtRooms(spots: V[][], rooms: GarageRoom[], P: V[], hard: V[][], edge: { one: number; both: number; gap: number }): V[][] {
+  const roomV = () => rooms.map((r) => r.ring.map(toV));
+  const out: V[][] = [];
+  for (let k = 0; k < spots.length; k++) {
+    const sp = spots[k]!;
+    if (sp.length !== 4) { out.push(sp); continue; }
+    const f = { x: sp[1]!.x - sp[0]!.x, y: sp[1]!.y - sp[0]!.y }, s = { x: sp[3]!.x - sp[0]!.x, y: sp[3]!.y - sp[0]!.y };
+    const fl = Math.hypot(f.x, f.y), sl = Math.hypot(s.x, s.y);
+    if (sl < 1e-6 || fl > 1.8 * sl) { out.push(sp); continue; }
+    const sinA = Math.abs(f.x * s.y - f.y * s.x) / (fl * sl), w = fl * sinA;
+    const rv = roomV();
+    const [gl, gr] = spotSideGaps(sp, P, [...hard, ...rv]);
+    const bl = gl < edge.gap - 1e-6, br = gr < edge.gap - 1e-6;
+    const need = bl && br ? edge.both : bl || br ? edge.one : 0;
+    if (!need || w >= need - 0.01) { out.push(sp); continue; }
+    // Seite, an der ein Raum (nicht Wand/Kern/Rampe) die Begrenzung ist: dort darf der Platz über den Spalt hinaus wachsen
+    const [hl, hr] = spotSideGaps(sp, P, hard);
+    const softL = bl && hl > gl + 1e-6, softR = br && hr > gr + 1e-6;
+    let dl = bl ? gl : 0, dr = br ? gr : 0;
+    let miss = need - w - dl - dr;
+    if (miss > 0.01 && softL) { dl += miss; miss = 0; }
+    if (miss > 0.01 && softR) { dr += miss; miss = 0; }
+    if (miss > 0.01) continue;
+    const fh = { x: f.x / fl, y: f.y / fl };
+    const ml = { x: (-fh.x * dl) / sinA, y: (-fh.y * dl) / sinA }, mr = { x: (fh.x * dr) / sinA, y: (fh.y * dr) / sinA };
+    const q = [{ x: sp[0]!.x + ml.x, y: sp[0]!.y + ml.y }, { x: sp[1]!.x + mr.x, y: sp[1]!.y + mr.y }, { x: sp[2]!.x + mr.x, y: sp[2]!.y + mr.y }, { x: sp[3]!.x + ml.x, y: sp[3]!.y + ml.y }];
+    // nicht in Nachbarplätze, Kerne, Rampe oder über die Außenwand
+    if (!polygonInside(q, P, 0.02) || hard.some((h) => h.length >= 3 && convexOverlap(q, h, 0.02)) || [...out, ...spots.slice(k + 1)].some((o) => o.length >= 3 && convexOverlap(q, o, 0.02))) continue;
+    // Räume geben den Streifen ab
+    const R4 = (x: number) => Math.round(x * 1000) / 1000;
+    const qm = [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]] as MultiPolygon;
+    for (const r of rooms) {
+      const rq = r.ring.map(toV);
+      if (!convexOverlap(q, rq, 0.005) && !rq.some((v) => pointInPolygon(v, q))) continue;
+      try {
+        const d = polygonClipping.difference([[closeRing(ccw(r.ring.map((p) => [R4(p[0]), R4(p[1])] as P)))]] as MultiPolygon, qm);
+        const best = d.map((pg) => openRing(pg[0]! as [number, number][])).sort((a, b) => Math.abs(ringArea(b)) - Math.abs(ringArea(a)))[0];
+        if (best && best.length >= 3) { r.ring = best; r.area = Math.abs(ringArea(best)); }
+      } catch {
+        /* Raum bleibt */
+      }
+    }
+    out.push(q);
+  }
+  return out;
+}
+
 /** tiefere UG (Nutzer 03.12.2026): Plätze bis an die Außenwand gezeichnet wie im 1. UG – Anzahl und Lage bleiben */
 function restToWalls(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, rest: GarageLayout): GarageLayout {
   if (!rest.spots.length || outline.length < 3) return rest;
   const rz = ramp && ramp.length === 4 ? [ramp, rampZones(ramp, Math.max(props.aisleWidth ?? 6.5, 5.5)).occupied] : [];
-  const ext = spotsToWalls(rest.spots, ccwV(outline), [...cores, ...(rest.drives ?? []), ...rz]);
+  const ext = spotsToWalls(rest.spots, ccwV(outline), [...cores, ...(rest.drives ?? []), ...rz], props.edgeWidths?.one ?? 0);
   const drives = rest.drives ? drivesToWalls(rest.drives, ccwV(outline), [...cores, ...(ramp ? [ramp] : []), ...ext]) : undefined;
   return ext.every((s0, i) => s0 === rest.spots[i]) && (!drives || (drives.length === rest.drives!.length && drives.every((d, i) => d.every((p, k) => p === rest.drives![i]![k])))) ? rest : { ...rest, spots: ext, ...(drives ? { drives } : {}) };
 }

@@ -15,6 +15,17 @@ export interface GarageGeometry {
   aisle45: [number, number][] | null;
   /** Zwischenwerte dürfen linear interpoliert werden */
   interpolate: boolean;
+  /** eigene Zeilen für 75° bzw. „bis 30°“ (nur BW) */
+  aisle75?: [number, number][] | null;
+  aisle30?: [number, number][] | null;
+  /** begrenzt heißt: Bauteil näher als so viel (m) an der Längsseite; null = die Verordnung nennt keinen Abstand */
+  obstacleDistance?: number | null;
+  /** NW: einseitig begrenzt 2,50 m, wenn die Begrenzung Befahren und Türöffnen nicht behindert */
+  spotWidthOneSideNoHindrance?: number | null;
+  /** BW: Breite der Einfahrt zu Stellplätzen am Ende einer Fahrgasse */
+  endStallEntryWidth?: number | null;
+  /** Länge der Längsparker */
+  spotLengthParallel?: number | null;
   aisleOther: number | null;
   aisleOtherTwoWay: number | null;
   rampMaxSlopePct: number | null;
@@ -96,6 +107,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": [[2.3, 5.5], [2.4, 5.0], [2.5, 5.0]],
+      "aisle30": [[2.3, 3.0], [2.4, 3.0], [2.5, 3.0]],
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": 2.75,
+      "spotLengthParallel": 6.0,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -170,6 +187,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": null,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 3.0,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -240,6 +263,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -301,6 +330,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -363,6 +398,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -424,6 +465,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": null,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -485,6 +532,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -546,6 +599,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -615,6 +674,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": 2.5,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -676,6 +741,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -730,6 +801,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": false,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": null,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 3.0,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -791,6 +868,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -852,6 +935,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -913,6 +1002,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -974,6 +1069,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -1035,6 +1136,12 @@ export const GARAGE_RULES: Readonly<Record<string, GarageRule>> = {
         ]
       ],
       "interpolate": true,
+      "aisle75": null,
+      "aisle30": null,
+      "obstacleDistance": 0.1,
+      "spotWidthOneSideNoHindrance": null,
+      "endStallEntryWidth": null,
+      "spotLengthParallel": null,
       "aisleOther": 2.75,
       "aisleOtherTwoWay": 5.0,
       "rampMaxSlopePct": 15,
@@ -1145,9 +1252,66 @@ function fromTable(t: [number, number][], width: number, interpolate: boolean): 
  * nehmen die nächstgrößere Zeile (60° ohne eigene Zeile zählt wie 90°). null, wenn die Verordnung für den Winkel nichts nennt.
  */
 export function minAisleByRule(g: GarageGeometry, spotWidth: number, angle = 90): number | null {
-  const t = angle <= 45 ? g.aisle45 : angle <= 60 ? (g.aisle60 ?? g.aisle90) : g.aisle90;
+  const t = angle <= 30 ? (g.aisle30 ?? g.aisle45) : angle <= 45 ? g.aisle45 : angle <= 60 ? (g.aisle60 ?? g.aisle90) : angle <= 75 ? (g.aisle75 ?? g.aisle90) : g.aisle90;
   if (!t || !t.length) return null;
   return Math.round(fromTable(t, spotWidth, g.interpolate) * 100) / 100;
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Maßstufen (Dok. 116, Nutzer 10.12.2026): statt Platzbreite, Tiefe und Gasse von Hand eine Stufe – Mindestmaß des Landes, Empfehlung
+// (marktüblich 2,50 × 5,00 m, Gasse ≥ 6,00 m, an Wand oder Stütze der Zuschlag der Garagenverordnung je Seite) oder Komfort (EAR 05:
+// 2,70 × 5,20 m, an Wand oder Stütze 2,85 / beidseitig 2,90 m, Gasse ≥ 6,50 m). Nie unter dem Maß des Landes.
+// ---------------------------------------------------------------------------------------------------------------------------------
+
+export type GarageSizeLevel = 'min' | 'standard' | 'comfort';
+export const GARAGE_SIZE_LEVELS: readonly GarageSizeLevel[] = ['min', 'standard', 'comfort'];
+
+export interface SpotSpec {
+  level: GarageSizeLevel | 'custom';
+  /** Breite ohne seitliche Begrenzung, an einer bzw. an beiden Längsseiten begrenzt, barrierefrei (m) */
+  free: number;
+  oneSide: number;
+  bothSides: number;
+  accessible: number;
+  /** Stellplatztiefe (m) */
+  depth: number;
+  /** Fahrgasse vor senkrechten Plätzen (m) */
+  aisle: number;
+  /** begrenzt: Wand, Kern, Rampe oder Stütze näher als so viel (m) an der Längsseite */
+  obstacleDistance: number;
+  /** Land ohne eigene Maße (Muster-Garagenverordnung als Anhalt) */
+  fallback: boolean;
+}
+
+const r2 = (x: number) => Math.round(x * 100) / 100;
+
+/**
+ * Maße einer Stufe für Land und Aufstellwinkel. `custom`: die eingegebenen Werte; die Breiten an Wänden sind dann das Maß des Landes,
+ * mindestens die eingegebene Breite (M-GarVO: 2,50 m frei erfüllt auch „einseitig begrenzt 2,40 m“).
+ */
+export function spotSpec(land: string | null | undefined, level: GarageSizeLevel | 'custom', custom: { spotWidth?: number; spotDepth?: number; aisleWidth?: number } = {}, angle = 90): SpotSpec {
+  const { geometry: g, fallback } = garageRuleOf(land);
+  const lFree = g.spotWidthFree ?? 2.3;
+  const lOne = g.spotWidthOneSide ?? lFree;
+  const lBoth = g.spotWidthBothSides ?? lOne;
+  const lAcc = g.spotWidthAccessible ?? 3.5;
+  const lLen = g.spotLength ?? 5;
+  const obstacleDistance = g.obstacleDistance ?? 0.1;
+  const law = (w: number) => minAisleByRule(g, w, angle) ?? 5.5;
+  let free: number, oneSide: number, bothSides: number, depth: number, aisle: number;
+  if (level === 'min') {
+    free = lFree; oneSide = lOne; bothSides = lBoth; depth = lLen; aisle = law(free);
+  } else if (level === 'standard') {
+    free = Math.max(2.5, lFree); oneSide = Math.max(free + obstacleDistance, lOne); bothSides = Math.max(free + 2 * obstacleDistance, lBoth);
+    depth = Math.max(5, lLen); aisle = angle >= 89 ? Math.max(law(free), 6) : law(free);
+  } else if (level === 'comfort') {
+    free = Math.max(2.7, lFree); oneSide = Math.max(2.85, lOne); bothSides = Math.max(2.9, lBoth);
+    depth = Math.max(5.2, lLen); aisle = angle >= 89 ? Math.max(law(free), 6.5) : law(free);
+  } else {
+    free = custom.spotWidth ?? 2.5; oneSide = Math.max(free, lOne); bothSides = Math.max(free, lBoth);
+    depth = custom.spotDepth ?? 5; aisle = Math.max(custom.aisleWidth ?? 6.5, law(free));
+  }
+  return { level, free: r2(free), oneSide: r2(oneSide), bothSides: r2(bothSides), accessible: r2(Math.max(3.5, lAcc)), depth: r2(depth), aisle: r2(aisle), obstacleDistance, fallback };
 }
 
 export interface GarageFinding {

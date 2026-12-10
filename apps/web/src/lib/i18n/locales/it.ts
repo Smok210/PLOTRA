@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Rampa del garage",
   "Aisle network": "Rete di corsie",
   "two-way, ramp into an aisle": "doppio senso, rampa su una corsia",
+  "Size standard": "Livello di misure",
+  "Legal minimum": "Minimo di legge",
+  "Comfort": "Comfort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Posti e corsie minimi ammessi dal regolamento autorimesse del Land (es. posti da 2,30 m con corsia da 6,50 m).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Standard di mercato: posti 2,50 × 5,00 m, corsia di almeno 6,00 m; posti accanto a muro o pilastro 0,10 m più larghi per lato.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "Misure comfort EAR: posti 2,70 × 5,20 m, corsia di almeno 6,50 m; 2,85 m accanto a muro o pilastro, 2,90 m tra due.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Larghezza, profondità e corsia a mano; mai sotto il regolamento.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Misure di posti e corsie dal regolamento autorimesse del Land e dalle raccomandazioni EAR. I posti accanto a muro, nucleo o pilastro hanno la larghezza dei posti delimitati.",
+  "Next to a wall or column {one} m, between two {both} m": "Accanto a muro o pilastro {one} m, tra due {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "corsia di {a} o {b} m, quella che dà più posti",
 };
 export default dict;

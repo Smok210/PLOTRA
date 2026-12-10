@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Garagehelling",
   "Aisle network": "Rijbaannet",
   "two-way, ramp into an aisle": "tweerichting, helling op een rijbaan",
+  "Size standard": "Maatniveau",
+  "Legal minimum": "Wettelijk minimum",
+  "Comfort": "Comfort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Kleinste plaatsen en rijbanen die de garageverordening van de deelstaat toestaat (bijv. plaatsen van 2,30 m aan een rijbaan van 6,50 m).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Marktstandaard: plaatsen 2,50 × 5,00 m, rijbaan minstens 6,00 m; plaatsen naast een wand of kolom 0,10 m breder per zijde.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "EAR-comfortmaten: plaatsen 2,70 × 5,20 m, rijbaan minstens 6,50 m; 2,85 m naast een wand of kolom, 2,90 m tussen twee.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Breedte, diepte en rijbaan met de hand; nooit onder de verordening.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Maten van plaatsen en rijbanen uit de garageverordening van de deelstaat en de EAR-aanbevelingen. Plaatsen naast een wand, kern of kolom krijgen de bredere maat voor begrensde plaatsen.",
+  "Next to a wall or column {one} m, between two {both} m": "Naast een wand of kolom {one} m, tussen twee {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "rijbaan {a} of {b} m, wat de meeste plaatsen oplevert",
 };
 export default dict;

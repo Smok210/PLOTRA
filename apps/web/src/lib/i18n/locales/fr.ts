@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Rampe du parking",
   "Aisle network": "Réseau d’allées",
   "two-way, ramp into an aisle": "double sens, rampe vers une allée",
+  "Size standard": "Niveau de dimensions",
+  "Legal minimum": "Minimum légal",
+  "Comfort": "Confort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Places et allées les plus petites admises par le règlement des garages du Land (p. ex. places de 2,30 m avec allée de 6,50 m).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Standard du marché : places de 2,50 × 5,00 m, allée d’au moins 6,00 m ; places contre un mur ou un poteau 0,10 m plus larges par côté.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "Dimensions confort EAR : places de 2,70 × 5,20 m, allée d’au moins 6,50 m ; 2,85 m contre un mur ou un poteau, 2,90 m entre deux.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Largeur, profondeur et allée à la main ; jamais sous le règlement.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Dimensions des places et allées selon le règlement des garages du Land et les recommandations EAR. Les places contre un mur, un noyau ou un poteau reçoivent la largeur des places limitées.",
+  "Next to a wall or column {one} m, between two {both} m": "Contre un mur ou un poteau {one} m, entre deux {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "allée de {a} ou {b} m, selon ce qui donne le plus de places",
 };
 export default dict;

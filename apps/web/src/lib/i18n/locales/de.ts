@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Rampe Tiefgarage",
   "Aisle network": "Gassennetz",
   "two-way, ramp into an aisle": "Gegenverkehr, Rampe mündet in eine Gasse",
+  "Size standard": "Maßstufe",
+  "Legal minimum": "Mindestmaß",
+  "Comfort": "Komfort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Kleinste Plätze und Gassen, die die Garagenverordnung des Landes zulässt (z. B. 2,30 m breite Plätze an 6,50 m Gasse).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Marktüblich: Plätze 2,50 × 5,00 m, Gasse mindestens 6,00 m; Plätze an Wand oder Stütze je Seite 0,10 m breiter.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "Komfortmaße nach EAR: Plätze 2,70 × 5,20 m, Gasse mindestens 6,50 m; an Wand oder Stütze 2,85 m, zwischen zweien 2,90 m.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Platzbreite, Tiefe und Gasse von Hand; nie unter dem Maß der Garagenverordnung.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Platz- und Gassenmaße aus der Garagenverordnung des Landes und den EAR-Empfehlungen. Plätze an Wand, Kern oder Stütze bekommen die breitere Breite für begrenzte Plätze.",
+  "Next to a wall or column {one} m, between two {both} m": "An Wand oder Stütze {one} m, zwischen zweien {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "Gasse {a} oder {b} m, je nachdem, was mehr Plätze ergibt",
 };
 export default dict;

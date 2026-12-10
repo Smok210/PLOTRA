@@ -206,6 +206,8 @@ function makeBand(Z: NetV[], K0: NetV[][], deg: number, g: number): (y0: number,
 const ONE_SIDED_MIN = 3;
 /** Abstand der Platzreihe zur Wand am Ende einer Gasse (m) */
 const SIDE_GAP = 0.25;
+/** Abstand der Plätze an Quergassen und Gassenköpfen von den Enden der Fahrflächenseite (m) */
+const FILL_INSET = 0.1;
 function bayPlan(Z: NetV[], K: NetV[][], deg: number, pr: Required<NetProps>, oneSided = true): Bay[] {
   const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, P = 2 * d + a, S = d + a;
   const band = makeBand(Z, K, deg, pr.coreGap);
@@ -461,7 +463,9 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
         { run: [dr.y0, dr.y1], mk: (t) => ({ x0: dr.x1, x1: dr.x1 + d, y0: t, y1: t + w, fs: 'l' }) },
       ];
       for (const sd of sides) {
-        const [p, q] = sd.run;
+        // 0,10 m von den Enden der Seite abrücken: dort läuft die Gassenkante in einen Nachbarplatz oder eine Wand weiter, ein bündiger
+        // Platz ließe zum Einfahren nur seine halbe Breite bis zur Fahrzeugmitte (Prüfstand 120×40: unerreichbar)
+        const p = sd.run[0] + FILL_INSET, q = sd.run[1] - FILL_INSET;
         // beide Ausrichtungen (bündig an einem der Enden), die mit mehr Plätzen gilt
         let bestRun: R[] = [];
         for (const fromHi of [false, true]) {

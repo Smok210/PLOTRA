@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Garageramp",
   "Aisle network": "Körgångsnät",
   "two-way, ramp into an aisle": "dubbelriktat, ramp till en körgång",
+  "Size standard": "Måttnivå",
+  "Legal minimum": "Lagkrav",
+  "Comfort": "Komfort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Minsta platser och körgångar som delstatens garageförordning tillåter (t.ex. 2,30 m platser vid 6,50 m körgång).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Marknadsstandard: platser 2,50 × 5,00 m, körgång minst 6,00 m; platser vid vägg eller pelare 0,10 m bredare per sida.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "EAR-komfortmått: platser 2,70 × 5,20 m, körgång minst 6,50 m; 2,85 m vid vägg eller pelare, 2,90 m mellan två.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Bredd, djup och körgång för hand; aldrig under förordningen.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Mått på platser och körgångar enligt delstatens garageförordning och EAR-rekommendationerna. Platser vid vägg, kärna eller pelare får bredden för begränsade platser.",
+  "Next to a wall or column {one} m, between two {both} m": "Vid vägg eller pelare {one} m, mellan två {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "körgång {a} eller {b} m, det som ger flest platser",
 };
 export default dict;

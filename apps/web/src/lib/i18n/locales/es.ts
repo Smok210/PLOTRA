@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Rampa del garaje",
   "Aisle network": "Red de pasillos",
   "two-way, ramp into an aisle": "doble sentido, rampa hacia un pasillo",
+  "Size standard": "Nivel de medidas",
+  "Legal minimum": "Mínimo legal",
+  "Comfort": "Confort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Plazas y pasillos mínimos que permite el reglamento de garajes del estado (p. ej. plazas de 2,30 m con pasillo de 6,50 m).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Estándar de mercado: plazas de 2,50 × 5,00 m, pasillo de al menos 6,00 m; plazas junto a muro o pilar 0,10 m más anchas por lado.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "Medidas de confort EAR: plazas de 2,70 × 5,20 m, pasillo de al menos 6,50 m; 2,85 m junto a muro o pilar, 2,90 m entre dos.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Ancho, fondo y pasillo a mano; nunca por debajo del reglamento.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Medidas de plazas y pasillos según el reglamento de garajes del estado y las recomendaciones EAR. Las plazas junto a muro, núcleo o pilar reciben el ancho mayor de plazas limitadas.",
+  "Next to a wall or column {one} m, between two {both} m": "Junto a muro o pilar {one} m, entre dos {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "pasillo de {a} o {b} m, lo que dé más plazas",
 };
 export default dict;

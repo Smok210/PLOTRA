@@ -42,6 +42,8 @@ const segDist = (p: V, a: V, b: V) => { const dx = b.x - a.x, dy = b.y - a.y, l 
 
 export interface UgReport {
   name: string; spots: number; unreachable: number; leftover: number; rooms: number;
+  /** Plätze zu schmal für ihre Lage (Wand, Kern, Raum, Rampe an der Längsseite) */
+  narrow: number;
   /** Anteil der Rampe unter Gebäuden (0 = daneben, 1 = im Gebäude) */
   rampUnder: number | null;
   /** Rampe quer zur Kante, an der sie beginnt */
@@ -94,7 +96,7 @@ export function ugReport(c: UgCase): UgReport[] {
           if (dS < dN) beyondToStreet += 0.25;
         }
     }
-    const r: UgReport = { name: c.name, spots: a.spots, unreachable: a.unreachable, leftover: Math.round(a.leftover), rooms: gl.obstacles.length, rampUnder: rampUnder === null ? null : Math.round(rampUnder * 100) / 100, rampCross, beyondToStreet: Math.round(beyondToStreet) };
+    const r: UgReport = { name: c.name, narrow: a.narrow, spots: a.spots, unreachable: a.unreachable, leftover: Math.round(a.leftover), rooms: gl.obstacles.length, rampUnder: rampUnder === null ? null : Math.round(rampUnder * 100) / 100, rampCross, beyondToStreet: Math.round(beyondToStreet) };
     out.push(r);
     if (DUMP) {
       mkdirSync(DUMP, { recursive: true });
@@ -107,7 +109,7 @@ export function ugReport(c: UgCase): UgReport[] {
 describe('UG-Prüfstand (Nutzer 03.12.2026)', () => {
   it('Bericht je Fall', () => {
     const rows = UG_CASES.flatMap(ugReport);
-    for (const r of rows) console.log(`${r.name.padEnd(16)} Plätze ${String(r.spots).padStart(3)}  unerreichbar ${r.unreachable}  Rest ${String(r.leftover).padStart(4)} m²  Räume ${r.rooms}  Rampe unter Geb. ${r.rampUnder}  quer ${r.rampCross}  zur Straße ${r.beyondToStreet} m²`);
+    for (const r of rows) console.log(`${r.name.padEnd(16)} Plätze ${String(r.spots).padStart(3)}  zu schmal ${r.narrow}  unerreichbar ${r.unreachable}  Rest ${String(r.leftover).padStart(4)} m²  Räume ${r.rooms}  Rampe unter Geb. ${r.rampUnder}  quer ${r.rampCross}  zur Straße ${r.beyondToStreet} m²`);
     expect(rows.length).toBe(UG_CASES.length);
     for (const r of rows) {
       // Pflicht: alle Stellplätze erreichbar; Rampe ganz im Gebäude (Tor) oder ganz daneben, nie halb unter der Außenwand (Nutzer

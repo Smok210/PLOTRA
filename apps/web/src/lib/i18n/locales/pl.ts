@@ -5314,5 +5314,15 @@ const dict: Record<string, string> = {
   "Garage ramp": "Rampa garażu",
   "Aisle network": "Sieć dróg",
   "two-way, ramp into an aisle": "ruch dwukierunkowy, rampa do drogi",
+  "Size standard": "Poziom wymiarów",
+  "Legal minimum": "Minimum prawne",
+  "Comfort": "Komfort",
+  "Smallest spots and aisles the state garage regulation allows (e.g. 2.30 m spots with a 6.50 m aisle).": "Najmniejsze miejsca i drogi dopuszczone przez rozporządzenie garażowe landu (np. miejsca 2,30 m przy drodze 6,50 m).",
+  "Market standard: 2.50 × 5.00 m spots, aisle at least 6.00 m; spots next to a wall or column 0.10 m wider per side.": "Standard rynkowy: miejsca 2,50 × 5,00 m, droga co najmniej 6,00 m; miejsca przy ścianie lub słupie szersze o 0,10 m z każdej strony.",
+  "EAR comfort sizes: 2.70 × 5.20 m spots, aisle at least 6.50 m; 2.85 m next to a wall or column, 2.90 m between two.": "Wymiary komfortowe EAR: miejsca 2,70 × 5,20 m, droga co najmniej 6,50 m; 2,85 m przy ścianie lub słupie, 2,90 m między dwoma.",
+  "Spot width, depth and aisle set by hand; never below the state regulation.": "Szerokość, głębokość i droga ręcznie; nigdy poniżej rozporządzenia.",
+  "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Wymiary miejsc i dróg z rozporządzenia garażowego landu i zaleceń EAR. Miejsca przy ścianie, trzonie lub słupie dostają szerokość miejsc ograniczonych.",
+  "Next to a wall or column {one} m, between two {both} m": "Przy ścianie lub słupie {one} m, między dwoma {both} m",
+  "aisle {a} or {b} m, whichever gives more spots": "droga {a} lub {b} m, zależnie od tego, co daje więcej miejsc",
 };
 export default dict;

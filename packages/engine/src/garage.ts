@@ -13,7 +13,7 @@
  */
 import polygonClipping from 'polygon-clipping';
 import { PARKING_ANGLES, parkingLayout, type ParkingProps } from './parking.js';
-import { garageRuleOf, minAisleByRule, rampSectionOf } from './garageRules.js';
+import { garageRuleOf, minAisleByRule, rampSectionOf, spotSpec, type GarageSizeLevel } from './garageRules.js';
 import { garageNetIn, layoutValue } from './garageNet.js';
 import { add, cross, dist, distToPolygonBoundary, dot, ensureCCW, mul, norm, polygonArea, polygonDistance, polygonInside, pointInPolygon, rayCast, rotate, sub, type V } from './geometry.js';
 
@@ -318,6 +318,30 @@ export interface GarageProps {
   spotAngle?: number | null;
   /** intern: Raster der Stellplätze aus der ganzen Garage (Rahmen in Grad, Lage) – Teilbereiche übernehmen es (splitLayout) */
   grid?: { frame: number; phase: number; pitch?: number } | null;
+  /** Maßstufe, aus der Breite, Tiefe und Gasse stammen (basement.ts garagePropsOf) – nur zur Anzeige und für den Merkschlüssel */
+  sizeLevel?: GarageSizeLevel | 'custom' | null;
+  /**
+   * Breite nach Lage (Dok. 116): ein Platz mit Wand, Kern oder Rampe näher als `gap` an einer Längsseite braucht `one`, an beiden
+   * `both` (fitSpotWidths); fehlt = keine Prüfung
+   */
+  edgeWidths?: { one: number; both: number; gap: number } | null;
+  /**
+   * zweite, breitere Fahrgasse (m), die mitgerechnet wird (Maßstufe Empfehlung: 6,00 und 6,50 m) – es gilt die mit mehr Plätzen, bei
+   * Gleichstand die breitere. Der Generator ist über die Gassenbreite nicht monoton (60×45: mit 6,00 m bleibt ein 3-m-Streifen leer).
+   */
+  aisleWider?: number | null;
+  /** intern: das Gassennetz nicht gegen die Reihenmuster antreten lassen (Rasterprüfung, Suchläufe) */
+  noNet?: boolean;
+}
+
+/**
+ * Eigenschaften der Garage aus den Parken-Eigenschaften (Dok. 116): die Maßstufe (leer = 'standard') bestimmt Breite, Tiefe und Gasse
+ * nach Land; 'custom' nimmt die eingegebenen Werte. Dazu die Breiten für begrenzte Plätze (fitSpotWidths).
+ */
+export function garageSizeProps(pr: { spotWidth?: number; spotDepth?: number; aisleWidth?: number; garage?: { land?: string | null; sizeLevel?: GarageSizeLevel | 'custom' | null } | null }): Pick<GarageProps, 'spotWidth' | 'spotDepth' | 'aisleWidth' | 'sizeLevel' | 'edgeWidths' | 'aisleWider'> {
+  const level = pr.garage?.sizeLevel ?? 'standard';
+  const s = spotSpec(pr.garage?.land ?? null, level, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth });
+  return { spotWidth: s.free, spotDepth: s.depth, aisleWidth: s.aisle, sizeLevel: level, edgeWidths: { one: s.oneSide, both: s.bothSides, gap: s.obstacleDistance }, ...(level === 'standard' && s.aisle < 6.5 - 1e-6 ? { aisleWider: 6.5 } : {}) };
 }
 
 export interface GarageLayout {
@@ -1353,12 +1377,24 @@ function netGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: Ga
 export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][] = []): GarageLayout {
   // dieselbe Garage wird beim Planen mehrfach gerechnet (Rampensuche, Größenwahl, Nebenraumzone, Statistik): Ergebnis merken
   const r3 = (q: V[]) => q.map((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]);
-  const key = JSON.stringify([r3(outline), cores.map(r3), ramp ? r3(ramp) : null, props.spotWidth, props.spotDepth, props.aisleWidth, props.arrangement ?? null, props.land ?? null, !!props.noSplit, !!props.linkFirst, (props.access ?? []).map(r3), obstacles.map(r3), props.hint ?? null, props.maxSpotsPerRow ?? null, props.grid ?? null, props.spotAngle ?? null]);
+  const key = JSON.stringify([r3(outline), cores.map(r3), ramp ? r3(ramp) : null, props.spotWidth, props.spotDepth, props.aisleWidth, props.arrangement ?? null, props.land ?? null, !!props.noSplit, !!props.linkFirst, (props.access ?? []).map(r3), obstacles.map(r3), props.hint ?? null, props.maxSpotsPerRow ?? null, props.grid ?? null, props.spotAngle ?? null, props.edgeWidths ?? null, props.aisleWider ?? null, !!props.noNet]);
   const hit = layoutMemo.get(key);
   if (hit) return hit;
+  // breitere Gasse mitrechnen (Maßstufe Empfehlung): die mit mehr Plätzen gilt, bei Gleichstand die breitere; nicht in internen Suchläufen
+  const wider = props.aisleWider ?? 0;
+  if (wider > (props.aisleWidth ?? 6.5) + 0.01 && !props.noSplit && !props.grid && !props.access?.length) {
+    const a = garageLayout(outline, cores, ramp, { ...props, aisleWider: null }, obstacles);
+    const b = garageLayout(outline, cores, ramp, { ...props, aisleWidth: wider, aisleWider: null }, obstacles);
+    const res = b.spots.length >= a.spots.length ? b : a;
+    if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
+    layoutMemo.set(key, res);
+    return res;
+  }
   // Aufstellung „Gassennetz“ (Konzept 114, Nutzer 10.12.2026): Raster, Gassen und Rampe aus garageNet.ts
+  const walls = (l: GarageLayout): V[][] => [...cores, ...obstacles, ...(l.rampZones ? [l.rampZones.body] : ramp ? [ramp] : [])];
+  const fit = (l: GarageLayout): GarageLayout => (props.edgeWidths ? { ...l, spots: fitSpotWidths(l.spots, ensureCCW(outline), walls(l), props.edgeWidths) } : l);
   if (props.arrangement === NET_ARRANGEMENT) {
-    const res = netGarageLayout(outline, cores, ramp, props, obstacles);
+    const res = fit(netGarageLayout(outline, cores, ramp, props, obstacles));
     if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
     layoutMemo.set(key, res);
     return res;
@@ -1370,11 +1406,11 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   // Gasse); vereinzelte Plätze neben Kernen entfallen (schlecht anfahrbar) – ihre Fläche wird Nebenraum
   const blockers = [...cores, ...obstacles, ...(res0.rampZones ? [res0.rampZones.body, res0.rampZones.occupied] : ramp ? [ramp] : [])];
   const absorbed = absorbWallGaps(one, ensureCCW(outline), blockers);
-  let res: GarageLayout = { ...res0, spots: dropStraySpots(absorbed, [...cores, ...obstacles]) };
+  let res: GarageLayout = fit({ ...res0, spots: dropStraySpots(absorbed, [...cores, ...obstacles]) });
   // „Automatisch“ (Nutzer 10.12.2026): das Gassennetz tritt gegen die Reihenmuster an und gilt nur, wenn es nach derselben Bewertung
   // (Plätze, Fahrfläche) besser ist, höchstens NET_MAX_LOSS Plätze verliert und an die Rampe anschließt; nicht in Teilbereichen und internen Suchläufen
-  if (!props.arrangement && !props.noSplit && !props.grid && !props.access?.length && !props.maxSpotsPerRow && (props.spotAngle == null || props.spotAngle === 90)) {
-    const net = netGarageLayout(outline, cores, ramp, props, obstacles);
+  if (!props.arrangement && !props.noNet && !props.noSplit && !props.grid && !props.access?.length && !props.maxSpotsPerRow && (props.spotAngle == null || props.spotAngle === 90)) {
+    const net = fit(netGarageLayout(outline, cores, ramp, props, obstacles));
     if (net.spots.length >= res.spots.length - NET_MAX_LOSS && net.rampLinked !== false && layoutValue(net.spots.length, net.drives ?? []) > layoutValue(res.spots.length, res.drives ?? [])) res = net;
   }
   if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
@@ -1382,6 +1418,69 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   return res;
 }
 const layoutMemo = new Map<string, GarageLayout>();
+
+/** Abstand (m) der Messstrahlen an der Längsseite vom Platzende – die Wand hinter dem Platz zählt nicht als seitliche Begrenzung */
+const SIDE_PROBE_END = 0.3;
+
+/**
+ * Seitlicher Abstand der Längsseiten eines Platzes zu Wand, Kern, Rampe oder Raum (m, je Seite links = Ecken 0–3, rechts = 1–2): kürzester
+ * von neun Strahlen quer zur Seite. Andere Plätze und Fahrgassen zählen nicht – sie begrenzen nicht (GaVO § 4).
+ */
+export function spotSideGaps(sp: V[], P: V[], walls: V[][]): [number, number] {
+  const f = sub(sp[1]!, sp[0]!), s = sub(sp[3]!, sp[0]!);
+  const len = Math.hypot(s.x, s.y);
+  if (len < 1e-6) return [Infinity, Infinity];
+  const u = mul(s, 1 / len);
+  // Normale der Seite nach außen: weg vom anderen Längsrand
+  let nL = { x: -u.y, y: u.x };
+  if (dot(nL, f) > 0) nL = mul(nL, -1);
+  const nR = mul(nL, -1);
+  const gap = (a: V, n: V): number => {
+    let g = Infinity;
+    const t0 = Math.min(SIDE_PROBE_END, len / 4) / len;
+    for (let i = 0; i <= 8; i++) {
+      const q = add(add(a, mul(u, (t0 + ((1 - 2 * t0) * i) / 8) * len)), mul(n, -0.005));
+      g = Math.min(g, rayCast(q, n, P) - 0.005);
+      for (const w of walls) {
+        if (w.length < 3) continue;
+        if (pointInPolygon(q, w)) return 0;
+        g = Math.min(g, rayCast(q, n, w) - 0.005);
+      }
+    }
+    return Math.max(0, g);
+  };
+  return [gap(sp[0]!, nL), gap(sp[1]!, nR)];
+}
+
+/**
+ * Breite nach Lage (Dok. 116, Nutzer 10.12.2026): ein Platz, an dessen Längsseite eine Wand, ein Kern oder die Rampe näher als
+ * `edge.gap` (Garagenverordnung 0,10 m) steht, braucht die Breite für begrenzte Plätze (`one`, an beiden Seiten `both`). Reicht seine
+ * Breite nicht, wächst er bis an das Bauteil (der Spalt kommt dazu); reicht auch das nicht, entfällt er – sein Nachbar ist dann frei.
+ * Längsparker bleiben, wie sie sind.
+ */
+export function fitSpotWidths(spots: V[][], P: V[], walls: V[][], edge: { one: number; both: number; gap: number }, out?: { widened: number; dropped: number }): V[][] {
+  const res: V[][] = [];
+  for (const sp of spots) {
+    if (sp.length !== 4) { res.push(sp); continue; }
+    const f = sub(sp[1]!, sp[0]!), s = sub(sp[3]!, sp[0]!);
+    const fl = Math.hypot(f.x, f.y), sl = Math.hypot(s.x, s.y);
+    if (sl < 1e-6 || fl > 1.8 * sl) { res.push(sp); continue; }
+    const u = mul(s, 1 / sl), fh = mul(f, 1 / fl);
+    const sinA = Math.abs(cross(fh, u));
+    const w = fl * sinA;
+    const [gl, gr] = spotSideGaps(sp, P, walls);
+    const bl = gl < edge.gap - 1e-6, br = gr < edge.gap - 1e-6;
+    const need = bl && br ? edge.both : bl || br ? edge.one : 0;
+    if (!need || w >= need - 0.01) { res.push(sp); continue; }
+    const grow = (bl ? gl : 0) + (br ? gr : 0);
+    if (w + grow < need - 0.01) { if (out) out.dropped++; continue; }
+    // bis an das Bauteil verbreitern: längs der Front, so bleibt die Front auf der Gassenkante
+    const dl = bl ? mul(fh, -gl / sinA) : { x: 0, y: 0 }, dr = br ? mul(fh, gr / sinA) : { x: 0, y: 0 };
+    res.push([add(sp[0]!, dl), add(sp[1]!, dr), add(sp[2]!, dr), add(sp[3]!, dl)]);
+    if (out) out.widened++;
+  }
+  return res;
+}
 
 /**
  * Streifen zwischen Stellplatz und Außenwand, der dem Stellplatz zugeschlagen wird: an der schmalsten Stelle höchstens WALL_GAP_MAX
@@ -1502,7 +1601,8 @@ function dropStraySpots(spots: V[][], cores: V[][]): V[][] {
   return kept.length >= 10 ? kept : spots;
 }
 
-export function spotsToWalls(spots: V[][], P: V[], blockers: V[][]): V[][] {
+/** `minSide`: seitlich wächst ein Platz nur, wenn er danach mindestens so breit ist (Breite an der Wand, fitSpotWidths) */
+export function spotsToWalls(spots: V[][], P: V[], blockers: V[][], minSide = 0): V[][] {
   const inPoly = (p: V, q: V[]) => {
     let r = false;
     for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
@@ -1544,6 +1644,8 @@ export function spotsToWalls(spots: V[][], P: V[], blockers: V[][]): V[][] {
       const ea = flat ? Math.min(ha, hb) : ha, eb = flat ? Math.min(ha, hb) : hb;
       const na = add(a, mul(d, ea)), nb = add(b, mul(d, eb));
       const cand = sp.map((p, i) => (i === ia ? na : i === ib ? nb : p));
+      // seitlich (even): nur, wenn der Platz danach die Breite für einen Platz an der Wand hat
+      if (even && dist(cand[0]!, cand[1]!) < minSide - 0.01) return;
       // streifende Strahlen an Kernecken: das verlängerte Rechteck darf nichts schneiden
       if (!polygonInside(cand, P, 0.02) || others.some((q) => q.length >= 3 && convexOverlap(cand, q, 0.02))) return;
       sp[ia] = na;
@@ -3215,6 +3317,8 @@ export function rampAlong(outline: V[], i: number, dir: 1 | -1, wd: number, aisl
  * dort keine Lage, gibt es keine Rampe (null, 0 Plätze), und die Größenwahl vergrößert die Garage bis an die Straße.
  */
 export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], props: GarageProps, maxPerEdge = 8, fast = false, buildings: V[][] = []): { ramp: V[] | null; spots: number; cls?: number } {
+  // Rampensuche mit der schmaleren Gasse allein (Rechenzeit); die breitere rechnet erst das Layout der gewählten Rampe mit
+  props = { ...props, aisleWider: null };
   const P = ensureCCW(outline);
   const { a } = gp(props);
   // Querschnitt der Rampe nach Land und Garagenklasse (eine Ebene zählt; Großgarage: zwei Fahrbahnen und Gehweg)

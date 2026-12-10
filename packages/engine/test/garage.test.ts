@@ -147,7 +147,8 @@ describe('Raster und Parameter wie beim Parken-Tool (Nutzer 02.12.2026)', () => 
   };
 
   it('Stellplätze nicht versetzt: alle Plätze der Hauptrichtung auf einem Raster (Lage + k · Breite), auch über zwei Bereiche', () => {
-    const l = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90 });
+    // Reihenmuster (das Gassennetz hat Buchten statt eines Rasters)
+    const l = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90, noNet: true });
     expect(l.spots.length).toBeGreaterThan(20);
     expect(l.grid).toBeTruthy();
     const a = (l.grid!.frame * Math.PI) / 180;
@@ -163,7 +164,8 @@ describe('Raster und Parameter wie beim Parken-Tool (Nutzer 02.12.2026)', () => 
   it('Stellplatzwinkel: „Automatisch“ wählt nur Aufstellungen dieses Winkels, keine gemischten Winkel', () => {
     for (const spotAngle of [90, 45]) {
       const l = garageLayout(zone, cores, ramp, { ...base, spotAngle });
-      for (const part of String(l.arrangement).split('+')) expect(part.startsWith(`${spotAngle}-`)).toBe(true);
+      // das Gassennetz ist eine 90°-Aufstellung
+      for (const part of String(l.arrangement).split('+')) expect(part.startsWith(`${spotAngle}-`) || (spotAngle === 90 && part === NET_ARRANGEMENT)).toBe(true);
     }
   });
 
