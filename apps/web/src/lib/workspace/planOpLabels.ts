@@ -182,7 +182,7 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
     const tool = group.length === 1 ? groupKind(group[0]!.op.group) : null;
     const ai = aiGroup(group[0]!.op.group);
     // Schritte des Assistenten mit mehreren Operationen ohne Werkzeug: „n Änderungen in einem Schritt“ wie im Editor
-    out.push({ index: i, count: group.length, ...(ai ? { ai } : {}), text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' && tool !== 'merge' && tool !== 'furnish' ? group[0]!.text : groupText(group) });
+    out.push({ index: i, count: group.length, ...(ai ? { ai } : {}), text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' && tool !== 'merge' && tool !== 'furnish' && tool !== 'tidy' ? group[0]!.text : groupText(group) });
     i = end;
   }
   return out;
@@ -209,8 +209,10 @@ function groupText(group: readonly OpLabel[]): OpText {
   if (gk === 'furnish') {
     const set = group.find((l) => l.op.op === 'room.rename')?.op as Extract<PlanOp, { op: 'room.rename' }> | undefined;
     const n = group.filter((l) => l.op.op === 'furniture.add').length;
-    return set?.label ? { key: 'Furnished {room} ({n} pieces)', values: { room: set.label, n } } : { key: '{n} changes in one step', values: { n: group.length } };
+    return set?.label ? { key: 'Furnished {room} ({n} pieces)', values: { room: set.label, n } } : { key: 'Refurnished a room ({n} pieces)', values: { n } };
   }
+  // Möbel ordnen (planRoomDrag.ts tidyFurniture)
+  if (gk === 'tidy') return { key: 'Rearranged furniture ({n} moves)', values: { n: group.length } };
   // Räume zusammengelegt (Mehrfachauswahl, Nutzer 9.12.2026)
   if (gk === 'merge') return { key: 'Joined rooms' };
   // Flurstreifen aufgenommen (planStripAbsorb.ts): Ort aus der gelöschten Raumwand („zwischen Flur und Wohnküche“)

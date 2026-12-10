@@ -167,3 +167,45 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
     missing: best.missing
   };
 }
+
+/**
+ * Raum neu einrichten: alle Möbel des Raums (Hauptmöbel samt Gruppe) entfernen und die beste Standardeinrichtung der Raumart setzen;
+ * null, wenn die Raumart kein Programm hat oder nichts passt.
+ */
+export function refurnishRoom(part: FpModel, poly: readonly PtM[], roomId: string, type: string, newId: (k: number) => string): (FurnishResult & { removed: number; all: PlanOp[] }) | null {
+  const inRoom = part.furniture.filter((f) => f.roomId === roomId);
+  const mains = inRoom.filter((f) => f.group === undefined || f.group === f.id || !part.furniture.some((m) => m.id === f.group));
+  const gone = new Set(mains.flatMap((m) => [m.id, ...part.furniture.filter((x) => x.group === m.id).map((x) => x.id)]));
+  const res = furnishRoom({ ...part, furniture: part.furniture.filter((f) => !gone.has(f.id)) }, poly, type, newId);
+  if (!res) return null;
+  const removals: PlanOp[] = mains.map((m) => ({ op: 'furniture.remove', id: m.id }));
+  return { ...res, removed: mains.length, all: [...removals, ...res.ops] };
+}
+
+/**
+ * Raumart-Vorschlag für einen neuen Raum (Nutzerwunsch 10.12.2026): aus Fläche, Fenstern und dem, was der Wohnung noch fehlt.
+ * Ohne Fenster: Abstellraum, WC bzw. Bad (fehlt der Wohnung eines); mit Fenster: Küche (fehlt eine), Schlafzimmer (fehlt eines, ab 12 m²),
+ * sonst Zimmer ab 8 m², darunter Arbeits-/Abstellraum. null ohne sinnvollen Vorschlag.
+ */
+export function suggestRoomType(part: FpModel, roomId: string): string | null {
+  const room = part.rooms.find((r) => r.id === roomId);
+  if (!room?.unitId) return null;
+  const a = room.areaM2;
+  const walls = new Set(room.wallIds);
+  const lit = part.windows.some((w) => w.roomId === roomId || (!w.roomId && walls.has(w.wallId)));
+  const others = new Set(part.rooms.filter((r) => r.unitId === room.unitId && r.id !== roomId).map((r) => r.type));
+  const has = (...ts: string[]) => ts.some((x) => others.has(x));
+  if (!lit) {
+    if (a < 1.5) return null;
+    if (!has('BAD') && a >= 3.5) return 'BAD';
+    if (!has('WC') && has('BAD') && a >= 1.5 && a < 3) return 'WC';
+    if (!has('HWR', 'ABSTELL') || a < 3.5) return 'ABSTELL';
+    return a >= 4 ? 'HWR' : 'ABSTELL';
+  }
+  if (!has('KUECHE', 'WOHNKUECHE') && a >= 5) return a >= 20 && !has('WOHNEN') ? 'WOHNKUECHE' : 'KUECHE';
+  if (!has('WOHNEN', 'WOHNKUECHE') && a >= 16) return 'WOHNEN';
+  if (!has('SCHLAFEN') && a >= 12) return 'SCHLAFEN';
+  if (a >= 8) return 'ZIMMER';
+  if (!has('BAD') && a >= 3.5) return 'BAD';
+  return a >= 4 ? 'ABSTELL' : null;
+}

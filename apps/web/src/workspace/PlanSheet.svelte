@@ -59,14 +59,14 @@
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
   import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
-  import { furnishRoom } from '../lib/workspace/planFurnish';
+  import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
   import PlanRoomDragLayer from './PlanRoomDragLayer.svelte';
-  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
+  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
@@ -864,6 +864,40 @@
     if (!furn?.ops.length) { pushOp(sel.blockIndex, rename); return; }
     editBlock = sel.blockIndex;
     planEditor.pushGroup(building.id, sel.blockIndex, [rename, ...furn.ops], 'furnish');
+  }
+  /** Raum neu einrichten (planFurnish.ts): Möbel des Raums durch die beste geprüfte Standardeinrichtung seiner Raumart ersetzen */
+  function refurnishSel() {
+    if (sel?.kind !== 'room' || sel.common || !building) return;
+    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
+    const room = it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
+    const r = room ? refurnishRoom(sel.part, room.room.polygon, sel.id, sel.room.type, (k) => newId(sel.blockIndex, 'nf', `furniture:re:${sel.id}:${k}`)) : null;
+    if (!r) { noteRoom(t('No standard furnishing fits this room.')); return; }
+    editBlock = sel.blockIndex;
+    if (!planEditor.pushGroup(building.id, sel.blockIndex, r.all, 'furnish')) return;
+    noteRoom(r.errors ? t('Furnished with the best arrangement found; {n} clearance(s) remain short.', { n: r.errors }) : t('Furnished with the best arrangement found.'));
+  }
+  /** Raumart-Vorschlag eines leeren Raums (planFurnish.ts suggestRoomType): nur, wenn er von der jetzigen Art abweicht */
+  const suggested = $derived.by(() => {
+    if (sel?.kind !== 'room' || sel.common || sel.part.furniture.some((f) => f.roomId === sel.id)) return null;
+    const ty = suggestRoomType(sel.part, sel.id);
+    return ty && ty !== sel.room.type ? ROOM_TYPES.find(([x]) => x === ty) ?? null : null;
+  });
+  /** Möbel ordnen (planRoomDrag.ts tidyFurniture): Möbel mit Abstandsfehlern im Abschnitt an die beste Lage im eigenen Raum, ein Schritt */
+  function tidyBlock() {
+    if (!building || activeBlock === null) return;
+    const bi = activeBlock;
+    const it = shown.find((x) => x.blockIndex === bi);
+    const parts = partsOf(bi);
+    if (!it || !parts) return;
+    const units = (it.live?.res.variant ?? it.variant).units;
+    const only = sel?.kind === 'room' && sel.blockIndex === bi ? new Set([sel.id]) : undefined;
+    let fixed = 0, left = 0;
+    const ops: PlanOp[] = [];
+    for (const part of parts) { const r = tidyFurniture(part, units, only); ops.push(...r.ops); fixed += r.fixed; left += r.left; }
+    if (!ops.length) { noteRoom(left ? t('No better spot found for the furniture with findings.') : t('No furniture with clearance findings.')); return; }
+    editBlock = bi;
+    if (!planEditor.pushGroup(building.id, bi, ops, 'tidy')) return;
+    noteRoom(left ? t('{a} piece(s) of furniture rearranged; {b} still with findings.', { a: fixed, b: left }) : t('{a} piece(s) of furniture rearranged.', { a: fixed }));
   }
   // ---- E2b/E2c: Wände löschen und einfügen, Türen setzen und entfernen, Möbel aus dem Katalog ----
   /** neue Kennung, eindeutig im Abschnitt (deterministisch aus Art, Bezug und Zahl der bisherigen Schritte) */
@@ -2903,6 +2937,7 @@
         <div class="edit-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
+          <IconButton size="small" icon="layout" label={t('Arrange furniture')} description={sel?.kind === 'room' ? t('Moves furniture with clearance findings in this room to the best free spot') : t('Moves furniture with clearance findings to the best free spot in its room')} placement="bottom" onclick={tidyBlock} />
           {#if !ws.readOnly}<IconButton size="small" icon="plotra" label={t('Ask the assistant')} description={chosen ? t('About the selection in the plan') : t('About this floor plan')} placement="bottom" onclick={askAssistant} />{/if}
           <span class="sep"></span>
           {#if draw.active}
@@ -3036,6 +3071,8 @@
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
             {/key}
             <div class="sel" use:tooltip={t('Room type')}><Select stretch size="small" ariaLabel={t('Room type')} value={sel.room.type} options={[...(!ROOM_TYPES.some(([ty]) => ty === sel.room.type) ? [{ value: sel.room.type, label: sel.room.label }] : []), ...ROOM_TYPES.map(([ty, key]) => ({ value: ty, label: t(key).replace(/^.*· /, '') }))]} onchange={(v) => retypeRoom(v)} /></div>
+            {#if suggested}<span use:tooltip={t('Suggested from area, windows and the rooms the apartment still lacks; furnishes the room as well')}><Button size="small" variant="secondary" icon="furniture" onclick={() => retypeRoom(suggested[0])}>{t('Make it: {type}', { type: t(suggested[1]).replace(/^.*· /, '') })}</Button></span>{/if}
+            {#if FURNISH_PROGRAMMES[sel.room.type] && sel.part.furniture.some((f) => f.roomId === sel.id)}<IconButton size="small" icon="furniture" label={t('Refurnish room')} description={t('Replaces the furniture with the best checked standard furnishing for this room type')} placement="bottom" onclick={refurnishSel} />{/if}
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->

@@ -40,7 +40,7 @@ const clearanceErrors = (part: FpModel, ids: ReadonlySet<string>): number => che
  * kein anderes Möbel und keinen Türaufschlag überdecken und die Bewegungsflächen nicht mehr Fehler haben als an der alten Stelle.
  * Ergebnis: neue Lagen (Bezugswand des Hauptmöbels für alle) oder null.
  */
-function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, group: readonly FpModelFurniture[], errors0: number, relax = false): FpModelFurniture[] | null {
+function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, group: readonly FpModelFurniture[], errors0: number, relax = false, best = false): FpModelFurniture[] | null {
   const poly = polyOf(units, sim, roomId);
   const room = sim.rooms.find((r) => r.id === roomId);
   const main = group[0]!;
@@ -118,12 +118,15 @@ function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, grou
   // relax (Tauschen): passt keine Lage ohne neue Fehler, nimmt die Gruppe die Lage mit den wenigsten Fehlern – Möbel ziehen mit ihrem
   // Raum um, statt im anderen Raum stehen zu bleiben (Nutzerwunsch 10.12.2026); dafür auch über die nächsten PLACE_EVAL Lagen hinaus
   let least: { group: FpModelFurniture[]; e: number } | null = null;
-  for (const cnd of relax ? spread(cands, PLACE_EVAL * 3) : cands.slice(0, PLACE_EVAL)) {
+  // best (Möbel ordnen): die Lage mit den wenigsten Fehlern unter breit gestreuten Lagen, nur wenn sie unter errors0 liegt
+  for (const cnd of relax || best ? spread(cands, PLACE_EVAL * 3) : cands.slice(0, PLACE_EVAL)) {
     const probe: FpModel = { ...sim, furniture: [...sim.furniture.filter((f) => !ids.has(f.id)), ...cnd.group] };
     const e = clearanceErrors(probe, ids);
-    if (e <= errors0) return cnd.group;
+    if (!best && e <= errors0) return cnd.group;
     if (!least || e < least.e) least = { group: cnd.group, e };
+    if (best && e === 0) break;
   }
+  if (best) return least && least.e < errors0 ? least.group : null;
   return relax ? (least?.group ?? null) : null;
 }
 /** die ersten `n` Lagen (nächste zur Raummitte) und darüber hinaus gleichmäßig verteilte */
@@ -204,6 +207,34 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   const back = after.rooms.some((x) => x.id === cand.target) ? moveGroups(sim, after, r.variant.units, cand.target, displaced) : { ops: [], left: displaced };
   const res = moveGroups(sim, after, r.variant.units, fresh.id, groups.map(live).filter((g) => g.length));
   return { ops: [...core, ...back.ops, ...res.ops], left: count(back.left) + count(res.left), ...(back.left.length ? { stranded: back.left.map((g) => g[0]!.id) } : {}) };
+}
+
+/**
+ * Möbel ordnen (Nutzerwunsch 10.12.2026 „Bearbeiten möglichst automatisieren“): jede Möbelgruppe mit Fehlern der Bewegungs- bzw.
+ * Stellflächen (checkClearances) rückt im eigenen Raum an die Lage mit den wenigsten Fehlern – nur wenn es dort weniger sind. `only`:
+ * nur diese Räume. Ergebnis: furniture.move je bewegtem Möbel, Zahl der verbesserten und der verbleibenden Gruppen mit Fehlern.
+ */
+export function tidyFurniture(part: FpModel, units: readonly FpUnit[], only?: ReadonlySet<string>): { ops: PlanOp[]; fixed: number; left: number } {
+  const bad = new Set(checkClearances(part).filter((x) => x.severity === 'error').map((x) => x.id));
+  const mainOf = (f: FpModelFurniture): FpModelFurniture => (f.group && f.group !== f.id ? (part.furniture.find((x) => x.id === f.group) ?? f) : f);
+  const mains = [...new Set(part.furniture.filter((f) => bad.has(f.id)).map(mainOf))].filter((m) => !only || only.has(m.roomId));
+  const sim: FpModel = { ...part, furniture: [...part.furniture] };
+  const ops: PlanOp[] = [];
+  let fixed = 0, left = 0;
+  // große zuerst (wie moveGroups)
+  for (const m of mains.sort((x, y) => y.w * y.d - x.w * x.d || (x.id < y.id ? -1 : 1))) {
+    const g = [m, ...sim.furniture.filter((x) => x.id !== m.id && x.group === m.id)].map((f) => sim.furniture.find((x) => x.id === f.id) ?? f);
+    const ids = new Set(g.map((f) => f.id));
+    const e0 = clearanceErrors(sim, ids);
+    if (!e0) continue;
+    const placed = placeGroup(sim, units, m.roomId, g, e0, false, true);
+    if (!placed) { left++; continue; }
+    sim.furniture = [...sim.furniture.filter((f) => !ids.has(f.id)), ...placed];
+    for (const f of placed) ops.push({ op: 'furniture.move', id: f.id, t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId });
+    if (clearanceErrors(sim, ids)) left++;
+    else fixed++;
+  }
+  return { ops, fixed, left };
 }
 
 /** wie roomDragStep, nur die Operationen */
