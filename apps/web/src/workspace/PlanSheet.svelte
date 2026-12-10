@@ -45,7 +45,7 @@
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
-  import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
+  import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
@@ -108,7 +108,7 @@
   /** EG-Varianten als Einträge des Blatts (wie die Grundrisse der Obergeschosse) */
   const groundItems = (buildingId: string, vs: { blockIndex: number; variant: FpVariant }[]) => vs.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1' as const, buildingId, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false }));
   const houses = $derived.by(() => {
-    if (!overview) return [];
+    if (!overview || plan.floor < 0) return [];
     return allBuildings.map((b) => {
       const fl = unitFloors(b);
       const f = fl.includes(plan.floor) ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
@@ -124,6 +124,27 @@
       const det = g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
       return { b, fp: hf, tf, det, busy, done: new Set(det.map((x) => x.blockIndex)) };
     });
+  });
+  /**
+   * UG in der Übersicht (Nutzer 10.12.2026: „im UG Alle Häuser ohne Wände und mit schwarzen Kernen“): je Haus sein bearbeitbarer
+   * UG-Grundriss wie im Einzelhaus, mit Bearbeitungen; eine gemeinsame Tiefgarage nur einmal – aus dem Haus, das sie führt (dessen
+   * Plan enthält die Räume und Kerne der übrigen Häuser darüber)
+   */
+  const ugHouses = $derived.by(() => {
+    if (!overview || plan.floor >= 0) return [];
+    const out = allBuildings.flatMap((b) => {
+      // übrige Häuser einer gemeinsamen Garage: nur innerhalb ihres eigenen Umrisses (ihre Nebenräume und Kerne), darüber gezeichnet
+      const clip = !!garageOwner(b, ws.objects);
+      const u = ugPlansOf(b, ws.objects, -plan.floor);
+      if (!u) return [];
+      const pos = b.transformation.position;
+      const r = rotationToRad(b.transformation.rotation);
+      const c = Math.cos(r), sn = Math.sin(r);
+      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const vs = u.variants.map((x) => { const cm = planEditor.committed(b.id, x.blockIndex); return cm?.res.parts ? { blockIndex: x.blockIndex, variant: cm.res.variant } : x; });
+      return [{ b, tf, lv: u.lv, det: groundItems(b.id, vs), clip: clip ? u.lv.above.map((r) => dTf(r, tf)).join(' ') : null }];
+    });
+    return [...out.filter((h) => !h.clip), ...out.filter((h) => h.clip)];
   });
   const dTf = (r: Ring, tf: Tf) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
   function openHouse(id: string) {
@@ -2682,7 +2703,18 @@
             <line x1="0" y1="0" x2="0" y2="0.6" stroke={dk ? PAL_DARK.fog100 : PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
-        {#if overview}
+        {#if overview && plan.floor < 0}
+          {#each ugHouses as h (h.b.id)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            {#if h.clip}<clipPath id="{clipId}-ug-{h.b.id.replace(/[^0-9a-z]/gi, '-')}"><path d={h.clip} /></clipPath>{/if}
+            <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} clip-path={h.clip ? `url(#${clipId}-ug-${h.b.id.replace(/[^0-9a-z]/gi, '-')})` : undefined} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
+              <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+              {#each h.lv.garages as g (g.id)}
+                {#if g.ramp}<path d={dTf(g.ramp, h.tf)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Ramp access')}</title></path>{/if}
+              {/each}
+            </g>
+          {/each}
+        {:else if overview}
           {#each houses as h, hi (h.b.id)}
             {#if h.fp}
               {@const hfp = h.fp}
@@ -3074,27 +3106,6 @@
         <IconButton size="small" icon="fit" label={t('Fit plan to sheet')} placement="top" disabled={zoom === 1} onclick={fit} />
       </div>
     </div>
-    <footer class="note">
-      {#if overview}
-        {t('All houses of the design, north up. Click a house to open its floor plans.')}
-      {:else if mode === 'interim'}
-        {t('Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.')}
-      {:else if calculating}
-        {t('The first variants appear here as soon as they are found.')}
-      {:else if groundLv}
-        {t('Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.')}
-        {#if spotOwner}{t('The parking spaces of this shared garage are edited in the basement of {house}.', { house: objectLabel(spotOwner) })}{/if}
-      {:else if groundGp}
-        {t('Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.')}
-      {:else if detailed.length}
-        {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
-        {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}
-      {:else}
-        {t('Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.')}
-        <!-- eingeklappt steht links kein Panel: der Hinweis bekommt den Weg dorthin -->
-        {#if !ws.panelOpen}<button class="note-link" type="button" onclick={() => ws.setPanelOpen(true)}>{t('Show panel')}</button>{/if}
-      {/if}
-    </footer>
   </section>
 {/if}
 
@@ -3422,41 +3433,6 @@
     fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
 }
-  .attr {
-    display: block;
-    margin-top: 2px;
-    color: var(--ui-text-3);
-  }
-  .note-link {
-    margin-left: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-weight: var(--p-gewicht-betont);
-    color: var(--v-500);
-    cursor: pointer;
-    text-underline-offset: 3px;
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .note-link:hover {
-    text-decoration: underline;
-  }
-}
-  .note-link:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
-    border-radius: var(--r-marke);
-  }
-  .note {
-    font-size: var(--fs-wert);
-    line-height: var(--p-zeile-klein);
-    color: var(--tinte-2);
-    padding: 12px 16px;
-    border-top: 1px solid var(--linie);
-    background: var(--white);
-    flex: none;
-  }
   @keyframes sheet-in {
     from {
       opacity: 0;

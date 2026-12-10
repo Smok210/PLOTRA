@@ -159,7 +159,9 @@ function coresOnAxis(lv: BasementLevel): BasementLevel {
 }
 
 function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ring[] | null): FpVariant | null {
-  const lv = coresOnAxis(lv0);
+  // Kerne der Nachbarhäuser in derselben Tiefgarage wie die eigenen: feste Kernwände mit Treppe (Nutzer 10.12.2026: „die Treppenhäuser
+  // der anderen Häuser sieht man nicht“)
+  const lv = coresOnAxis(lv0.otherCores.length ? { ...lv0, cores: [...lv0.cores, ...lv0.otherCores], coreDraw: [...lv0.coreDraw, ...lv0.otherCoreDraw], otherCores: [], otherCoreDraw: [] } : lv0);
   if (lv.outline.length !== 1) return null;
   const outlineRing = lv.outline[0]!;
   const axis = inset(outlineRing, wallT / 2);

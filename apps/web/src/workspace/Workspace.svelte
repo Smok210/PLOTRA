@@ -57,6 +57,7 @@
   import { commercialGroundBlocks, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { groundFloorEditable, groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
+  import { hasPlanDivision } from '../lib/workspace/floorPlan';
   import { persisted, notify, storage } from '../lib/stores/ui';
   import { projectStepKey, startViewFor } from '../lib/modes/startView';
   import { tooltip } from '../lib/actions/tooltip';
@@ -178,7 +179,10 @@
   const basementEditable = $derived.by(() => {
     if (plan.floor >= 0) return false;
     const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
-    return !!b && !!ugPlansOf(b, ws.objects, -plan.floor);
+    if (b) return !!ugPlansOf(b, ws.objects, -plan.floor);
+    // Übersicht „Alle Häuser“: das Grundrissblatt zeichnet die UG-Grundrisse aller Häuser, sobald eines einen hat
+    const bs = ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject));
+    return bs.length > 1 && bs.some((x) => !!ugPlansOf(x, ws.objects, -plan.floor));
   });
   onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
