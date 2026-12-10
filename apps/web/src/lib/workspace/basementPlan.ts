@@ -33,6 +33,8 @@ export interface BasementGarage {
   displaced: number;
   /** Fahrgassen-Leitlinien (Innenring der Randreihe) */
   aisles: Ring[];
+  /** schmale Restflächen vor der Fassadenflucht (Garagenboden, blass wie die Stellplätze; Nutzer 09.12.2026), nur 1. UG */
+  rests?: Ring[];
   ramp: Ring | null;
   levels: number;
   /** Stellplätze dieses Geschosses laut Engine (Layout bzw. Fläche/Stellplatz) */
@@ -208,6 +210,7 @@ export function basementPlan(
       g,
       gl,
       first: (gl?.first.spots ?? []).map(locRing),
+      rests: p.garage ? (garageRooms(g.o as never, objects as never).rests ?? []).map((r) => ccw(r.map(([x, y]) => loc({ x, y })))) : [],
       rest: (gl?.rest.spots ?? []).map(locRing),
       aisles: (gl?.rest.perimeterLines ?? []).map(locRing),
       ramp: p.garage?.ramp ? p.garage.ramp.map((q) => loc(worldOf(g.o)(q))) : null,
@@ -271,6 +274,7 @@ export function basementPlan(
         displaced: lvl === 1 && l.gl ? Math.max(0, l.gl.displaced) : 0,
         ...(lvl === 1 && (l.g.o.properties as ParkingObject['properties']).garage ? escapeOf(l.g.o, objects) : {}),
         aisles: l.aisles,
+        ...(lvl === 1 && l.rests.length ? { rests: l.rests } : {}),
         ramp: l.ramp,
         levels: l.g.levels,
         spotsPerLevel: l.areaOnly ? l.areaSpots : spots.length,

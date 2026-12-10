@@ -233,7 +233,8 @@ describe('Nebenraumzone im 1. UG und Tiefgarage', () => {
     const gr = garageRooms(p2, all);
     const onSpots = gr.rooms.filter((r) => r.kind === 'cellarRoom').reduce((n, r) => n + gl.rest.spots.filter((sp) => pointInRing(centroidOf(sp.map((v) => [v.x, v.y] as [number, number])), r.ring)).length, 0);
     expect(onSpots).toBeLessThanOrEqual(Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE));
-    expect(gl.displaced).toBeLessThan(none.displaced + Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE) + 8);
+    // + 10: schmale Restflächen vor der Fassadenflucht sind Garagenboden statt Nebenraum (Nutzer 09.12.2026), der Bedarf kostet zwei Plätze mehr
+    expect(gl.displaced).toBeLessThan(none.displaced + Math.floor(gl.rest.spots.length * CELLAR_SPOT_SHARE) + 10);
     // kein Raum auf einem Stellplatz des 1. UG, und jeder Stellplatz bleibt erreichbar (Teilmenge des vollen Layouts)
     for (const s0 of gl.first.spots) for (const o of gl.obstacles) expect(overlapArea(s0, o)).toBeLessThan(0.02);
     // detailedMeshes (Server) und gespeicherte meshDatas ergeben dieselbe Grundlage

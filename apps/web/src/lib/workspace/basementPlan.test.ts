@@ -3,7 +3,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
 // Generierung einer Zone mit Tiefgarage dauert mit der Aufstellungssuche einige Sekunden (parallel länger)
-vi.setConfig({ testTimeout: 60_000 });
+// 90 s: schmale Restflächen zählen seit 09.12.2026 nicht mehr als Nebenraum, der Bedarf braucht eine Tauschrunde mehr
+vi.setConfig({ testTimeout: 90_000 });
 import { basementLevels, basementPlan } from './basementPlan';
 import { extractFloor, ringArea, unitFloors } from './floorPlan';
 import { plannedGarageLayout, plannedGarageLevels } from './parkingLayout';
