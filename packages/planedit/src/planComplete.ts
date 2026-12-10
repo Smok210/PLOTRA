@@ -246,7 +246,13 @@ const FURNITURE_ROOMS: Readonly<Record<string, ReadonlySet<string>>> = {
   wc: WET_ROOMS, waschtisch: WET_ROOMS, handwaschbecken: WET_ROOMS, dusche: WET_ROOMS, badewanne: WET_ROOMS,
   waschmaschine: new Set(['BAD', 'HWR', 'KUECHE', 'WOHNKUECHE', 'ABSTELL']),
   kuechenzeile: KITCHEN_ROOMS, kochinsel: KITCHEN_ROOMS,
-  'bett-einzel': new Set(['SCHLAFEN', 'ZIMMER', 'WOHNEN']), 'bett-doppel': new Set(['SCHLAFEN', 'ZIMMER', 'WOHNEN'])
+  'bett-einzel': new Set(['SCHLAFEN', 'ZIMMER', 'WOHNEN']), 'bett-doppel': new Set(['SCHLAFEN', 'ZIMMER', 'WOHNEN']),
+  // Wohnmöbel nur in Wohn- und Aufenthaltsräumen (nach Tausch oder Versetzen stehen gebliebene Esstische im Schlafzimmer, Sofas im Abstellraum)
+  esstisch: new Set(['WOHNEN', 'ESSEN', 'WOHNKUECHE', 'KUECHE']),
+  sofa: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']), sessel: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER', 'SCHLAFEN']),
+  couchtisch: new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'ZIMMER']),
+  schreibtisch: new Set(['ZIMMER', 'SCHLAFEN', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']),
+  kleiderschrank: new Set(['SCHLAFEN', 'ZIMMER', 'DIELE', 'FLUR', 'WOHNEN', 'ABSTELL'])
 };
 
 export interface AutoFinishOptions {

@@ -63,6 +63,7 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('wc', 'wc', 0.4, 0.6, 'wc', 'WC'),
   e('waschtisch', 'waschtisch', STELLMASSE.waschtisch[0], STELLMASSE.waschtisch[1], 'basin', 'Washbasin'),
   e('handwaschbecken', 'handwaschbecken', STELLMASSE.handwaschbecken[0], STELLMASSE.handwaschbecken[1], 'basin', 'Hand basin'),
+  e('dusche-80', 'dusche', 0.8, 0.8, 'shower', 'Shower {w} × {d} cm', { w: 80, d: 80 }),
   e('dusche-90', 'dusche', 0.9, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 90, d: 90 }),
   e('dusche-120', 'dusche', 1.2, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 120, d: 90 }),
   e('badewanne', 'badewanne', 1.7, 0.75, 'tub', 'Bathtub'),

@@ -42,7 +42,9 @@ export const FURNISH_PROGRAMMES: Readonly<Record<string, readonly (readonly Item
   ESSEN: [[{ keys: ['tisch-6', 'tisch-4', 'tisch-2'], gaps: DINING_GAPS }]],
   BAD: [
     [{ keys: ['badewanne'] }, { keys: ['wc'] }, { keys: ['waschtisch'] }, { keys: ['waschmaschine'], optional: true }],
-    [{ keys: ['dusche-120', 'dusche-90'] }, { keys: ['wc'] }, { keys: ['waschtisch'] }, { keys: ['waschmaschine'], optional: true }]
+    [{ keys: ['dusche-120', 'dusche-90'] }, { keys: ['wc'] }, { keys: ['waschtisch'] }, { keys: ['waschmaschine'], optional: true }],
+    // enges Bad (nach Versetzen oder Tausch): kleine Dusche, Handwaschbecken statt Waschtisch, ohne Waschmaschine
+    [{ keys: ['dusche-90', 'dusche-80'] }, { keys: ['wc'] }, { keys: ['waschtisch', 'handwaschbecken'] }]
   ],
   WC: [[{ keys: ['wc'] }, { keys: ['handwaschbecken'] }]],
   HWR: [[{ keys: ['waschmaschine'] }]],
@@ -142,6 +144,8 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
 
   let best: { placed: FpModelFurniture[]; score: number; errors: number; missing: number } | null = null;
   for (const prog of progs) {
+    // eine Anordnung ohne Fehler und ohne fehlendes Pflichtmöbel reicht (Programme stehen nach Vorrang): spart die Ersatzprogramme
+    if (best && !best.errors && !best.missing) break;
     let beam: (State & { missing: number })[] = [{ placed: [], score: 0, missing: 0 }];
     prog.forEach((item, k) => {
       const id = newId(k);
