@@ -3421,6 +3421,9 @@ function orthoCells(partsLoc: V[][], zl: V[], x0: number, x1: number, y0: number
  * it grows on all sides beyond the buildings, never beyond the zone (plot). The fewest levels that can meet the demand
  * are used, and for them the smallest garage that still meets it (bisection on the size).
  */
+/** seitliches Wachsen der Garage über die Gebäudekanten hinaus (bis 10.12.2026 an, wenn Plätze fehlten) */
+const GROW_BEYOND_BLOCK = false;
+
 export function planGarageSized(
   zone: V[],
   buildingParts: V[][],
@@ -3497,6 +3500,10 @@ export function planGarageSized(
   const blockAt = (s: number, x0: number, x1: number, y0: number, y1: number): V[] => {
     const fit = (q: V[]) => polygonInside(q, zl, 0.05);
     const growOf = (e: (typeof hullEdges)[number]): number => {
+      // Nutzer 10.12.2026 (Garage 6b0f49e467): „Garagenumriss an der Häuserkante der oberirdischen Geschosse statt dieser Aufweitung“ –
+      // über die Seiten ohne Straße wächst die Garage nicht mehr (fehlen Plätze, kommt eine Ebene dazu); zur Straße bleibt der Streifen
+      // für Rampe und Zufahrt (extent)
+      if (!GROW_BEYOND_BLOCK) return 0;
       if (s <= 0) return 0;
       if (growable.length && !growable.includes(e.side)) return 0;
       if (clipSides === 'all' || clipSides.has(e.side)) return s;

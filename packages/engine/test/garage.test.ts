@@ -114,14 +114,13 @@ describe('garage sized to the demand', () => {
     // und wächst nur zur Straße hin, nicht rundum
     expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(40 * 55 + 1);
   });
-  it('more spots than the building holds → grows beyond it but stays inside the zone, one level first', () => {
+  it('more spots than the building holds → stays at the building edges, second level (Nutzer 10.12.2026)', () => {
     const g = planGarageSized(zone, parts, [], street, 120, 2, props)!;
-    expect(g.levels).toBe(1);
-    expect(g.spots).toBeGreaterThanOrEqual(120);
-    expect(Math.abs(polygonArea(g.polygon))).toBeGreaterThan(40 * 30);
+    expect(g.levels).toBe(2);
+    expect(g.limited).toBe(true);
     expect(polygonInside(g.polygon, zone, 0.05)).toBe(true);
-    // and smaller than the whole zone
-    expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(120 * 80);
+    // kein seitliches Wachsen über die Gebäude hinaus (nur der Streifen zur Straße für die Rampe)
+    expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(120 * 80 / 2);
   });
   it('more than the zone holds on one level → second level, then the limit', () => {
     // das Rasterlayout (20.11.2026) bringt auf 120 × 80 m rund 400 Plätze je Ebene unter

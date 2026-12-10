@@ -2625,6 +2625,163 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       }
     }
   }
+  // ---- Restfläche an der Rampe (Nutzer 10.12.2026: „ungenutzte Fläche an der Rampe zu Nebenräumen und Stellplätzen erweitern“): freier
+  // Boden bis 15 m um die Rampe, der weder Kurve, Abfahrt, Platz noch Gasse vor einem Platz ist, wird dem Nebenraum zugeschlagen, an den er
+  // grenzt – nur, wenn danach kein Platz seine Zufahrt verliert
+  if (ramp && ramp.length === 4 && rooms.some((r) => r.kind !== 'airlock')) {
+    try {
+      const R4 = (x: number) => Math.round(x * 1000) / 1000;
+      const mpq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+      const aisle = props.aisleWidth ?? 6.5;
+      const laneOf = (q: V[]): V[] => { const n = aisleDir(q); return [q[0]!, q[1]!, { x: q[1]!.x + n.x * aisle, y: q[1]!.y + n.y * aisle }, { x: q[0]!.x + n.x * aisle, y: q[0]!.y + n.y * aisle }]; };
+      const e0 = { x: (ramp[0]!.x + ramp[1]!.x) / 2, y: (ramp[0]!.y + ramp[1]!.y) / 2 }, e1 = { x: (ramp[2]!.x + ramp[3]!.x) / 2, y: (ramp[2]!.y + ramp[3]!.y) / 2 };
+      const Lr = Math.hypot(e1.x - e0.x, e1.y - e0.y) || 1, u = { x: (e1.x - e0.x) / Lr, y: (e1.y - e0.y) / Lr }, wv = { x: -u.y, y: u.x };
+      const hw = Math.max(Math.hypot(ramp[1]!.x - ramp[0]!.x, ramp[1]!.y - ramp[0]!.y), aisle) / 2 + 0.9, k = 2 * aisle;
+      const mouthLane = [{ x: e1.x + wv.x * hw, y: e1.y + wv.y * hw }, { x: e1.x + u.x * k + wv.x * hw, y: e1.y + u.y * k + wv.y * hw }, { x: e1.x + u.x * k - wv.x * hw, y: e1.y + u.y * k - wv.y * hw }, { x: e1.x - wv.x * hw, y: e1.y - wv.y * hw }];
+      // mit Schleppkurve hält sie die Abfahrt frei, sonst der gerade Streifen vor der Mündung
+      const sw = turnBodies ? rampSweep(turnBodies) : null;
+      const clips: MultiPolygon[] = [...cores, ramp, ...(sw ? [] : [mouthLane]), ...spotsT, ...spotsT.map(laneOf)].map(mpq);
+      if (sw) clips.push(sw);
+      // gerade Wände statt der Kurve folgen (Nutzer 10.12.2026): ein Nebenraum wächst über eine seiner Kanten als Rechteck in die freie
+      // Fläche, so tief, wie nichts im Weg ist; er bleibt so rechtwinklig wie vorher
+      const areaMP = (m: MultiPolygon) => m.reduce((t, pg) => t + pg.reduce((u, r, i) => u + (i ? -1 : 1) * Math.abs(ringArea(openRing(r))), 0), 0);
+      // vor jeder Schleuse bleibt Garagenboden für ihre Tür (1,5 m rundum)
+      const airPads = rooms.filter((r) => r.kind === 'airlock').map((r) => mpq(hullV(r.ring.flatMap((v) => [-1.5, 1.5].flatMap((dx) => [-1.5, 1.5].map((dy) => ({ x: v[0] + dx, y: v[1] + dy })))))));
+      const blocked = (q: V[], skip: number): boolean => {
+        const m = mpq(q);
+        for (const c of airPads) if (areaMP(polygonClipping.intersection(m, c)) > 0.05) return true;
+        if (areaMP(polygonClipping.difference(m, mpq(outline))) > 0.05) return true;
+        for (const c of clips) if (areaMP(polygonClipping.intersection(m, c)) > 0.05) return true;
+        return rooms.some((r, j) => j !== skip && areaMP(polygonClipping.intersection(m, mpq(r.ring.map(toV)))) > 0.05);
+      };
+      const blockers = (rs: GarageRoom[]) => rs.map((r) => r.ring.map(toV));
+      let base = reachableWith(outline, cores, ramp, props, blockers(rooms), spotsT).length;
+      for (let pass = 0; pass < 3; pass++) {
+        let grew = false;
+        for (let i = 0; i < rooms.length; i++) {
+          const r = rooms[i]!;
+          if (r.kind === 'airlock') continue;
+          const rv = ccw(r.ring.map((v) => [v[0], v[1]] as P)).map(toV);
+          if (!rv.some((v) => segDistMin(v, ramp) < 15)) continue;
+          let bestQ: V[] | null = null, bestA = 0;
+          for (let k = 0; k < rv.length; k++) {
+            const pa = rv[k]!, pb = rv[(k + 1) % rv.length]!;
+            const L = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+            if (L < 2) continue;
+            const n = { x: (pb.y - pa.y) / L, y: -(pb.x - pa.x) / L };
+            // Tiefe je Meter der Kante (2 cm abgesetzt, damit der Raum selbst nicht als Hindernis zählt), dann das größte Rechteck über
+            // einem Stück der Kante (Histogramm) – so wächst der Raum auch, wenn nur ein Teil der Kante frei ist
+            const at = (t: number, d: number): V => ({ x: pa.x + (pb.x - pa.x) * (t / L) + n.x * d, y: pa.y + (pb.y - pa.y) * (t / L) + n.y * d });
+            const cells = Math.max(1, Math.round(L));
+            const cw = L / cells;
+            const depth: number[] = [];
+            for (let c = 0; c < cells; c++) {
+              const col = (d: number) => [at(c * cw, 0.02), at((c + 1) * cw, 0.02), at((c + 1) * cw, d), at(c * cw, d)];
+              if (blocked(col(1.5), -1)) { depth.push(0); continue; }
+              let lo = 1.5, hi = 15;
+              if (!blocked(col(hi), -1)) lo = hi;
+              else for (let it = 0; it < 7; it++) { const m = (lo + hi) / 2; if (blocked(col(m), -1)) hi = m; else lo = m; }
+              depth.push(Math.floor(lo * 10) / 10);
+            }
+            for (let c0 = 0; c0 < cells; c0++) {
+              let d = Infinity;
+              for (let c1 = c0; c1 < cells; c1++) {
+                d = Math.min(d, depth[c1]!);
+                if (d < 1.5) break;
+                const w = (c1 - c0 + 1) * cw;
+                if (w < 2 || w * d <= bestA) continue;
+                const q = [at(c0 * cw, 0), at((c1 + 1) * cw, 0), at((c1 + 1) * cw, d), at(c0 * cw, d)];
+                if (blocked([at(c0 * cw, 0.02), at((c1 + 1) * cw, 0.02), q[2]!, q[3]!], -1)) continue;
+                bestA = w * d;
+                bestQ = q;
+              }
+            }
+          }
+          if (!bestQ || bestA < 6) continue;
+          const un = polygonClipping.union(mpq(rv), mpq(bestQ));
+          if (un.length !== 1 || un[0]!.length !== 1) continue;
+          const nr = ccw(simplifyRing(openRing(un[0]![0]!)));
+          const next = rooms.slice();
+          next[i] = { ...r, ring: nr, area: Math.round(Math.abs(ringArea(nr)) * 10) / 10, doors: [] };
+          const got = reachableWith(outline, cores, ramp, props, blockers(next), spotsT).length;
+          if (got < base) continue;
+          rooms.splice(0, rooms.length, ...next);
+          base = got;
+          grew = true;
+        }
+        if (!grew) break;
+      }
+      // freie Ecken an der Außenwand neben der Rampe, an die kein Raum mit einer ganzen Kante grenzt: als Rechteck von der Wand aus ein
+      // eigener Nebenraum (oder dem Raum zugeschlagen, an den er stößt)
+      const O = ccwV(outline);
+      for (let pass = 0; pass < 4; pass++) {
+        let bestQ: V[] | null = null, bestA = 0;
+        for (let k = 0; k < O.length; k++) {
+          const pa = O[k]!, pb = O[(k + 1) % O.length]!;
+          const L = Math.hypot(pb.x - pa.x, pb.y - pa.y);
+          if (L < 2 || segDistMin(pa, ramp) > 15 && segDistMin(pb, ramp) > 15) continue;
+          const n = { x: -(pb.y - pa.y) / L, y: (pb.x - pa.x) / L };
+          const at = (t: number, d: number): V => ({ x: pa.x + (pb.x - pa.x) * (t / L) + n.x * d, y: pa.y + (pb.y - pa.y) * (t / L) + n.y * d });
+          const cells = Math.max(1, Math.round(L));
+          const cw = L / cells;
+          const depth: number[] = [];
+          for (let c = 0; c < cells; c++) {
+            const col = (d: number) => [at(c * cw, 0.02), at((c + 1) * cw, 0.02), at((c + 1) * cw, d), at(c * cw, d)];
+            if (blocked(col(2), -1)) { depth.push(0); continue; }
+            let lo = 2, hi = 12;
+            if (!blocked(col(hi), -1)) lo = hi;
+            else for (let it = 0; it < 7; it++) { const m = (lo + hi) / 2; if (blocked(col(m), -1)) hi = m; else lo = m; }
+            depth.push(Math.floor(lo * 10) / 10);
+          }
+          for (let c0 = 0; c0 < cells; c0++) {
+            let d = Infinity;
+            for (let c1 = c0; c1 < cells; c1++) {
+              d = Math.min(d, depth[c1]!);
+              if (d < 2) break;
+              const w = (c1 - c0 + 1) * cw;
+              if (w < 2.5 || w * d <= bestA) continue;
+              const q = [at(c0 * cw, 0), at((c1 + 1) * cw, 0), at((c1 + 1) * cw, d), at(c0 * cw, d)];
+              if (blocked([at(c0 * cw, 0.02), at((c1 + 1) * cw, 0.02), q[2]!, q[3]!], -1)) continue;
+              bestA = w * d;
+              bestQ = q;
+            }
+          }
+        }
+        if (!bestQ || bestA < 8) break;
+        const Q = bestQ;
+        const qr = ccw(Q.map((v) => [v.x, v.y] as P));
+        const next = rooms.slice();
+        // grenzt das Rechteck an einen Nebenraum, wird es ihm zugeschlagen (ein Vieleck), sonst ein eigener Raum
+        let merged = false;
+        for (let i = 0; i < next.length && !merged; i++) {
+          const r = next[i]!;
+          if (r.kind === 'airlock') continue;
+          const rv = r.ring.map(toV);
+          // berührt es den Raum nur an einer Ecke, schließt ein Steg (Hülle der nahen Ecken) die Lücke, wenn er frei ist
+          const nearV = rv.filter((v) => segDistMin(v, Q) < 5);
+          const bridge = nearV.length ? hullV([...Q, ...nearV]) : null;
+          const parts = [mpq(rv), mpq(Q), ...(bridge && !blocked(bridge, i) ? [mpq(bridge)] : [])];
+          const un = polygonClipping.union(parts[0]!, ...parts.slice(1));
+          if (un.length !== 1 || un[0]!.length !== 1) continue;
+          const nr = ccw(simplifyRing(openRing(un[0]![0]!)));
+          if (Math.abs(ringArea(nr)) < r.area + bestA - 0.5) continue;
+          next[i] = { ...r, ring: nr, area: Math.round(Math.abs(ringArea(nr)) * 10) / 10, doors: [] };
+          merged = true;
+        }
+        if (!merged) {
+          const near = rooms.filter((r) => r.kind !== 'airlock').sort((x, y) => Math.min(...x.ring.map((v) => segDistMin(toV(v), Q))) - Math.min(...y.ring.map((v) => segDistMin(toV(v), Q))))[0];
+          if (!near) break;
+          next.push({ kind: 'ancillary', label: label.ancillary!, building: near.building, ring: qr, area: Math.round(bestA * 10) / 10, doors: [] } as GarageRoom);
+        }
+        const got = reachableWith(outline, cores, ramp, props, blockers(next), spotsT).length;
+        if (got < base) break;
+        rooms.splice(0, rooms.length, ...next);
+        base = got;
+      }
+    } catch {
+      /* Restfläche bleibt Garagenboden */
+    }
+  }
   // ---- Türen: Schleuse zum Treppenraum und zur Garage, jeder Nebenraum zu jeder Schleuse, an die er grenzt, sonst zum Podest ----
   // Zone, die das Bereinigen keinem Raum mehr gab (Zwickel, Kerben), ist Garagenboden: dort darf eine Garagentür liegen
   const zoneLeft = (p: V) => { const k = cellAt(g, p); return k >= 0 && cls[k] === Cls.Zone && !rooms.some((r) => pointInRing([p.x, p.y], r.ring)); };
@@ -2634,6 +2791,20 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   for (let i = rooms.length - 1; i >= 0; i--) if (rooms[i]!.kind !== 'airlock' && !rooms[i]!.doors?.length) rooms.splice(i, 1);
   const obstacles = rooms.map((r) => r.ring.map(toV));
   // Gassen bis an die Außenwand (kein Reststreifen zwischen Gasse und Wand)
+  // Nutzer 10.12.2026: ein Platz, dessen Zufahrt ein Nebenraum verbaut („auf der Rückseite der anderen Stellplätze nicht erreichbar“),
+  // entfällt – die Plätze wurden vor dem Zuschnitt der Räume gesetzt (Längsparker einspurig geprüft)
+  if (rooms.length && spotsT.length) {
+    const isPar = (q: V[]) => Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y) > 4;
+    // nur, was erst die Räume verbauen (ohne Räume erreichbar) – die Fahrprüfung des Rasters bleibt maßgebend
+    const reach = (obs: V[][]) => {
+      const two = new Set(reachableWith(outline, cores, ramp, props, obs, spotsT));
+      const one = spotsT.some(isPar) ? new Set(reachableWith(outline, cores, ramp, props, obs, spotsT, true)) : two;
+      return (q: V[]) => (isPar(q) ? one : two).has(q);
+    };
+    const withR = reach(obstacles), without = reach([]);
+    const ok = spotsT.filter((q) => withR(q) || !without(q));
+    if (ok.length < spotsT.length) spotsT = ok;
+  }
   const first: GarageLayout = { ...lay1, spots: spotsT, ...(turnBodies ? { rampTurn: turnBodies } : {}), ...(lay1.drives ? { drives: drivesToWalls(lay1.drives, P0, [...cores, ...(ramp ? [ramp] : []), ...spotsT, ...obstacles]) } : {}) };
   const escape = escapeRoutes(rooms, outline, cores, first.spots);
   for (const r of rooms) byBuilding.get(r.building)?.rooms.push(r);
@@ -3794,6 +3965,14 @@ function sharedLen(a: readonly P[], b: readonly P[]): number {
 }
 
 /** doppelte und (bis 2 cm) kollineare Ecken entfernen – die Schnitte der Restflächen erzeugen sie */
+/** konvexe Hülle (monotone chain, CCW) */
+function hullV(pts: V[]): V[] {
+  const P0 = [...pts].sort((a, b) => a.x - b.x || a.y - b.y);
+  if (P0.length < 3) return P0;
+  const cr = (o: V, a: V, b: V) => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const half = (src: V[]) => { const h: V[] = []; for (const p of src) { while (h.length >= 2 && cr(h[h.length - 2]!, h[h.length - 1]!, p) <= 0) h.pop(); h.push(p); } h.pop(); return h; };
+  return [...half(P0), ...half([...P0].reverse())];
+}
 function simplifyRing(r: Ring): Ring {
   let q = r;
   for (let changed = true; changed && q.length > 3; ) {
