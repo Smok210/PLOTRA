@@ -59,6 +59,7 @@
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
   import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { furnishRoom } from '../lib/workspace/planFurnish';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
@@ -854,7 +855,15 @@
   }
   function retypeRoom(type: string) {
     const key = ROOM_TYPES.find(([ty]) => ty === type)?.[1];
-    if (sel?.kind === 'room' && key && type !== sel.room.type) pushOp(sel.blockIndex, { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') });
+    if (!(sel?.kind === 'room' && key && type !== sel.room.type) || !building) return;
+    const rename: PlanOp = { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') };
+    // leerer Raum (neu gezeichnet): Standardeinrichtung der Raumart, beste geprüfte Anordnung (planFurnish.ts, Nutzerwunsch 10.12.)
+    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
+    const room = !sel.common && !sel.part.furniture.some((f) => f.roomId === sel.id) && it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
+    const furn = room ? furnishRoom(sel.part, room.room.polygon, type, (k) => newId(sel.blockIndex, 'nf', `furniture:std:${sel.id}:${k}`)) : null;
+    if (!furn?.ops.length) { pushOp(sel.blockIndex, rename); return; }
+    editBlock = sel.blockIndex;
+    planEditor.pushGroup(building.id, sel.blockIndex, [rename, ...furn.ops], 'furnish');
   }
   // ---- E2b/E2c: Wände löschen und einfügen, Türen setzen und entfernen, Möbel aus dem Katalog ----
   /** neue Kennung, eindeutig im Abschnitt (deterministisch aus Art, Bezug und Zahl der bisherigen Schritte) */

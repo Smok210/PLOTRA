@@ -5359,5 +5359,6 @@ const dict: Record<string, string> = {
   "Material fidelity": "Fidelidad de materiales",
   "Aisle network": "Red de pasillos",
   "two-way, ramp into an aisle": "doble sentido, rampa hacia un pasillo",
+  "Furnished {room} ({n} pieces)": "{room} amueblado ({n} {n:mueble|muebles})",
 };
 export default dict;

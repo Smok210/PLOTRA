@@ -40,7 +40,7 @@ const clearanceErrors = (part: FpModel, ids: ReadonlySet<string>): number => che
  * kein anderes Möbel und keinen Türaufschlag überdecken und die Bewegungsflächen nicht mehr Fehler haben als an der alten Stelle.
  * Ergebnis: neue Lagen (Bezugswand des Hauptmöbels für alle) oder null.
  */
-function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, group: readonly FpModelFurniture[], errors0: number): FpModelFurniture[] | null {
+function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, group: readonly FpModelFurniture[], errors0: number, relax = false): FpModelFurniture[] | null {
   const poly = polyOf(units, sim, roomId);
   const room = sim.rooms.find((r) => r.id === roomId);
   const main = group[0]!;
@@ -115,11 +115,23 @@ function placeGroup(sim: FpModel, units: readonly FpUnit[], roomId: string, grou
     }
   }
   cands.sort((x, y) => x.d - y.d);
-  for (const cnd of cands.slice(0, PLACE_EVAL)) {
+  // relax (Tauschen): passt keine Lage ohne neue Fehler, nimmt die Gruppe die Lage mit den wenigsten Fehlern – Möbel ziehen mit ihrem
+  // Raum um, statt im anderen Raum stehen zu bleiben (Nutzerwunsch 10.12.2026); dafür auch über die nächsten PLACE_EVAL Lagen hinaus
+  let least: { group: FpModelFurniture[]; e: number } | null = null;
+  for (const cnd of relax ? spread(cands, PLACE_EVAL * 3) : cands.slice(0, PLACE_EVAL)) {
     const probe: FpModel = { ...sim, furniture: [...sim.furniture.filter((f) => !ids.has(f.id)), ...cnd.group] };
-    if (clearanceErrors(probe, ids) <= errors0) return cnd.group;
+    const e = clearanceErrors(probe, ids);
+    if (e <= errors0) return cnd.group;
+    if (!least || e < least.e) least = { group: cnd.group, e };
   }
-  return null;
+  return relax ? (least?.group ?? null) : null;
+}
+/** die ersten `n` Lagen (nächste zur Raummitte) und darüber hinaus gleichmäßig verteilte */
+function spread<T>(xs: readonly T[], n: number): T[] {
+  if (xs.length <= n) return [...xs];
+  const head = xs.slice(0, Math.ceil(n / 2));
+  const rest = xs.slice(head.length), m = n - head.length;
+  return [...head, ...Array.from({ length: m }, (_, k) => rest[Math.floor((k * rest.length) / m)]!)];
 }
 const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 const normDeg = (d: number): number => Math.round((((d % 360) + 360) % 360) * 1000) / 1000;
@@ -128,7 +140,7 @@ const normDeg = (d: number): number => Math.round((((d % 360) + 360) % 360) * 10
  * Gruppen `groups` frei in den Raum `roomId` stellen: furniture.move je Möbel (Gruppe vollständig, alle mit der Bezugswand des
  * Hauptmöbels). `orig` = Stand mit den Gruppen an ihrer alten Stelle, `sim` wird mitgeführt (gestellte Gruppen stehen danach dort). Was keinen Platz findet, bleibt stehen (`left`).
  */
-function moveGroups(sim: FpModel, orig: FpModel, units: readonly FpUnit[], roomId: string, groups: readonly FpModelFurniture[][]): { ops: PlanOp[]; left: FpModelFurniture[][] } {
+function moveGroups(sim: FpModel, orig: FpModel, units: readonly FpUnit[], roomId: string, groups: readonly FpModelFurniture[][], relax = false): { ops: PlanOp[]; left: FpModelFurniture[][] } {
   const ops: PlanOp[] = [];
   const left: FpModelFurniture[][] = [];
   // große zuerst (Bett, Küchenzeile, Dusche vor Waschtisch)
@@ -136,7 +148,7 @@ function moveGroups(sim: FpModel, orig: FpModel, units: readonly FpUnit[], roomI
   for (const g of [...groups].sort((x, y) => area(y) - area(x) || (x[0]!.id < y[0]!.id ? -1 : 1))) {
     const ids = new Set(g.map((f) => f.id));
     // Vergleich: Fehler der Gruppe an ihrer alten Stelle
-    const placed = placeGroup(sim, units, roomId, g, clearanceErrors(orig, ids));
+    const placed = placeGroup(sim, units, roomId, g, clearanceErrors(orig, ids), relax);
     if (!placed) { left.push(g); continue; }
     sim.furniture = [...sim.furniture.filter((f) => !ids.has(f.id)), ...placed];
     for (const f of placed) ops.push({ op: 'furniture.move', id: f.id, t: f.t, offset: f.offset, rotation: f.rotation, refWallId: f.refWallId });
@@ -165,8 +177,8 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
     for (let round = 0; round < 6; round++) {
       // wandernde Gruppen aus dem Stand genommen (stehen sich nicht selbst im Weg), bleibende stehen
       const sim: FpModel = { ...part, furniture: part.furniture.filter((f) => ![...gS, ...gT].some((g) => !(stayS.has(key(g)) || stayT.has(key(g))) && g.some((x) => x.id === f.id))) };
-      const toT = moveGroups(sim, part, units, cand.target, gS.filter((g) => !stayS.has(key(g))));
-      const toS = moveGroups(sim, part, units, plan.source, gT.filter((g) => !stayT.has(key(g))));
+      const toT = moveGroups(sim, part, units, cand.target, gS.filter((g) => !stayS.has(key(g))), true);
+      const toS = moveGroups(sim, part, units, plan.source, gT.filter((g) => !stayT.has(key(g))), true);
       const s2 = new Set([...stayS, ...toT.left.map(key)]), t2 = new Set([...stayT, ...toS.left.map(key)]);
       if (s2.size === stayS.size && t2.size === stayT.size) return { ops: [...core, ...toT.ops, ...toS.ops], left: count(gS.filter((g) => stayS.has(key(g)))) + count(gT.filter((g) => stayT.has(key(g)))) };
       stayS = s2; stayT = t2;

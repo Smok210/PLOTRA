@@ -675,11 +675,11 @@ class PlanEditor {
   }
 }
 
-/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), „Flurstreifen aufnehmen“ (absorb), „Räume zusammenlegen“ (merge), an der Gruppenkennung vermerkt (g3:rect) */
-export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap' | 'absorb' | 'merge';
+/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), „Flurstreifen aufnehmen“ (absorb), „Räume zusammenlegen“ (merge), „Raumart mit Standardeinrichtung“ (furnish), an der Gruppenkennung vermerkt (g3:rect) */
+export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap' | 'absorb' | 'merge' | 'furnish';
 // g<n>[:ai][:kind] – „ai“: Schritt des Assistenten (Dok. 113), in der Änderungsliste so gekennzeichnet
 const GROUP_RE = /^g(\d+)(?::ai)?(?::([a-z]+))?$/;
-const GROUP_KINDS = new Set<string>(['wall', 'rect', 'polygon', 'room', 'roommove', 'roomswap', 'absorb', 'merge']);
+const GROUP_KINDS = new Set<string>(['wall', 'rect', 'polygon', 'room', 'roommove', 'roomswap', 'absorb', 'merge', 'furnish']);
 /** Schritt des Assistenten */
 export function aiGroup(group: string | undefined): boolean {
   return /^g\d+:ai(?::|$)/.test(group ?? '');
