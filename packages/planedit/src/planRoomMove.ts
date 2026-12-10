@@ -53,7 +53,8 @@ const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 const rp = (p: Pt): FpModelPt => [r4(p[0]), r4(p[1])];
 
 /** Hinweis zu einem Kandidaten: Sanitärraum fern vom Schacht bzw. von den bisherigen Nassräumen */
-export type RoomMoveNote = 'shaft';
+/** 'shaft': Bad fern der Leitungen; 'small': der Zielraum fällt unter seine Mindestfläche (nur gelockerte Lagen) */
+export type RoomMoveNote = 'shaft' | 'small';
 /** Grund, warum es keine Lage zum Versetzen gibt ('blocked': die bisherige Fläche kann nicht im Nachbarn aufgehen; 'nospot': keine Lage ohne neue Fehler an Möbeln – beide setzt die Oberfläche nach dem Nachrechnen, apps/web planRoomDrag.ts) */
 export type RoomMoveReason = 'nounit' | 'nograph' | 'noneighbor' | 'entrance' | 'blocked' | 'nospot';
 
@@ -82,6 +83,8 @@ export interface RoomMoveCandidate {
   walls: { a: FpModelPt; b: FpModelPt; door: boolean }[];
   /** Türen zwischen Ziel und Quelle, vor denen das Rechteck liegt (entfallen: die Quelle geht im Nachbarn auf) */
   dropDoors: string[];
+  /** der Rest des Ziels liegt unter seiner Mindestfläche (Hinweis 'small') */
+  small?: boolean;
   /** Lage nach gelockerten Regeln (Türen zu dritten Räumen entfallen, Zugang setzt die Automatik): roomDragPlan prüft die Erreichbarkeit */
   relaxed?: boolean;
   /**
@@ -238,6 +241,7 @@ export function roomMoveCandidates(part: FpModel, units: readonly FpUnit[], room
       for (const c0 of spots) {
         const c = relaxed ? { ...c0, relaxed: true } : c0;
         const notes: RoomMoveNote[] = WET_TYPES.has(S.type) && !nearWet(c.rect as Pt[]) ? ['shaft'] : [];
+        if (c.small) notes.push('small');
         // gleiche Lage über eine andere Ecke: nur einmal
         if (out.some((o) => o.kind === 'move' && o.target === T.id && o.rect.every((p, i) => dist(p as Pt, c.rect[i] as Pt) < 0.05 || c.rect.some((q) => dist(q as Pt, p as Pt) < 0.05)))) continue;
         out.push({ ...c, notes });
@@ -322,8 +326,12 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       if (insideShare(rr, fT) < 0.995) continue;
       // Restraum: Fläche und Durchgang
       const wallBand = (spanV ? 0 : a + NEW_WALL_M) * NEW_WALL_M + (spanU ? 0 : b + NEW_WALL_M) * NEW_WALL_M;
-      const rest = fT.area - area - wallBand;
-      if (rest < Math.max(roomMinArea(T.type), 1) - 1e-6) continue;
+      // geht die bisherige Fläche der Quelle in T auf (Nachbar), zählt sie zum Rest
+      const rest = fT.area - area - wallBand + (T.id === intoId ? A0 : 0);
+      // gelockert: der Rest darf unter die Mindestfläche fallen (bis 60 %), die Lage trägt dann den Hinweis 'small'
+      const restMin = Math.max(roomMinArea(T.type), 1);
+      if (rest < (relax ? Math.max(0.6 * restMin, 1) : restMin) - 1e-6) continue;
+      const small = rest < restMin - 1e-6;
       // Türen und Fenster am Rand von T: Türen samt Pfeiler und Aufschlagfläche frei; Fenster nach Bedarf
       const cover = coverage(part, T.id, S.id, rr, T.id === intoId, relax);
       if (cover.door) continue;
@@ -383,14 +391,15 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       if (keptDoor) di = -2;
       if (di === -1 || !ws.length) continue;
       const doorFirst = di < 0 ? ws : [ws[di]!, ...ws.filter((_, k) => k !== di)];
-      const score = Math.abs(area - A0) / A0 + 0.3 * Math.abs(Math.log(Math.max(a, b) / Math.min(a, b)) - ratioS) - 0.05 * aligned;
+      // zu kleiner Rest nur, wenn es nichts anderes gibt
+      const score = Math.abs(area - A0) / A0 + 0.3 * Math.abs(Math.log(Math.max(a, b) / Math.min(a, b)) - ratioS) - 0.05 * aligned + (small ? 1 : 0);
       const key = spanU || spanV ? 'span' : 'corner';
       const prev = best.get(key);
       if (prev && prev.score <= score + 1e-9) continue;
       best.set(key, {
         score, c: {
           kind: 'move', target: T.id, rect: rr.map(rp), area: Math.round(area * 100) / 100, a: r4(a), b: r4(b),
-          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: di >= 0 && k === 0 })), dropDoors: cover.drop, ...(cover.move.length ? { moveDoors: cover.move } : {}), ...(keep.length ? { keepWalls: keep } : {}), ...(extend.length ? { extendWalls: extend } : {}), next: neighbourOf(part, S, T.id, rr)
+          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: di >= 0 && k === 0 })), dropDoors: cover.drop, ...(cover.move.length ? { moveDoors: cover.move } : {}), ...(keep.length ? { keepWalls: keep } : {}), ...(extend.length ? { extendWalls: extend } : {}), next: neighbourOf(part, S, T.id, rr), ...(small ? { small: true } : {})
         }
       });
     }

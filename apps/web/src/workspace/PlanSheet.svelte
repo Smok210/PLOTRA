@@ -1159,6 +1159,7 @@
     // Konfliktlage (Nutzerentscheidung 20.11.): ausgeführt, die Begründung in der Statuszeile, die Befunde wie üblich
     const why = conflictText(cand, part, units);
     if (why) noteRoom(t('Room moved – {why}. Please rearrange or remove the furniture.', { why }));
+    else if (cand.notes.includes('small')) noteRoom(t('Room moved – {room} is now smaller than its minimum area.', { room: dtoRoomOf({ units }, part, cand.target)?.room.label ?? '' }));
     else noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
   }
   /** Auswahl in der Leiste (Tastatur): Tausch bzw. Lage nach Index in den Kandidaten des gewählten Raums */
@@ -1183,13 +1184,14 @@
     return c.conflict.length > 1 ? `${why} (+${c.conflict.length - 1})` : why;
   }
   function roomCandText(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
-    const base = roomCandBase(c, part, units);
+    const b0 = roomCandBase(c, part, units);
+    const base = c.notes.includes('small') ? t('{text} (leaves {room} too small)', { text: b0, room: dtoRoomOf({ units }, part, c.target)?.room.label ?? '' }) : b0;
     const why = conflictText(c, part, units);
     return why ? t('{text} – with conflict: {why}', { text: base, why }) : base;
   }
   function roomCandBase(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
     const room = dtoRoomOf({ units }, part, c.target)?.room.label ?? '';
-    if (c.kind === 'swap') return c.notes.length ? t('{room} (away from the pipes)', { room }) : room;
+    if (c.kind === 'swap') return c.notes.includes('shaft') ? t('{room} (away from the pipes)', { room }) : room;
     const area = formatNumber(c.area, 1);
     const next = c.next ? (dtoRoomOf({ units }, part, c.next)?.room.label ?? null) : null;
     if (next) return c.walls.length === 1 ? t('{room} · across the end next to {next}, {area} m²', { room, next, area }) : t('{room} · in the corner next to {next}, {area} m²', { room, next, area });

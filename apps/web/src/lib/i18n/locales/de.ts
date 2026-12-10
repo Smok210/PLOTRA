@@ -5388,5 +5388,7 @@ const dict: Record<string, string> = {
   "Adds a missing door and window area and furnishes this room if it is empty": "Ergänzt eine fehlende Tür und Fensterfläche und richtet den Raum ein, wenn er leer ist",
   "Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms": "Ergänzt fehlende Türen, vergrößert Fensterflächen unter einem Achtel und richtet leere Räume ein",
   "Completed the plan ({n} steps)": "Plan vervollständigt ({n} {n:Schritt|Schritte})",
+  "Room moved – {room} is now smaller than its minimum area.": "Raum versetzt – {room} ist jetzt kleiner als seine Mindestfläche.",
+  "{text} (leaves {room} too small)": "{text} (macht {room} zu klein)",
 };
 export default dict;
