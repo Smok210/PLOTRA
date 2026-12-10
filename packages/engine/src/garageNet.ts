@@ -119,9 +119,11 @@ export function netAngles(polys: NetV[][], minLen = 8): number[] {
 }
 
 /** Lage quer: Takt ab phi oder einzelne Gassenunterkanten */
-type Lage = number | number[];
+/** einzeln gelegte Bucht: Gassenunterkante, Platzreihe unten/oben */
+interface Bay { y0: number; lo: boolean; hi: boolean }
+type Lage = number | Bay[];
 
-interface Seg { bay: number; x0: number; x1: number; y0: number; y1: number }
+interface Seg { bay: number; x0: number; x1: number; y0: number; y1: number; lo?: boolean; hi?: boolean }
 
 
 type Iv = [number, number];
@@ -196,35 +198,48 @@ function makeBand(Z: NetV[], K0: NetV[][], deg: number, g: number): (y0: number,
 }
 
 /**
- * Buchten einzeln nach dem Kernraster (Nutzer 10.12.2026): statt eines festen Takts liegen die Buchten (Reihe · Gasse · Reihe) so,
- * dass sie zusammen die meisten Plätze tragen – zwischen zwei Buchten darf ein Streifen frei bleiben (dort stehen die Kerne).
- * Dynamische Programmierung über die Buchtlage (0,5-m-Raster); Rückgabe: Gassenunterkanten (lokal y).
+ * Buchten einzeln nach dem Kernraster (Nutzer 10.12.2026): statt eines festen Takts liegen die Buchten so, dass sie zusammen die meisten
+ * Plätze tragen – zwischen zwei Buchten darf ein Streifen frei bleiben (dort stehen die Kerne). Buchten doppelt (Reihe · Gasse · Reihe,
+ * 16,5 m) oder einseitig (Gasse · Reihe bzw. Reihe · Gasse, 11,5 m) für schmale Streifen. Dynamische Programmierung über die Lage
+ * (0,5-m-Raster); eine einseitige Bucht zählt nur, wenn sie mehr als ONE_SIDED_MIN Plätze trägt.
  */
-function bayPlan(Z: NetV[], K: NetV[][], deg: number, pr: Required<NetProps>): number[] {
-  const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, P = 2 * d + a;
+const ONE_SIDED_MIN = 3;
+function bayPlan(Z: NetV[], K: NetV[][], deg: number, pr: Required<NetProps>, oneSided = true): Bay[] {
+  const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, P = 2 * d + a, S = d + a;
   const band = makeBand(Z, K, deg, pr.coreGap);
   const ys = Z.map((p) => rot(p, -deg).y), ymin = Math.min(...ys), ymax = Math.max(...ys);
-  const step = 0.5, n = Math.floor((ymax - ymin - P) / step) + 1;
-  if (n <= 0) return [];
+  const step = 0.5, n = Math.floor((ymax - ymin) / step) + 1;
   const cnt = (iv: Iv[], lo: number, hi: number) => ivAnd(iv, [[lo, hi]]).reduce((t, [p, q]) => t + Math.floor((q - p + 1e-9) / w), 0);
-  const val: number[] = [];
-  for (let i = 0; i < n; i++) {
-    const y = ymin + i * step;
+  /** Plätze einer Bucht mit Gassenunterkante y0 und den Reihen lo/hi */
+  const val = (y0: number, lo: boolean, hi: boolean) => {
     let v = 0;
-    const lo = band(y, y + d), hi = band(y + d + a, y + P);
-    for (const [p, q] of band(y + d, y + d + a)) if (q - p >= 2 * w) v += cnt(lo, p, q) + cnt(hi, p, q);
-    val.push(v);
+    const L = lo ? band(y0 - d, y0) : [], H = hi ? band(y0 + a, y0 + a + d) : [];
+    for (const [p, q] of band(y0, y0 + a)) if (q - p >= 2 * w) v += (lo ? cnt(L, p, q) : 0) + (hi ? cnt(H, p, q) : 0);
+    return v;
+  };
+  const kP = Math.round(P / step), kS = Math.round(S / step);
+  // f[e]: beste Summe unterhalb von ymin + e·step
+  const f: number[] = new Array(n + 1).fill(0);
+  const how: (null | { k: number; bay: Bay })[] = new Array(n + 1).fill(null);
+  for (let e = 1; e <= n; e++) {
+    f[e] = f[e - 1]!;
+    const y = (i: number) => ymin + i * step;
+    const opts: { k: number; bay: Bay }[] = [];
+    if (e >= kP) opts.push({ k: kP, bay: { y0: y(e - kP) + d, lo: true, hi: true } });
+    if (oneSided && e >= kS) {
+      opts.push({ k: kS, bay: { y0: y(e - kS) + d, lo: true, hi: false } });
+      opts.push({ k: kS, bay: { y0: y(e - kS), lo: false, hi: true } });
+    }
+    for (const o of opts) {
+      const v = val(o.bay.y0, o.bay.lo, o.bay.hi);
+      if (!(o.bay.lo && o.bay.hi) && v <= ONE_SIDED_MIN) continue;
+      if (f[e - o.k]! + v > f[e]!) { f[e] = f[e - o.k]! + v; how[e] = o; }
+    }
   }
-  const k = Math.round(P / step);
-  const best: number[] = [], take: boolean[] = [];
-  for (let i = 0; i < n; i++) {
-    const skip = i ? best[i - 1]! : 0, use = val[i]! + (i >= k ? best[i - k]! : 0);
-    take.push(use > skip);
-    best.push(Math.max(skip, use));
-  }
-  const out: number[] = [];
-  for (let i = n - 1; i >= 0; ) {
-    if (take[i]) { out.push(ymin + i * step + d); i -= k; } else i--;
+  const out: Bay[] = [];
+  for (let e = n; e > 0; ) {
+    const h = how[e];
+    if (h && f[e] !== f[e - 1]) { out.push(h.bay); e -= h.k; } else e--;
   }
   return out.reverse();
 }
@@ -252,15 +267,15 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
   // Gassenstücke je Bucht: freie Abschnitte des Gassenstreifens (mindestens 2 Plätze lang)
   const segs: Seg[] = [];
   // Lage: fester Takt ab `phi` oder einzeln gelegte Buchten (Gassenunterkanten)
-  const aisleYs: number[] = [];
+  const bays: Bay[] = [];
   if (typeof lage === 'number') {
     const k0 = Math.floor((ymin - lage) / P) - 1, k1 = Math.ceil((ymax - lage) / P) + 1;
-    for (let k = k0; k <= k1; k++) aisleYs.push(lage + k * P + d);
-  } else aisleYs.push(...lage);
-  aisleYs.forEach((y0, k) => {
-    const y1 = y0 + a;
+    for (let k = k0; k <= k1; k++) bays.push({ y0: lage + k * P + d, lo: true, hi: true });
+  } else bays.push(...lage);
+  bays.forEach((b, k) => {
+    const y0 = b.y0, y1 = y0 + a;
     if (y0 < ymin - 1e-6 || y1 > ymax + 1e-6) return;
-    for (const [p, q] of band(y0, y1)) if (q - p >= 2 * w) segs.push({ bay: k, x0: p, x1: q, y0, y1 });
+    for (const [p, q] of band(y0, y1)) if (q - p >= 2 * w) segs.push({ bay: k, x0: p, x1: q, y0, y1, lo: b.lo, hi: b.hi });
   });
   if (!segs.length) return null;
   // Quergassen zwischen Gassenstücken benachbarter Buchten (an den gemeinsamen Enden), rechtwinklig zu den Gassen
@@ -280,7 +295,7 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
   // Plätze je Gassenstück (beidseitig, Raster ab dem Anfang des Stücks)
   const spotsOf = (s: Seg, blocks: R[]): R[] => {
     const out: R[] = [];
-    for (const [ya, yb] of [[s.y0 - d, s.y0], [s.y1, s.y1 + d]] as const)
+    for (const [ya, yb] of [...(s.lo !== false ? [[s.y0 - d, s.y0] as const] : []), ...(s.hi !== false ? [[s.y1, s.y1 + d] as const] : [])])
       // je freien Abschnitt neu ansetzen (ein Kern oder eine Quergasse in der Reihe verschiebt das Raster dahinter, statt Lücken zu lassen)
       for (const [p, q] of ivMinus(ivAnd(band(ya, yb), [[s.x0, s.x1]]), blocks.filter((b) => b.y0 < yb - 1e-6 && b.y1 > ya + 1e-6).map((b) => [b.x0, b.x1] as Iv)))
         for (let x = p; x + w <= q + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb });
@@ -525,6 +540,9 @@ function addRegions(main: NetLayout, zone: NetV[], cores: NetV[][], anglePolys: 
         const ymin = Math.min(...Zl0.map((p) => p.y));
         const phis = new Set<number>();
         for (let y = 0; y < P; y += 0.5) phis.add(Math.round(((((ymin + y) % P) + P) % P) * 10) / 10);
+        // auch einzeln gelegte Buchten, doppelt und einseitig
+        const lagen: Lage[] = [...phis];
+        for (const one of [false, true]) { const bp = bayPlan(tg.Z, tg.K, deg, pr, one); if (bp.length) lagen.push(bp); }
         const tgt = [...out.aisles, ...out.cross].map((q) => q.map((p) => rot(p, -deg)));
         const mainSp = out.spots.map((q) => { const l = q.map((p) => rot(p, -deg)); return { l, b: grow(l, 0) }; });
         const Zl = zone.map((p) => rot(p, -deg)), Kl = cores.map((k) => k.map((p) => rot(p, -deg)));
@@ -533,7 +551,7 @@ function addRegions(main: NetLayout, zone: NetV[], cores: NetV[][], anglePolys: 
           const shr: R = { x0: r.x0 + 0.05, x1: r.x1 - 0.05, y0: r.y0 + 0.05, y1: r.y1 - 0.05 };
           mainSp.forEach((sp, i) => { if (!lost.has(i) && sp.b.x0 < shr.x1 && sp.b.x1 > shr.x0 && sp.b.y0 < shr.y1 && sp.b.y1 > shr.y0 && rectHits(shr, sp.l)) lost.add(i); });
         };
-        for (const phi of phis) {
+        for (const phi of lagen) {
           const l = pattern(tg.Z, tg.K, deg, phi, pr, {}, undefined, (r) => {
             const shr: R = { x0: r.x0 + 0.05, x1: r.x1 - 0.05, y0: r.y0 + 0.05, y1: r.y1 - 0.05 };
             return mainSp.some((sp) => sp.b.x0 < shr.x1 && sp.b.x1 > shr.x0 && sp.b.y0 < shr.y1 && sp.b.y1 > shr.y0 && rectHits(shr, sp.l)) ? 0 : 1;
@@ -606,8 +624,8 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
     return phis;
   };
   const lagenOf = (deg: number, K: NetV[][] = cores): Lage[] => {
-    const bp = bayPlan(zone, K, deg, pr);
-    return [...phisOf(deg), ...(bp.length ? [bp] : [])];
+    const bp = bayPlan(zone, K, deg, pr, false), bp1 = bayPlan(zone, K, deg, pr, true);
+    return [...phisOf(deg), ...(bp.length ? [bp] : []), ...(bp1.length && JSON.stringify(bp1) !== JSON.stringify(bp) ? [bp1] : [])];
   };
   for (const a0 of angs)
     for (const deg of [a0, a0 + 90]) {
