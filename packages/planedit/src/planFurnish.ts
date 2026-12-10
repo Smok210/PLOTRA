@@ -126,9 +126,17 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
     // dazu die Ecklagen (erste und letzte Lage jeder Kante)
     return [...new Map([...pick, out[0]!, out[out.length - 1]!].map((f) => [`${f.refWallId}:${f.t.toFixed(2)}:${f.offset.toFixed(2)}`, f])).values()];
   };
+  // Prüfmodell nur mit dem, was die neuen Möbel betrifft (Möbel, Türen, Fenster des Raums): dieselben Befunde, rund 15× schneller
+  const walls = new Set(part.rooms.filter((r) => roomIds.has(r.id)).flatMap((r) => r.wallIds));
+  const slim: FpModel = {
+    ...part,
+    furniture: part.furniture.filter((o) => roomIds.has(o.roomId) || !!furnitureRect(part, o)?.some((p) => inPoly(p, 0.05))),
+    doors: part.doors.filter((d) => walls.has(d.wallId) || d.rooms.some((r) => !!r && roomIds.has(r))),
+    windows: part.windows.filter((w) => walls.has(w.wallId) || (!!w.roomId && roomIds.has(w.roomId)))
+  };
   const errorsOf = (placed: readonly FpModelFurniture[]): number => {
     if (!placed.length) return 0;
-    const probe: FpModel = { ...part, furniture: [...part.furniture, ...placed] };
+    const probe: FpModel = { ...slim, furniture: [...slim.furniture, ...placed] };
     return checkClearances(probe, { subjects: new Set(placed.map((f) => f.id)) }).filter((x) => x.severity === 'error').length;
   };
 

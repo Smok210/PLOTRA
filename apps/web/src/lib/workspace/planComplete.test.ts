@@ -86,7 +86,7 @@ describe('Plan vervollständigen', () => {
   });
 });
 
-import { autoFinish } from './planComplete';
+import { autoFinish, fixDoorConflicts } from './planComplete';
 import { roomDragPlan, roomDragStep } from './planRoomDrag';
 import { fixture } from './__fixtures__/fixture';
 import { checkClearances } from '@plotra/engine/clearances';
@@ -132,5 +132,41 @@ describe('Automatik nach Raumschritten', () => {
       console.log(name, 'Schritte', tried, 'Zusatzoperationen', extra, 'längste Automatik', `${ms.toFixed(0)} ms`);
       expect(tried).toBeGreaterThan(0);
     }, 300000);
+  }
+});
+
+describe('Türen weichen Möbeln aus (Screenshot-Befund 10.12.2026 „Küchenzeile steht im Aufschlag einer Tür“)', () => {
+  for (const name of ['planModel-cotta', 'planModel-zeile-neustadt']) {
+    it(`${name}: eine in Möbel gedrehte Tür wird umgeschlagen oder verschoben`, () => {
+      const base = fixture(name);
+      const r0 = applyPlanOps(base, []);
+      const part = r0.parts![0]!;
+      const errs = (p: typeof part) => checkClearances(p).filter((x) => x.severity === 'error' && x.code === 'MOEBEL-TUER');
+      const e0 = new Set(errs(part).map((x) => `${x.id}|${x.other}`));
+      let tried = 0, fixed = 0;
+      for (const d of part.doors.filter((x) => x.kind === 'innen' && x.swing !== 'sliding').slice(0, 30)) {
+        const other = d.rooms.find((r) => r && r !== d.swingInto) ?? null;
+        const w = part.walls.find((x) => x.id === d.wallId)!;
+        const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+        const moves = [0.2, 0.35, 0.5, 0.65, 0.8].map((k): PlanOp => ({ op: 'door.move', id: d.id, t: k * len }));
+        for (const op of [{ op: 'door.flip', id: d.id, hinge: d.hinge === 'a' ? 'b' : 'a' }, ...(other ? [{ op: 'door.flip', id: d.id, swingInto: other }] : []), ...moves] as PlanOp[]) {
+          const r1 = applyPlanOps(base, [op]);
+          const p1 = r1.parts!.find((p) => p.doors.some((x) => x.id === d.id))!;
+          const bad = errs(p1).filter((x) => x.other === d.id && !e0.has(`${x.id}|${x.other}`));
+          if (!bad.length) continue;
+          tried++;
+          const touched = new Set(bad.map((x) => p1.furniture.find((f) => f.id === x.id)!.roomId));
+          const fix = fixDoorConflicts(base, [op], touched);
+          const p2 = applyPlanOps(base, [op, ...fix]).parts!.find((p) => p.doors.some((x) => x.id === d.id))!;
+          expect(reachableRooms(p2)!.size).toBeGreaterThanOrEqual(reachableRooms(p1)!.size);
+          if (!errs(p2).some((x) => x.other === d.id && !e0.has(`${x.id}|${x.other}`))) fixed++;
+          if (tried >= 8) break;
+        }
+        if (tried >= 8) break;
+      }
+      console.log(name, 'Türkonflikte', tried, 'gelöst', fixed);
+      expect(tried).toBeGreaterThan(0);
+      expect(fixed / tried).toBeGreaterThanOrEqual(0.75);
+    }, 120000);
   }
 });

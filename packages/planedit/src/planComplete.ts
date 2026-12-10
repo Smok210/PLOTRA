@@ -15,7 +15,7 @@ import { fpWallPoint } from './floorPlanDto.js';
 import { applyPlanOps, dtoRoomOf, freeDoorT, furnitureRect, reachableRooms, rectsOverlap, type PlanOp } from './planEdit.js';
 import { HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_RATIO, clampWindowT, placeNewWindow, roomBeside, roomDaylight, windowPartner } from './planOpening.js';
 import { NEW_DOOR } from './planRoomEdit.js';
-import { furnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from './planFurnish.js';
+import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from './planFurnish.js';
 import { tidyFurniture } from './planRoomDrag.js';
 import { FURNITURE_CATALOG } from './planFurniture.js';
 import { checkClearances } from '@plotra/engine/clearances';
@@ -60,9 +60,9 @@ function leafRect(w: FpModelWall, t: number, width: number, side: 1 | -1): FpMod
 interface DoorPick { wallId: string; t: number; score: number }
 
 /** beste Lage für eine Tür zwischen `room` und einem der Räume `to` (Rang je Raum): Innenwand, Pfeiler frei, Flügel ohne Möbel */
-function pickDoor(part: FpModel, units: FpVariant['units'], room: string, to: ReadonlyMap<string, number>): DoorPick | null {
+function pickDoors(part: FpModel, units: FpVariant['units'], room: string, to: ReadonlyMap<string, number>): DoorPick[] {
   const rects = part.furniture.map((f) => ({ f, r: furnitureRect(part, f) })).filter((x): x is { f: FpModelFurniture; r: FpModelPt[] } => !!x.r);
-  let best: DoorPick | null = null;
+  const all: DoorPick[] = [];
   for (const w of part.walls) {
     if (w.kind !== 'innen') continue;
     const other = w.roomLeft === room ? w.roomRight : w.roomRight === room ? w.roomLeft : null;
@@ -85,11 +85,13 @@ function pickDoor(part: FpModel, units: FpVariant['units'], room: string, to: Re
         hits += rects.filter((x) => rectsOverlap(leaf, x.r, 0.02)).length;
       }
       const score = hits * 100 + to.get(far)! * 10 + Math.abs(t - len / 2);
-      if (!best || score < best.score) best = { wallId: w.id, t, score };
+      all.push({ wallId: w.id, t, score });
     }
   }
-  return best;
+  return all.sort((a, b) => a.score - b.score);
 }
+/** so viele Türlagen je Raum mit der Prüfung der Möbel (checkClearances) nachrechnen */
+const DOOR_TRY_MAX = 6;
 
 /** nächster Schritt für die Belichtung des Raums: Fenster verbreitern oder ein neues setzen; null, wenn nichts mehr geht */
 function lightOp(part: FpModel, units: FpVariant['units'], roomId: string, newId: () => string): { op: PlanOp; added: boolean } | null {
@@ -156,9 +158,18 @@ export function completePlan(base: FpVariant, ops: readonly PlanOp[], opts: Comp
             if (rank === undefined || x.unitId !== r.unitId || x.id === r.id) continue;
             if ((trapped ? direct : reached).has(x.id)) to.set(x.id, rank);
           }
-          const pick = to.size ? pickDoor(part, cur.variant.units, r.id, to) : null;
-          if (!pick) { failed.add(r.id); continue; }
-          out.push({ op: 'door.add', id: id('nd', r.id), wallId: pick.wallId, t: pick.t });
+          const picks = to.size ? pickDoors(part, cur.variant.units, r.id, to) : [];
+          if (!picks.length) { failed.add(r.id); continue; }
+          // die beste Lage, an der kein Möbel in Aufschlag oder Bewegungsfläche der neuen Tür steht (sonst die erste)
+          const nid = id('nd', r.id);
+          let pick = picks[0]!;
+          for (const c of picks.slice(0, DOOR_TRY_MAX)) {
+            const t = applyPlanOps(base, [...ops, ...out, { op: 'door.add', id: nid, wallId: c.wallId, t: c.t }]);
+            const tp = t.parts?.find((p) => p.walls.some((w) => w.id === c.wallId));
+            if (!tp || !tp.doors.some((d) => d.id === nid)) continue;
+            if (!checkClearances(tp).some((x) => x.severity === 'error' && x.other === nid)) { pick = c; break; }
+          }
+          out.push({ op: 'door.add', id: nid, wallId: pick.wallId, t: pick.t });
           res.doors++;
           did = true;
           break; // eine Tür je Runde und Teil: die nächste sieht die neue Erreichbarkeit
@@ -228,6 +239,7 @@ export function completePlan(base: FpVariant, ops: readonly PlanOp[], opts: Comp
 }
 
 const WET_ROOMS = new Set(['BAD', 'WC']);
+
 const KITCHEN_ROOMS = new Set(['KUECHE', 'WOHNKUECHE', 'WOHNEN', 'ESSEN']);
 /** Raumarten, in denen ein Möbeltyp stehen darf (fehlt = überall) */
 const FURNITURE_ROOMS: Readonly<Record<string, ReadonlySet<string>>> = {
@@ -266,6 +278,13 @@ export function autoFinish(base: FpVariant, prev: readonly PlanOp[], next: reado
       else if (Math.abs(o.areaM2 - r.areaM2) > 0.05 || o.type !== r.type) touched.add(r.id);
     }
   }
+  // Räume, die der Schritt von der Wohnungstür abgeschnitten hat (eine Tür entfiel), gehören dazu: sie bekommen wieder einen Zugang
+  for (const p of r1.parts) {
+    const reached = reachableRooms(p);
+    const p0 = r0.parts.find((q) => q.walls[0]?.id === p.walls[0]?.id);
+    const reached0 = p0 ? reachableRooms(p0) : null;
+    if (reached && reached0) for (const r of p.rooms) if (r.unitId && !reached.has(r.id) && reached0.has(r.id)) touched.add(r.id);
+  }
   if (!touched.size) return [];
   const extra: PlanOp[] = [];
   if (opts.retypeNew) {
@@ -301,5 +320,102 @@ export function autoFinish(base: FpVariant, prev: readonly PlanOp[], next: reado
   // Möbel der berührten Räume mit Abstandsfehlern an eine bessere Lage
   const r2 = applyPlanOps(base, [...all, ...done.ops]);
   for (const part of r2.parts ?? []) extra.push(...tidyFurniture(part, r2.variant.units, touched).ops);
+  // reicht das Ordnen nicht (Bett ohne Seitenabstand im verkleinerten Zimmer): neu einrichten, wenn das weniger Fehler hat und kein
+  // Pflichtmöbel fehlt
+  const r3 = applyPlanOps(base, [...prev, ...next, ...extra]);
+  for (const part of r3.parts ?? []) {
+    for (const room of part.rooms) {
+      if (!touched.has(room.id) || !FURNISH_PROGRAMMES[room.type]) continue;
+      const mine = new Set(part.furniture.filter((f) => f.roomId === room.id).map((f) => f.id));
+      if (!mine.size) continue;
+      const now = checkClearances(part, { subjects: mine }).filter((x) => x.severity === 'error').length;
+      if (!now) continue;
+      // nur Räume, die der Schritt verschlechtert hat (gleiche Raumkennung vorher)
+      const p0 = r0.parts.find((q) => q.rooms.some((r) => r.id === room.id));
+      if (p0) {
+        const mine0 = new Set(p0.furniture.filter((f) => f.roomId === room.id).map((f) => f.id));
+        if (mine0.size && checkClearances(p0, { subjects: mine0 }).filter((x) => x.severity === 'error').length >= now) continue;
+      }
+      const poly = dtoRoomOf(r3.variant, part, room.id)?.room.polygon;
+      if (!poly) continue;
+      let k = 0;
+      const re = refurnishRoom(part, poly, room.id, room.type, () => opts.newId('nf', `refurnish:${room.id}:${k++}`));
+      // außer in Bädern nur eine fehlerfreie Einrichtung (sonst bleibt das Geordnete stehen)
+      if (re && !re.missing && (re.errors ?? 0) < now && (WET_ROOMS.has(room.type) || !re.errors)) extra.push(...re.all);
+    }
+  }
+  extra.push(...fixDoorConflicts(base, [...prev, ...next, ...extra], touched));
   return extra;
+}
+
+/** Türlagen je Tür beim Lösen von Konflikten mit Möbeln höchstens nachrechnen */
+const DOOR_FIX_TRIES = 16;
+
+/**
+ * Türen, in deren Aufschlag oder Bewegungsfläche ein Möbel eines berührten Raums steht (MOEBEL-TUER, Screenshot-Befund 10.12.2026
+ * „Küchenzeile steht im Aufschlag einer Tür“): Anschlag bzw. Aufschlagrichtung wechseln oder die Tür auf ihrer Wand verschieben –
+ * die Lage mit den wenigsten Möbelfehlern, ohne dass ein Raum seinen Zugang verliert. Liefert door.flip/door.move.
+ */
+export function fixDoorConflicts(base: FpVariant, ops: readonly PlanOp[], touched: ReadonlySet<string>): PlanOp[] {
+  const out: PlanOp[] = [];
+  let cur = applyPlanOps(base, ops);
+  const stepDoors = new Set(ops.filter((o) => o.op.startsWith('door.') && 'id' in o).map((o) => (o as { id: string }).id));
+  // geprüft werden nur Möbel der berührten Räume und der Räume an vom Schritt gesetzten Türen
+  const scope = (p: FpModel): Set<string> => {
+    const rooms = new Set(touched);
+    for (const d of p.doors) if (stepDoors.has(d.id)) for (const r of d.rooms) if (r) rooms.add(r);
+    return new Set(p.furniture.filter((f) => rooms.has(f.roomId)).map((f) => f.id));
+  };
+  const errs = (p: FpModel, subjects: Set<string>) => (subjects.size ? checkClearances(p, { subjects }).filter((x) => x.severity === 'error') : []);
+  for (let round = 0; round < 4; round++) {
+    let did = false;
+    for (const part of cur.parts ?? []) {
+      const subj = scope(part);
+      if (!subj.size) continue;
+      const e0 = errs(part, subj);
+      const roomOfF = new Map(part.furniture.map((f) => [f.id, f.roomId]));
+      // Türen am Rand berührter Räume bzw. vom Schritt gesetzte oder verschobene Türen zählen mit (Möbel im Nachbarraum)
+      const near = (id: string) => { const d = part.doors.find((x) => x.id === id); return !!d && (stepDoors.has(id) || d.rooms.some((r) => !!r && touched.has(r))); };
+      const doors = [...new Set(e0.filter((x) => x.code === 'MOEBEL-TUER' && x.other && (touched.has(roomOfF.get(x.id) ?? '') || near(x.other))).map((x) => x.other!))];
+      const reach0 = reachableRooms(part)?.size ?? 0;
+      for (const did0 of doors) {
+        const d = part.doors.find((x) => x.id === did0);
+        if (!d || d.kind === 'wohnungseingang' || d.swing === 'sliding') continue;
+        const w = part.walls.find((x) => x.id === d.wallId);
+        if (!w) continue;
+        const cands: PlanOp[] = [];
+        const other = d.rooms.find((r) => r && r !== d.swingInto) ?? null;
+        cands.push({ op: 'door.flip', id: d.id, hinge: d.hinge === 'a' ? 'b' : 'a' });
+        if (other) {
+          cands.push({ op: 'door.flip', id: d.id, swingInto: other });
+          cands.push({ op: 'door.flip', id: d.id, swingInto: other, hinge: d.hinge === 'a' ? 'b' : 'a' });
+        }
+        const len = wallLen(w), seen = new Set<number>([Math.round(d.t * 1000)]);
+        const ts: number[] = [];
+        for (let t0 = d.width / 2 + 0.12; t0 <= len - d.width / 2 - 0.12 + 1e-6; t0 += STEP_M) {
+          const t = freeDoorT({ ...part, doors: part.doors.filter((x) => x.id !== d.id) }, w.id, d.width, t0);
+          if (t === null || seen.has(Math.round(t * 1000))) continue;
+          seen.add(Math.round(t * 1000)); ts.push(t);
+        }
+        ts.sort((a, b) => Math.abs(a - d.t) - Math.abs(b - d.t));
+        for (const t of ts.slice(0, DOOR_FIX_TRIES - cands.length)) cands.push({ op: 'door.move', id: d.id, t });
+        const n0 = e0.length;
+        let best: { op: PlanOp; n: number } | null = null;
+        for (const c of cands) {
+          const r = applyPlanOps(base, [...ops, ...out, c]);
+          if (r.skipped > cur.skipped) continue;
+          const p = r.parts?.find((q) => q.doors.some((x) => x.id === d.id));
+          if (!p || (reachableRooms(p)?.size ?? 0) < reach0) continue;
+          const n = errs(p, subj).length;
+          if (n < n0 && (!best || n < best.n)) best = { op: c, n };
+          if (best && best.n === n0 - e0.filter((x) => x.other === d.id).length) break;
+        }
+        if (best) { out.push(best.op); did = true; break; }
+      }
+      if (did) break;
+    }
+    if (!did) break;
+    cur = applyPlanOps(base, [...ops, ...out]);
+  }
+  return out;
 }
