@@ -5335,5 +5335,17 @@ const dict: Record<string, string> = {
   "Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.": "Dra väggen förbi den korta väggen med dörr för att rikta in den med nästa vägg. Dörren vrids då in i denna vägg eller tas bort.",
   "Door when the short wall goes": "Dörr när den korta väggen försvinner",
   "Turn door into the wall": "Vrid in dörren i väggen",
+  "Changed by the assistant": "Ändrat av assistenten",
+  "Assistant": "Assistent",
+  "About the selection in the plan": "Om markeringen i planen",
+  "About this floor plan": "Om den här planlösningen",
+  "Short names": "Kortnamn",
+  "Always": "Alltid",
+  "Read the floor plan": "Läs planlösningen",
+  "Change the floor plan": "Ändra planlösningen",
+  "Preview of the floor plan change": "Förhandsvisning av planändringen",
+  "Undo floor plan changes": "Ångra planändringar",
+  "Floor plan before and after": "Planlösning före och efter",
+  "Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.": "Kortnamn för rum (r5), väggar (w28), dörrar (d3), fönster (f1) och lägenheter (W2) – assistenten använder samma namn.",
 };
 export default dict;

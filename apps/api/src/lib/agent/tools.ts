@@ -46,6 +46,18 @@ export interface ToolCtx {
   onFloorPlans?: (e: { evaluationId: string; buildingIds: string[]; effort: 'fast' | 'normal' }) => void;
   /** Wohnungsmuster entworfen oder freigegeben (design_unit_pattern, set_unit_pattern_status): Karte mit Beispielgrundriss */
   onPattern?: (view: Record<string, unknown>) => void;
+  /** im Plan-Blatt offener Grundriss und Auswahl darin (Dok. 113): Vorgabe für Gebäude, Abschnitt und Variante */
+  plan?: PlanContext | null;
+  /** Grundriss gespeichert (edit_floor_plan): die App lädt die Bearbeitung neu */
+  onPlanEdit?: (e: { evaluationId: string; buildingId: string; blockIndex: number; revision: number }) => void;
+}
+
+/** Plan-Blatt der App: Gebäude, Abschnitt, gezeigte Variante und die dort gewählten Bauteile (Kurznamen) */
+export interface PlanContext {
+  buildingId: string;
+  blockIndex: number;
+  variantKey?: string;
+  selection?: { kind: string; id: string; label?: string }[];
 }
 
 type Obj = Record<string, any>;

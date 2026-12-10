@@ -28,6 +28,10 @@
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
+  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
+  import { planRefMarks } from '@plotra/planedit/planAgent';
+  import { planFocus, type PlanFocusItem } from '../lib/workspace/planFocus.svelte';
+  import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import PlanSelection from './PlanSelection.svelte';
   import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -580,6 +584,67 @@
     const trims = (['a', 'b'] as const).map((k) => { const r = wallTrimRange(sel.part, sel.id, k); return r && r.max - r.min > 1e-3 ? r : null; });
     return { ends: [...ends], wallIds: [sel.id, sel.id], trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
+  // ---- Kurznamen im Plan und Plan-Kontext für den Assistenten (Dok. 113): dieselben Kennungen, die der Assistent liest und nennt ----
+  /** gewählte Bauteile eines Abschnitts (Mehrfachauswahl oder einzeln) */
+  const chosen = $derived.by((): { blockIndex: number; kind: PlanFocusItem['kind']; ids: string[] } | null => {
+    const s = planEditor.selection;
+    if (!s || !building || !editing) return null;
+    const blockIndex = shown.find((x) => planEditKey(building.id, x.blockIndex) === s.key)?.blockIndex;
+    if (blockIndex === undefined) return null;
+    const ids = multi && multi.blockIndex === blockIndex && multi.kind === s.kind && multi.ids.includes(s.id) ? multi.ids : [s.id];
+    return { blockIndex, kind: s.kind, ids };
+  });
+  /** Kurznamen zum Zeichnen: aus, nur am Gewählten (mit seiner Wohnung), immer */
+  const refMarks = $derived.by(() => {
+    if (plan.refs === 'off' || !building) return [];
+    const out: { key: string; kind: string; text: string; p: [number, number] }[] = [];
+    for (const it of shown) {
+      if (plan.refs === 'selection' && chosen?.blockIndex !== it.blockIndex) continue;
+      const parts = partsOf(it.blockIndex);
+      if (!parts) continue;
+      const units = new Set<string>();
+      if (plan.refs === 'selection' && chosen?.kind === 'room') for (const p of parts) for (const r of p.rooms) if (chosen.ids.includes(r.id) && r.unitId) units.add(r.unitId);
+      for (const m of planRefMarks(parts, { allWalls: plan.refs === 'selection' })) {
+        if (plan.refs === 'selection' && !(m.kind === chosen!.kind && chosen!.ids.includes(m.id)) && !(m.kind === 'unit' && units.has(m.id))) continue;
+        out.push({ key: `${it.blockIndex}:${m.kind}:${m.id}`, kind: m.kind, text: m.text, p: rot(m.at.x, m.at.y) });
+      }
+    }
+    return out;
+  });
+  /** Beschriftung eines gewählten Bauteils für den Assistenten (Raumname und Wohnung, Wandart) */
+  function focusLabel(blockIndex: number, kind: PlanFocusItem['kind'], id: string): string | undefined {
+    const it = shown.find((x) => x.blockIndex === blockIndex);
+    const parts = partsOf(blockIndex);
+    if (!it || !parts) return undefined;
+    if (kind === 'room') {
+      const part = parts.find((p) => p.rooms.some((r) => r.id === id));
+      const r = part?.rooms.find((x) => x.id === id);
+      const hit = part ? dtoRoomOf(it.variant, part, id) : null;
+      return [hit?.room.label, r?.unitId ? `W${r.unitId.replace(/^u/i, '')}` : null].filter(Boolean).join(', ') || undefined;
+    }
+    if (kind === 'wall') {
+      const w = parts.flatMap((p) => p.walls).find((x) => x.id === id);
+      return w ? ({ innen: 'inner wall', trenn: 'party wall', kern: 'core wall', aussen: 'outer wall', schacht: 'shaft wall' } as Record<string, string>)[w.kind] : undefined;
+    }
+    if (kind === 'furniture') return parts.flatMap((p) => p.furniture).find((x) => x.id === id)?.type;
+    return undefined;
+  }
+  // offener Abschnitt und Auswahl → Chat (gelesen beim Senden)
+  $effect(() => {
+    const b = building;
+    const bi = chosen?.blockIndex ?? activeBlock;
+    if (!b || bi === null || bi === undefined || mode !== 'final') { planFocus.current = null; return; }
+    const it = shown.find((x) => x.blockIndex === bi);
+    const variantKey = planEditor.entry(b.id, bi)?.variantKey ?? (it?.variant as { key?: string } | undefined)?.key;
+    const selection = chosen ? chosen.ids.slice(0, 40).map((id) => ({ kind: chosen.kind, id, ...(untrack(() => focusLabel(chosen.blockIndex, chosen.kind, id)) ? { label: untrack(() => focusLabel(chosen.blockIndex, chosen.kind, id)) } : {}) })) : [];
+    planFocus.current = { buildingId: b.id, blockIndex: bi, ...(variantKey ? { variantKey } : {}), selection };
+  });
+  $effect(() => () => { planFocus.current = null; });
+  /** „Assistent fragen“ aus dem Plan: Chat öffnen, Auswahl geht als Plan-Kontext mit */
+  function askAssistant() {
+    agentAsk.ask('');
+  }
+
   // ---- Mehrfachauswahl (Nutzer 28.11.2026 Wände mit Umschalt + Klick; 9.12.2026 auch Räume und Möbel, mit ⌘/Strg + Klick): gewählte
   // Wände gemeinsam ziehen bzw. mit den Pfeiltasten verschieben, Möbel ebenso, Räume zusammenlegen; Entf löscht alles Gewählte ----
   type MultiKind = 'wall' | 'room' | 'furniture';
@@ -2558,6 +2623,7 @@
       {/if}
       <span class="spacer"></span>
       <span class="room-colors"><Toggle checked={plan.layers.roomColors} label={t('Room colours')} onchange={(v) => plan.setRoomColors(v)} /></span>
+      {#if mode === 'final' && detailed.length}<span class="ref-mode" use:tooltip={t('Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.')}><SegmentedControl label={t('Short names')} value={plan.refs} onchange={(v) => plan.setRefs(v)} options={[{ value: 'off', label: t('Off') }, { value: 'selection', label: t('Selection') }, { value: 'all', label: t('Always') }]} /></span>{/if}
       <span class="legend">
         {#each legendTypes as ty (ty)}
           <span class="lg"><span class="lg-sw" style:background={unitTypeColor(ty, order)} aria-hidden="true"></span>{t(ty)}</span>
@@ -2718,6 +2784,19 @@
             {#if roomHandles}<PlanRoomHandles blockIndex={roomHandles.blockIndex} corners={roomHandles.corners} edges={roomHandles.edges} centre={roomHandles.centre} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
+            {#if refMarks.length}
+              <!-- Kurznamen (Dok. 113) -->
+              <g class="ref-marks" pointer-events="none">
+                {#each refMarks as m (m.key)}
+                  {@const size = fs * (m.kind === 'unit' ? 0.62 : m.kind === 'room' ? 0.5 : 0.4)}
+                  {@const w = size * 0.62 * m.text.length + size * 0.5}
+                  <g class="ref ref-{m.kind}" transform="translate({m.p[0]} {m.p[1] + (m.kind === 'room' ? -fs * 0.95 : 0)})">
+                    <rect x={-w / 2} y={-size * 0.62} width={w} height={size * 1.24} rx={size * 0.3} />
+                    <text text-anchor="middle" dominant-baseline="central" font-size={size}>{m.text}</text>
+                  </g>
+                {/each}
+              </g>
+            {/if}
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
@@ -2776,6 +2855,7 @@
         <div class="edit-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
+          {#if !ws.readOnly}<IconButton size="small" icon="plotra" label={t('Ask the assistant')} description={chosen ? t('About the selection in the plan') : t('About this floor plan')} placement="bottom" onclick={askAssistant} />{/if}
           <span class="sep"></span>
           {#if draw.active}
             {@const dt = DRAW_TOOLS.find((x) => x.tool === draw.tool)}
@@ -3165,6 +3245,26 @@
   .spacer {
     flex: 1;
   }
+  .ref-mode {
+    display: inline-flex;
+    margin-right: 8px;
+  }
+  .ref-marks rect {
+    fill: var(--surface, #fff);
+    fill-opacity: 0.85;
+    stroke: currentColor;
+    stroke-opacity: 0.35;
+    stroke-width: 0.01;
+  }
+  .ref-marks text {
+    font-family: var(--font-mono, ui-monospace, monospace);
+    font-weight: 600;
+    fill: currentColor;
+  }
+  .ref-marks .ref-unit { color: var(--petrol, #0f5c5c); }
+  .ref-marks .ref-wall { color: #6b4a8a; }
+  .ref-marks .ref-door { color: #9a5a14; }
+  .ref-marks .ref-window { color: #2f7aa0; }
   .room-colors {
     display: inline-flex;
     flex: none;

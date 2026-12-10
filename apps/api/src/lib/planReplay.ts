@@ -21,7 +21,7 @@
  * nicht zweimal rechnen.
  */
 import crypto from 'node:crypto';
-import { PlanReplayError, replayPlanEdit, type FpVariant, type PlanOp, type PlanReplay } from '@plotra/planedit';
+import { agentPlanRun, PlanReplayError, replayPlanEdit, type AgentRunInput, type AgentRunOutput, type FpVariant, type PlanOp, type PlanReplay } from '@plotra/planedit';
 import { EnginePool, packageEntryUrl, PoolError } from '../enginePool.js';
 import { HttpError } from './errors.js';
 
@@ -82,6 +82,30 @@ export async function closeReplayPool(): Promise<void> {
   const p = pool;
   pool = null;
   await p?.close();
+  const a = agentPool;
+  agentPool = null;
+  await a?.close();
+}
+
+// ---------------------------------------------------------------------------------------------------------------------------------
+// Assistent bearbeitet Grundrisse (Dok. 113): eigener Prozess mit längerer Zeitgrenze – Befehle wie „Raum auf 6 m²“ rechnen mehrere
+// Lagen nach; der Hauptthread der API bleibt frei (Staging-Performance 9.12.: blockierende Rechnungen legten die API lahm)
+
+/** Zeitgrenze eines Aufrufs des Assistenten (ms) */
+export const AGENT_PLAN_MS = 30_000;
+let agentPool: EnginePool | null = null;
+
+/** Lesen bzw. Bearbeiten eines Grundrisses für den Assistenten (packages/planedit agentPlanRun), im eigenen Rechenprozess */
+export async function runAgentPlan(input: AgentRunInput): Promise<AgentRunOutput> {
+  const c = workerConfig();
+  if (c.workers <= 0 || c.moduleUrl) return agentPlanRun(input);
+  agentPool ??= new EnginePool(packageEntryUrl('@plotra/planedit', import.meta.url, import.meta.resolve), 1, AGENT_PLAN_MS, { name: 'plotra-plan-agent', unref: true });
+  try {
+    return (await agentPool.run('agentPlanRun', [input])) as AgentRunOutput;
+  } catch (err) {
+    if (err instanceof PoolError && err.code === 'POOL_TIMEOUT') throw new HttpError(422, 'Recalculating the floor plan took too long. Try fewer or simpler changes at once.', { reason: 'AGENT_TIME' });
+    throw err;
+  }
 }
 
 /** nur für Tests: Prozesse neu einstellen (undefined = aus der Umgebung) */

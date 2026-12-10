@@ -462,6 +462,46 @@ class PlanEditor {
   }
 
   /** Bearbeitung verwerfen: der berechnete Plan gilt wieder */
+  /**
+   * Stand eines Abschnitts neu vom Server holen, nachdem der Assistent ihn gespeichert hat (Ereignis „planEdit“, Dok. 113). Eigene
+   * ungespeicherte Schritte werden vorher gespeichert; trifft das auf den neuen Stand des Assistenten (409), gilt der Server-Stand.
+   * `revision` 0 = Bearbeitung verworfen.
+   */
+  async reload(buildingId: string, blockIndex: number, revision: number): Promise<void> {
+    const key = keyOf(buildingId, blockIndex);
+    if (!this.#api) return;
+    const project = this.#projectId, scenario = this.#scenarioId;
+    // laufendes Speichern abwarten (höchstens 10 s), danach eigene offene Schritte speichern
+    for (let k = 0; k < 100 && this.#inflight.has(key); k++) await new Promise((r) => setTimeout(r, 100));
+    const e0 = this.entries[key];
+    if (e0 && revision > 0 && e0.revision >= revision && e0.save === 'saved') return;
+    if (e0?.save === 'dirty') await this.flush(key);
+    if (project !== this.#projectId || scenario !== this.#scenarioId) return;
+    const drop = () => {
+      const { [key]: _gone, ...rest } = this.entries;
+      this.entries = rest;
+      this.#results.delete(key);
+      this.#committed.delete(key);
+      this.#clearCheck(key);
+      if (this.selection?.key === key) this.selection = null;
+      if (this.preview?.key === key) this.preview = null;
+    };
+    try {
+      const got = revision === 0 ? null : await this.#api.get(project, scenario, buildingId, blockIndex);
+      if (project !== this.#projectId || scenario !== this.#scenarioId) return;
+      if (!got) return drop();
+      const cur = this.entries[key];
+      this.entries[key] = { buildingId, blockIndex, variantKey: got.edit.variantKey ?? cur?.variantKey ?? '', generatorVersion: got.edit.generatorVersion ?? cur?.generatorVersion ?? null, base: got.base, ops: got.edit.ops, redo: [], revision: got.edit.revision, save: 'saved', error: null };
+      this.#results.delete(key);
+      this.#committed.delete(key);
+      // Auswahl auf ein Bauteil, das es nicht mehr gibt, bleibt sonst stehen – die Ansicht prüft sie ohnehin gegen das Modell
+      this.#scheduleCheck(key);
+    } catch {
+      const cur = this.entries[key];
+      if (cur) this.entries[key] = { ...cur, save: 'error', error: 'load' };
+    }
+  }
+
   async reset(buildingId: string, blockIndex: number): Promise<void> {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
@@ -613,10 +653,17 @@ class PlanEditor {
 
 /** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), „Flurstreifen aufnehmen“ (absorb), „Räume zusammenlegen“ (merge), an der Gruppenkennung vermerkt (g3:rect) */
 export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap' | 'absorb' | 'merge';
-const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon|room|roommove|roomswap|absorb|merge))?$/;
-/** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) */
+// g<n>[:ai][:kind] – „ai“: Schritt des Assistenten (Dok. 113), in der Änderungsliste so gekennzeichnet
+const GROUP_RE = /^g(\d+)(?::ai)?(?::([a-z]+))?$/;
+const GROUP_KINDS = new Set<string>(['wall', 'rect', 'polygon', 'room', 'roommove', 'roomswap', 'absorb', 'merge']);
+/** Schritt des Assistenten */
+export function aiGroup(group: string | undefined): boolean {
+  return /^g\d+:ai(?::|$)/.test(group ?? '');
+}
+/** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) bzw. unbekanntem Vermerk */
 export function groupKind(group: string | undefined): GroupKind | null {
-  return (GROUP_RE.exec(group ?? '')?.[2] as GroupKind | undefined) ?? null;
+  const k = GROUP_RE.exec(group ?? '')?.[2];
+  return k && GROUP_KINDS.has(k) ? (k as GroupKind) : null;
 }
 
 /**
