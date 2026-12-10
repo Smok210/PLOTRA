@@ -16,9 +16,10 @@ import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
 import { basementLevels } from '../lib/workspace/basementPlan';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
-import { applyPlanOps, checkPlanEdit, furnitureRect } from '../lib/workspace/planEdit';
+import { applyPlanOps, checkPlanEdit, dtoRoomOf, furnitureRect } from '../lib/workspace/planEdit';
 import { wallChain, wallMoveRange } from '../lib/workspace/planWall';
 import { drawFromModel } from '../lib/workspace/planModelDraw';
+import { addPlacement, catalogFor } from '../lib/workspace/planFurniture';
 
 const bid = Object.keys(fx.plans)[0]!;
 const b = fx.objects.find((o) => o.id === bid)!;
@@ -59,7 +60,19 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(applyPlanOps(v, [{ op: 'furniture.move', id: f0.id, t: f0.t + 1, offset: f0.offset, rotation: f0.rotation, refWallId: f0.refWallId }]).skipped).toBe(0);
     expect(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).skipped).toBe(0);
     expect(drawFromModel(v)!.symbols.length).toBe(spots.length);
-    expect(checkPlanEdit(v, [], {})).toEqual([]);
+    const chk = checkPlanEdit(applyPlanOps(v, []), []);
+    expect(chk.map((i) => i.code)).toEqual([]);
+    // neuer Stellplatz aus dem Katalog: im Garagenraum an einer Wand, ohne Befund
+    const g = p.rooms.find((r) => r.type === 'GARAGE')!;
+    const e = catalogFor(true)[0]!;
+    expect(catalogFor(true).every((x) => x.type === 'STELLPLATZ')).toBe(true);
+    expect(catalogFor(false).some((x) => x.type === 'STELLPLATZ')).toBe(false);
+    const poly = dtoRoomOf(v, p, g.id)!.room.polygon;
+    const pl = addPlacement(p, poly, g.at, e.w, e.d, e.type)!;
+    expect(pl).toBeTruthy();
+    const added = applyPlanOps(v, [{ op: 'furniture.add', id: 'nf1', type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId }]);
+    expect(added.skipped).toBe(0);
+    expect(added.parts![0]!.furniture.filter((f) => f.type === 'STELLPLATZ').length).toBe(spots.length + 1);
     // Kerne und Räume der Nachbarhäuser bleiben fest
     expect(p.walls.filter((w) => w.kind === 'kern').length).toBe(0);
   });

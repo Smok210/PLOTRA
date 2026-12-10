@@ -9,7 +9,7 @@ import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap } from './pl
 import { toLocal } from './planWall';
 import { STELLMASSE, checkClearances } from '@plotra/engine/clearances';
 
-export type FurnitureFamily = 'bed' | 'wardrobe' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer';
+export type FurnitureFamily = 'bed' | 'wardrobe' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer' | 'parking';
 export interface CatalogEntry {
   key: string;
   type: string;
@@ -66,12 +66,17 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('dusche-90', 'dusche', 0.9, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 90, d: 90 }),
   e('dusche-120', 'dusche', 1.2, 0.9, 'shower', 'Shower {w} × {d} cm', { w: 120, d: 90 }),
   e('badewanne', 'badewanne', 1.7, 0.75, 'tub', 'Bathtub'),
-  e('waschmaschine', 'waschmaschine', 0.6, 0.6, 'washer', 'Washing machine')
+  e('waschmaschine', 'waschmaschine', 0.6, 0.6, 'washer', 'Washing machine'),
+  // Tiefgarage (UG bearbeitbar, basementModel.ts): Stellplatz 2,50 × 5,00 m, barrierefrei 3,50 × 5,00 m (GaStellV/DIN 18040-1)
+  e('stellplatz', 'STELLPLATZ', 2.5, 5, 'parking', 'Parking space'),
+  e('stellplatz-bf', 'STELLPLATZ', 3.5, 5, 'parking', 'Accessible parking space')
 ];
+/** Katalog je Geschoss: in der Tiefgarage nur Stellplätze, sonst nur Möbel */
+export const catalogFor = (basement: boolean): CatalogEntry[] => FURNITURE_CATALOG.filter((x) => (x.family === 'parking') === basement);
 
 const FAMILY_OF_TYPE: Record<string, FurnitureFamily> = {
   'bett-einzel': 'bed', 'bett-doppel': 'bed', kleiderschrank: 'wardrobe', einbauschrank: 'wardrobe', schreibtisch: 'desk', esstisch: 'dining', sofa: 'sofa', sessel: 'armchair',
-  couchtisch: 'coffee', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer'
+  couchtisch: 'coffee', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
 };
 export const familyOf = (type: string): FurnitureFamily | null => FAMILY_OF_TYPE[type] ?? null;
 /** Katalogeinträge, gegen die sich ein Möbel tauschen lässt (gleiche Familie) */

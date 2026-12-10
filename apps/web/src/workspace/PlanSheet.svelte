@@ -56,7 +56,7 @@
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
-  import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
@@ -2991,7 +2991,7 @@
               {/key}
             {/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
-              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={FURNITURE_CATALOG.map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
+              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={catalogFor(!!groundLv).map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
             {/key}
           {:else if lockNote}
             <span class="hint lock" role="status" title={t(LOCK_TEXT[lockNote])}>{t(LOCK_TEXT[lockNote])}</span>
