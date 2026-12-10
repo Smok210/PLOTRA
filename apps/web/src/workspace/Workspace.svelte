@@ -128,6 +128,16 @@
   $effect(() => {
     if (ws.projectId && ws.evaluationId) void planEditor.connect(ws.projectId, ws.evaluationId, planEditApiFor(ws.shareToken), ws.readOnly || !!ws.shareToken);
   });
+  // bearbeitete Stellplätze (UG-Grundriss) ändern keine Objekte: Kennzahlen für Übersicht und Vergleich nachtragen (Nutzer 10.12.2026)
+  let statsTimer: ReturnType<typeof setTimeout> | undefined;
+  $effect(() => {
+    const n = ws.stats.quantities.numberOfParkingSpots;
+    const saved = (ws.evaluation as { statisticsRaw?: { quantities?: { numberOfParkingSpots?: number } } } | null)?.statisticsRaw?.quantities?.numberOfParkingSpots;
+    if (ws.readOnly || saved === undefined || saved === n) return;
+    clearTimeout(statsTimer);
+    statsTimer = setTimeout(() => void ws.saveStatistics(), 1500);
+    return () => clearTimeout(statsTimer);
+  });
   // zuletzt berechnete Grundrisse der Variante zurückholen (Nutzer 10.12.2026: beim Neuladen behalten)
   $effect(() => {
     const p = ws.projectId, s = ws.evaluationId;

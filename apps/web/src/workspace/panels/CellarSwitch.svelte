@@ -9,6 +9,7 @@
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
   import { basementPlan } from '../../lib/workspace/basementPlan';
   import { cellarOn, commercialGroundBlocks } from '../../lib/workspace/groundFloorOf';
+  import { planEditor } from '../../lib/workspace/planEditor.svelte';
 
   interface Props { building: BuildingObject }
   let { building }: Props = $props();
@@ -17,7 +18,9 @@
   const bp = $derived(basementPlan(building, ws.objects, effectivePlans(building)));
   const garages = $derived(bp?.levels[0]?.garages ?? []);
   const levels = $derived(Math.max(0, ...garages.map((g) => g.levels)));
-  const spots = $derived((bp?.levels ?? []).reduce((s, l) => s + l.spots, 0));
+  // mit den im UG-Grundriss bearbeiteten Stellplätzen (Zugang/Abgang, Nutzer 10.12.2026)
+  const delta = $derived(planEditor.spotDelta(building.id));
+  const spots = $derived(Math.max(0, (bp?.levels ?? []).reduce((s, l) => s + l.spots, 0) + delta));
   // Erdgeschossnutzung je Abschnitt (floorFunctionIds[0]); bisher nur über Generator und Assistent einstellbar
   const blocks = $derived(building.detailing.type === 'detailed' ? (building.detailing.blocks ?? []) : []);
   const commercial = $derived(blocks.length > 0 && commercialGroundBlocks(building).length === blocks.length);
@@ -52,7 +55,7 @@
     <span class="lbl">{t('Cellar')}</span>
     <SegmentedControl label={t('Cellar')} value={on ? 'on' : 'off'} onchange={(v) => setCellar(v as 'on' | 'off')} options={[{ value: 'on', label: t('On') }, { value: 'off', label: t('Off') }]} />
   </div>
-  <div class="kv"><span>{t('Underground garage')}</span><b>{garages.length ? t('{n} levels · {s} spaces', { n: levels, s: spots }) : t('none')}</b></div>
+  <div class="kv"><span>{t('Underground garage')}</span><b>{garages.length ? t('{n} levels · {s} spaces', { n: levels, s: spots }) : t('none')}{#if garages.length && delta}<span class="ed"> · {t('edited')}</span>{/if}</b></div>
   <p class="hint">
     {#if on}
       {garages.length ? t('Cellar compartments only for apartments without a storage room; plant rooms and bicycle room in the basement.') : t('Cellar without garage: plant rooms and cellar compartments below, bicycle room on the ground floor.')}
@@ -64,6 +67,7 @@
 </div>
 
 <style>
+  .ed { font-weight: 400; color: var(--tinte-2); }
   .group {
     display: flex;
     flex-direction: column;

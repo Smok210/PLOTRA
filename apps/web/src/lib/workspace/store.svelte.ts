@@ -1041,6 +1041,21 @@ export class WorkspaceStore {
     };
   }
 
+  /**
+   * Kennzahlen nachtragen, ohne dass sich Objekte geändert haben (bearbeitete Stellplätze im UG-Grundriss): der Server legt sie bei
+   * gleicher Prüfsumme ohne Credits ab, damit Übersicht und Vergleich anderer Varianten sie zeigen
+   */
+  async saveStatistics(): Promise<void> {
+    if (this.readOnly || this.saving || this.saveState === 'dirty' || !this.evaluation) return;
+    const body = this.saveBody();
+    try {
+      await evaluationApi.save(this.evaluationId, body);
+      if (this.evaluation) this.evaluation = { ...this.evaluation, statisticsRaw: body.statistics } as typeof this.evaluation;
+    } catch {
+      /* beim nächsten Speichern */
+    }
+  }
+
   async flush(): Promise<void> {
     if (this.readOnly) return;
     clearTimeout(this.saveTimer);

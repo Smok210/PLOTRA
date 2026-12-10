@@ -133,6 +133,15 @@ function basementOf(b: BuildingObject, objects: readonly PlotraObject[]) {
   return v;
 }
 
+/**
+ * Tiefgarage, der die im UG-Grundriss des Gebäudes bearbeiteten Stellplätze zugerechnet werden (Parken-Panel): die erste unter dem
+ * Gebäude; null ohne Tiefgarage
+ */
+export function garageIdUnder(b: BuildingObject, objects: readonly PlotraObject[]): string | null {
+  const bb = basementOf(b, objects);
+  return (bb?.garages[0]?.o as { id?: string } | undefined)?.id ?? null;
+}
+
 /** Umrisse der Tiefgaragen unter dem Gebäude (gebäudelokal) – für den gemeinsamen Blattrahmen (sheetFrame.ts) */
 export function basementFrameRings(b: BuildingObject, objects: readonly PlotraObject[]): Ring[] {
   const bb = basementOf(b, objects);

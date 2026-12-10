@@ -13,7 +13,7 @@ vi.mock('../lib/workspace/effectivePlans.svelte', () => ({ effectivePlans: (o: {
 import Host from './__test__/PlanSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
-import { basementLevels } from '../lib/workspace/basementPlan';
+import { basementLevels, garageIdUnder } from '../lib/workspace/basementPlan';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps, checkPlanEdit, dtoRoomOf, furnitureRect } from '../lib/workspace/planEdit';
@@ -89,6 +89,9 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     planEditor.push(bid, UG_BLOCK, { op: 'furniture.remove', id: f0.id });
     expect(planEditor.spotDelta(bid)).toBe(-1);
     expect(computeScenarioStatistics(fx.objects as never, 0.5, (id) => planEditor.spotDelta(id)).quantities.numberOfParkingSpots).toBe(before - 1);
+    // Parken-Panel: die bearbeiteten Plätze gehören der Tiefgarage unter dem Haus
+    const gid = garageIdUnder(b, fx.objects as never);
+    expect(fx.objects.some((o) => o.id === gid && o.type === 'parking')).toBe(true);
     // Kerne und Räume der Nachbarhäuser bleiben fest
     expect(p.walls.filter((w) => w.kind === 'kern').length).toBe(0);
   });
