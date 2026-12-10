@@ -122,7 +122,7 @@
       // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
       const g = f === 0 && !busy ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
       const det = g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
-      return { b, fp: hf, tf, det, done: new Set(det.map((x) => x.blockIndex)) };
+      return { b, fp: hf, tf, det, busy, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
   const dTf = (r: Ring, tf: Tf) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
@@ -1452,44 +1452,46 @@
    * Abschnitt noch keinen Zwischenstand hat, ziehen sich nacheinander Probewände längs und quer zur Wohnung, halten kurz und
    * verblassen – wie ein Löser, der Teilungen ausprobiert. Lage je Wohnung fest (aus dem Schlüssel), Takt versetzt.
    */
-  const trials = $derived.by(() => {
-    if (!calculating || !fp) return new Map<string, { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[]>();
+  type TrialLine = { x1: number; y1: number; x2: number; y2: number; len: number; delay: number };
+  /** Probewände einer Wohnung im Blatt (tf: gebäudelokal → Blatt) – Einzelhaus wie Übersicht „Alle Häuser“ */
+  function trialLines(r: Ring, key: string, ui: number, tf: Tf): TrialLine[] {
+    if (r.length < 3) return [];
     const hash = (str: string, i: number) => {
       let h = 2166136261 ^ i;
       for (let k = 0; k < str.length; k++) h = Math.imul(h ^ str.charCodeAt(k), 16777619);
       return ((h >>> 0) % 1000) / 1000;
     };
-    const out = new Map<string, { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[]>();
-    zoned.forEach(({ u }, ui) => {
-      const r = u.ring;
-      if (r.length < 3) return;
-      // Richtung der Wohnung: längste Kante
-      let ex = 1, ey = 0, best = 0;
-      for (let i = 0; i < r.length; i++) {
-        const [ax, ay] = r[i]!, [bx, by] = r[(i + 1) % r.length]!;
-        const l = Math.hypot(bx - ax, by - ay);
-        if (l > best) { best = l; ex = (bx - ax) / l; ey = (by - ay) / l; }
-      }
-      const nx = -ey, ny = ex;
-      let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
-      for (const [x, y] of r) {
-        const pe = x * ex + y * ey, pn = x * nx + y * ny;
-        e0 = Math.min(e0, pe); e1 = Math.max(e1, pe); n0 = Math.min(n0, pn); n1 = Math.max(n1, pn);
-      }
-      const lines: { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[] = [];
-      for (let i = 0; i < 5; i++) {
-        const f = 0.22 + 0.56 * hash(u.key, i);
-        const across = i % 2 === 0;
-        // quer: Linie bei e = const über die ganze Tiefe; längs: bei n = const über die ganze Länge (Clip schneidet auf die Wohnung)
-        const [pa, pb] = across
-          ? [[e0 + f * (e1 - e0), n0 - 1], [e0 + f * (e1 - e0), n1 + 1]]
-          : [[e0 - 1, n0 + f * (n1 - n0)], [e1 + 1, n0 + f * (n1 - n0)]];
-        const A = rot(pa[0]! * ex + pa[1]! * nx, pa[0]! * ey + pa[1]! * ny);
-        const B = rot(pb[0]! * ex + pb[1]! * nx, pb[0]! * ey + pb[1]! * ny);
-        lines.push({ x1: A[0], y1: A[1], x2: B[0], y2: B[1], len: Math.hypot(B[0] - A[0], B[1] - A[1]), delay: ((ui * 0.37 + i * 0.62) % 3.1) });
-      }
-      out.set(u.key, lines);
-    });
+    // Richtung der Wohnung: längste Kante
+    let ex = 1, ey = 0, best = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [ax, ay] = r[i]!, [bx, by] = r[(i + 1) % r.length]!;
+      const l = Math.hypot(bx - ax, by - ay);
+      if (l > best) { best = l; ex = (bx - ax) / l; ey = (by - ay) / l; }
+    }
+    const nx = -ey, ny = ex;
+    let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for (const [x, y] of r) {
+      const pe = x * ex + y * ey, pn = x * nx + y * ny;
+      e0 = Math.min(e0, pe); e1 = Math.max(e1, pe); n0 = Math.min(n0, pn); n1 = Math.max(n1, pn);
+    }
+    const lines: TrialLine[] = [];
+    for (let i = 0; i < 5; i++) {
+      const f = 0.22 + 0.56 * hash(key, i);
+      const across = i % 2 === 0;
+      // quer: Linie bei e = const über die ganze Tiefe; längs: bei n = const über die ganze Länge (Clip schneidet auf die Wohnung)
+      const [pa, pb] = across
+        ? [[e0 + f * (e1 - e0), n0 - 1], [e0 + f * (e1 - e0), n1 + 1]]
+        : [[e0 - 1, n0 + f * (n1 - n0)], [e1 + 1, n0 + f * (n1 - n0)]];
+      const A = tf(pa[0]! * ex + pa[1]! * nx, pa[0]! * ey + pa[1]! * ny);
+      const B = tf(pb[0]! * ex + pb[1]! * nx, pb[0]! * ey + pb[1]! * ny);
+      lines.push({ x1: A[0], y1: A[1], x2: B[0], y2: B[1], len: Math.hypot(B[0] - A[0], B[1] - A[1]), delay: ((ui * 0.37 + i * 0.62) % 3.1) });
+    }
+    return lines;
+  }
+  const trials = $derived.by(() => {
+    const out = new Map<string, TrialLine[]>();
+    if (!calculating || !fp) return out;
+    zoned.forEach(({ u }, ui) => { const ls = trialLines(u.ring, u.key, ui, rot); if (ls.length) out.set(u.key, ls); });
     return out;
   });
   const clipId = `plan-clip-${Math.random().toString(36).slice(2, 8)}`;
@@ -2608,6 +2610,9 @@
       {#if overview || !building}
         <span class="title">{t('All houses')}</span>
         <span class="floor">{floorLabel(plan.floor)}</span>
+        {#if houses.some((h) => h.busy)}
+          <span class="mode mode-interim busy"><span class="pulse" aria-hidden="true"></span>{t('Calculating floor plans …')}</span>
+        {/if}
       {:else}
         {#if allBuildings.length > 1}
           <button class="back" type="button" onclick={() => (plan.buildingId = null, (ws.selectedId = null))} title={t('All houses')}><Icon name="chevron-left" size={14} />{t('All houses')}</button>
@@ -2678,14 +2683,24 @@
           </pattern>
         </defs>
         {#if overview}
-          {#each houses as h (h.b.id)}
+          {#each houses as h, hi (h.b.id)}
             {#if h.fp}
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
                 <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
-                {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
+                {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u, ui (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                  {#if h.busy}
+                    <!-- Rechen-Animation wie im Einzelhaus (Nutzer 10.12.2026: auch in „Alle Häuser“) -->
+                    {@const cid = `${clipId}-${h.b.id.replace(/[^0-9a-z]/gi, '-')}-${u.key.replace(/[^0-9a-z]/gi, '-')}`}
+                    <clipPath id={cid}><path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} /></clipPath>
+                    <g class="trial" clip-path="url(#{cid})" pointer-events="none" aria-hidden="true">
+                      {#each trialLines(u.ring, u.key, hi * 7 + ui, h.tf) as ln, k (k)}
+                        <line x1={ln.x1} y1={ln.y1} x2={ln.x2} y2={ln.y2} stroke-width={px * 1.6} style:--len={ln.len} style:animation-delay="{ln.delay.toFixed(2)}s" />
+                      {/each}
+                    </g>
+                  {/if}
                   {#if u.fit && !u.fit.ok}
                     <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.graphite100} fill-opacity="0.08" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
