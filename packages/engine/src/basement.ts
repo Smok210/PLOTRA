@@ -19,7 +19,7 @@
  * Hausanschlussraum ≥ 2,0 m breit (DIN 18012) und Technikraum max(10 m², 0,3 m² je WE) (ANNAHME).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { convexOverlap, drivesToWalls, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
+import { aisleDir, convexOverlap, drivesToWalls, GARAGE_PARALLEL, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
 import type { Block, Building, Footprint, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 import { offsetPolyline, rotate } from './geometry.js';
@@ -933,6 +933,8 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   let bandM = bandOf(outline, cores, bldsB, ramp, Math.max(props.aisleWidth ?? 6.5, 5.5));
   let lay1 = rest;
   let Q1: V[] | null = null;
+  /** Schleppkurve, der das Nebenraumband nachgab (zum Weglassen angeschnittener Räume an der Kurve) */
+  let bandSweep: MultiPolygon | null = null;
   if (bandM.length) {
     const lvB = Math.max(1, Math.round(Number(pr.numberOfStoreys ?? 1)));
     const minB = pr.requiredSpots != null ? Math.max(0, Math.ceil(pr.requiredSpots - rest.spots.length * (lvB - 1))) : Math.ceil(rest.spots.length * (1 - CELLAR_SPOT_SHARE));
@@ -1035,15 +1037,17 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
                 const cost = polygonClipping.intersection(bandM, mp).reduce((t, pg) => t + Math.abs(ringArea(openRing(pg[0]!))), 0);
                 if (!best || cost + 0.3 * s0 < best.cost - 0.01) best = { mp, cost: cost + 0.3 * s0 };
               }
+            if (best) bandSweep = best.mp;
             if (best && best.cost > 0.5) {
               bandM = polygonClipping.difference(bandM, best.mp).filter((pg) => {
                 const a2 = Math.abs(ringArea(openRing(pg[0]!)));
                 if (a2 <= 4) return false;
-                // Reste an der Schleppkurve (unter CUT_REST_M2 ohne Kerne) werden Garagenboden, wie beim Schnitt an der Gasse
+                // Stücke an der Schleppkurve unter SWEEP_DROP_M2 (ohne Kerne) werden ganz Garagenboden statt angeschnittener Räume (Nutzer
+                // 10.12.2026: „bei dem U einfach die Nebenräume an der Rampe weg“)
                 const touch = openRing(pg[0]!).some((v) => best!.mp.some((q) => segDistMin(toV(v), openRing(q[0]!).map(toV)) < 0.2));
                 if (!touch) return true;
                 const net = a2 - cores.reduce((t, K) => t + polygonClipping.intersection([pg], mpb(K)).reduce((u2, q) => u2 + Math.abs(ringArea(openRing(q[0]!))), 0), 0);
-                return net >= CUT_REST_M2;
+                return net >= Math.max(CUT_REST_M2, SWEEP_DROP_M2);
               });
             }
           } catch {
@@ -1164,7 +1168,13 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
         } catch { /* Streifen unmöglich: Band bleibt */ }
       }
       // das Band hat Vorrang (Nutzer 09.12.2026); nur ein offensichtlich missglückter Hof (unter 60 %) fällt zurück
-      if (r1 && okL(r1.l)) { lay1 = r1.l; Q1 = r1.Q; }
+      if (r1 && okL(r1.l)) {
+        // freie Hoffläche in Reihen belegen (fillGaps)
+        const coresQ1 = cores.filter((K) => K.every((v) => pointInRing([v.x, v.y], r1!.Q.map(toP)) || segDistMin(v, r1!.Q) < 0.05));
+        const filled = fillGaps(r1.Q, coresQ1, ramp, r1.l.spots, props, bandM);
+        lay1 = filled.length > r1.l.spots.length ? { ...r1.l, spots: filled } : r1.l;
+        Q1 = r1.Q;
+      }
     } catch {
       // Rückfall: volles Layout
     }
@@ -2595,7 +2605,13 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
         if (!sweep) throw new Error('Schleppkurve nicht vereinigbar');
         const next: GarageRoom[] = [];
         for (const r of rooms) {
-          if (r.kind === 'airlock' || !polygonClipping.intersection([closeRing(r.ring)], sweep).some((pg) => Math.abs(ringArea(openRing(pg[0]!))) > 0.05)) { next.push(r); continue; }
+          if (r.kind === 'airlock') { next.push(r); continue; }
+          // ein kleiner Nebenraum an der Kurve (überlappt oder angrenzend – auch an der Kurve, der das Band schon nachgab) entfällt ganz
+          // (Garagenboden) statt angeschnitten zu werden; nur große Räume weichen mit einer Kerbe
+          const rv = r.ring.map(toV);
+          const near = [sweep, ...(bandSweep ? [bandSweep] : [])].some((m) => m.some((pg) => { const q = openRing(pg[0]!).map(toV); return rv.some((v) => segDistMin(v, q) < 0.3) || q.some((v) => segDistMin(v, rv) < 0.3); }));
+          if (near && r.area <= SWEEP_DROP_M2) continue;
+          if (!polygonClipping.intersection([closeRing(r.ring)], sweep).some((pg) => Math.abs(ringArea(openRing(pg[0]!))) > 0.05)) { next.push(r); continue; }
           for (const pg of polygonClipping.difference([closeRing(r.ring)], sweep)) {
             const ring = ccw(simplifyRing(openRing(pg[0]!)));
             const area = Math.abs(ringArea(ring));
@@ -2843,6 +2859,130 @@ function bandOf(outline: V[], cores: V[][], blds: { fp: Footprint; w: (p: V) => 
   return band.filter((pg) => Math.abs(ringArea(openRing(pg[0]!))) - pg.slice(1).reduce((n, h) => n + Math.abs(ringArea(openRing(h))), 0) > 4);
 }
 /** Dilatation einer Fläche mit dem Quadrat [−h, h]² in den Achsen du/dv (Minkowski-Summe) */
+/** Nebenräume bzw. Bandstücke bis zu dieser Größe, an die die Schleppkurve der Rampe stößt, entfallen ganz (Nutzer 10.12.2026) */
+const SWEEP_DROP_M2 = 150;
+
+/**
+ * Hofmitte belegen (Nutzer 10.12.2026): in den U-Höfen blieb zwischen den Reihen beider Seiten eine 15–20 m breite Fahrfläche leer –
+ * eine Mittelreihe braucht senkrecht 18 m (Gasse, Platz, Gasse), längs 15 m. Freie Fahrfläche (Hof ohne Stellplätze, ohne die Gasse vor
+ * jedem Platz, ohne Kerne, Rampe und Abfahrt) wird in Reihen belegt – je Richtung der vorhandenen Reihen, senkrecht wo die Tiefe reicht,
+ * sonst Längsparker; jede Reihe mit freier Gasse vor den Plätzen und mindestens drei Plätzen. Bleibt danach ein vorher erreichbarer Platz
+ * unerreichbar, entfallen die zuletzt gesetzten Reihen; neue Plätze ohne Zufahrt entfallen.
+ */
+function fillGaps(Q: V[], cores: V[][], ramp: V[] | null, spots: V[][], props: GarageProps, band: MultiPolygon = []): V[][] {
+  const sw = props.spotWidth ?? 2.5, sd = props.spotDepth ?? 5, aisle = props.aisleWidth ?? 6.5;
+  const R = (x: number) => Math.round(x * 1000) / 1000;
+  const mp = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R(v.x), R(v.y)] as P)))]];
+  const lane = (s: V[], d: number): V[] => { const n = aisleDir(s); return [s[0]!, s[1]!, { x: s[1]!.x + n.x * d, y: s[1]!.y + n.y * d }, { x: s[0]!.x + n.x * d, y: s[0]!.y + n.y * d }]; };
+  const inQ = (p: V) => pointInRing([p.x, p.y], Q.map(toP));
+  const solid: V[][] = [...cores, ...(ramp && ramp.length === 4 ? [ramp] : [])];
+  let F: MultiPolygon;
+  try {
+    const clips: MultiPolygon[] = [...spots.map(mp), ...spots.map((s) => mp(lane(s, aisle))), ...cores.map((K) => mp(K))];
+    if (ramp && ramp.length === 4) {
+      // Rampe und Abfahrt (zwei Gassen lang, Gassenbreite + Spiel)
+      const e0 = { x: (ramp[0]!.x + ramp[1]!.x) / 2, y: (ramp[0]!.y + ramp[1]!.y) / 2 }, e1 = { x: (ramp[2]!.x + ramp[3]!.x) / 2, y: (ramp[2]!.y + ramp[3]!.y) / 2 };
+      const L = Math.hypot(e1.x - e0.x, e1.y - e0.y) || 1, u = { x: (e1.x - e0.x) / L, y: (e1.y - e0.y) / L }, w = { x: -u.y, y: u.x };
+      const hw = Math.max(Math.hypot(ramp[1]!.x - ramp[0]!.x, ramp[1]!.y - ramp[0]!.y), aisle) / 2 + 0.9, k = 2 * aisle;
+      clips.push(mp(ramp), mp([{ x: e1.x + w.x * hw, y: e1.y + w.y * hw }, { x: e1.x + u.x * k + w.x * hw, y: e1.y + u.y * k + w.y * hw }, { x: e1.x + u.x * k - w.x * hw, y: e1.y + u.y * k - w.y * hw }, { x: e1.x - w.x * hw, y: e1.y - w.y * hw }]));
+    }
+    // das Nebenraumband bleibt den Räumen
+    if (band.length) clips.push(band.map((pg) => pg.map((ring) => ring.map(([x, y]) => [R(x), R(y)] as P))));
+    F = polygonClipping.difference(mp(Q), ...clips);
+  } catch {
+    return spots;
+  }
+  if (!F.length) return spots;
+  // Richtungen der vorhandenen Reihen (Front), häufigste zuerst
+  const dirs = new Map<number, number>();
+  for (const s of spots) { const d = Math.round(((Math.atan2(s[1]!.y - s[0]!.y, s[1]!.x - s[0]!.x) * 180) / Math.PI + 360) % 180); dirs.set(d, (dirs.get(d) ?? 0) + 1); }
+  const angs = [...dirs].sort((x, y) => y[1] - x[1]).slice(0, 3).map(([d]) => d);
+  const C = 0.25;
+  /** ein Punkt ist Fahrfläche: im Hof, auf keinem Platz, Kern oder der Rampe */
+  const drivable = (p: V, extra: V[][]) => inQ(p) && !spots.some((s) => pointInRing([p.x, p.y], s.map(toP))) && !extra.some((s) => pointInRing([p.x, p.y], s.map(toP))) && !solid.some((K) => pointInRing([p.x, p.y], K.map(toP)));
+  let bestRows: V[][][] = [];
+  for (const deg of angs) {
+    const th = (deg * Math.PI) / 180, t = { x: Math.cos(th), y: Math.sin(th) }, n = { x: -t.y, y: t.x };
+    const toW = (x: number, y: number): V => ({ x: t.x * x + n.x * y, y: t.y * x + n.y * y });
+    const pts = F.flatMap((pg) => pg[0]!.map(([x, y]) => ({ x: x * t.x + y * t.y, y: x * n.x + y * n.y })));
+    const x0 = Math.min(...pts.map((p) => p.x)), y0 = Math.min(...pts.map((p) => p.y));
+    const nx = Math.ceil((Math.max(...pts.map((p) => p.x)) - x0) / C) + 1, ny = Math.ceil((Math.max(...pts.map((p) => p.y)) - y0) / C) + 1;
+    if (nx * ny > 400000) continue;
+    const ok = new Uint8Array(nx * ny);
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) if (inMP(toW(x0 + (i + 0.5) * C, y0 + (j + 0.5) * C), F)) ok[j * nx + i] = 1;
+    const rows: V[][][] = [];
+    const placed: V[][] = [];
+    for (let iter = 0; iter < 8; iter++) {
+      let best: { row: V[][]; lanes: V[][]; perp: boolean } | null = null;
+      for (const perp of [true, false]) {
+        const d = perp ? sd : GARAGE_PARALLEL.depth, w = perp ? sw : GARAGE_PARALLEL.length, need = perp ? aisle : GARAGE_PARALLEL.aisle;
+        const dj = Math.ceil(d / C - 1e-6);
+        for (let j0 = 0; j0 + dj <= ny; j0++) {
+          const colOk = (i: number) => { for (let j = j0; j < j0 + dj; j++) if (!ok[j * nx + i]) return false; return true; };
+          // je Reihe ein zusammenhängendes Stück (das längste mit gültigen Plätzen)
+          let row: V[][] = [], lanes: V[][] = [];
+          for (let i = 0; i < nx; ) {
+            if (!colOk(i)) { i++; continue; }
+            let i1 = i;
+            while (i1 < nx && colOk(i1)) i1++;
+            const len = (i1 - i) * C, k = Math.floor(len / w + 1e-6), xs = x0 + i * C + (len - k * w) / 2;
+            const ya = y0 + j0 * C, yb = ya + d;
+            const run: V[][] = [], runL: V[][] = [];
+            for (let m = 0; m < k; m++) {
+              const xa = xs + m * w, xb = xa + w;
+              // Front zur Seite mit freier Gasse (unten: Gasse Richtung −n, oben: +n)
+              for (const lo of [true, false]) {
+                const sp = lo ? [toW(xa, ya), toW(xb, ya), toW(xb, yb), toW(xa, yb)] : [toW(xb, yb), toW(xa, yb), toW(xa, ya), toW(xb, ya)];
+                const ln = lane(sp, need);
+                const probes = [0.1, 0.5, 0.9].flatMap((uu) => [0.4, need / 2, need - 0.3].map((vv) => { const f0 = sp[0]!, f1 = sp[1]!, nn = aisleDir(sp); return { x: f0.x + (f1.x - f0.x) * uu + nn.x * vv, y: f0.y + (f1.y - f0.y) * uu + nn.y * vv }; }));
+                if (probes.every((p0) => drivable(p0, [...placed, ...run]) && segDistMin(p0, Q) > 0.2)) { run.push(sp); runL.push(ln); break; }
+              }
+            }
+            if (run.length > row.length) { row = run; lanes = runL; }
+            i = i1;
+          }
+          // zusammenhängend: mindestens drei Plätze
+          if (row.length >= 3 && (!best || row.length > best.row.length || (row.length === best.row.length && perp && !best.perp))) best = { row, lanes, perp };
+        }
+      }
+      if (!best) break;
+      rows.push(best.row);
+      placed.push(...best.row);
+      // Plätze und ihre Gassen sind nicht mehr frei
+      for (const q of [...best.row, ...best.lanes]) {
+        const lq = q.map((p) => ({ x: p.x * t.x + p.y * t.y, y: p.x * n.x + p.y * n.y }));
+        const i0 = Math.max(0, Math.floor((Math.min(...lq.map((p) => p.x)) - x0) / C) - 1), i1 = Math.min(nx - 1, Math.ceil((Math.max(...lq.map((p) => p.x)) - x0) / C) + 1);
+        const j0 = Math.max(0, Math.floor((Math.min(...lq.map((p) => p.y)) - y0) / C) - 1), j1 = Math.min(ny - 1, Math.ceil((Math.max(...lq.map((p) => p.y)) - y0) / C) + 1);
+        for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointInRing([x0 + (i + 0.5) * C, y0 + (j + 0.5) * C], lq.map(toP))) ok[j * nx + i] = 0;
+      }
+    }
+    if (rows.flat().length > bestRows.flat().length) bestRows = rows;
+  }
+  if (!bestRows.length) return spots;
+  // Erreichbarkeit, Reihe für Reihe: eine Reihe bleibt, wenn kein vorher erreichbarer Platz verloren geht und mindestens drei ihrer
+  // Plätze erreichbar sind (eine Reihe quer über der Hauptgasse fiele so heraus, die übrigen nicht)
+  const coresQ = cores.filter((K) => K.some(inQ));
+  // Längsparker liegen an einer Einbahngasse (3,50 m): ihre Zufahrt gilt einspurig, alle übrigen Plätze mit Gegenverkehr
+  const isPar = (q: V[]) => Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y) > 1.8 * Math.hypot(q[3]!.x - q[0]!.x, q[3]!.y - q[0]!.y);
+  const reachSet = (xs: V[][]) => {
+    const two = new Set(reachableWith(Q, coresQ, ramp, props, [], xs));
+    const one = new Set(reachableWith(Q, coresQ, ramp, props, [], xs, true));
+    return new Set(xs.filter((q) => (isPar(q) ? one.has(q) : two.has(q))));
+  };
+  let cur = spots;
+  let had = reachSet(cur);
+  for (const row of bestRows) {
+    const next = [...cur, ...row];
+    const r = reachSet(next);
+    if ([...had].some((s0) => !r.has(s0))) continue;
+    const got = row.filter((s0) => r.has(s0));
+    if (got.length < 3) continue;
+    cur = [...cur, ...got];
+    had = reachSet(cur);
+  }
+  return cur;
+}
+
 function dilateAx(m: MultiPolygon, h: number, du: V, dv: V): MultiPolygon {
   if (!m.length) return m;
   const R3 = (x: number) => Math.round(x * 1000) / 1000;

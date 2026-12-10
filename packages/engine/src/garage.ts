@@ -469,13 +469,20 @@ export function rampTurnBodies(ramp: V[], sg: 1 | -1, s0: number, mg = 0.3): V[]
 
 /**
  * Wendefläche vor der Rampe: ein Pkw kommt aus der Mündung nach links oder rechts um die Ecke – die Kurve darf an der Mündung oder
- * bis zwei Gassen weiter beginnen. `free` prüft einen Punkt (Ecken und Kantenmitten jedes Fahrzeugkörpers mit 0,3 m Abstand)
+ * bis 30 m weiter beginnen (rampTurnStarts). `free` prüft einen Punkt (Ecken und Kantenmitten jedes Fahrzeugkörpers mit 0,3 m Abstand)
  */
 export function rampTurnFree(ramp: V[], aisle: number, free: (p: V) => boolean): boolean {
   if (ramp.length !== 4) return true;
   const pts = (q: V[]) => q.flatMap((p, i) => [p, mul(add(p, q[(i + 1) % 4]!), 0.5)]);
-  for (const s0 of [0, aisle / 2, aisle, 2 * aisle])
-    for (const sg of [1, -1] as const) if (rampTurnBodies(ramp, sg, s0).every((q) => pts(q).every(free))) return true;
+  const a0 = -(DESIGN_CAR.wb + DESIGN_CAR.fo);
+  for (const sg of [1, -1] as const)
+    for (const s0 of rampTurnStarts(aisle)) {
+      const bs = rampTurnBodies(ramp, sg, s0);
+      // die Gerade bis s0: stößt sie an, stößt auch jeder spätere Kurvenbeginn an
+      const nStraight = Math.ceil((s0 - a0) / 0.5 - 1e-9);
+      if (!bs.slice(0, nStraight).every((q) => pts(q).every(free))) break;
+      if (bs.slice(nStraight).every((q) => pts(q).every(free))) return true;
+    }
   return false;
 }
 
@@ -3245,6 +3252,7 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   // oder rechts abbiegen können – Schleppkurve des Bemessungsfahrzeugs (rampTurnBodies) frei von Kernen, Außenwand und Band (Häuser mit
   // Kern), Beginn an der Mündung oder bis zwei Gassen weiter; auf der Rampe selbst ist frei
   const turnOk = (r: V[]): boolean => rampTurnFree(r, a, (q) => polygonInside([q], r, 0) || (polygonInside([q], P, 0) && !cores.some((K) => K.length >= 3 && polygonInside([q], K, 0)) && !coreHouses.some((b) => polygonInside([q], b, 0))));
+  const turnHard = (r: V[]): boolean => rampTurnFree(r, a, (q) => polygonInside([q], r, 0) || (polygonInside([q], P, 0) && !cores.some((K) => K.length >= 3 && polygonInside([q], K, 0))));
   const classOf = (c: Cand): number => {
     if (portalBlocked(c.ramp)) return -1;
     const sec = sectionOf(c.ramp);
@@ -3254,6 +3262,9 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     if (sec === 'part') return 4;
     // Nebenraumband (Nutzer 09.12.2026: Nebenräume unter den Häusern mit Kern, „beachte die Rampenlage“): mündet die Rampe unter ein
     // Haus mit Treppenkern, zerschneidet ihre Abfahrt das Band; ebenso ohne Wendefläche – nur, wenn keine saubere Lage geht (Klassen 5–8)
+    // Klassen 9–12 (Nutzer 10.12.2026, Garage 6afc34: Mündung 1,5 m vor der Wand): auch durch das Band käme kein Pkw um die Kurve – nur
+    // Kerne und Außenwand zählen; solche Lagen erst nach denen, deren Kurve nur das Band schneidet
+    if (!turnHard(c.ramp)) return (c.parallel ? 2 : 0) + (sec === 'in' ? 1 : 0) + 9;
     return (c.parallel ? 2 : 0) + (sec === 'in' ? 1 : 0) + (mouthInBand(c.ramp) || !turnOk(c.ramp) ? 5 : 0);
   };
   // Längsrampe: die breiteste Lage, deren Klasse zulässig ist – füllt die breite Rampe den Streifen nur, indem sie halb unter die
@@ -3269,8 +3280,9 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     if (!classed) return pick(group);
     let fallback: { ramp: V[] | null; spots: number; cls: number } | null = null;
     let best: { ramp: V[] | null; spots: number; cls: number } | null = null;
-    // saubere Klassen, dann die mit Mündung im Band, zuletzt teilweise unter dem Gebäude (Klasse 4) – die späteren nur ohne frühere
-    for (const k of [0, 1, 2, 3, 5, 6, 7, 8, 4]) {
+    // saubere Klassen, dann die mit Mündung im Band, dann ohne mögliche Kurve, zuletzt teilweise unter dem Gebäude (Klasse 4) – die
+    // späteren nur ohne frühere
+    for (const k of [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 4]) {
       if ((k >= 4) && best) break;
       const g = group.filter((c) => classed.find((x) => x.c === c)!.k === k);
       if (!g.length) continue;
