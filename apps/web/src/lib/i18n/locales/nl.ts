@@ -5376,5 +5376,17 @@ const dict: Record<string, string> = {
   "Replaces the furniture with the best checked standard furnishing for this room type": "Vervangt de meubels door de beste gecontroleerde standaardinrichting voor dit ruimtetype",
   "Refurnished a room ({n} pieces)": "Ruimte opnieuw ingericht ({n} {n:meubel|meubels})",
   "Rearranged furniture ({n} moves)": "Meubels geordend ({n} {n:verplaatsing|verplaatsingen})",
+  "Completing the plan …": "Plattegrond wordt aangevuld …",
+  "Nothing could be added automatically; {n} finding(s) remain.": "Niets automatisch aan te vullen; {n} {n:bevinding blijft|bevindingen blijven}.",
+  "The plan is complete: every room is reachable, lit and furnished.": "De plattegrond is compleet: elke ruimte is bereikbaar, belicht en ingericht.",
+  "{n} door(s) added": "{n} {n:deur|deuren} toegevoegd",
+  "{n} window(s) added": "{n} {n:raam|ramen} toegevoegd",
+  "{n} window(s) widened": "{n} {n:raam|ramen} verbreed",
+  "{n} room(s) furnished": "{n} {n:ruimte|ruimtes} ingericht",
+  "{n} finding(s) remain": "{n} {n:bevinding blijft|bevindingen blijven}",
+  "Complete plan": "Plattegrond aanvullen",
+  "Adds a missing door and window area and furnishes this room if it is empty": "Voegt een ontbrekende deur en raamoppervlak toe en richt de ruimte in als die leeg is",
+  "Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms": "Voegt ontbrekende deuren toe, vergroot raamoppervlakken onder een achtste en richt lege ruimtes in",
+  "Completed the plan ({n} steps)": "Plattegrond aangevuld ({n} {n:stap|stappen})",
 };
 export default dict;

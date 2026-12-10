@@ -5376,5 +5376,17 @@ const dict: Record<string, string> = {
   "Replaces the furniture with the best checked standard furnishing for this room type": "Zastępuje meble najlepszym sprawdzonym standardowym umeblowaniem dla tego typu pomieszczenia",
   "Refurnished a room ({n} pieces)": "Umeblowano ponownie ({n} {n:mebel|mebli})",
   "Rearranged furniture ({n} moves)": "Uporządkowano meble ({n} {n:przesunięcie|przesunięć})",
+  "Completing the plan …": "Uzupełnianie rzutu …",
+  "Nothing could be added automatically; {n} finding(s) remain.": "Nic nie da się uzupełnić automatycznie; pozostało ustaleń: {n}.",
+  "The plan is complete: every room is reachable, lit and furnished.": "Rzut jest kompletny: każde pomieszczenie jest dostępne, doświetlone i umeblowane.",
+  "{n} door(s) added": "Dodane drzwi: {n}",
+  "{n} window(s) added": "Dodane okna: {n}",
+  "{n} window(s) widened": "Poszerzone okna: {n}",
+  "{n} room(s) furnished": "Umeblowane pomieszczenia: {n}",
+  "{n} finding(s) remain": "Pozostało ustaleń: {n}",
+  "Complete plan": "Uzupełnij rzut",
+  "Adds a missing door and window area and furnishes this room if it is empty": "Dodaje brakujące drzwi i powierzchnię okien oraz umeblowuje pomieszczenie, jeśli jest puste",
+  "Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms": "Dodaje brakujące drzwi, powiększa powierzchnie okien poniżej jednej ósmej i umeblowuje puste pomieszczenia",
+  "Completed the plan ({n} steps)": "Rzut uzupełniony (kroki: {n})",
 };
 export default dict;

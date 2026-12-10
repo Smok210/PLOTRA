@@ -5376,5 +5376,17 @@ const dict: Record<string, string> = {
   "Replaces the furniture with the best checked standard furnishing for this room type": "Ersätter möblerna med den bästa kontrollerade standardmöbleringen för rumstypen",
   "Refurnished a room ({n} pieces)": "Rummet ommöblerat ({n} {n:möbel|möbler})",
   "Rearranged furniture ({n} moves)": "Möbler ordnade ({n} {n:flytt|flyttar})",
+  "Completing the plan …": "Planen kompletteras …",
+  "Nothing could be added automatically; {n} finding(s) remain.": "Inget kunde kompletteras automatiskt; {n} {n:anmärkning kvarstår|anmärkningar kvarstår}.",
+  "The plan is complete: every room is reachable, lit and furnished.": "Planen är komplett: varje rum är nåbart, har dagsljus och är möblerat.",
+  "{n} door(s) added": "{n} {n:dörr|dörrar} tillagda",
+  "{n} window(s) added": "{n} {n:fönster|fönster} tillagda",
+  "{n} window(s) widened": "{n} {n:fönster|fönster} breddade",
+  "{n} room(s) furnished": "{n} {n:rum|rum} möblerade",
+  "{n} finding(s) remain": "{n} {n:anmärkning kvarstår|anmärkningar kvarstår}",
+  "Complete plan": "Komplettera planen",
+  "Adds a missing door and window area and furnishes this room if it is empty": "Lägger till saknad dörr och fönsteryta och möblerar rummet om det är tomt",
+  "Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms": "Lägger till saknade dörrar, förstorar fönsterytor under en åttondel och möblerar tomma rum",
+  "Completed the plan ({n} steps)": "Planen kompletterad ({n} {n:steg|steg})",
 };
 export default dict;

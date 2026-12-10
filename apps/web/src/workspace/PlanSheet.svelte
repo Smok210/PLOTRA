@@ -60,6 +60,7 @@
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
   import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
+  import { completePlan } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
@@ -898,6 +899,53 @@
     editBlock = bi;
     if (!planEditor.pushGroup(building.id, bi, ops, 'tidy')) return;
     noteRoom(left ? t('{a} piece(s) of furniture rearranged; {b} still with findings.', { a: fixed, b: left }) : t('{a} piece(s) of furniture rearranged.', { a: fixed }));
+  }
+  /**
+   * Plan vervollständigen (planComplete.ts): fehlende Türen, Fensterfläche unter einem Achtel und leere Räume im Abschnitt bzw. im
+   * gewählten Raum, ein Schritt. Die Suche dauert bei vielen leeren Räumen ein paar Sekunden: erst die Meldung zeigen, dann rechnen.
+   */
+  let completing = $state(false);
+  function completeBlock() {
+    if (!building || completing) return;
+    const bid = building.id;
+    // gewählter Raum: nur er; sonst alle Abschnitte des Blatts
+    const roomSel = sel?.kind === 'room' && !sel.common ? sel : null;
+    const blocks = roomSel ? [roomSel.blockIndex] : shown.map((x) => x.blockIndex);
+    const only = roomSel ? new Set([roomSel.id]) : undefined;
+    completing = true;
+    noteRoom(t('Completing the plan …'));
+    setTimeout(() => {
+      try {
+        const sum = { ops: 0, doors: 0, added: 0, widened: 0, furnished: 0, left: 0 };
+        for (const bi of blocks) {
+          const item = detailed.find((x) => x.blockIndex === bi);
+          if (!item) continue;
+          planEditor.begin(bid, bi, item.variant);
+          const e = planEditor.entry(bid, bi);
+          if (!e?.base) continue;
+          const r = completePlan(e.base, e.ops, { newId: (prefix, seed) => newId(bi, prefix, seed), only });
+          sum.left += r.left.access.length + r.left.light.length;
+          if (!r.ops.length) continue;
+          editBlock = bi;
+          if (!planEditor.pushGroup(bid, bi, r.ops, 'complete')) continue;
+          sum.ops += r.ops.length;
+          sum.doors += r.doors;
+          sum.added += r.windows.added;
+          sum.widened += r.windows.widened;
+          sum.furnished += r.furnished;
+        }
+        if (!sum.ops) { noteRoom(sum.left ? t('Nothing could be added automatically; {n} finding(s) remain.', { n: sum.left }) : t('The plan is complete: every room is reachable, lit and furnished.')); return; }
+        const parts: string[] = [];
+        if (sum.doors) parts.push(t('{n} door(s) added', { n: sum.doors }));
+        if (sum.added) parts.push(t('{n} window(s) added', { n: sum.added }));
+        if (sum.widened) parts.push(t('{n} window(s) widened', { n: sum.widened }));
+        if (sum.furnished) parts.push(t('{n} room(s) furnished', { n: sum.furnished }));
+        if (sum.left) parts.push(t('{n} finding(s) remain', { n: sum.left }));
+        noteRoom(parts.join(' · '));
+      } finally {
+        completing = false;
+      }
+    }, 30);
   }
   // ---- E2b/E2c: Wände löschen und einfügen, Türen setzen und entfernen, Möbel aus dem Katalog ----
   /** neue Kennung, eindeutig im Abschnitt (deterministisch aus Art, Bezug und Zahl der bisherigen Schritte) */
@@ -2938,6 +2986,7 @@
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="layout" label={t('Arrange furniture')} description={sel?.kind === 'room' ? t('Moves furniture with clearance findings in this room to the best free spot') : t('Moves furniture with clearance findings to the best free spot in its room')} placement="bottom" onclick={tidyBlock} />
+          <IconButton size="small" icon="step-check" label={t('Complete plan')} description={sel?.kind === 'room' ? t('Adds a missing door and window area and furnishes this room if it is empty') : t('Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms')} placement="bottom" disabled={completing} onclick={completeBlock} />
           {#if !ws.readOnly}<IconButton size="small" icon="plotra" label={t('Ask the assistant')} description={chosen ? t('About the selection in the plan') : t('About this floor plan')} placement="bottom" onclick={askAssistant} />{/if}
           <span class="sep"></span>
           {#if draw.active}

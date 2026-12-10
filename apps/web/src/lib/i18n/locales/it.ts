@@ -5376,5 +5376,17 @@ const dict: Record<string, string> = {
   "Replaces the furniture with the best checked standard furnishing for this room type": "Sostituisce gli arredi con il miglior arredamento standard verificato per questo tipo di locale",
   "Refurnished a room ({n} pieces)": "Locale riarredato ({n} {n:arredo|arredi})",
   "Rearranged furniture ({n} moves)": "Arredi riordinati ({n} {n:spostamento|spostamenti})",
+  "Completing the plan …": "Completamento della pianta …",
+  "Nothing could be added automatically; {n} finding(s) remain.": "Nulla da integrare automaticamente; {n} {n:rilievo resta|rilievi restano}.",
+  "The plan is complete: every room is reachable, lit and furnished.": "La pianta è completa: ogni vano è raggiungibile, illuminato e arredato.",
+  "{n} door(s) added": "{n} {n:porta aggiunta|porte aggiunte}",
+  "{n} window(s) added": "{n} {n:finestra aggiunta|finestre aggiunte}",
+  "{n} window(s) widened": "{n} {n:finestra allargata|finestre allargate}",
+  "{n} room(s) furnished": "{n} {n:vano arredato|vani arredati}",
+  "{n} finding(s) remain": "{n} {n:rilievo resta|rilievi restano}",
+  "Complete plan": "Completa la pianta",
+  "Adds a missing door and window area and furnishes this room if it is empty": "Aggiunge una porta e una superficie finestrata mancanti e arreda il vano se è vuoto",
+  "Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms": "Aggiunge le porte mancanti, ingrandisce le superfici finestrate sotto un ottavo e arreda i vani vuoti",
+  "Completed the plan ({n} steps)": "Pianta completata ({n} {n:passo|passi})",
 };
 export default dict;

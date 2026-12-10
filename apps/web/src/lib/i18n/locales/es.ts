@@ -5376,5 +5376,17 @@ const dict: Record<string, string> = {
   "Replaces the furniture with the best checked standard furnishing for this room type": "Sustituye los muebles por el mejor mobiliario estándar comprobado para este tipo de estancia",
   "Refurnished a room ({n} pieces)": "Estancia amueblada de nuevo ({n} {n:mueble|muebles})",
   "Rearranged furniture ({n} moves)": "Muebles ordenados ({n} {n:movimiento|movimientos})",
+  "Completing the plan …": "Completando el plano …",
+  "Nothing could be added automatically; {n} finding(s) remain.": "Nada que completar automáticamente; {n} {n:hallazgo sigue|hallazgos siguen}.",
+  "The plan is complete: every room is reachable, lit and furnished.": "El plano está completo: cada estancia es accesible, iluminada y amueblada.",
+  "{n} door(s) added": "{n} {n:puerta añadida|puertas añadidas}",
+  "{n} window(s) added": "{n} {n:ventana añadida|ventanas añadidas}",
+  "{n} window(s) widened": "{n} {n:ventana ensanchada|ventanas ensanchadas}",
+  "{n} room(s) furnished": "{n} {n:estancia amueblada|estancias amuebladas}",
+  "{n} finding(s) remain": "{n} {n:hallazgo sigue|hallazgos siguen}",
+  "Complete plan": "Completar el plano",
+  "Adds a missing door and window area and furnishes this room if it is empty": "Añade una puerta y superficie de ventana que falten y amuebla la estancia si está vacía",
+  "Adds missing doors, enlarges window areas below one eighth and furnishes empty rooms": "Añade puertas que faltan, amplía superficies de ventana inferiores a un octavo y amuebla estancias vacías",
+  "Completed the plan ({n} steps)": "Plano completado ({n} {n:paso|pasos})",
 };
 export default dict;
