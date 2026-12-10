@@ -3421,8 +3421,8 @@ function orthoCells(partsLoc: V[][], zl: V[], x0: number, x1: number, y0: number
  * it grows on all sides beyond the buildings, never beyond the zone (plot). The fewest levels that can meet the demand
  * are used, and for them the smallest garage that still meets it (bisection on the size).
  */
-/** seitliches Wachsen der Garage über die Gebäudekanten hinaus (bis 10.12.2026 an, wenn Plätze fehlten) */
-const GROW_BEYOND_BLOCK = false;
+/** Mindestabstand Hauskante–Grenze, ab dem die Garage zu dieser Seite wächst (m; eine Platzreihe samt Zugabe) */
+const SIDE_MIN_ROOM = 7.5;
 
 export function planGarageSized(
   zone: V[],
@@ -3497,26 +3497,36 @@ export function planGarageSized(
    * clipSides voll, an der Grenze beschnitten), Kanten zur Straße bleiben; danach auf das Rechteck [x0,x1]×[y0,y1] beschnitten
    * (Rückschnitt der Längsseite)
    */
+  /** Abstand je Hüllkante bis zur Grenze: so tief, wie der Streifen davor ganz im Grundstück liegt */
+  const spotD = gp(props).d;
+  const roomMemo = new Map<number, number>();
+  const sideRoom = (e: (typeof hullEdges)[number]): number => {
+    const k = hullEdges.indexOf(e);
+    const hit = roomMemo.get(k);
+    if (hit !== undefined) return hit;
+    const fit = (q: V[]) => polygonInside(q, zl, 0.05);
+    const band = (g: number): V[] => [e.a, e.b, add(e.b, mul(e.n, g)), add(e.a, mul(e.n, g))];
+    let r = 0;
+    if (fit(band(0.05))) {
+      let lo = 0.05, hi = Math.max(zx1 - zx0, zy1 - zy0);
+      for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (fit(band(m))) lo = m; else hi = m; }
+      r = lo;
+    }
+    roomMemo.set(k, r);
+    return r;
+  };
   const blockAt = (s: number, x0: number, x1: number, y0: number, y1: number): V[] => {
     const fit = (q: V[]) => polygonInside(q, zl, 0.05);
     const growOf = (e: (typeof hullEdges)[number]): number => {
-      // Nutzer 10.12.2026 (Garage 6b0f49e467): „Garagenumriss an der Häuserkante der oberirdischen Geschosse statt dieser Aufweitung“ –
-      // über die Seiten ohne Straße wächst die Garage nicht mehr (fehlen Plätze, kommt eine Ebene dazu); zur Straße bleibt der Streifen
-      // für Rampe und Zufahrt (extent)
-      if (!GROW_BEYOND_BLOCK) return 0;
       if (s <= 0) return 0;
       if (growable.length && !growable.includes(e.side)) return 0;
       if (clipSides === 'all' || clipSides.has(e.side)) return s;
-      const band = (g: number): V[] => [e.a, e.b, add(e.b, mul(e.n, g)), add(e.a, mul(e.n, g))];
-      if (!fit(band(0.05))) return 0;
-      if (fit(band(s))) return s;
-      let lo = 0.05, hi = s;
-      for (let i = 0; i < 12; i++) {
-        const m = (lo + hi) / 2;
-        if (fit(band(m))) lo = m;
-        else hi = m;
-      }
-      return lo < 0.5 ? 0 : lo;
+      // Nutzer 10.12.2026: wachsen nur zu Seiten mit genug Platz bis zur Grenze – ein schmaler Streifen von wenigen Metern lohnt Geometrie
+      // und Erdbau nicht (dann bleibt die Wand an der Hauskante, die Garage wächst zur anderen Seite); und nie um weniger als eine
+      // Platztiefe
+      const room = sideRoom(e);
+      if (room < SIDE_MIN_ROOM || s < spotD) return 0;
+      return Math.min(s, room);
     };
     const big = Math.max(zx1 - zx0, zy1 - zy0) + 10;
     let p: V[] = [{ x: zx0 - big, y: zy0 - big }, { x: zx1 + big, y: zy0 - big }, { x: zx1 + big, y: zy1 + big }, { x: zx0 - big, y: zy1 + big }];

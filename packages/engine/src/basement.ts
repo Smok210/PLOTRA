@@ -1172,8 +1172,13 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
         // freie Hoffläche in Reihen belegen (fillGaps)
         const coresQ1 = cores.filter((K) => K.every((v) => pointInRing([v.x, v.y], r1!.Q.map(toP)) || segDistMin(v, r1!.Q) < 0.05));
         const filled = fillGaps(r1.Q, coresQ1, ramp, r1.l.spots, props, bandM);
-        lay1 = filled.length > r1.l.spots.length ? { ...r1.l, spots: filled } : r1.l;
-        Q1 = r1.Q;
+        // Nutzer 10.12.2026 (6b0f49e467: Band 26 statt 44 Plätze): das Band unter den Gebäuden gilt nur, wenn es nach dem Belegen des
+        // Hofs höchstens 15 % der Plätze kostet – sonst die Belegung der ganzen Garage, die Räume legen sich um die Plätze (überzählige
+        // Plätze gibt sie danach wie immer an die Räume ab)
+        if (Math.max(filled.length, r1.l.spots.length) >= 0.85 * rest.spots.length) {
+          lay1 = filled.length > r1.l.spots.length ? { ...r1.l, spots: filled } : r1.l;
+          Q1 = r1.Q;
+        }
       }
     } catch {
       // Rückfall: volles Layout
@@ -2625,6 +2630,31 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       }
     }
   }
+  // Räume als Hindernis der Fahrprüfung, ohne Rampe, Abfahrt und Schleppkurve: ein Raum, der dort anliegt, verdeckte sonst den Start der
+  // Prüfung, und alles galt als unerreichbar
+  const reachClear: MultiPolygon = (() => {
+    if (!ramp || ramp.length !== 4) return [];
+    const R4 = (x: number) => Math.round(x * 1000) / 1000;
+    const mq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+    try {
+      const z = rampZones(ramp, props.aisleWidth ?? 6.5);
+      const sw0 = turnBodies ? rampSweep(turnBodies) : null;
+      return polygonClipping.union(mq(z.occupied), ...z.maneuvering.map(mq), ...(sw0 ? [sw0] : []));
+    } catch {
+      return [];
+    }
+  })();
+  const reachObs = (rs: V[][]): V[][] => {
+    if (!reachClear.length) return rs;
+    const R4 = (x: number) => Math.round(x * 1000) / 1000;
+    return rs.flatMap((q) => {
+      try {
+        return polygonClipping.difference([[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]], reachClear).filter((pg) => pg.length === 1).map((pg) => openRing(pg[0]!).map(toV));
+      } catch {
+        return [q];
+      }
+    });
+  };
   // ---- Restfläche an der Rampe (Nutzer 10.12.2026: „ungenutzte Fläche an der Rampe zu Nebenräumen und Stellplätzen erweitern“): freier
   // Boden bis 15 m um die Rampe, der weder Kurve, Abfahrt, Platz noch Gasse vor einem Platz ist, wird dem Nebenraum zugeschlagen, an den er
   // grenzt – nur, wenn danach kein Platz seine Zufahrt verliert
@@ -2642,6 +2672,8 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       const sw = turnBodies ? rampSweep(turnBodies) : null;
       const clips: MultiPolygon[] = [...cores, ramp, ...(sw ? [] : [mouthLane]), ...spotsT, ...spotsT.map(laneOf)].map(mpq);
       if (sw) clips.push(sw);
+      // Rampe, Abfahrt und Wendefläche davor bleiben frei (die Fahrprüfung nimmt sie aus den Räumen heraus)
+      if (reachClear.length) clips.push(reachClear);
       // gerade Wände statt der Kurve folgen (Nutzer 10.12.2026): ein Nebenraum wächst über eine seiner Kanten als Rechteck in die freie
       // Fläche, so tief, wie nichts im Weg ist; er bleibt so rechtwinklig wie vorher
       const areaMP = (m: MultiPolygon) => m.reduce((t, pg) => t + pg.reduce((u, r, i) => u + (i ? -1 : 1) * Math.abs(ringArea(openRing(r))), 0), 0);
@@ -2654,7 +2686,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
         for (const c of clips) if (areaMP(polygonClipping.intersection(m, c)) > 0.05) return true;
         return rooms.some((r, j) => j !== skip && areaMP(polygonClipping.intersection(m, mpq(r.ring.map(toV)))) > 0.05);
       };
-      const blockers = (rs: GarageRoom[]) => rs.map((r) => r.ring.map(toV));
+      const blockers = (rs: GarageRoom[]) => reachObs(rs.map((r) => r.ring.map(toV)));
       let base = reachableWith(outline, cores, ramp, props, blockers(rooms), spotsT).length;
       for (let pass = 0; pass < 3; pass++) {
         let grew = false;
@@ -2792,17 +2824,35 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   const obstacles = rooms.map((r) => r.ring.map(toV));
   // Gassen bis an die Außenwand (kein Reststreifen zwischen Gasse und Wand)
   // Nutzer 10.12.2026: ein Platz, dessen Zufahrt ein Nebenraum verbaut („auf der Rückseite der anderen Stellplätze nicht erreichbar“),
-  // entfällt – die Plätze wurden vor dem Zuschnitt der Räume gesetzt (Längsparker einspurig geprüft)
+  // entfällt – die Plätze wurden vor dem Zuschnitt der Räume gesetzt. Geprüft an der Gasse vor dem Platz (die Fahrprüfung mit Räumen
+  // als Hindernis kippt, wenn ein Raum an der Mündung liegt)
   if (rooms.length && spotsT.length) {
+    // die Gasse vor dem Platz (Fahrzeuglänge tief, ohne die äußeren 0,3 m) liegt zu einem guten Teil in einem Nebenraum
+    const R4 = (x: number) => Math.round(x * 1000) / 1000;
+    const mpq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+    const roomMP = rooms.map((r) => mpq(r.ring.map(toV)));
+    const blockedFront = (q: V[]): boolean => {
+      const n = aisleDir(q), f0 = q[0]!, f1 = q[1]!, L = Math.hypot(f1.x - f0.x, f1.y - f0.y) || 1, t = { x: (f1.x - f0.x) / L, y: (f1.y - f0.y) / L };
+      const a0 = { x: f0.x + t.x * 0.3, y: f0.y + t.y * 0.3 }, a1 = { x: f1.x - t.x * 0.3, y: f1.y - t.y * 0.3 }, D = 4.7;
+      const lane = mpq([a0, a1, { x: a1.x + n.x * D, y: a1.y + n.y * D }, { x: a0.x + n.x * D, y: a0.y + n.y * D }]);
+      const area = (L - 0.6) * D;
+      try {
+        const hit = roomMP.reduce((t0, m) => t0 + polygonClipping.intersection(lane, m).reduce((u, pg) => u + pg.reduce((w, r, i) => w + (i ? -1 : 1) * Math.abs(ringArea(openRing(r))), 0), 0), 0);
+        return hit > 0.25 * area;
+      } catch {
+        return false;
+      }
+    };
+    // und erreichbar: mit den Räumen als Hindernis (ohne Mündung und Kurve), soweit ohne Räume erreichbar (die Fahrprüfung des Rasters
+    // bleibt sonst maßgebend); Längsparker einspurig
     const isPar = (q: V[]) => Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y) > 4;
-    // nur, was erst die Räume verbauen (ohne Räume erreichbar) – die Fahrprüfung des Rasters bleibt maßgebend
     const reach = (obs: V[][]) => {
       const two = new Set(reachableWith(outline, cores, ramp, props, obs, spotsT));
       const one = spotsT.some(isPar) ? new Set(reachableWith(outline, cores, ramp, props, obs, spotsT, true)) : two;
       return (q: V[]) => (isPar(q) ? one : two).has(q);
     };
-    const withR = reach(obstacles), without = reach([]);
-    const ok = spotsT.filter((q) => withR(q) || !without(q));
+    const withR = reach(reachObs(obstacles)), without = reach([]);
+    const ok = spotsT.filter((q) => !blockedFront(q) && (withR(q) || !without(q)));
     if (ok.length < spotsT.length) spotsT = ok;
   }
   const first: GarageLayout = { ...lay1, spots: spotsT, ...(turnBodies ? { rampTurn: turnBodies } : {}), ...(lay1.drives ? { drives: drivesToWalls(lay1.drives, P0, [...cores, ...(ramp ? [ramp] : []), ...spotsT, ...obstacles]) } : {}) };
