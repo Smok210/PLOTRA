@@ -2,6 +2,7 @@
   import { PAL } from '../../lib/palette.gen';
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
+  import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -320,20 +321,46 @@
       };
       const buildingColors = each ? Object.fromEntries(renderBuildings.map((b) => [b.id, colorOf(b)])) : undefined;
       const designs = renderBuildings.flatMap((b) => designOf(b) ?? []);
+      // Bauteilkarte (Dok. 115 Stufe A): Wand- und Dachmaterial je Gebäude – aus der Gestaltung, sonst aus diesem Panel
+      const parts: PartMapInput | undefined =
+        style === 'physicalModel'
+          ? undefined
+          : {
+              buildings: Object.fromEntries(
+                renderBuildings.map((b) => {
+                  const d = designOf(b);
+                  return [
+                    b.id,
+                    d
+                      ? { wall: `design:${d.wall}`, roof: `design:${d.roof}`, pitchedRoof: null }
+                      : { wall: panelWall(matOf(b.id)), roof: panelRoof(roof), pitchedRoof: roof === 'clayTile' || roof === 'standingSeam' ? panelRoof(roof) : null }
+                  ];
+                })
+              ),
+              skipPlainFrames: windowFrames !== 'auto'
+            };
       const shot = view.captureForRender({
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
-        maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined
+        maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
+        parts,
+        // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
+        buildingPatterns: style === 'photorealistic' ? Object.fromEntries(renderBuildings.map((b) => [b.id, parts?.buildings[b.id]?.wall ?? null])) : undefined
       });
       // Material je Gebäude mit Bildposition (nur Gebäude, die im Bild sind)
       const buildingMaterials = each
         ? renderBuildings.filter((b) => shot.positions[b.id]).map((b) => ({ material: matOf(b.id), ...shot.positions[b.id] }))
         : undefined;
       const legend = shot.mask && shot.maskLegend.length ? shot.maskLegend : undefined;
-      // ans Modell geht nur die Grenzlinienkarte (oder keine); die farbige Karte bleibt im Browser
-      const mask = legend && materialMap === 'outline' ? await outlineMask(shot.mask!) : undefined;
+      // ans Modell geht nur die Grenzlinienkarte (oder keine); die Bauteilkarte geht nur an den Server (Tabelle, Materialtreue)
+      const mask = legend && materialMap === 'outline' ? await outlineMask(shot.mask!, 0) : undefined;
+      const partsBody =
+        shot.partMap && shot.partLegend?.length
+          ? { partLegend: shot.partLegend, partPositions: Object.fromEntries(Object.entries(shot.positions).filter(([id]) => parts?.buildings[id])) }
+          : {};
       return {
         shot: { ...shot, mask },
         ...settings(withPhoto, aspectRatio),
+        ...partsBody,
         buildingMaterials,
         materialLegend: legend,
         ...(legend ? { materialMapKind: materialMap } : {})
@@ -344,13 +371,14 @@
   }
 
   // Admin: Test-Capture – Eingabebild, Linienzeichnung und Prompt ansehen, ohne das Modell aufzurufen
-  let testShot = $state<{ image: string; lines: string; mask?: string; prompt: string; model: string } | null>(null);
+  let testShot = $state<{ image: string; lines: string; mask?: string; partMap?: string; prompt: string; model: string } | null>(null);
   async function testCapture() {
     if (!ws.view) return;
     try {
       const { shot, ...body } = await shoot();
-      const p = await renderApi.preview(reference ? { ...body, referencePurposes: references.map((r) => r.purpose) } : body);
-      testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, prompt: p.prompt, model: p.model };
+      const withParts = shot.partMap && body.partLegend ? { ...body, partMap: shot.partMap } : body;
+      const p = await renderApi.preview(reference ? { ...withParts, referencePurposes: references.map((r) => r.purpose) } : withParts);
+      testShot = { image: shot.image, lines: shot.lines, mask: shot.mask, partMap: shot.partMap, prompt: p.prompt, model: p.model };
     } catch (e) {
       notify.error(tServer((e as Error).message));
     }
@@ -371,6 +399,7 @@
         capture: b64(shot.image),
         lineDrawing: b64(shot.lines),
         ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
+        ...(shot.partMap && body.partLegend ? { partMap: b64(shot.partMap) } : {}),
         ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {})
       });
       spendCredits(sizeCost);
@@ -753,7 +782,7 @@
     {#if $quota.data?.admin && lightbox.prompt}
       <details class="admin">
         <summary>{t('Prompt and check (admin)')}</summary>
-        <p class="meta">{lightbox.model} · {t('Edge fidelity')} {lightbox.fidelity ?? '–'} · {t('Attempts')} {lightbox.attempts ?? 1} · {Math.round(Number(lightbox.elapsedMs ?? 0) / 100) / 10} s</p>
+        <p class="meta">{lightbox.model} · {t('Edge fidelity')} {lightbox.fidelity ?? '–'} ·{#if lightbox.materialFidelity} {t('Material fidelity')} {lightbox.materialFidelity.score}{#if lightbox.materialFidelity.misses.length} ({lightbox.materialFidelity.misses.map((m) => `${m.building}/${m.part}`).join(', ')}){/if} ·{/if} {t('Attempts')} {lightbox.attempts ?? 1} · {Math.round(Number(lightbox.elapsedMs ?? 0) / 100) / 10} s</p>
         <pre>{lightbox.prompt}</pre>
         <Button loading={comparing} onclick={() => lightbox && compare(lightbox)}>{lightbox.provider === 'qwen' ? t('Render again with Premium (Gemini)') : t('Render again with Standard (Qwen)')}</Button>
         {#if lightbox.materialMap !== undefined && lightbox.provider !== 'qwen'}
@@ -769,6 +798,7 @@
       <figure><img src={testShot.image} alt={t('Input image for the model')} /><figcaption>{t('Input image for the model')}</figcaption></figure>
       <figure><img src={testShot.lines} alt={t('Line drawing for the edge check')} /><figcaption>{t('Line drawing for the edge check')}</figcaption></figure>
       {#if testShot.mask}<figure><img src={testShot.mask} alt={t('Material map for the model')} /><figcaption>{t('Material map for the model')}</figcaption></figure>{/if}
+      {#if testShot.partMap}<figure><img src={testShot.partMap} alt={t('Part map (not sent to the model)')} /><figcaption>{t('Part map (not sent to the model)')}</figcaption></figure>{/if}
     </div>
     <p class="meta">{testShot.model} · {testShot.prompt.length} {t('characters')}</p>
     <pre class="test-prompt">{testShot.prompt}</pre>

@@ -203,7 +203,7 @@
           </button>
           {#each arrangements as a (a.key)}
             <button role="radio" class="opt" aria-checked={garage.arrangement === a.key} class:on={garage.arrangement === a.key} class:best={a.spots === bestN && a.spots > 0} disabled={locked || a.spots === 0} onclick={() => setArrangement(a.key)}>
-              <span class="name"><Glyph kind="spot" value={a.angle} size={16} /><span>{a.angle}° · {a.dir === 'long' ? t('aisles along the long side') : t('aisles across')}<span class="sub">{t('aisle {m} m', { m: formatNumber(a.aisle, 2) })}{a.angle < 90 ? ` · ${t('one-way')}` : ''}{a.deadEnds ? ` · ${t('{n} dead end(s)', { n: a.deadEnds })}` : ''}</span></span></span>
+              <span class="name"><Glyph kind="spot" value={a.angle} size={16} /><span>{a.key === 'netz' ? t('Aisle network') : `${a.angle}° · ${a.dir === 'long' ? t('aisles along the long side') : t('aisles across')}`}<span class="sub">{a.key === 'netz' ? `${t('two-way, ramp into an aisle')} · ` : ''}{t('aisle {m} m', { m: formatNumber(a.aisle, 2) })}{a.angle < 90 ? ` · ${t('one-way')}` : ''}{a.deadEnds ? ` · ${t('{n} dead end(s)', { n: a.deadEnds })}` : ''}</span></span></span>
               <b class="hk-num">{formatNumber(a.spots, 0)}</b>
             </button>
           {/each}

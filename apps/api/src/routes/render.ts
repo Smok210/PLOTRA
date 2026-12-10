@@ -15,6 +15,7 @@ import { generateRenderImage } from '../lib/renderImage.js';
 import { QWEN_LINES_NOTE, QWEN_NEGATIVE, QWEN_PHOTO_PREFIX, generateQwenImage, qwenCostUsd, qwenSize } from '../lib/renderQwen.js';
 import type { RenderSize } from '../config.js';
 import { edgeFidelity } from '../lib/renderFidelity.js';
+import { PART_KINDS, analysePartMap, materialFidelity, type MaterialFidelity, type PartLegendEntry, type PartRegion } from '../lib/renderParts.js';
 import {
   ASPECT_RATIOS,
   BACKGROUNDS,
@@ -93,6 +94,24 @@ const renderFields = z
     materialLegend: z.array(z.enum(MASK_MATERIAL_IDS)).max(8).optional(),
     /** Art der Karte: Grenzlinien (Standard des Clients), keine Karte oder – ältere Clients – reine Farben */
     materialMapKind: z.enum(MATERIAL_MAP_KINDS).optional(),
+    /**
+     * Bauteilkarte (Dok. 115 Stufe A): jede Fläche der geplanten Gebäude in einer exakten Kennfarbe je Gebäude × Bauteil × Material.
+     * Geht nie ans Modell – der Server macht daraus die Bauteiltabelle im Prompt und misst die Materialtreue.
+     */
+    partMap: png64.optional(),
+    partLegend: z
+      .array(
+        z.object({
+          colour: z.string().regex(/^#[0-9a-f]{6}$/),
+          building: z.string().max(64),
+          part: z.enum(PART_KINDS),
+          material: z.string().max(40),
+        }),
+      )
+      .max(400)
+      .optional(),
+    /** Bildposition je Gebäude (−1…1, Mitte der Hülle) für die Nummerierung von links nach rechts */
+    partPositions: z.record(z.string().max(64), z.object({ x: z.number().min(-2).max(2), y: z.number().min(-2).max(2) })).optional(),
     adherence: z.enum(ADHERENCES).optional(),
     crowd: z.enum(CROWDS).optional(),
     paving: z.enum(PAVINGS).optional(),
@@ -134,13 +153,35 @@ interface RenderRow {
   created_at: string;
 }
 
+interface PartInputs {
+  map: Buffer;
+  legend: PartLegendEntry[];
+  positions: Record<string, { x: number; y: number }>;
+  regions: PartRegion[];
+}
+
+/** Bauteilkarte prüfen und auswerten (Dok. 115 Stufe A); ohne Karte, Legende oder lesbare Bereiche undefined */
+async function partInputs(
+  map: Buffer | undefined,
+  legend: PartLegendEntry[] | undefined,
+  positions: Record<string, { x: number; y: number }> | undefined,
+): Promise<PartInputs | undefined> {
+  if (!map || !legend?.length) return undefined;
+  if (!isPng(map)) throw new HttpError(400, 'partMap must be a base64 encoded PNG image');
+  const pos = positions ?? {};
+  const regions = await analysePartMap(map, legend, pos).catch(() => []);
+  return regions.length ? { map, legend, positions: pos, regions } : undefined;
+}
+
 export function renderRouter(ctx: Ctx): Router {
   const r = Router();
   r.use('/render', requireAuth(ctx));
 
   /** Prompt und Modell nur für Admins (Nachjustieren der Bausteine); alle anderen sehen ihre Einstellungen */
   const toJsonRender = (row: RenderRow, admin = false) => {
-    const { prompt, model, attempts, elapsedMs, fidelity, ...params } = fromJson<Record<string, unknown>>(row.params, {});
+    // Bauteilkarte: Legende und Bildbereiche nur intern (Prompt, Treue), nicht in der Liste
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { prompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partLegend: _pl, partPositions: _pp, partRegions, ...params } = fromJson<Record<string, unknown>>(row.params, {});
     return {
       _id: row.id,
       evaluationId: row.evaluation_id,
@@ -150,7 +191,7 @@ export function renderRouter(ctx: Ctx): Router {
       thumbnailUrl: `/api/files/${row.thumbnail_path}`,
       isPlaceholder: false,
       ...params,
-      ...(admin ? { prompt, model, attempts, elapsedMs, fidelity } : {}),
+      ...(admin ? { prompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partRegions } : {}),
     };
   };
 
@@ -167,6 +208,8 @@ export function renderRouter(ctx: Ctx): Router {
     image: { data: Buffer; mimeType: string };
     attempts: number;
     fidelity: number | null;
+    /** Materialtreue (Dok. 115 §3.2), nur mit Bauteilkarte */
+    materialFidelity: MaterialFidelity | null;
     model: string;
     costUsd: number;
     elapsedMs: number;
@@ -187,6 +230,8 @@ export function renderRouter(ctx: Ctx): Router {
     photoStyle?: boolean;
     /** Referenzbilder des Nutzers: nur Gemini, immer als letzte Bilder (der Prompt nennt sie „the last image(s)“) */
     references?: Buffer[];
+    /** Bauteilkarte für die Materialtreue (geht nicht ans Modell) */
+    parts?: PartInputs;
   }): Promise<ModelResult> {
     const started = Date.now();
     const seed = Math.floor(Math.random() * 1e9);
@@ -232,7 +277,9 @@ export function renderRouter(ctx: Ctx): Router {
         }
       }
     }
-    return { image, attempts, fidelity, model, costUsd: unitUsd * attempts, elapsedMs: Date.now() - started };
+    const matFidelity = o.parts ? await materialFidelity(image.data, o.parts.map, o.parts.legend, o.parts.positions) : null;
+    if (matFidelity?.misses.length) console.log(`[render] Materialtreue ${matFidelity.score}, abweichend: ${matFidelity.misses.map((m) => `${m.building}/${m.part}`).join(', ')}`);
+    return { image, attempts, fidelity, materialFidelity: matFidelity, model, costUsd: unitUsd * attempts, elapsedMs: Date.now() - started };
   }
 
   /** Bild (ggf. mit Wasserzeichen), Vorschau und Eingaben ablegen, Credits abbuchen und die Zeile schreiben */
@@ -241,7 +288,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; references?: Buffer[] };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[] };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -271,6 +318,7 @@ export function renderRouter(ctx: Ctx): Router {
     if (o.inputs.photo) fs.writeFileSync(path.join(abs, 'context.png'), o.inputs.photo);
     if (o.inputs.lines) fs.writeFileSync(path.join(abs, 'lines.png'), o.inputs.lines);
     if (o.inputs.mask) fs.writeFileSync(path.join(abs, 'mask.png'), o.inputs.mask);
+    if (o.inputs.partMap) fs.writeFileSync(path.join(abs, 'parts.png'), o.inputs.partMap);
     // Referenzbilder: reference.jpg (wie bisher), weitere reference-2.jpg …
     (o.inputs.references ?? []).forEach((ref, i) => {
       const base = i ? `reference-${i + 1}` : 'reference';
@@ -291,6 +339,7 @@ export function renderRouter(ctx: Ctx): Router {
         attempts: o.result.attempts,
         elapsedMs: o.result.elapsedMs,
         fidelity: o.result.fidelity,
+        ...(o.result.materialFidelity ? { materialFidelity: o.result.materialFidelity } : {}),
       }),
       created_at: nowIso(),
     };
@@ -325,8 +374,9 @@ export function renderRouter(ctx: Ctx): Router {
       throw new HttpError(400, body.capture ? 'capture must be a base64 encoded PNG image' : 'colorCoded must be a base64 encoded PNG image');
     const lines = body.lineDrawing ? decode(body.lineDrawing) : undefined;
     if (lines && !isPng(lines)) throw new HttpError(400, 'lineDrawing must be a base64 encoded PNG image');
-    const mask = body.materialMask && body.materialLegend?.length ? decode(body.materialMask) : undefined;
+    const mask = body.materialMask && (body.materialLegend?.length || body.partLegend?.length) ? decode(body.materialMask) : undefined;
     if (mask && !isPng(mask)) throw new HttpError(400, 'materialMask must be a base64 encoded PNG image');
+    const parts = await partInputs(body.partMap ? decode(body.partMap) : undefined, body.partLegend, body.partPositions);
     let photo: Buffer | undefined;
     if (body.contextPhoto) {
       photo = Buffer.from(body.contextPhoto.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
@@ -366,7 +416,14 @@ export function renderRouter(ctx: Ctx): Router {
     try {
       // Materialkarte nur an Gemini (Qwen bekommt als zweites Bild die Linienzeichnung) und nur, wenn eingeschaltet
       const useMask = !!mask && body.materialMapKind !== 'off' && provider === 'gemini' && ctx.cfg.renderMaterialMask;
-      const prompt = buildRenderPrompt({ ...body, reference: undefined, withPhoto: !!photo || body.googleBackdrop === true, withMaterialMap: useMask, references: referencePurposes });
+      const prompt = buildRenderPrompt({
+        ...body,
+        reference: undefined,
+        withPhoto: !!photo || body.googleBackdrop === true,
+        withMaterialMap: useMask,
+        references: referencePurposes,
+        partRegions: parts?.regions,
+      });
       const aspectRatio = body.aspectRatio ?? '4:3';
       const result = await runModel({
         provider,
@@ -379,16 +436,17 @@ export function renderRouter(ctx: Ctx): Router {
         allowRetry: !free,
         photoStyle: (body.style ?? 'photorealistic') === 'photorealistic',
         references,
+        parts,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
         result,
         watermark: free,
-        inputs: { png, photo, lines, mask, references },
-        params: { ...params, ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}), provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
+        inputs: { png, photo, lines, mask, partMap: parts?.map, references },
+        params: { ...params, ...(parts ? { partRegions: parts.regions } : {}), ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}), provider, ...(requested !== provider ? { requestedProvider: requested } : {}), outputSize: size, aspectRatio, prompt, ...(mask ? { materialMap: useMask } : {}) },
         charge: { credits: cost, free },
         size,
         net,
@@ -423,6 +481,7 @@ export function renderRouter(ctx: Ctx): Router {
     const photo = read('context.png');
     const lines = read('lines.png');
     const mask = read('mask.png');
+    const parts = await partInputs(read('parts.png'), old.partLegend as PartLegendEntry[] | undefined, old.partPositions as Record<string, { x: number; y: number }> | undefined);
     const references: Buffer[] = [];
     for (let i = 0; i < MAX_REFERENCES; i++) {
       const base = i ? `reference-${i + 1}` : 'reference';
@@ -458,13 +517,14 @@ export function renderRouter(ctx: Ctx): Router {
       allowRetry: false,
       photoStyle: (old.style ?? 'photorealistic') === 'photorealistic',
       references,
+      parts,
     });
     const row = await storeRender({
       ev,
       userId: user.id,
       result,
       watermark: false,
-      inputs: { png, photo, lines, mask, references },
+      inputs: { png, photo, lines, mask, partMap: parts?.map, references },
       params: { ...old, provider, outputSize: size, prompt, comparedTo: src.id, ...(mask ? { materialMap: useMask } : {}) },
       charge: null,
       size,
@@ -474,16 +534,20 @@ export function renderRouter(ctx: Ctx): Router {
   });
 
   /** Admin: Prompt zu den Einstellungen ansehen, ohne das Modell aufzurufen (Test-Capture im Panel, Dok. 64 §4.4) */
-  r.post('/render/preview', (req, res) => {
+  r.post('/render/preview', async (req, res) => {
     const { user } = authOf(req);
     if (!isLearningAdmin(ctx, user)) throw new HttpError(403, 'Only administrators can preview render prompts.');
     const body = parse(
       renderFields.omit({ evaluationId: true, capture: true, colorCoded: true, lineDrawing: true, materialMask: true, contextPhoto: true, referenceImage: true, references: true }).partial(),
       req.body,
     );
+    const decode = (v: string) => Buffer.from(v.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
+    const parts = await partInputs(body.partMap ? decode(body.partMap) : undefined, body.partLegend, body.partPositions);
     res.json({
+      partRegions: parts?.regions ?? [],
       prompt: buildRenderPrompt({
         ...body,
+        partRegions: parts?.regions,
         withPhoto: !!body.contextPhoto || body.googleBackdrop === true,
         withMaterialMap: !!body.materialLegend?.length && body.materialMapKind !== 'off' && ctx.cfg.renderMaterialMask,
         reference: undefined,
