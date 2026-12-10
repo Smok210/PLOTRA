@@ -3208,10 +3208,6 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   const sectionOf = (r: V[]): 'out' | 'in' | 'part' | null => {
     lastShare = 0;
     if (!buildings.length || r.length !== 4) return 'out';
-    const e0 = mul(add(r[0]!, r[1]!), 0.5), e1 = mul(add(r[2]!, r[3]!), 0.5);
-    const L = dist(e0, e1);
-    const u = norm(sub(e1, e0)), w = norm(sub(r[1]!, r[0]!)), half = dist(r[0]!, r[1]!) / 2 - 0.1;
-    const across = (sAt: number) => [-half, 0, half].map((t) => add(add(e0, mul(u, sAt)), mul(w, t)));
     // Anteil der Rampe unter Gebäuden (Raster 0,5 m längs, fünf Punkte quer) – wie die Prüfung des Plans (Nutzer 07.12.2026: ganz im
     // Gebäude mit Tor oder ganz daneben, nie halb unter der Außenwand – auch nicht am Ende)
     const ra = Math.abs(polygonArea(r)) || 1;
@@ -3219,14 +3215,11 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     const f = under / ra;
     lastShare = f;
     if (f >= 0.9) return 'in';
-    // streift die Rampe die Außenwand nur (bis 10 %), liegt sie daneben
-    if (f <= 0.1) return 'out';
-    // Portal im Gebäude, aber nicht ganz darunter: nur als letzte Wahl (Klasse 4) – ohne andere Lage bliebe die Garage ohne Rampe
-    if (across(0.3).some(inB)) return 'part';
-    for (let sAt = 0.3; sAt <= L; sAt += 0.5) {
-      if (across(sAt).some(inB)) return (sAt / L) * GARAGE_LEVEL_HEIGHT >= RAMP_HEADROOM_DROP ? 'out' : null;
-    }
-    return 'out';
+    // streift die Rampe die Außenwand nur (bis 2 %), liegt sie daneben (Nutzer 10.12.2026: 9 % unter der Hausecke war schon „halb unter
+    // dem Gebäude“)
+    if (f <= 0.02) return 'out';
+    // zum Teil unter dem Gebäude – am Portal oder am tiefen Ende: nur als letzte Wahl (Klasse 4), ohne andere Lage bliebe die Garage ohne Rampe
+    return 'part';
   };
   // Portal an der Straße (Nutzer 07.12.2026 (3): „die Rampe muss von der Straße hinab in eine Fahrgasse führen“): vor dem Portal (oberes
   // Ende, ramp[0]–ramp[1]) liegt die Zufahrt – außerhalb der Garage oder im Freien, nie im Haus über dem UG; sonst endet die Rampe im
@@ -3258,7 +3251,7 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     const sec = sectionOf(c.ramp);
     if (!sec) return -1;
     // Längsrampe aus der Ecke: ganz im Gebäude oder ganz daneben, nie zum Teil darunter
-    if (c.fromCorner && lastShare > 0.1 && lastShare < 0.9) return -1;
+    if (c.fromCorner && lastShare > 0.02 && lastShare < 0.9) return -1;
     if (sec === 'part') return 4;
     // Nebenraumband (Nutzer 09.12.2026: Nebenräume unter den Häusern mit Kern, „beachte die Rampenlage“): mündet die Rampe unter ein
     // Haus mit Treppenkern, zerschneidet ihre Abfahrt das Band; ebenso ohne Wendefläche – nur, wenn keine saubere Lage geht (Klassen 5–8)
