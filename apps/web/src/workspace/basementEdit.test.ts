@@ -38,6 +38,25 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(p.rooms.filter((r) => r.type === 'SCHLEUSE' && r.unitId).length).toBe(u.lv.rooms.filter((r) => r.kind === 'airlock').length);
     expect(p.doors.length).toBeGreaterThan(5);
     expect(drawFromModel(v)!.walls.length).toBeGreaterThan(50);
+    // Kernwände auf der Achse der Engine-Zeichnung (Nutzer 10.12.: „Treppenhäuser wirken dicker“): jede gezeichnete Kernwand liegt
+    // in einer 25-cm-Wand des Modells, die Zeichnung trägt sie nicht ein zweites Mal
+    const coreWalls = p.walls.filter((w) => w.thickness === 0.25 && w.kind === 'aussen');
+    const inWall = (x: number, y: number) => coreWalls.some((w) => {
+      const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], L = Math.hypot(dx, dy);
+      const s = ((x - w.a[0]) * dx + (y - w.a[1]) * dy) / L, d = Math.abs((x - w.a[0]) * dy - (y - w.a[1]) * dx) / L;
+      return s > -0.14 && s < L + 0.14 && d < 0.126;
+    });
+    const thick = (pts: readonly (readonly number[])[]) => Math.min(...pts.map((q, i) => Math.hypot(q[0]! - pts[(i + 1) % pts.length]![0]!, q[1]! - pts[(i + 1) % pts.length]![1]!)));
+    const wc = u.lv.coreDraw.filter((c) => c.style === 'wallCore' && thick(c.pts) > 0.24);
+    expect(wc.length).toBeGreaterThan(10);
+    for (const c of wc) {
+      const cx = c.pts.reduce((t, q) => t + q[0]!, 0) / c.pts.length, cy = c.pts.reduce((t, q) => t + q[1]!, 0) / c.pts.length;
+      expect(inWall(cx, cy), JSON.stringify(c.pts)).toBe(true);
+    }
+    // die Umrisswände zeichnet nur noch das Modell; innere Kernwände (Treppe/Aufzug) bleiben
+    const drawnCore = (v.drawing ?? []).filter((x) => x.s === 'wallCore');
+    expect(drawnCore.length).toBeGreaterThan(0);
+    for (const c of drawnCore) expect(inWall(c.p.reduce((t, q) => t + q.x, 0) / c.p.length, c.p.reduce((t, q) => t + q.y, 0) / c.p.length)).toBe(false);
     let tried = 0, moved = 0;
     for (const w of p.walls.filter((x) => x.kind === 'innen' || x.kind === 'trenn')) {
       const c = wallChain(p, w.id, { line: false });

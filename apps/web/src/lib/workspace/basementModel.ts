@@ -93,7 +93,69 @@ export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | n
   if (variantMemo.size > 12) variantMemo.delete(variantMemo.keys().next().value!);
   return v;
 }
-function buildVariant(lv: BasementLevel, wallT: number): FpVariant | null {
+/**
+ * Kernwände auf ihre Achse (Nutzer 10.12.2026: „UG-Treppenhäuser wirken dicker“): der Kernumriss der Engine liegt 12,5 cm vor der
+ * Außenfläche der Kernwand (Zeichnung `wallCore`: Wand 0,125…0,375 m innerhalb des Umrisses), die Nebenräume reichen bis an den Umriss.
+ * Eine Kernwand mittig auf dem Umriss lag deshalb neben der gezeichneten – zusammen ~50 cm. Hier rückt der Kern um CORE_WALL nach
+ * innen (Achse wie in den Obergeschossen), und jeder Raum am Kern bekommt den Streifen davor; eine Kernecke gehört dem ersten Raum,
+ * der an sie reicht, der nächste endet 25 cm davor (gemeinsame Kante). Ohne Kernzeichnung (Kern schraffiert) bleibt alles wie es war.
+ */
+function coresOnAxis(lv: BasementLevel): BasementLevel {
+  if (!lv.coreDraw.some((c) => c.style === 'wallCore') || !lv.cores.length) return lv;
+  const d = CORE_WALL;
+  const cores = lv.cores.map((c) => (area2(c) < 0 ? [...c].reverse() : [...c]) as Pt[]);
+  const claimed = new Set<string>();
+  const grow = (ring: Ring): Ring => {
+    const pieces: Pt[][] = [];
+    const R = ring as Pt[];
+    cores.forEach((c, ci) => {
+      for (let i = 0; i < c.length; i++) {
+        const a = c[i]!, b = c[(i + 1) % c.length]!;
+        const e0 = sub(b, a), L = len(e0);
+        if (L < 0.3) continue;
+        const e: Pt = [e0[0] / L, e0[1] / L], n: Pt = [-e[1], e[0]];
+        let s0 = Infinity, s1 = -Infinity;
+        for (let j = 0; j < R.length; j++) {
+          const p = R[j]!, q = R[(j + 1) % R.length]!;
+          const off = (x: Pt) => cross(e, sub(x, a));
+          if (Math.abs(off(p)) > 0.01 || Math.abs(off(q)) > 0.01) continue;
+          const sp = Math.max(0, Math.min(L, (p[0] - a[0]) * e[0] + (p[1] - a[1]) * e[1]));
+          const sq = Math.max(0, Math.min(L, (q[0] - a[0]) * e[0] + (q[1] - a[1]) * e[1]));
+          if (Math.abs(sq - sp) < 0.05) continue;
+          s0 = Math.min(s0, sp, sq);
+          s1 = Math.max(s1, sp, sq);
+        }
+        if (!(s1 - s0 >= 0.05)) continue;
+        // Ecken: erster Raum bekommt das Eckquadrat, sonst 25 cm davor enden
+        const k0 = `${ci}:${i}`, k1 = `${ci}:${(i + 1) % c.length}`;
+        if (s0 < 0.01) { if (claimed.has(k0)) s0 = d; else claimed.add(k0); } else s0 = Math.max(s0, d);
+        if (s1 > L - 0.01) { if (claimed.has(k1)) s1 = L - d; else claimed.add(k1); } else s1 = Math.min(s1, L - d);
+        if (s1 - s0 < 0.02) continue;
+        const P = (s: number, t: number): Pt => [a[0] + e[0] * s + n[0] * t, a[1] + e[1] * s + n[1] * t];
+        pieces.push([P(s0, 0), P(s1, 0), P(s1, d), P(s0, d)]);
+      }
+    });
+    if (!pieces.length) return ring;
+    try {
+      const u = polygonClipping.union(...([R, ...pieces].map((q) => [[...q.map((x) => [x[0], x[1]] as [number, number]), [q[0]![0], q[0]![1]] as [number, number]]]) as [Polygon, ...Polygon[]]));
+      const best = u.map((pg) => pg[0]!).sort((x, y) => Math.abs(area2(y as never)) - Math.abs(area2(x as never)))[0];
+      return best && best.length >= 4 ? (best.slice(0, -1).map((x) => rp([x[0], x[1]])) as Ring) : ring;
+    } catch {
+      return ring;
+    }
+  };
+  // eigene Räume zuerst (kleinste vorn wie unten), dann die der Nachbarhäuser
+  const rooms = [...lv.rooms].sort((x, y) => x.area - y.area).map((r) => (r.kind in TYPE ? { ...r, ring: grow(r.ring) } : r));
+  const otherRooms = lv.otherRooms.map((r) => (r.kind in TYPE ? { ...r, ring: grow(r.ring) } : r));
+  // Kernwände auf dem Umriss zeichnet das Modell; innere (Treppe/Aufzug) bleiben in der Zeichnung
+  const axes = cores.map((c) => inset(c, d));
+  const onAxis = (p: Pt) => axes.some((c) => c.some((a, i) => { const q = lineDist(p, a, c[(i + 1) % c.length]!); return q.d < d / 2 + 0.01 && q.s > -0.05 && q.s < 1.05; }));
+  const centre = (pts: readonly (readonly number[])[]): Pt => [pts.reduce((t, q) => t + q[0]!, 0) / pts.length, pts.reduce((t, q) => t + q[1]!, 0) / pts.length];
+  return { ...lv, cores: axes as Ring[], rooms, otherRooms, coreDraw: lv.coreDraw.filter((c) => c.style !== 'wallCore' || !onAxis(centre(c.pts))) };
+}
+
+function buildVariant(lv0: BasementLevel, wallT: number): FpVariant | null {
+  const lv = coresOnAxis(lv0);
   if (lv.outline.length !== 1) return null;
   const outlineRing = lv.outline[0]!;
   const axis = inset(outlineRing, wallT / 2);
