@@ -346,6 +346,8 @@ export interface GarageLayout {
    * eine Fahrfläche. false = die Mündung führt in einen Restraum oder eine Engstelle; fehlt ohne Rampe bzw. beim Ringlayout.
    */
   rampLinked?: boolean;
+  /** Schleppkurve hinter der Rampenmündung (Fahrzeugkörper), die frei von Stellplätzen gehalten wurde – zur Darstellung */
+  rampTurn?: V[][];
   /** Mittellinien der Fahrgassen mit Stellplätzen (Sackgassenprüfung) */
   lines?: AisleLine[];
   /** Raster der Stellplätze (Rahmen in Grad, Lage längs der Reihen) – fehlt beim Ringlayout */
@@ -475,6 +477,84 @@ export function rampTurnFree(ramp: V[], aisle: number, free: (p: V) => boolean):
   for (const s0 of [0, aisle / 2, aisle, 2 * aisle])
     for (const sg of [1, -1] as const) if (rampTurnBodies(ramp, sg, s0).every((q) => pts(q).every(free))) return true;
   return false;
+}
+
+/**
+ * Schleppkurve hinter der Rampe frei räumen (Nutzer 10.12.2026: „ein Auto kam fast nie um die Kurve, ohne mit einem Stellplatz oder
+ * Nebenraum zu kollidieren“; Vorbild Spacio: Stellplätze unter der überstrichenen Fläche entfallen). Aus Richtung (links/rechts) und
+ * Kurvenbeginn (an der Mündung bis zwei Gassen weiter) gilt die Lage, deren Fahrzeugkörper in Umriss bzw. Rampe bleiben, keinen Kern
+ * und keinen Raum berühren und die wenigsten geparkten Fahrzeuge treffen; diese Plätze entfallen. Geht keine Lage ohne Raum, gilt die
+ * mit den wenigsten berührten Räumen.
+ */
+/**
+ * überstrichene Fläche der Fahrzeugkörper als Vieleck. Die rund 60 sich überlappenden Rechtecke ließen polygon-clipping an Rundungsfehlern
+ * scheitern („Unable to pop() SweepEvent“): je drei aufeinanderfolgende Körper werden zur konvexen Hülle (Abstand 0,5 m Weg – die
+ * Hülle deckt kaum mehr), auf Millimeter gerundet und dann vereinigt; scheitert auch das, auf Zentimeter. null: nicht vereinigbar
+ */
+export function rampSweep(bodies: V[][]): [number, number][][][] | null {
+  if (!bodies.length) return null;
+  for (const grid of [1000, 100]) {
+    const r = (v: number) => Math.round(v * grid) / grid;
+    const parts: [number, number][][][] = [];
+    for (let i = 0; i < bodies.length; i += 2) {
+      const h = hullOf(bodies.slice(i, i + 3).flat()).map((p) => [r(p.x), r(p.y)] as [number, number]);
+      if (h.length >= 3) parts.push([[...h, h[0]!]]);
+    }
+    try {
+      let acc: [number, number][][][] = [parts[0]!];
+      for (let i = 1; i < parts.length; i++) acc = polygonClipping.union(acc, parts[i]!);
+      return acc;
+    } catch {
+      /* gröber runden */
+    }
+  }
+  return null;
+}
+
+/** Kurvenbeginn hinter der Mündung (m): an der Mündung, halbe und ganze Gasse, dann je Meter bis 30 m (eine Gasse kann erst hinter einem Kern abzweigen) */
+export function rampTurnStarts(aisle: number): number[] {
+  const out = [0, aisle / 2, aisle];
+  for (let s = Math.ceil(aisle + 0.5); s <= 30; s++) out.push(s);
+  return out;
+}
+
+export function rampTurnClear(ramp: V[], outline: V[], cores: V[][], rooms: V[][], spots: V[][], aisle: number, soft: V[][] = []): { spots: V[][]; bodies: V[][] | null } {
+  if (ramp.length !== 4) return { spots, bodies: null };
+  const pts = (q: V[]) => q.flatMap((p, i) => { const b = q[(i + 1) % q.length]!, k = Math.max(1, Math.ceil(dist(p, b) / 0.5)); return Array.from({ length: k }, (_, t) => add(p, mul(sub(b, p), t / k))); });
+  const inside = (p: V) => pointInPolygon(p, outline) || pointInPolygon(p, ramp);
+  const touches = (q: V[], r: V[]) => pts(q).some((p) => pointInPolygon(p, r)) || r.some((p) => pointInPolygon(p, q));
+  // geparktes Fahrzeug: 1,80 m breit mittig, 4,70 m lang an der Rückwand des Platzes
+  const { L, W } = DESIGN_CAR;
+  const cars = spots.map((s) => {
+    const u = norm(sub(s[1]!, s[0]!)), h = norm(sub(s[3]!, s[0]!)), wS = dist(s[0]!, s[1]!), dS = Math.abs(dot(sub(s[3]!, s[0]!), { x: -u.y, y: u.x }));
+    const off = (wS - W) / 2, back = Math.max(0, dS - L) / Math.max(1e-6, Math.abs(dot(h, { x: -u.y, y: u.x })));
+    const a = add(add(s[0]!, mul(u, off)), mul(h, back)), b = add(a, mul(u, W)), lh = L / Math.max(0.3, Math.abs(dot(h, { x: -u.y, y: u.x })));
+    return [a, b, add(b, mul(h, lh)), add(a, mul(h, lh))];
+  });
+  let best: { bodies: V[][]; hit: Set<number>; cost: number } | null = null;
+  for (const s0 of rampTurnStarts(aisle))
+    for (const sg of [1, -1] as const) {
+      const bodies = rampTurnBodies(ramp, sg, s0, 0.3);
+      if (!bodies.length || !bodies.every((q) => pts(q).every(inside)) || bodies.some((q) => cores.some((K) => convexOverlap(q, K, 0.02)))) continue;
+      const roomHits = rooms.filter((r) => bodies.some((q) => touches(q, r))).length;
+      const hit = new Set<number>();
+      cars.forEach((c, i) => { if (bodies.some((q) => convexOverlap(q, c, 0.02))) hit.add(i); });
+      // Nebenräume (`soft`) geben nach: je 12 m² überstrichener Fläche wie ein Stellplatz
+      let softM2 = 0;
+      const hitSoft = soft.filter((r) => bodies.some((q) => touches(q, r)));
+      const sw = hitSoft.length ? rampSweep(bodies) : null;
+      for (const r of hitSoft) {
+        try {
+          const ov = polygonClipping.intersection([r.map((p) => [Math.round(p.x * 1000) / 1000, Math.round(p.y * 1000) / 1000] as [number, number])], sw!);
+          for (const pg of ov) softM2 += Math.abs(polygonArea(pg[0]!.map(([x, y]) => ({ x, y }))));
+        } catch { softM2 += 50; }
+      }
+      const cost = roomHits * 1000 + hit.size + softM2 / 12 + s0 * 0.02;
+      if (!best || cost < best.cost) best = { bodies, hit, cost };
+    }
+  if (!best) return { spots, bodies: null };
+  const b = best;
+  return { spots: spots.filter((_, i) => !b.hit.has(i)), bodies: b.bodies };
 }
 
 export function rampZones(ramp: V[], aisle: number): RampZones {

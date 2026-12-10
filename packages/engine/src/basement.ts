@@ -19,7 +19,7 @@
  * Hausanschlussraum ≥ 2,0 m breit (DIN 18012) und Technikraum max(10 m², 0,3 m² je WE) (ANNAHME).
  */
 import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
-import { convexOverlap, drivesToWalls, rampTurnBodies, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
+import { convexOverlap, drivesToWalls, rampSweep, rampTurnBodies, rampTurnClear, rampTurnStarts, fullAisleOf, garageDeadEnds, garageFarReach, garageFrame, garageLayout, rampZones, reachableWith, spotsToWalls, type GarageLayout, type GarageProps } from './garage.js';
 import type { Block, Building, Footprint, MeshData, Parking, Point2 } from './types.js';
 import { HOCHHAUS_ABOVE_M } from './coreDepth.js';
 import { offsetPolyline, rotate } from './geometry.js';
@@ -1026,13 +1026,14 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
           try {
             const inOl = (q: V) => pointInRing([q.x, q.y], outline.map(toP)) || pointInRing([q.x, q.y], ramp.map(toP));
             let best: { mp: MultiPolygon; cost: number } | null = null;
-            for (const s0 of [0, (props.aisleWidth ?? 6.5) / 2, props.aisleWidth ?? 6.5, k0])
+            for (const s0 of rampTurnStarts(props.aisleWidth ?? 6.5))
               for (const sg of [1, -1] as const) {
                 const bs = rampTurnBodies(ramp, sg, s0, 0.3);
                 if (!bs.length || !bs.every((q) => q.every(inOl)) || bs.some((q) => cores.some((K) => convexOverlap(q, K, 0.02)))) continue;
-                const mp = polygonClipping.union(mpb(bs[0]!), ...bs.slice(1).map(mpb));
+                const mp = rampSweep(bs);
+                if (!mp) continue;
                 const cost = polygonClipping.intersection(bandM, mp).reduce((t, pg) => t + Math.abs(ringArea(openRing(pg[0]!))), 0);
-                if (!best || cost < best.cost - 0.01) best = { mp, cost };
+                if (!best || cost + 0.3 * s0 < best.cost - 0.01) best = { mp, cost: cost + 0.3 * s0 };
               }
             if (best && best.cost > 0.5) {
               bandM = polygonClipping.difference(bandM, best.mp).filter((pg) => {
@@ -1180,7 +1181,12 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     return value;
   };
   const units = houses.reduce((s0, h) => s0 + h.units, 0);
-  if (!units || outline.length < 3) return done({ rest, first: rest, rooms: [], obstacles: [], displaced: 0, byBuilding });
+  if (!units || outline.length < 3) {
+    // ohne Nebenräume ebenso: die Schleppkurve hinter der Rampe bleibt frei von Stellplätzen (rampTurnClear)
+    const t = ramp && ramp.length === 4 && outline.length >= 3 ? rampTurnClear(ramp, outline, cores, [], rest.spots, props.aisleWidth ?? 6.5) : null;
+    const first0: GarageLayout = t?.bodies ? { ...rest, spots: t.spots, rampTurn: t.bodies } : rest;
+    return done({ rest, first: first0, rooms: [], obstacles: [], displaced: 0, byBuilding });
+  }
 
   // Kerne der Gebäude; ohne Kern in der Garage zählt der Abstand zum nächsten Garagenkern
   const anchors: { at: P; house: string }[] = houses.flatMap((h) => h.cores.map((c) => ({ at: c, house: h.id })));
@@ -2571,6 +2577,38 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     }
     rooms.splice(0, rooms.length, ...cleaned);
   }
+  // ---- Schleppkurve hinter der Rampe (Nutzer 10.12.2026: „ein Auto kam fast nie um die Kurve, ohne mit einem Stellplatz oder Nebenraum
+  // zu kollidieren“; Vorbild Spacio): die Lage mit den wenigsten getroffenen Plätzen und am wenigsten Nebenraum, nie durch Kern oder
+  // Schleuse. Nebenräume geben der überstrichenen Fläche nach (vor den Türen, die an die beschnittenen Räume kommen), Stellplätze darin
+  // entfallen – ihre Fläche ist Fahrfläche
+  let spotsT = spots;
+  let turnBodies: V[][] | null = null;
+  if (ramp && ramp.length === 4) {
+    const ringV = (r: GarageRoom) => r.ring.map(toV);
+    const soft = rooms.filter((r) => r.kind !== 'airlock');
+    const t = rampTurnClear(ramp, outline, cores, rooms.filter((r) => r.kind === 'airlock').map(ringV), spots, props.aisleWidth ?? 6.5, soft.map(ringV));
+    spotsT = t.spots;
+    turnBodies = t.bodies;
+    if (t.bodies) {
+      try {
+        const sweep = rampSweep(t.bodies);
+        if (!sweep) throw new Error('Schleppkurve nicht vereinigbar');
+        const next: GarageRoom[] = [];
+        for (const r of rooms) {
+          if (r.kind === 'airlock' || !polygonClipping.intersection([closeRing(r.ring)], sweep).some((pg) => Math.abs(ringArea(openRing(pg[0]!))) > 0.05)) { next.push(r); continue; }
+          for (const pg of polygonClipping.difference([closeRing(r.ring)], sweep)) {
+            const ring = ccw(simplifyRing(openRing(pg[0]!)));
+            const area = Math.abs(ringArea(ring));
+            // Zwickel unter 4 m² werden Garagenboden
+            if (ring.length >= 3 && area >= 4) next.push({ ...r, ring, area: Math.round(area * 10) / 10, doors: [] });
+          }
+        }
+        rooms.splice(0, rooms.length, ...next);
+      } catch {
+        /* Schnitt gescheitert: Räume wie geplant */
+      }
+    }
+  }
   // ---- Türen: Schleuse zum Treppenraum und zur Garage, jeder Nebenraum zu jeder Schleuse, an die er grenzt, sonst zum Podest ----
   // Zone, die das Bereinigen keinem Raum mehr gab (Zwickel, Kerben), ist Garagenboden: dort darf eine Garagentür liegen
   const zoneLeft = (p: V) => { const k = cellAt(g, p); return k >= 0 && cls[k] === Cls.Zone && !rooms.some((r) => pointInRing([p.x, p.y], r.ring)); };
@@ -2580,7 +2618,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
   for (let i = rooms.length - 1; i >= 0; i--) if (rooms[i]!.kind !== 'airlock' && !rooms[i]!.doors?.length) rooms.splice(i, 1);
   const obstacles = rooms.map((r) => r.ring.map(toV));
   // Gassen bis an die Außenwand (kein Reststreifen zwischen Gasse und Wand)
-  const first: GarageLayout = { ...lay1, spots, ...(lay1.drives ? { drives: drivesToWalls(lay1.drives, P0, [...cores, ...(ramp ? [ramp] : []), ...spots, ...obstacles]) } : {}) };
+  const first: GarageLayout = { ...lay1, spots: spotsT, ...(turnBodies ? { rampTurn: turnBodies } : {}), ...(lay1.drives ? { drives: drivesToWalls(lay1.drives, P0, [...cores, ...(ramp ? [ramp] : []), ...spotsT, ...obstacles]) } : {}) };
   const escape = escapeRoutes(rooms, outline, cores, first.spots);
   for (const r of rooms) byBuilding.get(r.building)?.rooms.push(r);
   // Bedarf gegen Fläche je Haus: Technik und Hausanschluss zuerst, dann Kellerabteile (2 × 2 m), dann Fahrradplätze – so viel, wie die
