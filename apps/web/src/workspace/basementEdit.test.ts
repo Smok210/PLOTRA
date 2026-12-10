@@ -19,6 +19,8 @@ import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps, checkPlanEdit, dtoRoomOf, furnitureRect } from '../lib/workspace/planEdit';
 import { wallChain, wallMoveRange } from '../lib/workspace/planWall';
 import { drawFromModel } from '../lib/workspace/planModelDraw';
+import { planEditor } from '../lib/workspace/planEditor.svelte';
+import { computeScenarioStatistics } from '../lib/workspace/statistics';
 import { addPlacement, catalogFor } from '../lib/workspace/planFurniture';
 
 const bid = Object.keys(fx.plans)[0]!;
@@ -73,6 +75,12 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     const added = applyPlanOps(v, [{ op: 'furniture.add', id: 'nf1', type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId }]);
     expect(added.skipped).toBe(0);
     expect(added.parts![0]!.furniture.filter((f) => f.type === 'STELLPLATZ').length).toBe(spots.length + 1);
+    // Stellplatzbilanz: ein Platz weniger im UG → Statistik ein Platz weniger
+    const before = computeScenarioStatistics(fx.objects as never).quantities.numberOfParkingSpots;
+    planEditor.begin(bid, UG_BLOCK, v);
+    planEditor.push(bid, UG_BLOCK, { op: 'furniture.remove', id: f0.id });
+    expect(planEditor.spotDelta(bid)).toBe(-1);
+    expect(computeScenarioStatistics(fx.objects as never, 0.5, (id) => planEditor.spotDelta(id)).quantities.numberOfParkingSpots).toBe(before - 1);
     // Kerne und Räume der Nachbarhäuser bleiben fest
     expect(p.walls.filter((w) => w.kind === 'kern').length).toBe(0);
   });

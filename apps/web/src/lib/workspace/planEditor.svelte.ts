@@ -8,7 +8,7 @@
 import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
-import { isGroundBlock } from './groundBlock';
+import { isBasementBlock, isGroundBlock } from './groundBlock';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 import type { ClearanceMode } from '@plotra/engine/clearances';
 
@@ -240,6 +240,22 @@ class PlanEditor {
       this.#committed.set(key, { base: e.base, ops: e.ops, res });
     }
     return { base: e.base, res, sig: this.signature(buildingId, blockIndex) };
+  }
+
+  /**
+   * Stellplätze, die im Grundrissblatt im UG eines Hauses hinzugekommen (+) bzw. weggefallen (−) sind (Bauteile STELLPLATZ,
+   * basementModel.ts): je bearbeiteter UG-Ebene bearbeitetes Modell minus Ausgangsfassung. Für die Stellplatzbilanz der Statistik.
+   */
+  spotDelta(buildingId: string): number {
+    let d = 0;
+    for (const e of Object.values(this.entries)) {
+      if (e.buildingId !== buildingId || !isBasementBlock(e.blockIndex)) continue;
+      const c = this.committed(buildingId, e.blockIndex);
+      if (!c?.res.parts) continue;
+      const n = (parts: readonly { furniture: readonly { type: string }[] }[]) => parts.reduce((s, p) => s + p.furniture.filter((f) => f.type === 'STELLPLATZ').length, 0);
+      d += n(c.res.parts) - n(parseFpModel(c.base) ?? []);
+    }
+    return d;
   }
 
   /**

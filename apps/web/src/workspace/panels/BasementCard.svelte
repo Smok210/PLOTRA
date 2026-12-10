@@ -10,6 +10,7 @@
   import { formatNumber } from '../../lib/util/math';
   import { planEditor } from '../../lib/workspace/planEditor.svelte';
   import { UG_BLOCK } from '../../lib/workspace/groundBlock';
+  import { parseFpModel, type FpModel } from '../../lib/workspace/floorPlanDto';
 
   interface Props { building: BuildingObject; level: number }
   let { building, level }: Props = $props();
@@ -18,10 +19,13 @@
   const bp = $derived(basementPlan(building, ws.objects, effectivePlans(building)));
   const lv = $derived(bp?.levels.find((l) => l.level === level) ?? null);
   const totalGfa = $derived((bp?.levels ?? []).reduce((s, l) => s + l.gfa, 0));
-  /** im Grundrissblatt bearbeitetes UG (Stellplätze als Bauteile, basementModel.ts): Zahl der Plätze nach der Bearbeitung, sonst null */
+  /** im Grundrissblatt bearbeitetes UG (Stellplätze als Bauteile, basementModel.ts): Zugang/Abgang dieser Ebene, sonst null */
   const editedSpots = $derived.by(() => {
     const c = planEditor.committed(building.id, UG_BLOCK + level - 1);
-    return c?.res.parts ? c.res.parts.reduce((s, p) => s + p.furniture.filter((f) => f.type === 'STELLPLATZ').length, 0) : null;
+    if (!c?.res.parts) return null;
+    const n = (ps: readonly FpModel[]) => ps.reduce((s, p) => s + p.furniture.filter((f) => f.type === 'STELLPLATZ').length, 0);
+    const d = n(c.res.parts) - n(parseFpModel(c.base) ?? []);
+    return d && lv ? lv.spots + d : null;
   });
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   /** Dok. 81 Phase F: Technikräume des Hochhauses (Quelltexte wie in der Engine) */

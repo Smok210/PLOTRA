@@ -249,7 +249,7 @@ function parkingSpots(o: PlotraObject, objects: readonly PlotraObject[], filter?
   return per <= 0 ? 0 : (area / per) * Number(o.properties.numberOfStoreys ?? 1); // DK – keine Rundung
 }
 
-function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerWall: number, filter?: (pt: Point2) => boolean) {
+function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerWall: number, filter?: (pt: Point2) => boolean, spotDelta?: (buildingId: string) => number) {
   const totals = zeroTotals();
   const buildings: ScenarioStatistics['buildings'] = [];
   let park = 0;
@@ -275,6 +275,8 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
       const shares = Object.fromEntries((o.targets?.targetUnitDistribution?.targetDistribution ?? []).map((e) => [e.name, e.percentage / 100]));
       const t = buildingTotals(o, outerWall, Object.keys(shares).length ? shares : undefined);
       nBuildings++;
+      // Stellplätze im bearbeiteten UG des Hauses (Grundrissblatt, basementModel.ts): Zugang/Abgang gegenüber dem Generator
+      spots += spotDelta?.(o.id) ?? 0;
       totals.gfa += t.gfa;
       totals.gia += t.gia;
       totals.nia += t.nia;
@@ -338,7 +340,7 @@ function aggregate(objects: PlotraObject[], plotArea: number | undefined, outerW
 }
 
 /** Szenario-Statistik inkl. Statistik-Zonen. */
-export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0.5): ScenarioStatistics {
+export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0.5, spotDelta?: (buildingId: string) => number): ScenarioStatistics {
   // without a site boundary the generative zones count as the plot (parcel workflow creates only those)
   const zonesOf = (t: string) => objects.filter((o): o is ZoneObject => o.type === 'zone' && o.properties.type === t && o.properties.isVisible !== false);
   const boundaries = zonesOf('site-boundary').length ? zonesOf('site-boundary') : zonesOf('generative-zone');
@@ -346,9 +348,9 @@ export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0
   const siteArea = boundaries.length ? boundaryPolys.reduce((s, p) => s + polygonArea(p), 0) : undefined;
   // „The total FAR includes all buildings placed inside a site boundary.“
   const inside = boundaryPolys.length ? (pt: Point2) => boundaryPolys.some((p) => pointInPolygon(pt, p)) : undefined;
-  const all = aggregate(objects, siteArea, outerWall);
+  const all = aggregate(objects, siteArea, outerWall, undefined, spotDelta);
   if (inside) {
-    const within = aggregate(objects, siteArea, outerWall, inside);
+    const within = aggregate(objects, siteArea, outerWall, inside, spotDelta);
     if (within.quantities.numberOfBuildings > 0) {
       all.ratios.floorAreaRatio = (within.areas.grossFloorArea - (within.areas.roofStoreyArea ?? 0)) / siteArea!;
       all.ratios.siteCoverageRatio = within.areas.footprintArea / siteArea!;
@@ -360,7 +362,7 @@ export function computeScenarioStatistics(objects: PlotraObject[], outerWall = 0
     .map((z) => {
       const poly = worldPoly(z);
       const area = polygonArea(poly);
-      const a = aggregate(objects, area, outerWall, (pt) => pointInPolygon(pt, poly));
+      const a = aggregate(objects, area, outerWall, (pt) => pointInPolygon(pt, poly), spotDelta);
       return { zoneId: z.id, name: z.properties.name, type: z.properties.type, area, areas: a.areas, ratios: a.ratios, quantities: a.quantities };
     });
   return { ...all, statisticsZones };
