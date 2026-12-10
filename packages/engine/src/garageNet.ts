@@ -78,7 +78,7 @@ const segX = (a: NetV, b: NetV, c: NetV, d: NetV): boolean => {
 };
 
 /** achsparalleles Rechteck (lokal) */
-interface R { x0: number; x1: number; y0: number; y1: number; /** Stellplatz: Vorderkante (zur Gasse) oben (1) oder unten (0) */ f?: 0 | 1 }
+interface R { x0: number; x1: number; y0: number; y1: number; /** Stellplatz: Vorderkante (zur Gasse) oben (1) oder unten (0) */ f?: 0 | 1; /** Stellplatz quer: Vorderkante links (l) oder rechts (r) */ fs?: 'l' | 'r' }
 const corners = (r: R): NetV[] => [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }];
 
 const rectInside = (r: R, poly: NetV[]): boolean => {
@@ -204,6 +204,8 @@ function makeBand(Z: NetV[], K0: NetV[][], deg: number, g: number): (y0: number,
  * (0,5-m-Raster); eine einseitige Bucht zählt nur, wenn sie mehr als ONE_SIDED_MIN Plätze trägt.
  */
 const ONE_SIDED_MIN = 3;
+/** Abstand der Platzreihe zur Wand am Ende einer Gasse (m) */
+const SIDE_GAP = 0.25;
 function bayPlan(Z: NetV[], K: NetV[][], deg: number, pr: Required<NetProps>, oneSided = true): Bay[] {
   const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, P = 2 * d + a, S = d + a;
   const band = makeBand(Z, K, deg, pr.coreGap);
@@ -298,7 +300,8 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
     for (const [ya, yb] of [...(s.lo !== false ? [[s.y0 - d, s.y0] as const] : []), ...(s.hi !== false ? [[s.y1, s.y1 + d] as const] : [])])
       // je freien Abschnitt neu ansetzen (ein Kern oder eine Quergasse in der Reihe verschiebt das Raster dahinter, statt Lücken zu lassen)
       for (const [p, q] of ivMinus(ivAnd(band(ya, yb), [[s.x0, s.x1]]), blocks.filter((b) => b.y0 < yb - 1e-6 && b.y1 > ya + 1e-6).map((b) => [b.x0, b.x1] as Iv)))
-        for (let x = p; x + w <= q + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb, f: yb <= s.y0 + 1e-6 ? 1 : 0 });
+        // 25 cm Luft, wo die Gasse an der Wand endet (der Wandplatz wird später bis an die Wand verbreitert: 2,75 m, Fahrzeugmitte ≥ 1,3 m von der Wand)
+        for (let x = p + (Math.abs(p - s.x0) < 1e-6 ? SIDE_GAP : 0), qe = q - (Math.abs(q - s.x1) < 1e-6 ? SIDE_GAP : 0); x + w <= qe + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb, f: yb <= s.y0 + 1e-6 ? 1 : 0 });
     // vereinzelte Plätze (einzeln zwischen Kernen) entfallen
     const runs: R[][] = [];
     for (const r of out) {
@@ -440,9 +443,48 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
     }
     aislesL = aislesL.map((sg) => (sg === rp.seg ? { ...sg, x0: rp.portalHi ? sg.x0 : rp.r.x1, x1: rp.portalHi ? rp.r.x0 : sg.x1 } : sg));
   }
+  // ---- Plätze an Quergassen und Gassenköpfen (Nutzer 10.12.2026: „an der Stirnseite jeder T-förmigen Gabelung“): rechtwinklig an
+  // jeder freien Seite einer Fahrfläche – Seiten der Quergassen, Stirnseiten der Gassenenden und die Gasse gegenüber einer Einmündung –,
+  // wo Umriss, Kerne, Rampe, Fahrflächen und vorhandene Plätze es zulassen; mindestens zwei nebeneinander
+  {
+    const xrB: R[] = xr ? [grow(xr.ramp.map((p) => rot(p, -deg)), g)] : [];
+    const solid: R[] = [...aislesL, ...crossL.map((c) => ({ x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 })), ...(ramp ? [ramp.r] : []), ...xrB];
+    const hit = (r: R, o: R) => r.x0 < o.x1 - 1e-6 && r.x1 > o.x0 + 1e-6 && r.y0 < o.y1 - 1e-6 && r.y1 > o.y0 + 1e-6;
+    const ok = (r: R) => free(r) && !solid.some((o) => hit(r, o)) && !spots.some((o) => hit(r, o));
+    const drives: R[] = [...aislesL, ...crossL];
+    for (const dr of drives) {
+      // vier Seiten: entlang x (unten/oben, Platz in y-Richtung) und entlang y (links/rechts, Platz in x-Richtung)
+      const sides: { run: [number, number]; mk: (t: number) => R }[] = [
+        { run: [dr.x0, dr.x1], mk: (t) => ({ x0: t, x1: t + w, y0: dr.y0 - d, y1: dr.y0, f: 1 }) },
+        { run: [dr.x0, dr.x1], mk: (t) => ({ x0: t, x1: t + w, y0: dr.y1, y1: dr.y1 + d, f: 0 }) },
+        { run: [dr.y0, dr.y1], mk: (t) => ({ x0: dr.x0 - d, x1: dr.x0, y0: t, y1: t + w, fs: 'r' }) },
+        { run: [dr.y0, dr.y1], mk: (t) => ({ x0: dr.x1, x1: dr.x1 + d, y0: t, y1: t + w, fs: 'l' }) },
+      ];
+      for (const sd of sides) {
+        const [p, q] = sd.run;
+        // beide Ausrichtungen (bündig an einem der Enden), die mit mehr Plätzen gilt
+        let bestRun: R[] = [];
+        for (const fromHi of [false, true]) {
+          const got: R[] = [];
+          const n = Math.floor((q - p + 1e-9) / w);
+          for (let k = 0; k < n; k++) { const t = fromHi ? q - (k + 1) * w : p + k * w; const r = sd.mk(t); if (ok(r)) got.push(r); }
+          if (got.length > bestRun.length) bestRun = got;
+        }
+        // nur zusammenhängende Gruppen ab zwei Plätzen
+        bestRun.sort((x, y) => x.x0 - y.x0 || x.y0 - y.y0);
+        const groups: R[][] = [];
+        for (const r of bestRun) {
+          const last = groups[groups.length - 1], prev = last?.[last.length - 1];
+          if (prev && (Math.abs(prev.x1 - r.x0) < 1e-6 && prev.y0 === r.y0 || Math.abs(prev.y1 - r.y0) < 1e-6 && prev.x0 === r.x0)) last!.push(r);
+          else groups.push([r]);
+        }
+        for (const gr of groups) if (gr.length >= 2) for (const r of gr) if (ok(r)) spots.push(r);
+      }
+    }
+  }
   const aisleArea = aislesL.reduce((t, s) => t + (s.x1 - s.x0) * a, 0) + crossL.reduce((t, c) => t + (c.x1 - c.x0) * (c.y1 - c.y0), 0);
   const hasRamp = xr ? xrOk : !!ramp;
-  const score = spots.length - aisleArea / 60 - 0.5 * (aislesL.length + crossL.length) - (streetsL.length && !hasRamp ? 1000 : 0);
+  const score = spots.length - aisleArea / 60 - pieceCost() * (aislesL.length + crossL.length) - (streetsL.length && !hasRamp ? 1000 : 0);
   const toW = (r: R) => corners(r).map((p) => rot(p, deg));
   // ---- Umriss (3.7): Hülle aus Plätzen, Gassen, Quergassen und Rampe; Kanten in den Achsen der Reihen
   const mp = (r: R): MultiPolygon => [[[[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1], [r.x0, r.y0]]]];
@@ -467,9 +509,14 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
     return q.map((p) => rot(p, deg));
   })() : null;
   // Stellplatz wie in garage.ts: [Vorderkante Anfang, Vorderkante Ende, Hinterkante Ende, Hinterkante Anfang]
-  const spotW = (r: R) => (r.f === 1 ? [{ x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y0 }] : [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }]).map((p) => rot(p, deg));
+  const spotW = (r: R) => (r.fs === 'l' ? [{ x: r.x0, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }] : r.fs === 'r' ? [{ x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y0 }, { x: r.x0, y: r.y1 }] : r.f === 1 ? [{ x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y0 }] : [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }]).map((p) => rot(p, deg));
   return { angle: deg, spots: spots.map(spotW), aisles: aislesL.map(toW), cross: crossL.map(toW), score, dropped, ramp: xr ? (xrOk ? xr.ramp : null) : rampW, rampCost: xr ? xr.cost ?? 0 : ramp?.cost ?? 0, outline: [], outlineOf };
 }
+
+/** Aufgeräumte Netze (Nutzer 10.12.2026): so viele Plätze kostet jedes Gassen- oder Quergassenstück, und ein Bereich in einem anderen Winkel */
+const PIECE_COST = 1.5, ANGLE_COST = 4;
+const pieceCost = () => (globalThis as { NET_PIECE?: number }).NET_PIECE ?? PIECE_COST;
+const angleCost = () => (globalThis as { NET_ANGLE?: number }).NET_ANGLE ?? ANGLE_COST;
 
 /** Portal höchstens so weit (m) hinter der Straße: davor die Zufahrt im Freien */
 const PORTAL_SET = 10;
@@ -562,7 +609,10 @@ function addRegions(main: NetLayout, zone: NetV[], cores: NetV[][], anglePolys: 
           // verdrängte Plätze des Hauptnetzes
           const lost0 = new Set<number>();
           for (const q of [...l.spots, ...l.aisles, ...l.cross]) hitsMain(grow(q.map((p) => rot(p, -deg)), 0), lost0);
-          const raw = l.spots.length - lost0.size;
+          // aufgeräumt (Nutzer 10.12.2026): jedes weitere Stück und ein anderer Winkel kosten Plätze
+          const dA = Math.abs((((deg - main.angle) % 90) + 135) % 90 - 45);
+          const tidy = pieceCost() * (l.aisles.length + l.cross.length + 1) + (dA > 1 ? angleCost() : 0);
+          const raw = l.spots.length - lost0.size - tidy;
           if (raw < MIN_GAIN || (bestAdd && raw <= bestAdd.gain)) continue;
           // Anschluss: ein Gassenstück gerade verlängern, bis seine ganze Breite in einer Gasse des Hauptnetzes steht
           let conn: { ext: NetV[]; lost: Set<number> } | null = null;
@@ -586,7 +636,7 @@ function addRegions(main: NetLayout, zone: NetV[], cores: NetV[][], anglePolys: 
             }
           }
           if (!conn) continue;
-          const gain = l.spots.length - conn.lost.size;
+          const gain = l.spots.length - conn.lost.size - tidy;
           if (gain >= MIN_GAIN && (!bestAdd || gain > bestAdd.gain)) bestAdd = { l, ext: conn.ext, lost: conn.lost, gain };
         }
       }
@@ -843,4 +893,21 @@ function polyOverlap(a: NetV[], b: NetV[]): boolean {
       if (Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)) < 0.05) return false;
     }
   return true;
+}
+
+/**
+ * Bewertung einer Aufstellung für den Vergleich Gassennetz ↔ Reihenmuster (Nutzer 10.12.2026: „aufgeräumter, die Mitte effizient
+ * erschlossen“): Plätze minus Fahrfläche (vereinigt, je 60 m² ein Platz). Stücke zählen hier nicht – die Reihenmuster liefern
+ * ihre Fahrflächen in überlappenden Teilen; das Gassennetz ist über PIECE_COST schon aufgeräumt gewählt
+ */
+export function layoutValue(spots: number, drives: NetV[][]): number {
+  if (!drives.length) return spots;
+  let area = 0;
+  try {
+    const u = polygonClipping.union(toPgU(drives[0]!), ...drives.slice(1).map(toPgU));
+    for (const pg of u) pg.forEach((ring, k) => { const a = Math.abs(areaW(ring.slice(0, -1).map(([x, y]) => ({ x, y })))); area += k ? -a : a; });
+  } catch {
+    area = drives.reduce((t, d) => t + Math.abs(areaW(d)), 0);
+  }
+  return spots - area / 60;
 }
