@@ -408,6 +408,12 @@ export interface Render {
   materialFidelity?: { score: number; misses: { building: number; part: string; material: string }[] } | null;
   attempts?: number;
   elapsedMs?: number;
+  /** Ebenen (Dok. 115 Stufe B): Umgebungsplatte und Gebäudeebene (RGBA) */
+  layers?: { environmentUrl: string; buildingUrl: string };
+  /** Bauteilkarte vorhanden: Flächen im Ergebnis lassen sich anklicken und nachbessern */
+  editableParts?: boolean;
+  /** Umgebungsplatte kam aus dem Zwischenspeicher (nur ein Bild abgerechnet) */
+  plateCached?: boolean;
   [k: string]: unknown;
 }
 

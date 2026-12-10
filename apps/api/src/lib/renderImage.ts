@@ -23,6 +23,13 @@ export interface RenderModelOptions {
 export interface RenderModelInput {
   /** Eingabebilder in Reihenfolge (PNG oder JPEG) */
   images: Buffer[];
+  /**
+   * Rolle je Eingabebild für die Maskenbearbeitung (Nano Banana 3, Dok. 115 Stufe B): `BASE_IMAGE` = zu bearbeitendes Bild (deckend,
+   * höchstens 2K), `MASK` = verlustfreies PNG gleicher Größe, weiß = ändern, schwarz = behalten. Je Aufruf höchstens eins von beiden.
+   */
+  roles?: ('BASE_IMAGE' | 'MASK' | undefined)[];
+  /** Denktiefe (Nano Banana 3); Maskenarbeit mit HIGH sitzt genauer */
+  thinking?: 'MINIMAL' | 'MEDIUM' | 'HIGH';
   prompt: string;
   imageSize?: '1K' | '2K' | '4K';
   aspectRatio?: string;
@@ -60,8 +67,11 @@ async function callGemini(opts: RenderModelOptions, input: RenderModelInput, att
   const imageConfig: Record<string, string> = { aspectRatio: input.aspectRatio ?? '4:3' };
   if (input.imageSize) imageConfig.imageSize = input.imageSize;
   const generationConfig: Record<string, unknown> = { responseModalities: ['IMAGE'], imageConfig };
-  if (opts.temperature !== undefined) generationConfig.temperature = opts.temperature;
-  if (opts.topP !== undefined) generationConfig.topP = opts.topP;
+  // Nano Banana 3 kennt keine Temperatur/topP-Steuerung (Google-Leitfaden: HTTP 400) – nur für die älteren Modelle senden
+  const nb3 = /nano-banana-3/.test(opts.model);
+  if (opts.temperature !== undefined && !nb3) generationConfig.temperature = opts.temperature;
+  if (opts.topP !== undefined && !nb3) generationConfig.topP = opts.topP;
+  if (input.thinking && nb3) generationConfig.thinkingConfig = { thinkingLevel: input.thinking };
   // zweiter Versuch mit anderem Seed, sonst kommt dieselbe Antwort
   if (input.seed !== undefined) generationConfig.seed = input.seed + (attempt - 1);
   let res: Response;
@@ -73,7 +83,13 @@ async function callGemini(opts: RenderModelOptions, input: RenderModelInput, att
         contents: [
           {
             role: 'user',
-            parts: [{ text: input.prompt }, ...input.images.map((b) => ({ inlineData: { mimeType: mimeOf(b), data: b.toString('base64') } }))],
+            parts: [
+              { text: input.prompt },
+              ...input.images.map((b, i) => {
+                const role = input.roles?.[i];
+                return { inlineData: { mimeType: mimeOf(b), data: b.toString('base64') }, ...(role ? { imageMetadata: { referenceType: role } } : {}) };
+              }),
+            ],
           },
         ],
         generationConfig,

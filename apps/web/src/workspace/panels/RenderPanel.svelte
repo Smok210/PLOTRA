@@ -54,12 +54,20 @@
     const want = size ?? $quota.data?.defaultSize ?? '1K';
     return providerSizes.some((x) => x.size === want) ? want : (providerSizes.at(-1)?.size ?? '1K');
   });
-  const sizeCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  let style = $state('photorealistic');
+  const unitCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  /**
+   * Ebenen (Dok. 115 Stufe B, Nano Banana 3): erst die Umgebung ohne Neubauten als neues HD-Foto (Google 3D nur als Vorlage), dann die
+   * Neubauten per Maske hinein. Zwei Bilder; die Umgebung wird je Ansicht und Einstellungen wiederverwendet. Bis 2K, fotorealistisch.
+   */
+  let layered = $state(true);
+  const layersPossible = $derived(!!$quota.data?.layers && style === 'photorealistic' && activeProvider === 'gemini' && chosenSize !== '4K');
+  const layeredOn = $derived(layered && layersPossible);
+  const sizeCost = $derived(unitCost * (layeredOn ? 2 : 1));
   const freeQuota = $derived($quota.data?.free ?? null);
   const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
   const blockedFree = $derived(!!freeQuota && (freeLeft === 0 || freeQuota.paused));
 
-  let style = $state('photorealistic');
   let advanced = $state(false);
   let facadeMaterial = $state('mixed');
   // Material je Gebäude (Dok. 64): gespeichert an der Variante als `properties.renderFacade` je Gebäude (normales Speichern mit Undo)
@@ -189,6 +197,84 @@
   }
   let lightbox = $state<Render | null>(null);
   let confirmDelete = $state(false);
+  /** Großansicht: Ergebnis oder eine Ebene (Umgebung, Neubau freigestellt) */
+  let layerView = $state<'result' | 'environment' | 'building'>('result');
+  const lightboxSrc = $derived(
+    !lightbox ? '' : layerView === 'environment' && lightbox.layers ? lightbox.layers.environmentUrl : layerView === 'building' && lightbox.layers ? lightbox.layers.buildingUrl : lightbox.imageUrl
+  );
+  $effect(() => {
+    if (!lightbox?.layers) layerView = 'result';
+  });
+
+  // Fläche ändern (Dok. 115 §4.4): Klick ins Ergebnis → Fläche aus der Bauteilkarte → neues Material → nur diese Fläche neu
+  let picking = $state(false);
+  let picked = $state<{ x: number; y: number; building: number | null; part: string; material: string } | null>(null);
+  let fixMaterial = $state('');
+  let fixing = $state(false);
+  const EDITABLE_PARTS = new Set(['walls', 'trim', 'roof']);
+  const ROOF_OPTIONS = [
+    ['gravel', 'Gravel'],
+    ['green', 'Green roof'],
+    ['solar', 'Solar panels'],
+    ['clayTile', 'Clay tiles'],
+    ['standingSeam', 'Standing-seam metal']
+  ];
+  const PART_NAMES: Record<string, string> = { walls: 'Walls', trim: 'Facade trim', roof: 'Roof', awnings: 'Awnings', terrace: 'Roof terrace', pv: 'Solar panels', slabs: 'Balcony slabs', frames: 'Window frames', glazing: 'Windows', railings: 'Railings', sills: 'Window sills', doors: 'Doors' };
+  const fixOptions = $derived(
+    !picked
+      ? []
+      : picked.part === 'roof'
+        ? ROOF_OPTIONS.map(([v, l]) => ({ value: `roof:${v}`, label: t(l) }))
+        : FACADE_OPTIONS.filter(([v]) => v !== 'mixed').map(([v, l]) => ({ value: `panel:${v}`, label: t(l) }))
+  );
+  function materialName(ref: string) {
+    const [ns, id] = ref.split(':');
+    if (ns === 'design') return t('From the facade design');
+    const hit = (ns === 'roof' ? ROOF_OPTIONS : FACADE_OPTIONS).find(([v]) => v === id);
+    return hit ? t(hit[1]) : ref;
+  }
+  async function pickAt(e: MouseEvent) {
+    if (!picking || !lightbox) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    try {
+      const res = await renderApi.part(lightbox._id, { x, y });
+      if (!res.part) {
+        notify.info(t('Click on a surface of a new building.'));
+        return;
+      }
+      picked = { x, y, ...res.part };
+      fixMaterial = fixOptions.find((o) => o.value !== res.part!.material)?.value ?? '';
+      picking = false;
+    } catch (err) {
+      notify.error(tServer((err as Error).message));
+    }
+  }
+  async function applyFix() {
+    if (!lightbox || !picked || !fixMaterial) return;
+    fixing = true;
+    try {
+      const res = await renderApi.fix(lightbox._id, { x: picked.x, y: picked.y, material: fixMaterial });
+      spendCredits($quota.data?.fixCredits ?? 2);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      picked = null;
+      layerView = 'result';
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      fixing = false;
+    }
+  }
+  $effect(() => {
+    // anderes Rendering in der Großansicht: Auswahl zurücksetzen
+    void lightbox?._id;
+    picking = false;
+    picked = null;
+  });
 
   // Rendering mit echter Umgebung: Google 3D beim Öffnen automatisch an, beim Verlassen wieder in den vorigen Zustand
   const googleAvailable = !!PHOTOREAL_SOURCE;
@@ -341,6 +427,7 @@
             };
       const shot = view.captureForRender({
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
+        environment: layeredOn && !!parts,
         maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
@@ -400,9 +487,14 @@
         lineDrawing: b64(shot.lines),
         ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
         ...(shot.partMap && body.partLegend ? { partMap: b64(shot.partMap) } : {}),
+        ...(layeredOn && shot.environment && shot.partMap
+          ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel) } : {}) }
+          : {}),
         ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {})
       });
-      spendCredits(sizeCost);
+      // Ebenen: die Umgebung kostet nur, wenn sie neu gerechnet wurde
+      spendCredits(res.layered && res.plateCached ? unitCost : res.layered ? unitCost * 2 : unitCost);
+      layerView = 'result';
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
     } catch (e) {
@@ -437,11 +529,15 @@
   }
 
   async function download(r: Render) {
+    // in der Ebenenansicht die gezeigte Ebene
+    const url = r._id === lightbox?._id ? lightboxSrc : r.imageUrl;
+    const suffix = url === r.imageUrl ? '' : layerView === 'environment' ? '-umgebung' : '-neubau';
     try {
-      const res = await fetch(r.imageUrl);
-      downloadBlob(await res.blob(), `render-${r._id}.png`);
+      const res = await fetch(url);
+      const blob = await res.blob();
+      downloadBlob(blob, `render-${r._id}${suffix}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`);
     } catch {
-      window.open(r.imageUrl, '_blank', 'noopener');
+      window.open(url, '_blank', 'noopener');
     }
   }
   async function del() {
@@ -549,6 +645,14 @@
       <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
     {/if}
   </div>
+  {#if layersPossible}
+    <Checkbox checked={layered} onchange={(v: boolean) => (layered = v)} label={t('Render surroundings anew in HD')} />
+    <p class="design-note">
+      {layered
+        ? t('Surroundings and new buildings are rendered as separate layers: the surroundings are drawn anew from the 3D model{google}, then the buildings are set in. Two images; the surroundings are reused for the same view.', { google: ws.showGoogle3d ? t(', with Google 3D only as a reference') : '' })
+        : t('Surroundings and buildings in one image, as before.')}
+    </p>
+  {/if}
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
     {#if style !== 'physicalModel'}
@@ -772,8 +876,48 @@
 
 <Modal open={!!lightbox} onclose={() => (lightbox = null)} variant="lightbox" width="96vw" padded={false}>
   {#if lightbox}
-    <div class="result-frame">
-      <img src={lightbox.imageUrl} alt={t('AI render of the scenario')} />
+    <div class="result-frame" class:checker={layerView === 'building'}>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <img src={lightboxSrc} alt={t('AI render of the scenario')} class:picking onclick={pickAt} />
+      {#if picked}
+        <span class="pick-dot" style="left: {picked.x * 100}%; top: {picked.y * 100}%"></span>
+      {/if}
+      {#if lightbox.layers || (lightbox.editableParts && $quota.data?.layers)}
+        <div class="layer-bar">
+          {#if lightbox.layers}
+            <SegmentedControl
+              value={layerView}
+              label={t('Layer')}
+              options={[
+                { value: 'result', label: t('Result') },
+                { value: 'environment', label: t('Surroundings only') },
+                { value: 'building', label: t('New buildings only') }
+              ]}
+              onchange={(v) => (layerView = v as typeof layerView)}
+            />
+          {/if}
+          {#if lightbox.editableParts && $quota.data?.layers && layerView === 'result'}
+            <Button size="small" variant={picking ? 'primary' : 'secondary'} icon="target" onclick={() => ((picking = !picking), (picked = null))}>{picking ? t('Click on a surface…') : t('Change a surface')}</Button>
+          {/if}
+        </div>
+      {/if}
+      {#if picked}
+        <div class="fix-card">
+          <p class="meta">
+            {picked.building ? t('Building {n}', { n: picked.building }) + ' · ' : ''}{t(PART_NAMES[picked.part] ?? picked.part)} · {materialName(picked.material)}
+          </p>
+          {#if EDITABLE_PARTS.has(picked.part)}
+            <Select size="small" label={t('New material')} stretch bind:value={fixMaterial} options={fixOptions} />
+            <div class="fix-actions">
+              <Button size="small" onclick={() => (picked = null)}>{t('Cancel')}</Button>
+              <Button size="small" variant="primary" loading={fixing} disabled={!fixMaterial} onclick={applyFix}>{t('Render only this surface ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            </div>
+          {:else}
+            <p class="design-note">{t('Only walls, facade trim and roofs can be changed here.')}</p>
+            <div class="fix-actions"><Button size="small" onclick={() => (picked = null)}>{t('Close')}</Button></div>
+          {/if}
+        </div>
+      {/if}
       <div class="result-actions">
         <IconButton icon="download" label={t('Download')} variant="secondary" onclick={() => lightbox && download(lightbox)} />
         <IconButton icon="trash" label={t('Delete render')} variant="secondary" onclick={() => (confirmDelete = true)} />
@@ -1008,6 +1152,56 @@
     right: 12px;
     bottom: 12px;
     display: flex;
+    gap: 8px;
+  }
+  /* Ebenen und Fläche ändern (Dok. 115 Stufe B) */
+  .layer-bar {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px;
+    border-radius: var(--r-kasten);
+    background: color-mix(in srgb, var(--p-farbe-flaeche) 88%, transparent);
+  }
+  .result-frame.checker img {
+    background: repeating-conic-gradient(var(--p-farbe-vertieft) 0 25%, var(--p-farbe-flaeche) 0 50%) 0 0 / 24px 24px;
+  }
+  .result-frame img.picking {
+    cursor: crosshair;
+  }
+  .pick-dot {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    border: 2px solid var(--p-farbe-auf-zustand);
+    background: var(--p-farbe-zustand);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+    pointer-events: none;
+  }
+  .fix-card {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    width: min(320px, calc(100% - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--r-kasten);
+    background: var(--p-farbe-flaeche);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  }
+  .fix-card .meta {
+    margin: 0;
+  }
+  .fix-actions {
+    display: flex;
+    justify-content: flex-end;
     gap: 8px;
   }
 </style>

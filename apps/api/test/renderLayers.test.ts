@@ -1,0 +1,102 @@
+import { createCanvas } from '@napi-rs/canvas';
+import { describe, expect, it } from 'vitest';
+import { composeBase, coverage, cutLayer, dilate, dropSpecks, entryAt, entryMask, layerMasks, maskPng, raster } from '../src/lib/renderLayers.js';
+import { buildFixPrompt, buildPlatePrompt, buildRenderPrompt } from '../src/lib/renderPrompts.js';
+
+const W = 200;
+const H = 100;
+/** Bild aus Rechtecken: [x, y, w, h, Farbe] auf Grundfarbe */
+const png = (bg: string, rects: [number, number, number, number, string][] = []) => {
+  const c = createCanvas(W, H);
+  const g = c.getContext('2d');
+  g.fillStyle = bg;
+  g.fillRect(0, 0, W, H);
+  for (const [x, y, w, h, col] of rects) {
+    g.fillStyle = col;
+    g.fillRect(x, y, w, h);
+  }
+  return c.toBuffer('image/png');
+};
+
+describe('Ebenen (Dok. 115 Stufe B)', () => {
+  // Umgebung grau, Capture = Umgebung + Neubau (x 80–120) + Schatten rechts daneben (x 120–150, unten), Karte = Neubau in zwei Kennfarben
+  const environment = png('#a0a0a0');
+  const capture = png('#a0a0a0', [
+    [80, 20, 40, 60, '#b04030'],
+    [120, 60, 30, 20, '#606060'],
+  ]);
+  const partMap = png('#000000', [
+    [80, 20, 40, 50, '#0a0a3c'],
+    [80, 70, 40, 10, '#14143c'],
+  ]);
+
+  it('Silhouette aus der Bauteilkarte, Schatten aus dem Vergleich, Maske aufgeweitet', async () => {
+    const m = await layerMasks({ capture, environment, partMap, width: W, height: H });
+    expect(coverage(m.silhouette)).toBeCloseTo((40 * 60) / (W * H), 3);
+    expect(m.shadow[70 * W + 130]).toBe(1);
+    expect(m.shadow[30 * W + 30]).toBe(0);
+    // aufgeweitet: 3 px links neben dem Gebäude gesetzt, 10 px daneben nicht
+    expect(m.edit[40 * W + 77]).toBe(1);
+    expect(m.edit[40 * W + 70]).toBe(0);
+  });
+
+  it('Grundbild: Platte außen, Capture in der Silhouette, Schatten abgedunkelt', async () => {
+    const plate = png('#4080c0');
+    const m = await layerMasks({ capture, environment, partMap, width: W, height: H });
+    const base = await raster(await composeBase({ plate, capture, environment, masks: m }));
+    const at = (x: number, y: number) => Array.from(base.data.slice((y * W + x) * 4, (y * W + x) * 4 + 3));
+    expect(at(10, 10)).toEqual([0x40, 0x80, 0xc0]);
+    expect(at(100, 40)).toEqual([0xb0, 0x40, 0x30]);
+    const sh = at(130, 70);
+    expect(sh[2]).toBeLessThan(0xc0 * 0.75);
+  });
+
+  it('Maske als deckendes PNG, Gebäudeebene mit Alpha', async () => {
+    const m = new Uint8Array(W * H);
+    for (let y = 20; y < 80; y++) for (let x = 80; x < 120; x++) m[y * W + x] = 1;
+    const mp = await raster(await maskPng(m, W, H));
+    expect(mp.data[(50 * W + 100) * 4]).toBe(255);
+    expect(mp.data[(5 * W + 5) * 4]).toBe(0);
+    expect(mp.data[(5 * W + 5) * 4 + 3]).toBe(255);
+    const layer = await raster(await cutLayer(capture, m, W, H));
+    expect(layer.data[(50 * W + 100) * 4 + 3]).toBe(255);
+    expect(layer.data[(50 * W + 80) * 4 + 3]).toBe(128);
+    expect(layer.data[(5 * W + 5) * 4 + 3]).toBe(0);
+  });
+
+  it('Masken je Eintrag und Fläche an einer Bildstelle', async () => {
+    const legend = [
+      { colour: '#0a0a3c', building: 'a', part: 'walls' as const, material: 'panel:redBrick' },
+      { colour: '#14143c', building: 'a', part: 'roof' as const, material: 'roof:green' },
+    ];
+    const walls = await entryMask(partMap, ['#0a0a3c'], W, H, 0);
+    expect(coverage(walls)).toBeCloseTo((40 * 50) / (W * H), 3);
+    expect((await entryAt(partMap, legend, 100 / W, 40 / H))?.part).toBe('walls');
+    expect((await entryAt(partMap, legend, 100 / W, 75 / H))?.part).toBe('roof');
+    // knapp daneben (1 px): Umkreis findet die Wand
+    expect((await entryAt(partMap, legend, 79 / W, 40 / H))?.part).toBe('walls');
+    expect(await entryAt(partMap, legend, 10 / W, 10 / H)).toBeNull();
+  });
+
+  it('Aufweiten und Inseln entfernen', () => {
+    const m = new Uint8Array(25);
+    m[12] = 1;
+    expect(coverage(dilate(m, 5, 5, 1))).toBeCloseTo(9 / 25);
+    expect(coverage(dropSpecks(m, 5, 5, 2))).toBe(0);
+  });
+
+  it('Prompts: Platte ohne Neubau, Einsetzen nur in der Maske, Nachbesserung', () => {
+    const plate = buildPlatePrompt({ withScanReference: true, locationName: 'Leipzig', crowd: 'none' });
+    expect(plate).toMatch(/plain 3D model of a real place/);
+    expect(plate).toMatch(/second image is a photogrammetric scan/);
+    expect(plate).toMatch(/do not add any building there/);
+    expect(plate).toMatch(/No people and no cars/);
+    expect(buildPlatePrompt({ baseIsScan: true })).toMatch(/Redraw it as a new, sharp/);
+    const insert = buildRenderPrompt({ layerStep: 'insert', facadeMaterial: 'redBrick' });
+    expect(insert).toMatch(/^Edit only the white area of the mask/);
+    expect(insert).toMatch(/red|brick/i);
+    expect(insert).not.toMatch(/Atmosphere:/);
+    expect(insert).not.toMatch(/Surroundings:/);
+    expect(buildFixPrompt('roof', 'extensive green roof')).toMatch(/roof surface.*\n.*extensive green roof/);
+  });
+});

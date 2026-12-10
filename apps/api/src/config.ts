@@ -76,6 +76,10 @@ export interface AppConfig {
   renderFidelityRetryBelow: number;
   /** Materialkarte gestalteter Gebäude als zweites Bild an Gemini geben (Dok. 76 §15); aus = nur Text */
   renderMaterialMask: boolean;
+  /** Bildmodell für Umgebung + Gebäude in Ebenen und Nachbesserung per Maske (Dok. 115 Stufe B) */
+  geminiLayerModel: string;
+  /** Credits für das Nachbessern einer einzelnen Fläche (Dok. 115 §4.4) */
+  renderFixCredits: number;
   /** Stufe 2: Qwen-Image-Edit-2511 über fal.ai (FAL_KEY nur serverseitig; leer → Modell „Standard“ nicht wählbar) */
   falKey: string | null;
   qwenModel: string;
@@ -221,6 +225,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderTopP: Number(env.RENDER_TOP_P ?? 0.95),
     renderFidelityRetryBelow: Number(env.RENDER_FIDELITY_RETRY_BELOW ?? 0.7),
     renderMaterialMask: (env.RENDER_MATERIAL_MASK ?? '1') !== '0',
+    geminiLayerModel: env.GEMINI_LAYER_MODEL || readEnvLocal('GEMINI_LAYER_MODEL') || 'gemini-nano-banana-3',
+    renderFixCredits: Number(env.RENDER_FIX_CREDITS ?? 2),
     falKey: env.FAL_KEY || readEnvLocal('FAL_KEY') || null,
     qwenModel: env.QWEN_MODEL || 'fal-ai/qwen-image-edit-2511',
     qwenSteps: Number(env.QWEN_STEPS ?? 28),

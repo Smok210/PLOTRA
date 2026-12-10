@@ -143,6 +143,11 @@ export interface RenderPromptInput {
    * Materialzeilen (Fassade je Gebäude, Legende der Materialkarte); die Karte selbst geht nie ans Modell.
    */
   partRegions?: PartRegion[];
+  /**
+   * Ebenen (Dok. 115 Stufe B): `insert` = zweiter Schritt, die Neubauten werden per Maske in die schon fertige Umgebungsplatte gesetzt –
+   * kein Satz zu Umgebung, Bäumen, Belebung und Wetter, dafür Angleichen an das Foto rundum.
+   */
+  layerStep?: 'insert';
 }
 
 /** Bis zu so viele Referenzbilder je Rendering */
@@ -392,9 +397,17 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   const style = p.style ?? 'photorealistic';
   const aerial = (p.cameraPitchDeg ?? 30) >= 35;
   const realistic = style === 'photorealistic' || style === 'collage';
-  const lines: string[] = [LOCK, STYLE[style][aerial ? 'aerial' : 'eye']];
+  const insert = p.layerStep === 'insert';
+  const lines: string[] = insert ? [] : [LOCK, STYLE[style][aerial ? 'aerial' : 'eye']];
 
-  if (p.withPhoto) {
+  if (insert) {
+    lines.push(
+      'Edit only the white area of the mask (the second image); everything outside it must stay exactly as it is in the first image. ' +
+        'The first image is a finished photograph of a real place. Inside the mask it shows the proposed new buildings as plain coloured 3D volumes with simple shading, and a rough darkening where their shadows fall. ' +
+        'Turn the volumes into finished, real buildings that sit naturally in this photograph: same light direction, colour temperature, sharpness, depth of field and grain as the rest of the image. ' +
+        'Draw their cast shadows and contact shadows on the ground within the mask, consistent with the shadows in the photograph.',
+    );
+  } else if (p.withPhoto) {
     lines.push(
       'The input image has two layers. Foreground: the proposed new buildings, shown as plain untextured volumes – they are the subject; apply the materials and details below to them. ' +
         `Backdrop: a photogrammetric 3D scan of the real neighbourhood${p.locationName ? ` of ${p.locationName}` : ''} with typical artefacts (blobby trees, blurry textures, melted cars). ` +
@@ -473,7 +486,7 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
     else if (hasCommercialGround(p.buildingFunctions)) lines.push(GROUND_FLOOR.shops);
   }
 
-  if (style !== 'physicalModel' && !p.withPhoto) {
+  if (style !== 'physicalModel' && !p.withPhoto && !insert) {
     const bg = p.background ?? 'auto';
     if (bg !== 'auto') lines.push(BACKGROUND[bg]);
     else
@@ -481,13 +494,13 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
         'Surroundings: turn the grey neighbouring volumes into plausible, calm existing buildings with windows and roofs; streets and pavements in real materials.',
       );
   }
-  if (realistic) {
+  if (realistic && !insert) {
     const veg = p.vegetation ?? 'auto';
     if (veg !== 'auto') lines.push(VEGETATION[veg]);
     if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
   }
 
-  if (style !== 'physicalModel') {
+  if (style !== 'physicalModel' && !insert) {
     const chosenLight = p.light && p.light !== 'auto';
     const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
     const se = seasonOf(p.dayOfYear, p.season);
@@ -505,8 +518,75 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   const refText = referenceText(p.references ?? (p.reference ? [p.reference] : []));
   if (refText) lines.push(refText);
   if (p.notes?.trim()) lines.push(`Designer notes (follow them unless they contradict the geometry): ${p.notes.trim()}`);
-  lines.push(LOCK_END);
+  lines.push(
+    insert
+      ? 'Keep the outline of every new building exactly as the volumes inside the mask show it: no extra storeys, no extensions, no new buildings. Do not change anything outside the mask. No text, labels, logos or watermarks.'
+      : LOCK_END,
+  );
   return lines.join('\n');
+}
+
+/**
+ * Umgebungsplatte (Dok. 115 Stufe B, Schritt 1): die Umgebung ohne Neubauten als hochaufgelöstes Foto neu zeichnen. Grundlage ist das
+ * saubere Modell (LoD2-Nachbarn, Gelände, Straßen); eine Google-3D-Ansicht derselben Kamera dient – falls dabei – nur als Vorlage für
+ * Charakter und Farben, nie für ihre Pixel.
+ */
+export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: boolean; baseIsScan?: boolean }): string {
+  const aerial = (p.cameraPitchDeg ?? 30) >= 35;
+  const lines: string[] = [LOCK, STYLE.photorealistic[aerial ? 'aerial' : 'eye'].replace('of a newly completed residential scheme', `of an existing neighbourhood${p.locationName ? ` in ${p.locationName}` : ''}`)];
+  if (p.baseIsScan)
+    lines.push(
+      'The input image is a photogrammetric 3D scan of a real place with typical artefacts (blobby trees, blurry and smeared textures, melted cars, jagged roof edges). ' +
+        'Redraw it as a new, sharp, high-resolution photograph: keep every building, street and tree where it is, with the same outline and height, but draw every surface anew instead of copying the scan pixels.',
+    );
+  else
+    lines.push(
+      'The input image is a plain 3D model of a real place: pale volumes are the existing buildings, the ground is a pale map where white bands are streets and pale green areas are lawns and planting. ' +
+        'Render it as a high-resolution photograph of this place: every volume becomes a plausible existing building with windows, facade materials and its roof; streets get asphalt, pavements and kerbs. Keep every volume where it is, with its exact outline, height and roof shape.',
+    );
+  if (p.withScanReference)
+    lines.push(
+      'The second image is a photogrammetric scan of exactly the same view. Use it only as a reference for the real character of the place – facade colours and materials, roof colours, trees, hedges, street furniture – never copy its blurry pixels or its artefacts.',
+    );
+  lines.push('There are empty plots where new buildings will be added later: keep them as plain, calm open ground (paving, grass or a construction-free site) and do not add any building there.');
+  const veg = p.vegetation ?? 'auto';
+  if (veg !== 'auto') lines.push(VEGETATION[veg]);
+  if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
+  const chosenLight = p.light && p.light !== 'auto';
+  const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
+  const se = seasonOf(p.dayOfYear, p.season);
+  lines.push(`Atmosphere: ${[WEATHER[p.weather ?? 'partlyCloudy'], light, se ? SEASON[se] : ''].filter(Boolean).join(', ')}.`);
+  if (se) lines.push(SEASON_LINE[se]);
+  if (chosenLight) lines.push('Relight the whole scene for this time of day; the shadows in the input are only a rough guide.');
+  if (p.mood && p.mood !== 'natural') lines.push(MOOD[p.mood]);
+  const crowd = p.crowd ?? (p.showPeopleAndCars === false ? 'none' : 'few');
+  lines.push(crowd === 'none' ? 'No people and no cars.' : CROWD[crowd]);
+  lines.push('Keep the framing of the input exactly: same zoom and the same content at all four image edges. No text, labels, logos or watermarks.');
+  return lines.join('\n');
+}
+
+const PART_LABEL: Record<string, string> = {
+  walls: 'facade walls',
+  trim: 'facade trim (bands, plinth, parapets)',
+  roof: 'roof surface',
+  awnings: 'awnings',
+  terrace: 'roof terrace decking',
+  pv: 'solar panels',
+  slabs: 'balcony slabs',
+  frames: 'window frames',
+  glazing: 'windows',
+  railings: 'railings',
+  sills: 'window sills',
+  doors: 'doors',
+};
+
+/** Nachbesserung einer Fläche (Dok. 115 §4.4): nur das Material in der Maske ändern */
+export function buildFixPrompt(part: string, material: string): string {
+  return [
+    `Edit only the white area of the mask (the second image): it covers the ${PART_LABEL[part] ?? part} of a building in the first image.`,
+    `Make this surface ${material}.`,
+    'Keep its exact shape, perspective, openings, joints direction, light, shadows and reflections; it must blend seamlessly into the photograph. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
 }
 
 /** nächstes Seitenverhältnis des Bildmodells zu Breite/Höhe */

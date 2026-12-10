@@ -1002,6 +1002,90 @@ describe('render, chat, misc', () => {
     }
   });
 
+  it('render in layers (Dok. 115 Stufe B): plate cached, building via mask, pick and fix a surface', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const W = 40;
+    const H = 30;
+    const img = (fill: (x: number, y: number) => [number, number, number]) => {
+      const px = Buffer.alloc(W * H * 4);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const [r, g, b] = fill(x, y);
+          px.set([r, g, b, 255], (y * W + x) * 4);
+        }
+      return encodePng(W, H, px).toString('base64');
+    };
+    const inHouse = (x: number, y: number) => x >= 10 && x < 20 && y >= 5 && y < 25;
+    const environment = img(() => [160, 160, 160]);
+    const capture = img((x, y) => (inHouse(x, y) ? [176, 64, 48] : [160, 160, 160]));
+    const partMap = img((x, y) => (inHouse(x, y) ? [10, 10, 60] : [0, 0, 0]));
+    const answer = img((x, y) => (inHouse(x, y) ? [150, 60, 45] : [120, 150, 110]));
+    const calls: any[] = [];
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: answer } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 100, credits_license_max = 100 WHERE email = ?").run(email);
+      const license = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const body = {
+        evaluationId: evaluation._id,
+        style: 'photorealistic',
+        capture,
+        layered: true,
+        environment,
+        partMap,
+        partLegend: [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'panel:redBrick' }],
+        partPositions: { b1: { x: -0.2, y: 0 } },
+        outputSize: '1K',
+      };
+      const r1 = await request(app).post('/api/render/image').set(bearer(token)).send(body).expect(200);
+      // Platte (ohne Rollen) + Einsetzen (Grundbild + Maske), beide mit Nano Banana 3, ohne Temperatur
+      expect(calls[0].url).toContain('gemini-nano-banana-3:generateContent');
+      expect(calls[0].body.contents[0].parts[0].text).toContain('do not add any building there');
+      expect(calls[0].body.generationConfig.temperature).toBeUndefined();
+      const insert = calls[1].body.contents[0].parts;
+      expect(insert[0].text).toMatch(/^Edit only the white area of the mask/);
+      expect(insert[1].imageMetadata).toEqual({ referenceType: 'BASE_IMAGE' });
+      expect(insert[2].imageMetadata).toEqual({ referenceType: 'MASK' });
+      expect(calls[1].body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'HIGH' });
+      expect(r1.body).toMatchObject({ layered: true, plateCached: false, editableParts: true });
+      await request(app).get(r1.body.layers.environmentUrl).expect(200);
+      await request(app).get(r1.body.layers.buildingUrl).expect(200).expect('Content-Type', /png/);
+      expect(await license()).toBe(100 - 6);
+
+      // gleiche Ansicht: Platte aus dem Zwischenspeicher, nur ein Bild abgerechnet
+      calls.length = 0;
+      const r2 = await request(app).post('/api/render/image').set(bearer(token)).send(body).expect(200);
+      expect(r2.body.plateCached).toBe(true);
+      expect(calls[0].body.contents[0].parts[1].imageMetadata).toEqual({ referenceType: 'BASE_IMAGE' });
+      expect(await license()).toBe(100 - 9);
+
+      // Fläche anklicken und nachbessern
+      const hit = await request(app).post(`/api/render/${r2.body._id}/part`).set(bearer(token)).send({ x: 15 / W, y: 15 / H }).expect(200);
+      expect(hit.body.part).toEqual({ building: 1, part: 'walls', material: 'panel:redBrick' });
+      expect((await request(app).post(`/api/render/${r2.body._id}/part`).set(bearer(token)).send({ x: 0.9, y: 0.9 }).expect(200)).body.part).toBeNull();
+      calls.length = 0;
+      const fixed = await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 15 / W, y: 15 / H, material: 'panel:whiteRender' }).expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body.contents[0].parts[0].text).toContain('white mineral render');
+      expect(fixed.body).toMatchObject({ fixedFrom: r2.body._id, fix: { part: 'walls', from: 'panel:redBrick', to: 'panel:whiteRender' }, editableParts: true });
+      expect(fixed.body.layers).toBeTruthy();
+      expect(await license()).toBe(100 - 9 - 2);
+      const again = await request(app).post(`/api/render/${fixed.body._id}/part`).set(bearer(token)).send({ x: 15 / W, y: 15 / H }).expect(200);
+      expect(again.body.part.material).toBe('panel:whiteRender');
+      await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.9, y: 0.9, material: 'panel:whiteRender' }).expect(404);
+      await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.5, y: 0.5, material: 'panel:gold' }).expect(400);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
   it('signup protection: disposable domains, accounts per network, Turnstile', async () => {
     const realFetch = globalThis.fetch;
     const prev = { ...ctx.cfg };

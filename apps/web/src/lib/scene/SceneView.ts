@@ -5617,6 +5617,8 @@ export class SceneView {
     parts?: PartMapInput;
     /** Strukturmuster der Wand je Gebäude (Material-Kennung `panel:…`/`design:…`, Dok. 115 §3.1.5); gestaltete Fassaden aus ihrem Material */
     buildingPatterns?: Record<string, string | null>;
+    /** Ebenen (Dok. 115 Stufe B): zusätzlich dieselbe Ansicht ohne die geplanten Gebäude (und, bei Google 3D, mit den LoD2-Nachbarn) */
+    environment?: boolean;
   }): {
     image: string;
     lines: string;
@@ -5627,6 +5629,10 @@ export class SceneView {
     /** Bauteilkarte als PNG-Data-URL mit Legende; geht nur an den Server, nie ans Modell */
     partMap?: string;
     partLegend?: PartEntry[];
+    /** Umgebung ohne geplante Gebäude, sonst wie das Bild */
+    environment?: string;
+    /** nur bei Google 3D: Umgebung als Modell (LoD2-Nachbarn weiß, ohne Google) – Grundlage der Umgebungsplatte */
+    environmentModel?: string;
   } {
     const { width, height } = opts;
     // Ausschnitt des Canvas (CSS-px), z. B. ohne den Bereich unter dem Seitenpanel; sonst das ganze Canvas
@@ -5718,11 +5724,16 @@ export class SceneView {
       }
     };
     try {
-      // 1) Bild fürs Modell
-      this.scene.traverse((o) => {
+      // 1) Bild fürs Modell; `withoutPlanned`: die geplanten Gebäude samt Fassade fehlen (Umgebung für die Ebenen, Dok. 115 Stufe B)
+      const plannedHidden: THREE.Object3D[] = [];
+      const modelLook = (withoutPlanned: boolean) => this.scene.traverse((o) => {
         const cat = o.userData.category as string | undefined;
         if (!cat) return;
         if (hideCats.has(cat) || cat.startsWith('analysis')) return hide(o);
+        if (withoutPlanned && (cat.startsWith('building') || cat.startsWith('facade'))) {
+          if (o.visible) (o.visible = false), plannedHidden.push(o);
+          return;
+        }
         const m = o as THREE.Mesh & THREE.Line;
         if (!m.material) return;
         const fat = (m.material as LineMaterial).isLineMaterial ? (m.material as LineMaterial) : null;
@@ -5762,6 +5773,7 @@ export class SceneView {
           swap(m, new THREE.MeshLambertMaterial({ color: new THREE.Color(cat === 'road' ? PAL.graphite50 : cat === 'park' ? PAL.sunrise100 : PAL.graphite50) }));
         }
       });
+      modelLook(false);
       this.scene.background = new THREE.Color(PAL.fog25);
       const image = shoot();
       onProject = undefined;
@@ -5778,6 +5790,41 @@ export class SceneView {
           partMap = res.map;
           partLegend = res.legend;
           mask = res.outline;
+        }
+      }
+
+      // 1c) Umgebung ohne geplante Gebäude (Dok. 115 Stufe B): gleiche Kamera und Darstellung; mit Google 3D zusätzlich das Modell der
+      // Umgebung (LoD2-Nachbarn weiß, Google aus) – daraus rechnet der Server die Platte, die Google-Ansicht dient nur als Vorlage
+      let environment: string | undefined;
+      let environmentModel: string | undefined;
+      if (opts.environment) {
+        const unhide = () => plannedHidden.splice(0).forEach((o) => (o.visible = true));
+        try {
+          modelLook(true);
+          this.scene.background = new THREE.Color(PAL.fog25);
+          environment = shoot();
+          restoreMaterials();
+          unhide();
+          const g = this.google;
+          if (g && g.root.visible && this.contextMeshes.length) {
+            const ctxVisible = this.context.visible;
+            g.root.visible = false;
+            g.fill.visible = false;
+            this.context.visible = true;
+            try {
+              modelLook(true);
+              environmentModel = shoot();
+            } finally {
+              restoreMaterials();
+              unhide();
+              g.root.visible = true;
+              g.fill.visible = true;
+              this.context.visible = ctxVisible;
+            }
+          }
+        } finally {
+          restoreMaterials();
+          unhide();
         }
       }
 
@@ -5834,7 +5881,7 @@ export class SceneView {
         });
         legend = maskLegend(opts.maskMaterials, present);
       }
-      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend };
+      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel };
     } finally {
       restoreMaterials();
       this.scene.background = bg;

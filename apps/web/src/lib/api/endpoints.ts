@@ -342,6 +342,10 @@ export interface RenderQuota {
   admin?: boolean;
   /** Modelle (Dok. 64 Stufe 2): Gemini „Premium“, Qwen „Standard“ (nur zahlende Tarife, wenn eingerichtet) */
   providers?: { id: 'gemini' | 'qwen'; available: boolean; sizes: { size: '1K' | '2K' | '4K'; credits: number }[] }[];
+  /** Ebenen (Dok. 115 Stufe B) verfügbar: zahlende Konten mit Gemini */
+  layers?: boolean;
+  /** Credits für das Nachbessern einer Fläche */
+  fixCredits?: number;
 }
 
 /** gespeicherter Stil der Fassadengestaltung (Dok. 76 §16); `mine`: darf gelöscht und überschrieben werden */
@@ -362,6 +366,11 @@ export const renderApi = {
   /** Admin: dasselbe Eingabebild mit dem anderen Modell rechnen */
   compare: (renderId: string, body: AnyObj = {}) => http.post<Render>(`/render/${renderId}/compare`, body, { timeout: TIMEOUT.render }),
   create: (body: AnyObj) => http.post<Render>('/render/image', body, { timeout: TIMEOUT.render }),
+  /** Fläche an einer Bildstelle (x, y in 0…1) – Gebäudenummer, Bauteil, Material (Dok. 115 §4.4) */
+  part: (renderId: string, p: { x: number; y: number }) =>
+    http.post<{ part: { building: number | null; part: string; material: string } | null }>(`/render/${renderId}/part`, p),
+  /** nur diese Fläche mit neuem Material neu rechnen → neues Rendering */
+  fix: (renderId: string, body: { x: number; y: number; material: string }) => http.post<Render>(`/render/${renderId}/fix`, body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
 };
