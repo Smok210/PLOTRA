@@ -77,11 +77,12 @@
     const steps = JSON.parse(step.dataset.steps);
     const count = { v: 0 };
     gsap.set(shards, { svgOrigin: '16 16', x: (i) => dirs[i][0] * 30, y: (i) => dirs[i][1] * 30, rotation: (i) => (i % 2 ? -120 : 120), opacity: 0 });
-    gsap.set('.loader__word span', { yPercent: 110 });
+    gsap.set('.loader__word span', { y: 0, yPercent: 110 }); // y: 0, sonst zählt GSAP die CSS-Startlage als Pixel-Versatz dazu
     const tl = gsap.timeline({ onComplete: () => { loader.classList.add('is-done'); loader.remove(); } });
     // Die Animation darf länger laufen; warten muss die Seite davor höchstens kurz (Schriften max. 250 ms, Nutzer 7.12.)
     tl.to(shards, { x: 0, y: 0, rotation: 0, opacity: 1, duration: 1.5, ease: 'expo.inOut', stagger: 0.07 }, 0.1)
       .to(count, { v: 100, duration: 2.1, ease: 'power2.inOut', onUpdate: () => { num.textContent = Math.round(count.v); step.textContent = steps[Math.min(steps.length - 1, Math.floor(count.v / (100 / steps.length)))]; } }, 0.1)
+      // Wortmarke: Zeitpunkte wie vor dem 10.12. (Nutzer: so passte es)
       .to('.loader__word span', { yPercent: 0, duration: 0.9 }, 1.1)
       .to('.loader__mark', { rotation: 90, duration: 1, ease: 'expo.inOut', transformOrigin: '50% 50%' }, 1.5)
       .to('.loader__word span', { yPercent: -110, duration: 0.6, ease: 'expo.in' }, 2.2)

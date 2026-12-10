@@ -33,7 +33,11 @@ const out = (path, html, { sitemap = true } = {}) => {
   mkdirSync(dirname(file), { recursive: true });
   writeFileSync(file, html);
   if (sitemap) seiten.push(path);
+  // Titel für die Suche auf der 404-Seite
+  const m = /<title>([^<]*)<\/title>/.exec(html);
+  if (sitemap && m) titel.push({ p: path, t: m[1].replace(/\s+[–-]\s+PLOTRA$/, '').replace(/&amp;/g, '&').replace(/&#39;/g, "'").replace(/&quot;/g, '"') });
 };
+const titel = [];
 
 // ---------- Inhalte verknüpfen: Preise, Blog, Fußzeile, Kontaktadresse ----------
 for (const lang of ['de', 'en']) {
@@ -99,7 +103,7 @@ for (const lang of ['de', 'en']) {
 for (const th of THEMEN) out(`${th.slug}/`, themaSeite(content.de, '../', th, alle));
 out('impressum/', rechtSeite(content.de, '../', 'impressum', recht));
 out('datenschutz/', rechtSeite(content.de, '../', 'datenschutz', recht));
-writeFileSync(join(OUT, '404.html'), fehlerSeite(content.de));
+writeFileSync(join(OUT, '404.html'), fehlerSeite(content.de, titel.map((s) => ({ ...s, top: /^(en\/)?(produkt|product)\/[^/]+\/$|^(en\/)?$|^(en\/)?(blog|warteliste|waitlist)\/$/.test(s.p) || undefined }))));
 
 // ---------- Dateien ----------
 cpSync(join(neu, 'assets'), join(OUT, 'assets'), { recursive: true });

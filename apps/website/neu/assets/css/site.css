@@ -126,6 +126,12 @@ html:not(.js) .loader, body:not(.is-loading) .loader.is-done { display: none; }
 .loader__mid { position: relative; display: grid; place-items: center; gap: 28px; }
 .loader__mark { width: min(44vmin, 420px); height: min(44vmin, 420px); overflow: visible; }
 .loader__mark .mark__s { transform-box: view-box; transform-origin: 16px 16px; }
+/* Vorspann: Ecken und Wortmarke sind bis zum Start der Animation unsichtbar; beide kommen gleichzeitig (Nutzer 10.12.).
+   Das HTML enthält das fertige Zeichen; ohne diese Regel stand es kurz zusammengesetzt da,
+   bis plotra.js am Seitenende geladen war und die Ecken auseinandersetzte (Nutzer 10.12.). */
+.js .loader__mark .mark__s { opacity: 0; }
+.js .loader__word span { transform: translateY(110%); }
+@media (prefers-reduced-motion: reduce) { .loader { display: none; } }
 .loader__word { overflow: hidden; font: 500 clamp(20px, 2.4vw, 30px)/1 var(--font-display); letter-spacing: .03em; }
 .loader__word span { display: block; }
 .loader__foot { position: absolute; left: var(--pad); right: var(--pad); bottom: var(--pad); display: flex; justify-content: space-between; align-items: baseline; font-size: var(--fs-meta); }

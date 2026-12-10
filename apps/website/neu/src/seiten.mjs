@@ -385,54 +385,89 @@ ${footer(c, r)}
 }
 
 // ---------- Warteliste (Ziel aller Knöpfe vor der Closed Beta) ----------
+// Konzept 10.12. (3), Variante A „Ein Feld“: Überschrift, ein großes E-Mail-Feld, die Rolle als Wörter zum
+// Antippen („Anderes“ öffnet ein eigenes Feld), das Grundstück nur auf Wunsch. Darunter die FAQ (Ziel von #faq).
 export function wartelisteSeite(c, r, altPath) {
   const de = c.lang === 'de';
   const t = de
-    ? { h: ['Warteliste.'], lead: 'PLOTRA startet als geschlossene Beta. Wir laden in Runden ein.', crumb: 'Warteliste', mail: 'E-Mail-Adresse', knopf: 'Eintragen', sendet: 'Wird gesendet …',
-        danke: 'Bitte bestätigen Sie die Anmeldung über den Link in Ihrer E-Mail.', fehler: 'Das hat nicht geklappt. Bitte später noch einmal versuchen.', zuViele: 'Zu viele Anmeldungen. Bitte später noch einmal versuchen.',
-        hinweis: 'Nur E-Mails zur Beta.', ds: 'Datenschutz' }
-    : { h: ['Waitlist.'], lead: 'PLOTRA is launching as a closed beta. We invite in rounds.', crumb: 'Waitlist', mail: 'Email address', knopf: 'Sign up', sendet: 'Sending …',
-        danke: 'Please confirm your sign-up with the link in your email.', fehler: 'That did not work. Please try again later.', zuViele: 'Too many sign-ups. Please try again later.',
-        hinweis: 'Only emails about the beta.', ds: 'Privacy' };
+    ? { titel: 'Warteliste', h: 'Auf die Warteliste.',
+        lead: 'PLOTRA startet als geschlossene Beta. Wir laden in kleinen Runden ein, zuerst alle, die schon ein bestimmtes Grundstück prüfen wollen.',
+        mail: 'Ihre E-Mail-Adresse', knopf: 'Vormerken', rolleL: 'Ich arbeite in',
+        rollen: ['Projektentwicklung', 'Architektur', 'Kommune', 'Wohnungswirtschaft'], anderes: 'Anderes', frei: 'Ihr Bereich',
+        auf: 'Grundstück angeben', grund: 'Adresse oder Vorhaben',
+        hinweis: 'Wir schreiben Ihnen nur zur Beta.', ds: 'Datenschutz',
+        danke: 'Vorgemerkt. Bitte bestätigen Sie noch den Link, den wir Ihnen gerade geschickt haben.',
+        fehler: 'Das hat nicht geklappt. Bitte versuchen Sie es später noch einmal.',
+        zuViele: 'Gerade melden sich sehr viele an. Bitte versuchen Sie es in ein paar Minuten noch einmal.' }
+    : { titel: 'Waitlist', h: 'Join the waitlist.',
+        lead: 'PLOTRA is launching as a closed beta. We invite people in small rounds, starting with those who already have a specific plot to test.',
+        mail: 'Your email address', knopf: 'Join', rolleL: 'I work in',
+        rollen: ['Development', 'Architecture', 'Municipality', 'Housing'], anderes: 'Other', frei: 'Your field',
+        auf: 'Add a plot', grund: 'Address or project',
+        hinweis: 'We only email you about the beta.', ds: 'Privacy',
+        danke: 'You’re on the list once you confirm. We just sent you the link.',
+        fehler: 'That didn’t work. Please try again later.',
+        zuViele: 'Lots of sign-ups right now. Please try again in a few minutes.' };
+  const rolle = (x, frei) => `<label><input type="radio" name="rolle" value="${esc(x)}"${frei ? ' data-frei' : ''}><span>${esc(x)}</span></label>`;
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
-${head(c, r, { crumb: [[c.sub.back, r + (c.home || '')], [t.crumb]], h: t.h, lead: t.lead })}
-<section class="wl">
-  <div class="wrap">
-    <form class="nl__form wl__form" data-warteliste data-api="${WARTELISTE_API}" data-lang="${c.lang}" data-sendet="${esc(t.sendet)}" data-danke="${esc(t.danke)}" data-fehler="${esc(t.fehler)}" data-zuviele="${esc(t.zuViele)}">
-      <input type="email" name="email" required autocomplete="email" placeholder="${esc(t.mail)}" aria-label="${esc(t.mail)}">
-      <input type="hidden" name="grundstueck" value=""><input type="hidden" name="quelle" value="">
+<section class="wr">
+  <div class="wrap wr__a">
+    <h1 class="h1" data-split="hero">${esc(t.h)}</h1>
+    <p class="lead">${esc(t.lead)}</p>
+    <form class="wr__form" data-warteliste data-api="${WARTELISTE_API}" data-lang="${c.lang}" data-danke="${esc(t.danke)}" data-fehler="${esc(t.fehler)}" data-zuviele="${esc(t.zuViele)}" novalidate>
+      <div class="wr__zeile">
+        <label class="wr__gross"><span class="vh">${esc(t.mail)}</span><input type="email" name="email" required autocomplete="email" placeholder="${esc(t.mail)}"></label>
+        <button class="wr__pfeil" type="submit"><span class="vh">${esc(t.knopf)}</span>${arrow}</button>
+      </div>
+      <fieldset class="wr__rollen"><legend class="vh">${esc(t.rolleL)}</legend>${t.rollen.map((x) => rolle(x)).join('')}${rolle(t.anderes, true)}<label class="wr__frei" hidden><span class="vh">${esc(t.frei)}</span><input type="text" name="rolleFrei" maxlength="80" autocomplete="organization-title" placeholder="${esc(t.frei)}"></label></fieldset>
+      <div class="wr__mehr" hidden><label><span class="vh">${esc(t.auf)}</span><input type="text" name="grundstueck" maxlength="300" autocomplete="off" placeholder="${esc(t.grund)}"></label></div>
+      <input type="hidden" name="quelle" value="">
       <label class="nl__trap" aria-hidden="true">Firma <input type="text" name="firma" tabindex="-1" autocomplete="off"></label>
-      <button class="pill pill--accent" type="submit"><span>${esc(t.knopf)}</span>${arrow}</button>
+      <div class="wr__fuss"><p class="wr__note">${esc(t.hinweis)} <a href="${r}datenschutz/">${esc(t.ds)}</a></p><button type="button" class="wr__auf">${esc(t.auf)}</button></div>
     </form>
-    <p class="nl__msg wl__msg" role="status" aria-live="polite"></p>
-    <p class="nl__note">${esc(t.hinweis)} <a href="${r}datenschutz/">${esc(t.ds)}</a></p>
+    <p class="wr__msg" role="status" aria-live="polite"></p>
   </div>
 </section>
+${faq(c, c.faq.items, c.faq.h)}
 </main>
 ${footer(c, r)}
 <script>
 (function () {
   var f = document.querySelector('[data-warteliste]'); if (!f) return;
+  var msg = document.querySelector('.wr__msg'), knopf = f.querySelector('[type=submit]');
+  var auf = f.querySelector('.wr__auf'), mehr = f.querySelector('.wr__mehr'), frei = f.querySelector('.wr__frei');
+  var zeigen = function () { mehr.hidden = false; auf.hidden = true; };
   // Eingabe aus dem Hero, dem Ablauf oder dem Assistenten mitnehmen (?q=…&von=…)
   var u = new URLSearchParams(location.search), q = (u.get('q') || '').trim().slice(0, 300);
-  if (q) f.grundstueck.value = q;
+  if (q) { f.grundstueck.value = q; zeigen(); }
   f.quelle.value = (u.get('von') || (q ? 'eingabe' : 'knopf')).slice(0, 60);
-  var msg = document.querySelector('.wl__msg'), btn = f.querySelector('button span'), txt = btn.textContent;
+  auf.addEventListener('click', function () { zeigen(); f.grundstueck.focus(); });
+  f.addEventListener('change', function (e) {
+    if (e.target.name !== 'rolle') return;
+    var an = e.target.hasAttribute('data-frei'); frei.hidden = !an; if (an) f.rolleFrei.focus();
+  });
   f.addEventListener('submit', function (e) {
-    e.preventDefault(); btn.textContent = f.dataset.sendet; msg.textContent = '';
+    e.preventDefault();
+    if (!f.email.checkValidity()) { f.email.focus(); f.email.reportValidity(); return; }
+    knopf.disabled = true; msg.textContent = '';
     var daten = { email: f.email.value.trim(), lang: f.dataset.lang, quelle: f.quelle.value };
+    var r = f.querySelector('[name=rolle]:checked');
+    if (r) daten.rolle = r.hasAttribute('data-frei') && f.rolleFrei.value.trim() ? f.rolleFrei.value.trim() : r.value;
     if (f.grundstueck.value.trim()) daten.grundstueck = f.grundstueck.value.trim();
     if (f.firma.value) daten.firma = f.firma.value;
     fetch(f.dataset.api + '/anmelden', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(daten) })
-      .then(function (r) { if (r.ok) { f.hidden = true; msg.textContent = f.dataset.danke; } else { msg.textContent = r.status === 429 ? f.dataset.zuviele : f.dataset.fehler; } })
+      .then(function (res) {
+        if (res.ok) { f.classList.add('is-weg'); msg.classList.add('is-fertig'); msg.textContent = f.dataset.danke; }
+        else { msg.textContent = res.status === 429 ? f.dataset.zuviele : f.dataset.fehler; }
+      })
       .catch(function () { msg.textContent = f.dataset.fehler; })
-      .finally(function () { btn.textContent = txt; });
+      .finally(function () { knopf.disabled = false; });
   });
   if (q) f.email.focus();
 })();
 </script>`;
-  return page({ c, r, body, title: de ? 'Warteliste – PLOTRA' : 'Waitlist – PLOTRA', desc: t.lead, cls: 'is-sub is-light', altPath });
+  return page({ c, r, body, title: `${t.titel} – PLOTRA`, desc: t.lead, cls: 'is-sub is-light', altPath });
 }
 
 // Alte Preisseite: vorerst offline, leitet zur Warteliste (nicht in der Sitemap)
@@ -491,16 +526,69 @@ ${footer(c, r)}`;
 }
 
 // ---------- 404 (eine Seite für beide Sprachen, absolute Wege) ----------
-export function fehlerSeite(c) {
+// Konzept 10.12. (2): „Nicht im Kataster“. Die falsche Adresse steht in einem Suchfeld wie der
+// Adresssuche der App; darunter sofort die ähnlichsten echten Seiten (Trigramm-Ähnlichkeit über Pfad
+// und Titel aller Seiten). Tippen filtert live, Enter öffnet den ersten Treffer. Sprache nach Pfad (/en/…).
+export function fehlerSeite(c, index) {
   const r = '/';
+  const sp = {
+    de: { status: '404', h: ['Diese Adresse', 'steht in keinem Kataster.'], lead: 'Die Seite gibt es nicht oder nicht mehr. Vielleicht ist es eine von diesen:', feld: 'Seite suchen', treffer: 'Ähnliche Seiten', keine: 'Nichts Passendes. Zur Startseite?', start: 'Zur Startseite', home: '/' },
+    en: { status: '404', h: ['This address', 'is not in any land register.'], lead: 'The page does not exist, or no longer does. Maybe it is one of these:', feld: 'Search pages', treffer: 'Similar pages', keine: 'Nothing similar. Back to home?', start: 'Back to home', home: '/en/' },
+  };
+  const such = '<svg class="ico" viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5 14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>';
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
-${head(c, r, {
-  crumb: [[c.sub.back, r]], h: ['Seite nicht gefunden.', 'Page not found.'],
-  lead: 'Die Adresse gibt es nicht (mehr). The address does not exist (any more).',
-  extra: `<div class="phead__cta"><a class="pill pill--accent pill--lg" href="/"><span>Zur Startseite</span>${arrow}</a><a class="pill pill--line pill--lg" href="/blog/"><span>Blog</span></a><a class="pill pill--line pill--lg" href="/en/"><span>English</span></a></div>`,
-})}
+<section class="nf3 phead">
+  <div class="field field--page" aria-hidden="true">${grain('nf')}</div>
+  <div class="wrap nf3__wrap">
+    <p class="nf3__num" aria-hidden="true">404</p>
+    <h1 class="h1 phead__h" data-t="h">${esc(sp.de.h[0])} <span class="mute">${esc(sp.de.h[1])}</span></h1>
+    <p class="lead phead__lead" data-t="lead">${esc(sp.de.lead)}</p>
+    <form class="nf3__such" role="search" action="/" method="get">
+      <label class="vh" for="nf-q" data-t="feld">${esc(sp.de.feld)}</label>
+      <span class="nf3__lupe">${such}</span>
+      <input id="nf-q" type="text" autocomplete="off" spellcheck="false" aria-controls="nf-liste">
+      <a class="addr__go" href="/" data-t-href="home" aria-label="${esc(sp.de.start)}">${arrow}</a>
+    </form>
+    <ol class="nf3__liste" id="nf-liste" aria-live="polite"></ol>
+  </div>
+</section>
 </main>
-${footer(c, r)}`;
+${footer(c, r)}
+<script id="nf-index" type="application/json">${JSON.stringify(index).replace(/</g, '\\u003c')}</script>
+<script>
+(function () {
+  var T = ${JSON.stringify(sp).replace(/</g, '\\u003c')};
+  var p = location.pathname, en = p === '/en' || p.indexOf('/en/') === 0, t = en ? T.en : T.de;
+  if (en) {
+    document.documentElement.lang = 'en'; document.title = 'Page not found – PLOTRA';
+    document.querySelector('[data-t="h"]').innerHTML = t.h[0] + ' <span class="mute">' + t.h[1] + '</span>';
+    document.querySelector('[data-t="lead"]').textContent = t.lead;
+    document.querySelector('[data-t="feld"]').textContent = t.feld;
+    var go = document.querySelector('[data-t-href]'); go.href = t.home; go.setAttribute('aria-label', t.start);
+  }
+  var index = JSON.parse(document.getElementById('nf-index').textContent).filter(function (s) { return (s.p.indexOf('en/') === 0) === en; });
+  var input = document.getElementById('nf-q'), liste = document.getElementById('nf-liste');
+  // Suchwörter aus der falschen Adresse: /produkt/grundrise/ → „produkt grundrise“
+  var start = decodeURIComponent(p).replace(/\\.html?$/, '').replace(/^\\/(en\\/)?/, '').replace(/[\\/_\\-.]+/g, ' ').trim();
+  input.value = start; input.placeholder = t.feld;
+  function norm(s) { return (' ' + s.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, ' ') + ' '); }
+  function tri(s) { var m = {}; for (var i = 0; i < s.length - 2; i++) m[s.substr(i, 3)] = 1; return m; }
+  index.forEach(function (s) { s.k = tri(norm(s.t + ' ' + s.p)); s.n = Object.keys(s.k).length; });
+  function zeigen() {
+    var q = norm(input.value), qt = tri(q), qn = Object.keys(qt).length, treffer;
+    if (qn < 2) treffer = index.filter(function (s) { return s.top; });
+    else treffer = index.map(function (s) { var g = 0; for (var k in qt) if (s.k[k]) g++; return { s: s, w: g / Math.sqrt(qn * s.n) }; })
+      .filter(function (x) { return x.w > 0.12; }).sort(function (a, b) { return b.w - a.w; }).slice(0, 6).map(function (x) { return x.s; });
+    liste.innerHTML = treffer.length ? treffer.map(function (s, i) {
+      return '<li><a href="/' + s.p + '"' + (i === 0 ? ' class="is-erster"' : '') + '><span class="nf3__t"></span><span class="nf3__p">/' + s.p + '</span></a></li>';
+    }).join('') : '<li class="nf3__keine"><a href="' + t.home + '">' + t.keine + '</a></li>';
+    treffer.forEach(function (s, i) { liste.children[i].querySelector('.nf3__t').textContent = s.t; });
+  }
+  input.addEventListener('input', zeigen);
+  input.form.addEventListener('submit', function (e) { e.preventDefault(); var a = liste.querySelector('a'); if (a) location.href = a.href; });
+  zeigen();
+})();
+</script>`;
   return page({ c, r, body, title: 'Seite nicht gefunden – PLOTRA', desc: 'Seite nicht gefunden.', cls: 'is-sub is-light', altPath: 'en/', head: '<meta name="robots" content="noindex">\n' });
 }
