@@ -53,6 +53,8 @@ export interface NetLayout {
   rampCost: number;
   /** Garagenumriss: Hülle aus Plätzen, Gassen, Quergassen und Rampe (Welt) */
   outline: NetV[];
+  /** intern: Umriss erst für das gewählte Muster */
+  outlineOf?: () => NetV[];
 }
 
 const rot = (p: NetV, deg: number): NetV => {
@@ -118,6 +120,58 @@ export function netAngles(polys: NetV[][], minLen = 8): number[] {
 
 interface Seg { bay: number; x0: number; x1: number; y0: number; y1: number }
 
+
+type Iv = [number, number];
+/** x-Abschnitte, in denen ein Streifen [y0, y1] ganz im Vieleck liegt (Schnitt der Abschnitte an den Rändern und an allen Ecken dazwischen) */
+function zoneIv(poly: NetV[], y0: number, y1: number): Iv[] {
+  const lines = [y0 + 1e-7, y1 - 1e-7];
+  for (const v of poly) if (v.y > y0 && v.y < y1) lines.push(v.y + 1e-7, v.y - 1e-7);
+  let acc: Iv[] | null = null;
+  for (const y of lines) {
+    const xs: number[] = [];
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const a = poly[i]!, b = poly[j]!;
+      if (a.y > y !== b.y > y) xs.push(a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y));
+    }
+    xs.sort((p, q) => p - q);
+    const iv: Iv[] = [];
+    for (let k = 0; k + 1 < xs.length; k += 2) iv.push([xs[k]!, xs[k + 1]!]);
+    acc = acc ? ivAnd(acc, iv) : iv;
+    if (!acc.length) return [];
+  }
+  return acc ?? [];
+}
+const ivAnd = (A: Iv[], B: Iv[]): Iv[] => {
+  const out: Iv[] = [];
+  for (const [a0, a1] of A) for (const [b0, b1] of B) { const lo = Math.max(a0, b0), hi = Math.min(a1, b1); if (hi > lo + 1e-9) out.push([lo, hi]); }
+  return out.sort((p, q) => p[0] - q[0]);
+};
+const ivMinus = (A: Iv[], blocks: Iv[]): Iv[] => {
+  let cur = A;
+  for (const [b0, b1] of blocks) {
+    const nx: Iv[] = [];
+    for (const [a0, a1] of cur) {
+      if (b1 <= a0 || b0 >= a1) { nx.push([a0, a1]); continue; }
+      if (b0 > a0) nx.push([a0, b0]);
+      if (b1 < a1) nx.push([b1, a1]);
+    }
+    cur = nx;
+  }
+  return cur;
+};
+/** x-Ausdehnung des Vielecks im Streifen [y0, y1] (null = berührt ihn nicht) */
+function polyBand(poly: NetV[], y0: number, y1: number): Iv | null {
+  let lo = Infinity, hi = -Infinity;
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const a = poly[i]!, b = poly[j]!;
+    if (a.y > y0 && a.y < y1) { lo = Math.min(lo, a.x); hi = Math.max(hi, a.x); }
+    for (const y of [y0, y1]) if ((a.y - y) * (b.y - y) < 0) { const x = a.x + ((y - a.y) * (b.x - a.x)) / (b.y - a.y); lo = Math.min(lo, x); hi = Math.max(hi, x); }
+  }
+  return lo <= hi ? [lo, hi] : null;
+}
+/** freie x-Abschnitte je Streifen, je Winkel zwischengespeichert (Umriss und Kerne gleich) */
+const bandCache = new WeakMap<NetV[][], Map<string, Iv[]>>();
+
 /** ein Muster: Winkel `deg`, Buchtbeginn `phi` (lokal y) */
 /** Querrampe (von der Straße quer zu den Gassen): Sperrfläche fürs Muster, die Rampe (Welt) und ihre Mündung (Welt) */
 interface CrossRamp { obs: NetV[]; ramp: NetV[]; mouth: NetV; cost?: number }
@@ -127,28 +181,32 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, g = pr.coreGap;
   const Zl = Z.map((p) => rot(p, -deg));
   const Kl = K.map((k) => k.map((p) => rot(p, -deg)));
-  const Kb = Kl.map((k) => grow(k, 0));
-  const ys = Zl.map((p) => p.y), xs = Zl.map((p) => p.x);
-  const ymin = Math.min(...ys), ymax = Math.max(...ys), xmin = Math.min(...xs), xmax = Math.max(...xs);
+  const ys = Zl.map((p) => p.y);
+  const ymin = Math.min(...ys), ymax = Math.max(...ys);
   const P = 2 * d + a;
-  const step = 0.5;
-  const free = (r: R) => rectInside(r, Zl) && !Kl.some((k, i) => { const b = Kb[i]!; return b.x0 < r.x1 + g && b.x1 > r.x0 - g && b.y0 < r.y1 + g && b.y1 > r.y0 - g && rectHits({ x0: r.x0 - g, x1: r.x1 + g, y0: r.y0 - g, y1: r.y1 + g }, k); });
+  // freie Abschnitte eines Streifens: im Umriss, mit Abstand g zu Kernen und Rampe (exakt aus den Kanten, keine Abtastung)
+  let cache = bandCache.get(K0);
+  if (!cache) bandCache.set(K0, (cache = new Map()));
+  const K0l = Kl.slice(0, K0.length), xrl = Kl.slice(K0.length);
+  const band = (y0: number, y1: number): Iv[] => {
+    const key = `${deg.toFixed(4)}|${y0.toFixed(3)}|${y1.toFixed(3)}|${Z.length}|${Z[0]!.x.toFixed(2)}`;
+    let iv = cache!.get(key);
+    if (!iv) {
+      const bl = K0l.map((k) => polyBand(k, y0 - g, y1 + g)).filter((b): b is Iv => !!b).map(([p, q]) => [p - g, q + g] as Iv);
+      iv = ivMinus(zoneIv(Zl, y0, y1), bl);
+      cache!.set(key, iv);
+    }
+    if (xrl.length) iv = ivMinus(iv, xrl.map((k) => polyBand(k, y0 - g, y1 + g)).filter((b): b is Iv => !!b).map(([p, q]) => [p - g, q + g] as Iv));
+    return iv;
+  };
+  const free = (r: R) => band(r.y0, r.y1).some(([p, q]) => p <= r.x0 + 1e-6 && q >= r.x1 - 1e-6);
   // Gassenstücke je Bucht: freie Abschnitte des Gassenstreifens (mindestens 2 Plätze lang)
   const segs: Seg[] = [];
   const k0 = Math.floor((ymin - phi) / P) - 1, k1 = Math.ceil((ymax - phi) / P) + 1;
   for (let k = k0; k <= k1; k++) {
     const y0 = phi + k * P + d, y1 = y0 + a;
     if (y0 < ymin - 1e-6 || y1 > ymax + 1e-6) continue;
-    let run: number | null = null;
-    for (let x = xmin; x <= xmax + 1e-9; x += step) {
-      const ok = x + step <= xmax + 1e-9 && free({ x0: x, x1: x + step, y0, y1 });
-      if (ok && run === null) run = x;
-      if ((!ok || x + step > xmax) && run !== null) {
-        const xe = ok ? x + step : x;
-        if (xe - run >= 2 * w) segs.push({ bay: k, x0: run, x1: xe, y0, y1 });
-        run = null;
-      }
-    }
+    for (const [p, q] of band(y0, y1)) if (q - p >= 2 * w) segs.push({ bay: k, x0: p, x1: q, y0, y1 });
   }
   if (!segs.length) return null;
   // Quergassen zwischen Gassenstücken benachbarter Buchten (an den gemeinsamen Enden), rechtwinklig zu den Gassen
@@ -170,13 +228,8 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
     const out: R[] = [];
     for (const [ya, yb] of [[s.y0 - d, s.y0], [s.y1, s.y1 + d]] as const)
       // je freien Abschnitt neu ansetzen (ein Kern oder eine Quergasse in der Reihe verschiebt das Raster dahinter, statt Lücken zu lassen)
-      for (let x = s.x0; x + w <= s.x1 + 1e-9; ) {
-        const r = { x0: x, x1: x + w, y0: ya, y1: yb };
-        if (!blocks.some((b) => b.x0 < r.x1 - 1e-6 && b.x1 > r.x0 + 1e-6 && b.y0 < r.y1 - 1e-6 && b.y1 > r.y0 + 1e-6) && free(r)) {
-          out.push(r);
-          x += w;
-        } else x += 0.5;
-      }
+      for (const [p, q] of ivMinus(ivAnd(band(ya, yb), [[s.x0, s.x1]]), blocks.filter((b) => b.y0 < yb - 1e-6 && b.y1 > ya + 1e-6).map((b) => [b.x0, b.x1] as Iv)))
+        for (let x = p; x + w <= q + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb });
     // vereinzelte Plätze (einzeln zwischen Kernen) entfallen
     const runs: R[][] = [];
     for (const r of out) {
@@ -191,10 +244,8 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   // wenn das Stück sonst eine zu lange Sackgasse ist (Rundfahrt)
   const par = segs.map((_, i) => i);
   const find = (i: number): number => (par[i] === i ? i : (par[i] = find(par[i]!)));
-  const costOf = (c: Cross) => {
-    const s = segs[c.i]!, t = segs[c.j]!;
-    return spotsOf(s, []).length + spotsOf(t, []).length - spotsOf(s, [c]).length - spotsOf(t, [c]).length;
-  };
+  const base0 = segs.map((sg) => spotsOf(sg, []).length);
+  const costOf = (c: Cross) => base0[c.i]! + base0[c.j]! - spotsOf(segs[c.i]!, [c]).length - spotsOf(segs[c.j]!, [c]).length;
   const scored = crossC.map((c) => ({ c, k: costOf(c) })).sort((x, y) => x.k - y.k);
   const chosen: Cross[] = [];
   for (const { c } of scored) {
@@ -294,14 +345,16 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   const mp = (r: R): MultiPolygon => [[[[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1], [r.x0, r.y0]]]];
   const xrL: R | null = xr ? grow(xr.ramp.map((p) => rot(p, -deg)), 0.05) : null;
   const parts: R[] = [...spots, ...aislesL, ...crossL, ...(ramp ? [ramp.r] : []), ...(xrL ? [xrL] : [])];
-  let outline: NetV[] = [];
-  try {
-    const u = polygonClipping.union(mp(parts[0]!), ...parts.slice(1).map(mp));
-    const big = u.map((pg) => pg[0]!).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
-    if (big) outline = simplify(big.slice(0, -1).map(([x, y]) => ({ x, y }))).map((p) => rot(p, deg));
-  } catch {
-    outline = [];
-  }
+  // erst für das gewählte Muster (die Vereinigung ist teuer)
+  const outlineOf = (): NetV[] => {
+    try {
+      const u = polygonClipping.union(mp(parts[0]!), ...parts.slice(1).map(mp));
+      const big = u.map((pg) => pg[0]!).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
+      return big ? simplify(big.slice(0, -1).map(([x, y]) => ({ x, y }))).map((p) => rot(p, deg)) : [];
+    } catch {
+      return [];
+    }
+  };
   const rampW = ramp ? (() => {
     const r = ramp.r;
     // Portal zuerst (an der Straße), dann die Mündung
@@ -310,7 +363,7 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
       : [{ x: r.x0, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }];
     return q.map((p) => rot(p, deg));
   })() : null;
-  return { angle: deg, spots: spots.map(toW), aisles: aislesL.map(toW), cross: crossL.map(toW), score, dropped, ramp: xr ? (xrOk ? xr.ramp : null) : rampW, rampCost: xr ? xr.cost ?? 0 : ramp?.cost ?? 0, outline };
+  return { angle: deg, spots: spots.map(toW), aisles: aislesL.map(toW), cross: crossL.map(toW), score, dropped, ramp: xr ? (xrOk ? xr.ramp : null) : rampW, rampCost: xr ? xr.cost ?? 0 : ramp?.cost ?? 0, outline: [], outlineOf };
 }
 
 /** Portal höchstens so weit (m) hinter der Straße: davor die Zufahrt im Freien */
@@ -476,6 +529,10 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
         if (!best || lr.score > best.score || (!best.ramp && lr.ramp)) best = lr;
       }
     }
+  }
+  if (best?.outlineOf) {
+    best.outline = best.outlineOf();
+    delete best.outlineOf;
   }
   return best;
 }
