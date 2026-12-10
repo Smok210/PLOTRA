@@ -17,6 +17,7 @@
   import type { BuildingObject, PlotraObject, ParkingObject } from '../../lib/types';
   import { planEditor } from '../../lib/workspace/planEditor.svelte';
   import { garageIdUnder } from '../../lib/workspace/basementPlan';
+  import { planSpotDelta } from '../../lib/workspace/planSpots.svelte';
 
   let { parking }: { parking: ParkingObject } = $props();
   const ws = getWorkspace();
@@ -45,7 +46,7 @@
     const m = new Map<string, number>();
     for (const o of ws.objects) {
       if (o.type !== 'building') continue;
-      const d = planEditor.spotDelta(o.id);
+      const d = planSpotDelta(o as BuildingObject, ws.objects);
       if (!d) continue;
       const g = garageIdUnder(o as BuildingObject, ws.objects);
       if (g) m.set(g, (m.get(g) ?? 0) + d);
@@ -53,6 +54,8 @@
     return m;
   });
   const garageDelta = $derived(garage ? (editedDelta.get(parking.id) ?? 0) : 0);
+  /** Stellplätze dieser Garage im UG-Grundriss bearbeitet (Hinweis „bearbeitet“; die Zahl folgt dem Plan auch ohne Bearbeitung) */
+  const garageEdited = $derived(garage && ws.objects.some((o) => o.type === 'building' && planEditor.spotDelta(o.id) !== 0 && garageIdUnder(o as BuildingObject, ws.objects) === parking.id));
   const spots = $derived(
     ground ? (layout?.spotCount ?? 0) : garage ? Math.max(0, (garageLv?.spots ?? 0) + garageDelta) : Math.round((area * (p.numberOfStoreys ?? 1)) / Math.max(1, p.areaPerParkingSpot ?? 25))
   );
@@ -179,7 +182,7 @@
       <div class="garage">
         <div class="kv"><span>{t('Spots per level')}</span><b>{formatNumber(perLevel, 0)}</b></div>
         <div class="kv"><span>{t('Basement levels')}</span><b>{levels}</b></div>
-        <div class="kv"><span>{t('Spots in the garage')}</span><b>{formatNumber(spots, 0)}{#if garageDelta}<span class="ed"> · {t('edited')}</span>{/if}</b></div>
+        <div class="kv"><span>{t('Spots in the garage')}</span><b>{formatNumber(spots, 0)}{#if garageEdited}<span class="ed"> · {t('edited')}</span>{/if}</b></div>
         {#if required > 0}
           <div class="kv"><span>{t('Required (all parking)')}</span><b>{formatNumber(required, 0)}</b></div>
           {#each demands as d (d.ruleId)}

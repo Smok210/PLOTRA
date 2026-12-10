@@ -15,6 +15,8 @@ import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
 import { basementLevels, basementPlan, garageIdUnder } from '../lib/workspace/basementPlan';
 import { floorPlanDXF } from '../lib/export/dxf';
+import { levelPlanSpots, planSpotDelta } from '../lib/workspace/planSpots.svelte';
+import { outerWallThickness } from '../lib/workspace/outerWall';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps, checkPlanEdit, dtoRoomOf, furnitureRect } from '../lib/workspace/planEdit';
@@ -118,6 +120,16 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     planEditor.push(bid, UG_BLOCK, { op: 'furniture.remove', id: f0.id });
     expect(planEditor.spotDelta(bid)).toBe(-1);
     expect(computeScenarioStatistics(fx.objects as never, 0.5, (id) => planEditor.spotDelta(id)).quantities.numberOfParkingSpots).toBe(before - 1);
+    // Zahl nach dem Plan (Nutzer 10.12.: „Stellplatzzahl angleichen“): die Ebene zählt die Plätze im bearbeiteten Plan, die Bilanz
+    // weicht für das erste Haus über der Garage um Plan − Engine ab
+    const lp = levelPlanSpots(b, u.lv, outerWallThickness(plansOf(b)))!;
+    expect(lp).toEqual({ spots: spots.length - 1, edited: true });
+    const first = fx.objects.find((o) => o.type === 'building' && garageIdUnder(o, fx.objects as never) === garageIdUnder(b, fx.objects as never))!;
+    const bpAll = basementPlan(b, fx.objects as never, plansOf(b), plansOf)!;
+    const engine = bpAll.levels.filter((l) => l.garages.length).reduce((t, l) => t + l.spots, 0);
+    const planned = bpAll.levels.filter((l) => l.garages.length).reduce((t, l) => t + (levelPlanSpots(b, l, outerWallThickness(plansOf(b)))?.spots ?? l.spots), 0);
+    expect(planSpotDelta(b, fx.objects as never)).toBe(first.id === b.id ? planned - engine : -1);
+    if (first.id === b.id) expect(computeScenarioStatistics(fx.objects as never, 0.5, (id) => { const o = fx.objects.find((x) => x.id === id)!; return o.type === 'building' ? planSpotDelta(o, fx.objects as never) : 0; }).quantities.numberOfParkingSpots).toBe(before + planned - engine);
     // Parken-Panel: die bearbeiteten Plätze gehören der Tiefgarage unter dem Haus
     const gid = garageIdUnder(b, fx.objects as never);
     expect((fx.objects as { id: string; type: string }[]).some((o) => o.id === gid && o.type === 'parking')).toBe(true);

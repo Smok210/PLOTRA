@@ -162,7 +162,8 @@
   setFloorPlanGround((b, floor) => {
     const plans = effectivePlans(b);
     const vs = floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? basementPlansOf(b, ws.objects, (o) => effectivePlans(o), -floor)?.variants : null;
-    return vs?.map((x) => { const e = plans.find((p) => p.blockIndex === x.blockIndex && p.edited); return e ? { blockIndex: x.blockIndex, variant: e.variant } : x; }) ?? null;
+    // (EG/UG-Bearbeitungen stehen nicht in effectivePlans – planEditor.frozen lässt sie aus)
+    return vs?.map((x) => { const c = planEditor.committed(b.id, x.blockIndex); return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant } : x; }) ?? null;
   });
   // Dok. 96: Erdgeschoss mit Gewerbe – eigenes Blatt, sobald ein Gewerbe-Abschnitt einen Detailgrundriss hat
   const groundSheet = $derived.by(() => {
