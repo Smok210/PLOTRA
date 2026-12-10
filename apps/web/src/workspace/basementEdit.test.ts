@@ -15,7 +15,7 @@ import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
 import { basementLevels, basementPlan, garageIdUnder } from '../lib/workspace/basementPlan';
 import { floorPlanDXF } from '../lib/export/dxf';
-import { levelPlanSpots, planSpotDelta } from '../lib/workspace/planSpots.svelte';
+import { garageOwner, levelPlanSpots, planSpotDelta, ugPlansOf } from '../lib/workspace/planSpots.svelte';
 import { outerWallThickness } from '../lib/workspace/outerWall';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
@@ -165,5 +165,43 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
         if (l > 1) expect(p.rooms.every((r) => r.type === 'GARAGE' || r.type === 'LANDING')).toBe(true);
       }
     }
+  });
+
+  it('gemeinsame Tiefgarage: Stellplätze führt das erste Haus, die anderen zeigen seinen Stand (auch bearbeitet)', () => {
+    for (const k of Object.keys(planEditor.entries)) delete planEditor.entries[k];
+    const objs = fx.objects as never;
+    const gid = garageIdUnder(b, objs);
+    const over = fx.objects.filter((o) => o.type === 'building' && garageIdUnder(o, objs) === gid);
+    expect(over.length).toBeGreaterThan(1);
+    const [owner, other] = [over[0]!, over[1]!];
+    expect(garageOwner(owner, objs)).toBeNull();
+    expect(garageOwner(other, objs)?.id).toBe(owner.id);
+    const uo = ugPlansOf(owner, objs, 1)!;
+    const n = parseFpModel(uo.variants[0]!.variant)![0]!.furniture.filter((f) => f.type === 'STELLPLATZ').length;
+    const ux = ugPlansOf(other, objs, 1)!;
+    expect(ux.owner?.id).toBe(owner.id);
+    const vx = ux.variants[0]!.variant;
+    // keine Stellplätze als Bauteile, gezeichnet genau die des ersten Hauses (in Weltkoordinaten deckungsgleich)
+    expect(parseFpModel(vx)![0]!.furniture.some((f) => f.type === 'STELLPLATZ')).toBe(false);
+    const fixed = (vx.drawing ?? []).filter((d) => d.s === 'furniture' && !d.e);
+    expect(fixed.length).toBe(n);
+    expect(levelPlanSpots(other, ux.lv, 0.5, objs)).toEqual({ spots: n, edited: false });
+    const sumDelta = () => over.reduce((t, o) => t + planSpotDelta(o, objs), 0);
+    const d0 = sumDelta();
+    expect(planSpotDelta(other, objs)).toBe(0);
+    // ein Platz im ersten Haus gelöscht: alle Häuser zeigen und zählen einen weniger
+    const vo = uo.variants[0]!.variant;
+    const f0 = parseFpModel(vo)![0]!.furniture.find((f) => f.type === 'STELLPLATZ')!;
+    planEditor.begin(owner.id, UG_BLOCK, vo);
+    planEditor.push(owner.id, UG_BLOCK, { op: 'furniture.remove', id: f0.id });
+    const ux2 = ugPlansOf(other, objs, 1)!;
+    expect((ux2.variants[0]!.variant.drawing ?? []).filter((d) => d.s === 'furniture' && !d.e).length).toBe(n - 1);
+    expect(levelPlanSpots(other, ux2.lv, 0.5, objs)).toEqual({ spots: n - 1, edited: true });
+    expect(sumDelta()).toBe(d0 - 1);
+    // DXF des anderen Hauses: die übernommenen Plätze auf dem Stellplatz-Layer
+    const bpx = basementPlan(other, objs, plansOf(other), plansOf);
+    const dxf = floorPlanDXF(other, [-1], (x) => x, [], bpx, (_, f) => (f === -1 ? ux2.variants : null));
+    const lines = dxf.split('\n').map((l) => l.trim());
+    expect(lines.filter((l, i) => l === 'HK_STELLPLAETZE' && lines[i - 2] === 'POLYLINE').length).toBe(n - 1);
   });
 });

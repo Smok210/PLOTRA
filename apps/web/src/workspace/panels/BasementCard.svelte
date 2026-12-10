@@ -19,7 +19,7 @@
   const lv = $derived(bp?.levels.find((l) => l.level === level) ?? null);
   const totalGfa = $derived((bp?.levels ?? []).reduce((s, l) => s + l.gfa, 0));
   /** im Grundrissblatt bearbeitetes UG (Stellplätze als Bauteile, basementModel.ts): Zugang/Abgang dieser Ebene, sonst null */
-  const planSpots = $derived(lv?.garages.length ? levelPlanSpots(building, lv, outerWallThickness(effectivePlans(building))) : null);
+  const planSpots = $derived(lv?.garages.length ? levelPlanSpots(building, lv, outerWallThickness(effectivePlans(building)), ws.objects) : null);
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   /** Dok. 81 Phase F: Technikräume des Hochhauses (Quelltexte wie in der Engine) */
   const HH_LABEL: Record<string, string> = { sprinkler: 'Sprinkler control room', fireWater: 'Fire water booster', emergencyPower: 'Emergency power supply', pressurisation: 'Pressurisation plant' };

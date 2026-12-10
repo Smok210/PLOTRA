@@ -85,10 +85,14 @@ type Seg = { a: Pt; b: Pt; t: number; kind: 'aussen' | 'innen' };
  */
 /** zuletzt gebaute Varianten nach Inhalt der Ebene (das Abrücken der Stellplätze kostet ~0,1 s; die Ebene wird bei jeder Änderung neu geplant) */
 const variantMemo = new Map<string, FpVariant | null>();
-export function basementVariant(lv: BasementLevel, wallT: number): FpVariant | null {
-  const sig = `${wallT}|${JSON.stringify(lv)}`;
+/**
+ * `fixedSpots`: Stellplätze einer gemeinsamen Tiefgarage, die ein anderes Haus führt (planSpots.svelte.ts) – gezeichnet, nicht als
+ * Bauteile (hier nicht bearbeitbar), gebäudelokal
+ */
+export function basementVariant(lv: BasementLevel, wallT: number, fixedSpots?: readonly Ring[] | null): FpVariant | null {
+  const sig = `${wallT}|${JSON.stringify(lv)}|${fixedSpots ? JSON.stringify(fixedSpots) : ''}`;
   if (variantMemo.has(sig)) return variantMemo.get(sig)!;
-  const v = buildVariant(lv, wallT);
+  const v = buildVariant(lv, wallT, fixedSpots ?? null);
   variantMemo.set(sig, v);
   if (variantMemo.size > 12) variantMemo.delete(variantMemo.keys().next().value!);
   return v;
@@ -154,7 +158,7 @@ function coresOnAxis(lv: BasementLevel): BasementLevel {
   return { ...lv, cores: axes as Ring[], rooms, otherRooms, coreDraw: lv.coreDraw.filter((c) => c.style !== 'wallCore' || !onAxis(centre(c.pts))) };
 }
 
-function buildVariant(lv0: BasementLevel, wallT: number): FpVariant | null {
+function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ring[] | null): FpVariant | null {
   const lv = coresOnAxis(lv0);
   if (lv.outline.length !== 1) return null;
   const outlineRing = lv.outline[0]!;
@@ -320,7 +324,8 @@ function buildVariant(lv0: BasementLevel, wallT: number): FpVariant | null {
   const spotDraw: FpDraw[] = [];
   const roomRings = [...lv.rooms, ...lv.otherRooms].filter((r) => r.kind !== 'storage' && r.kind !== 'installation').map((r) => r.ring);
   const garageRooms = rs.filter((r) => r.kind === 'garage');
-  for (const g of lv.garages) {
+  if (fixedSpots) for (const sp of fixedSpots) spotDraw.push({ s: 'furniture', k: 'poly', p: sp.map(([x, y]) => ({ x: r4(x), y: r4(y) })) });
+  for (const g of fixedSpots ? [] : lv.garages) {
     for (const sp0 of g.spots) {
       if (sp0.length !== 4) continue;
       const c0: Pt = [sp0.reduce((a, q) => a + q[0], 0) / 4, sp0.reduce((a, q) => a + q[1], 0) / 4];
@@ -404,13 +409,14 @@ export function basementPlansOf(
   b: BuildingObject,
   objects: readonly PlotraObject[],
   plansOf: (o: BuildingObject) => readonly { blockIndex: number; variant: FpVariant }[],
-  level: number
+  level: number,
+  fixedSpots?: (lv: BasementLevel) => readonly Ring[] | null
 ): { lv: BasementLevel; variants: { blockIndex: number; variant: FpVariant }[] } | null {
   if (level < 1) return null;
   const plans = plansOf(b);
   const bp = basementPlan(b, objects, plans, plansOf);
   const lv = bp?.levels.find((l) => l.level === level);
   if (!lv) return null;
-  const v = basementVariant(lv, outerWallThickness(plans));
+  const v = basementVariant(lv, outerWallThickness(plans), fixedSpots?.(lv));
   return v ? { lv, variants: [{ blockIndex: UG_BLOCK + level - 1, variant: v }] } : null;
 }

@@ -23,7 +23,7 @@
   // mit den im UG-Grundriss bearbeiteten Stellplätzen (Zugang/Abgang, Nutzer 10.12.2026)
   const wallT = $derived(outerWallThickness(effectivePlans(building)));
   const edited = $derived(planEditor.spotDelta(building.id) !== 0);
-  const spots = $derived((bp?.levels ?? []).reduce((s, l) => s + (l.garages.length ? (levelPlanSpots(building, l, wallT)?.spots ?? l.spots) : l.spots), 0));
+  const spots = $derived((bp?.levels ?? []).reduce((s, l) => s + (l.garages.length ? (levelPlanSpots(building, l, wallT, ws.objects)?.spots ?? l.spots) : l.spots), 0));
   // Erdgeschossnutzung je Abschnitt (floorFunctionIds[0]); bisher nur über Generator und Assistent einstellbar
   const blocks = $derived(building.detailing.type === 'detailed' ? (building.detailing.blocks ?? []) : []);
   const commercial = $derived(blocks.length > 0 && commercialGroundBlocks(building).length === blocks.length);

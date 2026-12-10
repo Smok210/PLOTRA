@@ -78,6 +78,8 @@ class PlanEditor {
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
   selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
   readOnly = $state(false);
+  /** gespeicherte Bearbeitungen und ihre Ausgangsfassungen werden geladen (Kennzahlen erst danach ablegen) */
+  loading = $state(false);
   /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
   checks = $state<Record<string, PlanCheckState>>({});
   /**
@@ -126,6 +128,7 @@ class PlanEditor {
     this.preview = null;
     this.selection = null;
     if (!api) return;
+    this.loading = true;
     try {
       let list = await api.list(projectId, scenarioId);
       if (this.#projectId !== projectId || this.#scenarioId !== scenarioId) return;
@@ -137,9 +140,11 @@ class PlanEditor {
       for (const e of list) next[keyOf(e.buildingId, e.blockIndex)] = { buildingId: e.buildingId, blockIndex: e.blockIndex, variantKey: e.variantKey, generatorVersion: e.generatorVersion, base: null, ops: e.ops, redo: [], revision: e.revision, save: 'saved', error: null };
       this.entries = { ...next, ...this.entries };
       // Ausgangsfassungen gleich nachladen: bearbeitete Abschnitte gelten auch ohne berechneten Plan (effectivePlans)
-      for (const e of list) void this.ensureBase(e.buildingId, e.blockIndex);
+      await Promise.allSettled(list.map((e) => this.ensureBase(e.buildingId, e.blockIndex)));
     } catch {
       // ohne Liste: es gelten die berechneten Pläne; ein späteres Speichern meldet den Fehler
+    } finally {
+      if (this.#projectId === projectId && this.#scenarioId === scenarioId) this.loading = false;
     }
   }
 

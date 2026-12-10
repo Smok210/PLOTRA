@@ -56,7 +56,7 @@
   import GroundFloorSheet from './GroundFloorSheet.svelte';
   import { commercialGroundBlocks, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { groundFloorEditable, groundPlansOf } from '../lib/workspace/groundFloorModel';
-  import { basementPlansOf } from '../lib/workspace/basementModel';
+  import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { persisted, notify, storage } from '../lib/stores/ui';
   import { projectStepKey, startViewFor } from '../lib/modes/startView';
   import { tooltip } from '../lib/actions/tooltip';
@@ -133,7 +133,8 @@
   $effect(() => {
     const n = ws.stats.quantities.numberOfParkingSpots;
     const saved = (ws.evaluation as { statisticsRaw?: { quantities?: { numberOfParkingSpots?: number } } } | null)?.statisticsRaw?.quantities?.numberOfParkingSpots;
-    if (ws.readOnly || saved === undefined || saved === n) return;
+    // erst wenn Grundrisse und Bearbeitungen geladen sind: davor stimmt die Zahl kurz nicht (UG ohne Grundriss)
+    if (ws.readOnly || saved === undefined || saved === n || detailedPlans.restoring || planEditor.loading) return;
     clearTimeout(statsTimer);
     statsTimer = setTimeout(() => void ws.saveStatistics(), 1500);
     return () => clearTimeout(statsTimer);
@@ -161,7 +162,7 @@
   // … und EG mit Gewerbe / UG als Grundriss, bearbeitete Abschnitte im bearbeiteten Stand (wie das Planblatt)
   setFloorPlanGround((b, floor) => {
     const plans = effectivePlans(b);
-    const vs = floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? basementPlansOf(b, ws.objects, (o) => effectivePlans(o), -floor)?.variants : null;
+    const vs = floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? ugPlansOf(b, ws.objects, -floor)?.variants : null;
     // (EG/UG-Bearbeitungen stehen nicht in effectivePlans – planEditor.frozen lässt sie aus)
     return vs?.map((x) => { const c = planEditor.committed(b.id, x.blockIndex); return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant } : x; }) ?? null;
   });
@@ -177,7 +178,7 @@
   const basementEditable = $derived.by(() => {
     if (plan.floor >= 0) return false;
     const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
-    return !!b && !!basementPlansOf(b, ws.objects, (o) => effectivePlans(o), -plan.floor);
+    return !!b && !!ugPlansOf(b, ws.objects, -plan.floor);
   });
   onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude

@@ -327,10 +327,13 @@ class DetailedPlans {
     this.scope = writable ? { projectId, scenarioId } : null;
     this.restoredFor = `${projectId}:${scenarioId}`;
     let list: Awaited<ReturnType<typeof floorPlanApi.saved>>;
+    this.restoring = true;
     try {
       list = await saved(projectId, scenarioId);
     } catch {
       return; // ohne abgelegte Grundrisse wie bisher: neu berechnen
+    } finally {
+      if (this.restoredFor === `${projectId}:${scenarioId}`) this.restoring = false;
     }
     if (this.restoredFor !== `${projectId}:${scenarioId}`) return;
     for (const x of list) {
@@ -340,6 +343,8 @@ class DetailedPlans {
     }
   }
   private restoredFor: string | null = null;
+  /** abgelegte Grundrisse werden geholt (Kennzahlen erst danach ablegen: vorher zählt das UG ohne Grundriss) */
+  restoring = $state(false);
 
   private keep(buildingId: string, withJob: boolean) {
     const e = this.entries[buildingId];

@@ -44,7 +44,8 @@
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
-  import { basementPlansOf, isBasementBlock } from '../lib/workspace/basementModel';
+  import { isBasementBlock } from '../lib/workspace/basementModel';
+  import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
@@ -143,14 +144,17 @@
     if (!building || plan.floor > 0 || calculating) return null;
     if (plan.floor < 0) {
       // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
-      const u = basementPlansOf(building, ws.objects, (o) => effectivePlans(o), -plan.floor);
-      return u ? { gp: null, lv: u.lv, plans: groundItems(building.id, u.variants) } : null;
+      // gemeinsame Tiefgarage: die Stellplätze führt das erste Haus über ihr, hier nur gezeichnet (planSpots.svelte.ts)
+      const u = ugPlansOf(building, ws.objects, -plan.floor);
+      return u ? { gp: null, lv: u.lv, owner: u.owner, plans: groundItems(building.id, u.variants) } : null;
     }
     const g = groundPlansOf(building, ws.objects, effectivePlans(building));
-    return g ? { gp: g.gp, lv: null, plans: groundItems(building.id, g.variants) } : null;
+    return g ? { gp: g.gp, lv: null, owner: null, plans: groundItems(building.id, g.variants) } : null;
   });
   /** UG-Ebene: Rampe (nicht bearbeitbar) */
   const groundLv = $derived(ground?.lv ?? null);
+  /** UG in einer gemeinsamen Tiefgarage: Haus, das die Stellplätze führt (sonst null) */
+  const spotOwner = $derived(ground?.owner ?? null);
   const groundPlans = $derived(ground?.plans ?? null);
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
   const groundGp = $derived(ground?.gp ?? null);
@@ -3064,6 +3068,7 @@
         {t('The first variants appear here as soon as they are found.')}
       {:else if groundLv}
         {t('Basement as an editable plan: walls of ancillary rooms and airlocks, doors and parking spaces can be changed; cores, outer walls and the rooms of neighbouring houses stay fixed.')}
+        {#if spotOwner}{t('The parking spaces of this shared garage are edited in the basement of {house}.', { house: objectLabel(spotOwner) })}{/if}
       {:else if groundGp}
         {t('Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.')}
       {:else if detailed.length}

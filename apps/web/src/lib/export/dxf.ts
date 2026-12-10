@@ -221,6 +221,8 @@ function variantEntities(v: FpVariant, L: typeof FLOOR_LAYERS, worldM: (r: reado
       if (r) es.push({ kind: 'polyline', layer: spotLayer, pts: worldM(r.map((q) => fpModelToBuilding(part.frame, q))) });
     }
   }
+  // Stellplätze einer gemeinsamen Tiefgarage, die ein anderes Haus führt: nur gezeichnet (basementModel.ts fixedSpots)
+  if (spotLayer) for (const d of v.drawing ?? []) if (d.s === 'furniture' && !d.e && d.p.length === 4) es.push({ kind: 'polyline', layer: spotLayer, pts: worldM(d.p) });
   return es;
 }
 
