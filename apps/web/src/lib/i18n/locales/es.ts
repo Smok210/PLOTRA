@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Medidas de plazas y pasillos según el reglamento de garajes del estado y las recomendaciones EAR. Las plazas junto a muro, núcleo o pilar reciben el ancho mayor de plazas limitadas.",
   "Next to a wall or column {one} m, between two {both} m": "Junto a muro o pilar {one} m, entre dos {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "pasillo de {a} o {b} m, lo que dé más plazas",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "plaza/pasillo {pairs} m calculados, vale el que dé más plazas",
+  "end spot at the wall {e} m": "plaza final junto a la pared {e} m",
+  "Wall above without column axis (transfer needed)": "Muro superior sin eje de pilares (requiere apeo)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} de {w} muros de carga superiores quedan fuera de los ejes de pilares ({m} m): se necesitan vigas de apeo.",
+  "Accessible parking spot": "Plaza accesible",
+  "Short span": "Luz corta",
+  "Without": "Sin",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Pilares en la junta cada tres plazas, retranqueados del pasillo (luz corta). Las plazas junto a un pilar reciben el ancho de plazas delimitadas. Sin pilares el número de plazas es optimista.",
 };
 export default dict;

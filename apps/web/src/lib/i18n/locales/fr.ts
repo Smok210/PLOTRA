@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Dimensions des places et allées selon le règlement des garages du Land et les recommandations EAR. Les places contre un mur, un noyau ou un poteau reçoivent la largeur des places limitées.",
   "Next to a wall or column {one} m, between two {both} m": "Contre un mur ou un poteau {one} m, entre deux {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "allée de {a} ou {b} m, selon ce qui donne le plus de places",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "place/allée {pairs} m calculées, la variante avec le plus de places est retenue",
+  "end spot at the wall {e} m": "place d’extrémité contre le mur {e} m",
+  "Wall above without column axis (transfer needed)": "Mur au-dessus sans axe de poteaux (reprise nécessaire)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} des {w} murs porteurs au-dessus sont hors des axes de poteaux ({m} m) : poutres de reprise nécessaires.",
+  "Accessible parking spot": "Place accessible",
+  "Short span": "Portée courte",
+  "Without": "Sans",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Poteaux dans le joint toutes les trois places, en retrait de l’allée (portée courte). Les places près d’un poteau reçoivent la largeur des places bordées. Sans poteaux, le nombre de places est optimiste.",
 };
 export default dict;

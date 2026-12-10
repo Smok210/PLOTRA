@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Mått på platser och körgångar enligt delstatens garageförordning och EAR-rekommendationerna. Platser vid vägg, kärna eller pelare får bredden för begränsade platser.",
   "Next to a wall or column {one} m, between two {both} m": "Vid vägg eller pelare {one} m, mellan två {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "körgång {a} eller {b} m, det som ger flest platser",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "plats/körgång {pairs} m beräknade, det alternativ som ger flest platser gäller",
+  "end spot at the wall {e} m": "ändplats mot väggen {e} m",
+  "Wall above without column axis (transfer needed)": "Vägg ovanför utan pelaraxel (avväxling behövs)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} av {w} bärande väggar ovanför står vid sidan av pelaraxlarna ({m} m): avväxlingsbalkar behövs.",
+  "Accessible parking spot": "Tillgänglig parkeringsplats",
+  "Short span": "Kort spännvidd",
+  "Without": "Utan",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Pelare i fogen efter var tredje plats, indragna från körgången (kort spännvidd). Platser intill en pelare får bredden för begränsade platser. Utan pelare är antalet platser för optimistiskt.",
 };
 export default dict;

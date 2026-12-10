@@ -327,7 +327,19 @@
             <path d={d(r)} fill="none" stroke={PAL.fog75} stroke-width="0.6" stroke-dasharray="3 3" vector-effect="non-scaling-stroke" />
           {/each}
           {#each g.spots as s, i (i)}
-            <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
+            {#if g.accessible?.includes(i)}
+              <path d={d(s)} fill={PAL.fog25} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke"><title>{t('Accessible parking spot')}</title></path>
+            {:else}
+              <path d={d(s)} fill="none" stroke={PAL.graphite50} stroke-width="0.7" vector-effect="non-scaling-stroke" />
+            {/if}
+          {/each}
+          <!-- Abfangungen (Dok. 116 Stufe E): Trennwände darüber ohne Stützenachse -->
+          {#each g.transfer?.segs ?? [] as s, i (i)}
+            <path d={`M${s.map((q) => `${q[0].toFixed(2)} ${q[1].toFixed(2)}`).join('L')}`} fill="none" stroke={PAL.graphite75} stroke-width="1.2" stroke-dasharray="4 3" vector-effect="non-scaling-stroke"><title>{t('Wall above without column axis (transfer needed)')}</title></path>
+          {/each}
+          <!-- Stützen (Stützenraster, Dok. 116 Stufe D) -->
+          {#each g.columns ?? [] as s, i (i)}
+            <path d={d(s)} fill={PAL.graphite100} stroke="none"><title>{t('Column')}</title></path>
           {/each}
           <!-- schmale Restflächen: Garagenboden, blass wie die Stellplätze (keine Nebenräume) -->
           {#each g.rests ?? [] as s, i (i)}
@@ -448,6 +460,7 @@
     <footer class="note">
       {t('Simplified, rule-based basement plan: cores carried down from the upper floors, parking from the garage layout, one cellar compartment of {a} m² per apartment (house rule), plant and bicycle rooms. Not calculated by the floor plan generator.', { a: formatNumber(bp?.cellars.areaEach ?? 4, 1) })}
       {#if lv.rooms.some((r) => r.kind === 'cellar' || r.kind === 'cellarRoom') && !generated}<span class="hint">{t('Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.')}</span>{/if}
+      {#each lv?.garages.filter((g) => g.transfer && g.transfer.unsupported > 0) ?? [] as g (g.id)}<span class="warn">{t('{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.', { n: g.transfer!.unsupported, w: g.transfer!.walls, m: formatNumber(g.transfer!.lengthM, 0) })}</span>{/each}
       {#each lv?.garages.filter((g) => g.escape && g.escape.over > 0) ?? [] as g (g.id)}<span class="warn">{t('{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.', { n: g.escape!.over, limit: g.escape!.limit, m: Number.isFinite(g.escape!.maxM) ? formatNumber(g.escape!.maxM, 0) : '–' })}</span>{/each}
       {#if undrawn}<span class="hint">{t('Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.')}</span>{/if}
       {#if !overview && bp && bp.cellars.placed < bp.cellars.needed && lv.level === 1}<span class="warn">{t('{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.', { n: bp.cellars.needed - bp.cellars.placed, p: Math.round(CELLAR_SPOT_SHARE * 100) })}</span>{/if}

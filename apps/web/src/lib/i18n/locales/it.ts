@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Misure di posti e corsie dal regolamento autorimesse del Land e dalle raccomandazioni EAR. I posti accanto a muro, nucleo o pilastro hanno la larghezza dei posti delimitati.",
   "Next to a wall or column {one} m, between two {both} m": "Accanto a muro o pilastro {one} m, tra due {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "corsia di {a} o {b} m, quella che dà più posti",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "posto/corsia {pairs} m calcolati, vale quello con più posti",
+  "end spot at the wall {e} m": "posto di testa contro il muro {e} m",
+  "Wall above without column axis (transfer needed)": "Muro sopra senza asse di pilastri (serve una trave di trasferimento)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} di {w} muri portanti sopra sono fuori dagli assi dei pilastri ({m} m): servono travi di trasferimento.",
+  "Accessible parking spot": "Posto accessibile",
+  "Short span": "Luce corta",
+  "Without": "Senza",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Pilastri nel giunto ogni tre posti, arretrati dalla corsia (luce corta). I posti accanto a un pilastro ricevono la larghezza dei posti delimitati. Senza pilastri il numero di posti è ottimistico.",
 };
 export default dict;

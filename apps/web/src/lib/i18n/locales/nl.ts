@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Maten van plaatsen en rijbanen uit de garageverordening van de deelstaat en de EAR-aanbevelingen. Plaatsen naast een wand, kern of kolom krijgen de bredere maat voor begrensde plaatsen.",
   "Next to a wall or column {one} m, between two {both} m": "Naast een wand of kolom {one} m, tussen twee {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "rijbaan {a} of {b} m, wat de meeste plaatsen oplevert",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "plaats/rijbaan {pairs} m doorgerekend, de variant met de meeste plaatsen geldt",
+  "end spot at the wall {e} m": "eindplaats tegen de wand {e} m",
+  "Wall above without column axis (transfer needed)": "Wand erboven zonder kolomas (opvang nodig)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} van {w} dragende wanden erboven staan naast de kolomassen ({m} m): opvangbalken nodig.",
+  "Accessible parking spot": "Toegankelijke parkeerplaats",
+  "Short span": "Korte overspanning",
+  "Without": "Zonder",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Kolommen in de voeg na elke drie plaatsen, terug van de rijbaan (korte overspanning). Plaatsen naast een kolom krijgen de breedte van begrensde plaatsen. Zonder kolommen is het aantal plaatsen te optimistisch.",
 };
 export default dict;

@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Platz- und Gassenmaße aus der Garagenverordnung des Landes und den EAR-Empfehlungen. Plätze an Wand, Kern oder Stütze bekommen die breitere Breite für begrenzte Plätze.",
   "Next to a wall or column {one} m, between two {both} m": "An Wand oder Stütze {one} m, zwischen zweien {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "Gasse {a} oder {b} m, je nachdem, was mehr Plätze ergibt",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "Platz/Gasse {pairs} m durchgerechnet, es gilt das mit den meisten Plätzen",
+  "end spot at the wall {e} m": "Endplatz an der Wand {e} m",
+  "Wall above without column axis (transfer needed)": "Wand darüber ohne Stützenachse (Abfangung nötig)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} von {w} tragenden Wänden darüber stehen neben den Stützenachsen ({m} m): Abfangungen nötig.",
+  "Accessible parking spot": "Barrierefreier Stellplatz",
+  "Short span": "Kurzspann",
+  "Without": "Ohne",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Stützen in der Fuge nach je drei Plätzen, hinter die Gassenkante gerückt (Kurzspann). Plätze neben einer Stütze bekommen die Breite begrenzter Plätze. Ohne Stützen ist die Platzzahl zu optimistisch.",
 };
 export default dict;

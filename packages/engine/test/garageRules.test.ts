@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { checkGarage, GARAGE_RULES, garageRuleOf, minAisleByRule, RAMP_SECTIONS, rampSectionOf, spotSpec } from '../src/garageRules.js';
 import { fitSpotWidths, garageSizeProps } from '../src/garage.js';
+import { accessibleCount, columnPitch, COLUMN_GRID_DEFAULT, partyWalls, placeAccessible, placeColumns, transferWalls } from '../src/garageColumns.js';
 
 describe('Garagenverordnungen', () => {
   it('alle 16 Länder und das Muster sind eingetragen', () => {
@@ -84,5 +85,57 @@ describe('Garagenverordnungen', () => {
     const core = [{ x: 2.65, y: 4 }, { x: 4, y: 4 }, { x: 4, y: 10 }, { x: 2.65, y: 10 }];
     expect(fitSpotWidths([sp(0, 2.65)], P, [core], edge)).toEqual([]);
     expect(fitSpotWidths([sp(0, 2.65)], P, [], edge)).toHaveLength(1);
+  });
+  it('Endplatz und Paare Breite/Gasse (Stufe C)', () => {
+    expect(spotSpec('BW', 'min').end).toBe(2.75);
+    expect(spotSpec('SN', 'standard').end).toBe(2.9);
+    // Mindestmaß: alle Zeilen der Landestabelle bis 2,50 m
+    expect(spotSpec('SN', 'min').variants).toEqual([{ free: 2.4, aisle: 6 }, { free: 2.5, aisle: 5.5 }]);
+    expect(spotSpec('SN', 'standard').variants).toEqual([{ free: 2.5, aisle: 6.5 }]);
+    expect(garageSizeProps({ garage: { land: 'SN', sizeLevel: 'min' } }).sizeVariants).toHaveLength(2);
+    // Stützen: wählbar, vorerst ohne als Vorgabe
+    expect(garageSizeProps({ garage: { land: 'SN', columns: 'short' } }).columns).toEqual(COLUMN_GRID_DEFAULT);
+    expect(garageSizeProps({ garage: { land: 'SN' } }).columns).toBeNull();
+  });
+  it('Stützenraster: Feld 8,10 m, Stütze in der Fuge nach drei Plätzen, Randplätze 2,60 m', () => {
+    const edge = { one: 2.6, both: 2.7, gap: 0.1 };
+    expect(columnPitch(COLUMN_GRID_DEFAULT, edge, 2.5)).toBeCloseTo(8.1, 6);
+    // eine freie Reihe von 12 Plätzen à 2,50 m (30 m) an einer Gasse, Front bei y = 0, Plätze nach oben
+    const row = Array.from({ length: 12 }, (_, i) => [{ x: i * 2.5, y: 0 }, { x: i * 2.5 + 2.5, y: 0 }, { x: i * 2.5 + 2.5, y: 5 }, { x: i * 2.5, y: 5 }]);
+    const r = placeColumns(row, () => [9, 9], edge, 2.5);
+    expect(r.columns.length).toBeGreaterThanOrEqual(2);
+    expect(r.spots.length).toBeLessThan(12);
+    expect(r.spots.length).toBeGreaterThanOrEqual(10);
+    // keine Stütze überlappt einen Platz; jede sitzt 0,80–1,20 m hinter der Front
+    for (const c of r.columns) {
+      const ys = c.map((p) => p.y);
+      expect(Math.min(...ys)).toBeCloseTo(0.8, 6);
+      expect(Math.max(...ys)).toBeCloseTo(1.2, 6);
+      const xs = c.map((p) => p.x), x0 = Math.min(...xs), x1 = Math.max(...xs);
+      expect(r.spots.every((s) => Math.max(...s.map((p) => p.x)) <= x0 + 1e-6 || Math.min(...s.map((p) => p.x)) >= x1 - 1e-6)).toBe(true);
+      // Nachbarplätze der Stütze 2,60 m
+      const nb = r.spots.filter((s) => Math.abs(Math.max(...s.map((p) => p.x)) - x0) < 1e-6 || Math.abs(Math.min(...s.map((p) => p.x)) - x1) < 1e-6);
+      for (const s of nb) expect(Math.abs(s[1]!.x - s[0]!.x)).toBeCloseTo(2.6, 6);
+    }
+  });
+  it('barrierefreie Plätze: 1 je angefangene 50, 3,50 m aus zwei Nachbarn nächst dem Kern', () => {
+    expect(accessibleCount(0)).toBe(0);
+    expect(accessibleCount(30)).toBe(1);
+    expect(accessibleCount(51)).toBe(2);
+    const row = Array.from({ length: 6 }, (_, i) => [{ x: i * 2.5, y: 0 }, { x: i * 2.5 + 2.5, y: 0 }, { x: i * 2.5 + 2.5, y: 5 }, { x: i * 2.5, y: 5 }]);
+    const r = placeAccessible(row, 1, [{ x: 16, y: 2 }], () => [9, 9]);
+    expect(r.spots).toHaveLength(5);
+    const a = r.spots[r.accessible[0]!]!;
+    expect(Math.hypot(a[1]!.x - a[0]!.x, a[1]!.y - a[0]!.y)).toBeCloseTo(3.5, 6);
+    expect(Math.max(...a.map((p) => p.x))).toBeGreaterThan(12); // am Ende beim Kern
+  });
+  it('Abfangungen: Trennwand neben der Stützenachse wird gemeldet', () => {
+    const u1 = [{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 8, y: 10 }, { x: 0, y: 10 }];
+    const u2 = [{ x: 8.2, y: 0 }, { x: 16, y: 0 }, { x: 16, y: 10 }, { x: 8.2, y: 10 }];
+    const w = partyWalls([u1, u2]);
+    expect(w).toHaveLength(1);
+    const col = (x: number) => [{ x: x - 0.2, y: 4.8 }, { x: x + 0.2, y: 4.8 }, { x: x + 0.2, y: 5.2 }, { x: x - 0.2, y: 5.2 }];
+    expect(transferWalls(w, [col(8.1)], () => true).unsupported).toBe(0);
+    expect(transferWalls(w, [col(9.5)], () => true)).toMatchObject({ walls: 1, unsupported: 1, lengthM: 10 });
   });
 });

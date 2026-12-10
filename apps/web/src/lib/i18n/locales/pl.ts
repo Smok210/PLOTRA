@@ -5324,5 +5324,13 @@ const dict: Record<string, string> = {
   "Spot and aisle sizes from the garage regulation of the state and the EAR recommendations. Spots next to a wall, core or column get the wider size of bounded spots.": "Wymiary miejsc i dróg z rozporządzenia garażowego landu i zaleceń EAR. Miejsca przy ścianie, trzonie lub słupie dostają szerokość miejsc ograniczonych.",
   "Next to a wall or column {one} m, between two {both} m": "Przy ścianie lub słupie {one} m, między dwoma {both} m",
   "aisle {a} or {b} m, whichever gives more spots": "droga {a} lub {b} m, zależnie od tego, co daje więcej miejsc",
+  "spot/aisle {pairs} m calculated, whichever gives more spots": "miejsce/droga {pairs} m przeliczone, obowiązuje wariant z największą liczbą miejsc",
+  "end spot at the wall {e} m": "miejsce końcowe przy ścianie {e} m",
+  "Wall above without column axis (transfer needed)": "Ściana powyżej bez osi słupów (potrzebne podparcie)",
+  "{n} of {w} load-bearing walls above stand off the column axes ({m} m): transfer beams needed.": "{n} z {w} ścian nośnych powyżej stoi poza osiami słupów ({m} m): potrzebne belki podpierające.",
+  "Accessible parking spot": "Miejsce dla osób z niepełnosprawnościami",
+  "Short span": "Krótka rozpiętość",
+  "Without": "Bez",
+  "Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.": "Słupy w spoinie co trzy miejsca, cofnięte od drogi (krótka rozpiętość). Miejsca przy słupie otrzymują szerokość miejsc ograniczonych. Bez słupów liczba miejsc jest zbyt optymistyczna.",
 };
 export default dict;

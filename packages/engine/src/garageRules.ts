@@ -1272,6 +1272,16 @@ export interface SpotSpec {
   free: number;
   oneSide: number;
   bothSides: number;
+  /**
+   * Endplatz: Platz an der Wand am Ende einer Gasse (Einfahrt aus der Gasse an der Wand entlang); Mindestmaß nach Land (BW 2,75 m),
+   * Empfehlung/Komfort 2,90 m (Dok. 116, 5.2)
+   */
+  end: number;
+  /**
+   * weitere Paare Platzbreite/Gasse, die mitgerechnet werden (es gilt das mit den meisten Plätzen): Mindestmaß die Zeilen der
+   * Landestabelle (Stufe C), Empfehlung Gasse 6,50 m neben 6,00 m
+   */
+  variants: { free: number; aisle: number }[];
   accessible: number;
   /** Stellplatztiefe (m) */
   depth: number;
@@ -1298,20 +1308,26 @@ export function spotSpec(land: string | null | undefined, level: GarageSizeLevel
   const lLen = g.spotLength ?? 5;
   const obstacleDistance = g.obstacleDistance ?? 0.1;
   const law = (w: number) => minAisleByRule(g, w, angle) ?? 5.5;
-  let free: number, oneSide: number, bothSides: number, depth: number, aisle: number;
+  let free: number, oneSide: number, bothSides: number, depth: number, aisle: number, end: number;
+  const lEnd = g.endStallEntryWidth ?? 0;
   if (level === 'min') {
-    free = lFree; oneSide = lOne; bothSides = lBoth; depth = lLen; aisle = law(free);
+    free = lFree; oneSide = lOne; bothSides = lBoth; depth = lLen; aisle = law(free); end = Math.max(lOne, lEnd);
   } else if (level === 'standard') {
     free = Math.max(2.5, lFree); oneSide = Math.max(free + obstacleDistance, lOne); bothSides = Math.max(free + 2 * obstacleDistance, lBoth);
-    depth = Math.max(5, lLen); aisle = angle >= 89 ? Math.max(law(free), 6) : law(free);
+    depth = Math.max(5, lLen); aisle = angle >= 89 ? Math.max(law(free), 6) : law(free); end = Math.max(2.9, lEnd);
   } else if (level === 'comfort') {
     free = Math.max(2.7, lFree); oneSide = Math.max(2.85, lOne); bothSides = Math.max(2.9, lBoth);
-    depth = Math.max(5.2, lLen); aisle = angle >= 89 ? Math.max(law(free), 6.5) : law(free);
+    depth = Math.max(5.2, lLen); aisle = angle >= 89 ? Math.max(law(free), 6.5) : law(free); end = Math.max(2.9, lEnd);
   } else {
     free = custom.spotWidth ?? 2.5; oneSide = Math.max(free, lOne); bothSides = Math.max(free, lBoth);
-    depth = custom.spotDepth ?? 5; aisle = Math.max(custom.aisleWidth ?? 6.5, law(free));
+    depth = custom.spotDepth ?? 5; aisle = Math.max(custom.aisleWidth ?? 6.5, law(free)); end = Math.max(oneSide, lEnd, free + 0.25);
   }
-  return { level, free: r2(free), oneSide: r2(oneSide), bothSides: r2(bothSides), accessible: r2(Math.max(3.5, lAcc)), depth: r2(depth), aisle: r2(aisle), obstacleDistance, fallback };
+  // Stufe C (Dok. 116): Mindestmaß rechnet jede Zeile der Landestabelle (breiterer Platz, schmalere Gasse); Empfehlung 6,50 neben 6,00
+  const variants: { free: number; aisle: number }[] = [];
+  if (level === 'min' && angle >= 89 && g.aisle90?.length) {
+    for (const [w0, a0] of g.aisle90) if (w0 > free + 0.005 && w0 <= 2.5 + 0.005) variants.push({ free: r2(w0), aisle: r2(Math.max(a0, law(w0))) });
+  } else if (level === 'standard' && angle >= 89 && aisle < 6.5 - 1e-6) variants.push({ free: r2(free), aisle: 6.5 });
+  return { level, free: r2(free), oneSide: r2(oneSide), bothSides: r2(bothSides), end: r2(end), variants, accessible: r2(Math.max(3.5, lAcc)), depth: r2(depth), aisle: r2(aisle), obstacleDistance, fallback };
 }
 
 export interface GarageFinding {

@@ -152,7 +152,15 @@
             {/each}
           </div>
         </div>
-        {#if gsize?.edgeWidths}<p class="muted small">{t('Next to a wall or column {one} m, between two {both} m', { one: formatNumber(gsize.edgeWidths.one, 2), both: formatNumber(gsize.edgeWidths.both, 2) })}{#if gsize.aisleWider} · {t('aisle {a} or {b} m, whichever gives more spots', { a: formatNumber(gsize.aisleWidth ?? 6, 2), b: formatNumber(gsize.aisleWider, 2) })}{/if}</p>{/if}
+        {#if gsize?.edgeWidths}<p class="muted small">{t('Next to a wall or column {one} m, between two {both} m', { one: formatNumber(gsize.edgeWidths.one, 2), both: formatNumber(gsize.edgeWidths.both, 2) })}{#if gsize.edgeWidths.end} · {t('end spot at the wall {e} m', { e: formatNumber(gsize.edgeWidths.end, 2) })}{/if}{#if gsize.sizeVariants?.length}{#if gsize.sizeVariants.every((v) => v.spotWidth === gsize.spotWidth)} · {t('aisle {a} or {b} m, whichever gives more spots', { a: formatNumber(gsize.aisleWidth ?? 6, 2), b: gsize.sizeVariants.map((v) => formatNumber(v.aisleWidth, 2)).join(' / ') })}{:else} · {t('spot/aisle {pairs} m calculated, whichever gives more spots', { pairs: [{ spotWidth: gsize.spotWidth ?? 2.5, aisleWidth: gsize.aisleWidth ?? 6.5 }, ...gsize.sizeVariants].map((v) => `${formatNumber(v.spotWidth, 2)}/${formatNumber(v.aisleWidth, 2)}`).join(', ') })}{/if}{/if}</p>{/if}
+        <div class="row">
+          <span class="lbl" use:tooltip={{ text: t('Column grid'), description: t('Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.') }}>{t('Column grid')}</span>
+          <div class="chips" role="radiogroup" aria-label={t('Column grid')}>
+            {#each [{ key: 'none', label: 'Without' }, { key: 'short', label: 'Short span' }] as c (c.key)}
+              <button role="radio" aria-checked={(garage.columns ?? 'none') === c.key} class:on={(garage.columns ?? 'none') === c.key} disabled={locked} onclick={() => set({ garage: { ...garage, columns: c.key as 'short' | 'none' } })}><span>{t(c.label)}</span></button>
+            {/each}
+          </div>
+        </div>
       {/if}
       <div class="row">
         <span class="lbl" use:tooltip={{ text: t('Spot angle'), description: t('Angle between the spots and the drive aisle. Angled spots need a one-way aisle.') }}><Glyph kind="spot" value={angle} size={18} />{t('Spot angle')}</span>
