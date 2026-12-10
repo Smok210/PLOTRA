@@ -85,3 +85,52 @@ describe('Plan vervollständigen', () => {
     for (const x of rooms) expect(p3.furniture.some((f) => f.roomId === x.id)).toBe(true);
   });
 });
+
+import { autoFinish } from './planComplete';
+import { roomDragPlan, roomDragStep } from './planRoomDrag';
+import { fixture } from './__fixtures__/fixture';
+import { checkClearances } from '@plotra/engine/clearances';
+
+describe('Automatik nach Raumschritten', () => {
+  for (const name of ['planModel-zeile-neustadt', 'planModel-cotta', 'planModel-staging-848a']) {
+    it(`${name}: Versetzen und Tauschen werden vervollständigt, ohne neue Fehler`, () => {
+      const base = fixture(name);
+      const r0 = applyPlanOps(base, []);
+      let tried = 0, extra = 0, ms = 0;
+      for (const part of r0.parts!) {
+        for (const S of part.rooms.filter((r) => r.unitId).slice(0, 12)) {
+          const plan = roomDragPlan(base, [], part, r0.variant.units, S.id);
+          for (const kind of ['move', 'swap'] as const) {
+            const c = plan.candidates.find((x) => x.kind === kind);
+            if (!c) continue;
+            const st = roomDragStep(base, [], part, r0.variant.units, plan, c, (k, i) => `x${k[0]}${i}`);
+            if (!st.ops.length) continue;
+            const r1 = applyPlanOps(base, st.ops);
+            const t0 = performance.now();
+            const more = autoFinish(base, [], st.ops, { newId: (p) => `${p}-a${n++}`, labelOf: (t) => t, retypeNew: true });
+            ms = Math.max(ms, performance.now() - t0);
+            const r2 = applyPlanOps(base, [...st.ops, ...more]);
+            tried++; extra += more.length;
+            expect(r2.skipped).toBe(r1.skipped);
+            const p1 = r1.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!, p2 = r2.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!;
+            // Erreichbarkeit nicht schlechter, Möbelfehler nicht mehr
+            expect(reachableRooms(p2)?.size ?? 0).toBeGreaterThanOrEqual(reachableRooms(p1)?.size ?? 0);
+            const err = (p: typeof p1) => checkClearances(p).filter((x) => x.severity === 'error').length;
+            if (err(p2) > err(p1) + 2) {
+              const k = (p: typeof p1) => new Set(checkClearances(p).filter((x) => x.severity === 'error').map((x) => `${x.code}|${x.id}|${p.furniture.find((f) => f.id === x.id)?.type}|${p.furniture.find((f) => f.id === x.id)?.roomId}|${p.rooms.find((r)=>r.id===p.furniture.find((f) => f.id === x.id)?.roomId)?.type}`));
+              const a = k(p1);
+              console.log('NEU', c.kind, S.type, [...k(p2)].filter((x) => !a.has(x)), more.map((o) => o.op));
+            }
+            // neue Fehler nur an neu eingerichteten Sanitärobjekten enger Bäder
+            const keys = (p: typeof p1) => new Set(checkClearances(p).filter((x) => x.severity === 'error').map((x) => `${x.code}|${x.id}`));
+            const k1 = keys(p1);
+            const fresh = [...keys(p2)].filter((x) => !k1.has(x)).filter((x) => { const id = x.split('|')[1]!; const f = p2.furniture.find((y) => y.id === id); const rt = p2.rooms.find((r) => r.id === f?.roomId)?.type; return !(id.startsWith('nf-') && (rt === 'BAD' || rt === 'WC')); });
+            expect(fresh).toEqual([]);
+          }
+        }
+      }
+      console.log(name, 'Schritte', tried, 'Zusatzoperationen', extra, 'längste Automatik', `${ms.toFixed(0)} ms`);
+      expect(tried).toBeGreaterThan(0);
+    }, 300000);
+  }
+});

@@ -191,7 +191,7 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
 function groupText(group: readonly OpLabel[]): OpText {
   const n = group.length;
   // Raum löschen: Ort aus der ersten Wand („Removed wall ({place})“, zwischen den beiden Räumen)
-  if (groupKind(group[0]!.op.group) === 'room' && group.every((l) => l.op.op === 'wall.remove')) {
+  if (groupKind(group[0]!.op.group) === 'room' && group[0]!.op.op === 'wall.remove') {
     const between = group[0]!.text.values?.place;
     return typeof between === 'object' ? { key: 'Removed a room ({place})', values: { place: between } } : { key: 'Removed a room' };
   }
