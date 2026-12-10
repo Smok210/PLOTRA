@@ -21,6 +21,7 @@ import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps } from '../lib/workspace/planEdit';
 import { wallChain, wallMoveRange } from '../lib/workspace/planWall';
 import { drawFromModel } from '../lib/workspace/planModelDraw';
+import { floorPlanDXF } from '../lib/export/dxf';
 const ringArea = (r: { x: number; y: number }[]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]!.x * r[i]!.y - r[i]!.x * r[j]!.y; return a / 2; };
 
 const bid = Object.keys(fx.plans)[0]!;
@@ -76,6 +77,11 @@ describe('EG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     }
     expect(names).toEqual(names.map((_, i) => `Gewerbe ${i + 1}`));
     expect(new Set(nos).size).toBe(nos.length);
+    // DXF des EG aus diesen Varianten: Gewerbe statt der Wohnungen des Regelgeschosses
+    const dxf = floorPlanDXF(b, [0], (x) => x, plans, null, (_, f) => (f === 0 ? vs : null));
+    expect(dxf).toContain('Gewerbe 1');
+    expect(dxf).toContain('HK_WAENDE');
+    expect(floorPlanDXF(b, [0], (x) => x, plans, null, null)).not.toContain('Gewerbe 1');
   });
 
   it('EG-Fenster sparen die Außenwand über die ganze Dicke aus', () => {

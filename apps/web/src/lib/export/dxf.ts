@@ -8,6 +8,7 @@ import { labelPoint, roman } from '../workspace/sitePlan';
 import { extractFloor, roomSchema, unitFloors, type Ring } from '../workspace/floorPlan';
 import { fpModelToBuilding, fpWallPoint, parseFpModel, ZI_TO_UNIT, type FpVariant, type PtM } from '../workspace/floorPlanDto';
 import type { BasementLevel, BasementPlan } from '../workspace/basementPlan';
+import { furnitureRect } from '../workspace/planEdit';
 
 export type DxfEntity =
   | { kind: 'polyline'; layer: string; pts: Point2[]; closed?: boolean }
@@ -140,6 +141,16 @@ export function setFloorPlanDetail(fn: FloorPlanDetail | null): void {
   detailSource = fn;
 }
 
+/**
+ * EG mit Gewerbe und UG als Grundriss (groundFloorModel.ts, basementModel.ts), im bearbeiteten Stand: floor 0 = EG, −n = n. UG. Leer
+ * oder null = Geschoss wie bisher aus Volumen bzw. UG-Plan.
+ */
+export type FloorPlanGround = (b: BuildingObject, floor: number) => readonly { blockIndex: number; variant: FpVariant }[] | null;
+let groundSource: FloorPlanGround | null = null;
+export function setFloorPlanGround(fn: FloorPlanGround | null): void {
+  groundSource = fn;
+}
+
 /** Untergeschosse (vereinfachter UG-Plan, basementPlan.ts): zusätzliche Layer für Stellplätze und Rampe */
 export const BASEMENT_LAYERS = {
   spot: { name: 'HK_STELLPLAETZE', color: 8 },
@@ -177,13 +188,49 @@ function basementEntities(lv: BasementLevel, L: typeof FLOOR_LAYERS, B: typeof B
   return es;
 }
 
+/** ein detaillierter Grundriss: Einheiten, Räume, Wände aus dem Modell; mit `spotLayer` die Stellplätze (Bauteile STELLPLATZ) */
+function variantEntities(v: FpVariant, L: typeof FLOOR_LAYERS, worldM: (r: readonly PtM[]) => Point2[], label: (s: string) => string, spotLayer: string | null): DxfEntity[] {
+  const es: DxfEntity[] = [];
+  for (const du of v.units) {
+    const pts = worldM(du.polygon);
+    if (pts.length >= 3) {
+      es.push({ kind: 'polyline', layer: L.unit.name, pts });
+      const c = centroid(pts);
+      const area = du.woflvM2 > 0 ? ` ${du.woflvM2.toFixed(1)} m2` : '';
+      es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y + 0.6, height: 0.35, text: du.name ?? `${label(ZI_TO_UNIT[du.unitType] ?? du.unitType)}${area}`, center: true });
+    }
+    for (const r of du.rooms) {
+      const rp = worldM(r.polygon);
+      if (rp.length < 3) continue;
+      es.push({ kind: 'polyline', layer: L.room.name, pts: rp });
+      const rc = centroid(rp);
+      es.push({ kind: 'text', layer: L.text.name, x: rc.x, y: rc.y - 0.5, height: 0.22, text: `${r.label} ${r.areaM2.toFixed(1)}`, center: true });
+    }
+  }
+  // schiefe Ecke mit zurückgedrehter Zeichnung: das Modell liegt im rechtwinkligen Rahmen, seine Wände passen nicht zum Plan
+  for (const part of (parseFpModel(v) ?? []).filter((p) => !p.skew?.rectified)) {
+    for (const w of part.walls) {
+      const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+      if (!(len > 0) || !(w.thickness > 0)) continue;
+      const h = w.thickness / 2;
+      const ring = [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(part.frame, q));
+      es.push({ kind: 'polyline', layer: L.wall.name, pts: worldM(ring) });
+    }
+    if (spotLayer) for (const f of part.furniture.filter((x) => x.type === 'STELLPLATZ')) {
+      const r = furnitureRect(part, f);
+      if (r) es.push({ kind: 'polyline', layer: spotLayer, pts: worldM(r.map((q) => fpModelToBuilding(part.frame, q))) });
+    }
+  }
+  return es;
+}
+
 /**
  * Floor plans of one building. Coordinates in the site system (same origin as the site plan), so floors lie on top of
  * each other and on the site plan. One layer set per floor (suffix _UG1, _EG, _OG1 …) when several floors are written.
  * Basement levels are negative floor numbers (−1 = 1. UG); 'all' includes them when the building has a basement.
  * @param label translated names: unit types and rooms
  */
-export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s, detailed: { blockIndex: number; variant: FpVariant }[] = detailSource?.(b) ?? [], basement: BasementPlan | null = basementSource?.(b) ?? null): string {
+export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label: (s: string) => string = (s) => s, detailed: { blockIndex: number; variant: FpVariant }[] = detailSource?.(b) ?? [], basement: BasementPlan | null = basementSource?.(b) ?? null, ground: FloorPlanGround | null = groundSource): string {
   const list = floors === 'all' ? [...(basement?.levels ?? []).map((l) => -l.level).sort((x, y) => x - y), ...unitFloors(b)] : floors;
   const es: DxfEntity[] = [];
   const layers: DxfLayer[] = [];
@@ -198,7 +245,18 @@ export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label:
       const L = Object.fromEntries(Object.entries(FLOOR_LAYERS).map(([k, l]) => [k, { name: l.name + suffix, color: l.color }])) as typeof FLOOR_LAYERS;
       const B = Object.fromEntries(Object.entries(BASEMENT_LAYERS).map(([k, l]) => [k, { name: l.name + suffix, color: l.color }])) as typeof BASEMENT_LAYERS;
       layers.push(...Object.values(L), ...Object.values(B));
-      es.push(...basementEntities(lv, L, B, world, label));
+      const gv = ground?.(b, f) ?? [];
+      if (gv.length) {
+        // UG als Grundriss: Umriss, Kerne und Rampe aus dem UG-Plan, Räume, Wände und Stellplätze aus dem (bearbeiteten) Modell
+        for (const r of lv.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
+        for (const r of [...lv.otherCores, ...lv.stairs, ...lv.lifts, ...lv.shafts]) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
+        for (const g of lv.garages) if (g.ramp) {
+          es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.ramp) });
+          const c = centroid(world(g.ramp));
+          es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y, height: 0.35, text: label('Ramp'), center: true });
+        }
+        for (const x of gv) es.push(...variantEntities(x.variant, L, worldM, label, B.spot.name));
+      } else es.push(...basementEntities(lv, L, B, world, label));
       continue;
     }
     const fp = extractFloor(b, f);
@@ -208,36 +266,19 @@ export function floorPlanDXF(b: BuildingObject, floors: number[] | 'all', label:
     layers.push(...Object.values(L));
     for (const r of fp.outline) es.push({ kind: 'polyline', layer: L.outline.name, pts: world(r) });
     for (const r of fp.cores) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
+    const gv = f === 0 ? (ground?.(b, 0) ?? []) : [];
+    if (gv.length) {
+      // EG mit Gewerbe als Grundriss (bearbeiteter Stand) statt der Wohnungen des Regelgeschosses
+      for (const x of gv) es.push(...variantEntities(x.variant, L, worldM, label, null));
+      continue;
+    }
     // Abschnitte mit detailliertem Grundriss: Wohnungen, Räume und Wände aus dem Plan (wie das Plan-Blatt, für jedes Wohngeschoss)
     const drawn = new Set<number>();
     for (const u of fp.units) {
       const v = det.get(u.blockIndex);
       if (!v || drawn.has(u.blockIndex)) continue;
       drawn.add(u.blockIndex);
-      for (const du of v.units) {
-        const pts = worldM(du.polygon);
-        if (pts.length < 3) continue;
-        es.push({ kind: 'polyline', layer: L.unit.name, pts });
-        const c = centroid(pts);
-        es.push({ kind: 'text', layer: L.text.name, x: c.x, y: c.y + 0.6, height: 0.35, text: `${label(ZI_TO_UNIT[du.unitType] ?? du.unitType)} ${du.woflvM2.toFixed(1)} m2`, center: true });
-        for (const r of du.rooms) {
-          const rp = worldM(r.polygon);
-          if (rp.length < 3) continue;
-          es.push({ kind: 'polyline', layer: L.room.name, pts: rp });
-          const rc = centroid(rp);
-          es.push({ kind: 'text', layer: L.text.name, x: rc.x, y: rc.y - 0.5, height: 0.22, text: `${r.label} ${r.areaM2.toFixed(1)}`, center: true });
-        }
-      }
-      // schiefe Ecke mit zurückgedrehter Zeichnung: das Modell liegt im rechtwinkligen Rahmen, seine Wände passen nicht zum Plan
-      for (const part of (parseFpModel(v) ?? []).filter((p) => !p.skew?.rectified)) {
-        for (const w of part.walls) {
-          const len = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
-          if (!(len > 0) || !(w.thickness > 0)) continue;
-          const h = w.thickness / 2;
-          const ring = [fpWallPoint(w, 0, -h), fpWallPoint(w, len, -h), fpWallPoint(w, len, h), fpWallPoint(w, 0, h)].map((q) => fpModelToBuilding(part.frame, q));
-          es.push({ kind: 'polyline', layer: L.wall.name, pts: worldM(ring) });
-        }
-      }
+      es.push(...variantEntities(v, L, worldM, label, null));
     }
     for (const u of fp.units) {
       if (drawn.has(u.blockIndex)) continue;

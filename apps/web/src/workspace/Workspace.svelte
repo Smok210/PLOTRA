@@ -49,13 +49,13 @@
   import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { setFloorPlanBasement, setFloorPlanDetail } from '../lib/export/dxf';
+  import { setFloorPlanBasement, setFloorPlanDetail, setFloorPlanGround } from '../lib/export/dxf';
   import { basementPlan, planCoreProps, type PlanCoreProps } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
   import GroundFloorSheet from './GroundFloorSheet.svelte';
   import { commercialGroundBlocks, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
-  import { groundFloorEditable } from '../lib/workspace/groundFloorModel';
+  import { groundFloorEditable, groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { basementPlansOf } from '../lib/workspace/basementModel';
   import { persisted, notify, storage } from '../lib/stores/ui';
   import { projectStepKey, startViewFor } from '../lib/modes/startView';
@@ -158,6 +158,12 @@
   setFloorPlanDetail((b) => effectivePlans(b));
   // … und die Untergeschosse (vereinfachter UG-Plan aus den Tiefgaragen der Szene, basementPlan.ts)
   setFloorPlanBasement((b) => basementPlan(b, ws.objects, effectivePlans(b)));
+  // … und EG mit Gewerbe / UG als Grundriss, bearbeitete Abschnitte im bearbeiteten Stand (wie das Planblatt)
+  setFloorPlanGround((b, floor) => {
+    const plans = effectivePlans(b);
+    const vs = floor === 0 ? groundPlansOf(b, ws.objects, plans)?.variants : floor < 0 ? basementPlansOf(b, ws.objects, (o) => effectivePlans(o), -floor)?.variants : null;
+    return vs?.map((x) => { const e = plans.find((p) => p.blockIndex === x.blockIndex && p.edited); return e ? { blockIndex: x.blockIndex, variant: e.variant } : x; }) ?? null;
+  });
   // Dok. 96: Erdgeschoss mit Gewerbe – eigenes Blatt, sobald ein Gewerbe-Abschnitt einen Detailgrundriss hat
   const groundSheet = $derived.by(() => {
     const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;

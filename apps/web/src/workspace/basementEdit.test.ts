@@ -13,7 +13,8 @@ vi.mock('../lib/workspace/effectivePlans.svelte', () => ({ effectivePlans: (o: {
 import Host from './__test__/PlanSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
-import { basementLevels, garageIdUnder } from '../lib/workspace/basementPlan';
+import { basementLevels, basementPlan, garageIdUnder } from '../lib/workspace/basementPlan';
+import { floorPlanDXF } from '../lib/export/dxf';
 import { parseFpModel } from '../lib/workspace/floorPlanDto';
 import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps, checkPlanEdit, dtoRoomOf, furnitureRect } from '../lib/workspace/planEdit';
@@ -88,6 +89,15 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     const f0 = spots[0]!;
     expect(applyPlanOps(v, [{ op: 'furniture.move', id: f0.id, t: f0.t + 1, offset: f0.offset, rotation: f0.rotation, refWallId: f0.refWallId }]).skipped).toBe(0);
     expect(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).skipped).toBe(0);
+    // DXF im bearbeiteten Stand: Stellplätze aus dem Modell (ein gelöschter fehlt), Wände des UG, Nebenräume als Räume
+    const bp = basementPlan(b, fx.objects as never, plansOf(b), plansOf);
+    const count = (dxf: string, layer: string) => dxf.split('\n').filter((l, i, a) => l.trim() === layer && a[i - 2]?.trim() === 'POLYLINE').length;
+    const gv = (vv: FpVariant) => (_: BuildingObject, f: number) => (f === -1 ? [{ blockIndex: UG_BLOCK, variant: vv }] : null);
+    const dxf0 = floorPlanDXF(b, [-1], (x) => x, [], bp, gv(v));
+    const dxf1 = floorPlanDXF(b, [-1], (x) => x, [], bp, gv(applyPlanOps(v, [{ op: 'furniture.remove', id: f0.id }]).variant));
+    expect(count(dxf0, 'HK_STELLPLAETZE')).toBe(spots.length);
+    expect(count(dxf1, 'HK_STELLPLAETZE')).toBe(spots.length - 1);
+    expect(count(dxf0, 'HK_WAENDE')).toBe(p.walls.length);
     expect(drawFromModel(v)!.symbols.length).toBe(spots.length);
     const chk = checkPlanEdit(applyPlanOps(v, []), []);
     expect(chk.map((i) => i.code)).toEqual([]);
