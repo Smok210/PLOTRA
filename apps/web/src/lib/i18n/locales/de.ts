@@ -5357,5 +5357,7 @@ const dict: Record<string, string> = {
   'The parking spaces of this shared garage are edited in the basement of {house}.': 'Die Stellplätze dieser gemeinsamen Tiefgarage lassen sich im UG von {house} bearbeiten.',
   "Part map (not sent to the model)": "Bauteilkarte (geht nicht ans Modell)",
   "Material fidelity": "Materialtreue",
+  "Aisle network": "Gassennetz",
+  "two-way, ramp into an aisle": "Gegenverkehr, Rampe mündet in eine Gasse",
 };
 export default dict;

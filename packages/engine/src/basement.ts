@@ -2927,6 +2927,92 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       /* Räume wie geschnitten */
     }
   }
+  // ---- Schleuse bis zur Garage (Nutzer 10.12.2026: „Schleuse bis zur Garage verlängern statt die Einschnitte in der Nebenraumspange um
+  // den Garagenboden bis zur Schleuse zu führen“ – sonst Vor- und Rücksprünge): liegt vor der Garagenseite einer Schleuse keine breite
+  // Fahrfläche, sondern nur ein Gehweg durch die Nebenräume, wächst die Schleuse in ihrer Tiefe bis an die Fahrfläche; die Nebenräume
+  // geben ihr nach, der alte Gehweg fällt unten (Taschen) den Räumen zu
+  if (rooms.some((r) => r.kind === 'airlock') && rooms.some((r) => r.kind !== 'airlock')) {
+    try {
+      const R4 = (x: number) => Math.round(x * 1000) / 1000;
+      const rnd = (m: MultiPolygon): MultiPolygon => m.map((pg) => pg.map((ring) => ring.map(([x, y]) => [R4(x), R4(y)] as P)));
+      const mq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+      const areaM = (m: MultiPolygon) => m.reduce((t, pg) => t + pg.reduce((u, r, i) => u + (i ? -1 : 1) * Math.abs(ringArea(openRing(r))), 0), 0);
+      const aisle = props.aisleWidth ?? 6.5;
+      const laneOf = (q: V[]): V[] => { const n = aisleDir(q); return [q[0]!, q[1]!, { x: q[1]!.x + n.x * aisle, y: q[1]!.y + n.y * aisle }, { x: q[0]!.x + n.x * aisle, y: q[0]!.y + n.y * aisle }]; };
+      const hard: MultiPolygon[] = [...spotsT.map(mq), ...spotsT.map((q) => mq(laneOf(q))), ...cores.map(mq), ...(ramp && ramp.length === 4 ? [mq(ramp)] : []), ...(reachClear.length ? [rnd(reachClear)] : [])];
+      const hardU = polygonClipping.union(hard[0] ?? [], ...hard.slice(1));
+      const O = mq(outline);
+      // breite Fahrfläche: Boden ohne Gehwege und Einschnitte unter 4 m
+      const wide = (rs: GarageRoom[]): MultiPolygon => {
+        const fl = polygonClipping.difference(O, ...rs.map((r) => mq(r.ring.map(toV))), ...cores.map(mq), ...(ramp && ramp.length === 4 ? [mq(ramp)] : []));
+        return polygonClipping.intersection(rnd(dilateAx(rnd(erodeAx(fl, 2.0, fAx.du, fAx.dv)), 2.0, fAx.du, fAx.dv)), fl);
+      };
+      const blkR = (rs: GarageRoom[]) => reachObs(rs.map((r) => r.ring.map(toV)));
+      let base = reachableWith(outline, cores, ramp, props, blkR(rooms), spotsT).length;
+      for (let ai = 0; ai < rooms.length; ai++) {
+        const al = rooms[ai]!;
+        if (al.kind !== 'airlock') continue;
+        const q = ccw(al.ring).map(toV);
+        if (q.length !== 4) continue;
+        // Rückseite: die Kante am Kern
+        let bk = -1, bd = Infinity;
+        for (let k = 0; k < 4; k++) {
+          const a = q[k]!, b = q[(k + 1) % 4]!, m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+          const d = Math.min(...cores.map((K) => segDistMin(m, K)));
+          if (d < bd) { bd = d; bk = k; }
+        }
+        if (bk < 0 || bd > 0.3) continue;
+        // die drei freien Seiten (gegenüber dem Kern zuerst): Kante c rückt um e nach außen
+        const sides = [(bk + 2) % 4, (bk + 1) % 4, (bk + 3) % 4].map((c) => {
+          const p0 = q[c]!, p1 = q[(c + 1) % 4]!, L = Math.hypot(p1.x - p0.x, p1.y - p0.y);
+          return { c, L, n: { x: (p1.y - p0.y) / (L || 1), y: -(p1.x - p0.x) / (L || 1) } };
+        }).filter((sd) => sd.L >= 0.9);
+        const at = (sd: (typeof sides)[number], e: number) => q.map((v, k) => (k === sd.c || k === (sd.c + 1) % 4 ? { x: v.x + sd.n.x * e, y: v.y + sd.n.y * e } : v));
+        const touches = (sd: (typeof sides)[number], e: number, wd: MultiPolygon) => {
+          const r = at(sd, e), p0 = r[sd.c]!, p1 = r[(sd.c + 1) % 4]!;
+          const fr = mq([p0, p1, { x: p1.x + sd.n.x * 0.4, y: p1.y + sd.n.y * 0.4 }, { x: p0.x + sd.n.x * 0.4, y: p0.y + sd.n.y * 0.4 }]);
+          return areaM(polygonClipping.intersection(fr, wd)) >= 0.7 * sd.L * 0.4;
+        };
+        const wd0 = wide(rooms);
+        if (sides.some((sd) => touches(sd, 0, wd0))) continue;
+        const others = rooms.filter((r, j) => j !== ai && r.kind === 'airlock').map((r) => mq(r.ring.map(toV)));
+        const othersU = others.length ? polygonClipping.union(others[0]!, ...others.slice(1)) : [];
+        let done = false;
+        const stopped = new Set<number>();
+        for (let e = 0.5; e <= 12 && !done; e += 0.5) for (const sd of sides) {
+          if (done || stopped.has(sd.c)) continue;
+          const ring = at(sd, e);
+          const ext = mq(ring);
+          if (areaM(polygonClipping.difference(ext, O)) > 0.05 || areaM(polygonClipping.intersection(ext, hardU)) > 0.05 || (othersU.length && areaM(polygonClipping.intersection(ext, othersU)) > 0.05)) { stopped.add(sd.c); continue; }
+          // erst wenn die Seite an breiter Fahrfläche liegt, die Räume nachgeben lassen
+          if (!touches(sd, e, wd0)) continue;
+          // Räume geben nach (je das größte Stück)
+          const gr = ccw(ring.map(toP));
+          const grown: GarageRoom = { ...al, ring: gr, area: Math.round(Math.abs(ringArea(gr)) * 10) / 10, doors: [] };
+          const next = rooms.map((r, j) => {
+            if (j === ai) return grown;
+            if (r.kind === 'airlock') return r;
+            const rest = polygonClipping.difference(mq(r.ring.map(toV)), ext);
+            const a0 = Math.abs(ringArea(ccw(r.ring)));
+            const pc = rest.map((pg) => ({ pg, a: Math.abs(ringArea(openRing(pg[0]!))) })).sort((x, y) => y.a - x.a);
+            if (!pc.length || pc[0]!.a < 4) return null;
+            if (a0 - pc[0]!.a < 0.05) return r;
+            const nr = ccw(simplifyRing(openRing(pc[0]!.pg[0]!)));
+            return { ...r, ring: nr, area: Math.round(Math.abs(ringArea(nr)) * 10) / 10, doors: [] };
+          }).filter((r): r is GarageRoom => !!r);
+          const got = reachableWith(outline, cores, ramp, props, blkR(next), spotsT).length;
+          if (got < base) { stopped.add(sd.c); continue; }
+          const meI = next.findIndex((r) => r === grown);
+          rooms.splice(0, rooms.length, ...next);
+          if (meI >= 0) ai = meI;
+          base = got;
+          done = true;
+        }
+      }
+    } catch {
+      /* Schleusen wie gesetzt */
+    }
+  }
   // ---- Taschen (Nutzer 10.12.2026: „Löcher im Grundriss“): Garagenboden, der nicht mindestens 1 m breit an der Fahrfläche hängt, wird
   // dem Nebenraum zugeschlagen, an den er grenzt – nicht, wenn eine Schleuse dadurch ihren Anschluss verliert
   if (rooms.some((r) => r.kind !== 'airlock')) {

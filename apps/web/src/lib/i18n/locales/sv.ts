@@ -5357,5 +5357,7 @@ const dict: Record<string, string> = {
   'The parking spaces of this shared garage are edited in the basement of {house}.': 'Parkeringsplatserna i detta gemensamma garage redigeras i källaren i {house}.',
   "Part map (not sent to the model)": "Byggdelskarta (skickas inte till modellen)",
   "Material fidelity": "Materialtrohet",
+  "Aisle network": "Körgångsnät",
+  "two-way, ramp into an aisle": "dubbelriktat, ramp till en körgång",
 };
 export default dict;

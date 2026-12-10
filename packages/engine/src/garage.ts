@@ -14,6 +14,7 @@
 import polygonClipping from 'polygon-clipping';
 import { PARKING_ANGLES, parkingLayout, type ParkingProps } from './parking.js';
 import { garageRuleOf, minAisleByRule, rampSectionOf } from './garageRules.js';
+import { garageNetIn } from './garageNet.js';
 import { add, cross, dist, distToPolygonBoundary, dot, ensureCCW, mul, norm, polygonArea, polygonDistance, polygonInside, pointInPolygon, rayCast, rotate, sub, type V } from './geometry.js';
 
 
@@ -518,6 +519,8 @@ export function rampSweep(bodies: V[][]): [number, number][][][] | null {
   return null;
 }
 
+/** Ziele je Ausgang, zu denen ein gerader bzw. rechtwinkliger Anschluss probiert wird (Nutzer 10.12.2026: keine Treppenwege) */
+const LINK_TRIES = 60;
 /** Kurvenbeginn hinter der Mündung (m): an der Mündung, halbe und ganze Gasse, dann je Meter bis 30 m (eine Gasse kann erst hinter einem Kern abzweigen) */
 export function rampTurnStarts(aisle: number): number[] {
   const out = [0, aisle / 2, aisle];
@@ -986,6 +989,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         // Breitensuche über Fahrflächen; über freie Fläche (voller Breite, im Hauptbereich) höchstens LINK_MAX weit – ein kurzer
         // Anschluss schließt die Schleife (Nutzer 30.11.2026: „möglichst als Rundweg … zurück zur Rampe“) und wird Fahrfläche
         const free = new Map<number, number>([[k0, 0]]);
+        let tries = 0;
         const parent = new Map<number, number>();
         const q0 = [k0];
         for (let qi = 0; qi < q0.length && free.size < 20000; qi++) {
@@ -1018,14 +1022,57 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
                     if (!hit(rect(a, b, c, d))) return rect(a, b, c, d);
                 return rect(xa, xb, ya, yb);
               };
-              const parts: V[][] = [];
-              let run: V[] = [];
-              for (const p of ps) {
-                const xs = [...run, p].map((q) => q.x), ys = [...run, p].map((q) => q.y);
-                if (run.length >= 2 && Math.max(...xs) - Math.min(...xs) > 0.5 && Math.max(...ys) - Math.min(...ys) > 0.5) { parts.push(box(run)); run = [run[run.length - 1]!]; }
-                run.push(p);
-              }
-              if (run.length) parts.push(box(run));
+              // Nutzer 10.12.2026: Anschlüsse nur rechtwinklig oder parallel zu den Gassen (Außenkante), nie als Treppe schräg durch die
+              // freie Fläche – gerade, sonst mit einem Knick (L), sonst mit zwei Knicken (Z); jedes Stück frei von Kernen, die Mittellinie
+              // in der befahrbaren Fläche. Geht keiner, ist der Ausgang kein Anschluss
+              // in den Achsen der eigenen Gasse, sonst im Rahmen der ersten Gasse (zwei Bereiche mit eigenem Winkel)
+              const tryIn = (deg: number): V[][] | null => {
+                const wp = cells.map((x) => rotate(at(x % nx, Math.floor(x / nx)), -deg));
+                const sP = wp[wp.length - 1]!, tP = wp[0]!;
+                const rectOf = (p: V, q: V, pd = pad): V[] => {
+                  const xa = Math.min(p.x, q.x) - pd, xb = Math.max(p.x, q.x) + pd, ya = Math.min(p.y, q.y) - pd, yb = Math.max(p.y, q.y) + pd;
+                  return [{ x: xa, y: ya }, { x: xb, y: ya }, { x: xb, y: yb }, { x: xa, y: yb }].map((v) => rotate(v, deg));
+                };
+                const okSeg = (p: V, q: V): V[] | null => {
+                  const L0 = Math.hypot(q.x - p.x, q.y - p.y), n0 = Math.max(1, Math.ceil(L0 / CELL));
+                  for (let t = 0; t <= n0; t++) {
+                    const k = idx(rotate({ x: p.x + ((q.x - p.x) * t) / n0, y: p.y + ((q.y - p.y) * t) / n0 }, deg));
+                    if (k < 0 || main < 0 || comp[k] !== main) return null;
+                  }
+                  // an einem Kern bis 1 m schmaler (wie bisher: die Durchfahrt reicht nicht in den Kern)
+                  for (let pd = pad; pd >= pad - 1 - 1e-9; pd -= 0.25) {
+                    const r = rectOf(p, q, pd);
+                    if (!solids.some((c) => convexOverlap(r, c, 0.06))) return r;
+                  }
+                  return null;
+                };
+                const route = (pts: V[]): V[][] | null => {
+                  const out: V[][] = [];
+                  for (let i = 0; i + 1 < pts.length; i++) {
+                    const p = pts[i]!, q = pts[i + 1]!;
+                    if (Math.hypot(q.x - p.x, q.y - p.y) < 0.05) continue;
+                    const r = okSeg(p, q);
+                    if (!r) return null;
+                    out.push(r);
+                  }
+                  return out.length ? out : [rectOf(sP, tP)];
+                };
+                const cands: V[][] = [];
+                if (Math.abs(tP.y - sP.y) <= pad) cands.push([sP, { x: tP.x, y: sP.y }]);
+                if (Math.abs(tP.x - sP.x) <= pad) cands.push([sP, { x: sP.x, y: tP.y }]);
+                cands.push([sP, { x: tP.x, y: sP.y }, tP], [sP, { x: sP.x, y: tP.y }, tP]);
+                for (let f = 0.1; f < 0.95; f += 0.1) {
+                  const mx = sP.x + (tP.x - sP.x) * f, my = sP.y + (tP.y - sP.y) * f;
+                  cands.push([sP, { x: mx, y: sP.y }, { x: mx, y: tP.y }, tP], [sP, { x: sP.x, y: my }, { x: tP.x, y: my }, tP]);
+                }
+                for (const c of cands) { const r = route(c); if (r) return r; }
+                return null;
+              };
+              const ownDeg = (Math.atan2(u.y, u.x) * 180) / Math.PI;
+              const parts = tryIn(ownDeg) ?? (Math.abs(((ownDeg - frameDeg) % 90 + 90) % 90) > 0.5 ? tryIn(frameDeg) : null);
+              // kein gerader Weg zu diesem Ziel: weitersuchen (ein anderes Ziel derselben Gasse kann gerade erreichbar sein), höchstens
+              // LINK_TRIES Ziele je Ausgang
+              if (!parts) { if (++tries > LINK_TRIES) return false; continue; }
               // kein Anschluss über den Rampenkörper (er wäre eine Gasse, die die Rampe quert)
               if (zones && parts.some((l) => convexOverlap(l, zones.body, 0.05))) return false;
               links.push(...parts);
@@ -1273,6 +1320,28 @@ function aisleDepth(props: GarageProps): (s: V[]) => number {
 /** Schrägaufstellung wie beim ebenerdigen Parken (parking.ts PARKING_ANGLES): Tiefe der Reihe und Einbahn-Fahrgasse je Winkel */
 const ANGLED = PARKING_ANGLES.filter((x) => x.spotAngle < 90 && x.spotAngle >= 45).map((x) => ({ angle: x.spotAngle, depth: x.spotDepth, aisle: x.minAisleWidth }));
 
+
+/** Schlüssel der Aufstellung „Gassennetz“ (garageNet.ts) */
+export const NET_ARRANGEMENT = 'netz';
+
+/** Gassennetz als GarageLayout: Plätze, Gassen und Quergassen als Fahrflächen, Rampe bleibt */
+function netGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][]): GarageLayout {
+  const g = gp(props);
+  const n = garageNetIn(ensureCCW(outline), [...cores, ...obstacles], ramp, { spotWidth: g.w, spotDepth: g.d, aisleWidth: g.a });
+  const zones = ramp ? rampZones(ramp, g.a) : null;
+  if (!n) return { spots: [], perimeterLines: [], rampZones: zones, arrangement: NET_ARRANGEMENT };
+  return {
+    spots: n.spots,
+    perimeterLines: [],
+    drives: [...n.aisles, ...n.cross],
+    rampZones: zones,
+    arrangement: NET_ARRANGEMENT,
+    frame: n.angle,
+    ...(ramp ? { rampLinked: !!n.ramp } : {}),
+  };
+}
+
+
 /**
  * layout of one garage level (all in one frame): the better of the ring layout (`garageLayoutRing`) and the grid layout –
  * wall rows plus double rows over the whole inner area in two directions and several shifts, every spot checked for a
@@ -1285,6 +1354,13 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   const key = JSON.stringify([r3(outline), cores.map(r3), ramp ? r3(ramp) : null, props.spotWidth, props.spotDepth, props.aisleWidth, props.arrangement ?? null, props.land ?? null, !!props.noSplit, !!props.linkFirst, (props.access ?? []).map(r3), obstacles.map(r3), props.hint ?? null, props.maxSpotsPerRow ?? null, props.grid ?? null, props.spotAngle ?? null]);
   const hit = layoutMemo.get(key);
   if (hit) return hit;
+  // Aufstellung „Gassennetz“ (Konzept 114, Nutzer 10.12.2026): Raster, Gassen und Rampe aus garageNet.ts
+  if (props.arrangement === NET_ARRANGEMENT) {
+    const res = netGarageLayout(outline, cores, ramp, props, obstacles);
+    if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
+    layoutMemo.set(key, res);
+    return res;
+  }
   const res0 = computeGarageLayout(outline, cores, ramp, props, obstacles);
   // ein Stellplatzwinkel je Geschoss; bis an die Wand verlängert werden die Plätze erst nach den Nebenräumen (basement.ts)
   const one = oneOrientation(res0.spots);
@@ -2622,10 +2698,13 @@ function arrangementBest(ctx: RowContext, k: GarageArrangement): RowResult {
 /** Aufstellungen mit ihrer Stellplatzzahl je Ebene (für die Auswahl in der App) */
 export function garageArrangements(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps): { key: string; angle: GarageAngle; dir: GarageDir; spots: number; deadEnds: number; coresInAisles: number; aisle: number }[] {
   const g = gp(props);
-  return GARAGE_ARRANGEMENTS.map((k) => {
+  const list = GARAGE_ARRANGEMENTS.map((k) => {
     const l = garageLayout(outline, cores, ramp, { ...props, arrangement: k.key });
     return { ...k, spots: l.spots.length, deadEnds: l.deadEnds ?? 0, coresInAisles: l.coresInAisles ?? 0, aisle: k.angle === 90 ? g.a : g.angledAisle(k.angle) };
   });
+  // Gassennetz (senkrecht, Gegenverkehr) zur Wahl; „Automatisch“ bleibt bei den Reihenmustern
+  const net = garageLayout(outline, cores, ramp, { ...props, arrangement: NET_ARRANGEMENT });
+  return [...list, { key: NET_ARRANGEMENT, angle: 90 as GarageAngle, dir: 'long' as GarageDir, spots: net.spots.length, deadEnds: 0, coresInAisles: 0, aisle: g.a }];
 }
 
 /**
