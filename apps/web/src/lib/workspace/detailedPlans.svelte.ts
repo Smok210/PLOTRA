@@ -312,7 +312,44 @@ class DetailedPlans {
 
   choose(buildingId: string, blockIndex: number, variant: number) {
     const e = this.entries[buildingId];
-    if (e) e.choice = { ...e.choice, [blockIndex]: variant };
+    if (!e) return;
+    e.choice = { ...e.choice, [blockIndex]: variant };
+    if (e.job?.status === 'done') this.keep(buildingId, false);
+  }
+
+  /**
+   * Grundrisse behalten (Nutzer 10.12.2026): Aufträge leben auf dem Server nur 1 h; das fertige Ergebnis legt er je Variante und
+   * Gebäude ab. `restore` holt es beim Öffnen der Variante zurück (nur für Gebäude ohne Eintrag dieser Sitzung); veraltet ist es wie
+   * sonst über die Signatur. Ohne `scope` (Freigabe-Link, nur Lesen) wird nichts abgelegt.
+   */
+  private scope: { projectId: string; scenarioId: string } | null = null;
+  async restore(projectId: string, scenarioId: string, writable: boolean, saved = floorPlanApi.saved) {
+    this.scope = writable ? { projectId, scenarioId } : null;
+    this.restoredFor = `${projectId}:${scenarioId}`;
+    let list: Awaited<ReturnType<typeof floorPlanApi.saved>>;
+    try {
+      list = await saved(projectId, scenarioId);
+    } catch {
+      return; // ohne abgelegte Grundrisse wie bisher: neu berechnen
+    }
+    if (this.restoredFor !== `${projectId}:${scenarioId}`) return;
+    for (const x of list) {
+      if (this.entries[x.buildingId] || x.job?.status !== 'done') continue;
+      const choice = Object.fromEntries(Object.entries(x.choice ?? {}).map(([k, v]) => [Number(k), v]));
+      this.entries[x.buildingId] = { job: x.job, signature: x.signature, choice, error: null };
+    }
+  }
+  private restoredFor: string | null = null;
+
+  private keep(buildingId: string, withJob: boolean) {
+    const e = this.entries[buildingId];
+    const sc = this.scope;
+    if (!sc || !e?.job || e.job.status !== 'done') return;
+    void floorPlanApi
+      .keep({ ...sc, buildingId, choice: e.choice, ...(withJob ? { jobId: e.job.id, signature: e.signature } : {}) })
+      .catch(() => {
+        /* Ablegen ist ein Zusatz: der Grundriss gilt in dieser Sitzung trotzdem */
+      });
   }
 
   /**
@@ -358,6 +395,8 @@ class DetailedPlans {
       const alt = jobView.noiseTeilung?.alternative;
       const noiseAlternative = alternativeBuilding && alt && !alt.selected ? { building: { ...(alternativeBuilding as BuildingObject), id: b.id }, summary_de: alt.summary_de } : null;
       this.entries[b.id] = { ...this.entries[b.id]!, job: jobView, signature: sig, noiseAlternative, ...(opts.adopt ? { adopt: { adopt: opts.adopt, current: opts.current } } : {}) };
+      // alles aus dem Cache: sofort fertig
+      if (jobView.status === 'done') this.keep(b.id, true);
       this.poll(job.id);
     } catch (err) {
       const e = this.entries[b.id]!;
@@ -410,6 +449,7 @@ class DetailedPlans {
         adopt = { ...adopt, done: true };
       }
       this.entries[bid] = { ...e, job, ...(adopt ? { adopt } : {}) };
+      if (job.status === 'done' && was !== 'done') this.keep(bid, true);
       if (job.status === 'failed' && was !== 'failed') notify.warning(job.error ?? t('No floor plan was found for this building.'), t('Floor plans'));
     } catch (err) {
       this.entries[bid]!.error = err instanceof Error ? err.message : String(err);

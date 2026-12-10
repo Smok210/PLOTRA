@@ -128,6 +128,11 @@
   $effect(() => {
     if (ws.projectId && ws.evaluationId) void planEditor.connect(ws.projectId, ws.evaluationId, planEditApiFor(ws.shareToken), ws.readOnly || !!ws.shareToken);
   });
+  // zuletzt berechnete Grundrisse der Variante zurückholen (Nutzer 10.12.2026: beim Neuladen behalten)
+  $effect(() => {
+    const p = ws.projectId, s = ws.evaluationId;
+    if (p && s && !ws.shareToken) untrack(() => void detailedPlans.restore(p, s, !ws.readOnly));
+  });
   // Landesrecht des Standorts auch ohne geöffnete Grundriss-Karte ermitteln (Prüfung bearbeiteter Pläne braucht es)
   $effect(() => {
     const ref = ws.referencePoint;

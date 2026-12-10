@@ -491,6 +491,20 @@ CREATE TABLE IF NOT EXISTS floorplan_cache (
   hits INTEGER NOT NULL DEFAULT 0
 );
 
+-- Zuletzt berechnete Grundrisse je Variante und Gebäude (Nutzer 10.12.2026: „Grundrisse behalten beim Neuladen“): Sicht des fertigen
+-- Auftrags (Pläne aller Abschnitte), Signatur der App (Gebäude + Einstellungen, veraltet bei Abweichung) und gewählte Variante je Abschnitt
+CREATE TABLE IF NOT EXISTS floorplan_results (
+  project_id TEXT NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+  scenario_id TEXT NOT NULL REFERENCES evaluations(id) ON DELETE CASCADE,
+  building_id TEXT NOT NULL,
+  signature TEXT NOT NULL,
+  choice TEXT NOT NULL DEFAULT '{}',
+  job TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  updated_by TEXT NOT NULL,
+  PRIMARY KEY (project_id, scenario_id, building_id)
+);
+
 -- Bearbeitungen eines Grundrisses (Dok. 52, E0): je Abschnitt eines Gebäudes einer Variante die eingefrorene
 -- Ausgangsfassung (base, kanonisches JSON) und die Operationen des Nutzers; verschwindet mit Variante oder Projekt
 CREATE TABLE IF NOT EXISTS floorplan_edits (
