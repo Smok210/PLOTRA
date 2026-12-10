@@ -457,7 +457,7 @@
     </div>
     <footer class="note">
       {t('Simplified, rule-based basement plan: cores carried down from the upper floors, parking from the garage layout, one cellar compartment of {a} m² per apartment (house rule), plant and bicycle rooms. Not calculated by the floor plan generator.', { a: formatNumber(bp?.cellars.areaEach ?? 4, 1) })}
-      {#if lv.rooms.some((r) => r.kind === 'cellar' || r.kind === 'cellarRoom') && !generated}<span class="hint">{t('Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.')}</span>{/if}
+      {#if lv.rooms.length && !generated}<span class="hint">{t('Ancillary rooms are shown as simple areas; walls and individual cellar compartments follow once the floor plans are generated.')}</span>{/if}
       {#each lv?.garages.filter((g) => g.escape && g.escape.over > 0) ?? [] as g (g.id)}<span class="warn">{t('{n} parking space(s) more than {limit} m from the nearest stair core (escape route); longest route {m} m.', { n: g.escape!.over, limit: g.escape!.limit, m: Number.isFinite(g.escape!.maxM) ? formatNumber(g.escape!.maxM, 0) : '–' })}</span>{/each}
       {#if undrawn}<span class="hint">{t('Hatched stair cores: the floor plans of these houses are not generated yet. Stairs, lift and the landing – the only access to airlocks and ancillary rooms – follow from them.')}</span>{/if}
       {#if !overview && bp && bp.cellars.placed < bp.cellars.needed && lv.level === 1}<span class="warn">{t('{n} cellar compartment(s) not placed: the garage gives up at most {p} % of its parking spaces for them. Plan a storage room in these apartments.', { n: bp.cellars.needed - bp.cellars.placed, p: Math.round(CELLAR_SPOT_SHARE * 100) })}</span>{/if}

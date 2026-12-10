@@ -78,7 +78,9 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(moved).toBe(tried);
     // Stellplätze als Bauteile: Umriss wie der Platz, verschieben und löschen wie Möbel, ohne Befund
     const spots = p.furniture.filter((f) => f.type === 'STELLPLATZ');
-    expect(spots.length).toBeGreaterThan(30);
+    // (seit wt/performance e9361a0f ohne unerreichbare und verbaute Plätze: 25 im Layout, 2 unter Räumen)
+    expect(spots.length).toBeGreaterThan(20);
+    expect(spots.length).toBeGreaterThanOrEqual(u.lv.garages.reduce((t, g) => t + g.spots.length, 0) - 3);
     const all = u.lv.garages.flatMap((g) => g.spots);
     for (const f of spots.slice(0, 10)) {
       const r = furnitureRect(p, f)!;

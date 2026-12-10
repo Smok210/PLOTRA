@@ -192,6 +192,19 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
     const u: Pt = [u0[0] / L0, u0[1] / L0];
     kept.push({ ...s, a: snap(s.a, u), b: snap(s.b, u) });
   }
+  // Endpunkte bis 2 cm zusammenlegen (der Generator liefert Raumkanten, die um Millimeter versetzt aufeinanderliegen – sonst zwei
+  // Wände übereinander, die sich gegenseitig blockieren)
+  const pool: Pt[] = [];
+  const snapPt = (p: Pt): Pt => { const q = pool.find((x) => Math.hypot(x[0] - p[0], x[1] - p[1]) < 0.02); if (q) return q; pool.push(p); return p; };
+  for (const s of kept) { s.a = snapPt(s.a); s.b = snapPt(s.b); }
+  // … und Enden, die bis 2 cm neben einer anderen Wand liegen, auf deren Linie (sonst Splitterflächen von Millimetern)
+  for (const s of kept) for (const k of ['a', 'b'] as const) {
+    for (const o of kept) {
+      if (o === s) continue;
+      const q = lineDist(s[k], o.a, o.b);
+      if (q.d > 1e-4 && q.d < 0.02 && q.s > 0.02 / q.L && q.s < 1 - 0.02 / q.L) { s[k] = rp([o.a[0] + (o.b[0] - o.a[0]) * q.s, o.a[1] + (o.b[1] - o.a[1]) * q.s]); break; }
+    }
+  }
   // gleiche Linien: an den Enden der anderen teilen, doppelte Stücke einmal (feste vor beweglichen, die stärkere)
   const pieces = new Map<string, Seg>();
   for (const s of kept) {
@@ -212,8 +225,21 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
       if (!prev || (prev.kind === 'innen' && s.kind === 'aussen') || (prev.kind === s.kind && s.t > prev.t)) pieces.set(key, { a, b, t: s.t, kind: s.kind });
     }
   }
-  const walls0: FpModelWall[] = [...outer, ...[...pieces.values()].map((s, i): FpModelWall => ({ id: `u${i + 1}`, a: s.a, b: s.b, thickness: s.t, kind: s.kind, tragend: s.kind === 'aussen' }))];
-  const { faces } = graphAndFaces(walls0 as never);
+  let walls0: FpModelWall[] = [...outer, ...[...pieces.values()].map((s, i): FpModelWall => ({ id: `u${i + 1}`, a: s.a, b: s.b, thickness: s.t, kind: s.kind, tragend: s.kind === 'aussen' }))];
+  let { faces } = graphAndFaces(walls0 as never);
+  // Splitterflächen (< 0,3 m², z. B. 25-cm-Streifen zwischen Raumkanten des Generators) blieben Löcher ohne Raum und blockierten die
+  // Wände daneben: ihre längste Innenwand entfällt, die Fläche gehört dann zum Nachbarraum
+  for (let it = 0; it < 8; it++) {
+    const tiny = faces.filter((f) => f.area > 0 && f.area < 0.3 && pointInRing(faceSeed(f) as P, outlineRing));
+    const drop = new Set<string>();
+    for (const f of tiny) {
+      const w = walls0.filter((x) => f.wallIds.includes(x.id) && !x.id.startsWith('w') && !drop.has(x.id)).sort((x, y) => len(sub(y.b, y.a)) - len(sub(x.b, x.a)))[0];
+      if (w) drop.add(w.id);
+    }
+    if (!drop.size) break;
+    walls0 = walls0.filter((w) => !drop.has(w.id));
+    ({ faces } = graphAndFaces(walls0 as never));
+  }
 
   // Räume je Fläche: eigener UG-Raum, Kern (Treppenraum), fremder Raum (fest, ohne Einheit) oder Tiefgarage
   type Kind = 'own' | 'core' | 'other' | 'garage';
