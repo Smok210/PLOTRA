@@ -2953,6 +2953,68 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
       /* Taschen bleiben Boden */
     }
   }
+  // ---- Gasse durch einen Raum (Nutzer 10.12.2026, 6b12b39065: 37 Plätze geplant, 25 gebaut): verbaut ein Nebenraum das Ende einer
+  // Gasse, so dass Plätze nur ohne Räume erreichbar wären, gibt er die Verlängerung der Gasse frei – so kurz wie möglich, statt dass die
+  // Plätze entfallen
+  if (spotsT.length && rooms.some((r) => r.kind !== 'airlock')) {
+    try {
+      const R4 = (x: number) => Math.round(x * 1000) / 1000;
+      const mq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+      const aisle = props.aisleWidth ?? 6.5;
+      const isPar = (q: V[]) => Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y) > 4;
+      const reachSet = (rs: GarageRoom[]) => {
+        const obs = reachObs(rs.map((r) => r.ring.map(toV)));
+        const two = new Set(reachableWith(outline, cores, ramp, props, obs, spotsT));
+        const one = spotsT.some(isPar) ? new Set(reachableWith(outline, cores, ramp, props, obs, spotsT, true)) : two;
+        return (q: V[]) => (isPar(q) ? one : two).has(q);
+      };
+      const free = reachSet([]);
+      for (let pass = 0; pass < 3; pass++) {
+        const cur = reachSet(rooms);
+        const bad = spotsT.filter((q) => free(q) && !cur(q));
+        if (!bad.length) break;
+        // Gassenstreifen vor den Plätzen, längs der Reihe um E nach beiden Seiten verlängert
+        const strip = (E: number): MultiPolygon => {
+          const parts = bad.map((q) => {
+            const n = aisleDir(q), f0 = q[0]!, f1 = q[1]!, L = Math.hypot(f1.x - f0.x, f1.y - f0.y) || 1, t = { x: (f1.x - f0.x) / L, y: (f1.y - f0.y) / L };
+            const a0 = { x: f0.x - t.x * E, y: f0.y - t.y * E }, a1 = { x: f1.x + t.x * E, y: f1.y + t.y * E };
+            return mq([a0, a1, { x: a1.x + n.x * aisle, y: a1.y + n.y * aisle }, { x: a0.x + n.x * aisle, y: a0.y + n.y * aisle }]);
+          });
+          return polygonClipping.union(parts[0]!, ...parts.slice(1));
+        };
+        let best: { next: GarageRoom[]; fixed: number; cut: number } | null = null;
+        for (const E of [3, 6.5, 10, 15, 25]) {
+          const S = strip(E);
+          const next = rooms.slice();
+          let cut = 0;
+          for (let i = 0; i < next.length; i++) {
+            const r = next[i]!;
+            if (r.kind === 'airlock' || r.kind === 'cellar') continue;
+            const me = mq(r.ring.map(toV));
+            const rest = polygonClipping.difference(me, S);
+            const a0 = Math.abs(ringArea(ccw(r.ring)));
+            const pieces = rest.map((pg) => ({ pg, a: Math.abs(ringArea(openRing(pg[0]!))) })).sort((x, y) => y.a - x.a);
+            const a1 = pieces[0]?.a ?? 0;
+            if (a0 - a1 < 0.5) continue;
+            cut += a0 - a1;
+            if (!pieces.length || a1 < 4) { next.splice(i, 1); i--; continue; }
+            const nr = ccw(simplifyRing(openRing(pieces[0]!.pg[0]!)));
+            next[i] = { ...r, ring: nr, area: Math.round(Math.abs(ringArea(nr)) * 10) / 10, doors: [] };
+          }
+          if (!cut) continue;
+          if (floorState(next).air < floorState(rooms).air) continue;
+          const got = reachSet(next);
+          const fixed = bad.filter(got).length - spotsT.filter((q) => cur(q) && !got(q)).length;
+          if (fixed > 0 && (!best || fixed > best.fixed)) best = { next, fixed, cut };
+          if (best && best.fixed >= bad.length) break;
+        }
+        if (!best) break;
+        rooms.splice(0, rooms.length, ...best.next);
+      }
+    } catch {
+      /* Räume wie geschnitten, Plätze entfallen unten */
+    }
+  }
   // ---- Türen: Schleuse zum Treppenraum und zur Garage, jeder Nebenraum zu jeder Schleuse, an die er grenzt, sonst zum Podest ----
   // Zone, die das Bereinigen keinem Raum mehr gab (Zwickel, Kerben), ist Garagenboden: dort darf eine Garagentür liegen
   const zoneLeft = (p: V) => { const k = cellAt(g, p); return k >= 0 && cls[k] === Cls.Zone && !rooms.some((r) => pointInRing([p.x, p.y], r.ring)); };
