@@ -123,6 +123,10 @@ describe('Bauteilkarte (Dok. 115 Stufe A)', () => {
     expect(colourMatches('#f1f1ec', lab(160, 80, 60))).toBe(false); // Putz → Ziegel
     expect(colourMatches('#b4b6b2', lab(150, 150, 148))).toBe(true);
     expect(colourMatches('#b4b6b2', lab(60, 160, 70))).toBe(false);
+    // Gründach: Sedum-Braun zählt mit weitem Farbtonbereich, nicht mit dem üblichen
+    expect(colourMatches('#8fae84', lab(156, 128, 90))).toBe(false);
+    expect(colourMatches('#8fae84', lab(156, 128, 90), 100)).toBe(true);
+    expect(colourMatches('#8fae84', lab(90, 110, 170), 100)).toBe(false);
   });
 
   it('Materialtreue: findet die falsch eingefärbte Wand, auch bei anderer Ergebnisgröße', async () => {

@@ -366,7 +366,8 @@ export function renderRouter(ctx: Ctx): Router {
     let matFid = await materialFidelity(image.data, o.parts.map, o.parts.legend, o.parts.positions);
     let fixes: LayerResult['fixes'] = [];
     if (o.allowFix && matFid?.misses.length) {
-      const fixed = await fixMisses({ image, fidelity: matFid, parts: o.parts, max: 2, size: o.size, aspectRatio: o.aspectRatio });
+      // Probe 10.12.: ein Maskenschritt dauert 2–3 min – automatisch nur die erste verfehlte Fläche, den Rest per Klick
+      const fixed = await fixMisses({ image, fidelity: matFid, parts: o.parts, max: 1, size: o.size, aspectRatio: o.aspectRatio });
       image = fixed.image;
       matFid = fixed.fidelity;
       calls += fixed.calls;
