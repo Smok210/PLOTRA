@@ -5312,5 +5312,7 @@ const dict: Record<string, string> = {
   "Net": "Neto",
   "Door": "Puerta",
   "Garage ramp": "Rampa del garaje",
+  "Aisle network": "Red de pasillos",
+  "two-way, ramp into an aisle": "doble sentido, rampa hacia un pasillo",
 };
 export default dict;

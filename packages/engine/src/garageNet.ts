@@ -78,7 +78,7 @@ const segX = (a: NetV, b: NetV, c: NetV, d: NetV): boolean => {
 };
 
 /** achsparalleles Rechteck (lokal) */
-interface R { x0: number; x1: number; y0: number; y1: number }
+interface R { x0: number; x1: number; y0: number; y1: number; /** Stellplatz: Vorderkante (zur Gasse) oben (1) oder unten (0) */ f?: 0 | 1 }
 const corners = (r: R): NetV[] => [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }];
 
 const rectInside = (r: R, poly: NetV[]): boolean => {
@@ -298,7 +298,7 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
     for (const [ya, yb] of [...(s.lo !== false ? [[s.y0 - d, s.y0] as const] : []), ...(s.hi !== false ? [[s.y1, s.y1 + d] as const] : [])])
       // je freien Abschnitt neu ansetzen (ein Kern oder eine Quergasse in der Reihe verschiebt das Raster dahinter, statt Lücken zu lassen)
       for (const [p, q] of ivMinus(ivAnd(band(ya, yb), [[s.x0, s.x1]]), blocks.filter((b) => b.y0 < yb - 1e-6 && b.y1 > ya + 1e-6).map((b) => [b.x0, b.x1] as Iv)))
-        for (let x = p; x + w <= q + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb });
+        for (let x = p; x + w <= q + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb, f: yb <= s.y0 + 1e-6 ? 1 : 0 });
     // vereinzelte Plätze (einzeln zwischen Kernen) entfallen
     const runs: R[][] = [];
     for (const r of out) {
@@ -466,7 +466,9 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
       : [{ x: r.x0, y: r.y0 }, { x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }];
     return q.map((p) => rot(p, deg));
   })() : null;
-  return { angle: deg, spots: spots.map(toW), aisles: aislesL.map(toW), cross: crossL.map(toW), score, dropped, ramp: xr ? (xrOk ? xr.ramp : null) : rampW, rampCost: xr ? xr.cost ?? 0 : ramp?.cost ?? 0, outline: [], outlineOf };
+  // Stellplatz wie in garage.ts: [Vorderkante Anfang, Vorderkante Ende, Hinterkante Ende, Hinterkante Anfang]
+  const spotW = (r: R) => (r.f === 1 ? [{ x: r.x0, y: r.y1 }, { x: r.x1, y: r.y1 }, { x: r.x1, y: r.y0 }, { x: r.x0, y: r.y0 }] : [{ x: r.x0, y: r.y0 }, { x: r.x1, y: r.y0 }, { x: r.x1, y: r.y1 }, { x: r.x0, y: r.y1 }]).map((p) => rot(p, deg));
+  return { angle: deg, spots: spots.map(spotW), aisles: aislesL.map(toW), cross: crossL.map(toW), score, dropped, ramp: xr ? (xrOk ? xr.ramp : null) : rampW, rampCost: xr ? xr.cost ?? 0 : ramp?.cost ?? 0, outline: [], outlineOf };
 }
 
 /** Portal höchstens so weit (m) hinter der Straße: davor die Zufahrt im Freien */
@@ -759,4 +761,86 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
   }
   if (best) best = addRegions(best, zone, cores, anglePolys, pr);
   return best;
+}
+
+/**
+ * Gassennetz in einem gegebenen Garagenumriss mit gegebener Rampe (App: Aufstellung „Gassennetz“, garage.ts garageLayout). Die Rampe
+ * [Portal links, Portal rechts, Mündung …] bleibt, wo sie ist; das Netz wird so gelegt, dass sie mit ganzer Breite in eine Gasse mündet.
+ * Ohne Lage mit Anschluss: das beste Netz mit der Rampe als Hindernis.
+ */
+export function garageNetIn(outline: NetV[], cores: NetV[][], ramp: NetV[] | null, props: NetProps = {}): NetLayout | null {
+  const pr: Required<NetProps> = { spotWidth: props.spotWidth ?? 2.5, spotDepth: props.spotDepth ?? 5, aisleWidth: props.aisleWidth ?? 6.5, coreGap: props.coreGap ?? 0.3, deadEndMax: props.deadEndMax ?? 15, rampLength: props.rampLength ?? 21, rampWidth: props.rampWidth ?? 5.5 };
+  const P = 2 * pr.spotDepth + pr.aisleWidth;
+  let xr: CrossRamp | undefined;
+  if (ramp && ramp.length === 4) {
+    const m = { x: (ramp[2]!.x + ramp[3]!.x) / 2, y: (ramp[2]!.y + ramp[3]!.y) / 2 }, pt = { x: (ramp[0]!.x + ramp[1]!.x) / 2, y: (ramp[0]!.y + ramp[1]!.y) / 2 };
+    const L = Math.hypot(m.x - pt.x, m.y - pt.y) || 1, u = { x: (m.x - pt.x) / L, y: (m.y - pt.y) / L };
+    // Sperrfläche ohne die letzten 0,4 m an der Mündung, Mündungspunkt 0,3 m dahinter
+    const obs = [ramp[0]!, ramp[1]!, { x: ramp[2]!.x - u.x * 0.4, y: ramp[2]!.y - u.y * 0.4 }, { x: ramp[3]!.x - u.x * 0.4, y: ramp[3]!.y - u.y * 0.4 }];
+    xr = { obs, ramp, mouth: { x: m.x + u.x * 0.3, y: m.y + u.y * 0.3 } };
+  }
+  const angs = [...new Set([...netAngles([outline]).slice(0, 4), ...(ramp ? netAngles([ramp], 3).slice(0, 1) : [])])];
+  let best: NetLayout | null = null, bestFree: NetLayout | null = null;
+  const frees: NetLayout[] = [];
+  const K = xr ? [...cores, xr.obs] : cores;
+  for (const a0 of angs)
+    for (const deg of [a0, a0 + 90]) {
+      const ys = outline.map((p) => rot(p, -deg).y), ymin = Math.min(...ys);
+      const lagen: Lage[] = [];
+      for (let y = 0; y < P; y += 0.5) lagen.push(Math.round(((((ymin + y) % P) + P) % P) * 10) / 10);
+      // Raster an der Rampenmündung: Gasse in der Flucht der Rampe oder Gassenkante an der Mündung
+      if (xr) {
+        const m = rot(xr.mouth, -deg);
+        for (const y of [m.y - pr.spotDepth - pr.aisleWidth / 2, m.y - pr.spotDepth - 0.3, m.y - pr.spotDepth - pr.aisleWidth + 0.3]) lagen.push(Math.round((((y % P) + P) % P) * 100) / 100);
+      }
+      for (const one of [false, true]) { const bp = bayPlan(outline, K, deg, pr, one); if (bp.length) lagen.push(bp); }
+      for (const lg of lagen) {
+        const l = pattern(outline, cores, deg, lg, pr, {}, xr);
+        if (!l) continue;
+        if (!xr || l.ramp) { if (!best || l.score > best.score) best = l; }
+        else {
+          if (!bestFree || l.score > bestFree.score) bestFree = l;
+          frees.push(l);
+        }
+      }
+    }
+  // Netze ohne Anschluss: die Mündung gerade verlängern (bis 12 m, Rampenbreite), bis sie ganz in einer Gasse steht; Plätze darin entfallen
+  if (xr && ramp) {
+    const m0 = ramp[3]!, m1 = ramp[2]!, pt = { x: (ramp[0]!.x + ramp[1]!.x) / 2, y: (ramp[0]!.y + ramp[1]!.y) / 2 }, mc = { x: (m0.x + m1.x) / 2, y: (m0.y + m1.y) / 2 };
+    const Lr = Math.hypot(mc.x - pt.x, mc.y - pt.y) || 1, u = { x: (mc.x - pt.x) / Lr, y: (mc.y - pt.y) / Lr };
+    const at = (p: NetV, t: number) => ({ x: p.x + u.x * t, y: p.y + u.y * t });
+    for (const l of frees.sort((x, y) => y.score - x.score).slice(0, 30)) {
+      if (best && l.spots.length <= best.spots.length) continue;
+      const drives = [...l.aisles, ...l.cross];
+      for (let L = 0.5; L <= 12; L += 0.5) {
+        const ext = [m0, m1, at(m1, L), at(m0, L)];
+        if (!ext.every((p) => inPoly(p, outline)) || cores.some((k) => polyOverlap(ext, k))) break;
+        const far = [at({ x: m0.x + (m1.x - m0.x) * 0.05, y: m0.y + (m1.y - m0.y) * 0.05 }, L - 0.05), at(mc, L - 0.05), at({ x: m0.x + (m1.x - m0.x) * 0.95, y: m0.y + (m1.y - m0.y) * 0.95 }, L - 0.05)];
+        if (!far.every((q) => drives.some((d) => inPoly(q, d)))) continue;
+        const spots = l.spots.filter((q) => !polyOverlap(q, ext));
+        const cand: NetLayout = { ...l, spots, cross: [...l.cross, ext], ramp, score: l.score - (l.spots.length - spots.length) };
+        if (!best || cand.score > best.score) best = cand;
+        break;
+      }
+    }
+  }
+  let out = best ?? bestFree;
+  if (!out) return null;
+  if (!best && xr) out = { ...out, ramp: null };
+  out = addRegions(out.ramp ? out : { ...out, ramp: xr ? xr.ramp : null }, outline, cores, [outline], pr);
+  if (!best) out.ramp = null;
+  delete out.outlineOf;
+  return out;
+}
+
+/** zwei konvexe Vielecke überlappen (mehr als 5 cm, Trennachsen) */
+function polyOverlap(a: NetV[], b: NetV[]): boolean {
+  for (const poly of [a, b])
+    for (let i = 0; i < poly.length; i++) {
+      const p = poly[i]!, q = poly[(i + 1) % poly.length]!;
+      const nx = -(q.y - p.y), ny = q.x - p.x, L = Math.hypot(nx, ny) || 1;
+      const pa = a.map((v) => (v.x * nx + v.y * ny) / L), pb = b.map((v) => (v.x * nx + v.y * ny) / L);
+      if (Math.min(Math.max(...pa), Math.max(...pb)) - Math.max(Math.min(...pa), Math.min(...pb)) < 0.05) return false;
+    }
+  return true;
 }

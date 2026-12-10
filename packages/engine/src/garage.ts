@@ -14,6 +14,7 @@
 import polygonClipping from 'polygon-clipping';
 import { PARKING_ANGLES, parkingLayout, type ParkingProps } from './parking.js';
 import { garageRuleOf, minAisleByRule, rampSectionOf } from './garageRules.js';
+import { garageNetIn } from './garageNet.js';
 import { add, cross, dist, distToPolygonBoundary, dot, ensureCCW, mul, norm, polygonArea, polygonDistance, polygonInside, pointInPolygon, rayCast, rotate, sub, type V } from './geometry.js';
 
 
@@ -1319,6 +1320,28 @@ function aisleDepth(props: GarageProps): (s: V[]) => number {
 /** Schrägaufstellung wie beim ebenerdigen Parken (parking.ts PARKING_ANGLES): Tiefe der Reihe und Einbahn-Fahrgasse je Winkel */
 const ANGLED = PARKING_ANGLES.filter((x) => x.spotAngle < 90 && x.spotAngle >= 45).map((x) => ({ angle: x.spotAngle, depth: x.spotDepth, aisle: x.minAisleWidth }));
 
+
+/** Schlüssel der Aufstellung „Gassennetz“ (garageNet.ts) */
+export const NET_ARRANGEMENT = 'netz';
+
+/** Gassennetz als GarageLayout: Plätze, Gassen und Quergassen als Fahrflächen, Rampe bleibt */
+function netGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][]): GarageLayout {
+  const g = gp(props);
+  const n = garageNetIn(ensureCCW(outline), [...cores, ...obstacles], ramp, { spotWidth: g.w, spotDepth: g.d, aisleWidth: g.a });
+  const zones = ramp ? rampZones(ramp, g.a) : null;
+  if (!n) return { spots: [], perimeterLines: [], rampZones: zones, arrangement: NET_ARRANGEMENT };
+  return {
+    spots: n.spots,
+    perimeterLines: [],
+    drives: [...n.aisles, ...n.cross],
+    rampZones: zones,
+    arrangement: NET_ARRANGEMENT,
+    frame: n.angle,
+    ...(ramp ? { rampLinked: !!n.ramp } : {}),
+  };
+}
+
+
 /**
  * layout of one garage level (all in one frame): the better of the ring layout (`garageLayoutRing`) and the grid layout –
  * wall rows plus double rows over the whole inner area in two directions and several shifts, every spot checked for a
@@ -1331,6 +1354,13 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   const key = JSON.stringify([r3(outline), cores.map(r3), ramp ? r3(ramp) : null, props.spotWidth, props.spotDepth, props.aisleWidth, props.arrangement ?? null, props.land ?? null, !!props.noSplit, !!props.linkFirst, (props.access ?? []).map(r3), obstacles.map(r3), props.hint ?? null, props.maxSpotsPerRow ?? null, props.grid ?? null, props.spotAngle ?? null]);
   const hit = layoutMemo.get(key);
   if (hit) return hit;
+  // Aufstellung „Gassennetz“ (Konzept 114, Nutzer 10.12.2026): Raster, Gassen und Rampe aus garageNet.ts
+  if (props.arrangement === NET_ARRANGEMENT) {
+    const res = netGarageLayout(outline, cores, ramp, props, obstacles);
+    if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
+    layoutMemo.set(key, res);
+    return res;
+  }
   const res0 = computeGarageLayout(outline, cores, ramp, props, obstacles);
   // ein Stellplatzwinkel je Geschoss; bis an die Wand verlängert werden die Plätze erst nach den Nebenräumen (basement.ts)
   const one = oneOrientation(res0.spots);
@@ -2668,10 +2698,13 @@ function arrangementBest(ctx: RowContext, k: GarageArrangement): RowResult {
 /** Aufstellungen mit ihrer Stellplatzzahl je Ebene (für die Auswahl in der App) */
 export function garageArrangements(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps): { key: string; angle: GarageAngle; dir: GarageDir; spots: number; deadEnds: number; coresInAisles: number; aisle: number }[] {
   const g = gp(props);
-  return GARAGE_ARRANGEMENTS.map((k) => {
+  const list = GARAGE_ARRANGEMENTS.map((k) => {
     const l = garageLayout(outline, cores, ramp, { ...props, arrangement: k.key });
     return { ...k, spots: l.spots.length, deadEnds: l.deadEnds ?? 0, coresInAisles: l.coresInAisles ?? 0, aisle: k.angle === 90 ? g.a : g.angledAisle(k.angle) };
   });
+  // Gassennetz (senkrecht, Gegenverkehr) zur Wahl; „Automatisch“ bleibt bei den Reihenmustern
+  const net = garageLayout(outline, cores, ramp, { ...props, arrangement: NET_ARRANGEMENT });
+  return [...list, { key: NET_ARRANGEMENT, angle: 90 as GarageAngle, dir: 'long' as GarageDir, spots: net.spots.length, deadEnds: 0, coresInAisles: 0, aisle: g.a }];
 }
 
 /**
