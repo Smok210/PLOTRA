@@ -1,4 +1,4 @@
-import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
+import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 
 /**
  * Tiefgarage als Gassennetz (Konzept 114, Nutzer 10.12.2026): erst Platzraster, Gassen und Kerne gemeinsam, danach die Rampe.
@@ -176,7 +176,7 @@ const bandCache = new WeakMap<NetV[][], Map<string, Iv[]>>();
 /** Querrampe (von der Straße quer zu den Gassen): Sperrfläche fürs Muster, die Rampe (Welt) und ihre Mündung (Welt) */
 interface CrossRamp { obs: NetV[]; ramp: NetV[]; mouth: NetV; cost?: number }
 
-function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required<NetProps>, site: NetSite, xr?: CrossRamp): NetLayout | null {
+function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required<NetProps>, site: NetSite, xr?: CrossRamp, weight?: (r: R) => number): NetLayout | null {
   const K = xr ? [...K0, xr.obs] : K0;
   const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, g = pr.coreGap;
   const Zl = Z.map((p) => rot(p, -deg));
@@ -188,8 +188,9 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   let cache = bandCache.get(K0);
   if (!cache) bandCache.set(K0, (cache = new Map()));
   const K0l = Kl.slice(0, K0.length), xrl = Kl.slice(K0.length);
+  const zKey = Z.reduce((t, p, i) => t + (i + 1) * (p.x * 1.618 + p.y * 2.718), 0).toFixed(3);
   const band = (y0: number, y1: number): Iv[] => {
-    const key = `${deg.toFixed(4)}|${y0.toFixed(3)}|${y1.toFixed(3)}|${Z.length}|${Z[0]!.x.toFixed(2)}`;
+    const key = `${deg.toFixed(4)}|${y0.toFixed(3)}|${y1.toFixed(3)}|${zKey}`;
     let iv = cache!.get(key);
     if (!iv) {
       const bl = K0l.map((k) => polyBand(k, y0 - g, y1 + g)).filter((b): b is Iv => !!b).map(([p, q]) => [p - g, q + g] as Iv);
@@ -272,7 +273,7 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   const blocks: R[] = chosen.map((c) => ({ x0: c.x0, x1: c.x1, y0: c.y0, y1: c.y1 }));
   const per = segs.map((s) => spotsOf(s, blocks));
   const byComp = new Map<number, number>();
-  per.forEach((sp, i) => byComp.set(f2(i), (byComp.get(f2(i)) ?? 0) + sp.length));
+  per.forEach((sp, i) => byComp.set(f2(i), (byComp.get(f2(i)) ?? 0) + (weight ? sp.reduce((t, r) => t + weight(r), 0) : sp.length)));
   const best = [...byComp.entries()].sort((x, y) => y[1] - x[1])[0]![0];
   const keep = segs.map((_, i) => f2(i) === best);
   // ein Platz gehört nur einmal (Rücken an Rücken teilen sich Buchten nichts; doppelt nur bei überlappenden Stücken)
@@ -378,6 +379,119 @@ function simplify(ring: NetV[]): NetV[] {
     return Math.abs((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) > 1e-6;
   });
   return out.length >= 3 ? out : ring;
+}
+
+
+/** Fläche (Welt) */
+const areaW = (r: NetV[]) => Math.abs(r.reduce((t, p, i) => { const q = r[(i + 1) % r.length]!; return t + p.x * q.y - q.x * p.y; }, 0) / 2);
+const toPg = (r: NetV[]): Polygon => [[...r.map((p) => [p.x, p.y] as [number, number]), [r[0]!.x, r[0]!.y]]];
+/** Viereck für die Vereinigung: 2 cm aufgeweitet und auf 0,1 mm gerundet (berührende gedrehte Kanten bringen polygon-clipping sonst aus dem Tritt) */
+const toPgU = (r: NetV[]): Polygon => {
+  const cx = r.reduce((t, p) => t + p.x, 0) / r.length, cy = r.reduce((t, p) => t + p.y, 0) / r.length;
+  const q = r.map((p) => { const dx = p.x - cx, dy = p.y - cy, L = Math.hypot(dx, dy) || 1; return [Math.round((p.x + (dx / L) * 0.02) * 1e4) / 1e4, Math.round((p.y + (dy / L) * 0.02) * 1e4) / 1e4] as [number, number]; });
+  return [[...q, q[0]!]];
+};
+
+/** Umriss (Welt) aus beliebig gedrehten Vierecken: Vereinigung, größtes Stück, gerade Folgepunkte entfernt */
+function outlineW(parts: NetV[][]): NetV[] {
+  if (!parts.length) return [];
+  try {
+    const u = polygonClipping.union(toPgU(parts[0]!), ...parts.slice(1).map(toPgU));
+    const big = u.map((pg) => pg[0]!).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
+    return big ? simplify(big.slice(0, -1).map(([x, y]) => ({ x, y }))) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Bereiche (Nutzer 10.12.2026): was das Hauptnetz nicht erreicht, bekommt ein eigenes Teilnetz mit eigener Richtung und Lage
+ * (Winkel aus dem Rest, dem Grundstück und den Häusern). Angeschlossen wird es, indem ein Gassenstück des Teilnetzes gerade bis in eine
+ * Gasse oder Quergasse des Hauptnetzes verlängert wird; die Plätze, die dabei im Weg stehen, entfallen. Ein Bereich kommt nur hinzu,
+ * wenn er mindestens MIN_GAIN Plätze mehr bringt.
+ */
+const MIN_GAIN = 4;
+function addRegions(main: NetLayout, zone: NetV[], cores: NetV[][], anglePolys: NetV[][], pr: Required<NetProps>): NetLayout {
+  const out: NetLayout = { ...main, spots: [...main.spots], aisles: [...main.aisles], cross: [...main.cross] };
+  const P = 2 * pr.spotDepth + pr.aisleWidth;
+  for (let round = 0; round < 3; round++) {
+    const used = outlineW([...out.spots, ...out.aisles, ...out.cross, ...(out.ramp ? [out.ramp] : [])]);
+    if (used.length < 3) break;
+    let rest: MultiPolygon;
+    try {
+      rest = polygonClipping.difference(toPg(zone), toPg(used));
+    } catch {
+      break;
+    }
+    const pieces = rest.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))).filter((r) => r.length >= 3 && areaW(r) >= 2 * P * 5 * pr.spotWidth);
+    if (!pieces.length) break;
+    // das Teilnetz darf Plätze des Hauptnetzes übernehmen, nicht seine Gassen, Quergassen und Rampe
+    const fixed = [...out.aisles, ...out.cross, ...(out.ramp ? [out.ramp] : [])];
+    const K2 = [...cores, ...fixed];
+    let bestAdd: { l: NetLayout; ext: NetV[]; lost: Set<number>; gain: number } | null = null;
+    // Teilnetz im Rest (je Stück) oder im ganzen Grundstück mit Übernahme von Plätzen
+    const targets = [...pieces.map((pc) => ({ Z: pc, K: cores, angs: netAngles([pc, zone, ...anglePolys], 6).slice(0, 4) })), { Z: zone, K: K2, angs: netAngles([...pieces, zone, ...anglePolys], 6).slice(0, 4) }];
+    for (const tg of targets)
+    for (const a0 of tg.angs)
+      for (const deg of [a0, a0 + 90]) {
+        const Zl0 = tg.Z.map((p) => rot(p, -deg));
+        const ymin = Math.min(...Zl0.map((p) => p.y));
+        const phis = new Set<number>();
+        for (let y = 0; y < P; y += 0.5) phis.add(Math.round(((((ymin + y) % P) + P) % P) * 10) / 10);
+        const tgt = [...out.aisles, ...out.cross].map((q) => q.map((p) => rot(p, -deg)));
+        const mainSp = out.spots.map((q) => { const l = q.map((p) => rot(p, -deg)); return { l, b: grow(l, 0) }; });
+        const Zl = zone.map((p) => rot(p, -deg)), Kl = cores.map((k) => k.map((p) => rot(p, -deg)));
+        const rampL = out.ramp ? out.ramp.map((p) => rot(p, -deg)) : null;
+        const hitsMain = (r: R, lost: Set<number>) => {
+          const shr: R = { x0: r.x0 + 0.05, x1: r.x1 - 0.05, y0: r.y0 + 0.05, y1: r.y1 - 0.05 };
+          mainSp.forEach((sp, i) => { if (!lost.has(i) && sp.b.x0 < shr.x1 && sp.b.x1 > shr.x0 && sp.b.y0 < shr.y1 && sp.b.y1 > shr.y0 && rectHits(shr, sp.l)) lost.add(i); });
+        };
+        for (const phi of phis) {
+          const l = pattern(tg.Z, tg.K, deg, phi, pr, {}, undefined, (r) => {
+            const shr: R = { x0: r.x0 + 0.05, x1: r.x1 - 0.05, y0: r.y0 + 0.05, y1: r.y1 - 0.05 };
+            return mainSp.some((sp) => sp.b.x0 < shr.x1 && sp.b.x1 > shr.x0 && sp.b.y0 < shr.y1 && sp.b.y1 > shr.y0 && rectHits(shr, sp.l)) ? 0 : 1;
+          });
+          if (!l || l.spots.length < MIN_GAIN) continue;
+          // verdrängte Plätze des Hauptnetzes
+          const lost0 = new Set<number>();
+          for (const q of [...l.spots, ...l.aisles, ...l.cross]) hitsMain(grow(q.map((p) => rot(p, -deg)), 0), lost0);
+          const raw = l.spots.length - lost0.size;
+          if (raw < MIN_GAIN || (bestAdd && raw <= bestAdd.gain)) continue;
+          // Anschluss: ein Gassenstück gerade verlängern, bis seine ganze Breite in einer Gasse des Hauptnetzes steht
+          let conn: { ext: NetV[]; lost: Set<number> } | null = null;
+          for (const aw of l.aisles) {
+            const A = grow(aw.map((p) => rot(p, -deg)), 0);
+            for (const dir of [-1, 1]) {
+              const xe = dir > 0 ? A.x1 : A.x0;
+              for (let L = 0.5; L <= 14; L += 0.5) {
+                const r: R = dir > 0 ? { x0: xe, x1: xe + L, y0: A.y0, y1: A.y1 } : { x0: xe - L, x1: xe, y0: A.y0, y1: A.y1 };
+                if (!rectInside(r, Zl) || Kl.some((k) => rectHits(r, k)) || (rampL && rectHits(r, rampL))) break;
+                const xf = dir > 0 ? r.x1 - 0.05 : r.x0 + 0.05;
+                const far = [{ x: xf, y: A.y0 + 0.1 }, { x: xf, y: (A.y0 + A.y1) / 2 }, { x: xf, y: A.y1 - 0.1 }];
+                if (!far.every((q) => tgt.some((t) => inPoly(q, t)))) continue;
+                const lost = new Set(lost0);
+                hitsMain(r, lost);
+                // die Verlängerung darf keine eigenen Plätze überfahren
+                const own = l.spots.some((q) => { const g = grow(q.map((p) => rot(p, -deg)), -0.05); return g.x0 < r.x1 && g.x1 > r.x0 && g.y0 < r.y1 && g.y1 > r.y0; });
+                if (!own && (!conn || lost.size < conn.lost.size)) conn = { ext: corners(r).map((p) => rot(p, deg)), lost };
+                break;
+              }
+            }
+          }
+          if (!conn) continue;
+          const gain = l.spots.length - conn.lost.size;
+          if (gain >= MIN_GAIN && (!bestAdd || gain > bestAdd.gain)) bestAdd = { l, ext: conn.ext, lost: conn.lost, gain };
+        }
+      }
+    if (!bestAdd) break;
+    const b = bestAdd;
+    out.spots = [...out.spots.filter((_, i) => !b.lost.has(i)), ...b.l.spots];
+    out.aisles = [...out.aisles, ...b.l.aisles];
+    out.cross = [...out.cross, ...b.l.cross, b.ext];
+    out.score += b.gain;
+  }
+  out.outline = outlineW([...out.spots, ...out.aisles, ...out.cross, ...(out.ramp ? [out.ramp] : [])]);
+  return out;
 }
 
 /**
@@ -534,5 +648,6 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
     best.outline = best.outlineOf();
     delete best.outlineOf;
   }
+  if (best) best = addRegions(best, zone, cores, anglePolys, pr);
   return best;
 }
