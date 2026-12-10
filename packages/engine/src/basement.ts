@@ -2694,9 +2694,13 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
           const r = rooms[i]!;
           if (r.kind === 'airlock') continue;
           const rv = ccw(r.ring.map((v) => [v[0], v[1]] as P)).map(toV);
-          if (!rv.some((v) => segDistMin(v, ramp) < 15)) continue;
-          let bestQ: V[] | null = null, bestA = 0;
+          // an der Rampe wächst ein Raum in jede freie Fläche; sonst (Nutzer 10.12.2026: „ruhige Kante statt verwinkelter Wandverläufe“)
+          // nur in Kerben und Taschen, so dass sein Umriss nicht mehr Ecken bekommt, und höchstens 8 m tief
+          const nearRamp = rv.some((v) => segDistMin(v, ramp) < 15);
+          const maxD = nearRamp ? 15 : 8;
+          const cands: { q: V[]; a: number }[] = [];
           for (let k = 0; k < rv.length; k++) {
+            let bestQ: V[] | null = null, bestA = 0;
             const pa = rv[k]!, pb = rv[(k + 1) % rv.length]!;
             const L = Math.hypot(pb.x - pa.x, pb.y - pa.y);
             if (L < 2) continue;
@@ -2710,7 +2714,7 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
             for (let c = 0; c < cells; c++) {
               const col = (d: number) => [at(c * cw, 0.02), at((c + 1) * cw, 0.02), at((c + 1) * cw, d), at(c * cw, d)];
               if (blocked(col(1.5), -1)) { depth.push(0); continue; }
-              let lo = 1.5, hi = 15;
+              let lo = 1.5, hi = maxD;
               if (!blocked(col(hi), -1)) lo = hi;
               else for (let it = 0; it < 7; it++) { const m = (lo + hi) / 2; if (blocked(col(m), -1)) hi = m; else lo = m; }
               depth.push(Math.floor(lo * 10) / 10);
@@ -2728,18 +2732,23 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
                 bestQ = q;
               }
             }
+            if (bestQ && bestA >= 6) cands.push({ q: bestQ, a: bestA });
           }
-          if (!bestQ || bestA < 6) continue;
-          const un = polygonClipping.union(mpq(rv), mpq(bestQ));
-          if (un.length !== 1 || un[0]!.length !== 1) continue;
-          const nr = ccw(simplifyRing(openRing(un[0]![0]!)));
-          const next = rooms.slice();
-          next[i] = { ...r, ring: nr, area: Math.round(Math.abs(ringArea(nr)) * 10) / 10, doors: [] };
-          const got = reachableWith(outline, cores, ramp, props, blockers(next), spotsT).length;
-          if (got < base) continue;
-          rooms.splice(0, rooms.length, ...next);
-          base = got;
-          grew = true;
+          cands.sort((x, y) => y.a - x.a);
+          for (const cd of cands) {
+            const un = polygonClipping.union(mpq(rv), mpq(cd.q));
+            if (un.length !== 1 || un[0]!.length !== 1) continue;
+            const nr = ccw(simplifyRing(openRing(un[0]![0]!)));
+            if (!nearRamp && cornersOf(nr) > cornersOf(ccw(r.ring))) continue;
+            const next = rooms.slice();
+            next[i] = { ...r, ring: nr, area: Math.round(Math.abs(ringArea(nr)) * 10) / 10, doors: [] };
+            const got = reachableWith(outline, cores, ramp, props, blockers(next), spotsT).length;
+            if (got < base) continue;
+            rooms.splice(0, rooms.length, ...next);
+            base = got;
+            grew = true;
+            break;
+          }
         }
         if (!grew) break;
       }
@@ -2854,6 +2863,20 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     const withR = reach(reachObs(obstacles)), without = reach([]);
     const ok = spotsT.filter((q) => !blockedFront(q) && (withR(q) || !without(q)));
     if (ok.length < spotsT.length) spotsT = ok;
+  }
+  // Nutzer 10.12.2026 (fx-eg-ug): freier Garagenboden, der nach den Räumen übrig bleibt, wird in Reihen belegt – Räume, Rampe, Abfahrt
+  // und Kurve sind gesperrt, erreichbar mit den Räumen als Hindernis
+  if (spotsT.length) {
+    try {
+      const R4 = (x: number) => Math.round(x * 1000) / 1000;
+      const mq = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R4(v.x), R4(v.y)] as P)))]];
+      const roomsMP = rooms.length ? polygonClipping.union(mq(rooms[0]!.ring.map(toV)), ...rooms.slice(1).map((r) => mq(r.ring.map(toV)))) : [];
+      const lock = reachClear.length ? polygonClipping.union(roomsMP, reachClear) : roomsMP;
+      const more = fillGaps(outline, cores, ramp, spotsT, props, lock, reachObs(obstacles));
+      if (more.length > spotsT.length) spotsT = more;
+    } catch {
+      /* Plätze wie gesetzt */
+    }
   }
   const first: GarageLayout = { ...lay1, spots: spotsT, ...(turnBodies ? { rampTurn: turnBodies } : {}), ...(lay1.drives ? { drives: drivesToWalls(lay1.drives, P0, [...cores, ...(ramp ? [ramp] : []), ...spotsT, ...obstacles]) } : {}) };
   const escape = escapeRoutes(rooms, outline, cores, first.spots);
@@ -3090,7 +3113,7 @@ const SWEEP_DROP_M2 = 150;
  * sonst Längsparker; jede Reihe mit freier Gasse vor den Plätzen und mindestens drei Plätzen. Bleibt danach ein vorher erreichbarer Platz
  * unerreichbar, entfallen die zuletzt gesetzten Reihen; neue Plätze ohne Zufahrt entfallen.
  */
-function fillGaps(Q: V[], cores: V[][], ramp: V[] | null, spots: V[][], props: GarageProps, band: MultiPolygon = []): V[][] {
+function fillGaps(Q: V[], cores: V[][], ramp: V[] | null, spots: V[][], props: GarageProps, band: MultiPolygon = [], obs: V[][] = []): V[][] {
   const sw = props.spotWidth ?? 2.5, sd = props.spotDepth ?? 5, aisle = props.aisleWidth ?? 6.5;
   const R = (x: number) => Math.round(x * 1000) / 1000;
   const mp = (q: V[]): MultiPolygon => [[closeRing(ccw(q.map((v) => [R(v.x), R(v.y)] as P)))]];
@@ -3186,8 +3209,8 @@ function fillGaps(Q: V[], cores: V[][], ramp: V[] | null, spots: V[][], props: G
   // Längsparker liegen an einer Einbahngasse (3,50 m): ihre Zufahrt gilt einspurig, alle übrigen Plätze mit Gegenverkehr
   const isPar = (q: V[]) => Math.hypot(q[1]!.x - q[0]!.x, q[1]!.y - q[0]!.y) > 1.8 * Math.hypot(q[3]!.x - q[0]!.x, q[3]!.y - q[0]!.y);
   const reachSet = (xs: V[][]) => {
-    const two = new Set(reachableWith(Q, coresQ, ramp, props, [], xs));
-    const one = new Set(reachableWith(Q, coresQ, ramp, props, [], xs, true));
+    const two = new Set(reachableWith(Q, coresQ, ramp, props, obs, xs));
+    const one = new Set(reachableWith(Q, coresQ, ramp, props, obs, xs, true));
     return new Set(xs.filter((q) => (isPar(q) ? one.has(q) : two.has(q))));
   };
   let cur = spots;
