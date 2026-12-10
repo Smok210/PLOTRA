@@ -1,7 +1,6 @@
 // Gemeinsamer Zustand des Schritts „Grundrisse“ (Panel links ↔ Plan-Blatt über der Szene).
 import { storage } from '../stores/ui';
 
-export type PlanRefMode = 'off' | 'selection' | 'all';
 export type PlanLayer = 'rooms' | 'labels' | 'furniture' | 'dimensions' | 'daylight' | 'roomColors';
 
 class PlanState {
@@ -17,16 +16,6 @@ class PlanState {
   setRoomColors(v: boolean) {
     this.layers.roomColors = v;
     storage.set('planRoomColors', v);
-  }
-
-  /**
-   * Kurznamen im Plan (r5, w28, d3, f1, W2 – dieselben, die der Assistent nennt, Dok. 113): aus, nur am Gewählten, immer.
-   * Vorgabe „bei Auswahl“.
-   */
-  refs = $state<PlanRefMode>(storage.get<PlanRefMode>('planRefs', 'selection'));
-  setRefs(v: PlanRefMode) {
-    this.refs = v;
-    storage.set('planRefs', v);
   }
 
   /** Bearbeitungsmodus des Plan-Blatts (Dok. 52); das Panel links kann ihn anfordern */

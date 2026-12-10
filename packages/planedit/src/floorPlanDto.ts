@@ -15,6 +15,8 @@ export interface FpUnit {
   polygon: PtM[];
   rooms: FpRoom[];
   freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
+  /** Name statt Wohnungstyp (EG: „Gewerbe 1“, „Allgemeinflächen“, groundFloorModel.ts); Wohnungen ohne */
+  name?: string;
 }
 export interface FpOpening { a: PtM; b: PtM }
 export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }

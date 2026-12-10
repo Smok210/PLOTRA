@@ -21,6 +21,7 @@ import { graphMismatches } from '../lib/workspace/planGraphOps';
 import { applyPlanOps } from '../lib/workspace/planEdit';
 import { wallChain, wallMoveRange } from '../lib/workspace/planWall';
 import { drawFromModel } from '../lib/workspace/planModelDraw';
+const ringArea = (r: { x: number; y: number }[]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]!.x * r[i]!.y - r[i]!.x * r[j]!.y; return a / 2; };
 
 const bid = Object.keys(fx.plans)[0]!;
 const b = fx.objects.find((o) => o.id === bid)!;
@@ -39,6 +40,11 @@ describe('EG Neustadt 848/a als bearbeitbarer Grundriss', () => {
       expect(p.rooms.some((r) => r.type === 'LANDING' && r.areaM2 > 20)).toBe(true);
       expect(p.rooms.filter((r) => r.type === 'GEWERBE').every((r) => r.areaM2 < 200)).toBe(true);
       expect(variant.units.flatMap((u) => u.rooms).every((r) => r.label.length > 0)).toBe(true);
+      // Einheiten mit Namen statt Wohnungstyp (Nutzer 10.12.2026: „die, die sich anwählen lassen, heißen alle 1 Zi“)
+      expect(variant.units.every((u) => !!u.name && !/Zi/.test(u.name))).toBe(true);
+      expect(variant.units.some((u) => u.name === 'Allgemeinflächen')).toBe(true);
+      // Umriss der Einheit umfasst alle ihre Räume
+      for (const u of variant.units) expect(Math.abs(ringArea(u.polygon))).toBeGreaterThanOrEqual(u.rooms.reduce((s, r) => s + r.areaM2, 0) * 0.98);
       const D = drawFromModel(variant)!;
       expect(D.walls.length).toBeGreaterThan(p.walls.length);
       expect(D.windows.length).toBe(p.windows.length);
@@ -71,5 +77,18 @@ describe('EG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(body).toContain('Gewerbe 1');
     expect(body).toContain('Eingangshalle');
     expect(body).not.toContain('Transfer beam');
+    // keine Kurznamen mehr im Plan und in der Leiste (Nutzer 10.12.2026)
+    expect(body).not.toContain('ref-marks');
+    expect(body).not.toContain('Short names');
+  });
+
+  it('„Alle Häuser“ im EG zeigt das EG, nicht das Obergeschoss', () => {
+    const n = fx.objects.filter((o) => o.type === 'building').length;
+    if (n < 2) return;
+    plan.buildingId = null;
+    plan.floor = 0;
+    const body = render(Host, { props: { ws: { objects: fx.objects, panelOpen: false, selected: null, readOnly: false, contextBuildings: { entities: [] }, referencePoint: null, unitAreaSpans: [], divisionMeshes: new Map(), projectId: 'p', evaluationId: 'e' } as never } }).body;
+    expect(body).toContain('aria-label="Gewerbe 1');
+    expect(body).toContain('aria-label="Allgemeinflächen');
   });
 });

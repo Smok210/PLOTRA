@@ -148,6 +148,16 @@ export function planStateOf(base: FpVariant, ops: readonly PlanOp[]): PlanState 
 }
 
 /** Wohnungskennung für das Modell: u3 → W3 */
+/**
+ * Raumnummer wie im Plan-Blatt (Nutzer 10.12.2026: „R 2.1, 2.2“): Wohnung . laufende Nummer des Raums in der Wohnung (Reihenfolge der
+ * Räume der Variante); Räume ohne Wohnung (Treppenhaus) ohne Nummer
+ */
+export function roomNumber(v: Pick<FpVariant, 'units'>, part: FpModel, roomId: string): string | null {
+  const hit = dtoRoomOf(v, part, roomId);
+  if (!hit) return null;
+  const u = v.units[hit.ui];
+  return u ? `${u.index}.${hit.ri + 1}` : null;
+}
 export const unitRef = (unitId: string | null | undefined): string | null => (unitId ? `W${unitId.replace(/^u/i, '')}` : null);
 const unitIdOf = (ref: string): string => `u${ref.replace(/^w/i, '')}`;
 
@@ -230,6 +240,7 @@ export function describePlan(s: PlanState, opts: DescribeOptions = {}): PlanDesc
       nb.delete(r.id);
       const bits = [
         `${r.id} ${label} [${r.type}] ${f2(area)} m²`,
+        (() => { const no = roomNumber(s.variant, part, r.id); return no ? `number R ${no}` : null; })(),
         dims && dims.w > 0 ? `clear ${f2(dims.w)}×${f2(dims.l)} m` : null,
         facades.size ? `facade ${[...facades].join('/')}` : 'interior (no facade)',
         wins.length ? `windows ${wins.join(', ')}` : null,
@@ -344,6 +355,12 @@ export function resolveRoom(s: PlanState, ref: string): { part: FpModel; id: str
   const r = ref.trim();
   const direct = allRooms(s.parts).find((x) => x.room.id === r);
   if (direct) return { part: direct.part, id: r };
+  const no = /^R\s*(\d+)\s*\.\s*(\d+)$/i.exec(r);
+  if (no) {
+    const hit = allRooms(s.parts).find((x) => roomNumber(s.variant, x.part, x.room.id) === `${no[1]}.${no[2]}`);
+    if (!hit) throw new PlanRefError(`Room "${ref}" not found – room numbers are R <apartment>.<n> as listed in the floor plan description.`);
+    return { part: hit.part, id: hit.room.id };
+  }
   const m = /^(W\d+)\s*[.:\s]\s*(.+?)(?:\s*#\s*(\d+))?$/i.exec(r);
   if (!m) throw new PlanRefError(`Room "${ref}" not found. Use a room id from the floor plan description (e.g. r5) or apartment + room (e.g. W2.Bad).`);
   const unit = unitIdOf(m[1]!);
@@ -361,18 +378,48 @@ export function resolveRoom(s: PlanState, ref: string): { part: FpModel; id: str
   return { part: hits[k]!.part, id: hits[k]!.room.id };
 }
 
-/** Wand aus einem Verweis: Kennung (w28) oder die beiden Räume, die sie trennt (r1|r4) */
-export function resolveWall(s: PlanState, ref: string): { part: FpModel; wall: FpModelWall } {
+/**
+ * Wand aus einem Verweis. Die Kennungen (w28) sieht der Nutzer nicht (Nutzer 10.12.2026: „Wände gar nicht sichtbar beschriften, der
+ * KI-Assistent soll anhand von Beschreibungen selbst erkennen, welche Wand gemeint ist“) – daher auch:
+ *   – die beiden Räume, die sie trennt: „r1|r4“, „W2.Bad|W2.Küche“, „R 2.1|R 2.3“,
+ *   – Raum und Außenseite: „W2.Wohnen|outside“ (auch außen/Fassade),
+ *   – Raum und Himmelsrichtung: „W2.Wohnen N“, „R 2.1 Süd“, „north wall of W2.Bad“ (Wand des Raums auf dieser Seite).
+ */
+export function resolveWall(s: PlanState, ref: string, rot = 0): { part: FpModel; wall: FpModelWall } {
   const r = ref.trim();
   for (const part of s.parts) { const w = part.walls.find((x) => x.id === r); if (w) return { part, wall: w }; }
+  const pick = (part: FpModel, list: FpModelWall[]): FpModelWall | null => [...list].sort((x, y) => Number(isEditableWall(y)) - Number(isEditableWall(x)) || wallLen(y) - wallLen(x))[0] ?? null;
   const m = /^(.+?)\s*\|\s*(.+)$/.exec(r);
-  if (!m) throw new PlanRefError(`Wall "${ref}" not found. Use a wall id (e.g. w28) or the two rooms it separates (e.g. r1|r4).`);
-  const a = resolveRoom(s, m[1]!), b = resolveRoom(s, m[2]!);
-  if (a.part !== b.part) throw new PlanRefError(`${a.id} and ${b.id} lie in different parts of the plan – they share no wall.`);
-  const between = a.part.walls.filter((w) => { const sd = sidesOf(a.part, w); return (sd.left === a.id && sd.right === b.id) || (sd.left === b.id && sd.right === a.id); });
-  if (!between.length) throw new PlanRefError(`${a.id} and ${b.id} share no wall.`);
-  between.sort((x, y) => Number(isEditableWall(y)) - Number(isEditableWall(x)) || wallLen(y) - wallLen(x));
-  return { part: a.part, wall: between[0]! };
+  if (m) {
+    const a = resolveRoom(s, m[1]!);
+    if (/^(outside|outdoor|exterior|facade|façade|au(ss|ß)en|fassade|draußen|street|stra(ss|ß)e)$/i.test(m[2]!.trim())) {
+      const w = pick(a.part, roomWalls(a.part, a.id).filter((x) => x.kind === 'aussen' || x.kind === 'bruestung'));
+      if (!w) throw new PlanRefError(`${a.id} has no outer wall.`);
+      return { part: a.part, wall: w };
+    }
+    const b = resolveRoom(s, m[2]!);
+    if (a.part !== b.part) throw new PlanRefError(`${a.id} and ${b.id} lie in different parts of the plan – they share no wall.`);
+    const between = a.part.walls.filter((w) => { const sd = sidesOf(a.part, w); return (sd.left === a.id && sd.right === b.id) || (sd.left === b.id && sd.right === a.id); });
+    if (!between.length) throw new PlanRefError(`${a.id} and ${b.id} share no wall.`);
+    return { part: a.part, wall: pick(a.part, between)! };
+  }
+  // Raum + Himmelsrichtung, in beliebiger Reihenfolge („W2.Wohnen N“, „north wall of W2.Wohnen“, „Nordwand R 2.1“)
+  const words = r.replace(/,/g, ' ').split(/\s+/).filter(Boolean);
+  for (let i = 0; i < words.length; i++) {
+    const dir = parseCompass(words[i]!.replace(/(wand|wall|seite|side)$/i, ''));
+    if (!dir) continue;
+    const roomRef = words.filter((_, k) => k !== i).filter((x) => !/^(wall|wand|seite|side|of|von|vom|des|der|die|im|in|the|room|raum)$/i.test(x)).join(' ');
+    if (!roomRef) continue;
+    let R: { part: FpModel; id: string };
+    try { R = resolveRoom(s, roomRef); } catch { continue; }
+    const at = R.part.rooms.find((x) => x.id === R.id)!.at;
+    const want = worldDirToModel(R.part.frame, rot, compassVec(dir));
+    const hits = roomWalls(R.part, R.id).filter((w) => { const n = leftNormal(w); const out: Pt = sideOf(w, at) > 0 ? [-n[0], -n[1]] : n; return dot(out, want) > 0.7; });
+    const w = pick(R.part, hits);
+    if (!w) throw new PlanRefError(`${R.id} has no wall on its ${dir} side.`);
+    return { part: R.part, wall: w };
+  }
+  throw new PlanRefError(`Wall "${ref}" not found. Describe it by the two rooms it separates (W2.Bad|W2.Küche, r1|r4), a room and outside (W2.Wohnen|outside) or a room and its side (W2.Wohnen N); wall ids (w28) work too.`);
 }
 
 // ---------------------------------------------------------------------------------------------------------------- Befehle
@@ -594,7 +641,7 @@ function step(s: PlanState, a: PlanAction, c: StepCtx): StepOut {
       return { ops: st.ops, kind: 'roommove', note: `Moved ${labelOf(s, R.part, R.id)}: ${describe(cand, k).replace(/^option \d+: /, '')}. Its old area went to ${plan.removal?.into ?? 'the neighbour'}. New room ids follow from the new walls – read the plan again before referring to it.${st.left ? ` ${st.left} pieces of furniture stayed.` : ''}` };
     }
     case 'move_wall': {
-      const { part, wall } = resolveWall(s, a.wall);
+      const { part, wall } = resolveWall(s, a.wall, c.rot);
       if (!isEditableWall(wall)) return { ops: [], note: `${wall.id} is a ${KIND_EN[wall.kind] ?? wall.kind} and cannot be moved.` };
       let delta = a.delta;
       if (delta === undefined) {
@@ -717,7 +764,7 @@ function resizeRoom(s: PlanState, a: Extract<PlanAction, { do: 'resize_room' }>,
   const sideDir = parseCompass(a.side);
   let walls = roomWalls(R.part, R.id).filter((w) => isEditableWall(w) && w.kind !== 'kern' && wallChain(R.part, w.id));
   if (a.side && !sideDir) {
-    try { const { wall } = resolveWall(s, a.side); walls = walls.filter((w) => w.id === wall.id); } catch { /* keine Wand */ }
+    try { const { wall } = resolveWall(s, a.side, c.rot); walls = walls.filter((w) => w.id === wall.id); } catch { /* keine Wand */ }
   }
   if (sideDir) {
     const dir = worldDirToModel(R.part.frame, c.rot, compassVec(sideDir));

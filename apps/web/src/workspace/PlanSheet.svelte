@@ -28,8 +28,6 @@
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
-  import SegmentedControl from '../components/ui/SegmentedControl.svelte';
-  import { planRefMarks } from '@plotra/planedit/planAgent';
   import { planFocus, type PlanFocusItem } from '../lib/workspace/planFocus.svelte';
   import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import PlanSelection from './PlanSelection.svelte';
@@ -45,9 +43,7 @@
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
-  import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
-  import { outerWallThickness } from '../lib/workspace/outerWall';
-  import { EG_BLOCK, groundFloorVariants, isGroundBlock } from '../lib/workspace/groundFloorModel';
+  import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -106,6 +102,8 @@
   /** Haus unter dem Zeiger (Übersicht): nur dessen Name wird eingeblendet */
   let hoverHouse = $state<string | null>(null);
   type Tf = (x: number, y: number) => [number, number];
+  /** EG-Varianten als Einträge des Blatts (wie die Grundrisse der Obergeschosse) */
+  const groundItems = (buildingId: string, vs: { blockIndex: number; variant: FpVariant }[]) => vs.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1' as const, buildingId, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false }));
   const houses = $derived.by(() => {
     if (!overview) return [];
     return allBuildings.map((b) => {
@@ -117,7 +115,10 @@
       const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
       const busy = detailedPlans.running(b.id);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
-      const det = !hf || !hf.units.length ? [] : busy ? detailedPlans.previews(b) : effectivePlans(b);
+      // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
+      // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
+      const g = f === 0 && !busy ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
+      const det = g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
       return { b, fp: hf, tf, det, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
@@ -138,12 +139,8 @@
    */
   const ground = $derived.by(() => {
     if (!building || plan.floor !== 0 || calculating) return null;
-    const pl = effectivePlans(building);
-    if (!hasGroundFloorPlan(building, pl)) return null;
-    const gp = groundFloorOf(building, ws.objects, pl);
-    const v = gp ? groundFloorVariants(gp, pl, outerWallThickness(pl)) : [];
-    if (!gp || !v.length) return null;
-    return { gp, plans: v.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1', buildingId: building.id, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false })) };
+    const g = groundPlansOf(building, ws.objects, effectivePlans(building));
+    return g ? { gp: g.gp, plans: groundItems(building.id, g.variants) } : null;
   });
   const groundPlans = $derived(ground?.plans ?? null);
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
@@ -593,23 +590,6 @@
     if (blockIndex === undefined) return null;
     const ids = multi && multi.blockIndex === blockIndex && multi.kind === s.kind && multi.ids.includes(s.id) ? multi.ids : [s.id];
     return { blockIndex, kind: s.kind, ids };
-  });
-  /** Kurznamen zum Zeichnen: aus, nur am Gewählten (mit seiner Wohnung), immer */
-  const refMarks = $derived.by(() => {
-    if (plan.refs === 'off' || !building) return [];
-    const out: { key: string; kind: string; text: string; p: [number, number] }[] = [];
-    for (const it of shown) {
-      if (plan.refs === 'selection' && chosen?.blockIndex !== it.blockIndex) continue;
-      const parts = partsOf(it.blockIndex);
-      if (!parts) continue;
-      const units = new Set<string>();
-      if (plan.refs === 'selection' && chosen?.kind === 'room') for (const p of parts) for (const r of p.rooms) if (chosen.ids.includes(r.id) && r.unitId) units.add(r.unitId);
-      for (const m of planRefMarks(parts, { allWalls: plan.refs === 'selection' })) {
-        if (plan.refs === 'selection' && !(m.kind === chosen!.kind && chosen!.ids.includes(m.id)) && !(m.kind === 'unit' && units.has(m.id))) continue;
-        out.push({ key: `${it.blockIndex}:${m.kind}:${m.id}`, kind: m.kind, text: m.text, p: rot(m.at.x, m.at.y) });
-      }
-    }
-    return out;
   });
   /** Beschriftung eines gewählten Bauteils für den Assistenten (Raumname und Wohnung, Wandart) */
   function focusLabel(blockIndex: number, kind: PlanFocusItem['kind'], id: string): string | undefined {
@@ -2623,7 +2603,6 @@
       {/if}
       <span class="spacer"></span>
       <span class="room-colors"><Toggle checked={plan.layers.roomColors} label={t('Room colours')} onchange={(v) => plan.setRoomColors(v)} /></span>
-      {#if mode === 'final' && detailed.length}<span class="ref-mode" use:tooltip={t('Short names of rooms (r5), walls (w28), doors (d3), windows (f1) and units (W2) – the assistant uses the same names.')}><SegmentedControl label={t('Short names')} value={plan.refs} onchange={(v) => plan.setRefs(v)} options={[{ value: 'off', label: t('Off') }, { value: 'selection', label: t('Selection') }, { value: 'all', label: t('Always') }]} /></span>{/if}
       <span class="legend">
         {#each legendTypes as ty (ty)}
           <span class="lg"><span class="lg-sw" style:background={unitTypeColor(ty, order)} aria-hidden="true"></span>{t(ty)}</span>
@@ -2784,19 +2763,6 @@
             {#if roomHandles}<PlanRoomHandles blockIndex={roomHandles.blockIndex} corners={roomHandles.corners} edges={roomHandles.edges} centre={roomHandles.centre} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
             {#if editing && snapFb}<PlanSnapLayer kind={snapFb.kind} marker={snapFb.marker} guides={snapFb.guides} tf={rot} {px} />{/if}
-            {#if refMarks.length}
-              <!-- Kurznamen (Dok. 113) -->
-              <g class="ref-marks" pointer-events="none">
-                {#each refMarks as m (m.key)}
-                  {@const size = fs * (m.kind === 'unit' ? 0.62 : m.kind === 'room' ? 0.5 : 0.4)}
-                  {@const w = size * 0.62 * m.text.length + size * 0.5}
-                  <g class="ref ref-{m.kind}" transform="translate({m.p[0]} {m.p[1] + (m.kind === 'room' ? -fs * 0.95 : 0)})">
-                    <rect x={-w / 2} y={-size * 0.62} width={w} height={size * 1.24} rx={size * 0.3} />
-                    <text text-anchor="middle" dominant-baseline="central" font-size={size}>{m.text}</text>
-                  </g>
-                {/each}
-              </g>
-            {/if}
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
@@ -3245,26 +3211,6 @@
   .spacer {
     flex: 1;
   }
-  .ref-mode {
-    display: inline-flex;
-    margin-right: 8px;
-  }
-  .ref-marks rect {
-    fill: var(--surface, #fff);
-    fill-opacity: 0.85;
-    stroke: currentColor;
-    stroke-opacity: 0.35;
-    stroke-width: 0.01;
-  }
-  .ref-marks text {
-    font-family: var(--font-mono, ui-monospace, monospace);
-    font-weight: 600;
-    fill: currentColor;
-  }
-  .ref-marks .ref-unit { color: var(--petrol, #0f5c5c); }
-  .ref-marks .ref-wall { color: #6b4a8a; }
-  .ref-marks .ref-door { color: #9a5a14; }
-  .ref-marks .ref-window { color: #2f7aa0; }
   .room-colors {
     display: inline-flex;
     flex: none;

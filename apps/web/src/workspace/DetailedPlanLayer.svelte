@@ -160,7 +160,8 @@
           const sf = selIn(blockIndex);
           // Mehrfachauswahl von Räumen (⌘ + Klick): alle gewählten als Umriss
           const sl = lineIn(blockIndex);
-          const chosen = new Set([...(sf ? [sf] : []), ...(sl ?? [])]);
+          // der einzeln gewählte Raum bekommt den Auswahlrahmen mit Marke (roomPick), hier nur die Mehrfachauswahl
+          const chosen = new Set([...(sf && sl?.size ? [sf] : []), ...(sl ?? [])]);
           const ids = [...chosen, ...[...(flagged ?? [])].filter((id) => !chosen.has(id))];
           return ids.flatMap((id) => {
             const part = partOfRoom(parts, id);
@@ -169,6 +170,24 @@
           });
         })
   );
+  /** Wohnungstyp kurz für die Marke: „2 Zi“ (Nutzer 10.12.2026: „W2 · 2 Zi · 61 m²“) */
+  const typeShort = (u: { unitType: keyof typeof ZI_TO_UNIT; name?: string }): string => u.name ?? t(ZI_TO_UNIT[u.unitType]).replace(/\.$/, '').replace('-', ' ');
+  /** einzeln gewählter Raum im Bearbeitungsmodus: Auswahlrahmen mit Marke „R 2.1 · Bad · 6 m²“ */
+  const roomPick = $derived.by(() => {
+    if (!editing) return null;
+    for (const { blockIndex, variant } of items) {
+      const id = selIn(blockIndex);
+      const sl = lineIn(blockIndex);
+      if (!id || sl?.size) continue;
+      const parts = parseFpModel(variant);
+      const part = parts ? partOfRoom(parts, id) : null;
+      const hit = part ? dtoRoomOf(variant, part, id) : null;
+      if (!hit) continue;
+      const u = variant.units[hit.ui]!;
+      return { polygon: hit.room.polygon, name: `R ${u.index}.${hit.ri + 1}`, label: hit.room.label, area: hit.room.areaM2 };
+    }
+    return null;
+  });
   const SEL = 'var(--ui-select)';
   const WARN = 'var(--ui-warn)';
   /** Strichfarbe eines Bauteils: gewählt vor Hinweis vor Standard */
@@ -219,7 +238,7 @@
     <!-- Wohnungen (Fläche, Klick zur Auswahl) -->
     {#each v.units as u (u.index)}
       {@const key = unitKey(blockIndex, u.index)}
-      <g class="unit" class:sel={selectedKey === key} class:still={editing} role="button" tabindex={editing ? -1 : 0} aria-label={`${t(ZI_TO_UNIT[u.unitType])} ${formatNumber(u.woflvM2, 1)} m²`}
+      <g class="unit" class:sel={selectedKey === key} class:still={editing} role="button" tabindex={editing ? -1 : 0} aria-label={`${u.name ?? `W${u.index} ${t(ZI_TO_UNIT[u.unitType])}`} ${formatNumber(u.woflvM2, 1)} m²`}
         onclick={() => !editing && onselect(selectedKey === key ? null : key)} onkeydown={(e) => !editing && e.key === 'Enter' && onselect(key)}>
         {#if !v.drawing?.length}<path d={d(u.polygon)} fill={unitTypeColor(ZI_TO_UNIT[u.unitType], order)} fill-opacity="1" stroke="none" />{/if}
         {#each u.rooms as r, k (k)}
@@ -388,10 +407,13 @@
   <g pointer-events="none">{#each jointRings as r, i (i)}<path d={d(r)} fill={PAL.white} stroke="none" />{/each}</g>
 {/if}
 <!-- Auswahlrahmen wie auf plotra.ai (violette Kante, Ringgriffe, Wertmarke) zuletzt, damit kein Abschnitt darüber liegt -->
+{#if roomPick}
+  <PlanSelection rings={[roomPick.polygon.map(P)]} name={`${roomPick.name} · ${roomPick.label}`} value={`${formatNumber(roomPick.area, 1)} m²`} px={px ?? fs * 0.1} />
+{/if}
 {#each items as { blockIndex, variant: v } (blockIndex)}
   {#each v.units as u (u.index)}
     {#if selectedKey === unitKey(blockIndex, u.index)}
-      <PlanSelection rings={[u.polygon.map(P)]} name={t(ZI_TO_UNIT[u.unitType])} value={`${formatNumber(u.woflvM2, 0)} m²`} px={px ?? fs * 0.1} />
+      <PlanSelection rings={[u.polygon.map(P)]} name={u.name ? u.name : `W${u.index} · ${typeShort(u)}`} value={`${formatNumber(u.woflvM2, 0)} m²`} px={px ?? fs * 0.1} />
     {/if}
   {/each}
 {/each}

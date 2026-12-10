@@ -6,7 +6,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import {
-  agentBase, agentPlanRun, applyPlanOps, describePlan, isAiGroup, parseCompass, planActions, planRefMarks, planStateOf, resolveRoom, resolveWall, summarizeChange,
+  agentBase, agentPlanRun, applyPlanOps, describePlan, isAiGroup, parseCompass, planActions, planRefMarks, planStateOf, resolveRoom, resolveWall, roomNumber, summarizeChange,
   type AgentPlanState, type FpVariant, type PlanActionWithScope,
 } from '../src/index.js';
 
@@ -46,6 +46,24 @@ describe('Bezüge und Himmelsrichtungen', () => {
     expect(resolveWall(s, 'w28').wall.id).toBe('w28');
     expect(resolveWall(s, 'r1|r4').wall.id).toBe('w28');
     expect(resolveWall(s, 'W1.Bad | W1.Diele').wall.id).toBe('w30');
+    // Beschreibungen statt Kennungen (Nutzer 10.12.2026: Wände nicht beschriftet, die KI erkennt sie aus der Beschreibung)
+    const bad = resolveRoom(s, 'W1.Bad');
+    const no = roomNumber(s.variant, bad.part, bad.id)!;
+    expect(no).toMatch(/^1\.\d+$/);
+    expect(resolveRoom(s, `R ${no}`).id).toBe(bad.id);
+    expect(resolveRoom(s, `R${no}`).id).toBe(bad.id);
+    expect(resolveWall(s, `R ${no}|W1.Diele`).wall.id).toBe('w30');
+    expect(resolveWall(s, 'W2.Wohnen|outside').wall.kind).toBe('aussen');
+    let found = 0;
+    for (const [dir, de] of [['N', 'Nord'], ['S', 'Süd'], ['E', 'Ost'], ['W', 'West']] as const) {
+      let w;
+      try { w = resolveWall(s, `W2.Wohnen ${dir}`).wall; } catch { continue; }
+      found++;
+      expect(resolveWall(s, `${de}wand W2.Wohnen`).wall.id).toBe(w.id);
+      expect(resolveWall(s, `${dir} wall of W2.Wohnen`).wall.id).toBe(w.id);
+    }
+    expect(found).toBeGreaterThanOrEqual(2);
+    expect(() => resolveWall(s, 'die schöne Wand')).toThrow(/Describe it/);
   });
   it('Himmelsrichtungen deutsch und englisch', () => {
     expect(parseCompass('Nordost')).toBe('NE');

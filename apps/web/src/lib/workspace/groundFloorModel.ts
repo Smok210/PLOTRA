@@ -13,7 +13,13 @@ import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { toBuilding, toModelPt } from '../planGraph/sync';
 import type { GroundFloorPlan, GroundRoom, GroundRoomKind } from './groundFloorPlan';
 import { groundFloorDrawing } from './groundFloorDraw';
+import { commercialGroundBlocks, groundFloorOf, hasGroundFloorPlan } from './groundFloorOf';
+import { outerWallThickness } from './outerWall';
+import type { BuildingObject, PlotraObject } from '../types';
 import { pointInRing, type P } from './floorPlan';
+import polygonClipping, { type Polygon } from 'polygon-clipping';
+
+const area2 = (r: readonly (readonly number[])[]): number => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0]! * r[i]![1]! - r[i]![0]! * r[j]![1]!; return a; };
 
 import { EG_BLOCK } from './groundBlock';
 export { EG_BLOCK, isGroundBlock } from './groundBlock';
@@ -202,8 +208,15 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
     if (!mine.length) continue;
     const no = mine.find((r) => r.g?.kind === 'commercial')?.g?.no;
     const fr = mine.map((r) => ({ type: rooms.find((x) => x.id === roomOf.get(r))!.type, label: r.g?.kind === 'commercial' ? `${LABEL.commercial}${no ? ` ${no}` : ''}` : r.g ? LABEL[r.g.kind] : LABEL.storage, areaM2: Math.round(r.f.area * 100) / 100, polygon: ring(r.f.clear.length ? r.f.clear : r.f.axis) }));
-    const main = mine.reduce((a, b) => (b.f.area > a.f.area ? b : a));
-    units.push({ index: k, unitType: '1Zi', woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(main.f.axis), rooms: fr, freisitze: [] });
+    // Umriss = Vereinigung der Raumflächen (Achsen); bei getrennten Teilen der größte (Klick wählt über die Räume ohnehin die Einheit)
+    let outline: Pt[] = mine.reduce((a, b) => (b.f.area > a.f.area ? b : a)).f.axis as Pt[];
+    try {
+      const u = polygonClipping.union(...(mine.map((r) => [r.f.axis.map((p) => [p[0], p[1]] as [number, number])]) as [Polygon, ...Polygon[]]));
+      const best = u.map((pg) => pg[0]!).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
+      if (best && best.length >= 4) outline = best.slice(0, -1) as Pt[];
+    } catch { /* Rückfall: größter Raum */ }
+    const name = no || mine.some((r) => r.g?.kind === 'commercial') ? `${LABEL.commercial}${no ? ` ${no}` : ''}` : 'Allgemeinflächen';
+    units.push({ index: k, unitType: '1Zi', name, woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(outline), rooms: fr, freisitze: [] });
   }
   const pts = (r: readonly P[]) => r.map(([x, y]) => ({ x, y }));
   const drawing: FpDraw[] = drw.core.filter((x) => x.p.every((p) => inBlock(p)));
@@ -244,4 +257,15 @@ function pip(p: Pt, r: readonly Pt[]): boolean {
 export function groundFloorEditable(blocks: readonly number[], plans: Plans): boolean {
   const mine = plans.filter((p) => blocks.includes(p.blockIndex));
   return mine.length > 0 && mine.every((p) => { const parts = parseFpModel(p.variant); return !!parts && parts.length === 1 && !parts[0]!.skew; });
+}
+
+/**
+ * EG eines Gebäudes als bearbeitbare Grundrisse (Einzelhaus und „Alle Häuser“, Nutzer 10.12.2026): EG-Plan und je Abschnitt eine
+ * Variante; null, wenn das EG kein Gewerbe-EG ist oder sich nicht als Grundriss bearbeiten lässt.
+ */
+export function groundPlansOf(b: BuildingObject, objects: readonly PlotraObject[], plans: Plans): { gp: GroundFloorPlan; variants: { blockIndex: number; variant: FpVariant }[] } | null {
+  if (!hasGroundFloorPlan(b, plans) || !groundFloorEditable(commercialGroundBlocks(b), plans)) return null;
+  const gp = groundFloorOf(b, objects, plans);
+  const variants = gp ? groundFloorVariants(gp, plans, outerWallThickness(plans)) : [];
+  return gp && variants.length ? { gp, variants } : null;
 }
