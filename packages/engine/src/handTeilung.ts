@@ -433,7 +433,8 @@ export function closeGaps(fields: readonly TeilungPt[][][], obstacles: readonly 
       const fr = frameOf(ring, { x: 1, y: 0 });
       const r = fr && rectIn(fr, ring);
       if (!fr || !r) continue;
-      const others = out.flatMap((rs, j) => (j === fi ? [] : rs));
+      // auch Lücken zu einer anderen Kachel derselben Wohnung (Eckabschnitt: sonst zerfällt ihr Umriss in zwei Stücke und eines fehlt)
+      const others = out.flatMap((rs, j) => (j === fi ? rs.filter((_, k) => k !== ri) : rs));
       const cur = { ...r };
       for (const side of ['o0', 'o1', 't0', 't1'] as const) {
         let best: number | null = null;
@@ -468,6 +469,143 @@ function blockOutline(b: Building, blockIndex: number): [number, number][][] {
   return boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices));
 }
 
+type MP = ReturnType<typeof polygonClipping.union>;
+/** auf Millimeter gerundet: polygon-clipping scheitert sonst an fast deckungsgleichen Kanten */
+const mm = (v: number): number => Math.round(v * 1000) / 1000;
+const mpOfRing = (r: readonly TeilungPt[]): MP => [[[...r, r[0]!].map((p) => [mm(p.x), mm(p.y)] as [number, number])]];
+const mpOfRingXY = (r: readonly (readonly [number, number])[]): MP => [[[...r, r[0]!].map(([x, y]) => [mm(x), mm(y)] as [number, number])]];
+const mpArea = (m: MP): number => m.reduce((s, pg) => s + pg.reduce((t, ring, k) => t + (k ? -1 : 1) * Math.abs(signedArea(ring.slice(0, -1).map(([x, y]) => ({ x, y })))), 0), 0);
+
+/**
+ * Wohnungsformen behalten (Nutzer 10.12.2026: „nach dem Verschieben in einer Ecke ohne 90° werden die Wohnungen plötzlich
+ * rechtwinklig“): Die Kacheln der Teilung sind achsparallel, die Wohnungsvolumen der Engine folgen dem schiefen Umriss. Neu gebaut
+ * wird deshalb nicht aus den Kacheln allein, sondern aus den bisherigen Wohnungen: jede behält ihre Form, abzüglich der Kacheln der
+ * übrigen Wohnungen, zuzüglich ihrer eigenen – es wechselt nur die Fläche, die die Bearbeitung verschoben hat. Bisherige Wohnungen
+ * gehören dem Feld, dessen Kacheln sie am meisten überdecken. Ergebnis je Feld ein Umriss (größtes Stück, im Umriss des Abschnitts),
+ * null, wenn es nicht gelingt (dann gilt der Umriss der Kacheln).
+ */
+/**
+ * T-Stöße auflösen: Eckpunkte, die auf einer Kante eines anderen Rings liegen (≤ 1 mm), werden dort als Punkt eingefügt – sonst
+ * vereinigt polygon-clipping aneinanderstoßende Wohnungen nicht zu einem Stück
+ */
+function withTJunctions(units: [number, number][][][]): [number, number][][][] {
+  const pts = units.flat(2);
+  return units.map((rings) =>
+    rings.map((r) =>
+      r.flatMap((a, i) => {
+        const b = r[(i + 1) % r.length]!;
+        const dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy;
+        if (L2 < 1e-6) return [a];
+        const on = pts
+          .map((p) => ({ p, t: ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / L2 }))
+          .filter(({ p, t }) => t > 1e-4 && t < 1 - 1e-4 && Math.abs((p[0] - a[0]) * dy - (p[1] - a[1]) * dx) / Math.sqrt(L2) < 0.001)
+          .sort((x, y) => x.t - y.t)
+          .map(({ p }) => p)
+          .filter((p, k, arr) => k === 0 || p[0] !== arr[k - 1]![0] || p[1] !== arr[k - 1]![1]);
+        return [a, ...on];
+      })
+    )
+  );
+}
+type Shaped = { poly: TeilungPt[]; nia: number; gia: number } | null;
+/** Punkte bis 2 cm zusammenlegen, Punkte auf einer Geraden weglassen */
+function cleanRing(r: TeilungPt[]): TeilungPt[] {
+  let pts = r.filter((p, i) => { const q = r[(i + 1) % r.length]!; return Math.hypot(q.x - p.x, q.y - p.y) > 0.02; });
+  for (let pass = 0; pass < 3; pass++) {
+    pts = pts.filter((p, i) => {
+      const a = pts[(i + pts.length - 1) % pts.length]!, c = pts[(i + 1) % pts.length]!;
+      const l = Math.hypot(c.x - a.x, c.y - a.y);
+      return l < EPS || Math.abs((c.x - a.x) * (p.y - a.y) - (c.y - a.y) * (p.x - a.x)) / l > 0.01;
+    });
+  }
+  return pts;
+}
+function keepUnitShapes(b: Building, blockIndex: number, tiles: readonly TeilungPt[][][], outline: [number, number][][]): Shaped[] | null {
+  const det = b.detailing as DetailedDetailing;
+  const apts = (det.meshDatas ?? []).filter((m) => m.properties.blockIndex === blockIndex && m.properties.type === 'apartment' && m.mesh?.positions?.length);
+  if (!apts.length) return null;
+  const f0 = Math.min(...apts.map((m) => m.properties.floorIndex ?? 0));
+  try {
+    const floor0 = apts.filter((m) => (m.properties.floorIndex ?? 0) === f0);
+    const old: MP[] = withTJunctions(floor0.map((m) => boundaryRings(bottomTriangles(m.mesh.positions, m.mesh.indices)).map((r) => r.map(([x, y]) => [mm(x), mm(y)] as [number, number])))).map((rs) => rs.flatMap((r) => mpOfRingXY(r)));
+    const oldA = old.map(mpArea);
+    // Wohn- und Kennfläche je m² Umriss (bisherige Wohnungen des Geschosses)
+    const sumA = oldA.reduce((x, y) => x + y, 0) || 1;
+    const rNia = floor0.reduce((x, m) => x + (m.properties.netInternalArea ?? 0), 0) / sumA;
+    const rGia = floor0.reduce((x, m) => x + (m.properties.grossInternalArea ?? 0), 0) / sumA;
+    const own: MP[] = tiles.map((rs) => {
+      const ok = rs.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > EPS);
+      return ok.length ? polygonClipping.union(...(ok.map(mpOfRing) as [MP, ...MP[]])) : [];
+    });
+    // bisherige Wohnung → Feld mit der größten Überdeckung
+    const base: MP[][] = tiles.map(() => []);
+    const baseIdx: number[][] = tiles.map(() => []);
+    for (const [oi, o] of old.entries()) {
+      let best = -1, bestA = 0.5;
+      own.forEach((m, i) => { if (!m.length) return; const a = mpArea(polygonClipping.intersection(o, m)); if (a > bestA) { bestA = a; best = i; } });
+      if (best >= 0) { base[best]!.push(o); baseIdx[best]!.push(oi); }
+    }
+    const shell: MP = outline.flatMap((r) => mpOfRingXY(r));
+    const all: MP = polygonClipping.union(...(old as [MP, ...MP[]]));
+    return tiles.map((_, i): Shaped => {
+      if (!own[i]!.length) return null;
+      try {
+      const others = own.filter((m, j) => j !== i && m.length);
+      const mine: MP = base[i]!.length ? polygonClipping.union(...(base[i]! as [MP, ...MP[]])) : [];
+      // neu = (eigene bisherige − Kacheln der übrigen) ∪ (eigene Kacheln ∩ übrige bisherige), gerechnet nur mit Differenzen:
+      // alle bisherigen − Kacheln der übrigen − (übrige bisherige − eigene Kacheln); eine Vereinigung aneinanderstoßender Stücke
+      // gerät polygon-clipping bei fast deckungsgleichen Kanten in zwei Teile
+      const foreign = old.filter((_, oi) => !baseIdx[i]!.includes(oi));
+      let m: MP;
+      if (!mine.length) m = own[i]!;
+      else {
+        const rest: MP = foreign.length ? polygonClipping.difference(polygonClipping.union(...(foreign as [MP, ...MP[]])), own[i]!) : [];
+        m = polygonClipping.difference(all, ...others, ...(rest.length ? [rest] : []));
+      }
+      m = polygonClipping.intersection(m, shell);
+      // Stücke, die nur wegen Rundung getrennt herauskommen, zusammenlegen
+      if (m.length > 1) {
+        const cm = (v: number) => Math.round(v * 100) / 100;
+        const pieces = m.map((pg) => [pg[0]!.map(([x, y]) => [cm(x), cm(y)] as [number, number])]).filter((pg) => Math.abs(signedArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })))) > 0.01);
+        if (pieces.length > 1) m = polygonClipping.union(...(pieces.map((pg) => [pg]) as [MP, ...MP[]]));
+      }
+      // kaum verändert (Zentimeter zwischen Kachel- und Volumenkante): die bisherige Form bleibt
+      const one0 = baseIdx[i]!.length === 1 ? baseIdx[i]![0]! : -1;
+      if (one0 >= 0 && Math.abs(mpArea(m) - oldA[one0]!) < 0.5) {
+        let d = Infinity;
+        try { d = mpArea(polygonClipping.difference(m, mine)) + mpArea(polygonClipping.difference(mine, m)); } catch { /* Fläche gleich: gilt als unverändert */ d = 0; }
+        if (d < 0.5) m = mine;
+      }
+      const best = m.map((pg) => pg[0]!.slice(0, -1).map(([x, y]) => ({ x: round(x), y: round(y) }))).sort((a, c) => Math.abs(signedArea(c)) - Math.abs(signedArea(a)))[0];
+      if (!best || best.length < 3) return null;
+      const poly = cleanRing(signedArea(best) < 0 ? best.reverse() : best);
+      if (poly.length < 3) return null;
+      // unverändert (eine bisherige Wohnung, gleiche Fläche): ihre Flächen bleiben; sonst nach Umrissfläche
+      const a = Math.abs(signedArea(poly));
+      const one = baseIdx[i]!.length === 1 ? baseIdx[i]![0]! : -1;
+      if (one >= 0 && Math.abs(oldA[one]! - a) < 0.05) return { poly, nia: floor0[one]!.properties.netInternalArea ?? a * rNia, gia: floor0[one]!.properties.grossInternalArea ?? a * rGia };
+      // sonst anteilig nach den bisherigen Wohnungen, deren Fläche sie übernimmt (die Summe bleibt erhalten)
+      let nia = 0, gia = 0, covered = 0;
+      const pm = mpOfRing(poly);
+      old.forEach((o, oi) => {
+        const x = mpArea(polygonClipping.intersection(pm, o));
+        if (x < 0.01 || !(oldA[oi]! > 0)) return;
+        covered += x;
+        nia += (x * (floor0[oi]!.properties.netInternalArea ?? oldA[oi]! * rNia)) / oldA[oi]!;
+        gia += (x * (floor0[oi]!.properties.grossInternalArea ?? oldA[oi]! * rGia)) / oldA[oi]!;
+      });
+      nia += Math.max(0, a - covered) * rNia;
+      gia += Math.max(0, a - covered) * rGia;
+      return { poly, nia: round(nia), gia: round(gia) };
+      } catch {
+        return null;
+      }
+    });
+  } catch {
+    return null;
+  }
+}
+
 /**
  * Wohnungsvolumen eines Abschnitts aus den Feldern seiner Teilung (je Wohngeschoss ein Prisma je Feld, Typ des Felds, Wohnfläche =
  * Umrissfläche × Verhältnis des Abschnitts). Der Abschnitt merkt keinen Grundriss (floorplanKey bleibt, wie er war). Ohne Teilung,
@@ -484,12 +622,14 @@ export function applyTeilungVolumes(b: Building, blockIndex: number): Building {
   const giaOf: number[] = [];
   const obstacles = [...t.cores.map((c) => c.rect), ...(t.galleries ?? []).map((g) => g.rect), ...(t.corridors ?? []).map((g) => g.rect)];
   const closed = closeGaps(t.fields.map((f) => f.rects), obstacles);
+  const tiles = t.fields.map((f, i) => (outline.length ? extendToOutline(closed[i]!, outline) : closed[i]!));
+  const shaped = outline.length ? keepUnitShapes(b, blockIndex, tiles, outline) : null;
   const units = t.fields.flatMap((f, i) => {
-    const rects = closed[i]!;
-    const poly = fieldOutline(outline.length ? { rects: extendToOutline(rects, outline) } : { rects });
+    const sh = shaped?.[i];
+    const poly = sh?.poly ?? fieldOutline({ rects: tiles[i]! });
     if (!poly) return [];
-    giaOf.push(round(fieldArea(f) * k.gia));
-    return [{ unitType: f.unitType, polygon: poly, woflvM2: round(fieldArea(f) * k.nia) }];
+    giaOf.push(sh ? round(sh.gia) : round(fieldArea(f) * k.gia));
+    return [{ unitType: f.unitType, polygon: poly, woflvM2: sh ? round(sh.nia) : round(fieldArea(f) * k.nia) }];
   });
   if (!units.length) return b;
   const res = adoptFloorplan({ building: b, blocks: [{ blockIndex, key: 'teilung', units }] });
