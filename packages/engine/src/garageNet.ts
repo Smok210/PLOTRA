@@ -169,12 +169,15 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   const spotsOf = (s: Seg, blocks: R[]): R[] => {
     const out: R[] = [];
     for (const [ya, yb] of [[s.y0 - d, s.y0], [s.y1, s.y1 + d]] as const)
-      for (let x = s.x0; x + w <= s.x1 + 1e-9; x += w) {
+      // je freien Abschnitt neu ansetzen (ein Kern oder eine Quergasse in der Reihe verschiebt das Raster dahinter, statt Lücken zu lassen)
+      for (let x = s.x0; x + w <= s.x1 + 1e-9; ) {
         const r = { x0: x, x1: x + w, y0: ya, y1: yb };
-        if (blocks.some((b) => b.x0 < r.x1 - 1e-6 && b.x1 > r.x0 + 1e-6 && b.y0 < r.y1 - 1e-6 && b.y1 > r.y0 + 1e-6)) continue;
-        if (free(r)) out.push(r);
+        if (!blocks.some((b) => b.x0 < r.x1 - 1e-6 && b.x1 > r.x0 + 1e-6 && b.y0 < r.y1 - 1e-6 && b.y1 > r.y0 + 1e-6) && free(r)) {
+          out.push(r);
+          x += w;
+        } else x += 0.5;
       }
-    // vereinzelte Plätze (unter drei nebeneinander) entfallen – keine Zweiergruppen am Rand
+    // vereinzelte Plätze (einzeln zwischen Kernen) entfallen
     const runs: R[][] = [];
     for (const r of out) {
       const last = runs[runs.length - 1];
@@ -182,7 +185,7 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
       if (prev && prev.y0 === r.y0 && Math.abs(prev.x1 - r.x0) < 1e-6) last!.push(r);
       else runs.push([r]);
     }
-    return runs.filter((g) => g.length >= 3).flat();
+    return runs.filter((g) => g.length >= 2).flat();
   };
   // Netz: Kruskal über die Quergassen (Kosten = Plätze, die sie verdrängen), dann je Stück eine zweite Quergasse am anderen Ende,
   // wenn das Stück sonst eine zu lange Sackgasse ist (Rundfahrt)
@@ -253,8 +256,11 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   // Querrampe vorgegeben: sie mündet in ein Gassenstück des Netzes, sonst taugt die Lage nicht
   let xrOk = false;
   if (xr) {
-    const m = rot(xr.mouth, -deg);
-    xrOk = aislesL.some((sg) => m.x >= sg.x0 - 1e-6 && m.x <= sg.x1 + 1e-6 && m.y >= sg.y0 - 0.6 && m.y <= sg.y1 + 0.6);
+    // die ganze Mündungsbreite öffnet sich in ein Gassenstück oder eine Quergasse (Mitte und beide Seiten)
+    const mid = { x: (xr.ramp[2]!.x + xr.ramp[3]!.x) / 2, y: (xr.ramp[2]!.y + xr.ramp[3]!.y) / 2 };
+    const pts = [xr.mouth, ...[xr.ramp[2]!, xr.ramp[3]!].map((c) => ({ x: xr.mouth.x + (c.x - mid.x) * 0.85, y: xr.mouth.y + (c.y - mid.y) * 0.85 }))].map((p) => rot(p, -deg));
+    const opens = [...aislesL, ...crossL];
+    xrOk = pts.every((m) => opens.some((sg) => m.x >= sg.x0 - 0.05 && m.x <= sg.x1 + 0.05 && m.y >= sg.y0 - 0.05 && m.y <= sg.y1 + 0.05));
   }
   if (streetsL.length && !xr) {
     for (const sg of aislesL) {
@@ -286,7 +292,7 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, phi: number, pr: Required
   const toW = (r: R) => corners(r).map((p) => rot(p, deg));
   // ---- Umriss (3.7): Hülle aus Plätzen, Gassen, Quergassen und Rampe; Kanten in den Achsen der Reihen
   const mp = (r: R): MultiPolygon => [[[[r.x0, r.y0], [r.x1, r.y0], [r.x1, r.y1], [r.x0, r.y1], [r.x0, r.y0]]]];
-  const xrL: R | null = xr ? grow(xr.ramp.map((p) => rot(p, -deg)), 0) : null;
+  const xrL: R | null = xr ? grow(xr.ramp.map((p) => rot(p, -deg)), 0.05) : null;
   const parts: R[] = [...spots, ...aislesL, ...crossL, ...(ramp ? [ramp.r] : []), ...(xrL ? [xrL] : [])];
   let outline: NetV[] = [];
   try {
@@ -360,7 +366,7 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
   const streets = site.streets ?? [];
   if (streets.length) {
     const RL = pr.rampLength, RW = pr.rampWidth;
-    const top = all.sort((x, y) => (y.l.score + (y.l.ramp ? 0 : 1000)) - (x.l.score + (x.l.ramp ? 0 : 1000))).slice(0, 6);
+    const top = all.sort((x, y) => (y.l.score + (y.l.ramp ? 0 : 1000)) - (x.l.score + (x.l.ramp ? 0 : 1000))).slice(0, 8);
     const dSeg = (p: NetV, a0: NetV, b0: NetV) => { const dx = b0.x - a0.x, dy = b0.y - a0.y, L2 = dx * dx + dy * dy || 1; const t = Math.max(0, Math.min(1, ((p.x - a0.x) * dx + (p.y - a0.y) * dy) / L2)); return Math.hypot(p.x - a0.x - t * dx, p.y - a0.y - t * dy); };
     const rampCands: { xr: CrossRamp; deg: number; score: number; base: number }[] = [];
     for (const { l, deg, phi } of top) {
@@ -404,6 +410,55 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
         for (let y = C.y0 + 0.25; y + RW <= C.y1 - 0.25 + 1e-9; y += 1) {
           tryRamp({ x0: C.x0 - RL, x1: C.x0, y0: y, y1: y + RW }, { x: C.x0 - RL, y: y + RW / 2 }, { x: C.x0 + 0.3, y: y + RW / 2 }, { x0: C.x0 - RL, x1: C.x0 - 0.4, y0: y, y1: y + RW }, [0, 3, 2, 1]);
           tryRamp({ x0: C.x1, x1: C.x1 + RL, y0: y, y1: y + RW }, { x: C.x1 + RL, y: y + RW / 2 }, { x: C.x1 - 0.3, y: y + RW / 2 }, { x0: C.x1 + 0.4, x1: C.x1 + RL, y0: y, y1: y + RW }, [2, 1, 0, 3]);
+        }
+      }
+    }
+    // freie Rampenlagen (Nutzer 10.12.2026: „sie passt doch oberhalb neben das Gebäude, alternativ komplett ins Gebäude“): jede Lage im
+    // Grundstück in den Achsen der besten Winkel, Portal an der Straße, ganz neben oder ganz unter einem Haus; das Raster quer folgt
+    // der Rampe (längs: Gasse in der Flucht der Rampe; quer: Gassenkante an der Mündung)
+    const degs = [...new Set(top.map((t) => t.deg))].slice(0, 3);
+    const P = 2 * pr.spotDepth + pr.aisleWidth, d = pr.spotDepth, a = pr.aisleWidth;
+    for (const deg of degs) {
+      const Zl = zone.map((p) => rot(p, -deg)), Kl = cores.map((k) => k.map((p) => rot(p, -deg)));
+      const bl = (site.buildings ?? []).map((b) => b.map((p) => rot(p, -deg)));
+      const stL = streets.map(([p, q]) => [rot(p, -deg), rot(q, -deg)] as const);
+      const share = (r: R) => { let n = 0, h = 0; for (let x = r.x0 + 0.25; x < r.x1; x += 0.75) for (let y = r.y0 + 0.5; y < r.y1; y += 1) { n++; if (bl.some((b) => inPoly({ x, y }, b))) h++; } return n ? h / n : 0; };
+      const nearSt = (p: NetV) => stL.some(([q0, q1]) => dSeg(p, q0, q1) <= PORTAL_SET);
+      const xs = Zl.map((p) => p.x), ys = Zl.map((p) => p.y);
+      const X0 = Math.min(...xs), X1 = Math.max(...xs), Y0 = Math.min(...ys), Y1 = Math.max(...ys);
+      const toW = (q: R) => corners(q).map((p) => rot(p, deg));
+      const cands: { r: R; obs: R; mouth: NetV; phi: number; order: number[] }[] = [];
+      const ok = (r: R) => rectInside(r, Zl) && !Kl.some((k) => rectHits(r, k)) && (() => { const f = share(r); return f <= 0.02 || f >= 0.9; })();
+      // längs (in x): Portal an einem Ende, Mündung am anderen in eine Gasse in derselben Flucht
+      for (let cy = Y0 + RW / 2; cy <= Y1 - RW / 2; cy += 1)
+        for (let x = X0; x + RL <= X1; x += pr.spotWidth) {
+          const r = { x0: x, x1: x + RL, y0: cy - RW / 2, y1: cy + RW / 2 };
+          const phi = cy - d - a / 2;
+          if (nearSt({ x: r.x0, y: cy }) && ok(r)) cands.push({ r, obs: { ...r, x1: r.x1 - 0.4 }, mouth: { x: r.x1 + 0.5, y: cy }, phi, order: [0, 3, 2, 1] });
+          if (nearSt({ x: r.x1, y: cy }) && ok(r)) cands.push({ r, obs: { ...r, x0: r.x0 + 0.4 }, mouth: { x: r.x0 - 0.5, y: cy }, phi, order: [2, 1, 0, 3] });
+        }
+      // quer (in y): Mündung an der Kante einer Gasse
+      for (let cx = X0 + RW / 2; cx <= X1 - RW / 2; cx += 1)
+        for (let y = Y0; y + RL <= Y1; y += pr.spotWidth) {
+          const r = { x0: cx - RW / 2, x1: cx + RW / 2, y0: y, y1: y + RL };
+          if (nearSt({ x: cx, y: r.y0 }) && ok(r)) cands.push({ r, obs: { ...r, y1: r.y1 - 0.4 }, mouth: { x: cx, y: r.y1 + 0.3 }, phi: r.y1 - d, order: [1, 0, 3, 2] });
+          if (nearSt({ x: cx, y: r.y1 }) && ok(r)) cands.push({ r, obs: { ...r, y0: r.y0 + 0.4 }, mouth: { x: cx, y: r.y0 - 0.3 }, phi: r.y0 - d - a, order: [3, 2, 1, 0] });
+        }
+      // höchstens 240 Lagen je Winkel, gleichmäßig verteilt
+      const stepC = Math.max(1, Math.ceil(cands.length / 240));
+      for (let i = 0; i < cands.length; i += stepC) {
+        const c = cands[i]!;
+        const rc = corners(c.r);
+        const xr: CrossRamp = { obs: toW(c.obs), ramp: c.order.map((k) => rot(rc[k]!, deg)), mouth: rot(c.mouth, deg) };
+        // Raster an der Rampe ausgerichtet oder wie im besten Muster dieses Winkels (Mündung dann in eine Quergasse)
+        const base = top.find((t) => t.deg === deg);
+        for (const phi of new Set([Math.round((((c.phi % P) + P) % P) * 10) / 10, ...top.filter((t) => t.deg === deg).slice(0, 2).map((t) => t.phi)])) {
+          const lr = pattern(zone, cores, deg, phi, pr, {}, xr);
+          if (!lr || !lr.ramp) continue;
+          const b0 = base?.l.spots.length ?? lr.spots.length;
+          lr.rampCost = Math.max(0, b0 - lr.spots.length);
+          rampCands.push({ xr, deg, score: lr.score, base: b0 });
+          if (!best || lr.score > best.score || (!best.ramp && lr.ramp)) best = lr;
         }
       }
     }
