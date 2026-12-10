@@ -14,7 +14,7 @@
 import polygonClipping from 'polygon-clipping';
 import { PARKING_ANGLES, parkingLayout, type ParkingProps } from './parking.js';
 import { garageRuleOf, minAisleByRule, rampSectionOf } from './garageRules.js';
-import { garageNetIn } from './garageNet.js';
+import { garageNetIn, layoutValue } from './garageNet.js';
 import { add, cross, dist, distToPolygonBoundary, dot, ensureCCW, mul, norm, polygonArea, polygonDistance, polygonInside, pointInPolygon, rayCast, rotate, sub, type V } from './geometry.js';
 
 
@@ -1323,6 +1323,8 @@ const ANGLED = PARKING_ANGLES.filter((x) => x.spotAngle < 90 && x.spotAngle >= 4
 
 /** Schlüssel der Aufstellung „Gassennetz“ (garageNet.ts) */
 export const NET_ARRANGEMENT = 'netz';
+/** „Automatisch“ nimmt das Gassennetz höchstens mit so vielen Plätzen weniger als das beste Reihenmuster (aufgeräumter, aber kein spürbarer Verlust) */
+export const NET_MAX_LOSS = 2;
 
 /** Gassennetz als GarageLayout: Plätze, Gassen und Quergassen als Fahrflächen, Rampe bleibt */
 function netGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][]): GarageLayout {
@@ -1368,7 +1370,13 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   // Gasse); vereinzelte Plätze neben Kernen entfallen (schlecht anfahrbar) – ihre Fläche wird Nebenraum
   const blockers = [...cores, ...obstacles, ...(res0.rampZones ? [res0.rampZones.body, res0.rampZones.occupied] : ramp ? [ramp] : [])];
   const absorbed = absorbWallGaps(one, ensureCCW(outline), blockers);
-  const res = { ...res0, spots: dropStraySpots(absorbed, [...cores, ...obstacles]) };
+  let res: GarageLayout = { ...res0, spots: dropStraySpots(absorbed, [...cores, ...obstacles]) };
+  // „Automatisch“ (Nutzer 10.12.2026): das Gassennetz tritt gegen die Reihenmuster an und gilt nur, wenn es nach derselben Bewertung
+  // (Plätze, Fahrfläche) besser ist, höchstens NET_MAX_LOSS Plätze verliert und an die Rampe anschließt; nicht in Teilbereichen und internen Suchläufen
+  if (!props.arrangement && !props.noSplit && !props.grid && !props.access?.length && !props.maxSpotsPerRow && (props.spotAngle == null || props.spotAngle === 90)) {
+    const net = netGarageLayout(outline, cores, ramp, props, obstacles);
+    if (net.spots.length >= res.spots.length - NET_MAX_LOSS && net.rampLinked !== false && layoutValue(net.spots.length, net.drives ?? []) > layoutValue(res.spots.length, res.drives ?? [])) res = net;
+  }
   if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
   layoutMemo.set(key, res);
   return res;
