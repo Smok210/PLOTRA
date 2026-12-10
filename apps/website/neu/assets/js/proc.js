@@ -635,7 +635,7 @@
     const cu = h(CUR);
     ui.append(plan, head, prog, tool, cEsc, cDiv, cChk, cu);
     const ps = prog.querySelector('span'), pb = prog.querySelector('s'), spin = prog.querySelector('i'), eb = cEsc.querySelector('.ps-c4__big b'), ee = cEsc.querySelector('em'), dl = [...cDiv.querySelectorAll('li')], ce = cChk.querySelector('em');
-    let svg = null, M = null, vbs = '', E, A, sc, hd, ho, hk, hu, ers, wm, ws, texts = [], rA, rB, tA, tB, hl, gr, gE, gA, wl, zD, zW, tD, tW, tS, bed, side0 = '';
+    let svg = null, M = null, vbs = '', trG = null, hdK = [], E, A, sc, hd, ho, hk, hu, ers, wm, ws, texts = [], rA, rB, tA, tB, hl, gr, gE, gA, wl, zD, zW, tD, tW, tS, bed, side0 = '';
     const S = (tag, at, par) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); par.append(e); return e; };
     const set = (e, k, v) => { v = typeof v === 'number' ? v.toFixed(3) : v; if (e['_' + k] !== v) { e['_' + k] = v; e.setAttribute(k, v); } };
     const o = (e, v) => { if (!e) return; v = cl(v).toFixed(3); if (e._o !== v) { e._o = v; e.style.opacity = v; } };
@@ -648,6 +648,28 @@
       const q = (s) => svg.querySelector(s), qa = (s) => [...svg.querySelectorAll(s)];
       sc = q('.sc'); hd = q('.hd'); ho = qa('.ho'); hk = qa('.hk'); hu = qa('.hu'); ers = qa('.er'); wm = qa('.wm'); bed = q('.bed');
       ws = qa('.ws').map((e) => ({ e, p: e.dataset.p.split(' ').map((v) => v.split(',').map(Number)) }));
+      // Rechen-Animation wie in der App (PlanSheet.svelte, trialLines): Probewände ziehen sich längs und quer durch jede Wohnung,
+      // halten kurz und verblassen; fertige Grundrisse legen sich danach Block für Block darüber
+      trG = document.createElementNS(NS, 'g'); trG.setAttribute('class', 'trial'); sc.after(trG);
+      const tdefs = svg.querySelector('defs') || S('defs', {}, svg);
+      hu.forEach((u, ui) => {
+        const n = (u.getAttribute('d').match(/-?[\d.]+/g) || []).map(Number), r = []; for (let i = 0; i + 1 < n.length; i += 2) r.push([n[i], n[i + 1]]);
+        if (r.length < 3) return;
+        const key = 'u' + ui, hash = (i) => { let hh = 2166136261 ^ i; for (let k = 0; k < key.length; k++) hh = Math.imul(hh ^ key.charCodeAt(k), 16777619); return ((hh >>> 0) % 1000) / 1000; };
+        let ex = 1, ey = 0, best = 0;
+        r.forEach(([ax, ay], i) => { const [bx, by] = r[(i + 1) % r.length], l = Math.hypot(bx - ax, by - ay); if (l > best) { best = l; ex = (bx - ax) / l; ey = (by - ay) / l; } });
+        const nx = -ey, ny = ex; let e0 = 1e9, e1 = -1e9, n0 = 1e9, n1 = -1e9;
+        r.forEach(([x, y]) => { const pe = x * ex + y * ey, pn = x * nx + y * ny; e0 = Math.min(e0, pe); e1 = Math.max(e1, pe); n0 = Math.min(n0, pn); n1 = Math.max(n1, pn); });
+        const id = 'tr-c-' + ui; S('path', { d: u.getAttribute('d') }, S('clipPath', { id }, tdefs));
+        const g = S('g', { 'clip-path': `url(#${id})` }, trG);
+        for (let i = 0; i < 5; i++) {
+          const f = 0.22 + 0.56 * hash(i), ac = i % 2 === 0;
+          const [pa, pb] = ac ? [[e0 + f * (e1 - e0), n0 - 1], [e0 + f * (e1 - e0), n1 + 1]] : [[e0 - 1, n0 + f * (n1 - n0)], [e1 + 1, n0 + f * (n1 - n0)]];
+          const ln = S('line', { x1: pa[0] * ex + pa[1] * nx, y1: pa[0] * ey + pa[1] * ny, x2: pb[0] * ex + pb[1] * nx, y2: pb[0] * ey + pb[1] * ny, pathLength: 1 }, g);
+          ln.style.animationDelay = (-((ui * 0.37 + i * 0.62) % 3.1)).toFixed(2) + 's'; // negativ: die Schleife läuft schon, sobald die Phase beginnt
+        }
+      });
+      hdK = [...hd.children];
       [E.a, E.b].forEach((i) => { const e = q(`.hu[data-i="${i}"]`); if (e) e.style.display = 'none'; });
       const ov = q('.ov');
       gE = S('g', { class: 'ed' }, ov);
@@ -666,7 +688,9 @@
       ask();
     }).catch(() => {});
     if ('IntersectionObserver' in window) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); loadPlan(); } }, { rootMargin: '150% 0px' }); io.observe(el); } else loadPlan();
-    return (ctx, p) => {
+    return (ctx, P) => {
+      // die Rechenphase (0,385–0,5) bekommt rund doppelt so viel Zeit, damit die Probewände zu sehen sind; der Rest läuft etwas schneller
+      const K = 0.881, a1 = 0.385 * K, a2 = a1 + 0.22, p = P < a1 ? P / K : P < a2 ? 0.385 + (P - a1) / 0.22 * 0.115 : 0.5 + (P - a2) / (1 - a2) * 0.5;
       ctx.fillStyle = TB('#f7f8f7'); ctx.fillRect(0, 0, W, H);
       const escA = seg(p, 0.095, 0.115) * (1 - seg(p, 0.215, 0.235)), z1 = eio(seg(p, 0.235, 0.275)) * (1 - eio(seg(p, 0.365, 0.4)));
       const drag = eio(seg(p, 0.295, 0.345)), divA = seg(p, 0.25, 0.275) * (1 - seg(p, 0.37, 0.39)), det = eio(seg(p, 0.4, 0.47));
@@ -682,7 +706,11 @@
         if (s !== vbs) { vbs = s; svg.setAttribute('viewBox', s); const fs = (12 * qv[3] / bh).toFixed(3); texts.forEach((t) => t.setAttribute('font-size', fs)); }
         const toUi = (x, y) => [plan.offsetLeft + (x - qv[0]) / qv[2] * bw, plan.offsetTop + (y - qv[1]) / qv[3] * bh];
         // Schema
-        o(sc, 1 - det); o(hd, det);
+        // Berechnung: Probewände laufen, dann legen sich die fertigen Grundrisse Block für Block über das Schema
+        const run = seg(p, 0.385, 0.4) * (1 - seg(p, 0.49, 0.5)), blk = seg(p, 0.42, 0.49);
+        o(trG, run); if (trG) trG.classList.toggle('run', run > 0);
+        o(sc, 1 - seg(p, 0.49, 0.5)); o(hd, p > 0.42 ? 1 : 0);
+        hdK.forEach((e, k) => o(e, k === 0 ? blk * 6 : seg(blk, (k - 1) / hdK.length, k / hdK.length + 0.06)));
         ho.forEach((e) => o(e, eio(seg(p, 0, 0.03)))); hk.forEach((e) => o(e, seg(p, 0.02, 0.05)));
         hu.forEach((e, n) => o(e, seg(p, 0.03 + n * 0.003, 0.05 + n * 0.003)));
         ers.forEach((e, n) => { const a = seg(p, 0.105 + n * 0.004, 0.14 + n * 0.004); o(e, Math.min(1, a * 4) * (1 - seg(p, 0.215, 0.235))); const d = (1 - eo(a)).toFixed(3); if (e._d !== d) { e._d = d; e.firstChild.style.strokeDashoffset = d; } o(e.lastChild, seg(a, 0.8, 1)); });
@@ -725,7 +753,7 @@
       }
       cur(cu, ca, cxy[0], cxy[1], down);
       const ha = seg(p, 0.02, 0.05) * (1 - seg(p, 0.48, 0.51)); show(head, ha, `translate(-50%,${(1 - ha) * -10}px)`);
-      const pr = seg(p, 0.4, 0.47), pa = seg(p, 0.39, 0.41) * (1 - seg(p, 0.49, 0.515));
+      const pr = seg(p, 0.4, 0.49), pa = seg(p, 0.385, 0.4) * (1 - seg(p, 0.49, 0.515));
       show(prog, pa, `translate(-50%,${(1 - pa) * 10}px)`); text(ps, pr < 1 ? `${X.calc} … ${Math.round(pr * 100)} %` : X.done); pb.style.transform = `scaleX(${pr})`; spin.style.transform = `rotate(${p * 4200}deg)`;
       const tw = seg(p, 0.545, 0.565) * (1 - seg(p, 0.64, 0.66)), tb = seg(p, 0.7, 0.72) * (1 - seg(p, 0.92, 0.94)), ta = Math.max(tw, tb);
       show(tool, ta, `translate(-50%,${(1 - ta) * -10}px)`); text(tool.firstChild, tb > 0 ? X.bed : X.wall); text(tool.lastChild, tb > 0 ? X.bedp : X.wallp);

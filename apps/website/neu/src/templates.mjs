@@ -243,7 +243,7 @@ function proc(c, r) {
         <ol class="proc__tabs">${c.how.steps.map((s, i) => `<li><button type="button" data-proc-go="${i}"><span>${i + 1}</span><em>${esc(s.t)}</em><i aria-hidden="true"></i></button></li>`).join('')}</ol></div>
       <div class="proc__body">
         ${c.how.steps.map((s, i) => `<article class="proc__step" data-proc-step="${i}">
-          <div class="proc__side"><header class="proc__hd"><span class="proc__n">${pad2(i + 1)}</span><h3 class="proc__t">${esc(s.t)}</h3><p class="proc__p">${esc(s.p)}</p></header><div class="proc__ctl">${side[i]}</div></div>
+          <div class="proc__side"><header class="proc__hd"><h3 class="proc__t">${esc(s.t)}</h3><p class="proc__p">${esc(s.p)}</p></header><div class="proc__ctl">${side[i]}</div></div>
           <div class="proc__view proc__view--${i + 1}">${scene(r, i, s.t)}</div>
         </article>`).join('\n        ')}
       </div>

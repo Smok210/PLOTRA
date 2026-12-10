@@ -1108,7 +1108,7 @@ input[type=range] { touch-action: pan-y; }
 .proc__body { min-height: 0; }
 .proc__side { display: flex; flex-direction: column; gap: 18px; min-width: 0; min-height: 0; padding: 24px 20px 20px; background: var(--white); }
 .proc__n { font-size: var(--fs-klein); color: var(--text-3); }
-.proc__t { font: 500 var(--fs-zahl)/1.1 var(--font-display); letter-spacing: -0.02em; margin: 6px 0 8px; }
+.proc__t { font: 500 var(--fs-zahl)/1.1 var(--font-display); letter-spacing: -0.02em; margin: 0 0 8px; }
 .proc__p { color: var(--text-2); font-size: var(--fs-meta); line-height: 1.45; text-wrap: pretty; }
 .proc__ctl { flex: 1; display: flex; flex-direction: column; gap: 12px; min-height: 0; padding-top: 18px; border-top: 1px solid var(--line-2); }
 .proc__ctl > [class$="__side"] { flex: 1; padding: 0; }
@@ -1309,6 +1309,17 @@ input[type=range] { touch-action: pan-y; }
 .ps-ui .ps-pl svg { display: block; width: 100%; height: 100%; }
 .ps-pl .ho, .ps-pl .hk, .ps-pl .hu, .ps-pl .er, .ps-pl .hd, .ps-pl .ed, .ps-pl .ap, .ps-pl .eh, .ps-pl .eg, .ps-pl .zn, .ps-pl .wl, .ps-pl text.lb { opacity: 0; }
 .ps-pl .er path { vector-effect: none; stroke-width: .16; stroke-dasharray: 1; stroke-dashoffset: 1; }
+/* Rechen-Animation wie in der App (PlanSheet.svelte „.trial“): Probewände ziehen sich durch die Wohnungen */
+.ps-pl .trial { opacity: 0; pointer-events: none; }
+.ps-pl .trial line { stroke: #22292b; stroke-width: .15; stroke-linecap: round; stroke-dasharray: 1 1; stroke-dashoffset: 1; opacity: 0; }
+.ps-pl .trial.run line { animation: ps-trial 3.1s cubic-bezier(0.45, 0, 0.2, 1) infinite; }
+@keyframes ps-trial {
+  0% { stroke-dashoffset: 1; opacity: .9; }
+  32% { stroke-dashoffset: 0; opacity: .9; }
+  55% { stroke-dashoffset: 0; opacity: .55; }
+  75%, 100% { stroke-dashoffset: 0; opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .ps-pl .trial.run line { animation: none; stroke-dashoffset: 0; opacity: .35; } }
 .ps-pl .eu { stroke: #22292b; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
 .ps-pl .eh { stroke: #2f8f83; stroke-width: 3.5; vector-effect: non-scaling-stroke; stroke-linecap: round; }
 .ps-pl .eg { fill: #fff; stroke: #2f8f83; stroke-width: 2.5; vector-effect: non-scaling-stroke; }
