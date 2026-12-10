@@ -469,13 +469,20 @@ export function rampTurnBodies(ramp: V[], sg: 1 | -1, s0: number, mg = 0.3): V[]
 
 /**
  * Wendefläche vor der Rampe: ein Pkw kommt aus der Mündung nach links oder rechts um die Ecke – die Kurve darf an der Mündung oder
- * bis zwei Gassen weiter beginnen. `free` prüft einen Punkt (Ecken und Kantenmitten jedes Fahrzeugkörpers mit 0,3 m Abstand)
+ * bis 30 m weiter beginnen (rampTurnStarts). `free` prüft einen Punkt (Ecken und Kantenmitten jedes Fahrzeugkörpers mit 0,3 m Abstand)
  */
 export function rampTurnFree(ramp: V[], aisle: number, free: (p: V) => boolean): boolean {
   if (ramp.length !== 4) return true;
   const pts = (q: V[]) => q.flatMap((p, i) => [p, mul(add(p, q[(i + 1) % 4]!), 0.5)]);
-  for (const s0 of [0, aisle / 2, aisle, 2 * aisle])
-    for (const sg of [1, -1] as const) if (rampTurnBodies(ramp, sg, s0).every((q) => pts(q).every(free))) return true;
+  const a0 = -(DESIGN_CAR.wb + DESIGN_CAR.fo);
+  for (const sg of [1, -1] as const)
+    for (const s0 of rampTurnStarts(aisle)) {
+      const bs = rampTurnBodies(ramp, sg, s0);
+      // die Gerade bis s0: stößt sie an, stößt auch jeder spätere Kurvenbeginn an
+      const nStraight = Math.ceil((s0 - a0) / 0.5 - 1e-9);
+      if (!bs.slice(0, nStraight).every((q) => pts(q).every(free))) break;
+      if (bs.slice(nStraight).every((q) => pts(q).every(free))) return true;
+    }
   return false;
 }
 
@@ -3201,10 +3208,6 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   const sectionOf = (r: V[]): 'out' | 'in' | 'part' | null => {
     lastShare = 0;
     if (!buildings.length || r.length !== 4) return 'out';
-    const e0 = mul(add(r[0]!, r[1]!), 0.5), e1 = mul(add(r[2]!, r[3]!), 0.5);
-    const L = dist(e0, e1);
-    const u = norm(sub(e1, e0)), w = norm(sub(r[1]!, r[0]!)), half = dist(r[0]!, r[1]!) / 2 - 0.1;
-    const across = (sAt: number) => [-half, 0, half].map((t) => add(add(e0, mul(u, sAt)), mul(w, t)));
     // Anteil der Rampe unter Gebäuden (Raster 0,5 m längs, fünf Punkte quer) – wie die Prüfung des Plans (Nutzer 07.12.2026: ganz im
     // Gebäude mit Tor oder ganz daneben, nie halb unter der Außenwand – auch nicht am Ende)
     const ra = Math.abs(polygonArea(r)) || 1;
@@ -3212,14 +3215,11 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     const f = under / ra;
     lastShare = f;
     if (f >= 0.9) return 'in';
-    // streift die Rampe die Außenwand nur (bis 10 %), liegt sie daneben
-    if (f <= 0.1) return 'out';
-    // Portal im Gebäude, aber nicht ganz darunter: nur als letzte Wahl (Klasse 4) – ohne andere Lage bliebe die Garage ohne Rampe
-    if (across(0.3).some(inB)) return 'part';
-    for (let sAt = 0.3; sAt <= L; sAt += 0.5) {
-      if (across(sAt).some(inB)) return (sAt / L) * GARAGE_LEVEL_HEIGHT >= RAMP_HEADROOM_DROP ? 'out' : null;
-    }
-    return 'out';
+    // streift die Rampe die Außenwand nur (bis 2 %), liegt sie daneben (Nutzer 10.12.2026: 9 % unter der Hausecke war schon „halb unter
+    // dem Gebäude“)
+    if (f <= 0.02) return 'out';
+    // zum Teil unter dem Gebäude – am Portal oder am tiefen Ende: nur als letzte Wahl (Klasse 4), ohne andere Lage bliebe die Garage ohne Rampe
+    return 'part';
   };
   // Portal an der Straße (Nutzer 07.12.2026 (3): „die Rampe muss von der Straße hinab in eine Fahrgasse führen“): vor dem Portal (oberes
   // Ende, ramp[0]–ramp[1]) liegt die Zufahrt – außerhalb der Garage oder im Freien, nie im Haus über dem UG; sonst endet die Rampe im
@@ -3245,15 +3245,19 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   // oder rechts abbiegen können – Schleppkurve des Bemessungsfahrzeugs (rampTurnBodies) frei von Kernen, Außenwand und Band (Häuser mit
   // Kern), Beginn an der Mündung oder bis zwei Gassen weiter; auf der Rampe selbst ist frei
   const turnOk = (r: V[]): boolean => rampTurnFree(r, a, (q) => polygonInside([q], r, 0) || (polygonInside([q], P, 0) && !cores.some((K) => K.length >= 3 && polygonInside([q], K, 0)) && !coreHouses.some((b) => polygonInside([q], b, 0))));
+  const turnHard = (r: V[]): boolean => rampTurnFree(r, a, (q) => polygonInside([q], r, 0) || (polygonInside([q], P, 0) && !cores.some((K) => K.length >= 3 && polygonInside([q], K, 0))));
   const classOf = (c: Cand): number => {
     if (portalBlocked(c.ramp)) return -1;
     const sec = sectionOf(c.ramp);
     if (!sec) return -1;
     // Längsrampe aus der Ecke: ganz im Gebäude oder ganz daneben, nie zum Teil darunter
-    if (c.fromCorner && lastShare > 0.1 && lastShare < 0.9) return -1;
+    if (c.fromCorner && lastShare > 0.02 && lastShare < 0.9) return -1;
     if (sec === 'part') return 4;
     // Nebenraumband (Nutzer 09.12.2026: Nebenräume unter den Häusern mit Kern, „beachte die Rampenlage“): mündet die Rampe unter ein
     // Haus mit Treppenkern, zerschneidet ihre Abfahrt das Band; ebenso ohne Wendefläche – nur, wenn keine saubere Lage geht (Klassen 5–8)
+    // Klassen 9–12 (Nutzer 10.12.2026, Garage 6afc34: Mündung 1,5 m vor der Wand): auch durch das Band käme kein Pkw um die Kurve – nur
+    // Kerne und Außenwand zählen; solche Lagen erst nach denen, deren Kurve nur das Band schneidet
+    if (!turnHard(c.ramp)) return (c.parallel ? 2 : 0) + (sec === 'in' ? 1 : 0) + 9;
     return (c.parallel ? 2 : 0) + (sec === 'in' ? 1 : 0) + (mouthInBand(c.ramp) || !turnOk(c.ramp) ? 5 : 0);
   };
   // Längsrampe: die breiteste Lage, deren Klasse zulässig ist – füllt die breite Rampe den Streifen nur, indem sie halb unter die
@@ -3269,8 +3273,9 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
     if (!classed) return pick(group);
     let fallback: { ramp: V[] | null; spots: number; cls: number } | null = null;
     let best: { ramp: V[] | null; spots: number; cls: number } | null = null;
-    // saubere Klassen, dann die mit Mündung im Band, zuletzt teilweise unter dem Gebäude (Klasse 4) – die späteren nur ohne frühere
-    for (const k of [0, 1, 2, 3, 5, 6, 7, 8, 4]) {
+    // saubere Klassen, dann die mit Mündung im Band, dann ohne mögliche Kurve, zuletzt teilweise unter dem Gebäude (Klasse 4) – die
+    // späteren nur ohne frühere
+    for (const k of [0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 12, 4]) {
       if ((k >= 4) && best) break;
       const g = group.filter((c) => classed.find((x) => x.c === c)!.k === k);
       if (!g.length) continue;
@@ -3409,6 +3414,14 @@ function orthoCells(partsLoc: V[][], zl: V[], x0: number, x1: number, y0: number
  * it grows on all sides beyond the buildings, never beyond the zone (plot). The fewest levels that can meet the demand
  * are used, and for them the smallest garage that still meets it (bisection on the size).
  */
+/**
+ * Mindestabstand Hauskante–Grenze, ab dem die Garage zu dieser Seite wächst: eine Platzreihe mit eigener Gasse (Platztiefe + gesetzliche
+ * Gasse) – unter der Hauskante liegt das Nebenraumband, ein schmalerer Streifen wäre von dort nicht anfahrbar (fx-eg-ug, 10.12.2026)
+ */
+const sideMinRoom = (props: GarageProps) => gp(props).d + gp(props).legal90;
+/** Mindestabstand, wenn die Garage sonst eine Ebene mehr bräuchte (ein 2. UG ist unverhältnismäßig teuer, Nutzer 10.12.2026) */
+const SIDE_MIN_ROOM_LOOSE = 7.5;
+
 export function planGarageSized(
   zone: V[],
   buildingParts: V[][],
@@ -3482,22 +3495,37 @@ export function planGarageSized(
    * clipSides voll, an der Grenze beschnitten), Kanten zur Straße bleiben; danach auf das Rechteck [x0,x1]×[y0,y1] beschnitten
    * (Rückschnitt der Längsseite)
    */
+  /** Abstand je Hüllkante bis zur Grenze: so tief, wie der Streifen davor ganz im Grundstück liegt */
+  const spotD = gp(props).d;
+  let minRoom = sideMinRoom(props);
+  const roomMemo = new Map<number, number>();
+  const sideRoom = (e: (typeof hullEdges)[number]): number => {
+    const k = hullEdges.indexOf(e);
+    const hit = roomMemo.get(k);
+    if (hit !== undefined) return hit;
+    const fit = (q: V[]) => polygonInside(q, zl, 0.05);
+    const band = (g: number): V[] => [e.a, e.b, add(e.b, mul(e.n, g)), add(e.a, mul(e.n, g))];
+    let r = 0;
+    if (fit(band(0.05))) {
+      let lo = 0.05, hi = Math.max(zx1 - zx0, zy1 - zy0);
+      for (let i = 0; i < 14; i++) { const m = (lo + hi) / 2; if (fit(band(m))) lo = m; else hi = m; }
+      r = lo;
+    }
+    roomMemo.set(k, r);
+    return r;
+  };
   const blockAt = (s: number, x0: number, x1: number, y0: number, y1: number): V[] => {
     const fit = (q: V[]) => polygonInside(q, zl, 0.05);
     const growOf = (e: (typeof hullEdges)[number]): number => {
       if (s <= 0) return 0;
       if (growable.length && !growable.includes(e.side)) return 0;
       if (clipSides === 'all' || clipSides.has(e.side)) return s;
-      const band = (g: number): V[] => [e.a, e.b, add(e.b, mul(e.n, g)), add(e.a, mul(e.n, g))];
-      if (!fit(band(0.05))) return 0;
-      if (fit(band(s))) return s;
-      let lo = 0.05, hi = s;
-      for (let i = 0; i < 12; i++) {
-        const m = (lo + hi) / 2;
-        if (fit(band(m))) lo = m;
-        else hi = m;
-      }
-      return lo < 0.5 ? 0 : lo;
+      // Nutzer 10.12.2026: wachsen nur zu Seiten mit genug Platz bis zur Grenze – ein schmaler Streifen von wenigen Metern lohnt Geometrie
+      // und Erdbau nicht (dann bleibt die Wand an der Hauskante, die Garage wächst zur anderen Seite); und nie um weniger als eine
+      // Platztiefe
+      const room = sideRoom(e);
+      if (room < minRoom || s < spotD) return 0;
+      return Math.min(s, room);
     };
     const big = Math.max(zx1 - zx0, zy1 - zy0) + 10;
     let p: V[] = [{ x: zx0 - big, y: zy0 - big }, { x: zx1 + big, y: zy0 - big }, { x: zx1 + big, y: zy1 + big }, { x: zx0 - big, y: zy1 + big }];
@@ -3612,6 +3640,17 @@ export function planGarageSized(
       if (n > best) { best = n; pick = c; }
     }
     clipSides = pick;
+    // schmalere Seitenstreifen nur, wenn die Garage damit eine Ebene spart oder sonst den Bedarf nicht deckt
+    if (full > 1) {
+      const strict = minRoom;
+      const nStrict = spotsWith(pick);
+      minRoom = SIDE_MIN_ROOM_LOOSE;
+      const nLoose = spotsWith(pick);
+      clipSides = pick;
+      const saves = Math.min(limit, levelsOf(nLoose)) < full;
+      const short = nStrict * full < required && nLoose > nStrict;
+      if (!saves && !short) minRoom = strict;
+    }
   }
   // capacity of the largest garage with the full ramp search (the quick estimate may fall short and cost a level)
   const Pmax = extent(sMax);

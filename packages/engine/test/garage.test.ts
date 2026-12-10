@@ -114,7 +114,7 @@ describe('garage sized to the demand', () => {
     // und wächst nur zur Straße hin, nicht rundum
     expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(40 * 55 + 1);
   });
-  it('more spots than the building holds → grows beyond it but stays inside the zone, one level first', () => {
+  it('more spots than the building holds → grows beyond it (sides with room to the boundary) but stays inside the zone, one level first', () => {
     const g = planGarageSized(zone, parts, [], street, 120, 2, props)!;
     expect(g.levels).toBe(1);
     expect(g.spots).toBeGreaterThanOrEqual(120);

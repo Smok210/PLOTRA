@@ -132,7 +132,8 @@ export function auditGarage(outline: V[], cores: V[][], ramp: V[] | null, props:
   // genutzte Fahrfläche: Fahr- und Quergassen des Layouts, die volle Gasse vor jedem Stellplatz und die Rampenzonen; was frei bleibt
   // und keine davon ist, ist Restfläche – auch wenn ein Fahrzeug sie befahren könnte (leere Flächen neben den Gassen)
   const fullA = fullAisleOf(props);
-  const used: V[][] = [...(l.drives ?? []), ...l.spots.map((s) => { const n = aisleDir(s), a = fullA(s); return [s[0]!, s[1]!, { x: s[1]!.x + n.x * a, y: s[1]!.y + n.y * a }, { x: s[0]!.x + n.x * a, y: s[0]!.y + n.y * a }]; })];
+  // die Schleppkurve hinter der Rampe ist Fahrfläche (10.12.2026)
+  const used: V[][] = [...(l.drives ?? []), ...(l.rampTurn ?? []), ...l.spots.map((s) => { const n = aisleDir(s), a = fullA(s); return [s[0]!, s[1]!, { x: s[1]!.x + n.x * a, y: s[1]!.y + n.y * a }, { x: s[0]!.x + n.x * a, y: s[0]!.y + n.y * a }]; })];
   if (ramp && ramp.length === 4) {
     const a2 = { x: (ramp[0]!.x + ramp[1]!.x) / 2, y: (ramp[0]!.y + ramp[1]!.y) / 2 }, b2 = { x: (ramp[2]!.x + ramp[3]!.x) / 2, y: (ramp[2]!.y + ramp[3]!.y) / 2 };
     const L = Math.hypot(b2.x - a2.x, b2.y - a2.y), u = { x: (b2.x - a2.x) / L, y: (b2.y - a2.y) / L }, a = props.aisleWidth ?? 6.5;

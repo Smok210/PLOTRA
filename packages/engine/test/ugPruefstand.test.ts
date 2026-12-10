@@ -114,10 +114,11 @@ describe('UG-Prüfstand (Nutzer 03.12.2026)', () => {
       // 03./07.12.2026), quer zur Straße – längs nur, wo keine Querrampe geht (Leipziger Str.: quer läge sie halb unter dem Haus, längs
       // liegt sie ganz darin)
       expect(r.unreachable, r.name).toBe(0);
-      expect(r.rampUnder !== null && r.rampUnder > 0.1 && r.rampUnder < 0.9, `${r.name}: Rampe zu ${r.rampUnder} unter dem Gebäude`).toBe(false);
+      expect(r.rampUnder !== null && r.rampUnder > 0.02 && r.rampUnder < 0.9, `${r.name}: Rampe zu ${r.rampUnder} unter dem Gebäude`).toBe(false);
       expect(r.rampCross || (r.rampUnder ?? 0) >= 0.9, r.name).toBe(true);
       // Ziel lückenlos; heute bleiben Zufahrtsflächen zu einzelnen Plätzen als Rest (Stand 03.12.2026: höchstens 85 m²)
-      expect(r.leftover, r.name).toBeLessThanOrEqual(100);
+      // 10.12.2026: kleine Räume an der Schleppkurve entfallen (Nutzer), Zwickel neben der Kurve bleiben Boden – höchstens 110 m²
+      expect(r.leftover, r.name).toBeLessThanOrEqual(110);
     }
   }, 600_000);
 });
