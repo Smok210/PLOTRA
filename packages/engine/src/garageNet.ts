@@ -153,7 +153,15 @@ function pattern(Z: NetV[], K: NetV[][], deg: number, phi: number, pr: Required<
         if (blocks.some((b) => b.x0 < r.x1 - 1e-6 && b.x1 > r.x0 + 1e-6 && b.y0 < r.y1 - 1e-6 && b.y1 > r.y0 + 1e-6)) continue;
         if (free(r)) out.push(r);
       }
-    return out;
+    // vereinzelte Plätze (unter drei nebeneinander) entfallen – keine Zweiergruppen am Rand
+    const runs: R[][] = [];
+    for (const r of out) {
+      const last = runs[runs.length - 1];
+      const prev = last?.[last.length - 1];
+      if (prev && prev.y0 === r.y0 && Math.abs(prev.x1 - r.x0) < 1e-6) last!.push(r);
+      else runs.push([r]);
+    }
+    return runs.filter((g) => g.length >= 3).flat();
   };
   // Netz: Kruskal über die Quergassen (Kosten = Plätze, die sie verdrängen), dann je Stück eine zweite Quergasse am anderen Ende,
   // wenn das Stück sonst eine zu lange Sackgasse ist (Rundfahrt)
