@@ -104,16 +104,37 @@
 
   /* ---------- Kopf und Menü ---------- */
   const nav = $('.nav'), panel = $('.nav__panel'), hdr = $('.hdr');
-  let navOpen = false, navTimer;
-  function openNav() {
-    if (navOpen || !nav) return;
+  let navOpen = false, navTimer, navView = '';
+  // Drei Ansichten (Produkt, Für wen, Ressourcen) in einem Feld; am Handy (Menü-Knopf) alle untereinander
+  const viewBreite = { produkt: 560, wer: 760, res: 640 };
+  function zeigeView(v) {
+    navView = v;
+    $$('.nav__view', panel).forEach((el) => el.classList.toggle('is-on', !v || el.dataset.view === v));
+    $$('[data-panel]', nav).forEach((b) => b.setAttribute('aria-expanded', String(navOpen && (!v || b.dataset.panel === v))));
+    nav.classList.toggle('is-alle', !v);
+  }
+  function breite() { return Math.min(desktop.matches ? (viewBreite[navView] || 760) : 420, innerWidth - 32); }
+  function openNav(v) {
+    if (!nav) return;
+    const shell = $('.nav__shell', nav);
+    if (navOpen) {
+      if (v === navView) return;
+      const h0 = panel.offsetHeight;
+      zeigeView(v);
+      gsap.to(shell, { width: Math.max(+shell.dataset.w || 0, breite()), duration: reduce ? 0 : 0.5, ease: 'expo.out' });
+      gsap.fromTo(panel, { height: h0 }, { height: 'auto', duration: reduce ? 0 : 0.5, ease: 'expo.out' });
+      if (!reduce) gsap.fromTo($$('.nav__view.is-on > *', panel), { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: 0.4, stagger: 0.03 });
+      return;
+    }
     navOpen = true;
     nav.classList.add('is-open');
-    $$('[data-panel], .nav__toggle', nav).forEach((b) => b.setAttribute('aria-expanded', 'true'));
+    zeigeView(v);
+    $('.nav__toggle', nav).setAttribute('aria-expanded', 'true');
     const t = $('.nav__toggle-txt'); if (t) t.textContent = t.dataset.open;
-    const shell = $('.nav__shell', nav); if (!gsap.isTweening(shell) || !shell.dataset.w) shell.dataset.w = shell.offsetWidth; gsap.to(shell, { width: Math.max(shell.offsetWidth, Math.min(desktop.matches ? 760 : 420, innerWidth - 32)), duration: reduce ? 0 : 0.6, ease: 'expo.out' });
+    if (!gsap.isTweening(shell) || !shell.dataset.w) shell.dataset.w = shell.offsetWidth;
+    gsap.to(shell, { width: Math.max(shell.offsetWidth, breite()), duration: reduce ? 0 : 0.6, ease: 'expo.out' });
     gsap.to(panel, { height: 'auto', duration: reduce ? 0 : 0.6, ease: 'expo.out' });
-    if (!reduce) gsap.fromTo($$('.nav__m, .nav__card, .nav__note', panel).filter((e) => e.offsetParent !== null || true), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, stagger: 0.045, delay: 0.08 });
+    if (!reduce) gsap.fromTo($$('.nav__view.is-on .nav__row, .nav__view.is-on .nav__card, .nav__view.is-on .nav__themen, .nav__view.is-on .nav__note', panel), { opacity: 0, y: 14 }, { opacity: 1, y: 0, duration: 0.6, stagger: 0.04, delay: 0.08 });
   }
   function closeNav() {
     if (!navOpen) return;
@@ -125,14 +146,18 @@
     gsap.to(panel, { height: 0, duration: reduce ? 0 : 0.45, ease: 'expo.inOut' });
   }
   if (nav) {
-    const trigger = $('[data-panel]', nav), shell = $('.nav__shell', nav);
-    trigger.addEventListener('mouseenter', () => { if (desktop.matches) { clearTimeout(navTimer); openNav(); } });
-    trigger.addEventListener('focus', () => desktop.matches && openNav());
-    trigger.addEventListener('click', (e) => { if (desktop.matches && !navOpen) { e.preventDefault(); e.stopPropagation(); openNav(); } }, true);
+    const shell = $('.nav__shell', nav);
+    $$('[data-panel]', nav).forEach((trigger) => {
+      const v = trigger.dataset.panel;
+      trigger.addEventListener('mouseenter', () => { if (desktop.matches) { clearTimeout(navTimer); openNav(v); } });
+      trigger.addEventListener('focus', () => desktop.matches && openNav(v));
+      // Erster Klick öffnet das Feld, der zweite folgt dem Link
+      trigger.addEventListener('click', (e) => { if (desktop.matches && !(navOpen && navView === v)) { e.preventDefault(); e.stopPropagation(); openNav(v); } }, true);
+    });
     shell.addEventListener('mouseleave', () => { if (desktop.matches) { clearTimeout(navTimer); navTimer = setTimeout(closeNav, 180); } });
     shell.addEventListener('mouseenter', () => clearTimeout(navTimer));
     $$('.nav__link:not([data-panel])', nav).forEach((l) => l.addEventListener('mouseenter', () => { if (desktop.matches) { clearTimeout(navTimer); navTimer = setTimeout(closeNav, 120); } }));
-    $('.nav__toggle', nav).addEventListener('click', () => (navOpen ? closeNav() : openNav()));
+    $('.nav__toggle', nav).addEventListener('click', () => (navOpen ? closeNav() : openNav('')));
     document.addEventListener('keydown', (e) => e.key === 'Escape' && closeNav());
     document.addEventListener('click', (e) => { if (navOpen && !nav.contains(e.target)) closeNav(); });
     let navY = 0;

@@ -45,8 +45,22 @@ for (const lang of ['de', 'en']) {
   c.pricing = x.pricing; c.blog = x.blog; c.pv = pv[lang];
   c.faq.mail = recht.email;
   // Preise vorerst offline (Nutzer 7.12.: erst Warteliste, dann Closed Beta)
-  c.nav.items.push({ label: x.nav.blog, href: x.blog.slug + '/', page: true });
   const prod = PRODUKT[lang];
+  // Menü: drei Klappfelder (Konzept 10.12. nach Mobbin/Jasper): Produkt, Für wen, Ressourcen
+  const fuerWen = c.nav.items.find((it) => it.panel);
+  c.nav.items = [
+    { label: t.produkt, href: '#so-funktionierts', panel: 'produkt' },
+    { label: fuerWen.label, href: fuerWen.href, panel: 'wer' },
+    { label: t.ressourcen, href: x.blog.slug + '/', page: true, panel: 'res' },
+  ];
+  c.nav.produkt = prod.map((p) => ({ label: p.nav, href: p.slug.replace(/^en\//, ''), text: p.h.filter(Boolean).join(' ') }));
+  c.nav.res = [
+    { label: x.nav.blog, href: x.blog.slug + '/', text: de ? 'Artikel zu Machbarkeit, Baurecht und Grundrissen.' : 'Articles on feasibility, zoning and floor plans.' },
+    { label: t.glossar, href: de ? 'glossar/' : 'glossary/', text: de ? 'Begriffe von GRZ bis Wohnungsmix.' : 'Terms from FAR to unit mix.' },
+    { label: t.newsletter, href: 'newsletter/', text: de ? 'Höchstens einmal im Monat.' : 'At most once a month.' },
+    { label: t.kontakt, href: de ? 'kontakt/' : 'contact/', text: de ? 'Demo an Ihrem Grundstück.' : 'A demo on your plot.' },
+  ];
+  c.nav.themen = de ? THEMEN.map((th) => ({ label: th.titel, href: th.slug + '/' })) : [];
   c.footer.cols = [
     { h: t.produkt, links: prod.map((p) => [p.nav, '~' + p.slug.replace(/^en\//, '')]).concat([[de ? 'Warteliste' : 'Waitlist', '~' + (de ? 'warteliste/' : 'waitlist/')]]) },
     c.footer.cols[1],

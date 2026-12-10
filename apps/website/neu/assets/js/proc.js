@@ -530,9 +530,9 @@
 
   /* ---------- 3 · Baukörper: 128 Varianten im Tempo der App → engere Wahl mit Abstandsflächen → zwei L-Formen, die so stehen bleiben ---------- */
   function scene3(ui, ask, el, me) {
-    const X = T.s3, N = 128, FIN = 9016, AREA = 3565.7, G0 = 0.07, G1 = 0.6;
+    const X = T.s3, N = 128, FIN = 9071, AREA = 3565.7, G0 = 0.07, G1 = 0.6;
     // engere Wahl: nur Varianten ohne verletzte Abstandsfläche (die L-Form mit Hochpunkt fällt heraus)
-    const KEYS = ['u', 'o', 'll'], CLK = [0.68, 0.77, 0.86], INFO = [[10036, 2.81], [12298, 3.45], [FIN, 2.53]], RATE = [[2, 1, 2, 1], [2, 0, 2, 0], [2, 2, 1, 2]];
+    const KEYS = ['u', 'o', 'll'], CLK = [0.68, 0.77, 0.86], INFO = [[10036, 2.81], [12298, 3.45], [FIN, 2.54]], RATE = [[2, 1, 2, 1], [2, 0, 2, 0], [2, 2, 1, 2]];
     const OPTS = X.opts.slice(1), WHY = X.why.slice(1);
     const sp = side(el, `<div class="sp-seg"><span class="on">${X.tabs[0]}</span><span>${X.tabs[1]}</span></div>
       <p class="sp-kv"><span>${X.dens}</span></p><div class="sp-chips">${X.densv.map((d, i) => `<span${i === 1 ? ' class="on"' : ''}>${d}</span>`).join('')}</div>

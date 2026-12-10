@@ -1,6 +1,7 @@
 // Seiten aus der alten Website im Stil der neuen: Blog, Glossar, Themen, Produkt, Kontakt, Newsletter, Rechtliches, 404.
 import { APP_URL, WL } from './content.mjs';
 import { page, header, footer, cta, faq, shot, live } from './templates.mjs';
+import { bau, istBau } from './bauten.mjs';
 import { esc, arrow, grain, isoScene, VARIANTS } from './parts.mjs';
 import { CLUSTER, CLUSTER_IDS, PFAD, datumText, mitVersion } from './inhalt.mjs';
 
@@ -14,7 +15,7 @@ export const L = {
     blog: 'Blog', alle: 'Alle', themen: 'Themen', min: 'Min. Lesezeit', read: 'Lesen', more: 'Weiterlesen', inhalt: 'Inhalt',
     faqH: ['Häufige', 'Fragen.'], aktualisiert: 'Aktualisiert', glossar: 'Glossar', alleBegriffe: 'Alle Begriffe', stand: 'Stand',
     blogH: ['Notizen zu Baurecht,', 'Dichte und Entwurf.'],
-    blogLead: 'Fachartikel zu Bebauungsstudie, Baurecht und parametrischen Grundrissen, für Architektur, Projektentwicklung und Kommunen.',
+    blogLead: 'Fachartikel zu Bebauungsstudie, Baurecht und parametrischen Grundrissen.',
     blogDesc: 'Fachartikel zu Volumenstudie, Machbarkeitsstudie, Baurecht und parametrischen Grundrissen: GRZ, GFZ, Abstandsflächen und Wohnungsmix verständlich erklärt.',
     glossarH: ['Glossar.', 'Begriffe kurz erklärt.'],
     glossarLead: 'Begriffe aus Bebauungsplan, Flächenberechnung und Grundrissplanung.',
@@ -47,22 +48,32 @@ const SZENE = {
 // Ausschnitte der Ablauf-Szenen der Startseite als Schleife: [Szene, von, bis, Sekunden]
 const LIVE = {
   flurstuecke: [0, 0, 0.55, 9], erreichbarkeit: [1, 0, 0.25, 7], stellplaetze: [1, 0.53, 0.75, 7], schichten: [1, 0.78, 1, 6],
-  varianten: [2, 0, 0.55, 9], modell: [2, 0.55, 1, 8],
-  grundriss: [3, 0, 0.62, 12], geschoss: [3, 0, 0.2, 6], teilung: [3, 0.2, 0.46, 7], wohnung: [3, 0.44, 0.62, 6], editor: [3, 0.62, 0.95, 8],
-  tabelle: [4, 0, 0.3, 7], wohnungen: [4, 0.36, 0.64, 7], export: [4, 0.66, 1, 8], mappe: [4, 0.66, 1, 8],
+  varianten: [2, 0, 0.9, 13], modell: [2, 0.86, 1, 6], engere: [2, 0.6, 0.9, 8], hoehe: [2, 0.92, 1, 5],
+  grundriss: [3, 0.44, 0.62, 7], geschoss: [3, 0, 0.2, 6], teilung: [3, 0.2, 0.46, 7], wohnung: [3, 0.44, 0.62, 6], editor: [3, 0.62, 0.95, 8],
+  tabelle: [4, 0, 0.5, 9], wohnungen: [4, 0.36, 0.64, 7], export: [4, 0.66, 1, 8], mappe: [4, 0.66, 1, 8],
 };
-export const szene = (r, name, alt = '') => (LIVE[name] ? live(r, LIVE[name], alt) : shot(r, SZENE[name] ?? 'rendering', alt));
+// Nachbauten (src/bauten.mjs) vor den Schleifen; alte Namen zeigen auf den passenden Nachbau
+const BAU_NAME = { plan: 'lageplan', sonne: 'schatten' };
+let SPR = 'de'; // Sprache der Seite, die gerade gebaut wird (Produkt- und Themenseiten)
+const mappeBild = (r, name, alt) => `<img class="shot shot--mappe" src="${r}assets/img/${name}.webp" alt="${esc(alt)}" loading="lazy" decoding="async">`;
+export const szene = (r, name, alt = '') => {
+  const b = BAU_NAME[name] ?? name;
+  if (istBau(b)) return bau(b, SPR, alt);
+  if (LIVE[name]) return live(r, LIVE[name], alt);
+  if (name.startsWith('mappe/')) return mappeBild(r, name, alt);
+  return shot(r, SZENE[name] ?? 'rendering', alt);
+};
 
 const hash = (s) => [...s].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) >>> 0, 7);
 const ldJson = (o) => `<script type="application/ld+json">${JSON.stringify(o).replace(/</g, '\\u003c')}</script>\n`;
 const canon = (path) => `<link rel="canonical" href="${SITE}/${path}">\n`;
 const crumbs = (items) => `<p class="crumb">${items.map(([t, h]) => (h ? `<a href="${h}">${esc(t)}</a>` : `<span>${esc(t)}</span>`)).join('<span>/</span>')}</p>`;
 
-function head(c, r, { crumb, h, lead, cls = '', extra = '' }) {
+function head(c, r, { crumb, h, lead, cls = '', extra = '', nach = '' }) {
   return `<section class="phead ${cls}">
   <div class="field field--page" aria-hidden="true">${grain('ph')}</div>
   <div class="wrap">
-    ${crumbs(crumb)}
+    ${crumbs(crumb)}${nach}
     <h1 class="h1 phead__h" data-split="hero">${esc(h[0])}${h[1] ? ` <span class="mute">${esc(h[1])}</span>` : ''}</h1>
     ${lead ? `<p class="lead phead__lead" data-split="lines">${esc(lead)}</p>` : ''}
     ${extra}
@@ -223,6 +234,7 @@ ${footer(c, r)}`;
 
 // ---------- Themen (Landingpages für Suchbegriffe, nur Deutsch) ----------
 export function themaSeite(c, r, th, alle) {
+  SPR = c.lang;
   const artikel = th.artikel.map((k) => alle.artikel.find((a) => a.lang === 'de' && (a.translationKey === k || a.slug === k))).filter(Boolean);
   const produkt = th.produkt?.href ? r + th.produkt.href.replace(/^\//, '') : '';
   const body = `${header(c, r)}
@@ -238,7 +250,7 @@ ${head(c, r, {
 </section>
 <section class="blocks blocks--light">
   <div class="wrap">
-    ${th.punkte.map(([t, tx], i) => `<article class="block" data-reveal><span class="block__n">${String(i + 1).padStart(2, '0')}</span><span class="block__tag">${esc(th.keyword)}</span><h2 class="block__t">${esc(t)}</h2><p class="block__p">${esc(tx)}</p></article>`).join('\n    ')}
+    ${th.punkte.map(([t, tx]) => `<article class="block" data-reveal><span class="block__tag">${esc(th.keyword)}</span><h2 class="block__t">${esc(t)}</h2><p class="block__p">${esc(tx)}</p></article>`).join('\n    ')}
   </div>
 </section>
 ${faq(c, th.fragen, L.de.faqH)}
@@ -254,11 +266,11 @@ function normal(s) {
   const p = s.panel || {};
   switch (s.type) {
     case 'abstandsflaechen': return { ...s, rows: p.rows, note: p.check, scene: 'abstand' };
-    case 'sonne': return { ...s, rows: p.rows, scene: 'sonne' };
-    case 'laermregel': return { ...s, items: p.detected?.[1], quote: p.quote, note: p.check, scene: s.scene || 'teilung' };
-    case 'raumausschnitte': return { ...s, rows: s.items.map(([n, w]) => [n, w]), items: null, scene: 'raeume' };
+    case 'sonne': return { ...s, rows: p.rows, scene: 'schatten' };
+    case 'laermregel': return { ...s, items: p.detected?.[1], quote: p.quote, note: p.check, scene: s.scene || 'laerm' };
+    case 'raumausschnitte': return { ...s, rows: s.items.map(([n, w]) => [n, w]), items: null, scene: 'mappe/p04' };
     case 'formate': return { ...s, groups: s.groups.map(([g, satz, rows]) => [g, rows.map(([n, f, tx]) => [`${n} · ${f.join(', ')}`, tx])]) };
-    case 'variantenvergleich': return { ...s, rows: null, table: { cols: s.cols, rows: s.rows, caption: s.caption, foot: s.foot } };
+    case 'variantenvergleich': return { ...s, rows: null, scene: 'vergleich', table: { cols: s.cols, rows: s.rows, caption: s.caption, foot: s.foot } };
     default: return s;
   }
 }
@@ -285,11 +297,14 @@ function abschnitt(r, s0, i) {
 
 export function produktSeite(c, r, p, alle, other) {
   const lang = c.lang;
+  SPR = lang;
   const weitere = alle.filter((q) => q.key !== p.key);
   const body = `${header(c, r)}
 <main id="inhalt" class="main main--sub main--light">
 ${head(c, r, {
   crumb: [[c.sub.back, r + (c.home || '')], [L[lang].produkt], [p.nav]], h: p.h, lead: p.lead, cls: 'phead--product',
+  // Die fünf Produktseiten als Leiste (Mobbin: ClickUp, incident.io), die aktuelle unterstrichen
+  nach: `<nav class="ptabs" aria-label="${esc(L[lang].produkt)}">${alle.map((q) => `<a href="${r}${q.slug}"${q.key === p.key ? ' aria-current="page"' : ''}>${esc(q.nav)}</a>`).join('')}</nav>`,
   extra: `<div class="phead__cta"><a class="pill pill--accent pill--lg" href="${WL(c)}"><span>${esc(c.nav.cta)}</span>${arrow}</a></div>${p.hero ? `<div class="phead__shot" data-reveal>${szene(r, p.hero.scene || 'export', p.hero.alt || p.lead)}</div>` : ''}`,
 })}
 ${p.sections.map((s, i) => abschnitt(r, s, i)).join('\n')}

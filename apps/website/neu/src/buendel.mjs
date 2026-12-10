@@ -5,5 +5,5 @@ export const CSS_LISTE = ['site.css', 'feat-park.css', 'feat-look.css', 'feat-bi
 export const JS_LISTE = [
   'vendor/gsap.min.js', 'vendor/ScrollTrigger.min.js', 'vendor/SplitText.min.js', 'vendor/lenis.min.js', 'vendor/hairline-kernel.js',
   'js/hairline-embed.js', 'js/hairline-figures.js', 'js/neigung.js', 'js/proc.js', 'js/main.js', 'js/feat-3d.js',
-  'js/parking-engine.js', 'js/feat-park.js', 'js/feat-look.js', 'js/feat-bim.js',
+  'js/parking-engine.js', 'js/feat-park.js', 'js/feat-look.js', 'js/feat-bim.js', 'js/bauten.js',
 ];

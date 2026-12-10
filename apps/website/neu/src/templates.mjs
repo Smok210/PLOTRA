@@ -1,5 +1,6 @@
 const V = Date.now().toString(36);
 import { APP_URL, WL } from './content.mjs';
+import { bau } from './bauten.mjs';
 import { esc, em, mark, logo, arrow, plus, check, spin, grain, isoScene, topPlan, floorPlan, VARIANTS } from './parts.mjs';
 
 const pad2 = (n) => String(n).padStart(2, '0');
@@ -54,7 +55,28 @@ export function figure(name, theme = '') {
 export function header(c, r, { home = false } = {}) {
   const base = home ? '' : `${r}${c.home}`;
   const to = (it) => (it.page ? `${r}${c.home}${it.href}` : `${base}${it.href}`);
-  const link = (it) => `<a class="nav__link" href="${to(it)}"${it.panel ? ' data-panel aria-expanded="false"' : ''}>${esc(it.label)}${it.panel ? '<svg class="nav__caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</a>`;
+  const link = (it) => `<a class="nav__link" href="${to(it)}"${it.panel ? ` data-panel="${it.panel}" aria-expanded="false"` : ''}>${esc(it.label)}${it.panel ? '<svg class="nav__caret" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 3.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>' : ''}</a>`;
+  const seite = (h) => `${r}${c.home}${h}`;
+  const zeile = (it) => `<a class="nav__row" href="${seite(it.href)}"><span class="nav__row-t">${esc(it.label)}</span>${it.text ? `<span class="nav__row-p">${esc(it.text)}</span>` : ''}</a>`;
+  const kopf = (it) => `<p class="nav__vh">${esc(it.label)}</p>`;
+  const [iProd, iWer, iRes] = c.nav.items;
+  const de = c.lang === 'de';
+  // Drei Ansichten in einem Feld; am Rechner zeigt das Feld die Ansicht des berührten Eintrags, am Handy alle untereinander
+  const views = `<div class="nav__view" data-view="produkt">${kopf(iProd)}<div class="nav__rows">${(c.nav.produkt || []).map(zeile).join('')}</div>
+            <p class="nav__note"><span>${de ? 'Vom Grundstück zum Grundriss in fünf Schritten.' : 'From plot to floor plan in five steps.'}</span><a class="nav__note-lang" href="${to(iProd)}">${de ? 'Ablauf ansehen' : 'See the process'}</a></p></div>
+          <div class="nav__view" data-view="wer">${kopf(iWer)}<div class="nav__cards">
+            ${c.audience.items
+              .map(
+                (a) => `<a class="nav__card" href="${audUrl(c, r, a.key)}" data-hairline-card>
+              <span class="nav__card-fig">${figure(a.fig)}</span>
+              <span class="nav__card-t">${esc(a.label)}</span>
+              <span class="nav__card-p">${esc(a.text)}</span>
+            </a>`
+              )
+              .join('')}
+          </div>
+          <p class="nav__note">${esc(c.nav.panelNote)}</p></div>
+          <div class="nav__view" data-view="res">${kopf(iRes)}<div class="nav__res${(c.nav.themen || []).length ? '' : ' nav__res--eins'}"><div class="nav__rows">${(c.nav.res || []).map(zeile).join('')}</div>${(c.nav.themen || []).length ? `<div class="nav__themen"><p class="nav__th">${de ? 'Themen' : 'Topics'}</p>${c.nav.themen.map((it) => `<a href="${seite(it.href)}">${esc(it.label)}</a>`).join('')}</div>` : ''}</div></div>`;
   return `<header class="hdr">
   ${logo(`${r}${c.home}` || './', 'hdr__logo')}
   <nav class="nav" aria-label="${c.lang === 'de' ? 'Hauptnavigation' : 'Main navigation'}">
@@ -68,19 +90,7 @@ export function header(c, r, { home = false } = {}) {
       </div>
       <div class="nav__panel" id="nav-panel">
         <div class="nav__panel-in">
-          <div class="nav__mobile">${c.nav.items.map((it) => `<a class="nav__m" href="${to(it)}">${esc(it.label)}</a>`).join('')}</div>
-          <div class="nav__cards">
-            ${c.audience.items
-              .map(
-                (a, i) => `<a class="nav__card" href="${audUrl(c, r, a.key)}" data-hairline-card>
-              <span class="nav__card-fig">${figure(a.fig)}</span>
-              <span class="nav__card-t">${esc(a.label)}</span>
-              <span class="nav__card-p">${esc(a.text)}</span>
-            </a>`
-              )
-              .join('')}
-          </div>
-          <p class="nav__note">${esc(c.nav.panelNote)}</p>
+          ${views}
         </div>
       </div>
     </div>
@@ -409,7 +419,7 @@ function exportSec(c, r) {
       </div>
       <ul class="exp__list">
         <li class="exp__row exp__row--pdf" data-exp="pdf"><span class="exp__i">01</span><span class="exp__t">${esc(c.exp.pdf.t)}</span><span class="exp__d">${esc(c.exp.pdf.d)}</span></li>
-        ${c.exp.formats.map(([t, d], i) => `<li class="exp__row" data-exp="${t}"><span class="exp__i">${pad2(i + 2)}</span><span class="exp__t">${esc(t)}</span><span class="exp__d">${esc(d)}</span></li>`).join('')}
+        ${c.exp.formats.map(([t, d], i) => `<li class="exp__row" data-exp="${t}"><span class="exp__t">${esc(t)}</span><span class="exp__d">${esc(d)}</span></li>`).join('')}
       </ul>
       <div class="exp__stage">
         <button class="fan" type="button" data-fan aria-label="${esc(c.exp.pdf.hint)}">
@@ -469,11 +479,17 @@ ${footer(c, r, { home: true })}`;
 
 // ---------- Unterseiten ----------
 // Nahaufnahmen aus der App je Abschnitt (assets/img/…)
+// Strings sind Bilder, { bau } die Nachbauten aus src/bauten.mjs, { live } Ausschnitte der Startseiten-Szenen
 const BLOCKBILD = {
-  dev: ['app/law', 'app/city', 'app/fac-holz', 'mappe/p02'],
-  arch: ['app/fac-klinker', 'app/arch', 'app/law', 'mappe/p04'],
-  city: ['app/park', 'app/sun-simulation', 'mappe/p06', 'app/city'],
+  dev: [{ bau: 'lageplan' }, { bau: 'laerm' }, { bau: 'vergleich' }, { bau: 'ausgabe' }],
+  arch: [{ live: [2, 0, 0.9, 13] }, { bau: 'wohnung' }, { bau: 'abstand' }, { bau: 'ausgabe' }],
+  city: [{ bau: 'lageplan' }, { bau: 'schatten' }, { bau: 'vergleich' }, 'app/city'],
 };
+// Bild zur Kennzahlenkarte: die Seite der Machbarkeitsstudie mit genau diesen Werten
+const KPIBILD = { dev: 'mappe/p02', arch: 'mappe/p04', city: 'app/city' };
+const blockBild = (c, r, b, alt) => (typeof b === 'string'
+  ? `<img src="${r}assets/img/${b}.webp"${b.startsWith('app/') ? bildDunkel(r, b.slice(4)) : ''} alt="${esc(alt)}" loading="lazy" decoding="async">`
+  : b.bau ? bau(b.bau, c.lang, alt) : live(r, b.live, alt));
 export function subPage(c, r, key, other) {
   const p = c.sub.pages[key];
   const figTheme = p.theme === 'sage' ? '' : 'dark';
@@ -499,10 +515,10 @@ export function subPage(c, r, key, other) {
     ${p.blocks
       .map(
         ([tag, t, tx], i) => `<article class="block block--bild" data-reveal>
-      <div class="block__txt"><span class="block__tag">${pad2(i + 1)} · ${esc(tag)}</span>
+      <div class="block__txt"><span class="block__tag">${esc(tag)}</span>
       <h2 class="block__t">${esc(t)}</h2>
       <p class="block__p">${esc(tx)}</p></div>
-      <figure class="block__fig${/^mappe|city|arch/.test(BLOCKBILD[key][i]) ? ' block__fig--ganz' : ''}"><img src="${r}assets/img/${BLOCKBILD[key][i]}.webp"${BLOCKBILD[key][i].startsWith('app/') ? bildDunkel(r, BLOCKBILD[key][i].slice(4)) : ''} alt="${esc(t)}" loading="lazy" decoding="async"></figure>
+      <figure class="block__fig${typeof BLOCKBILD[key][i] === 'string' && /^mappe|city|arch/.test(BLOCKBILD[key][i]) ? ' block__fig--ganz' : ''}${typeof BLOCKBILD[key][i] === 'string' ? '' : ' block__fig--bau'}">${blockBild(c, r, BLOCKBILD[key][i], t)}</figure>
     </article>`
       )
       .join('')}
@@ -514,7 +530,7 @@ export function subPage(c, r, key, other) {
     <div><h2 class="h1" data-split="lines">${esc(p.quoteH)}</h2><p class="lead" data-reveal>${esc(p.quoteP)}</p></div>
     <div class="proof__card" data-tilt data-reveal>
       <div class="proof__in">
-        <div class="proof__viz proof__viz--img">${shot(r, { dev: 'rendering', arch: 'arch', city: 'city' }[key], p.kpiNote)}</div>
+        <div class="proof__viz proof__viz--img${KPIBILD[key].startsWith('mappe/') ? ' proof__viz--mappe' : ''}">${blockBild(c, r, KPIBILD[key], p.kpiNote)}</div>
         <div class="proof__kpis">${p.kpis.map(([n, l]) => `<div><b>${esc(n)}</b><span>${esc(l)}</span></div>`).join('')}</div>
         <p class="proof__note">${esc(p.kpiNote)}</p>
       </div>

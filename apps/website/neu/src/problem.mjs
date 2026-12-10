@@ -4,12 +4,12 @@
 // Die Quellen stehen im Impressum (src/seiten.mjs, Abschnitt „Quellen“), nicht mehr unter dem Diagramm.
 export const pv = {
   de: {
-    h: ['Deutschland baut zu wenig.', 'Der Bau-Turbo hilft nur, wenn Grundstücke schneller geprüft werden.'],
+    h: ['Deutschland baut zu wenig.', 'PLOTRA prüft Varianten, Machbarkeit und Genehmigungsfähigkeit im Tempo des Bau-Turbos.'],
     chart: { label: 'Wohnungen je Jahr', unit: '1 Feld = 1.000 Wohnungen', done: [206600, 'fertig 2025'], goal: [400000, 'Ziel'], gap: 'fehlen' },
     sum: 'PLOTRA zeigt in Minuten, was auf einem Grundstück möglich ist.',
   },
   en: {
-    h: ['Germany is not building enough.', 'The “Bau-Turbo” only helps if plots are assessed faster.'],
+    h: ['Germany is not building enough.', 'PLOTRA checks options, feasibility and approvability at the pace of the “Bau-Turbo”.'],
     chart: { label: 'Homes per year', unit: '1 square = 1,000 homes', done: [206600, 'completed 2025'], goal: [400000, 'target'], gap: 'missing' },
     sum: 'PLOTRA shows in minutes what is possible on a plot.',
   },

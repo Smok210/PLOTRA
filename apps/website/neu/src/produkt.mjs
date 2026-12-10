@@ -46,7 +46,7 @@ export const PRODUKT = {
           h: ['Die Lage', 'für Fußwege und Stellplätze.'],
           cards: [
             { t: 'Weniger Stellplätze durch die Lage', text: 'Straßenbahn in 70 m, alle fünf Minuten: Nach Dresdner Satzung mindert die Lage den Bedarf, im Beispiel auf 45 Stellplätze.', scene: 'stellplaetze', alt: 'Haltestelle in 70 m mit Takt; Rechnung nach Stellplatzsatzung, im Beispiel 45 Stellplätze' },
-            { t: 'Was zu Fuß erreichbar ist', text: 'Fußwege zu Haltestelle, Supermarkt, Schule und Park, gemessen auf dem Wegenetz.', scene: 'erreichbarkeit', delay: 300, alt: 'Umrisse für 5, 10 und 15 Minuten zu Fuß um das Grundstück, darin die Ziele nach Thema' },
+            { t: 'Was zu Fuß erreichbar ist', text: 'Fußwege zu Haltestelle, Supermarkt und Kita, gemessen auf dem Wegenetz.', scene: 'erreichbarkeit', delay: 300, alt: 'Umrisse für 5, 10 und 15 Minuten zu Fuß um das Grundstück, darin die Ziele nach Thema' },
           ],
         },
         {
@@ -93,7 +93,7 @@ export const PRODUKT = {
             rows: [['Tiefe', '0,4 H'], ['Mindestens', '3,0 m'], ['Landesrecht', 'SächsBO'], ['Konfliktfläche', '0 m²']],
             check: 'Alle Abstandsflächen eingehalten',
           },
-          alt: 'Ausschnitt aus PLOTRA: zwei L-Formen mit fünf und sechs Geschossen, um sie herum die gestrichelten Abstandsflächen auf dem Grundstück',
+          alt: 'Lageplan der zwei L-Formen mit ihren Abstandsflächen; Haus 1 wird von fünf auf neun Geschosse gezogen, eine Fläche läuft über die Grenze, bei fünf Geschossen halten wieder alle 20 Wände'
         },
       ],
     },
@@ -105,7 +105,7 @@ export const PRODUKT = {
       desc: 'Grundrisse in PLOTRA: generierte, möblierte Typengrundrisse je Hausabschnitt, Rettungswege gemessen, Schlafräume zur ruhigen Seite, vorgeprüft nach Landesbauordnung.',
       h: ['Möblierte Grundrisse', 'für jede Wohnung.'],
       lead: 'PLOTRA generiert je Hausabschnitt einen Typengrundriss mit Wänden, Türen, Fenstern und Möbeln und prüft ihn nach Landesbauordnung vor. Im Beispiel sind es 79 Wohnungen.',
-      hero: { scene: 'grundriss', alt: 'Grundriss von Bauteil 1 im 1. Obergeschoss zeichnet sich: vier Wohnungen mit zwei und drei Zimmern, möbliert und beschriftet' },
+      hero: { scene: 'grundriss', alt: '1. Obergeschoss beider Häuser: Haus 2 wird fertig generiert, dann stehen alle Wohnungen mit Wänden, Türen und Möbeln' },
       sections: [
         {
           type: 'kapitel',
@@ -124,20 +124,21 @@ export const PRODUKT = {
           ruhig: true,
           h: ['Wohnungen wählen', 'und im Plan ändern.'],
           cards: [
-            { t: 'Wohnung wählen', text: 'Ein Klick zeigt Zimmer, Wohnfläche und jeden Raum.', scene: 'wohnung', alt: 'Wohnung 1 wird gewählt: 3 Zimmer, 75,5 m² Wohnfläche, Räume mit Flächen' },
+            { t: 'Wohnung wählen', text: 'Ein Klick zeigt Zimmerzahl, Wohnfläche und den Rettungsweg.', scene: 'wohnung', alt: '1. Obergeschoss beider Häuser mit 19 Wohnungen nach Zimmerzahl; nacheinander werden eine Drei-, eine Zwei- und eine Vierzimmerwohnung gewählt' },
             { t: 'Per Drag & Drop ändern', text: 'Türen, Wände und Möbel verschieben, Flächen und Bewegungsflächen rechnen mit.', scene: 'editor', delay: 300, alt: 'Im Editor wird eine Tür versetzt und ein Bett verschoben; die Bewegungsflächen erscheinen' },
           ],
         },
         {
           type: 'raumausschnitte',
-          h: ['Räume mit Flächen.', ''],
-          lead: 'Ausschnitte aus Bauteil 1 im 1. Obergeschoss, alle im gleichen Maßstab.',
+          h: ['Jedes Geschoss', 'in der Mappe.'],
+          lead: 'Haus 1 im 1. Obergeschoss, wie es in der Machbarkeitsstudie steht: 13 Wohnungen auf 968 m².',
           items: [
-            ['Wohnküche', '26,0 m²', 'Grundrissausschnitt: Wohnküche mit 26,0 m², Küchenzeile und Esstisch'],
-            ['Bad und Zimmer', '5,3 m² · 11,5 m²', 'Grundrissausschnitt: Bad mit 5,3 m² und Zimmer mit 11,5 m², davor die Diele'],
-            ['Treppenhaus', 'mit Aufzug', 'Grundrissausschnitt: Treppenhaus mit Treppe und Aufzug'],
-            ['Zwei Schlafzimmer', '17,3 m² · 16,0 m²', 'Grundrissausschnitt: zwei Schlafzimmer mit 17,3 m² und 16,0 m²'],
+            ['1 Zimmer', '1 · 49,5 m²'],
+            ['2 Zimmer', '4 · Ø 60,5 m²'],
+            ['3 Zimmer', '5 · Ø 77,2 m²'],
+            ['4 Zimmer', '3 · Ø 96,7 m²'],
           ],
+          alt: 'Seite der Machbarkeitsstudie: Grundriss von Haus 1 im 1. Obergeschoss, Wohnungen nach Zimmerzahl eingefärbt, daneben die Tabelle mit 13 Wohnungen und 968 m²',
         },
         {
           type: 'laermregel',
@@ -146,10 +147,10 @@ export const PRODUKT = {
           panel: {
             title: 'Detaillierte Grundrisse',
             detected: ['Erkannt', [['Landesrecht', 'SächsBO, aus dem Standort'], ['Straßenlärm', 'aus der Lärmkarte'], ['Hauptwindrichtung', 'aus der DWD-Windrose']]],
-            quote: 'Straßenlärm wirkt auf die Straßenseite der Häuser: Schlafräume gehen zur ruhigen Seite, Wohnräume dürfen zur Straße. Die Windrichtung hält Balkone aus dem Wind.',
+            quote: 'Straßenlärm wirkt auf die Straßenseite der Häuser: Schlafräume gehen zur ruhigen Seite, Wohnräume dürfen zur Straße. Balkone legt PLOTRA nach der Windrose auf die windabgewandte Seite.',
             check: 'Rechtsprüfung bestanden',
           },
-          alt: 'Ausschnitt aus einem Grundriss in PLOTRA: Wohnküche 35,2 m², Bad 4,3 m², Schlafen 15,2 m², Diele, Treppenhaus mit Aufzug',
+          alt: 'Lageplan: Lärm breitet sich von Leipziger Straße und Hedwigstraße aus, die Fassaden zur Straße färben sich, dahinter liegen Wohnen zur Straße und Schlafen zur ruhigen Seite',
         },
       ],
     },
@@ -178,10 +179,9 @@ export const PRODUKT = {
         {
           type: 'sonne',
           h: ['Schatten zu jeder Stunde.', ''],
-          lead: 'Im Bild der 21. Juni um 18 Uhr mit der vorhandenen Nachbarbebauung. Dazu kommen die direkten Sonnenstunden je Fassade.',
-          image: '/img/app/sonne-buehne.jpg',
+          lead: 'Im Beispiel der 21. Juni von 8 bis 20 Uhr, Halt um 18 Uhr. In der App werfen auch die Nachbargebäude Schatten, dazu kommen die direkten Sonnenstunden je Fassade.',
           panel: { rows: [['Ansicht', 'Schatten'], ['Datum', '21. Juni'], ['Uhrzeit', '18:00'], ['Weitere Ansicht', 'Direkte Sonnenstunden']] },
-          alt: 'PLOTRA: Schattenwurf der Häuser und der Nachbarbebauung am 21. Juni um 18 Uhr',
+          alt: 'Lageplan der zwei L-Formen: Der Schatten wandert am 21. Juni von 8 bis 20 Uhr um die Häuser und hält um 18 Uhr',
         },
         {
           type: 'variantenvergleich',
@@ -199,11 +199,12 @@ export const PRODUKT = {
       slug: 'produkt/export/',
       nav: 'Export',
       title: 'Export',
-      desc: 'Export aus PLOTRA: Grundstücksexposé je Variante, A3 oder A4 als PDF, dazu PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.',
+      desc: 'Export aus PLOTRA: Grundstücksexposé je Variante, A3 oder A4 als PDF, dazu PNG, DXF, Rhino 3DM, OBJ, GLB, IFC und XLSX.',
       h: ['Exposé als PDF,', 'Dateien für CAD und BIM.'],
       lead: 'Das Grundstücksexposé als PDF in A3 oder A4, dazu DXF, 3DM, IFC und XLSX.',
       hero: {
-        component: 'AusgabeFenster',
+        scene: 'ausgabe',
+        alt: 'Exportmenü mit acht Formaten; nacheinander entstehen PDF, DXF, 3DM, IFC und XLSX der Variante 1',
         files: [
           ['PDF', 'Exposé', 'Präsentationsblätter in A3 oder A4'],
           ['DXF', 'Pläne', 'Grundrisse fürs CAD'],
@@ -224,7 +225,7 @@ export const PRODUKT = {
               ['Bild', ['PNG'], 'Die 3D-Ansicht wie am Bildschirm'],
             ]],
             ['Weiterzeichnen', 'Für CAD und Grafik.', [
-              ['Lageplan', ['DXF', 'SVG'], 'Grundstück, Zonen, Gebäude, Stellplätze, Bäume'],
+              ['Lageplan', ['DXF'], 'Grundstück, Zonen, Gebäude, Stellplätze, Bäume'],
               ['Grundrisse', ['DXF'], 'Wohnungen, Räume und Kerne aller Geschosse'],
             ]],
             ['Modellieren', 'Für Rhino, 3D und BIM.', [
@@ -317,8 +318,7 @@ export const PRODUKT = {
             rows: [['Depth', '0.4 H'], ['Minimum', '3.0 m'], ['State law', 'SächsBO'], ['Conflict area', '0 m²']],
             check: 'All setback areas met',
           },
-          // EN: Lageplan als Vektor (Lageplan abstand), alt = aria-label
-          alt: 'Site plan: two L-shapes with five and six floors, around them the setback areas on the plot',
+          alt: 'Site plan of the two L-shapes with their setback areas; building 1 is pulled from five to nine storeys, one area crosses the boundary, at five storeys all 20 walls comply again',
         },
       ],
     },
@@ -330,7 +330,7 @@ export const PRODUKT = {
       desc: 'Floor plans in PLOTRA: generated, furnished typical floor plans per building section, escape routes measured, bedrooms on the quiet side, pre-checked against German state building law.',
       h: ['Furnished floor plans', 'for every unit.'],
       lead: 'PLOTRA generates a typical floor plan per building section with walls, doors, windows and furniture and pre-checks it against German state building law. The example has 79 units.',
-      hero: { scene: 'grundriss', alt: 'The floor plan of section 1 on the first floor is drawn: four units with two and three rooms, furnished and labelled' },
+      hero: { scene: 'grundriss', alt: 'First floor of both buildings: building 2 finishes generating, then all units stand with walls, doors and furniture' },
       sections: [
         {
           type: 'kapitel',
@@ -349,20 +349,21 @@ export const PRODUKT = {
           ruhig: true,
           h: ['Select units', 'and change them in the plan.'],
           cards: [
-            { t: 'Select a unit', text: 'One click shows rooms, living area and every space.', scene: 'wohnung', alt: 'Unit 1 is selected: 3 rooms, 75.5 m² living area, rooms with areas' },
+            { t: 'Select a unit', text: 'One click shows the room count, living area and escape route.', scene: 'wohnung', alt: 'First floor of both buildings with 19 units by room count; a three-, a two- and a four-room unit are selected in turn' },
             { t: 'Change by drag and drop', text: 'Move doors, walls and furniture, and areas and clearances update.', scene: 'editor', delay: 300, alt: 'In the editor a door is moved and a bed shifted; the clearances appear' },
           ],
         },
         {
           type: 'raumausschnitte',
-          h: ['Rooms with areas.', ''],
-          lead: 'Details from section 1 on the first floor, all at the same scale.',
+          h: ['Every storey', 'in the report.'],
+          lead: 'Building 1 on the first floor, as it appears in the feasibility study: 13 units on 968 m².',
           items: [
-            ['Living/kitchen', '26.0 m²', 'Floor plan detail: living/kitchen with 26.0 m², kitchen run and dining table'],
-            ['Bath and room', '5.3 m² · 11.5 m²', 'Floor plan detail: bath with 5.3 m² and room with 11.5 m², the hall in front'],
-            ['Staircase', 'with lift', 'Floor plan detail: staircase with stairs and lift'],
-            ['Two bedrooms', '17.3 m² · 16.0 m²', 'Floor plan detail: two bedrooms with 17.3 m² and 16.0 m²'],
+            ['1 room', '1 · 49.5 m²'],
+            ['2 rooms', '4 · avg. 60.5 m²'],
+            ['3 rooms', '5 · avg. 77.2 m²'],
+            ['4 rooms', '3 · avg. 96.7 m²'],
           ],
+          alt: 'Page of the feasibility study: floor plan of building 1 on the first floor, units coloured by room count, next to it the table with 13 units and 968 m²',
         },
         {
           type: 'laermregel',
@@ -374,9 +375,7 @@ export const PRODUKT = {
             quote: 'Road noise hits the street side of the buildings: bedrooms face the quiet side, living rooms may face the street. The wind direction keeps balconies out of the wind.',
             check: 'Legal check passed',
           },
-          // EN: statt Planausschnitt die SzenenBild-Szene 'grundriss'
-          scene: 'grundriss',
-          alt: 'Floor plan of section 1 on the first floor: four units with two and three rooms, furnished and labelled',
+          alt: 'Site plan: noise spreads from Leipziger Straße and Hedwigstraße, the façades facing the street change colour, behind them living rooms face the street and bedrooms the quiet side',
         },
       ],
     },
@@ -412,13 +411,12 @@ export const PRODUKT = {
             ['Sun hours', 'Direct sun hours per facade, for daylight and balconies.'],
             ['Neighbours included', 'Neighbouring buildings and trees from public 3D data.'],
           ],
-          scene: 'modell',
-          dauer: 3000,
-          alt: 'The buildings and their shadow among the neighbouring buildings',
+          scene: 'schatten',
+          alt: 'Site plan of the two L-shapes: on 21 June the shadow moves around the buildings from 8 am to 8 pm and pauses at 6 pm',
         },
         {
           type: 'variantenvergleich',
-          h: ['Option comparison.', ''],
+          h: ['Scenario comparison.', ''],
           lead: 'The chosen L-shapes as the reference, next to the U-shape from the shortlist with 11 % more GFA and FAR.',
           caption: 'Scenario comparison Leipziger Straße 1: scenario 1 of two L-shapes as reference against scenario 2 U-shape',
           cols: ['Figure', ['Scenario 1', 'L-shapes', 'Reference'], ['Scenario 2', 'U-shape', '']],
@@ -432,11 +430,12 @@ export const PRODUKT = {
       slug: 'en/product/export/',
       nav: 'Export',
       title: 'Export',
-      desc: 'Export from PLOTRA: a site report per scenario, A3 or A4 as PDF, plus PNG, SVG, DXF, Rhino 3DM, OBJ, GLB, IFC and XLSX.',
+      desc: 'Export from PLOTRA: a site report per scenario, A3 or A4 as PDF, plus PNG, DXF, Rhino 3DM, OBJ, GLB, IFC and XLSX.',
       h: ['Site report as PDF,', 'files for CAD and BIM.'],
       lead: 'The site report as a PDF in A3 or A4, plus DXF, 3DM, IFC and XLSX.',
       hero: {
-        component: 'AusgabeFenster',
+        scene: 'ausgabe',
+        alt: 'Export menu with eight formats; PDF, DXF, 3DM, IFC and XLSX of option 1 are created in turn',
         files: [
           ['PDF', 'Site report', 'Presentation sheets in A3 or A4'],
           ['DXF', 'Plans', 'Floor plans for CAD'],
@@ -456,7 +455,7 @@ export const PRODUKT = {
               ['Image', ['PNG'], 'The 3D view as on screen'],
             ]],
             ['Keep drawing', 'For CAD and graphics.', [
-              ['Site plan', ['DXF', 'SVG'], 'Plot, zones, buildings, parking spots, trees'],
+              ['Site plan', ['DXF'], 'Plot, zones, buildings, parking spots, trees'],
               ['Floor plans', ['DXF'], 'Units, rooms and cores of all floors'],
             ]],
             ['Model', 'For Rhino, 3D and BIM.', [
