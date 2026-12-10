@@ -3024,7 +3024,7 @@
       {/if}
       {#if editing}<PlanToolBar tool={draw.tool} guides={draw.guides.length} onselect={selectDrawTool} onclearguides={() => draw.clearGuides()} />{/if}
       {#if editing}<PlanSnapBar on={snapOn} kinds={snapKinds} ontoggle={toggleSnapKind} onmaster={toggleSnap} />{/if}
-      {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
+      {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} ground={groundPlans ? groundPlans.map((g) => ({ blockIndex: g.blockIndex, variant: g.variant })) : null} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
         <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
           <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />

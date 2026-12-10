@@ -7,6 +7,7 @@
 //   – Türen aus der Zeichnung des EG (groundFloorDraw.ts), Kernzeichnung (Treppe, Aufzug) als `drawing`.
 // Gewerbeeinheiten sind „Wohnungen“ des Modells (je Einheit mit ihrem WC), die Nebenräume samt Foyer eine gemeinsame. Gespeichert
 // wird die Bearbeitung unter der Abschnittsnummer EG_BLOCK + Abschnitt (floorplan_edits.block_index), getrennt vom Regelgeschoss.
+import { derivedKey } from './derivedKey';
 import type { FpDraw, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { parseFpModel } from './floorPlanDto';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
@@ -234,7 +235,7 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   const pts = (r: readonly P[]) => r.map(([x, y]) => ({ x, y }));
   const drawing: FpDraw[] = drw.core.filter((x) => x.p.every((p) => inBlock(p)));
   return {
-    key: `eg:${upper.key}`,
+    key: derivedKey(`eg:${upper.key}`, model),
     rank: 1,
     aborted: false,
     outline: pts(bl.outline),

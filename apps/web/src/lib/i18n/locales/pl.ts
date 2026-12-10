@@ -5353,5 +5353,6 @@ const dict: Record<string, string> = {
   "Ground floor as an editable plan: derived from the standard floor, cores and outer walls stay fixed.": "Parter jako edytowalny rzut: wyprowadzony z kondygnacji typowej, trzony i ściany zewnętrzne pozostają stałe.",
   "Partition wall": "Ściana działowa",
   "The stairwell runs through all floors and stays fixed on this floor.": "Klatka schodowa przechodzi przez wszystkie kondygnacje i na tej kondygnacji pozostaje stała.",
+  "The building or the garage below has changed since this plan was edited.": "Budynek lub garaż pod nim zmienił się od czasu edycji tego rzutu.",
 };
 export default dict;

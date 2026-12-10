@@ -10,6 +10,7 @@
 //   – Türen aus den Türen der UG-Räume; Treppe und Aufzug als Zeichnung.
 // Einheiten (Auswahl im Plan): Tiefgarage, Nebenräume, Schleusen. Modellrahmen = gebäudelokaler Rahmen. Bearbeitung unter UG_BLOCK.
 // Kellerabteile sind einzelne Räume (leichte Trennwände), Stellplätze Bauteile (Möbelart STELLPLATZ). „Alle Häuser“ zeigt das UG-Blatt.
+import { derivedKey } from './derivedKey';
 import type { FpDraw, FpDrawStyle, FpModel, FpModelDoor, FpModelFurniture, FpModelRoom, FpModelWall, FpUnit, FpVariant, PtM } from './floorPlanDto';
 import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
 import { basementPlan, type BasementLevel } from './basementPlan';
@@ -303,7 +304,7 @@ function buildVariant(lv: BasementLevel, wallT: number): FpVariant | null {
   });
   const drawing: FpDraw[] = [...lv.coreDraw.map((c) => ({ s: c.style as FpDrawStyle, k: c.kind, p: c.pts.map(([x, y]) => ({ x, y })) })), ...spotDraw];
   return {
-    key: `ug:${lv.level}`,
+    key: derivedKey(`ug:${lv.level}`, model),
     rank: 1,
     aborted: false,
     outline: ring(outlineRing as Pt[]),

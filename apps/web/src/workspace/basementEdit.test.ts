@@ -91,7 +91,7 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(computeScenarioStatistics(fx.objects as never, 0.5, (id) => planEditor.spotDelta(id)).quantities.numberOfParkingSpots).toBe(before - 1);
     // Parken-Panel: die bearbeiteten Plätze gehören der Tiefgarage unter dem Haus
     const gid = garageIdUnder(b, fx.objects as never);
-    expect(fx.objects.some((o) => o.id === gid && o.type === 'parking')).toBe(true);
+    expect((fx.objects as { id: string; type: string }[]).some((o) => o.id === gid && o.type === 'parking')).toBe(true);
     // Kerne und Räume der Nachbarhäuser bleiben fest
     expect(p.walls.filter((w) => w.kind === 'kern').length).toBe(0);
   });
