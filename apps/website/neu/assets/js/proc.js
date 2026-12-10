@@ -33,7 +33,7 @@
       opts: [['L-Form mit Hochpunkt', 'Hochpunkt an der Grundstücksecke'], ['U-Form', 'zur Bahn geschlossen, nach Norden offen'], ['Blockrand', 'geschlossener Block'], ['Zwei L-Formen', 'vermittelt Dichte, Licht, Lärm und Mix']],
       why: ['2 Abstandsflächen verletzt, offen zur Bahn', 'Hof liegt im Schatten, GFZ über dem Ziel', 'GFZ weit über dem Ziel, Hof dunkel', 'Keine Abstandsfläche verletzt, GFZ am Ziel'] },
     s4: { floor: 'Alle Häuser · 1. Obergeschoss', units: 'Wohnungen', esc: 'Rettungswege', escp: 'Laufweg bis zum Treppenraum, zulässig 35 m', max: 'Längster Weg', unit: 'Whg.', all: '19 Wohnungen geprüft',
-      div: 'Wohnungsteilung', divp: 'Grenze ziehen, Flächen und Typen rechnen mit', calc: 'Grundrisse werden berechnet', done: 'Grundrisse berechnet',
+      div: 'Wohnungsteilung', divp: 'Grenze ziehen, Flächen und Typen rechnen mit', calc: 'Grundrisse werden generiert', done: 'Grundrisse generiert',
       wall: 'Wand verschieben', wallp: 'Tür und Möbel wandern mit', bed: 'Doppelbett 180 cm', bedp: 'Ziehen und ablegen', sleep: 'Schlafen', live: 'Wohnküche',
       chk: 'Barrierefrei · DIN 18040-2', ok: 'Bestanden', one: '1 Befund', oks: ['Bewegungsfläche 1,20 m neben dem Bett', 'Bewegungsfläche 0,90 m gegenüber'], find: 'Am Fenster bleiben 0,38 m, nötig 0,90 m.', miss: 'fehlen 52 cm',
       checks: ['Rettungswege bis 35 m', 'Wohnungsteilung bearbeitet', 'Bewegungsflächen DIN 18040-2'], side: 'Geprüft' },
@@ -57,7 +57,7 @@
       opts: [['L shape with tower', 'Tower at the corner of the plot'], ['U shape', 'closed to the railway, open to the north'], ['Perimeter block', 'closed block'], ['Two L shapes', 'balances density, light, noise and mix']],
       why: ['2 setbacks violated, open to the railway', 'Courtyard in shade, FAR above target', 'FAR far above target, dark courtyard', 'No setback violated, FAR on target'] },
     s4: { floor: 'All buildings · 1st floor', units: 'apartments', esc: 'Escape routes', escp: 'Walking distance to the stairwell, 35 m allowed', max: 'Longest route', unit: 'Apt.', all: '19 apartments checked',
-      div: 'Unit division', divp: 'Drag a boundary, areas and types follow', calc: 'Calculating floor plans', done: 'Floor plans calculated',
+      div: 'Unit division', divp: 'Drag a boundary, areas and types follow', calc: 'Generating floor plans', done: 'Floor plans generated',
       wall: 'Move wall', wallp: 'Door and furniture move along', bed: 'Double bed 180 cm', bedp: 'Drag and drop', sleep: 'Bedroom', live: 'Kitchen-living',
       chk: 'Accessible · DIN 18040-2', ok: 'Passed', one: '1 finding', oks: ['Clearance 1.20 m beside the bed', 'Clearance 0.90 m opposite'], find: '0.38 m left at the window, 0.90 m required.', miss: '52 cm missing',
       checks: ['Escape routes up to 35 m', 'Unit division edited', 'Clearances DIN 18040-2'], side: 'Checked' },
@@ -689,8 +689,8 @@
     }).catch(() => {});
     if ('IntersectionObserver' in window) { const io = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) { io.disconnect(); loadPlan(); } }, { rootMargin: '150% 0px' }); io.observe(el); } else loadPlan();
     return (ctx, P) => {
-      // die Rechenphase (0,385–0,5) bekommt rund doppelt so viel Zeit, damit die Probewände zu sehen sind; der Rest läuft etwas schneller
-      const K = 0.881, a1 = 0.385 * K, a2 = a1 + 0.22, p = P < a1 ? P / K : P < a2 ? 0.385 + (P - a1) / 0.22 * 0.115 : 0.5 + (P - a2) / (1 - a2) * 0.5;
+      // die Rechenphase (0,385–0,5) bekommt rund viermal so viel Zeit, damit die Probewände zu sehen sind; der Rest läuft etwas schneller
+      const CA = 0.38, K = (1 - CA) / 0.885, a1 = 0.385 * K, a2 = a1 + CA, p = P < a1 ? P / K : P < a2 ? 0.385 + (P - a1) / CA * 0.115 : 0.5 + (P - a2) / (1 - a2) * 0.5;
       ctx.fillStyle = TB('#f7f8f7'); ctx.fillRect(0, 0, W, H);
       const escA = seg(p, 0.095, 0.115) * (1 - seg(p, 0.215, 0.235)), z1 = eio(seg(p, 0.235, 0.275)) * (1 - eio(seg(p, 0.365, 0.4)));
       const drag = eio(seg(p, 0.295, 0.345)), divA = seg(p, 0.25, 0.275) * (1 - seg(p, 0.37, 0.39)), det = eio(seg(p, 0.4, 0.47));
@@ -710,7 +710,8 @@
         const run = seg(p, 0.385, 0.4) * (1 - seg(p, 0.49, 0.5)), blk = seg(p, 0.42, 0.49);
         o(trG, run); if (trG) trG.classList.toggle('run', run > 0);
         o(sc, 1 - seg(p, 0.49, 0.5)); o(hd, p > 0.42 ? 1 : 0);
-        hdK.forEach((e, k) => o(e, k === 0 ? blk * 6 : seg(blk, (k - 1) / hdK.length, k / hdK.length + 0.06)));
+        // Abschnitte nacheinander mit deutlichem Versatz: jeder blendet kurz ein, dazwischen rechnen die übrigen weiter
+        const nB = hdK.length - 1; hdK.forEach((e, k) => o(e, k === 0 ? seg(blk, 0.97, 1) : seg(blk, (k - 1) / nB, (k - 1) / nB + 0.35 / nB)));
         ho.forEach((e) => o(e, eio(seg(p, 0, 0.03)))); hk.forEach((e) => o(e, seg(p, 0.02, 0.05)));
         hu.forEach((e, n) => o(e, seg(p, 0.03 + n * 0.003, 0.05 + n * 0.003)));
         ers.forEach((e, n) => { const a = seg(p, 0.105 + n * 0.004, 0.14 + n * 0.004); o(e, Math.min(1, a * 4) * (1 - seg(p, 0.215, 0.235))); const d = (1 - eo(a)).toFixed(3); if (e._d !== d) { e._d = d; e.firstChild.style.strokeDashoffset = d; } o(e.lastChild, seg(a, 0.8, 1)); });
