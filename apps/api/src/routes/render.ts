@@ -34,6 +34,12 @@ import {
   maskPng,
   movedBox,
   occluderMask,
+  pasteMasked,
+  raster,
+  readFloorMap,
+  ROOF_STOREY,
+  storeyLines,
+  unbuiltMask,
   ownerRegions,
   readMask,
   shadowEllipse,
@@ -44,6 +50,8 @@ import {
   type RenderTree,
   type TreeLayer,
 } from '../lib/renderLayers.js';
+import { invert, pixelHeight, project, unproject } from '../lib/viewMath.js';
+import { zipStore } from '../lib/zip.js';
 import {
   ASPECT_RATIOS,
   BACKGROUNDS,
@@ -68,13 +76,19 @@ import {
   buildFixPrompt,
   buildPlatePrompt,
   buildFurnitureRemovalPrompt,
+  buildConstructionPrompt,
+  buildCutawayPrompt,
+  buildDecomposePrompt,
   buildPlantPrompt,
+  buildRedrawPrompt,
+  buildRelightPrompt,
+  nearestAspectRatio,
+  PLANT_CATALOG,
+  PLANT_OBJECTS,
   buildShadowPrompt,
   buildSpriteCutPrompt,
   buildTreeRemovalPrompt,
   objectWord,
-  TREE_SPECIES,
-  treeSpeciesWord,
   INTERIOR_FLOORS,
   INTERIOR_LIGHTS,
   INTERIOR_WALLS,
@@ -177,6 +191,12 @@ const renderFields = z
       .max(600)
       .optional(),
     viewProj: z.array(z.number()).length(16).optional(),
+    /** Dok. 117 E8: Geschosskarte (Rot Gebäude + 1, Grün Geschoss ab 1 / 255 Dach, Blau 77) für Bauablauf und Schnitt */
+    floorMap: png64.optional(),
+    /** Dok. 117 E5: Gehwegpunkte (Welt x, y, z) zum Beleben; Sonnenstand der Aufnahme für Tag bis Nacht */
+    walkPoints: z.array(z.array(z.number()).length(3)).max(300).optional(),
+    sunAzimuthDeg: z.number().min(-360).max(720).optional(),
+    sunElevationDeg: z.number().min(-90).max(90).optional(),
     /** Fußgänger (Stufe D §6.1): Erdgeschoss je Gebäude mit Bildposition, Stadtmöbel im Bild */
     groundFloors: z
       .array(z.object({ x: z.number().min(-1.5).max(1.5), y: z.number().min(-1.5).max(1.5), use: z.enum(['shops', 'homes', 'offices']) }))
@@ -273,7 +293,7 @@ export function renderRouter(ctx: Ctx): Router {
   const toJsonRender = (row: RenderRow, admin = false) => {
     // Bauteilkarte: Legende und Bildbereiche nur intern (Prompt, Treue), nicht in der Liste
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partLegend: _pl, partPositions: _pp, partRegions, layerFiles, layerFixes, trees: _trees, treeLayers, clearedFile, viewProj, ...params } = fromJson<Record<string, unknown>>(row.params, {});
+    const { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partLegend: _pl, partPositions: _pp, partRegions, layerFiles, layerFixes, trees: _trees, treeLayers, clearedFile, viewProj, walkPoints: _wp, sequence, ...params } = fromJson<Record<string, unknown>>(row.params, {});
     const dir = path.posix.dirname(row.image_path);
     const lf = layerFiles as { environment?: string; building?: string } | undefined;
     return {
@@ -299,6 +319,10 @@ export function renderRouter(ctx: Ctx): Router {
             },
           }
         : {}),
+      // Dok. 117: Bilder ohne Baumkarte lassen sich zerlegen; Bauablauf als Bildfolge
+      ...(!params.uploaded ? { modelUrl: `/api/files/${dir}/input.png` } : {}),
+      ...(!Array.isArray(_trees) && !treeLayers ? { decomposable: true } : {}),
+      ...(Array.isArray(sequence) ? { sequence: (sequence as { floors: number; file: string }[]).map((s) => ({ floors: s.floors, url: `/api/files/${dir}/${s.file}` })) } : {}),
       ...(admin ? { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partRegions, layerFixes } : {}),
     };
   };
@@ -335,6 +359,21 @@ export function renderRouter(ctx: Ctx): Router {
 
   const extOf = (mime: string) => (mime === 'image/jpeg' ? 'jpg' : mime === 'image/webp' ? 'webp' : 'png');
   const nb3Opts = () => ({ apiKey: ctx.cfg.geminiApiKey!, model: ctx.cfg.geminiLayerModel, timeoutMs: 400_000 });
+  /**
+   * Abrechnung nach echten API-Kosten (Nutzer 11.12.: nie draufzahlen): Credits = API-Kosten × Aufschlag ÷ Wert eines Credits, aufgerundet,
+   * mindestens der Listenpreis `min`. Ist die Arbeit schon getan und reicht das Guthaben nicht ganz, wird das Verfügbare abgebucht.
+   */
+  const usdCredits = (usd: number) => Math.ceil((usd * ctx.cfg.renderCostMargin) / ctx.cfg.creditValueUsd - 1e-9);
+  const billed = (userId: string, min: number, usd: number, free = false) => {
+    const want = Math.max(min, usdCredits(usd));
+    const c = getCredits(ctx, userId);
+    return Math.max(min, Math.min(want, free ? c.free : c.license));
+  };
+  /**
+   * geschätzte Credits je Nano-Banana-3-Aufruf für die Vorab-Prüfung und die Anzeige. Echter Lauf 11.12. (2K, Denken HIGH): 0,08–0,21 $
+   * je Bild, Mittel 0,15 $ – das Denken (4 000–20 000 Tokens) kostet mehr als das Bild (0,05 $).
+   */
+  const callCredits = () => Math.max(1, usdCredits(0.15));
 
   /** Fehlende Flächen gezielt nachbessern (Dok. 115 §4.4): je Fläche ein Maskenschritt, höchstens `max`; behalten nur, wenn die Treue nicht sinkt */
   async function fixMisses(o: {
@@ -344,8 +383,9 @@ export function renderRouter(ctx: Ctx): Router {
     max: number;
     size: RenderSize;
     aspectRatio: string;
-  }): Promise<{ image: { data: Buffer; mimeType: string }; fidelity: MaterialFidelity; calls: number; fixes: LayerResult['fixes'] }> {
+  }): Promise<{ image: { data: Buffer; mimeType: string }; fidelity: MaterialFidelity; calls: number; usd: number; fixes: LayerResult['fixes'] }> {
     let { image, fidelity } = o;
+    let usd = 0;
     let calls = 0;
     const fixes: LayerResult['fixes'] = [];
     const numbers = numberBuildings(
@@ -374,6 +414,7 @@ export function renderRouter(ctx: Ctx): Router {
       });
       if (!out) continue;
       calls += out.attempts;
+      usd += out.costUsd;
       const f2 = await materialFidelity(out.data, o.parts.map, o.parts.legend, o.parts.positions);
       const kept = !!f2 && f2.score >= fidelity.score;
       console.log(`[render] Nachbesserung Gebäude ${miss.building}/${miss.part}: Treue ${fidelity.score} → ${f2?.score ?? '-'}${kept ? '' : ' (verworfen)'}`);
@@ -383,7 +424,7 @@ export function renderRouter(ctx: Ctx): Router {
         fidelity = f2!;
       }
     }
-    return { image, fidelity, calls, fixes };
+    return { image, fidelity, calls, usd, fixes };
   }
 
   /**
@@ -408,8 +449,8 @@ export function renderRouter(ctx: Ctx): Router {
     googleBackdrop: boolean;
   }): Promise<ModelResult & { prompt: string; platePrompt: string }> {
     const started = Date.now();
-    const unitUsd = ctx.cfg.renderCostUsd[o.size];
     let calls = 0;
+    let usd = 0;
     // 1) Platte: Grundlage = Modell ohne Google (falls Google an war), sonst die Umgebungsansicht; Nutzer-Referenzbilder dahinter
     const base = o.environmentModel ?? o.environment;
     const scanRef = o.environmentModel ? o.environment : undefined;
@@ -429,6 +470,7 @@ export function renderRouter(ctx: Ctx): Router {
     else {
       const out = await generateRenderImage(nb3Opts(), { images, prompt: platePrompt, imageSize: o.size, aspectRatio: o.aspectRatio, thinking: 'MEDIUM' });
       calls += out.attempts;
+      usd += out.costUsd;
       plate = out;
       fs.mkdirSync(cacheDir, { recursive: true });
       fs.writeFileSync(path.join(cacheDir, `${stem}.${extOf(out.mimeType)}`), out.data);
@@ -451,6 +493,7 @@ export function renderRouter(ctx: Ctx): Router {
       aspectRatio: o.aspectRatio,
     });
     calls += inserted.attempts;
+    usd += inserted.costUsd;
     let image: { data: Buffer; mimeType: string } = inserted;
     // 3) Treue: Kanten wie bisher, Material nur auf den Neubauten; Nachbesserung für zahlende Konten
     let matFid = await materialFidelity(image.data, o.parts.map, o.parts.legend, o.parts.positions);
@@ -461,6 +504,7 @@ export function renderRouter(ctx: Ctx): Router {
       image = fixed.image;
       matFid = fixed.fidelity;
       calls += fixed.calls;
+      usd += fixed.usd;
       fixes = fixed.fixes;
     }
     const fidelity = o.lines ? await edgeFidelity(image.data, o.lines) : null;
@@ -472,7 +516,7 @@ export function renderRouter(ctx: Ctx): Router {
       fidelity,
       materialFidelity: matFid,
       model: ctx.cfg.geminiLayerModel,
-      costUsd: unitUsd * calls,
+      costUsd: usd,
       elapsedMs: Date.now() - started,
       layers: { plate, plateCached: !!hit, building, mask, fixes },
       prompt,
@@ -502,7 +546,7 @@ export function renderRouter(ctx: Ctx): Router {
   }): Promise<ModelResult> {
     const started = Date.now();
     const seed = Math.floor(Math.random() * 1e9);
-    let call: (seed: number) => Promise<{ data: Buffer; mimeType: string; attempts: number }>;
+    let call: (seed: number) => Promise<{ data: Buffer; mimeType: string; attempts: number; costUsd?: number }>;
     let model: string;
     let unitUsd: number;
     if (o.provider === 'qwen') {
@@ -519,7 +563,7 @@ export function renderRouter(ctx: Ctx): Router {
       const images = [o.image, ...(o.references ?? [])];
       call = () => generateRenderImage(nb3Opts(), { images, prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, thinking: 'HIGH' });
       model = ctx.cfg.geminiLayerModel;
-      unitUsd = ctx.cfg.renderCostUsd[o.size];
+      unitUsd = 0;
     } else {
       const opts = {
         apiKey: ctx.cfg.geminiApiKey!,
@@ -530,10 +574,13 @@ export function renderRouter(ctx: Ctx): Router {
       const images = [o.image, ...(o.mask ? [o.mask] : []), ...(o.references ?? [])];
       call = (s) => generateRenderImage(opts, { images, prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, seed: s });
       model = ctx.cfg.geminiImageModel;
-      unitUsd = ctx.cfg.renderCostUsd[o.size];
+      unitUsd = 0;
     }
+    // Gemini meldet die echten Kosten je Aufruf (Token-Zählung); Qwen (fal.ai) nach Bildgröße
+    const usdOf = (r: { attempts: number; costUsd?: number }) => r.costUsd ?? unitUsd * r.attempts;
     let image = await call(seed);
     let attempts = image.attempts;
+    let usd = usdOf(image);
     // Treueprüfung gegen die Linienzeichnung; bei schwachem Wert (falls eingestellt, nur zahlende Konten) ein zweiter Lauf
     let fidelity = o.lines ? await edgeFidelity(image.data, o.lines) : null;
     const retryBelow = ctx.cfg.renderFidelityRetryBelow;
@@ -541,6 +588,7 @@ export function renderRouter(ctx: Ctx): Router {
       const second = await call(seed + 1000).catch(() => null);
       if (second) {
         attempts += second.attempts;
+        usd += usdOf(second);
         const f2 = await edgeFidelity(second.data, o.lines);
         console.log(`[render] Treueprüfung ${fidelity} < ${retryBelow} → zweiter Lauf ${f2}`);
         if (f2 !== null && f2 > fidelity) {
@@ -551,7 +599,7 @@ export function renderRouter(ctx: Ctx): Router {
     }
     const matFidelity = o.parts ? await materialFidelity(image.data, o.parts.map, o.parts.legend, o.parts.positions) : null;
     if (matFidelity?.misses.length) console.log(`[render] Materialtreue ${matFidelity.score}, abweichend: ${matFidelity.misses.map((m) => `${m.building}/${m.part}`).join(', ')}`);
-    return { image, attempts, fidelity, materialFidelity: matFidelity, model, costUsd: unitUsd * attempts, elapsedMs: Date.now() - started };
+    return { image, attempts, fidelity, materialFidelity: matFidelity, model, costUsd: usd, elapsedMs: Date.now() - started };
   }
 
   /** Bild (ggf. mit Wasserzeichen), Vorschau und Eingaben ablegen, Credits abbuchen und die Zeile schreiben */
@@ -697,6 +745,8 @@ export function renderRouter(ctx: Ctx): Router {
     const withoutTrees = body.withoutTrees ? decode(body.withoutTrees) : undefined;
     if ((treeMap && !isPng(treeMap)) || (withoutTrees && !isPng(withoutTrees))) throw new HttpError(400, 'treeMap must be a base64 encoded PNG image');
     const withTrees = !!treeMap && !!withoutTrees && !!body.trees?.length && !!body.viewProj;
+    const floorMap = body.floorMap ? decode(body.floorMap) : undefined;
+    if (floorMap && !isPng(floorMap)) throw new HttpError(400, 'floorMap must be a base64 encoded PNG image');
     const layered =
       body.layered === true && !free && provider === 'gemini' && size !== '4K' && !!parts && !!environment && (body.style ?? 'photorealistic') === 'photorealistic';
     if (body.layered && !layered) console.log(`[render] Ebenen nicht möglich (free=${free} provider=${provider} size=${size} parts=${!!parts} env=${!!environment} style=${body.style})`);
@@ -755,7 +805,7 @@ export function renderRouter(ctx: Ctx): Router {
         interior: !!body.interior,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
@@ -771,10 +821,12 @@ export function renderRouter(ctx: Ctx): Router {
           environment: layered ? environment : undefined,
           environmentModel: layered ? environmentModel : undefined,
           ...(withTrees ? { treeMap, withoutTrees } : {}),
+          ...(floorMap && layered ? { extra: { 'floors.png': floorMap } } : {}),
         },
         params: {
           ...params,
           ...(withTrees ? { trees: body.trees, viewProj: body.viewProj } : {}),
+          ...(floorMap && layered ? { hasFloorMap: true } : {}),
           layered,
           ...(parts ? { partRegions: parts.regions } : {}),
           ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}),
@@ -787,7 +839,7 @@ export function renderRouter(ctx: Ctx): Router {
           ...(mask ? { materialMap: useMask && !layered } : {}),
         },
         // Ebenen: zweites Bild nur, wenn die Platte neu gerechnet wurde
-        charge: { credits: layered && result.layers?.plateCached ? cost / 2 : cost, free },
+        charge: { credits: billed(user.id, layered && result.layers?.plateCached ? cost / 2 : cost, result.costUsd, free), free },
         size,
         net,
       });
@@ -977,7 +1029,7 @@ export function renderRouter(ctx: Ctx): Router {
         fidelity: lines ? await edgeFidelity(out.data, lines) : null,
         materialFidelity: matFid,
         model: ctx.cfg.geminiLayerModel,
-        costUsd: ctx.cfg.renderCostUsd[size] * out.attempts,
+        costUsd: out.costUsd,
         elapsedMs: Date.now() - started,
         layers,
       },
@@ -1002,7 +1054,7 @@ export function renderRouter(ctx: Ctx): Router {
         fixedFrom: s.src.id,
         fix: { building: hit.building, part: hit.part, from: hit.material, to: body.material },
       },
-      charge: { credits: cost, free: false },
+      charge: { credits: billed(user.id, cost, out.costUsd), free: false },
       size,
       net: netHash(ctx, req.ip),
     });
@@ -1054,8 +1106,8 @@ export function renderRouter(ctx: Ctx): Router {
     const capture = t.read('input.png');
     if (!trees?.length || !treeMap || !withoutTrees || !capture) throw new HttpError(409, 'This render has no tree map.');
     if (Array.isArray(t.old.treeLayers)) return res.json(toJsonRender(t.src, isLearningAdmin(ctx, user)));
-    const cost = ctx.cfg.renderFixCredits;
-    if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const minCost = ctx.cfg.renderFixCredits;
+    if (getCredits(ctx, user.id).license < minCost) chargeCredits(ctx, user.id, minCost, 'render', t.ev.id); // throws 461
 
     const { result, w, h } = await workingImage(t.src.image_path);
     const labels = await treeLabels(treeMap, w, h);
@@ -1072,6 +1124,9 @@ export function renderRouter(ctx: Ctx): Router {
       })
       .sort((a, b) => boxes.get(b.key)!.n - boxes.get(a.key)!.n)
       .slice(0, MAX_SPRITES);
+    // Vorab: Platte + je Objekt ein Bild
+    const estimate = Math.max(minCost, (pick.length + 1) * callCredits());
+    if (getCredits(ctx, user.id).license < estimate) chargeCredits(ctx, user.id, estimate, 'render', t.ev.id); // throws 461
     const started = Date.now();
     const [cleared, sprites] = await Promise.all([
       generateRenderImage(nb3Opts(), {
@@ -1095,10 +1150,10 @@ export function renderRouter(ctx: Ctx): Router {
               aspectRatio,
             });
             const fit = await fitSprite({ sprite: out.data, width: w, height: h, keep: growBox(b, 0.35, w, h) });
-            return { tree, fit, attempts: out.attempts };
+            return { tree, fit, attempts: out.attempts, usd: out.costUsd };
           } catch (e) {
             console.warn(`[render] Objekt ${tree.key} nicht erzeugt:`, (e as Error).message);
-            return { tree, fit: null, attempts: 1 };
+            return { tree, fit: null, attempts: 1, usd: (e as { costUsd?: number }).costUsd ?? 0 };
           }
         }),
       ),
@@ -1120,89 +1175,198 @@ export function renderRouter(ctx: Ctx): Router {
       layers.push({ ...s.tree, file, bbox: s.fit.bbox, area: areaFile, placed: true });
     }
     const attempts = cleared.attempts + sprites.reduce((a, s) => a + s.attempts, 0);
-    console.log(`[render] Objekte erzeugt: ${layers.length} von ${pick.length} (${trees.length} in der Karte), ${attempts} Bilder, ${((Date.now() - started) / 1000).toFixed(0)} s`);
+    const usd = cleared.costUsd + sprites.reduce((a, s) => a + s.usd, 0);
+    const cost = billed(user.id, minCost, usd);
+    console.log(`[render] Objekte erzeugt: ${layers.length} von ${pick.length} (${trees.length} in der Karte), ${attempts} Bilder, ${usd.toFixed(3)} $ → ${cost} Credits, ${((Date.now() - started) / 1000).toFixed(0)} s`);
     ctx.db.transaction(() => {
       chargeCredits(ctx, user.id, cost, 'render', t.src.id);
-      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(
-        toJson({ ...t.old, treeLayers: layers, clearedFile }),
-        ctx.cfg.renderCostUsd[size] * attempts,
-        t.src.id,
-      );
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...t.old, treeLayers: layers, clearedFile }), usd, t.src.id);
     })();
     const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
     res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
   });
 
+  /** größer gezogen als 1,2 × Pixelbreite des Objektbilds → neu zeichnen statt hochskalieren */
+  const SHARP_LIMIT = 1.2;
+  /** Objektbild als Vorlage: freigestellt auf hellem Grau, damit die Kanten lesbar sind */
+  const spriteSheet = async (png: Buffer) => {
+    const im = await loadImage(png);
+    const c = createCanvas(im.width + 32, im.height + 32);
+    const g = c.getContext('2d');
+    g.fillStyle = '#e6e6e6';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(im, 16, 16);
+    return c.encode('png');
+  };
+  /** Kosten je gesetztem Objekt (Pflanzen, Beleben, Möbel): halbe Nachbesserung */
+  const plantCost = () => callCredits();
+  const plantItem = z.object({
+    x: z.number().min(0).max(1),
+    y: z.number().min(0).max(1),
+    heightFrac: z.number().min(0.005).max(1.5),
+    world: z.object({ x: z.number(), y: z.number(), z: z.number() }).optional(),
+    height: z.number().min(0.02).max(60).optional(),
+    object: z.enum(PLANT_OBJECTS),
+  });
+  type PlantItem = z.infer<typeof plantItem>;
+
   /**
-   * Neues Objekt pflanzen (Dok. 117 E4): Fuß (0…1) und Bildhöhe (Anteil der Bildhöhe) kommen aus der Lightbox, die sie über die
-   * Projektion der Aufnahme aus Weltfuß und Höhe in m berechnet. Nano Banana 3 erzeugt das Objekt vollständig im Licht des Bilds; es wird
-   * auf Fuß und Höhe gesetzt und als noch nicht eingefügte Ebene (`placed: false`) gespeichert – erst „Speichern“ setzt es ins Bild.
+   * Objekte setzen (Dok. 117 E4/E5/E8): je Objekt ein Bild mit Transparenz, parallel. Fuß und Bildhöhe kommen aus der Projektion der
+   * Aufnahme (Lightbox bzw. `populate`); Nano Banana 3 erzeugt das Objekt im Licht des Bilds, es wird auf Fuß und Höhe gesetzt und als
+   * noch nicht eingefügte Ebene (`placed: false`) gespeichert. Objekte, die nicht gelingen, fallen weg (kostenlos).
    */
-  r.post('/render/:renderId/plant', async (req, res) => {
-    const { user } = authOf(req);
-    const body = parse(
-      z.object({
-        x: z.number().min(0).max(1),
-        y: z.number().min(0).max(1),
-        heightFrac: z.number().min(0.01).max(1.5),
-        world: z.object({ x: z.number(), y: z.number(), z: z.number() }),
-        height: z.number().min(0.5).max(60),
-        species: z.enum(TREE_SPECIES).optional(),
-      }),
-      req.body ?? {},
-    );
-    const t = treeSource(req.params.renderId, user.id);
-    if (user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
-    if (!ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
+  async function plantItems(t: ReturnType<typeof treeSource>, userId: string, items: PlantItem[]) {
     const layers = (t.old.treeLayers as TreeLayer[] | undefined) ?? [];
     if (!t.old.clearedFile) throw new HttpError(409, 'The trees of this render are not movable yet.');
-    const cost = Math.max(1, Math.ceil(ctx.cfg.renderFixCredits / 2));
-    if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const unit = plantCost();
+    if (getCredits(ctx, userId).license < unit * items.length) chargeCredits(ctx, userId, unit * items.length, 'render', t.ev.id); // throws 461
     const { result, w, h } = await workingImage(t.src.image_path);
-    const fx = body.x * w;
-    const fy = body.y * h;
-    const hp = body.heightFrac * h;
-    const box = { x0: Math.max(0, Math.round(fx - hp * 0.38)), y0: Math.max(0, Math.round(fy - hp)), x1: Math.min(w - 1, Math.round(fx + hp * 0.38)), y1: Math.min(h - 1, Math.round(fy)) };
     const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
     const size = sizeFor(w, h);
     const season = typeof t.old.season === 'string' && t.old.season !== 'auto' ? String(t.old.season) : undefined;
-    const word = body.species ? treeSpeciesWord(body.species) : 'a mature deciduous street tree';
-    const out = await generateRenderImage(nb3Opts(), {
-      images: [result, await markedImage(result, box, w, h)],
-      thinking: 'HIGH',
-      background: 'TRANSPARENT',
-      prompt: buildPlantPrompt(word, season),
-      imageSize: size,
-      aspectRatio,
-    });
-    const fit = await fitSprite({ sprite: out.data, width: w, height: h, keep: growBox(box, 0.4, w, h), target: { footX: fx, footY: fy, heightPx: hp } });
-    if (!fit) throw new HttpError(422, 'The tree could not be created here. Please try another spot.');
-    const key = Math.max(0, ...layers.map((l) => l.key), ...((t.old.trees as RenderTree[] | undefined) ?? []).map((x) => x.key)) + 1;
-    const file = `tree-${key}.png`;
-    fs.writeFileSync(path.join(t.dir, file), fit.png);
-    const top = { x: body.x, y: body.y - body.heightFrac };
-    const layer: TreeLayer = {
-      key,
-      id: null,
-      kind: 'scenario',
-      type: body.species ?? 'tree',
-      foot: { x: body.x, y: body.y },
-      top,
-      world: body.world,
-      height: body.height,
-      file,
-      bbox: fit.bbox,
-      placed: false,
-    };
+    const indoor = !!t.old.interior || layers.every((l) => l.kind === 'furniture') && layers.length > 0;
+    const outs = await Promise.all(
+      items.map(async (it) => {
+        const o = PLANT_CATALOG[it.object]!;
+        const fx = it.x * w;
+        const fy = it.y * h;
+        const hp = Math.max(4, it.heightFrac * h);
+        const half = (hp * o.aspect) / 2;
+        const box = { x0: Math.max(0, Math.round(fx - half)), y0: Math.max(0, Math.round(fy - hp)), x1: Math.min(w - 1, Math.round(fx + half)), y1: Math.min(h - 1, Math.round(fy)) };
+        try {
+          const out = await generateRenderImage(nb3Opts(), {
+            images: [result, await markedImage(result, box, w, h)],
+            thinking: 'HIGH',
+            background: 'TRANSPARENT',
+            prompt: buildPlantPrompt(o.word, o.kind === 'scenario' ? season : undefined, indoor),
+            imageSize: size,
+            aspectRatio,
+          });
+          const fit = await fitSprite({ sprite: out.data, width: w, height: h, keep: growBox(box, 0.5, w, h), target: { footX: fx, footY: fy, heightPx: hp } });
+          return { it, o, fit, attempts: out.attempts, usd: out.costUsd };
+        } catch (e) {
+          console.warn(`[render] Objekt ${it.object} nicht erzeugt:`, (e as Error).message);
+          return { it, o, fit: null, attempts: 0, usd: (e as { costUsd?: number }).costUsd ?? 0 };
+        }
+      }),
+    );
+    let key = Math.max(0, ...layers.map((l) => l.key), ...((t.old.trees as RenderTree[] | undefined) ?? []).map((x) => x.key));
+    const added: TreeLayer[] = [];
+    let usd = 0;
+    for (const { it, o, fit, usd: u } of outs) {
+      usd += u;
+      if (!fit) continue;
+      key += 1;
+      const file = `tree-${key}.png`;
+      fs.writeFileSync(path.join(t.dir, file), fit.png);
+      added.push({
+        key,
+        id: null,
+        kind: o.kind,
+        type: it.object,
+        foot: { x: it.x, y: it.y },
+        top: { x: it.x, y: it.y - it.heightFrac },
+        world: it.world ?? { x: 0, y: 0, z: 0 },
+        height: it.height ?? o.height,
+        file,
+        bbox: fit.bbox,
+        placed: false,
+      });
+    }
+    if (!added.length) throw new HttpError(422, 'The object could not be created here. Please try another spot.');
+    const cost = billed(userId, unit * added.length, usd);
     ctx.db.transaction(() => {
-      chargeCredits(ctx, user.id, cost, 'render', t.src.id);
-      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(
-        toJson({ ...t.old, treeLayers: [...layers, layer] }),
-        ctx.cfg.renderCostUsd[size] * out.attempts,
-        t.src.id,
-      );
+      chargeCredits(ctx, userId, cost, 'render', t.src.id);
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...t.old, treeLayers: [...layers, ...added] }), usd, t.src.id);
     })();
-    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+    return ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+  }
+
+  const requireNb3 = (user: { plan_type: string }) => {
+    if (user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
+    if (!ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
+  };
+
+  /** Objekte setzen: Bäume, Personen, Autos, Stadtmöbel, Möbel (Katalog `PLANT_CATALOG`), bis 8 auf einmal */
+  r.post('/render/:renderId/plant', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ items: z.array(plantItem).min(1).max(8) }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    requireNb3(user);
+    const row = await plantItems(t, user.id, body.items);
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /**
+   * Beleben (Dok. 117 E5): Personen (und auf Wunsch Autos) an Gehwegpunkten der Aufnahme, sonst an freien Bodenstellen im Vordergrund.
+   * Füße nie auf Neubauten (Bauteilkarte) und nicht unter vorhandenen Objekten; Abstand untereinander; Bildhöhe aus der Projektion.
+   */
+  r.post('/render/:renderId/populate', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ count: z.number().int().min(1).max(8), cars: z.number().int().min(0).max(4).optional() }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    requireNb3(user);
+    const vp = t.old.viewProj as number[] | undefined;
+    if (!Array.isArray(vp) || vp.length !== 16) throw new HttpError(409, 'This render has no camera to place people with.');
+    const layers = (t.old.treeLayers as TreeLayer[] | undefined) ?? [];
+    const ys = layers.filter((l) => l.world && l.kind !== 'furniture').map((l) => l.world.y).sort((a, b) => a - b);
+    const groundY = typeof t.old.groundY === 'number' ? t.old.groundY : ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
+    const img = await loadImage(fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path)));
+    const w = Math.min(512, img.width);
+    const h = Math.round((img.height / img.width) * w);
+    const partMap = t.read('parts.png');
+    const occ = partMap ? dilate(await occluderMask(partMap, w, h), w, h, 3) : undefined;
+    const taken = layers.map((l) => l.bbox);
+    const eye = (() => {
+      const inv = invert(vp);
+      if (!inv) return null;
+      const a = unproject(vp, 0.5, 0.999, groundY);
+      return a;
+    })();
+    const ok = (x: number, y: number) => {
+      if (x < 0.03 || x > 0.97 || y < 0 || y > 0.985) return null;
+      const px = Math.round(x * (w - 1));
+      const py = Math.round(y * (h - 1));
+      if (occ?.[py * w + px]) return null;
+      if (taken.some((b) => x > b.x && x < b.x + b.w && y > b.y + b.h * 0.6 && y < b.y + b.h + 0.01)) return null;
+      const world = unproject(vp, x, y, groundY);
+      if (!world) return null;
+      const dist = eye ? Math.hypot(world.x - eye.x, world.z - eye.z) : 10;
+      if (dist > 45) return null;
+      return world;
+    };
+    // Kandidaten: Gehwegpunkte aus der Aufnahme (Fußgänger), sonst ein Raster im unteren Bildteil
+    const walk = (Array.isArray(t.old.walkPoints) ? (t.old.walkPoints as number[][]) : []).map(([x, y, z]) => project(vp, { x: x!, y: y ?? groundY, z: z! })).filter((p): p is NonNullable<typeof p> => !!p);
+    const grid: { x: number; y: number }[] = [];
+    for (let y = 0.5; y < 0.98; y += 0.02) for (let x = 0.05; x < 0.96; x += 0.03) grid.push({ x, y });
+    let seed = [...t.src.id].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7) ^ layers.length;
+    const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+    const shuffle = <T,>(a: T[]) => {
+      for (let i = a.length - 1; i > 0; i--) {
+        const j = Math.floor(rnd() * (i + 1));
+        [a[i], a[j]] = [a[j]!, a[i]!];
+      }
+      return a;
+    };
+    const picks: PlantItem[] = [];
+    const want: string[] = [...Array.from({ length: body.count }, (_, i) => (['person', 'couple', 'person', 'family', 'cyclist', 'person', 'couple', 'person'] as const)[i % 8]!), ...Array.from({ length: body.cars ?? 0 }, () => 'car')];
+    for (const obj of want) {
+      const o = PLANT_CATALOG[obj]!;
+      const pool = obj === 'car' ? shuffle([...grid]) : [...shuffle(walk.map((p) => ({ x: p.x, y: p.y }))), ...shuffle([...grid])];
+      for (const c of pool) {
+        const x = c.x + (rnd() - 0.5) * 0.01;
+        const y = c.y;
+        const world = ok(x, y);
+        if (!world) continue;
+        const hf = pixelHeight(vp, world, o.height);
+        if (!(hf > 0.02 && hf < 0.7)) continue;
+        if (picks.some((p) => Math.abs(p.x - x) < Math.max(0.05, p.heightFrac * 0.5) && Math.abs(p.y - y) < 0.06)) continue;
+        picks.push({ x, y, heightFrac: hf, world, height: o.height, object: obj });
+        break;
+      }
+    }
+    if (!picks.length) throw new HttpError(422, 'No free ground was found for people in this view.');
+    const row = await plantItems(t, user.id, picks);
     res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
   });
 
@@ -1234,13 +1398,25 @@ export function renderRouter(ctx: Ctx): Router {
     const blend = body.blend === true;
     const furnitureOnly = layers.every((l) => l.kind === 'furniture');
     if (blend && user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
-    const cost = blend ? ctx.cfg.renderFixCredits : 0;
-    if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
     const started = Date.now();
     const { result: source, w, h } = await workingImage(t.src.image_path);
     const partMap = t.read('parts.png');
     const occluder = partMap ? await occluderMask(partMap, w, h) : undefined;
     const pngs = new Map(await Promise.all(layers.map(async (l) => [l.key, await fs.promises.readFile(path.join(t.dir, l.file))] as const)));
+    // Schärfe (Nutzer 11.12.): wird ein Objekt größer gezogen, als sein Bild Pixel hat, zeichnet Nano Banana 3 es in der neuen Größe neu
+    const pxWidth = new Map(await Promise.all([...pngs].map(async ([k, b]) => [k, (await loadImage(b)).width] as const)));
+    const enlarged = new Set(
+      body.moves
+        .filter((m) => !m.remove && m.scale > 1)
+        .filter((m) => {
+          const l = layers.find((x) => x.key === m.key);
+          return !!l && l.bbox.w * m.scale * w > SHARP_LIMIT * (pxWidth.get(l.key) ?? Infinity);
+        })
+        .map((m) => m.key),
+    );
+    if (enlarged.size && !ctx.cfg.geminiApiKey) enlarged.clear();
+    const cost = (blend ? ctx.cfg.renderFixCredits : 0) + enlarged.size * plantCost();
+    if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
 
     // neue Lage je Objekt; gelöschte fallen weg
     const next = layers
@@ -1256,6 +1432,38 @@ export function renderRouter(ctx: Ctx): Router {
           changed: true,
         };
       });
+    let attempts = 0;
+    let usd = 0;
+    if (enlarged.size) {
+      const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+      await Promise.all(
+        next
+          .filter((l) => enlarged.has(l.key))
+          .map(async (l) => {
+            const box = { x0: Math.max(0, Math.round(l.bbox.x * w)), y0: Math.max(0, Math.round(l.bbox.y * h)), x1: Math.min(w - 1, Math.round((l.bbox.x + l.bbox.w) * w)), y1: Math.min(h - 1, Math.round((l.bbox.y + l.bbox.h) * h)) };
+            try {
+              const out = await generateRenderImage(nb3Opts(), {
+                images: [source, await markedImage(source, box, w, h), await spriteSheet(pngs.get(l.key)!)],
+                thinking: 'HIGH',
+                background: 'TRANSPARENT',
+                prompt: buildRedrawPrompt(objectWord(l)),
+                imageSize: sizeFor(w, h),
+                aspectRatio,
+              });
+              attempts += out.attempts;
+              usd += out.costUsd;
+              const fit = await fitSprite({ sprite: out.data, width: w, height: h, keep: growBox(box, 0.3, w, h), target: { footX: l.foot.x * w, footY: l.foot.y * h, heightPx: l.bbox.h * h } });
+              if (fit) {
+                pngs.set(l.key, fit.png);
+                l.bbox = fit.bbox;
+              }
+            } catch (e) {
+              usd += (e as { costUsd?: number }).costUsd ?? 0;
+              console.warn(`[render] Objekt ${l.key} nicht neu gezeichnet:`, (e as Error).message);
+            }
+          }),
+      );
+    }
     // alte Plätze freiräumen (nur, was schon im Bild war)
     const clear = new Uint8Array(w * h);
     for (const l of changed) {
@@ -1282,7 +1490,6 @@ export function renderRouter(ctx: Ctx): Router {
       .filter((l) => l.changed || (clearBox && inside(l.bbox, clearBox)) || newBoxes.some((q) => inside(l.bbox, q)))
       .map((l) => ({ key: l.key, png: pngs.get(l.key)!, bbox: l.bbox, footY: l.foot.y, behind: footBehind(l.foot) }));
     let composed = await composeSprites({ source, cleared, clear, sprites: draw, occluder, width: w, height: h });
-    let attempts = 0;
     if (blend) {
       // Schattenschritt: Boden um die neuen Füße und die alten Plätze, ohne die Objekte selbst und ohne Neubauten
       const m = dilate(clear, w, h, 3);
@@ -1300,7 +1507,8 @@ export function renderRouter(ctx: Ctx): Router {
         imageSize: sizeFor(w, h),
         aspectRatio,
       });
-      attempts = out.attempts;
+      attempts += out.attempts;
+      usd += out.costUsd;
       // Objekte exakt wieder darüber: das Modell malt nur Schatten, die Form bleibt die des Sprites
       composed = await composeSprites({ source: out.data, cleared, clear: new Uint8Array(w * h), sprites: draw, occluder, width: w, height: h });
     }
@@ -1324,7 +1532,7 @@ export function renderRouter(ctx: Ctx): Router {
         stored.push({ ...layer, placed: true });
       }
     }
-    for (const f of ['parts.png', 'layer-mask.png', ...(t.old.layerFiles ? Object.values(t.old.layerFiles as Record<string, string>) : [])]) {
+    for (const f of ['parts.png', 'layer-mask.png', 'floors.png', ...(t.old.layerFiles ? Object.values(t.old.layerFiles as Record<string, string>) : [])]) {
       const b = t.read(f);
       if (b) extra[f] = b;
     }
@@ -1338,7 +1546,7 @@ export function renderRouter(ctx: Ctx): Router {
         fidelity: null,
         materialFidelity: null,
         model: ctx.cfg.geminiLayerModel,
-        costUsd: ctx.cfg.renderCostUsd[size] * attempts,
+        costUsd: usd,
         elapsedMs: Date.now() - started,
       },
       watermark: false,
@@ -1347,11 +1555,337 @@ export function renderRouter(ctx: Ctx): Router {
         ...t.old,
         treeLayers: stored,
         clearedFile,
+        sequence: undefined,
         arrangedFrom: t.src.id,
         treeBlend: blend,
         ...(blend ? { prompt: buildShadowPrompt(furnitureOnly) } : {}),
       },
-      charge: cost ? { credits: cost, free: false } : null,
+      charge: cost ? { credits: billed(user.id, cost, usd), free: false } : null,
+      size,
+      net: netHash(ctx, req.ip),
+    });
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /** Eingaben eines Renderings, die abgeleitete Bilder (Stil, Licht, Schnitt) mitnehmen, damit Nachbessern und Bäume weiter gehen */
+  const carriedInputs = (t: ReturnType<typeof treeSource>) => {
+    const extra: Record<string, Buffer> = {};
+    for (const f of ['parts.png', 'layer-mask.png', 'floors.png', ...(t.old.layerFiles ? Object.values(t.old.layerFiles as Record<string, string>) : [])]) {
+      const b = t.read(f);
+      if (b) extra[f] = b;
+    }
+    return { png: t.read('input.png') ?? fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path)), lines: t.read('lines.png'), mask: t.read('mask.png'), treeMap: t.read('tree-map.png'), withoutTrees: t.read('without-trees.png'), extra };
+  };
+  /** Parameter eines abgeleiteten Bilds: ohne Objektebenen und Bildfolgen des Ausgangsbilds (die gehören zu dessen Pixeln) */
+  const derivedParams = (old: Record<string, unknown>) => {
+    // eslint-disable-next-line @typescript-eslint/no-unused-vars
+    const { treeLayers: _l, clearedFile: _c, sequence: _s, arrangedFrom: _a, treeBlend: _b, decomposed: _d, ...rest } = old;
+    return rest;
+  };
+
+  /**
+   * Zerlegen (Dok. 117 E6): Rückfallweg für Bilder ohne Baumkarte (hochgeladene Fotos, ältere Renderings). Ein Aufruf liefert Ebene 0
+   * (Hintergrund ohne Objekte, deckend) und je Objekt eine RGBA-Ebene; Ebenen, die das halbe Bild füllen (Himmel, Gebäude), bleiben fest.
+   * Fuß = Mitte der Unterkante; ohne Kamera der Aufnahme wird beim Ziehen nicht skaliert.
+   */
+  r.post('/render/:renderId/decompose', async (req, res) => {
+    const { user } = authOf(req);
+    const t = treeSource(req.params.renderId, user.id);
+    requireNb3(user);
+    if (Array.isArray(t.old.treeLayers)) return res.json(toJsonRender(t.src, isLearningAdmin(ctx, user)));
+    const cost = ctx.cfg.renderFixCredits;
+    if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const { result, w, h } = await workingImage(t.src.image_path);
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const size = sizeFor(w, h);
+    const started = Date.now();
+    const out = await generateRenderImage(nb3Opts(), { images: [result], thinking: 'HIGH', prompt: buildDecomposePrompt(!!t.old.interior), imageSize: size, aspectRatio });
+    // Ebene 0 = erstes deckendes Bild; die übrigen mit Transparenz sind Objekte
+    let cleared: Buffer | null = null;
+    const sprites: Buffer[] = [];
+    for (const im of out.images) {
+      const r0 = await raster(im.data, 64, 48);
+      let transparent = 0;
+      for (let p = 3; p < r0.data.length; p += 4) if (r0.data[p]! < 16) transparent++;
+      if (!cleared && transparent < 64 * 48 * 0.02) cleared = await fitImage(im.data, w, h);
+      else if (transparent >= 64 * 48 * 0.02) sprites.push(im.data);
+    }
+    if (!cleared || !sprites.length) throw new HttpError(422, 'No movable objects were found in this image.');
+    const clearedFile = 'trees-cleared.png';
+    fs.writeFileSync(path.join(t.dir, clearedFile), cleared);
+    const layers: TreeLayer[] = [];
+    let key = 0;
+    for (const s of sprites) {
+      const fit = await fitSprite({ sprite: s, width: w, height: h, keep: { x0: 0, y0: 0, x1: w - 1, y1: h - 1 } });
+      if (!fit || fit.bbox.w * fit.bbox.h > 0.5) continue;
+      key += 1;
+      const file = `tree-${key}.png`;
+      fs.writeFileSync(path.join(t.dir, file), fit.png);
+      const area = await spriteMask(fit.png, fit.bbox, w, h);
+      shadowEllipse(area, { x: fit.bbox.x + fit.bbox.w / 2, y: fit.bbox.y + fit.bbox.h }, fit.bbox, w, h);
+      const areaFile = `tree-area-${key}.png`;
+      fs.writeFileSync(path.join(t.dir, areaFile), await maskPng(dilate(area, w, h, 3), w, h));
+      const fx = fit.bbox.x + fit.bbox.w / 2;
+      layers.push({ key, id: null, kind: 'object', foot: { x: fx, y: fit.bbox.y + fit.bbox.h }, top: { x: fx, y: fit.bbox.y }, world: { x: 0, y: 0, z: 0 }, height: 0, file, bbox: fit.bbox, area: areaFile, placed: true });
+    }
+    if (!layers.length) throw new HttpError(422, 'No movable objects were found in this image.');
+    console.log(`[render] Zerlegt: ${layers.length} Ebenen aus ${out.images.length} Bildern, ${((Date.now() - started) / 1000).toFixed(0)} s`);
+    ctx.db.transaction(() => {
+      chargeCredits(ctx, user.id, billed(user.id, cost, out.costUsd), 'render', t.src.id);
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...t.old, treeLayers: layers, clearedFile, decomposed: true }), out.costUsd, t.src.id);
+    })();
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /** Eigenes Foto oder Bild hochladen (Dok. 117 E6): wird ein Rendering ohne Modellbezug, das sich zerlegen, umbelichten und exportieren lässt */
+  r.post('/render/upload', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(z.object({ evaluationId: z.string().min(1), image: z.string().min(100).max(30_000_000) }), req.body ?? {});
+    const ev = getEvaluation(ctx, body.evaluationId);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    requireProject(ctx, user.id, ev.project_id, PERMISSIONS.CREATE_EVALUATION);
+    const data = Buffer.from(body.image.replace(/^data:image\/[a-z+]+;base64,/i, ''), 'base64');
+    if (!isPng(data) && !isJpeg(data)) throw new HttpError(400, 'The image must be a JPEG or PNG image.');
+    const img = await loadImage(data).catch(() => null);
+    if (!img || img.width < 64 || img.height < 64) throw new HttpError(400, 'The image could not be read.');
+    const k = Math.min(1, 2048 / Math.max(img.width, img.height));
+    const w = Math.round(img.width * k);
+    const h = Math.round(img.height * k);
+    const c = createCanvas(w, h);
+    c.getContext('2d').drawImage(img, 0, 0, w, h);
+    const jpg = await c.encode('jpeg', 92);
+    const row = await storeRender({
+      ev,
+      userId: user.id,
+      result: { image: { data: jpg, mimeType: 'image/jpeg' }, attempts: 0, fidelity: null, materialFidelity: null, model: 'upload', costUsd: 0, elapsedMs: 0 },
+      watermark: false,
+      inputs: { png: await c.encode('png') },
+      params: { uploaded: true, aspectRatio: nearestAspectRatio(w, h), outputSize: w > 1100 || h > 1100 ? '2K' : '1K' },
+      charge: null,
+      size: w > 1100 || h > 1100 ? '2K' : '1K',
+      net: netHash(ctx, req.ip),
+    });
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /**
+   * Dieselbe Ansicht in einem anderen Stil (Dok. 117 E7, Stile-Leiste): gleiche Aufnahme und Einstellungen, nur der Stil wechselt.
+   * Kostet wie ein neues Bild; Ergebnis mit Verweis `restyledFrom`.
+   */
+  r.post('/render/:renderId/restyle', async (req, res) => {
+    const { user } = authOf(req);
+    const { style } = parse(z.object({ style: z.enum(RENDER_STYLES) }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    if (t.old.uploaded) throw new HttpError(409, 'Uploaded images have no model view to render again.');
+    const png = t.read('input.png');
+    if (!png) throw new HttpError(409, 'This render has no stored input.');
+    const free = user.plan_type === 'FREE';
+    const provider: RenderProvider = free || style !== 'photorealistic' || t.old.provider !== 'qwen' ? 'gemini' : 'qwen';
+    requireProvider(provider);
+    const size = ((t.old.outputSize as RenderSize | undefined) ?? (free ? '1K' : '2K')) as RenderSize;
+    const cost = creditsFor(provider, size);
+    const credits = getCredits(ctx, user.id);
+    if ((free ? credits.free : credits.license) < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const photo = t.read('context.png');
+    const parts = await partInputs(t.read('parts.png'), t.old.partLegend as PartLegendEntry[] | undefined, t.old.partPositions as Record<string, { x: number; y: number }> | undefined);
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const prompt = buildRenderPrompt({ ...(t.old as RenderPromptInput), style, withPhoto: !!photo || t.old.googleBackdrop === true, withMaterialMap: false, reference: undefined, references: [], partRegions: parts?.regions });
+    const result = await runModel({ provider, image: photo ?? png, lines: t.read('lines.png'), prompt, size, aspectRatio, allowRetry: false, photoStyle: style === 'photorealistic', parts, interior: !!t.old.interior });
+    const inputs = carriedInputs(t);
+    const row = await storeRender({
+      ev: t.ev,
+      userId: user.id,
+      result,
+      watermark: free,
+      inputs: { ...inputs, photo, partMap: parts?.map },
+      params: { ...derivedParams(t.old), layered: false, style, provider, prompt, restyledFrom: t.src.id },
+      charge: { credits: billed(user.id, cost, result.costUsd, free), free },
+      size,
+      net: netHash(ctx, req.ip),
+    });
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /**
+   * Tag bis Nacht (Dok. 117 E7): dasselbe Bild in mehreren Lichtstimmungen, parallel, je ein Maskenschritt ohne Maske (ganzes Bild,
+   * Geometrie bleibt). Jede Stimmung wird ein eigenes Rendering mit `relitFrom` und `light`; zusammen ergeben sie die Serie.
+   */
+  r.post('/render/:renderId/relight', async (req, res) => {
+    const { user } = authOf(req);
+    const { lights } = parse(z.object({ lights: z.array(z.enum(LIGHTS).exclude(['auto'])).min(1).max(5) }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    requireNb3(user);
+    const unit = ctx.cfg.renderFixCredits;
+    if (getCredits(ctx, user.id).license < unit * lights.length) chargeCredits(ctx, user.id, unit * lights.length, 'render', t.ev.id); // throws 461
+    const { result, w, h } = await workingImage(t.src.image_path);
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const size = sizeFor(w, h);
+    const sun = typeof t.old.sunAzimuthDeg === 'number' && typeof t.old.sunElevationDeg === 'number' ? { azimuthDeg: t.old.sunAzimuthDeg, elevationDeg: t.old.sunElevationDeg } : undefined;
+    const outs = await Promise.all(
+      lights.map((light) =>
+        generateRenderImage(nb3Opts(), { images: [result], thinking: 'HIGH', prompt: buildRelightPrompt(light, sun), imageSize: size, aspectRatio })
+          .then((o) => ({ light, o }))
+          .catch((e) => {
+            console.warn(`[render] Licht ${light} fehlgeschlagen:`, (e as Error).message);
+            return null;
+          }),
+      ),
+    );
+    const rows: RenderRow[] = [];
+    const inputs = carriedInputs(t);
+    const series = objectId();
+    for (const x of outs) {
+      if (!x) continue;
+      rows.push(
+        await storeRender({
+          ev: t.ev,
+          userId: user.id,
+          result: { image: x.o, attempts: x.o.attempts, fidelity: null, materialFidelity: null, model: ctx.cfg.geminiLayerModel, costUsd: x.o.costUsd, elapsedMs: 0 },
+          watermark: false,
+          inputs,
+          params: { ...derivedParams(t.old), light: x.light, prompt: buildRelightPrompt(x.light, sun), relitFrom: t.src.id, series },
+          charge: { credits: billed(user.id, unit, x.o.costUsd), free: false },
+          size,
+          net: netHash(ctx, req.ip),
+        }),
+      );
+    }
+    if (!rows.length) throw new HttpError(502, 'Failed to generate the render.');
+    res.json({ renders: rows.map((row) => toJsonRender(row, isLearningAdmin(ctx, user))) });
+  });
+
+  /** Ebenen-Export (Dok. 117 E7): ZIP mit Bild, Modellansicht, Umgebungsplatte, Neubau-Ebene, baumfreier Platte, Objekten und Bauablauf */
+  r.get('/render/:renderId/layers.zip', async (req, res) => {
+    const { user } = authOf(req);
+    const t = treeSource(req.params.renderId, user.id);
+    const files: { name: string; data: Buffer }[] = [];
+    const ext = path.extname(t.src.image_path);
+    files.push({ name: `00-bild${ext}`, data: fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path)) });
+    const add = (name: string, f: string | undefined) => {
+      const b = f ? t.read(f) : undefined;
+      if (b) files.push({ name, data: b });
+    };
+    if (!t.old.uploaded) add('01-modell.png', 'input.png');
+    const lf = t.old.layerFiles as { environment?: string; building?: string } | undefined;
+    if (lf?.environment) add(`02-umgebung${path.extname(lf.environment)}`, lf.environment);
+    if (lf?.building) add('03-neubau.png', lf.building);
+    const cleared = t.old.clearedFile as string | undefined;
+    if (cleared) add(`04-ohne-objekte${path.extname(cleared)}`, cleared);
+    const layers = (t.old.treeLayers as TreeLayer[] | undefined) ?? [];
+    const sorted = [...layers].filter((l) => l.placed !== false).sort((a, b) => a.foot.y - b.foot.y);
+    sorted.forEach((l, i) => add(`objekte/${String(i + 1).padStart(2, '0')}-${l.kind}${l.type ? `-${l.type}` : ''}.png`, l.file));
+    const seq = (t.old.sequence as { floors: number; file: string }[] | undefined) ?? [];
+    seq.forEach((s, i) => add(`bauablauf/${String(i).padStart(2, '0')}-geschoss-${s.floors}${path.extname(s.file)}`, s.file));
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-ebenen-${t.src.id}.zip"`);
+    res.end(zipStore(files));
+  });
+
+  /**
+   * Bauablauf Geschoss für Geschoss (Dok. 117 E8): aus Geschosskarte, Umgebungsplatte und Ergebnis. Bild k = Ergebnis, in dem die
+   * Geschosse über k (und das Dach unfertiger Häuser) durch die Platte ersetzt sind; mit `ai` malt Nano Banana 3 an der Kante Rohbau,
+   * Gerüst und Kran (je Bild ein Maskenschritt, parallel). Erstes Bild = leeres Grundstück, letztes = fertiges Ergebnis.
+   */
+  r.post('/render/:renderId/sequence', async (req, res) => {
+    const { user } = authOf(req);
+    const { ai } = parse(z.object({ ai: z.boolean().optional() }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    const floorsPng = t.read('floors.png');
+    const lf = t.old.layerFiles as { environment?: string } | undefined;
+    const plateBuf = lf?.environment ? t.read(lf.environment) : undefined;
+    if (!floorsPng || !plateBuf) throw new HttpError(409, 'This render has no floor map. Render it again with layers.');
+    if (ai) requireNb3(user);
+    const { result, w, h } = await workingImage(t.src.image_path);
+    const f = await readFloorMap(floorsPng, w, h);
+    const total = Math.max(0, ...f.floors.values());
+    if (!total) throw new HttpError(422, 'No new building is visible in this view.');
+    // höchstens 10 Zwischenstände, gleichmäßig verteilt
+    const steps = total - 1 <= 10 ? Array.from({ length: total - 1 }, (_, i) => i + 1) : Array.from({ length: 10 }, (_, i) => Math.round(((i + 1) * (total - 1)) / 11) || 1);
+    const cost = ai ? callCredits() * steps.length : 0;
+    if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const plate = await fitImage(plateBuf, w, h);
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const size = sizeFor(w, h);
+    let usd = 0;
+    const frames = await Promise.all(
+      steps.map(async (k) => {
+        const unbuilt = unbuiltMask(f, k);
+        const base = await pasteMasked(result, plate, unbuilt, w, h);
+        if (!ai) return { k, data: base };
+        const out = await generateRenderImage(nb3Opts(), {
+          images: [base, await maskPng(dilate(unbuilt, w, h, Math.max(4, Math.round(h / 120))), w, h)],
+          roles: ['BASE_IMAGE', 'MASK'],
+          thinking: 'HIGH',
+          prompt: buildConstructionPrompt(k, total),
+          imageSize: size,
+          aspectRatio,
+        }).catch((e) => {
+          usd += (e as { costUsd?: number }).costUsd ?? 0;
+          console.warn(`[render] Bauablauf Geschoss ${k}:`, (e as Error).message);
+          return null;
+        });
+        if (!out) return { k, data: base };
+        usd += out.costUsd;
+        return { k, data: out.data };
+      }),
+    );
+    const sequence: { floors: number; file: string }[] = [];
+    const write = (floors: number, data: Buffer) => {
+      const file = `sequence-${String(floors).padStart(2, '0')}.jpg`;
+      fs.writeFileSync(path.join(t.dir, file), data);
+      sequence.push({ floors, file });
+    };
+    write(0, await pasteMasked(result, plate, unbuiltMask(f, 0), w, h));
+    for (const fr of frames) write(fr.k, fr.data);
+    write(total, await fitImage(result, w, h).then((b) => b));
+    ctx.db.transaction(() => {
+      if (cost) chargeCredits(ctx, user.id, billed(user.id, cost, usd), 'render', t.src.id);
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...t.old, sequence, sequenceAi: !!ai }), usd, t.src.id);
+    })();
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /**
+   * Schnitt („Dollhouse“, Dok. 117 E8): Nano Banana 3 nimmt die Fassade zur Kamera weg und zeigt die Geschosse; die Geschossplatten
+   * liegen auf den Linien aus der Geschosskarte (Hilfsbild mit roten Linien). Neues Rendering mit `cutawayFrom`.
+   */
+  r.post('/render/:renderId/cutaway', async (req, res) => {
+    const { user } = authOf(req);
+    const t = treeSource(req.params.renderId, user.id);
+    requireNb3(user);
+    const floorsPng = t.read('floors.png');
+    if (!floorsPng) throw new HttpError(409, 'This render has no floor map. Render it again with layers.');
+    const cost = ctx.cfg.renderFixCredits;
+    if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const { result, w, h } = await workingImage(t.src.image_path);
+    const f = await readFloorMap(floorsPng, w, h);
+    const total = Math.max(0, ...f.floors.values());
+    const m = new Uint8Array(w * h);
+    for (let p = 0; p < m.length; p++) if (f.storey[p] && f.storey[p] !== ROOF_STOREY) m[p] = 1;
+    if (coverage(m) < 0.002 || !total) throw new HttpError(422, 'No new building is visible in this view.');
+    const shops = Array.isArray(t.old.groundFloors) && (t.old.groundFloors as { use?: string }[]).some((g) => g.use === 'shops');
+    const hint = `furnished apartments (living rooms with sofas, kitchens, bedrooms)${shops ? ', with shops on the ground floor' : ''}`;
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const size = sizeFor(w, h);
+    const started = Date.now();
+    const out = await generateRenderImage(nb3Opts(), {
+      images: [result, await maskPng(dilate(m, w, h, 2), w, h), await storeyLines(result, f, w, h)],
+      roles: ['BASE_IMAGE', 'MASK'],
+      thinking: 'HIGH',
+      prompt: buildCutawayPrompt(total, hint),
+      imageSize: size,
+      aspectRatio,
+    });
+    const row = await storeRender({
+      ev: t.ev,
+      userId: user.id,
+      result: { image: out, attempts: out.attempts, fidelity: null, materialFidelity: null, model: ctx.cfg.geminiLayerModel, costUsd: out.costUsd, elapsedMs: Date.now() - started },
+      watermark: false,
+      inputs: carriedInputs(t),
+      params: { ...derivedParams(t.old), prompt: buildCutawayPrompt(total, hint), cutawayFrom: t.src.id },
+      charge: { credits: billed(user.id, cost, out.costUsd), free: false },
       size,
       net: netHash(ctx, req.ip),
     });
@@ -1406,6 +1940,8 @@ export function renderRouter(ctx: Ctx): Router {
       /** Ebenen (Dok. 115 Stufe B): Umgebung + Gebäude, je ein Bild; Nachbessern einer Fläche */
       layers: !free && !!ctx.cfg.geminiApiKey,
       fixCredits: ctx.cfg.renderFixCredits,
+      // Dok. 117: geschätzte Credits je Bild von Nano Banana 3; abgerechnet wird nach den echten API-Kosten
+      callCredits: callCredits(),
       free: free ? freeRenderQuota(ctx, user.id) : null,
       watermark: free,
       /** Admins sehen Prompt, Modell und Treuewert der Renderings */

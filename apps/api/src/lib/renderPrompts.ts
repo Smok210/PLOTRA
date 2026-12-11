@@ -825,9 +825,9 @@ export function buildSpriteCutPrompt(word: string): string {
 }
 
 /** Neues Objekt pflanzen (E4): Bild 1 = Rendering, Bild 2 = dasselbe mit rotem Kasten an der Pflanzstelle */
-export function buildPlantPrompt(word: string, season?: string): string {
+export function buildPlantPrompt(word: string, season?: string, indoor = false): string {
   return [
-    `Image 2 is Image 1 with a red box. Create ${word}${season ? ` in ${season}` : ''} that stands on the ground at the red box: its base at the bottom centre of the box, its top touching the top of the box.`,
+    `Image 2 is Image 1 with a red box. Create ${word}${season ? ` in ${season}` : ''} that stands on the ${indoor ? 'floor' : 'ground'} at the red box: its base at the bottom centre of the box, its top touching the top of the box.`,
     'Match the camera perspective, scale, sunlight direction, colours and sharpness of Image 1 exactly, as if it had been photographed there.',
     'Output ONLY the new object, on a transparent background, on a full canvas the same size as Image 1, so it can be laid directly over Image 1. No ground, no shadow, no red box, no text.',
   ].join('\n');
@@ -840,5 +840,102 @@ export function buildShadowPrompt(furnitureOnly = false): string {
     `Paint their natural cast shadows and contact shadows on the ${furnitureOnly ? 'floor' : 'ground'}, in the same direction, length, colour and softness as the other shadows in the image.`,
     'Where an object was removed, the ground must look untouched: no trace, no old shadow, no seam.',
     'Do not change the objects themselves, the buildings or anything outside the mask. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+/**
+ * Objektkatalog zum Setzen (Dok. 117 E4/E5/E8): Wort für den Prompt, Höhe in m (für die Bildhöhe an der Pflanzstelle), Breite/Höhe des
+ * roten Kastens, Ebenenart. Bäume, Personen, Autos und Stadtmöbel draußen; Möbel aus `planFurnish` drinnen.
+ */
+export interface PlantObject {
+  word: string;
+  height: number;
+  aspect: number;
+  kind: 'scenario' | 'street' | 'person' | 'car' | 'furniture';
+}
+const tree = (word: string, height = 10, aspect = 0.75): PlantObject => ({ word, height, aspect, kind: 'scenario' });
+const furn = (key: string, height: number, aspect: number): PlantObject => ({ word: `a ${FURNITURE_EN[key] ?? key}`, height, aspect, kind: 'furniture' });
+export const PLANT_CATALOG: Record<string, PlantObject> = {
+  lime: tree(TREE_SPECIES_EN.lime!),
+  maple: tree(TREE_SPECIES_EN.maple!),
+  oak: tree(TREE_SPECIES_EN.oak!, 12, 0.85),
+  plane: tree(TREE_SPECIES_EN.plane!, 14, 0.8),
+  birch: tree(TREE_SPECIES_EN.birch!, 9, 0.5),
+  cherry: tree(TREE_SPECIES_EN.cherry!, 6, 0.9),
+  pine: tree(TREE_SPECIES_EN.pine!, 12, 0.5),
+  person: { word: 'one person walking, everyday clothes', height: 1.75, aspect: 0.4, kind: 'person' },
+  couple: { word: 'two people walking side by side, everyday clothes', height: 1.75, aspect: 0.75, kind: 'person' },
+  family: { word: 'a parent walking with a small child', height: 1.75, aspect: 0.7, kind: 'person' },
+  cyclist: { word: 'a person riding a bicycle', height: 1.8, aspect: 1, kind: 'person' },
+  car: { word: 'a parked mid-size car in a muted colour', height: 1.5, aspect: 2.6, kind: 'car' },
+  lamp: { word: STREET_EN.lamp!, height: 4.8, aspect: 0.25, kind: 'street' },
+  bench: { word: STREET_EN.bench!, height: 0.85, aspect: 2.2, kind: 'street' },
+  bikeRack: { word: STREET_EN.bikeRack!, height: 0.8, aspect: 2.5, kind: 'street' },
+  planter: { word: STREET_EN.planter!, height: 1.1, aspect: 1.2, kind: 'street' },
+  sofa: furn('sofa', 0.85, 2.6),
+  sessel: furn('sessel', 0.9, 1),
+  couchtisch: furn('couchtisch', 0.45, 2.2),
+  esstisch: { word: 'a dining table with four chairs', height: 0.9, aspect: 2, kind: 'furniture' },
+  stuhl: furn('stuhl', 0.9, 0.55),
+  schreibtisch: furn('schreibtisch', 0.75, 1.8),
+  'bett-doppel': furn('bett-doppel', 0.9, 2.2),
+  'bett-einzel': furn('bett-einzel', 0.9, 1.6),
+  kleiderschrank: furn('kleiderschrank', 2.2, 0.9),
+  regal: { word: 'a bookshelf with books', height: 2, aspect: 0.8, kind: 'furniture' },
+  stehlampe: { word: 'a floor lamp', height: 1.6, aspect: 0.3, kind: 'furniture' },
+  zimmerpflanze: { word: 'a large potted indoor plant', height: 1.4, aspect: 0.7, kind: 'furniture' },
+  teppich: { word: 'a rug lying flat on the floor', height: 0.05, aspect: 12, kind: 'furniture' },
+};
+export const PLANT_OBJECTS = Object.keys(PLANT_CATALOG) as [string, ...string[]];
+
+/** Zerlegung (E6) für Bilder ohne Baumkarte: hochgeladene Fotos, ältere Renderings */
+export function buildDecomposePrompt(interior = false): string {
+  return interior
+    ? 'Decompose the layers in this image. Layer 0: the empty room (floor, walls, ceiling, windows, doors, built-in kitchen and bathroom fittings) with all movable furniture, rugs, lamps, plants and people removed and filled in. Then one separate full-canvas transparent layer for each piece of movable furniture or group of chairs around a table, in order from back to front, each object complete including parts hidden behind other objects, at its original position and scale.'
+    : 'Decompose the layers in this image. Layer 0: the background (ground, streets, buildings, sky) with all trees, street lamps, benches, cars and people removed and filled in. Then one separate full-canvas transparent layer for each tree or tight group of trees, for each car, and for each group of people, in order from back to front, each object complete including parts hidden behind other objects, at its original position and scale. Finally one layer with all street lamps, benches and bicycle stands.';
+}
+
+/** Neubelichtung (E7, Tag bis Nacht): dasselbe Bild in anderer Lichtstimmung, Geometrie pixelgenau */
+export function buildRelightPrompt(light: Exclude<Of<typeof LIGHTS>, 'auto'>, sun?: { azimuthDeg: number; elevationDeg: number }): string {
+  return [
+    `Relight this exact photograph to ${LIGHT[light]}.`,
+    ...(sun && sun.elevationDeg > 0 && light !== 'night' && light !== 'dusk'
+      ? [`The sun stands ${Math.round(sun.elevationDeg)}° above the horizon, coming from ${compass(sun.azimuthDeg)}; cast shadows must match.`]
+      : []),
+    ...(light === 'night' || light === 'dusk'
+      ? ['Windows glow according to their use: apartments warm and dim, shops and lobbies on the ground floor bright, offices cool white; some windows stay dark. Street lamps are on.']
+      : []),
+    'Keep every building, window, tree, object, person and the camera exactly where they are, pixel-aligned with the original. Change only light, shadows, sky and reflections. No text, labels or watermarks.',
+  ].join('\n');
+}
+const compass = (az: number) => ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'][Math.round((((az % 360) + 360) % 360) / 45) % 8];
+
+/** Bauablauf (E8): Maske = die noch nicht gebauten Geschosse samt Kante darunter */
+export function buildConstructionPrompt(floorsBuilt: number, floorsTotal: number): string {
+  return [
+    `Edit only the white area of the mask (the second image). This is a construction site: the new building is finished up to and including floor ${floorsBuilt} of ${floorsTotal}; the floors above do not exist yet.`,
+    floorsBuilt >= floorsTotal
+      ? 'The shell is complete; scaffolding still stands around the facade.'
+      : 'Show the top of the built part as a raw concrete floor slab edge with formwork, protruding rebar and a safety railing, scaffolding around the top storey, and the sky or the surroundings where the upper floors will be. A tower crane may stand next to the building.',
+    'Keep everything outside the mask exactly as it is. Match the light, perspective and colours of the image. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+/** Schnitt (E8, „Dollhouse“): Bild 2 = Maske der Neubauten, Bild 3 = Rendering mit roten Geschosslinien */
+export function buildCutawayPrompt(floors: number, interiorHint: string): string {
+  return [
+    'Edit only the white area of the mask (the second image): turn the new building into an architectural cutaway (dollhouse view).',
+    `Remove the facade facing the camera and reveal the ${floors} storeys behind it. The third image marks the floor slabs as red lines: place each concrete floor slab exactly on its red line, with the cut edges of slabs and walls shown in a light solid colour.`,
+    `Inside each storey show ${interiorHint}, lit naturally, seen from this exact camera.`,
+    'Keep the roof outline, the building silhouette and everything outside the mask unchanged. No red lines, text, labels or watermarks in the result.',
+  ].join('\n');
+}
+
+/** Vergrößertes Objekt neu zeichnen (Schärfe): Bild 1 = Rendering, Bild 2 = mit rotem Kasten am neuen Platz, Bild 3 = das Objekt als Vorlage */
+export function buildRedrawPrompt(word: string): string {
+  return [
+    `Image 3 shows ${word} cut out from Image 1, at low resolution. Image 2 is Image 1 with a red box where this object now stands, larger and closer to the camera.`,
+    'Draw exactly this object again – same kind, shape, branches or parts, colours and lighting – but sharp and with the full detail of something this close to the camera, standing at the red box: its base at the bottom centre of the box, its top touching the top of the box.',
+    'Output ONLY the object, on a transparent background, on a full canvas the same size as Image 1. No ground, no shadow, no red box, no text.',
   ].join('\n');
 }

@@ -46,7 +46,39 @@ export interface RenderModelInput {
 type GeminiResponse = {
   candidates?: { content?: { parts?: { inlineData?: { mimeType?: string; data?: string }; text?: string }[] }; finishReason?: string }[];
   promptFeedback?: { blockReason?: string };
+  usageMetadata?: {
+    promptTokenCount?: number;
+    candidatesTokenCount?: number;
+    thoughtsTokenCount?: number;
+    candidatesTokensDetails?: { modality?: string; tokenCount?: number }[];
+  };
 };
+
+/**
+ * Google-Preisliste (aistudio.google.com/docs/pricing, Stand 11.12.2026), USD je 1 Mio. Tokens: Eingabe (Text/Bild), Ausgabe Text und
+ * Denken, Ausgabe Bild. Unbekannte Modelle mit den teuersten Sätzen (lieber zu viel als zu wenig abrechnen).
+ */
+const PRICES: { match: RegExp; input: number; text: number; image: number; tokens: Record<string, number> }[] = [
+  { match: /nano-banana-3/, input: 1.5, text: 7.5, image: 30, tokens: { '1K': 1120, '2K': 1680, '4K': 3780 } },
+  { match: /gemini-3-pro-image/, input: 2, text: 12, image: 120, tokens: { '1K': 1120, '2K': 1120, '4K': 2000 } },
+];
+const FALLBACK = PRICES[1]!;
+
+/** echte Kosten eines Aufrufs aus der Token-Zählung der Antwort (USD); ohne Zählung aus Bildzahl und Bildgröße geschätzt */
+export function callCostUsd(model: string, usage: GeminiResponse['usageMetadata'], fallback: { images: number; imageSize?: string; inputImages: number }): number {
+  const p = PRICES.find((x) => x.match.test(model)) ?? FALLBACK;
+  if (usage && (usage.promptTokenCount || usage.candidatesTokenCount)) {
+    const details = usage.candidatesTokensDetails ?? [];
+    const image = details.filter((d) => /IMAGE/i.test(d.modality ?? '')).reduce((a, d) => a + (d.tokenCount ?? 0), 0);
+    const cand = usage.candidatesTokenCount ?? 0;
+    const text = Math.max(0, cand - image) + (usage.thoughtsTokenCount ?? 0);
+    // ohne Aufschlüsselung: alle Ausgabe-Tokens zum Bildpreis (der höhere)
+    const imageTokens = details.length ? image : cand;
+    return ((usage.promptTokenCount ?? 0) * p.input + imageTokens * p.image + (details.length ? text : usage.thoughtsTokenCount ?? 0) * p.text) / 1e6;
+  }
+  // Gemini meldet die Zählung immer; ohne sie (Tests, Störung) der Listenpreis je Bild
+  return (fallback.images * (p.tokens[fallback.imageSize ?? '2K'] ?? 1680) * p.image) / 1e6;
+}
 
 const mimeOf = (b: Buffer) => (b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : 'image/png');
 
@@ -54,20 +86,23 @@ const mimeOf = (b: Buffer) => (b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : '
  * Ruft Gemini auf; antwortet das Modell ohne Bild (z. B. finishReason RECITATION oder nur Text), wird einmal neu versucht.
  * Wirft HttpError mit einer für Nutzer lesbaren Meldung, nie mit Schlüssel oder Rohantwort. `attempts` = Zahl der Aufrufe.
  */
-export async function generateRenderImage(opts: RenderModelOptions, input: RenderModelInput): Promise<RenderImagesResult & { attempts: number }> {
+export async function generateRenderImage(opts: RenderModelOptions, input: RenderModelInput): Promise<RenderImagesResult & { attempts: number; costUsd: number }> {
+  let costUsd = 0;
   for (let attempt = 1; ; attempt++) {
     const json = await callGemini(opts, input, attempt);
     const cand = json.candidates?.[0];
     const images = (cand?.content?.parts ?? [])
       .filter((p) => p.inlineData?.data)
       .map((p) => ({ data: Buffer.from(p.inlineData!.data!, 'base64'), mimeType: p.inlineData!.mimeType ?? 'image/png' }));
-    if (images.length) return { ...images[0]!, images, attempts: attempt };
+    // jede beantwortete Anfrage kostet, auch eine ohne Bild
+    costUsd += callCostUsd(opts.model, json.usageMetadata, { images: Math.max(1, images.length), imageSize: input.imageSize, inputImages: input.images.length });
+    if (images.length) return { ...images[0]!, images, attempts: attempt, costUsd };
     const blocked = !!json.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCK/i.test(cand?.finishReason ?? '');
     console.warn(
       `[render] Gemini ohne Bild (Versuch ${attempt}): finish=${cand?.finishReason ?? '-'} block=${json.promptFeedback?.blockReason ?? '-'}`,
     );
-    if (blocked) throw new HttpError(422, 'The image service declined this request. Please change the notes and try again.');
-    if (attempt >= 2) throw new HttpError(502, 'Failed to generate the render.');
+    if (blocked) throw Object.assign(new HttpError(422, 'The image service declined this request. Please change the notes and try again.'), { costUsd });
+    if (attempt >= 2) throw Object.assign(new HttpError(502, 'Failed to generate the render.'), { costUsd });
   }
 }
 

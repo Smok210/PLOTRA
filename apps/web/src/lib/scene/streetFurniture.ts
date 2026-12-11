@@ -93,6 +93,21 @@ export function placeStreetFurniture(edges: StreetEdgeIn[], eye: Point2, reach =
   return items;
 }
 
+/** Gehwegpunkte zum Beleben (Dok. 117 E5): Mitte des Gehwegs alle 3 m, im Umkreis `reach` um den Standpunkt */
+export function walkPoints(edges: StreetEdgeIn[], eye: Point2, reach = 45): Point2[] {
+  const out: Point2[] = [];
+  for (const e of edges) {
+    const l = Math.hypot(e.b.x - e.a.x, e.b.y - e.a.y);
+    const d = { x: (e.b.x - e.a.x) / l, y: (e.b.y - e.a.y) / l };
+    const mid = Math.max(1.5, Math.min(3.5, e.half - 3.25)) / 2;
+    for (let s = 1.5; s < l - 1; s += 3) {
+      const p = { x: e.a.x + d.x * s + e.outward.x * mid, y: e.a.y + d.y * s + e.outward.y * mid };
+      if (Math.hypot(p.x - eye.x, p.y - eye.y) <= reach) out.push(p);
+    }
+  }
+  return out;
+}
+
 const CLAY = { metal: '#7d7f82', wood: '#b49a78', stone: '#a9a49b', green: '#8fa477' };
 
 /**
