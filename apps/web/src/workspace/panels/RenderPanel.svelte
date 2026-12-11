@@ -543,6 +543,7 @@
   let wipeOn = $state(false);
   let wipe = $state(50);
   let wipeDrag = false;
+  let resultAspect = $state(4 / 3);
   function wipeAt(e: PointerEvent) {
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     wipe = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
@@ -1563,6 +1564,7 @@
         onload={(e) => {
           const im = e.currentTarget as HTMLImageElement;
           resultW = im.naturalWidth * Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
+          resultAspect = im.naturalWidth / Math.max(1, im.naturalHeight);
         }}
         onclick={(e) => (planting ? plantClick(e) : arranging ? (selectedTree = null) : pickAt(e))}
       />
@@ -1588,6 +1590,8 @@
       {/if}
       {#if wipeOn && lightbox.modelUrl && !arranging && !seqOn}
         <!-- Vergleich wie auf der Website: Modell links, Rendering rechts, Griff in der Mitte der Linie, im Bild ziehen -->
+        <!-- nur über dem Bild, nicht über den Zusatzknöpfen darunter (die liegen im selben Rahmen) -->
+        <div class="wipe-box" style="aspect-ratio: {resultAspect}">
         <img class="wipe-model" src={lightbox.modelUrl} alt={t('Model view')} style="clip-path: inset(0 {100 - wipe}% 0 0)" />
         <span class="wipe-label a">{t('Model')}</span>
         <span class="wipe-label b">{t('Rendering')}</span>
@@ -1606,6 +1610,7 @@
           onkeydown={wipeKey}
         >
           <span class="wipe-line" style="left: {wipe}%"><i></i></span>
+        </div>
         </div>
       {/if}
       {#if picked}
@@ -2085,6 +2090,14 @@
     max-height: none;
     object-fit: fill;
     pointer-events: none;
+  }
+  .wipe-box {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    overflow: hidden;
+    border-radius: var(--r-kasten);
   }
   .wipe-drag {
     position: absolute;
