@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { applyPlanOps } from './planEdit';
-import { roomDragPlan } from './planRoomDrag';
+import { roomDragPlan, roomDragStep, roomDragWiden } from './planRoomDrag';
 import { fixture } from './__fixtures__/fixture';
 
 // Wohin lässt sich jeder Raum einer Wohnung ziehen (Nutzerziel 10.12.2026 „Räume überall in der Wohnung hinschieben“)? Gezählt werden
@@ -8,7 +8,7 @@ import { fixture } from './__fixtures__/fixture';
 const NAMES = ['planModel-zeile-neustadt', 'planModel-cotta', 'planModel-staging-848a', 'planModel-zeile-haus2', 'planModel-laubengang', 'planModel-neustadt-stichflur'];
 const HAB = new Set(['WOHNEN', 'WOHNKUECHE', 'ESSEN', 'SCHLAFEN', 'ZIMMER']);
 it('Räume lassen sich an die meisten sinnvollen Stellen ihrer Wohnung ziehen', () => {
-  let pairs = 0, ok = 0, sized = 0;
+  let pairs = 0, ok = 0, sized = 0, wide = 0, slow = 0;
   for (const name of NAMES) {
     const base = fixture(name);
     const res = applyPlanOps(base, []);
@@ -22,10 +22,21 @@ it('Räume lassen sich an die meisten sinnvollen Stellen ihrer Wohnung ziehen', 
         const meaningful = part.rooms.filter((o) => o.unitId === S.unitId && o.id !== S.id && o.type !== S.type && !(HAB.has(S.type) && !part.windows.some((w) => w.roomId === o.id)));
         pairs += meaningful.length;
         ok += meaningful.filter((o) => hit.has(o.id)).length;
+        // Ziel unter dem Zeiger verbreitern (roomDragWiden, erst beim Ziehen): zusätzliche Ziele, Rechenzeit je Ziel, Lagen greifen
+        for (const o of meaningful) {
+          if (hit.has(o.id)) continue;
+          const t0 = performance.now();
+          const extra = roomDragWiden(base, [], part, res.variant.units, plan, o.id);
+          slow = Math.max(slow, performance.now() - t0);
+          if (!extra.length) continue;
+          wide++;
+          const st = roomDragStep(base, [], part, res.variant.units, plan, extra[0]!, (k, i) => `w${k[0]}${i}`);
+          expect(applyPlanOps(base, st.ops.map((x) => ({ ...x, group: 'g1:roommove' }))).skipped, `${name} ${S.id} → ${o.id} verbreitert`).toBe(0);
+        }
       }
     }
   }
-  console.log('sinnvolle Ziele erreichbar', `${ok}/${pairs}`, 'Tausch mit Größe', sized);
+  console.log('sinnvolle Ziele erreichbar', `${ok}/${pairs}`, 'Tausch mit Größe', sized, 'verbreitert', wide, 'zusammen', `${ok + wide}/${pairs}`, 'längstes Verbreitern', `${slow.toFixed(0)} ms`);
   // Stand 10.12.2026: 62 %
   expect(ok / pairs).toBeGreaterThanOrEqual(0.6);
   expect(sized).toBeGreaterThan(0);

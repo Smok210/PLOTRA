@@ -269,8 +269,23 @@ export const roomDragOps = (...a: Parameters<typeof roomDragStep>): PlanOp[] => 
 export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], roomId: string): RoomMoveCandidates {
   const plan0 = roomMoveCandidates(part, units, roomId);
   const sized = [...sizedSwaps(base, ops, part, plan0)];
-  const plan: RoomMoveCandidates = sized.length ? { ...plan0, candidates: [...plan0.candidates, ...sized] } : plan0;
-  if (!plan.removal || !plan.candidates.some((c) => c.kind === 'move')) return sized.length && plan.reason !== 'entrance' ? { ...plan, reason: undefined } as RoomMoveCandidates : plan;
+  return checkedPlan(base, ops, part, units, roomId, sized.length ? { ...plan0, candidates: [...plan0.candidates, ...sized] } : plan0, sized.length > 0);
+}
+
+/**
+ * Ziel unter dem Zeiger verbreitern (Nutzerziel „Räume überall hinschieben“): erst beim Ziehen, nur für den Raum `targetId`, der sonst
+ * keine Lage hat – so kostet das Greifen nichts. Liefert die nachgerechneten Lagen (leer, wenn das Verbreitern nichts bringt).
+ */
+export function roomDragWiden(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], plan: RoomMoveCandidates, targetId: string): RoomMoveCand[] {
+  if (!plan.removal || plan.candidates.some((c) => c.target === targetId)) return [];
+  const wide = widenedSpots(base, ops, part, plan, targetId);
+  if (!wide.length) return [];
+  return checkedPlan(base, ops, part, units, plan.source, { ...plan, candidates: wide }, false).candidates.filter((c) => c.kind === 'move');
+}
+
+/** Lagen nachrechnen (Verbinden der bisherigen Fläche, je Lage Einrichtung und Möbelfehler) – Teil von roomDragPlan */
+function checkedPlan(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], roomId: string, plan: RoomMoveCandidates, sized: boolean): RoomMoveCandidates {
+  if (!plan.removal || !plan.candidates.some((c) => c.kind === 'move')) return sized && plan.reason !== 'entrance' ? { ...plan, reason: undefined } as RoomMoveCandidates : plan;
   const N = part.rooms.find((r) => r.id === plan.removal!.into);
   const label = N ? (dtoRoomOf({ units: units as FpUnit[] }, part, N.id)?.room.label ?? N.type) : '';
   const check = ([{ op: 'room.set', id: roomId, type: N?.type, label }, ...plan.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }))] as PlanOp[]).map((o): PlanOp => ({ ...o, group: 'g0:roommove' }));
@@ -400,9 +415,9 @@ const WIDEN_STEPS = [0.5, 1];
  * sinnvoll gesetzt“): für Räume der Wohnung ohne jede Lage – meist zu schmal (Diele, Flur, kleines Zimmer) – rückt eine Wand des Ziels in
  * einen Nachbarn (nicht die Quelle), der danach seine Mindestfläche behält; gibt es dann eine Lage, wird sie mit dem Wandrücken davor
  * angeboten (`prep`). Das Nachrechnen in roomDragPlan prüft sie wie jede andere.
- * Derzeit nicht eingeschaltet: kostet beim Greifen im Median ~160 ms (11.12.2026: +15 von 337 Zielen) – erst nach schnellerer Rechnung.
+ * Für alle Ziele zu teuer beim Greifen (Median ~160 ms): roomDragWiden rechnet es erst für den Raum unter dem Zeiger.
  */
-export function widenedSpots(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan: RoomMoveCandidates): RoomMoveCand[] {
+export function widenedSpots(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan: RoomMoveCandidates, only?: string): RoomMoveCand[] {
   const S = part.rooms.find((r) => r.id === plan.source);
   if (!S?.unitId || !plan.removal) return [];
   const have = new Set(plan.candidates.map((c) => c.target));
@@ -411,7 +426,7 @@ export function widenedSpots(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   let budget = WIDEN_TARGETS;
   for (const T of part.rooms) {
     if (budget <= 0) break;
-    if (T.unitId !== S.unitId || T.id === S.id || have.has(T.id) || T.type === S.type) continue;
+    if ((only && T.id !== only) || T.unitId !== S.unitId || T.id === S.id || have.has(T.id) || T.type === S.type) continue;
     budget--;
     let found: RoomMoveCand | null = null;
     for (const w of part.walls) {

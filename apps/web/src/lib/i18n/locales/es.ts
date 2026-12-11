@@ -5408,5 +5408,6 @@ const dict: Record<string, string> = {
   "Completed the plan ({n} steps)": "Plano completado ({n} {n:paso|pasos})",
   "Room moved – {room} is now smaller than its minimum area.": "Habitación trasladada: {room} queda ahora por debajo de su superficie mínima.",
   "{text} (leaves {room} too small)": "{text} (deja {room} demasiado pequeño)",
+  "Release to add the narrow strip of the {from} to the {into}.": "Suelta para añadir la franja estrecha de {from} a {into}.",
 };
 export default dict;

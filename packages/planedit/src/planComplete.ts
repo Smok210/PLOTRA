@@ -15,7 +15,9 @@ import { fpWallPoint } from './floorPlanDto.js';
 import { applyPlanOps, dtoRoomOf, freeDoorT, furnitureRect, reachableRooms, rectsOverlap, type PlanOp } from './planEdit.js';
 import { HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_RATIO, clampWindowT, placeNewWindow, roomBeside, roomDaylight, windowPartner } from './planOpening.js';
 import { NEW_DOOR } from './planRoomEdit.js';
-import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from './planFurnish.js';
+import { furnishRoom, hallTypeOf, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES, HALL_TYPES } from './planFurnish.js';
+/** Raumarten, die autoFinish nach der Raumfolge zur Diele bzw. zum Flur macht (Nebenräume ohne eigene Nutzung) */
+const HALL_FROM: ReadonlySet<string> = new Set(['HWR', 'ABSTELL']);
 import { tidyFurniture } from './planRoomDrag.js';
 import { FURNITURE_CATALOG } from './planFurniture.js';
 import { checkClearances } from '@plotra/engine/clearances';
@@ -307,6 +309,17 @@ export function autoFinish(base: FpVariant, prev: readonly PlanOp[], next: reado
       if (part.furniture.some((f) => f.roomId === id)) continue;
       const ty = suggestRoomType(part, id);
       if (ty && ty !== room.type) extra.push({ op: 'room.rename', id, type: ty, label: opts.labelOf(ty) });
+    }
+    // geänderte Räume, die nach der Raumfolge Diele bzw. Flur sind (Wohnungstür, Verteiler), aber als Abstell-/Hauswirtschaftsraum o. ä.
+    // geführt werden (Wand gelöscht, Flur geteilt): umbenennen – Diele und Flur tauschen nicht untereinander
+    const renamed = new Set(extra.map((o) => (o.op === 'room.rename' ? o.id : '')));
+    for (const id of touched) {
+      if (renamed.has(id) || typed.has(id)) continue;
+      const part = r1.parts.find((p) => p.rooms.some((r) => r.id === id));
+      const room = part?.rooms.find((r) => r.id === id);
+      if (!part || !room || HALL_TYPES.has(room.type) || !HALL_FROM.has(room.type)) continue;
+      const ty = hallTypeOf(part, id);
+      if (ty) extra.push({ op: 'room.rename', id, type: ty, label: opts.labelOf(ty) });
     }
   }
   // Einrichtung, die nicht zur Raumart passt (Sanitärobjekte im Abstellraum, Küchenzeile im Schlafzimmer – nach Tausch oder Versetzen

@@ -67,7 +67,7 @@
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
   import PlanRoomDragLayer from './PlanRoomDragLayer.svelte';
-  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
+  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragWiden, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
@@ -1059,7 +1059,7 @@
   /** Weg (px), ab dem ein gewählter Raum gezogen wird – darunter ist es ein Klick */
   const ROOM_DRAG_PX = 6;
   let roomPress: { blockIndex: number; roomId: string; x: number; y: number; armed: boolean; timer: ReturnType<typeof setTimeout> | null } | null = null;
-  let roomDrag = $state<{ blockIndex: number; part: FpModel; units: FpUnit[]; plan: RoomMoveCandidates; hover: RoomMoveCand | null; /** Griffpunkt und Zeiger (Modell): der Raum läuft als Rechteck mit */ at0: FpModelPt | null; at: FpModelPt | null } | null>(null);
+  let roomDrag = $state<{ blockIndex: number; part: FpModel; units: FpUnit[]; plan: RoomMoveCandidates; hover: RoomMoveCand | null; /** Griffpunkt und Zeiger (Modell): der Raum läuft als Rechteck mit */ at0: FpModelPt | null; at: FpModelPt | null; /** Räume, für die das Verbreitern schon gerechnet ist */ widened: Set<string> } | null>(null);
   /** Rückmeldung nach dem Tauschen bzw. Versetzen (Statuszeile, verschwindet nach ein paar Sekunden) */
   let roomNote = $state<string | null>(null);
   let roomNoteTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1129,15 +1129,24 @@
     const plan = roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, units, roomId);
     if (!plan.candidates.length) { noteRoom(roomMoveReasonText(plan)); return false; }
     const at0 = x !== undefined && y !== undefined ? modelPoint(part, x, y) : null;
-    roomDrag = { blockIndex, part, units, plan, hover: null, at0, at: at0 };
+    roomDrag = { blockIndex, part, units, plan, hover: null, at0, at: at0, widened: new Set() };
     dragging = true;
     return true;
   }
   function roomDragAt(clientX: number, clientY: number) {
     if (!roomDrag) return;
     const q = modelPoint(roomDrag.part, clientX, clientY);
-    const hover = q ? roomDragTarget(roomDrag.plan, roomDrag.part, roomDrag.units, q) : null;
-    roomDrag = { ...roomDrag, hover, at: q ?? roomDrag.at };
+    // Raum unter dem Zeiger ohne Lage: einmal rechnen, ob er sich dafür verbreitern lässt (Wand in einen Nachbarn)
+    let plan = roomDrag.plan;
+    const T = q ? roomAtModelPoint(roomDrag.part, roomDrag.units, q) : null;
+    if (T && T !== plan.source && !roomDrag.widened.has(T) && !plan.candidates.some((c) => c.target === T)) {
+      roomDrag.widened.add(T);
+      const base = baseOf(roomDrag.blockIndex);
+      const extra = base && building ? roomDragWiden(base, planEditor.entry(building.id, roomDrag.blockIndex)?.ops ?? [], roomDrag.part, roomDrag.units, plan, T) : [];
+      if (extra.length) plan = { ...plan, candidates: [...plan.candidates, ...extra] };
+    }
+    const hover = q ? roomDragTarget(plan, roomDrag.part, roomDrag.units, q) : null;
+    roomDrag = { ...roomDrag, plan, hover, at: q ?? roomDrag.at };
   }
   /** Tauschen bzw. Versetzen als ein Rückgängig-Schritt; danach ist der gezogene Raum an seiner neuen Stelle gewählt */
   function applyRoomCand(blockIndex: number, part: FpModel, units: FpUnit[], plan: RoomMoveCandidates, cand: RoomMoveCand) {
@@ -2322,7 +2331,8 @@
       // auf – Querwand mit Tür zum übrigen Flur, Raumwand fort (planStripAbsorb.ts); Vorschau, beim Loslassen ein Schritt
       const hadAbsorb = !!grab.absorb;
       grab.absorb = undefined;
-      if (!grab.collapse && base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && !(grab.pre?.length) && graphOk(grab.blockIndex, grab.part)) {
+      // (vor dem Mitschieben: ein schmaler Streifen vor der Wand wird aufgenommen, statt die Wand dahinter zu verschieben)
+      if (!grab.collapse && base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && graphOk(grab.blockIndex, grab.part)) {
         const m = grab.absorbMemo;
         // neu rechnen, wenn die Richtung wechselt bzw. (ohne Plan) die Wand ein Stück weiter gezogen ist
         const plan = m && Math.sign(m.raw) === Math.sign(raw) && (m.plan || Math.abs(raw) - Math.abs(m.raw) < 0.05) ? m.plan : (() => {
@@ -2336,7 +2346,7 @@
           grab.op = plan.ops[plan.ops.length - 1]!;
           grab.pre = plan.ops.slice(0, -1);
           snap = null;
-          if (!hadAbsorb) noteRoom(t('Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.', { from: plan.fromLabel, into: plan.intoLabel }));
+          if (!hadAbsorb) noteRoom(plan.sliver ? t('Release to add the narrow strip of the {from} to the {into}.', { from: plan.fromLabel, into: plan.intoLabel }) : t('Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.', { from: plan.fromLabel, into: plan.intoLabel }));
         }
       }
     } else if (grab.kind === 'window') {
