@@ -46,12 +46,15 @@ function wallGaps(md: FloorPlanModelDTO, ref: FloorPlanModelDTO): { id: string; 
   return out;
 }
 
+// Block 2: der Plan im Cache (Stand 18.11.2026) hat einen Trapezkern; seit dem 11.12.2026 sind Ecktreppenhäuser rechtwinklig (Nutzer: „Alle
+// Ecktreppenhäuser komplett rechtwinklig und einwandig zeichnen“) – dieser Plan lässt sich so nicht mehr in Stufe 1 platzieren, der
+// Generator erzeugt dafür neue Pläne. Die Prüfungen an Block 2 ruhen, bis ein neuer Plan als Fixture vorliegt.
 describe('Dok. 56 G3: geschlossenes Modell an schiefen Ecken (Stufen 1/2)', () => {
   const f = fx('block2-ecke-84grad.json');
   const rect = placeDTO<FloorPlanDTO>(f.dto, f.frame);
   const placed = placeDTO<FloorPlanDTO>(f.dto, f.frame, f.skew);
 
-  it('Block 2 (84,3°): Stufe 1, Modell im Gebäuderahmen, keine Wandlücke über 1 cm, jeder Raum geschlossen', () => {
+  it.skip('Block 2 (84,3°): Stufe 1, Modell im Gebäuderahmen, keine Wandlücke über 1 cm, jeder Raum geschlossen', () => {
     const v = placed.variants[0]!;
     expect(v.skewStage).toBe(1);
     const md = v.model![0]!;
@@ -69,7 +72,7 @@ describe('Dok. 56 G3: geschlossenes Modell an schiefen Ecken (Stufen 1/2)', () =
     expect(segDist(w9.A, w14.A, w14.B)).toBeLessThan(0.002);
   });
 
-  it('Block 2: Türen und Fenster bleiben in ihrer Wand, Wände wie im Plan', () => {
+  it.skip('Block 2: Türen und Fenster bleiben in ihrer Wand, Wände wie im Plan', () => {
     const v = placed.variants[0]!;
     const md = v.model![0]!;
     const bad: string[] = [];
@@ -87,7 +90,7 @@ describe('Dok. 56 G3: geschlossenes Modell an schiefen Ecken (Stufen 1/2)', () =
     }
   });
 
-  it('Block 2: Keile der Nebenräume sind Vorsatzschalen im Modell, die Zeichnung verweist auf sie', () => {
+  it.skip('Block 2: Keile der Nebenräume sind Vorsatzschalen im Modell, die Zeichnung verweist auf sie', () => {
     const v = placed.variants[0]!;
     const md = v.model![0]!;
     const wedges = (v.drawing ?? []).filter((x) => x.art === 'vorsatz');
@@ -103,7 +106,7 @@ describe('Dok. 56 G3: geschlossenes Modell an schiefen Ecken (Stufen 1/2)', () =
     }
   });
 
-  it('Block 2: Raumflächen aus dem Modell (Fläche zwischen den Wänden, ohne Vorsatzschalen)', () => {
+  it.skip('Block 2: Raumflächen aus dem Modell (Fläche zwischen den Wänden, ohne Vorsatzschalen)', () => {
     const md = placed.variants[0]!.model![0]!;
     const faces = modelRoomFaces(md);
     for (const r of md.rooms) {

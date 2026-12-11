@@ -484,6 +484,9 @@ export interface SkewModelOptions {
 }
 /** höchstens so viele Teilungspunkte je Variante (jede Stufe probiert alle T-Stöße der Kette) */
 const MAX_CUTS = 2;
+/** Kern starr in einer Lage (kein Trapezkern), Nutzer 11.12.2026 */
+const RECT_CORE = true;
+
 export type SkewModelResult = { after: FloorPlanVariantDTO; info: string[]; trapez: string[] } | { unsafe: string[] };
 
 interface Geo {
@@ -670,7 +673,9 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
   // 3. Lagenwahl: Komponenten starrer Polygone, Schnitt über Ausgleichsräume
   const uf = new UF(lines.length);
   for (const pr of polys) {
-    if (!pr.rigid) continue;
+    // Ecktreppenhäuser rechtwinklig (Nutzer 11.12.2026: „Alle Ecktreppenhäuser komplett rechtwinklig und einwandig zeichnen“): das
+    // Podest geht starr mit Lauf und Aufzug – alle Kernwände an ihm in derselben Lage, kein Trapezkern
+    if (!pr.rigid && !(RECT_CORE && pr.kind === 'landing')) continue;
     const ls = [...new Set(pr.edges.filter((e): e is { line: number; off: number } => !!e).map((e) => e.line))];
     for (let i = 1; i < ls.length; i++) uf.union(ls[0]!, ls[i]!);
   }
@@ -688,7 +693,7 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
     const c = compOf(l.id);
     if (cfix[c] && cfix[c] !== l.fixed) {
       // Pfad (Breitensuche über starre Polygone und ihre Linien) von einer in A festgelegten zu einer in B festgelegten Linie
-      const rig = polys.filter((pr) => pr.rigid);
+      const rig = polys.filter((pr) => pr.rigid || (RECT_CORE && pr.kind === 'landing'));
       const lineName = (id: number) => { const q = lines[id]!; const m = add(q.p0, mul(q.dir, (q.lo + q.hi) / 2)); return `${q.pseudo ? 'H' : q.facade ? 'F' : 'W'}${q.fixed ?? ''}@${r3(m.x)},${r3(m.y)}`; };
       const start = lines.filter((q) => compOf(q.id) === c && q.fixed === 'A').map((q) => q.id);
       const prev = new Map<number, [number, string]>();
@@ -706,7 +711,7 @@ export function skewModelVariant(vIn: FloorPlanVariantDTO, bends: readonly SkewB
       const chain: string[] = [];
       let y0 = goal;
       for (let y = goal; y >= 0 && prev.has(y); y = prev.get(y)![0]) { chain.unshift(`${lineName(y)} via ${prev.get(y)![1]}`); y0 = prev.get(y)![0]; }
-      chain.unshift(lineName(y0));
+      if (y0 >= 0) chain.unshift(lineName(y0));
       if (goal >= 0) chain.push(lineName(goal));
       const why = `Bauteilmodell: Kette starrer Räume zwischen beiden Schenkeln (${chain.join(' – ')})`;
       // Kette über eine durchlaufende Innenwand (Abstellraum und Bad an derselben Wandlinie, 96°-Ecke bei 11,5 m Tiefe): die Linie an

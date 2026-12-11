@@ -52,13 +52,18 @@ describe('Leipziger 1 B0: Trapezkern auch außerhalb des Gelenks', () => {
       const pid = gen[k]?.patternId ?? '';
       for (const r of u.rooms) {
         // Nebenräume überall, in der Wohnung aus Bild 1 jeder Raum außer dem Schlafen an der schiefen Fassade
-        const strict = /^(BAD|ABSTELL|HWR)$/.test(r.type) || (pid === 'Z2-2Zi-STREIFEN_TIEF-a' && r.type !== 'SCHLAFEN');
+        // seit 11.12.2026 kein Trapezkern mehr (Nutzer: „Alle Ecktreppenhäuser komplett rechtwinklig“): den Keil nehmen Aufenthaltsräume
+        // an der schiefen Fassade (hier die Wohnküche), Bäder, Abstellräume und Diele bleiben rechtwinklig
+        const strict = /^(BAD|ABSTELL|HWR)$/.test(r.type) || (pid === 'Z2-2Zi-STREIFEN_TIEF-a' && !/^(SCHLAFEN|WOHNKUECHE)$/.test(r.type));
         if (!strict) continue;
         const s = skewedAngles(r.polygon);
         if (s.length) bad.push(`${pid} ${r.type} ${r.areaM2.toFixed(1)} [${s.join(', ')}]`);
       }
     });
     expect(bad, bad.join(' | ')).toEqual([]);
+    // Treppenhaus rechtwinklig: Treppe, Podest und Aufzug ohne schiefe Ecken
+    const coreBad = v.cores.flatMap((c) => [c.stair, c.landing, ...(c.lift ? [c.lift] : [])].flatMap((q) => skewedAngles(q)));
+    expect(coreBad, 'Kern schief').toEqual([]);
     // Zeichnung: jeder Türflügel behält seine Länge (≈ Türbreite), jeder Aufschlag ist ein Kreisbogen, dessen Mitte an einer Laibung liegt
     const jambs = v.doors.flatMap((d) => [d.a, d.b]);
     const near = (p: P) => Math.min(...jambs.map((q) => Math.hypot(q.x - p.x, q.y - p.y)));
