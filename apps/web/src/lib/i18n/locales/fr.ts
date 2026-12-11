@@ -5494,7 +5494,6 @@ const dict: Record<string, string> = {
   "Save with shadows ({credits} credits)": "Enregistrer avec ombres ({credits} crédits)",
   "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Plot : ces plans ont été calculés avant que l’éditeur ne prenne en charge les plots – recalculez-les pour les modifier.",
   "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Plot en moulinet : un plan par logement, les quatre logements forment ensemble l’étage. Chaque logement se modifie dans l’éditeur de plans ; la façade issue du plan et les valeurs de façade de la carte « Environnement » ne sont pas encore disponibles pour les plots.",
-  "Building depth {n} m": "Profondeur du bâtiment {n} m",
   "These buildings cannot be merged into one.": "Ces bâtiments ne peuvent pas être fusionnés en un seul.",
   "Merge {n} buildings into one": "Fusionner {n} bâtiments en un",
   "All buildings overlapping or touching this one become one building; the units are divided anew.": "Tous les bâtiments qui chevauchent ou touchent celui-ci deviennent un seul bâtiment ; les logements sont redivisés.",

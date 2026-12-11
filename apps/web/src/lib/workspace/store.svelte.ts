@@ -920,10 +920,12 @@ export class WorkspaceStore {
     this.freshDrawn.add(id);
   }
   /** Grundrisse für frisch gezeichnete Gebäude unter `ids` starten (die übrigen ids bleiben unberührt) */
-  planFresh(ids: string[], force = false) {
+  async planFresh(ids: string[], force = false) {
     const todo = ids.filter((id) => force || this.freshDrawn.has(id));
     for (const id of ids) this.freshDrawn.delete(id);
     if (this.readOnly || !todo.length || !get(floorPlansAllowed)) return;
+    // erst mit dem Landesrecht des Standorts rechnen (sonst Musterbauordnung: der Plan galt nach dem Neuladen als veraltet – 11.12.2026)
+    for (let i = 0; i < 50 && (detailedPlans.detecting || detailedPlans.law === null); i++) await new Promise((r) => setTimeout(r, 200));
     for (const id of todo) {
       if (this.mergeAsk?.id === id) {
         this.freshDrawn.add(id);
@@ -952,7 +954,7 @@ export class WorkspaceStore {
     this.mergeAsk = null;
     if (yes && ask) await (ask.all ? this.mergeAll(ask.id) : this.mergeWith(ask.id, ask.otherId));
     // getrennt gelassen (oder Verschmelzen misslungen): das frisch gezeichnete Gebäude bekommt jetzt seine Grundrisse
-    if (ask && this.freshDrawn.has(ask.id)) this.planFresh([ask.id]);
+    if (ask && this.freshDrawn.has(ask.id)) void this.planFresh([ask.id]);
   }
 
   /** `id` mit allen Baukörpern verschmelzen, die es (auch über andere) überlappen oder berühren – ein Undo-Schritt */
@@ -995,7 +997,7 @@ export class WorkspaceStore {
     // ein frisch gezeichnetes Gebäude ging im Ergebnis auf: Grundrisse für das verschmolzene Gebäude
     if ([...plan.update.map((b) => b.id), ...plan.removeIds, id].some((x) => this.freshDrawn.has(x))) {
       for (const x of plan.removeIds) this.freshDrawn.delete(x);
-      this.planFresh(plan.update.map((b) => b.id), true);
+      void this.planFresh(plan.update.map((b) => b.id), true);
     }
     notify.success(plan.kind === 'joint' ? t('The buildings were joined into a building complex.') : plan.closed ? t('The building was closed into a ring.') : t('The buildings were joined into one.'));
     return true;
@@ -1287,7 +1289,7 @@ export class WorkspaceStore {
     this.commit(this.objects.filter((o) => !j.removeIds.includes(o.id)).map((o) => (o.id === hostId ? joined : o)));
     notify.info(j.closed ? t('The building was closed into a ring.') : t('The new building was joined with the existing one.'));
     // weitergezeichnetes Liniengebäude (L, U, Ring): Grundrisse wie für ein neu gezeichnetes
-    this.planFresh([hostId], true);
+    void this.planFresh([hostId], true);
     return true;
   }
 
@@ -1473,12 +1475,22 @@ export class WorkspaceStore {
    * (Eingabe des Grundriss-Dienstes) bleibt. Ändert sich der Baukörper inzwischen, wird nichts übernommen.
    */
   async adoptFloorplan(b: BuildingObject, blocks: AdoptBlock[]): Promise<boolean> {
-    if (this.readOnly || !blocks.length || this.adopting.has(b.id)) return false;
+    if (this.readOnly || !blocks.length) return false;
+    if (this.adopting.has(b.id)) {
+      // neuer Stand während einer laufenden Übernahme: danach noch einmal (sonst blieb 3D beim alten Stand – Nutzer 11.12.2026)
+      this.adoptMissed.add(b.id);
+      return false;
+    }
     this.adopting.add(b.id);
+    let stale = false;
     try {
       const r = await previewCompute('adoptFloorplan', { building: b, blocks });
       const nb = r?.success ? (r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined) : undefined;
-      if (!nb || this.objects.find((o) => o.id === b.id) !== b) return false;
+      if (!nb) return false;
+      if (this.objects.find((o) => o.id === b.id) !== b) {
+        stale = true;
+        return false;
+      }
       // Teilungsvolumen der erstmals übernommenen Abschnitte merken: der Plan zeigt sie während einer neuen Berechnung (extractFloor)
       if (b.detailing.type === 'detailed') {
         const fresh = blocks.map((x) => x.blockIndex).filter((k) => b.detailing.type === 'detailed' && !b.detailing.blocks[k]?.floorplanKey);
@@ -1492,10 +1504,16 @@ export class WorkspaceStore {
       return true;
     } finally {
       this.adopting.delete(b.id);
+      // verworfen (Baukörper inzwischen geändert) oder übersprungen: die Übernahme mit dem aktuellen Stand neu anstoßen
+      if (stale || this.adoptMissed.delete(b.id)) this.adoptRetry++;
     }
   }
   /** Gebäude, deren Grundriss-Übernahme gerade läuft (kein zweiter Auftrag für denselben Stand) */
   private adopting = new Set<string>();
+  /** während einer laufenden Übernahme angefragt: nach ihr erneut prüfen */
+  private adoptMissed = new Set<string>();
+  /** Zähler: die Übernahme-Prüfung (Workspace) läuft erneut, wenn ein Auftrag verworfen wurde */
+  adoptRetry = $state(0);
   /** je Gebäude und Abschnitt: Wohnungs- und Kernvolumen der Teilung, bevor adoptFloorplan sie ersetzt hat (nur diese Sitzung) */
   readonly divisionMeshes = new Map<string, Map<number, unknown[]>>();
 

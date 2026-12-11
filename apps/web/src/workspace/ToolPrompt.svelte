@@ -1,6 +1,7 @@
 <script lang="ts">
   // Hinweisleiste über der Werkzeugleiste (D, 17.11.: weiße schwebende Fläche, Tasten als <kbd>) + HUD (Geschosse, Breite, Höhe, Fläche).
   import Icon from '../components/ui/Icon.svelte';
+  import Slider from '../components/ui/Slider.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
@@ -28,15 +29,12 @@
     ['center', 'Center', 'align-center'],
     ['right', 'Right', 'align-right']
   ] as const;
-  // Baukörpertiefe vor dem Zeichnen (Nutzer 11.12.2026): übliche Tiefen als Schnellwahl, dazu ein Feld für jede andere
-  const DEPTHS = [10, 12, 14, 16] as const;
-  let depthDraft = $state<string | null>(null);
-  const depthText = $derived(depthDraft ?? formatNumber(ws.drawWidth, 1));
-  function commitDepth() {
-    if (depthDraft === null) return;
-    const v = parseFloat(depthDraft.replace(',', '.'));
-    depthDraft = null;
-    if (Number.isFinite(v) && v > 0) ws.setDrawWidth(v);
+  // Baukörpertiefe vor dem Zeichnen (Nutzer 11.12.2026): Regler in 0,5-m-Schritten; eine beim Zeichnen getippte Zahl setzt ihn ebenfalls
+  const DEPTH_MIN = 6;
+  const DEPTH_MAX = 30;
+  /** Fokus nach dem Ziehen zurück an die Szene: Enter, Pfeile und Ziffern steuern wieder das Zeichenwerkzeug */
+  function releaseFocus() {
+    (document.activeElement as HTMLElement | null)?.blur?.();
   }
 
   // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<kbd class="prompt-key">).
@@ -89,35 +87,10 @@
       </button>
     {/each}
     <span class="draw-sep" aria-hidden="true"></span>
-    <span class="draw-align-lbl" id="draw-depth-lbl">{t('Depth')}</span>
-    {#each DEPTHS as d (d)}
-      <button
-        role="radio"
-        aria-checked={Math.abs(ws.drawWidth - d) < 0.05}
-        class:checked={Math.abs(ws.drawWidth - d) < 0.05}
-        title={t('Building depth {n} m', { n: d })}
-        onmousedown={(e) => e.preventDefault()}
-        onclick={() => ws.setDrawWidth(d)}
-      >
-        <span>{d}</span>
-      </button>
-    {/each}
-    <label class="depth-field" class:checked={!DEPTHS.some((d) => Math.abs(ws.drawWidth - d) < 0.05)}>
-      <input
-        type="text"
-        inputmode="decimal"
-        aria-labelledby="draw-depth-lbl"
-        value={depthText}
-        oninput={(e) => (depthDraft = e.currentTarget.value)}
-        onblur={commitDepth}
-        onkeydown={(e) => {
-          // Tasten des Feldes nicht an das Zeichenwerkzeug weitergeben (Ziffern, Enter, Pfeile)
-          e.stopPropagation();
-          if (e.key === 'Enter') { commitDepth(); e.currentTarget.blur(); }
-          if (e.key === 'Escape') { depthDraft = null; e.currentTarget.blur(); }
-        }}
-      /><span class="readout-unit">m</span>
-    </label>
+    <!-- Tasten des Reglers (Pfeile, Ziffern im Feld) nicht an das Zeichenwerkzeug weitergeben -->
+    <div class="depth-slider" role="presentation" onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') releaseFocus(); }}>
+      <Slider label={t('Depth')} unit="m" value={ws.drawWidth} min={DEPTH_MIN} max={DEPTH_MAX} step={0.5} decimals={1} oninput={(v) => ws.setDrawWidth(v)} onchange={(v) => { ws.setDrawWidth(v); releaseFocus(); }} />
+    </div>
   </div>
 {/if}
 
@@ -202,8 +175,11 @@
   }
   .draw-align {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: 2px;
+    max-width: 100%;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -245,30 +221,9 @@
     margin: 0 4px;
     background: var(--linie);
   }
-  .depth-field {
-    display: flex;
-    align-items: center;
-    gap: 4px;
-    height: var(--h-bedien);
+  .depth-slider {
+    width: 15rem;
     padding: 0 8px;
-    margin-left: 2px;
-    border-radius: var(--r-knopf-s);
-    box-shadow: inset 0 0 0 1px var(--linie);
-    color: var(--tinte);
-  }
-  .depth-field.checked {
-    box-shadow: inset 0 0 0 1px var(--zustand);
-    background: var(--v-50);
-  }
-  .depth-field input {
-    width: 3.2em;
-    border: 0;
-    background: transparent;
-    text-align: right;
-    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
-    font-variant-numeric: tabular-nums;
-    color: inherit;
-    outline: none;
   }
   .prompt-key {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);

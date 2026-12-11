@@ -5494,7 +5494,6 @@ const dict: Record<string, string> = {
   "Save with shadows ({credits} credits)": "Salva con ombre ({credits} crediti)",
   "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Torre: queste piante sono state calcolate prima che l’editor supportasse le torri – ricalcolale per modificarle.",
   "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Torre a girandola: una pianta per alloggio, i quattro alloggi insieme formano il piano. Ogni alloggio si può modificare nell’editor delle piante; la facciata dalla pianta e i valori di facciata nella scheda «Ambiente» non sono ancora disponibili per le torri.",
-  "Building depth {n} m": "Profondità dell’edificio {n} m",
   "These buildings cannot be merged into one.": "Questi edifici non possono essere uniti in uno.",
   "Merge {n} buildings into one": "Unire {n} edifici in uno",
   "All buildings overlapping or touching this one become one building; the units are divided anew.": "Tutti gli edifici che si sovrappongono o toccano questo diventano un unico edificio; gli alloggi vengono suddivisi di nuovo.",

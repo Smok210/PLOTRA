@@ -5494,7 +5494,6 @@ const dict: Record<string, string> = {
   "Save with shadows ({credits} credits)": "Opslaan met schaduwen ({credits} credits)",
   "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Punthuis: deze plattegronden zijn berekend voordat de editor punthuizen ondersteunde – bereken ze opnieuw om ze te bewerken.",
   "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punthuis als molen: één plattegrond per woning, de vier woningen vormen samen de verdieping. Elke woning is in de plattegrondeditor te bewerken; de gevel uit de plattegrond en gevelwaarden in de kaart ‘Omgeving’ zijn voor punthuizen nog niet beschikbaar.",
-  "Building depth {n} m": "Gebouwdiepte {n} m",
   "These buildings cannot be merged into one.": "Deze gebouwen kunnen niet tot één worden samengevoegd.",
   "Merge {n} buildings into one": "{n} gebouwen samenvoegen tot één",
   "All buildings overlapping or touching this one become one building; the units are divided anew.": "Alle gebouwen die dit gebouw overlappen of raken worden één gebouw; de woningen worden opnieuw verdeeld.",
