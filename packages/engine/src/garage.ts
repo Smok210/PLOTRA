@@ -3291,6 +3291,75 @@ export function rampNear(outline: V[], p: V, width: number): V[] | null {
   return best ? rampAt(P, best.i, best.t, width) : null;
 }
 
+/**
+ * Rampe von Hand legen (Nutzer 11.12.2026: „Mache die Rampe beweglich, sodass sie auch selber platziert werden kann im Editor“): die Lage
+ * an der Garagenkante, deren Rampenmitte dem Zeiger `p` am nächsten liegt – quer zur Kante (Portal an der Wand, Rampe nach innen) oder
+ * längs an der Wand (Portal am einen Ende). Nahe der Wand wird es so eine Längsrampe, weiter innen eine Querrampe. `problem`: warum die
+ * Lage nicht geht (Kern, außerhalb, Straße) – dann bleibt die Rampe, wo sie war. `under`: Anteil unter Gebäuden (0…1), nur als Hinweis.
+ */
+export function rampFollow(
+  outline: V[],
+  cores: V[][],
+  p: V,
+  width: number,
+  streetEdges: StreetEdge[] = [],
+  buildings: V[][] = []
+): { ramp: V[]; problem: 'outside' | 'core' | 'street' | null; parallel: boolean; under: number } | null {
+  const P = ensureCCW(outline);
+  const mainRad = (garageFrame(P) * Math.PI) / 180;
+  const mainDir = { x: Math.cos(mainRad), y: Math.sin(mainRad) };
+  type C = { ramp: V[]; parallel: boolean; d: number };
+  const cs: C[] = [];
+  const centre = (r: V[]) => mul(r.reduce((s, q) => add(s, q), { x: 0, y: 0 }), 1 / r.length);
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!, b = P[(i + 1) % P.length]!;
+    const len = dist(a, b);
+    if (len < width + 0.2) continue;
+    const u = norm(sub(b, a)), inward = { x: -u.y, y: u.x };
+    const s = Math.max(0, Math.min(len, dot(sub(p, a), u)));
+    // quer: Portal an der Kante
+    const lo = (width / 2 + 0.1) / len;
+    const q = rampAt(P, i, Math.max(lo, Math.min(1 - lo, s / len)), width, mainDir);
+    cs.push({ ramp: q, parallel: false, d: dist(centre(q), p) });
+    // längs: Mitte bei s, beide Richtungen (das Portal liegt am Ende zur nächsten Straßenecke, sonst am Kantenanfang)
+    if (len >= RAMP_LENGTH + 0.2) {
+      const m = Math.max(RAMP_LENGTH / 2 + 0.02, Math.min(len - RAMP_LENGTH / 2 - 0.02, s));
+      for (const dir of [1, -1] as const) {
+        const p0 = add(add(a, mul(u, m - (dir * RAMP_LENGTH) / 2)), mul(inward, 0.02));
+        const r1 = add(p0, mul(inward, width));
+        const r = [p0, r1, add(r1, mul(u, dir * RAMP_LENGTH)), add(p0, mul(u, dir * RAMP_LENGTH))];
+        cs.push({ ramp: r, parallel: true, d: dist(centre(r), p) + (dir > 0 ? 0 : 1e-3) });
+      }
+    }
+  }
+  if (!cs.length) return null;
+  const onStreet = (c: C): boolean => {
+    if (!streetEdges.length) return true;
+    if (rampOnStreet(c.ramp, streetEdges)) return true;
+    // Längsrampe an der Straßenwand: das Portal liegt an der Straße, die Rampe längs der Wand
+    return c.parallel && streetEdges.some((e) => distSeg(c.ramp[0]!, e[0], e[1]) < 0.5 && distSeg(c.ramp[3]!, e[0], e[1]) < 0.5);
+  };
+  const problemOf = (c: C): 'outside' | 'core' | 'street' | null => rampProblem(P, cores, c.ramp, width, c.parallel ? 0.3 : 1, c.parallel) ?? (onStreet(c) ? null : 'street');
+  cs.sort((x, y) => x.d - y.d);
+  // die nächste Lage; liegt dicht dahinter (bis 1 m) eine zulässige, gilt diese (Längsrampe in beide Richtungen, Ecken)
+  const near = cs[0]!;
+  const ok = cs.find((c) => c.d <= near.d + 1 && !problemOf(c));
+  const c = ok ?? near;
+  let under = 0;
+  if (buildings.length) {
+    const ra = Math.abs(polygonArea(c.ramp)) || 1;
+    for (const b of buildings) {
+      if (b.length < 3) continue;
+      try {
+        under += polygonClipping.intersection([toRing(ensureCCW(c.ramp))] as never, [toRing(ensureCCW(b))] as never).reduce((s0, pg) => s0 + pg.reduce((a0, r, k) => a0 + (k ? -1 : 1) * Math.abs(polygonArea(fromRing(r))), 0), 0) / ra;
+      } catch {
+        /* ohne Anteil */
+      }
+    }
+  }
+  return { ramp: c.ramp, problem: ok ? null : problemOf(near), parallel: c.parallel, under: Math.min(1, under) };
+}
+
 /** why a ramp is not possible here (null = valid): inside the garage, 1 m clear of the cores, its zones clear of them */
 export function rampProblem(outline: V[], cores: V[][], ramp: V[], width: number, clearance = 1, parallel = false): 'outside' | 'core' | null {
   const P = ensureCCW(outline);
@@ -3607,6 +3676,8 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
         for (const sg of [1, -1]) {
           const q = r.map((p) => add(p, mul(w, s * sg)));
           if (!polygonInside(q, P, 0.05)) continue;
+          // verschoben nie in einen Kern (Nutzer 11.12.2026: „die Rampe … durchquert ein Treppenhaus“)
+          if (rampProblem(P, cores, q, a, c.parallel ? 0.3 : 1, !!c.parallel)) continue;
           const k = classOf({ ...c, ramp: q });
           if (k >= 0 && k !== 4) { moved = q; break; }
         }

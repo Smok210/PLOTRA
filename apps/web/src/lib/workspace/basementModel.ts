@@ -374,11 +374,22 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
     if (!stubs.size) break;
     walls0 = walls0.filter((w) => !stubs.has(w.id));
   }
+  // Innenwände dicht neben einer Außenwand (Raumkante des Bands 20 cm neben der Fassade): der Streifen dazwischen hat keine lichte
+  // Fläche, sein Raum fand im Graphen keine Fläche, und der Editor lehnte im ganzen UG jede Änderung ab (Nutzer 11.12.2026: „Wände im
+  // UG lassen sich nicht löschen“) – solche Wände entfallen, wenn sie auf ganzer Länge an Außenwänden liegen
+  {
+    const outer = walls0.filter((w) => w.kind === 'aussen');
+    const near = (p: Pt, w: FpModelWall) => outer.some((o) => { const q = lineDist(p, o.a, o.b); return q.d < (o.thickness + w.thickness) / 2 + 0.05 && q.s > -0.02 && q.s < 1.02; });
+    const dup = new Set(walls0.filter((w) => w.kind === 'innen' && !w.id.startsWith('w') && len(sub(w.b, w.a)) > 0.6 && [0.1, 0.3, 0.5, 0.7, 0.9].every((k) => near([w.a[0] + (w.b[0] - w.a[0]) * k, w.a[1] + (w.b[1] - w.a[1]) * k], w))).map((w) => w.id));
+    if (dup.size) walls0 = walls0.filter((w) => !dup.has(w.id));
+  }
   let { faces } = graphAndFaces(walls0 as never);
   // Splitterflächen (< 0,3 m², z. B. 25-cm-Streifen zwischen Raumkanten des Generators) blieben Löcher ohne Raum und blockierten die
   // Wände daneben: ihre längste Innenwand entfällt, die Fläche gehört dann zum Nachbarraum
   for (let it = 0; it < 8; it++) {
-    const tiny = faces.filter((f) => f.area > 0 && f.area < 0.3 && pointInRing(faceSeed(f) as P, outlineRing));
+    // auch Streifen ohne lichte Fläche (schmaler als die Wände, z. B. Raumkante 10 cm neben der Außenwand): der Raum darin hatte keine
+    // Fläche im Graphen, und der Editor lehnte im ganzen UG jede Änderung ab (Nutzer 11.12.2026: „Wände im UG lassen sich nicht löschen“)
+    const tiny = faces.filter((f) => f.area > 0 && (f.area < 0.3 || !f.clear?.length) && pointInRing(faceSeed(f) as P, outlineRing));
     const drop = new Set<string>();
     for (const f of tiny) {
       // Kernwände und Wände fremder Räume bleiben (sonst fiel die lange Kernwand neben einem Eckzwickel weg)

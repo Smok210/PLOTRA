@@ -4092,6 +4092,29 @@ function unmatchedCores<T>(gen: readonly T[], plan: readonly P[][], at: (k: T) =
 }
 
 /**
+ * Lage für die Rampe einer Tiefgarage (Welt): Umriss, Kerne wie im UG-Plan (Treppenräume aus den Grundrissen, garageCoresOf) und die
+ * Umrisse der Gebäude über der Garage – Rampe von Hand ziehen und Rampe neu wählen rechnen damit, nicht mit den Kernen der
+ * Generierung (Nutzer 11.12.2026: „Die Rampe ist so gelegt worden, dass sie ein Treppenhaus durchquert“).
+ */
+export function garageRampSite(p: Parking, objects: readonly { type: string }[], meshesOf: MeshesOf = storedMeshes): { outline: V[]; cores: V[][]; buildings: V[][] } | null {
+  if (p.footprint.type !== 'polygon' || !p.properties.garage) return null;
+  const tw = worldOf(p);
+  const outline = p.footprint.polygon.map(tw);
+  const buildings: V[][] = [];
+  for (const b of objects as Building[]) {
+    if (b.type !== 'building') continue;
+    try {
+      const base = basementBase(meshesOf(b));
+      const w = worldOf(b);
+      for (const r of base?.outline ?? []) if (ringArea(r) > 0) buildings.push(r.map((q) => w(toV(q))));
+    } catch {
+      /* ohne Umriss */
+    }
+  }
+  return { outline, cores: garageCoresOf(p, objects, meshesOf), buildings };
+}
+
+/**
  * Kerne der Tiefgarage (Welt): die bei der Generierung festgelegten, ersetzt durch die Treppenräume aus den Grundrissen der Häuser
  * darüber – ein Garagenkern entfällt, wenn ein Treppenraum des Grundrisses ihn überdeckt oder nahe (4 m) an seiner Stelle liegt
  */

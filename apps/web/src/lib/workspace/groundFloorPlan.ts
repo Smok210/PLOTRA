@@ -495,9 +495,11 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
   // ---- Stützen: Achsen × (Fassaden + innere Reihen) im Gewerbe ----
   const columns: Ring[] = [];
   const h = COLUMN_M / 2;
-  const colV = [h + 0.05, ...rows, D - h - 0.05];
+  // nur innere Reihen (Nutzer 11.12.2026: „nur im Inneren dargestellt werden, nicht über den Außenwänden“) – an der Fassade und an den
+  // Giebeln trägt die Außenwand
+  const colV = rows.filter((vv) => vv > 0.6 && vv < D - 0.6);
   for (const u of axesU) {
-    if (!inCommercial(u, -0.3)) continue;
+    if (!inCommercial(u, -0.3) || u < 0.6 || u > L - 0.6) continue;
     for (const vv of colV) columns.push(ring({ u0: u - h, u1: u + h, v0: vv - h, v1: vv + h }));
   }
   const axes: GroundFloorBlock['axes'] = axesU.map((u, k) => ({ a: pt(u, -1.2), b: pt(u, D + 1.2), label: String(k + 1) }));

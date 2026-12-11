@@ -5570,6 +5570,11 @@ const dict: Record<string, string> = {
   "Failed to start the batch.": "Batchen kunde inte startas.",
   "Too many images for one batch. Choose fewer steps.": "För många bilder för en batch. Välj färre steg.",
   "This browser cannot record video.": "Den här webbläsaren kan inte spela in video.",
+  "Ramp partly under the building ({p} %)": "Rampen delvis under byggnaden ({p} %)",
+  "Ramp along the wall": "Ramp längs väggen",
+  "Ramp across the wall": "Ramp tvärs väggen",
+  "Move the garage ramp": "Flytta rampen",
+  "Drag to move the garage ramp": "Dra för att flytta rampen",
   "Rendering": "Rendering",
 };
 export default dict;
