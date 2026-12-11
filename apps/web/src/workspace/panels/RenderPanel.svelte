@@ -542,6 +542,24 @@
   // Dok. 117 E7/E8: Wischregler Modell ↔ Bild, andere Stile, Tag bis Nacht, Ebenen-Export, Bauablauf, Schnitt
   let wipeOn = $state(false);
   let wipe = $state(50);
+  let wipeDrag = false;
+  function wipeAt(e: PointerEvent) {
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    wipe = Math.min(100, Math.max(0, ((e.clientX - r.left) / r.width) * 100));
+  }
+  function wipeDown(e: PointerEvent) {
+    wipeDrag = true;
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    wipeAt(e);
+  }
+  const wipeMove = (e: PointerEvent) => wipeDrag && wipeAt(e);
+  const wipeUp = () => (wipeDrag = false);
+  function wipeKey(e: KeyboardEvent) {
+    const d = e.key === 'ArrowLeft' ? -2 : e.key === 'ArrowRight' ? 2 : 0;
+    if (!d) return;
+    e.preventDefault();
+    wipe = Math.min(100, Math.max(0, wipe + d * (e.shiftKey ? 5 : 1)));
+  }
   let extraBusy = $state<string | null>(null);
   let seqOn = $state(false);
   let seqIndex = $state(0);
@@ -1569,8 +1587,26 @@
         {/each}
       {/if}
       {#if wipeOn && lightbox.modelUrl && !arranging && !seqOn}
+        <!-- Vergleich wie auf der Website: Modell links, Rendering rechts, Griff in der Mitte der Linie, im Bild ziehen -->
         <img class="wipe-model" src={lightbox.modelUrl} alt={t('Model view')} style="clip-path: inset(0 {100 - wipe}% 0 0)" />
-        <span class="wipe-line" style="left: {wipe}%"></span>
+        <span class="wipe-label a">{t('Model')}</span>
+        <span class="wipe-label b">{t('Rendering')}</span>
+        <div
+          class="wipe-drag"
+          role="slider"
+          tabindex="0"
+          aria-label={t('Compare with the model')}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-valuenow={Math.round(wipe)}
+          onpointerdown={wipeDown}
+          onpointermove={wipeMove}
+          onpointerup={wipeUp}
+          onpointercancel={wipeUp}
+          onkeydown={wipeKey}
+        >
+          <span class="wipe-line" style="left: {wipe}%"><i></i></span>
+        </div>
       {/if}
       {#if picked}
         <span class="pick-dot" style="left: {picked.x * 100}%; top: {picked.y * 100}%"></span>
@@ -1654,13 +1690,12 @@
         <div class="extra-card">
           {#if lightbox.modelUrl}
             <div class="extra-row">
-              <Checkbox checked={wipeOn} onchange={(v: boolean) => ((wipeOn = v), (seqOn = false))} label={t('Compare with the model')} />
-              {#if wipeOn}<input class="wipe-range" type="range" min="0" max="100" bind:value={wipe} aria-label={t('Compare with the model')} />{/if}
+              <Button size="small" variant={wipeOn ? 'primary' : 'secondary'} aria-pressed={wipeOn} onclick={() => ((wipeOn = !wipeOn), (seqOn = false))}>{t('Compare with the model')}</Button>
             </div>
           {/if}
           {#if lightbox.sequence?.length}
             <div class="extra-row">
-              <Checkbox checked={seqOn} onchange={(v: boolean) => ((seqOn = v), (wipeOn = false), (playing = v))} label={t('Construction sequence')} />
+              <Button size="small" variant={seqOn ? 'primary' : 'secondary'} aria-pressed={seqOn} onclick={() => ((seqOn = !seqOn), (wipeOn = false), (playing = seqOn))}>{t('Construction sequence')}</Button>
               {#if seqOn}
                 <input class="wipe-range" type="range" min="0" max={lightbox.sequence.length - 1} bind:value={seqIndex} aria-label={t('Construction sequence')} />
                 <span class="meta">{t('Floor {n}', { n: lightbox.sequence[seqIndex]?.floors ?? 0 })}</span>
@@ -2051,14 +2086,55 @@
     object-fit: fill;
     pointer-events: none;
   }
+  .wipe-drag {
+    position: absolute;
+    inset: 0;
+    cursor: ew-resize;
+    touch-action: none;
+  }
+  .wipe-drag:focus-visible {
+    outline: none;
+  }
   .wipe-line {
     position: absolute;
     top: 0;
     bottom: 0;
     width: 2px;
     margin-left: -1px;
-    background: var(--p-farbe-zustand);
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(34, 41, 43, 0.2);
     pointer-events: none;
+  }
+  .wipe-line i {
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: 32px;
+    height: 32px;
+    margin: -16px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgba(34, 41, 43, 0.15), 0 6px 14px -6px rgba(0, 0, 0, 0.4);
+  }
+  .wipe-drag:focus-visible .wipe-line i {
+    box-shadow: 0 0 0 2px var(--p-farbe-zustand), 0 6px 14px -6px rgba(0, 0, 0, 0.4);
+  }
+  /* unten, weil oben die Ebenenleiste und Laden/Löschen sitzen */
+  .wipe-label {
+    position: absolute;
+    bottom: 12px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(255, 255, 255, 0.85);
+    color: var(--tinte, #22292b);
+    font-size: var(--p-schrift-12);
+    pointer-events: none;
+  }
+  .wipe-label.a {
+    left: 12px;
+  }
+  .wipe-label.b {
+    right: 12px;
   }
   .extra-card {
     display: grid;

@@ -5566,5 +5566,6 @@ const dict: Record<string, string> = {
   "Failed to start the batch.": "Der Stapel konnte nicht gestartet werden.",
   "Too many images for one batch. Choose fewer steps.": "Zu viele Bilder für einen Stapel. Wähle weniger Schritte.",
   "This browser cannot record video.": "Dieser Browser kann kein Video aufnehmen.",
+  "Rendering": "Rendering",
 };
 export default dict;
