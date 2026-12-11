@@ -4,6 +4,7 @@ import type { BuildingObject, PlotraObject, MeshData, Point2, ZoneObject } from 
 import { groundParkingLayout, plannedGarageLevels } from './parkingLayout';
 import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
+import { staffelFanBuilding } from '@plotra/engine/staffel';
 import { t } from '../i18n/index.svelte';
 import { buildingAttic } from '../scene/attic';
 import { footprintPolygon, pointInPolygon, polygonArea, polygonPerimeter, polylineLength, transformPoints, centroid } from '../util/geo';
@@ -203,6 +204,15 @@ function buildingTotalsBase(b: BuildingObject, outerWall = 0.5, targetShares?: R
     t.units += d.fan.units.length * aptFloors;
     t.apartmentNia += d.fan.units.reduce((s2, u) => s2 + u.netArea, 0) * aptFloors;
     for (const u of d.fan.units) t.unitsByType[u.unitType] = (t.unitsByType[u.unitType] ?? 0) + aptFloors;
+    // Staffelgeschoss mit eigener Fächerteilung (Dok. 118, engine staffelFanBuilding): dessen Wohnungen
+    const sf = sp && !sp.rotation ? staffelFanBuilding(b as never) : null;
+    const sfan = sf && !sf.skipped.length && sf.building.detailing.type === 'basic' ? sf.building.detailing.fan : undefined;
+    if (sfan) {
+      const n = sf!.floors.filter((k) => d.floors[k]?.functionId === 'apartments').length;
+      t.units += sfan.units.length * n;
+      t.apartmentNia += sfan.units.reduce((s2, u) => s2 + u.netArea, 0) * n;
+      for (const u of sfan.units) t.unitsByType[u.unitType] = (t.unitsByType[u.unitType] ?? 0) + n;
+    }
   }
   const st = stackedSimpleTotals(b as any, outerWall);
   if (st) {

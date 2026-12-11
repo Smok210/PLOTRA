@@ -11,6 +11,7 @@ import { add, polygonArea, polylineLength, pointInPolygon, rotate } from './geom
 import { GENERIC_ID, getFamily, getVariant } from './typologies.js';
 import { stackAdjustedMeshes, stackedSimpleTotals, stackParts } from './stack.js';
 import { fanMatches } from './fan.js';
+import { staffelFanBuilding } from './staffel.js';
 import type { Building, DetailedDetailing, PlotraObject, MeshData, Parking, Statistic, StatisticName, Zone } from './types.js';
 
 interface Totals {
@@ -124,6 +125,14 @@ export function buildingTotals(b: Building): Totals {
     const aptFloors = d.floors.filter((f, k) => f.functionId === 'apartments' && (!s || s.rotation || !s.parts.some((p) => p.modified && k >= p.floorFrom && k <= p.floorTo))).length;
     t.units += fan.units.length * aptFloors;
     t.apartmentNia += fan.units.reduce((sum, u) => sum + u.netArea, 0) * aptFloors;
+    // Staffelgeschoss mit eigener Fächerteilung (Dok. 118, staffelFanBuilding): dessen Wohnungen
+    const sf = s && !s.rotation ? staffelFanBuilding(b) : null;
+    const sfan = sf && !sf.skipped.length && sf.building.detailing.type === 'basic' ? sf.building.detailing.fan : undefined;
+    if (sfan) {
+      const n = sf!.floors.filter((k) => d.floors[k]?.functionId === 'apartments').length;
+      t.units += sfan.units.length * n;
+      t.apartmentNia += sfan.units.reduce((sum, u) => sum + u.netArea, 0) * n;
+    }
   }
   const st = stackedSimpleTotals(b, wall);
   if (st) {

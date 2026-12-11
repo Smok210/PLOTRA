@@ -20,13 +20,14 @@ import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, s
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
 import { cornerFieldType } from './cornerDivision.js';
 import { UNIT_SIZES } from './typologies.js';
-import { blockOutline, floorOutlines, stackOps, staffelOnly, withCores } from './stack.js';
+import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelOnly, withCores } from './stack.js';
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
 import { planBlock } from './floorplan.js';
 import { getVariant } from './typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { hasMitre } from './mitre.js';
+import { fanDivision } from './fan.js';
 
 /** Abschnittsnummer des Staffelgeschosses: STAFFEL_BLOCK + Abschnitt (Grundriss-Auftrag, Bearbeitung), wie EG 1000 und UG 2000 */
 export const STAFFEL_BLOCK = 3000;
@@ -67,7 +68,9 @@ export interface StaffelBlock {
   outline: V[];
   /** 'rect': Rechteck im Blockrahmen (Mittellinie + Tiefe); 'poly': Vieleck `outline`, freie Suche um die Kerne */
   mode: 'rect' | 'poly';
-  /** Kanten von `outline` (Index i = Kante i → i+1), die an einen anderen Abschnitt derselben Höhe stoßen: Trennwand ohne Fenster */
+  /** Vieleck: Geschossplatte ohne herausragende Kerne (Bezug von `party`; der Adapter setzt die Kerne selbst an) */
+  plate?: V[];
+  /** Kanten von `plate` (Index i = Kante i → i+1), die an einen höheren Abschnitt stoßen: Trennwand ohne Fenster */
   party: number[];
   /** weitere Abschnitte ohne eigenen Kern, deren Staffelgeschoss in diesem Grundriss liegt */
   covers: number[];
@@ -75,7 +78,7 @@ export interface StaffelBlock {
 
 export interface StaffelSkip {
   blockIndex: number;
-  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered';
+  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered' | 'fan-core';
   reason_de: string;
 }
 
@@ -90,6 +93,7 @@ const SKIP_DE: Record<StaffelSkip['reason'], string> = {
   covered: 'Das Staffelgeschoss dieses Abschnitts gehört zum Grundriss des Nachbarabschnitts mit dem Treppenhaus.',
   'no-teilung': 'Der Abschnitt hat keine Wohnungsteilung.',
   'too-small': `Das Staffelgeschoss ist zu schmal oder zu kurz für Wohnungen (mindestens ${STAFFEL_MIN_DEPTH.toLocaleString('de-DE')} m tief und ${STAFFEL_MIN_LENGTH} m lang).`,
+  'fan-core': 'Der kleinere Umriss des Staffelgeschosses lässt sich nicht um dasselbe Treppenhaus in Wohnungen teilen.',
   stack: 'Grundrisse gibt es bisher nur für Staffelgeschosse ohne weitere Stapel-Operationen (Rücksprung, Auskragung, Drehung).',
 };
 
@@ -389,7 +393,10 @@ export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom:
     tries.push({ cl: geom.centerline, ws: geom.widths, g: gables, flipped });
     tries.push({ ...rev, flipped });
   }
-  for (const tr of tries) {
+  // Wohnungszahl: zuerst eine weniger als im Regelgeschoss (kleinerer Umriss, größere Wohnungen), dann gleich viele; die Typen legt die
+  // Eckteilung nach der Feldfläche fest
+  const lists = [units.length - 1, units.length].filter((k) => k >= 2).map((k) => Array.from({ length: k }, (_, i) => (i % 3 === 0 ? '3-bed' : '2-bed')));
+  for (const ul of lists) for (const tr of tries) {
     // gerade Spänner: Kernmitte längs der Mittellinie wie im Regelgeschoss
     const coreAt = tr.cl.length === 2 && cores.length === 1 ? dot(sub(c(cores[0]!), tr.cl[0]!), norm(sub(tr.cl[1]!, tr.cl[0]!))) : undefined;
     try {
@@ -399,7 +406,7 @@ export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom:
         ...(tr.ws.some((w) => Math.abs(w - (tr.ws[0] ?? w0)) > 1e-6) ? { widths: tr.ws } : {}),
         typologyId: bl.typologyId,
         variantId: bl.variantId,
-        units: units as never,
+        units: ul as never,
         numberOfFloors: bl.numberOfFloors,
         firstFloorHeight: bl.firstFloorHeight,
         floorHeight: bl.floorHeight,
@@ -579,8 +586,8 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
       .map((bl, j) => ({ bl, j }))
       .filter(({ bl, j }) => j !== pd.bi && !cov.includes(j) && bl.numberOfFloors > top)
       .map(({ j }) => outlines[j]!);
-    const party = outline.flatMap((p, i) => {
-      const q = outline[(i + 1) % outline.length]!;
+    const party = merged.flatMap((p, i) => {
+      const q = merged[(i + 1) % merged.length]!;
       const m = mul(add(p, q), 0.5);
       return walls.some((o) => onBoundary(m, o, 0.08)) ? [i] : [];
     });
@@ -609,7 +616,7 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
         teilung = { ...a, alt: stageB };
       }
     }
-    out.blocks.push({ blockIndex: pd.bi, floors: pd.floors, centerline: [{ ...cl[0]! }, { ...cl[cl.length - 1]! }], width: d.blocks[pd.bi]!.widths?.[0] ?? width, teilung, cores: outCores, outline, mode: 'poly', party, covers: cov });
+    out.blocks.push({ blockIndex: pd.bi, floors: pd.floors, centerline: [{ ...cl[0]! }, { ...cl[cl.length - 1]! }], width: d.blocks[pd.bi]!.widths?.[0] ?? width, teilung, cores: outCores, outline, plate: merged, mode: 'poly', party, covers: cov });
     for (const j of cov) out.skipped.push(skip(j, 'covered'));
   }
   out.blocks.sort((x, y) => x.blockIndex - y.blockIndex);
@@ -630,7 +637,7 @@ export function staffelPlanBuilding(b: Building): { building: Building; blocks: 
     if (!s) return bl;
     if (s.mode === 'poly') {
       // Vieleck: Rahmen und Mittellinie des Regelgeschosses, Umriss und Trennwände vom Staffelgeschoss (Adapter staffelOutline)
-      const nb = { ...bl, teilung: s.teilung, staffelCores: s.cores, staffelOutline: s.outline.map((p) => ({ ...p })), staffelParty: [...s.party] } as typeof bl & { staffelCores: V[][]; staffelOutline: V[]; staffelParty: number[] };
+      const nb = { ...bl, teilung: s.teilung, staffelCores: s.cores, staffelOutline: (s.plate ?? s.outline).map((p) => ({ ...p })), staffelParty: [...s.party] } as typeof bl & { staffelCores: V[][]; staffelOutline: V[]; staffelParty: number[] };
       delete nb.floorplanKey;
       delete nb.staffelPlanKey;
       delete nb.relief;
@@ -643,4 +650,42 @@ export function staffelPlanBuilding(b: Building): { building: Building; blocks: 
     return nb;
   });
   return { building: { ...b, detailing: { ...det, blocks } }, blocks: r.blocks, skipped: r.skipped };
+}
+
+/**
+ * Staffelgeschoss eines Solitärs mit Windmühlen- bzw. Kreuzteilung (Vieleck, Rundbau; detailing 'basic' mit `fan`): die Fächerteilung
+ * des Staffelumrisses mit dem Mix des Staffelgeschosses – nur, wenn sie wieder Windmühle/Kreuz mit Armen ist und ihr Kern dort liegt, wo
+ * der Kern des Regelgeschosses steht (die Treppe läuft durch). Das Gebäude für den Grundrissdienst trägt Umriss und Teilung des
+ * Staffelgeschosses; seine Arme (Wohnungen) werden als Blöcke STAFFEL_BLOCK + Arm geplant. null ohne Staffel oder ohne Fächer.
+ */
+export function staffelFanBuilding(b: Building): { building: Building; floors: number[]; skipped: StaffelSkip[] } | null {
+  const d = b.detailing;
+  if (d.type !== 'basic') return null;
+  const fan = (d as { fan?: { layout?: string; core: V[]; units: { arm?: unknown }[] } }).fan;
+  if (!fan || (fan.layout !== 'pinwheel' && fan.layout !== 'cross')) return null;
+  const ops = stackOps(b);
+  const st = ops.find((o) => o.type === 'staffel');
+  if (!st || st.type !== 'staffel') return null;
+  const n = d.floors.length;
+  const floors = staffelFloors(n, st.floors);
+  if (!floors.length) return null;
+  if (!staffelOnly(ops)) return { building: b, floors, skipped: [skip(0, 'stack')] };
+  const base = footprintOutline(b.footprint);
+  if (base.length < 3) return null;
+  const top = floorOutlines(base, n, ops, b.transformation?.rotation ?? 0).polygons[floors[0]!];
+  if (!top || top.length < 3 || polygonArea(top) < STAFFEL_MIN_POLY_M2) return { building: b, floors, skipped: [skip(0, 'too-small')] };
+  const mix = (['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as const).map((name) => ({ name, percentage: Math.round((STAFFEL_MIX[name] ?? 0) * 100) }));
+  let sf: ReturnType<typeof fanDivision> = null;
+  try {
+    sf = fanDivision(top, mix, d.floors.map((f) => f.height), { preferFour: true });
+  } catch {
+    sf = null;
+  }
+  const c = (r0: readonly V[]) => ({ x: r0.reduce((a, p) => a + p.x, 0) / r0.length, y: r0.reduce((a, p) => a + p.y, 0) / r0.length });
+  const ok =
+    !!sf && (sf.layout === 'pinwheel' || sf.layout === 'cross') && sf.units.every((u) => (u as { arm?: unknown }).arm) &&
+    dist(c(sf.core), c(fan.core)) <= 0.3 && Math.abs(polygonArea(sf.core) - polygonArea(fan.core)) <= 0.1 * polygonArea(fan.core);
+  if (!ok) return { building: b, floors, skipped: [skip(0, 'fan-core')] };
+  const building: Building = { ...b, footprint: { type: 'polygon', polygon: top.map((p) => ({ ...p })) } as Building['footprint'], detailing: { ...d, fan: sf } as Building['detailing'] };
+  return { building, floors, skipped: [] };
 }

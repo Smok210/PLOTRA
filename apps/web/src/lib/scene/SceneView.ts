@@ -25,6 +25,7 @@ import { unitSunColor, unitSunKey } from '../workspace/unitSun';
 import { crossesBox, cutToBox } from './cutToBox';
 import { stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
+import { staffelFanBuilding } from '@plotra/engine/staffel';
 import { buildingHeight } from '../workspace/statistics';
 import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
@@ -3893,10 +3894,14 @@ export class SceneView {
         const cg = colorBy !== 'none' ? extrude(fan.core, H, 0) : null;
         if (cg) addMesh(cg, SceneView.lambert(colorBy === 'function' ? fnColorOf('apartments') : PAL.white), 'building-unit', true);
         const base = footprintPolygon(b.footprint);
+        // Staffelgeschoss mit eigener Fächerteilung (Dok. 118): dessen Wohnungen im Farbmodus
+        const sfb = st && !st.rotation ? staffelFanBuilding(b as never) : null;
+        const sfan = sfb && !sfb.skipped.length && sfb.building.detailing.type === 'basic' ? sfb.building.detailing.fan : undefined;
         let z = 0;
         d.floors.forEach((f, k) => {
           const part = st?.parts.find((p) => k >= p.floorFrom && k <= p.floorTo);
-          const modified = !!part?.modified && !st?.rotation;
+          const sfOn = !!sfan && sfb!.floors.includes(k);
+          const modified = !!part?.modified && !st?.rotation && !sfOn;
           const deg = st?.rotation ? st.rotation.angle(k) : 0;
           const rot = (q: Point2): Point2 => {
             if (!deg) return q;
@@ -3910,7 +3915,7 @@ export class SceneView {
           if (colorBy !== 'none' && f.functionId === 'apartments' && !modified) {
             const edgeG = extrude(slab, f.height, z);
             if (edgeG) SceneView.edgeSegments(edgeG.index ? edgeG.toNonIndexed() : edgeG, edgeSegs);
-            for (const u of fan.units) {
+            for (const u of sfOn ? sfan!.units : fan.units) {
               const g = extrude(u.polygon.map(rot), f.height, z);
               if (!g) continue;
               const color = colorBy === 'unit' ? unitTypeColor(u.unitType, unitOrder) : fnColorOf(f.functionId);

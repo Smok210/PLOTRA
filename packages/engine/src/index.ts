@@ -17,7 +17,7 @@ export { computeStatistics, buildingTotals } from './statistics.js';
 export { mitreWarp, hasMitre, type Mitre } from './mitre.js';
 export { polygonToLine } from './polygonLine.js';
 export { stackOps, stackParts, hasStack, floorOutlines, footprintOutline, stackAdjustedMeshes, stackedSimpleTotals, type StackOp, type StackPart, type Compass } from './stack.js';
-export { staffelBlocks, staffelPlanBuilding, staffelFloors, isStaffelBlock, STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL, staffelMixFor, staffelCenterline, virtualTeilung, type StaffelBlock, type StaffelSkip, type StaffelResult } from './staffel.js';
+export { staffelBlocks, staffelPlanBuilding, staffelFanBuilding, staffelFloors, isStaffelBlock, STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL, staffelMixFor, staffelCenterline, virtualTeilung, type StaffelBlock, type StaffelSkip, type StaffelResult } from './staffel.js';
 export {
   getBlockPlanTypologies,
   getVariants,

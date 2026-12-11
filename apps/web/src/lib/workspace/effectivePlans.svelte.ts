@@ -85,7 +85,12 @@ export function staffelPlans(b: BuildingObject): EffectivePlan[] {
  */
 export function plansOnFloor(b: BuildingObject, floor: number, applyEdits = true): EffectivePlan[] {
   const regel = effectivePlans(b, applyEdits);
-  if (b.detailing.type !== 'detailed') return regel;
+  if (b.detailing.type !== 'detailed') {
+    // Solitär mit Windmühle/Kreuz: im Staffelgeschoss die Arme des Staffelumrisses (engine staffelFanBuilding), sonst kein Plan
+    const sb = stackParts(b as never);
+    if (!sb || sb.rotation || !sb.firstModified.size) return regel;
+    return sb.parts.some((p) => p.modified && p.blockIndex === null && p.floorFrom <= floor && floor <= p.floorTo) ? staffelPlans(b) : regel;
+  }
   const st = stackParts(b as never);
   if (!st || st.rotation || !st.firstModified.size) return regel;
   const modified = new Set(st.parts.filter((p) => p.modified && p.blockIndex !== null && p.floorFrom <= floor && floor <= p.floorTo).map((p) => p.blockIndex!));

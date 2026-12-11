@@ -8,6 +8,8 @@ import type { BuildingObject } from '../types';
 import polygonClipping, { type Polygon } from 'polygon-clipping';
 import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
 import { fanMatches } from '@plotra/engine/fan';
+import { staffelFanBuilding } from '@plotra/engine/staffel';
+import { STAFFEL_BLOCK } from './groundBlock';
 
 // Umrisse aus den meshDatas: dieselben Funktionen wie die Nebenraumzone der Engine (basement.ts)
 export { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring };
@@ -147,13 +149,21 @@ function pinwheelFloor(b: BuildingObject, floor: number): FloorPlan | null {
   const fan = pinwheelFan(b);
   const floors = unitFloors(b);
   if (!fan || b.footprint.type !== 'polygon' || !floors.includes(floor)) return null;
+  // Staffelgeschoss (Dok. 118): Umriss und Fächerteilung des Staffelgeschosses, Blöcke STAFFEL_BLOCK + Wohnung; ohne eigene Teilung kein Plan
+  const sf = staffelFanBuilding(b as never);
+  const onStaffel = !!sf && sf.floors.includes(floor);
+  const sd = onStaffel && !sf!.skipped.length ? sf!.building : null;
+  if (onStaffel && !sd) return null;
+  const useFan = sd && sd.detailing.type === 'basic' && sd.detailing.fan ? sd.detailing.fan : fan;
+  const poly = sd && sd.footprint.type === 'polygon' ? sd.footprint.polygon : b.footprint.polygon;
   const ring = (pts: { x: number; y: number }[]): Ring => pts.map((p) => [p.x, p.y] as P);
-  const outline = [ring(b.footprint.polygon)];
-  const units: PlanUnit[] = fan.units.map((u, i) => {
+  const outline = [ring(poly)];
+  const units: PlanUnit[] = useFan.units.map((u, i) => {
     const r = ring(u.polygon);
     const tris: P[][] = [];
     for (let k = 1; k + 1 < r.length; k++) tris.push([r[0], r[k], r[k + 1]]);
-    return { key: `${i}:0`, blockIndex: i, unitIndex: 0, type: u.unitType, nia: u.netArea, gfa: u.grossArea, ring: r, rings: [r], tris, fit: null };
+    const bi = sd ? STAFFEL_BLOCK + i : i;
+    return { key: `${bi}:0`, blockIndex: bi, unitIndex: 0, type: u.unitType, nia: u.netArea, gfa: u.grossArea, ring: r, rings: [r], tris, fit: null };
   });
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const [x, y] of outline[0]) {

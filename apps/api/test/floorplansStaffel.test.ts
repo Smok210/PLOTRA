@@ -41,6 +41,33 @@ function riegel(sides?: string[]): any {
   return b;
 }
 
+/** Achteck mit Fächerteilung (Kreuz/Windmühle), 6 Geschosse, Staffelgeschoss 2 m rundum */
+function achteck(r: number): any {
+  const polygon = Array.from({ length: 8 }, (_, i) => ({ x: r * Math.cos((Math.PI / 4) * i + Math.PI / 8), y: r * Math.sin((Math.PI / 4) * i + Math.PI / 8) }));
+  const basic = {
+    id: 'ach', type: 'building', footprint: { type: 'polygon', polygon },
+    detailing: { type: 'basic', floors: Array.from({ length: 6 }, (_, i) => ({ height: i ? 3 : 4, functionId: i ? 'apartments' : 'commercial' })), niaToGfaRatio: 0.8 },
+    transformation: { position: { x: 0, y: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true },
+  };
+  const b: any = (regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [], options: { changedParameter: 'unit_mix' } } as any) as any).plotraObjects[0];
+  b.properties = { ...b.properties, stack: [{ type: 'staffel', floors: 1, depth: 2 }] };
+  return b;
+}
+
+describe('Staffelgeschoss eines Solitärs (Dok. 118)', () => {
+  it('Achteck Ø 26 m: je Wohnung des Staffelumrisses ein Block 3000 + Arm; Ø 22 m: mit Grund ohne Grundriss', async () => {
+    const mod = (await loadFloorplan())!;
+    const b = achteck(13);
+    const r = staffelJobs(mod, { building: b }, mod.blocksOfBuilding(b), null, { state: 'SN' });
+    expect(r.jobs.map((j) => j.blockIndex)).toEqual([STAFFEL_BLOCK, STAFFEL_BLOCK + 1, STAFFEL_BLOCK + 2, STAFFEL_BLOCK + 3]);
+    for (const j of r.jobs) expect(j.settings['mix']).toEqual(STAFFEL_MIX);
+    const s = achteck(11);
+    const rs = staffelJobs(mod, { building: s }, mod.blocksOfBuilding(s), null, { state: 'SN' });
+    expect(rs.jobs).toEqual([]);
+    expect(rs.skipped.map((x) => x.blockIndex)).toEqual([STAFFEL_BLOCK]);
+  });
+});
+
 describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
   it('staffelJobs: je geradem Abschnitt ein Block 3000 + Abschnitt mit Staffelmaßen, Mix und Trennwand-Enden des Regelgeschosses', async () => {
     const mod = (await loadFloorplan())!;

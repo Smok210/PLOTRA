@@ -40,6 +40,7 @@ describe('Fächerteilung Vieleck-Punkthaus (Dok. 68 Stufe 6)', () => {
 
 import { DEFAULT_UNIT_DISTRIBUTION as MIX0, regenerateBuilding } from '../src/index.js';
 import { buildingTotals } from '../src/statistics.js';
+import { staffelFanBuilding } from '../src/staffel.js';
 import { assembleBuilding } from '../src/building.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from '../src/defaults.js';
 
@@ -61,13 +62,23 @@ describe('Einbindung der Fächerteilung', () => {
     expect(buildingTotals(b).units).toBe(n * 5);
   });
 
-  it('Fächer mit Drehung behalten die Wohnungen; mit Staffelgeschoss fallen sie im obersten Geschoss weg', () => {
+  it('Fächer mit Drehung behalten die Wohnungen; das Staffelgeschoss bekommt eine eigene Fächerteilung um denselben Kern', () => {
     const base = regenP(polyBuilding(ngon(8, 13))).plotraObjects[0];
     const n = base.detailing.fan.units.length;
     const twisted = { ...base, properties: { ...base.properties, stack: [{ type: 'drehung', degPerFloor: 4 }] } };
     expect(buildingTotals(twisted).units).toBe(n * 5);
+    // Staffelgeschoss (Dok. 118): eigene Fächerteilung des kleineren Umrisses um denselben Kern, deren Wohnungen zählen
     const staffel = { ...base, properties: { ...base.properties, stack: [{ type: 'staffel', floors: 1, depth: 2 }] } };
-    expect(buildingTotals(staffel).units).toBe(n * 4);
+    const sf = staffelFanBuilding(staffel)!;
+    expect(sf.skipped).toEqual([]);
+    expect(sf.floors).toEqual([5]);
+    const sfan = (sf.building.detailing as any).fan;
+    expect(sfan.units.every((u: any) => u.arm)).toBe(true);
+    sfan.core.forEach((p: any, i: number) => { expect(p.x).toBeCloseTo(base.detailing.fan.core[i].x, 2); expect(p.y).toBeCloseTo(base.detailing.fan.core[i].y, 2); });
+    expect(buildingTotals(staffel).units).toBe(n * 4 + sfan.units.length);
+    // weitere Stapel-Operationen: kein Staffelgrundriss, Wohnungen fallen weg
+    const both = { ...base, properties: { ...base.properties, stack: [{ type: 'staffel', floors: 1, depth: 2 }, { type: 'drehung', degPerFloor: 4 }] } };
+    expect(staffelFanBuilding(both)!.skipped[0]!.reason).toBe('stack');
   });
 
   it('veraltete Teilung (Umriss geändert) wird ignoriert', () => {

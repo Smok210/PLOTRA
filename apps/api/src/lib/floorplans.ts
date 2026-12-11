@@ -12,7 +12,7 @@ import { mitreWarp } from '@plotra/engine/mitre';
 import { reliefDTO } from '@plotra/engine/relief';
 import { reliefPlanModel } from '@plotra/planedit/planRelief';
 import { coverDTO } from '@plotra/engine/decompose';
-import { STAFFEL_BLOCK, staffelMixFor, staffelPlanBuilding } from '@plotra/engine/staffel';
+import { STAFFEL_BLOCK, STAFFEL_MIX, staffelFanBuilding, staffelMixFor, staffelPlanBuilding } from '@plotra/engine/staffel';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
@@ -67,6 +67,23 @@ export interface FloorplanModule {
   benchCustomPattern?(pattern: unknown, state?: string): Record<string, unknown> & { bound: boolean; passes: boolean; derived: number; applicable: number };
   customPatternGuide?(unitType?: string): unknown;
   validCustomPatterns?(list: unknown): { id: string }[];
+}
+
+/**
+ * Staffelgeschoss eines Solitärs mit Windmühlen-/Kreuzteilung (Dok. 118): die Arme der Fächerteilung des Staffelumrisses als Blöcke
+ * STAFFEL_BLOCK + Arm (engine staffelFanBuilding), mit dem Mix des Staffelgeschosses.
+ */
+function staffelFanJobs(mod: FloorplanModule, req: Pick<JobRequest, 'building'>, settings: Record<string, unknown>): ReturnType<typeof staffelJobs> {
+  let sf: ReturnType<typeof staffelFanBuilding> = null;
+  try {
+    sf = staffelFanBuilding(req.building as never);
+  } catch {
+    sf = null;
+  }
+  if (!sf) return { jobs: [], skipped: [] };
+  if (sf.skipped.length) return { jobs: [], skipped: sf.skipped.map((x) => ({ blockIndex: STAFFEL_BLOCK + x.blockIndex, reason_de: x.reason_de })) };
+  const gs = mod.blocksOfBuilding(sf.building);
+  return { jobs: gs.map((geom, i) => ({ blockIndex: STAFFEL_BLOCK + i, geom, settings: { ...settings, mix: STAFFEL_MIX } })), skipped: [] };
 }
 
 /**
@@ -969,7 +986,7 @@ export function staffelJobs(mod: FloorplanModule, req: Pick<JobRequest, 'buildin
   } catch {
     st = null; // Zusatz: ohne Staffel bleibt der Auftrag wie bisher
   }
-  if (!st) return { jobs: [], skipped: [] };
+  if (!st) return staffelFanJobs(mod, req, settings);
   const sg = mod.blocksOfBuilding(st.building);
   const jobs = st.blocks.flatMap((s) => {
     const g = sg[s.blockIndex];
