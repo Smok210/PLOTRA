@@ -30,3 +30,36 @@ it('Räume lassen sich an die meisten sinnvollen Stellen ihrer Wohnung ziehen', 
   expect(ok / pairs).toBeGreaterThanOrEqual(0.6);
   expect(sized).toBeGreaterThan(0);
 }, 600000);
+
+// Hinweis 'small' (4b3b1e39): Lagen, die den Zielraum unter seine Mindestfläche bringen, greifen vollständig, alle Räume bleiben erreichbar,
+// und der Rest des Ziels hat mindestens 60 % seiner Mindestfläche
+it('Lagen mit Hinweis „zu klein“ greifen und lassen alle Räume erreichbar', async () => {
+  const { roomDragStep } = await import('./planRoomDrag');
+  const { reachableRooms } = await import('./planEdit');
+  const { roomMinArea } = await import('./planRoomMove');
+  const { autoFinish } = await import('./planComplete');
+  let n = 0, k = 0;
+  for (const name of NAMES) {
+    const base = fixture(name);
+    const res = applyPlanOps(base, []);
+    for (const part of res.parts ?? []) for (const S of part.rooms.filter((r) => r.unitId)) {
+      const plan = roomDragPlan(base, [], part, res.variant.units, S.id);
+      for (const c of plan.candidates) {
+        if (c.kind !== 'move' || !c.notes.includes('small')) continue;
+        const st = roomDragStep(base, [], part, res.variant.units, plan, c, (k, i) => `s${k[0]}${i}`);
+        // wie im Editor: ein Schritt (Gruppe) samt Automatik (Tür, Licht, Möbel)
+        const ops = st.ops.map((o) => ({ ...o, group: 'g1:roommove' }));
+        const more = autoFinish(base, [], ops, { newId: (p) => `${p}-z${n}-${k++}`, labelOf: (t) => t, retypeNew: true }).map((o) => ({ ...o, group: 'g1:roommove' }));
+        const r1 = applyPlanOps(base, [...ops, ...more]);
+        expect(r1.skipped, `${name} ${S.id} → ${c.target}`).toBe(0);
+        const p1 = r1.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!;
+        expect(reachableRooms(p1)!.size).toBeGreaterThanOrEqual(reachableRooms(part)!.size);
+        const T = p1.rooms.find((r) => r.id === c.target);
+        if (T) expect(T.areaM2).toBeGreaterThanOrEqual(0.6 * roomMinArea(T.type) - 0.5);
+        n++;
+      }
+    }
+  }
+  console.log('Lagen „zu klein“', n);
+  expect(n).toBeGreaterThan(0);
+}, 600000);
