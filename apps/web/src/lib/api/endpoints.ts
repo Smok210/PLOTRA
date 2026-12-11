@@ -202,6 +202,14 @@ export const floorPlanApi = {
   // Raumflächen aus dem Bauteilmodell (Dok. 56 G3, planAreas.ts): Beschriftung, Wohnflächen und Kennzahlen folgen dem Modell
   get: (jobId: string) => http.get<import('../workspace/floorPlanDto').FpJob & { building?: unknown }>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
   cancel: (jobId: string) => http.del<import('../workspace/floorPlanDto').FpJob>(`/compute/floor-plans/${jobId}`).then(jobWithModelAreas),
+  /** zuletzt berechnete Grundrisse der Variante (Nutzer 10.12.2026: beim Neuladen behalten) */
+  saved: async (projectId: string, scenarioId: string) => {
+    const r = await http.get<{ results: { buildingId: string; signature: string; choice: Record<string, number>; job: import('../workspace/floorPlanDto').FpJob }[] }>('/compute/floor-plans/saved', { query: { projectId, scenarioId } });
+    return (r.results ?? []).map((x) => ({ ...x, job: jobWithModelAreas(x.job) }));
+  },
+  /** fertigen Auftrag (jobId + signature) bzw. nur die gewählten Varianten ablegen */
+  keep: (body: { projectId: string; scenarioId: string; buildingId: string; jobId?: string; signature?: string; choice: Record<number, number> }) =>
+    http.put<{ ok: true }>('/compute/floor-plans/saved', body),
   /** Grundrissbibliothek: Musterverzeichnis des Generators (nur Lesen) */
   library: () => http.get<import('../workspace/patternLibrary').PatternCatalog>('/floor-plan-library')
 };

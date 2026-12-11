@@ -56,7 +56,7 @@ const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export const isMovableWall = (w: FpModelWall): boolean => w.kind === 'innen' && w.thickness > 0;
 /** im Editor verschiebbar: Innenwände, (E2c) Wohnungstrennwände und (22.11.) Kernwände des Treppenhauses */
-export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0;
+export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0 && !w.fixed;
 /**
  * Wände dieser Arten folgen einer verschobenen Kette (ihr Ende wandert mit); andere halten fest. An einer Kernwand folgen auch die
  * Wohnungstrennwände, die von der Wohnungsseite an sie stoßen (sie strecken bzw. kürzen sich)
@@ -180,7 +180,7 @@ export function cornerExtends(part: FpModel, chain: WallChain, locked: FpModelWa
   return !!rl?.unitId && rl.unitId === rr?.unitId;
 }
 
-export function wallMoveRange(part: FpModel, chain: WallChain): [number, number] {
+export function wallMoveRange(part: FpModel, chain: WallChain, opts: { ignore?: ReadonlySet<string> } = {}): [number, number] {
   const th = part.walls.find((x) => x.id === chain.ax.w.id)!.thickness;
   let lo = -Infinity, hi = Infinity;
   for (const x of part.walls) {
@@ -221,7 +221,7 @@ export function wallMoveRange(part: FpModel, chain: WallChain): [number, number]
   }
   // angeschlossene Wände, die gekürzt würden, dürfen nicht unter die Mindestlänge fallen (sonst überspränge die Wand ihr Ende)
   for (const a of chain.attached) {
-    if (a.extendOnly) continue;
+    if (a.extendOnly || opts.ignore?.has(a.id)) continue;
     const x = part.walls.find((y) => y.id === a.id)!;
     const other = local(chain.ax, x[a.end === 'a' ? 'b' : 'a']).o;
     if (other > 0) hi = Math.min(hi, other - MIN_CLEAR_M);
@@ -999,3 +999,36 @@ export function roomDepths(part: FpModel, units: readonly FpUnit[], wallId: stri
   return { left: depth(w.roomLeft, 1), right: depth(w.roomRight, -1) };
 }
 const fpLineOf = (ax: Ax, t: number, off: number): FpModelPt => [ax.w.a[0] + ax.ex * t - ax.ey * off, ax.w.a[1] + ax.ey * t + ax.ex * off];
+
+/** Versatz, bei dem eine angeschlossene Wand ganz entfällt (wallCollapses) */
+export interface WallCollapse {
+  /** Versatz der Kette (m längs n) */
+  delta: number;
+  /** angeschlossene Wand, die dabei auf null schrumpft und entfällt */
+  wallId: string;
+  /** Türen auf ihr (werden gedreht in die Kette gesetzt bzw. entfallen) */
+  doors: string[];
+}
+
+/**
+ * Nutzer 9.12.2026 (Wand von Küche und Zimmer in die Achse der Badwand schieben; die kurze Wand mit der zweiten Tür dazwischen
+ * verhinderte das): Lagen über den Spielraum hinaus, an denen eine angeschlossene Innenwand ganz auf null schrumpft – die Kette steht
+ * dann in der Flucht des fernen Endes dieser Wand, die Wand entfällt (der Wandgraph verschweißt die Knoten). Nur, wenn bis dorthin
+ * sonst nichts begrenzt (Spielraum ohne diese Wand) und sie kein Fenster trägt.
+ */
+export function wallCollapses(part: FpModel, chain: WallChain): WallCollapse[] {
+  const [lo, hi] = wallMoveRange(part, chain);
+  const out: WallCollapse[] = [];
+  for (const a of chain.attached) {
+    if (a.extendOnly) continue;
+    const x = part.walls.find((y) => y.id === a.id);
+    if (!x || x.kind !== 'innen' || !(x.thickness > 0)) continue;
+    if (part.windows.some((f) => f.wallId === x.id) || (part.openings ?? []).some((o) => o.wallId === x.id)) continue;
+    const delta = r4(local(chain.ax, x[a.end === 'a' ? 'b' : 'a']).o);
+    if (delta >= lo - 1e-3 && delta <= hi + 1e-3) continue;
+    const [lo2, hi2] = wallMoveRange(part, chain, { ignore: new Set([x.id]) });
+    if (delta < lo2 - 1e-3 || delta > hi2 + 1e-3) continue;
+    out.push({ delta, wallId: x.id, doors: part.doors.filter((d) => d.wallId === x.id).map((d) => d.id) });
+  }
+  return out;
+}

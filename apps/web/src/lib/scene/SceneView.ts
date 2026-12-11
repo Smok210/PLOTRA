@@ -30,7 +30,9 @@ import { boxCount, dropSeamSegments, meshOutline } from './unitOutline';
 import { pointInRing, type Ring } from '../workspace/floorPlan';
 import { FACADE_LINES, FACADE_OUTLINE, FACADE_WARN, cleanOutline, facesOf, volumeFaces, type FacadeMeshes } from './facade3d';
 import { matOf } from './facadeDesign';
-import { MASK_COLOURS, maskLegend } from './renderMask';
+import { maskLegend } from './renderMask';
+import { PartLegend, outlineSource, partOfFacadeMat, patternOf, type PartEntry, type PartMapInput } from './renderParts';
+import { bodyPartMaterial, exactColour, patternMaterial } from './renderPartsGl';
 import { SceneAO, aoIntensity, aoRadius } from './sceneAO';
 import { ballTreeDims, ballTreeGeometry, ensureGrainAxis, spongeCrownGeometry, treeShapeFor, withWoodGrain, type TreeShape } from './modelMaterial';
 
@@ -5609,9 +5611,23 @@ export class SceneView {
     /** Material je Gebäude: Farbe je Objekt-ID (sonst buildingColor) */
     buildingColors?: Record<string, string>;
     crop?: { x: number; y: number; w: number; h: number };
-    /** Materialkarte (Dok. 76 §15): Materialien in Wunschreihenfolge; die ersten im Bild vorhandenen bekommen eine Kartenfarbe */
+    /** Materialkarte (Dok. 76 §15): Materialien in Wunschreihenfolge; die im Bild vorhandenen gehen als Legende an den Server */
     maskMaterials?: readonly string[];
-  }): { image: string; lines: string; positions: Record<string, { x: number; y: number }>; mask?: string; maskLegend: string[] } {
+    /** Bauteilkarte (Dok. 115): Wand- und Dachmaterial je geplantem Gebäude */
+    parts?: PartMapInput;
+    /** Strukturmuster der Wand je Gebäude (Material-Kennung `panel:…`/`design:…`, Dok. 115 §3.1.5); gestaltete Fassaden aus ihrem Material */
+    buildingPatterns?: Record<string, string | null>;
+  }): {
+    image: string;
+    lines: string;
+    positions: Record<string, { x: number; y: number }>;
+    /** Quelle der Grenzlinienkarte (Kennfarben, Fenster usw. in Wandfarbe) */
+    mask?: string;
+    maskLegend: string[];
+    /** Bauteilkarte als PNG-Data-URL mit Legende; geht nur an den Server, nie ans Modell */
+    partMap?: string;
+    partLegend?: PartEntry[];
+  } {
     const { width, height } = opts;
     // Ausschnitt des Canvas (CSS-px), z. B. ohne den Bereich unter dem Seitenpanel; sonst das ganze Canvas
     let onProject: (() => void) | undefined;
@@ -5670,6 +5686,20 @@ export class SceneView {
       }
       return m;
     };
+    // Strukturmuster (Dok. 115): Kopie des Materials mit Fugen in der Materialfarbe; Kopien je Grundmaterial und Muster
+    const patternedMats = new Map<string, THREE.Material>();
+    const patterned = (base: THREE.Material, ref: string | null | undefined): THREE.Material => {
+      const p = patternOf(ref);
+      if (!p || !(base as THREE.MeshLambertMaterial).isMeshLambertMaterial) return base;
+      const key = `${base.uuid}|${ref}`;
+      let m = patternedMats.get(key);
+      if (!m) {
+        m = patternMaterial(base as THREE.MeshLambertMaterial, p);
+        patternedMats.set(key, m);
+        temp.push(m);
+      }
+      return m;
+    };
     // Bildposition je Gebäude (Mitte der Hülle, −1…1 im zugeschnittenen Bild; y nach unten = vorn) für den Prompt
     const positions: Record<string, { x: number; y: number }> = {};
     onProject = () => {
@@ -5707,13 +5737,19 @@ export class SceneView {
           else if (cat === 'context-edge') swap(m, new THREE.LineBasicMaterial({ color: PALN.graphite50 }));
         } else if (m.isMesh && cat === 'building') {
           swapped.push([m, m.material]);
-          const own = opts.buildingColors?.[String(o.userData.objectId ?? '')];
-          m.material = own ? colored(own) : building;
+          const oid = String(o.userData.objectId ?? '');
+          const own = opts.buildingColors?.[oid];
+          m.material = patterned(own ? colored(own) : building, opts.buildingPatterns?.[oid]);
         } else if (m.isMesh && cat === 'facade' && m.userData.facadeWall && !m.parent?.userData.designed) {
           // Wandschicht ohne eigene Gestaltung: Material aus dem Render-Panel wie der Baukörper
           swapped.push([m, m.material]);
-          const own = opts.buildingColors?.[String(m.parent?.userData.solidOf ?? '')];
-          m.material = own ? colored(own) : building;
+          const sid = String(m.parent?.userData.solidOf ?? '');
+          const own = opts.buildingColors?.[sid];
+          m.material = patterned(own ? colored(own) : building, opts.buildingPatterns?.[sid]);
+        } else if (opts.buildingPatterns && m.isMesh && cat === 'facade' && m.parent?.userData.designed && !Array.isArray(m.material) && patternOf(`design:${m.userData.facadeMat}`)) {
+          // gestaltete Fassade: eigenes Material bleibt, bekommt nur die Fugen
+          swapped.push([m, m.material]);
+          m.material = patterned(m.material, `design:${m.userData.facadeMat}`);
         } else if (m.isMesh && cat === 'context') {
           swapped.push([m, m.material]);
           m.material = context;
@@ -5730,6 +5766,20 @@ export class SceneView {
       const image = shoot();
       onProject = undefined;
       restoreMaterials();
+
+      // 1b) Bauteilkarte (Dok. 115 Stufe A): exakte Kennfarbe je Gebäude × Bauteil × Material; daraus auch die Grenzlinienkarte.
+      // Gleich nach dem Capture, solange Bäume und Google 3D noch sichtbar sind und verdecken wie im Bild
+      let mask: string | undefined;
+      let partMap: string | undefined;
+      let partLegend: PartEntry[] | undefined;
+      if (opts.parts) {
+        const res = this.capturePartMap(width, height, opts.crop, opts.parts);
+        if (res) {
+          partMap = res.map;
+          partLegend = res.legend;
+          mask = res.outline;
+        }
+      }
 
       // 2) Linienzeichnung: alles weiß, Kanten der geplanten Gebäude (samt Fassade) schwarz, Nachbarkanten hellgrau (zählen nicht)
       const white = new THREE.MeshBasicMaterial({ color: PALN.white, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
@@ -5772,8 +5822,7 @@ export class SceneView {
       }
       restoreMaterials();
 
-      // 3) Materialkarte: Flächen der gestalteten Gebäude in reinen Farben je Material, alles andere schwarz, ohne Licht und Linien
-      let mask: string | undefined;
+      // 3) Materialien der gestalteten Gebäude (Legende fürs Prompt der älteren Karte: welche Materialien sind im Bild)
       let legend: string[] = [];
       if (opts.maskMaterials?.length) {
         const present = new Set<string>();
@@ -5785,32 +5834,149 @@ export class SceneView {
         });
         legend = maskLegend(opts.maskMaterials, present);
       }
-      if (legend.length) {
-        const black = new THREE.MeshBasicMaterial({ color: PALN.graphite100, toneMapped: false });
-        const flat = legend.map((_, i) => new THREE.MeshBasicMaterial({ color: new THREE.Color(MASK_COLOURS[i]!), toneMapped: false }));
-        temp.push(black, ...flat);
-        this.scene.traverse((o) => {
-          const m = o as THREE.Mesh & THREE.Line;
-          if (!m.material || !o.visible) return;
-          if ((m.material as LineMaterial).isLineMaterial || m.isLine) return hide(o);
-          if (!m.isMesh) return;
-          const fm = (o.userData.category === 'facade' && o.parent?.userData.designed) || o.userData.pitchedTint ? (o.userData.facadeMat as string | undefined) : undefined;
-          // Glasbrüstungen ausblenden: die Wand dahinter behält ihr Material
-          if (fm && matOf(fm).look === 'clear') return hide(o);
-          swapped.push([m, m.material]);
-          const i = fm ? legend.indexOf(fm) : -1;
-          m.material = i >= 0 ? flat[i]! : black;
-        });
-        this.scene.background = new THREE.Color(PALN.graphite100);
-        mask = shoot();
-      }
-      return { image, lines, positions, mask, maskLegend: legend };
+      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend };
     } finally {
       restoreMaterials();
       this.scene.background = bg;
       hidden.forEach((o) => (o.visible = true));
       this.resize();
       this.dirty = true;
+    }
+  }
+
+  /**
+   * Bauteilkarte (Dok. 115 Stufe A): gleiche Kamera und gleicher Ausschnitt wie das Capture, aber in ein Ziel ohne Kantenglättung
+   * gerendert und ohne Licht, Nebel und Tonwerte – jede Fläche eines geplanten Gebäudes hat genau die Kennfarbe ihres Eintrags
+   * (Gebäude × Bauteil × Material), alles andere ist schwarz und verdeckt trotzdem (Bäume, Umgebung, Gelände). Baukörper ohne
+   * Wandschicht: senkrechte Flächen = Wand, waagerechte = Dach. Durchsichtiges Brüstungsglas fehlt, damit die Wand dahinter zählt.
+   * Rückgabe: Karte, Legende und die Quelle der Grenzlinienkarte; null ohne Eintrag.
+   */
+  private capturePartMap(
+    width: number,
+    height: number,
+    crop: { x: number; y: number; w: number; h: number } | undefined,
+    input: PartMapInput,
+  ): { map: string; legend: PartEntry[]; outline: string } | null {
+    const legend = new PartLegend();
+    const exact = new Map<number, THREE.Material>();
+    const temp: THREE.Material[] = [];
+    const linear = exactColour;
+    const flat = (i: number, side: THREE.Side) => {
+      const key = i * 4 + side;
+      let m = exact.get(key);
+      if (!m) {
+        m = new THREE.MeshBasicMaterial({ color: i < 0 ? new THREE.Color(0, 0, 0) : linear(legend.entries[i]!.colour), toneMapped: false, side, fog: false });
+        exact.set(key, m);
+        temp.push(m);
+      }
+      return m;
+    };
+    // Baukörper: Wand/Dach nach der Flächenneigung (Ableitung der Weltposition, das Mesh braucht keine Normalen)
+    const bodyMats = new Map<string, THREE.Material>();
+    const body = (wall: number, roof: number) => {
+      const key = `${wall}|${roof}`;
+      let m = bodyMats.get(key);
+      if (!m) {
+        const col = (i: number) => (i < 0 ? new THREE.Color(0, 0, 0) : linear(legend.entries[i]!.colour));
+        m = bodyPartMaterial(col(wall), col(roof));
+        bodyMats.set(key, m);
+        temp.push(m);
+      }
+      return m;
+    };
+    const ownerOf = (o: THREE.Object3D): string | null => {
+      for (let x: THREE.Object3D | null = o; x; x = x.parent) {
+        if (x.userData.solidOf !== undefined) return String(x.userData.solidOf);
+        if (x.userData.objectId !== undefined) return String(x.userData.objectId);
+      }
+      return null;
+    };
+    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    const css = new THREE.Vector2();
+    this.renderer.getSize(css);
+    const view = crop ?? { x: 0, y: 0, w: css.x, h: css.y };
+    const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const prevAspect = this.perspective.aspect;
+    const prevTarget = this.renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 0, depthBuffer: true });
+    try {
+      this.scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = o as THREE.Mesh & THREE.Line;
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) return hide(o);
+        if (!m.isMesh || !m.material) return;
+        const cat = (o.userData.category as string | undefined) ?? '';
+        const side = (Array.isArray(m.material) ? m.material[0]?.side : m.material.side) ?? THREE.FrontSide;
+        const id = cat === 'building' || cat === 'building-roof' || cat === 'facade' ? ownerOf(o) : null;
+        const b = id ? input.buildings[id] : undefined;
+        let mat: THREE.Material = flat(-1, side);
+        if (id && b) {
+          if (cat === 'building') {
+            const wall = b.wall ? legend.add(id, 'walls', b.wall) : -1;
+            const roof = b.roof ? legend.add(id, 'roof', b.roof) : -1;
+            mat = body(wall, roof);
+          } else if (cat === 'building-roof') {
+            const ref = o.userData.pitchedTint && typeof o.userData.facadeMat === 'string' ? `design:${o.userData.facadeMat}` : b.pitchedRoof;
+            if (ref) mat = flat(legend.add(id, 'roof', ref), side);
+          } else {
+            const k = String(o.userData.facadeMat ?? '');
+            const isWall = !!o.userData.facadeWall;
+            const designed = !!o.parent?.userData.designed;
+            const part = partOfFacadeMat(k, isWall);
+            if (k === 'railGlass') return hide(o);
+            let ref: string | null = null;
+            if (part === 'walls' && !designed) ref = b.wall;
+            else if (part === 'roof' && !designed) ref = b.roof;
+            else if (part === 'frames' && !designed && input.skipPlainFrames) ref = null;
+            else if (part) ref = `design:${k}`;
+            if (part && ref) mat = flat(legend.add(id, part, ref), side);
+          }
+        }
+        swapped.push([m, m.material]);
+        m.material = mat;
+      });
+      if (!legend.entries.length) return null;
+      this.scene.background = new THREE.Color(0, 0, 0);
+      this.scene.fog = null;
+      if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
+      cam.setViewOffset(css.x, css.y, view.x, view.y, view.w, view.h);
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      const buf = new Uint8Array(width * height * 4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, buf);
+      // WebGL liest von unten nach oben
+      const px = new Uint8ClampedArray(buf.length);
+      const row = width * 4;
+      for (let y = 0; y < height; y++) px.set(buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+      const toUrl = (data: Uint8ClampedArray) => {
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        const g = c.getContext('2d')!;
+        g.putImageData(new ImageData(data, width, height), 0, 0);
+        return c.toDataURL('image/png');
+      };
+      return { map: toUrl(px), legend: legend.entries, outline: toUrl(outlineSource(px, legend.entries)) };
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+      rt.dispose();
+      cam.clearViewOffset();
+      this.perspective.aspect = prevAspect;
+      this.perspective.updateProjectionMatrix();
+      for (const [o, m] of swapped) o.material = m;
+      for (const m of temp) m.dispose();
+      hidden.forEach((o) => (o.visible = true));
+      this.scene.background = bg;
+      this.scene.fog = fog;
     }
   }
 

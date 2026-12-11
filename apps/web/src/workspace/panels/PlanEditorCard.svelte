@@ -39,7 +39,7 @@
       ? edited.map((x) => {
           const e = planEditor.entry(building.id, x.blockIndex);
           const ops = e ? compactOps(e.ops) : [];
-          return { blockIndex: x.blockIndex, items: e?.base ? describeChanges(e.base, ops).map((l) => ({ index: l.index, label: renderOpText(l.text, t) })) : [] };
+          return { blockIndex: x.blockIndex, items: e?.base ? describeChanges(e.base, ops).map((l) => ({ index: l.index, label: renderOpText(l.text, t), ai: !!l.ai })) : [] };
         })
       : []
   );
@@ -79,7 +79,7 @@
         <ol class="changes">
           {#each c.items as it (it.index)}
             <li>
-              <span class="label">{it.label}</span>
+              <span class="label">{#if it.ai}<span class="ai-tag" title={t('Changed by the assistant')}>{t('Assistant')}</span> {/if}{it.label}</span>
               {#if !readOnly}
                 <button type="button" class="x" title={t('Undo this change')} aria-label={t('Undo this change')} onclick={() => removeChange(c.blockIndex, it.index)}><Icon name="x" size={12} /></button>
               {/if}
@@ -217,5 +217,13 @@
     display: flex;
     flex-direction: column;
     gap: 4px;
+  }
+  .ai-tag {
+    font-size: 0.6875rem;
+    color: var(--muted, inherit);
+    border: 1px solid currentColor;
+    border-radius: 4px;
+    padding: 0 4px;
+    margin-right: 2px;
   }
 </style>

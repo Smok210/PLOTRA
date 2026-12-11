@@ -15,6 +15,10 @@ export interface FpUnit {
   polygon: PtM[];
   rooms: FpRoom[];
   freisitze: { kind: 'loggia' | 'balcony'; polygon: PtM[]; areaM2: number }[];
+  /** Name statt Wohnungstyp (EG: „Gewerbe 1“, „Allgemeinflächen“, groundFloorModel.ts); Wohnungen ohne */
+  name?: string;
+  /** Nummer für Raumnummern (R n.m) statt `index`, wenn der Index nur im Abschnitt gilt (EG über alle Abschnitte, groundFloorModel.ts) */
+  no?: number;
 }
 export interface FpOpening { a: PtM; b: PtM }
 export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'freisitz'; swing: 'in' | 'out' | 'sliding'; hinge: 'a' | 'b' }
@@ -138,7 +142,7 @@ export type FpModelWallKind = 'aussen' | 'trenn' | 'kern' | 'innen' | 'schacht' 
  * Die Galeriewand ist eine Außenwand (ab DTO 35; DTO 34 lieferte sie als Brüstung, parseFpModel normalisiert).
  */
 export type FpModelWallFacade = 'galerie' | 'nowindows';
-export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string; /** nur Fassadenwände, ab DTO 34 */ facade?: FpModelWallFacade }
+export interface FpModelWall { id: string; a: FpModelPt; b: FpModelPt; thickness: number; kind: FpModelWallKind; tragend: boolean; /** fehlt = außen bzw. ohne Raum */ roomLeft?: string; roomRight?: string; /** fehlt bei Wänden des Geschosses */ unitId?: string; /** nur Fassadenwände, ab DTO 34 */ facade?: FpModelWallFacade; /** fest (nicht verschiebbar): Kernwände im EG, die mit den Geschossen darüber durchlaufen */ fixed?: boolean }
 export type FpModelDoorKind = 'wohnungseingang' | 'innen' | 'freisitz' | 'treppenhaus';
 /** Tür: Lage `t` längs der Wandachse (m ab a), Rohbaurichtmaße DIN 18100 (width/height) und lichte Maße */
 export interface FpModelDoor {
@@ -190,6 +194,8 @@ export interface FpModel {
    * Versatz. Treppe, Podest und Aufzug der Zeichnung (`drawing`) wandern damit mit (planModelDraw.ts); mehrere Schritte addieren sich.
    */
   coreMoves?: { box: [number, number, number, number]; d: FpModelPt }[];
+  /** Wände ganz aus dem Modell zeichnen, ohne Zeichnung des Generators (Erdgeschoss aus dem Regelgeschoss, Nutzer 09.12.2026) */
+  wallsFromModel?: boolean;
 }
 
 const isObj = (x: unknown): x is Record<string, unknown> => !!x && typeof x === 'object' && !Array.isArray(x);
@@ -230,6 +236,7 @@ function okModel(m: unknown): m is FpModel {
   if (!lists.every(([l, ok]) => Array.isArray(l) && l.every(ok))) return false;
   if (m.openings !== undefined && !(Array.isArray(m.openings) && m.openings.every(okOpening))) return false;
   if (m.linings !== undefined && !(Array.isArray(m.linings) && m.linings.every(okLining))) return false;
+  if (m.wallsFromModel !== undefined && typeof m.wallsFromModel !== 'boolean') return false;
   if (m.keepOut !== undefined && !(Array.isArray(m.keepOut) && m.keepOut.every((q) => Array.isArray(q) && q.every(isMPt)))) return false;
   // Verweise: Türen/Fenster auf bekannte Wände, Räume auf bekannte Wände
   const walls = new Set((m.walls as FpModelWall[]).map((w) => w.id));

@@ -53,6 +53,10 @@ export interface Preview {
   summary: string;
   plan?: PlanShape;
   report?: { before: Figures; after: Figures };
+  /** Grundriss bearbeiten (Dok. 113): Vorher/Nachher-Bild (data-URL), Änderungen, neue Befunde */
+  image?: string;
+  lines?: string[];
+  findings?: string[];
 }
 
 export type Answers = Record<string, string | string[]>;

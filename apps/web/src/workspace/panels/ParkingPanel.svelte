@@ -14,7 +14,10 @@
   import { tooltip } from '../../lib/actions/tooltip';
   import { formatNumber } from '../../lib/util/math';
   import { polygonArea, polygonPerimeter, transformPoints } from '../../lib/util/geo';
-  import type { PlotraObject, ParkingObject } from '../../lib/types';
+  import type { BuildingObject, PlotraObject, ParkingObject } from '../../lib/types';
+  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { garageIdUnder } from '../../lib/workspace/basementPlan';
+  import { planSpotDelta } from '../../lib/workspace/planSpots.svelte';
 
   let { parking }: { parking: ParkingObject } = $props();
   const ws = getWorkspace();
@@ -38,8 +41,23 @@
   const garageLv = $derived(garage ? plannedGarageLevels(parking as PlotraObject, ws.objects) : null);
   const perLevel = $derived(garageLv?.rest.spots.length ?? 0);
   const levels = $derived(Math.max(1, Math.round(p.numberOfStoreys ?? 1)));
+  // im UG-Grundriss bearbeitete Stellplätze (Zugang/Abgang je Haus) der Tiefgarage unter dem Haus zurechnen (Nutzer 10.12.2026)
+  const editedDelta = $derived.by(() => {
+    const m = new Map<string, number>();
+    for (const o of ws.objects) {
+      if (o.type !== 'building') continue;
+      const d = planSpotDelta(o as BuildingObject, ws.objects);
+      if (!d) continue;
+      const g = garageIdUnder(o as BuildingObject, ws.objects);
+      if (g) m.set(g, (m.get(g) ?? 0) + d);
+    }
+    return m;
+  });
+  const garageDelta = $derived(garage ? (editedDelta.get(parking.id) ?? 0) : 0);
+  /** Stellplätze dieser Garage im UG-Grundriss bearbeitet (Hinweis „bearbeitet“; die Zahl folgt dem Plan auch ohne Bearbeitung) */
+  const garageEdited = $derived(garage && ws.objects.some((o) => o.type === 'building' && planEditor.spotDelta(o.id) !== 0 && garageIdUnder(o as BuildingObject, ws.objects) === parking.id));
   const spots = $derived(
-    ground ? (layout?.spotCount ?? 0) : garage ? (garageLv?.spots ?? 0) : Math.round((area * (p.numberOfStoreys ?? 1)) / Math.max(1, p.areaPerParkingSpot ?? 25))
+    ground ? (layout?.spotCount ?? 0) : garage ? Math.max(0, (garageLv?.spots ?? 0) + garageDelta) : Math.round((area * (p.numberOfStoreys ?? 1)) / Math.max(1, p.areaPerParkingSpot ?? 25))
   );
   const required = $derived(ws.objects.reduce((s, o) => s + (o.type === 'parking' ? Number((o as ParkingObject).properties.requiredSpots ?? 0) : 0), 0));
   // Herleitung des Bedarfs nach Ortsrecht (vom Generator am ersten Parkobjekt der Zone abgelegt)
@@ -51,7 +69,7 @@
       if (q.type === 'ground-parking') return s + groundParkingLayout(o).spotCount;
       if (q.garage) return s + (plannedGarageLevels(o, ws.objects)?.spots ?? 0);
       return s + Math.round((polygonArea(o.footprint.polygon) * (q.numberOfStoreys ?? 1)) / Math.max(1, q.areaPerParkingSpot ?? 25));
-    }, 0)
+    }, 0) + [...editedDelta.values()].reduce((a, b) => a + b, 0)
   );
 
   /** place the ramp where it costs the fewest spots – only at a street edge (Zufahrt aus dem Straßenraum) */
@@ -207,7 +225,7 @@
       <div class="garage">
         <div class="kv"><span>{t('Spots per level')}</span><b>{formatNumber(perLevel, 0)}</b></div>
         <div class="kv"><span>{t('Basement levels')}</span><b>{levels}</b></div>
-        <div class="kv"><span>{t('Spots in the garage')}</span><b>{formatNumber(spots, 0)}</b></div>
+        <div class="kv"><span>{t('Spots in the garage')}</span><b>{formatNumber(spots, 0)}{#if garageEdited}<span class="ed"> · {t('edited')}</span>{/if}</b></div>
         {#if required > 0}
           <div class="kv"><span>{t('Required (all parking)')}</span><b>{formatNumber(required, 0)}</b></div>
           {#each demands as d (d.ruleId)}
@@ -251,6 +269,7 @@
 </div>
 
 <style>
+  .ed { font-weight: 400; color: var(--tinte-2); }
   /* Website-Sprache (18.11.2026): Winkelwahl als Segmentschiene, Garagenwerte als Wertzeilen (Geist Mono Variable), keine Kästen. */
   .parking {
     display: flex;

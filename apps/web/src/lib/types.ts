@@ -404,6 +404,8 @@ export interface Render {
   prompt?: string;
   model?: string;
   fidelity?: number | null;
+  /** Materialtreue (Dok. 115 §3.2, nur Admins): Anteil passender Flächen und abweichende Bauteile */
+  materialFidelity?: { score: number; misses: { building: number; part: string; material: string }[] } | null;
   attempts?: number;
   elapsedMs?: number;
   [k: string]: unknown;

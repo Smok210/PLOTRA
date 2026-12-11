@@ -8,6 +8,7 @@
 import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
+import { isBasementBlock, isGroundBlock } from './groundBlock';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 import type { ClearanceMode } from '@plotra/engine/clearances';
 
@@ -77,6 +78,8 @@ class PlanEditor {
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
   selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
   readOnly = $state(false);
+  /** gespeicherte Bearbeitungen und ihre Ausgangsfassungen werden geladen (Kennzahlen erst danach ablegen) */
+  loading = $state(false);
   /** Server-Prüfung je Abschnitt (Schlüssel wie entries) */
   checks = $state<Record<string, PlanCheckState>>({});
   /**
@@ -125,6 +128,7 @@ class PlanEditor {
     this.preview = null;
     this.selection = null;
     if (!api) return;
+    this.loading = true;
     try {
       let list = await api.list(projectId, scenarioId);
       if (this.#projectId !== projectId || this.#scenarioId !== scenarioId) return;
@@ -136,9 +140,11 @@ class PlanEditor {
       for (const e of list) next[keyOf(e.buildingId, e.blockIndex)] = { buildingId: e.buildingId, blockIndex: e.blockIndex, variantKey: e.variantKey, generatorVersion: e.generatorVersion, base: null, ops: e.ops, redo: [], revision: e.revision, save: 'saved', error: null };
       this.entries = { ...next, ...this.entries };
       // Ausgangsfassungen gleich nachladen: bearbeitete Abschnitte gelten auch ohne berechneten Plan (effectivePlans)
-      for (const e of list) void this.ensureBase(e.buildingId, e.blockIndex);
+      await Promise.allSettled(list.map((e) => this.ensureBase(e.buildingId, e.blockIndex)));
     } catch {
       // ohne Liste: es gelten die berechneten Pläne; ein späteres Speichern meldet den Fehler
+    } finally {
+      if (this.#projectId === projectId && this.#scenarioId === scenarioId) this.loading = false;
     }
   }
 
@@ -160,7 +166,8 @@ class PlanEditor {
     const blocks: { blockIndex: number; base: FpVariant }[] = [];
     const missing: number[] = [];
     for (const e of Object.values(this.entries)) {
-      if (e.buildingId !== buildingId || (!e.ops.length && e.revision === 0)) continue;
+      // (EG-Bearbeitungen, Abschnitt ab EG_BLOCK, gehören nicht zu den Plänen des Regelgeschosses)
+      if (e.buildingId !== buildingId || isGroundBlock(e.blockIndex) || (!e.ops.length && e.revision === 0)) continue;
       if (e.base) blocks.push({ blockIndex: e.blockIndex, base: e.base });
       else missing.push(e.blockIndex);
     }
@@ -176,7 +183,7 @@ class PlanEditor {
   emptyBases(buildingId: string): { blockIndex: number; base: FpVariant }[] {
     const out: { blockIndex: number; base: FpVariant }[] = [];
     for (const e of Object.values(this.entries)) {
-      if (e.buildingId === buildingId && e.base && !e.ops.length && e.revision === 0) out.push({ blockIndex: e.blockIndex, base: e.base });
+      if (e.buildingId === buildingId && !isGroundBlock(e.blockIndex) && e.base && !e.ops.length && e.revision === 0) out.push({ blockIndex: e.blockIndex, base: e.base });
     }
     return out.sort((a, b) => a.blockIndex - b.blockIndex);
   }
@@ -238,6 +245,22 @@ class PlanEditor {
       this.#committed.set(key, { base: e.base, ops: e.ops, res });
     }
     return { base: e.base, res, sig: this.signature(buildingId, blockIndex) };
+  }
+
+  /**
+   * Stellplätze, die im Grundrissblatt im UG eines Hauses hinzugekommen (+) bzw. weggefallen (−) sind (Bauteile STELLPLATZ,
+   * basementModel.ts): je bearbeiteter UG-Ebene bearbeitetes Modell minus Ausgangsfassung. Für die Stellplatzbilanz der Statistik.
+   */
+  spotDelta(buildingId: string): number {
+    let d = 0;
+    for (const e of Object.values(this.entries)) {
+      if (e.buildingId !== buildingId || !isBasementBlock(e.blockIndex)) continue;
+      const c = this.committed(buildingId, e.blockIndex);
+      if (!c?.res.parts) continue;
+      const n = (parts: readonly { furniture: readonly { type: string }[] }[]) => parts.reduce((s, p) => s + p.furniture.filter((f) => f.type === 'STELLPLATZ').length, 0);
+      d += n(c.res.parts) - n(parseFpModel(c.base) ?? []);
+    }
+    return d;
   }
 
   /**
@@ -460,6 +483,46 @@ class PlanEditor {
   }
 
   /** Bearbeitung verwerfen: der berechnete Plan gilt wieder */
+  /**
+   * Stand eines Abschnitts neu vom Server holen, nachdem der Assistent ihn gespeichert hat (Ereignis „planEdit“, Dok. 113). Eigene
+   * ungespeicherte Schritte werden vorher gespeichert; trifft das auf den neuen Stand des Assistenten (409), gilt der Server-Stand.
+   * `revision` 0 = Bearbeitung verworfen.
+   */
+  async reload(buildingId: string, blockIndex: number, revision: number): Promise<void> {
+    const key = keyOf(buildingId, blockIndex);
+    if (!this.#api) return;
+    const project = this.#projectId, scenario = this.#scenarioId;
+    // laufendes Speichern abwarten (höchstens 10 s), danach eigene offene Schritte speichern
+    for (let k = 0; k < 100 && this.#inflight.has(key); k++) await new Promise((r) => setTimeout(r, 100));
+    const e0 = this.entries[key];
+    if (e0 && revision > 0 && e0.revision >= revision && e0.save === 'saved') return;
+    if (e0?.save === 'dirty') await this.flush(key);
+    if (project !== this.#projectId || scenario !== this.#scenarioId) return;
+    const drop = () => {
+      const { [key]: _gone, ...rest } = this.entries;
+      this.entries = rest;
+      this.#results.delete(key);
+      this.#committed.delete(key);
+      this.#clearCheck(key);
+      if (this.selection?.key === key) this.selection = null;
+      if (this.preview?.key === key) this.preview = null;
+    };
+    try {
+      const got = revision === 0 ? null : await this.#api.get(project, scenario, buildingId, blockIndex);
+      if (project !== this.#projectId || scenario !== this.#scenarioId) return;
+      if (!got) return drop();
+      const cur = this.entries[key];
+      this.entries[key] = { buildingId, blockIndex, variantKey: got.edit.variantKey ?? cur?.variantKey ?? '', generatorVersion: got.edit.generatorVersion ?? cur?.generatorVersion ?? null, base: got.base, ops: got.edit.ops, redo: [], revision: got.edit.revision, save: 'saved', error: null };
+      this.#results.delete(key);
+      this.#committed.delete(key);
+      // Auswahl auf ein Bauteil, das es nicht mehr gibt, bleibt sonst stehen – die Ansicht prüft sie ohnehin gegen das Modell
+      this.#scheduleCheck(key);
+    } catch {
+      const cur = this.entries[key];
+      if (cur) this.entries[key] = { ...cur, save: 'error', error: 'load' };
+    }
+  }
+
   async reset(buildingId: string, blockIndex: number): Promise<void> {
     const key = keyOf(buildingId, blockIndex);
     const e = this.entries[key];
@@ -522,6 +585,9 @@ class PlanEditor {
     const api = this.#api;
     if (!e || !api?.check) return;
     // ohne Operationen gilt die Ausgangsfassung: nichts aus der Bearbeitung zu prüfen
+    // EG und UG (groundFloorModel.ts, basementModel.ts): die Prüfung des Grundrissgenerators kennt nur Wohnungsregeln – Gewerbe,
+    // Tiefgarage und Nebenräume prüft sie nicht sinnvoll; dort gelten die Prüfungen des Editors
+    if (isGroundBlock(e.blockIndex)) return this.#clearCheck(key);
     const c = this.committed(e.buildingId, e.blockIndex);
     if (!c || !c.res.parts) return this.#clearCheck(key);
     // Prüfmodus gehört zum geprüften Stand (Umschalten verwirft ein laufendes Ergebnis)
@@ -609,12 +675,19 @@ class PlanEditor {
   }
 }
 
-/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), „Flurstreifen aufnehmen“ (absorb), an der Gruppenkennung vermerkt (g3:rect) */
-export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap' | 'absorb';
-const GROUP_RE = /^g(\d+)(?::(wall|rect|polygon|room|roommove|roomswap|absorb))?$/;
-/** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) */
+/** Werkzeug eines gezeichneten Zugs bzw. „Raum löschen“ (room), „Raum versetzen“ (roommove), „Räume tauschen“ (roomswap), „Flurstreifen aufnehmen“ (absorb), „Räume zusammenlegen“ (merge), „Raumart mit Standardeinrichtung“ bzw. „Raum neu einrichten“ (furnish), „Möbel ordnen“ (tidy), an der Gruppenkennung vermerkt (g3:rect) */
+export type GroupKind = 'wall' | 'rect' | 'polygon' | 'room' | 'roommove' | 'roomswap' | 'absorb' | 'merge' | 'furnish' | 'tidy';
+// g<n>[:ai][:kind] – „ai“: Schritt des Assistenten (Dok. 113), in der Änderungsliste so gekennzeichnet
+const GROUP_RE = /^g(\d+)(?::ai)?(?::([a-z]+))?$/;
+const GROUP_KINDS = new Set<string>(['wall', 'rect', 'polygon', 'room', 'roommove', 'roomswap', 'absorb', 'merge', 'furnish', 'tidy']);
+/** Schritt des Assistenten */
+export function aiGroup(group: string | undefined): boolean {
+  return /^g\d+:ai(?::|$)/.test(group ?? '');
+}
+/** Werkzeug einer Gruppe; null bei Kennungen ohne Vermerk (ältere Bearbeitungen) bzw. unbekanntem Vermerk */
 export function groupKind(group: string | undefined): GroupKind | null {
-  return (GROUP_RE.exec(group ?? '')?.[2] as GroupKind | undefined) ?? null;
+  const k = GROUP_RE.exec(group ?? '')?.[2];
+  return k && GROUP_KINDS.has(k) ? (k as GroupKind) : null;
 }
 
 /**

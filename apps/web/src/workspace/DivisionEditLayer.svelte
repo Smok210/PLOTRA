@@ -110,7 +110,9 @@
   const REASON: Record<string, () => string> = {
     'too-narrow': () => t('A unit would become narrower than 1.5 m.'),
     overlap: () => t('The boundary would run into a core or another unit.'),
-    'no-boundary': () => t('This boundary cannot be moved.')
+    'no-boundary': () => t('This boundary cannot be moved.'),
+    'too-small': () => t('A unit would become too small.'),
+    split: () => t('A unit would be split into two pieces.')
   };
   const ratio = $derived(teilungNiaRatio(building as never, preview?.blockIndex ?? 0));
 </script>

@@ -28,6 +28,8 @@
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
   import Toggle from '../components/ui/Toggle.svelte';
+  import { planFocus, type PlanFocusItem } from '../lib/workspace/planFocus.svelte';
+  import { agentAsk } from '../lib/workspace/agentAsk.svelte';
   import PlanSelection from './PlanSelection.svelte';
   import PlanEditFindings from './PlanEditFindings.svelte';
   import { environmentData } from '../lib/workspace/environmentData.svelte';
@@ -40,27 +42,31 @@
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
   import { sheetAngle } from '../lib/workspace/planOrientation';
-  import { sheetFrame } from '../lib/workspace/sheetFrame';
-  import { basementOverview } from '../lib/workspace/basementPlan';
+  import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
+  import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
+  import { isBasementBlock } from '../lib/workspace/basementModel';
+  import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
+  import { floorName } from '../lib/workspace/floorName';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
-  import { clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
+  import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
-  import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallMoveRange, type WallChain } from '../lib/workspace/planWall';
+  import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
   import { canAddWallAny as canAddWall, isRemovableWall, roomRemoval, wallTrimRange } from '../lib/workspace/planGraphOps';
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
-  import { FURNITURE_CATALOG, addPlacement, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
+  import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
   import PlanLiveDims from './PlanLiveDims.svelte';
   import PlanRoomDragLayer from './PlanRoomDragLayer.svelte';
-  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
+  import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
@@ -100,8 +106,10 @@
   /** Haus unter dem Zeiger (Übersicht): nur dessen Name wird eingeblendet */
   let hoverHouse = $state<string | null>(null);
   type Tf = (x: number, y: number) => [number, number];
+  /** EG-Varianten als Einträge des Blatts (wie die Grundrisse der Obergeschosse) */
+  const groundItems = (buildingId: string, vs: { blockIndex: number; variant: FpVariant }[]) => vs.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1' as const, buildingId, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false }));
   const houses = $derived.by(() => {
-    if (!overview) return [];
+    if (!overview || plan.floor < 0) return [];
     return allBuildings.map((b) => {
       const fl = unitFloors(b);
       const f = fl.includes(plan.floor) ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
@@ -111,9 +119,33 @@
       const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
       const busy = detailedPlans.running(b.id);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
-      const det = !hf || !hf.units.length ? [] : busy ? detailedPlans.previews(b) : effectivePlans(b);
-      return { b, fp: hf, tf, det, done: new Set(det.map((x) => x.blockIndex)) };
+      // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
+      // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
+      const g = f === 0 && !busy ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
+      const det = g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
+      return { b, fp: hf, tf, det, busy, done: new Set(det.map((x) => x.blockIndex)) };
     });
+  });
+  /**
+   * UG in der Übersicht (Nutzer 10.12.2026: „im UG Alle Häuser ohne Wände und mit schwarzen Kernen“): je Haus sein bearbeitbarer
+   * UG-Grundriss wie im Einzelhaus, mit Bearbeitungen; eine gemeinsame Tiefgarage nur einmal – aus dem Haus, das sie führt (dessen
+   * Plan enthält die Räume und Kerne der übrigen Häuser darüber)
+   */
+  const ugHouses = $derived.by(() => {
+    if (!overview || plan.floor >= 0) return [];
+    const out = allBuildings.flatMap((b) => {
+      // übrige Häuser einer gemeinsamen Garage: nur innerhalb ihres eigenen Umrisses (ihre Nebenräume und Kerne), darüber gezeichnet
+      const clip = !!garageOwner(b, ws.objects);
+      const u = ugPlansOf(b, ws.objects, -plan.floor);
+      if (!u) return [];
+      const pos = b.transformation.position;
+      const r = rotationToRad(b.transformation.rotation);
+      const c = Math.cos(r), sn = Math.sin(r);
+      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const vs = u.variants.map((x) => { const cm = planEditor.committed(b.id, x.blockIndex); return cm?.res.parts ? { blockIndex: x.blockIndex, variant: cm.res.variant } : x; });
+      return [{ b, tf, lv: u.lv, det: groundItems(b.id, vs), clip: clip ? u.lv.above.map((r) => dTf(r, tf)).join(' ') : null }];
+    });
+    return [...out.filter((h) => !h.clip), ...out.filter((h) => h.clip)];
   });
   const dTf = (r: Ring, tf: Tf) => r.map(([x, y], i) => { const [X, Y] = tf(x, y); return `${i ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ') + 'Z';
   function openHouse(id: string) {
@@ -126,8 +158,35 @@
   const fpJob = $derived(building ? (detailedPlans.entries[building.id]?.job ?? null) : null);
   /** detaillierte Grundrisse (Server); während der Berechnung die vorläufig beste Variante je Abschnitt */
   const hasUnits = $derived(!!building && !!fp && fp.units.length > 0);
+  /**
+   * Erdgeschoss mit Gewerbe als bearbeitbarer Grundriss (Nutzer 09.12.2026: „wie die Obergeschosse“): je Abschnitt eine Variante aus
+   * dem EG-Plan im Rahmen des Regelgeschosses (groundFloorModel.ts), Abschnittsnummer EG_BLOCK + Abschnitt
+   */
+  const ground = $derived.by(() => {
+    if (!building || plan.floor > 0 || calculating) return null;
+    if (plan.floor < 0) {
+      // UG (basementModel.ts, Nutzer 10.12.2026): 1. UG als Grundriss; Stellplätze und Rampe zeichnet das Blatt zusätzlich
+      // gemeinsame Tiefgarage: die Stellplätze führt das erste Haus über ihr, hier nur gezeichnet (planSpots.svelte.ts)
+      const u = ugPlansOf(building, ws.objects, -plan.floor);
+      return u ? { gp: null, lv: u.lv, owner: u.owner, plans: groundItems(building.id, u.variants) } : null;
+    }
+    const g = groundPlansOf(building, ws.objects, effectivePlans(building));
+    return g ? { gp: g.gp, lv: null, owner: null, plans: groundItems(building.id, g.variants) } : null;
+  });
+  /** UG-Ebene: Rampe (nicht bearbeitbar) */
+  const groundLv = $derived(ground?.lv ?? null);
+  /** UG in einer gemeinsamen Tiefgarage: Haus, das die Stellplätze führt (sonst null) */
+  const spotOwner = $derived(ground?.owner ?? null);
+  const groundPlans = $derived(ground?.plans ?? null);
+  /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
+  const groundGp = $derived(ground?.gp ?? null);
+  /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
+  const srcBlock = (bi: number) => (isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
-  const detailed = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
+  const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
+  // EG: Abschnitte ohne Gewerbe (Wohnungen im EG) zeigen den Regelgrundriss wie bisher – sonst stünde dort nur die Vorschau der
+  // Wohnungsumrisse neben den Gewerbeabschnitten (Browserprüfung 10.12.)
+  const detailed = $derived(groundPlans ? (groundGp ? [...groundPlans, ...regular.filter((x) => !groundPlans.some((g) => srcBlock(g.blockIndex) === x.blockIndex))] : groundPlans) : regular);
   /** Darstellung: 'final' (Ergebnis), 'interim' (Berechnung läuft), 'massing' (nur Umrisse) */
   const mode = $derived(calculating ? (detailed.length ? 'interim' : 'massing') : detailed.length ? 'final' : 'massing');
   // ---- Bearbeiten (Dok. 52 E0/E1): Möbel, Türen und Raumnamen; angezeigt wird Ausgangsfassung + Bearbeitungen ----
@@ -160,7 +219,7 @@
     if (canEdit || ws.readOnly) return null;
     if (overview) return 'overview';
     if (pinwheel && mode === 'final') return 'pinwheel';
-    if (fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
+    if (!groundPlans && fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
     if (mode === 'final' && building && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'stage3-all';
     return null;
   });
@@ -184,7 +243,7 @@
   // nur in Abschnitten ohne angezeigten Grundriss (schematische Ansicht); jede Änderung ist ein Rückgängig-Schritt des Arbeitsbereichs
   let dividing = $state(false);
   let mergeFrom = $state<string | null>(null);
-  const divisionBlocks = $derived(building && !overview ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
+  const divisionBlocks = $derived(building && !overview && !groundPlans ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
   const canDivide = $derived(!ws.readOnly && !editing && divisionBlocks.length > 0);
   $effect(() => { if (!canDivide && dividing) { dividing = false; mergeFrom = null; } });
   const selUnit = $derived.by(() => {
@@ -560,18 +619,74 @@
     const trims = (['a', 'b'] as const).map((k) => { const r = wallTrimRange(sel.part, sel.id, k); return r && r.max - r.min > 1e-3 ? r : null; });
     return { ends: [...ends], wallIds: [sel.id, sel.id], trims, handles: ends.map((e, i) => ({ at: B(e.p), movable: e.movable || !!trims[i], tJoint: !!e.host, ...(trims[i] ? { trim: e.movable ? ('both' as const) : ('only' as const) } : {}) })), mid: sel.chain ? B([(ends[0].p[0] + ends[1].p[0]) / 2, (ends[0].p[1] + ends[1].p[1]) / 2]) : null };
   });
-  // ---- Mehrfachauswahl von Wänden (Nutzer 28.11.2026): Umschalt + Klick; gemeinsam ziehen bzw. mit den Pfeiltasten verschieben ----
-  let multi = $state<{ blockIndex: number; ids: string[] } | null>(null);
-  /** gewählte Wände des Abschnitts (mindestens die eine Auswahl) */
-  function multiIds(blockIndex: number): string[] {
+  // ---- Kurznamen im Plan und Plan-Kontext für den Assistenten (Dok. 113): dieselben Kennungen, die der Assistent liest und nennt ----
+  /** gewählte Bauteile eines Abschnitts (Mehrfachauswahl oder einzeln) */
+  const chosen = $derived.by((): { blockIndex: number; kind: PlanFocusItem['kind']; ids: string[] } | null => {
     const s = planEditor.selection;
-    if (!multi || multi.blockIndex !== blockIndex || s?.kind !== 'wall' || !multi.ids.includes(s.id)) return [];
+    if (!s || !building || !editing) return null;
+    const blockIndex = shown.find((x) => planEditKey(building.id, x.blockIndex) === s.key)?.blockIndex;
+    if (blockIndex === undefined) return null;
+    const ids = multi && multi.blockIndex === blockIndex && multi.kind === s.kind && multi.ids.includes(s.id) ? multi.ids : [s.id];
+    return { blockIndex, kind: s.kind, ids };
+  });
+  /** Beschriftung eines gewählten Bauteils für den Assistenten (Raumname und Wohnung, Wandart) */
+  function focusLabel(blockIndex: number, kind: PlanFocusItem['kind'], id: string): string | undefined {
+    const it = shown.find((x) => x.blockIndex === blockIndex);
+    const parts = partsOf(blockIndex);
+    if (!it || !parts) return undefined;
+    if (kind === 'room') {
+      const part = parts.find((p) => p.rooms.some((r) => r.id === id));
+      const r = part?.rooms.find((x) => x.id === id);
+      const hit = part ? dtoRoomOf(it.variant, part, id) : null;
+      return [hit?.room.label, r?.unitId ? `W${r.unitId.replace(/^u/i, '')}` : null].filter(Boolean).join(', ') || undefined;
+    }
+    if (kind === 'wall') {
+      const w = parts.flatMap((p) => p.walls).find((x) => x.id === id);
+      return w ? ({ innen: 'inner wall', trenn: 'party wall', kern: 'core wall', aussen: 'outer wall', schacht: 'shaft wall' } as Record<string, string>)[w.kind] : undefined;
+    }
+    if (kind === 'furniture') return parts.flatMap((p) => p.furniture).find((x) => x.id === id)?.type;
+    return undefined;
+  }
+  // offener Abschnitt und Auswahl → Chat (gelesen beim Senden)
+  $effect(() => {
+    const b = building;
+    const bi = chosen?.blockIndex ?? activeBlock;
+    if (!b || bi === null || bi === undefined || mode !== 'final') { planFocus.current = null; return; }
+    const it = shown.find((x) => x.blockIndex === bi);
+    const variantKey = planEditor.entry(b.id, bi)?.variantKey ?? (it?.variant as { key?: string } | undefined)?.key;
+    const selection = chosen ? chosen.ids.slice(0, 40).map((id) => ({ kind: chosen.kind, id, ...(untrack(() => focusLabel(chosen.blockIndex, chosen.kind, id)) ? { label: untrack(() => focusLabel(chosen.blockIndex, chosen.kind, id)) } : {}) })) : [];
+    planFocus.current = { buildingId: b.id, blockIndex: bi, ...(variantKey ? { variantKey } : {}), selection };
+  });
+  $effect(() => () => { planFocus.current = null; });
+  /** „Assistent fragen“ aus dem Plan: Chat öffnen, Auswahl geht als Plan-Kontext mit */
+  function askAssistant() {
+    agentAsk.ask('');
+  }
+
+  // ---- Mehrfachauswahl (Nutzer 28.11.2026 Wände mit Umschalt + Klick; 9.12.2026 auch Räume und Möbel, mit ⌘/Strg + Klick): gewählte
+  // Wände gemeinsam ziehen bzw. mit den Pfeiltasten verschieben, Möbel ebenso, Räume zusammenlegen; Entf löscht alles Gewählte ----
+  type MultiKind = 'wall' | 'room' | 'furniture';
+  let multi = $state<{ blockIndex: number; kind: MultiKind; ids: string[] } | null>(null);
+  /** gewählte Bauteile einer Art im Abschnitt (mindestens die eine Auswahl; leer ohne Mehrfachauswahl) */
+  function multiIds(blockIndex: number, kind: MultiKind = 'wall'): string[] {
+    const s = planEditor.selection;
+    if (!multi || multi.blockIndex !== blockIndex || multi.kind !== kind || s?.kind !== kind || !multi.ids.includes(s.id)) return [];
     return multi.ids;
+  }
+  /** Bauteil zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen (⌘/Strg bzw. Umschalt + Klick); eine andere Art beginnt neu */
+  function toggleMulti(blockIndex: number, kind: MultiKind, id: string) {
+    if (!building) return;
+    const key = planEditKey(building.id, blockIndex);
+    const s = planEditor.selection;
+    const cur = multiIds(blockIndex, kind).length ? multiIds(blockIndex, kind) : s?.kind === kind && s.key === key ? [s.id] : [];
+    const ids = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
+    multi = ids.length ? { blockIndex, kind, ids } : null;
+    planEditor.selection = ids.length ? { key, kind, id: ids[ids.length - 1]! } : null;
   }
   // Auswahl wechselt auf etwas anderes: Mehrfachauswahl endet
   $effect(() => {
     const s = planEditor.selection;
-    untrack(() => { if (multi && (s?.kind !== 'wall' || !multi.ids.includes(s.id))) multi = null; });
+    untrack(() => { if (multi && (s?.kind !== multi.kind || !multi.ids.includes(s.id))) multi = null; });
   });
   /** Knoten (Modellpunkte) der gewählten Wände */
   function multiPoints(part: FpModel, ids: readonly string[]): FpModelPt[] {
@@ -646,6 +761,8 @@
   const roomHandles = $derived.by(() => {
     if (!editing || sel?.kind !== 'room' || rotMode.active || draw.active || tool || dragging) return null;
     if (!graphOk(sel.blockIndex, sel.part)) return null;
+    // EG/UG: das Treppenhaus läuft durch alle Geschosse und bleibt fest (Kernwände fixed bzw. außen)
+    if (sel.common && isGroundBlock(sel.blockIndex)) return null;
     const part = sel.part;
     const r = part.rooms.find((x) => x.id === sel.id);
     if (!r) return null;
@@ -738,7 +855,49 @@
   }
   function retypeRoom(type: string) {
     const key = ROOM_TYPES.find(([ty]) => ty === type)?.[1];
-    if (sel?.kind === 'room' && key && type !== sel.room.type) pushOp(sel.blockIndex, { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') });
+    if (!(sel?.kind === 'room' && key && type !== sel.room.type) || !building) return;
+    const rename: PlanOp = { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') };
+    // leerer Raum (neu gezeichnet): Standardeinrichtung der Raumart, beste geprüfte Anordnung (planFurnish.ts, Nutzerwunsch 10.12.)
+    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
+    const room = !sel.common && !sel.part.furniture.some((f) => f.roomId === sel.id) && it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
+    const furn = room ? furnishRoom(sel.part, room.room.polygon, type, (k) => newId(sel.blockIndex, 'nf', `furniture:std:${sel.id}:${k}`)) : null;
+    if (!furn?.ops.length) { pushOp(sel.blockIndex, rename); return; }
+    editBlock = sel.blockIndex;
+    planEditor.pushGroup(building.id, sel.blockIndex, [rename, ...furn.ops], 'furnish');
+  }
+  /** Raum neu einrichten (planFurnish.ts): Möbel des Raums durch die beste geprüfte Standardeinrichtung seiner Raumart ersetzen */
+  function refurnishSel() {
+    if (sel?.kind !== 'room' || sel.common || !building) return;
+    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
+    const room = it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
+    const r = room ? refurnishRoom(sel.part, room.room.polygon, sel.id, sel.room.type, (k) => newId(sel.blockIndex, 'nf', `furniture:re:${sel.id}:${k}`)) : null;
+    if (!r) { noteRoom(t('No standard furnishing fits this room.')); return; }
+    editBlock = sel.blockIndex;
+    if (!planEditor.pushGroup(building.id, sel.blockIndex, r.all, 'furnish')) return;
+    noteRoom(r.errors ? t('Furnished with the best arrangement found; {n} clearance(s) remain short.', { n: r.errors }) : t('Furnished with the best arrangement found.'));
+  }
+  /** Raumart-Vorschlag eines leeren Raums (planFurnish.ts suggestRoomType): nur, wenn er von der jetzigen Art abweicht */
+  const suggested = $derived.by(() => {
+    if (sel?.kind !== 'room' || sel.common || sel.part.furniture.some((f) => f.roomId === sel.id)) return null;
+    const ty = suggestRoomType(sel.part, sel.id);
+    return ty && ty !== sel.room.type ? ROOM_TYPES.find(([x]) => x === ty) ?? null : null;
+  });
+  /** Möbel ordnen (planRoomDrag.ts tidyFurniture): Möbel mit Abstandsfehlern im Abschnitt an die beste Lage im eigenen Raum, ein Schritt */
+  function tidyBlock() {
+    if (!building || activeBlock === null) return;
+    const bi = activeBlock;
+    const it = shown.find((x) => x.blockIndex === bi);
+    const parts = partsOf(bi);
+    if (!it || !parts) return;
+    const units = (it.live?.res.variant ?? it.variant).units;
+    const only = sel?.kind === 'room' && sel.blockIndex === bi ? new Set([sel.id]) : undefined;
+    let fixed = 0, left = 0;
+    const ops: PlanOp[] = [];
+    for (const part of parts) { const r = tidyFurniture(part, units, only); ops.push(...r.ops); fixed += r.fixed; left += r.left; }
+    if (!ops.length) { noteRoom(left ? t('No better spot found for the furniture with findings.') : t('No furniture with clearance findings.')); return; }
+    editBlock = bi;
+    if (!planEditor.pushGroup(building.id, bi, ops, 'tidy')) return;
+    noteRoom(left ? t('{a} piece(s) of furniture rearranged; {b} still with findings.', { a: fixed, b: left }) : t('{a} piece(s) of furniture rearranged.', { a: fixed }));
   }
   // ---- E2b/E2c: Wände löschen und einfügen, Türen setzen und entfernen, Möbel aus dem Katalog ----
   /** neue Kennung, eindeutig im Abschnitt (deterministisch aus Art, Bezug und Zahl der bisherigen Schritte) */
@@ -759,6 +918,110 @@
     // Nachbar aus der Auswahl (sonst der mit der längsten gemeinsamen Grenze); Wandstücke werden gekürzt (wall.trim), ganze Wände gelöscht
     const ops = (into ? sel.intoOptions.find((o) => o.into === into)?.ops : undefined) ?? sel.removal.ops ?? sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
     if (planEditor.pushGroup(building.id, sel.blockIndex, ops.map((o) => ({ ...o }) as PlanOp), 'room')) planEditor.selection = null;
+  }
+  // ---- Mehrfachauswahl: löschen, Räume zusammenlegen, Möbel gemeinsam verschieben (Nutzer 9.12.2026) ----
+  /** gewählte Möbel gemeinsam ziehen */
+  let furnGroupGrab = $state<{ blockIndex: number; part: FpModel; ids: string[]; p0: FpModelPt; x: number; y: number; moved: boolean; ops: PlanOp[]; d: FpModelPt } | null>(null);
+  /** Möbel um den Modellvektor d versetzen: je Möbel an seiner Wand neu verankert (wie Ziehen eines einzelnen) */
+  function furnitureShiftOps(blockIndex: number, part: FpModel, ids: readonly string[], d: FpModelPt): PlanOp[] {
+    if (Math.hypot(d[0], d[1]) < 0.005) return [];
+    const rooms = roomPolys(blockIndex);
+    return ids.flatMap((id): PlanOp[] => {
+      const f = part.furniture.find((x) => x.id === id);
+      const back = f ? furnitureBack(part, f) : null;
+      if (!f || !back) return [];
+      const pl = placeFurniture(part, f, [back[0] + d[0], back[1] + d[1]], f.rotation, { rooms });
+      return [{ op: 'furniture.move', id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId }];
+    });
+  }
+  /** Pfeiltasten: gewählte Möbel gemeinsam um ein Raster (Umschalt 1 cm) */
+  function nudgeFurnitureMulti(key: string, fine: boolean): boolean {
+    if (sel?.kind !== 'furniture' || !building) return false;
+    const ids = multiIds(sel.blockIndex, 'furniture');
+    if (ids.length < 2) return false;
+    const v = screenStep(sel.part, key, fine ? NUDGE_FINE_M : WALL_GRID_M);
+    const ops = v ? furnitureShiftOps(sel.blockIndex, sel.part, ids, v) : [];
+    if (ops.length) planEditor.pushGroup(building.id, sel.blockIndex, ops);
+    return true;
+  }
+  /**
+   * Räume zusammenlegen: nacheinander je zwei benachbarte gewählte Räume über ihre gemeinsamen Wände verbinden (wie „Raum löschen“ zum
+   * gewählten Nachbarn, roomRemoval mit Wandstücken), bis einer übrig ist; der größere Raum bleibt jeweils mit seiner Art. null, wenn
+   * keine zwei der Räume eine löschbare Wand teilen.
+   */
+  function mergeRoomOps(blockIndex: number, ids: readonly string[]): { ops: PlanOp[]; left: number } | null {
+    const base = baseOf(blockIndex);
+    if (!building || !base) return null;
+    const prior = planEditor.entry(building.id, blockIndex)?.ops ?? [];
+    let acc: PlanOp[] = [];
+    for (let guard = 0; guard < ids.length + 2; guard++) {
+      const res = applyPlanOps(base, [...prior, ...acc]);
+      const parts = res.parts ?? editableParts(res.variant) ?? [];
+      const alive = ids.filter((id) => partOfRoom(parts, id));
+      if (alive.length <= 1) return acc.length ? { ops: acc, left: 0 } : null;
+      let step: PlanOp[] | null = null;
+      for (const a of alive) {
+        const part = partOfRoom(parts, a)!;
+        const rm = roomRemoval(part, a, { partial: true });
+        if (!('into' in rm)) continue;
+        const options = rm.options ?? [{ into: rm.into, ops: rm.ops ?? rm.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true })) }];
+        const o = options.find((x) => x.into !== a && alive.includes(x.into));
+        if (o) { step = o.ops.map((x) => ({ ...x }) as PlanOp); break; }
+      }
+      if (!step) return acc.length ? { ops: acc, left: alive.length - 1 } : null;
+      const next = [...acc, ...step];
+      if (applyPlanOps(base, [...prior, ...next]).skipped > res.skipped) return acc.length ? { ops: acc, left: alive.length - 1 } : null;
+      acc = next;
+    }
+    return acc.length ? { ops: acc, left: 0 } : null;
+  }
+  function mergeRoomsSel() {
+    if (sel?.kind !== 'room' || !building) return;
+    const ids = multiIds(sel.blockIndex, 'room');
+    if (ids.length < 2) return;
+    const r = mergeRoomOps(sel.blockIndex, ids);
+    if (!r) { noteRoom(t('Only neighbouring rooms of the same apartment can be joined.')); return; }
+    const bi = sel.blockIndex;
+    if (!planEditor.pushGroup(building.id, bi, r.ops, 'merge')) return;
+    multi = null;
+    // der übrig gebliebene Raum ist gewählt
+    const now = partsOf(bi) ?? [];
+    const keep = ids.find((id) => partOfRoom(now, id));
+    planEditor.selection = keep ? { key: planEditKey(building.id, bi), kind: 'room', id: keep } : null;
+    noteRoom(r.left ? t('Rooms joined; {n} of them share no wall with the others and stay separate.', { n: r.left }) : t('Rooms joined.'));
+  }
+  /**
+   * Entf bei Mehrfachauswahl: alle gewählten Möbel, löschbaren Wände bzw. Räume (jeder mit seinem Nachbarn verbunden) als ein Schritt.
+   * false ohne Mehrfachauswahl.
+   */
+  function removeMultiSel(): boolean {
+    if (!sel || !building || (sel.kind !== 'room' && sel.kind !== 'furniture' && sel.kind !== 'wall')) return false;
+    const bi = sel.blockIndex;
+    const ids = multiIds(bi, sel.kind);
+    if (ids.length < 2) return false;
+    let ops: PlanOp[] = [];
+    if (sel.kind === 'furniture') ops = ids.map((id): PlanOp => ({ op: 'furniture.remove', id }));
+    else if (sel.kind === 'wall') ops = ids.filter((id) => isRemovableWall(sel.part, id)).map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
+    else {
+      // Räume nacheinander löschen: jeder geht im Nachbarn mit der längsten löschbaren Wand auf (nicht ins Bad, solange es anders geht)
+      const base = baseOf(bi);
+      if (!base) return true;
+      const prior = planEditor.entry(building.id, bi)?.ops ?? [];
+      for (const id of ids) {
+        const res = applyPlanOps(base, [...prior, ...ops]);
+        const parts = res.parts ?? editableParts(res.variant) ?? [];
+        const part = partOfRoom(parts, id);
+        if (!part) continue;
+        const rm = roomRemoval(part, id, { partial: true, avoid: WET_TYPES });
+        if (!('into' in rm)) continue;
+        const step = (rm.ops ?? rm.walls.map((w): PlanOp => ({ op: 'wall.remove', id: w, clean: true }))).map((x) => ({ ...x }) as PlanOp);
+        if (applyPlanOps(base, [...prior, ...ops, ...step]).skipped > res.skipped) continue;
+        ops = [...ops, ...step];
+      }
+    }
+    if (!ops.length) { noteRoom(t('None of the selected items can be deleted.')); return true; }
+    if (planEditor.pushGroup(building.id, bi, ops, sel.kind === 'room' ? 'room' : undefined)) { multi = null; planEditor.selection = null; }
+    return true;
   }
   // ---- Raum ziehen: tauschen bzw. versetzen (planRoomDrag.ts, Nutzerwunsch 20.11.) ----
   /** gedrückt halten (ms), bis ein nicht gewählter Raum am Zeiger hängt; ein gewählter Raum zieht gleich (ab ROOM_DRAG_PX) */
@@ -796,6 +1059,23 @@
       }
     }
     return null;
+  }
+  /** Zeiger am Schild eines Raums (Schwerpunkt seines Polygons, wo Name und Fläche stehen; ± 34 px)? */
+  function nearRoomLabel(hit: { blockIndex: number; roomId: string }, clientX: number, clientY: number): boolean {
+    const it = shown.find((x) => x.blockIndex === hit.blockIndex);
+    const part = it ? partOfRoom(partsOf(hit.blockIndex) ?? [], hit.roomId) : null;
+    const poly = it && part ? dtoRoomOf(it.variant, part, hit.roomId)?.room.polygon : null;
+    const p = toPlan(clientX, clientY);
+    if (!poly?.length || !p) return false;
+    let a = 0, cx = 0, cy = 0;
+    for (let i = 0; i < poly.length; i++) {
+      const q = poly[i]!, r = poly[(i + 1) % poly.length]!;
+      const k = q.x * r.y - r.x * q.y;
+      a += k; cx += (q.x + r.x) * k; cy += (q.y + r.y) * k;
+    }
+    if (Math.abs(a) < 1e-9) return false;
+    const [X, Y] = rot(cx / (3 * a), cy / (3 * a));
+    return Math.hypot(p.x - X, p.y - Y) <= 34 * px;
   }
   /** warum es für den Raum kein Ziel gibt */
   const roomMoveReasonText = (plan: RoomMoveCandidates): string =>
@@ -907,11 +1187,15 @@
   const selectedLine = $derived.by(() => {
     void dragging; // `grab` ist kein Zustand: beim Ziehen neu lesen
     if (sel?.kind === 'wall' && multiIds(sel.blockIndex).length > 1) return new Set(multiIds(sel.blockIndex));
+    // Räume bzw. Möbel der Mehrfachauswahl (DetailedPlanLayer hebt sie wie die gewählte hervor)
+    if ((sel?.kind === 'room' || sel?.kind === 'furniture') && multiIds(sel.blockIndex, sel.kind).length > 1) return new Set(multiIds(sel.blockIndex, sel.kind));
     const c = grab?.kind === 'wall' ? grab.chain : sel?.kind === 'wall' ? sel.chain : null;
     return c?.line ? new Set(c.ids) : null;
   });
   /** Wand verschieben: mit der ganzen Wandlinie, wenn die Kette eine ist (planWall.ts wallChain `line`) */
   const wallMoveOp = (id: string, delta: number, chain: WallChain): PlanOp => ({ op: 'wall.move', id, delta, ...(chain.line ? { line: true } : {}) });
+  /** Wand über eine kurze Querwand mit Tür hinaus geschoben (wallCollapses): Tür gedreht in die Wand setzen oder löschen (Nutzer 9.12.2026) */
+  let collapseMode = $state<'rotate' | 'remove'>('rotate');
   /** Kernwand gewählt: ganzes Treppenhaus verschieben (Nutzer 27.11.2026, Operation core.move) statt nur der Wand */
   let coreMode = $state(false);
   const coreOn = () => coreMode && sel?.kind === 'wall' && sel.wall.kind === 'kern';
@@ -1191,7 +1475,7 @@
    *  Ergebnis als Hintergrund für Abschnitte, die noch nichts haben */
   const zoned = $derived.by(() => {
     if (!fp) return [];
-    const done = new Set(detailed.map((x) => x.blockIndex));
+    const done = new Set(detailed.map((x) => srcBlock(x.blockIndex)));
     // Abschnitte mit Grundriss ohne Umriss-Unterlage (sonst schiene sie durch Tür- und Fensteröffnungen)
     return fp.units.filter((u) => !done.has(u.blockIndex)).map((u) => ({ u, s: null as ReturnType<typeof roomSchema> | null }));
   });
@@ -1202,7 +1486,7 @@
   /** Legende der farbigen Fassadenränder (02.12.2026): vorher nur per Maus-Hinweis an der Linie erklärt */
   const envLegend = $derived(envBands.length ? bandLegend(environmentData.bandMode) : null);
   const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
-  const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
+  const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.filter((u) => !u.name).map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
 
   /** Legende nach Zimmerzahl geordnet (nicht in Auftrittsreihenfolge) */
   const legendTypes = $derived([...legendTypesRaw].sort((a, b) => unitRooms(a) - unitRooms(b)));
@@ -1232,44 +1516,46 @@
    * Abschnitt noch keinen Zwischenstand hat, ziehen sich nacheinander Probewände längs und quer zur Wohnung, halten kurz und
    * verblassen – wie ein Löser, der Teilungen ausprobiert. Lage je Wohnung fest (aus dem Schlüssel), Takt versetzt.
    */
-  const trials = $derived.by(() => {
-    if (!calculating || !fp) return new Map<string, { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[]>();
+  type TrialLine = { x1: number; y1: number; x2: number; y2: number; len: number; delay: number };
+  /** Probewände einer Wohnung im Blatt (tf: gebäudelokal → Blatt) – Einzelhaus wie Übersicht „Alle Häuser“ */
+  function trialLines(r: Ring, key: string, ui: number, tf: Tf): TrialLine[] {
+    if (r.length < 3) return [];
     const hash = (str: string, i: number) => {
       let h = 2166136261 ^ i;
       for (let k = 0; k < str.length; k++) h = Math.imul(h ^ str.charCodeAt(k), 16777619);
       return ((h >>> 0) % 1000) / 1000;
     };
-    const out = new Map<string, { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[]>();
-    zoned.forEach(({ u }, ui) => {
-      const r = u.ring;
-      if (r.length < 3) return;
-      // Richtung der Wohnung: längste Kante
-      let ex = 1, ey = 0, best = 0;
-      for (let i = 0; i < r.length; i++) {
-        const [ax, ay] = r[i]!, [bx, by] = r[(i + 1) % r.length]!;
-        const l = Math.hypot(bx - ax, by - ay);
-        if (l > best) { best = l; ex = (bx - ax) / l; ey = (by - ay) / l; }
-      }
-      const nx = -ey, ny = ex;
-      let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
-      for (const [x, y] of r) {
-        const pe = x * ex + y * ey, pn = x * nx + y * ny;
-        e0 = Math.min(e0, pe); e1 = Math.max(e1, pe); n0 = Math.min(n0, pn); n1 = Math.max(n1, pn);
-      }
-      const lines: { x1: number; y1: number; x2: number; y2: number; len: number; delay: number }[] = [];
-      for (let i = 0; i < 5; i++) {
-        const f = 0.22 + 0.56 * hash(u.key, i);
-        const across = i % 2 === 0;
-        // quer: Linie bei e = const über die ganze Tiefe; längs: bei n = const über die ganze Länge (Clip schneidet auf die Wohnung)
-        const [pa, pb] = across
-          ? [[e0 + f * (e1 - e0), n0 - 1], [e0 + f * (e1 - e0), n1 + 1]]
-          : [[e0 - 1, n0 + f * (n1 - n0)], [e1 + 1, n0 + f * (n1 - n0)]];
-        const A = rot(pa[0]! * ex + pa[1]! * nx, pa[0]! * ey + pa[1]! * ny);
-        const B = rot(pb[0]! * ex + pb[1]! * nx, pb[0]! * ey + pb[1]! * ny);
-        lines.push({ x1: A[0], y1: A[1], x2: B[0], y2: B[1], len: Math.hypot(B[0] - A[0], B[1] - A[1]), delay: ((ui * 0.37 + i * 0.62) % 3.1) });
-      }
-      out.set(u.key, lines);
-    });
+    // Richtung der Wohnung: längste Kante
+    let ex = 1, ey = 0, best = 0;
+    for (let i = 0; i < r.length; i++) {
+      const [ax, ay] = r[i]!, [bx, by] = r[(i + 1) % r.length]!;
+      const l = Math.hypot(bx - ax, by - ay);
+      if (l > best) { best = l; ex = (bx - ax) / l; ey = (by - ay) / l; }
+    }
+    const nx = -ey, ny = ex;
+    let e0 = Infinity, e1 = -Infinity, n0 = Infinity, n1 = -Infinity;
+    for (const [x, y] of r) {
+      const pe = x * ex + y * ey, pn = x * nx + y * ny;
+      e0 = Math.min(e0, pe); e1 = Math.max(e1, pe); n0 = Math.min(n0, pn); n1 = Math.max(n1, pn);
+    }
+    const lines: TrialLine[] = [];
+    for (let i = 0; i < 5; i++) {
+      const f = 0.22 + 0.56 * hash(key, i);
+      const across = i % 2 === 0;
+      // quer: Linie bei e = const über die ganze Tiefe; längs: bei n = const über die ganze Länge (Clip schneidet auf die Wohnung)
+      const [pa, pb] = across
+        ? [[e0 + f * (e1 - e0), n0 - 1], [e0 + f * (e1 - e0), n1 + 1]]
+        : [[e0 - 1, n0 + f * (n1 - n0)], [e1 + 1, n0 + f * (n1 - n0)]];
+      const A = tf(pa[0]! * ex + pa[1]! * nx, pa[0]! * ey + pa[1]! * ny);
+      const B = tf(pb[0]! * ex + pb[1]! * nx, pb[0]! * ey + pb[1]! * ny);
+      lines.push({ x1: A[0], y1: A[1], x2: B[0], y2: B[1], len: Math.hypot(B[0] - A[0], B[1] - A[1]), delay: ((ui * 0.37 + i * 0.62) % 3.1) });
+    }
+    return lines;
+  }
+  const trials = $derived.by(() => {
+    const out = new Map<string, TrialLine[]>();
+    if (!calculating || !fp) return out;
+    zoned.forEach(({ u }, ui) => { const ls = trialLines(u.ring, u.key, ui, rot); if (ls.length) out.set(u.key, ls); });
     return out;
   });
   const clipId = `plan-clip-${Math.random().toString(36).slice(2, 8)}`;
@@ -1288,14 +1574,8 @@
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     if (overview) {
-      for (const h of houses)
-        for (const r of h.fp?.outline ?? [])
-          for (const [x, y] of r) {
-            const [X, Y] = h.tf(x, y);
-            minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
-          }
-      // derselbe Ausschnitt wie die UG-Übersicht (BasementSheet): Tiefgaragen in Weltlage einbeziehen
-      for (const r of basementOverview(allBuildings, ws.objects, 1)?.outline ?? [])
+      // derselbe Ausschnitt in allen Geschossen samt EG und UG (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026)
+      for (const r of overviewFrameRings(allBuildings, ws.objects))
         for (const [x, y] of r) {
           minX = Math.min(minX, x); minY = Math.min(minY, -y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, -y);
         }
@@ -1391,7 +1671,7 @@
   }
   // ---- Bearbeiten: Bauteil greifen und ziehen ----
   // E1: je Ziehvorgang die Kandidatengeometrie des Fangs (einmal beim Greifen) und die Variante vor dem Ziehen (Maßeingabe)
-  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number; absorb?: StripAbsorbPlan; absorbMemo?: { raw: number; plan: StripAbsorbPlan | null } };
+  type GrabCommon = { id: string; blockIndex: number; part: FpModel; variant: FpVariant; geom: SnapGeom; x: number; y: number; moved: boolean; op: PlanOp | null; pre?: PlanOp[]; pushRaw?: number; absorb?: StripAbsorbPlan; absorbMemo?: { raw: number; plan: StripAbsorbPlan | null }; collapse?: WallCollapse; collapseMemo?: Map<string, boolean> };
   type Grab =
     | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
@@ -1728,7 +2008,10 @@
       // Ziehen die Ansicht wie bisher; ein Klick wählt den Raum (editClick)
       const hit = roomUnder(e.clientX, e.clientY);
       if (!hit) return false;
-      const own = sel?.kind === 'room' && sel.id === hit.roomId && sel.blockIndex === hit.blockIndex;
+      // gewählter Raum oder Griff am Schild (Name und Fläche in der Raummitte, Nutzer 9.12.2026: „das Bad in der Mitte anfassen und auf
+      // den Abstellraum ziehen“): zieht gleich, ohne Gedrückthalten; Ctrl/⌘/Umschalt: Mehrfachauswahl (Klick), kein Ziehen
+      const multiKey = e.metaKey || e.ctrlKey || e.shiftKey;
+      const own = !multiKey && ((sel?.kind === 'room' && sel.id === hit.roomId && sel.blockIndex === hit.blockIndex) || nearRoomLabel(hit, e.clientX, e.clientY));
       const target = e.currentTarget as HTMLElement, pid = e.pointerId;
       const hold = (): void => {
         const rp = roomPress;
@@ -1740,7 +2023,7 @@
         if (startRoomDrag(rp.blockIndex, rp.roomId)) roomDragAt(rp.x, rp.y);
         moved = true;
       };
-      roomPress = { ...hit, x: e.clientX, y: e.clientY, armed: own, timer: own ? null : setTimeout(hold, ROOM_HOLD_MS) };
+      roomPress = { ...hit, x: e.clientX, y: e.clientY, armed: own, timer: own || multiKey ? null : setTimeout(hold, ROOM_HOLD_MS) };
       if (!own) return false;
       target.setPointerCapture(pid);
       return true;
@@ -1758,7 +2041,18 @@
     dim = null;
     // Variante vor dem Ziehen (Raumpolygone für Fang und Maßeingabe)
     const variant = shown.find((x) => x.blockIndex === blockIndex)?.variant ?? item.variant;
-    if (kind === 'furniture') {
+    if (kind === 'furniture' && (e.metaKey || e.ctrlKey || e.shiftKey)) {
+      // ⌘/Strg bzw. Umschalt + Klick: Möbel zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
+      toggleMulti(blockIndex, 'furniture', id);
+      moved = true;
+      return true;
+    } else if (kind === 'furniture' && multiIds(blockIndex, 'furniture').includes(id) && multiIds(blockIndex, 'furniture').length > 1) {
+      // gewählte Möbel gemeinsam ziehen
+      const part = partOfFurniture(parts, id);
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !p0) return true;
+      furnGroupGrab = { blockIndex, part, ids: multiIds(blockIndex, 'furniture'), p0, x: e.clientX, y: e.clientY, moved: false, ops: [], d: [0, 0] };
+    } else if (kind === 'furniture') {
       const part = partOfFurniture(parts, id);
       const f = part?.furniture.find((x) => x.id === id);
       const back = part && f ? furnitureBack(part, f) : null;
@@ -1766,12 +2060,9 @@
       if (!part || !f || !back || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, back0: back, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
-    } else if (kind === 'wall' && e.shiftKey) {
-      // Umschalt + Klick: Wand zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
-      const cur = multi?.blockIndex === blockIndex && sel?.kind === 'wall' && multi.ids.includes(sel.id) ? multi.ids : sel?.kind === 'wall' && sel.blockIndex === blockIndex ? [sel.id] : [];
-      const ids = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id];
-      multi = ids.length ? { blockIndex, ids } : null;
-      planEditor.selection = ids.length ? { key: planEditKey(building.id, blockIndex), kind, id: ids[ids.length - 1]! } : null;
+    } else if (kind === 'wall' && (e.shiftKey || e.metaKey || e.ctrlKey)) {
+      // Umschalt bzw. ⌘/Strg + Klick: Wand zur Mehrfachauswahl hinzufügen bzw. aus ihr nehmen
+      toggleMulti(blockIndex, 'wall', id);
       moved = true;
       return true;
     } else if (kind === 'wall' && multiIds(blockIndex).includes(id) && multiIds(blockIndex).length > 1) {
@@ -1852,6 +2143,20 @@
       const ops = roomMoveOps(base, planEditor.entry(building.id, rg.blockIndex)?.ops ?? [], rg.roomId, v);
       roomGrab = { ...rg, moved: true, ops, v };
       planEditor.setPreview(building.id, rg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
+      return true;
+    }
+    if (furnGroupGrab && building) {
+      const fg = furnGroupGrab;
+      if (!fg.moved && Math.hypot(e.clientX - fg.x, e.clientY - fg.y) < 4) return true;
+      const q = modelPoint(fg.part, e.clientX, e.clientY);
+      if (!q) return true;
+      let d: FpModelPt = [Math.round((q[0] - fg.p0[0]) * 100) / 100, Math.round((q[1] - fg.p0[1]) * 100) / 100];
+      if (e.shiftKey) d = Math.abs(d[0]) >= Math.abs(d[1]) ? [d[0], 0] : [0, d[1]];
+      dragging = true;
+      if (fg.moved && Math.hypot(d[0] - fg.d[0], d[1] - fg.d[1]) < 0.005) return true;
+      const ops = furnitureShiftOps(fg.blockIndex, fg.part, fg.ids, d);
+      furnGroupGrab = { ...fg, moved: true, ops, d };
+      planEditor.setPreview(building.id, fg.blockIndex, ops[ops.length - 1] ?? null, ops.slice(0, -1));
       return true;
     }
     if (multiGrab && building) {
@@ -1949,7 +2254,32 @@
       const n = grab.chain.n;
       const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 100) / 100;
       const base = baseOf(grab.blockIndex);
+      // bis in die Flucht einer Nachbarwand gezogen, eine kurze angeschlossene Wand (mit Tür) dazwischen (Nutzer 9.12.2026): die Wand
+      // rastet dort ein, die kurze Wand entfällt, ihre Tür wird gedreht in die Wand gesetzt bzw. entfällt (Leiste: collapseMode)
+      const hadCollapse = !!grab.collapse;
+      grab.collapse = undefined;
       if (base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && graphOk(grab.blockIndex, grab.part)) {
+        const g = grab;
+        const prior = planEditor.entry(building.id, g.blockIndex)?.ops ?? [];
+        const memo = (g.collapseMemo ??= new Map());
+        const works = (c: WallCollapse): boolean => {
+          const k = `${c.delta}:${collapseMode}`;
+          if (!memo.has(k)) memo.set(k, applyPlanOps(base, [...prior, { ...wallMoveOp(g.id, c.delta, g.chain), collapse: collapseMode } as PlanOp]).skipped === applyPlanOps(base, prior).skipped);
+          return memo.get(k)!;
+        };
+        const c = wallCollapses(g.part, g.chain)
+          .filter((x) => Math.sign(x.delta) === Math.sign(raw) && Math.abs(raw) >= Math.abs(x.delta) - 0.25 && Math.abs(raw) <= Math.abs(x.delta) + 0.6)
+          .sort((a, b) => Math.abs(a.delta - raw) - Math.abs(b.delta - raw))
+          .find(works);
+        if (c) {
+          grab.collapse = c;
+          grab.op = { ...wallMoveOp(g.id, c.delta, g.chain), collapse: collapseMode } as PlanOp;
+          grab.pre = undefined;
+          snap = null;
+          if (!hadCollapse) noteRoom(c.doors.length ? (collapseMode === 'rotate' ? t('Release to align the wall: the short wall between goes, its door turns into this wall.') : t('Release to align the wall: the short wall between goes with its door.')) : t('Release to align the wall: the short wall between goes.'));
+        }
+      }
+      if (!grab.collapse && base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && graphOk(grab.blockIndex, grab.part)) {
         const plan = Math.abs((grab.pushRaw ?? NaN) - raw) < 0.01 && grab.pre ? null : wallPushPlan(base, planEditor.entry(building.id, grab.blockIndex)?.ops ?? [], grab.id, raw, { line: grab.chain.line });
         if (plan && plan.ops.length > 1) { grab.op = plan.ops[plan.ops.length - 1]!; grab.pre = plan.ops.slice(0, -1); grab.pushRaw = raw; }
       }
@@ -1957,7 +2287,7 @@
       // auf – Querwand mit Tür zum übrigen Flur, Raumwand fort (planStripAbsorb.ts); Vorschau, beim Loslassen ein Schritt
       const hadAbsorb = !!grab.absorb;
       grab.absorb = undefined;
-      if (base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && !(grab.pre?.length) && graphOk(grab.blockIndex, grab.part)) {
+      if (!grab.collapse && base && Math.abs(raw) > Math.abs(r.delta) + 0.02 && !(grab.pre?.length) && graphOk(grab.blockIndex, grab.part)) {
         const m = grab.absorbMemo;
         // neu rechnen, wenn die Richtung wechselt bzw. (ohne Plan) die Wand ein Stück weiter gezogen ist
         const plan = m && Math.sign(m.raw) === Math.sign(raw) && (m.plan || Math.abs(raw) - Math.abs(m.raw) < 0.05) ? m.plan : (() => {
@@ -2026,6 +2356,16 @@
       moved = true;
       return true;
     }
+    if (furnGroupGrab && building) {
+      const fg = furnGroupGrab;
+      furnGroupGrab = null;
+      dragging = false;
+      if (fg.moved && fg.ops.length) {
+        if (!planEditor.pushGroup(building.id, fg.blockIndex, fg.ops)) planEditor.setPreview(building.id, fg.blockIndex, null);
+      } else planEditor.setPreview(building.id, fg.blockIndex, null);
+      moved = true;
+      return true;
+    }
     if (multiGrab && building) {
       const mg = multiGrab;
       multiGrab = null;
@@ -2073,6 +2413,15 @@
       editBlock = g.blockIndex;
       if (planEditor.pushGroup(building.id, g.blockIndex, [...(g.pre ?? []), g.op], 'absorb')) noteRoom(t('{into} now reaches the wall ({area} m²); the {from} keeps a door to it.', { into: g.absorb.intoLabel, from: g.absorb.fromLabel, area: formatNumber(g.absorb.areaM2, 1) }));
     } else if (g.moved && g.op && g.pre?.length) { editBlock = g.blockIndex; planEditor.pushGroup(building.id, g.blockIndex, [...g.pre, g.op]); }
+    else if (g.moved && g.op && g.collapse) {
+      const c = g.collapse;
+      if (pushOp(g.blockIndex, g.op) && c.doors.length && collapseMode === 'rotate') {
+        // gedrehte Tür: hat sie in der Wand Platz gefunden?
+        const now = partsOf(g.blockIndex) ?? [];
+        const kept = c.doors.filter((id) => now.some((p) => p.doors.some((d) => d.id === id)));
+        noteRoom(kept.length === c.doors.length ? t('Wall aligned; the door now sits in this wall.') : t('Wall aligned; there was no room for the door in this wall, it was removed.'));
+      } else if (c.doors.length) noteRoom(t('Wall aligned; the short wall and its door were removed.'));
+    }
     else if (g.moved && g.op) pushOp(g.blockIndex, g.op);
     else planEditor.setPreview(building.id, g.blockIndex, null);
     // der folgende Klick gehört zum Bauteil: wegen der Zeigererfassung zielt er auf den Container und würde sonst in
@@ -2095,6 +2444,8 @@
         const hit = r.unitId ? dtoRoomOf(it.variant, part, r.id) : null;
         if (hit && inRing(hit.room.polygon)) {
           planEditor.begin(building.id, it.blockIndex, detailed.find((x) => x.blockIndex === it.blockIndex)!.variant);
+          // ⌘/Strg bzw. Umschalt + Klick: Raum zur Mehrfachauswahl (Räume zusammenlegen bzw. löschen)
+          if (e.metaKey || e.ctrlKey || e.shiftKey) { toggleMulti(it.blockIndex, 'room', r.id); editBlock = it.blockIndex; return; }
           planEditor.selection = { key: planEditKey(building.id, it.blockIndex), kind: 'room', id: r.id };
           lastRoomPoint = { roomId: r.id, q: toModel(part.frame, b) };
           editBlock = it.blockIndex;
@@ -2189,6 +2540,7 @@
       if (e.key === 'Escape') {
         // Ziehen abbrechen: die Vorschau entfällt, das Bauteil bleibt gewählt
         if (roomGrab) { const rg = roomGrab; roomGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, rg.blockIndex, null); }
+        if (furnGroupGrab) { const fg = furnGroupGrab; furnGroupGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, fg.blockIndex, null); }
         if (multiGrab) { const mg = multiGrab; multiGrab = null; dragging = false; moved = true; dim = null; previewReason = null; planEditor.setPreview(building.id, mg.blockIndex, null); }
         else if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
         else if (grab) { const g = grab; grab = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
@@ -2209,9 +2561,12 @@
       if (tool) {
         if (e.key.toLowerCase() === 'r') { turnTool(); e.preventDefault(); return; }
       } else {
-        // Entf löscht, was gewählt ist: Möbel, Wand (zwischen Räumen derselben Wohnung) oder Innentür
-        if ((e.key === 'Delete' || e.key === 'Backspace') && sel && sel.kind !== 'room') {
-          if (sel.kind === 'furniture') removeSel();
+        // Entf löscht, was gewählt ist: Möbel, Wand (zwischen Räumen derselben Wohnung), Innentür, Fenster oder Raum (mit dem Nachbarn
+        // verbunden) – bei Mehrfachauswahl alle gewählten als ein Schritt (Nutzer 9.12.2026)
+        if ((e.key === 'Delete' || e.key === 'Backspace') && sel && !(sel.kind === 'room' && sel.common)) {
+          if (removeMultiSel()) { e.preventDefault(); return; }
+          if (sel.kind === 'room') removeRoomSel();
+          else if (sel.kind === 'furniture') removeSel();
           else if (sel.kind === 'wall') removeWallSel();
           else if (sel.kind === 'door') removeDoorSel();
           else if (sel.kind === 'window') removeWindowSel();
@@ -2223,7 +2578,7 @@
         if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { startWallRotate(); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'd' && (e.metaKey || e.ctrlKey) && sel?.kind === 'furniture') { duplicateSel(); e.preventDefault(); return; }
         if (e.key.toLowerCase() === 'k' && !e.metaKey && !e.ctrlKey && !e.shiftKey && sel?.kind === 'wall') { insertBend(lastPtr.cx, lastPtr.cy); e.preventDefault(); return; }
-        if (e.key.startsWith('Arrow') && (nudgeMulti(e.key, e.shiftKey) || nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
+        if (e.key.startsWith('Arrow') && (nudgeFurnitureMulti(e.key, e.shiftKey) || nudgeMulti(e.key, e.shiftKey) || nudgeWall(e.key, e.shiftKey) || nudgeSel(e.key, e.shiftKey))) { e.preventDefault(); return; }
       }
     }
     const step = win.w * 0.12;
@@ -2273,7 +2628,7 @@
     const [w, h] = span(r);
     return text.length * size * 0.54 + size * 0.6 <= w && lines * size * 1.3 <= h;
   };
-  const floorLabel = (f: number) => (f === 0 ? t('GF') : t('{n}. fl.', { n: f }));
+  const floorLabel = floorName;
   const WET = new Set(['bath', 'wc']);
 
   let svgEl: SVGSVGElement | undefined = $state();
@@ -2319,6 +2674,9 @@
       {#if overview || !building}
         <span class="title">{t('All houses')}</span>
         <span class="floor">{floorLabel(plan.floor)}</span>
+        {#if houses.some((h) => h.busy)}
+          <span class="mode mode-interim busy"><span class="pulse" aria-hidden="true"></span>{t('Calculating floor plans …')}</span>
+        {/if}
       {:else}
         {#if allBuildings.length > 1}
           <button class="back" type="button" onclick={() => (plan.buildingId = null, (ws.selectedId = null))} title={t('All houses')}><Icon name="chevron-left" size={14} />{t('All houses')}</button>
@@ -2388,15 +2746,36 @@
             <line x1="0" y1="0" x2="0" y2="0.6" stroke={dk ? PAL_DARK.fog100 : PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
-        {#if overview}
-          {#each houses as h (h.b.id)}
+        {#if overview && plan.floor < 0}
+          {#each ugHouses as h (h.b.id)}
+            <!-- svelte-ignore a11y_click_events_have_key_events -->
+            {#if h.clip}<clipPath id="{clipId}-ug-{h.b.id.replace(/[^0-9a-z]/gi, '-')}"><path d={h.clip} /></clipPath>{/if}
+            <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} clip-path={h.clip ? `url(#${clipId}-ug-${h.b.id.replace(/[^0-9a-z]/gi, '-')})` : undefined} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
+              <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+              {#each h.lv.garages as g (g.id)}
+                {#if g.ramp}<path d={dTf(g.ramp, h.tf)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Ramp access')}</title></path>{/if}
+              {/each}
+            </g>
+          {/each}
+        {:else if overview}
+          {#each houses as h, hi (h.b.id)}
             {#if h.fp}
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
                 <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
-                {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u (u.key)}
+                {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u, ui (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
+                  {#if h.busy}
+                    <!-- Rechen-Animation wie im Einzelhaus (Nutzer 10.12.2026: auch in „Alle Häuser“) -->
+                    {@const cid = `${clipId}-${h.b.id.replace(/[^0-9a-z]/gi, '-')}-${u.key.replace(/[^0-9a-z]/gi, '-')}`}
+                    <clipPath id={cid}><path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} /></clipPath>
+                    <g class="trial" clip-path="url(#{cid})" pointer-events="none" aria-hidden="true">
+                      {#each trialLines(u.ring, u.key, hi * 7 + ui, h.tf) as ln, k (k)}
+                        <line x1={ln.x1} y1={ln.y1} x2={ln.x2} y2={ln.y2} stroke-width={px * 1.6} style:--len={ln.len} style:animation-delay="{ln.delay.toFixed(2)}s" />
+                      {/each}
+                    </g>
+                  {/if}
                   {#if u.fit && !u.fit.ok}
                     <path class="nofit" d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={PAL.graphite100} fill-opacity="0.08" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="5 3" vector-effect="non-scaling-stroke" pointer-events="none" />
                   {/if}
@@ -2476,6 +2855,23 @@
         {#if detailed.length}
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
+            {#if groundLv}
+              <!-- UG: Rampe wie im UG-Blatt (nicht bearbeitbar; die Stellplätze sind Bauteile des Modells, basementModel.ts) -->
+              <g pointer-events="none">
+                {#each groundLv.garages as g (g.id)}
+                  {#if g.ramp}<path d={d(g.ramp)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Ramp access')}</title></path>{/if}
+                {/each}
+              </g>
+            {/if}
+            {#if groundGp}
+              <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
+              <g pointer-events="none">
+                {#each groundGp.blocks as gb, gi (gi)}
+                  {#each gb.columns as r, i (i)}<path d={d(r)} fill={SK.graphite100} stroke="none" />{/each}
+                  {#each gb.mailboxes as m, i (i)}<path d={d(m.ring)} fill={SK.graphite50} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke"><title>{t('Mailboxes')}: {m.columns * 5}</title></path>{/each}
+                {/each}
+              </g>
+            {/if}
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
@@ -2486,7 +2882,7 @@
           </g>
           <!-- Kerne der Abschnitte ohne Grundriss (ihre Wohnungsumrisse liegen als Unterlage darunter) -->
           {#each fp.cores as r, i (i)}
-            {#if fp.coreBlocks && !detailed.some((x) => x.blockIndex === fp.coreBlocks![i])}
+            {#if (!groundLv || !groundLv.coreDraw.length) && fp.coreBlocks && !detailed.some((x) => srcBlock(x.blockIndex) === fp.coreBlocks![i])}
               <path d={d(r)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1.2" vector-effect="non-scaling-stroke" />
             {/if}
           {/each}
@@ -2541,6 +2937,8 @@
         <div class="edit-bar" onpointerdown={(e) => e.stopPropagation()} onclick={(e) => e.stopPropagation()} ondblclick={(e) => e.stopPropagation()} onkeydown={(e) => e.stopPropagation()}>
           <IconButton size="small" icon="undo" label={t('Undo')} placement="bottom" disabled={!planEditor.canUndo(building.id, activeBlock)} onclick={() => planEditor.undo(building!.id, activeBlock!)} />
           <IconButton size="small" icon="redo" label={t('Redo')} placement="bottom" disabled={!planEditor.canRedo(building.id, activeBlock)} onclick={() => planEditor.redo(building!.id, activeBlock!)} />
+          <IconButton size="small" icon="layout" label={t('Arrange furniture')} description={sel?.kind === 'room' ? t('Moves furniture with clearance findings in this room to the best free spot') : t('Moves furniture with clearance findings to the best free spot in its room')} placement="bottom" onclick={tidyBlock} />
+          {#if !ws.readOnly}<IconButton size="small" icon="plotra" label={t('Ask the assistant')} description={chosen ? t('About the selection in the plan') : t('About this floor plan')} placement="bottom" onclick={askAssistant} />{/if}
           <span class="sep"></span>
           {#if draw.active}
             {@const dt = DRAW_TOOLS.find((x) => x.tool === draw.tool)}
@@ -2577,6 +2975,13 @@
             <span class="hint" title={t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}>{rotMode.state?.phase === 'pivot' ? t('Click the pivot point.') : t('Move to rotate, click to apply. Snaps parallel to walls and furniture nearby. Type a number for an exact angle; B pivot point, R +90°, Alt free, Esc cancels.')}</span>
             {/if}
             <IconButton size="small" icon="x" label={t('Cancel')} description="Esc" placement="bottom" onclick={cancelRotate} />
+          {:else if (sel?.kind === 'room' || sel?.kind === 'furniture') && multiIds(sel.blockIndex, sel.kind).length > 1}
+            <!-- Mehrfachauswahl (⌘/Strg + Klick, Nutzer 9.12.2026) -->
+            {@const n = multiIds(sel.blockIndex, sel.kind).length}
+            <span class="wall-label">{sel.kind === 'room' ? t('{n} rooms selected', { n }) : t('{n} pieces of furniture selected', { n })}</span>
+            {#if sel.kind === 'room'}<Button size="small" variant="secondary" onclick={mergeRoomsSel}>{t('Join rooms')}</Button>{/if}
+            <IconButton size="small" icon="trash" label={t('Delete')} description={sel.kind === 'room' ? t('Each room is joined with its neighbour · Del') : t('Del')} placement="bottom" onclick={() => removeMultiSel()} />
+            <span class="hint">{sel.kind === 'room' ? t('⌘ + click adds or removes rooms. Join rooms removes the walls between them.') : t('⌘ + click adds or removes furniture. Drag or use the arrow keys to move all of them.')}</span>
           {:else if sel?.kind === 'furniture'}
             {@const opts = sel.f.group === undefined || sel.f.group === sel.f.id ? swapOptions(sel.f) : []}
             {@const cur = entryOf(sel.f)}
@@ -2628,8 +3033,8 @@
             <span class="hint" title={t('Drag along the facade to move the window. Del removes it.')}>{t('Drag along the facade to move the window. Del removes it.')}</span>
           {:else if sel?.kind === 'wall'}
             {@const nMulti = multiIds(sel.blockIndex).length}
-            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? t('Party wall') : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
-            {#if sel.wall.kind === 'trenn' || sel.wall.kind === 'kern'}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
+            <span class="wall-label">{nMulti > 1 ? t('{n} walls selected', { n: nMulti }) : sel.wall.kind === 'trenn' ? (groundLv || groundGp ? t('Partition wall') : t('Party wall')) : sel.wall.kind === 'kern' ? t('Stairwell wall') : sel.wall.kind === 'schacht' ? t('Shaft wall') : t('Interior wall')}</span>
+            {#if !groundLv && !groundGp && (sel.wall.kind === 'trenn' || sel.wall.kind === 'kern')}<span class="division" title={t('Moving this wall changes the floor areas of both units and the key figures.')}>{t('Changes the unit division')}</span>{/if}
             {#if sel.wall.kind === 'kern'}<span use:tooltip={t('Stair, landing, lift and all core walls move together; the room depth next to it or the arrow keys move the whole core.')}><Checkbox bind:checked={coreMode} label={t('Whole stairwell')} /></span>{/if}
             {#if sel.removable}<IconButton size="small" icon="trash" label={t('Delete wall')} description={t('Del key')} placement="bottom" onclick={removeWallSel} />{/if}
             {#if nMulti < 2 && (sel.wall.kind === 'innen' || sel.wall.kind === 'trenn' || sel.wall.kind === 'kern' || sel.wall.kind === 'schacht')}<IconButton size="small" icon="rotate" label={t('Rotate wall')} description={t('R · click, move, click')} placement="bottom" onclick={startWallRotate} />{/if}
@@ -2653,15 +3058,21 @@
             {:else if nodeHandles}<span class="hint">{t('Drag an end handle along the wall to shorten or lengthen it (it snaps to junctions), sideways to turn the wall; drag the middle or the wall to move it. R rotates it about an end.')}</span>
             {:else if !graphOk(sel.blockIndex, sel.part)}<span class="hint lock" title={t(DRAW_REASON_TEXT.locked)}>{t(DRAW_REASON_TEXT.locked)}</span>
             {:else if sel.chain}<span class="hint">{sel.removable ? t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm). Del deletes it.') : t('Drag the wall, type a value or use the arrow keys (62.5 mm, Shift: 1 cm).')}</span>{/if}
+            {#if sel.chain && wallCollapses(sel.part, sel.chain).some((c) => c.doors.length)}
+              <!-- Wand über eine kurze Querwand mit Tür hinaus schieben: was mit der Tür geschieht (Nutzer 9.12.2026) -->
+              <div class="sel" use:tooltip={t('Drag the wall past the short wall with the door to align it with the next wall. The door then turns into this wall or is removed.')}><Select size="small" ariaLabel={t('Door when the short wall goes')} value={collapseMode} options={[{ value: 'rotate', label: t('Turn door into the wall') }, { value: 'remove', label: t('Remove door') }]} onchange={(v) => (collapseMode = v === 'remove' ? 'remove' : 'rotate')} /></div>
+            {/if}
             {#if sel.chain?.line && !wl && !lockReason}<span class="hint" title={t('The whole straight wall line moves; walls joining from the side lengthen or shorten. Hold Alt when grabbing to move only this piece.')}>{t('Whole wall line · Alt: this piece only')}</span>{/if}
           {:else if sel?.kind === 'room' && sel.common}
             <span class="wall-label">{t('Stairwell')}</span>
-            <span class="hint">{t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
+            <span class="hint">{isGroundBlock(sel.blockIndex) ? t('The stairwell runs through all floors and stays fixed on this floor.') : t('Drag the cross in the middle to move the whole stairwell with stair, landing and lift; drag a wall bar to move that wall.')}</span>
           {:else if sel?.kind === 'room'}
             {#key sel.id}
               <input class="room-name" type="text" maxlength="80" value={sel.room.label} title={t('Room name')} aria-label={t('Room name')} onchange={(e) => renameRoom(e.currentTarget.value)} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />
             {/key}
             <div class="sel" use:tooltip={t('Room type')}><Select stretch size="small" ariaLabel={t('Room type')} value={sel.room.type} options={[...(!ROOM_TYPES.some(([ty]) => ty === sel.room.type) ? [{ value: sel.room.type, label: sel.room.label }] : []), ...ROOM_TYPES.map(([ty, key]) => ({ value: ty, label: t(key).replace(/^.*· /, '') }))]} onchange={(v) => retypeRoom(v)} /></div>
+            {#if suggested}<span use:tooltip={t('Suggested from area, windows and the rooms the apartment still lacks; furnishes the room as well')}><Button size="small" variant="secondary" icon="furniture" onclick={() => retypeRoom(suggested[0])}>{t('Make it: {type}', { type: t(suggested[1]).replace(/^.*· /, '') })}</Button></span>{/if}
+            {#if FURNISH_PROGRAMMES[sel.room.type] && sel.part.furniture.some((f) => f.roomId === sel.id)}<IconButton size="small" icon="furniture" label={t('Refurnish room')} description={t('Replaces the furniture with the best checked standard furnishing for this room type')} placement="bottom" onclick={refurnishSel} />{/if}
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
@@ -2683,7 +3094,7 @@
               {/key}
             {/if}
             {#key `${sel.id}:${activeEntry?.ops.length ?? 0}`}
-              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={FURNITURE_CATALOG.map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
+              <div class="sel" use:tooltip={t('Add furniture …')}><Select stretch size="small" ariaLabel={t('Add furniture …')} value="" placeholder={t('Add furniture …')} options={catalogFor(!!groundLv).map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => addFurniture(v)} /></div>
             {/key}
           {:else if lockNote}
             <span class="hint lock" role="status" title={t(LOCK_TEXT[lockNote])}>{t(LOCK_TEXT[lockNote])}</span>
@@ -2710,7 +3121,7 @@
       {/if}
       {#if editing}<PlanToolBar tool={draw.tool} guides={draw.guides.length} onselect={selectDrawTool} onclearguides={() => draw.clearGuides()} />{/if}
       {#if editing}<PlanSnapBar on={snapOn} kinds={snapKinds} ontoggle={toggleSnapKind} onmaster={toggleSnap} />{/if}
-      {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} />{/if}
+      {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} ground={groundPlans ? groundPlans.map((g) => ({ blockIndex: g.blockIndex, variant: g.variant })) : null} />{/if}
       <div class="north" title={t('North')} aria-label={t('North')}>
         <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
           <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
@@ -2741,22 +3152,6 @@
         <IconButton size="small" icon="fit" label={t('Fit plan to sheet')} placement="top" disabled={zoom === 1} onclick={fit} />
       </div>
     </div>
-    <footer class="note">
-      {#if overview}
-        {t('All houses of the design, north up. Click a house to open its floor plans.')}
-      {:else if mode === 'interim'}
-        {t('Interim result while calculating: the best variant found so far. Final variants follow when the calculation is done.')}
-      {:else if calculating}
-        {t('The first variants appear here as soon as they are found.')}
-      {:else if detailed.length}
-        {t('Detailed floor plan (standard floor): rooms, walls, doors and windows from the floor plan generator, checked against state building law.')}
-        {#if detailed[0]?.plan.attribution}<span class="attr">{detailed[0].plan.attribution}</span>{/if}
-      {:else}
-        {t('Preview: only the unit outlines of the massing. Calculate detailed floor plans in the panel on the left.')}
-        <!-- eingeklappt steht links kein Panel: der Hinweis bekommt den Weg dorthin -->
-        {#if !ws.panelOpen}<button class="note-link" type="button" onclick={() => ws.setPanelOpen(true)}>{t('Show panel')}</button>{/if}
-      {/if}
-    </footer>
   </section>
 {/if}
 
@@ -3084,41 +3479,6 @@
     fill: color-mix(in srgb, var(--graphite-100) 5%, transparent);
   }
 }
-  .attr {
-    display: block;
-    margin-top: 2px;
-    color: var(--ui-text-3);
-  }
-  .note-link {
-    margin-left: 4px;
-    padding: 0;
-    border: 0;
-    background: none;
-    font: inherit;
-    font-weight: var(--p-gewicht-betont);
-    color: var(--v-500);
-    cursor: pointer;
-    text-underline-offset: 3px;
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .note-link:hover {
-    text-decoration: underline;
-  }
-}
-  .note-link:focus-visible {
-    outline: 2px solid var(--fokus);
-    outline-offset: 2px;
-    border-radius: var(--r-marke);
-  }
-  .note {
-    font-size: var(--fs-wert);
-    line-height: var(--p-zeile-klein);
-    color: var(--tinte-2);
-    padding: 12px 16px;
-    border-top: 1px solid var(--linie);
-    background: var(--white);
-    flex: none;
-  }
   @keyframes sheet-in {
     from {
       opacity: 0;

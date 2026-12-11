@@ -4,6 +4,8 @@
  *   POST   /api/compute/floor-plans          → 202 Auftrag (Blöcke aus dem Cache sind sofort fertig)
  *   GET    /api/compute/floor-plans/:jobId   → Stand und Ergebnisse (nur eigene Aufträge)
  *   DELETE /api/compute/floor-plans/:jobId   → abbrechen
+ *   GET    /api/compute/floor-plans/saved?projectId&scenarioId → zuletzt berechnete Grundrisse der Variante (Leserecht)
+ *   PUT    /api/compute/floor-plans/saved    → fertigen Auftrag bzw. gewählte Varianten ablegen (Recht, Varianten zu speichern)
  *   GET    /api/floor-plan-library           → Musterverzeichnis der Grundrissbibliothek (nur Lesen, angemeldet)
  *
  * Socket-Ereignisse an den Nutzer: floorPlanProgress (≤ 2/s), floorPlanReady (Auftrag beendet).
@@ -18,7 +20,7 @@ import { HttpError } from '../lib/errors.js';
 import { applyEnvironment, getSiteEnvironment, noiseMapState, type SiteEnvironment } from '../lib/environment/index.js';
 import { noiseTeilung, type NoiseTeilungEngine, type NoiseTeilungResult } from '../lib/environment/teilung.js';
 import { resolveWind, windForSite } from '../lib/environment/wind.js';
-import { projectReferencePoint } from '../lib/domain.js';
+import { getEvaluation, projectReferencePoint } from '../lib/domain.js';
 import { loadEngine } from '../engine.js';
 import { floorplanLoadError, LEGAL_STATES, loadFloorplan, type FloorplanJob } from '../lib/floorplans.js';
 import { effectiveLearned } from '../lib/learning.js';
@@ -234,6 +236,58 @@ export function floorplanRouter(ctx: Ctx): Router {
   });
   r.delete('/access-variants/:id', requireAuth(ctx), (req, res) => {
     if (!deleteAccessVariant(ctx, authOf(req).user, String(req.params.id))) throw new HttpError(404, 'Access variant not found');
+    res.json({ ok: true });
+  });
+
+  // Grundrisse behalten (Nutzer 10.12.2026): Aufträge leben nur 1 h im Speicher; das fertige Ergebnis liegt je Variante und Gebäude
+  // in floorplan_results, die App holt es beim Öffnen der Variante zurück (ohne Neuberechnung, ohne Credits)
+  const scenarioOf = (projectId: string, scenarioId: string) => {
+    const ev = getEvaluation(ctx, scenarioId);
+    if (!ev || ev.project_id !== projectId) throw new HttpError(404, 'Scenario not found');
+    return ev.id;
+  };
+  const choiceSchema = z.record(z.string().regex(/^\d{1,4}$/), z.number().int().min(0).max(999));
+  r.get('/compute/floor-plans/saved', (req, res) => {
+    const q = parse(z.object({ projectId: objectIdSchema, scenarioId: objectIdSchema }), req.query);
+    requireProject(ctx, authOf(req).user.id, q.projectId);
+    const scenarioId = scenarioOf(q.projectId, q.scenarioId);
+    const rows = ctx.db.prepare('SELECT building_id, signature, choice, job FROM floorplan_results WHERE project_id = ? AND scenario_id = ?').all(q.projectId, scenarioId) as { building_id: string; signature: string; choice: string; job: string }[];
+    res.json({ results: rows.map((x) => ({ buildingId: x.building_id, signature: x.signature, choice: JSON.parse(x.choice) as Record<string, number>, job: JSON.parse(x.job) as unknown })) });
+  });
+  r.put('/compute/floor-plans/saved', async (req, res) => {
+    const body = parse(
+      z.object({
+        projectId: objectIdSchema,
+        scenarioId: objectIdSchema,
+        buildingId: z.string().min(1).max(200),
+        /** fertiger Auftrag (aus dem Speicher des Servers); fehlt = nur die gewählten Varianten ändern */
+        jobId: z.string().min(1).max(100).optional(),
+        signature: z.string().max(200_000).optional(),
+        choice: choiceSchema.default({}),
+      }),
+      req.body,
+    );
+    const { user } = authOf(req);
+    requireProject(ctx, user.id, body.projectId, PERMISSIONS.CREATE_EVALUATION);
+    const scenarioId = scenarioOf(body.projectId, body.scenarioId);
+    const now = new Date().toISOString();
+    if (body.jobId) {
+      const job = service().get(body.jobId);
+      if (!job || job.userId !== user.id || job.projectId !== body.projectId || job.buildingId !== body.buildingId) throw new HttpError(404, 'Job not found');
+      if (job.status !== 'done') throw new HttpError(409, 'The floor plan calculation has not finished.');
+      if (!body.signature) throw new HttpError(400, 'signature is required');
+      // ohne das übernommene Gebäude: die App hat es beim Berechnen schon übernommen
+      const { building: _b, teilungAdopted: _t, ...view } = (await viewOf(job)) as Record<string, unknown>;
+      ctx.db
+        .prepare(
+          `INSERT INTO floorplan_results (project_id, scenario_id, building_id, signature, choice, job, updated_at, updated_by) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+           ON CONFLICT(project_id, scenario_id, building_id) DO UPDATE SET signature = excluded.signature, choice = excluded.choice, job = excluded.job, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
+        )
+        .run(body.projectId, scenarioId, body.buildingId, body.signature, JSON.stringify(body.choice), JSON.stringify(view), now, user.id);
+    } else {
+      const r2 = ctx.db.prepare('UPDATE floorplan_results SET choice = ?, updated_at = ?, updated_by = ? WHERE project_id = ? AND scenario_id = ? AND building_id = ?').run(JSON.stringify(body.choice), now, user.id, body.projectId, scenarioId, body.buildingId);
+      if (!r2.changes) throw new HttpError(404, 'No saved floor plans');
+    }
     res.json({ ok: true });
   });
 

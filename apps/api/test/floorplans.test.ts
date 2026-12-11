@@ -361,6 +361,26 @@ describe('Grundriss-Aufträge', () => {
     expect(generateCalls - before).toBe(5);
   });
 
+  it('Grundrisse behalten: fertigen Auftrag je Variante ablegen, wieder abrufen, gewählte Variante ändern', async () => {
+    setPlan('STUDIO', 50);
+    const h = await token();
+    const scenarioId = (ctx.db.prepare('SELECT id FROM evaluations WHERE project_id = ? LIMIT 1').get(projectId) as { id: string }).id;
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building: building('b-keep', [200, 230]) }).expect(202);
+    const done = await waitDone(h, r.body.id);
+    expect(done.status).toBe('done');
+    await request(app).put('/api/compute/floor-plans/saved').set(h).send({ projectId, scenarioId, buildingId: 'b-keep', choice: {} }).expect(404);
+    await request(app).put('/api/compute/floor-plans/saved').set(h).send({ projectId, scenarioId, buildingId: 'anderes', jobId: r.body.id, signature: 's1', choice: {} }).expect(404);
+    await request(app).put('/api/compute/floor-plans/saved').set(h).send({ projectId, scenarioId, buildingId: 'b-keep', jobId: r.body.id, signature: 's1', choice: { 0: 1 } }).expect(200);
+    await request(app).put('/api/compute/floor-plans/saved').set(h).send({ projectId, scenarioId, buildingId: 'b-keep', choice: { 0: 0 } }).expect(200);
+    const g = await request(app).get('/api/compute/floor-plans/saved').query({ projectId, scenarioId }).set(h).expect(200);
+    const x = g.body.results.find((y: { buildingId: string }) => y.buildingId === 'b-keep');
+    expect(x).toMatchObject({ signature: 's1', choice: { 0: 0 } });
+    expect(x.job.status).toBe('done');
+    expect(x.job.blocks[0].plan.variants[0].outline[0]).toEqual(done.blocks[0].plan.variants[0].outline[0]);
+    await request(app).get('/api/compute/floor-plans/saved').query({ projectId, scenarioId }).expect(401);
+    await request(app).get('/api/compute/floor-plans/saved').query({ projectId, scenarioId: '000000000000000000000000' }).set(h).expect(404);
+  });
+
   it('fremde Aufträge sind nicht sichtbar', async () => {
     const h = await token();
     await request(app).get('/api/compute/floor-plans/000000000000000000000000').set(h).expect(404);

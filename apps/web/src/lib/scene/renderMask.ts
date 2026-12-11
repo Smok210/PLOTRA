@@ -66,7 +66,7 @@ export function outlinePixels(src: Uint8ClampedArray, width: number, height: num
 }
 
 /** Grenzlinienkarte als PNG-Data-URL aus der farbigen Materialkarte (PNG-Data-URL) */
-export async function outlineMask(dataUrl: string): Promise<string> {
+export async function outlineMask(dataUrl: string, tol = 48): Promise<string> {
   const img = new Image();
   img.src = dataUrl;
   await img.decode();
@@ -76,7 +76,7 @@ export async function outlineMask(dataUrl: string): Promise<string> {
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0);
   const data = g.getImageData(0, 0, c.width, c.height);
-  data.data.set(outlinePixels(data.data, c.width, c.height));
+  data.data.set(outlinePixels(data.data, c.width, c.height, tol));
   g.putImageData(data, 0, 0);
   return c.toDataURL('image/png');
 }

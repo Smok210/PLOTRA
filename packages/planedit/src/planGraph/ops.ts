@@ -422,12 +422,55 @@ export function snapEnd(g: WallGraph, p: Pt, dir: Pt, tol = 0.05, nodeTol = 0.01
   return { p, snap: { kind: 'free' } };
 }
 
+/** so nah (m quer) an einer offenen Raumgrenze gilt eine gezeichnete Wand als Wand auf dieser Grenze */
+const OPEN_REPLACE_M = 0.15;
+
+/**
+ * Wand auf einer offenen Raumgrenze (virtuelle Wand der Stärke 0, Wohnen | Kochnische, Diele | Wohnküche): Liegt die gezeichnete Wand
+ * gleichgerichtet höchstens OPEN_REPLACE_M neben ihr und überdeckt sie ein Stück, entfällt dieses Stück der Grenze – die Wand tritt an
+ * seine Stelle (die Enden auf die Grenze gelegt, damit die übrigen Stücke an der Wand anschließen). Ohne solche Grenze unverändert.
+ */
+function replaceOpenBoundary(g: WallGraph, spec: AddWallSpec): AddWallSpec {
+  const L = dist(spec.a, spec.b);
+  if (!(L > MIN_WALL_M)) return spec;
+  const d = unit(sub(spec.b, spec.a));
+  let out = spec;
+  for (const w of [...g.walls.values()]) {
+    if (w.kind !== 'virtuell' || w.thickness > 0) continue;
+    const ax = wallAxis(g, w);
+    // bis gut 5° schräg: Altpläne legen die Grenze im Graphen schräg zum Wandknoten (planModel-alt-diele w30)
+    if (!(ax.len > MIN_WALL_M) || Math.abs(cross(d, ax.d)) > 0.1) continue;
+    const la = onSeg(ax.A, ax.B, out.a), lb = onSeg(ax.A, ax.B, out.b);
+    if (Math.abs(la.off) > OPEN_REPLACE_M || Math.abs(lb.off) > OPEN_REPLACE_M) continue;
+    const t0 = Math.max(0, Math.min(la.t, lb.t)), t1 = Math.min(ax.len, Math.max(la.t, lb.t));
+    if (t1 - t0 < 0.1) continue;
+    // Enden auf die Achse der Grenze; bis 0,6 m darüber hinaus (bis in die anschließende Wand gezogen) an ihr Ende
+    const clampT = (t: number): number => (t < 0 && t > -0.6 ? 0 : t > ax.len && t < ax.len + 0.6 ? ax.len : t);
+    out = { ...out, a: add(ax.A, mul(ax.d, clampT(la.t))), b: add(ax.A, mul(ax.d, clampT(lb.t))) };
+    const keep: [string, string][] = [];
+    const P0 = t0 > MIN_WALL_M ? addNode(g, add(ax.A, mul(ax.d, t0))).id : null;
+    const P1 = t1 < ax.len - MIN_WALL_M ? addNode(g, add(ax.A, mul(ax.d, t1))).id : null;
+    if (P0) keep.push([w.a, P0]);
+    if (P1) keep.push([P1, w.b]);
+    g.walls.delete(w.id);
+    keep.forEach(([a, b], k) => {
+      let id = `${w.id}.${k + 1}`;
+      while (g.walls.has(id)) id = `${id}'`;
+      g.walls.set(id, { ...w, id, a, b, parent: w.id, trimA: a === w.a ? w.trimA : 0, trimB: b === w.b ? w.trimB : 0 });
+    });
+    pruneNodes(g);
+  }
+  return out;
+}
+
 /**
  * Neue Wand (Herkunft Nutzer) von a nach b. Die Enden fangen (snapEnd); an Außen-, Kern- und Schachtwänden endet der Wandkörper an
  * der Fläche, an Innen- und Trennwänden an der Achse. Sie darf keine Außen-, Trenn-, Kern- oder Schachtwand kreuzen.
  */
 export function addWall(g: WallGraph, spec: AddWallSpec): { wall: GWall; snaps: [EndSnap, EndSnap] } | null {
   if (g.walls.has(spec.id) || ![...spec.a, ...spec.b].every(Number.isFinite) || !(spec.thickness >= 0)) return null;
+  // auf einer offenen Raumgrenze gezeichnet (Diele | Wohnküche nur als Linie, Nutzer 9.12.2026): die Wand ersetzt das überdeckte Stück
+  if (spec.thickness > 0 && (spec.kind ?? 'innen') === 'innen') spec = replaceOpenBoundary(g, spec);
   const d = unit(sub(spec.b, spec.a));
   const ea = snapEnd(g, spec.a, d), eb = snapEnd(g, spec.b, d);
   if (dist(ea.p, eb.p) < MIN_WALL_M * 2) { opFailure = 'short'; return null; }

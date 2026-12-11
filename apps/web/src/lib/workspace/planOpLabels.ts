@@ -6,13 +6,14 @@ import type { FpModel, FpVariant } from './floorPlanDto';
 import { FURNITURE_CATALOG } from './planFurniture';
 import { RESIZABLE } from './planFurnitureResize';
 import { faceAt, graphAndFaces } from '../planGraph/faces';
-import { changeRange, groupKind } from './planEditor.svelte';
+import { aiGroup, changeRange, groupKind } from './planEditor.svelte';
 
 /** Übersetzungsschlüssel mit Werten; ein Wert kann selbst ein Schlüssel sein (Möbelname) */
 export interface OpText { key: string; values?: Record<string, string | number | OpText> }
 export interface OpLabel { index: number; op: PlanOp; text: OpText }
 /** Eintrag der Änderungsliste: eine Operation oder eine ganze Gruppe ab `index` (`count` Operationen) */
-export interface ChangeLabel { index: number; count: number; text: OpText }
+/** ai: Schritt des Assistenten (Gruppe g<n>:ai…, Dok. 113) */
+export interface ChangeLabel { index: number; count: number; text: OpText; ai?: boolean }
 
 const FALLBACK_FURNITURE: OpText = { key: 'Furniture' };
 
@@ -179,7 +180,9 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
     const group = labels.slice(i, end);
     // eine einzelne Wand aus Rechteck bzw. Polygon (übrige Seiten auf bestehenden Wänden) heißt nach ihrem Werkzeug
     const tool = group.length === 1 ? groupKind(group[0]!.op.group) : null;
-    out.push({ index: i, count: group.length, text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' ? group[0]!.text : groupText(group) });
+    const ai = aiGroup(group[0]!.op.group);
+    // Schritte des Assistenten mit mehreren Operationen ohne Werkzeug: „n Änderungen in einem Schritt“ wie im Editor
+    out.push({ index: i, count: group.length, ...(ai ? { ai } : {}), text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' && tool !== 'merge' && tool !== 'furnish' && tool !== 'tidy' ? group[0]!.text : groupText(group) });
     i = end;
   }
   return out;
@@ -202,6 +205,16 @@ function groupText(group: readonly OpLabel[]): OpText {
     const sets = group.map((l) => l.op).filter((o): o is Extract<PlanOp, { op: 'room.set' }> => o.op === 'room.set');
     return sets.length === 2 && sets[0]!.label && sets[1]!.label ? { key: 'Swapped {a} and {b}', values: { a: sets[1]!.label, b: sets[0]!.label } } : { key: 'Swapped two rooms' };
   }
+  // Raumart gewählt und eingerichtet (planFurnish.ts, Nutzer 10.12.2026)
+  if (gk === 'furnish') {
+    const set = group.find((l) => l.op.op === 'room.rename')?.op as Extract<PlanOp, { op: 'room.rename' }> | undefined;
+    const n = group.filter((l) => l.op.op === 'furniture.add').length;
+    return set?.label ? { key: 'Furnished {room} ({n} pieces)', values: { room: set.label, n } } : { key: 'Refurnished a room ({n} pieces)', values: { n } };
+  }
+  // Möbel ordnen (planRoomDrag.ts tidyFurniture)
+  if (gk === 'tidy') return { key: 'Rearranged furniture ({n} moves)', values: { n: group.length } };
+  // Räume zusammengelegt (Mehrfachauswahl, Nutzer 9.12.2026)
+  if (gk === 'merge') return { key: 'Joined rooms' };
   // Flurstreifen aufgenommen (planStripAbsorb.ts): Ort aus der gelöschten Raumwand („zwischen Flur und Wohnküche“)
   if (gk === 'absorb') {
     const rm = group.find((l) => l.op.op === 'wall.remove')?.text.values?.place;

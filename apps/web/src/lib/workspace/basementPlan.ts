@@ -139,6 +139,15 @@ function basementOf(b: BuildingObject, objects: readonly PlotraObject[]) {
   return v;
 }
 
+/**
+ * Tiefgarage, der die im UG-Grundriss des Gebäudes bearbeiteten Stellplätze zugerechnet werden (Parken-Panel): die erste unter dem
+ * Gebäude; null ohne Tiefgarage
+ */
+export function garageIdUnder(b: BuildingObject, objects: readonly PlotraObject[]): string | null {
+  const bb = basementOf(b, objects);
+  return (bb?.garages[0]?.o as { id?: string } | undefined)?.id ?? null;
+}
+
 /** Umrisse der Tiefgaragen unter dem Gebäude (gebäudelokal) – für den gemeinsamen Blattrahmen (sheetFrame.ts) */
 export function basementFrameRings(b: BuildingObject, objects: readonly PlotraObject[]): Ring[] {
   const bb = basementOf(b, objects);
@@ -261,8 +270,22 @@ export function basementPlan(
     }
   }
 
+  // Nachbarhäuser über derselben Tiefgarage (Nutzer 10.12.2026: „Nebenräume der Nachbarhäuser ergänzen“): ihr UG-Umriss und ihre
+  // Nebenräume außerhalb der Garage gehören ins 1. UG dieses Hauses – gebäudelokal über Welt
+  const gIds = new Set(gs.map((g) => g.o.id));
+  const mates = gIds.size
+    ? (objects.filter((o) => o.type === 'building' && o.id !== b.id && o.properties?.isVisible !== false) as BuildingObject[]).flatMap((o) => {
+        const ob = basementOf(o, objects);
+        if (!ob || !ob.garages.some((g) => gIds.has(g.o.id))) return [];
+        const w = worldOf(o as never);
+        const toB = (r: readonly (readonly [number, number])[]): Ring => ccw(r.map(([x, y]) => loc(w({ x, y }))));
+        return [{ outline: ob.outline.map(toB), rooms: ob.zone.rooms.map((r) => ({ ...r, ring: toB(r.ring), ...(r.doors ? { doors: r.doors.map((d) => ({ ...d, at: d.at.map(([x, y]) => loc(w({ x, y }))) as [P, P] })) } : {}) })) }];
+      })
+    : [];
+
   // ---- Nebenräume im 1. UG (Engine) ----
-  const ug1Rings = multiRings(safeUnion([...footprintPolys(bb.outline), ...gs.map((g) => [closeRing(g.outline)] as Polygon)]));
+  const ug1Own = multiRings(safeUnion([...footprintPolys(bb.outline), ...gs.map((g) => [closeRing(g.outline)] as Polygon)]));
+  const ug1Rings = mates.length ? multiRings(safeUnion([...footprintPolys(bb.outline), ...mates.flatMap((m) => footprintPolys(m.outline)), ...gs.map((g) => [closeRing(g.outline)] as Polygon)])) : ug1Own;
   const ownCores = bb.cores;
   const otherCores = bb.otherCores;
   const rooms: BasementRoom[] = bb.zone.rooms;
@@ -270,6 +293,8 @@ export function basementPlan(
     .filter((g) => (g.o.properties as ParkingObject['properties']).garage)
     .flatMap((g) => garageRooms(g.o, objects as never).rooms.filter((r) => r.building !== b.id))
     .map(({ building: _b, ...r }) => ({ ...r, ring: ccw(r.ring.map(([x, y]) => loc({ x, y }))), ...(r.doors ? { doors: r.doors.map((d) => ({ ...d, at: d.at.map(([x, y]) => loc({ x, y })) as [P, P] })) } : {}) }));
+  // Räume der Nachbarhäuser, die die Garage nicht kennt (außerhalb ihres Umrisses): aus deren eigenem UG
+  for (const m of mates) for (const r of m.rooms) if (!otherRooms.some((x) => pointInRing(centroidOf(r.ring), x.ring)) && !rooms.some((x) => pointInRing(centroidOf(r.ring), x.ring))) otherRooms.push(r as BasementRoom);
 
   const levels: BasementLevel[] = [];
   for (let lvl = 1; lvl <= nLevels; lvl++) {
@@ -311,7 +336,8 @@ export function basementPlan(
       rooms: lvl === 1 ? rooms : [],
       otherRooms: lvl === 1 ? otherRooms : [],
       generated: detailed.length > 0,
-      gfa: Math.round(outline.reduce((s, r) => s + ringArea(r), 0) * 10) / 10,
+      // BGF dieses Hauses: ohne die UG-Flächen der Nachbarhäuser (die zeichnet das 1. UG nur mit)
+      gfa: Math.round((lvl === 1 ? ug1Own : outline).reduce((s, r) => s + ringArea(r), 0) * 10) / 10,
       spots: garages.reduce((s, g) => s + g.spotsPerLevel, 0),
       bounds: boundsOf([...outline, ...bb.outline])
     });

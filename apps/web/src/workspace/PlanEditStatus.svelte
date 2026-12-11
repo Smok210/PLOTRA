@@ -14,17 +14,24 @@
   import { coreMoveImpact } from '../lib/workspace/basementPlan';
   import { getWorkspace } from '../lib/workspace/context';
 
-  interface Props { building: BuildingObject; readOnly?: boolean }
-  let { building, readOnly = false }: Props = $props();
+  /** ground: abgeleitete Varianten des gezeigten EG/UG (aktuelle Grundlage; Schlüssel mit Prüfsumme, derivedKey.ts) */
+  interface Props { building: BuildingObject; readOnly?: boolean; ground?: readonly { blockIndex: number; variant: FpVariant }[] | null }
+  let { building, readOnly = false, ground = null }: Props = $props();
 
   const stale = $derived(
-    effectivePlans(building, false)
-      .filter((x) => x.edited)
-      .flatMap((x) => {
-        const o = planEditor.outdated(building.id, x.blockIndex, x.computed);
-        return o ? [{ blockIndex: x.blockIndex, computed: x.computed, ...o }] : [];
-      })
+    ground
+      ? ground.flatMap((x) => {
+          const o = planEditor.outdated(building.id, x.blockIndex, x.variant);
+          return o ? [{ blockIndex: x.blockIndex, computed: x.variant as FpVariant | null, derived: true, ...o }] : [];
+        })
+      : effectivePlans(building, false)
+          .filter((x) => x.edited)
+          .flatMap((x) => {
+            const o = planEditor.outdated(building.id, x.blockIndex, x.computed);
+            return o ? [{ blockIndex: x.blockIndex, computed: x.computed, derived: false, ...o }] : [];
+          })
   );
+  const sectionNo = (bi: number) => (bi >= 2000 ? bi - 2000 + 1 : bi >= 1000 ? bi - 1000 + 1 : bi + 1);
   // Treppenraum verschoben (Nutzer 02.12.2026): Folgen für die Tiefgarage darunter – Stellplätze, Schleusen am Podest, Rettungswege
   const ws = getWorkspace();
   const coreMoved = $derived(effectivePlans(building, false).some((x) => x.edited && (planEditor.entry(building.id, x.blockIndex)?.ops ?? []).some((op) => op.op === 'core.move')));
@@ -44,6 +51,7 @@
   // Dok. 52 E5: Trennwand-Verschiebungen, die als Teilung übernommen sind, trägt der neue Plan schon – sie entfallen beim Übertragen
   const absorbed = (blockIndex: number) => {
     const e = planEditor.entry(building.id, blockIndex);
+    if (blockIndex >= 1000) return undefined;
     return e?.base ? absorbedByDivision(building, blockIndex, e.base, e.ops) : undefined;
   };
   // Ausgangsfassung im rechtwinkligen Rahmen einer schiefen Ecke (Stufe 3 bis DTO 56, Nutzer 29.11.2026): auf ihr greift keine
@@ -97,13 +105,13 @@
   <div class="stale" role="status">
     <span class="dot" aria-hidden="true"></span>
     <span class="msg">
-      {stale.some((s) => s.generator) ? t('A newer floor plan generator is available.') : t('The floor plan service now delivers a different plan.')}
+      {stale.some((s: { derived: boolean }) => s.derived) ? t('The building or the garage below has changed since this plan was edited.') : stale.some((s: { generator: boolean }) => s.generator) ? t('A newer floor plan generator is available.') : t('The floor plan service now delivers a different plan.')}
       {t('Your edited plan stays as it is.')}
     </span>
     {#if !readOnly}
       {#each stale as s (s.blockIndex)}
         {#if s.computed}
-          <button type="button" class="act" onclick={() => ask(s)}>{stale.length > 1 ? t('Re-apply edits (section {n})', { n: s.blockIndex + 1 }) : t('Re-apply edits')}</button>
+          <button type="button" class="act" onclick={() => ask(s)}>{stale.length > 1 ? t('Re-apply edits (section {n})', { n: sectionNo(s.blockIndex) }) : t('Re-apply edits')}</button>
         {:else}
           <span class="note">{t('Calculate the floor plans to re-apply your edits to the new plan.')}</span>
         {/if}
@@ -142,7 +150,8 @@
     position: absolute;
     left: 12px;
     bottom: 12px;
-    max-width: min(560px, calc(100% - 180px));
+    /* rechts Platz für Zentrieren und Zoom (zusammen ~190 px) */
+    max-width: min(560px, calc(100% - 240px));
     display: flex;
     flex-wrap: wrap;
     align-items: center;

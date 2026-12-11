@@ -259,6 +259,12 @@ export function evaluationRouter(ctx: Ctx): Router {
     const checksum = computeChecksum(objects, config);
     // nichts geändert (gleiche Prüfsumme): weder Kennzahlen rechnen noch speichern (die Prüfung im Schreibvorgang unten bleibt maßgeblich)
     if (!body.duplicate && ev.checksum && checksum === ev.checksum && (body.expectedChecksum === undefined || body.expectedChecksum === ev.checksum)) {
+      // Kennzahlen ohne Objektänderung (bearbeitete Stellplätze im UG-Grundriss, Nutzer 10.12.2026): nur die mitgeschickten nachtragen,
+      // damit Übersicht und Vergleich der anderen Varianten sie zeigen – ohne Credits, ohne neuen Stand
+      if (body.statistics && !Array.isArray(body.statistics)) {
+        const raw = toJson(body.statistics);
+        if (raw !== ev.statistics_raw) ctx.db.prepare('UPDATE evaluations SET statistics_raw = ? WHERE id = ? AND checksum = ?').run(raw, ev.id, ev.checksum);
+      }
       res.json(evaluationSummary(ctx, ev, user.id));
       return;
     }

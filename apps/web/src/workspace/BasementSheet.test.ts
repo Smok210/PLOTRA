@@ -85,7 +85,8 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         // Zufahrt nur im 1. UG
         expect(svg.includes('Ramp access')).toBe(lvl === 1);
         // Nebenräume: vor dem Generieren einfache Flächen mit Hinweis, danach mit Wänden (weiße Wand mit dunkler Kante)
-        const walls = (svg.match(/stroke-linejoin="miter"/g) ?? []).length;
+        // (ohne <defs>: die Maske an den Kernkanten – BasementSheet ug-no-core-walls – nutzt dieselbe Strichart)
+        const walls = (svg.replace(/<defs>[\s\S]*?<\/defs>/g, '').match(/stroke-linejoin="miter"/g) ?? []).length;
         // (Nebenräume liegen im 1. UG; tiefere UG haben nur Stellplätze und Restflächen)
         if (generated && lvl === 1) expect(walls).toBeGreaterThan(0);
         // Kellerabteile ohne eigene Wand: Wände nur um Räume (je Raum Kontur + weiße Wand)
@@ -99,9 +100,9 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         if (lvl === 1) {
           const det = generated ? [{ variant: { outline: [], cores: state.cores, shafts: [], units: [{ rooms: [] }], drawing: state.drawing } as never }] : [];
           const lv1 = basementPlan(b, objs, det)!.levels[0]!;
-          // Fahrradraum am Podest: nur vom Treppenraum
+          // Nebenräume zur Garage, zur Schleuse oder – ohne Schleuse daneben – zum Podest (Engine zoneDoors, wt/performance)
           for (const r of [...lv1.rooms, ...lv1.otherRooms].filter((x) => !['cellar', 'storage', 'installation', 'cellarRoom'].includes(x.kind)))
-            expect(r.doors?.some((d) => d.to === 'garage' || (r.kind === 'bike' && d.to === 'core')), `${r.kind} ${r.area} m² ohne Tür`).toBe(true);
+            expect(r.doors?.some((d) => d.to === 'garage' || d.to === 'core' || d.to === 'airlock'), `${r.kind} ${r.area} m² ohne Tür`).toBe(true);
           // generiert: jede Tür zum Treppenraum liegt an einer Podestkante (Podest = Streifen an der ersten Kernseite)
           if (generated) {
             const edges = landingEdges(det);

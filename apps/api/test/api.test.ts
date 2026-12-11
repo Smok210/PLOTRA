@@ -406,6 +406,12 @@ describe('evaluations', () => {
     const unchanged = (await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free;
     expect(unchanged).toBe(after);
 
+    // gleiche Objekte, andere Kennzahlen (bearbeitete Stellplätze im UG-Grundriss): nur die Kennzahlen nachtragen, ohne Credits
+    const raw = { areas: { grossFloorArea: 1 }, quantities: { numberOfUnits: 2, numberOfParkingSpots: 7 } };
+    await request(app).patch(`/api/evaluation/${evaluation._id}`).set(bearer(token)).send({ plotraObjects: objects, globalInputs: evaluation.config, expectedChecksum: saved.body.checksum, statistics: raw }).expect(200);
+    expect((await request(app).get('/api/user/credits').set(bearer(token)).expect(200)).body.free).toBe(after);
+    expect((await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token)).expect(200)).body.statisticsRaw).toEqual(raw);
+
     const reloaded = await request(app).get(`/api/evaluation/${evaluation._id}`).set(bearer(token)).expect(200);
     expect(reloaded.body.plotraObjects).toHaveLength(objects.length);
     expect(reloaded.body.checksum).toBe(saved.body.checksum);

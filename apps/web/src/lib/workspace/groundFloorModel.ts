@@ -1,0 +1,285 @@
+// Erdgeschoss als bearbeitbarer Grundriss (Nutzer 09.12.2026: „Die Erdgeschoss-Grundrisse sollten sich bearbeiten lassen wie die
+// Obergeschosse auch“). Aus dem regelbasierten EG-Plan (groundFloorPlan.ts) entsteht je Abschnitt eine Variante mit Bauteilmodell
+// im Rahmen des Regelgeschosses darüber – derselbe Editor (planEdit/planGraph) arbeitet dann auf ihr wie auf den Obergeschossen:
+//   – Außenwände und Fenster aus dem Modell des Regelgeschosses (gleiche Lage, Stärke und Fenster wie darüber; an Türen des EG keine),
+//   – Trenn- und Kernwände des EG (Wandachse auf der Raumgrenze, an der Außenwand bis zu deren Achse verlängert),
+//   – Räume aus den Flächen zwischen den Wänden (planGraph), Art und Name aus dem EG-Raum an derselben Stelle,
+//   – Türen aus der Zeichnung des EG (groundFloorDraw.ts), Kernzeichnung (Treppe, Aufzug) als `drawing`.
+// Gewerbeeinheiten sind „Wohnungen“ des Modells (je Einheit mit ihrem WC), die Nebenräume samt Foyer eine gemeinsame. Gespeichert
+// wird die Bearbeitung unter der Abschnittsnummer EG_BLOCK + Abschnitt (floorplan_edits.block_index), getrennt vom Regelgeschoss.
+import { derivedKey } from './derivedKey';
+import type { FpDraw, FpModel, FpModelDoor, FpModelRoom, FpModelWall, FpModelWindow, FpUnit, FpVariant, PtM } from './floorPlanDto';
+import { parseFpModel } from './floorPlanDto';
+import { faceSeed, graphAndFaces, type Face } from '../planGraph/faces';
+import { toBuilding, toModelPt } from '../planGraph/sync';
+import type { GroundFloorPlan, GroundRoom, GroundRoomKind } from './groundFloorPlan';
+import { groundFloorDrawing } from './groundFloorDraw';
+import { commercialGroundBlocks, groundFloorOf, hasGroundFloorPlan } from './groundFloorOf';
+import { outerWallThickness } from './outerWall';
+import type { BuildingObject, PlotraObject } from '../types';
+import { pointInRing, type P } from './floorPlan';
+import polygonClipping, { type Polygon } from 'polygon-clipping';
+
+const area2 = (r: readonly (readonly number[])[]): number => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0]! * r[i]![1]! - r[i]![0]! * r[j]![1]!; return a; };
+
+import { EG_BLOCK } from './groundBlock';
+export { EG_BLOCK, isGroundBlock } from './groundBlock';
+
+type Plans = readonly { blockIndex: number; variant: FpVariant }[];
+type Pt = [number, number];
+
+const TYPE: Record<GroundRoomKind, string> = { commercial: 'GEWERBE', foyer: 'FOYER', waste: 'MUELL', pram: 'KINDERWAGEN', bike: 'FAHRRAD', utility: 'HAUSANSCHLUSS', technical: 'TECHNIK', storage: 'NEBENRAUM', sanitary: 'WC' };
+const LABEL: Record<GroundRoomKind, string> = { commercial: 'Gewerbe', foyer: 'Eingangshalle', waste: 'Müllraum', pram: 'Kinderwagenraum', bike: 'Fahrradraum', utility: 'Hausanschluss', technical: 'Technik', storage: 'Nebenraum', sanitary: 'WC / Teeküche' };
+
+const sub = (a: Pt, b: Pt): Pt => [a[0] - b[0], a[1] - b[1]];
+const dot = (a: Pt, b: Pt) => a[0] * b[0] + a[1] * b[1];
+const cross = (a: Pt, b: Pt) => a[0] * b[1] - a[1] * b[0];
+const len = (a: Pt) => Math.hypot(a[0], a[1]);
+const r4 = (n: number) => Math.round(n * 10000) / 10000;
+const rp = (p: Pt): Pt => [r4(p[0]), r4(p[1])];
+/** Abstand von p zur Geraden durch a–b und Lage längs (0..1 auf der Strecke) */
+function lineDist(p: Pt, a: Pt, b: Pt): { d: number; s: number; L: number } {
+  const ab = sub(b, a), L = len(ab) || 1;
+  return { d: Math.abs(cross(ab, sub(p, a))) / L, s: dot(sub(p, a), ab) / (L * L), L };
+}
+/** Schnitt der Geraden p+u·t mit der Geraden a–b */
+function hit(p: Pt, u: Pt, a: Pt, b: Pt): Pt | null {
+  const v = sub(b, a), den = cross(u, v);
+  if (Math.abs(den) < 1e-9) return null;
+  const t = cross(sub(a, p), v) / den;
+  return [p[0] + u[0] * t, p[1] + u[1] * t];
+}
+
+/**
+ * EG-Varianten je Abschnitt mit Gewerbe-EG (Abschnittsnummer EG_BLOCK + Abschnitt); Abschnitte, deren Regelgeschoss kein einfaches
+ * Modell hat (mehrere Teilstücke, schiefe Ecke), fehlen – dort bleibt das EG ein reines Anzeigeblatt.
+ */
+export function groundFloorVariants(gp: GroundFloorPlan, plans: Plans, wallT: number): { blockIndex: number; variant: FpVariant }[] {
+  const drw = groundFloorDrawing(gp, plans, wallT);
+  const out: { blockIndex: number; variant: FpVariant }[] = [];
+  for (const bl of gp.blocks) {
+    if (bl.blockIndex === undefined) continue;
+    const up = plans.find((p) => p.blockIndex === bl.blockIndex);
+    const parts = up ? parseFpModel(up.variant) : null;
+    if (!up || !parts || parts.length !== 1 || parts[0]!.skew) continue;
+    const v = groundVariant(bl, up.variant, parts[0]!, drw);
+    if (v) out.push({ blockIndex: EG_BLOCK + bl.blockIndex, variant: v });
+  }
+  // Gewerbeeinheiten über das ganze Haus nummerieren (der EG-Plan zählt je Abschnitt: „Gewerbe 1“ stand sonst in jedem Abschnitt,
+  // Browserprüfung 10.12.)
+  // Raumnummern (R n.m) über das Haus eindeutig: Gewerbe n trägt n, die Allgemeinflächen folgen danach
+  out.sort((a, b) => a.blockIndex - b.blockIndex);
+  let k = 0;
+  for (const o of out) {
+    o.variant = { ...o.variant, units: o.variant.units.map((u) => {
+      if (!u.name?.startsWith(LABEL.commercial)) return u;
+      const name = `${LABEL.commercial} ${++k}`;
+      return { ...u, name, no: k, rooms: u.rooms.map((r) => (r.label?.startsWith(LABEL.commercial) ? { ...r, label: name } : r)) };
+    }) };
+  }
+  for (const o of out) o.variant = { ...o.variant, units: o.variant.units.map((u) => (u.no ? u : { ...u, no: ++k })) };
+  return out;
+}
+
+function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, part: FpModel, drw: ReturnType<typeof groundFloorDrawing>): FpVariant | null {
+  const frame = part.frame;
+  const M = (p: P): Pt => toModelPt(frame, { x: p[0], y: p[1] }) as Pt;
+  const B = (p: Pt): PtM => toBuilding(frame, p as never);
+  const inBlock = (p: PtM) => pointInRing([p.x, p.y], bl.outline) || bl.outline.some((q, i) => lineDist([p.x, p.y], q, bl.outline[(i + 1) % bl.outline.length]!).d < 0.4);
+
+  // Außenwände und ihre Fenster wie im Regelgeschoss
+  const outer: FpModelWall[] = part.walls.filter((w) => w.kind === 'aussen').map((w) => ({ id: w.id, a: w.a, b: w.b, thickness: w.thickness, kind: 'aussen', tragend: w.tragend, ...(w.facade ? { facade: w.facade } : {}) }));
+  if (!outer.length) return null;
+
+  // Wände des EG: doppelte (auch gegenläufige) und Stücke der Außenwand entfallen; Enden an der Außenwand bis zu deren Achse
+  const eg: { a: Pt; b: Pt; t: number; core: boolean }[] = [];
+  for (const w of bl.partitions) {
+    let a = M(w.a), b = M(w.b);
+    const u0 = sub(b, a), L0 = len(u0);
+    if (L0 < 0.05) continue;
+    const u: Pt = [u0[0] / L0, u0[1] / L0];
+    const onOuter = outer.some((o) => { const da = lineDist(a, o.a, o.b), db = lineDist(b, o.a, o.b); const pad = 0.3 / da.L; return da.d < o.thickness / 2 + 0.06 && db.d < o.thickness / 2 + 0.06 && da.s > -pad && da.s < 1 + pad && db.s > -pad && db.s < 1 + pad && Math.abs(cross(u, sub(o.b, o.a))) / len(sub(o.b, o.a)) < 0.05; });
+    if (onOuter) continue;
+    const snap = (p: Pt, dir: Pt): Pt => {
+      for (const o of outer) {
+        const q = lineDist(p, o.a, o.b);
+        const pad = (o.thickness + 0.1) / q.L;
+        if (q.d < o.thickness / 2 + 0.08 && q.s > -pad && q.s < 1 + pad && Math.abs(cross(dir, sub(o.b, o.a))) / q.L > 0.3) {
+          const x = hit(p, dir, o.a, o.b);
+          if (x) return x;
+        }
+      }
+      return p;
+    };
+    a = snap(a, u);
+    b = snap(b, u);
+    const same = eg.find((e) => (len(sub(e.a, a)) < 0.02 && len(sub(e.b, b)) < 0.02) || (len(sub(e.a, b)) < 0.02 && len(sub(e.b, a)) < 0.02));
+    if (same) { same.t = Math.max(same.t, w.t); same.core ||= w.kind === 'core'; continue; }
+    eg.push({ a: rp(a), b: rp(b), t: w.t, core: w.kind === 'core' });
+  }
+  // Stücke, die ganz in einer längeren Wand liegen, entfallen
+  const inside = (s: (typeof eg)[number], o: (typeof eg)[number]) => {
+    if (s === o) return false;
+    const L = len(sub(o.b, o.a));
+    if (len(sub(s.b, s.a)) > L + 1e-3) return false;
+    return [s.a, s.b].every((p) => { const q = lineDist(p, o.a, o.b); return q.d < 0.01 && q.s > -0.002 && q.s < 1.002; });
+  };
+  const inner = eg.filter((s) => !eg.some((o) => inside(s, o)));
+
+  const walls0: FpModelWall[] = [
+    ...outer,
+    ...inner.map((w, i): FpModelWall => ({ id: `e${i + 1}`, a: w.a, b: w.b, thickness: w.t, kind: w.core ? 'kern' : 'innen', tragend: w.core || w.t >= 0.2, ...(w.core ? { fixed: true } : {}) }))
+  ];
+  const { faces } = graphAndFaces(walls0 as never);
+  // Räume: je Fläche der EG-Raum an derselben Stelle; Flächen im Kern des EG (Treppe, Podest, Aufzug) sind der Treppenraum
+  const coreRings = [...bl.stairs, ...bl.landings, ...bl.lifts, ...bl.shafts];
+  type R = { f: Face; seed: Pt; g: GroundRoom | null; core: boolean };
+  const rs: R[] = [];
+  for (const f of faces) {
+    if (f.area < 0.3) continue;
+    const seed = faceSeed(f) as Pt;
+    const s = B(seed);
+    if (!inBlock(s)) continue;
+    const g = bl.rooms.find((r) => pointInRing([s.x, s.y], r.ring)) ?? null;
+    const core = !g && coreRings.some((r) => pointInRing([s.x, s.y], r));
+    rs.push({ f, seed, g, core });
+  }
+  if (!rs.some((r) => r.g)) return null;
+
+  // Einheiten: jede Gewerbeeinheit mit dem WC an ihrer Wand; übrige Räume des EG (Foyer, Nebenräume) eine gemeinsame
+  const commercial = rs.filter((r) => r.g?.kind === 'commercial');
+  const unitOf = new Map<R, number>();
+  commercial.forEach((r, i) => unitOf.set(r, i + 1));
+  for (const r of rs) {
+    if (unitOf.has(r) || r.core) continue;
+    if (r.g?.kind === 'sanitary') {
+      const host = commercial.find((c) => c.f.wallIds.some((w) => r.f.wallIds.includes(w) && w.startsWith('e')));
+      if (host) { unitOf.set(r, unitOf.get(host)!); continue; }
+    }
+  }
+  const common = commercial.length + 1;
+  for (const r of rs) if (!unitOf.has(r) && !r.core) unitOf.set(r, common);
+
+  const rooms: FpModelRoom[] = [];
+  const roomOf = new Map<R, string>();
+  rs.forEach((r, i) => {
+    const id = `r${i + 1}`;
+    roomOf.set(r, id);
+    const kind = r.g?.kind;
+    rooms.push({ id, type: r.core ? 'LANDING' : kind ? TYPE[kind] : 'NEBENRAUM', unitId: r.core ? null : `u${unitOf.get(r)}`, wallIds: r.f.wallIds, at: rp(r.seed), areaM2: Math.round(r.f.area * 1000) / 1000 });
+  });
+  // Räume links/rechts jeder Wand; Wände zwischen zwei Einheiten sind Trennwände (verschieben führt die Einheiten nach)
+  const faceSide = (w: FpModelWall, side: 1 | -1): R | undefined => {
+    const d = sub(w.b, w.a), L = len(d) || 1;
+    const m: Pt = [(w.a[0] + w.b[0]) / 2 - (d[1] / L) * side * (w.thickness / 2 + 0.05), (w.a[1] + w.b[1]) / 2 + (d[0] / L) * side * (w.thickness / 2 + 0.05)];
+    return rs.find((r) => r.f.wallIds.includes(w.id) && pip(m, r.f.axis));
+  };
+  const walls: FpModelWall[] = walls0.map((w) => {
+    const L = faceSide(w, 1), Rr = faceSide(w, -1);
+    const lu = L ? rooms.find((x) => x.id === roomOf.get(L))?.unitId : undefined, ru = Rr ? rooms.find((x) => x.id === roomOf.get(Rr))?.unitId : undefined;
+    const kind = w.kind === 'innen' && lu && ru && lu !== ru ? 'trenn' : w.kind;
+    const unitId = w.kind === 'innen' && lu && lu === ru ? lu : undefined;
+    return { ...w, kind, ...(L ? { roomLeft: roomOf.get(L)! } : {}), ...(Rr ? { roomRight: roomOf.get(Rr)! } : {}), ...(unitId ? { unitId } : {}) };
+  });
+
+  // Fenster: die des Regelgeschosses, die das EG zeichnet (an Türen des EG keine); Freisitztüren darüber werden Fenster
+  const keepWin = new Set(drw.windows.map((w) => w.id));
+  const roomAtWall = (wallId: string) => walls.find((w) => w.id === wallId)?.roomRight ?? walls.find((w) => w.id === wallId)?.roomLeft ?? null;
+  const windows: FpModelWindow[] = [
+    ...part.windows.filter((f) => keepWin.has(f.id) && outer.some((o) => o.id === f.wallId)).map((f) => ({ ...f, roomId: roomAtWall(f.wallId) })),
+    ...part.doors.filter((d) => d.kind === 'freisitz' && keepWin.has(d.id) && outer.some((o) => o.id === d.wallId)).map((d): FpModelWindow => ({ id: d.id, wallId: d.wallId, t: d.t, width: d.width, height: 2.135, sill: 0, roomId: roomAtWall(d.wallId), frenchDoor: true }))
+  ];
+
+  // Türen aus der Zeichnung des EG (Angel und geschlossenes Blattende): auf die Wand, deren Achse sie quert
+  const doors: FpModelDoor[] = [];
+  for (const dr of drw.doors) {
+    const ha = M([dr.hinge.x, dr.hinge.y]), ce = M([dr.closedEnd.x, dr.closedEnd.y]);
+    const mid: Pt = [(ha[0] + ce[0]) / 2, (ha[1] + ce[1]) / 2];
+    const width = len(sub(ce, ha));
+    if (width < 0.5 || !inBlock(B(mid))) continue;
+    const w = walls.filter((x) => x.thickness > 0).map((x) => ({ x, q: lineDist(mid, x.a, x.b) })).filter(({ x, q }) => q.d < x.thickness / 2 + 0.2 && q.s > 0 && q.s < 1 && Math.abs(cross(sub(ce, ha), sub(x.b, x.a))) / (width * q.L) < 0.1).sort((p, q) => p.q.d - q.q.d)[0];
+    if (!w) continue;
+    const t = w.q.s * w.q.L;
+    if (doors.some((d) => d.wallId === w.x.id && Math.abs(d.t - t) < width)) continue;
+    const leaf = M([dr.leafEnd.x, dr.leafEnd.y]);
+    const into = rs.find((r) => pip(leaf, r.f.axis));
+    const rooms2: [string | null, string | null] = [w.x.roomLeft ?? null, w.x.roomRight ?? null];
+    const hingeA = dot(sub(ha, w.x.a), sub(w.x.b, w.x.a)) / w.q.L < t;
+    doors.push({
+      id: `t${doors.length + 1}`, wallId: w.x.id, t: r4(t), width: r4(width + 0.075), height: 2.135, clearWidth: r4(width), clearHeight: 2.06,
+      hinge: hingeA ? 'a' : 'b', swing: dr.sliding ? 'sliding' : 'in', swingInto: into ? roomOf.get(into)! : null,
+      kind: w.x.kind === 'aussen' ? 'wohnungseingang' : w.x.kind === 'kern' ? 'treppenhaus' : 'innen', rooms: rooms2
+    } as FpModelDoor);
+  }
+
+  const model: FpModel = { frame, walls, doors, windows, openings: [], furniture: [], balconies: [], rooms, wallsFromModel: true };
+  // Einheiten der Variante (Namen und Flächen der Räume, Umriss aus den Räumen) – gelesen von Beschriftung, Flächen und Teilung
+  const ring = (r: readonly Pt[]) => r.map((p) => { const q = B(p); return { x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }; });
+  const units: FpUnit[] = [];
+  const nUnits = Math.max(0, ...[...unitOf.values()]);
+  for (let k = 1; k <= nUnits; k++) {
+    const mine = rs.filter((r) => unitOf.get(r) === k);
+    if (!mine.length) continue;
+    const no = mine.find((r) => r.g?.kind === 'commercial')?.g?.no;
+    const fr = mine.map((r) => ({ type: rooms.find((x) => x.id === roomOf.get(r))!.type, label: r.g?.kind === 'commercial' ? `${LABEL.commercial}${no ? ` ${no}` : ''}` : r.g ? LABEL[r.g.kind] : LABEL.storage, areaM2: Math.round(r.f.area * 100) / 100, polygon: ring(r.f.clear.length ? r.f.clear : r.f.axis) }));
+    // Umriss = Vereinigung der Raumflächen (Achsen); bei getrennten Teilen der größte (Klick wählt über die Räume ohnehin die Einheit)
+    let outline: Pt[] = mine.reduce((a, b) => (b.f.area > a.f.area ? b : a)).f.axis as Pt[];
+    try {
+      const u = polygonClipping.union(...(mine.map((r) => [r.f.axis.map((p) => [p[0], p[1]] as [number, number])]) as [Polygon, ...Polygon[]]));
+      const best = u.map((pg) => pg[0]!).sort((a, b) => Math.abs(area2(b)) - Math.abs(area2(a)))[0];
+      if (best && best.length >= 4) outline = best.slice(0, -1) as Pt[];
+    } catch { /* Rückfall: größter Raum */ }
+    const name = no || mine.some((r) => r.g?.kind === 'commercial') ? `${LABEL.commercial}${no ? ` ${no}` : ''}` : 'Allgemeinflächen';
+    units.push({ index: k, unitType: '1Zi', name, woflvM2: Math.round(fr.reduce((s, r) => s + r.areaM2, 0) * 100) / 100, persons: 0, polygon: ring(outline), rooms: fr, freisitze: [] });
+  }
+  const pts = (r: readonly P[]) => r.map(([x, y]) => ({ x, y }));
+  const drawing: FpDraw[] = drw.core.filter((x) => x.p.every((p) => inBlock(p)));
+  return {
+    key: derivedKey(`eg:${upper.key}`, model),
+    rank: 1,
+    aborted: false,
+    outline: pts(bl.outline),
+    units,
+    walls: [],
+    doors: [],
+    windows: [],
+    cores: bl.stairs.map((s, i) => ({ stair: pts(s), landing: pts(bl.landings[i] ?? s), ...(bl.lifts[i] ? { lift: pts(bl.lifts[i]!) } : {}) })),
+    shafts: bl.shafts.map(pts),
+    circulation: [],
+    drawing,
+    metrics: { bgfM2: 0, wohnflaecheM2: 0, effizienz: 0, wohnungen: 0, mix: {} },
+    grade: 'A',
+    findings: [],
+    conform: true,
+    model: [model]
+  };
+}
+
+function pip(p: Pt, r: readonly Pt[]): boolean {
+  let inside = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!, b = r[j]!;
+    if (a[1] > p[1] !== b[1] > p[1] && p[0] < ((b[0] - a[0]) * (p[1] - a[1])) / (b[1] - a[1]) + a[0]) inside = !inside;
+  }
+  return inside;
+}
+
+/**
+ * Lässt sich das EG des Gebäudes als Grundriss bearbeiten (Gewerbe-EG, je Gewerbe-Abschnitt ein Regelgeschoss mit einfachem Modell)?
+ * Dann zeigt der Arbeitsbereich das EG im Grundrissblatt mit Editor statt im reinen Anzeigeblatt.
+ */
+export function groundFloorEditable(blocks: readonly number[], plans: Plans): boolean {
+  const mine = plans.filter((p) => blocks.includes(p.blockIndex));
+  return mine.length > 0 && mine.every((p) => { const parts = parseFpModel(p.variant); return !!parts && parts.length === 1 && !parts[0]!.skew; });
+}
+
+/**
+ * EG eines Gebäudes als bearbeitbare Grundrisse (Einzelhaus und „Alle Häuser“, Nutzer 10.12.2026): EG-Plan und je Abschnitt eine
+ * Variante; null, wenn das EG kein Gewerbe-EG ist oder sich nicht als Grundriss bearbeiten lässt.
+ */
+export function groundPlansOf(b: BuildingObject, objects: readonly PlotraObject[], plans: Plans): { gp: GroundFloorPlan; variants: { blockIndex: number; variant: FpVariant }[] } | null {
+  if (!hasGroundFloorPlan(b, plans) || !groundFloorEditable(commercialGroundBlocks(b), plans)) return null;
+  const gp = groundFloorOf(b, objects, plans);
+  const variants = gp ? groundFloorVariants(gp, plans, outerWallThickness(plans)) : [];
+  return gp && variants.length ? { gp, variants } : null;
+}

@@ -53,7 +53,16 @@ interface Statistic {
 
 // selection: the web app sends `{ id, type }` objects; plain ids are accepted too
 const selectionItem = z.union([z.string().max(100), z.object({ id: z.string().max(100), type: z.string().max(40).optional() }).passthrough()]);
-const contextSchema = z.object({ evaluationId: objectIdSchema.optional(), selection: z.array(selectionItem).max(200).optional() }).optional();
+// plan: Plan-Blatt der App (Dok. 113) – offener Abschnitt und dort gewählte Bauteile mit Kurznamen
+const planContextSchema = z.object({
+  buildingId: z.string().min(1).max(100),
+  blockIndex: z.number().int().min(0).max(999),
+  variantKey: z.string().max(200).optional(),
+  selection: z.array(z.object({ kind: z.string().max(20), id: z.string().max(80), label: z.string().max(80).optional() })).max(60).optional(),
+});
+const contextSchema = z.object({ evaluationId: objectIdSchema.optional(), selection: z.array(selectionItem).max(200).optional(), plan: planContextSchema.nullable().optional() }).optional();
+const planOf = (p: z.infer<typeof planContextSchema> | null | undefined) =>
+  p ? { ...p, selection: p.selection?.map((x) => ({ kind: x.kind, id: x.id, ...(x.label ? { label: x.label.replace(/[\n"]/g, ' ').trim() } : {}) })) } : null;
 const selectionIds = (sel: z.infer<typeof selectionItem>[] | undefined): string[] =>
   (sel ?? []).map((x) => {
     if (typeof x === 'string') return x;
@@ -410,6 +419,7 @@ export function chatRouter(ctx: Ctx): Router {
             access,
             evaluationId: evaluation?.id ?? null,
             selection: selectionIds(body.context?.selection),
+            plan: planOf(body.context?.plan),
             mode,
             lang: body.lang ?? (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
             messageId,
@@ -499,6 +509,7 @@ export function chatRouter(ctx: Ctx): Router {
             access,
             evaluationId: body.context?.evaluationId ?? null,
             selection: selectionIds(body.context?.selection),
+            plan: planOf(body.context?.plan),
             mode: body.mode,
             lang: body.lang ?? (userSettings(user) as { uiLanguage?: string }).uiLanguage ?? 'en',
             messageId: approval.message_id,

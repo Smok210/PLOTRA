@@ -8,6 +8,8 @@
   import { basementPlan } from '../../lib/workspace/basementPlan';
   import { floorName } from '../../lib/workspace/floorName';
   import { formatNumber } from '../../lib/util/math';
+  import { levelPlanSpots } from '../../lib/workspace/planSpots.svelte';
+  import { outerWallThickness } from '../../lib/workspace/outerWall';
 
   interface Props { building: BuildingObject; level: number }
   let { building, level }: Props = $props();
@@ -16,6 +18,8 @@
   const bp = $derived(basementPlan(building, ws.objects, effectivePlans(building)));
   const lv = $derived(bp?.levels.find((l) => l.level === level) ?? null);
   const totalGfa = $derived((bp?.levels ?? []).reduce((s, l) => s + l.gfa, 0));
+  /** im Grundrissblatt bearbeitetes UG (Stellplätze als Bauteile, basementModel.ts): Zugang/Abgang dieser Ebene, sonst null */
+  const planSpots = $derived(lv?.garages.length ? levelPlanSpots(building, lv, outerWallThickness(effectivePlans(building)), ws.objects) : null);
   const removed = $derived((lv?.garages ?? []).reduce((s, g) => s + g.displaced, 0));
   /** Dok. 81 Phase F: Technikräume des Hochhauses (Quelltexte wie in der Engine) */
   const HH_LABEL: Record<string, string> = { sprinkler: 'Sprinkler control room', fireWater: 'Fire water booster', emergencyPower: 'Emergency power supply', pressurisation: 'Pressurisation plant' };
@@ -50,7 +54,7 @@
       {#if hr.airlocks.placed < hr.airlocks.needed || hr.rooms.some((x) => !x.placed)}<p class="hint warn">{t('Not every high-rise room found space next to the cores – check the basement plan.')}</p>{/if}
     {/if}
     {#if lv.garages.length}
-      <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{lv.spots}</b></div>
+      <div class="kv"><span>{t('Parking spaces on this level')}</span><b>{planSpots?.spots ?? lv.spots}{#if planSpots?.edited}<span class="ed"> · {t('edited')}</span>{/if}</b></div>
     {/if}
     {#if level === 1 && bp.cellars.placed < bp.cellars.needed}
       <p class="hint warn">{t('{n} cellar compartments find no room next to the cores – provide storage in the apartments or another basement.', { n: bp.cellars.needed - bp.cellars.placed })}</p>
@@ -66,6 +70,7 @@
 {/if}
 
 <style>
+  .ed { font-weight: 400; color: var(--tinte-2); }
   .group {
     display: flex;
     flex-direction: column;

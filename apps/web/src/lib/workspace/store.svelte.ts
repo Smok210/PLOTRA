@@ -1,5 +1,6 @@
 // Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
 // expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
+import { planSpotDelta } from './planSpots.svelte';
 import { schemeDesign, withSchemeDesign } from './facadeScheme';
 import { designOfStyle, siteFacts, suggestStyles } from './facadeSuggest';
 import { detailedPlans } from './detailedPlans.svelte';
@@ -436,7 +437,7 @@ export class WorkspaceStore {
     },
     parkingConfig: { ...DEFAULT_GLOBAL_INPUTS.parkingConfig, ...(this.evaluation?.config?.parkingConfig ?? {}) }
   });
-  stats = $derived<ScenarioStatistics>(computeScenarioStatistics(this.objects, Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5)));
+  stats = $derived<ScenarioStatistics>(computeScenarioStatistics(this.objects, Number(this.globalInputs.blockPlanConfig.outerWallThickness ?? 0.5), (id) => { const b = this.objects.find((o) => o.id === id); return b?.type === 'building' ? planSpotDelta(b as BuildingObject, this.objects) : 0; }));
   selected = $derived<PlotraObject | null>(this.objects.find((o) => o.id === this.selectedId) ?? null);
   /**
    * Gebäudeverbund (Dok. 69): complexId des ganz ausgewählten Verbunds. Gilt nur, solange das gewählte Gebäude zu ihm gehört
@@ -1038,6 +1039,21 @@ export class WorkspaceStore {
       statistics: { areas: this.stats.areas, ratios: this.stats.ratios, quantities: this.stats.quantities, buildings: this.stats.buildings, statisticsZones: this.stats.statisticsZones },
       ...extra
     };
+  }
+
+  /**
+   * Kennzahlen nachtragen, ohne dass sich Objekte geändert haben (bearbeitete Stellplätze im UG-Grundriss): der Server legt sie bei
+   * gleicher Prüfsumme ohne Credits ab, damit Übersicht und Vergleich anderer Varianten sie zeigen
+   */
+  async saveStatistics(): Promise<void> {
+    if (this.readOnly || this.saving || this.saveState === 'dirty' || !this.evaluation) return;
+    const body = this.saveBody();
+    try {
+      await evaluationApi.save(this.evaluationId, body);
+      if (this.evaluation) this.evaluation = { ...this.evaluation, statisticsRaw: body.statistics } as typeof this.evaluation;
+    } catch {
+      /* beim nächsten Speichern */
+    }
   }
 
   async flush(): Promise<void> {

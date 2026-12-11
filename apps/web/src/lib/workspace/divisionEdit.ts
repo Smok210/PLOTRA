@@ -11,6 +11,7 @@ import {
   releaseUserTeilung,
   setTeilungFieldType,
   splitTeilungField,
+  sweepTeilungBoundary,
   teilungNiaRatio,
   type BoundaryMove,
   type Teilung
@@ -139,7 +140,7 @@ export function divisionVertices(segments: readonly DivisionSegment[], join = 0.
   return out.map(({ n: _n, ...v }) => v);
 }
 
-export type DivisionEditResult = { building: BuildingObject; teilung: Teilung } | { error: 'no-boundary' | 'too-narrow' | 'overlap' | 'too-small' | 'not-adjacent' | 'not-found' | 'not-rectangular' | 'nothing' };
+export type DivisionEditResult = { building: BuildingObject; teilung: Teilung } | { error: 'no-boundary' | 'too-narrow' | 'overlap' | 'too-small' | 'split' | 'not-adjacent' | 'not-found' | 'not-rectangular' | 'nothing' };
 
 /** Gebäude mit neuer Teilung eines Abschnitts und daraus gebauten Wohnungsvolumen */
 function withTeilungVolumes(b: BuildingObject, blockIndex: number, teilung: Teilung): BuildingObject {
@@ -167,9 +168,22 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
   const real = moves.filter((m) => Math.abs(m.offset) >= 0.005);
   if (!real.length) return { error: 'nothing' };
   const r = moveTeilungBoundaries(t, real, { minWidth: 1.5, tol: 0.35 });
-  if (r.rejected.length) return { error: r.rejected[0]!.reason };
-  if (!r.moved.length) return { error: 'nothing' };
-  return { teilung: retypeOutOfRange(r.teilung, r.moved, teilungNiaRatio(b as never, blockIndex)), moved: r.moved };
+  if (!r.rejected.length && r.moved.length) return { teilung: retypeOutOfRange(r.teilung, r.moved, teilungNiaRatio(b as never, blockIndex)), moved: r.moved };
+  // Kachelkante lässt sich nicht verschieben (schmales Stück einer L-Wohnung am Kern, Nutzer 9.12.2026): die überstrichene Fläche
+  // wechselt die Wohnung – die Grenze läuft über Kachelgrenzen hinweg bis an den Kern und darüber hinaus
+  let cur = t;
+  const moved = new Set<string>();
+  for (const m of real) {
+    const s = sweepTeilungBoundary(cur, m, { tol: 0.35 });
+    if ('error' in s) {
+      if (s.error === 'nothing') continue;
+      return { error: s.error === 'not-rectangular' ? 'no-boundary' : s.error };
+    }
+    cur = s.teilung;
+    for (const id of s.moved) moved.add(id);
+  }
+  if (!moved.size) return { error: r.rejected[0]?.reason ?? 'nothing' };
+  return { teilung: retypeOutOfRange(cur, [...moved], teilungNiaRatio(b as never, blockIndex)), moved: [...moved] };
 }
 
 /** Flächenspannen der Wohnungstypen (m² Wohnfläche, wie die Engine UNIT_SIZES) */
