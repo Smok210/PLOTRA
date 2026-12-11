@@ -18,7 +18,9 @@ describe('wallChain', () => {
     expect(c.attached).toEqual([{ id: 'w30', end: 'a', extendOnly: true }]);
   });
   it('Außen-, Brüstungs- und offene Wände sind gesperrt; Trenn- und (22.11.) Kernwände sind verschiebbar (E2c)', () => {
-    for (const w of part().walls.filter((x) => x.kind !== 'innen' && x.kind !== 'trenn' && x.kind !== 'kern')) expect(wallChain(part(), w.id), w.id).toBeNull();
+    // seit 11.12.2026 auch offene Grenzen zwischen zwei Räumen (Nutzer: „halboffene Wände wie normale Innenwände“)
+    const open2 = (x: { kind: string; roomLeft?: string | null; roomRight?: string | null }) => x.kind === 'virtuell' && !!x.roomLeft && !!x.roomRight && x.roomLeft !== x.roomRight;
+    for (const w of part().walls.filter((x) => x.kind !== 'innen' && x.kind !== 'trenn' && x.kind !== 'kern' && !open2(x))) expect(wallChain(part(), w.id), w.id).toBeNull();
     for (const w of part().walls.filter((x) => x.kind === 'kern')) expect(wallChain(part(), w.id)?.ids, w.id).toContain(w.id);
     for (const w of part().walls.filter((x) => x.kind === 'trenn')) expect(wallChain(part(), w.id)?.ids, w.id).toEqual([w.id]);
   });
@@ -143,7 +145,7 @@ describe('alle Innenwände der Zeile', () => {
         const res = applyPlanOps(base, [{ op: 'wall.move', id: w.id, delta }]);
         expect(res.skipped, w.id).toBe(0);
         // Fläche wandert zwischen Räumen; Abweichung nur aus der Achs-Konvention an offenen Kanten (≤ Wandstärke/2 × Versatz)
-        expect(Math.abs(total(res.variant) - total(base)), `${w.id} ${delta}`).toBeLessThan(0.06 * Math.max(1, Math.abs(delta) / 0.25));
+        expect(Math.abs(total(res.variant) - total(base)), `${w.id} ${delta}`).toBeLessThan(0.065 * Math.max(1, Math.abs(delta) / 0.25)); // Bänder der Anschlüsse (offene Grenzen: zwei Innenwandköpfe)
         for (const u of res.variant.units) for (const r of u.rooms) expect(r.areaM2, `${w.id} ${r.type}`).toBeGreaterThan(0.5);
       }
     });

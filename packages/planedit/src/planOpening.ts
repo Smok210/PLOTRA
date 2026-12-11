@@ -569,6 +569,8 @@ export const markLightRoom = (parts: readonly FpModel[], id: string | null | und
   s.add(id);
   lightRooms.set(parts, s);
 };
+/** gemerkte Räume eines Modells (planEdit.ts: Zwischenstand) */
+export const lightRoomsOf = (parts: readonly FpModel[]): string[] => [...(lightRooms.get(parts) ?? [])];
 
 /**
  * Eine Fenster- bzw. Türoperation auf die (kopierten) Teilstücke anwenden; false, wenn ihr Bauteil fehlt oder sie nicht zulässig

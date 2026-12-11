@@ -88,6 +88,9 @@ const planOpSchema = z.discriminatedUnion('op', [
   // Wandgraph (Dok. 57 E2): Knoten verschieben (Ende der Wand `id` nahe p), freie Wand von a nach b, Wand teilen, Raum setzen
   z.object({ ...group, op: z.literal('node.move'), id, p: z.tuple([coord, coord]), to: z.tuple([coord, coord]) }),
   // Mehrfachauswahl: Knoten nahe pts gemeinsam um d verschieben
+  // Treppenhaus als Ganzes (fehlte bisher – Speichern scheiterte) und Installationsschacht mit dem Bad (Nutzer 11.12.2026)
+  z.object({ ...group, op: z.literal('core.move'), id, delta: num.refine((n) => Math.abs(n) <= 100, 'must be within ±100 m') }),
+  z.object({ ...group, op: z.literal('shaft.move'), id, p: z.tuple([coord, coord]), d: z.tuple([coord, coord]) }),
   z.object({ ...group, op: z.literal('nodes.move'), id, pts: z.array(z.tuple([coord, coord])).min(1).max(200), d: z.tuple([coord, coord]) }),
   z.object({
     ...group,
@@ -134,6 +137,8 @@ export const PLAN_OP_NAMES = [
   'wall.split',
   'wall.trim',
   'room.set',
+  'core.move',
+  'shaft.move',
 ] as const;
 
 export interface PlanEdit {

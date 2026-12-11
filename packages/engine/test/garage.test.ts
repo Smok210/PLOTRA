@@ -132,7 +132,7 @@ describe('garage sized to the demand', () => {
   });
 });
 
-import { GARAGE_ARRANGEMENTS, garageArrangements, garageRest } from '../src/garage.js';
+import { GARAGE_ARRANGEMENTS, NET_ARRANGEMENT, garageArrangements, garageRest } from '../src/garage.js';
 
 describe('Raster und Parameter wie beim Parken-Tool (Nutzer 02.12.2026)', () => {
   const zone = [{ x: 0, y: 0 }, { x: 80, y: 0 }, { x: 80, y: 60 }, { x: 0, y: 60 }];
@@ -147,7 +147,8 @@ describe('Raster und Parameter wie beim Parken-Tool (Nutzer 02.12.2026)', () => 
   };
 
   it('Stellplätze nicht versetzt: alle Plätze der Hauptrichtung auf einem Raster (Lage + k · Breite), auch über zwei Bereiche', () => {
-    const l = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90 });
+    // Reihenmuster (das Gassennetz hat Buchten statt eines Rasters)
+    const l = garageLayout(zone, cores, ramp, { ...base, spotAngle: 90, noNet: true });
     expect(l.spots.length).toBeGreaterThan(20);
     expect(l.grid).toBeTruthy();
     const a = (l.grid!.frame * Math.PI) / 180;
@@ -163,7 +164,8 @@ describe('Raster und Parameter wie beim Parken-Tool (Nutzer 02.12.2026)', () => 
   it('Stellplatzwinkel: „Automatisch“ wählt nur Aufstellungen dieses Winkels, keine gemischten Winkel', () => {
     for (const spotAngle of [90, 45]) {
       const l = garageLayout(zone, cores, ramp, { ...base, spotAngle });
-      for (const part of String(l.arrangement).split('+')) expect(part.startsWith(`${spotAngle}-`)).toBe(true);
+      // das Gassennetz ist eine 90°-Aufstellung
+      for (const part of String(l.arrangement).split('+')) expect(part.startsWith(`${spotAngle}-`) || (spotAngle === 90 && part === NET_ARRANGEMENT)).toBe(true);
     }
   });
 
@@ -231,12 +233,13 @@ describe('Aufstellungen, Garagenverordnung und Restflächen (Nutzer 20.11.2026)'
 
   it('jede Aufstellung ist wählbar und liefert ihre Platzzahl; automatisch = eine davon', () => {
     const list = garageArrangements(outline, cores, null, props);
-    expect(list.map((x) => x.key)).toEqual(GARAGE_ARRANGEMENTS.map((x) => x.key));
+    // Reihenmuster und das Gassennetz (garageNet.ts) zur Wahl
+    expect(list.map((x) => x.key)).toEqual([...GARAGE_ARRANGEMENTS.map((x) => x.key), NET_ARRANGEMENT]);
     expect(list.some((x) => x.angle < 90 && x.spots > 0)).toBe(true);
     for (const x of list) expect(garageLayout(outline, cores, null, { ...props, arrangement: x.key }).arrangement).toBe(x.key);
     const auto = garageLayout(outline, cores, null, props);
     // automatisch: eine der Aufstellungen oder zwei Bereiche mit je einer („a+b“), mindestens so viele Plätze wie die beste einzelne ohne Kern in einer Gasse
-    if (auto.arrangement!.includes('+')) expect(auto.spots.length).toBeGreaterThanOrEqual(Math.max(...list.filter((x) => !x.coresInAisles && !x.deadEnds).map((x) => x.spots)) - 1);
+    if (auto.arrangement!.includes('+')) expect(auto.spots.length).toBeGreaterThanOrEqual(Math.max(...list.filter((x) => x.key !== NET_ARRANGEMENT && !x.coresInAisles && !x.deadEnds).map((x) => x.spots)) - 1);
     else expect(list.find((x) => x.key === auto.arrangement)?.spots).toBe(auto.spots.length);
   });
 

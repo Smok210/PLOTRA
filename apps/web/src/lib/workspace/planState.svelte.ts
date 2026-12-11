@@ -18,6 +18,12 @@ class PlanState {
     storage.set('planRoomColors', v);
   }
 
+  /**
+   * Blattdrehung für alle Häuser und Geschosse (Nutzer 11.12.2026: gemeinsame Arbeitsfläche): Grad im Uhrzeigersinn gegenüber
+   * genordet; null = automatisch zum Bildschirmrand (planOrientation.ts autoViewAngle)
+   */
+  viewDeg = $state<number | null>(null);
+
   /** Bearbeitungsmodus des Plan-Blatts (Dok. 52); das Panel links kann ihn anfordern */
   editing = $state(false);
 

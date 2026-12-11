@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { DEAD_END_MAX_M, garageDeadEnds, garageLayout, planGarage } from '../src/garage.js';
-import { garageLevels } from '../src/basement.js';
+import { garageLevels, garagePropsOf } from '../src/basement.js';
 import type { Parking } from '../src/types.js';
 import type { V } from '../src/geometry.js';
 import { writeFileSync } from 'node:fs';
@@ -73,15 +73,17 @@ describe('Prüfstand Tiefgarage (Nutzer 30.11.2026)', () => {
         const outline = (p.footprint as { polygon: V[] }).polygon.map(tw);
         const cores = pr.garage!.cores.map((k) => k.map(tw));
         const ramp = pr.garage!.ramp ? pr.garage!.ramp.map(tw) : null;
-        const r1 = auditGarage(outline, cores, ramp, props, gl.first, gl.obstacles);
+        // mit den Maßen der Garage (Maßstufe, Dok. 116) – nicht den festen Prüfmaßen oben
+        const gp1 = garagePropsOf(pr);
+        const r1 = auditGarage(outline, cores, ramp, gp1, gl.first, gl.obstacles);
         lines.push(fmt(`${w}x${h} UG1`, r1));
         dump(`gen ${w}x${h} UG1`, garageSvg(outline, cores, ramp, gl.first, gl.obstacles, r1.bad));
         // 1. UG mit Kellerzone: jeder Platz erreichbar, Rampe frei
         expect(r1.unreachable, lines.at(-1)).toBe(0);
-        expect(r1.rampOnDrive + r1.rampOnSpotAisle).toBe(0);
-        expect(garageDeadEnds(outline, cores, ramp, props, gl.first, gl.obstacles).far, lines.at(-1)).toBe(0);
+        expect(r1.rampOnDrive + r1.rampOnSpotAisle, lines.at(-1)).toBe(0);
+        expect(garageDeadEnds(outline, cores, ramp, gp1, gl.first, gl.obstacles).far, lines.at(-1)).toBe(0);
         dump(`gen ${w}x${h} UG1`, garageSvg(outline, cores, ramp, gl.first, gl.obstacles, r1.bad));
-        if (gl.levels > 1) lines.push(fmt(`${w}x${h} UG2+`, auditGarage(outline, cores, ramp, props, gl.rest)));
+        if (gl.levels > 1) lines.push(fmt(`${w}x${h} UG2+`, auditGarage(outline, cores, ramp, gp1, gl.rest)));
       }
     }
     if (DUMP) console.log(['', ...lines].join('\n'));

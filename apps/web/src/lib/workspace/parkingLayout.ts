@@ -27,7 +27,7 @@ export function groundParkingLayout(o: PlotraObject): ParkingLayout {
 
 // Underground garage planned by the generator: the engine's garage layout of the object's polygon with
 // its stored cores and ramp – the same function the generator counted with, so drawing and statistics agree.
-import { garageLayout, type GarageLayout } from '@plotra/engine/garage';
+import { garageLayout, garageSizeProps, type GarageLayout } from '@plotra/engine/garage';
 
 const EMPTY_GARAGE: GarageLayout = { spots: [], perimeterLines: [], rampZones: null };
 const garageCache = new WeakMap<object, { key: string; layout: GarageLayout }>();
@@ -37,7 +37,7 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
   const p = (o as ParkingObject).properties;
   const g = p.garage;
   if (!g || p.type === 'ground-parking') return EMPTY_GARAGE;
-  const key = JSON.stringify([o.footprint, o.transformation, g.cores, g.ramp, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, g.angle ?? null, g.arrangement ?? null, g.land ?? null]);
+  const key = JSON.stringify([o.footprint, o.transformation, g.cores, g.ramp, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, g.angle ?? null, g.arrangement ?? null, g.land ?? null, g.sizeLevel ?? null]);
   const c = garageCache.get(o);
   if (c?.key === key) return c.layout;
   const t = o.transformation;
@@ -45,7 +45,7 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
     transformPoints(o.footprint.polygon, t),
     g.cores.map((k) => transformPoints(k, t)),
     g.ramp ? transformPoints(g.ramp, t) : null,
-    { spotWidth: p.spotWidth, spotDepth: p.spotDepth, aisleWidth: p.aisleWidth, arrangement: g.arrangement ?? null, land: g.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: g.angle ?? null }
+    { ...garageSizeProps(p), arrangement: g.arrangement ?? null, land: g.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: g.angle ?? null }
   );
   garageCache.set(o, { key, layout });
   return layout;
@@ -54,7 +54,8 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
 // The garage per level (Nutzerentscheidung 20.11.2026: Statistik = UG-Plan): the 1st basement without the cellar zone
 // of the buildings above it (engine basement.ts, the same function the server statistics count with), deeper levels
 // with the full layout. Count, 3D, UG plan and DXF all read this.
-import { garageLevels, type GarageLevels } from '@plotra/engine/basement';
+import { garageLevels, isPendingGarage, type GarageLevels } from '@plotra/engine/basement';
+import { garageTick } from '../engine/garageJobs.svelte';
 
 const levelsCache = new WeakMap<object, { key: string; levels: GarageLevels | null }>();
 const meshIds = new WeakMap<object, number>();
@@ -74,11 +75,13 @@ export function plannedGarageLevels(o: PlotraObject, objects: readonly PlotraObj
         ? [x.id, x.footprint, x.transformation, (x as ParkingObject).properties.garage, (x as ParkingObject).properties.type, (x as ParkingObject).properties.numberOfStoreys, (x as ParkingObject).properties.isVisible, (x as ParkingObject).properties.aisleWidth]
         : null
   );
+  // Garagen rechnen im Hintergrund (garageJobs.svelte.ts): ein fertiges Ergebnis lässt Aufrufer neu rechnen; Platzhalter nicht merken
+  garageTick();
   const key = JSON.stringify([o.footprint, o.transformation, p.garage, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, p.spotAngle, p.numberOfStoreys, deps]);
   const c = levelsCache.get(o);
   if (c?.key === key) return c.levels;
   const levels = garageLevels(o as never, objects as never);
-  levelsCache.set(o, { key, levels });
+  if (!isPendingGarage(levels)) levelsCache.set(o, { key, levels });
   return levels;
 }
 

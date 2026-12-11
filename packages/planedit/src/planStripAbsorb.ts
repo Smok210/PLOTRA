@@ -22,6 +22,12 @@ import { isMovableWall, wallChain, MIN_CLEAR_M } from './planWall.js';
 const STRIP_TYPES: ReadonlySet<string> = new Set(['DIELE', 'FLUR']);
 /** so nah (m, lichte Weite) muss die Wand an die feste Wand gezogen sein, damit die Absicht gilt */
 const REACH_M = 0.3;
+/**
+ * Schmaler Streifen (lichte Weite bis hierher, m) eines beliebigen Raums vor einer beliebigen Wand (Nutzer 11.12.2026: Innenwand der
+ * Wohnküche läuft mit leichtem Versatz den ganzen Flur entlang – „nach links auf die Wohnungstrennwand schieben, um den Flur zu
+ * verbreitern“): der gezogene Raum nimmt ihn auf; unter der Mindestweite ist der Streifen ohnehin nicht nutzbar
+ */
+const SLIVER_M = MIN_CLEAR_M;
 /** Toleranzen: auf einer Linie, Überdeckung */
 const LINE_M = 0.02;
 const COVER_M = 0.05;
@@ -36,6 +42,8 @@ export interface StripAbsorbPlan {
   fromLabel: string;
   /** neue Fläche des Raums (m², aus dem Wandgraphen) */
   areaM2: number;
+  /** schmaler Streifen eines anderen Raums (keine Flurtür) */
+  sliver?: boolean;
 }
 
 const r4 = (n: number): number => Math.round(n * 10000) / 10000;
@@ -72,7 +80,8 @@ export function stripAbsorbPlan(variant: FpVariant, prior: readonly PlanOp[], wa
     return f && r ? { f, r } : null;
   };
   const R = roomOn(-sign), S = roomOn(sign);
-  if (!R || !S || R.r.id === S.r.id || R.r.unitId !== S.r.unitId || !STRIP_TYPES.has(S.r.type)) return { reason: 'nostrip' };
+  if (!R || !S || R.r.id === S.r.id || R.r.unitId !== S.r.unitId) return { reason: 'nostrip' };
+  const hall = STRIP_TYPES.has(S.r.type);
 
   // Raumseite: die Wände des Raums auf dieser Linie (nicht die ganze Wandlinie – sie läuft z. B. am Schlafraum weiter)
   const side = part.walls.filter((w) => R.f.wallIds.includes(w.id) && w.thickness > 0 && parallel(ax, axisOf(w)) && Math.abs(loc(ax, w.a).o) <= LINE_M && Math.abs(loc(ax, w.b).o) <= LINE_M);
@@ -91,12 +100,21 @@ export function stripAbsorbPlan(variant: FpVariant, prior: readonly PlanOp[], wa
     if (!B || o < B.o) B = { w, o };
   }
   if (!B) return { reason: 'nostrip' };
-  if (isMovableWall(B.w)) return { reason: 'notfixed' };
-  {
-    const la = loc(ax, B.w.a), lb = loc(ax, B.w.b);
-    if (Math.min(la.t, lb.t) > t0 + COVER_M || Math.max(la.t, lb.t) < t1 - COVER_M) return { reason: 'notcovered' };
-  }
   const gap = B.o - B.w.thickness / 2 - th / 2;
+  // Flurstreifen nur vor einer festen Wand; ein schmaler Streifen (unter der Mindestweite) vor jeder Wand und von jedem Raum
+  const sliver = gap <= SLIVER_M + LINE_M;
+  if (!sliver && !hall) return { reason: 'nostrip' };
+  if (!sliver && isMovableWall(B.w)) return { reason: 'notfixed' };
+  {
+    // die Wandlinie davor (auch aus mehreren Stücken in einer Flucht) deckt die Raumseite ganz
+    const span = part.walls
+      .filter((w) => w.thickness > 0 && w.kind !== 'virtuell' && parallel(ax, axisOf(w)) && Math.abs(((loc(ax, w.a).o + loc(ax, w.b).o) / 2) * sign - B!.o) <= LINE_M)
+      .map((w) => { const a = loc(ax, w.a).t, b = loc(ax, w.b).t; return [Math.min(a, b), Math.max(a, b)] as const; })
+      .sort((x, y) => x[0] - y[0]);
+    let reach = t0 + COVER_M;
+    for (const [a, b] of span) if (a <= reach + COVER_M && b > reach) reach = b;
+    if (!span.some(([a]) => a <= t0 + COVER_M) || reach < t1 - COVER_M) return { reason: 'notcovered' };
+  }
   // gezogen bis an (fast) die feste Wand; der Streifen ist schmaler als ein Raum (sonst ist es kein Flurstreifen, sondern ein Raum)
   if (Math.abs(raw) < gap - REACH_M || gap > 2 * MIN_CLEAR_M + 1.6) return { reason: 'nostrip' };
 
@@ -132,7 +150,8 @@ export function stripAbsorbPlan(variant: FpVariant, prior: readonly PlanOp[], wa
   for (const t of [t0, t1]) {
     if (capped(t)) continue;
     const id = newId(`absorb:${wallId}:${t.toFixed(3)}`);
-    ops.push({ op: 'wall.draw', id, a: at(ax, t, oB), b: at(ax, t, 0), ...(door ? { door: true } : {}) });
+    // mit Tür nur zum übrigen Flur (er erschließt weiter); der Rest eines anderen Raums hat seinen Zugang schon
+    ops.push({ op: 'wall.draw', id, a: at(ax, t, oB), b: at(ax, t, 0), ...(door && hall ? { door: true } : {}) });
     door = false;
   }
   // Raumwände dieser Seite löschen (die erste nimmt verbliebene Reste mit; was schon fort ist, entfällt)
@@ -155,7 +174,7 @@ export function stripAbsorbPlan(variant: FpVariant, prior: readonly PlanOp[], wa
     res = tryOps([]);
     if (res.skipped !== res0.skipped) return { reason: 'failed' };
   }
-  return { ops, into: R.r.id, from: S.r.id, intoLabel: rLabel || R.r.type, fromLabel: labelOf(res0.variant, part, S.r.id) ?? S.r.type, areaM2: Math.round(fR.area * 10) / 10 };
+  return { ops, into: R.r.id, from: S.r.id, intoLabel: rLabel || R.r.type, fromLabel: labelOf(res0.variant, part, S.r.id) ?? S.r.type, areaM2: Math.round(fR.area * 10) / 10, ...(hall ? {} : { sliver: true }) };
 }
 
 /** Name eines Modellraums aus der Variante (Raumpolygon um seinen Punkt) */

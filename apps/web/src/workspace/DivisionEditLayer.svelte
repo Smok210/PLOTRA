@@ -108,7 +108,7 @@
   }
 
   const REASON: Record<string, () => string> = {
-    'too-narrow': () => t('A unit would become narrower than 1.5 m.'),
+    'too-narrow': () => t('A unit would become too narrow to plan its rooms.'),
     overlap: () => t('The boundary would run into a core or another unit.'),
     'no-boundary': () => t('This boundary cannot be moved.'),
     'too-small': () => t('A unit would become too small.'),

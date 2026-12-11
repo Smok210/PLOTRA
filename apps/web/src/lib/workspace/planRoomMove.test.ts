@@ -248,7 +248,8 @@ describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
           expect(ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add'), tag).toBe(false);
           const p1 = res.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!;
           expect(p1.furniture.map((f) => f.id).sort(), tag).toEqual(part.furniture.map((f) => f.id).sort());
-          const movedIds = new Set(ops.filter((o) => o.op === 'furniture.move').map((o) => o.id));
+          // mitgenommen: verschoben bzw. angepasst (kürzer/kleiner, furniture.swap – Raumtausch, Nutzer 11.12.2026)
+          const movedIds = new Set(ops.filter((o) => o.op === 'furniture.move' || o.op === 'furniture.swap').map((o) => o.id));
           // Gruppen: verschobene Gruppen stehen vollständig in einem Raum, wenn es vorher so war
           for (const f of p1.furniture) {
             if (f.group === undefined || f.group === f.id) continue;
@@ -264,7 +265,8 @@ describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
             const affected = part.furniture.filter((f) => src.has(f.roomId) || (f.group && part.furniture.find((x) => x.id === f.group && src.has(x.roomId))));
             const stayed = affected.filter((f) => !movedIds.has(f.id));
             expect(stayed.length, tag).toBe(st.left);
-            for (const f of stayed) expect(pose(p1.furniture.find((x) => x.id === f.id)!), `${tag} ${f.id}`).toBe(pose(f));
+            // (Tausch mit Größe: die Wand rückt – Stehengebliebenes an ihr wandert mit)
+            if (!c.push) for (const f of stayed) expect(pose(p1.furniture.find((x) => x.id === f.id)!), `${tag} ${f.id}`).toBe(pose(f));
           }
           movedGroups += movedIds.size ? 1 : 0;
           checked++;

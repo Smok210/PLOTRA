@@ -15,7 +15,7 @@
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, TerrainModObject, ZoneObject } from '../lib/types';
   import { buildingDetailOf } from '../lib/types';
-  import { garageLayout, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
+  import { garageLayout, garageSizeProps, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
   import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
   import { streetViewpoint } from '../lib/workspace/streetView';
@@ -78,6 +78,7 @@
   import { theme } from '../lib/stores/theme.svelte';
   import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
+  import { garageTick } from '../lib/engine/garageJobs.svelte';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -971,6 +972,8 @@
     const on = ws.undergroundView;
     const objs = ws.objects;
     const level = Math.min(ws.undergroundLevel, garageLevels);
+    // Tiefgaragen aus dem Hintergrund (garageJobs.svelte.ts): fertige Garage neu zeichnen
+    garageTick();
     if (!view) return;
     untrack(() => view?.setUnderground(on, objs, level));
   });
@@ -1435,14 +1438,14 @@
       const pr = o.properties;
       const outline = transformPoints(o.footprint.polygon, o.transformation);
       const cores = pr.garage!.cores.map((k) => transformPoints(k, o.transformation));
-      const width = Math.max(pr.aisleWidth ?? 6.5, 5.5);
+      const width = Math.max(garageSizeProps(pr).aisleWidth ?? 6.5, 5.5);
       const ramp = rampNear(outline, p, width);
       if (!ramp) return;
       // Zufahrt nur aus dem Straßenraum: die Einfahrt muss an einer Straßenkante der Zone liegen
       const problem = rampProblem(outline, cores, ramp, width) ?? (rampOnStreet(ramp, streetEdgesOf(ws.objects)) ? null : 'street');
       handleDrag.ramp = problem ? null : ramp;
       view.previewOutline(ramp, true, { p: { x: (ramp[0].x + ramp[1].x) / 2, y: (ramp[0].y + ramp[1].y) / 2 }, snapped: !problem, guides: [] });
-      const n = problem ? 0 : garageLayout(outline, cores, ramp, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth, arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, maxSpotsPerRow: pr.maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null }).spots.length;
+      const n = problem ? 0 : garageLayout(outline, cores, ramp, { ...garageSizeProps(pr), arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, maxSpotsPerRow: pr.maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null }).spots.length;
       editLabel = {
         x: e.clientX,
         y: e.clientY,

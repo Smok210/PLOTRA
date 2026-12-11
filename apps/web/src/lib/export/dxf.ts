@@ -154,6 +154,7 @@ export function setFloorPlanGround(fn: FloorPlanGround | null): void {
 /** Untergeschosse (vereinfachter UG-Plan, basementPlan.ts): zusätzliche Layer für Stellplätze und Rampe */
 export const BASEMENT_LAYERS = {
   spot: { name: 'HK_STELLPLAETZE', color: 8 },
+  column: { name: 'HK_STUETZEN', color: 7 },
   ramp: { name: 'HK_RAMPE', color: 3 }
 } satisfies Record<string, DxfLayer>;
 /** UG-Plan eines Gebäudes, wie ihn der Arbeitsbereich zeigt (Tiefgaragen der Szene); null = kein UG */
@@ -171,6 +172,7 @@ function basementEntities(lv: BasementLevel, L: typeof FLOOR_LAYERS, B: typeof B
   for (const r of [...lv.cores, ...lv.otherCores, ...lv.stairs, ...lv.lifts, ...lv.shafts]) es.push({ kind: 'polyline', layer: L.core.name, pts: world(r) });
   for (const g of lv.garages) {
     for (const s of g.spots) es.push({ kind: 'polyline', layer: B.spot.name, pts: world(s) });
+    for (const s of g.columns ?? []) es.push({ kind: 'polyline', layer: B.column.name, pts: world(s) });
     if (g.ramp) {
       es.push({ kind: 'polyline', layer: B.ramp.name, pts: world(g.ramp) });
       const c = centroid(world(g.ramp));

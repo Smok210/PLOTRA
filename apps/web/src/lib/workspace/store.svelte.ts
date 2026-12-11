@@ -1,6 +1,7 @@
 // Zustand des Szenario-Arbeitsbereichs: Objekte, Auswahl, Werkzeuge, Undo/Redo, Autosave (Debounce 1 s,
 // expectedChecksum, 409/461-Behandlung), Compute-Aufrufe.
 import { planSpotDelta } from './planSpots.svelte';
+import { garagesIdle, garagesRunning } from '../engine/garageJobs.svelte';
 import { schemeDesign, withSchemeDesign } from './facadeScheme';
 import { designOfStyle, siteFacts, suggestStyles } from './facadeSuggest';
 import { detailedPlans } from './detailedPlans.svelte';
@@ -1051,6 +1052,8 @@ export class WorkspaceStore {
    */
   async saveStatistics(): Promise<void> {
     if (this.readOnly || this.saving || this.saveState === 'dirty' || !this.evaluation) return;
+    void this.stats;
+    if (garagesRunning()) await garagesIdle();
     const body = this.saveBody();
     try {
       await evaluationApi.save(this.evaluationId, body);
@@ -1073,6 +1076,13 @@ export class WorkspaceStore {
     }
     this.saving = true;
     this.saveState = 'saving';
+    // Kennzahlen erst mit fertig geplanten Tiefgaragen speichern (Garagen rechnen im Hintergrund, garageJobs.svelte.ts): Statistik
+    // lesen stößt fehlende Garagen an, dann auf sie warten
+    for (let i = 0; i < 3; i++) {
+      void this.stats;
+      if (!garagesRunning()) break;
+      await garagesIdle();
+    }
     const body = this.saveBody();
     try {
       const res = await evaluationApi.save(this.evaluationId, body);

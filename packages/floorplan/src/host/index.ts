@@ -292,7 +292,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    Schenkel daran hängen (96°/11,5 m statt Übergang); Keil: Balkone rechtwinklig, Öffnungen auf ihrer Wand; Engine bemisst Keile für den
  *    tieferen Kern (102°-Ecken mit 6 Geschossen bekamen keine Teilung).
  */
-const DTO_REVISION = 62;
+/* 63 (Nutzer 11.12.2026, händische Teilung: „rechte Winkel in spitzen Ecken“) = bei Teilungen mit Nutzervorgabe greift an spitzen
+ *    Ecken (Innenwinkel unter 90°) das Bauteilmodell (Stufe 4) vor den Stufen 1/2; diese lassen die Wohnung vor dem schrägen Kern
+ *    rechtwinklig (Keil als Loch bzw. im Treppenhaus). Teilung der Engine und stumpfe Ecken unverändert.
+ */
+const DTO_REVISION = 63;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -386,13 +390,23 @@ function skewTry(v: unknown, skew: readonly SkewBend[], rules: SkewRules | undef
     const s = skewTryLegacy(v, skew, rules);
     return 'after' in s ? mark(s.after, 3) : s;
   }
+  // Spitze Ecke (Nutzer 11.12.2026, händische Teilung: „wenn ich die Wohnungsgrenzen ändere, erscheinen wieder die rechten Winkel in
+  // spitzen Ecken“): die Stufen 1/2 drehen jeden Raum starr in die Lage eines Schenkels – die Wohnung am Kern im zweiten Schenkel bleibt
+  // rechtwinklig, der Keil zum schrägen Kern bleibt als Loch bzw. geht ins Treppenhaus. Welche Stufe griff, hing nur an der Lage der
+  // Grenzen (84°-Ecke: Teilung der Engine Stufe 4, dieselbe Teilung mit 0,25–0,5 m verschobener Grenze Stufe 1/2). An spitzen Ecken
+  // bei einer Teilung mit Nutzervorgabe (SkewBend.userTeilung) zuerst das Bauteilmodell (Wände je Schenkel, Keil verteilt), Stufen 1/2
+  // nur, wenn es keine regelsichere Lösung hat. Die Teilung der Engine bleibt bei der bisherigen Reihenfolge: an Leipziger 1 B0 /
+  // Block 2 (84,3°) ist Stufe 1 gewollt („Bild-1-Wohnung rechtwinklig“, skewTrapezKern/micktenPruefregeln/skewCornerG3)
+  const modelFirst = !SKEW_MODEL_OFF && skew.some((b) => b.userTeilung === true && acuteBend(b));
+  const s4first = modelFirst ? skewTryModel(v, skew, rules) : null;
+  if (s4first && 'after' in s4first) return mark(s4first.after, 4);
   const s1 = skewTryStage(v, skew, rules, 1);
   if ('after' in s1) return mark(s1.after, 1);
   // Stufe 2 (Koordinator 17.11.2026: „Plan schlägt Strenge“) nur, wenn Stufe 1 keine Lösung hat
   const s2 = skewTryStage(v, skew, rules, 2);
   if ('after' in s2) return mark(s2.after, 2);
   // Stufe 4 = Bauteilmodell (Dok. 53 E3): Rückdrehen auf dem Modell, Zeichnung neu erzeugt – vor dem Übergang
-  const s4 = SKEW_MODEL_OFF ? { violations: ['Bauteilmodell abgeschaltet'] } : skewTryModel(v, skew, rules);
+  const s4 = s4first ?? (SKEW_MODEL_OFF ? { violations: ['Bauteilmodell abgeschaltet'] } : skewTryModel(v, skew, rules));
   if ('after' in s4) return mark(s4.after, 4);
   // Stufe 3 (Übergang): das Rückdrehen vor E1 (skewLegacy) mit seinen Rückfällen – kein Planverlust gegenüber dem Hauptstand
   const s3 = skewTryLegacy(v, skew, rules);
@@ -458,6 +472,16 @@ function skewTryKnot(v: unknown, skew: readonly SkewBend[], rules: SkewRules | u
     },
   ];
   return mark(after, 3);
+}
+
+/**
+ * Spitze Ecke: Innenwinkel an der Außenecke unter 90° (der zweite Schenkel dreht weiter als im rechten Winkel). rectifyBends: Δ dreht
+ * die rechtwinklige Fassung in die echte Lage; dreht sie im Drehsinn des Knicks weiter, ist die Ecke spitz. Knotenmodul (stumpf) nie.
+ */
+export function acuteBend(b: SkewBend): boolean {
+  if (b.knot) return false;
+  const turn = b.dA.x * b.dBrect.y - b.dA.y * b.dBrect.x;
+  return b.delta * turn > 0;
 }
 
 /** Schalter für Vergleichsläufe (Eck-Matrix vorher/nachher): SKEW_MODEL_OFF=1 überspringt Stufe 4 */
@@ -606,7 +630,10 @@ function skewPlaced<T>(placed: T, skew: readonly SkewBend[]): T {
   // (Bauteilmodell, E3) liegt dazwischen: hinter gleichwertigen Varianten aus Stufe 1/2, vor Stufe 3
   const GR = ['A', 'B', 'C'];
   const gi = (x: unknown) => GR.indexOf(String((x as { grade?: string }).grade ?? 'C'));
-  const worse = (x: number | undefined, y: number | undefined) => (x === 3 && y !== 3) || (x === 4 && (y === 1 || y === 2));
+  // spitze Ecke (skewTry): Bauteilmodell vor den Stufen 1/2
+  const modelFirst = !SKEW_MODEL_OFF && skew.some((b) => b.userTeilung === true && acuteBend(b));
+  const worse = (x: number | undefined, y: number | undefined) =>
+    (x === 3 && y !== 3) || (modelFirst ? (x === 1 || x === 2) && y === 4 : x === 4 && (y === 1 || y === 2));
   const order = kept.map((_, i) => i);
   for (let i = 0; i < order.length; i++) {
     for (let j = order.length - 1; j > i; j--) {

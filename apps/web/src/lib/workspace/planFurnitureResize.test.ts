@@ -23,11 +23,26 @@ const m4 = part.furniture.find((x) => x.id === 'm4')!;
 const span = (p: FpModel, f: FpModelFurniture): [number, number] => { const r = furnitureRect(p, f)!; const ys = r.map((q) => q[1]); return [Math.min(...ys), Math.max(...ys)]; };
 const near = (a: number, b: number, eps = 0.002) => expect(Math.abs(a - b)).toBeLessThan(eps);
 
+describe('Schrank am Ende ziehen (Nutzer 11.12.2026)', () => {
+  it('Schrank von 1,00 auf 1,50 m, mit Umschalt auf 0,50 m-Schritte, nicht unter 0,50 m', () => {
+    const w0: FpModelFurniture = { ...m4, id: 'sx', type: 'kleiderschrank', w: 1, d: 0.6 };
+    const p: FpModel = { ...part, furniture: [...part.furniture.filter((x) => x.id !== 'm4'), w0] };
+    const r = resizeTo(p, w0, 1, 1.5)!;
+    near(r.w, 1.5);
+    expect(r.op).toMatchObject({ op: 'furniture.swap', id: 'sx', type: 'kleiderschrank' });
+    expect(resizeTo(p, w0, 1, 1.37, { module: true })!.w).toBeCloseTo(1.5, 3);
+    expect(resizeTo(p, w0, 0, 0.2)).toMatchObject({ w: 0.5, limited: 'min' });
+  });
+});
+
 describe('Küchenzeile am Ende ziehen', () => {
   it('nur Küchenzeile und Kochinsel mit Bezugswand', () => {
     expect(resizable(m4)).toBe(true);
     expect(resizable({ ...m4, type: 'sofa' })).toBe(false);
     expect(resizable({ ...m4, type: 'kochinsel' })).toBe(true);
+    // Schränke ebenso (Nutzer 11.12.2026)
+    expect(resizable({ ...m4, type: 'kleiderschrank' })).toBe(true);
+    expect(resizable({ ...m4, type: 'einbauschrank' })).toBe(true);
     expect(resizable({ ...m4, refWallId: null })).toBe(false);
   });
 
