@@ -563,7 +563,7 @@ export function planZones(inp: ZoneInput): ZonePlan {
     if (!e) {
       const free = new Uint8Array(cls.length);
       for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
-      e = { rects: rectBoxes(grid, free).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1)) };
+      e = { rects: runRects(grid, free).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1)) };
       zoneMemo.set(key, e);
     }
     return e;
@@ -1031,6 +1031,35 @@ export interface GBlock {
 export function rectBlocks(g: ZoneGrid, free: Uint8Array, wild: Uint8Array): GBlock[] {
   for (let k = 0; k < wild.length; k++) if (wild[k]) return rectBlocksAll(g, free, wild);
   return rectBlocksMemo(g, free);
+}
+
+/**
+ * Zonenzellen als Rechtecke in einem Durchgang (Performance 11.12.2026): Läufe je Rasterstreifen, gleiche Läufe benachbarter Streifen
+ * zusammengefasst. Für inp.farOf zählt nur die Fläche der Zone (Hindernisse im Erreichbarkeitsraster) – die gierige Zerlegung in
+ * größte Rechtecke (rectBlocks) war dort zu teuer (Fall 11 des Korpus: ein Fünftel der Zeit)
+ */
+export function runRects(g: ZoneGrid, free: Uint8Array): { i0: number; i1: number; j0: number; j1: number }[] {
+  const { nu, nv } = g;
+  const at = (i: number, j: number) => free[i * nv + j]!;
+  const out: { i0: number; i1: number; j0: number; j1: number }[] = [];
+  let open = new Map<number, { i0: number; j0: number; j1: number }>();
+  for (let i = 0; i <= nu; i++) {
+    const next = new Map<number, { i0: number; j0: number; j1: number }>();
+    if (i < nu)
+      for (let j = 0; j < nv; ) {
+        if (!at(i, j)) { j++; continue; }
+        let e = j;
+        while (e + 1 < nv && at(i, e + 1)) e++;
+        const key = j * (nv + 1) + e;
+        const prev = open.get(key);
+        next.set(key, prev ?? { i0: i, j0: j, j1: e });
+        if (prev) open.delete(key);
+        j = e + 1;
+      }
+    for (const r of open.values()) out.push({ i0: r.i0, i1: i - 1, j0: r.j0, j1: r.j1 });
+    open = next;
+  }
+  return out;
 }
 
 /** nur die Lage der Rechtecke von rectBlocks (ohne Saumzellen; Zellen und Fläche bleiben leer) */
