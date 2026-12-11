@@ -1086,6 +1086,98 @@ describe('render, chat, misc', () => {
     }
   });
 
+  it('movable trees (Dok. 115 Stufe C): cut out, rearrange for free, blend for credits', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const W = 40;
+    const H = 30;
+    const img = (fill: (x: number, y: number) => [number, number, number]) => {
+      const px = Buffer.alloc(W * H * 4);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) px.set([...fill(x, y), 255], (y * W + x) * 4);
+      return encodePng(W, H, px).toString('base64');
+    };
+    const crown = (x: number, y: number) => (x - 30) ** 2 + (y - 10) ** 2 <= 16;
+    const shade = (x: number, y: number) => x >= 32 && x < 37 && y >= 14 && y < 17;
+    const grey = img(() => [170, 170, 170]);
+    const withTree = img((x, y) => (crown(x, y) ? [60, 120, 50] : shade(x, y) ? [110, 110, 110] : [170, 170, 170]));
+    const treeMap = img((x, y) => (crown(x, y) ? [0, 1, 200] : [0, 0, 0]));
+    let answer = withTree;
+    const calls: any[] = [];
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        calls.push(JSON.parse(String(init.body)));
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: answer } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 100, credits_license_max = 100 WHERE email = ?").run(email);
+      const license = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const tree = { key: 1, id: 't1', kind: 'scenario', foot: { x: 30 / W, y: 14 / H }, top: { x: 30 / W, y: 6 / H }, world: { x: 5, y: 0, z: -3 }, height: 8 };
+      const viewProj = Array.from({ length: 16 }, (_, i) => (i % 5 ? 0 : 1));
+      const r = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: withTree, treeMap, withoutTrees: grey, trees: [tree], viewProj, outputSize: '1K' })
+        .expect(200);
+      expect(r.body.movableTrees).toBe(true);
+      expect(r.body.trees).toBeUndefined();
+      const c0 = await license();
+
+      // freistellen: ein Maskenschritt „Bäume entfernen“, Ebene je Baum
+      answer = grey;
+      calls.length = 0;
+      const t = await request(app).post(`/api/render/${r.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].contents[0].parts[0].text).toContain('remove every tree');
+      expect(t.body.movableTrees).toBeUndefined();
+      expect(t.body.trees.layers).toHaveLength(1);
+      const layer = t.body.trees.layers[0];
+      expect(layer).toMatchObject({ key: 1, id: 't1', kind: 'scenario' });
+      expect(layer.bbox.x).toBeCloseTo(26 / W, 1);
+      expect(t.body.trees.viewProj).toEqual(viewProj);
+      await request(app).get(layer.url).expect(200).expect('Content-Type', /png/);
+      await request(app).get(t.body.trees.clearedUrl).expect(200);
+      expect(await license()).toBe(c0 - 2);
+      // zweimal freistellen kostet nichts mehr
+      await request(app).post(`/api/render/${r.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      expect(await license()).toBe(c0 - 2);
+
+      // verschieben ohne Angleichen: frei, kein Modellaufruf, Baum am neuen Ort
+      calls.length = 0;
+      const a = await request(app)
+        .post(`/api/render/${r.body._id}/arrange`)
+        .set(bearer(token))
+        .send({ moves: [{ key: 1, x: 10 / W, y: 14 / H, scale: 1 }] })
+        .expect(200);
+      expect(calls).toHaveLength(0);
+      expect(await license()).toBe(c0 - 2);
+      expect(a.body.arrangedFrom).toBe(r.body._id);
+      expect(a.body.trees.layers[0].foot.x).toBeCloseTo(10 / W);
+      expect(a.body.trees.layers[0].bbox.x).toBeCloseTo(layer.bbox.x - 20 / W);
+      await request(app).get(a.body.trees.layers[0].url).expect(200);
+      const out = await request(app).get(a.body.imageUrl).buffer(true).expect(200);
+      expect(out.body.length).toBeGreaterThan(50);
+
+      // mit Angleichen: ein Maskenschritt, kostet wie eine Nachbesserung
+      answer = withTree;
+      calls.length = 0;
+      await request(app)
+        .post(`/api/render/${a.body._id}/arrange`)
+        .set(bearer(token))
+        .send({ moves: [{ key: 1, x: 20 / W, y: 20 / H, scale: 1.2 }], blend: true })
+        .expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].contents[0].parts[0].text).toContain('moved to a new place');
+      expect(await license()).toBe(c0 - 4);
+      await request(app).post(`/api/render/${r.body._id}/arrange`).set(bearer(token)).send({ moves: [] }).expect(200);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
   it('signup protection: disposable domains, accounts per network, Turnstile', async () => {
     const realFetch = globalThis.fetch;
     const prev = { ...ctx.cfg };

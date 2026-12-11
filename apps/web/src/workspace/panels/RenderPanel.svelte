@@ -3,6 +3,8 @@
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
+  import { movedBox, moveTree, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { Matrix4 } from 'three';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -270,11 +272,91 @@
     }
   }
   $effect(() => {
-    // anderes Rendering in der Großansicht: Auswahl zurücksetzen
+    // anderes Rendering in der Großansicht: Auswahl und Baumanordnung zurücksetzen
     void lightbox?._id;
     picking = false;
     picked = null;
+    arranging = false;
+    moves = {};
   });
+
+  // Bäume verschieben (Dok. 115 Stufe C): freistellen, ziehen (Größe nach Tiefe), übernehmen oder angleichen, optional im Modell versetzen
+  let arranging = $state(false);
+  let moves = $state<Record<number, TreeMove>>({});
+  let treeBusy = $state<'cut' | 'save' | 'blend' | null>(null);
+  let alsoInModel = $state(true);
+  const treeVp = $derived(lightbox?.trees ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
+  /** einzelne Bäume des Szenarios (Vegetation → Einzelbaum) lassen sich im Modell versetzen; Parks, Reihen und Kataster nicht */
+  const singleTree = (id: string | null) => !!id && ws.objects.some((o) => o.id === id && o.type === 'tree');
+  const movedModelTrees = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => moves[l.key] && l.kind === 'scenario' && singleTree(l.id)).length : 0);
+  async function cutTrees() {
+    if (!lightbox) return;
+    treeBusy = 'cut';
+    try {
+      const res = await renderApi.trees(lightbox._id);
+      spendCredits($quota.data?.fixCredits ?? 2);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      arranging = !!res.trees?.layers.length;
+      if (!res.trees?.layers.length) notify.info(t('No tree could be cut out in this render.'));
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+  let drag: { key: number; dx: number; dy: number; rect: DOMRect } | null = null;
+  function treeDown(e: PointerEvent, key: number) {
+    const layer = lightbox?.trees?.layers.find((l) => l.key === key);
+    const frame = (e.currentTarget as HTMLElement).closest('.result-frame')?.getBoundingClientRect();
+    if (!layer || !frame) return;
+    const foot = moves[key] ?? layer.foot;
+    // Abstand Zeiger ↔ Fuß festhalten, damit der Baum nicht zum Zeiger springt
+    drag = { key, dx: foot.x - (e.clientX - frame.left) / frame.width, dy: foot.y - (e.clientY - frame.top) / frame.height, rect: frame };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function treeMove(e: PointerEvent) {
+    if (!drag || !treeVp || !lightbox?.trees) return;
+    const layer = lightbox.trees.layers.find((l) => l.key === drag!.key)!;
+    const x = (e.clientX - drag.rect.left) / drag.rect.width + drag.dx;
+    const y = (e.clientY - drag.rect.top) / drag.rect.height + drag.dy;
+    const m = moveTree(treeVp, layer, x, y);
+    if (m) moves = { ...moves, [layer.key]: m };
+  }
+  function treeUp() {
+    drag = null;
+  }
+  async function saveTrees(blend: boolean) {
+    if (!lightbox?.trees) return;
+    const list = Object.values(moves);
+    if (!list.length) return;
+    treeBusy = blend ? 'blend' : 'save';
+    try {
+      const res = await renderApi.arrange(lightbox._id, { moves: list.map(({ key, x, y, scale }) => ({ key, x, y, scale })), blend });
+      if (blend) spendCredits($quota.data?.fixCredits ?? 2);
+      // im Modell versetzen: nur Einzelbäume des Szenarios, Fuß aus dem Bild auf den Boden zurückgerechnet
+      if (alsoInModel && !ws.readOnly) {
+        const layers = lightbox.trees.layers;
+        for (const m of list) {
+          const l = layers.find((x) => x.key === m.key);
+          if (!l || l.kind !== 'scenario' || !singleTree(l.id)) continue;
+          const p = toScenario(m.world);
+          ws.update(l.id!, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, x: p.x, y: p.y } } }) as typeof o);
+        }
+      }
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
 
   // Rendering mit echter Umgebung: Google 3D beim Öffnen automatisch an, beim Verlassen wieder in den vorigen Zustand
   const googleAvailable = !!PHOTOREAL_SOURCE;
@@ -428,6 +510,8 @@
       const shot = view.captureForRender({
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
         environment: layeredOn && !!parts,
+        // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
+        trees: style === 'photorealistic' && activeProvider === 'gemini',
         maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
@@ -487,6 +571,9 @@
         lineDrawing: b64(shot.lines),
         ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
         ...(shot.partMap && body.partLegend ? { partMap: b64(shot.partMap) } : {}),
+        ...(shot.treeMap && shot.withoutTrees && shot.trees?.length && shot.viewProj
+          ? { treeMap: b64(shot.treeMap), withoutTrees: b64(shot.withoutTrees), trees: shot.trees.slice(0, 600), viewProj: shot.viewProj }
+          : {}),
         ...(layeredOn && shot.environment && shot.partMap
           ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel) } : {}) }
           : {}),
@@ -878,7 +965,25 @@
   {#if lightbox}
     <div class="result-frame" class:checker={layerView === 'building'}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <img src={lightboxSrc} alt={t('AI render of the scenario')} class:picking onclick={pickAt} />
+      <img src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : lightboxSrc} alt={t('AI render of the scenario')} class:picking onclick={pickAt} />
+      {#if arranging && lightbox.trees}
+        {#each [...lightbox.trees.layers].sort((a, b) => (moves[a.key]?.y ?? a.foot.y) - (moves[b.key]?.y ?? b.foot.y)) as l (l.key)}
+          {@const m = moves[l.key]}
+          {@const b = m ? movedBox(l, m) : l.bbox}
+          <img
+            class="tree-layer"
+            class:moved={!!m}
+            src={l.url}
+            alt={t('Tree')}
+            draggable="false"
+            style="left: {b.x * 100}%; top: {b.y * 100}%; width: {b.w * 100}%; height: {b.h * 100}%"
+            onpointerdown={(e) => treeDown(e, l.key)}
+            onpointermove={treeMove}
+            onpointerup={treeUp}
+            onpointercancel={treeUp}
+          />
+        {/each}
+      {/if}
       {#if picked}
         <span class="pick-dot" style="left: {picked.x * 100}%; top: {picked.y * 100}%"></span>
       {/if}
@@ -896,9 +1001,27 @@
               onchange={(v) => (layerView = v as typeof layerView)}
             />
           {/if}
-          {#if lightbox.editableParts && $quota.data?.layers && layerView === 'result'}
+          {#if lightbox.movableTrees && $quota.data?.layers && layerView === 'result'}
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{t('Make trees movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+          {:else if lightbox.trees?.layers.length && layerView === 'result'}
+            <Button size="small" variant={arranging ? 'primary' : 'secondary'} icon="tree" onclick={() => ((arranging = !arranging), (moves = {}), (picking = false), (picked = null))}>{arranging ? t('Moving trees…') : t('Move trees')}</Button>
+          {/if}
+          {#if lightbox.editableParts && $quota.data?.layers && layerView === 'result' && !arranging}
             <Button size="small" variant={picking ? 'primary' : 'secondary'} icon="target" onclick={() => ((picking = !picking), (picked = null))}>{picking ? t('Click on a surface…') : t('Change a surface')}</Button>
           {/if}
+        </div>
+      {/if}
+      {#if arranging && lightbox.trees}
+        <div class="fix-card">
+          <p class="meta">{t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
+          {#if movedModelTrees}
+            <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
+          {/if}
+          <div class="fix-actions">
+            <Button size="small" disabled={!Object.keys(moves).length || !!treeBusy} onclick={() => (moves = {})}>{t('Reset')}</Button>
+            <Button size="small" loading={treeBusy === 'save'} disabled={!Object.keys(moves).length || !!treeBusy} onclick={() => saveTrees(false)}>{t('Save')}</Button>
+            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!Object.keys(moves).length || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save and blend in ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+          </div>
         </div>
       {/if}
       {#if picked}
@@ -1168,6 +1291,22 @@
   }
   .result-frame.checker img {
     background: repeating-conic-gradient(var(--p-farbe-vertieft) 0 25%, var(--p-farbe-flaeche) 0 50%) 0 0 / 24px 24px;
+  }
+  .result-frame img.tree-layer {
+    position: absolute;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    object-fit: fill;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .result-frame img.tree-layer:active {
+    cursor: grabbing;
+  }
+  .result-frame img.tree-layer.moved {
+    filter: drop-shadow(0 0 1px var(--p-farbe-zustand));
   }
   .result-frame img.picking {
     cursor: crosshair;

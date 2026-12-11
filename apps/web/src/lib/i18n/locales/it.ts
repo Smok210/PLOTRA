@@ -5382,5 +5382,16 @@ const dict: Record<string, string> = {
   "Changing single surfaces is available in paid plans.": "La modifica di singole superfici è disponibile nei piani a pagamento.",
   "No new building is visible in this view.": "In questa vista non è visibile alcun nuovo edificio.",
   "Unknown material.": "Materiale sconosciuto.",
+  "No tree could be cut out in this render.": "In questo render non è stato possibile scontornare alcun albero.",
+  "Make trees movable ({credits} credits)": "Rendi spostabili gli alberi ({credits} crediti)",
+  "Moving trees…": "Spostamento alberi…",
+  "Move trees": "Sposta alberi",
+  "Drag the trees. They get smaller towards the back, as in the model.": "Trascina gli alberi. Verso il fondo diventano più piccoli, come nel modello.",
+  "Also move {n} tree(s) in the 3D model": "Sposta {n} albero/i anche nel modello 3D",
+  "Save and blend in ({credits} credits)": "Salva e integra ({credits} crediti)",
+  "Movable trees are available in paid plans.": "Gli alberi spostabili sono disponibili nei piani a pagamento.",
+  "This render has no tree map.": "Questo render non ha una mappa degli alberi.",
+  "No tree is visible in this render.": "In questo render non è visibile alcun albero.",
+  "The trees of this render are not movable yet.": "Gli alberi di questo render non sono ancora spostabili.",
 };
 export default dict;

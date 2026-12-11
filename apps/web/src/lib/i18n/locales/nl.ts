@@ -5382,5 +5382,16 @@ const dict: Record<string, string> = {
   "Changing single surfaces is available in paid plans.": "Losse vlakken wijzigen is beschikbaar in de betaalde abonnementen.",
   "No new building is visible in this view.": "In dit aanzicht is geen nieuwbouw te zien.",
   "Unknown material.": "Onbekend materiaal.",
+  "No tree could be cut out in this render.": "In deze render kon geen boom worden vrijgesteld.",
+  "Make trees movable ({credits} credits)": "Bomen verplaatsbaar maken ({credits} credits)",
+  "Moving trees…": "Bomen verplaatsen…",
+  "Move trees": "Bomen verplaatsen",
+  "Drag the trees. They get smaller towards the back, as in the model.": "Sleep de bomen. Naar achteren worden ze kleiner, zoals in het model.",
+  "Also move {n} tree(s) in the 3D model": "{n} boom/bomen ook in het 3D-model verplaatsen",
+  "Save and blend in ({credits} credits)": "Opslaan en inpassen ({credits} credits)",
+  "Movable trees are available in paid plans.": "Verplaatsbare bomen zijn beschikbaar in de betaalde abonnementen.",
+  "This render has no tree map.": "Deze render heeft geen bomenkaart.",
+  "No tree is visible in this render.": "In deze render is geen boom te zien.",
+  "The trees of this render are not movable yet.": "De bomen van deze render zijn nog niet verplaatsbaar.",
 };
 export default dict;

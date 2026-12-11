@@ -17,7 +17,7 @@ import { QWEN_LINES_NOTE, QWEN_NEGATIVE, QWEN_PHOTO_PREFIX, generateQwenImage, q
 import type { RenderSize } from '../config.js';
 import { edgeFidelity } from '../lib/renderFidelity.js';
 import { PART_KINDS, analysePartMap, materialFidelity, materialInfo, numberBuildings, type MaterialFidelity, type PartLegendEntry, type PartRegion } from '../lib/renderParts.js';
-import { composeBase, coverage, cutLayer, entryAt, entryMask, layerMasks, maskPng } from '../lib/renderLayers.js';
+import { boxesMask, composeBase, composeTrees, coverage, cutLayer, cutTrees, entryAt, entryMask, layerMasks, maskPng, movedBox, treeLabels, treeRegion, type RenderTree, type TreeLayer } from '../lib/renderLayers.js';
 import {
   ASPECT_RATIOS,
   BACKGROUNDS,
@@ -41,6 +41,8 @@ import {
   WINDOW_FRAMES,
   buildFixPrompt,
   buildPlatePrompt,
+  buildTreeBlendPrompt,
+  buildTreeRemovalPrompt,
   buildRenderPrompt,
   referenceText,
   type RenderPromptInput,
@@ -121,6 +123,24 @@ const renderFields = z
      * LoD2-Nachbarn (nur wenn Google 3D an war: dann ist das Modell die Grundlage der Platte und die Google-Ansicht nur Vorlage).
      */
     layered: z.boolean().optional(),
+    /** verschiebbare Bäume (Stufe C): Baumkarte, Ansicht ohne Bäume, Bäume mit Bildposition und die Projektion der Aufnahme */
+    treeMap: png64.optional(),
+    withoutTrees: png64.optional(),
+    trees: z
+      .array(
+        z.object({
+          key: z.number().int().min(1).max(65535),
+          id: z.string().max(64).nullable(),
+          kind: z.enum(['scenario', 'context']),
+          foot: z.object({ x: z.number(), y: z.number() }),
+          top: z.object({ x: z.number(), y: z.number() }),
+          world: z.object({ x: z.number(), y: z.number(), z: z.number() }),
+          height: z.number().min(0).max(200),
+        }),
+      )
+      .max(600)
+      .optional(),
+    viewProj: z.array(z.number()).length(16).optional(),
     environment: png64.optional(),
     environmentModel: png64.optional(),
     /** Bildposition je Gebäude (−1…1, Mitte der Hülle) für die Nummerierung von links nach rechts */
@@ -194,7 +214,7 @@ export function renderRouter(ctx: Ctx): Router {
   const toJsonRender = (row: RenderRow, admin = false) => {
     // Bauteilkarte: Legende und Bildbereiche nur intern (Prompt, Treue), nicht in der Liste
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partLegend: _pl, partPositions: _pp, partRegions, layerFiles, layerFixes, ...params } = fromJson<Record<string, unknown>>(row.params, {});
+    const { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partLegend: _pl, partPositions: _pp, partRegions, layerFiles, layerFixes, trees: _trees, treeLayers, clearedFile, viewProj, ...params } = fromJson<Record<string, unknown>>(row.params, {});
     const dir = path.posix.dirname(row.image_path);
     const lf = layerFiles as { environment?: string; building?: string } | undefined;
     return {
@@ -209,6 +229,17 @@ export function renderRouter(ctx: Ctx): Router {
       // Ebenen (Dok. 115 Stufe B): Umgebung und Gebäude einzeln; Flächen anklickbar, wenn eine Bauteilkarte da ist
       ...(lf?.environment && lf.building ? { layers: { environmentUrl: `/api/files/${dir}/${lf.environment}`, buildingUrl: `/api/files/${dir}/${lf.building}` } } : {}),
       ...(_pl ? { editableParts: true } : {}),
+      // Bäume (Stufe C): vor dem Freistellen nur „möglich“, danach Ebenen mit Rahmen, Fuß und Projektion fürs Verschieben
+      ...(Array.isArray(_trees) && _trees.length && !treeLayers ? { movableTrees: true } : {}),
+      ...(Array.isArray(treeLayers) && clearedFile
+        ? {
+            trees: {
+              clearedUrl: `/api/files/${dir}/${clearedFile}`,
+              viewProj,
+              layers: (treeLayers as TreeLayer[]).map(({ file, ...t }) => ({ ...t, url: `/api/files/${dir}/${file}` })),
+            },
+          }
+        : {}),
       ...(admin ? { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partRegions, layerFixes } : {}),
     };
   };
@@ -463,7 +494,7 @@ export function renderRouter(ctx: Ctx): Router {
     userId: string;
     result: ModelResult;
     watermark: boolean;
-    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[]; environment?: Buffer; environmentModel?: Buffer };
+    inputs: { png: Buffer; photo?: Buffer; lines?: Buffer; mask?: Buffer; partMap?: Buffer; references?: Buffer[]; environment?: Buffer; environmentModel?: Buffer; treeMap?: Buffer; withoutTrees?: Buffer; extra?: Record<string, Buffer> };
     params: Record<string, unknown>;
     charge: { credits: number; free: boolean } | null;
     size: RenderSize;
@@ -495,6 +526,9 @@ export function renderRouter(ctx: Ctx): Router {
     if (o.inputs.mask) fs.writeFileSync(path.join(abs, 'mask.png'), o.inputs.mask);
     if (o.inputs.partMap) fs.writeFileSync(path.join(abs, 'parts.png'), o.inputs.partMap);
     if (o.inputs.environment) fs.writeFileSync(path.join(abs, 'environment.png'), o.inputs.environment);
+    if (o.inputs.treeMap) fs.writeFileSync(path.join(abs, 'tree-map.png'), o.inputs.treeMap);
+    if (o.inputs.withoutTrees) fs.writeFileSync(path.join(abs, 'without-trees.png'), o.inputs.withoutTrees);
+    for (const [f, b] of Object.entries(o.inputs.extra ?? {})) fs.writeFileSync(path.join(abs, f), b);
     if (o.inputs.environmentModel) fs.writeFileSync(path.join(abs, 'environment-model.png'), o.inputs.environmentModel);
     const layers = o.result.layers;
     let layerFiles: { environment: string; building: string } | undefined;
@@ -593,6 +627,10 @@ export function renderRouter(ctx: Ctx): Router {
     const environment = body.environment ? decode(body.environment) : undefined;
     const environmentModel = body.environmentModel ? decode(body.environmentModel) : undefined;
     if ((environment && !isPng(environment)) || (environmentModel && !isPng(environmentModel))) throw new HttpError(400, 'environment must be a base64 encoded PNG image');
+    const treeMap = body.treeMap ? decode(body.treeMap) : undefined;
+    const withoutTrees = body.withoutTrees ? decode(body.withoutTrees) : undefined;
+    if ((treeMap && !isPng(treeMap)) || (withoutTrees && !isPng(withoutTrees))) throw new HttpError(400, 'treeMap must be a base64 encoded PNG image');
+    const withTrees = !!treeMap && !!withoutTrees && !!body.trees?.length && !!body.viewProj;
     const layered =
       body.layered === true && !free && provider === 'gemini' && size !== '4K' && !!parts && !!environment && (body.style ?? 'photorealistic') === 'photorealistic';
     if (body.layered && !layered) console.log(`[render] Ebenen nicht möglich (free=${free} provider=${provider} size=${size} parts=${!!parts} env=${!!environment} style=${body.style})`);
@@ -650,15 +688,26 @@ export function renderRouter(ctx: Ctx): Router {
         parts,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
         result,
         watermark: free,
-        inputs: { png, photo, lines, mask, partMap: parts?.map, references, environment: layered ? environment : undefined, environmentModel: layered ? environmentModel : undefined },
+        inputs: {
+          png,
+          photo,
+          lines,
+          mask,
+          partMap: parts?.map,
+          references,
+          environment: layered ? environment : undefined,
+          environmentModel: layered ? environmentModel : undefined,
+          ...(withTrees ? { treeMap, withoutTrees } : {}),
+        },
         params: {
           ...params,
+          ...(withTrees ? { trees: body.trees, viewProj: body.viewProj } : {}),
           layered,
           ...(parts ? { partRegions: parts.regions } : {}),
           ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}),
@@ -866,9 +915,20 @@ export function renderRouter(ctx: Ctx): Router {
         layers,
       },
       watermark: false,
-      inputs: { png: read('input.png') ?? base, lines, partMap: s.map, environment: read('environment.png'), environmentModel: read('environment-model.png') },
+      inputs: {
+        png: read('input.png') ?? base,
+        lines,
+        partMap: s.map,
+        environment: read('environment.png'),
+        environmentModel: read('environment-model.png'),
+        treeMap: read('tree-map.png'),
+        withoutTrees: read('without-trees.png'),
+      },
       params: {
         ...s.old,
+        // freigestellte Bäume gehören zum alten Bild; neu freistellen geht mit den mitgenommenen Karten
+        treeLayers: undefined,
+        clearedFile: undefined,
         partLegend: legend,
         partRegions: regions,
         prompt,
@@ -876,6 +936,175 @@ export function renderRouter(ctx: Ctx): Router {
         fix: { building: hit.building, part: hit.part, from: hit.material, to: body.material },
       },
       charge: { credits: cost, free: false },
+      size,
+      net: netHash(ctx, req.ip),
+    });
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /** Rendering mit Baumkarte laden (Stufe C) */
+  const treeSource = (renderId: string, userId: string) => {
+    const src = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(renderId) as RenderRow | undefined;
+    if (!src) throw new HttpError(404, 'Render not found');
+    const ev = getEvaluation(ctx, src.evaluation_id);
+    if (!ev) throw new HttpError(404, 'Scenario not found');
+    requireProject(ctx, userId, ev.project_id, PERMISSIONS.CREATE_EVALUATION);
+    const old = fromJson<Record<string, unknown>>(src.params, {});
+    const dir = path.join(ctx.cfg.filesDir, path.posix.dirname(src.image_path));
+    const read = (f: string) => (fs.existsSync(path.join(dir, f)) ? fs.readFileSync(path.join(dir, f)) : undefined);
+    return { src, ev, old, dir, read };
+  };
+
+  /**
+   * Bäume verschiebbar machen (Dok. 115 Stufe C): Nano Banana 3 entfernt die Bäume samt Schatten (Maske aus Baumkarte und
+   * Schattenvergleich) → baumfreie Platte; jeder Baum wird per Unterschied Ergebnis ↔ Platte freigestellt. Das Rendering bekommt die
+   * Ebenen dazu (gleiche Zeile). Kostet wie eine Flächen-Nachbesserung.
+   */
+  r.post('/render/:renderId/trees', async (req, res) => {
+    const { user } = authOf(req);
+    const t = treeSource(req.params.renderId, user.id);
+    if (user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
+    if (!ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
+    const trees = t.old.trees as RenderTree[] | undefined;
+    const treeMap = t.read('tree-map.png');
+    const withoutTrees = t.read('without-trees.png');
+    const capture = t.read('input.png');
+    if (!trees?.length || !treeMap || !withoutTrees || !capture) throw new HttpError(409, 'This render has no tree map.');
+    if (Array.isArray(t.old.treeLayers)) return res.json(toJsonRender(t.src, isLearningAdmin(ctx, user)));
+    const cost = ctx.cfg.renderFixCredits;
+    if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+
+    let result = fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path));
+    let img = await loadImage(result);
+    if (Math.max(img.width, img.height) > 2048) {
+      const k = 2048 / Math.max(img.width, img.height);
+      const c = createCanvas(Math.round(img.width * k), Math.round(img.height * k));
+      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      result = await c.encode('png');
+      img = await loadImage(result);
+    }
+    const w = img.width;
+    const h = img.height;
+    const labels = await treeLabels(treeMap, w, h);
+    const region = await treeRegion({ labels, capture, withoutTrees, width: w, height: h });
+    if (coverage(region) < 0.0005) throw new HttpError(422, 'No tree is visible in this render.');
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const size: RenderSize = Math.max(w, h) > 1100 ? '2K' : '1K';
+    const cleared = await generateRenderImage(nb3Opts(), {
+      images: [result, await maskPng(region, w, h)],
+      roles: ['BASE_IMAGE', 'MASK'],
+      thinking: 'HIGH',
+      prompt: buildTreeRemovalPrompt(),
+      imageSize: size,
+      aspectRatio,
+    });
+    const cuts = await cutTrees({ result, cleared: cleared.data, labels, region, width: w, height: h });
+    const clearedFile = `trees-cleared.${extOf(cleared.mimeType)}`;
+    fs.writeFileSync(path.join(t.dir, clearedFile), cleared.data);
+    const layers: TreeLayer[] = [];
+    for (const tree of trees) {
+      const cut = cuts.get(tree.key);
+      if (!cut) continue;
+      const file = `tree-${tree.key}.png`;
+      fs.writeFileSync(path.join(t.dir, file), cut.png);
+      layers.push({ ...tree, file, bbox: cut.bbox });
+    }
+    console.log(`[render] Bäume freigestellt: ${layers.length} von ${trees.length}, Bereich ${(coverage(region) * 100).toFixed(1)} %`);
+    ctx.db.transaction(() => {
+      chargeCredits(ctx, user.id, cost, 'render', t.src.id);
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(
+        toJson({ ...t.old, treeLayers: layers, clearedFile }),
+        ctx.cfg.renderCostUsd[size] * cleared.attempts,
+        t.src.id,
+      );
+    })();
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /**
+   * Bäume neu anordnen: Platte + Baumebenen an den neuen Stellen (Fuß x/y in 0…1, Größe × scale) zu einem neuen Rendering. `blend`:
+   * danach gleicht Nano Banana 3 die verschobenen Bäume an (Licht, Schatten, Bodenkontakt) – kostet wie eine Nachbesserung, sonst frei.
+   */
+  r.post('/render/:renderId/arrange', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({
+        moves: z.array(z.object({ key: z.number().int(), x: z.number().min(-0.5).max(1.5), y: z.number().min(-0.5).max(1.5), scale: z.number().min(0.1).max(10) })).max(600),
+        blend: z.boolean().optional(),
+      }),
+      req.body ?? {},
+    );
+    const t = treeSource(req.params.renderId, user.id);
+    const layers = t.old.treeLayers as TreeLayer[] | undefined;
+    const clearedFile = t.old.clearedFile as string | undefined;
+    const cleared = clearedFile ? t.read(clearedFile) : undefined;
+    if (!layers?.length || !cleared) throw new HttpError(409, 'The trees of this render are not movable yet.');
+    const blend = body.blend === true && body.moves.length > 0;
+    if (blend && user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
+    const cost = blend ? ctx.cfg.renderFixCredits : 0;
+    if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const started = Date.now();
+    const moveOf = new Map(body.moves.map((m) => [m.key, m]));
+    const moved = layers.map((l) => {
+      const m = moveOf.get(l.key);
+      return m ? { ...l, bbox: movedBox(l, m, m.scale), foot: { x: m.x, y: m.y }, top: { x: m.x + (l.top.x - l.foot.x) * m.scale, y: m.y + (l.top.y - l.foot.y) * m.scale }, moved: true } : { ...l, moved: false };
+    });
+    const pngs = await Promise.all(layers.map((l) => fs.promises.readFile(path.join(t.dir, l.file))));
+    let image: { data: Buffer; mimeType: string } = {
+      data: await composeTrees(cleared, moved.map((l, i) => ({ png: pngs[i]!, bbox: l.bbox, footY: l.foot.y }))),
+      mimeType: 'image/png',
+    };
+    let attempts = 0;
+    const base = await loadImage(image.data);
+    if (blend) {
+      const w = base.width;
+      const h = base.height;
+      const m = boxesMask(moved.filter((l) => l.moved).map((l) => l.bbox), w, h);
+      const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+      const out = await generateRenderImage(nb3Opts(), {
+        images: [image.data, await maskPng(m, w, h)],
+        roles: ['BASE_IMAGE', 'MASK'],
+        thinking: 'HIGH',
+        prompt: buildTreeBlendPrompt(),
+        imageSize: Math.max(w, h) > 1100 ? '2K' : '1K',
+        aspectRatio,
+      });
+      image = out;
+      attempts = out.attempts;
+    }
+    // neues Rendering: Bäume bleiben verschiebbar (gleiche Ebenen, neue Stellen), Karten und Ebenen der Umgebung kommen mit
+    const extra: Record<string, Buffer> = { [clearedFile!]: cleared };
+    layers.forEach((l, i) => (extra[l.file] = pngs[i]!));
+    for (const f of ['parts.png', 'layer-mask.png', ...(t.old.layerFiles ? Object.values(t.old.layerFiles as Record<string, string>) : [])]) {
+      const b = t.read(f);
+      if (b) extra[f] = b;
+    }
+    const size: RenderSize = Math.max(base.width, base.height) > 1100 ? '2K' : '1K';
+    const row = await storeRender({
+      ev: t.ev,
+      userId: user.id,
+      result: {
+        image,
+        attempts,
+        fidelity: null,
+        materialFidelity: null,
+        model: ctx.cfg.geminiLayerModel,
+        costUsd: ctx.cfg.renderCostUsd[size] * attempts,
+        elapsedMs: Date.now() - started,
+      },
+      watermark: false,
+      inputs: { png: t.read('input.png') ?? image.data, lines: t.read('lines.png'), treeMap: t.read('tree-map.png'), withoutTrees: t.read('without-trees.png'), extra },
+      params: {
+        ...t.old,
+        // eslint-disable-next-line @typescript-eslint/no-unused-vars
+        treeLayers: moved.map(({ moved: _m, ...l }) => l),
+        clearedFile,
+        arrangedFrom: t.src.id,
+        treeBlend: blend,
+        ...(blend ? { prompt: buildTreeBlendPrompt() } : {}),
+      },
+      charge: cost ? { credits: cost, free: false } : null,
       size,
       net: netHash(ctx, req.ip),
     });

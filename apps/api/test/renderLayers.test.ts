@@ -1,6 +1,6 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { describe, expect, it } from 'vitest';
-import { composeBase, coverage, cutLayer, dilate, dropSpecks, entryAt, entryMask, layerMasks, maskPng, raster } from '../src/lib/renderLayers.js';
+import { composeBase, composeTrees, coverage, cutLayer, cutTrees, dilate, dropSpecks, entryAt, entryMask, layerMasks, maskPng, movedBox, raster, treeLabels, treeRegion } from '../src/lib/renderLayers.js';
 import { buildFixPrompt, buildPlatePrompt, buildRenderPrompt } from '../src/lib/renderPrompts.js';
 
 const W = 200;
@@ -98,5 +98,41 @@ describe('Ebenen (Dok. 115 Stufe B)', () => {
     expect(insert).not.toMatch(/Atmosphere:/);
     expect(insert).not.toMatch(/Surroundings:/);
     expect(buildFixPrompt('roof', 'extensive green roof')).toMatch(/roof surface.*\n.*extensive green roof/);
+  });
+});
+
+describe('Bäume als Ebenen (Dok. 115 Stufe C)', () => {
+  it('stellt zwei Bäume getrennt frei, schließt Löcher im Laub und setzt sie verschoben wieder ein', async () => {
+    // Baum 1 links mit Loch in Bodenfarbe (Laub wie Rasen), Baum 2 rechts
+    const result = png('#7a9a60', [
+      [30, 20, 30, 50, '#2f5a25'],
+      [42, 40, 4, 4, '#7a9a60'],
+      [130, 30, 25, 40, '#3a6a30'],
+    ]);
+    const cleared = png('#7a9a60');
+    const treeMap = png('#000000', [
+      [32, 22, 26, 46, 'rgb(0,1,200)'],
+      [132, 32, 21, 36, 'rgb(0,2,200)'],
+    ]);
+    const labels = await treeLabels(treeMap, W, H);
+    expect(labels[45 * W + 40]).toBe(1);
+    expect(labels[50 * W + 140]).toBe(2);
+    const region = await treeRegion({ labels, capture: result, withoutTrees: cleared, width: W, height: H });
+    const cuts = await cutTrees({ result, cleared, labels, region, width: W, height: H });
+    expect([...cuts.keys()].sort()).toEqual([1, 2]);
+    const one = cuts.get(1)!;
+    expect(one.bbox.x * W).toBeCloseTo(30, -0.5);
+    const r1 = await raster(one.png, Math.round(one.bbox.w * W), Math.round(one.bbox.h * H));
+    // Loch (42…46, 40…44) ist geschlossen
+    const lx = 44 - Math.round(one.bbox.x * W);
+    const ly = 42 - Math.round(one.bbox.y * H);
+    expect(r1.data[(ly * r1.width + lx) * 4 + 3]).toBeGreaterThan(200);
+    // Baum 1 um 60 px nach rechts: alte Stelle frei, neue Stelle dunkel
+    const foot = { x: 45 / W, y: 70 / H };
+    const b = movedBox({ bbox: one.bbox, foot }, { x: 105 / W, y: 70 / H }, 1);
+    const out = await raster(await composeTrees(cleared, [{ png: one.png, bbox: b, footY: 0.7 }]), W, H);
+    const at = (x: number, y: number) => out.data[(y * W + x) * 4 + 1]!;
+    expect(at(36, 30)).toBeGreaterThan(140);
+    expect(at(96, 30)).toBeLessThan(110);
   });
 });

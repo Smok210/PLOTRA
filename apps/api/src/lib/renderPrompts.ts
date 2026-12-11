@@ -604,3 +604,21 @@ export function nearestAspectRatio(width: number, height: number): Of<typeof ASP
   }
   return best;
 }
+
+/** Bäume entfernen (Dok. 115 Stufe C): baumfreie Platte, aus der die Bäume als Ebenen freigestellt werden */
+export function buildTreeRemovalPrompt(): string {
+  return [
+    'Edit only the white area of the mask (the second image): remove every tree, shrub crown and tree shadow inside it from the first image.',
+    'Fill the gaps with exactly what would be behind and below them – ground, lawn, paving, pavement, road markings, facades, windows or sky – continuing the surrounding surfaces, perspective, light and shadows.',
+    'Do not add any new object, person, car or plant. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+/** verschobene Bäume angleichen: Licht, Schatten, Kontakt zum Boden, ohne Form und Ort zu ändern */
+export function buildTreeBlendPrompt(): string {
+  return [
+    'Edit only the white area of the mask (the second image). It contains trees that were moved to a new place in this photograph.',
+    'Blend them in: match their light, colour and sharpness to the photograph, give them a natural contact with the ground and draw their cast shadows in the same direction and softness as the other shadows in the image. Remove any leftover halo or cut edge around them.',
+    'Keep every tree where it is, with its shape and size. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
+}

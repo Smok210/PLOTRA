@@ -5382,5 +5382,16 @@ const dict: Record<string, string> = {
   "Changing single surfaces is available in paid plans.": "Att ändra enskilda ytor finns i de betalda planerna.",
   "No new building is visible in this view.": "I den här vyn syns ingen ny byggnad.",
   "Unknown material.": "Okänt material.",
+  "No tree could be cut out in this render.": "Inget träd kunde frilägas i den här renderingen.",
+  "Make trees movable ({credits} credits)": "Gör träden flyttbara ({credits} krediter)",
+  "Moving trees…": "Flyttar träd…",
+  "Move trees": "Flytta träd",
+  "Drag the trees. They get smaller towards the back, as in the model.": "Dra träden. Längre bak blir de mindre, som i modellen.",
+  "Also move {n} tree(s) in the 3D model": "Flytta även {n} träd i 3D-modellen",
+  "Save and blend in ({credits} credits)": "Spara och anpassa ({credits} krediter)",
+  "Movable trees are available in paid plans.": "Flyttbara träd finns i de betalda planerna.",
+  "This render has no tree map.": "Den här renderingen har ingen trädkarta.",
+  "No tree is visible in this render.": "I den här renderingen syns inget träd.",
+  "The trees of this render are not movable yet.": "Träden i den här renderingen är ännu inte flyttbara.",
 };
 export default dict;

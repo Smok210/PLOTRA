@@ -414,6 +414,10 @@ export interface Render {
   editableParts?: boolean;
   /** Umgebungsplatte kam aus dem Zwischenspeicher (nur ein Bild abgerechnet) */
   plateCached?: boolean;
+  /** Stufe C: Bäume lassen sich freistellen (Baumkarte vorhanden, noch nicht freigestellt) */
+  movableTrees?: boolean;
+  /** Stufe C: freigestellte Bäume – baumfreie Platte, Projektion der Aufnahme, Ebenen mit Rahmen und Fuß */
+  trees?: { clearedUrl: string; viewProj: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
   [k: string]: unknown;
 }
 
