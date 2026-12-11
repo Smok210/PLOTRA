@@ -41,7 +41,7 @@
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
   import type { BuildingObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
-  import { sheetAngle } from '../lib/workspace/planOrientation';
+  import { autoViewAngle, houseViewAngle, viewTf } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
@@ -105,20 +105,35 @@
   // echten Lage, je Haus das gewählte Geschoss (oder sein nächstes Wohngeschoss); ein Klick öffnet das Haus
   const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
   const overview = $derived(!building && allBuildings.length > 1);
+  // Gemeinsame Arbeitsfläche (Nutzer 11.12.2026): eine Blattdrehung für alle Häuser und Geschosse – automatisch zum Bildschirmrand,
+  // genordet oder ein fester Winkel (plan.viewDeg); das gewählte Haus wird nicht mehr für sich eingedreht, die übrigen Häuser liegen
+  // daneben in ihrer echten Lage
+  const planHouses = $derived(building && !allBuildings.some((b) => b.id === building.id) ? [...allBuildings, building] : allBuildings);
+  const autoTheta = $derived(autoViewAngle(planHouses.map((b) => ({ ring: sheetFrame(b, ws.objects).angleRing, rotation: b.transformation.rotation }))));
+  const theta = $derived(plan.viewDeg !== null ? (plan.viewDeg * Math.PI) / 180 : autoTheta);
+  /** Welt → Blatt; im Einzelhaus liegt der Ursprung im gewählten Haus (dessen Gebäudekoordinaten bleiben die des Editors) */
+  const toSheet = $derived(viewTf(theta, building ? building.transformation.position : { x: 0, y: 0 }));
+  /** Gebäudekoordinaten eines Hauses → Blatt */
+  const houseTf = (b: BuildingObject): Tf => {
+    const pos = b.transformation.position;
+    const r = rotationToRad(b.transformation.rotation);
+    const c = Math.cos(r), sn = Math.sin(r);
+    const w = toSheet;
+    return (x, y) => w(x * c - y * sn + pos.x, x * sn + y * c + pos.y);
+  };
+  /** Häuser neben dem gewählten (bzw. alle in der Übersicht) */
+  const otherHouses = $derived(overview ? allBuildings : building ? allBuildings.filter((b) => b.id !== building.id) : []);
   /** Haus unter dem Zeiger (Übersicht): nur dessen Name wird eingeblendet */
   let hoverHouse = $state<string | null>(null);
   type Tf = (x: number, y: number) => [number, number];
   /** EG-Varianten als Einträge des Blatts (wie die Grundrisse der Obergeschosse) */
   const groundItems = (buildingId: string, vs: { blockIndex: number; variant: FpVariant }[]) => vs.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1' as const, buildingId, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false }));
   const houses = $derived.by(() => {
-    if (!overview || plan.floor < 0) return [];
-    return allBuildings.map((b) => {
+    if (plan.floor < 0) return [];
+    return otherHouses.map((b) => {
       const fl = unitFloors(b);
       const f = fl.includes(plan.floor) ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
-      const pos = b.transformation.position;
-      const r = rotationToRad(b.transformation.rotation);
-      const c = Math.cos(r), sn = Math.sin(r);
-      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const tf = houseTf(b);
       const busy = detailedPlans.running(b.id);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
@@ -134,16 +149,16 @@
    * Plan enthält die Räume und Kerne der übrigen Häuser darüber)
    */
   const ugHouses = $derived.by(() => {
-    if (!overview || plan.floor >= 0) return [];
-    const out = allBuildings.flatMap((b) => {
+    if (plan.floor >= 0) return [];
+    // Einzelhaus: Häuser derselben Tiefgarage zeigt schon dessen Plan (Räume und Kerne darüber)
+    const gid = (b: BuildingObject) => garageOwner(b, ws.objects)?.id ?? b.id;
+    const list = overview ? otherHouses : otherHouses.filter((b) => !building || gid(b) !== gid(building));
+    const out = list.flatMap((b) => {
       // übrige Häuser einer gemeinsamen Garage: nur innerhalb ihres eigenen Umrisses (ihre Nebenräume und Kerne), darüber gezeichnet
-      const clip = !!garageOwner(b, ws.objects);
+      const clip = overview && !!garageOwner(b, ws.objects);
       const u = ugPlansOf(b, ws.objects, -plan.floor);
       if (!u) return [];
-      const pos = b.transformation.position;
-      const r = rotationToRad(b.transformation.rotation);
-      const c = Math.cos(r), sn = Math.sin(r);
-      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const tf = houseTf(b);
       const vs = u.variants.map((x) => { const cm = planEditor.committed(b.id, x.blockIndex); return cm?.res.parts ? { blockIndex: x.blockIndex, variant: cm.res.variant } : x; });
       return [{ b, tf, lv: u.lv, det: groundItems(b.id, vs), clip: clip ? u.lv.above.map((r) => dTf(r, tf)).join(' ') : null }];
     });
@@ -1530,7 +1545,8 @@
 
   // gemeinsamer Rahmen aller Geschosse und des UG (sheetFrame.ts): das Gebäude bleibt beim Geschosswechsel an seiner Stelle
   const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
-  const ang = $derived(building ? sheetAngle(frame?.angleRing ?? fp?.outline[0] ?? fp?.units[0]?.ring, building.transformation.rotation) : 0);
+  // Blattwinkel in Gebäudeachsen: gemeinsame Drehung minus Hausdrehung
+  const ang = $derived(building ? theta - rotationToRad(building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
@@ -1606,14 +1622,20 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    if (overview) {
-      // derselbe Ausschnitt in allen Geschossen samt EG und UG (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026)
-      for (const r of overviewFrameRings(allBuildings, ws.objects))
-        for (const [x, y] of r) {
-          minX = Math.min(minX, x); minY = Math.min(minY, -y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, -y);
-        }
-      return { minX, minY, maxX, maxY };
-    }
+    // derselbe Ausschnitt in allen Geschossen samt EG und UG (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026); im Einzelhaus
+    // mit den übrigen Häusern (gemeinsame Arbeitsfläche, Nutzer 11.12.2026)
+    for (const r of overviewFrameRings(otherHouses, ws.objects))
+      for (const [x, y] of r) {
+        const [X, Y] = toSheet(x, y);
+        minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+      }
+    if (overview) return { minX, minY, maxX, maxY };
+    const own = ownBox;
+    return { minX: Math.min(minX, own.minX), minY: Math.min(minY, own.minY), maxX: Math.max(maxX, own.maxX), maxY: Math.max(maxY, own.maxY) };
+  });
+  /** Rahmen des gewählten Hauses auf dem Blatt (Ausschnitt beim Öffnen) */
+  const ownBox = $derived.by(() => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const r of [...(frame?.rings ?? []), ...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
@@ -1648,6 +1670,17 @@
     zoom = 1;
     origin = null;
   }
+  /** Ausschnitt auf das gewählte Haus (die übrigen Häuser bleiben rundherum sichtbar); Übersicht: ganzes Blatt */
+  function focusOwn() {
+    const o = ownBox;
+    if (overview || !building || !Number.isFinite(o.minX) || !otherHouses.length) return fit();
+    const pad = Math.max(o.maxX - o.minX, o.maxY - o.minY) * 0.08 + 1.5;
+    const w = o.maxX - o.minX + 2 * pad, h = o.maxY - o.minY + 2 * pad + 3;
+    const k = Math.min(MAX_ZOOM, Math.max(1, Math.min(base.w / w, base.h / h)));
+    if (k <= 1.05) return fit();
+    zoom = k;
+    origin = { x: (o.minX + o.maxX) / 2 - base.w / k / 2, y: (o.minY + o.maxY) / 2 - base.h / k / 2 };
+  }
   // Ausschnitt wie im zuletzt gezeigten Geschoss (gleiches Blatt, auch EG und UG): kein Sprung beim Geschosswechsel (Nutzer
   // 08.12.2026); ein anderes Haus (oder die Übersicht) hat ein anderes Blatt und beginnt mit dem ganzen Plan
   $effect(() => {
@@ -1656,7 +1689,7 @@
       if (sheetView.base === k) {
         zoom = sheetView.zoom;
         origin = sheetView.origin;
-      } else fit();
+      } else focusOwn();
     });
   });
   $effect(() => {
@@ -2636,17 +2669,20 @@
     onKey(e);
   }
 
-  /** north on the sheet: world north in building axes, then the sheet rotation (degrees, clockwise from up) */
-  const north = $derived.by(() => {
-    if (!building || overview) return 0;
-    const r = -rotationToRad(building.transformation.rotation);
-    const [X, Y] = rot(-Math.sin(r), Math.cos(r));
-    return (Math.atan2(X, -Y) * 180) / Math.PI;
-  });
+  /** north on the sheet (degrees, clockwise from up) = gemeinsame Blattdrehung */
+  const north = $derived((theta * 180) / Math.PI);
+  // Ausrichtung (Nutzer 11.12.2026): Nordpfeil-Klick nordet (nochmals: zurück zum Bildschirmrand), Drehen nach Winkel
+  let turnOpen = $state(false);
+  const setViewDeg = (v: number | null) => {
+    plan.viewDeg = v === null ? null : Math.round((((v % 360) + 540) % 360 - 180) * 10) / 10;
+  };
+  const toggleNorth = () => setViewDeg(plan.viewDeg === 0 ? null : 0);
   const scaleBar = $derived(fp || overview ? { x: box.minX, y: box.maxY + 1.8 } : null);
   const fs0 = $derived(overview ? Math.max(1.4, Math.min(5, Math.max(box.maxX - box.minX, box.maxY - box.minY) / 32)) : fp ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
   /** lettering grows slower than the plan, so zooming in makes room for labels */
   const fs = $derived(fs0 / Math.pow(zoom, 0.6));
+  /** Beschriftung der übrigen Häuser: wie im Einzelhaus (Übersicht: Maßstab eines Hauses, nicht des ganzen Blatts) */
+  const ctxFs = $derived(overview ? 0.9 / Math.pow(zoom, 0.6) : fs);
   /** width and height of a ring on the sheet */
   const span = (r: Ring): [number, number] => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -2779,16 +2815,17 @@
             <line x1="0" y1="0" x2="0" y2="0.6" stroke={dk ? PAL_DARK.fog100 : PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
-        {#if overview && plan.floor < 0}
+        {#snippet ugOthers()}
           {#each ugHouses as h (h.b.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             {#if h.clip}<clipPath id="{clipId}-ug-{h.b.id.replace(/[^0-9a-z]/gi, '-')}"><path d={h.clip} /></clipPath>{/if}
             <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} clip-path={h.clip ? `url(#${clipId}-ug-${h.b.id.replace(/[^0-9a-z]/gi, '-')})` : undefined} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
-              <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+              <DetailedPlanLayer items={h.det} tf={h.tf} fs={ctxFs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
               <GarageMarksLayer garages={h.lv.garages} tf={h.tf} ink={SK.graphite100} fill={SK.fog10} />
             </g>
           {/each}
-        {:else if overview}
+        {/snippet}
+        {#snippet upperOthers()}
           {#each houses as h, hi (h.b.id)}
             {#if h.fp}
               {@const hfp = h.fp}
@@ -2812,7 +2849,7 @@
                   {/if}
                 {/each}
                 {#if h.det.length}
-                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={ctxFs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
                 {:else}
                   {#each hfp.cores as r, i (i)}
                     <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -2832,7 +2869,14 @@
               </g>
             {/if}
           {/each}
+        {/snippet}
+        {#if overview && plan.floor < 0}
+          {@render ugOthers()}
+        {:else if overview}
+          {@render upperOthers()}
         {:else if fp}
+        <!-- übrige Häuser auf derselben Arbeitsfläche (Nutzer 11.12.2026), ein Klick öffnet sie -->
+        {#if plan.floor < 0}{@render ugOthers()}{:else}{@render upperOthers()}{/if}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
         <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
         {#each envEdges as eb, i (i)}<path d={d(eb.quad.map((q) => [q.x, q.y] as [number, number]))} fill={PAL.graphite100} stroke="none" pointer-events="none" />{/each}
@@ -3149,12 +3193,24 @@
       {#if editing}<PlanToolBar tool={draw.tool} guides={draw.guides.length} onselect={selectDrawTool} onclearguides={() => draw.clearGuides()} />{/if}
       {#if editing}<PlanSnapBar on={snapOn} kinds={snapKinds} ontoggle={toggleSnapKind} onmaster={toggleSnap} />{/if}
       {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} ground={groundPlans ? groundPlans.map((g) => ({ blockIndex: g.blockIndex, variant: g.variant })) : null} />{/if}
-      <div class="north" title={t('North')} aria-label={t('North')}>
-        <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
-          <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-          <path d="M12 3 12 15.6 6.5 19Z" fill="currentColor" />
-        </svg>
-        <span>N</span>
+      <div class="orient">
+        <button class="north" type="button" title={plan.viewDeg === 0 ? t('Align with screen edge') : t('Align north')} aria-label={plan.viewDeg === 0 ? t('Align with screen edge') : t('Align north')} aria-pressed={plan.viewDeg === 0} onclick={toggleNorth}>
+          <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
+            <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M12 3 12 15.6 6.5 19Z" fill="currentColor" />
+          </svg>
+          <span>N</span>
+        </button>
+        <IconButton size="small" icon="rotate" label={t('Rotate plan')} pressed={turnOpen} placement="left" onclick={() => (turnOpen = !turnOpen)} />
+        {#if turnOpen}
+          <div class="turn" role="group" aria-label={t('Rotate plan')}>
+            <label class="turn-deg"><input type="number" step="1" value={Math.round(north)} aria-label={t('Plan rotation in degrees')} onchange={(e) => { const v = Number(e.currentTarget.value.replace(',', '.')); if (Number.isFinite(v)) setViewDeg(v); }} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />°</label>
+            <IconButton size="small" icon="refresh" label={t('Rotate 90°')} placement="left" onclick={() => setViewDeg(north + 90)} />
+            <IconButton size="small" icon="fit" label={t('Align with screen edge')} pressed={plan.viewDeg === null} placement="left" onclick={() => setViewDeg(null)} />
+            <IconButton size="small" icon="north" label={t('Align north')} pressed={plan.viewDeg === 0} placement="left" onclick={() => setViewDeg(0)} />
+            {#if building}<IconButton size="small" icon="building" label={t('Align with this house')} placement="left" onclick={() => setViewDeg((houseViewAngle(frame?.angleRing ?? fp?.outline[0], building.transformation.rotation) * 180) / Math.PI)} />{/if}
+          </div>
+        {/if}
       </div>
       {#if envLegend}
         <!-- Legende der farbigen Fassadenränder (02.12.2026): schwebend unten links, damit sie auch bei schmalem Blatt
@@ -3425,15 +3481,58 @@
   .canvas:focus-visible {
     box-shadow: inset 0 0 0 2px var(--zustand);
   }
-  .north {
+  .orient {
     position: absolute;
-    top: 14px;
-    right: 16px;
+    top: 10px;
+    right: 12px;
     display: grid;
     justify-items: center;
+    gap: 4px;
+  }
+  .north {
+    display: grid;
+    justify-items: center;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--r-bedien, 8px);
+    background: none;
     color: var(--tinte-2);
     font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
-    pointer-events: none;
+    cursor: pointer;
+  }
+  .north:hover,
+  .north:focus-visible {
+    color: var(--tinte-1, currentColor);
+    background: var(--white);
+    box-shadow: var(--ui-float-shadow);
+  }
+  .north svg {
+    transition: transform 0.2s ease;
+  }
+  .turn {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 4px;
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+  }
+  .turn-deg {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    font: var(--p-schrift-12, 12px)/1 var(--font-family-mono);
+    color: var(--tinte-2);
+  }
+  .turn-deg input {
+    width: 44px;
+    height: 26px;
+    padding: 0 4px;
+    border: 1px solid var(--kante, #ddd);
+    border-radius: 6px;
+    font: inherit;
+    text-align: right;
   }
   /* Zoom als Schwebeleiste (Radius 10, Haarlinie + Schwebeschatten), Prozent als Wert */
   .zoom {

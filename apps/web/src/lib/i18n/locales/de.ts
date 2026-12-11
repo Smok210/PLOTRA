@@ -5408,5 +5408,10 @@ const dict: Record<string, string> = {
   "Completed the plan ({n} steps)": "Plan vervollständigt ({n} {n:Schritt|Schritte})",
   "Room moved – {room} is now smaller than its minimum area.": "Raum versetzt – {room} ist jetzt kleiner als seine Mindestfläche.",
   "{text} (leaves {room} too small)": "{text} (macht {room} zu klein)",
+  "Align north": "Nach Norden ausrichten",
+  "Align with screen edge": "Zum Bildschirmrand ausrichten",
+  "Align with this house": "An diesem Haus ausrichten",
+  "Rotate plan": "Plan drehen",
+  "Plan rotation in degrees": "Plandrehung in Grad",
 };
 export default dict;
