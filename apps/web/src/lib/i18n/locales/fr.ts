@@ -5416,5 +5416,6 @@ const dict: Record<string, string> = {
   "Release to add the narrow strip of the {from} to the {into}.": "Relâchez pour intégrer la bande étroite de {from} à {into}.",
   "A unit would become too narrow to plan its rooms.": "Un logement deviendrait trop étroit pour y planifier les pièces.",
   "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Deux parkings souterrains se superposent (deux rampes, moins de places). Supprimez-en un à l’étape Stationnement.",
+  'Planning underground garage …': 'Planification du parking souterrain …',
 };
 export default dict;

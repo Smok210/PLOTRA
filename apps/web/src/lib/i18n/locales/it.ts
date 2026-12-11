@@ -5416,5 +5416,6 @@ const dict: Record<string, string> = {
   "Release to add the narrow strip of the {from} to the {into}.": "Rilascia per unire la striscia stretta di {from} a {into}.",
   "A unit would become too narrow to plan its rooms.": "Un alloggio diventerebbe troppo stretto per pianificarne le stanze.",
   "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Due autorimesse interrate si sovrappongono (due rampe, meno posti auto). Eliminane una nel passaggio Parcheggio.",
+  'Planning underground garage …': 'Pianificazione del parcheggio sotterraneo …',
 };
 export default dict;

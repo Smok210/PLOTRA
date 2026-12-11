@@ -11,6 +11,7 @@ import { pointInRing, type P, type Ring } from './floorPlan';
 import { frameOf, sharedSegments } from './groundFloorPlan';
 import { outerWallBand } from './outerWall';
 import type { GroundFloorPlan, GroundRoom } from './groundFloorPlan';
+import { unreliefPoint, type Unrelief } from './groundUnrelief';
 
 type Plans = readonly { blockIndex: number; variant: FpVariant }[];
 
@@ -120,8 +121,11 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   const near = (p: P, tol: number) => inMulti(p, coreR) || distEdge(p, coreR) <= tol;
   const exteriorDoors = gp.blocks.flatMap((b) => b.doors.filter((d) => d.kind !== 'inner'));
 
-  for (const { variant, blockIndex } of plans.filter((p) => gp.blocks.some((b) => b.blockIndex === p.blockIndex))) {
-    const M = drawFromModel(variant);
+  // Regelgrundrisse ohne Vorsprünge (groundFloorOf); das Bauteilmodell darin hat sie noch – Fenster daraus rücken zurück
+  const srcs: { blockIndex: number; variant: FpVariant; unrelief?: Unrelief }[] = gp.sources ?? plans;
+  for (const { variant, blockIndex, unrelief } of srcs.filter((p) => gp.blocks.some((b) => b.blockIndex === p.blockIndex))) {
+    const M0 = drawFromModel(variant);
+    const M = M0 && unrelief ? { ...M0, windows: M0.windows.map((w) => ({ ...w, ...(w.frame ? { frame: w.frame.map((q) => unreliefPoint(q, unrelief)) } : {}), lines: w.lines.map((l) => l.map((q) => unreliefPoint(q, unrelief)) as typeof l) })) } : M0;
     const parts = parseFpModel(variant);
     if (!M || !parts) continue;
     // Kernzeichnung: Formen, deren Mitte im Kern des EG liegt (der Stichflur des OG ist im EG Foyer bzw. Gewerbe)

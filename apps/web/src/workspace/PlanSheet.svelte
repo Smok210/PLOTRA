@@ -100,6 +100,7 @@
   import { evalExpr } from '../lib/workspace/planExpr';
   import { furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
   import type { FpVariant, PtM } from '../lib/workspace/floorPlanDto';
+  import { garagesPending } from '../lib/engine/garageJobs.svelte';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -302,7 +303,18 @@
   /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
   const canEdit = $derived(mode === 'final' && !!building && selfMain && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
-  $effect(() => { if (!canEdit && editing) stopEditing(); });
+  // Bearbeitbarkeit fällt kurz weg, solange das UG auf seine Tiefgarage wartet (Garagen rechnen im Hintergrund, garageJobs.svelte.ts):
+  // dann pausiert der Modus und setzt danach wieder ein (plan.editing bleibt) – Nutzer 11.12.2026: „Räume im UG lassen sich nicht
+  // verschieben“; beendet wird er beim Hauswechsel, im Nur-Lesen oder ohne Plan
+  $effect(() => {
+    if (canEdit || !editing) return;
+    if (plan.floor < 0 && garagesPending() && !ws.readOnly) {
+      editing = false;
+      grab = null;
+      tool = null;
+      draw.setTool(null);
+    } else stopEditing();
+  });
   /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
   const viewLock = $derived.by((): LockReason | null => {
     if (canEdit || ws.readOnly) return null;
@@ -2847,6 +2859,7 @@
         {#if dividing && building && divisionBlocks.some((k) => hasUserDivision(building, k))}<Button size="small" variant="ghost" icon="refresh" onclick={resetDivision}>{t('Automatic division')}</Button>{/if}
         <Button size="small" variant={dividing ? 'primary' : 'secondary'} icon={dividing ? 'check' : 'division'} onclick={() => { dividing = !dividing; mergeFrom = null; }} data-testid="division-edit-toggle">{dividing ? t('Done') : t('Edit division')}</Button>
       {/if}
+      {#if plan.floor < 0 && garagesPending()}<span class="garage-wait" role="status">{t('Planning underground garage …')}</span>{/if}
       {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
       {#if viewLock && !editing}
         <!-- gesperrte Ansicht: Knopf ausgegraut, der Grund beim Überfahren bzw. Anklicken -->
@@ -3760,6 +3773,11 @@
     line-height: var(--p-zeile-klein);
     pointer-events: none;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+  }
+  .garage-wait {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    white-space: nowrap;
   }
   .edit-locked {
     display: inline-flex;

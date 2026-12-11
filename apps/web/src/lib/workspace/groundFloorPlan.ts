@@ -14,6 +14,7 @@
 // - Abfangträger unter jeder tragenden Wand darüber (Wohnungstrennwand), die nicht auf einer Achse bzw. Stützenreihe steht
 //   (Nutzer 30.11.2026: „Abfangträger erlaubt, ein gleichmäßiges Raster wird angestrebt“).
 // Alles gebäudelokal in m wie die Grundrisse (FpVariant).
+import type { Unrelief } from './groundUnrelief';
 import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, UTILITY_M2, technicalM2, wasteM2 } from '@plotra/engine/basement';
 import type { FpVariant, PtM } from './floorPlanDto';
@@ -105,6 +106,8 @@ export interface GroundFloorPlan {
   wallsTotal: number;
   /** Nebenräume, die im Eingangsband keinen Platz fanden (m²) */
   unplacedM2: number;
+  /** Regelgrundrisse, aus denen das EG abgeleitet ist (ohne Vorsprünge der plastischen Fassade, groundUnrelief.ts) */
+  sources?: { blockIndex: number; variant: FpVariant; unrelief?: Unrelief }[];
 }
 
 interface R { u0: number; u1: number; v0: number; v1: number }
@@ -758,6 +761,51 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   // Zugang zum Geschosspodest: liegt das Foyer auf der anderen Seite des Kerns (die Tür führte sonst unter das Zwischenpodest,
   // Nutzer 08.12.2026), ein Flur von 1,50 m längs des Kerns aus Gewerbe- bzw. Restfläche bis an das Podest
   accessCorridors(g, fr, coreBoxes, occupied);
+  // schräger Kern (Nutzer 11.12.2026: „Das trapezförmige Treppenhaus kommt im EG nicht korrekt an und wird begradigt“): steht der
+  // Treppenraum schief zum Abschnitt, endet der Kern an seinem Umriss (Hülle aus Treppe, Podest, Aufzug) statt am achsparallelen
+  // Rechteck; die Zwickel zwischen Rechteck und Umriss gehören zum Nachbarraum
+  for (const c of v.cores) {
+    const pts = [...c.stair, ...c.landing, ...(c.lift ?? [])].map((p) => [p.x, p.y] as P);
+    if (pts.length < 3 || !skewedCore(c.stair.map(fr.toUV))) continue;
+    // (mit den Podesten des Regelgeschosses an diesem Kern: Geschoss- und Zwischenpodest)
+    const ctr0 = centroidOf(pts);
+    const [u0c, v0c] = fr.toUV({ x: ctr0[0], y: ctr0[1] });
+    const box0 = coreBoxes.find((q) => u0c >= q.u0 - 0.1 && u0c <= q.u1 + 0.1 && v0c >= q.v0 - 0.1 && v0c <= q.v1 + 0.1);
+    if (!box0) continue;
+    for (const ci of v.circulation ?? []) {
+      if (ci.kind !== 'LANDING' || ci.polygon.length < 3) continue;
+      const q = ci.polygon.map((p) => [p.x, p.y] as P);
+      try {
+        for (const r of outers(polygonClipping.intersection(closed(q), closed(boxRing(box0))) as MultiPolygon)) if (Math.abs(area(r)) > 0.3) pts.push(...r);
+      } catch { /* ohne dieses Podest */ }
+    }
+    const hull = convexHull(pts);
+    if (hull.length < 3) continue;
+    const ctr = centroidOf(hull);
+    const [cu, cv] = fr.toUV({ x: ctr[0], y: ctr[1] });
+    const bx = coreBoxes.find((q) => cu >= q.u0 - 0.1 && cu <= q.u1 + 0.1 && cv >= q.v0 - 0.1 && cv <= q.v1 + 0.1);
+    if (!bx) continue;
+    let rest: MultiPolygon = [];
+    try { rest = polygonClipping.difference(closed(boxRing(bx)), closed(hull)) as MultiPolygon; } catch { continue; }
+    // Zwickel an den Raum mit der längsten gemeinsamen Kante; ohne Nachbarraum im Abschnitt (Fuge zum Nachbarabschnitt, Außenwand)
+    // bleibt der Zwickel Kern
+    const keep: Ring[] = [];
+    for (const piece of outers(rest)) {
+      if (Math.abs(area(piece)) < 0.05) continue;
+      const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.3).sort((x, y) => y.len - x.len)[0];
+      if (!to || !mergeInto(to.r, piece)) keep.push(piece);
+    }
+    // Podest- und Restflächen des Kerns nur im Umriss (samt Zwickeln an der Außenwand)
+    let coreArea: MultiPolygon = [closed(hull)];
+    try { coreArea = polygonClipping.union(closed(hull), ...keep.map(closed)) as MultiPolygon; } catch { /* nur die Hülle */ }
+    const clipHull = (rs: Ring[]): Ring[] => rs.flatMap((r) => {
+      if (!insideRing(centroidOf(r), boxRing(bx))) return [r];
+      try { return outers(polygonClipping.intersection(closed(r), coreArea) as MultiPolygon).filter((q) => Math.abs(area(q)) > 0.05); } catch { return [r]; }
+    });
+    // (Zwickel, die Kern bleiben, als Kernfläche – sonst stünden sie weiß zwischen den Kernwänden)
+    g.landings = [...clipHull(g.landings), ...keep.filter((q) => !g.landings.some((l) => Math.abs(area(l)) > 0.05 && sharedSegments(q, l).length && insideRing(centroidOf(q), l)))];
+    if (g.floorLandings) g.floorLandings = clipHull(g.floorLandings);
+  }
   // Ringe glätten: Schlitze und Spitzen ohne Fläche (aus gerundeten Verschneidungen) würden sonst als Trennwand gezeichnet
   for (const r of g.rooms) r.ring = cleanRing(r.ring);
   // Ladentüren nur in der Fassade (die Grenze zwischen zwei Flügeln eines Abschnitts liegt im Laden, Nutzer 08.12.2026); eine Einheit
@@ -1171,4 +1219,27 @@ export function groundFloorPlan(plans: readonly { blockIndex: number; variant: F
     wallsTotal: blocks.reduce((s, b) => s + b.walls.onAxis + b.walls.transfer, 0),
     unplacedM2: blocks.reduce((s, b) => s + (b.unplaced ?? 0), 0),
   };
+}
+
+/** steht der Treppenlauf schief zu den Achsen des Abschnitts (über 2°)? */
+function skewedCore(stairUV: readonly P[]): boolean {
+  let best = 0, ang = 0;
+  for (let i = 0; i < stairUV.length; i++) {
+    const a = stairUV[i]!, b = stairUV[(i + 1) % stairUV.length]!;
+    const L = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (L > best) { best = L; ang = Math.atan2(b[1] - a[1], b[0] - a[0]); }
+  }
+  const off = Math.abs(((ang % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2));
+  return Math.min(off, Math.PI / 2 - off) > (2 * Math.PI) / 180;
+}
+
+/** konvexe Hülle (gegen den Uhrzeigersinn) */
+function convexHull(pts: readonly P[]): Ring {
+  const s = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (s.length < 3) return s;
+  const cross = (o: P, a: P, b: P) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: P[] = [], hi: P[] = [];
+  for (const p of s) { while (lo.length >= 2 && cross(lo[lo.length - 2]!, lo[lo.length - 1]!, p) <= 1e-9) lo.pop(); lo.push(p); }
+  for (let i = s.length - 1; i >= 0; i--) { const p = s[i]!; while (hi.length >= 2 && cross(hi[hi.length - 2]!, hi[hi.length - 1]!, p) <= 1e-9) hi.pop(); hi.push(p); }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)];
 }
