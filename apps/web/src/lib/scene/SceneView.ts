@@ -1064,7 +1064,10 @@ export class SceneView {
       let changed = this.walk ? this.walkStep() : this.controls.update();
       if (this.applyTwoPoint()) changed = true;
       if (this.explodeView.step(this.explodeRoots())) this.dirty = true;
-      if (changed || this.dirty) this.updateSurroundFade();
+      if (changed || this.dirty) {
+        this.fitNearPlane();
+        this.updateSurroundFade();
+      }
       if (this.google && this.google.update(this.camera, this.renderer)) this.dirty = true;
       if (this.relief) this.reliefPass();
       if (this.heightLabels.visible && (changed || this.heightLabelsDirty)) {
@@ -1085,6 +1088,21 @@ export class SceneView {
       }
     };
     loop();
+  }
+
+  /**
+   * Nahebene mit dem Kameraabstand mitführen (Nutzer 11.12.2026: „Die 3D-Szene flackert total“): mit fest 1 m war ein Schritt
+   * im Tiefenpuffer bei 1,5 km Abstand ≈ 13 cm – mehr als die 5 cm zwischen Boden, Kartenebenen und Schattenebene. Auf
+   * Apple-GPUs kämpften sie dann kachelweise (Rechteckflecken, die jedes Bild woanders liegen). 1 % des Abstands bleibt weit
+   * unter der Bodenfreiheit der Kamera (≥ 11 % bei der flachsten Neigung); nah bleibt es bei 1 m, das Gehen setzt eigene Werte.
+   */
+  private fitNearPlane() {
+    if (this.walk || this.camera !== this.perspective) return;
+    const cam = this.perspective;
+    const near = Math.min(40, Math.max(1, cam.position.distanceTo(this.controls.target) * 0.01));
+    if (Math.abs(near - cam.near) < cam.near * 0.02) return;
+    cam.near = near;
+    cam.updateProjectionMatrix();
   }
 
   private makeControls(cam: THREE.Camera) {
