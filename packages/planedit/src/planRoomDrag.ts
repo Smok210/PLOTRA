@@ -500,7 +500,8 @@ function areaSwap(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan: 
     return d;
   };
   // erst T auf die Fläche von S, dann S auf die Fläche von T (im neuen Stand)
-  const fit = (pre: PlanOp[], id: string, want: number): PlanOp[] | null => {
+  // `depth`: reicht eine Wand nicht (Wohnen ↔ Küche), rückt nach der besten Teillösung eine zweite Wand des Raums
+  const fit = (pre: PlanOp[], id: string, want: number, depth = 2): PlanOp[] | null => {
     const r = applyPlanOps(base, pre);
     const p = r.parts?.find((q) => q.rooms.some((x) => x.id === id));
     const room = p?.rooms.find((x) => x.id === id);
@@ -509,18 +510,24 @@ function areaSwap(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan: 
     // Wahl der Wand: eigene Fläche genau und die übrigen Räume der Wohnung so nah wie möglich an ihrer bisherigen Fläche (gibt der
     // zweite Schritt die frei gewordene Fläche dem Raum zurück, der im ersten nachgab, bleibt die Wohnung fast wie sie war)
     let best: { push: PlanOp[]; err: number } | null = null;
+    let part0: { push: PlanOp[]; err: number } | null = null;
+    const err0 = Math.abs(room.areaM2 - want) / want;
     for (const w of movableWalls(p, id, id === T.id ? S.id : T.id)) {
       const g = pushToArea(base, pre, r0.skipped, p, id, room.at, room.areaM2, want, w);
       if (!g) continue;
       const err = Math.abs(g.got - want) / want;
-      if (err > 0.25) continue;
+      if (err > 0.25 && (depth < 2 || err > err0 - 0.1)) continue;
       const after = applyPlanOps(base, [...pre, ...g.push]);
       if (!okAll(after)) continue;
+      if (err > 0.25) { if (!part0 || err < part0.err) part0 = { push: g.push, err }; continue; }
       const score = err + othersDev(after);
       if (best && score >= best.err) continue;
       best = { push: g.push, err: score };
     }
-    return best?.push ?? null;
+    if (best) return best.push;
+    if (!part0) return null;
+    const more = fit([...pre, ...part0.push], id, want, depth - 1);
+    return more && more.length ? [...part0.push, ...more] : null;
   };
   const pT = fit([...ops, ...swap], T.id, S.areaM2);
   if (!pT) return null;
