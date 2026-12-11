@@ -3,7 +3,7 @@
  * volle Histogrammdurchlauf (rectBlocksRef) – sonst ändern sich Nebenraumzonen im UG.
  */
 import { describe, expect, it } from 'vitest';
-import { rectBlocks, rectBlocksRef, type ZoneGrid } from '../src/garageZone.js';
+import { rectBlocks, rectBlocksRef, rectBoxes, type ZoneGrid } from '../src/garageZone.js';
 
 /** einfacher deterministischer Zufall */
 const rng = (seed: number) => () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
@@ -32,7 +32,18 @@ describe('rectBlocks', () => {
         for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) free[i * nv + j] = v;
       }
       if (seed % 4 === 0) for (let k = 0; k < nu * nv; k++) if (!free[k] && r() < 0.2) wild[k] = 1;
-      expect(rectBlocks(g, free, wild), `seed ${seed}`).toEqual(rectBlocksRef(g, free, wild));
+      const ref = rectBlocksRef(g, free, wild);
+      expect(rectBlocks(g, free, wild), `seed ${seed}`).toEqual(ref);
+      // zweiter Aufruf aus dem Speicher je Komponente (Performance 11.12.2026), dazu nur die Lage
+      expect(rectBlocks(g, free, wild), `seed ${seed} gemerkt`).toEqual(ref);
+      if (!wild.some((w) => w)) expect(rectBoxes(g, free).map((b) => [b.i0, b.i1, b.j0, b.j1]), `seed ${seed} Lage`).toEqual(ref.map((b) => [b.i0, b.i1, b.j0, b.j1]));
+      // eine Zelle weniger: die übrigen Komponenten kommen aus dem Speicher, die geänderte wird neu zerlegt
+      const k1 = free.indexOf(1);
+      if (k1 >= 0) {
+        const f2 = free.slice();
+        f2[k1] = 0;
+        expect(rectBlocks(g, f2, wild), `seed ${seed} geändert`).toEqual(rectBlocksRef(g, f2, wild));
+      }
     }
   });
 });

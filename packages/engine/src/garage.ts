@@ -770,6 +770,11 @@ interface Reach {
    */
   filter: (spots: V[][], aisleOf: (s: V[]) => number) => V[][];
   /**
+   * obere Schranke für filter(spots).length ohne Raster der Durchfahrten: Plätze, deren Gasse (dieselben Prüfpunkte wie filter) frei von
+   * Stellplätzen und festen Hindernissen ist (Performance 11.12.2026)
+   */
+  freeCount: (spots: V[][], aisleOf: (s: V[]) => number) => number;
+  /**
    * wie `filter`, nimmt aber Stellplätze heraus, die die einzige Zufahrt zu anderen versperren, wenn dadurch mehr Plätze erreichbar
    * bleiben (Neustadt 848a, 06.12.2026: eine Reihe vor der Rampenmündung machte die ganze Garage unerreichbar)
    */
@@ -789,6 +794,8 @@ interface Reach {
  * @param laneHalf halbe Breite einer Durchfahrt: mit Gegenverkehr 2,50 m (Fahrgasse ohne Stellplätze 5,00 m, GarVO), einspurig
  *   bei Schrägaufstellung 1,50 m (3,00 m, strengstes Landesmaß)
  */
+/** so viele Raster je Erreichbarkeitsprüfung gemerkt (tidyRows fragt dieselben Platzmengen in mehreren Runden ab) */
+const BUILDS_KEEP = 4;
 function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.5, access: V[][] = []): Reach {
   const xs = P.map((p) => p.x), ys = P.map((p) => p.y);
   const x0 = Math.min(...xs) - CELL, y0 = Math.min(...ys) - CELL;
@@ -802,6 +809,8 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   // Zellen eines Vielecks je Raster gemerkt (Performance 09.12.2026): dieselben Kerne, Zonenrechtecke und Rampen kommen bei jeder
   // Zonenvariante wieder; gesetzt wird wie zuvor jede Zelle, deren Mitte im Vieleck liegt
   const rkey = `${x0},${y0},${nx},${ny}|`;
+  /** Felder der Breitensuche in deadEnds/open, je Raster einmal angelegt */
+  let oSeen: Int32Array | null = null, oVal: Int32Array | null = null, oPar: Int32Array | null = null, oGen = 0;
   const mark = (grid: Uint8Array, poly: V[], v: number) => {
     let key = rkey;
     for (const p of poly) key += `${p.x},${p.y};`;
@@ -845,8 +854,9 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   for (const z of access) if (z.length >= 3) mark(rampCells, z, 1);
   const R = laneHalf / CELL;
   /** Chamfer-Abstand 3-4 (Zellen × 3) zur nächsten belegten Zelle; Zellen am Rand des Rasters liegen außerhalb des Umrisses */
-  const chamfer = (occ: Uint8Array): Float32Array => {
-    const D = new Float32Array(nx * ny);
+  // ganzzahlig (Int32 statt Float32, Performance 11.12.2026): die Werte sind Summen von 3 und 4 – Ergebnis gleich
+  const chamfer = (occ: Uint8Array): Int32Array => {
+    const D = new Int32Array(nx * ny);
     for (let k = 0; k < D.length; k++) D[k] = occ[k] ? 0 : 1e6;
     for (let j = 1; j < ny; j++)
       for (let i = 1, k = j * nx + 1; i < nx - 1; i++, k++) {
@@ -895,37 +905,70 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     if (hit) return hit.r;
     const r = build0(spots);
     builds.push({ key, spots, r });
-    if (builds.length > 4) builds.shift();
+    if (builds.length > BUILDS_KEEP) builds.shift();
     return r;
   };
   const build0 = (spots: V[][]) => {
-    const occ = Uint8Array.from(fixed);
     // Stellplätze als Maske, je Platzmenge und Raster einmal (Performance 09.12.2026); mark setzt nur 1, die Reihenfolge ist egal
     const sm = spotMask(spots, x0, y0, nx, ny, (g) => { for (const s of spots) mark(g, s, 1); });
-    for (let k = 0; k < occ.length; k++) if (sm[k]) occ[k] = 1;
-    // Abstand zum nächsten Hindernis (Chamfer 3-4, in Zellen × 3); der Rand des Rasters liegt außerhalb des Umrisses (belegt)
-    const D = chamfer(occ);
-    // befahrbar: Mittelpunkt einer Durchfahrt der vollen Breite (Abstand zu Hindernissen mindestens die halbe Breite)
-    const drive = new Uint8Array(nx * ny);
-    // auch die Spur hinter der Mündung braucht eine Durchfahrt (mindestens einspurig) – sonst galt ein 1-m-Spalt zwischen Spur und
-    // Gasse als Anschluss (Prüfstand 30.11.2026)
-    for (let k = 0; k < drive.length; k++) drive[k] = !occ[k] && (D[k] / 3 >= R - LANE_TOL || (rampCells[k] && D[k] / 3 >= RL - REACH_TOL)) ? 1 : 0;
-    const comp = new Int32Array(nx * ny).fill(-1);
+    // Performance 11.12.2026: Belegung, Abstandsfeld (Chamfer 3-4, Zellen × 3) und Fahrbarkeit in drei statt sechs Durchläufen –
+    // Rechnung und Ergebnis wie chamfer() und die Einzelschleifen zuvor. Der Rand des Rasters liegt außerhalb des Umrisses (belegt)
+    const N = nx * ny;
+    const occ = new Uint8Array(N);
+    const D = new Int32Array(N);
+    for (let k = 0; k < N; k++) { const o = fixed[k]! | sm[k]!; occ[k] = o; D[k] = o ? 0 : 1e6; }
+    for (let j = 1; j < ny; j++)
+      for (let i = 1, k = j * nx + 1; i < nx - 1; i++, k++) {
+        let v = D[k]!;
+        if (v === 0) continue;
+        const a = D[k - 1]! + 3, b = D[k - nx]! + 3, c = D[k - nx - 1]! + 4, d = D[k - nx + 1]! + 4;
+        if (a < v) v = a;
+        if (b < v) v = b;
+        if (c < v) v = c;
+        if (d < v) v = d;
+        D[k] = v;
+      }
+    // befahrbar: Mittelpunkt einer Durchfahrt der vollen Breite (Abstand zu Hindernissen mindestens die halbe Breite); auch die Spur
+    // hinter der Mündung braucht eine Durchfahrt (mindestens einspurig) – sonst galt ein 1-m-Spalt zwischen Spur und Gasse als
+    // Anschluss (Prüfstand 30.11.2026). Im Rückwärtslauf ist D[k] nach dem Besuch endgültig
+    const drive = new Uint8Array(N);
+    const T1 = R - LANE_TOL, T2 = RL - REACH_TOL;
+    for (let j = ny - 2; j >= 0; j--)
+      for (let i = nx - 2, k = j * nx + nx - 2; i >= 1; i--, k--) {
+        let v = D[k]!;
+        if (v === 0) continue;
+        const a = D[k + 1]! + 3, b = D[k + nx]! + 3, c = D[k + nx + 1]! + 4, d = D[k + nx - 1]! + 4;
+        if (a < v) v = a;
+        if (b < v) v = b;
+        if (c < v) v = c;
+        if (d < v) v = d;
+        D[k] = v;
+        if (v / 3 >= T1 || (rampCells[k] && v / 3 >= T2)) drive[k] = 1;
+      }
+    // Zellen, die der Rückwärtslauf nicht besucht (Randspalten, letzte Zeile)
+    const edge = (k: number) => { if (!occ[k] && (D[k]! / 3 >= T1 || (rampCells[k] && D[k]! / 3 >= T2))) drive[k] = 1; };
+    for (let j = 0; j < ny; j++) { edge(j * nx); edge(j * nx + nx - 1); }
+    for (let i = 1; i < nx - 1; i++) edge((ny - 1) * nx + i);
+    const comp = new Int32Array(N).fill(-1);
     const sizes: number[] = [];
     const hasRamp: boolean[] = [];
-    const stack: number[] = [];
-    for (let k0 = 0; k0 < drive.length; k0++) {
-      if (!drive[k0] || comp[k0] >= 0) continue;
+    const stack = new Int32Array(N);
+    for (let k0 = 0; k0 < N; k0++) {
+      if (!drive[k0] || comp[k0]! >= 0) continue;
       const id = sizes.length;
-      let n = 0, ramp = false;
+      let n = 0, ramp = false, sp = 0;
       comp[k0] = id;
-      stack.push(k0);
-      while (stack.length) {
-        const k = stack.pop()!;
+      stack[sp++] = k0;
+      while (sp) {
+        const k = stack[--sp]!;
         n++;
         if (rampCells[k]) ramp = true;
         const i = k % nx;
-        for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (q >= 0 && q < drive.length && drive[q] && comp[q] < 0) { comp[q] = id; stack.push(q); }
+        // Nachbarn ohne Array je Zelle, Reihenfolge wie zuvor: −x, +x, −y, +y
+        if (i > 0 && drive[k - 1] && comp[k - 1]! < 0) { comp[k - 1] = id; stack[sp++] = k - 1; }
+        if (i < nx - 1 && drive[k + 1] && comp[k + 1]! < 0) { comp[k + 1] = id; stack[sp++] = k + 1; }
+        if (k - nx >= 0 && drive[k - nx] && comp[k - nx]! < 0) { comp[k - nx] = id; stack[sp++] = k - nx; }
+        if (k + nx < N && drive[k + nx] && comp[k + nx]! < 0) { comp[k + nx] = id; stack[sp++] = k + nx; }
       }
       sizes.push(n);
       hasRamp.push(ramp);
@@ -1036,17 +1079,20 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         if (k0 < 0) return false;
         // Breitensuche über Fahrflächen; über freie Fläche (voller Breite, im Hauptbereich) höchstens LINK_MAX weit – ein kurzer
         // Anschluss schließt die Schleife (Nutzer 30.11.2026: „möglichst als Rundweg … zurück zur Rampe“) und wird Fahrfläche
-        const free = new Map<number, number>([[k0, 0]]);
+        // besucht/Abstand/Vorgänger als Felder mit Generationszähler statt Maps (Performance 11.12.2026), sonst wie zuvor
+        if (!oSeen) { oSeen = new Int32Array(nx * ny); oVal = new Int32Array(nx * ny); oPar = new Int32Array(nx * ny); }
+        const gen = ++oGen, seenA = oSeen, valA = oVal!, parA = oPar!;
+        seenA[k0] = gen; valA[k0] = 0; parA[k0] = -1;
+        let nFree = 1;
         let tries = 0;
-        const parent = new Map<number, number>();
         const q0 = [k0];
-        for (let qi = 0; qi < q0.length && free.size < 20000; qi++) {
+        for (let qi = 0; qi < q0.length && nFree < 20000; qi++) {
           const k = q0[qi]!;
-          const c = at(k % nx, Math.floor(k / nx));
-          if (rampCells[k] || (bandBits ? (bandsAt(k, c) & ~(1 << li)) !== 0 : inOther(c))) {
+          // Zellmitte nur, wenn sie gebraucht wird (Performance 11.12.2026)
+          if (rampCells[k] || (bandBits ? ((bandBits[k]! >= 0 ? bandBits[k]! : bandsAt(k, at(k % nx, Math.floor(k / nx)))) & ~(1 << li)) !== 0 : inOther(at(k % nx, Math.floor(k / nx))))) {
             // Weg über freie Fläche als Anschluss merken
             const cells: number[] = [];
-            for (let x: number | undefined = k; x !== undefined; x = parent.get(x)) if (!lane[x]) cells.push(x);
+            for (let x = k; x !== -1; x = parA[x]!) if (!lane[x]) cells.push(x);
             if (cells.length) {
               // Mittellinie des Weges ± halbe Spur (+ halbe Zelle): die ganze Durchfahrt bleibt frei von Nebenräumen – je gerades
               // Stück ein Rechteck (ein Hüllrechteck um einen abknickenden Weg deckte Stellplätze zu)
@@ -1128,18 +1174,19 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
             return true;
           }
           const i = k % nx;
-          for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
-            if (q < 0 || q >= comp.length || free.has(q)) continue;
+          for (let dq = 0; dq < 4; dq++) { const q = dq === 0 ? (i > 0 ? k - 1 : -1) : dq === 1 ? (i < nx - 1 ? k + 1 : -1) : dq === 2 ? k - nx : k + nx;
+            if (q < 0 || q >= comp.length || seenA[q] === gen) continue;
             const inLane = ok(q);
             const viaFree = !inLane && main >= 0 && comp[q] === main;
             if (!inLane && !viaFree) continue;
-            const f = free.get(k)! + (viaFree ? 1 : 0);
+            const f = valA[k]! + (viaFree ? 1 : 0);
             if (f > LINK_MAX / CELL) continue;
-            const cq = at(q % nx, Math.floor(q / nx));
-            // nicht zurück in die eigene Gasse
-            if (uo ? dot(sub(cq, e), uo) < -1 && Math.abs(dot(sub(cq, e), n)) <= h + 0.5 : skip!(cq)) continue;
-            free.set(q, f);
-            parent.set(q, k);
+            // nicht zurück in die eigene Gasse (dot(sub(cq, e), ·) ausgeschrieben, ohne Hilfsobjekte – gleiche Rechnung)
+            if (uo) {
+              const dx = x0 + ((q % nx) + 0.5) * CELL - e.x, dy = y0 + (Math.floor(q / nx) + 0.5) * CELL - e.y;
+              if (dx * uo.x + dy * uo.y < -1 && Math.abs(dx * n.x + dy * n.y) <= h + 0.5) continue;
+            } else if (skip!(at(q % nx, Math.floor(q / nx)))) continue;
+            seenA[q] = gen; valA[q] = f; parA[q] = k; nFree++;
             q0.push(q);
           }
         }
@@ -1200,7 +1247,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     }
     return { aisles, spots: deadSpots.size, links, far, longest };
   };
-  let D0: Float32Array | null = null;
+  let D0: Int32Array | null = null;
   /**
    * Plätze auf den günstigsten Wegen von der Rampe zu den unerreichten Plätzen `lost`: Wege nur, wo ohne Stellplätze eine Durchfahrt
    * voller Breite wäre; eine Zelle, an der Stellplätze die Durchfahrt verengen, kostet viel – der Weg folgt den Gassen und quert
@@ -1236,7 +1283,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         if (done[k] || dist0[k] !== d) continue;
         done[k] = 1;
         const i = k % nx;
-        for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
+        for (let dq = 0; dq < 4; dq++) { const q = dq === 0 ? (i > 0 ? k - 1 : -1) : dq === 1 ? (i < nx - 1 ? k + 1 : -1) : dq === 2 ? k - nx : k + nx;
           if (q < 0 || q >= dist0.length || done[q] || !pass(q)) continue;
           const nd = d + cost(q);
           if (dist0[q] < 0 || nd < dist0[q]) { dist0[q] = nd; par[q] = k; buckets[nd % B]!.push(q); pending++; }
@@ -1280,7 +1327,24 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     }
     return best;
   };
-  return { filter, filterOpen, deadEnds };
+  const freeCount = (spots: V[][], aisleOf: (s: V[]) => number): number => {
+    const sm = spotMask(spots, x0, y0, nx, ny, (g) => { for (const s of spots) mark(g, s, 1); });
+    const free = (p: V) => { const k = idx(p); return k >= 0 && !fixed[k] && !sm[k]; };
+    let n = 0;
+    for (const s of spots) {
+      const nn = aisleDir(s);
+      const depth = aisleOf(s);
+      let ok = true;
+      for (const t of [0.15, 0.5, 0.85]) {
+        const f = add(s[0], mul(sub(s[1], s[0]), t));
+        for (const q of [0.35, depth / 2, depth - 0.35]) if (!free(add(f, mul(nn, q)))) { ok = false; break; }
+        if (!ok) break;
+      }
+      if (ok) n++;
+    }
+    return n;
+  };
+  return { filter, filterOpen, deadEnds, freeCount };
 }
 
 /**
@@ -2804,10 +2868,14 @@ function tidyRows(ctx: RowContext, k: GarageArrangement): RowResult | null {
     // Muster ohne Erreichbarkeit (billig) und mit (teuer): die Wertung ist höchstens die Zahl der Plätze des Musters – damit lassen
     // sich Quergassen überspringen, die nicht gewinnen können, ohne das Ergebnis zu ändern
     const rawCuts = (cuts: Iv[]) => { const opt = { ...base, cuts }; return { opt, r: rowPattern(ctx, c.ang, sp, opt, false) }; };
+    // Sackgassen erst, wenn die Wertung sie braucht (Performance 11.12.2026): Plätze minus Kernabzug ist eine obere Schranke der Wertung;
+    // reicht sie nicht, bleibt der Vergleich ohnehin falsch. Gebraucht, wird der Wert genau wie zuvor gerechnet
     const finish = ({ opt, r }: ReturnType<typeof rawCuts>): RowResult => {
       const kept = reach.filter(r.spots, ctx.depthOf);
-      return { n: kept.length, frame: c.ang, spec: sp, opt, spots: kept, drives: r.drives, lines: r.lines, dead: reach.deadEnds(kept, r.lines, r.drives), coreHits: r.coreHits };
+      let dead: ReturnType<Reach['deadEnds']> | undefined;
+      return { n: kept.length, frame: c.ang, spec: sp, opt, spots: kept, drives: r.drives, lines: r.lines, get dead() { return (dead ??= reach.deadEnds(kept, r.lines, r.drives)); }, coreHits: r.coreHits };
     };
+    const beats = (r: RowResult, thr: number) => r.spots.length - CORE_IN_AISLE * r.coreHits > thr && scoreOf(r) > thr;
     const evalCuts = (cuts: Iv[]): RowResult => finish(rawCuts(cuts));
     // Lagen der Quergassen: auf dem Raster über die ganze Länge, dazu die Mündung der Rampe
     const pos: Iv[] = [];
@@ -2822,12 +2890,14 @@ function tidyRows(ctx: RowContext, k: GarageArrangement): RowResult | null {
       for (const p of pos) {
         if (!apart(cuts, p)) continue;
         const raw = rawCuts([...cuts, p]);
-        const bound = raw.r.spots.length;
+        // Schranke der Wertung: höchstens die Plätze mit freier Gasse, abzüglich Kernen in Gassen (Performance 11.12.2026; die Auswahl
+        // bleibt gleich – übersprungen wird nur, was nicht gewinnen kann)
+        const bound = Math.min(raw.r.spots.length, reach.freeCount(raw.r.spots, ctx.depthOf)) - CORE_IN_AISLE * raw.r.coreHits;
         const one: (typeof singles)[number] = { p, raw, bound, r: null, i: singles.length };
         singles.push(one);
         if (bound <= scoreOf(next ?? cur) + 0.5) continue;
         one.r = finish(raw);
-        if (scoreOf(one.r) > scoreOf(next ?? cur) + 0.5) next = one.r;
+        if (beats(one.r, scoreOf(next ?? cur) + 0.5)) next = one.r;
       }
       // keine einzelne Quergasse hilft: je zwei (ein Rundweg braucht oft beide Enden)
       if (!next && cuts.length + 2 <= TIDY_MAX_CUTS) {
@@ -2843,7 +2913,7 @@ function tidyRows(ctx: RowContext, k: GarageArrangement): RowResult | null {
           for (let j = i + 1; j < top.length; j++) {
             if (!apart([top[i]!.p], top[j]!.p)) continue;
             const r = evalCuts([...cuts, top[i]!.p, top[j]!.p]);
-            if (scoreOf(r) > scoreOf(next ?? cur) + 0.5) next = r;
+            if (beats(r, scoreOf(next ?? cur) + 0.5)) next = r;
           }
       }
       if (!next) break;
