@@ -12,6 +12,8 @@ export interface AdoptBlock {
   cores?: Point2[][];
   /** Staffelgeschoss (Dok. 118): Wohnungen nur in diesen Geschossen (Engine adoptFloorplan `floors`) */
   floors?: number[];
+  /** Staffelgeschoss: Abschnitte ohne eigenen Kern, die dieser Grundriss mit abdeckt */
+  covers?: number[];
 }
 
 const centroid = (p: Point2[]): Point2 => ({ x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p.reduce((s, q) => s + q.y, 0) / p.length });
@@ -55,10 +57,11 @@ export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number
     if (isStaffelBlock(s.blockIndex)) {
       const bi = s.blockIndex - STAFFEL_BLOCK;
       const bl = blocks[bi];
-      const floors = staffel?.blocks.find((x) => x.blockIndex === bi)?.floors;
+      const sb = staffel?.blocks.find((x) => x.blockIndex === bi);
+      const floors = sb?.floors;
       const key = planKey(s.plan, s.variant, s.editKey);
       if (!bl || !floors?.length || bl.staffelPlanKey === key || !s.variant.units.length) continue;
-      out.push({ blockIndex: bi, key, floors, units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}) })) });
+      out.push({ blockIndex: bi, key, floors, ...(sb?.covers.length ? { covers: [...sb.covers] } : {}), units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}) })) });
       continue;
     }
     const bl = blocks[s.blockIndex];

@@ -3733,7 +3733,7 @@ export class SceneView {
             addMesh(geo, colorBy === 'none' ? SceneView.lambert(planWall()) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = bi;
           });
           // Staffelgeschoss mit eigenem Grundriss (Dok. 118): dessen Wohnungen zeichnet die Schleife unten, kein weißer Block darüber
-          const planned = new Set(d.meshDatas.filter((m) => m.properties?.stackPlan && m.properties.type === 'apartment' && (m.properties.blockIndex ?? 0) === bi).map((m) => m.properties.floorIndex));
+          const planned = new Set(d.meshDatas.filter((m) => m.properties?.stackPlan && m.properties.type === 'apartment' && ((m.properties.blockIndex ?? 0) === bi || m.properties.stackCovers?.includes(bi))).map((m) => m.properties.floorIndex));
           if (colorBy !== 'none' && !st.rotation)
             stackFloors(bi, true, (g, f) => {
               if (g && !planned.has(f)) addMesh(g, SceneView.lambert(PAL.white), 'building-unit', true).userData.blockIndex = bi;

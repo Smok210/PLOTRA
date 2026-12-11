@@ -112,6 +112,8 @@ export interface MeshProperties {
   buildingId?: string;
   /** Wohnung aus dem Grundriss eines Staffelgeschosses (Dok. 118): gilt auch im veränderten Geschoss des Stapels */
   stackPlan?: boolean;
+  /** Staffelgeschoss: Abschnitte ohne eigenen Kern, deren Staffelgeschoss dieser Grundriss mit abdeckt */
+  stackCovers?: number[];
 }
 
 export interface MeshData {

@@ -154,6 +154,8 @@ export interface MeshProperties {
   /** Wohnung (bzw. Wohnungstrennwand) aus dem Grundriss eines Staffelgeschosses (Dok. 118, adoptFloorplan `floors`): gilt auch im
    *  veränderten Geschoss des Stapels */
   stackPlan?: boolean;
+  /** Staffelgeschoss: Abschnitte ohne eigenen Kern, deren Staffelgeschoss dieser Grundriss mit abdeckt */
+  stackCovers?: number[];
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */

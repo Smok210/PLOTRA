@@ -410,7 +410,11 @@ export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' 
   const blocks = b.detailing.blocks;
   // Staffelgeschoss mit eigenem Grundriss (Dok. 118): Wohnfläche der übernommenen Wohnungen statt der Schätzung aus dem Umriss
   const planNia = new Map<number, number>();
-  for (const m of meshes) if (m.properties.stackPlan && m.properties.type === 'apartment') planNia.set(m.properties.blockIndex ?? 0, (planNia.get(m.properties.blockIndex ?? 0) ?? 0) + (m.properties.netInternalArea ?? 0));
+  for (const m of meshes) if (m.properties.stackPlan && m.properties.type === 'apartment') {
+    planNia.set(m.properties.blockIndex ?? 0, (planNia.get(m.properties.blockIndex ?? 0) ?? 0) + (m.properties.netInternalArea ?? 0));
+    // abgedeckte Abschnitte ohne eigenen Kern: ihre Fläche steckt in den Wohnungen des Nachbarn
+    for (const j of m.properties.stackCovers ?? []) if (!planNia.has(j)) planNia.set(j, 0);
+  }
   const out: MeshData[] = [];
   for (const m of meshes) {
     const p = m.properties;

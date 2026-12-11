@@ -4,7 +4,7 @@ import path from 'node:path';
 import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
-import { STAFFEL_BLOCK, STAFFEL_MIX } from '@plotra/engine/staffel';
+import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
 import { loadFloorplan, staffelJobs } from '../src/lib/floorplans.js';
@@ -54,7 +54,7 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
       const g0 = geoms[j.blockIndex - STAFFEL_BLOCK]!;
       expect(j.geom.width).toBeCloseTo(g0.width - 2, 3);
       expect(j.geom['partyEnds']).toEqual(g0['partyEnds']);
-      expect(j.settings['mix']).toEqual(STAFFEL_MIX);
+      expect([STAFFEL_MIX, STAFFEL_MIX_SMALL]).toContainEqual(j.settings['mix']);
       expect(j.settings['state']).toBe('SN');
     }
     // ohne Staffel: nichts

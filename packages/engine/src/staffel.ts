@@ -9,14 +9,23 @@
  *  - Teilung: Stufe A die Felder des Regelgeschosses, auf den Umriss beschnitten und zu weniger, größeren Wohnungen zusammengelegt
  *    (nur Spänner, Kerne im Rechteck); Stufe B (Teilung.alt) nur die Kerne, freie Suche des Generators.
  *
- * Erste Stufe: gerade Abschnitte (zwei Mittellinienpunkte, gleiche Tiefe, ohne Gelenk, plastische Fassade, Knoten oder Eckkern) und
- * Stapel nur aus Staffeloperationen. Andere Abschnitte bleiben ein Baukörper ohne Wohnungen und nennen den Grund.
+ * Gerade Abschnitte (zwei Mittellinienpunkte, gleiche Tiefe, ohne Gelenk, plastische Fassade, Knoten oder Eckkern) gehen als Rechteck
+ * an den Generator (`mode` 'rect', Stufen A und B). Alle übrigen – Ecken, Knoten, Eckkerne, Gelenke, plastische Fassaden, Tiefe je
+ * Schenkel – als Vieleck (`mode` 'poly'): Umriss = Staffelumriss des Abschnitts, freie Suche um die Kerne; Abschnitte ohne eigenen Kern
+ * (kurze Stücke am Knoten, die das Regelgeschoss über den Kern des Nachbarn erschließt) gehören zum Vieleck dieses Nachbarn (`covers`).
+ * Stapel nur aus Staffeloperationen.
  */
-import { add, dist, dot, ensureCCW, mul, norm, polygonArea, sub, type V } from './geometry.js';
+import polygonClipping from 'polygon-clipping';
+import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, sub, type V } from './geometry.js';
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
+import { cornerFieldType } from './cornerDivision.js';
+import { UNIT_SIZES } from './typologies.js';
 import { blockOutline, floorOutlines, stackOps, staffelOnly, withCores } from './stack.js';
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
+import { planBlock } from './floorplan.js';
+import { getVariant } from './typologies.js';
+import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { hasMitre } from './mitre.js';
 
 /** Abschnittsnummer des Staffelgeschosses: STAFFEL_BLOCK + Abschnitt (Grundriss-Auftrag, Bearbeitung), wie EG 1000 und UG 2000 */
@@ -31,6 +40,16 @@ const MIN_FIELD_M2 = 55;
 
 /** Wohnungsmix des Staffelgeschosses: größere Wohnungen (Engine-Typen: 2-bed = 3 Zi, 3-bed = 4 Zi) */
 export const STAFFEL_MIX: Record<string, number> = { '1-bed': 0.15, '2-bed': 0.45, '3-bed': 0.4 };
+/** Mix kleiner Staffelgeschosse: je Kern weniger als STAFFEL_SMALL_M2 Wohnfläche – zwei große Wohnungen passen dort nicht */
+export const STAFFEL_MIX_SMALL: Record<string, number> = { '1-bed': 0.6, '2-bed': 0.4 };
+/** Bruttofläche je Kern (ohne Kerne, m²), unter der das Staffelgeschoss den kleinen Mix bekommt */
+export const STAFFEL_SMALL_M2 = 175;
+/** Wohnungsmix eines Staffelblocks nach seiner Fläche je Kern */
+export function staffelMixFor(s: Pick<StaffelBlock, 'outline' | 'teilung'>): Record<string, number> {
+  const n = Math.max(1, s.teilung.cores.length);
+  const core = s.teilung.cores.reduce((a, k) => a + polygonArea(k.rect as V[]), 0);
+  return (polygonArea(s.outline as V[]) - core) / n < STAFFEL_SMALL_M2 ? STAFFEL_MIX_SMALL : STAFFEL_MIX;
+}
 
 export interface StaffelBlock {
   /** Abschnitt des Gebäudes */
@@ -44,13 +63,19 @@ export interface StaffelBlock {
   teilung: Teilung;
   /** Kerne der Teilung, die über das Rechteck hinausragen (gebäudelokal); leer = alle im Rechteck */
   cores: V[][];
-  /** Umriss des Geschosses (Rechteck ∪ Kerne), gebäudelokal */
+  /** Umriss des Geschosses (Rechteck bzw. Staffelumriss ∪ Kerne), gebäudelokal */
   outline: V[];
+  /** 'rect': Rechteck im Blockrahmen (Mittellinie + Tiefe); 'poly': Vieleck `outline`, freie Suche um die Kerne */
+  mode: 'rect' | 'poly';
+  /** Kanten von `outline` (Index i = Kante i → i+1), die an einen anderen Abschnitt derselben Höhe stoßen: Trennwand ohne Fenster */
+  party: number[];
+  /** weitere Abschnitte ohne eigenen Kern, deren Staffelgeschoss in diesem Grundriss liegt */
+  covers: number[];
 }
 
 export interface StaffelSkip {
   blockIndex: number;
-  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack';
+  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered';
   reason_de: string;
 }
 
@@ -61,7 +86,8 @@ export interface StaffelResult {
 
 const SKIP_DE: Record<StaffelSkip['reason'], string> = {
   'no-staffel': 'Dieser Abschnitt hat kein Staffelgeschoss.',
-  shape: 'Staffelgeschosse bekommen bisher nur in geraden Abschnitten Grundrisse (keine Ecke, kein Gelenk, keine plastische Fassade).',
+  shape: 'Der Umriss des Staffelgeschosses lässt sich nicht als ein zusammenhängendes Geschoss planen.',
+  covered: 'Das Staffelgeschoss dieses Abschnitts gehört zum Grundriss des Nachbarabschnitts mit dem Treppenhaus.',
   'no-teilung': 'Der Abschnitt hat keine Wohnungsteilung.',
   'too-small': `Das Staffelgeschoss ist zu schmal oder zu kurz für Wohnungen (mindestens ${STAFFEL_MIN_DEPTH.toLocaleString('de-DE')} m tief und ${STAFFEL_MIN_LENGTH} m lang).`,
   stack: 'Grundrisse gibt es bisher nur für Staffelgeschosse ohne weitere Stapel-Operationen (Rücksprung, Auskragung, Drehung).',
@@ -98,25 +124,6 @@ function rectIn(poly: V[], o: V, ex: V, ey: V): { u0: number; u1: number; v0: nu
   return { u0, u1, v0, v1 };
 }
 
-/** Feld auf ein Rechteck im Blockrahmen beschneiden (Kacheln sind im Blockrahmen achsparallel); null, wenn fast nichts bleibt */
-function clipField(f: TeilungField, o: V, ex: V, ey: V, r: { u0: number; u1: number; v0: number; v1: number }): TeilungField | null {
-  const P = (u: number, v: number): V => add(o, add(mul(ex, u), mul(ey, v)));
-  const rects = f.rects.flatMap((rc) => {
-    const loc = rc.map((p) => ({ u: dot(sub(p, o), ex), v: dot(sub(p, o), ey) }));
-    const u0 = Math.max(r.u0, Math.min(...loc.map((q) => q.u)));
-    const u1 = Math.min(r.u1, Math.max(...loc.map((q) => q.u)));
-    const v0 = Math.max(r.v0, Math.min(...loc.map((q) => q.v)));
-    const v1 = Math.min(r.v1, Math.max(...loc.map((q) => q.v)));
-    if (u1 - u0 < 0.6 || v1 - v0 < 0.6) return [];
-    return [[P(u0, v0), P(u1, v0), P(u1, v1), P(u0, v1)]];
-  });
-  const area = rects.reduce((s, q) => s + polygonArea(q), 0);
-  if (!rects.length || area < 6) return null;
-  const out: TeilungField = { ...f, rects };
-  delete out.upType;
-  return out;
-}
-
 const fieldArea = (f: TeilungField): number => f.rects.reduce((s, q) => s + polygonArea(q), 0);
 
 /** weniger, größere Wohnungen: kleinstes Feld mit seinem kleinsten Nachbarn am selben Kern zusammenlegen */
@@ -132,6 +139,8 @@ function mergeSmall(t: Teilung, n0: number): Teilung {
         .filter((b) => b.id !== a.id && (b.coreId ?? null) === (a.coreId ?? null) && sharedEdgeLength(a, b) >= 1.5)
         .sort((x, y) => fieldArea(x) - fieldArea(y));
       for (const b of ns) {
+        // nicht größer als eine 4-Zimmer-Wohnung (sonst passt kein Wohnungstyp)
+        if (fieldArea(a) + fieldArea(b) > UNIT_SIZES['3-bed'].max) continue;
         const r = mergeTeilungFields(cur, a.id, b.id);
         if ('teilung' in r) {
           merged = r.teilung;
@@ -143,7 +152,8 @@ function mergeSmall(t: Teilung, n0: number): Teilung {
     if (!merged) break;
     cur = merged;
   }
-  const out: Teilung = { ...cur };
+  // Typ nach der Fläche des beschnittenen bzw. zusammengelegten Felds (wie die Eckteilung)
+  const out: Teilung = { ...cur, fields: cur.fields.map((f) => ({ ...f, unitType: cornerFieldType(fieldArea(f)) })) };
   delete out.user;
   return out;
 }
@@ -151,9 +161,294 @@ function mergeSmall(t: Teilung, n0: number): Teilung {
 /** Stufe B: nur die Kerne – der Generator sucht die Wohnungen frei um die festen Kerne */
 function coresOnly(t: Teilung): Teilung {
   const out: Teilung = { ...t, fields: [] };
-  for (const k of ['alt', 'user', 'galleries', 'corridors', 'access', 'hochhausRoute', 'axisGrid', 'eckkern'] as const) delete (out as unknown as Record<string, unknown>)[k];
+  for (const k of ['alt', 'user', 'galleries', 'corridors', 'access', 'hochhausRoute', 'axisGrid', 'eckkern', 'knot', 'externalCores', 'noise'] as const) delete (out as unknown as Record<string, unknown>)[k];
   return out;
 }
+
+const ringOf = (r: readonly V[]): [number, number][] => ensureCCW([...r]).map((p) => [Math.round(p.x * 1e4) / 1e4, Math.round(p.y * 1e4) / 1e4]);
+
+/** Vereinigung mehrerer Vielecke zu einem Ring (null, wenn sie zerfällt oder ein Loch hat) */
+function unionRing(polys: readonly (readonly V[])[]): V[] | null {
+  const ps = polys.filter((q) => q.length >= 3);
+  if (!ps.length) return null;
+  try {
+    const u = polygonClipping.union([ringOf(ps[0]!)], ...ps.slice(1).map((q) => [ringOf(q)]));
+    if (u.length !== 1 || u[0]!.length !== 1) return null;
+    const pts = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+    // kollineare und doppelte Punkte entfernen
+    const out: V[] = [];
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[(i - 1 + pts.length) % pts.length]!;
+      const b = pts[i]!;
+      const c = pts[(i + 1) % pts.length]!;
+      const cr = (b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x);
+      if (dist(a, b) < 1e-3 || Math.abs(cr) < 1e-4 * Math.max(1, dist(a, b) * dist(b, c))) continue;
+      out.push(b);
+    }
+    return out.length >= 3 ? ensureCCW(out) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fläche des Kerns außerhalb des Vielecks (m²) */
+function outsideArea(core: readonly V[], poly: readonly V[]): number {
+  try {
+    const d = polygonClipping.difference([ringOf(core)], [ringOf(poly)]);
+    return d.reduce((s, pg) => s + polygonArea(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y }))), 0);
+  } catch {
+    return core.every((p) => pointInPolygonTol(p, poly as V[])) ? 0 : polygonArea(core as V[]);
+  }
+}
+
+/** gemeinsame Kantenlänge zweier Vielecke (m) */
+function sharedLength(a: readonly V[], b: readonly V[]): number {
+  let s = 0;
+  a.forEach((p, i) => {
+    const q = a[(i + 1) % a.length]!;
+    if (onBoundary(mul(add(p, q), 0.5), b as V[], 0.05) && onBoundary(p, b as V[], 0.05) && onBoundary(q, b as V[], 0.05)) s += dist(p, q);
+  });
+  return s;
+}
+
+/**
+ * Vieleck → achsparallele Rechtecke im Rahmen (ex, ey) um o: Streifen zwischen den u-Werten der Ecken, je Streifen die v-Intervalle im
+ * Vieleck, gleiche Intervalle benachbarter Streifen zusammengelegt. Schräge Kanten: null (nur rechtwinklige Umrisse).
+ */
+function rectsOf(polys: V[][], o: V, ex: V, ey: V): V[][] | null {
+  const loc = polys.map((pg) => pg.map((p) => ({ u: dot(sub(p, o), ex), v: dot(sub(p, o), ey) })));
+  for (const pg of loc) for (let i = 0; i < pg.length; i++) {
+    const a = pg[i]!, b = pg[(i + 1) % pg.length]!;
+    if (Math.abs(a.u - b.u) > 0.01 && Math.abs(a.v - b.v) > 0.01) return null;
+  }
+  const us = [...new Set(loc.flat().map((q) => Math.round(q.u * 1000) / 1000))].sort((a, b) => a - b);
+  const P = (u: number, v: number): V => add(o, add(mul(ex, u), mul(ey, v)));
+  const strips: { u0: number; u1: number; iv: [number, number][] }[] = [];
+  for (let k = 0; k + 1 < us.length; k++) {
+    const u0 = us[k]!, u1 = us[k + 1]!;
+    if (u1 - u0 < 0.01) continue;
+    const um = (u0 + u1) / 2;
+    const vs: number[] = [];
+    for (const pg of loc) for (let i = 0; i < pg.length; i++) {
+      const a = pg[i]!, b = pg[(i + 1) % pg.length]!;
+      if (Math.abs(a.v - b.v) > 0.01) continue; // nur Kanten längs u schneiden die Senkrechte
+      if ((a.u - um) * (b.u - um) < 0) vs.push(a.v);
+    }
+    vs.sort((a, b) => a - b);
+    const iv: [number, number][] = [];
+    for (let i = 0; i + 1 < vs.length; i += 2) if (vs[i + 1]! - vs[i]! > 0.01) iv.push([vs[i]!, vs[i + 1]!]);
+    strips.push({ u0, u1, iv });
+  }
+  const out: V[][] = [];
+  let open: { u0: number; u1: number; v0: number; v1: number }[] = [];
+  for (const st of strips) {
+    const next: typeof open = [];
+    for (const [v0, v1] of st.iv) {
+      const o2 = open.find((r) => Math.abs(r.u1 - st.u0) < 0.01 && Math.abs(r.v0 - v0) < 0.01 && Math.abs(r.v1 - v1) < 0.01);
+      if (o2) {
+        o2.u1 = st.u1;
+        next.push(o2);
+        open = open.filter((r) => r !== o2);
+      } else next.push({ u0: st.u0, u1: st.u1, v0, v1 });
+    }
+    for (const r of open) out.push([P(r.u0, r.v0), P(r.u1, r.v0), P(r.u1, r.v1), P(r.u0, r.v1)]);
+    open = next;
+  }
+  for (const r of open) out.push([P(r.u0, r.v0), P(r.u1, r.v0), P(r.u1, r.v1), P(r.u0, r.v1)]);
+  return out;
+}
+
+/** Abstand der Felder der Teilung von der Außenwand (Außenkante → Feld, m), wie die Teilung des Regelgeschosses */
+const FIELD_INSET_M = 0.5;
+
+/**
+ * Innenraum des Staffelgeschosses für die Felder: das Vieleck ohne einen Streifen FIELD_INSET_M an jeder zurückgesprungenen Kante (die
+ * nicht auf dem Umriss des Regelgeschosses `regel` liegt) – dort steht jetzt die Außenwand. Kanten auf dem alten Umriss behalten den
+ * Abstand, den die Felder schon haben.
+ */
+function fieldSpace(poly: V[], regel: readonly V[][]): [number, number][][][] {
+  const strips: [number, number][][][] = [];
+  const pc = ensureCCW([...poly]);
+  pc.forEach((p, i) => {
+    const q = pc[(i + 1) % pc.length]!;
+    const m = mul(add(p, q), 0.5);
+    if (regel.some((o) => onBoundary(m, o, 0.05))) return;
+    const d = norm(sub(q, p));
+    const n = mul({ x: -d.y, y: d.x }, FIELD_INSET_M); // innen (gegen den Uhrzeigersinn)
+    strips.push([ringOf([sub(p, mul(d, FIELD_INSET_M)), add(q, mul(d, FIELD_INSET_M)), add(add(q, mul(d, FIELD_INSET_M)), n), add(sub(p, mul(d, FIELD_INSET_M)), n)])]);
+  });
+  try {
+    return strips.length ? polygonClipping.difference([ringOf(pc)], ...strips) : [[ringOf(pc)]];
+  } catch {
+    return [[ringOf(pc)]];
+  }
+}
+
+/** Feld auf den Innenraum beschneiden (Rechtecke im Rahmen); null, wenn fast nichts bleibt oder es nicht rechtwinklig ist */
+function clipFieldPoly(f: TeilungField, space: [number, number][][][], o: V, ex: V, ey: V): TeilungField | null {
+  let parts: V[][] = [];
+  try {
+    for (const rc of f.rects) {
+      const r = polygonClipping.intersection([ringOf(rc)], space);
+      for (const pg of r) parts.push(pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y })));
+    }
+  } catch {
+    return null;
+  }
+  parts = parts.filter((q) => polygonArea(q) > 0.5);
+  if (!parts.length) return null;
+  const rects = rectsOf(parts, o, ex, ey)?.filter((q) => {
+    const a = q[0]!, b = q[1]!, c = q[2]!;
+    return dist(a, b) >= 0.6 && dist(b, c) >= 0.6;
+  });
+  if (!rects?.length) return null;
+  const area = rects.reduce((sum, q) => sum + polygonArea(q), 0);
+  if (area < 6) return null;
+  const out: TeilungField = { ...f, rects };
+  delete out.upType;
+  return out;
+}
+
+/**
+ * Mittellinie und Tiefe je Schenkel des Staffelgeschosses aus dessen Vieleck (ohne Kerne): je Segment der Mittellinie des
+ * Regelgeschosses die beiden Längskanten des Vielecks (parallel, überlappend, innerhalb der alten Tiefe) – deren Mitte ist die neue
+ * Mittellinie, deren Abstand die Tiefe; Knicke = Schnitt benachbarter Linien, Enden = Stirnkanten. null, wenn eine Seite fehlt.
+ */
+export function staffelCenterline(poly: readonly V[], cl: readonly V[], widths: readonly number[]): { centerline: V[]; widths: number[] } | null {
+  const lines: { p: V; d: V; w: number }[] = [];
+  const pc = ensureCCW([...poly]);
+  for (let i = 0; i + 1 < cl.length; i++) {
+    const a = cl[i]!;
+    const d = norm(sub(cl[i + 1]!, a));
+    const n = { x: -d.y, y: d.x };
+    const len = dist(a, cl[i + 1]!);
+    const h = (widths[Math.min(i, widths.length - 1)] ?? widths[0]!) / 2;
+    let vR = Infinity;
+    let vL = -Infinity;
+    pc.forEach((p, k) => {
+      const q = pc[(k + 1) % pc.length]!;
+      const e = sub(q, p);
+      const el = Math.hypot(e.x, e.y);
+      if (el < 0.3 || Math.abs(e.x * n.x + e.y * n.y) / el > 0.01) return; // nur Längskanten
+      const u0 = Math.min(dot(sub(p, a), d), dot(sub(q, a), d));
+      const u1 = Math.max(dot(sub(p, a), d), dot(sub(q, a), d));
+      if (Math.min(u1, len + h) - Math.max(u0, -h) < 0.5) return;
+      const v = dot(sub(p, a), n);
+      if (Math.abs(v) > h + 0.05) return;
+      if (v < 0) vR = Math.min(vR, v);
+      else vL = Math.max(vL, v);
+    });
+    if (!Number.isFinite(vR) || !Number.isFinite(vL) || vL - vR < 3) return null;
+    lines.push({ p: add(a, mul(n, (vL + vR) / 2)), d, w: vL - vR });
+  }
+  if (!lines.length) return null;
+  const X = (l1: { p: V; d: V }, l2: { p: V; d: V }): V | null => {
+    const den = l1.d.x * l2.d.y - l1.d.y * l2.d.x;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((l2.p.x - l1.p.x) * l2.d.y - (l2.p.y - l1.p.y) * l2.d.x) / den;
+    return add(l1.p, mul(l1.d, t));
+  };
+  // Enden: Projektion des Vielecks auf die erste bzw. letzte Linie (Stirnkanten)
+  const first = lines[0]!;
+  const last = lines[lines.length - 1]!;
+  const pts: V[] = [add(first.p, mul(first.d, Math.min(...pc.map((p) => dot(sub(p, first.p), first.d)))))];
+  for (let i = 1; i < lines.length; i++) {
+    const x = X(lines[i - 1]!, lines[i]!);
+    if (!x) return null;
+    pts.push(x);
+  }
+  pts.push(add(last.p, mul(last.d, Math.max(...pc.map((p) => dot(sub(p, last.p), last.d))))));
+  return { centerline: pts.map((p) => ({ x: Math.round(p.x * 1e4) / 1e4, y: Math.round(p.y * 1e4) / 1e4 })), widths: lines.map((l) => Math.round(l.w * 1e4) / 1e4) };
+}
+
+/**
+ * Teilung des Staffelgeschosses mit den Regeln des Regelgeschosses (Eckmodul, Spänner …): planBlock mit Typologie und Variante des
+ * Abschnitts auf Mittellinie und Tiefe des Staffelgeschosses. Gilt nur, wenn die Kerne dort liegen, wo die Kerne des Regelgeschosses
+ * stehen (die Treppe läuft durch) – probiert werden beide Seiten (flipped) und beide Laufrichtungen; gerade Abschnitte rücken den Kern
+ * an seine Stelle (coreAt).
+ */
+export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom: { centerline: V[]; widths: number[] }, gables: { start: boolean; end: boolean }, cores: readonly V[][]): Teilung | null {
+  const d = b.detailing;
+  if (d.type !== 'detailed') return null;
+  const bl = d.blocks[bi]!;
+  let units: string[];
+  try {
+    units = getVariant(bl.typologyId, bl.variantId).units as string[];
+  } catch {
+    return null;
+  }
+  if (!units.length) return null;
+  const c = (r0: readonly V[]) => ({ x: r0.reduce((s0, p) => s0 + p.x, 0) / r0.length, y: r0.reduce((s0, p) => s0 + p.y, 0) / r0.length });
+  const matches = (t: Teilung | undefined): t is Teilung =>
+    !!t && t.fields.length > 0 && t.cores.length === cores.length &&
+    t.cores.every((k) => cores.some((o) => dist(c(k.rect), c(o)) <= 0.3 && Math.abs(polygonArea(k.rect) - polygonArea(o as V[])) <= 0.1 * polygonArea(o as V[])));
+  const w0 = geom.widths[0]!;
+  const tries: { cl: V[]; ws: number[]; g: { start: boolean; end: boolean }; flipped: boolean }[] = [];
+  const rev = { cl: [...geom.centerline].reverse(), ws: [...geom.widths].reverse(), g: { start: gables.end, end: gables.start } };
+  for (const flipped of [!!bl.isFlipped, !bl.isFlipped]) {
+    tries.push({ cl: geom.centerline, ws: geom.widths, g: gables, flipped });
+    tries.push({ ...rev, flipped });
+  }
+  for (const tr of tries) {
+    // gerade Spänner: Kernmitte längs der Mittellinie wie im Regelgeschoss
+    const coreAt = tr.cl.length === 2 && cores.length === 1 ? dot(sub(c(cores[0]!), tr.cl[0]!), norm(sub(tr.cl[1]!, tr.cl[0]!))) : undefined;
+    try {
+      const pr = planBlock({
+        centerline: tr.cl,
+        width: tr.ws[0] ?? w0,
+        ...(tr.ws.some((w) => Math.abs(w - (tr.ws[0] ?? w0)) > 1e-6) ? { widths: tr.ws } : {}),
+        typologyId: bl.typologyId,
+        variantId: bl.variantId,
+        units: units as never,
+        numberOfFloors: bl.numberOfFloors,
+        firstFloorHeight: bl.firstFloorHeight,
+        floorHeight: bl.floorHeight,
+        floorFunctionIds: bl.floorFunctionIds,
+        startGable: tr.g.start,
+        endGable: tr.g.end,
+        blockIndex: bi,
+        buildingId: 'staffel',
+        cfg: DEFAULT_BLOCK_PLAN_CONFIG,
+        flipped: tr.flipped,
+        ...(coreAt !== undefined ? { coreAt } : {}),
+      });
+      if (matches(pr.teilung) && !pr.cornerViolations) return pr.teilung;
+    } catch {
+      /* nächste Fassung */
+    }
+  }
+  return null;
+}
+
+/**
+ * letzte Ersatzteilung bei herausragendem Treppenkern: nur Kerne, auf den Umriss des Staffelgeschosses zugeschnitten (der Teil vor der
+ * Fassade steht auf der Terrasse und bleibt im Plan außen vor). null, wenn kein Kern herausragt oder ein Kern fast ganz draußen liegt.
+ */
+function clippedCores(t: Teilung, poly: readonly V[]): Teilung | null {
+  let changed = false;
+  const cores: Teilung['cores'] = [];
+  for (const k of t.cores) {
+    if (outsideArea(k.rect, poly) <= 0.05) {
+      cores.push({ ...k });
+      continue;
+    }
+    let r: [number, number][] | undefined;
+    try {
+      r = polygonClipping.intersection([ringOf(k.rect)], [ringOf(poly)])[0]?.[0];
+    } catch {
+      return null;
+    }
+    if (!r || r.length < 4) return null;
+    const rect = ensureCCW(r.slice(0, -1).map(([x, y]) => ({ x, y })));
+    if (polygonArea(rect) < 0.5 * polygonArea(k.rect as V[])) return null;
+    cores.push({ ...k, rect });
+    changed = true;
+  }
+  return changed ? { ...coresOnly(t), cores } : null;
+}
+
+/** kleinste Fläche eines Staffelvielecks mit Wohnungen (m²) */
+const STAFFEL_MIN_POLY_M2 = 40;
 
 /**
  * Staffelgeschosse eines Gebäudes mit eigenem Grundriss: je geeignetem Abschnitt Umriss, Geschosse und Teilung. null ohne
@@ -173,51 +468,151 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
   const rot = b.transformation?.rotation ?? 0;
   const width = b.footprint.type === 'polyline' ? b.footprint.width : 13;
   const outlines = d.blocks.map((bl) => blockOutline(bl, width));
+  /** Staffelumriss je Abschnitt (ohne Kerne) und dessen Geschosse */
+  const polyOf: (V[] | null)[] = [];
+  const floorsOf: number[][] = [];
+  const pending: { bi: number; poly: V[]; floors: number[]; t: Teilung }[] = [];
+  const coreless: { bi: number; poly: V[]; floors: number[]; t: Teilung }[] = [];
   d.blocks.forEach((bl, bi) => {
     const floors = staffelFloors(bl.numberOfFloors, st.floors);
+    floorsOf[bi] = floors;
+    polyOf[bi] = null;
     if (!floors.length) return out.skipped.push(skip(bi, 'no-staffel'));
     const t = bl.teilung;
-    if (!t || !t.cores.length) return out.skipped.push(skip(bi, 'no-teilung'));
-    const w0 = bl.widths?.[0] ?? width;
-    if (bl.centerline.length !== 2 || bl.relief?.length || hasMitre(bl.mitre) || t.knot || t.eckkern || t.externalCores?.length || (bl.widths ?? []).some((w) => Math.abs(w - w0) > 0.01))
-      return out.skipped.push(skip(bi, 'shape'));
+    if (!t) return out.skipped.push(skip(bi, 'no-teilung'));
     const others = outlines.filter((_, j) => j !== bi);
     const fixed = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
     // derselbe Umriss wie in 3D und Kennzahlen (stackParts), ohne die Kerne
     const r = floorOutlines(outlines[bi]!, bl.numberOfFloors, [st], rot, fixed);
     const poly = r.polygons[floors[0]!];
-    if (!poly) return out.skipped.push(skip(bi, 'too-small'));
-    const [c0, c1] = bl.centerline as [V, V];
-    const ex = norm(sub(c1, c0));
-    const ey = { x: -ex.y, y: ex.x };
-    const rc = rectIn(ensureCCW(poly), c0, ex, ey);
-    if (!rc) return out.skipped.push(skip(bi, 'shape'));
-    if (rc.v1 - rc.v0 < STAFFEL_MIN_DEPTH - 1e-6 || rc.u1 - rc.u0 < STAFFEL_MIN_LENGTH - 1e-6) return out.skipped.push(skip(bi, 'too-small'));
-    const P = (u: number, v: number): V => add(c0, add(mul(ex, u), mul(ey, v)));
-    const vm = (rc.v0 + rc.v1) / 2;
-    const centerline: [V, V] = [P(rc.u0, vm), P(rc.u1, vm)];
-    const rect = [P(rc.u0, rc.v0), P(rc.u1, rc.v0), P(rc.u1, rc.v1), P(rc.u0, rc.v1)];
-    const tol = 0.02;
-    const inside = (c: V[]) => c.every((p) => {
-      const u = dot(sub(p, c0), ex);
-      const v = dot(sub(p, c0), ey);
-      return u >= rc.u0 - tol && u <= rc.u1 + tol && v >= rc.v0 - tol && v <= rc.v1 + tol;
-    });
-    const out1 = t.cores.filter((c) => !inside(c.rect)).map((c) => c.rect.map((p) => ({ ...p })));
-    const stageB = coresOnly(t);
-    let teilung: Teilung = stageB;
-    // Stufe A: Spänner mit Kernen im Rechteck – Felder des Regelgeschosses beschnitten und zusammengelegt
-    if (!out1.length && !t.access) {
-      const fields = t.fields.map((f) => clipField(f, c0, ex, ey, rc)).filter((f): f is TeilungField => !!f);
-      if (fields.length) {
-        const a = mergeSmall({ ...t, fields }, fields.length);
-        const clean: Teilung = { ...a };
-        for (const k of ['alt', 'axisGrid'] as const) delete (clean as unknown as Record<string, unknown>)[k];
-        teilung = { ...clean, alt: stageB };
+    if (!poly || poly.length < 3 || polygonArea(poly) < 1) return out.skipped.push(skip(bi, 'too-small'));
+    polyOf[bi] = ensureCCW(poly);
+    const w0 = bl.widths?.[0] ?? width;
+    const straight = bl.centerline.length === 2 && !bl.relief?.length && !hasMitre(bl.mitre) && !t.knot && !t.eckkern && !t.externalCores?.length && !(bl.widths ?? []).some((w) => Math.abs(w - w0) > 0.01);
+    if (!t.cores.length) return void coreless.push({ bi, poly: polyOf[bi]!, floors, t });
+    if (straight) {
+      const [c0, c1] = bl.centerline as [V, V];
+      const ex = norm(sub(c1, c0));
+      const ey = { x: -ex.y, y: ex.x };
+      const rc = rectIn(polyOf[bi]!, c0, ex, ey);
+      if (rc) {
+        if (rc.v1 - rc.v0 < STAFFEL_MIN_DEPTH - 1e-6 || rc.u1 - rc.u0 < STAFFEL_MIN_LENGTH - 1e-6) return out.skipped.push(skip(bi, 'too-small'));
+        const P = (u: number, v: number): V => add(c0, add(mul(ex, u), mul(ey, v)));
+        const vm = (rc.v0 + rc.v1) / 2;
+        const centerline: [V, V] = [P(rc.u0, vm), P(rc.u1, vm)];
+        const rect = [P(rc.u0, rc.v0), P(rc.u1, rc.v0), P(rc.u1, rc.v1), P(rc.u0, rc.v1)];
+        const tol = 0.02;
+        const inside = (c: V[]) => c.every((p) => {
+          const u = dot(sub(p, c0), ex);
+          const v = dot(sub(p, c0), ey);
+          return u >= rc.u0 - tol && u <= rc.u1 + tol && v >= rc.v0 - tol && v <= rc.v1 + tol;
+        });
+        const out1 = t.cores.filter((c) => !inside(c.rect)).map((c) => c.rect.map((p) => ({ ...p })));
+        const stageC = out1.length ? clippedCores(t, rect) : null;
+        const stageB: Teilung = { ...coresOnly(t), ...(stageC ? { alt: stageC } : {}) };
+        let teilung: Teilung = stageB;
+        // Stufe A: Spänner – Felder des Regelgeschosses auf den Innenraum beschnitten und zusammengelegt
+        if (!t.access) {
+          const space = fieldSpace(rect, [outlines[bi]!]);
+          const fields = t.fields.map((f) => clipFieldPoly(f, space, c0, ex, ey)).filter((f): f is TeilungField => !!f);
+          if (fields.length) {
+            const a = mergeSmall({ ...t, fields }, fields.length);
+            const clean: Teilung = { ...a };
+            for (const k of ['alt', 'axisGrid'] as const) delete (clean as unknown as Record<string, unknown>)[k];
+            teilung = { ...clean, alt: stageB };
+          }
+        }
+        out.blocks.push({ blockIndex: bi, floors, centerline, width: rc.v1 - rc.v0, teilung, cores: out1, outline: out1.length ? withCores(rect, out1) : rect, mode: 'rect', party: [], covers: [] });
+        return;
       }
     }
-    out.blocks.push({ blockIndex: bi, floors, centerline, width: rc.v1 - rc.v0, teilung, cores: out1, outline: out1.length ? withCores(rect, out1) : rect });
+    pending.push({ bi, poly: polyOf[bi]!, floors, t });
   });
+  /** Ende eines Abschnitts stößt an einen anderen Abschnitt (kein Giebel) */
+  const isJoint = (bi: number, end: 'start' | 'end'): boolean => {
+    const cl = d.blocks[bi]!.centerline;
+    const p = end === 'start' ? cl[0]! : cl[cl.length - 1]!;
+    return outlines.some((o, j) => j !== bi && onBoundary(p, o, 0.05));
+  };
+  // Abschnitte ohne eigenen Kern: zum Abschnitt, dessen Kern sie im Regelgeschoss erschließt (sonst längste gemeinsame Kante)
+  const covers = new Map<number, number[]>();
+  for (const c of coreless) {
+    const ext = new Set((c.t.externalCores ?? []).map((k) => k.id));
+    const cands = d.blocks
+      .map((bl, j) => ({ j, bl }))
+      .filter(({ j, bl }) => j !== c.bi && polyOf[j] && (bl.teilung?.cores.length ?? 0) > 0 && floorsOf[j]!.join() === c.floors.join())
+      .map(({ j, bl }) => ({ j, own: bl.teilung!.cores.some((k) => ext.has(k.id)), len: sharedLength(c.poly, polyOf[j]!) }))
+      .filter((x) => x.len >= 1.5)
+      .sort((x, y) => Number(y.own) - Number(x.own) || y.len - x.len);
+    const o = cands[0];
+    if (!o) {
+      out.skipped.push(skip(c.bi, 'no-teilung'));
+      continue;
+    }
+    covers.set(o.j, [...(covers.get(o.j) ?? []), c.bi]);
+    // ein gerades Rechteck mit angehängtem Stück wird zum Vieleck
+    const ri = out.blocks.findIndex((x) => x.blockIndex === o.j && x.mode === 'rect');
+    if (ri >= 0) {
+      out.blocks.splice(ri, 1);
+      pending.push({ bi: o.j, poly: polyOf[o.j]!, floors: floorsOf[o.j]!, t: d.blocks[o.j]!.teilung! });
+    }
+  }
+  for (const pd of pending.sort((x, y) => x.bi - y.bi)) {
+    const cov = covers.get(pd.bi) ?? [];
+    const merged = unionRing([pd.poly, ...cov.map((j) => polyOf[j]!)]);
+    if (!merged) {
+      out.skipped.push(skip(pd.bi, 'shape'));
+      for (const j of cov) out.skipped.push(skip(j, 'shape'));
+      continue;
+    }
+    if (polygonArea(merged) < STAFFEL_MIN_POLY_M2) {
+      out.skipped.push(skip(pd.bi, 'too-small'));
+      for (const j of cov) out.skipped.push(skip(j, 'too-small'));
+      continue;
+    }
+    // Kerne, die über den Staffelumriss ragen, gehören zum Geschoss (die Treppe läuft durch)
+    const outCores = pd.t.cores.filter((c) => outsideArea(c.rect, merged) > 0.05).map((c) => c.rect.map((p) => ({ ...p })));
+    const outline = outCores.length ? (unionRing([merged, ...outCores]) ?? merged) : merged;
+    // Trennwände: Kanten auf dem Umriss eines anderen Abschnitts, der bis in dieses Geschoss reicht
+    const top = pd.floors[0]!;
+    const walls = d.blocks
+      .map((bl, j) => ({ bl, j }))
+      .filter(({ bl, j }) => j !== pd.bi && !cov.includes(j) && bl.numberOfFloors > top)
+      .map(({ j }) => outlines[j]!);
+    const party = outline.flatMap((p, i) => {
+      const q = outline[(i + 1) % outline.length]!;
+      const m = mul(add(p, q), 0.5);
+      return walls.some((o) => onBoundary(m, o, 0.08)) ? [i] : [];
+    });
+    // Stufe A: Felder des Regelgeschosses (auch der angehängten Abschnitte) auf das Vieleck beschnitten, in Rechtecke im Rahmen des
+    // ersten Segments zerlegt und zusammengelegt; Stufe B: freie Suche um die Kerne
+    const cl = d.blocks[pd.bi]!.centerline;
+    const ex = norm(sub(cl[1]!, cl[0]!));
+    const ey = { x: -ex.y, y: ex.x };
+    const stageC = outCores.length ? clippedCores(pd.t, merged) : null;
+    const stageB: Teilung = { ...coresOnly(pd.t), ...(stageC ? { alt: stageC } : {}) };
+    let teilung: Teilung = stageB;
+    // Stufe A1: Teilung nach den Regeln des Regelgeschosses für die Staffelgeometrie (ohne angehängte Abschnitte, Kerne unverändert)
+    const blk = d.blocks[pd.bi]!;
+    const geo = !cov.length && !outCores.length ? staffelCenterline(merged, blk.centerline, blk.widths?.length ? blk.widths : [width]) : null;
+    const vt = geo ? virtualTeilung(b, pd.bi, geo, { start: !isJoint(pd.bi, 'start'), end: !isJoint(pd.bi, 'end') }, pd.t.cores.map((k) => k.rect)) : null;
+    if (vt) {
+      const clean: Teilung = { ...vt };
+      for (const k of ['alt', 'axisGrid', 'noise', 'sun', 'user'] as const) delete (clean as unknown as Record<string, unknown>)[k];
+      teilung = { ...clean, cores: pd.t.cores.map((k) => ({ ...k })), alt: stageB };
+    } else if (!pd.t.access) {
+      const src = [pd.t, ...cov.map((j) => d.blocks[j]!.teilung!)];
+      const space = fieldSpace(merged, [pd.bi, ...cov].map((j) => outlines[j]!));
+      const fields = src.flatMap((tt, k) => tt.fields.map((f) => clipFieldPoly(k ? { ...f, id: `${f.id}-s${cov[k - 1]}` } : f, space, cl[0]!, ex, ey))).filter((f): f is TeilungField => !!f);
+      if (fields.length) {
+        const a = mergeSmall({ ...coresOnly(pd.t), fields }, fields.length);
+        teilung = { ...a, alt: stageB };
+      }
+    }
+    out.blocks.push({ blockIndex: pd.bi, floors: pd.floors, centerline: [{ ...cl[0]! }, { ...cl[cl.length - 1]! }], width: d.blocks[pd.bi]!.widths?.[0] ?? width, teilung, cores: outCores, outline, mode: 'poly', party, covers: cov });
+    for (const j of cov) out.skipped.push(skip(j, 'covered'));
+  }
+  out.blocks.sort((x, y) => x.blockIndex - y.blockIndex);
   return out;
 }
 
@@ -233,6 +628,15 @@ export function staffelPlanBuilding(b: Building): { building: Building; blocks: 
   const blocks = det.blocks.map((bl, bi) => {
     const s = r.blocks.find((x) => x.blockIndex === bi);
     if (!s) return bl;
+    if (s.mode === 'poly') {
+      // Vieleck: Rahmen und Mittellinie des Regelgeschosses, Umriss und Trennwände vom Staffelgeschoss (Adapter staffelOutline)
+      const nb = { ...bl, teilung: s.teilung, staffelCores: s.cores, staffelOutline: s.outline.map((p) => ({ ...p })), staffelParty: [...s.party] } as typeof bl & { staffelCores: V[][]; staffelOutline: V[]; staffelParty: number[] };
+      delete nb.floorplanKey;
+      delete nb.staffelPlanKey;
+      delete nb.relief;
+      delete nb.mitre;
+      return nb;
+    }
     const nb = { ...bl, centerline: s.centerline.map((p) => ({ ...p })), widths: [s.width], teilung: s.teilung, staffelCores: s.cores } as typeof bl & { staffelCores: V[][] };
     delete nb.floorplanKey;
     delete nb.staffelPlanKey;

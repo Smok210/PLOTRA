@@ -12,7 +12,7 @@ import { mitreWarp } from '@plotra/engine/mitre';
 import { reliefDTO } from '@plotra/engine/relief';
 import { reliefPlanModel } from '@plotra/planedit/planRelief';
 import { coverDTO } from '@plotra/engine/decompose';
-import { STAFFEL_BLOCK, STAFFEL_MIX, staffelPlanBuilding } from '@plotra/engine/staffel';
+import { STAFFEL_BLOCK, staffelMixFor, staffelPlanBuilding } from '@plotra/engine/staffel';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
@@ -971,7 +971,6 @@ export function staffelJobs(mod: FloorplanModule, req: Pick<JobRequest, 'buildin
   }
   if (!st) return { jobs: [], skipped: [] };
   const sg = mod.blocksOfBuilding(st.building);
-  const stSettings = { ...settings, mix: STAFFEL_MIX };
   const jobs = st.blocks.flatMap((s) => {
     const g = sg[s.blockIndex];
     const r = geoms[s.blockIndex];
@@ -987,8 +986,10 @@ export function staffelJobs(mod: FloorplanModule, req: Pick<JobRequest, 'buildin
     };
     const geom = pick(r);
     const u = userGeoms?.[s.blockIndex];
-    return [{ blockIndex: STAFFEL_BLOCK + s.blockIndex, geom, ...(u ? { geomUser: pick(u) } : {}), settings: stSettings }];
+    // Mix des Staffelgeschosses: größere Wohnungen, auf kleinen Geschossen kleinere (engine staffelMixFor)
+    return [{ blockIndex: STAFFEL_BLOCK + s.blockIndex, geom, ...(u ? { geomUser: pick(u) } : {}), settings: { ...settings, mix: staffelMixFor(s) } }];
   });
-  const skipped = st.skipped.filter((x) => x.reason !== 'no-staffel').map((x) => ({ blockIndex: STAFFEL_BLOCK + x.blockIndex, reason_de: x.reason_de }));
+  // ('covered': das Staffelgeschoss liegt im Grundriss des Nachbarabschnitts – kein eigener Block)
+  const skipped = st.skipped.filter((x) => x.reason !== 'no-staffel' && x.reason !== 'covered').map((x) => ({ blockIndex: STAFFEL_BLOCK + x.blockIndex, reason_de: x.reason_de }));
   return { jobs, skipped };
 }

@@ -32,6 +32,8 @@ export interface AdoptFloorplanBlock {
    * übrigen Geschosse und die Kerne bleiben. Ohne Angabe: alle Wohngeschosse außer denen eines schon übernommenen Staffelgrundrisses.
    */
   floors?: number[];
+  /** Staffelgeschoss: weitere Abschnitte ohne eigenen Kern, deren Staffelgeschoss in diesem Grundriss liegt (Engine staffelBlocks `covers`) */
+  covers?: number[];
 }
 
 export interface AdoptFloorplanRequest {
@@ -83,7 +85,7 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
         const mesh: Mesh = { positions: [], indices: [] };
         pushPrism(mesh, u.polygon, fl.z0, fl.z1);
         fresh.push({
-          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType, ...(only ? { stackPlan: true } : {}) },
+          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType, ...(only ? { stackPlan: true } : {}), ...(only && a.covers?.length ? { stackCovers: [...a.covers] } : {}) },
           mesh,
         });
         const ring = ccw(u.polygon);
@@ -128,6 +130,7 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
     const wall: LineData = { properties: { type: 'unit-separating-wall', wallThickness: proto?.properties.wallThickness ?? 0.2, buildingId: tmpl.buildingId, blockIndex: a.blockIndex, ...(only ? { stackPlan: true } : {}) }, shared: false, polylines: wallLines };
     lines.push(wall);
     blocks[a.blockIndex] = only ? { ...bl, staffelPlanKey: a.key } : { ...bl, floorplanKey: a.key };
+    if (only) for (const j of a.covers ?? []) if (blocks[j]) blocks[j] = { ...blocks[j]!, staffelPlanKey: a.key };
   }
   const out: Building = { ...b, detailing: { ...det, blocks, meshDatas: meshes, lineDatas: lines } };
   return { plotraObjects: [out], messages, success: true };

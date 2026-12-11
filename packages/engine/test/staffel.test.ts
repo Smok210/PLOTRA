@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { adoptFloorplan } from '../src/adoptFloorplan.js';
 import { dot, norm, polygonArea, sub, type V } from '../src/geometry.js';
 import { stackAdjustedMeshes, stackParts } from '../src/stack.js';
-import { STAFFEL_BLOCK, isStaffelBlock, staffelBlocks, staffelFloors, staffelPlanBuilding } from '../src/staffel.js';
+import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL, isStaffelBlock, staffelBlocks, staffelCenterline, staffelFloors, staffelMixFor, staffelPlanBuilding } from '../src/staffel.js';
+import { generateOnParcel } from '../src/index.js';
 import type { Building } from '../src/types.js';
 import { rect, run } from './helpers.js';
 
@@ -59,15 +60,22 @@ describe('Staffelgeschoss mit Grundriss (Dok. 118)', () => {
     for (const f of s.teilung.fields) for (const q of f.rects.flat().map(Ls)) expect(Math.abs(q.v)).toBeLessThanOrEqual(5.5 + 1e-6);
   });
 
-  it('Staffel rundum: Kern ragt heraus → nur Kerne (freie Suche), Umriss = Rechteck ∪ Kern; 3D-Umriss ebenso', () => {
+  it('Staffel rundum: Kern ragt heraus → Felder (A), nur Kerne (B), Kerne auf den Umriss geschnitten (C); Umriss = Rechteck ∪ Kern', () => {
     const b = withStack(b0, [{ type: 'staffel', floors: 1, depth: 2 }]);
     const r = staffelBlocks(b)!;
     const s = r.blocks.find((x) => x.blockIndex === 0);
     expect(s).toBeTruthy();
     expect(s!.width).toBeCloseTo(9, 3);
     expect(s!.cores.length).toBe(1);
-    expect(s!.teilung.fields).toEqual([]);
-    expect(s!.teilung.alt).toBeUndefined();
+    expect(s!.teilung.fields.length).toBeGreaterThan(0);
+    const B = s!.teilung.alt!;
+    expect(B.fields).toEqual([]);
+    expect(B.cores[0]!.rect).toEqual(s!.teilung.cores[0]!.rect);
+    // C: Kern innerhalb des Staffelrechtecks (kleiner), danach keine weitere Ersatzteilung
+    const C = B.alt!;
+    expect(C.fields).toEqual([]);
+    expect(polygonArea(C.cores[0]!.rect)).toBeLessThan(polygonArea(B.cores[0]!.rect) - 1);
+    expect(C.alt).toBeUndefined();
     const rectArea = (Math.hypot(s!.centerline[1].x - s!.centerline[0].x, s!.centerline[1].y - s!.centerline[0].y)) * 9;
     expect(polygonArea(s!.outline)).toBeGreaterThan(rectArea + 1);
     // stackParts: der veränderte Teil von Abschnitt 0 enthält den Kern
@@ -128,5 +136,55 @@ describe('Staffelgeschoss mit Grundriss (Dok. 118)', () => {
     expect(d2.blocks[0]!.staffelPlanKey).toBe('st');
     expect(d2.meshDatas!.filter((m) => m.properties.blockIndex === 0 && m.properties.type === 'apartment' && m.properties.floorIndex === top).length).toBe(2);
     expect(d2.meshDatas!.filter((m) => m.properties.blockIndex === 0 && m.properties.type === 'apartment' && m.properties.floorIndex === top - 1).length).toBe(1);
+  });
+});
+
+// Winkelbau aus dem Generator (Eckabschnitt mit Kern in der Innenecke, Dok. 118 §7)
+const winkel = (): Building => {
+  const NONE = { pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: true, uShapedBuildings: false, oShapedBuildings: false };
+  const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -40 }, { x: 50, y: -40 }, { x: 50, y: 40 }, { x: -50, y: 40 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'z' } };
+  const res = generateOnParcel({ generativeZone: zone, inputs: { targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 7, maxHeight: 100, ...NONE }, plotraObjects: [], seed: 1, variation: 0.12 } as never);
+  return res.plotraObjects.find((o) => o.type === 'building') as Building;
+};
+
+describe('Staffelgeschoss an Ecken und Verbindern (Dok. 118 §7)', () => {
+  const b0 = winkel();
+  const det0 = b0.detailing as Extract<Building['detailing'], { type: 'detailed' }>;
+  const ci = det0.blocks.findIndex((bl) => bl.centerline.length === 3 && (bl.teilung?.cores.length ?? 0) === 1);
+
+  it('Mittellinie des Staffelgeschosses aus dem Vieleck: zurückgesetzter Schenkel wird schmaler und rückt nach innen', () => {
+    expect(ci).toBeGreaterThanOrEqual(0);
+    const bl = det0.blocks[ci]!;
+    const s = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2, sides: ['S'] }]))!.blocks.find((x) => x.blockIndex === ci)!;
+    expect(s.mode).toBe('poly');
+    const g = staffelCenterline(s.outline, bl.centerline, [b0.footprint.type === 'polyline' ? b0.footprint.width : 13])!;
+    expect(g).toBeTruthy();
+    expect(g.centerline.length).toBe(3);
+    expect([...g.widths].sort()).toEqual([11, 13]);
+  });
+
+  it('Ecke mit Rücksprung auf einer Seite: Teilung nach dem Eckmodul, Kern bleibt, Ersatz nur Kerne', () => {
+    for (const side of ['S', 'W', 'N', 'E']) {
+      const s = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2, sides: [side] }]))!.blocks.find((x) => x.blockIndex === ci)!;
+      expect(s.teilung.fields.length, side).toBeGreaterThanOrEqual(2);
+      expect(s.teilung.cores[0]!.rect).toEqual(det0.blocks[ci]!.teilung!.cores[0]!.rect);
+      expect(s.teilung.alt?.fields).toEqual([]);
+      // Felder liegen im Staffelvieleck (Toleranz Wandstärke)
+      const area = s.teilung.fields.reduce((a, f) => a + f.rects.reduce((b, r) => b + polygonArea(r), 0), 0);
+      expect(area).toBeLessThanOrEqual(polygonArea(s.outline) + 1);
+    }
+  });
+
+  it('Abschnitte ohne eigenen Kern gehören zum Nachbarn (covers) und werden nicht eigens geplant', () => {
+    const r = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2 }]))!;
+    const covered = r.skipped.filter((x) => x.reason === 'covered').map((x) => x.blockIndex);
+    for (const j of covered) expect(r.blocks.some((x) => x.covers.includes(j))).toBe(true);
+  });
+
+  it('Mix nach Fläche je Kern: kleine Staffelgeschosse bekommen kleinere Wohnungen', () => {
+    const core = [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 6 }, { x: 0, y: 6 }];
+    const t = { cores: [{ id: 'k', rect: core }], fields: [] } as never;
+    expect(staffelMixFor({ outline: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 9 }, { x: 0, y: 9 }], teilung: t })).toBe(STAFFEL_MIX_SMALL);
+    expect(staffelMixFor({ outline: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 11 }, { x: 0, y: 11 }], teilung: t })).toBe(STAFFEL_MIX);
   });
 });

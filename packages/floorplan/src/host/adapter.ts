@@ -76,7 +76,13 @@ export interface BlockGeometry {
    * (gebäudelokale m). Der Umriss des Generators ist dann Rechteck ∪ Kerne; die Treppe läuft durch. Fassadenangaben gelten für die
    * Kanten auf den Linien des Rechtecks; die Kanten der Kerne bekommen keine.
    */
-  staffel?: { cores: PtM[][] };
+  staffel?: {
+    cores: PtM[][];
+    /** Vieleck-Staffelgeschoss (Ecke, Knoten …): ganzer Umriss des Geschosses (gebäudelokal, inkl. Kerne), ersetzt den Umriss aus der Mittellinie */
+    outline?: PtM[];
+    /** Kanten von `outline`, die an einen anderen Abschnitt stoßen (Trennwand, keine Fenster) */
+    party?: number[];
+  };
   /**
    * Gesetzt von splitObliqueCorners an jedem Teilstück eines Blocks MIT Teilung (auch wenn das Stück weder Kern noch
    * Feld der Teilung trägt): der Generator erfindet dann nie einen eigenen Kern, das Stück bleibt ungeplant (Dok. 41).
@@ -381,7 +387,9 @@ function rectifiedWithSpans(block: BlockGeometry, r: { block: BlockGeometry; ben
  * Block → GenInput. Rechtwinklige Knicke (Riegel, Winkel, U) exakt; schiefe Knicke zwischen 30° und 150° werden als
  * schräger Umriss übergeben und vom Generator angenähert (`approximated`); spitzere/flachere liefern `ok: false`.
  */
-export function blockToGenInput(block: BlockGeometry, project: ProjectSettings): AdapterResult {
+export function blockToGenInput(blockIn: BlockGeometry, project: ProjectSettings): AdapterResult {
+  // Vieleck-Staffelgeschoss: der Umriss kommt fertig (keine Verlängerung an Trennwänden, kein Schnitt beim Platzieren)
+  const block: BlockGeometry = blockIn.staffel?.outline ? { ...blockIn, partyEnds: undefined, partySpans: undefined } : blockIn;
   const { pts: cl, ws: depth } = simplifyW(block.centerline, blockDepths(block));
   if (cl.length < 2) return { ok: false, reason_de: 'Mittellinie zu kurz' };
   if (!(block.width > 3) || depth.some((d) => !(d > 3))) return { ok: false, reason_de: 'Gebäudetiefe unter 3 m' };
@@ -601,8 +609,13 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     input.noFreeFallback = !project.freeFallback;
     input.anchoredDivision = { fields: [], tolMm: AXIS_GRID_MM };
   }
-  if (block.staffel?.cores.length) {
-    const r = staffelOutline(input, block.staffel.cores, frame);
+  if (block.staffel?.outline || block.staffel?.cores.length) {
+    // herausragende Kerne nur, wenn die Teilung sie so führt: die letzte Ersatzteilung der Engine schneidet die Kerne auf den Umriss
+    // des Staffelgeschosses zu (Schwerpunkt verschoben → kein Anbau)
+    const cen = (r0: readonly PtM[]) => ({ x: r0.reduce((a, p) => a + p.x, 0) / r0.length, y: r0.reduce((a, p) => a + p.y, 0) / r0.length });
+    const tc = (block.teilung?.cores ?? []).map((k) => cen(k.rect));
+    const outCores = block.staffel.cores.filter((c) => !tc.length || tc.some((q) => len(sub(q, cen(c))) < 0.05));
+    const r = staffelOutline(input, outCores, frame, block.staffel.outline, block.staffel.party);
     if (!r) return { ok: false, reason_de: 'Staffelgeschoss: Umriss und Treppenkern lassen sich nicht vereinigen' };
     return { ok: true, input, frame, outlineM: r.map((p) => planToBuilding(p, frame)), approximated: oblique };
   }
@@ -614,11 +627,12 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
  * (Fassaden-Tags, Lärm, Besonnung, Trennwand-Spannen) wandern auf die neuen Kanten, die auf der Linie ihrer alten Kante liegen;
  * die Seitenkanten und die Stirn des Kerns bekommen keine. Gibt den neuen Ring zurück (null, wenn die Vereinigung zerfällt).
  */
-export function staffelOutline(input: GenInput, cores: readonly (readonly PtM[])[], frame: BlockFrame): Vec2[] | null {
+export function staffelOutline(input: GenInput, cores: readonly (readonly PtM[])[], frame: BlockFrame, polygon?: readonly PtM[], party?: readonly number[]): Vec2[] | null {
   const old = input.outline.outer;
   const toM = (p: Vec2) => ({ x: p.x / 1000, y: p.y / 1000 });
   const coreRings = cores.filter((c) => c.length >= 3).map((c) => c.map((p) => toM(buildingToPlan(p, frame))));
-  const u = union([old.map(toM), ...coreRings]);
+  const base = polygon && polygon.length >= 3 ? polygon.map((p) => toM(buildingToPlan(p, frame))) : old.map(toM);
+  const u = union([base, ...coreRings]);
   if (u.length !== 1) return null;
   const ring: Vec2[] = [];
   for (const p of u[0]!) {
@@ -636,28 +650,68 @@ export function staffelOutline(input: GenInput, cores: readonly (readonly PtM[])
   for (let i = 0; i < ring.length; i++) a2 += ring[i]!.x * ring[(i + 1) % ring.length]!.y - ring[(i + 1) % ring.length]!.x * ring[i]!.y;
   if (a2 < 0) ring.reverse();
   if (ring.length < 4) return null;
-  // neue Kante → alte Kante, auf deren Linie sie liegt
+  // neue Kante → alte Kante: gleiche Richtung, überlappend, auf derselben Linie oder weiter außen (zurückgesprungene Fassade) – die nächste
   const onLine = (p: Vec2, a: Vec2, b: Vec2): boolean => {
     const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
     return Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L <= 2;
   };
-  const map = ring.map((p, j) => {
+  const match = ring.map((p, j) => {
     const q = ring[(j + 1) % ring.length]!;
-    return old.findIndex((a, i) => {
+    const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+    const d = { x: (q.x - p.x) / L, y: (q.y - p.y) / L };
+    const n = { x: d.y, y: -d.x }; // außen (Ring gegen den Uhrzeigersinn)
+    let best = -1;
+    let bestS = Infinity;
+    old.forEach((a, i) => {
       const b = old[(i + 1) % old.length]!;
-      const same = (b.x - a.x) * (q.x - p.x) + (b.y - a.y) * (q.y - p.y) > 0;
-      return same && onLine(p, a, b) && onLine(q, a, b);
+      const Lo = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+      if (((b.x - a.x) * d.x + (b.y - a.y) * d.y) / Lo < 0.999) return;
+      const ta = (a.x - p.x) * d.x + (a.y - p.y) * d.y;
+      const tb = (b.x - p.x) * d.x + (b.y - p.y) * d.y;
+      if (Math.min(tb, L) - Math.max(ta, 0) < Math.min(500, L / 2)) return;
+      const sd = (a.x - p.x) * n.x + (a.y - p.y) * n.y;
+      if (sd < -2 || sd > 6000 || sd >= bestS) return;
+      best = i;
+      bestS = sd;
     });
+    return { i: best, s: bestS };
   });
-  const remap = <T extends { edgeIndex: number }>(xs: T[] | undefined): T[] | undefined => {
+  const map = match.map((m) => m.i);
+  /** Kante liegt auf der alten Linie (nicht zurückgesprungen) */
+  const flush = match.map((m) => m.i >= 0 && m.s <= 2);
+  const remap = <T extends { edgeIndex: number }>(xs: T[] | undefined, keep?: (x: T, j: number) => boolean): T[] | undefined => {
     if (!xs?.length) return xs;
     const out: T[] = [];
-    map.forEach((i, j) => { if (i >= 0) for (const x of xs) if (x.edgeIndex === i) out.push({ ...x, edgeIndex: j }); });
+    map.forEach((i, j) => { if (i >= 0) for (const x of xs) if (x.edgeIndex === i && (!keep || keep(x, j))) out.push({ ...x, edgeIndex: j }); });
     return out.length ? out : undefined;
   };
   input.outline = { outer: ring };
-  const tags = remap(input.facadeTags);
-  if (tags) input.facadeTags = tags;
+  // Trennwand- und Galerie-Angaben nur an Kanten, die nicht zurückspringen; im Vieleck setzt die Engine die Trennwände selbst
+  let tags = remap(input.facadeTags, (x, j) => flush[j]! || !x.tags.some((t) => t === 'noWindows' || t === 'gallery'))?.map((x) => (flush[x.edgeIndex] ? x : { ...x, tags: x.tags.filter((t) => t !== 'noWindows' && t !== 'gallery') }));
+  if (polygon) tags = tags?.map((x) => ({ ...x, tags: x.tags.filter((t) => t !== 'noWindows') }));
+  if (party?.length && polygon) {
+    // Engine-Kanten → Kanten des Rasterrings (Mittelpunkt auf der Kante)
+    const pr = polygon.map((p) => buildingToPlan(p, frame));
+    for (const k of party) {
+      const a = pr[k];
+      const b = pr[(k + 1) % pr.length];
+      if (!a || !b) continue;
+      const m = { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+      const j = ring.findIndex((p, jj) => {
+        const q = ring[(jj + 1) % ring.length]!;
+        const L = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+        const off = Math.abs((q.x - p.x) * (m.y - p.y) - (q.y - p.y) * (m.x - p.x)) / L;
+        const t = ((m.x - p.x) * (q.x - p.x) + (m.y - p.y) * (q.y - p.y)) / L;
+        return off <= GRID_MM && t >= -GRID_MM && t <= L + GRID_MM;
+      });
+      if (j < 0) continue;
+      const e = (tags ??= []).find((x) => x.edgeIndex === j);
+      if (e) e.tags = [...new Set([...e.tags, 'noWindows' as FacadeTag])];
+      else tags.push({ edgeIndex: j, tags: ['noWindows'] });
+    }
+  }
+  tags = tags?.filter((x) => x.tags.length);
+  if (tags?.length) input.facadeTags = tags;
   else delete input.facadeTags;
   if (input.environment) {
     const n = remap(input.environment.facadeNoise);
@@ -718,7 +772,7 @@ export interface EngineBuildingLike {
    * sideNoise je Block: Lärmwerte der Fassaden (Regelwerk Umweltfaktoren), z. B. vom Server aus einer Lärmkarte gesetzt;
    * right/left = rechts/links der Laufrichtung der Mittellinie, start/end = Stirnseiten. Ungültige Angaben entfallen.
    */
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown; sideSun?: unknown; staffelCores?: PtM[][] }[] };
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown; sideSun?: unknown; staffelCores?: PtM[][]; staffelOutline?: PtM[]; staffelParty?: number[] }[] };
   /** Standortgefahren des Grundstücks (vom Server aus öffentlichen Karten gesetzt, Dok. 49); ungültige Angaben entfallen */
   environment?: { hazards?: unknown };
   transformation?: { rotation?: number };
@@ -829,7 +883,14 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
     // Staffelgeschoss (Dok. 118, Engine staffelPlanBuilding): herausragende Kerne
-    ...(bl.staffelCores?.length ? { staffel: { cores: bl.staffelCores.map((c) => c.map((p) => ({ x: p.x, y: p.y }))) } } : {}),
+    ...(bl.staffelCores?.length || bl.staffelOutline?.length
+      ? {
+          staffel: {
+            cores: (bl.staffelCores ?? []).map((c) => c.map((p) => ({ x: p.x, y: p.y }))),
+            ...(bl.staffelOutline?.length ? { outline: bl.staffelOutline.map((p) => ({ x: p.x, y: p.y })), party: [...(bl.staffelParty ?? [])] } : {}),
+          },
+        }
+      : {}),
   }));
 }
 
@@ -1244,6 +1305,11 @@ export function skewJointsOf(bends: readonly SkewBend[], frame: BlockFrame): Ske
  * wird wie bisher geteilt (siehe splitObliqueCorners).
  */
 export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings): { ok: true; parts: (Extract<AdapterResult, { ok: true }> & { skew?: SkewBend[] })[]; split: boolean; skewed?: boolean; /** schiefe Ecke mit Lärmangaben: ohne Grundriss mit skewNoise false erneut rechnen */ quietRetry?: true; /** spitzes Gelenk mit Reserve geplant (skewRoomMinScale); Rückfall ohne Reserve möglich */ reserved?: boolean } | { ok: false; reason_de: string } {
+  // Vieleck-Staffelgeschoss (Dok. 118): ein Lauf über den ganzen Umriss, ohne Teilen an Ecken und ohne Knotenmodule
+  if (block.staffel?.outline) {
+    const a = blockToGenInput(block, project);
+    return a.ok ? { ok: true, parts: [a], split: false } : a;
+  }
   // Windmühle (Dok. 69 §13): Wohnung eines Vieleck-Punkthauses – rechteckige Platte, danach auf das Vieleck gesetzt
   const arm = fanArmOf(block);
   if (arm) {
