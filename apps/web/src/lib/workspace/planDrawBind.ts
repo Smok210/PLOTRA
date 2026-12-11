@@ -5,7 +5,7 @@
 import type { FpModel, FpModelPt, FpUnit, FpVariant } from './floorPlanDto';
 import type { PlanOp } from './planEditTypes';
 import { applyPlanOps } from './planEdit';
-import { MIN_CLEAR_M, toLocal, WALL_GRID_M } from './planWall';
+import { isEditableWall, MIN_CLEAR_M, toLocal, wallChain, WALL_GRID_M } from './planWall';
 import { graphCapable, nodeLock, type TrimRange } from './planGraphOps';
 import { graphAndFaces } from '../planGraph/faces';
 import { hostOf, wallAxis } from '../planGraph/graph';
@@ -319,6 +319,53 @@ export function snapNodeDrag(ctx: NodeDragCtx, q: DPt, o: SnapOpts): { op: PlanO
   const res = snap ?? { point: to, delta: [to[0] - q[0], to[1] - q[1]] as [number, number], kind: null, handle: 0, marker: null, dir: null, guides: [] };
   const t = rp(to);
   return { op: dist(t, end.p) < 5e-4 ? null : { op: 'node.move', id: ctx.wallId, p: rp(end.p), to: t }, snap: res, to: t };
+}
+
+/**
+ * Ecke bzw. Wandende ziehen, ohne dass eine Wand schräg wird (Nutzer 11.12.2026: „manche Trennwände sind komplett geknickt statt
+ * gerade. Das sollte niemals der Fall sein!“): stoßen am Knoten zwei rechtwinklige Wandrichtungen zusammen, wandert je Richtung eine
+ * Wand parallel (wall.move um den Anteil des Zugs längs ihrer Normalen); eine feste Richtung (Außen-, Kernwand) nimmt keinen Anteil,
+ * die Ecke gleitet an ihr entlang. Ein T-Stoß-Ende (gleitet auf seiner Wand) verschiebt die eigene Wand parallel. null, wenn der Knoten
+ * nicht rechtwinklig ist (dann bleibt das freie Ziehen, node.move).
+ */
+export function orthoNodeOps(part: FpModel, wallId: string, end: WallEnd, to: P): PlanOp[] | null {
+  const p = end.p;
+  const d: P = [to[0] - p[0], to[1] - p[1]];
+  const dirOf = (w: { a: FpModelPt; b: FpModelPt }): P | null => { const ex = w.b[0] - w.a[0], ey = w.b[1] - w.a[1], l = Math.hypot(ex, ey); return l > 1e-6 ? [ex / l, ey / l] : null; };
+  const par = (u: P, v: P): boolean => Math.abs(u[0] * v[1] - u[1] * v[0]) < 0.02;
+  const perp = (u: P, v: P): boolean => Math.abs(u[0] * v[0] + u[1] * v[1]) < 0.02;
+  const own = part.walls.find((w) => w.id === wallId);
+  const ud = own ? dirOf(own) : null;
+  if (!own || !ud) return null;
+  const moveOf = (id: string, u: P): PlanOp | null => {
+    const delta = Math.round((d[0] * -u[1] + d[1] * u[0]) * 10000) / 10000;
+    if (Math.abs(delta) < 5e-4) return null;
+    const line = !wallChain(part, id) && !!wallChain(part, id, { line: true });
+    if (!line && !wallChain(part, id)) return null;
+    return { op: 'wall.move', id, delta, ...(line ? { line: true } : {}) };
+  };
+  if (end.host) {
+    const hd = unitOf(end.host.A, end.host.B);
+    if (!perp(ud, hd)) return null;
+    const o = moveOf(wallId, ud);
+    return o ? [o] : [];
+  }
+  const at = part.walls.filter((w) => Math.hypot(w.a[0] - p[0], w.a[1] - p[1]) < 0.02 || Math.hypot(w.b[0] - p[0], w.b[1] - p[1]) < 0.02);
+  const groups: { u: P; walls: typeof at }[] = [];
+  for (const w of at) {
+    const u = dirOf(w);
+    if (!u) continue;
+    const g = groups.find((x) => par(x.u, u));
+    if (g) g.walls.push(w); else groups.push({ u, walls: [w] });
+  }
+  if (groups.length !== 2 || !perp(groups[0]!.u, groups[1]!.u)) return null;
+  const ops: PlanOp[] = [];
+  for (const g of groups) {
+    // die gegriffene Wand zuerst, sonst eine verschiebbare der Richtung; ohne verschiebbare Wand bleibt diese Richtung stehen
+    const cands = [...g.walls].sort((x, y) => (x.id === wallId ? -1 : y.id === wallId ? 1 : 0)).filter((w) => isEditableWall(w));
+    for (const w of cands) { const o = moveOf(w.id, dirOf(w)!); if (o) { ops.push(o); break; } }
+  }
+  return ops;
 }
 
 // ---- Wand kürzen bzw. verlängern (Endgriff längs der Achse, `wall.trim`) ----

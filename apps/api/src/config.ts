@@ -80,6 +80,13 @@ export interface AppConfig {
   geminiLayerModel: string;
   /** Credits für das Nachbessern einer einzelnen Fläche (Dok. 115 §4.4) */
   renderFixCredits: number;
+  /**
+   * Wert eines Credits in USD für die Abrechnung nach echten API-Kosten (Nutzer 11.12.: nie draufzahlen). Vorgabe: günstigster Credit
+   * (Pro 79 € / 1000 = 0,079 €), Euro vorsichtig 1 : 1 in Dollar gerechnet.
+   */
+  creditValueUsd: number;
+  /** Aufschlag auf die API-Kosten (Zahlungsgebühren, Wechselkurs, Fehlversuche) */
+  renderCostMargin: number;
   /** Stufe 2: Qwen-Image-Edit-2511 über fal.ai (FAL_KEY nur serverseitig; leer → Modell „Standard“ nicht wählbar) */
   falKey: string | null;
   qwenModel: string;
@@ -227,6 +234,8 @@ export function loadConfig(overrides: Partial<AppConfig> = {}): AppConfig {
     renderMaterialMask: (env.RENDER_MATERIAL_MASK ?? '1') !== '0',
     geminiLayerModel: env.GEMINI_LAYER_MODEL || readEnvLocal('GEMINI_LAYER_MODEL') || 'gemini-nano-banana-3',
     renderFixCredits: Number(env.RENDER_FIX_CREDITS ?? 2),
+    creditValueUsd: Number(env.CREDIT_VALUE_USD ?? 0.079),
+    renderCostMargin: Number(env.RENDER_COST_MARGIN ?? 1.3),
     falKey: env.FAL_KEY || readEnvLocal('FAL_KEY') || null,
     qwenModel: env.QWEN_MODEL || 'fal-ai/qwen-image-edit-2511',
     qwenSteps: Number(env.QWEN_STEPS ?? 28),

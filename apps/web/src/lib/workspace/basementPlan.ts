@@ -20,6 +20,7 @@ import { lanesFromDrives } from './garageMarks';
 import { plannedGarageLevels } from './parkingLayout';
 import type { FpDraw, FpVariant } from './floorPlanDto';
 import { CORE_STYLES, drawFromModel } from './planModelDraw';
+import { coreAxis, offsetConvex } from './groundFloorPlan';
 
 export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
@@ -480,6 +481,24 @@ export function planCoreRings(detailed: readonly { variant: FpVariant }[]): Ring
   const out: Ring[] = [];
   for (const { variant: v } of detailed) {
     const ring = (q: readonly { x: number; y: number }[]): Ring => q.map((p) => [p.x, p.y] as P);
+    // Treppenhaus wie in den Obergeschossen (Nutzer 11.12.2026: „Die Treppenhäuser in allen Geschossen exakt gleich in ihrer
+    // Geometrie. Im Untergeschoss die Treppenhäuser nicht eingerückt, sondern die Nebenraumwände in der gleichen Flucht“): aus den
+    // Kernwänden des Regelgeschosses, samt Schacht neben dem Aufzug, den Podest, Treppe und Aufzug allein nicht erfassen. Der Umriss
+    // liegt wie bisher eine Wandstärke vor der Wandachse – die UG-Zeichnung (coresOnAxis) rückt ihn um CORE_WALL auf die Achse
+    const cs = (v.cores ?? []).filter((c) => c.landing?.length >= 3 && c.stair?.length >= 3);
+    const viaAxis = cs.map((c) => {
+      const a = coreAxis(v, c);
+      if (!a || a.ring.length < 3) return null;
+      const g = offsetConvex(a.ring, CORE_WALL);
+      const r = gridRect(g, [[closeRing(g)]]);
+      // Gegenprobe: Podest, Treppe und Aufzug liegen im Umriss
+      const inner = [c.landing, c.stair, ...(c.lift?.length ? [c.lift] : [])].flatMap((q) => ring(q));
+      return inner.every((p) => pointInRing(p, r) || r.some((q, i) => segDist(p, q, r[(i + 1) % r.length]!) < 0.05)) ? r : null;
+    });
+    if (cs.length && viaAxis.every((r) => r)) {
+      for (const r of viaAxis) out.push(r!.map(([x, y]) => [Math.round(x * 1000) / 1000, Math.round(y * 1000) / 1000] as P));
+      continue;
+    }
     let groups: Ring[][] = (v.cores ?? []).filter((c) => c.landing?.length >= 3 && c.stair?.length >= 3).map((c) => [ring(c.landing), ring(c.stair), ...(c.lift?.length ? [ring(c.lift)] : [])]);
     if (!groups.length) {
       const types = new Map<string, string>();
@@ -562,6 +581,12 @@ function gridRect(pts: readonly P[], ref: MultiPolygon): Ring {
   const us = pts.map((p) => p[0] * c + p[1] * s), vs = pts.map((p) => -p[0] * s + p[1] * c);
   const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
   return ([[u0, v0], [u1, v0], [u1, v1], [u0, v1]] as P[]).map(([u, v]) => [u * c - v * s, u * s + v * c] as P);
+}
+
+function segDist(p: P, a: P, b: P): number {
+  const dx = b[0] - a[0], dy = b[1] - a[1], l = dx * dx + dy * dy;
+  const s = l ? Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dy) / l)) : 0;
+  return Math.hypot(p[0] - a[0] - dx * s, p[1] - a[1] - dy * s);
 }
 
 const sameRing = (a: Ring, b: Ring) => a.length === b.length && a.every((p, i) => Math.hypot(p[0] - b[i]![0], p[1] - b[i]![1]) < 1e-6);

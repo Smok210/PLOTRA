@@ -10,7 +10,7 @@
  *  - die Gebäudeebene: Ergebnis mit der Bearbeitungsmaske ausgeschnitten (RGBA).
  * Masken je Bauteil (Nachbesserung, §4.4) kommen aus denselben Kennfarben.
  */
-import { createCanvas, loadImage, type Image } from '@napi-rs/canvas';
+import { createCanvas, ImageData, loadImage, type Image } from '@napi-rs/canvas';
 import type { PartLegendEntry } from './renderParts.js';
 
 export interface Raster {
@@ -246,7 +246,7 @@ export function layerSize(size: '1K' | '2K', aspect: string): { width: number; h
 export interface RenderTree {
   key: number;
   id: string | null;
-  kind: 'scenario' | 'context' | 'furniture' | 'street';
+  kind: 'scenario' | 'context' | 'furniture' | 'street' | 'person' | 'car' | 'object';
   type?: string;
   foot: { x: number; y: number };
   top: { x: number; y: number };
@@ -619,4 +619,133 @@ export async function composeSprites(o: { source: Buffer; cleared: Buffer; clear
     g.drawImage(lc, 0, 0);
   }
   return c.encode('png');
+}
+
+/**
+ * Geschosskarte (Dok. 117 E8) aus der Szene: Rot = Gebäudenummer + 1, Grün = Geschoss ab 1 (255 = Dach), Blau = 77 als Kennung;
+ * alles andere schwarz (verdeckt). Exakt gelesen, ohne Glättung.
+ */
+export interface FloorMap {
+  building: Uint8Array;
+  storey: Uint8Array;
+  /** Geschosszahl je Gebäude (höchstes sichtbares Geschoss) */
+  floors: Map<number, number>;
+}
+export const ROOF_STOREY = 255;
+export async function readFloorMap(png: Buffer, w: number, h: number): Promise<FloorMap> {
+  const r = await raster(png, w, h, true);
+  const building = new Uint8Array(w * h);
+  const storey = new Uint8Array(w * h);
+  const floors = new Map<number, number>();
+  for (let p = 0; p < w * h; p++) {
+    const d = r.data;
+    if (Math.abs(d[p * 4 + 2]! - 77) > 2 || !d[p * 4]) continue;
+    const b = d[p * 4]!;
+    const s = d[p * 4 + 1]!;
+    if (!s) continue;
+    building[p] = b;
+    storey[p] = s;
+    if (s !== ROOF_STOREY && s > (floors.get(b) ?? 0)) floors.set(b, s);
+  }
+  return { building, storey, floors };
+}
+
+/** Pixel, die bei „gebaut bis Geschoss k“ noch fehlen: höhere Geschosse und das Dach unfertiger Gebäude */
+export function unbuiltMask(f: FloorMap, k: number): Uint8Array {
+  const m = new Uint8Array(f.storey.length);
+  for (let p = 0; p < m.length; p++) {
+    const s = f.storey[p]!;
+    if (!s) continue;
+    const n = f.floors.get(f.building[p]!) ?? 0;
+    if (s === ROOF_STOREY ? k < n : s > k) m[p] = 1;
+  }
+  return m;
+}
+
+/** Rendering mit roten Linien an den Geschossgrenzen (Hilfsbild für den Schnitt) */
+export async function storeyLines(image: Buffer, f: FloorMap, w: number, h: number): Promise<Buffer> {
+  const c = createCanvas(w, h);
+  const g = c.getContext('2d');
+  g.drawImage(await loadImage(image), 0, 0, w, h);
+  const id = g.getImageData(0, 0, w, h);
+  const t = Math.max(1, Math.round(h / 500));
+  for (let y = t; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      const s = f.storey[p]!;
+      const above = f.storey[p - t * w]!;
+      if (!s || s === ROOF_STOREY || f.building[p] !== f.building[p - t * w] || above === s || above === ROOF_STOREY || !above) continue;
+      for (let d = 0; d < t; d++) id.data.set([230, 20, 20, 255], (p - d * w) * 4);
+    }
+  g.putImageData(id, 0, 0);
+  return c.encode('png');
+}
+
+/** Bild `top` dort über `base` legen, wo die Maske gesetzt ist (harte Kante) */
+export async function pasteMasked(base: Buffer, top: Buffer, m: Uint8Array, w: number, h: number): Promise<Buffer> {
+  const a = await raster(base, w, h);
+  const b = await raster(top, w, h);
+  for (let p = 0; p < m.length; p++) if (m[p]) a.data.set(b.data.subarray(p * 4, p * 4 + 4), p * 4);
+  const c = createCanvas(w, h);
+  c.getContext('2d').putImageData(new ImageData(a.data, w, h) as never, 0, 0);
+  return c.encode('jpeg', 92);
+}
+
+/**
+ * Lesbare Materialkarte für den Einsetzschritt (Dok. 117 §10, Probe 11.12.: Nano Banana 3 zeigt die Kartenfarben nicht, die Grenze
+ * zwischen zwei Fassadenmaterialien sitzt etwas genauer). Nur wenn ein Gebäude mindestens zwei Fassadenmaterialien hat (Wand/Akzent);
+ * gleiche Materialien bekommen dieselbe Signalfarbe, Kleinteile (Fenster, Geländer …) bleiben schwarz.
+ */
+const SIGNAL = [
+  ['#0000ff', 'blue'],
+  ['#ff00ff', 'magenta'],
+  ['#00ffff', 'cyan'],
+  ['#ffff00', 'yellow'],
+  ['#ff8000', 'orange'],
+  ['#8000ff', 'violet'],
+  ['#00ff00', 'green'],
+  ['#ff0000', 'red'],
+] as const;
+const MAP_PARTS = new Set(['walls', 'trim', 'roof', 'awnings', 'terrace']);
+export async function readableMaterialMap(
+  partMap: Buffer,
+  legend: readonly PartLegendEntry[],
+  w: number,
+  h: number,
+  describe: (material: string) => string | null,
+): Promise<{ png: Buffer; text: string } | null> {
+  const facade = new Map<string, Set<string>>();
+  for (const e of legend) if (e.part === 'walls' || e.part === 'trim') (facade.get(e.building) ?? facade.set(e.building, new Set()).get(e.building)!).add(e.material);
+  if (![...facade.values()].some((s) => s.size >= 2)) return null;
+  const colourOf = new Map<string, number>();
+  const byHex = new Map<number, number>();
+  for (const e of legend) {
+    if (!MAP_PARTS.has(e.part) || !describe(e.material)) continue;
+    if (!colourOf.has(e.material)) {
+      if (colourOf.size >= SIGNAL.length) continue;
+      colourOf.set(e.material, colourOf.size);
+    }
+    byHex.set(parseInt(e.colour.replace('#', ''), 16), colourOf.get(e.material)!);
+  }
+  const src = await raster(partMap, w, h, true);
+  const out = new Uint8ClampedArray(w * h * 4);
+  const rgb = SIGNAL.map(([c]) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+  for (let i = 0; i < out.length; i += 4) {
+    const k = byHex.get((src.data[i]! << 16) | (src.data[i + 1]! << 8) | src.data[i + 2]!);
+    const c = k === undefined ? [0, 0, 0] : rgb[k]!;
+    out[i] = c[0]!;
+    out[i + 1] = c[1]!;
+    out[i + 2] = c[2]!;
+    out[i + 3] = 255;
+  }
+  const cv = createCanvas(w, h);
+  const g = cv.getContext('2d');
+  const id = g.createImageData(w, h);
+  id.data.set(out);
+  g.putImageData(id, 0, 0);
+  const text =
+    'The third image is a material map of the same view, not a picture to reproduce: on the new buildings each flat colour marks one material – ' +
+    [...colourOf.entries()].map(([m, k]) => `${SIGNAL[k]![1]}: ${describe(m)}`).join('; ') +
+    '. Apply each material exactly within its area and keep the boundaries between materials where the map shows them. Black carries no instruction. Never show the map colours in the result.';
+  return { png: await cv.encode('png'), text };
 }

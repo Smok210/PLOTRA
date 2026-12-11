@@ -13,7 +13,8 @@ vi.mock('../lib/workspace/effectivePlans.svelte', () => ({ effectivePlans: (o: {
 import Host from './__test__/PlanSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
 import { basementPlansOf, UG_BLOCK } from '../lib/workspace/basementModel';
-import { basementLevels, basementPlan, garageIdUnder } from '../lib/workspace/basementPlan';
+import { basementLevels, basementPlan, garageIdUnder, planCoreRings } from '../lib/workspace/basementPlan';
+import { coreAxis, offsetConvex } from '../lib/workspace/groundFloorPlan';
 import { floorPlanDXF } from '../lib/export/dxf';
 import { garageOwner, levelPlanSpots, planSpotDelta, ugPlansOf } from '../lib/workspace/planSpots.svelte';
 import { outerWallThickness } from '../lib/workspace/outerWall';
@@ -205,5 +206,19 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     const dxf = floorPlanDXF(other, [-1], (x) => x, [], bpx, (_, f) => (f === -1 ? ux2.variants : null));
     const lines = dxf.split('\n').map((l) => l.trim());
     expect(lines.filter((l, i) => l === 'HK_STELLPLAETZE' && lines[i - 2] === 'POLYLINE').length).toBe(n - 1);
+  });
+
+  it('Treppenraum im UG wie in den Obergeschossen: Umriss eine Wandstärke vor der Achse der Kernwände (Nutzer 11.12.2026)', () => {
+    const plans = plansOf(b);
+    const rings = planCoreRings(plans);
+    const og = plans.flatMap((p) => (p.variant.cores ?? []).map((c) => coreAxis(p.variant, c)!)).map((a) => offsetConvex(a.ring, 0.25));
+    expect(rings).toHaveLength(og.length);
+    rings.forEach((r, i) => {
+      // jede Ecke des Regelgeschoss-Achsrings + 25 cm liegt auf dem UG-Umriss (bis 1 cm)
+      for (const p of og[i]!) {
+        const d = Math.min(...r.map((q, k) => { const s = r[(k + 1) % r.length]!; const dx = s[0] - q[0], dy = s[1] - q[1], l = dx * dx + dy * dy; const t = Math.max(0, Math.min(1, ((p[0] - q[0]) * dx + (p[1] - q[1]) * dy) / l)); return Math.hypot(p[0] - q[0] - dx * t, p[1] - q[1] - dy * t); }));
+        expect(d).toBeLessThan(0.01);
+      }
+    });
   });
 });

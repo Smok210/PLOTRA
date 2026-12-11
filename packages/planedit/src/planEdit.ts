@@ -1086,7 +1086,7 @@ function settleFurniture(part: FpModel, units: readonly FpUnit[], touched: Reado
 }
 
 /** Raum (Modell), in dem die Mitte eines Möbels steht */
-function roomAtFurniture(part: FpModel, v: Pick<FpVariant, 'units'>, f: FpModelFurniture): string | null {
+export function roomAtFurniture(part: FpModel, v: Pick<FpVariant, 'units'>, f: FpModelFurniture): string | null {
   const rect = furnitureRect(part, f);
   if (!rect) return null;
   const c = fpModelToBuilding(part.frame, [rect.reduce((s, p) => s + p[0], 0) / 4, rect.reduce((s, p) => s + p[1], 0) / 4]);

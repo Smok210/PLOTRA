@@ -3,7 +3,13 @@
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
-  import { movedBox, moveTree, plantAt, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { movedBox, moveTree, plantAt, project, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { modelToWorld, worldToModel, type InteriorTarget } from '../../lib/scene/interiorScene';
+  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { furnitureBack, partOfFurniture, placeFurniture } from '../../lib/workspace/planEdit';
+  import { furnitureCenter } from '../../lib/workspace/planRotateBind';
+  import type { FpModel } from '../../lib/workspace/floorPlanDto';
+  import { walkPoints } from '../../lib/scene/streetFurniture';
   import { Matrix4 } from 'three';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
@@ -28,6 +34,8 @@
   import { buildingFloors } from '../../lib/workspace/statistics';
   import { centroid, footprintPolygon, transformPoints } from '../../lib/util/geo';
   import { downloadBlob } from '../../lib/scene/exporters';
+  import { framesToVideo, videoType } from '../../lib/scene/video';
+  import { on as onSocket } from '../../lib/socket';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
   import { placeStreetFurniture, streetEdges } from '../../lib/scene/streetFurniture';
@@ -71,13 +79,16 @@
   // Fußgänger (Stufe D §6.1): Stadtmöbel auf den Gehwegen nahe der Kamera, Erdgeschoss je Gebäude aus der Geschossnutzung
   let streetFurnitureOn = $state(true);
   const walking = $derived(ws.walkMode === 'on');
-  function streetItems() {
+  function streetEdgesNow() {
     const zones = ws.objects.flatMap((o) => {
       const halves = (o.properties as { streetHalfWidths?: number[] } | undefined)?.streetHalfWidths;
       if (o.type !== 'zone' || o.footprint.type !== 'polygon' || !Array.isArray(halves)) return [];
       return [{ ring: transformPoints(o.footprint.polygon, o.transformation), halves }];
     });
-    return placeStreetFurniture(streetEdges(zones), ws.view!.eyePoint()).slice(0, 120);
+    return streetEdges(zones);
+  }
+  function streetItems() {
+    return placeStreetFurniture(streetEdgesNow(), ws.view!.eyePoint()).slice(0, 120);
   }
   function groundFloorsOf(positions: Record<string, { x: number; y: number }>) {
     const fnName = new Map(ws.buildingFunctions.map((f) => [f.id, f.name]));
@@ -124,7 +135,7 @@
       shot: { ...shot, mask: undefined as string | undefined, partMap: undefined as string | undefined, environment: undefined as string | undefined, environmentModel: undefined as string | undefined },
       ...settings(false, '4:3'),
       cameraPitchDeg: 0,
-      interior: { ...shot.interior, floor: interiorFloor, walls: interiorWalls, light: interiorLight },
+      interior: { ...shot.interior, floor: interiorFloor, walls: interiorWalls, light: interiorLight, buildingId: target.buildingId, ...(target.blockIndex !== undefined ? { blockIndex: target.blockIndex } : {}) },
       partLegend: undefined,
       buildingMaterials: undefined,
       materialLegend: undefined
@@ -355,29 +366,58 @@
   // Dok. 117 E4: pflanzen (Klick auf den Boden, Art wählen) und löschen (Objekt anklicken, „Entfernen“)
   let removed = $state<Record<number, true>>({});
   let planting = $state(false);
-  let plantSpecies = $state('lime');
+  let plantObject = $state('lime');
+  // Objektkatalog (Server PLANT_CATALOG): Höhe in m für die Bildhöhe an der Pflanzstelle
+  const OUTDOOR: [string, string, number][] = [
+    ['lime', 'Lime', 10], ['maple', 'Maple', 10], ['oak', 'Oak', 12], ['plane', 'Plane', 14], ['birch', 'Birch', 9], ['cherry', 'Ornamental cherry', 6], ['pine', 'Pine', 12],
+    ['person', 'Person', 1.75], ['couple', 'Two people', 1.75], ['family', 'Parent with child', 1.75], ['cyclist', 'Cyclist', 1.8], ['car', 'Parked car', 1.5],
+    ['lamp', 'Street lamp', 4.8], ['bench', 'Bench', 0.85], ['bikeRack', 'Bicycle stand', 0.8], ['planter', 'Planter', 1.1]
+  ];
+  const INDOOR: [string, string, number][] = [
+    ['sofa', 'Sofa', 0.85], ['sessel', 'Armchair', 0.9], ['couchtisch', 'Coffee table', 0.45], ['esstisch', 'Dining table with chairs', 0.9], ['stuhl', 'Chair', 0.9],
+    ['schreibtisch', 'Desk', 0.75], ['bett-doppel', 'Double bed', 0.9], ['bett-einzel', 'Single bed', 0.9], ['kleiderschrank', 'Wardrobe', 2.2], ['regal', 'Bookshelf', 2],
+    ['stehlampe', 'Floor lamp', 1.6], ['zimmerpflanze', 'Indoor plant', 1.4], ['teppich', 'Rug', 0.05]
+  ];
+  const indoorBox = $derived(!!lightbox?.interior || (!!lightbox?.trees?.layers.length && lightbox.trees.layers.every((l) => l.kind === 'furniture')));
+  const catalog = $derived(indoorBox ? INDOOR : OUTDOOR);
+  $effect(() => {
+    if (!catalog.some(([k]) => k === plantObject)) plantObject = catalog[0]![0];
+  });
+  const plantUnit = $derived($quota.data?.callCredits ?? 2);
+  const groundY = () => {
+    const ys = (lightbox?.trees?.layers ?? []).filter((l) => l.kind !== 'object').map((l) => l.world.y).sort((a, b) => a - b);
+    return ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
+  };
   let selectedTree = $state<number | null>(null);
   const unplaced = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => l.placed === false).length : 0);
   const treeChanges = $derived(Object.keys(moves).length + Object.keys(removed).length + unplaced);
   const resetTrees = () => ((moves = {}), (removed = {}), (selectedTree = null));
+  // Schärfe: Pixelbreite der Objektbilder und des Ergebnisses (Server rechnet auf ≤ 2048 px); größer als 1,2 × → neu zeichnen
+  let spriteW = $state<Record<number, number>>({});
+  let resultW = $state(0);
+  const enlargedCount = $derived.by(() => {
+    if (!lightbox?.trees || !resultW) return 0;
+    return lightbox.trees.layers.filter((l) => {
+      const m = moves[l.key];
+      return m && !removed[l.key] && m.scale > 1 && spriteW[l.key] && l.bbox.w * m.scale * resultW > 1.2 * spriteW[l.key]!;
+    }).length;
+  });
   async function plantClick(e: MouseEvent) {
-    if (!planting || !lightbox?.trees || !treeVp || treeBusy) return;
+    if (!planting || !lightbox?.trees || treeBusy) return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     const y = (e.clientY - r.top) / r.height;
-    // Bodenhöhe: Mittel der vorhandenen Objekte (Bäume stehen auf dem Gelände der Aufnahme)
-    const ys = lightbox.trees.layers.map((l) => l.world.y).sort((a, b) => a - b);
-    const groundY = ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
-    const height = 10;
-    const at = plantAt(treeVp, x, y, groundY, height);
+    const height = catalog.find(([k]) => k === plantObject)?.[2] ?? 10;
+    // mit Kamera der Aufnahme: Bodenpunkt und Bildhöhe aus der Projektion; ohne (zerlegte Fotos): Bildhöhe grob nach der Objekthöhe
+    const at = treeVp ? plantAt(treeVp, x, y, groundY(), height) : { world: undefined, heightFrac: Math.max(0.03, Math.min(0.8, (height / 10) * 0.4 * y)) };
     if (!at) {
       notify.info(t('Click on the ground, below the horizon.'));
       return;
     }
     treeBusy = 'plant';
     try {
-      const res = await renderApi.plant(lightbox._id, { x, y, heightFrac: at.heightFrac, world: at.world, height, species: plantSpecies });
-      spendCredits(Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)));
+      const res = await renderApi.plant(lightbox._id, [{ x, y, heightFrac: at.heightFrac, world: at.world, height, object: plantObject }]);
+      spendCredits(plantUnit);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
       planting = false;
@@ -390,7 +430,282 @@
     }
   }
   let alsoInModel = $state(true);
-  const treeVp = $derived(lightbox?.trees ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
+  /**
+   * Möbel ↔ Grundriss (Dok. 117 §5.6): Bauteilmodell des Abschnitts, aus dem die Innenansicht stammt – bearbeiteter Stand des
+   * Grundriss-Editors, sonst die Fassung beim Aufnehmen (nur solange derselbe Raum offen ist).
+   */
+  function planPartsOf(r: Render | null): { parts: FpModel[]; buildingId: string; blockIndex: number; transformation: InteriorTarget['transformation'] } | null {
+    const it = r?.interior;
+    if (!it?.buildingId) return null;
+    const b = ws.objects.find((o) => o.id === it.buildingId);
+    if (!b) return null;
+    const blockIndex = it.blockIndex ?? 0;
+    const parts = planEditor.committed(it.buildingId, blockIndex)?.res.parts ?? (ws.interior?.buildingId === it.buildingId ? [ws.interior.part] : null);
+    if (!parts?.length) return null;
+    const tr = b.transformation as { position: { x: number; y: number }; rotation: number };
+    return { parts, buildingId: it.buildingId, blockIndex, transformation: { position: { x: tr.position.x, y: tr.position.y }, rotation: tr.rotation } };
+  }
+  const movedFurniture = $derived(
+    lightbox?.interior?.buildingId && lightbox.trees ? Object.keys(moves).filter((k) => !removed[Number(k)] && lightbox!.trees!.layers.find((l) => l.key === Number(k))?.kind === 'furniture').length : 0
+  );
+  /** verschobene Möbel im Grundriss nachziehen: Versatz des Fußes (Welt) → Modellrahmen, Lage mit Wandfang wie beim Ziehen im Plan */
+  function moveFurnitureInPlan(list: TreeMove[], layers: NonNullable<Render['trees']>['layers']): number {
+    const pp = planPartsOf(lightbox);
+    if (!pp) return 0;
+    let n = 0;
+    for (const m of list) {
+      const l = layers.find((x) => x.key === m.key);
+      if (!l || l.kind !== 'furniture' || !l.id || !m.world) continue;
+      const part = partOfFurniture(pp.parts, l.id);
+      const f = part?.furniture.find((x) => x.id === l.id);
+      const back = part && f ? furnitureBack(part, f) : null;
+      if (!part || !f || !back) continue;
+      const a = worldToModel({ part, transformation: pp.transformation }, l.world);
+      const b = worldToModel({ part, transformation: pp.transformation }, m.world);
+      const pl = placeFurniture(part, f, [back[0] + b[0] - a[0], back[1] + b[1] - a[1]], f.rotation);
+      if (planEditor.push(pp.buildingId, pp.blockIndex, { op: 'furniture.move', id: f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId })) n++;
+    }
+    return n;
+  }
+  /** Grundriss → Bild: Möbel, die im Plan woanders stehen (oder fehlen), als Verschiebungen vormerken; Speichern wie gewohnt */
+  function furnitureFromPlan() {
+    const pp = planPartsOf(lightbox);
+    if (!pp || !lightbox?.trees || !treeVp) {
+      notify.error(t('Open the floor plan of this building to take over the furniture.'));
+      return;
+    }
+    let changed = 0;
+    const next = { ...moves };
+    const gone = { ...removed };
+    for (const l of lightbox.trees.layers) {
+      if (l.kind !== 'furniture' || !l.id) continue;
+      const part = partOfFurniture(pp.parts, l.id);
+      const f = part?.furniture.find((x) => x.id === l.id);
+      const c = part && f ? furnitureCenter(part, f) : null;
+      if (!part || !f || !c) {
+        gone[l.key] = true;
+        changed++;
+        continue;
+      }
+      const w = modelToWorld({ part, transformation: pp.transformation } as InteriorTarget, c, l.world.y);
+      if (Math.hypot(w.x - l.world.x, w.z - l.world.z) < 0.03) continue;
+      const p = project(treeVp, w);
+      const m = moveTree(treeVp, l, p.x, p.y);
+      if (m) {
+        next[l.key] = m;
+        changed++;
+      }
+    }
+    moves = next;
+    removed = gone;
+    if (!changed) notify.info(t('The furniture already matches the floor plan.'));
+  }
+  const treeVp = $derived(lightbox?.trees?.viewProj ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
+  /** Dok. 117 E5: Personen (bei „belebt“ auch Autos) an Gehwegpunkten setzen */
+  async function populate() {
+    if (!lightbox?.trees) return;
+    const before = lightbox.trees.layers.length;
+    treeBusy = 'plant';
+    try {
+      const lively = lightbox.crowd === 'lively';
+      const res = await renderApi.populate(lightbox._id, { count: lively ? 7 : 4, cars: lively ? 1 : 0 });
+      spendCredits(plantUnit * Math.max(0, (res.trees?.layers.length ?? before) - before));
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+  /** Dok. 117 E6: Objekte in Bildern ohne Baumkarte (Fotos, ältere Renderings) per Zerlegung erkennen */
+  async function decompose() {
+    if (!lightbox) return;
+    treeBusy = 'cut';
+    try {
+      const res = await renderApi.decompose(lightbox._id);
+      spendCredits($quota.data?.fixCredits ?? 2);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      arranging = !!res.trees?.layers.length;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+
+  // Dok. 117 E7/E8: Wischregler Modell ↔ Bild, andere Stile, Tag bis Nacht, Ebenen-Export, Bauablauf, Schnitt
+  let wipeOn = $state(false);
+  let wipe = $state(50);
+  let extraBusy = $state<string | null>(null);
+  let seqOn = $state(false);
+  let seqIndex = $state(0);
+  let playing = $state(false);
+  const STYLE_NAMES: Record<string, string> = { photorealistic: 'Photorealistic', lineAndWash: 'Line and wash', physicalModel: 'Physical model', collage: 'Collage' };
+  const series = $derived(lightbox?.series ? ($renders.data ?? []).filter((r) => r.series === lightbox!.series).sort((a, b) => LIGHT_ORDER.indexOf(String(a.light)) - LIGHT_ORDER.indexOf(String(b.light))) : []);
+  const LIGHT_ORDER = ['morning', 'noon', 'afternoon', 'evening', 'dusk', 'night'];
+  const LIGHT_NAMES: Record<string, string> = { morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', evening: 'Evening', dusk: 'Dusk', night: 'Night' };
+  $effect(() => {
+    void lightbox?._id;
+    wipeOn = false;
+    seqOn = false;
+    seqIndex = 0;
+  });
+  $effect(() => {
+    if (!playing) return;
+    const id = setInterval(() => {
+      if (seqOn && lightbox?.sequence) seqIndex = (seqIndex + 1) % lightbox.sequence.length;
+      else if (series.length > 1) {
+        const i = series.findIndex((r) => r._id === lightbox?._id);
+        lightbox = series[(i + 1) % series.length]!;
+      }
+    }, 1100);
+    return () => clearInterval(id);
+  });
+  async function runExtra(key: string, call: () => Promise<Render>, credits: number) {
+    extraBusy = key;
+    try {
+      const res = await call();
+      if (credits) spendCredits(credits);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      return res;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+      return null;
+    } finally {
+      extraBusy = null;
+    }
+  }
+  const restyle = (style: string) => lightbox && runExtra(`style:${style}`, () => renderApi.restyle(lightbox!._id, style), unitCost);
+  /** Stapelbetrieb (Dok. 117 §10): halber Preis, Ergebnis kommt später (bis 24 h, meist schneller) */
+  let cheapBatch = $state(false);
+  const dayToNight = () =>
+    lightbox &&
+    runExtra(
+      'relight',
+      async () => {
+        const res = await renderApi.relight(lightbox!._id, ['morning', 'noon', 'evening', 'night'], cheapBatch);
+        if (!res.renders.length && res.source) {
+          notify.info(t('Queued at half price. The images appear here when they are ready (usually within a few hours).'));
+          return res.source;
+        }
+        return res.renders.at(-1)!;
+      },
+      0
+    );
+  const buildSequence = (ai: boolean) =>
+    lightbox &&
+    runExtra(ai ? 'seq-ai' : 'seq', () => renderApi.sequence(lightbox!._id, ai, ai && cheapBatch), 0).then((r) => {
+      if (r?.batchJobs?.some((j) => j.kind === 'sequence' && j.state === 'running') && !r.sequence)
+        notify.info(t('Queued at half price. The images appear here when they are ready (usually within a few hours).'));
+      else if (r?.sequence) ((seqOn = true), (seqIndex = 0), (playing = true));
+    });
+  // fertiger Stapel: Liste neu laden, offenes Bild auffrischen
+  onMount(() =>
+    onSocket('onRenderBatchDone', async (p: { renderId: string; kind: string }) => {
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      if (lightbox?._id === p.renderId) {
+        const fresh = ($renders.data ?? []).find((r) => r._id === p.renderId);
+        if (fresh) lightbox = fresh;
+      }
+      notify.success(p.kind === 'sequence' ? t('The construction sequence is ready.') : t('The day-to-night series is ready.'));
+    })
+  );
+  const cutaway = () => lightbox && runExtra('cut', () => renderApi.cutaway(lightbox!._id), $quota.data?.fixCredits ?? 2);
+  async function exportLayers() {
+    if (!lightbox) return;
+    extraBusy = 'zip';
+    try {
+      downloadBlob(await renderApi.layersZip(lightbox._id), `plotra-ebenen-${lightbox._id}.zip`);
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  /** Bauablauf oder Tag-bis-Nacht-Serie als Video (im Browser aufgenommen, kostet nichts) */
+  let videoProgress = $state(0);
+  async function exportVideo(kind: 'sequence' | 'series') {
+    if (!lightbox) return;
+    const urls = kind === 'sequence' ? (lightbox.sequence ?? []).map((f) => f.url) : series.map((r) => r.imageUrl);
+    if (urls.length < 2) return;
+    extraBusy = `video:${kind}`;
+    videoProgress = 0;
+    try {
+      const { blob, ext } = await framesToVideo(urls, {
+        hold: kind === 'sequence' ? 0.8 : 1.4,
+        fade: kind === 'sequence' ? 0.4 : 1,
+        onProgress: (f) => (videoProgress = f),
+      });
+      downloadBlob(blob, `plotra-${kind === 'sequence' ? 'bauablauf' : 'tag-nacht'}-${lightbox._id}.${ext}`);
+    } catch (e) {
+      notify.error(t((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  const canVideo = typeof window !== 'undefined' && !!videoType();
+  async function exportPsd() {
+    if (!lightbox) return;
+    extraBusy = 'psd';
+    try {
+      downloadBlob(await renderApi.layersPsd(lightbox._id), `plotra-ebenen-${lightbox._id}.psd`);
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  /** Hochskalieren erst beim Export (Dok. 117 §5.8): einmal rechnen, danach liegt die Fassung bereit */
+  async function upscale(size: '4K' | '8K') {
+    if (!lightbox) return;
+    extraBusy = size;
+    try {
+      const r = lightbox.upscaled?.[size] ? lightbox : await renderApi.upscale(lightbox._id, size);
+      if (r !== lightbox) {
+        lightbox = r;
+        await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      }
+      const url = r.upscaled?.[size];
+      if (!url) return;
+      const blob = await (await fetch(url)).blob();
+      downloadBlob(blob, `render-${r._id}-${size}.${blob.type === 'image/png' ? 'png' : 'jpg'}`);
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  let uploadInput = $state<HTMLInputElement | null>(null);
+  async function uploadPhoto(e: Event) {
+    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    (e.currentTarget as HTMLInputElement).value = '';
+    if (!f) return;
+    const data = await new Promise<string>((ok, fail) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.onerror = () => fail(r.error);
+      r.readAsDataURL(f);
+    });
+    extraBusy = 'upload';
+    try {
+      const res = await renderApi.upload(ws.evaluationId, data);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (err) {
+      notify.error(tServer((err as Error).message) || t('The image could not be read.'));
+    } finally {
+      extraBusy = null;
+    }
+  }
   /** einzelne Bäume des Szenarios (Vegetation → Einzelbaum) lassen sich im Modell versetzen; Parks, Reihen und Kataster nicht */
   const singleTree = (id: string | null) => !!id && ws.objects.some((o) => o.id === id && o.type === 'tree');
   const movedModelTrees = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => moves[l.key] && l.kind === 'scenario' && singleTree(l.id)).length : 0);
@@ -399,7 +714,6 @@
     treeBusy = 'cut';
     try {
       const res = await renderApi.trees(lightbox._id);
-      spendCredits($quota.data?.fixCredits ?? 2);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
       arranging = !!res.trees?.layers.length;
@@ -426,11 +740,12 @@
     e.preventDefault();
   }
   function treeMove(e: PointerEvent) {
-    if (!drag || !treeVp || !lightbox?.trees) return;
+    if (!drag || !lightbox?.trees) return;
     const layer = lightbox.trees.layers.find((l) => l.key === drag!.key)!;
     const x = (e.clientX - drag.rect.left) / drag.rect.width + drag.dx;
     const y = (e.clientY - drag.rect.top) / drag.rect.height + drag.dy;
-    const m = moveTree(treeVp, layer, x, y);
+    // ohne Kamera (zerlegte Fotos) nur verschieben, ohne Größenänderung
+    const m = treeVp && layer.kind !== 'object' && layer.height > 0 ? moveTree(treeVp, layer, x, y) : { key: layer.key, x, y, scale: 1, world: layer.world };
     if (m) moves = { ...moves, [layer.key]: m };
   }
   function treeUp() {
@@ -446,7 +761,8 @@
         moves: [...list.map(({ key, x, y, scale }) => ({ key, x, y, scale })), ...Object.keys(removed).map((k) => ({ key: Number(k), x: 0, y: 0, scale: 1, remove: true }))],
         blend
       });
-      if (blend) spendCredits($quota.data?.fixCredits ?? 2);
+      const extra = enlargedCount * plantUnit;
+      if (blend || extra) spendCredits((blend ? ($quota.data?.fixCredits ?? 2) : 0) + extra);
       // im Modell versetzen: nur Einzelbäume des Szenarios, Fuß aus dem Bild auf den Boden zurückgerechnet
       if (alsoInModel && !ws.readOnly) {
         const layers = lightbox.trees.layers;
@@ -456,6 +772,8 @@
           const p = toScenario(m.world);
           ws.update(l.id!, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, x: p.x, y: p.y } } }) as typeof o);
         }
+        const inPlan = moveFurnitureInPlan(list, layers);
+        if (inPlan) notify.success(t('{n} piece(s) of furniture moved in the floor plan', { n: inPlan }));
       }
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
@@ -567,6 +885,84 @@
     };
   }
 
+  /** Ausschnitt der Aufnahme im Canvas (CSS-px): sichtbarer Teil ohne den Streifen unter dem Seitenpanel, mittig auf das Seitenverhältnis */
+  function captureFrame(view: NonNullable<typeof ws.view>) {
+    const rect = view.renderer.domElement.getBoundingClientRect();
+    const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
+    const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
+    const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
+    const aspectRatio = nearestRatio(vis.w, vis.h);
+    const [rw, rh] = aspectRatio.split(':').map(Number) as [number, number];
+    const cw = Math.min(vis.w, (vis.h * rw) / rh);
+    const ch = Math.min(vis.h, (vis.w * rh) / rw);
+    return { rect, crop: { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch }, aspectRatio, rw, rh };
+  }
+
+  /**
+   * Eigenes Foto als Hintergrund (Dok. 117 §5.5): Foto halbdurchsichtig genau über dem Aufnahme-Ausschnitt; der Nutzer dreht die Kamera
+   * (und stellt den Bildwinkel) bis Modell und Foto decken. Beim Rendern wird das Foto auf den Ausschnitt zugeschnitten und ist die Platte.
+   */
+  let backdrop = $state<{ name: string; url: string; img: HTMLImageElement } | null>(null);
+  let backdropOpacity = $state(0.55);
+  let backdropBox = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+  let backdropInput = $state<HTMLInputElement | null>(null);
+  let fov = $state(35);
+  async function pickBackdrop(e: Event) {
+    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    (e.currentTarget as HTMLInputElement).value = '';
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      URL.revokeObjectURL(url);
+      notify.error(t('The photo must be a JPEG or PNG image.'));
+      return;
+    }
+    if (backdrop) URL.revokeObjectURL(backdrop.url);
+    backdrop = { name: f.name, url, img };
+    layered = true;
+    fov = ws.view?.fovDeg ?? 35;
+  }
+  function clearBackdrop() {
+    if (backdrop) URL.revokeObjectURL(backdrop.url);
+    backdrop = null;
+  }
+  $effect(() => {
+    if (!backdrop) return;
+    let raf = 0;
+    const loop = () => {
+      if (ws.view) {
+        const { rect, crop } = captureFrame(ws.view);
+        const b = { x: rect.left + crop.x, y: rect.top + crop.y, w: crop.w, h: crop.h };
+        if (!backdropBox || Math.abs(backdropBox.x - b.x) + Math.abs(backdropBox.y - b.y) + Math.abs(backdropBox.w - b.w) + Math.abs(backdropBox.h - b.h) > 0.5) backdropBox = b;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  });
+  /** Foto mittig auf width × height zuschneiden (wie object-fit: cover im Overlay), als JPEG-Base64 */
+  function backdropData(width: number, height: number): string {
+    const img = backdrop!.img;
+    const k = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+    const sw = width / k;
+    const sh = height / k;
+    // Auflösung des Fotos nutzen (bis 2048 lange Seite), nicht nur die der Aufnahme
+    const up = Math.min(2048 / Math.max(width, height), Math.max(1, sw / width));
+    const c = document.createElement('canvas');
+    c.width = Math.round(width * up);
+    c.height = Math.round(height * up);
+    c.getContext('2d')!.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.92).replace(/^data:image\/jpeg;base64,/, '');
+  }
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
   /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
   async function shoot() {
     if (ws.interior) return shootInterior();
@@ -579,17 +975,7 @@
         await frames();
       }
       const withPhoto = !!(ws.showGoogle3d && (await view.waitForGoogleTiles()));
-      // sichtbarer Teil des Canvas: ohne den Streifen unter dem Seitenpanel (das Canvas reicht darunter)
-      const rect = view.renderer.domElement.getBoundingClientRect();
-      const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
-      const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
-      const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
-      const aspectRatio = nearestRatio(vis.w, vis.h);
-      const [rw, rh] = aspectRatio.split(':').map(Number);
-      // auf das Seitenverhältnis zuschneiden (mittig im sichtbaren Teil)
-      const cw = Math.min(vis.w, (vis.h * rw) / rh);
-      const ch = Math.min(vis.h, (vis.w * rh) / rw);
-      const crop = { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch };
+      const { crop, aspectRatio, rw, rh } = captureFrame(view);
       const long = 1536;
       const width = rw >= rh ? long : Math.round((long * rw) / rh);
       const height = rw >= rh ? Math.round((long * rh) / rw) : long;
@@ -624,8 +1010,12 @@
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
         environment: layeredOn && !!parts,
         // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
-        trees: style === 'photorealistic' && activeProvider === 'gemini',
+        // im eigenen Foto stimmen die Modellbäume nicht mit den Fotobäumen überein → dort zerlegen statt Baumkarte
+        trees: style === 'photorealistic' && activeProvider === 'gemini' && !backdrop,
         streetFurniture: furnish ? streetItems() : undefined,
+        // Dok. 117: Geschosskarte für Bauablauf/Schnitt (mit Ebenen), Gehwegpunkte zum Beleben (Fußgänger)
+        floors: layeredOn && !!parts,
+        walk: walking ? walkPoints(streetEdgesNow(), ws.view!.eyePoint()) : undefined,
         maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
@@ -644,7 +1034,7 @@
           : {};
       const groundFloors = walking ? groundFloorsOf(shot.positions) : [];
       return {
-        shot: { ...shot, mask },
+        shot: { ...shot, mask, width, height },
         ...settings(withPhoto, aspectRatio),
         ...(groundFloors.length ? { groundFloors } : {}),
         ...(furnish ? { streetFurniture: true } : {}),
@@ -694,7 +1084,11 @@
         ...(layeredOn && shot.environment && shot.partMap
           ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel) } : {}) }
           : {}),
-        ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {})
+        ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {}),
+        ...('floorMap' in shot && shot.floorMap && layeredOn ? { floorMap: b64(shot.floorMap) } : {}),
+        ...('walkPoints' in shot && shot.walkPoints?.length && shot.viewProj ? { walkPoints: shot.walkPoints, viewProj: shot.viewProj } : {}),
+        ...('sun' in shot && shot.sun ? { sunAzimuthDeg: shot.sun.azimuthDeg, sunElevationDeg: shot.sun.elevationDeg } : {}),
+        ...(backdrop && layeredOn && shot.environment && 'width' in shot ? { backdropPhoto: backdropData(shot.width, shot.height) } : {})
       });
       // Ebenen: die Umgebung kostet nur, wenn sie neu gerechnet wurde
       spendCredits(res.layered && res.plateCached ? unitCost : res.layered ? unitCost * 2 : unitCost);
@@ -1096,6 +1490,38 @@
   {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
   <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree} onclick={generate}>{t('Generate render')}</Button>
   {#if $quota.data?.admin}<Button stretch onclick={testCapture}>{t('Test capture (admin)')}</Button>{/if}
+  {#if $quota.data?.layers}
+    <input bind:this={uploadInput} type="file" accept="image/jpeg,image/png" hidden onchange={uploadPhoto} />
+    <Button stretch variant="secondary" icon="upload" loading={extraBusy === 'upload'} disabled={ws.readOnly} onclick={() => uploadInput?.click()}>{t('Upload own photo')}</Button>
+    {#if !ws.interior}
+      <input bind:this={backdropInput} type="file" accept="image/jpeg,image/png" hidden onchange={pickBackdrop} />
+      {#if backdrop}
+        <div class="extra-card">
+          <span class="label">{t('Design in your photo')}: {backdrop.name}</span>
+          <p class="design-note">{t('Turn and move the view until the model sits on the photo, then generate. The photo becomes the background; only the new buildings are added.')}</p>
+          <label class="label" for="backdrop-opacity">{t('Photo opacity')}</label>
+          <input id="backdrop-opacity" class="wipe-range" type="range" min="0" max="1" step="0.05" bind:value={backdropOpacity} />
+          <label class="label" for="backdrop-fov">{t('Lens angle')} {Math.round(fov)}°</label>
+          <input id="backdrop-fov" class="wipe-range" type="range" min="15" max="90" step="1" bind:value={fov} oninput={() => ws.view?.setFov(fov)} />
+          {#if !layeredOn}<p class="design-note">{t('Placing the design in your own photo needs a paid plan, photorealistic style and layers.')}</p>{/if}
+          <Button size="small" variant="secondary" onclick={clearBackdrop}>{t('Remove photo')}</Button>
+        </div>
+      {:else}
+        <Button stretch variant="secondary" icon="image" disabled={ws.readOnly} onclick={() => backdropInput?.click()}>{t('Place design in your photo')}</Button>
+      {/if}
+    {/if}
+  {/if}
+  {#if backdrop && backdropBox}
+    <div
+      use:portal
+      class="photo-overlay"
+      style="left:{backdropBox.x}px;top:{backdropBox.y}px;width:{backdropBox.w}px;height:{backdropBox.h}px"
+      aria-hidden="true"
+    >
+      <img src={backdrop.url} alt="" style="opacity:{backdropOpacity}" />
+      <div class="photo-horizon"></div>
+    </div>
+  {/if}
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
     <div class="gallery">
@@ -1113,9 +1539,13 @@
     <div class="result-frame" class:checker={layerView === 'building'}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <img
-        src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : lightboxSrc}
+        src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : seqOn && lightbox.sequence ? (lightbox.sequence[seqIndex]?.url ?? lightboxSrc) : lightboxSrc}
         alt={t('AI render of the scenario')}
         class:picking={picking || planting}
+        onload={(e) => {
+          const im = e.currentTarget as HTMLImageElement;
+          resultW = im.naturalWidth * Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
+        }}
         onclick={(e) => (planting ? plantClick(e) : arranging ? (selectedTree = null) : pickAt(e))}
       />
       {#if arranging && lightbox.trees}
@@ -1128,6 +1558,7 @@
             class:selected={selectedTree === l.key}
             src={l.url}
             alt={t('Tree')}
+            onload={(e) => (spriteW = { ...spriteW, [l.key]: (e.currentTarget as HTMLImageElement).naturalWidth })}
             draggable="false"
             style="left: {b.x * 100}%; top: {b.y * 100}%; width: {b.w * 100}%; height: {b.h * 100}%"
             onpointerdown={(e) => treeDown(e, l.key)}
@@ -1137,10 +1568,14 @@
           />
         {/each}
       {/if}
+      {#if wipeOn && lightbox.modelUrl && !arranging && !seqOn}
+        <img class="wipe-model" src={lightbox.modelUrl} alt={t('Model view')} style="clip-path: inset(0 {100 - wipe}% 0 0)" />
+        <span class="wipe-line" style="left: {wipe}%"></span>
+      {/if}
       {#if picked}
         <span class="pick-dot" style="left: {picked.x * 100}%; top: {picked.y * 100}%"></span>
       {/if}
-      {#if lightbox.layers || (lightbox.editableParts && $quota.data?.layers)}
+      {#if lightbox.layers || (lightbox.editableParts && $quota.data?.layers) || (lightbox.decomposable && $quota.data?.layers)}
         <div class="layer-bar">
           {#if lightbox.layers}
             <SegmentedControl
@@ -1154,8 +1589,11 @@
               onchange={(v) => (layerView = v as typeof layerView)}
             />
           {/if}
+          {#if lightbox.decomposable && !lightbox.trees && $quota.data?.layers && layerView === 'result'}
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={decompose}>{t('Detect objects ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+          {/if}
           {#if lightbox.movableTrees && $quota.data?.layers && layerView === 'result'}
-            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{lightbox.interior ? t('Make furniture movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 }) : t('Make trees movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{lightbox.interior ? t('Make furniture movable (from {credits} credits)', { credits: $quota.data?.fixCredits ?? 2 }) : t('Make trees movable (from {credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
           {:else if lightbox.trees?.layers.length && layerView === 'result'}
             <Button size="small" variant={arranging ? 'primary' : 'secondary'} icon="tree" onclick={() => ((arranging = !arranging), (moves = {}), (picking = false), (picked = null))}>{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? (arranging ? t('Moving furniture…') : t('Move furniture')) : arranging ? t('Moving trees…') : t('Move trees')}</Button>
           {/if}
@@ -1167,35 +1605,31 @@
       {#if arranging && lightbox.trees}
         <div class="fix-card">
           <p class="meta">{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? t('Drag the furniture along the floor. It gets smaller towards the back, as in the model.') : t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
-          {#if !lightbox.trees.layers.every((l) => l.kind === 'furniture')}
-            <div class="plant-row">
-              <Select
-                size="small"
-                label={t('Species')}
-                bind:value={plantSpecies}
-                options={[
-                  { value: 'lime', label: t('Lime') },
-                  { value: 'maple', label: t('Maple') },
-                  { value: 'oak', label: t('Oak') },
-                  { value: 'plane', label: t('Plane') },
-                  { value: 'birch', label: t('Birch') },
-                  { value: 'cherry', label: t('Ornamental cherry') },
-                  { value: 'pine', label: t('Pine') }
-                ]}
-              />
-              <Button size="small" variant={planting ? 'primary' : 'secondary'} icon="tree" loading={treeBusy === 'plant'} disabled={!!treeBusy && treeBusy !== 'plant'} onclick={() => ((planting = !planting), (selectedTree = null))}>
-                {treeBusy === 'plant' ? t('Creating the tree…') : planting ? t('Click on the ground…') : t('Plant a tree ({credits} credits)', { credits: Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)) })}
-              </Button>
-              <Button size="small" icon="trash" disabled={selectedTree === null || !!treeBusy} onclick={() => selectedTree !== null && ((removed = { ...removed, [selectedTree]: true }), (selectedTree = null))}>{t('Remove')}</Button>
-            </div>
+          <div class="plant-row">
+            <Select size="small" label={indoorBox ? t('Furniture') : t('Object')} bind:value={plantObject} options={catalog.map(([v, l]) => ({ value: v, label: t(l) }))} />
+            <Button size="small" variant={planting ? 'primary' : 'secondary'} icon="tree" loading={treeBusy === 'plant'} disabled={!!treeBusy && treeBusy !== 'plant'} onclick={() => ((planting = !planting), (selectedTree = null))}>
+              {treeBusy === 'plant' ? t('Creating the object…') : planting ? t('Click on the ground…') : t('Place ({credits} credits)', { credits: plantUnit })}
+            </Button>
+            {#if !indoorBox && lightbox.trees.viewProj}
+              <Button size="small" variant="secondary" icon="users" disabled={!!treeBusy} onclick={populate}>{t('Add people')}</Button>
+            {/if}
+            <Button size="small" icon="trash" disabled={selectedTree === null || !!treeBusy} onclick={() => selectedTree !== null && ((removed = { ...removed, [selectedTree]: true }), (selectedTree = null))}>{t('Remove')}</Button>
+          </div>
+          {#if enlargedCount}
+            <p class="design-note">{t('{n} enlarged object(s) will be redrawn sharp at the new size.', { n: enlargedCount })}</p>
           {/if}
-          {#if movedModelTrees}
+          {#if lightbox.interior?.buildingId}
+            <Button size="small" variant="secondary" disabled={!!treeBusy} onclick={furnitureFromPlan}>{t('Take over furniture from the floor plan')}</Button>
+          {/if}
+          {#if movedFurniture}
+            <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} piece(s) of furniture in the floor plan', { n: movedFurniture })} />
+          {:else if movedModelTrees}
             <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
           {/if}
           <div class="fix-actions">
             <Button size="small" disabled={!(Object.keys(moves).length + Object.keys(removed).length) || !!treeBusy} onclick={resetTrees}>{t('Reset')}</Button>
-            <Button size="small" loading={treeBusy === 'save'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(false)}>{t('Save without shadows')}</Button>
-            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save with shadows ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            <Button size="small" loading={treeBusy === 'save'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(false)}>{enlargedCount ? t('Save without shadows ({credits} credits)', { credits: enlargedCount * plantUnit }) : t('Save without shadows')}</Button>
+            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save with shadows ({credits} credits)', { credits: ($quota.data?.fixCredits ?? 2) + enlargedCount * plantUnit })}</Button>
           </div>
         </div>
       {/if}
@@ -1213,6 +1647,73 @@
           {:else}
             <p class="design-note">{t('Only walls, facade trim and roofs can be changed here.')}</p>
             <div class="fix-actions"><Button size="small" onclick={() => (picked = null)}>{t('Close')}</Button></div>
+          {/if}
+        </div>
+      {/if}
+      {#if layerView === 'result' && !arranging && !picked}
+        <div class="extra-card">
+          {#if lightbox.modelUrl}
+            <div class="extra-row">
+              <Checkbox checked={wipeOn} onchange={(v: boolean) => ((wipeOn = v), (seqOn = false))} label={t('Compare with the model')} />
+              {#if wipeOn}<input class="wipe-range" type="range" min="0" max="100" bind:value={wipe} aria-label={t('Compare with the model')} />{/if}
+            </div>
+          {/if}
+          {#if lightbox.sequence?.length}
+            <div class="extra-row">
+              <Checkbox checked={seqOn} onchange={(v: boolean) => ((seqOn = v), (wipeOn = false), (playing = v))} label={t('Construction sequence')} />
+              {#if seqOn}
+                <input class="wipe-range" type="range" min="0" max={lightbox.sequence.length - 1} bind:value={seqIndex} aria-label={t('Construction sequence')} />
+                <span class="meta">{t('Floor {n}', { n: lightbox.sequence[seqIndex]?.floors ?? 0 })}</span>
+                <Button size="small" onclick={() => (playing = !playing)}>{playing ? t('Pause') : t('Play')}</Button>
+              {/if}
+              {#if canVideo}
+                <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'video:sequence'} disabled={!!extraBusy} onclick={() => exportVideo('sequence')}>
+                  {extraBusy === 'video:sequence' ? `${Math.round(videoProgress * 100)} %` : t('As video')}
+                </Button>
+              {/if}
+            </div>
+          {/if}
+          {#if series.length > 1}
+            <div class="extra-row">
+              {#each series as r (r._id)}
+                <Button size="small" variant={r._id === lightbox._id ? 'primary' : 'secondary'} onclick={() => ((playing = false), (lightbox = r))}>{t(LIGHT_NAMES[String(r.light)] ?? String(r.light))}</Button>
+              {/each}
+              <Button size="small" onclick={() => (playing = !playing)}>{playing ? t('Pause') : t('Play')}</Button>
+              {#if canVideo}
+                <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'video:series'} disabled={!!extraBusy} onclick={() => exportVideo('series')}>
+                  {extraBusy === 'video:series' ? `${Math.round(videoProgress * 100)} %` : t('As video')}
+                </Button>
+              {/if}
+            </div>
+          {/if}
+          {#if $quota.data?.layers}
+            <div class="extra-row">
+              {#if !lightbox.uploaded}
+                {#each Object.keys(STYLE_NAMES).filter((k) => k !== (lightbox?.style ?? 'photorealistic')) as st (st)}
+                  <Button size="small" variant="secondary" loading={extraBusy === `style:${st}`} disabled={!!extraBusy} onclick={() => restyle(st)}>{t(STYLE_NAMES[st]!)}</Button>
+                {/each}
+              {/if}
+              <Checkbox checked={cheapBatch} onchange={(v: boolean) => (cheapBatch = v)} label={t('Half price, ready later')} />
+              {#if lightbox.batchJobs?.length}
+                <span class="meta">{t('{n} job(s) queued', { n: lightbox.batchJobs.filter((j) => j.state === 'running').length })}{lightbox.batchJobs.some((j) => j.state === 'failed') ? ` · ${t('a queued job failed')}` : ''}</span>
+              {/if}
+              <Button size="small" variant="secondary" icon="sun" loading={extraBusy === 'relight'} disabled={!!extraBusy} onclick={dayToNight}>{t('Day to night ({credits} credits)', { credits: Math.ceil((Math.max($quota.data?.fixCredits ?? 2, plantUnit) * 4) / (cheapBatch ? 2 : 1)) })}</Button>
+              {#if lightbox.hasFloorMap}
+                <Button size="small" variant="secondary" loading={extraBusy === 'seq'} disabled={!!extraBusy} onclick={() => buildSequence(false)}>{t('Construction sequence')}</Button>
+                <Button size="small" variant="secondary" loading={extraBusy === 'seq-ai'} disabled={!!extraBusy} onclick={() => buildSequence(true)}>{t('Construction sequence with AI')}</Button>
+                <Button size="small" variant="secondary" loading={extraBusy === 'cut'} disabled={!!extraBusy} onclick={cutaway}>{t('Cutaway ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+              {/if}
+              <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'zip'} disabled={!!extraBusy} onclick={exportLayers}>{t('Export layers')}</Button>
+              <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'psd'} disabled={!!extraBusy} onclick={exportPsd}>{t('Layers as PSD')}</Button>
+              {#if $quota.data?.layers}
+                {#each ['4K', '8K'] as const as size (size)}
+                  <Button size="small" variant="secondary" icon="download" loading={extraBusy === size} disabled={!!extraBusy} onclick={() => upscale(size)}>
+                    {lightbox.upscaled?.[size] ? t('Download {size}', { size }) : t('Upscale to {size} ({credits} credits)', { size, credits: $quota.data?.upscaleCredits?.[size] ?? (size === '8K' ? 7 : 2) })}
+                  </Button>
+                {/each}
+              {/if}
+            </div>
+            <p class="design-note">{t('AI steps are billed at the actual cost of the image service; the credit figures are estimates.')}</p>
           {/if}
         </div>
       {/if}
@@ -1255,6 +1756,25 @@
 </Modal>
 
 <style>
+  .photo-overlay {
+    position: fixed;
+    z-index: 5;
+    pointer-events: none;
+    overflow: hidden;
+    outline: 1px dashed var(--accent, #2a6f6f);
+  }
+  .photo-overlay img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .photo-horizon {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    border-top: 1px dashed rgba(255, 255, 255, 0.7);
+  }
   .design-note {
     margin: 0;
     font-size: var(--p-schrift-12);
@@ -1445,10 +1965,11 @@
     background: var(--flaeche);
     font-size: 0.75rem;
   }
+  /* oben rechts im Bild: unten liegen die Zusatzknöpfe (Dok. 117 §11, Prüfung 11.12.) */
   .result-actions {
     position: absolute;
     right: 12px;
-    bottom: 12px;
+    top: 12px;
     display: flex;
     gap: 8px;
   }
@@ -1519,6 +2040,47 @@
   }
   .result-frame img.tree-layer.selected {
     filter: drop-shadow(0 0 2px var(--p-farbe-zustand)) drop-shadow(0 0 1px var(--p-farbe-zustand));
+  }
+  .result-frame img.wipe-model {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
+    pointer-events: none;
+  }
+  .wipe-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--p-farbe-zustand);
+    pointer-events: none;
+  }
+  .extra-card {
+    display: grid;
+    gap: var(--p-abstand-bedien, 8px);
+    margin-top: var(--p-abstand-bedien, 8px);
+  }
+  /* Beschriftungen auf dem dunklen Bildbetrachter lesbar */
+  .extra-row :global(.cb .text) {
+    color: #fff;
+  }
+  .extra-row .meta {
+    color: rgba(255, 255, 255, 0.75);
+  }
+  .extra-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--p-abstand-bedien, 8px);
+  }
+  .wipe-range {
+    flex: 1 1 160px;
+    accent-color: var(--p-farbe-zustand);
   }
   .plant-row {
     display: flex;

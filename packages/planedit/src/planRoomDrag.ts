@@ -365,10 +365,15 @@ export function roomDragWiden(base: FpVariant, ops: readonly PlanOp[], part: FpM
   // Tausch mit Fläche über Wände zu den Nachbarn (Räume behalten ihre Fläche, die Geometrie passt sich an)
   const sw = areaSwap(base, ops, part, plan, targetId);
   if (sw) return [sw];
-  if (!plan.removal) return [];
-  const wide = widenedSpots(base, ops, part, plan, targetId);
-  if (!wide.length) return [];
-  return checkedPlan(base, ops, part, units, plan.source, { ...plan, candidates: wide }, false).candidates.filter((c) => c.kind === 'move');
+  const wide = plan.removal ? widenedSpots(base, ops, part, plan, targetId) : [];
+  const moves = wide.length ? checkedPlan(base, ops, part, units, plan.source, { ...plan, candidates: wide }, false).candidates.filter((c) => c.kind === 'move') : [];
+  if (moves.length) return moves;
+  // letzte Lösung (Nutzer 11.12.2026 „Weiter mit Lücken“): reicht der Platz nicht, die Fläche zu halten, tauschen die Räume die Lage
+  // samt Größe – nur, wenn danach beide ihre Mindestfläche haben
+  const S = part.rooms.find((r) => r.id === plan.source), T = part.rooms.find((r) => r.id === targetId);
+  if (!S || !T || T.areaM2 < roomMinArea(S.type) - 1e-6 || S.areaM2 < roomMinArea(T.type) - 1e-6) return [];
+  const plain = roomMoveCandidates(part, units, plan.source).candidates.find((c) => c.kind === 'swap' && c.target === targetId);
+  return plain ? [plain] : [];
 }
 
 /** Lagen nachrechnen (Verbinden der bisherigen Fläche, je Lage Einrichtung und Möbelfehler) – Teil von roomDragPlan */

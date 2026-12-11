@@ -25,6 +25,8 @@ export interface InteriorTarget {
   storeyH: number;
   floorIndex: number;
   transformation: { position: { x: number; y: number }; rotation: number };
+  /** Abschnitt im Grundriss-Editor (Dok. 117: Möbel aus dem Bild zurück in den Plan) */
+  blockIndex?: number;
 }
 
 /** Bauteile im Raum, für Material und Karte */
@@ -65,6 +67,22 @@ export function modelToWorld(t: InteriorTarget, p: FpModelPt, z: number): THREE.
   const x = t.transformation.position.x + b.x * Math.cos(r) - b.y * Math.sin(r);
   const y = t.transformation.position.y + b.x * Math.sin(r) + b.y * Math.cos(r);
   return new THREE.Vector3(x, z, -y);
+}
+
+/** Weltpunkt (x, z) → Modellpunkt des Planrahmens (Umkehrung von modelToWorld, ohne Höhe); Dok. 117: Möbel aus dem Bild in den Plan */
+export function worldToModel(t: Pick<InteriorTarget, 'part' | 'transformation'>, w: { x: number; z: number }): FpModelPt {
+  const r = rotRad(t.transformation.rotation);
+  const px = w.x - t.transformation.position.x;
+  const py = -w.z - t.transformation.position.y;
+  const bx = px * Math.cos(r) + py * Math.sin(r);
+  const by = -px * Math.sin(r) + py * Math.cos(r);
+  const f = t.part.frame;
+  const s = 1 / 100;
+  const ux = (f.ox.x - f.o.x) * s, uy = (f.ox.y - f.o.y) * s;
+  const vx = (f.oy.x - f.o.x) * s, vy = (f.oy.y - f.o.y) * s;
+  const det = ux * vy - vx * uy || 1;
+  const dx = bx - f.o.x, dy = by - f.o.y;
+  return [(dx * vy - vx * dy) / det, (ux * dy - dx * uy) / det];
 }
 
 export const clearHeight = (storeyH: number) => Math.max(2.4, storeyH - SLAB);

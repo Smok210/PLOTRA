@@ -346,6 +346,10 @@ export interface RenderQuota {
   layers?: boolean;
   /** Credits für das Nachbessern einer Fläche */
   fixCredits?: number;
+  /** Dok. 117: geschätzte Credits je Bild von Nano Banana 3 (abgerechnet wird nach echten API-Kosten) */
+  callCredits?: number;
+  /** Dok. 117 §5.8: geschätzte Credits fürs Hochskalieren */
+  upscaleCredits?: Partial<Record<'4K' | '8K', number>>;
 }
 
 /** gespeicherter Stil der Fassadengestaltung (Dok. 76 §16); `mine`: darf gelöscht und überschrieben werden */
@@ -377,8 +381,23 @@ export const renderApi = {
   arrange: (renderId: string, body: { moves: { key: number; x: number; y: number; scale: number; remove?: boolean }[]; blend?: boolean }) =>
     http.post<Render>(`/render/${renderId}/arrange`, body, { timeout: TIMEOUT.render }),
   /** neuen Baum pflanzen (Dok. 117 E4): Fuß im Bild, Bildhöhe, Weltfuß und Höhe in m → Rendering mit neuer, noch nicht eingefügter Ebene */
-  plant: (renderId: string, body: { x: number; y: number; heightFrac: number; world: { x: number; y: number; z: number }; height: number; species?: string }) =>
-    http.post<Render>(`/render/${renderId}/plant`, body, { timeout: TIMEOUT.render }),
+  plant: (renderId: string, items: { x: number; y: number; heightFrac: number; world?: { x: number; y: number; z: number }; height?: number; object: string }[]) =>
+    http.post<Render>(`/render/${renderId}/plant`, { items }, { timeout: TIMEOUT.render }),
+  /** Dok. 117 E5: Personen (und Autos) an Gehwegpunkten setzen */
+  populate: (renderId: string, body: { count: number; cars?: number }) => http.post<Render>(`/render/${renderId}/populate`, body, { timeout: TIMEOUT.render }),
+  /** Dok. 117 E6: Bild ohne Baumkarte in Ebenen zerlegen; eigenes Foto hochladen */
+  decompose: (renderId: string) => http.post<Render>(`/render/${renderId}/decompose`, {}, { timeout: TIMEOUT.render }),
+  upload: (evaluationId: string, image: string) => http.post<Render>('/render/upload', { evaluationId, image }, { timeout: TIMEOUT.long }),
+  /** Dok. 117 E7: anderer Stil, Tag bis Nacht, Ebenen-Export */
+  restyle: (renderId: string, style: string) => http.post<Render>(`/render/${renderId}/restyle`, { style }, { timeout: TIMEOUT.render }),
+  relight: (renderId: string, lights: string[], batch = false) =>
+    http.post<{ renders: Render[]; source?: Render }>(`/render/${renderId}/relight`, { lights, ...(batch ? { batch } : {}) }, { timeout: TIMEOUT.render }),
+  layersPsd: (renderId: string) => http.get<Blob>(`/render/${renderId}/layers.psd`, { responseType: 'blob', timeout: TIMEOUT.long }),
+  upscale: (renderId: string, size: '4K' | '8K') => http.post<Render>(`/render/${renderId}/upscale`, { size }, { timeout: TIMEOUT.render }),
+  layersZip: (renderId: string) => http.get<Blob>(`/render/${renderId}/layers.zip`, { responseType: 'blob', timeout: TIMEOUT.long }),
+  /** Dok. 117 E8: Bauablauf Geschoss für Geschoss (mit `ai` Rohbau gemalt) und Schnitt */
+  sequence: (renderId: string, ai: boolean, batch = false) => http.post<Render>(`/render/${renderId}/sequence`, { ai, ...(batch ? { batch } : {}) }, { timeout: TIMEOUT.render }),
+  cutaway: (renderId: string) => http.post<Render>(`/render/${renderId}/cutaway`, {}, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
 };
