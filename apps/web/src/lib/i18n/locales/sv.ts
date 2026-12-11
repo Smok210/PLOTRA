@@ -5415,5 +5415,6 @@ const dict: Record<string, string> = {
   "Plan rotation in degrees": "Planens rotation i grader",
   "Release to add the narrow strip of the {from} to the {into}.": "Släpp för att lägga den smala remsan av {from} till {into}.",
   "A unit would become too narrow to plan its rooms.": "En lägenhet skulle bli för smal för att planera rummen.",
+  "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Två garage under mark ligger ovanpå varandra (två ramper, färre parkeringsplatser). Ta bort ett av dem i steget Parkering.",
 };
 export default dict;

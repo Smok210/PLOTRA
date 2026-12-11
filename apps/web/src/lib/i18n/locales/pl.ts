@@ -5415,5 +5415,6 @@ const dict: Record<string, string> = {
   "Plan rotation in degrees": "Obrót planu w stopniach",
   "Release to add the narrow strip of the {from} to the {into}.": "Puść, aby dołączyć wąski pas {from} do {into}.",
   "A unit would become too narrow to plan its rooms.": "Mieszkanie stałoby się zbyt wąskie, by zaplanować pokoje.",
+  "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Dwa garaże podziemne nakładają się (dwie rampy, mniej miejsc postojowych). Usuń jeden z nich w kroku Parkowanie.",
 };
 export default dict;
