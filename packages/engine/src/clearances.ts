@@ -544,7 +544,8 @@ function measure(prep: Prepared, f: CFurniture, fr: FurnitureFrame, z: ZoneSpec,
     const s = depth(o.ring);
     if (s < res.wall) { res.wall = s; res.wallId = o.id; res.wallKind = o.kind; }
   }
-  const g = groupOf(f);
+  // Gruppe nach dem Zusammenlegen (Übereck-Küche: der Schenkel steht vor der Zeile und begrenzt ihre Fläche nicht)
+  const g = prep.bodies.get(f.id)?.group ?? groupOf(f);
   for (const b of prep.bodies.values()) {
     if (b.f.id === f.id || b.group === g) continue;
     // Stühle am Esstisch stehen in dessen Bewegungsfläche: Bewegungsflächen dürfen sich überlagern, solange die größere ganz frei

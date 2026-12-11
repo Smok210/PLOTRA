@@ -2272,13 +2272,14 @@
       let pre: PlanOp[] | undefined;
       let limited = r?.limited ?? null;
       // Küchenzeile über die Ecke hinaus gezogen: der Rest knickt an der Querwand ab (L-/U-Küche, planKitchenFold.ts)
-      const back = eg.f.type === 'kuechenzeile' && limited === 'max' ? furnitureBack(eg.part, eg.f) : null;
-      if (back) {
+      const back = eg.f.type === 'kuechenzeile' && limited === 'max' && r ? furnitureBack(eg.part, eg.f) : null;
+      if (back && r) {
         const rad = (eg.f.rotation * Math.PI) / 180, u: FpModelPt = [Math.cos(rad), Math.sin(rad)], sg = eg.end === 1 ? 1 : -1;
         const fixed: FpModelPt = [back[0] - sg * u[0] * (eg.f.w / 2), back[1] - sg * u[1] * (eg.f.w / 2)];
         const want = Math.round(sg * ((q[0] - fixed[0]) * u[0] + (q[1] - fixed[1]) * u[1]) * 100) / 100;
         const bi = eg.blockIndex;
-        const fold = want > (r?.w ?? 0) + 0.3 ? foldKitchen(eg.part, { ...eg.f, w: want }, back, eg.f.rotation, { rooms: eg.rooms, newId: (k) => newId(bi, 'm', `fold:${eg.f.id}:${k}`) }) : null;
+        // das feste Ende bleibt: die Zeile reicht bis zum Hindernis am gezogenen Ende, nur dort knickt der Rest ab
+        const fold = want > r.w + 0.3 ? foldKitchen(eg.part, { ...eg.f, w: want }, back, eg.f.rotation, { rooms: eg.rooms, newId: (k) => newId(bi, 'm', `fold:${eg.f.id}:${k}`), grow: { main: r.f, end: eg.end } }) : null;
         if (fold) { op = fold.ops[fold.ops.length - 1]!; pre = fold.ops.slice(0, -1); limited = null; }
       }
       const g = { ...eg, moved: true, op, pre, w: r?.w ?? eg.f.w, limited };

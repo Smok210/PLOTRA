@@ -33,37 +33,56 @@ const r4 = (x: number): number => Math.round(x * 10000) / 10000;
  * L- bzw. U-Küche für die Zeile `f` mit der Rückseitenmitte `back` (gewünschte Lage, Modellrahmen) und der Drehung `rotation`; null,
  * wenn die Zeile dort ganz Platz hat, keine Wand dahinter steht oder in keiner Ecke ein Schenkel passt.
  */
-export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { rooms?: readonly (readonly PtM[])[]; newId: (k: number) => string }): KitchenFold | null {
+export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, opts: { rooms?: readonly (readonly PtM[])[]; newId: (k: number) => string; /** Ende gezogen: die Zeile `main` (bis zum Hindernis verlängert) bleibt, der Rest knickt nur an diesem Ende ab */ grow?: { main: FpModelFurniture; end: 0 | 1 } }): KitchenFold | null {
   if (f.type !== 'kuechenzeile' || f.group !== undefined && f.group !== f.id) return null;
   const total = f.w;
   // ohne die Zeile selbst (sie liegt noch an der alten Stelle) und ohne ihre Gruppe
   const rest: FpModel = { ...part, furniture: part.furniture.filter((o) => o.id !== f.id && o.group !== f.id) };
+  const ro = { rooms: opts.rooms };
+  const fixed = opts.grow ? growMain(rest, opts.grow.main) : null;
+  if (opts.grow && !fixed) return null;
+  const free = fixed ?? freeStretch(rest, f, back, rotation, ro);
+  if (!free || free.w >= total - 0.005) return null;
+  return foldAt(rest, f, free, total, back, opts.grow ? [opts.grow.end] : null, ro, opts.newId);
+}
+
+/** die verlängerte Zeile steht an der Wandfläche (sonst gibt es keine Ecke) */
+function growMain(rest: FpModel, main: FpModelFurniture): FpModelFurniture | null {
+  const wall = rest.walls.find((w) => w.id === main.refWallId);
+  return wall && Math.abs(Math.abs(main.offset) - wall.thickness / 2) <= 0.02 ? main : null;
+}
+
+/** freie Strecke an der Wand um die Zeigerlage (Startstück, nach beiden Seiten bis zum ersten Hindernis) */
+function freeStretch(rest: FpModel, f: FpModelFurniture, back: FpModelPt, rotation: number, ro: { rooms?: readonly (readonly PtM[])[] }): FpModelFurniture | null {
   // Startstück an der Zeigerlage, an die Wandfläche gefangen
   const probe: FpModelFurniture = { ...f, w: SEED_M };
   const pl = placeFurniture(rest, probe, back, rotation, { faceSnap: true });
   if (!pl.refWallId) return null;
   const seed: FpModelFurniture = { ...probe, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
   // nur an der Wand (frei im Raum gibt es keine Ecke): Rückseite an der Wandfläche
-  const wall = part.walls.find((w) => w.id === pl.refWallId);
+  const wall = rest.walls.find((w) => w.id === pl.refWallId);
   if (!wall || Math.abs(Math.abs(pl.offset) - wall.thickness / 2) > 0.02) return null;
   const withSeed: FpModel = { ...rest, furniture: [...rest.furniture, seed] };
   const seedRect = furnitureRect(withSeed, seed);
   if (!seedRect) return null;
   // schon das Startstück steht in einem Hindernis (Tür, anderes Möbel): hier nicht
-  const a = resizeTo(withSeed, seed, 1, 12);
+  const a = resizeTo(withSeed, seed, 1, 12, ro);
   if (!a) return null;
   const withA: FpModel = { ...rest, furniture: [...rest.furniture, a.f] };
-  const b = resizeTo(withA, a.f, 0, 12);
+  const b = resizeTo(withA, a.f, 0, 12, ro);
   if (!b) return null;
-  const free = b.f;
-  if (free.w >= total - 0.005) return null;
+  return b.f;
+}
+
+/** Zeile `free` an der Wand, der Rest bis `total` in die Ecken (`only`: nur diese Enden) */
+function foldAt(rest: FpModel, f: FpModelFurniture, free: FpModelFurniture, total: number, back: FpModelPt, only: (0 | 1)[] | null, ro: { rooms?: readonly (readonly PtM[])[] }, newId: (k: number) => string): KitchenFold | null {
   // Zeile füllt die freie Strecke; der Rest geht in die Ecken – zuerst die, zu der der Zeiger näher liegt
   const main: FpModelFurniture = { ...free, id: f.id, w: free.w };
   const mBack = furnitureBack(rest, main);
   if (!mBack) return null;
   const u = unit(main.rotation), n: FpModelPt = [-u[1], u[0]];
   const along = (p: FpModelPt): number => (p[0] - mBack[0]) * u[0] + (p[1] - mBack[1]) * u[1];
-  const ends: (0 | 1)[] = along(back) >= 0 ? [1, 0] : [0, 1];
+  const ends: (0 | 1)[] = only ?? (along(back) >= 0 ? [1, 0] : [0, 1]);
   let left = total - main.w;
   const legs: FpModelFurniture[] = [];
   let cur: FpModel = { ...rest, furniture: [...rest.furniture, main] };
@@ -76,7 +95,7 @@ export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt,
     const deg = (Math.atan2(dirL[1], dirL[0]) * 180) / Math.PI;
     const gap = main.d + 0.002;
     const foot: FpModelPt = [corner[0] + n[0] * (gap + SEED_M / 2), corner[1] + n[1] * (gap + SEED_M / 2)];
-    const legProbe: FpModelFurniture = { id: opts.newId(legs.length), type: 'kuechenzeile', roomId: main.roomId, refWallId: null, t: 0, offset: 0, rotation: deg, w: SEED_M, d: main.d };
+    const legProbe: FpModelFurniture = { id: newId(legs.length), type: 'kuechenzeile', roomId: main.roomId, refWallId: null, t: 0, offset: 0, rotation: deg, w: SEED_M, d: main.d };
     const lp = placeFurniture(cur, legProbe, foot, deg, { faceSnap: true });
     if (!lp.refWallId) continue;
     let leg: FpModelFurniture = { ...legProbe, t: lp.t, offset: lp.offset, rotation: lp.rotation, refWallId: lp.refWallId };
@@ -88,7 +107,7 @@ export function foldKitchen(part: FpModel, f: FpModelFurniture, back: FpModelPt,
     // Länge: das Ende an der Zeile bleibt, das ferne wächst bis zum Rest bzw. zum ersten Hindernis
     const nearEnd: 0 | 1 = E === 1 ? 0 : 1;
     const withLeg: FpModel = { ...cur, furniture: [...cur.furniture, leg] };
-    const g = resizeTo(withLeg, leg, nearEnd === 0 ? 1 : 0, left);
+    const g = resizeTo(withLeg, leg, nearEnd === 0 ? 1 : 0, left, ro);
     if (!g || g.w < KITCHEN_LEG_MIN_M - 1e-6) continue;
     leg = g.f;
     legs.push(leg);
