@@ -5476,5 +5476,8 @@ const dict: Record<string, string> = {
   "Moved shaft": "Schakt flyttat",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Rum bytta – installationsschaktet följer med badrummet, på alla våningar.",
   "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Två garage under mark ligger ovanpå varandra (två ramper, färre parkeringsplatser). Ta bort ett av dem i steget Parkering.",
+  "Visualise": "Visualisera",
+  "AI images of the scene: exterior, pedestrian and interior views, editable in layers": "AI-bilder av scenen: exteriör-, fotgängar- och interiörvy, redigerbara i lager",
+  "Key figures, sun, scenarios, export": "Nyckeltal, sol, scenarier, export",
 };
 export default dict;
