@@ -54,7 +54,9 @@ describe('basementPlan', () => {
     expect(ug.cores.map(key).sort()).toEqual(eg.cores.map(key).sort());
     // Stellplätze: das Layout der Engine; im 1. UG ohne die Nebenraumzone (Engine garageLevels), tiefere UG voll
     const engine = plannedGarageLayout(garage).spots.length;
-    expect(engine).toBe(garage.properties.garage!.spotsPerLevel);
+    // Größenwahl der Generierung rechnet ohne Stützen (Teilläufe), das Ergebnis setzt sie: höchstens 3 % Unterschied (Stützenraster
+    // Vorgabe seit 11.12.2026)
+    expect(Math.abs(engine - garage.properties.garage!.spotsPerLevel)).toBeLessThanOrEqual(Math.ceil(0.03 * engine));
     const gl = plannedGarageLevels(garage, objs)!;
     const g1 = ug.garages.find((g) => g.id === garage.id)!;
     expect(g1.spots.length).toBe(gl.first.spots.length);

@@ -16,6 +16,7 @@ import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clippi
 import { buildingBasement, centroidOf, footprintPolys, garageRooms, localOf, worldOf, type BasementRoom } from '@plotra/engine/basement';
 import type { BuildingObject, ParkingObject, PlotraObject } from '../types';
 import { pointInRing, ringArea, type P, type Ring } from './floorPlan';
+import { lanesFromDrives } from './garageMarks';
 import { plannedGarageLevels } from './parkingLayout';
 import type { FpDraw, FpVariant } from './floorPlanDto';
 import { CORE_STYLES, drawFromModel } from './planModelDraw';
@@ -35,6 +36,8 @@ export interface BasementGarage {
   aisles: Ring[];
   /** Stützen (Stützenraster, Dok. 116 Stufe D) */
   columns?: Ring[];
+  /** Mittellinien der Fahrgassen (Fahrpfeile, garageMarks.ts) */
+  lanes?: [P, P][];
   /** Nummern der barrierefreien Plätze in `spots` (Dok. 116 Stufe F) */
   accessible?: number[];
   /** Abfangungen (Dok. 116 Stufe E): Trennwände darüber ohne Stützenachse, nur 1. UG */
@@ -215,6 +218,12 @@ export function basementPlan(
   const units = bb.units;
   const inGarage = (p: P, lvl: number) => gs.some((g) => g.levels >= lvl && pointInRing(p, g.outline));
   const locRing = (r: V[]): Ring => r.map((q) => loc(q));
+  /** Gassenachsen gebäudelokal: Mittellinien der Reihen, sonst aus den Fahrflächen (Aufstellung „Netz“) */
+  const lanesOf = (l: { lines?: { a: V; b: V }[]; drives?: V[][]; frame?: number } | undefined): [P, P][] => {
+    if (!l) return [];
+    if (l.lines?.length) return l.lines.map((x) => [loc(x.a), loc(x.b)] as [P, P]);
+    return lanesFromDrives((l.drives ?? []).map((r) => r.map((q) => [q.x, q.y] as P)), l.frame ?? 0).map(([a, b]) => [loc({ x: a[0], y: a[1] }), loc({ x: b[0], y: b[1] })] as [P, P]);
+  };
 
   // Tiefgaragen der Engine (gebäudelokal): 1. UG ohne die Nebenraumzone, tiefere Ebenen voll
   const layouts = gs.map((g) => {
@@ -233,6 +242,8 @@ export function basementPlan(
         return tr ? { walls: tr.walls, unsupported: tr.unsupported, lengthM: tr.lengthM, segs: tr.segs.map((s) => locRing(s)) } : undefined;
       })(),
       restCols: (gl?.rest.columns ?? []).map(locRing),
+      firstLanes: lanesOf(gl?.first),
+      restLanes: lanesOf(gl?.rest),
       aisles: (gl?.rest.perimeterLines ?? []).map(locRing),
       ramp: p.garage?.ramp ? p.garage.ramp.map((q) => loc(worldOf(g.o)(q))) : null,
       areaSpots: Math.max(0, Math.floor(area / Math.max(1, p.areaPerParkingSpot || 25))),
@@ -312,6 +323,7 @@ export function basementPlan(
         ...(lvl === 1 && (l.g.o.properties as ParkingObject['properties']).garage ? escapeOf(l.g.o, objects) : {}),
         aisles: l.aisles,
         columns: lvl === 1 ? l.firstCols : l.restCols,
+        lanes: lvl === 1 ? l.firstLanes : l.restLanes,
         ...(lvl === 1 && l.gl?.first.accessible?.length ? { accessible: l.gl.first.accessible } : {}),
         ...(lvl === 1 && l.transfer ? { transfer: l.transfer } : {}),
         ...(lvl === 1 && l.rests.length ? { rests: l.rests } : {}),

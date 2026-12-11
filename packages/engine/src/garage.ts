@@ -350,7 +350,7 @@ export function garageSizeProps(pr: { spotWidth?: number; spotDepth?: number; ai
   const level = pr.garage?.sizeLevel ?? 'standard';
   const s = spotSpec(pr.garage?.land ?? null, level, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth });
   const sizeVariants = s.variants.map((v) => ({ spotWidth: v.free, aisleWidth: v.aisle }));
-  return { spotWidth: s.free, spotDepth: s.depth, aisleWidth: s.aisle, sizeLevel: level, edgeWidths: { one: s.oneSide, both: s.bothSides, gap: s.obstacleDistance, end: s.end }, ...(sizeVariants.length ? { sizeVariants } : {}), columns: (pr.garage?.columns ?? 'none') === 'short' ? COLUMN_GRID_DEFAULT : null };
+  return { spotWidth: s.free, spotDepth: s.depth, aisleWidth: s.aisle, sizeLevel: level, edgeWidths: { one: s.oneSide, both: s.bothSides, gap: s.obstacleDistance, end: s.end }, ...(sizeVariants.length ? { sizeVariants } : {}), columns: (pr.garage?.columns ?? 'short') === 'short' ? COLUMN_GRID_DEFAULT : null };
 }
 
 export interface GarageLayout {

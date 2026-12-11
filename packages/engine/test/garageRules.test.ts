@@ -95,7 +95,8 @@ describe('Garagenverordnungen', () => {
     expect(garageSizeProps({ garage: { land: 'SN', sizeLevel: 'min' } }).sizeVariants).toHaveLength(2);
     // Stützen: wählbar, vorerst ohne als Vorgabe
     expect(garageSizeProps({ garage: { land: 'SN', columns: 'short' } }).columns).toEqual(COLUMN_GRID_DEFAULT);
-    expect(garageSizeProps({ garage: { land: 'SN' } }).columns).toBeNull();
+    expect(garageSizeProps({ garage: { land: 'SN' } }).columns).toEqual(COLUMN_GRID_DEFAULT);
+    expect(garageSizeProps({ garage: { land: 'SN', columns: 'none' } }).columns).toBeNull();
   });
   it('Stützenraster: Feld 8,10 m, Stütze in der Fuge nach drei Plätzen, Randplätze 2,60 m', () => {
     const edge = { one: 2.6, both: 2.7, gap: 0.1 };

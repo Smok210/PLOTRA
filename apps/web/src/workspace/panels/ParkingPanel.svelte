@@ -174,8 +174,8 @@
         <div class="row">
           <span class="lbl" use:tooltip={{ text: t('Column grid'), description: t('Columns in the joint after every three spots, set back from the aisle (short span). Spots next to a column get the wider size of bounded spots. Without columns the spot count is optimistic.') }}>{t('Column grid')}</span>
           <div class="chips" role="radiogroup" aria-label={t('Column grid')}>
-            {#each [{ key: 'none', label: 'Without' }, { key: 'short', label: 'Short span' }] as c (c.key)}
-              <button role="radio" aria-checked={(garage.columns ?? 'none') === c.key} class:on={(garage.columns ?? 'none') === c.key} disabled={locked} onclick={() => set({ garage: { ...garage, columns: c.key as 'short' | 'none' } })}><span>{t(c.label)}</span></button>
+            {#each [{ key: 'short', label: 'Short span' }, { key: 'none', label: 'Without' }] as c (c.key)}
+              <button role="radio" aria-checked={(garage.columns ?? 'short') === c.key} class:on={(garage.columns ?? 'short') === c.key} disabled={locked} onclick={() => set({ garage: { ...garage, columns: c.key as 'short' | 'none' } })}><span>{t(c.label)}</span></button>
             {/each}
           </div>
         </div>

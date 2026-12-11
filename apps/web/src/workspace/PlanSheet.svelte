@@ -68,6 +68,7 @@
   import PlanRoomDragLayer from './PlanRoomDragLayer.svelte';
   import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
+  import GarageMarksLayer from './GarageMarksLayer.svelte';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanSnapBar from './PlanSnapBar.svelte';
@@ -2752,9 +2753,7 @@
             {#if h.clip}<clipPath id="{clipId}-ug-{h.b.id.replace(/[^0-9a-z]/gi, '-')}"><path d={h.clip} /></clipPath>{/if}
             <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} clip-path={h.clip ? `url(#${clipId}-ug-${h.b.id.replace(/[^0-9a-z]/gi, '-')})` : undefined} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
               <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
-              {#each h.lv.garages as g (g.id)}
-                {#if g.ramp}<path d={dTf(g.ramp, h.tf)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Ramp access')}</title></path>{/if}
-              {/each}
+              <GarageMarksLayer garages={h.lv.garages} tf={h.tf} ink={SK.graphite100} fill={SK.fog10} />
             </g>
           {/each}
         {:else if overview}
@@ -2856,12 +2855,8 @@
           <g class="detailed-wrap" class:interim={mode === 'interim'}>
             <DetailedPlanLayer items={shown} tf={rot} {fs} {px} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={editing ? null : plan.unitKey} onselect={(k) => (plan.unitKey = k)} edits={editMap} {editing} selectedFp={editing ? (planEditor.selection?.id ?? null) : null} selectedBlock={editing && planEditor.selection ? (sel?.blockIndex ?? -1) : null} selectedLine={editing ? selectedLine : null} {flagged} />
             {#if groundLv}
-              <!-- UG: Rampe wie im UG-Blatt (nicht bearbeitbar; die Stellplätze sind Bauteile des Modells, basementModel.ts) -->
-              <g pointer-events="none">
-                {#each groundLv.garages as g (g.id)}
-                  {#if g.ramp}<path d={d(g.ramp)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Ramp access')}</title></path>{/if}
-                {/each}
-              </g>
+              <!-- UG: Rampe, Fahrpfeile, Stützen (nicht bearbeitbar; die Stellplätze sind Bauteile des Modells, basementModel.ts) -->
+              <GarageMarksLayer garages={groundLv.garages} tf={rot} ink={SK.graphite100} fill={SK.fog10} />
             {/if}
             {#if groundGp}
               <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
