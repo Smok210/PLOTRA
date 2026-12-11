@@ -628,6 +628,8 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   const boxRing = (bx: R): Ring => [fr.toXY(bx.u0, bx.v0), fr.toXY(bx.u1, bx.v0), fr.toXY(bx.u1, bx.v1), fr.toXY(bx.u0, bx.v1)];
   /** Außenkanten der Kernwände (Umriss der Treppenhäuser wie im Regelgeschoss) – dort keine Trennwand */
   const coreOuters: Ring[] = [];
+  /** Kernumrisse (Achse, Rechteck) – Kernwände des Regelgeschosses daneben rücken darauf */
+  const coreRects: Ring[] = [];
   /** Kernwände auf den offenen Seiten des Kerns (im Regelgeschoss zum Flur offen) */
   const coreOpen: { a: P; b: P; t: number; mid: P }[] = [];
   // Podestflächen des Regelgeschosses gehören zum Kern, aber nur im Kernrechteck: der Stichflur darüber ragte sonst als Kasten
@@ -800,6 +802,7 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
     void skew;
     const ax = coreAxis(v, c);
     if (!ax) continue;
+    coreRects.push(ax.ring);
     const { t: ct } = ax;
     // (im EG endet der Kern an der Innenkante der Außenwand bzw. am Umriss)
     let C = ax.ring;
@@ -881,9 +884,40 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   }
   let no = 0;
   for (const r of g.rooms) if (r.kind === 'commercial') r.no = ++no;
+  // Räume enden am Umriss des Abschnitts (Nutzer 11.12.2026: „doppelte Wände“ – ein Laden der schiefen Ecke ragte als Keil über die
+  // Fuge in den Nachbarabschnitt, mit einer zweiten Wand neben der Fugenwand)
+  for (const r of g.rooms) {
+    try {
+      const big = outers(polygonClipping.intersection(closed(r.ring), closed(outline)) as MultiPolygon).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
+      if (big && Math.abs(Math.abs(area(big)) - Math.abs(area(r.ring))) > 0.01) { r.ring = cleanRing(big); r.area = Math.abs(area(big)); }
+    } catch { /* unverändert */ }
+  }
   g.holeM2 = holesOf().reduce((s, r) => s + Math.abs(area(r)), 0);
   // 2. Wände: Kern und Schacht aus dem Regelgeschoss
-  const walls: GroundWall[] = v.walls.filter((w) => w.kind === 'core').map((w) => ({ a: [w.a.x, w.a.y] as P, b: [w.b.x, w.b.y] as P, t: w.thicknessM, kind: 'core' as const }));
+  // Kernwände des Regelgeschosses; eine schiefe Außenwand des Kerns (Ausgleich einer schiefen Ecke) rückt auf die Kante des
+  // Kernrechtecks – sonst stünden alte und neue Wand nebeneinander (Nutzer 11.12.2026: „doppelte Wände“)
+  const onRect = (p: P) => coreRects.some((r) => insideRing(p, r) || r.some((a, i) => distSeg(p, a, r[(i + 1) % r.length]!) < 0.05));
+  const walls: GroundWall[] = [];
+  for (const w of v.walls.filter((x) => x.kind === 'core')) {
+    const a: P = [w.a.x, w.a.y], b: P = [w.b.x, w.b.y];
+    const ok = [0.1, 0.5, 0.9].every((s) => onRect([a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]));
+    if (ok) { walls.push({ a, b, t: w.thicknessM, kind: 'core' }); continue; }
+    // nächste Kante eines Kernrechtecks (bis 1,5 m): Projektion der Wand darauf
+    let best: { p: P; q: P; d: number } | null = null;
+    for (const r of coreRects) for (let i = 0; i < r.length; i++) {
+      const e0 = r[i]!, e1 = r[(i + 1) % r.length]!, L = segLen([e0, e1]) || 1;
+      const ux = (e1[0] - e0[0]) / L, uy = (e1[1] - e0[1]) / L;
+      const s = (p: P) => Math.max(0, Math.min(L, (p[0] - e0[0]) * ux + (p[1] - e0[1]) * uy));
+      const d = (distSeg(a, e0, e1) + distSeg(b, e0, e1)) / 2;
+      const ang = Math.abs((b[0] - a[0]) * uy - (b[1] - a[1]) * ux) / (segLen([a, b]) || 1);
+      if (ang > 0.3 || d > 1.5 || (best && best.d <= d)) continue;
+      const s0 = Math.min(s(a), s(b)), s1 = Math.max(s(a), s(b));
+      if (s1 - s0 < 0.1) continue;
+      best = { p: [e0[0] + ux * s0, e0[1] + uy * s0], q: [e0[0] + ux * s1, e0[1] + uy * s1], d };
+    }
+    if (best) walls.push({ a: best.p, b: best.q, t: w.thicknessM, kind: 'core' });
+    else if (!coreRects.length) walls.push({ a, b, t: w.thicknessM, kind: 'core' });
+  }
   // offene Seiten des Kerns: zum Foyer bleiben sie offen (wie im Regelgeschoss zum Flur: Zugang), sonst schließt sie eine Kernwand
   const foyerOpen: { a: P; b: P; t: number }[] = [];
   for (const o of coreOpen) {
