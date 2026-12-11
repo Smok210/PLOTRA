@@ -68,3 +68,44 @@ describe('Grundriss → 3D und Kennzahlen (adoptFloorplan)', () => {
     expect(todo[0]!.cores).toBeUndefined();
   });
 });
+
+describe('Staffelgeschoss (Dok. 118)', () => {
+  it('Grundriss des Staffelgeschosses geht nur in dessen Geschoss; der Regelplan bleibt, danach nichts mehr zu tun', async () => {
+    const eng = await import('@plotra/engine');
+    const base = {
+      id: 'b2',
+      type: 'building',
+      footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 40, y: 0 }], width: 13, alignment: 'center' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      detailing: { type: 'detailed', blocks: [], facadeAlignment: 'center' },
+      properties: {}
+    };
+    const b = eng.regenerateBuilding({ building: base as never, options: { changedParameter: 'width' } }).plotraObjects[0] as unknown as BuildingObject;
+    (b.properties as Record<string, unknown>).stack = [{ type: 'staffel', floors: 1, depth: 2, sides: ['S'] }];
+    const st = eng.staffelBlocks(b as never)!;
+    expect(st.blocks.length).toBeGreaterThan(0);
+    const s0 = st.blocks[0]!;
+    const n = (b.detailing as { blocks: Block[] }).blocks[s0.blockIndex]!.numberOfFloors;
+    expect(s0.floors).toEqual([n - 1]);
+    // zwei Wohnungen im Staffelumriss (Hälften des Rechtecks)
+    const xs = s0.outline.map((p) => p.x);
+    const ys = s0.outline.map((p) => p.y);
+    const [x0, x1, y0, y1] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+    const xm = (x0 + x1) / 2;
+    const rect = (a: number, c: number) => [{ x: a, y: y0 }, { x: c, y: y0 }, { x: c, y: y1 }, { x: a, y: y1 }];
+    const variant = { key: 's1', units: [{ index: 0, unitType: '3Zi', polygon: rect(x0, xm), woflvM2: 80 }, { index: 1, unitType: '3Zi', polygon: rect(xm, x1), woflvM2: 80 }], cores: [] } as unknown as FpVariant;
+    const plan = { blockIndex: 3000 + s0.blockIndex, variants: [variant] } as unknown as FpPlan;
+    const todo = adoptionBlocks(b, [{ blockIndex: 3000 + s0.blockIndex, plan, variant }]);
+    expect(todo).toHaveLength(1);
+    expect(todo[0]!.blockIndex).toBe(s0.blockIndex);
+    expect(todo[0]!.floors).toEqual(s0.floors);
+    const res = eng.adoptFloorplan({ building: b as never, blocks: todo as never });
+    expect(res.success).toBe(true);
+    const nb = res.plotraObjects[0] as unknown as BuildingObject;
+    const apts = (nb.detailing as { meshDatas: { properties: { type: string; floorIndex: number; stackPlan?: boolean } }[] }).meshDatas.filter((m) => m.properties.type === 'apartment');
+    const top = apts.filter((m) => m.properties.stackPlan);
+    expect(top).toHaveLength(2);
+    expect(top.every((m) => m.properties.floorIndex === n - 1)).toBe(true);
+    expect(adoptionBlocks(nb, [{ blockIndex: 3000 + s0.blockIndex, plan, variant }])).toEqual([]);
+  });
+});

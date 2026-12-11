@@ -23,7 +23,7 @@
   import { extractFloor, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
-  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { effectivePlans, plansOnFloor } from '../lib/workspace/effectivePlans.svelte';
   import PlanEditStatus from './PlanEditStatus.svelte';
   import { ZI_TO_UNIT } from '../lib/workspace/floorPlanDto';
   import DetailedPlanLayer from './DetailedPlanLayer.svelte';
@@ -45,6 +45,7 @@
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
+  import { STAFFEL_BLOCK, isStaffelBlock } from '../lib/workspace/groundBlock';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
   import { blockFloors } from '../lib/scene/facade3d';
@@ -199,7 +200,7 @@
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
       // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
-      const det = eg ? [] : g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
+      const det = eg ? [] : g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : plansOnFloor(b, f);
       return { b, fp: hf, tf, det, busy, eg, gp: g?.gp ?? null, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
@@ -275,9 +276,9 @@
   /** EG-Plan: Stützen, Achsen und Briefkästen zeichnet das Blatt zusätzlich (wie das EG-Blatt) */
   const groundGp = $derived(ground?.gp ?? null);
   /** Abschnitt des Gebäudes zu einer Abschnittsnummer des Editors (EG: EG_BLOCK + Abschnitt) */
-  const srcBlock = (bi: number) => (isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
+  const srcBlock = (bi: number) => (isStaffelBlock(bi) ? bi - STAFFEL_BLOCK : isBasementBlock(bi) ? -1 : isGroundBlock(bi) ? bi - EG_BLOCK : bi);
   /** während der Berechnung: fertige Abschnitte + vorläufig beste Variante der laufenden; danach die gewählten */
-  const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : effectivePlans(building, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
+  const regular = $derived(!hasUnits || !building ? [] : calculating ? detailedPlans.previews(building) : plansOnFloor(building, plan.floor, false).map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.base, frozenOnly: x.frozenOnly })));
   // EG: Abschnitte ohne Gewerbe (Wohnungen im EG) zeigen den Regelgrundriss wie bisher – sonst stünde dort nur die Vorschau der
   // Wohnungsumrisse neben den Gewerbeabschnitten (Browserprüfung 10.12.)
   const detailed = $derived(groundPlans ? (groundGp ? [...groundPlans, ...regular.filter((x) => !groundPlans.some((g) => srcBlock(g.blockIndex) === x.blockIndex))] : groundPlans) : regular);
@@ -310,7 +311,8 @@
    * bleiben gesperrt (Sperrgrund 'pinwheel': neu berechnen)
    */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
-  const canEdit = $derived(mode === 'final' && !!building && selfMain && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
+  // (Staffelgeschoss, Dok. 118: vorerst nur zur Ansicht)
+  const canEdit = $derived(mode === 'final' && !!building && selfMain && !ws.readOnly && shown.some((x) => !isStaffelBlock(x.blockIndex) && parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   // Bearbeitbarkeit fällt kurz weg, solange das UG auf seine Tiefgarage wartet (Garagen rechnen im Hintergrund, garageJobs.svelte.ts):
   // dann pausiert der Modus und setzt danach wieder ein (plan.editing bleibt) – Nutzer 11.12.2026: „Räume im UG lassen sich nicht
   // verschieben“; beendet wird er beim Hauswechsel, im Nur-Lesen oder ohne Plan

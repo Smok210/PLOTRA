@@ -27,6 +27,11 @@ export interface AdoptFloorplanBlock {
   /** Treppenräume des Grundrisses, je Kern die Punkte von Treppe, Podest und Aufzug (Volumen = konvexe Hülle); nur wenn sie von den
    * Kernen der Teilung abweichen (freie Suche) */
   cores?: V[][];
+  /**
+   * Staffelgeschoss (Dok. 118): die Wohnungen gelten nur in diesen Geschossen (Volumen mit `stackPlan`, Block.staffelPlanKey); die
+   * übrigen Geschosse und die Kerne bleiben. Ohne Angabe: alle Wohngeschosse außer denen eines schon übernommenen Staffelgrundrisses.
+   */
+  floors?: number[];
 }
 
 export interface AdoptFloorplanRequest {
@@ -49,7 +54,12 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
       messages.push({ message: `Block ${a.blockIndex}: no floor plan units to adopt.` });
       continue;
     }
-    const apts = meshes.filter((m) => m.properties.blockIndex === a.blockIndex && m.properties.type === 'apartment');
+    // Staffelgeschoss (Dok. 118): nur dessen Geschosse; Regelgeschoss: alle Wohngeschosse ohne die eines Staffelgrundrisses
+    const only = a.floors ? new Set(a.floors) : null;
+    const staffelFloors = new Set(meshes.filter((m) => m.properties.blockIndex === a.blockIndex && m.properties.stackPlan && m.properties.type === 'apartment').map((m) => m.properties.floorIndex));
+    const mine = (m: MeshData): boolean =>
+      m.properties.blockIndex === a.blockIndex && m.properties.type === 'apartment' && (only ? only.has(m.properties.floorIndex) : !m.properties.stackPlan && !staffelFloors.has(m.properties.floorIndex));
+    const apts = meshes.filter(mine);
     if (!apts.length) {
       messages.push({ message: `Block ${a.blockIndex}: no apartment floors.` });
       continue;
@@ -73,7 +83,7 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
         const mesh: Mesh = { positions: [], indices: [] };
         pushPrism(mesh, u.polygon, fl.z0, fl.z1);
         fresh.push({
-          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType },
+          properties: { ...tmpl, type: 'apartment', netInternalArea: round(nias[ui]!, 3), grossInternalArea: round(areas[ui]!, 3), floorIndex: f, unitIndex: ui, unitTypeName: ZI_TO_UNIT_TYPE[u.unitType] ?? u.unitType, ...(only ? { stackPlan: true } : {}) },
           mesh,
         });
         const ring = ccw(u.polygon);
@@ -82,7 +92,7 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
     }
     const delta = [...floors.values()].reduce((s, fl) => s + niaFloor - fl.nia, 0);
     meshes = meshes
-      .filter((m) => !(m.properties.blockIndex === a.blockIndex && m.properties.type === 'apartment'))
+      .filter((m) => !mine(m))
       .map((m) => {
         if (m.properties.blockIndex !== a.blockIndex) return m;
         if (m.properties.type === 'NIA' && floors.has(m.properties.floorIndex)) {
@@ -92,8 +102,8 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
         if (m.properties.type === 'block-volume') return { ...m, properties: { ...m.properties, netInternalArea: round(m.properties.netInternalArea + delta, 3) } };
         return m;
       });
-    // Kerne der freien Suche: Treppenraum-Volumen über die ganze Höhe des Blocks
-    if (a.cores?.length) {
+    // Kerne der freien Suche: Treppenraum-Volumen über die ganze Höhe des Blocks (das Staffelgeschoss behält die Kerne darunter)
+    if (a.cores?.length && !only) {
       const stairs = meshes.filter((m) => m.properties.blockIndex === a.blockIndex && m.properties.type === 'staircase');
       const zs = stairs.length ? stairs.map((m) => zRange(m.mesh)) : [[Math.min(...[...floors.values()].map((x) => x.z0)), Math.max(...[...floors.values()].map((x) => x.z1))]];
       const z0 = Math.min(...zs.map((z) => z[0]!));
@@ -110,11 +120,14 @@ export function adoptFloorplan(req: AdoptFloorplanRequest): ComputeResult {
     }
     meshes.push(...fresh);
     // Wohnungstrennwände: Umrisse der übernommenen Wohnungen
-    lines = lines.filter((l) => !(l.properties.blockIndex === a.blockIndex && l.properties.type === 'unit-separating-wall'));
+    // (Staffelgeschoss: nur dessen eigene Trennwände; Regelgeschoss: alle außer denen des Staffelgeschosses)
+    const myLines = (l: LineData): boolean => l.properties.blockIndex === a.blockIndex && l.properties.type === 'unit-separating-wall' && !!l.properties.stackPlan === !!only;
     const proto = (det.lineDatas ?? []).find((l) => l.properties.blockIndex === a.blockIndex && l.properties.type === 'unit-separating-wall');
-    const wall: LineData = { properties: { type: 'unit-separating-wall', wallThickness: proto?.properties.wallThickness ?? 0.2, buildingId: tmpl.buildingId, blockIndex: a.blockIndex }, shared: false, polylines: wallLines };
+    lines = lines.filter((l) => !myLines(l));
+    // Regelgeschoss nach einem Staffelgrundriss: dessen Geschosse tragen schon eigene Trennwände (oben übersprungen)
+    const wall: LineData = { properties: { type: 'unit-separating-wall', wallThickness: proto?.properties.wallThickness ?? 0.2, buildingId: tmpl.buildingId, blockIndex: a.blockIndex, ...(only ? { stackPlan: true } : {}) }, shared: false, polylines: wallLines };
     lines.push(wall);
-    blocks[a.blockIndex] = { ...bl, floorplanKey: a.key };
+    blocks[a.blockIndex] = only ? { ...bl, staffelPlanKey: a.key } : { ...bl, floorplanKey: a.key };
   }
   const out: Building = { ...b, detailing: { ...det, blocks, meshDatas: meshes, lineDatas: lines } };
   return { plotraObjects: [out], messages, success: true };

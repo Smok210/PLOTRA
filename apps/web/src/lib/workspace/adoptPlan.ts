@@ -2,12 +2,16 @@
 // tragen (Block.floorplanKey), und was die Engine dafür braucht (adoptFloorplan: Wohnungen je Geschoss, Kerne der freien Suche).
 import type { BuildingObject, Point2 } from '../types';
 import type { FpPlan, FpVariant } from './floorPlanDto';
+import { staffelBlocks } from '@plotra/engine/staffel';
+import { STAFFEL_BLOCK, isStaffelBlock } from './groundBlock';
 
 export interface AdoptBlock {
   blockIndex: number;
   key: string;
   units: { unitType: string; polygon: Point2[]; woflvM2?: number }[];
   cores?: Point2[][];
+  /** Staffelgeschoss (Dok. 118): Wohnungen nur in diesen Geschossen (Engine adoptFloorplan `floors`) */
+  floors?: number[];
 }
 
 const centroid = (p: Point2[]): Point2 => ({ x: p.reduce((s, q) => s + q.x, 0) / p.length, y: p.reduce((s, q) => s + q.y, 0) / p.length });
@@ -45,7 +49,18 @@ export function adoptionBlocks(b: BuildingObject, selected: { blockIndex: number
   if (b.detailing.type !== 'detailed') return [];
   const blocks = b.detailing.blocks;
   const out: AdoptBlock[] = [];
-  for (const s of selected) {
+  // Staffelgeschosse (Abschnittsnummer STAFFEL_BLOCK + Abschnitt): nach den Regelgeschossen, nur in ihren Geschossen
+  const staffel = selected.some((s) => isStaffelBlock(s.blockIndex)) ? staffelBlocks(b as never) : null;
+  for (const s of [...selected].sort((x, y) => Number(isStaffelBlock(x.blockIndex)) - Number(isStaffelBlock(y.blockIndex)))) {
+    if (isStaffelBlock(s.blockIndex)) {
+      const bi = s.blockIndex - STAFFEL_BLOCK;
+      const bl = blocks[bi];
+      const floors = staffel?.blocks.find((x) => x.blockIndex === bi)?.floors;
+      const key = planKey(s.plan, s.variant, s.editKey);
+      if (!bl || !floors?.length || bl.staffelPlanKey === key || !s.variant.units.length) continue;
+      out.push({ blockIndex: bi, key, floors, units: s.variant.units.map((u) => ({ unitType: u.unitType, polygon: u.polygon, ...(u.woflvM2 > 0 ? { woflvM2: u.woflvM2 } : {}) })) });
+      continue;
+    }
     const bl = blocks[s.blockIndex];
     const key = planKey(s.plan, s.variant, s.editKey);
     if (!bl || bl.floorplanKey === key || !s.variant.units.length) continue;

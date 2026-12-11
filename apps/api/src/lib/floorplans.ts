@@ -12,6 +12,7 @@ import { mitreWarp } from '@plotra/engine/mitre';
 import { reliefDTO } from '@plotra/engine/relief';
 import { reliefPlanModel } from '@plotra/planedit/planRelief';
 import { coverDTO } from '@plotra/engine/decompose';
+import { STAFFEL_BLOCK, STAFFEL_MIX, staffelPlanBuilding } from '@plotra/engine/staffel';
 import crypto from 'node:crypto';
 import type { Ctx } from '../context.js';
 import { nowIso } from './ids.js';
@@ -410,8 +411,16 @@ export class FloorplanService {
       ...(req.learned ? { learned: req.learned.settings } : {}),
       ...(req.customPatterns?.patterns.length ? { customPatterns: req.customPatterns.patterns } : {}),
     };
-    const blocks: BlockJob[] = picked.map(([blockIndex, g]) => {
-      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(userGeoms?.[blockIndex] ? { geomUser: userGeoms[blockIndex] } : {}), ...mitreOf(req.building, blockIndex) };
+    // Staffelgeschoss (Dok. 118): je Abschnitt ein weiterer Block STAFFEL_BLOCK + Abschnitt mit zurückgesprungenem Umriss, den Kernen
+    // des Regelgeschosses und größeren Wohnungen; im selben Auftrag (keine eigenen Credits)
+    const staffel = staffelJobs(mod, req, geoms, userGeoms, settings);
+    const pickedAll: (readonly [number, FloorplanBlockGeometry, Record<string, unknown>])[] = [
+      ...(req.blockIndex === undefined || req.blockIndex < STAFFEL_BLOCK ? picked.map(([i, g]) => [i, g, settings] as const) : []),
+      ...staffel.jobs.filter((x) => req.blockIndex === undefined || req.blockIndex === x.blockIndex).map((x) => [x.blockIndex, x.geom, x.settings] as const),
+    ];
+    const blocks: BlockJob[] = pickedAll.map(([blockIndex, g, settings]) => {
+      const user = blockIndex >= STAFFEL_BLOCK ? staffel.jobs.find((x) => x.blockIndex === blockIndex)?.geomUser : userGeoms?.[blockIndex];
+      const b: BlockJob = { blockIndex, status: 'pending', parts: [], geom: g, geom0: g, settings, ...(user ? { geomUser: user } : {}), ...(blockIndex < STAFFEL_BLOCK ? mitreOf(req.building, blockIndex) : {}) };
       if (!this.plan(mod, b, settings)) return b;
       // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
       // die Warteschlange
@@ -421,6 +430,8 @@ export class FloorplanService {
       }
       return b;
     });
+    // Abschnitte, deren Staffelgeschoss (noch) keinen Grundriss bekommen kann: mit Grund, damit die App ihn zeigt
+    for (const sk of staffel.skipped) if (req.blockIndex === undefined || req.blockIndex === sk.blockIndex) blocks.push({ blockIndex: sk.blockIndex, status: 'unsupported', reason: sk.reason_de, parts: [] });
     const pending = blocks.filter((b) => b.status === 'pending').length;
     const job: FloorplanJob = {
       id: crypto.randomBytes(12).toString('hex'),
@@ -941,4 +952,43 @@ function isOldPointTeilung(geom: FloorplanBlockGeometry): boolean {
   if (!pts.length || !(len > 0)) return false;
   const off = (p: { x: number; y: number }) => Math.abs(((p.x - a.x) * (b.y - a.y) - (p.y - a.y) * (b.x - a.x)) / len);
   return pts.every((p) => off(p) <= geom.width / 2 - 2.5);
+}
+
+/**
+ * Blöcke der Staffelgeschosse eines Auftrags (Dok. 118, Engine staffelPlanBuilding): Geometrie des zurückgesprungenen Abschnitts mit den
+ * Trennwand-Enden und Umweltwerten des Regelgeschosses, Wohnungsmix mit größeren Wohnungen. `skipped`: Abschnitte mit Staffelgeschoss,
+ * die (noch) keinen Grundriss bekommen können – mit Grund.
+ */
+export function staffelJobs(mod: FloorplanModule, req: Pick<JobRequest, 'building' | 'userBuilding'>, geoms: FloorplanBlockGeometry[], userGeoms: FloorplanBlockGeometry[] | null, settings: Record<string, unknown>): {
+  jobs: { blockIndex: number; geom: FloorplanBlockGeometry; geomUser?: FloorplanBlockGeometry; settings: Record<string, unknown> }[];
+  skipped: { blockIndex: number; reason_de: string }[];
+} {
+  let st: ReturnType<typeof staffelPlanBuilding> = null;
+  try {
+    st = staffelPlanBuilding(req.building as never);
+  } catch {
+    st = null; // Zusatz: ohne Staffel bleibt der Auftrag wie bisher
+  }
+  if (!st) return { jobs: [], skipped: [] };
+  const sg = mod.blocksOfBuilding(st.building);
+  const stSettings = { ...settings, mix: STAFFEL_MIX };
+  const jobs = st.blocks.flatMap((s) => {
+    const g = sg[s.blockIndex];
+    const r = geoms[s.blockIndex];
+    if (!g || !r) return [];
+    const pick = (src: FloorplanBlockGeometry | undefined) => {
+      const out: FloorplanBlockGeometry = { ...g, partyEnds: r.partyEnds };
+      delete out.partySpans;
+      for (const k of ENV_FIELDS) {
+        if (src?.[k] !== undefined) out[k] = src[k];
+        else delete out[k];
+      }
+      return out;
+    };
+    const geom = pick(r);
+    const u = userGeoms?.[s.blockIndex];
+    return [{ blockIndex: STAFFEL_BLOCK + s.blockIndex, geom, ...(u ? { geomUser: pick(u) } : {}), settings: stSettings }];
+  });
+  const skipped = st.skipped.filter((x) => x.reason !== 'no-staffel').map((x) => ({ blockIndex: STAFFEL_BLOCK + x.blockIndex, reason_de: x.reason_de }));
+  return { jobs, skipped };
 }

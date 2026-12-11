@@ -47,7 +47,7 @@
   import { setWorkspace } from '../lib/workspace/context';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { adoptionBlocks } from '../lib/workspace/adoptPlan';
-  import { effectivePlans } from '../lib/workspace/effectivePlans.svelte';
+  import { effectivePlans, staffelPlans } from '../lib/workspace/effectivePlans.svelte';
   import { planEditor } from '../lib/workspace/planEditor.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { setFloorPlanBasement, setFloorPlanDetail, setFloorPlanGround } from '../lib/export/dxf';
@@ -123,7 +123,8 @@
     void ws.adoptRetry;
     for (const o of ws.objects) {
       if (o.type !== 'building' || detailedPlans.running(o.id)) continue;
-      const todo = adoptionBlocks(o, effectivePlans(o));
+      // Staffelgeschosse (Dok. 118) nach den Regelgeschossen, nur in ihren Geschossen
+      const todo = adoptionBlocks(o, [...effectivePlans(o), ...staffelPlans(o)]);
       if (todo.length) void ws.adoptFloorplan(o, todo);
     }
   });

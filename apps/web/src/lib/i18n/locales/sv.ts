@@ -5576,5 +5576,6 @@ const dict: Record<string, string> = {
   "Move the garage ramp": "Flytta rampen",
   "Drag to move the garage ramp": "Dra för att flytta rampen",
   "Rendering": "Rendering",
+  "Set-back top floor, section {n}": "Indraget takvåning, sektion {n}",
 };
 export default dict;

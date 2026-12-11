@@ -13,7 +13,8 @@ import type { FacadeNoiseInput, FacadeNoiseLevel, FacadeSunInput, FacadeSunLevel
 import { AXIS_GRID_MM, GRID_MM, LEARNED_ROOM_SCALE_MAX, LEARNED_ROOM_SCALE_MIN, MODEL_SCHEMA_VERSION } from '@/model';
 import { resolveWeights, SCORE_TERM_IDS } from '@/score';
 import rulesJson from '@/data/rules.json';
-import { splitTeilung, teilungToAnchored, type Teilung } from './teilung';
+import { buildingToPlan, splitTeilung, teilungToAnchored, type Teilung } from './teilung';
+import { union } from '@/site';
 import { fugeGenInput, fugeOf, keilGenInput, keilOf } from './keil';
 import { fanArmBlocks, fanArmGenInput, fanArmOf, type FanArmSpec } from './windmill';
 
@@ -70,6 +71,12 @@ export interface BlockGeometry {
    * daraus {@link GenInput.fixedCores} + {@link GenInput.anchoredDivision}; fehlt sie, sucht der Generator wie bisher frei.
    */
   teilung?: Teilung;
+  /**
+   * Staffelgeschoss (Dok. 118, Engine staffel.ts): Kerne des Regelgeschosses, die über den zurückgesprungenen Umriss hinausragen
+   * (gebäudelokale m). Der Umriss des Generators ist dann Rechteck ∪ Kerne; die Treppe läuft durch. Fassadenangaben gelten für die
+   * Kanten auf den Linien des Rechtecks; die Kanten der Kerne bekommen keine.
+   */
+  staffel?: { cores: PtM[][] };
   /**
    * Gesetzt von splitObliqueCorners an jedem Teilstück eines Blocks MIT Teilung (auch wenn das Stück weder Kern noch
    * Feld der Teilung trägt): der Generator erfindet dann nie einen eigenen Kern, das Stück bleibt ungeplant (Dok. 41).
@@ -594,7 +601,82 @@ export function blockToGenInput(block: BlockGeometry, project: ProjectSettings):
     input.noFreeFallback = !project.freeFallback;
     input.anchoredDivision = { fields: [], tolMm: AXIS_GRID_MM };
   }
+  if (block.staffel?.cores.length) {
+    const r = staffelOutline(input, block.staffel.cores, frame);
+    if (!r) return { ok: false, reason_de: 'Staffelgeschoss: Umriss und Treppenkern lassen sich nicht vereinigen' };
+    return { ok: true, input, frame, outlineM: r.map((p) => planToBuilding(p, frame)), approximated: oblique };
+  }
   return { ok: true, input, frame, outlineM: outer.map((p) => planToBuilding(p, frame)), approximated: oblique };
+}
+
+/**
+ * Staffelgeschoss (Dok. 118): Umriss des Generators = Rechteck ∪ herausragende Kerne (Plan-mm, Raster). Die kantenbezogenen Angaben
+ * (Fassaden-Tags, Lärm, Besonnung, Trennwand-Spannen) wandern auf die neuen Kanten, die auf der Linie ihrer alten Kante liegen;
+ * die Seitenkanten und die Stirn des Kerns bekommen keine. Gibt den neuen Ring zurück (null, wenn die Vereinigung zerfällt).
+ */
+export function staffelOutline(input: GenInput, cores: readonly (readonly PtM[])[], frame: BlockFrame): Vec2[] | null {
+  const old = input.outline.outer;
+  const toM = (p: Vec2) => ({ x: p.x / 1000, y: p.y / 1000 });
+  const coreRings = cores.filter((c) => c.length >= 3).map((c) => c.map((p) => toM(buildingToPlan(p, frame))));
+  const u = union([old.map(toM), ...coreRings]);
+  if (u.length !== 1) return null;
+  const ring: Vec2[] = [];
+  for (const p of u[0]!) {
+    const q = { x: snap(p.x * 1000), y: snap(p.y * 1000) };
+    if (!ring.length || ring[ring.length - 1]!.x !== q.x || ring[ring.length - 1]!.y !== q.y) ring.push(q);
+  }
+  if (ring.length > 1 && ring[0]!.x === ring[ring.length - 1]!.x && ring[0]!.y === ring[ring.length - 1]!.y) ring.pop();
+  // kollineare Punkte entfernen, gegen den Uhrzeigersinn
+  for (let i = 0; i < ring.length && ring.length > 3; ) {
+    const a = ring[(i - 1 + ring.length) % ring.length]!, b = ring[i]!, c = ring[(i + 1) % ring.length]!;
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) === 0) ring.splice(i, 1);
+    else i++;
+  }
+  let a2 = 0;
+  for (let i = 0; i < ring.length; i++) a2 += ring[i]!.x * ring[(i + 1) % ring.length]!.y - ring[(i + 1) % ring.length]!.x * ring[i]!.y;
+  if (a2 < 0) ring.reverse();
+  if (ring.length < 4) return null;
+  // neue Kante → alte Kante, auf deren Linie sie liegt
+  const onLine = (p: Vec2, a: Vec2, b: Vec2): boolean => {
+    const L = Math.hypot(b.x - a.x, b.y - a.y) || 1;
+    return Math.abs((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / L <= 2;
+  };
+  const map = ring.map((p, j) => {
+    const q = ring[(j + 1) % ring.length]!;
+    return old.findIndex((a, i) => {
+      const b = old[(i + 1) % old.length]!;
+      const same = (b.x - a.x) * (q.x - p.x) + (b.y - a.y) * (q.y - p.y) > 0;
+      return same && onLine(p, a, b) && onLine(q, a, b);
+    });
+  });
+  const remap = <T extends { edgeIndex: number }>(xs: T[] | undefined): T[] | undefined => {
+    if (!xs?.length) return xs;
+    const out: T[] = [];
+    map.forEach((i, j) => { if (i >= 0) for (const x of xs) if (x.edgeIndex === i) out.push({ ...x, edgeIndex: j }); });
+    return out.length ? out : undefined;
+  };
+  input.outline = { outer: ring };
+  const tags = remap(input.facadeTags);
+  if (tags) input.facadeTags = tags;
+  else delete input.facadeTags;
+  if (input.environment) {
+    const n = remap(input.environment.facadeNoise);
+    const sn = remap(input.environment.facadeSun);
+    input.environment = { ...input.environment, ...(n ? { facadeNoise: n } : {}), ...(sn ? { facadeSun: sn } : {}) };
+    if (!n) delete input.environment.facadeNoise;
+    if (!sn) delete input.environment.facadeSun;
+  }
+  if (input.partyWallSpans?.length) {
+    const spans: PartyWallSpanInput[] = [];
+    for (const sp of input.partyWallSpans) {
+      const m = { x: (sp.a.x + sp.b.x) / 2, y: (sp.a.y + sp.b.y) / 2 };
+      const j = ring.findIndex((p, k) => map[k] === sp.edgeIndex && onLine(m, p, ring[(k + 1) % ring.length]!) && Math.min(p.x, ring[(k + 1) % ring.length]!.x) - 2 <= m.x && m.x <= Math.max(p.x, ring[(k + 1) % ring.length]!.x) + 2 && Math.min(p.y, ring[(k + 1) % ring.length]!.y) - 2 <= m.y && m.y <= Math.max(p.y, ring[(k + 1) % ring.length]!.y) + 2);
+      if (j >= 0) spans.push({ ...sp, edgeIndex: j });
+    }
+    if (spans.length) input.partyWallSpans = spans;
+    else delete input.partyWallSpans;
+  }
+  return ring;
 }
 
 /**
@@ -636,7 +718,7 @@ export interface EngineBuildingLike {
    * sideNoise je Block: Lärmwerte der Fassaden (Regelwerk Umweltfaktoren), z. B. vom Server aus einer Lärmkarte gesetzt;
    * right/left = rechts/links der Laufrichtung der Mittellinie, start/end = Stirnseiten. Ungültige Angaben entfallen.
    */
-  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown; sideSun?: unknown }[] };
+  detailing: { type: string; blocks?: { centerline: PtM[]; numberOfFloors: number; firstFloorHeight: number; floorHeight: number; widths?: number[]; typologyId?: string; teilung?: Teilung; sideNoise?: unknown; sideSun?: unknown; staffelCores?: PtM[][] }[] };
   /** Standortgefahren des Grundstücks (vom Server aus öffentlichen Karten gesetzt, Dok. 49); ungültige Angaben entfallen */
   environment?: { hazards?: unknown };
   transformation?: { rotation?: number };
@@ -746,6 +828,8 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     ...hazardsOf(b.environment?.hazards, i),
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
+    // Staffelgeschoss (Dok. 118, Engine staffelPlanBuilding): herausragende Kerne
+    ...(bl.staffelCores?.length ? { staffel: { cores: bl.staffelCores.map((c) => c.map((p) => ({ x: p.x, y: p.y }))) } } : {}),
   }));
 }
 

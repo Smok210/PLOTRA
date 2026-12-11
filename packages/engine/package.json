@@ -77,6 +77,10 @@
     "./garageRules": {
       "types": "./dist/garageRules.d.ts",
       "import": "./dist/garageRules.js"
+    },
+    "./staffel": {
+      "types": "./dist/staffel.d.ts",
+      "import": "./dist/staffel.js"
     }
   },
   "files": [

@@ -94,6 +94,8 @@ export interface Block {
   };
   /** Wohnungs- und Kernvolumen aus diesem detaillierten Grundriss übernommen (Engine adoptFloorplan; wird nicht gespeichert) */
   floorplanKey?: string;
+  /** Wohnungen des Staffelgeschosses aus diesem Grundriss übernommen (Dok. 118; wird nicht gespeichert) */
+  staffelPlanKey?: string;
 }
 
 export interface MeshProperties {
@@ -108,6 +110,8 @@ export interface MeshProperties {
   unitIndex?: number;
   blockIndex?: number;
   buildingId?: string;
+  /** Wohnung aus dem Grundriss eines Staffelgeschosses (Dok. 118): gilt auch im veränderten Geschoss des Stapels */
+  stackPlan?: boolean;
 }
 
 export interface MeshData {

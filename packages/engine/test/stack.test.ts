@@ -136,8 +136,12 @@ describe('Geschossstapel (Dok. 68)', () => {
     const stacked = buildingTotals(a);
     expect(plain.units).toBeGreaterThan(0);
     expect(stacked.units).toBeLessThan(plain.units);
-    // BGF: oberstes Geschoss jetzt 2 × (28 × 8)
-    expect(stacked.gfa).toBeCloseTo((plain.gfa * 4) / 5 + 2 * 28 * 8, 0);
+    // BGF: oberstes Geschoss jetzt 2 × (28 × 8) und die Treppenkerne, die über den Staffelumriss hinausragen (Dok. 118: die Treppe
+    // läuft bis ins Staffelgeschoss durch)
+    const coreOut = s.parts.filter((p) => p.modified).reduce((x, p) => x + polygonArea(p.polygon), 0) - 2 * 28 * 8;
+    expect(coreOut).toBeGreaterThan(0);
+    expect(coreOut).toBeLessThan(2 * 40);
+    expect(stacked.gfa).toBeCloseTo((plain.gfa * 4) / 5 + 2 * 28 * 8 + coreOut, 0);
     // Drehung: beide Abschnitte drehen um den gemeinsamen Schwerpunkt, die Fuge bleibt deckungsgleich
     a.properties = { ...a.properties, stack: [{ type: 'drehung', degPerFloor: 10 }] };
     const tw = stackParts(a)!;

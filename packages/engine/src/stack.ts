@@ -4,11 +4,13 @@
  * Operationen; die Umrisse folgen daraus (und damit jeder Änderung des Grundumrisses).
  *
  * Geschosse zählen ab 0 (= EG) über Gelände. Detaillierte Gebäude werden je Hausabschnitt (Block) gestapelt; Kanten an
- * der Fuge zum Nachbarabschnitt bleiben stehen. Veränderte Geschosse eines detaillierten Gebäudes sind in Stufe 1
- * Baukörper ohne Wohnungen (Grundrisse folgen mit Dok. 68 Stufe 3/6).
+ * der Fuge zum Nachbarabschnitt bleiben stehen. Veränderte Geschosse eines detaillierten Gebäudes sind Baukörper ohne Wohnungen –
+ * außer Staffelgeschossen mit eigenem Grundriss (Dok. 118, staffel.ts): deren Wohnungen übernimmt adoptFloorplan als Volumen mit
+ * `stackPlan`. Bei einem reinen Staffel-Stapel laufen die Treppenkerne der Teilung bis ins Staffelgeschoss durch (Umriss ∪ Kerne).
  *
  * Wird von Web (Darstellung, Kennzahlen) und Server (Kennzahlen, Abstandsflächen) gleich verwendet.
  */
+import polygonClipping from 'polygon-clipping';
 import { add, centroid, dist, distPointSegment, ensureCCW, mul, norm, offsetPolyline, polygonArea, rotate, signedArea, sub, type V } from './geometry.js';
 import { hasMitre, mitreWarp, type Mitre } from './mitre.js';
 import { reliefOutline, type Relief } from './relief.js';
@@ -238,6 +240,28 @@ export function floorOutlines(baseIn: V[], nFloors: number, ops: StackOp[], rot:
   return { polygons, warnings: [...new Set(warnings)] };
 }
 
+/** nur Staffelgeschosse im Stapel (Dok. 118): die Kerne laufen durch */
+export const staffelOnly = (ops: readonly StackOp[]): boolean => ops.length > 0 && ops.every((o) => o.type === 'staffel');
+
+/**
+ * Staffelumriss vereinigt mit den Treppenkernen der Teilung (Dok. 118): Treppe und Aufzug reichen bis ins Staffelgeschoss, auch wo es
+ * an der Kernseite zurückspringt. Ohne Kerne oder bei mehrteiligem Ergebnis bleibt der Umriss.
+ */
+export function withCores(poly: V[], cores: readonly (readonly V[])[]): V[] {
+  const cs = cores.filter((c) => c.length >= 3);
+  if (!cs.length) return poly;
+  const ring = (r: readonly V[]): [number, number][] => ensureCCW([...r]).map((p) => [Math.round(p.x * 1e4) / 1e4, Math.round(p.y * 1e4) / 1e4]);
+  try {
+    const u = polygonClipping.union([ring(poly)], ...cs.map((c) => [ring(c)]));
+    if (u.length !== 1) return poly;
+    const outer = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+    const clean = cleanRing(outer);
+    return clean.length >= 3 ? ensureCCW(clean) : poly;
+  } catch {
+    return poly;
+  }
+}
+
 const samePoly = (a: V[], b: V[]): boolean => a.length === b.length && a.every((p, i) => dist(p, b[i]) < 1e-3);
 
 function groupParts(polys: V[][], heights: number[], z0: number, base: V[], blockIndex: number | null): StackPart[] {
@@ -299,6 +323,12 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
       const fixed = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
       const r = floorOutlines(outlines[bi], heights.length, ops, rot, fixed, pivot);
       warnings.push(...r.warnings);
+      // reiner Staffel-Stapel: veränderte Geschosse ∪ Kerne der Teilung (Treppe läuft durch, Dok. 118)
+      const cores = staffelOnly(ops) ? (bl.teilung?.cores ?? []).map((c) => c.rect) : [];
+      if (cores.length) {
+        const base = ensureCCW(outlines[bi]);
+        r.polygons = r.polygons.map((p) => (samePoly(p, base) ? p : withCores(p, cores)));
+      }
       const ps = groupParts(r.polygons, heights, bl.zOffset ?? 0, outlines[bi], bi);
       note(bi, ps);
       parts.push(...ps);
@@ -378,6 +408,9 @@ export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' 
   // reine Drehung: Flächen und Wohnungen bleiben (gedrehte Kopien des Regelgeschosses)
   if (!s || !s.firstModified.size || s.rotation) return meshes;
   const blocks = b.detailing.blocks;
+  // Staffelgeschoss mit eigenem Grundriss (Dok. 118): Wohnfläche der übernommenen Wohnungen statt der Schätzung aus dem Umriss
+  const planNia = new Map<number, number>();
+  for (const m of meshes) if (m.properties.stackPlan && m.properties.type === 'apartment') planNia.set(m.properties.blockIndex ?? 0, (planNia.get(m.properties.blockIndex ?? 0) ?? 0) + (m.properties.netInternalArea ?? 0));
   const out: MeshData[] = [];
   for (const m of meshes) {
     const p = m.properties;
@@ -388,6 +421,10 @@ export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' 
       continue;
     }
     const f = p.floorIndex ?? -1;
+    if (p.stackPlan) {
+      out.push(m);
+      continue;
+    }
     if (p.type === 'block-volume') {
       const bl = blocks[bi];
       const n = Math.max(1, bl?.numberOfFloors ?? 1);
@@ -397,7 +434,8 @@ export function stackAdjustedMeshes(b: Pick<Building, 'footprint' | 'detailing' 
       const kh = hTot > 0 ? hKeep / hTot : kf;
       const mod = modifiedTotals(s.parts.filter((q) => q.blockIndex === bi), outerWall);
       out.push({ ...m, properties: { ...p, grossFloorArea: (p.grossFloorArea ?? 0) * kf + mod.gfa, grossInternalArea: (p.grossInternalArea ?? 0) * kf + mod.gia, facadeArea: (p.facadeArea ?? 0) * kh + mod.facade } });
-      out.push({ mesh: { positions: [], indices: [] }, properties: { ...p, type: 'NIA', grossFloorArea: 0, grossInternalArea: 0, netInternalArea: mod.gfa * niaRatio, footprintArea: 0, facadeArea: 0, floorIndex: fm, unitIndex: -1, unitTypeName: null } });
+      const nia = planNia.get(bi) ?? mod.gfa * niaRatio;
+      out.push({ mesh: { positions: [], indices: [] }, properties: { ...p, type: 'NIA', grossFloorArea: 0, grossInternalArea: 0, netInternalArea: nia, footprintArea: 0, facadeArea: 0, floorIndex: fm, unitIndex: -1, unitTypeName: null } });
       continue;
     }
     if (f >= fm && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'NIA' || p.type === 'GFA' || p.type === 'GIA' || p.type === 'gallery')) continue;

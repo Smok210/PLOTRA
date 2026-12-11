@@ -3732,9 +3732,11 @@ export class SceneView {
             SceneView.edgeSegments(geo, edgeSegs);
             addMesh(geo, colorBy === 'none' ? SceneView.lambert(planWall()) : SceneView.shadowCaster(), 'building', true).userData.blockIndex = bi;
           });
+          // Staffelgeschoss mit eigenem Grundriss (Dok. 118): dessen Wohnungen zeichnet die Schleife unten, kein weißer Block darüber
+          const planned = new Set(d.meshDatas.filter((m) => m.properties?.stackPlan && m.properties.type === 'apartment' && (m.properties.blockIndex ?? 0) === bi).map((m) => m.properties.floorIndex));
           if (colorBy !== 'none' && !st.rotation)
-            stackFloors(bi, true, (g) => {
-              if (g) addMesh(g, SceneView.lambert(PAL.white), 'building-unit', true).userData.blockIndex = bi;
+            stackFloors(bi, true, (g, f) => {
+              if (g && !planned.has(f)) addMesh(g, SceneView.lambert(PAL.white), 'building-unit', true).userData.blockIndex = bi;
             });
         }
       }
@@ -3746,8 +3748,9 @@ export class SceneView {
           const t = md.properties?.type;
           const fmu = fmOf(md.properties?.blockIndex ?? 0);
           const fl = md.properties?.floorIndex ?? -1;
-          if (fmu !== undefined && fl >= fmu) {
-            // verändertes Geschoss: keine Wohnungen – außer bei reiner Drehung (Dok. 68 Stufe 6): das Regelgeschoss, gedreht
+          if (fmu !== undefined && fl >= fmu && !md.properties?.stackPlan) {
+            // verändertes Geschoss: keine Wohnungen – außer bei reiner Drehung (Dok. 68 Stufe 6): das Regelgeschoss, gedreht; und außer
+            // den Wohnungen eines Staffelgrundrisses (Dok. 118, `stackPlan`), die wie die übrigen gezeichnet werden
             if (!st?.rotation || t === 'staircase') continue;
             const deg = st.rotation.angle(fl);
             const a = (deg * Math.PI) / 180;

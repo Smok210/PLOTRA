@@ -63,7 +63,8 @@ export function floorplanRouter(ctx: Ctx): Router {
     const v = service().view(job);
     if (job.status !== 'done' || !job.adoptBase) return v;
     if (job.adopted === undefined) {
-      const picks = job.blocks.filter((b) => b.teilungAlt).map((b) => ({ blockIndex: b.blockIndex, depth: b.teilungAlt! }));
+      // (Staffelgeschosse, Dok. 118: ihre Ersatzstufe ist die freie Suche um die Kerne – nichts ins Gebäude zu übernehmen)
+      const picks = job.blocks.filter((b) => b.teilungAlt && b.blockIndex < 3000).map((b) => ({ blockIndex: b.blockIndex, depth: b.teilungAlt! }));
       const engine = picks.length ? await loadEngine() : null;
       const fn = engine?.['adoptTeilungAlternatives'] as ((b: unknown, p: unknown) => { building: Record<string, unknown>; changed: number[] }) | undefined;
       let r: { building: Record<string, unknown>; changed: number[] } | null = null;
@@ -82,7 +83,8 @@ export function floorplanRouter(ctx: Ctx): Router {
       z.object({
         projectId: objectIdSchema,
         building: z.record(z.string(), z.unknown()),
-        blockIndex: z.number().int().min(0).max(200).optional(),
+        // Abschnitt bzw. Staffelgeschoss eines Abschnitts (Dok. 118: 3000 + Abschnitt)
+        blockIndex: z.number().int().min(0).max(3200).optional(),
         /** Landesrecht-Profil; die App sendet das Profil des Standorts (Land ohne eigenes Profil: 'MBO'). Ohne Angabe wie bisher 'SN' */
         state: z.enum(LEGAL_STATES).default('SN'),
         mix: z.record(z.string(), z.number().min(0).max(1000)).optional(),

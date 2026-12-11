@@ -118,6 +118,8 @@ export interface Block {
   teilung?: Teilung;
   /** Wohnungs- und Kernvolumen aus diesem Grundriss übernommen (adoptFloorplan); fehlt = aus der Teilung */
   floorplanKey?: string;
+  /** Wohnungen des Staffelgeschosses aus diesem Grundriss übernommen (Dok. 118, adoptFloorplan mit `floors`) */
+  staffelPlanKey?: string;
   /**
    * Lärmwerte je Seite (eigene Korrektur der App, Panel „Umwelt“; Vorrang vor den Werten des Umweltdienstes). Die Teilung liest sie
    * (Regel UMW-L12, noiseDivision.ts); die Engine übernimmt sie beim Neuberechnen auf die Blöcke an gleicher Lage.
@@ -149,6 +151,9 @@ export interface MeshProperties {
   unitTypeName: string | null;
   buildingId: string;
   blockIndex: number;
+  /** Wohnung (bzw. Wohnungstrennwand) aus dem Grundriss eines Staffelgeschosses (Dok. 118, adoptFloorplan `floors`): gilt auch im
+   *  veränderten Geschoss des Stapels */
+  stackPlan?: boolean;
 }
 
 /** Uncompressed mesh. z is up, coordinates local to the building (relative to transformation.position). */
@@ -183,7 +188,7 @@ export type LineType = 'floor-slab' | 'unit-separating-wall' | 'shaft-wall' | 'b
 
 /** `lineDatas` entry: polylines as flat [x, y, z, …] arrays in building-local coordinates. */
 export interface LineData {
-  properties: { type: LineType; wallThickness: number; buildingId: string; blockIndex: number };
+  properties: { type: LineType; wallThickness: number; buildingId: string; blockIndex: number; /** Staffelgeschoss (Dok. 118) */ stackPlan?: boolean };
   /** shown only while hovered/selected (lines on faces shared with a neighbouring block) */
   shared: boolean;
   polylines: number[][];

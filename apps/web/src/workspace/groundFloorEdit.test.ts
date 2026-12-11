@@ -9,7 +9,10 @@ import type { FpVariant } from '../lib/workspace/floorPlanDto';
 
 vi.setConfig({ testTimeout: 180_000 });
 const fx = JSON.parse(readFileSync(new URL('../lib/workspace/__fixtures__/neustadt-848a-eg-ug.json', import.meta.url), 'utf8')) as { objects: BuildingObject[]; plans: Record<string, { blockIndex: number; variant: FpVariant }[]> };
-vi.mock('../lib/workspace/effectivePlans.svelte', () => ({ effectivePlans: (o: { id: string }) => (fx.plans[o.id] ?? []).map((p) => ({ ...p, base: p.variant, plan: null, frozenOnly: false })), hasEdits: () => false }));
+vi.mock('../lib/workspace/effectivePlans.svelte', () => {
+  const effectivePlans = (o: { id: string }) => (fx.plans[o.id] ?? []).map((p) => ({ ...p, base: p.variant, plan: null, frozenOnly: false }));
+  return { effectivePlans, plansOnFloor: effectivePlans, staffelPlans: () => [], hasEdits: () => false };
+});
 import Host from './__test__/PlanSheetHost.svelte';
 import { plan } from '../lib/workspace/planState.svelte';
 import { groundFloorOf } from '../lib/workspace/groundFloorOf';

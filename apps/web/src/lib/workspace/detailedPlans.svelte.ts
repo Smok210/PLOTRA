@@ -11,6 +11,8 @@ import { reverseRegion } from '../util/mapbox';
 import { ASSUMED_WIND_DEG, FALLBACK_PROFILE, WIND_DIRS, isLegalState, lawOfRegion, resolveSetting, type DetectedLaw, type LegalState, type SiteRegion } from './siteDefaults';
 import type { SiteWind } from './siteWind';
 import { facadeGridOption, type FacadeDesign } from '../scene/facadeDesign';
+import { isStaffelBlock } from './groundBlock';
+import { stackOps } from '@plotra/engine/stack';
 
 export type { LegalState } from './siteDefaults';
 /**
@@ -109,6 +111,8 @@ export function buildingSignature(b: BuildingObject): string {
     s: blocks.map((bl) => (bl as { sideSun?: unknown }).sideSun ?? null),
     // Dok. 52 E5: vom Nutzer gesetzte Feldgrenzen (Grundriss-Editor) – übernommen, ist der berechnete Grundriss veraltet
     u: blocks.map((bl) => (bl.teilung?.user ? bl.teilung.fields.filter((f) => bl.teilung!.user!.fields.includes(f.id)).map((f) => f.rects ?? null) : null)),
+    // Staffelgeschoss (Dok. 118): Rücksprung, Seiten und Geschosse bestimmen dessen Grundriss – nur angehängt, wenn es eins gibt
+    ...(stackOps(b as never).some((o) => o.type === 'staffel') ? { st: stackOps(b as never).filter((o) => o.type === 'staffel') } : {}),
     // Windmühlen-Punkthaus (Dok. 69 §13, einfaches Gebäude): Umriss, Geschosse und Teilung bestimmen die Grundrisse
     ...(b.detailing.type === 'basic' && b.detailing.fan
       ? {
@@ -286,11 +290,16 @@ class DetailedPlans {
   }
 
   /** gewählte Variante je Block mit Plan (nur aktuelle Ergebnisse) */
-  selected(b: BuildingObject): { blockIndex: number; plan: FpPlan; variant: FpVariant }[] {
+  /**
+   * gewählte Variante je Block: `which` 'regel' = Abschnitte des Regelgeschosses (Standard), 'staffel' = Staffelgeschosse (Dok. 118,
+   * Abschnittsnummer STAFFEL_BLOCK + Abschnitt)
+   */
+  selected(b: BuildingObject, which: 'regel' | 'staffel' = 'regel'): { blockIndex: number; plan: FpPlan; variant: FpVariant }[] {
     const e = this.entries[b.id];
     if (!e?.job || !this.isCurrent(b)) return [];
     const out: { blockIndex: number; plan: FpPlan; variant: FpVariant }[] = [];
     for (const bl of e.job.blocks) {
+      if (isStaffelBlock(bl.blockIndex) !== (which === 'staffel')) continue;
       const v = bl.plan?.variants[e.choice[bl.blockIndex] ?? 0];
       if (bl.plan && v) out.push({ blockIndex: bl.blockIndex, plan: bl.plan, variant: v });
     }
@@ -298,11 +307,12 @@ class DetailedPlans {
   }
 
   /** vorläufige beste Variante je Block, solange gerechnet wird (Zwischenstand des Generators) */
-  previews(b: BuildingObject): { blockIndex: number; plan: FpPlan; variant: FpVariant }[] {
+  previews(b: BuildingObject, which: 'regel' | 'staffel' = 'regel'): { blockIndex: number; plan: FpPlan; variant: FpVariant }[] {
     const e = this.entries[b.id];
     if (!e?.job || !this.running(b.id) || e.signature !== this.signatureOf(b)) return [];
     const out: { blockIndex: number; plan: FpPlan; variant: FpVariant }[] = [];
     for (const bl of e.job.blocks) {
+      if (isStaffelBlock(bl.blockIndex) !== (which === 'staffel')) continue;
       const p = bl.plan ?? bl.preview ?? null;
       const v = p?.variants[bl.plan ? (e.choice[bl.blockIndex] ?? 0) : 0];
       if (p && v) out.push({ blockIndex: bl.blockIndex, plan: p, variant: v });

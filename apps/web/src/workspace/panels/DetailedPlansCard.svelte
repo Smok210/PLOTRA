@@ -31,6 +31,7 @@
   import { scenarioPrismsBody } from '../../lib/scene/scenarioPrisms';
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
+  import { STAFFEL_BLOCK, isStaffelBlock } from '../../lib/workspace/groundBlock';
   import { planEditor } from '../../lib/workspace/planEditor.svelte';
   import { isEditFinding } from '../../lib/workspace/planCheck';
   import { pinwheelFan, planBlockCount } from '../../lib/workspace/floorPlan';
@@ -167,7 +168,8 @@
   const blockCount = $derived(planBlockCount(building));
   /** Windmühlen-Punkthaus (Dok. 69 §13): ein Block je Wohnung – in der Liste „Wohnung n“ statt „Abschnitt n“ */
   const pinwheel = $derived(!!pinwheelFan(building));
-  const blockName = (i: number) => (pinwheel ? t('Unit {n}', { n: i + 1 }) : t('Section {n}', { n: i + 1 }));
+  // Staffelgeschoss eines Abschnitts (Dok. 118): STAFFEL_BLOCK + Abschnitt
+  const blockName = (i: number) => (isStaffelBlock(i) ? t('Set-back top floor, section {n}', { n: i - STAFFEL_BLOCK + 1 }) : pinwheel ? t('Unit {n}', { n: i + 1 }) : t('Section {n}', { n: i + 1 }));
   /** Regel UMW-L12: Befund der Teilung je Abschnitt (Wohnungen bzw. Schlafräume, die an der lauten Seite bleiben) */
   const noiseFindings = $derived(
     building.detailing.type === 'detailed'

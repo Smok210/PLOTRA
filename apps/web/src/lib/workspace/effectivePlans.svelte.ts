@@ -9,6 +9,8 @@ import type { BuildingObject } from '../types';
 import { detailedPlans } from './detailedPlans.svelte';
 import type { FpPlan, FpVariant } from './floorPlanDto';
 import { planEditor } from './planEditor.svelte';
+import { stackParts } from '@plotra/engine/stack';
+import { STAFFEL_BLOCK } from './groundBlock';
 
 export interface EffectivePlan {
   blockIndex: number;
@@ -68,3 +70,26 @@ export const hasEdits = (buildingId: string): boolean => {
   const f = planEditor.frozen(buildingId);
   return f.missing.length > 0 || f.blocks.some((b) => planEditor.edited(buildingId, b.blockIndex));
 };
+
+/**
+ * Grundrisse der Staffelgeschosse (Dok. 118): je Abschnitt mit Staffelgeschoss der gewählte Plan des Dienstes, Abschnittsnummer
+ * STAFFEL_BLOCK + Abschnitt. Bearbeiten lassen sie sich noch nicht (kein eingefrorener Stand); sie gelten für 3D, Kennzahlen und Plan-Blatt.
+ */
+export function staffelPlans(b: BuildingObject): EffectivePlan[] {
+  return detailedPlans.selected(b, 'staffel').map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.variant, base: x.variant, edited: false, frozenOnly: false, editKey: '', computed: x.variant }));
+}
+
+/**
+ * Grundrisse eines Geschosses (Plan-Blatt): Abschnitte, deren Geschoss im Stapel verändert ist (Staffel, Rücksprung …), zeigen nicht den
+ * Plan des Regelgeschosses – im Staffelgeschoss mit eigenem Grundriss dessen Plan (Dok. 118), sonst keinen. Ohne Stapel effectivePlans.
+ */
+export function plansOnFloor(b: BuildingObject, floor: number, applyEdits = true): EffectivePlan[] {
+  const regel = effectivePlans(b, applyEdits);
+  if (b.detailing.type !== 'detailed') return regel;
+  const st = stackParts(b as never);
+  if (!st || st.rotation || !st.firstModified.size) return regel;
+  const modified = new Set(st.parts.filter((p) => p.modified && p.blockIndex !== null && p.floorFrom <= floor && floor <= p.floorTo).map((p) => p.blockIndex!));
+  if (!modified.size) return regel;
+  const stp = staffelPlans(b).filter((x) => modified.has(x.blockIndex - STAFFEL_BLOCK));
+  return [...regel.filter((x) => !modified.has(x.blockIndex)), ...stp];
+}
