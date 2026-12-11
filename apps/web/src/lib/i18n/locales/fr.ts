@@ -5412,5 +5412,6 @@ const dict: Record<string, string> = {
   "A unit would become too narrow to plan its rooms.": "Un logement deviendrait trop étroit pour y planifier les pièces.",
   "Moved shaft": "Gaine déplacée",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Pièces échangées – la gaine technique suit la salle de bains, à tous les niveaux.",
+  "Rooms swapped – one room is now smaller than its minimum area; the furniture was adapted.": "Pièces échangées – une pièce est désormais plus petite que sa surface minimale ; le mobilier a été adapté.",
 };
 export default dict;

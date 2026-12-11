@@ -1171,6 +1171,7 @@
     // Konfliktlage (Nutzerentscheidung 20.11.): ausgeführt, die Begründung in der Statuszeile, die Befunde wie üblich
     const why = conflictText(cand, part, units);
     if (why) noteRoom(t('Room moved – {why}. Please rearrange or remove the furniture.', { why }));
+    else if (cand.kind === 'swap' && cand.notes.includes('small')) noteRoom(t('Rooms swapped – one room is now smaller than its minimum area; the furniture was adapted.'));
     else if (cand.notes.includes('small')) noteRoom(t('Room moved – {room} is now smaller than its minimum area.', { room: dtoRoomOf({ units }, part, cand.target)?.room.label ?? '' }));
     else noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
   }
