@@ -644,7 +644,8 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   const occupied: Ring[] = [...g.stairs, ...g.landings, ...g.lifts, ...g.shafts].filter((r) => r.length >= 3);
   const holesOf = (): Ring[] => {
     try {
-      const used = [...g.rooms.map((r) => r.ring), ...occupied].filter((r) => r.length >= 3).map(closed);
+      // (aktueller Stand der Kernflächen – Podestreste, die der Kernumriss unten abgibt, sind danach Lücken)
+      const used = [...g.rooms.map((r) => r.ring), ...g.stairs, ...g.landings, ...g.lifts, ...g.shafts].filter((r) => r.length >= 3).map(closed);
       const snap = (pg: MultiPolygon[number]) => pg.map((r) => r.map((p) => [Math.round(p[0]! * 1000) / 1000, Math.round(p[1]! * 1000) / 1000] as [number, number]));
       let diff: MultiPolygon;
       try {
@@ -771,6 +772,22 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   // vorher „das trapezförmige Treppenhaus wird begradigt“): Umriss = Achsen der Kernwände des Regelgeschosses; die Kernfläche reicht bis
   // zur Achse (das Wandband der Zeichnung liegt mittig darauf wie im OG), die Räume bis zur Außenkante der Kernwand. Was zwischen dem
   // Rechteck der Raumaufteilung und dem Umriss frei bleibt, geht je Seite an den Raum dahinter (an der Fuge zum Nachbarabschnitt: Kern)
+  /**
+   * Reststück an den Raum mit der längsten gemeinsamen Kante – mit Toleranz (Kanten um wenige Zentimeter versetzt, Nutzer 11.12.2026:
+   * „Immer noch viele Vor- und Rücksprünge“); klappt die Vereinigung nicht, wird das Stück bis an den Raum ergänzt (ohne Kerne)
+   */
+  const absorb = (piece: Ring, blockers: Ring[]): boolean => {
+    for (const tol of [0.02, 0.15, 0.3]) {
+      const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring, tol).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.02).sort((x, y) => y.len - x.len)[0];
+      if (!to) continue;
+      if (mergeInto(to.r, piece)) return true;
+      try {
+        const q = outers(polygonClipping.difference(polygonClipping.intersection(closed(offsetConvex(convexHull(piece), tol + 0.02)), closed(outline)) as MultiPolygon, ...blockers.map(closed), ...[...g.stairs, ...g.lifts].filter((r) => r.length >= 3).map(closed), ...g.rooms.map((r) => closed(r.ring))) as MultiPolygon).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
+        if (q && mergeInto(to.r, q)) return true;
+      } catch { /* weiter */ }
+    }
+    return false;
+  };
   for (const c of v.cores) {
     // nur schief zum Abschnitt stehende Kerne (achsparallele Kerne deckt das Kernrechteck oben schon genau)
     const sa = c.stair.map((p) => fr.toUV(p));
@@ -779,7 +796,8 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
       const ang = Math.abs(Math.atan2(q[1] - p[1], q[0] - p[0])) % (Math.PI / 2);
       return Math.min(ang, Math.PI / 2 - ang) > (2 * Math.PI) / 180;
     });
-    if (!skew) continue;
+    // alle Kerne (Nutzer 11.12.2026: „Immer noch viele Vor- und Rücksprünge“): auch achsparallele Kerne als Rechteck bis zur Achse
+    void skew;
     const ax = coreAxis(v, c);
     if (!ax) continue;
     const { t: ct } = ax;
@@ -822,15 +840,16 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
       try { parts = outers(polygonClipping.intersection(rest, closed(sector)) as MultiPolygon); } catch { continue; }
       for (const piece of parts) {
         if (Math.abs(area(piece)) < 0.02) continue;
-        const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.02).sort((x, y) => y.len - x.len)[0];
-        if (!to || !mergeInto(to.r, piece)) keep.push(piece);
+        if (!absorb(piece, [outer])) keep.push(piece);
       }
     }
     // Kernfläche: Umriss bis zur Achse ohne Treppe und Aufzug (+ Reste ohne Nachbarraum)
     let fill: Ring[] = [];
     try { fill = outers(polygonClipping.difference(closed(C), ...[...g.stairs, ...g.lifts].filter((r) => r.length >= 3 && insideRing(centroidOf(r), C)).map(closed)) as MultiPolygon).filter((q) => Math.abs(area(q)) > 0.05); } catch { /* ohne */ }
     // (alles Bisherige im Umfeld des Kerns weicht: Kernfläche ist genau der Umriss, der Rest gehört den Räumen)
-    const inCore = (r: Ring) => insideRing(centroidOf(r), exR);
+    // (auch kleine Podestreste, die außen am Kernumriss kleben – sie gehen unten als Restlücke an den Raum daneben)
+    const nearC = (r: Ring) => !insideRing(centroidOf(r), C) && Math.abs(area(r)) < 4 && r.some((p) => C.some((a2, i) => distSeg(p, a2, C[(i + 1) % C.length]!) < ct + 0.1));
+    const inCore = (r: Ring) => insideRing(centroidOf(r), exR) || nearC(r);
     g.landings = [...g.landings.filter((r) => !inCore(r)), ...fill, ...keep];
     if (g.floorLandings) g.floorLandings = g.floorLandings.flatMap((r) => {
       if (!inCore(r)) return [r];
@@ -840,10 +859,7 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   // Restlücken neben den Kernen (zwischen Kernrechteck und Kernumriss) an den Raum mit der längsten gemeinsamen Kante
   if (coreOuters.length) for (let pass = 0; pass < 3; pass++) {
     let moved = false;
-    for (const h of holesOf()) {
-      const to = g.rooms.map((r) => ({ r, len: sharedSegments(h, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.02).sort((x, y) => y.len - x.len)[0];
-      if (to && mergeInto(to.r, h)) moved = true;
-    }
+    for (const h of holesOf()) if (absorb(h, coreOuters)) moved = true;
     if (!moved) break;
   }
   // Ringe glätten: Schlitze und Spitzen ohne Fläche (aus gerundeten Verschneidungen) würden sonst als Trennwand gezeichnet
