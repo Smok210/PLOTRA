@@ -6054,6 +6054,7 @@ export class SceneView {
     // Instanzfarben vorübergehend ersetzen; Stämme bekommen die Farbe ihrer Krone
     const saved: [THREE.InstancedMesh, THREE.InstancedBufferAttribute | null][] = [];
     const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const extraMats: THREE.Material[] = [];
     const hidden: THREE.Object3D[] = [];
     const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side: THREE.DoubleSide });
     const ident = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false });
@@ -6077,7 +6078,6 @@ export class SceneView {
           mesh.material = ident;
         }
       }
-      const extraMats: THREE.Material[] = [];
       const extraMeshes = new Set<THREE.Object3D>();
       for (const [g, colour] of extraColour) {
         const mat = new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, fog: false, side: THREE.DoubleSide });
