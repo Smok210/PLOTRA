@@ -419,7 +419,18 @@ export interface Render {
   /** Innenansicht (Dok. 115 Stufe D): Raumangaben der Aufnahme */
   interior?: { roomType: string; roomLabel?: string };
   /** Stufe C: freigestellte Bäume – baumfreie Platte, Projektion der Aufnahme, Ebenen mit Rahmen und Fuß */
-  trees?: { clearedUrl: string; viewProj: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
+  trees?: { clearedUrl: string; viewProj?: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
+  /** Dok. 117 E6: ohne Baumkarte – Objekte lassen sich per Zerlegung erkennen; hochgeladenes Foto */
+  decomposable?: boolean;
+  uploaded?: boolean;
+  /** Dok. 117 E7: Modellansicht (Wischregler), Stil, Lichtstimmung und Serie (Tag bis Nacht) */
+  modelUrl?: string;
+  style?: string;
+  light?: string;
+  series?: string;
+  /** Dok. 117 E8: Geschosskarte vorhanden (Bauablauf, Schnitt) und Bauablauf als Bildfolge */
+  hasFloorMap?: boolean;
+  sequence?: { floors: number; url: string }[];
   [k: string]: unknown;
 }
 

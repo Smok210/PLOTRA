@@ -5687,8 +5687,17 @@ export class SceneView {
     trees?: boolean;
     /** Stadtmöbel (Stufe D §6.1, Fußgänger): nur für die Aufnahme in der Szene, im Bild verschiebbar wie die Bäume */
     streetFurniture?: StreetItem[];
+    /** Dok. 117 E8: Geschosskarte der geplanten Gebäude (Bauablauf, Schnitt) */
+    floors?: boolean;
+    /** Dok. 117 E5: Gehwegpunkte (Szenario) → Weltpunkte auf dem Gelände zum Beleben */
+    walk?: Point2[];
   }): {
     image: string;
+    /** Geschosskarte: Rot = Gebäude + 1, Grün = Geschoss ab 1 (255 = Dach), Blau = 77 */
+    floorMap?: string;
+    walkPoints?: number[][];
+    /** Sonnenstand der Szene (Azimut ab Nord im Uhrzeigersinn, Höhe) für Tag bis Nacht */
+    sun?: { azimuthDeg: number; elevationDeg: number };
     lines: string;
     positions: Record<string, { x: number; y: number }>;
     /** Quelle der Grenzlinienkarte (Kennfarben, Fenster usw. in Wandfarbe) */
@@ -5896,6 +5905,12 @@ export class SceneView {
         }
       }
 
+      // 1b'') Geschosskarte (Dok. 117 E8), ebenfalls mit allen Verdeckern
+      const floorMap = opts.floors ? (this.captureFloorMap(width, height, opts.crop) ?? undefined) : undefined;
+      const walkPoints = opts.walk?.slice(0, 300).map((p) => [p.x, this.heightAt(p), -p.y]);
+      const sunDir = this.sun.position.clone().sub(this.sun.target.position).normalize();
+      const sun = { azimuthDeg: ((Math.atan2(sunDir.x, -sunDir.z) * 180) / Math.PI + 360) % 360, elevationDeg: (Math.asin(sunDir.y) * 180) / Math.PI };
+
       // 1b') Baumkarte (Stufe C), solange Gebäude und Google 3D noch verdecken wie im Bild
       let treeMap: string | undefined;
       let trees: RenderTree[] | undefined;
@@ -5993,7 +6008,7 @@ export class SceneView {
         });
         legend = maskLegend(opts.maskMaterials, present);
       }
-      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap ? viewProj : undefined };
+      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap || walkPoints ? viewProj : undefined, floorMap, walkPoints, sun };
     } finally {
       restoreMaterials();
       this.scene.background = bg;
@@ -6164,6 +6179,124 @@ export class SceneView {
    * Wandschicht: senkrechte Flächen = Wand, waagerechte = Dach. Durchsichtiges Brüstungsglas fehlt, damit die Wand dahinter zählt.
    * Rückgabe: Karte, Legende und die Quelle der Grenzlinienkarte; null ohne Eintrag.
    */
+  /**
+   * Geschosskarte (Dok. 117 E8): geplante Gebäude je Geschoss in einer Kennfarbe (Rot = Gebäude + 1, Grün = Geschoss ab 1, Dach 255,
+   * Blau 77), alles andere schwarz und verdeckend. Geschossgrenzen wie bei der Explosionsaxonometrie (Geometrie-y des Meshes).
+   */
+  private captureFloorMap(width: number, height: number, crop: { x: number; y: number; w: number; h: number } | undefined): string | null {
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const temp: THREE.Material[] = [black];
+    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const hidden: THREE.Object3D[] = [];
+    const hide = (o: THREE.Object3D) => {
+      if (o.visible) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    };
+    const own = new Map<THREE.Object3D, { id: string; index: number }>();
+    let index = 0;
+    const indexOf = new Map<string, number>();
+    for (const r of this.explodeRoots()) {
+      const id = (r.userData.isBuilding ? r.userData.objectId : r.userData.solidOf) as string | undefined;
+      if (!id) continue;
+      if (!indexOf.has(id)) indexOf.set(id, Math.min(254, ++index));
+      r.traverse((o) => {
+        if ((o as THREE.Mesh).isMesh) own.set(o, { id, index: indexOf.get(id)! });
+      });
+    }
+    if (!own.size) return null;
+    const mats = new Map<string, THREE.Material>();
+    const storeyMat = (b: number, lv: StoreyLevels, roof: boolean) => {
+      const key = `${b}|${roof}|${lv.base}|${lv.z.join(',')}`;
+      let m = mats.get(key);
+      if (!m) {
+        const z = new Float32Array(48);
+        lv.z.slice(0, 48).forEach((v, i) => (z[i] = v));
+        m = new THREE.ShaderMaterial({
+          uniforms: { uZ: { value: z }, uN: { value: Math.min(47, lv.z.length - 1) }, uB: { value: b / 255 }, uRoof: { value: roof ? 1 : 0 }, uBase: { value: lv.base } },
+          vertexShader: 'varying float vY; void main() { vY = position.y; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+          fragmentShader: `uniform float uZ[48]; uniform int uN; uniform float uB; uniform float uRoof; uniform float uBase; varying float vY;
+            void main() {
+              float s = 255.0;
+              if (uRoof < 0.5) {
+                s = 1.0;
+                for (int i = 1; i < 48; i++) { if (i >= uN) break; if (vY >= uZ[i] - 0.02) s = float(i) + 1.0; }
+                s = clamp(s + uBase, 1.0, 254.0);
+              }
+              gl_FragColor = vec4(uB, s / 255.0, 77.0 / 255.0, 1.0);
+            }`,
+          side: THREE.DoubleSide,
+          fog: false
+        });
+        mats.set(key, m);
+        temp.push(m);
+      }
+      return m;
+    };
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    const css = new THREE.Vector2();
+    this.renderer.getSize(css);
+    const view = crop ?? { x: 0, y: 0, w: css.x, h: css.y };
+    const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const prevAspect = this.perspective.aspect;
+    const prevTarget = this.renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 0, depthBuffer: true });
+    try {
+      this.scene.traverse((o) => {
+        if (!o.visible) return;
+        const m = o as THREE.Mesh & THREE.Line;
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) return hide(o);
+        if (!m.isMesh || !m.material) return;
+        if (o.userData.category === 'contact-shadow') return hide(o);
+        let mat: THREE.Material = black;
+        const ow = own.get(o);
+        if (ow) {
+          let lvs = this.explodeLevels.get(ow.id);
+          if (!lvs) {
+            const b = this.lastObjects?.objects.find((x) => x.id === ow.id);
+            if (b?.type === 'building') {
+              lvs = buildingStoreyLevels(b);
+              this.explodeLevels.set(ow.id, lvs);
+            }
+          }
+          const lv = lvs?.get(o.userData.blockIndex ?? -1) ?? lvs?.get(-1);
+          if (lv) mat = storeyMat(ow.index, lv, o.userData.category === 'building-roof');
+        }
+        swapped.push([m, m.material]);
+        m.material = mat;
+      });
+      this.scene.background = new THREE.Color(0, 0, 0);
+      this.scene.fog = null;
+      if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
+      cam.setViewOffset(css.x, css.y, view.x, view.y, view.w, view.h);
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      const buf = new Uint8Array(width * height * 4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, buf);
+      const px = new Uint8ClampedArray(buf.length);
+      const row = width * 4;
+      for (let y = 0; y < height; y++) px.set(buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      c.getContext('2d')!.putImageData(new ImageData(px, width, height), 0, 0);
+      return c.toDataURL('image/png');
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+      rt.dispose();
+      cam.clearViewOffset();
+      this.perspective.aspect = prevAspect;
+      this.perspective.updateProjectionMatrix();
+      for (const [o, m] of swapped) o.material = m;
+      for (const m of temp) m.dispose();
+      hidden.forEach((o) => (o.visible = true));
+      this.scene.background = bg;
+      this.scene.fog = fog;
+    }
+  }
+
   private capturePartMap(
     width: number,
     height: number,

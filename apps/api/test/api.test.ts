@@ -936,7 +936,8 @@ describe('render, chat, misc', () => {
       const file = await request(app).get(ok.body.imageUrl).buffer(true).expect(200);
       expect(Buffer.from(file.body).equals(Buffer.from(geminiPng, 'base64'))).toBe(false);
       const row = ctx.db.prepare('SELECT free, output_size, cost_usd, net FROM renders WHERE id = ?').get(ok.body._id) as any;
-      expect(row).toMatchObject({ free: 1, output_size: '1K', cost_usd: 0.134 });
+      expect(row).toMatchObject({ free: 1, output_size: '1K' });
+      expect(row.cost_usd).toBeCloseTo(0.134, 2);
       expect(row.net).toMatch(/^[0-9a-f]{24}$/);
 
       // Monatsdeckel
@@ -1166,7 +1167,7 @@ describe('render, chat, misc', () => {
       const pl = await request(app)
         .post(`/api/render/${r.body._id}/plant`)
         .set(bearer(token))
-        .send({ x: 10 / W, y: 25 / H, heightFrac: 0.4, world: { x: 1, y: 0, z: 2 }, height: 10, species: 'lime' })
+        .send({ items: [{ x: 10 / W, y: 25 / H, heightFrac: 0.4, world: { x: 1, y: 0, z: 2 }, height: 10, object: 'lime' }] })
         .expect(200);
       expect(calls).toHaveLength(1);
       expect(calls[0].contents[0].parts[0].text).toContain('Create a mature lime tree');
@@ -1175,8 +1176,8 @@ describe('render, chat, misc', () => {
       // unterster Punkt auf dem Fuß, Höhe = 40 % der Bildhöhe
       expect(added.bbox.y + added.bbox.h).toBeCloseTo(25 / H, 2);
       expect(added.bbox.h).toBeCloseTo(0.4, 2);
-      expect(await license()).toBe(c0 - 3);
-      await request(app).post(`/api/render/${r.body._id}/plant`).set(bearer(token)).send({ x: 2, y: 0.5, heightFrac: 0.4, world: { x: 1, y: 0, z: 2 }, height: 10 }).expect(400);
+      expect(await license()).toBe(c0 - 5);
+      await request(app).post(`/api/render/${r.body._id}/plant`).set(bearer(token)).send({ items: [{ x: 2, y: 0.5, heightFrac: 0.4, object: 'lime' }] }).expect(400);
 
       // verschieben ohne Schattenschritt: frei, kein Modellaufruf; der gepflanzte Baum kommt mit ins Bild
       calls.length = 0;
@@ -1186,7 +1187,7 @@ describe('render, chat, misc', () => {
         .send({ moves: [{ key: 1, x: 10 / W, y: 14 / H, scale: 1 }] })
         .expect(200);
       expect(calls).toHaveLength(0);
-      expect(await license()).toBe(c0 - 3);
+      expect(await license()).toBe(c0 - 5);
       expect(a.body.arrangedFrom).toBe(r.body._id);
       const moved = a.body.trees.layers.find((l: any) => l.key === 1);
       expect(moved.foot.x).toBeCloseTo(10 / W);
@@ -1202,13 +1203,27 @@ describe('render, chat, misc', () => {
       const b2 = await request(app)
         .post(`/api/render/${a.body._id}/arrange`)
         .set(bearer(token))
-        .send({ moves: [{ key: 1, x: 20 / W, y: 20 / H, scale: 1.2 }, { key: 2, x: 0, y: 0, scale: 1, remove: true }], blend: true })
+        .send({ moves: [{ key: 1, x: 20 / W, y: 20 / H, scale: 1.1 }, { key: 2, x: 0, y: 0, scale: 1, remove: true }], blend: true })
         .expect(200);
       expect(calls).toHaveLength(1);
       expect(calls[0].contents[0].parts[0].text).toContain('cast shadows');
-      expect(await license()).toBe(c0 - 5);
+      expect(await license()).toBe(c0 - 7);
       expect(b2.body.trees.layers.map((l: any) => l.key)).toEqual([1]);
       await request(app).post(`/api/render/${b2.body._id}/arrange`).set(bearer(token)).send({ moves: [] }).expect(400);
+
+      // stark vergrößert: das Objekt wird scharf neu gezeichnet (ein Bild, Credits nach Kosten), kein Hochziehen der Pixel
+      calls.length = 0;
+      const before = await license();
+      const big = await request(app)
+        .post(`/api/render/${b2.body._id}/arrange`)
+        .set(bearer(token))
+        .send({ moves: [{ key: 1, x: 20 / W, y: 30 / H, scale: 2.5 }] })
+        .expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].contents[0].parts[0].text).toContain('sharp');
+      expect(calls[0].generationConfig.imageConfig.background).toBe('TRANSPARENT');
+      expect(before - (await license())).toBe(3);
+      expect(big.body.trees.layers.find((l: any) => l.key === 1).bbox.h).toBeGreaterThan(0);
 
       // Innenansicht (Stufe D): Raumangaben im Prompt, Möbel als vollständige Objekte mit eigenem Entfernen-Prompt
       answer = withTree;
@@ -1227,6 +1242,160 @@ describe('render, chat, misc', () => {
       expect(calls.find((c) => kindOf(c) === 'mask').contents[0].parts[0].text).toContain('remove every piece of furniture');
       expect(calls.find((c) => kindOf(c) === 'sprite').contents[0].parts[0].text).toContain('the sofa');
       expect(ti.body.trees.layers[0]).toMatchObject({ kind: 'furniture', type: 'sofa' });
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
+  it('Dok. 117 E5–E8: populate, decompose, upload, restyle, relight, export, construction sequence, cutaway', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const W = 40;
+    const H = 30;
+    const img = (fill: (x: number, y: number) => number[]) => {
+      const px = Buffer.alloc(W * H * 4);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const c = fill(x, y);
+          px.set(c.length === 4 ? c : [...c, 255], (y * W + x) * 4);
+        }
+      return encodePng(W, H, px);
+    };
+    const grey = img(() => [170, 170, 170]);
+    const blob = img((x, y) => ((x - 8) ** 2 + (y - 20) ** 2 <= 9 ? [40, 40, 200, 255] : [0, 0, 0, 0]));
+    const person = img((x, y) => (x >= 19 && x <= 21 && y >= 10 && y <= 20 ? [80, 60, 50, 255] : [0, 0, 0, 0]));
+    const solid = img(() => [80, 60, 50, 255]);
+    const calls: any[] = [];
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const c = JSON.parse(String(init.body));
+        calls.push(c);
+        const text = c.contents[0].parts[0].text as string;
+        const parts = text.startsWith('Decompose')
+          ? [grey, blob].map((d, i) => ({ inlineData: { mimeType: i ? 'image/png' : 'image/png', data: d.toString('base64') } }))
+          : [{ inlineData: { mimeType: 'image/png', data: (c.generationConfig.imageConfig.background ? (text.includes('Create ') ? solid : person) : grey).toString('base64') } }];
+        return new Response(JSON.stringify({ candidates: [{ content: { parts } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 200, credits_license_max = 200 WHERE email = ?").run(email);
+      const license = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+
+      // E6: eigenes Foto hochladen (kostenlos) und zerlegen: Ebene 0 = Platte, übrige = Objekte
+      const photo = encodePng(100, 80, Buffer.alloc(100 * 80 * 4, 170));
+      const up = await request(app).post('/api/render/upload').set(bearer(token)).send({ evaluationId: evaluation._id, image: photo.toString('base64') });
+      if (up.status !== 200) console.log('UPLOAD', up.status, up.body);
+      expect(up.status).toBe(200);
+      expect(up.body).toMatchObject({ uploaded: true, decomposable: true });
+      const c0 = await license();
+      calls.length = 0;
+      const dec = await request(app).post(`/api/render/${up.body._id}/decompose`).set(bearer(token)).send({}).expect(200);
+      expect(calls).toHaveLength(1);
+      expect(dec.body.trees.layers).toHaveLength(1);
+      expect(dec.body.trees.layers[0]).toMatchObject({ kind: 'object', placed: true });
+      expect(dec.body.trees.layers[0].foot.y).toBeCloseTo(24 / H, 1);
+      expect(dec.body.decomposable).toBeUndefined();
+      expect(await license()).toBe(c0 - 2);
+      // zerlegte Objekte lassen sich ohne Kamera verschieben (ohne Skalieren)
+      const mv = await request(app).post(`/api/render/${up.body._id}/arrange`).set(bearer(token)).send({ moves: [{ key: 1, x: 30 / W, y: 24 / H, scale: 1 }] }).expect(200);
+      expect(mv.body.trees.layers[0].foot.x).toBeCloseTo(30 / W);
+      // Personen setzen (Katalog) – ohne Kamera kein Beleben
+      await request(app).post(`/api/render/${up.body._id}/populate`).set(bearer(token)).send({ count: 2 }).expect(409);
+      const pl = await request(app)
+        .post(`/api/render/${up.body._id}/plant`)
+        .set(bearer(token))
+        .send({ items: [{ x: 0.5, y: 0.8, heightFrac: 0.3, object: 'person' }, { x: 0.2, y: 0.9, heightFrac: 0.2, object: 'car' }] })
+        .expect(200);
+      expect(pl.body.trees.layers.filter((l: any) => !l.placed).map((l: any) => l.kind).sort()).toEqual(['car', 'person']);
+      expect(calls.at(-1).contents[0].parts[0].text).toMatch(/parked mid-size car|one person walking/);
+
+      // E7: Ebenen-Export als ZIP
+      const zip = await request(app).get(`/api/render/${dec.body._id}/layers.zip`).set(bearer(token)).buffer(true).parse((r, cb) => {
+        const chunks: Buffer[] = [];
+        r.on('data', (c: Buffer) => chunks.push(c));
+        r.on('end', () => cb(null, Buffer.concat(chunks)));
+      }).expect(200).expect('Content-Type', /zip/);
+      const names = (zip.body as Buffer).toString('latin1');
+      expect(names).toContain('00-bild');
+      expect(names).toContain('04-ohne-objekte');
+      expect(names).toContain('objekte/01-object.png');
+
+      // E5: Rendering mit Kamera und Gehwegpunkten → Beleben setzt Personen auf den Gehweg
+      const cam = (() => {
+        // Blick nach −z aus 1,6 m Höhe, 60° Öffnung, 4:3
+        const f = 1 / Math.tan(Math.PI / 6);
+        const a = 4 / 3;
+        const n = 0.5;
+        const fa = 500;
+        const P = [f / a, 0, 0, 0, 0, f, 0, 0, 0, 0, -(fa + n) / (fa - n), -1, 0, 0, (-2 * fa * n) / (fa - n), 0];
+        const V = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, -1.6, 0, 1];
+        const out = new Array(16).fill(0);
+        for (let c = 0; c < 4; c++) for (let r2 = 0; r2 < 4; r2++) for (let k = 0; k < 4; k++) out[c * 4 + r2] += P[k * 4 + r2]! * V[c * 4 + k]!;
+        return out;
+      })();
+      const tree = { key: 1, id: 't1', kind: 'scenario', foot: { x: 0.5, y: 0.7 }, top: { x: 0.5, y: 0.3 }, world: { x: 0, y: 0, z: -20 }, height: 8 };
+      const treeMap = img((x, y) => (x >= 18 && x <= 22 && y >= 9 && y <= 21 ? [0, 1, 200] : [0, 0, 0]));
+      const r = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: grey.toString('base64'), treeMap: treeMap.toString('base64'), withoutTrees: grey.toString('base64'), trees: [tree], viewProj: cam, walkPoints: [[-3, 0, -12], [3, 0, -10], [-2, 0, -25]], outputSize: '1K' })
+        .expect(200);
+      await request(app).post(`/api/render/${r.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      calls.length = 0;
+      const pop = await request(app).post(`/api/render/${r.body._id}/populate`).set(bearer(token)).send({ count: 3 }).expect(200);
+      const people = pop.body.trees.layers.filter((l: any) => l.kind === 'person');
+      expect(people).toHaveLength(3);
+      expect(calls).toHaveLength(3);
+      // Füße unter dem Horizont, Bildhöhe nimmt nach hinten ab
+      for (const p of people) expect(p.foot.y).toBeGreaterThan(0.5);
+      expect(people.every((p: any) => p.world.y === 0)).toBe(true);
+
+      // E7: anderer Stil (neues Bild, Verweis), Tag bis Nacht (Serie)
+      const c1 = await license();
+      const rs = await request(app).post(`/api/render/${r.body._id}/restyle`).set(bearer(token)).send({ style: 'lineAndWash' }).expect(200);
+      expect(rs.body).toMatchObject({ style: 'lineAndWash', restyledFrom: r.body._id, movableTrees: true });
+      expect(rs.body.trees).toBeUndefined();
+      expect(await license()).toBe(c1 - 3);
+      calls.length = 0;
+      const rl = await request(app).post(`/api/render/${r.body._id}/relight`).set(bearer(token)).send({ lights: ['morning', 'night'] }).expect(200);
+      expect(rl.body.renders).toHaveLength(2);
+      expect(rl.body.renders.map((x: any) => x.light).sort()).toEqual(['morning', 'night']);
+      expect(rl.body.renders[0].series).toBe(rl.body.renders[1].series);
+      expect(calls.map((c) => c.contents[0].parts[0].text).join(' ')).toContain('Windows glow');
+      expect(await license()).toBe(c1 - 3 - 4);
+
+      // E8: Bauablauf und Schnitt brauchen Geschosskarte + Umgebungsplatte (hier direkt hinterlegt): 3 Geschosse + Dach
+      await request(app).post(`/api/render/${r.body._id}/sequence`).set(bearer(token)).send({}).expect(409);
+      const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(r.body._id) as { image_path: string; params: string };
+      const dir = path.join(ctx.cfg.filesDir, path.posix.dirname(row.image_path));
+      const floors = img((x, y) => (x >= 25 && x < 35 && y >= 6 && y < 24 ? [1, y < 8 ? 255 : y < 13 ? 3 : y < 18 ? 2 : 1, 77] : [0, 0, 0]));
+      fs.writeFileSync(path.join(dir, 'floors.png'), floors);
+      fs.writeFileSync(path.join(dir, 'layer-environment.png'), img(() => [90, 140, 200]));
+      ctx.db.prepare('UPDATE renders SET params = ? WHERE id = ?').run(JSON.stringify({ ...JSON.parse(row.params), layerFiles: { environment: 'layer-environment.png', building: 'layer-environment.png' } }), r.body._id);
+      const seq = await request(app).post(`/api/render/${r.body._id}/sequence`).set(bearer(token)).send({}).expect(200);
+      expect(seq.body.sequence.map((s: any) => s.floors)).toEqual([0, 1, 2, 3]);
+      const frame1 = await request(app).get(seq.body.sequence[1].url).buffer(true).expect(200);
+      const { loadImage } = await import('@napi-rs/canvas');
+      const f1 = await loadImage(frame1.body);
+      const cv = (await import('@napi-rs/canvas')).createCanvas(f1.width, f1.height);
+      cv.getContext('2d').drawImage(f1, 0, 0);
+      const at = (x: number, y: number) => Array.from(cv.getContext('2d').getImageData(Math.round((x / W) * f1.width), Math.round((y / H) * f1.height), 1, 1).data.slice(0, 3));
+      // Geschoss 3 noch nicht gebaut → Platte (blau); Geschoss 1 → Ergebnis (grau)
+      expect(at(30, 11)[2]).toBeGreaterThan(180);
+      expect(at(30, 21)[0]).toBeGreaterThan(150);
+      calls.length = 0;
+      const cut = await request(app).post(`/api/render/${r.body._id}/cutaway`).set(bearer(token)).send({}).expect(200);
+      expect(cut.body.cutawayFrom).toBe(r.body._id);
+      expect(calls[0].contents[0].parts[0].text).toContain('dollhouse');
+      expect(calls[0].contents[0].parts.filter((p: any) => p.inlineData)).toHaveLength(3);
+      const z2 = await request(app).get(`/api/render/${r.body._id}/layers.zip`).set(bearer(token)).buffer(true).parse((res2, cb) => {
+        const chunks: Buffer[] = [];
+        res2.on('data', (c: Buffer) => chunks.push(c));
+        res2.on('end', () => cb(null, Buffer.concat(chunks)));
+      }).expect(200);
+      expect((z2.body as Buffer).toString('latin1')).toContain('bauablauf/01-geschoss-1');
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);

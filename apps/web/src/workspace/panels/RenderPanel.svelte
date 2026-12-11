@@ -4,6 +4,7 @@
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
   import { movedBox, moveTree, plantAt, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { walkPoints } from '../../lib/scene/streetFurniture';
   import { Matrix4 } from 'three';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
@@ -71,13 +72,16 @@
   // Fußgänger (Stufe D §6.1): Stadtmöbel auf den Gehwegen nahe der Kamera, Erdgeschoss je Gebäude aus der Geschossnutzung
   let streetFurnitureOn = $state(true);
   const walking = $derived(ws.walkMode === 'on');
-  function streetItems() {
+  function streetEdgesNow() {
     const zones = ws.objects.flatMap((o) => {
       const halves = (o.properties as { streetHalfWidths?: number[] } | undefined)?.streetHalfWidths;
       if (o.type !== 'zone' || o.footprint.type !== 'polygon' || !Array.isArray(halves)) return [];
       return [{ ring: transformPoints(o.footprint.polygon, o.transformation), halves }];
     });
-    return placeStreetFurniture(streetEdges(zones), ws.view!.eyePoint()).slice(0, 120);
+    return streetEdges(zones);
+  }
+  function streetItems() {
+    return placeStreetFurniture(streetEdgesNow(), ws.view!.eyePoint()).slice(0, 120);
   }
   function groundFloorsOf(positions: Record<string, { x: number; y: number }>) {
     const fnName = new Map(ws.buildingFunctions.map((f) => [f.id, f.name]));
@@ -355,29 +359,58 @@
   // Dok. 117 E4: pflanzen (Klick auf den Boden, Art wählen) und löschen (Objekt anklicken, „Entfernen“)
   let removed = $state<Record<number, true>>({});
   let planting = $state(false);
-  let plantSpecies = $state('lime');
+  let plantObject = $state('lime');
+  // Objektkatalog (Server PLANT_CATALOG): Höhe in m für die Bildhöhe an der Pflanzstelle
+  const OUTDOOR: [string, string, number][] = [
+    ['lime', 'Lime', 10], ['maple', 'Maple', 10], ['oak', 'Oak', 12], ['plane', 'Plane', 14], ['birch', 'Birch', 9], ['cherry', 'Ornamental cherry', 6], ['pine', 'Pine', 12],
+    ['person', 'Person', 1.75], ['couple', 'Two people', 1.75], ['family', 'Parent with child', 1.75], ['cyclist', 'Cyclist', 1.8], ['car', 'Parked car', 1.5],
+    ['lamp', 'Street lamp', 4.8], ['bench', 'Bench', 0.85], ['bikeRack', 'Bicycle stand', 0.8], ['planter', 'Planter', 1.1]
+  ];
+  const INDOOR: [string, string, number][] = [
+    ['sofa', 'Sofa', 0.85], ['sessel', 'Armchair', 0.9], ['couchtisch', 'Coffee table', 0.45], ['esstisch', 'Dining table with chairs', 0.9], ['stuhl', 'Chair', 0.9],
+    ['schreibtisch', 'Desk', 0.75], ['bett-doppel', 'Double bed', 0.9], ['bett-einzel', 'Single bed', 0.9], ['kleiderschrank', 'Wardrobe', 2.2], ['regal', 'Bookshelf', 2],
+    ['stehlampe', 'Floor lamp', 1.6], ['zimmerpflanze', 'Indoor plant', 1.4], ['teppich', 'Rug', 0.05]
+  ];
+  const indoorBox = $derived(!!lightbox?.interior || (!!lightbox?.trees?.layers.length && lightbox.trees.layers.every((l) => l.kind === 'furniture')));
+  const catalog = $derived(indoorBox ? INDOOR : OUTDOOR);
+  $effect(() => {
+    if (!catalog.some(([k]) => k === plantObject)) plantObject = catalog[0]![0];
+  });
+  const plantUnit = $derived($quota.data?.callCredits ?? 2);
+  const groundY = () => {
+    const ys = (lightbox?.trees?.layers ?? []).filter((l) => l.kind !== 'object').map((l) => l.world.y).sort((a, b) => a - b);
+    return ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
+  };
   let selectedTree = $state<number | null>(null);
   const unplaced = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => l.placed === false).length : 0);
   const treeChanges = $derived(Object.keys(moves).length + Object.keys(removed).length + unplaced);
   const resetTrees = () => ((moves = {}), (removed = {}), (selectedTree = null));
+  // Schärfe: Pixelbreite der Objektbilder und des Ergebnisses (Server rechnet auf ≤ 2048 px); größer als 1,2 × → neu zeichnen
+  let spriteW = $state<Record<number, number>>({});
+  let resultW = $state(0);
+  const enlargedCount = $derived.by(() => {
+    if (!lightbox?.trees || !resultW) return 0;
+    return lightbox.trees.layers.filter((l) => {
+      const m = moves[l.key];
+      return m && !removed[l.key] && m.scale > 1 && spriteW[l.key] && l.bbox.w * m.scale * resultW > 1.2 * spriteW[l.key]!;
+    }).length;
+  });
   async function plantClick(e: MouseEvent) {
-    if (!planting || !lightbox?.trees || !treeVp || treeBusy) return;
+    if (!planting || !lightbox?.trees || treeBusy) return;
     const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width;
     const y = (e.clientY - r.top) / r.height;
-    // Bodenhöhe: Mittel der vorhandenen Objekte (Bäume stehen auf dem Gelände der Aufnahme)
-    const ys = lightbox.trees.layers.map((l) => l.world.y).sort((a, b) => a - b);
-    const groundY = ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
-    const height = 10;
-    const at = plantAt(treeVp, x, y, groundY, height);
+    const height = catalog.find(([k]) => k === plantObject)?.[2] ?? 10;
+    // mit Kamera der Aufnahme: Bodenpunkt und Bildhöhe aus der Projektion; ohne (zerlegte Fotos): Bildhöhe grob nach der Objekthöhe
+    const at = treeVp ? plantAt(treeVp, x, y, groundY(), height) : { world: undefined, heightFrac: Math.max(0.03, Math.min(0.8, (height / 10) * 0.4 * y)) };
     if (!at) {
       notify.info(t('Click on the ground, below the horizon.'));
       return;
     }
     treeBusy = 'plant';
     try {
-      const res = await renderApi.plant(lightbox._id, { x, y, heightFrac: at.heightFrac, world: at.world, height, species: plantSpecies });
-      spendCredits(Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)));
+      const res = await renderApi.plant(lightbox._id, [{ x, y, heightFrac: at.heightFrac, world: at.world, height, object: plantObject }]);
+      spendCredits(plantUnit);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
       planting = false;
@@ -390,7 +423,133 @@
     }
   }
   let alsoInModel = $state(true);
-  const treeVp = $derived(lightbox?.trees ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
+  const treeVp = $derived(lightbox?.trees?.viewProj ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
+  /** Dok. 117 E5: Personen (bei „belebt“ auch Autos) an Gehwegpunkten setzen */
+  async function populate() {
+    if (!lightbox?.trees) return;
+    const before = lightbox.trees.layers.length;
+    treeBusy = 'plant';
+    try {
+      const lively = lightbox.crowd === 'lively';
+      const res = await renderApi.populate(lightbox._id, { count: lively ? 7 : 4, cars: lively ? 1 : 0 });
+      spendCredits(plantUnit * Math.max(0, (res.trees?.layers.length ?? before) - before));
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+  /** Dok. 117 E6: Objekte in Bildern ohne Baumkarte (Fotos, ältere Renderings) per Zerlegung erkennen */
+  async function decompose() {
+    if (!lightbox) return;
+    treeBusy = 'cut';
+    try {
+      const res = await renderApi.decompose(lightbox._id);
+      spendCredits($quota.data?.fixCredits ?? 2);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      arranging = !!res.trees?.layers.length;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+
+  // Dok. 117 E7/E8: Wischregler Modell ↔ Bild, andere Stile, Tag bis Nacht, Ebenen-Export, Bauablauf, Schnitt
+  let wipeOn = $state(false);
+  let wipe = $state(50);
+  let extraBusy = $state<string | null>(null);
+  let seqOn = $state(false);
+  let seqIndex = $state(0);
+  let playing = $state(false);
+  const STYLE_NAMES: Record<string, string> = { photorealistic: 'Photorealistic', lineAndWash: 'Line and wash', physicalModel: 'Physical model', collage: 'Collage' };
+  const series = $derived(lightbox?.series ? ($renders.data ?? []).filter((r) => r.series === lightbox!.series).sort((a, b) => LIGHT_ORDER.indexOf(String(a.light)) - LIGHT_ORDER.indexOf(String(b.light))) : []);
+  const LIGHT_ORDER = ['morning', 'noon', 'afternoon', 'evening', 'dusk', 'night'];
+  const LIGHT_NAMES: Record<string, string> = { morning: 'Morning', noon: 'Noon', afternoon: 'Afternoon', evening: 'Evening', dusk: 'Dusk', night: 'Night' };
+  $effect(() => {
+    void lightbox?._id;
+    wipeOn = false;
+    seqOn = false;
+    seqIndex = 0;
+  });
+  $effect(() => {
+    if (!playing) return;
+    const id = setInterval(() => {
+      if (seqOn && lightbox?.sequence) seqIndex = (seqIndex + 1) % lightbox.sequence.length;
+      else if (series.length > 1) {
+        const i = series.findIndex((r) => r._id === lightbox?._id);
+        lightbox = series[(i + 1) % series.length]!;
+      }
+    }, 1100);
+    return () => clearInterval(id);
+  });
+  async function runExtra(key: string, call: () => Promise<Render>, credits: number) {
+    extraBusy = key;
+    try {
+      const res = await call();
+      if (credits) spendCredits(credits);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      return res;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+      return null;
+    } finally {
+      extraBusy = null;
+    }
+  }
+  const restyle = (style: string) => lightbox && runExtra(`style:${style}`, () => renderApi.restyle(lightbox!._id, style), unitCost);
+  const dayToNight = () =>
+    lightbox &&
+    runExtra('relight', async () => (await renderApi.relight(lightbox!._id, ['morning', 'noon', 'evening', 'night'])).renders.at(-1)!, ($quota.data?.fixCredits ?? 2) * 4);
+  const buildSequence = (ai: boolean) =>
+    lightbox &&
+    runExtra(ai ? 'seq-ai' : 'seq', () => renderApi.sequence(lightbox!._id, ai), 0).then((r) => {
+      if (r?.sequence) ((seqOn = true), (seqIndex = 0), (playing = true));
+    });
+  const cutaway = () => lightbox && runExtra('cut', () => renderApi.cutaway(lightbox!._id), $quota.data?.fixCredits ?? 2);
+  async function exportLayers() {
+    if (!lightbox) return;
+    extraBusy = 'zip';
+    try {
+      downloadBlob(await renderApi.layersZip(lightbox._id), `plotra-ebenen-${lightbox._id}.zip`);
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  let uploadInput = $state<HTMLInputElement | null>(null);
+  async function uploadPhoto(e: Event) {
+    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    (e.currentTarget as HTMLInputElement).value = '';
+    if (!f) return;
+    const data = await new Promise<string>((ok, fail) => {
+      const r = new FileReader();
+      r.onload = () => ok(String(r.result));
+      r.onerror = () => fail(r.error);
+      r.readAsDataURL(f);
+    });
+    extraBusy = 'upload';
+    try {
+      const res = await renderApi.upload(ws.evaluationId, data);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+    } catch (err) {
+      notify.error(tServer((err as Error).message) || t('The image could not be read.'));
+    } finally {
+      extraBusy = null;
+    }
+  }
   /** einzelne Bäume des Szenarios (Vegetation → Einzelbaum) lassen sich im Modell versetzen; Parks, Reihen und Kataster nicht */
   const singleTree = (id: string | null) => !!id && ws.objects.some((o) => o.id === id && o.type === 'tree');
   const movedModelTrees = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => moves[l.key] && l.kind === 'scenario' && singleTree(l.id)).length : 0);
@@ -399,7 +558,6 @@
     treeBusy = 'cut';
     try {
       const res = await renderApi.trees(lightbox._id);
-      spendCredits($quota.data?.fixCredits ?? 2);
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
       arranging = !!res.trees?.layers.length;
@@ -426,11 +584,12 @@
     e.preventDefault();
   }
   function treeMove(e: PointerEvent) {
-    if (!drag || !treeVp || !lightbox?.trees) return;
+    if (!drag || !lightbox?.trees) return;
     const layer = lightbox.trees.layers.find((l) => l.key === drag!.key)!;
     const x = (e.clientX - drag.rect.left) / drag.rect.width + drag.dx;
     const y = (e.clientY - drag.rect.top) / drag.rect.height + drag.dy;
-    const m = moveTree(treeVp, layer, x, y);
+    // ohne Kamera (zerlegte Fotos) nur verschieben, ohne Größenänderung
+    const m = treeVp && layer.kind !== 'object' && layer.height > 0 ? moveTree(treeVp, layer, x, y) : { key: layer.key, x, y, scale: 1, world: layer.world };
     if (m) moves = { ...moves, [layer.key]: m };
   }
   function treeUp() {
@@ -446,7 +605,8 @@
         moves: [...list.map(({ key, x, y, scale }) => ({ key, x, y, scale })), ...Object.keys(removed).map((k) => ({ key: Number(k), x: 0, y: 0, scale: 1, remove: true }))],
         blend
       });
-      if (blend) spendCredits($quota.data?.fixCredits ?? 2);
+      const extra = enlargedCount * plantUnit;
+      if (blend || extra) spendCredits((blend ? ($quota.data?.fixCredits ?? 2) : 0) + extra);
       // im Modell versetzen: nur Einzelbäume des Szenarios, Fuß aus dem Bild auf den Boden zurückgerechnet
       if (alsoInModel && !ws.readOnly) {
         const layers = lightbox.trees.layers;
@@ -626,6 +786,9 @@
         // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
         trees: style === 'photorealistic' && activeProvider === 'gemini',
         streetFurniture: furnish ? streetItems() : undefined,
+        // Dok. 117: Geschosskarte für Bauablauf/Schnitt (mit Ebenen), Gehwegpunkte zum Beleben (Fußgänger)
+        floors: layeredOn && !!parts,
+        walk: walking ? walkPoints(streetEdgesNow(), ws.view!.eyePoint()) : undefined,
         maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
@@ -694,7 +857,10 @@
         ...(layeredOn && shot.environment && shot.partMap
           ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel) } : {}) }
           : {}),
-        ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {})
+        ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {}),
+        ...('floorMap' in shot && shot.floorMap && layeredOn ? { floorMap: b64(shot.floorMap) } : {}),
+        ...('walkPoints' in shot && shot.walkPoints?.length && shot.viewProj ? { walkPoints: shot.walkPoints, viewProj: shot.viewProj } : {}),
+        ...('sun' in shot && shot.sun ? { sunAzimuthDeg: shot.sun.azimuthDeg, sunElevationDeg: shot.sun.elevationDeg } : {})
       });
       // Ebenen: die Umgebung kostet nur, wenn sie neu gerechnet wurde
       spendCredits(res.layered && res.plateCached ? unitCost : res.layered ? unitCost * 2 : unitCost);
@@ -1096,6 +1262,10 @@
   {#if ws.showGoogle3d && !ws.google3dNote.startsWith('Google 3D')}<p class="env-note">{t('Surroundings: Google 3D (photorealistic)')}</p>{/if}
   <Button variant="primary" stretch {loading} disabled={ws.readOnly || blockedFree} onclick={generate}>{t('Generate render')}</Button>
   {#if $quota.data?.admin}<Button stretch onclick={testCapture}>{t('Test capture (admin)')}</Button>{/if}
+  {#if $quota.data?.layers}
+    <input bind:this={uploadInput} type="file" accept="image/jpeg,image/png" hidden onchange={uploadPhoto} />
+    <Button stretch variant="secondary" icon="upload" loading={extraBusy === 'upload'} disabled={ws.readOnly} onclick={() => uploadInput?.click()}>{t('Upload own photo')}</Button>
+  {/if}
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
     <div class="gallery">
@@ -1113,9 +1283,13 @@
     <div class="result-frame" class:checker={layerView === 'building'}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
       <img
-        src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : lightboxSrc}
+        src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : seqOn && lightbox.sequence ? (lightbox.sequence[seqIndex]?.url ?? lightboxSrc) : lightboxSrc}
         alt={t('AI render of the scenario')}
         class:picking={picking || planting}
+        onload={(e) => {
+          const im = e.currentTarget as HTMLImageElement;
+          resultW = im.naturalWidth * Math.min(1, 2048 / Math.max(im.naturalWidth, im.naturalHeight));
+        }}
         onclick={(e) => (planting ? plantClick(e) : arranging ? (selectedTree = null) : pickAt(e))}
       />
       {#if arranging && lightbox.trees}
@@ -1128,6 +1302,7 @@
             class:selected={selectedTree === l.key}
             src={l.url}
             alt={t('Tree')}
+            onload={(e) => (spriteW = { ...spriteW, [l.key]: (e.currentTarget as HTMLImageElement).naturalWidth })}
             draggable="false"
             style="left: {b.x * 100}%; top: {b.y * 100}%; width: {b.w * 100}%; height: {b.h * 100}%"
             onpointerdown={(e) => treeDown(e, l.key)}
@@ -1137,10 +1312,14 @@
           />
         {/each}
       {/if}
+      {#if wipeOn && lightbox.modelUrl && !arranging && !seqOn}
+        <img class="wipe-model" src={lightbox.modelUrl} alt={t('Model view')} style="clip-path: inset(0 {100 - wipe}% 0 0)" />
+        <span class="wipe-line" style="left: {wipe}%"></span>
+      {/if}
       {#if picked}
         <span class="pick-dot" style="left: {picked.x * 100}%; top: {picked.y * 100}%"></span>
       {/if}
-      {#if lightbox.layers || (lightbox.editableParts && $quota.data?.layers)}
+      {#if lightbox.layers || (lightbox.editableParts && $quota.data?.layers) || (lightbox.decomposable && $quota.data?.layers)}
         <div class="layer-bar">
           {#if lightbox.layers}
             <SegmentedControl
@@ -1154,8 +1333,11 @@
               onchange={(v) => (layerView = v as typeof layerView)}
             />
           {/if}
+          {#if lightbox.decomposable && !lightbox.trees && $quota.data?.layers && layerView === 'result'}
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={decompose}>{t('Detect objects ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+          {/if}
           {#if lightbox.movableTrees && $quota.data?.layers && layerView === 'result'}
-            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{lightbox.interior ? t('Make furniture movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 }) : t('Make trees movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{lightbox.interior ? t('Make furniture movable (from {credits} credits)', { credits: $quota.data?.fixCredits ?? 2 }) : t('Make trees movable (from {credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
           {:else if lightbox.trees?.layers.length && layerView === 'result'}
             <Button size="small" variant={arranging ? 'primary' : 'secondary'} icon="tree" onclick={() => ((arranging = !arranging), (moves = {}), (picking = false), (picked = null))}>{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? (arranging ? t('Moving furniture…') : t('Move furniture')) : arranging ? t('Moving trees…') : t('Move trees')}</Button>
           {/if}
@@ -1167,35 +1349,26 @@
       {#if arranging && lightbox.trees}
         <div class="fix-card">
           <p class="meta">{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? t('Drag the furniture along the floor. It gets smaller towards the back, as in the model.') : t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
-          {#if !lightbox.trees.layers.every((l) => l.kind === 'furniture')}
-            <div class="plant-row">
-              <Select
-                size="small"
-                label={t('Species')}
-                bind:value={plantSpecies}
-                options={[
-                  { value: 'lime', label: t('Lime') },
-                  { value: 'maple', label: t('Maple') },
-                  { value: 'oak', label: t('Oak') },
-                  { value: 'plane', label: t('Plane') },
-                  { value: 'birch', label: t('Birch') },
-                  { value: 'cherry', label: t('Ornamental cherry') },
-                  { value: 'pine', label: t('Pine') }
-                ]}
-              />
-              <Button size="small" variant={planting ? 'primary' : 'secondary'} icon="tree" loading={treeBusy === 'plant'} disabled={!!treeBusy && treeBusy !== 'plant'} onclick={() => ((planting = !planting), (selectedTree = null))}>
-                {treeBusy === 'plant' ? t('Creating the tree…') : planting ? t('Click on the ground…') : t('Plant a tree ({credits} credits)', { credits: Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)) })}
-              </Button>
-              <Button size="small" icon="trash" disabled={selectedTree === null || !!treeBusy} onclick={() => selectedTree !== null && ((removed = { ...removed, [selectedTree]: true }), (selectedTree = null))}>{t('Remove')}</Button>
-            </div>
+          <div class="plant-row">
+            <Select size="small" label={indoorBox ? t('Furniture') : t('Object')} bind:value={plantObject} options={catalog.map(([v, l]) => ({ value: v, label: t(l) }))} />
+            <Button size="small" variant={planting ? 'primary' : 'secondary'} icon="tree" loading={treeBusy === 'plant'} disabled={!!treeBusy && treeBusy !== 'plant'} onclick={() => ((planting = !planting), (selectedTree = null))}>
+              {treeBusy === 'plant' ? t('Creating the object…') : planting ? t('Click on the ground…') : t('Place ({credits} credits)', { credits: plantUnit })}
+            </Button>
+            {#if !indoorBox && lightbox.trees.viewProj}
+              <Button size="small" variant="secondary" icon="users" disabled={!!treeBusy} onclick={populate}>{t('Add people')}</Button>
+            {/if}
+            <Button size="small" icon="trash" disabled={selectedTree === null || !!treeBusy} onclick={() => selectedTree !== null && ((removed = { ...removed, [selectedTree]: true }), (selectedTree = null))}>{t('Remove')}</Button>
+          </div>
+          {#if enlargedCount}
+            <p class="design-note">{t('{n} enlarged object(s) will be redrawn sharp at the new size.', { n: enlargedCount })}</p>
           {/if}
           {#if movedModelTrees}
             <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
           {/if}
           <div class="fix-actions">
             <Button size="small" disabled={!(Object.keys(moves).length + Object.keys(removed).length) || !!treeBusy} onclick={resetTrees}>{t('Reset')}</Button>
-            <Button size="small" loading={treeBusy === 'save'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(false)}>{t('Save without shadows')}</Button>
-            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save with shadows ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            <Button size="small" loading={treeBusy === 'save'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(false)}>{enlargedCount ? t('Save without shadows ({credits} credits)', { credits: enlargedCount * plantUnit }) : t('Save without shadows')}</Button>
+            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save with shadows ({credits} credits)', { credits: ($quota.data?.fixCredits ?? 2) + enlargedCount * plantUnit })}</Button>
           </div>
         </div>
       {/if}
@@ -1213,6 +1386,51 @@
           {:else}
             <p class="design-note">{t('Only walls, facade trim and roofs can be changed here.')}</p>
             <div class="fix-actions"><Button size="small" onclick={() => (picked = null)}>{t('Close')}</Button></div>
+          {/if}
+        </div>
+      {/if}
+      {#if layerView === 'result' && !arranging && !picked}
+        <div class="extra-card">
+          {#if lightbox.modelUrl}
+            <div class="extra-row">
+              <Checkbox checked={wipeOn} onchange={(v: boolean) => ((wipeOn = v), (seqOn = false))} label={t('Compare with the model')} />
+              {#if wipeOn}<input class="wipe-range" type="range" min="0" max="100" bind:value={wipe} aria-label={t('Compare with the model')} />{/if}
+            </div>
+          {/if}
+          {#if lightbox.sequence?.length}
+            <div class="extra-row">
+              <Checkbox checked={seqOn} onchange={(v: boolean) => ((seqOn = v), (wipeOn = false), (playing = v))} label={t('Construction sequence')} />
+              {#if seqOn}
+                <input class="wipe-range" type="range" min="0" max={lightbox.sequence.length - 1} bind:value={seqIndex} aria-label={t('Construction sequence')} />
+                <span class="meta">{t('Floor {n}', { n: lightbox.sequence[seqIndex]?.floors ?? 0 })}</span>
+                <Button size="small" onclick={() => (playing = !playing)}>{playing ? t('Pause') : t('Play')}</Button>
+              {/if}
+            </div>
+          {/if}
+          {#if series.length > 1}
+            <div class="extra-row">
+              {#each series as r (r._id)}
+                <Button size="small" variant={r._id === lightbox._id ? 'primary' : 'secondary'} onclick={() => ((playing = false), (lightbox = r))}>{t(LIGHT_NAMES[String(r.light)] ?? String(r.light))}</Button>
+              {/each}
+              <Button size="small" onclick={() => (playing = !playing)}>{playing ? t('Pause') : t('Play')}</Button>
+            </div>
+          {/if}
+          {#if $quota.data?.layers}
+            <div class="extra-row">
+              {#if !lightbox.uploaded}
+                {#each Object.keys(STYLE_NAMES).filter((k) => k !== (lightbox?.style ?? 'photorealistic')) as st (st)}
+                  <Button size="small" variant="secondary" loading={extraBusy === `style:${st}`} disabled={!!extraBusy} onclick={() => restyle(st)}>{t(STYLE_NAMES[st]!)}</Button>
+                {/each}
+              {/if}
+              <Button size="small" variant="secondary" icon="sun" loading={extraBusy === 'relight'} disabled={!!extraBusy} onclick={dayToNight}>{t('Day to night ({credits} credits)', { credits: Math.max($quota.data?.fixCredits ?? 2, plantUnit) * 4 })}</Button>
+              {#if lightbox.hasFloorMap}
+                <Button size="small" variant="secondary" loading={extraBusy === 'seq'} disabled={!!extraBusy} onclick={() => buildSequence(false)}>{t('Construction sequence')}</Button>
+                <Button size="small" variant="secondary" loading={extraBusy === 'seq-ai'} disabled={!!extraBusy} onclick={() => buildSequence(true)}>{t('Construction sequence with AI')}</Button>
+                <Button size="small" variant="secondary" loading={extraBusy === 'cut'} disabled={!!extraBusy} onclick={cutaway}>{t('Cutaway ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+              {/if}
+              <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'zip'} disabled={!!extraBusy} onclick={exportLayers}>{t('Export layers')}</Button>
+            </div>
+            <p class="design-note">{t('AI steps are billed at the actual cost of the image service; the credit figures are estimates.')}</p>
           {/if}
         </div>
       {/if}
@@ -1519,6 +1737,40 @@
   }
   .result-frame img.tree-layer.selected {
     filter: drop-shadow(0 0 2px var(--p-farbe-zustand)) drop-shadow(0 0 1px var(--p-farbe-zustand));
+  }
+  .result-frame img.wipe-model {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    max-width: none;
+    max-height: none;
+    object-fit: fill;
+    pointer-events: none;
+  }
+  .wipe-line {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    width: 2px;
+    margin-left: -1px;
+    background: var(--p-farbe-zustand);
+    pointer-events: none;
+  }
+  .extra-card {
+    display: grid;
+    gap: var(--p-abstand-bedien, 8px);
+    margin-top: var(--p-abstand-bedien, 8px);
+  }
+  .extra-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--p-abstand-bedien, 8px);
+  }
+  .wipe-range {
+    flex: 1 1 160px;
+    accent-color: var(--p-farbe-zustand);
   }
   .plant-row {
     display: flex;
