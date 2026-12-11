@@ -118,6 +118,77 @@ function frameOf(ring: readonly TeilungPt[], dir: TeilungPt): Frame | null {
   return { o: ring[0]!, u: best.u, n: { x: -best.u.y, y: best.u.x } };
 }
 
+// ---- Hals einer L-Wohnung -----------------------------------------------------------------------------------------
+
+/**
+ * Kleinster Hals einer L-Wohnung (m): gemeinsame Kante ihrer Kacheln (Nutzer 11.12.2026: „eine Wohnung wurde im schematischen
+ * Grundriss erzeugt, die nicht generiert werden konnte – ich musste erst die Grenze verschieben, damit der schmale Schenkel des
+ * 3-Zimmer-L-Winkels so breit war, dass er planbar war“). Gemessen mit dem Grundrissgenerator an Riegeln mit L-Wohnung um den Kern
+ * (Schenkel 6,35 m tief an der Fassade, nur über seine Breite angebunden): 3-Zi (2-bed) plant ab 3,25 m, nicht mehr bei 3,0 bzw.
+ * 3,125 m; 2-Zi (1-bed) ab 3,0 m, nicht mehr bei 2,75 m. Ein Streifen, der längs seiner langen Seite anliegt (84°-Ecke: 1,5–2,4 m
+ * breit unter dem Kern), hat einen langen Hals und plant.
+ */
+export function legNeckMin(unitType: string): number {
+  return unitType === 'Studio' || unitType === '1-bed' ? 3.0 : 3.25;
+}
+
+const realRects = (f: Pick<TeilungField, 'rects'>): TeilungPt[][] => f.rects.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > 0.01);
+
+/** Anbindung einer Kachel: Länge ihrer Kanten an den übrigen Kacheln desselben Felds (m) */
+function attachment(rs: readonly TeilungPt[][], i: number): number {
+  return sharedEdgeLength({ rects: [rs[i]!] }, { rects: rs.filter((_, j) => j !== i) });
+}
+
+/**
+ * Hals eines Felds: kleinste Anbindung einer seiner Kacheln an die übrigen (m); Infinity bei einer Kachel. Kacheln ohne gemeinsame
+ * Kante (Streifen zwischen zwei Kacheln im Eckabschnitt) zählen nicht.
+ */
+export function fieldNeck(f: Pick<TeilungField, 'rects'>): number {
+  const rs = realRects(f);
+  if (rs.length < 2) return Infinity;
+  let min = Infinity;
+  for (let i = 0; i < rs.length; i++) {
+    const a = attachment(rs, i);
+    if (a > 0.05) min = Math.min(min, a);
+  }
+  return min;
+}
+
+/** Felder, deren Hals die Bearbeitung unter die Mindestbreite gebracht hat (vorher breiter; neue Felder messen am Ursprungsfeld) */
+export function narrowedNecks(before: Teilung, after: Teilung, origin: Readonly<Record<string, string>> = {}): string[] {
+  const prev = new Map(before.fields.map((f) => [f.id, fieldNeck(f)]));
+  return after.fields
+    .filter((f) => {
+      const n = fieldNeck(f);
+      if (n >= legNeckMin(f.unitType) - 1e-6) return false;
+      const b = prev.get(f.id) ?? prev.get(origin[f.id] ?? '') ?? Infinity;
+      return n < b - 0.01;
+    })
+    .map((f) => f.id);
+}
+
+/**
+ * Bearbeitung so begrenzen, dass jede L-Wohnung planbar bleibt (Hals ≥ legNeckMin): wird ein Hals schmaler, nimmt die Bearbeitung
+ * sich so weit zurück, dass er genau reicht (`rerun(s)`: dieselbe Bearbeitung mit dem Anteil s ∈ (0, 1) des Versatzes, auf Zentimeter
+ * gerundet) – die Grenze bleibt an der Mindestbreite stehen, bis der Schenkel ganz überstrichen ist (dann ist die Wohnung ein Rechteck,
+ * sweepTeilungBoundary). Den Schenkel stattdessen früher an den Nachbarn zu geben, hilft nicht: im Riegel 60 × 20 m plant der Rest
+ * (2-Zi 9,5 × 5,5 m am Kern) dann ebenfalls nicht. null: nicht planbar zu halten.
+ */
+export function keepLegsPlanable<R extends { teilung: Teilung; moved: string[] }>(before: Teilung, res: R, rerun: (s: number) => R | null, origin: Readonly<Record<string, string>> = {}): R | null {
+  if (!narrowedNecks(before, res.teilung, origin).length) return res;
+  let lo = 0, hi = 1;
+  let best: R | null = null;
+  for (let k = 0; k < 18; k++) {
+    const mid = (lo + hi) / 2;
+    const r = rerun(mid);
+    if (r && r.moved.length && !narrowedNecks(before, r.teilung, origin).length) {
+      lo = mid;
+      best = r;
+    } else hi = mid;
+  }
+  return best;
+}
+
 export type HandTeilungError = 'not-found' | 'too-small' | 'not-adjacent' | 'not-rectangular';
 export interface HandTeilungResult {
   teilung: Teilung;
@@ -128,9 +199,10 @@ export interface HandTeilungResult {
 /**
  * Wohnung teilen (Wohnung ergänzen): das Feld wird quer zu `dir` (Richtung des Abschnitts, längs der Fassade) an der Stelle `ratio`
  * seiner Länge geschnitten – beide Teile behalten die Fassaden. Jedes Teil muss mindestens `minWidth` m breit sein. Typen nach Fläche
- * (`niaRatio` = Wohnfläche / Bruttofläche des Abschnitts).
+ * (`niaRatio` = Wohnfläche / Bruttofläche des Abschnitts). Bliebe einem Teil einer L-Wohnung ein zu schmaler Hals (legNeckMin), rückt
+ * der Schnitt an die nächste Kachelkante (`legs: false` schaltet das ab).
  */
-export function splitTeilungField(t: Teilung, fieldId: string, dir: TeilungPt, opts: { ratio?: number; minWidth?: number; niaRatio?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+export function splitTeilungField(t: Teilung, fieldId: string, dir: TeilungPt, opts: { ratio?: number; minWidth?: number; niaRatio?: number; legs?: boolean } = {}): HandTeilungResult | { error: HandTeilungError } {
   const fi = t.fields.findIndex((f) => f.id === fieldId);
   const f = t.fields[fi];
   if (!f) return { error: 'not-found' };
@@ -145,20 +217,40 @@ export function splitTeilungField(t: Teilung, fieldId: string, dir: TeilungPt, o
   if (rects.some((x) => !x.r)) return { error: 'not-rectangular' };
   const t0 = Math.min(...rects.map((x) => x.r!.t0));
   const t1 = Math.max(...rects.map((x) => x.r!.t1));
-  const cut = t0 + (t1 - t0) * ratio;
-  if (cut - t0 < minWidth - EPS || t1 - cut < minWidth - EPS) return { error: 'too-small' };
-  const a: TeilungPt[][] = [];
-  const b: TeilungPt[][] = [];
-  for (const x of rects) {
-    const r = x.r!;
-    if (r.t1 <= cut + EPS) a.push(x.ring);
-    else if (r.t0 >= cut - EPS) b.push(x.ring);
-    else {
-      a.push(ringIn(fr, { ...r, t1: cut }, x.ccw));
-      b.push(ringIn(fr, { ...r, t0: cut }, x.ccw));
+  const want = t0 + (t1 - t0) * ratio;
+  const cutAt = (cut: number): { a: TeilungPt[][]; b: TeilungPt[][] } | null => {
+    if (cut - t0 < minWidth - EPS || t1 - cut < minWidth - EPS) return null;
+    const a: TeilungPt[][] = [];
+    const b: TeilungPt[][] = [];
+    for (const x of rects) {
+      const r = x.r!;
+      if (r.t1 <= cut + EPS) a.push(x.ring);
+      else if (r.t0 >= cut - EPS) b.push(x.ring);
+      else {
+        a.push(ringIn(fr, { ...r, t1: cut }, x.ccw));
+        b.push(ringIn(fr, { ...r, t0: cut }, x.ccw));
+      }
+    }
+    return a.length && b.length ? { a, b } : null;
+  };
+  // L-Wohnung (Nutzer 11.12.2026): ein Schnitt, der einem Teil einen zu schmalen Hals lässt (legNeckMin), rückt an die nächste
+  // Kachelkante – dort trennt er den Schenkel sauber ab; sonst gilt die gewünschte Stelle
+  const before = fieldNeck(f);
+  const neckOk = (rs: TeilungPt[][], k: number): boolean => {
+    const n = fieldNeck({ rects: rs });
+    return n >= legNeckMin(unitTypeForArea(fieldArea({ rects: rs }) * k)) - 1e-6 || n >= before - 0.01;
+  };
+  const cuts = [want, ...new Set(rects.flatMap((x) => [x.r!.t0, x.r!.t1]))].sort((p, q) => Math.abs(p - want) - Math.abs(q - want));
+  let parts: { a: TeilungPt[][]; b: TeilungPt[][] } | null = null;
+  for (const c of cuts) {
+    const p = cutAt(c);
+    if (p && (opts.legs === false || (neckOk(p.a, k) && neckOk(p.b, k)))) {
+      parts = p;
+      break;
     }
   }
-  if (!a.length || !b.length) return { error: 'too-small' };
+  if (!parts) return { error: 'too-small' };
+  const { a, b } = parts;
   const ids = new Set(t.fields.map((g) => g.id));
   let n = 2;
   while (ids.has(`${f.id}.${n}`)) n++;
@@ -197,13 +289,19 @@ export function sharedEdgeLength(a: Pick<TeilungField, 'rects'>, b: Pick<Teilung
   return len;
 }
 
-/** zwei benachbarte Wohnungen zusammenlegen (gemeinsame Kante ≥ 1 m); die erste behält ihre Id, der Typ folgt der Fläche */
-export function mergeTeilungFields(t: Teilung, aId: string, bId: string, opts: { niaRatio?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+/**
+ * zwei benachbarte Wohnungen zusammenlegen (gemeinsame Kante ≥ 1 m, bei einer daraus entstehenden L-Wohnung ≥ legNeckMin); die erste
+ * behält ihre Id, der Typ folgt der Fläche
+ */
+export function mergeTeilungFields(t: Teilung, aId: string, bId: string, opts: { niaRatio?: number; legs?: boolean } = {}): HandTeilungResult | { error: HandTeilungError } {
   const a = t.fields.find((f) => f.id === aId);
   const b = t.fields.find((f) => f.id === bId);
   if (!a || !b || a === b) return { error: 'not-found' };
   if (sharedEdgeLength(a, b) < 1 - EPS) return { error: 'not-adjacent' };
   const rects = [...a.rects, ...b.rects];
+  // nur über einen schmalen Hals verbunden (legNeckMin, Nutzer 11.12.2026): der Grundrissgenerator plant die Wohnung nicht
+  const type0 = unitTypeForArea(fieldArea({ rects }) * (opts.niaRatio ?? 0.8));
+  if (opts.legs !== false && sharedEdgeLength(a, b) < legNeckMin(type0) - EPS && fieldNeck({ rects }) < Math.min(fieldNeck(a), fieldNeck(b)) - 0.01) return { error: 'not-adjacent' };
   const type = unitTypeForArea(fieldArea({ rects }) * (opts.niaRatio ?? 0.8));
   const merged: TeilungField = { ...a, rects, unitType: type, nominalAreaM2: UNIT_SIZES[type].nominal };
   delete merged.upType;
@@ -225,7 +323,7 @@ export function setTeilungFieldType(t: Teilung, id: string, unitType: UnitType):
   return { teilung: markUserFields({ ...t, fields }, [id]), fields: [id] };
 }
 
-export type SweepError = 'no-boundary' | 'overlap' | 'too-small' | 'split' | 'not-rectangular' | 'nothing';
+export type SweepError = 'no-boundary' | 'overlap' | 'too-small' | 'too-narrow' | 'split' | 'not-rectangular' | 'nothing';
 /** Fläche (m²), die eine Wohnung beim Überstreichen mindestens behält */
 const SWEEP_MIN_AREA = 12;
 /** Reststreifen der abgebenden Wohnung unter dieser Breite (m) gehen mit (die Grenze springt an die nächste Kante, z. B. die Kernecke) */
@@ -238,9 +336,22 @@ const SWEEP_SLIVER = 0.9;
  * Grenze (Länge der Grenze, von ihr bis zur neuen Lage) geht von der Wohnung, in die die Grenze wandert, an die andere – über so viele
  * Kacheln, wie er trifft. Kerne, Galerien und Dritte bleiben unberührt (nur Fläche der abgebenden Wohnung wechselt), ein schmaler Streifen
  * zwischen beiden Wohnungen (Eckabschnitt) geht mit, wenn er frei ist. Reste der abgebenden Wohnung unter SWEEP_SLIVER gehen ebenfalls
- * mit. Die abgebende Wohnung muss zusammenhängend und mindestens SWEEP_MIN_AREA groß bleiben.
+ * mit. Die abgebende Wohnung muss zusammenhängend und mindestens SWEEP_MIN_AREA groß bleiben. Eine L-Wohnung behält einen planbaren
+ * Hals (keepLegsPlanable, Nutzer 11.12.2026: die Grenze bleibt an der Mindestbreite stehen, bis der Schenkel ganz überstrichen ist;
+ * `legs: false` schaltet das ab): Fehler 'too-narrow', wenn das nicht gelingt.
  */
-export function sweepTeilungBoundary(t: Teilung, mv: { a: TeilungPt; b: TeilungPt; offset: number }, opts: { tol?: number } = {}): { teilung: Teilung; moved: string[] } | { error: SweepError } {
+export function sweepTeilungBoundary(t: Teilung, mv: { a: TeilungPt; b: TeilungPt; offset: number }, opts: { tol?: number; legs?: boolean } = {}): { teilung: Teilung; moved: string[] } | { error: SweepError } {
+  const r = sweepRaw(t, mv, opts);
+  if ('error' in r || opts.legs === false) return r;
+  // L-Wohnungen planbar halten (keepLegsPlanable): die Grenze bleibt an der Mindestbreite des Halses stehen
+  const kept = keepLegsPlanable(t, r, (s) => {
+    const x = sweepRaw(t, { ...mv, offset: Math.trunc(mv.offset * s * 100) / 100 }, opts);
+    return 'error' in x ? null : x;
+  });
+  return kept ?? { error: 'too-narrow' };
+}
+
+function sweepRaw(t: Teilung, mv: { a: TeilungPt; b: TeilungPt; offset: number }, opts: { tol?: number } = {}): { teilung: Teilung; moved: string[] } | { error: SweepError } {
   const tol = opts.tol ?? 0.35;
   const len = Math.hypot(mv.b.x - mv.a.x, mv.b.y - mv.a.y);
   if (!(len > 0.05) || !Number.isFinite(mv.offset)) return { error: 'no-boundary' };

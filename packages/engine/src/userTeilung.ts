@@ -13,6 +13,7 @@
  */
 import type { Teilung, TeilungField, TeilungPt } from './floorplan.js';
 import type { Block, Building, DetailedDetailing } from './types.js';
+import { keepLegsPlanable } from './handTeilung.js';
 
 /** Vorgabe des Nutzers an einer Teilung */
 export interface TeilungUser {
@@ -37,6 +38,8 @@ export interface BoundaryMoveOptions {
   minOverlap?: number;
   /** kleinste Ausdehnung eines Feldrechtecks quer zur Wand nach dem Verschieben (m) */
   minWidth?: number;
+  /** L-Wohnungen planbar halten (Hals ≥ legNeckMin, Vorgabe an); false: wie bis 11.12.2026 */
+  legs?: boolean;
 }
 
 export interface BoundaryMoveResult {
@@ -60,8 +63,22 @@ function signedArea(p: readonly TeilungPt[]): number {
   return a / 2;
 }
 
-/** Feldgrenzen der Teilung an verschobene Trennwände anpassen und die betroffenen Felder als Vorgabe des Nutzers markieren */
+/**
+ * Feldgrenzen der Teilung an verschobene Trennwände anpassen und die betroffenen Felder als Vorgabe des Nutzers markieren. L-Wohnungen
+ * bleiben planbar (handTeilung.ts keepLegsPlanable, Nutzer 11.12.2026): wird ein Hals schmaler als legNeckMin, bleibt die Grenze an der
+ * Mindestbreite stehen; gelingt das nicht, entfällt die Verschiebung ('too-narrow').
+ */
 export function moveTeilungBoundaries(teilung: Teilung, moves: readonly BoundaryMove[], opts: BoundaryMoveOptions = {}): BoundaryMoveResult {
+  const r = moveRaw(teilung, moves, opts);
+  if (!r.moved.length || opts.legs === false) return r;
+  const kept = keepLegsPlanable(teilung, r, (s) => {
+    const x = moveRaw(teilung, moves.map((m) => ({ ...m, offset: Math.trunc(m.offset * s * 100) / 100 })), opts);
+    return x.moved.length ? x : null;
+  });
+  return kept ?? { teilung, moved: [], rejected: moves.map((_, index) => ({ index, reason: 'too-narrow' as const })) };
+}
+
+function moveRaw(teilung: Teilung, moves: readonly BoundaryMove[], opts: BoundaryMoveOptions = {}): BoundaryMoveResult {
   const tol = opts.tol ?? 0.3;
   const minOverlap = opts.minOverlap ?? 0.5;
   const minWidth = opts.minWidth ?? 1.0;

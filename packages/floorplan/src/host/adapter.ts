@@ -1214,7 +1214,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       const input0 = reserve ? { ...plain, options: { ...(plain.options ?? {}), skewRoomMinScale: k } } : plain;
       const joints = project.skewChains === true ? skewJointsOf(lg.bends, a.frame) : [];
       const input = joints.length ? { ...input0, skewJoints: joints } : input0;
-      parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile })) });
+      parts.push({ ...a, input, skew: lg.bends.map((bd) => ({ ...bd, profile, ...(block.teilung?.user ? { userTeilung: true as const } : {}) })) });
     }
     return {
       ok: true,
@@ -1252,7 +1252,7 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         const input0 = reserve ? { ...plain, options: { ...(plain.options ?? {}), skewRoomMinScale: k } } : plain;
         const joints = project.skewChains === true ? skewJointsOf(r.bends, a.frame) : [];
         const input = joints.length ? { ...input0, skewJoints: joints } : input0;
-        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}), ...(reserve ? { reserved: true } : {}) };
+        return { ok: true, parts: [{ ...a, input, skew: r.bends.map((b) => ({ ...b, profile, ...(block.teilung?.user ? { userTeilung: true as const } : {}) })) }], split: false, skewed: true, ...(hasNoise && !quiet ? { quietRetry: true as const } : {}), ...(reserve ? { reserved: true } : {}) };
       }
     }
   }

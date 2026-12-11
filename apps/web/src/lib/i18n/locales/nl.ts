@@ -5409,5 +5409,6 @@ const dict: Record<string, string> = {
   "Room moved – {room} is now smaller than its minimum area.": "Ruimte verplaatst – {room} is nu kleiner dan de minimale oppervlakte.",
   "{text} (leaves {room} too small)": "{text} (maakt {room} te klein)",
   "Release to add the narrow strip of the {from} to the {into}.": "Loslaten: de smalle strook van {from} wordt deel van {into}.",
+  "A unit would become too narrow to plan its rooms.": "Een woning zou te smal worden om de kamers te plannen.",
 };
 export default dict;

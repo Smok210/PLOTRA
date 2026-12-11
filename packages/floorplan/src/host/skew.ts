@@ -75,6 +75,11 @@ export interface SkewBend {
   knot?: { inner: PtM; innerRect: PtM };
   /** Profil-Eingaben des Plans (Land, Förderung, Modus, Überschreibungen): daraus kommen die Schwellen der Regelprüfung */
   profile?: Record<string, unknown>;
+  /**
+   * Teilung mit Vorgabe des Nutzers (Teilung.user, händisch bearbeitete Wohnungsgrenzen): an spitzen Ecken zuerst das Bauteilmodell
+   * (Stufe 4) statt der Stufen 1/2 (host/index.ts skewTry, Nutzer 11.12.2026)
+   */
+  userTeilung?: true;
 }
 
 const sub = (a: PtM, b: PtM): PtM => ({ x: a.x - b.x, y: a.y - b.y });
