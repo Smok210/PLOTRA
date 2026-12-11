@@ -60,6 +60,12 @@ const W_ERROR = 100;
 const W_MISSING = 1000;
 const W_SIZE = 1;
 const W_SKIP = 5;
+/**
+ * Nähe zur Tür (je m unter DOOR_NEAR_M, Mitte des Möbels zur Türmitte): Objekte an die Rückwand, die Fläche an der Tür bleibt frei
+ * (Nutzer 11.12.2026: Dusche nicht neben die Tür, das verschenkt Bewegungsfläche)
+ */
+const W_DOOR = 2;
+const DOOR_NEAR_M = 2;
 
 interface State { placed: FpModelFurniture[]; score: number }
 
@@ -96,6 +102,16 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
     for (const side of [1, -1]) obstacles.push([fpWallPoint(wall, dr.t - dr.width / 2, side * h), fpWallPoint(wall, dr.t + dr.width / 2, side * h), fpWallPoint(wall, dr.t + dr.width / 2, side * (h + dr.width)), fpWallPoint(wall, dr.t - dr.width / 2, side * (h + dr.width))]);
   }
   const roomId = [...roomIds][0] ?? '';
+  const doorAt: FpModelPt[] = part.doors.flatMap((dr) => {
+    const wall = part.walls.find((x) => x.id === dr.wallId);
+    return wall && dr.rooms.some((r) => r && roomIds.has(r)) ? [fpWallPoint(wall, dr.t, 0)] : [];
+  });
+  const nearDoor = (f: FpModelFurniture): number => {
+    const r = furnitureRect(part, f);
+    if (!r || !doorAt.length || !(type === 'BAD' || type === 'WC')) return 0;
+    const c: FpModelPt = [(r[0]![0] + r[2]![0]) / 2, (r[0]![1] + r[2]![1]) / 2];
+    return Math.max(0, DOOR_NEAR_M - Math.min(...doorAt.map((q) => Math.hypot(q[0] - c[0], q[1] - c[1])))) * W_DOOR;
+  };
 
   /** gültige Lagen eines Möbels (Größe e) bei den schon gestellten `placed`, über die Raumkanten verteilt */
   const slots = (e: CatalogEntry, gaps: readonly number[], placed: readonly FpModelFurniture[], id: string): FpModelFurniture[] => {
@@ -142,10 +158,17 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
     return checkClearances(probe, { subjects: new Set(placed.map((f) => f.id)) }).filter((x) => x.severity === 'error').length;
   };
 
-  let best: { placed: FpModelFurniture[]; score: number; errors: number; missing: number } | null = null;
+  type Best = { placed: FpModelFurniture[]; score: number; errors: number; missing: number; door: number };
+  const doorOf = (placed: readonly FpModelFurniture[]): number => placed.reduce((t, f) => t + nearDoor(f), 0);
+  // Bad/WC: einmal mit Abzug für Türnähe, einmal ohne (der Abzug darf die Strahlsuche nicht von fehlerfreien Anordnungen abbringen);
+  // gewählt wird nach fehlenden Pflichtmöbeln, Fehlern, dann Türnähe
+  const wet = doorAt.length > 0 && (type === 'BAD' || type === 'WC');
+  let best: Best | null = null;
+  for (const doorOn of wet ? [true, false] : [false]) {
+  let pass: Best | null = null;
   for (const prog of progs) {
     // eine Anordnung ohne Fehler und ohne fehlendes Pflichtmöbel reicht (Programme stehen nach Vorrang): spart die Ersatzprogramme
-    if (best && !best.errors && !best.missing) break;
+    if (pass && !pass.errors && !pass.missing) break;
     let beam: (State & { missing: number })[] = [{ placed: [], score: 0, missing: 0 }];
     prog.forEach((item, k) => {
       const id = newId(k);
@@ -158,7 +181,7 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
           if (!e) return;
           for (const f of slots(e, item.gaps ?? [0], st.placed, id)) {
             const placed = [...st.placed, f];
-            next.push({ placed, score: base + errorsOf(placed) * W_ERROR + si * W_SIZE, missing: st.missing });
+            next.push({ placed, score: base + errorsOf(placed) * W_ERROR + si * W_SIZE + (doorOn ? nearDoor(f) : 0), missing: st.missing });
             any = true;
           }
         });
@@ -170,7 +193,9 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
       beam = next.slice(0, BEAM);
     });
     const top = beam[0];
-    if (top && (!best || top.score < best.score)) best = { placed: top.placed, score: top.score, errors: errorsOf(top.placed), missing: top.missing };
+    if (top && (!pass || top.score < pass.score)) pass = { placed: top.placed, score: top.score, errors: errorsOf(top.placed), missing: top.missing, door: doorOf(top.placed) };
+  }
+  if (pass && (!best || pass.missing < best.missing || (pass.missing === best.missing && (pass.errors < best.errors || (pass.errors === best.errors && pass.door < best.door - 1e-6))))) best = pass;
   }
   if (!best?.placed.length) return null;
   return {

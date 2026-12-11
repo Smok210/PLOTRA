@@ -49,7 +49,9 @@ describe('Bewegungsfläche je Typ: frei gültig, verkürzt Fehler mit fehlendem 
       expect(front.min).toBe(min);
       // Hindernis 0,10 m näher als die Mindesttiefe vor der Vorderkante
       const y = T / 2 + gap + d + min - 0.1;
-      const blocked = room([at('m', type, w, d, 2.5, gap), block('x', 2.5, y)]);
+      // Dusche und Wanne: Einstieg auch versetzt (ZoneRule.slide) – das Hindernis reicht über die ganze Vorderkante
+      const slides = type === 'dusche' || type === 'badewanne';
+      const blocked = room([at('m', type, w, d, 2.5, gap), block('x', 2.5, y, slides ? w + 1.7 : 0.6)]);
       const err = of(checkClearances(blocked), 'm', 'MOEBEL-BEWEGUNG').find((f) => f.other === 'x');
       expect(err, 'verkürzt').toBeDefined();
       expect(err!.missing).toBeCloseTo(0.1, 3);
@@ -310,5 +312,30 @@ describe('barrierefrei (DIN 18040-2)', () => {
     const full = room([0.7, 1.9, 3.1, 4.3].flatMap((x, i) => [at(`s${i}`, 'kleiderschrank', 1.2, 1.5, x), facingSouth(`n${i}`, 'kleiderschrank', 1.2, 1.5, x, 3.9)]));
     expect(checkClearances(full, { mode: 'BF', roomPolys: new Map([['r1', poly]]) }).filter((f) => f.code === 'MOEBEL-WENDEN').map((f) => f.id)).toEqual(['r1']);
     expect(checkClearances(full, { mode: 'standard', roomPolys: new Map([['r1', poly]]) }).some((f) => f.code === 'MOEBEL-WENDEN')).toBe(false);
+  });
+});
+
+describe('Dusche in der Ecke (Nutzer 11.12.2026): Einstieg auch schräg vor der Dusche', () => {
+  // Bad 2,2 × 2,2 m licht: Dusche 0,90 in der Ecke Süd/West, WC an der Westwand 20 cm davor, Waschtisch an der Südwand 20 cm daneben
+  const W = 2.4, H = 2.4;
+  const bath = (furniture: CFurniture[]): CPart => ({
+    walls: [
+      { id: 'w1', a: [0, 0], b: [W, 0], thickness: T, kind: 'innen', roomLeft: 'r1' },
+      { id: 'w2', a: [0, 0], b: [0, H], thickness: T, kind: 'innen', roomRight: 'r1' },
+      { id: 'w3', a: [0, H], b: [W, H], thickness: T, kind: 'innen', roomRight: 'r1' },
+      { id: 'w4', a: [W, 0], b: [W, H], thickness: T, kind: 'innen', roomLeft: 'r1' }
+    ] as CPart['walls'],
+    doors: [], windows: [], furniture, rooms: [{ id: 'r1', type: 'BAD', at: [1.2, 1.2] }]
+  });
+  const shower = at('s', 'dusche', 0.9, 0.9, T / 2 + 0.45);
+  const basin = at('b', 'waschtisch', 0.6, 0.55, T / 2 + 0.9 + 0.2 + 0.3);
+  const wcAt = (y: number): CFurniture => ({ id: 'c', type: 'wc', roomId: 'r1', refWallId: 'w2', t: y, offset: -T / 2, rotation: 270, w: 0.4, d: 0.6 });
+  it('WC an der Seitenwand 20 cm vor der Dusche: keine Bewegungsfläche verletzt', () => {
+    const fs = checkClearances(bath([shower, basin, wcAt(T / 2 + 0.9 + 0.2 + 0.2)]));
+    expect(fs.filter((f) => f.severity === 'error').map((f) => `${f.code}:${f.id}:${f.other ?? ''}`)).toEqual([]);
+  });
+  it('WC direkt vor der ganzen Dusche (kein Einstieg von 30 cm frei): Befund bleibt', () => {
+    const wide: CFurniture = { ...wcAt(T / 2 + 0.9 + 0.3), w: 0.4, d: 1.9 };
+    expect(of(checkClearances(bath([shower, wide])), 's', 'MOEBEL-BEWEGUNG').length).toBe(1);
   });
 });

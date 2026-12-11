@@ -60,7 +60,10 @@ describe('Raum neu einrichten, Raumart-Vorschlag, Möbel ordnen', () => {
     for (const r of part0.rooms.filter((x) => x.unitId)) {
       const s = suggestRoomType(part0, r.id);
       const lit = part0.windows.some((w) => w.roomId === r.id);
-      if (!lit) expect(['BAD', 'WC', 'ABSTELL', 'HWR', null]).toContain(s);
+      // Raumfolge (11.12.2026): der Raum an der Wohnungstür bzw. ein Verteiler ohne Fenster ist Diele/Flur
+      const entrance = part0.doors.some((d) => d.kind === 'wohnungseingang' && d.rooms.includes(r.id));
+      if (entrance) expect(['DIELE', 'FLUR']).toContain(s);
+      else if (!lit) expect(['BAD', 'WC', 'ABSTELL', 'HWR', 'DIELE', 'FLUR', null]).toContain(s);
       else if (r.areaM2 >= 8) expect(['KUECHE', 'WOHNKUECHE', 'WOHNEN', 'SCHLAFEN', 'ZIMMER']).toContain(s);
     }
   });
