@@ -374,8 +374,11 @@ export const renderApi = {
   /** Bäume freistellen (Dok. 115 Stufe C) → Rendering mit Baumebenen */
   trees: (renderId: string) => http.post<Render>(`/render/${renderId}/trees`, {}, { timeout: TIMEOUT.render }),
   /** Bäume neu anordnen (Fuß x/y, Maßstab), optional angleichen → neues Rendering */
-  arrange: (renderId: string, body: { moves: { key: number; x: number; y: number; scale: number }[]; blend?: boolean }) =>
+  arrange: (renderId: string, body: { moves: { key: number; x: number; y: number; scale: number; remove?: boolean }[]; blend?: boolean }) =>
     http.post<Render>(`/render/${renderId}/arrange`, body, { timeout: TIMEOUT.render }),
+  /** neuen Baum pflanzen (Dok. 117 E4): Fuß im Bild, Bildhöhe, Weltfuß und Höhe in m → Rendering mit neuer, noch nicht eingefügter Ebene */
+  plant: (renderId: string, body: { x: number; y: number; heightFrac: number; world: { x: number; y: number; z: number }; height: number; species?: string }) =>
+    http.post<Render>(`/render/${renderId}/plant`, body, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })
 };

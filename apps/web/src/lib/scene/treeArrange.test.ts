@@ -39,3 +39,21 @@ describe('Bäume im Rendering verschieben (Dok. 115 Stufe C)', () => {
     expect(toScenario({ x: 3, z: -7 })).toEqual({ x: 3, y: 7 });
   });
 });
+
+describe('Pflanzen (Dok. 117 E4)', () => {
+  it('Klick auf den Boden → Weltfuß und Bildhöhe, über dem Horizont nichts', async () => {
+    const THREE = await import('three');
+    const { plantAt } = await import('./treeArrange');
+    const cam = new THREE.PerspectiveCamera(50, 4 / 3, 0.5, 2000);
+    cam.position.set(0, 1.6, 30);
+    cam.lookAt(0, 1.6, 0);
+    cam.updateMatrixWorld();
+    const vp = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    const near = plantAt(vp, 0.5, 0.8, 0, 10)!;
+    const far = plantAt(vp, 0.5, 0.6, 0, 10)!;
+    expect(near.world.y).toBeCloseTo(0);
+    expect(near.world.z).toBeGreaterThan(far.world.z);
+    expect(near.heightFrac).toBeGreaterThan(far.heightFrac);
+    expect(plantAt(vp, 0.5, 0.3, 0, 10)).toBeNull();
+  });
+});
