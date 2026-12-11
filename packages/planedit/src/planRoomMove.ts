@@ -83,6 +83,8 @@ export interface RoomMoveCandidate {
   walls: { a: FpModelPt; b: FpModelPt; door: boolean }[];
   /** Türen zwischen Ziel und Quelle, vor denen das Rechteck liegt (entfallen: die Quelle geht im Nachbarn auf) */
   dropDoors: string[];
+  /** vorab: Wand des Ziels in einen Nachbarn gerückt (Ziel zu schmal; roomDragPlan) – Lage, Wände und Türen gelten nach diesen Operationen */
+  prep?: PlanOp[];
   /** der Rest des Ziels liegt unter seiner Mindestfläche (Hinweis 'small') */
   small?: boolean;
   /** Lage nach gelockerten Regeln (Türen zu dritten Räumen entfallen, Zugang setzt die Automatik): roomDragPlan prüft die Erreichbarkeit */
@@ -586,7 +588,7 @@ export function roomMoveOps(part: FpModel, units: readonly FpUnit[], plan: Pick<
   if (!plan.removal) return [];
   const N = part.rooms.find((r) => r.id === plan.removal!.into);
   if (!N) return [];
-  const ops: PlanOp[] = cand.dropDoors.map((id): PlanOp => ({ op: 'door.remove', id }));
+  const ops: PlanOp[] = [...(cand.prep ?? []).map((o) => ({ ...o }) as PlanOp), ...cand.dropDoors.map((id): PlanOp => ({ op: 'door.remove', id }))];
   const draw = cand.walls.map((w, k): PlanOp => ({ op: 'wall.draw', id: ids(k), a: w.a, b: w.b, type: S.type, label: label(S), ...(w.door ? { door: true } : {}) }));
   const merge: PlanOp[] = [{ op: 'room.set', id: S.id, type: N.type, label: label(N) }];
   // mit stehen bleibender Wand ohne `clean`: sie hätte kurz die Diele auf beiden Seiten und ginge als Wandrest mit

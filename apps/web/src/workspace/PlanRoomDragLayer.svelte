@@ -49,6 +49,13 @@
     stroke-dasharray: none;
     stroke-opacity: 0.5;
   }
+  /* der Raum am Zeiger: läuft als Fläche mit, eingerastet wird an der gestrichelten Lage */
+  .room-drag path.ghost {
+    fill: var(--ui-select);
+    fill-opacity: 0.14;
+    stroke-dasharray: none;
+    stroke-opacity: 0.8;
+  }
   .room-drag path.active {
     fill: var(--ui-select);
     fill-opacity: 0.22;
