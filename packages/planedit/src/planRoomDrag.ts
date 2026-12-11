@@ -444,6 +444,8 @@ const ENTRANCE_OK: ReadonlySet<string> = new Set(['DIELE', 'FLUR', 'WOHNEN', 'WO
  * Ergebnis: Operationen und erreichte Fläche, null wenn die Wand nicht rückt.
  */
 function pushToArea(base: FpVariant, pre: readonly PlanOp[], skipped0: number, part: FpModel, roomId: string, at: FpModelPt, a0: number, want: number, w: FpModelWall): { push: PlanOp[]; got: number } | null {
+  // ganze Grenzlinie, wenn die Wand allein nicht rückt (Innenwand mit offener Fortsetzung)
+  const line = !wallChain(part, w.id);
   const grow = sideOfWall(w, at) > 0 ? -1 : 1;
   const l = Math.max(0.5, Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]));
   const need = want - a0;
@@ -451,7 +453,7 @@ function pushToArea(base: FpVariant, pre: readonly PlanOp[], skipped0: number, p
   let push: PlanOp[] = [];
   let got = a0;
   for (let it = 0; it < 4; it++) {
-    const p = wallPushPlan(base, pre, w.id, d);
+    const p = wallPushPlan(base, pre, w.id, d, { line });
     if (!p.ops.length) break;
     const r = applyPlanOps(base, [...pre, ...p.ops]);
     if (r.skipped > skipped0) break;
@@ -472,7 +474,7 @@ const movableWalls = (part: FpModel, roomId: string, not: string): FpModelWall[]
   const other = (w: FpModelWall): string | null => (w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null) ?? null;
   return part.walls.filter((w) => {
     const o = other(w);
-    return !!o && o !== not && (w.kind === 'innen' || w.kind === 'virtuell') && !w.fixed && part.rooms.find((r) => r.id === o)?.unitId === unit && !!wallChain(part, w.id);
+    return !!o && o !== not && (w.kind === 'innen' || w.kind === 'virtuell') && !w.fixed && part.rooms.find((r) => r.id === o)?.unitId === unit && !!(wallChain(part, w.id) ?? wallChain(part, w.id, { line: true }));
   });
 };
 

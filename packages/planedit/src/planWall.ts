@@ -120,7 +120,10 @@ export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean 
     let next: FpModelWall | null = null;
     if (others.length === 1 && colinear(axes.get(others[0]!.id)!) && !through(p, (id) => ids.has(id) || id === others[0]!.id)) {
       const o = axes.get(others[0]!.id)!;
-      if (o.w.kind !== w.kind || !(o.w.thickness > 0)) return null;
+      // Wandlinie: Innenwand und offene Raumgrenze (virtuell) auf einer Geraden wandern zusammen (Küche/Wohnen halb offen)
+      const soft = (k: string): boolean => k === 'innen' || k === 'virtuell';
+      if (opts.line && o.w.kind !== w.kind && soft(o.w.kind) && soft(w.kind) && unitOfWall(part, o.w) === unit) line = true;
+      else if (o.w.kind !== w.kind || !(o.w.thickness > 0)) return null;
       next = o.w;
     } else if (opts.line && others.length >= 2) {
       // Wandlinie: genau eine gleichgerichtete Fortsetzung, die übrigen Wände am Knoten stoßen von der Seite an (Innenwände bzw.
