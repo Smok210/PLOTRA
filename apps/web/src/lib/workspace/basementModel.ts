@@ -270,7 +270,8 @@ function snapRooms(lv: BasementLevel): BasementLevel {
 function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ring[] | null): FpVariant | null {
   // Kerne der Nachbarhäuser in derselben Tiefgarage wie die eigenen: feste Kernwände mit Treppe (Nutzer 10.12.2026: „die Treppenhäuser
   // der anderen Häuser sieht man nicht“)
-  const lv = coresOnAxis(snapRooms(lv0.otherCores.length ? { ...lv0, cores: [...lv0.cores, ...lv0.otherCores], coreDraw: [...lv0.coreDraw, ...lv0.otherCoreDraw], otherCores: [], otherCoreDraw: [] } : lv0), wallT);
+  const lvS = snapRooms(lv0.otherCores.length ? { ...lv0, cores: [...lv0.cores, ...lv0.otherCores], coreDraw: [...lv0.coreDraw, ...lv0.otherCoreDraw], otherCores: [], otherCoreDraw: [] } : lv0);
+  const lv = coresOnAxis(lvS, wallT);
   if (lv.outline.length !== 1) return null;
   const outlineRing = lv.outline[0]!;
   const axis = inset(outlineRing, wallT / 2);
@@ -285,6 +286,32 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
   for (const r of lv.otherRooms.filter((x) => x.kind in TYPE)) addRing(r.ring, WALL, 'aussen');
   // Abteile trennen leichte Wände (Lattenverschlag, 5 cm), Räume 20 cm
   for (const r of own) addRing(r.ring, r.kind === 'cellar' ? CELLAR_WALL : WALL, 'innen');
+  // Raumkanten auf dem Kernumriss der Engine (eine Wandstärke vor der Kernwand): coresOnAxis gibt jedem Raum am Kern den Streifen bis
+  // zur Achse, ein Raum mit verwinkeltem Umriss behielt aber manche Kante – eine zweite Wand vor dem Kern (Nutzer 11.12.2026: „die
+  // Nebenraumwände in der gleichen Flucht“). Sie rückt auf die Kernachse, die Enden schließen kurze Stücke quer über den Streifen
+  const ring0 = lv.cores === lvS.cores ? [] : lvS.cores;
+  const ringHit = (s: Seg): Pt | null => {
+    if (s.kind !== 'innen') return null;
+    for (const c of ring0)
+      for (let i = 0; i < c.length; i++) {
+        const p = c[i] as Pt, q = c[(i + 1) % c.length] as Pt;
+        const da = lineDist(s.a, p, q), db = lineDist(s.b, p, q);
+        if (!(da.d < 0.03 && db.d < 0.03 && da.s > -0.01 && da.s < 1.01 && db.s > -0.01 && db.s < 1.01)) continue;
+        const L = len(sub(q, p));
+        const n: Pt = [-(q[1] - p[1]) / L, (q[0] - p[0]) / L];
+        const m: Pt = [(s.a[0] + s.b[0]) / 2, (s.a[1] + s.b[1]) / 2];
+        const inn = pointInRing([m[0] + n[0] * 0.05, m[1] + n[1] * 0.05] as P, c) ? 1 : -1;
+        return [n[0] * inn * CORE_WALL, n[1] * inn * CORE_WALL];
+      }
+    return null;
+  };
+  if (ring0.length)
+    for (let i = segs.length - 1; i >= 0; i--) {
+      const s = segs[i]!, v = ringHit(s);
+      if (!v) continue;
+      const a2 = rp([s.a[0] + v[0], s.a[1] + v[1]]), b2 = rp([s.b[0] + v[0], s.b[1] + v[1]]);
+      segs.splice(i, 1, { ...s, a: a2, b: b2 }, { ...s, a: s.a, b: a2 }, { ...s, a: s.b, b: b2 });
+    }
 
   // Stücke auf der Außenwand entfallen; Enden an der Außenwand bis zu deren Achse
   // Spiel 30 cm: Hauskanten stehen oft leicht schräg zum Umriss (0,5°), die Raumkante lief dann 19…27 cm vor der Außenwand als eigene
@@ -354,7 +381,8 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
     const tiny = faces.filter((f) => f.area > 0 && f.area < 0.3 && pointInRing(faceSeed(f) as P, outlineRing));
     const drop = new Set<string>();
     for (const f of tiny) {
-      const w = walls0.filter((x) => f.wallIds.includes(x.id) && !x.id.startsWith('w') && !drop.has(x.id)).sort((x, y) => len(sub(y.b, y.a)) - len(sub(x.b, x.a)))[0];
+      // Kernwände und Wände fremder Räume bleiben (sonst fiel die lange Kernwand neben einem Eckzwickel weg)
+      const w = walls0.filter((x) => f.wallIds.includes(x.id) && !x.id.startsWith('w') && x.kind !== 'aussen' && !drop.has(x.id)).sort((x, y) => len(sub(y.b, y.a)) - len(sub(x.b, x.a)))[0];
       if (w) drop.add(w.id);
     }
     if (!drop.size) break;
