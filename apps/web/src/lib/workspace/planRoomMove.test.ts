@@ -264,7 +264,8 @@ describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
             const affected = part.furniture.filter((f) => src.has(f.roomId) || (f.group && part.furniture.find((x) => x.id === f.group && src.has(x.roomId))));
             const stayed = affected.filter((f) => !movedIds.has(f.id));
             expect(stayed.length, tag).toBe(st.left);
-            for (const f of stayed) expect(pose(p1.furniture.find((x) => x.id === f.id)!), `${tag} ${f.id}`).toBe(pose(f));
+            // (Tausch mit Größe: die Wand rückt – Stehengebliebenes an ihr wandert mit)
+            if (!c.push) for (const f of stayed) expect(pose(p1.furniture.find((x) => x.id === f.id)!), `${tag} ${f.id}`).toBe(pose(f));
           }
           movedGroups += movedIds.size ? 1 : 0;
           checked++;

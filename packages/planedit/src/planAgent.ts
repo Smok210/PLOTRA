@@ -23,6 +23,8 @@ import { roomDragPlan, roomDragStep } from './planRoomDrag.js';
 import { withModelAreas } from './planAreas.js';
 import { withEditedMetrics } from './planMetrics.js';
 import { diffPlanRooms } from './compare.js';
+import { autoFinish } from './planComplete.js';
+import { DEFAULT_ROOM_LABEL } from './planRoomEdit.js';
 
 type Pt = [number, number];
 
@@ -459,6 +461,8 @@ export interface PlanActionsInput {
   rotationDeg?: number;
   /** Kennungen, die im Abschnitt schon vergeben sind (Wände, Türen, …): neue Kennungen meiden sie */
   taken?: (id: string) => boolean;
+  /** jeden Befehl wie im Editor vervollständigen (Tür, Belichtung, Einrichtung, Möbel ordnen; planComplete.ts autoFinish); Vorgabe an */
+  auto?: boolean;
 }
 
 const GROUP_N = /^g(\d+)/;
@@ -568,11 +572,32 @@ export function planActions(input: PlanActionsInput, actions: readonly PlanActio
         outcomes.push({ index, action: label, ok: false, note: `Not possible on this plan (${after.skipped - before} of ${grouped.length} steps do not apply). ${out.note}`.trim(), ops: 0 });
         continue;
       }
-      acc.push(...grouped);
-      outcomes.push({ index, action: label, ok: true, note: out.note, ops: grouped.length });
+      // Automatik wie im Editor (Nutzerziel 10.12.2026): berührte Räume vervollständigen, im selben Schritt
+      let auto: PlanOp[] = [];
+      if (input.auto !== false) {
+        try {
+          auto = autoFinish(base, [...input.prior, ...acc], grouped, { newId: (prefix) => newId(prefix), labelOf: (t) => DEFAULT_ROOM_LABEL[t] ?? t, retypeNew: true }).map((o) => ({ ...o, group: g }) as PlanOp);
+          if (auto.length && applyPlanOps(base, [...input.prior, ...acc, ...grouped, ...auto]).skipped > after.skipped) auto = [];
+        } catch { auto = []; }
+      }
+      acc.push(...grouped, ...auto);
+      outcomes.push({ index, action: label, ok: true, note: auto.length ? `${out.note} Completed automatically: ${autoNote(auto)}.`.trim() : out.note, ops: grouped.length + auto.length });
     }
   });
   return { ops: acc, outcomes };
+}
+
+/** kurze Beschreibung der automatisch ergänzten Operationen (für den Bericht des Assistenten) */
+function autoNote(ops: readonly PlanOp[]): string {
+  const n = (k: string) => ops.filter((o) => o.op === k).length;
+  const parts: string[] = [];
+  if (n('room.rename')) parts.push(`${n('room.rename')} room type(s) set`);
+  if (n('door.add')) parts.push(`${n('door.add')} door(s) added`);
+  if (n('window.add') + n('window.resize')) parts.push(`${n('window.add')} window(s) added, ${n('window.resize')} widened`);
+  if (n('furniture.add')) parts.push(`${n('furniture.add')} piece(s) of furniture placed`);
+  if (n('furniture.remove')) parts.push(`${n('furniture.remove')} unfitting piece(s) removed`);
+  if (n('furniture.move')) parts.push(`${n('furniture.move')} piece(s) rearranged`);
+  return parts.join(', ');
 }
 
 interface StepCtx { rot: number; newId: (prefix: string) => string; priorAll: PlanOp[] }

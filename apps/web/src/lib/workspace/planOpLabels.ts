@@ -182,7 +182,7 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
     const tool = group.length === 1 ? groupKind(group[0]!.op.group) : null;
     const ai = aiGroup(group[0]!.op.group);
     // Schritte des Assistenten mit mehreren Operationen ohne Werkzeug: „n Änderungen in einem Schritt“ wie im Editor
-    out.push({ index: i, count: group.length, ...(ai ? { ai } : {}), text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' && tool !== 'merge' && tool !== 'furnish' && tool !== 'tidy' ? group[0]!.text : groupText(group) });
+    out.push({ index: i, count: group.length, ...(ai ? { ai } : {}), text: group.length === 1 && tool !== 'rect' && tool !== 'polygon' && tool !== 'room' && tool !== 'roommove' && tool !== 'roomswap' && tool !== 'absorb' && tool !== 'merge' && tool !== 'furnish' && tool !== 'tidy' && tool !== 'complete' ? group[0]!.text : groupText(group) });
     i = end;
   }
   return out;
@@ -191,7 +191,7 @@ export function describeChanges(base: FpVariant, ops: readonly PlanOp[]): Change
 function groupText(group: readonly OpLabel[]): OpText {
   const n = group.length;
   // Raum löschen: Ort aus der ersten Wand („Removed wall ({place})“, zwischen den beiden Räumen)
-  if (groupKind(group[0]!.op.group) === 'room' && group.every((l) => l.op.op === 'wall.remove')) {
+  if (groupKind(group[0]!.op.group) === 'room' && group[0]!.op.op === 'wall.remove') {
     const between = group[0]!.text.values?.place;
     return typeof between === 'object' ? { key: 'Removed a room ({place})', values: { place: between } } : { key: 'Removed a room' };
   }
@@ -213,6 +213,8 @@ function groupText(group: readonly OpLabel[]): OpText {
   }
   // Möbel ordnen (planRoomDrag.ts tidyFurniture)
   if (gk === 'tidy') return { key: 'Rearranged furniture ({n} moves)', values: { n: group.length } };
+  // Plan vervollständigen (planComplete.ts)
+  if (gk === 'complete') return { key: 'Completed the plan ({n} steps)', values: { n: group.length } };
   // Räume zusammengelegt (Mehrfachauswahl, Nutzer 9.12.2026)
   if (gk === 'merge') return { key: 'Joined rooms' };
   // Flurstreifen aufgenommen (planStripAbsorb.ts): Ort aus der gelöschten Raumwand („zwischen Flur und Wohnküche“)

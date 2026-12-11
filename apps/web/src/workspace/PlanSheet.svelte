@@ -60,6 +60,7 @@
   import { WET_TYPES } from '../lib/workspace/planRoomMove';
   import { FURNITURE_CATALOG, addPlacement, catalogFor, editId, entryOf, familyOf, modelIds, swapOptions, swapPlacement, type CatalogEntry } from '../lib/workspace/planFurniture';
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
+  import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
@@ -569,7 +570,7 @@
     const item = detailed.find((x) => x.blockIndex === c.blockIndex);
     if (item) planEditor.begin(building.id, c.blockIndex, item.variant);
     editBlock = c.blockIndex;
-    if (!planEditor.pushGroup(building.id, c.blockIndex, c.ops, c.kind)) return;
+    if (!planEditor.pushGroup(building.id, c.blockIndex, withAuto(c.blockIndex, c.ops, true), c.kind)) return;
     const parts = partsOf(c.blockIndex) ?? [];
     const ids = new Set(c.ops.map((o) => o.id));
     const room = parts.flatMap((p) => p.rooms).find((r) => ids.has(r.id.replace(/\.r\d*$/, '')) && /\.r\d*$/.test(r.id));
@@ -857,14 +858,23 @@
   function retypeRoom(type: string) {
     const key = ROOM_TYPES.find(([ty]) => ty === type)?.[1];
     if (!(sel?.kind === 'room' && key && type !== sel.room.type) || !building) return;
+    const bi = sel.blockIndex;
     const rename: PlanOp = { op: 'room.rename', id: sel.id, type, label: t(key).replace(/^.*· /, '') };
-    // leerer Raum (neu gezeichnet): Standardeinrichtung der Raumart, beste geprüfte Anordnung (planFurnish.ts, Nutzerwunsch 10.12.)
-    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
-    const room = !sel.common && !sel.part.furniture.some((f) => f.roomId === sel.id) && it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
-    const furn = room ? furnishRoom(sel.part, room.room.polygon, type, (k) => newId(sel.blockIndex, 'nf', `furniture:std:${sel.id}:${k}`)) : null;
-    if (!furn?.ops.length) { pushOp(sel.blockIndex, rename); return; }
-    editBlock = sel.blockIndex;
-    planEditor.pushGroup(building.id, sel.blockIndex, [rename, ...furn.ops], 'furnish');
+    // neue Raumart = neue Einrichtung (Nutzerziel 10.12.2026): die beste geprüfte Standardeinrichtung ersetzt die bisherigen Möbel;
+    // Raumarten ohne Möbelprogramm (Flur, Abstellraum) werden geräumt. Danach Tür und Belichtung (withAuto)
+    const it = shown.find((x) => x.blockIndex === bi);
+    const room = !sel.common && it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
+    let furn: PlanOp[] = [];
+    if (room && !sel.common) {
+      const r = refurnishRoom(sel.part, room.room.polygon, sel.id, type, (k) => newId(bi, 'nf', `furniture:std:${sel.id}:${k}`));
+      if (r) furn = r.all;
+      else if (!FURNISH_PROGRAMMES[type]) {
+        const inRoom = sel.part.furniture.filter((f) => f.roomId === sel.id);
+        furn = inRoom.filter((f) => f.group === undefined || f.group === f.id || !inRoom.some((m) => m.id === f.group)).map((f): PlanOp => ({ op: 'furniture.remove', id: f.id }));
+      }
+    }
+    editBlock = bi;
+    planEditor.pushGroup(building.id, bi, withAuto(bi, [rename, ...furn]), 'furnish');
   }
   /** Raum neu einrichten (planFurnish.ts): Möbel des Raums durch die beste geprüfte Standardeinrichtung seiner Raumart ersetzen */
   function refurnishSel() {
@@ -907,10 +917,30 @@
     const n = building ? (planEditor.entry(building.id, blockIndex)?.ops.length ?? 0) : 0;
     return editId(prefix, `${seed}:${n}`, (id) => ids.has(id) || ids.has(`${id}.r`) || ids.has(`${id}.d`));
   }
+  /** Name einer Raumart in der Sprache der Oberfläche */
+  const roomTypeLabel = (type: string): string => { const k = ROOM_TYPES.find(([ty]) => ty === type)?.[1]; return k ? t(k).replace(/^.*· /, '') : type; };
+  /**
+   * Automatik (Nutzerziel 10.12.2026, planComplete.ts autoFinish): an die Operationen eines Schritts die Vervollständigung der berührten
+   * Räume anhängen – Raumart neuer Räume, Tür, Belichtung, Einrichtung, Möbel ordnen. Ein Rückgängig-Schritt; Fehler der Automatik
+   * lassen den Schritt selbst unberührt.
+   */
+  function withAuto(bi: number, ops: readonly PlanOp[], retypeNew = false): PlanOp[] {
+    const base = building ? baseOf(bi) : null;
+    if (!building || !base || !ops.length) return [...ops];
+    try {
+      const prev = planEditor.entry(building.id, bi)?.ops ?? [];
+      return [...ops, ...autoFinish(base, prev, ops, { newId: (prefix, seed) => newId(bi, prefix, `auto:${seed}`), labelOf: roomTypeLabel, retypeNew })];
+    } catch (err) {
+      console.warn('autoFinish', err);
+      return [...ops];
+    }
+  }
   function removeWallSel() {
     if (sel?.kind !== 'wall' || !sel.removable) return;
     // Wandreste, die danach nichts mehr trennen und nichts tragen, gehen mit (Statuszeile meldet sie)
-    pushOp(sel.blockIndex, { op: 'wall.remove', id: sel.id, clean: true });
+    editBlock = sel.blockIndex;
+    const ops = withAuto(sel.blockIndex, [{ op: 'wall.remove', id: sel.id, clean: true }]);
+    if (building) planEditor.pushGroup(building.id, sel.blockIndex, ops, ops.length > 1 ? 'room' : undefined);
     planEditor.selection = null;
   }
   /** Raum löschen: alle löschbaren Wände zum gewählten Nachbarn als ein Rückgängig-Schritt; der größere Raum bleibt mit seiner Art */
@@ -918,7 +948,7 @@
     if (sel?.kind !== 'room' || !building || !sel.removal || !('walls' in sel.removal)) return;
     // Nachbar aus der Auswahl (sonst der mit der längsten gemeinsamen Grenze); Wandstücke werden gekürzt (wall.trim), ganze Wände gelöscht
     const ops = (into ? sel.intoOptions.find((o) => o.into === into)?.ops : undefined) ?? sel.removal.ops ?? sel.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }));
-    if (planEditor.pushGroup(building.id, sel.blockIndex, ops.map((o) => ({ ...o }) as PlanOp), 'room')) planEditor.selection = null;
+    if (planEditor.pushGroup(building.id, sel.blockIndex, withAuto(sel.blockIndex, ops.map((o) => ({ ...o }) as PlanOp)), 'room')) planEditor.selection = null;
   }
   // ---- Mehrfachauswahl: löschen, Räume zusammenlegen, Möbel gemeinsam verschieben (Nutzer 9.12.2026) ----
   /** gewählte Möbel gemeinsam ziehen */
@@ -983,7 +1013,7 @@
     const r = mergeRoomOps(sel.blockIndex, ids);
     if (!r) { noteRoom(t('Only neighbouring rooms of the same apartment can be joined.')); return; }
     const bi = sel.blockIndex;
-    if (!planEditor.pushGroup(building.id, bi, r.ops, 'merge')) return;
+    if (!planEditor.pushGroup(building.id, bi, withAuto(bi, r.ops), 'merge')) return;
     multi = null;
     // der übrig gebliebene Raum ist gewählt
     const now = partsOf(bi) ?? [];
@@ -1021,7 +1051,7 @@
       }
     }
     if (!ops.length) { noteRoom(t('None of the selected items can be deleted.')); return true; }
-    if (planEditor.pushGroup(building.id, bi, ops, sel.kind === 'room' ? 'room' : undefined)) { multi = null; planEditor.selection = null; }
+    if (planEditor.pushGroup(building.id, bi, sel.kind === 'room' ? withAuto(bi, ops) : ops, sel.kind === 'room' ? 'room' : undefined)) { multi = null; planEditor.selection = null; }
     return true;
   }
   // ---- Raum ziehen: tauschen bzw. versetzen (planRoomDrag.ts, Nutzerwunsch 20.11.) ----
@@ -1120,7 +1150,7 @@
     const ops = step.ops;
     if (!ops.length) return;
     editBlock = blockIndex;
-    if (!planEditor.pushGroup(building.id, blockIndex, ops, cand.kind === 'swap' ? 'roomswap' : 'roommove')) return;
+    if (!planEditor.pushGroup(building.id, blockIndex, withAuto(blockIndex, ops), cand.kind === 'swap' ? 'roomswap' : 'roommove')) return;
     const now = partsOf(blockIndex) ?? [];
     const id = cand.kind === 'swap' ? cand.target : cand.walls.map((_, k) => `${idOf('wall', k)}.r`).find((x) => now.some((p) => p.rooms.some((r) => r.id === x)));
     planEditor.selection = id ? { key: planEditKey(building.id, blockIndex), kind: 'room', id } : null;
@@ -1130,6 +1160,7 @@
     // Konfliktlage (Nutzerentscheidung 20.11.): ausgeführt, die Begründung in der Statuszeile, die Befunde wie üblich
     const why = conflictText(cand, part, units);
     if (why) noteRoom(t('Room moved – {why}. Please rearrange or remove the furniture.', { why }));
+    else if (cand.notes.includes('small')) noteRoom(t('Room moved – {room} is now smaller than its minimum area.', { room: dtoRoomOf({ units }, part, cand.target)?.room.label ?? '' }));
     else noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
   }
   /** Auswahl in der Leiste (Tastatur): Tausch bzw. Lage nach Index in den Kandidaten des gewählten Raums */
@@ -1154,13 +1185,14 @@
     return c.conflict.length > 1 ? `${why} (+${c.conflict.length - 1})` : why;
   }
   function roomCandText(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
-    const base = roomCandBase(c, part, units);
+    const b0 = roomCandBase(c, part, units);
+    const base = c.notes.includes('small') ? t('{text} (leaves {room} too small)', { text: b0, room: dtoRoomOf({ units }, part, c.target)?.room.label ?? '' }) : b0;
     const why = conflictText(c, part, units);
     return why ? t('{text} – with conflict: {why}', { text: base, why }) : base;
   }
   function roomCandBase(c: RoomMoveCand, part: FpModel, units: FpUnit[]): string {
     const room = dtoRoomOf({ units }, part, c.target)?.room.label ?? '';
-    if (c.kind === 'swap') return c.notes.length ? t('{room} (away from the pipes)', { room }) : room;
+    if (c.kind === 'swap') return c.notes.includes('shaft') ? t('{room} (away from the pipes)', { room }) : room;
     const area = formatNumber(c.area, 1);
     const next = c.next ? (dtoRoomOf({ units }, part, c.next)?.room.label ?? null) : null;
     if (next) return c.walls.length === 1 ? t('{room} · across the end next to {next}, {area} m²', { room, next, area }) : t('{room} · in the corner next to {next}, {area} m²', { room, next, area });

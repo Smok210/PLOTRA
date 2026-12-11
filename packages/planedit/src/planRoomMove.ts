@@ -53,7 +53,8 @@ const r4 = (n: number): number => Math.round(n * 10000) / 10000;
 const rp = (p: Pt): FpModelPt => [r4(p[0]), r4(p[1])];
 
 /** Hinweis zu einem Kandidaten: Sanitärraum fern vom Schacht bzw. von den bisherigen Nassräumen */
-export type RoomMoveNote = 'shaft';
+/** 'shaft': Bad fern der Leitungen; 'small': der Zielraum fällt unter seine Mindestfläche (nur gelockerte Lagen) */
+export type RoomMoveNote = 'shaft' | 'small';
 /** Grund, warum es keine Lage zum Versetzen gibt ('blocked': die bisherige Fläche kann nicht im Nachbarn aufgehen; 'nospot': keine Lage ohne neue Fehler an Möbeln – beide setzt die Oberfläche nach dem Nachrechnen, apps/web planRoomDrag.ts) */
 export type RoomMoveReason = 'nounit' | 'nograph' | 'noneighbor' | 'entrance' | 'blocked' | 'nospot';
 
@@ -62,6 +63,11 @@ export interface RoomSwapCandidate {
   /** Zielraum (Modellkennung) */
   target: string;
   notes: RoomMoveNote[];
+  /**
+   * Tausch mit Größe (Nutzerziel 10.12.2026 „Räume überall hinschieben“): Nachbarräume, die für einen einfachen Tausch nicht passen,
+   * tauschen Lage und Art, und die gemeinsame Wand rückt so, dass jeder seine Fläche behält (wall.move nach dem Tausch)
+   */
+  push?: PlanOp[];
 }
 export interface RoomMoveCandidate {
   kind: 'move';
@@ -77,6 +83,10 @@ export interface RoomMoveCandidate {
   walls: { a: FpModelPt; b: FpModelPt; door: boolean }[];
   /** Türen zwischen Ziel und Quelle, vor denen das Rechteck liegt (entfallen: die Quelle geht im Nachbarn auf) */
   dropDoors: string[];
+  /** der Rest des Ziels liegt unter seiner Mindestfläche (Hinweis 'small') */
+  small?: boolean;
+  /** Lage nach gelockerten Regeln (Türen zu dritten Räumen entfallen, Zugang setzt die Automatik): roomDragPlan prüft die Erreichbarkeit */
+  relaxed?: boolean;
   /**
    * Türen des Ziels zu einem dritten Raum X, vor denen das Rechteck liegt und die auf die Wand zwischen X und der bisherigen Fläche der
    * Quelle wandern (die Quelle geht im Ziel auf – Nutzerwunsch 22.11.: Abstellraum ans Ende der Diele, der Flur reicht dann zur
@@ -223,8 +233,15 @@ export function roomMoveCandidates(part: FpModel, units: readonly FpUnit[], room
     for (const T of others) {
       const fT = faceOf(T.id);
       if (!fT || fT.clearHoles.length || fT.pinched) continue;
-      for (const c of moveSpots(part, S, T, fT, A0, dS, removed, windowsOf(T.id).length > 0, removal.into)) {
+      let spots = moveSpots(part, S, T, fT, A0, dS, removed, windowsOf(T.id).length > 0, removal.into);
+      // kein Platz nach den strengen Regeln und kein Tausch: gelockert (Fläche ±25 %, Nebenraum auch an einem Fenster, verdeckte Tür
+      // entfällt) – Nutzerziel 10.12.2026 „Räume überall in der Wohnung hinschieben“
+      let relaxed = false;
+      if (!spots.length && !out.some((o) => o.target === T.id)) { spots = moveSpots(part, S, T, fT, A0, dS, removed, windowsOf(T.id).length > 0, removal.into, true); relaxed = true; }
+      for (const c0 of spots) {
+        const c = relaxed ? { ...c0, relaxed: true } : c0;
         const notes: RoomMoveNote[] = WET_TYPES.has(S.type) && !nearWet(c.rect as Pt[]) ? ['shaft'] : [];
+        if (c.small) notes.push('small');
         // gleiche Lage über eine andere Ecke: nur einmal
         if (out.some((o) => o.kind === 'move' && o.target === T.id && o.rect.every((p, i) => dist(p as Pt, c.rect[i] as Pt) < 0.05 || c.rect.some((q) => dist(q as Pt, p as Pt) < 0.05)))) continue;
         out.push({ ...c, notes });
@@ -235,7 +252,7 @@ export function roomMoveCandidates(part: FpModel, units: readonly FpUnit[], room
 }
 
 /** Lagen im Zielraum T: an jeder rechten, konvexen Ecke der lichten Fläche ein Rechteck nach den Maßen der Quelle */
-function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms'][number], fT: Face, A0: number, dS: { w: number; l: number }, removed: ReadonlySet<string>, tWindows: boolean, intoId: string | null = null): Omit<RoomMoveCandidate, 'notes'>[] {
+function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms'][number], fT: Face, A0: number, dS: { w: number; l: number }, removed: ReadonlySet<string>, tWindows: boolean, intoId: string | null = null, relax = false): Omit<RoomMoveCandidate, 'notes'>[] {
   const ring = fT.clear as Pt[];
   const n = ring.length;
   const out: Omit<RoomMoveCandidate, 'notes'>[] = [];
@@ -302,20 +319,24 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       const area = a * b;
       // Nische (Rechteck bis an die Kanten der Ecke): ihre Größe gibt der Grundriss vor – bis 25 % Abweichung, nicht unter dem Mindestmaß
       const niche = k >= exactFrom && k < exactFrom + 2;
-      if (Math.abs(area - A0) > (niche ? ROOM_MOVE_NICHE_TOL : ROOM_MOVE_AREA_TOL) * A0 + 1e-6 || area < roomMinArea(S.type) - 1e-6) continue;
+      if (Math.abs(area - A0) > (niche ? ROOM_MOVE_NICHE_TOL : ROOM_MOVE_AREA_TOL) * (relax ? 2.5 : 1) * A0 + 1e-6 || area < roomMinArea(S.type) - 1e-6) continue;
       const rect: Pt[] = [at(0, 0), at(a, 0), at(a, b), at(0, b)];
       // Rechteck in T (Ring gegen den Uhrzeigersinn: u × v > 0)
       const rr = cross(u, v) > 0 ? rect : [rect[0]!, rect[3]!, rect[2]!, rect[1]!];
       if (insideShare(rr, fT) < 0.995) continue;
       // Restraum: Fläche und Durchgang
       const wallBand = (spanV ? 0 : a + NEW_WALL_M) * NEW_WALL_M + (spanU ? 0 : b + NEW_WALL_M) * NEW_WALL_M;
-      const rest = fT.area - area - wallBand;
-      if (rest < Math.max(roomMinArea(T.type), 1) - 1e-6) continue;
+      // geht die bisherige Fläche der Quelle in T auf (Nachbar), zählt sie zum Rest
+      const rest = fT.area - area - wallBand + (T.id === intoId ? A0 : 0);
+      // gelockert: der Rest darf unter die Mindestfläche fallen (bis 60 %), die Lage trägt dann den Hinweis 'small'
+      const restMin = Math.max(roomMinArea(T.type), 1);
+      if (rest < (relax ? Math.max(0.6 * restMin, 1) : restMin) - 1e-6) continue;
+      const small = rest < restMin - 1e-6;
       // Türen und Fenster am Rand von T: Türen samt Pfeiler und Aufschlagfläche frei; Fenster nach Bedarf
-      const cover = coverage(part, T.id, S.id, rr, T.id === intoId);
+      const cover = coverage(part, T.id, S.id, rr, T.id === intoId, relax);
       if (cover.door) continue;
       if (habS && !cover.window) continue;
-      if (!habS && cover.window) continue;
+      if (!habS && cover.window && !relax) continue;
       if (HABITABLE.has(T.type) && tWindows && cover.allWindows) continue;
       // neue Wände (Achsen): quer zu u bei s = a + ½ Stärke, quer zu v bei t = b + ½ Stärke; Enden auf den Achsen der Eckwände
       const h = NEW_WALL_M / 2;
@@ -370,14 +391,15 @@ function moveSpots(part: FpModel, S: FpModel['rooms'][number], T: FpModel['rooms
       if (keptDoor) di = -2;
       if (di === -1 || !ws.length) continue;
       const doorFirst = di < 0 ? ws : [ws[di]!, ...ws.filter((_, k) => k !== di)];
-      const score = Math.abs(area - A0) / A0 + 0.3 * Math.abs(Math.log(Math.max(a, b) / Math.min(a, b)) - ratioS) - 0.05 * aligned;
+      // zu kleiner Rest nur, wenn es nichts anderes gibt
+      const score = Math.abs(area - A0) / A0 + 0.3 * Math.abs(Math.log(Math.max(a, b) / Math.min(a, b)) - ratioS) - 0.05 * aligned + (small ? 1 : 0);
       const key = spanU || spanV ? 'span' : 'corner';
       const prev = best.get(key);
       if (prev && prev.score <= score + 1e-9) continue;
       best.set(key, {
         score, c: {
           kind: 'move', target: T.id, rect: rr.map(rp), area: Math.round(area * 100) / 100, a: r4(a), b: r4(b),
-          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: di >= 0 && k === 0 })), dropDoors: cover.drop, ...(cover.move.length ? { moveDoors: cover.move } : {}), ...(keep.length ? { keepWalls: keep } : {}), ...(extend.length ? { extendWalls: extend } : {}), next: neighbourOf(part, S, T.id, rr)
+          walls: doorFirst.map((w, k) => ({ a: rp(w.a), b: rp(w.b), door: di >= 0 && k === 0 })), dropDoors: cover.drop, ...(cover.move.length ? { moveDoors: cover.move } : {}), ...(keep.length ? { keepWalls: keep } : {}), ...(extend.length ? { extendWalls: extend } : {}), next: neighbourOf(part, S, T.id, rr), ...(small ? { small: true } : {})
         }
       });
     }
@@ -469,7 +491,7 @@ function fitRect(a0: number, b0: number, A0: number, reachU: (t: number) => numb
 /**
  * Was das Rechteck am Rand von T verdeckt: Türen (samt Pfeiler und Aufschlagfläche auf der Seite von T), Fenster (eines, alle)
  */
-function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[], intoT = false): { door: boolean; drop: string[]; move: { id: string; wallId: string; t: number }[]; window: boolean; allWindows: boolean } {
+function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[], intoT = false, relax = false): { door: boolean; drop: string[]; move: { id: string; wallId: string; t: number }[]; window: boolean; allWindows: boolean } {
   const inflate = (r: readonly Pt[], k: number): Pt[] => {
     const cx = r.reduce((s, p) => s + p[0], 0) / r.length, cy = r.reduce((s, p) => s + p[1], 0) / r.length;
     return r.map((p) => { const d = unit(sub(p, [cx, cy])); return add(p, mul(d, k * Math.SQRT2)); });
@@ -515,6 +537,9 @@ function coverage(part: FpModel, tId: string, sId: string, rect: readonly Pt[], 
           const x = d.kind === 'innen' ? d.rooms.find((r) => !!r && r !== tId) : undefined;
           const to = intoT && x && x !== sId ? toSource(x, d.width) : null;
           if (to) { if (!move.some((m) => m.id === d.id)) move.push({ id: d.id, ...to }); }
+          // gelockert: eine Innentür zu einem dritten Raum entfällt; den Zugang setzt die Automatik neu (planComplete.ts, nachgerechnet
+          // in roomDragPlan)
+          else if (relax && d.kind === 'innen') { if (!drop.includes(d.id)) drop.push(d.id); }
           else door = true;
         }
       }
@@ -554,7 +579,8 @@ export function roomMoveOps(part: FpModel, units: readonly FpUnit[], plan: Pick<
   if (cand.kind === 'swap') {
     return [
       { op: 'room.set', id: S.id, type: T.type, label: label(T) },
-      { op: 'room.set', id: T.id, type: S.type, label: label(S) }
+      { op: 'room.set', id: T.id, type: S.type, label: label(S) },
+      ...(cand.push ?? []).map((o) => ({ ...o }) as PlanOp)
     ];
   }
   if (!plan.removal) return [];

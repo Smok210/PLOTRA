@@ -7,7 +7,11 @@
 //   Versetzen gehört sie dann zum Nachbarn, der die alte Fläche übernimmt); die Oberfläche meldet die Zahl.
 
 import { applyPlanOps, dtoRoomOf, furnitureBack, furnitureRect, placeFurniture, rectsOverlap, type PlanOp } from './planEdit.js';
-import { roomMoveCandidates, roomMoveOps, type RoomMoveCand, type RoomMoveCandidates, type RoomMoveConflict } from './planRoomMove.js';
+import { roomMinArea, roomMoveCandidates, roomMoveOps, type RoomMoveCand, type RoomMoveCandidates, type RoomMoveConflict } from './planRoomMove.js';
+import { wallPushPlan } from './planRoomPush.js';
+import { wallChain } from './planWall.js';
+import { HABITABLE as HABITABLE_TYPES } from './planOpening.js';
+import { completePlan } from './planComplete.js';
 import { toLocal } from './planWall.js';
 import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
 import { checkClearances } from '@plotra/engine/clearances';
@@ -171,6 +175,20 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
   const core = roomMoveOps(part, units, plan, cand, (k) => newId('wall', k));
   if (!core.length) return { ops: [], left: 0 };
   const count = (gs: readonly FpModelFurniture[][]) => gs.reduce((t, g) => t + g.length, 0);
+  if (cand.kind === 'swap' && cand.push?.length) {
+    // Tausch mit Größe: Möbel nach dem Verschieben der Wand tauschen (Lagen im neuen Zuschnitt)
+    const gS = groupsIn(part, plan.source), gT = groupsIn(part, cand.target);
+    if (!gS.length && !gT.length) return { ops: core, left: 0 };
+    const r = applyPlanOps(base, [...ops, ...core]);
+    const after = r.parts?.find((p) => p.rooms.some((x) => x.id === cand.target) && p.rooms.some((x) => x.id === plan.source));
+    if (!after) return { ops: core, left: count(gS) + count(gT) };
+    const ids = new Set([...gS, ...gT].flat().map((f) => f.id));
+    const sim: FpModel = { ...after, furniture: after.furniture.filter((f) => !ids.has(f.id)) };
+    const live = (g: readonly FpModelFurniture[]) => g.map((f) => after.furniture.find((x) => x.id === f.id)).filter((x): x is FpModelFurniture => !!x);
+    const toT = moveGroups(sim, after, r.variant.units, cand.target, gS.map(live).filter((g) => g.length), true);
+    const toS = moveGroups(sim, after, r.variant.units, plan.source, gT.map(live).filter((g) => g.length), true);
+    return { ops: [...core, ...toT.ops, ...toS.ops], left: count(toT.left) + count(toS.left) };
+  }
   if (cand.kind === 'swap') {
     const gS = groupsIn(part, plan.source), gT = groupsIn(part, cand.target);
     if (!gS.length && !gT.length) return { ops: core, left: 0 };
@@ -215,7 +233,10 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
  * nur diese Räume. Ergebnis: furniture.move je bewegtem Möbel, Zahl der verbesserten und der verbleibenden Gruppen mit Fehlern.
  */
 export function tidyFurniture(part: FpModel, units: readonly FpUnit[], only?: ReadonlySet<string>): { ops: PlanOp[]; fixed: number; left: number } {
-  const bad = new Set(checkClearances(part).filter((x) => x.severity === 'error').map((x) => x.id));
+  // nur die Möbel der gewählten Räume prüfen (samt Gruppen): bei `only` ein Bruchteil der Rechenzeit
+  const subjects = only ? new Set(part.furniture.filter((f) => only.has(f.roomId) || part.furniture.some((m) => m.id === f.group && only.has(m.roomId))).map((f) => f.id)) : undefined;
+  if (subjects && !subjects.size) return { ops: [], fixed: 0, left: 0 };
+  const bad = new Set(checkClearances(part, subjects ? { subjects } : {}).filter((x) => x.severity === 'error').map((x) => x.id));
   const mainOf = (f: FpModelFurniture): FpModelFurniture => (f.group && f.group !== f.id ? (part.furniture.find((x) => x.id === f.group) ?? f) : f);
   const mains = [...new Set(part.furniture.filter((f) => bad.has(f.id)).map(mainOf))].filter((m) => !only || only.has(m.roomId));
   const sim: FpModel = { ...part, furniture: [...part.furniture] };
@@ -246,8 +267,10 @@ export const roomDragOps = (...a: Parameters<typeof roomDragStep>): PlanOp[] => 
  * es keine Lagen zum Versetzen (Grund 'blocked'); Tauschen bleibt.
  */
 export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], roomId: string): RoomMoveCandidates {
-  const plan = roomMoveCandidates(part, units, roomId);
-  if (!plan.removal || !plan.candidates.some((c) => c.kind === 'move')) return plan;
+  const plan0 = roomMoveCandidates(part, units, roomId);
+  const sized = sizedSwaps(base, ops, part, plan0);
+  const plan: RoomMoveCandidates = sized.length ? { ...plan0, candidates: [...plan0.candidates, ...sized] } : plan0;
+  if (!plan.removal || !plan.candidates.some((c) => c.kind === 'move')) return sized.length && plan.reason !== 'entrance' ? { ...plan, reason: undefined } as RoomMoveCandidates : plan;
   const N = part.rooms.find((r) => r.id === plan.removal!.into);
   const label = N ? (dtoRoomOf({ units: units as FpUnit[] }, part, N.id)?.room.label ?? N.type) : '';
   const check = ([{ op: 'room.set', id: roomId, type: N?.type, label }, ...plan.removal.walls.map((id): PlanOp => ({ op: 'wall.remove', id, clean: true }))] as PlanOp[]).map((o): PlanOp => ({ ...o, group: 'g0:roommove' }));
@@ -268,6 +291,17 @@ export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpMo
     const r = applyPlanOps(base, [...ops, ...st.ops.map((o) => ({ ...o, group: 'g0:roommove' }))]);
     const p1 = r.parts?.find((p) => p.walls[0]?.id === part.walls[0]?.id);
     if (r.skipped !== r0.skipped || !p1) continue;
+    // gelockerte Lage: entfallene Türen muss die Automatik ersetzen können – sonst bliebe ein Raum ohne Zugang
+    if (c.relaxed) {
+      const done = completePlan(base, [...ops, ...st.ops], { newId: (p, seed) => `${SIM_ID}${p}${seed.length}x${n}`, steps: ['doors'] });
+      if (done.left.access.length) continue;
+      // die Ersatztür darf kein Möbel in Aufschlag oder Bewegungsfläche haben
+      const nd = new Set(done.ops.filter((o) => o.op === 'door.add').map((o) => (o as { id: string }).id));
+      if (nd.size) {
+        const rc = applyPlanOps(base, [...ops, ...st.ops, ...done.ops]);
+        if (rc.parts?.some((p) => checkClearances(p).some((x) => x.severity === 'error' && !!x.other && nd.has(x.other)))) continue;
+      }
+    }
     const conflicts = new Map<string, RoomMoveConflict>();
     const mainOf = (id: string): FpModelFurniture | undefined => { const f = p1.furniture.find((x) => x.id === id); return f?.group && f.group !== f.id ? (p1.furniture.find((x) => x.id === f.group) ?? f) : f; };
     const note = (id: string, why: RoomMoveConflict['why']): void => {
@@ -290,6 +324,69 @@ export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpMo
     candidates.push(conflicts.size ? { ...c, conflict: [...conflicts.values()].sort((x, y) => CONFLICT_RANK[x.why] - CONFLICT_RANK[y.why] || (x.id < y.id ? -1 : 1)) } : c);
   }
   return { ...plan, candidates, ...(candidates.some((c) => c.kind === 'move') || plan.reason ? {} : { reason: 'nospot' as const }) };
+}
+
+
+/** Fläche eines Raums nach den Operationen (Teilstück wie `part`) */
+const roomArea = (r: ReturnType<typeof applyPlanOps>, id: string): number | null => {
+  for (const p of r.parts ?? []) { const x = p.rooms.find((q) => q.id === id); if (x) return x.areaM2; }
+  return null;
+};
+const sideOfWall = (w: { a: FpModelPt; b: FpModelPt }, p: FpModelPt): number => (w.b[0] - w.a[0]) * (p[1] - w.a[1]) - (w.b[1] - w.a[1]) * (p[0] - w.a[0]);
+/** Raumarten an der Wohnungstür (wie planRoomMove ENTRANCE_TYPES) */
+const ENTRANCE_OK: ReadonlySet<string> = new Set(['DIELE', 'FLUR', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']);
+
+/**
+ * Tausch mit Größe (Nutzerziel 10.12.2026): für jeden Nachbarraum T derselben Wohnung, der noch kein Ziel ist – beide tauschen Art und
+ * Lage, die gemeinsame Wand rückt, bis T die Fläche der Quelle hat (höchstens 25 % daneben). Gültig, wenn danach beide Räume ihre
+ * Mindestfläche haben, Aufenthaltsräume ein Fenster und die Operationen ganz greifen.
+ */
+function sizedSwaps(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan: RoomMoveCandidates): RoomMoveCand[] {
+  const S = part.rooms.find((r) => r.id === plan.source);
+  if (!S?.unitId) return [];
+  const have = new Set(plan.candidates.map((c) => c.target));
+  const entrance = new Set(part.doors.filter((d) => d.kind === 'wohnungseingang').flatMap((d) => d.rooms).filter((x): x is string => !!x));
+  const lit = (id: string) => part.windows.some((w) => w.roomId === id);
+  const r0 = applyPlanOps(base, ops);
+  const out: RoomMoveCand[] = [];
+  for (const T of part.rooms) {
+    if (T.id === S.id || T.unitId !== S.unitId || have.has(T.id) || T.type === S.type) continue;
+    if ((entrance.has(T.id) && !ENTRANCE_OK.has(S.type)) || (entrance.has(S.id) && !ENTRANCE_OK.has(T.type))) continue;
+    if ((HABITABLE_TYPES.has(S.type) && !lit(T.id)) || (HABITABLE_TYPES.has(T.type) && !lit(S.id))) continue;
+    const shared = part.walls.filter((w) => ((w.roomLeft === S.id && w.roomRight === T.id) || (w.roomLeft === T.id && w.roomRight === S.id)) && (w.kind === 'innen' || w.kind === 'virtuell') && !w.fixed && wallChain(part, w.id));
+    if (!shared.length) continue;
+    const need = S.areaM2 - T.areaM2;
+    const swap: PlanOp[] = [{ op: 'room.set', id: S.id, type: T.type }, { op: 'room.set', id: T.id, type: S.type }];
+    let best: { push: PlanOp[]; err: number } | null = null;
+    for (const w of shared) {
+      const grow = sideOfWall(w, T.at) > 0 ? -1 : 1;
+      const l = Math.max(0.5, Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]));
+      let d = (need / l) * grow;
+      let push: PlanOp[] = [];
+      let got = T.areaM2;
+      for (let it = 0; it < 4; it++) {
+        const p = wallPushPlan(base, [...ops, ...swap], w.id, d);
+        if (!p.ops.length) break;
+        const r = applyPlanOps(base, [...ops, ...swap, ...p.ops]);
+        if (r.skipped > r0.skipped) break;
+        const a = roomArea(r, T.id);
+        if (a === null) break;
+        push = p.ops; got = a;
+        const dA = a - T.areaM2;
+        if (Math.abs(a - S.areaM2) < 0.1 || Math.abs(dA) < 1e-3 || Math.abs(p.delta) < Math.abs(d) - 1e-3) break;
+        d = d * (need / dA);
+      }
+      if (!push.length) continue;
+      const err = Math.abs(got - S.areaM2) / S.areaM2;
+      if (err > 0.25) continue;
+      const r = applyPlanOps(base, [...ops, ...swap, ...push]);
+      const aS = roomArea(r, S.id) ?? 0, aT = roomArea(r, T.id) ?? 0;
+      if (aT < roomMinArea(S.type) - 1e-6 || aS < roomMinArea(T.type) - 1e-6) continue;
+      if (!best || err < best.err) best = { push, err };
+    }
+    if (best) out.push({ kind: 'swap', target: T.id, notes: [], push: best.push });
+  }
+  return out;
 }
 
 /** Kennungen der Wände beim Nachrechnen (nie im Modell) */
@@ -365,8 +462,21 @@ export function roomDragTarget(plan: RoomMoveCandidates, part: FpModel, units: r
     const d = Math.hypot(cx - q[0], cy - q[1]);
     if (d < bd) { bd = d; best = c; }
   }
-  return best;
+  if (best) return best;
+  // Raum unter dem Zeiger nimmt die Quelle nicht auf (etwa ein Zimmer auf ein innenliegendes Bad): die nächste mögliche Lage bzw. der
+  // nächste Tauschraum in Reichweite – der Raum rastet dort ein, statt nichts zu zeigen (Nutzerziel 10.12.2026 „überall hinschieben“)
+  for (const c of plan.candidates) {
+    let at: FpModelPt | null = null;
+    if (c.kind === 'move') at = [c.rect.reduce((s, p) => s + p[0], 0) / c.rect.length, c.rect.reduce((s, p) => s + p[1], 0) / c.rect.length];
+    else at = part.rooms.find((r) => r.id === c.target)?.at ?? null;
+    if (!at) continue;
+    const d = Math.hypot(at[0] - q[0], at[1] - q[1]);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return bd <= SNAP_REACH_M ? best : null;
 }
+/** Reichweite, in der ein Raum beim Ziehen an die nächste mögliche Lage springt (m) */
+const SNAP_REACH_M = 4;
 
 /** Vorschau beim Ziehen (PlanRoomDragLayer.svelte): Ring gebäudelokal */
 export interface RoomDragShape { ring: PtM[]; kind: 'source' | 'move' | 'swap'; active: boolean; label?: string; /** Konfliktlage (Warnfarbe) mit Begründung */ conflict?: string }

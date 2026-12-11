@@ -105,8 +105,10 @@ describe('edit_floor_plan', () => {
     expect(again.edited).toMatchObject({ steps: ops.length, revision: 1 });
     expect(again.saved.revision).toBe(2);
     const ops2 = JSON.parse(row()!.ops) as Obj[];
-    expect(ops2.length).toBe(ops.length + 1);
-    expect(ops2.at(-1)).toMatchObject({ op: 'wall.move', id: 'w28', group: 'g3:ai' });
+    // der Befehl samt Automatik (Möbel der berührten Räume, planComplete.ts autoFinish) als ein Schritt
+    const added = ops2.slice(ops.length);
+    expect(added[0]).toMatchObject({ op: 'wall.move', id: 'w28', group: 'g3:ai' });
+    expect(new Set(added.map((o) => o.group))).toEqual(new Set(['g3:ai']));
   });
 
   it('nicht greifende und mehrdeutige Befehle: Begründung, die übrigen laufen weiter', async () => {
