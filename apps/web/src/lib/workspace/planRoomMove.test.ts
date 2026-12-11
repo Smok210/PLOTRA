@@ -245,8 +245,6 @@ describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
           const res = applyPlanOps(v, ops);
           const tag = `${name} ${room.id} → ${c.target} (${c.kind})`;
           expect(res.skipped, tag).toBe(0);
-          // gelockerter Tausch („zu klein“, 11.12.2026): was auch kleiner keinen Platz findet, entfällt (st.removed) – sonst nie
-          if (c.kind === 'swap' && c.notes.includes('small')) continue;
           expect(ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add'), tag).toBe(false);
           const p1 = res.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!;
           expect(p1.furniture.map((f) => f.id).sort(), tag).toEqual(part.furniture.map((f) => f.id).sort());

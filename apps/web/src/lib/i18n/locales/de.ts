@@ -5412,6 +5412,5 @@ const dict: Record<string, string> = {
   "A unit would become too narrow to plan its rooms.": "Eine Wohnung würde zu schmal, um ihre Räume zu planen.",
   "Moved shaft": "Schacht verschoben",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Räume getauscht – der Installationsschacht wandert mit dem Bad, auf allen Geschossen.",
-  "Rooms swapped – one room is now smaller than its minimum area; the furniture was adapted.": "Räume getauscht – ein Raum ist jetzt kleiner als seine Mindestfläche; die Möbel wurden angepasst.",
 };
 export default dict;

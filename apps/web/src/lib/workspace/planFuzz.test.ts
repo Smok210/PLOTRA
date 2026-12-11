@@ -286,8 +286,7 @@ function genOp(rnd: Rnd, ctx: Ctx, kind: Kind): PlanOp | PlanOp[] | null {
       if (res.skipped) { roomOffered.push({ kind, ops, seq: [...ctx.ops] }); return null; }
       // Möbel entfallen nie: dieselben Kennungen vorher und nachher, keine Hinzufügungen bzw. Löschungen
       const ids = (ps: readonly FpModel[]) => ps.flatMap((p) => p.furniture.map((f) => f.id)).sort().join(',');
-      // (gelockerter Tausch „zu klein“, 11.12.2026: was auch kleiner keinen Platz findet, entfällt, der Raum wird neu eingerichtet)
-      if (!(c.kind === 'swap' && c.notes.includes('small')) && (ids(res.parts!) !== ids(parts) || ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add'))) { roomOffered.push({ kind: `${kind} Möbel`, ops, seq: [...ctx.ops] }); return null; }
+      if (ids(res.parts!) !== ids(parts) || ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add')) { roomOffered.push({ kind: `${kind} Möbel`, ops, seq: [...ctx.ops] }); return null; }
       // Versetzen auf eine freie Lage: keine neuen Fehler an Möbeln der Wohnung (roomDragPlan rechnet das nach); Konfliktlagen dürfen neue
       // Befunde haben (Nutzerentscheidung 20.11.), die Möbelzahl prüft die Zeile oben
       if (kind === 'room.move' && !(c.kind === 'move' && c.conflict?.length)) {
@@ -583,7 +582,8 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
       // Wand gekürzt bzw. verlängert (auch in „Raum löschen“): höchstens die Bänder der geänderten Wandlängen samt Köpfen
       expect(Math.abs(d), `${where} Fläche Wohnung ${ix} nach Kürzen`).toBeLessThanOrEqual(trimBand + 0.03 * Math.max(1, trimCount) + recalc(ix) + basedIn(ix));
     } else if (roomGroup === 'roomswap') {
-      expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Tauschen`).toBeLessThan(1e-9);
+      // (Tausch mit Fläche rückt Wände: Bänder der gestreckten Anschlüsse, wie Wand verschieben – Nutzer 11.12.2026)
+      expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Tauschen`).toBeLessThanOrEqual(0.05 + recalc(ix));
     } else if (roomGroup === 'roommove') {
       const w0 = wallsOf(before), w1 = wallsOf(after);
       const added = [...w1.values()].filter((w) => !w0.has(w.id)), gone = [...w0.values()].filter((w) => !w1.has(w.id));

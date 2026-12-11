@@ -1129,7 +1129,10 @@
     const base = baseOf(blockIndex);
     if (!base) return false;
     const plan = roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, units, roomId);
-    if (!plan.candidates.length) { noteRoom(roomMoveReasonText(plan)); return false; }
+    // ohne vorab gerechnete Ziele trotzdem ziehen: über einem Raum der Wohnung wird beim Ziehen gerechnet (Tausch mit Fläche,
+    // Verbreitern – roomDragWiden); nur ohne andere Räume in der Wohnung gibt es nichts zu tun
+    const mates = part.rooms.some((r) => r.id !== roomId && r.unitId && r.unitId === part.rooms.find((x) => x.id === roomId)?.unitId);
+    if (!plan.candidates.length && !mates) { noteRoom(roomMoveReasonText(plan)); return false; }
     const at0 = x !== undefined && y !== undefined ? modelPoint(part, x, y) : null;
     roomDrag = { blockIndex, part, units, plan, hover: null, at0, at: at0, widened: new Set() };
     dragging = true;
@@ -1171,7 +1174,6 @@
     // Konfliktlage (Nutzerentscheidung 20.11.): ausgeführt, die Begründung in der Statuszeile, die Befunde wie üblich
     const why = conflictText(cand, part, units);
     if (why) noteRoom(t('Room moved – {why}. Please rearrange or remove the furniture.', { why }));
-    else if (cand.kind === 'swap' && cand.notes.includes('small')) noteRoom(t('Rooms swapped – one room is now smaller than its minimum area; the furniture was adapted.'));
     else if (cand.notes.includes('small')) noteRoom(t('Room moved – {room} is now smaller than its minimum area.', { room: dtoRoomOf({ units }, part, cand.target)?.room.label ?? '' }));
     else noteRoom(step.left ? `${done} ${t('{n} pieces of furniture could not be taken along and remain at their old place.', { n: step.left })}` : done);
   }
@@ -2417,6 +2419,7 @@
         roomDrag = null;
         dragging = false;
         if (d.hover) applyRoomCand(d.blockIndex, d.part, d.units, d.plan, d.hover);
+        else if (!d.plan.candidates.length) noteRoom(roomMoveReasonText(d.plan));
         moved = true;
         return true;
       }

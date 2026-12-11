@@ -37,8 +37,9 @@ it('Räume lassen sich an die meisten sinnvollen Stellen ihrer Wohnung ziehen', 
     }
   }
   console.log('sinnvolle Ziele erreichbar', `${ok}/${pairs}`, 'Tausch mit Größe', sized, 'verbreitert', wide, 'zusammen', `${ok + wide}/${pairs}`, 'längstes Verbreitern', `${slow.toFixed(0)} ms`);
-  // Stand 10.12.2026: 62 %
-  expect(ok / pairs).toBeGreaterThanOrEqual(0.6);
+  // Stand 11.12.2026: Tausche halten die Flächen (bloßer Tausch nur bei ähnlicher Größe), dafür Tausch mit Fläche über Nachbarwände
+  // beim Ziehen – zusammen 237/337
+  expect((ok + wide) / pairs).toBeGreaterThanOrEqual(0.65);
   expect(sized).toBeGreaterThan(0);
 }, 600000);
 

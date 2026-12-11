@@ -12,9 +12,8 @@ import { wallPushPlan } from './planRoomPush.js';
 import { wallChain } from './planWall.js';
 import { HABITABLE as HABITABLE_TYPES } from './planOpening.js';
 import { completePlan } from './planComplete.js';
-import { refurnishRoom } from './planFurnish.js';
 import { toLocal } from './planWall.js';
-import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
+import { fpWallPoint, type FpModel, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpUnit, type FpVariant, type PtM } from './floorPlanDto.js';
 import { checkClearances } from '@plotra/engine/clearances';
 import { FURNITURE_CATALOG, familyOf } from './planFurniture.js';
 import { moveShaft, shaftSpot, shaftsOf } from './planShaft.js';
@@ -224,7 +223,7 @@ export function shaftFollow(p: FpModel, units: readonly FpUnit[], from: string, 
 }
 
 /** Schritt „Raum versetzen“ bzw. „Räume tauschen“: Operationen und die Zahl der Möbel, die an ihrer alten Stelle bleiben */
-export interface RoomDragStep { ops: PlanOp[]; left: number; /** Schächte, die mit dem Bad gewandert sind (shaft.move in `ops`) */ shafts?: number; /** entfallene Möbel (gelockerter Tausch, auch kleiner kein Platz) */ removed?: number; /** Möbel des Ziels, die im neuen Raum bzw. in seiner Wand stehen blieben (Hauptmöbel der Gruppen) */ stranded?: string[] }
+export interface RoomDragStep { ops: PlanOp[]; left: number; /** Schächte, die mit dem Bad gewandert sind (shaft.move in `ops`) */ shafts?: number; /** Möbel des Ziels, die im neuen Raum bzw. in seiner Wand stehen blieben (Hauptmöbel der Gruppen) */ stranded?: string[] }
 
 /**
  * Operationen für einen Kandidaten (ohne Gruppe) samt Einrichtung. Möbel entfallen nie: sie wandern als ganze Gruppe an eine freie Lage
@@ -276,27 +275,7 @@ export function roomDragStep(base: FpVariant, ops: readonly PlanOp[], part: FpMo
       const toT = moveGroups(sim, part, units, cand.target, gS.filter((g) => !stayS.has(key(g))), true);
       const toS = moveGroups(sim, part, units, plan.source, gT.filter((g) => !stayT.has(key(g))), true);
       const s2 = new Set([...stayS, ...toT.left.map(key)]), t2 = new Set([...stayT, ...toS.left.map(key)]);
-      if (s2.size === stayS.size && t2.size === stayT.size) {
-        const stay = [...gS.filter((g) => stayS.has(key(g))), ...gT.filter((g) => stayT.has(key(g)))];
-        // gelockerter Tausch (Raum zu klein): was auch kleiner keinen Platz findet, gehört nicht in den anderen Raum – es entfällt, statt
-        // als Bett in der Küche stehen zu bleiben; die Automatik richtet nach (planComplete.ts)
-        if (cand.notes.includes('small') && stay.length) {
-          const out: PlanOp[] = [...core, ...pre, ...toT.ops, ...toS.ops, ...stay.map((g): PlanOp => ({ op: 'furniture.remove', id: key(g) }))];
-          // der Raum, dem ein Möbel fehlt (Bett passt nicht ins kleine Zimmer), wird nach seiner neuen Art neu eingerichtet (planFurnish.ts)
-          const short = new Set([...(gS.some((g) => stayS.has(key(g))) ? [cand.target] : []), ...(gT.some((g) => stayT.has(key(g))) ? [plan.source] : [])]);
-          const r1 = applyPlanOps(base, [...ops, ...out.map((o) => ({ ...o, group: 'g0:roomswap' }))]);
-          let k = 0;
-          for (const p1 of r1.parts ?? []) for (const id of short) {
-            const room = p1.rooms.find((x) => x.id === id);
-            const poly = room ? dtoRoomOf(r1.variant, p1, id)?.room.polygon : null;
-            const re = room && poly ? refurnishRoom(p1, poly, id, room.type, () => newId('furniture', 500 + k++)) : null;
-            // nur ohne neue Fehler (außer im Bad, wie planComplete.ts)
-            if (re?.ops.length && (!re.errors || WET_TYPES.has(room!.type))) out.push(...re.all);
-          }
-          return { ops: out, left: 0, removed: count(stay) };
-        }
-        return { ops: [...core, ...pre, ...toT.ops, ...toS.ops], left: count(stay) };
-      }
+      if (s2.size === stayS.size && t2.size === stayT.size) return { ops: [...core, ...pre, ...toT.ops, ...toS.ops], left: count(gS.filter((g) => stayS.has(key(g)))) + count(gT.filter((g) => stayT.has(key(g)))) };
       stayS = s2; stayT = t2;
     }
     // (nicht erreicht: die Mengen wachsen nur) – zur Sicherheit nichts bewegen
@@ -363,12 +342,18 @@ export const roomDragOps = (...a: Parameters<typeof roomDragStep>): PlanOp[] => 
  */
 export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], roomId: string): RoomMoveCandidates {
   const plan0 = roomMoveCandidates(part, units, roomId);
+  // Tauschen heißt: jeder Raum nimmt seine Fläche mit, nur die Lage wechselt (Nutzer 11.12.2026). Bei verschieden großen Nachbarn rückt
+  // die gemeinsame Wand (Tausch mit Größe) – dieser ersetzt den bloßen Tausch der Arten
   const sized = [...sizedSwaps(base, ops, part, plan0)];
-  // was weder passt noch sich durch Wandrücken angleichen lässt: trotzdem tauschen, mit Hinweis „zu klein“ (Nutzerziel 11.12.2026
-  // „so viel wie möglich eigenständig anpassen“ – Möbel werden kürzer bzw. kleiner, roomDragStep)
-  const loose = looseSwaps(part, { ...plan0, candidates: [...plan0.candidates, ...sized] });
-  const extra = [...sized, ...loose];
-  return checkedPlan(base, ops, part, units, roomId, extra.length ? { ...plan0, candidates: [...plan0.candidates, ...extra] } : plan0, extra.length > 0);
+  const bySize = new Set(sized.map((c) => c.target));
+  // ein bloßer Tausch zwischen deutlich verschieden großen Räumen tauschte die Flächen mit – entfällt (der Raum lässt sich dorthin
+  // versetzen und behält dabei seine Fläche)
+  const S = part.rooms.find((r) => r.id === roomId);
+  const areaOf = (id: string): number => part.rooms.find((r) => r.id === id)?.areaM2 ?? 0;
+  const keepsArea = (c: RoomMoveCand): boolean => c.kind !== 'swap' || !S || Math.abs(areaOf(c.target) - S.areaM2) <= SWAP_PLAIN_REL * S.areaM2;
+  const cands = [...plan0.candidates.filter((c) => !(c.kind === 'swap' && bySize.has(c.target)) && keepsArea(c)), ...sized];
+  const changed = sized.length > 0 || cands.length !== plan0.candidates.length;
+  return checkedPlan(base, ops, part, units, roomId, changed ? { ...plan0, candidates: cands } : plan0, sized.length > 0);
 }
 
 /**
@@ -376,7 +361,11 @@ export function roomDragPlan(base: FpVariant, ops: readonly PlanOp[], part: FpMo
  * keine Lage hat – so kostet das Greifen nichts. Liefert die nachgerechneten Lagen (leer, wenn das Verbreitern nichts bringt).
  */
 export function roomDragWiden(base: FpVariant, ops: readonly PlanOp[], part: FpModel, units: readonly FpUnit[], plan: RoomMoveCandidates, targetId: string): RoomMoveCand[] {
-  if (!plan.removal || plan.candidates.some((c) => c.target === targetId)) return [];
+  if (plan.candidates.some((c) => c.target === targetId)) return [];
+  // Tausch mit Fläche über Wände zu den Nachbarn (Räume behalten ihre Fläche, die Geometrie passt sich an)
+  const sw = areaSwap(base, ops, part, plan, targetId);
+  if (sw) return [sw];
+  if (!plan.removal) return [];
   const wide = widenedSpots(base, ops, part, plan, targetId);
   if (!wide.length) return [];
   return checkedPlan(base, ops, part, units, plan.source, { ...plan, candidates: wide }, false).candidates.filter((c) => c.kind === 'move');
@@ -450,29 +439,100 @@ const sideOfWall = (w: { a: FpModelPt; b: FpModelPt }, p: FpModelPt): number => 
 /** Raumarten an der Wohnungstür (wie planRoomMove ENTRANCE_TYPES) */
 const ENTRANCE_OK: ReadonlySet<string> = new Set(['DIELE', 'FLUR', 'WOHNEN', 'WOHNKUECHE', 'ESSEN']);
 
-/** Anteil der Mindestfläche, den ein Raum nach einem gelockerten Tausch mindestens behält (wie die Lagen „zu klein“) */
-const LOOSE_MIN = 0.6;
 /**
- * Gelockerter Tausch: andere Räume derselben Wohnung ohne Ziel, wenn nur die Fläche bzw. Breite fehlt – beide Räume behalten mindestens
- * LOOSE_MIN ihrer neuen Mindestfläche, Aufenthaltsräume ein Fenster, die Wohnungstür bleibt an einem Verkehrs- bzw. Wohnraum.
+ * Wand `w` rücken, bis der Raum `roomId` die Fläche `want` hat (höchstens 4 Schritte, wie Tausch mit Größe); `pre` = Operationen davor.
+ * Ergebnis: Operationen und erreichte Fläche, null wenn die Wand nicht rückt.
  */
-function looseSwaps(part: FpModel, plan: RoomMoveCandidates): RoomMoveCand[] {
-  const S = part.rooms.find((r) => r.id === plan.source);
-  if (!S?.unitId) return [];
-  const have = new Set(plan.candidates.map((c) => c.target));
+function pushToArea(base: FpVariant, pre: readonly PlanOp[], skipped0: number, part: FpModel, roomId: string, at: FpModelPt, a0: number, want: number, w: FpModelWall): { push: PlanOp[]; got: number } | null {
+  const grow = sideOfWall(w, at) > 0 ? -1 : 1;
+  const l = Math.max(0.5, Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]));
+  const need = want - a0;
+  let d = (need / l) * grow;
+  let push: PlanOp[] = [];
+  let got = a0;
+  for (let it = 0; it < 4; it++) {
+    const p = wallPushPlan(base, pre, w.id, d);
+    if (!p.ops.length) break;
+    const r = applyPlanOps(base, [...pre, ...p.ops]);
+    if (r.skipped > skipped0) break;
+    const a = roomArea(r, roomId);
+    if (a === null) break;
+    push = p.ops; got = a;
+    const dA = a - a0;
+    if (Math.abs(a - want) < 0.1 || Math.abs(dA) < 1e-3 || Math.abs(p.delta) < Math.abs(d) - 1e-3) break;
+    d = d * (need / dA);
+  }
+  void part;
+  return push.length ? { push, got } : null;
+}
+
+/** Innenwände des Raums `roomId` zu Nachbarn derselben Wohnung (außer `not`), die sich rücken lassen */
+const movableWalls = (part: FpModel, roomId: string, not: string): FpModelWall[] => {
+  const unit = part.rooms.find((r) => r.id === roomId)?.unitId;
+  const other = (w: FpModelWall): string | null => (w.roomLeft === roomId ? w.roomRight : w.roomRight === roomId ? w.roomLeft : null) ?? null;
+  return part.walls.filter((w) => {
+    const o = other(w);
+    return !!o && o !== not && (w.kind === 'innen' || w.kind === 'virtuell') && !w.fixed && part.rooms.find((r) => r.id === o)?.unitId === unit && !!wallChain(part, w.id);
+  });
+};
+
+/**
+ * Tausch mit Fläche für nicht benachbarte Räume (Nutzer 11.12.2026: „Fläche behalten, aber Geometrie wird an die Gegebenheiten der
+ * Wohnung angepasst“): beide tauschen Art und Lage, dann rückt je eine Wand zu einem Nachbarn, bis jeder Raum an der neuen Stelle seine
+ * bisherige Fläche hat (± 25 %); alle Räume behalten ihre Mindestfläche. Erst beim Ziehen über dem Ziel gerechnet (roomDragWiden).
+ */
+function areaSwap(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan: RoomMoveCandidates, targetId: string): RoomMoveCand | null {
+  const S = part.rooms.find((r) => r.id === plan.source), T = part.rooms.find((r) => r.id === targetId);
+  if (!S?.unitId || !T || T.unitId !== S.unitId || T.type === S.type) return null;
   const entrance = new Set(part.doors.filter((d) => d.kind === 'wohnungseingang').flatMap((d) => d.rooms).filter((x): x is string => !!x));
   const lit = (id: string) => part.windows.some((w) => w.roomId === id);
-  const out: RoomMoveCand[] = [];
-  for (const T of part.rooms) {
-    if (T.id === S.id || T.unitId !== S.unitId || have.has(T.id) || T.type === S.type) continue;
-    if (entrance.has(T.id) || entrance.has(S.id)) continue;
-    if ((HABITABLE_TYPES.has(S.type) && !lit(T.id)) || (HABITABLE_TYPES.has(T.type) && !lit(S.id))) continue;
-    if (T.areaM2 < LOOSE_MIN * roomMinArea(S.type) || S.areaM2 < LOOSE_MIN * roomMinArea(T.type)) continue;
-    const wet = WET_TYPES.has(S.type) !== WET_TYPES.has(T.type);
-    out.push({ kind: 'swap', target: T.id, notes: wet ? ['small', 'shaft'] : ['small'] });
-  }
-  return out;
+  if ((entrance.has(T.id) && !ENTRANCE_OK.has(S.type)) || (entrance.has(S.id) && !ENTRANCE_OK.has(T.type))) return null;
+  if ((HABITABLE_TYPES.has(S.type) && !lit(T.id)) || (HABITABLE_TYPES.has(T.type) && !lit(S.id))) return null;
+  const r0 = applyPlanOps(base, ops);
+  const swap: PlanOp[] = [{ op: 'room.set', id: S.id, type: T.type }, { op: 'room.set', id: T.id, type: S.type }];
+  const okAll = (r: ReturnType<typeof applyPlanOps>): boolean => (r.parts ?? []).every((p) => p.rooms.every((x) => x.unitId !== S.unitId || x.areaM2 >= roomMinArea(x.type) - 1e-6 || x.areaM2 >= (part.rooms.find((y) => y.id === x.id)?.areaM2 ?? 0) - 1e-6));
+  const orig = new Map(part.rooms.filter((x) => x.unitId === S.unitId && x.id !== S.id && x.id !== T.id).map((x) => [x.id, x.areaM2] as const));
+  const othersDev = (r: ReturnType<typeof applyPlanOps>): number => {
+    let d = 0;
+    for (const p of r.parts ?? []) for (const x of p.rooms) { const a = orig.get(x.id); if (a) d += Math.abs(x.areaM2 - a) / a; }
+    return d;
+  };
+  // erst T auf die Fläche von S, dann S auf die Fläche von T (im neuen Stand)
+  const fit = (pre: PlanOp[], id: string, want: number): PlanOp[] | null => {
+    const r = applyPlanOps(base, pre);
+    const p = r.parts?.find((q) => q.rooms.some((x) => x.id === id));
+    const room = p?.rooms.find((x) => x.id === id);
+    if (!p || !room) return null;
+    if (Math.abs(room.areaM2 - want) <= Math.max(SWAP_SAME_M2, SWAP_SAME_REL * want)) return [];
+    // Wahl der Wand: eigene Fläche genau und die übrigen Räume der Wohnung so nah wie möglich an ihrer bisherigen Fläche (gibt der
+    // zweite Schritt die frei gewordene Fläche dem Raum zurück, der im ersten nachgab, bleibt die Wohnung fast wie sie war)
+    let best: { push: PlanOp[]; err: number } | null = null;
+    for (const w of movableWalls(p, id, id === T.id ? S.id : T.id)) {
+      const g = pushToArea(base, pre, r0.skipped, p, id, room.at, room.areaM2, want, w);
+      if (!g) continue;
+      const err = Math.abs(g.got - want) / want;
+      if (err > 0.25) continue;
+      const after = applyPlanOps(base, [...pre, ...g.push]);
+      if (!okAll(after)) continue;
+      const score = err + othersDev(after);
+      if (best && score >= best.err) continue;
+      best = { push: g.push, err: score };
+    }
+    return best?.push ?? null;
+  };
+  const pT = fit([...ops, ...swap], T.id, S.areaM2);
+  if (!pT) return null;
+  const pS = fit([...ops, ...swap, ...pT], S.id, T.areaM2);
+  if (!pS) return null;
+  const push = [...pT, ...pS];
+  if (!push.length) return null;
+  return { kind: 'swap', target: T.id, notes: WET_TYPES.has(S.type) !== WET_TYPES.has(T.type) ? ['shaft'] : [], push };
 }
+
+/** Flächenunterschied, bis zu dem ein Tausch die Wände stehen lässt (m² bzw. Anteil der größeren Fläche) */
+const SWAP_SAME_M2 = 0.5, SWAP_SAME_REL = 0.08;
+/** bloßer Tausch (ohne Wandrücken) höchstens bei diesem Flächenunterschied, bezogen auf den gezogenen Raum (wie Tausch mit Größe) */
+const SWAP_PLAIN_REL = 0.25;
 
 /**
  * Tausch mit Größe (Nutzerziel 10.12.2026): für jeden Nachbarraum T derselben Wohnung, der noch kein Ziel ist – beide tauschen Art und
@@ -488,7 +548,9 @@ function sizedSwaps(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan
   const r0 = applyPlanOps(base, ops);
   const out: RoomMoveCand[] = [];
   for (const T of part.rooms) {
-    if (T.id === S.id || T.unitId !== S.unitId || have.has(T.id) || T.type === S.type) continue;
+    if (T.id === S.id || T.unitId !== S.unitId || T.type === S.type) continue;
+    // schon tauschbar und fast gleich groß: der bloße Tausch hält die Flächen
+    if (have.has(T.id) && Math.abs(S.areaM2 - T.areaM2) <= Math.max(SWAP_SAME_M2, SWAP_SAME_REL * Math.max(S.areaM2, T.areaM2))) continue;
     if ((entrance.has(T.id) && !ENTRANCE_OK.has(S.type)) || (entrance.has(S.id) && !ENTRANCE_OK.has(T.type))) continue;
     if ((HABITABLE_TYPES.has(S.type) && !lit(T.id)) || (HABITABLE_TYPES.has(T.type) && !lit(S.id))) continue;
     const shared = part.walls.filter((w) => ((w.roomLeft === S.id && w.roomRight === T.id) || (w.roomLeft === T.id && w.roomRight === S.id)) && (w.kind === 'innen' || w.kind === 'virtuell') && !w.fixed && wallChain(part, w.id));
@@ -522,7 +584,10 @@ function sizedSwaps(base: FpVariant, ops: readonly PlanOp[], part: FpModel, plan
       if (aT < roomMinArea(S.type) - 1e-6 || aS < roomMinArea(T.type) - 1e-6) continue;
       if (!best || err < best.err) best = { push, err };
     }
-    if (best) out.push({ kind: 'swap', target: T.id, notes: [], push: best.push });
+    // Hinweise des bloßen Tauschs (Bad fern der Leitungen: der Schacht wandert mit) bleiben
+    const plain = plan.candidates.find((c) => c.kind === 'swap' && c.target === T.id);
+    const notes = plain ? [...plain.notes] : WET_TYPES.has(S.type) !== WET_TYPES.has(T.type) ? ['shaft' as const] : [];
+    if (best) out.push({ kind: 'swap', target: T.id, notes, push: best.push });
   }
   return out;
 }
