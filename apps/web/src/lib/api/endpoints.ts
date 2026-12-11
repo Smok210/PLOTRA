@@ -348,6 +348,8 @@ export interface RenderQuota {
   fixCredits?: number;
   /** Dok. 117: geschätzte Credits je Bild von Nano Banana 3 (abgerechnet wird nach echten API-Kosten) */
   callCredits?: number;
+  /** Dok. 117 §5.8: geschätzte Credits fürs Hochskalieren */
+  upscaleCredits?: Partial<Record<'4K' | '8K', number>>;
 }
 
 /** gespeicherter Stil der Fassadengestaltung (Dok. 76 §16); `mine`: darf gelöscht und überschrieben werden */
@@ -388,10 +390,13 @@ export const renderApi = {
   upload: (evaluationId: string, image: string) => http.post<Render>('/render/upload', { evaluationId, image }, { timeout: TIMEOUT.long }),
   /** Dok. 117 E7: anderer Stil, Tag bis Nacht, Ebenen-Export */
   restyle: (renderId: string, style: string) => http.post<Render>(`/render/${renderId}/restyle`, { style }, { timeout: TIMEOUT.render }),
-  relight: (renderId: string, lights: string[]) => http.post<{ renders: Render[] }>(`/render/${renderId}/relight`, { lights }, { timeout: TIMEOUT.render }),
+  relight: (renderId: string, lights: string[], batch = false) =>
+    http.post<{ renders: Render[]; source?: Render }>(`/render/${renderId}/relight`, { lights, ...(batch ? { batch } : {}) }, { timeout: TIMEOUT.render }),
+  layersPsd: (renderId: string) => http.get<Blob>(`/render/${renderId}/layers.psd`, { responseType: 'blob', timeout: TIMEOUT.long }),
+  upscale: (renderId: string, size: '4K' | '8K') => http.post<Render>(`/render/${renderId}/upscale`, { size }, { timeout: TIMEOUT.render }),
   layersZip: (renderId: string) => http.get<Blob>(`/render/${renderId}/layers.zip`, { responseType: 'blob', timeout: TIMEOUT.long }),
   /** Dok. 117 E8: Bauablauf Geschoss für Geschoss (mit `ai` Rohbau gemalt) und Schnitt */
-  sequence: (renderId: string, ai: boolean) => http.post<Render>(`/render/${renderId}/sequence`, { ai }, { timeout: TIMEOUT.render }),
+  sequence: (renderId: string, ai: boolean, batch = false) => http.post<Render>(`/render/${renderId}/sequence`, { ai, ...(batch ? { batch } : {}) }, { timeout: TIMEOUT.render }),
   cutaway: (renderId: string) => http.post<Render>(`/render/${renderId}/cutaway`, {}, { timeout: TIMEOUT.render }),
   list: async (evaluationId: string) => unwrap<Render[]>(await http.get<AnyObj>(`/render/evaluation/${evaluationId}`), 'renders') ?? [],
   remove: (evaluationId: string, renderId: string) => http.del(`/render/evaluation/${evaluationId}`, undefined, { query: { renderId } })

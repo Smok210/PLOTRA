@@ -1459,7 +1459,8 @@
       floorY: fl.z,
       storeyH: fl.h,
       floorIndex: plan.floor,
-      transformation: { position: { x: building.transformation.position.x, y: building.transformation.position.y }, rotation: building.transformation.rotation }
+      transformation: { position: { x: building.transformation.position.x, y: building.transformation.position.y }, rotation: building.transformation.rotation },
+      blockIndex: sel.blockIndex
     };
     ws.interiorView = 0;
     ws.renderRequest++;

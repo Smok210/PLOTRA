@@ -28,7 +28,9 @@ const FORWARDED = [
   // Bestand vom Assistenten abgerissen oder wieder eingeblendet: Kontextgebäude neu laden
   'contextBuildingsUpdated',
   // Mitteilungen der Verwaltung geändert: Banner neu laden
-  'onNotificationsChanged'
+  'onNotificationsChanged',
+  // Dok. 117: Stapel (Tag bis Nacht, Bauablauf) fertig
+  'onRenderBatchDone'
 ];
 
 export function connectSocket() {

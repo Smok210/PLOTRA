@@ -690,3 +690,62 @@ export async function pasteMasked(base: Buffer, top: Buffer, m: Uint8Array, w: n
   c.getContext('2d').putImageData(new ImageData(a.data, w, h) as never, 0, 0);
   return c.encode('jpeg', 92);
 }
+
+/**
+ * Lesbare Materialkarte für den Einsetzschritt (Dok. 117 §10, Probe 11.12.: Nano Banana 3 zeigt die Kartenfarben nicht, die Grenze
+ * zwischen zwei Fassadenmaterialien sitzt etwas genauer). Nur wenn ein Gebäude mindestens zwei Fassadenmaterialien hat (Wand/Akzent);
+ * gleiche Materialien bekommen dieselbe Signalfarbe, Kleinteile (Fenster, Geländer …) bleiben schwarz.
+ */
+const SIGNAL = [
+  ['#0000ff', 'blue'],
+  ['#ff00ff', 'magenta'],
+  ['#00ffff', 'cyan'],
+  ['#ffff00', 'yellow'],
+  ['#ff8000', 'orange'],
+  ['#8000ff', 'violet'],
+  ['#00ff00', 'green'],
+  ['#ff0000', 'red'],
+] as const;
+const MAP_PARTS = new Set(['walls', 'trim', 'roof', 'awnings', 'terrace']);
+export async function readableMaterialMap(
+  partMap: Buffer,
+  legend: readonly PartLegendEntry[],
+  w: number,
+  h: number,
+  describe: (material: string) => string | null,
+): Promise<{ png: Buffer; text: string } | null> {
+  const facade = new Map<string, Set<string>>();
+  for (const e of legend) if (e.part === 'walls' || e.part === 'trim') (facade.get(e.building) ?? facade.set(e.building, new Set()).get(e.building)!).add(e.material);
+  if (![...facade.values()].some((s) => s.size >= 2)) return null;
+  const colourOf = new Map<string, number>();
+  const byHex = new Map<number, number>();
+  for (const e of legend) {
+    if (!MAP_PARTS.has(e.part) || !describe(e.material)) continue;
+    if (!colourOf.has(e.material)) {
+      if (colourOf.size >= SIGNAL.length) continue;
+      colourOf.set(e.material, colourOf.size);
+    }
+    byHex.set(parseInt(e.colour.replace('#', ''), 16), colourOf.get(e.material)!);
+  }
+  const src = await raster(partMap, w, h, true);
+  const out = new Uint8ClampedArray(w * h * 4);
+  const rgb = SIGNAL.map(([c]) => [parseInt(c.slice(1, 3), 16), parseInt(c.slice(3, 5), 16), parseInt(c.slice(5, 7), 16)]);
+  for (let i = 0; i < out.length; i += 4) {
+    const k = byHex.get((src.data[i]! << 16) | (src.data[i + 1]! << 8) | src.data[i + 2]!);
+    const c = k === undefined ? [0, 0, 0] : rgb[k]!;
+    out[i] = c[0]!;
+    out[i + 1] = c[1]!;
+    out[i + 2] = c[2]!;
+    out[i + 3] = 255;
+  }
+  const cv = createCanvas(w, h);
+  const g = cv.getContext('2d');
+  const id = g.createImageData(w, h);
+  id.data.set(out);
+  g.putImageData(id, 0, 0);
+  const text =
+    'The third image is a material map of the same view, not a picture to reproduce: on the new buildings each flat colour marks one material – ' +
+    [...colourOf.entries()].map(([m, k]) => `${SIGNAL[k]![1]}: ${describe(m)}`).join('; ') +
+    '. Apply each material exactly within its area and keep the boundaries between materials where the map shows them. Black carries no instruction. Never show the map colours in the result.';
+  return { png: await cv.encode('png'), text };
+}

@@ -3,7 +3,12 @@
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
-  import { movedBox, moveTree, plantAt, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { movedBox, moveTree, plantAt, project, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { modelToWorld, worldToModel, type InteriorTarget } from '../../lib/scene/interiorScene';
+  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { furnitureBack, partOfFurniture, placeFurniture } from '../../lib/workspace/planEdit';
+  import { furnitureCenter } from '../../lib/workspace/planRotateBind';
+  import type { FpModel } from '../../lib/workspace/floorPlanDto';
   import { walkPoints } from '../../lib/scene/streetFurniture';
   import { Matrix4 } from 'three';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
@@ -29,6 +34,8 @@
   import { buildingFloors } from '../../lib/workspace/statistics';
   import { centroid, footprintPolygon, transformPoints } from '../../lib/util/geo';
   import { downloadBlob } from '../../lib/scene/exporters';
+  import { framesToVideo, videoType } from '../../lib/scene/video';
+  import { on as onSocket } from '../../lib/socket';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
   import { placeStreetFurniture, streetEdges } from '../../lib/scene/streetFurniture';
@@ -128,7 +135,7 @@
       shot: { ...shot, mask: undefined as string | undefined, partMap: undefined as string | undefined, environment: undefined as string | undefined, environmentModel: undefined as string | undefined },
       ...settings(false, '4:3'),
       cameraPitchDeg: 0,
-      interior: { ...shot.interior, floor: interiorFloor, walls: interiorWalls, light: interiorLight },
+      interior: { ...shot.interior, floor: interiorFloor, walls: interiorWalls, light: interiorLight, buildingId: target.buildingId, ...(target.blockIndex !== undefined ? { blockIndex: target.blockIndex } : {}) },
       partLegend: undefined,
       buildingMaterials: undefined,
       materialLegend: undefined
@@ -423,6 +430,76 @@
     }
   }
   let alsoInModel = $state(true);
+  /**
+   * Möbel ↔ Grundriss (Dok. 117 §5.6): Bauteilmodell des Abschnitts, aus dem die Innenansicht stammt – bearbeiteter Stand des
+   * Grundriss-Editors, sonst die Fassung beim Aufnehmen (nur solange derselbe Raum offen ist).
+   */
+  function planPartsOf(r: Render | null): { parts: FpModel[]; buildingId: string; blockIndex: number; transformation: InteriorTarget['transformation'] } | null {
+    const it = r?.interior;
+    if (!it?.buildingId) return null;
+    const b = ws.objects.find((o) => o.id === it.buildingId);
+    if (!b) return null;
+    const blockIndex = it.blockIndex ?? 0;
+    const parts = planEditor.committed(it.buildingId, blockIndex)?.res.parts ?? (ws.interior?.buildingId === it.buildingId ? [ws.interior.part] : null);
+    if (!parts?.length) return null;
+    const tr = b.transformation as { position: { x: number; y: number }; rotation: number };
+    return { parts, buildingId: it.buildingId, blockIndex, transformation: { position: { x: tr.position.x, y: tr.position.y }, rotation: tr.rotation } };
+  }
+  const movedFurniture = $derived(
+    lightbox?.interior?.buildingId && lightbox.trees ? Object.keys(moves).filter((k) => !removed[Number(k)] && lightbox!.trees!.layers.find((l) => l.key === Number(k))?.kind === 'furniture').length : 0
+  );
+  /** verschobene Möbel im Grundriss nachziehen: Versatz des Fußes (Welt) → Modellrahmen, Lage mit Wandfang wie beim Ziehen im Plan */
+  function moveFurnitureInPlan(list: TreeMove[], layers: NonNullable<Render['trees']>['layers']): number {
+    const pp = planPartsOf(lightbox);
+    if (!pp) return 0;
+    let n = 0;
+    for (const m of list) {
+      const l = layers.find((x) => x.key === m.key);
+      if (!l || l.kind !== 'furniture' || !l.id || !m.world) continue;
+      const part = partOfFurniture(pp.parts, l.id);
+      const f = part?.furniture.find((x) => x.id === l.id);
+      const back = part && f ? furnitureBack(part, f) : null;
+      if (!part || !f || !back) continue;
+      const a = worldToModel({ part, transformation: pp.transformation }, l.world);
+      const b = worldToModel({ part, transformation: pp.transformation }, m.world);
+      const pl = placeFurniture(part, f, [back[0] + b[0] - a[0], back[1] + b[1] - a[1]], f.rotation);
+      if (planEditor.push(pp.buildingId, pp.blockIndex, { op: 'furniture.move', id: f.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId })) n++;
+    }
+    return n;
+  }
+  /** Grundriss → Bild: Möbel, die im Plan woanders stehen (oder fehlen), als Verschiebungen vormerken; Speichern wie gewohnt */
+  function furnitureFromPlan() {
+    const pp = planPartsOf(lightbox);
+    if (!pp || !lightbox?.trees || !treeVp) {
+      notify.error(t('Open the floor plan of this building to take over the furniture.'));
+      return;
+    }
+    let changed = 0;
+    const next = { ...moves };
+    const gone = { ...removed };
+    for (const l of lightbox.trees.layers) {
+      if (l.kind !== 'furniture' || !l.id) continue;
+      const part = partOfFurniture(pp.parts, l.id);
+      const f = part?.furniture.find((x) => x.id === l.id);
+      const c = part && f ? furnitureCenter(part, f) : null;
+      if (!part || !f || !c) {
+        gone[l.key] = true;
+        changed++;
+        continue;
+      }
+      const w = modelToWorld({ part, transformation: pp.transformation } as InteriorTarget, c, l.world.y);
+      if (Math.hypot(w.x - l.world.x, w.z - l.world.z) < 0.03) continue;
+      const p = project(treeVp, w);
+      const m = moveTree(treeVp, l, p.x, p.y);
+      if (m) {
+        next[l.key] = m;
+        changed++;
+      }
+    }
+    moves = next;
+    removed = gone;
+    if (!changed) notify.info(t('The furniture already matches the floor plan.'));
+  }
   const treeVp = $derived(lightbox?.trees?.viewProj ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
   /** Dok. 117 E5: Personen (bei „belebt“ auch Autos) an Gehwegpunkten setzen */
   async function populate() {
@@ -508,20 +585,99 @@
     }
   }
   const restyle = (style: string) => lightbox && runExtra(`style:${style}`, () => renderApi.restyle(lightbox!._id, style), unitCost);
+  /** Stapelbetrieb (Dok. 117 §10): halber Preis, Ergebnis kommt später (bis 24 h, meist schneller) */
+  let cheapBatch = $state(false);
   const dayToNight = () =>
     lightbox &&
-    runExtra('relight', async () => (await renderApi.relight(lightbox!._id, ['morning', 'noon', 'evening', 'night'])).renders.at(-1)!, ($quota.data?.fixCredits ?? 2) * 4);
+    runExtra(
+      'relight',
+      async () => {
+        const res = await renderApi.relight(lightbox!._id, ['morning', 'noon', 'evening', 'night'], cheapBatch);
+        if (!res.renders.length && res.source) {
+          notify.info(t('Queued at half price. The images appear here when they are ready (usually within a few hours).'));
+          return res.source;
+        }
+        return res.renders.at(-1)!;
+      },
+      0
+    );
   const buildSequence = (ai: boolean) =>
     lightbox &&
-    runExtra(ai ? 'seq-ai' : 'seq', () => renderApi.sequence(lightbox!._id, ai), 0).then((r) => {
-      if (r?.sequence) ((seqOn = true), (seqIndex = 0), (playing = true));
+    runExtra(ai ? 'seq-ai' : 'seq', () => renderApi.sequence(lightbox!._id, ai, ai && cheapBatch), 0).then((r) => {
+      if (r?.batchJobs?.some((j) => j.kind === 'sequence' && j.state === 'running') && !r.sequence)
+        notify.info(t('Queued at half price. The images appear here when they are ready (usually within a few hours).'));
+      else if (r?.sequence) ((seqOn = true), (seqIndex = 0), (playing = true));
     });
+  // fertiger Stapel: Liste neu laden, offenes Bild auffrischen
+  onMount(() =>
+    onSocket('onRenderBatchDone', async (p: { renderId: string; kind: string }) => {
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      if (lightbox?._id === p.renderId) {
+        const fresh = ($renders.data ?? []).find((r) => r._id === p.renderId);
+        if (fresh) lightbox = fresh;
+      }
+      notify.success(p.kind === 'sequence' ? t('The construction sequence is ready.') : t('The day-to-night series is ready.'));
+    })
+  );
   const cutaway = () => lightbox && runExtra('cut', () => renderApi.cutaway(lightbox!._id), $quota.data?.fixCredits ?? 2);
   async function exportLayers() {
     if (!lightbox) return;
     extraBusy = 'zip';
     try {
       downloadBlob(await renderApi.layersZip(lightbox._id), `plotra-ebenen-${lightbox._id}.zip`);
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  /** Bauablauf oder Tag-bis-Nacht-Serie als Video (im Browser aufgenommen, kostet nichts) */
+  let videoProgress = $state(0);
+  async function exportVideo(kind: 'sequence' | 'series') {
+    if (!lightbox) return;
+    const urls = kind === 'sequence' ? (lightbox.sequence ?? []).map((f) => f.url) : series.map((r) => r.imageUrl);
+    if (urls.length < 2) return;
+    extraBusy = `video:${kind}`;
+    videoProgress = 0;
+    try {
+      const { blob, ext } = await framesToVideo(urls, {
+        hold: kind === 'sequence' ? 0.8 : 1.4,
+        fade: kind === 'sequence' ? 0.4 : 1,
+        onProgress: (f) => (videoProgress = f),
+      });
+      downloadBlob(blob, `plotra-${kind === 'sequence' ? 'bauablauf' : 'tag-nacht'}-${lightbox._id}.${ext}`);
+    } catch (e) {
+      notify.error(t((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  const canVideo = typeof window !== 'undefined' && !!videoType();
+  async function exportPsd() {
+    if (!lightbox) return;
+    extraBusy = 'psd';
+    try {
+      downloadBlob(await renderApi.layersPsd(lightbox._id), `plotra-ebenen-${lightbox._id}.psd`);
+    } catch (e) {
+      notify.error(tServer((e as Error).message));
+    } finally {
+      extraBusy = null;
+    }
+  }
+  /** Hochskalieren erst beim Export (Dok. 117 §5.8): einmal rechnen, danach liegt die Fassung bereit */
+  async function upscale(size: '4K' | '8K') {
+    if (!lightbox) return;
+    extraBusy = size;
+    try {
+      const r = lightbox.upscaled?.[size] ? lightbox : await renderApi.upscale(lightbox._id, size);
+      if (r !== lightbox) {
+        lightbox = r;
+        await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      }
+      const url = r.upscaled?.[size];
+      if (!url) return;
+      const blob = await (await fetch(url)).blob();
+      downloadBlob(blob, `render-${r._id}-${size}.${blob.type === 'image/png' ? 'png' : 'jpg'}`);
     } catch (e) {
       notify.error(tServer((e as Error).message));
     } finally {
@@ -616,6 +772,8 @@
           const p = toScenario(m.world);
           ws.update(l.id!, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, x: p.x, y: p.y } } }) as typeof o);
         }
+        const inPlan = moveFurnitureInPlan(list, layers);
+        if (inPlan) notify.success(t('{n} piece(s) of furniture moved in the floor plan', { n: inPlan }));
       }
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
@@ -727,6 +885,84 @@
     };
   }
 
+  /** Ausschnitt der Aufnahme im Canvas (CSS-px): sichtbarer Teil ohne den Streifen unter dem Seitenpanel, mittig auf das Seitenverhältnis */
+  function captureFrame(view: NonNullable<typeof ws.view>) {
+    const rect = view.renderer.domElement.getBoundingClientRect();
+    const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
+    const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
+    const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
+    const aspectRatio = nearestRatio(vis.w, vis.h);
+    const [rw, rh] = aspectRatio.split(':').map(Number) as [number, number];
+    const cw = Math.min(vis.w, (vis.h * rw) / rh);
+    const ch = Math.min(vis.h, (vis.w * rh) / rw);
+    return { rect, crop: { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch }, aspectRatio, rw, rh };
+  }
+
+  /**
+   * Eigenes Foto als Hintergrund (Dok. 117 §5.5): Foto halbdurchsichtig genau über dem Aufnahme-Ausschnitt; der Nutzer dreht die Kamera
+   * (und stellt den Bildwinkel) bis Modell und Foto decken. Beim Rendern wird das Foto auf den Ausschnitt zugeschnitten und ist die Platte.
+   */
+  let backdrop = $state<{ name: string; url: string; img: HTMLImageElement } | null>(null);
+  let backdropOpacity = $state(0.55);
+  let backdropBox = $state<{ x: number; y: number; w: number; h: number } | null>(null);
+  let backdropInput = $state<HTMLInputElement | null>(null);
+  let fov = $state(35);
+  async function pickBackdrop(e: Event) {
+    const f = (e.currentTarget as HTMLInputElement).files?.[0];
+    (e.currentTarget as HTMLInputElement).value = '';
+    if (!f) return;
+    const url = URL.createObjectURL(f);
+    const img = new Image();
+    img.src = url;
+    try {
+      await img.decode();
+    } catch {
+      URL.revokeObjectURL(url);
+      notify.error(t('The photo must be a JPEG or PNG image.'));
+      return;
+    }
+    if (backdrop) URL.revokeObjectURL(backdrop.url);
+    backdrop = { name: f.name, url, img };
+    layered = true;
+    fov = ws.view?.fovDeg ?? 35;
+  }
+  function clearBackdrop() {
+    if (backdrop) URL.revokeObjectURL(backdrop.url);
+    backdrop = null;
+  }
+  $effect(() => {
+    if (!backdrop) return;
+    let raf = 0;
+    const loop = () => {
+      if (ws.view) {
+        const { rect, crop } = captureFrame(ws.view);
+        const b = { x: rect.left + crop.x, y: rect.top + crop.y, w: crop.w, h: crop.h };
+        if (!backdropBox || Math.abs(backdropBox.x - b.x) + Math.abs(backdropBox.y - b.y) + Math.abs(backdropBox.w - b.w) + Math.abs(backdropBox.h - b.h) > 0.5) backdropBox = b;
+      }
+      raf = requestAnimationFrame(loop);
+    };
+    loop();
+    return () => cancelAnimationFrame(raf);
+  });
+  /** Foto mittig auf width × height zuschneiden (wie object-fit: cover im Overlay), als JPEG-Base64 */
+  function backdropData(width: number, height: number): string {
+    const img = backdrop!.img;
+    const k = Math.max(width / img.naturalWidth, height / img.naturalHeight);
+    const sw = width / k;
+    const sh = height / k;
+    // Auflösung des Fotos nutzen (bis 2048 lange Seite), nicht nur die der Aufnahme
+    const up = Math.min(2048 / Math.max(width, height), Math.max(1, sw / width));
+    const c = document.createElement('canvas');
+    c.width = Math.round(width * up);
+    c.height = Math.round(height * up);
+    c.getContext('2d')!.drawImage(img, (img.naturalWidth - sw) / 2, (img.naturalHeight - sh) / 2, sw, sh, 0, 0, c.width, c.height);
+    return c.toDataURL('image/jpeg', 0.92).replace(/^data:image\/jpeg;base64,/, '');
+  }
+  function portal(node: HTMLElement) {
+    document.body.appendChild(node);
+    return { destroy: () => node.remove() };
+  }
+
   /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
   async function shoot() {
     if (ws.interior) return shootInterior();
@@ -739,17 +975,7 @@
         await frames();
       }
       const withPhoto = !!(ws.showGoogle3d && (await view.waitForGoogleTiles()));
-      // sichtbarer Teil des Canvas: ohne den Streifen unter dem Seitenpanel (das Canvas reicht darunter)
-      const rect = view.renderer.domElement.getBoundingClientRect();
-      const panel = document.querySelector('.step-panel')?.getBoundingClientRect();
-      const left = panel && panel.left <= rect.left + 4 && panel.right > rect.left ? Math.min(rect.width * 0.6, panel.right - rect.left) : 0;
-      const vis = { x: left, y: 0, w: rect.width - left, h: rect.height };
-      const aspectRatio = nearestRatio(vis.w, vis.h);
-      const [rw, rh] = aspectRatio.split(':').map(Number);
-      // auf das Seitenverhältnis zuschneiden (mittig im sichtbaren Teil)
-      const cw = Math.min(vis.w, (vis.h * rw) / rh);
-      const ch = Math.min(vis.h, (vis.w * rh) / rw);
-      const crop = { x: vis.x + (vis.w - cw) / 2, y: vis.y + (vis.h - ch) / 2, w: cw, h: ch };
+      const { crop, aspectRatio, rw, rh } = captureFrame(view);
       const long = 1536;
       const width = rw >= rh ? long : Math.round((long * rw) / rh);
       const height = rw >= rh ? Math.round((long * rh) / rw) : long;
@@ -784,7 +1010,8 @@
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
         environment: layeredOn && !!parts,
         // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
-        trees: style === 'photorealistic' && activeProvider === 'gemini',
+        // im eigenen Foto stimmen die Modellbäume nicht mit den Fotobäumen überein → dort zerlegen statt Baumkarte
+        trees: style === 'photorealistic' && activeProvider === 'gemini' && !backdrop,
         streetFurniture: furnish ? streetItems() : undefined,
         // Dok. 117: Geschosskarte für Bauablauf/Schnitt (mit Ebenen), Gehwegpunkte zum Beleben (Fußgänger)
         floors: layeredOn && !!parts,
@@ -807,7 +1034,7 @@
           : {};
       const groundFloors = walking ? groundFloorsOf(shot.positions) : [];
       return {
-        shot: { ...shot, mask },
+        shot: { ...shot, mask, width, height },
         ...settings(withPhoto, aspectRatio),
         ...(groundFloors.length ? { groundFloors } : {}),
         ...(furnish ? { streetFurniture: true } : {}),
@@ -860,7 +1087,8 @@
         ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {}),
         ...('floorMap' in shot && shot.floorMap && layeredOn ? { floorMap: b64(shot.floorMap) } : {}),
         ...('walkPoints' in shot && shot.walkPoints?.length && shot.viewProj ? { walkPoints: shot.walkPoints, viewProj: shot.viewProj } : {}),
-        ...('sun' in shot && shot.sun ? { sunAzimuthDeg: shot.sun.azimuthDeg, sunElevationDeg: shot.sun.elevationDeg } : {})
+        ...('sun' in shot && shot.sun ? { sunAzimuthDeg: shot.sun.azimuthDeg, sunElevationDeg: shot.sun.elevationDeg } : {}),
+        ...(backdrop && layeredOn && shot.environment && 'width' in shot ? { backdropPhoto: backdropData(shot.width, shot.height) } : {})
       });
       // Ebenen: die Umgebung kostet nur, wenn sie neu gerechnet wurde
       spendCredits(res.layered && res.plateCached ? unitCost : res.layered ? unitCost * 2 : unitCost);
@@ -1265,6 +1493,34 @@
   {#if $quota.data?.layers}
     <input bind:this={uploadInput} type="file" accept="image/jpeg,image/png" hidden onchange={uploadPhoto} />
     <Button stretch variant="secondary" icon="upload" loading={extraBusy === 'upload'} disabled={ws.readOnly} onclick={() => uploadInput?.click()}>{t('Upload own photo')}</Button>
+    {#if !ws.interior}
+      <input bind:this={backdropInput} type="file" accept="image/jpeg,image/png" hidden onchange={pickBackdrop} />
+      {#if backdrop}
+        <div class="extra-card">
+          <span class="label">{t('Design in your photo')}: {backdrop.name}</span>
+          <p class="design-note">{t('Turn and move the view until the model sits on the photo, then generate. The photo becomes the background; only the new buildings are added.')}</p>
+          <label class="label" for="backdrop-opacity">{t('Photo opacity')}</label>
+          <input id="backdrop-opacity" class="wipe-range" type="range" min="0" max="1" step="0.05" bind:value={backdropOpacity} />
+          <label class="label" for="backdrop-fov">{t('Lens angle')} {Math.round(fov)}°</label>
+          <input id="backdrop-fov" class="wipe-range" type="range" min="15" max="90" step="1" bind:value={fov} oninput={() => ws.view?.setFov(fov)} />
+          {#if !layeredOn}<p class="design-note">{t('Placing the design in your own photo needs a paid plan, photorealistic style and layers.')}</p>{/if}
+          <Button size="small" variant="secondary" onclick={clearBackdrop}>{t('Remove photo')}</Button>
+        </div>
+      {:else}
+        <Button stretch variant="secondary" icon="image" disabled={ws.readOnly} onclick={() => backdropInput?.click()}>{t('Place design in your photo')}</Button>
+      {/if}
+    {/if}
+  {/if}
+  {#if backdrop && backdropBox}
+    <div
+      use:portal
+      class="photo-overlay"
+      style="left:{backdropBox.x}px;top:{backdropBox.y}px;width:{backdropBox.w}px;height:{backdropBox.h}px"
+      aria-hidden="true"
+    >
+      <img src={backdrop.url} alt="" style="opacity:{backdropOpacity}" />
+      <div class="photo-horizon"></div>
+    </div>
   {/if}
   {#if loading}<div class="skeleton-box placeholder" aria-label={t('Render in progress')}></div>{/if}
   {#if ($renders.data ?? []).length}
@@ -1362,7 +1618,12 @@
           {#if enlargedCount}
             <p class="design-note">{t('{n} enlarged object(s) will be redrawn sharp at the new size.', { n: enlargedCount })}</p>
           {/if}
-          {#if movedModelTrees}
+          {#if lightbox.interior?.buildingId}
+            <Button size="small" variant="secondary" disabled={!!treeBusy} onclick={furnitureFromPlan}>{t('Take over furniture from the floor plan')}</Button>
+          {/if}
+          {#if movedFurniture}
+            <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} piece(s) of furniture in the floor plan', { n: movedFurniture })} />
+          {:else if movedModelTrees}
             <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
           {/if}
           <div class="fix-actions">
@@ -1405,6 +1666,11 @@
                 <span class="meta">{t('Floor {n}', { n: lightbox.sequence[seqIndex]?.floors ?? 0 })}</span>
                 <Button size="small" onclick={() => (playing = !playing)}>{playing ? t('Pause') : t('Play')}</Button>
               {/if}
+              {#if canVideo}
+                <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'video:sequence'} disabled={!!extraBusy} onclick={() => exportVideo('sequence')}>
+                  {extraBusy === 'video:sequence' ? `${Math.round(videoProgress * 100)} %` : t('As video')}
+                </Button>
+              {/if}
             </div>
           {/if}
           {#if series.length > 1}
@@ -1413,6 +1679,11 @@
                 <Button size="small" variant={r._id === lightbox._id ? 'primary' : 'secondary'} onclick={() => ((playing = false), (lightbox = r))}>{t(LIGHT_NAMES[String(r.light)] ?? String(r.light))}</Button>
               {/each}
               <Button size="small" onclick={() => (playing = !playing)}>{playing ? t('Pause') : t('Play')}</Button>
+              {#if canVideo}
+                <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'video:series'} disabled={!!extraBusy} onclick={() => exportVideo('series')}>
+                  {extraBusy === 'video:series' ? `${Math.round(videoProgress * 100)} %` : t('As video')}
+                </Button>
+              {/if}
             </div>
           {/if}
           {#if $quota.data?.layers}
@@ -1422,13 +1693,25 @@
                   <Button size="small" variant="secondary" loading={extraBusy === `style:${st}`} disabled={!!extraBusy} onclick={() => restyle(st)}>{t(STYLE_NAMES[st]!)}</Button>
                 {/each}
               {/if}
-              <Button size="small" variant="secondary" icon="sun" loading={extraBusy === 'relight'} disabled={!!extraBusy} onclick={dayToNight}>{t('Day to night ({credits} credits)', { credits: Math.max($quota.data?.fixCredits ?? 2, plantUnit) * 4 })}</Button>
+              <Checkbox checked={cheapBatch} onchange={(v: boolean) => (cheapBatch = v)} label={t('Half price, ready later')} />
+              {#if lightbox.batchJobs?.length}
+                <span class="meta">{t('{n} job(s) queued', { n: lightbox.batchJobs.filter((j) => j.state === 'running').length })}{lightbox.batchJobs.some((j) => j.state === 'failed') ? ` · ${t('a queued job failed')}` : ''}</span>
+              {/if}
+              <Button size="small" variant="secondary" icon="sun" loading={extraBusy === 'relight'} disabled={!!extraBusy} onclick={dayToNight}>{t('Day to night ({credits} credits)', { credits: Math.ceil((Math.max($quota.data?.fixCredits ?? 2, plantUnit) * 4) / (cheapBatch ? 2 : 1)) })}</Button>
               {#if lightbox.hasFloorMap}
                 <Button size="small" variant="secondary" loading={extraBusy === 'seq'} disabled={!!extraBusy} onclick={() => buildSequence(false)}>{t('Construction sequence')}</Button>
                 <Button size="small" variant="secondary" loading={extraBusy === 'seq-ai'} disabled={!!extraBusy} onclick={() => buildSequence(true)}>{t('Construction sequence with AI')}</Button>
                 <Button size="small" variant="secondary" loading={extraBusy === 'cut'} disabled={!!extraBusy} onclick={cutaway}>{t('Cutaway ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
               {/if}
               <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'zip'} disabled={!!extraBusy} onclick={exportLayers}>{t('Export layers')}</Button>
+              <Button size="small" variant="secondary" icon="download" loading={extraBusy === 'psd'} disabled={!!extraBusy} onclick={exportPsd}>{t('Layers as PSD')}</Button>
+              {#if $quota.data?.layers}
+                {#each ['4K', '8K'] as const as size (size)}
+                  <Button size="small" variant="secondary" icon="download" loading={extraBusy === size} disabled={!!extraBusy} onclick={() => upscale(size)}>
+                    {lightbox.upscaled?.[size] ? t('Download {size}', { size }) : t('Upscale to {size} ({credits} credits)', { size, credits: $quota.data?.upscaleCredits?.[size] ?? (size === '8K' ? 7 : 2) })}
+                  </Button>
+                {/each}
+              {/if}
             </div>
             <p class="design-note">{t('AI steps are billed at the actual cost of the image service; the credit figures are estimates.')}</p>
           {/if}
@@ -1473,6 +1756,25 @@
 </Modal>
 
 <style>
+  .photo-overlay {
+    position: fixed;
+    z-index: 5;
+    pointer-events: none;
+    overflow: hidden;
+    outline: 1px dashed var(--accent, #2a6f6f);
+  }
+  .photo-overlay img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  .photo-horizon {
+    position: absolute;
+    left: 0;
+    right: 0;
+    top: 50%;
+    border-top: 1px dashed rgba(255, 255, 255, 0.7);
+  }
   .design-note {
     margin: 0;
     font-size: var(--p-schrift-12);

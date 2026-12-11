@@ -1269,8 +1269,31 @@ describe('render, chat, misc', () => {
     const calls: any[] = [];
     try {
       ctx.cfg.geminiApiKey = 'test-key';
-      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
-        const c = JSON.parse(String(init.body));
+      const batches: Record<string, any[]> = {};
+      const answerOf = (c: any) => {
+        const text = c.contents[0].parts[0].text as string;
+        return [{ inlineData: { mimeType: 'image/png', data: (c.generationConfig.imageConfig.background ? (text.includes('Create ') ? solid : person) : grey).toString('base64') } }];
+      };
+      vi.stubGlobal('fetch', async (url: string, init?: RequestInit) => {
+        // Stapelbetrieb: anlegen, abfragen (fertig), Hochskalieren über die Interactions-API
+        if (url.includes(':batchGenerateContent')) {
+          const b = JSON.parse(String(init!.body));
+          const name = `batches/b${Object.keys(batches).length + 1}`;
+          batches[name] = b.batch.input_config.requests.requests;
+          return new Response(JSON.stringify({ name, metadata: { state: 'BATCH_STATE_PENDING' } }), { status: 200 });
+        }
+        const bm = url.match(/\/(batches\/b\d+)$/);
+        if (bm) {
+          const reqs = batches[bm[1]!]!;
+          const inlined = reqs.map((r: any) => ({ response: { candidates: [{ content: { parts: answerOf(r.request) } }], usageMetadata: { promptTokenCount: 1000, candidatesTokenCount: 1680, thoughtsTokenCount: 4000, candidatesTokensDetails: [{ modality: 'IMAGE', tokenCount: 1680 }] } }, metadata: r.metadata }));
+          return new Response(JSON.stringify({ name: bm[1], metadata: { state: 'BATCH_STATE_SUCCEEDED', output: { inlinedResponses: { inlinedResponses: inlined } } }, done: true }), { status: 200 });
+        }
+        if (url.endsWith('/interactions')) {
+          const b = JSON.parse(String(init!.body));
+          calls.push(b);
+          return new Response(JSON.stringify({ steps: [{ type: 'model_output', content: [{ type: 'image', mime_type: 'image/png', data: grey.toString('base64') }] }] }), { status: 200 });
+        }
+        const c = JSON.parse(String(init!.body));
         calls.push(c);
         const text = c.contents[0].parts[0].text as string;
         const parts = text.startsWith('Decompose')
@@ -1396,6 +1419,46 @@ describe('render, chat, misc', () => {
         res2.on('end', () => cb(null, Buffer.concat(chunks)));
       }).expect(200);
       expect((z2.body as Buffer).toString('latin1')).toContain('bauablauf/01-geschoss-1');
+
+      // Ebenen als PSD (Photoshop-Kopf, Ebenen benannt)
+      const psd = await request(app).get(`/api/render/${r.body._id}/layers.psd`).set(bearer(token)).buffer(true).parse((res2, cb) => {
+        const chunks: Buffer[] = [];
+        res2.on('data', (c: Buffer) => chunks.push(c));
+        res2.on('end', () => cb(null, Buffer.concat(chunks)));
+      }).expect(200);
+      expect((psd.body as Buffer).subarray(0, 4).toString('latin1')).toBe('8BPS');
+      expect((psd.body as Buffer).toString('latin1')).toContain('Fertiges Bild');
+
+      // Hochskalieren: Aufgabe „upscale“ ohne Text, einmal je Stufe, danach aus der Ablage
+      calls.length = 0;
+      const u4 = await request(app).post(`/api/render/${r.body._id}/upscale`).set(bearer(token)).send({ size: '4K' }).expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ generation_config: { image_config: { task: 'upscale' } }, response_format: { image_size: '4K' } });
+      expect(calls[0].input.every((x: any) => x.type === 'image')).toBe(true);
+      await request(app).get(u4.body.upscaled['4K']).expect(200);
+      await request(app).post(`/api/render/${r.body._id}/upscale`).set(bearer(token)).send({ size: '4K' }).expect(200);
+      expect(calls).toHaveLength(1);
+
+      // Stapelbetrieb: Tag bis Nacht und Bauablauf mit KI zum halben Preis, abgeholt vom Zeitgeber
+      const c2 = await license();
+      const rb = await request(app).post(`/api/render/${r.body._id}/relight`).set(bearer(token)).send({ lights: ['dusk', 'night'], batch: true }).expect(202);
+      expect(rb.body.renders).toHaveLength(0);
+      expect(rb.body.source.batchJobs).toMatchObject([{ kind: 'relight', state: 'running' }]);
+      const sb = await request(app).post(`/api/render/${r.body._id}/sequence`).set(bearer(token)).send({ ai: true, batch: true }).expect(202);
+      expect(sb.body.batchJobs).toHaveLength(2);
+      expect(await license()).toBe(c2);
+      await (ctx as any).pollRenderBatches();
+      const list = (await request(app).get(`/api/render/evaluation/${evaluation._id}`).set(bearer(token))).body as any[];
+      const relit = (Array.isArray(list) ? list : (list as any).renders ?? []).filter((x: any) => x.batch && x.relitFrom === r.body._id);
+      expect(relit.map((x: any) => x.light).sort()).toEqual(['dusk', 'night']);
+      const after = ctx.db.prepare('SELECT params FROM renders WHERE id = ?').get(r.body._id) as { params: string };
+      const pa = JSON.parse(after.params);
+      expect(pa.batchJobs).toBeUndefined();
+      expect(pa.sequenceAi).toBe(true);
+      // halber Preis je Bild: 0,05 $ Bild + Denken → je Bild 1 Credit Untergrenze, insgesamt weniger als sofort
+      const spent = c2 - (await license());
+      expect(spent).toBeGreaterThan(0);
+      expect(spent).toBeLessThan(2 * 2 + 2 * 3);
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);

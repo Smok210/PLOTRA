@@ -12,7 +12,8 @@ import { getEvaluation } from '../lib/domain.js';
 import { HttpError } from '../lib/errors.js';
 import { nowIso, objectId, randomToken } from '../lib/ids.js';
 import { isPng } from '../lib/png.js';
-import { generateRenderImage } from '../lib/renderImage.js';
+import { generateRenderImage, upscaleImage, type RenderModelInput } from '../lib/renderImage.js';
+import { pollBatch, submitBatch } from '../lib/renderBatch.js';
 import { QWEN_LINES_NOTE, QWEN_NEGATIVE, QWEN_PHOTO_PREFIX, generateQwenImage, qwenCostUsd, qwenSize } from '../lib/renderQwen.js';
 import type { RenderSize } from '../config.js';
 import { edgeFidelity } from '../lib/renderFidelity.js';
@@ -26,6 +27,7 @@ import {
   entryAt,
   entryMask,
   fitImage,
+  readableMaterialMap,
   fitSprite,
   growBox,
   labelBoxes,
@@ -52,6 +54,7 @@ import {
 } from '../lib/renderLayers.js';
 import { invert, pixelHeight, project, unproject } from '../lib/viewMath.js';
 import { zipStore } from '../lib/zip.js';
+import { writePsd, type PsdLayer } from '../lib/psd.js';
 import {
   ASPECT_RATIOS,
   BACKGROUNDS,
@@ -197,6 +200,11 @@ const renderFields = z
     walkPoints: z.array(z.array(z.number()).length(3)).max(300).optional(),
     sunAzimuthDeg: z.number().min(-360).max(720).optional(),
     sunElevationDeg: z.number().min(-90).max(90).optional(),
+    /**
+     * Dok. 117 §5.5: eigenes Foto als Hintergrund (JPEG/PNG, auf das Seitenverhältnis der Aufnahme zugeschnitten, Kamera vom Nutzer
+     * darauf eingepasst). Mit Ebenen ist das Foto die Platte: kein Plattenaufruf, nur der Neubau wird eingesetzt.
+     */
+    backdropPhoto: png64.optional(),
     /** Fußgänger (Stufe D §6.1): Erdgeschoss je Gebäude mit Bildposition, Stadtmöbel im Bild */
     groundFloors: z
       .array(z.object({ x: z.number().min(-1.5).max(1.5), y: z.number().min(-1.5).max(1.5), use: z.enum(['shops', 'homes', 'offices']) }))
@@ -218,6 +226,9 @@ const renderFields = z
         floor: z.enum(INTERIOR_FLOORS).optional(),
         walls: z.enum(INTERIOR_WALLS).optional(),
         light: z.enum(INTERIOR_LIGHTS).optional(),
+        /** Dok. 117: Gebäude und Abschnitt im Grundriss, damit verschobene Möbel in den Plan zurückgehen */
+        buildingId: z.string().max(64).optional(),
+        blockIndex: z.number().int().min(0).max(500).optional(),
       })
       .optional(),
     environment: png64.optional(),
@@ -322,6 +333,10 @@ export function renderRouter(ctx: Ctx): Router {
       // Dok. 117: Bilder ohne Baumkarte lassen sich zerlegen; Bauablauf als Bildfolge
       ...(!params.uploaded ? { modelUrl: `/api/files/${dir}/input.png` } : {}),
       ...(!Array.isArray(_trees) && !treeLayers ? { decomposable: true } : {}),
+      ...(Array.isArray(params.batchJobs) && params.batchJobs.length
+        ? { batchJobs: (params.batchJobs as { kind: string; state: string; startedAt: string }[]).map((j) => ({ kind: j.kind, state: j.state, startedAt: j.startedAt })) }
+        : {}),
+      ...(params.upscaled ? { upscaled: Object.fromEntries(Object.entries(params.upscaled as Record<string, string>).map(([k, f]) => [k, `/api/files/${dir}/${f}`])) } : {}),
       ...(Array.isArray(sequence) ? { sequence: (sequence as { floors: number; file: string }[]).map((s) => ({ floors: s.floors, url: `/api/files/${dir}/${s.file}` })) } : {}),
       ...(admin ? { prompt, platePrompt, model, attempts, elapsedMs, fidelity, materialFidelity: matFid, partRegions, layerFixes } : {}),
     };
@@ -447,6 +462,8 @@ export function renderRouter(ctx: Ctx): Router {
     allowFix: boolean;
     /** Umgebungsansicht ist ein Google-3D-Scan (ohne Modellansicht daneben) */
     googleBackdrop: boolean;
+    /** Dok. 117 §5.5: eigenes Foto als fertige Platte */
+    backdropPhoto?: Buffer;
   }): Promise<ModelResult & { prompt: string; platePrompt: string }> {
     const started = Date.now();
     let calls = 0;
@@ -466,7 +483,12 @@ export function renderRouter(ctx: Ctx): Router {
     const stem = key.digest('hex').slice(0, 40);
     const hit = ['jpg', 'png', 'webp'].map((e) => path.join(cacheDir, `${stem}.${e}`)).find((f) => fs.existsSync(f));
     let plate: { data: Buffer; mimeType: string };
-    if (hit) plate = { data: fs.readFileSync(hit), mimeType: hit.endsWith('.jpg') ? 'image/jpeg' : hit.endsWith('.webp') ? 'image/webp' : 'image/png' };
+    if (o.backdropPhoto) {
+      // Foto auf höchstens 2048 px lange Seite; Seitenverhältnis hat der Client schon zugeschnitten
+      const img = await loadImage(o.backdropPhoto);
+      const k = Math.min(1, 2048 / Math.max(img.width, img.height));
+      plate = { data: await fitImage(o.backdropPhoto, Math.round(img.width * k), Math.round(img.height * k)), mimeType: 'image/png' };
+    } else if (hit) plate = { data: fs.readFileSync(hit), mimeType: hit.endsWith('.jpg') ? 'image/jpeg' : hit.endsWith('.webp') ? 'image/webp' : 'image/png' };
     else {
       const out = await generateRenderImage(nb3Opts(), { images, prompt: platePrompt, imageSize: o.size, aspectRatio: o.aspectRatio, thinking: 'MEDIUM' });
       calls += out.attempts;
@@ -483,10 +505,12 @@ export function renderRouter(ctx: Ctx): Router {
     if (coverage(masks.silhouette) < 0.0005) throw new HttpError(422, 'No new building is visible in this view.');
     const baseImage = await composeBase({ plate: plate.data, capture: o.capture, environment: o.environment, masks });
     const mask = await maskPng(masks.edit, w, h);
-    const prompt = buildRenderPrompt({ ...o.promptInput, layerStep: 'insert', withPhoto: false, withMaterialMap: false, reference: undefined, references: [] });
+    // Materialkarte als drittes Bild, wenn ein Neubau mehrere Fassadenmaterialien hat (Probe 11.12.: färbt nicht durch)
+    const matMap = await readableMaterialMap(o.parts.map, o.parts.legend, w, h, (m) => materialInfo(m)?.text ?? null).catch(() => null);
+    const prompt = [buildRenderPrompt({ ...o.promptInput, layerStep: 'insert', withPhoto: false, withMaterialMap: false, reference: undefined, references: [] }), ...(matMap ? [matMap.text] : [])].join('\n');
     const inserted = await generateRenderImage(nb3Opts(), {
-      images: [baseImage, mask],
-      roles: ['BASE_IMAGE', 'MASK'],
+      images: matMap ? [baseImage, mask, matMap.png] : [baseImage, mask],
+      roles: matMap ? ['BASE_IMAGE', 'MASK', undefined] : ['BASE_IMAGE', 'MASK'],
       thinking: 'HIGH',
       prompt,
       imageSize: o.size,
@@ -518,7 +542,7 @@ export function renderRouter(ctx: Ctx): Router {
       model: ctx.cfg.geminiLayerModel,
       costUsd: usd,
       elapsedMs: Date.now() - started,
-      layers: { plate, plateCached: !!hit, building, mask, fixes },
+      layers: { plate, plateCached: !!hit || !!o.backdropPhoto, building, mask, fixes },
       prompt,
       platePrompt,
     };
@@ -721,6 +745,8 @@ export function renderRouter(ctx: Ctx): Router {
     const references = refInputs.map((r) => decode(r.image));
     if (references.some((x) => !isPng(x) && !isJpeg(x))) throw new HttpError(400, 'The reference image must be a JPEG or PNG image.');
     const referencePurposes = refInputs.map((r) => r.purpose);
+    const backdropPhoto = body.backdropPhoto ? decode(body.backdropPhoto) : undefined;
+    if (backdropPhoto && !isPng(backdropPhoto) && !isJpeg(backdropPhoto)) throw new HttpError(400, 'The photo must be a JPEG or PNG image.');
     const reference = references.length > 0;
     // Gratis-Tarif immer Gemini; mit Google-3D-Umgebung ebenfalls: Qwen gibt dort das Eingabebild fast unverändert zurück (Vergleich 20.11.).
     // Referenzbild nur mit Gemini (Nutzer 29.11.2026)
@@ -750,6 +776,7 @@ export function renderRouter(ctx: Ctx): Router {
     const layered =
       body.layered === true && !free && provider === 'gemini' && size !== '4K' && !!parts && !!environment && (body.style ?? 'photorealistic') === 'photorealistic';
     if (body.layered && !layered) console.log(`[render] Ebenen nicht möglich (free=${free} provider=${provider} size=${size} parts=${!!parts} env=${!!environment} style=${body.style})`);
+    if (backdropPhoto && !layered) throw new HttpError(400, 'Placing the design in your own photo needs a paid plan, photorealistic style and layers.');
     // Platte kostet wie ein Bild, aber nur, wenn sie nicht schon zwischengespeichert ist – vorab mit vollem Preis geprüft
     const cost = creditsFor(provider, size) * (layered ? 2 : 1);
     // Vorab-Prüfung: ohne genug Credits kein (kostenpflichtiger) Aufruf beim Bilddienst
@@ -788,6 +815,7 @@ export function renderRouter(ctx: Ctx): Router {
             references,
             referencePurposes,
             allowFix: true,
+            backdropPhoto,
           })
         : null;
       const result = layeredResult ?? await runModel({
@@ -805,7 +833,7 @@ export function renderRouter(ctx: Ctx): Router {
         interior: !!body.interior,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
-      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
+      const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, floorMap: _fm, backdropPhoto: _bp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
       const row = await storeRender({
         ev,
         userId: user.id,
@@ -827,6 +855,7 @@ export function renderRouter(ctx: Ctx): Router {
           ...params,
           ...(withTrees ? { trees: body.trees, viewProj: body.viewProj } : {}),
           ...(floorMap && layered ? { hasFloorMap: true } : {}),
+          ...(backdropPhoto ? { ownPhoto: true } : {}),
           layered,
           ...(parts ? { partRegions: parts.regions } : {}),
           ...(reference ? { referencePurpose: referencePurposes[0], referencePurposes } : {}),
@@ -1047,6 +1076,7 @@ export function renderRouter(ctx: Ctx): Router {
         ...s.old,
         // freigestellte Bäume gehören zum alten Bild; neu freistellen geht mit den mitgenommenen Karten
         treeLayers: undefined,
+        upscaled: undefined,
         clearedFile: undefined,
         partLegend: legend,
         partRegions: regions,
@@ -1236,7 +1266,8 @@ export function renderRouter(ctx: Ctx): Router {
         try {
           const out = await generateRenderImage(nb3Opts(), {
             images: [result, await markedImage(result, box, w, h)],
-            thinking: 'HIGH',
+            // neue Objekte: MEDIUM genügt (Probe 11.12.: gleich gut, halbe Kosten, viermal so schnell)
+            thinking: 'MEDIUM',
             background: 'TRANSPARENT',
             prompt: buildPlantPrompt(o.word, o.kind === 'scenario' ? season : undefined, indoor),
             imageSize: size,
@@ -1556,6 +1587,7 @@ export function renderRouter(ctx: Ctx): Router {
         treeLayers: stored,
         clearedFile,
         sequence: undefined,
+        upscaled: undefined,
         arrangedFrom: t.src.id,
         treeBlend: blend,
         ...(blend ? { prompt: buildShadowPrompt(furnitureOnly) } : {}),
@@ -1579,7 +1611,7 @@ export function renderRouter(ctx: Ctx): Router {
   /** Parameter eines abgeleiteten Bilds: ohne Objektebenen und Bildfolgen des Ausgangsbilds (die gehören zu dessen Pixeln) */
   const derivedParams = (old: Record<string, unknown>) => {
     // eslint-disable-next-line @typescript-eslint/no-unused-vars
-    const { treeLayers: _l, clearedFile: _c, sequence: _s, arrangedFrom: _a, treeBlend: _b, decomposed: _d, ...rest } = old;
+    const { treeLayers: _l, clearedFile: _c, sequence: _s, arrangedFrom: _a, treeBlend: _b, decomposed: _d, upscaled: _u, batchJobs: _bj, ...rest } = old;
     return rest;
   };
 
@@ -1711,20 +1743,99 @@ export function renderRouter(ctx: Ctx): Router {
    * Tag bis Nacht (Dok. 117 E7): dasselbe Bild in mehreren Lichtstimmungen, parallel, je ein Maskenschritt ohne Maske (ganzes Bild,
    * Geometrie bleibt). Jede Stimmung wird ein eigenes Rendering mit `relitFrom` und `light`; zusammen ergeben sie die Serie.
    */
+  /**
+   * Stapelbetrieb (Dok. 117 §10): Tag-bis-Nacht und Bauablauf mit KI wahlweise zum halben Preis; der Auftrag hängt am Ausgangs-
+   * rendering (`batchJobs`), ein Zeitgeber holt fertige Stapel ab und schreibt sie wie der Sofortweg. Abgerechnet beim Abholen.
+   */
+  type BatchJob = {
+    id: string;
+    name: string;
+    kind: 'relight' | 'sequence';
+    userId: string;
+    state: 'running' | 'failed';
+    startedAt: string;
+    count: number;
+    size: RenderSize;
+    net: string;
+    lights?: Exclude<(typeof LIGHTS)[number], 'auto'>[];
+    sun?: { azimuthDeg: number; elevationDeg: number };
+    steps?: number[];
+  };
+  const jobsOf = (old: Record<string, unknown>) => ((old.batchJobs as BatchJob[] | undefined) ?? []).filter((j) => j && typeof j.name === 'string');
+  const setJobs = (renderId: string, jobs: BatchJob[]) => {
+    const row = ctx.db.prepare('SELECT params FROM renders WHERE id = ?').get(renderId) as { params: string } | undefined;
+    if (!row) return;
+    const old = fromJson<Record<string, unknown>>(row.params, {});
+    ctx.db.prepare('UPDATE renders SET params = ? WHERE id = ?').run(toJson({ ...old, batchJobs: jobs.length ? jobs : undefined }), renderId);
+  };
+  const addJob = (renderId: string, job: BatchJob) => {
+    const row = ctx.db.prepare('SELECT params FROM renders WHERE id = ?').get(renderId) as { params: string };
+    setJobs(renderId, [...jobsOf(fromJson<Record<string, unknown>>(row.params, {})), job]);
+  };
+
+  const sunOf = (old: Record<string, unknown>) =>
+    typeof old.sunAzimuthDeg === 'number' && typeof old.sunElevationDeg === 'number' ? { azimuthDeg: old.sunAzimuthDeg, elevationDeg: old.sunElevationDeg } : undefined;
+  const relightInput = (result: Buffer, light: Exclude<(typeof LIGHTS)[number], 'auto'>, sun: ReturnType<typeof sunOf>, size: RenderSize, aspectRatio: string): RenderModelInput => ({
+    images: [result],
+    thinking: 'HIGH',
+    prompt: buildRelightPrompt(light, sun),
+    imageSize: size,
+    aspectRatio,
+  });
+  /** Lichtstimmungen als neue Renderings einer Serie speichern (Sofort- und Stapelweg) */
+  const storeRelit = async (
+    t: ReturnType<typeof treeSource>,
+    userId: string,
+    net: string,
+    size: RenderSize,
+    sun: ReturnType<typeof sunOf>,
+    outs: ({ light: Exclude<(typeof LIGHTS)[number], 'auto'>; o: { data: Buffer; mimeType: string; attempts: number; costUsd: number } } | null)[],
+    batch: boolean,
+  ) => {
+    const rows: RenderRow[] = [];
+    const inputs = carriedInputs(t);
+    const series = objectId();
+    const unit = ctx.cfg.renderFixCredits;
+    for (const x of outs) {
+      if (!x) continue;
+      rows.push(
+        await storeRender({
+          ev: t.ev,
+          userId,
+          result: { image: x.o, attempts: x.o.attempts, fidelity: null, materialFidelity: null, model: ctx.cfg.geminiLayerModel, costUsd: x.o.costUsd, elapsedMs: 0 },
+          watermark: false,
+          inputs,
+          params: { ...derivedParams(t.old), light: x.light, prompt: buildRelightPrompt(x.light, sun), relitFrom: t.src.id, series, ...(batch ? { batch: true } : {}) },
+          // Stapel: halber Preis, Untergrenze halbiert
+          charge: { credits: billed(userId, batch ? Math.max(1, Math.ceil(unit / 2)) : unit, x.o.costUsd), free: false },
+          size,
+          net,
+        }),
+      );
+    }
+    return rows;
+  };
+
   r.post('/render/:renderId/relight', async (req, res) => {
     const { user } = authOf(req);
-    const { lights } = parse(z.object({ lights: z.array(z.enum(LIGHTS).exclude(['auto'])).min(1).max(5) }), req.body ?? {});
+    const { lights, batch } = parse(z.object({ lights: z.array(z.enum(LIGHTS).exclude(['auto'])).min(1).max(5), batch: z.boolean().optional() }), req.body ?? {});
     const t = treeSource(req.params.renderId, user.id);
     requireNb3(user);
-    const unit = ctx.cfg.renderFixCredits;
+    const unit = batch ? Math.max(1, Math.ceil(ctx.cfg.renderFixCredits / 2)) : ctx.cfg.renderFixCredits;
     if (getCredits(ctx, user.id).license < unit * lights.length) chargeCredits(ctx, user.id, unit * lights.length, 'render', t.ev.id); // throws 461
     const { result, w, h } = await workingImage(t.src.image_path);
     const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
     const size = sizeFor(w, h);
-    const sun = typeof t.old.sunAzimuthDeg === 'number' && typeof t.old.sunElevationDeg === 'number' ? { azimuthDeg: t.old.sunAzimuthDeg, elevationDeg: t.old.sunElevationDeg } : undefined;
+    const sun = sunOf(t.old);
+    if (batch) {
+      const name = await submitBatch(nb3Opts(), lights.map((l) => relightInput(result, l, sun, size, aspectRatio)), `plotra relight ${t.src.id}`);
+      addJob(t.src.id, { id: objectId(), name, kind: 'relight', userId: user.id, state: 'running', startedAt: nowIso(), count: lights.length, size, net: netHash(ctx, req.ip), lights, sun });
+      const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+      return res.status(202).json({ renders: [], source: toJsonRender(row, isLearningAdmin(ctx, user)) });
+    }
     const outs = await Promise.all(
       lights.map((light) =>
-        generateRenderImage(nb3Opts(), { images: [result], thinking: 'HIGH', prompt: buildRelightPrompt(light, sun), imageSize: size, aspectRatio })
+        generateRenderImage(nb3Opts(), relightInput(result, light, sun, size, aspectRatio))
           .then((o) => ({ light, o }))
           .catch((e) => {
             console.warn(`[render] Licht ${light} fehlgeschlagen:`, (e as Error).message);
@@ -1732,30 +1843,77 @@ export function renderRouter(ctx: Ctx): Router {
           }),
       ),
     );
-    const rows: RenderRow[] = [];
-    const inputs = carriedInputs(t);
-    const series = objectId();
-    for (const x of outs) {
-      if (!x) continue;
-      rows.push(
-        await storeRender({
-          ev: t.ev,
-          userId: user.id,
-          result: { image: x.o, attempts: x.o.attempts, fidelity: null, materialFidelity: null, model: ctx.cfg.geminiLayerModel, costUsd: x.o.costUsd, elapsedMs: 0 },
-          watermark: false,
-          inputs,
-          params: { ...derivedParams(t.old), light: x.light, prompt: buildRelightPrompt(x.light, sun), relitFrom: t.src.id, series },
-          charge: { credits: billed(user.id, unit, x.o.costUsd), free: false },
-          size,
-          net: netHash(ctx, req.ip),
-        }),
-      );
-    }
+    const rows = await storeRelit(t, user.id, netHash(ctx, req.ip), size, sun, outs, false);
     if (!rows.length) throw new HttpError(502, 'Failed to generate the render.');
     res.json({ renders: rows.map((row) => toJsonRender(row, isLearningAdmin(ctx, user))) });
   });
 
   /** Ebenen-Export (Dok. 117 E7): ZIP mit Bild, Modellansicht, Umgebungsplatte, Neubau-Ebene, baumfreier Platte, Objekten und Bauablauf */
+  /**
+   * Hochskalieren erst beim Export (Dok. 117 §5.8): das fertige Bild auf 4K oder 8K, nur auf Anforderung, einmal je Stufe
+   * (danach aus der Ablage). Credits nach echten Kosten (8K ≈ 0,34 $).
+   */
+  r.post('/render/:renderId/upscale', async (req, res) => {
+    const { user } = authOf(req);
+    const { size } = parse(z.object({ size: z.enum(['4K', '8K']) }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    const done = (t.old.upscaled ?? {}) as Record<string, string>;
+    if (done[size] && t.read(done[size]!)) return res.json(toJsonRender(t.src, isLearningAdmin(ctx, user)));
+    requireNb3(user);
+    const min = Math.max(1, usdCredits(size === '8K' ? 0.4 : 0.12));
+    if (getCredits(ctx, user.id).license < min) chargeCredits(ctx, user.id, min, 'render', t.ev.id); // throws 461
+    const image = fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path));
+    const meta = await loadImage(image);
+    const out = await upscaleImage(nb3Opts(), { image, size, width: meta.width, height: meta.height });
+    const file = `upscale-${size}.${extOf(out.mimeType)}`;
+    fs.writeFileSync(path.join(t.dir, file), out.data);
+    ctx.db.transaction(() => {
+      chargeCredits(ctx, user.id, billed(user.id, 1, out.costUsd), 'render', t.src.id);
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...t.old, upscaled: { ...done, [size]: file } }), out.costUsd, t.src.id);
+    })();
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /** Ebenen als PSD (Dok. 117 §5.7): Umgebung, Neubau, Fläche ohne Objekte, Objekte nach Tiefe; fertiges Bild und Modell ausgeblendet obenauf */
+  r.get('/render/:renderId/layers.psd', async (req, res) => {
+    const { user } = authOf(req);
+    const t = treeSource(req.params.renderId, user.id);
+    const main = await loadImage(fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path)));
+    const w = main.width;
+    const h = main.height;
+    const rgbaOf = async (buf: Buffer | undefined, box?: { x: number; y: number; w: number; h: number }) => {
+      if (!buf) return null;
+      const img = await loadImage(buf).catch(() => null);
+      if (!img) return null;
+      const c = createCanvas(w, h);
+      const g = c.getContext('2d');
+      if (box) g.drawImage(img, box.x * w, box.y * h, box.w * w, box.h * h);
+      else g.drawImage(img, 0, 0, w, h);
+      return g.getImageData(0, 0, w, h).data;
+    };
+    const c0 = createCanvas(w, h);
+    const g0 = c0.getContext('2d');
+    g0.drawImage(main, 0, 0, w, h);
+    const composite = g0.getImageData(0, 0, w, h).data;
+    const layers: PsdLayer[] = [];
+    const push = (name: string, rgba: Uint8ClampedArray | null, hidden = false) => {
+      if (rgba) layers.push({ name, rgba, hidden });
+    };
+    const lf = t.old.layerFiles as { environment?: string; building?: string } | undefined;
+    push('Umgebung', await rgbaOf(lf?.environment ? t.read(lf.environment) : undefined));
+    push('Neubau', await rgbaOf(lf?.building ? t.read(lf.building) : undefined));
+    const cleared = t.old.clearedFile as string | undefined;
+    push('Ohne Objekte', await rgbaOf(cleared ? t.read(cleared) : undefined), !!lf?.environment);
+    const objs = ((t.old.treeLayers as TreeLayer[] | undefined) ?? []).filter((l) => l.placed !== false).sort((a, b) => a.foot.y - b.foot.y);
+    for (const [i, l] of objs.entries()) push(`${String(i + 1).padStart(2, '0')} ${l.type ?? l.kind}`, await rgbaOf(t.read(l.file), l.bbox));
+    push('Fertiges Bild', composite, layers.length > 0);
+    if (!t.old.uploaded) push('Modell', await rgbaOf(t.read('input.png')), true);
+    res.setHeader('Content-Type', 'image/vnd.adobe.photoshop');
+    res.setHeader('Content-Disposition', `attachment; filename="plotra-ebenen-${t.src.id}.psd"`);
+    res.end(writePsd(w, h, layers, composite));
+  });
+
   r.get('/render/:renderId/layers.zip', async (req, res) => {
     const { user } = authOf(req);
     const t = treeSource(req.params.renderId, user.id);
@@ -1787,65 +1945,151 @@ export function renderRouter(ctx: Ctx): Router {
    * Geschosse über k (und das Dach unfertiger Häuser) durch die Platte ersetzt sind; mit `ai` malt Nano Banana 3 an der Kante Rohbau,
    * Gerüst und Kran (je Bild ein Maskenschritt, parallel). Erstes Bild = leeres Grundstück, letztes = fertiges Ergebnis.
    */
-  r.post('/render/:renderId/sequence', async (req, res) => {
-    const { user } = authOf(req);
-    const { ai } = parse(z.object({ ai: z.boolean().optional() }), req.body ?? {});
-    const t = treeSource(req.params.renderId, user.id);
+  /** Bauablauf: Geschosskarte, Platte und Ergebnis auf Arbeitsgröße; Zwischenstände (höchstens 10, gleichmäßig verteilt) */
+  const sequenceSetup = async (t: ReturnType<typeof treeSource>) => {
     const floorsPng = t.read('floors.png');
     const lf = t.old.layerFiles as { environment?: string } | undefined;
     const plateBuf = lf?.environment ? t.read(lf.environment) : undefined;
     if (!floorsPng || !plateBuf) throw new HttpError(409, 'This render has no floor map. Render it again with layers.');
-    if (ai) requireNb3(user);
     const { result, w, h } = await workingImage(t.src.image_path);
     const f = await readFloorMap(floorsPng, w, h);
     const total = Math.max(0, ...f.floors.values());
     if (!total) throw new HttpError(422, 'No new building is visible in this view.');
-    // höchstens 10 Zwischenstände, gleichmäßig verteilt
     const steps = total - 1 <= 10 ? Array.from({ length: total - 1 }, (_, i) => i + 1) : Array.from({ length: 10 }, (_, i) => Math.round(((i + 1) * (total - 1)) / 11) || 1);
-    const cost = ai ? callCredits() * steps.length : 0;
-    if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
     const plate = await fitImage(plateBuf, w, h);
     const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
     const size = sizeFor(w, h);
-    let usd = 0;
-    const frames = await Promise.all(
-      steps.map(async (k) => {
-        const unbuilt = unbuiltMask(f, k);
-        const base = await pasteMasked(result, plate, unbuilt, w, h);
-        if (!ai) return { k, data: base };
-        const out = await generateRenderImage(nb3Opts(), {
-          images: [base, await maskPng(dilate(unbuilt, w, h, Math.max(4, Math.round(h / 120))), w, h)],
-          roles: ['BASE_IMAGE', 'MASK'],
-          thinking: 'HIGH',
-          prompt: buildConstructionPrompt(k, total),
-          imageSize: size,
-          aspectRatio,
-        }).catch((e) => {
-          usd += (e as { costUsd?: number }).costUsd ?? 0;
-          console.warn(`[render] Bauablauf Geschoss ${k}:`, (e as Error).message);
-          return null;
-        });
-        if (!out) return { k, data: base };
-        usd += out.costUsd;
-        return { k, data: out.data };
-      }),
-    );
+    const base = (k: number) => pasteMasked(result, plate, unbuiltMask(f, k), w, h);
+    const input = async (k: number): Promise<RenderModelInput> => ({
+      images: [await base(k), await maskPng(dilate(unbuiltMask(f, k), w, h, Math.max(4, Math.round(h / 120))), w, h)],
+      roles: ['BASE_IMAGE', 'MASK'],
+      thinking: 'HIGH',
+      prompt: buildConstructionPrompt(k, total),
+      imageSize: size,
+      aspectRatio,
+    });
+    return { result, w, h, total, steps, size, base, input };
+  };
+  /** Bilder schreiben und am Rendering vermerken; `ai` = KI-Bild je Zwischenstand (null → Schnittbild) */
+  const storeSequence = async (t: ReturnType<typeof treeSource>, userId: string, st: Awaited<ReturnType<typeof sequenceSetup>>, ai: Map<number, Buffer> | null, usd: number, cost: number) => {
     const sequence: { floors: number; file: string }[] = [];
     const write = (floors: number, data: Buffer) => {
       const file = `sequence-${String(floors).padStart(2, '0')}.jpg`;
       fs.writeFileSync(path.join(t.dir, file), data);
       sequence.push({ floors, file });
     };
-    write(0, await pasteMasked(result, plate, unbuiltMask(f, 0), w, h));
-    for (const fr of frames) write(fr.k, fr.data);
-    write(total, await fitImage(result, w, h).then((b) => b));
+    write(0, await st.base(0));
+    for (const k of st.steps) write(k, ai?.get(k) ?? (await st.base(k)));
+    write(st.total, await fitImage(st.result, st.w, st.h));
     ctx.db.transaction(() => {
-      if (cost) chargeCredits(ctx, user.id, billed(user.id, cost, usd), 'render', t.src.id);
-      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...t.old, sequence, sequenceAi: !!ai }), usd, t.src.id);
+      if (cost) chargeCredits(ctx, userId, billed(userId, cost, usd), 'render', t.src.id);
+      const row = ctx.db.prepare('SELECT params FROM renders WHERE id = ?').get(t.src.id) as { params: string };
+      const now = fromJson<Record<string, unknown>>(row.params, {});
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(toJson({ ...now, sequence, sequenceAi: !!ai }), usd, t.src.id);
     })();
+  };
+
+  /**
+   * Bauablauf Geschoss für Geschoss (Dok. 117 E8): aus Geschosskarte, Umgebungsplatte und Ergebnis. Bild k = Ergebnis, in dem die
+   * Geschosse über k (und das Dach unfertiger Häuser) durch die Platte ersetzt sind; mit `ai` malt Nano Banana 3 an der Kante Rohbau,
+   * Gerüst und Kran (je Bild ein Maskenschritt, parallel, mit `batch` im Stapel zum halben Preis). Erstes Bild = leeres Grundstück,
+   * letztes = fertiges Ergebnis.
+   */
+  r.post('/render/:renderId/sequence', async (req, res) => {
+    const { user } = authOf(req);
+    const { ai, batch } = parse(z.object({ ai: z.boolean().optional(), batch: z.boolean().optional() }), req.body ?? {});
+    const t = treeSource(req.params.renderId, user.id);
+    if (ai) requireNb3(user);
+    const st = await sequenceSetup(t);
+    const unit = batch ? Math.max(1, Math.ceil(callCredits() / 2)) : callCredits();
+    const cost = ai ? unit * st.steps.length : 0;
+    if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    if (ai && batch && st.steps.length) {
+      const inputs = await Promise.all(st.steps.map((k) => st.input(k)));
+      const name = await submitBatch(nb3Opts(), inputs, `plotra sequence ${t.src.id}`);
+      addJob(t.src.id, { id: objectId(), name, kind: 'sequence', userId: user.id, state: 'running', startedAt: nowIso(), count: st.steps.length, size: st.size, net: netHash(ctx, req.ip), steps: st.steps });
+      const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+      return res.status(202).json(toJsonRender(row, isLearningAdmin(ctx, user)));
+    }
+    let usd = 0;
+    const frames = ai
+      ? new Map(
+          (
+            await Promise.all(
+              st.steps.map(async (k) => {
+                const out = await generateRenderImage(nb3Opts(), await st.input(k)).catch((e) => {
+                  usd += (e as { costUsd?: number }).costUsd ?? 0;
+                  console.warn(`[render] Bauablauf Geschoss ${k}:`, (e as Error).message);
+                  return null;
+                });
+                if (out) usd += out.costUsd;
+                return out ? ([k, out.data] as const) : null;
+              }),
+            )
+          ).filter((x): x is readonly [number, Buffer] => !!x),
+        )
+      : null;
+    await storeSequence(t, user.id, st, frames, usd, cost);
     const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
     res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
   });
+
+  /** fertige Stapel abholen (alle 60 s; nur ein Durchlauf zugleich) */
+  let polling = false;
+  const pollJobs = async () => {
+    if (polling || !ctx.cfg.geminiApiKey) return;
+    polling = true;
+    try {
+      const rows = ctx.db.prepare(`SELECT id, params FROM renders WHERE params LIKE '%"batchJobs"%'`).all() as { id: string; params: string }[];
+      for (const row of rows) {
+        const jobs = jobsOf(fromJson<Record<string, unknown>>(row.params, {}));
+        for (const job of jobs.filter((j) => j.state === 'running')) {
+          const got = await pollBatch(nb3Opts(), job.name, { count: job.count, imageSize: job.size, inputImages: job.kind === 'sequence' ? 2 : 1 }).catch((e) => {
+            console.warn(`[render] Stapel ${job.name}:`, (e as Error).message);
+            return null;
+          });
+          if (!got || got.state === 'pending' || got.state === 'running') continue;
+          const rest = jobsOf(fromJson<Record<string, unknown>>((ctx.db.prepare('SELECT params FROM renders WHERE id = ?').get(row.id) as { params: string }).params, {}));
+          if (got.state === 'failed' || !got.items) {
+            console.warn(`[render] Stapel ${job.name} fehlgeschlagen`);
+            setJobs(row.id, rest.map((j) => (j.id === job.id ? { ...j, state: 'failed' as const } : j)));
+            continue;
+          }
+          try {
+            const t = treeSource(row.id, job.userId);
+            const usd = got.items.reduce((a, x) => a + x.costUsd, 0);
+            if (job.kind === 'relight') {
+              const outs = got.items.map((x, i) =>
+                x.images ? { light: job.lights![i]!, o: { ...x.images[0]!, attempts: 1, costUsd: x.costUsd } } : null,
+              );
+              await storeRelit(t, job.userId, job.net, job.size, job.sun, outs, true);
+            } else {
+              const st = await sequenceSetup(t);
+              const frames = new Map<number, Buffer>();
+              got.items.forEach((x, i) => {
+                const k = job.steps?.[i];
+                if (k !== undefined && x.images) frames.set(k, x.images[0]!.data);
+              });
+              await storeSequence(t, job.userId, st, frames, usd, Math.max(1, Math.ceil(callCredits() / 2)) * frames.size);
+            }
+            console.log(`[render] Stapel ${job.name} abgeholt: ${got.items.filter((x) => x.images).length}/${job.count} Bilder, ${usd.toFixed(3)} $`);
+            const now = jobsOf(fromJson<Record<string, unknown>>((ctx.db.prepare('SELECT params FROM renders WHERE id = ?').get(row.id) as { params: string }).params, {}));
+            setJobs(row.id, now.filter((j) => j.id !== job.id));
+            ctx.rt.toUser(job.userId, 'onRenderBatchDone', { renderId: row.id, kind: job.kind });
+          } catch (e) {
+            console.warn(`[render] Stapel ${job.name} nicht gespeichert:`, (e as Error).message);
+            setJobs(row.id, rest.map((j) => (j.id === job.id ? { ...j, state: 'failed' as const } : j)));
+          }
+        }
+      }
+    } finally {
+      polling = false;
+    }
+  };
+  const pollTimer = setInterval(() => void pollJobs().catch((e) => console.warn('[render] Stapelabfrage:', (e as Error).message)), 60_000);
+  pollTimer.unref?.();
+  // für Tests: Stapel sofort abholen
+  (ctx as unknown as { pollRenderBatches?: () => Promise<void> }).pollRenderBatches = pollJobs;
 
   /**
    * Schnitt („Dollhouse“, Dok. 117 E8): Nano Banana 3 nimmt die Fassade zur Kamera weg und zeigt die Geschosse; die Geschossplatten
@@ -1942,6 +2186,7 @@ export function renderRouter(ctx: Ctx): Router {
       fixCredits: ctx.cfg.renderFixCredits,
       // Dok. 117: geschätzte Credits je Bild von Nano Banana 3; abgerechnet wird nach den echten API-Kosten
       callCredits: callCredits(),
+      upscaleCredits: { '4K': Math.max(1, usdCredits(0.12)), '8K': Math.max(1, usdCredits(0.4)) },
       free: free ? freeRenderQuota(ctx, user.id) : null,
       watermark: free,
       /** Admins sehen Prompt, Modell und Treuewert der Renderings */
