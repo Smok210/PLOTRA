@@ -212,8 +212,6 @@ const dict: Record<string, string> = {
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} woningen per verdieping als waaier rond een centrale kern (punthuis). Plattegronden voor waaiers volgen later.",
   "Unit {n}": "Woning {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Kies een woning – in de lijst of in de plattegrond – om de typeplattegronden te zien.",
-  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punthuis als molen: één plattegrond per woning, de vier woningen vormen samen de verdieping. De plattegrondeditor, de gevel uit de plattegrond en gevelwaarden in de kaart ‘Omgeving’ zijn voor punthuizen nog niet beschikbaar.",
-  "Point house as a pinwheel: the plan editor is not available for point houses yet.": "Punthuis als molen: de plattegrondeditor is voor punthuizen nog niet beschikbaar.",
   "{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.": "{n} woningen per verdieping als molen rond een centrale kern (punthuis), elk langs één zijde van de kern. Bereken de plattegronden in de stap ‘Plattegronden’.",
   "Remove division": "Verdeling verwijderen",
   "Plasticity": "Plasticiteit",
@@ -5494,5 +5492,12 @@ const dict: Record<string, string> = {
   "Plant a tree ({credits} credits)": "Boom planten ({credits} credits)",
   "Save without shadows": "Opslaan zonder schaduwen",
   "Save with shadows ({credits} credits)": "Opslaan met schaduwen ({credits} credits)",
+  "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Punthuis: deze plattegronden zijn berekend voordat de editor punthuizen ondersteunde – bereken ze opnieuw om ze te bewerken.",
+  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punthuis als molen: één plattegrond per woning, de vier woningen vormen samen de verdieping. Elke woning is in de plattegrondeditor te bewerken; de gevel uit de plattegrond en gevelwaarden in de kaart ‘Omgeving’ zijn voor punthuizen nog niet beschikbaar.",
+  "Building depth {n} m": "Gebouwdiepte {n} m",
+  "These buildings cannot be merged into one.": "Deze gebouwen kunnen niet tot één worden samengevoegd.",
+  "Merge {n} buildings into one": "{n} gebouwen samenvoegen tot één",
+  "All buildings overlapping or touching this one become one building; the units are divided anew.": "Alle gebouwen die dit gebouw overlappen of raken worden één gebouw; de woningen worden opnieuw verdeeld.",
+  "Overlaps or touches {n} other buildings. Merge all into one building?": "Overlapt of raakt {n} andere gebouwen. Alles samenvoegen tot één gebouw?",
 };
 export default dict;

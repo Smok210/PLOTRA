@@ -212,8 +212,6 @@ const dict: Record<string, string> = {
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} alloggi per piano a ventaglio attorno a un nucleo centrale (torre). Le piante a ventaglio arriveranno più avanti.",
   "Unit {n}": "Alloggio {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Scegli un alloggio – nell’elenco o nella pianta – per vederne le piante tipo.",
-  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Torre a girandola: una pianta per alloggio, i quattro alloggi insieme formano il piano. L’editor delle piante, la facciata dalla pianta e i valori di facciata nella scheda «Ambiente» non sono ancora disponibili per le torri.",
-  "Point house as a pinwheel: the plan editor is not available for point houses yet.": "Torre a girandola: l’editor delle piante non è ancora disponibile per le torri.",
   "{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.": "{n} alloggi per piano a girandola attorno a un nucleo centrale (torre), ciascuno lungo un lato del nucleo. Calcola le piante nel passo «Piante».",
   "Remove division": "Rimuovere la suddivisione",
   "Plasticity": "Plasticità",
@@ -5494,5 +5492,12 @@ const dict: Record<string, string> = {
   "Plant a tree ({credits} credits)": "Pianta un albero ({credits} crediti)",
   "Save without shadows": "Salva senza ombre",
   "Save with shadows ({credits} credits)": "Salva con ombre ({credits} crediti)",
+  "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Torre: queste piante sono state calcolate prima che l’editor supportasse le torri – ricalcolale per modificarle.",
+  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Torre a girandola: una pianta per alloggio, i quattro alloggi insieme formano il piano. Ogni alloggio si può modificare nell’editor delle piante; la facciata dalla pianta e i valori di facciata nella scheda «Ambiente» non sono ancora disponibili per le torri.",
+  "Building depth {n} m": "Profondità dell’edificio {n} m",
+  "These buildings cannot be merged into one.": "Questi edifici non possono essere uniti in uno.",
+  "Merge {n} buildings into one": "Unire {n} edifici in uno",
+  "All buildings overlapping or touching this one become one building; the units are divided anew.": "Tutti gli edifici che si sovrappongono o toccano questo diventano un unico edificio; gli alloggi vengono suddivisi di nuovo.",
+  "Overlaps or touches {n} other buildings. Merge all into one building?": "Si sovrappone o tocca altri {n} edifici. Unirli tutti in un unico edificio?",
 };
 export default dict;

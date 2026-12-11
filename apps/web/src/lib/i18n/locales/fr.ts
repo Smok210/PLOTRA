@@ -212,8 +212,6 @@ const dict: Record<string, string> = {
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} logements par niveau en éventail autour d’un noyau central (plot). Les plans en éventail suivront plus tard.",
   "Unit {n}": "Logement {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Choisissez un logement – dans la liste ou sur le plan – pour voir ses plans types.",
-  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Plot en moulinet : un plan par logement, les quatre logements forment ensemble le niveau. L’éditeur de plans, la façade issue du plan et les valeurs de façade de la carte « Environnement » ne sont pas encore disponibles pour les plots.",
-  "Point house as a pinwheel: the plan editor is not available for point houses yet.": "Plot en moulinet : l’éditeur de plans n’est pas encore disponible pour les plots.",
   "{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.": "{n} logements par niveau en moulinet autour d’un noyau central (plot), chacun le long d’un côté du noyau. Calculez les plans à l’étape « Plans ».",
   "Remove division": "Supprimer la division",
   "Plasticity": "Plasticité",
@@ -5494,5 +5492,12 @@ const dict: Record<string, string> = {
   "Plant a tree ({credits} credits)": "Planter un arbre ({credits} crédits)",
   "Save without shadows": "Enregistrer sans ombres",
   "Save with shadows ({credits} credits)": "Enregistrer avec ombres ({credits} crédits)",
+  "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Plot : ces plans ont été calculés avant que l’éditeur ne prenne en charge les plots – recalculez-les pour les modifier.",
+  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Plot en moulinet : un plan par logement, les quatre logements forment ensemble l’étage. Chaque logement se modifie dans l’éditeur de plans ; la façade issue du plan et les valeurs de façade de la carte « Environnement » ne sont pas encore disponibles pour les plots.",
+  "Building depth {n} m": "Profondeur du bâtiment {n} m",
+  "These buildings cannot be merged into one.": "Ces bâtiments ne peuvent pas être fusionnés en un seul.",
+  "Merge {n} buildings into one": "Fusionner {n} bâtiments en un",
+  "All buildings overlapping or touching this one become one building; the units are divided anew.": "Tous les bâtiments qui chevauchent ou touchent celui-ci deviennent un seul bâtiment ; les logements sont redivisés.",
+  "Overlaps or touches {n} other buildings. Merge all into one building?": "Chevauche ou touche {n} autres bâtiments. Tout fusionner en un seul bâtiment ?",
 };
 export default dict;

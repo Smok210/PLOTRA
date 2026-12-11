@@ -28,6 +28,16 @@
     ['center', 'Center', 'align-center'],
     ['right', 'Right', 'align-right']
   ] as const;
+  // Baukörpertiefe vor dem Zeichnen (Nutzer 11.12.2026): übliche Tiefen als Schnellwahl, dazu ein Feld für jede andere
+  const DEPTHS = [10, 12, 14, 16] as const;
+  let depthDraft = $state<string | null>(null);
+  const depthText = $derived(depthDraft ?? formatNumber(ws.drawWidth, 1));
+  function commitDepth() {
+    if (depthDraft === null) return;
+    const v = parseFloat(depthDraft.replace(',', '.'));
+    depthDraft = null;
+    if (Number.isFinite(v) && v > 0) ws.setDrawWidth(v);
+  }
 
   // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<kbd class="prompt-key">).
   const KEYS: Record<string, string> = { arrows: '←/↑/→', enter: 'Enter ↵', esc: 'Esc', p: 'P', l: 'L' };
@@ -78,6 +88,36 @@
         <Icon name={ic} size={16} /><span>{t(l)}</span>
       </button>
     {/each}
+    <span class="draw-sep" aria-hidden="true"></span>
+    <span class="draw-align-lbl" id="draw-depth-lbl">{t('Depth')}</span>
+    {#each DEPTHS as d (d)}
+      <button
+        role="radio"
+        aria-checked={Math.abs(ws.drawWidth - d) < 0.05}
+        class:checked={Math.abs(ws.drawWidth - d) < 0.05}
+        title={t('Building depth {n} m', { n: d })}
+        onmousedown={(e) => e.preventDefault()}
+        onclick={() => ws.setDrawWidth(d)}
+      >
+        <span>{d}</span>
+      </button>
+    {/each}
+    <label class="depth-field" class:checked={!DEPTHS.some((d) => Math.abs(ws.drawWidth - d) < 0.05)}>
+      <input
+        type="text"
+        inputmode="decimal"
+        aria-labelledby="draw-depth-lbl"
+        value={depthText}
+        oninput={(e) => (depthDraft = e.currentTarget.value)}
+        onblur={commitDepth}
+        onkeydown={(e) => {
+          // Tasten des Feldes nicht an das Zeichenwerkzeug weitergeben (Ziffern, Enter, Pfeile)
+          e.stopPropagation();
+          if (e.key === 'Enter') { commitDepth(); e.currentTarget.blur(); }
+          if (e.key === 'Escape') { depthDraft = null; e.currentTarget.blur(); }
+        }}
+      /><span class="readout-unit">m</span>
+    </label>
   </div>
 {/if}
 
@@ -198,6 +238,37 @@
     background: var(--v-50);
     color: var(--v-500);
     box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  .draw-sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--linie);
+  }
+  .depth-field {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    height: var(--h-bedien);
+    padding: 0 8px;
+    margin-left: 2px;
+    border-radius: var(--r-knopf-s);
+    box-shadow: inset 0 0 0 1px var(--linie);
+    color: var(--tinte);
+  }
+  .depth-field.checked {
+    box-shadow: inset 0 0 0 1px var(--zustand);
+    background: var(--v-50);
+  }
+  .depth-field input {
+    width: 3.2em;
+    border: 0;
+    background: transparent;
+    text-align: right;
+    font: var(--p-gewicht-betont) var(--p-schrift-12)/var(--p-zeile-ui) var(--font-family-mono);
+    font-variant-numeric: tabular-nums;
+    color: inherit;
+    outline: none;
   }
   .prompt-key {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);

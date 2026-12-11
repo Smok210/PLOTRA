@@ -206,8 +206,6 @@ const dict: Record<string, string> = {
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} Wohnungen je Geschoss als Fächer um einen Mittelkern (Punkthaus). Grundrisse für Fächer folgen später.",
   "Unit {n}": "Wohnung {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Wohnung wählen – in der Liste oder im Plan –, um ihre Typengrundrisse zu sehen.",
-  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punkthaus als Windmühle: ein Grundriss je Wohnung, die vier Wohnungen bilden zusammen das Geschoss. Grundriss-Editor, Fassade aus dem Grundriss und Fassadenwerte in der Karte „Umwelt“ gibt es für Punkthäuser noch nicht.",
-  "Point house as a pinwheel: the plan editor is not available for point houses yet.": "Punkthaus als Windmühle: Der Grundriss-Editor steht für Punkthäuser noch nicht zur Verfügung.",
   "{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.": "{n} Wohnungen je Geschoss als Windmühle um einen Mittelkern (Punkthaus), jede an einer Kernseite. Grundrisse im Schritt „Grundrisse“ berechnen.",
   "Remove division": "Teilung entfernen",
   "Plasticity": "Plastizität",
@@ -5494,5 +5492,12 @@ const dict: Record<string, string> = {
   "Plant a tree ({credits} credits)": "Baum pflanzen ({credits} Credits)",
   "Save without shadows": "Ohne Schatten speichern",
   "Save with shadows ({credits} credits)": "Mit Schatten speichern ({credits} Credits)",
+  "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Punkthaus: Diese Grundrisse wurden berechnet, bevor der Editor Punkthäuser konnte – neu berechnen, um sie zu bearbeiten.",
+  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punkthaus als Windmühle: ein Grundriss je Wohnung, die vier Wohnungen bilden zusammen das Geschoss. Jede Wohnung lässt sich im Grundriss-Editor bearbeiten; Fassade aus dem Grundriss und Fassadenwerte in der Karte „Umwelt“ gibt es für Punkthäuser noch nicht.",
+  "Building depth {n} m": "Gebäudetiefe {n} m",
+  "These buildings cannot be merged into one.": "Diese Baukörper lassen sich nicht zu einem verschmelzen.",
+  "Merge {n} buildings into one": "{n} Baukörper zu einem verschmelzen",
+  "All buildings overlapping or touching this one become one building; the units are divided anew.": "Alle Baukörper, die diesen überlappen oder berühren, werden ein Gebäude; die Wohnungen werden neu geteilt.",
+  "Overlaps or touches {n} other buildings. Merge all into one building?": "Überlappt oder berührt {n} weitere Baukörper. Alle zu einem Gebäude verschmelzen?",
 };
 export default dict;

@@ -89,6 +89,8 @@ export class DrawTool {
   terrain = false;
   /** called when ←/↑/→ change the alignment, so the choice outside the tool follows */
   onAlignmentChange?: (a: Alignment) => void;
+  /** called when a typed number changes the depth, so the choice outside the tool follows */
+  onWidthChange?: (w: number) => void;
 
   constructor(
     private view: SceneView,
@@ -337,6 +339,14 @@ export class DrawTool {
     if (this.phase === 'points') this.finishPoints();
   }
 
+  /** set the depth (line mode) from outside – depth choice before / while drawing */
+  setWidth(w: number) {
+    const v = Math.max(3, Math.min(60, w));
+    if (Math.abs(this.width - v) < 1e-9) return;
+    this.width = v;
+    this.redraw();
+  }
+
   /** set the alignment from outside (alignment choice before / while drawing) */
   setAlignment(a: Alignment) {
     if (this.alignment === a) return;
@@ -417,7 +427,10 @@ export class DrawTool {
   private applyTyped() {
     const v = parseFloat(this.typed);
     if (!Number.isFinite(v) || v <= 0) return;
-    if (this.phase === 'points') this.width = Math.max(3, Math.min(60, v));
+    if (this.phase === 'points') {
+      this.width = Math.max(3, Math.min(60, v));
+      this.onWidthChange?.(this.width);
+    }
     else this.floors = Math.max(1, Math.min(40, Math.round((v - FIRST_FLOOR_HEIGHT) / FLOOR_HEIGHT) + 1));
   }
 

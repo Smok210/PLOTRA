@@ -212,8 +212,6 @@ const dict: Record<string, string> = {
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} lägenheter per våning som solfjäder kring en central kärna (punkthus). Planlösningar för solfjädrar kommer senare.",
   "Unit {n}": "Lägenhet {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Välj en lägenhet – i listan eller i planen – för att se dess typplaner.",
-  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punkthus som väderkvarn: en planlösning per lägenhet, de fyra lägenheterna bildar tillsammans våningen. Planredigeraren, fasaden från planlösningen och fasadvärden i kortet ”Omgivning” finns ännu inte för punkthus.",
-  "Point house as a pinwheel: the plan editor is not available for point houses yet.": "Punkthus som väderkvarn: planredigeraren finns ännu inte för punkthus.",
   "{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.": "{n} lägenheter per våning som väderkvarn kring en central kärna (punkthus), var och en längs en sida av kärnan. Beräkna planlösningarna i steget ”Planlösningar”.",
   "Remove division": "Ta bort indelningen",
   "Plasticity": "Plasticitet",
@@ -5494,5 +5492,12 @@ const dict: Record<string, string> = {
   "Plant a tree ({credits} credits)": "Plantera ett träd ({credits} krediter)",
   "Save without shadows": "Spara utan skuggor",
   "Save with shadows ({credits} credits)": "Spara med skuggor ({credits} krediter)",
+  "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Punkthus: dessa planlösningar beräknades innan redigeraren stödde punkthus – beräkna dem igen för att redigera dem.",
+  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Punkthus som väderkvarn: en planlösning per lägenhet, de fyra lägenheterna bildar tillsammans våningen. Varje lägenhet kan redigeras i planredigeraren; fasaden från planlösningen och fasadvärden i kortet ”Omgivning” finns ännu inte för punkthus.",
+  "Building depth {n} m": "Byggnadsdjup {n} m",
+  "These buildings cannot be merged into one.": "Dessa byggnader kan inte slås samman till en.",
+  "Merge {n} buildings into one": "Slå samman {n} byggnader till en",
+  "All buildings overlapping or touching this one become one building; the units are divided anew.": "Alla byggnader som överlappar eller rör denna blir en byggnad; lägenheterna delas in på nytt.",
+  "Overlaps or touches {n} other buildings. Merge all into one building?": "Överlappar eller rör {n} andra byggnader. Slå samman alla till en byggnad?",
 };
 export default dict;
