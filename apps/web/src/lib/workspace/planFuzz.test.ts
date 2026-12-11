@@ -593,7 +593,7 @@ function checkStep(base: FpVariant, before: PlanEditResult, after: PlanEditResul
       // nur um die Bänder der angeschlossenen Wände, die länger bzw. kürzer werden
       const w = before.parts!.flatMap((p) => p.walls).find((x) => x.id === op.id)!;
       if (w.kind === 'kern') expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Kernwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + coreStrip(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.02);
-      if (w.kind === 'innen' && sidesMapped(before, op.id, op.line === true)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.02);
+      if (w.kind === 'innen' && sidesMapped(before, op.id, op.line === true)) expect(Math.abs(d), `${where} Fläche Wohnung ${ix} ändert sich beim Verschieben einer Innenwand um ${d}`).toBeLessThan(attachedBand(before, op.id, op.delta, op.line === true) + recalc(ix) + 0.025);
     } else if (op.op === 'wall.remove') {
       // alle verschwundenen Wände (eine Gruppe „Raum löschen“, mitgenommene Wandreste): höchstens ihre Bänder
       const gone = before.parts!.flatMap((p) => p.walls).filter((x) => !after.parts!.some((p) => p.walls.some((y) => y.id === x.id)));

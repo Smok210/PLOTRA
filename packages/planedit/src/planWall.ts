@@ -56,7 +56,9 @@ const r3 = (n: number): number => Math.round(n * 1000) / 1000;
 
 export const isMovableWall = (w: FpModelWall): boolean => w.kind === 'innen' && w.thickness > 0;
 /** im Editor verschiebbar: Innenwände, (E2c) Wohnungstrennwände und (22.11.) Kernwände des Treppenhauses */
-export const isEditableWall = (w: FpModelWall): boolean => (w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0 && !w.fixed;
+// Nutzer 11.12.2026: offene Grenzen zwischen zwei Räumen (virtuell, „halboffene Wände“) werden wie Innenwände behandelt – verschiebbar,
+// in Wandlinien; offene Kanten mit nur einem Raum (zum Schacht, zur Loggia) bleiben fest
+export const isEditableWall = (w: FpModelWall): boolean => ((w.kind === 'innen' || w.kind === 'trenn' || w.kind === 'kern') && w.thickness > 0 || (w.kind === 'virtuell' && !!w.roomLeft && !!w.roomRight && w.roomLeft !== w.roomRight)) && !w.fixed;
 /**
  * Wände dieser Arten folgen einer verschobenen Kette (ihr Ende wandert mit); andere halten fest. An einer Kernwand folgen auch die
  * Wohnungstrennwände, die von der Wohnungsseite an sie stoßen (sie strecken bzw. kürzen sich)
@@ -122,8 +124,8 @@ export function wallChain(part: FpModel, wallId: string, opts: { line?: boolean 
       const o = axes.get(others[0]!.id)!;
       // Wandlinie: Innenwand und offene Raumgrenze (virtuell) auf einer Geraden wandern zusammen (Küche/Wohnen halb offen)
       const soft = (k: string): boolean => k === 'innen' || k === 'virtuell';
-      if (opts.line && o.w.kind !== w.kind && soft(o.w.kind) && soft(w.kind) && unitOfWall(part, o.w) === unit) line = true;
-      else if (o.w.kind !== w.kind || !(o.w.thickness > 0)) return null;
+      if (opts.line && o.w.kind !== w.kind && soft(o.w.kind) && soft(w.kind) && unitOfWall(part, o.w) === (unit ?? unitOfWall(part, w))) line = true;
+      else if (o.w.kind !== w.kind || !(o.w.thickness > 0 || o.w.kind === 'virtuell')) return null;
       next = o.w;
     } else if (opts.line && others.length >= 2) {
       // Wandlinie: genau eine gleichgerichtete Fortsetzung, die übrigen Wände am Knoten stoßen von der Seite an (Innenwände bzw.
