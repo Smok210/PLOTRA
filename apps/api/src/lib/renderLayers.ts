@@ -246,7 +246,7 @@ export function layerSize(size: '1K' | '2K', aspect: string): { width: number; h
 export interface RenderTree {
   key: number;
   id: string | null;
-  kind: 'scenario' | 'context' | 'furniture';
+  kind: 'scenario' | 'context' | 'furniture' | 'street';
   type?: string;
   foot: { x: number; y: number };
   top: { x: number; y: number };

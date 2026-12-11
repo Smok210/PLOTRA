@@ -148,6 +148,13 @@ export interface RenderPromptInput {
    * kein Satz zu Umgebung, Bäumen, Belebung und Wetter, dafür Angleichen an das Foto rundum.
    */
   layerStep?: 'insert';
+  /**
+   * Erdgeschoss je Gebäude (Dok. 115 Stufe D §6.1) mit Bildposition (−1…1) aus der Geschossnutzung; nur auf Augenhöhe ausgeschrieben,
+   * ersetzt dort die allgemeine EG-Zeile
+   */
+  groundFloors?: { x: number; y: number; use: 'shops' | 'homes' | 'offices' }[];
+  /** Stadtmöbel im Eingabebild (Laternen, Bänke, Fahrradbügel, Pflanzkübel) */
+  streetFurniture?: boolean;
   /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Eingabe = Lehmmodell des Raums mit echtem Ausblick */
   interior?: InteriorInput;
 }
@@ -488,6 +495,21 @@ function seasonOf(day?: number, chosen?: Of<typeof SEASONS>): Exclude<Of<typeof 
 }
 
 /** „links“, „vorn rechts“, „in der Mitte“ … aus der Bildposition */
+const GF_EYE: Record<'shops' | 'homes' | 'offices', string> = {
+  shops: 'shops and cafés with large shopfront windows, glazed entrance doors, slim canopies and a few café tables, no brand names',
+  homes: 'apartments raised half a storey, with small front gardens behind low hedges, a recessed house entrance with canopy, letterboxes and bicycles',
+  offices: 'offices with tall glazed fronts and a clear main entrance',
+};
+/** Erdgeschoss je Gebäude auf Augenhöhe: gleiche Nutzung zusammengefasst, sonst mit Bildposition */
+function groundFloorLines(list: { x: number; y: number; use: 'shops' | 'homes' | 'offices' }[]): string {
+  const uses = new Set(list.map((g) => g.use));
+  if (uses.size === 1) return `Ground floors of the new buildings: ${GF_EYE[list[0]!.use]}.`;
+  return `Ground floors of the new buildings: ${list
+    .slice(0, 8)
+    .map((g) => `the building ${where(g.x, g.y)} has ${GF_EYE[g.use]}`)
+    .join('; ')}.`;
+}
+
 function where(x: number, y: number): string {
   const h = x < -0.33 ? 'left' : x > 0.33 ? 'right' : '';
   const v = y > 0.33 ? 'front' : y < -0.33 ? 'back' : '';
@@ -623,8 +645,11 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (style !== 'physicalModel') {
     const gf = p.groundFloor ?? 'auto';
     if (gf !== 'auto') lines.push(GROUND_FLOOR[gf]);
+    else if (!aerial && p.groundFloors?.length) lines.push(groundFloorLines(p.groundFloors));
     else if (hasCommercialGround(p.buildingFunctions)) lines.push(GROUND_FLOOR.shops);
   }
+  if (realistic && !aerial && p.streetFurniture)
+    lines.push('The small grey objects on the pavements are street furniture: slim street lamps, wooden benches, steel bicycle stands and planters with shrubs – keep each one where it is, at its size.');
 
   if (style !== 'physicalModel' && !p.withPhoto && !insert) {
     const bg = p.background ?? 'auto';
@@ -692,6 +717,8 @@ export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: bo
   const veg = p.vegetation ?? 'auto';
   if (veg !== 'auto') lines.push(VEGETATION[veg]);
   if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
+  if (p.streetFurniture && !aerial)
+    lines.push('The small grey objects on the pavements are street furniture: slim street lamps, wooden benches, steel bicycle stands and planters with shrubs – keep each one where it is, at its size.');
   const chosenLight = p.light && p.light !== 'auto';
   const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
   const se = seasonOf(p.dayOfYear, p.season);
@@ -746,18 +773,20 @@ export function nearestAspectRatio(width: number, height: number): Of<typeof ASP
 }
 
 /** Bäume entfernen (Dok. 115 Stufe C): baumfreie Platte, aus der die Bäume als Ebenen freigestellt werden */
-export function buildTreeRemovalPrompt(): string {
+export function buildTreeRemovalPrompt(withStreet = false): string {
   return [
-    'Edit only the white area of the mask (the second image): remove every tree, shrub crown and tree shadow inside it from the first image.',
+    withStreet
+      ? 'Edit only the white area of the mask (the second image): remove every tree, shrub crown, street lamp, bench, bicycle stand and planter inside it from the first image, together with their shadows.'
+      : 'Edit only the white area of the mask (the second image): remove every tree, shrub crown and tree shadow inside it from the first image.',
     'Fill the gaps with exactly what would be behind and below them – ground, lawn, paving, pavement, road markings, facades, windows or sky – continuing the surrounding surfaces, perspective, light and shadows.',
     'Do not add any new object, person, car or plant. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
   ].join('\n');
 }
 
 /** verschobene Bäume angleichen: Licht, Schatten, Kontakt zum Boden, ohne Form und Ort zu ändern */
-export function buildTreeBlendPrompt(): string {
+export function buildTreeBlendPrompt(withStreet = false): string {
   return [
-    'Edit only the white area of the mask (the second image). It contains trees that were moved to a new place in this photograph.',
+    `Edit only the white area of the mask (the second image). It contains ${withStreet ? 'trees and street furniture' : 'trees'} that were moved to a new place in this photograph.`,
     'Blend them in: match their light, colour and sharpness to the photograph, give them a natural contact with the ground and draw their cast shadows in the same direction and softness as the other shadows in the image. Remove any leftover halo or cut edge around them.',
     'Keep every tree where it is, with its shape and size. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
   ].join('\n');

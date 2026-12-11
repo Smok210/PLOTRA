@@ -41,6 +41,7 @@ import { PAL, PALN, palA } from '../palette.gen';
 import { ExplodeView } from './explodeView';
 import { buildingStoreyLevels, type StoreyLevels } from './explode';
 import { captureInterior, type InteriorShot } from './interiorCapture';
+import { buildStreetFurniture, type StreetItem } from './streetFurniture';
 import type { InteriorTarget } from './interiorScene';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
@@ -499,7 +500,8 @@ export const toV3 = (x: number, y: number, z = 0) => new THREE.Vector3(x, z, -y)
 export interface RenderTree {
   key: number;
   id: string | null;
-  kind: 'scenario' | 'context';
+  kind: 'scenario' | 'context' | 'street';
+  type?: string;
   foot: { x: number; y: number };
   top: { x: number; y: number };
   world: { x: number; y: number; z: number };
@@ -5665,6 +5667,8 @@ export class SceneView {
     environment?: boolean;
     /** verschiebbare Bäume (Dok. 115 Stufe C): Baumkarte, Ansicht ohne Bäume (für die Schatten), Bäume mit Bildposition, Kamera */
     trees?: boolean;
+    /** Stadtmöbel (Stufe D §6.1, Fußgänger): nur für die Aufnahme in der Szene, im Bild verschiebbar wie die Bäume */
+    streetFurniture?: StreetItem[];
   }): {
     image: string;
     lines: string;
@@ -5778,6 +5782,12 @@ export class SceneView {
         if (Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2 && v.z < 1) positions[id] = { x: Math.round(v.x * 100) / 100, y: Math.round(-v.y * 100) / 100 };
       }
     };
+    const extraRoot = new THREE.Group();
+    const extras = opts.streetFurniture?.length ? buildStreetFurniture(opts.streetFurniture, (p) => this.heightAt(p)) : [];
+    if (extras.length) {
+      extras.forEach((g) => extraRoot.add(g));
+      this.scene.add(extraRoot);
+    }
     try {
       // 1) Bild fürs Modell; `withoutPlanned`: die geplanten Gebäude samt Fassade fehlen (Umgebung für die Ebenen, Dok. 115 Stufe B)
       const plannedHidden: THREE.Object3D[] = [];
@@ -5840,12 +5850,14 @@ export class SceneView {
           const cat = o.userData.category as string | undefined;
           if ((o as THREE.InstancedMesh).isInstancedMesh && o.visible && (cat === 'tree' || cat === 'context-tree')) treeMeshes.push(o as THREE.InstancedMesh);
         });
-        if (treeMeshes.length) {
+        if (treeMeshes.length || extras.length) {
           treeMeshes.forEach((m) => (m.visible = false));
+          extraRoot.visible = false;
           try {
             withoutTrees = shoot();
           } finally {
             treeMeshes.forEach((m) => (m.visible = true));
+            extraRoot.visible = true;
           }
         }
       }
@@ -5870,7 +5882,7 @@ export class SceneView {
       let treeMap: string | undefined;
       let trees: RenderTree[] | undefined;
       if (opts.trees && withoutTrees && viewProj) {
-        const res = this.captureTreeMap(width, height, opts.crop, treeMeshes, viewProj);
+        const res = this.captureTreeMap(width, height, opts.crop, treeMeshes, viewProj, extras);
         if (res) ({ map: treeMap, trees } = res);
         if (!treeMap) withoutTrees = undefined;
       }
@@ -5968,6 +5980,10 @@ export class SceneView {
       restoreMaterials();
       this.scene.background = bg;
       hidden.forEach((o) => (o.visible = true));
+      if (extras.length) {
+        this.scene.remove(extraRoot);
+        disposeObject(extraRoot);
+      }
       this.resize();
       this.dirty = true;
     }
@@ -5984,6 +6000,7 @@ export class SceneView {
     crop: { x: number; y: number; w: number; h: number } | undefined,
     meshes: THREE.InstancedMesh[],
     viewProj: number[],
+    extras: THREE.Group[] = [],
   ): { map: string; trees: RenderTree[] } | null {
     const vp = new THREE.Matrix4().fromArray(viewProj);
     const toImg = (v: THREE.Vector3) => {
@@ -6021,6 +6038,18 @@ export class SceneView {
       }
       colours.set(ci, list);
     }
+    // Stadtmöbel (Stufe D): je Stück eine Kennfarbe, Fuß und Höhe aus der Gruppe
+    const extraColour = new Map<THREE.Group, THREE.Color>();
+    for (const g of extras) {
+      k++;
+      const foot = g.userData.foot as THREE.Vector3;
+      const h = g.userData.height as number;
+      const f = toImg(foot);
+      const top = toImg(foot.clone().setY(foot.y + h));
+      if (f.z > 1 || f.x < -0.1 || f.x > 1.1 || top.y > 1.1 || f.y < -0.1) continue;
+      extraColour.set(g, exactColour(`#${(((k >> 8) & 255) << 16 | (k & 255) << 8 | 200).toString(16).padStart(6, '0')}`));
+      trees.push({ key: k, id: g.userData.streetItem, kind: 'street', type: g.userData.type, foot: { x: f.x, y: f.y }, top: { x: top.x, y: top.y }, world: { x: foot.x, y: foot.y, z: foot.z }, height: h });
+    }
     if (!trees.length) return null;
     // Instanzfarben vorübergehend ersetzen; Stämme bekommen die Farbe ihrer Krone
     const saved: [THREE.InstancedMesh, THREE.InstancedBufferAttribute | null][] = [];
@@ -6048,8 +6077,21 @@ export class SceneView {
           mesh.material = ident;
         }
       }
+      const extraMats: THREE.Material[] = [];
+      const extraMeshes = new Set<THREE.Object3D>();
+      for (const [g, colour] of extraColour) {
+        const mat = new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, fog: false, side: THREE.DoubleSide });
+        extraMats.push(mat);
+        g.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          swapped.push([m, m.material]);
+          m.material = mat;
+          extraMeshes.add(m);
+        });
+      }
       this.scene.traverse((o) => {
-        if (!o.visible) return;
+        if (!o.visible || extraMeshes.has(o)) return;
         const m = o as THREE.Mesh & THREE.Line;
         if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) {
           o.visible = false;
@@ -6091,6 +6133,7 @@ export class SceneView {
       hidden.forEach((o) => (o.visible = true));
       black.dispose();
       ident.dispose();
+      for (const m of extraMats) m.dispose();
       this.scene.background = bg;
       this.scene.fog = fog;
     }
@@ -6402,6 +6445,11 @@ export class SceneView {
       // sofort wieder die Arbeitsansicht zeichnen, damit das Canvas nie das Iso-Bild zeigt
       this.renderFrame(this.camera);
     }
+  }
+
+  /** Standpunkt der Kamera im Szenario (m) */
+  eyePoint(): Point2 {
+    return { x: this.camera.position.x, y: -this.camera.position.z };
   }
 
   cameraParams() {

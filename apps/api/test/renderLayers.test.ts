@@ -158,3 +158,22 @@ describe('Innenansicht (Dok. 115 Stufe D)', () => {
     expect(buildFurnitureRemovalPrompt()).toContain('furniture');
   });
 });
+
+describe('Fußgänger (Dok. 115 Stufe D §6.1)', () => {
+  it('Erdgeschoss je Gebäude nur auf Augenhöhe, Stadtmöbel in Bild und Platte', () => {
+    const gf = [
+      { x: -0.6, y: 0.1, use: 'shops' as const },
+      { x: 0.6, y: 0.1, use: 'homes' as const },
+    ];
+    const eye = buildRenderPrompt({ cameraPitchDeg: 3, groundFloors: gf, streetFurniture: true });
+    expect(eye).toContain('the building on the left has shops and cafés');
+    expect(eye).toContain('the building on the right has apartments raised half a storey');
+    expect(eye).toContain('street furniture');
+    const same = buildRenderPrompt({ cameraPitchDeg: 3, groundFloors: [gf[1]!, { ...gf[1]!, x: 0 }] });
+    expect(same).toContain('Ground floors of the new buildings: apartments');
+    const air = buildRenderPrompt({ cameraPitchDeg: 50, groundFloors: gf, streetFurniture: true });
+    expect(air).not.toContain('front gardens behind low hedges, a recessed');
+    expect(air).not.toContain('street furniture');
+    expect(buildPlatePrompt({ cameraPitchDeg: 3, streetFurniture: true })).toContain('street furniture');
+  });
+});

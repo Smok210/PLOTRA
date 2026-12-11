@@ -5413,5 +5413,7 @@ const dict: Record<string, string> = {
   "Make furniture movable ({credits} credits)": "Meubels verplaatsbaar maken ({credits} credits)",
   "Moving furniture…": "Meubels verplaatsen…",
   "Drag the furniture along the floor. It gets smaller towards the back, as in the model.": "Sleep de meubels over de vloer. Naar achteren worden ze kleiner, zoals in het model.",
+  "Add street furniture": "Straatmeubilair toevoegen",
+  "Lamps, benches, bicycle stands and planters on the pavements near you; movable in the result like the trees.": "Lantaarns, banken, fietsbeugels en plantenbakken op de stoepen in de buurt; in het resultaat verplaatsbaar zoals de bomen.",
 };
 export default dict;

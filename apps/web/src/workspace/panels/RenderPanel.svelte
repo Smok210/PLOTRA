@@ -30,6 +30,7 @@
   import { downloadBlob } from '../../lib/scene/exporters';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
+  import { placeStreetFurniture, streetEdges } from '../../lib/scene/streetFurniture';
   import { t, tServer, intlLocale } from '../../lib/i18n/index.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
 
@@ -67,6 +68,33 @@
   const layeredOn = $derived(layered && layersPossible && !ws.interior);
 
   // Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Standpunkt wählbar, Vorschau des Lehmmodells mit echtem Ausblick
+  // Fußgänger (Stufe D §6.1): Stadtmöbel auf den Gehwegen nahe der Kamera, Erdgeschoss je Gebäude aus der Geschossnutzung
+  let streetFurnitureOn = $state(true);
+  const walking = $derived(ws.walkMode === 'on');
+  function streetItems() {
+    const zones = ws.objects.flatMap((o) => {
+      const halves = (o.properties as { streetHalfWidths?: number[] } | undefined)?.streetHalfWidths;
+      if (o.type !== 'zone' || o.footprint.type !== 'polygon' || !Array.isArray(halves)) return [];
+      return [{ ring: transformPoints(o.footprint.polygon, o.transformation), halves }];
+    });
+    return placeStreetFurniture(streetEdges(zones), ws.view!.eyePoint()).slice(0, 120);
+  }
+  function groundFloorsOf(positions: Record<string, { x: number; y: number }>) {
+    const fnName = new Map(ws.buildingFunctions.map((f) => [f.id, f.name]));
+    return renderBuildings.flatMap((b) => {
+      const pos = positions[b.id];
+      if (!pos) return [];
+      const d = (b as any).detailing;
+      const ids: string[] = d?.type === 'detailed' ? d.blocks.map((bl: any) => bl.floorFunctionIds?.[0] ?? 'commercial') : d?.type === 'basic' ? [d.floors?.[0]?.functionId] : [d?.functionId];
+      const names = ids.map((id) => `${id ?? ''} ${fnName.get(id) ?? ''}`);
+      const use = names.some((n) => /office|büro/i.test(n))
+        ? ('offices' as const)
+        : names.some((n) => /commerc|retail|shop|gewerbe|laden|handel|gastro|caf/i.test(n))
+          ? ('shops' as const)
+          : ('homes' as const);
+      return [{ x: pos.x, y: pos.y, use }];
+    });
+  }
   let interiorFloor = $state<'oak' | 'lightOak' | 'tiles' | 'screed'>('oak');
   let interiorWalls = $state<'white' | 'lime' | 'concrete'>('white');
   let interiorLight = $state<'daylight' | 'evening'>('daylight');
@@ -545,11 +573,13 @@
               ),
               skipPlainFrames: windowFrames !== 'auto'
             };
+      const furnish = walking && streetFurnitureOn && (style === 'photorealistic' || style === 'collage');
       const shot = view.captureForRender({
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
         environment: layeredOn && !!parts,
         // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
         trees: style === 'photorealistic' && activeProvider === 'gemini',
+        streetFurniture: furnish ? streetItems() : undefined,
         maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
@@ -566,9 +596,12 @@
         shot.partMap && shot.partLegend?.length
           ? { partLegend: shot.partLegend, partPositions: Object.fromEntries(Object.entries(shot.positions).filter(([id]) => parts?.buildings[id])) }
           : {};
+      const groundFloors = walking ? groundFloorsOf(shot.positions) : [];
       return {
         shot: { ...shot, mask },
         ...settings(withPhoto, aspectRatio),
+        ...(groundFloors.length ? { groundFloors } : {}),
+        ...(furnish ? { streetFurniture: true } : {}),
         ...partsBody,
         buildingMaterials,
         materialLegend: legend,
@@ -796,6 +829,10 @@
       <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
     {/if}
   </div>
+  {#if walking && !ws.interior && (style === 'photorealistic' || style === 'collage')}
+    <Checkbox checked={streetFurnitureOn} onchange={(v: boolean) => (streetFurnitureOn = v)} label={t('Add street furniture')} />
+    <p class="design-note">{t('Lamps, benches, bicycle stands and planters on the pavements near you; movable in the result like the trees.')}</p>
+  {/if}
   {#if layersPossible && !ws.interior}
     <Checkbox checked={layered} onchange={(v: boolean) => (layered = v)} label={t('Render surroundings anew in HD')} />
     <p class="design-note">

@@ -136,7 +136,7 @@ const renderFields = z
         z.object({
           key: z.number().int().min(1).max(65535),
           id: z.string().max(64).nullable(),
-          kind: z.enum(['scenario', 'context', 'furniture']),
+          kind: z.enum(['scenario', 'context', 'furniture', 'street']),
           type: z.string().max(40).optional(),
           foot: z.object({ x: z.number(), y: z.number() }),
           top: z.object({ x: z.number(), y: z.number() }),
@@ -147,6 +147,12 @@ const renderFields = z
       .max(600)
       .optional(),
     viewProj: z.array(z.number()).length(16).optional(),
+    /** Fußgänger (Stufe D §6.1): Erdgeschoss je Gebäude mit Bildposition, Stadtmöbel im Bild */
+    groundFloors: z
+      .array(z.object({ x: z.number().min(-1.5).max(1.5), y: z.number().min(-1.5).max(1.5), use: z.enum(['shops', 'homes', 'offices']) }))
+      .max(30)
+      .optional(),
+    streetFurniture: z.boolean().optional(),
     /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss; Eingabe = Lehmmodell mit echtem Ausblick, Möbel als „trees“ */
     interior: z
       .object({
@@ -1025,7 +1031,7 @@ export function renderRouter(ctx: Ctx): Router {
       images: [result, await maskPng(region, w, h)],
       roles: ['BASE_IMAGE', 'MASK'],
       thinking: 'HIGH',
-      prompt: trees.every((x) => x.kind === 'furniture') ? buildFurnitureRemovalPrompt() : buildTreeRemovalPrompt(),
+      prompt: trees.every((x) => x.kind === 'furniture') ? buildFurnitureRemovalPrompt() : buildTreeRemovalPrompt(trees.some((x) => x.kind === 'street')),
       imageSize: size,
       aspectRatio,
     });
@@ -1073,6 +1079,7 @@ export function renderRouter(ctx: Ctx): Router {
     if (!layers?.length || !cleared) throw new HttpError(409, 'The trees of this render are not movable yet.');
     const blend = body.blend === true && body.moves.length > 0;
     const furnitureOnly = layers.every((l) => l.kind === 'furniture');
+    const withStreet = layers.some((l) => l.kind === 'street');
     if (blend && user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
     const cost = blend ? ctx.cfg.renderFixCredits : 0;
     if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
@@ -1098,7 +1105,7 @@ export function renderRouter(ctx: Ctx): Router {
         images: [image.data, await maskPng(m, w, h)],
         roles: ['BASE_IMAGE', 'MASK'],
         thinking: 'HIGH',
-        prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt(),
+        prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt(withStreet),
         imageSize: Math.max(w, h) > 1100 ? '2K' : '1K',
         aspectRatio,
       });
@@ -1134,7 +1141,7 @@ export function renderRouter(ctx: Ctx): Router {
         clearedFile,
         arrangedFrom: t.src.id,
         treeBlend: blend,
-        ...(blend ? { prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt() } : {}),
+        ...(blend ? { prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt(withStreet) } : {}),
       },
       charge: cost ? { credits: cost, free: false } : null,
       size,
