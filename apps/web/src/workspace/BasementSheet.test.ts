@@ -66,7 +66,8 @@ describe('BasementSheet: Untergeschoss im Schritt Grundrisse', () => {
         if (generated) expect(ownHatched).toBe(0);
         else expect(ownHatched).toBeGreaterThan(0);
         expect(svg).not.toContain('ug-rest-hatch');
-        expect(svg).not.toContain('stroke-dasharray="4 3"');
+        // gestrichelt nur Abfangungen (Wand darüber ohne Stützenachse; seit 11.12. ist das Stützenraster Vorgabe)
+        for (const m of svg.match(/<path[^>]*stroke-dasharray="4 3"[^>]*>(<title>[^<]*<\/title>)?/g) ?? []) expect(m).toContain('transfer needed');
         // Rampe: Keil mit der Spitze am hohen Ende (Kote der Einfahrt), Basis an der Mündung
         const wedge = svg.match(/<path d="([^"]+)"[^>]*><title>The ramp rises towards the tip of the wedge\.<\/title>/);
         expect(wedge).toBeTruthy();
