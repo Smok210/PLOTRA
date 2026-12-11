@@ -261,12 +261,27 @@ export function applyRelief(
   width: number,
   relief: readonly Relief[],
   rebuildVolume: (outline: V[], z0: number, z1: number) => { positions: number[]; indices: number[] },
+  /**
+   * Höhe des Erdgeschosses ohne Sprünge (Nutzer 11.12.2026: „die Auskragungen bei Plastizität sollten erst ab dem 1. OG beginnen“, bei
+   * Gewerbe im EG); 0 = alle Geschosse mit Sprüngen
+   */
+  plainGround = 0,
 ): { meshDatas: MeshData[]; lineDatas: LineData[] } {
   if (!relief.length) return { meshDatas: meshes, lineDatas: lines };
   const f = frameOf(c0, c1);
   const h = width / 2;
   const dArea = relief.reduce((s, r) => s + r.d * (r.u1 - r.u0), 0);
   const outline = reliefOutline(c0, c1, width, relief);
+  const plainOutline = reliefOutline(c0, c1, width, []);
+  // Oberkante des EG ohne Sprünge (absolut): Unterkante des Blockvolumens + Geschosshöhe
+  let zTop = -Infinity;
+  if (plainGround > 0) {
+    let zb = Infinity;
+    for (const m of meshes) if (m.properties.type === 'block-volume') for (let i = 2; i < (m.mesh?.positions.length ?? 0); i += 3) zb = Math.min(zb, m.mesh!.positions[i]!);
+    if (Number.isFinite(zb)) zTop = zb + plainGround;
+  }
+  const maxZ = (pos: readonly number[]) => { let z = -Infinity; for (let i = 2; i < pos.length; i += 3) z = Math.max(z, pos[i]!); return z; };
+  const inGround = (pos: readonly number[] | undefined) => !!pos?.length && maxZ(pos) <= zTop + 0.01;
   const meshDatas = meshes.map((m) => {
     const pos = m.mesh?.positions;
     if (!pos?.length) return m;
@@ -280,19 +295,31 @@ export function applyRelief(
       }
       const floors = Math.max(1, m.properties.numberOfFloors ?? 1);
       const jogs = relief.reduce((s, r) => s + 2 * Math.abs(r.d), 0);
+      // EG ohne Sprünge: zwei Prismen, darüber mit Sprüngen
+      const split = zTop > z0 + 0.01 && zTop < z1 - 0.01;
+      let mesh = rebuildVolume(outline, z0, z1);
+      if (split) {
+        const lo = rebuildVolume(plainOutline, z0, zTop);
+        const hi = rebuildVolume(outline, zTop, z1);
+        const k = lo.positions.length / 3;
+        mesh = { positions: [...lo.positions, ...hi.positions], indices: [...lo.indices, ...hi.indices.map((i) => i + k)] };
+      }
+      const fl = split ? floors - 1 : floors;
       return {
         ...m,
-        mesh: rebuildVolume(outline, z0, z1),
+        mesh,
         properties: {
           ...m.properties,
-          grossFloorArea: (m.properties.grossFloorArea ?? 0) + dArea * floors,
-          grossInternalArea: (m.properties.grossInternalArea ?? 0) + dArea * floors,
+          grossFloorArea: (m.properties.grossFloorArea ?? 0) + dArea * fl,
+          grossInternalArea: (m.properties.grossInternalArea ?? 0) + dArea * fl,
           footprintArea: (m.properties.footprintArea ?? 0) + dArea,
-          facadeArea: (m.properties.facadeArea ?? 0) + jogs * (z1 - z0),
+          facadeArea: (m.properties.facadeArea ?? 0) + jogs * (split ? z1 - zTop : z1 - z0),
         },
       };
     }
     if (t === 'staircase') return m;
+    // Räume und Einheiten des EG ohne Sprünge bleiben stehen
+    if (inGround(pos)) return m;
     // Schwerpunkt längs der Fassade entscheidet über die Spanne
     let su = 0;
     let k = 0;
@@ -323,6 +350,7 @@ export function applyRelief(
   // Geschossweise Flächen (GFA/GIA/NIA je Geschoss) liegen über die ganze Länge: um die Summe aller Sprünge
   for (const m of meshDatas) {
     const t = m.properties.type;
+    if (inGround(m.mesh?.positions)) continue;
     if (t === 'GFA') m.properties.grossFloorArea = (m.properties.grossFloorArea ?? 0) + dArea;
     if (t === 'GIA') m.properties.grossInternalArea = (m.properties.grossInternalArea ?? 0) + dArea;
     if (t === 'NIA') m.properties.netInternalArea = (m.properties.netInternalArea ?? 0) + dArea;
@@ -335,7 +363,8 @@ export function applyRelief(
         ...l,
         polylines: l.polylines.map((pl) => {
           const z = pl.length >= 3 ? pl[2]! : 0;
-          const ring = [...outline, outline[0]!];
+          const o = z < zTop - 0.01 ? plainOutline : outline;
+          const ring = [...o, o[0]!];
           return ring.flatMap((p) => [p.x, p.y, z]);
         }),
       };
@@ -345,6 +374,7 @@ export function applyRelief(
       polylines: l.polylines.map((pl) => {
         const q = [...pl];
         for (let i = 0; i + 2 < q.length; i += 3) {
+          if (q[i + 2]! < zTop - 0.01) continue;
           const s = reliefShift(f, h, relief, { x: q[i]!, y: q[i + 1]! });
           q[i] = s.x;
           q[i + 1] = s.y;

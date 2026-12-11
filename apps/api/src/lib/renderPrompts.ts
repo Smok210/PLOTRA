@@ -143,6 +143,157 @@ export interface RenderPromptInput {
    * Materialzeilen (Fassade je Gebäude, Legende der Materialkarte); die Karte selbst geht nie ans Modell.
    */
   partRegions?: PartRegion[];
+  /**
+   * Ebenen (Dok. 115 Stufe B): `insert` = zweiter Schritt, die Neubauten werden per Maske in die schon fertige Umgebungsplatte gesetzt –
+   * kein Satz zu Umgebung, Bäumen, Belebung und Wetter, dafür Angleichen an das Foto rundum.
+   */
+  layerStep?: 'insert';
+  /**
+   * Erdgeschoss je Gebäude (Dok. 115 Stufe D §6.1) mit Bildposition (−1…1) aus der Geschossnutzung; nur auf Augenhöhe ausgeschrieben,
+   * ersetzt dort die allgemeine EG-Zeile
+   */
+  groundFloors?: { x: number; y: number; use: 'shops' | 'homes' | 'offices' }[];
+  /** Stadtmöbel im Eingabebild (Laternen, Bänke, Fahrradbügel, Pflanzkübel) */
+  streetFurniture?: boolean;
+  /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Eingabe = Lehmmodell des Raums mit echtem Ausblick */
+  interior?: InteriorInput;
+}
+
+export const INTERIOR_FLOORS = ['oak', 'lightOak', 'tiles', 'screed'] as const;
+export const INTERIOR_WALLS = ['white', 'lime', 'concrete'] as const;
+export const INTERIOR_LIGHTS = ['daylight', 'evening'] as const;
+export interface InteriorInput {
+  roomType: string;
+  roomLabel?: string;
+  areaM2?: number;
+  clearHeightM?: number;
+  floorIndex?: number;
+  viewDirection?: string;
+  windowFacings?: string[];
+  furniture?: string[];
+  hasView?: boolean;
+  floor?: Of<typeof INTERIOR_FLOORS>;
+  walls?: Of<typeof INTERIOR_WALLS>;
+  light?: Of<typeof INTERIOR_LIGHTS>;
+}
+
+const ROOM_EN: Record<string, string> = {
+  WOHNEN: 'living room',
+  WOHNKUECHE: 'open-plan living room with kitchen',
+  KUECHE: 'kitchen',
+  ESSEN: 'dining room',
+  SCHLAFEN: 'main bedroom',
+  ZIMMER: 'bedroom or study',
+  BAD: 'bathroom',
+  WC: 'guest toilet',
+  DIELE: 'entrance hall',
+  FLUR: 'hallway',
+  ABSTELL: 'storage room',
+  HWR: 'utility room',
+};
+const FURNITURE_EN: Record<string, string> = {
+  'bett-doppel': 'double bed',
+  'bett-einzel': 'single bed',
+  kleiderschrank: 'wardrobe',
+  einbauschrank: 'built-in floor-to-ceiling wardrobe',
+  schreibtisch: 'desk',
+  esstisch: 'dining table',
+  stuhl: 'chair',
+  sofa: 'sofa',
+  sessel: 'armchair',
+  couchtisch: 'coffee table',
+  kuechenzeile: 'kitchen run with wall cabinets, worktop, hob and sink',
+  kochinsel: 'kitchen island',
+  wc: 'wall-hung toilet',
+  waschtisch: 'washbasin with mirror',
+  handwaschbecken: 'small hand basin',
+  dusche: 'level walk-in shower with a glass screen',
+  badewanne: 'bathtub',
+  waschmaschine: 'washing machine',
+};
+const FLOOR_EN: Record<Of<typeof INTERIOR_FLOORS>, string> = {
+  oak: 'natural oak parquet',
+  lightOak: 'pale white-oiled oak floorboards',
+  tiles: 'large light grey stone-look tiles',
+  screed: 'polished light grey screed',
+};
+const WALL_EN: Record<Of<typeof INTERIOR_WALLS>, string> = {
+  white: 'smooth white plaster walls',
+  lime: 'warm off-white lime plaster walls with a soft texture',
+  concrete: 'smooth fair-faced concrete walls',
+};
+const WET = new Set(['BAD', 'WC']);
+
+/** Prompt der Innenansicht (Dok. 115 Stufe D) */
+export function buildInteriorPrompt(p: RenderPromptInput & { interior: InteriorInput }): string {
+  const i = p.interior;
+  const style = p.style ?? 'photorealistic';
+  const room = ROOM_EN[i.roomType] ?? 'room';
+  const counts = new Map<string, number>();
+  for (const f of i.furniture ?? []) {
+    const n = FURNITURE_EN[f];
+    if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+  }
+  const furniture = [...counts].map(([n, c]) => (c > 1 ? `${c} × ${n}` : n));
+  const floorName = i.floorIndex == null ? '' : i.floorIndex <= 0 ? ' on the ground floor' : ` on the ${ordinal(i.floorIndex)} floor`;
+  const wet = WET.has(i.roomType);
+  const head: Record<Of<typeof RENDER_STYLES>, string> = {
+    photorealistic: 'Interior architectural photograph of a newly built apartment, full-frame camera with a 20 mm lens at 1.5 m eye height, verticals perfectly vertical (two-point perspective), natural true colours, crisp detail.',
+    lineAndWash: 'Interior architectural illustration of a newly built apartment at eye height: fine black ink lines with light, transparent watercolour washes on white paper, verticals vertical.',
+    physicalModel: 'Photograph into an architectural interior model: walls, floor and furniture in matt white card and light birch wood, soft studio light, verticals vertical.',
+    collage: 'Interior architectural collage at eye height: flat photographic textures, muted pastel colours, slightly graphic look, verticals vertical.',
+  };
+  const lines = [
+    head[style],
+    'The first image is a 3D clay model of exactly this room from exactly this camera. Keep the exact camera angle and framing, the room geometry, every wall, wall opening, window and door with its position and size, the ceiling height and every piece of furniture where it is, with its size and shape. Change nothing of the layout and add no windows, doors, columns or beams. Replace the plain clay surfaces with real materials and furnishings.',
+    `The room: ${i.roomLabel ? `${i.roomLabel}, a ` : 'a '}${room}${i.areaM2 ? ` of about ${Math.round(i.areaM2)} m²` : ''}${i.clearHeightM ? `, clear ceiling height ${i.clearHeightM.toFixed(2)} m` : ''}${floorName}.`,
+  ];
+  if (furniture.length) lines.push(`Furniture in view (keep each as modelled): ${furniture.join(', ')}.`);
+  if (style === 'photorealistic' || style === 'collage') {
+    const floor = wet ? 'large light grey stone-look floor tiles' : FLOOR_EN[i.floor ?? 'oak'];
+    const walls = wet ? 'light wall tiles to 1.20 m and in the shower to the ceiling, white plaster above' : WALL_EN[i.walls ?? 'white'];
+    const frames = p.windowFrames && p.windowFrames !== 'auto' ? `${p.windowFrames} window frames` : 'white window frames';
+    lines.push(`Materials: ${floor}, ${walls}, a smooth white ceiling, ${frames}, white interior doors with slim frames, simple white skirting boards.`);
+  }
+  if (i.hasView) {
+    lines.push(
+      `The windows face ${i.windowFacings?.length ? i.windowFacings.join(' and ') : 'outside'}. What appears through the windows in the first image is the real view from this flat: keep those buildings, trees and sky where they are and make them photographic, brighter than the room as seen through real glass.`,
+    );
+  }
+  if (i.light === 'evening') {
+    lines.push('Light: early evening. The only light sources are two or three warm table and floor lamps standing on the furniture and the deep blue dusk outside the windows. No ceiling lights, no spotlights.');
+  } else {
+    lines.push(
+      `Light: daylight only, entering through the windows${i.windowFacings?.length ? ` from the ${i.windowFacings[0]}` : ''}, soft shadows on the floor; all lamps switched off, no ceiling lights, no spotlights.`,
+    );
+  }
+  lines.push(
+    wet
+      ? 'Styling: clean and calm, towels, a plant, a few bathroom items. '
+      : 'Styling: lived-in but tidy – a rug, cushions, a few books, plants and a bowl; curtains or blinds only where they do not cover the windows. ',
+  );
+  if (p.notes) lines.push(`Note from the user: ${p.notes}`);
+  lines.push('No people, no text, labels, logos or watermarks, no fisheye distortion. Keep the framing of the first image exactly: the same content at all four image edges.');
+  return lines.join('\n');
+}
+
+const ordinal = (n: number) => (n === 1 ? 'first' : n === 2 ? 'second' : n === 3 ? 'third' : `${n}th`);
+
+/** Möbel entfernen (Stufe D, wie die Bäume der Stufe C) */
+export function buildFurnitureRemovalPrompt(): string {
+  return [
+    'Edit only the white area of the mask (the second image): remove every piece of furniture inside it from the first image, including its shadow and reflection.',
+    'Fill the gaps with exactly what is behind and below it – floor, skirting boards, walls, sockets, radiators – continuing the surrounding surfaces, perspective and light.',
+    'Do not add anything. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+export function buildFurnitureBlendPrompt(): string {
+  return [
+    'Edit only the white area of the mask (the second image). It contains pieces of furniture that were moved to a new place in this room.',
+    'Blend them in: match light, colour and sharpness to the photograph, give them natural contact shadows on the floor and remove any halo or cut edge around them.',
+    'Keep every piece where it is, with its shape and size. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
 }
 
 /** Bis zu so viele Referenzbilder je Rendering */
@@ -344,6 +495,21 @@ function seasonOf(day?: number, chosen?: Of<typeof SEASONS>): Exclude<Of<typeof 
 }
 
 /** „links“, „vorn rechts“, „in der Mitte“ … aus der Bildposition */
+const GF_EYE: Record<'shops' | 'homes' | 'offices', string> = {
+  shops: 'shops and cafés with large shopfront windows, glazed entrance doors, slim canopies and a few café tables, no brand names',
+  homes: 'apartments raised half a storey, with small front gardens behind low hedges, a recessed house entrance with canopy, letterboxes and bicycles',
+  offices: 'offices with tall glazed fronts and a clear main entrance',
+};
+/** Erdgeschoss je Gebäude auf Augenhöhe: gleiche Nutzung zusammengefasst, sonst mit Bildposition */
+function groundFloorLines(list: { x: number; y: number; use: 'shops' | 'homes' | 'offices' }[]): string {
+  const uses = new Set(list.map((g) => g.use));
+  if (uses.size === 1) return `Ground floors of the new buildings: ${GF_EYE[list[0]!.use]}.`;
+  return `Ground floors of the new buildings: ${list
+    .slice(0, 8)
+    .map((g) => `the building ${where(g.x, g.y)} has ${GF_EYE[g.use]}`)
+    .join('; ')}.`;
+}
+
 function where(x: number, y: number): string {
   const h = x < -0.33 ? 'left' : x > 0.33 ? 'right' : '';
   const v = y > 0.33 ? 'front' : y < -0.33 ? 'back' : '';
@@ -389,12 +555,21 @@ function hasCommercialGround(fns?: Record<string, unknown>[]): boolean {
 
 /** Baut den Prompt. Leere Bausteine fallen weg; Reihenfolge siehe Dateikopf. */
 export function buildRenderPrompt(p: RenderPromptInput): string {
+  if (p.interior) return buildInteriorPrompt(p as RenderPromptInput & { interior: InteriorInput });
   const style = p.style ?? 'photorealistic';
   const aerial = (p.cameraPitchDeg ?? 30) >= 35;
   const realistic = style === 'photorealistic' || style === 'collage';
-  const lines: string[] = [LOCK, STYLE[style][aerial ? 'aerial' : 'eye']];
+  const insert = p.layerStep === 'insert';
+  const lines: string[] = insert ? [] : [LOCK, STYLE[style][aerial ? 'aerial' : 'eye']];
 
-  if (p.withPhoto) {
+  if (insert) {
+    lines.push(
+      'Edit only the white area of the mask (the second image); everything outside it must stay exactly as it is in the first image. ' +
+        'The first image is a finished photograph of a real place. Inside the mask it shows the proposed new buildings as plain coloured 3D volumes with simple shading, and a rough darkening where their shadows fall. ' +
+        'Turn the volumes into finished, real buildings that sit naturally in this photograph: same light direction, colour temperature, sharpness, depth of field and grain as the rest of the image. ' +
+        'Draw their cast shadows and contact shadows on the ground within the mask, consistent with the shadows in the photograph.',
+    );
+  } else if (p.withPhoto) {
     lines.push(
       'The input image has two layers. Foreground: the proposed new buildings, shown as plain untextured volumes – they are the subject; apply the materials and details below to them. ' +
         `Backdrop: a photogrammetric 3D scan of the real neighbourhood${p.locationName ? ` of ${p.locationName}` : ''} with typical artefacts (blobby trees, blurry textures, melted cars). ` +
@@ -470,10 +645,13 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   if (style !== 'physicalModel') {
     const gf = p.groundFloor ?? 'auto';
     if (gf !== 'auto') lines.push(GROUND_FLOOR[gf]);
+    else if (!aerial && p.groundFloors?.length) lines.push(groundFloorLines(p.groundFloors));
     else if (hasCommercialGround(p.buildingFunctions)) lines.push(GROUND_FLOOR.shops);
   }
+  if (realistic && !aerial && p.streetFurniture)
+    lines.push('The small grey objects on the pavements are street furniture: slim street lamps, wooden benches, steel bicycle stands and planters with shrubs – keep each one where it is, at its size.');
 
-  if (style !== 'physicalModel' && !p.withPhoto) {
+  if (style !== 'physicalModel' && !p.withPhoto && !insert) {
     const bg = p.background ?? 'auto';
     if (bg !== 'auto') lines.push(BACKGROUND[bg]);
     else
@@ -481,13 +659,13 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
         'Surroundings: turn the grey neighbouring volumes into plausible, calm existing buildings with windows and roofs; streets and pavements in real materials.',
       );
   }
-  if (realistic) {
+  if (realistic && !insert) {
     const veg = p.vegetation ?? 'auto';
     if (veg !== 'auto') lines.push(VEGETATION[veg]);
     if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
   }
 
-  if (style !== 'physicalModel') {
+  if (style !== 'physicalModel' && !insert) {
     const chosenLight = p.light && p.light !== 'auto';
     const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
     const se = seasonOf(p.dayOfYear, p.season);
@@ -505,8 +683,77 @@ export function buildRenderPrompt(p: RenderPromptInput): string {
   const refText = referenceText(p.references ?? (p.reference ? [p.reference] : []));
   if (refText) lines.push(refText);
   if (p.notes?.trim()) lines.push(`Designer notes (follow them unless they contradict the geometry): ${p.notes.trim()}`);
-  lines.push(LOCK_END);
+  lines.push(
+    insert
+      ? 'Keep the outline of every new building exactly as the volumes inside the mask show it: no extra storeys, no extensions, no new buildings. Do not change anything outside the mask. No text, labels, logos or watermarks.'
+      : LOCK_END,
+  );
   return lines.join('\n');
+}
+
+/**
+ * Umgebungsplatte (Dok. 115 Stufe B, Schritt 1): die Umgebung ohne Neubauten als hochaufgelöstes Foto neu zeichnen. Grundlage ist das
+ * saubere Modell (LoD2-Nachbarn, Gelände, Straßen); eine Google-3D-Ansicht derselben Kamera dient – falls dabei – nur als Vorlage für
+ * Charakter und Farben, nie für ihre Pixel.
+ */
+export function buildPlatePrompt(p: RenderPromptInput & { withScanReference?: boolean; baseIsScan?: boolean }): string {
+  const aerial = (p.cameraPitchDeg ?? 30) >= 35;
+  const lines: string[] = [LOCK, STYLE.photorealistic[aerial ? 'aerial' : 'eye'].replace('of a newly completed residential scheme', `of an existing neighbourhood${p.locationName ? ` in ${p.locationName}` : ''}`)];
+  if (p.baseIsScan)
+    lines.push(
+      'The input image is a photogrammetric 3D scan of a real place with typical artefacts (blobby trees, blurry and smeared textures, melted cars, jagged roof edges). ' +
+        'Redraw it as a new, sharp, high-resolution photograph: keep every building, street and tree where it is, with the same outline and height, but draw every surface anew instead of copying the scan pixels.',
+    );
+  else
+    lines.push(
+      'The input image is a plain 3D model of a real place: pale volumes are the existing buildings, the ground is a pale map where white bands are streets and pale green areas are lawns and planting. ' +
+        'Render it as a high-resolution photograph of this place: every volume becomes a plausible existing building with windows, facade materials and its roof; streets get asphalt, pavements and kerbs. Keep every volume where it is, with its exact outline, height and roof shape.',
+    );
+  if (p.withScanReference)
+    lines.push(
+      'The second image is a photogrammetric scan of exactly the same view. Use it only as a reference for the real character of the place – facade colours and materials, roof colours, trees, hedges, street furniture – never copy its blurry pixels or its artefacts.',
+    );
+  lines.push('There are empty plots where new buildings will be added later: keep them as plain, calm open ground (paving, grass or a construction-free site) and do not add any building there.');
+  const veg = p.vegetation ?? 'auto';
+  if (veg !== 'auto') lines.push(VEGETATION[veg]);
+  if (p.paving && p.paving !== 'auto') lines.push(PAVING[p.paving]);
+  if (p.streetFurniture && !aerial)
+    lines.push('The small grey objects on the pavements are street furniture: slim street lamps, wooden benches, steel bicycle stands and planters with shrubs – keep each one where it is, at its size.');
+  const chosenLight = p.light && p.light !== 'auto';
+  const light = chosenLight ? LIGHT[p.light as Exclude<Of<typeof LIGHTS>, 'auto'>] : lightFromTime(p.timeOfDayMinutes);
+  const se = seasonOf(p.dayOfYear, p.season);
+  lines.push(`Atmosphere: ${[WEATHER[p.weather ?? 'partlyCloudy'], light, se ? SEASON[se] : ''].filter(Boolean).join(', ')}.`);
+  if (se) lines.push(SEASON_LINE[se]);
+  if (chosenLight) lines.push('Relight the whole scene for this time of day; the shadows in the input are only a rough guide.');
+  if (p.mood && p.mood !== 'natural') lines.push(MOOD[p.mood]);
+  const crowd = p.crowd ?? (p.showPeopleAndCars === false ? 'none' : 'few');
+  lines.push(crowd === 'none' ? 'No people and no cars.' : CROWD[crowd]);
+  lines.push('Keep the framing of the input exactly: same zoom and the same content at all four image edges. No text, labels, logos or watermarks.');
+  return lines.join('\n');
+}
+
+const PART_LABEL: Record<string, string> = {
+  walls: 'facade walls',
+  trim: 'facade trim (bands, plinth, parapets)',
+  roof: 'roof surface',
+  awnings: 'awnings',
+  terrace: 'roof terrace decking',
+  pv: 'solar panels',
+  slabs: 'balcony slabs',
+  frames: 'window frames',
+  glazing: 'windows',
+  railings: 'railings',
+  sills: 'window sills',
+  doors: 'doors',
+};
+
+/** Nachbesserung einer Fläche (Dok. 115 §4.4): nur das Material in der Maske ändern */
+export function buildFixPrompt(part: string, material: string): string {
+  return [
+    `Edit only the white area of the mask (the second image): it covers the ${PART_LABEL[part] ?? part} of a building in the first image.`,
+    `Make this surface ${material}.`,
+    'Keep its exact shape, perspective, openings, joints direction, light, shadows and reflections; it must blend seamlessly into the photograph. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
 }
 
 /** nächstes Seitenverhältnis des Bildmodells zu Breite/Höhe */
@@ -523,4 +770,75 @@ export function nearestAspectRatio(width: number, height: number): Of<typeof ASP
     }
   }
   return best;
+}
+
+/** Bäume entfernen (Dok. 115 Stufe C): baumfreie Platte, aus der die Bäume als Ebenen freigestellt werden */
+export function buildTreeRemovalPrompt(withStreet = false): string {
+  return [
+    withStreet
+      ? 'Edit only the white area of the mask (the second image): remove every tree, shrub crown, street lamp, bench, bicycle stand and planter inside it from the first image, together with their shadows.'
+      : 'Edit only the white area of the mask (the second image): remove every tree, shrub crown and tree shadow inside it from the first image.',
+    'Fill the gaps with exactly what would be behind and below them – ground, lawn, paving, pavement, road markings, facades, windows or sky – continuing the surrounding surfaces, perspective, light and shadows.',
+    'Do not add any new object, person, car or plant. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+/** verschobene Bäume angleichen: Licht, Schatten, Kontakt zum Boden, ohne Form und Ort zu ändern */
+export function buildTreeBlendPrompt(withStreet = false): string {
+  return [
+    `Edit only the white area of the mask (the second image). It contains ${withStreet ? 'trees and street furniture' : 'trees'} that were moved to a new place in this photograph.`,
+    'Blend them in: match their light, colour and sharpness to the photograph, give them a natural contact with the ground and draw their cast shadows in the same direction and softness as the other shadows in the image. Remove any leftover halo or cut edge around them.',
+    'Keep every tree where it is, with its shape and size. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+/* ---------------- Dok. 117: vollständige Objekte als Sprites ---------------- */
+
+const STREET_EN: Record<string, string> = { lamp: 'a street lamp', bench: 'a bench', bikeRack: 'a bicycle stand', planter: 'a planter with shrubs' };
+const TREE_SPECIES_EN: Record<string, string> = {
+  lime: 'a mature lime tree',
+  maple: 'a mature maple tree',
+  oak: 'a mature oak tree',
+  plane: 'a mature plane tree',
+  birch: 'a birch tree',
+  cherry: 'an ornamental cherry tree',
+  pine: 'a pine tree',
+};
+export const TREE_SPECIES = Object.keys(TREE_SPECIES_EN) as [string, ...string[]];
+export const treeSpeciesWord = (k: string) => TREE_SPECIES_EN[k] ?? 'a mature deciduous street tree';
+
+/** Wort für ein Objekt der Baumkarte (Baum, Stadtmöbel, Möbel) */
+export function objectWord(o: { kind: string; type?: string }): string {
+  if (o.kind === 'street') return STREET_EN[o.type ?? ''] ?? 'a piece of street furniture';
+  if (o.kind === 'furniture') return FURNITURE_EN[o.type ?? ''] ? `the ${FURNITURE_EN[o.type ?? '']}` : 'a piece of furniture';
+  return 'a tree';
+}
+
+/** Freistellen mit Ergänzen (E2): Bild 1 = Rendering, Bild 2 = dasselbe mit rotem Kasten um das Objekt */
+export function buildSpriteCutPrompt(word: string): string {
+  return [
+    `Image 2 is Image 1 with a red box around one object: ${word}.`,
+    'Output ONLY that object from Image 1, on a transparent background, on a full canvas the same size as Image 1, at exactly its original position and scale, with its lighting, colours and edge detail.',
+    'Complete the parts of the object that are hidden behind other things in Image 1 (branches behind other trees, a trunk behind a car or a fence, a leg behind a table), so the object is whole.',
+    'Do not include its shadow, the ground, other objects, people or the red box. No text.',
+  ].join('\n');
+}
+
+/** Neues Objekt pflanzen (E4): Bild 1 = Rendering, Bild 2 = dasselbe mit rotem Kasten an der Pflanzstelle */
+export function buildPlantPrompt(word: string, season?: string): string {
+  return [
+    `Image 2 is Image 1 with a red box. Create ${word}${season ? ` in ${season}` : ''} that stands on the ground at the red box: its base at the bottom centre of the box, its top touching the top of the box.`,
+    'Match the camera perspective, scale, sunlight direction, colours and sharpness of Image 1 exactly, as if it had been photographed there.',
+    'Output ONLY the new object, on a transparent background, on a full canvas the same size as Image 1, so it can be laid directly over Image 1. No ground, no shadow, no red box, no text.',
+  ].join('\n');
+}
+
+/** Schattenschritt (E3): Maske = Bodenflächen um die Füße der versetzten Objekte und ihre alten Plätze, ohne die Objekte selbst */
+export function buildShadowPrompt(furnitureOnly = false): string {
+  return [
+    `Edit only the white area of the mask (the second image). ${furnitureOnly ? 'Pieces of furniture' : 'Trees and objects'} were placed into this ${furnitureOnly ? 'room' : 'photograph'} and still lack contact with the ${furnitureOnly ? 'floor' : 'ground'}.`,
+    `Paint their natural cast shadows and contact shadows on the ${furnitureOnly ? 'floor' : 'ground'}, in the same direction, length, colour and softness as the other shadows in the image.`,
+    'Where an object was removed, the ground must look untouched: no trace, no old shadow, no seam.',
+    'Do not change the objects themselves, the buildings or anything outside the mask. No text, labels or watermarks.',
+  ].join('\n');
 }

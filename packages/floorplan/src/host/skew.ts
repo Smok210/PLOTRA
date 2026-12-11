@@ -490,6 +490,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   // rechtwinklig. Nur wenn sich der Keil öffnet (der Raum rückt nicht in den Kern) und höchstens TRAPEZ_MAX_M breit wird.
   // Stufe 2 (Koordinator 17.11.2026): das Treppenhaus darf einen breiteren Keil nehmen, solange Lauf und Podest frei bleiben
   const TRAPEZ_MAX_M = STAGE2 ? 2.0 : 1.0;
+  const TRAPEZ_KERN = false;
   const frameMap = (fr: 'A' | 'B', q: PtM): PtM => (fr === 'B' ? rot(q, P, delta) : q);
   const insideDeep = (p: PtM, poly: readonly PtM[], m: number): boolean => {
     let inside = false;
@@ -525,6 +526,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return out;
   };
   const trapezOpens = (core: { polys: PtM[][]; hard?: PtM[][]; land?: PtM[] }, cf: 'A' | 'B', room: { polys: PtM[][] }, rf: 'A' | 'B'): boolean => {
+    // Ecktreppenhäuser rechtwinklig (Nutzer 11.12.2026: „Alle Ecktreppenhäuser komplett rechtwinklig und einwandig zeichnen“): kein
+    // Trapezkern mehr, der Kern geht starr mit seiner Lage, der Keil in die Räume
+    if (!TRAPEZ_KERN) return false;
     const hard = (core.hard ?? core.polys).map((c) => c.map((q) => frameMap(cf, q)));
     const land = core.land ? core.land.map((q) => frameMap(cf, q)) : null;
     const others = core.polys.filter((c) => c !== core.land && !(core.hard ?? []).includes(c)).map((c) => c.map((q) => frameMap(cf, q)));

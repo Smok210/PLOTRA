@@ -35,7 +35,7 @@ export function stepName(step: Step, mode?: unknown): string {
   if (alt === 'area') return t('Study area');
   if (alt === 'development') return t('Built form');
   if (alt === 'proposal') return t('Proposal');
-  return { site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review') }[step];
+  return { site: t('Site'), location: t('Location'), design: t('Massing'), plans: t('Floor plans'), review: t('Review'), visualize: t('Visualise') }[step];
 }
 
 /** Kurzbeschreibung im Tooltip */
@@ -49,7 +49,8 @@ export function stepHint(step: Step, mode?: unknown): string {
     location: t('Reach, routes, structure and layers of the surroundings'),
     design: t('Generate and draw buildings, parking'),
     plans: t('Unit division, rooms, plan export'),
-    review: t('Key figures, sun, scenarios, render, export')
+    review: t('Key figures, sun, scenarios, export'),
+    visualize: t('AI images of the scene: exterior, pedestrian and interior views, editable in layers')
   }[step];
 }
 

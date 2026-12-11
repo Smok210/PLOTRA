@@ -43,7 +43,8 @@ describe('Plastische Fassade (Dok. 68 Stufe 5)', () => {
     });
     const tOff = buildingTotals(off);
     const tOn = buildingTotals(light);
-    const add = rel.flat().reduce((s: number, r: any) => s + r.d * (r.u1 - r.u0), 0) * 5;
+    // Gewerbe im EG: dort keine Sprünge (Nutzer 11.12.2026: „erst ab dem 1. OG“)
+    const add = blocks.reduce((s: number, bl: any, i: number) => s + rel[i].reduce((s2: number, r: any) => s2 + r.d * (r.u1 - r.u0), 0) * (5 - (bl.floorFunctionIds?.[0] === 'commercial' ? 1 : 0)), 0);
     expect(tOn.gfa).toBeCloseTo(tOff.gfa + add, 1);
     expect(tOn.units).toBe(tOff.units);
     // Blockvolumen mit Sprüngen: mehr als 8 Ecken

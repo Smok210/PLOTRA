@@ -899,7 +899,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           const m = { positions: [] as number[], indices: [] as number[] };
           pushPrism(m, outline, z0, z1);
           return m;
-        });
+        }, floorFunctionIds?.[0] === 'commercial' ? spec.firstFloorHeight : 0);
         plan.meshDatas = rr.meshDatas;
         plan.lineDatas = rr.lineDatas;
       }

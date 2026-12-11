@@ -22,6 +22,7 @@ function next() {
   if (busy || !worker) return;
   const first = queue.entries().next();
   if (first.done) {
+    syncPending();
     const ws = idleWaiters;
     idleWaiters = [];
     ws.forEach((f) => f());
@@ -30,6 +31,7 @@ function next() {
   const [id, job] = first.value;
   queue.delete(id);
   busy = job;
+  syncPending();
   worker.postMessage(job);
 }
 
@@ -37,6 +39,10 @@ const plain = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;
 
 /** Garagen, die im Hintergrund rechnen oder warten */
 export const garagesRunning = (): number => (busy ? 1 : 0) + queue.size;
+/** dasselbe reaktiv (Hinweis „Tiefgarage wird geplant …“) */
+let pendingN = $state(0);
+export const garagesPending = (): number => pendingN;
+const syncPending = () => { pendingN = (busy ? 1 : 0) + queue.size; };
 
 let idleWaiters: (() => void)[] = [];
 /** wartet, bis keine Garage mehr im Hintergrund rechnet (höchstens `maxMs`) – vor dem Speichern der Kennzahlen */
@@ -89,7 +95,7 @@ export function installGarageWorker(): void {
     const id = (p as { id: string }).id;
     if (busy?.key !== key && queue.get(id)?.key !== key) {
       queue.set(id, { key, id, p: plain(p), objects: plain(objects.filter((o) => o.type !== 'tree')) });
-      queueMicrotask(next);
+      queueMicrotask(() => { syncPending(); next(); });
     }
     return lastById.get(id) ?? emptyGarageRooms();
   });

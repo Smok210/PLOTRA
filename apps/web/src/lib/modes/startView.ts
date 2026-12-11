@@ -4,7 +4,7 @@
 import { modePreset, type StartView } from './presets';
 import type { Step } from '../workspace/store.svelte';
 
-const STEP_IDS: readonly Step[] = ['site', 'location', 'design', 'plans', 'review'];
+const STEP_IDS: readonly Step[] = ['site', 'location', 'design', 'plans', 'review', 'visualize'];
 export const projectStepKey = (projectId: string) => `workspaceStep:${projectId}`;
 export const isStep = (v: unknown): v is Step => typeof v === 'string' && (STEP_IDS as readonly string[]).includes(v);
 

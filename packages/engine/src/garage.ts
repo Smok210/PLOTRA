@@ -3593,6 +3593,25 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
       const r = c.narrower.find((q) => classOf({ ...c, ramp: q }) >= 0);
       if (r) c.ramp = r;
     }
+  // halb unter dem Gebäude (Klasse 4, Nutzer 11.12.2026: „die Rampe liegt halb unter dem Gebäude, was nicht funktioniert“): quer zur
+  // Fahrtrichtung verschieben, bis sie ganz daneben oder ganz im Gebäude (mit Tor) liegt – in der Garage, Portal weiter frei
+  if (buildings.length)
+    for (const c of cands) {
+      const k0 = classOf(c);
+      if (k0 !== 4 && !(k0 < 0 && c.fromCorner)) continue;
+      const r = c.ramp;
+      if (r.length !== 4) continue;
+      const w = norm(sub(r[1]!, r[0]!));
+      let moved: V[] | null = null;
+      for (let s = 0.5; s <= 12 && !moved; s += 0.5)
+        for (const sg of [1, -1]) {
+          const q = r.map((p) => add(p, mul(w, s * sg)));
+          if (!polygonInside(q, P, 0.05)) continue;
+          const k = classOf({ ...c, ramp: q });
+          if (k >= 0 && k !== 4) { moved = q; break; }
+        }
+      if (moved) c.ramp = moved;
+    }
   const classed = buildings.length || cands.some((c) => c.parallel) ? cands.map((c) => ({ c, k: classOf(c) })) : null;
   const byClass = (group: Cand[]): { ramp: V[] | null; spots: number; cls?: number } => {
     if (!classed) return pick(group);
@@ -3626,6 +3645,8 @@ export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], 
   const rMinor = byClass(minor);
   if (minor.length === onStreet.length) return rMinor;
   const rAll = byClass(onStreet);
+  // eine saubere Lage an der breiteren Straße geht vor einer halb unter dem Gebäude an der Nebenstraße (Nutzer 11.12.2026)
+  if (rMinor.cls === 4 && rAll.ramp && rAll.cls !== undefined && rAll.cls !== 4) return rAll;
   return rAll.spots > rMinor.spots * 1.1 ? rAll : rMinor;
 }
 

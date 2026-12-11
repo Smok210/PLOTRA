@@ -72,9 +72,10 @@
       // Übersicht des Arbeitsmodus steht seit Dok. 74 Stufe 5 oben in „Kennzahlen“ (kein eigener Reiter mehr)
       { key: 'figures', icon: 'chart', label: t('Key figures') },
       // kurze Namen, damit vier Reiter in die 300 px passen (vorher „KI-R…“ abgeschnitten, Dok. 74 §8)
-      { key: 'sun', icon: 'sun', label: t('Sun') },
-      { key: 'render', icon: 'image', label: t('Images') }
-    ]
+      { key: 'sun', icon: 'sun', label: t('Sun') }
+    ],
+    // Visualisierung als eigenes Werkzeug (11.12.2026, Nutzer: „Auswerten › Bilder zu versteckt“)
+    visualize: [{ key: 'render', icon: 'camera', label: t('Visualise') }]
   });
   /** Modus-Kennwerte oben in „Kennzahlen“: ohne die Abschnitte, die die Kennzahlen selbst zeigen (Fläche, Grundstück) */
   const overviewSections = $derived(preset.review.filter((s) => s !== 'yield' && s !== 'ratios'));
@@ -112,16 +113,14 @@
   });
   $effect(() => () => clearTimeout(wechselTimer));
 
-  // „So rendern“ aus dem Fassaden-Editor (Dok. 76 §21): Auswerten › Bilder öffnen
+  // „So rendern“ aus dem Fassaden-Editor (Dok. 76 §21) und Innenansicht aus dem Grundriss: Werkzeug Visualisieren öffnen
   let renderSeen = 0;
   $effect(() => {
     const r = ws.renderRequest;
     if (!r || r === renderSeen) return;
     renderSeen = r;
     untrack(() => {
-      if (ws.step !== 'review') ws.setStep('review');
-      const key = preset.review.length ? `review.${preset.id}` : 'review';
-      subStore.update((m) => ({ ...m, [key]: 'render' }));
+      if (ws.step !== 'visualize') ws.setStep('visualize');
     });
   });
 

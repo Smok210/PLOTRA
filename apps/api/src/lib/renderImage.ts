@@ -12,6 +12,11 @@ export interface RenderImageResult {
   mimeType: string;
 }
 
+/** alle Bilder einer Antwort (Dok. 117 E1: Zerlegen liefert mehrere Ebenen in einer Antwort); `data` = das erste */
+export interface RenderImagesResult extends RenderImageResult {
+  images: RenderImageResult[];
+}
+
 export interface RenderModelOptions {
   apiKey: string;
   model: string;
@@ -23,10 +28,19 @@ export interface RenderModelOptions {
 export interface RenderModelInput {
   /** Eingabebilder in Reihenfolge (PNG oder JPEG) */
   images: Buffer[];
+  /**
+   * Rolle je Eingabebild für die Maskenbearbeitung (Nano Banana 3, Dok. 115 Stufe B): `BASE_IMAGE` = zu bearbeitendes Bild (deckend,
+   * höchstens 2K), `MASK` = verlustfreies PNG gleicher Größe, weiß = ändern, schwarz = behalten. Je Aufruf höchstens eins von beiden.
+   */
+  roles?: ('BASE_IMAGE' | 'MASK' | undefined)[];
+  /** Denktiefe (Nano Banana 3); Maskenarbeit mit HIGH sitzt genauer */
+  thinking?: 'MINIMAL' | 'MEDIUM' | 'HIGH';
   prompt: string;
   imageSize?: '1K' | '2K' | '4K';
   aspectRatio?: string;
   seed?: number;
+  /** Nano Banana 3: `TRANSPARENT` = RGBA-PNG mit Transparenz (Freisteller, Dok. 117) */
+  background?: 'TRANSPARENT';
 }
 
 type GeminiResponse = {
@@ -40,12 +54,14 @@ const mimeOf = (b: Buffer) => (b[0] === 0xff && b[1] === 0xd8 ? 'image/jpeg' : '
  * Ruft Gemini auf; antwortet das Modell ohne Bild (z. B. finishReason RECITATION oder nur Text), wird einmal neu versucht.
  * Wirft HttpError mit einer für Nutzer lesbaren Meldung, nie mit Schlüssel oder Rohantwort. `attempts` = Zahl der Aufrufe.
  */
-export async function generateRenderImage(opts: RenderModelOptions, input: RenderModelInput): Promise<RenderImageResult & { attempts: number }> {
+export async function generateRenderImage(opts: RenderModelOptions, input: RenderModelInput): Promise<RenderImagesResult & { attempts: number }> {
   for (let attempt = 1; ; attempt++) {
     const json = await callGemini(opts, input, attempt);
     const cand = json.candidates?.[0];
-    const img = cand?.content?.parts?.find((p) => p.inlineData?.data)?.inlineData;
-    if (img?.data) return { data: Buffer.from(img.data, 'base64'), mimeType: img.mimeType ?? 'image/png', attempts: attempt };
+    const images = (cand?.content?.parts ?? [])
+      .filter((p) => p.inlineData?.data)
+      .map((p) => ({ data: Buffer.from(p.inlineData!.data!, 'base64'), mimeType: p.inlineData!.mimeType ?? 'image/png' }));
+    if (images.length) return { ...images[0]!, images, attempts: attempt };
     const blocked = !!json.promptFeedback?.blockReason || /SAFETY|PROHIBITED|BLOCK/i.test(cand?.finishReason ?? '');
     console.warn(
       `[render] Gemini ohne Bild (Versuch ${attempt}): finish=${cand?.finishReason ?? '-'} block=${json.promptFeedback?.blockReason ?? '-'}`,
@@ -59,9 +75,13 @@ async function callGemini(opts: RenderModelOptions, input: RenderModelInput, att
   const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(opts.model)}:generateContent`;
   const imageConfig: Record<string, string> = { aspectRatio: input.aspectRatio ?? '4:3' };
   if (input.imageSize) imageConfig.imageSize = input.imageSize;
+  if (input.background) imageConfig.background = input.background;
   const generationConfig: Record<string, unknown> = { responseModalities: ['IMAGE'], imageConfig };
-  if (opts.temperature !== undefined) generationConfig.temperature = opts.temperature;
-  if (opts.topP !== undefined) generationConfig.topP = opts.topP;
+  // Nano Banana 3 kennt keine Temperatur/topP-Steuerung (Google-Leitfaden: HTTP 400) – nur für die älteren Modelle senden
+  const nb3 = /nano-banana-3/.test(opts.model);
+  if (opts.temperature !== undefined && !nb3) generationConfig.temperature = opts.temperature;
+  if (opts.topP !== undefined && !nb3) generationConfig.topP = opts.topP;
+  if (input.thinking && nb3) generationConfig.thinkingConfig = { thinkingLevel: input.thinking };
   // zweiter Versuch mit anderem Seed, sonst kommt dieselbe Antwort
   if (input.seed !== undefined) generationConfig.seed = input.seed + (attempt - 1);
   let res: Response;
@@ -73,7 +93,13 @@ async function callGemini(opts: RenderModelOptions, input: RenderModelInput, att
         contents: [
           {
             role: 'user',
-            parts: [{ text: input.prompt }, ...input.images.map((b) => ({ inlineData: { mimeType: mimeOf(b), data: b.toString('base64') } }))],
+            parts: [
+              { text: input.prompt },
+              ...input.images.map((b, i) => {
+                const role = input.roles?.[i];
+                return { inlineData: { mimeType: mimeOf(b), data: b.toString('base64') }, ...(role ? { imageMetadata: { referenceType: role } } : {}) };
+              }),
+            ],
           },
         ],
         generationConfig,

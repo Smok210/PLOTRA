@@ -47,6 +47,7 @@
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
+  import { blockFloors } from '../lib/scene/facade3d';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -101,6 +102,7 @@
   import { evalExpr } from '../lib/workspace/planExpr';
   import { furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
   import type { FpVariant, PtM } from '../lib/workspace/floorPlanDto';
+  import { garagesPending } from '../lib/engine/garageJobs.svelte';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -303,7 +305,18 @@
   /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
   const canEdit = $derived(mode === 'final' && !!building && selfMain && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
-  $effect(() => { if (!canEdit && editing) stopEditing(); });
+  // Bearbeitbarkeit fällt kurz weg, solange das UG auf seine Tiefgarage wartet (Garagen rechnen im Hintergrund, garageJobs.svelte.ts):
+  // dann pausiert der Modus und setzt danach wieder ein (plan.editing bleibt) – Nutzer 11.12.2026: „Räume im UG lassen sich nicht
+  // verschieben“; beendet wird er beim Hauswechsel, im Nur-Lesen oder ohne Plan
+  $effect(() => {
+    if (canEdit || !editing) return;
+    if (plan.floor < 0 && garagesPending() && !ws.readOnly) {
+      editing = false;
+      grab = null;
+      tool = null;
+      draw.setTool(null);
+    } else stopEditing();
+  });
   /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
   const viewLock = $derived.by((): LockReason | null => {
     if (canEdit || ws.readOnly) return null;
@@ -1427,6 +1440,29 @@
     if (sel?.kind !== 'window' || sel.partner) return;
     pushOp(sel.blockIndex, { op: 'window.remove', id: sel.f.id });
     planEditor.selection = null;
+  }
+  /** Innenansicht des gewählten Raums rendern (Dok. 115 Stufe D): Raum, Geschosshöhe und Lage ans Render-Panel */
+  function renderInteriorSel() {
+    if (sel?.kind !== 'room' || sel.common || !building || plan.floor < 0) return;
+    const bi = srcBlock(sel.blockIndex);
+    const blocks = ((building as any).detailing?.blocks ?? []) as Parameters<typeof blockFloors>[0][];
+    const bl = blocks[Math.max(0, bi)] ?? blocks[0];
+    const fl = (bl ? blockFloors(bl) : [])[plan.floor] ?? { z: plan.floor * 3, h: 3 };
+    ws.interior = {
+      buildingId: building.id,
+      title: `${sel.room.label} · ${formatNumber(sel.room.areaM2, 1)} m² · ${floorName(plan.floor)}`,
+      roomType: sel.room.type,
+      roomLabel: sel.room.label,
+      areaM2: sel.room.areaM2,
+      part: sel.part,
+      roomId: sel.id,
+      floorY: fl.z,
+      storeyH: fl.h,
+      floorIndex: plan.floor,
+      transformation: { position: { x: building.transformation.position.x, y: building.transformation.position.y }, rotation: building.transformation.rotation }
+    };
+    ws.interiorView = 0;
+    ws.renderRequest++;
   }
   function addWindowSel() {
     if (sel?.kind !== 'room' || !sel.windowSpot || !building) return;
@@ -2940,6 +2976,7 @@
         {#if dividing && building && divisionBlocks.some((k) => hasUserDivision(building, k))}<Button size="small" variant="ghost" icon="refresh" onclick={resetDivision}>{t('Automatic division')}</Button>{/if}
         <Button size="small" variant={dividing ? 'primary' : 'secondary'} icon={dividing ? 'check' : 'division'} onclick={() => { dividing = !dividing; mergeFrom = null; }} data-testid="division-edit-toggle">{dividing ? t('Done') : t('Edit division')}</Button>
       {/if}
+      {#if plan.floor < 0 && garagesPending()}<span class="garage-wait" role="status">{t('Planning underground garage …')}</span>{/if}
       {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
       {#if viewLock && !editing}
         <!-- gesperrte Ansicht: Knopf ausgegraut, der Grund beim Überfahren bzw. Anklicken -->
@@ -3354,6 +3391,7 @@
             {#if FURNISH_PROGRAMMES[sel.room.type] && sel.part.furniture.some((f) => f.roomId === sel.id)}<IconButton size="small" icon="furniture" label={t('Refurnish room')} description={t('Replaces the furniture with the best checked standard furnishing for this room type')} placement="bottom" onclick={refurnishSel} />{/if}
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
+            <IconButton size="small" icon="image" label={t('Render interior view')} description={plan.floor < 0 ? t('Not available in the basement') : t('AI image of this room from inside, with the real view out of the windows')} disabled={plan.floor < 0} placement="bottom" onclick={renderInteriorSel} />
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
             <IconButton size="small" icon="more" label={t('More room actions')} description={t('Swap, move, delete and join')} selected={roomMore} pressed={roomMore} placement="bottom" onclick={() => (roomMore = !roomMore)} />
             {#if roomMore}
@@ -3853,6 +3891,11 @@
     line-height: var(--p-zeile-klein);
     pointer-events: none;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+  }
+  .garage-wait {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    white-space: nowrap;
   }
   .edit-locked {
     display: inline-flex;

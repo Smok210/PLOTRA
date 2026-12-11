@@ -8,6 +8,7 @@ import { cellarUnitsFromPlans } from './cellarUnits';
 import type { FpVariant } from './floorPlanDto';
 import type { P, Ring } from './floorPlan';
 import { groundFloorPlan, type GroundFloorPlan } from './groundFloorPlan';
+import { groundSources } from './groundUnrelief';
 
 type Plans = readonly { blockIndex: number; variant: FpVariant }[];
 
@@ -37,20 +38,23 @@ export const cellarOn = (b: BuildingObject): boolean => hasCellar(b);
  */
 export function groundFloorOf(b: BuildingObject, objects: readonly PlotraObject[], plans: Plans, _state?: string | null): GroundFloorPlan | null {
   const blocks = new Set(commercialGroundBlocks(b));
-  const mine = plans.filter((p) => blocks.has(p.blockIndex));
+  // EG ohne Vorsprünge der plastischen Fassade (groundUnrelief.ts, Nutzer 11.12.2026)
+  const sources = groundSources(b, plans.filter((p) => blocks.has(p.blockIndex)), blocks);
+  const mine = sources;
   if (!mine.length) return null;
   const bp = basementPlan(b, objects, plans);
   const ug = bp?.levels[0] ?? null;
   const units = unitsOfBuilding(b);
   const withoutStorage = cellarUnitsFromPlans(b, plans) ?? 0;
   const storageMissing = bp ? Math.max(0, bp.cellars.needed - bp.cellars.placed) : withoutStorage;
-  return groundFloorPlan(mine, {
+  const gp = groundFloorPlan(mine, {
     units,
     below: { technical: !!bp?.technical, bikes: !!bp && bp.bikes.placed > 0, waste: !!ug?.rooms.some((r) => r.kind === 'waste') },
     ...(bp ? { bikes: bp.bikes.spaces } : {}),
     storageMissing,
     garage: !!ug?.garages.length,
   });
+  return gp ? { ...gp, sources } : null;
 }
 
 /** hat das Gebäude ein Gewerbe-EG mit Detailgrundriss eines seiner Abschnitte (dann zeigt das EG-Blatt den abgeleiteten Plan) */
