@@ -94,7 +94,7 @@
   import { faceAt as faceAtRoom, faceContains as faceContainsRoom, graphAndFaces as graphAndFacesRoom } from '@plotra/planedit/planGraph/faces';
   import { DrawMode, type DrawCommit, type DrawEnv } from '../lib/workspace/planDrawMode.svelte';
   import { DRAW_TOOLS, drawPreview, type DrawTool } from '../lib/workspace/planDraw';
-  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
+  import { DRAW_REASON_TEXT, DRAW_THICKNESSES, drawWhy, inTrimBand, lastReason, partHit, snapNodeDrag, orthoNodeOps, snapWallTrim, wallEnds, wallRotateSubject, type DrawReason, type TrimDragCtx, type WallEnd } from '../lib/workspace/planDrawBind';
   import { graphCapable } from '../lib/workspace/planGraphOps';
   import { graphFailureText } from '../lib/planGraph/reasons';
   import type { SnapKind, SnapResult } from '../lib/workspace/planSnap';
@@ -102,6 +102,7 @@
   import { evalExpr } from '../lib/workspace/planExpr';
   import { furnitureDims, furnitureFromDims, modelScale, openingDims, openingTFromDim, snapFurnitureDrag, snapGeometry, snapOpeningDrag, snapWallDrag, snapWallInsertDrag, viewMapOf, wallAddDims, wallAddFromDims, wallDeltaFromDim, wallDims, type DimField, type SnapGeom, type SnapOpts, type ViewMap } from '../lib/workspace/planSnapBind';
   import type { FpVariant, PtM } from '../lib/workspace/floorPlanDto';
+  import { garagesPending } from '../lib/engine/garageJobs.svelte';
 
   const ws = getWorkspace();
   const building = $derived(ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined);
@@ -304,7 +305,18 @@
   /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
   const canEdit = $derived(mode === 'final' && !!building && selfMain && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
-  $effect(() => { if (!canEdit && editing) stopEditing(); });
+  // Bearbeitbarkeit fällt kurz weg, solange das UG auf seine Tiefgarage wartet (Garagen rechnen im Hintergrund, garageJobs.svelte.ts):
+  // dann pausiert der Modus und setzt danach wieder ein (plan.editing bleibt) – Nutzer 11.12.2026: „Räume im UG lassen sich nicht
+  // verschieben“; beendet wird er beim Hauswechsel, im Nur-Lesen oder ohne Plan
+  $effect(() => {
+    if (canEdit || !editing) return;
+    if (plan.floor < 0 && garagesPending() && !ws.readOnly) {
+      editing = false;
+      grab = null;
+      tool = null;
+      draw.setTool(null);
+    } else stopEditing();
+  });
   /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
   const viewLock = $derived.by((): LockReason | null => {
     if (canEdit || ws.readOnly) return null;
@@ -890,8 +902,32 @@
     return { blockIndex: sel.blockIndex, part, roomId: sel.id, corners, edges, centre: B(r.at) };
   });
   /** Mitte des Raums gezogen: alle Wände des Raums wandern mit (planRoomPush.ts roomMoveOps), eine Gruppe beim Loslassen */
+  /** Wand ziehen: welche Versätze sich anwenden lassen (Einrasten statt Ablehnen bei Reststücken) */
+  const wallFitMemo = new Map<string, number | boolean>();
   let roomGrab = $state<{ blockIndex: number; part: FpModel; roomId: string; p0: FpModelPt; x: number; y: number; moved: boolean; ops: PlanOp[]; v: FpModelPt } | null>(null);
-  let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; trim: TrimDragCtx | null; geom: SnapGeom; op: PlanOp | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
+  /**
+   * Raum samt Wänden verschieben (Nutzer 11.12.2026: „Es sollte trotzdem eine Funktion geben um alles zu verschieben und Wände
+   * mitzurutschen. zB auch auf dem + Symbol aber mit gedrückter Alt- oder Cmd-Taste“): Alt/⌘ am Mittelgriff bzw. Alt auf der Fläche;
+   * das Treppenhaus (Raum ohne Wohnung) zieht immer so – es tauscht mit keinem Raum
+   */
+  function startRoomGrab(blockIndex: number, roomId: string, e: PointerEvent): boolean {
+    if (!building) return false;
+    const item = detailed.find((x) => x.blockIndex === blockIndex);
+    const part = (partsOf(blockIndex) ?? []).find((p) => p.rooms.some((r) => r.id === roomId));
+    const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+    if (!item || !part || !p0) return false;
+    planEditor.begin(building.id, blockIndex, item.variant);
+    editBlock = blockIndex;
+    planEditor.selection = { key: planEditKey(building.id, blockIndex), kind: 'room', id: roomId };
+    roomGrab = { blockIndex, part, roomId, p0, x: e.clientX, y: e.clientY, moved: false, ops: [], v: [0, 0] };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    return true;
+  }
+  const isStairRoom = (blockIndex: number, roomId: string): boolean => {
+    const r = (partsOf(blockIndex) ?? []).flatMap((p) => p.rooms).find((x) => x.id === roomId);
+    return !!r && !r.unitId;
+  };
+  let nodeGrab = $state<{ blockIndex: number; part: FpModel; wallId: string; end: WallEnd; trim: TrimDragCtx | null; geom: SnapGeom; op: PlanOp | null; /** rechtwinklige Ecke: Wände parallel verschieben statt den Knoten (orthoNodeOps) */ ops?: PlanOp[] | null; to: FpModelPt; x: number; y: number; moved: boolean } | null>(null);
   // ---- Endgriffe der gewählten Küchenzeile bzw. Kochinsel: Länge stufenlos ziehen, das andere Ende bleibt (planFurnitureResize.ts) ----
   const furnEnds = $derived.by(() => {
     const s = sel;
@@ -2136,6 +2172,7 @@
       return true;
     }
     if ((e.target as Element | null)?.closest?.('[data-fp-roomc]') && roomHandles) {
+      if ((e.altKey || e.metaKey || isStairRoom(roomHandles.blockIndex, roomHandles.roomId)) && startRoomGrab(roomHandles.blockIndex, roomHandles.roomId, e)) return true;
       // Nutzer 11.12.2026: „Es sollte sich einfach als Rechteck überall hinziehen lassen und gestrichelt anzeigen, wo es einrasten würde“ –
       // der Griff in der Mitte zieht den Raum wie die Raumfläche (Tauschen/Versetzen), statt seine Wände samt Wohnungstrennwand zu schieben
       roomPress = { blockIndex: roomHandles.blockIndex, roomId: roomHandles.roomId, x: e.clientX, y: e.clientY, armed: true, timer: null };
@@ -2182,6 +2219,7 @@
       // Ziehen die Ansicht wie bisher; ein Klick wählt den Raum (editClick)
       const hit = roomUnder(e.clientX, e.clientY);
       if (!hit) return false;
+      if ((e.altKey || isStairRoom(hit.blockIndex, hit.roomId)) && startRoomGrab(hit.blockIndex, hit.roomId, e)) return true;
       // gewählter Raum oder Griff am Schild (Name und Fläche in der Raummitte, Nutzer 9.12.2026: „das Bad in der Mitte anfassen und auf
       // den Abstellraum ziehen“): zieht gleich, ohne Gedrückthalten; Ctrl/⌘/Umschalt: Mehrfachauswahl (Klick), kein Ziehen
       const multiKey = e.metaKey || e.ctrlKey || e.shiftKey;
@@ -2367,9 +2405,20 @@
         dim = { blockIndex: ng.blockIndex, fields: [{ key: 'length', unit: 'm', value: Math.round(r.len * 1000) / 1000 }], texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y, apply: () => null };
         return true;
       }
-      if (!ng.end.movable) return true;
+      if (!ng.end.movable && !ng.end.host) return true;
       const r = snapNodeDrag({ geom: ng.geom, end: ng.end, wallId: ng.wallId }, q, so);
-      nodeGrab = { ...ng, moved: true, op: r.op, to: r.to };
+      // rechtwinklige Ecke: Wände bleiben gerade (parallel verschoben); Alt zieht den Knoten frei
+      const ortho = e.altKey ? null : orthoNodeOps(ng.part, ng.wallId, ng.end, r.to);
+      if (ortho) {
+        nodeGrab = { ...ng, moved: true, op: null, ops: ortho, to: r.to };
+        dragging = true;
+        showSnap(ng.part, r.snap);
+        planEditor.setPreview(building.id, ng.blockIndex, ortho.at(-1) ?? null, ortho.slice(0, -1));
+        previewReason = ortho.length && previewRejected(ng.blockIndex) ? lastReason(ortho.at(-1)!, ng.part, baseOf(ng.blockIndex)) : null;
+        return true;
+      }
+      if (!ng.end.movable) return true;
+      nodeGrab = { ...ng, moved: true, op: r.op, ops: null, to: r.to };
       dragging = true;
       showSnap(ng.part, r.snap);
       planEditor.setPreview(building.id, ng.blockIndex, r.op);
@@ -2444,6 +2493,28 @@
       snap = r.snap;
       grab.op = Math.abs(r.delta) < 1e-6 ? null : wallMoveOp(grab.id, r.delta, grab.chain);
       grab.pre = undefined;
+      // knapp neben einer anderen Flucht bliebe ein Wandstück unter 5 cm (abgelehnt, Nutzer 11.12.2026: „Woran liegt das, dass die Wände
+      // nicht in eine Achse geschoben werden können?“): die Wand rastet an der nächsten Lage ein, die geht – nur beim Ziehen geprüft
+      if (grab.op && !so.free && graphOk(grab.blockIndex, grab.part)) {
+        const g = grab;
+        const b0 = baseOf(g.blockIndex);
+        const prior = planEditor.entry(building.id, g.blockIndex)?.ops ?? [];
+        if (b0) {
+          const key = (d: number) => `${g.id}|${prior.length}|${d}`;
+          const sk0 = Number(wallFitMemo.get(key(NaN)) ?? applyPlanOps(b0, prior).skipped);
+          wallFitMemo.set(key(NaN), sk0);
+          const fits = (d: number): boolean => {
+            const k = key(d);
+            if (!wallFitMemo.has(k)) { if (wallFitMemo.size > 400) wallFitMemo.clear(); wallFitMemo.set(k, applyPlanOps(b0, [...prior, wallMoveOp(g.id, d, g.chain)]).skipped === sk0); }
+            return wallFitMemo.get(k) === true;
+          };
+          if (!fits(r.delta)) {
+            let alt: number | null = null;
+            for (let k = 1; k <= 12 && alt === null; k++) for (const sg of [-1, 1]) { const d2 = Math.round((r.delta + sg * k * 0.005) * 10000) / 10000; if (Math.abs(d2) > 1e-6 && fits(d2)) { alt = d2; break; } }
+            if (alt !== null) grab.op = wallMoveOp(g.id, alt, g.chain);
+          }
+        }
+      }
       // über den Spielraum hinaus gezogen: die Wand davor schiebt sich mit, soweit deren Mindestmaße es zulassen (planRoomPush.ts)
       const n = grab.chain.n;
       const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 100) / 100;
@@ -2583,7 +2654,8 @@
       dim = null;
       const bad = previewReason;
       previewReason = null;
-      if (ng.moved && ng.op && !bad) pushOp(ng.blockIndex, ng.op);
+      if (ng.moved && ng.ops?.length && !bad) planEditor.pushGroup(building.id, ng.blockIndex, ng.ops, ng.ops.length > 1 ? 'room' : undefined);
+      else if (ng.moved && ng.op && !bad) pushOp(ng.blockIndex, ng.op);
       else planEditor.setPreview(building.id, ng.blockIndex, null);
       if (bad) lockReason = bad;
       moved = true;
@@ -2904,6 +2976,7 @@
         {#if dividing && building && divisionBlocks.some((k) => hasUserDivision(building, k))}<Button size="small" variant="ghost" icon="refresh" onclick={resetDivision}>{t('Automatic division')}</Button>{/if}
         <Button size="small" variant={dividing ? 'primary' : 'secondary'} icon={dividing ? 'check' : 'division'} onclick={() => { dividing = !dividing; mergeFrom = null; }} data-testid="division-edit-toggle">{dividing ? t('Done') : t('Edit division')}</Button>
       {/if}
+      {#if plan.floor < 0 && garagesPending()}<span class="garage-wait" role="status">{t('Planning underground garage …')}</span>{/if}
       {#if canEdit && !editing}<span title={t('Edit floor plan')}><Button size="small" variant="primary" icon="pencil" onclick={startEditing}>{t('Edit plan')}</Button></span>{/if}
       {#if viewLock && !editing}
         <!-- gesperrte Ansicht: Knopf ausgegraut, der Grund beim Überfahren bzw. Anklicken -->
@@ -3818,6 +3891,11 @@
     line-height: var(--p-zeile-klein);
     pointer-events: none;
     box-shadow: 0 2px 8px color-mix(in srgb, var(--shadow-ink) 18%, transparent);
+  }
+  .garage-wait {
+    font-size: var(--ui-fs-1);
+    color: var(--tinte-2);
+    white-space: nowrap;
   }
   .edit-locked {
     display: inline-flex;

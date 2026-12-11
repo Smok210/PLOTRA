@@ -5476,6 +5476,7 @@ const dict: Record<string, string> = {
   "Moved shaft": "Schacht verplaatst",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Ruimtes gewisseld – de installatieschacht verhuist mee met de badkamer, op alle verdiepingen.",
   "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Twee parkeerkelders liggen over elkaar (twee hellingen, minder parkeerplaatsen). Verwijder er één in de stap Parkeren.",
+  'Planning underground garage …': 'Parkeergarage wordt gepland …',
   "Visualise": "Visualiseren",
   "AI images of the scene: exterior, pedestrian and interior views, editable in layers": "AI-beelden van de scène: buiten-, voetgangers- en binnenaanzicht, bewerkbaar in lagen",
   "Key figures, sun, scenarios, export": "Kengetallen, zon, scenario’s, export",

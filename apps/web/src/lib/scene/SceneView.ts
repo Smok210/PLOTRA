@@ -3929,10 +3929,12 @@ export class SceneView {
         for (const [bi, bl] of d.blocks.entries()) {
           curBlock = bi;
           const poly = blockPolygon(bl, width);
+          // Gewerbe im EG ohne Vorsprünge der plastischen Fassade (Engine applyRelief, Nutzer 11.12.2026)
+          const poly0 = bl.floorFunctionIds?.[0] === 'commercial' && bl.relief?.length ? blockPolygon({ ...bl, relief: undefined }, width) : poly;
           let z = bl.zOffset ?? 0;
           for (let f = 0; f < bl.numberOfFloors; f++) {
             const h = f === 0 ? bl.firstFloorHeight : bl.floorHeight;
-            add(extrude(poly, h, z), bl.floorFunctionIds?.[f]);
+            add(extrude(f === 0 ? poly0 : poly, h, z), bl.floorFunctionIds?.[f]);
             z += h;
           }
         }

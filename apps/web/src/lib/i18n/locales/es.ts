@@ -5476,6 +5476,7 @@ const dict: Record<string, string> = {
   "Moved shaft": "Patinillo movido",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Estancias intercambiadas – el patinillo de instalaciones acompaña al baño, en todas las plantas.",
   "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Dos garajes subterráneos se superponen (dos rampas, menos plazas). Elimine uno de ellos en el paso Aparcamiento.",
+  'Planning underground garage …': 'Planificando el aparcamiento subterráneo …',
   "Visualise": "Visualizar",
   "AI images of the scene: exterior, pedestrian and interior views, editable in layers": "Imágenes IA de la escena: vista exterior, peatonal e interior, editables por capas",
   "Key figures, sun, scenarios, export": "Indicadores, sol, escenarios, exportación",

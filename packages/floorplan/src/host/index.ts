@@ -296,7 +296,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    Ecken (Innenwinkel unter 90°) das Bauteilmodell (Stufe 4) vor den Stufen 1/2; diese lassen die Wohnung vor dem schrägen Kern
  *    rechtwinklig (Keil als Loch bzw. im Treppenhaus). Teilung der Engine und stumpfe Ecken unverändert.
  */
-const DTO_REVISION = 63;
+/* 64 (Nutzer 11.12.2026: „Alle Ecktreppenhäuser komplett rechtwinklig und einwandig zeichnen“) = kein Trapezkern mehr: in den Stufen
+ *    1/2 öffnet sich kein Keil zum Kern, im Bauteilmodell (Stufe 4) geht das Podest starr mit Lauf und Aufzug – der Kern liegt ganz in
+ *    einer Lage, den Keil nehmen die Räume.
+ */
+const DTO_REVISION = 64;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
