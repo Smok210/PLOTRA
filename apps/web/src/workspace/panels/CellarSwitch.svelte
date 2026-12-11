@@ -4,7 +4,7 @@
   // ist ein eigenes Parkobjekt (Stellplatzlösung im Generator bzw. Parkobjekt „Tiefgarage“); hier ihr Stand.
   import SegmentedControl from '../../components/ui/SegmentedControl.svelte';
   import { t } from '../../lib/i18n/index.svelte';
-  import type { BuildingObject } from '../../lib/types';
+  import type { BuildingObject, ParkingObject } from '../../lib/types';
   import { getWorkspace } from '../../lib/workspace/context';
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
   import { basementPlan } from '../../lib/workspace/basementPlan';
@@ -32,7 +32,7 @@
    */
   const overlapping = $derived.by(() => {
     const ids = new Set(garages.map((g) => g.id));
-    const gs = ws.objects.filter((o) => ids.has(o.id) && o.footprint.type === 'polygon');
+    const gs = ws.objects.filter((o): o is ParkingObject => o.type === 'parking' && ids.has(o.id) && o.footprint.type === 'polygon');
     for (let i = 0; i < gs.length; i++)
       for (let j = i + 1; j < gs.length; j++) {
         const ring = (o: (typeof gs)[number]) => { const w = worldOf(o as never); return [(o.footprint as { polygon: { x: number; y: number }[] }).polygon.map((q) => { const v = w(q); return [v.x, v.y] as [number, number]; })]; };
