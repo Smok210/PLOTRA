@@ -36,6 +36,8 @@ export const isStaffelBlock = (blockIndex: number): boolean => blockIndex >= STA
 /** kleinste Tiefe und Länge eines Staffelgeschosses mit Wohnungen (m) */
 export const STAFFEL_MIN_DEPTH = 7.5;
 export const STAFFEL_MIN_LENGTH = 6;
+/** kleinste Raumtiefe zwischen innenliegendem Treppenkern und Fassade des Staffelgeschosses (m) */
+export const STAFFEL_MIN_ROOM_DEPTH = 4.5;
 /** Wohnungen im Staffelgeschoss: Felder unter dieser Bruttofläche werden mit dem Nachbarn zusammengelegt (m²) */
 const MIN_FIELD_M2 = 55;
 
@@ -78,7 +80,7 @@ export interface StaffelBlock {
 
 export interface StaffelSkip {
   blockIndex: number;
-  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered' | 'fan-core';
+  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered' | 'fan-core' | 'core-ring' | 'corner-compact';
   reason_de: string;
 }
 
@@ -93,6 +95,8 @@ const SKIP_DE: Record<StaffelSkip['reason'], string> = {
   covered: 'Das Staffelgeschoss dieses Abschnitts gehört zum Grundriss des Nachbarabschnitts mit dem Treppenhaus.',
   'no-teilung': 'Der Abschnitt hat keine Wohnungsteilung.',
   'too-small': `Das Staffelgeschoss ist zu schmal oder zu kurz für Wohnungen (mindestens ${STAFFEL_MIN_DEPTH.toLocaleString('de-DE')} m tief und ${STAFFEL_MIN_LENGTH} m lang).`,
+  'core-ring': `Um den Treppenkern bleiben im Staffelgeschoss auf keiner Seite ${STAFFEL_MIN_ROOM_DEPTH.toLocaleString('de-DE')} m Raumtiefe – zu wenig für Wohnräume. Weniger tief zurücksetzen oder eine Seite ohne Rücksprung lassen.`,
+  'corner-compact': 'Die Ecke des Staffelgeschosses ist zu kompakt: Der Treppenkern ragt in die Hofterrasse, und neben ihm bleiben nur kurze Schenkel ohne Erschließung. Die Hofseite nicht zurücksetzen oder weniger tief.',
   'fan-core': 'Der kleinere Umriss des Staffelgeschosses lässt sich nicht um dasselbe Treppenhaus in Wohnungen teilen.',
   stack: 'Grundrisse gibt es bisher nur für Staffelgeschosse ohne weitere Stapel-Operationen (Rücksprung, Auskragung, Drehung).',
 };
@@ -176,7 +180,12 @@ function unionRing(polys: readonly (readonly V[])[]): V[] | null {
   const ps = polys.filter((q) => q.length >= 3);
   if (!ps.length) return null;
   try {
-    const u = polygonClipping.union([ringOf(ps[0]!)], ...ps.slice(1).map((q) => [ringOf(q)]));
+    // Splitter (Schlitze und Löcher unter 0,05 m² an schiefen Fugen, Rundungsreste) zählen nicht; sonst noch einmal auf 5 mm gerastert
+    const A = (r: [number, number][]) => Math.abs(polygonArea(r.map(([x, y]) => ({ x, y }))));
+    const clean = (u: [number, number][][][]) => u.map((pg) => pg.filter((r, k) => k === 0 || A(r) >= 0.05)).filter((pg) => A(pg[0]!) >= 0.05);
+    const snap = (r: [number, number][]): [number, number][] => r.map(([x, y]) => [Math.round(x * 200) / 200, Math.round(y * 200) / 200]);
+    let u = clean(polygonClipping.union([ringOf(ps[0]!)], ...ps.slice(1).map((q) => [ringOf(q)])));
+    if (u.length !== 1 || u[0]!.length !== 1) u = clean(polygonClipping.union([snap(ringOf(ps[0]!))], ...ps.slice(1).map((q) => [snap(ringOf(q))])));
     if (u.length !== 1 || u[0]!.length !== 1) return null;
     const pts = u[0]![0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
     // kollineare und doppelte Punkte entfernen
@@ -515,6 +524,13 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
           return u >= rc.u0 - tol && u <= rc.u1 + tol && v >= rc.v0 - tol && v <= rc.v1 + tol;
         });
         const out1 = t.cores.filter((c) => !inside(c.rect)).map((c) => c.rect.map((p) => ({ ...p })));
+        // Kern ringsum innen und überall zu nah an der Fassade (Punkthaus rundum zurückgesetzt): kein Raum für Wohnräume
+        const ring = t.cores.length === 1 && !out1.length ? (() => {
+          const loc = t.cores[0]!.rect.map((p) => ({ u: dot(sub(p, c0), ex), v: dot(sub(p, c0), ey) }));
+          const gaps = [Math.min(...loc.map((q) => q.u)) - rc.u0, rc.u1 - Math.max(...loc.map((q) => q.u)), Math.min(...loc.map((q) => q.v)) - rc.v0, rc.v1 - Math.max(...loc.map((q) => q.v))];
+          return gaps.every((g) => g > 0.3 && g < STAFFEL_MIN_ROOM_DEPTH);
+        })() : false;
+        if (ring) return out.skipped.push(skip(bi, 'core-ring'));
         const stageC = out1.length ? clippedCores(t, rect) : null;
         const stageB: Teilung = { ...coresOnly(t), ...(stageC ? { alt: stageC } : {}) };
         let teilung: Teilung = stageB;
@@ -566,6 +582,7 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
   }
   for (const pd of pending.sort((x, y) => x.bi - y.bi)) {
     const cov = covers.get(pd.bi) ?? [];
+    const pt = pd.t;
     const merged = unionRing([pd.poly, ...cov.map((j) => polyOf[j]!)]);
     if (!merged) {
       out.skipped.push(skip(pd.bi, 'shape'));
@@ -578,7 +595,7 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
       continue;
     }
     // Kerne, die über den Staffelumriss ragen, gehören zum Geschoss (die Treppe läuft durch)
-    const outCores = pd.t.cores.filter((c) => outsideArea(c.rect, merged) > 0.05).map((c) => c.rect.map((p) => ({ ...p })));
+    const outCores = pt.cores.filter((c) => outsideArea(c.rect, merged) > 0.05).map((c) => c.rect.map((p) => ({ ...p })));
     const outline = outCores.length ? (unionRing([merged, ...outCores]) ?? merged) : merged;
     // Trennwände: Kanten auf dem Umriss eines anderen Abschnitts, der bis in dieses Geschoss reicht
     const top = pd.floors[0]!;
@@ -596,23 +613,33 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
     const cl = d.blocks[pd.bi]!.centerline;
     const ex = norm(sub(cl[1]!, cl[0]!));
     const ey = { x: -ex.y, y: ex.x };
-    const stageC = outCores.length ? clippedCores(pd.t, merged) : null;
-    const stageB: Teilung = { ...coresOnly(pd.t), ...(stageC ? { alt: stageC } : {}) };
+    const stageC = outCores.length ? clippedCores(pt, merged) : null;
+    const stageB: Teilung = { ...coresOnly(pt), ...(stageC ? { alt: stageC } : {}) };
     let teilung: Teilung = stageB;
     // Stufe A1: Teilung nach den Regeln des Regelgeschosses für die Staffelgeometrie (ohne angehängte Abschnitte, Kerne unverändert)
     const blk = d.blocks[pd.bi]!;
     const geo = !cov.length && !outCores.length ? staffelCenterline(merged, blk.centerline, blk.widths?.length ? blk.widths : [width]) : null;
-    const vt = geo ? virtualTeilung(b, pd.bi, geo, { start: !isJoint(pd.bi, 'start'), end: !isJoint(pd.bi, 'end') }, pd.t.cores.map((k) => k.rect)) : null;
+    const vt = geo ? virtualTeilung(b, pd.bi, geo, { start: !isJoint(pd.bi, 'start'), end: !isJoint(pd.bi, 'end') }, pt.cores.map((k) => k.rect)) : null;
+    // kompakte Ecke mit herausragendem Kern: Schenkel neben dem Eckquadrat kürzer als die Tiefe – der Generator findet dort keine Arme
+    // (Matrix 11.12.2026: Winkel rundum 2 m zurückgesetzt, Schenkel 6,9 m bei 9 m Tiefe)
+    if (!vt && outCores.length && blk.centerline.length === 3) {
+      const g = staffelCenterline(merged, blk.centerline, blk.widths?.length ? blk.widths : [width]);
+      const stub = g ? Math.min(dist(g.centerline[0]!, g.centerline[1]!) - g.widths[1]! / 2, dist(g.centerline[1]!, g.centerline[2]!) - g.widths[0]! / 2) : Infinity;
+      if (g && stub < Math.max(...g.widths)) {
+        out.skipped.push(skip(pd.bi, 'corner-compact'));
+        continue;
+      }
+    }
     if (vt) {
       const clean: Teilung = { ...vt };
       for (const k of ['alt', 'axisGrid', 'noise', 'sun', 'user'] as const) delete (clean as unknown as Record<string, unknown>)[k];
-      teilung = { ...clean, cores: pd.t.cores.map((k) => ({ ...k })), alt: stageB };
-    } else if (!pd.t.access) {
-      const src = [pd.t, ...cov.map((j) => d.blocks[j]!.teilung!)];
+      teilung = { ...clean, cores: pt.cores.map((k) => ({ ...k })), alt: stageB };
+    } else if (!pt.access) {
+      const src = [pt, ...cov.map((j) => d.blocks[j]!.teilung!)];
       const space = fieldSpace(merged, [pd.bi, ...cov].map((j) => outlines[j]!));
       const fields = src.flatMap((tt, k) => tt.fields.map((f) => clipFieldPoly(k ? { ...f, id: `${f.id}-s${cov[k - 1]}` } : f, space, cl[0]!, ex, ey))).filter((f): f is TeilungField => !!f);
       if (fields.length) {
-        const a = mergeSmall({ ...coresOnly(pd.t), fields }, fields.length);
+        const a = mergeSmall({ ...coresOnly(pt), fields }, fields.length);
         teilung = { ...a, alt: stageB };
       }
     }

@@ -181,10 +181,29 @@ describe('Staffelgeschoss an Ecken und Verbindern (Dok. 118 §7)', () => {
     for (const j of covered) expect(r.blocks.some((x) => x.covers.includes(j))).toBe(true);
   });
 
+  it('kompakte Ecke rundum (Kern ragt in die Hofterrasse, kurze Schenkel): Grund statt aussichtslosem Generatorlauf', () => {
+    const r = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2 }]))!;
+    expect(r.skipped.find((x) => x.blockIndex === ci)?.reason).toBe('corner-compact');
+    expect(r.blocks.some((x) => x.blockIndex === ci)).toBe(false);
+  });
+
   it('Mix nach Fläche je Kern: kleine Staffelgeschosse bekommen kleinere Wohnungen', () => {
     const core = [{ x: 0, y: 0 }, { x: 5, y: 0 }, { x: 5, y: 6 }, { x: 0, y: 6 }];
     const t = { cores: [{ id: 'k', rect: core }], fields: [] } as never;
     expect(staffelMixFor({ outline: [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 9 }, { x: 0, y: 9 }], teilung: t })).toBe(STAFFEL_MIX_SMALL);
     expect(staffelMixFor({ outline: [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 11 }, { x: 0, y: 11 }], teilung: t })).toBe(STAFFEL_MIX);
+  });
+});
+
+describe('Staffelgeschoss am Punkthaus', () => {
+  it('rundum zurückgesetzt: um den Mittelkern bleiben < 4,5 m → Grund core-ring; an einer Seite: geplant', () => {
+    const NONE = { pointHouseBuildings: true, slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false };
+    const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -40 }, { x: 50, y: -40 }, { x: 50, y: 40 }, { x: -50, y: 40 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'z' } };
+    const res = generateOnParcel({ generativeZone: zone, inputs: { targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 7, maxHeight: 100, ...NONE }, plotraObjects: [], seed: 1, variation: 0.12 } as never);
+    const p = res.plotraObjects.find((o) => o.type === 'building') as Building;
+    const all = staffelBlocks(withStack(p, [{ type: 'staffel', floors: 1, depth: 2 }]))!;
+    expect(all.skipped.map((x) => x.reason)).toContain('core-ring');
+    const one = staffelBlocks(withStack(p, [{ type: 'staffel', floors: 1, depth: 2, sides: ['S'] }]))!;
+    expect(one.blocks.length).toBeGreaterThan(0);
   });
 });
