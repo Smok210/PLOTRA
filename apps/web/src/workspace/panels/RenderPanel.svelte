@@ -1965,10 +1965,11 @@
     background: var(--flaeche);
     font-size: 0.75rem;
   }
+  /* oben rechts im Bild: unten liegen die Zusatzknöpfe (Dok. 117 §11, Prüfung 11.12.) */
   .result-actions {
     position: absolute;
     right: 12px;
-    bottom: 12px;
+    top: 12px;
     display: flex;
     gap: 8px;
   }
@@ -2063,6 +2064,13 @@
     display: grid;
     gap: var(--p-abstand-bedien, 8px);
     margin-top: var(--p-abstand-bedien, 8px);
+  }
+  /* Beschriftungen auf dem dunklen Bildbetrachter lesbar */
+  .extra-row :global(.cb .text) {
+    color: #fff;
+  }
+  .extra-row .meta {
+    color: rgba(255, 255, 255, 0.75);
   }
   .extra-row {
     display: flex;
