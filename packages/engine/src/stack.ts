@@ -311,6 +311,11 @@ export function coreSideEdges(poly: readonly V[], cores: readonly (readonly V[])
       if (d0 < bd - 1e-6) { bd = d0; best = i; }
     });
     if (best >= 0) keep.push([poly[best]!, poly[(best + 1) % poly.length]!]);
+    // Eckkern: liegt an zwei Hofkanten – jede Kante, die der Kern auf ≤ 1 m berührt, bleibt stehen
+    poly.forEach((a, i) => {
+      const b = poly[(i + 1) % poly.length]!;
+      if (i !== best && Math.min(...c.map((p) => distPointSegment(p, a, b))) <= 1) keep.push([a, b]);
+    });
   }
   const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
   return (a, b) => keep.some(([p, q]) => (near(a, p) && near(b, q)) || (near(a, q) && near(b, p)));
