@@ -1340,6 +1340,7 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
         let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d;
         if (d < (3 * Math.PI) / 180) ring.splice(k, 1); else k++;
       }
+      ring = rectifyCore(ring, c);
       const open: [P, P][] = [];
       for (let i = 0; i < ring.length; i++) {
         const A = ring[i]!, B = ring[(i + 1) % ring.length]!;
@@ -1350,6 +1351,32 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
   }
   const ring = offsetConvex(inner, t / 2);
   return { ring, t, open: ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as [P, P]) };
+}
+
+/**
+ * Kernumriss als Rechteck in der Richtung von Podest und Lauf (Nutzer 11.12.2026: „Treppenhaus im EG hat merkwürdige Nischen statt
+ * ein einfaches Rechteck“, „Trapez Treppenhaus im UG“): steht eine Kernwand schief (Ausgleich einer schiefen Ecke in Stufe 3), umfasst
+ * das Rechteck alle Achspunkte – EG und UG zeichnen den Kern rechtwinklig. Rechtwinklige Umrisse bleiben unverändert.
+ */
+function rectifyCore(ring: Ring, c: FpVariant['cores'][number]): Ring {
+  if (ring.length < 3) return ring;
+  const ang = (a: P, b: P) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const right = ring.length === 4 && ring.every((p, i) => {
+    const q = ring[(i + 1) % 4]!, r = ring[(i + 2) % 4]!;
+    let d = Math.abs(ang(p, q) - ang(q, r)) % Math.PI;
+    d = Math.abs(d - Math.PI / 2);
+    return d < (1.5 * Math.PI) / 180;
+  });
+  if (right) return ring;
+  const src = (c.landing?.length >= 3 ? c.landing : c.stair).map((p) => [p.x, p.y] as P);
+  let best = 0, th = 0;
+  for (let i = 0; i < src.length; i++) { const a = src[i]!, b = src[(i + 1) % src.length]!; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; th = ang(a, b); } }
+  const ux = Math.cos(th), uy = Math.sin(th);
+  const us = ring.map((p) => p[0] * ux + p[1] * uy), vs = ring.map((p) => -p[0] * uy + p[1] * ux);
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  const at = (u: number, v: number): P => [u * ux - v * uy, u * uy + v * ux];
+  const out: Ring = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+  return area(out) * area(ring) < 0 ? out.reverse() : out;
 }
 
 const distSeg = (p: P, a: P, b: P): number => {

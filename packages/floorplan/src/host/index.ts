@@ -304,7 +304,10 @@ const PACKAGE_VERSION = '0.1.0';
  *    (windmill.ts armModelToBuilding: Fassadenwände an den Vielecksecken geteilt, Rand- und Innenabbildung wie die Zeichnung, T-Stöße an
  *    der gestreckten Fassade bis 4 m geschlossen, Türen/Fenster starr mit ihrer Wand) – vorher rechtwinklig (Stufe 3, Editor gesperrt).
  */
-const DTO_REVISION = 65;
+/* 66 (Nutzer 11.12.2026: „Trapez Treppenhaus im UG stimmt nicht mit OG überein“, „Treppenhaus im EG hat merkwürdige Nischen“) = auch
+ *    Stufe 3 (skewLegacy, Rückdrehen wie vor E1) ohne Trapezkern: die Kernwand knickt nicht mehr an der Gelenkfuge.
+ */
+const DTO_REVISION = 66;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
