@@ -50,11 +50,19 @@ describe('Teilen, Zusammenlegen, Typ', () => {
   });
 
   it('teilt auch ein L-Feld: Kacheln werden an der Schnittlinie getrennt', () => {
-    const r = splitTeilungField(teilung(), 'f1', { x: 1, y: 0 }, { minWidth: 1 });
+    const r = splitTeilungField(teilung(), 'f1', { x: 1, y: 0 }, { minWidth: 1, legs: false });
     if ('error' in r) throw new Error(r.error);
     expect(xsOf(r.teilung, 'f1')).toEqual([[8, 11], [8, 11]]);
     expect(xsOf(r.teilung, 'f1.2')).toEqual([[11, 14], [11, 12]]);
     expect(fieldArea(r.teilung.fields.find((f) => f.id === 'f1')!) + fieldArea(r.teilung.fields.find((f) => f.id === 'f1.2')!)).toBeCloseTo(52, 6);
+  });
+
+  it('L-Feld: ein Schnitt, der einem Teil nur einen 1 m schmalen Hals ließe, rückt an die Kachelkante (Nutzer 11.12.2026)', () => {
+    // Schnitt bei 11 m: f1.2 wäre 11–14 unten plus 11–12 oben (Hals 1 m) – der Generator plant das nicht; die Kante bei 12 m trennt sauber
+    const r = splitTeilungField(teilung(), 'f1', { x: 1, y: 0 }, { minWidth: 1 });
+    if ('error' in r) throw new Error(r.error);
+    expect(xsOf(r.teilung, 'f1')).toEqual([[8, 12], [8, 12]]);
+    expect(xsOf(r.teilung, 'f1.2')).toEqual([[12, 14]]);
   });
 
   it('zu schmale Teile werden abgelehnt', () => {

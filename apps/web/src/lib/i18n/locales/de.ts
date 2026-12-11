@@ -5413,5 +5413,7 @@ const dict: Record<string, string> = {
   "Align with this house": "An diesem Haus ausrichten",
   "Rotate plan": "Plan drehen",
   "Plan rotation in degrees": "Plandrehung in Grad",
+  "Release to add the narrow strip of the {from} to the {into}.": "Loslassen: der schmale Streifen von {from} kommt zu {into}, die Wand verschwindet.",
+  "A unit would become too narrow to plan its rooms.": "Eine Wohnung würde zu schmal, um ihre Räume zu planen.",
 };
 export default dict;

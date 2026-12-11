@@ -207,6 +207,9 @@ export function suggestRoomType(part: FpModel, roomId: string): string | null {
   const lit = part.windows.some((w) => w.roomId === roomId || (!w.roomId && walls.has(w.wallId)));
   const others = new Set(part.rooms.filter((r) => r.unitId === room.unitId && r.id !== roomId).map((r) => r.type));
   const has = (...ts: string[]) => ts.some((x) => others.has(x));
+  // Raumfolge (Nutzer 11.12.2026: „Betritt man eine Wohnung, ist dies zunächst die Diele oder der Flur, nicht der Hauswirtschaftsraum“)
+  const hall = hallTypeOf(part, roomId);
+  if (hall) return hall;
   if (!lit) {
     if (a < 1.5) return null;
     if (!has('BAD') && a >= 3.5) return 'BAD';
@@ -220,4 +223,32 @@ export function suggestRoomType(part: FpModel, roomId: string): string | null {
   if (a >= 8) return 'ZIMMER';
   if (!has('BAD') && a >= 3.5) return 'BAD';
   return a >= 4 ? 'ABSTELL' : null;
+}
+
+/** Raumarten der Erschließung in der Wohnung */
+export const HALL_TYPES: ReadonlySet<string> = new Set(['DIELE', 'FLUR']);
+
+/**
+ * Erschließungsraum nach der Raumfolge: der Raum an der Wohnungstür ist die Diele (gibt es schon eine, der Flur); ein Raum ohne Fenster,
+ * von dem aus drei oder mehr Räume der Wohnung über Türen bzw. Öffnungen erreicht werden, ist der Flur (fehlt eine Diele: die Diele).
+ * null, wenn der Raum keiner ist.
+ */
+export function hallTypeOf(part: FpModel, roomId: string): 'DIELE' | 'FLUR' | null {
+  const room = part.rooms.find((r) => r.id === roomId);
+  if (!room?.unitId) return null;
+  const others = part.rooms.filter((r) => r.unitId === room.unitId && r.id !== roomId);
+  const otherHall = others.find((r) => r.type === 'DIELE');
+  const mine = (rs: readonly (string | null)[]) => rs.includes(roomId);
+  if (part.doors.some((d) => d.kind === 'wohnungseingang' && mine(d.rooms))) return otherHall ? 'FLUR' : 'DIELE';
+  const walls = new Set(room.wallIds);
+  const lit = part.windows.some((w) => w.roomId === roomId || (!w.roomId && walls.has(w.wallId)));
+  if (lit) return null;
+  const unitRooms = new Set(others.map((r) => r.id));
+  const linked = new Set<string>();
+  for (const d of [...part.doors.filter((x) => x.kind !== 'wohnungseingang'), ...(part.openings ?? [])]) {
+    if (!mine(d.rooms)) continue;
+    for (const x of d.rooms) if (x && x !== roomId && unitRooms.has(x)) linked.add(x);
+  }
+  if (linked.size < 3) return null;
+  return others.some((r) => HALL_TYPES.has(r.type)) ? 'FLUR' : 'DIELE';
 }
