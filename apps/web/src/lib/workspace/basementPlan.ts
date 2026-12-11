@@ -23,6 +23,7 @@ import { CORE_STYLES, drawFromModel } from './planModelDraw';
 
 export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
+import { garageTick } from '../engine/garageJobs.svelte';
 
 export interface BasementGarage {
   id: string;
@@ -131,14 +132,16 @@ function safeUnion(polys: Polygon[]): MultiPolygon {
 }
 
 /** UG-Grundlage der Engine (gemerkt je Gebäude, Objektliste und meshDatas) */
-const bbCache = new WeakMap<object, { objects: readonly PlotraObject[]; meshes: unknown; v: ReturnType<typeof buildingBasement> }>();
+const bbCache = new WeakMap<object, { objects: readonly PlotraObject[]; meshes: unknown; tick: number; v: ReturnType<typeof buildingBasement> }>();
 function basementOf(b: BuildingObject, objects: readonly PlotraObject[]) {
   if (b.detailing.type !== 'detailed') return null;
   const meshes = b.detailing.meshDatas;
+  // Garagenergebnis aus dem Hintergrund eingetroffen (garageJobs.svelte.ts): neu ableiten
+  const tick = garageTick();
   const c = bbCache.get(b);
-  if (c && c.objects === objects && c.meshes === meshes) return c.v;
+  if (c && c.objects === objects && c.meshes === meshes && c.tick === tick) return c.v;
   const v = buildingBasement(b as never, objects as never);
-  bbCache.set(b, { objects, meshes, v });
+  bbCache.set(b, { objects, meshes, tick, v });
   return v;
 }
 

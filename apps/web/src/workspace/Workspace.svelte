@@ -3,6 +3,7 @@
   // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
   import { sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy } from 'svelte';
+  import { installGarageWorker } from '../lib/engine/garageJobs.svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import WorkspaceTopbar from './WorkspaceTopbar.svelte';
   import AgentPanel from './AgentPanel.svelte';
@@ -283,6 +284,8 @@
 
   const offs: (() => void)[] = [];
   onMount(() => {
+    // Tiefgaragen im Hintergrund rechnen (Nutzer 11.12.2026: „Alles laggt extrem“)
+    installGarageWorker();
     // Ladebild (App.svelte) nur beim Öffnen des Projekts; Variantenwechsel und Neuladen zeigen den kleinen Kreisel
     projectLoad.begin(ws.projectId);
     void ws.load();

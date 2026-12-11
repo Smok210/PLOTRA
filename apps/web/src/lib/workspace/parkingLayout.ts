@@ -54,7 +54,8 @@ export function plannedGarageLayout(o: PlotraObject): GarageLayout {
 // The garage per level (Nutzerentscheidung 20.11.2026: Statistik = UG-Plan): the 1st basement without the cellar zone
 // of the buildings above it (engine basement.ts, the same function the server statistics count with), deeper levels
 // with the full layout. Count, 3D, UG plan and DXF all read this.
-import { garageLevels, type GarageLevels } from '@plotra/engine/basement';
+import { garageLevels, isPendingGarage, type GarageLevels } from '@plotra/engine/basement';
+import { garageTick } from '../engine/garageJobs.svelte';
 
 const levelsCache = new WeakMap<object, { key: string; levels: GarageLevels | null }>();
 const meshIds = new WeakMap<object, number>();
@@ -74,11 +75,13 @@ export function plannedGarageLevels(o: PlotraObject, objects: readonly PlotraObj
         ? [x.id, x.footprint, x.transformation, (x as ParkingObject).properties.garage, (x as ParkingObject).properties.type, (x as ParkingObject).properties.numberOfStoreys, (x as ParkingObject).properties.isVisible, (x as ParkingObject).properties.aisleWidth]
         : null
   );
+  // Garagen rechnen im Hintergrund (garageJobs.svelte.ts): ein fertiges Ergebnis lässt Aufrufer neu rechnen; Platzhalter nicht merken
+  garageTick();
   const key = JSON.stringify([o.footprint, o.transformation, p.garage, p.spotWidth, p.spotDepth, p.aisleWidth, p.maxSpotsPerRow, p.spotAngle, p.numberOfStoreys, deps]);
   const c = levelsCache.get(o);
   if (c?.key === key) return c.levels;
   const levels = garageLevels(o as never, objects as never);
-  levelsCache.set(o, { key, levels });
+  if (!isPendingGarage(levels)) levelsCache.set(o, { key, levels });
   return levels;
 }
 

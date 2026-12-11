@@ -78,6 +78,7 @@
   import { theme } from '../lib/stores/theme.svelte';
   import { mapPaletteFor, type ModelStyle } from '../lib/mapPalette';
   import { queryClient, qk } from '../lib/query';
+  import { garageTick } from '../lib/engine/garageJobs.svelte';
 
   interface Props {
     onContextLoaded?: (b: ContextBuildingNormalized[]) => void;
@@ -971,6 +972,8 @@
     const on = ws.undergroundView;
     const objs = ws.objects;
     const level = Math.min(ws.undergroundLevel, garageLevels);
+    // Tiefgaragen aus dem Hintergrund (garageJobs.svelte.ts): fertige Garage neu zeichnen
+    garageTick();
     if (!view) return;
     untrack(() => view?.setUnderground(on, objs, level));
   });

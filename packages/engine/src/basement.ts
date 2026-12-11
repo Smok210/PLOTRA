@@ -871,6 +871,32 @@ const roomsMemo = new WeakMap<object, { key: string; value: GarageRooms }>();
 const roomsByKey = new Map<string, GarageRooms>();
 const ROOMS_KEEP = 24;
 
+/**
+ * Garagenrechnung außerhalb des Aufrufers (Nutzer 11.12.2026: „Alles laggt extrem“ – 6–18 s im Hauptthread des Browsers): fehlt das
+ * Ergebnis im Merkspeicher, fragt die Engine zuerst den Haken. Liefert er einen Platzhalter, gilt der als vorläufig (isPendingGarage) und
+ * wird nicht gemerkt; das fertige Ergebnis legt der Aufrufer mit primeGarageRooms unter demselben Schlüssel ab. Ohne Haken (Server,
+ * Tests, Worker) rechnet die Engine wie bisher selbst.
+ */
+export type GarageRoomsMiss = (key: string, p: Parking, objects: readonly { type: string }[]) => GarageRooms | null;
+let roomsMiss: GarageRoomsMiss | null = null;
+export function setGarageRoomsMiss(h: GarageRoomsMiss | null): void {
+  roomsMiss = h;
+}
+/** fertiges Ergebnis (z. B. aus einem Worker) unter seinem Schlüssel merken */
+export function primeGarageRooms(key: string, value: GarageRooms): void {
+  roomsByKey.delete(key);
+  roomsByKey.set(key, value);
+  while (roomsByKey.size > ROOMS_KEEP) roomsByKey.delete(roomsByKey.keys().next().value!);
+}
+const pendingRooms = new WeakSet<object>();
+/** vorläufiges Ergebnis (Platzhalter, während die Garage anderswo rechnet) */
+export const isPendingGarage = (v: object | null | undefined): boolean => !!v && pendingRooms.has(v);
+/** leeres Ergebnis (Platzhalter) */
+export function emptyGarageRooms(): GarageRooms {
+  const empty: GarageLayout = { spots: [], perimeterLines: [], rampZones: null };
+  return { rest: empty, first: empty, rooms: [], obstacles: [], displaced: 0, byBuilding: new Map() };
+}
+
 /** Eigenschaften der Garage, mit denen Layout, Statistik und Plan rechnen (auch die gewählte Aufstellung) */
 export const garagePropsOf = (pr: Parking['properties']): GarageProps => ({ ...garageSizeProps(pr), arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, hint: pr.garage?.hint ?? null, maxSpotsPerRow: (pr as { maxSpotsPerRow?: number | null }).maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null });
 
@@ -995,6 +1021,13 @@ function garageRoomsWith(p: Parking, objects: readonly { type: string }[], meshe
     roomsByKey.set(key, known); // zuletzt benutzt nach hinten
     roomsMemo.set(p, { key, value: known });
     return known;
+  }
+  if (!giveUp.length && roomsMiss && meshesOf === storedMeshes) {
+    const ph = roomsMiss(key, p, objects);
+    if (ph) {
+      pendingRooms.add(ph);
+      return ph;
+    }
   }
 
   const rest = garageLayout(outline, cores, ramp, props);
@@ -4671,5 +4704,7 @@ export function garageLevels(p: Parking, objects: readonly { type: string }[], m
   const rest = gr ? gr.rest : restToWalls(outline, cores, ramp, props, garageLayout(outline, cores, ramp, props));
   const first = gr ? gr.first : rest;
   const obstacles: V[][] = gr ? gr.obstacles : [];
-  return { first, rest, levels, spots: first.spots.length + rest.spots.length * (levels - 1), displaced: rest.spots.length - first.spots.length, obstacles };
+  const res = { first, rest, levels, spots: first.spots.length + rest.spots.length * (levels - 1), displaced: rest.spots.length - first.spots.length, obstacles };
+  if (gr && pendingRooms.has(gr)) pendingRooms.add(res);
+  return res;
 }
