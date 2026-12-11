@@ -39,9 +39,9 @@
   import { roomFill } from '../lib/workspace/roomColors';
   import { formatNumber } from '../lib/util/math';
   import { roomLabelBaselines, roomLabelLayout } from '../lib/workspace/planRoomLabel';
-  import type { BuildingObject } from '../lib/types';
+  import type { BuildingObject, ParkingObject, ZoneObject } from '../lib/types';
   import { rotationToRad } from '../lib/util/geo';
-  import { sheetAngle } from '../lib/workspace/planOrientation';
+  import { autoViewAngle, houseViewAngle, viewTf } from '../lib/workspace/planOrientation';
   import { overviewFrameRings, sheetFrame } from '../lib/workspace/sheetFrame';
   import { EG_BLOCK, groundPlansOf, isGroundBlock } from '../lib/workspace/groundFloorModel';
   import { isBasementBlock } from '../lib/workspace/basementModel';
@@ -71,6 +71,11 @@
   import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragWiden, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import GarageMarksLayer from './GarageMarksLayer.svelte';
+  import GroundFloorLayer from './GroundFloorLayer.svelte';
+  import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
+  import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
+  import { normalizeContextBuildings } from '../lib/scene/contextData';
+  import { worldOf as worldOfObj } from '@plotra/engine/basement';
   import { clearanceShapes } from '../lib/workspace/planClearanceView';
   import PlanSnapLayer from './PlanSnapLayer.svelte';
   import PlanSnapBar from './PlanSnapBar.svelte';
@@ -106,27 +111,92 @@
   // echten Lage, je Haus das gewählte Geschoss (oder sein nächstes Wohngeschoss); ein Klick öffnet das Haus
   const allBuildings = $derived(ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject)));
   const overview = $derived(!building && allBuildings.length > 1);
+  // Gemeinsame Arbeitsfläche (Nutzer 11.12.2026): eine Blattdrehung für alle Häuser und Geschosse – automatisch zum Bildschirmrand,
+  // genordet oder ein fester Winkel (plan.viewDeg); das gewählte Haus wird nicht mehr für sich eingedreht, die übrigen Häuser liegen
+  // daneben in ihrer echten Lage
+  const planHouses = $derived(building && !allBuildings.some((b) => b.id === building.id) ? [...allBuildings, building] : allBuildings);
+  const autoTheta = $derived(autoViewAngle(planHouses.map((b) => ({ ring: sheetFrame(b, ws.objects).angleRing, rotation: b.transformation.rotation }))));
+  const theta = $derived(plan.viewDeg !== null ? (plan.viewDeg * Math.PI) / 180 : autoTheta);
+  /** Welt → Blatt; im Einzelhaus liegt der Ursprung im gewählten Haus (dessen Gebäudekoordinaten bleiben die des Editors) */
+  const toSheet = $derived(viewTf(theta, building ? building.transformation.position : { x: 0, y: 0 }));
+  /** Welt-Ring → Pfad auf dem Blatt */
+  const pathOf = (r: readonly (readonly [number, number])[]) => r.map(([x, y], i) => `${i ? 'L' : 'M'}${x.toFixed(2)} ${y.toFixed(2)}`).join(' ') + 'Z';
+  /**
+   * Grundstück, Umgebung (Nachbargebäude) und Rampen der Tiefgaragen – einmal für das ganze Blatt in Blattkoordinaten (früher nur im
+   * EG-Blatt eines Hauses; Nutzer 11.12.2026: „Man sieht im EG nicht immer die Umgebung, Rampen …“). Rampen nur im EG.
+   */
+  const siteLayer = $derived.by(() => {
+    if (plan.floor < 0) return null;
+    const tf = toSheet;
+    const zones = ws.objects.filter((o): o is ZoneObject => o.type === 'zone');
+    const sb = zones.filter((z) => z.properties.type === 'site-boundary');
+    const zs = sb.length ? sb : zones.filter((z) => z.properties.type === 'generative-zone');
+    const site = zs.map((z) => { const w = worldOfObj(z as never); return z.footprint.polygon.map((q) => { const v = w(q); return tf(v.x, v.y); }); });
+    const context = ws.referencePoint ? normalizeContextBuildings(ws.contextBuildings.entities, ws.referencePoint).filter((c) => !c.hidden && c.polygon.length >= 3).map((c) => c.polygon.map((q) => tf(q.x, q.y))) : [];
+    const ramps = plan.floor !== 0 ? [] : ws.objects.flatMap((o) => {
+      if (o.type !== 'parking') return [];
+      const pr = (o as ParkingObject).properties;
+      const r = pr.garage?.ramp;
+      if (!r || r.length !== 4 || pr.isVisible === false) return [];
+      const w = worldOfObj(o as never);
+      const ring = r.map((q) => { const v = w(q); return tf(v.x, v.y); });
+      const mid = (p: [number, number], q: [number, number]): [number, number] => [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2];
+      const top = mid(ring[0]!, ring[1]!), low = mid(ring[2]!, ring[3]!);
+      const L = Math.hypot(low[0] - top[0], low[1] - top[1]) || 1;
+      const u: [number, number] = [(low[0] - top[0]) / L, (low[1] - top[1]) / L];
+      const ticks: [[number, number], [number, number]][] = [];
+      for (let k = 1; k < L; k += 1) ticks.push([[ring[0]![0] + u[0] * k, ring[0]![1] + u[1] * k], [ring[1]![0] + u[0] * k, ring[1]![1] + u[1] * k]]);
+      const tip: [number, number] = [top[0] + u[0] * Math.min(L - 1, 6), top[1] + u[1] * Math.min(L - 1, 6)];
+      const n: [number, number] = [-u[1], u[0]];
+      const head = pathOf([tip, [tip[0] - u[0] * 0.7 + n[0] * 0.35, tip[1] - u[1] * 0.7 + n[1] * 0.35], [tip[0] - u[0] * 0.7 - n[0] * 0.35, tip[1] - u[1] * 0.7 - n[1] * 0.35]]);
+      return [{ ring, ticks, arrow: [top, tip] as [[number, number], [number, number]], head, label: mid(top, low) }];
+    });
+    return { site, context, ramps };
+  });
+  /** Gebäudekoordinaten eines Hauses → Blatt */
+  const houseTf = (b: BuildingObject): Tf => {
+    const pos = b.transformation.position;
+    const r = rotationToRad(b.transformation.rotation);
+    const c = Math.cos(r), sn = Math.sin(r);
+    const w = toSheet;
+    return (x, y) => w(x * c - y * sn + pos.x, x * sn + y * c + pos.y);
+  };
+  /**
+   * Abgeleitetes EG mit Gewerbe, das der Editor nicht kennt (groundFloorOf, sonst das eigene EG-Blatt): auf dem gemeinsamen Blatt als
+   * Ebene je Haus (GroundFloorLayer, Nutzer 11.12.2026: „Nur noch alle Häuser zeigen … das verhindert die unterschiedlichen Anzeigemodi“)
+   */
+  const egLand = $derived(detailedPlans.overrides.state === 'MBO' ? null : (detailedPlans.overrides.state ?? detailedPlans.law?.land ?? null));
+  const egLayerOf = (b: BuildingObject) => {
+    if (plan.floor !== 0 || detailedPlans.running(b.id)) return null;
+    const pl = effectivePlans(b);
+    if (!hasGroundFloorPlan(b, pl) || groundPlansOf(b, ws.objects, pl)) return null;
+    const gp = groundFloorOf(b, ws.objects, pl, egLand);
+    return gp ? { gp, plans: pl, wallT: wallOf(pl) } : null;
+  };
+  /** das gewählte Haus zeichnet der Editor (Grundriss, EG oder UG als Bauteilmodell); sonst liegt es wie die übrigen Häuser auf dem Blatt */
+  const selfMain = $derived(!!building && !!fp && (plan.floor >= 0 || !!ugPlansOf(building, ws.objects, -plan.floor)) && !egLayerOf(building));
+  /** Häuser neben dem gewählten (bzw. alle in der Übersicht) */
+  const otherHouses = $derived(selfMain ? allBuildings.filter((b) => b.id !== building!.id) : allBuildings);
   /** Haus unter dem Zeiger (Übersicht): nur dessen Name wird eingeblendet */
   let hoverHouse = $state<string | null>(null);
   type Tf = (x: number, y: number) => [number, number];
   /** EG-Varianten als Einträge des Blatts (wie die Grundrisse der Obergeschosse) */
   const groundItems = (buildingId: string, vs: { blockIndex: number; variant: FpVariant }[]) => vs.map((x) => ({ blockIndex: x.blockIndex, plan: { schema: 'plotra-floorplan/1' as const, buildingId, blockIndex: x.blockIndex, variants: [x.variant], notice_de: null, attribution: null }, variant: x.variant, frozenOnly: false }));
   const houses = $derived.by(() => {
-    if (!overview || plan.floor < 0) return [];
-    return allBuildings.map((b) => {
+    if (plan.floor < 0) return [];
+    return otherHouses.map((b) => {
       const fl = unitFloors(b);
-      const f = fl.includes(plan.floor) ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
-      const pos = b.transformation.position;
-      const r = rotationToRad(b.transformation.rotation);
-      const c = Math.cos(r), sn = Math.sin(r);
-      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const eg = egLayerOf(b);
       const busy = detailedPlans.running(b.id);
+      const g = plan.floor === 0 && !busy && !eg ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
+      // EG eines Hauses ohne Wohnungen im EG (Gewerbe): immer das EG, nie das Obergeschoss (Browserprüfung 11.12.2026)
+      const f = fl.includes(plan.floor) || g || eg ? plan.floor : (fl[Math.min(1, fl.length - 1)] ?? 0);
+      const tf = houseTf(b);
       const hf = extractFloor(b, f, busy ? ws.divisionMeshes.get(b.id) : null);
       // EG mit Gewerbe wie im Einzelhaus (Nutzer 10.12.2026: „Bei Alle Häuser sehe ich das Obergeschoss statt Erdgeschoss“); während
       // der Berechnung die vorläufigen Grundrisse wie im Einzelhaus, auch wenn das EG selbst keine Wohnungen hat
-      const g = f === 0 && !busy ? groundPlansOf(b, ws.objects, effectivePlans(b)) : null;
-      const det = g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
-      return { b, fp: hf, tf, det, busy, done: new Set(det.map((x) => x.blockIndex)) };
+      const det = eg ? [] : g ? groundItems(b.id, g.variants) : busy ? detailedPlans.previews(b) : !hf || !hf.units.length ? [] : effectivePlans(b);
+      return { b, fp: hf, tf, det, busy, eg, gp: g?.gp ?? null, done: new Set(det.map((x) => x.blockIndex)) };
     });
   });
   /**
@@ -135,16 +205,16 @@
    * Plan enthält die Räume und Kerne der übrigen Häuser darüber)
    */
   const ugHouses = $derived.by(() => {
-    if (!overview || plan.floor >= 0) return [];
-    const out = allBuildings.flatMap((b) => {
+    if (plan.floor >= 0) return [];
+    // Einzelhaus: Häuser derselben Tiefgarage zeigt schon dessen Plan (Räume und Kerne darüber)
+    const gid = (b: BuildingObject) => garageOwner(b, ws.objects)?.id ?? b.id;
+    const list = !selfMain ? otherHouses : otherHouses.filter((b) => !building || gid(b) !== gid(building));
+    const out = list.flatMap((b) => {
       // übrige Häuser einer gemeinsamen Garage: nur innerhalb ihres eigenen Umrisses (ihre Nebenräume und Kerne), darüber gezeichnet
       const clip = !!garageOwner(b, ws.objects);
       const u = ugPlansOf(b, ws.objects, -plan.floor);
       if (!u) return [];
-      const pos = b.transformation.position;
-      const r = rotationToRad(b.transformation.rotation);
-      const c = Math.cos(r), sn = Math.sin(r);
-      const tf: Tf = (x, y) => [x * c - y * sn + pos.x, -(x * sn + y * c + pos.y)];
+      const tf = houseTf(b);
       const vs = u.variants.map((x) => { const cm = planEditor.committed(b.id, x.blockIndex); return cm?.res.parts ? { blockIndex: x.blockIndex, variant: cm.res.variant } : x; });
       return [{ b, tf, lv: u.lv, det: groundItems(b.id, vs), clip: clip ? u.lv.above.map((r) => dTf(r, tf)).join(' ') : null }];
     });
@@ -156,6 +226,23 @@
     plan.unitKey = null;
     if (ws.selectedId !== id) ws.selectedId = null;
   }
+  // Wahl eines Hauses (im Plan oder in der Seitenleiste) dreht das Blatt an dieses Haus, zum Bildschirmrand ausgerichtet; ohne Wahl
+  // wieder die automatische Ausrichtung (Nutzer 11.12.2026: „Durch Klicken auf einzelne Gebäude wird der Plan entsprechend gedreht“)
+  let turnedFor: string | null | undefined = undefined;
+  $effect(() => {
+    const b = building;
+    const id = b?.id ?? null;
+    untrack(() => {
+      if (turnedFor === undefined) { turnedFor = id; return; }
+      if (turnedFor === id) return;
+      turnedFor = id;
+      if (!b) { plan.viewDeg = null; return; }
+      const ring = sheetFrame(b, ws.objects).angleRing;
+      if (!ring) return;
+      const deg = (houseViewAngle(ring, b.transformation.rotation) * 180) / Math.PI;
+      plan.viewDeg = Math.round((((deg % 360) + 540) % 360 - 180) * 10) / 10;
+    });
+  });
   /** Berechnung der Grundrisse läuft für dieses Gebäude */
   const calculating = $derived(!!building && detailedPlans.running(building.id));
   const fpJob = $derived(building ? (detailedPlans.entries[building.id]?.job ?? null) : null);
@@ -215,12 +302,12 @@
   const flagged = $derived(new Set([...issues.filter((i) => i.severity !== 'hint').map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
-  const canEdit = $derived(mode === 'final' && !!building && !overview && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
+  const canEdit = $derived(mode === 'final' && !!building && selfMain && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   $effect(() => { if (!canEdit && editing) stopEditing(); });
   /** gesperrte Ansicht (E0): warum „Plan bearbeiten“ hier nicht geht – Übersicht, Geschoss ohne Wohnungen (Gewerbe), nur Stufe-3-Pläne */
   const viewLock = $derived.by((): LockReason | null => {
     if (canEdit || ws.readOnly) return null;
-    if (overview) return 'overview';
+    if (!selfMain) return 'overview';
     if (pinwheel && mode === 'final') return 'pinwheel';
     if (!groundPlans && fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
     if (mode === 'final' && building && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'stage3-all';
@@ -246,7 +333,7 @@
   // nur in Abschnitten ohne angezeigten Grundriss (schematische Ansicht); jede Änderung ist ein Rückgängig-Schritt des Arbeitsbereichs
   let dividing = $state(false);
   let mergeFrom = $state<string | null>(null);
-  const divisionBlocks = $derived(building && !overview && !groundPlans ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
+  const divisionBlocks = $derived(building && selfMain && !groundPlans ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
   const canDivide = $derived(!ws.readOnly && !editing && divisionBlocks.length > 0);
   $effect(() => { if (!canDivide && dividing) { dividing = false; mergeFrom = null; } });
   const selUnit = $derived.by(() => {
@@ -1544,8 +1631,8 @@
   const envEdges = $derived(building ? facadeBandQuads(building, environmentData.of(building), environmentData.bandMode, 0.15, 1.65) : []);
   /** Legende der farbigen Fassadenränder (02.12.2026): vorher nur per Maus-Hinweis an der Linie erklärt */
   const envLegend = $derived(envBands.length ? bandLegend(environmentData.bandMode) : null);
-  const hasNoFit = $derived(overview ? houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) : (fp?.units ?? []).some((u) => u.fit && !u.fit.ok));
-  const legendTypesRaw = $derived(overview ? [...new Set(houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))))] : detailed.length ? [...new Set(detailed.flatMap((x) => x.variant.units.filter((u) => !u.name).map((u) => ZI_TO_UNIT[u.unitType])))] : [...new Set((fp?.units ?? []).map((u) => u.type))]);
+  const hasNoFit = $derived(houses.some((h) => (h.fp?.units ?? []).some((u) => u.fit && !u.fit.ok)) || (selfMain && (fp?.units ?? []).some((u) => u.fit && !u.fit.ok)));
+  const legendTypesRaw = $derived([...new Set([...houses.flatMap((h) => (h.det.length ? h.det.flatMap((x) => x.variant.units.filter((u) => !u.name).map((u) => ZI_TO_UNIT[u.unitType])) : (h.fp?.units ?? []).map((u) => u.type))), ...(!selfMain ? [] : detailed.length ? detailed.flatMap((x) => x.variant.units.filter((u) => !u.name).map((u) => ZI_TO_UNIT[u.unitType])) : (fp?.units ?? []).map((u) => u.type))])]);
 
   /** Legende nach Zimmerzahl geordnet (nicht in Auftrittsreihenfolge) */
   const legendTypes = $derived([...legendTypesRaw].sort((a, b) => unitRooms(a) - unitRooms(b)));
@@ -1556,7 +1643,8 @@
 
   // gemeinsamer Rahmen aller Geschosse und des UG (sheetFrame.ts): das Gebäude bleibt beim Geschosswechsel an seiner Stelle
   const frame = $derived(building ? sheetFrame(building, ws.objects) : null);
-  const ang = $derived(building ? sheetAngle(frame?.angleRing ?? fp?.outline[0] ?? fp?.units[0]?.ring, building.transformation.rotation) : 0);
+  // Blattwinkel in Gebäudeachsen: gemeinsame Drehung minus Hausdrehung
+  const ang = $derived(building ? theta - rotationToRad(building.transformation.rotation) : 0);
   const rot = (x: number, y: number): [number, number] => {
     const c = Math.cos(-ang), s = Math.sin(-ang);
     return [x * c - y * s, -(x * s + y * c)];
@@ -1632,14 +1720,20 @@
   };
   const box = $derived.by(() => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
-    if (overview) {
-      // derselbe Ausschnitt in allen Geschossen samt EG und UG (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026)
-      for (const r of overviewFrameRings(allBuildings, ws.objects))
-        for (const [x, y] of r) {
-          minX = Math.min(minX, x); minY = Math.min(minY, -y); maxX = Math.max(maxX, x); maxY = Math.max(maxY, -y);
-        }
-      return { minX, minY, maxX, maxY };
-    }
+    // derselbe Ausschnitt in allen Geschossen samt EG und UG (sheetFrame.ts overviewFrameRings, Nutzer 09.12.2026); im Einzelhaus
+    // mit den übrigen Häusern (gemeinsame Arbeitsfläche, Nutzer 11.12.2026)
+    for (const r of overviewFrameRings(otherHouses, ws.objects))
+      for (const [x, y] of r) {
+        const [X, Y] = toSheet(x, y);
+        minX = Math.min(minX, X); minY = Math.min(minY, Y); maxX = Math.max(maxX, X); maxY = Math.max(maxY, Y);
+      }
+    if (!selfMain) return { minX, minY, maxX, maxY };
+    const own = ownBox;
+    return { minX: Math.min(minX, own.minX), minY: Math.min(minY, own.minY), maxX: Math.max(maxX, own.maxX), maxY: Math.max(maxY, own.maxY) };
+  });
+  /** Rahmen des gewählten Hauses auf dem Blatt (Ausschnitt beim Öffnen) */
+  const ownBox = $derived.by(() => {
+    let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
     for (const r of [...(frame?.rings ?? []), ...(fp?.outline ?? []), ...(fp?.units.map((u) => u.ring) ?? []), ...(fp?.cores ?? [])])
       for (const [x, y] of r) {
         const [X, Y] = rot(x, y);
@@ -1649,7 +1743,7 @@
   });
   /** full sheet: plan plus margin and room for the scale bar */
   const base = $derived.by(() => {
-    if (!fp && !(overview && Number.isFinite(box.minX))) return { x: 0, y: 0, w: 10, h: 10 };
+    if (!Number.isFinite(box.minX)) return { x: 0, y: 0, w: 10, h: 10 };
     const { minX, minY, maxX, maxY } = box;
     const pad = Math.max(maxX - minX, maxY - minY) * 0.05 + 1.5;
     return { x: minX - pad, y: minY - pad, w: maxX - minX + 2 * pad, h: maxY - minY + 2 * pad + 3 };
@@ -1686,7 +1780,7 @@
     });
   });
   $effect(() => {
-    if (!fp && !(overview && Number.isFinite(box.minX))) return;
+    if (!Number.isFinite(box.minX)) return;
     sheetView.base = baseVb;
     sheetView.zoom = zoom;
     sheetView.origin = origin;
@@ -2682,17 +2776,21 @@
     onKey(e);
   }
 
-  /** north on the sheet: world north in building axes, then the sheet rotation (degrees, clockwise from up) */
-  const north = $derived.by(() => {
-    if (!building || overview) return 0;
-    const r = -rotationToRad(building.transformation.rotation);
-    const [X, Y] = rot(-Math.sin(r), Math.cos(r));
-    return (Math.atan2(X, -Y) * 180) / Math.PI;
-  });
-  const scaleBar = $derived(fp || overview ? { x: box.minX, y: box.maxY + 1.8 } : null);
-  const fs0 = $derived(overview ? Math.max(1.4, Math.min(5, Math.max(box.maxX - box.minX, box.maxY - box.minY) / 32)) : fp ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
+  /** north on the sheet (degrees, clockwise from up) = gemeinsame Blattdrehung */
+  const north = $derived((theta * 180) / Math.PI);
+  // Ausrichtung (Nutzer 11.12.2026): Nordpfeil-Klick nordet (nochmals: zurück zum Bildschirmrand), Drehen nach Winkel
+  let turnOpen = $state(false);
+  const setViewDeg = (v: number | null) => {
+    plan.viewDeg = v === null ? null : Math.round((((v % 360) + 540) % 360 - 180) * 10) / 10;
+  };
+  const toggleNorth = () => setViewDeg(plan.viewDeg === 0 ? null : 0);
+  const scaleBar = $derived(Number.isFinite(box.minX) ? { x: box.minX, y: box.maxY + 1.8 } : null);
+  // eine Schriftgröße für alle Häuser (gemeinsame Arbeitsfläche): Maßstab eines Hauses, nicht des ganzen Blatts
+  const fs0 = $derived(Number.isFinite(box.minX) ? Math.max(0.5, Math.min(1.2, (box.maxX - box.minX) / 36)) : 0.8);
   /** lettering grows slower than the plan, so zooming in makes room for labels */
   const fs = $derived(fs0 / Math.pow(zoom, 0.6));
+  /** Beschriftung der übrigen Häuser: wie im Einzelhaus (Übersicht: Maßstab eines Hauses, nicht des ganzen Blatts) */
+  const ctxFs = $derived(fs);
   /** width and height of a ring on the sheet */
   const span = (r: Ring): [number, number] => {
     let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
@@ -2745,7 +2843,7 @@
 
 <svelte:window onkeydown={onWindowKey} />
 
-{#if (fp && building) || overview}
+{#if allBuildings.length || (fp && building)}
   <section bind:this={sheetEl} class="sheet" class:with-panel={ws.panelOpen} class:with-inspector={!!ws.selected} aria-label={t('Floor plan')}>
     {#if lockTip}<div id="plan-lock-tip" class="lock-tip" role="tooltip" style:left="{Math.max(8, Math.min(lockTip.x + 14, (sheetEl?.clientWidth ?? 9999) - 300))}px" style:top="{lockTip.y + 14}px">{t(LOCK_TEXT[lockTip.reason])}</div>{/if}
     <header class="bar">
@@ -2789,7 +2887,7 @@
         <span class="edit-locked" title={t(LOCK_TEXT[viewLock])} onpointerenter={(e) => showLockTip(viewLock, e.clientX, e.clientY + 18)} onpointerleave={() => (lockTip = null)} onclick={(e) => showLockTip(viewLock, e.clientX, e.clientY + 18)}><Button size="small" variant="secondary" icon="pencil" disabled aria-describedby="plan-lock-tip">{t('Edit plan')}</Button></span>
       {/if}
       <IconButton size="small" icon="download" label={t('Export floor as SVG')} placement="bottom" onclick={exportSvg} />
-      {#if !overview}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
+      {#if selfMain}<IconButton size="small" icon="cad" label={t('Export all floors as DXF (CAD)')} placement="bottom" onclick={exportDxf} />{/if}
       <IconButton size="small" icon="cube" label={t('Show 3D model')} placement="bottom" onclick={() => plan.setSheet(false)} />
     </header>
     <!-- svelte-ignore a11y_no_noninteractive_tabindex, a11y_no_noninteractive_element_interactions -->
@@ -2825,18 +2923,24 @@
             <line x1="0" y1="0" x2="0" y2="0.6" stroke={dk ? PAL_DARK.fog100 : PAL.graphite25} stroke-width="0.12" />
           </pattern>
         </defs>
-        {#if overview && plan.floor < 0}
+        {#snippet ugOthers()}
           {#each ugHouses as h (h.b.id)}
             <!-- svelte-ignore a11y_click_events_have_key_events -->
             {#if h.clip}<clipPath id="{clipId}-ug-{h.b.id.replace(/[^0-9a-z]/gi, '-')}"><path d={h.clip} /></clipPath>{/if}
             <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} clip-path={h.clip ? `url(#${clipId}-ug-${h.b.id.replace(/[^0-9a-z]/gi, '-')})` : undefined} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
-              <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+              <DetailedPlanLayer items={h.det} tf={h.tf} fs={ctxFs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
               <GarageMarksLayer garages={h.lv.garages} tf={h.tf} ink={SK.graphite100} fill={SK.fog10} />
             </g>
           {/each}
-        {:else if overview}
+        {/snippet}
+        {#snippet upperOthers()}
           {#each houses as h, hi (h.b.id)}
-            {#if h.fp}
+            {#if h.eg}
+              <!-- svelte-ignore a11y_click_events_have_key_events -->
+              <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)}>
+                <GroundFloorLayer gp={h.eg.gp} plans={h.eg.plans} wallT={h.eg.wallT} tf={h.tf} fs={ctxFs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} hatch="core-hatch" />
+              </g>
+            {:else if h.fp}
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
@@ -2858,7 +2962,23 @@
                   {/if}
                 {/each}
                 {#if h.det.length}
-                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={fs * 0.6} labels={false} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+                  <DetailedPlanLayer items={h.det} tf={h.tf} fs={ctxFs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
+                  {#if h.gp}
+                    <!-- EG: Achsen, Stützen und Briefkästen wie beim gewählten Haus -->
+                    <g pointer-events="none">
+                      {#each h.gp.blocks as gb, gi (gi)}
+                        {#each gb.axes as ax, i (i)}
+                          {@const a = h.tf(ax.a[0], ax.a[1])}
+                          {@const e = h.tf(ax.b[0], ax.b[1])}
+                          <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={SK.graphite50} stroke-width="0.6" stroke-dasharray="8 3 1 3" vector-effect="non-scaling-stroke" />
+                          <circle cx={a[0]} cy={a[1]} r={ctxFs * 0.55} fill={SK.white} stroke={SK.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
+                          <text x={a[0]} y={a[1] + ctxFs * 0.2} font-size={ctxFs * 0.55} text-anchor="middle" fill={SK.graphite100}>{ax.label}</text>
+                        {/each}
+                        {#each gb.columns as r, i (i)}<path d={dTf(r, h.tf)} fill={SK.graphite100} stroke="none" />{/each}
+                        {#each gb.mailboxes as m, i (i)}<path d={dTf(m.ring, h.tf)} fill={SK.graphite50} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
+                      {/each}
+                    </g>
+                  {/if}
                 {:else}
                   {#each hfp.cores as r, i (i)}
                     <path d={dTf(r, h.tf)} fill="url(#core-hatch)" stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
@@ -2878,7 +2998,26 @@
               </g>
             {/if}
           {/each}
-        {:else if fp}
+        {/snippet}
+        <!-- Grundstück, Umgebung und Rampen einmal für alle Häuser (EG, wie bisher das EG-Blatt) -->
+        {#if siteLayer}
+          {#each siteLayer.context as r, i (i)}<path d={pathOf(r)} fill={SK.fog25} stroke={SK.graphite50} stroke-width="0.6" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+          {#each siteLayer.site as r, i (i)}<path d={pathOf(r)} fill="none" stroke={SK.graphite100} stroke-width="1.6" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+        {/if}
+        <!-- alle Häuser auf derselben Arbeitsfläche (Nutzer 11.12.2026), ein Klick wählt das Haus und dreht das Blatt dazu -->
+        {#if plan.floor < 0}{@render ugOthers()}{:else}{@render upperOthers()}{/if}
+        {#if siteLayer}
+          {#each siteLayer.ramps as rm, i (i)}
+            <g pointer-events="none">
+              <path d={pathOf(rm.ring)} fill={SK.fog10} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke"><title>{t('Garage ramp')}</title></path>
+              {#each rm.ticks as [p, q], k (k)}<line x1={p[0]} y1={p[1]} x2={q[0]} y2={q[1]} stroke={SK.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />{/each}
+              <line x1={rm.arrow[0][0]} y1={rm.arrow[0][1]} x2={rm.arrow[1][0]} y2={rm.arrow[1][1]} stroke={SK.graphite100} stroke-width="1" vector-effect="non-scaling-stroke" />
+              <path d={rm.head} fill={SK.graphite100} stroke="none" />
+              <text x={rm.label[0]} y={rm.label[1]} font-size={fs * 0.6} text-anchor="middle" fill={SK.graphite100} paint-order="stroke" stroke={SK.white} stroke-width={fs * 0.2}>{t('Garage ramp')}</text>
+            </g>
+          {/each}
+        {/if}
+        {#if fp && selfMain}
         <!-- Wände weiß mit dunkler Kontur: ein Gebäudeumriss (Höfe als Löcher), Wohnungen mit Kontur darauf (Nutzer 11.11.2026) -->
         <!-- Stufe 5: Graphite-Kante um den Sonnen-/Lärmstreifen, damit er sich von orangen Wohnungen abhebt -->
         {#each envEdges as eb, i (i)}<path d={d(eb.quad.map((q) => [q.x, q.y] as [number, number]))} fill={PAL.graphite100} stroke="none" pointer-events="none" />{/each}
@@ -2940,6 +3079,13 @@
               <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
               <g pointer-events="none">
                 {#each groundGp.blocks as gb, gi (gi)}
+                  {#each gb.axes as ax, i (i)}
+                    {@const a = rot(ax.a[0], ax.a[1])}
+                    {@const e = rot(ax.b[0], ax.b[1])}
+                    <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={SK.graphite50} stroke-width="0.6" stroke-dasharray="8 3 1 3" vector-effect="non-scaling-stroke" />
+                    <circle cx={a[0]} cy={a[1]} r={fs * 0.55} fill={SK.white} stroke={SK.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
+                    <text x={a[0]} y={a[1] + fs * 0.2} font-size={fs * 0.55} text-anchor="middle" fill={SK.graphite100}>{ax.label}</text>
+                  {/each}
                   {#each gb.columns as r, i (i)}<path d={d(r)} fill={SK.graphite100} stroke="none" />{/each}
                   {#each gb.mailboxes as m, i (i)}<path d={d(m.ring)} fill={SK.graphite50} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke"><title>{t('Mailboxes')}: {m.columns * 5}</title></path>{/each}
                 {/each}
@@ -3194,13 +3340,25 @@
       {/if}
       {#if editing}<PlanToolBar tool={draw.tool} guides={draw.guides.length} onselect={selectDrawTool} onclearguides={() => draw.clearGuides()} />{/if}
       {#if editing}<PlanSnapBar on={snapOn} kinds={snapKinds} ontoggle={toggleSnapKind} onmaster={toggleSnap} />{/if}
-      {#if building && !overview && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} ground={groundPlans ? groundPlans.map((g) => ({ blockIndex: g.blockIndex, variant: g.variant })) : null} />{/if}
-      <div class="north" title={t('North')} aria-label={t('North')}>
-        <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
-          <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-          <path d="M12 3 12 15.6 6.5 19Z" fill="currentColor" />
-        </svg>
-        <span>N</span>
+      {#if building && selfMain && mode === 'final'}<PlanEditStatus {building} readOnly={ws.readOnly} ground={groundPlans ? groundPlans.map((g) => ({ blockIndex: g.blockIndex, variant: g.variant })) : null} />{/if}
+      <div class="orient">
+        <button class="north" type="button" title={plan.viewDeg === 0 ? t('Align with screen edge') : t('Align north')} aria-label={plan.viewDeg === 0 ? t('Align with screen edge') : t('Align north')} aria-pressed={plan.viewDeg === 0} onclick={toggleNorth}>
+          <svg viewBox="0 0 24 24" width="30" height="30" style:transform="rotate({north}deg)" aria-hidden="true">
+            <path d="M12 3 17.5 19 12 15.6 6.5 19Z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M12 3 12 15.6 6.5 19Z" fill="currentColor" />
+          </svg>
+          <span>N</span>
+        </button>
+        <IconButton size="small" icon="rotate" label={t('Rotate plan')} pressed={turnOpen} placement="left" onclick={() => (turnOpen = !turnOpen)} />
+        {#if turnOpen}
+          <div class="turn" role="group" aria-label={t('Rotate plan')}>
+            <label class="turn-deg"><input type="number" step="1" value={Math.round(north)} aria-label={t('Plan rotation in degrees')} onchange={(e) => { const v = Number(e.currentTarget.value.replace(',', '.')); if (Number.isFinite(v)) setViewDeg(v); }} onkeydown={(e) => e.key === 'Enter' && e.currentTarget.blur()} />°</label>
+            <IconButton size="small" icon="refresh" label={t('Rotate 90°')} placement="left" onclick={() => setViewDeg(north + 90)} />
+            <IconButton size="small" icon="fit" label={t('Align with screen edge')} pressed={plan.viewDeg === null} placement="left" onclick={() => setViewDeg(null)} />
+            <IconButton size="small" icon="north" label={t('Align north')} pressed={plan.viewDeg === 0} placement="left" onclick={() => setViewDeg(0)} />
+            {#if building}<IconButton size="small" icon="building" label={t('Align with this house')} placement="left" onclick={() => setViewDeg((houseViewAngle(frame?.angleRing ?? fp?.outline[0], building.transformation.rotation) * 180) / Math.PI)} />{/if}
+          </div>
+        {/if}
       </div>
       {#if envLegend}
         <!-- Legende der farbigen Fassadenränder (02.12.2026): schwebend unten links, damit sie auch bei schmalem Blatt
@@ -3471,15 +3629,58 @@
   .canvas:focus-visible {
     box-shadow: inset 0 0 0 2px var(--zustand);
   }
-  .north {
+  .orient {
     position: absolute;
-    top: 14px;
-    right: 16px;
+    top: 10px;
+    right: 12px;
     display: grid;
     justify-items: center;
+    gap: 4px;
+  }
+  .north {
+    display: grid;
+    justify-items: center;
+    padding: 4px;
+    border: 0;
+    border-radius: var(--r-bedien, 8px);
+    background: none;
     color: var(--tinte-2);
     font: var(--p-gewicht-betont) var(--p-schrift-11)/1 var(--font-family-mono);
-    pointer-events: none;
+    cursor: pointer;
+  }
+  .north:hover,
+  .north:focus-visible {
+    color: var(--tinte-1, currentColor);
+    background: var(--white);
+    box-shadow: var(--ui-float-shadow);
+  }
+  .north svg {
+    transition: transform 0.2s ease;
+  }
+  .turn {
+    display: grid;
+    justify-items: center;
+    gap: 2px;
+    padding: 4px;
+    background: var(--white);
+    border-radius: var(--r-panel);
+    box-shadow: var(--ui-float-shadow);
+  }
+  .turn-deg {
+    display: flex;
+    align-items: center;
+    gap: 1px;
+    font: var(--p-schrift-12, 12px)/1 var(--font-family-mono);
+    color: var(--tinte-2);
+  }
+  .turn-deg input {
+    width: 44px;
+    height: 26px;
+    padding: 0 4px;
+    border: 1px solid var(--kante, #ddd);
+    border-radius: 6px;
+    font: inherit;
+    text-align: right;
   }
   /* Zoom als Schwebeleiste (Radius 10, Haarlinie + Schwebeschatten), Prozent als Wert */
   .zoom {

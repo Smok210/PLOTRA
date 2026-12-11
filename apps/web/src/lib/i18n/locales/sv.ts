@@ -5408,9 +5408,15 @@ const dict: Record<string, string> = {
   "Completed the plan ({n} steps)": "Planen kompletterad ({n} {n:steg|steg})",
   "Room moved – {room} is now smaller than its minimum area.": "Rummet flyttat – {room} är nu mindre än sin minsta yta.",
   "{text} (leaves {room} too small)": "{text} (gör {room} för litet)",
+  "Align north": "Rikta mot norr",
+  "Align with screen edge": "Rikta mot skärmkanten",
+  "Align with this house": "Rikta efter detta hus",
+  "Rotate plan": "Rotera planen",
+  "Plan rotation in degrees": "Planens rotation i grader",
   "Release to add the narrow strip of the {from} to the {into}.": "Släpp för att lägga den smala remsan av {from} till {into}.",
   "A unit would become too narrow to plan its rooms.": "En lägenhet skulle bli för smal för att planera rummen.",
   "Moved shaft": "Schakt flyttat",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Rum bytta – installationsschaktet följer med badrummet, på alla våningar.",
+  "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Två garage under mark ligger ovanpå varandra (två ramper, färre parkeringsplatser). Ta bort ett av dem i steget Parkering.",
 };
 export default dict;

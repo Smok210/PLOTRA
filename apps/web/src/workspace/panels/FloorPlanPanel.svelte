@@ -79,8 +79,9 @@
     if (ws.selectedId !== id) ws.selectedId = null;
   }
   /** Untergeschosse des gewählten Hauses (Tiefgarage darunter) als negative Geschosse: −1 = UG, −2 = 2. UG (Nutzer 20.11.2026) */
-  const basements = $derived(building ? basementLevels(building, ws.objects) : Math.max(0, ...buildings.map((b) => basementLevels(b, ws.objects))));
-  const aboveFloors = $derived(building ? unitFloors(building) : [...new Set(buildings.flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
+  // ein Blatt für alle Häuser (Nutzer 11.12.2026): Geschosse aller Häuser, auch mit gewähltem Haus
+  const basements = $derived(Math.max(0, ...buildings.map((b) => basementLevels(b, ws.objects))));
+  const aboveFloors = $derived([...new Set([...buildings, ...(building && !buildings.includes(building) ? [building] : [])].flatMap((b) => unitFloors(b)))].sort((a, b) => a - b));
   const floors = $derived(aboveFloors.length ? [...Array.from({ length: basements }, (_, i) => -(basements - i)), ...aboveFloors] : aboveFloors);
   const basement = $derived(plan.floor < 0 && floors.includes(plan.floor));
   /** je Haus: Wohnungen und Fläche des gewählten Geschosses (Übersicht) */
@@ -99,7 +100,7 @@
     }
   }
   const houseRows = $derived(
-    overview
+    buildings.length > 1
       ? buildings.map((b) => {
           const f = extractFloor(b, plan.floor);
           return { b, n: f?.units.length ?? 0, nia: (f?.units ?? []).reduce((s, u) => s + u.nia, 0) };
@@ -185,15 +186,6 @@
     <Button variant="primary" size="small" icon="step-design" onclick={() => ws.setStep('design')}>{t('To massing')}</Button>
   </div>
 {:else}
-  {#if buildings.length > 1}
-    <div class="chips" role="radiogroup" aria-label={t('Building')}>
-      <button role="radio" aria-checked={overview} class:on={overview} onclick={() => openHouse(null)}>{t('All houses')}</button>
-      {#each buildings as b (b.id)}
-        <button role="radio" aria-checked={b.id === building?.id} class:on={b.id === building?.id} onclick={() => openHouse(b.id)}>{objectLabel(b)}</button>
-      {/each}
-    </div>
-  {/if}
-
   <div class="floor-head">
     <span class="hk-group-title">{t('Floor')}</span>
     <button class="sheet-toggle" class:on={plan.sheet} aria-pressed={plan.sheet} onclick={() => plan.setSheet(!plan.sheet)} use:tooltip={{ text: plan.sheet ? t('Show 3D model') : t('Show plan'), placement: 'top' }}>
@@ -210,7 +202,8 @@
     <p class="hint">{t('This building has no apartments yet.')}</p>
   {/if}
 
-  {#if !building}
+  {#if buildings.length > 1}
+  <!-- Nutzer 11.12.2026: keine Einzelansicht mehr – immer alle Häuser auf einem Blatt; die Wahl eines Hauses dreht den Plan dazu -->
   <div class="group">
     <div class="row-head">
       <span class="hk-group-title">{t('Houses')}</span>
@@ -218,13 +211,12 @@
     <ul class="houses">
       {#each houseRows as h (h.b.id)}
         <li>
-          <button onclick={() => openHouse(h.b.id)}>
+          <button class:on={h.b.id === building?.id} aria-pressed={h.b.id === building?.id} onclick={() => openHouse(h.b.id === building?.id ? null : h.b.id)}>
             <Icon name="building" size={16} />
             <span class="house-name">{objectLabel(h.b)}</span>
             {#if hasEdits(h.b.id)}<span class="edited">{t('Edited')}</span>{/if}
             <span class="house-n"><span class="hk-num">{h.n}</span> {t('units')}</span>
             <span class="house-a"><span class="hk-num">{formatNumber(h.nia, 0)}</span> <span class="hk-unit">m²</span></span>
-            <Icon name="chevron-right" size={14} />
           </button>
         </li>
       {/each}
@@ -235,10 +227,11 @@
     </Button>
     <p class="cost">{$floorPlansAllowed ? t('2 credits per building · unchanged sections come from the cache for free') : t('Available from the Studio plan')}</p>
   </div>
-  {:else if basement}
+  {/if}
+  {#if building && basement}
   <BasementCard {building} level={-plan.floor} />
-  {#if building}<CellarSwitch {building} />{/if}
-  {:else}
+  <CellarSwitch {building} />
+  {:else if building}
   {#if building && plan.floor === 0}<GroundFloorCard {building} />{/if}
   {#if building && plan.floor === 0}<CellarSwitch {building} />{/if}
   <!-- Ablauf von oben nach unten (Dok. 74 Stufe 5): Wohnungsteilung → Grundrisse berechnen → Bearbeiten; Umwelt als Gruppe -->
@@ -370,6 +363,11 @@
     text-align: left;
     transition: background-color var(--p-dauer-bedien) var(--p-kurve-aus);
   }
+  /* gewähltes Haus (der Plan ist daran ausgerichtet) */
+  .houses button.on {
+    background: var(--salbei-2);
+    box-shadow: inset 2px 0 0 var(--zustand);
+  }
   .houses button :global(svg) {
     color: var(--tinte-2);
     flex: none;
@@ -403,29 +401,7 @@
     color: var(--tinte-2);
     white-space: nowrap;
   }
-  /* Häuser als Textreiter mit Unterstrich (Mockup `Tabs`), Geschosse als Raster gleich breiter Felder in Mono
-     (Mockup `.project-floor-list`): gewählt schwarz gefüllt – eine Zeile, nichts springt */
-  .chips {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 4px 16px;
-    margin: -4px 0 16px;
-    border-bottom: 1px solid var(--hairline);
-  }
-  .chips button {
-    height: 32px;
-    padding: 0;
-    margin-bottom: -1px;
-    border-bottom: 1px solid transparent;
-    color: var(--ink-60);
-    font-size: var(--p-schrift-12);
-    white-space: nowrap;
-    transition: color var(--p-dauer-bedien) var(--p-kurve-aus), border-color var(--p-dauer-bedien) var(--p-kurve-aus);
-  }
-  @media (hover: hover) and (pointer: fine) {
-  .chips button:hover { color: var(--ink); }
-}
-  .chips button.on { color: var(--ink); font-weight: var(--p-gewicht-betont); border-bottom-color: var(--zustand); }
+  /* Geschosse als Raster gleich breiter Felder in Mono (Mockup `.project-floor-list`): gewählt gefüllt – eine Zeile, nichts springt */
   .floors {
     display: grid;
     grid-template-columns: repeat(var(--n, 7), minmax(0, 1fr));
@@ -450,7 +426,6 @@
   @media (hover: hover) and (pointer: fine) {
   .floors button.on:hover { background: var(--zustand); border-color: var(--zustand); color: var(--auf-zustand); }
 }
-  .chips button:focus-visible,
   .floors button:focus-visible {
     outline: 2px solid var(--fokus);
     outline-offset: 2px;

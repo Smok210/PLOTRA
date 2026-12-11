@@ -3,6 +3,7 @@
   // Szenario-Arbeitsbereich /project/:projectId/scenario/:evaluationId
   import { sectionFocus } from '../lib/workspace/sectionFocus.svelte';
   import { onMount, onDestroy } from 'svelte';
+  import { installGarageWorker } from '../lib/engine/garageJobs.svelte';
   import { useQueryClient } from '@tanstack/svelte-query';
   import WorkspaceTopbar from './WorkspaceTopbar.svelte';
   import AgentPanel from './AgentPanel.svelte';
@@ -53,7 +54,6 @@
   import { basementPlan, planCoreProps, type PlanCoreProps } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
-  import GroundFloorSheet from './GroundFloorSheet.svelte';
   import { commercialGroundBlocks, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { groundFloorEditable, groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
@@ -167,22 +167,12 @@
     // (EG/UG-Bearbeitungen stehen nicht in effectivePlans – planEditor.frozen lässt sie aus)
     return vs?.map((x) => { const c = planEditor.committed(b.id, x.blockIndex); return c?.res.parts ? { blockIndex: x.blockIndex, variant: c.res.variant } : x; }) ?? null;
   });
-  // Dok. 96: Erdgeschoss mit Gewerbe – eigenes Blatt, sobald ein Gewerbe-Abschnitt einen Detailgrundriss hat
-  const groundSheet = $derived.by(() => {
-    const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
-    if (!b) return false;
-    const pl = effectivePlans(b);
-    // bearbeitbares EG (groundFloorModel.ts, Nutzer 09.12.2026) im Grundrissblatt; sonst das reine Anzeigeblatt
-    return hasGroundFloorPlan(b, pl) && !groundFloorEditable(commercialGroundBlocks(b), pl);
-  });
   // UG als bearbeitbarer Grundriss im Grundrissblatt (basementModel.ts, Nutzer 10.12.2026), sonst das UG-Blatt
   const basementEditable = $derived.by(() => {
     if (plan.floor >= 0) return false;
-    const b = ws.objects.find((o) => o.id === plan.buildingId && o.type === 'building') as BuildingObject | undefined;
-    if (b) return !!ugPlansOf(b, ws.objects, -plan.floor);
-    // Übersicht „Alle Häuser“: das Grundrissblatt zeichnet die UG-Grundrisse aller Häuser, sobald eines einen hat
+    // gemeinsames Blatt aller Häuser (Nutzer 11.12.2026): das Grundrissblatt zeichnet die UG-Grundrisse aller Häuser, sobald eines einen hat
     const bs = ws.objects.filter((o): o is BuildingObject => o.type === 'building' && hasPlanDivision(o as BuildingObject));
-    return bs.length > 1 && bs.some((x) => !!ugPlansOf(x, ws.objects, -plan.floor));
+    return bs.some((x) => !!ugPlansOf(x, ws.objects, -plan.floor));
   });
   onDestroy(() => (setFloorPlanDetail(null), setFloorPlanBasement(null)));
   // Kellerabteile nur für Wohnungen ohne Abstellraum (Nutzer 20.11.2026): die Zahl aus den Detailgrundrissen steht am Gebäude
@@ -294,6 +284,8 @@
 
   const offs: (() => void)[] = [];
   onMount(() => {
+    // Tiefgaragen im Hintergrund rechnen (Nutzer 11.12.2026: „Alles laggt extrem“)
+    installGarageWorker();
     // Ladebild (App.svelte) nur beim Öffnen des Projekts; Variantenwechsel und Neuladen zeigen den kleinen Kreisel
     projectLoad.begin(ws.projectId);
     void ws.load();
@@ -757,7 +749,7 @@
         {/if}
         {#if ws.step === 'plans' && plan.sheet}
           <!-- Untergeschosse (negative Geschossnummern): eigenes, vereinfachtes Blatt ohne Editor -->
-          {#if plan.floor < 0 && !basementEditable}<BasementSheet />{:else if plan.floor === 0 && groundSheet}<GroundFloorSheet />{:else}<PlanSheet />{/if}
+          {#if plan.floor < 0 && !basementEditable}<BasementSheet />{:else}<PlanSheet />{/if}
         {/if}
         {#if ws.step === 'location'}
           <LocationSheet />

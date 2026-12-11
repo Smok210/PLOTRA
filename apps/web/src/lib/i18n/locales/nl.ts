@@ -5408,9 +5408,15 @@ const dict: Record<string, string> = {
   "Completed the plan ({n} steps)": "Plattegrond aangevuld ({n} {n:stap|stappen})",
   "Room moved – {room} is now smaller than its minimum area.": "Ruimte verplaatst – {room} is nu kleiner dan de minimale oppervlakte.",
   "{text} (leaves {room} too small)": "{text} (maakt {room} te klein)",
+  "Align north": "Naar het noorden richten",
+  "Align with screen edge": "Uitlijnen op de schermrand",
+  "Align with this house": "Uitlijnen op dit gebouw",
+  "Rotate plan": "Plattegrond draaien",
+  "Plan rotation in degrees": "Draaiing van de plattegrond in graden",
   "Release to add the narrow strip of the {from} to the {into}.": "Loslaten: de smalle strook van {from} wordt deel van {into}.",
   "A unit would become too narrow to plan its rooms.": "Een woning zou te smal worden om de kamers te plannen.",
   "Moved shaft": "Schacht verplaatst",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Ruimtes gewisseld – de installatieschacht verhuist mee met de badkamer, op alle verdiepingen.",
+  "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Twee parkeerkelders liggen over elkaar (twee hellingen, minder parkeerplaatsen). Verwijder er één in de stap Parkeren.",
 };
 export default dict;

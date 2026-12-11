@@ -5408,9 +5408,15 @@ const dict: Record<string, string> = {
   "Completed the plan ({n} steps)": "Plan vervollständigt ({n} {n:Schritt|Schritte})",
   "Room moved – {room} is now smaller than its minimum area.": "Raum versetzt – {room} ist jetzt kleiner als seine Mindestfläche.",
   "{text} (leaves {room} too small)": "{text} (macht {room} zu klein)",
+  "Align north": "Nach Norden ausrichten",
+  "Align with screen edge": "Zum Bildschirmrand ausrichten",
+  "Align with this house": "An diesem Haus ausrichten",
+  "Rotate plan": "Plan drehen",
+  "Plan rotation in degrees": "Plandrehung in Grad",
   "Release to add the narrow strip of the {from} to the {into}.": "Loslassen: der schmale Streifen von {from} kommt zu {into}, die Wand verschwindet.",
   "A unit would become too narrow to plan its rooms.": "Eine Wohnung würde zu schmal, um ihre Räume zu planen.",
   "Moved shaft": "Schacht verschoben",
   "Rooms swapped – the shaft moves with the bathroom on all floors.": "Räume getauscht – der Installationsschacht wandert mit dem Bad, auf allen Geschossen.",
+  "Two underground garages lie on top of each other (two ramps, fewer parking spaces). Delete one of them in the parking step.": "Zwei Tiefgaragen liegen übereinander (zwei Rampen, weniger Stellplätze). Eine davon im Schritt Parken löschen.",
 };
 export default dict;
