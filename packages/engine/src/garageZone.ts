@@ -563,7 +563,7 @@ export function planZones(inp: ZoneInput): ZonePlan {
     if (!e) {
       const free = new Uint8Array(cls.length);
       for (let k = 0; k < cls.length; k++) if (cls[k] === Cls.Zone) free[k] = 1;
-      e = { rects: rectBlocks(grid, free, new Uint8Array(cls.length)).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1)) };
+      e = { rects: runRects(grid, free).map((b) => gridRectW(grid, b.i0, b.i1, b.j0, b.j1)) };
       zoneMemo.set(key, e);
     }
     return e;
@@ -1029,6 +1029,208 @@ export interface GBlock {
  * das zuerst gefundene (Zeile i, dann Spalte j des Abräumens) gewinnt.
  */
 export function rectBlocks(g: ZoneGrid, free: Uint8Array, wild: Uint8Array): GBlock[] {
+  for (let k = 0; k < wild.length; k++) if (wild[k]) return rectBlocksAll(g, free, wild);
+  return rectBlocksMemo(g, free);
+}
+
+/**
+ * Zonenzellen als Rechtecke in einem Durchgang (Performance 11.12.2026): Läufe je Rasterstreifen, gleiche Läufe benachbarter Streifen
+ * zusammengefasst. Für inp.farOf zählt nur die Fläche der Zone (Hindernisse im Erreichbarkeitsraster) – die gierige Zerlegung in
+ * größte Rechtecke (rectBlocks) war dort zu teuer (Fall 11 des Korpus: ein Fünftel der Zeit)
+ */
+export function runRects(g: ZoneGrid, free: Uint8Array): { i0: number; i1: number; j0: number; j1: number }[] {
+  const { nu, nv } = g;
+  const at = (i: number, j: number) => free[i * nv + j]!;
+  const out: { i0: number; i1: number; j0: number; j1: number }[] = [];
+  let open = new Map<number, { i0: number; j0: number; j1: number }>();
+  for (let i = 0; i <= nu; i++) {
+    const next = new Map<number, { i0: number; j0: number; j1: number }>();
+    if (i < nu)
+      for (let j = 0; j < nv; ) {
+        if (!at(i, j)) { j++; continue; }
+        let e = j;
+        while (e + 1 < nv && at(i, e + 1)) e++;
+        const key = j * (nv + 1) + e;
+        const prev = open.get(key);
+        next.set(key, prev ?? { i0: i, j0: j, j1: e });
+        if (prev) open.delete(key);
+        j = e + 1;
+      }
+    for (const r of open.values()) out.push({ i0: r.i0, i1: i - 1, j0: r.j0, j1: r.j1 });
+    open = next;
+  }
+  return out;
+}
+
+/** nur die Lage der Rechtecke von rectBlocks (ohne Saumzellen; Zellen und Fläche bleiben leer) */
+export const rectBoxes = (g: ZoneGrid, free: Uint8Array): GBlock[] => rectBlocksMemo(g, free, true);
+
+/**
+ * Größtes Rechteck je Komponente, gemerkt (Performance 11.12.2026: in Fall 11 des Korpus 11 114 Aufrufe, 52 s; 97,5 % der Komponenten
+ * kamen schon einmal genau so vor). Die Rechtecke einer Komponente hängen nur von ihren eigenen Zellen ab (siehe rectBlocksAll); die
+ * Folge je Komponente wird gemerkt und die Folgen nach derselben Regel gemischt (größte Fläche, bei Gleichstand der kleinere Schlüssel) –
+ * Ergebnis wie rectBlocksAll. Ein Treffer gilt nur bei Zelle für Zelle gleicher Komponente. Nur ohne Saumzellen (`wild`).
+ */
+interface RBest { i0: number; i1: number; j0: number; j1: number; a: number; key: number }
+const rbMemo = new Map<string, { cells: Int32Array; seq: RBest[] }[]>();
+let rbMemoN = 0;
+const RB_MEMO_MAX = 6_000_000;
+const rbSig = new WeakMap<ZoneGrid, number>();
+/** Rasterlage → kurze Nummer (der Schlüssel je Komponente bleibt kurz) */
+const rbSigIds = new Map<string, number>();
+let rbSigNext = 0;
+function rectBlocksMemo(g: ZoneGrid, free: Uint8Array, boxesOnly = false): GBlock[] {
+  const { nu, nv, us, vs } = g;
+  const N = nu * nv;
+  let sig = rbSig.get(g);
+  if (sig === undefined) {
+    const s = `${nu},${nv}|${us.join(',')}|${vs.join(',')}`;
+    sig = rbSigIds.get(s);
+    // Nummern werden nie wiederverwendet (ein geleerter Speicher führt nur zu neuen Nummern)
+    if (sig === undefined) { if (rbSigIds.size > 10000) rbSigIds.clear(); sig = ++rbSigNext; rbSigIds.set(s, sig); }
+    rbSig.set(g, sig);
+  }
+  const compOf = new Int32Array(N).fill(-1);
+  const used = new Uint8Array(N);
+  const hgt = new Float64Array(nv + 1), cnt = new Int32Array(nv + 1);
+  const st = new Int32Array(nv + 2);
+  interface Comp { cells: number[]; ci0: number; ci1: number; cj0: number; cj1: number; best: RBest | null }
+  const comps: (Comp | null)[] = [];
+  const okAt = (k: number) => !used[k] && free[k];
+  // wie in rectBlocksAll
+  const bestOf = (id: number, c: Comp): RBest | null => {
+    let best: RBest | null = null;
+    const { ci0, ci1, cj0, cj1 } = c;
+    for (let j = cj0; j <= cj1; j++) { hgt[j] = 0; cnt[j] = 0; }
+    for (let i = ci0; i <= ci1; i++) {
+      const du = us[i + 1]! - us[i]!;
+      for (let j = cj0; j <= cj1; j++) {
+        if (compOf[i * nv + j] === id) { hgt[j] += du; cnt[j]++; } else { hgt[j] = 0; cnt[j] = 0; }
+      }
+      let sp = 0;
+      for (let j = cj0; j <= cj1 + 1; j++) {
+        const cur = j <= cj1 ? hgt[j]! : 0;
+        while (sp && hgt[st[sp - 1]!]! >= cur) {
+          const top = st[--sp]!;
+          const H = hgt[top]!;
+          const lo = sp ? st[sp - 1]! + 1 : cj0;
+          const W = vs[j]! - vs[lo]!;
+          if (H > 0 && H * W > (best?.a ?? 0)) best = { i0: i - cnt[top]! + 1, i1: i, j0: lo, j1: j - 1, a: H * W, key: i * (nv + 2) + j };
+        }
+        if (j <= cj1) st[sp++] = j;
+      }
+    }
+    return best;
+  };
+  /** neue Komponenten aus den Zellen von `cand`; ihre Nummern */
+  const flood = (cand: Iterable<number>, withBest: boolean): number[] => {
+    const ids: number[] = [];
+    for (const k0 of cand) {
+      if (compOf[k0]! >= 0 || !okAt(k0)) continue;
+      const id = comps.length;
+      const cells = [k0];
+      compOf[k0] = id;
+      let ci0 = nu, ci1 = -1, cj0 = nv, cj1 = -1;
+      for (let t = 0; t < cells.length; t++) {
+        const k = cells[t]!;
+        const i = Math.floor(k / nv), j = k - i * nv;
+        if (i < ci0) ci0 = i;
+        if (i > ci1) ci1 = i;
+        if (j < cj0) cj0 = j;
+        if (j > cj1) cj1 = j;
+        if (i > 0 && compOf[k - nv]! < 0 && okAt(k - nv)) { compOf[k - nv] = id; cells.push(k - nv); }
+        if (i + 1 < nu && compOf[k + nv]! < 0 && okAt(k + nv)) { compOf[k + nv] = id; cells.push(k + nv); }
+        if (j > 0 && compOf[k - 1]! < 0 && okAt(k - 1)) { compOf[k - 1] = id; cells.push(k - 1); }
+        if (j + 1 < nv && compOf[k + 1]! < 0 && okAt(k + 1)) { compOf[k + 1] = id; cells.push(k + 1); }
+      }
+      const c: Comp = { cells, ci0, ci1, cj0, cj1, best: null };
+      comps.push(c);
+      if (withBest) c.best = bestOf(id, c);
+      ids.push(id);
+    }
+    return ids;
+  };
+  /** gierige Folge einer Komponente (rectBlocksAll auf ihre Zellen beschränkt) */
+  const seqOf = (id0: number): RBest[] => {
+    const c0 = comps[id0]!;
+    c0.best = bestOf(id0, c0);
+    const fam = [id0];
+    const seq: RBest[] = [];
+    for (;;) {
+      let bi = -1;
+      let best: RBest | null = null;
+      for (const n of fam) {
+        const b = comps[n]?.best;
+        if (b && (!best || b.a > best.a || (b.a === best.a && b.key < best.key))) { best = b; bi = n; }
+      }
+      if (!best) break;
+      seq.push(best);
+      for (let i = best.i0; i <= best.i1; i++) for (let j = best.j0; j <= best.j1; j++) used[i * nv + j] = 1;
+      const hitC = comps[bi]!;
+      comps[bi] = null;
+      for (const k of hitC.cells) compOf[k] = -1;
+      fam.push(...flood(hitC.cells, true));
+    }
+    return seq;
+  };
+  const all: number[] = [];
+  for (let k = 0; k < N; k++) if (free[k]) all.push(k);
+  if (!all.length) return [];
+  const roots = flood(all, false);
+  const seqs: RBest[][] = [];
+  for (const id of roots) {
+    const cells = comps[id]!.cells;
+    let h1 = 0x811c9dc5, h2 = 7;
+    for (const k of cells) { h1 = Math.imul(h1 ^ k, 0x01000193); h2 = (Math.imul(h2, 31) + k) | 0; }
+    const key = `${sig}|${cells.length}:${h1}:${h2}`;
+    const list = rbMemo.get(key);
+    let hit: RBest[] | null = null;
+    if (list) for (const e of list) if (e.cells.length === cells.length && e.cells.every((v, i) => v === cells[i])) { hit = e.seq; break; }
+    if (hit) {
+      // die Zellen dieser Komponente sind damit verbraucht
+      for (const k of cells) used[k] = 1;
+      seqs.push(hit);
+      continue;
+    }
+    const seq = seqOf(id);
+    const ent = { cells: Int32Array.from(cells), seq };
+    if (list) list.push(ent);
+    else rbMemo.set(key, [ent]);
+    rbMemoN += cells.length;
+    while (rbMemoN > RB_MEMO_MAX && rbMemo.size > 1) {
+      const k0 = rbMemo.keys().next().value!;
+      for (const e of rbMemo.get(k0)!) rbMemoN -= e.cells.length;
+      rbMemo.delete(k0);
+    }
+    seqs.push(seq);
+  }
+  // mischen wie die Auswahl über alle Komponenten in rectBlocksAll (höchstens 4000 Rechtecke)
+  const out: GBlock[] = [];
+  const pos = seqs.map(() => 0);
+  for (let iter = 0; iter < 4000; iter++) {
+    let bi = -1;
+    let best: RBest | null = null;
+    for (let n = 0; n < seqs.length; n++) {
+      const b = seqs[n]![pos[n]!];
+      if (b && (!best || b.a > best.a || (b.a === best.a && b.key < best.key))) { best = b; bi = n; }
+    }
+    if (!best) break;
+    pos[bi]!++;
+    if (boxesOnly) { out.push({ i0: best.i0, i1: best.i1, j0: best.j0, j1: best.j1, cells: [], extra: [], area: 0 }); continue; }
+    const cells: number[] = [];
+    let area = 0;
+    for (let i = best.i0; i <= best.i1; i++)
+      for (let j = best.j0; j <= best.j1; j++) {
+        const k = i * nv + j;
+        cells.push(k);
+        area += cellArea(g, k);
+      }
+    out.push({ i0: best.i0, i1: best.i1, j0: best.j0, j1: best.j1, cells, extra: [], area });
+  }
+  return out;
+}
+
+function rectBlocksAll(g: ZoneGrid, free: Uint8Array, wild: Uint8Array): GBlock[] {
   const { nu, nv, us, vs } = g;
   const N = nu * nv;
   const used = new Uint8Array(N);

@@ -23,6 +23,8 @@ export interface NetProps {
   aisleWidth?: number;
   /** Abstand der Gassen und Plätze zu Kernen (m) */
   coreGap?: number;
+  /** Endplatz an der Wand am Gassenende (m, Dok. 116): ersetzt die 25 cm Luft; ohne Angabe Platzbreite + 0,25 m */
+  endWidth?: number;
   /** Sackgasse höchstens (m) hinter der letzten Einmündung */
   deadEndMax?: number;
   /** Rampe: Länge (m, ein Geschoss) und Breite (m) */
@@ -206,6 +208,8 @@ function makeBand(Z: NetV[], K0: NetV[][], deg: number, g: number): (y0: number,
 const ONE_SIDED_MIN = 3;
 /** Abstand der Platzreihe zur Wand am Ende einer Gasse (m) */
 const SIDE_GAP = 0.25;
+/** Abstand der Plätze an Quergassen und Gassenköpfen von den Enden der Fahrflächenseite (m) */
+const FILL_INSET = 0.1;
 function bayPlan(Z: NetV[], K: NetV[][], deg: number, pr: Required<NetProps>, oneSided = true): Bay[] {
   const w = pr.spotWidth, d = pr.spotDepth, a = pr.aisleWidth, P = 2 * d + a, S = d + a;
   const band = makeBand(Z, K, deg, pr.coreGap);
@@ -300,8 +304,20 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
     for (const [ya, yb] of [...(s.lo !== false ? [[s.y0 - d, s.y0] as const] : []), ...(s.hi !== false ? [[s.y1, s.y1 + d] as const] : [])])
       // je freien Abschnitt neu ansetzen (ein Kern oder eine Quergasse in der Reihe verschiebt das Raster dahinter, statt Lücken zu lassen)
       for (const [p, q] of ivMinus(ivAnd(band(ya, yb), [[s.x0, s.x1]]), blocks.filter((b) => b.y0 < yb - 1e-6 && b.y1 > ya + 1e-6).map((b) => [b.x0, b.x1] as Iv)))
-        // 25 cm Luft, wo die Gasse an der Wand endet (der Wandplatz wird später bis an die Wand verbreitert: 2,75 m, Fahrzeugmitte ≥ 1,3 m von der Wand)
-        for (let x = p + (Math.abs(p - s.x0) < 1e-6 ? SIDE_GAP : 0), qe = q - (Math.abs(q - s.x1) < 1e-6 ? SIDE_GAP : 0); x + w <= qe + 1e-9; x += w) out.push({ x0: x, x1: x + w, y0: ya, y1: yb, f: yb <= s.y0 + 1e-6 ? 1 : 0 });
+      {
+        // Endplatz (Dok. 116, 5.2): wo die Gasse an der Wand endet, ist der Platz dort `endWidth` breit (Einfahrt an der Wand entlang;
+        // früher 25 cm Luft + Verbreitern bis an die Wand)
+        const f = yb <= s.y0 + 1e-6 ? 1 : 0;
+        const lo = Math.abs(p - s.x0) < 1e-6, hi = Math.abs(q - s.x1) < 1e-6, e = pr.endWidth;
+        const row: R[] = [];
+        let x = p;
+        if (lo && x + e <= q + 1e-9) { row.push({ x0: x, x1: x + e, y0: ya, y1: yb, f }); x += e; }
+        const qe = hi ? q - e : q;
+        for (; x + w <= qe + 1e-9; x += w) row.push({ x0: x, x1: x + w, y0: ya, y1: yb, f });
+        // hohes Ende: Endplatz an der Wand, der Rest (< eine Platzbreite) bleibt vor ihm frei
+        if (hi && q - e >= x - 1e-9) row.push({ x0: q - e, x1: q, y0: ya, y1: yb, f });
+        out.push(...row);
+      }
     // vereinzelte Plätze (einzeln zwischen Kernen) entfallen
     const runs: R[][] = [];
     for (const r of out) {
@@ -461,7 +477,14 @@ function pattern(Z: NetV[], K0: NetV[][], deg: number, lage: Lage, pr: Required<
         { run: [dr.y0, dr.y1], mk: (t) => ({ x0: dr.x1, x1: dr.x1 + d, y0: t, y1: t + w, fs: 'l' }) },
       ];
       for (const sd of sides) {
-        const [p, q] = sd.run;
+        // 0,10 m von den Enden der Seite abrücken: dort läuft die Gassenkante in einen Nachbarplatz oder eine Wand weiter, ein bündiger
+        // Platz ließe zum Einfahren nur seine halbe Breite bis zur Fahrzeugmitte (Prüfstand 120×40: unerreichbar)
+        // nur an einem Ende, hinter dem ein Platz weiterläuft (Probe 0,3 m hinter dem Ende in der Platzreihe); an Wand oder Kern bündig –
+        // dort kostete das Abrücken ganze Reihen (UG-Prüfstand 80×60: Rest 56 → 156 m²)
+        const r0 = sd.mk(sd.run[0] - 0.3), r1 = sd.mk(sd.run[1]);
+        const probe = (r: R, lo: boolean): R => (sd.run === sides[0]!.run || sd.run === sides[1]!.run ? { ...r, x0: lo ? sd.run[0] - 0.3 : sd.run[1], x1: lo ? sd.run[0] : sd.run[1] + 0.3 } : { ...r, y0: lo ? sd.run[0] - 0.3 : sd.run[1], y1: lo ? sd.run[0] : sd.run[1] + 0.3 });
+        const closed = (r: R) => spots.some((o) => hit(r, o));
+        const p = sd.run[0] + (closed(probe(r0, true)) ? FILL_INSET : 0), q = sd.run[1] - (closed(probe(r1, false)) ? FILL_INSET : 0);
         // beide Ausrichtungen (bündig an einem der Enden), die mit mehr Plätzen gilt
         let bestRun: R[] = [];
         for (const fromHi of [false, true]) {
@@ -656,7 +679,7 @@ function addRegions(main: NetLayout, zone: NetV[], cores: NetV[][], anglePolys: 
  * (Wandreihe an der Grenze), den Kernkanten (Kern im Platzstreifen bzw. an der Gassenkante) und einem 1-m-Raster.
  */
 export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], props: NetProps = {}, site: NetSite = {}): NetLayout | null {
-  const pr: Required<NetProps> = { spotWidth: props.spotWidth ?? 2.5, spotDepth: props.spotDepth ?? 5, aisleWidth: props.aisleWidth ?? 6.5, coreGap: props.coreGap ?? 0.3, deadEndMax: props.deadEndMax ?? 15, rampLength: props.rampLength ?? 21, rampWidth: props.rampWidth ?? 5.5 };
+  const pr: Required<NetProps> = { spotWidth: props.spotWidth ?? 2.5, spotDepth: props.spotDepth ?? 5, aisleWidth: props.aisleWidth ?? 6.5, coreGap: props.coreGap ?? 0.3, endWidth: props.endWidth ?? (props.spotWidth ?? 2.5) + SIDE_GAP, deadEndMax: props.deadEndMax ?? 15, rampLength: props.rampLength ?? 21, rampWidth: props.rampWidth ?? 5.5 };
   const P = 2 * pr.spotDepth + pr.aisleWidth;
   const angs = netAngles(anglePolys.length ? anglePolys : [zone]).slice(0, 4);
   let best: NetLayout | null = null;
@@ -819,7 +842,7 @@ export function garageNet(zone: NetV[], cores: NetV[][], anglePolys: NetV[][], p
  * Ohne Lage mit Anschluss: das beste Netz mit der Rampe als Hindernis.
  */
 export function garageNetIn(outline: NetV[], cores: NetV[][], ramp: NetV[] | null, props: NetProps = {}): NetLayout | null {
-  const pr: Required<NetProps> = { spotWidth: props.spotWidth ?? 2.5, spotDepth: props.spotDepth ?? 5, aisleWidth: props.aisleWidth ?? 6.5, coreGap: props.coreGap ?? 0.3, deadEndMax: props.deadEndMax ?? 15, rampLength: props.rampLength ?? 21, rampWidth: props.rampWidth ?? 5.5 };
+  const pr: Required<NetProps> = { spotWidth: props.spotWidth ?? 2.5, spotDepth: props.spotDepth ?? 5, aisleWidth: props.aisleWidth ?? 6.5, coreGap: props.coreGap ?? 0.3, endWidth: props.endWidth ?? (props.spotWidth ?? 2.5) + SIDE_GAP, deadEndMax: props.deadEndMax ?? 15, rampLength: props.rampLength ?? 21, rampWidth: props.rampWidth ?? 5.5 };
   const P = 2 * pr.spotDepth + pr.aisleWidth;
   let xr: CrossRamp | undefined;
   if (ramp && ramp.length === 4) {

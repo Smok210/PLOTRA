@@ -4,7 +4,7 @@
  * einer Rampe gequert / blockiert werden.“ Unabhängig von der Garagenlogik: Rasterflutung (0,25 m) mit Fahrzeugbreite, von der
  * Rampenmündung aus.
  */
-import { aisleDir, convexOverlap, fullAisleOf, type GarageLayout, type GarageProps } from '../src/garage.js';
+import { aisleDir, convexOverlap, fullAisleOf, spotSideGaps, type GarageLayout, type GarageProps } from '../src/garage.js';
 import type { V } from '../src/geometry.js';
 
 const CELL = 0.25;
@@ -40,6 +40,26 @@ export interface AuditResult {
   leftover: number;
   /** Mittelpunkte der Restzellen (Darstellung) */
   leftoverCells: V[];
+  /**
+   * Breite nach Lage (Dok. 116): Plätze, an deren Längsseite Wand, Kern, Raum oder Rampe näher als `edgeWidths.gap` steht und die
+   * schmaler sind als für begrenzte Plätze gefordert (nur mit props.edgeWidths)
+   */
+  narrow: number;
+  narrowSpots: V[][];
+}
+
+/** Plätze, die für ihre Lage zu schmal sind (Wand, Kern, Raum, Rampe an der Längsseite) */
+export function narrowSpots(outline: V[], walls: V[][], spots: V[][], edge: { one: number; both: number; gap: number }): V[][] {
+  return spots.filter((sp) => {
+    if (sp.length !== 4) return false;
+    const f = { x: sp[1]!.x - sp[0]!.x, y: sp[1]!.y - sp[0]!.y }, s = { x: sp[3]!.x - sp[0]!.x, y: sp[3]!.y - sp[0]!.y };
+    const fl = Math.hypot(f.x, f.y), sl = Math.hypot(s.x, s.y);
+    if (sl < 1e-6 || fl > 1.8 * sl) return false;
+    const w = Math.abs(f.x * s.y - f.y * s.x) / sl;
+    const [gl, gr] = spotSideGaps(sp, outline, walls);
+    const n = (gl < edge.gap - 1e-6 ? 1 : 0) + (gr < edge.gap - 1e-6 ? 1 : 0);
+    return n > 0 && w < (n === 2 ? edge.both : edge.one) - 0.01;
+  });
 }
 
 export function auditGarage(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, l: GarageLayout, obstacles: V[][] = []): AuditResult {
@@ -195,7 +215,8 @@ export function auditGarage(outline: V[], cores: V[][], ramp: V[] | null, props:
       if (convexOverlap(f, ramp, 0.05)) rampOnSpotAisle++;
     }
   }
-  return { spots: l.spots.length, unreachable: bad.length, rampOnDrive, rampOnSpotAisle, mouthBlocked: !!ramp && mouthBlocked, deadEnds: l.deadEnds ?? 0, deadEndSpots: l.deadEndSpots ?? 0, bad, leftover: leftoverCells.length * CELL * CELL, leftoverCells };
+  const narrowL = props.edgeWidths ? narrowSpots(outline, [...cores, ...obstacles, ...(ramp ? [ramp] : [])], l.spots, props.edgeWidths) : [];
+  return { narrow: narrowL.length, narrowSpots: narrowL, spots: l.spots.length, unreachable: bad.length, rampOnDrive, rampOnSpotAisle, mouthBlocked: !!ramp && mouthBlocked, deadEnds: l.deadEnds ?? 0, deadEndSpots: l.deadEndSpots ?? 0, bad, leftover: leftoverCells.length * CELL * CELL, leftoverCells };
 }
 
 /** SVG eines Garagengeschosses für die Durchsicht: Umriss, Kerne, Hindernisse, Fahrgassen, Stellplätze (unerreichbare rot), Rampe */
@@ -208,5 +229,5 @@ export function garageSvg(outline: V[], cores: V[][], ramp: V[] | null, l: Garag
   const P = (q: readonly V[]) => q.map((p) => `${p.x.toFixed(2)},${(-p.y).toFixed(2)}`).join(' ');
   const poly = (q: readonly V[], fill: string, stroke = '#333', sw = 0.08) => `<polygon points="${P(q)}" fill="${fill}" stroke="${stroke}" stroke-width="${sw}"/>`;
   const badSet = new Set(bad);
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${-(y0 + h)} ${w} ${h}" width="${Math.round(w * 12)}" height="${Math.round(h * 12)}"><rect x="${x0}" y="${-(y0 + h)}" width="${w}" height="${h}" fill="#fff"/>${poly(outline, '#f4f4f4', '#000', 0.2)}${(l.drives ?? []).map((d) => poly(d, 'rgba(80,140,220,0.25)', '#58c', 0.05)).join('')}${l.spots.map((s) => poly(s, badSet.has(s) ? '#e55' : '#fff', '#555', 0.06)).join('')}${obstacles.map((o) => poly(o, '#cdb', '#686', 0.08)).join('')}${cores.map((c) => poly(c, '#999', '#000', 0.1)).join('')}${(extra.leftover ?? []).map((c) => `<rect x="${(c.x - 0.125).toFixed(3)}" y="${(-c.y - 0.125).toFixed(3)}" width="0.25" height="0.25" fill="#f0a"/>`).join('')}${(extra.buildings ?? []).map((b) => `<polygon points="${P(b)}" fill="none" stroke="#000" stroke-width="0.15" stroke-dasharray="0.6 0.4"/>`).join('')}${ramp ? poly(ramp, 'rgba(255,150,0,0.6)', '#a50', 0.12) : ''}${ramp ? `<circle cx="${((ramp[2]!.x + ramp[3]!.x) / 2).toFixed(2)}" cy="${(-(ramp[2]!.y + ramp[3]!.y) / 2).toFixed(2)}" r="0.6" fill="#a50"/>` : ''}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${x0} ${-(y0 + h)} ${w} ${h}" width="${Math.round(w * 12)}" height="${Math.round(h * 12)}"><rect x="${x0}" y="${-(y0 + h)}" width="${w}" height="${h}" fill="#fff"/>${poly(outline, '#f4f4f4', '#000', 0.2)}${(l.drives ?? []).map((d) => poly(d, 'rgba(80,140,220,0.25)', '#58c', 0.05)).join('')}${l.spots.map((s) => poly(s, badSet.has(s) ? '#e55' : '#fff', '#555', 0.06)).join('')}${obstacles.map((o) => poly(o, '#cdb', '#686', 0.08)).join('')}${cores.map((c) => poly(c, '#999', '#000', 0.1)).join('')}${(l.columns ?? []).map((c) => poly(c, '#000', '#000', 0.02)).join('')}${(extra.leftover ?? []).map((c) => `<rect x="${(c.x - 0.125).toFixed(3)}" y="${(-c.y - 0.125).toFixed(3)}" width="0.25" height="0.25" fill="#f0a"/>`).join('')}${(extra.buildings ?? []).map((b) => `<polygon points="${P(b)}" fill="none" stroke="#000" stroke-width="0.15" stroke-dasharray="0.6 0.4"/>`).join('')}${ramp ? poly(ramp, 'rgba(255,150,0,0.6)', '#a50', 0.12) : ''}${ramp ? `<circle cx="${((ramp[2]!.x + ramp[3]!.x) / 2).toFixed(2)}" cy="${(-(ramp[2]!.y + ramp[3]!.y) / 2).toFixed(2)}" r="0.6" fill="#a50"/>` : ''}</svg>`;
 }

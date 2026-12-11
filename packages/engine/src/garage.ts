@@ -13,8 +13,9 @@
  */
 import polygonClipping from 'polygon-clipping';
 import { PARKING_ANGLES, parkingLayout, type ParkingProps } from './parking.js';
-import { garageRuleOf, minAisleByRule, rampSectionOf } from './garageRules.js';
+import { garageRuleOf, minAisleByRule, rampSectionOf, spotSpec, type GarageSizeLevel } from './garageRules.js';
 import { garageNetIn, layoutValue } from './garageNet.js';
+import { COLUMN_GRID_DEFAULT, placeColumns, type ColumnGrid } from './garageColumns.js';
 import { add, cross, dist, distToPolygonBoundary, dot, ensureCCW, mul, norm, polygonArea, polygonDistance, polygonInside, pointInPolygon, rayCast, rotate, sub, type V } from './geometry.js';
 
 
@@ -318,11 +319,49 @@ export interface GarageProps {
   spotAngle?: number | null;
   /** intern: Raster der Stellplätze aus der ganzen Garage (Rahmen in Grad, Lage) – Teilbereiche übernehmen es (splitLayout) */
   grid?: { frame: number; phase: number; pitch?: number } | null;
+  /** Maßstufe, aus der Breite, Tiefe und Gasse stammen (basement.ts garagePropsOf) – nur zur Anzeige und für den Merkschlüssel */
+  sizeLevel?: GarageSizeLevel | 'custom' | null;
+  /**
+   * Breite nach Lage (Dok. 116): ein Platz mit Wand, Kern oder Rampe näher als `gap` an einer Längsseite braucht `one`, an beiden
+   * `both` (fitSpotWidths); fehlt = keine Prüfung
+   */
+  edgeWidths?: { one: number; both: number; gap: number; end?: number } | null;
+  /**
+   * zweite, breitere Fahrgasse (m), die mitgerechnet wird (Maßstufe Empfehlung: 6,00 und 6,50 m) – es gilt die mit mehr Plätzen, bei
+   * Gleichstand die breitere. Der Generator ist über die Gassenbreite nicht monoton (60×45: mit 6,00 m bleibt ein 3-m-Streifen leer).
+   */
+  aisleWider?: number | null;
+  /**
+   * weitere Paare Platzbreite/Gasse (m), die mitgerechnet werden – es gilt das mit den meisten Plätzen, bei Gleichstand das spätere
+   * (Maßstufe Mindestmaß: Zeilen der Landestabelle, Dok. 116 Stufe C; Empfehlung: Gasse 6,50 neben 6,00)
+   */
+  sizeVariants?: { spotWidth: number; aisleWidth: number }[] | null;
+  /** Stützenraster (Dok. 116 Stufe D, Kurzspann); fehlt = ohne Stützen */
+  columns?: ColumnGrid | null;
+  /** intern: das Gassennetz nicht gegen die Reihenmuster antreten lassen (Rasterprüfung, Suchläufe) */
+  noNet?: boolean;
+}
+
+/**
+ * Eigenschaften der Garage aus den Parken-Eigenschaften (Dok. 116): die Maßstufe (leer = 'standard') bestimmt Breite, Tiefe und Gasse
+ * nach Land; 'custom' nimmt die eingegebenen Werte. Dazu die Breiten für begrenzte Plätze (fitSpotWidths).
+ */
+export function garageSizeProps(pr: { spotWidth?: number; spotDepth?: number; aisleWidth?: number; garage?: { land?: string | null; sizeLevel?: GarageSizeLevel | 'custom' | null; columns?: 'short' | 'none' | null } | null }): Pick<GarageProps, 'spotWidth' | 'spotDepth' | 'aisleWidth' | 'sizeLevel' | 'edgeWidths' | 'aisleWider' | 'sizeVariants' | 'columns'> {
+  const level = pr.garage?.sizeLevel ?? 'standard';
+  const s = spotSpec(pr.garage?.land ?? null, level, { spotWidth: pr.spotWidth, spotDepth: pr.spotDepth, aisleWidth: pr.aisleWidth });
+  const sizeVariants = s.variants.map((v) => ({ spotWidth: v.free, aisleWidth: v.aisle }));
+  return { spotWidth: s.free, spotDepth: s.depth, aisleWidth: s.aisle, sizeLevel: level, edgeWidths: { one: s.oneSide, both: s.bothSides, gap: s.obstacleDistance, end: s.end }, ...(sizeVariants.length ? { sizeVariants } : {}), columns: (pr.garage?.columns ?? 'none') === 'short' ? COLUMN_GRID_DEFAULT : null };
 }
 
 export interface GarageLayout {
   /** spot rectangles: [front-start, front-end, back-end, back-start] */
   spots: V[][];
+  /** Stützenquerschnitte (Stützenraster, Dok. 116 Stufe D) */
+  columns?: V[][];
+  /** Nummern der barrierefreien Plätze in `spots` (Dok. 116 Stufe F, nur 1. UG) */
+  accessible?: number[];
+  /** gewähltes Paar Platzbreite/Gasse, wenn es von den Eigenschaften abweicht (sizeVariants) */
+  sizes?: { spotWidth: number; aisleWidth: number };
   /** inner island(s) and perimeter line – for drawing the aisles */
   perimeterLines: V[][];
   /**
@@ -699,6 +738,9 @@ function outsideRaster(P: V[], x0: number, y0: number, nx: number, ny: number, a
 
 /** Rasterzellen je Vieleck und Raster (makeReach.mark), gemerkt (Performance 09.12.2026) */
 const polyCells = new Map<string, Int32Array>();
+let polyCellsN = 0;
+/** höchstens so viele Zellen insgesamt (≈ 32 MB) */
+const POLY_CELLS_MAX = 8_000_000;
 
 /** Raster der Stellplätze (1) je Platzmenge und Raster gemerkt (Performance 09.12.2026) */
 const spotMemo: { key: string; grid: Uint8Array }[] = [];
@@ -728,6 +770,11 @@ interface Reach {
    */
   filter: (spots: V[][], aisleOf: (s: V[]) => number) => V[][];
   /**
+   * obere Schranke für filter(spots).length ohne Raster der Durchfahrten: Plätze, deren Gasse (dieselben Prüfpunkte wie filter) frei von
+   * Stellplätzen und festen Hindernissen ist (Performance 11.12.2026)
+   */
+  freeCount: (spots: V[][], aisleOf: (s: V[]) => number) => number;
+  /**
    * wie `filter`, nimmt aber Stellplätze heraus, die die einzige Zufahrt zu anderen versperren, wenn dadurch mehr Plätze erreichbar
    * bleiben (Neustadt 848a, 06.12.2026: eine Reihe vor der Rampenmündung machte die ganze Garage unerreichbar)
    */
@@ -747,6 +794,8 @@ interface Reach {
  * @param laneHalf halbe Breite einer Durchfahrt: mit Gegenverkehr 2,50 m (Fahrgasse ohne Stellplätze 5,00 m, GarVO), einspurig
  *   bei Schrägaufstellung 1,50 m (3,00 m, strengstes Landesmaß)
  */
+/** so viele Raster je Erreichbarkeitsprüfung gemerkt (tidyRows fragt dieselben Platzmengen in mehreren Runden ab) */
+const BUILDS_KEEP = 4;
 function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.5, access: V[][] = []): Reach {
   const xs = P.map((p) => p.x), ys = P.map((p) => p.y);
   const x0 = Math.min(...xs) - CELL, y0 = Math.min(...ys) - CELL;
@@ -760,6 +809,8 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   // Zellen eines Vielecks je Raster gemerkt (Performance 09.12.2026): dieselben Kerne, Zonenrechtecke und Rampen kommen bei jeder
   // Zonenvariante wieder; gesetzt wird wie zuvor jede Zelle, deren Mitte im Vieleck liegt
   const rkey = `${x0},${y0},${nx},${ny}|`;
+  /** Felder der Breitensuche in deadEnds/open, je Raster einmal angelegt */
+  let oSeen: Int32Array | null = null, oVal: Int32Array | null = null, oPar: Int32Array | null = null, oGen = 0;
   const mark = (grid: Uint8Array, poly: V[], v: number) => {
     let key = rkey;
     for (const p of poly) key += `${p.x},${p.y};`;
@@ -771,7 +822,13 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) if (pointIn(at(i, j), poly)) out.push(j * nx + i);
       cells = Int32Array.from(out);
       polyCells.set(key, cells);
-      if (polyCells.size > 4000) polyCells.delete(polyCells.keys().next().value!);
+      polyCellsN += cells.length;
+      // nach Zellenzahl begrenzt (große Zonen und Umrisse haben 10⁵ Zellen: 4000 Einträge fraßen Gigabytes, Kellertest 10.12.2026)
+      while (polyCells.size > 1 && (polyCells.size > 4000 || polyCellsN > POLY_CELLS_MAX)) {
+        const k0 = polyCells.keys().next().value!;
+        polyCellsN -= polyCells.get(k0)!.length;
+        polyCells.delete(k0);
+      }
     }
     for (let m = 0; m < cells.length; m++) grid[cells[m]!] = v;
   };
@@ -797,8 +854,9 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
   for (const z of access) if (z.length >= 3) mark(rampCells, z, 1);
   const R = laneHalf / CELL;
   /** Chamfer-Abstand 3-4 (Zellen × 3) zur nächsten belegten Zelle; Zellen am Rand des Rasters liegen außerhalb des Umrisses */
-  const chamfer = (occ: Uint8Array): Float32Array => {
-    const D = new Float32Array(nx * ny);
+  // ganzzahlig (Int32 statt Float32, Performance 11.12.2026): die Werte sind Summen von 3 und 4 – Ergebnis gleich
+  const chamfer = (occ: Uint8Array): Int32Array => {
+    const D = new Int32Array(nx * ny);
     for (let k = 0; k < D.length; k++) D[k] = occ[k] ? 0 : 1e6;
     for (let j = 1; j < ny; j++)
       for (let i = 1, k = j * nx + 1; i < nx - 1; i++, k++) {
@@ -847,37 +905,70 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     if (hit) return hit.r;
     const r = build0(spots);
     builds.push({ key, spots, r });
-    if (builds.length > 4) builds.shift();
+    if (builds.length > BUILDS_KEEP) builds.shift();
     return r;
   };
   const build0 = (spots: V[][]) => {
-    const occ = Uint8Array.from(fixed);
     // Stellplätze als Maske, je Platzmenge und Raster einmal (Performance 09.12.2026); mark setzt nur 1, die Reihenfolge ist egal
     const sm = spotMask(spots, x0, y0, nx, ny, (g) => { for (const s of spots) mark(g, s, 1); });
-    for (let k = 0; k < occ.length; k++) if (sm[k]) occ[k] = 1;
-    // Abstand zum nächsten Hindernis (Chamfer 3-4, in Zellen × 3); der Rand des Rasters liegt außerhalb des Umrisses (belegt)
-    const D = chamfer(occ);
-    // befahrbar: Mittelpunkt einer Durchfahrt der vollen Breite (Abstand zu Hindernissen mindestens die halbe Breite)
-    const drive = new Uint8Array(nx * ny);
-    // auch die Spur hinter der Mündung braucht eine Durchfahrt (mindestens einspurig) – sonst galt ein 1-m-Spalt zwischen Spur und
-    // Gasse als Anschluss (Prüfstand 30.11.2026)
-    for (let k = 0; k < drive.length; k++) drive[k] = !occ[k] && (D[k] / 3 >= R - LANE_TOL || (rampCells[k] && D[k] / 3 >= RL - REACH_TOL)) ? 1 : 0;
-    const comp = new Int32Array(nx * ny).fill(-1);
+    // Performance 11.12.2026: Belegung, Abstandsfeld (Chamfer 3-4, Zellen × 3) und Fahrbarkeit in drei statt sechs Durchläufen –
+    // Rechnung und Ergebnis wie chamfer() und die Einzelschleifen zuvor. Der Rand des Rasters liegt außerhalb des Umrisses (belegt)
+    const N = nx * ny;
+    const occ = new Uint8Array(N);
+    const D = new Int32Array(N);
+    for (let k = 0; k < N; k++) { const o = fixed[k]! | sm[k]!; occ[k] = o; D[k] = o ? 0 : 1e6; }
+    for (let j = 1; j < ny; j++)
+      for (let i = 1, k = j * nx + 1; i < nx - 1; i++, k++) {
+        let v = D[k]!;
+        if (v === 0) continue;
+        const a = D[k - 1]! + 3, b = D[k - nx]! + 3, c = D[k - nx - 1]! + 4, d = D[k - nx + 1]! + 4;
+        if (a < v) v = a;
+        if (b < v) v = b;
+        if (c < v) v = c;
+        if (d < v) v = d;
+        D[k] = v;
+      }
+    // befahrbar: Mittelpunkt einer Durchfahrt der vollen Breite (Abstand zu Hindernissen mindestens die halbe Breite); auch die Spur
+    // hinter der Mündung braucht eine Durchfahrt (mindestens einspurig) – sonst galt ein 1-m-Spalt zwischen Spur und Gasse als
+    // Anschluss (Prüfstand 30.11.2026). Im Rückwärtslauf ist D[k] nach dem Besuch endgültig
+    const drive = new Uint8Array(N);
+    const T1 = R - LANE_TOL, T2 = RL - REACH_TOL;
+    for (let j = ny - 2; j >= 0; j--)
+      for (let i = nx - 2, k = j * nx + nx - 2; i >= 1; i--, k--) {
+        let v = D[k]!;
+        if (v === 0) continue;
+        const a = D[k + 1]! + 3, b = D[k + nx]! + 3, c = D[k + nx + 1]! + 4, d = D[k + nx - 1]! + 4;
+        if (a < v) v = a;
+        if (b < v) v = b;
+        if (c < v) v = c;
+        if (d < v) v = d;
+        D[k] = v;
+        if (v / 3 >= T1 || (rampCells[k] && v / 3 >= T2)) drive[k] = 1;
+      }
+    // Zellen, die der Rückwärtslauf nicht besucht (Randspalten, letzte Zeile)
+    const edge = (k: number) => { if (!occ[k] && (D[k]! / 3 >= T1 || (rampCells[k] && D[k]! / 3 >= T2))) drive[k] = 1; };
+    for (let j = 0; j < ny; j++) { edge(j * nx); edge(j * nx + nx - 1); }
+    for (let i = 1; i < nx - 1; i++) edge((ny - 1) * nx + i);
+    const comp = new Int32Array(N).fill(-1);
     const sizes: number[] = [];
     const hasRamp: boolean[] = [];
-    const stack: number[] = [];
-    for (let k0 = 0; k0 < drive.length; k0++) {
-      if (!drive[k0] || comp[k0] >= 0) continue;
+    const stack = new Int32Array(N);
+    for (let k0 = 0; k0 < N; k0++) {
+      if (!drive[k0] || comp[k0]! >= 0) continue;
       const id = sizes.length;
-      let n = 0, ramp = false;
+      let n = 0, ramp = false, sp = 0;
       comp[k0] = id;
-      stack.push(k0);
-      while (stack.length) {
-        const k = stack.pop()!;
+      stack[sp++] = k0;
+      while (sp) {
+        const k = stack[--sp]!;
         n++;
         if (rampCells[k]) ramp = true;
         const i = k % nx;
-        for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) if (q >= 0 && q < drive.length && drive[q] && comp[q] < 0) { comp[q] = id; stack.push(q); }
+        // Nachbarn ohne Array je Zelle, Reihenfolge wie zuvor: −x, +x, −y, +y
+        if (i > 0 && drive[k - 1] && comp[k - 1]! < 0) { comp[k - 1] = id; stack[sp++] = k - 1; }
+        if (i < nx - 1 && drive[k + 1] && comp[k + 1]! < 0) { comp[k + 1] = id; stack[sp++] = k + 1; }
+        if (k - nx >= 0 && drive[k - nx] && comp[k - nx]! < 0) { comp[k - nx] = id; stack[sp++] = k - nx; }
+        if (k + nx < N && drive[k + nx] && comp[k + nx]! < 0) { comp[k + nx] = id; stack[sp++] = k + nx; }
       }
       sizes.push(n);
       hasRamp.push(ramp);
@@ -988,17 +1079,20 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         if (k0 < 0) return false;
         // Breitensuche über Fahrflächen; über freie Fläche (voller Breite, im Hauptbereich) höchstens LINK_MAX weit – ein kurzer
         // Anschluss schließt die Schleife (Nutzer 30.11.2026: „möglichst als Rundweg … zurück zur Rampe“) und wird Fahrfläche
-        const free = new Map<number, number>([[k0, 0]]);
+        // besucht/Abstand/Vorgänger als Felder mit Generationszähler statt Maps (Performance 11.12.2026), sonst wie zuvor
+        if (!oSeen) { oSeen = new Int32Array(nx * ny); oVal = new Int32Array(nx * ny); oPar = new Int32Array(nx * ny); }
+        const gen = ++oGen, seenA = oSeen, valA = oVal!, parA = oPar!;
+        seenA[k0] = gen; valA[k0] = 0; parA[k0] = -1;
+        let nFree = 1;
         let tries = 0;
-        const parent = new Map<number, number>();
         const q0 = [k0];
-        for (let qi = 0; qi < q0.length && free.size < 20000; qi++) {
+        for (let qi = 0; qi < q0.length && nFree < 20000; qi++) {
           const k = q0[qi]!;
-          const c = at(k % nx, Math.floor(k / nx));
-          if (rampCells[k] || (bandBits ? (bandsAt(k, c) & ~(1 << li)) !== 0 : inOther(c))) {
+          // Zellmitte nur, wenn sie gebraucht wird (Performance 11.12.2026)
+          if (rampCells[k] || (bandBits ? ((bandBits[k]! >= 0 ? bandBits[k]! : bandsAt(k, at(k % nx, Math.floor(k / nx)))) & ~(1 << li)) !== 0 : inOther(at(k % nx, Math.floor(k / nx))))) {
             // Weg über freie Fläche als Anschluss merken
             const cells: number[] = [];
-            for (let x: number | undefined = k; x !== undefined; x = parent.get(x)) if (!lane[x]) cells.push(x);
+            for (let x = k; x !== -1; x = parA[x]!) if (!lane[x]) cells.push(x);
             if (cells.length) {
               // Mittellinie des Weges ± halbe Spur (+ halbe Zelle): die ganze Durchfahrt bleibt frei von Nebenräumen – je gerades
               // Stück ein Rechteck (ein Hüllrechteck um einen abknickenden Weg deckte Stellplätze zu)
@@ -1080,18 +1174,19 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
             return true;
           }
           const i = k % nx;
-          for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
-            if (q < 0 || q >= comp.length || free.has(q)) continue;
+          for (let dq = 0; dq < 4; dq++) { const q = dq === 0 ? (i > 0 ? k - 1 : -1) : dq === 1 ? (i < nx - 1 ? k + 1 : -1) : dq === 2 ? k - nx : k + nx;
+            if (q < 0 || q >= comp.length || seenA[q] === gen) continue;
             const inLane = ok(q);
             const viaFree = !inLane && main >= 0 && comp[q] === main;
             if (!inLane && !viaFree) continue;
-            const f = free.get(k)! + (viaFree ? 1 : 0);
+            const f = valA[k]! + (viaFree ? 1 : 0);
             if (f > LINK_MAX / CELL) continue;
-            const cq = at(q % nx, Math.floor(q / nx));
-            // nicht zurück in die eigene Gasse
-            if (uo ? dot(sub(cq, e), uo) < -1 && Math.abs(dot(sub(cq, e), n)) <= h + 0.5 : skip!(cq)) continue;
-            free.set(q, f);
-            parent.set(q, k);
+            // nicht zurück in die eigene Gasse (dot(sub(cq, e), ·) ausgeschrieben, ohne Hilfsobjekte – gleiche Rechnung)
+            if (uo) {
+              const dx = x0 + ((q % nx) + 0.5) * CELL - e.x, dy = y0 + (Math.floor(q / nx) + 0.5) * CELL - e.y;
+              if (dx * uo.x + dy * uo.y < -1 && Math.abs(dx * n.x + dy * n.y) <= h + 0.5) continue;
+            } else if (skip!(at(q % nx, Math.floor(q / nx)))) continue;
+            seenA[q] = gen; valA[q] = f; parA[q] = k; nFree++;
             q0.push(q);
           }
         }
@@ -1152,7 +1247,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     }
     return { aisles, spots: deadSpots.size, links, far, longest };
   };
-  let D0: Float32Array | null = null;
+  let D0: Int32Array | null = null;
   /**
    * Plätze auf den günstigsten Wegen von der Rampe zu den unerreichten Plätzen `lost`: Wege nur, wo ohne Stellplätze eine Durchfahrt
    * voller Breite wäre; eine Zelle, an der Stellplätze die Durchfahrt verengen, kostet viel – der Weg folgt den Gassen und quert
@@ -1188,7 +1283,7 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
         if (done[k] || dist0[k] !== d) continue;
         done[k] = 1;
         const i = k % nx;
-        for (const q of [i > 0 ? k - 1 : -1, i < nx - 1 ? k + 1 : -1, k - nx, k + nx]) {
+        for (let dq = 0; dq < 4; dq++) { const q = dq === 0 ? (i > 0 ? k - 1 : -1) : dq === 1 ? (i < nx - 1 ? k + 1 : -1) : dq === 2 ? k - nx : k + nx;
           if (q < 0 || q >= dist0.length || done[q] || !pass(q)) continue;
           const nd = d + cost(q);
           if (dist0[q] < 0 || nd < dist0[q]) { dist0[q] = nd; par[q] = k; buckets[nd % B]!.push(q); pending++; }
@@ -1232,7 +1327,24 @@ function makeReach(P: V[], solids: V[][], zones: RampZones | null, laneHalf = 2.
     }
     return best;
   };
-  return { filter, filterOpen, deadEnds };
+  const freeCount = (spots: V[][], aisleOf: (s: V[]) => number): number => {
+    const sm = spotMask(spots, x0, y0, nx, ny, (g) => { for (const s of spots) mark(g, s, 1); });
+    const free = (p: V) => { const k = idx(p); return k >= 0 && !fixed[k] && !sm[k]; };
+    let n = 0;
+    for (const s of spots) {
+      const nn = aisleDir(s);
+      const depth = aisleOf(s);
+      let ok = true;
+      for (const t of [0.15, 0.5, 0.85]) {
+        const f = add(s[0], mul(sub(s[1], s[0]), t));
+        for (const q of [0.35, depth / 2, depth - 0.35]) if (!free(add(f, mul(nn, q)))) { ok = false; break; }
+        if (!ok) break;
+      }
+      if (ok) n++;
+    }
+    return n;
+  };
+  return { filter, filterOpen, deadEnds, freeCount };
 }
 
 /**
@@ -1283,7 +1395,7 @@ export function garageFarReach(outline: V[], cores: V[][], ramp: V[] | null, pro
  * schloss eine Schleife – die Gasse dahinter wurde zur langen Sackgasse)
  */
 export function trimDeadEnds(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, l: GarageLayout, obstacles: V[][] = []): GarageLayout {
-  if (!l.lines?.length) return l;
+  if (!l.spots.length) return l;
   const g = gp(props);
   const P = ensureCCW(outline);
   const zones = ramp && ramp.length === 4 ? rampZones(ramp, g.a) : null;
@@ -1292,7 +1404,7 @@ export function trimDeadEnds(outline: V[], cores: V[][], ramp: V[] | null, props
   const reach = makeReach(P, solids, zones, (oneWay ? g.oneWay : g.twoWay) / 2);
   let spots = l.spots;
   for (let i = 0; i < 3; i++) {
-    const d = reach.deadEnds(spots, l.lines, l.drives ?? []);
+    const d = reach.deadEnds(spots, l.lines ?? [], l.drives ?? []);
     if (!d.far.size) break;
     spots = trimFar(spots, d.far);
   }
@@ -1326,16 +1438,40 @@ export const NET_ARRANGEMENT = 'netz';
 /** „Automatisch“ nimmt das Gassennetz höchstens mit so vielen Plätzen weniger als das beste Reihenmuster (aufgeräumter, aber kein spürbarer Verlust) */
 export const NET_MAX_LOSS = 2;
 
+/**
+ * Fahrfläche (Rechteck) an der Rampe kürzen: ragt sie über die Mündung in den Rampenkörper (Gassennetz, Prüfstand 30.11.: einige cm),
+ * endet sie an der Rampe; null, wenn kaum etwas bleibt
+ */
+function trimAtRamp(d: V[], ramp: V[]): V[] | null {
+  if (d.length !== 4 || !convexOverlap(d, ramp, 0.045)) return d;
+  const e0 = sub(d[1]!, d[0]!), e1 = sub(d[2]!, d[1]!);
+  const u = norm(Math.hypot(e0.x, e0.y) >= Math.hypot(e1.x, e1.y) ? e0 : e1), v = { x: -u.y, y: u.x };
+  const iv = (ps: V[], ax: V): [number, number] => { const ts = ps.map((p) => dot(p, ax)); return [Math.min(...ts), Math.max(...ts)]; };
+  const [a0, a1] = iv(d, u), [s0, s1] = iv(d, v), [r0, r1] = iv(ramp, u);
+  // das Ende, an dem die Rampe liegt, rückt an ihre Kante; das längere Reststück bleibt
+  // 4 cm bleiben in der Rampe (Anschluss für Fahrprüfung und Sackgassen; die Rampenprüfung duldet 5 cm)
+  const lo = r1 < a1 ? [Math.max(a0, r1 - 0.04), a1] as const : null, hi = r0 > a0 ? [a0, Math.min(a1, r0 + 0.04)] as const : null;
+  const at = (tu: number, tv: number): V => ({ x: u.x * tu + v.x * tv, y: u.y * tu + v.y * tv });
+  const box = (b0: number, b1: number, c0: number, c1: number) => ({ q: [at(b0, c0), at(b1, c0), at(b1, c1), at(b0, c1)], area: (b1 - b0) * (c1 - c0), len: b1 - b0 });
+  const opts = [lo, hi].filter((x): x is readonly [number, number] => !!x).map(([b0, b1]) => box(b0, b1, s0, s1));
+  // streift die Rampe die Fahrfläche nur seitlich (≤ 0,30 m), wird sie schmaler statt kürzer
+  const [w0, w1] = iv(ramp, v);
+  if (w1 < s1 && w1 - s0 <= 0.3) opts.push(box(a0, a1, w1, s1));
+  if (w0 > s0 && s1 - w0 <= 0.3) opts.push(box(a0, a1, s0, w0));
+  const best = opts.sort((x, y) => y.area - x.area)[0];
+  return best && best.len >= 1 ? best.q : null;
+}
+
 /** Gassennetz als GarageLayout: Plätze, Gassen und Quergassen als Fahrflächen, Rampe bleibt */
 function netGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][]): GarageLayout {
   const g = gp(props);
-  const n = garageNetIn(ensureCCW(outline), [...cores, ...obstacles], ramp, { spotWidth: g.w, spotDepth: g.d, aisleWidth: g.a });
+  const n = garageNetIn(ensureCCW(outline), [...cores, ...obstacles], ramp, { spotWidth: g.w, spotDepth: g.d, aisleWidth: g.a, ...(props.edgeWidths?.end ? { endWidth: props.edgeWidths.end } : {}) });
   const zones = ramp ? rampZones(ramp, g.a) : null;
   if (!n) return { spots: [], perimeterLines: [], rampZones: zones, arrangement: NET_ARRANGEMENT };
   return {
     spots: n.spots,
     perimeterLines: [],
-    drives: [...n.aisles, ...n.cross],
+    drives: ramp && ramp.length === 4 ? [...n.aisles, ...n.cross].map((d) => trimAtRamp(d, ramp)).filter((d): d is V[] => !!d) : [...n.aisles, ...n.cross],
     rampZones: zones,
     arrangement: NET_ARRANGEMENT,
     frame: n.angle,
@@ -1353,12 +1489,40 @@ function netGarageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: Ga
 export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props: GarageProps, obstacles: V[][] = []): GarageLayout {
   // dieselbe Garage wird beim Planen mehrfach gerechnet (Rampensuche, Größenwahl, Nebenraumzone, Statistik): Ergebnis merken
   const r3 = (q: V[]) => q.map((p) => [Math.round(p.x * 1000), Math.round(p.y * 1000)]);
-  const key = JSON.stringify([r3(outline), cores.map(r3), ramp ? r3(ramp) : null, props.spotWidth, props.spotDepth, props.aisleWidth, props.arrangement ?? null, props.land ?? null, !!props.noSplit, !!props.linkFirst, (props.access ?? []).map(r3), obstacles.map(r3), props.hint ?? null, props.maxSpotsPerRow ?? null, props.grid ?? null, props.spotAngle ?? null]);
+  const key = JSON.stringify([r3(outline), cores.map(r3), ramp ? r3(ramp) : null, props.spotWidth, props.spotDepth, props.aisleWidth, props.arrangement ?? null, props.land ?? null, !!props.noSplit, !!props.linkFirst, (props.access ?? []).map(r3), obstacles.map(r3), props.hint ?? null, props.maxSpotsPerRow ?? null, props.grid ?? null, props.spotAngle ?? null, props.edgeWidths ?? null, props.sizeVariants ?? null, props.columns ?? null, props.aisleWider ?? null, !!props.noNet]);
   const hit = layoutMemo.get(key);
   if (hit) return hit;
+  // weitere Paare Platzbreite/Gasse mitrechnen (Maßstufen, Dok. 116): das mit den meisten Plätzen gilt, bei Gleichstand das spätere
+  // (breitere Gasse bzw. breiterer Platz); nicht in internen Suchläufen
+  const variants = [
+    ...(props.aisleWider && props.aisleWider > (props.aisleWidth ?? 6.5) + 0.01 ? [{ spotWidth: props.spotWidth ?? 2.5, aisleWidth: props.aisleWider }] : []),
+    ...(props.sizeVariants ?? []),
+  ];
+  if (variants.length && !props.noSplit && !props.grid && !props.access?.length) {
+    let res = garageLayout(outline, cores, ramp, { ...props, aisleWider: null, sizeVariants: null }, obstacles);
+    for (const v of variants) {
+      const b = garageLayout(outline, cores, ramp, { ...props, ...v, aisleWider: null, sizeVariants: null }, obstacles);
+      if (b.spots.length >= res.spots.length) res = { ...b, sizes: v };
+    }
+    if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
+    layoutMemo.set(key, res);
+    return res;
+  }
   // Aufstellung „Gassennetz“ (Konzept 114, Nutzer 10.12.2026): Raster, Gassen und Rampe aus garageNet.ts
+  const walls = (l: GarageLayout): V[][] => [...cores, ...obstacles, ...(l.rampZones ? [l.rampZones.body] : ramp ? [ramp] : [])];
+  // Breite nach Lage und Stützenraster (Dok. 116 Stufe B/D): nur im Ergebnis, nicht in internen Teil- und Suchläufen (die Teile landen
+  // im Ergebnis und werden dort geprüft; Stützen würden sonst doppelt gesetzt; Rechenzeit)
+  const topLevel = !props.noSplit && !props.grid && !props.access?.length;
+  const fit0 = (l: GarageLayout): GarageLayout => (props.edgeWidths && topLevel ? { ...l, spots: fitSpotWidths(l.spots, ensureCCW(outline), walls(l), props.edgeWidths) } : l);
+  const fit = (l: GarageLayout): GarageLayout => {
+    const f = fit0(l);
+    if (!props.columns || !props.edgeWidths || !topLevel || !f.spots.length) return f;
+    const P = ensureCCW(outline), W = walls(f);
+    const c = placeColumns(f.spots, (sp) => spotSideGaps(sp, P, W), props.edgeWidths, props.spotWidth ?? 2.5, props.columns);
+    return { ...f, spots: c.spots, columns: c.columns };
+  };
   if (props.arrangement === NET_ARRANGEMENT) {
-    const res = netGarageLayout(outline, cores, ramp, props, obstacles);
+    const res = fit(netGarageLayout(outline, cores, ramp, props, obstacles));
     if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
     layoutMemo.set(key, res);
     return res;
@@ -1370,11 +1534,11 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   // Gasse); vereinzelte Plätze neben Kernen entfallen (schlecht anfahrbar) – ihre Fläche wird Nebenraum
   const blockers = [...cores, ...obstacles, ...(res0.rampZones ? [res0.rampZones.body, res0.rampZones.occupied] : ramp ? [ramp] : [])];
   const absorbed = absorbWallGaps(one, ensureCCW(outline), blockers);
-  let res: GarageLayout = { ...res0, spots: dropStraySpots(absorbed, [...cores, ...obstacles]) };
+  let res: GarageLayout = fit({ ...res0, spots: dropStraySpots(absorbed, [...cores, ...obstacles]) });
   // „Automatisch“ (Nutzer 10.12.2026): das Gassennetz tritt gegen die Reihenmuster an und gilt nur, wenn es nach derselben Bewertung
   // (Plätze, Fahrfläche) besser ist, höchstens NET_MAX_LOSS Plätze verliert und an die Rampe anschließt; nicht in Teilbereichen und internen Suchläufen
-  if (!props.arrangement && !props.noSplit && !props.grid && !props.access?.length && !props.maxSpotsPerRow && (props.spotAngle == null || props.spotAngle === 90)) {
-    const net = netGarageLayout(outline, cores, ramp, props, obstacles);
+  if (!props.arrangement && !props.noNet && !props.noSplit && !props.grid && !props.access?.length && !props.maxSpotsPerRow && (props.spotAngle == null || props.spotAngle === 90)) {
+    const net = fit(netGarageLayout(outline, cores, ramp, props, obstacles));
     if (net.spots.length >= res.spots.length - NET_MAX_LOSS && net.rampLinked !== false && layoutValue(net.spots.length, net.drives ?? []) > layoutValue(res.spots.length, res.drives ?? [])) res = net;
   }
   if (layoutMemo.size >= 400) layoutMemo.delete(layoutMemo.keys().next().value!);
@@ -1382,6 +1546,69 @@ export function garageLayout(outline: V[], cores: V[][], ramp: V[] | null, props
   return res;
 }
 const layoutMemo = new Map<string, GarageLayout>();
+
+/** Abstand (m) der Messstrahlen an der Längsseite vom Platzende – die Wand hinter dem Platz zählt nicht als seitliche Begrenzung */
+const SIDE_PROBE_END = 0.3;
+
+/**
+ * Seitlicher Abstand der Längsseiten eines Platzes zu Wand, Kern, Rampe oder Raum (m, je Seite links = Ecken 0–3, rechts = 1–2): kürzester
+ * von neun Strahlen quer zur Seite. Andere Plätze und Fahrgassen zählen nicht – sie begrenzen nicht (GaVO § 4).
+ */
+export function spotSideGaps(sp: V[], P: V[], walls: V[][]): [number, number] {
+  const f = sub(sp[1]!, sp[0]!), s = sub(sp[3]!, sp[0]!);
+  const len = Math.hypot(s.x, s.y);
+  if (len < 1e-6) return [Infinity, Infinity];
+  const u = mul(s, 1 / len);
+  // Normale der Seite nach außen: weg vom anderen Längsrand
+  let nL = { x: -u.y, y: u.x };
+  if (dot(nL, f) > 0) nL = mul(nL, -1);
+  const nR = mul(nL, -1);
+  const gap = (a: V, n: V): number => {
+    let g = Infinity;
+    const t0 = Math.min(SIDE_PROBE_END, len / 4) / len;
+    for (let i = 0; i <= 8; i++) {
+      const q = add(add(a, mul(u, (t0 + ((1 - 2 * t0) * i) / 8) * len)), mul(n, -0.005));
+      g = Math.min(g, rayCast(q, n, P) - 0.005);
+      for (const w of walls) {
+        if (w.length < 3) continue;
+        if (pointInPolygon(q, w)) return 0;
+        g = Math.min(g, rayCast(q, n, w) - 0.005);
+      }
+    }
+    return Math.max(0, g);
+  };
+  return [gap(sp[0]!, nL), gap(sp[1]!, nR)];
+}
+
+/**
+ * Breite nach Lage (Dok. 116, Nutzer 10.12.2026): ein Platz, an dessen Längsseite eine Wand, ein Kern oder die Rampe näher als
+ * `edge.gap` (Garagenverordnung 0,10 m) steht, braucht die Breite für begrenzte Plätze (`one`, an beiden Seiten `both`). Reicht seine
+ * Breite nicht, wächst er bis an das Bauteil (der Spalt kommt dazu); reicht auch das nicht, entfällt er – sein Nachbar ist dann frei.
+ * Längsparker bleiben, wie sie sind.
+ */
+export function fitSpotWidths(spots: V[][], P: V[], walls: V[][], edge: { one: number; both: number; gap: number }, out?: { widened: number; dropped: number }): V[][] {
+  const res: V[][] = [];
+  for (const sp of spots) {
+    if (sp.length !== 4) { res.push(sp); continue; }
+    const f = sub(sp[1]!, sp[0]!), s = sub(sp[3]!, sp[0]!);
+    const fl = Math.hypot(f.x, f.y), sl = Math.hypot(s.x, s.y);
+    if (sl < 1e-6 || fl > 1.8 * sl) { res.push(sp); continue; }
+    const u = mul(s, 1 / sl), fh = mul(f, 1 / fl);
+    const sinA = Math.abs(cross(fh, u));
+    const w = fl * sinA;
+    const [gl, gr] = spotSideGaps(sp, P, walls);
+    const bl = gl < edge.gap - 1e-6, br = gr < edge.gap - 1e-6;
+    const need = bl && br ? edge.both : bl || br ? edge.one : 0;
+    if (!need || w >= need - 0.01) { res.push(sp); continue; }
+    const grow = (bl ? gl : 0) + (br ? gr : 0);
+    if (w + grow < need - 0.01) { if (out) out.dropped++; continue; }
+    // bis an das Bauteil verbreitern: längs der Front, so bleibt die Front auf der Gassenkante
+    const dl = bl ? mul(fh, -gl / sinA) : { x: 0, y: 0 }, dr = br ? mul(fh, gr / sinA) : { x: 0, y: 0 };
+    res.push([add(sp[0]!, dl), add(sp[1]!, dr), add(sp[2]!, dr), add(sp[3]!, dl)]);
+    if (out) out.widened++;
+  }
+  return res;
+}
 
 /**
  * Streifen zwischen Stellplatz und Außenwand, der dem Stellplatz zugeschlagen wird: an der schmalsten Stelle höchstens WALL_GAP_MAX
@@ -1502,7 +1729,8 @@ function dropStraySpots(spots: V[][], cores: V[][]): V[][] {
   return kept.length >= 10 ? kept : spots;
 }
 
-export function spotsToWalls(spots: V[][], P: V[], blockers: V[][]): V[][] {
+/** `minSide`: seitlich wächst ein Platz nur, wenn er danach mindestens so breit ist (Breite an der Wand, fitSpotWidths) */
+export function spotsToWalls(spots: V[][], P: V[], blockers: V[][], minSide = 0): V[][] {
   const inPoly = (p: V, q: V[]) => {
     let r = false;
     for (let i = 0, j = q.length - 1; i < q.length; j = i++) {
@@ -1544,6 +1772,8 @@ export function spotsToWalls(spots: V[][], P: V[], blockers: V[][]): V[][] {
       const ea = flat ? Math.min(ha, hb) : ha, eb = flat ? Math.min(ha, hb) : hb;
       const na = add(a, mul(d, ea)), nb = add(b, mul(d, eb));
       const cand = sp.map((p, i) => (i === ia ? na : i === ib ? nb : p));
+      // seitlich (even): nur, wenn der Platz danach die Breite für einen Platz an der Wand hat
+      if (even && dist(cand[0]!, cand[1]!) < minSide - 0.01) return;
       // streifende Strahlen an Kernecken: das verlängerte Rechteck darf nichts schneiden
       if (!polygonInside(cand, P, 0.02) || others.some((q) => q.length >= 3 && convexOverlap(cand, q, 0.02))) return;
       sp[ia] = na;
@@ -2638,10 +2868,14 @@ function tidyRows(ctx: RowContext, k: GarageArrangement): RowResult | null {
     // Muster ohne Erreichbarkeit (billig) und mit (teuer): die Wertung ist höchstens die Zahl der Plätze des Musters – damit lassen
     // sich Quergassen überspringen, die nicht gewinnen können, ohne das Ergebnis zu ändern
     const rawCuts = (cuts: Iv[]) => { const opt = { ...base, cuts }; return { opt, r: rowPattern(ctx, c.ang, sp, opt, false) }; };
+    // Sackgassen erst, wenn die Wertung sie braucht (Performance 11.12.2026): Plätze minus Kernabzug ist eine obere Schranke der Wertung;
+    // reicht sie nicht, bleibt der Vergleich ohnehin falsch. Gebraucht, wird der Wert genau wie zuvor gerechnet
     const finish = ({ opt, r }: ReturnType<typeof rawCuts>): RowResult => {
       const kept = reach.filter(r.spots, ctx.depthOf);
-      return { n: kept.length, frame: c.ang, spec: sp, opt, spots: kept, drives: r.drives, lines: r.lines, dead: reach.deadEnds(kept, r.lines, r.drives), coreHits: r.coreHits };
+      let dead: ReturnType<Reach['deadEnds']> | undefined;
+      return { n: kept.length, frame: c.ang, spec: sp, opt, spots: kept, drives: r.drives, lines: r.lines, get dead() { return (dead ??= reach.deadEnds(kept, r.lines, r.drives)); }, coreHits: r.coreHits };
     };
+    const beats = (r: RowResult, thr: number) => r.spots.length - CORE_IN_AISLE * r.coreHits > thr && scoreOf(r) > thr;
     const evalCuts = (cuts: Iv[]): RowResult => finish(rawCuts(cuts));
     // Lagen der Quergassen: auf dem Raster über die ganze Länge, dazu die Mündung der Rampe
     const pos: Iv[] = [];
@@ -2656,12 +2890,14 @@ function tidyRows(ctx: RowContext, k: GarageArrangement): RowResult | null {
       for (const p of pos) {
         if (!apart(cuts, p)) continue;
         const raw = rawCuts([...cuts, p]);
-        const bound = raw.r.spots.length;
+        // Schranke der Wertung: höchstens die Plätze mit freier Gasse, abzüglich Kernen in Gassen (Performance 11.12.2026; die Auswahl
+        // bleibt gleich – übersprungen wird nur, was nicht gewinnen kann)
+        const bound = Math.min(raw.r.spots.length, reach.freeCount(raw.r.spots, ctx.depthOf)) - CORE_IN_AISLE * raw.r.coreHits;
         const one: (typeof singles)[number] = { p, raw, bound, r: null, i: singles.length };
         singles.push(one);
         if (bound <= scoreOf(next ?? cur) + 0.5) continue;
         one.r = finish(raw);
-        if (scoreOf(one.r) > scoreOf(next ?? cur) + 0.5) next = one.r;
+        if (beats(one.r, scoreOf(next ?? cur) + 0.5)) next = one.r;
       }
       // keine einzelne Quergasse hilft: je zwei (ein Rundweg braucht oft beide Enden)
       if (!next && cuts.length + 2 <= TIDY_MAX_CUTS) {
@@ -2677,7 +2913,7 @@ function tidyRows(ctx: RowContext, k: GarageArrangement): RowResult | null {
           for (let j = i + 1; j < top.length; j++) {
             if (!apart([top[i]!.p], top[j]!.p)) continue;
             const r = evalCuts([...cuts, top[i]!.p, top[j]!.p]);
-            if (scoreOf(r) > scoreOf(next ?? cur) + 0.5) next = r;
+            if (beats(r, scoreOf(next ?? cur) + 0.5)) next = r;
           }
       }
       if (!next) break;
@@ -3215,6 +3451,8 @@ export function rampAlong(outline: V[], i: number, dir: 1 | -1, wd: number, aisl
  * dort keine Lage, gibt es keine Rampe (null, 0 Plätze), und die Größenwahl vergrößert die Garage bis an die Straße.
  */
 export function bestRamp(outline: V[], cores: V[][], streetEdges: StreetEdge[], props: GarageProps, maxPerEdge = 8, fast = false, buildings: V[][] = []): { ramp: V[] | null; spots: number; cls?: number } {
+  // Rampensuche mit der schmaleren Gasse allein (Rechenzeit); die breitere rechnet erst das Layout der gewählten Rampe mit
+  props = { ...props, aisleWider: null, sizeVariants: null };
   const P = ensureCCW(outline);
   const { a } = gp(props);
   // Querschnitt der Rampe nach Land und Garagenklasse (eine Ebene zählt; Großgarage: zwei Fahrbahnen und Gehweg)
