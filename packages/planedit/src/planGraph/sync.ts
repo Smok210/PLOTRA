@@ -178,6 +178,7 @@ const fail = (why: string): null => { lastGraphFailure = why; return null; };
 /** Grund zurücksetzen (vor einer Operation, die vielleicht gar nicht bis zur Ableitung kommt) */
 export function clearGraphFailure(): void { lastGraphFailure = null; clearOpFailure(); }
 /** Grund setzen (Prüfungen vor der Ableitung, planGraphOps.ts); gibt null zurück */
+const UG_MERGE = new Set(['GARAGE', 'NEBENRAUM', 'KELLERABTEIL', 'KELLER', 'FLUR', 'HAUSANSCHLUSS', 'TECHNIK', 'FAHRRAD', 'MUELL']);
 export function setGraphFailure(why: string): null { lastGraphFailure = why; return null; }
 
 export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGraph) => boolean, opts: GraphEditOptions): GraphEditResult | null {
@@ -272,7 +273,8 @@ export function applyGraphEdit(part: FpModel, units: FpUnit[], edit: (g: WallGra
     for (const [f, a] of ov.get(r.id)!) if (a > ba) { ba = a; best = f; }
     if (!best || ba < 0.05 || !roomOfFace.has(best)) return fail(`vanish:${r.id}`); // Raum verschwindet
     const keep = roomOfFace.get(best)!;
-    if (roomById.get(keep)!.unitId !== r.unitId) return fail(`units:${r.id}`);
+    // UG: Nebenraum geht in der Tiefgarage bzw. in einem Nebenraum der anderen Gruppe auf (Nutzer 11.12.2026, isRemovableWall)
+    if (roomById.get(keep)!.unitId !== r.unitId && !(UG_MERGE.has(roomById.get(keep)!.type) && UG_MERGE.has(r.type))) return fail(`units:${r.id}`);
     // Verbinden: der Raum mit den Einbauten (Küche, Sanitär) setzt sich fort, nicht der größere ohne sie
     const prev = merged.find((m) => m.keep === keep);
     if (!prev && ov.get(r.id)!.get(best)! >= 0.5 * faceOf0.get(r.id)!.area && inFace(r.id, best) > 0 && inFace(keep, best) === 0) {

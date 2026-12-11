@@ -15,7 +15,8 @@
   import { pointInPolygon } from '../lib/util/geo';
   import type { BuildingObject, ParkingObject, TerrainModObject, ZoneObject } from '../lib/types';
   import { buildingDetailOf } from '../lib/types';
-  import { garageLayout, garageSizeProps, rampNear, rampOnStreet, rampProblem } from '@plotra/engine/garage';
+  import { garageLayout, garageSizeProps } from '@plotra/engine/garage';
+  import { followRamp, rampSiteOf } from '../lib/workspace/garageRamp';
   import { stackParts } from '@plotra/engine/stack';
   import { streetEdgesOf } from '../lib/workspace/parkingLayout';
   import { streetViewpoint } from '../lib/workspace/streetView';
@@ -1437,12 +1438,15 @@
       if (!p || !o?.properties.garage) return;
       const pr = o.properties;
       const outline = transformPoints(o.footprint.polygon, o.transformation);
-      const cores = pr.garage!.cores.map((k) => transformPoints(k, o.transformation));
-      const width = Math.max(garageSizeProps(pr).aisleWidth ?? 6.5, 5.5);
-      const ramp = rampNear(outline, p, width);
-      if (!ramp) return;
+      // Treppenräume aus den Grundrissen (garageRamp.ts); quer oder längs an der Wand, je nach Zeigerlage (rampFollow)
+      const site = rampSiteOf(o, ws.objects);
+      if (!site) return;
+      const cores = site.cores;
+      const fr = followRamp(site, p);
+      if (!fr) return;
+      const ramp = fr.ramp;
       // Zufahrt nur aus dem Straßenraum: die Einfahrt muss an einer Straßenkante der Zone liegen
-      const problem = rampProblem(outline, cores, ramp, width) ?? (rampOnStreet(ramp, streetEdgesOf(ws.objects)) ? null : 'street');
+      const problem = fr.problem;
       handleDrag.ramp = problem ? null : ramp;
       view.previewOutline(ramp, true, { p: { x: (ramp[0].x + ramp[1].x) / 2, y: (ramp[0].y + ramp[1].y) / 2 }, snapped: !problem, guides: [] });
       const n = problem ? 0 : garageLayout(outline, cores, ramp, { ...garageSizeProps(pr), arrangement: pr.garage?.arrangement ?? null, land: pr.garage?.land ?? null, maxSpotsPerRow: pr.maxSpotsPerRow ?? null, spotAngle: pr.garage?.angle ?? null }).spots.length;

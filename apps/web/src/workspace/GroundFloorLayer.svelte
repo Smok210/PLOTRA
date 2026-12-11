@@ -91,14 +91,6 @@
 </script>
 
 {#each blocks as b, bi (bi)}
-  <!-- Achsen (quer: Zahlen, längs: Buchstaben) -->
-  {#each b.axes as ax, i (i)}
-    {@const a = tf(ax.a[0], ax.a[1])}
-    {@const e = tf(ax.b[0], ax.b[1])}
-    <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={PAL.graphite50} stroke-width="0.6" stroke-dasharray="8 3 1 3" vector-effect="non-scaling-stroke" />
-    <circle cx={a[0]} cy={a[1]} r={fs * 0.55} fill={PAL.white} stroke={PAL.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
-    <text x={a[0]} y={a[1] + fs * 0.2} font-size={fs * 0.55} text-anchor="middle" fill={PAL.graphite100}>{ax.label}</text>
-  {/each}
   <path d={d(b.outline)} fill={PAL.white} stroke="none" />
   {#each b.rooms as r, i (i)}
     <path d={d(r.ring)} fill={roomColors ? FILL[r.kind] : PAL.white} stroke={PAL.graphite50} stroke-width="0.5" vector-effect="non-scaling-stroke" />
@@ -112,7 +104,7 @@
     {/each}
   {/if}
   {#each b.columns as r, i (i)}
-    <path d={d(r)} fill={PAL.graphite100} stroke="none" />
+    <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
   {/each}
 {/each}
 {#if drw?.core.length}<PlanCoreShapes shapes={drw.core} {tf} {fs} {labels} />{/if}

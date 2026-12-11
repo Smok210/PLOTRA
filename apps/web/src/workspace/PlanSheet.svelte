@@ -72,6 +72,8 @@
   import { roomAtModelPoint, roomDragPlan, roomDragStep, roomDragWiden, roomDragTarget, tidyFurniture, type NewId, type RoomDragShape, type RoomMoveCand, type RoomMoveCandidates } from '../lib/workspace/planRoomDrag';
   import PlanClearanceLayer from './PlanClearanceLayer.svelte';
   import GarageMarksLayer from './GarageMarksLayer.svelte';
+  import RampEditLayer from './RampEditLayer.svelte';
+  import { rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
@@ -1848,6 +1850,13 @@
   });
 
   /** screen point → plan units (respects the letterboxing of preserveAspectRatio) */
+  /** Rampe aus dem UG-Editor (Welt) an der Garage speichern – mit Rückgängig */
+  function commitRamp(parkingId: string, ramp: { x: number; y: number }[]) {
+    ws.update(parkingId, (x) => {
+      const q = x as ParkingObject;
+      return { ...q, properties: { ...q.properties, garage: { ...q.properties.garage!, ramp: rampToLocal(q, ramp) } } } as typeof x;
+    });
+  }
   function toPlan(clientX: number, clientY: number): { x: number; y: number } | null {
     const m = svgEl?.getScreenCTM();
     if (!m || !svgEl) return null;
@@ -3062,17 +3071,10 @@
                 {#if h.det.length}
                   <DetailedPlanLayer items={h.det} tf={h.tf} fs={ctxFs} labels={plan.layers.labels} roomColors={plan.layers.roomColors} {order} selectedKey={null} onselect={() => openHouse(h.b.id)} />
                   {#if h.gp}
-                    <!-- EG: Achsen, Stützen und Briefkästen wie beim gewählten Haus -->
+                    <!-- EG: Stützen und Briefkästen wie beim gewählten Haus -->
                     <g pointer-events="none">
                       {#each h.gp.blocks as gb, gi (gi)}
-                        {#each gb.axes as ax, i (i)}
-                          {@const a = h.tf(ax.a[0], ax.a[1])}
-                          {@const e = h.tf(ax.b[0], ax.b[1])}
-                          <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={SK.graphite50} stroke-width="0.6" stroke-dasharray="8 3 1 3" vector-effect="non-scaling-stroke" />
-                          <circle cx={a[0]} cy={a[1]} r={ctxFs * 0.55} fill={SK.white} stroke={SK.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
-                          <text x={a[0]} y={a[1] + ctxFs * 0.2} font-size={ctxFs * 0.55} text-anchor="middle" fill={SK.graphite100}>{ax.label}</text>
-                        {/each}
-                        {#each gb.columns as r, i (i)}<path d={dTf(r, h.tf)} fill={SK.graphite100} stroke="none" />{/each}
+                        {#each gb.columns as r, i (i)}<path d={dTf(r, h.tf)} fill={SK.white} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
                         {#each gb.mailboxes as m, i (i)}<path d={dTf(m.ring, h.tf)} fill={SK.graphite50} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />{/each}
                       {/each}
                     </g>
@@ -3172,19 +3174,16 @@
             {#if groundLv}
               <!-- UG: Rampe, Fahrpfeile, Stützen (nicht bearbeitbar; die Stellplätze sind Bauteile des Modells, basementModel.ts) -->
               <GarageMarksLayer garages={groundLv.garages} tf={rot} ink={SK.graphite100} fill={SK.fog10} />
+              {#if editing && building && !ws.readOnly}
+                <!-- Rampe ziehen (Nutzer 11.12.2026: „Mache die Rampe beweglich … im Editor“) -->
+                <RampEditLayer {building} objects={ws.objects} garages={groundLv.garages} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitRamp} />
+              {/if}
             {/if}
             {#if groundGp}
               <!-- EG: Stützen und Briefkästen wie im EG-Blatt (nicht bearbeitbar; ohne Zeigerereignisse, der Editor greift durch) -->
               <g pointer-events="none">
                 {#each groundGp.blocks as gb, gi (gi)}
-                  {#each gb.axes as ax, i (i)}
-                    {@const a = rot(ax.a[0], ax.a[1])}
-                    {@const e = rot(ax.b[0], ax.b[1])}
-                    <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={SK.graphite50} stroke-width="0.6" stroke-dasharray="8 3 1 3" vector-effect="non-scaling-stroke" />
-                    <circle cx={a[0]} cy={a[1]} r={fs * 0.55} fill={SK.white} stroke={SK.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
-                    <text x={a[0]} y={a[1] + fs * 0.2} font-size={fs * 0.55} text-anchor="middle" fill={SK.graphite100}>{ax.label}</text>
-                  {/each}
-                  {#each gb.columns as r, i (i)}<path d={d(r)} fill={SK.graphite100} stroke="none" />{/each}
+                  {#each gb.columns as r, i (i)}<path d={d(r)} fill={SK.white} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />{/each}
                   {#each gb.mailboxes as m, i (i)}<path d={d(m.ring)} fill={SK.graphite50} stroke={SK.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke"><title>{t('Mailboxes')}: {m.columns * 5}</title></path>{/each}
                 {/each}
               </g>

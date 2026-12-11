@@ -151,12 +151,16 @@ function fixedReason(part: FpModel, wallId: string): string {
  */
 export function isRemovableWall(part: FpModel, wallId: string): boolean {
   const w = part.walls.find((x) => x.id === wallId);
-  if (!w || w.kind !== 'innen' || !(w.thickness > 0)) return false;
-  if (isUserWall(w)) return true;
+  if (!w || (w.kind !== 'innen' && w.kind !== 'trenn') || !(w.thickness > 0)) return false;
+  if (w.kind === 'innen' && isUserWall(w)) return true;
   if (!w.roomLeft || !w.roomRight) return false;
   const rl = part.rooms.find((r) => r.id === w.roomLeft), rr = part.rooms.find((r) => r.id === w.roomRight);
-  return !!rl && !!rr && !!rl.unitId && rl.unitId === rr.unitId;
+  if (w.kind === 'innen') return !!rl && !!rr && !!rl.unitId && rl.unitId === rr.unitId;
+  // UG (Nutzer 11.12.2026: „Wände im UG lassen sich nicht löschen“): Wand zwischen Nebenraum und Tiefgarage bzw. zwei Nebenräumen
+  // verschiedener Gruppen – der Raum geht in der Garage bzw. im Nachbarn auf. Treppenraum und Schleuse behalten ihre Wände (Brandschutz).
+  return w.kind === 'trenn' && !!rl && !!rr && UG_FREE.has(rl.type) && UG_FREE.has(rr.type) && (rl.type !== 'GARAGE' || rr.type !== 'GARAGE');
 }
+const UG_FREE = new Set(['GARAGE', 'NEBENRAUM', 'KELLERABTEIL', 'KELLER', 'FLUR', 'HAUSANSCHLUSS', 'TECHNIK', 'FAHRRAD', 'MUELL']);
 
 /**
  * Nutzer 29.11.2026 (Kochnische offen zum Wohnen, beim Löschen wuchs das Bad): offene Grenze zweier Räume einer Wohnung (virtuelle Wand,

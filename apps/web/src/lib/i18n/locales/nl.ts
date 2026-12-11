@@ -5566,5 +5566,10 @@ const dict: Record<string, string> = {
   "Failed to start the batch.": "De batch kon niet worden gestart.",
   "Too many images for one batch. Choose fewer steps.": "Te veel beelden voor één batch. Kies minder stappen.",
   "This browser cannot record video.": "Deze browser kan geen video opnemen.",
+  "Ramp partly under the building ({p} %)": "Hellingbaan deels onder het gebouw ({p} %)",
+  "Ramp along the wall": "Hellingbaan langs de wand",
+  "Ramp across the wall": "Hellingbaan haaks op de wand",
+  "Move the garage ramp": "Hellingbaan verplaatsen",
+  "Drag to move the garage ramp": "Slepen om de hellingbaan te verplaatsen",
 };
 export default dict;

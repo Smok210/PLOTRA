@@ -283,14 +283,6 @@
         {#each neighbours as r, i (i)}<path d={d(r)} fill={PAL.fog10} stroke={PAL.graphite75} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
         {#each site as r, i (i)}<path d={d(r)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-dasharray="10 3 2 3" vector-effect="non-scaling-stroke" />{/each}
         {#each blocks as b, bi (bi)}
-          <!-- Achsen (quer: Zahlen, längs: Buchstaben) -->
-          {#each b.axes as ax, i (i)}
-            {@const a = rot(ax.a[0], ax.a[1])}
-            {@const e = rot(ax.b[0], ax.b[1])}
-            <line x1={a[0]} y1={a[1]} x2={e[0]} y2={e[1]} stroke={PAL.graphite50} stroke-width="0.6" stroke-dasharray="8 3 1 3" vector-effect="non-scaling-stroke" />
-            <circle cx={a[0]} cy={a[1]} r={fs * 0.55} fill={PAL.white} stroke={PAL.graphite75} stroke-width="0.7" vector-effect="non-scaling-stroke" />
-            <text x={a[0]} y={a[1] + fs * 0.2} font-size={fs * 0.55} text-anchor="middle" fill={PAL.graphite100}>{ax.label}</text>
-          {/each}
           <path d={d(b.outline)} fill={PAL.white} stroke="none" />
           <!-- Räume wie im Regelgeschoss: weiß, mit „Raumfarben“ nach Raumart; feine Raumkante -->
           {#each b.rooms as r, i (i)}
@@ -306,7 +298,7 @@
             {/each}
           {/if}
           {#each b.columns as r, i (i)}
-            <path d={d(r)} fill={PAL.graphite100} stroke="none" />
+            <path d={d(r)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
           {/each}
         {/each}
         <!-- Kerne aus dem Regelgeschoss: Treppe, Podest, Aufzug, Schacht wie oben gezeichnet -->

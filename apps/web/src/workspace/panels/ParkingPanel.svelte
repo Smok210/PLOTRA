@@ -9,7 +9,7 @@
   import { PARKING_ANGLES, PARKING_DEFAULTS, availableTypologies, minAisleWidth, type ParkingTypology } from '@plotra/engine/parking';
   import { getWorkspace } from '../../lib/workspace/context';
   import { groundParkingLayout, plannedGarageLevels, streetEdgesOf } from '../../lib/workspace/parkingLayout';
-  import { GARAGE_ARRANGEMENTS, bestRamp, garageArrangements, garageLayout, garageSizeProps, rampOnStreet } from '@plotra/engine/garage';
+  import { GARAGE_ARRANGEMENTS, garageArrangements, garageLayout, garageSizeProps, rampOnStreet } from '@plotra/engine/garage';
   import { t } from '../../lib/i18n/index.svelte';
   import { tooltip } from '../../lib/actions/tooltip';
   import { formatNumber } from '../../lib/util/math';
@@ -18,6 +18,7 @@
   import { planEditor } from '../../lib/workspace/planEditor.svelte';
   import { garageIdUnder } from '../../lib/workspace/basementPlan';
   import { planSpotDelta } from '../../lib/workspace/planSpots.svelte';
+  import { autoRampOf, rampToLocal } from '../../lib/workspace/garageRamp';
 
   let { parking }: { parking: ParkingObject } = $props();
   const ws = getWorkspace();
@@ -75,12 +76,10 @@
   /** place the ramp where it costs the fewest spots – only at a street edge (Zufahrt aus dem Straßenraum) */
   function autoRamp() {
     if (!garage) return;
-    const t0 = parking.transformation;
-    const toW = (q: { x: number; y: number }[]) => transformPoints(q, t0);
-    const r = bestRamp(world, garage.cores.map(toW), streetEdgesOf(ws.objects), { ...garageSizeProps(p), arrangement: garage.arrangement ?? null, land: garage.land ?? null, maxSpotsPerRow: p.maxSpotsPerRow ?? null, spotAngle: garage.angle ?? null });
-    if (!r.ramp) return;
-    const rel = r.ramp.map((q) => ({ x: +(q.x - t0.position.x).toFixed(3), y: +(q.y - t0.position.y).toFixed(3) }));
-    set({ garage: { ...garage, ramp: rel, spotsPerLevel: r.spots } });
+    // mit den Treppenräumen aus den Grundrissen und den Gebäuden darüber (garageRamp.ts), nicht mit den Kernen der Generierung
+    const r = autoRampOf(parking as ParkingObject, ws.objects, false);
+    if (!r) return;
+    set({ garage: { ...garage, ramp: rampToLocal(parking as ParkingObject, r.ramp), spotsPerLevel: r.spots } });
   }
 
   // Aufstellung der Tiefgarage (Nutzer 20.11.2026): senkrecht oder schräg, Fahrgassen längs oder quer zur langen Seite –

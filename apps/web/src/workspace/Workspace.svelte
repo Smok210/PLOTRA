@@ -54,6 +54,7 @@
   import { basementPlan, planCoreProps, type PlanCoreProps } from '../lib/workspace/basementPlan';
   import { cellarUnitsFromPlans } from '../lib/workspace/cellarUnits';
   import BasementSheet from './BasementSheet.svelte';
+  import { autoRampOf, rampHitsCore, rampToLocal } from '../lib/workspace/garageRamp';
   import { commercialGroundBlocks, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { groundFloorEditable, groundPlansOf } from '../lib/workspace/groundFloorModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
@@ -69,7 +70,7 @@
   import { variantName } from '../lib/workspace/variants';
   import { markProjectOpened } from '../lib/stores/recentProjects';
   import { uid, deepClone } from '../lib/util/math';
-  import type { BuildingObject, ContextBuildingNormalized, PlotraObject } from '../lib/types';
+  import type { BuildingObject, ContextBuildingNormalized, ParkingObject, PlotraObject } from '../lib/types';
   import { t, tServer } from '../lib/i18n/index.svelte';
 
   let { params }: { params: Record<string, string> } = $props();
@@ -202,6 +203,27 @@
       if (JSON.stringify([cur.planCores ?? null, cur.landingEdges ?? null]) !== JSON.stringify([pc.planCores, pc.landingEdges])) changes.push([o.id, pc]);
     }
     if (changes.length) untrack(() => changes.forEach(([id, pc]) => ws.update(id, (x) => ({ ...x, properties: { ...x.properties, ...pc } }) as typeof x, { record: false })));
+  });
+  // Rampe gegen die Treppenräume aus den Grundrissen (Nutzer 11.12.2026: „Die Rampe ist so gelegt worden, dass sie ein Treppenhaus
+  // durchquert“): die Generierung kennt nur die Kerne der Baukörper; schneidet die gespeicherte Rampe einen Treppenraum des UG-Plans,
+  // wählt die Engine eine neue Lage mit diesen Kernen (je Lage einmal, ohne Eintrag in der Rückgängig-Liste)
+  const rampTried = new Set<string>();
+  $effect(() => {
+    if (ws.readOnly || ws.shareToken) return;
+    const objs = ws.objects;
+    for (const o of objs) {
+      if (o.type !== 'parking' || !(o as ParkingObject).properties.garage?.ramp) continue;
+      const po = o as ParkingObject;
+      const key = JSON.stringify([po.id, po.properties.garage!.ramp, objs.map((x) => (x.type === 'building' ? (x.properties as { planCores?: unknown }).planCores ?? null : null))]);
+      if (rampTried.has(key)) continue;
+      rampTried.add(key);
+      if (!rampHitsCore(po, objs)) continue;
+      untrack(() => {
+        const r = autoRampOf(po, objs);
+        if (!r) return;
+        ws.update(po.id, (x) => { const q = x as ParkingObject; return { ...q, properties: { ...q.properties, garage: { ...q.properties.garage!, ramp: rampToLocal(q, r.ramp) } } } as typeof x; }, { record: false });
+      });
+    }
   });
 
   $effect(() => {

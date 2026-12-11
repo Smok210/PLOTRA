@@ -1,0 +1,57 @@
+// Rampe der Tiefgarage mit den Kernen des UG-Plans (Nutzer 11.12.2026: „Die Rampe ist so gelegt worden, dass sie ein Treppenhaus
+// durchquert und etwas unter dem Gebäude herausschaut … Mache die Rampe beweglich, sodass sie auch selber platziert werden kann im
+// Editor“). Die Generierung legt die Rampe mit den Kernen der Baukörper; der UG-Plan zeigt die Treppenräume aus den Grundrissen
+// (garageCoresOf) – Ziehen, Neuwahl und Prüfung rechnen deshalb mit diesen.
+import { garageRampSite } from '@plotra/engine/basement';
+import { bestRamp, convexOverlap, garageSizeProps, rampFollow, type GarageProps } from '@plotra/engine/garage';
+import type { ParkingObject, Point2, PlotraObject } from '../types';
+import { transformPoints } from '../util/geo';
+import { toLocalPoint } from './complexes';
+import { streetEdgesOf } from './parkingLayout';
+
+export type RampSite = { outline: Point2[]; cores: Point2[][]; buildings: Point2[][]; width: number; props: GarageProps; streets: ReturnType<typeof streetEdgesOf> };
+
+/** Rampenbreite wie beim Ziehen in der Karte: die Fahrgasse, mindestens 5,5 m */
+export const rampWidthOf = (o: ParkingObject): number => Math.max(garageSizeProps(o.properties).aisleWidth ?? 6.5, 5.5);
+
+export function rampSiteOf(o: ParkingObject, objects: readonly PlotraObject[]): RampSite | null {
+  const s = garageRampSite(o as never, objects as never);
+  if (!s) return null;
+  const g = o.properties.garage!;
+  return {
+    ...s,
+    width: rampWidthOf(o),
+    props: { ...garageSizeProps(o.properties), arrangement: g.arrangement ?? null, land: g.land ?? null, maxSpotsPerRow: o.properties.maxSpotsPerRow ?? null, spotAngle: g.angle ?? null },
+    streets: streetEdgesOf(objects)
+  };
+}
+
+/** gespeicherte Rampe in Weltkoordinaten (null ohne Rampe) */
+export function storedRamp(o: ParkingObject): Point2[] | null {
+  const r = o.properties.garage?.ramp;
+  return r && r.length === 4 ? transformPoints(r, o.transformation) : null;
+}
+
+/** Rampe (Welt) → Garagenkoordinaten, wie sie gespeichert wird */
+export const rampToLocal = (o: ParkingObject, ramp: readonly Point2[]): Point2[] => ramp.map((q) => { const l = toLocalPoint(q, o.transformation); return { x: +l.x.toFixed(3), y: +l.y.toFixed(3) }; });
+
+/** schneidet die gespeicherte Rampe einen Treppenraum des UG-Plans? */
+export function rampHitsCore(o: ParkingObject, objects: readonly PlotraObject[]): boolean {
+  const r = storedRamp(o);
+  if (!r) return false;
+  const s = garageRampSite(o as never, objects as never);
+  return !!s && s.cores.some((k) => k.length >= 3 && convexOverlap(r, k, 0.05));
+}
+
+/** neue Rampenlage mit den Kernen des UG-Plans (schnelle Schätzung der Engine), null wenn keine geht */
+export function autoRampOf(o: ParkingObject, objects: readonly PlotraObject[], fast = true): { ramp: Point2[]; spots: number } | null {
+  const s = rampSiteOf(o, objects);
+  if (!s) return null;
+  const r = bestRamp(s.outline, s.cores, s.streets, s.props, 8, fast, s.buildings);
+  return r.ramp ? { ramp: r.ramp, spots: r.spots } : null;
+}
+
+/** Rampenlage am Zeiger `p` (Welt) */
+export function followRamp(s: RampSite, p: Point2) {
+  return rampFollow(s.outline, s.cores, p, s.width, s.streets, s.buildings);
+}

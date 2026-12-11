@@ -5566,5 +5566,10 @@ const dict: Record<string, string> = {
   "Failed to start the batch.": "Impossibile avviare il lotto.",
   "Too many images for one batch. Choose fewer steps.": "Troppe immagini per un lotto. Scegli meno passaggi.",
   "This browser cannot record video.": "Questo browser non può registrare video.",
+  "Ramp partly under the building ({p} %)": "Rampa in parte sotto l'edificio ({p} %)",
+  "Ramp along the wall": "Rampa lungo il muro",
+  "Ramp across the wall": "Rampa trasversale al muro",
+  "Move the garage ramp": "Spostare la rampa",
+  "Drag to move the garage ramp": "Trascinare per spostare la rampa",
 };
 export default dict;
