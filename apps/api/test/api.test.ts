@@ -1002,6 +1002,237 @@ describe('render, chat, misc', () => {
     }
   });
 
+  it('render in layers (Dok. 115 Stufe B): plate cached, building via mask, pick and fix a surface', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const W = 40;
+    const H = 30;
+    const img = (fill: (x: number, y: number) => [number, number, number]) => {
+      const px = Buffer.alloc(W * H * 4);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const [r, g, b] = fill(x, y);
+          px.set([r, g, b, 255], (y * W + x) * 4);
+        }
+      return encodePng(W, H, px).toString('base64');
+    };
+    const inHouse = (x: number, y: number) => x >= 10 && x < 20 && y >= 5 && y < 25;
+    const environment = img(() => [160, 160, 160]);
+    const capture = img((x, y) => (inHouse(x, y) ? [176, 64, 48] : [160, 160, 160]));
+    const partMap = img((x, y) => (inHouse(x, y) ? [10, 10, 60] : [0, 0, 0]));
+    const answer = img((x, y) => (inHouse(x, y) ? [150, 60, 45] : [120, 150, 110]));
+    const calls: any[] = [];
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        calls.push({ url, body: JSON.parse(String(init.body)) });
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data: answer } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 100, credits_license_max = 100 WHERE email = ?").run(email);
+      const license = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const body = {
+        evaluationId: evaluation._id,
+        style: 'photorealistic',
+        capture,
+        layered: true,
+        environment,
+        partMap,
+        partLegend: [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'panel:redBrick' }],
+        partPositions: { b1: { x: -0.2, y: 0 } },
+        outputSize: '1K',
+      };
+      const r1 = await request(app).post('/api/render/image').set(bearer(token)).send(body).expect(200);
+      // Platte (ohne Rollen) + Einsetzen (Grundbild + Maske), beide mit Nano Banana 3, ohne Temperatur
+      expect(calls[0].url).toContain('gemini-nano-banana-3:generateContent');
+      expect(calls[0].body.contents[0].parts[0].text).toContain('do not add any building there');
+      expect(calls[0].body.generationConfig.temperature).toBeUndefined();
+      const insert = calls[1].body.contents[0].parts;
+      expect(insert[0].text).toMatch(/^Edit only the white area of the mask/);
+      expect(insert[1].imageMetadata).toEqual({ referenceType: 'BASE_IMAGE' });
+      expect(insert[2].imageMetadata).toEqual({ referenceType: 'MASK' });
+      expect(calls[1].body.generationConfig.thinkingConfig).toEqual({ thinkingLevel: 'HIGH' });
+      expect(r1.body).toMatchObject({ layered: true, plateCached: false, editableParts: true });
+      await request(app).get(r1.body.layers.environmentUrl).expect(200);
+      await request(app).get(r1.body.layers.buildingUrl).expect(200).expect('Content-Type', /png/);
+      expect(await license()).toBe(100 - 6);
+
+      // gleiche Ansicht: Platte aus dem Zwischenspeicher, nur ein Bild abgerechnet
+      calls.length = 0;
+      const r2 = await request(app).post('/api/render/image').set(bearer(token)).send(body).expect(200);
+      expect(r2.body.plateCached).toBe(true);
+      expect(calls[0].body.contents[0].parts[1].imageMetadata).toEqual({ referenceType: 'BASE_IMAGE' });
+      expect(await license()).toBe(100 - 9);
+
+      // Fläche anklicken und nachbessern
+      const hit = await request(app).post(`/api/render/${r2.body._id}/part`).set(bearer(token)).send({ x: 15 / W, y: 15 / H }).expect(200);
+      expect(hit.body.part).toEqual({ building: 1, part: 'walls', material: 'panel:redBrick' });
+      expect((await request(app).post(`/api/render/${r2.body._id}/part`).set(bearer(token)).send({ x: 0.9, y: 0.9 }).expect(200)).body.part).toBeNull();
+      calls.length = 0;
+      const fixed = await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 15 / W, y: 15 / H, material: 'panel:whiteRender' }).expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].body.contents[0].parts[0].text).toContain('white mineral render');
+      expect(fixed.body).toMatchObject({ fixedFrom: r2.body._id, fix: { part: 'walls', from: 'panel:redBrick', to: 'panel:whiteRender' }, editableParts: true });
+      expect(fixed.body.layers).toBeTruthy();
+      expect(await license()).toBe(100 - 9 - 2);
+      const again = await request(app).post(`/api/render/${fixed.body._id}/part`).set(bearer(token)).send({ x: 15 / W, y: 15 / H }).expect(200);
+      expect(again.body.part.material).toBe('panel:whiteRender');
+      await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.9, y: 0.9, material: 'panel:whiteRender' }).expect(404);
+      await request(app).post(`/api/render/${r2.body._id}/fix`).set(bearer(token)).send({ x: 0.5, y: 0.5, material: 'panel:gold' }).expect(400);
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
+  it('movable trees (Dok. 115 Stufe C, Dok. 117 E2–E4): sprites, plant, rearrange for free, shadow step for credits', async () => {
+    const realFetch = globalThis.fetch;
+    const prev = { ...ctx.cfg };
+    const W = 40;
+    const H = 30;
+    const img = (fill: (x: number, y: number) => [number, number, number] | [number, number, number, number]) => {
+      const px = Buffer.alloc(W * H * 4);
+      for (let y = 0; y < H; y++)
+        for (let x = 0; x < W; x++) {
+          const c = fill(x, y);
+          px.set(c.length === 4 ? c : [...c, 255], (y * W + x) * 4);
+        }
+      return encodePng(W, H, px).toString('base64');
+    };
+    const crown = (x: number, y: number) => (x - 30) ** 2 + (y - 10) ** 2 <= 16;
+    const shade = (x: number, y: number) => x >= 32 && x < 37 && y >= 14 && y < 17;
+    const grey = img(() => [170, 170, 170]);
+    const withTree = img((x, y) => (crown(x, y) ? [60, 120, 50] : shade(x, y) ? [110, 110, 110] : [170, 170, 170]));
+    const treeMap = img((x, y) => (crown(x, y) ? [0, 1, 200] : [0, 0, 0]));
+    // vollständiger Baum als Sprite: Krone + Stamm, Rest durchsichtig
+    const sprite = img((x, y) => (crown(x, y) || (x === 30 && y > 13 && y <= 15) ? [60, 120, 50, 255] : [0, 0, 0, 0]));
+    const planted = img((x, y) => ((x - 12) ** 2 + (y - 12) ** 2 <= 16 || (x === 12 && y > 14 && y <= 18) ? [50, 110, 40, 255] : [0, 0, 0, 0]));
+    let answer = withTree;
+    const calls: any[] = [];
+    const kindOf = (c: any) => (c.generationConfig.imageConfig.background ? 'sprite' : c.contents[0].parts.some((p: any) => p.imageMetadata?.referenceType === 'MASK') ? 'mask' : 'render');
+    try {
+      ctx.cfg.geminiApiKey = 'test-key';
+      vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
+        const c = JSON.parse(String(init.body));
+        calls.push(c);
+        const text = c.contents[0].parts[0].text as string;
+        const data = kindOf(c) === 'sprite' ? (text.includes('Create ') ? planted : sprite) : answer;
+        return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ inlineData: { mimeType: 'image/png', data } }] } }] }), { status: 200 });
+      });
+      const { token, email } = await signupAndLogin();
+      const { evaluation } = await ownScenario(token);
+      ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 100, credits_license_max = 100 WHERE email = ?").run(email);
+      const license = async () => (await request(app).get('/api/user/credits').set(bearer(token))).body.license as number;
+      const tree = { key: 1, id: 't1', kind: 'scenario', foot: { x: 30 / W, y: 14 / H }, top: { x: 30 / W, y: 6 / H }, world: { x: 5, y: 0, z: -3 }, height: 8 };
+      const viewProj = Array.from({ length: 16 }, (_, i) => (i % 5 ? 0 : 1));
+      const r = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: withTree, treeMap, withoutTrees: grey, trees: [tree], viewProj, outputSize: '1K' })
+        .expect(200);
+      expect(r.body.movableTrees).toBe(true);
+      expect(r.body.trees).toBeUndefined();
+      const c0 = await license();
+
+      // verschiebbar machen: ein Maskenschritt „Bäume entfernen“ und parallel je Baum ein vollständiges Objekt mit Transparenz
+      answer = grey;
+      calls.length = 0;
+      const t = await request(app).post(`/api/render/${r.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      expect(calls.map(kindOf).sort()).toEqual(['mask', 'sprite']);
+      const cut = calls.find((c) => kindOf(c) === 'sprite');
+      expect(cut.generationConfig.imageConfig.background).toBe('TRANSPARENT');
+      expect(cut.contents[0].parts[0].text).toContain('Complete the parts of the object that are hidden');
+      expect(cut.contents[0].parts.filter((p: any) => p.inlineData)).toHaveLength(2);
+      expect(calls.find((c) => kindOf(c) === 'mask').contents[0].parts[0].text).toContain('remove every tree');
+      expect(t.body.movableTrees).toBeUndefined();
+      expect(t.body.trees.layers).toHaveLength(1);
+      const layer = t.body.trees.layers[0];
+      expect(layer).toMatchObject({ key: 1, id: 't1', kind: 'scenario', placed: true });
+      expect(layer.area).toBeUndefined();
+      // Rahmen = Deckung des Sprites (Krone 26…34, Stamm bis Zeile 15)
+      expect(layer.bbox.x).toBeCloseTo(26 / W, 2);
+      expect(layer.bbox.y + layer.bbox.h).toBeCloseTo(16 / H, 2);
+      expect(t.body.trees.viewProj).toEqual(viewProj);
+      await request(app).get(layer.url).expect(200).expect('Content-Type', /png/);
+      await request(app).get(t.body.trees.clearedUrl).expect(200);
+      expect(await license()).toBe(c0 - 2);
+      // zweimal kostet nichts mehr
+      await request(app).post(`/api/render/${r.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      expect(await license()).toBe(c0 - 2);
+
+      // neu pflanzen: ein Bild mit Transparenz, auf Fuß und Höhe gesetzt, noch nicht im Bild
+      calls.length = 0;
+      const pl = await request(app)
+        .post(`/api/render/${r.body._id}/plant`)
+        .set(bearer(token))
+        .send({ x: 10 / W, y: 25 / H, heightFrac: 0.4, world: { x: 1, y: 0, z: 2 }, height: 10, species: 'lime' })
+        .expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].contents[0].parts[0].text).toContain('Create a mature lime tree');
+      const added = pl.body.trees.layers.find((l: any) => l.key === 2);
+      expect(added).toMatchObject({ placed: false, type: 'lime', foot: { x: 10 / W, y: 25 / H } });
+      // unterster Punkt auf dem Fuß, Höhe = 40 % der Bildhöhe
+      expect(added.bbox.y + added.bbox.h).toBeCloseTo(25 / H, 2);
+      expect(added.bbox.h).toBeCloseTo(0.4, 2);
+      expect(await license()).toBe(c0 - 3);
+      await request(app).post(`/api/render/${r.body._id}/plant`).set(bearer(token)).send({ x: 2, y: 0.5, heightFrac: 0.4, world: { x: 1, y: 0, z: 2 }, height: 10 }).expect(400);
+
+      // verschieben ohne Schattenschritt: frei, kein Modellaufruf; der gepflanzte Baum kommt mit ins Bild
+      calls.length = 0;
+      const a = await request(app)
+        .post(`/api/render/${r.body._id}/arrange`)
+        .set(bearer(token))
+        .send({ moves: [{ key: 1, x: 10 / W, y: 14 / H, scale: 1 }] })
+        .expect(200);
+      expect(calls).toHaveLength(0);
+      expect(await license()).toBe(c0 - 3);
+      expect(a.body.arrangedFrom).toBe(r.body._id);
+      const moved = a.body.trees.layers.find((l: any) => l.key === 1);
+      expect(moved.foot.x).toBeCloseTo(10 / W);
+      expect(moved.bbox.x).toBeCloseTo(layer.bbox.x - 20 / W);
+      expect(a.body.trees.layers.every((l: any) => l.placed)).toBe(true);
+      await request(app).get(moved.url).expect(200);
+      const out = await request(app).get(a.body.imageUrl).buffer(true).expect(200);
+      expect(out.body.length).toBeGreaterThan(50);
+
+      // mit Schattenschritt und Löschen: ein Maskenschritt, kostet wie eine Nachbesserung; gelöschte Ebene fällt weg
+      answer = grey;
+      calls.length = 0;
+      const b2 = await request(app)
+        .post(`/api/render/${a.body._id}/arrange`)
+        .set(bearer(token))
+        .send({ moves: [{ key: 1, x: 20 / W, y: 20 / H, scale: 1.2 }, { key: 2, x: 0, y: 0, scale: 1, remove: true }], blend: true })
+        .expect(200);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].contents[0].parts[0].text).toContain('cast shadows');
+      expect(await license()).toBe(c0 - 5);
+      expect(b2.body.trees.layers.map((l: any) => l.key)).toEqual([1]);
+      await request(app).post(`/api/render/${b2.body._id}/arrange`).set(bearer(token)).send({ moves: [] }).expect(400);
+
+      // Innenansicht (Stufe D): Raumangaben im Prompt, Möbel als vollständige Objekte mit eigenem Entfernen-Prompt
+      answer = withTree;
+      calls.length = 0;
+      const chair = { ...tree, kind: 'furniture', type: 'sofa', id: 'f1' };
+      const ri = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: withTree, treeMap, withoutTrees: grey, trees: [chair], viewProj, outputSize: '1K', interior: { roomType: 'WOHNEN', furniture: ['sofa'], hasView: true, windowFacings: ['south'] } })
+        .expect(200);
+      expect(calls[0].contents[0].parts.find((x: any) => x.text).text).toContain('3D clay model of exactly this room');
+      expect(ri.body.interior.roomType).toBe('WOHNEN');
+      answer = grey;
+      calls.length = 0;
+      const ti = await request(app).post(`/api/render/${ri.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      expect(calls.find((c) => kindOf(c) === 'mask').contents[0].parts[0].text).toContain('remove every piece of furniture');
+      expect(calls.find((c) => kindOf(c) === 'sprite').contents[0].parts[0].text).toContain('the sofa');
+      expect(ti.body.trees.layers[0]).toMatchObject({ kind: 'furniture', type: 'sofa' });
+    } finally {
+      vi.stubGlobal('fetch', realFetch);
+      Object.assign(ctx.cfg, prev);
+    }
+  });
+
   it('signup protection: disposable domains, accounts per network, Turnstile', async () => {
     const realFetch = globalThis.fetch;
     const prev = { ...ctx.cfg };

@@ -35,6 +35,8 @@ type Axes = Map<string, { A: Pt; B: Pt }>;
 export let opFailure: string | null = null;
 const no = (why: string): false => { opFailure = why; return false; };
 export function clearOpFailure(): void { opFailure = null; }
+/** Grund wiederherstellen (planEdit.ts: Zwischenstand aus dem Speicher) */
+export function restoreOpFailure(why: string | null): void { opFailure = why; }
 const snapshot = (g: WallGraph): Axes => new Map([...g.walls.values()].map((w) => { const ax = wallAxis(g, w); return [w.id, { A: ax.A, B: ax.B }]; }));
 
 /** Knoten, die im Inneren der (alten) Achse einer Wand liegen */

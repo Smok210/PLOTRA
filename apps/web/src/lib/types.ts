@@ -408,6 +408,18 @@ export interface Render {
   materialFidelity?: { score: number; misses: { building: number; part: string; material: string }[] } | null;
   attempts?: number;
   elapsedMs?: number;
+  /** Ebenen (Dok. 115 Stufe B): Umgebungsplatte und Gebäudeebene (RGBA) */
+  layers?: { environmentUrl: string; buildingUrl: string };
+  /** Bauteilkarte vorhanden: Flächen im Ergebnis lassen sich anklicken und nachbessern */
+  editableParts?: boolean;
+  /** Umgebungsplatte kam aus dem Zwischenspeicher (nur ein Bild abgerechnet) */
+  plateCached?: boolean;
+  /** Stufe C: Bäume lassen sich freistellen (Baumkarte vorhanden, noch nicht freigestellt) */
+  movableTrees?: boolean;
+  /** Innenansicht (Dok. 115 Stufe D): Raumangaben der Aufnahme */
+  interior?: { roomType: string; roomLabel?: string };
+  /** Stufe C: freigestellte Bäume – baumfreie Platte, Projektion der Aufnahme, Ebenen mit Rahmen und Fuß */
+  trees?: { clearedUrl: string; viewProj: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
   [k: string]: unknown;
 }
 

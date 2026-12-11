@@ -263,7 +263,8 @@ describe('bisherige Operationen: Graph = bisherige Polygonrechnung', () => {
   for (const [name, v, skew] of [['neustadt', neustadt, false], ['haus2', haus2, false], ['staging-848a', load('planModel-staging-848a'), false], ['ecke84', ecke84, true], ['gebaeudefuge', load('planModel-g3-block3-gebaeudefuge'), true]] as const) {
     // seit 22.11. auch Kernwände (Treppenhaus): Graph und Polygonrechnung führen Räume und Wohnungsumrisse gleich nach
     it(`${name}: alle Innen-, Trenn- und Kernwände ± 2 Raster verschieben`, () => {
-      for (const w of part(v).walls.filter(isEditableWall)) {
+      // offene Grenzen (seit 11.12.2026 verschiebbar) kennt die bisherige Polygonrechnung nicht
+      for (const w of part(v).walls.filter((x) => isEditableWall(x) && x.kind !== 'virtuell')) {
         const c = wallChain(part(v), w.id);
         if (!c) continue;
         const [lo, hi] = wallMoveRange(part(v), c);

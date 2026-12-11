@@ -9,9 +9,11 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 
 import type { PlanOp } from './planEditTypes.js';
 import { mergeSharedRooms } from './planSharedRooms.js';
+import { moveShaft, shaftsAfter } from './planShaft.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveCore, graphMoveNode, graphMoveNodes, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
-import { applyOpeningOp, checkOpenings, isOpeningOp, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
+import { opFailure, restoreOpFailure } from './planGraph/ops.js';
+import { applyOpeningOp, checkOpenings, isOpeningOp, lightRoomsOf, markLightRoom, mergeOpeningOps, type OpeningIssueCode } from './planOpening.js';
 import { checkFacades, type FacadeIssueCode } from './planFacade.js';
 import { adjustOpenings, openingState, slideDoors, turnDoors, type OpeningState, type PlanAdjustment as OpeningAdjustment } from './planAdjust.js';
 import { carryFurniture, carryState, newHits, obstacles, type CarryState } from './planCarry.js';
@@ -488,30 +490,97 @@ export class PlanOpsTimeout extends Error {
 /** Gruppe „Raum versetzen“ bzw. „Räume tauschen“ (g<n>:roommove, g<n>:roomswap) */
 const ROOM_DRAG_GROUP = /:(roommove|roomswap)$/;
 
+/**
+ * Zwischenstände (Nutzer 11.12.2026: „Räume zusammenlegen dauert 3–5 Sekunden … die Geschwindigkeit sollte an oberster Stelle stehen“):
+ * jeder Schritt im Editor rechnet die ganze Bearbeitung ab der Ausgangsfassung nach (rund 4 ms je Operation), ein Zusammenlegen samt
+ * Automatik ein gutes Dutzend Mal. Gemerkt wird je Ausgangsfassung der Endstand der letzten Aufrufe; beginnt eine neue Liste mit
+ * derselben Folge (an einer Abschnittsgrenze), geht es dort weiter – gleiches Ergebnis, nur die neuen Operationen kosten.
+ */
+interface PlanCheckpoint {
+  /** Wohnungen der Ausgangsfassung (Bezug): gemerkt wird je Modell, gilt nur mit denselben Wohnungen */
+  baseUnits: unknown;
+  keys: string[];
+  parts: string;
+  units: string;
+  roomAlias: Map<string, string>;
+  capable: boolean[];
+  skipped: number;
+  skippedAt: number[];
+  touchedWalls: string[];
+  removed: string[];
+  catalog: string[];
+  newRooms: string[];
+  based: NonNullable<PlanEditResult['based']>;
+  adjusted: PlanAdjustment[];
+  graphFailure: string | null;
+  opFailure: string | null;
+  /** Räume mit geänderter Belichtung (planOpening.ts markLightRoom, für checkOpenings) */
+  light: string[];
+}
+/** je Modell der Ausgangsfassung (bleibt beim Kopieren der Variante erhalten, anders als die Variante selbst) */
+const CHECKPOINTS = new WeakMap<object, PlanCheckpoint[]>();
+const memoKey = (base: FpVariant): object | null => (base.model && typeof base.model === 'object' ? (base.model as object) : null);
+const CHECKPOINTS_PER_BASE = 6;
+const opKey = (o: PlanOp): string => JSON.stringify(o);
+/** längster gemerkter Stand, dessen Operationen ein Anfang von `keys` sind und an einer Abschnittsgrenze enden */
+function findCheckpoint(base: FpVariant, ops: readonly PlanOp[], keys: readonly string[]): PlanCheckpoint | null {
+  let best: PlanCheckpoint | null = null;
+  const mk = memoKey(base);
+  for (const c of mk ? CHECKPOINTS.get(mk) ?? [] : []) {
+    const n = c.keys.length;
+    if (c.baseUnits !== base.units) continue;
+    if (n > keys.length || (best && n <= best.keys.length)) continue;
+    // die nächste Operation darf die Gruppe der letzten gemerkten nicht fortsetzen (sonst würde der Abschnitt anders abgestimmt)
+    if (n < ops.length && n > 0 && ops[n]!.group !== undefined && ops[n]!.group === ops[n - 1]!.group) continue;
+    let same = true;
+    for (let k = 0; k < n && same; k++) same = c.keys[k] === keys[k];
+    if (same) best = c;
+  }
+  return best;
+}
+function storeCheckpoint(base: FpVariant, c: PlanCheckpoint): void {
+  const mk = memoKey(base);
+  if (!mk) return;
+  const list = (CHECKPOINTS.get(mk) ?? []).filter((x) => x.keys.length !== c.keys.length || x.keys.some((k, i) => k !== c.keys[i]));
+  list.unshift(c);
+  CHECKPOINTS.set(mk, list.slice(0, CHECKPOINTS_PER_BASE));
+}
+/** gemerkte Zwischenstände verwerfen (Tests: Laufzeit ohne Speicher messen) */
+export function clearPlanCheckpoints(base: FpVariant): void { const mk = memoKey(base); if (mk) CHECKPOINTS.delete(mk); }
+
 /** Operationen auf die Ausgangsfassung anwenden */
 export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: ApplyPlanOpsOptions = {}): PlanEditResult {
   const parsed = parseFpModel(base);
-  const touchedWalls = new Set<string>();
-  const removed = new Set<string>();
-  const catalog = new Set<string>();
-  const newRooms = new Set<string>();
-  if (!parsed) return { variant: base, parts: null, touchedWalls, removed, catalog, newRooms, skipped: ops.length };
+  if (!parsed) return { variant: base, parts: null, touchedWalls: new Set(), removed: new Set(), catalog: new Set(), newRooms: new Set(), skipped: ops.length };
+  const keys = opts.deadline === undefined ? ops.map(opKey) : [];
+  // mit Zeitlimit (Server, replayPlanEdit) immer ab der Ausgangsfassung und ohne Speicher
+  const memo = opts.deadline === undefined;
+  const ck = memo ? findCheckpoint(base, ops, keys) : null;
+  const touchedWalls = new Set<string>(ck?.touchedWalls);
+  const removed = new Set<string>(ck?.removed);
+  const catalog = new Set<string>(ck?.catalog);
+  const newRooms = new Set<string>(ck?.newRooms);
   // tiefe Kopie: Operationen ändern Wände, Türen, Räume, Freisitze an Ort und Stelle – die Ausgangsfassung (oft reaktiver Zustand) darf
   // dabei nie mitverändert werden (sonst Svelte state_unsafe_mutation und eine verfälschte eingefrorene Fassung)
-  const parts: FpModel[] = JSON.parse(JSON.stringify(parsed)) as FpModel[];
+  const parts: FpModel[] = JSON.parse(ck ? ck.parts : JSON.stringify(parsed)) as FpModel[];
   // Räume mit gemeinsamem Polygon der Variante (Diele und Flur) im Modell zu einem zusammenführen (planSharedRooms.ts)
-  const roomAlias = mergeSharedRooms(parts, base.units);
-  let units = base.units;
-  let skipped = 0;
-  const skippedAt: number[] = [];
+  const roomAlias = ck ? new Map(ck.roomAlias) : mergeSharedRooms(parts, base.units);
+  if (ck) for (const id of ck.light) markLightRoom(parts, id);
+  let units = ck ? (JSON.parse(ck.units) as FpUnit[]) : base.units;
+  let skipped = ck?.skipped ?? 0;
+  const skippedAt: number[] = ck ? [...ck.skippedAt] : [];
   // Wandgraph je Teilstück, wenn er die Räume der Ausgangsfassung wiedergibt (sonst – Lücken im Modell, schiefe Ecken mit anders
   // geschnittenen Polygonen – rechnen die bisherigen Operationen wie bisher mit Polygonen; die neuen nur über den Graphen)
-  const capable = new Map(parts.map((p) => [p, graphCapable(p, base.units)] as const));
+  const capable = new Map(parts.map((p, k) => [p, ck ? ck.capable[k] ?? false : graphCapable(p, base.units)] as const));
   const useGraph = (part: FpModel): boolean => capable.get(part) ?? false;
   /** Wände, die die laufende Wand-Operation geändert bzw. angelegt hat (Möbel nachführen) */
   let opWalls: { part: FpModel; ids: readonly string[] } | null = null;
-  const based: NonNullable<PlanEditResult['based']> = [];
-  const adjusted: PlanAdjustment[] = [];
+  const based: NonNullable<PlanEditResult['based']> = ck ? ck.based.map((b) => ({ ...b })) : [];
+  const adjusted: PlanAdjustment[] = ck ? ck.adjusted.map((a) => ({ ...a })) : [];
+  if (ck && ck.keys.length === ops.length) {
+    if (ck.graphFailure) setGraphFailure(ck.graphFailure); else clearGraphFailure();
+    restoreOpFailure(ck.opFailure);
+  }
   /** Räume, die die laufende Wand-Operation geteilt hat (alter und neuer Raum; Belichtung nachführen) */
   let opSplit: string[] = [];
   /** Öffnungen, die die laufende Wand-Operation mit ihrem Wandstück entfernt hat (wall.trim; gemeldet, wenn der Abschnitt bleibt) */
@@ -546,7 +615,7 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
   let run: Run | null = null;
   const inGroup = (k: number, g: string | undefined): boolean => g !== undefined && k >= 0 && k < ops.length && ops[k]!.group === g;
   const wallOp = (o: PlanOp): boolean => o.op.startsWith('wall.') || o.op === 'node.move' || o.op === 'nodes.move';
-  for (let i = 0; i < ops.length; i++) {
+  for (let i = ck?.keys.length ?? 0; i < ops.length; i++) {
     const op = ops[i]!;
     opIndex = i;
     if (opts.deadline !== undefined && Date.now() > opts.deadline) throw new PlanOpsTimeout(i, ops.length);
@@ -754,6 +823,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
       noteBased(r);
+    } else if (op.op === 'shaft.move') {
+      if (!parts.some((p) => moveShaft(p, op.p, op.d))) { skipped++; return; }
     } else if (op.op === 'core.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       if (part?.walls.find((w) => w.id === op.id)?.fixed) { skipped++; return; }
@@ -872,7 +943,16 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       if (!applyOpeningOp(parts, units, op, touchedWalls)) skipped++;
     }
   }
-  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}), ...(adjusted.length ? { adjusted } : {}) };
+  if (memo && ops.length && (!ck || ck.keys.length < ops.length)) {
+    storeCheckpoint(base, {
+      baseUnits: base.units, keys, parts: JSON.stringify(parts), units: JSON.stringify(units), roomAlias: new Map(roomAlias), capable: parts.map((p) => capable.get(p) ?? false), skipped, skippedAt: [...skippedAt],
+      touchedWalls: [...touchedWalls], removed: [...removed], catalog: [...catalog], newRooms: [...newRooms], based: based.map((b) => ({ ...b })),
+      adjusted: adjusted.map((a) => ({ ...a })), graphFailure: lastGraphFailure, opFailure, light: lightRoomsOf(parts)
+    });
+  }
+  const v1 = withAreas(base, units, parts);
+  const sh1 = Array.isArray(base.shafts) ? shaftsAfter(base.shafts, parsed, parts) : null;
+  return { variant: sh1 && sh1 !== base.shafts ? { ...v1, shafts: sh1 } : v1, parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}), ...(adjusted.length ? { adjusted } : {}) };
 }
 
 /** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */

@@ -101,7 +101,8 @@ export function defaultSun(): SunSettings {
 export type Tool = 'select' | 'building' | 'zone' | 'measure';
 /** workflow step of the workspace (redesign 2026-11-09): orders panels and tools, never hides data */
 /** 'location' (Standort-Tool, Dok. 59, 18.11.2026): eigener Schritt zwischen Grundstück und Baukörper */
-export type Step = 'site' | 'location' | 'design' | 'plans' | 'review';
+/** `visualize`: eigenes Werkzeug neben der Schrittleiste (KI-Visualisierung, 11.12.2026), ohne Nummer und Ziffertaste */
+export type Step = 'site' | 'location' | 'design' | 'plans' | 'review' | 'visualize';
 /** Reihenfolge der Schrittleiste (Tasten 1–5) */
 export const STEPS: Step[] = ['site', 'location', 'design', 'plans', 'review'];
 export type BuildingMode = 'polyline' | 'polygon';
@@ -382,6 +383,10 @@ export class WorkspaceStore {
   streetViewOf = $state<string | null>(null);
   /** Render-Panel öffnen (aus dem Fassaden-Editor, Dok. 76 §21) */
   renderRequest = $state(0);
+  /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, den das Render-Panel aufnimmt; null = Außenansicht */
+  interior = $state.raw<import('../scene/interiorScene').InteriorTarget | null>(null);
+  /** gewählter Standpunkt im Raum (Index der Standpunkte, beste zuerst) */
+  interiorView = $state(0);
   /** attribution / error text of the Google 3D tiles (shown in the viewport) */
   google3dNote = $state<string>('');
   /** basement level shown in the underground view (1 = upper basement) */

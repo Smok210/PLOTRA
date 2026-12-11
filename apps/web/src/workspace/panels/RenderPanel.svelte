@@ -3,6 +3,8 @@
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
+  import { movedBox, moveTree, plantAt, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { Matrix4 } from 'three';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
   import { onDestroy, onMount, tick } from 'svelte';
@@ -28,6 +30,7 @@
   import { downloadBlob } from '../../lib/scene/exporters';
   import { tooltip } from '../../lib/actions/tooltip';
   import type { Render } from '../../lib/types';
+  import { placeStreetFurniture, streetEdges } from '../../lib/scene/streetFurniture';
   import { t, tServer, intlLocale } from '../../lib/i18n/index.svelte';
   import { objectLabel } from '../../lib/workspace/factory';
 
@@ -54,12 +57,84 @@
     const want = size ?? $quota.data?.defaultSize ?? '1K';
     return providerSizes.some((x) => x.size === want) ? want : (providerSizes.at(-1)?.size ?? '1K');
   });
-  const sizeCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  let style = $state('photorealistic');
+  const unitCost = $derived(providerSizes.find((x) => x.size === chosenSize)?.credits ?? 3);
+  /**
+   * Ebenen (Dok. 115 Stufe B, Nano Banana 3): erst die Umgebung ohne Neubauten als neues HD-Foto (Google 3D nur als Vorlage), dann die
+   * Neubauten per Maske hinein. Zwei Bilder; die Umgebung wird je Ansicht und Einstellungen wiederverwendet. Bis 2K, fotorealistisch.
+   */
+  let layered = $state(true);
+  const layersPossible = $derived(!!$quota.data?.layers && style === 'photorealistic' && activeProvider === 'gemini' && chosenSize !== '4K');
+  const layeredOn = $derived(layered && layersPossible && !ws.interior);
+
+  // Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Standpunkt wählbar, Vorschau des Lehmmodells mit echtem Ausblick
+  // Fußgänger (Stufe D §6.1): Stadtmöbel auf den Gehwegen nahe der Kamera, Erdgeschoss je Gebäude aus der Geschossnutzung
+  let streetFurnitureOn = $state(true);
+  const walking = $derived(ws.walkMode === 'on');
+  function streetItems() {
+    const zones = ws.objects.flatMap((o) => {
+      const halves = (o.properties as { streetHalfWidths?: number[] } | undefined)?.streetHalfWidths;
+      if (o.type !== 'zone' || o.footprint.type !== 'polygon' || !Array.isArray(halves)) return [];
+      return [{ ring: transformPoints(o.footprint.polygon, o.transformation), halves }];
+    });
+    return placeStreetFurniture(streetEdges(zones), ws.view!.eyePoint()).slice(0, 120);
+  }
+  function groundFloorsOf(positions: Record<string, { x: number; y: number }>) {
+    const fnName = new Map(ws.buildingFunctions.map((f) => [f.id, f.name]));
+    return renderBuildings.flatMap((b) => {
+      const pos = positions[b.id];
+      if (!pos) return [];
+      const d = (b as any).detailing;
+      const ids: string[] = d?.type === 'detailed' ? d.blocks.map((bl: any) => bl.floorFunctionIds?.[0] ?? 'commercial') : d?.type === 'basic' ? [d.floors?.[0]?.functionId] : [d?.functionId];
+      const names = ids.map((id) => `${id ?? ''} ${fnName.get(id) ?? ''}`);
+      const use = names.some((n) => /office|büro/i.test(n))
+        ? ('offices' as const)
+        : names.some((n) => /commerc|retail|shop|gewerbe|laden|handel|gastro|caf/i.test(n))
+          ? ('shops' as const)
+          : ('homes' as const);
+      return [{ x: pos.x, y: pos.y, use }];
+    });
+  }
+  let interiorFloor = $state<'oak' | 'lightOak' | 'tiles' | 'screed'>('oak');
+  let interiorWalls = $state<'white' | 'lime' | 'concrete'>('white');
+  let interiorLight = $state<'daylight' | 'evening'>('daylight');
+  let interiorPreview = $state<{ image: string; views: number } | null>(null);
+  $effect(() => {
+    const target = ws.interior;
+    const idx = ws.interiorView;
+    const view = ws.view;
+    interiorPreview = null;
+    if (!target || !view) return;
+    const timer = setTimeout(() => {
+      try {
+        const shot = view.captureInterior(target, idx, 480, 360);
+        interiorPreview = shot ? { image: shot.image, views: shot.views } : null;
+        if (!shot) notify.error(t('No view point found in this room.'));
+      } catch (e) {
+        console.warn('[render] Innenansicht', e);
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  });
+  async function shootInterior() {
+    const target = ws.interior!;
+    const shot = ws.view!.captureInterior(target, ws.interiorView, 1536, 1152);
+    if (!shot) throw new Error(t('No view point found in this room.'));
+    return {
+      shot: { ...shot, mask: undefined as string | undefined, partMap: undefined as string | undefined, environment: undefined as string | undefined, environmentModel: undefined as string | undefined },
+      ...settings(false, '4:3'),
+      cameraPitchDeg: 0,
+      interior: { ...shot.interior, floor: interiorFloor, walls: interiorWalls, light: interiorLight },
+      partLegend: undefined,
+      buildingMaterials: undefined,
+      materialLegend: undefined
+    };
+  }
+  const sizeCost = $derived(unitCost * (layeredOn ? 2 : 1));
   const freeQuota = $derived($quota.data?.free ?? null);
   const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
   const blockedFree = $derived(!!freeQuota && (freeLeft === 0 || freeQuota.paused));
 
-  let style = $state('photorealistic');
   let advanced = $state(false);
   let facadeMaterial = $state('mixed');
   // Material je Gebäude (Dok. 64): gespeichert an der Variante als `properties.renderFacade` je Gebäude (normales Speichern mit Undo)
@@ -189,6 +264,210 @@
   }
   let lightbox = $state<Render | null>(null);
   let confirmDelete = $state(false);
+  /** Großansicht: Ergebnis oder eine Ebene (Umgebung, Neubau freigestellt) */
+  let layerView = $state<'result' | 'environment' | 'building'>('result');
+  const lightboxSrc = $derived(
+    !lightbox ? '' : layerView === 'environment' && lightbox.layers ? lightbox.layers.environmentUrl : layerView === 'building' && lightbox.layers ? lightbox.layers.buildingUrl : lightbox.imageUrl
+  );
+  $effect(() => {
+    if (!lightbox?.layers) layerView = 'result';
+  });
+
+  // Fläche ändern (Dok. 115 §4.4): Klick ins Ergebnis → Fläche aus der Bauteilkarte → neues Material → nur diese Fläche neu
+  let picking = $state(false);
+  let picked = $state<{ x: number; y: number; building: number | null; part: string; material: string } | null>(null);
+  let fixMaterial = $state('');
+  let fixing = $state(false);
+  const EDITABLE_PARTS = new Set(['walls', 'trim', 'roof']);
+  const ROOF_OPTIONS = [
+    ['gravel', 'Gravel'],
+    ['green', 'Green roof'],
+    ['solar', 'Solar panels'],
+    ['clayTile', 'Clay tiles'],
+    ['standingSeam', 'Standing-seam metal']
+  ];
+  const PART_NAMES: Record<string, string> = { walls: 'Walls', trim: 'Facade trim', roof: 'Roof', awnings: 'Awnings', terrace: 'Roof terrace', pv: 'Solar panels', slabs: 'Balcony slabs', frames: 'Window frames', glazing: 'Windows', railings: 'Railings', sills: 'Window sills', doors: 'Doors' };
+  const fixOptions = $derived(
+    !picked
+      ? []
+      : picked.part === 'roof'
+        ? ROOF_OPTIONS.map(([v, l]) => ({ value: `roof:${v}`, label: t(l) }))
+        : FACADE_OPTIONS.filter(([v]) => v !== 'mixed').map(([v, l]) => ({ value: `panel:${v}`, label: t(l) }))
+  );
+  function materialName(ref: string) {
+    const [ns, id] = ref.split(':');
+    if (ns === 'design') return t('From the facade design');
+    const hit = (ns === 'roof' ? ROOF_OPTIONS : FACADE_OPTIONS).find(([v]) => v === id);
+    return hit ? t(hit[1]) : ref;
+  }
+  async function pickAt(e: MouseEvent) {
+    if (!picking || !lightbox) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    try {
+      const res = await renderApi.part(lightbox._id, { x, y });
+      if (!res.part) {
+        notify.info(t('Click on a surface of a new building.'));
+        return;
+      }
+      picked = { x, y, ...res.part };
+      fixMaterial = fixOptions.find((o) => o.value !== res.part!.material)?.value ?? '';
+      picking = false;
+    } catch (err) {
+      notify.error(tServer((err as Error).message));
+    }
+  }
+  async function applyFix() {
+    if (!lightbox || !picked || !fixMaterial) return;
+    fixing = true;
+    try {
+      const res = await renderApi.fix(lightbox._id, { x: picked.x, y: picked.y, material: fixMaterial });
+      spendCredits($quota.data?.fixCredits ?? 2);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      picked = null;
+      layerView = 'result';
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      fixing = false;
+    }
+  }
+  $effect(() => {
+    // anderes Rendering in der Großansicht: Auswahl und Baumanordnung zurücksetzen
+    void lightbox?._id;
+    picking = false;
+    picked = null;
+    arranging = false;
+    moves = {};
+    removed = {};
+    planting = false;
+    selectedTree = null;
+  });
+
+  // Bäume verschieben (Dok. 115 Stufe C): freistellen, ziehen (Größe nach Tiefe), übernehmen oder angleichen, optional im Modell versetzen
+  let arranging = $state(false);
+  let moves = $state<Record<number, TreeMove>>({});
+  let treeBusy = $state<'cut' | 'save' | 'blend' | 'plant' | null>(null);
+  // Dok. 117 E4: pflanzen (Klick auf den Boden, Art wählen) und löschen (Objekt anklicken, „Entfernen“)
+  let removed = $state<Record<number, true>>({});
+  let planting = $state(false);
+  let plantSpecies = $state('lime');
+  let selectedTree = $state<number | null>(null);
+  const unplaced = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => l.placed === false).length : 0);
+  const treeChanges = $derived(Object.keys(moves).length + Object.keys(removed).length + unplaced);
+  const resetTrees = () => ((moves = {}), (removed = {}), (selectedTree = null));
+  async function plantClick(e: MouseEvent) {
+    if (!planting || !lightbox?.trees || !treeVp || treeBusy) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    // Bodenhöhe: Mittel der vorhandenen Objekte (Bäume stehen auf dem Gelände der Aufnahme)
+    const ys = lightbox.trees.layers.map((l) => l.world.y).sort((a, b) => a - b);
+    const groundY = ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
+    const height = 10;
+    const at = plantAt(treeVp, x, y, groundY, height);
+    if (!at) {
+      notify.info(t('Click on the ground, below the horizon.'));
+      return;
+    }
+    treeBusy = 'plant';
+    try {
+      const res = await renderApi.plant(lightbox._id, { x, y, heightFrac: at.heightFrac, world: at.world, height, species: plantSpecies });
+      spendCredits(Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)));
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      planting = false;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+  let alsoInModel = $state(true);
+  const treeVp = $derived(lightbox?.trees ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
+  /** einzelne Bäume des Szenarios (Vegetation → Einzelbaum) lassen sich im Modell versetzen; Parks, Reihen und Kataster nicht */
+  const singleTree = (id: string | null) => !!id && ws.objects.some((o) => o.id === id && o.type === 'tree');
+  const movedModelTrees = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => moves[l.key] && l.kind === 'scenario' && singleTree(l.id)).length : 0);
+  async function cutTrees() {
+    if (!lightbox) return;
+    treeBusy = 'cut';
+    try {
+      const res = await renderApi.trees(lightbox._id);
+      spendCredits($quota.data?.fixCredits ?? 2);
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      arranging = !!res.trees?.layers.length;
+      if (!res.trees?.layers.length) notify.info(t('No tree could be cut out in this render.'));
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
+  let drag: { key: number; dx: number; dy: number; rect: DOMRect } | null = null;
+  function treeDown(e: PointerEvent, key: number) {
+    const layer = lightbox?.trees?.layers.find((l) => l.key === key);
+    const frame = (e.currentTarget as HTMLElement).closest('.result-frame')?.getBoundingClientRect();
+    if (!layer || !frame) return;
+    selectedTree = key;
+    planting = false;
+    const foot = moves[key] ?? layer.foot;
+    // Abstand Zeiger ↔ Fuß festhalten, damit der Baum nicht zum Zeiger springt
+    drag = { key, dx: foot.x - (e.clientX - frame.left) / frame.width, dy: foot.y - (e.clientY - frame.top) / frame.height, rect: frame };
+    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+    e.preventDefault();
+  }
+  function treeMove(e: PointerEvent) {
+    if (!drag || !treeVp || !lightbox?.trees) return;
+    const layer = lightbox.trees.layers.find((l) => l.key === drag!.key)!;
+    const x = (e.clientX - drag.rect.left) / drag.rect.width + drag.dx;
+    const y = (e.clientY - drag.rect.top) / drag.rect.height + drag.dy;
+    const m = moveTree(treeVp, layer, x, y);
+    if (m) moves = { ...moves, [layer.key]: m };
+  }
+  function treeUp() {
+    drag = null;
+  }
+  async function saveTrees(blend: boolean) {
+    if (!lightbox?.trees) return;
+    const list = Object.values(moves).filter((m) => !removed[m.key]);
+    if (!treeChanges) return;
+    treeBusy = blend ? 'blend' : 'save';
+    try {
+      const res = await renderApi.arrange(lightbox._id, {
+        moves: [...list.map(({ key, x, y, scale }) => ({ key, x, y, scale })), ...Object.keys(removed).map((k) => ({ key: Number(k), x: 0, y: 0, scale: 1, remove: true }))],
+        blend
+      });
+      if (blend) spendCredits($quota.data?.fixCredits ?? 2);
+      // im Modell versetzen: nur Einzelbäume des Szenarios, Fuß aus dem Bild auf den Boden zurückgerechnet
+      if (alsoInModel && !ws.readOnly) {
+        const layers = lightbox.trees.layers;
+        for (const m of list) {
+          const l = layers.find((x) => x.key === m.key);
+          if (!l || l.kind !== 'scenario' || !singleTree(l.id)) continue;
+          const p = toScenario(m.world);
+          ws.update(l.id!, (o) => ({ ...o, transformation: { ...o.transformation, position: { ...o.transformation.position, x: p.x, y: p.y } } }) as typeof o);
+        }
+      }
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      resetTrees();
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
 
   // Rendering mit echter Umgebung: Google 3D beim Öffnen automatisch an, beim Verlassen wieder in den vorigen Zustand
   const googleAvailable = !!PHOTOREAL_SOURCE;
@@ -290,6 +569,7 @@
 
   /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
   async function shoot() {
+    if (ws.interior) return shootInterior();
     const view = ws.view!;
     const facadesWereOff = !ws.showFacade;
     try {
@@ -339,8 +619,13 @@
               ),
               skipPlainFrames: windowFrames !== 'auto'
             };
+      const furnish = walking && streetFurnitureOn && (style === 'photorealistic' || style === 'collage');
       const shot = view.captureForRender({
         width, height, crop, buildingColors, buildingColor: FACADE_COLOR[facadeMaterial] ?? FACADE_COLOR.mixed,
+        environment: layeredOn && !!parts,
+        // Bäume als verschiebbare Ebenen (Stufe C): Baumkarte und Ansicht ohne Bäume, nur fotorealistisch
+        trees: style === 'photorealistic' && activeProvider === 'gemini',
+        streetFurniture: furnish ? streetItems() : undefined,
         maskMaterials: designs.length && style !== 'physicalModel' ? maskPreference(designs) : undefined,
         parts,
         // Fugen, Bretter, Falze in der Materialfarbe (Dok. 115): das Modell liest das Material am Bild, ohne Kartenfarbe
@@ -357,9 +642,12 @@
         shot.partMap && shot.partLegend?.length
           ? { partLegend: shot.partLegend, partPositions: Object.fromEntries(Object.entries(shot.positions).filter(([id]) => parts?.buildings[id])) }
           : {};
+      const groundFloors = walking ? groundFloorsOf(shot.positions) : [];
       return {
         shot: { ...shot, mask },
         ...settings(withPhoto, aspectRatio),
+        ...(groundFloors.length ? { groundFloors } : {}),
+        ...(furnish ? { streetFurniture: true } : {}),
         ...partsBody,
         buildingMaterials,
         materialLegend: legend,
@@ -400,9 +688,17 @@
         lineDrawing: b64(shot.lines),
         ...(shot.mask && body.materialLegend ? { materialMask: b64(shot.mask) } : {}),
         ...(shot.partMap && body.partLegend ? { partMap: b64(shot.partMap) } : {}),
+        ...(shot.treeMap && shot.withoutTrees && shot.trees?.length && shot.viewProj
+          ? { treeMap: b64(shot.treeMap), withoutTrees: b64(shot.withoutTrees), trees: shot.trees.slice(0, 600), viewProj: shot.viewProj }
+          : {}),
+        ...(layeredOn && shot.environment && shot.partMap
+          ? { layered: true, environment: b64(shot.environment), ...(shot.environmentModel ? { environmentModel: b64(shot.environmentModel) } : {}) }
+          : {}),
         ...(reference ? { references: references.map((r) => ({ image: r.src, purpose: r.purpose })) } : {})
       });
-      spendCredits(sizeCost);
+      // Ebenen: die Umgebung kostet nur, wenn sie neu gerechnet wurde
+      spendCredits(res.layered && res.plateCached ? unitCost : res.layered ? unitCost * 2 : unitCost);
+      layerView = 'result';
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
     } catch (e) {
@@ -437,11 +733,15 @@
   }
 
   async function download(r: Render) {
+    // in der Ebenenansicht die gezeigte Ebene
+    const url = r._id === lightbox?._id ? lightboxSrc : r.imageUrl;
+    const suffix = url === r.imageUrl ? '' : layerView === 'environment' ? '-umgebung' : '-neubau';
     try {
-      const res = await fetch(r.imageUrl);
-      downloadBlob(await res.blob(), `render-${r._id}.png`);
+      const res = await fetch(url);
+      const blob = await res.blob();
+      downloadBlob(blob, `render-${r._id}${suffix}.${blob.type === 'image/jpeg' ? 'jpg' : 'png'}`);
     } catch {
-      window.open(r.imageUrl, '_blank', 'noopener');
+      window.open(url, '_blank', 'noopener');
     }
   }
   async function del() {
@@ -471,7 +771,33 @@
       { value: 'collage', label: t('Collage') }
     ]}
   />
-  {#if style !== 'physicalModel'}
+  {#if ws.interior}
+    <div class="interior-card">
+      <div class="interior-head">
+        <Icon name="image" size={14} />
+        <span class="interior-title">{t('Interior view')} · {ws.interior.title}</span>
+        <IconButton size="small" icon="x" label={t('Back to the exterior view')} onclick={() => (ws.interior = null)} />
+      </div>
+      {#if interiorPreview}
+        <img class="interior-preview" src={interiorPreview.image} alt={t('Interior view')} />
+      {:else}
+        <div class="interior-preview empty">{t('Building the room …')}</div>
+      {/if}
+      {#if (interiorPreview?.views ?? 0) > 1}
+        <Button size="small" icon="refresh" stretch onclick={() => (ws.interiorView += 1)}>{t('Other view point ({i} of {n})', { i: (ws.interiorView % interiorPreview!.views) + 1, n: interiorPreview!.views })}</Button>
+      {/if}
+      {#if style === 'photorealistic' || style === 'collage'}
+        <Select size="small" label={t('Floor')} stretch bind:value={interiorFloor} options={[{ value: 'oak', label: t('Oak parquet') }, { value: 'lightOak', label: t('Light oak boards') }, { value: 'tiles', label: t('Stone-look tiles') }, { value: 'screed', label: t('Polished screed') }]} />
+        <Select size="small" label={t('Walls')} stretch bind:value={interiorWalls} options={[{ value: 'white', label: t('White plaster') }, { value: 'lime', label: t('Lime plaster') }, { value: 'concrete', label: t('Fair-faced concrete') }]} />
+      {/if}
+      <div class="choice">
+        <span class="label">{t('Light')}</span>
+        <SegmentedControl value={interiorLight} label={t('Light')} stretch options={[{ value: 'daylight', label: t('Daylight') }, { value: 'evening', label: t('Evening, lamps on') }]} onchange={(v) => (interiorLight = v as 'daylight' | 'evening')} />
+      </div>
+      <p class="design-note">{t('The room is built from the floor plan with its walls, windows and furniture; the view out of the windows comes from the 3D model.')}</p>
+    </div>
+  {/if}
+  {#if style !== 'physicalModel' && !ws.interior}
     {#if !allDesigned}
       <Select
         size="small"
@@ -549,6 +875,18 @@
       <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
     {/if}
   </div>
+  {#if walking && !ws.interior && (style === 'photorealistic' || style === 'collage')}
+    <Checkbox checked={streetFurnitureOn} onchange={(v: boolean) => (streetFurnitureOn = v)} label={t('Add street furniture')} />
+    <p class="design-note">{t('Lamps, benches, bicycle stands and planters on the pavements near you; movable in the result like the trees.')}</p>
+  {/if}
+  {#if layersPossible && !ws.interior}
+    <Checkbox checked={layered} onchange={(v: boolean) => (layered = v)} label={t('Render surroundings anew in HD')} />
+    <p class="design-note">
+      {layered
+        ? t('Surroundings and new buildings are rendered as separate layers: the surroundings are drawn anew from the 3D model{google}, then the buildings are set in. Two images; the surroundings are reused for the same view.', { google: ws.showGoogle3d ? t(', with Google 3D only as a reference') : '' })
+        : t('Surroundings and buildings in one image, as before.')}
+    </p>
+  {/if}
   <button class="collapsible" aria-expanded={advanced} onclick={() => (advanced = !advanced)}>{t('More settings')} <Icon name={advanced ? 'chevron-down' : 'chevron-right'} size={14} /></button>
   {#if advanced}
     {#if style !== 'physicalModel'}
@@ -772,8 +1110,112 @@
 
 <Modal open={!!lightbox} onclose={() => (lightbox = null)} variant="lightbox" width="96vw" padded={false}>
   {#if lightbox}
-    <div class="result-frame">
-      <img src={lightbox.imageUrl} alt={t('AI render of the scenario')} />
+    <div class="result-frame" class:checker={layerView === 'building'}>
+      <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
+      <img
+        src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : lightboxSrc}
+        alt={t('AI render of the scenario')}
+        class:picking={picking || planting}
+        onclick={(e) => (planting ? plantClick(e) : arranging ? (selectedTree = null) : pickAt(e))}
+      />
+      {#if arranging && lightbox.trees}
+        {#each [...lightbox.trees.layers].filter((l) => !removed[l.key]).sort((a, b) => (moves[a.key]?.y ?? a.foot.y) - (moves[b.key]?.y ?? b.foot.y)) as l (l.key)}
+          {@const m = moves[l.key]}
+          {@const b = m ? movedBox(l, m) : l.bbox}
+          <img
+            class="tree-layer"
+            class:moved={!!m || l.placed === false}
+            class:selected={selectedTree === l.key}
+            src={l.url}
+            alt={t('Tree')}
+            draggable="false"
+            style="left: {b.x * 100}%; top: {b.y * 100}%; width: {b.w * 100}%; height: {b.h * 100}%"
+            onpointerdown={(e) => treeDown(e, l.key)}
+            onpointermove={treeMove}
+            onpointerup={treeUp}
+            onpointercancel={treeUp}
+          />
+        {/each}
+      {/if}
+      {#if picked}
+        <span class="pick-dot" style="left: {picked.x * 100}%; top: {picked.y * 100}%"></span>
+      {/if}
+      {#if lightbox.layers || (lightbox.editableParts && $quota.data?.layers)}
+        <div class="layer-bar">
+          {#if lightbox.layers}
+            <SegmentedControl
+              value={layerView}
+              label={t('Layer')}
+              options={[
+                { value: 'result', label: t('Result') },
+                { value: 'environment', label: t('Surroundings only') },
+                { value: 'building', label: t('New buildings only') }
+              ]}
+              onchange={(v) => (layerView = v as typeof layerView)}
+            />
+          {/if}
+          {#if lightbox.movableTrees && $quota.data?.layers && layerView === 'result'}
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{lightbox.interior ? t('Make furniture movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 }) : t('Make trees movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+          {:else if lightbox.trees?.layers.length && layerView === 'result'}
+            <Button size="small" variant={arranging ? 'primary' : 'secondary'} icon="tree" onclick={() => ((arranging = !arranging), (moves = {}), (picking = false), (picked = null))}>{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? (arranging ? t('Moving furniture…') : t('Move furniture')) : arranging ? t('Moving trees…') : t('Move trees')}</Button>
+          {/if}
+          {#if lightbox.editableParts && $quota.data?.layers && layerView === 'result' && !arranging}
+            <Button size="small" variant={picking ? 'primary' : 'secondary'} icon="target" onclick={() => ((picking = !picking), (picked = null))}>{picking ? t('Click on a surface…') : t('Change a surface')}</Button>
+          {/if}
+        </div>
+      {/if}
+      {#if arranging && lightbox.trees}
+        <div class="fix-card">
+          <p class="meta">{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? t('Drag the furniture along the floor. It gets smaller towards the back, as in the model.') : t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
+          {#if !lightbox.trees.layers.every((l) => l.kind === 'furniture')}
+            <div class="plant-row">
+              <Select
+                size="small"
+                label={t('Species')}
+                bind:value={plantSpecies}
+                options={[
+                  { value: 'lime', label: t('Lime') },
+                  { value: 'maple', label: t('Maple') },
+                  { value: 'oak', label: t('Oak') },
+                  { value: 'plane', label: t('Plane') },
+                  { value: 'birch', label: t('Birch') },
+                  { value: 'cherry', label: t('Ornamental cherry') },
+                  { value: 'pine', label: t('Pine') }
+                ]}
+              />
+              <Button size="small" variant={planting ? 'primary' : 'secondary'} icon="tree" loading={treeBusy === 'plant'} disabled={!!treeBusy && treeBusy !== 'plant'} onclick={() => ((planting = !planting), (selectedTree = null))}>
+                {treeBusy === 'plant' ? t('Creating the tree…') : planting ? t('Click on the ground…') : t('Plant a tree ({credits} credits)', { credits: Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)) })}
+              </Button>
+              <Button size="small" icon="trash" disabled={selectedTree === null || !!treeBusy} onclick={() => selectedTree !== null && ((removed = { ...removed, [selectedTree]: true }), (selectedTree = null))}>{t('Remove')}</Button>
+            </div>
+          {/if}
+          {#if movedModelTrees}
+            <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
+          {/if}
+          <div class="fix-actions">
+            <Button size="small" disabled={!(Object.keys(moves).length + Object.keys(removed).length) || !!treeBusy} onclick={resetTrees}>{t('Reset')}</Button>
+            <Button size="small" loading={treeBusy === 'save'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(false)}>{t('Save without shadows')}</Button>
+            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save with shadows ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+          </div>
+        </div>
+      {/if}
+      {#if picked}
+        <div class="fix-card">
+          <p class="meta">
+            {picked.building ? t('Building {n}', { n: picked.building }) + ' · ' : ''}{t(PART_NAMES[picked.part] ?? picked.part)} · {materialName(picked.material)}
+          </p>
+          {#if EDITABLE_PARTS.has(picked.part)}
+            <Select size="small" label={t('New material')} stretch bind:value={fixMaterial} options={fixOptions} />
+            <div class="fix-actions">
+              <Button size="small" onclick={() => (picked = null)}>{t('Cancel')}</Button>
+              <Button size="small" variant="primary" loading={fixing} disabled={!fixMaterial} onclick={applyFix}>{t('Render only this surface ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            </div>
+          {:else}
+            <p class="design-note">{t('Only walls, facade trim and roofs can be changed here.')}</p>
+            <div class="fix-actions"><Button size="small" onclick={() => (picked = null)}>{t('Close')}</Button></div>
+          {/if}
+        </div>
+      {/if}
       <div class="result-actions">
         <IconButton icon="download" label={t('Download')} variant="secondary" onclick={() => lightbox && download(lightbox)} />
         <IconButton icon="trash" label={t('Delete render')} variant="secondary" onclick={() => (confirmDelete = true)} />
@@ -1008,6 +1450,115 @@
     right: 12px;
     bottom: 12px;
     display: flex;
+    gap: 8px;
+  }
+  /* Ebenen und Fläche ändern (Dok. 115 Stufe B) */
+  .layer-bar {
+    position: absolute;
+    left: 12px;
+    top: 12px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+    padding: 4px;
+    border-radius: var(--r-kasten);
+    background: color-mix(in srgb, var(--p-farbe-flaeche) 88%, transparent);
+  }
+  .result-frame.checker img {
+    background: repeating-conic-gradient(var(--p-farbe-vertieft) 0 25%, var(--p-farbe-flaeche) 0 50%) 0 0 / 24px 24px;
+  }
+  .interior-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--p-abstand-2, 8px);
+    padding: var(--p-abstand-2, 8px);
+    border-radius: 8px;
+    background: var(--p-farbe-flaeche);
+  }
+  .interior-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .interior-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .interior-preview {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 6px;
+    object-fit: cover;
+    display: block;
+  }
+  .interior-preview.empty {
+    display: grid;
+    place-items: center;
+    color: var(--p-farbe-text-leise, inherit);
+    font-size: 12px;
+  }
+  .result-frame img.tree-layer {
+    position: absolute;
+    max-width: none;
+    max-height: none;
+    border-radius: 0;
+    object-fit: fill;
+    cursor: grab;
+    touch-action: none;
+    user-select: none;
+  }
+  .result-frame img.tree-layer:active {
+    cursor: grabbing;
+  }
+  .result-frame img.tree-layer.moved {
+    filter: drop-shadow(0 0 1px var(--p-farbe-zustand));
+  }
+  .result-frame img.tree-layer.selected {
+    filter: drop-shadow(0 0 2px var(--p-farbe-zustand)) drop-shadow(0 0 1px var(--p-farbe-zustand));
+  }
+  .plant-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--p-abstand-bedien, 8px);
+  }
+  .result-frame img.picking {
+    cursor: crosshair;
+  }
+  .pick-dot {
+    position: absolute;
+    width: 14px;
+    height: 14px;
+    margin: -7px 0 0 -7px;
+    border-radius: 50%;
+    border: 2px solid var(--p-farbe-auf-zustand);
+    background: var(--p-farbe-zustand);
+    box-shadow: 0 0 0 1px rgb(0 0 0 / 0.3);
+    pointer-events: none;
+  }
+  .fix-card {
+    position: absolute;
+    left: 12px;
+    bottom: 12px;
+    width: min(320px, calc(100% - 24px));
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px;
+    border-radius: var(--r-kasten);
+    background: var(--p-farbe-flaeche);
+    box-shadow: 0 4px 16px rgb(0 0 0 / 0.16);
+  }
+  .fix-card .meta {
+    margin: 0;
+  }
+  .fix-actions {
+    display: flex;
+    justify-content: flex-end;
     gap: 8px;
   }
 </style>

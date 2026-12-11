@@ -47,6 +47,7 @@
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { garageOwner, ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
+  import { blockFloors } from '../lib/scene/facade3d';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -62,6 +63,7 @@
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
   import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
+  import { foldKitchen } from '../lib/workspace/planKitchenFold';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -909,7 +911,7 @@
     const ends = furnitureEnds(s.part, s.f);
     return ends ? ends.map((p) => fpModelToBuilding(s.part.frame, p)) : null;
   });
-  let endGrab = $state<{ blockIndex: number; part: FpModel; f: FpModelFurniture; end: 0 | 1; rooms: PtM[][]; op: PlanOp | null; w: number; limited: 'min' | 'max' | null; x: number; y: number; moved: boolean } | null>(null);
+  let endGrab = $state<{ blockIndex: number; part: FpModel; f: FpModelFurniture; end: 0 | 1; rooms: PtM[][]; op: PlanOp | null; pre?: PlanOp[]; w: number; limited: 'min' | 'max' | null; x: number; y: number; moved: boolean } | null>(null);
   /** Maßeingabe der Länge beim Ziehen am Ende: freie Werte (auf 1 cm), Grenzen wie beim Ziehen */
   const dimOfEnd = (g: NonNullable<typeof endGrab>): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> => ({
     blockIndex: g.blockIndex, fields: [{ key: 'length', unit: 'm', value: g.w }],
@@ -1227,7 +1229,10 @@
     const base = baseOf(blockIndex);
     if (!base) return false;
     const plan = roomDragPlan(base, planEditor.entry(building.id, blockIndex)?.ops ?? [], part, units, roomId);
-    if (!plan.candidates.length) { noteRoom(roomMoveReasonText(plan)); return false; }
+    // ohne vorab gerechnete Ziele trotzdem ziehen: über einem Raum der Wohnung wird beim Ziehen gerechnet (Tausch mit Fläche,
+    // Verbreitern – roomDragWiden); nur ohne andere Räume in der Wohnung gibt es nichts zu tun
+    const mates = part.rooms.some((r) => r.id !== roomId && r.unitId && r.unitId === part.rooms.find((x) => x.id === roomId)?.unitId);
+    if (!plan.candidates.length && !mates) { noteRoom(roomMoveReasonText(plan)); return false; }
     const at0 = x !== undefined && y !== undefined ? modelPoint(part, x, y) : null;
     roomDrag = { blockIndex, part, units, plan, hover: null, at0, at: at0, widened: new Set() };
     dragging = true;
@@ -1264,7 +1269,7 @@
     const id = cand.kind === 'swap' ? cand.target : cand.walls.map((_, k) => `${idOf('wall', k)}.r`).find((x) => now.some((p) => p.rooms.some((r) => r.id === x)));
     planEditor.selection = id ? { key: planEditKey(building.id, blockIndex), kind: 'room', id } : null;
     const far = cand.notes.includes('shaft');
-    const done = cand.kind === 'swap' ? (far ? t('Rooms swapped – the bathroom is now away from the existing pipes.') : t('Rooms swapped.')) : far ? t('Room moved – the bathroom is now away from the existing pipes.') : t('Room moved.');
+    const done = cand.kind === 'swap' ? (step.shafts ? t('Rooms swapped – the shaft moves with the bathroom on all floors.') : far ? t('Rooms swapped – the bathroom is now away from the existing pipes.') : t('Rooms swapped.')) : far ? t('Room moved – the bathroom is now away from the existing pipes.') : t('Room moved.');
     // Möbel ohne freien Platz im anderen Raum bleiben stehen (nie gelöscht)
     // Konfliktlage (Nutzerentscheidung 20.11.): ausgeführt, die Begründung in der Statuszeile, die Befunde wie üblich
     const why = conflictText(cand, part, units);
@@ -1411,6 +1416,29 @@
     if (sel?.kind !== 'window' || sel.partner) return;
     pushOp(sel.blockIndex, { op: 'window.remove', id: sel.f.id });
     planEditor.selection = null;
+  }
+  /** Innenansicht des gewählten Raums rendern (Dok. 115 Stufe D): Raum, Geschosshöhe und Lage ans Render-Panel */
+  function renderInteriorSel() {
+    if (sel?.kind !== 'room' || sel.common || !building || plan.floor < 0) return;
+    const bi = srcBlock(sel.blockIndex);
+    const blocks = ((building as any).detailing?.blocks ?? []) as Parameters<typeof blockFloors>[0][];
+    const bl = blocks[Math.max(0, bi)] ?? blocks[0];
+    const fl = (bl ? blockFloors(bl) : [])[plan.floor] ?? { z: plan.floor * 3, h: 3 };
+    ws.interior = {
+      buildingId: building.id,
+      title: `${sel.room.label} · ${formatNumber(sel.room.areaM2, 1)} m² · ${floorName(plan.floor)}`,
+      roomType: sel.room.type,
+      roomLabel: sel.room.label,
+      areaM2: sel.room.areaM2,
+      part: sel.part,
+      roomId: sel.id,
+      floorY: fl.z,
+      storeyH: fl.h,
+      floorIndex: plan.floor,
+      transformation: { position: { x: building.transformation.position.x, y: building.transformation.position.y }, rotation: building.transformation.rotation }
+    };
+    ws.interiorView = 0;
+    ws.renderRequest++;
   }
   function addWindowSel() {
     if (sel?.kind !== 'room' || !sel.windowSpot || !building) return;
@@ -1584,6 +1612,13 @@
   function swapFurniture(key: string) {
     const e = FURNITURE_CATALOG.find((x) => x.key === key);
     if (sel?.kind !== 'furniture' || !e) return;
+    // längere Küchenzeile, die an ihrer Wand nicht Platz hat: knickt in die Ecke ab (planKitchenFold.ts)
+    const back = e.type === 'kuechenzeile' && sel.f.type === 'kuechenzeile' && e.w > sel.f.w ? furnitureBack(sel.part, sel.f) : null;
+    if (back && building) {
+      const bi = sel.blockIndex, fid = sel.f.id;
+      const fold = foldKitchen(sel.part, { ...sel.f, w: e.w, d: e.d }, back, sel.f.rotation, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `fold:${fid}:${k}`) });
+      if (fold) { editBlock = bi; planEditor.pushGroup(building.id, bi, fold.ops); return; }
+    }
     const pl = swapPlacement(sel.part, sel.f, e.w, e.d);
     if (pl) pushOp(sel.blockIndex, { op: 'furniture.swap', id: sel.f.id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
   }
@@ -2365,12 +2400,25 @@
       if (!q) return true;
       // stufenlos auf 1 cm, mit Umschalt auf das Modulmaß
       const r = resizeAt(eg.part, eg.f, eg.end, q, { rooms: eg.rooms, module: e.shiftKey });
-      const op = r && Math.abs(r.w - eg.f.w) >= 0.0005 ? r.op : null;
-      const g = { ...eg, moved: true, op, w: r?.w ?? eg.f.w, limited: r?.limited ?? null };
+      let op = r && Math.abs(r.w - eg.f.w) >= 0.0005 ? r.op : null;
+      let pre: PlanOp[] | undefined;
+      let limited = r?.limited ?? null;
+      // Küchenzeile über die Ecke hinaus gezogen: der Rest knickt an der Querwand ab (L-/U-Küche, planKitchenFold.ts)
+      const back = eg.f.type === 'kuechenzeile' && limited === 'max' && r ? furnitureBack(eg.part, eg.f) : null;
+      if (back && r) {
+        const rad = (eg.f.rotation * Math.PI) / 180, u: FpModelPt = [Math.cos(rad), Math.sin(rad)], sg = eg.end === 1 ? 1 : -1;
+        const fixed: FpModelPt = [back[0] - sg * u[0] * (eg.f.w / 2), back[1] - sg * u[1] * (eg.f.w / 2)];
+        const want = Math.round(sg * ((q[0] - fixed[0]) * u[0] + (q[1] - fixed[1]) * u[1]) * 100) / 100;
+        const bi = eg.blockIndex;
+        // das feste Ende bleibt: die Zeile reicht bis zum Hindernis am gezogenen Ende, nur dort knickt der Rest ab
+        const fold = want > r.w + 0.3 ? foldKitchen(eg.part, { ...eg.f, w: want }, back, eg.f.rotation, { rooms: eg.rooms, newId: (k) => newId(bi, 'm', `fold:${eg.f.id}:${k}`), grow: { main: r.f, end: eg.end } }) : null;
+        if (fold) { op = fold.ops[fold.ops.length - 1]!; pre = fold.ops.slice(0, -1); limited = null; }
+      }
+      const g = { ...eg, moved: true, op, pre, w: r?.w ?? eg.f.w, limited };
       endGrab = g;
       dragging = true;
       snapFb = null;
-      planEditor.setPreview(building.id, g.blockIndex, op);
+      planEditor.setPreview(building.id, g.blockIndex, op, pre);
       dim = { ...dimOfEnd(g), texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y };
       return true;
     }
@@ -2395,6 +2443,13 @@
       const pl = r.pl;
       snap = r.snap;
       grab.op = { op: 'furniture.move', id: grab.id, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId };
+      grab.pre = undefined;
+      // Küchenzeile, die an der Zeigerlage nicht ganz an die Wand passt: knickt in die Ecke ab (L-/U-Küche, planKitchenFold.ts)
+      if (grab.f.type === 'kuechenzeile') {
+        const bi = grab.blockIndex;
+        const fold = foldKitchen(grab.part, grab.f, [grab.back0[0] + q[0] - grab.p0[0], grab.back0[1] + q[1] - grab.p0[1]], pl.rotation, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `fold:${grab!.id}:${k}`) });
+        if (fold) { grab.op = fold.ops[fold.ops.length - 1]!; grab.pre = fold.ops.slice(0, -1); }
+      }
     } else if (grab.kind === 'wall') {
       // senkrecht zur Wand: Anteil der Zeigerbewegung längs der Normalen, gefangen (E1: Achse/Flächen an Endpunkten, Mitten, Fluchten, sonst Raster)
       const r = snapWallDrag({ part: grab.part, chain: grab.chain, geom: grab.geom, p0: grab.p0 }, q, so);
@@ -2494,6 +2549,7 @@
         roomDrag = null;
         dragging = false;
         if (d.hover) applyRoomCand(d.blockIndex, d.part, d.units, d.plan, d.hover);
+        else if (!d.plan.candidates.length) noteRoom(roomMoveReasonText(d.plan));
         moved = true;
         return true;
       }
@@ -2550,7 +2606,8 @@
       endGrab = null;
       dragging = false;
       if (dim && !dim.editing) dim = null;
-      if (eg.moved && eg.op) pushOp(eg.blockIndex, eg.op);
+      if (eg.moved && eg.op && eg.pre?.length) { editBlock = eg.blockIndex; planEditor.pushGroup(building.id, eg.blockIndex, [...eg.pre, eg.op]); }
+      else if (eg.moved && eg.op) pushOp(eg.blockIndex, eg.op);
       else planEditor.setPreview(building.id, eg.blockIndex, null);
       moved = true;
       return true;
@@ -3274,6 +3331,7 @@
             {#if FURNISH_PROGRAMMES[sel.room.type] && sel.part.furniture.some((f) => f.roomId === sel.id)}<IconButton size="small" icon="furniture" label={t('Refurnish room')} description={t('Replaces the furniture with the best checked standard furnishing for this room type')} placement="bottom" onclick={refurnishSel} />{/if}
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
+            <IconButton size="small" icon="image" label={t('Render interior view')} description={plan.floor < 0 ? t('Not available in the basement') : t('AI image of this room from inside, with the real view out of the windows')} disabled={plan.floor < 0} placement="bottom" onclick={renderInteriorSel} />
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
             <IconButton size="small" icon="more" label={t('More room actions')} description={t('Swap, move, delete and join')} selected={roomMore} pressed={roomMore} placement="bottom" onclick={() => (roomMore = !roomMore)} />
             {#if roomMore}

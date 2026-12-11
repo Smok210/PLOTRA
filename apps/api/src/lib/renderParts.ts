@@ -302,14 +302,14 @@ const hueDeg = (l: readonly number[]) => ((Math.atan2(l[2]!, l[1]!) * 180) / Mat
  * Fläche stark verändern: weiße/helle Materialien müssen hell und fast unbunt bleiben, dunkle dunkel, bunte (Ziegel, Holz, Grün)
  * im Farbton bis 45° daneben und nicht grau werden; mittlere Grautöne dürfen nicht bunt werden.
  */
-export function colourMatches(expected: string, measured: readonly [number, number, number]): boolean {
+export function colourMatches(expected: string, measured: readonly [number, number, number], hueTolerance = 45): boolean {
   const e = labHex(expected);
   const m = measured;
   const ce = chroma(e);
   const cm = chroma(m);
   if (ce >= 15) {
     const d = Math.abs(hueDeg(e) - hueDeg(m));
-    return cm >= 7 && Math.min(d, 360 - d) <= 45;
+    return cm >= 7 && Math.min(d, 360 - d) <= hueTolerance;
   }
   if (e[0] >= 80) return m[0] >= 55 && cm <= 25;
   if (e[0] <= 40) return m[0] <= 60 && cm <= 30;
@@ -375,7 +375,8 @@ export async function materialFidelity(
       const building = numbers.get(e.building);
       if (!info?.colour || !building || list.length < 12) continue;
       const med = (k: number) => list.map((v) => v[k]!).sort((a, b) => a - b)[list.length >> 1]!;
-      const ok = colourMatches(info.colour, [med(0), med(1), med(2)]);
+      // Gründächer schwanken echt zwischen Grün und Sedum-Braun (Probe 10.12.: Median ockerbraun) – weiterer Farbtonbereich
+      const ok = colourMatches(info.colour, [med(0), med(1), med(2)], /green/.test(e.material) ? 100 : 45);
       total += list.length;
       if (ok) good += list.length;
       else misses.push({ building, part: e.part, material: e.material });

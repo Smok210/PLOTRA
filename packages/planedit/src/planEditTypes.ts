@@ -23,6 +23,8 @@ export type PlanOpBody =
   | { op: 'wall.move'; id: string; delta: number; line?: boolean; /** Lage, an der eine angeschlossene Wand entfällt (planWall.ts wallCollapses): ihre Türen gedreht in die Kette bzw. entfernt */ collapse?: 'rotate' | 'remove' }
   /** Treppenhaus als Ganzes verschieben (Nutzer 27.11.2026): Kern der Kernwand `id` um `delta` längs ihrer Normalen (links positiv) */
   | { op: 'core.move'; id: string; delta: number }
+  /** Installationsschacht am Punkt p (Modellrahmen) um d verschieben – wandert mit dem Bad, auf allen Geschossen (planShaft.ts) */
+  | { op: 'shaft.move'; id: string; p: [number, number]; d: [number, number] }
   /**
    * Innenwand zwischen zwei Räumen derselben Wohnung löschen; die Räume werden einer (E2b). Auch ein Wandrest (derselbe Raum auf
    * beiden Seiten). `clean`: Wandreste, die danach nichts mehr trennen und nichts tragen, gleich mit entfernen (nach der letzten

@@ -40,6 +40,9 @@ import { heightClassColor } from '../workspace/heightClasses';
 import { PAL, PALN, palA } from '../palette.gen';
 import { ExplodeView } from './explodeView';
 import { buildingStoreyLevels, type StoreyLevels } from './explode';
+import { captureInterior, type InteriorShot } from './interiorCapture';
+import { buildStreetFurniture, type StreetItem } from './streetFurniture';
+import type { InteriorTarget } from './interiorScene';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
 import { cadScale, isCadOverlay } from '../cad/cadOverlay';
@@ -492,6 +495,18 @@ export interface ObjectRenderOptions {
 }
 
 export const toV3 = (x: number, y: number, z = 0) => new THREE.Vector3(x, z, -y);
+
+/** Baum im Render-Capture (Dok. 115 Stufe C): Kennzahl der Baumkarte, Besitzer, Fuß/Krone im Bild (0…1), Weltfuß (three) und Höhe in m */
+export interface RenderTree {
+  key: number;
+  id: string | null;
+  kind: 'scenario' | 'context' | 'street';
+  type?: string;
+  foot: { x: number; y: number };
+  top: { x: number; y: number };
+  world: { x: number; y: number; z: number };
+  height: number;
+}
 
 /** direct-manipulation handle of the selected object (world x/y, z above ground) */
 export interface EditHandle {
@@ -1049,7 +1064,10 @@ export class SceneView {
       let changed = this.walk ? this.walkStep() : this.controls.update();
       if (this.applyTwoPoint()) changed = true;
       if (this.explodeView.step(this.explodeRoots())) this.dirty = true;
-      if (changed || this.dirty) this.updateSurroundFade();
+      if (changed || this.dirty) {
+        this.fitNearPlane();
+        this.updateSurroundFade();
+      }
       if (this.google && this.google.update(this.camera, this.renderer)) this.dirty = true;
       if (this.relief) this.reliefPass();
       if (this.heightLabels.visible && (changed || this.heightLabelsDirty)) {
@@ -1070,6 +1088,21 @@ export class SceneView {
       }
     };
     loop();
+  }
+
+  /**
+   * Nahebene mit dem Kameraabstand mitführen (Nutzer 11.12.2026: „Die 3D-Szene flackert total“): mit fest 1 m war ein Schritt
+   * im Tiefenpuffer bei 1,5 km Abstand ≈ 13 cm – mehr als die 5 cm zwischen Boden, Kartenebenen und Schattenebene. Auf
+   * Apple-GPUs kämpften sie dann kachelweise (Rechteckflecken, die jedes Bild woanders liegen). 1 % des Abstands bleibt weit
+   * unter der Bodenfreiheit der Kamera (≥ 11 % bei der flachsten Neigung); nah bleibt es bei 1 m, das Gehen setzt eigene Werte.
+   */
+  private fitNearPlane() {
+    if (this.walk || this.camera !== this.perspective) return;
+    const cam = this.perspective;
+    const near = Math.min(40, Math.max(1, cam.position.distanceTo(this.controls.target) * 0.01));
+    if (Math.abs(near - cam.near) < cam.near * 0.02) return;
+    cam.near = near;
+    cam.updateProjectionMatrix();
   }
 
   private makeControls(cam: THREE.Camera) {
@@ -5606,6 +5639,37 @@ export class SceneView {
    * Ansicht (Kanten der geplanten Gebäude und ihrer Fassaden dunkel auf weiß) für die Treueprüfung auf dem Server.
    * Breite/Höhe = gewünschtes Seitenverhältnis bei `longSide` Pixeln an der langen Kante.
    */
+  /**
+   * Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss als eigene Szene; der Ausblick hinter den Fenstern ist diese Szene, mit
+   * derselben Kamera aufgenommen, ohne das eigene Gebäude, Overlays und Beschriftungen.
+   */
+  captureInterior(target: InteriorTarget, viewIndex: number, width: number, height: number): InteriorShot | null {
+    return captureInterior(this.renderer, target, viewIndex, width, height, (cam) => {
+      const hidden: THREE.Object3D[] = [];
+      const hide = (o: THREE.Object3D | undefined) => {
+        if (o?.visible) (o.visible = false), hidden.push(o);
+      };
+      for (const g of [this.overlay, this.hoverGroup, this.analysis, this.envBands, this.setbackGroup, this.parcelGroup, this.heightLabels, ...this.drapedRoots]) hide(g);
+      hide(this.objectGroups.get(target.buildingId));
+      this.scene.traverse((o) => {
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints) hide(o);
+      });
+      try {
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.scene, cam);
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        c.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0, width, height);
+        return c;
+      } catch {
+        return null;
+      } finally {
+        for (const o of hidden) o.visible = true;
+      }
+    });
+  }
+
   captureForRender(opts: {
     width: number;
     height: number;
@@ -5619,6 +5683,12 @@ export class SceneView {
     parts?: PartMapInput;
     /** Strukturmuster der Wand je Gebäude (Material-Kennung `panel:…`/`design:…`, Dok. 115 §3.1.5); gestaltete Fassaden aus ihrem Material */
     buildingPatterns?: Record<string, string | null>;
+    /** Ebenen (Dok. 115 Stufe B): zusätzlich dieselbe Ansicht ohne die geplanten Gebäude (und, bei Google 3D, mit den LoD2-Nachbarn) */
+    environment?: boolean;
+    /** verschiebbare Bäume (Dok. 115 Stufe C): Baumkarte, Ansicht ohne Bäume (für die Schatten), Bäume mit Bildposition, Kamera */
+    trees?: boolean;
+    /** Stadtmöbel (Stufe D §6.1, Fußgänger): nur für die Aufnahme in der Szene, im Bild verschiebbar wie die Bäume */
+    streetFurniture?: StreetItem[];
   }): {
     image: string;
     lines: string;
@@ -5629,10 +5699,22 @@ export class SceneView {
     /** Bauteilkarte als PNG-Data-URL mit Legende; geht nur an den Server, nie ans Modell */
     partMap?: string;
     partLegend?: PartEntry[];
+    /** Umgebung ohne geplante Gebäude, sonst wie das Bild */
+    environment?: string;
+    /** nur bei Google 3D: Umgebung als Modell (LoD2-Nachbarn weiß, ohne Google) – Grundlage der Umgebungsplatte */
+    environmentModel?: string;
+    /** Baumkarte: jede Krone samt Stamm in einer Kennfarbe, alles andere schwarz (verdeckt) */
+    treeMap?: string;
+    /** dieselbe Ansicht wie das Bild, nur ohne Bäume (Schattenvergleich) */
+    withoutTrees?: string;
+    trees?: RenderTree[];
+    /** Projektion der Aufnahme (Spalten, Weltkoordinaten → Clip), für das Verschieben im Bild */
+    viewProj?: number[];
   } {
     const { width, height } = opts;
     // Ausschnitt des Canvas (CSS-px), z. B. ohne den Bereich unter dem Seitenpanel; sonst das ganze Canvas
     let onProject: (() => void) | undefined;
+    let lastViewProj: number[] | undefined;
     const shoot = () => {
       const css = new THREE.Vector2();
       this.renderer.getSize(css);
@@ -5646,6 +5728,7 @@ export class SceneView {
       cam.setViewOffset(css.x, css.y, crop.x, crop.y, crop.w, crop.h);
       onProject?.();
       this.renderer.render(this.scene, this.camera);
+      lastViewProj = new THREE.Matrix4().multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse).toArray();
       const url = this.renderer.domElement.toDataURL('image/png');
       cam.clearViewOffset();
       this.perspective.aspect = prevAspect;
@@ -5719,12 +5802,23 @@ export class SceneView {
         if (Math.abs(v.x) <= 1.2 && Math.abs(v.y) <= 1.2 && v.z < 1) positions[id] = { x: Math.round(v.x * 100) / 100, y: Math.round(-v.y * 100) / 100 };
       }
     };
+    const extraRoot = new THREE.Group();
+    const extras = opts.streetFurniture?.length ? buildStreetFurniture(opts.streetFurniture, (p) => this.heightAt(p)) : [];
+    if (extras.length) {
+      extras.forEach((g) => extraRoot.add(g));
+      this.scene.add(extraRoot);
+    }
     try {
-      // 1) Bild fürs Modell
-      this.scene.traverse((o) => {
+      // 1) Bild fürs Modell; `withoutPlanned`: die geplanten Gebäude samt Fassade fehlen (Umgebung für die Ebenen, Dok. 115 Stufe B)
+      const plannedHidden: THREE.Object3D[] = [];
+      const modelLook = (withoutPlanned: boolean) => this.scene.traverse((o) => {
         const cat = o.userData.category as string | undefined;
         if (!cat) return;
         if (hideCats.has(cat) || cat.startsWith('analysis')) return hide(o);
+        if (withoutPlanned && (cat.startsWith('building') || cat.startsWith('facade'))) {
+          if (o.visible) (o.visible = false), plannedHidden.push(o);
+          return;
+        }
         const m = o as THREE.Mesh & THREE.Line;
         if (!m.material) return;
         const fat = (m.material as LineMaterial).isLineMaterial ? (m.material as LineMaterial) : null;
@@ -5764,8 +5858,29 @@ export class SceneView {
           swap(m, new THREE.MeshLambertMaterial({ color: new THREE.Color(cat === 'road' ? PAL.graphite50 : cat === 'park' ? PAL.sunrise100 : PAL.graphite50) }));
         }
       });
+      modelLook(false);
       this.scene.background = new THREE.Color(PAL.fog25);
       const image = shoot();
+      const viewProj = lastViewProj;
+      // 1a) dieselbe Ansicht ohne Bäume (Stufe C): Vergleich mit dem Bild ergibt die Baumschatten
+      let withoutTrees: string | undefined;
+      const treeMeshes: THREE.InstancedMesh[] = [];
+      if (opts.trees) {
+        this.scene.traverse((o) => {
+          const cat = o.userData.category as string | undefined;
+          if ((o as THREE.InstancedMesh).isInstancedMesh && o.visible && (cat === 'tree' || cat === 'context-tree')) treeMeshes.push(o as THREE.InstancedMesh);
+        });
+        if (treeMeshes.length || extras.length) {
+          treeMeshes.forEach((m) => (m.visible = false));
+          extraRoot.visible = false;
+          try {
+            withoutTrees = shoot();
+          } finally {
+            treeMeshes.forEach((m) => (m.visible = true));
+            extraRoot.visible = true;
+          }
+        }
+      }
       onProject = undefined;
       restoreMaterials();
 
@@ -5780,6 +5895,50 @@ export class SceneView {
           partMap = res.map;
           partLegend = res.legend;
           mask = res.outline;
+        }
+      }
+
+      // 1b') Baumkarte (Stufe C), solange Gebäude und Google 3D noch verdecken wie im Bild
+      let treeMap: string | undefined;
+      let trees: RenderTree[] | undefined;
+      if (opts.trees && withoutTrees && viewProj) {
+        const res = this.captureTreeMap(width, height, opts.crop, treeMeshes, viewProj, extras);
+        if (res) ({ map: treeMap, trees } = res);
+        if (!treeMap) withoutTrees = undefined;
+      }
+
+      // 1c) Umgebung ohne geplante Gebäude (Dok. 115 Stufe B): gleiche Kamera und Darstellung; mit Google 3D zusätzlich das Modell der
+      // Umgebung (LoD2-Nachbarn weiß, Google aus) – daraus rechnet der Server die Platte, die Google-Ansicht dient nur als Vorlage
+      let environment: string | undefined;
+      let environmentModel: string | undefined;
+      if (opts.environment) {
+        const unhide = () => plannedHidden.splice(0).forEach((o) => (o.visible = true));
+        try {
+          modelLook(true);
+          this.scene.background = new THREE.Color(PAL.fog25);
+          environment = shoot();
+          restoreMaterials();
+          unhide();
+          const g = this.google;
+          if (g && g.root.visible && this.contextMeshes.length) {
+            const ctxVisible = this.context.visible;
+            g.root.visible = false;
+            g.fill.visible = false;
+            this.context.visible = true;
+            try {
+              modelLook(true);
+              environmentModel = shoot();
+            } finally {
+              restoreMaterials();
+              unhide();
+              g.root.visible = true;
+              g.fill.visible = true;
+              this.context.visible = ctxVisible;
+            }
+          }
+        } finally {
+          restoreMaterials();
+          unhide();
         }
       }
 
@@ -5836,13 +5995,167 @@ export class SceneView {
         });
         legend = maskLegend(opts.maskMaterials, present);
       }
-      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend };
+      return { image, lines, positions, mask, maskLegend: legend, partMap, partLegend, environment, environmentModel, treeMap, withoutTrees, trees, viewProj: treeMap ? viewProj : undefined };
     } finally {
       restoreMaterials();
       this.scene.background = bg;
       hidden.forEach((o) => (o.visible = true));
+      if (extras.length) {
+        this.scene.remove(extraRoot);
+        disposeObject(extraRoot);
+      }
       this.resize();
       this.dirty = true;
+    }
+  }
+
+  /**
+   * Baumkarte (Dok. 115 Stufe C): Kronen und Stämme jeder Baum-Instanz in einer eigenen Kennfarbe (Baum k → rgb((k+1)>>8, (k+1)&255, 200)),
+   * alles andere schwarz und verdeckend, ohne Glättung und Licht wie die Bauteilkarte. Dazu je Baum Fuß- und Kronenpunkt im Bild
+   * (0…1), Weltfuß und Höhe; Bäume außerhalb des Bildes fehlen. null ohne Baum im Bild.
+   */
+  private captureTreeMap(
+    width: number,
+    height: number,
+    crop: { x: number; y: number; w: number; h: number } | undefined,
+    meshes: THREE.InstancedMesh[],
+    viewProj: number[],
+    extras: THREE.Group[] = [],
+  ): { map: string; trees: RenderTree[] } | null {
+    const vp = new THREE.Matrix4().fromArray(viewProj);
+    const toImg = (v: THREE.Vector3) => {
+      const p = v.clone().applyMatrix4(vp);
+      return { x: (p.x + 1) / 2, y: (1 - p.y) / 2, z: p.z };
+    };
+    const trees: RenderTree[] = [];
+    const colours = new Map<THREE.InstancedMesh, THREE.Color[]>();
+    const m4 = new THREE.Matrix4();
+    let k = 0;
+    for (const ci of meshes) {
+      const ids = (ci.userData.treeIds as string[] | undefined) ?? [];
+      const ti = ci.parent?.children.find((c) => c !== ci && (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh | undefined;
+      ci.geometry.computeBoundingBox();
+      const list: THREE.Color[] = [];
+      for (let i = 0; i < ci.count; i++) {
+        k++;
+        list.push(exactColour(`#${(((k >> 8) & 255) << 16 | (k & 255) << 8 | 200).toString(16).padStart(6, '0')}`));
+        (ti ?? ci).getMatrixAt(i, m4);
+        const foot = new THREE.Vector3().setFromMatrixPosition(m4.premultiply((ti ?? ci).matrixWorld));
+        ci.getMatrixAt(i, m4);
+        const box = ci.geometry.boundingBox!.clone().applyMatrix4(m4.premultiply(ci.matrixWorld));
+        const f = toImg(foot);
+        const top = toImg(new THREE.Vector3(foot.x, box.max.y, foot.z));
+        if (f.z > 1 || f.x < -0.1 || f.x > 1.1 || top.y > 1.1 || f.y < -0.1) continue;
+        trees.push({
+          key: k,
+          id: ids[i] || null,
+          kind: ci.userData.category === 'context-tree' ? 'context' : 'scenario',
+          foot: { x: f.x, y: f.y },
+          top: { x: top.x, y: top.y },
+          world: { x: foot.x, y: foot.y, z: foot.z },
+          height: box.max.y - foot.y,
+        });
+      }
+      colours.set(ci, list);
+    }
+    // Stadtmöbel (Stufe D): je Stück eine Kennfarbe, Fuß und Höhe aus der Gruppe
+    const extraColour = new Map<THREE.Group, THREE.Color>();
+    for (const g of extras) {
+      k++;
+      const foot = g.userData.foot as THREE.Vector3;
+      const h = g.userData.height as number;
+      const f = toImg(foot);
+      const top = toImg(foot.clone().setY(foot.y + h));
+      if (f.z > 1 || f.x < -0.1 || f.x > 1.1 || top.y > 1.1 || f.y < -0.1) continue;
+      extraColour.set(g, exactColour(`#${(((k >> 8) & 255) << 16 | (k & 255) << 8 | 200).toString(16).padStart(6, '0')}`));
+      trees.push({ key: k, id: g.userData.streetItem, kind: 'street', type: g.userData.type, foot: { x: f.x, y: f.y }, top: { x: top.x, y: top.y }, world: { x: foot.x, y: foot.y, z: foot.z }, height: h });
+    }
+    if (!trees.length) return null;
+    // Instanzfarben vorübergehend ersetzen; Stämme bekommen die Farbe ihrer Krone
+    const saved: [THREE.InstancedMesh, THREE.InstancedBufferAttribute | null][] = [];
+    const swapped: [THREE.Mesh, THREE.Material | THREE.Material[]][] = [];
+    const extraMats: THREE.Material[] = [];
+    const hidden: THREE.Object3D[] = [];
+    const black = new THREE.MeshBasicMaterial({ color: 0x000000, toneMapped: false, fog: false, side: THREE.DoubleSide });
+    const ident = new THREE.MeshBasicMaterial({ color: 0xffffff, toneMapped: false, fog: false });
+    const bg = this.scene.background;
+    const fog = this.scene.fog;
+    const css = new THREE.Vector2();
+    this.renderer.getSize(css);
+    const view = crop ?? { x: 0, y: 0, w: css.x, h: css.y };
+    const cam = this.camera as THREE.PerspectiveCamera | THREE.OrthographicCamera;
+    const prevAspect = this.perspective.aspect;
+    const prevTarget = this.renderer.getRenderTarget();
+    const rt = new THREE.WebGLRenderTarget(width, height, { samples: 0, depthBuffer: true });
+    try {
+      for (const [ci, list] of colours) {
+        const ti = ci.parent?.children.find((c) => c !== ci && (c as THREE.InstancedMesh).isInstancedMesh) as THREE.InstancedMesh | undefined;
+        for (const mesh of ti ? [ci, ti] : [ci]) {
+          saved.push([mesh, mesh.instanceColor]);
+          mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(mesh.count * 3), 3);
+          list.forEach((c, i) => mesh.setColorAt(i, c));
+          swapped.push([mesh, mesh.material]);
+          mesh.material = ident;
+        }
+      }
+      const extraMeshes = new Set<THREE.Object3D>();
+      for (const [g, colour] of extraColour) {
+        const mat = new THREE.MeshBasicMaterial({ color: colour, toneMapped: false, fog: false, side: THREE.DoubleSide });
+        extraMats.push(mat);
+        g.traverse((o) => {
+          const m = o as THREE.Mesh;
+          if (!m.isMesh) return;
+          swapped.push([m, m.material]);
+          m.material = mat;
+          extraMeshes.add(m);
+        });
+      }
+      this.scene.traverse((o) => {
+        if (!o.visible || extraMeshes.has(o)) return;
+        const m = o as THREE.Mesh & THREE.Line;
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints || m.isLine || (m.material && (m.material as LineMaterial).isLineMaterial)) {
+          o.visible = false;
+          hidden.push(o);
+          return;
+        }
+        if (!m.isMesh || !m.material || m.material === ident) return;
+        swapped.push([m, m.material]);
+        m.material = black;
+      });
+      this.scene.background = new THREE.Color(0, 0, 0);
+      this.scene.fog = null;
+      if (cam === this.perspective) this.perspective.aspect = css.x / css.y;
+      cam.setViewOffset(css.x, css.y, view.x, view.y, view.w, view.h);
+      this.renderer.setRenderTarget(rt);
+      this.renderer.render(this.scene, this.camera);
+      const buf = new Uint8Array(width * height * 4);
+      this.renderer.readRenderTargetPixels(rt, 0, 0, width, height, buf);
+      const px = new Uint8ClampedArray(buf.length);
+      const row = width * 4;
+      for (let y = 0; y < height; y++) px.set(buf.subarray((height - 1 - y) * row, (height - y) * row), y * row);
+      for (let i = 3; i < px.length; i += 4) px[i] = 255;
+      const c = document.createElement('canvas');
+      c.width = width;
+      c.height = height;
+      c.getContext('2d')!.putImageData(new ImageData(px, width, height), 0, 0);
+      return { map: c.toDataURL('image/png'), trees };
+    } finally {
+      this.renderer.setRenderTarget(prevTarget);
+      rt.dispose();
+      cam.clearViewOffset();
+      this.perspective.aspect = prevAspect;
+      this.perspective.updateProjectionMatrix();
+      for (const [o, m] of swapped) o.material = m;
+      for (const [mesh, attr] of saved) {
+        mesh.instanceColor = attr;
+        if (attr) attr.needsUpdate = true;
+      }
+      hidden.forEach((o) => (o.visible = true));
+      black.dispose();
+      ident.dispose();
+      for (const m of extraMats) m.dispose();
+      this.scene.background = bg;
+      this.scene.fog = fog;
     }
   }
 
@@ -6152,6 +6465,11 @@ export class SceneView {
       // sofort wieder die Arbeitsansicht zeichnen, damit das Canvas nie das Iso-Bild zeigt
       this.renderFrame(this.camera);
     }
+  }
+
+  /** Standpunkt der Kamera im Szenario (m) */
+  eyePoint(): Point2 {
+    return { x: this.camera.position.x, y: -this.camera.position.z };
   }
 
   cameraParams() {

@@ -91,6 +91,7 @@ function describe(op: PlanOp, v: FpVariant, parts: readonly FpModel[]): OpText {
       return from ? { key: 'Changed room type of {from}', values: { from } } : { key: 'Changed room type' };
     }
     case 'core.move': return { key: 'Moved stairwell' };
+    case 'shaft.move': return { key: 'Moved shaft' };
     case 'wall.move': {
       const w = wall(op.id);
       const place = w ? betweenText(w.roomLeft, w.roomRight) : null;

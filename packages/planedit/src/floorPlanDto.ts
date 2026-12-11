@@ -193,7 +193,7 @@ export interface FpModel {
    * Treppenhaus verschoben (Editor, Operation core.move): Umriss des Kerns vor dem Verschieben (Modellrahmen, x0 y0 x1 y1) und
    * Versatz. Treppe, Podest und Aufzug der Zeichnung (`drawing`) wandern damit mit (planModelDraw.ts); mehrere Schritte addieren sich.
    */
-  coreMoves?: { box: [number, number, number, number]; d: FpModelPt }[];
+  coreMoves?: { box: [number, number, number, number]; d: FpModelPt; /** Installationsschacht (shaft.move): `shafts` der Variante wandert mit */ shaft?: true }[];
   /** Wände ganz aus dem Modell zeichnen, ohne Zeichnung des Generators (Erdgeschoss aus dem Regelgeschoss, Nutzer 09.12.2026) */
   wallsFromModel?: boolean;
 }

@@ -39,6 +39,12 @@ export interface ZoneRule {
   rec?: number;
   /** feste Breite mittig zur Kante (WC 0,80 m bei 0,40 m Becken); fehlt = ganze Kante */
   width?: number;
+  /**
+   * Fläche mit fester Breite darf längs der Kante seitlich versetzt liegen, solange sie mindestens so viel (m) der Kante erreicht –
+   * Einstieg in Dusche und Wanne auch schräg vor dem Objekt (Nutzer 11.12.2026: Dusche in der Ecke, WC bzw. Waschtisch mit 20 cm
+   * Abstand an der Seitenwand davor – die gängige Anordnung kleiner Bäder, sonst immer ein Befund)
+   */
+  slide?: number;
   /** Mindesttiefe bis zur Wand, wenn sie von `min` (bis zu Möbeln) abweicht (Esstisch: 0,30 zur Wand, 0,70 zum Möbel) */
   wall?: number;
 }
@@ -112,7 +118,8 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   couchtisch: { family: 'coffee', dat_de: 'dem Couchtisch', zones: [] },
   stuhl: { family: 'chair', dat_de: 'dem Stuhl', zones: [] },
   esstisch: { family: 'dining', dat_de: 'dem Esstisch', zones: [], dining: { wall: 0.3, obj: 0.7, chair: 0.5, src: 'Raumpilot G 45:219–220' } },
-  kuechenzeile: { family: 'kitchen', dat_de: 'der Küchenzeile', zones: [front({ standard: { min: 1.2, rec: 1.5 }, BF: { min: 1.2 }, R: { min: 1.5 } }, 'DIN 18022 Tab. 1', 'DIN 18040-2 5.4')], doorReveal: REVEAL },
+  // Küche: 1,20 m vor der Zeile (DIN 18022 Tab. 1); keine Empfehlung 1,50 – Nutzer 11.12.2026: Bewegungsfläche vor Küchen 120 cm
+  kuechenzeile: { family: 'kitchen', dat_de: 'der Küchenzeile', zones: [front({ standard: { min: 1.2 }, BF: { min: 1.2 }, R: { min: 1.5 } }, 'DIN 18022 Tab. 1', 'DIN 18040-2 5.4')], doorReveal: REVEAL },
   kochinsel: {
     family: 'island', dat_de: 'der Kochinsel',
     zones: [
@@ -123,8 +130,8 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   wc: { family: 'wc', dat_de: 'dem WC', zones: [BAD_VORN({ min: 0.6, rec: 0.75, width: 0.8 }, VDI_T4)], side: { wall: 0.2, wallBoth: 0.25, obj: SAN_OBJ(0.2, 0.2), src: SIDE_SRC }, doorReveal: REVEAL },
   waschtisch: basin('dem Waschtisch', 0.8),
   handwaschbecken: basin('dem Handwaschbecken', 0.7),
-  dusche: { family: 'shower', dat_de: 'der Dusche', zones: [BAD_VORN({ min: 0.75, width: 0.8 }, VDI_T4)], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL },
-  badewanne: { family: 'tub', dat_de: 'der Badewanne', zones: [BAD_VORN({ min: 0.75, width: 0.8 }, VDI_T4)], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL },
+  dusche: { family: 'shower', dat_de: 'der Dusche', zones: [BAD_VORN({ min: 0.75, width: 0.8, slide: 0.3 }, VDI_T4)], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL },
+  badewanne: { family: 'tub', dat_de: 'der Badewanne', zones: [BAD_VORN({ min: 0.75, width: 0.8, slide: 0.3 }, VDI_T4)], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL },
   waschmaschine: { family: 'washer', dat_de: 'der Waschmaschine', zones: [front({ standard: { min: 0.9, width: 0.8 } }, 'VDI 6000-1 Tab. 4, Raumpilot G 45:268')], side: { wall: 0, obj: SAN_OBJ(0.2, 0), src: SIDE_SRC }, doorReveal: REVEAL }
 };
 
@@ -410,6 +417,33 @@ export interface ZoneState {
 
 interface ZoneSpec { id: string; edge: ZoneEdge; base: number; lat: [number, number]; showLat: [number, number]; min: number; minWall: number; rec: number | null; src: string }
 
+/**
+ * Versetzbare Fläche (ZoneRule.slide): die freie Lage längs der Kante, die der Mitte am nächsten liegt; ohne freie Lage die mit dem
+ * kleinsten Fehlmaß (bei Gleichstand die mittige)
+ */
+function slidZone(prep: Prepared, f: CFurniture, fr: FurnitureFrame, spec: ZoneSpec, full: [number, number], wdt: number, reach: number): ZoneSpec {
+  const at = (c: number): ZoneSpec => {
+    // mittig: wie bisher auf die Kante begrenzt gemessen; versetzt: die ganze Breite
+    const lat: [number, number] = Math.abs(c) < 1e-9 ? spec.lat : [c - wdt / 2, c + wdt / 2];
+    return { ...spec, lat, showLat: [c - wdt / 2, c + wdt / 2] };
+  };
+  const mid = (full[0] + full[1]) / 2;
+  const lo = full[0] + reach - wdt / 2, hi = full[1] - reach + wdt / 2;
+  let best = at(0);
+  const s0 = zoneState(prep, f, fr, best);
+  if (s0.status !== 'error') return best;
+  let bestMiss = s0.missing;
+  const shifts: number[] = [];
+  for (let k = 1; k <= 40; k++) for (const sgn of [-1, 1]) { const c = mid + sgn * k * 0.025; if (c >= lo - 1e-9 && c <= hi + 1e-9) shifts.push(c); }
+  for (const c of shifts) {
+    const z = at(c);
+    const st = zoneState(prep, f, fr, z);
+    if (st.status !== 'error') return z;
+    if (st.missing < bestMiss - 1e-6) { best = z; bestMiss = st.missing; }
+  }
+  return best;
+}
+
 /** Zonen eines Möbels im gewählten Modus (ohne Messung) */
 function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: ClearanceDef, mode: ClearanceMode): ZoneSpec[] {
   const out: ZoneSpec[] = [];
@@ -422,7 +456,8 @@ function zoneSpecs(prep: Prepared, f: CFurniture, fr: FurnitureFrame, def: Clear
     // feste Breite (WC 0,80): gemessen wird vor der Stellfläche, gezeigt in voller Breite; die Breite daneben sichern die Seitenabstände
     const showLat: [number, number] = wdt ? [-wdt / 2, wdt / 2] : full;
     const lat: [number, number] = wdt ? [Math.max(full[0], -wdt / 2), Math.min(full[1], wdt / 2)] : full;
-    out.push({ id: z.id, edge: z.edge, base: 0, lat, showLat, min: r.min, minWall: r.wall ?? r.min, rec: mode === 'standard' && r.rec && r.rec > r.min ? r.rec : null, src: mode !== 'standard' && z.rule[mode] ? (z.srcBF ?? z.src) : z.src });
+    const spec: ZoneSpec = { id: z.id, edge: z.edge, base: 0, lat, showLat, min: r.min, minWall: r.wall ?? r.min, rec: mode === 'standard' && r.rec && r.rec > r.min ? r.rec : null, src: mode !== 'standard' && z.rule[mode] ? (z.srcBF ?? z.src) : z.src };
+    out.push(wdt && r.slide ? slidZone(prep, f, fr, spec, full, wdt, r.slide) : spec);
   }
   if (def.bedSides) {
     const s = (mode !== 'standard' ? def.bedSides[mode] : undefined) ?? def.bedSides.standard;
@@ -509,7 +544,8 @@ function measure(prep: Prepared, f: CFurniture, fr: FurnitureFrame, z: ZoneSpec,
     const s = depth(o.ring);
     if (s < res.wall) { res.wall = s; res.wallId = o.id; res.wallKind = o.kind; }
   }
-  const g = groupOf(f);
+  // Gruppe nach dem Zusammenlegen (Übereck-Küche: der Schenkel steht vor der Zeile und begrenzt ihre Fläche nicht)
+  const g = prep.bodies.get(f.id)?.group ?? groupOf(f);
   for (const b of prep.bodies.values()) {
     if (b.f.id === f.id || b.group === g) continue;
     // Stühle am Esstisch stehen in dessen Bewegungsfläche: Bewegungsflächen dürfen sich überlagern, solange die größere ganz frei
