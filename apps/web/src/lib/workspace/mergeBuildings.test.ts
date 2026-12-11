@@ -117,5 +117,27 @@ describe('Baukörper verschmelzen', () => {
     // Schnitt über die kürzere Seite: jedes Teil hat höchstens 12 Ecken, keines ist ein Splitter
     for (const x of p.update) expect(area(worldOutline(x))).toBeGreaterThan(0.15 * total);
   });
-});
 
+  // Nutzer 11.12.2026: rechtsbündig gezeichnete Riegel, die sich an der Ecke überdecken, wurden ein Verbund aus zwei Stücken; drei
+  // Riegel zum O wurden Polygon-Teile ohne Wohnungsteilung
+  const side = (pts: [number, number][], id: string): BuildingObject => {
+    const b = line(pts.map(([x, y]) => ({ x, y })), id, { x: 0, y: 0 }, 13.5);
+    if (b.footprint.type === 'polyline') b.footprint.alignment = 'right';
+    return b;
+  };
+  it('verbindet rechtsbündige Riegel mit überlappender Ecke zu einem L', () => {
+    const p = planMergeAll([side([[0, 0], [50, 0]], 'a'), side([[45, -3], [45, 40]], 'b')]);
+    expect(p.kind).toBe('line');
+    if (p.kind !== 'line') return;
+    expect(p.update[0].footprint.type === 'polyline' && p.update[0].footprint.points.length).toBe(3);
+  });
+  it('verkettet drei Riegel zu einem geschlossenen Ring', () => {
+    const p = planMergeAll([side([[0, 0], [70, 0]], 'a'), side([[70, 0], [35, 60]], 'b'), side([[35, 60], [0, 0]], 'c')]);
+    expect(p.kind).toBe('line');
+    if (p.kind !== 'line') return;
+    expect(p.closed).toBe(true);
+    expect(p.removeIds).toEqual(['b', 'c']);
+    const fp = p.update[0].footprint;
+    expect(fp.type === 'polyline' && fp.points.length).toBe(4);
+  });
+});

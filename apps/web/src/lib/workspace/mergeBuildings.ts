@@ -112,7 +112,10 @@ export function planLineJoin(a: BuildingObject, b: BuildingObject): MergePlan | 
   const B = lineOf(b);
   if (!A || !B || isClosedLine(A.line) || isClosedLine(B.line)) return null;
   const w = Math.max(A.w, B.w);
-  const reach = (A.w + B.w) / 2 + 0.6;
+  // Enden dürfen sich bis zu einer Tiefe überlappen (Nutzer 11.12.2026: rechts- bzw. linksbündig gezeichnete Riegel, die sich an der
+  // Ecke überdecken, liegen mit ihren Mittellinien weiter auseinander – sie wurden zum Verbund aus zwei Stücken); joinLines prüft,
+  // dass der Eckpunkt nahe an beiden Enden liegt (kein T-Stoß mitten an einer Fassade)
+  const reach = A.w + B.w + 0.6;
   let best: { line: P[]; sides: Side[]; gap: number; aAtEnd: boolean; bAtStart: boolean } | null = null;
   for (const aAtEnd of [true, false])
     for (const bAtStart of [true, false]) {
@@ -280,6 +283,12 @@ export function mergeCluster(objects: PlotraObject[], id: string): BuildingObjec
  */
 export function planMergeAll(parts: BuildingObject[]): MergePlan | MergeFail {
   if (parts.length < 2) return { kind: 'none', reason: 'empty' };
+  // lauter Liniengebäude, Ende an Ende: zu einer Linie bzw. einem Ring verketten (Nutzer 11.12.2026: drei Riegel zum O wurden zu
+  // Polygon-Teilen ohne Wohnungsteilung und Grundrisse)
+  if (parts.length > 2) {
+    const chain = chainLines(parts);
+    if (chain) return chain;
+  }
   if (parts.length === 2) {
     const p = planMerge(parts[0], parts[1]);
     if (p.kind !== 'none' || p.reason !== 'hole') return p;
@@ -297,4 +306,27 @@ export function planMergeAll(parts: BuildingObject[]): MergePlan | MergeFail {
   const cid = parts[0].id;
   const update = pieces.map((ring, i) => partFromRing(parts, ring, parts[i].id, cid));
   return { kind: 'joint', update, removeIds: parts.slice(2).map((x) => x.id) };
+}
+
+/** Liniengebäude nacheinander Ende an Ende verbinden (planLineJoin); null, wenn eines nicht anschließt */
+function chainLines(parts: BuildingObject[]): MergePlan | null {
+  if (!parts.every((p) => p.footprint.type === 'polyline')) return null;
+  let cur = parts[0];
+  let closed = false;
+  const rest = parts.slice(1);
+  while (rest.length) {
+    if (closed) return null;
+    let joined = false;
+    for (let i = 0; i < rest.length; i++) {
+      const j = planLineJoin(cur, rest[i]);
+      if (!j) continue;
+      cur = j.update[0];
+      closed = !!j.closed;
+      rest.splice(i, 1);
+      joined = true;
+      break;
+    }
+    if (!joined) return null;
+  }
+  return { kind: 'line', update: [cur], removeIds: parts.slice(1).map((x) => x.id), closed };
 }
