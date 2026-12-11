@@ -889,6 +889,8 @@
     return { blockIndex: sel.blockIndex, part, roomId: sel.id, corners, edges, centre: B(r.at) };
   });
   /** Mitte des Raums gezogen: alle Wände des Raums wandern mit (planRoomPush.ts roomMoveOps), eine Gruppe beim Loslassen */
+  /** Wand ziehen: welche Versätze sich anwenden lassen (Einrasten statt Ablehnen bei Reststücken) */
+  const wallFitMemo = new Map<string, number | boolean>();
   let roomGrab = $state<{ blockIndex: number; part: FpModel; roomId: string; p0: FpModelPt; x: number; y: number; moved: boolean; ops: PlanOp[]; v: FpModelPt } | null>(null);
   /**
    * Raum samt Wänden verschieben (Nutzer 11.12.2026: „Es sollte trotzdem eine Funktion geben um alles zu verschieben und Wände
@@ -2455,6 +2457,28 @@
       snap = r.snap;
       grab.op = Math.abs(r.delta) < 1e-6 ? null : wallMoveOp(grab.id, r.delta, grab.chain);
       grab.pre = undefined;
+      // knapp neben einer anderen Flucht bliebe ein Wandstück unter 5 cm (abgelehnt, Nutzer 11.12.2026: „Woran liegt das, dass die Wände
+      // nicht in eine Achse geschoben werden können?“): die Wand rastet an der nächsten Lage ein, die geht – nur beim Ziehen geprüft
+      if (grab.op && !so.free && graphOk(grab.blockIndex, grab.part)) {
+        const g = grab;
+        const b0 = baseOf(g.blockIndex);
+        const prior = planEditor.entry(building.id, g.blockIndex)?.ops ?? [];
+        if (b0) {
+          const key = (d: number) => `${g.id}|${prior.length}|${d}`;
+          const sk0 = Number(wallFitMemo.get(key(NaN)) ?? applyPlanOps(b0, prior).skipped);
+          wallFitMemo.set(key(NaN), sk0);
+          const fits = (d: number): boolean => {
+            const k = key(d);
+            if (!wallFitMemo.has(k)) { if (wallFitMemo.size > 400) wallFitMemo.clear(); wallFitMemo.set(k, applyPlanOps(b0, [...prior, wallMoveOp(g.id, d, g.chain)]).skipped === sk0); }
+            return wallFitMemo.get(k) === true;
+          };
+          if (!fits(r.delta)) {
+            let alt: number | null = null;
+            for (let k = 1; k <= 12 && alt === null; k++) for (const sg of [-1, 1]) { const d2 = Math.round((r.delta + sg * k * 0.005) * 10000) / 10000; if (Math.abs(d2) > 1e-6 && fits(d2)) { alt = d2; break; } }
+            if (alt !== null) grab.op = wallMoveOp(g.id, alt, g.chain);
+          }
+        }
+      }
       // über den Spielraum hinaus gezogen: die Wand davor schiebt sich mit, soweit deren Mindestmaße es zulassen (planRoomPush.ts)
       const n = grab.chain.n;
       const raw = Math.round(((q[0] - grab.p0[0]) * n[0] + (q[1] - grab.p0[1]) * n[1]) * 100) / 100;
