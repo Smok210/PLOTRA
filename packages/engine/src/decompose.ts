@@ -331,7 +331,11 @@ function chords(P: V[]): { i: number; j: number; s: number; q: V }[] {
     const c = P[(i + 1) % n]!;
     const cr = (r.x - a.x) * (c.y - r.y) - (r.y - a.y) * (c.x - r.x);
     if (cr >= -1e-9) continue; // nicht einspringend (CCW: einspringend = Rechtsdrehung)
-    for (const d of [norm(sub(r, a)), norm(sub(r, c))]) {
+    // Kanten über die Ecke verlängert, dazu rechtwinklig zu den anliegenden Kanten (Nutzer 11.12.2026: Riegel mit schräg angesetztem
+    // Kopf – die Verlängerung ließ ein schräges Riegelende bzw. einen unförmigen Kopf; rechtwinklig: Zeile + Punkthaus)
+    const ea = norm(sub(r, a));
+    const ec = norm(sub(c, r));
+    for (const d of [ea, norm(sub(r, c)), { x: -ea.y, y: ea.x }, { x: ec.y, y: -ec.x }, { x: ea.y, y: -ea.x }, { x: -ec.y, y: ec.x }]) {
       let best: { j: number; t: number; s: number } | null = null;
       for (let j = 0; j < n; j++) {
         if (j === i || (j + 1) % n === i) continue; // Kanten an r
