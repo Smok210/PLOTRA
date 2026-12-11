@@ -122,7 +122,7 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   const exteriorDoors = gp.blocks.flatMap((b) => b.doors.filter((d) => d.kind !== 'inner'));
 
   // Regelgrundrisse ohne Vorsprünge (groundFloorOf); das Bauteilmodell darin hat sie noch – Fenster daraus rücken zurück
-  const srcs: { blockIndex: number; variant: FpVariant; unrelief?: Unrelief }[] = gp.sources ?? plans;
+  const srcs: readonly { blockIndex: number; variant: FpVariant; unrelief?: Unrelief }[] = gp.sources ?? plans;
   for (const { variant, blockIndex, unrelief } of srcs.filter((p) => gp.blocks.some((b) => b.blockIndex === p.blockIndex))) {
     const M0 = drawFromModel(variant);
     const M = M0 && unrelief ? { ...M0, windows: M0.windows.map((w) => ({ ...w, ...(w.frame ? { frame: w.frame.map((q) => unreliefPoint(q, unrelief)) } : {}), lines: w.lines.map((l) => l.map((q) => unreliefPoint(q, unrelief)) as typeof l) })) } : M0;
@@ -262,7 +262,7 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   let k = 0;
   // an der Fuge zweier Abschnitte setzen beide ihre Tür (Nutzer 11.12.2026: „die Tür zwischen den Gewerbeeinheiten ist doppelt“) –
   // die zweite entfällt
-  const placed: { b: number; m: P }[] = [];
+  const placed: { b: number | undefined; m: P }[] = [];
   for (const b of gp.blocks)
     for (const d of b.doors) {
       const dm: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
