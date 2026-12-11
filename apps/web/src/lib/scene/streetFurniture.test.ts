@@ -42,3 +42,14 @@ describe('Stadtmöbel (Dok. 115 Stufe D §6.1)', () => {
     expect((lamp.userData.foot as THREE.Vector3).z).toBeCloseTo(3.05);
   });
 });
+
+describe('Gehwegpunkte (Dok. 117 E5)', () => {
+  it('Mitte des Gehwegs, nur nahe der Kamera', async () => {
+    const { walkPoints, streetEdges } = await import('./streetFurniture');
+    const edges = streetEdges([{ ring: [{ x: 0, y: 0 }, { x: 100, y: 0 }, { x: 100, y: 50 }, { x: 0, y: 50 }], halves: [8, 0, 0, 0] }]);
+    const pts = walkPoints(edges, { x: 10, y: -5 }, 20);
+    expect(pts.length).toBeGreaterThan(5);
+    expect(pts.every((p) => Math.abs(p.y + 1.75) < 1e-6)).toBe(true);
+    expect(pts.every((p) => p.x < 31)).toBe(true);
+  });
+});

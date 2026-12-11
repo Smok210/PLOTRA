@@ -417,9 +417,25 @@ export interface Render {
   /** Stufe C: Bäume lassen sich freistellen (Baumkarte vorhanden, noch nicht freigestellt) */
   movableTrees?: boolean;
   /** Innenansicht (Dok. 115 Stufe D): Raumangaben der Aufnahme */
-  interior?: { roomType: string; roomLabel?: string };
+  interior?: { roomType: string; roomLabel?: string; buildingId?: string; blockIndex?: number; floorIndex?: number };
   /** Stufe C: freigestellte Bäume – baumfreie Platte, Projektion der Aufnahme, Ebenen mit Rahmen und Fuß */
-  trees?: { clearedUrl: string; viewProj: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
+  trees?: { clearedUrl: string; viewProj?: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
+  /** Dok. 117 E6: ohne Baumkarte – Objekte lassen sich per Zerlegung erkennen; hochgeladenes Foto */
+  decomposable?: boolean;
+  uploaded?: boolean;
+  /** Dok. 117 E7: Modellansicht (Wischregler), Stil, Lichtstimmung und Serie (Tag bis Nacht) */
+  modelUrl?: string;
+  style?: string;
+  light?: string;
+  series?: string;
+  /** Dok. 117 E8: Geschosskarte vorhanden (Bauablauf, Schnitt) und Bauablauf als Bildfolge */
+  hasFloorMap?: boolean;
+  sequence?: { floors: number; url: string }[];
+  /** Dok. 117 §5.8: hochskalierte Fassungen je Stufe */
+  upscaled?: Partial<Record<'4K' | '8K', string>>;
+  /** Dok. 117 §10: offene Stapelaufträge (halber Preis, bis 24 h) */
+  batchJobs?: { kind: 'relight' | 'sequence'; state: 'running' | 'failed'; startedAt: string }[];
+  batch?: boolean;
   [k: string]: unknown;
 }
 

@@ -235,3 +235,38 @@ describe('vollständige Objekte (Dok. 117 E2–E3)', () => {
     expect(P.buildShadowPrompt(true)).toContain('floor');
   });
 });
+
+describe('lesbare Materialkarte (Dok. 117 §10)', () => {
+  it('nur bei zwei Fassadenmaterialien; gleiche Materialien gleiche Signalfarbe', async () => {
+    const { readableMaterialMap } = await import('../src/lib/renderLayers.js');
+    const { createCanvas } = await import('@napi-rs/canvas');
+    const c = createCanvas(4, 2);
+    const g = c.getContext('2d');
+    for (const [x, col] of [[0, '#0a0a3c'], [1, '#1e0a3c'], [2, '#140a3c'], [3, '#000000']] as const) {
+      g.fillStyle = col;
+      g.fillRect(x, 0, 1, 2);
+    }
+    const map = await c.encode('png');
+    const describe = (m: string) => ({ 'panel:redBrick': 'red brick', 'panel:whiteRender': 'white render', 'roof:green': 'green roof' })[m] ?? null;
+    const one = await readableMaterialMap(map, [{ colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'panel:redBrick' }, { colour: '#140a3c', building: 'b1', part: 'roof', material: 'roof:green' }], 4, 2, describe);
+    expect(one).toBeNull();
+    const two = await readableMaterialMap(
+      map,
+      [
+        { colour: '#0a0a3c', building: 'b1', part: 'walls', material: 'panel:redBrick' },
+        { colour: '#1e0a3c', building: 'b1', part: 'trim', material: 'panel:whiteRender' },
+        { colour: '#140a3c', building: 'b1', part: 'roof', material: 'roof:green' },
+      ],
+      4,
+      2,
+      describe,
+    );
+    expect(two!.text).toContain('blue: red brick; magenta: white render; cyan: green roof');
+    const { loadImage } = await import('@napi-rs/canvas');
+    const img = await loadImage(two!.png);
+    const cv = createCanvas(4, 2);
+    cv.getContext('2d').drawImage(img, 0, 0);
+    const px = (x: number) => Array.from(cv.getContext('2d').getImageData(x, 0, 1, 1).data.slice(0, 3));
+    expect([px(0), px(1), px(2), px(3)]).toEqual([[0, 0, 255], [255, 0, 255], [0, 255, 255], [0, 0, 0]]);
+  });
+});

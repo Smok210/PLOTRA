@@ -12,7 +12,7 @@
 
 import type { FpModel, FpModelFurniture, FpModelPt, FpModelWall, FpVariant } from './floorPlanDto.js';
 import { fpWallPoint } from './floorPlanDto.js';
-import { applyPlanOps, dtoRoomOf, freeDoorT, furnitureRect, reachableRooms, rectsOverlap, type PlanOp } from './planEdit.js';
+import { applyPlanOps, dtoRoomOf, roomAtFurniture, freeDoorT, furnitureRect, reachableRooms, rectsOverlap, type PlanOp } from './planEdit.js';
 import { HABITABLE, WINDOW_GRID_M, WINDOW_MAX_M, WINDOW_RATIO, clampWindowT, placeNewWindow, roomBeside, roomDaylight, windowPartner } from './planOpening.js';
 import { NEW_DOOR } from './planRoomEdit.js';
 import { furnishRoom, hallTypeOf, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES, HALL_TYPES } from './planFurnish.js';
@@ -363,8 +363,36 @@ export function autoFinish(base: FpVariant, prev: readonly PlanOp[], next: reado
       if (re && !re.missing && (re.errors ?? 0) < now && (WET_ROOMS.has(room.type) || !re.errors)) extra.push(...re.all);
     }
   }
+  extra.push(...dropDuplicates(base, [...prev, ...next, ...extra], touched));
   extra.push(...fixDoorConflicts(base, [...prev, ...next, ...extra], touched));
   return extra;
+}
+
+/** Möbel, die je Raum nur einmal stehen (Nutzerbefund 11.12.2026: Bad mit zwei WCs nach dem Tausch) */
+const SINGLE_TYPES = new Set(['wc', 'dusche', 'badewanne', 'waschtisch', 'handwaschbecken', 'kuechenzeile', 'kochinsel', 'waschmaschine', 'trockner']);
+
+/**
+ * Doppelte Einzelstücke in berührten Räumen entfernen: bleibt das zuletzt gesetzte Stück (furniture.add dieses Schritts), sonst das
+ * erste; Mitglieder der Gruppe eines entfernten Stücks gehen mit.
+ */
+export function dropDuplicates(base: FpVariant, ops: readonly PlanOp[], touched: ReadonlySet<string>): PlanOp[] {
+  const added = new Set(ops.filter((o) => o.op === 'furniture.add').map((o) => o.id));
+  const out: PlanOp[] = [];
+  const r = applyPlanOps(base, ops);
+  for (const part of r.parts ?? []) {
+    for (const room of part.rooms) {
+      if (!touched.has(room.id)) continue;
+      const by = new Map<string, FpModelFurniture[]>();
+      // Raum nach der Lage (die gespeicherte Zuordnung kann nach einem Tausch noch auf den Nachbarn zeigen)
+      for (const f of part.furniture) if (SINGLE_TYPES.has(f.type) && (roomAtFurniture(part, r.variant, f) ?? f.roomId) === room.id) by.set(f.type, [...(by.get(f.type) ?? []), f]);
+      for (const fs of by.values()) {
+        if (fs.length < 2) continue;
+        const keep = [...fs].reverse().find((f) => added.has(f.id)) ?? fs[0]!;
+        for (const f of fs) if (f !== keep) out.push({ op: 'furniture.remove', id: f.id });
+      }
+    }
+  }
+  return out;
 }
 
 /** Türlagen je Tür beim Lösen von Konflikten mit Möbeln höchstens nachrechnen */

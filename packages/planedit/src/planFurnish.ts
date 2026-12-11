@@ -211,7 +211,11 @@ export function furnishRoom(part: FpModel, poly: readonly PtM[], type: string, n
  */
 export function refurnishRoom(part: FpModel, poly: readonly PtM[], roomId: string, type: string, newId: (k: number) => string): (FurnishResult & { removed: number; all: PlanOp[] }) | null {
   const inRoom = part.furniture.filter((f) => f.roomId === roomId);
-  const mains = inRoom.filter((f) => f.group === undefined || f.group === f.id || !part.furniture.some((m) => m.id === f.group));
+  // Hauptmöbel samt Gruppe; dazu jedes Stück im Raum, dessen Hauptmöbel in einem anderen Raum steht (sonst blieb z. B. ein WC aus der
+  // Gruppe der Dusche des Nachbarraums stehen – zwei WCs nach dem Tausch, Nutzerbefund 11.12.2026)
+  const isMain = (f: FpModelFurniture): boolean => f.group === undefined || f.group === f.id || !part.furniture.some((m) => m.id === f.group);
+  const inRoomIds = new Set(inRoom.map((f) => f.id));
+  const mains = inRoom.filter((f) => isMain(f) || !inRoomIds.has(f.group!));
   const gone = new Set(mains.flatMap((m) => [m.id, ...part.furniture.filter((x) => x.group === m.id).map((x) => x.id)]));
   const res = furnishRoom({ ...part, furniture: part.furniture.filter((f) => !gone.has(f.id)) }, poly, type, newId);
   if (!res) return null;

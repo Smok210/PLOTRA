@@ -15,7 +15,7 @@ import type { PlanOpBody } from './planEditTypes.js';
 import { followOutline } from './planGraph/outline.js';
 import { addNode, wallAxis, wallEnds, wallsAt, hostOf, type WallGraph } from './planGraph/graph.js';
 import { faceAt, graphAndFaces, keyholeRing } from './planGraph/faces.js';
-import { addWall as gAddWall, moveChain, moveNodes, slideOnHost, removeWall as gRemoveWall, splitWall, translateNodes, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
+import { addWall as gAddWall, moveChain, opFailure, moveNodes, slideOnHost, removeWall as gRemoveWall, splitWall, translateNodes, trimRange, trimWall, type TrimRange } from './planGraph/ops.js';
 import { applyGraphEdit, dtoRoomIndex, type GraphEditResult } from './planGraph/sync.js';
 import { dist, onSeg, pointInRing as pointInRingG, ringDist as ringDistG, segDist, sub, unit, type Pt } from './planGraph/geom.js';
 import { faceMoves, moveWall as legacyMoveWall, shiftFace, wallChain, wallCollapses, wallMoveRange } from './planWall.js';
@@ -97,8 +97,11 @@ export function graphMoveWall(part: FpModel, units: FpUnit[], wallId: string, de
   if (Math.abs(delta) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
   // Wohnungsumrisse liegen auf der Achse von Trenn- und Kernwänden: sie folgen
   const trenn = chain.ax.w.kind === 'trenn' || chain.ax.w.kind === 'kern';
-  const outline = trenn ? (u: FpUnit) => (u.polygon.length >= 3 && faceMoves(u.polygon, part.frame, chain, 0) ? shiftFace(u.polygon, part.frame, chain, 0, delta) : u.polygon) : undefined;
-  const res = applyGraphEdit(part, units, (g) => moveChain(g, chain.ids, chain.n, delta), { newRoomId: `${wallId}~r`, keepRooms: true, ...(outline ? { outline } : {}) });
+  const attempt = (dd: number) => {
+    const outline = trenn ? (u: FpUnit) => (u.polygon.length >= 3 && faceMoves(u.polygon, part.frame, chain, 0) ? shiftFace(u.polygon, part.frame, chain, 0, dd) : u.polygon) : undefined;
+    return applyGraphEdit(part, units, (g) => moveChain(g, chain.ids, chain.n, dd), { newRoomId: `${wallId}~r`, keepRooms: true, ...(outline ? { outline } : {}) });
+  };
+  const res = attempt(delta);
   // Verschieben teilt und verbindet keine Räume
   if (!res) return null;
   if (res.merged.length || res.split.length) return setGraphFailure('topology');
@@ -702,6 +705,22 @@ export function canAddWallAny(part: FpModel, units: FpUnit[], spec: WallAddSpec)
  * Wände der Wohnungen, die an den Kern stoßen, strecken bzw. kürzen sich; eine, die schräg dazu stünde, verhindert das Verschieben.
  */
 export function graphMoveCore(part: FpModel, units: FpUnit[], wallId: string, delta: number): GraphOpOut | null {
+  const r = graphMoveCoreOnce(part, units, wallId, delta);
+  if (r || opFailure !== 'short') return r;
+  // ein Reststück unter MIN_WALL_M (Kernwand knapp neben einer Wohnungswand, Nutzer 11.12.2026: „konnte ich es nur 50 cm oder mehr
+  // verschieben“): der Kern rastet an der nächsten Lage ein, an der das Stück entfällt bzw. lang genug ist
+  for (let k = 1; k <= 14; k++) {
+    for (const s of [-1, 1]) {
+      const d2 = Math.round((delta + s * k * 0.005) * 10000) / 10000;
+      if (Math.abs(d2) < 1e-6 || Math.sign(d2) !== Math.sign(delta)) continue;
+      const r2 = graphMoveCoreOnce(part, units, wallId, d2);
+      if (r2) return r2;
+    }
+  }
+  return null;
+}
+
+function graphMoveCoreOnce(part: FpModel, units: FpUnit[], wallId: string, delta: number): GraphOpOut | null {
   const w0 = part.walls.find((w) => w.id === wallId);
   if (!w0 || w0.kind !== 'kern' || !Number.isFinite(delta)) return setGraphFailure('invalid');
   if (Math.abs(delta) < 1e-6) return { units, touched: [], res: { units, touched: [], newRooms: [], merged: [], split: [] } };
