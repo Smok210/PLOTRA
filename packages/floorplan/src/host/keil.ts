@@ -1243,7 +1243,7 @@ export function splitModelWallsAt(md: FloorPlanModelDTO, col: number, colOf: (p:
  * wie die Zeichnung (`full`; Kernwände mit `plain`, wenn der Kern starr bleibt), T-Stöße und durchlaufende Linien werden geschlossen,
  * Türen/Fenster/Möbel/Räume folgen der gesetzten Variante. Gelingt das nicht, bleibt das Modell rechtwinklig (nicht bearbeitbar).
  */
-function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, unknown>, plain: (q: P) => P, full: (q: P) => P, coreStatic: boolean | ((a: P, b: P) => boolean), seg?: (a: P, b: P) => [P, P]): void {
+export function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, unknown>, plain: (q: P) => P, full: (q: P) => P, coreStatic: boolean | ((a: P, b: P) => boolean), seg?: (a: P, b: P, kind: string) => [P, P], rigidOpenings = false, snapM?: number): void {
   const src = v0.model as FloorPlanModelDTO[] | undefined;
   const placed = after.model as FloorPlanModelDTO[] | undefined;
   if (!Array.isArray(src) || !Array.isArray(placed) || src.length !== placed.length) return;
@@ -1259,8 +1259,9 @@ function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, 
     return val;
   };
   // rechtwinklig gesetzte Ausgangsfassung im selben Rahmen wie das gesetzte Modell (Rahmen mit `plain`)
-  const before = deep({ walls: v0.walls ?? [], doors: v0.doors ?? [], windows: v0.windows ?? [], drawing: v0.drawing ?? [], units: v0.units ?? [], circulation: v0.circulation ?? [] }) as SkewedVariantLike;
-  const afterLike = { ...after, walls: after.walls ?? [], doors: after.doors ?? [], windows: after.windows ?? [], units: after.units ?? [], circulation: after.circulation ?? [] } as unknown as SkewedVariantLike;
+  // rigidOpenings: Türen und Fenster starr mit ihrer Wand (das Setzen hat sie geteilt oder verschoben, keine Zuordnung nach Index)
+  const before = deep({ walls: v0.walls ?? [], doors: rigidOpenings ? [] : (v0.doors ?? []), windows: rigidOpenings ? [] : (v0.windows ?? []), drawing: v0.drawing ?? [], units: v0.units ?? [], circulation: v0.circulation ?? [] }) as SkewedVariantLike;
+  const afterLike = { ...after, walls: after.walls ?? [], doors: rigidOpenings ? [] : (after.doors ?? []), windows: rigidOpenings ? [] : (after.windows ?? []), units: after.units ?? [], circulation: after.circulation ?? [] } as unknown as SkewedVariantLike;
   after.model = placed.map((md, i) => {
     const s0 = src[i]!;
     const probe: ProbeWall[] = s0.walls.map((w) => {
@@ -1269,12 +1270,12 @@ function knotModelToBuilding(v0: Record<string, unknown>, after: Record<string, 
       const stat = typeof coreStatic === 'function' ? coreStatic(a, b) : coreStatic;
       if (stat && w.kind === 'kern') return [{ a: plain(a), b: plain(b) }];
       if (seg) {
-        const [sa, sb] = seg(a, b);
+        const [sa, sb] = seg(a, b, w.kind);
         return [{ a: sa, b: sb }];
       }
       return [{ a: full(a), b: full(b) }];
     });
-    const moved = rectifyModelByProbe(md, probe, before, afterLike);
+    const moved = rectifyModelByProbe(md, probe, before, afterLike, snapM);
     return moved ? { ...moved, skew: { rectified: false, bends: [], stage: 3 } } : md;
   });
 }

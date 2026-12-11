@@ -304,9 +304,13 @@
   const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
   // Hinweise (Bewegungsfläche unter der Empfehlung) markieren kein Bauteil
   const flagged = $derived(new Set([...issues.filter((i) => i.severity !== 'hint').map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
-  /** Windmühlen-Punkthaus (Dok. 69 §13): Grundrisse ja, Editor nein – das Bauteilmodell stuft die randabgebildeten Wohnungen als Stufe 3 (skew.rectified) ein; eigener Sperrgrund 'pinwheel' */
+  /**
+   * Windmühlen-Punkthaus (Dok. 69 §13): seit 11.12.2026 bearbeitbar wie jeder Abschnitt (Nutzer: Grundriss-Editor für alle Typologien) –
+   * das Setzen legt das Bauteilmodell in den Gebäuderahmen (windmill.ts armModelToBuilding). Ältere Ergebnisse mit rechtwinkligem Modell
+   * bleiben gesperrt (Sperrgrund 'pinwheel': neu berechnen)
+   */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
-  const canEdit = $derived(mode === 'final' && !!building && selfMain && !pinwheel && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
+  const canEdit = $derived(mode === 'final' && !!building && selfMain && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   // Bearbeitbarkeit fällt kurz weg, solange das UG auf seine Tiefgarage wartet (Garagen rechnen im Hintergrund, garageJobs.svelte.ts):
   // dann pausiert der Modus und setzt danach wieder ein (plan.editing bleibt) – Nutzer 11.12.2026: „Räume im UG lassen sich nicht
   // verschieben“; beendet wird er beim Hauswechsel, im Nur-Lesen oder ohne Plan
@@ -323,7 +327,7 @@
   const viewLock = $derived.by((): LockReason | null => {
     if (canEdit || ws.readOnly) return null;
     if (!selfMain) return 'overview';
-    if (pinwheel && mode === 'final') return 'pinwheel';
+    if (pinwheel && mode === 'final' && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'pinwheel';
     if (!groundPlans && fp && fp.units.length > 0 && fp.units.every((u) => u.type === 'Commercial')) return 'commercial';
     if (mode === 'final' && building && shown.length && shown.every((x) => parseFpModel(x.variant)?.some((p) => p.skew?.rectified))) return 'stage3-all';
     return null;

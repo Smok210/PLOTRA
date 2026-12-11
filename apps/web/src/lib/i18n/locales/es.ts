@@ -212,8 +212,6 @@ const dict: Record<string, string> = {
   "{n} units per floor as a fan around a central core (point house). Floor plans for fan divisions follow later.": "{n} viviendas por planta en abanico alrededor de un núcleo central (torre). Las plantas de distribución en abanico llegarán más adelante.",
   "Unit {n}": "Vivienda {n}",
   "Select a unit – in the list or in the plan – to see its type plans.": "Elija una vivienda – en la lista o en el plano – para ver sus plantas tipo.",
-  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Torre en molinete: una planta por vivienda; las cuatro viviendas forman juntas la planta. El editor de plantas, la fachada a partir de la planta y los valores de fachada de la tarjeta «Entorno» aún no están disponibles para torres.",
-  "Point house as a pinwheel: the plan editor is not available for point houses yet.": "Torre en molinete: el editor de plantas aún no está disponible para torres.",
   "{n} units per floor as a pinwheel around a central core (point house), each along one side of the core. Calculate the floor plans in the step “Floor plans”.": "{n} viviendas por planta en molinete alrededor de un núcleo central (torre), cada una a lo largo de un lado del núcleo. Calcule las plantas en el paso «Plantas».",
   "Remove division": "Quitar la división",
   "Plasticity": "Plasticidad",
@@ -5494,6 +5492,12 @@ const dict: Record<string, string> = {
   "Plant a tree ({credits} credits)": "Plantar un árbol ({credits} créditos)",
   "Save without shadows": "Guardar sin sombras",
   "Save with shadows ({credits} credits)": "Guardar con sombras ({credits} créditos)",
+  "Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.": "Torre: estas plantas se calcularon antes de que el editor admitiera torres; vuelve a calcularlas para editarlas.",
+  "Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.": "Torre en molinete: una planta por vivienda; las cuatro viviendas forman juntas la planta. Cada vivienda se puede editar en el editor de plantas; la fachada a partir de la planta y los valores de fachada de la tarjeta «Entorno» aún no están disponibles para torres.",
+  "These buildings cannot be merged into one.": "Estos edificios no se pueden fusionar en uno.",
+  "Merge {n} buildings into one": "Fusionar {n} edificios en uno",
+  "All buildings overlapping or touching this one become one building; the units are divided anew.": "Todos los edificios que se solapan o tocan con este pasan a ser uno; las viviendas se dividen de nuevo.",
+  "Overlaps or touches {n} other buildings. Merge all into one building?": "Se solapa o toca con otros {n} edificios. ¿Fusionarlos todos en uno?",
   "Object": "Objeto",
   "Person": "Persona",
   "Two people": "Dos personas",
@@ -5571,5 +5575,6 @@ const dict: Record<string, string> = {
   "Ramp across the wall": "Rampa transversal al muro",
   "Move the garage ramp": "Mover la rampa",
   "Drag to move the garage ramp": "Arrastrar para mover la rampa",
+  "Rendering": "Render",
 };
 export default dict;

@@ -13,6 +13,18 @@
   const wholeComplex = $derived(ws.selectedComplex.length > 1);
   // verbindbares Nachbargebäude (berührt das gewählte), sonst null
   const merge = $derived(ws.selected?.type === 'building' ? ws.mergeCandidate : null);
+  // mehrere übereinander gezeichnete Baukörper (Nutzer 11.12.2026): alle, die das gewählte überlappen oder berühren, zu einem
+  const mergeAll = $derived(ws.selected?.type === 'building' ? ws.mergeAllCandidate : null);
+  let mergingAll = $state(false);
+  async function doMergeAll() {
+    if (!ws.selectedId || mergingAll) return;
+    mergingAll = true;
+    try {
+      await ws.mergeAll(ws.selectedId);
+    } finally {
+      mergingAll = false;
+    }
+  }
   const canDelete = $derived(!ws.readOnly && ((!!ws.selected && !ws.selected.properties?.isLocked) || ws.contextBuildings.selectedId !== null || ws.contextTrees.selectedId !== null));
 
   function transform(m: 'move' | 'rotate') {
@@ -40,7 +52,17 @@
       onclick={() => (wholeComplex ? ws.selectPartOnly() : ws.selectComplex())}
     />
   {/if}
-  {#if merge && !ws.readOnly}
+  {#if mergeAll && !ws.readOnly}
+    <IconButton
+      size="small"
+      icon="overlap"
+      label={t('Merge {n} buildings into one', { n: mergeAll.n })}
+      description={t('All buildings overlapping or touching this one become one building; the units are divided anew.')}
+      placement="bottom"
+      disabled={mergingAll}
+      onclick={doMergeAll}
+    />
+  {:else if merge && !ws.readOnly}
     <!-- Nutzer 30.11.2026: berührt das gewählte Gebäude ein anderes, lassen sich beide hier verbinden (auch nach „Getrennt lassen“) -->
     <IconButton
       size="small"

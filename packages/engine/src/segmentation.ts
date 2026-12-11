@@ -506,6 +506,11 @@ function segmentRunCore(
   opts: {
     /** Knotenmodul aus (Teilläufe zwischen Knoten, segmentKnots) */
     noKnots?: boolean;
+    /**
+     * gezeichnete Länge behalten (Nutzer 11.12.2026: gezeichnete Gebäude wurden nach dem Fertigstellen beschnitten): Eckschenkel an
+     * einem freien Laufende werden nicht auf das gemessene Giebelfenster gekürzt – das Gebäude endet, wo es gezeichnet ist
+     */
+    keepEnds?: boolean;
     /** Kerntiefe des Eckkerns im Keil (knot.ts keilCoreDepth nach Geschossen); fehlt = KNOT_CORE_D */
     knotCoreD?: number;
     /** Laubengang für alle Seiten oder je Seite (Index wie `widths`) */
@@ -539,8 +544,8 @@ function segmentRunCore(
   const lg0 = lgOf(0);
   let uniform = true;
   for (let k = 1; k < sides; k++) if (Math.abs(wOf(k) - w0) > 1e-6 || lgOf(k) !== lg0) uniform = false;
-  if (!uniform) return segmentRunPerSide(pts, closed, width, cfg, gables, wOf, lgOf);
-  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}) });
+  if (!uniform) return segmentRunPerSide(pts, closed, width, cfg, gables, wOf, lgOf, !!opts.keepEnds);
+  const segs = segmentRunUniform(pts, closed, w0, cfg, gables, { laubengang: lg0, ...(opts.north ? { north: opts.north } : {}), ...(opts.galleryCourt ? { galleryCourt: opts.galleryCourt } : {}), ...(opts.keepEnds ? { keepEnds: true } : {}) });
   if (!segs) return null;
   for (const b of segs) {
     b.widths = b.centerline.slice(1).map(() => w0);
@@ -550,7 +555,7 @@ function segmentRunCore(
 }
 
 /** Lauf mit einer Tiefe und einem Laubengang-Schalter für alle Seiten (siehe segmentRun) */
-function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }): SegBlock[] | null {
+function segmentRunUniform(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean }): SegBlock[] | null {
   const segs = segmentRunWith(pts, closed, width, cfg, gables, opts, false);
   // Regel LG-2d (Prüfung 15.11.2026, Leipziger Zone bei 11,5 m): ab 11 m Tiefe sind die Ecken eines Laubengangs Spänner-Eckmodule.
   // Verlangt eine Seite zwischen zwei Ecken Eckschenkel, die der Generator nicht plant (spaennerLegsPlannable: 32,5-m-Seite mit zwei
@@ -578,7 +583,7 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 }
 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
-function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[] }, lgButtDeep: boolean): SegBlock[] | null {
+function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean }, lgButtDeep: boolean): SegBlock[] | null {
   // tiefes Punkthaus (typologies.isDeepPointBlock): ein gerader Abschnitt mit zwei Giebeln bleibt ein Abschnitt mit Teilung
   const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && isDeepPointBlock(width, dist(pts[0]!, pts[1]!));
   const generic = usesGeneric(width) && !deepPoint;
@@ -930,8 +935,9 @@ function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlan
   }
 
   // Schenkelpaare an den Ecken offener Läufe: ist das Paar (erster, zweiter Schenkel) nicht regelkonform teilbar, wird der
-  // Schenkel am freien Laufende gekürzt (Gebäude endet früher), sofern dort kein gerader Abschnitt anschließt
-  if (!closed && !generic) {
+  // Schenkel am freien Laufende gekürzt (Gebäude endet früher), sofern dort kein gerader Abschnitt anschließt – nicht bei
+  // gezeichneten Gebäuden (keepEnds)
+  if (!closed && !generic && !opts.keepEnds) {
     const shorten = (cur: number, ok: (v: number) => boolean): number | null => {
       for (let v = cur; v >= CORNER_LEG_MIN - 1e-9; v -= 0.05) if (ok(v)) return v;
       return null;
@@ -1128,6 +1134,7 @@ function segmentRunPerSide(
   gables: { start: boolean; end: boolean },
   wOf: (k: number) => number,
   lgOf: (k: number) => boolean,
+  keepEnds = false,
 ): SegBlock[] | null {
   const n = pts.length;
   const sides = closed ? n : n - 1;
@@ -1320,8 +1327,8 @@ function segmentRunPerSide(
   }
 
   // Schenkelpaare an den Ecken offener Läufe: ist das Paar (erster, zweiter Schenkel) nicht regelkonform teilbar, wird der
-  // Schenkel am freien Laufende gekürzt (Gebäude endet früher), sofern dort kein gerader Abschnitt anschließt
-  if (!closed && !anyGeneric) {
+  // Schenkel am freien Laufende gekürzt (Gebäude endet früher), sofern dort kein gerader Abschnitt anschließt (nicht mit keepEnds)
+  if (!keepEnds && !closed && !anyGeneric) {
     const shorten = (cur: number, ok: (v: number) => boolean): number | null => {
       for (let v = cur; v >= CORNER_LEG_MIN - 1e-9; v -= 0.05) if (ok(v)) return v;
       return null;

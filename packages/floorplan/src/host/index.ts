@@ -300,7 +300,11 @@ const PACKAGE_VERSION = '0.1.0';
  *    1/2 öffnet sich kein Keil zum Kern, im Bauteilmodell (Stufe 4) geht das Podest starr mit Lauf und Aufzug – der Kern liegt ganz in
  *    einer Lage, den Keil nehmen die Räume.
  */
-const DTO_REVISION = 64;
+/* 65 (Nutzer 11.12.2026: Grundriss-Editor für Punkthäuser) = Windmühle/Kreuzteilung: Bauteilmodell jeder Wohnung im Gebäuderahmen
+ *    (windmill.ts armModelToBuilding: Fassadenwände an den Vielecksecken geteilt, Rand- und Innenabbildung wie die Zeichnung, T-Stöße an
+ *    der gestreckten Fassade bis 4 m geschlossen, Türen/Fenster starr mit ihrer Wand) – vorher rechtwinklig (Stufe 3, Editor gesperrt).
+ */
+const DTO_REVISION = 65;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

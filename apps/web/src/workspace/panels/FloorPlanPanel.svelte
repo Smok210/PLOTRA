@@ -255,7 +255,7 @@
   <DetailedPlansCard {building} projectId={ws.projectId} readOnly={ws.readOnly} {order} />
   {#if pinwheel}
     <!-- Windmühle (Dok. 69 §13): Editor, Fassade aus dem Grundriss und Umweltwerte je Fassade arbeiten mit Hausabschnitten (detailing.blocks) -->
-    <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. The plan editor, the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
+    <p class="hint">{t('Point house as a pinwheel: one floor plan per unit, the four units together form the floor. Each unit can be edited in the plan editor; the facade from the floor plan and facade values in the card “Environment” are not available for point houses yet.')}</p>
   {:else}
     <PlanEditorCard {building} readOnly={ws.readOnly} />
   {/if}

@@ -10,7 +10,7 @@
 import polygonClipping from 'polygon-clipping';
 import type { BuildingObject, PlotraObject, Point2 } from '../types';
 import { rotationToRad } from '../util/geo';
-import { complexIdOf, grow, mergeComplex, toLocalPoint, worldOutline } from './complexes';
+import { complexIdOf, cutCourtyard, grow, mergeComplex, partFromRing, toLocalPoint, worldOutline } from './complexes';
 import { closeRing, closeRingSides, footprintSides, isClosedLine, joinLines, joinSides, worldCentreline, type Side } from './joinBuildings';
 
 type P = Point2;
@@ -112,7 +112,10 @@ export function planLineJoin(a: BuildingObject, b: BuildingObject): MergePlan | 
   const B = lineOf(b);
   if (!A || !B || isClosedLine(A.line) || isClosedLine(B.line)) return null;
   const w = Math.max(A.w, B.w);
-  const reach = (A.w + B.w) / 2 + 0.6;
+  // Enden dürfen sich bis zu einer Tiefe überlappen (Nutzer 11.12.2026: rechts- bzw. linksbündig gezeichnete Riegel, die sich an der
+  // Ecke überdecken, liegen mit ihren Mittellinien weiter auseinander – sie wurden zum Verbund aus zwei Stücken); joinLines prüft,
+  // dass der Eckpunkt nahe an beiden Enden liegt (kein T-Stoß mitten an einer Fassade)
+  const reach = A.w + B.w + 0.6;
   let best: { line: P[]; sides: Side[]; gap: number; aAtEnd: boolean; bAtStart: boolean } | null = null;
   for (const aAtEnd of [true, false])
     for (const bAtStart of [true, false]) {
@@ -253,3 +256,77 @@ export function planMerge(a: BuildingObject, b: BuildingObject): MergePlan | Mer
   return { kind: 'union', update: [{ ...merged, id: a.id }], removeIds: [b.id] };
 }
 
+
+/**
+ * Alle Baukörper, die das Gebäude `id` überlappen oder berühren – auch über andere hinweg (Nutzer 11.12.2026: mehrere übereinander
+ * gezeichnete Baukörper zu einem verschmelzen). Reihenfolge: `id` zuerst, dann in der Reihenfolge des Findens.
+ */
+export function mergeCluster(objects: PlotraObject[], id: string): BuildingObject[] {
+  const first = objects.find((o) => o.id === id);
+  if (!first || !usable(first)) return [];
+  const out: BuildingObject[] = [first];
+  const seen = new Set([id]);
+  for (let i = 0; i < out.length; i++) {
+    for (const o of touchingBuildings(objects, out[i].id)) {
+      if (seen.has(o.id)) continue;
+      seen.add(o.id);
+      out.push(o);
+    }
+  }
+  return out;
+}
+
+/**
+ * Mehrere Baukörper zu einem verschmelzen: zwei Teile wie planMerge (Linie, T-Stoß, Vereinigung); mehr als zwei bzw. eine
+ * Vereinigung mit Hof: Umrisse vereinigt zu einem Polygon-Gebäude, mit Hof als Verbund aus zwei Teilen (cutCourtyard). Das erste
+ * Gebäude der Liste bleibt mit seiner id bestehen.
+ */
+export function planMergeAll(parts: BuildingObject[]): MergePlan | MergeFail {
+  if (parts.length < 2) return { kind: 'none', reason: 'empty' };
+  // lauter Liniengebäude, Ende an Ende: zu einer Linie bzw. einem Ring verketten (Nutzer 11.12.2026: drei Riegel zum O wurden zu
+  // Polygon-Teilen ohne Wohnungsteilung und Grundrisse)
+  if (parts.length > 2) {
+    const chain = chainLines(parts);
+    if (chain) return chain;
+  }
+  if (parts.length === 2) {
+    const p = planMerge(parts[0], parts[1]);
+    if (p.kind !== 'none' || p.reason !== 'hole') return p;
+  } else {
+    const u = mergeComplex(parts);
+    if (u.ok) {
+      const merged = u.building;
+      if (!parts.some((x) => complexIdOf(x))) delete (merged.properties as Record<string, unknown>).complexId;
+      return { kind: 'union', update: [{ ...merged, id: parts[0].id }], removeIds: parts.slice(1).map((x) => x.id) };
+    }
+    if (u.reason !== 'hole') return { kind: 'none', reason: u.reason };
+  }
+  const pieces = cutCourtyard(parts);
+  if (!pieces) return { kind: 'none', reason: 'hole' };
+  const cid = parts[0].id;
+  const update = pieces.map((ring, i) => partFromRing(parts, ring, parts[i].id, cid));
+  return { kind: 'joint', update, removeIds: parts.slice(2).map((x) => x.id) };
+}
+
+/** Liniengebäude nacheinander Ende an Ende verbinden (planLineJoin); null, wenn eines nicht anschließt */
+function chainLines(parts: BuildingObject[]): MergePlan | null {
+  if (!parts.every((p) => p.footprint.type === 'polyline')) return null;
+  let cur = parts[0];
+  let closed = false;
+  const rest = parts.slice(1);
+  while (rest.length) {
+    if (closed) return null;
+    let joined = false;
+    for (let i = 0; i < rest.length; i++) {
+      const j = planLineJoin(cur, rest[i]);
+      if (!j) continue;
+      cur = j.update[0];
+      closed = !!j.closed;
+      rest.splice(i, 1);
+      joined = true;
+      break;
+    }
+    if (!joined) return null;
+  }
+  return { kind: 'line', update: [cur], removeIds: parts.slice(1).map((x) => x.id), closed };
+}

@@ -635,7 +635,7 @@ export function withModelProbe<T>(v: T): T {
  * Achse oder Wandfläche), liegen danach auf derselben Linie der abgebildeten Wand – die Abbildung des Gelenks ist für verschiedene
  * Lagen nicht stetig, ohne das bliebe der Raum offen. null wie bei rectifyModel (Zuordnung oder Lochprüfung misslungen).
  */
-export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly ProbeWall[], before: SkewedVariantLike, after: SkewedVariantLike): FloorPlanModelDTO | null {
+export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly ProbeWall[], before: SkewedVariantLike, after: SkewedVariantLike, snapM = SNAP_T_M): FloorPlanModelDTO | null {
   if (probe.length !== md.walls.length || probe.some((p) => !Array.isArray(p) || !p.length || !isXY(p[0]!.a) || !isXY(p[p.length - 1]!.b))) return null;
   const old = segsOf(md);
   const cur = probe.map((p) => ({ a: { ...p![0]!.a }, b: { ...p![p!.length - 1]!.b } }));
@@ -661,7 +661,7 @@ export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly Probe
         const yd = unit2(y.a, y.b), ynd = unit2(yn.a, yn.b), nd = unit2(now.a, now.b);
         const off = cross2(yd, { x: e.x - y.a.x, y: e.y - y.a.y });
         const q = lineX2(now[end], nd, { x: yn.a.x - ynd.y * off, y: yn.a.y + ynd.x * off }, ynd);
-        if (q && Math.hypot(q.x - now[end].x, q.y - now[end].y) <= SNAP_T_M) now[end] = q;
+        if (q && Math.hypot(q.x - now[end].x, q.y - now[end].y) <= snapM) now[end] = q;
       }
     });
   }

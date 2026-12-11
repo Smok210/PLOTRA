@@ -954,10 +954,16 @@
     draw.terrain = tool === 'zone' && zone === 'terrain';
     draw.alignment = untrack(() => ws.drawAlignment);
     draw.onAlignmentChange = (a) => ws.setDrawAlignment(a);
+    draw.width = untrack(() => ws.drawWidth);
+    draw.onWidthChange = (w) => ws.setDrawWidth(w);
   });
   $effect(() => {
     const a = ws.drawAlignment;
     draw?.setAlignment(a);
+  });
+  $effect(() => {
+    const w = ws.drawWidth;
+    draw?.setWidth(w);
   });
 
   // ---- underground view: planned garages, everything above ground translucent ----
@@ -1178,7 +1184,9 @@
     if (obj.type === 'building' && (obj.footprint.type === 'polyline' || obj.footprint.type === 'polygon')) {
       // gezeichnet an/in ein bestehendes Gebäude (Riegel in einer O-Form, Anbau an eine Fassade): Rückfrage „verbinden?“
       ws.offerMerge(obj.id);
-      void ws.divideDrawn(obj as BuildingObject);
+      // Nutzer 11.12.2026: das neue Gebäude bekommt gleich Grundrisse (nach der Teilung; wartet eine Rückfrage, nach der Antwort)
+      ws.markFreshDrawn(obj.id);
+      void ws.divideDrawn(obj as BuildingObject).then((ok) => (ok ? ws.planFresh([obj.id]) : undefined));
     }
   }
 

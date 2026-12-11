@@ -1,6 +1,7 @@
 <script lang="ts">
   // Hinweisleiste über der Werkzeugleiste (D, 17.11.: weiße schwebende Fläche, Tasten als <kbd>) + HUD (Geschosse, Breite, Höhe, Fläche).
   import Icon from '../components/ui/Icon.svelte';
+  import Slider from '../components/ui/Slider.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
@@ -28,6 +29,13 @@
     ['center', 'Center', 'align-center'],
     ['right', 'Right', 'align-right']
   ] as const;
+  // Baukörpertiefe vor dem Zeichnen (Nutzer 11.12.2026): Regler in 0,5-m-Schritten; eine beim Zeichnen getippte Zahl setzt ihn ebenfalls
+  const DEPTH_MIN = 6;
+  const DEPTH_MAX = 30;
+  /** Fokus nach dem Ziehen zurück an die Szene: Enter, Pfeile und Ziffern steuern wieder das Zeichenwerkzeug */
+  function releaseFocus() {
+    (document.activeElement as HTMLElement | null)?.blur?.();
+  }
 
   // Hint texts: one translatable sentence per tool; the {placeholders} are rendered as key caps (<kbd class="prompt-key">).
   const KEYS: Record<string, string> = { arrows: '←/↑/→', enter: 'Enter ↵', esc: 'Esc', p: 'P', l: 'L' };
@@ -78,6 +86,11 @@
         <Icon name={ic} size={16} /><span>{t(l)}</span>
       </button>
     {/each}
+    <span class="draw-sep" aria-hidden="true"></span>
+    <!-- Tasten des Reglers (Pfeile, Ziffern im Feld) nicht an das Zeichenwerkzeug weitergeben -->
+    <div class="depth-slider" role="presentation" onkeydown={(e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') releaseFocus(); }}>
+      <Slider label={t('Depth')} unit="m" value={ws.drawWidth} min={DEPTH_MIN} max={DEPTH_MAX} step={0.5} decimals={1} oninput={(v) => ws.setDrawWidth(v)} onchange={(v) => { ws.setDrawWidth(v); releaseFocus(); }} />
+    </div>
   </div>
 {/if}
 
@@ -162,8 +175,11 @@
   }
   .draw-align {
     display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
     align-items: center;
     gap: 2px;
+    max-width: 100%;
     background: var(--white);
     border-radius: var(--r-panel);
     box-shadow: var(--ui-float-shadow);
@@ -198,6 +214,16 @@
     background: var(--v-50);
     color: var(--v-500);
     box-shadow: inset 0 0 0 1px var(--zustand);
+  }
+  .draw-sep {
+    width: 1px;
+    height: 16px;
+    margin: 0 4px;
+    background: var(--linie);
+  }
+  .depth-slider {
+    width: 15rem;
+    padding: 0 8px;
   }
   .prompt-key {
     font: var(--p-gewicht-betont) var(--p-schrift-11)/var(--p-zeile-klein) var(--font-family-mono);

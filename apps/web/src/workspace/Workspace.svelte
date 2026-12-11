@@ -120,6 +120,7 @@
   // berechnet); der Schlüssel enthält den Bearbeitungsstand, so wird nach jedem Schritt neu übernommen
   $effect(() => {
     if (ws.readOnly) return;
+    void ws.adoptRetry;
     for (const o of ws.objects) {
       if (o.type !== 'building' || detailedPlans.running(o.id)) continue;
       const todo = adoptionBlocks(o, effectivePlans(o));
