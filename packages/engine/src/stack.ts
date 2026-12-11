@@ -20,7 +20,8 @@ export type Compass = 'N' | 'E' | 'S' | 'W';
 
 export type StackOp =
   /** die obersten `floors` Geschosse springen auf den gewählten Seiten um `depth` zurück */
-  | { type: 'staffel'; floors: number; depth: number; sides?: Compass[] }
+  /** keepCoreSide (Dok. 118 §9): die Fassade, an der der Treppenkern liegt, springt nicht zurück – Staffelgeschoss bleibt planbar */
+  | { type: 'staffel'; floors: number; depth: number; sides?: Compass[]; keepCoreSide?: boolean }
   /** ab Geschoss `fromFloor` springt das Gebäude auf den gewählten Seiten um `depth` zurück */
   | { type: 'ruecksprung'; fromFloor: number; depth: number; sides?: Compass[] }
   /** ab Geschoss `fromFloor` kragt das Gebäude auf den gewählten Seiten um `depth` aus */
@@ -78,7 +79,7 @@ export function stackOps(b: { properties?: unknown }): StackOp[] {
     if (o.type === 'staffel') {
       const floors = num(Math.round(Number(o.floors)), 1, 50);
       const depth = num(o.depth, 0.1, 30);
-      if (floors && depth) out.push({ type: 'staffel', floors: Math.round(floors), depth, sides: sidesOf(o.sides) });
+      if (floors && depth) out.push({ type: 'staffel', floors: Math.round(floors), depth, sides: sidesOf(o.sides), ...(o.keepCoreSide === true ? { keepCoreSide: true } : {}) });
     } else if (o.type === 'ruecksprung' || o.type === 'auskragung') {
       const fromFloor = num(Math.round(Number(o.fromFloor)), 1, 200);
       const depth = num(o.depth, 0.1, 30);
@@ -294,6 +295,27 @@ export function blockOutline(bl: { centerline: V[]; widths?: number[]; mitre?: M
   return out;
 }
 
+/**
+ * Dok. 118 §9: Kanten des Umrisses, die je Treppenkern am nächsten liegen (die Kernseite). Bei keepCoreSide springen sie im
+ * Staffelgeschoss nicht zurück – der Kern bleibt an der Fassade, daneben bleibt Raumtiefe für Wohnungen.
+ */
+export function coreSideEdges(poly: readonly V[], cores: readonly (readonly V[])[]): (a: V, b: V) => boolean {
+  const keep: [V, V][] = [];
+  for (const c of cores) {
+    if (!c.length) continue;
+    const cc = { x: c.reduce((s, p) => s + p.x, 0) / c.length, y: c.reduce((s, p) => s + p.y, 0) / c.length };
+    let best = -1;
+    let bd = Infinity;
+    poly.forEach((a, i) => {
+      const d0 = distPointSegment(cc, a, poly[(i + 1) % poly.length]!);
+      if (d0 < bd - 1e-6) { bd = d0; best = i; }
+    });
+    if (best >= 0) keep.push([poly[best]!, poly[(best + 1) % poly.length]!]);
+  }
+  const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+  return (a, b) => keep.some(([p, q]) => (near(a, p) && near(b, q)) || (near(a, q) && near(b, p)));
+}
+
 const onBoundary = (p: V, poly: V[], tol = 0.05): boolean => poly.some((a, i) => distPointSegment(p, a, poly[(i + 1) % poly.length]) < tol);
 
 /**
@@ -320,7 +342,9 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
     d.blocks.forEach((bl, bi) => {
       const heights = Array.from({ length: bl.numberOfFloors }, (_, f) => (f === 0 ? bl.firstFloorHeight : bl.floorHeight));
       const others = outlines.filter((_, j) => j !== bi);
-      const fixed = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+      const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+      const keepCore = ops.some((o) => o.type === 'staffel' && o.keepCoreSide) ? coreSideEdges(ensureCCW(outlines[bi]), (bl.teilung?.cores ?? []).map((c) => c.rect)) : null;
+      const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
       const r = floorOutlines(outlines[bi], heights.length, ops, rot, fixed, pivot);
       warnings.push(...r.warnings);
       // reiner Staffel-Stapel: veränderte Geschosse ∪ Kerne der Teilung (Treppe läuft durch, Dok. 118)

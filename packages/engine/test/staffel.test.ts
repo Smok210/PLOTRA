@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { adoptFloorplan } from '../src/adoptFloorplan.js';
 import { dot, norm, polygonArea, sub, type V } from '../src/geometry.js';
-import { stackAdjustedMeshes, stackParts } from '../src/stack.js';
+import { coreSideEdges, floorOutlines, stackAdjustedMeshes, stackOps, stackParts } from '../src/stack.js';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL, isStaffelBlock, staffelBlocks, staffelCenterline, staffelFloors, staffelMixFor, staffelPlanBuilding } from '../src/staffel.js';
 import { generateOnParcel } from '../src/index.js';
 import type { Building } from '../src/types.js';
@@ -205,5 +205,19 @@ describe('Staffelgeschoss am Punkthaus', () => {
     expect(all.skipped.map((x) => x.reason)).toContain('core-ring');
     const one = staffelBlocks(withStack(p, [{ type: 'staffel', floors: 1, depth: 2, sides: ['S'] }]))!;
     expect(one.blocks.length).toBeGreaterThan(0);
+  });
+});
+
+describe('Staffelgeschoss: Treppenhausseite bündig (keepCoreSide, Dok. 118 §9)', () => {
+  it('die Kernkante springt nicht zurück, die übrigen rundum schon; stackOps behält das Feld', () => {
+    const poly = [{ x: 0, y: 0 }, { x: 20, y: 0 }, { x: 20, y: 10 }, { x: 0, y: 10 }];
+    const core = [{ x: 8, y: 7 }, { x: 12, y: 7 }, { x: 12, y: 10 }, { x: 8, y: 10 }];
+    const keep = coreSideEdges(poly, [core]);
+    expect(keep(poly[2]!, poly[3]!)).toBe(true);
+    expect(keep(poly[0]!, poly[1]!)).toBe(false);
+    const top = floorOutlines(poly, 3, [{ type: 'staffel', floors: 1, depth: 2 }], 0, keep).polygons[2]!;
+    expect(Math.max(...top.map((p) => p.y))).toBeCloseTo(10);
+    expect(Math.min(...top.map((p) => p.y))).toBeCloseTo(2);
+    expect(stackOps({ properties: { stack: [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }] } })[0]).toMatchObject({ keepCoreSide: true });
   });
 });

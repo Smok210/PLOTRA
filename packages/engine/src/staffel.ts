@@ -20,7 +20,7 @@ import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, s
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
 import { cornerFieldType } from './cornerDivision.js';
 import { UNIT_SIZES } from './typologies.js';
-import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelOnly, withCores } from './stack.js';
+import { blockOutline, coreSideEdges, floorOutlines, footprintOutline, stackOps, staffelOnly, withCores } from './stack.js';
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
 import { planBlock } from './floorplan.js';
@@ -497,7 +497,9 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
     const t = bl.teilung;
     if (!t) return out.skipped.push(skip(bi, 'no-teilung'));
     const others = outlines.filter((_, j) => j !== bi);
-    const fixed = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+    const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
+    const keepCore = st.keepCoreSide ? coreSideEdges(ensureCCW(outlines[bi]!), t.cores.map((c) => c.rect)) : null;
+    const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
     // derselbe Umriss wie in 3D und Kennzahlen (stackParts), ohne die Kerne
     const r = floorOutlines(outlines[bi]!, bl.numberOfFloors, [st], rot, fixed);
     const poly = r.polygons[floors[0]!];

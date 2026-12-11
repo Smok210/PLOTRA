@@ -5577,5 +5577,7 @@ const dict: Record<string, string> = {
   "Drag to move the garage ramp": "Slepen om de hellingbaan te verplaatsen",
   "Rendering": "Rendering",
   "Set-back top floor, section {n}": "Teruggezette bovenverdieping, sectie {n}",
+  "Keep stair-core side flush": "Trappenhuiszijde gelijk",
+  "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "De gevel aan het trappenhuis springt niet terug – de bovenverdieping krijgt dan meestal volledige plattegronden.",
 };
 export default dict;
