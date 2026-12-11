@@ -590,6 +590,11 @@ export type ChangedParameter =
 
 export interface RegenerateBuildingOptions {
   targetUnitDistribution?: TargetUnitDistribution;
+  /**
+   * gezeichnete Länge behalten (Vorgabe): Eckschenkel an freien Enden werden nicht auf das Giebelfenster des Generators gekürzt.
+   * false nur für Baukörper, die der Generator selbst anlegt (dort darf das Gebäude früher enden).
+   */
+  keepLength?: boolean;
   editedFootprint?: PolylineFootprint;
   changedParameter?: ChangedParameter;
   /**

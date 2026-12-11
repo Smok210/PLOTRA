@@ -156,7 +156,7 @@ export function optimizeUnitMix(req: OptimizeUnitMixRequest): OptimizeUnitMixRes
       building: b,
       blockPlanGenerationParamsList: blocks.map((_, k) => ({ buildingId: b.id, blockIndex: k, isStartGable: k === 0, isEndGable: k === blocks.length - 1 })),
       userProjectDefaults: req.userProjectDefaults,
-      options: { targetUnitDistribution: target ?? b.targets?.targetUnitDistribution },
+      options: { targetUnitDistribution: target ?? b.targets?.targetUnitDistribution, keepLength: false },
     });
     const nb = r.plotraObjects.find((o) => o.type === 'building') as Building | undefined;
     if (r.success && nb) out[bi] = { ...nb, id: b.id };
