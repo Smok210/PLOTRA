@@ -40,6 +40,8 @@ import { heightClassColor } from '../workspace/heightClasses';
 import { PAL, PALN, palA } from '../palette.gen';
 import { ExplodeView } from './explodeView';
 import { buildingStoreyLevels, type StoreyLevels } from './explode';
+import { captureInterior, type InteriorShot } from './interiorCapture';
+import type { InteriorTarget } from './interiorScene';
 import { ILLUSTRATIVE_THEME, MINIMAL_THEME, PRESENTATION_THEME } from './displayStyles';
 import type { ModelStyle } from '../mapPalette';
 import { cadScale, isCadOverlay } from '../cad/cadOverlay';
@@ -5615,6 +5617,37 @@ export class SceneView {
    * Ansicht (Kanten der geplanten Gebäude und ihrer Fassaden dunkel auf weiß) für die Treueprüfung auf dem Server.
    * Breite/Höhe = gewünschtes Seitenverhältnis bei `longSide` Pixeln an der langen Kante.
    */
+  /**
+   * Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss als eigene Szene; der Ausblick hinter den Fenstern ist diese Szene, mit
+   * derselben Kamera aufgenommen, ohne das eigene Gebäude, Overlays und Beschriftungen.
+   */
+  captureInterior(target: InteriorTarget, viewIndex: number, width: number, height: number): InteriorShot | null {
+    return captureInterior(this.renderer, target, viewIndex, width, height, (cam) => {
+      const hidden: THREE.Object3D[] = [];
+      const hide = (o: THREE.Object3D | undefined) => {
+        if (o?.visible) (o.visible = false), hidden.push(o);
+      };
+      for (const g of [this.overlay, this.hoverGroup, this.analysis, this.envBands, this.setbackGroup, this.parcelGroup, this.heightLabels, ...this.drapedRoots]) hide(g);
+      hide(this.objectGroups.get(target.buildingId));
+      this.scene.traverse((o) => {
+        if ((o as THREE.Sprite).isSprite || (o as THREE.Points).isPoints) hide(o);
+      });
+      try {
+        this.renderer.setRenderTarget(null);
+        this.renderer.render(this.scene, cam);
+        const c = document.createElement('canvas');
+        c.width = width;
+        c.height = height;
+        c.getContext('2d')!.drawImage(this.renderer.domElement, 0, 0, width, height);
+        return c;
+      } catch {
+        return null;
+      } finally {
+        for (const o of hidden) o.visible = true;
+      }
+    });
+  }
+
   captureForRender(opts: {
     width: number;
     height: number;

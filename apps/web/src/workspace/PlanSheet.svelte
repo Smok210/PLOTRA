@@ -47,6 +47,7 @@
   import { isBasementBlock } from '../lib/workspace/basementModel';
   import { ugPlansOf } from '../lib/workspace/planSpots.svelte';
   import { floorName } from '../lib/workspace/floorName';
+  import { blockFloors } from '../lib/scene/facade3d';
   import { t } from '../lib/i18n/index.svelte';
   import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
@@ -1200,6 +1201,29 @@
     if (sel?.kind !== 'window' || sel.partner) return;
     pushOp(sel.blockIndex, { op: 'window.remove', id: sel.f.id });
     planEditor.selection = null;
+  }
+  /** Innenansicht des gewählten Raums rendern (Dok. 115 Stufe D): Raum, Geschosshöhe und Lage ans Render-Panel */
+  function renderInteriorSel() {
+    if (sel?.kind !== 'room' || sel.common || !building || plan.floor < 0) return;
+    const bi = srcBlock(sel.blockIndex);
+    const blocks = ((building as any).detailing?.blocks ?? []) as Parameters<typeof blockFloors>[0][];
+    const bl = blocks[Math.max(0, bi)] ?? blocks[0];
+    const fl = (bl ? blockFloors(bl) : [])[plan.floor] ?? { z: plan.floor * 3, h: 3 };
+    ws.interior = {
+      buildingId: building.id,
+      title: `${sel.room.label} · ${formatNumber(sel.room.areaM2, 1)} m² · ${floorName(plan.floor)}`,
+      roomType: sel.room.type,
+      roomLabel: sel.room.label,
+      areaM2: sel.room.areaM2,
+      part: sel.part,
+      roomId: sel.id,
+      floorY: fl.z,
+      storeyH: fl.h,
+      floorIndex: plan.floor,
+      transformation: { position: { x: building.transformation.position.x, y: building.transformation.position.y }, rotation: building.transformation.rotation }
+    };
+    ws.interiorView = 0;
+    ws.renderRequest++;
   }
   function addWindowSel() {
     if (sel?.kind !== 'room' || !sel.windowSpot || !building) return;
@@ -2982,6 +3006,7 @@
             <div class="sel" use:tooltip={t('Room type')}><Select stretch size="small" ariaLabel={t('Room type')} value={sel.room.type} options={[...(!ROOM_TYPES.some(([ty]) => ty === sel.room.type) ? [{ value: sel.room.type, label: sel.room.label }] : []), ...ROOM_TYPES.map(([ty, key]) => ({ value: ty, label: t(key).replace(/^.*· /, '') }))]} onchange={(v) => retypeRoom(v)} /></div>
             <IconButton size="small" icon="polyline" label={t('Add wall')} description={t('Divides the room with a new interior wall')} placement="bottom" onclick={startWallTool} />
             <IconButton size="small" icon="facade" label={t('Add window')} description={sel.windowSpot ? t('In an exterior wall of the room, near the last click') : t('No room for a window on the exterior walls of this room')} disabled={!sel.windowSpot} placement="bottom" onclick={addWindowSel} />
+            <IconButton size="small" icon="image" label={t('Render interior view')} description={plan.floor < 0 ? t('Not available in the basement') : t('AI image of this room from inside, with the real view out of the windows')} disabled={plan.floor < 0} placement="bottom" onclick={renderInteriorSel} />
             <!-- seltene Raum-Aktionen (tauschen, versetzen, löschen und verbinden) hinter „…“ (Dok. 74 §12) -->
             <IconButton size="small" icon="more" label={t('More room actions')} description={t('Swap, move, delete and join')} selected={roomMore} pressed={roomMore} placement="bottom" onclick={() => (roomMore = !roomMore)} />
             {#if roomMore}

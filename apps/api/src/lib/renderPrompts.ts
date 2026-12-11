@@ -148,6 +148,145 @@ export interface RenderPromptInput {
    * kein Satz zu Umgebung, Bäumen, Belebung und Wetter, dafür Angleichen an das Foto rundum.
    */
   layerStep?: 'insert';
+  /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Eingabe = Lehmmodell des Raums mit echtem Ausblick */
+  interior?: InteriorInput;
+}
+
+export const INTERIOR_FLOORS = ['oak', 'lightOak', 'tiles', 'screed'] as const;
+export const INTERIOR_WALLS = ['white', 'lime', 'concrete'] as const;
+export const INTERIOR_LIGHTS = ['daylight', 'evening'] as const;
+export interface InteriorInput {
+  roomType: string;
+  roomLabel?: string;
+  areaM2?: number;
+  clearHeightM?: number;
+  floorIndex?: number;
+  viewDirection?: string;
+  windowFacings?: string[];
+  furniture?: string[];
+  hasView?: boolean;
+  floor?: Of<typeof INTERIOR_FLOORS>;
+  walls?: Of<typeof INTERIOR_WALLS>;
+  light?: Of<typeof INTERIOR_LIGHTS>;
+}
+
+const ROOM_EN: Record<string, string> = {
+  WOHNEN: 'living room',
+  WOHNKUECHE: 'open-plan living room with kitchen',
+  KUECHE: 'kitchen',
+  ESSEN: 'dining room',
+  SCHLAFEN: 'main bedroom',
+  ZIMMER: 'bedroom or study',
+  BAD: 'bathroom',
+  WC: 'guest toilet',
+  DIELE: 'entrance hall',
+  FLUR: 'hallway',
+  ABSTELL: 'storage room',
+  HWR: 'utility room',
+};
+const FURNITURE_EN: Record<string, string> = {
+  'bett-doppel': 'double bed',
+  'bett-einzel': 'single bed',
+  kleiderschrank: 'wardrobe',
+  einbauschrank: 'built-in floor-to-ceiling wardrobe',
+  schreibtisch: 'desk',
+  esstisch: 'dining table',
+  stuhl: 'chair',
+  sofa: 'sofa',
+  sessel: 'armchair',
+  couchtisch: 'coffee table',
+  kuechenzeile: 'kitchen run with wall cabinets, worktop, hob and sink',
+  kochinsel: 'kitchen island',
+  wc: 'wall-hung toilet',
+  waschtisch: 'washbasin with mirror',
+  handwaschbecken: 'small hand basin',
+  dusche: 'level walk-in shower with a glass screen',
+  badewanne: 'bathtub',
+  waschmaschine: 'washing machine',
+};
+const FLOOR_EN: Record<Of<typeof INTERIOR_FLOORS>, string> = {
+  oak: 'natural oak parquet',
+  lightOak: 'pale white-oiled oak floorboards',
+  tiles: 'large light grey stone-look tiles',
+  screed: 'polished light grey screed',
+};
+const WALL_EN: Record<Of<typeof INTERIOR_WALLS>, string> = {
+  white: 'smooth white plaster walls',
+  lime: 'warm off-white lime plaster walls with a soft texture',
+  concrete: 'smooth fair-faced concrete walls',
+};
+const WET = new Set(['BAD', 'WC']);
+
+/** Prompt der Innenansicht (Dok. 115 Stufe D) */
+export function buildInteriorPrompt(p: RenderPromptInput & { interior: InteriorInput }): string {
+  const i = p.interior;
+  const style = p.style ?? 'photorealistic';
+  const room = ROOM_EN[i.roomType] ?? 'room';
+  const counts = new Map<string, number>();
+  for (const f of i.furniture ?? []) {
+    const n = FURNITURE_EN[f];
+    if (n) counts.set(n, (counts.get(n) ?? 0) + 1);
+  }
+  const furniture = [...counts].map(([n, c]) => (c > 1 ? `${c} × ${n}` : n));
+  const floorName = i.floorIndex == null ? '' : i.floorIndex <= 0 ? ' on the ground floor' : ` on the ${ordinal(i.floorIndex)} floor`;
+  const wet = WET.has(i.roomType);
+  const head: Record<Of<typeof RENDER_STYLES>, string> = {
+    photorealistic: 'Interior architectural photograph of a newly built apartment, full-frame camera with a 20 mm lens at 1.5 m eye height, verticals perfectly vertical (two-point perspective), natural true colours, crisp detail.',
+    lineAndWash: 'Interior architectural illustration of a newly built apartment at eye height: fine black ink lines with light, transparent watercolour washes on white paper, verticals vertical.',
+    physicalModel: 'Photograph into an architectural interior model: walls, floor and furniture in matt white card and light birch wood, soft studio light, verticals vertical.',
+    collage: 'Interior architectural collage at eye height: flat photographic textures, muted pastel colours, slightly graphic look, verticals vertical.',
+  };
+  const lines = [
+    head[style],
+    'The first image is a 3D clay model of exactly this room from exactly this camera. Keep the exact camera angle and framing, the room geometry, every wall, wall opening, window and door with its position and size, the ceiling height and every piece of furniture where it is, with its size and shape. Change nothing of the layout and add no windows, doors, columns or beams. Replace the plain clay surfaces with real materials and furnishings.',
+    `The room: ${i.roomLabel ? `${i.roomLabel}, a ` : 'a '}${room}${i.areaM2 ? ` of about ${Math.round(i.areaM2)} m²` : ''}${i.clearHeightM ? `, clear ceiling height ${i.clearHeightM.toFixed(2)} m` : ''}${floorName}.`,
+  ];
+  if (furniture.length) lines.push(`Furniture in view (keep each as modelled): ${furniture.join(', ')}.`);
+  if (style === 'photorealistic' || style === 'collage') {
+    const floor = wet ? 'large light grey stone-look floor tiles' : FLOOR_EN[i.floor ?? 'oak'];
+    const walls = wet ? 'light wall tiles to 1.20 m and in the shower to the ceiling, white plaster above' : WALL_EN[i.walls ?? 'white'];
+    const frames = p.windowFrames && p.windowFrames !== 'auto' ? `${p.windowFrames} window frames` : 'white window frames';
+    lines.push(`Materials: ${floor}, ${walls}, a smooth white ceiling, ${frames}, white interior doors with slim frames, simple white skirting boards.`);
+  }
+  if (i.hasView) {
+    lines.push(
+      `The windows face ${i.windowFacings?.length ? i.windowFacings.join(' and ') : 'outside'}. What appears through the windows in the first image is the real view from this flat: keep those buildings, trees and sky where they are and make them photographic, brighter than the room as seen through real glass.`,
+    );
+  }
+  if (i.light === 'evening') {
+    lines.push('Light: early evening. The only light sources are two or three warm table and floor lamps standing on the furniture and the deep blue dusk outside the windows. No ceiling lights, no spotlights.');
+  } else {
+    lines.push(
+      `Light: daylight only, entering through the windows${i.windowFacings?.length ? ` from the ${i.windowFacings[0]}` : ''}, soft shadows on the floor; all lamps switched off, no ceiling lights, no spotlights.`,
+    );
+  }
+  lines.push(
+    wet
+      ? 'Styling: clean and calm, towels, a plant, a few bathroom items. '
+      : 'Styling: lived-in but tidy – a rug, cushions, a few books, plants and a bowl; curtains or blinds only where they do not cover the windows. ',
+  );
+  if (p.notes) lines.push(`Note from the user: ${p.notes}`);
+  lines.push('No people, no text, labels, logos or watermarks, no fisheye distortion. Keep the framing of the first image exactly: the same content at all four image edges.');
+  return lines.join('\n');
+}
+
+const ordinal = (n: number) => (n === 1 ? 'first' : n === 2 ? 'second' : n === 3 ? 'third' : `${n}th`);
+
+/** Möbel entfernen (Stufe D, wie die Bäume der Stufe C) */
+export function buildFurnitureRemovalPrompt(): string {
+  return [
+    'Edit only the white area of the mask (the second image): remove every piece of furniture inside it from the first image, including its shadow and reflection.',
+    'Fill the gaps with exactly what is behind and below it – floor, skirting boards, walls, sockets, radiators – continuing the surrounding surfaces, perspective and light.',
+    'Do not add anything. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
+}
+
+export function buildFurnitureBlendPrompt(): string {
+  return [
+    'Edit only the white area of the mask (the second image). It contains pieces of furniture that were moved to a new place in this room.',
+    'Blend them in: match light, colour and sharpness to the photograph, give them natural contact shadows on the floor and remove any halo or cut edge around them.',
+    'Keep every piece where it is, with its shape and size. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
+  ].join('\n');
 }
 
 /** Bis zu so viele Referenzbilder je Rendering */
@@ -394,6 +533,7 @@ function hasCommercialGround(fns?: Record<string, unknown>[]): boolean {
 
 /** Baut den Prompt. Leere Bausteine fallen weg; Reihenfolge siehe Dateikopf. */
 export function buildRenderPrompt(p: RenderPromptInput): string {
+  if (p.interior) return buildInteriorPrompt(p as RenderPromptInput & { interior: InteriorInput });
   const style = p.style ?? 'photorealistic';
   const aerial = (p.cameraPitchDeg ?? 30) >= 35;
   const realistic = style === 'photorealistic' || style === 'collage';

@@ -1172,6 +1172,23 @@ describe('render, chat, misc', () => {
       expect(calls[0].contents[0].parts[0].text).toContain('moved to a new place');
       expect(await license()).toBe(c0 - 4);
       await request(app).post(`/api/render/${r.body._id}/arrange`).set(bearer(token)).send({ moves: [] }).expect(200);
+
+      // Innenansicht (Stufe D): Raumangaben im Prompt, Möbel als verschiebbare Objekte mit eigenem Entfernen-Prompt
+      answer = withTree;
+      calls.length = 0;
+      const chair = { ...tree, kind: 'furniture', type: 'sofa', id: 'f1' };
+      const ri = await request(app)
+        .post('/api/render/image')
+        .set(bearer(token))
+        .send({ evaluationId: evaluation._id, capture: withTree, treeMap, withoutTrees: grey, trees: [chair], viewProj, outputSize: '1K', interior: { roomType: 'WOHNEN', furniture: ['sofa'], hasView: true, windowFacings: ['south'] } })
+        .expect(200);
+      expect(calls[0].contents[0].parts.find((x: any) => x.text).text).toContain('3D clay model of exactly this room');
+      expect(ri.body.interior.roomType).toBe('WOHNEN');
+      answer = grey;
+      calls.length = 0;
+      const ti = await request(app).post(`/api/render/${ri.body._id}/trees`).set(bearer(token)).send({}).expect(200);
+      expect(calls[0].contents[0].parts[0].text).toContain('remove every piece of furniture');
+      expect(ti.body.trees.layers[0]).toMatchObject({ kind: 'furniture', type: 'sofa' });
     } finally {
       vi.stubGlobal('fetch', realFetch);
       Object.assign(ctx.cfg, prev);

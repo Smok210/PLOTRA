@@ -64,7 +64,44 @@
    */
   let layered = $state(true);
   const layersPossible = $derived(!!$quota.data?.layers && style === 'photorealistic' && activeProvider === 'gemini' && chosenSize !== '4K');
-  const layeredOn = $derived(layered && layersPossible);
+  const layeredOn = $derived(layered && layersPossible && !ws.interior);
+
+  // Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, Standpunkt wählbar, Vorschau des Lehmmodells mit echtem Ausblick
+  let interiorFloor = $state<'oak' | 'lightOak' | 'tiles' | 'screed'>('oak');
+  let interiorWalls = $state<'white' | 'lime' | 'concrete'>('white');
+  let interiorLight = $state<'daylight' | 'evening'>('daylight');
+  let interiorPreview = $state<{ image: string; views: number } | null>(null);
+  $effect(() => {
+    const target = ws.interior;
+    const idx = ws.interiorView;
+    const view = ws.view;
+    interiorPreview = null;
+    if (!target || !view) return;
+    const timer = setTimeout(() => {
+      try {
+        const shot = view.captureInterior(target, idx, 480, 360);
+        interiorPreview = shot ? { image: shot.image, views: shot.views } : null;
+        if (!shot) notify.error(t('No view point found in this room.'));
+      } catch (e) {
+        console.warn('[render] Innenansicht', e);
+      }
+    }, 50);
+    return () => clearTimeout(timer);
+  });
+  async function shootInterior() {
+    const target = ws.interior!;
+    const shot = ws.view!.captureInterior(target, ws.interiorView, 1536, 1152);
+    if (!shot) throw new Error(t('No view point found in this room.'));
+    return {
+      shot: { ...shot, mask: undefined as string | undefined, partMap: undefined as string | undefined, environment: undefined as string | undefined, environmentModel: undefined as string | undefined },
+      ...settings(false, '4:3'),
+      cameraPitchDeg: 0,
+      interior: { ...shot.interior, floor: interiorFloor, walls: interiorWalls, light: interiorLight },
+      partLegend: undefined,
+      buildingMaterials: undefined,
+      materialLegend: undefined
+    };
+  }
   const sizeCost = $derived(unitCost * (layeredOn ? 2 : 1));
   const freeQuota = $derived($quota.data?.free ?? null);
   const freeLeft = $derived(freeQuota ? Math.max(0, freeQuota.limit - freeQuota.used) : null);
@@ -458,6 +495,7 @@
 
   /** Render-Capture in Viewport-Seitenverhältnis (lange Kante 1536 px); Fassade aus dem Grundriss vorübergehend eingeblendet */
   async function shoot() {
+    if (ws.interior) return shootInterior();
     const view = ws.view!;
     const facadesWereOff = !ws.showFacade;
     try {
@@ -654,7 +692,33 @@
       { value: 'collage', label: t('Collage') }
     ]}
   />
-  {#if style !== 'physicalModel'}
+  {#if ws.interior}
+    <div class="interior-card">
+      <div class="interior-head">
+        <Icon name="image" size={14} />
+        <span class="interior-title">{t('Interior view')} · {ws.interior.title}</span>
+        <IconButton size="small" icon="x" label={t('Back to the exterior view')} onclick={() => (ws.interior = null)} />
+      </div>
+      {#if interiorPreview}
+        <img class="interior-preview" src={interiorPreview.image} alt={t('Interior view')} />
+      {:else}
+        <div class="interior-preview empty">{t('Building the room …')}</div>
+      {/if}
+      {#if (interiorPreview?.views ?? 0) > 1}
+        <Button size="small" icon="refresh" stretch onclick={() => (ws.interiorView += 1)}>{t('Other view point ({i} of {n})', { i: (ws.interiorView % interiorPreview!.views) + 1, n: interiorPreview!.views })}</Button>
+      {/if}
+      {#if style === 'photorealistic' || style === 'collage'}
+        <Select size="small" label={t('Floor')} stretch bind:value={interiorFloor} options={[{ value: 'oak', label: t('Oak parquet') }, { value: 'lightOak', label: t('Light oak boards') }, { value: 'tiles', label: t('Stone-look tiles') }, { value: 'screed', label: t('Polished screed') }]} />
+        <Select size="small" label={t('Walls')} stretch bind:value={interiorWalls} options={[{ value: 'white', label: t('White plaster') }, { value: 'lime', label: t('Lime plaster') }, { value: 'concrete', label: t('Fair-faced concrete') }]} />
+      {/if}
+      <div class="choice">
+        <span class="label">{t('Light')}</span>
+        <SegmentedControl value={interiorLight} label={t('Light')} stretch options={[{ value: 'daylight', label: t('Daylight') }, { value: 'evening', label: t('Evening, lamps on') }]} onchange={(v) => (interiorLight = v as 'daylight' | 'evening')} />
+      </div>
+      <p class="design-note">{t('The room is built from the floor plan with its walls, windows and furniture; the view out of the windows comes from the 3D model.')}</p>
+    </div>
+  {/if}
+  {#if style !== 'physicalModel' && !ws.interior}
     {#if !allDesigned}
       <Select
         size="small"
@@ -732,7 +796,7 @@
       <Button icon="upload" size="small" stretch disabled={ws.readOnly} onclick={() => referenceInput?.click()}>{references.length ? t('Add another reference image') : t('Upload reference images')}</Button>
     {/if}
   </div>
-  {#if layersPossible}
+  {#if layersPossible && !ws.interior}
     <Checkbox checked={layered} onchange={(v: boolean) => (layered = v)} label={t('Render surroundings anew in HD')} />
     <p class="design-note">
       {layered
@@ -1002,9 +1066,9 @@
             />
           {/if}
           {#if lightbox.movableTrees && $quota.data?.layers && layerView === 'result'}
-            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{t('Make trees movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            <Button size="small" variant="secondary" icon="tree" loading={treeBusy === 'cut'} onclick={cutTrees}>{lightbox.interior ? t('Make furniture movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 }) : t('Make trees movable ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
           {:else if lightbox.trees?.layers.length && layerView === 'result'}
-            <Button size="small" variant={arranging ? 'primary' : 'secondary'} icon="tree" onclick={() => ((arranging = !arranging), (moves = {}), (picking = false), (picked = null))}>{arranging ? t('Moving trees…') : t('Move trees')}</Button>
+            <Button size="small" variant={arranging ? 'primary' : 'secondary'} icon="tree" onclick={() => ((arranging = !arranging), (moves = {}), (picking = false), (picked = null))}>{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? (arranging ? t('Moving furniture…') : t('Move furniture')) : arranging ? t('Moving trees…') : t('Move trees')}</Button>
           {/if}
           {#if lightbox.editableParts && $quota.data?.layers && layerView === 'result' && !arranging}
             <Button size="small" variant={picking ? 'primary' : 'secondary'} icon="target" onclick={() => ((picking = !picking), (picked = null))}>{picking ? t('Click on a surface…') : t('Change a surface')}</Button>
@@ -1013,7 +1077,7 @@
       {/if}
       {#if arranging && lightbox.trees}
         <div class="fix-card">
-          <p class="meta">{t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
+          <p class="meta">{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? t('Drag the furniture along the floor. It gets smaller towards the back, as in the model.') : t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
           {#if movedModelTrees}
             <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
           {/if}
@@ -1291,6 +1355,40 @@
   }
   .result-frame.checker img {
     background: repeating-conic-gradient(var(--p-farbe-vertieft) 0 25%, var(--p-farbe-flaeche) 0 50%) 0 0 / 24px 24px;
+  }
+  .interior-card {
+    display: flex;
+    flex-direction: column;
+    gap: var(--p-abstand-2, 8px);
+    padding: var(--p-abstand-2, 8px);
+    border-radius: 8px;
+    background: var(--p-farbe-flaeche);
+  }
+  .interior-head {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .interior-title {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-weight: 600;
+  }
+  .interior-preview {
+    width: 100%;
+    aspect-ratio: 4 / 3;
+    border-radius: 6px;
+    object-fit: cover;
+    display: block;
+  }
+  .interior-preview.empty {
+    display: grid;
+    place-items: center;
+    color: var(--p-farbe-text-leise, inherit);
+    font-size: 12px;
   }
   .result-frame img.tree-layer {
     position: absolute;

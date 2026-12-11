@@ -416,6 +416,8 @@ export interface Render {
   plateCached?: boolean;
   /** Stufe C: Bäume lassen sich freistellen (Baumkarte vorhanden, noch nicht freigestellt) */
   movableTrees?: boolean;
+  /** Innenansicht (Dok. 115 Stufe D): Raumangaben der Aufnahme */
+  interior?: { roomType: string; roomLabel?: string };
   /** Stufe C: freigestellte Bäume – baumfreie Platte, Projektion der Aufnahme, Ebenen mit Rahmen und Fuß */
   trees?: { clearedUrl: string; viewProj: number[]; layers: import('./scene/treeArrange').TreeLayerView[] };
   [k: string]: unknown;

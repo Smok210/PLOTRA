@@ -381,6 +381,10 @@ export class WorkspaceStore {
   streetViewOf = $state<string | null>(null);
   /** Render-Panel öffnen (aus dem Fassaden-Editor, Dok. 76 §21) */
   renderRequest = $state(0);
+  /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss, den das Render-Panel aufnimmt; null = Außenansicht */
+  interior = $state.raw<import('../scene/interiorScene').InteriorTarget | null>(null);
+  /** gewählter Standpunkt im Raum (Index der Standpunkte, beste zuerst) */
+  interiorView = $state(0);
   /** attribution / error text of the Google 3D tiles (shown in the viewport) */
   google3dNote = $state<string>('');
   /** basement level shown in the underground view (1 = upper basement) */

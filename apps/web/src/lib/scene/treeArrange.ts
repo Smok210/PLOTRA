@@ -7,7 +7,8 @@ import * as THREE from 'three';
 export interface TreeLayerView {
   key: number;
   id: string | null;
-  kind: 'scenario' | 'context';
+  kind: 'scenario' | 'context' | 'furniture';
+  type?: string;
   foot: { x: number; y: number };
   top: { x: number; y: number };
   world: { x: number; y: number; z: number };

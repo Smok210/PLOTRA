@@ -41,8 +41,13 @@ import {
   WINDOW_FRAMES,
   buildFixPrompt,
   buildPlatePrompt,
+  buildFurnitureBlendPrompt,
+  buildFurnitureRemovalPrompt,
   buildTreeBlendPrompt,
   buildTreeRemovalPrompt,
+  INTERIOR_FLOORS,
+  INTERIOR_LIGHTS,
+  INTERIOR_WALLS,
   buildRenderPrompt,
   referenceText,
   type RenderPromptInput,
@@ -131,7 +136,8 @@ const renderFields = z
         z.object({
           key: z.number().int().min(1).max(65535),
           id: z.string().max(64).nullable(),
-          kind: z.enum(['scenario', 'context']),
+          kind: z.enum(['scenario', 'context', 'furniture']),
+          type: z.string().max(40).optional(),
           foot: z.object({ x: z.number(), y: z.number() }),
           top: z.object({ x: z.number(), y: z.number() }),
           world: z.object({ x: z.number(), y: z.number(), z: z.number() }),
@@ -141,6 +147,23 @@ const renderFields = z
       .max(600)
       .optional(),
     viewProj: z.array(z.number()).length(16).optional(),
+    /** Innenansicht (Dok. 115 Stufe D): Raum aus dem Grundriss; Eingabe = Lehmmodell mit echtem Ausblick, Möbel als „trees“ */
+    interior: z
+      .object({
+        roomType: z.string().max(20),
+        roomLabel: z.string().max(60).optional(),
+        areaM2: z.number().min(0).max(1000).optional(),
+        clearHeightM: z.number().min(1).max(10).optional(),
+        floorIndex: z.number().int().min(-5).max(200).optional(),
+        viewDirection: z.string().max(20).optional(),
+        windowFacings: z.array(z.string().max(20)).max(8).optional(),
+        furniture: z.array(z.string().max(40)).max(200).optional(),
+        hasView: z.boolean().optional(),
+        floor: z.enum(INTERIOR_FLOORS).optional(),
+        walls: z.enum(INTERIOR_WALLS).optional(),
+        light: z.enum(INTERIOR_LIGHTS).optional(),
+      })
+      .optional(),
     environment: png64.optional(),
     environmentModel: png64.optional(),
     /** Bildposition je Gebäude (−1…1, Mitte der Hülle) für die Nummerierung von links nach rechts */
@@ -438,6 +461,8 @@ export function renderRouter(ctx: Ctx): Router {
     references?: Buffer[];
     /** Bauteilkarte für die Materialtreue (geht nicht ans Modell) */
     parts?: PartInputs;
+    /** Innenansicht (Stufe D): Nano Banana 3 hält Raum, Fenster und Möbel genauer als das Standardmodell (echter Lauf 11.12.) */
+    interior?: boolean;
   }): Promise<ModelResult> {
     const started = Date.now();
     const seed = Math.floor(Math.random() * 1e9);
@@ -454,6 +479,11 @@ export function renderRouter(ctx: Ctx): Router {
       call = (s) => generateQwenImage(opts, { images, prompt, width, height, seed: s, negativePrompt: photo ? QWEN_NEGATIVE : undefined });
       model = ctx.cfg.qwenModel;
       unitUsd = qwenCostUsd(width, height);
+    } else if (o.interior) {
+      const images = [o.image, ...(o.references ?? [])];
+      call = () => generateRenderImage(nb3Opts(), { images, prompt: o.prompt, imageSize: o.size, aspectRatio: o.aspectRatio, thinking: 'HIGH' });
+      model = ctx.cfg.geminiLayerModel;
+      unitUsd = ctx.cfg.renderCostUsd[o.size];
     } else {
       const opts = {
         apiKey: ctx.cfg.geminiApiKey!,
@@ -682,10 +712,11 @@ export function renderRouter(ctx: Ctx): Router {
         prompt,
         size,
         aspectRatio,
-        allowRetry: !free,
+        allowRetry: !free && !body.interior,
         photoStyle: (body.style ?? 'photorealistic') === 'photorealistic',
         references,
         parts,
+        interior: !!body.interior,
       });
       // eslint-disable-next-line @typescript-eslint/no-unused-vars
       const { colorCoded, capture, lineDrawing, materialMask, partMap: _pm, environment: _env, environmentModel: _envm, treeMap: _tm, withoutTrees: _wt, trees: _tr, viewProj: _vp, contextPhoto, referenceImage, referencePurpose: _rp, references: _refs, referencePurposes: _rps, evaluationId, ...params } = body;
@@ -994,7 +1025,7 @@ export function renderRouter(ctx: Ctx): Router {
       images: [result, await maskPng(region, w, h)],
       roles: ['BASE_IMAGE', 'MASK'],
       thinking: 'HIGH',
-      prompt: buildTreeRemovalPrompt(),
+      prompt: trees.every((x) => x.kind === 'furniture') ? buildFurnitureRemovalPrompt() : buildTreeRemovalPrompt(),
       imageSize: size,
       aspectRatio,
     });
@@ -1041,6 +1072,7 @@ export function renderRouter(ctx: Ctx): Router {
     const cleared = clearedFile ? t.read(clearedFile) : undefined;
     if (!layers?.length || !cleared) throw new HttpError(409, 'The trees of this render are not movable yet.');
     const blend = body.blend === true && body.moves.length > 0;
+    const furnitureOnly = layers.every((l) => l.kind === 'furniture');
     if (blend && user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
     const cost = blend ? ctx.cfg.renderFixCredits : 0;
     if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
@@ -1066,7 +1098,7 @@ export function renderRouter(ctx: Ctx): Router {
         images: [image.data, await maskPng(m, w, h)],
         roles: ['BASE_IMAGE', 'MASK'],
         thinking: 'HIGH',
-        prompt: buildTreeBlendPrompt(),
+        prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt(),
         imageSize: Math.max(w, h) > 1100 ? '2K' : '1K',
         aspectRatio,
       });
@@ -1102,7 +1134,7 @@ export function renderRouter(ctx: Ctx): Router {
         clearedFile,
         arrangedFrom: t.src.id,
         treeBlend: blend,
-        ...(blend ? { prompt: buildTreeBlendPrompt() } : {}),
+        ...(blend ? { prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt() } : {}),
       },
       charge: cost ? { credits: cost, free: false } : null,
       size,

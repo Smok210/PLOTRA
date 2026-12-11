@@ -1,7 +1,7 @@
 import { createCanvas } from '@napi-rs/canvas';
 import { describe, expect, it } from 'vitest';
 import { composeBase, composeTrees, coverage, cutLayer, cutTrees, dilate, dropSpecks, entryAt, entryMask, layerMasks, maskPng, movedBox, raster, treeLabels, treeRegion } from '../src/lib/renderLayers.js';
-import { buildFixPrompt, buildPlatePrompt, buildRenderPrompt } from '../src/lib/renderPrompts.js';
+import { buildFixPrompt, buildPlatePrompt, buildRenderPrompt, buildFurnitureRemovalPrompt } from '../src/lib/renderPrompts.js';
 
 const W = 200;
 const H = 100;
@@ -134,5 +134,27 @@ describe('Bäume als Ebenen (Dok. 115 Stufe C)', () => {
     const at = (x: number, y: number) => out.data[(y * W + x) * 4 + 1]!;
     expect(at(36, 30)).toBeGreaterThan(140);
     expect(at(96, 30)).toBeLessThan(110);
+  });
+});
+
+describe('Innenansicht (Dok. 115 Stufe D)', () => {
+  it('Prompt: Raum, Möbel, Ausblick, Licht ohne Deckenleuchten; Bad mit Fliesen', () => {
+    const p = buildRenderPrompt({
+      style: 'photorealistic',
+      interior: { roomType: 'WOHNKUECHE', roomLabel: 'Wohnen', areaM2: 31.4, clearHeightM: 2.6, floorIndex: 2, furniture: ['sofa', 'stuhl', 'stuhl', 'kuechenzeile', 'unbekannt'], hasView: true, windowFacings: ['south-west'], floor: 'lightOak' },
+    });
+    expect(p).toContain('open-plan living room with kitchen');
+    expect(p).toContain('about 31 m²');
+    expect(p).toContain('second floor');
+    expect(p).toContain('2 × chair');
+    expect(p).toContain('pale white-oiled oak');
+    expect(p).toContain('face south-west');
+    expect(p).toContain('no ceiling lights');
+    expect(p).not.toContain('aerial');
+    const bad = buildRenderPrompt({ interior: { roomType: 'BAD', light: 'evening' } });
+    expect(bad).toContain('stone-look floor tiles');
+    expect(bad).toContain('table and floor lamps');
+    expect(bad).not.toContain('through the windows in the first image');
+    expect(buildFurnitureRemovalPrompt()).toContain('furniture');
   });
 });
