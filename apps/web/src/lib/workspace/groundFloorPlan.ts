@@ -772,38 +772,59 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
     const [u0c, v0c] = fr.toUV({ x: ctr0[0], y: ctr0[1] });
     const box0 = coreBoxes.find((q) => u0c >= q.u0 - 0.1 && u0c <= q.u1 + 0.1 && v0c >= q.v0 - 0.1 && v0c <= q.v1 + 0.1);
     if (!box0) continue;
+    // (Podeste nur nahe am Rechteck: der Stichflur darüber ist im EG Laden bzw. Foyer)
+    const grow = (q: R, d: number): R => ({ u0: q.u0 - d, u1: q.u1 + d, v0: q.v0 - d, v1: q.v1 + d });
     for (const ci of v.circulation ?? []) {
       if (ci.kind !== 'LANDING' || ci.polygon.length < 3) continue;
       const q = ci.polygon.map((p) => [p.x, p.y] as P);
       try {
-        for (const r of outers(polygonClipping.intersection(closed(q), closed(boxRing(box0))) as MultiPolygon)) if (Math.abs(area(r)) > 0.3) pts.push(...r);
+        for (const r of outers(polygonClipping.intersection(closed(q), closed(boxRing(grow(box0, 0.7)))) as MultiPolygon)) if (Math.abs(area(r)) > 0.3) pts.push(...r);
       } catch { /* ohne dieses Podest */ }
     }
     const hull = convexHull(pts);
     if (hull.length < 3) continue;
-    const ctr = centroidOf(hull);
-    const [cu, cv] = fr.toUV({ x: ctr[0], y: ctr[1] });
-    const bx = coreBoxes.find((q) => cu >= q.u0 - 0.1 && cu <= q.u1 + 0.1 && cv >= q.v0 - 0.1 && cv <= q.v1 + 0.1);
-    if (!bx) continue;
+    const bx = box0;
+    // Umgebung des Kerns (Rechteck + 0,7 m: auch Fugen zwischen Rechteck und Nachbarraum) ohne Kern, Räume und andere Kerne: in Stücke je
+    // Seite (Dreiecke zur Kernmitte) – jedes Stück an den Raum dahinter, sonst bleibt es Kern (Fuge zum Nachbarabschnitt)
+    const ex = grow(bx, 0.7), exR = boxRing(ex);
+    const others = [...g.stairs, ...g.lifts].filter((r) => r.length >= 3 && !insideRing(centroidOf(r), boxRing(bx)));
     let rest: MultiPolygon = [];
-    try { rest = polygonClipping.difference(closed(boxRing(bx)), closed(hull)) as MultiPolygon; } catch { continue; }
-    // Zwickel an den Raum mit der längsten gemeinsamen Kante; ohne Nachbarraum im Abschnitt (Fuge zum Nachbarabschnitt, Außenwand)
-    // bleibt der Zwickel Kern
+    try {
+      const area0 = polygonClipping.intersection(closed(exR), closed(outline)) as MultiPolygon;
+      rest = polygonClipping.difference(area0, closed(hull), ...g.rooms.map((r) => closed(r.ring)), ...others.map(closed)) as MultiPolygon;
+    } catch { continue; }
+    const mid = centroidOf(hull);
     const keep: Ring[] = [];
-    for (const piece of outers(rest)) {
-      if (Math.abs(area(piece)) < 0.05) continue;
-      const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.3).sort((x, y) => y.len - x.len)[0];
-      if (!to || !mergeInto(to.r, piece)) keep.push(piece);
+    for (let k = 0; k < 4; k++) {
+      const far = (p: P): P => [mid[0] + (p[0] - mid[0]) * 3, mid[1] + (p[1] - mid[1]) * 3];
+      const sector: Ring = [mid, far(exR[k]!), far(exR[(k + 1) % 4]!)];
+      let parts: Ring[] = [];
+      try { parts = outers(polygonClipping.intersection(rest, closed(sector)) as MultiPolygon); } catch { continue; }
+      for (const piece of parts) {
+        if (Math.abs(area(piece)) < 0.02) continue;
+        const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.2).sort((x, y) => y.len - x.len)[0];
+        if (!to || !mergeInto(to.r, piece)) keep.push(piece);
+      }
     }
-    // Podest- und Restflächen des Kerns nur im Umriss (samt Zwickeln an der Außenwand)
+    // Räume ragen nicht in den Kern
+    for (const r of g.rooms) {
+      try {
+        const m = polygonClipping.difference(closed(r.ring), closed(hull)) as MultiPolygon;
+        const big = outers(m).sort((a2, b2) => Math.abs(area(b2)) - Math.abs(area(a2)))[0];
+        if (big && Math.abs(Math.abs(area(big)) - r.area) > 0.02) { r.ring = big; r.area = Math.abs(area(big)); }
+      } catch { /* unverändert */ }
+    }
+    // Podest- und Restflächen des Kerns nur im Umriss (samt Stücken ohne Nachbarraum)
     let coreArea: MultiPolygon = [closed(hull)];
     try { coreArea = polygonClipping.union(closed(hull), ...keep.map(closed)) as MultiPolygon; } catch { /* nur die Hülle */ }
     const clipHull = (rs: Ring[]): Ring[] => rs.flatMap((r) => {
-      if (!insideRing(centroidOf(r), boxRing(bx))) return [r];
+      if (!insideRing(centroidOf(r), exR)) return [r];
       try { return outers(polygonClipping.intersection(closed(r), coreArea) as MultiPolygon).filter((q) => Math.abs(area(q)) > 0.05); } catch { return [r]; }
     });
-    // (Zwickel, die Kern bleiben, als Kernfläche – sonst stünden sie weiß zwischen den Kernwänden)
-    g.landings = [...clipHull(g.landings), ...keep.filter((q) => !g.landings.some((l) => Math.abs(area(l)) > 0.05 && sharedSegments(q, l).length && insideRing(centroidOf(q), l)))];
+    // der ganze Umriss ist Kernfläche (Lücken zwischen Treppe, Podest und Aufzug eingeschlossen)
+    let fill: Ring[] = [];
+    try { fill = outers(polygonClipping.difference(coreArea, ...[...g.stairs, ...g.lifts].filter((r) => r.length >= 3).map(closed)) as MultiPolygon).filter((q) => Math.abs(area(q)) > 0.05); } catch { /* ohne */ }
+    g.landings = [...g.landings.filter((r) => !insideRing(centroidOf(r), exR)), ...fill];
     if (g.floorLandings) g.floorLandings = clipHull(g.floorLandings);
   }
   // Ringe glätten: Schlitze und Spitzen ohne Fläche (aus gerundeten Verschneidungen) würden sonst als Trennwand gezeichnet

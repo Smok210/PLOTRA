@@ -260,8 +260,14 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   // EG-Türen mit Blatt und Aufschlag; Öffnung durch die ganze Wand
   const openings: Polygon[] = [];
   let k = 0;
+  // an der Fuge zweier Abschnitte setzen beide ihre Tür (Nutzer 11.12.2026: „die Tür zwischen den Gewerbeeinheiten ist doppelt“) –
+  // die zweite entfällt
+  const placed: { b: number; m: P }[] = [];
   for (const b of gp.blocks)
     for (const d of b.doors) {
+      const dm: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+      if (placed.some((x) => x.b !== b.blockIndex && Math.hypot(x.m[0] - dm[0], x.m[1] - dm[1]) < 0.8)) continue;
+      placed.push({ b: b.blockIndex, m: dm });
       const l = Math.hypot(d.b[0] - d.a[0], d.b[1] - d.a[1]) || 1;
       const nx = -(d.b[1] - d.a[1]) / l, ny = (d.b[0] - d.a[0]) / l;
       const m: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
