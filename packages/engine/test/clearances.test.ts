@@ -22,7 +22,8 @@ const block = (id: string, x: number, y: number, w = 0.6): CFurniture => ({ id, 
 describe('Daten', () => {
   it('jeder Typ mit Familie; Bad- und Küchenwerte nach DIN 18022 / VDI 6000-1 mit Fundstelle', () => {
     expect(Object.keys(CLEARANCES).length).toBeGreaterThanOrEqual(18);
-    expect(CLEARANCES.kuechenzeile!.zones[0]!.rule.standard).toMatchObject({ min: 1.2, rec: 1.5 });
+    expect(CLEARANCES.kuechenzeile!.zones[0]!.rule.standard).toMatchObject({ min: 1.2 });
+    expect(CLEARANCES.kuechenzeile!.zones[0]!.rule.standard.rec).toBeUndefined();
     expect(CLEARANCES.wc!.side).toMatchObject({ wall: 0.2, wallBoth: 0.25 });
     expect(CLEARANCES.wc!.zones[0]!.rule.standard).toMatchObject({ min: 0.6, width: 0.8 });
     expect(CLEARANCES.waschmaschine!.zones[0]!.rule.standard.min).toBe(0.9);
@@ -98,9 +99,9 @@ describe('Bewegungsfläche je Typ: frei gültig, verkürzt Fehler mit fehlendem 
     const chair = at('c1', 'stuhl', 0.4, 0.4, 2.5, 0.6 + 1.45, { group: 't' });
     const table = at('t', 'esstisch', 1, 0.8, 2.5, 0.6 + 1.75);
     expect(of(checkClearances(room([k, chair, table])), 'k')).toEqual([]);
-    // ein freistehender Stuhl (ohne Tisch) verkürzt die Fläche weiterhin
-    const loose = at('c2', 'stuhl', 0.4, 0.4, 2.5, 0.6 + 1.45);
-    expect(of(checkClearances(room([k, loose])), 'k').map((f) => f.code)).toEqual(['MOEBEL-BEWEGUNG-EMPF']);
+    // ein freistehender Stuhl (ohne Tisch) verkürzt die Fläche weiterhin – unter 1,20 m ein Fehler (Empfehlung 1,50 entfällt, 11.12.2026)
+    expect(of(checkClearances(room([k, at('c2', 'stuhl', 0.4, 0.4, 2.5, 0.6 + 1.45)])), 'k')).toEqual([]);
+    expect(of(checkClearances(room([k, at('c2', 'stuhl', 0.4, 0.4, 2.5, 0.6 + 1.1)])), 'k').map((f) => f.code)).toEqual(['MOEBEL-BEWEGUNG']);
   });
 
   it('Katalog-Essplatz (Tisch samt Stühlen, Tiefe 1,80): Flächen auf beiden Längsseiten', () => {

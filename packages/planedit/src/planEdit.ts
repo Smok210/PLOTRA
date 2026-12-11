@@ -9,6 +9,7 @@ import { fpModelToBuilding, fpWallPoint, parseFpModel, type FpModel, type FpMode
 
 import type { PlanOp } from './planEditTypes.js';
 import { mergeSharedRooms } from './planSharedRooms.js';
+import { moveShaft, shaftsAfter } from './planShaft.js';
 import { NEW_DOOR, graphCapable, graphDrawWall, graphMoveCore, graphMoveNode, graphMoveNodes, graphRemoveWall, graphSplitWall, graphTrimWall, wallAddAny, wallMoveAny, wallRemoveAny, wallRests } from './planGraphOps.js';
 import { clearGraphFailure, lastGraphFailure, nextUnitType, setGraphFailure, type GraphEditResult } from './planGraph/sync.js';
 import { opFailure, restoreOpFailure } from './planGraph/ops.js';
@@ -822,6 +823,8 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       for (const id of r.touched) touchedWalls.add(id);
       opWalls = { part: part!, ids: r.touched };
       noteBased(r);
+    } else if (op.op === 'shaft.move') {
+      if (!parts.some((p) => moveShaft(p, op.p, op.d))) { skipped++; return; }
     } else if (op.op === 'core.move') {
       const part = parts.find((p) => p.walls.some((w) => w.id === op.id));
       if (part?.walls.find((w) => w.id === op.id)?.fixed) { skipped++; return; }
@@ -947,7 +950,9 @@ export function applyPlanOps(base: FpVariant, ops: readonly PlanOp[], opts: Appl
       adjusted: adjusted.map((a) => ({ ...a })), graphFailure: lastGraphFailure, opFailure, light: lightRoomsOf(parts)
     });
   }
-  return { variant: withAreas(base, units, parts), parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}), ...(adjusted.length ? { adjusted } : {}) };
+  const v1 = withAreas(base, units, parts);
+  const sh1 = Array.isArray(base.shafts) ? shaftsAfter(base.shafts, parsed, parts) : null;
+  return { variant: sh1 && sh1 !== base.shafts ? { ...v1, shafts: sh1 } : v1, parts, touchedWalls, removed, catalog, newRooms, skipped, skippedAt, baseParts: parsed, ...(based.length ? { based } : {}), ...(adjusted.length ? { adjusted } : {}) };
 }
 
 /** liegt die Strecke a–b (Modellrahmen) im Bereich des Teilstücks (Mitte in einem Raum oder nahe einer Wand)? */

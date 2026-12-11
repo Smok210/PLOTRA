@@ -248,7 +248,8 @@ describe('Einrichtung: nichts entfällt, Gruppen bleiben vollständig', () => {
           expect(ops.some((o) => o.op === 'furniture.remove' || o.op === 'furniture.add'), tag).toBe(false);
           const p1 = res.parts!.find((p) => p.walls[0]?.id === part.walls[0]?.id)!;
           expect(p1.furniture.map((f) => f.id).sort(), tag).toEqual(part.furniture.map((f) => f.id).sort());
-          const movedIds = new Set(ops.filter((o) => o.op === 'furniture.move').map((o) => o.id));
+          // mitgenommen: verschoben bzw. angepasst (kürzer/kleiner, furniture.swap – Raumtausch, Nutzer 11.12.2026)
+          const movedIds = new Set(ops.filter((o) => o.op === 'furniture.move' || o.op === 'furniture.swap').map((o) => o.id));
           // Gruppen: verschobene Gruppen stehen vollständig in einem Raum, wenn es vorher so war
           for (const f of p1.furniture) {
             if (f.group === undefined || f.group === f.id) continue;

@@ -118,7 +118,8 @@ export const CLEARANCES: Readonly<Record<string, ClearanceDef>> = {
   couchtisch: { family: 'coffee', dat_de: 'dem Couchtisch', zones: [] },
   stuhl: { family: 'chair', dat_de: 'dem Stuhl', zones: [] },
   esstisch: { family: 'dining', dat_de: 'dem Esstisch', zones: [], dining: { wall: 0.3, obj: 0.7, chair: 0.5, src: 'Raumpilot G 45:219–220' } },
-  kuechenzeile: { family: 'kitchen', dat_de: 'der Küchenzeile', zones: [front({ standard: { min: 1.2, rec: 1.5 }, BF: { min: 1.2 }, R: { min: 1.5 } }, 'DIN 18022 Tab. 1', 'DIN 18040-2 5.4')], doorReveal: REVEAL },
+  // Küche: 1,20 m vor der Zeile (DIN 18022 Tab. 1); keine Empfehlung 1,50 – Nutzer 11.12.2026: Bewegungsfläche vor Küchen 120 cm
+  kuechenzeile: { family: 'kitchen', dat_de: 'der Küchenzeile', zones: [front({ standard: { min: 1.2 }, BF: { min: 1.2 }, R: { min: 1.5 } }, 'DIN 18022 Tab. 1', 'DIN 18040-2 5.4')], doorReveal: REVEAL },
   kochinsel: {
     family: 'island', dat_de: 'der Kochinsel',
     zones: [

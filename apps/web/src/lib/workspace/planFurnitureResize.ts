@@ -13,7 +13,10 @@ import { furnitureBack, furnitureRect, insideRoom, rectsOverlap, type PlanOp } f
 export const RESIZABLE: Readonly<Record<string, { min: number; step: number }>> = {
   // Küchenzeile: Spüle 0,60 m + Arbeitsfläche + Kochfeld 0,60 m (kürzeste Zeile mit beiden; Generator kürzt bis 0,60 m an Türleibungen)
   kuechenzeile: { min: 1.2, step: 0.3 },
-  kochinsel: { min: 1.2, step: 0.3 }
+  kochinsel: { min: 1.2, step: 0.3 },
+  // Schränke (Nutzer 11.12.2026: „Schränke sollten sich in der Länge flexibel verlängern lassen wie Küchen“): Türbreite 0,50 m
+  kleiderschrank: { min: 0.5, step: 0.5 },
+  einbauschrank: { min: 0.5, step: 0.5 }
 };
 /** Arbeitshöhe (m): Fenster mit niedrigerer Brüstung begrenzen die Zeile (die Arbeitsplatte liefe vor das Glas) */
 export const WORKTOP_M = 0.9;

@@ -5410,5 +5410,7 @@ const dict: Record<string, string> = {
   "{text} (leaves {room} too small)": "{text} (deja {room} demasiado pequeño)",
   "Release to add the narrow strip of the {from} to the {into}.": "Suelta para añadir la franja estrecha de {from} a {into}.",
   "A unit would become too narrow to plan its rooms.": "Una vivienda quedaría demasiado estrecha para planificar sus estancias.",
+  "Moved shaft": "Patinillo movido",
+  "Rooms swapped – the shaft moves with the bathroom on all floors.": "Estancias intercambiadas – el patinillo de instalaciones acompaña al baño, en todas las plantas.",
 };
 export default dict;
