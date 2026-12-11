@@ -19,7 +19,9 @@ it('Räume lassen sich an die meisten sinnvollen Stellen ihrer Wohnung ziehen', 
         if (plan.reason === 'entrance') continue;
         const hit = new Set(plan.candidates.map((c) => c.target));
         sized += plan.candidates.filter((c) => c.kind === 'swap' && c.push).length;
-        const meaningful = part.rooms.filter((o) => o.unitId === S.unitId && o.id !== S.id && o.type !== S.type && !(HAB.has(S.type) && !part.windows.some((w) => w.roomId === o.id)));
+        // die Diele mit der Wohnungstür ist kein Ziel (ein Tausch legte die Wohnungstür in Bad, Küche oder Abstellraum, 11.12.2026)
+        const entry = (id: string): boolean => part.doors.some((d) => d.kind === 'wohnungseingang' && d.rooms.includes(id));
+        const meaningful = part.rooms.filter((o) => o.unitId === S.unitId && o.id !== S.id && o.type !== S.type && !entry(o.id) && !(HAB.has(S.type) && !part.windows.some((w) => w.roomId === o.id)));
         pairs += meaningful.length;
         ok += meaningful.filter((o) => hit.has(o.id)).length;
         // Ziel unter dem Zeiger verbreitern (roomDragWiden, erst beim Ziehen): zusätzliche Ziele, Rechenzeit je Ziel, Lagen greifen
