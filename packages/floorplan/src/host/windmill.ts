@@ -10,7 +10,8 @@
 import type { FixedCore, GenInput, Polygon } from '@/model';
 import { clipDifference, clipIntersection, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
-import { adjustAreas, checked, dropOutside, fromFrame, placeWarped, unionClip, planMapOf, planPolygon, planToWorld, polyAreaM, profileOf, toFrame, withVariants, type EdgeWarp, type KnotCheck, type KnotProfile } from './keil';
+import type { FloorPlanModelDTO } from './model';
+import { adjustAreas, checked, dropOutside, fromFrame, knotModelToBuilding, placeWarped, splitModelWallsAt, unionClip, planMapOf, planPolygon, planToWorld, polyAreaM, profileOf, toFrame, withVariants, type EdgeWarp, type KnotCheck, type KnotProfile } from './keil';
 
 type P = { x: number; y: number };
 
@@ -588,9 +589,44 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     adjustAreas(v0, out);
     shrinkAreas(v0, out);
     if (CORNER_NIGHT_ON && a.corner && flatCorner(a)) recheckMaxArea(out);
+    armModelToBuilding(v0, out, frame, warp);
     return { before: v0, after: out };
   });
   return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
+}
+
+/**
+ * Bauteilmodell der Wohnung in den Gebäuderahmen (Nutzer 11.12.2026: Grundriss-Editor auch für Punkthäuser – bisher blieb das Modell im
+ * rechtwinkligen Plattenrahmen und sperrte den Editor als „Stufe 3“). Wie beim Knotenmodul (knotModelToBuilding): Fassaden- und
+ * Trennwände laufen durch die Randabbildung, Innenwände durch die Innenabbildung (sie bleiben gerade wie in rigidWalls); ihre Enden an
+ * der Fassade rasten danach auf die abgebildete Fassadenwand (T-Stoß). Gelingt die Zuordnung nicht, bleibt das Modell rechtwinklig.
+ */
+function armModelToBuilding(v00: Record<string, unknown>, out: Record<string, unknown>, frame: FanArmFrame, warp: EdgeWarp): void {
+  const f = armFrame(frame.fanArm);
+  const toA = (q: P): P => toFrame(f, planToWorld(frame, q));
+  const fromA = (p: P): P => fromFrame(f, p);
+  if (!Array.isArray(v00.model)) return;
+  // Fassadenwände an den Ecken des Vielecks teilen: dort knickt die Fassade, die Probe bildet nur Wandenden ab (sonst Sehne über die Ecke)
+  const local = armLocal(frame.fanArm);
+  const { R, T } = edges(local);
+  const { X, Y } = frame.plate;
+  const band = WALL + 0.15;
+  const rows = local.filter((q) => q.y > 0.05 && q.y < Y - band && Math.abs(q.x - R(q.y)) < 0.02).map((q) => q.y);
+  const cols = local.filter((q) => q.x > 0.05 && q.x < X - band && Math.abs(q.y - T(q.x)) < 0.02).map((q) => q.x);
+  const inRight = (a: P, b: P): boolean => Math.min(toA(a).x, toA(b).x) >= X - band;
+  const inTop = (a: P, b: P): boolean => Math.min(toA(a).y, toA(b).y) >= Y - band;
+  let mds = v00.model as FloorPlanModelDTO[];
+  for (const r of rows) mds = mds.map((md) => splitModelWallsAt(md, r, (q) => toA(q).y, inRight));
+  for (const c of cols) mds = mds.map((md) => splitModelWallsAt(md, c, (q) => toA(q).x, inTop));
+  const v0 = { ...v00, model: mds };
+  const plainF = (fr: FloorPlanModelDTO['frame']): FloorPlanModelDTO['frame'] => ({ o: fromA(toA(fr.o)), ox: fromA(toA(fr.ox)), oy: fromA(toA(fr.oy)) });
+  out.model = mds.map((md) => ({ ...md, frame: plainF(md.frame), skew: { rectified: true, bends: [] } }));
+  const inner = warp.interior ?? warp;
+  const plain = (q: P): P => fromA(toA(q));
+  const full = (q: P): P => fromA(warp(toA(q)));
+  const seg = (a: P, b: P, kind: string): [P, P] => (kind === 'innen' ? [fromA(inner(toA(a))), fromA(inner(toA(b)))] : [full(a), full(b)]);
+  // Innenwände enden an der gestreckten Fassade bis gut 1,5 m vor ihr (Platte 0,95 der Wohnung): T-Stoß bis 4 m schließen
+  knotModelToBuilding(v0, out, plain, full, false, seg, true, 4);
 }
 
 /**

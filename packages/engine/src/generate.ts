@@ -2209,7 +2209,7 @@ function solitaireZone(c: {
       properties: { isLocked: false, isVisible: true, ...(!plain && inputs.plasticity && inputs.plasticity !== 'off' ? { plasticity: inputs.plasticity } : {}) },
     } as unknown as Building;
     try {
-      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix' }, globalInputs: c.global,
+      const r = regenerateBuilding({ building: basic, blockPlanGenerationParamsList: [{ buildingId: id, blockIndex: 0, isStartGable: true, isEndGable: true }], options: { changedParameter: 'unit_mix', keepLength: false }, globalInputs: c.global,
         // Weg C (Dok. 81 Phase G): regenerateBuilding liest userProjectDefaults – nur den Schalter des Landes weitergeben (die übrigen Maße
         // bleiben wie bisher die Voreinstellung)
         ...(c.global.blockPlanConfig.hochhausWegC ? { userProjectDefaults: { blockPlanConfig: { hochhausWegC: true } } } : {}) } as RegenerateBuildingRequest);
@@ -2339,7 +2339,7 @@ function withMittelgang(r: ComputeResult): ComputeResult {
     if (!band || band.width < MG_W[0]) return o;
     const m = { x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 }, ux = (c.x - a.x) / L, uy = (c.y - a.y) / L, h = band.len / 2;
     const points = [{ ...a, x: m.x - ux * h, y: m.y - uy * h }, { ...c, x: m.x + ux * h, y: m.y + uy * h }];
-    const re = regenerateBuilding({ building: { ...b, footprint: { ...fp, points, width: band.width, mittelgang: [true] } }, blockPlanGenerationParamsList: [], options: { changedParameter: 'width' } } as RegenerateBuildingRequest);
+    const re = regenerateBuilding({ building: { ...b, footprint: { ...fp, points, width: band.width, mittelgang: [true] } }, blockPlanGenerationParamsList: [], options: { changedParameter: 'width', keepLength: false } } as RegenerateBuildingRequest);
     return re.success && re.plotraObjects[0] ? re.plotraObjects[0] : o;
   });
   return { ...r, plotraObjects: objs };
@@ -2540,6 +2540,8 @@ function resegment(
   mgSides?: readonly (boolean | null | undefined)[],
   /** Eckkern mit Laubengängen (Winkel aus zwei Schenkeln, PolylineFootprint.eckkern) */
   eckkern?: boolean,
+  /** gezeichnete Länge behalten: Eckschenkel an freien Enden nicht kürzen (segmentRun keepEnds) */
+  keepEnds = false,
 ): BlockSpec[] | null {
   const closed = isClosed(pts);
   const ring = closed ? pts.slice(0, -1) : pts;
@@ -2588,7 +2590,7 @@ function resegment(
   // (Höhenstaffelung); building.ts rechnet die Kerntiefe dann mit der endgültigen Zahl – reichte die Verlängerung s dafür nicht, blieb der
   // Keil ohne Teilung und ohne Grundriss (Eck-Matrix 02.12.2026: 102°-Ecken der Parallelogramme 70×70 und 90×60, 6 Geschosse)
   const knotCoreD = Math.max(keilCoreDepth(floors, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3), keilCoreDepth(KNOT_SEG_FLOORS, DEFAULT_INPUTS.firstFloorHeight ?? 3.5, DEFAULT_INPUTS.floorHeight ?? 3));
-  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD });
+  let segs = segmentRun(ring, closed, width, global.blockPlanConfig, gables, { laubengang: lg, ...(widths?.length ? { widths } : {}), north: rotate({ x: 0, y: 1 }, -rotationDeg), ...(galleryCourt?.length ? { galleryCourt } : {}), knotCoreD, ...(keepEnds ? { keepEnds: true } : {}) });
   if (!segs) return null;
   // Dok. 81 §18: gerader Laubengang im Hochhaus bis 30 m, wo das Land Weg C kennt – ab 40 m Abschnitte mit zwei Treppenräumen
   if (!closed && ring.length === 2 && hochhaus && !!global.blockPlanConfig.hochhausWegC && ffh + (floors - 2) * fh <= HOCHHAUS_C_MAX_M + 1e-9 && segs.length && segs.every((b) => b.laubengang && !b.corner)) {
@@ -3109,7 +3111,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       roof: first?.roof,
       // Höhen für die Einstufung als Hochhaus und die 30-m-Grenze des Wegs C (vorher die Voreinstellung 3,5/3 m)
       ...({ firstFloorHeight: heights.first, floorHeight: heights.floor } as Partial<BlockSpec>),
-    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides, !!(fp as PolylineFootprint).eckkern);
+    }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides, !!(fp as PolylineFootprint).eckkern, opts.keepLength !== false);
     if (!specs) {
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }

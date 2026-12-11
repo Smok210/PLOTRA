@@ -16,7 +16,7 @@ import { basicFloors, createFromDraw, objectLabel, registerBuildingNumbering } f
 import { officeAccessVariants } from './accessVariants.svelte';
 import { PARK_DEFAULTS, ROW_DEFAULTS, TREE_DEFAULTS, type ParkSettings, type RowSettings, type TreeSettings } from './vegetation';
 import type { JoinResult } from './joinBuildings';
-import { planMerge, planSelfClose, touchingBuildings, type MergePlan } from './mergeBuildings';
+import { mergeCluster, planMerge, planMergeAll, planSelfClose, touchingBuildings, type MergePlan } from './mergeBuildings';
 import type { AdoptBlock } from './adoptPlan';
 import { DIVISION_MESH_TYPES } from './floorPlan';
 import { ContextTreesStore } from './contextTrees.svelte';
@@ -54,7 +54,9 @@ import { DEFAULT_UNIT_DISTRIBUTION } from '../far';
 import { complexIdOf, complexPartsOf, mergeComplex, moveObjects, partsOfComplex, replaceParts, rotateObjects } from './complexes';
 import { notify, openUpgrade, storage, toast } from '../stores/ui';
 import { t, tServer } from '../i18n/index.svelte';
-import { spendCredits, storePendingSave, planType } from '../stores/session';
+import { floorPlansAllowed, spendCredits, storePendingSave, planType } from '../stores/session';
+import { scenarioPrismsBody } from '../scene/scenarioPrisms';
+import { hasPlanDivision } from './floorPlan';
 import { get } from 'svelte/store';
 import type { ColorBy, ModelStyle, ModelTrees, SceneView } from '../scene/SceneView';
 import { EXPLODE_DEFAULT, EXPLODE_MAX, EXPLODE_MIN } from '../scene/explode';
@@ -172,6 +174,8 @@ export class WorkspaceStore {
   buildingMode = $state<BuildingMode>(storage.get<BuildingMode>('footprintGeometryMode', 'polyline'));
   /** facade alignment of the line tool, chosen before drawing (also ←/↑/→ while drawing) */
   drawAlignment = $state<Alignment>(storage.get<Alignment>('drawAlignment', 'center'));
+  /** Baukörpertiefe des Linienwerkzeugs (m), vor dem Zeichnen wählbar (Nutzer 11.12.2026); Zahl tippen ändert sie auch */
+  drawWidth = $state<number>(storage.get<number>('drawWidth', 12));
   zoneTool = $state<ZoneTool>('generative-zone');
   /** polygon zones: draw by hand or pick cadastral parcels */
   zoneSource = $state<'draw' | 'parcels'>('draw');
@@ -843,7 +847,8 @@ export class WorkspaceStore {
 
   // ---------------- Baukörper verschmelzen (Nutzer 30.11.2026, mergeBuildings.ts) ----------------
   /** offene Rückfrage nach einer Bearbeitung: bearbeitetes Gebäude berührt `otherId` (null: es schließt sich selbst zum Ring) */
-  mergeAsk = $state.raw<{ id: string; otherId: string | null; name: string; kind: MergePlan['kind']; closed: boolean } | null>(null);
+  /** all: Anzahl der Baukörper, wenn das Gebäude mehrere andere überlappt bzw. berührt (alle zu einem verschmelzen, Nutzer 11.12.2026) */
+  mergeAsk = $state.raw<{ id: string; otherId: string | null; name: string; kind: MergePlan['kind']; closed: boolean; all?: number } | null>(null);
 
   /** Verschmelzen von `id` mit dem berührten Gebäude planen (erstes, das sich verbinden lässt); null = nichts zu tun */
   private mergePlanFor(id: string, otherId?: string | null): { plan: MergePlan; other: BuildingObject | null } | null {
@@ -857,6 +862,11 @@ export class WorkspaceStore {
     for (const b of others) {
       const plan = planMerge(a, b);
       if (plan.kind !== 'none') return { plan, other: b };
+      // Vereinigung mit Hof (Riegel schließt eine U-Form): Verbund aus zwei hoffreien Teilen
+      if (plan.reason === 'hole') {
+        const cut = planMergeAll([a, b]);
+        if (cut.kind !== 'none') return { plan: cut, other: b };
+      }
     }
     if (otherId === undefined) {
       const self = planSelfClose(a);
@@ -871,6 +881,12 @@ export class WorkspaceStore {
    */
   offerMerge(id: string | null) {
     if (!id || this.readOnly || this.outlineEdit) return;
+    // mehrere Baukörper übereinander: alle zu einem
+    const cluster = mergeCluster(this.objects, id);
+    if (cluster.length >= 3 && planMergeAll(cluster).kind !== 'none') {
+      this.mergeAsk = { id, otherId: null, name: '', kind: 'union', closed: false, all: cluster.length };
+      return;
+    }
     const found = this.mergePlanFor(id);
     if (found) {
       this.mergeAsk = { id, otherId: found.other?.id ?? null, name: found.other ? objectLabel(found.other) : '', kind: found.plan.kind, closed: !!found.plan.closed };
@@ -894,10 +910,63 @@ export class WorkspaceStore {
     return found ? { otherId: found.other?.id ?? null, name: found.other ? objectLabel(found.other) : '' } : null;
   }
 
+  /**
+   * Neu gezeichnete Gebäude bekommen gleich Grundrisse (Nutzer 11.12.2026): nach der Wohnungsteilung startet die Berechnung wie
+   * „Grundrisse berechnen“ (Kosten je Gebäude). Wartet eine Rückfrage zum Verschmelzen, erst nach der Antwort – dann für das Ergebnis.
+   * Ohne Tarif mit Grundrissen, im Nur-Lesen oder ohne Wohnungsteilung passiert nichts.
+   */
+  private freshDrawn = new Set<string>();
+  markFreshDrawn(id: string) {
+    this.freshDrawn.add(id);
+  }
+  /** Grundrisse für frisch gezeichnete Gebäude unter `ids` starten (die übrigen ids bleiben unberührt) */
+  async planFresh(ids: string[], force = false) {
+    const todo = ids.filter((id) => force || this.freshDrawn.has(id));
+    for (const id of ids) this.freshDrawn.delete(id);
+    if (this.readOnly || !todo.length || !get(floorPlansAllowed)) return;
+    // erst mit dem Landesrecht des Standorts rechnen (sonst Musterbauordnung: der Plan galt nach dem Neuladen als veraltet – 11.12.2026)
+    for (let i = 0; i < 50 && (detailedPlans.detecting || detailedPlans.law === null); i++) await new Promise((r) => setTimeout(r, 200));
+    for (const id of todo) {
+      if (this.mergeAsk?.id === id) {
+        this.freshDrawn.add(id);
+        continue;
+      }
+      const b = this.objects.find((o) => o.id === id);
+      if (!b || b.type !== 'building' || !hasPlanDivision(b) || detailedPlans.running(b.id) || detailedPlans.isCurrent(b)) continue;
+      void detailedPlans.start(this.projectId, b, 'normal', scenarioPrismsBody(this.objects, b.id), {
+        adopt: (nb) => this.update(b.id, () => nb),
+        current: () => this.objects.find((o) => o.id === b.id) as BuildingObject | undefined,
+        userProjectDefaults: this.globalInputs
+      });
+    }
+  }
+
+  /** gewähltes Gebäude überlappt bzw. berührt mehrere andere: alle zu einem verschmelzen (Knopf in den Auswahlaktionen) */
+  get mergeAllCandidate(): { n: number } | null {
+    const id = this.selectedId;
+    if (!id || this.readOnly || this.outlineEdit) return null;
+    const c = mergeCluster(this.objects, id);
+    return c.length >= 3 ? { n: c.length } : null;
+  }
+
   async answerMerge(yes: boolean) {
     const ask = this.mergeAsk;
     this.mergeAsk = null;
-    if (yes && ask) await this.mergeWith(ask.id, ask.otherId);
+    if (yes && ask) await (ask.all ? this.mergeAll(ask.id) : this.mergeWith(ask.id, ask.otherId));
+    // getrennt gelassen (oder Verschmelzen misslungen): das frisch gezeichnete Gebäude bekommt jetzt seine Grundrisse
+    if (ask && this.freshDrawn.has(ask.id)) void this.planFresh([ask.id]);
+  }
+
+  /** `id` mit allen Baukörpern verschmelzen, die es (auch über andere) überlappen oder berühren – ein Undo-Schritt */
+  async mergeAll(id: string): Promise<boolean> {
+    if (this.readOnly) return false;
+    const parts = mergeCluster(this.objects, id);
+    const plan = planMergeAll(parts);
+    if (plan.kind === 'none') {
+      notify.info(plan.reason === 'hole' ? t('These buildings would enclose a courtyard that cannot be formed from their outlines; they stay separate.') : t('These buildings cannot be merged into one.'));
+      return false;
+    }
+    return this.applyMergePlan(plan, id);
   }
 
   /**
@@ -908,7 +977,10 @@ export class WorkspaceStore {
     if (this.readOnly) return false;
     const found = this.mergePlanFor(id, otherId);
     if (!found) return false;
-    const { plan } = found;
+    return this.applyMergePlan(found.plan, id);
+  }
+
+  private async applyMergePlan(plan: MergePlan, id: string): Promise<boolean> {
     const before = this.objects;
     const upd = new Map(plan.update.map((b) => [b.id, b]));
     const rm = new Set(plan.removeIds);
@@ -922,6 +994,11 @@ export class WorkspaceStore {
     }
     this.squashSince(before, true);
     this.selectedId = plan.update[0]?.id ?? id;
+    // ein frisch gezeichnetes Gebäude ging im Ergebnis auf: Grundrisse für das verschmolzene Gebäude
+    if ([...plan.update.map((b) => b.id), ...plan.removeIds, id].some((x) => this.freshDrawn.has(x))) {
+      for (const x of plan.removeIds) this.freshDrawn.delete(x);
+      void this.planFresh(plan.update.map((b) => b.id), true);
+    }
     notify.success(plan.kind === 'joint' ? t('The buildings were joined into a building complex.') : plan.closed ? t('The building was closed into a ring.') : t('The buildings were joined into one.'));
     return true;
   }
@@ -1211,6 +1288,8 @@ export class WorkspaceStore {
     }
     this.commit(this.objects.filter((o) => !j.removeIds.includes(o.id)).map((o) => (o.id === hostId ? joined : o)));
     notify.info(j.closed ? t('The building was closed into a ring.') : t('The new building was joined with the existing one.'));
+    // weitergezeichnetes Liniengebäude (L, U, Ring): Grundrisse wie für ein neu gezeichnetes
+    void this.planFresh([hostId], true);
     return true;
   }
 
@@ -1396,12 +1475,22 @@ export class WorkspaceStore {
    * (Eingabe des Grundriss-Dienstes) bleibt. Ändert sich der Baukörper inzwischen, wird nichts übernommen.
    */
   async adoptFloorplan(b: BuildingObject, blocks: AdoptBlock[]): Promise<boolean> {
-    if (this.readOnly || !blocks.length || this.adopting.has(b.id)) return false;
+    if (this.readOnly || !blocks.length) return false;
+    if (this.adopting.has(b.id)) {
+      // neuer Stand während einer laufenden Übernahme: danach noch einmal (sonst blieb 3D beim alten Stand – Nutzer 11.12.2026)
+      this.adoptMissed.add(b.id);
+      return false;
+    }
     this.adopting.add(b.id);
+    let stale = false;
     try {
       const r = await previewCompute('adoptFloorplan', { building: b, blocks });
       const nb = r?.success ? (r.plotraObjects.find((o) => o.type === 'building') as BuildingObject | undefined) : undefined;
-      if (!nb || this.objects.find((o) => o.id === b.id) !== b) return false;
+      if (!nb) return false;
+      if (this.objects.find((o) => o.id === b.id) !== b) {
+        stale = true;
+        return false;
+      }
       // Teilungsvolumen der erstmals übernommenen Abschnitte merken: der Plan zeigt sie während einer neuen Berechnung (extractFloor)
       if (b.detailing.type === 'detailed') {
         const fresh = blocks.map((x) => x.blockIndex).filter((k) => b.detailing.type === 'detailed' && !b.detailing.blocks[k]?.floorplanKey);
@@ -1415,10 +1504,16 @@ export class WorkspaceStore {
       return true;
     } finally {
       this.adopting.delete(b.id);
+      // verworfen (Baukörper inzwischen geändert) oder übersprungen: die Übernahme mit dem aktuellen Stand neu anstoßen
+      if (stale || this.adoptMissed.delete(b.id)) this.adoptRetry++;
     }
   }
   /** Gebäude, deren Grundriss-Übernahme gerade läuft (kein zweiter Auftrag für denselben Stand) */
   private adopting = new Set<string>();
+  /** während einer laufenden Übernahme angefragt: nach ihr erneut prüfen */
+  private adoptMissed = new Set<string>();
+  /** Zähler: die Übernahme-Prüfung (Workspace) läuft erneut, wenn ein Auftrag verworfen wurde */
+  adoptRetry = $state(0);
   /** je Gebäude und Abschnitt: Wohnungs- und Kernvolumen der Teilung, bevor adoptFloorplan sie ersetzt hat (nur diese Sitzung) */
   readonly divisionMeshes = new Map<string, Map<number, unknown[]>>();
 
@@ -2237,5 +2332,11 @@ export class WorkspaceStore {
   setDrawAlignment(a: Alignment) {
     this.drawAlignment = a;
     storage.set('drawAlignment', a);
+  }
+  setDrawWidth(w: number) {
+    if (!Number.isFinite(w)) return;
+    const v = Math.max(3, Math.min(60, Math.round(w * 10) / 10));
+    this.drawWidth = v;
+    storage.set('drawWidth', v);
   }
 }

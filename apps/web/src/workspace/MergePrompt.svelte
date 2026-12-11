@@ -11,7 +11,9 @@
   const text = $derived(
     !ask
       ? ''
-      : ask.otherId === null
+      : ask.all
+        ? t('Overlaps or touches {n} other buildings. Merge all into one building?', { n: ask.all - 1 })
+        : ask.otherId === null
         ? t('The ends of this building touch. Close it into a ring?')
         : ask.kind === 'joint'
           ? t('Touches {name}. Join both into a building complex with new unit divisions?', { name: ask.name })

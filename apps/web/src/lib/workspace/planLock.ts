@@ -22,7 +22,7 @@ export const LOCK_TEXT: Record<LockReason, string> = {
   overview: 'Overview: open a house to edit its floor plan.',
   commercial: 'No residential floor (e.g. commercial ground floor): there is no floor plan to edit.',
   'stage3-all': 'Strongly skewed corners (stage 3): this floor plan cannot be edited yet.',
-  pinwheel: 'Point house as a pinwheel: the plan editor is not available for point houses yet.'
+  pinwheel: 'Point house: these floor plans were calculated before the editor supported point houses – calculate them again to edit them.'
 };
 
 /** Grund, warum eine Wand im Editor nicht verschiebbar ist; null = verschiebbar */

@@ -7,6 +7,8 @@ import fs from 'node:fs';
 import { describe, expect, it } from 'vitest';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
+// @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
+import { applyPlanOps, checkPlanEdit, parseFpModel } from '@plotra/planedit';
 import { blockToGenInputs, blocksOfBuilding, generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, type FloorPlanDTO } from '@/host';
 
 const oct = (a: number) => Array.from({ length: 8 }, (_, i) => { const t = (Math.PI / 8) * (2 * i + 1); const r = a / Math.cos(Math.PI / 8); return { x: r * Math.cos(t), y: r * Math.sin(t) }; });
@@ -54,11 +56,14 @@ describe('Windmühle (Dok. 69 §13)', () => {
     ['Achteck Ø 23 m, 20° gedreht', oct(11.5).map((p) => ({ x: p.x * Math.cos(0.35) - p.y * Math.sin(0.35), y: p.x * Math.sin(0.35) + p.y * Math.cos(0.35) }))],
     ['Unregelmäßiger Turm', [{ x: -10, y: -9 }, { x: 9, y: -10 }, { x: 12, y: 0 }, { x: 7, y: 10 }, { x: -6, y: 11 }, { x: -12, y: 2 }]],
     ['Zwölfeck Ø 22 m', Array.from({ length: 12 }, (_, i) => { const t = (Math.PI / 6) * i; return { x: 11.4 * Math.cos(t), y: 11.4 * Math.sin(t) }; })],
+    // Nutzer 11.12.2026 (Darmstadt, Haus 2): Trapez-Punkthaus, Grundriss-Editor für Punkthäuser
+    ['Trapez 26/18 m', [{ x: -13, y: -9 }, { x: 13, y: -9 }, { x: 9, y: 9 }, { x: -9, y: 9 }]],
   ];
   for (const [name, poly] of cases) {
     it(`${name}: vier Wohnungen, jede regelkonform auf ihr Vieleck gesetzt`, () => {
       const b = (regenerateBuilding({ building: tower(name, poly), blockPlanGenerationParamsList: [], options: { changedParameter: 'unit_mix' } } as never) as any).plotraObjects[0];
       expect(['pinwheel', 'cross']).toContain(b.detailing.fan?.layout);
+      if (process.env.WINDMUEHLE_NOTES) console.log(`[windmühle] ${name}: Teilung ${b.detailing.fan?.layout}`);
       const geoms = blocksOfBuilding(b);
       expect(geoms).toHaveLength(4);
       const fails: string[] = [];
@@ -118,6 +123,23 @@ describe('Windmühle (Dok. 69 §13)', () => {
             const ang = cr < 0 ? 360 - (Math.atan2(-cr, u.x * w.x + u.y * w.y) * 180) / Math.PI : (Math.atan2(cr, u.x * w.x + u.y * w.y) * 180) / Math.PI;
             expect(ang, `Wohnung ${i + 1}, ${r.label ?? r.type}: Ecke bei (${o.x.toFixed(1)}, ${o.y.toFixed(1)})`).toBeGreaterThan(70);
           }
+        }
+        // Bauteilmodell im Gebäuderahmen (Nutzer 11.12.2026: Grundriss-Editor auch für Punkthäuser) – nicht mehr rechtwinklig/Stufe 3
+        const models = ((v as any).model ?? []) as { skew?: { rectified?: boolean } }[];
+        if (process.env.WINDMUEHLE_MODEL) console.log(`[windmühle] ${name} W${i + 1}: Modell ${models.map((m) => (m.skew?.rectified ? 'rechtwinklig' : 'Gebäuderahmen')).join(', ')}`);
+        else {
+          expect(models.length).toBeGreaterThan(0);
+          expect(models.every((m) => !m.skew?.rectified), `Wohnung ${i + 1}: Modell rechtwinklig`).toBe(true);
+          // der Editor kann Innenwände verschieben: mindestens eine Innenwand je Wohnung lässt sich um 25 cm versetzen, ohne Fehler
+          const parts = parseFpModel(v as any) as { walls: { id: string; kind: string }[] }[] | null;
+          expect(parts, `Wohnung ${i + 1}: Modell nicht lesbar`).not.toBeNull();
+          const inner = parts!.flatMap((pt) => pt.walls.filter((w) => w.kind === 'innen').map((w) => w.id));
+          const movable = inner.filter((id) => [0.25, -0.25].some((delta) => {
+            const r = applyPlanOps(v as any, [{ op: 'wall.move', id, delta }]);
+            return r.skipped === 0 && !checkPlanEdit(r, [{ op: 'wall.move', id, delta }]).some((x: { severity: string }) => x.severity === 'error');
+          }));
+          if (process.env.WINDMUEHLE_NOTES) console.log(`[windmühle] ${name} W${i + 1}: ${movable.length}/${inner.length} Innenwände verschiebbar`);
+          expect(movable.length, `Wohnung ${i + 1}: keine Innenwand verschiebbar`).toBeGreaterThan(0);
         }
         // Kern nur am ersten Arm gezeichnet
         expect(v.drawing.some((d) => d.s === 'core')).toBe(i === 0);

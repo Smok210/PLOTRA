@@ -131,6 +131,80 @@ export function unionOfParts(parts: BuildingObject[]): UnionResult {
   return { ok: true, ring: ringArea(simple) < 0 ? simple.reverse() : simple };
 }
 
+/**
+ * Vereinigung mit Hof (Nutzer 11.12.2026: übereinander gezeichnete Baukörper zu einem verschmelzen – ein Riegel schließt eine U-Form):
+ * Ein Polygon-Gebäude kann keinen Hof tragen. Der Ring wird mit einem geraden Schnitt durch den Hof in zwei hoffreie Teile zerlegt –
+ * der Schnitt mit der kürzesten Länge im Baukörper (Richtungen in 7,5°-Schritten). Die Teile bilden einen Verbund (Fuge am Schnitt).
+ * null: mehr als ein Hof oder kein Schnitt ergibt genau zwei Teile ohne Hof.
+ */
+export function cutCourtyard(parts: BuildingObject[]): Point2[][] | null {
+  const rings = parts.map(worldOutline).filter((r) => r.length >= 3 && Math.abs(ringArea(r)) > 1e-6);
+  if (!rings.length) return null;
+  const snap = (v: number) => Math.round(v * 100) / 100;
+  const geoms = rings.map((r) => [[...r, r[0]].map((p) => [snap(p.x), snap(p.y)] as [number, number])]);
+  let u = polygonClipping.union(geoms[0] as never, ...(geoms.slice(1) as never[]));
+  if (u.length > 1) {
+    const grown = rings.map((r) => [[...grow(r, 0.02), grow(r, 0.02)[0]].map((p) => [p.x, p.y] as [number, number])]);
+    u = polygonClipping.union(grown[0] as never, ...(grown.slice(1) as never[]));
+  }
+  if (u.length !== 1) return null;
+  const holes = u[0].slice(1).filter((h) => Math.abs(ringArea(h.map(([x, y]) => ({ x, y })))) > 0.5);
+  if (holes.length !== 1) return null;
+  const hole = holes[0].map(([x, y]) => ({ x, y }));
+  const c = hole.reduce((m, q) => ({ x: m.x + q.x / hole.length, y: m.y + q.y / hole.length }), { x: 0, y: 0 });
+  const outer = u[0][0].map(([x, y]) => ({ x, y }));
+  const R = 4 * Math.max(...outer.map((q) => Math.hypot(q.x - c.x, q.y - c.y))) + 10;
+  let best: { pieces: Point2[][]; cost: number } | null = null;
+  for (let k = 0; k < 24; k++) {
+    const th = (k * Math.PI) / 24;
+    const d = { x: Math.cos(th), y: Math.sin(th) };
+    const n = { x: -d.y, y: d.x };
+    const half = (sg: number) => [[[c.x - d.x * R, c.y - d.y * R], [c.x + d.x * R, c.y + d.y * R], [c.x + d.x * R + n.x * R * sg, c.y + d.y * R + n.y * R * sg], [c.x - d.x * R + n.x * R * sg, c.y - d.y * R + n.y * R * sg], [c.x - d.x * R, c.y - d.y * R]]];
+    let a, b;
+    try {
+      a = polygonClipping.intersection(u as never, half(1) as never);
+      b = polygonClipping.intersection(u as never, half(-1) as never);
+    } catch {
+      continue;
+    }
+    if (a.length !== 1 || b.length !== 1 || a[0].length !== 1 || b[0].length !== 1) continue;
+    const pa = a[0][0].map(([x, y]) => ({ x, y }));
+    const pb = b[0][0].map(([x, y]) => ({ x, y }));
+    // Schnittlänge im Baukörper = Umfang beider Teile − Umfang des Rings mit Hof (die Schnittkanten zählen in jedem Teil einmal)
+    const per = (q: Point2[]) => q.reduce((s, p, i) => s + Math.hypot(q[(i + 1) % q.length].x - p.x, q[(i + 1) % q.length].y - p.y), 0);
+    const cost = (per(pa) + per(pb) - per(outer) - per(hole)) / 2;
+    // kein Splitter: jedes Teil mindestens 15 % der Fläche
+    const area = Math.abs(ringArea(pa)) + Math.abs(ringArea(pb));
+    if (Math.min(Math.abs(ringArea(pa)), Math.abs(ringArea(pb))) < 0.15 * area) continue;
+    if (!best || cost < best.cost - 1e-6) best = { pieces: [pa, pb], cost };
+  }
+  if (!best) return null;
+  return best.pieces.map((q) => {
+    const r = q.length > 1 && Math.hypot(q[0].x - q[q.length - 1].x, q[0].y - q[q.length - 1].y) < 1e-9 ? q.slice(0, -1) : q;
+    const sr = simplifyRing(r, 0.03);
+    return ringArea(sr) < 0 ? sr.reverse() : sr;
+  });
+}
+
+/** Gebäude aus einem Welt-Umriss nach dem Muster des Hauptteils (Transformation, Eigenschaften), Geschosse vom höchsten Teil */
+export function partFromRing(parts: BuildingObject[], ring: Point2[], id: string, complexId: string): BuildingObject {
+  const host = parts.find((p) => p.id === complexId) ?? parts[0];
+  const tallest = parts.reduce((a, b) => (floorsOf(b).length > floorsOf(a).length ? b : a));
+  const hd = host.detailing;
+  const roof = hd.type !== 'detailed' ? hd.roof : hd.blocks[0]?.roof;
+  const tr = { position: { ...host.transformation.position }, rotation: host.transformation.rotation ?? 0 };
+  const b: BuildingObject = {
+    ...host,
+    id,
+    footprint: { type: 'polygon', polygon: ring.map((p) => toLocalPoint(p, tr)) },
+    detailing: { type: 'basic', floors: floorsOf(tallest), niaToGfaRatio: hd.type === 'basic' ? hd.niaToGfaRatio : 0.8, ...(roof ? { roof } : {}) },
+    transformation: { ...host.transformation, position: { ...host.transformation.position } },
+    properties: { ...host.properties, complexId }
+  };
+  delete (b.properties as Record<string, unknown>).plainVolume;
+  return b;
+}
+
 /** Ring um `d` nach außen versetzt (Gehrung an den Ecken; für kleine d bei Gebäudeumrissen ausreichend) */
 export function grow(ring: Point2[], d: number): Point2[] {
   const ccw = ringArea(ring) > 0;
