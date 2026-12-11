@@ -791,3 +791,54 @@ export function buildTreeBlendPrompt(withStreet = false): string {
     'Keep every tree where it is, with its shape and size. Everything outside the mask stays exactly as it is. No text, labels or watermarks.',
   ].join('\n');
 }
+
+/* ---------------- Dok. 117: vollständige Objekte als Sprites ---------------- */
+
+const STREET_EN: Record<string, string> = { lamp: 'a street lamp', bench: 'a bench', bikeRack: 'a bicycle stand', planter: 'a planter with shrubs' };
+const TREE_SPECIES_EN: Record<string, string> = {
+  lime: 'a mature lime tree',
+  maple: 'a mature maple tree',
+  oak: 'a mature oak tree',
+  plane: 'a mature plane tree',
+  birch: 'a birch tree',
+  cherry: 'an ornamental cherry tree',
+  pine: 'a pine tree',
+};
+export const TREE_SPECIES = Object.keys(TREE_SPECIES_EN) as [string, ...string[]];
+export const treeSpeciesWord = (k: string) => TREE_SPECIES_EN[k] ?? 'a mature deciduous street tree';
+
+/** Wort für ein Objekt der Baumkarte (Baum, Stadtmöbel, Möbel) */
+export function objectWord(o: { kind: string; type?: string }): string {
+  if (o.kind === 'street') return STREET_EN[o.type ?? ''] ?? 'a piece of street furniture';
+  if (o.kind === 'furniture') return FURNITURE_EN[o.type ?? ''] ? `the ${FURNITURE_EN[o.type ?? '']}` : 'a piece of furniture';
+  return 'a tree';
+}
+
+/** Freistellen mit Ergänzen (E2): Bild 1 = Rendering, Bild 2 = dasselbe mit rotem Kasten um das Objekt */
+export function buildSpriteCutPrompt(word: string): string {
+  return [
+    `Image 2 is Image 1 with a red box around one object: ${word}.`,
+    'Output ONLY that object from Image 1, on a transparent background, on a full canvas the same size as Image 1, at exactly its original position and scale, with its lighting, colours and edge detail.',
+    'Complete the parts of the object that are hidden behind other things in Image 1 (branches behind other trees, a trunk behind a car or a fence, a leg behind a table), so the object is whole.',
+    'Do not include its shadow, the ground, other objects, people or the red box. No text.',
+  ].join('\n');
+}
+
+/** Neues Objekt pflanzen (E4): Bild 1 = Rendering, Bild 2 = dasselbe mit rotem Kasten an der Pflanzstelle */
+export function buildPlantPrompt(word: string, season?: string): string {
+  return [
+    `Image 2 is Image 1 with a red box. Create ${word}${season ? ` in ${season}` : ''} that stands on the ground at the red box: its base at the bottom centre of the box, its top touching the top of the box.`,
+    'Match the camera perspective, scale, sunlight direction, colours and sharpness of Image 1 exactly, as if it had been photographed there.',
+    'Output ONLY the new object, on a transparent background, on a full canvas the same size as Image 1, so it can be laid directly over Image 1. No ground, no shadow, no red box, no text.',
+  ].join('\n');
+}
+
+/** Schattenschritt (E3): Maske = Bodenflächen um die Füße der versetzten Objekte und ihre alten Plätze, ohne die Objekte selbst */
+export function buildShadowPrompt(furnitureOnly = false): string {
+  return [
+    `Edit only the white area of the mask (the second image). ${furnitureOnly ? 'Pieces of furniture' : 'Trees and objects'} were placed into this ${furnitureOnly ? 'room' : 'photograph'} and still lack contact with the ${furnitureOnly ? 'floor' : 'ground'}.`,
+    `Paint their natural cast shadows and contact shadows on the ${furnitureOnly ? 'floor' : 'ground'}, in the same direction, length, colour and softness as the other shadows in the image.`,
+    'Where an object was removed, the ground must look untouched: no trace, no old shadow, no seam.',
+    'Do not change the objects themselves, the buildings or anything outside the mask. No text, labels or watermarks.',
+  ].join('\n');
+}

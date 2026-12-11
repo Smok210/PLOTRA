@@ -258,6 +258,10 @@ export interface RenderTree {
 export interface TreeLayer extends RenderTree {
   file: string;
   bbox: { x: number; y: number; w: number; h: number };
+  /** Dok. 117: Maske der Fläche, die das Objekt samt Schatten im Bild belegt (zum Freiräumen beim Verschieben) */
+  area?: string;
+  /** false = neu gepflanzt, noch nicht im Bild */
+  placed?: boolean;
 }
 
 /** Kennzahl je Pixel aus der Baumkarte (Baum k → rgb(k>>8, k&255, 200)), 0 = kein Baum */
@@ -417,4 +421,202 @@ export function boxesMask(boxes: { x: number; y: number; w: number; h: number }[
     for (let y = y0; y < y1; y++) m.fill(1, y * w + x0, y * w + x1);
   }
   return dilate(m, w, h, r);
+}
+
+/* ---------------- Dok. 117 E2–E3: vollständige Objekte als Sprites ---------------- */
+
+export type PixelBox = { x0: number; y0: number; x1: number; y1: number; n: number };
+
+/** Rahmen (Pixel) und Pixelzahl je Kennzahl der Baumkarte */
+export function labelBoxes(labels: Int32Array, w: number): Map<number, PixelBox> {
+  const out = new Map<number, PixelBox>();
+  for (let p = 0; p < labels.length; p++) {
+    const k = labels[p]!;
+    if (!k) continue;
+    const x = p % w;
+    const y = (p - x) / w;
+    const b = out.get(k);
+    if (!b) out.set(k, { x0: x, y0: y, x1: x, y1: y, n: 1 });
+    else (b.x0 = Math.min(b.x0, x)), (b.y0 = Math.min(b.y0, y)), (b.x1 = Math.max(b.x1, x)), (b.y1 = Math.max(b.y1, y)), b.n++;
+  }
+  return out;
+}
+
+/** Rahmen um `f` (Anteil von Breite/Höhe) vergrößert, im Bild gehalten */
+export function growBox(b: Omit<PixelBox, 'n'>, f: number, w: number, h: number): Omit<PixelBox, 'n'> {
+  const dx = (b.x1 - b.x0 + 1) * f;
+  const dy = (b.y1 - b.y0 + 1) * f;
+  return { x0: Math.max(0, Math.floor(b.x0 - dx)), y0: Math.max(0, Math.floor(b.y0 - dy)), x1: Math.min(w - 1, Math.ceil(b.x1 + dx)), y1: Math.min(h - 1, Math.ceil(b.y1 + dy)) };
+}
+
+/** Bild in w×h mit rotem Kasten (Markierung für das Modell, Dok. 117: „clean image + red-box copy“) */
+export async function markedImage(img: Buffer, b: Omit<PixelBox, 'n'>, w: number, h: number): Promise<Buffer> {
+  const c = createCanvas(w, h);
+  const g = c.getContext('2d');
+  g.drawImage(await loadImage(img), 0, 0, w, h);
+  g.strokeStyle = '#ff0000';
+  g.lineWidth = Math.max(3, Math.round(Math.max(w, h) * 0.004));
+  g.strokeRect(b.x0, b.y0, b.x1 - b.x0, b.y1 - b.y0);
+  return c.encode('png');
+}
+
+/** Bild in w×h (deckend), z. B. das Ergebnis auf Arbeitsgröße */
+export async function fitImage(img: Buffer, w: number, h: number): Promise<Buffer> {
+  const c = createCanvas(w, h);
+  c.getContext('2d').drawImage(await loadImage(img), 0, 0, w, h);
+  return c.encode('png');
+}
+
+/**
+ * Sprite des Modells (RGBA in voller Bildgröße) auf die Arbeitsgröße bringen: Alpha < 16 gilt als leer, nur Pixel im Rahmen `keep`
+ * zählen (Streureste woanders fallen weg). Ohne `target` bleibt das Objekt, wo das Modell es hingesetzt hat (Freistellen). Mit `target`
+ * (neu gepflanzt) wird es so skaliert und verschoben, dass sein unterster Punkt auf dem Fuß steht und es `heightPx` hoch ist – das
+ * Modell trifft den Kasten nur ungefähr. Rückgabe: zugeschnittenes RGBA-PNG und Rahmen (0…1); null, wenn nichts Brauchbares kam.
+ */
+export async function fitSprite(o: {
+  sprite: Buffer;
+  width: number;
+  height: number;
+  keep: Omit<PixelBox, 'n'>;
+  target?: { footX: number; footY: number; heightPx: number };
+}): Promise<{ png: Buffer; bbox: { x: number; y: number; w: number; h: number } } | null> {
+  const { width: w, height: h, keep } = o;
+  const r = await raster(o.sprite, w, h);
+  let x0 = w;
+  let y0 = h;
+  let x1 = -1;
+  let y1 = -1;
+  let n = 0;
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = (y * w + x) * 4 + 3;
+      const inside = x >= keep.x0 && x <= keep.x1 && y >= keep.y0 && y <= keep.y1;
+      if (r.data[i]! < 16 || !inside) {
+        r.data[i] = 0;
+        continue;
+      }
+      if (r.data[i]! >= 40) (x0 = Math.min(x0, x)), (y0 = Math.min(y0, y)), (x1 = Math.max(x1, x)), (y1 = Math.max(y1, y)), n++;
+    }
+  if (n < 40 || x1 < x0) return null;
+  const bw = x1 - x0 + 1;
+  const bh = y1 - y0 + 1;
+  const c = createCanvas(bw, bh);
+  const g = c.getContext('2d');
+  const img = g.createImageData(bw, bh);
+  for (let y = 0; y < bh; y++) img.data.set(r.data.subarray(((y0 + y) * w + x0) * 4, ((y0 + y) * w + x1 + 1) * 4), y * bw * 4);
+  g.putImageData(img, 0, 0);
+  const png = await c.encode('png');
+  if (!o.target) return { png, bbox: { x: x0 / w, y: y0 / h, w: bw / w, h: bh / h } };
+  const s = o.target.heightPx / bh;
+  const cx = (x0 + x1) / 2;
+  return { png, bbox: { x: (o.target.footX - (cx - x0) * s) / w, y: (o.target.footY - bh * s) / h, w: (bw * s) / w, h: (bh * s) / h } };
+}
+
+/** Zuständigkeit je Pixel des Bereichs: nächster Baum der Karte (Breitensuche von den Kronen aus), 0 = keiner */
+export function ownerRegions(labels: Int32Array, region: Uint8Array, w: number): Int32Array {
+  const owner = new Int32Array(labels.length);
+  const queue = new Int32Array(labels.length);
+  let qh = 0;
+  let qt = 0;
+  for (let p = 0; p < owner.length; p++) if (labels[p]) (owner[p] = labels[p]!), (queue[qt++] = p);
+  while (qh < qt) {
+    const p = queue[qh++]!;
+    const x = p % w;
+    for (const q of [x > 0 ? p - 1 : -1, x < w - 1 ? p + 1 : -1, p >= w ? p - w : -1, p + w < owner.length ? p + w : -1]) {
+      if (q < 0 || owner[q] || !region[q]) continue;
+      owner[q] = owner[p]!;
+      queue[qt++] = q;
+    }
+  }
+  return owner;
+}
+
+/** Maske (1 Byte je Pixel) aus einem Masken-PNG (weiß = gesetzt) */
+export async function readMask(png: Buffer, w: number, h: number): Promise<Uint8Array> {
+  const r = await raster(png, w, h, true);
+  const m = new Uint8Array(w * h);
+  for (let p = 0, i = 0; p < m.length; p++, i += 4) m[p] = r.data[i]! > 127 ? 1 : 0;
+  return m;
+}
+
+/** Deckung eines Sprites an seinem Rahmen (0…1) als Maske (Alpha ≥ 40) */
+export async function spriteMask(png: Buffer, bbox: { x: number; y: number; w: number; h: number }, w: number, h: number): Promise<Uint8Array> {
+  const c = createCanvas(w, h);
+  const g = c.getContext('2d');
+  g.drawImage(await loadImage(png), bbox.x * w, bbox.y * h, bbox.w * w, bbox.h * h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const m = new Uint8Array(w * h);
+  for (let p = 0; p < m.length; p++) m[p] = d[p * 4 + 3]! >= 40 ? 1 : 0;
+  return m;
+}
+
+/**
+ * Bodenfläche für den Schatten eines Objekts: Ellipse um den Fuß, breiter als das Objekt (die Sonnenrichtung wählt das Modell nach den
+ * übrigen Schatten im Bild), schmale Objekte (Laternen) mindestens ein Viertel ihrer Höhe breit.
+ */
+export function shadowEllipse(m: Uint8Array, foot: { x: number; y: number }, bbox: { w: number; h: number }, w: number, h: number) {
+  const bw = bbox.w * w;
+  const bh = bbox.h * h;
+  const rx = Math.max(bw * 0.9, bh * 0.25, 6);
+  const ry = Math.max(bh * 0.14, 4);
+  const cx = foot.x * w;
+  const cy = foot.y * h + ry * 0.35;
+  for (let y = Math.max(0, Math.floor(cy - ry)); y <= Math.min(h - 1, Math.ceil(cy + ry)); y++)
+    for (let x = Math.max(0, Math.floor(cx - rx)); x <= Math.min(w - 1, Math.ceil(cx + rx)); x++)
+      if (((x - cx) / rx) ** 2 + ((y - cy) / ry) ** 2 <= 1) m[y * w + x] = 1;
+}
+
+/** Verdecker aus der Bauteilkarte: jedes Pixel mit Kennfarbe gehört zu einem Neubau */
+export async function occluderMask(partMap: Buffer, w: number, h: number): Promise<Uint8Array> {
+  const r = await raster(partMap, w, h, true);
+  const m = new Uint8Array(w * h);
+  for (let p = 0, i = 0; p < m.length; p++, i += 4) m[p] = r.data[i]! + r.data[i + 1]! + r.data[i + 2]! > 30 ? 1 : 0;
+  return m;
+}
+
+export interface PlacedSprite {
+  png: Buffer;
+  bbox: { x: number; y: number; w: number; h: number };
+  footY: number;
+  /** Fuß hinter einem Neubau: Sprite dort abschneiden, wo der Neubau ist */
+  behind?: boolean;
+}
+
+/**
+ * Bild aus dem Ausgangsbild zusammensetzen (Dok. 117 E3): `clear` = Flächen, in denen die baumfreie Platte das Ausgangsbild ersetzt
+ * (alte Plätze verschobener oder gelöschter Objekte), dann die Sprites nach Tiefe (Fuß weiter oben zuerst), hinter Neubauten
+ * abgeschnitten. Unverschobene Objekte bleiben Pixel des Ausgangsbilds – samt ihrem echten Schatten.
+ */
+export async function composeSprites(o: { source: Buffer; cleared: Buffer; clear: Uint8Array; sprites: PlacedSprite[]; occluder?: Uint8Array; width: number; height: number }): Promise<Buffer> {
+  const { width: w, height: h } = o;
+  const [src, clr] = await Promise.all([raster(o.source, w, h), raster(o.cleared, w, h)]);
+  // weiche Kante der freigeräumten Fläche (2 px), damit keine Naht bleibt
+  const soft = dilate(o.clear, w, h, 2);
+  const out = new Uint8ClampedArray(src.data);
+  for (let p = 0; p < soft.length; p++) {
+    if (!soft[p]) continue;
+    const a = o.clear[p] ? 1 : 0.5;
+    for (let c = 0; c < 3; c++) out[p * 4 + c] = Math.round(src.data[p * 4 + c]! * (1 - a) + clr.data[p * 4 + c]! * a);
+  }
+  const c = createCanvas(w, h);
+  const g = c.getContext('2d');
+  const base = g.createImageData(w, h);
+  base.data.set(out);
+  g.putImageData(base, 0, 0);
+  for (const s of [...o.sprites].sort((a, b) => a.footY - b.footY)) {
+    const img = await loadImage(s.png);
+    if (!s.behind || !o.occluder) {
+      g.drawImage(img, s.bbox.x * w, s.bbox.y * h, s.bbox.w * w, s.bbox.h * h);
+      continue;
+    }
+    // hinter dem Neubau: Sprite auf eigener Fläche, Neubau-Pixel durchsichtig
+    const lc = createCanvas(w, h);
+    const lg = lc.getContext('2d');
+    lg.drawImage(img, s.bbox.x * w, s.bbox.y * h, s.bbox.w * w, s.bbox.h * h);
+    const d = lg.getImageData(0, 0, w, h);
+    for (let p = 0; p < o.occluder.length; p++) if (o.occluder[p]) d.data[p * 4 + 3] = 0;
+    lg.putImageData(d, 0, 0);
+    g.drawImage(lc, 0, 0);
+  }
+  return c.encode('png');
 }

@@ -17,7 +17,33 @@ import { QWEN_LINES_NOTE, QWEN_NEGATIVE, QWEN_PHOTO_PREFIX, generateQwenImage, q
 import type { RenderSize } from '../config.js';
 import { edgeFidelity } from '../lib/renderFidelity.js';
 import { PART_KINDS, analysePartMap, materialFidelity, materialInfo, numberBuildings, type MaterialFidelity, type PartLegendEntry, type PartRegion } from '../lib/renderParts.js';
-import { boxesMask, composeBase, composeTrees, coverage, cutLayer, cutTrees, entryAt, entryMask, layerMasks, maskPng, movedBox, treeLabels, treeRegion, type RenderTree, type TreeLayer } from '../lib/renderLayers.js';
+import {
+  composeBase,
+  composeSprites,
+  coverage,
+  cutLayer,
+  dilate,
+  entryAt,
+  entryMask,
+  fitImage,
+  fitSprite,
+  growBox,
+  labelBoxes,
+  layerMasks,
+  markedImage,
+  maskPng,
+  movedBox,
+  occluderMask,
+  ownerRegions,
+  readMask,
+  shadowEllipse,
+  spriteMask,
+  treeLabels,
+  treeRegion,
+  type PlacedSprite,
+  type RenderTree,
+  type TreeLayer,
+} from '../lib/renderLayers.js';
 import {
   ASPECT_RATIOS,
   BACKGROUNDS,
@@ -41,10 +67,14 @@ import {
   WINDOW_FRAMES,
   buildFixPrompt,
   buildPlatePrompt,
-  buildFurnitureBlendPrompt,
   buildFurnitureRemovalPrompt,
-  buildTreeBlendPrompt,
+  buildPlantPrompt,
+  buildShadowPrompt,
+  buildSpriteCutPrompt,
   buildTreeRemovalPrompt,
+  objectWord,
+  TREE_SPECIES,
+  treeSpeciesWord,
   INTERIOR_FLOORS,
   INTERIOR_LIGHTS,
   INTERIOR_WALLS,
@@ -265,7 +295,7 @@ export function renderRouter(ctx: Ctx): Router {
             trees: {
               clearedUrl: `/api/files/${dir}/${clearedFile}`,
               viewProj,
-              layers: (treeLayers as TreeLayer[]).map(({ file, ...t }) => ({ ...t, url: `/api/files/${dir}/${file}` })),
+              layers: (treeLayers as TreeLayer[]).map(({ file, area: _area, ...t }) => ({ ...t, url: `/api/files/${dir}/${file}` })),
             },
           }
         : {}),
@@ -992,10 +1022,26 @@ export function renderRouter(ctx: Ctx): Router {
     return { src, ev, old, dir, read };
   };
 
+  /** Ergebnis eines Renderings auf Arbeitsgröße (≤ 2048 px lange Seite) */
+  const workingImage = async (file: string) => {
+    let result = fs.readFileSync(path.join(ctx.cfg.filesDir, file));
+    let img = await loadImage(result);
+    if (Math.max(img.width, img.height) > 2048) {
+      const k = 2048 / Math.max(img.width, img.height);
+      result = await fitImage(result, Math.round(img.width * k), Math.round(img.height * k));
+      img = await loadImage(result);
+    }
+    return { result, w: img.width, h: img.height };
+  };
+  /** höchstens so viele Objekte je Rendering werden vollständig erzeugt (je ein Bild, parallel) */
+  const MAX_SPRITES = 10;
+  const sizeFor = (w: number, h: number): RenderSize => (Math.max(w, h) > 1100 ? '2K' : '1K');
+
   /**
-   * Bäume verschiebbar machen (Dok. 115 Stufe C): Nano Banana 3 entfernt die Bäume samt Schatten (Maske aus Baumkarte und
-   * Schattenvergleich) → baumfreie Platte; jeder Baum wird per Unterschied Ergebnis ↔ Platte freigestellt. Das Rendering bekommt die
-   * Ebenen dazu (gleiche Zeile). Kostet wie eine Flächen-Nachbesserung.
+   * Bäume verschiebbar machen (Dok. 115 Stufe C, seit Dok. 117 E2 mit vollständigen Objekten): parallel
+   *  - entfernt Nano Banana 3 alle Bäume samt Schatten (Maske aus Baumkarte und Schattenvergleich) → baumfreie Platte,
+   *  - erzeugt Nano Banana 3 je Baum (bzw. Stadtmöbel, Möbel) ein vollständiges RGBA-Bild an seiner Stelle („red box“, Verdecktes ergänzt).
+   * Je Objekt merken wir die Fläche, die es samt Schatten im Bild belegt (zum Freiräumen beim Verschieben). Kostet wie eine Nachbesserung.
    */
   r.post('/render/:renderId/trees', async (req, res) => {
     const { user } = authOf(req);
@@ -1011,47 +1057,75 @@ export function renderRouter(ctx: Ctx): Router {
     const cost = ctx.cfg.renderFixCredits;
     if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
 
-    let result = fs.readFileSync(path.join(ctx.cfg.filesDir, t.src.image_path));
-    let img = await loadImage(result);
-    if (Math.max(img.width, img.height) > 2048) {
-      const k = 2048 / Math.max(img.width, img.height);
-      const c = createCanvas(Math.round(img.width * k), Math.round(img.height * k));
-      c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
-      result = await c.encode('png');
-      img = await loadImage(result);
-    }
-    const w = img.width;
-    const h = img.height;
+    const { result, w, h } = await workingImage(t.src.image_path);
     const labels = await treeLabels(treeMap, w, h);
     const region = await treeRegion({ labels, capture, withoutTrees, width: w, height: h });
     if (coverage(region) < 0.0005) throw new HttpError(422, 'No tree is visible in this render.');
     const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
-    const size: RenderSize = Math.max(w, h) > 1100 ? '2K' : '1K';
-    const cleared = await generateRenderImage(nb3Opts(), {
-      images: [result, await maskPng(region, w, h)],
-      roles: ['BASE_IMAGE', 'MASK'],
-      thinking: 'HIGH',
-      prompt: trees.every((x) => x.kind === 'furniture') ? buildFurnitureRemovalPrompt() : buildTreeRemovalPrompt(trees.some((x) => x.kind === 'street')),
-      imageSize: size,
-      aspectRatio,
-    });
-    const cuts = await cutTrees({ result, cleared: cleared.data, labels, region, width: w, height: h });
+    const size = sizeFor(w, h);
+    const boxes = labelBoxes(labels, w);
+    // die größten sichtbaren Objekte; sehr kleine (unter 3 % der Bildhöhe) bleiben fest im Bild
+    const pick = trees
+      .filter((tr) => {
+        const b = boxes.get(tr.key);
+        return !!b && b.n >= 30 && b.y1 - b.y0 + 1 >= h * 0.03;
+      })
+      .sort((a, b) => boxes.get(b.key)!.n - boxes.get(a.key)!.n)
+      .slice(0, MAX_SPRITES);
+    const started = Date.now();
+    const [cleared, sprites] = await Promise.all([
+      generateRenderImage(nb3Opts(), {
+        images: [result, await maskPng(region, w, h)],
+        roles: ['BASE_IMAGE', 'MASK'],
+        thinking: 'HIGH',
+        prompt: trees.every((x) => x.kind === 'furniture') ? buildFurnitureRemovalPrompt() : buildTreeRemovalPrompt(trees.some((x) => x.kind === 'street')),
+        imageSize: size,
+        aspectRatio,
+      }),
+      Promise.all(
+        pick.map(async (tree) => {
+          const b = boxes.get(tree.key)!;
+          try {
+            const out = await generateRenderImage(nb3Opts(), {
+              images: [result, await markedImage(result, growBox(b, 0.08, w, h), w, h)],
+              thinking: 'HIGH',
+              background: 'TRANSPARENT',
+              prompt: buildSpriteCutPrompt(objectWord(tree)),
+              imageSize: size,
+              aspectRatio,
+            });
+            const fit = await fitSprite({ sprite: out.data, width: w, height: h, keep: growBox(b, 0.35, w, h) });
+            return { tree, fit, attempts: out.attempts };
+          } catch (e) {
+            console.warn(`[render] Objekt ${tree.key} nicht erzeugt:`, (e as Error).message);
+            return { tree, fit: null, attempts: 1 };
+          }
+        }),
+      ),
+    ]);
     const clearedFile = `trees-cleared.${extOf(cleared.mimeType)}`;
     fs.writeFileSync(path.join(t.dir, clearedFile), cleared.data);
+    const owner = ownerRegions(labels, region, w);
     const layers: TreeLayer[] = [];
-    for (const tree of trees) {
-      const cut = cuts.get(tree.key);
-      if (!cut) continue;
-      const file = `tree-${tree.key}.png`;
-      fs.writeFileSync(path.join(t.dir, file), cut.png);
-      layers.push({ ...tree, file, bbox: cut.bbox });
+    for (const s of sprites) {
+      if (!s.fit) continue;
+      const k = s.tree.key;
+      const file = `tree-${k}.png`;
+      fs.writeFileSync(path.join(t.dir, file), s.fit.png);
+      // belegte Fläche im Ausgangsbild: Krone/Stamm der Karte samt zugeordnetem Schatten ∪ das erzeugte Objekt
+      const area = await spriteMask(s.fit.png, s.fit.bbox, w, h);
+      for (let p = 0; p < area.length; p++) if (owner[p] === k) area[p] = 1;
+      const areaFile = `tree-area-${k}.png`;
+      fs.writeFileSync(path.join(t.dir, areaFile), await maskPng(dilate(area, w, h, 3), w, h));
+      layers.push({ ...s.tree, file, bbox: s.fit.bbox, area: areaFile, placed: true });
     }
-    console.log(`[render] Bäume freigestellt: ${layers.length} von ${trees.length}, Bereich ${(coverage(region) * 100).toFixed(1)} %`);
+    const attempts = cleared.attempts + sprites.reduce((a, s) => a + s.attempts, 0);
+    console.log(`[render] Objekte erzeugt: ${layers.length} von ${pick.length} (${trees.length} in der Karte), ${attempts} Bilder, ${((Date.now() - started) / 1000).toFixed(0)} s`);
     ctx.db.transaction(() => {
       chargeCredits(ctx, user.id, cost, 'render', t.src.id);
       ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(
         toJson({ ...t.old, treeLayers: layers, clearedFile }),
-        ctx.cfg.renderCostUsd[size] * cleared.attempts,
+        ctx.cfg.renderCostUsd[size] * attempts,
         t.src.id,
       );
     })();
@@ -1060,14 +1134,91 @@ export function renderRouter(ctx: Ctx): Router {
   });
 
   /**
-   * Bäume neu anordnen: Platte + Baumebenen an den neuen Stellen (Fuß x/y in 0…1, Größe × scale) zu einem neuen Rendering. `blend`:
-   * danach gleicht Nano Banana 3 die verschobenen Bäume an (Licht, Schatten, Bodenkontakt) – kostet wie eine Nachbesserung, sonst frei.
+   * Neues Objekt pflanzen (Dok. 117 E4): Fuß (0…1) und Bildhöhe (Anteil der Bildhöhe) kommen aus der Lightbox, die sie über die
+   * Projektion der Aufnahme aus Weltfuß und Höhe in m berechnet. Nano Banana 3 erzeugt das Objekt vollständig im Licht des Bilds; es wird
+   * auf Fuß und Höhe gesetzt und als noch nicht eingefügte Ebene (`placed: false`) gespeichert – erst „Speichern“ setzt es ins Bild.
+   */
+  r.post('/render/:renderId/plant', async (req, res) => {
+    const { user } = authOf(req);
+    const body = parse(
+      z.object({
+        x: z.number().min(0).max(1),
+        y: z.number().min(0).max(1),
+        heightFrac: z.number().min(0.01).max(1.5),
+        world: z.object({ x: z.number(), y: z.number(), z: z.number() }),
+        height: z.number().min(0.5).max(60),
+        species: z.enum(TREE_SPECIES).optional(),
+      }),
+      req.body ?? {},
+    );
+    const t = treeSource(req.params.renderId, user.id);
+    if (user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
+    if (!ctx.cfg.geminiApiKey) throw new HttpError(503, 'AI rendering is not set up on this server yet.');
+    const layers = (t.old.treeLayers as TreeLayer[] | undefined) ?? [];
+    if (!t.old.clearedFile) throw new HttpError(409, 'The trees of this render are not movable yet.');
+    const cost = Math.max(1, Math.ceil(ctx.cfg.renderFixCredits / 2));
+    if (getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
+    const { result, w, h } = await workingImage(t.src.image_path);
+    const fx = body.x * w;
+    const fy = body.y * h;
+    const hp = body.heightFrac * h;
+    const box = { x0: Math.max(0, Math.round(fx - hp * 0.38)), y0: Math.max(0, Math.round(fy - hp)), x1: Math.min(w - 1, Math.round(fx + hp * 0.38)), y1: Math.min(h - 1, Math.round(fy)) };
+    const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
+    const size = sizeFor(w, h);
+    const season = typeof t.old.season === 'string' && t.old.season !== 'auto' ? String(t.old.season) : undefined;
+    const word = body.species ? treeSpeciesWord(body.species) : 'a mature deciduous street tree';
+    const out = await generateRenderImage(nb3Opts(), {
+      images: [result, await markedImage(result, box, w, h)],
+      thinking: 'HIGH',
+      background: 'TRANSPARENT',
+      prompt: buildPlantPrompt(word, season),
+      imageSize: size,
+      aspectRatio,
+    });
+    const fit = await fitSprite({ sprite: out.data, width: w, height: h, keep: growBox(box, 0.4, w, h), target: { footX: fx, footY: fy, heightPx: hp } });
+    if (!fit) throw new HttpError(422, 'The tree could not be created here. Please try another spot.');
+    const key = Math.max(0, ...layers.map((l) => l.key), ...((t.old.trees as RenderTree[] | undefined) ?? []).map((x) => x.key)) + 1;
+    const file = `tree-${key}.png`;
+    fs.writeFileSync(path.join(t.dir, file), fit.png);
+    const top = { x: body.x, y: body.y - body.heightFrac };
+    const layer: TreeLayer = {
+      key,
+      id: null,
+      kind: 'scenario',
+      type: body.species ?? 'tree',
+      foot: { x: body.x, y: body.y },
+      top,
+      world: body.world,
+      height: body.height,
+      file,
+      bbox: fit.bbox,
+      placed: false,
+    };
+    ctx.db.transaction(() => {
+      chargeCredits(ctx, user.id, cost, 'render', t.src.id);
+      ctx.db.prepare('UPDATE renders SET params = ?, cost_usd = cost_usd + ? WHERE id = ?').run(
+        toJson({ ...t.old, treeLayers: [...layers, layer] }),
+        ctx.cfg.renderCostUsd[size] * out.attempts,
+        t.src.id,
+      );
+    })();
+    const row = ctx.db.prepare('SELECT * FROM renders WHERE id = ?').get(t.src.id) as RenderRow;
+    res.json(toJsonRender(row, isLearningAdmin(ctx, user)));
+  });
+
+  /**
+   * Objekte neu anordnen (Dok. 117 E3): Ausgangsbild bleibt, nur die alten Plätze verschobener/gelöschter Objekte werden mit der
+   * baumfreien Platte freigeräumt; die vollständigen Objekte kommen an die neuen Stellen (nach Tiefe, hinter Neubauten abgeschnitten).
+   * Objekte, die dabei angeschnitten würden, werden mitgezeichnet. `blend`: Schattenschritt – Nano Banana 3 malt nur die Bodenflächen um
+   * die neuen Füße und die alten Plätze, die Objekte selbst werden danach wieder exakt darübergelegt. Ohne `blend` frei.
    */
   r.post('/render/:renderId/arrange', async (req, res) => {
     const { user } = authOf(req);
     const body = parse(
       z.object({
-        moves: z.array(z.object({ key: z.number().int(), x: z.number().min(-0.5).max(1.5), y: z.number().min(-0.5).max(1.5), scale: z.number().min(0.1).max(10) })).max(600),
+        moves: z
+          .array(z.object({ key: z.number().int(), x: z.number().min(-0.5).max(1.5), y: z.number().min(-0.5).max(1.5), scale: z.number().min(0.1).max(10), remove: z.boolean().optional() }))
+          .max(600),
         blend: z.boolean().optional(),
       }),
       req.body ?? {},
@@ -1077,54 +1228,112 @@ export function renderRouter(ctx: Ctx): Router {
     const clearedFile = t.old.clearedFile as string | undefined;
     const cleared = clearedFile ? t.read(clearedFile) : undefined;
     if (!layers?.length || !cleared) throw new HttpError(409, 'The trees of this render are not movable yet.');
-    const blend = body.blend === true && body.moves.length > 0;
+    const moveOf = new Map(body.moves.map((m) => [m.key, m]));
+    const changed = layers.filter((l) => moveOf.has(l.key) || l.placed === false);
+    if (!changed.length) throw new HttpError(400, 'Nothing was moved.');
+    const blend = body.blend === true;
     const furnitureOnly = layers.every((l) => l.kind === 'furniture');
-    const withStreet = layers.some((l) => l.kind === 'street');
     if (blend && user.plan_type === 'FREE') throw new HttpError(403, 'Movable trees are available in paid plans.');
     const cost = blend ? ctx.cfg.renderFixCredits : 0;
     if (cost && getCredits(ctx, user.id).license < cost) chargeCredits(ctx, user.id, cost, 'render', t.ev.id); // throws 461
     const started = Date.now();
-    const moveOf = new Map(body.moves.map((m) => [m.key, m]));
-    const moved = layers.map((l) => {
-      const m = moveOf.get(l.key);
-      return m ? { ...l, bbox: movedBox(l, m, m.scale), foot: { x: m.x, y: m.y }, top: { x: m.x + (l.top.x - l.foot.x) * m.scale, y: m.y + (l.top.y - l.foot.y) * m.scale }, moved: true } : { ...l, moved: false };
-    });
-    const pngs = await Promise.all(layers.map((l) => fs.promises.readFile(path.join(t.dir, l.file))));
-    let image: { data: Buffer; mimeType: string } = {
-      data: await composeTrees(cleared, moved.map((l, i) => ({ png: pngs[i]!, bbox: l.bbox, footY: l.foot.y }))),
-      mimeType: 'image/png',
+    const { result: source, w, h } = await workingImage(t.src.image_path);
+    const partMap = t.read('parts.png');
+    const occluder = partMap ? await occluderMask(partMap, w, h) : undefined;
+    const pngs = new Map(await Promise.all(layers.map(async (l) => [l.key, await fs.promises.readFile(path.join(t.dir, l.file))] as const)));
+
+    // neue Lage je Objekt; gelöschte fallen weg
+    const next = layers
+      .filter((l) => !moveOf.get(l.key)?.remove)
+      .map((l) => {
+        const m = moveOf.get(l.key);
+        if (!m) return { ...l, changed: l.placed === false };
+        return {
+          ...l,
+          bbox: movedBox(l, m, m.scale),
+          foot: { x: m.x, y: m.y },
+          top: { x: m.x + (l.top.x - l.foot.x) * m.scale, y: m.y + (l.top.y - l.foot.y) * m.scale },
+          changed: true,
+        };
+      });
+    // alte Plätze freiräumen (nur, was schon im Bild war)
+    const clear = new Uint8Array(w * h);
+    for (const l of changed) {
+      if (l.placed === false) continue;
+      const area = l.area && t.read(l.area) ? await readMask(t.read(l.area)!, w, h) : await spriteMask(pngs.get(l.key)!, l.bbox, w, h);
+      for (let p = 0; p < area.length; p++) if (area[p]) clear[p] = 1;
+    }
+    const inside = (b: { x: number; y: number; w: number; h: number }, q: { x0: number; y0: number; x1: number; y1: number }) =>
+      b.x * w < q.x1 && (b.x + b.w) * w > q.x0 && b.y * h < q.y1 && (b.y + b.h) * h > q.y0;
+    const clearBox = (() => {
+      let x0 = w, y0 = h, x1 = -1, y1 = -1;
+      for (let p = 0; p < clear.length; p++) if (clear[p]) { const x = p % w; const y = (p - x) / w; x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); }
+      return x1 < 0 ? null : { x0, y0, x1, y1 };
+    })();
+    const newBoxes = next.filter((l) => l.changed).map((l) => ({ x0: l.bbox.x * w, y0: l.bbox.y * h, x1: (l.bbox.x + l.bbox.w) * w, y1: (l.bbox.y + l.bbox.h) * h }));
+    const footBehind = (f: { x: number; y: number }) => {
+      if (!occluder) return false;
+      const x = Math.round(f.x * w);
+      const y = Math.round(f.y * h);
+      return x >= 0 && x < w && y >= 0 && y < h && !!occluder[y * w + x];
     };
+    // gezeichnet werden: alle versetzten/neuen Objekte und unveränderte, die die freigeräumte Fläche oder ein versetztes Objekt berühren
+    const draw: (PlacedSprite & { key: number })[] = next
+      .filter((l) => l.changed || (clearBox && inside(l.bbox, clearBox)) || newBoxes.some((q) => inside(l.bbox, q)))
+      .map((l) => ({ key: l.key, png: pngs.get(l.key)!, bbox: l.bbox, footY: l.foot.y, behind: footBehind(l.foot) }));
+    let composed = await composeSprites({ source, cleared, clear, sprites: draw, occluder, width: w, height: h });
     let attempts = 0;
-    const base = await loadImage(image.data);
     if (blend) {
-      const w = base.width;
-      const h = base.height;
-      const m = boxesMask(moved.filter((l) => l.moved).map((l) => l.bbox), w, h);
+      // Schattenschritt: Boden um die neuen Füße und die alten Plätze, ohne die Objekte selbst und ohne Neubauten
+      const m = dilate(clear, w, h, 3);
+      for (const l of next) if (l.changed) shadowEllipse(m, l.foot, l.bbox, w, h);
+      for (const s of draw) {
+        const sm = await spriteMask(s.png, s.bbox, w, h);
+        for (let p = 0; p < m.length; p++) if (sm[p] || occluder?.[p]) m[p] = 0;
+      }
       const aspectRatio = typeof t.old.aspectRatio === 'string' ? t.old.aspectRatio : '4:3';
       const out = await generateRenderImage(nb3Opts(), {
-        images: [image.data, await maskPng(m, w, h)],
+        images: [composed, await maskPng(m, w, h)],
         roles: ['BASE_IMAGE', 'MASK'],
         thinking: 'HIGH',
-        prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt(withStreet),
-        imageSize: Math.max(w, h) > 1100 ? '2K' : '1K',
+        prompt: buildShadowPrompt(furnitureOnly),
+        imageSize: sizeFor(w, h),
         aspectRatio,
       });
-      image = out;
       attempts = out.attempts;
+      // Objekte exakt wieder darüber: das Modell malt nur Schatten, die Form bleibt die des Sprites
+      composed = await composeSprites({ source: out.data, cleared, clear: new Uint8Array(w * h), sprites: draw, occluder, width: w, height: h });
     }
-    // neues Rendering: Bäume bleiben verschiebbar (gleiche Ebenen, neue Stellen), Karten und Ebenen der Umgebung kommen mit
+    // belegte Flächen der versetzten Objekte für das nächste Verschieben: Objekt ∪ Schattenfläche
     const extra: Record<string, Buffer> = { [clearedFile!]: cleared };
-    layers.forEach((l, i) => (extra[l.file] = pngs[i]!));
+    const stored: TreeLayer[] = [];
+    for (const l of next) {
+      const { changed: isChanged, ...layer } = l;
+      extra[layer.file] = pngs.get(layer.key)!;
+      if (isChanged) {
+        const area = await spriteMask(extra[layer.file]!, layer.bbox, w, h);
+        shadowEllipse(area, layer.foot, layer.bbox, w, h);
+        const areaFile = `tree-area-${layer.key}.png`;
+        extra[areaFile] = await maskPng(dilate(area, w, h, 3), w, h);
+        stored.push({ ...layer, area: areaFile, placed: true });
+      } else {
+        if (layer.area) {
+          const b = t.read(layer.area);
+          if (b) extra[layer.area] = b;
+        }
+        stored.push({ ...layer, placed: true });
+      }
+    }
     for (const f of ['parts.png', 'layer-mask.png', ...(t.old.layerFiles ? Object.values(t.old.layerFiles as Record<string, string>) : [])]) {
       const b = t.read(f);
       if (b) extra[f] = b;
     }
-    const size: RenderSize = Math.max(base.width, base.height) > 1100 ? '2K' : '1K';
+    const size = sizeFor(w, h);
     const row = await storeRender({
       ev: t.ev,
       userId: user.id,
       result: {
-        image,
+        image: { data: composed, mimeType: 'image/png' },
         attempts,
         fidelity: null,
         materialFidelity: null,
@@ -1133,15 +1342,14 @@ export function renderRouter(ctx: Ctx): Router {
         elapsedMs: Date.now() - started,
       },
       watermark: false,
-      inputs: { png: t.read('input.png') ?? image.data, lines: t.read('lines.png'), treeMap: t.read('tree-map.png'), withoutTrees: t.read('without-trees.png'), extra },
+      inputs: { png: t.read('input.png') ?? composed, lines: t.read('lines.png'), treeMap: t.read('tree-map.png'), withoutTrees: t.read('without-trees.png'), extra },
       params: {
         ...t.old,
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
-        treeLayers: moved.map(({ moved: _m, ...l }) => l),
+        treeLayers: stored,
         clearedFile,
         arrangedFrom: t.src.id,
         treeBlend: blend,
-        ...(blend ? { prompt: furnitureOnly ? buildFurnitureBlendPrompt() : buildTreeBlendPrompt(withStreet) } : {}),
+        ...(blend ? { prompt: buildShadowPrompt(furnitureOnly) } : {}),
       },
       charge: cost ? { credits: cost, free: false } : null,
       size,

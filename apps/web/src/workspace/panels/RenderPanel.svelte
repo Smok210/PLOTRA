@@ -3,7 +3,7 @@
   import { matOf as facadeMatOf, resolveDesign, type FacadeDesign } from '../../lib/scene/facadeDesign';
   import { maskPreference, outlineMask } from '../../lib/scene/renderMask';
   import { panelRoof, panelWall, type PartMapInput } from '../../lib/scene/renderParts';
-  import { movedBox, moveTree, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
+  import { movedBox, moveTree, plantAt, toScenario, type TreeMove } from '../../lib/scene/treeArrange';
   import { Matrix4 } from 'three';
   // KI-Render (Dok. 64 Stufe 1): Voreinstellungen → POST /api/render/image mit Render-Capture (schattierte Ansicht mit Materialfarbe,
   // Kanten und – falls vorhanden – Fassade aus dem Grundriss) und Linienzeichnung für die Treueprüfung. Den Prompt baut der Server.
@@ -343,12 +343,52 @@
     picked = null;
     arranging = false;
     moves = {};
+    removed = {};
+    planting = false;
+    selectedTree = null;
   });
 
   // Bäume verschieben (Dok. 115 Stufe C): freistellen, ziehen (Größe nach Tiefe), übernehmen oder angleichen, optional im Modell versetzen
   let arranging = $state(false);
   let moves = $state<Record<number, TreeMove>>({});
-  let treeBusy = $state<'cut' | 'save' | 'blend' | null>(null);
+  let treeBusy = $state<'cut' | 'save' | 'blend' | 'plant' | null>(null);
+  // Dok. 117 E4: pflanzen (Klick auf den Boden, Art wählen) und löschen (Objekt anklicken, „Entfernen“)
+  let removed = $state<Record<number, true>>({});
+  let planting = $state(false);
+  let plantSpecies = $state('lime');
+  let selectedTree = $state<number | null>(null);
+  const unplaced = $derived(lightbox?.trees ? lightbox.trees.layers.filter((l) => l.placed === false).length : 0);
+  const treeChanges = $derived(Object.keys(moves).length + Object.keys(removed).length + unplaced);
+  const resetTrees = () => ((moves = {}), (removed = {}), (selectedTree = null));
+  async function plantClick(e: MouseEvent) {
+    if (!planting || !lightbox?.trees || !treeVp || treeBusy) return;
+    const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+    const x = (e.clientX - r.left) / r.width;
+    const y = (e.clientY - r.top) / r.height;
+    // Bodenhöhe: Mittel der vorhandenen Objekte (Bäume stehen auf dem Gelände der Aufnahme)
+    const ys = lightbox.trees.layers.map((l) => l.world.y).sort((a, b) => a - b);
+    const groundY = ys.length ? ys[Math.floor(ys.length / 2)]! : 0;
+    const height = 10;
+    const at = plantAt(treeVp, x, y, groundY, height);
+    if (!at) {
+      notify.info(t('Click on the ground, below the horizon.'));
+      return;
+    }
+    treeBusy = 'plant';
+    try {
+      const res = await renderApi.plant(lightbox._id, { x, y, heightFrac: at.heightFrac, world: at.world, height, species: plantSpecies });
+      spendCredits(Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)));
+      await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
+      lightbox = res;
+      planting = false;
+    } catch (e) {
+      const err = e as ApiError;
+      if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
+      else notify.error(tServer(err.message) || t('Failed to generate the render.'));
+    } finally {
+      treeBusy = null;
+    }
+  }
   let alsoInModel = $state(true);
   const treeVp = $derived(lightbox?.trees ? new Matrix4().fromArray(lightbox.trees.viewProj) : null);
   /** einzelne Bäume des Szenarios (Vegetation → Einzelbaum) lassen sich im Modell versetzen; Parks, Reihen und Kataster nicht */
@@ -377,6 +417,8 @@
     const layer = lightbox?.trees?.layers.find((l) => l.key === key);
     const frame = (e.currentTarget as HTMLElement).closest('.result-frame')?.getBoundingClientRect();
     if (!layer || !frame) return;
+    selectedTree = key;
+    planting = false;
     const foot = moves[key] ?? layer.foot;
     // Abstand Zeiger ↔ Fuß festhalten, damit der Baum nicht zum Zeiger springt
     drag = { key, dx: foot.x - (e.clientX - frame.left) / frame.width, dy: foot.y - (e.clientY - frame.top) / frame.height, rect: frame };
@@ -396,11 +438,14 @@
   }
   async function saveTrees(blend: boolean) {
     if (!lightbox?.trees) return;
-    const list = Object.values(moves);
-    if (!list.length) return;
+    const list = Object.values(moves).filter((m) => !removed[m.key]);
+    if (!treeChanges) return;
     treeBusy = blend ? 'blend' : 'save';
     try {
-      const res = await renderApi.arrange(lightbox._id, { moves: list.map(({ key, x, y, scale }) => ({ key, x, y, scale })), blend });
+      const res = await renderApi.arrange(lightbox._id, {
+        moves: [...list.map(({ key, x, y, scale }) => ({ key, x, y, scale })), ...Object.keys(removed).map((k) => ({ key: Number(k), x: 0, y: 0, scale: 1, remove: true }))],
+        blend
+      });
       if (blend) spendCredits($quota.data?.fixCredits ?? 2);
       // im Modell versetzen: nur Einzelbäume des Szenarios, Fuß aus dem Bild auf den Boden zurückgerechnet
       if (alsoInModel && !ws.readOnly) {
@@ -414,6 +459,7 @@
       }
       await client.invalidateQueries({ queryKey: qk.renders(ws.evaluationId) });
       lightbox = res;
+      resetTrees();
     } catch (e) {
       const err = e as ApiError;
       if (err.status === Status.RequiresPlanUpgrade) openUpgrade(ws.creditTrigger());
@@ -1066,14 +1112,20 @@
   {#if lightbox}
     <div class="result-frame" class:checker={layerView === 'building'}>
       <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
-      <img src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : lightboxSrc} alt={t('AI render of the scenario')} class:picking onclick={pickAt} />
+      <img
+        src={arranging && lightbox.trees ? lightbox.trees.clearedUrl : lightboxSrc}
+        alt={t('AI render of the scenario')}
+        class:picking={picking || planting}
+        onclick={(e) => (planting ? plantClick(e) : arranging ? (selectedTree = null) : pickAt(e))}
+      />
       {#if arranging && lightbox.trees}
-        {#each [...lightbox.trees.layers].sort((a, b) => (moves[a.key]?.y ?? a.foot.y) - (moves[b.key]?.y ?? b.foot.y)) as l (l.key)}
+        {#each [...lightbox.trees.layers].filter((l) => !removed[l.key]).sort((a, b) => (moves[a.key]?.y ?? a.foot.y) - (moves[b.key]?.y ?? b.foot.y)) as l (l.key)}
           {@const m = moves[l.key]}
           {@const b = m ? movedBox(l, m) : l.bbox}
           <img
             class="tree-layer"
-            class:moved={!!m}
+            class:moved={!!m || l.placed === false}
+            class:selected={selectedTree === l.key}
             src={l.url}
             alt={t('Tree')}
             draggable="false"
@@ -1115,13 +1167,35 @@
       {#if arranging && lightbox.trees}
         <div class="fix-card">
           <p class="meta">{lightbox.trees.layers.every((l) => l.kind === 'furniture') ? t('Drag the furniture along the floor. It gets smaller towards the back, as in the model.') : t('Drag the trees. They get smaller towards the back, as in the model.')}</p>
+          {#if !lightbox.trees.layers.every((l) => l.kind === 'furniture')}
+            <div class="plant-row">
+              <Select
+                size="small"
+                label={t('Species')}
+                bind:value={plantSpecies}
+                options={[
+                  { value: 'lime', label: t('Lime') },
+                  { value: 'maple', label: t('Maple') },
+                  { value: 'oak', label: t('Oak') },
+                  { value: 'plane', label: t('Plane') },
+                  { value: 'birch', label: t('Birch') },
+                  { value: 'cherry', label: t('Ornamental cherry') },
+                  { value: 'pine', label: t('Pine') }
+                ]}
+              />
+              <Button size="small" variant={planting ? 'primary' : 'secondary'} icon="tree" loading={treeBusy === 'plant'} disabled={!!treeBusy && treeBusy !== 'plant'} onclick={() => ((planting = !planting), (selectedTree = null))}>
+                {treeBusy === 'plant' ? t('Creating the tree…') : planting ? t('Click on the ground…') : t('Plant a tree ({credits} credits)', { credits: Math.max(1, Math.ceil(($quota.data?.fixCredits ?? 2) / 2)) })}
+              </Button>
+              <Button size="small" icon="trash" disabled={selectedTree === null || !!treeBusy} onclick={() => selectedTree !== null && ((removed = { ...removed, [selectedTree]: true }), (selectedTree = null))}>{t('Remove')}</Button>
+            </div>
+          {/if}
           {#if movedModelTrees}
             <Checkbox checked={alsoInModel} disabled={ws.readOnly} onchange={(v: boolean) => (alsoInModel = v)} label={t('Also move {n} tree(s) in the 3D model', { n: movedModelTrees })} />
           {/if}
           <div class="fix-actions">
-            <Button size="small" disabled={!Object.keys(moves).length || !!treeBusy} onclick={() => (moves = {})}>{t('Reset')}</Button>
-            <Button size="small" loading={treeBusy === 'save'} disabled={!Object.keys(moves).length || !!treeBusy} onclick={() => saveTrees(false)}>{t('Save')}</Button>
-            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!Object.keys(moves).length || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save and blend in ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
+            <Button size="small" disabled={!(Object.keys(moves).length + Object.keys(removed).length) || !!treeBusy} onclick={resetTrees}>{t('Reset')}</Button>
+            <Button size="small" loading={treeBusy === 'save'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(false)}>{t('Save without shadows')}</Button>
+            <Button size="small" variant="primary" loading={treeBusy === 'blend'} disabled={!treeChanges || !!treeBusy} onclick={() => saveTrees(true)}>{t('Save with shadows ({credits} credits)', { credits: $quota.data?.fixCredits ?? 2 })}</Button>
           </div>
         </div>
       {/if}
@@ -1442,6 +1516,15 @@
   }
   .result-frame img.tree-layer.moved {
     filter: drop-shadow(0 0 1px var(--p-farbe-zustand));
+  }
+  .result-frame img.tree-layer.selected {
+    filter: drop-shadow(0 0 2px var(--p-farbe-zustand)) drop-shadow(0 0 1px var(--p-farbe-zustand));
+  }
+  .plant-row {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    gap: var(--p-abstand-bedien, 8px);
   }
   .result-frame img.picking {
     cursor: crosshair;

@@ -53,8 +53,10 @@
     location: '',
     design: t('No buildings yet.'),
     plans: t('No detailed floor plans calculated yet.'),
-    review: t('No buildings yet.')
+    review: t('No buildings yet.'),
+    visualize: t('No buildings yet.')
   });
+  const visualizeOn = $derived(ws.step === 'visualize');
   const reached = $derived(stepReach(ws.objects, (b) => detailedPlans.selected(b).length > 0));
 </script>
 
@@ -107,6 +109,20 @@
       </DropdownMenu.Root>
     </span>
   {/if}
+  <!-- Visualisieren (11.12.2026): eigenes Werkzeug mit Symbol statt Unterreiter „Bilder“ in Auswerten; ohne Nummer, nicht Teil des Ablaufs -->
+  <span class="tool-kante" aria-hidden="true"></span>
+  <button
+    class="step tool"
+    class:active={visualizeOn}
+    data-step="visualize"
+    aria-current={visualizeOn ? 'page' : undefined}
+    aria-expanded={visualizeOn ? panelOpen : undefined}
+    use:tooltip={{ text: stepName('visualize', mode), description: stepHint('visualize', mode), placement: 'bottom', delay: 700 }}
+    onclick={() => pick('visualize')}
+  >
+    <Icon name="camera" size={16} />
+    <span class="name">{stepName('visualize', mode)}</span>
+  </button>
 </nav>
 
 <style>
@@ -172,6 +188,16 @@
     font-variant-numeric: tabular-nums;
   }
   .kante { display: none; }
+  /* Werkzeug Visualisieren: durch eine Haarlinie vom Ablauf getrennt, Symbol statt Nummer */
+  .tool-kante {
+    width: 1px;
+    height: 16px;
+    margin: 0 6px;
+    background: var(--linie);
+  }
+  .step.tool :global(svg) {
+    flex: none;
+  }
   /* Menü „Weitere Schritte“ (Städtebau): leiser Knopf am Ende der Leiste, Liste wie die Auswahlmenüs */
   .more {
     position: relative;

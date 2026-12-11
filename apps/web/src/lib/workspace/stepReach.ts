@@ -9,5 +9,5 @@ export function stepReach(objects: readonly PlotraObject[], hasCalculatedPlan: (
   const buildings = objects.filter((o): o is BuildingObject => o.type === 'building');
   const plans = buildings.some((b) => b.detailing.type === 'detailed' && (b.detailing.blocks.some((bl) => !!bl.floorplanKey) || hasCalculatedPlan(b)));
   const any = buildings.length > 0;
-  return { site: true, location: true, design: any, plans, review: any };
+  return { site: true, location: true, design: any, plans, review: any, visualize: any };
 }

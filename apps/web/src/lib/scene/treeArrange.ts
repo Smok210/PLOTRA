@@ -15,6 +15,20 @@ export interface TreeLayerView {
   height: number;
   bbox: { x: number; y: number; w: number; h: number };
   url: string;
+  /** Dok. 117: false = neu gepflanzt, kommt erst beim Speichern ins Bild */
+  placed?: boolean;
+}
+
+/**
+ * Pflanzstelle (Dok. 117 E4): Klick im Bild → Weltfuß auf der Bodenhöhe der vorhandenen Objekte und Bildhöhe eines Baums von `height` m;
+ * null über dem Horizont.
+ */
+export function plantAt(vp: THREE.Matrix4, x: number, y: number, groundY: number, height: number): { world: { x: number; y: number; z: number }; heightFrac: number } | null {
+  const w = unproject(vp, x, y, groundY);
+  if (!w) return null;
+  const heightFrac = pixelHeight(vp, w, height);
+  if (!(heightFrac > 0.005)) return null;
+  return { world: { x: w.x, y: w.y, z: w.z }, heightFrac: Math.min(1.4, heightFrac) };
 }
 
 export interface TreeMove {

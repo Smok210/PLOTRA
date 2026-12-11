@@ -2,6 +2,8 @@ import { createCanvas } from '@napi-rs/canvas';
 import { describe, expect, it } from 'vitest';
 import { composeBase, composeTrees, coverage, cutLayer, cutTrees, dilate, dropSpecks, entryAt, entryMask, layerMasks, maskPng, movedBox, raster, treeLabels, treeRegion } from '../src/lib/renderLayers.js';
 import { buildFixPrompt, buildPlatePrompt, buildRenderPrompt, buildFurnitureRemovalPrompt } from '../src/lib/renderPrompts.js';
+import * as L from '../src/lib/renderLayers.js';
+import * as P from '../src/lib/renderPrompts.js';
 
 const W = 200;
 const H = 100;
@@ -175,5 +177,61 @@ describe('Fußgänger (Dok. 115 Stufe D §6.1)', () => {
     expect(air).not.toContain('front gardens behind low hedges, a recessed');
     expect(air).not.toContain('street furniture');
     expect(buildPlatePrompt({ cameraPitchDeg: 3, streetFurniture: true })).toContain('street furniture');
+  });
+});
+
+describe('vollständige Objekte (Dok. 117 E2–E3)', () => {
+  const rgba = (draw: (g: import('@napi-rs/canvas').SKRSContext2D) => void) => {
+    const c = createCanvas(W, H);
+    draw(c.getContext('2d'));
+    return c.encode('png');
+  };
+  it('Sprite einpassen: Streureste außerhalb des Rahmens fallen weg, gepflanzte Objekte stehen auf dem Fuß', async () => {
+    const sprite = await rgba((g) => {
+      g.fillStyle = '#3c7832';
+      g.fillRect(40, 20, 20, 40); // Objekt
+      g.fillRect(150, 10, 10, 10); // Streurest
+    });
+    const cut = await L.fitSprite({ sprite, width: W, height: H, keep: { x0: 30, y0: 10, x1: 80, y1: 70 } });
+    expect(cut!.bbox).toMatchObject({ x: 40 / W, y: 20 / H, w: 20 / W, h: 40 / H });
+    const placed = await L.fitSprite({ sprite, width: W, height: H, keep: { x0: 30, y0: 10, x1: 80, y1: 70 }, target: { footX: 100, footY: 90, heightPx: 20 } });
+    expect((placed!.bbox.y + placed!.bbox.h) * H).toBeCloseTo(90);
+    expect(placed!.bbox.h * H).toBeCloseTo(20);
+    expect((placed!.bbox.x + placed!.bbox.w / 2) * W).toBeCloseTo(100, 0);
+    expect(await L.fitSprite({ sprite, width: W, height: H, keep: { x0: 0, y0: 80, x1: 10, y1: 99 } })).toBeNull();
+  });
+  it('Zusammensetzen: alte Plätze aus der Platte, Objekt hinter dem Neubau abgeschnitten, Schattenellipse am Fuß', async () => {
+    const source = await png('#aaaaaa', [[10, 10, 20, 60, '#ff0000']]);
+    const cleared = await png('#00ff00');
+    const clear = new Uint8Array(W * H);
+    for (let y = 10; y < 70; y++) for (let x = 10; x < 30; x++) clear[y * W + x] = 1;
+    const sprite = await rgba((g) => ((g.fillStyle = '#0000ff'), g.fillRect(0, 0, W, H)));
+    const occluder = new Uint8Array(W * H);
+    for (let y = 0; y < H; y++) for (let x = 100; x < 120; x++) occluder[y * W + x] = 1;
+    const out = await L.composeSprites({
+      source,
+      cleared,
+      clear,
+      sprites: [{ png: sprite, bbox: { x: 90 / W, y: 20 / H, w: 40 / W, h: 40 / H }, footY: 0.6, behind: true }],
+      occluder,
+      width: W,
+      height: H,
+    });
+    const r = await raster(out, W, H, true);
+    const at = (x: number, y: number) => Array.from(r.data.slice((y * W + x) * 4, (y * W + x) * 4 + 3));
+    expect(at(20, 40)).toEqual([0, 255, 0]); // freigeräumt
+    expect(at(95, 40)).toEqual([0, 0, 255]); // Objekt
+    expect(at(110, 40)).toEqual([170, 170, 170]); // hinter dem Neubau
+    expect(at(150, 40)).toEqual([170, 170, 170]);
+    const m = new Uint8Array(W * H);
+    L.shadowEllipse(m, { x: 0.5, y: 0.5 }, { w: 0.1, h: 0.4 }, W, H);
+    expect(m[52 * W + 100]).toBe(1);
+    expect(m[52 * W + 117]).toBe(1);
+    expect(m[30 * W + 100]).toBe(0);
+  });
+  it('Prompts: Freistellen mit Ergänzen, Pflanzen, Schatten', () => {
+    expect(P.buildSpriteCutPrompt(P.objectWord({ kind: 'street', type: 'lamp' }))).toContain('red box around one object: a street lamp');
+    expect(P.buildPlantPrompt(P.treeSpeciesWord('oak'), 'autumn')).toContain('Create a mature oak tree in autumn');
+    expect(P.buildShadowPrompt(true)).toContain('floor');
   });
 });

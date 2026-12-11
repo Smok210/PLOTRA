@@ -101,7 +101,8 @@ export function defaultSun(): SunSettings {
 export type Tool = 'select' | 'building' | 'zone' | 'measure';
 /** workflow step of the workspace (redesign 2026-11-09): orders panels and tools, never hides data */
 /** 'location' (Standort-Tool, Dok. 59, 18.11.2026): eigener Schritt zwischen Grundstück und Baukörper */
-export type Step = 'site' | 'location' | 'design' | 'plans' | 'review';
+/** `visualize`: eigenes Werkzeug neben der Schrittleiste (KI-Visualisierung, 11.12.2026), ohne Nummer und Ziffertaste */
+export type Step = 'site' | 'location' | 'design' | 'plans' | 'review' | 'visualize';
 /** Reihenfolge der Schrittleiste (Tasten 1–5) */
 export const STEPS: Step[] = ['site', 'location', 'design', 'plans', 'review'];
 export type BuildingMode = 'polyline' | 'polygon';
