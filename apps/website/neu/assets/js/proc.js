@@ -87,7 +87,8 @@
   /* ---------- Echte 3D-Szene (assets/scene): der Betrachter der App mit der gesicherten Szene Leipziger Straße 1 ---------- */
   // Eine einzige WebGL-Fläche wandert in den jeweils aktiven Schritt; der verlassene Schritt behält ein Standbild.
   const G3 = (() => {
-    let st = 0, api = null, view = null, host = null, owner = null, active = null, armed = false, base = '';
+    let st = 0, api = null, view = null, host = null, owner = null, active = null, armed = false, base = '', dk0 = false, rolled = 0;
+    addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true });
     const ALL = [], small = window.matchMedia('(max-width: 860px)').matches;
     // gestapelt (alle Schritte untereinander) nur noch mit reduzierter Bewegung; sonst läuft auch auf dem Telefon eine Bühne
     const stacked = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -95,7 +96,16 @@
       st = 1; owner = o;
       base = new URL(o.el.dataset.img.replace(/img\/app\/.*$/, 'scene/'), location.href).href;
       host = document.createElement('div'); host.className = 'ps-3d'; o.inner.prepend(host);
-      import(base + 'plotra-scene.js?v=' + (o.el.dataset.v || '1')).then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096 })).then((r) => {
+      // Aufbau in Schritten (je Schritt ein Bild Pause; solange der Ablauf nicht im Bild ist, zusätzlich warten, bis die Seite
+      // steht) und im Dunkelmodus gleich mit dunklen Kartenbildern – sonst steht die Seite beim Heranscrollen 0,4–1 s
+      dk0 = DK();
+      const inView = () => { const r = o.el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+      const step = async () => {
+        await new Promise((res) => { let d = 0; const go = () => { if (!d) { d = 1; res(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); });
+        for (let i = 0; i < 30 && !inView() && performance.now() - rolled < 220; i++) await new Promise((res) => setTimeout(res, 100));
+      };
+      import(base + 'plotra-scene.js?v=' + (o.el.dataset.v || '1')).then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096, step,
+        args: (k, a) => (k === 'setTheme' ? [dk0] : a), rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n) })).then((r) => {
         api = r.api; view = r.view; extend(r); window.__a3 = api; if (small) api.quality(true); st = 2;
         ALL.forEach((q) => q.ask()); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add('on')));
       }).catch((e) => { st = -1; console.warn('[PLOTRA] 3D-Szene nicht geladen', e); });
@@ -134,7 +144,7 @@
       const canv = (n) => GR[n] || (GR[n] = new Promise((res) => { const i = new Image(); i.onerror = () => res(null);
         i.onload = () => { const k = Math.min(1, mx / i.width), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c); };
         i.src = base + n; }));
-      let thm = false;
+      let thm = dk0;
       const theme = () => { const dk = DK(); if (dk === thm) return; thm = dk; view.setTheme(dk);
         ALL.forEach((q) => { if (q !== owner) q.has = false; });
         ['setGround', 'setSurround'].forEach((fn) => { const a = call(fn); if (!a || !a[2] || !a[2].__canvas) return;
@@ -148,6 +158,12 @@
       if (best && best !== active) { active = best; ALL.forEach((q) => q.ask()); }
     };
     if (stacked) addEventListener('scroll', pick, { passive: true });
+    // Vorladen: die Szene im Leerlauf aufbauen, während oben gelesen wird – nicht erst, wenn der Ablauf ins Bild rollt
+    if (!small && !stacked && !(navigator.connection && navigator.connection.saveData)) {
+      const warm = () => { armed = true; if (!st && ALL[0]) start(ALL[0]); };
+      const arm = () => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 3000 }) : warm()), 1200);
+      if (document.readyState === 'complete') arm(); else addEventListener('load', arm, { once: true });
+    }
     return {
       get base() { return base || (ALL[0] ? new URL(ALL[0].el.dataset.img.replace(/img\/app\/.*$/, 'scene/'), location.href).href : ''); },
       reg(o) {

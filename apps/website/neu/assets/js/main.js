@@ -166,9 +166,9 @@
 
   // Logo hell/dunkel je nach Abschnitt darunter
   $$('.step__card--blue, .step__card--night, .step__card--navy, .exp, .shero--blue, .shero--night, .foot').forEach((el) => (el.dataset.tone = 'dark'));
-  let toneRaf = 0;
+  let toneRaf = 0, toneAt = 0, toneT = 0;
   function tone() {
-    toneRaf = 0;
+    toneRaf = 0; toneAt = performance.now();
     if (!hdr) return;
     const els = document.elementsFromPoint(Math.min(60, innerWidth / 6), 38);
     let dark = false;
@@ -180,7 +180,12 @@
     }
     hdr.classList.toggle('hdr--dark', dark);
   }
-  const queueTone = () => { if (!toneRaf) toneRaf = requestAnimationFrame(tone); };
+  // höchstens alle 120 ms: elementsFromPoint erzwingt Layout und Treffertest, beim Scrollen sonst in jedem Bild
+  const queueTone = () => {
+    if (toneRaf || toneT) return;
+    const w = 120 - (performance.now() - toneAt);
+    if (w <= 0) toneRaf = requestAnimationFrame(tone); else toneT = setTimeout(() => { toneT = 0; toneRaf = requestAnimationFrame(tone); }, w);
+  };
   addEventListener('scroll', queueTone, { passive: true });
   // Logo weicht beim Abwärtsscrollen, kommt beim Aufwärtsscrollen zurück
   let lastY = scrollY;

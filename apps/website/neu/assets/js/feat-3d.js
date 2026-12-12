@@ -15,8 +15,8 @@
 
   /* Atempause beim Laden: ein Bild abwarten; solange keine Karte der Szene zu sehen ist (Vorladen), zusätzlich
      warten, bis die Seite nicht mehr rollt – so fällt kein Ladeschritt in eine Scrollbewegung */
-  let rolled = 0;
-  addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true });
+  let rolled = 0, fast = 0, lastY = scrollY;
+  addEventListener('scroll', () => { rolled = performance.now(); const y = scrollY; if (Math.abs(y - lastY) >= 2) fast = rolled; lastY = y; }, { passive: true });
   const frame = () => new Promise((r) => { let d = 0; const go = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); });
   const seen = (S) => { let v = false; S.cards.forEach((c) => { if (c.visible) v = true; }); return v; };
   async function pause(S) {
@@ -252,6 +252,9 @@
     let next = null, more = false;
     cards.forEach((c) => { if (!wants(c)) return; if (next) more = true; if (!next || (c.last || 0) < (next.last || 0)) next = c; });
     if (next && t - (next.last || 0) < GAP) { kick(S); return; }
+    // Solange die Seite rollt, wird nicht gezeichnet: ein Bild der Szene kostet 6–10 ms, bei 120 Hz bleiben dem
+    // Scrollen (Lenis, Hauptthread) nur 8 ms je Bild. Die Karten holen den Stand nach, sobald die Seite steht.
+    if (next && next.shown && performance.now() - fast < 140) { kick(S); return; }
     const objs = [];
     cards.forEach((c) => { const o = c.objects ? c.objects() : null; if (o) objs.push(...o); });
     // Geländemodellierung der Karten: neue Höhenfunktion, Boden neu angehoben (previewGround), aufgelegte Flächen neu gebaut
@@ -325,7 +328,7 @@
     next();
   }
   if (!small && !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
-    const arm = () => setTimeout(preload, 2500);
+    const arm = () => setTimeout(preload, 5000); // nach der Szene des Ablaufs (proc.js, 1,2 s)
     if (document.readyState === 'complete') arm(); else addEventListener('load', arm, { once: true });
   }
 
