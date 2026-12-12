@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { loadFloorplan, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { byShaftMatch, loadFloorplan, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -173,4 +173,20 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
       }
     }
   }, 1_200_000);
+});
+
+describe('Staffelgeschoss: Reihenfolge der Varianten nach den Schächten von unten', () => {
+  const sq = (x: number, y: number) => [{ x, y }, { x: x + 0.5, y }, { x: x + 0.5, y: y + 0.5 }, { x, y: y + 0.5 }];
+  const below = [sq(0, 0), sq(0, 5), sq(0, 10)];
+  it('regelkonform zuerst, darunter die meisten weitergeführten Schächte; Rangnummern bleiben am Platz', () => {
+    const vs = [
+      { key: 'a', rank: 1, conform: true, shafts: [sq(0, 0)] },
+      { key: 'b', rank: 2, conform: false, shafts: below },
+      { key: 'c', rank: 3, conform: true, shafts: [sq(0.1, 0), sq(0, 5.1), sq(0, 10)] },
+      { key: 'd', rank: 4, conform: true, shafts: [sq(0, 0), sq(3, 3)] },
+    ];
+    const out = byShaftMatch(vs, below);
+    expect(out.map((v) => v.key)).toEqual(['c', 'a', 'd', 'b']);
+    expect(out.map((v) => v.rank)).toEqual([1, 2, 3, 4]);
+  });
 });

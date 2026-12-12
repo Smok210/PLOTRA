@@ -378,6 +378,25 @@ const PREVIEW_MIN_MS = 2000;
 /** Aufträge, die gleichzeitig rechnen (Performance 09.12.2026); die Worker teilt der Generator, ältere Läufe zuerst */
 const MAX_RUNNING_JOBS = 3;
 
+/** Schächte von `below`, die die Variante an derselben Stelle (± 0,3 m) weiterführt */
+export function shaftMatches(v: { shafts?: unknown }, below: { x: number; y: number }[][]): number {
+  const c = (r: { x: number; y: number }[]) => ({ x: r.reduce((t, q) => t + q.x, 0) / r.length, y: r.reduce((t, q) => t + q.y, 0) / r.length });
+  const mine = ((v.shafts as { x: number; y: number }[][] | undefined) ?? []).filter((r) => r.length).map(c);
+  return below.filter((r) => r.length).map(c).filter((p) => mine.some((q) => Math.abs(q.x - p.x) < 0.3 && Math.abs(q.y - p.y) < 0.3)).length;
+}
+
+/** Varianten eines Staffelgeschosses: regelkonforme zuerst, darunter nach weitergeführten Schächten, sonst in der bisherigen Reihenfolge */
+export function byShaftMatch<T extends object>(variants: T[], below: { x: number; y: number }[][]): T[] {
+  type V = { conform?: boolean; shafts?: unknown; rank?: number };
+  const ranks = variants.map((v) => (v as V).rank);
+  const sorted = variants
+    .map((v, i) => ({ v, i, ok: (v as V).conform !== false ? 1 : 0, n: shaftMatches(v as V, below) }))
+    .sort((x, y) => y.ok - x.ok || y.n - x.n || x.i - y.i)
+    .map((x) => x.v);
+  // die Rangnummern bleiben an ihrem Platz (1, 2, 3 …)
+  return sorted.map((v, i) => (ranks[i] !== undefined && (v as V).rank !== undefined ? { ...v, rank: ranks[i] } : v));
+}
+
 export class FloorplanService {
   private jobs = new Map<string, FloorplanJob>();
   private queue: FloorplanJob[] = [];
@@ -676,6 +695,10 @@ export class FloorplanService {
     b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
     // Staffelgeschoss (Nutzer 12.12.2026: „keine einzelnen Balkone zeichnen“): der Rücksprung ist die Dachterrasse
     if (b.blockIndex >= STAFFEL_BLOCK) b.plan = withoutBalconies(b.plan);
+    // Staffelgeschoss mit Schächten von unten (Nutzer 12.12.2026: „warum hat die beste Variante das Bad an einer anderen Stelle?“):
+    // unter den regelkonformen Varianten steht die vorn, die die meisten Schächte des Regelgeschosses weiterführt
+    const below = (b.geom as { fixedShafts?: { x: number; y: number }[][] } | undefined)?.fixedShafts;
+    if (b.blockIndex >= STAFFEL_BLOCK && below?.length && b.plan.variants.length > 1) b.plan = { ...b.plan, variants: byShaftMatch(b.plan.variants, below) };
     // Eckteilung aus einer älteren Engine-Version (vor Revision 2: Wohnungen über beliebige Kernseiten erschlossen) ohne Grundriss:
     // Hinweis, den Baukörper neu zu generieren (Nutzer 13.11.2026: Eingänge nur am Geschosspodest, Eckkern mit Stichflur)
     const rev = (b.geom?.['teilung'] as { revision?: number } | undefined)?.revision;
