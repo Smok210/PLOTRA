@@ -86,6 +86,7 @@ describe('Prüfstand EG/UG Neustadt 848/a', () => {
     // Nutzer 07.12.2026: die Garage füllt nicht das Grundstück; ihre Außenwände sind die der Obergeschosse (auch schräge, kein
     // rechtwinkliges Abtreppen), offene Stellen schließen gerade Wände zwischen Gebäudeecken; darüber hinaus nur Rampe und Zufahrt.
     // Lager höchstens 60 m², Fahrradräume nur nach Bedarf größer
+    if (process.env.AUDIT_DUMP) console.log('AUDIT ' + JSON.stringify(auditBasement(bp, { required: 30, plot, block, beyondM2: 2, matchM2: 1 }), (k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v)));
     expect(auditBasement(bp, { required: 30, plot, block, beyondM2: 2, matchM2: 1 })).toEqual([]);
   });
 

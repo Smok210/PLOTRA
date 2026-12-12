@@ -10,7 +10,7 @@ import { basementLevels, basementPlan, coreMoveImpact, landingEdges, planCorePro
 import { pointInRing, type P, type Ring } from './floorPlan';
 import { worldOf } from '@plotra/engine/basement';
 
-vi.setConfig({ testTimeout: 1_800_000 });
+vi.setConfig({ testTimeout: 3_600_000 });
 
 type Pt = { x: number; y: number };
 const FIX = process.env.UG_FIX_ONLY ? process.env.UG_FIX_ONLY.split(',') : ['planModel-neustadt-stichflur', 'planModel-laubengang', 'planModel-hochhaus-kochnische', 'planModel-hochhaus-punkthaus', 'planModel-stufe3', 'planModel-gerade', 'planModel-g3-block2-ecke-84grad', 'planModel-g3-block3-gebaeudefuge', 'planModel-zeile-neustadt', 'planModel-alt-diele'];

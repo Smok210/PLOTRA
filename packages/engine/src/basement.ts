@@ -683,6 +683,16 @@ function safeIntersectionArea(a: Polygon[], b: Polygon): number {
   try {
     return multiArea(polygonClipping.intersection(a as MultiPolygon, b));
   } catch {
+    // Die Verschneidung scheitert an deckungsgleichen Kanten (Garagenwand = Außenwand des Hauses, auf 1 mm gerundet). Ein Fehler
+    // hieße sonst „keine Garage unter dem Haus“ – das Haus verlöre Tiefgarage und Schleusen. Mit einem Versatz weit unter der
+    // Rundung noch einmal.
+    for (const e of [1.3e-4, -2.1e-4, 5.7e-4]) {
+      try {
+        return multiArea(polygonClipping.intersection(a as MultiPolygon, b.map((r) => r.map(([x, y]) => [x + e, y + e * 0.61] as [number, number])) as Polygon));
+      } catch {
+        /* nächster Versatz */
+      }
+    }
     return 0;
   }
 }
