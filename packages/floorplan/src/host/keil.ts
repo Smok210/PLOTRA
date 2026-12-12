@@ -1413,7 +1413,7 @@ const END_PIER_M = 0.115;
  * Öffnungen des Bauteilmodells auf ihrer Wand halten (Eck-Matrix 02.12.2026, Keil 102°: die Fassadenwand der Eckwohnung endet nach dem
  * Neuziehen früher, ein Fenster ragte 0,53 m über das Wandende – Prüfregel PFEILER): Mitte zurück auf die Wand, sofern sie lang genug ist.
  */
-function keepOpeningsOnWalls(out: Record<string, unknown>): void {
+export function keepOpeningsOnWalls(out: Record<string, unknown>): void {
   for (const md of (out.model as FloorPlanModelDTO[] | undefined) ?? []) {
     const lenOf = new Map(md.walls.map((w) => [w.id, Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1])]));
     const fix = <O extends { wallId: string; t: number; width: number }>(o: O): O => {

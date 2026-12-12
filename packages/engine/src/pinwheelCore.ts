@@ -41,7 +41,7 @@ export interface PinwheelCoreLayout {
 }
 
 export interface CoreParams {
-  /** Aufzugsschacht außen: Breite an der Tür, Tiefe */
+  /** Aufzugsschacht im Lichten: Breite an der Tür, Tiefe (die Schachtwände LIFT_WALL kommen an jeder freien Seite dazu) */
   liftW: number;
   liftD: number;
   /** zweiläufige Treppe außen: Breite (beide Läufe), Länge (Läufe + Zwischenpodest) */
@@ -87,10 +87,14 @@ export const DOOR_WEIGHT = 3;
 /** Kernwand: so weit ragt die Außenwand der Wohnungsplatte in den Kern (host/windmill.ts EXT 0,25 m) – der Kern wird innen gesucht und
  *  um diese Stärke je Seite größer ausgegeben */
 export const CORE_WALL = 0.25;
+/** Schachtwand des Aufzugs (m) – an Seiten, an denen der Schacht an der Kernwand liegt, ist die Kernwand die Schachtwand */
+export const LIFT_WALL = 0.25;
 
 /**
  * Maße aus dem Gebäude [A]: über 13 m Höhe (Fußboden des obersten Geschosses) ein Aufzug für Krankentragen (MBO § 39 Abs. 4; Kabine
- * 1,1 × 2,1 m, Schacht außen etwa 1,9 × 2,8 m), sonst 630 kg (Kabine 1,1 × 1,4 m, Schacht außen etwa 1,9 × 2,0 m). Zweiläufige Treppe:
+ * 1,1 × 2,1 m, Schacht im Lichten 1,65 × 2,6 m), sonst der barrierefreie Aufzug mit 630 kg (DIN EN 81-70 Typ 2: Kabine 1,1 × 1,4 m,
+ * Tür 0,9 m, Schacht im Lichten 1,65 × 1,75 m); Schachtwände 0,25 m (Nutzer 12.12.2026: „korrektes Maß barrierefreier Aufzüge mit
+ * echten 25 cm Wandstärken“). Zweiläufige Treppe:
  * Steigung ≤ 0,175 m, Auftritt 0,27 m, Läufe je 1,25 m breit, Zwischenpodest 1,25 m.
  */
 export function coreParams(floorHeights: number[]): CoreParams {
@@ -100,7 +104,7 @@ export function coreParams(floorHeights: number[]): CoreParams {
   const risers = Math.ceil(storey / 0.175);
   const run = (Math.ceil(risers / 2) - 1) * 0.27;
   const stretcher = top > 13;
-  return { liftW: 1.9, liftD: stretcher ? 2.8 : 2.0, stairW: 2.6, stairL: Math.ceil((run + STAIR_LANDING) * 10) / 10, flight: 1.25 };
+  return { liftW: 1.65, liftD: stretcher ? 2.6 : 1.75, stairW: 2.6, stairL: Math.ceil((run + STAIR_LANDING) * 10) / 10, flight: 1.25 };
 }
 
 type R = CoreRect;
@@ -154,7 +158,12 @@ function candidates(w: number, h: number, p: CoreParams, mode: 'side' | 'cross' 
           if (lx === sx && ly === sy) continue;
           for (const liftDir of [0, 1, 2, 3]) {
             const vertDoor = liftDir === 0 || liftDir === 2;
-            const lift = at(w, h, vertDoor ? p.liftW : p.liftD, vertDoor ? p.liftD : p.liftW, lx, ly);
+            // Schacht außen: lichtes Maß + Wand an der Türseite + Wand an jeder Seite, die nicht an der Kernwand liegt
+            const across = vertDoor ? lx : ly, along = vertDoor ? ly : lx;
+            const backFree = along === 0.5 || (along === 0 ? liftDir === 0 || liftDir === 3 : liftDir === 2 || liftDir === 1);
+            const ow = p.liftW + (across === 0.5 ? 2 : 1) * LIFT_WALL;
+            const od = p.liftD + (backFree ? 2 : 1) * LIFT_WALL;
+            const lift = at(w, h, vertDoor ? ow : od, vertDoor ? od : ow, lx, ly);
             // Tür nicht zur Außenseite des Kerns
             if ((liftDir === 0 && lift.y0 < 1e-6) || (liftDir === 2 && lift.y1 > h - 1e-6) || (liftDir === 1 && lift.x1 > w - 1e-6) || (liftDir === 3 && lift.x0 < 1e-6)) continue;
             out.push({ kind: 'A', solids: [stair, lift], free: [landing, front(lift, liftDir, LIFT_FRONT, LIFT_FRONT)], lift, liftDir, stair, stairDir });
@@ -165,8 +174,11 @@ function candidates(w: number, h: number, p: CoreParams, mode: 'side' | 'cross' 
   // D: Block aus Aufzug und dreiläufiger Treppe, offene Seite dir (Aufzugstür und Treppenausgänge), Block an 9 Ankerpositionen
   for (const dir of [0, 1, 2, 3]) {
     const vert = dir === 0 || dir === 2;
-    const bw = p.liftW + 2 * p.flight;
-    const bd = p.liftD + p.flight;
+    // Aufzug im Treppenauge: Schachtwände ringsum
+    const lw = p.liftW + 2 * LIFT_WALL;
+    const ld = p.liftD + 2 * LIFT_WALL;
+    const bw = lw + 2 * p.flight;
+    const bd = ld + p.flight;
     const sx = vert ? bw : bd;
     const sy = vert ? bd : bw;
     for (const ax of [0, 0.5, 1])
@@ -174,10 +186,10 @@ function candidates(w: number, h: number, p: CoreParams, mode: 'side' | 'cross' 
         const block = at(w, h, sx, sy, ax, ay);
         // Aufzug an der offenen Seite in der Mitte des Blocks
         let lift: R;
-        if (dir === 0) lift = { x0: block.x0 + p.flight, y0: block.y0, x1: block.x1 - p.flight, y1: block.y0 + p.liftD };
-        else if (dir === 2) lift = { x0: block.x0 + p.flight, y0: block.y1 - p.liftD, x1: block.x1 - p.flight, y1: block.y1 };
-        else if (dir === 1) lift = { x0: block.x1 - p.liftD, y0: block.y0 + p.flight, x1: block.x1, y1: block.y1 - p.flight };
-        else lift = { x0: block.x0, y0: block.y0 + p.flight, x1: block.x0 + p.liftD, y1: block.y1 - p.flight };
+        if (dir === 0) lift = { x0: block.x0 + p.flight, y0: block.y0, x1: block.x1 - p.flight, y1: block.y0 + ld };
+        else if (dir === 2) lift = { x0: block.x0 + p.flight, y0: block.y1 - ld, x1: block.x1 - p.flight, y1: block.y1 };
+        else if (dir === 1) lift = { x0: block.x1 - ld, y0: block.y0 + p.flight, x1: block.x1, y1: block.y1 - p.flight };
+        else lift = { x0: block.x0, y0: block.y0 + p.flight, x1: block.x0 + ld, y1: block.y1 - p.flight };
         // vor der offenen Seite: Bewegungsfläche des Aufzugs und Podest beider Treppenläufe über die ganze Blockbreite
         out.push({ kind: 'D', solids: [block], free: [front(block, dir, LIFT_FRONT, LIFT_FRONT)], lift, liftDir: dir, stair: block, stairDir: dir });
       }
