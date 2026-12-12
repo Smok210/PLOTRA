@@ -14,7 +14,7 @@
 import polygonClipping from 'polygon-clipping';
 import { PARKING_ANGLES, parkingLayout, type ParkingProps } from './parking.js';
 import { garageRuleOf, minAisleByRule, rampSectionOf, spotSpec, type GarageSizeLevel } from './garageRules.js';
-import { garageNetIn, layoutValue } from './garageNet.js';
+import { garageNet, garageNetIn, layoutValue } from './garageNet.js';
 import { COLUMN_GRID_DEFAULT, placeColumns, type ColumnGrid } from './garageColumns.js';
 import { add, cross, dist, distToPolygonBoundary, dot, ensureCCW, mul, norm, polygonArea, polygonDistance, polygonInside, pointInPolygon, rayCast, rotate, sub, type V } from './geometry.js';
 
@@ -3823,6 +3823,57 @@ function orthoCells(partsLoc: V[][], zl: V[], x0: number, x1: number, y0: number
       else if (polygonInside(c, zl, 0.3) && (pointInPolygon(m, hull) || m.x < bx0 || m.x > bx1 || m.y < by0 || m.y > by1)) cells.push(c);
     }
   return cells.length ? cells : [R(x0, y0, x1, y1)];
+}
+
+/** größtes Stück von `a` ∩ `b` (einfache Vielecke) als Vieleck; null ohne Schnitt */
+function clipTo(a: V[], b: V[]): V[] | null {
+  const ring = (r: V[]) => [[...r, r[0]!].map((q) => [Math.round(q.x * 1000) / 1000, Math.round(q.y * 1000) / 1000] as [number, number])];
+  try {
+    const m = polygonClipping.intersection(ring(a), ring(b));
+    let best: V[] | null = null;
+    for (const pg of m) {
+      const r = pg[0]!.slice(0, -1).map(([x, y]) => ({ x, y }));
+      if (r.length >= 3 && (!best || Math.abs(polygonArea(r)) > Math.abs(polygonArea(best)))) best = r;
+    }
+    return best ? ensureCCW(best) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Tiefgarage aus dem Gassennetz (Konzept 114, Nutzer 10.12. und 12.12.2026): erst Platzraster, Gassen und Kerne (garageNet), dann die
+ * Rampe an einer Straße, zuletzt der Umriss als Hülle. Geplant wird zuerst im Block der Häuser (ihre Hülle samt Hof – die Außenwände
+ * der Garage folgen denen der Obergeschosse, Nutzer 07.12.2026) und nur, wenn der Bedarf dort nicht unterkommt, im ganzen Grundstück.
+ * Der Umriss ist die konvexe Hülle aus Netz, Rampe und Häusern im Grundstück; darin legt garageLayout das Netz („netz“) wie später
+ * die App. null ohne Rampe an einer Straße oder ohne Plätze – dann gilt die bisherige Planung (planGarageSized).
+ */
+export function planGarageNet(zone: V[], buildingParts: V[][], cores: V[][], streetEdges: StreetEdge[], required: number, maxLevels: number, props: GarageProps): GaragePlan | null {
+  if (required <= 0 || !streetEdges.length || !buildingParts.length) return null;
+  const Z = ensureCCW(zone);
+  const g = gp(props);
+  const netProps = { spotWidth: g.w, spotDepth: g.d, aisleWidth: g.a, ...(props.edgeWidths?.end ? { endWidth: props.edgeWidths.end } : {}) };
+  const streets = streetEdges.map((e) => [e[0], e[1]] as [V, V]);
+  const block = clipTo(hullOf(buildingParts.flat()), Z);
+  const tryIn = (area: V[]): GaragePlan | null => {
+    const n = garageNet(area, cores, [Z, ...buildingParts], netProps, { streets, buildings: buildingParts });
+    if (!n?.ramp || !n.spots.length) return null;
+    const polygon = clipTo(hullOf([...n.spots, ...n.aisles, ...n.cross, n.ramp, ...buildingParts].flat()), Z);
+    if (!polygon) return null;
+    const inside = cores.filter((k) => polygonInside(k, polygon) || k.some((q) => pointInPolygon(q, polygon)));
+    const layout = garageLayout(polygon, inside, n.ramp, { ...props, arrangement: NET_ARRANGEMENT, spotAngle: null });
+    const per = layout.spots.length;
+    if (!per || layout.rampLinked === false) return null;
+    const levels = Math.min(Math.max(1, maxLevels), Math.max(1, Math.ceil(required / per)));
+    return { polygon, ramp: n.ramp, cores: inside, spotsPerLevel: per, levels, spots: per * levels, limited: per * levels < required, hint: NET_ARRANGEMENT };
+  };
+  const a = block && Math.abs(polygonArea(block)) > 200 ? tryIn(block) : null;
+  if (a && a.levels === 1 && !a.limited) return a;
+  const b = tryIn(Z);
+  if (!a) return b;
+  if (!b) return a;
+  // weniger Ebenen gewinnen, sonst die kleinere Garage
+  return b.levels < a.levels || (b.limited ? 0 : 1) > (a.limited ? 0 : 1) ? b : a;
 }
 
 /**

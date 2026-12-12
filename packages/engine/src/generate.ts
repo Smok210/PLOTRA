@@ -61,7 +61,7 @@ import {
   v,
   type V,
 } from './geometry.js';
-import { planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
+import { planGarageNet, NET_ARRANGEMENT, planGarageSized, garageSizeProps, planSurfaceParking, RAMP_SLOPE, type GaragePlan } from './garage.js';
 import { garageLevels } from './basement.js';
 import { sectionToTower } from './tower.js';
 import { coverageTerm, dropStraightCorners, floorBounds, formKey, generateCandidates, mitredParts, maxStories, pickDiverse, pickVariant, pointHouseSpec, rankLayouts, scoreLayouts, type Gaps, type Layout, type LayoutBuilding, type ScoredLayout, type Shape } from './layout.js';
@@ -1736,6 +1736,8 @@ export interface GarageJob {
   /** Gebäude der Zone (ihre Treppenhäuser werden Garagenkerne, ihre Keller verdrängen Plätze im 1. UG) */
   buildingIds: string[];
   seed: number;
+  /** Konzept 114: Umriss und Rampe aus dem Gassennetz (planGarageNet); ohne Ergebnis die bisherige Planung */
+  net?: boolean;
 }
 
 /** sammelt Garagenaufträge, solange generateOnParcel mit `deferGarage` läuft (die Engine rechnet synchron) */
@@ -1790,7 +1792,8 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
   const partQuads = c.partQuads;
   const need0 = required - provided;
   // Tiefgarage: Winkel automatisch je Abschnitt (garage.angle leer, Nutzer 02.12.2026) – der Winkel des ebenerdigen Parkens gilt hier nicht
-  let g: GaragePlan | null = planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, { ...lp, ...garageSizeProps({ ...lp, garage: { land: inputs.garageLand ?? null } }), spotAngle: null, land: inputs.garageLand ?? null });
+  const sizeProps = { ...lp, ...garageSizeProps({ ...lp, garage: { land: inputs.garageLand ?? null } }), spotAngle: null, land: inputs.garageLand ?? null };
+  let g: GaragePlan | null = (job.net ? planGarageNet(zone, partQuads, cores, streets, need0, maxLevels, sizeProps) : null) ?? planGarageSized(zone, partQuads, cores, streets, need0, maxLevels, sizeProps);
   const place = (g: GaragePlan) => {
     const area = polygonArea(g.polygon);
     push(
@@ -1803,7 +1806,7 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
         areaPerParkingSpot: Math.round((area / g.spotsPerLevel) * 1000) / 1000,
         ...lp,
       },
-      (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null, ...(g.hint ? { hint: g.hint } : {}) } }),
+      (rel) => ({ garage: { ramp: g.ramp ? g.ramp.map(rel) : null, cores: g.cores.map((k) => k.map(rel)), spotsPerLevel: g.spotsPerLevel, maxLevels, limited: g.limited, land: inputs.garageLand ?? null, ...(g.hint ? { hint: g.hint } : {}), ...(g.hint === NET_ARRANGEMENT ? { arrangement: NET_ARRANGEMENT } : {}) } }),
     );
   };
   // Vorrang Stellplätze: verdrängt die Nebenraumzone im 1. UG so viele Plätze, dass der Bedarf auch mit allen Ebenen
