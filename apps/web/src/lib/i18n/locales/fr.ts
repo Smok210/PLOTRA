@@ -5586,5 +5586,6 @@ const dict: Record<string, string> = {
   "Around the buildings": "Autour du bâtiment",
   "Cut line": "Ligne de coupe",
   "Drag a line across a unit to split it there. Hold Shift for a horizontal or vertical line.": "Tracez une ligne sur un logement pour le diviser à cet endroit. Avec Maj, horizontale ou verticale.",
+  "Snapped: {hint}": "Aimantée : {hint}",
 };
 export default dict;

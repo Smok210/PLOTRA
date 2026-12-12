@@ -7,7 +7,7 @@
   import type { BuildingObject, ParkingObject, Point2, PlotraObject } from '../lib/types';
   import type { BasementGarage } from '../lib/workspace/basementPlan';
   import { localOf, worldOf } from '@plotra/engine/basement';
-  import { followRamp, rampSiteOf, type RampSite } from '../lib/workspace/garageRamp';
+  import { followRamp, nearestSnap, rampSiteOf, rampSnapsOf, type RampSite, type RampSnap } from '../lib/workspace/garageRamp';
   import { formatNumber } from '../lib/util/math';
   import { t } from '../lib/i18n/index.svelte';
 
@@ -39,7 +39,9 @@
   const pathOf = (r: readonly [number, number][]) => r.map(([X, Y], i) => `${i ? 'L' : 'M'}${X.toFixed(3)} ${Y.toFixed(3)}`).join(' ') + 'Z';
   const items = $derived(garages.filter((g) => g.ramp && g.ramp.length === 4).map((g) => ({ id: g.id, ring: g.ramp!.map(([x, y]) => rot(x, y)) })));
 
-  let drag = $state<{ id: string; pointer: number; site: RampSite } | null>(null);
+  // `snaps`: zulässige Lagen rund um die Garage (Nutzer 13.12.2026: „an anderen Stellen einrasten“) – beim Ziehen als feine Umrisse
+  // sichtbar; liegt der Zeiger an einer unzulässigen Stelle, springt die Rampe an die nächste davon
+  let drag = $state<{ id: string; pointer: number; site: RampSite; snaps: RampSnap[] } | null>(null);
   let preview = $state<{ ring: [number, number][]; ramp: Point2[]; ok: boolean; label: string; at: [number, number] } | null>(null);
 
   function begin(e: PointerEvent, id: string) {
@@ -50,7 +52,7 @@
     const site = o ? rampSiteOf(o, objects) : null;
     if (!site) return;
     (e.currentTarget as Element).setPointerCapture(e.pointerId);
-    drag = { id, pointer: e.pointerId, site };
+    drag = { id, pointer: e.pointerId, site, snaps: rampSnapsOf(site) };
     preview = null;
   }
   function moveTo(e: PointerEvent) {
@@ -59,10 +61,22 @@
     const q = toPlan(e.clientX, e.clientY);
     if (!q) return;
     const loc = unrot(q.x, q.y);
-    const fr = followRamp(drag.site, W(loc));
+    const w = W(loc);
+    const fr = followRamp(drag.site, w);
     if (!fr) return;
-    const label = fr.problem === 'core' ? t('Ramp collides with a core') : fr.problem === 'street' ? t('The ramp must start at a street, not at a neighbouring plot') : fr.problem ? t('Ramp leaves the garage') : fr.under > 0.02 && fr.under < 0.9 ? t('Ramp partly under the building ({p} %)', { p: formatNumber(fr.under * 100, 0) }) : fr.parallel ? t('Ramp along the wall') : t('Ramp across the wall');
-    preview = { ring: fr.ramp.map(sheet), ramp: fr.ramp, ok: !fr.problem, label, at: [q.x, q.y] };
+    const hint = (under: number, parallel: boolean) => (under > 0.02 && under < 0.9 ? t('Ramp partly under the building ({p} %)', { p: formatNumber(under * 100, 0) }) : parallel ? t('Ramp along the wall') : t('Ramp across the wall'));
+    if (!fr.problem) {
+      preview = { ring: fr.ramp.map(sheet), ramp: fr.ramp, ok: true, label: hint(fr.under, fr.parallel), at: [q.x, q.y] };
+      return;
+    }
+    // unzulässig am Zeiger: an die nächste zulässige Lage einrasten
+    const sn = nearestSnap(drag.snaps, w);
+    if (sn) {
+      preview = { ring: sn.ramp.map(sheet), ramp: sn.ramp, ok: true, label: t('Snapped: {hint}', { hint: hint(sn.under, sn.parallel) }), at: [q.x, q.y] };
+      return;
+    }
+    const label = fr.problem === 'core' ? t('Ramp collides with a core') : fr.problem === 'street' ? t('The ramp must start at a street, not at a neighbouring plot') : t('Ramp leaves the garage');
+    preview = { ring: fr.ramp.map(sheet), ramp: fr.ramp, ok: false, label, at: [q.x, q.y] };
   }
   function end(e: PointerEvent) {
     if (!drag || e.pointerId !== drag.pointer) return;
@@ -75,6 +89,12 @@
 </script>
 
 <g class="ramp-edit" role="group" aria-label={t('Move the garage ramp')}>
+  {#if drag}
+    <!-- zulässige Lagen als feine Umrisse -->
+    {#each drag.snaps as sn, i (i)}
+      <path d={pathOf(sn.ramp.map(sheet))} fill="none" stroke={PAL.petrol100} stroke-opacity="0.35" stroke-width={px} stroke-dasharray={`${px * 4} ${px * 3}`} pointer-events="none" data-testid="ramp-snap" />
+    {/each}
+  {/if}
   {#if preview}
     <path d={pathOf(preview.ring)} fill={preview.ok ? PAL.petrol100 : PAL.orange500} fill-opacity="0.18" stroke={preview.ok ? PAL.petrol100 : PAL.orange500} stroke-width={px * 2} pointer-events="none" />
     <g pointer-events="none">

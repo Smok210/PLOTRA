@@ -55,3 +55,51 @@ export function autoRampOf(o: ParkingObject, objects: readonly PlotraObject[], f
 export function followRamp(s: RampSite, p: Point2) {
   return rampFollow(s.outline, s.cores, p, s.width, s.streets, s.buildings);
 }
+
+export type RampSnap = { ramp: Point2[]; parallel: boolean; under: number; centre: Point2 };
+
+/**
+ * Zulässige Rampenlagen rund um die Garage (Nutzer 13.12.2026: „Ein Verschieben der Rampe sollte möglich sein und an anderen Stellen
+ * einrasten“): entlang jeder Garagenkante im Abstand `step` die Längs- und die Querrampe der Engine (rampFollow), nur Lagen ohne
+ * Hindernis (Kern, außerhalb, keine Straße). Beim Ziehen springt die Rampe an die nächste davon, statt an einer unzulässigen Stelle
+ * nur zu warnen.
+ */
+export function rampSnapsOf(s: RampSite, step = 1.25): RampSnap[] {
+  const P = s.outline;
+  const out: RampSnap[] = [];
+  const seen = new Set<string>();
+  // Umlaufsinn: innen liegt links der Kante, wenn die Fläche positiv ist
+  const area = P.reduce((a, q, i) => a + q.x * P[(i + 1) % P.length]!.y - P[(i + 1) % P.length]!.x * q.y, 0);
+  const sg = area >= 0 ? 1 : -1;
+  for (let i = 0; i < P.length; i++) {
+    const a = P[i]!, b = P[(i + 1) % P.length]!;
+    const len = Math.hypot(b.x - a.x, b.y - a.y);
+    if (len < s.width) continue;
+    const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len }, n = { x: -u.y * sg, y: u.x * sg };
+    const steps = Math.max(1, Math.round(len / step));
+    for (let k = 0; k <= steps; k++) {
+      const t = (k / steps) * len;
+      // nahe der Wand → Längsrampe, weiter innen → Querrampe
+      for (const depth of [s.width / 2, 8]) {
+        const fr = rampFollow(s.outline, s.cores, { x: a.x + u.x * t + n.x * depth, y: a.y + u.y * t + n.y * depth }, s.width, s.streets, s.buildings);
+        if (!fr || fr.problem) continue;
+        const c = fr.ramp.reduce((m, q) => ({ x: m.x + q.x / fr.ramp.length, y: m.y + q.y / fr.ramp.length }), { x: 0, y: 0 });
+        const key = `${fr.parallel ? 'p' : 'q'}${Math.round(c.x * 2)}:${Math.round(c.y * 2)}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push({ ramp: fr.ramp, parallel: fr.parallel, under: fr.under, centre: c });
+      }
+    }
+  }
+  return out;
+}
+
+/** die zulässige Lage, deren Mitte dem Zeiger am nächsten liegt; Lagen ganz neben oder ganz unter einem Haus gehen vor (bis 2 m Umweg) */
+export function nearestSnap(snaps: readonly RampSnap[], p: Point2): RampSnap | null {
+  let best: RampSnap | null = null, bd = Infinity;
+  for (const c of snaps) {
+    const d = Math.hypot(c.centre.x - p.x, c.centre.y - p.y) + (c.under > 0.02 && c.under < 0.9 ? 2 : 0);
+    if (d < bd) { bd = d; best = c; }
+  }
+  return best;
+}
