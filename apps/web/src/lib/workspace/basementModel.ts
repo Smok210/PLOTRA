@@ -202,13 +202,35 @@ const ringOf = (ls: Ln[]): Pt[] | null => {
  * Stufen unter `tol` aus einem Ring (Nutzer 11.12.2026: „Wände haben viele Versprünge, auch die Außenwände“): eine kurze Kante zwischen
  * zwei gleichgerichteten Kanten mit weniger als `tol` Versatz entfällt, die kürzere Nachbarkante rückt auf die Linie der längeren
  */
-export function straighten(r: readonly (readonly number[])[], tol: number): Ring {
+export function straighten(r: readonly (readonly number[])[], tol: number, ang = 0.03): Ring {
+  // Splitterkanten der Flächenvereinigung (Millimeter bis wenige Zentimeter, z. B. an der Ecke von Haus und Tiefgarage) zuerst: an
+  // ihnen scheiterte ringOf (gleichgerichtete Nachbarn mit 1 cm Versatz haben keinen Schnittpunkt), und der Umriss blieb unbegradigt
+  const clean: Pt[] = [];
+  for (const q of r as readonly Pt[]) if (!clean.length || Math.hypot(q[0] - clean[clean.length - 1]![0], q[1] - clean[clean.length - 1]![1]) >= 0.05) clean.push(q);
+  while (clean.length > 3 && Math.hypot(clean[0]![0] - clean[clean.length - 1]![0], clean[0]![1] - clean[clean.length - 1]![1]) < 0.05) clean.pop();
+  if (clean.length >= 3 && clean.length < r.length && ringOf(linesOf(clean))) r = clean;
   let ls = linesOf(r);
   for (let it = 0; it < 40 && ls.length > 4; it++) {
     let done = true;
     for (let j = 0; j < ls.length; j++) {
       const a = ls[(j - 1 + ls.length) % ls.length]!, e = ls[j]!, b = ls[(j + 1) % ls.length]!;
-      if (e.L >= tol || Math.abs(cross(a.u, b.u)) > 0.03 || dot(a.u, b.u) < 0) continue;
+      // Knick: Kante fast in der Flucht eines Nachbarn (Hausachse und Garagenachse wenige Grad verdreht – der Generator schließt
+      // Raumkanten mit einem Stück in der anderen Richtung an), höchstens 20 cm aus dessen Linie: sie entfällt, die Nachbarn treffen
+      // sich direkt
+      if (ang > 0.03 && e.L < 3 && [a, b].some((n) => Math.abs(cross(e.u, n.u)) < ang && dot(e.u, n.u) > 0 && n.L > e.L && e.L * Math.abs(cross(e.u, n.u)) < 0.2) && Math.abs(cross(a.u, b.u)) > 0.3) {
+        const before = ringOf(ls);
+        const pts = ringOf(ls.filter((l) => l !== e));
+        if (pts && before && Math.abs(Math.abs(area2(pts)) - Math.abs(area2(before))) < 1) { ls = linesOf(pts); done = false; break; }
+      }
+      // Zipfel: zwei fast gegenläufige Kanten mit kurzer Kappe (halber Meter Streifen längs einer Wand) – Kappe und kürzere Kante
+      // entfallen, die Kante davor läuft bis zur längeren durch
+      if (ang > 0.03 && e.L < tol && dot(a.u, b.u) < 0 && Math.abs(cross(a.u, b.u)) < ang) {
+        const short = a.L < b.L ? a : b;
+        const before = ringOf(ls);
+        const pts = short.L < 3 && ls.length > 5 ? ringOf(ls.filter((l) => l !== e && l !== short)) : null;
+        if (pts && before && Math.abs(Math.abs(area2(pts)) - Math.abs(area2(before))) < 1.5) { ls = linesOf(pts); done = false; break; }
+      }
+      if (e.L >= tol || Math.abs(cross(a.u, b.u)) > ang || dot(a.u, b.u) < 0) continue;
       const off = Math.abs(cross(a.u, sub(b.p, a.p)));
       if (off >= tol || off < 1e-3) continue;
       const keep = a.L >= b.L ? a : b;
@@ -234,10 +256,35 @@ const OVERLAP_MAX = 0.25;
  * Raums liegt (größere Räume zuerst), rückt auf deren Linie; die Wandbildung legt deckungsgleiche Linien zu einer Wand zusammen.
  */
 function snapRooms(lv: BasementLevel): BasementLevel {
-  const outline = lv.outline.map((r) => straighten(r, GAP_MAX));
+  const closed = (q: readonly (readonly number[])[]): Polygon => [[...q.map((x) => [x[0]!, x[1]!] as [number, number]), [q[0]![0]!, q[0]![1]!]]];
+  const biggest = (mp: Polygon[]): Ring | null => {
+    const best = mp.map((pg) => pg[0]!).sort((x, y) => Math.abs(area2(y)) - Math.abs(area2(x)))[0];
+    if (!best || best.length < 4) return null;
+    const pts = best.slice(0, -1).map((x) => rp([x[0], x[1]]));
+    return (area2(pts) < 0 ? pts.reverse() : pts) as Ring;
+  };
+  // Umriss ohne Fassadenvorsprünge des Hauses darüber (Nutzer 11.12.2026: „Vor- und Rücksprünge“ – ein halber Meter Risalit ist im UG
+  // nur Stufe in der Außenwand). Wo ein Treppenkern über die begradigte Linie ragt, bleibt genau sein Rechteck stehen: die Treppe
+  // braucht den Platz, und die Außenwand ist dort die Kernwand (vorher lagen Kern- und Außenwand nebeneinander)
+  const outline = lv.outline.map((r0) => {
+    const r = straighten(r0, GAP_MAX);
+    if (r === r0) return r0;
+    const out = lv.cores.filter((c) => c.some((p) => !pointInRing(p as P, r) && !r.some((a, i) => lineDist(p as Pt, a as Pt, r[(i + 1) % r.length] as Pt).d < 0.05)) && c.some((p) => pointInRing(p as P, r)));
+    if (!out.length) return r;
+    try { return biggest(polygonClipping.union(closed(r), ...out.map(closed))) ?? r; } catch { return r; }
+  });
+  // Räume enden am begradigten Umriss (ihre Kante lag sonst auf dem entfallenen Vorsprung, außerhalb der Außenwand)
+  const changed = outline.some((r, i) => r !== lv.outline[i]);
+  const clip = <T extends { ring: Ring }>(room: T): T => {
+    if (!changed || outline.length !== 1 || room.ring.every((p) => pointInRing(p, outline[0]!))) return room;
+    try { const c = biggest(polygonClipping.intersection(closed(room.ring), closed(outline[0]!))); return c ? { ...room, ring: c } : room; } catch { return room; }
+  };
+  lv = { ...lv, rooms: lv.rooms.map(clip), otherRooms: lv.otherRooms.map(clip) };
   const targets: Ln[] = [...outline.flatMap((r) => linesOf(r)), ...lv.cores.flatMap((r) => linesOf(r))];
-  const snapRing = (r: Ring): Ring => {
-    const ls = linesOf(straighten(r, GAP_MAX)).map((l) => ({ ...l }));
+  const flush: Ln[] = lv.coreDraw.some((c) => c.style === 'wallCore') ? lv.cores.flatMap((r) => linesOf(inset(r, CORE_WALL))) : [];
+  const snapRing = (r: Ring, withFlush = true): Ring => {
+    const base = straighten(r, GAP_MAX, 0.13) as Pt[];
+    const ls = linesOf(base).map((l) => ({ ...l }));
     for (const l of ls) {
       if (l.L < 0.3) continue;
       const nOut: Pt = [l.u[1], -l.u[0]];
@@ -252,10 +299,26 @@ function snapRooms(lv: BasementLevel): BasementLevel {
         if (ov < Math.min(0.5, l.L * 0.5)) continue;
         if (best === null || Math.abs(d) < Math.abs(best)) best = d;
       }
+      // keine Kante daneben: bündig in die Flucht einer Kernwand, die an die Kante anschließt (die Bandkante lief sonst einen halben
+      // Meter versetzt auf die Kernecke zu und sprang kurz davor zurück)
+      if (best === null && l.L >= 0.8 && withFlush)
+        for (const t of flush) {
+          if (Math.abs(cross(l.u, t.u)) > 0.035) continue;
+          const d = dot(nOut, sub(t.p, l.p));
+          // der Raum wird höchstens 30 cm größer (sonst in die Fahrgasse), bis 1 m kleiner
+          if (Math.abs(d) < 0.005 || d > 0.3 || d < -1) continue;
+          const s0 = dot(l.u, sub(t.p, l.p)), s1 = s0 + dot(l.u, t.u) * t.L;
+          const gap = Math.max(Math.min(s0, s1) - l.L, -Math.max(s0, s1));
+          if (gap > 1.2) continue;
+          if (best === null || Math.abs(d) < Math.abs(best)) best = d;
+        }
       if (best !== null) l.p = [l.p[0] + nOut[0] * best, l.p[1] + nOut[1] * best];
     }
     const pts = ringOf(ls);
-    if (!pts) return r;
+    // nahezu gleichgerichtete Nachbarkanten schneiden sich nach dem Verschieben weit weg (Zipfel): jede Ecke bleibt höchstens 1,2 m
+    // neben dem bisherigen Rand, sonst ohne die Flucht bzw. unverändert
+    const near = (q: Pt) => base.some((a, i) => { const b = base[(i + 1) % base.length]!; const k = lineDist(q, a, b); const t = Math.max(0, Math.min(1, k.s)); return Math.hypot(q[0] - (a[0] + (b[0] - a[0]) * t), q[1] - (a[1] + (b[1] - a[1]) * t)) < 1.2; });
+    if (!pts || !pts.every(near)) return withFlush ? snapRing(r, false) : (base as Ring);
     targets.push(...linesOf(pts));
     return pts as Ring;
   };
@@ -316,7 +379,10 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
   // Stücke auf der Außenwand entfallen; Enden an der Außenwand bis zu deren Achse
   // Spiel 30 cm: Hauskanten stehen oft leicht schräg zum Umriss (0,5°), die Raumkante lief dann 19…27 cm vor der Außenwand als eigene
   // Wand mit Schlitz (Nutzer 11.12.2026: „Versprünge, auch die Außenwände“)
-  const onOuter = (s: Seg) => outer.some((o) => { const da = lineDist(s.a, o.a, o.b), db = lineDist(s.b, o.a, o.b); const pad = 0.3 / da.L; return da.d < o.thickness / 2 + 0.3 && db.d < o.thickness / 2 + 0.3 && da.s > -pad && da.s < 1 + pad && db.s > -pad && db.s < 1 + pad; });
+  // nur Stücke längs der Außenwand: ein kurzes Querstück (Raumende 50 cm vor der Fassade) liegt auch ganz im Spiel, schließt aber den
+  // Raum – ohne es blieb der Raum offen und fiel der Garage zu
+  const along = (s: Seg, o: FpModelWall) => { const L = len(sub(s.b, s.a)); return L < 0.3 || Math.abs(cross(sub(s.b, s.a), sub(o.b, o.a))) / (L * len(sub(o.b, o.a))) < 0.5; };
+  const onOuter = (s: Seg) => outer.some((o) => { const da = lineDist(s.a, o.a, o.b), db = lineDist(s.b, o.a, o.b); const pad = 0.3 / da.L; return along(s, o) && da.d < o.thickness / 2 + 0.3 && db.d < o.thickness / 2 + 0.3 && da.s > -pad && da.s < 1 + pad && db.s > -pad && db.s < 1 + pad; });
   const snap = (p: Pt, dir: Pt): Pt => {
     for (const o of outer) {
       const q = lineDist(p, o.a, o.b);
@@ -330,7 +396,61 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
     const u0 = sub(s.b, s.a), L0 = len(u0);
     if (L0 < 0.05 || onOuter(s)) continue;
     const u: Pt = [u0[0] / L0, u0[1] / L0];
-    kept.push({ ...s, a: snap(s.a, u), b: snap(s.b, u) });
+    let a = snap(s.a, u), b = snap(s.b, u);
+    // kurzes Querstück vor der Außenwand: beide Enden lägen auf demselben Punkt der Achse – nur das wandnahe Ende rückt
+    if (len(sub(b, a)) < 0.05) {
+      const da = len(sub(a, s.a)), db = len(sub(b, s.b));
+      if (da > db) a = s.a; else b = s.b;
+    }
+    kept.push({ ...s, a, b });
+  }
+  // Bandwand dicht neben einer Kernwand (Raumkante in Garagenrichtung, Kern in Hausrichtung, unter 1° verdreht: die Kante lief
+  // 25…35 cm vor der Kernwand her – doppelte Wand, Nutzer 11.12.2026): über die Länge des Kerns ist die Kernwand die Raumwand, die
+  // Stücke davor und dahinter enden an den Kernecken
+  {
+    const coreEdges = lv.cores.flatMap((c) => c.map((p, i) => [p as Pt, c[(i + 1) % c.length] as Pt] as [Pt, Pt]));
+    for (let i = kept.length - 1; i >= 0; i--) {
+      const s = kept[i]!;
+      if (s.kind !== 'innen' || s.t < WALL) continue;
+      const Ls = len(sub(s.b, s.a));
+      if (Ls < 1) continue;
+      const us: Pt = [(s.b[0] - s.a[0]) / Ls, (s.b[1] - s.a[1]) / Ls];
+      for (const [p, q] of coreEdges) {
+        const Lc = len(sub(q, p));
+        if (Lc < 1 || Math.abs(cross(us, sub(q, p))) / Lc > 0.035) continue;
+        // Kernecken längs der Wand
+        const tp = dot(us, sub(p, s.a)), tq = dot(us, sub(q, s.a));
+        const t0 = Math.min(tp, tq), t1 = Math.max(tp, tq);
+        if (t0 < -0.3 || t1 > Ls + 0.3) continue;
+        const dp = Math.abs(cross(us, sub(p, s.a))), dq = Math.abs(cross(us, sub(q, s.a)));
+        if (Math.max(dp, dq) > 0.45 || Math.max(dp, dq) < 0.03) continue;
+        const c0 = tp < tq ? p : q, c1 = tp < tq ? q : p;
+        const parts: Seg[] = [];
+        if (t0 > 0.3) parts.push({ ...s, a: s.a, b: rp(c0) });
+        if (Ls - t1 > 0.3) parts.push({ ...s, a: rp(c1), b: s.b });
+        kept.splice(i, 1, ...parts);
+        break;
+      }
+    }
+  }
+  // Wände fast in einer Flucht (Raumkanten zweier Räume wenige Zentimeter nebeneinander, z. B. Schleuse und Band): die bewegliche
+  // rückt auf die Linie der festen bzw. der längeren – sonst zwei Wände mit Schlitz statt einer
+  for (const s of kept) {
+    if (s.kind !== 'innen') continue;
+    const Ls = len(sub(s.b, s.a));
+    if (Ls < 0.3) continue;
+    for (const o of kept) {
+      if (o === s) continue;
+      const Lo = len(sub(o.b, o.a));
+      if (!(o.kind === 'aussen' || Lo > Ls) || Lo < 0.5) continue;
+      if (Math.abs(cross(sub(s.b, s.a), sub(o.b, o.a))) / (Ls * Lo) > 0.03) continue;
+      const qa = lineDist(s.a, o.a, o.b), qb = lineDist(s.b, o.a, o.b);
+      if (Math.max(qa.d, qb.d) > 0.2 || Math.max(qa.d, qb.d) < 1e-4) continue;
+      if (Math.min(1, Math.max(qa.s, qb.s)) - Math.max(0, Math.min(qa.s, qb.s)) < 0.1 / Lo) continue;
+      const on = (t: number): Pt => rp([o.a[0] + (o.b[0] - o.a[0]) * t, o.a[1] + (o.b[1] - o.a[1]) * t]);
+      s.a = on(qa.s); s.b = on(qb.s);
+      break;
+    }
   }
   // Endpunkte bis 2 cm zusammenlegen (der Generator liefert Raumkanten, die um Millimeter versetzt aufeinanderliegen – sonst zwei
   // Wände übereinander, die sich gegenseitig blockieren)
@@ -368,12 +488,18 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
   let walls0: FpModelWall[] = [...outer, ...[...pieces.values()].map((s, i): FpModelWall => ({ id: `u${i + 1}`, a: s.a, b: s.b, thickness: s.t, kind: s.kind, tragend: s.kind === 'aussen' }))];
   // frei endende kurze Stücke (Stummel an Kernecken, Nutzer 11.12.2026: „Wände haben viele Versprünge“): ein Ende trifft weder ein
   // anderes Wandende noch eine andere Wand – im UG schließen alle Wände Räume, ein solches Stück ist Rest der Kantenzerlegung
-  for (let it = 0; it < 4; it++) {
+  const pruneStubs = (): boolean => {
+   let any = false;
+   for (let it = 0; it < 4; it++) {
     const joined = (p: Pt, self: FpModelWall) => walls0.some((o) => o !== self && (Math.hypot(o.a[0] - p[0], o.a[1] - p[1]) < 0.03 || Math.hypot(o.b[0] - p[0], o.b[1] - p[1]) < 0.03 || (() => { const q = lineDist(p, o.a, o.b); return q.d < 0.03 && q.s > -0.01 && q.s < 1.01; })()));
     const stubs = new Set(walls0.filter((w) => !w.id.startsWith('w') && len(sub(w.b, w.a)) < 0.6 && (!joined(w.a, w) || !joined(w.b, w))).map((w) => w.id));
     if (!stubs.size) break;
     walls0 = walls0.filter((w) => !stubs.has(w.id));
-  }
+    any = true;
+   }
+   return any;
+  };
+  pruneStubs();
   // Innenwände dicht neben einer Außenwand (Raumkante des Bands 20 cm neben der Fassade): der Streifen dazwischen hat keine lichte
   // Fläche, sein Raum fand im Graphen keine Fläche, und der Editor lehnte im ganzen UG jede Änderung ab (Nutzer 11.12.2026: „Wände im
   // UG lassen sich nicht löschen“) – solche Wände entfallen, wenn sie auf ganzer Länge an Außenwänden liegen
@@ -381,7 +507,7 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
     const outer = walls0.filter((w) => w.kind === 'aussen');
     const near = (p: Pt, w: FpModelWall) => outer.some((o) => { const q = lineDist(p, o.a, o.b); return q.d < (o.thickness + w.thickness) / 2 + 0.05 && q.s > -0.02 && q.s < 1.02; });
     const dup = new Set(walls0.filter((w) => w.kind === 'innen' && !w.id.startsWith('w') && len(sub(w.b, w.a)) > 0.6 && [0.1, 0.3, 0.5, 0.7, 0.9].every((k) => near([w.a[0] + (w.b[0] - w.a[0]) * k, w.a[1] + (w.b[1] - w.a[1]) * k], w))).map((w) => w.id));
-    if (dup.size) walls0 = walls0.filter((w) => !dup.has(w.id));
+    if (dup.size) { walls0 = walls0.filter((w) => !dup.has(w.id)); pruneStubs(); }
   }
   let { faces } = graphAndFaces(walls0 as never);
   // Splitterflächen (< 0,3 m², z. B. 25-cm-Streifen zwischen Raumkanten des Generators) blieben Löcher ohne Raum und blockierten die
@@ -389,7 +515,10 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
   for (let it = 0; it < 8; it++) {
     // auch Streifen ohne lichte Fläche (schmaler als die Wände, z. B. Raumkante 10 cm neben der Außenwand): der Raum darin hatte keine
     // Fläche im Graphen, und der Editor lehnte im ganzen UG jede Änderung ab (Nutzer 11.12.2026: „Wände im UG lassen sich nicht löschen“)
-    const tiny = faces.filter((f) => f.area > 0 && (f.area < 0.3 || !f.clear?.length) && pointInRing(faceSeed(f) as P, outlineRing));
+    // … und Keile (mittlere Breite unter 35 cm zwischen den Achsen: zwei Raumkanten wenige Grad verdreht nebeneinander, wo Haus- und
+    // Garagenachse nicht gleich laufen) – eine der beiden Wände entfällt
+    const thin = (f: Face) => { const a = f.axis as Pt[]; let per = 0; for (let i = 0; i < a.length; i++) per += len(sub(a[(i + 1) % a.length]!, a[i]!)); return per > 0 && (2 * f.area) / per < 0.35; };
+    const tiny = faces.filter((f) => f.area > 0 && (f.area < 0.3 || !f.clear?.length || thin(f)) && pointInRing(faceSeed(f) as P, outlineRing));
     const drop = new Set<string>();
     for (const f of tiny) {
       // Kernwände und Wände fremder Räume bleiben (sonst fiel die lange Kernwand neben einem Eckzwickel weg)
@@ -398,6 +527,26 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
     }
     if (!drop.size) break;
     walls0 = walls0.filter((w) => !drop.has(w.id));
+    pruneStubs();
+    ({ faces } = graphAndFaces(walls0 as never));
+  }
+
+  // Wände, die nichts trennen (Nutzer 11.12.2026: „Vor- und Rücksprünge“): auf beiden Seiten dieselbe Fläche – Stummel an Kernecken
+  // und Reste der Kantenzerlegung, die als Wandknubbel in den Raum ragten
+  for (let it = 0; it < 4; it++) {
+    // an mehreren Stellen und in zwei Abständen geprüft: mit halber Wandstärke Abstand allein lag der Punkt an einer spitzen Ecke
+    // schon hinter der Nachbarwand, und eine Wand, die den Raum schließt, galt als überflüssig
+    const side = (w: FpModelWall, sgn: 1 | -1, k: number, off: number) => {
+      const d = sub(w.b, w.a), L = len(d) || 1;
+      const m: Pt = [w.a[0] + d[0] * k - (d[1] / L) * sgn * off, w.a[1] + d[1] * k + (d[0] / L) * sgn * off];
+      // kleinste Fläche: Kern und Schleuse stehen als Insel in der Garagenfläche, deren Umriss sie mit umfasst
+      return faces.filter((f) => f.area > 0 && f.wallIds.includes(w.id) && pointInRing(m as P, f.axis as never)).sort((x, y) => x.area - y.area)[0];
+    };
+    const same = (w: FpModelWall) => [0.3, 0.5, 0.7].every((k) => [0.06, w.thickness / 2 + 0.05].every((off) => { const l = side(w, 1, k, off), r = side(w, -1, k, off); return !!l && l === r; }));
+    const idle = new Set(walls0.filter((w) => !w.id.startsWith('w') && w.kind === 'innen' && same(w)).map((w) => w.id));
+    if (!idle.size) break;
+    walls0 = walls0.filter((w) => !idle.has(w.id));
+    pruneStubs();
     ({ faces } = graphAndFaces(walls0 as never));
   }
 
@@ -434,7 +583,8 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
   const faceSide = (w: FpModelWall, side: 1 | -1): R | undefined => {
     const d = sub(w.b, w.a), L = len(d) || 1;
     const m: Pt = [(w.a[0] + w.b[0]) / 2 - (d[1] / L) * side * (w.thickness / 2 + 0.05), (w.a[1] + w.b[1]) / 2 + (d[0] / L) * side * (w.thickness / 2 + 0.05)];
-    return rs.find((r) => r.f.wallIds.includes(w.id) && pip(m, r.f.axis as Pt[]));
+    // kleinste Fläche: ein frei stehender Kern mit Schleuse liegt als Insel im Umriss der Garagenfläche
+    return rs.filter((r) => r.f.wallIds.includes(w.id) && pip(m, r.f.axis as Pt[])).sort((x, y) => x.f.area - y.f.area)[0];
   };
   const walls: FpModelWall[] = walls0.map((w) => {
     const L = faceSide(w, 1), Rr = faceSide(w, -1);
