@@ -30,6 +30,9 @@
         S.R = r; S.V = V;
         cancelAnimationFrame(V.raf); // eigener Takt: gezeichnet wird nur für eine Karte, die sich geändert hat
         V.renderer.setPixelRatio(1); V.resize();
+        // Schatten (4096², ganze Szene) nicht in jedem Bild neu: das Licht steht fest, neu gerechnet wird nur,
+        // wenn sich Objekte, Boden oder Gelände ändern (tick, theme) – spart rund ein Drittel je Bild
+        V.renderer.shadowMap.autoUpdate = false; V.renderer.shadowMap.needsUpdate = true;
         if (small) V.aoEnabled = false;
         const oa = r.data.calls.find((c) => c[0] === 'setObjects')[1];
         const all = r.revive(oa[0]);
@@ -43,7 +46,7 @@
           i.src = base + n; }));
         let thm = false;
         const theme = () => { const dk = document.documentElement.dataset.theme === 'dark'; if (dk === thm) return; thm = dk; V.setTheme(dk);
-          const redo = () => { S.cards.forEach((c) => (c.dirty = true)); kick(S); };
+          const redo = () => { V.renderer.shadowMap.needsUpdate = true; S.cards.forEach((c) => (c.dirty = true)); kick(S); };
           ['setGround', 'setSurround'].forEach((fn) => { const a = call(fn); if (!a || !a[2] || !a[2].__canvas) return;
             canv(a[2].__canvas.replace('.webp', dk ? '-dunkel.webp' : '.webp')).then((c) => { if (!c || thm !== dk) return; V[fn](a[0], a[1], c, a[3]); redo(); }); });
           redo(); };
@@ -177,7 +180,12 @@
   }
 
 
-  const kick = (S) => { if (!S.raf && S.st === 2) S.raf = requestAnimationFrame(() => tick(S)); };
+  const kick = (S) => { if (!S.raf && S.st === 2) S.raf = requestAnimationFrame((t) => tick(S, t)); };
+  /* Takt der Karten: je Bild des Browsers höchstens eine Karte, jede Karte höchstens 30-mal je Sekunde.
+     Ein Bild der Szene kostet rund 950 000 Dreiecke; zwei Karten im selben Bild bei 60 Hz sprengen die 16 ms,
+     dann ruckelt das Scrollen der ganzen Seite. Die Zeiger der Karten sind HTML und laufen weiter mit vollem Takt. */
+  const GAP = 28;
+  const wants = (c) => (c.dirty || c.settle) && (c.visible || !c.shown);
 
   function setCam(S, c) {
     const V = S.V, k = c.cam, az = (k.az * Math.PI) / 180, po = (k.polar * Math.PI) / 180, t = V.controls.target;
@@ -207,10 +215,14 @@
     if (!c.shown) { c.shown = true; c.onReady && c.onReady(); }
   }
 
-  function tick(S) {
+  function tick(S, t) {
     S.raf = 0;
     if (S.st !== 2) return;
     const V = S.V, cards = S.cards;
+    // die Karte, die am längsten nicht gezeichnet wurde; ist sie noch nicht wieder dran, wartet alles ein Bild
+    let next = null, more = false;
+    cards.forEach((c) => { if (!wants(c)) return; if (next) more = true; if (!next || (c.last || 0) < (next.last || 0)) next = c; });
+    if (next && t - (next.last || 0) < GAP) { kick(S); return; }
     const objs = [];
     cards.forEach((c) => { const o = c.objects ? c.objects() : null; if (o) objs.push(...o); });
     // Geländemodellierung der Karten: neue Höhenfunktion, Boden neu angehoben (previewGround), aufgelegte Flächen neu gebaut
@@ -223,16 +235,24 @@
       const nb = boxOf(mods), ob = S.modBox, box = nb && ob ? { x0: Math.min(nb.x0, ob.x0), y0: Math.min(nb.y0, ob.y0), x1: Math.max(nb.x1, ob.x1), y1: Math.max(nb.y1, ob.y1) } : nb || ob;
       relift(V, V.relief, box);
       S.modBox = nb;
+      S.stale = true; // Schatten auf dem neuen Gelände: erst wenn es ruht
       S.objKey = '';
     }
     const sel = [];
     cards.forEach((c) => { const x = c.selected ? c.selected() : null; if (x) sel.push(...x); });
     const key = JSON.stringify(objs) + sel.join();
-    if (key !== S.objKey) { S.objKey = key; V.setObjects([...S.BASE, ...objs], { ...S.OPTS, selectedIds: new Set(sel) }); cards.forEach((c) => (c.dirty = true)); }
-    let any = false;
-    cards.forEach((c) => { if (c.dirty && (c.visible || !c.shown)) { render(S, c, true); any = true; } });
-    // Eckverschattung, sobald nichts mehr läuft
-    if (any) { clearTimeout(S.aoT); S.aoT = setTimeout(() => { if (S.st === 2 && V.aoEnabled) cards.forEach((c) => c.shown && c.visible && render(S, c, false)); }, 260); }
+    if (key !== S.objKey) { S.objKey = key; V.setObjects([...S.BASE, ...objs], { ...S.OPTS, selectedIds: new Set(sel) }); V.renderer.shadowMap.needsUpdate = true; S.stale = false; cards.forEach((c) => (c.dirty = true)); if (!next) cards.forEach((c) => { if (!next && wants(c)) next = c; else if (wants(c)) more = true; }); else more = true; }
+    if (next) {
+      next.last = t;
+      if (next.dirty) {
+        next.settle = false;
+        render(S, next, true);
+        // Schatten nachziehen, sobald das Gelände ruht (die Eckverschattung ist in jedem Bild schon enthalten)
+        clearTimeout(S.aoT);
+        S.aoT = setTimeout(() => { if (S.st !== 2 || !S.stale) return; S.stale = false; V.renderer.shadowMap.needsUpdate = true; cards.forEach((c) => { if (c.shown && c.visible) c.settle = true; }); kick(S); }, 260);
+      } else { next.settle = false; render(S, next, false); }
+    }
+    if (more) kick(S);
   }
 
   /** Karte anmelden: { scene: 'feat' | 'ter', canvas, cam, objects(), draw(), ghosts(), mods(), selected(), after() } → Steuerung */
