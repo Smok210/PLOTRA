@@ -104,7 +104,9 @@
         for (let i = 0; i < 300 && performance.now() - rolled < 500; i++) await new Promise((res) => setTimeout(res, 100));
       };
       // die Zeichenschleife des Betrachters ruht, bis die Szene steht (sonst rechnet sie Bilder der halbfertigen Szene)
-      const hold = (V) => { if (V.loop) { V.held = true; cancelAnimationFrame(V.raf); } };
+      // Shader-Programme festhalten (siehe feat-3d.js): sonst übersetzt three sie bei jedem Schrittwechsel neu
+      const keep = (R) => { const draw = R.render.bind(R); R.render = (sc, cam) => { draw(sc, cam); const P = R.info.programs; if (P) for (let i = 0; i < P.length; i++) if (!P[i].__keep) { P[i].__keep = true; P[i].usedTimes++; } }; };
+      const hold = (V) => { keep(V.renderer); if (V.loop) { V.held = true; cancelAnimationFrame(V.raf); } };
       import(base + 'plotra-scene.js?v=' + (o.el.dataset.v || '1')).then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096, step, view: hold,
         args: (k, a) => (k === 'setTheme' ? [dk0] : a), rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n) })).then(async (r) => {
         // Shader vorab übersetzen, dann erst – bei stehender Seite – die Zeichenschleife starten

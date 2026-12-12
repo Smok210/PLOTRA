@@ -16,8 +16,8 @@
   /* Atempause beim Laden: ein Bild abwarten; solange keine Karte der Szene zu sehen ist (Vorladen), zusätzlich
      warten, bis die Seite nicht mehr rollt – so fällt kein Ladeschritt in eine Scrollbewegung. Das gilt auch, wenn
      die Karte schon im Bild ist: bis die Seite steht, zeigt sie ihren Lageplan (höchstens 30 s Warten je Schritt). */
-  let rolled = 0, fast = 0, lastY = scrollY;
-  addEventListener('scroll', () => { rolled = performance.now(); const y = scrollY; if (Math.abs(y - lastY) >= 2) fast = rolled; lastY = y; }, { passive: true });
+  let rolled = 0;
+  addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true }); // jede Bewegung zählt, auch langsames Rollen
   const frame = () => new Promise((r) => { let d = 0; const go = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); });
   async function pause(S) {
     await frame();
@@ -66,6 +66,7 @@
         // wenn sich Objekte, Boden oder Gelände ändern (tick, theme) – spart rund ein Drittel je Bild
         V.renderer.shadowMap.autoUpdate = false; V.renderer.shadowMap.needsUpdate = true;
         if (small) V.aoEnabled = false;
+        keep(V.renderer);
         const oa = r.data.calls.find((c) => c[0] === 'setObjects')[1];
         const all = r.revive(oa[0]);
         S.OPTS = { ...r.revive(oa[1]), selectedId: null, selectedIds: undefined, hoverId: null };
@@ -216,6 +217,13 @@
   }
 
 
+  /* Shader-Programme festhalten: jeder Demo-Schritt ersetzt Objekte samt Material; fällt dabei der letzte Nutzer
+     eines Programms weg, verwirft three es und übersetzt es beim nächsten Schritt neu – bis zu 50 Übersetzungen je
+     Sekunde, ein Kartenbild kostete so 12 statt 2 ms. Ein zusätzlicher Nutzer je Programm verhindert das. */
+  function keep(R) {
+    const draw = R.render.bind(R);
+    R.render = (sc, cam) => { draw(sc, cam); const P = R.info.programs; if (P) for (let i = 0; i < P.length; i++) if (!P[i].__keep) { P[i].__keep = true; P[i].usedTimes++; } };
+  }
   const kick = (S) => { if (!S.raf && S.st === 2) S.raf = requestAnimationFrame((t) => tick(S, t)); };
   /* Takt der Karten: je Bild des Browsers höchstens eine Karte, jede Karte höchstens 30-mal je Sekunde.
      Ein Bild der Szene kostet rund 950 000 Dreiecke; zwei Karten im selben Bild bei 60 Hz sprengen die 16 ms,
@@ -261,7 +269,7 @@
     if (next && t - (next.last || 0) < GAP) { kick(S); return; }
     // Solange die Seite rollt, wird nicht gezeichnet: ein Bild der Szene kostet 6–10 ms, bei 120 Hz bleiben dem
     // Scrollen (Lenis, Hauptthread) nur 8 ms je Bild. Die Karten holen den Stand nach, sobald die Seite steht.
-    if (next && performance.now() - fast < 140) { kick(S); return; }
+    if (next && performance.now() - rolled < 140) { kick(S); return; }
     const objs = [];
     cards.forEach((c) => { const o = c.objects ? c.objects() : null; if (o) objs.push(...o); });
     // Geländemodellierung der Karten: neue Höhenfunktion, Boden neu angehoben (previewGround), aufgelegte Flächen neu gebaut
