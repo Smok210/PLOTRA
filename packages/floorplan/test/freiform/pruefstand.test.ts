@@ -20,17 +20,20 @@ function building(poly: { x: number; y: number }[]) {
 }
 
 /** Punkthaus-Arm: Ersatzkette fanArm → fanArm.alt … wie der Server (FAN_MAX_ALT) */
-function planFanArm(g: BlockGeometry): boolean {
-  let spec = (g as { fanArm?: { alt?: unknown } }).fanArm;
-  for (let n = 0; spec && n < 12; n++) {
+function planFanArm(g: BlockGeometry): { ok: boolean; why: string } {
+  let spec = (g as { fanArm?: { alt?: unknown; unitType?: string; plateMode?: string; storage?: boolean } }).fanArm;
+  const why: string[] = [];
+  for (let n = 0; spec && n < 16; n++) {
     const a = blockToGenInputs({ ...g, fanArm: spec } as BlockGeometry, { state: 'SN', effort: 'normal' });
+    const tag = `${spec.unitType ?? '?'}/${spec.plateMode ?? 'L'}${(spec as { plateAreaF?: number }).plateAreaF ?? ''}`;
     if (a.ok) {
       const plans = a.parts.map((p) => placeDTO(resultToDTO(generate({ ...p.input, pipeline: 'v2' as const }, { caches: newCaches() } as never), IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null, maxVariants: 3 }), p.frame, p.skew));
-      if (plans.every((p) => p.variants.some((v) => v.conform !== false))) return true;
-    }
+      if (plans.every((p) => p.variants.some((v) => v.conform !== false))) return { ok: true, why: '' };
+      why.push(`${tag}:${plans.map((p) => String((p as { notice_de?: string }).notice_de ?? `${p.variants.length} Var. nicht konform`).slice(0, 260)).join('/')}`);
+    } else why.push(`${tag}:${(a as { reason_de?: string }).reason_de ?? 'nicht ok'}`);
     spec = (spec as { alt?: unknown }).alt as typeof spec;
   }
-  return false;
+  return { ok: false, why: why.join(' | ') };
 }
 
 export interface Row { name: string; divided: boolean; parts: string; blocks: number; planned: number; note: string }
@@ -54,7 +57,11 @@ describe.skipIf(!sel && !withPlans && !process.env.FREIFORM_SET)('Prüfstand Fre
             blocks++;
             let why = '';
             let ok: boolean;
-            if ((g as { fanArm?: unknown }).fanArm) ok = planFanArm(g);
+            if ((g as { fanArm?: unknown }).fanArm) {
+              const fa = planFanArm(g);
+              ok = fa.ok;
+              if (process.env.FREIFORM_LONG) why = fa.why;
+            }
             else {
               const sc = planServerChain(g, i);
               ok = !!sc.plan;
@@ -66,7 +73,7 @@ describe.skipIf(!sel && !withPlans && !process.env.FREIFORM_SET)('Prüfstand Fre
         }
       const row = { name, divided, parts: kinds.join(' + '), blocks, planned, note: divided ? fails.join('; ') : (r.messages?.[0]?.message ?? '') };
       rows.push(row);
-      console.log(`FF | ${name.padEnd(28)} | ${divided ? 'Teilung' : 'MASSE  '} | ${row.parts.padEnd(40)} | ${withPlans ? `${planned}/${blocks}` : '-'} | ${row.note.slice(0, 600)}`);
+      console.log(`FF | ${name.padEnd(28)} | ${divided ? 'Teilung' : 'MASSE  '} | ${row.parts.padEnd(40)} | ${withPlans ? `${planned}/${blocks}` : '-'} | ${row.note.slice(0, process.env.FREIFORM_LONG ? 4000 : 600)}`);
       expect(row).toBeTruthy();
     }, 1_800_000);
   }

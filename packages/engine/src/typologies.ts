@@ -613,8 +613,13 @@ export function isDeepPointBlock(width: number, length: number): boolean {
  */
 export const POINT_BIG_MAX = 32;
 export function isBigPointBlock(width: number, length: number): boolean {
-  return width > 18.5 + 1e-6 && width <= POINT_BIG_MAX + 1e-6 && length >= 18.5 - 1e-6 && length <= Math.min(1.8 * width, POINT_BIG_MAX + 4) + 1e-6 && !isDeepPointBlock(width, length);
+  // Eckwohnung der Bänder: reicht von der Giebelfassade bis 1,5 m an den Flurring (rund 9 m breit, 7,4 m tief) – über BIG_POINT_CORNER_MAX
+  // fand der Generator keinen Grundriss (34 × 24 m: 14,15 × 8,28 m; 32 × 24 m mit 106 m² plant, Messung 12.12.2026)
+  const corner = ((length - 9) / 2 + 1.5) * ((width - 7.4) / 2);
+  return width > 18.5 + 1e-6 && width <= POINT_BIG_MAX + 1e-6 && length >= 18.5 - 1e-6 && length <= Math.min(1.8 * width, POINT_BIG_MAX + 4) + 1e-6 && corner <= BIG_POINT_CORNER_MAX && !isDeepPointBlock(width, length);
 }
+/** größte Eckwohnung der Bänder im großen Punkthaus (m² brutto, geschätzt aus Länge und Tiefe) */
+const BIG_POINT_CORNER_MAX = 109;
 
 /** Generic fallback (no unit layout) is used for depths outside the catalogue (e.g. 10 m). */
 export function usesGeneric(width: number): boolean {

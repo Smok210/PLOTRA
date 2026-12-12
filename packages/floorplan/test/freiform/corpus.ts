@@ -40,8 +40,8 @@ export const FREIFORMEN: [string, Pt[]][] = [
 const sq = (a: number, b = a): Pt[] => P([[-a / 2, -b / 2], [a / 2, -b / 2], [a / 2, b / 2], [-a / 2, b / 2]]);
 const inr = (n: number, d: number, r0 = 0): Pt[] => ngon(n, d / 2 / Math.cos(Math.PI / n), r0);
 export const FREIFORMEN_WEIT: [string, Pt[]][] = [
-  ...[16, 18, 20, 22, 24, 26, 27, 28, 30, 32, 34].map((a): [string, Pt[]] => [`Quadrat ${a}`, sq(a)]),
-  ...([[20, 16], [24, 18], [26, 20], [30, 22], [30, 26], [34, 24], [36, 28]] as const).map(([a, b]): [string, Pt[]] => [`Rechteck ${a}×${b}`, sq(a, b)]),
+  ...[15, 16, 17, 18, 20, 22, 24, 26, 27, 28, 30, 32, 34].map((a): [string, Pt[]] => [`Quadrat ${a}`, sq(a)]),
+  ...([[20, 16], [24, 18], [26, 20], [30, 22], [30, 26], [32, 24], [34, 22], [34, 24], [36, 22], [36, 26], [36, 28]] as const).map(([a, b]): [string, Pt[]] => [`Rechteck ${a}×${b}`, sq(a, b)]),
   ...[18, 22, 26, 30, 34].map((d): [string, Pt[]] => [`Fünfeck Ø ${d}`, inr(5, d, Math.PI / 2)]),
   ...[18, 22, 26, 30, 34].map((d): [string, Pt[]] => [`Sechseck Ø ${d}`, inr(6, d)]),
   ...[18, 22, 26, 34, 38].map((d): [string, Pt[]] => [`Achteck Ø ${d}`, inr(8, d, Math.PI / 8)]),

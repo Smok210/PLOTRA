@@ -68,6 +68,8 @@ const WALL = 0.35;
 /** Plattenflächen (Anteil der echten Wohnung) der Kette: zuerst groß, dann kleiner (weniger Stauchung an der Schräge) */
 const PLATE_AREA_F = [0.95, 0.85] as const;
 /** Wohnungstrennwand der Kreuzteilung gesamt (m): je Wohnung die Hälfte (Nutzer 22.11.2026: keine zwei versetzten Wände) */
+/** kleinere Rechteck-Platte der Kreuzteilung (Anteil der Wohnungsfläche hinter der Türkante) */
+const RECT_SMALL_F = 0.92;
 const PARTY_WALL = 0.25;
 /** Treppenhauswand an der Kerbe (m): bis an die Raumkante der Wohnung (Plattenwand EXT + 0,10) */
 const CORE_WALL_T = 0.35;
@@ -189,15 +191,16 @@ function scan(ring: P[], v: number, horizontal: boolean): number[] {
 }
 
 /** Normale nach innen der Kante, die den Rand an `base` bildet (Kante mit kleinstem Abstand), geprüft durch einen Punkt innen */
-function inwardNormal(ring: P[], base: P): P {
-  // auf einer Ecke: Gehrung (Winkelhalbierende, so lang, dass der Versatz auf beiden Kanten gleich ist)
-  for (let i = 0; i < ring.length; i++) {
+function inwardNormal(ring: P[], base: P, mitre = true): P {
+  // auf einer Ecke: Gehrung (Winkelhalbierende, so lang, dass der Versatz auf beiden Kanten gleich ist); die Kantenmitten ohne Gehrung
+  // (Kanten unter 4 cm – fast doppelte Ecken am Schnitt, Fünfeck Ø 30 m – riefen sich sonst endlos selbst auf)
+  for (let i = 0; mitre && i < ring.length; i++) {
     const v = ring[i]!;
     if (Math.hypot(v.x - base.x, v.y - base.y) > 0.02) continue;
     const a = ring[(i - 1 + ring.length) % ring.length]!;
     const b = ring[(i + 1) % ring.length]!;
-    const n1 = inwardNormal(ring, { x: (a.x + v.x) / 2, y: (a.y + v.y) / 2 });
-    const n2 = inwardNormal(ring, { x: (v.x + b.x) / 2, y: (v.y + b.y) / 2 });
+    const n1 = inwardNormal(ring, { x: (a.x + v.x) / 2, y: (a.y + v.y) / 2 }, false);
+    const n2 = inwardNormal(ring, { x: (v.x + b.x) / 2, y: (v.y + b.y) / 2 }, false);
     const k = 1 + n1.x * n2.x + n1.y * n2.y;
     if (k > 0.2) return { x: (n1.x + n2.x) / k, y: (n1.y + n2.y) / k };
   }
@@ -1578,7 +1581,7 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
     };
     // Kette: eigener Typ mit großer, dann kleiner Platte; danach ein Typ kleiner (Messung 22.11.2026)
     const k = TYPES.indexOf(u.unitType as (typeof TYPES)[number]);
-    // ohne HWR (Nutzer 22.11.2026); nur wenn nichts plant, zuletzt mit HWR einen Typ kleiner (so plante das Zwölfeck vorher) – höchstens 11 Versuche (Server: FAN_MAX_ALT)
+    // ohne HWR (Nutzer 22.11.2026); nur wenn nichts plant, zuletzt mit HWR einen Typ kleiner (so plante das Zwölfeck vorher) – höchstens 15 Versuche (Server: FAN_MAX_ALT)
     // Kreuzteilung: mehrere Türlagen (arm.entries), je mit großer und kleiner Platte, danach ein Typ kleiner; zuletzt mit HWR
     const doors = arm.corner && arm.entries?.length ? arm.entries : [null];
     const typesTry = [u.unitType, ...(k > 0 ? [TYPES[k - 1]!] : [])];
@@ -1592,6 +1595,10 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
           // Kernlängsseite ein Zimmer ohne Fenster, zwei von vier Wohnungen ohne Grundriss) – eigener Typ, dann ein Typ kleiner
           ...doors.map((d) => ({ unitType: u.unitType, plateMode: 'rect' as const, plateAreaF: 1, ...door(d) })),
           ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'rect' as const, plateAreaF: 1, ...door(d) })) : []),
+          // kleinere Rechteck-Platte (12.12.2026, Achteck/Sechseck Ø 26 m): die volle ragt über die schrägen Fassaden, beim Setzen blieb die
+          // Wohnküche unter 20 m² bzw. ein Schlafzimmer abgeschnitten
+          ...doors.map((d) => ({ unitType: u.unitType, plateMode: 'rect' as const, plateAreaF: RECT_SMALL_F, ...door(d) })),
+          ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'rect' as const, plateAreaF: RECT_SMALL_F, ...door(d) })) : []),
           ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0], ...door(d) })) : []),
           { unitType: small ?? u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
         ]

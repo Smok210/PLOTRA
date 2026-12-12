@@ -9,6 +9,8 @@ import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
 import { fanDivision, type FanDivision } from './fan.js';
+/** Punkthaus aus dem Umriss bis zu dieser Kantenlänge (m): Kreuzteilung statt vier Feldern um den Kern */
+const SMALL_POINT_MAX = 17.5;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
 const DEEP_LINE_MAX = 18.5;
 /** Punkthaus bis Länge ≤ 1,8 × Tiefe (wie floorplan.isPointBlock) */
@@ -3115,6 +3117,15 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         if (!big) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
       }
       if (ratio > POINT_MAX_RATIO + 1e-6 || !isBigPointBlock(w, len)) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
+    }
+    // kleines Punkthaus (Quadrat 15–17 m, 12.12.2026): als Linie vier Felder um den Kern mit 4,3 m breiten 1-Zimmer-Wohnungen ohne
+    // Grundriss – die Kreuzteilung (jede Wohnung um eine Ecke) plant sie
+    if (conv && conv.footprint.points.length === 2 && conv.footprint.width <= SMALL_POINT_MAX + 1e-6) {
+      const len = dist(conv.footprint.points[0]!, conv.footprint.points[1]!);
+      if (len <= SMALL_POINT_MAX + 1e-6 && Math.min(len, conv.footprint.width) >= 14.5 - 1e-6) {
+        const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+        if (fan?.layout === 'cross') return fanResult(fan);
+      }
     }
     polygonFallback = (): ComputeResult | null => {
       // Linie aus dem Vieleck ließ sich nicht in Abschnitte teilen (z. B. kurzer Steg zwischen zwei versetzten Riegeln): zerlegen

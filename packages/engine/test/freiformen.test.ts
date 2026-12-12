@@ -147,4 +147,23 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     expect(bs.filter((b) => b.detailing.type === 'detailed')).toHaveLength(2);
     expect(bs.filter((b) => b.properties.hub)).toHaveLength(1);
   });
+  it('kleines Quadrat 16 × 16 m und Rundbau Ø 18 m: Kreuzteilung mit vier 1-Zimmer-Wohnungen', () => {
+    for (const poly of [P([[-8, -8], [8, -8], [8, 8], [-8, 8]]), Array.from({ length: 24 }, (_, i) => ({ x: 9 * Math.cos((2 * Math.PI * i) / 24), y: 9 * Math.sin((2 * Math.PI * i) / 24) }))]) {
+      const r = regen(poly);
+      expect(r.success).toBe(true);
+      const bs = r.plotraObjects.filter((o) => o.type === 'building');
+      expect(bs).toHaveLength(1);
+      expect(bs[0].detailing.fan?.layout).toBe('cross');
+      expect(bs[0].detailing.fan?.units).toHaveLength(4);
+    }
+  });
+
+  it('Quadrat 18 × 18 m bleibt Punkthaus aus der Linie; Rechteck 34 × 24 m: Zeilenpaar statt Flurring mit 14 m langen Eckwohnungen', () => {
+    const q = regen(P([[-9, -9], [9, -9], [9, 9], [-9, 9]])).plotraObjects.filter((o) => o.type === 'building');
+    expect(q).toHaveLength(1);
+    expect(q[0].detailing.type).toBe('detailed');
+    const r = regen(P([[-17, -12], [17, -12], [17, 12], [-17, 12]])).plotraObjects.filter((o) => o.type === 'building');
+    expect(r).toHaveLength(2);
+    expect(r.every((b) => b.detailing.type === 'detailed' && b.footprint.points.length === 2)).toBe(true);
+  });
 });

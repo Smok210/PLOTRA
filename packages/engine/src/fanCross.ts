@@ -13,7 +13,10 @@
  */
 import { add, centroid, cleanPolygon, clipPolygon, dist, distToPolygonBoundary, ensureCCW, mul, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import { coreParams, pinwheelCores, transformCore, type PinwheelCoreLayout } from './pinwheelCore.js';
-import { FAN_MIN_FACADE, FAN_NET_RATIO, PINWHEEL_MAX_NET, PINWHEEL_MIN_NET, typeForArea, type FanDivision, type FanUnit } from './fan.js';
+import { FAN_MIN_FACADE, FAN_NET_RATIO, PINWHEEL_MAX_NET, typeForArea, type FanDivision, type FanUnit } from './fan.js';
+
+/** kleinste Wohnfläche eines Arms im Kreuz (m²): kleine Rundbauten und Quadrate um 16 m tragen vier 1-Zimmer-Wohnungen (Studio ab 35 m²) */
+const CROSS_MIN_NET = 36;
 
 /** Gewichte der Wertung */
 const W_CORE = 0.25; // je m² Kern
@@ -114,7 +117,7 @@ function evaluate(P: V[], c: V, rot: number, lay: PinwheelCoreLayout, mix: { nam
     const ring = ensureCCW([...piece.slice(0, i0), ...notch, ...piece.slice(i0 + 1)]);
     const gross = polygonArea(ring);
     const net = gross * FAN_NET_RATIO;
-    if (net < PINWHEEL_MIN_NET || net > PINWHEEL_MAX_NET) return null;
+    if (net < CROSS_MIN_NET || net > PINWHEEL_MAX_NET) return null;
     // Fassade: Kanten nicht auf den Achsen (Trennwände) und nicht an der Kerbe (Kern)
     let facade = 0;
     const loc = (q: V) => ({ x: dot(sub(q, c), ex), y: dot(sub(q, c), ey) });
