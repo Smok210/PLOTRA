@@ -7,8 +7,9 @@
 import type { BuildingObject } from '../types';
 import polygonClipping, { type Polygon } from 'polygon-clipping';
 import { bottomTriangles, boundaryRings, pointInRing, ringArea, type P, type Ring } from '@plotra/engine/basement';
+import { stackParts } from '@plotra/engine/stack';
 import { fanMatches } from '@plotra/engine/fan';
-import { staffelFanBuilding } from '@plotra/engine/staffel';
+import { staffelBlocks, staffelFanBuilding } from '@plotra/engine/staffel';
 import { STAFFEL_BLOCK } from './groundBlock';
 
 // Umrisse aus den meshDatas: dieselben Funktionen wie die Nebenraumzone der Engine (basement.ts)
@@ -47,7 +48,7 @@ export interface FloorPlan {
 
 /** the subset of the engine's MeshData read here (web types keep these fields optional) */
 interface MD {
-  properties: { type: string; floorIndex: number; unitIndex: number; blockIndex: number; unitTypeName?: string | null; netInternalArea: number; grossFloorArea: number };
+  properties: { type: string; floorIndex: number; unitIndex: number; blockIndex: number; unitTypeName?: string | null; netInternalArea: number; grossFloorArea: number; stackPlan?: boolean };
   mesh: { positions: number[]; indices: number[] };
 }
 
@@ -199,8 +200,17 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
   const galleries: Ring[] = [];
   const outline: Ring[] = [];
   const blockTris: P[][] = [];
+  // Geschossstapel (Staffel, Rücksprung …): in einem veränderten Geschoss gilt der Regelgrundriss des Abschnitts nicht – seine Wohnungen
+  // und sein Laubengang entfallen (wie in den Kennzahlen, stackAdjustedMeshes), es bleiben die Wohnungen eines übernommenen
+  // Staffelgrundrisses (stackPlan); der Umriss ist der des Geschosses (Browserprüfung 12.12.2026: Vorschau zeigte im Staffelgeschoss
+  // die Regelwohnungen im vollen Umriss)
+  const st = stackParts(b as never);
+  const changed = new Map<number, Ring>();
+  if (st && !st.rotation) for (const q of st.parts) if (q.modified && q.blockIndex !== null && q.floorFrom <= floor && floor <= q.floorTo) changed.set(q.blockIndex, q.polygon.map((v) => [v.x, v.y] as P));
   for (const m of md) {
     const p = m.properties;
+    if (changed.has(p.blockIndex) && !p.stackPlan && p.floorIndex === floor && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'gallery')) continue;
+    if (p.type === 'block-volume' && changed.has(p.blockIndex)) continue;
     if ((p.type === 'apartment' || p.type === 'commercial') && p.floorIndex === floor) {
       const tris = bottomTriangles(m.mesh.positions, m.mesh.indices);
       const rings = boundaryRings(tris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
@@ -226,6 +236,31 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
   }
   // one outline for all sections: shared end faces (Haustrennwand) are inner edges and drop out (Nutzer 11.11.2026)
   outline.push(...boundaryRings(blockTris).sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x))));
+  outline.push(...changed.values());
+  // Vorschau des Staffelgeschosses, solange kein Grundriss übernommen ist: die Felder seiner eigenen Teilung (Engine staffelBlocks) als
+  // Wohnungsumrisse, Abschnittsnummer STAFFEL_BLOCK + Abschnitt wie die späteren Grundrisse – die Teilung des Regelgeschosses lässt sich
+  // an ihnen nicht bearbeiten. Ohne Felder (freie Suche um die Kerne) bleibt das Geschoss bis zur Berechnung leer.
+  if (changed.size) {
+    let sr: ReturnType<typeof staffelBlocks> = null;
+    try { sr = staffelBlocks(b as never); } catch { sr = null; }
+    for (const sb of sr?.blocks ?? []) {
+      if (!sb.floors.includes(floor) || !changed.has(sb.blockIndex) || units.some((u) => u.blockIndex === sb.blockIndex)) continue;
+      let t: typeof sb.teilung | undefined = sb.teilung;
+      while (t && !t.fields.length && t.alt) t = t.alt;
+      (t?.fields ?? []).forEach((f, i) => {
+        const rs = f.rects.map((r) => r.map((v) => [v.x, v.y] as P)).filter((r) => r.length >= 3);
+        if (!rs.length) return;
+        // Umriss des Felds: Vereinigung seiner Kacheln, größte Teilfläche
+        let rings: Ring[] = rs;
+        try { rings = polygonClipping.union(...(rs.map((r) => [[...r, r[0]!]]) as [Polygon, ...Polygon[]])).map((pg) => pg[0]!.slice(0, -1) as Ring); } catch { /* Kacheln einzeln */ }
+        rings.sort((x, y) => Math.abs(ringArea(y)) - Math.abs(ringArea(x)));
+        const ring = rings[0]!;
+        const tris = rs.flatMap((r) => r.slice(1, -1).map((_, k) => [r[0]!, r[k + 1]!, r[k + 2]!]));
+        const gfa = rs.reduce((a, r) => a + Math.abs(ringArea(r)), 0);
+        units.push({ key: `${STAFFEL_BLOCK + sb.blockIndex}:${i}`, blockIndex: STAFFEL_BLOCK + sb.blockIndex, unitIndex: i, type: f.unitType, nia: Math.round(gfa * 0.82 * 10) / 10, gfa, ring, rings, tris, fit: null });
+      });
+    }
+  }
   if (!units.length && !outline.length) return null;
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const r of [...outline, ...units.map((u) => u.ring), ...cores])

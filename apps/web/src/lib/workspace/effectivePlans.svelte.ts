@@ -84,7 +84,10 @@ export function staffelPlans(b: BuildingObject): EffectivePlan[] {
  * Plan des Regelgeschosses – im Staffelgeschoss mit eigenem Grundriss dessen Plan (Dok. 118), sonst keinen. Ohne Stapel effectivePlans.
  */
 export function plansOnFloor(b: BuildingObject, floor: number, applyEdits = true): EffectivePlan[] {
-  const regel = effectivePlans(b, applyEdits);
+  const all = effectivePlans(b, applyEdits);
+  // Abschnitte, die dieses Geschoss nicht haben (niedrigerer Hausteil), zeigen dort keinen Grundriss (Browserprüfung 12.12.2026)
+  const blocks = b.detailing.type === 'detailed' ? b.detailing.blocks : null;
+  const regel = blocks ? all.filter((x) => { const n = blocks[x.blockIndex]?.numberOfFloors; return n === undefined || floor < n; }) : all;
   if (b.detailing.type !== 'detailed') {
     // Solitär mit Windmühle/Kreuz: im Staffelgeschoss die Arme des Staffelumrisses (engine staffelFanBuilding), sonst kein Plan
     const sb = stackParts(b as never);
