@@ -16,7 +16,8 @@ describe('Tiefgarage aus dem Gassennetz (planGarageNet)', () => {
   const cores = [rect(8, 12, 14, 15), rect(8, 34, 14, 37), rect(46, 12, 52, 15), rect(46, 34, 52, 37)];
 
   it('plant im Block der Häuser: Rampe an der Straße, Umriss im Grundstück mit wenigen Ecken, Bedarf gedeckt', { timeout: 300_000 }, () => {
-    const g = planGarageNet(zone, parts, cores, streets, 30, 2, props)!;
+    // Bedarf knapp unter dem, was der Block gibt: nichts zu kürzen
+    const g = planGarageNet(zone, parts, cores, streets, 46, 2, props)!;
     expect(g).toBeTruthy();
     expect(g.hint).toBe(NET_ARRANGEMENT);
     expect(g.ramp).toBeTruthy();
@@ -24,7 +25,7 @@ describe('Tiefgarage aus dem Gassennetz (planGarageNet)', () => {
     expect((g.ramp![0]!.y + g.ramp![1]!.y) / 2).toBeLessThanOrEqual(10);
     expect(g.ramp![2]!.y).toBeGreaterThan(g.ramp![0]!.y);
     expect(g.levels).toBe(1);
-    expect(g.spotsPerLevel).toBeGreaterThanOrEqual(30);
+    expect(g.spotsPerLevel).toBeGreaterThanOrEqual(46);
     expect(g.polygon.length).toBeLessThanOrEqual(12);
     for (const p of g.polygon) expect(p.x > -0.01 && p.x < 60.01 && p.y > -0.01 && p.y < 50.01).toBe(true);
     // die Häuser stehen ganz auf der Garage (ihre Außenwände laufen ins UG)
@@ -34,6 +35,22 @@ describe('Tiefgarage aus dem Gassennetz (planGarageNet)', () => {
     expect(l.spots.length).toBe(g.spotsPerLevel);
     expect(l.rampLinked).not.toBe(false);
     expect(Math.abs(polygonArea(g.polygon))).toBeLessThanOrEqual(60 * 50 + 1);
+  });
+
+  // Nutzer 12.12.2026: „Ja, nach Bedarf“
+  it('kürzt nach Bedarf: kleinere Garage, die den Bedarf auf einer Ebene deckt; nur ein Teil der Häuser liegt darauf', { timeout: 600_000 }, () => {
+    const full = planGarageNet(zone, parts, cores, streets, 46, 2, props)!;
+    const g = planGarageNet(zone, parts, cores, streets, 20, 2, props)!;
+    expect(g).toBeTruthy();
+    expect(g.levels).toBe(1);
+    expect(g.limited).toBe(false);
+    expect(g.spotsPerLevel).toBeGreaterThanOrEqual(20);
+    expect(g.spotsPerLevel).toBeLessThan(full.spotsPerLevel);
+    expect(Math.abs(polygonArea(g.polygon))).toBeLessThan(Math.abs(polygonArea(full.polygon)) * 0.9);
+    expect(g.ramp).toBeTruthy();
+    const l = garageLayout(g.polygon, g.cores, g.ramp, { ...props, arrangement: NET_ARRANGEMENT });
+    expect(l.spots.length).toBe(g.spotsPerLevel);
+    expect(l.rampLinked).not.toBe(false);
   });
 
   it('ohne Straße oder ohne Bedarf: keine Netz-Planung (die bisherige Planung gilt)', () => {

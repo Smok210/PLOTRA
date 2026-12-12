@@ -3841,12 +3841,18 @@ function clipTo(a: V[], b: V[]): V[] | null {
   }
 }
 
+/** Netz-Planung kürzt erst, wenn der Block mindestens so viele Plätze mehr gibt als verlangt */
+const NET_TRIM_MIN = 3;
+/** Anteile des Blocks, auf die probeweise gekürzt wird (klein → groß; es gilt der kleinste, der den Bedarf deckt) */
+const NET_TRIM_STEPS = [0.45, 0.6, 0.75, 0.9];
+
 /**
  * Tiefgarage aus dem Gassennetz (Konzept 114, Nutzer 10.12. und 12.12.2026): erst Platzraster, Gassen und Kerne (garageNet), dann die
  * Rampe an einer Straße, zuletzt der Umriss als Hülle. Geplant wird zuerst im Block der Häuser (ihre Hülle samt Hof – die Außenwände
  * der Garage folgen denen der Obergeschosse, Nutzer 07.12.2026) und nur, wenn der Bedarf dort nicht unterkommt, im ganzen Grundstück.
  * Der Umriss ist die konvexe Hülle aus Netz, Rampe und Häusern im Grundstück; darin legt garageLayout das Netz („netz“) wie später
- * die App. null ohne Rampe an einer Straße oder ohne Plätze – dann gilt die bisherige Planung (planGarageSized).
+ * die App. Gibt der Block deutlich mehr Plätze als verlangt, wird er nach Bedarf gekürzt (cutBack) – nur die Hausteile im Zuschnitt
+ * liegen dann auf der Garage. null ohne Rampe an einer Straße oder ohne Plätze – dann gilt die bisherige Planung (planGarageSized).
  */
 export function planGarageNet(zone: V[], buildingParts: V[][], cores: V[][], streetEdges: StreetEdge[], required: number, maxLevels: number, props: GarageProps): GaragePlan | null {
   if (required <= 0 || !streetEdges.length || !buildingParts.length) return null;
@@ -3855,10 +3861,12 @@ export function planGarageNet(zone: V[], buildingParts: V[][], cores: V[][], str
   const netProps = { spotWidth: g.w, spotDepth: g.d, aisleWidth: g.a, ...(props.edgeWidths?.end ? { endWidth: props.edgeWidths.end } : {}) };
   const streets = streetEdges.map((e) => [e[0], e[1]] as [V, V]);
   const block = clipTo(hullOf(buildingParts.flat()), Z);
-  const tryIn = (area: V[]): GaragePlan | null => {
+  /** `clip`: Ausschnitt, auf den die Garage gekürzt ist – nur die Hausteile darin liegen auf der Garage */
+  const tryIn = (area: V[], clip?: V[]): GaragePlan | null => {
     const n = garageNet(area, cores, [Z, ...buildingParts], netProps, { streets, buildings: buildingParts });
     if (!n?.ramp || !n.spots.length) return null;
-    const polygon = clipTo(hullOf([...n.spots, ...n.aisles, ...n.cross, n.ramp, ...buildingParts].flat()), Z);
+    const houses = clip ? buildingParts.map((q) => clipTo(q, clip)).filter((q): q is V[] => !!q) : buildingParts;
+    const polygon = clipTo(hullOf([...n.spots, ...n.aisles, ...n.cross, n.ramp, ...houses].flat()), Z);
     if (!polygon) return null;
     const inside = cores.filter((k) => polygonInside(k, polygon) || k.some((q) => pointInPolygon(q, polygon)));
     const layout = garageLayout(polygon, inside, n.ramp, { ...props, arrangement: NET_ARRANGEMENT, spotAngle: null });
@@ -3867,8 +3875,32 @@ export function planGarageNet(zone: V[], buildingParts: V[][], cores: V[][], str
     const levels = Math.min(Math.max(1, maxLevels), Math.max(1, Math.ceil(required / per)));
     return { polygon, ramp: n.ramp, cores: inside, spotsPerLevel: per, levels, spots: per * levels, limited: per * levels < required, hint: NET_ARRANGEMENT };
   };
+  /**
+   * Nach Bedarf kürzen (Nutzer 12.12.2026): der Block wird längs oder quer zu seiner längsten Kante von einem Ende her beschnitten;
+   * es gilt der kleinste Zuschnitt, der den Bedarf auf einer Ebene noch deckt.
+   */
+  const cutBack = (full: GaragePlan, area: V[]): GaragePlan => {
+    if (full.levels > 1 || full.spotsPerLevel < required + NET_TRIM_MIN) return full;
+    let e = 0;
+    for (let i = 1; i < area.length; i++) if (dist(area[i]!, area[(i + 1) % area.length]!) > dist(area[e]!, area[(e + 1) % area.length]!)) e = i;
+    const u = norm(sub(area[(e + 1) % area.length]!, area[e]!)), v = { x: -u.y, y: u.x };
+    const ext = (ax: V) => { const t = area.map((q) => dot(q, ax)); return [Math.min(...t), Math.max(...t)] as const; };
+    const [u0, u1] = ext(u), [v0, v1] = ext(v);
+    const box = (a0: number, a1: number, b0: number, b1: number): V[] => [[a0, b0], [a1, b0], [a1, b1], [a0, b1]].map(([a, b]) => ({ x: u.x * a! + v.x * b!, y: u.y * a! + v.y * b! }));
+    let best = full;
+    for (const f of NET_TRIM_STEPS) {
+      const du = (u1 - u0) * f, dv = (v1 - v0) * f;
+      for (const clip of [box(u0 - 1, u0 + du, v0 - 1, v1 + 1), box(u1 - du, u1 + 1, v0 - 1, v1 + 1), box(u0 - 1, u1 + 1, v0 - 1, v0 + dv), box(u0 - 1, u1 + 1, v1 - dv, v1 + 1)]) {
+        const part = clipTo(area, clip);
+        if (!part || Math.abs(polygonArea(part)) < 200) continue;
+        const c = tryIn(part, clip);
+        if (c && c.levels === 1 && !c.limited && Math.abs(polygonArea(c.polygon)) < Math.abs(polygonArea(best.polygon)) - 1) best = c;
+      }
+    }
+    return best;
+  };
   const a = block && Math.abs(polygonArea(block)) > 200 ? tryIn(block) : null;
-  if (a && a.levels === 1 && !a.limited) return a;
+  if (a && a.levels === 1 && !a.limited) return cutBack(a, block!);
   const b = tryIn(Z);
   if (!a) return b;
   if (!b) return a;
