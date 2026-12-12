@@ -235,6 +235,20 @@ export class WorkspaceStore {
     storage.set('modelTrees', v);
   }
   /**
+   * Baukörper in 3D (Nutzer 12.12.2026): für alle Gebäude gleich – gezeichnet, frei gezeichnet oder generiert. Farbe „weiß“ oder
+   * „Holz“ (Farbe der Modellart), Wohnungsteilung als feine Linie ein oder aus. Pro Browser gemerkt.
+   */
+  buildingColor = $state<'white' | 'wood'>(storage.get<'white' | 'wood'>('buildingColor', 'white'));
+  showDivision = $state<boolean>(storage.get('showDivision', true));
+  setBuildingColor(v: 'white' | 'wood') {
+    this.buildingColor = v;
+    storage.set('buildingColor', v);
+  }
+  setShowDivision(v: boolean) {
+    this.showDivision = v;
+    storage.set('showDivision', v);
+  }
+  /**
    * Materialstruktur der Modelle (Stufe 3, 26.11.2026): Holzmaserung auf Ahorn, Finnpappe-/Papierstruktur der Platte, Modellbäume
    * (Holzkugeln, Schwammkronen). Aus = Bild wie vor Stufe 3. Pro Browser gemerkt, Standard an.
    */
@@ -1442,6 +1456,25 @@ export class WorkspaceStore {
    */
   async resizeLine(b: BuildingObject, fp: BuildingObject['footprint']): Promise<boolean> {
     if (this.readOnly || fp.type !== 'polyline') return false;
+    // Teil eines Verbunds (Nutzer 12.12.2026: nach dem Kürzen eines Teils blieb ein 13,5 m kurzer Abschnitt mit drei Wohnungen
+    // neben dem unveränderten Rest): der ganze Baukörper wird mit dem neuen Umriss neu zerlegt und geteilt, nicht nur das eine Teil
+    const cparts = complexPartsOf(this.objects, b.id);
+    if (cparts.length > 1 && !cparts.some((p) => p.properties?.isLocked)) {
+      const m = mergeComplex(cparts.map((p) => (p.id === b.id ? ({ ...b, footprint: fp } as BuildingObject) : p)));
+      if (m.ok) {
+        const before = this.objects;
+        this.commit(replaceParts(this.objects, cparts, m.building));
+        const ok = await this.regenerateBuilding(m.building, { changedParameter: 'reference_line', editedFootprint: m.building.footprint, targetUnitDistribution: m.building.targets?.targetUnitDistribution }, { quiet: true });
+        if (ok) {
+          this.squashSince(before, true);
+          if (this.objects.some((o) => o.id === m.building.id)) this.selectedId = m.building.id;
+          return true;
+        }
+        // als Ganzes nicht teilbar: Teile wie vorher, weiter mit dem einen Teil
+        this.squashSince(before, false);
+        this.objects = before;
+      }
+    }
     if (b.detailing.type === 'detailed') {
       let rejected = false;
       const ok = await this.regenerateBuilding({ ...b, footprint: fp }, { changedParameter: 'reference_line', editedFootprint: fp }, { quiet: true, onRejected: () => (rejected = true) });

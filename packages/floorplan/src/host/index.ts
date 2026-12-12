@@ -17,7 +17,7 @@ import { SKEW_UNSAFE, variantToDTO, type FloorPlanVariantDTO, type SkewStage } f
 import { checkPlanDTO, countByRule, unitHoles, type DtoRuleId, type DtoViolation } from './dtoChecks';
 import { checkSkewVariant, skewDTOAll, type SkewBend, type SkewOptions, type SkewRules } from './skew';
 import { checkSkewVariant as checkSkewVariantLegacy, skewDTOAll as skewDTOAllLegacy } from './skewLegacy';
-import { clipModelAtParty, clipWallAtParty, markModelSkew, withModelProbe, type FloorPlanModelDTO } from './model';
+import { clipModelAtParty, clipWallAtParty, markModelSkew, singleCoreWalls, withModelProbe, type FloorPlanModelDTO } from './model';
 import { extendLiftWalls, fitLiftsToSlantedWalls, mergeLandings } from './landing';
 import { skewModelVariant } from './skewModel';
 import { knotDTOAll } from './knot';
@@ -342,7 +342,7 @@ export function placeDTO<T>(dto: T, frame: BlockFrame, skew?: readonly SkewBend[
 function withMergedLandings<T>(dto: T): T {
   const d = dto as unknown as { variants?: FloorPlanVariantDTO[] };
   if (!Array.isArray(d.variants)) return dto;
-  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v))) : v)) } as T;
+  return { ...(dto as object), variants: d.variants.map((v) => (Array.isArray(v?.circulation) && Array.isArray(v?.cores) ? fitLiftsToSlantedWalls(extendLiftWalls(mergeLandings(v))) : v)).map((v) => (Array.isArray(v?.model) ? { ...v, model: v.model.map(singleCoreWalls) } : v)) } as T;
 }
 
 

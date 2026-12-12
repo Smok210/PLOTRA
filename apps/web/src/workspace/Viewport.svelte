@@ -629,7 +629,9 @@
       unitTypeNames: ws.unitAreaSpans.map((a) => a.name),
       functions: ws.buildingFunctions,
       hiddenTypes: new Set(ws.hiddenTypes),
-      unitSun: ws.sceneColorBy === 'unitSun' ? ws.unitSun?.hours : undefined
+      unitSun: ws.sceneColorBy === 'unitSun' ? ws.unitSun?.hours : undefined,
+      buildingWhite: ws.buildingColor === 'white',
+      showDivision: ws.showDivision
     });
   });
 

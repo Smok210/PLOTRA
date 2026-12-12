@@ -43,8 +43,21 @@
       ]}
       onchange={(v) => set({ courtyard: v as OutdoorSettings['courtyard'] })}
     />
-    <Slider label={t('Green strip at the facade')} unit="m" value={s.fringe} min={0.4} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ fringe: v })} />
     {#if s.courtyard === 'paths'}
+      <!-- Wegenetz aus Wunschlinien (Dok. 120) ist die Vorgabe; der Weg rings ums Haus (Dok. 73) bleibt wählbar -->
+      <SegmentedControl
+        label={t('Path layout')}
+        stretch
+        value={s.layout}
+        options={[
+          { value: 'network', label: t('Path network') },
+          { value: 'ring', label: t('Around the buildings') }
+        ]}
+        onchange={(v) => set({ layout: v as OutdoorSettings['layout'] })}
+      />
+    {/if}
+    <Slider label={t('Green strip at the facade')} unit="m" value={s.fringe} min={0.4} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ fringe: v })} />
+    {#if s.courtyard === 'paths' && s.layout === 'ring'}
       <Slider label={t('Path around the buildings')} unit="m" value={s.ring} min={1} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ ring: v })} />
     {/if}
     <Slider label={t('Entrance paths')} unit="m" value={s.entrance} min={1.2} max={5} step={0.1} decimals={1} {disabled} onchange={(v) => set({ entrance: v })} />

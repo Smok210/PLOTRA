@@ -5579,6 +5579,10 @@ const dict: Record<string, string> = {
   "Set-back top floor, section {n}": "Indraget takvåning, sektion {n}",
   "Keep stair-core side flush": "Trapphussidan i liv",
   "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "Fasaden vid trapphuset dras inte in – takvåningen får då oftast fullständiga planlösningar.",
-  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "Den indragna takvåningen får en egen planlösning med ”Beräkna planlösningar”; till dess visar planbladet dess lägenheter som förhandsvisning."
+  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "Den indragna takvåningen får en egen planlösning med ”Beräkna planlösningar”; till dess visar planbladet dess lägenheter som förhandsvisning.",
+  "Shows the division into flats as fine lines on the buildings.": "Visar indelningen i lägenheter som tunna linjer på byggnaderna.",
+  "Path layout": "Gångdragning",
+  "Path network": "Gångnät",
+  "Around the buildings": "Runt huset",
 };
 export default dict;

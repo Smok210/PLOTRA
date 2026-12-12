@@ -5579,6 +5579,10 @@ const dict: Record<string, string> = {
   "Set-back top floor, section {n}": "Teruggezette bovenverdieping, sectie {n}",
   "Keep stair-core side flush": "Trappenhuiszijde gelijk",
   "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "De gevel aan het trappenhuis springt niet terug – de bovenverdieping krijgt dan meestal volledige plattegronden.",
-  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "De teruggelegde bovenverdieping krijgt met ‘Plattegronden berekenen’ een eigen plattegrond; tot dan toont het planblad de woningen als voorbeeld."
+  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "De teruggelegde bovenverdieping krijgt met ‘Plattegronden berekenen’ een eigen plattegrond; tot dan toont het planblad de woningen als voorbeeld.",
+  "Shows the division into flats as fine lines on the buildings.": "Toont de indeling in woningen als fijne lijnen op de gebouwen.",
+  "Path layout": "Padenverloop",
+  "Path network": "Padennetwerk",
+  "Around the buildings": "Rond het gebouw",
 };
 export default dict;

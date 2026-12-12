@@ -6,6 +6,7 @@ import { Clipper, EndType, FillRule, JoinType, type PathD, type PathsD } from 'c
 import type { BuildingObject, PlotraObject, Point2, ZoneObject } from '../types';
 import { footprintPolygon, pointInPolygon, transformPoints } from '../util/geo';
 import { distToRing, rng, type PlacedTree } from './vegetation';
+import { pathNetwork, type NetworkSegment } from './outdoorNetwork';
 
 export interface OutdoorSettings {
   /** Außenanlagen automatisch planen */
@@ -20,16 +21,20 @@ export interface OutdoorSettings {
   courtyardPath: number;
   /** Hof: mit Wegen geteilt oder ganz grün */
   courtyard: 'paths' | 'green';
+  /** Wege: Netz aus Wunschlinien (Dok. 120) oder Weg rings um die Häuser mit geteiltem Hof (Dok. 73) */
+  layout: 'network' | 'ring';
   /** Fläche je Hofbaum (m²); 0 = keine Bäume */
   treeArea: number;
   /** Zufallszahl der Baumstandorte und Hofteilung */
   seed: number;
 }
-export const OUTDOOR_DEFAULTS: OutdoorSettings = { enabled: true, fringe: 1.8, ring: 2.5, entrance: 2.5, courtyardPath: 1.5, courtyard: 'paths', treeArea: 150, seed: 1 };
+export const OUTDOOR_DEFAULTS: OutdoorSettings = { enabled: true, fringe: 1.8, ring: 2.5, entrance: 2.5, courtyardPath: 1.5, courtyard: 'paths', layout: 'network', treeArea: 150, seed: 1 };
 
 /** Hof erst ab dieser Fläche teilen, Teile nicht kleiner als … (m², Dok. 71 §4.1) */
 const SPLIT_FROM = 1050;
 const SPLIT_MIN = 700;
+/** Wegenetz: Grüninseln unter dieser Fläche (m²) werden Belag */
+const ISLAND_MIN = 25;
 /** Hofbäume: Höhe 6–12 m, Krone = 0,7 × Höhe, Abstand zur Fassade Kronenradius + 2 m, mindestens 4 m */
 const TREE_H_MIN = 6;
 const TREE_H_MAX = 12;
@@ -45,6 +50,8 @@ export interface OutdoorPlan {
   green: OutdoorPoly[];
   paved: OutdoorPoly[];
   trees: PlacedTree[];
+  /** Wegachsen des Netzes (nur Wegeart „Netz“) */
+  network?: NetworkSegment[];
   stats: { plotArea: number; buildingArea: number; greenArea: number; pavedArea: number; trees: number };
 }
 
@@ -491,6 +498,19 @@ function entranceDetours(lines: Point2[][], B: PathsD, rings: Point2[][], street
 
 // ---------------- Plan je Grundstück ----------------
 
+/** Wegenetz je Lage merken: es ist der teure Teil und ändert sich nur mit Grundstück, Häusern, Türen und Maßen */
+const netCache = new Map<string, ReturnType<typeof pathNetwork>>();
+function networkCached(inp: Parameters<typeof pathNetwork>[0]) {
+  const key = JSON.stringify(inp, (_k, v) => (typeof v === 'number' ? Math.round(v * 100) / 100 : v));
+  let r = netCache.get(key);
+  if (!r) {
+    r = pathNetwork(inp);
+    if (netCache.size >= 24) netCache.delete(netCache.keys().next().value!);
+    netCache.set(key, r);
+  }
+  return r;
+}
+
 function buildingOutline(b: BuildingObject): Point2[] {
   return transformPoints(footprintPolygon(b.footprint), b.transformation);
 }
@@ -527,19 +547,47 @@ export function outdoorPlan(plot: ZoneObject, objects: PlotraObject[]): OutdoorP
   const edges: [Point2, Point2][] = P0.map((p, i) => [p, P0[(i + 1) % P0.length]]);
   const streets = halves?.some((w) => w > 0) ? edges.filter((_, i) => (halves[i] ?? 0) > 0) : edges;
   const lines: Point2[][] = [];
+  const noPaths = s.courtyard === 'green';
+  const net = !noPaths && s.layout !== 'ring';
+  // im Netz endet der Stich vor der Tür auf der Achse eines Hauptwegs (Grünstreifen + halbe Eingangsbreite)
+  const sl = net ? { ...s, ring: s.entrance } : s;
   for (const { b, ring } of own) {
     const all = own.map((x) => x.ring);
     const cores = coreRings(b);
     const froms = cores.length ? cores : [{ centre: centroidOf(ring), ring: null }];
     for (const f of froms) {
-      const l = entranceLine(f.centre, f.ring, ring, streets, s, all);
+      const l = entranceLine(f.centre, f.ring, ring, streets, sl, all);
       if (l) lines.push(l);
     }
   }
   // „Hof ganz grün“ (Nutzer 01.12.2026): kein umlaufender Weg, keine Hofwege. Ein Eingang, der nicht direkt zur Straße
   // kommt (Treppenhaus am Hof), wird auf der Linie des früheren Ringwegs um das Haus herum zur Straße geführt – der
   // Hauseingang muss erreichbar bleiben (auch für die Feuerwehr); sonst ist alles Grün.
-  const noPaths = s.courtyard === 'green';
+  if (net) {
+    const n = networkCached({
+      plot: P0,
+      buildings: B,
+      blocked: parks,
+      doors: lines.map((l) => ({ door: l[0], out: l[1], gate: l.length > 2 ? l[2] : null })),
+      streets,
+      fringe: s.fringe,
+      main: s.entrance,
+      side: s.courtyardPath
+    });
+    const W = diff(n.paved, parks);
+    const restN = clean(diff(diff(diff(diff(plotPath, B), W), H), parks));
+    // kleine Grünreste zwischen Wegen werden Belag: wo Wege zusammenlaufen, weitet sich der Weg zum Platz (Dok. 120 R6)
+    const pieces = polys(restN);
+    const tiny = pieces.filter((p) => polyArea(p) < ISLAND_MIN);
+    const greenN = pieces.filter((p) => polyArea(p) >= ISLAND_MIN);
+    const pavedN = polys(union([...W, ...H, ...tiny.flatMap(polyPaths)]));
+    // Bäume nicht im Grünstreifen an der Fassade: Fassadenabstand regelt courtTrees (≥ 4 m)
+    const treesN = courtTrees(greenN, P0, own.map((x) => x.ring), s, plot.id);
+    stats.greenArea = greenN.reduce((a, p) => a + polyArea(p), 0);
+    stats.pavedArea = pavedN.reduce((a, p) => a + polyArea(p), 0);
+    stats.trees = treesN.length;
+    return { plotId: plot.id, plot: P0, green: greenN, paved: pavedN, trees: treesN, network: n.segments, stats };
+  }
   if (noPaths) lines.push(...entranceDetours(lines, B, own.map((x) => x.ring), streets, s, P0));
   const E = lines.length ? diff(inter(union(lines.flatMap((l) => strip(l, s.entrance))), plotPath), B) : [];
   fringe = diff(fringe, E);

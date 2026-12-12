@@ -209,6 +209,15 @@
             : t('Turn on 3D terrain to show heights above sea level (NN).')}
         </span>
       {/if}
+      <!-- Baukörper (Nutzer 12.12.2026): Farbe und Wohnungsteilung für alle Gebäude gleich -->
+      <h6 class="menu-head">{t('Buildings')}</h6>
+      <div class="model-trees">
+        <span class="note">{t('Colour')}</span>
+        <SegmentedControl value={ws.buildingColor} label={t('Buildings')} options={[{ value: 'white', label: t('White') }, { value: 'wood', label: t('Wood') }]} onchange={(v) => ws.setBuildingColor(v)} />
+      </div>
+      <div class="lrow model-detail" use:tooltip={{ text: t('Unit division'), description: t('Shows the division into flats as fine lines on the buildings.'), placement: 'left' }}>
+        <Toggle checked={ws.showDivision} label={t('Unit division')} onchange={(v) => ws.setShowDivision(v)} />
+      </div>
       <!-- Modellart (Stufe 1, 26.11.2026): gleich dargestellt wie Farben und Karte (Nutzer 27.11.2026) -->
       <h6 class="menu-head">{t('Model')}</h6>
       {#each modelStyles as o (o.value)}

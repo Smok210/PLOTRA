@@ -103,11 +103,30 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     }
   });
 
-  it('Riegel mit schrägem Kopf (Darmstadt): der zu große Kopf wird ein Winkel', () => {
+  it('Riegel mit schrägem Kopf (Darmstadt): Riegel und Kopf bleiben ein Gebäude – der Riegel läuft als Winkel um den Hof des Kopfs', () => {
     const r = regen(P([[-1, 3.7], [-8.3, -38.4], [5, -40.7], [12.3, 1.4], [16, 22.9], [1.5, 33.9], [-13.2, 18.6]]));
     expect(r.success).toBe(true);
     const bs = r.plotraObjects.filter((o) => o.type === 'building');
     expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
+    // Nutzer 12.12.2026: der Winkel im Kopf stand mit Lücke neben dem Riegel („der Baukörper wurde geteilt“)
+    expect(bs).toHaveLength(1);
+    const pts = bs[0]!.footprint.points;
+    expect(pts).toHaveLength(3);
+    expect(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)).toBeGreaterThan(55);
+  });
+
+  it('Winkel mit stumpfem Knick (Darmstadt): als Ganzes nicht teilbar – am flachen Knick auf Gehrung in zwei Teile mit Fuge', () => {
+    const fp = { type: 'polyline', points: P([[15.1, 25.4], [-10.9, 1.4], [-0.7, -8], [15.3, -10.7]]), width: 13.5, alignment: 'center' };
+    const b = { ...building([]), footprint: fp };
+    const r = regenerateBuilding({ building: b, blockPlanGenerationParamsList: [], options: {} } as never) as unknown as { success: boolean; plotraObjects: any[] };
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs).toHaveLength(2);
+    expect(bs.every((x) => x.detailing.type === 'detailed' && x.properties.complexId === 'ff')).toBe(true);
+    expect(bs[0].footprint.joints.end).toBeCloseTo(bs[1].footprint.joints.start, 5);
+    // die Teile decken den Umriss der Linie
+    const area = (q: { x: number; y: number }[]) => Math.abs(q.reduce((s0, p0, i) => s0 + p0.x * q[(i + 1) % q.length]!.y - q[(i + 1) % q.length]!.x * p0.y, 0) / 2);
+    expect(area(lineOutline(bs[0].footprint)) + area(lineOutline(bs[1].footprint))).toBeCloseTo(area(lineOutline(fp as never)), 0);
   });
 
   it('Dreieck 30 m: Riegel mit schrägen Giebeln an der längsten Seite, Spitze als Knoten ohne Wohnungen', () => {
@@ -126,5 +145,44 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     const bs = r.plotraObjects.filter((o) => o.type === 'building');
     expect(bs).toHaveLength(2);
     expect(bs.every((b) => b.detailing.type === 'detailed' && b.footprint.points.length === 2 && b.footprint.covered?.length === 1)).toBe(true);
+  });
+  it('großes Fünfeck (Inkreis Ø 30 m): Riegel an einer Kante + Punkthaus mit Kreuzteilung, der Schnitt verdeckt', () => {
+    const R = 15 / Math.cos(Math.PI / 5);
+    const r = regen(Array.from({ length: 5 }, (_, i) => ({ x: R * Math.cos(Math.PI / 2 + (2 * Math.PI * i) / 5), y: R * Math.sin(Math.PI / 2 + (2 * Math.PI * i) / 5) })));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    const lines = bs.filter((b) => b.detailing.type === 'detailed');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].footprint.covered?.length).toBe(1);
+    expect(bs.filter((b) => b.detailing.fan?.layout)).toHaveLength(1);
+    expect(new Set(bs.map((b) => b.properties.complexId)).size).toBe(1);
+  });
+
+  it('Dreieck 40 m: zwei Riegel hintereinander, die Spitze als Knoten', () => {
+    const r0 = 23.1;
+    const r = regen([0, 1, 2].map((i) => ({ x: r0 * Math.cos(Math.PI / 2 + (2 * Math.PI * i) / 3), y: r0 * Math.sin(Math.PI / 2 + (2 * Math.PI * i) / 3) })));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs.filter((b) => b.detailing.type === 'detailed')).toHaveLength(2);
+    expect(bs.filter((b) => b.properties.hub)).toHaveLength(1);
+  });
+  it('kleines Quadrat 16 × 16 m und Rundbau Ø 18 m: Kreuzteilung mit vier 1-Zimmer-Wohnungen', () => {
+    for (const poly of [P([[-8, -8], [8, -8], [8, 8], [-8, 8]]), Array.from({ length: 24 }, (_, i) => ({ x: 9 * Math.cos((2 * Math.PI * i) / 24), y: 9 * Math.sin((2 * Math.PI * i) / 24) }))]) {
+      const r = regen(poly);
+      expect(r.success).toBe(true);
+      const bs = r.plotraObjects.filter((o) => o.type === 'building');
+      expect(bs).toHaveLength(1);
+      expect(bs[0].detailing.fan?.layout).toBe('cross');
+      expect(bs[0].detailing.fan?.units).toHaveLength(4);
+    }
+  });
+
+  it('Quadrat 18 × 18 m bleibt Punkthaus aus der Linie; Rechteck 34 × 24 m: Zeilenpaar statt Flurring mit 14 m langen Eckwohnungen', () => {
+    const q = regen(P([[-9, -9], [9, -9], [9, 9], [-9, 9]])).plotraObjects.filter((o) => o.type === 'building');
+    expect(q).toHaveLength(1);
+    expect(q[0].detailing.type).toBe('detailed');
+    const r = regen(P([[-17, -12], [17, -12], [17, 12], [-17, 12]])).plotraObjects.filter((o) => o.type === 'building');
+    expect(r).toHaveLength(2);
+    expect(r.every((b) => b.detailing.type === 'detailed' && b.footprint.points.length === 2)).toBe(true);
   });
 });

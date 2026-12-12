@@ -1,7 +1,7 @@
 /**
  * Prüfstand Freiformen (Nutzer 11.12.2026): Engine-Teilung (regenerateBuilding, Umriss als Polygon) → je Gebäude des Verbunds die Blöcke
  * des Servers (blocksOfBuilding) → Grundriss je Block wie die Rückfallkette des Servers. Ergebnis als Tabelle
- * (FREIFORM_REPORT=1), FREIFORM=<Teil des Namens> wählt Formen aus; ohne FREIFORM_PLANS=1 nur die Teilung. Läuft nur mit FREIFORM oder
+ * (FREIFORM_REPORT=1), FREIFORM=<Teil des Namens> wählt Formen aus, FREIFORM_SET=weit den weiten Satz (Größenreihen); ohne FREIFORM_PLANS=1 nur die Teilung. Läuft nur mit FREIFORM oder
  * FREIFORM_PLANS (sonst übersprungen, mit Grundrissen dauert er Minuten).
  */
 import { describe, expect, it } from 'vitest';
@@ -9,34 +9,45 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { blockToGenInputs, blocksOfBuilding, generate, IDENTITY_FRAME, newCaches, placeDTO, resultToDTO, type BlockGeometry } from '@/host';
 import { planServerChain } from '../integration/serverChain';
-import { FREIFORMEN } from './corpus';
+import { FREIFORMEN, FREIFORMEN_WEIT } from './corpus';
 
 const sel = process.env.FREIFORM;
 const withPlans = process.env.FREIFORM_PLANS === '1';
-const shapes = FREIFORMEN.filter(([n]) => !sel || sel.split(',').some((s) => n.includes(s)));
+const shapes = (process.env.FREIFORM_SET === 'weit' ? FREIFORMEN_WEIT : FREIFORMEN).filter(([n]) => !sel || sel.split(',').some((s) => n.includes(s)));
 
 function building(poly: { x: number; y: number }[]) {
   return { id: 'ff', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 3.5 : 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
 }
 
+/** Rechenzeit des Prozesses (ms, user + system) – unabhängig von der Last anderer Prozesse, anders als die Wanduhr */
+const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
+
 /** Punkthaus-Arm: Ersatzkette fanArm → fanArm.alt … wie der Server (FAN_MAX_ALT) */
-function planFanArm(g: BlockGeometry): boolean {
-  let spec = (g as { fanArm?: { alt?: unknown } }).fanArm;
-  for (let n = 0; spec && n < 10; n++) {
+function planFanArm(g: BlockGeometry): { ok: boolean; why: string; trace: string } {
+  let spec = (g as { fanArm?: { alt?: unknown; unitType?: string; plateMode?: string; storage?: boolean } }).fanArm;
+  const why: string[] = [];
+  const trace: string[] = [];
+  for (let n = 0; spec && n < 20; n++) {
     const a = blockToGenInputs({ ...g, fanArm: spec } as BlockGeometry, { state: 'SN', effort: 'normal' });
+    const tag = `${spec.unitType ?? '?'}/${spec.plateMode ?? 'L'}${(spec as { plateAreaF?: number }).plateAreaF ?? ''}${spec.storage ? '+HWR' : ''}`;
+    const t0 = cpuMs();
+    let ok = false;
     if (a.ok) {
       const plans = a.parts.map((p) => placeDTO(resultToDTO(generate({ ...p.input, pipeline: 'v2' as const }, { caches: newCaches() } as never), IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null, maxVariants: 3 }), p.frame, p.skew));
-      if (plans.every((p) => p.variants.some((v) => v.conform !== false))) return true;
-    }
+      ok = plans.every((p) => p.variants.some((v) => v.conform !== false));
+      if (!ok) why.push(`${tag}:${plans.map((p) => String((p as { notice_de?: string }).notice_de ?? `${p.variants.length} Var. nicht konform`).slice(0, 260)).join('/')}`);
+    } else why.push(`${tag}:${(a as { reason_de?: string }).reason_de ?? 'nicht ok'}`);
+    trace.push(`${tag}${ok ? '✓' : '✗'}${((cpuMs() - t0) / 1000).toFixed(1)}`);
+    if (ok) return { ok: true, why: '', trace: trace.join(' ') };
     spec = (spec as { alt?: unknown }).alt as typeof spec;
   }
-  return false;
+  return { ok: false, why: why.join(' | '), trace: trace.join(' ') };
 }
 
 export interface Row { name: string; divided: boolean; parts: string; blocks: number; planned: number; note: string }
 export const rows: Row[] = [];
 
-describe.skipIf(!sel && !withPlans)('Prüfstand Freiformen', () => {
+describe.skipIf(!sel && !withPlans && !process.env.FREIFORM_SET)('Prüfstand Freiformen', () => {
   for (const [name, poly] of shapes) {
     it(name, () => {
       const r = regenerateBuilding({ building: building(poly), blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as { success: boolean; messages?: { message: string }[]; plotraObjects: any[] };
@@ -54,19 +65,27 @@ describe.skipIf(!sel && !withPlans)('Prüfstand Freiformen', () => {
             blocks++;
             let why = '';
             let ok: boolean;
-            if ((g as { fanArm?: unknown }).fanArm) ok = planFanArm(g);
-            else {
+            let trace = '';
+            const tb = cpuMs();
+            if ((g as { fanArm?: unknown }).fanArm) {
+              const fa = planFanArm(g);
+              ok = fa.ok;
+              trace = fa.trace;
+              if (process.env.FREIFORM_LONG) why = fa.why;
+            } else {
               const sc = planServerChain(g, i);
               ok = !!sc.plan;
+              trace = `${(g as { typologyId?: string }).typologyId ?? ''} → ${sc.stage} | ${sc.runs.map((x) => `${x.stage}${x.delivered ? `✓${x.share.toFixed(2)}` : `✗(${x.notice.slice(0, 60)})`}`).join(' ')}`;
               why = sc.runs.map((x) => `${x.stage}:${x.notice.slice(0, process.env.FREIFORM_LONG ? 600 : 70)}`).join(' | ');
             }
+            if (process.env.FREIFORM_TIME) console.log(`FT | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} | ${ok ? 'ok' : '--'} | ${((cpuMs() - tb) / 1000).toFixed(1)} s | ${trace}`);
             if (ok) planned++;
             else fails.push(`${kinds[bs.indexOf(b)]} Block ${i}${why ? ` [${g.typologyId ?? ''} ${why}]` : ''}`);
           });
         }
       const row = { name, divided, parts: kinds.join(' + '), blocks, planned, note: divided ? fails.join('; ') : (r.messages?.[0]?.message ?? '') };
       rows.push(row);
-      console.log(`FF | ${name.padEnd(28)} | ${divided ? 'Teilung' : 'MASSE  '} | ${row.parts.padEnd(40)} | ${withPlans ? `${planned}/${blocks}` : '-'} | ${row.note.slice(0, 600)}`);
+      console.log(`FF | ${name.padEnd(28)} | ${divided ? 'Teilung' : 'MASSE  '} | ${row.parts.padEnd(40)} | ${withPlans ? `${planned}/${blocks}` : '-'} | ${row.note.slice(0, process.env.FREIFORM_LONG ? 4000 : 600)}`);
       expect(row).toBeTruthy();
     }, 1_800_000);
   }

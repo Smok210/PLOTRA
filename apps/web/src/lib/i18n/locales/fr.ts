@@ -5579,6 +5579,10 @@ const dict: Record<string, string> = {
   "Set-back top floor, section {n}": "Attique, section {n}",
   "Keep stair-core side flush": "Côté escalier aligné",
   "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "La façade côté escalier ne recule pas : l’attique obtient alors le plus souvent des plans complets.",
-  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "L’attique reçoit son propre plan avec « Calculer les plans » ; d’ici là, la feuille de plan montre ses logements en aperçu."
+  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "L’attique reçoit son propre plan avec « Calculer les plans » ; d’ici là, la feuille de plan montre ses logements en aperçu.",
+  "Shows the division into flats as fine lines on the buildings.": "Affiche la division en logements par de fines lignes sur les bâtiments.",
+  "Path layout": "Tracé des chemins",
+  "Path network": "Réseau de chemins",
+  "Around the buildings": "Autour du bâtiment",
 };
 export default dict;

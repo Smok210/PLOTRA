@@ -1263,13 +1263,25 @@ function fixedExternalCoreSkeletons(env: ArmEnv): Skeleton[] {
     const R = c.rect;
     // Seite des Stücks (Arm), jenseits der der Kern liegt: kleinster Abstand nach außen über alle Arme
     let best: { side: 'N' | 'S' | 'W' | 'E'; gap: number; A: Rect } | null = null;
-    for (const A of armRects) {
-      const over = (lo0: number, hi0: number, lo1: number, hi1: number) => Math.min(hi0, hi1) - Math.max(lo0, lo1) > 0;
-      const cand: [('N' | 'S' | 'W' | 'E'), number, boolean][] = [
-        ['E', R.x0 - A.x1, over(R.y0, R.y1, A.y0, A.y1)], ['W', A.x0 - R.x1, over(R.y0, R.y1, A.y0, A.y1)],
-        ['N', R.y0 - A.y1, over(R.x0, R.x1, A.x0, A.x1)], ['S', A.y0 - R.y1, over(R.x0, R.x1, A.x0, A.x1)],
-      ];
-      for (const [side, gap, ok] of cand) if (ok && gap >= -GRID_MM && (!best || gap < best.gap)) best = { side, gap, A };
+    // Kern in der Kerbe eines Winkels (Kreuzteilung): er liegt an zwei Armen gleich nah – es gilt die Seite, längs der die Anlage der Tür
+    // läuft (12.12.2026: mit der Tür an der anderen Kernkante maß die Anlage 0 m, zwei von vier Wohnungen blieben ohne Grundriss)
+    const eA = c.external!.a;
+    const eB = c.external!.b;
+    const doorAlong: 'x' | 'y' | null = Math.abs(eA.x - eB.x) > Math.abs(eA.y - eB.y) ? 'x' : Math.abs(eA.y - eB.y) > Math.abs(eA.x - eB.x) ? 'y' : null;
+    for (const pass of doorAlong ? [doorAlong, null] : [null]) {
+      for (const A of armRects) {
+        const over = (lo0: number, hi0: number, lo1: number, hi1: number) => Math.min(hi0, hi1) - Math.max(lo0, lo1) > 0;
+        const cand: [('N' | 'S' | 'W' | 'E'), number, boolean][] = [
+          ['E', R.x0 - A.x1, over(R.y0, R.y1, A.y0, A.y1)], ['W', A.x0 - R.x1, over(R.y0, R.y1, A.y0, A.y1)],
+          ['N', R.y0 - A.y1, over(R.x0, R.x1, A.x0, A.x1)], ['S', A.y0 - R.y1, over(R.x0, R.x1, A.x0, A.x1)],
+        ];
+        for (const [side, gap, ok] of cand) {
+          if (pass && (side === 'E' || side === 'W' ? 'y' : 'x') !== pass) continue;
+          if (ok && gap >= -GRID_MM && (!best || gap < best.gap)) best = { side, gap, A };
+        }
+      }
+      if (best && best.gap <= EXTERNAL_CORE_GAP_MM) break;
+      best = null;
     }
     if (!best || best.gap > EXTERNAL_CORE_GAP_MM) {
       rejections.push(rejection('skeleton', `fixedExternal|${c.id}`, 'A-16', `Externer Kern ${c.id} liegt nicht an einer Trennwand des Stücks${best ? ` (Abstand ${fmtM(best.gap)})` : ''} – nicht geplant`));

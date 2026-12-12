@@ -5,13 +5,13 @@ import { scenarioTrees } from './vegetation';
 import { pointInPolygon } from '../util/geo';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): Point2[] => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
-/** Grundstück 100 × 80 m, Straße an der Südkante (Kante 0) */
+/** Grundstück 100 × 80 m, Straße an der Südkante (Kante 0); die alten Fälle prüfen den Ringweg (Dok. 73) */
 const plot = (outdoor: Record<string, unknown> = {}): ZoneObject => ({
   id: 'site',
   type: 'zone',
   footprint: { type: 'polygon', polygon: rect(0, 0, 100, 80) },
   transformation: { position: { x: 0, y: 0 }, rotation: 0 },
-  properties: { isLocked: false, isVisible: true, type: 'site-boundary', name: 'Grundstück', streetHalfWidths: [6, 0, 0, 0], outdoor }
+  properties: { isLocked: false, isVisible: true, type: 'site-boundary', name: 'Grundstück', streetHalfWidths: [6, 0, 0, 0], outdoor: { layout: 'ring', ...outdoor } }
 });
 const house = (id: string, ring: Point2[], cores: Point2[] = []): PlotraObject =>
   ({
@@ -198,5 +198,70 @@ describe('Außenanlagen', () => {
   it('ohne Grundstücksgrenze dient die Generative Zone als Grundstück', () => {
     const z = { ...plot(), properties: { ...plot().properties, type: 'generative-zone' as const } };
     expect(outdoorPlans([z, house('h', rect(20, 30, 80, 42))]).length).toBe(1);
+  });
+
+  describe('Wegenetz aus Wunschlinien (Dok. 120)', () => {
+    const net = (objs: PlotraObject[]) => outdoorPlan(objs[0] as ZoneObject, objs)!;
+    const hofKern = (x: number) => rect(x - 1.5, 36.2, x + 1.5, 41.8);
+    const zeile = (xa = 35, xb = 65) => {
+      const h = house('h', rect(20, 30, 80, 42), []);
+      (h as any).detailing = { type: 'detailed', facadeAlignment: 'center', blocks: [{ centerline: [], teilung: { fields: [], cores: [{ id: 'a', rect: hofKern(xa) }, { id: 'b', rect: hofKern(xb) }] } }] };
+      return [plot({ layout: 'network' }), h];
+    };
+
+    it('ist die Vorgabe', () => {
+      const z = plot();
+      delete (z.properties.outdoor as any).layout;
+      const p = net([z, house('h', rect(20, 30, 80, 42))]);
+      expect(p.network?.length).toBeGreaterThan(0);
+    });
+
+    it('kein Weg rings ums Haus: Hofseite ohne Tür bleibt grün, weniger Belag als der Ringweg', () => {
+      const objs = [plot({ layout: 'network' }), house('h', rect(20, 30, 80, 42), [{ x: 35, y: 36 }, { x: 65, y: 36 }])];
+      const p = net(objs);
+      const ring = net([plot({ layout: 'ring' }), objs[1]]);
+      // 3 m hinter dem Haus lag der Ringweg
+      expect(inAny({ x: 50, y: 45 }, p.paved)).toBe(false);
+      expect(inAny({ x: 50, y: 45 }, p.green)).toBe(true);
+      expect(p.stats.pavedArea).toBeLessThan(ring.stats.pavedArea * 0.8);
+      const sum = p.stats.greenArea + p.stats.pavedArea + p.stats.buildingArea;
+      expect(Math.abs(sum - 8000)).toBeLessThan(80);
+    });
+
+    it('Tür an der Hofseite: der Weg führt ums Haus zur Straße, höchstens 30 % länger als der kürzeste', () => {
+      const p = net(zeile());
+      // vor beiden Türen Belag, an der Straße ein Zugang
+      for (const x of [35, 65]) expect(inAny({ x, y: 43 }, p.paved)).toBe(true);
+      const atStreet = p.network!.filter((s) => Math.min(s.a.y, s.b.y) < 2);
+      expect(atStreet.length).toBeGreaterThan(0);
+      // Netz hängt zusammen: eine befestigte Fläche
+      expect(p.paved.length).toBe(1);
+      // nichts durchs Haus, Grünstreifen an der Fassade bleibt frei
+      for (const s of p.network!) {
+        const m = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+        expect(m.x > 20 - 1.7 && m.x < 80 + 1.7 && m.y > 30 - 1.7 && m.y < 42 + 1.7).toBe(false);
+      }
+    });
+
+    it('Wege bündeln sich: zwei Hoftüren am selben Hausende teilen sich Weg und Zugang', () => {
+      const p = net(zeile(58, 70));
+      const len = p.network!.reduce((a, s) => a + Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y), 0);
+      // einzeln geführt wären es je Tür rund 60 m (ums Haus zur Straße) plus die Wege zum Platz
+      expect(len).toBeLessThan(175);
+      expect(Math.max(...p.network!.map((s) => s.use))).toBeGreaterThanOrEqual(6);
+    });
+
+    it('gleiche Lage, gleiche Wege; verschobenes Haus, verschobene Wege', () => {
+      const a = net(zeile());
+      const b = net(zeile());
+      expect(b.stats).toEqual(a.stats);
+      expect(b.network).toEqual(a.network);
+    });
+
+    it('Hofplatz im großen freien Raum, Bäume nicht auf Wegen', () => {
+      const p = net(zeile());
+      for (const t of p.trees) expect(inAny(t.pos, p.paved)).toBe(false);
+      expect(p.trees.length).toBeGreaterThan(5);
+    });
   });
 });

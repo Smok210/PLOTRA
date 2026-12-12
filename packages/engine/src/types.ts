@@ -608,6 +608,11 @@ export interface RegenerateBuildingOptions {
    */
   keepLength?: boolean;
   editedFootprint?: PolylineFootprint;
+  /**
+   * intern (Verbund aus einer Zerlegung): Sehnen, an denen dieses Teil an seine Nachbarn stößt. Fassungen, die den Umriss verlassen
+   * (Hof als U, Winkel, Zeilenpaar), müssen dort gebaut bleiben – sonst steht das Teil frei neben dem Verbund (Nutzer 12.12.2026)
+   */
+  attach?: { a: { x: number; y: number }; b: { x: number; y: number } }[];
   changedParameter?: ChangedParameter;
   /**
    * Galerieseite je Seite des Umrisses für den Laubengang-Lauf (true = Hof, false = Straße, null = frei; Regel LG-1/LG-7). Nur beim

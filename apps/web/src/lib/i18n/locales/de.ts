@@ -5579,6 +5579,10 @@ const dict: Record<string, string> = {
   "Set-back top floor, section {n}": "Staffelgeschoss, Abschnitt {n}",
   "Keep stair-core side flush": "Treppenhausseite bündig",
   "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "Die Fassade am Treppenhaus springt nicht zurück – das Staffelgeschoss bekommt dann meist volle Grundrisse.",
-  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "Das Staffelgeschoss bekommt mit „Grundrisse berechnen“ einen eigenen Grundriss; bis dahin zeigt das Plan-Blatt seine Wohnungen als Vorschau."
+  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "Das Staffelgeschoss bekommt mit „Grundrisse berechnen“ einen eigenen Grundriss; bis dahin zeigt das Plan-Blatt seine Wohnungen als Vorschau.",
+  "Shows the division into flats as fine lines on the buildings.": "Zeigt die Teilung in Wohnungen als feine Linien auf den Gebäuden.",
+  "Path layout": "Wegeführung",
+  "Path network": "Wegenetz",
+  "Around the buildings": "Rings ums Haus",
 };
 export default dict;

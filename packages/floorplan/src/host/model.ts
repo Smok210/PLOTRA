@@ -935,6 +935,24 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
     }
     return c;
   };
+  const edgeDist = (q: XY, ring: readonly XY[]): number => {
+    let m = Infinity;
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) m = Math.min(m, segDist2(q, ring[j]!, ring[i]!));
+    return m;
+  };
+  const deepPoint = (ring: readonly XY[], fallback: XY): XY => {
+    let best = fallback, bd = -1;
+    const n = ring.length;
+    for (let i = 0; i < n; i++)
+      for (let j = i + 1; j < n; j++)
+        for (const t of [0.25, 0.5, 0.75]) {
+          const q = { x: ring[i]!.x + (ring[j]!.x - ring[i]!.x) * t, y: ring[i]!.y + (ring[j]!.y - ring[i]!.y) * t };
+          if (!inside(q, ring)) continue;
+          const d = edgeDist(q, ring);
+          if (d > bd) { bd = d; best = q; }
+        }
+    return best;
+  };
   const cen = (r: readonly XY[]): XY => r.reduce((s, q) => ({ x: s.x + q.x / r.length, y: s.y + q.y / r.length }), { x: 0, y: 0 });
   const pairs: { b: XY[]; a: XY[]; dA: number }[] = [];
   before.units.forEach((u, ui) => u.rooms.forEach((r, ri) => {
@@ -948,7 +966,9 @@ export function rectifyModel(md: FloorPlanModelDTO, before: SkewedVariantLike, a
     if (!pr) return { ...r, at: P(freePoint(at)) };
     const cb = cen(pr.b), ca = cen(pr.a);
     const moved = { x: at.x + ca.x - cb.x, y: at.y + ca.y - cb.y };
-    return { ...r, at: P(inside(moved, pr.a) ? moved : ca), areaM2: r3(r.areaM2 + pr.dA) };
+    // Schwerpunkt eines L-förmigen Raums liegt in der Kerbe (Nutzer 12.12.2026: Diele um die Kernecke – der Punkt lag im Kern, das
+    // Modell galt als offen): dann der Punkt im Raum mit dem größten Abstand zum Rand
+    return { ...r, at: P(inside(moved, pr.a) ? moved : inside(ca, pr.a) ? ca : deepPoint(pr.a, ca)), areaM2: r3(r.areaM2 + pr.dA) };
   });
 
   const out: FloorPlanModelDTO = {
@@ -1169,6 +1189,68 @@ export function modelRoomFaces(md: FloorPlanModelDTO, tolM = 0.005): Map<string,
     out.set(r.id, hi < 0 ? null : { face: hi, areaM2: fi.areaM2(hi) });
   }
   return out;
+}
+
+/** Stärke der Kernwand im Bauteilmodell (Nutzer 12.12.2026: immer 25 cm, bei allen Typologien) */
+export const MODEL_CORE_WALL_M = 0.25;
+
+/**
+ * Kernwände einfach und 25 cm stark (Nutzer 12.12.2026: „Kernwände immer nur 25 cm stark und ohne doppelte Wände. Bei allen
+ * Typologien“). Liegt eine Kernwand Körper an Körper neben einer Außen- oder Trennwand (Kern am Rand des Abschnitts: der Abschnitt
+ * bringt dort seine Randwand mit), bleibt eine der beiden: die Randwand wird zur Linie ohne Stärke, wenn Kernwände sie fast ganz
+ * decken und keine Öffnung in ihr sitzt – sonst die Kernwand, wenn die Randwände sie decken. Das Modell muss geschlossen bleiben.
+ */
+export function singleCoreWalls(md: FloorPlanModelDTO): FloorPlanModelDTO {
+  let cur: FloorPlanModelDTO = md.walls.some((w) => w.kind === 'kern' && w.thickness > 0 && Math.abs(w.thickness - MODEL_CORE_WALL_M) > 1e-6)
+    ? { ...md, walls: md.walls.map((w) => (w.kind === 'kern' && w.thickness > 0 ? { ...w, thickness: MODEL_CORE_WALL_M } : w)) }
+    : md;
+  const base = modelClosureIssues(md).length;
+  const used = new Set([...md.doors, ...md.windows, ...(md.openings ?? [])].map((o) => o.wallId));
+  /** Länge von a, die b Körper an Körper deckt */
+  const cover = (a: ModelWallDTO, b: ModelWallDTO): number => {
+    const vx = a.b[0] - a.a[0], vy = a.b[1] - a.a[1];
+    const L = Math.hypot(vx, vy);
+    if (L < 0.3) return 0;
+    const d = (p: ModelPt): [number, number] => [((p[0] - a.a[0]) * vy - (p[1] - a.a[1]) * vx) / L, ((p[0] - a.a[0]) * vx + (p[1] - a.a[1]) * vy) / L];
+    const A = d(b.a), B = d(b.b);
+    if (Math.abs(A[0] - B[0]) > 0.1 || Math.max(Math.abs(A[0]), Math.abs(B[0])) > (a.thickness + b.thickness) / 2 - 0.02) return 0;
+    return Math.max(0, Math.min(Math.max(A[1], B[1]), L) - Math.max(Math.min(A[1], B[1]), 0));
+  };
+  const len = (w: ModelWallDTO): number => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]);
+  const drop = (id: string): void => {
+    const next: FloorPlanModelDTO = { ...cur, walls: cur.walls.map((w) => (w.id === id ? { ...w, kind: 'virtuell' as const, thickness: 0 } : w)) };
+    if (modelClosureIssues(next).length <= base) cur = next;
+  };
+  for (const pass of ['rand', 'kern'] as const) {
+    const kern = cur.walls.filter((w) => w.kind === 'kern' && w.thickness > 0);
+    const rand = cur.walls.filter((w) => (w.kind === 'aussen' || w.kind === 'trenn') && w.thickness > 0);
+    for (const w of pass === 'rand' ? rand : kern) {
+      const others = (pass === 'rand' ? kern : rand.filter((o) => o.thickness >= 0.2)).filter((o) => cur.walls.some((x) => x.id === o.id && x.thickness > 0));
+      const c = others.reduce((t, o) => t + cover(w, o), 0);
+      if (!(c > 0.3 && c >= 0.8 * len(w))) continue;
+      if (!used.has(w.id)) { drop(w.id); continue; }
+      if (pass !== 'kern') continue;
+      // Kernwand mit Wohnungstür neben einer durchlaufenden Randwand: die Tür sitzt danach in der Randwand; die wird zur Kernwand,
+      // sofern sie keine Fenster trägt (sonst ist sie Fassade und bleibt)
+      const L = len(w) || 1;
+      const home = <O extends { wallId: string; t: number; width: number }>(o: O): O | null => {
+        if (o.wallId !== w.id) return o;
+        const c0: ModelPt = [w.a[0] + ((w.b[0] - w.a[0]) * o.t) / L, w.a[1] + ((w.b[1] - w.a[1]) * o.t) / L];
+        for (const r of others) {
+          const rl = len(r) || 1;
+          const t = ((c0[0] - r.a[0]) * (r.b[0] - r.a[0]) + (c0[1] - r.a[1]) * (r.b[1] - r.a[1])) / rl;
+          const off = Math.abs((c0[0] - r.a[0]) * (r.b[1] - r.a[1]) - (c0[1] - r.a[1]) * (r.b[0] - r.a[0])) / rl;
+          if (off < 0.4 && t - o.width / 2 > 0.05 && t + o.width / 2 < rl - 0.05) return { ...o, wallId: r.id, t: r3(t) };
+        }
+        return null;
+      };
+      const doors = cur.doors.map(home), windows = cur.windows.map(home);
+      if ((cur.openings ?? []).some((o) => o.wallId === w.id) || !doors.every(Boolean) || !windows.every(Boolean)) continue;
+      const next: FloorPlanModelDTO = { ...cur, doors: doors as typeof cur.doors, windows: windows as typeof cur.windows, walls: cur.walls.map((x) => (x.id === w.id ? { ...x, kind: 'virtuell' as const, thickness: 0 } : others.some((o) => o.id === x.id && !used.has(o.id) && cover(w, o) > 0.3) ? { ...x, kind: 'kern' as const, thickness: MODEL_CORE_WALL_M } : x)) };
+      if (modelClosureIssues(next).length <= base) cur = next;
+    }
+  }
+  return cur;
 }
 
 /** Flächen zwischen den Wandkörpern: Aussparungen der Vereinigung; find → Index der kleinsten Aussparung um den Punkt (−1: keine) */

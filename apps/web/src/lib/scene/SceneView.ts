@@ -376,6 +376,15 @@ export const GALLERY_COLOR = PAL.fog25;
  * Volumen; den Zustand trägt der Umriss (sceneTheme.lineSel, Petrol).
  */
 const planWall = () => sceneTheme.planWall;
+/** Brauner Linienton der Karte (zum Ahorn der Baukörper) */
+const MAP_PLAN_LINE = 0x6b5232;
+/**
+ * Linienfarbe eines Baukörpers: weiße Gebäude bekommen in der Karte Petrol statt des braunen Tons, der zum Holz gehört
+ * (Nutzer 12.12.2026); die Modellarten behalten ihre Linienfarbe.
+ */
+/** Auswahlkontur: weiße Gebäude tragen Petrol schon als Kontur – ihre Auswahl ist blau (Nutzer 12.12.2026) */
+const selLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.blue800 : sceneTheme.lineSel);
+const planLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.petrol100 : sceneTheme.planLine);
 const planRoof = () => sceneTheme.planRoof;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
 const SHADOW_MAP = 4096;
@@ -493,6 +502,10 @@ export interface ObjectRenderOptions {
   unitTypeNames?: string[];
   /** Besonnung je Wohnung (Färbung 'unitSun', lib/workspace/unitSun.ts): Stunden je unitSunKey; fehlt = noch nicht gerechnet */
   unitSun?: Map<string, number>;
+  /** Baukörper weiß statt in der Farbe der Modellart (Nutzer 12.12.2026, für alle Gebäude) */
+  buildingWhite?: boolean;
+  /** Wohnungsteilung als feine Linie zeigen (Vorgabe an) */
+  showDivision?: boolean;
 }
 
 export const toV3 = (x: number, y: number, z = 0) => new THREE.Vector3(x, z, -y);
@@ -2982,11 +2995,16 @@ export class SceneView {
   private drapeOrder = new Map<string, number>();
   onImageOverlayError?: (url: string) => void;
 
+  /** Baukörperfarbe für alle Gebäude (null: wie bisher nach `properties.darstellung`) und Sichtbarkeit der Wohnungsteilung */
+  private buildingWhite: boolean | null = null;
+  private showDivision = true;
   setObjects(objects: PlotraObject[], opts: ObjectRenderOptions) {
     this.lastObjects = { objects, opts };
     // Einfärbungen „Wohnungsgrößen“/„Gebäudenutzung“ (Nutzer 25.11.): ohne Dach und Wandschicht – Blick in das oberste Geschoss
     this.facades.visible = opts.colorBy !== 'unit' && opts.colorBy !== 'function' && opts.colorBy !== 'unitSun' && opts.colorBy !== 'heights';
     this.unitSunHours = opts.unitSun ?? null;
+    this.buildingWhite = opts.buildingWhite ?? null;
+    this.showDivision = opts.showDivision !== false;
     disposeObject(this.objects);
     this.objects.clear();
     this.objectGroups.clear();
@@ -3485,21 +3503,24 @@ export class SceneView {
       if (facade && SceneView.coveredByFacade(o)) {
         // Wandschicht sichtbar: sie zeichnet alle Kanten selbst (auch den Auswahlumriss, styleFacadeOutline)
         o.visible = false;
+      } else if (!this.showDivision && (style === 'unitDivision' || style === 'blockDivision')) {
+        // Wohnungsteilung ausgeschaltet (Nutzer 12.12.2026)
+        o.visible = false;
       } else if (!sceneTheme.planDetailLines && style !== 'edge' && !o.userData.pitchedRoof) {
         // Konzeptmodell: Baukörper wie aus Schaum geschnitten, ohne Geschoss- und Wohnungslinien
         o.visible = false;
       } else if ((sel || hov) && style === 'edge') {
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
+        m.color.setHex(sel ? selLineOf(grp) : sceneTheme.lineHov);
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
         o.visible = true;
       } else if (sel || hov) {
-        m.color.setHex(sceneTheme.planLine);
+        m.color.setHex(planLineOf(grp));
         m.linewidth = st.width;
         m.opacity = Math.max(st.opacity, 0.3) * sceneTheme.planEdgeScale;
         o.visible = true;
       } else {
-        m.color.setHex(sceneTheme.planLine);
+        m.color.setHex(planLineOf(grp));
         m.linewidth = st.width;
         m.opacity = st.opacity * sceneTheme.planEdgeScale;
         o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
@@ -3528,7 +3549,7 @@ export class SceneView {
       for (const o of f.children) {
         if (o.userData.category !== 'facade-outline') continue;
         const m = (o as LineSegments2).material as LineMaterial;
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : sceneTheme.planLine);
+        m.color.setHex(sel ? selLineOf(grp) : hov ? sceneTheme.lineHov : planLineOf(grp));
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
         m.opacity = sel || hov ? 1 : st.opacity * sceneTheme.planEdgeScale;
       }
@@ -3588,7 +3609,7 @@ export class SceneView {
     if (edges.length) {
       const l = this.lineSegments(edges, 'edge');
       const m = (l as LineSegments2).material as LineMaterial;
-      m.color.setHex(sceneTheme.lineSel);
+      m.color.setHex(selLineOf(grp));
       m.linewidth = this.selLineWidth(true);
       m.opacity = 1;
       l.userData.lineStyle = undefined;
@@ -3642,7 +3663,7 @@ export class SceneView {
     // the "heights" display mode leaves the massing in the neutral (white) look and only adds NN labels
     if (colorBy === 'heights') colorBy = 'none';
     // einfaches Gebäude (Nutzer 01.12.2026): weißer Baukörper auch in der Karte (dort sonst Ahorn), Wohnungsteilung als feine Linie
-    const plainWhite = buildingDetailOf(b) === 'einfach';
+    const plainWhite = this.buildingWhite ?? buildingDetailOf(b) === 'einfach';
     grp.userData.plainWhite = plainWhite;
     const planWall = () => (plainWhite ? '#FFFFFF' : sceneTheme.planWall);
     const planRoof = () => (plainWhite ? '#FFFFFF' : sceneTheme.planRoof);
@@ -3897,6 +3918,8 @@ export class SceneView {
         // Staffelgeschoss mit eigener Fächerteilung (Dok. 118): dessen Wohnungen im Farbmodus
         const sfb = st && !st.rotation ? staffelFanBuilding(b as never) : null;
         const sfan = sfb && !sfb.skipped.length && sfb.building.detailing.type === 'basic' ? sfb.building.detailing.fan : undefined;
+        const fanSegs: number[] = [];
+        const fanSeen = new Set<string>();
         let z = 0;
         d.floors.forEach((f, k) => {
           const part = st?.parts.find((p) => k >= p.floorFrom && k <= p.floorTo);
@@ -3921,9 +3944,43 @@ export class SceneView {
               const color = colorBy === 'unit' ? unitTypeColor(u.unitType, unitOrder) : fnColorOf(f.functionId);
               addMesh(g, SceneView.lambert(color), 'building-unit', true);
             }
-          } else add(extrude(slab, f.height, z), f.functionId);
+          } else {
+            add(extrude(slab, f.height, z), f.functionId);
+            // frei gezeichnetes Punkthaus (Nutzer 12.12.2026): Wohnungsteilung als feine Linie wie bei Liniengebäuden – Trennlinien
+            // auf der Decke jedes Wohngeschosses (sichtbar auf dem Dach) und senkrecht an der Fassade
+            if (f.functionId === 'apartments' && !modified) {
+              const onEdge = (q: Point2): boolean => slab.some((a, i) => {
+                const c = slab[(i + 1) % slab.length]!;
+                const L = Math.hypot(c.x - a.x, c.y - a.y) || 1;
+                const t = ((q.x - a.x) * (c.x - a.x) + (q.y - a.y) * (c.y - a.y)) / (L * L);
+                return t > -0.01 && t < 1.01 && Math.abs((q.x - a.x) * (c.y - a.y) - (q.y - a.y) * (c.x - a.x)) / L < 0.05;
+              });
+              const key = (a: Point2, c: Point2): string => {
+                const k1 = `${a.x.toFixed(2)},${a.y.toFixed(2)}`, k2 = `${c.x.toFixed(2)},${c.y.toFixed(2)}`;
+                return k1 < k2 ? `${k1}|${k2}|${k}` : `${k2}|${k1}|${k}`;
+              };
+              const top = z + f.height;
+              for (const ring of [...fan.units.map((u) => u.polygon.map(rot)), fan.core.map(rot)]) {
+                ring.forEach((a, i) => {
+                  const c = ring[(i + 1) % ring.length]!;
+                  const ea = onEdge(a), ec = onEdge(c);
+                  if (ea && !fanSeen.has(`v${a.x.toFixed(2)},${a.y.toFixed(2)},${k}`)) {
+                    fanSeen.add(`v${a.x.toFixed(2)},${a.y.toFixed(2)},${k}`);
+                    fanSegs.push(a.x, z, -a.y, a.x, top, -a.y);
+                  }
+                  // Kante auf dem Umriss: zeichnet schon die Baukörperkante
+                  if (ea && ec && onEdge({ x: (a.x + c.x) / 2, y: (a.y + c.y) / 2 })) return;
+                  const kk = key(a, c);
+                  if (fanSeen.has(kk)) return;
+                  fanSeen.add(kk);
+                  fanSegs.push(a.x, top, -a.y, c.x, top, -c.y);
+                });
+              }
+            }
+          }
           z += f.height;
         });
+        if (fanSegs.length) grp.add(this.lineSegments(fanSegs, 'unitDivision'));
       } else if (st) {
         // Geschossstapel: jedes Geschoss mit seinem Umriss
         if (d.type === 'detailed') {
@@ -4432,11 +4489,11 @@ export class SceneView {
       if (o.userData.lineStyle !== 'edge') return;
       const m = (o as LineSegments2).material as LineMaterial;
       if (sel || hov) {
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
+        m.color.setHex(sel ? selLineOf(grp) : sceneTheme.lineHov);
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
       } else {
-        m.color.setHex(sceneTheme.planLine);
+        m.color.setHex(planLineOf(grp));
         m.linewidth = st.width;
         m.opacity = st.opacity * sceneTheme.planEdgeScale;
       }

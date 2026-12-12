@@ -19,6 +19,8 @@
   import Glyph, { unitRooms } from '../../components/ui/Glyph.svelte';
   import { sectionVariants, type SectionVariant } from '@plotra/engine/typologies';
   import PlanThumb from '../PlanThumb.svelte';
+  import { PAL } from '../../lib/palette.gen';
+  import { unitTypeColor } from '../../lib/scene/SceneView';
   import { sectionFocus } from '../../lib/workspace/sectionFocus.svelte';
   import { highRiseBlocks, HIGH_RISE_LIMIT } from '../../lib/workspace/highRise';
   import { detailedPlans } from '../../lib/workspace/detailedPlans.svelte';
@@ -183,6 +185,26 @@
     }
     return commonFrame(boxes, 16 / 10);
   });
+
+  /** Felder des Ersatzstreifens: Wohnungen nach Zimmerzahl gewichtet, der Kern in der Mitte */
+  function stripCells(v: SectionVariant): { x: number; w: number; type: string | null; core: boolean }[] {
+    const units = v.unitCounts.flatMap((c) => Array.from({ length: c.count }, () => c.key));
+    if (!units.length) return [{ x: 8, w: 84, type: null, core: false }];
+    // große Wohnungen außen, kleine am Kern – wie die Abschnitte der Engine
+    const sorted = [...units].sort((a, b) => unitRooms(b) - unitRooms(a));
+    const left = sorted.filter((_, i) => i % 2 === 0);
+    const right = sorted.filter((_, i) => i % 2 === 1).reverse();
+    const coreW = units.length > 1 ? 7 : 0;
+    const weight = (u: string) => 1 + 0.5 * unitRooms(u);
+    const total = units.reduce((a, u) => a + weight(u), 0);
+    const out: { x: number; w: number; type: string | null; core: boolean }[] = [];
+    let x = 8;
+    for (const u of left) { const w = ((84 - coreW) * weight(u)) / total; out.push({ x, w, type: u, core: false }); x += w; }
+    if (coreW) { out.push({ x, w: coreW, type: null, core: true }); x += coreW; }
+    for (const u of right) { const w = ((84 - coreW) * weight(u)) / total; out.push({ x, w, type: u, core: false }); x += w; }
+    return out;
+  }
+  const uid = $props.id();
 
   function mixLabel(v: SectionVariant): string {
     if (!v.unitCounts.length) return v.displayName;
@@ -607,7 +629,23 @@
             {#if sh && sh.outline.length}
               <span class="thumb"><PlanThumb shape={sh} {frame} order={ws.unitAreaSpans.map((a) => a.name)} label={mixLabel(v)} bar={v.current} walls={{ outer: cfg.outerWallThickness, inner: cfg.unitSeparatingWallThickness, core: cfg.shaftWallThickness }} /></span>
             {:else}
-              <img class="thumb" src="data:image/svg+xml;base64,{v.thumbnailBase64}" alt="" draggable="false" />
+              <!-- Ersatz, solange die maßstäbliche Vorschau fehlt: Streifen in den Farben und Wänden der Vorschau (vorher das lila
+                   Bild der Engine mit Zimmerzahlen, Nutzer 12.12.2026) -->
+              {@const cells = stripCells(v)}
+              <span class="thumb">
+                <svg class="strip" viewBox="0 0 100 62.5" role="img" aria-label={mixLabel(v)}>
+                  <defs>
+                    <pattern id="strip-hatch-{uid}" width="3" height="3" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+                      <rect width="3" height="3" fill={PAL.fog25} />
+                      <line x1="0" y1="0" x2="0" y2="3" stroke={PAL.graphite50} stroke-width="0.6" />
+                    </pattern>
+                  </defs>
+                  {#each cells as c, i (i)}
+                    <rect x={c.x} y="19" width={c.w} height="24.5" fill={c.core ? `url(#strip-hatch-${uid})` : unitTypeColor(c.type, ws.unitAreaSpans.map((a) => a.name))} stroke={PAL.graphite100} stroke-width="0.6" />
+                  {/each}
+                  <rect x="8" y="19" width="84" height="24.5" fill="none" stroke={PAL.graphite100} stroke-width="1.4" />
+                </svg>
+              </span>
             {/if}
             <span class="mix">{mixLabel(v)}</span>
             <span class="area"><span class="wert">{formatNumber(v.nia, -1)} m²</span>{#if v.current} · {t('Current')}{/if}</span>
@@ -1056,8 +1094,10 @@
     transition: box-shadow var(--p-dauer-bedien) var(--p-kurve-aus);
     overflow: hidden;
   }
-  .variant-card img.thumb {
-    object-fit: contain;
+  .variant-card .thumb .strip {
+    display: block;
+    width: 100%;
+    height: 100%;
   }
   .section-hint {
     display: flex;
