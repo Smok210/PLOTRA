@@ -103,11 +103,30 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     }
   });
 
-  it('Riegel mit schrägem Kopf (Darmstadt): der zu große Kopf wird ein Winkel', () => {
+  it('Riegel mit schrägem Kopf (Darmstadt): Riegel und Kopf bleiben ein Gebäude – der Riegel läuft als Winkel um den Hof des Kopfs', () => {
     const r = regen(P([[-1, 3.7], [-8.3, -38.4], [5, -40.7], [12.3, 1.4], [16, 22.9], [1.5, 33.9], [-13.2, 18.6]]));
     expect(r.success).toBe(true);
     const bs = r.plotraObjects.filter((o) => o.type === 'building');
     expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
+    // Nutzer 12.12.2026: der Winkel im Kopf stand mit Lücke neben dem Riegel („der Baukörper wurde geteilt“)
+    expect(bs).toHaveLength(1);
+    const pts = bs[0]!.footprint.points;
+    expect(pts).toHaveLength(3);
+    expect(Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y)).toBeGreaterThan(55);
+  });
+
+  it('Winkel mit stumpfem Knick (Darmstadt): als Ganzes nicht teilbar – am flachen Knick auf Gehrung in zwei Teile mit Fuge', () => {
+    const fp = { type: 'polyline', points: P([[15.1, 25.4], [-10.9, 1.4], [-0.7, -8], [15.3, -10.7]]), width: 13.5, alignment: 'center' };
+    const b = { ...building([]), footprint: fp };
+    const r = regenerateBuilding({ building: b, blockPlanGenerationParamsList: [], options: {} } as never) as unknown as { success: boolean; plotraObjects: any[] };
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs).toHaveLength(2);
+    expect(bs.every((x) => x.detailing.type === 'detailed' && x.properties.complexId === 'ff')).toBe(true);
+    expect(bs[0].footprint.joints.end).toBeCloseTo(bs[1].footprint.joints.start, 5);
+    // die Teile decken den Umriss der Linie
+    const area = (q: { x: number; y: number }[]) => Math.abs(q.reduce((s0, p0, i) => s0 + p0.x * q[(i + 1) % q.length]!.y - q[(i + 1) % q.length]!.x * p0.y, 0) / 2);
+    expect(area(lineOutline(bs[0].footprint)) + area(lineOutline(bs[1].footprint))).toBeCloseTo(area(lineOutline(fp as never)), 0);
   });
 
   it('Dreieck 30 m: Riegel mit schrägen Giebeln an der längsten Seite, Spitze als Knoten ohne Wohnungen', () => {
