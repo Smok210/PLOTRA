@@ -1818,9 +1818,9 @@ function finishGarage(job: GarageJob, buildings: Building[], rng: Rng, objects: 
     // mit den geplanten Ebenen gerechnet: lieber eine etwas größere Garage als ein weiteres Untergeschoss
     const got: number = probe ? probe.first.spots.length + probe.rest.spots.length * (g.levels - 1) : g.spots;
     if (got >= need0) break;
-    // eine Netz-Garage (Konzept 114) wird wieder aus dem Netz größer geplant (mindestens ein Platz mehr je Ebene als zuvor, damit der
-    // Zuschnitt wirklich wächst), sonst wie bisher
-    const bigger: GaragePlan | null = (g.hint === NET_ARRANGEMENT ? planGarageNet(zone, partQuads, cores, streets, Math.max(need0 + (need0 - got) + 2, g.spotsPerLevel + 1), maxLevels, sizeProps) : null) ?? planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, ...garageSizeProps({ ...lp, garage: { land: inputs.garageLand ?? null } }), spotAngle: null, land: inputs.garageLand ?? null });
+    // eine Netz-Garage (Konzept 114) wird wieder aus dem Netz größer geplant: so viele Plätze je Ebene mehr, wie nach den Nebenräumen
+    // fehlen, und einer dazu (die Nebenräume verdrängen im größeren Zuschnitt meist einen Platz mehr); sonst wie bisher
+    const bigger: GaragePlan | null = (g.hint === NET_ARRANGEMENT ? planGarageNet(zone, partQuads, cores, streets, g.spotsPerLevel + (need0 - got) + 1, maxLevels, sizeProps) : null) ?? planGarageSized(zone, partQuads, cores, streets, need0 + (need0 - got) + 2, maxLevels, { ...lp, ...garageSizeProps({ ...lp, garage: { land: inputs.garageLand ?? null } }), spotAngle: null, land: inputs.garageLand ?? null });
     // nur ein größerer Zuschnitt zählt: erst das ganze Grundstück im 1. UG, dann weitere Ebenen (Nutzer 20.11.2026)
     if (!bigger || polygonArea(bigger.polygon) <= polygonArea(g.polygon) + 1 || tries === 2) break;
     objects.pop();
