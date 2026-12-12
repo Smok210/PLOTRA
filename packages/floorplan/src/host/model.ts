@@ -596,8 +596,11 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
     const dr = (v as { drawing?: unknown[] }).drawing;
     if (v.skewStage !== 3 || !v.model?.length || !Array.isArray(dr)) return v;
     const rooms = ((v as { units?: { rooms?: { polygon?: XY[] }[] }[] }).units ?? []).flatMap((u) => (u.rooms ?? []).map((r) => r.polygon ?? []));
-    const fills = v.model.filter((p) => p.skew && !p.skew.rectified).flatMap((p) => coreBaseFills(p, rooms));
-    return fills.length ? { ...v, drawing: [...fills, ...dr] } : v;
+    const parts = v.model.filter((p) => p.skew && !p.skew.rectified);
+    const fills = parts.flatMap((p) => coreBaseFills(p, rooms));
+    // Podest, Treppenauge und Schacht bis an die schräge Rückwand (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen bzw. Podest“)
+    const dr2 = parts.reduce((d, p) => alignToBackWall(p, d as DrawPiece[]), dr as unknown[]);
+    return fills.length || dr2 !== dr ? { ...v, drawing: [...fills, ...dr2] } : v;
   }).map((v) => {
     // Vorsatzschalen der Zeichnung: Verweis auf ihr Bauteil im Modell (gleiche Reihenfolge, nur bei einem Modell je Variante)
     const lin = v.model?.length === 1 ? v.model[0]!.linings : undefined;
@@ -719,6 +722,84 @@ export function coreBaseFills(md: FloorPlanModelDTO, rooms: readonly (readonly X
     out.push({ s: 'coreBase', k: 'poly', p: hull });
   }
   return out;
+}
+type DrawPiece = { s?: string; k?: string; e?: string; p?: XY[] };
+/**
+ * Kernflächen der Zeichnung (Podest, Treppe samt Zwischenpodest, Schacht) an die schräge Rückwand eines Kerns (Stufe 3): die Zeichnung
+ * des Generators kommt aus dem rechtwinkligen Plan und endet an der alten Linie – zwischen ihr und der geraden Rückwand des Modells
+ * blieb ein Keil mit Strich. Eine Kante, die fast parallel (unter 8°) bis 60 cm vor der Innenseite einer schrägen Kern- oder
+ * Schachtwand liegt (ein Ende darf bis 30 cm in der Wand stecken), rückt auf diese; ihre Nachbarkanten werden dazu verlängert bzw. gekürzt.
+ */
+export function alignToBackWall(md: FloorPlanModelDTO, drawing: readonly DrawPiece[]): DrawPiece[] {
+  const B = (q: ModelPt): XY => modelToBuilding(md.frame, q);
+  const segs = md.walls.map((w) => ({ id: w.id, a: B(w.a), b: B(w.b), kind: w.kind, t: w.thickness }));
+  const kern = segs.filter((w) => w.kind === 'kern');
+  if (kern.length < 3) return drawing as DrawPiece[];
+  const ang = (w: { a: XY; b: XY }): number => { const a = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x); return ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); };
+  const len = (w: { a: XY; b: XY }): number => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const ref = kern.reduce((m, w) => (len(w) > len(m) ? w : m));
+  const dev = (w: { a: XY; b: XY }): number => { const d = Math.abs(ang(w) - ang(ref)); return Math.min(d, Math.PI / 2 - d); };
+  const skewed = segs.filter((w) => (w.kind === 'kern' || w.kind === 'schacht') && len(w) > 0.5 && dev(w) > (0.2 * Math.PI) / 180 && dev(w) < (15 * Math.PI) / 180);
+  if (!skewed.length) return drawing as DrawPiece[];
+  // Kernmitte: Mittel der Kernwand-Enden
+  const ce = kern.flatMap((w) => [w.a, w.b]);
+  const C = { x: ce.reduce((t, p) => t + p.x, 0) / ce.length, y: ce.reduce((t, p) => t + p.y, 0) / ce.length };
+  const faces = skewed.map((w) => {
+    const L = len(w), u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+    let n = { x: -u.y, y: u.x };
+    if ((C.x - w.a.x) * n.x + (C.y - w.a.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    // gezeichnete Stärke (Schacht: wie die Zeichnung des Generators, sonst die des Bauteils)
+    const pc = drawing.find((d) => d.s === 'wallCore' && d.e === w.id && d.p && d.p.length >= 4);
+    const half = pc ? Math.min(...pc.p!.map((q, i) => Math.hypot(pc.p![(i + 1) % pc.p!.length]!.x - q.x, pc.p![(i + 1) % pc.p!.length]!.y - q.y)).filter((x) => x > 0.05)) / 2 : w.t / 2;
+    return { o: { x: w.a.x + n.x * half, y: w.a.y + n.y * half }, u, n, L };
+  });
+  const lineX = (p: XY, d: XY, q: XY, e: XY): XY | null => {
+    const den = d.x * e.y - d.y * e.x;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / den;
+    return { x: p.x + d.x * t, y: p.y + d.y * t };
+  };
+  let changed = false;
+  const out = drawing.map((d) => {
+    if (d.k !== 'poly' || (d.s !== 'core' && d.s !== 'shaft') || !d.p || d.p.length < 4) return d;
+    let P = d.p.map((q) => ({ x: q.x, y: q.y }));
+    let moved = false;
+    for (const f of faces) {
+      const n = P.length;
+      for (let i = 0; i < n; i++) {
+        const a = P[i]!, b = P[(i + 1) % n]!;
+        const el = Math.hypot(b.x - a.x, b.y - a.y);
+        if (el < 0.3) continue;
+        const eu = { x: (b.x - a.x) / el, y: (b.y - a.y) / el };
+        if (Math.abs(eu.x * f.u.y - eu.y * f.u.x) > 0.14) continue;
+        const da = (a.x - f.o.x) * f.n.x + (a.y - f.o.y) * f.n.y, db = (b.x - f.o.x) * f.n.x + (b.y - f.o.y) * f.n.y;
+        if (!(da > 0.01 || db > 0.01) || da > 0.6 || db > 0.6 || da < -0.3 || db < -0.3) continue;
+        const sa = (a.x - f.o.x) * f.u.x + (a.y - f.o.y) * f.u.y, sb = (b.x - f.o.x) * f.u.x + (b.y - f.o.y) * f.u.y;
+        if (Math.max(sa, sb) < -0.3 || Math.min(sa, sb) > f.L + 0.3) continue;
+        const p0 = P[(i - 1 + n) % n]!, p3 = P[(i + 2) % n]!;
+        const d0 = { x: a.x - p0.x, y: a.y - p0.y }, d3 = { x: b.x - p3.x, y: b.y - p3.y };
+        if (Math.abs(d0.x * f.u.y - d0.y * f.u.x) < 0.5 * Math.hypot(d0.x, d0.y) || Math.abs(d3.x * f.u.y - d3.y * f.u.x) < 0.5 * Math.hypot(d3.x, d3.y)) continue;
+        const na = lineX(p0, d0, f.o, f.u), nb = lineX(p3, d3, f.o, f.u);
+        if (!na || !nb || Math.hypot(na.x - a.x, na.y - a.y) > 0.7 || Math.hypot(nb.x - b.x, nb.y - b.y) > 0.7) continue;
+        P = P.map((q, k) => (k === i ? na : k === (i + 1) % n ? nb : q));
+        moved = true;
+      }
+      // übrige Ecken knapp vor der Wand (Podest: schräge Kante von der Treppenecke zur Kernecke) rechtwinklig auf die Wand
+      const dOf = (q: XY): number => (q.x - f.o.x) * f.n.x + (q.y - f.o.y) * f.n.y;
+      const sOf = (q: XY): number => (q.x - f.o.x) * f.u.x + (q.y - f.o.y) * f.u.y;
+      const near = P.filter((q) => dOf(q) > -0.3 && dOf(q) < 0.6 && sOf(q) > -0.3 && sOf(q) < f.L + 0.3);
+      if (near.length >= 2 && near.some((q) => dOf(q) > 0.01)) {
+        P = P.map((q) => (near.includes(q) ? { x: f.o.x + f.u.x * sOf(q), y: f.o.y + f.u.y * sOf(q) } : q));
+        // doppelte Punkte entfernen
+        P = P.filter((q, k) => Math.hypot(q.x - P[(k + 1) % P.length]!.x, q.y - P[(k + 1) % P.length]!.y) > 0.005);
+        moved = true;
+      }
+    }
+    if (!moved) return d;
+    changed = true;
+    return { ...d, p: P };
+  });
+  return changed ? out : (drawing as DrawPiece[]);
 }
 /** konvexe Hülle (gegen den Uhrzeigersinn) */
 function convexHull(ps: readonly XY[]): XY[] {

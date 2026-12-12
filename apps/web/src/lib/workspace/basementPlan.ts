@@ -405,13 +405,22 @@ export function basementOverview(
 function coreDrawOf(detailed: readonly { variant: FpVariant }[]): CoreDraw[] {
   return detailed.flatMap(({ variant: v }) => {
     let items: FpDraw[];
+    let model: ReturnType<typeof drawFromModel> = null;
     try {
-      items = drawFromModel(v)?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
+      model = drawFromModel(v);
+      items = model?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
     } catch {
       items = [];
     }
-    // Treppenhauswände (Nutzer 02.12.2026): die Wandflächen des Kerns aus der Zeichnung
-    const walls = (v.drawing ?? []).filter((x) => x.s === 'wallCore' && x.k === 'poly');
+    // Treppenhauswände (Nutzer 02.12.2026): die Wandflächen des Kerns aus der Zeichnung. Schiefe Ecke (Stufe 3): Kern- und Schachtwände
+    // wie im Regelgeschoss aus dem Modell – die Zeichnung des Generators lag dort um einige Grad verdreht neben der geraden Rückwand
+    // (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen“)
+    const own = (v as { skewStage?: number }).skewStage === 3 && model ? model.walls.filter((w) => w.kind === 'kern' || w.kind === 'schacht') : [];
+    const ownIds = new Set(own.map((w) => w.id));
+    const walls: FpDraw[] = [
+      ...(v.drawing ?? []).filter((x) => x.s === 'wallCore' && x.k === 'poly' && !(x.e && ownIds.has(x.e))),
+      ...own.map((w) => ({ s: 'wallCore', k: 'poly', p: w.ring }) as FpDraw),
+    ];
     return [...items, ...walls].filter((x) => x.k !== 'text' && x.s !== 'label' && x.p.length >= 2).map((x) => ({ kind: x.k === 'poly' ? 'poly' : 'line', style: x.s, pts: x.p.map(toP) }) as CoreDraw);
   });
 }

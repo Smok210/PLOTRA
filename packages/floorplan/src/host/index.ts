@@ -318,7 +318,10 @@ const PACKAGE_VERSION = '0.1.0';
 /* 69 (Nutzer 12.12.2026: weiße Keile am Kern mit schräger Rückwand) = Stufe 3: Grundfläche `coreBase` (konvexe Hülle der Kernwände)
  *    unter der Kernzeichnung (model.ts coreBaseFills) – Podest und Treppe reichen bis an die schräge Rückwand.
  */
-const DTO_REVISION = 69;
+/* 70 (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen bzw. Podest“) = Stufe 3: Podest, Treppe (Zwischenpodest) und Schacht der
+ *    Zeichnung rücken bis an die Innenseite der schrägen Kern-/Schachtwand (model.ts alignToBackWall).
+ */
+const DTO_REVISION = 70;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

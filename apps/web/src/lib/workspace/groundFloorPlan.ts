@@ -1102,9 +1102,33 @@ function facadeStrips(v: FpVariant, g: GroundFloorBlock): void {
           .sort((x, y) => x.lo - y.lo);
         const plan: { o: GroundRoom; piece: Ring }[] = [];
         let rest: Ring | null = null;
+        // Grenze zwischen zwei Nachbarn: in der Flucht ihrer gemeinsamen Wand bis an die Fassade (Nutzer 12.12.2026: „keine
+        // abgeknickten Wände“ – rechtwinklig zur schiefen Fassade knickte die Wand um 5,6°), sonst mittig und rechtwinklig
+        const pc: P = [p.reduce((t, q) => t + q[0], 0) / p.length, p.reduce((t, q) => t + q[1], 0) / p.length];
+        const lineAt = (k: number): { c: P; d: P } => {
+          const segs = sharedSegments(nbs[k]!.o.ring, nbs[k + 1]!.o.ring, 0.05).filter((y) => segLen(y) >= 0.3);
+          let best: { c: P; d: P; dist: number } | null = null;
+          for (const y of segs) {
+            const l = segLen(y);
+            let d: P = [(y[1][0] - y[0][0]) / l, (y[1][1] - y[0][1]) / l];
+            if (Math.abs(d[0] * ux + d[1] * uy) > 0.5) continue;
+            if (d[0] * nx + d[1] * ny < 0) d = [-d[0], -d[1]];
+            const dist = Math.min(...y.map((q) => Math.hypot(q[0] - pc[0], q[1] - pc[1])));
+            if (!best || dist < best.dist) best = { c: y[0], d, dist };
+          }
+          if (best) return { c: best.c, d: best.d };
+          return { c: fe.toXY((nbs[k]!.hi + nbs[k + 1]!.lo) / 2, 0), d: [nx, ny] };
+        };
+        const lines = nbs.slice(0, -1).map((_, k) => lineAt(k));
+        const onL = (l: { c: P; d: P }, t: number): P => [l.c[0] + l.d[0] * t, l.c[1] + l.d[1] * t];
+        // Lage einer Grenzlinie längs der Fassade (Schnitt mit der Fassade)
+        const sOf = (l: { c: P; d: P }): number => { const q = uvOf(l.c); const dv = l.d[0] * nx + l.d[1] * ny; const du = l.d[0] * ux + l.d[1] * uy; return q[0] - (du * q[1]) / (dv || 1); };
+        const far: { c: P; d: P }[] = [{ c: fe.toXY(-1e3, 0), d: [nx, ny] }, { c: fe.toXY(1e3, 0), d: [nx, ny] }];
+        const ordered = lines.map((l, k) => ({ l, k, s: sOf(l) }));
+        if (ordered.some((x, k) => k && x.s <= ordered[k - 1]!.s)) continue;
         nbs.forEach((x, k) => {
-          const lo = k === 0 ? -1e3 : (nbs[k - 1]!.hi + x.lo) / 2, hi = k === nbs.length - 1 ? 1e3 : (x.hi + nbs[k + 1]!.lo) / 2;
-          const piece = clipTo(p, [fe.toXY(lo, -0.5), fe.toXY(hi, -0.5), fe.toXY(hi, FACADE_STRIP_M + 0.5), fe.toXY(lo, FACADE_STRIP_M + 0.5)]);
+          const L0 = k === 0 ? far[0]! : lines[k - 1]!, L1 = k === nbs.length - 1 ? far[1]! : lines[k]!;
+          const piece = clipTo(p, [onL(L0, -50), onL(L1, -50), onL(L1, 50), onL(L0, 50)]);
           if (piece && piece.length >= 3 && Math.abs(area(piece)) >= 0.05) plan.push({ o: x.o, piece });
         });
         if (Math.abs(plan.reduce((s2, x) => s2 + Math.abs(area(x.piece)), 0) - pa) > 0.05) rest = p;

@@ -187,7 +187,8 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   for (const ax of axes.values()) {
     const w = ax.w;
     const drawn = drawnByWall.get(w.id) ?? [];
-    const mode = stage3 && drawable(w, ax) ? 'joint' : base.fromModel.get(w.id);
+    // Stufe 3: auch die Schachtwand aus dem Modell (Nutzer 12.12.2026: die gezeichnete lag um 3° gegen die gerade Kernrückwand verdreht)
+    const mode = stage3 && (drawable(w, ax) || w.kind === 'schacht') ? 'joint' : base.fromModel.get(w.id);
     if (affected.has(w.id) || mode) {
       drawnByWall.delete(w.id);
       if (!(ax.len > 0)) continue;

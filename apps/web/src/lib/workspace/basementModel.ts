@@ -259,6 +259,34 @@ export function straighten(r: readonly (readonly number[])[], tol: number, ang =
   }
   return (ringOf(ls) ?? (r as Pt[])) as Ring;
 }
+/**
+ * Knicke in langen Außenwänden (Nutzer 12.12.2026: „keine abgeknickten Wände“): ein Eckpunkt, an dem zwei lange Kanten nur wenige
+ * Grad gegeneinander drehen (gezeichneter Garagenumriss neben der Hausflucht), entfällt, wenn er höchstens 1 m neben der Geraden
+ * seiner Nachbarn liegt und Häuser und Kerne innerhalb bleiben
+ */
+export function flattenKnicks(r: Ring, keep: readonly Ring[]): Ring {
+  let pts = [...r] as Pt[];
+  const inside = keep.flatMap((k) => (k as Pt[]).filter((p) => pointInRing(p as P, r)));
+  for (let it = 0; it < 20 && pts.length > 3; it++) {
+    let hit = -1;
+    for (let i = 0; i < pts.length; i++) {
+      const a = pts[(i - 1 + pts.length) % pts.length]!, p = pts[i]!, b = pts[(i + 1) % pts.length]!;
+      const u = sub(p, a), v = sub(b, p);
+      if (len(u) < 0.05 || len(v) < 0.05) continue;
+      const t = Math.abs(Math.atan2(cross(u, v), dot(u, v)));
+      // kurze Kanten nur, wenn sie fast in der Flucht liegen (unter 1°)
+      if (t < 0.002 || t > 0.105 || ((len(u) < 2 || len(v) < 2) && t > 0.0175)) continue;
+      if (lineDist(p, a, b).d > 1) continue;
+      const next = pts.filter((_, j) => j !== i);
+      if (!inside.every((q) => pointInRing(q as P, next as Ring) || next.some((c, j) => lineDist(q, c, next[(j + 1) % next.length]!).d < 0.02))) continue;
+      hit = i;
+      break;
+    }
+    if (hit < 0) break;
+    pts = pts.filter((_, j) => j !== hit);
+  }
+  return pts.length === r.length ? r : (pts as Ring);
+}
 /** größte Lücke (m) zwischen Raumkante und Nachbarwand, die zu einer Wand zusammenfällt */
 const GAP_MAX = 0.6;
 /** größte Überlappung (m), um die eine Raumkante auf die Nachbarkante zurückweicht */
@@ -281,7 +309,7 @@ function snapRooms(lv: BasementLevel): BasementLevel {
   // nur Stufe in der Außenwand). Wo ein Treppenkern über die begradigte Linie ragt, bleibt genau sein Rechteck stehen: die Treppe
   // braucht den Platz, und die Außenwand ist dort die Kernwand (vorher lagen Kern- und Außenwand nebeneinander)
   const outline = lv.outline.map((r0) => {
-    const r = straighten(r0, GAP_MAX);
+    const r = flattenKnicks(straighten(r0, GAP_MAX), [...lv.above, ...lv.cores]);
     if (r === r0) return r0;
     const out = lv.cores.filter((c) => c.some((p) => !pointInRing(p as P, r) && !r.some((a, i) => lineDist(p as Pt, a as Pt, r[(i + 1) % r.length] as Pt).d < 0.05)) && c.some((p) => pointInRing(p as P, r)));
     if (!out.length) return r;
