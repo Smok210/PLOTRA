@@ -12,7 +12,7 @@ function building(floorplanKey?: string): BuildingObject {
 
 describe('stepReach', () => {
   it('ohne Gebäude sind nur Grundstück und Standort erreicht', () => {
-    expect(stepReach([])).toEqual({ site: true, location: true, design: false, plans: false, review: false });
+    expect(stepReach([])).toEqual({ site: true, location: true, design: false, plans: false, review: false, visualize: false });
   });
   it('ein Baukörper mit Wohnungsumrissen erreicht noch keine Grundrisse', () => {
     const r = stepReach([building()] as PlotraObject[]);

@@ -20,7 +20,7 @@
   import Modal from '../components/ui/Modal.svelte';
   import { getWorkspace } from '../lib/workspace/context';
   import { objectLabel } from '../lib/workspace/factory';
-  import { extractFloor, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
+  import { extractFloor, stackChangedBlocks, hasPlanDivision, labelPoint, pinwheelFan, roomSchema, ringArea, unitFloors, type Ring } from '../lib/workspace/floorPlan';
   import { plan } from '../lib/workspace/planState.svelte';
   import { detailedPlans } from '../lib/workspace/detailedPlans.svelte';
   import { effectivePlans, plansOnFloor } from '../lib/workspace/effectivePlans.svelte';
@@ -354,7 +354,10 @@
   // nur in Abschnitten ohne angezeigten Grundriss (schematische Ansicht); jede Änderung ist ein Rückgängig-Schritt des Arbeitsbereichs
   let dividing = $state(false);
   let mergeFrom = $state<string | null>(null);
-  const divisionBlocks = $derived(building && selfMain && !groundPlans ? editableBlocks(building).filter((k) => !detailed.some((x) => x.blockIndex === k)) : []);
+  // nicht in einem Geschoss, das der Stapel verändert (Staffelgeschoss): dort stünde die Teilung des Regelgeschosses über dem
+  // zurückgesetzten Umriss (Browserprüfung 12.12.2026) – bearbeitet wird sie in einem Regelgeschoss, die Staffelteilung folgt ihr
+  const stackChanged = $derived(building && selfMain ? stackChangedBlocks(building, plan.floor) : null);
+  const divisionBlocks = $derived(building && selfMain && !groundPlans ? editableBlocks(building).filter((k) => !stackChanged?.has(k) && !detailed.some((x) => x.blockIndex === k)) : []);
   const canDivide = $derived(!ws.readOnly && !editing && divisionBlocks.length > 0);
   $effect(() => { if (!canDivide && dividing) { dividing = false; mergeFrom = null; } });
   const selUnit = $derived.by(() => {

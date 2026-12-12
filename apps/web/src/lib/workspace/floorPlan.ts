@@ -176,6 +176,18 @@ function pinwheelFloor(b: BuildingObject, floor: number): FloorPlan | null {
   return { floors: floors.length, floor, units, cores: [ring(fan.core)], outline, bounds: { minX, minY, maxX, maxY } };
 }
 
+/**
+ * Abschnitte, deren Geschoss `floor` der Geschossstapel verändert (Staffel, Rücksprung, Auskragung), mit dem Umriss dieses Geschosses
+ * (gebäudelokal). Dort gilt der Regelgrundriss nicht; die Teilung lässt sich in einem Regelgeschoss bearbeiten.
+ */
+export function stackChangedBlocks(b: BuildingObject, floor: number): Map<number, Ring> {
+  const changed = new Map<number, Ring>();
+  if (b.detailing.type !== 'detailed') return changed;
+  const st = stackParts(b as never);
+  if (st && !st.rotation) for (const q of st.parts) if (q.modified && q.blockIndex !== null && q.floorFrom <= floor && floor <= q.floorTo) changed.set(q.blockIndex, q.polygon.map((v) => [v.x, v.y] as P));
+  return changed;
+}
+
 /** Volumen, die adoptFloorplan in einem Abschnitt ersetzt: Wohnungen, Gewerbe und Treppenräume */
 export const DIVISION_MESH_TYPES = new Set(['apartment', 'commercial', 'staircase']);
 
@@ -204,9 +216,7 @@ export function extractFloor(b: BuildingObject, floor: number, division?: Readon
   // und sein Laubengang entfallen (wie in den Kennzahlen, stackAdjustedMeshes), es bleiben die Wohnungen eines übernommenen
   // Staffelgrundrisses (stackPlan); der Umriss ist der des Geschosses (Browserprüfung 12.12.2026: Vorschau zeigte im Staffelgeschoss
   // die Regelwohnungen im vollen Umriss)
-  const st = stackParts(b as never);
-  const changed = new Map<number, Ring>();
-  if (st && !st.rotation) for (const q of st.parts) if (q.modified && q.blockIndex !== null && q.floorFrom <= floor && floor <= q.floorTo) changed.set(q.blockIndex, q.polygon.map((v) => [v.x, v.y] as P));
+  const changed = stackChangedBlocks(b, floor);
   for (const m of md) {
     const p = m.properties;
     if (changed.has(p.blockIndex) && !p.stackPlan && p.floorIndex === floor && (p.type === 'apartment' || p.type === 'commercial' || p.type === 'gallery')) continue;

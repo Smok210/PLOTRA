@@ -160,7 +160,8 @@
     {#if result?.rotation}
       <p class="note">{t('Rotated floors keep the plan of the regular floor, turned about the building centre; the core stands straight.')}</p>
     {:else}
-      <p class="note">{t('Changed floors are shown as massing without apartments; their floor plans follow in a later step.')}</p>
+      {#if staffel}<p class="note">{t('The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.')}</p>{/if}
+      {#if ops.some((o) => o.type !== 'staffel')}<p class="note">{t('Changed floors are shown as massing without apartments; their floor plans follow in a later step.')}</p>{/if}
     {/if}
   {/if}
 </div>

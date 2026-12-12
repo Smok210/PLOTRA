@@ -5539,7 +5539,7 @@ const dict: Record<string, string> = {
   "The object could not be created here. Please try another spot.": "Het object kon hier niet worden gemaakt. Probeer een andere plek.",
   "The image must be a JPEG or PNG image.": "De afbeelding moet een JPEG- of PNG-bestand zijn.",
   "Save without shadows ({credits} credits)": "Opslaan zonder schaduwen ({credits} credits)",
-  "{n} enlarged object(s) will be redrawn sharp at the new size.": "{n} vergroot(e) object(en) worden op het nieuwe formaat scherp opnieuw getekend.",
+  "{n} enlarged object(s) will be redrawn sharp at the new size.": "{n} {n:vergroot object wordt|vergrote objecten worden} op het nieuwe formaat scherp opnieuw getekend.",
   "Make trees movable (from {credits} credits)": "Bomen verplaatsbaar maken (vanaf {credits} credits)",
   "Make furniture movable (from {credits} credits)": "Meubels verplaatsbaar maken (vanaf {credits} credits)",
   "AI steps are billed at the actual cost of the image service; the credit figures are estimates.": "AI-stappen worden afgerekend tegen de werkelijke kosten van de beelddienst; de creditbedragen zijn schattingen.",
@@ -5579,5 +5579,6 @@ const dict: Record<string, string> = {
   "Set-back top floor, section {n}": "Teruggezette bovenverdieping, sectie {n}",
   "Keep stair-core side flush": "Trappenhuiszijde gelijk",
   "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "De gevel aan het trappenhuis springt niet terug – de bovenverdieping krijgt dan meestal volledige plattegronden.",
+  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "De teruggelegde bovenverdieping krijgt met ‘Plattegronden berekenen’ een eigen plattegrond; tot dan toont het planblad de woningen als voorbeeld."
 };
 export default dict;

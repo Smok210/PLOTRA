@@ -5539,7 +5539,7 @@ const dict: Record<string, string> = {
   "The object could not be created here. Please try another spot.": "Das Objekt konnte hier nicht erzeugt werden. Versuche eine andere Stelle.",
   "The image must be a JPEG or PNG image.": "Das Bild muss ein JPEG- oder PNG-Bild sein.",
   "Save without shadows ({credits} credits)": "Ohne Schatten speichern ({credits} Credits)",
-  "{n} enlarged object(s) will be redrawn sharp at the new size.": "{n} vergrößerte(s) Objekt(e) werden in der neuen Größe scharf neu gezeichnet.",
+  "{n} enlarged object(s) will be redrawn sharp at the new size.": "{n} {n:vergrößertes Objekt wird|vergrößerte Objekte werden} in der neuen Größe scharf neu gezeichnet.",
   "Make trees movable (from {credits} credits)": "Bäume verschiebbar machen (ab {credits} Credits)",
   "Make furniture movable (from {credits} credits)": "Möbel verschiebbar machen (ab {credits} Credits)",
   "AI steps are billed at the actual cost of the image service; the credit figures are estimates.": "KI-Schritte werden nach den tatsächlichen Kosten des Bilddienstes abgerechnet; die Credit-Angaben sind Schätzungen.",
@@ -5579,5 +5579,6 @@ const dict: Record<string, string> = {
   "Set-back top floor, section {n}": "Staffelgeschoss, Abschnitt {n}",
   "Keep stair-core side flush": "Treppenhausseite bündig",
   "The facade at the stair core does not step back – the top floor then usually gets full floor plans.": "Die Fassade am Treppenhaus springt nicht zurück – das Staffelgeschoss bekommt dann meist volle Grundrisse.",
+  "The stepped-back top floor gets its own floor plan with “Calculate floor plans”; until then the plan sheet shows its apartments as a preview.": "Das Staffelgeschoss bekommt mit „Grundrisse berechnen“ einen eigenen Grundriss; bis dahin zeigt das Plan-Blatt seine Wohnungen als Vorschau."
 };
 export default dict;
