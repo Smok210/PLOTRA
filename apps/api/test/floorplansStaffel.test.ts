@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { loadFloorplan, staffelJobs } from '../src/lib/floorplans.js';
+import { loadFloorplan, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -108,6 +108,20 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
     if (a0.ok) expect((a0.parts[0]!.input as { staffelFloor?: boolean }).staffelFloor).toBeUndefined();
   });
 
+  it('withoutBalconies: Balkone entfallen in Wohnungsliste und Bauteilmodell samt Wohnflächenanteil, Loggien bleiben', () => {
+    const plan = { schema: 's', buildingId: 'b', blockIndex: STAFFEL_BLOCK, notice_de: null, attribution: null, variants: [{
+      units: [{ index: 1, woflvM2: 80, freisitze: [{ kind: 'balcony', polygon: [], areaM2: 1.88 }] }, { index: 2, woflvM2: 60, freisitze: [{ kind: 'loggia', polygon: [], areaM2: 3 }] }],
+      model: [{ balconies: [{ id: 'b1', kind: 'balcony' }, { id: 'b2', kind: 'loggia' }], doors: [{ id: 'd1', kind: 'freisitz' }] }],
+    }] } as never;
+    const v = withoutBalconies(plan).variants[0] as any;
+    expect(v.units[0].freisitze).toEqual([]);
+    expect(v.units[0].woflvM2).toBeCloseTo(78.12, 2);
+    expect(v.units[1]).toEqual((plan as any).variants[0].units[1]);
+    expect(v.model[0].balconies).toEqual([{ id: 'b2', kind: 'loggia' }]);
+    // die Fenstertür bleibt: sie führt auf die Dachterrasse
+    expect(v.model[0].doors).toEqual([{ id: 'd1', kind: 'freisitz' }]);
+  });
+
   it('zu tiefer Rücksprung: Block mit Grund statt Grundriss', async () => {
     const mod = (await loadFloorplan())!;
     const b = riegel();
@@ -132,6 +146,8 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
       job = (await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h).expect(200)).body;
     }
     const st = job.blocks.filter((b: any) => b.blockIndex >= STAFFEL_BLOCK);
+    // Gegenprobe: das Regelgeschoss behält seine Balkone
+    expect(job.blocks.filter((b: any) => b.blockIndex < STAFFEL_BLOCK).some((b: any) => (b.plan?.variants?.[0]?.units ?? []).some((u: any) => (u.freisitze ?? []).some((f: any) => f.kind === 'balcony')))).toBe(true);
     expect(st.length).toBeGreaterThan(0);
     for (const b of st) {
       const v = b.plan?.variants?.[0];
@@ -140,6 +156,11 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
       const ys = v.outline.map((p: any) => p.y);
       expect(Math.min(...ys)).toBeGreaterThan(-4.5 - 0.2);
       expect(b.plan.blockIndex).toBe(b.blockIndex);
+      // keine einzelnen Balkone im Staffelgeschoss (Nutzer 12.12.2026): weder in der Wohnungsliste noch im Bauteilmodell
+      for (const x of b.plan.variants) {
+        expect(x.units.flatMap((u: any) => u.freisitze ?? []).filter((f: any) => f.kind === 'balcony')).toEqual([]);
+        expect((x.model ?? []).flatMap((m: any) => m.balconies ?? []).filter((f: any) => f.kind === 'balcony')).toEqual([]);
+      }
     }
   }, 1_200_000);
 });

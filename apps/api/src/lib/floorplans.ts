@@ -83,7 +83,7 @@ function staffelFanJobs(mod: FloorplanModule, req: Pick<JobRequest, 'building'>,
   if (!sf) return { jobs: [], skipped: [] };
   if (sf.skipped.length) return { jobs: [], skipped: sf.skipped.map((x) => ({ blockIndex: STAFFEL_BLOCK + x.blockIndex, reason_de: x.reason_de })) };
   const gs = mod.blocksOfBuilding(sf.building);
-  return { jobs: gs.map((geom, i) => ({ blockIndex: STAFFEL_BLOCK + i, geom, settings: { ...settings, mix: STAFFEL_MIX } })), skipped: [] };
+  return { jobs: gs.map((geom, i) => ({ blockIndex: STAFFEL_BLOCK + i, geom: { ...geom, noBalconies: true }, settings: { ...settings, mix: STAFFEL_MIX } })), skipped: [] };
 }
 
 /**
@@ -670,6 +670,8 @@ export class FloorplanService {
   private finishBlock(mod: FloorplanModule, b: BlockJob, buildingId: string, status: 'done' | 'cached') {
     const plans = b.parts.map((p) => p.plan).filter((p): p is FloorplanDTO => !!p);
     b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
+    // Staffelgeschoss (Nutzer 12.12.2026: „keine einzelnen Balkone zeichnen“): der Rücksprung ist die Dachterrasse
+    if (b.blockIndex >= STAFFEL_BLOCK) b.plan = withoutBalconies(b.plan);
     // Eckteilung aus einer älteren Engine-Version (vor Revision 2: Wohnungen über beliebige Kernseiten erschlossen) ohne Grundriss:
     // Hinweis, den Baukörper neu zu generieren (Nutzer 13.11.2026: Eingänge nur am Geschosspodest, Eckkern mit Stichflur)
     const rev = (b.geom?.['teilung'] as { revision?: number } | undefined)?.revision;
@@ -972,6 +974,27 @@ function isOldPointTeilung(geom: FloorplanBlockGeometry): boolean {
 }
 
 /**
+ * Grundriss ohne einzelne Balkone (Staffelgeschoss, Nutzer 12.12.2026): der Rücksprung ist die Dachterrasse, die Fenstertüren führen
+ * auf sie. Balkone entfallen in der Wohnungsliste (Plan, 3D ohne Bauteilmodell) und im Bauteilmodell (3D, Editor); ihr Anteil an der
+ * Wohnfläche ebenso. Loggien im Umriss bleiben. Der Generator plant unverändert – er verlangt je Wohnung einen Freisitz.
+ */
+export function withoutBalconies(plan: FloorplanDTO): FloorplanDTO {
+  type Fs = { kind?: string; areaM2?: number };
+  const variants = (plan.variants as unknown as Record<string, unknown>[]).map((v) => {
+    const units = ((v['units'] as Record<string, unknown>[] | undefined) ?? []).map((u) => {
+      const fs = (u['freisitze'] as Fs[] | undefined) ?? [];
+      const gone = fs.filter((f) => f.kind === 'balcony');
+      if (!gone.length) return u;
+      const less = gone.reduce((a, f) => a + (f.areaM2 ?? 0), 0);
+      return { ...u, freisitze: fs.filter((f) => f.kind !== 'balcony'), ...(typeof u['woflvM2'] === 'number' ? { woflvM2: Math.round((u['woflvM2'] - less) * 100) / 100 } : {}) };
+    });
+    const model = Array.isArray(v['model']) ? (v['model'] as Record<string, unknown>[]).map((m) => (Array.isArray(m['balconies']) ? { ...m, balconies: (m['balconies'] as Fs[]).filter((x) => x.kind !== 'balcony') } : m)) : v['model'];
+    return { ...v, units, ...(model !== undefined ? { model } : {}) };
+  });
+  return { ...plan, variants: variants as unknown as FloorplanDTO['variants'] };
+}
+
+/**
  * Blöcke der Staffelgeschosse eines Auftrags (Dok. 118, Engine staffelPlanBuilding): Geometrie des zurückgesprungenen Abschnitts mit den
  * Trennwand-Enden und Umweltwerten des Regelgeschosses, Wohnungsmix mit größeren Wohnungen. `skipped`: Abschnitte mit Staffelgeschoss,
  * die (noch) keinen Grundriss bekommen können – mit Grund.
@@ -993,7 +1016,8 @@ export function staffelJobs(mod: FloorplanModule, req: Pick<JobRequest, 'buildin
     const r = geoms[s.blockIndex];
     if (!g || !r) return [];
     const pick = (src: FloorplanBlockGeometry | undefined) => {
-      const out: FloorplanBlockGeometry = { ...g, partyEnds: r.partyEnds };
+      // keine einzelnen Balkone im Staffelgeschoss (Nutzer 12.12.2026): der Rücksprung ist die Dachterrasse
+      const out: FloorplanBlockGeometry = { ...g, partyEnds: r.partyEnds, noBalconies: !process.env.NOBALC_OFF };
       delete out.partySpans;
       for (const k of ENV_FIELDS) {
         if (src?.[k] !== undefined) out[k] = src[k];
