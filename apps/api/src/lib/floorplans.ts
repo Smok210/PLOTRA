@@ -641,7 +641,7 @@ export class FloorplanService {
       const area = planArea(b.plan);
       if (betterStage({ conform, share, noise, area }, b.best)) b.best = { plan: b.plan!, share, conform, area, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
-    const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
+    const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>, onlyIfNew = false): boolean => {
       // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis
       // stehen. Vorher überschrieb „Teilstücke zu kurz“ den eigentlichen Grund des Generators (23.11.2026: Eckabschnitt mit neun
       // Geschossen, Hochhaus – außerhalb des Anwendungsbereichs).
@@ -649,7 +649,10 @@ export class FloorplanService {
       b.status = 'pending';
       delete b.plan;
       b.geom = geom;
-      if (this.plan(mod, b, s)) return true;
+      // onlyIfNew: dieselben Eingaben wie eben gerechnet (die Einstellung ändert an diesem Abschnitt nichts) sind keine neue Stufe –
+      // sonst käme derselbe Stand aus dem Cache zurück und der Block hieße „cached“ statt „done“
+      const keys = (ps: BlockJob['parts']) => (ps ?? []).map((q) => q.key).join('|');
+      if (this.plan(mod, b, s) && !(onlyIfNew && keys(b.parts) === keys(prev.parts))) return true;
       Object.assign(b, prev);
       for (const k of ['plan', 'geom', 'split', 'quietRetry', 'reserved', 'reason'] as const) if (prev[k] === undefined) delete b[k];
       return false;
@@ -696,7 +699,7 @@ export class FloorplanService {
     // 84°-Ecke plante der Generator mit ihm nicht)
     if (!b.plan?.variants.length && !b.coreInnerTried && settings['skewCoreInner'] !== false && (b.geom?.centerline.length ?? 0) >= 3) {
       b.coreInnerTried = true;
-      if (restart(b.geom ?? b.geom0!, { ...settings, skewCoreInner: false })) return true;
+      if (restart(b.geom ?? b.geom0!, { ...settings, skewCoreInner: false }, true)) return true;
     }
     if (this.needsSplit(b, settings)) {
       b.retried = true;
