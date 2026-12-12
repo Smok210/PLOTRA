@@ -3,6 +3,7 @@
  * createDetailedBuilding, createStreetNetwork.
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId } from './typologies.js';
+import { courtyardBars, courtyardL, courtyardRing, courtyardU, taperPieces } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -2990,25 +2991,6 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
             : `Point house with a fan division: ${fan.units.length} units per floor around a central core (floor plans only for pinwheel divisions with four units).`;
       return { plotraObjects: [nb], messages: [{ message }], success: true };
     };
-    // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein
-    // Riegel aus Platzhalter-Abschnitten ohne Wohnungen. Ob ein Punkthaus passt, entscheidet das Seitenverhältnis wie beim Punkthaus aus
-    // der Linie (isPointBlock, Länge ≤ 1,8 × Tiefe): kompakt → Mittelkern mit bevorzugt vier Wohnungen (Kreuz/Windmühle mit Grundrissen)
-    // (Nutzer 30.11.2026, „Rechteckfelder ausbauen“): bis 24,5 m Tiefe und 28 m Länge das Punkthaus aus der Linie mit vier Rechteckfeldern
-    // um den Kern (typologies.isDeepPointBlock, weiter unten im Linienzweig); sonst der Mittelkern der Fächerteilung
-    const deepConv = conv && conv.footprint.points.length === 2 && conv.footprint.width > DEEP_LINE_MAX + 1e-6 ? conv.footprint : null;
-    if (deepConv && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
-      const len = dist(deepConv.points[0]!, deepConv.points[1]!);
-      const w = deepConv.width;
-      const ratio = Math.max(len, w) / Math.min(len, w);
-      if (ratio <= POINT_MAX_RATIO + 1e-6) {
-        const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
-        // großes Punkthaus mit Flurring (typologies.isBigPointBlock, Nutzer 11.12.2026): vor dem Fächer ohne Grundrisse
-        const big = isBigPointBlock(w, len);
-        if (fan && (fan.layout || !big)) return fanResult(fan);
-        if (!big) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
-      }
-      if (ratio > POINT_MAX_RATIO + 1e-6 || !isBigPointBlock(w, len)) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
-    }
     // Verbund aus den Teilen einer Zerlegung (Dok. 69 Schritt 1): jedes Teil ein Gebäude, mit derselben complexId
     const complexOf = (dec: NonNullable<ReturnType<typeof decomposePolygon>>): ComputeResult => {
       const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
@@ -3026,6 +3008,11 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           detailing: { type: 'basic', floors: floors.map((f) => ({ ...f })), niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}) },
           properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'],
         };
+        // Knoten (Y): Eingangshalle ohne Wohnungen, bleibt einfacher Baukörper
+        if (part.kind === 'hub') {
+          out.push({ ...pb, properties: { ...pb.properties, hub: true } as Building['properties'] });
+          return;
+        }
         const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
         const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
         if (rb) planned++;
@@ -3037,6 +3024,57 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         success: true,
       };
     };
+    // Hofhaus (courtyard.ts, Nutzer 11.12.2026): kompakter Umriss, zu tief für Wohnungen ohne Hof – geschlossener Ring entlang des Umrisses
+    const ringResult = (): ComputeResult | null => {
+      const ring = courtyardRing(polyIn);
+      const tryFp = (fp: PolylineFootprint): ComputeResult | null => {
+        const r = regenerateBuilding({ ...req, building: { ...b, footprint: fp }, options: { ...opts, editedFootprint: fp } });
+        return r.success ? r : null;
+      };
+      const rr = ring ? tryFp(ring) : null;
+      if (rr && ring) return { ...rr, messages: [{ message: `This outline is too deep for flats without a courtyard, so it was divided as a courtyard building: a ring ${ring.width} m deep along the outline around an inner court.` }, ...(rr.messages ?? [])] };
+      // zu klein für einen geschlossenen Ring: U mit offenem Hof
+      for (const u of courtyardU(polyIn)) {
+        const ru = tryFp(u);
+        if (ru) return { ...ru, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a closed ring, so it was divided as a U-shaped building ${u.width} m deep around a court open to one side.` }, ...(ru.messages ?? [])] };
+      }
+      // zu klein für Ring und U: Zeilenpaar mit Gasse (courtyardBars), als Verbund aus zwei Riegeln
+      for (const bars of courtyardBars(polyIn)) {
+        const rc = complexOf({ parts: bars.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
+        if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+          return { ...rc, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a ring, so it was divided into two parallel bars ${bars[0]!.line.width} m deep with a lane between them.` }, ...(rc.messages ?? [])] };
+      }
+      // zu schmal für das Zeilenpaar: Winkel um einen offenen Hof (courtyardL)
+      for (const l of courtyardL(polyIn)) {
+        const rl = tryFp(l);
+        if (rl) return { ...rl, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${l.width} m deep around an open court.` }, ...(rl.messages ?? [])] };
+      }
+      return null;
+    };
+    // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein
+    // Riegel aus Platzhalter-Abschnitten ohne Wohnungen. Ob ein Punkthaus passt, entscheidet das Seitenverhältnis wie beim Punkthaus aus
+    // der Linie (isPointBlock, Länge ≤ 1,8 × Tiefe): kompakt → Mittelkern mit bevorzugt vier Wohnungen (Kreuz/Windmühle mit Grundrissen)
+    // (Nutzer 30.11.2026, „Rechteckfelder ausbauen“): bis 24,5 m Tiefe und 28 m Länge das Punkthaus aus der Linie mit vier Rechteckfeldern
+    // um den Kern (typologies.isDeepPointBlock, weiter unten im Linienzweig); sonst der Mittelkern der Fächerteilung
+    const deepConv = conv && conv.footprint.points.length === 2 && conv.footprint.width > DEEP_LINE_MAX + 1e-6 ? conv.footprint : null;
+    if (deepConv && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
+      const len = dist(deepConv.points[0]!, deepConv.points[1]!);
+      const w = deepConv.width;
+      const ratio = Math.max(len, w) / Math.min(len, w);
+      if (ratio <= POINT_MAX_RATIO + 1e-6) {
+        const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
+        // großes Punkthaus mit Flurring (typologies.isBigPointBlock, Nutzer 11.12.2026): vor dem Fächer ohne Grundrisse
+        const big = isBigPointBlock(w, len);
+        if (fan?.layout) return fanResult(fan);
+        if (!big) {
+          const rr = ringResult();
+          if (rr) return rr;
+        }
+        if (fan && !big) return fanResult(fan);
+        if (!big) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
+      }
+      if (ratio > POINT_MAX_RATIO + 1e-6 || !isBigPointBlock(w, len)) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
+    }
     polygonFallback = (): ComputeResult | null => {
       // Linie aus dem Vieleck ließ sich nicht in Abschnitte teilen (z. B. kurzer Steg zwischen zwei versetzten Riegeln): zerlegen
       const dec = decomposePolygon(polyIn, { split: true });
@@ -3046,10 +3084,20 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
       const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
-      if (fan) return fanResult(fan);
+      if (fan?.layout) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
-      const dec = decomposePolygon(fpIn.polygon);
+      const dec = fan ? null : decomposePolygon(fpIn.polygon);
       if (dec && dec.parts.length > 1) return complexOf(dec);
+      // Keil: gestufte Abschnitte (courtyard.taperPieces)
+      const tp = taperPieces(fpIn.polygon);
+      if (tp) {
+        const rt = complexOf({ parts: tp.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
+        return { ...rt, messages: [{ message: `The facades of this outline diverge, so it was divided into ${tp.length} stepped sections of different depth.` }, ...(rt.messages ?? [])] };
+      }
+      // zu tief für Wohnungen ohne Hof (courtyard.ts): Ring entlang des Umrisses
+      const rr = ringResult();
+      if (rr) return rr;
+      if (fan) return fanResult(fan);
       return {
         plotraObjects: [b],
         messages: [{ message: 'This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.' }],

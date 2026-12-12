@@ -20,7 +20,8 @@ export interface LineJoints {
 }
 export interface DecompPart {
   polygon: V[];
-  kind: 'line' | 'fan';
+  /** hub: Knoten, an dem drei Arme zusammentreffen (Y mit 120°) – gemeinsame Eingangshalle ohne Wohnungen, die Arme stoßen mit Fugen an */
+  kind: 'line' | 'fan' | 'hub';
   /**
    * Liniengebäude mit Fugen (`joints`) und verdeckten Strecken (`covered`), kind = line; `facadeRuns` = geglättete Vor- und
    * Rücksprünge an seinem Umriss (gleiche Koordinaten wie `covered`), für die plastische Fassade (relief.ts `reliefFromRuns`)
@@ -39,6 +40,8 @@ export interface Decomposition {
 }
 
 const MIN_PART_AREA = 60;
+/** größter Knoten (Dreieck zwischen drei Armen, m²) */
+const HUB_MAX_AREA = 150;
 const MAX_PARTS = 4;
 const KNOT_MIN_DEG = 60;
 
@@ -348,6 +351,29 @@ function chords(P: V[]): { i: number; j: number; s: number; q: V }[] {
       out.push({ i, j: best.j, s: best.s, q });
     }
   }
+  // Diagonalen zwischen zwei Ecken rechtwinklig zu einer anliegenden Kante (Nutzer 11.12.2026, Y mit 120°: nach dem ersten Schnitt sind
+  // die Ecken am Knoten nicht mehr einspringend; der Knoten löst sich nur über Ecke-zu-Ecke-Schnitte quer zu den Armen)
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const a = P[i]!;
+      const b = P[j]!;
+      const L = dist(a, b);
+      if (L < 3 || L > 40) continue;
+      const d = norm(sub(b, a));
+      // quer zu einem Arm: die anliegende Kante steht rechtwinklig und ist länger als die Diagonale (Arm länger als breit)
+      const perp = (e: V) => Math.abs(dot(d, norm(e))) < 0.05 && Math.hypot(e.x, e.y) >= L;
+      if (!perp(sub(P[(i + 1) % n]!, a)) && !perp(sub(a, P[(i - 1 + n) % n]!)) && !perp(sub(P[(j + 1) % n]!, b)) && !perp(sub(b, P[(j - 1 + n) % n]!))) continue;
+      // ganz im Umriss: Proben auf der Diagonale innen, kein Schnitt mit einer Kante
+      if (![0.25, 0.5, 0.75].every((t) => pointInPolygon(add(a, mul(d, L * t)), P))) continue;
+      let crosses = false;
+      for (let e = 0; e < n && !crosses; e++) {
+        if (e === i || e === j || (e + 1) % n === i || (e + 1) % n === j) continue;
+        const h = rayEdge(a, d, P[e]!, P[(e + 1) % n]!);
+        if (h && h.t < L - 1e-6) crosses = true;
+      }
+      if (!crosses) out.push({ i, j, s: 0, q: b });
+    }
   return out;
 }
 
@@ -380,12 +406,14 @@ function split(P: V[], i: number, j: number, s: number, q: V): [V[], V[]] {
 }
 
 /** planless: Fächer-Teile ohne Kreuz/Windmühle (keine Grundrisse) – die Zerlegung meidet sie (Nutzer 11.12.2026) */
-type Eval = { parts: V[][]; kinds: ('line' | 'fan')[]; straight: number; iou: number; planless: number } | null;
+type Eval = { parts: V[][]; kinds: ('line' | 'fan' | 'hub')[]; straight: number; iou: number; planless: number } | null;
 
 function classify(P: V[]): Eval {
   if (polygonArea(P) < MIN_PART_AREA) return null;
   const l = polygonToLine(P);
   if (l) return { parts: [P], kinds: ['line'], straight: l.footprint.points.length, iou: l.iou, planless: 0 };
+  // Knoten eines Y (Nutzer 11.12.2026): kleines Dreieck zwischen drei Armen – keine Wohnungen, die Arme werden gerade Riegel
+  if (P.length === 3 && polygonArea(P) <= HUB_MAX_AREA && P.every((p, i) => dist(p, P[(i + 1) % 3]!) >= 6)) return { parts: [P], kinds: ['hub'], straight: 2, iou: 1, planless: 0 };
   if (!isCompactOutline(P)) return null;
   // wie regenerateBuilding: vier Wohnungen bevorzugt (Kreuz/Windmühle mit Grundrissen)
   const fan = fanDivision(P, [{ name: '1-bed', percentage: 40 }, { name: '2-bed', percentage: 40 }, { name: '3-bed', percentage: 20 }], undefined, { preferFour: true });
@@ -540,8 +568,8 @@ export function decomposePolygon(poly: V[], opts: { split?: boolean } = {}): Dec
   const parts: DecompPart[] = [];
   for (let i = 0; i < best.parts.length; i++) {
     const polygon = best.parts[i]!;
-    if (best.kinds[i] === 'fan') {
-      parts.push({ polygon, kind: 'fan' });
+    if (best.kinds[i] === 'fan' || best.kinds[i] === 'hub') {
+      parts.push({ polygon, kind: best.kinds[i] as 'fan' | 'hub' });
       continue;
     }
     const l = polygonToLine(polygon)!;

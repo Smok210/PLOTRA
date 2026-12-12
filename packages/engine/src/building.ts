@@ -191,6 +191,8 @@ export function adjustFloorFunctions(ids: string[] | undefined, floors: number):
 
 /** längste Kette von Ersatzteilungen (Teilung.alt → alt.alt …) der Tiefe je Schenkel; der Server versucht bis zu MAX_ALT = 4 (apps/api floorplans.ts, Laubengang-Ecke) */
 const MAX_ALT_CHAIN = 3;
+/** Σ Mindestflächen der Feldtypen über diesem Anteil der Feldfläche: Ersatzteilung mit einer Wohnung weniger (D-11 mit Spielraum) */
+const TIGHT_FIELDS_RATIO = 0.93;
 
 export interface AssembledBuilding {
   building: Building;
@@ -795,6 +797,55 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         tail.alt = copy;
         tail = copy;
         n++;
+      }
+    }
+    // knapp gefüllte gerade Abschnitte (Nutzer 11.12.2026, Freiformen: 30 × 12-m-Riegel, Zeilenpaare): die Typen der Felder ergeben
+    // sich aus ihrer Fläche, ihre Mindestflächen liegen dann oft über 0,95 · NUF (Generatorregel D-11) – der Abschnitt bekam keinen
+    // Grundriss. Ersatz am Ende der Kette: dieselbe Länge mit einer Wohnung weniger
+    if (plan.teilung?.fields.length && !bs.corner && plan.teilung.access !== 'laubengang' && centerline.length === 2) {
+      const fs = plan.teilung.fields;
+      const area = fs.reduce((s0, f) => s0 + f.rects.reduce((s1, r) => s1 + Math.abs(signedArea(r)), 0), 0) / 1e6;
+      const minSum = fs.reduce((s0, f) => s0 + (UNIT_SIZES[f.unitType as UnitType]?.min ?? 0), 0);
+      if (fs.length >= 3 && minSum > TIGHT_FIELDS_RATIO * area) {
+        const length = polylineLength(centerline);
+        const ctx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false };
+        let pick: { typologyId: string; variantId: string; units: UnitType[] } | null = null;
+        // Familien mit einer Spanne weniger, die zur Tiefe passen (die Länge liegt oft über ihrem Fenster: 26 m für drei Wohnungen),
+        // je Familie die Folge mit der kleinsten Summe der Mindestflächen
+        const minOf = (us: readonly UnitType[]) => us.reduce((s0, u) => s0 + UNIT_SIZES[u].min, 0);
+        let pickMin = Infinity;
+        for (const f of [...feasibleFamilies(ctx, spec.cfg), ...FAMILIES]) {
+          if (f.spans !== fs.length - 1 || f.laubengang || f.mittelgang || f.corner) continue;
+          if (!f.ranges.some((r) => bw >= r.w[0] - 1e-6 && bw <= r.w[1] + 1e-6)) continue;
+          for (const v of rankVariants(f.id, familyNia(f, ctx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg })) {
+            const m = minOf(v.units);
+            if (m < pickMin - 1e-9) {
+              pickMin = m;
+              pick = { typologyId: v.typologyId, variantId: v.variantId, units: [...v.units] };
+            }
+          }
+          if (pick) break;
+        }
+        const alt = pick
+          ? planBlock({
+              centerline, width: bw, widths, typologyId: pick.typologyId, variantId: pick.variantId, units: pick.units, numberOfFloors: floors,
+              firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+              blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
+            }).teilung
+          : undefined;
+        if (alt?.fields.length && alt.fields.length < fs.length) {
+          let tail: Teilung = plan.teilung;
+          let n = 0;
+          while (tail.alt) {
+            tail = tail.alt;
+            n++;
+          }
+          if (n < MAX_ALT_CHAIN + 1) {
+            const copy: Teilung = { ...alt };
+            delete copy.alt;
+            tail.alt = copy;
+          }
+        }
       }
     }
     if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {

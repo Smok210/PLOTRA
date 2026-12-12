@@ -304,7 +304,8 @@ describe('Tiefe je Schenkel', () => {
     for (const bl of withAlt) expect(JSON.stringify(bl.teilung!.alt!.fields)).not.toBe(JSON.stringify(bl.teilung!.fields));
     // gleich tiefe Ecken bekommen keine Ersatzteilung aus dieser Regel (nur die des 4-Zi-Eckmusters)
     const u = create(pts, 13, undefined, true);
-    for (const bl of blocksOf(u)) if (bl.teilung?.alt) expect(bl.teilung.fields.some((f) => f.unitType === '3-bed' || f.unitType === '4-bed')).toBe(true);
+    // (nur Ecken: gerade Abschnitte mit knapp gefüllten Feldern bekommen eine Ersatzteilung mit einer Wohnung weniger, 11.12.2026)
+    for (const bl of blocksOf(u).filter((x) => x.centerline.length === 3)) if (bl.teilung?.alt) expect(bl.teilung.fields.some((f) => f.unitType === '3-bed' || f.unitType === '4-bed')).toBe(true);
   });
 
   it('Segmentierung: kurze tiefe Seite zwischen zwei Ecken – ihr langer Schenkel bleibt der erste (mit dem Kern)', () => {

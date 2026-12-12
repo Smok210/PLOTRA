@@ -1,0 +1,232 @@
+/**
+ * Hof aus einem zu tiefen kompakten Umriss (Nutzer 11.12.2026, Freiformen): Quadrat 30 × 30 m, Achteck Ø 30 m, Rundbau Ø 36 m oder
+ * ein großes unregelmäßiges Vieleck haben ohne Hof Wohnungen ohne Fassade (Tiefe > 2 × Wohnungstiefe + Erschließung) – weder Punkthaus
+ * mit vier Wohnungen noch großes Punkthaus mit Flurring passen. Typologie Blockrand/Hofhaus: ein geschlossener Ring entlang des Umrisses
+ * (wie der gezeichnete O-Block), Tiefe 13,5 … 11 m, Hof mindestens COURT_MIN m breit. Runde Umrisse werden dafür auf höchstens
+ * MAX_VERTICES Ecken vereinfacht (Ringabschnitte brauchen gerade Schenkel).
+ */
+import { add, cleanPolygon, clipPolygon, dist, dot, ensureCCW, insetPolygon, mul, norm, polygonArea, simplifyInside, sub, type V } from './geometry.js';
+import { lineOutline, polygonToLine, rasterIou } from './polygonLine.js';
+import type { PolylineFootprint } from './types.js';
+
+const DEPTHS = [13.5, 12.5, 12, 11];
+export const COURT_MIN = 6;
+const MAX_VERTICES = 8;
+/** kürzester Schenkel der Ringmittellinie (m) */
+const MIN_LEG = 8;
+
+/** Vereinfachung: wiederholt die Ecke mit dem kleinsten Flächenbeitrag entfernen (Visvalingam), bis höchstens n Ecken bleiben */
+function simplify(P: V[], n: number): V[] {
+  let Q = [...P];
+  const tri = (a: V, b: V, c: V) => Math.abs((b.x - a.x) * (c.y - a.y) - (c.x - a.x) * (b.y - a.y)) / 2;
+  while (Q.length > n) {
+    let k = 0;
+    let best = Infinity;
+    for (let i = 0; i < Q.length; i++) {
+      const a = tri(Q[(i - 1 + Q.length) % Q.length]!, Q[i]!, Q[(i + 1) % Q.length]!);
+      if (a < best) {
+        best = a;
+        k = i;
+      }
+    }
+    Q.splice(k, 1);
+  }
+  return Q;
+}
+
+/** Ring-Mittellinie (geschlossen, erster Punkt am Ende wiederholt) und Tiefe, oder null, wenn kein Hof von COURT_MIN entsteht */
+export function courtyardRing(poly: V[]): PolylineFootprint | null {
+  let P = ensureCCW(poly);
+  // kurze Kanten (Rundbau) zusammenfassen
+  if (P.length > MAX_VERTICES) P = simplify(P, MAX_VERTICES);
+  for (const d of DEPTHS) {
+    // Hof: Umriss um d nach innen; mindestens COURT_MIN breit (um weitere COURT_MIN/2 versetzt besteht er noch)
+    const court = insetPolygon(P, d);
+    if (!court || court.polygon.length < 3 || !insetPolygon(court.polygon, COURT_MIN / 2)) continue;
+    const mid = insetPolygon(P, d / 2);
+    if (!mid || mid.polygon.length < 3) continue;
+    const C = mid.polygon;
+    if (C.some((p, i) => dist(p, C[(i + 1) % C.length]!) < MIN_LEG)) continue;
+    if (polygonArea(court.polygon) < COURT_MIN * COURT_MIN) continue;
+    const pts = [...C, C[0]!].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+    return { type: 'polyline', points: pts, width: d, alignment: 'center' };
+  }
+  return null;
+}
+
+/**
+ * Offener Hof (U, drei Flügel) für Umrisse, deren geschlossener Ring zu kurze Schenkel hätte (Quadrat 30 × 30 m: Ring-Mittellinie 19 m
+ * – „zu kurz für Abschnitte“; ab rund 24 m plant der Ring): Viereck im Umriss (simplifyInside), Mittellinie d/2 innen, eine Seite offen,
+ * die Enden bis an die Fassade verlängert. Kandidaten je offener Seite, die längeren Schenkel zuerst.
+ */
+export function courtyardU(poly: V[]): PolylineFootprint[] {
+  const Q = ensureCCW(poly.length > 4 ? simplifyInside(poly, 4, 0.2) : poly);
+  if (Q.length !== 4) return [];
+  const out: { fp: PolylineFootprint; score: number }[] = [];
+  for (const d of [12, 11]) {
+    const mid = insetPolygon(Q, d / 2);
+    if (!mid || mid.polygon.length !== 4) continue;
+    const C = mid.polygon;
+    for (let k = 0; k < 4; k++) {
+      // offene Seite C[k] → C[k+1]: Linie C[k+1] → C[k+2] → C[k+3] → C[k]
+      const a = C[(k + 1) % 4]!;
+      const b = C[(k + 2) % 4]!;
+      const c = C[(k + 3) % 4]!;
+      const e = C[k]!;
+      // Enden um d/2 bis an die Fassade verlängern (längs des jeweiligen Schenkels)
+      const a2 = add(a, mul(norm(sub(a, b)), d / 2));
+      const e2 = add(e, mul(norm(sub(e, c)), d / 2));
+      const legs = [dist(a2, b), dist(b, c), dist(c, e2)];
+      if (Math.min(...legs) < 16) continue;
+      // Hofbreite: Abstand der Flügel-Innenseiten
+      if (dist(b, c) - d < COURT_MIN) continue;
+      const pts = [a2, b, c, e2].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+      out.push({ fp: { type: 'polyline', points: pts, width: d, alignment: 'center' }, score: -legs.reduce((x, y) => x + y, 0) });
+    }
+  }
+  return out.sort((x, y) => x.score - y.score).map((x) => x.fp);
+}
+
+/**
+ * Zeilenpaar (Nutzer 11.12.2026, Freiformen): zu tief für Wohnungen ohne Hof, zu klein für Ring oder U (Quadrat 30 × 30 m, Achteck
+ * Ø 30 m) – zwei parallele Riegel an gegenüberliegenden Seiten, dazwischen eine Gasse von mindestens COURT_MIN. Je Richtung einer Kante:
+ * Umriss auf die Normale projiziert, je ein Streifen der Tiefe d von beiden Seiten, jeder Streifen als Linie (Deckung ≥ 0,85, schräge
+ * Giebel erlaubt). Ergebnis: die beiden Streifen (Umriss) mit ihren Linien, die längsten zuerst.
+ */
+export function courtyardBars(poly: V[]): { polygon: V[]; line: PolylineFootprint }[][] {
+  const P = ensureCCW(poly);
+  const dirs: V[] = [];
+  for (let i = 0; i < P.length; i++) {
+    const e = sub(P[(i + 1) % P.length]!, P[i]!);
+    if (Math.hypot(e.x, e.y) < 3) continue;
+    const d = norm(e);
+    if (!dirs.some((q) => Math.abs(dot(q, d)) > Math.cos((5 * Math.PI) / 180))) dirs.push(d);
+  }
+  const out: { parts: { polygon: V[]; line: PolylineFootprint }[]; score: number }[] = [];
+  const BIG = 1e3;
+  for (const u of dirs) {
+    const n = { x: -u.y, y: u.x };
+    const proj = P.map((p) => dot(p, n));
+    const m0 = Math.min(...proj);
+    const m1 = Math.max(...proj);
+    const D = m1 - m0;
+    for (const d of [13.5, 12.5, 12, 11]) {
+      if (D - 2 * d < COURT_MIN - 1e-6 || D - 2 * d > 3 * COURT_MIN) continue;
+      const band = (a: number, b: number): V[] => [add(mul(u, -BIG), mul(n, a)), add(mul(u, BIG), mul(n, a)), add(mul(u, BIG), mul(n, b)), add(mul(u, -BIG), mul(n, b))];
+      const parts: { polygon: V[]; line: PolylineFootprint }[] = [];
+      for (const [a, b] of [[m0, m0 + d], [m1 - d, m1]] as const) {
+        const strip0 = cleanPolygon(clipPolygon(P, band(a, b)));
+        if (strip0.length < 3) break;
+        // Achteck/Rundbau: Streifen mit Knick an der Giebelseite → Viereck im Streifen (schräger Giebel), kleine Ecken entfallen
+        const strip = strip0.length > 4 ? simplifyInside(strip0, 4, 0.2) : strip0;
+        const l = polygonToLine(strip, { minIou: 0.85 });
+        if (!l || l.footprint.points.length !== 2) break;
+        parts.push({ polygon: strip, line: l.footprint });
+      }
+      if (parts.length === 2) {
+        const len = parts.reduce((s0, q) => s0 + dist(q.line.points[0]!, q.line.points[1]!), 0);
+        out.push({ parts, score: -len - d });
+        break;
+      }
+    }
+  }
+  return out.sort((a, b) => a.score - b.score).map((x) => x.parts);
+}
+
+/**
+ * Winkel (L, zwei Flügel) um einen zu zwei Seiten offenen Hof: zu groß für ein Punkthaus mit vier Wohnungen, zu schmal für ein
+ * Zeilenpaar (Kopfbau am Riegel, rund 25–28 m). Viereck im Umriss, Mittellinie d/2 innen, je Ecke ein Winkel, Enden bis an die Fassade.
+ */
+export function courtyardL(poly: V[]): PolylineFootprint[] {
+  const Q = ensureCCW(poly.length > 4 ? simplifyInside(poly, 4, 0.2) : poly);
+  if (Q.length !== 4) return [];
+  const out: { fp: PolylineFootprint; score: number }[] = [];
+  for (const d of [12.5, 12, 11]) {
+    const mid = insetPolygon(Q, d / 2);
+    if (!mid || mid.polygon.length !== 4) continue;
+    const C = mid.polygon;
+    for (let k = 0; k < 4; k++) {
+      const a = C[(k + 3) % 4]!;
+      const b = C[k]!;
+      const c = C[(k + 1) % 4]!;
+      const a2 = add(a, mul(norm(sub(a, b)), d / 2));
+      const c2 = add(c, mul(norm(sub(c, b)), d / 2));
+      const legs = [dist(a2, b), dist(b, c2)];
+      if (Math.min(...legs) < 12) continue;
+      const pts = [a2, b, c2].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
+      out.push({ fp: { type: 'polyline', points: pts, width: d, alignment: 'center' }, score: -(legs[0]! + legs[1]!) * d });
+    }
+  }
+  return out.sort((x, y) => x.score - y.score).map((x) => x.fp);
+}
+
+/**
+ * Keil (Nutzer 11.12.2026, Freiformen: Riegel, der von 12 auf 20 m Tiefe wächst): die Fassaden laufen auseinander, als eine Linie deckt
+ * er nicht. Quer zur Achse in n gleich lange Stücke geschnitten, jedes Stück ein Riegel mit eigener Tiefe (Deckung ≥ 0,93) – ein Verbund
+ * aus gestuften Abschnitten. Achse: längste Kante.
+ */
+export function taperPieces(poly: V[]): { polygon: V[]; line: PolylineFootprint }[] | null {
+  const P = ensureCCW(poly);
+  if (P.length < 4 || P.length > 6) return null;
+  let k = 0;
+  for (let i = 1; i < P.length; i++) if (dist(P[i]!, P[(i + 1) % P.length]!) > dist(P[k]!, P[(k + 1) % P.length]!)) k = i;
+  // Achse: Winkelhalbierende der längsten Kante und der ihr am ehesten gegenüberliegenden (Keil symmetrisch zur Mitte)
+  const d1 = norm(sub(P[(k + 1) % P.length]!, P[k]!));
+  let d2: V | null = null;
+  for (let i = 0; i < P.length; i++) {
+    if (i === k) continue;
+    const di = norm(sub(P[(i + 1) % P.length]!, P[i]!));
+    if (dot(di, d1) < -Math.cos((15 * Math.PI) / 180) && (!d2 || dot(di, d1) < dot(d2, d1))) d2 = di;
+  }
+  if (!d2) return null;
+  const u = norm(sub(d1, d2));
+  const n = { x: -u.y, y: u.x };
+  const pu = P.map((p) => dot(p, u));
+  const u0 = Math.min(...pu);
+  const u1 = Math.max(...pu);
+  const L = u1 - u0;
+  const BIG = 1e3;
+  for (let m = 2; m <= 5; m++) {
+    if (L / m < 10) break;
+    const parts: { polygon: V[]; line: PolylineFootprint }[] = [];
+    for (let i = 0; i < m; i++) {
+      const a = u0 + (L * i) / m;
+      const b = u0 + (L * (i + 1)) / m;
+      const box = [add(mul(u, a), mul(n, -BIG)), add(mul(u, b), mul(n, -BIG)), add(mul(u, b), mul(n, BIG)), add(mul(u, a), mul(n, BIG))];
+      const piece = cleanPolygon(clipPolygon(P, box));
+      if (piece.length < 3) break;
+      // Linie längs der Achse (polygonToLine nähme die parallelen Schnittkanten als Fassaden): Mitte und Tiefe aus dem Querschnitt
+      // in der Stückmitte, Deckung ≥ 0,93
+      const pn = piece.map((p) => dot(p, n));
+      const lo = Math.min(...pn);
+      const hi = Math.max(...pn);
+      const mids: number[] = [];
+      for (const t of [0.25, 0.5, 0.75]) {
+        const um = a + (b - a) * t;
+        const xs: number[] = [];
+        for (let q = 0; q < piece.length; q++) {
+          const p0 = piece[q]!;
+          const p1 = piece[(q + 1) % piece.length]!;
+          const a0 = dot(p0, u) - um;
+          const a1 = dot(p1, u) - um;
+          if ((a0 < 0) !== (a1 < 0)) xs.push(dot(p0, n) + ((dot(p1, n) - dot(p0, n)) * a0) / (a0 - a1));
+        }
+        if (xs.length >= 2) mids.push(Math.max(...xs) - Math.min(...xs), (Math.max(...xs) + Math.min(...xs)) / 2);
+      }
+      if (mids.length < 6) break;
+      const w = Math.round(((mids[0]! + mids[2]! + mids[4]!) / 3) * 100) / 100;
+      const c = (mids[1]! + mids[3]! + mids[5]!) / 3;
+      void lo; void hi;
+      if (w < 7 || w > 25) break;
+      // Fugen an den Schnitten (kein Giebel, Dok. 69)
+      const joints = { ...(i > 0 ? { start: 0 } : {}), ...(i < m - 1 ? { end: 0 } : {}) };
+      // tiefe Stücke (15–18,5 m) mit Mittelgang: Spännerwohnungen über 17 m Tiefe findet der Generator nicht (Keil 9,40 × 17,30 m)
+      const mg = w >= 15 - 1e-6 && w <= 18.5 + 1e-6 ? { mittelgang: [true] } : {};
+      const line: PolylineFootprint = { type: 'polyline', points: [add(mul(u, a), mul(n, c)), add(mul(u, b), mul(n, c))].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), width: w, alignment: 'center', joints, ...mg };
+      if (rasterIou(piece, lineOutline(line)) < 0.93) break;
+      parts.push({ polygon: piece, line });
+    }
+    if (parts.length === m) return parts;
+  }
+  return null;
+}

@@ -41,13 +41,13 @@ describe.skipIf(!sel && !withPlans)('Prüfstand Freiformen', () => {
     it(name, () => {
       const r = regenerateBuilding({ building: building(poly), blockPlanGenerationParamsList: [], options: { changedParameter: 'reference_line', editedFootprint: { type: 'polygon', polygon: poly } } } as never) as { success: boolean; messages?: { message: string }[]; plotraObjects: any[] };
       const bs = r.plotraObjects.filter((o) => o.type === 'building');
-      const kinds = bs.map((b) => (b.detailing.type === 'detailed' ? `Linie(${b.detailing.blocks.length})` : b.detailing.fan ? `Fächer-${b.detailing.fan.layout ?? '?'}(${b.detailing.fan.units.length})` : 'Masse'));
-      const divided = r.success && bs.every((b) => b.detailing.type === 'detailed' || !!b.detailing.fan);
+      const kinds = bs.map((b) => (b.detailing.type === 'detailed' ? `Linie(${b.detailing.blocks.length})` : b.detailing.fan ? `Fächer-${b.detailing.fan.layout ?? '?'}(${b.detailing.fan.units.length})` : b.properties?.hub ? 'Knoten' : 'Masse'));
+      const divided = r.success && bs.every((b) => b.detailing.type === 'detailed' || !!b.detailing.fan || !!b.properties?.hub);
       let blocks = 0;
       let planned = 0;
       const fails: string[] = [];
       if (withPlans && divided)
-        for (const b of bs) {
+        for (const b of bs.filter((x) => !x.properties?.hub)) {
           const geoms = blocksOfBuilding(b);
           if (!geoms.length) fails.push(`${kinds[bs.indexOf(b)]}: keine Planblöcke`);
           geoms.forEach((g, i) => {

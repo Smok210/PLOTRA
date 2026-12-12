@@ -71,4 +71,42 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     expect(t.corridors.length).toBe(3);
     expect(t.fields.length).toBeGreaterThanOrEqual(6);
   });
+
+  it('Keil 12 → 20 m: gestufte Abschnitte mit Fuge', () => {
+    const r = regen(P([[0, -6], [50, -10], [50, 10], [0, 6]]));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs.length).toBeGreaterThanOrEqual(2);
+    expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
+    expect(bs[0].footprint.width).toBeLessThan(bs[bs.length - 1].footprint.width);
+    expect(bs[0].footprint.joints?.end).toBe(0);
+  });
+
+  it('Y mit 120°: drei Riegel und ein Knoten ohne Wohnungen', () => {
+    const c = Math.cos(Math.PI / 6);
+    const s = Math.sin(Math.PI / 6);
+    const Y = P([[6.5, 28], [-6.5, 28], [-6.5, 3.75], [-6.5 - 21 * c, 3.75 - 21 * s], [-21 * c, -7.5 - 21 * s], [0, -7.5], [21 * c, -7.5 - 21 * s], [6.5 + 21 * c, 3.75 - 21 * s], [6.5, 3.75]]);
+    const r = regen(Y);
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs.filter((b) => b.detailing.type === 'detailed')).toHaveLength(3);
+    expect(bs.filter((b) => b.properties.hub)).toHaveLength(1);
+  });
+
+  it('Quadrat 30 × 30 und Achteck Ø 30: Zeilenpaar mit Gasse statt Fächer ohne Grundrisse', () => {
+    for (const poly of [P([[0, 0], [30, 0], [30, 30], [0, 30]]), P([[15, 6.2], [6.2, 15], [-6.2, 15], [-15, 6.2], [-15, -6.2], [-6.2, -15], [6.2, -15], [15, -6.2]])]) {
+      const r = regen(poly);
+      expect(r.success).toBe(true);
+      const bs = r.plotraObjects.filter((o) => o.type === 'building');
+      expect(bs).toHaveLength(2);
+      expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
+    }
+  });
+
+  it('Riegel mit schrägem Kopf (Darmstadt): der zu große Kopf wird ein Winkel', () => {
+    const r = regen(P([[-1, 3.7], [-8.3, -38.4], [5, -40.7], [12.3, 1.4], [16, 22.9], [1.5, 33.9], [-13.2, 18.6]]));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
+  });
 });
