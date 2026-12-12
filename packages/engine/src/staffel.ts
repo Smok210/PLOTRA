@@ -50,6 +50,13 @@ const MIN_UNIT_GROSS_M2 = 40;
 const MIN_UNIT_WIDTH = 4;
 /** Wohnfläche je m² Feld (Achsmaß): Wände und Schächte abgezogen – danach richtet sich der Wohnungstyp eines Felds */
 const NET_SHARE = 0.82;
+/** Wohnungstyp eines Felds nach seiner Nettofläche: der kleinste Typ, dessen Höchstfläche sie fasst. Zwischen zwei Spannen (46–51 m²)
+ *  also der größere – als 1 Zi verwarf der Generator 46 und 49 m² (Fläche über der Höchstfläche), als 2 Zi plant er sie. */
+function netType(grossM2: number): TeilungField['unitType'] {
+  const net = grossM2 * NET_SHARE;
+  const asc = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'] as const;
+  return asc.find((u) => net <= UNIT_SIZES[u].max) ?? '4-bed';
+}
 /** größtes zusammengelegtes Feld (m² Achsmaß): die größte Wohnung (5 Zi) plus 10 % für Wände – die Felder zählen brutto */
 const MERGE_MAX_M2 = UNIT_SIZES['4-bed'].max * 1.1;
 
@@ -396,7 +403,7 @@ export function staffelCenterline(poly: readonly V[], cl: readonly V[], widths: 
  * stehen (die Treppe läuft durch) – probiert werden beide Seiten (flipped) und beide Laufrichtungen; gerade Abschnitte rücken den Kern
  * an seine Stelle (coreAt).
  */
-export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom: { centerline: V[]; widths: number[] }, gables: { start: boolean; end: boolean }, cores: readonly V[][]): Teilung | null {
+export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom: { centerline: V[]; widths: number[] }, gables: { start: boolean; end: boolean }, cores: readonly V[][], only?: readonly number[]): Teilung | null {
   const d = b.detailing;
   if (d.type !== 'detailed') return null;
   const bl = d.blocks[bi]!;
@@ -424,7 +431,7 @@ export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom:
   // Eckabschnitt (Mittellinie mit Knick): zuerst gleich viele – zwei Wohnungen hieße eine U-förmige um den Eckkern, die kein Grundgerüst trägt
   // (bei vier Wohnungen im Regelgeschoss zuerst drei)
   const counts = geom.centerline.length > 2 ? (units.length > 3 ? [units.length - 1, units.length] : [units.length, units.length - 1]) : [units.length - 1, units.length];
-  const lists = counts.filter((k) => k >= 2).map((k) => Array.from({ length: k }, (_, i) => (i % 3 === 0 ? '3-bed' : '2-bed')));
+  const lists = (only ?? counts).filter((k) => k >= 2).map((k) => Array.from({ length: k }, (_, i) => (i % 3 === 0 ? '3-bed' : '2-bed')));
   for (const ul of lists) for (const tr of tries) {
     // gerade Spänner: Kernmitte längs der Mittellinie wie im Regelgeschoss
     const coreAt = tr.cl.length === 2 && cores.length === 1 ? dot(sub(c(cores[0]!), tr.cl[0]!), norm(sub(tr.cl[1]!, tr.cl[0]!))) : undefined;
@@ -718,11 +725,16 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
         return c;
       };
       const gross = strip(vt);
-      const net = strip({ ...vt, fields: vt.fields.map((f) => ({ ...f, unitType: unitTypeForArea(fieldArea(f) * NET_SHARE), nominalAreaM2: fieldArea(f) * NET_SHARE })) });
+      const net = strip({ ...vt, fields: vt.fields.map((f) => ({ ...f, unitType: netType(fieldArea(f)), nominalAreaM2: fieldArea(f) * NET_SHARE })) });
       const same = gross.fields.every((f, k) => f.unitType === net.fields[k]!.unitType);
-      const small = vt.fields.filter((f) => fieldArea(f) < MIN_FIELD_M2).length >= 2;
-      const [first, second] = small ? [net, gross] : [gross, net];
-      teilung = { ...first, alt: same ? stageB : { ...second, alt: stageB } };
+      // zuerst nach der Nettofläche (trifft an Ecken häufiger; Achsmaß-Typen kosteten an der schiefen Ecke 13 s ohne Ergebnis)
+      const [first, second] = [net, gross];
+      // Ecke: als letzter Ersatz eine Wohnung mehr (frei stehende schiefe Ecke mit Rücksprung an zwei Seiten: drei Felder ließen einen
+      // 3,75 m breiten Streifen neben dem Kern an der oberen Wohnung, vier Felder plant der Generator in 1 s)
+      const vt2 = cl.length > 2 && geo ? virtualTeilung(b, pd.bi, geo, { start: !isJoint(pd.bi, 'start'), end: !isJoint(pd.bi, 'end') }, pt.cores.map((k) => k.rect), [vt.fields.length + 1]) : null;
+      const more = vt2 && vt2.fields.length > vt.fields.length ? strip({ ...vt2, fields: vt2.fields.map((f) => ({ ...f, unitType: netType(fieldArea(f)), nominalAreaM2: fieldArea(f) * NET_SHARE })) }) : null;
+      const tail: Teilung = more ? { ...more, alt: stageB } : stageB;
+      teilung = { ...first, alt: same ? tail : { ...second, alt: tail } };
     } else if (!pt.access) {
       const src = [pt, ...cov.map((j) => d.blocks[j]!.teilung!)];
       const space = fieldSpace(merged, [pd.bi, ...cov].map((j) => outlines[j]!));
@@ -730,7 +742,7 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
       if (fields.length) {
         // Ecke: nicht unter drei Felder (sonst U um den Eckkern), Typ nach der Nettofläche
         const a0 = mergeSmall({ ...coresOnly(pt), fields }, fields.length, cl.length > 2 ? 3 : 2);
-        const a: Teilung = cl.length > 2 ? { ...a0, fields: a0.fields.map((f) => ({ ...f, unitType: unitTypeForArea(fieldArea(f) * NET_SHARE), nominalAreaM2: fieldArea(f) * NET_SHARE })) } : a0;
+        const a: Teilung = cl.length > 2 ? { ...a0, fields: a0.fields.map((f) => ({ ...f, unitType: netType(fieldArea(f)), nominalAreaM2: fieldArea(f) * NET_SHARE })) } : a0;
         teilung = { ...a, alt: stageB };
       }
     }
