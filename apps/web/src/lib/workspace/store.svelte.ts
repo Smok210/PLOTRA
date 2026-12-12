@@ -120,10 +120,12 @@ const UNDO_LIMIT = 50;
 /** Felder, die nicht persistiert werden (Server entfernt sie ebenfalls). */
 function persistable(objects: PlotraObject[]): PlotraObject[] {
   return objects.map((o) => {
-    if (o.type === 'building' && o.detailing.type === 'detailed' && (o.detailing.meshDatas || o.detailing.lineDatas || o.detailing.blocks.some((bl) => bl.floorplanKey))) {
+    if (o.type === 'building' && o.detailing.type === 'detailed' && (o.detailing.meshDatas || o.detailing.lineDatas || o.detailing.blocks.some((bl) => bl.floorplanKey || bl.staffelPlanKey))) {
       const { meshDatas: _m, lineDatas: _l, ...rest } = o.detailing;
-      // übernommener Grundriss (floorplanKey) gilt nur für die Volumen dieser Sitzung – sie werden beim Laden aus der Teilung neu gebaut
-      const blocks = rest.blocks.map(({ floorplanKey: _k, ...bl }) => bl);
+      // übernommener Grundriss (floorplanKey, im Staffelgeschoss staffelPlanKey) gilt nur für die Volumen dieser Sitzung – sie werden
+      // beim Laden aus der Teilung neu gebaut. Blieb staffelPlanKey gespeichert, galt das Staffelgeschoss nach dem Neuladen als
+      // übernommen: Wohnungen und Flächen stammten aus der Teilung statt aus dem Grundriss (Demo Dresden: 355 statt 441 m²)
+      const blocks = rest.blocks.map(({ floorplanKey: _k, staffelPlanKey: _s, ...bl }) => bl);
       return { ...o, detailing: { ...rest, blocks } } as PlotraObject;
     }
     return o;
@@ -703,7 +705,8 @@ export class WorkspaceStore {
             const id = b.id;
             this.objects = this.objects.map((o) =>
               o.id === id && o.type === 'building' && o.detailing.type === 'detailed'
-                ? ({ ...o, detailing: { ...o.detailing, meshDatas: (nb.detailing as any).meshDatas, lineDatas: (nb.detailing as any).lineDatas } } as PlotraObject)
+                ? // Volumen frisch aus der Teilung: kein Grundriss ist übernommen – auch nicht, wenn ein älterer Stand den Schlüssel gespeichert hat
+                  ({ ...o, detailing: { ...o.detailing, blocks: o.detailing.blocks.map(({ floorplanKey: _k, staffelPlanKey: _s, ...bl }) => bl), meshDatas: (nb.detailing as any).meshDatas, lineDatas: (nb.detailing as any).lineDatas } } as PlotraObject)
                 : o
             );
           }
