@@ -5577,5 +5577,8 @@ const dict: Record<string, string> = {
   "Drag to move the garage ramp": "Dra för att flytta rampen",
   "Rendering": "Rendering",
   "Shows the division into flats as fine lines on the buildings.": "Visar indelningen i lägenheter som tunna linjer på byggnaderna.",
+  "Path layout": "Gångdragning",
+  "Path network": "Gångnät",
+  "Around the buildings": "Runt huset",
 };
 export default dict;
