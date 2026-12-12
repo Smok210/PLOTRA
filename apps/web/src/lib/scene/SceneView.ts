@@ -375,6 +375,13 @@ export const GALLERY_COLOR = PAL.fog25;
  * Volumen; den Zustand trägt der Umriss (sceneTheme.lineSel, Petrol).
  */
 const planWall = () => sceneTheme.planWall;
+/** Brauner Linienton der Karte (zum Ahorn der Baukörper) */
+const MAP_PLAN_LINE = 0x6b5232;
+/**
+ * Linienfarbe eines Baukörpers: weiße Gebäude bekommen in der Karte Blau statt des braunen Tons, der zum Holz gehört
+ * (Nutzer 12.12.2026); die Modellarten behalten ihre Linienfarbe.
+ */
+const planLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.blue800 : sceneTheme.planLine);
 const planRoof = () => sceneTheme.planRoof;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
 const SHADOW_MAP = 4096;
@@ -3505,12 +3512,12 @@ export class SceneView {
         m.opacity = 1;
         o.visible = true;
       } else if (sel || hov) {
-        m.color.setHex(sceneTheme.planLine);
+        m.color.setHex(planLineOf(grp));
         m.linewidth = st.width;
         m.opacity = Math.max(st.opacity, 0.3) * sceneTheme.planEdgeScale;
         o.visible = true;
       } else {
-        m.color.setHex(sceneTheme.planLine);
+        m.color.setHex(planLineOf(grp));
         m.linewidth = st.width;
         m.opacity = st.opacity * sceneTheme.planEdgeScale;
         o.visible = !o.userData.shared && !(SceneView.coveredByFacade(o) && this.hasVisibleFacade(grp));
@@ -3539,7 +3546,7 @@ export class SceneView {
       for (const o of f.children) {
         if (o.userData.category !== 'facade-outline') continue;
         const m = (o as LineSegments2).material as LineMaterial;
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : sceneTheme.planLine);
+        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : planLineOf(grp));
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
         m.opacity = sel || hov ? 1 : st.opacity * sceneTheme.planEdgeScale;
       }
@@ -4476,7 +4483,7 @@ export class SceneView {
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
       } else {
-        m.color.setHex(sceneTheme.planLine);
+        m.color.setHex(planLineOf(grp));
         m.linewidth = st.width;
         m.opacity = st.opacity * sceneTheme.planEdgeScale;
       }
