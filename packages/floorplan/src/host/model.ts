@@ -1191,6 +1191,46 @@ export function modelRoomFaces(md: FloorPlanModelDTO, tolM = 0.005): Map<string,
   return out;
 }
 
+/**
+ * Umriss je Raum aus dem Modell: die Fläche zwischen den Wandkörpern um den Raumpunkt (gebäudelokal, m). Null, wenn der Punkt in
+ * keiner geschlossenen Fläche liegt oder mehrere Räume dieselbe Fläche teilen.
+ */
+export function modelRoomRings(md: FloorPlanModelDTO, tolM = 0.005, prev?: (roomId: string, at: XY) => XY[] | null): Map<string, XY[] | null> {
+  const q0 = new Map<string, XY>();
+  const union = clipUnion(wallBodiesMm(md, tolM));
+  const holes: Vec2[][] = union.flatMap((p) => p.holes ?? []);
+  const areas = holes.map(ringAreaMm2);
+  const hit = new Map<string, number>();
+  const count = new Map<number, number>();
+  for (const r of md.rooms) {
+    const q = modelToBuilding(md.frame, r.at);
+    const qm = { x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) };
+    let hi = -1;
+    holes.forEach((h, i) => { if (pipMm(qm, h) && (hi < 0 || areas[i]! < areas[hi]!)) hi = i; });
+    hit.set(r.id, hi);
+    q0.set(r.id, q);
+    if (hi >= 0) count.set(hi, (count.get(hi) ?? 0) + 1);
+  }
+  const out = new Map<string, XY[] | null>();
+  for (const r of md.rooms) {
+    const hi = hit.get(r.id)!;
+    if (hi < 0) { out.set(r.id, null); continue; }
+    const grown = offsetPolygon({ outer: holes[hi]! }, Math.round(tolM * 1000));
+    // mehrere Räume in einer Fläche (offener Übergang ohne Wand): der bisherige Umriss, auf die Fläche geschnitten
+    if (count.get(hi) !== 1) {
+      const old = prev?.(r.id, q0.get(r.id)!);
+      if (!old || old.length < 3) { out.set(r.id, null); continue; }
+      const pm = { outer: old.map((v) => ({ x: Math.round(v.x * 1000), y: Math.round(v.y * 1000) })) };
+      const cut = grown.flatMap((g) => clipIntersection(g, pm)).reduce<Vec2[] | null>((b, g) => (!b || ringAreaMm2(g.outer) > ringAreaMm2(b) ? g.outer : b), null);
+      out.set(r.id, cut && cut.length >= 3 ? cut.map((v) => ({ x: v.x / 1000, y: v.y / 1000 })) : null);
+      continue;
+    }
+    const best = grown.reduce<Vec2[] | null>((b, g) => (!b || ringAreaMm2(g.outer) > ringAreaMm2(b) ? g.outer : b), null);
+    out.set(r.id, best && best.length >= 3 ? best.map((v) => ({ x: v.x / 1000, y: v.y / 1000 })) : null);
+  }
+  return out;
+}
+
 /** Stärke der Kernwand im Bauteilmodell (Nutzer 12.12.2026: immer 25 cm, bei allen Typologien) */
 export const MODEL_CORE_WALL_M = 0.25;
 
