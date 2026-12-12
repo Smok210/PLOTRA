@@ -271,7 +271,9 @@ describe('ohne Tiefgarage unverändert', () => {
   });
 });
 
-describe('Stellplatzbedarf nach Ortsrecht im Generator', () => {
+// Jeder Lauf plant eine ganze Zone samt Tiefgarage (130–250 s je nach Auslastung der Maschine) – eigene Zeitgrenze statt der 180 s
+// des Pakets, damit der Test an der Prüfung scheitert und nicht an der Uhr
+describe('Stellplatzbedarf nach Ortsrecht im Generator', { timeout: 600_000 }, () => {
   const base = { plannedParking: true, parkingSolution: ['undergroundParking'], targetParkingRatio: 1, maxUndergroundLevels: 3, setbackRules: { enabled: false } };
   const required = (r: ReturnType<typeof run>) => Number(r.result.messages.find((m) => /required spots provided/.test(m.message))!.message.match(/of (\d+)/)![1]);
   const unitsOf = (r: ReturnType<typeof run>) => computeStatistics(r.result.plotraObjects).find((s) => s.name === 'NUMBER_OF_APTS')!.value;
