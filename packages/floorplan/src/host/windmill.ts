@@ -10,7 +10,7 @@
 import type { FixedCore, GenInput, Polygon } from '@/model';
 import { clipDifference, clipIntersection, clipUnion, offsetPolygon, polygonArea } from '@/geom';
 import { ENGINE_UNIT_TO_ZI, blockToGenInput, type AdapterResult, type BlockFrame, type BlockGeometry, type ProjectSettings, type PtM } from './adapter';
-import { modelClosureIssues, modelToBuilding, type FloorPlanModelDTO } from './model';
+import { modelClosureIssues, modelRoomRings, modelToBuilding, type FloorPlanModelDTO } from './model';
 import { adjustAreas, checked, keepOpeningsOnWalls, dropOutside, fromFrame, knotModelToBuilding, placeWarped, splitModelWallsAt, unionClip, planMapOf, planPolygon, planToWorld, polyAreaM, profileOf, toFrame, withVariants, type EdgeWarp, type KnotCheck, type KnotProfile } from './keil';
 
 type P = { x: number; y: number };
@@ -82,6 +82,8 @@ const JOG = 0.02;
 const CORE_WALL_T = 0.25;
 /** Band der Plattenwände an der Kerbe, die die Treppenhauswand ersetzt (Kernlinie − EXT bis Raumkante) */
 const CORE_BAND_T = 0.35;
+/** Schachtwände des Aufzugs in der Zeichnung (coreDrawing): die einzigen Wandflächen ohne Bauteil im Modell */
+const LIFT_WALLS = new WeakSet<object>();
 /** Aufzug im Kern des Punkthauses: Schachtwand, Türbreite, Kabine (DIN EN 81-70 Typ 2: 1,10 × 1,40 m) */
 const LIFT_WALL_T = 0.25;
 const LIFT_DOOR_W = 0.9;
@@ -621,7 +623,44 @@ export function placeFanArmDTO<T>(dto: T, frame: FanArmFrame, check?: KnotCheck,
     armModelToBuilding(v0, out, frame, warp);
     return { before: v0, after: out };
   });
-  return checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
+  // Regelprüfung mit den gesetzten Raumumrissen; fällt eine Variante damit durch, zählen die Umrisse aus dem Bauteilmodell
+  // (Fläche zwischen den Wänden, wie gezeichnet) – hält sie damit die Regeln, bleibt sie
+  if (check)
+    for (const pr of pairs) {
+      if (!check(pr.before, pr.after).length) continue;
+      const alt = { ...pr.after, units: ((pr.after.units as { rooms?: object[] }[] | undefined) ?? []).map((u) => ({ ...u, rooms: (u.rooms ?? []).map((r) => ({ ...r })) })) };
+      roomsFollowModel(alt, 0);
+      if (!check(pr.before, alt).length) pr.after = alt;
+    }
+  const res = checked(withVariants(dto, pairs.map((x) => x.after)), pairs, check, 'Wohnung der Windmühle');
+  for (const v of ((res as unknown as { variants?: Record<string, unknown>[] }).variants ?? [])) roomsFollowModel(v);
+  return res;
+}
+
+/**
+ * Raumumrisse folgen dem Modell (Nutzer 12.12.2026: „verzogene Wände und damit falsche Raumgrenzen“): je Raum die Fläche zwischen
+ * den Wandkörpern um seinen Raumpunkt. Läuft nach der Regelprüfung – die Auswahl der Grundrisse bleibt, wie sie war.
+ */
+function roomsFollowModel(out: Record<string, unknown>, minKeep = 0.85): void {
+  const models = (out.model as FloorPlanModelDTO[] | undefined) ?? [];
+  if (!models.length || models.some((m) => m.skew?.rectified)) return;
+  const ringA = (r: P[]): number => Math.abs(r.reduce((t, q, k) => t + q.x * r[(k + 1) % r.length]!.y - r[(k + 1) % r.length]!.x * q.y, 0)) / 2;
+  const unitRooms = ((out.units as { rooms?: { polygon: P[] }[] }[] | undefined) ?? []).flatMap((u) => u.rooms ?? []);
+  const roomAt = (at: P): { polygon: P[] } | null => {
+    const hits = unitRooms.filter((r) => inside(at, r.polygon));
+    return hits.length === 1 ? hits[0]! : null;
+  };
+  const fresh: { room: { polygon: P[] }; ring: P[] }[] = [];
+  for (const md of models) {
+    const rr = modelRoomRings(md, 0.005, (_id, at) => roomAt(at)?.polygon ?? null);
+    for (const r of md.rooms) {
+      const room = roomAt(modelToBuilding(md.frame, r.at));
+      const ring = rr.get(r.id);
+      // offener Übergang (mehrere Räume in einer Fläche): der geschnittene Umriss nur, wenn er den Raum im Wesentlichen behält
+      if (room && ring && ringA(ring) > minKeep * ringA(room.polygon)) fresh.push({ room, ring });
+    }
+  }
+  for (const x of fresh) x.room.polygon = x.ring.map((q) => ({ x: Math.round(q.x * 1000) / 1000, y: Math.round(q.y * 1000) / 1000 }));
 }
 
 /**
@@ -858,8 +897,205 @@ function armModelToBuilding(v00: Record<string, unknown>, out: Record<string, un
       const next: FloorPlanModelDTO = { ...md, walls: md.walls.map((w) => (w.id === g.w.id ? { ...w, kind: 'virtuell' as const, thickness: 0 } : w)) };
       if (!modelClosureIssues(next, md0).length) md = next;
     }
+    // 4. Fassadenwände (Nutzer 12.12.2026: „verzogene Außenwände, Versätze in den Wänden“): die gesetzte Platte bringt ihre Außenwand
+    // schräg neben die Fassade (Sehne zwischen den abgebildeten Wandenden). Jede Außenwand längs einer Fassadenkante kommt mit ihrer
+    // Achse auf die Parallele WALL / 2 hinter der Kante, Stärke WALL; anschließende Wände gehen in ihrer eigenen Richtung mit.
+    const n = local.length;
+    const facades: { p: P; q: P; Q: P; D: P }[] = [];
+    for (let i = 0; i < n; i++) {
+      const p = local[i]!, q = local[(i + 1) % n]!;
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      if (L < 0.2 || innerEdge(arm, p, q)) continue;
+      const nr = inwardNormal(local, { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 }, false);
+      facades.push({ p, q, Q: { x: p.x + (nr.x * WALL) / 2, y: p.y + (nr.y * WALL) / 2 }, D: { x: (q.x - p.x) / L, y: (q.y - p.y) / L } });
+    }
+    const cross = (u: P, v: P): number => u.x * v.y - u.y * v.x;
+    const snapLine = (md1: FloorPlanModelDTO, id: string, Q: P, D: P): FloorPlanModelDTO => {
+      const pw = md1.walls.find((w) => w.id === id);
+      if (!pw) return md1;
+      const A0 = lo(pw.a), B0 = lo(pw.b);
+      const L0 = Math.hypot(B0.x - A0.x, B0.y - A0.y) || 1;
+      const d0 = { x: (B0.x - A0.x) / L0, y: (B0.y - A0.y) / L0 };
+      const on = (p: P): P => { const t = (p.x - Q.x) * D.x + (p.y - Q.y) * D.y; return { x: Q.x + D.x * t, y: Q.y + D.y * t }; };
+      const slide = (p: P, dir: P): P | null => {
+        const c = cross(dir, D);
+        if (Math.abs(c) < 0.3) return null;
+        const sft = cross({ x: Q.x - p.x, y: Q.y - p.y }, D) / c;
+        return Math.abs(sft) > 2 ? null : { x: p.x + dir.x * sft, y: p.y + dir.y * sft };
+      };
+      const ends: (P | null)[] = [null, null];
+      const shiftA = new Map<string, number>();
+      const walls = md1.walls.map((w) => {
+        if (w.id === id) return w;
+        const A = lo(w.a), B = lo(w.b);
+        const L = Math.hypot(B.x - A.x, B.y - A.y) || 1;
+        const dir = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+        const mv = (p: P): P | null => {
+          const e = Math.hypot(p.x - A0.x, p.y - A0.y) < 0.2 ? 0 : Math.hypot(p.x - B0.x, p.y - B0.y) < 0.2 ? 1 : -1;
+          const al = (p.x - A0.x) * d0.x + (p.y - A0.y) * d0.y;
+          const off = Math.abs(cross({ x: p.x - A0.x, y: p.y - A0.y }, d0));
+          if (e < 0 && (al < -0.06 || al > L0 + 0.06 || off > pw.thickness / 2 + 0.05)) return null;
+          const np = slide(p, dir);
+          if (np && e >= 0 && w.thickness > 0 && w.kind !== 'innen') ends[e] = np;
+          return np;
+        };
+        const nA = mv(A), nB = mv(B);
+        if (!nA && !nB) return w;
+        if (nA) shiftA.set(w.id, -((nA.x - A.x) * dir.x + (nA.y - A.y) * dir.y));
+        return { ...w, a: nA ? back(nA) : w.a, b: nB ? back(nB) : w.b };
+      });
+      const nA = ends[0] ?? on(A0), nB = ends[1] ?? on(B0);
+      shiftA.set(id, -((nA.x - A0.x) * d0.x + (nA.y - A0.y) * d0.y));
+      const walls2 = walls.map((w) => (w.id === id ? { ...w, a: back(nA), b: back(nB), thickness: WALL } : w));
+      const keep = <O extends { wallId: string; t: number }>(o: O): O => {
+        const d = shiftA.get(o.wallId);
+        return d ? { ...o, t: Math.round((o.t + d) * 1000) / 1000 } : o;
+      };
+      const next: FloorPlanModelDTO = { ...md1, walls: walls2, doors: md1.doors.map(keep), windows: md1.windows.map(keep) };
+      return modelClosureIssues(next, md0).length ? md1 : next;
+    };
+    for (const g of geoOf(md)) {
+      if (g.w.kind !== 'aussen' || !(g.w.thickness > 0) || len(g) < 0.1 || partyX(g) || partyY(g)) continue;
+      const d = { x: (g.B.x - g.A.x) / len(g), y: (g.B.y - g.A.y) / len(g) };
+      const mid = { x: (g.A.x + g.B.x) / 2, y: (g.A.y + g.B.y) / 2 };
+      // die Fassadenkante, an der die Wand liegt: die nächste (größter Abstand ihrer Enden am kleinsten); auch eine Wand, die als
+      // Sehne bis 1,5 m schräg neben der Kante steht (Nutzer 12.12.2026: Versatz in der Außenwand)
+      const fit = facades
+        .map((fa) => {
+          const dist = (p: P): number => Math.abs(cross({ x: p.x - fa.p.x, y: p.y - fa.p.y }, fa.D));
+          const t = (mid.x - fa.p.x) * fa.D.x + (mid.y - fa.p.y) * fa.D.y;
+          const okT = t > -0.3 && t < Math.hypot(fa.q.x - fa.p.x, fa.q.y - fa.p.y) + 0.3;
+          return { fa, far: okT && Math.abs(cross(d, fa.D)) < 0.5 ? Math.max(dist(g.A), dist(g.B)) : Infinity };
+        })
+        .sort((x, y) => x.far - y.far)[0];
+      const fc = fit && fit.far < 1.5 ? fit.fa : undefined;
+      if (fc) md = snapLine(md, g.w.id, fc.Q, fc.D);
+    }
+    // 5. Innenwände treffen die Fassade rechtwinklig (Dok. 69 §19: keine spitzen Raumecken): eine Innenwand, die schräg auf der
+    // Fassade endet, knickt KINK vor ihr ab und läuft das letzte Stück senkrecht zur Fassade – als eigenes Wandstück im Modell,
+    // damit Zeichnung und Raumumriss dieselbe Wand zeigen
+    const KINK = 0.8;
+    for (const fa of facades) {
+      const eLen = Math.hypot(fa.q.x - fa.p.x, fa.q.y - fa.p.y);
+      const hOf = (p: P): number => cross({ x: p.x - fa.Q.x, y: p.y - fa.Q.y }, fa.D);
+      for (const g of geoOf(md)) {
+        if (g.w.kind !== 'innen' || !(g.w.thickness > 0)) continue;
+        for (const [E, O] of [[g.A, g.B], [g.B, g.A]] as [P, P][]) {
+          const al = (E.x - fa.p.x) * fa.D.x + (E.y - fa.p.y) * fa.D.y;
+          if (Math.abs(hOf(E)) > 0.03 || al < 0.2 || al > eLen - 0.2) continue;
+          const L = len(g);
+          const sinA = Math.abs(cross({ x: (O.x - E.x) / L, y: (O.y - E.y) / L }, fa.D));
+          if (sinA > 0.94 || sinA < 0.5 || KINK / sinA > L - 0.4) continue;
+          const col = Math.sign(hOf(O)) * KINK;
+          const same = (p: P, q: P): boolean => {
+            const a2 = toFrame(f, p), b2 = toFrame(f, q);
+            return Math.hypot(a2.x - g.A.x, a2.y - g.A.y) < 2e-3 && Math.hypot(b2.x - g.B.x, b2.y - g.B.y) < 2e-3;
+          };
+          const cut = splitModelWallsAt(md, col, (p) => hOf(toFrame(f, p)), same);
+          if (cut === md) continue;
+          const piece = cut.walls.find((w) => {
+            if (!(w.id === g.w.id || w.id.startsWith(`${g.w.id}k`))) return false;
+            const A2 = lo(w.a), B2 = lo(w.b);
+            return Math.hypot(A2.x - E.x, A2.y - E.y) < 2e-3 || Math.hypot(B2.x - E.x, B2.y - E.y) < 2e-3;
+          });
+          if (!piece || [...cut.doors, ...cut.windows].some((o) => o.wallId === piece.id)) continue;
+          const atA = Math.hypot(lo(piece.a).x - E.x, lo(piece.a).y - E.y) < 2e-3;
+          const K = lo(atA ? piece.b : piece.a);
+          const tK = (K.x - fa.Q.x) * fa.D.x + (K.y - fa.Q.y) * fa.D.y;
+          const foot = back({ x: fa.Q.x + fa.D.x * tK, y: fa.Q.y + fa.D.y * tK });
+          const next: FloorPlanModelDTO = { ...cut, walls: cut.walls.map((w) => (w.id === piece.id ? { ...w, ...(atA ? { a: foot } : { b: foot }) } : w)) };
+          if (!modelClosureIssues(next, md0).length) md = next;
+          break;
+        }
+      }
+    }
     return md;
   });
+  // Räume und Zeichnung folgen dem Modell (eine Quelle): Raumumrisse = Flächen zwischen den Wandkörpern; Wandflächen der Zeichnung
+  // ohne Bauteilverweis entfallen bis auf die Schachtwände des Aufzugs – das Web zeichnet die Wände aus dem Modell, die verzogenen
+  // Flächen der gesetzten Platte lagen sonst versetzt daneben
+  const models = (out.model as FloorPlanModelDTO[] | undefined) ?? [];
+  if (!models.length || models.some((m) => m.skew?.rectified)) return;
+  // Balkone: Rechteck an ihrer Fassadenwand (Nutzer 12.12.2026: Balkon als Dreieck über die Gebäudeecke) – ganz auf der Wand,
+  // Seiten senkrecht zur Fassade, nach außen
+  const outline = (out.outline as P[] | undefined) ?? [];
+  const balconyRings: P[][] = [];
+  out.model = models.map((md) => ({
+    ...md,
+    balconies: md.balconies.map((bc) => {
+      const w = md.walls.find((x) => x.id === bc.facadeWallId);
+      if (!w) return bc;
+      const A = modelToBuilding(md.frame, w.a), B = modelToBuilding(md.frame, w.b);
+      const L = Math.hypot(B.x - A.x, B.y - A.y);
+      if (L < 0.5) return bc;
+      const d = { x: (B.x - A.x) / L, y: (B.y - A.y) / L };
+      const width = Math.min(bc.width, L);
+      const t = Math.max(width / 2, Math.min(L - width / 2, bc.t));
+      const mk = (sgn: number): P[] => {
+        const nl = { x: -d.y * sgn, y: d.x * sgn };
+        const o = Math.abs(bc.offset);
+        const at = (al: number, dp: number): P => ({ x: Math.round((A.x + d.x * al + nl.x * (o + dp)) * 1000) / 1000, y: Math.round((A.y + d.y * al + nl.y * (o + dp)) * 1000) / 1000 });
+        return [at(t - width / 2, 0), at(t + width / 2, 0), at(t + width / 2, bc.depth), at(t - width / 2, bc.depth)];
+      };
+      const far = (r: P[]): P => ({ x: (r[2]!.x + r[3]!.x) / 2, y: (r[2]!.y + r[3]!.y) / 2 });
+      const s0 = Math.sign(bc.offset) || 1;
+      const sgn = outline.length >= 3 && inside(far(mk(s0)), outline) ? -s0 : s0;
+      balconyRings.push(mk(sgn));
+      return { ...bc, t: Math.round(t * 1000) / 1000, width: Math.round(width * 1000) / 1000, offset: Math.abs(bc.offset) * sgn };
+    }),
+  }));
+  const fs = ((out.units as { freisitze?: { kind?: string; polygon: P[] }[] }[] | undefined) ?? []).flatMap((u) => u.freisitze ?? []).filter((x) => x.kind === 'balcony');
+  if (fs.length === balconyRings.length) fs.forEach((x, i) => { x.polygon = balconyRings[i]!; });
+  out.drawing = ((out.drawing as { s: string; k: string; p: P[]; e?: string }[] | undefined) ?? []).filter((it) => !(it.k === 'poly' && it.s.startsWith('wall') && !it.e && !LIFT_WALLS.has(it)));
+  // Aufzugswände schließen an die Kernwände an (Nutzer 12.12.2026): die Schachtwand endet am lichten Schacht, die Kernwand des
+  // Modells steht dahinter – jedes Wandende läuft bis auf die Achse der Wand, auf die es zeigt (höchstens LIFT_JOIN weit). Zeigt
+  // das Ende auf die Kernwand einer Nachbarwohnung (nicht in diesem Modell), gilt der Abstand der übrigen Enden.
+  const LIFT_JOIN = 0.6;
+  const bodies = ((out.model as FloorPlanModelDTO[] | undefined) ?? []).flatMap((md) =>
+    md.walls.filter((w) => w.thickness > 0 && (w.kind === 'kern' || w.kind === 'aussen')).map((w) => ({ A: modelToBuilding(md.frame, w.a), B: modelToBuilding(md.frame, w.b) })),
+  );
+  const coreRing = (frame.fanArm.core ?? []) as P[];
+  const ringSegs = coreRing.map((p0, i) => ({ A: p0, B: coreRing[(i + 1) % coreRing.length]! }));
+  /** Weg von m in Richtung n bis zur nächsten etwa quer stehenden Strecke (höchstens max) */
+  const reach = (m: P, n: P, segs: { A: P; B: P }[], max: number): number | null => {
+    let best: number | null = null;
+    for (const { A, B } of segs) {
+      const d = { x: B.x - A.x, y: B.y - A.y };
+      const den = n.x * d.y - n.y * d.x;
+      const Lw = Math.hypot(d.x, d.y);
+      if (Lw < 0.05 || Math.abs(den) < 0.7 * Lw) continue;
+      const sx = A.x - m.x, sy = A.y - m.y;
+      const sRay = (sx * d.y - sy * d.x) / den;
+      const tW = (sx * n.y - sy * n.x) / den;
+      if (sRay < -0.05 || sRay > max || tW < -0.2 / Lw || tW > 1 + 0.2 / Lw) continue;
+      if (best == null || sRay < best) best = sRay;
+    }
+    return best;
+  };
+  const ends: { it: { p: P[] }; i: number; n: P; s: number | null; r: number | null }[] = [];
+  for (const it of out.drawing as { s: string; k: string; p: P[] }[]) {
+    if (!LIFT_WALLS.has(it) || it.p.length !== 4) continue;
+    const c = { x: (it.p[0]!.x + it.p[2]!.x) / 2, y: (it.p[0]!.y + it.p[2]!.y) / 2 };
+    for (let i = 0; i < 4; i++) {
+      const p = it.p[i]!, q = it.p[(i + 1) % 4]!;
+      const L = Math.hypot(q.x - p.x, q.y - p.y);
+      if (L < 0.02 || L > LIFT_WALL_T + 0.01) continue;
+      const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+      let n = { x: (q.y - p.y) / L, y: -(q.x - p.x) / L };
+      if ((m.x - c.x) * n.x + (m.y - c.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+      ends.push({ it, i, n, s: reach(m, n, bodies, LIFT_JOIN), r: reach(m, n, ringSegs, 0.35) });
+    }
+  }
+  // Abstand Kernumriss → Wandachse, wie er an den Enden mit eigener Kernwand gemessen ist (sonst halbe Kernwand hinter dem Umriss)
+  const known = ends.filter((e) => e.s != null && e.r != null).map((e) => e.s! - e.r!).sort((x, y) => x - y);
+  const behind = known.length ? known[known.length >> 1]! : 0.225;
+  for (const e of ends) {
+    const p = e.it.p[e.i]!, q = e.it.p[(e.i + 1) % 4]!;
+    const s = e.s ?? (e.r != null ? e.r + behind : null);
+    if (s == null || s < 0.005) continue;
+    e.it.p[e.i] = { x: p.x + e.n.x * s, y: p.y + e.n.y * s };
+    e.it.p[(e.i + 1) % 4] = { x: q.x + e.n.x * s, y: q.y + e.n.y * s };
+  }
 }
 
 /**
@@ -1834,7 +2070,7 @@ function coreDrawing(a: FanArmSpec): { s: string; k: string; p: P[] }[] {
   const x0 = own((di + 3) % 4) ? T : 0, x1 = W - (own((di + 1) % 4) ? T : 0), y1 = D - (own((di + 2) % 4) ? T : 0);
   const cx = (x0 + x1) / 2;
   const dw = Math.min(LIFT_DOOR_W, x1 - x0 - 0.1) / 2;
-  const wall = (pp: PtM[]) => out.push({ s: 'wallCore', k: 'poly', p: pts(pp) });
+  const wall = (pp: PtM[]) => { const it = { s: 'wallCore', k: 'poly', p: pts(pp) }; LIFT_WALLS.add(it); out.push(it); };
   wall(box(0, 0, cx - dw, T));
   wall(box(cx + dw, 0, W, T));
   if (x0 > 0) wall(box(0, 0, T, D));
