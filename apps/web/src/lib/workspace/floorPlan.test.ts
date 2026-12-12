@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { boundaryRings, ringArea, roomSchema, type FloorPlan, type PlanUnit } from './floorPlan';
+import { boundaryRings, extractFloor, ringArea, roomSchema, stackChangedBlocks, stackRoofsBelow, unitFloors, type FloorPlan, type PlanUnit, type Ring } from './floorPlan';
+import type { BuildingObject } from '../types';
 
 const rect = (x0: number, y0: number, x1: number, y1: number): [number, number][] => [
   [x0, y0],
@@ -94,5 +95,29 @@ describe('floorPlan', () => {
     const unit: PlanUnit = { key: '0:2', blockIndex: 0, unitIndex: 2, type: '2-bed', nia: 80, gfa: 85, ring: [[0, 0], [10, 0], [10, 4], [5, 4], [5, 10], [0, 10]], rings: [], tris: [], fit: null };
     const plan: FloorPlan = { floors: 1, floor: 1, units: [unit], cores: [], outline: [], bounds: { minX: 0, minY: 0, maxX: 10, maxY: 10 } };
     expect(roomSchema(unit, plan)).toBeNull();
+  });
+
+  // Nutzer 12.12.2026: „Die Dachterrasse bzw. Dachaufsicht sollte trotzdem zu sehen sein“
+  it('Staffelgeschoss: die Dachaufsicht des Geschosses darunter gehört zum Plan (Dachterrasse neben dem Rücksprung), im Regelgeschoss nicht', async () => {
+    const eng = await import('@plotra/engine');
+    const base = {
+      id: 'b1', type: 'building',
+      footprint: { type: 'polyline', points: [{ x: 0, y: 0 }, { x: 48, y: 0 }], width: 13, alignment: 'center' },
+      transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+      detailing: { type: 'detailed', blocks: [], facadeAlignment: 'center' },
+      properties: {}
+    };
+    const b = eng.regenerateBuilding({ building: base as never, options: { changedParameter: 'width' } }).plotraObjects[0] as unknown as BuildingObject;
+    (b.properties as Record<string, unknown>).stack = [{ type: 'staffel', floors: 1, depth: 2, sides: ['S'] }];
+    const top = unitFloors(b).length - 1;
+    const fp = extractFloor(b, top)!;
+    expect(fp.roofs?.length).toBeGreaterThan(0);
+    const area = (rs: Ring[]) => rs.reduce((a, r) => a + Math.abs(ringArea(r)), 0);
+    // darunter der volle Umriss (48 × 13 m), das Staffelgeschoss 2 m schmaler: 96 m² Dachterrasse
+    expect(area(fp.roofs!)).toBeCloseTo(48 * 13, 0);
+    expect(area(stackRoofsBelow(b, top)) - area([...stackChangedBlocks(b, top).values()])).toBeCloseTo(48 * 2, 0);
+    // die Dachaufsicht zählt zum Planausschnitt
+    expect(fp.bounds.maxY - fp.bounds.minY).toBeCloseTo(13, 1);
+    expect(extractFloor(b, top - 1)!.roofs).toBeUndefined();
   });
 });

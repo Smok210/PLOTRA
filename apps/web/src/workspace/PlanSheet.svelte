@@ -3033,6 +3033,11 @@
     >
       <svg bind:this={svgEl} class:calculating viewBox={vb} preserveAspectRatio="xMidYMid meet" role="img" aria-label={t('Floor plan')} font-family="Geist Variable, Geist, sans-serif">
         <defs>
+          <!-- Dachaufsicht unter einem zurückgesetzten Geschoss (Dachterrasse): helle Fläche mit weiter Schraffur -->
+          <pattern id="roof-hatch" width="1.2" height="1.2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <rect width="1.2" height="1.2" fill={SK.fog25} />
+            <line x1="0" y1="0" x2="0" y2="1.2" stroke={dk ? PAL_DARK.fog100 : PAL.graphite25} stroke-width="0.06" />
+          </pattern>
           <pattern id="core-hatch" width="0.6" height="0.6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
             <!-- Treppenkern heller (Nutzer 26.11.) -->
             <rect width="0.6" height="0.6" fill={SK.fog25} />
@@ -3133,6 +3138,8 @@
         {#each envBands as eb, i (i)}
           <path class="env-band" d={d(eb.quad.map((q) => [q.x, q.y] as [number, number]))} fill={eb.color} stroke={eb.color} stroke-width="0.4" vector-effect="non-scaling-stroke"><title>{originLabel(eb.origin, environmentData.bandMode === 'sun' ? 'sun' : 'noise')}</title></path>
         {/each}
+        <!-- Dachaufsicht des Geschosses darunter (Nutzer 12.12.2026): neben dem zurückgesetzten Geschoss bleibt die Dachterrasse sichtbar -->
+        {#each fp.roofs ?? [] as r, i (i)}<path class="roof-below" d={d(r)} fill="url(#roof-hatch)" stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof terrace')}</title></path>{/each}
         <path d={rp(fp.outline)} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
         {#each zoned as { u, s } (u.key)}
           <g class="unit" class:sel={plan.unitKey === u.key} class:nofit={u.fit && !u.fit.ok} role="button" tabindex="0" aria-label={`${t(u.type)} ${formatNumber(u.nia, 0)} m²${u.fit && !u.fit.ok ? `, ${t('not plannable')}` : ''}`} onclick={() => (plan.unitKey = plan.unitKey === u.key ? null : u.key)} onkeydown={(e) => e.key === 'Enter' && (plan.unitKey = u.key)}>
