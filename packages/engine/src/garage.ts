@@ -3847,6 +3847,7 @@ export function planGarageSized(
   required: number,
   maxLevels: number,
   props: GarageProps,
+  growAll = false,
 ): GaragePlan | null {
   if (required <= 0) return null;
   const Z = ensureCCW(zone);
@@ -3894,7 +3895,7 @@ export function planGarageSized(
     return near.length > 0 && st.length > near.length / 2;
   };
   const street = Object.fromEntries(SIDES.map((sd) => [sd, streetSide(sd)])) as Record<Side, boolean>;
-  const growable = SIDES.filter((sd) => !street[sd]);
+  const growable = growAll ? SIDES : SIDES.filter((sd) => !street[sd]);
   const { a: aisleW } = gp(props);
   /** Seiten, die bis an die Grenze wachsen dürfen (angeschnitten); die übrigen nur so weit, wie die Garage ein Rechteck bleibt */
   let clipSides: ReadonlySet<Side> | 'all' = new Set<Side>();
@@ -4102,7 +4103,9 @@ export function planGarageSized(
     // ohne Rampe im Block zählt der Streifen auch, wenn er größer ist als die Zugabe (sonst gäbe es gar keine Garage)
     if (rb && (inBand(rb.ramp, Pmax, PB) || (full <= 0 && inBand(rb.ramp, Pmax)))) full = Math.max(full, rb.spots);
   }
-  if (full <= 0) return null;
+  // Steht das Gebäude von der Straße zurück (Solitär mitten im Grundstück, 13 m Abstand), erreicht unter ihm und über die übrigen
+  // Seiten keine Rampe die Straße – dann darf die Garage auch zur Straße wachsen, sonst gäbe es gar keine (Test solitaer, 12.12.2026)
+  if (full <= 0) return growAll ? null : planGarageSized(zone, buildingParts, cores, streetEdges, required, maxLevels, props, true);
   let levels = limit;
   for (let L = 1; L <= limit; L++)
     if (full * L >= required) {
