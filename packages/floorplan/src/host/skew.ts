@@ -404,7 +404,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   };
 
   // Kerne starr: Verschiebung des Schwerpunkts; im zweiten Schenkel zusätzlich die Drehung um Δ
-  type Frame = { c0: PtM; m0: PtM; theta: number; lo: PtM; hi: PtM };
+  type Frame = { c0: PtM; m0: PtM; theta: number; lo: PtM; hi: PtM; shifted?: boolean };
   const coreFrames: Frame[] = [];
   for (const v of (dto as { variants?: { cores?: Record<string, unknown>[] }[] }).variants ?? []) {
     for (const c of v.cores ?? []) {
@@ -419,6 +419,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     for (const fr of coreFrames) if (pts.every((q) => q.x >= fr.lo.x && q.x <= fr.hi.x && q.y >= fr.lo.y && q.y <= fr.hi.y)) return fr;
     return null;
   };
+  /** Kernwand: auch Wände, die über die Kernflächen hinausreichen (Schachtwand in der Innenecke, Kernwände bis 1,5 m jenseits von Treppe und Podest), gehen mit einem verschobenen Kern */
+  const coreFrameOf = (pts: readonly PtM[]): Frame | null =>
+    coreFrames.find((fr) => fr.shifted && pts.every((q) => q.x >= fr.lo.x - 1.5 && q.x <= fr.hi.x + 1.5 && q.y >= fr.lo.y - 1.5 && q.y <= fr.hi.y + 1.5)) ?? frameOf(pts);
   const rigid = (q: PtM, fr: Frame): PtM => {
     const r = rot(q, fr.c0, fr.theta);
     return round({ x: r.x - fr.c0.x + fr.m0.x, y: r.y - fr.c0.y + fr.m0.y });
@@ -949,17 +952,41 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     d1: PtM;
   };
   const KIND_PRIO: Record<string, number> = { outer: 0, party: 1, core: 2 };
+  const svcFrames = new Map<JObj, Fr>();
   /** Lage einer Wand: aus den Räumen beiderseits (starre Räume, Kerne); Außenwände im Gelenk nach ihrer Fassade */
+    // Nebenräume (Bad, WC, Abstell) bleiben rechtwinklig in ihrem Möbelraster (Diele/Flur nehmen den Keil auf): ihre Wände gehen mit ihnen, den Keil nimmt
+    // der Hauptraum daneben auf – sonst bliebe er als keilförmige Wand (Nutzer 12.12.2026: „Wohnungswände … sollten niemals ihre
+    // Stärke dadurch ändern“; Prüfregel TRAPEZ lässt Nebenräume nicht schief werden)
+  const svcWallFrame = (w: Seg, dir: PtM, len: number): Fr | null => {
+    if (process.env['SKEW_SVC_WALLS'] === '0') return null;
+    let sa = 0;
+    let sb = 0;
+    const n = { x: -dir.y, y: dir.x };
+    const off = w.thicknessM / 2 + 0.1;
+    for (const s0 of [0.08, 0.25, 0.5, 0.75, 0.92]) {
+      for (const sg of [-1, 1]) {
+        const o = objAt({ x: w.a.x + dir.x * len * s0 + n.x * off * sg, y: w.a.y + dir.y * len * s0 + n.y * off * sg });
+        if (!o || o.core || !NEVER_X.has(o.type) || DIELE_FLUR.has(o.type) || !o.polys[0]) continue;
+        let f = o.frame === 'X' ? svcFrames.get(o) : o.frame;
+        if (!f) svcFrames.set(o, (f = serviceFrame(o.polys[0])));
+        if (f === 'A') sa++;
+        else sb++;
+      }
+    }
+    return (sa || sb) && !(sa && sb) ? (sa ? 'A' : 'B') : null;
+  };
   const wallFrame = (w: Seg, dir: PtM, len: number): { F: Fr; conflict: boolean } => {
     const mid = { x: (w.a.x + w.b.x) / 2, y: (w.a.y + w.b.y) / 2 };
     const near = [w.a, mid, w.b].some(inJointWide);
+    const svc = w.kind === 'outer' || w.kind === 'core' || w.kind === 'shaft' ? null : svcWallFrame(w, dir, len);
+    if (svc) return { F: svc, conflict: false };
     if (!near) return { F: legOf(mid), conflict: false };
     if (w.kind === 'outer') {
       if (!inJointStrict(mid)) return { F: legOf(mid), conflict: false };
       return { F: Math.abs(dot(dir, aDir)) > 0.7 ? 'A' : 'B', conflict: false };
     }
-    if (w.kind === 'core') {
-      const fr = frameOf([w.a, w.b]);
+    if (w.kind === 'core' || w.kind === 'shaft') {
+      const fr = coreFrameOf([w.a, w.b]);
       if (fr) return { F: fr.theta === 0 ? 'A' : 'B', conflict: false };
     }
     // Räume zählen vor Kernen: an einem Trapezkern geht die Wand mit dem Raum, der Keil zum Kern wird Kern
@@ -999,7 +1026,7 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       const dir = len > 1e-9 ? { x: (w.b.x - w.a.x) / len, y: (w.b.y - w.a.y) / len } : { x: 1, y: 0 };
       const { F, conflict } = wallFrame(w, dir, len);
       // Kernwände starr mit ihrem Kern; sonst Achse durch das Abbild der Wandmitte
-      const fr = w.kind === 'core' ? frameOf([w.a, w.b]) : null;
+      const fr = w.kind === 'core' || w.kind === 'shaft' ? coreFrameOf([w.a, w.b]) : null;
       const pos = fr ? (q: PtM) => rigid(q, fr) : placeFor(F, [w.a, w.b]);
       return { w, dir, len, F, conflict, a1: pos(w.a), b1: pos(w.b), shiftA: 0, shiftB: 0, closeA: 0, closeB: 0, core: w.kind === 'core', slides: [], pos, d1: Tdir(F, dir) };
     });
@@ -1018,7 +1045,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
           const tol = Math.max(x.w.thicknessM, y.w.thicknessM) / 2 + 0.05;
           const dd = segDist(e, y.w.a, y.w.b);
           if (dd > tol) continue;
-          const k = (KIND_PRIO[y.w.kind ?? ''] ?? 3) * 10 + dd;
+          // Fassade an Fassade zuerst: das Ende einer Außenwand bleibt in der Ecke des Umrisses, auch wenn eine Kernwand in die Ecke läuft
+          // (Kern eine halbe Kernwand vor der Innenkante, Nutzer 12.12.2026)
+          const k = x.w.kind === 'outer' && y.w.kind === 'outer' ? -10 + dd : (KIND_PRIO[y.w.kind ?? ''] ?? 3) * 10 + dd;
           if (k < bk) { bk = k; best = y; }
         }
         if (!best) continue;
@@ -1044,6 +1073,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     const CLOSE_MAX = 0.5;
     // zwei Durchgänge: eine verlängerte Wand kann selbst am Ende einer anderen stoßen
     for (let pass = 0; pass < 2; pass++) for (const { x, end, y } of joins) {
+      // Fassadenwand nur durch eine Fassadenwand verlängern: eine Kernwand, die bis in die Fassadenwand reicht (Kern eine halbe Kernwand
+      // vor der Innenkante), schob sonst die Ecke der Fassade über den Umriss hinaus (Nutzer 12.12.2026: „EG sieht gut aus, RG nicht“)
+      if (y.w.kind === 'outer' && x.w.kind !== 'outer') continue;
       const e = x.w[end];
       const ye = Math.hypot(e.x - y.w.a.x, e.y - y.w.a.y) <= Math.hypot(e.x - y.w.b.x, e.y - y.w.b.y) ? 'a' : 'b';
       const tolE = Math.max(x.w.thicknessM, y.w.thicknessM) / 2 + 0.05;
@@ -1098,11 +1130,18 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
   const placeWallPts = (x: WI, pts: readonly PtM[]): PtM[] => {
     const d1 = x.d1;
     const thr = x.w.thicknessM / 2 + 0.2;
-    return pts.map((q) => {
-      const al = dot(sub(q, x.w.a), x.dir);
+    // kurzes Stück ganz am Wandende (bis END_PIECE lang, z. B. Wandkopf in der Querwand): als Ganzes mit dem Ende – Punkt für Punkt
+    // lag ein Punkt knapp vor der Grenze thr und blieb stehen, das Stück knickte (Nutzer 12.12.2026: Kern um eine halbe Kernwand an
+    // der Fassade, Stufe 1 scheiterte an „wallInner knickt in der Zeichnung um 7,49°“)
+    const END_PIECE = 0.6;
+    const als = pts.map((q) => dot(sub(q, x.w.a), x.dir));
+    const lo = Math.min(...als), hi = Math.max(...als);
+    const whole = x.len >= 2 * thr && hi - lo <= END_PIECE ? (lo >= x.len - thr - END_PIECE && hi >= x.len - thr ? 'B' : hi <= thr + END_PIECE && lo <= thr ? 'A' : null) : null;
+    return pts.map((q, i) => {
+      const al = als[i]!;
       // an einer verschobenen Öffnung (Laibung): mit ihr; sonst an den Wandenden die Verlängerung/Kürzung der Achse
       const sl = x.slides.find((o) => Math.abs(al - o.o0) < 0.03 || Math.abs(al - o.o1) < 0.03);
-      const sh = sl ? sl.s : x.len < 2 * thr ? (al < x.len / 2 ? x.shiftA : x.shiftB) : al <= thr ? x.shiftA : al >= x.len - thr ? x.shiftB : 0;
+      const sh = sl ? sl.s : whole === 'B' ? x.shiftB : whole === 'A' ? x.shiftA : x.len < 2 * thr ? (al < x.len / 2 ? x.shiftA : x.shiftB) : al <= thr ? x.shiftA : al >= x.len - thr ? x.shiftB : 0;
       const m = x.pos(q);
       return round({ x: m.x + d1.x * sh, y: m.y + d1.y * sh });
     });
@@ -1433,6 +1472,35 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
             fr.theta = o.frame === 'B' ? delta : 0;
           }
         }
+        // Kernecke in die Innenecke der Fassade (Nutzer 12.12.2026: „Die Ecke des Kerns und Innenecke der Fassade treffen jetzt aber
+        // immer noch nicht richtig aufeinander und verschneiden sich nur halb“): der rechtwinklige Kern lag an der Innenecke des
+        // rechtwinkligen Plans; nach dem Zurückdrehen eines Schenkels liegt die Innenecke einige Zentimeter woanders. Die Ecke des ganzen
+        // Kerns (Treppe, Podest, Aufzug), die der Innenecke am nächsten ist, rückt längs der Fassade seines Schenkels auf die
+        // zurückgedrehte Fassade des anderen Schenkels; alle Teile des Kerns gehen mit.
+        for (const F of ['A', 'B'] as const) {
+          const objs = jobjs.filter((o) => o.core && o.inJ && o.frame === F && !(STAGE2 && o.polys.flat().every(inJointStrict)));
+          if (!objs.length) continue;
+          const pts = objs.flatMap((o) => o.polys.flat());
+          const U = Math.max(...pts.map(uOf)), V = Math.max(...pts.map(vOf));
+          const ck = { x: P.x + dBrect.x * U + aDir.x * V, y: P.y + dBrect.y * U + aDir.y * V };
+          const dk = Math.hypot(ck.x - P.x, ck.y - P.y);
+          if (dk < 0.05 || dk > 0.8) continue;
+          const cr = rot(ck, P, delta);
+          const X = F === 'B' ? lineX(cr, dBt, ck, aDir) : lineX(ck, aDir, cr, dBt);
+          const from = F === 'B' ? cr : ck;
+          const sh = { x: X.x - from.x, y: X.y - from.y };
+          const sl = Math.hypot(sh.x, sh.y);
+          if (sl >= 0.2 || sl < 1e-4) continue;
+          // alle Teile dieses Kerns (auch Treppe und Podest außerhalb des Gelenks): Rahmen gleicher Lage, deren Fläche die des Kerns berührt
+          const lo = { x: Math.min(...pts.map((z) => z.x)), y: Math.min(...pts.map((z) => z.y)) };
+          const hi = { x: Math.max(...pts.map((z) => z.x)), y: Math.max(...pts.map((z) => z.y)) };
+          const th = F === 'B' ? delta : 0;
+          for (const fr of coreFrames) {
+            if (fr.shifted || Math.abs(fr.theta - th) > 1e-9 || fr.lo.x > hi.x || fr.hi.x < lo.x || fr.lo.y > hi.y || fr.hi.y < lo.y) continue;
+            fr.m0 = { x: fr.m0.x + sh.x, y: fr.m0.y + sh.y };
+            fr.shifted = true;
+          }
+        }
       }
       // Trapezkern: Kern–Raum-Paare verschiedener Lage, deren Keil sich öffnet
       const prevPairs = new Set(trapezPairs);
@@ -1459,9 +1527,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
       if (jobjs) {
         rigidVariant(v as Record<string, unknown>, out);
         if (Array.isArray((v as { drawing?: unknown }).drawing)) out['drawing'] = walk((v as { drawing: unknown }).drawing);
-        // Nebenräume als Ausgleichsraum: rechtwinklig in ihrer Lage, der Keil als Wandfläche (Vorsatzschale)
+        // Nebenräume als Ausgleichsraum: Möbel rechtwinklig in ihrer Lage, den Keil nimmt der Raum auf (keine keilförmige Wand)
         const units = out['units'] as { rooms: { polygon: PtM[] }[] }[] | undefined;
-        const wedges: PtM[][] = [];
         for (const o of jobjs) {
           if (o.core || !o.ref || !rig) continue;
           const room = units?.[o.ref.u]?.rooms[o.ref.r];
@@ -1471,9 +1538,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
           if (o.frame !== 'X') {
             // nur die Wände seiner Lage: rechtwinklig; an einem Trapezkern der anderen Lage bleibt der Keil Kern
             const F = o.frame;
-            const own = wis.filter((x) => x.F === F);
+            // Ecken an allen anliegenden Wandflächen, auch denen der anderen Lage: den Keil nimmt der Raum auf, nicht eine keilförmige
+            // Wand (Nutzer 12.12.2026: „Wohnungswände … sollten niemals ihre Stärke dadurch ändern“)
             const at = placeFor(F, o.polys[0]!);
-            room.polygon = dropCollinear(o.polys[0]!.map((p, k, all) => faceNode(all, k, own, { F, at }) ?? at(p)), true);
+            room.polygon = dropCollinear(o.polys[0]!.map((p, k, all) => faceNode(all, k, wis, { F, at }) ?? at(p)), true);
             continue;
           }
           // Ausgleichsraum: Ecken aus den starren Wänden (statt Gelenkabbildung je Punkt)
@@ -1487,31 +1555,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
             bad.push(`${o.ref.u}:${o.ref.r}`);
             continue;
           }
+          // Möbel rechtwinklig im Rechteck; den Keil nimmt der Raum selbst auf. Früher lag er als Wandfläche (Vorsatzschale) neben dem
+          // Rechteck – eine keilförmige Wand (Nutzer 12.12.2026: „Wohnungswände … sollten niemals ihre Stärke dadurch ändern. Sie
+          // sollten als einfache gerade Wand 12,5 cm dick neu gezeichnet werden“)
           o.svc = F;
-          const mm = (r: readonly PtM[]) => ({ outer: r.map((q) => ({ x: Math.round(q.x * 1000), y: Math.round(q.y * 1000) })) });
-          // Keil = abgebildeter Raum ohne das Rechteck, je Seite des Rechtecks als eigene Fläche (die Differenz kann ein Ring sein)
-          const rp = sr.poly;
-          const sgn = Math.sign(rp.reduce((t, q, i) => t + cross2(q, rp[(i + 1) % rp.length]!), 0)) || 1;
-          for (let i = 0; i < rp.length; i++) {
-            const a = rp[i]!;
-            const b = rp[(i + 1) % rp.length]!;
-            const L = Math.hypot(b.x - a.x, b.y - a.y);
-            if (L < 1e-6) continue;
-            const e = { x: (b.x - a.x) / L, y: (b.y - a.y) / L };
-            const no = { x: e.y * sgn, y: -e.x * sgn };
-            const W = 1;
-            const quad = [
-              { x: a.x - e.x * W, y: a.y - e.y * W },
-              { x: b.x + e.x * W, y: b.y + e.y * W },
-              { x: b.x + e.x * W + no.x * W, y: b.y + e.y * W + no.y * W },
-              { x: a.x - e.x * W + no.x * W, y: a.y - e.y * W + no.y * W },
-            ];
-            for (const pc of clipIntersection(mm(room.polygon), mm(quad))) {
-              if (polygonArea(pc) < 2000) continue; // < 0,002 m²: Rundung
-              wedges.push(pc.outer.map((q) => ({ x: q.x / 1000, y: q.y / 1000 })));
-            }
-          }
-          room.polygon = sr.poly;
         }
         // Ausgleichsräume, die zu viel verlieren: beim nächsten Schnitt nicht mehr Ausgleichsraum
         for (const o of jobjs) {
@@ -1523,7 +1570,6 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
           const tooSmall = !!opts?.reserve && opts.reserve(o.type, (o.area * a1) / (a0 || 1)) < 1 && opts.reserve(o.type, o.area) >= 1;
           if ((!STAGE2 && HABIT.has(o.type) && a1 < a0 * (1 - MAX_ROOM_LOSS) - 0.005) || tooSmall) bad.push(`${o.ref.u}:${o.ref.r}`);
         }
-        if (wedges.length && Array.isArray(out['drawing'])) out['drawing'] = [...(out['drawing'] as unknown[]), ...wedges.map((p) => ({ s: 'wallInner', k: 'poly', p, art: 'vorsatz' }))];
       }
       // Trapezkern als Fläche: die Kernkontur (konvexe Hülle von Treppe, Podest, Aufzug) Punkt für Punkt abgebildet – die Ecken an
       // Räumen der anderen Lage gehen mit ihnen, die übrigen mit dem Kern. Als Podestfläche unter Treppe und Aufzug gelegt, füllt sie
@@ -1584,8 +1630,8 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
           return out;
         }
       }
-      if ((o.s === 'core' || o.s === 'wallCore') && isPtList(o.p)) {
-        const fr = frameOf(o.p);
+      if ((o.s === 'core' || o.s === 'wallCore' || o.s === 'shaft') && isPtList(o.p)) {
+        const fr = o.s === 'shaft' ? coreFrames.find((f) => f.shifted && (o.p as PtM[]).every((q) => q.x >= f.lo.x - 1.5 && q.x <= f.hi.x + 1.5 && q.y >= f.lo.y - 1.5 && q.y <= f.hi.y + 1.5)) ?? null : coreFrameOf(o.p);
         if (fr) {
           // Kernwand, deren Ende beim Schließen eines Knotens verlängert wurde (Dok. 56 G3): die Zeichnung mit ihr
           // Stück dieser Wand: alle Punkte im Wandkörper (auch kurze, fast quadratische Stücke am Wandende)

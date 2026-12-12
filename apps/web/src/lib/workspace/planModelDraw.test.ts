@@ -151,7 +151,21 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       const inAny = (q: PtM, rings: readonly (readonly PtM[])[]) => rings.some((r) => pointIn(q, r) || edgeDist(q, r) <= wallTol + 0.01);
       const samples = (r: readonly PtM[]) => { const out: PtM[] = []; for (let i = 1; i + 1 < r.length; i++) for (let a = 0; a <= 8; a++) for (let b = 0; a + b <= 8; b++) { const u = a / 8, v = b / 8, w0 = 1 - u - v; out.push({ x: r[0].x * w0 + r[i].x * u + r[i + 1].x * v, y: r[0].y * w0 + r[i].y * u + r[i + 1].y * v }); } return out; };
       const drawnRings = polys.map((d) => d.p);
-      for (const w of pm.walls) expect(samples(w.ring).every((q) => inAny(q, drawnRings)), `Wandstück ${w.id}`).toBe(true);
+      // gedrehte Wohnungen (Stufen 1/2/4): Innen- und Trennwände kommen gerade aus dem Modell, Innenwände 12,5 cm (Nutzer 12.12.2026:
+      // „Wohnungswände … sollten niemals ihre Stärke dadurch ändern“) – nicht mehr die keilförmigen Stücke des Generators
+      const straight = (w: { kind?: string }) => !!stage && (w.kind === 'innen' || w.kind === 'trenn');
+      for (const w of pm.walls) if (!straight(w)) expect(samples(w.ring).every((q) => inAny(q, drawnRings)), `Wandstück ${w.id}`).toBe(true);
+      for (const w of pm.walls.filter((x) => straight(x) && x.ring.length === 4)) {
+        const e = (i: number) => dist(w.ring[i]!, w.ring[(i + 1) % 4]!);
+        const t = Math.min(e(0), e(1));
+        // Längsseiten parallel (gleiche Stärke über die ganze Länge; die Enden dürfen schräg verschnitten sein)
+        if (Math.max(e(0), e(1)) <= 0.2) continue; // Stummel zwischen Öffnungen
+        const k = e(0) >= e(1) ? 0 : 1;
+        const d0 = { x: w.ring[k + 1]!.x - w.ring[k]!.x, y: w.ring[k + 1]!.y - w.ring[k]!.y }, d1 = { x: w.ring[(k + 3) % 4]!.x - w.ring[(k + 2) % 4]!.x, y: w.ring[(k + 3) % 4]!.y - w.ring[(k + 2) % 4]!.y };
+        expect(Math.abs(d0.x * d1.y - d0.y * d1.x) / (Math.hypot(d0.x, d0.y) * Math.hypot(d1.x, d1.y)), `gerade ${w.id}`).toBeLessThan(0.005);
+        if (w.kind === 'innen' && Math.max(e(0), e(1)) > 0.2) expect(t, `Stärke ${w.id}`).toBeCloseTo(0.125, 3);
+      }
+      const straightIds = new Set(pm.walls.filter(straight).map((w) => w.id));
       const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
       // Ausnahme: Innenwand-Stücke, die eine tragende Wand durchqueren, enden an deren Außenseite (kein Stummel in der Nachbarwohnung)
       const heavy = pm.walls.filter((w) => w.dark).map((w) => w.ring);
@@ -159,7 +173,8 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       // schräge Stöße enden aus dem Modell verschnitten (Gehrung bzw. Fläche der querenden Wand); das rechtwinklige Ende des Generators
       // ragt an schiefen Ecken bis 10 cm über die Flächen hinaus – diese Spitzen entfallen (Nutzer 28.11.2026). Gerade Pläne: 3 cm
       const inShown = (q: PtM) => shown.some((r) => pointIn(q, r) || edgeDist(q, r) <= wallTol + (stage ? 0.1 : 0.03));
-      for (const d of polys) if (!crossesHeavy(d)) expect(samples(d.p).every(inShown), `gezeichnet ${d.e}`).toBe(true);
+      for (const d of polys) if (!crossesHeavy(d) && !(d.e && straightIds.has(d.e)) && d.s !== 'wallInner') expect(samples(d.p).every(inShown), `gezeichnet ${d.e}`).toBe(true);
+      if (!stage) for (const d of polys) if (!crossesHeavy(d) && d.s === 'wallInner') expect(samples(d.p).every(inShown), `gezeichnet ${d.e}`).toBe(true);
       // ältere Fixtures (vor G3, Modell an Ecken nicht geschlossen) behalten einzelne Stücke aus der Zeichnung
       expect(pm.extraWalls.filter((d) => d.e).length / polys.length).toBeLessThan(0.3);
       // Türen: Angel und Bogen wie gezeichnet; das Modell führt die lichte Breite 35 mm größer (Rohbaumaß − 75 mm)
@@ -351,7 +366,8 @@ describe('drawFromModel: Innenwand-Stücke enden an tragenden Wänden', () => {
     const v = fx('planModel-stufe2');
     const pm = drawFromModel(v)!;
     const shown = [...pm.walls.map((w) => w.ring), ...pm.extraWalls.map((d) => d.p)];
-    expect(pm.extraWalls.some((d) => d.e === 'w25')).toBe(true);
+    // w25 kommt gerade aus dem Modell (gedrehte Wohnung), das gezeichnete Stück entfällt
+    expect(pm.extraWalls.some((d) => d.e === 'w25')).toBe(false);
     // das freie Ende des gezeichneten Stücks liegt 10 cm jenseits der Trennwand: nicht mehr gezeichnet
     const far = { x: (49.74 + 49.73) / 2 + 0.02, y: (-23.78 + -23.68) / 2 };
     expect(shown.some((r) => pointIn(far, r))).toBe(false);

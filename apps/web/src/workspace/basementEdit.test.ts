@@ -42,6 +42,10 @@ describe('UG Neustadt 848/a als bearbeitbarer Grundriss', () => {
     expect(p.rooms.filter((r) => r.type === 'SCHLEUSE' && r.unitId).length).toBe(u.lv.rooms.filter((r) => r.kind === 'airlock').length);
     expect(p.doors.length).toBeGreaterThan(5);
     expect(drawFromModel(v)!.walls.length).toBeGreaterThan(50);
+    // aufgeräumt (Nutzer 11.12.2026: „Vor- und Rücksprünge, doppelte Wände“): vorher 154 Wandstücke, davon 66 kürzer als 70 cm –
+    // Stummel an Kernecken, Keile zwischen fast gleichlaufenden Raumkanten, Stirnwände 25 cm neben der Kernwandflucht
+    expect(p.walls.length).toBeLessThan(110);
+    expect(p.walls.filter((w) => Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]) < 0.7).length).toBeLessThan(15);
     // Kernwände auf der Achse der Engine-Zeichnung (Nutzer 10.12.: „Treppenhäuser wirken dicker“): jede gezeichnete Kernwand liegt
     // in einer 25-cm-Wand des Modells, die Zeichnung trägt sie nicht ein zweites Mal
     const coreWalls = p.walls.filter((w) => w.thickness === 0.25 && w.kind === 'aussen');

@@ -33,16 +33,37 @@ export function outerWallBand(rings: readonly Ring[], t: number, mode: 'evenodd'
   if (!rings.length || t <= 0) return { outer: [], inner: [] };
   const bands: Polygon[] = [];
   for (const r0 of rings) {
-    const r = open(r0);
-    for (let i = 0; i < r.length; i++) {
-      const [ax, ay] = r[i]!;
-      const [bx, by] = r[(i + 1) % r.length]!;
+    // ohne doppelte Punkte (Kanten der Länge 0 haben keine Richtung)
+    const r = open(r0).filter((p, i, a) => Math.hypot(p[0] - a[(i + 1) % a.length]![0], p[1] - a[(i + 1) % a.length]![1]) > 1e-6);
+    const n = r.length;
+    if (n < 3) continue;
+    const dir = (i: number): [number, number] => {
+      const [ax, ay] = r[i % n]!, [bx, by] = r[(i + 1) % n]!;
       const l = Math.hypot(bx - ax, by - ay);
-      if (l < 1e-6) continue;
-      const ux = (bx - ax) / l, uy = (by - ay) / l;
-      const wx = -uy * t, wy = ux * t;
-      const a0x = ax - ux * t, a0y = ay - uy * t, b0x = bx + ux * t, b0y = by + uy * t;
-      bands.push([close([[a0x - wx, a0y - wy], [b0x - wx, b0y - wy], [b0x + wx, b0y + wy], [a0x + wx, a0y + wy]])]);
+      return [(bx - ax) / l, (by - ay) / l];
+    };
+    /**
+     * Eckpunkt des Bands an Ecke i auf Seite s (±t quer zur Kante): Gehrung, der Schnitt der versetzten Nachbarkanten (Nutzer 12.12.2026:
+     * „Solche unsauberen Anschlüsse müssen vermieden werden“ – das um t verlängerte Rechteck je Kante schnitt an einer nicht rechtwinkligen
+     * Innenecke einen Keil in den Raum). Sehr spitze Ecken (Gehrung länger als 4 t): wie früher um t verlängert.
+     */
+    const miter = (i: number, s: number, edge: number): [number, number] => {
+      const [px, py] = r[i % n]!;
+      const [ux, uy] = dir(i - 1 + n), [vx, vy] = dir(i);
+      const den = ux * vy - uy * vx;
+      const [ex, ey] = edge === i ? [vx, vy] : [ux, uy];
+      const fallback: [number, number] = [px - ey * s * t + (edge === i ? -ex : ex) * t, py + ex * s * t + (edge === i ? -ey : ey) * t];
+      if (Math.abs(den) < 1e-9) return [px - ey * s * t, py + ex * s * t];
+      // Punkt auf beiden versetzten Geraden: p + s·t·n_u + λ·u = p + s·t·n_v + μ·v
+      const nux = -uy * s * t, nuy = ux * s * t, nvx = -vy * s * t, nvy = vx * s * t;
+      const dx = nvx - nux, dy = nvy - nuy;
+      const lam = (dx * vy - dy * vx) / den;
+      const mx = px + nux + lam * ux, my = py + nuy + lam * uy;
+      return Math.hypot(mx - px, my - py) > 4 * t ? fallback : [mx, my];
+    };
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n;
+      bands.push([close([miter(i, -1, i), miter(j, -1, i), miter(j, 1, i), miter(i, 1, i)])]);
     }
   }
   try {

@@ -15,7 +15,7 @@ import { acuteBend, blockToGenInputs, checkPlanDTO, countByRule, generate, IDENT
 const GEOM = JSON.parse(readFileSync(new URL('./__fixtures__/eck84-o84-70.json', import.meta.url), 'utf8')) as BlockGeometry;
 
 function plan(geom: BlockGeometry): FloorPlanDTO {
-  const g = blockToGenInputs(geom, { state: 'SN', effort: 'normal' });
+  const g = blockToGenInputs(geom, { state: 'SN', effort: 'normal', skewCoreInner: false }); // wie der Rückfall des Servers: an der 84°-Ecke plant der angerückte Eckkern nicht
   if (!g.ok) throw new Error(g.reason_de);
   const p = g.parts[0]!;
   expect(p.skew?.length).toBe(1);

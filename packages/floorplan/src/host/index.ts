@@ -304,7 +304,32 @@ const PACKAGE_VERSION = '0.1.0';
  *    (windmill.ts armModelToBuilding: Fassadenwände an den Vielecksecken geteilt, Rand- und Innenabbildung wie die Zeichnung, T-Stöße an
  *    der gestreckten Fassade bis 4 m geschlossen, Türen/Fenster starr mit ihrer Wand) – vorher rechtwinklig (Stufe 3, Editor gesperrt).
  */
-const DTO_REVISION = 65;
+/* 66 (Nutzer 11.12.2026: „Trapez Treppenhaus im UG stimmt nicht mit OG überein“, „Treppenhaus im EG hat merkwürdige Nischen“) = auch
+ *    Stufe 3 (skewLegacy, Rückdrehen wie vor E1) ohne Trapezkern: die Kernwand knickt nicht mehr an der Gelenkfuge.
+ */
+/* 67 (Nutzer 11.12.2026: „Immer noch viele Vor- und Rücksprünge“) = Stufe 3: fluchtende Kern-, Schacht- und Trennwände liegen nach
+ *    dem Rückdrehen wieder auf einer Geraden (model.ts straightenLines, vorher nur Innenwände); Kernecken bleiben fest.
+ */
+/* 68 (Nutzer 12.12.2026: „Die Rückseite des Kerns am Treppenpodest und Schacht dürfen schräg sein, alle anderen Wände der Kerne immer
+ *    rechtwinklig“) = Stufe 3: Kernwände an einer starren Kernecke exakt rechtwinklig (model.ts squareCoreWalls), das freie Ende
+ *    rutscht auf der schrägen Rückwand. Wohnungs-Engine: Kostenterm 'jog' (JOG_W je Paar) für Querwände, die von beiden Seiten
+ *    6 cm bis 1 m versetzt auf dieselbe Innenwand treffen (geom innerJogs) – die Feinjustierung legt sie in eine Flucht.
+ */
+/* 69 (Nutzer 12.12.2026: weiße Keile am Kern mit schräger Rückwand) = Stufe 3: Grundfläche `coreBase` (konvexe Hülle der Kernwände)
+ *    unter der Kernzeichnung (model.ts coreBaseFills) – Podest und Treppe reichen bis an die schräge Rückwand.
+ */
+/* 70 (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen bzw. Podest“) = Stufe 3: Podest, Treppe (Zwischenpodest) und Schacht der
+ *    Zeichnung rücken bis an die Innenseite der schrägen Kern-/Schachtwand (model.ts alignToBackWall).
+ */
+/* 71 (Nutzer 12.12.2026: „Teste die rechtwinkliche Ecklösung und rutsche den Kern weiter zur Straße. Podesttiefe sollte gleich
+ *    Treppenbreite sein“) = schiefe Ecke mit festem Eckkern: der Kern rückt an die Innenkante beider Fassaden (GenInput.coreInnerFlush,
+ *    gen/floor/plate.ts snapCoreToFacadeInner), quer zum Podest als Ganzes, das Podest wird bis auf die Laufbreite kürzer. Die
+ *    Kernwandachse liegt eine halbe Kernwand vor der Innenkante: die Kernwände setzen die Fassadenwände gerade fort, Schachtecke und
+ *    Innenecke der Fassade treffen sich („Die beiden rot markierten Ecken müssen sich treffen“). Der Kern bleibt beim Zurückdrehen
+ *    rechtwinklig (Stufe 1, skew.ts: Kernecke auf die zurückgedrehte Fassade, Wandköpfe als Ganzes, Fassadenecke nur von Fassaden
+ *    verlängert), den Keil nehmen die Wohnungen dahinter auf.
+ */
+const DTO_REVISION = 71;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -572,7 +597,9 @@ function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
   const violations = [...c.violations];
   const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
   const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
-  const trapezDiele = stage === 2 ? nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)) : [];
+  // Diele und Flur dürfen auch in Stufe 1 trapezförmig werden: den Keil nimmt der Raum auf, nicht eine keilförmige Wand (Nutzer
+  // 12.12.2026: „Diele wird schief“, wo ein Abstell zwischen Kern und Diele liegt); die Keilbreite begrenzt skew.ts (SERVICE_WEDGE_MAX)
+  const trapezDiele = nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code));
   const now = nowAll.filter((x) => !trapezDiele.includes(x));
   const cnt = countByRule(now);
   for (const r of SKEW_DTO_RULES) {

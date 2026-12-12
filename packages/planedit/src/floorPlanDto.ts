@@ -25,7 +25,7 @@ export interface FpDoor extends FpOpening { kind: 'entrance' | 'interior' | 'fre
 export interface FpWindow extends FpOpening { sillM: number; heightM: number; frenchDoor: boolean }
 export interface FpFinding { severity: 'hard' | 'warning'; category: string; title: string; message: string; refs: string[] }
 
-export type FpDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture' | 'escape' | 'gap' | 'shaft' | 'label';
+export type FpDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture' | 'escape' | 'gap' | 'coreBase' | 'shaft' | 'label';
 /** Zeichnung aus dem Zeichenmodell des Generators (Wände mit Aussparungen, Türaufschläge, Treppe, Aufzug, Möbel) */
 export interface FpDraw {
   s: FpDrawStyle;

@@ -592,6 +592,16 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
     const { [MODEL_PROBE_KEY]: _probe, ...rest } = v as Record<string, unknown>;
     return rest as typeof v;
   }).map((v) => {
+    // Stufe 3: Kern mit schräger Rückwand – Grundfläche darunter (coreBaseFills)
+    const dr = (v as { drawing?: unknown[] }).drawing;
+    if (v.skewStage !== 3 || !v.model?.length || !Array.isArray(dr)) return v;
+    const rooms = ((v as { units?: { rooms?: { polygon?: XY[] }[] }[] }).units ?? []).flatMap((u) => (u.rooms ?? []).map((r) => r.polygon ?? []));
+    const parts = v.model.filter((p) => p.skew && !p.skew.rectified);
+    const fills = parts.flatMap((p) => coreBaseFills(p, rooms));
+    // Podest, Treppenauge und Schacht bis an die schräge Rückwand (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen bzw. Podest“)
+    const dr2 = parts.reduce((d, p) => alignToBackWall(p, d as DrawPiece[]), dr as unknown[]);
+    return fills.length || dr2 !== dr ? { ...v, drawing: [...fills, ...dr2] } : v;
+  }).map((v) => {
     // Vorsatzschalen der Zeichnung: Verweis auf ihr Bauteil im Modell (gleiche Reihenfolge, nur bei einem Modell je Variante)
     const lin = v.model?.length === 1 ? v.model[0]!.linings : undefined;
     const dr = (v as { drawing?: { art?: string; e?: string }[] }).drawing;
@@ -640,6 +650,7 @@ export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly Probe
   const old = segsOf(md);
   const cur = probe.map((p) => ({ a: { ...p![0]!.a }, b: { ...p![p!.length - 1]!.b } }));
   straightenLines(old, cur, md.walls.map((w) => w.kind));
+  squareCoreWalls(old, cur, md.walls.map((w) => w.kind));
   // T-Stöße schließen (zweimal: eine Wand, die selbst an einer anderen endet, liegt danach richtig)
   for (let pass = 0; pass < 2; pass++) {
     old.forEach((w, i) => {
@@ -673,6 +684,133 @@ export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly Probe
   return rectifyModel(md, { ...before, walls: wallsBefore }, { ...after, walls: wallsAfter, circulation: circ });
 }
 /**
+ * Grundfläche eines Kerns, dessen Wände nicht alle rechtwinklig stehen (Stufe 3, Nutzer 12.12.2026: die Rückwand am Podest und am
+ * Schacht darf schräg sein). Treppe und Podest drehen starr mit dem Kern, die schräge Rückwand nicht – zwischen beiden bliebe ein
+ * weißer Keil, das Podest endete vor der Wand. Die konvexe Hülle der Kernwände (Achsen, mit anschließenden Schachtwänden) kommt als
+ * Fläche `coreBase` unter die übrige Kernzeichnung; die Wände liegen darüber. Nur, wenn kein Raum einer Wohnung in die Hülle ragt.
+ */
+export function coreBaseFills(md: FloorPlanModelDTO, rooms: readonly (readonly XY[])[]): { s: 'coreBase'; k: 'poly'; p: XY[] }[] {
+  const B = (q: ModelPt): XY => modelToBuilding(md.frame, q);
+  const segs = md.walls.map((w) => ({ a: B(w.a), b: B(w.b), kind: w.kind }));
+  const near = (p: XY, q: XY, d: number): boolean => Math.hypot(p.x - q.x, p.y - q.y) < d;
+  const kern = segs.map((w, i) => (w.kind === 'kern' ? i : -1)).filter((i) => i >= 0);
+  const parent = new Map<number, number>(kern.map((i) => [i, i]));
+  const find = (i: number): number => (parent.get(i) === i ? i : find(parent.get(i)!));
+  for (const i of kern) for (const j of kern) {
+    if (j <= i) continue;
+    const x = segs[i]!, y = segs[j]!;
+    if ([x.a, x.b].some((p) => [y.a, y.b].some((q) => near(p, q, 0.02)))) parent.set(find(i), find(j));
+  }
+  const groups = new Map<number, number[]>();
+  for (const i of kern) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+  const out: { s: 'coreBase'; k: 'poly'; p: XY[] }[] = [];
+  for (const ids of groups.values()) {
+    if (ids.length < 3) continue;
+    const ends = ids.flatMap((i) => [segs[i]!.a, segs[i]!.b]);
+    const shafts = segs.filter((w) => w.kind === 'schacht' && [w.a, w.b].some((p) => ends.some((q) => near(p, q, 0.5))));
+    const pts = [...ends, ...shafts.flatMap((w) => [w.a, w.b])];
+    // nur, wenn eine Wand des Kerns schräg steht
+    const ang = (w: { a: XY; b: XY }): number => { const a = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x); return ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); };
+    const ref = ids.reduce((m, i) => (Math.hypot(segs[i]!.b.x - segs[i]!.a.x, segs[i]!.b.y - segs[i]!.a.y) > Math.hypot(segs[m]!.b.x - segs[m]!.a.x, segs[m]!.b.y - segs[m]!.a.y) ? i : m));
+    const dev = (w: { a: XY; b: XY }): number => { const d = Math.abs(ang(w) - ang(segs[ref]!)); return Math.min(d, Math.PI / 2 - d); };
+    if (![...ids.map((i) => segs[i]!), ...shafts].some((w) => dev(w) > (0.2 * Math.PI) / 180)) continue;
+    const hull = convexHull(pts);
+    if (hull.length < 3) continue;
+    // Tiefe eines Punkts in der Hülle (gegen den Uhrzeigersinn): kleinster Abstand zu den Kanten, negativ außerhalb
+    const depth = (p: XY): number => Math.min(...hull.map((a, k) => { const b = hull[(k + 1) % hull.length]!; const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l; }));
+    if (rooms.some((r) => r.some((p) => depth(p) > 0.2))) continue;
+    out.push({ s: 'coreBase', k: 'poly', p: hull });
+  }
+  return out;
+}
+type DrawPiece = { s?: string; k?: string; e?: string; p?: XY[] };
+/**
+ * Kernflächen der Zeichnung (Podest, Treppe samt Zwischenpodest, Schacht) an die schräge Rückwand eines Kerns (Stufe 3): die Zeichnung
+ * des Generators kommt aus dem rechtwinkligen Plan und endet an der alten Linie – zwischen ihr und der geraden Rückwand des Modells
+ * blieb ein Keil mit Strich. Eine Kante, die fast parallel (unter 8°) bis 60 cm vor der Innenseite einer schrägen Kern- oder
+ * Schachtwand liegt (ein Ende darf bis 30 cm in der Wand stecken), rückt auf diese; ihre Nachbarkanten werden dazu verlängert bzw. gekürzt.
+ */
+export function alignToBackWall(md: FloorPlanModelDTO, drawing: readonly DrawPiece[]): DrawPiece[] {
+  const B = (q: ModelPt): XY => modelToBuilding(md.frame, q);
+  const segs = md.walls.map((w) => ({ id: w.id, a: B(w.a), b: B(w.b), kind: w.kind, t: w.thickness }));
+  const kern = segs.filter((w) => w.kind === 'kern');
+  if (kern.length < 3) return drawing as DrawPiece[];
+  const ang = (w: { a: XY; b: XY }): number => { const a = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x); return ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); };
+  const len = (w: { a: XY; b: XY }): number => Math.hypot(w.b.x - w.a.x, w.b.y - w.a.y);
+  const ref = kern.reduce((m, w) => (len(w) > len(m) ? w : m));
+  const dev = (w: { a: XY; b: XY }): number => { const d = Math.abs(ang(w) - ang(ref)); return Math.min(d, Math.PI / 2 - d); };
+  const skewed = segs.filter((w) => (w.kind === 'kern' || w.kind === 'schacht') && len(w) > 0.5 && dev(w) > (0.2 * Math.PI) / 180 && dev(w) < (15 * Math.PI) / 180);
+  if (!skewed.length) return drawing as DrawPiece[];
+  // Kernmitte: Mittel der Kernwand-Enden
+  const ce = kern.flatMap((w) => [w.a, w.b]);
+  const C = { x: ce.reduce((t, p) => t + p.x, 0) / ce.length, y: ce.reduce((t, p) => t + p.y, 0) / ce.length };
+  const faces = skewed.map((w) => {
+    const L = len(w), u = { x: (w.b.x - w.a.x) / L, y: (w.b.y - w.a.y) / L };
+    let n = { x: -u.y, y: u.x };
+    if ((C.x - w.a.x) * n.x + (C.y - w.a.y) * n.y < 0) n = { x: -n.x, y: -n.y };
+    // gezeichnete Stärke (Schacht: wie die Zeichnung des Generators, sonst die des Bauteils)
+    const pc = drawing.find((d) => d.s === 'wallCore' && d.e === w.id && d.p && d.p.length >= 4);
+    const half = pc ? Math.min(...pc.p!.map((q, i) => Math.hypot(pc.p![(i + 1) % pc.p!.length]!.x - q.x, pc.p![(i + 1) % pc.p!.length]!.y - q.y)).filter((x) => x > 0.05)) / 2 : w.t / 2;
+    return { o: { x: w.a.x + n.x * half, y: w.a.y + n.y * half }, u, n, L };
+  });
+  const lineX = (p: XY, d: XY, q: XY, e: XY): XY | null => {
+    const den = d.x * e.y - d.y * e.x;
+    if (Math.abs(den) < 1e-9) return null;
+    const t = ((q.x - p.x) * e.y - (q.y - p.y) * e.x) / den;
+    return { x: p.x + d.x * t, y: p.y + d.y * t };
+  };
+  let changed = false;
+  const out = drawing.map((d) => {
+    if (d.k !== 'poly' || (d.s !== 'core' && d.s !== 'shaft') || !d.p || d.p.length < 4) return d;
+    let P = d.p.map((q) => ({ x: q.x, y: q.y }));
+    let moved = false;
+    for (const f of faces) {
+      const n = P.length;
+      for (let i = 0; i < n; i++) {
+        const a = P[i]!, b = P[(i + 1) % n]!;
+        const el = Math.hypot(b.x - a.x, b.y - a.y);
+        if (el < 0.3) continue;
+        const eu = { x: (b.x - a.x) / el, y: (b.y - a.y) / el };
+        if (Math.abs(eu.x * f.u.y - eu.y * f.u.x) > 0.14) continue;
+        const da = (a.x - f.o.x) * f.n.x + (a.y - f.o.y) * f.n.y, db = (b.x - f.o.x) * f.n.x + (b.y - f.o.y) * f.n.y;
+        if (!(da > 0.01 || db > 0.01) || da > 0.6 || db > 0.6 || da < -0.3 || db < -0.3) continue;
+        const sa = (a.x - f.o.x) * f.u.x + (a.y - f.o.y) * f.u.y, sb = (b.x - f.o.x) * f.u.x + (b.y - f.o.y) * f.u.y;
+        if (Math.max(sa, sb) < -0.3 || Math.min(sa, sb) > f.L + 0.3) continue;
+        const p0 = P[(i - 1 + n) % n]!, p3 = P[(i + 2) % n]!;
+        const d0 = { x: a.x - p0.x, y: a.y - p0.y }, d3 = { x: b.x - p3.x, y: b.y - p3.y };
+        if (Math.abs(d0.x * f.u.y - d0.y * f.u.x) < 0.5 * Math.hypot(d0.x, d0.y) || Math.abs(d3.x * f.u.y - d3.y * f.u.x) < 0.5 * Math.hypot(d3.x, d3.y)) continue;
+        const na = lineX(p0, d0, f.o, f.u), nb = lineX(p3, d3, f.o, f.u);
+        if (!na || !nb || Math.hypot(na.x - a.x, na.y - a.y) > 0.7 || Math.hypot(nb.x - b.x, nb.y - b.y) > 0.7) continue;
+        P = P.map((q, k) => (k === i ? na : k === (i + 1) % n ? nb : q));
+        moved = true;
+      }
+      // übrige Ecken knapp vor der Wand (Podest: schräge Kante von der Treppenecke zur Kernecke) rechtwinklig auf die Wand
+      const dOf = (q: XY): number => (q.x - f.o.x) * f.n.x + (q.y - f.o.y) * f.n.y;
+      const sOf = (q: XY): number => (q.x - f.o.x) * f.u.x + (q.y - f.o.y) * f.u.y;
+      const near = P.filter((q) => dOf(q) > -0.3 && dOf(q) < 0.6 && sOf(q) > -0.3 && sOf(q) < f.L + 0.3);
+      if (near.length >= 2 && near.some((q) => dOf(q) > 0.01)) {
+        P = P.map((q) => (near.includes(q) ? { x: f.o.x + f.u.x * sOf(q), y: f.o.y + f.u.y * sOf(q) } : q));
+        // doppelte Punkte entfernen
+        P = P.filter((q, k) => Math.hypot(q.x - P[(k + 1) % P.length]!.x, q.y - P[(k + 1) % P.length]!.y) > 0.005);
+        moved = true;
+      }
+    }
+    if (!moved) return d;
+    changed = true;
+    return { ...d, p: P };
+  });
+  return changed ? out : (drawing as DrawPiece[]);
+}
+/** konvexe Hülle (gegen den Uhrzeigersinn) */
+function convexHull(ps: readonly XY[]): XY[] {
+  const p = [...ps].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cr = (o: XY, a: XY, b: XY): number => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: XY[] = [], hi: XY[] = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2]!, lo[lo.length - 1]!, q) <= 1e-9) lo.pop(); lo.push(q); }
+  for (const q of [...p].reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2]!, hi[hi.length - 1]!, q) <= 1e-9) hi.pop(); hi.push(q); }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)].map((q) => ({ x: q.x, y: q.y }));
+}
+/**
  * Durchlaufende Wandlinien wieder gerade (Stufe 3): fluchtende Wände, die sich im rechtwinkligen Modell einen Knoten teilen, knickt die
  * Gelenkabbildung dort um einige Grad, wenn ihre Enden in verschiedenen Lagen liegen (Haus 2 Neustadt: Dielenwand w36/w37 um 3°). Der
  * Editor kann eine solche Linie nicht verschieben (kein Spielraum am fast fluchtenden Anschluss). Die inneren Knoten der Linie rücken
@@ -686,8 +824,9 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const x = old[i]!, y = old[j]!;
-    // nur Innenwände: Kern-, Trenn- und Außenwände gehen starr mit ihrer Lage (Kern, Fassade)
-    if (x.virt || y.virt || kinds[i] !== 'innen' || kinds[j] !== 'innen') continue;
+    // Außenwände gehen starr mit ihrer Fassade. Kern-, Schacht- und Trennwände dürfen in einer Linie liegen – die Ecken eines Kerns
+    // bleiben dabei fest (siehe unten)
+    if (x.virt || y.virt || !STRAIGHT_KINDS.has(kinds[i]!) || !STRAIGHT_KINDS.has(kinds[j]!)) continue;
     const dx = unit2(x.a, x.b), dy = unit2(y.a, y.b);
     if (Math.abs(cross2(dx, dy)) > 1e-3) continue;
     if (!(same(x.a, y.a) || same(x.a, y.b) || same(x.b, y.a) || same(x.b, y.b))) continue;
@@ -711,6 +850,12 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
       return { x, to: { x: A.x + dn.x * t, y: A.y + dn.y * t }, from: old[x.i]![x.e] };
     });
     if (onLine.some((o) => { const q = cur[o.x.i]![o.x.e]; return Math.hypot(q.x - o.to.x, q.y - o.to.y) > STRAIGHT_MAX_M; })) continue;
+    // Linie mit Kern-, Schacht- oder Trennwand (Nutzer 11.12.2026: „Vor- und Rücksprünge“, obere Kernwand am Eckkern knickte um 14 cm
+    // am Anschluss der Schachtwand): eine Kernecke – dort endet eine quer stehende Kernwand – bleibt, wo der Kern sie hinlegt
+    if (ids.some((i) => kinds[i] !== 'innen')) {
+      const corner = (q: XY): boolean => old.some((w, k) => kinds[k] === 'kern' && !w.virt && Math.abs(cross2(d, unit2(w.a, w.b))) > 0.3 && (same(w.a, q) || same(w.b, q)));
+      if (onLine.some((o) => corner(o.from) && Math.hypot(cur[o.x.i]![o.x.e].x - o.to.x, cur[o.x.i]![o.x.e].y - o.to.y) > 0.02)) continue;
+    }
     for (const o of onLine) moves.push({ from: o.from, to: o.to });
   }
   if (!moves.length) return;
@@ -719,6 +864,72 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
     if (m) cur[i]![e] = { ...m.to };
   }
 }
+/**
+ * Kernwände rechtwinklig (Nutzer 12.12.2026: „Die Rückseite des Kerns am Treppenpodest und Schacht dürfen schräg sein, alle anderen
+ * Wände der Kerne immer rechtwinklig“): eine Kernwand, die an einer Ecke mit einer starr gedrehten Kernwand hängt, aber selbst um
+ * einige Zehntelgrad abweicht (ihr anderes Ende liegt an der schrägen Rückwand und folgt dem Gelenk), wird um diese Ecke exakt
+ * rechtwinklig gestellt. Ihr freies Ende rutscht dabei auf der Wand, an der es endet (die Rückwand bleibt schräg); weiter als
+ * SQUARE_MAX_M wandert es nie.
+ */
+function squareCoreWalls(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: readonly ModelWallKind[]): void {
+  const same = (p: XY, q: XY): boolean => Math.hypot(p.x - q.x, p.y - q.y) < 0.005;
+  const ids = old.map((_, i) => i).filter((i) => kinds[i] === 'kern' && !old[i]!.virt);
+  if (ids.length < 2) return;
+  const ang = (s: { a: XY; b: XY }): number => Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x);
+  const wrap = (x: number): number => Math.atan2(Math.sin(x), Math.cos(x));
+  // Drehung jeder Kernwand durch das Rückdrehen; zusammenhängende Kernwände (gemeinsame Ecken) bilden einen Kern
+  const th = new Map(ids.map((i) => [i, wrap(ang(cur[i]!) - ang(old[i]!))]));
+  const parent = new Map(ids.map((i) => [i, i]));
+  const find = (i: number): number => (parent.get(i) === i ? i : find(parent.get(i)!));
+  for (const i of ids) for (const j of ids) {
+    if (j <= i) continue;
+    const x = old[i]!, y = old[j]!;
+    if (same(x.a, y.a) || same(x.a, y.b) || same(x.b, y.a) || same(x.b, y.b)) parent.set(find(i), find(j));
+  }
+  const L = (i: number): number => Math.hypot(old[i]!.b.x - old[i]!.a.x, old[i]!.b.y - old[i]!.a.y);
+  const MIN = (0.02 * Math.PI) / 180, MAX = (3 * Math.PI) / 180, EQ = (0.01 * Math.PI) / 180;
+  const groups = new Map<number, number[]>();
+  for (const i of ids) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+  for (const g of groups.values()) {
+    // Kerndrehung: die Drehung, die die größte Wandlänge gemeinsam hat (starr gedrehte Kernwände)
+    let tc = 0, best = -1;
+    for (const i of g) {
+      const w = g.filter((j) => Math.abs(wrap(th.get(j)! - th.get(i)!)) < EQ).reduce((t, j) => t + L(j), 0);
+      if (w > best) { best = w; tc = th.get(i)!; }
+    }
+    const rigidAt = (q: XY, not: number): boolean => g.some((j) => j !== not && Math.abs(wrap(th.get(j)! - tc)) < EQ && (same(old[j]!.a, q) || same(old[j]!.b, q)));
+    for (const i of g) {
+      const e = Math.abs(wrap(th.get(i)! - tc));
+      if (e < MIN || e > MAX) continue;
+      for (const end of ['a', 'b'] as const) {
+        const other = end === 'a' ? 'b' : 'a';
+        if (!rigidAt(old[i]![end], i) || rigidAt(old[i]![other], i)) continue;
+        const od = unit2(old[i]![end], old[i]![other]);
+        const td = { x: od.x * Math.cos(tc) - od.y * Math.sin(tc), y: od.x * Math.sin(tc) + od.y * Math.cos(tc) };
+        const A = cur[i]![end];
+        const freeOld = old[i]![other];
+        const len = Math.hypot(cur[i]![other].x - A.x, cur[i]![other].y - A.y);
+        // freies Ende: auf der Wand, an der es endet (nicht fluchtend), sonst auf gleicher Länge
+        let q: XY | null = null;
+        for (let k = 0; k < old.length && !q; k++) {
+          if (k === i || old[k]!.virt || !(same(old[k]!.a, freeOld) || same(old[k]!.b, freeOld))) continue;
+          const kd = unit2(cur[k]!.a, cur[k]!.b);
+          if (Math.abs(cross2(kd, td)) < 0.3) continue;
+          q = lineX2(A, td, cur[k]!.a, kd);
+        }
+        q ??= { x: A.x + td.x * len, y: A.y + td.y * len };
+        const from = cur[i]![other];
+        if (Math.hypot(q.x - from.x, q.y - from.y) > SQUARE_MAX_M) continue;
+        for (let k = 0; k < old.length; k++) for (const ee of ['a', 'b'] as const) if (same(old[k]![ee], freeOld)) cur[k]![ee] = { ...q };
+        break;
+      }
+    }
+  }
+}
+const SQUARE_MAX_M = 0.25;
+
+/** Wandarten, die straightenLines in eine Linie legt (Außenwände nie) */
+const STRAIGHT_KINDS: ReadonlySet<ModelWallKind> = new Set<ModelWallKind>(['innen', 'kern', 'schacht', 'trenn']);
 /** größte Verschiebung eines inneren Knotens beim Geraderichten einer Wandlinie (straightenLines) */
 const STRAIGHT_MAX_M = 0.25;
 /** größter Weg, um den ein T-Stoß nach dem Rückdrehen wieder an seine Wand rückt (Gelenk: bis etwa Tiefe · tan Δ) */

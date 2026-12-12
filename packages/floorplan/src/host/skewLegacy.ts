@@ -28,6 +28,7 @@ export const MIN_SKEW_DEG = 1;
 const DEFAULT_TRANSITION_M = 6;
 /** Diagnose: starre Räume im Gelenk abschalten (alte bilineare Abbildung) */
 const RIGID_OFF = typeof process !== "undefined" && process.env?.["SKEW_RIGID_OFF"] === "1";
+const LEGACY_NO_TRAPEZ_CORE = true;
 const TRAPEZ_OFF = typeof process !== "undefined" && process.env?.["SKEW_TRAPEZ_OFF"] === "1";
 
 export interface SkewBend {
@@ -492,6 +493,9 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     return Math.min(l(0), l(1));
   };
   const trapezOpens = (core: { polys: PtM[][]; hard?: PtM[][]; land?: PtM[] }, cf: 'A' | 'B', room: { polys: PtM[][] }, rf: 'A' | 'B'): boolean => {
+    // Ecktreppenhäuser rechtwinklig auch in Stufe 3 (Nutzer 11.12.2026: „Alle Ecktreppenhäuser komplett rechtwinklig und einwandig“,
+    // „Trapez Treppenhaus im UG stimmt nicht mit OG überein“): kein Keil als Kernwand, wie TRAPEZ_KERN in skew.ts
+    if (LEGACY_NO_TRAPEZ_CORE) return false;
     const hard = (core.hard ?? core.polys).map((c) => c.map((q) => frameMap(cf, q)));
     const land = core.land ? core.land.map((q) => frameMap(cf, q)) : null;
     const others = core.polys.filter((c) => c !== core.land && !(core.hard ?? []).includes(c)).map((c) => c.map((q) => frameMap(cf, q)));
@@ -829,8 +833,10 @@ export function skewDTO<T>(dto: T, bend: SkewBend, opts?: SkewOptions): T {
     !!x && typeof x === 'object' && isPt((x as { a: unknown }).a) && isPt((x as { b: unknown }).b) && typeof (x as { thicknessM?: unknown }).thicknessM === 'number';
   const splitSegment = (w: { a: PtM; b: PtM; thicknessM: number; kind?: string }): unknown[] => {
     if (w.kind === 'core') {
-      const fr = frameOf([w.a, w.b]);
-      if (fr && trapezPairs.size) return [{ ...w, a: map(w.a), b: map(w.b) }];
+      // ohne Trapezkern: auch Kernwände, die über den Kernrahmen hinausreichen (bis 1 m), gehen starr mit dem Kern (Nutzer 11.12.2026:
+      // „Trapez Treppenhaus im UG stimmt nicht mit OG überein“ – die obere Kernwand des Eckkerns knickte sonst in die andere Lage)
+      const fr = frameOf([w.a, w.b]) ?? (LEGACY_NO_TRAPEZ_CORE ? coreFrames.find((f) => [w.a, w.b].every((q) => q.x >= f.lo.x - 0.5 && q.x <= f.hi.x + 0.5 && q.y >= f.lo.y - 0.5 && q.y <= f.hi.y + 0.5)) ?? null : null);
+      if (fr && trapezPairs.size && !LEGACY_NO_TRAPEZ_CORE) return [{ ...w, a: map(w.a), b: map(w.b) }];
       if (fr) return [{ ...w, a: rigid(w.a, fr), b: rigid(w.b, fr) }];
     }
     const pts = densify([w.a, w.b], false);

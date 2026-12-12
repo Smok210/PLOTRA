@@ -12,6 +12,7 @@
 // Modelle im rechtwinkligen Rahmen einer schiefen Ecke (`skew.rectified`: Stufe 3, vor DTO 29 auch Stufe 1 und 2) lassen sich
 // nicht direkt zeichnen; drawFromModel gibt dann null zurück und das Web zeichnet wie bisher aus `drawing`.
 
+import polygonClipping, { type MultiPolygon, type Polygon } from 'polygon-clipping';
 import { furnitureShapes } from './planFurniture';
 import { liningRing } from '@plotra/planedit/planGraph/match';
 import { toModelPt } from '@plotra/planedit/planGraph/sync';
@@ -52,6 +53,13 @@ export interface PlanModelDrawing {
   /** Möbel ohne sichere Lage im Modell: unverändert aus `drawing` */
   looseFurniture: FpDraw[];
   core: FpDraw[];
+  /**
+   * Alle Wandflächen vereint (Ringe je Fläche, erster außen, weitere Löcher), nur zu füllen, zwischen Konturen und Einzelflächen
+   * (Nutzer 12.12.2026: „Auf den Bildern sieht es immer noch nicht richtig aus“): stoßen zwei Wandflächen schräg aneinander, blieb
+   * an der Naht eine Haarlinie der Kontur stehen; schmale eingeschlossene Spalten zwischen Wänden (Keil einer schiefen Ecke) sind
+   * darin geschlossen
+   */
+  fills?: PtM[][][];
 }
 
 const DARK_KINDS: ReadonlySet<string> = new Set(['aussen', 'trenn', 'kern', 'bruestung']);
@@ -74,6 +82,33 @@ const NODE_TOL_M = 0.02;
 const SWEEP_DEPTH_M = 0.01;
 /** Schachtwände: größte halbe Stärke, die aus der Zeichnung übernommen wird */
 const MAX_SHAFT_HALF_M = 0.2;
+/** Kernwand (Nutzer 12.12.2026: „Kernwände durchgehend 25 cm“) */
+export const CORE_WALL_M = 0.25;
+/** Innenwand gedrehter Wohnungen an schiefen Ecken (Nutzer 12.12.2026) */
+export const SKEW_INNER_WALL_M = 0.125;
+
+/** Rechteck (4 Punkte, fast rechtwinklig) mittig auf Stärke t; andere Formen unverändert */
+export function rethicken(p: readonly PtM[], t: number): PtM[] {
+  if (p.length !== 4) return [...p];
+  const e = (i: number) => ({ x: p[(i + 1) % 4]!.x - p[i % 4]!.x, y: p[(i + 1) % 4]!.y - p[i % 4]!.y });
+  const L = (v: PtM) => Math.hypot(v.x, v.y);
+  for (let i = 0; i < 4; i++) {
+    const a = e(i), b = e(i + 1);
+    if (Math.abs(a.x * b.x + a.y * b.y) > 0.03 * L(a) * L(b)) return [...p];
+  }
+  // kurze Seiten: i und i+2
+  const i = L(e(0)) < L(e(1)) ? 0 : 1;
+  const w = L(e(i));
+  if (!(w > 0.03) || Math.abs(w - t) < 0.005 || w > 0.3) return [...p];
+  const ux = e(i).x / w, uy = e(i).y / w, k = (t - w) / 2;
+  const q = [...p];
+  // Punkte i, i+1 bilden eine kurze Seite; i+2, i+3 die andere (umgekehrt laufend)
+  q[i] = { x: p[i]!.x - ux * k, y: p[i]!.y - uy * k };
+  q[(i + 1) % 4] = { x: p[(i + 1) % 4]!.x + ux * k, y: p[(i + 1) % 4]!.y + uy * k };
+  q[(i + 2) % 4] = { x: p[(i + 2) % 4]!.x + ux * k, y: p[(i + 2) % 4]!.y + uy * k };
+  q[(i + 3) % 4] = { x: p[(i + 3) % 4]!.x - ux * k, y: p[(i + 3) % 4]!.y - uy * k };
+  return q;
+}
 
 interface Axis { w: FpModelWall; len: number; ex: number; ey: number }
 const axisOf = (w: FpModelWall): Axis => {
@@ -167,6 +202,13 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   // Modell gerade gerichtet – Wände ganz aus dem Modell, sonst läge die Zeichnung neben den Griffen des Editors (Nutzer 29.11.2026)
   // (ebenso das EG aus dem Regelgeschoss: ohne Zeichnung des Generators, Wände ganz aus dem Modell – groundFloorModel.ts)
   const stage3 = (md0.skew?.stage === 3 && !md0.skew.rectified) || md0.wallsFromModel === true;
+  // Wohnungen, die an der schiefen Ecke gedreht bzw. verzerrt wurden (Stufen 1, 2, 4): die Zeichnung des Generators ist Punkt für
+  // Punkt verschoben, Innen- und Trennwände wurden dabei keilförmig. Sie kommen ganz aus dem Modell, als gerade Wand gleicher Stärke,
+  // Innenwände 12,5 cm (Nutzer 12.12.2026: „Wohnungswände … sollten niemals ihre Stärke dadurch ändern … als einfache gerade Wand
+  // 12,5 cm dick neu gezeichnet werden“)
+  const skewed = !!md0.skew && !md0.skew.rectified && !stage3;
+  const straight = (w: FpModelWall): boolean => skewed && (w.kind === 'innen' || w.kind === 'trenn');
+  const halfOf = (w: FpModelWall): number => (straight(w) && w.kind === 'innen' ? SKEW_INNER_WALL_M / 2 : w.thickness / 2);
   const match = new Map<string, { own: PtM[][]; matched: boolean[]; extra: FpDraw[] }>();
   for (const ax of axes.values()) {
     const drawn = drawnByWall.get(ax.w.id) ?? [];
@@ -187,18 +229,19 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   for (const ax of axes.values()) {
     const w = ax.w;
     const drawn = drawnByWall.get(w.id) ?? [];
-    const mode = stage3 && drawable(w, ax) ? 'joint' : base.fromModel.get(w.id);
+    // Stufe 3: auch die Schachtwand aus dem Modell (Nutzer 12.12.2026: die gezeichnete lag um 3° gegen die gerade Kernrückwand verdreht)
+    const mode = (stage3 && (drawable(w, ax) || w.kind === 'schacht')) || (straight(w) && drawable(w, ax)) ? 'joint' : base.fromModel.get(w.id);
     if (affected.has(w.id) || mode) {
       drawnByWall.delete(w.id);
       if (!(ax.len > 0)) continue;
       if (w.kind === 'schacht') {
-        if (drawn.length || mode) for (const r of (mode === 'joint' ? jointPieces : ownPieces)(ax, drawn.length ? shaftHalf(ax, drawn) : w.thickness / 2)) out.walls.push({ id: w.id, dark: true, ring: r, kind: w.kind });
+        if (drawn.length || mode) for (const r of (mode === 'joint' ? jointPieces : ownPieces)(ax, stage3 ? CORE_WALL_M / 2 : drawn.length ? shaftHalf(ax, drawn) : w.thickness / 2)) out.walls.push({ id: w.id, dark: true, ring: r, kind: w.kind });
         continue;
       }
       if (!drawable(w, ax)) continue;
-      for (const r of mode === 'joint' || (affected.has(w.id) && !mode) ? jointPieces(ax, w.thickness / 2) : ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring: r, kind: w.kind });
+      for (const r of mode === 'joint' || (affected.has(w.id) && !mode) ? jointPieces(ax, halfOf(w)) : ownPieces(ax)) out.walls.push({ id: w.id, dark: DARK_KINDS.has(w.kind), ring: r, kind: w.kind });
       // gezeichnete Stücke, die das Modell nicht abdeckt, bleiben (nur ohne Bearbeitung dieser Wand)
-      if (!affected.has(w.id) && !stage3) out.extraWalls.push(...drawn.filter((d) => !base.covered.has(d)));
+      if (!affected.has(w.id) && !stage3 && !straight(w)) out.extraWalls.push(...drawn.filter((d) => !base.covered.has(d)));
       continue;
     }
     const m = match.get(w.id);
@@ -212,6 +255,9 @@ function partDrawing(md0: FpModel, md: FpModel, drawing: readonly FpDraw[], out:
   // Innenwand-Stücke der Zeichnung, die eine tragende Wand durchqueren (Wandlinie bis zum Rand eines ausgeblendeten Schachts),
   // enden an der Außenseite der ersten tragenden Wand – sonst steht ein Stummel in der Nachbarwohnung
   clipThroughHeavy(out, extraFrom, B, axes);
+  // Kernwände durchgehend 25 cm (Nutzer 12.12.2026): gezeichnete Wandstücke im Kern (Aufzugs- und Schachtwände des Generators,
+  // 16–20 cm) mittig auf Kernwandstärke
+  out.extraWalls = out.extraWalls.map((d) => (d.s === 'wallCore' && d.k === 'poly' ? { ...d, p: rethicken(d.p, CORE_WALL_M) } : d));
 
   // Vorsatzschalen (Keile an schiefen Ecken) aus dem Modell; verschiebt sich ihre Wand, wandern sie mit, entfällt die Wand, entfallen sie
   const before = new Map(md0.walls.map((w) => [w.id, w]));
@@ -777,7 +823,7 @@ function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: r
 const spanOf = (p: readonly FpModelPt[], k: 0 | 1): number => Math.max(...p.map((q) => q[k])) - Math.min(...p.map((q) => q[k]));
 
 /** Zeichenstile des Kerns: Treppe/Aufzug, Rettungsweg im Hochhauskern, Türöffnungen, Schächte, Beschriftung (Dok. 81) */
-export const CORE_STYLES: ReadonlySet<string> = new Set(['core', 'escape', 'gap', 'shaft', 'label']);
+export const CORE_STYLES: ReadonlySet<string> = new Set(['coreBase', 'core', 'escape', 'gap', 'shaft', 'label']);
 
 /**
  * Versatz der Kernzeichnung nach core.move: je Teilstück die Schritte, die die Bearbeitung zu `coreMoves` hinzugefügt hat; eine Form,
@@ -847,6 +893,26 @@ export function drawFromModel(v: Pick<FpVariant, 'model' | 'drawing'>, edit?: Pl
     else if (!sweeps.some((sw) => penetrates(d.p, sw.core, SWEEP_DEPTH_M))) out.extraWalls.push(d);
   }
   out.looseFurniture.push(...drawing.filter((d) => d.s === 'furniture' && !d.e));
+  out.fills = wallFills([...out.walls.map((w) => w.ring), ...out.extraWalls.filter((x) => x.k === 'poly' && x.p.length >= 3).map((x) => x.p)]);
   return out;
+}
+
+/** Spalt zwischen Wänden, der als Wand gilt: mittlere Breite (2·Fläche/Umfang) und Fläche */
+const GAP_WIDTH_M = 0.1;
+const GAP_AREA_M2 = 0.6;
+/** Wandflächen vereint, schmale Löcher geschlossen (PlanModelDrawing.fills) */
+export function wallFills(rings: readonly PtM[][]): PtM[][][] {
+  const area = (r: readonly (readonly number[])[]) => { let a = 0; for (let i = 0, j = r.length - 1; i < r.length; j = i++) a += r[j]![0]! * r[i]![1]! - r[i]![0]! * r[j]![1]!; return Math.abs(a) / 2; };
+  const perim = (r: readonly (readonly number[])[]) => r.reduce((t, p, i) => (i ? t + Math.hypot(p[0]! - r[i - 1]![0]!, p[1]! - r[i - 1]![1]!) : t), 0);
+  const polys: Polygon[] = rings.filter((r) => r.length >= 3).map((r) => [[...r.map((p) => [Math.round(p.x * 1e5) / 1e5, Math.round(p.y * 1e5) / 1e5] as [number, number]), [Math.round(r[0]!.x * 1e5) / 1e5, Math.round(r[0]!.y * 1e5) / 1e5]]]);
+  if (!polys.length) return [];
+  let u: MultiPolygon;
+  try {
+    u = polygonClipping.union(polys[0]!, ...polys.slice(1));
+  } catch {
+    return [];
+  }
+  const thin = (r: readonly (readonly number[])[]) => { const a = area(r); return a < GAP_AREA_M2 && (2 * a) / Math.max(perim(r), 1e-9) < GAP_WIDTH_M; };
+  return u.map((pg) => pg.filter((r, i) => i === 0 || !thin(r)).map((r) => r.slice(0, -1).map(([x, y]) => ({ x: x!, y: y! }))));
 }
 

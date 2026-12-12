@@ -321,8 +321,8 @@
         {/each}
         {#if drw}
           <!-- Wände weiß mit Kontur wie im Regelgeschoss: erst alle Konturen (tragend kräftig, leicht fein), dann die Flächen weiß -->
-          {#if drw.light.length}<path d={mp(drw.light)} fill="none" stroke={PAL.graphite100} stroke-width="1.1" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />{/if}
-          {#if drw.heavy.length}<path d={mp(drw.heavy)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-linejoin="miter" vector-effect="non-scaling-stroke" />{/if}
+          {#if drw.light.length}<path d={mp(drw.light)} fill="none" stroke={PAL.graphite100} stroke-width="1.1" stroke-linejoin="miter" stroke-miterlimit="2" vector-effect="non-scaling-stroke" />{/if}
+          {#if drw.heavy.length}<path d={mp(drw.heavy)} fill="none" stroke={PAL.graphite100} stroke-width="1.6" stroke-linejoin="miter" stroke-miterlimit="2" vector-effect="non-scaling-stroke" />{/if}
           {#if drw.light.length}<path d={mp(drw.light)} fill={PAL.white} fill-rule="evenodd" stroke="none" />{/if}
           {#if drw.heavy.length}<path d={mp(drw.heavy)} fill={PAL.white} fill-rule="evenodd" stroke="none" />{/if}
           <!-- Fenster der Außenwand wie darüber -->
