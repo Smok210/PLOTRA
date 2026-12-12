@@ -2,7 +2,8 @@
  * Public compute functions: generateOnParcel, regenerateBuilding, generateOnBlock,
  * createDetailedBuilding, createStreetNetwork.
  */
-import { isBigPointBlock, isDeepPointBlock, isEckkernLgId } from './typologies.js';
+import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
+import { signedArea } from './geometry.js';
 import { courtyardBars, courtyardL, courtyardRing, courtyardU, taperPieces } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
@@ -3045,10 +3046,28 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           return { ...rc, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a ring, so it was divided into two parallel bars ${bars[0]!.line.width} m deep with a lane between them.` }, ...(rc.messages ?? [])] };
       }
       // zu schmal für das Zeilenpaar: Winkel um einen offenen Hof (courtyardL)
+      // knapp gefüllte Felder (Σ Mindestflächen > 0,93 · Feldfläche: Generatorregel D-11) – nächster Winkel, der erste bleibt Ersatz
+      const tight = (r: ComputeResult): boolean =>
+        r.plotraObjects.some((o) => {
+          if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return false;
+          return ((o as Building).detailing as { blocks: Block[] }).blocks.some((bl) => {
+            const fs = bl.teilung?.fields ?? [];
+            const area = fs.reduce((s0, f) => s0 + f.rects.reduce((s1, q) => s1 + Math.abs(signedArea(q)), 0), 0);
+            const min = fs.reduce((s0, f) => s0 + (UNIT_SIZES[f.unitType as UnitType]?.min ?? 0), 0);
+            return fs.length > 0 && min > 0.93 * area;
+          });
+        });
+      let firstL: { r: ComputeResult; l: PolylineFootprint } | null = null;
       for (const l of courtyardL(polyIn)) {
         const rl = tryFp(l);
-        if (rl) return { ...rl, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${l.width} m deep around an open court.` }, ...(rl.messages ?? [])] };
+        if (!rl) continue;
+        firstL ??= { r: rl, l };
+        if (!tight(rl)) {
+          firstL = { r: rl, l };
+          break;
+        }
       }
+      if (firstL) return { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
       return null;
     };
     // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein

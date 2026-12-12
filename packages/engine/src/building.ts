@@ -804,7 +804,7 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
     // Grundriss. Ersatz am Ende der Kette: dieselbe Länge mit einer Wohnung weniger
     if (plan.teilung?.fields.length && !bs.corner && plan.teilung.access !== 'laubengang' && centerline.length === 2) {
       const fs = plan.teilung.fields;
-      const area = fs.reduce((s0, f) => s0 + f.rects.reduce((s1, r) => s1 + Math.abs(signedArea(r)), 0), 0) / 1e6;
+      const area = fs.reduce((s0, f) => s0 + f.rects.reduce((s1, r) => s1 + Math.abs(signedArea(r)), 0), 0);
       const minSum = fs.reduce((s0, f) => s0 + (UNIT_SIZES[f.unitType as UnitType]?.min ?? 0), 0);
       if (fs.length >= 3 && minSum > TIGHT_FIELDS_RATIO * area) {
         const length = polylineLength(centerline);

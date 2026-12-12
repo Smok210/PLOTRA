@@ -7,6 +7,7 @@
  */
 import { add, cleanPolygon, clipPolygon, dist, dot, ensureCCW, insetPolygon, mul, norm, polygonArea, simplifyInside, sub, type V } from './geometry.js';
 import { lineOutline, polygonToLine, rasterIou } from './polygonLine.js';
+import { cornerLegMaxFirst, cornerLegMaxSecond } from './segmentation.js';
 import type { PolylineFootprint } from './types.js';
 
 const DEPTHS = [13.5, 12.5, 12, 11];
@@ -149,10 +150,14 @@ export function courtyardL(poly: V[]): PolylineFootprint[] {
       const a = C[(k + 3) % 4]!;
       const b = C[k]!;
       const c = C[(k + 1) % 4]!;
-      const a2 = add(a, mul(norm(sub(a, b)), d / 2));
-      const c2 = add(c, mul(norm(sub(c, b)), d / 2));
-      const legs = [dist(a2, b), dist(b, c2)];
-      if (Math.min(...legs) < 12) continue;
+      // Schenkel bis an die Fassade, höchstens bis zu den gemessenen Grenzen der Eckteilung (erster Schenkel mit dem Kern, zweiter):
+      // dazwischen liegt eine Lücke, in der weder ein Eckmodul noch Eck + eigener Abschnitt plant (Kopfbau 20 + 15 m bei 12 m Tiefe)
+      const l1 = Math.min(dist(a, b) + d / 2, cornerLegMaxFirst(d) - 0.01);
+      const l2 = Math.min(dist(b, c) + d / 2, cornerLegMaxSecond(d, l1) - 0.01);
+      const a2 = add(b, mul(norm(sub(a, b)), l1));
+      const c2 = add(b, mul(norm(sub(c, b)), l2));
+      const legs = [l1, l2];
+      if (Math.min(...legs) < 10.5) continue;
       const pts = [a2, b, c2].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 }));
       out.push({ fp: { type: 'polyline', points: pts, width: d, alignment: 'center' }, score: -(legs[0]! + legs[1]!) * d });
     }
@@ -218,11 +223,18 @@ export function taperPieces(poly: V[]): { polygon: V[]; line: PolylineFootprint 
       const c = (mids[1]! + mids[3]! + mids[5]!) / 3;
       void lo; void hi;
       if (w < 7 || w > 25) break;
-      // Fugen an den Schnitten (kein Giebel, Dok. 69)
-      const joints = { ...(i > 0 ? { start: 0 } : {}), ...(i < m - 1 ? { end: 0 } : {}) };
+      // Schnitte als verdeckte Strecken (Dok. 69: dort keine Fenster), die Enden bleiben Giebel – mit Fuge (joints) fand der Generator
+      // für das tiefe Stück keine Giebelwohnung (5 Zi, 8 × 17,3 m), mit verdecktem Giebel plant er (Prüfstand 11.12.2026)
+      const cutAt = (t: number): { a: V; b: V } | null => {
+        const on = piece.filter((p) => Math.abs(dot(p, u) - t) < 0.05);
+        if (on.length < 2) return null;
+        const byN = [...on].sort((p, q) => dot(p, n) - dot(q, n));
+        return { a: byN[0]!, b: byN[byN.length - 1]! };
+      };
+      const covered = [i > 0 ? cutAt(a) : null, i < m - 1 ? cutAt(b) : null].filter((x): x is { a: V; b: V } => !!x);
       // tiefe Stücke (15–18,5 m) mit Mittelgang: Spännerwohnungen über 17 m Tiefe findet der Generator nicht (Keil 9,40 × 17,30 m)
       const mg = w >= 15 - 1e-6 && w <= 18.5 + 1e-6 ? { mittelgang: [true] } : {};
-      const line: PolylineFootprint = { type: 'polyline', points: [add(mul(u, a), mul(n, c)), add(mul(u, b), mul(n, c))].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), width: w, alignment: 'center', joints, ...mg };
+      const line: PolylineFootprint = { type: 'polyline', points: [add(mul(u, a), mul(n, c)), add(mul(u, b), mul(n, c))].map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), width: w, alignment: 'center', ...(covered.length ? { covered } : {}), ...mg };
       if (rasterIou(piece, lineOutline(line)) < 0.93) break;
       parts.push({ polygon: piece, line });
     }

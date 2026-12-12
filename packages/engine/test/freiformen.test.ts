@@ -72,14 +72,14 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     expect(t.fields.length).toBeGreaterThanOrEqual(6);
   });
 
-  it('Keil 12 → 20 m: gestufte Abschnitte mit Fuge', () => {
+  it('Keil 12 → 20 m: gestufte Abschnitte, Schnitt verdeckt', () => {
     const r = regen(P([[0, -6], [50, -10], [50, 10], [0, 6]]));
     expect(r.success).toBe(true);
     const bs = r.plotraObjects.filter((o) => o.type === 'building');
     expect(bs.length).toBeGreaterThanOrEqual(2);
     expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
     expect(bs[0].footprint.width).toBeLessThan(bs[bs.length - 1].footprint.width);
-    expect(bs[0].footprint.joints?.end).toBe(0);
+    expect(bs[0].footprint.covered).toHaveLength(1);
   });
 
   it('Y mit 120°: drei Riegel und ein Knoten ohne Wohnungen', () => {
