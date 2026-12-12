@@ -56,8 +56,8 @@ describe('Windmühle (Dok. 69 §13)', () => {
     ['Achteck Ø 23 m, 20° gedreht', oct(11.5).map((p) => ({ x: p.x * Math.cos(0.35) - p.y * Math.sin(0.35), y: p.x * Math.sin(0.35) + p.y * Math.cos(0.35) }))],
     ['Unregelmäßiger Turm', [{ x: -10, y: -9 }, { x: 9, y: -10 }, { x: 12, y: 0 }, { x: 7, y: 10 }, { x: -6, y: 11 }, { x: -12, y: 2 }]],
     ['Zwölfeck Ø 22 m', Array.from({ length: 12 }, (_, i) => { const t = (Math.PI / 6) * i; return { x: 11.4 * Math.cos(t), y: 11.4 * Math.sin(t) }; })],
-    // Nutzer 11.12.2026 (Darmstadt, Haus 2): Trapez-Punkthaus, Grundriss-Editor für Punkthäuser
-    ['Trapez 26/18 m', [{ x: -13, y: -9 }, { x: 13, y: -9 }, { x: 9, y: 9 }, { x: -9, y: 9 }]],
+    // das Trapez 26/18 m (Darmstadt, Haus 2) ist seit 1c572667 eine Linie mit schrägen Giebeln (Punkthaus mit vier Rechteckfeldern),
+    // kein Fächer mehr – es steht im Prüfstand Freiformen (corpus.ts, weiter Satz)
   ];
   for (const [name, poly] of cases) {
     it(`${name}: vier Wohnungen, jede regelkonform auf ihr Vieleck gesetzt`, () => {

@@ -3034,19 +3034,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       };
       const rr = ring ? tryFp(ring) : null;
       if (rr && ring) return { ...rr, messages: [{ message: `This outline is too deep for flats without a courtyard, so it was divided as a courtyard building: a ring ${ring.width} m deep along the outline around an inner court.` }, ...(rr.messages ?? [])] };
-      // zu klein für einen geschlossenen Ring: U mit offenem Hof
-      for (const u of courtyardU(polyIn)) {
-        const ru = tryFp(u);
-        if (ru) return { ...ru, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a closed ring, so it was divided as a U-shaped building ${u.width} m deep around a court open to one side.` }, ...(ru.messages ?? [])] };
-      }
-      // zu klein für Ring und U: Zeilenpaar mit Gasse (courtyardBars), als Verbund aus zwei Riegeln
-      for (const bars of courtyardBars(polyIn)) {
-        const rc = complexOf({ parts: bars.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
-        if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
-          return { ...rc, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a ring, so it was divided into two parallel bars ${bars[0]!.line.width} m deep with a lane between them.` }, ...(rc.messages ?? [])] };
-      }
-      // zu schmal für das Zeilenpaar: Winkel um einen offenen Hof (courtyardL)
-      // knapp gefüllte Felder (Σ Mindestflächen > 0,93 · Feldfläche: Generatorregel D-11) – nächster Winkel, der erste bleibt Ersatz
+      // knapp gefüllte Felder (Σ Mindestflächen > 0,93 · Feldfläche: Generatorregel D-11) oder übergroße – nächste Fassung, die erste
+      // bleibt Ersatz
       const tight = (r: ComputeResult): boolean =>
         r.plotraObjects.some((o) => {
           if (o.type !== 'building' || (o as Building).detailing?.type !== 'detailed') return false;
@@ -3054,9 +3043,36 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
             const fs = bl.teilung?.fields ?? [];
             const area = fs.reduce((s0, f) => s0 + f.rects.reduce((s1, q) => s1 + Math.abs(signedArea(q)), 0), 0);
             const min = fs.reduce((s0, f) => s0 + (UNIT_SIZES[f.unitType as UnitType]?.min ?? 0), 0);
-            return fs.length > 0 && min > 0.93 * area;
+            // ebenso übergroße Felder (Wohnfläche ≈ 0,8 · Feld über der Höchstfläche des Typs + 15 %): kein Wohnungstyp füllt sie
+            const over = fs.some((f) => 0.8 * f.rects.reduce((s1, q) => s1 + Math.abs(signedArea(q)), 0) > 1.15 * (UNIT_SIZES[f.unitType as UnitType]?.max ?? Infinity));
+            return fs.length > 0 && (min > 0.93 * area || over);
           });
         });
+      // zu klein für einen geschlossenen Ring: U mit offenem Hof; eine Fassung ohne knapp gefüllte Felder zuerst (12.12.2026, Rechteck
+      // 36 × 28 m: die Endabschnitte der ersten Fassung hatten zwei Wohnungen auf 84 m² – ohne Grundriss)
+      let firstU: { r: ComputeResult; u: PolylineFootprint } | null = null;
+      let fitU = false;
+      for (const u of courtyardU(polyIn)) {
+        const ru = tryFp(u);
+        if (!ru) continue;
+        firstU ??= { r: ru, u };
+        if (!tight(ru)) {
+          firstU = { r: ru, u };
+          fitU = true;
+          break;
+        }
+      }
+      const uResult = (): ComputeResult | null =>
+        firstU ? { ...firstU.r, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a closed ring, so it was divided as a U-shaped building ${firstU.u.width} m deep around a court open to one side.` }, ...(firstU.r.messages ?? [])] } : null;
+      // passt kein U ohne knappe Felder, zuerst Zeilenpaar und Winkel; das knappe U bleibt der Ersatz
+      if (fitU) return uResult();
+      // zu klein für Ring und U: Zeilenpaar mit Gasse (courtyardBars), als Verbund aus zwei Riegeln
+      for (const bars of courtyardBars(polyIn)) {
+        const rc = complexOf({ parts: bars.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
+        if (rc.plotraObjects.every((o) => o.type !== 'building' || (o as Building).detailing?.type === 'detailed'))
+          return { ...rc, messages: [{ message: `This outline is too deep for flats without a courtyard and too small for a ring, so it was divided into two parallel bars ${bars[0]!.line.width} m deep with a lane between them.` }, ...(rc.messages ?? [])] };
+      }
+      // zu schmal für das Zeilenpaar: Winkel um einen offenen Hof (courtyardL)
       let firstL: { r: ComputeResult; l: PolylineFootprint } | null = null;
       for (const l of courtyardL(polyIn)) {
         const rl = tryFp(l);
@@ -3067,8 +3083,8 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
           break;
         }
       }
-      if (firstL) return { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
-      return null;
+      if (firstL && (!firstU || !tight(firstL.r))) return { ...firstL.r, messages: [{ message: `This outline is too large for a point house with four units and too narrow for two bars, so it was divided as an L-shaped building ${firstL.l.width} m deep around an open court.` }, ...(firstL.r.messages ?? [])] };
+      return uResult();
     };
     // Nutzer 30.11.2026 (22 × 22 m Quadrat ohne Wohnungen): ein gerader Umriss tiefer als jeder Spänner/Mittelgang (18,5 m) wurde ein
     // Riegel aus Platzhalter-Abschnitten ohne Wohnungen. Ob ein Punkthaus passt, entscheidet das Seitenverhältnis wie beim Punkthaus aus
@@ -3122,6 +3138,23 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       // zu tief für Wohnungen ohne Hof (courtyard.ts): Ring entlang des Umrisses
       const rr = ringResult();
       if (rr) return rr;
+      // konvexer Umriss ohne Hof-Lösung (großes Fünfeck, großes Dreieck): Riegel an einer Kante + Rest (decompose.edgeCuts), nur wenn
+      // jedes Teil eine Teilung mit Grundrissen bekommt
+      const { editedFootprint: _e0, ...lineOpts } = opts;
+      void _e0;
+      const barOk = (line: PolylineFootprint): boolean =>
+        regenerateBuilding({ ...req, building: { ...b, footprint: line }, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: lineOpts }).success;
+      const cut = decomposePolygon(fpIn.polygon, { cuts: barOk });
+      if (cut && cut.parts.length > 1) {
+        const rc = complexOf(cut);
+        const planable = (o: PlotraObject): boolean => {
+          if (o.type !== 'building') return true;
+          const ob = o as Building;
+          return ob.detailing?.type === 'detailed' || !!(ob.detailing as { fan?: FanDivision }).fan?.layout || !!(ob.properties as { hub?: boolean } | undefined)?.hub;
+        };
+        if (rc.plotraObjects.every(planable))
+          return { ...rc, messages: [{ message: 'This outline is too large for a point house with four units and too small for a courtyard ring, so it was divided into a bar along one side and the part behind it.' }, ...(rc.messages ?? [])] };
+      }
       if (fan) return fanResult(fan);
       return {
         plotraObjects: [b],

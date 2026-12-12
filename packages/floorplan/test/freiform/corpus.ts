@@ -31,3 +31,27 @@ export const FREIFORMEN: [string, Pt[]][] = [
   ['Winkel stumpf 135°', P([[0, 0], [35, 0], [35 + 23.3, 23.3], [35 + 23.3 - 9.55, 23.3 + 9.55], [35 - 5.6, 13.5], [0, 13.5]])],
   ['Bumerang spitz 60°', P([[0, 0], [40, 0], [40 + 20, 34.6], [40 + 20 - 11.7, 34.6 + 6.75], [40 - 7.8, 13.5], [0, 13.5]])],
 ];
+
+/**
+ * Weiter Satz (12.12.2026): kompakte Umrisse in Größenreihen – Quadrate, Rechtecke, Vielecke und Rundbauten von klein bis groß. Hier
+ * entscheidet die Fläche, ob Kreuz/Windmühle (4 Wohnungen), ein Fächer mit 3/5/6 Wohnungen oder der Flurring entsteht.
+ * Auswahl mit FREIFORM_SET=weit.
+ */
+const sq = (a: number, b = a): Pt[] => P([[-a / 2, -b / 2], [a / 2, -b / 2], [a / 2, b / 2], [-a / 2, b / 2]]);
+const inr = (n: number, d: number, r0 = 0): Pt[] => ngon(n, d / 2 / Math.cos(Math.PI / n), r0);
+export const FREIFORMEN_WEIT: [string, Pt[]][] = [
+  ...[16, 18, 20, 22, 24, 26, 27, 28, 30, 32, 34].map((a): [string, Pt[]] => [`Quadrat ${a}`, sq(a)]),
+  ...([[20, 16], [24, 18], [26, 20], [30, 22], [30, 26], [34, 24], [36, 28]] as const).map(([a, b]): [string, Pt[]] => [`Rechteck ${a}×${b}`, sq(a, b)]),
+  ...[18, 22, 26, 30, 34].map((d): [string, Pt[]] => [`Fünfeck Ø ${d}`, inr(5, d, Math.PI / 2)]),
+  ...[18, 22, 26, 30, 34].map((d): [string, Pt[]] => [`Sechseck Ø ${d}`, inr(6, d)]),
+  ...[18, 22, 26, 34, 38].map((d): [string, Pt[]] => [`Achteck Ø ${d}`, inr(8, d, Math.PI / 8)]),
+  ...[18, 22, 26, 30, 40, 44].map((d): [string, Pt[]] => [`Rundbau Ø ${d}`, ngon(24, d / 2)]),
+  ['Dreieck 24 m', ngon(3, 13.9, Math.PI / 2)],
+  ['Dreieck 40 m', ngon(3, 23.1, Math.PI / 2)],
+  ['Trapez 26/18×18', P([[-13, -9], [13, -9], [9, 9], [-9, 9]])],
+  ['Raute 26 /70°', P([[-15, -10], [11, -10], [15, 10], [-11, 10]])],
+  ['Drachen', P([[0, -14], [12, 0], [0, 10], [-12, 0]])],
+  ['Fünfeck schief', P([[-12, -9], [10, -11], [15, 2], [3, 13], [-13, 7]])],
+  ['Quadrat 24 gedreht 30°', rot(sq(24), 30)],
+  ['Rechteck 30×22 gedreht 17°', rot(sq(30, 22), 17)],
+];

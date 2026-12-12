@@ -74,8 +74,8 @@ export interface FloorplanModule {
  * LG_CORNER_ALTS); die Kette der Tiefe je Schenkel hat höchstens drei (engine MAX_ALT_CHAIN)
  */
 const MAX_ALT = 4;
-/** Windmühle/Kreuzteilung (Dok. 69 §13–15): Ersatzkette je Wohnung – Türlagen × Platten × Typ, zuletzt mit HWR */
-const FAN_MAX_ALT = 8;
+/** Windmühle/Kreuzteilung (Dok. 69 §13–15): Ersatzkette je Wohnung – Türlagen × Platten × Typ, zuletzt mit HWR (höchstens 11 Versuche, floorplan windmill.ts fanArmBlocks) */
+const FAN_MAX_ALT = 10;
 
 /** Umweltwerte eines Blocks (Dok. 49): Lärm und Besonnung je Seite, Standortgefahren */
 const ENV_FIELDS = ['sideNoise', 'sideSun', 'hazards'] as const;

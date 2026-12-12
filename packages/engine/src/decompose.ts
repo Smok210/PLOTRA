@@ -8,7 +8,7 @@
  * Knoten: Ein Teil stößt mit einem Ende an eine Sehne (Fuge: kein Giebel, Gehrung nach dem Winkel der Sehne, mitre.ts); am Teil,
  * an dessen Längsseite die Sehne liegt, ist diese Strecke keine Außenwand (verdeckt). Knotenwinkel 60–120°, spitzer: keine Zerlegung.
  */
-import { add, dist, dot, ensureCCW, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
+import { add, clipPolygon, dist, dot, ensureCCW, mul, norm, pointInPolygon, polygonArea, sub, type V } from './geometry.js';
 import { polygonToLine } from './polygonLine.js';
 import { fanDivision, isCompactOutline } from './fan.js';
 import type { PolylineFootprint } from './types.js';
@@ -430,8 +430,57 @@ const better = (a: Eval, b: Eval): boolean => {
   return a.iou > b.iou + 1e-6;
 };
 
-function solve(P: V[], depth: number, memo: Map<string, Eval>, noWhole = false): Eval {
-  const k = `${depth}:${noWhole ? 's' : ''}${key(P)}`;
+/** Schnitte parallel zu einer Kante: aus, an, oder an mit Prüfung des Riegels */
+type Cuts = boolean | ((line: PolylineFootprint) => boolean);
+
+/** Tiefen eines Riegels an einer Kante (m), wie der Ring in courtyard.ts; 10 m lässt dem Rest die Tiefe für einen Mittelkern */
+const BAR_DEPTHS = [13.5, 12.5, 12, 11, 10];
+/** kürzeste Kante, an die ein Riegel gelegt wird, und kleinste Tiefe des Rests dahinter (m) */
+const BAR_MIN_EDGE = 10;
+const BAR_MIN_REST = 6;
+
+/**
+ * Schnitte parallel zu einer Kante (12.12.2026, Freiformen: großes Fünfeck, großes Dreieck): ein konvexer kompakter Umriss, zu groß
+ * für ein Punkthaus mit vier Wohnungen und zu klein für einen Ring mit planbaren Schenkeln, hat keine einspringende Ecke und damit keine
+ * Sehne. Abgeleitet vom Riegel mit Kopfbau: ein Riegel der Tiefe d an einer Kante, der Rest dahinter als eigenes Teil (Riegel, Punkthaus
+ * oder Knoten). Kanten von der längsten zur kürzesten, je Kante die Tiefen von groß nach klein; die erste Lösung, in der jedes
+ * Teil Grundrisse bekommt, gilt.
+ */
+function edgeCuts(P: V[], barOk?: (line: PolylineFootprint) => boolean): [V[], V[]][] {
+  const n = P.length;
+  for (let i = 0; i < n; i++) {
+    const a = P[(i - 1 + n) % n]!;
+    const b = P[i]!;
+    const c = P[(i + 1) % n]!;
+    if ((b.x - a.x) * (c.y - b.y) - (b.y - a.y) * (c.x - b.x) < -1e-6) return []; // einspringende Ecke: Sehnen
+  }
+  const out: [V[], V[]][] = [];
+  const BIG = 1e3;
+  // längste Kante zuerst: der Riegel liegt an der längsten Seite
+  const order = P.map((_, i) => i).sort((x, y) => dist(P[y]!, P[(y + 1) % n]!) - dist(P[x]!, P[(x + 1) % n]!) || x - y);
+  for (const i of order) {
+    const a = P[i]!;
+    const b = P[(i + 1) % n]!;
+    if (dist(a, b) < BAR_MIN_EDGE) continue;
+    const e = norm(sub(b, a));
+    const nn = { x: -e.y, y: e.x };
+    const H = Math.max(...P.map((p) => dot(sub(p, a), nn)));
+    const band = (lo: number, hi: number): V[] => [add(add(a, mul(e, -BIG)), mul(nn, lo)), add(add(a, mul(e, BIG)), mul(nn, lo)), add(add(a, mul(e, BIG)), mul(nn, hi)), add(add(a, mul(e, -BIG)), mul(nn, hi))];
+    for (const d of BAR_DEPTHS) {
+      if (H - d < BAR_MIN_REST) continue;
+      const bar = clean(clipPolygon(P, band(0, d)));
+      const rest = clean(clipPolygon(P, band(d, BIG)));
+      if (bar.length < 4 || rest.length < 3) continue;
+      const l = polygonToLine(bar);
+      if (!l || l.footprint.points.length !== 2 || (barOk && !barOk(l.footprint))) continue;
+      out.push([bar, rest]);
+    }
+  }
+  return out;
+}
+
+function solve(P: V[], depth: number, memo: Map<string, Eval>, noWhole = false, cuts: Cuts = false): Eval {
+  const k = `${depth}:${noWhole ? 's' : ''}${cuts ? 'c' : ''}${key(P)}`;
   if (memo.has(k)) return memo.get(k)!;
   // noWhole: das ganze Polygon nicht als ein Teil (die Linie daraus ließ sich nicht teilen), nur Zerlegungen
   let best = noWhole ? null : classify(P);
@@ -446,6 +495,17 @@ function solve(P: V[], depth: number, memo: Map<string, Eval>, noWhole = false):
       const cand: Eval = { parts: [...ea.parts, ...eb.parts], kinds: [...ea.kinds, ...eb.kinds], straight: ea.straight + eb.straight, iou: Math.min(ea.iou, eb.iou), planless: ea.planless + eb.planless };
       if (better(cand, best)) best = cand;
     }
+    if (cuts && (!best || best.planless))
+      for (const [A, B] of edgeCuts(P, cuts === true ? undefined : cuts)) {
+        const ea = solve(A, 0, memo);
+        if (!ea) continue;
+        const eb = solve(B, depth - 1, memo, false, cuts);
+        if (!eb || ea.parts.length + eb.parts.length > MAX_PARTS) continue;
+        const cand: Eval = { parts: [...ea.parts, ...eb.parts], kinds: [...ea.kinds, ...eb.kinds], straight: ea.straight + eb.straight, iou: Math.min(ea.iou, eb.iou), planless: ea.planless + eb.planless };
+        if (better(cand, best)) best = cand;
+        // die erste Lösung mit Grundrissen gilt (längste Kante, tiefster Riegel): jede weitere Probe kostet eine Fächersuche
+        if (best && !best.planless) break;
+      }
   }
   memo.set(k, best);
   return best;
@@ -542,20 +602,21 @@ function annotate(line: PolylineFootprint, chordsHere: { a: V; b: V }[]): Polyli
 
 /**
  * Zerlegung eines Polygons (lokale Koordinaten) in Linien- und Fächerteile, oder null. Ein Polygon, das schon selbst Linie oder
- * Fächer ist, gibt ein einzelnes Teil zurück.
+ * Fächer ist, gibt ein einzelnes Teil zurück. `split`: nie als ein Teil; `cuts`: konvexe Umrisse auch parallel zu einer Kante
+ * schneiden (Riegel + Rest, edgeCuts); als Funktion prüft sie zusätzlich jeden Riegel (z. B. ob er sich in Abschnitte teilen lässt).
  */
-export function decomposePolygon(poly: V[], opts: { split?: boolean } = {}): Decomposition | null {
+export function decomposePolygon(poly: V[], opts: { split?: boolean; cuts?: boolean | ((line: PolylineFootprint) => boolean) } = {}): Decomposition | null {
   // erst ohne Glättung (gezeichnete Formen sind meist sauber), sonst mit geglätteten Sprüngen
   const P0 = clean(poly);
-  if (P0.length < 4 || P0.length > 60) return null;
+  if (P0.length < (opts.cuts ? 3 : 4) || P0.length > 60) return null;
   let P = P0;
   let jogs: FlattenedJog[] = [];
-  let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map(), !!opts.split) : null;
+  let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map(), !!opts.split, opts.cuts ?? false) : null;
   // mit geglätteten Sprüngen, wenn es ohne nicht geht oder mit weniger Teilen geht (sonst würde z. B. ein 1,5-m-Vorsprung ein eigenes
   // Teil); die Sprünge zeigt die Fassade wieder (facadeRuns)
   const f = flattenJogs(P0);
   if (f.jogs.length && f.polygon.length <= 40) {
-    const flat = solve(f.polygon, MAX_PARTS - 1, new Map(), !!opts.split);
+    const flat = solve(f.polygon, MAX_PARTS - 1, new Map(), !!opts.split, opts.cuts ?? false);
     if (flat && (!best || flat.parts.length < best.parts.length)) {
       best = flat;
       P = f.polygon;

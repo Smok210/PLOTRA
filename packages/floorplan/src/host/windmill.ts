@@ -1578,15 +1578,28 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
     };
     // Kette: eigener Typ mit großer, dann kleiner Platte; danach ein Typ kleiner (Messung 22.11.2026)
     const k = TYPES.indexOf(u.unitType as (typeof TYPES)[number]);
-    // ohne HWR (Nutzer 22.11.2026); nur wenn nichts plant, zuletzt mit HWR einen Typ kleiner (so plante das Zwölfeck vorher) – höchstens 9 Versuche (Server: FAN_MAX_ALT)
+    // ohne HWR (Nutzer 22.11.2026); nur wenn nichts plant, zuletzt mit HWR einen Typ kleiner (so plante das Zwölfeck vorher) – höchstens 11 Versuche (Server: FAN_MAX_ALT)
     // Kreuzteilung: mehrere Türlagen (arm.entries), je mit großer und kleiner Platte, danach ein Typ kleiner; zuletzt mit HWR
     const doors = arm.corner && arm.entries?.length ? arm.entries : [null];
     const typesTry = [u.unitType, ...(k > 0 ? [TYPES[k - 1]!] : [])];
-    const tries: Partial<FanArmSpec>[] = [
-      // Kreuzteilung: zuerst die Eck-Platte (Wohnraum über der Polygonecke), dann die große Platte; sonst große, dann kleine Platte
-      ...typesTry.flatMap((t) => doors.flatMap((d) => (arm.corner ? [{ plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0] }, { plateAreaF: PLATE_AREA_F[0] }] : PLATE_AREA_F.map((f) => ({ plateAreaF: f }))).map((pl) => ({ unitType: t, ...pl, ...(d ? { entryEdge: d.edge, entry: [d.t0, d.t1] as [number, number] } : {}) })))),
-      { unitType: k > 0 ? TYPES[k - 1]! : u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
-    ];
+    const door = (d: (typeof doors)[number]): Partial<FanArmSpec> => (d ? { entryEdge: d.edge, entry: [d.t0, d.t1] as [number, number] } : {});
+    const small = typesTry[1];
+    const tries: Partial<FanArmSpec>[] = arm.corner
+      ? [
+          // Kreuzteilung: zuerst die Eck-Platte (Wohnraum über der Polygonecke), dann die große L-Platte, je Türlage
+          ...doors.flatMap((d) => [{ plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0] }, { plateAreaF: PLATE_AREA_F[0] }].map((pl) => ({ unitType: u.unitType, ...pl, ...door(d) }))),
+          // Rechteck-Platte an der Türkante (12.12.2026, Quadrat 24 m mit 108 m² je Wohnung: in der L-Platte blieb mit der Tür an der
+          // Kernlängsseite ein Zimmer ohne Fenster, zwei von vier Wohnungen ohne Grundriss) – eigener Typ, dann ein Typ kleiner
+          ...doors.map((d) => ({ unitType: u.unitType, plateMode: 'rect' as const, plateAreaF: 1, ...door(d) })),
+          ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'rect' as const, plateAreaF: 1, ...door(d) })) : []),
+          ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0], ...door(d) })) : []),
+          { unitType: small ?? u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
+        ]
+      : [
+          // Windmühle: große, dann kleine Platte; danach ein Typ kleiner
+          ...typesTry.flatMap((t) => PLATE_AREA_F.map((f) => ({ unitType: t, plateAreaF: f }))),
+          { unitType: small ?? u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
+        ];
     const spec = tries.reduceRight<FanArmSpec | undefined>((next, t) => ({ ...base, ...t, ...(next ? { alt: next } : {}) }), undefined)!;
     const end = { x: arm.origin.x + arm.ex.x * arm.coreLen, y: arm.origin.y + arm.ex.y * arm.coreLen };
     return {

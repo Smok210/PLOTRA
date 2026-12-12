@@ -127,4 +127,24 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     expect(bs).toHaveLength(2);
     expect(bs.every((b) => b.detailing.type === 'detailed' && b.footprint.points.length === 2 && b.footprint.covered?.length === 1)).toBe(true);
   });
+  it('großes Fünfeck (Inkreis Ø 30 m): Riegel an einer Kante + Punkthaus mit Kreuzteilung, der Schnitt verdeckt', () => {
+    const R = 15 / Math.cos(Math.PI / 5);
+    const r = regen(Array.from({ length: 5 }, (_, i) => ({ x: R * Math.cos(Math.PI / 2 + (2 * Math.PI * i) / 5), y: R * Math.sin(Math.PI / 2 + (2 * Math.PI * i) / 5) })));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    const lines = bs.filter((b) => b.detailing.type === 'detailed');
+    expect(lines).toHaveLength(1);
+    expect(lines[0].footprint.covered?.length).toBe(1);
+    expect(bs.filter((b) => b.detailing.fan?.layout)).toHaveLength(1);
+    expect(new Set(bs.map((b) => b.properties.complexId)).size).toBe(1);
+  });
+
+  it('Dreieck 40 m: zwei Riegel hintereinander, die Spitze als Knoten', () => {
+    const r0 = 23.1;
+    const r = regen([0, 1, 2].map((i) => ({ x: r0 * Math.cos(Math.PI / 2 + (2 * Math.PI * i) / 3), y: r0 * Math.sin(Math.PI / 2 + (2 * Math.PI * i) / 3) })));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs.filter((b) => b.detailing.type === 'detailed')).toHaveLength(2);
+    expect(bs.filter((b) => b.properties.hub)).toHaveLength(1);
+  });
 });
