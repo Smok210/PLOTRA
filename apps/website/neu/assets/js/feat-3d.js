@@ -24,6 +24,9 @@
     for (let i = 0; i < 300 && performance.now() - rolled < 500; i++) await new Promise((r) => setTimeout(r, 100));
   }
 
+  // Netzweite des Geländebodens: die flache Szene der Wilsdruffer Vorstadt kommt mit 3 m aus (Bild praktisch gleich,
+  // Boden 107 000 statt 427 000 Dreiecke, Aufbau 40 statt 110 ms); der Hang in Loschwitz behält 1,5 m für die Modellierung
+  const MESH = { feat: 3 };
   const DECKS = { feat: ['w370416702', 'w370416701', 'w370416700'] }; // Bahnbrücken bis 100 m um das Grundstück
 
   function load(S) {
@@ -46,6 +49,7 @@
         // die eigene Zeichenschleife des Betrachters sofort anhalten: sie rechnet sonst schon beim Aufbau Bilder der
         // halbfertigen Szene (bis 470 ms je Bild) – gezeichnet wird hier nur über tick()
         view: (V) => cancelAnimationFrame(V.raf),
+        reliefMesh: MESH[S.key],
         // Dunkelmodus gleich mit dunklen Kartenbildern aufbauen statt hell und danach ein zweites Mal
         args: (k, a) => (k === 'setTheme' ? [dk0] : a),
         rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n),
