@@ -312,7 +312,7 @@
    */
   const pinwheel = $derived(!!building && !!pinwheelFan(building));
   // (Staffelgeschoss, Dok. 118: vorerst nur zur Ansicht)
-  const canEdit = $derived(mode === 'final' && !!building && selfMain && !ws.readOnly && shown.some((x) => !isStaffelBlock(x.blockIndex) && parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
+  const canEdit = $derived(mode === 'final' && !!building && selfMain && !ws.readOnly && shown.some((x) => parseFpModel(x.variant)?.every((p) => !p.skew?.rectified)));
   // Bearbeitbarkeit fällt kurz weg, solange das UG auf seine Tiefgarage wartet (Garagen rechnen im Hintergrund, garageJobs.svelte.ts):
   // dann pausiert der Modus und setzt danach wieder ein (plan.editing bleibt) – Nutzer 11.12.2026: „Räume im UG lassen sich nicht
   // verschieben“; beendet wird er beim Hauswechsel, im Nur-Lesen oder ohne Plan

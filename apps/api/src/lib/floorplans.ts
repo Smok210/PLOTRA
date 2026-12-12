@@ -204,6 +204,8 @@ export interface BlockJob {
   settings?: Record<string, unknown>;
   /** Rückfall bereits versucht */
   retried?: boolean;
+  /** Staffelgeschoss: mit den Schächten des Regelgeschosses geplant (ohne Variante: noch einmal ohne) */
+  shaftHint?: boolean;
   /** Anzahl der schon versuchten Ersatzteilungen (Teilung.alt, dessen alt …; höchstens MAX_ALT; Laubengang: andere Wohnungsfolge,
    * dann dieselbe Galerie ohne Kerne und Felder für die freie Suche) */
   altTried?: number;
@@ -441,7 +443,9 @@ export class FloorplanService {
       if (!this.plan(mod, b, settings)) return b;
       // Rückfallkette (nextStage) sofort aus dem Cache, solange ihre Stufen dort liegen; die erste nicht zwischengespeicherte rechnet
       // die Warteschlange
-      while (b.status === 'pending' && b.parts.every((p) => p.plan)) {
+      // Staffelgeschoss mit Regelgeschoss im selben Auftrag: erst rechnen, wenn dessen Schächte feststehen (runJob)
+      const waits = blockIndex >= STAFFEL_BLOCK && pickedAll.some(([k]) => k === blockIndex - STAFFEL_BLOCK);
+      while (!waits && b.status === 'pending' && b.parts.every((p) => p.plan)) {
         this.finishBlock(mod, b, buildingId, 'cached');
         this.nextStage(mod, b, settings);
       }
@@ -722,7 +726,32 @@ export class FloorplanService {
     let computed = 0;
     // Blöcke gleichzeitig (Performance 09.12.2026): jeder Block geht seine Teilstücke und seine Rückfallkette (nextStage) selbst
     // durch; welcher Plan entsteht, hängt nur von seinen eigenen Eingaben ab, nicht von der Reihenfolge
+    const runs = new Map<number, Promise<void>>();
+    const start = (b: BlockJob): Promise<void> => {
+      let p = runs.get(b.blockIndex);
+      if (!p) runs.set(b.blockIndex, (p = runBlock(b)));
+      return p;
+    };
     const runBlock = async (b: BlockJob): Promise<void> => {
+      // Staffelgeschoss (Nutzer 12.12.2026: Bad über dem Bad des Regelgeschosses): die Schächte der ersten Variante darunter als
+      // feste Schächte; liegen sie außerhalb des zurückgesetzten Umrisses, entfallen sie (Adapter)
+      const below = b.blockIndex >= STAFFEL_BLOCK ? job.blocks.find((x) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK) : undefined;
+      if (below && b.status === 'pending' && b.geom) {
+        await start(below);
+        const sh = (below.plan?.variants.find((v) => v.conform !== false) ?? below.plan?.variants[0])?.['shafts'] as { x: number; y: number }[][] | undefined;
+        if (sh?.length && b.status === 'pending') {
+          const g0 = b.geom;
+          b.geom = { ...g0, fixedShafts: sh } as FloorplanBlockGeometry;
+          b.shaftHint = true;
+          if (!this.plan(mod, b, b.settings ?? {})) {
+            b.geom = g0;
+            b.shaftHint = false;
+            b.status = 'pending';
+            delete b.reason;
+            this.plan(mod, b, b.settings ?? {});
+          }
+        }
+      }
       while (b.status === 'pending') {
         if ((job.status as JobStatus) === 'cancelled') return;
         b.status = 'running';
@@ -760,6 +789,15 @@ export class FloorplanService {
           }
           this.finishBlock(mod, b, job.buildingId, fresh ? 'done' : 'cached');
           if (fresh) computed++;
+          if (b.shaftHint && !conformPlan(b.plan) && b.geom) {
+            // mit den Schächten von unten kein regelkonformer Grundriss: wie bisher frei planen
+            b.shaftHint = false;
+            const { fixedShafts: _drop, ...rest } = b.geom as FloorplanBlockGeometry & { fixedShafts?: unknown };
+            b.geom = rest as FloorplanBlockGeometry;
+            delete b.plan;
+            b.status = 'pending';
+            if (this.plan(mod, b, b.settings ?? {})) continue;
+          }
           // Rückfallkette: ohne Lärmangaben, Ersatzteilungen (auch bei nicht regelkonformen Plänen), ohne Reserve der schiefen Ecke,
           // Ecken teilen (siehe nextStage)
           this.nextStage(mod, b, b.settings ?? {});
@@ -774,7 +812,7 @@ export class FloorplanService {
         }
       }
     };
-    await Promise.all(job.blocks.map(runBlock));
+    await Promise.all(job.blocks.map(start));
     if ((job.status as JobStatus) === 'cancelled') return;
     const anyOk = job.blocks.some((b) => b.status === 'done' || b.status === 'cached');
     if (computed > 0 && job.cost > 0) {

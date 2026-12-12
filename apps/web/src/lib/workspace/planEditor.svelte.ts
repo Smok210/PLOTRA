@@ -8,7 +8,7 @@
 import { applyPlanOps, checkPlanEdit, compactOps, dtoRoomOf, partOfRoom, type PlanAdjustment, type PlanEditResult, type PlanIssue, type PlanOp } from './planEdit';
 import { parseFpModel, type FpVariant } from './floorPlanDto';
 import { withEditedMetrics } from './planMetrics';
-import { isBasementBlock, isGroundBlock, isStaffelBlock } from './groundBlock';
+import { isBasementBlock, isGroundBlock } from './groundBlock';
 import { isEditFinding, opsSignature, type PlanCheckResult, type PlanCheckState } from './planCheck';
 import type { ClearanceMode } from '@plotra/engine/clearances';
 
@@ -320,8 +320,7 @@ class PlanEditor {
   /** Bearbeitung eines Abschnitts beginnen: friert die gezeigte Variante als Ausgangsfassung ein (falls noch keine besteht) */
   begin(buildingId: string, blockIndex: number, variant: FpVariant, generatorVersion: string | null = null): void {
     const key = keyOf(buildingId, blockIndex);
-    // Staffelgeschoss (Dok. 118): Grundriss vorerst nur zur Ansicht, nicht bearbeitbar
-    if (this.entries[key] || this.readOnly || isStaffelBlock(blockIndex)) return;
+    if (this.entries[key] || this.readOnly) return;
     // tiefe Kopie: die Ausgangsfassung darf sich mit dem Ergebnis des Grundrissdienstes nicht mehr ändern
     const base = JSON.parse(JSON.stringify(variant)) as FpVariant;
     this.entries[key] = { buildingId, blockIndex, variantKey: variant.key, generatorVersion: generatorVersion ?? this.versionOf(buildingId), base, ops: [], redo: [], revision: 0, save: 'idle', error: null };

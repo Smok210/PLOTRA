@@ -151,6 +151,16 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
     expect(st.length).toBeGreaterThan(0);
     for (const b of st) {
       const v = b.plan?.variants?.[0];
+      // Bad über dem Bad (Nutzer 12.12.2026): die Schächte des Regelgeschosses, die im zurückgesetzten Umriss liegen, stehen im
+      // Staffelgeschoss an derselben Stelle
+      const mid = (r: any[]) => ({ x: r.reduce((q, c) => q + c.x, 0) / r.length, y: r.reduce((q, c) => q + c.y, 0) / r.length });
+      const below = job.blocks.find((x: any) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK).plan.variants[0];
+      const oy = v.outline.map((p: any) => p.y), ox = v.outline.map((p: any) => p.x);
+      const keep = (below.shafts as any[][]).filter((r) => r.every((c) => c.x > Math.min(...ox) + 0.05 && c.x < Math.max(...ox) - 0.05 && c.y > Math.min(...oy) + 0.05 && c.y < Math.max(...oy) - 0.05));
+      expect(keep.length).toBeGreaterThan(0);
+      // (ein Schacht darf entfallen, wo die Wohnung darüber anders geschnitten ist)
+      const same = keep.filter((r) => (v.shafts as any[][]).some((q) => Math.hypot(mid(q).x - mid(r).x, mid(q).y - mid(r).y) < 0.3)).length;
+      expect(same).toBeGreaterThanOrEqual(Math.max(1, keep.length - 1));
       expect(v?.units?.length ?? 0).toBeGreaterThan(0);
       // Südseite 2 m zurück: kein Punkt des Plans südlicher als −6,5 + 2 m (Toleranz Raster)
       const ys = v.outline.map((p: any) => p.y);

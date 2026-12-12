@@ -10,7 +10,7 @@ import { detailedPlans } from './detailedPlans.svelte';
 import type { FpPlan, FpVariant } from './floorPlanDto';
 import { planEditor } from './planEditor.svelte';
 import { stackParts } from '@plotra/engine/stack';
-import { STAFFEL_BLOCK } from './groundBlock';
+import { STAFFEL_BLOCK, isStaffelBlock } from './groundBlock';
 
 export interface EffectivePlan {
   blockIndex: number;
@@ -43,8 +43,14 @@ const stubPlan = (buildingId: string, blockIndex: number, v: FpVariant): FpPlan 
  * gespeicherte Stand ohne laufende Vorschau beim Ziehen, mit neu berechneten Kennzahlen (`units[].woflvM2`, `metrics`; planMetrics.ts).
  */
 export function effectivePlans(b: BuildingObject, applyEdits = true): EffectivePlan[] {
-  const computed = detailedPlans.selected(b);
-  const { blocks } = planEditor.frozen(b.id);
+  return plansOf(b, 'regel', applyEdits);
+}
+
+/** Regelgeschoss oder Staffelgeschoss (Abschnitte ab STAFFEL_BLOCK): berechnete Pläne, darüber die eingefrorenen Bearbeitungen */
+function plansOf(b: BuildingObject, which: 'regel' | 'staffel', applyEdits: boolean): EffectivePlan[] {
+  const mine = (blockIndex: number) => isStaffelBlock(blockIndex) === (which === 'staffel');
+  const computed = detailedPlans.selected(b, which);
+  const blocks = planEditor.frozen(b.id).blocks.filter((f) => mine(f.blockIndex));
   const byBlock = new Map<number, EffectivePlan>();
   for (const x of computed) byBlock.set(x.blockIndex, { blockIndex: x.blockIndex, plan: x.plan, variant: x.variant, base: x.variant, edited: false, frozenOnly: false, editKey: '', computed: x.variant });
   for (const f of blocks) {
@@ -53,7 +59,7 @@ export function effectivePlans(b: BuildingObject, applyEdits = true): EffectiveP
   }
   // alles zurückgenommen: ohne berechneten Plan gilt die Ausgangsfassung weiter (nicht als bearbeitet)
   for (const f of planEditor.emptyBases(b.id)) {
-    if (byBlock.has(f.blockIndex)) continue;
+    if (byBlock.has(f.blockIndex) || !mine(f.blockIndex)) continue;
     byBlock.set(f.blockIndex, { blockIndex: f.blockIndex, plan: stubPlan(b.id, f.blockIndex, f.base), variant: f.base, base: f.base, edited: false, frozenOnly: true, editKey: '', computed: null });
   }
   const out = [...byBlock.values()].sort((a, c) => a.blockIndex - c.blockIndex);
@@ -73,10 +79,10 @@ export const hasEdits = (buildingId: string): boolean => {
 
 /**
  * Grundrisse der Staffelgeschosse (Dok. 118): je Abschnitt mit Staffelgeschoss der gewählte Plan des Dienstes, Abschnittsnummer
- * STAFFEL_BLOCK + Abschnitt. Bearbeiten lassen sie sich noch nicht (kein eingefrorener Stand); sie gelten für 3D, Kennzahlen und Plan-Blatt.
+ * STAFFEL_BLOCK + Abschnitt. Sie lassen sich bearbeiten wie das Regelgeschoss (Nutzer 12.12.2026) und gelten für 3D, Kennzahlen und Plan-Blatt.
  */
-export function staffelPlans(b: BuildingObject): EffectivePlan[] {
-  return detailedPlans.selected(b, 'staffel').map((x) => ({ blockIndex: x.blockIndex, plan: x.plan, variant: x.variant, base: x.variant, edited: false, frozenOnly: false, editKey: '', computed: x.variant }));
+export function staffelPlans(b: BuildingObject, applyEdits = true): EffectivePlan[] {
+  return plansOf(b, 'staffel', applyEdits);
 }
 
 /**
@@ -92,12 +98,12 @@ export function plansOnFloor(b: BuildingObject, floor: number, applyEdits = true
     // Solitär mit Windmühle/Kreuz: im Staffelgeschoss die Arme des Staffelumrisses (engine staffelFanBuilding), sonst kein Plan
     const sb = stackParts(b as never);
     if (!sb || sb.rotation || !sb.firstModified.size) return regel;
-    return sb.parts.some((p) => p.modified && p.blockIndex === null && p.floorFrom <= floor && floor <= p.floorTo) ? staffelPlans(b) : regel;
+    return sb.parts.some((p) => p.modified && p.blockIndex === null && p.floorFrom <= floor && floor <= p.floorTo) ? staffelPlans(b, applyEdits) : regel;
   }
   const st = stackParts(b as never);
   if (!st || st.rotation || !st.firstModified.size) return regel;
   const modified = new Set(st.parts.filter((p) => p.modified && p.blockIndex !== null && p.floorFrom <= floor && floor <= p.floorTo).map((p) => p.blockIndex!));
   if (!modified.size) return regel;
-  const stp = staffelPlans(b).filter((x) => modified.has(x.blockIndex - STAFFEL_BLOCK));
+  const stp = staffelPlans(b, applyEdits).filter((x) => modified.has(x.blockIndex - STAFFEL_BLOCK));
   return [...regel.filter((x) => !modified.has(x.blockIndex)), ...stp];
 }
