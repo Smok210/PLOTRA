@@ -117,7 +117,9 @@ describe('basementPlan', () => {
 });
 
 describe('UG-Übersicht aller Häuser (basementOverview)', () => {
-  it('führt die UG aller Häuser in Weltlage zusammen: jede Tiefgarage einmal, Räume und Kerne aller Häuser', async () => {
+  // Zeitgrenze: der Generator braucht für diese Zone ohne Straße rund 110 s, der erste UG-Plan weitere 90 s (gemessen 12.12.2026,
+  // auf dem Live-Stand c8332252 gleich) – die Vorgabe von 90 s reicht nicht
+  it('führt die UG aller Häuser in Weltlage zusammen: jede Tiefgarage einmal, Räume und Kerne aller Häuser', { timeout: 600_000 }, async () => {
     const { basementOverview } = await import('./basementPlan');
     const objs = await generate(['undergroundParking'], { x: 30, y: 10 });
     const buildings = objs.filter((o): o is BuildingObject => o.type === 'building' && o.detailing.type === 'detailed' && basementLevels(o, objs) > 0);
