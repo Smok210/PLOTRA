@@ -24,8 +24,17 @@ const W_PERP = 0.3; // je Grad Abweichung eines Kreuzarms vom rechten Winkel zur
 const W_MID = 4; // je Anteil Abweichung von der Kantenmitte (0 … 0,5)
 const W_VERTEX = 8; // Treffer nahe einer Ecke (< 0,6 m)
 const W_SPREAD = 10; // Flächenspreizung
+const W_BIG = 0.5; // je m² Wohnfläche eines Arms über BIG_ARM_NET
+const BIG_ARM_NET = 100;
 
 const dot = (a: V, b: V) => a.x * b.x + a.y * b.y;
+/** Flächenspreizung, ab der der Kern verschoben wird, und die Verschiebungen längs der Kreuzachsen (m) */
+const SHIFT_SPREAD = 0.3;
+const SHIFTS = [-4.5, -3, -1.5, 0, 1.5, 3, 4.5];
+const spreadOf = (d: FanDivision): number => {
+  const a = d.units.map((x) => x.grossArea);
+  return (Math.max(...a) - Math.min(...a)) / (a.reduce((s0, x) => s0 + x, 0) / a.length);
+};
 
 /** erster Treffer des Strahls p + t·d mit dem Rand: Punkt, Kante, Lage auf der Kante (0…1) */
 function rayHit(P: V[], p: V, d: V): { q: V; edge: number; t: number } | null {
@@ -58,16 +67,29 @@ export function crossDivision(poly: V[], pole: V, mix: { name: string; percentag
     if (!rots.some((r) => Math.abs(r - ang) < 0.01 || Math.abs(Math.abs(r - ang) - Math.PI / 2) < 0.01)) rots.push(ang);
   }
   const centers = [pole, centroid(P)].filter((q, i, arr) => i === 0 || dist(q, arr[0]!) > 0.3);
-  let best: { div: FanDivision; score: number } | null = null;
+  let best: { div: FanDivision; score: number; lay: PinwheelCoreLayout; rot: number; c: V } | null = null;
   for (const core0 of cores)
     for (let k = 0; k < 8; k++) {
       const lay = transformCore(core0, k);
       for (const rot of rots)
         for (const c of centers) {
           const r = evaluate(P, c, rot, lay, mix);
-          if (r && (!best || r.score < best.score - 1e-9)) best = r;
+          if (r && (!best || r.score < best.score - 1e-9)) best = { ...r, lay, rot, c };
         }
     }
+  // ungleiche Arme (12.12.2026, Rest eines Fünfecks hinter dem Riegel: 110 / 60 / 60 / 110 m² – die großen Arme ohne Grundriss): den Kern
+  // mit der besten Lage und Drehung längs der Kreuzachsen verschieben, bis die Flächen ausgeglichener sind
+  if (best && spreadOf(best.div) > SHIFT_SPREAD) {
+    const { lay, rot, c } = best;
+    const u = { x: Math.cos(rot), y: Math.sin(rot) };
+    const v = { x: -u.y, y: u.x };
+    for (const dx of SHIFTS)
+      for (const dy of SHIFTS) {
+        if (!dx && !dy) continue;
+        const r = evaluate(P, add(c, add(mul(u, dx), mul(v, dy))), rot, lay, mix);
+        if (r && r.score < best.score - 1e-9) best = { ...r, lay, rot, c };
+      }
+  }
   return best?.div ?? null;
 }
 
@@ -177,6 +199,9 @@ function evaluate(P: V[], c: V, rot: number, lay: PinwheelCoreLayout, mix: { nam
   const areas = units.map((x) => x.grossArea);
   const mean = areas.reduce((s, x) => s + x, 0) / areas.length;
   score += W_SPREAD * ((Math.max(...areas) - Math.min(...areas)) / mean);
+  // Arme über BIG_ARM_NET m² Wohnfläche fanden selten einen Grundriss (Messung 12.12.2026: 4 Zi mit der Eck-Platte nie, Fünfeck Ø 30 m
+  // mit 110 / 60 / 60 / 110 m² zwei Arme ohne Plan, bei 91 / 79 / 79 / 91 m² plant es)
+  for (const x of units) score += W_BIG * Math.max(0, x.netArea - BIG_ARM_NET);
   const L = (q: { x: number; y: number }): V => W(q.x - hw, q.y - hd);
   const coreLayout = {
     kind: lay.kind,

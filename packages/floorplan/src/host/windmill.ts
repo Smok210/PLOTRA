@@ -70,6 +70,8 @@ const PLATE_AREA_F = [0.95, 0.85] as const;
 /** Wohnungstrennwand der Kreuzteilung gesamt (m): je Wohnung die Hälfte (Nutzer 22.11.2026: keine zwei versetzten Wände) */
 /** kleinere Rechteck-Platte der Kreuzteilung (Anteil der Wohnungsfläche hinter der Türkante) */
 const RECT_SMALL_F = 0.92;
+/** größere Rechteck-Platte: die Polygonecke schneidet beim Setzen den Wohnraum an (Achteck Ø 26 m: Wohnküche 17,9 statt 20 m²) */
+const RECT_BIG_F = 1.1;
 const PARTY_WALL = 0.25;
 /** Treppenhauswand an der Kerbe (m): bis an die Raumkante der Wohnung (Plattenwand EXT + 0,10) */
 const CORE_WALL_T = 0.35;
@@ -1581,25 +1583,36 @@ export function fanArmBlocks(b: { detailing: { type: string; floors?: { height: 
     };
     // Kette: eigener Typ mit großer, dann kleiner Platte; danach ein Typ kleiner (Messung 22.11.2026)
     const k = TYPES.indexOf(u.unitType as (typeof TYPES)[number]);
-    // ohne HWR (Nutzer 22.11.2026); nur wenn nichts plant, zuletzt mit HWR einen Typ kleiner (so plante das Zwölfeck vorher) – höchstens 15 Versuche (Server: FAN_MAX_ALT)
+    // ohne HWR (Nutzer 22.11.2026); nur wenn nichts plant, zuletzt mit HWR einen Typ kleiner (so plante das Zwölfeck vorher) – höchstens 16 Versuche (Server: FAN_MAX_ALT)
     // Kreuzteilung: mehrere Türlagen (arm.entries), je mit großer und kleiner Platte, danach ein Typ kleiner; zuletzt mit HWR
     const doors = arm.corner && arm.entries?.length ? arm.entries : [null];
     const typesTry = [u.unitType, ...(k > 0 ? [TYPES[k - 1]!] : [])];
     const door = (d: (typeof doors)[number]): Partial<FanArmSpec> => (d ? { entryEdge: d.edge, entry: [d.t0, d.t1] as [number, number] } : {});
     const small = typesTry[1];
+    const fit = (t: string, d: (typeof doors)[number]): Partial<FanArmSpec> => ({ unitType: t, plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0], ...door(d) });
+    const rectP = (t: string, f: number, d: (typeof doors)[number]): Partial<FanArmSpec> => ({ unitType: t, plateMode: 'rect' as const, plateAreaF: f, ...door(d) });
+    const bigType = k >= 3;
     const tries: Partial<FanArmSpec>[] = arm.corner
       ? [
-          // Kreuzteilung: zuerst die Eck-Platte (Wohnraum über der Polygonecke), dann die große L-Platte, je Türlage
-          ...doors.flatMap((d) => [{ plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0] }, { plateAreaF: PLATE_AREA_F[0] }].map((pl) => ({ unitType: u.unitType, ...pl, ...door(d) }))),
-          // Rechteck-Platte an der Türkante (12.12.2026, Quadrat 24 m mit 108 m² je Wohnung: in der L-Platte blieb mit der Tür an der
-          // Kernlängsseite ein Zimmer ohne Fenster, zwei von vier Wohnungen ohne Grundriss) – eigener Typ, dann ein Typ kleiner
-          ...doors.map((d) => ({ unitType: u.unitType, plateMode: 'rect' as const, plateAreaF: 1, ...door(d) })),
-          ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'rect' as const, plateAreaF: 1, ...door(d) })) : []),
-          // kleinere Rechteck-Platte (12.12.2026, Achteck/Sechseck Ø 26 m): die volle ragt über die schrägen Fassaden, beim Setzen blieb die
-          // Wohnküche unter 20 m² bzw. ein Schlafzimmer abgeschnitten
-          ...doors.map((d) => ({ unitType: u.unitType, plateMode: 'rect' as const, plateAreaF: RECT_SMALL_F, ...door(d) })),
-          ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'rect' as const, plateAreaF: RECT_SMALL_F, ...door(d) })) : []),
-          ...(small ? doors.map((d) => ({ unitType: small, plateMode: 'fit' as const, fitBlend: ECK_FIT_BLEND, plateAreaF: PLATE_AREA_F[0], ...door(d) })) : []),
+          // Kreuzteilung. Reihenfolge nach Messung 12.12.2026 (53 Formen, 96 Arme): die Eck-Platte (Wohnraum über der Polygonecke) trifft
+          // im ersten Versuch (41 Arme, unter 1 s) oder fast nie – ein Fehlversuch kostet 3–12 s, die L-Platte ebenso (4 Treffer, 174 s
+          // Fehlversuche). Die Rechteck-Platte an der Türkante kostet rund 1 s und traf 26-mal: sie kommt deshalb gleich nach der ersten
+          // Eck-Platte, die teuren Platten zuletzt.
+          // 3 und 4 Zi-Wohnungen (ab 5 Zimmern mit Küche): die Eck-Platte traf dort 1 von 33 Malen – erst nach den Rechteck-Platten
+          ...(bigType ? [] : [fit(u.unitType, doors[0]!)]),
+          // Rechteck-Platte (Quadrat 24 m mit 108 m² je Wohnung: in der L-Platte blieb mit der Tür an der Kernlängsseite ein Zimmer ohne
+          // Fenster) – eigener Typ, dann ein Typ kleiner; die kleinere (Achteck/Sechseck Ø 26 m: die volle ragt über die schrägen Fassaden,
+          // beim Setzen blieb die Wohnküche unter 20 m² bzw. ein Schlafzimmer abgeschnitten)
+          ...doors.map((d) => rectP(u.unitType, 1, d)),
+          ...doors.map((d) => rectP(u.unitType, RECT_SMALL_F, d)),
+          ...doors.map((d) => rectP(u.unitType, RECT_BIG_F, d)),
+          ...(small ? doors.map((d) => rectP(small, 1, d)) : []),
+          ...(small ? doors.map((d) => rectP(small, RECT_SMALL_F, d)) : []),
+          ...(bigType ? [fit(u.unitType, doors[0]!)] : []),
+          // große L-Platte und die Eck-Platte an den übrigen Türlagen
+          ...doors.map((d) => ({ unitType: u.unitType, plateAreaF: PLATE_AREA_F[0], ...door(d) })),
+          ...doors.slice(1).map((d) => fit(u.unitType, d)),
+          ...(small ? [fit(small, doors[0]!)] : []),
           { unitType: small ?? u.unitType, plateAreaF: PLATE_AREA_F[0], storage: true },
         ]
       : [

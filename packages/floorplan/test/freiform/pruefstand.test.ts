@@ -19,21 +19,29 @@ function building(poly: { x: number; y: number }[]) {
   return { id: 'ff', type: 'building', footprint: { type: 'polygon', polygon: poly }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 3.5 : 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 }, transformation: { position: { x: 0, y: 0, z: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
 }
 
+/** Rechenzeit des Prozesses (ms, user + system) – unabhängig von der Last anderer Prozesse, anders als die Wanduhr */
+const cpuMs = (): number => { const c = process.cpuUsage(); return (c.user + c.system) / 1000; };
+
 /** Punkthaus-Arm: Ersatzkette fanArm → fanArm.alt … wie der Server (FAN_MAX_ALT) */
-function planFanArm(g: BlockGeometry): { ok: boolean; why: string } {
+function planFanArm(g: BlockGeometry): { ok: boolean; why: string; trace: string } {
   let spec = (g as { fanArm?: { alt?: unknown; unitType?: string; plateMode?: string; storage?: boolean } }).fanArm;
   const why: string[] = [];
-  for (let n = 0; spec && n < 16; n++) {
+  const trace: string[] = [];
+  for (let n = 0; spec && n < 20; n++) {
     const a = blockToGenInputs({ ...g, fanArm: spec } as BlockGeometry, { state: 'SN', effort: 'normal' });
-    const tag = `${spec.unitType ?? '?'}/${spec.plateMode ?? 'L'}${(spec as { plateAreaF?: number }).plateAreaF ?? ''}`;
+    const tag = `${spec.unitType ?? '?'}/${spec.plateMode ?? 'L'}${(spec as { plateAreaF?: number }).plateAreaF ?? ''}${spec.storage ? '+HWR' : ''}`;
+    const t0 = cpuMs();
+    let ok = false;
     if (a.ok) {
       const plans = a.parts.map((p) => placeDTO(resultToDTO(generate({ ...p.input, pipeline: 'v2' as const }, { caches: newCaches() } as never), IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null, maxVariants: 3 }), p.frame, p.skew));
-      if (plans.every((p) => p.variants.some((v) => v.conform !== false))) return { ok: true, why: '' };
-      why.push(`${tag}:${plans.map((p) => String((p as { notice_de?: string }).notice_de ?? `${p.variants.length} Var. nicht konform`).slice(0, 260)).join('/')}`);
+      ok = plans.every((p) => p.variants.some((v) => v.conform !== false));
+      if (!ok) why.push(`${tag}:${plans.map((p) => String((p as { notice_de?: string }).notice_de ?? `${p.variants.length} Var. nicht konform`).slice(0, 260)).join('/')}`);
     } else why.push(`${tag}:${(a as { reason_de?: string }).reason_de ?? 'nicht ok'}`);
+    trace.push(`${tag}${ok ? '✓' : '✗'}${((cpuMs() - t0) / 1000).toFixed(1)}`);
+    if (ok) return { ok: true, why: '', trace: trace.join(' ') };
     spec = (spec as { alt?: unknown }).alt as typeof spec;
   }
-  return { ok: false, why: why.join(' | ') };
+  return { ok: false, why: why.join(' | '), trace: trace.join(' ') };
 }
 
 export interface Row { name: string; divided: boolean; parts: string; blocks: number; planned: number; note: string }
@@ -57,16 +65,20 @@ describe.skipIf(!sel && !withPlans && !process.env.FREIFORM_SET)('Prüfstand Fre
             blocks++;
             let why = '';
             let ok: boolean;
+            let trace = '';
+            const tb = cpuMs();
             if ((g as { fanArm?: unknown }).fanArm) {
               const fa = planFanArm(g);
               ok = fa.ok;
+              trace = fa.trace;
               if (process.env.FREIFORM_LONG) why = fa.why;
-            }
-            else {
+            } else {
               const sc = planServerChain(g, i);
               ok = !!sc.plan;
+              trace = `${(g as { typologyId?: string }).typologyId ?? ''} → ${sc.stage} | ${sc.runs.map((x) => `${x.stage}${x.delivered ? `✓${x.share.toFixed(2)}` : `✗(${x.notice.slice(0, 60)})`}`).join(' ')}`;
               why = sc.runs.map((x) => `${x.stage}:${x.notice.slice(0, process.env.FREIFORM_LONG ? 600 : 70)}`).join(' | ');
             }
+            if (process.env.FREIFORM_TIME) console.log(`FT | ${name.padEnd(28)} | ${kinds[bs.indexOf(b)]} ${i} | ${ok ? 'ok' : '--'} | ${((cpuMs() - tb) / 1000).toFixed(1)} s | ${trace}`);
             if (ok) planned++;
             else fails.push(`${kinds[bs.indexOf(b)]} Block ${i}${why ? ` [${g.typologyId ?? ''} ${why}]` : ''}`);
           });
