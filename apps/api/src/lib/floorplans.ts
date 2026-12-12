@@ -138,16 +138,34 @@ export function noiseKeyOf(g: FloorplanBlockGeometry | undefined): NoiseKey | nu
  * an beiden Teilungen (Nutzervorgabe 17.11.2026) zuerst weniger Wohnungen mit Schlafraum nur an der lauten Seite, dann weniger
  * Schlafräume ohne Fenster zur ruhigen Seite, erst dann der kleinere Erschließungsanteil; ohne Lärmregel nur der Anteil. Unter nicht
  * regelkonformen bleibt der erste.
+ * Beplante Fläche (`area`, Umriss der ersten Variante) geht unter regelkonformen vor: ein Plan, der einen Teil des Abschnitts auslässt,
+ * ist nie der bessere – die freie Suche plante am Staffel-Eckabschnitt nur das Rechteck am Kern und gewann mit dem kleineren
+ * Erschließungsanteil, der Schenkel (rund 50 m²) blieb im Blatt leer (Winkelbau, 13.12.2026).
  */
-export function betterStage(cur: { conform: boolean; share: number; noise: NoiseKey | null }, best: { conform: boolean; share: number; noise: NoiseKey | null } | undefined): boolean {
+export const STAGE_AREA_TOL = 0.05;
+type StageKey = { conform: boolean; share: number; noise: NoiseKey | null; area?: number };
+export function betterStage(cur: StageKey, best: StageKey | undefined): boolean {
   if (!best) return true;
   if (cur.conform !== best.conform) return cur.conform;
   if (!cur.conform) return false;
+  if (cur.area && best.area) {
+    if (cur.area < best.area * (1 - STAGE_AREA_TOL)) return false;
+    if (best.area < cur.area * (1 - STAGE_AREA_TOL)) return true;
+  }
   if (cur.noise && best.noise) {
     if (cur.noise[0] !== best.noise[0]) return cur.noise[0] < best.noise[0];
     if (cur.noise[1] !== best.noise[1]) return cur.noise[1] < best.noise[1];
   }
   return cur.share < best.share - 1e-9;
+}
+
+/** beplante Fläche eines Plans: Umriss der ersten Variante (m²); 0 ohne Umriss */
+export function planArea(p: FloorplanDTO | undefined): number {
+  const o = (p?.variants[0] as { outline?: { x: number; y: number }[] } | undefined)?.outline;
+  if (!o || o.length < 3) return 0;
+  let a = 0;
+  for (let i = 0; i < o.length; i++) a += o[i]!.x * o[(i + 1) % o.length]!.y - o[(i + 1) % o.length]!.x * o[i]!.y;
+  return Math.abs(a) / 2;
 }
 
 /** Plan mit mindestens einer regelkonformen Variante (ältere DTOs ohne Feld `conform` gelten als regelkonform) */
@@ -222,7 +240,7 @@ export interface BlockJob {
    * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
    * Teilung, die 3D und Kennzahlen zeigen)
    */
-  best?: { plan: FloorplanDTO; share: number; conform: boolean; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
+  best?: { plan: FloorplanDTO; share: number; conform: boolean; area?: number; split?: boolean; status: BlockStatus; depth: number; noise: NoiseKey | null };
   /**
    * ausgelieferter Plan aus einer Ersatzteilung: Stufe der Kette Teilung.alt (1 = erste Ersatzteilung); fehlt = Teilung des Blocks.
    * Das Gebäude übernimmt diese Teilung (engine adoptTeilungAlternatives, routes/floorplans.ts).
@@ -620,7 +638,8 @@ export class FloorplanService {
       const share = mod.planCirculationShare?.(b.plan!) ?? 0;
       const conform = conformPlan(b.plan);
       const noise = noiseKeyOf(b.geom);
-      if (betterStage({ conform, share, noise }, b.best)) b.best = { plan: b.plan!, share, conform, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
+      const area = planArea(b.plan);
+      if (betterStage({ conform, share, noise, area }, b.best)) b.best = { plan: b.plan!, share, conform, area, ...(b.split ? { split: true } : {}), status: b.status, depth: b.altTried ?? 0, noise };
     }
     const restart = (geom: FloorplanBlockGeometry, s: Record<string, unknown>): boolean => {
       // Lässt sich die Stufe gar nicht anlegen (z. B. Ecke teilen: beide Arme unter 6 m), bleibt der Stand davor mit seinem Hinweis

@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { byShaftMatch, loadFloorplan, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byShaftMatch, loadFloorplan, planArea, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -189,4 +189,60 @@ describe('Staffelgeschoss: Reihenfolge der Varianten nach den Schächten von unt
     expect(out.map((v) => v.key)).toEqual(['c', 'a', 'd', 'b']);
     expect(out.map((v) => v.rank)).toEqual([1, 2, 3, 4]);
   });
+});
+
+/** Winkelbau 24 + 30 m, 13 m tief, 5 Geschosse; Staffelgeschoss 2 m, Treppenhausseite bündig */
+function winkel(): any {
+  const basic = {
+    id: 'wnk',
+    type: 'building',
+    footprint: { type: 'polyline', points: [{ x: 0, y: -24 }, { x: 0, y: 0 }, { x: 30, y: 0 }], width: 13, alignment: 'center' },
+    detailing: { type: 'basic', floors: Array.from({ length: 5 }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 },
+    transformation: { position: { x: 0, y: 0 }, rotation: 0 },
+    targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) },
+    properties: { isLocked: false, isVisible: true },
+  };
+  const g: any = regenerateBuilding({ building: basic } as any);
+  const b = g.plotraObjects[0];
+  b.properties = { ...b.properties, stack: [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }] };
+  return b;
+}
+
+describe('Staffelgeschoss am Winkelbau: kein ausgelassener Schenkel', () => {
+  const st = (conform: boolean, share: number, area?: number) => ({ conform, share, noise: null, ...(area ? { area } : {}) });
+  it('betterStage: ein Plan, der Fläche auslässt, schlägt den vollständigen nicht – auch mit kleinerem Erschließungsanteil', () => {
+    expect(betterStage(st(true, 0.1, 170), st(true, 0.2, 225))).toBe(false);
+    expect(betterStage(st(true, 0.2, 225), st(true, 0.1, 170))).toBe(true);
+    // gleiche Fläche (Toleranz): wie bisher der kleinere Anteil
+    expect(betterStage(st(true, 0.1, 222), st(true, 0.2, 225))).toBe(true);
+    // regelkonform bleibt vor der Fläche
+    expect(betterStage(st(false, 0.1, 225), st(true, 0.2, 170))).toBe(false);
+    // ohne Flächenangabe wie bisher
+    expect(betterStage(st(true, 0.1), st(true, 0.2, 225))).toBe(true);
+    expect(planArea({ variants: [{ outline: [{ x: 0, y: 0 }, { x: 4, y: 0 }, { x: 4, y: 3 }, { x: 0, y: 3 }] }] } as never)).toBeCloseTo(12, 6);
+    expect(planArea(undefined)).toBe(0);
+  });
+
+  it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: der Eckabschnitt des Staffelgeschosses beplant auch den Schenkel', async () => {
+    const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
+    const projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
+    const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
+    const h = { Authorization: `Bearer ${login.body.accessToken as string}` };
+    const building = winkel();
+    const corner = building.detailing.blocks.findIndex((k: any) => k.centerline.length === 3);
+    expect(corner).toBeGreaterThanOrEqual(0);
+    const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building, effort: 'fast' }).expect(202);
+    let job = r.body;
+    while (job.status === 'queued' || job.status === 'running') {
+      await new Promise((res) => setTimeout(res, 500));
+      job = (await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h).expect(200)).body;
+    }
+    const b = job.blocks.find((x: any) => x.blockIndex === STAFFEL_BLOCK + corner);
+    const v = b.plan.variants[0];
+    // Staffelumriss der Ecke: Rechteck 15,8 × 11 m am Kern + Schenkel 11 × 4,8 m ≈ 227 m²; ohne Schenkel 174 m²
+    expect(planArea(b.plan)).toBeGreaterThan(210);
+    expect(v.outline.length).toBeGreaterThan(4);
+    expect(v.units.length).toBe(3);
+  }, 1_200_000);
 });
