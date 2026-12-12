@@ -4,6 +4,9 @@
 // Wohnungsvolumen neu – 3D, Kennzahlen und Sonnenstunden folgen sofort, Grundrisse planen aus der Teilung wie bisher.
 import {
   applyTeilungVolumes,
+  cutTeilungField,
+  sweepTeilungPolygon,
+  teilungFieldAt,
   fieldArea,
   unitTypeForArea,
   mergeTeilungFields,
@@ -174,7 +177,12 @@ export function previewMoves(b: BuildingObject, blockIndex: number, moves: Bound
   let cur = t;
   const moved = new Set<string>();
   for (const m of real) {
-    const s = sweepTeilungBoundary(cur, m, { tol: 0.35 });
+    let s = sweepTeilungBoundary(cur, m, { tol: 0.35 });
+    // Wohnungen, deren Kacheln schräg zur Grenze liegen (Eckabschnitt, Nutzer 12.12.2026): mit den Flächen selbst rechnen
+    if ('error' in s && (s.error === 'no-boundary' || s.error === 'not-rectangular')) {
+      const p = sweepTeilungPolygon(cur, m);
+      if (!('error' in p) || s.error === 'not-rectangular') s = p;
+    }
     if ('error' in s) {
       if (s.error === 'nothing') continue;
       return { error: s.error === 'not-rectangular' ? 'no-boundary' : s.error };
@@ -270,9 +278,37 @@ export function splitUnit(b: BuildingObject, blockIndex: number, unitIndex: numb
   const t = teilungOf(b, blockIndex);
   const id = t && fieldIdAt(t, unitIndex);
   if (!t || !id) return { error: 'not-found' };
-  const r = splitTeilungField(t, id, blockDirectionAt(b, blockIndex, fieldCenter(t, id)), { niaRatio: teilungNiaRatio(b as never, blockIndex) });
+  const c = fieldCenter(t, id);
+  const dir = blockDirectionAt(b, blockIndex, c);
+  let r = splitTeilungField(t, id, dir, { niaRatio: teilungNiaRatio(b as never, blockIndex) });
+  // schiefe Wohnung (Eckabschnitt): Schnitt durch ihre Mitte, quer zur Abschnittsrichtung
+  if ('error' in r && r.error === 'not-rectangular') r = cutTeilungField(t, id, c, { x: c.x - dir.y, y: c.y + dir.x }, { niaRatio: teilungNiaRatio(b as never, blockIndex) });
   if ('error' in r) return { error: r.error };
   return { building: withTeilungVolumes(b, blockIndex, r.teilung), teilung: r.teilung };
+}
+
+/**
+ * Wohnung an einer frei gezogenen Schnittlinie teilen (Nutzer 12.12.2026): geteilt wird die Wohnung unter der Linie – die erste,
+ * die die Linie von ihrem Anfang her trifft. `blocks`: die bearbeitbaren Abschnitte.
+ */
+export function cutUnit(b: BuildingObject, blocks: readonly number[], a: Point2, c: Point2): DivisionEditResult {
+  if (Math.hypot(c.x - a.x, c.y - a.y) < 0.5) return { error: 'nothing' };
+  let last: DivisionEditResult = { error: 'not-found' };
+  for (const k of blocks) {
+    const t = teilungOf(b, k);
+    if (!t) continue;
+    const tried = new Set<number>();
+    for (let i = 1; i < 20; i++) {
+      const q = { x: a.x + ((c.x - a.x) * i) / 20, y: a.y + ((c.y - a.y) * i) / 20 };
+      const fi = teilungFieldAt(t, q);
+      if (fi < 0 || tried.has(fi)) continue;
+      tried.add(fi);
+      const r = cutTeilungField(t, t.fields[fi]!.id, a, c, { niaRatio: teilungNiaRatio(b as never, k) });
+      if ('error' in r) { last = { error: r.error }; continue; }
+      return { building: withTeilungVolumes(b, k, r.teilung), teilung: r.teilung };
+    }
+  }
+  return last;
 }
 
 /** zwei benachbarte Wohnungen zusammenlegen */

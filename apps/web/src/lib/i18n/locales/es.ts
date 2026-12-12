@@ -5580,5 +5580,7 @@ const dict: Record<string, string> = {
   "Path layout": "Trazado de caminos",
   "Path network": "Red de caminos",
   "Around the buildings": "Alrededor del edificio",
+  "Cut line": "Línea de corte",
+  "Drag a line across a unit to split it there. Hold Shift for a horizontal or vertical line.": "Trace una línea sobre una vivienda para dividirla allí. Con Mayús, horizontal o vertical.",
 };
 export default dict;
