@@ -604,7 +604,11 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
       if (Math.abs(cross(sub(s.b, s.a), sub(o.b, o.a))) / (Ls * Lo) > 0.03) continue;
       const qa = lineDist(s.a, o.a, o.b), qb = lineDist(s.b, o.a, o.b);
       if (Math.max(qa.d, qb.d) > 0.2 || Math.max(qa.d, qb.d) < 1e-4) continue;
-      if (Math.min(1, Math.max(qa.s, qb.s)) - Math.max(0, Math.min(qa.s, qb.s)) < 0.1 / Lo) continue;
+      // überlappend – oder in Verlängerung bis 1,5 m Abstand (Schleuse unter dem Kern: ihre Seitenwand setzt die Kernwand fort, mit der Tür
+      // dazwischen; um Zentimeter versetzt gab das links und rechts einen Sprung, Nutzer 12.12.2026)
+      const t0 = Math.min(qa.s, qb.s), t1 = Math.max(qa.s, qb.s);
+      const gap = t0 > 1 ? (t0 - 1) * Lo : t1 < 0 ? -t1 * Lo : 0;
+      if (Math.min(1, t1) - Math.max(0, t0) < 0.1 / Lo && !(gap <= 1.5 && o.kind === 'aussen')) continue;
       const on = (t: number): Pt => rp([o.a[0] + (o.b[0] - o.a[0]) * t, o.a[1] + (o.b[1] - o.a[1]) * t]);
       s.a = on(qa.s); s.b = on(qb.s);
       break;

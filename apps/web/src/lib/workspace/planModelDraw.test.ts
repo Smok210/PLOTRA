@@ -183,10 +183,13 @@ describe('drawFromModel: echte Pläne (Mickten)', () => {
       for (const d of pm.doors) {
         const leaf = dr.find((x) => x.s === 'door' && x.e === d.id)!;
         const arc = dr.find((x) => x.s === 'doorSwing' && x.e === d.id)!;
-        expect(dist(leaf.p[0], d.hinge), `Angel ${d.id}`).toBeLessThan(0.045);
-        expect(dist(leaf.p[1], d.leafEnd), `Blattende ${d.id}`).toBeLessThan(0.045);
+        // gedrehte Wohnungen: die Innenwand ist 12,5 cm statt der Generatorstärke gezeichnet, die Angel sitzt an deren Fläche – bis zur
+        // halben Stärkedifferenz (24 → 12,5 cm: 5,75 cm) neben der Generatorzeichnung
+        const tolD = stage ? 0.045 + 0.06 : 0.045;
+        expect(dist(leaf.p[0], d.hinge), `Angel ${d.id}`).toBeLessThan(tolD);
+        expect(dist(leaf.p[1], d.leafEnd), `Blattende ${d.id}`).toBeLessThan(tolD);
         const r = dist(d.hinge, d.leafEnd);
-        for (const p of arc.p) expect(Math.abs(dist(p, d.hinge) - r), `Bogen ${d.id}`).toBeLessThan(0.045);
+        for (const p of arc.p) expect(Math.abs(dist(p, d.hinge) - r), `Bogen ${d.id}`).toBeLessThan(tolD);
         // Blatt senkrecht zur Wand
         const lx = d.leafEnd.x - d.hinge.x, ly = d.leafEnd.y - d.hinge.y, cx = d.closedEnd.x - d.hinge.x, cy = d.closedEnd.y - d.hinge.y;
         expect(Math.abs(lx * cx + ly * cy) / (r * r)).toBeLessThan(1e-3);
