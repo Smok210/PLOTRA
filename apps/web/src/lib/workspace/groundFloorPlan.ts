@@ -1291,7 +1291,7 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
   if (inner.length < 3) return null;
   const dRing = (p: P, r: Ring) => (insideRing(p, r) ? 0 : Math.min(...r.map((a, i) => distSeg(p, a, r[(i + 1) % r.length]!))));
   const others = v.cores.filter((k) => k !== c).map(innerOf).filter((r) => r.length >= 3);
-  const ws = v.walls.filter((w) => {
+  const ws = (v.walls ?? []).filter((w) => {
     if (w.kind !== 'core') return false;
     const m: P = [(w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2];
     const d = dRing(m, inner);
