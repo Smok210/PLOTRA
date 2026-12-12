@@ -20,7 +20,7 @@ import { lanesFromDrives } from './garageMarks';
 import { plannedGarageLevels } from './parkingLayout';
 import type { FpDraw, FpVariant } from './floorPlanDto';
 import { CORE_STYLES, drawFromModel } from './planModelDraw';
-import { coreAxis, offsetConvex } from './groundFloorPlan';
+import { coreAxis, offsetConvex, oneSkewSide } from './groundFloorPlan';
 
 export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
@@ -405,13 +405,22 @@ export function basementOverview(
 function coreDrawOf(detailed: readonly { variant: FpVariant }[]): CoreDraw[] {
   return detailed.flatMap(({ variant: v }) => {
     let items: FpDraw[];
+    let model: ReturnType<typeof drawFromModel> = null;
     try {
-      items = drawFromModel(v)?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
+      model = drawFromModel(v);
+      items = model?.core ?? (v.drawing ?? []).filter((x) => CORE_STYLES.has(x.s));
     } catch {
       items = [];
     }
-    // Treppenhauswände (Nutzer 02.12.2026): die Wandflächen des Kerns aus der Zeichnung
-    const walls = (v.drawing ?? []).filter((x) => x.s === 'wallCore' && x.k === 'poly');
+    // Treppenhauswände (Nutzer 02.12.2026): die Wandflächen des Kerns aus der Zeichnung. Schiefe Ecke (Stufe 3): Kern- und Schachtwände
+    // wie im Regelgeschoss aus dem Modell – die Zeichnung des Generators lag dort um einige Grad verdreht neben der geraden Rückwand
+    // (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen“)
+    const own = (v as { skewStage?: number }).skewStage === 3 && model ? model.walls.filter((w) => w.kind === 'kern' || w.kind === 'schacht') : [];
+    const ownIds = new Set(own.map((w) => w.id));
+    const walls: FpDraw[] = [
+      ...(v.drawing ?? []).filter((x) => x.s === 'wallCore' && x.k === 'poly' && !(x.e && ownIds.has(x.e))),
+      ...own.map((w) => ({ s: 'wallCore', k: 'poly', p: w.ring }) as FpDraw),
+    ];
     return [...items, ...walls].filter((x) => x.k !== 'text' && x.s !== 'label' && x.p.length >= 2).map((x) => ({ kind: x.k === 'poly' ? 'poly' : 'line', style: x.s, pts: x.p.map(toP) }) as CoreDraw);
   });
 }
@@ -490,7 +499,8 @@ export function planCoreRings(detailed: readonly { variant: FpVariant }[]): Ring
       const a = coreAxis(v, c);
       if (!a || a.ring.length < 3) return null;
       const g = offsetConvex(a.ring, CORE_WALL);
-      const r = gridRect(g, [[closeRing(g)]]);
+      // (Kern mit schräger Rückwand wie im Regelgeschoss, Nutzer 12.12.2026 – sonst das Rechteck im Raster)
+      const r = oneSkewSide(a.ring) ? g : gridRect(g, [[closeRing(g)]]);
       // Gegenprobe: Podest, Treppe und Aufzug liegen im Umriss
       const inner = [c.landing, c.stair, ...(c.lift?.length ? [c.lift] : [])].flatMap((q) => ring(q));
       return inner.every((p) => pointInRing(p, r) || r.some((q, i) => segDist(p, q, r[(i + 1) % r.length]!) < 0.05)) ? r : null;

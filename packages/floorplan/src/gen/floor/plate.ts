@@ -754,6 +754,25 @@ export function snapCoreToFacadeAxes(r: Rect, facades: readonly FacadeEdge[], wa
   return out.x1 - out.x0 > tol && out.y1 - out.y0 > tol ? out : r;
 }
 
+/**
+ * Schiefe Ecke (Nutzer 12.12.2026: „Teste die rechtwinkliche Ecklösung und rutsche den Kern weiter zur Straße. Podesttiefe sollte
+ * gleich Treppenbreite sein“): der feste Eckkern rückt mit der Kante, die in der Flucht einer an der Kernecke endenden Fassade liegt,
+ * bis an deren Innenkante (Achse + halbe Wandstärke) – nicht nur auf die Achse wie {@link snapCoreToFacadeAxes}. Beim Zurückdrehen
+ * bleibt der Kern dann rechtwinklig und ragt an der Innenecke nicht über die Fassade; den Keil nehmen die Wohnungen dahinter auf.
+ */
+export function snapCoreToFacadeInner(r: Rect, facades: readonly FacadeEdge[], wallHalf: number, coreWallHalf = 0): Rect {
+  const ax = snapCoreToFacadeAxes(r, facades, wallHalf);
+  if (ax === r) return r;
+  // coreWallHalf > 0: Kernwandachse eine halbe Kernwand vor der Innenkante (Schachtseite in der Flucht der Fassadeninnenkante)
+  const k = Math.max(0, wallHalf - coreWallHalf);
+  const out: Rect = { ...ax };
+  if (ax.x0 !== r.x0) out.x0 = ax.x0 + k;
+  if (ax.x1 !== r.x1) out.x1 = ax.x1 - k;
+  if (ax.y0 !== r.y0) out.y0 = ax.y0 + k;
+  if (ax.y1 !== r.y1) out.y1 = ax.y1 - k;
+  return out.x1 - out.x0 > 4 * wallHalf && out.y1 - out.y0 > 4 * wallHalf ? out : ax;
+}
+
 /** Half outer wall used by facade line matching (exported for context/skeleton). */
 export function wallHalfOf(P: ProfileView): number {
   return Math.round(outerWall(P) / 2);

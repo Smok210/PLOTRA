@@ -87,3 +87,57 @@ export function wallEndOffsets(rects: readonly Rect[], lines: readonly WallLine[
 export function fluchtNearMisses(rects: readonly Rect[], lines: readonly WallLine[], box: Rect): number {
   return wallEndOffsets(rects, lines, box).filter((d) => d > FLUCHT_TOL && d < FLUCHT_NEAR).length;
 }
+
+/**
+ * Up to this offset two cross walls on opposite sides of a wall count as a jog (Nutzer 11.12.2026). As wide as FLUCHT_NEAR:
+ * with 500 mm the polish moved a 250 mm jog to exactly 500 mm instead of closing it.
+ */
+export const JOG_MAX: Mm = FLUCHT_NEAR;
+
+/**
+ * Versetzte Querwände in einer Wohnung (Nutzer 11.12.2026: „Immer noch viele Vor- und Rücksprünge“): two walls that meet
+ * the same inner wall from opposite sides, offset by more than FLUCHT_TOL and less than JOG_MAX – the short piece of wall
+ * between them shows as a step. Returns the number of such pairs. Only walls between different rooms count; edges on the
+ * box are façade or party walls.
+ */
+export function innerJogs(rooms: readonly { tag: string; rects: readonly Rect[] }[], box: Rect): number {
+  const all = rooms.flatMap((r) => r.rects.map((rc) => ({ rc, tag: r.tag })));
+  const tagAt = (x: number, y: number): string | null => {
+    for (const { rc, tag } of all) if (x > rc.x0 && x < rc.x1 && y > rc.y0 && y < rc.y1) return tag;
+    return null;
+  };
+  const E = 1;
+  let n = 0;
+  for (const axis of ['x', 'y'] as const) {
+    // lines: horizontal (axis 'x': cross walls on x = c meet the line y = at) or vertical
+    const ats = new Set<number>();
+    for (const { rc } of all) for (const v of axis === 'x' ? [rc.y0, rc.y1] : [rc.x0, rc.x1]) if (v !== (axis === 'x' ? box.y0 : box.x0) && v !== (axis === 'x' ? box.y1 : box.x1)) ats.add(v);
+    for (const at of ats) {
+      const side: Mm[][] = [[], []];
+      for (const { rc, tag } of all) {
+        const [lo, hi] = axis === 'x' ? [rc.y0, rc.y1] : [rc.x0, rc.x1];
+        const k = hi === at ? 0 : lo === at ? 1 : -1;
+        if (k < 0) continue;
+        for (const c of axis === 'x' ? [rc.x0, rc.x1] : [rc.y0, rc.y1]) {
+          if (c === (axis === 'x' ? box.x0 : box.y0) || c === (axis === 'x' ? box.x1 : box.y1)) continue;
+          // a wall: the room on the other side of c (same side of the line) differs
+          const off = k === 0 ? -E : E;
+          const mid = (axis === 'x' ? (rc.x0 + rc.x1) : (rc.y0 + rc.y1)) / 2;
+          const out = c + (c < mid ? -E : E);
+          const other = axis === 'x' ? tagAt(out, at + off) : tagAt(at + off, out);
+          if (other !== null && other !== tag) side[k]!.push(c);
+        }
+      }
+      for (const a of new Set(side[0])) for (const b of new Set(side[1])) {
+        const d = Math.abs(a - b);
+        if (d <= FLUCHT_TOL || d >= JOG_MAX) continue;
+        // the step between them is a wall: the rooms on both sides of the line differ there
+        const m = (a + b) / 2;
+        const t0 = axis === 'x' ? tagAt(m, at - E) : tagAt(at - E, m);
+        const t1 = axis === 'x' ? tagAt(m, at + E) : tagAt(at + E, m);
+        if (t0 !== null && t1 !== null && t0 !== t1) n++;
+      }
+    }
+  }
+  return n;
+}

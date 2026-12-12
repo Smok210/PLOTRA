@@ -19,7 +19,7 @@ import { buildCoreBaustein, coreKindsFor } from './coreBaustein';
 import { noiseClassOf } from '@/rules';
 import { applicableProductions, typologyMixBonus, type FloorGuardCtx, type FloorProduction } from './floorGrammar';
 import { LG_CORE_DAY_COL_MM, LG_DEEP_MID3_MAX_MM, LG_DEEP_MID3_MIN_MM, LG_DEEP_MID_MAX_MM, LG_DEEP_MID_MIN_MM, LG_END_BODY_MM, MG_CORE_MAX_DEPTH_MM, MG_CORRIDOR_MM, MG_ENTRY_MAX_MM, MG_GANG_END_MM, MG_NORTH_MIN_MM, MG_SOUTH_MIN_MM, MIN_PIECE_MM, Z4_FLAP_MAX_MM } from './layout';
-import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, snapCoreToFacadeAxes, typologyRestriction, wallHalfOf } from './plate';
+import { LG_DEEP_FROM_M, facadesOnRectSide, fixedJointCore, snapCoreToFacadeAxes, snapCoreToFacadeInner, typologyRestriction, wallHalfOf } from './plate';
 import { MAX_UNIT_WIDTH_MM, PRECHECK_KNET, VORBEMESSUNG_MAX_UNIT_M2, VORBEMESSUNG_TOL } from './precheck';
 import {
   armFrame, armRect, boxSideOf, capFor, effectiveArm, entryMin, galleryWidth, isNorthish, minUnitWidth, mixMeanTarget, mixShares, rectInArm, roomsOf,
@@ -1049,7 +1049,15 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   const { plate, pre, P, input, rejections } = env;
   const fj = fixedJointCore(plate, input);
   if (!fj) return null;
-  const R = input.coreFacadeFlush ? snapCoreToFacadeAxes(fj.core.rect, plate.facades, wallHalfOf(P)) : fj.core.rect;
+  const R0 = fj.core.rect;
+  let R = input.coreFacadeFlush ? snapCoreToFacadeAxes(R0, plate.facades, wallHalfOf(P)) : input.coreInnerFlush ? snapCoreToFacadeInner(R0, plate.facades, wallHalfOf(P), Math.round(mm(P.get('design.core').coreWall) / 2)) : R0;
+  if (input.coreInnerFlush && R !== R0) {
+    // Breite (Treppe + Aufzug) bleibt: quer zum Podest rückt der Kern als Ganzes, nur die Tiefe (Podest) wird kürzer
+    const cbW = buildCoreBaustein(Math.max(R0.x1 - R0.x0, R0.y1 - R0.y0) > 6000 ? 'stairEck+lift' : 'stairQuer+lift', P, input.building, input.mode, pre.liftPlanned ?? pre.liftRequired).w;
+    const alongX = Math.abs(R0.x1 - R0.x0 - cbW) <= Math.abs(R0.y1 - R0.y0 - cbW);
+    if (alongX) R = R.x0 !== R0.x0 ? { ...R, x1: R.x0 + (R0.x1 - R0.x0) } : { ...R, x0: R.x1 - (R0.x1 - R0.x0) };
+    else R = R.y0 !== R0.y0 ? { ...R, y1: R.y0 + (R0.y1 - R0.y0) } : { ...R, y0: R.y1 - (R0.y1 - R0.y0) };
+  }
   const rw = R.x1 - R.x0;
   const rh = R.y1 - R.y0;
   // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)
@@ -1062,7 +1070,11 @@ function fixedJointCoreSkeleton(env: ArmEnv): Skeleton | null {
   const facing: 'x' | 'y' = devY <= devX ? 'y' : 'x';
   const dev = Math.min(devY, devX);
   const key0 = `fixedJoint|${kind}`;
-  if (dev > FIXED_CORE_ADAPT_MM) {
+  // schiefe Ecke mit Kern an der Fassadeninnenkante: das Podest nimmt die Verkürzung bis auf die Laufbreite auf (Nutzer 12.12.2026)
+  const short = input.coreInnerFlush ? Math.max(0, (facing === 'y' ? cb0.d - rh : cb0.d - rw)) : 0;
+  const landD = cb0.landing.y1 - cb0.landing.y0;
+  const shortOk = short > 0 && landD - short >= cb0.flightWidth + mm(P.get('design.core').coreWall) && Math.abs((facing === 'y' ? cb0.w - rw : cb0.w - rh)) <= FIXED_CORE_ADAPT_MM;
+  if (dev > FIXED_CORE_ADAPT_MM && !shortOk) {
     rejections.push(rejection('skeleton', key0, 'A-16', `Fester Eckkern ${fmtM(rw)} × ${fmtM(rh)} passt nicht zur Kernart ${kind} (${fmtM(cb0.w)} × ${fmtM(cb0.d)}) – nicht als Eckkern übernommen`, { measured: toM(dev), required: toM(FIXED_CORE_ADAPT_MM) }));
     return null;
   }

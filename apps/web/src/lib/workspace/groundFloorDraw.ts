@@ -53,7 +53,27 @@ function safe(f: (a: MultiPolygon, b: MultiPolygon) => MultiPolygon, a: MultiPol
 }
 function unionAll(ps: Polygon[]): MultiPolygon {
   if (!ps.length) return [];
-  return safe((a) => polygonClipping.union(a[0]!, ...a.slice(1)), ps as MultiPolygon, [], ps as MultiPolygon);
+  const r = safe((a) => polygonClipping.union(a[0]!, ...a.slice(1)), ps as MultiPolygon, [], stepUnion(ps));
+  return r;
+}
+/**
+ * Rückfall, wenn das Vereinen in einem Zug scheitert: Stück für Stück auf mm gerundet (Nutzer 12.12.2026: „Solche unsauberen Anschlüsse
+ * müssen vermieden werden“ – vorher blieben die Stücke unvereint, ihre Überdeckungen fielen gerade/ungerade als Kerben aus der Wand)
+ */
+function stepUnion(ps: Polygon[]): MultiPolygon {
+  let acc: MultiPolygon = [];
+  for (const p of snapM(ps as MultiPolygon)) {
+    try {
+      acc = acc.length ? polygonClipping.union(acc, p) : [p];
+    } catch {
+      try {
+        acc = polygonClipping.union(snapM(acc), snapM([p]));
+      } catch {
+        /* Stück, das sich nicht vereinen lässt, entfällt */
+      }
+    }
+  }
+  return acc;
 }
 const diff = (a: MultiPolygon, b: MultiPolygon): MultiPolygon => (!a.length || !b.length ? a : safe((x, y) => polygonClipping.difference(x, y), a, b, a));
 const inter = (a: MultiPolygon, b: MultiPolygon): MultiPolygon => (!a.length || !b.length ? [] : safe((x, y) => polygonClipping.intersection(x, y), a, b, []));
@@ -104,7 +124,8 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
         const ux = (b[0] - a[0]) / l, uy = (b[1] - a[1]) / l;
         joints.push(polyOf(rect([a[0] + ux * wallT, a[1] + uy * wallT], [b[0] - ux * wallT, b[1] - uy * wallT], wallT + 0.05)));
       }
-  const bandM = diff(diff(unionAll(band.outer.map(polyOf)), unionAll(band.inner.map(polyOf))), unionAll(joints));
+  // auf mm gerundet: an der Innenecke einer schiefen Ecke schnitt das Abziehen ungerundet eine Kerbe in die Wand (polygon-clipping)
+  const bandM = diff(diff(snapM(unionAll(band.outer.map(polyOf))), snapM(unionAll(band.inner.map(polyOf)))), snapM(unionAll(joints)));
   const occupied = gp.blocks.flatMap((b) => [...b.stairs, ...b.landings, ...b.lifts, ...b.shafts]).filter((r) => r.length >= 3);
   const coreM = unionAll(occupied.map(polyOf));
   const coreR = toRings(coreM);
@@ -116,6 +137,8 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   const doors: PmDoor[] = [];
   const windows: (PmWindow & { cut?: PtM[] })[] = [];
   let coreShapesOutside = 0, coreWallsFromModel = 0, coreWallT = 0;
+  /** Kernwände des Regelgeschosses 1:1 (Nutzer 12.12.2026: „Kern über alle Geschosse exakt gleich“), Türen darin geschlossen */
+  const kitWalls: Polygon[] = [];
   /** Lage der Türen in den Kernwänden darüber: daran liegt das Geschosspodest (Zugang zum Treppenraum) */
   const upperDoorAt: P[] = [];
   const near = (p: P, tol: number) => inMulti(p, coreR) || distEdge(p, coreR) <= tol;
@@ -130,13 +153,21 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
     if (!M || !parts) continue;
     // Kernzeichnung: Formen, deren Mitte im Kern des EG liegt (der Stichflur des OG ist im EG Foyer bzw. Gewerbe)
     const shaftPolys = M.core.filter((x) => x.k === 'poly' && x.s === 'shaft' && x.p.length >= 3).map((x) => x.p.map(ptm));
+    // Schacht im Kern: an einer Kern- oder Schachtwand des Regelgeschosses (Punkt höchstens 0,3 m daneben)
+    const kitRings = M0 ? M0.walls.filter((w) => w.kind === 'kern' || w.kind === 'schacht').map((w) => w.ring.map(ptm)) : [];
+    const kitNear = (p: P) => kitRings.some((r) => pointInRing(p, r) || r.some((a, i) => distSeg(p, a, r[(i + 1) % r.length]!) < 0.3));
     for (const x of M.core) {
       if (!x.p.length) continue;
       // (auch die Linien im Schacht, z. B. das Kreuz)
-      if (x.k !== 'poly' && x.k !== 'text' && x.p.every((q) => shaftPolys.some((r) => pointInRing(ptm(q), r) || r.some((a, i) => distSeg(ptm(q), a, r[(i + 1) % r.length]!) < 0.02)))) continue;
+      // … außer im Kern: der Schacht im Kern gehört zum Kern und ist in allen Geschossen gleich (Nutzer 12.12.2026)
+      // (Schachtfläche, in oder an der das Stück liegt, grenzt an eine Kernwand)
+      const kitShaft = shaftPolys.some((r) => r.some((p) => kitNear(p)) && x.p.every((q) => pointInRing(ptm(q), r) || r.some((a, i) => distSeg(ptm(q), a, r[(i + 1) % r.length]!) < 0.02)));
+      if (x.k !== 'poly' && x.k !== 'text' && x.p.every((q) => shaftPolys.some((r) => pointInRing(ptm(q), r) || r.some((a, i) => distSeg(ptm(q), a, r[(i + 1) % r.length]!) < 0.02))) && !kitShaft) continue;
       const c: P = [x.p.reduce((s, q) => s + q.x, 0) / x.p.length, x.p.reduce((s, q) => s + q.y, 0) / x.p.length];
       // keine Schächte im EG (Nutzer 08.12.2026: „zeichne keine Schächte“)
-      if (x.k === 'poly' && x.s === 'shaft') continue;
+      if (x.k === 'poly' && x.s === 'shaft' && !kitShaft) continue;
+      // Schacht im Kern 1:1 wie im Regelgeschoss (ohne Zuschnitt auf den Kern des EG)
+      if (x.s === 'shaft' && x.k !== 'text' && kitShaft) { core.push(x); continue; }
       if (!near(c, 0.3)) { if (x.k === 'poly') coreShapesOutside++; continue; }
       // Linien ganz im Kern: eine Linie des Stichflurs darüber liefe sonst in den Laden hinein
       if (x.k !== 'poly' && x.k !== 'text' && !x.p.every((q) => near(ptm(q), 0.3))) continue;
@@ -156,6 +187,19 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
     for (const pg of diff(diff(own, drawn), unionAll(rooms.map((r) => polyOf(r.ring))))) {
       const r = pg[0]!.slice(0, -1) as Ring;
       if (areaRing(r) >= 0.3 && pg.length === 1) core.push({ k: 'poly', s: 'core', p: r.map(([px, py]) => ({ x: px, y: py })) } as FpDraw);
+    }
+    // Kernwände des Regelgeschosses wie gezeichnet (Kern- und Schachtwände des Modells, Wandstücke im Kern), ausgerückter Kern bleibt
+    if (M0) {
+      const un = (q: PtM): PtM => (unrelief ? unreliefPoint(q, unrelief, true) : q);
+      for (const w of M0.walls) if ((w.kind === 'kern' || w.kind === 'schacht') && w.ring.length >= 3) kitWalls.push(polyOf(w.ring.map((q) => ptm(un(q)))));
+      for (const d of M0.extraWalls) if (d.s === 'wallCore' && d.k === 'poly' && d.p.length >= 3) kitWalls.push(polyOf(d.p.map((q) => ptm(un(q)))));
+      for (const part of parts)
+        for (const d of part.doors) {
+          const w = part.walls.find((x) => x.id === d.wallId);
+          if (!w || w.kind !== 'kern') continue;
+          const h = w.thickness / 2, t0 = d.t - d.width / 2 - 0.01, t1 = d.t + d.width / 2 + 0.01;
+          kitWalls.push(polyOf(([[t0, -h], [t1, -h], [t1, h], [t0, h]] as const).map(([t, o]) => ptm(un(fpModelToBuilding(part.frame, fpWallPoint(w, t, o)))))));
+        }
     }
     // Kernwände des Modells: nur Lage der Wohnungstüren darüber (dort liegt das Geschosspodest) und Wandstärke. Gezeichnet wird die
     // Kernwand aus dem Kern des EG (unten): der ist um Fugen und Schachtflächen größer, Wände in der Lage des OG stünden sonst versetzt
@@ -200,7 +244,8 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
 
   // Kernwand: ein Band in Stärke der Kernwand darüber, mittig auf dem Rand des Kerns im EG (wie im OG mittig auf dem Rand von Treppe
   // und Podest), nicht auf der Außenwand; dazu die Aufzugswände im Kern
-  if (coreWallsFromModel) {
+  if (kitWalls.length) coreWalls.push(...kitWalls);
+  else if (coreWallsFromModel) {
     const ct = coreWallT || 0.25;
     const onOutline = (p: P) => distEdge(p, houseR) < 0.05;
     for (const b of gp.blocks) {
@@ -236,6 +281,8 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   }
   // Trennwände des EG: im Umriss; auf dem Kernrand liegen sie deckungsgleich mit der Kernwand
   const coreWallM = unionAll(coreWalls);
+  /** Fläche innerhalb der Außenwand (Innenkanten des Bands) */
+  const bandInner = toRings(diff(houseM, bandM));
   const openCoreSides = 0;
   const heavyP: Polygon[] = [], lightP: Polygon[] = [];
   for (const b of gp.blocks)
@@ -248,6 +295,9 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
       // Kernwände der DTO-Liste ersetzt das Band; die Wand in der Fuge zwischen zwei Abschnitten (auf beiden Umrissen) bleibt
       if (w.kind === 'core' && coreWalls.length && !gp.blocks.some((o) => o !== b && distEdge(mid, [[o.outline]]) < 0.1)) continue;
       const L = Math.hypot(w.b[0] - w.a[0], w.b[1] - w.a[1]), n = Math.max(1, Math.ceil(L / 0.25));
+      // Trennwand ganz in der Außenwand (Raumreste in der Mauerecke einer Innenecke, Nutzer 12.12.2026: „Solche unsauberen Anschlüsse
+      // müssen vermieden werden“): nichts zu trennen, ihre Fläche stünde nur als Zacke aus dem Band
+      if (bandInner.length && Array.from({ length: n + 1 }, (_, i) => i).every((i) => !inMulti([w.a[0] + ((w.b[0] - w.a[0]) * i) / n, w.a[1] + ((w.b[1] - w.a[1]) * i) / n], bandInner))) continue;
       const at = (t: number): P => [w.a[0] + ((w.b[0] - w.a[0]) * t) / n, w.a[1] + ((w.b[1] - w.a[1]) * t) / n];
       let from = -1;
       for (let i = 0; i <= n; i++) {
@@ -344,9 +394,12 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   }
   const openM = unionAll(openings);
 
-  const heavyM = diff(inter(unionAll([...heavyP, ...bandM.map((pg) => pg)]), houseM), openM);
+  // (Umrisse zweier Abschnitte liegen an der Fuge bis 10 cm auseinander: der Spalt gehört zum Haus, sonst schnitte er die Wand dort
+  // längs auf – Nutzer 12.12.2026: Doppelwand an der Fuge)
+  const houseJ = joints.length ? unionAll([...houseM, ...joints]) : houseM;
+  const heavyM = diff(inter(unionAll([...heavyP, ...bandM.map((pg) => pg)]), houseJ), openM);
   const heavyAll = unionAll([...heavyM, ...diff(coreWallM, openM)]);
-  const lightM = diff(diff(inter(unionAll(lightP), houseM), heavyAll), openM);
+  const lightM = diff(diff(inter(unionAll(lightP), houseJ), heavyAll), openM);
   return {
     core,
     heavy: toRings(heavyAll),

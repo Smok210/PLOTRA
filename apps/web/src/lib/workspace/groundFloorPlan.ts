@@ -17,7 +17,7 @@
 import type { Unrelief } from './groundUnrelief';
 import polygonClipping, { type MultiPolygon } from 'polygon-clipping';
 import { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, UTILITY_M2, technicalM2, wasteM2 } from '@plotra/engine/basement';
-import type { FpVariant, PtM } from './floorPlanDto';
+import { fpModelToBuilding, parseFpModel, type FpVariant, type PtM } from './floorPlanDto';
 import type { P, Ring } from './floorPlan';
 
 /** Achsmaß der Stützen (m), Dok. 96 §5.3; Länder mit breiteren Mindest-Stellplätzen (NRW) 8,00 m */
@@ -302,7 +302,27 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
   // (die Schächte bestimmen nur das Band am Kern; gezeichnet werden sie im EG nicht, ihre Fläche geht an den Raum daneben)
   const shaftR = v.shafts.map((s) => bboxUV(uv(s)));
   let cores: R[] = v.cores.map((c) => bboxUV(uv([...c.stair, ...c.landing, ...(c.lift ?? [])])));
-  for (let i = 0; i < cores.length; i++) for (const s of shaftR) if (near(cores[i]!, s, 0.6)) cores[i] = union(cores[i]!, s);
+  // nur Schächte ganz neben dem Kern (zu 90 % in seiner Breite bzw. Tiefe); ein Schacht hinter der Kernecke auf der Achse der
+  // Trennwand vergrößerte das Kernrechteck in beide Richtungen, die Wand daneben sprang um 12,5 cm (Nutzer 12.12.2026: „Versatz der Wand an
+  // der anderen Ecke“)
+  // (geprüft im Raster des Kerns: an einer schiefen Ecke steht er gedreht im Raster des Flügels)
+  const beside = (core: readonly PtM[], sh: readonly PtM[]): boolean => {
+    let best = 0, ex = 1, ey = 0;
+    for (let k = 0; k < core.length; k++) {
+      const a = core[k]!, b = core[(k + 1) % core.length]!;
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l > best) { best = l; ex = (b.x - a.x) / l; ey = (b.y - a.y) / l; }
+    }
+    const span = (pts: readonly PtM[], fx: number, fy: number) => { const t = pts.map((q) => q.x * fx + q.y * fy); return [Math.min(...t), Math.max(...t)] as const; };
+    // Anteil der Schachtbreite, der neben dem Kern liegt
+    const ov = (fx: number, fy: number) => { const [a0, a1] = span(core, fx, fy), [b0, b1] = span(sh, fx, fy); return (Math.min(a1, b1) - Math.max(a0, b0)) / (b1 - b0 || 1); };
+    return ov(ex, ey) >= 0.9 || ov(-ey, ex) >= 0.9;
+  };
+  for (let i = 0; i < cores.length; i++) {
+    const c = v.cores[i]!;
+    const pts = [...c.landing, ...c.stair, ...(c.lift ?? [])];
+    v.shafts.forEach((sp, k) => { if (near(cores[i]!, shaftR[k]!, 0.6) && beside(pts, sp)) cores[i] = union(cores[i]!, shaftR[k]!); });
+  }
   // überlappende Kerne zusammenfassen
   for (let merged = true; merged;) {
     merged = false;
@@ -628,6 +648,8 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   const boxRing = (bx: R): Ring => [fr.toXY(bx.u0, bx.v0), fr.toXY(bx.u1, bx.v0), fr.toXY(bx.u1, bx.v1), fr.toXY(bx.u0, bx.v1)];
   /** Außenkanten der Kernwände (Umriss der Treppenhäuser wie im Regelgeschoss) – dort keine Trennwand */
   const coreOuters: Ring[] = [];
+  /** Kernumrisse (Achse, Rechteck) – Kernwände des Regelgeschosses daneben rücken darauf */
+  const coreRects: Ring[] = [];
   /** Kernwände auf den offenen Seiten des Kerns (im Regelgeschoss zum Flur offen) */
   const coreOpen: { a: P; b: P; t: number; mid: P }[] = [];
   // Podestflächen des Regelgeschosses gehören zum Kern, aber nur im Kernrechteck: der Stichflur darüber ragte sonst als Kasten
@@ -644,7 +666,8 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   const occupied: Ring[] = [...g.stairs, ...g.landings, ...g.lifts, ...g.shafts].filter((r) => r.length >= 3);
   const holesOf = (): Ring[] => {
     try {
-      const used = [...g.rooms.map((r) => r.ring), ...occupied].filter((r) => r.length >= 3).map(closed);
+      // (aktueller Stand der Kernflächen – Podestreste, die der Kernumriss unten abgibt, sind danach Lücken)
+      const used = [...g.rooms.map((r) => r.ring), ...g.stairs, ...g.landings, ...g.lifts, ...g.shafts].filter((r) => r.length >= 3).map(closed);
       const snap = (pg: MultiPolygon[number]) => pg.map((r) => r.map((p) => [Math.round(p[0]! * 1000) / 1000, Math.round(p[1]! * 1000) / 1000] as [number, number]));
       let diff: MultiPolygon;
       try {
@@ -771,6 +794,22 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   // vorher „das trapezförmige Treppenhaus wird begradigt“): Umriss = Achsen der Kernwände des Regelgeschosses; die Kernfläche reicht bis
   // zur Achse (das Wandband der Zeichnung liegt mittig darauf wie im OG), die Räume bis zur Außenkante der Kernwand. Was zwischen dem
   // Rechteck der Raumaufteilung und dem Umriss frei bleibt, geht je Seite an den Raum dahinter (an der Fuge zum Nachbarabschnitt: Kern)
+  /**
+   * Reststück an den Raum mit der längsten gemeinsamen Kante – mit Toleranz (Kanten um wenige Zentimeter versetzt, Nutzer 11.12.2026:
+   * „Immer noch viele Vor- und Rücksprünge“); klappt die Vereinigung nicht, wird das Stück bis an den Raum ergänzt (ohne Kerne)
+   */
+  const absorb = (piece: Ring, blockers: Ring[]): boolean => {
+    for (const tol of [0.02, 0.15, 0.3]) {
+      const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring, tol).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.02).sort((x, y) => y.len - x.len)[0];
+      if (!to) continue;
+      if (mergeInto(to.r, piece)) return true;
+      try {
+        const q = outers(polygonClipping.difference(polygonClipping.intersection(closed(offsetConvex(convexHull(piece), tol + 0.02)), closed(outline)) as MultiPolygon, ...blockers.map(closed), ...[...g.stairs, ...g.lifts].filter((r) => r.length >= 3).map(closed), ...g.rooms.map((r) => closed(r.ring))) as MultiPolygon).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
+        if (q && mergeInto(to.r, q)) return true;
+      } catch { /* weiter */ }
+    }
+    return false;
+  };
   for (const c of v.cores) {
     // nur schief zum Abschnitt stehende Kerne (achsparallele Kerne deckt das Kernrechteck oben schon genau)
     const sa = c.stair.map((p) => fr.toUV(p));
@@ -779,9 +818,11 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
       const ang = Math.abs(Math.atan2(q[1] - p[1], q[0] - p[0])) % (Math.PI / 2);
       return Math.min(ang, Math.PI / 2 - ang) > (2 * Math.PI) / 180;
     });
-    if (!skew) continue;
+    // alle Kerne (Nutzer 11.12.2026: „Immer noch viele Vor- und Rücksprünge“): auch achsparallele Kerne als Rechteck bis zur Achse
+    void skew;
     const ax = coreAxis(v, c);
     if (!ax) continue;
+    coreRects.push(ax.ring);
     const { t: ct } = ax;
     // (im EG endet der Kern an der Innenkante der Außenwand bzw. am Umriss)
     let C = ax.ring;
@@ -822,15 +863,16 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
       try { parts = outers(polygonClipping.intersection(rest, closed(sector)) as MultiPolygon); } catch { continue; }
       for (const piece of parts) {
         if (Math.abs(area(piece)) < 0.02) continue;
-        const to = g.rooms.map((r) => ({ r, len: sharedSegments(piece, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.02).sort((x, y) => y.len - x.len)[0];
-        if (!to || !mergeInto(to.r, piece)) keep.push(piece);
+        if (!absorb(piece, [outer])) keep.push(piece);
       }
     }
     // Kernfläche: Umriss bis zur Achse ohne Treppe und Aufzug (+ Reste ohne Nachbarraum)
     let fill: Ring[] = [];
     try { fill = outers(polygonClipping.difference(closed(C), ...[...g.stairs, ...g.lifts].filter((r) => r.length >= 3 && insideRing(centroidOf(r), C)).map(closed)) as MultiPolygon).filter((q) => Math.abs(area(q)) > 0.05); } catch { /* ohne */ }
     // (alles Bisherige im Umfeld des Kerns weicht: Kernfläche ist genau der Umriss, der Rest gehört den Räumen)
-    const inCore = (r: Ring) => insideRing(centroidOf(r), exR);
+    // (auch kleine Podestreste, die außen am Kernumriss kleben – sie gehen unten als Restlücke an den Raum daneben)
+    const nearC = (r: Ring) => !insideRing(centroidOf(r), C) && Math.abs(area(r)) < 4 && r.some((p) => C.some((a2, i) => distSeg(p, a2, C[(i + 1) % C.length]!) < ct + 0.1));
+    const inCore = (r: Ring) => insideRing(centroidOf(r), exR) || nearC(r);
     g.landings = [...g.landings.filter((r) => !inCore(r)), ...fill, ...keep];
     if (g.floorLandings) g.floorLandings = g.floorLandings.flatMap((r) => {
       if (!inCore(r)) return [r];
@@ -840,10 +882,7 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   // Restlücken neben den Kernen (zwischen Kernrechteck und Kernumriss) an den Raum mit der längsten gemeinsamen Kante
   if (coreOuters.length) for (let pass = 0; pass < 3; pass++) {
     let moved = false;
-    for (const h of holesOf()) {
-      const to = g.rooms.map((r) => ({ r, len: sharedSegments(h, r.ring).reduce((s, x) => s + segLen(x), 0) })).filter((x) => x.len > 0.02).sort((x, y) => y.len - x.len)[0];
-      if (to && mergeInto(to.r, h)) moved = true;
-    }
+    for (const h of holesOf()) if (absorb(h, coreOuters)) moved = true;
     if (!moved) break;
   }
   // Ringe glätten: Schlitze und Spitzen ohne Fläche (aus gerundeten Verschneidungen) würden sonst als Trennwand gezeichnet
@@ -865,9 +904,44 @@ function finishBlock<B extends GroundFloorBlock>(v: FpVariant, g: B): B {
   }
   let no = 0;
   for (const r of g.rooms) if (r.kind === 'commercial') r.no = ++no;
+  // Räume enden am Umriss des Abschnitts (Nutzer 11.12.2026: „doppelte Wände“ – ein Laden der schiefen Ecke ragte als Keil über die
+  // Fuge in den Nachbarabschnitt, mit einer zweiten Wand neben der Fugenwand)
+  for (const r of g.rooms) {
+    try {
+      const big = outers(polygonClipping.intersection(closed(r.ring), closed(outline)) as MultiPolygon).sort((x, y) => Math.abs(area(y)) - Math.abs(area(x)))[0];
+      if (big && Math.abs(Math.abs(area(big)) - Math.abs(area(r.ring))) > 0.01) { r.ring = cleanRing(big); r.area = Math.abs(area(big)); }
+    } catch { /* unverändert */ }
+  }
   g.holeM2 = holesOf().reduce((s, r) => s + Math.abs(area(r)), 0);
+  // Spalten unter 60 cm zwischen einem Nebenraum (WC, Müll, Kinderwagen …) und der nächsten Kante dahinter schließen (nach dem Anpassen an den Kernumriss:
+  // dort entstehen sie – Reste zwischen Raster und Kernachse gehen an den Raum dahinter)
+  facadeStrips(v, g);
+  closeGaps(v, g);
   // 2. Wände: Kern und Schacht aus dem Regelgeschoss
-  const walls: GroundWall[] = v.walls.filter((w) => w.kind === 'core').map((w) => ({ a: [w.a.x, w.a.y] as P, b: [w.b.x, w.b.y] as P, t: w.thicknessM, kind: 'core' as const }));
+  // Kernwände des Regelgeschosses; eine schiefe Außenwand des Kerns (Ausgleich einer schiefen Ecke) rückt auf die Kante des
+  // Kernrechtecks – sonst stünden alte und neue Wand nebeneinander (Nutzer 11.12.2026: „doppelte Wände“)
+  const onRect = (p: P) => coreRects.some((r) => insideRing(p, r) || r.some((a, i) => distSeg(p, a, r[(i + 1) % r.length]!) < 0.05));
+  const walls: GroundWall[] = [];
+  for (const w of v.walls.filter((x) => x.kind === 'core')) {
+    const a: P = [w.a.x, w.a.y], b: P = [w.b.x, w.b.y];
+    const ok = [0.1, 0.5, 0.9].every((s) => onRect([a[0] + (b[0] - a[0]) * s, a[1] + (b[1] - a[1]) * s]));
+    if (ok) { walls.push({ a, b, t: w.thicknessM, kind: 'core' }); continue; }
+    // nächste Kante eines Kernrechtecks (bis 1,5 m): Projektion der Wand darauf
+    let best: { p: P; q: P; d: number } | null = null;
+    for (const r of coreRects) for (let i = 0; i < r.length; i++) {
+      const e0 = r[i]!, e1 = r[(i + 1) % r.length]!, L = segLen([e0, e1]) || 1;
+      const ux = (e1[0] - e0[0]) / L, uy = (e1[1] - e0[1]) / L;
+      const s = (p: P) => Math.max(0, Math.min(L, (p[0] - e0[0]) * ux + (p[1] - e0[1]) * uy));
+      const d = (distSeg(a, e0, e1) + distSeg(b, e0, e1)) / 2;
+      const ang = Math.abs((b[0] - a[0]) * uy - (b[1] - a[1]) * ux) / (segLen([a, b]) || 1);
+      if (ang > 0.3 || d > 1.5 || (best && best.d <= d)) continue;
+      const s0 = Math.min(s(a), s(b)), s1 = Math.max(s(a), s(b));
+      if (s1 - s0 < 0.1) continue;
+      best = { p: [e0[0] + ux * s0, e0[1] + uy * s0], q: [e0[0] + ux * s1, e0[1] + uy * s1], d };
+    }
+    if (best) walls.push({ a: best.p, b: best.q, t: w.thicknessM, kind: 'core' });
+    else if (!coreRects.length) walls.push({ a, b, t: w.thicknessM, kind: 'core' });
+  }
   // offene Seiten des Kerns: zum Foyer bleiben sie offen (wie im Regelgeschoss zum Flur: Zugang), sonst schließt sie eine Kernwand
   const foyerOpen: { a: P; b: P; t: number }[] = [];
   for (const o of coreOpen) {
@@ -990,6 +1064,190 @@ export function narrowParts(ring: Ring, fr: Frame, w = NARROW_M): { parts: Ring[
       parts.push(unionRings(cells));
     }
   return { parts, narrow, wide };
+}
+
+/**
+ * Schmaler Streifen Gewerbe bzw. Restfläche längs der Fassade (Nutzer 12.12.2026: an der schiefen Ecke lag zwischen Müllraum, Foyer
+ * und Außenwand ein Gewerbestreifen von knapp 1 m, Hof- und Mülltür führten hinein statt ins Freie): im Rahmen der Fassadenkante
+ * bis FACADE_STRIP_M tief, dahinter schon ein anderer Raum (auch als Keil) – je Stück an den Raum dahinter (Abschnitt seiner Breite längs
+ * der Fassade).
+ * Außentüren, die danach nicht mehr in der Fassade liegen, rücken parallel auf sie.
+ */
+const FACADE_STRIP_M = 2.0;
+function facadeStrips(v: FpVariant, g: GroundFloorBlock): void {
+  const ol = v.outline.map((p) => [p.x, p.y] as P);
+  for (let i = 0; i < ol.length; i++) {
+    const a = ol[i]!, b = ol[(i + 1) % ol.length]!;
+    const L = segLen([a, b]);
+    if (L < 2) continue;
+    const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+    // Normale ins Haus
+    let nx = -uy, ny = ux;
+    const m: P = [(a[0] + b[0]) / 2 + nx * 0.3, (a[1] + b[1]) / 2 + ny * 0.3];
+    if (!insideRing(m, ol)) { nx = -nx; ny = -ny; }
+    const fe: Frame = {
+      L, D: FACADE_STRIP_M, u0: 0,
+      toUV: (p: PtM): P => [(p.x - a[0]) * ux + (p.y - a[1]) * uy, (p.x - a[0]) * nx + (p.y - a[1]) * ny],
+      toXY: (u: number, w: number): P => [a[0] + ux * u + nx * w, a[1] + uy * u + ny * w],
+    };
+    const uvOf = (p: P) => fe.toUV({ x: p[0], y: p[1] });
+    for (const r of [...g.rooms]) {
+      if (r.kind !== 'commercial' && !(r.kind === 'storage' && r.label === 'Ancillary room')) continue;
+      if (!g.rooms.includes(r)) continue;
+      // Abschnitte der Fassade, an denen der Raum an der Fassade liegt, in FACADE_STRIP_M + 0,1 m Tiefe aber schon ein anderer Raum
+      const spans: [number, number][] = [];
+      let from = -1;
+      for (let k = 0; k <= Math.ceil(L / 0.05); k++) {
+        const u = Math.min(L, k * 0.05);
+        const arm = u < L && insideRing(fe.toXY(u, 0.3), r.ring) && !insideRing(fe.toXY(u, FACADE_STRIP_M + 0.1), r.ring) && g.rooms.some((o) => o !== r && insideRing(fe.toXY(u, FACADE_STRIP_M + 0.1), o.ring));
+        if (arm && from < 0) from = u;
+        if (!arm && from >= 0) { if (u - from >= 0.8) spans.push([from, u]); from = -1; }
+      }
+      for (let [s0, s1] of spans) {
+        // bis in die Ecke (die Probe 30 cm vor der Fassade fällt dort aus dem Raum)
+        if (s0 < 0.5) s0 = -0.5;
+        if (s1 > L - 0.5) s1 = L + 0.5;
+        const p = clipTo(r.ring, [fe.toXY(s0, -0.2), fe.toXY(s1, -0.2), fe.toXY(s1, FACADE_STRIP_M + 0.1), fe.toXY(s0, FACADE_STRIP_M + 0.1)]);
+        if (!p || p.length < 3) continue;
+        const pa = Math.abs(area(p));
+        if (pa < 0.3) continue;
+        const cut = subtract(r.ring, p);
+        if (!cut || cut.length < 3 || Math.abs(Math.abs(area(cut)) - (Math.abs(area(r.ring)) - pa)) > 0.05) continue;
+        // Abschnitte längs der Fassade je Nachbarraum: nach der Lage der gemeinsamen Kante, Grenzen mittig dazwischen, lückenlos
+        const nbs = g.rooms
+          .filter((o) => o !== r && o.kind !== 'sanitary')
+          .map((o) => ({ o, seg: sharedSegments(p, o.ring, 0.05) }))
+          .filter((x) => x.seg.reduce((s2, y) => s2 + segLen(y), 0) >= 0.3)
+          .map(({ o, seg }) => { const us = seg.flat().map((y) => uvOf(y)[0]); return { o, lo: Math.min(...us), hi: Math.max(...us) }; })
+          .sort((x, y) => x.lo - y.lo);
+        const plan: { o: GroundRoom; piece: Ring }[] = [];
+        let rest: Ring | null = null;
+        // Grenze zwischen zwei Nachbarn: in der Flucht ihrer gemeinsamen Wand bis an die Fassade (Nutzer 12.12.2026: „keine
+        // abgeknickten Wände“ – rechtwinklig zur schiefen Fassade knickte die Wand um 5,6°), sonst mittig und rechtwinklig
+        const pc: P = [p.reduce((t, q) => t + q[0], 0) / p.length, p.reduce((t, q) => t + q[1], 0) / p.length];
+        const lineAt = (k: number): { c: P; d: P } => {
+          const segs = sharedSegments(nbs[k]!.o.ring, nbs[k + 1]!.o.ring, 0.05).filter((y) => segLen(y) >= 0.3);
+          let best: { c: P; d: P; dist: number } | null = null;
+          for (const y of segs) {
+            const l = segLen(y);
+            let d: P = [(y[1][0] - y[0][0]) / l, (y[1][1] - y[0][1]) / l];
+            if (Math.abs(d[0] * ux + d[1] * uy) > 0.5) continue;
+            if (d[0] * nx + d[1] * ny < 0) d = [-d[0], -d[1]];
+            const dist = Math.min(...y.map((q) => Math.hypot(q[0] - pc[0], q[1] - pc[1])));
+            if (!best || dist < best.dist) best = { c: y[0], d, dist };
+          }
+          if (best) return { c: best.c, d: best.d };
+          return { c: fe.toXY((nbs[k]!.hi + nbs[k + 1]!.lo) / 2, 0), d: [nx, ny] };
+        };
+        const lines = nbs.slice(0, -1).map((_, k) => lineAt(k));
+        const onL = (l: { c: P; d: P }, t: number): P => [l.c[0] + l.d[0] * t, l.c[1] + l.d[1] * t];
+        // Lage einer Grenzlinie längs der Fassade (Schnitt mit der Fassade)
+        const sOf = (l: { c: P; d: P }): number => { const q = uvOf(l.c); const dv = l.d[0] * nx + l.d[1] * ny; const du = l.d[0] * ux + l.d[1] * uy; return q[0] - (du * q[1]) / (dv || 1); };
+        const far: { c: P; d: P }[] = [{ c: fe.toXY(-1e3, 0), d: [nx, ny] }, { c: fe.toXY(1e3, 0), d: [nx, ny] }];
+        const ordered = lines.map((l, k) => ({ l, k, s: sOf(l) }));
+        if (ordered.some((x, k) => k && x.s <= ordered[k - 1]!.s)) continue;
+        nbs.forEach((x, k) => {
+          const L0 = k === 0 ? far[0]! : lines[k - 1]!, L1 = k === nbs.length - 1 ? far[1]! : lines[k]!;
+          const piece = clipTo(p, [onL(L0, -50), onL(L1, -50), onL(L1, 50), onL(L0, 50)]);
+          if (piece && piece.length >= 3 && Math.abs(area(piece)) >= 0.05) plan.push({ o: x.o, piece });
+        });
+        if (Math.abs(plan.reduce((s2, x) => s2 + Math.abs(area(x.piece)), 0) - pa) > 0.05) rest = p;
+        if (!plan.length || (rest && rest.length >= 3 && Math.abs(area(rest)) > 0.05)) continue;
+        if (!plan.every(({ o, piece }) => !!unionSolid(o.ring, piece))) continue;
+        for (const { o, piece } of plan) if (mergeInto(o, piece)) o.ring = cleanRing(o.ring);
+        r.ring = cleanRing(cut);
+        r.area = Math.abs(area(cut));
+      }
+    }
+  }
+  // Außentüren in die Fassade: auf die nächste Fassadenkante (bis FACADE_STRIP_M + 0,1 m, bis 10° schief – Keil), in ihrer Richtung
+  for (const d of g.doors) {
+    if (d.kind === 'inner') continue;
+    const dm: P = [(d.a[0] + d.b[0]) / 2, (d.a[1] + d.b[1]) / 2];
+    const dl = segLen([d.a, d.b]) || 1;
+    let best: { a: P; b: P; d: number } | null = null;
+    for (let i = 0; i < ol.length; i++) {
+      const a = ol[i]!, b = ol[(i + 1) % ol.length]!;
+      const L = segLen([a, b]) || 1;
+      const ux = (b[0] - a[0]) / L, uy = (b[1] - a[1]) / L;
+      if (Math.abs(((d.b[0] - d.a[0]) * uy - (d.b[1] - d.a[1]) * ux) / dl) > 0.18) continue;
+      const t = (dm[0] - a[0]) * ux + (dm[1] - a[1]) * uy;
+      if (t < dl / 2 + 0.2 || t > L - dl / 2 - 0.2) continue;
+      const off = Math.abs(-(dm[0] - a[0]) * uy + (dm[1] - a[1]) * ux);
+      if (off > FACADE_STRIP_M + 0.1 || (best && best.d <= off)) continue;
+      const sg = (d.b[0] - d.a[0]) * ux + (d.b[1] - d.a[1]) * uy >= 0 ? 1 : -1;
+      best = { a: [a[0] + ux * (t - (sg * dl) / 2), a[1] + uy * (t - (sg * dl) / 2)], b: [a[0] + ux * (t + (sg * dl) / 2), a[1] + uy * (t + (sg * dl) / 2)], d: off };
+    }
+    if (!best || best.d < 0.02) continue;
+    d.a = best.a;
+    d.b = best.b;
+  }
+}
+
+/**
+ * Spalt hinter einem Neben- oder Sanitärraum (Nutzer 12.12.2026: WC-Box 42 cm vor der Kernwand, 47-cm-Streifen Eingangshalle zwischen
+ * Nebenraum und Gewerbe bis an die Fassade): liegt parallel zu einer Seite des (rechteckigen) Raums in 2 bis 60 cm Abstand eine Kante
+ * – Kern, Umriss oder Raumgrenze –, die die Seite zu 90 % überdeckt, und gehört der Streifen dazwischen ganz zu einem Raum (Gewerbe,
+ * Foyer, Nebenraum), rückt die Seite bis dorthin; der Raum dahinter gibt den Streifen ab, wenn er dabei zusammenhängend bleibt.
+ */
+const GAP_MAX_M = 0.6;
+function closeGaps(v: FpVariant, g: GroundFloorBlock): void {
+  const fr = frameOf(v.outline);
+  const uvOf = (p: P): P => fr.toUV({ x: p[0], y: p[1] });
+  const kinds: ReadonlySet<GroundRoomKind> = new Set(['sanitary', ...NEEDS_DOOR]);
+  const outline = v.outline.map((p) => [p.x, p.y] as P);
+  for (const r of g.rooms.filter((x) => kinds.has(x.kind))) {
+    for (let side = 0; side < 4; side++) {
+      const q = r.ring.map(uvOf);
+      if (q.length !== 4) break;
+      const b = bboxUV(q);
+      // nur Rechtecke im Raster des Abschnitts
+      if (q.some((p) => [b.u0, b.u1].every((u) => Math.abs(p[0] - u) > 0.03) || [b.v0, b.v1].every((w) => Math.abs(p[1] - w) > 0.03))) break;
+      const alongU = side >= 2; // Seiten v0/v1 laufen längs u
+      const face = side === 0 ? b.u0 : side === 1 ? b.u1 : side === 2 ? b.v0 : b.v1;
+      const dir = side % 2 === 0 ? -1 : 1;
+      const [s0, s1] = alongU ? [b.u0, b.u1] : [b.v0, b.v1];
+      let best = Infinity;
+      const rings = [...g.rooms.filter((o) => o !== r).map((o) => o.ring), ...g.stairs, ...g.landings, ...g.lifts, outline];
+      for (const ring of rings)
+        for (let i = 0; i < ring.length; i++) {
+          const a = uvOf(ring[i]!), e = uvOf(ring[(i + 1) % ring.length]!);
+          const k = alongU ? 1 : 0, o = alongU ? 0 : 1;
+          // parallel bis 0,6° (Kern und Abschnitt sind an schiefen Ecken um Zehntelgrad verdreht)
+          const span = Math.abs(e[o] - a[o]);
+          if (span < 0.3 || Math.abs(a[k] - e[k]) > 0.01 * span) continue;
+          const lo = Math.max(s0, Math.min(a[o], e[o])), hi = Math.min(s1, Math.max(a[o], e[o]));
+          if (hi - lo < 0.9 * (s1 - s0)) continue;
+          const at = (x: number) => a[k] + ((e[k] - a[k]) * (x - a[o])) / (e[o] - a[o]);
+          const dl = (at(lo) - face) * dir, dh = (at(hi) - face) * dir;
+          const d = Math.min(dl, dh), d2 = Math.max(dl, dh);
+          if (d < 0.02 || d2 > GAP_MAX_M || d >= best) continue;
+          best = d;
+        }
+      if (!Number.isFinite(best)) continue;
+      const nb: R = { ...b };
+      if (side === 0) nb.u0 -= best; else if (side === 1) nb.u1 += best; else if (side === 2) nb.v0 -= best; else nb.v1 += best;
+      const st: R = side === 0 ? { ...b, u0: b.u0 - best, u1: b.u0 } : side === 1 ? { ...b, u0: b.u1, u1: b.u1 + best } : side === 2 ? { ...b, v0: b.v0 - best, v1: b.v0 } : { ...b, v0: b.v1, v1: b.v1 + best };
+      const strip: Ring = [fr.toXY(st.u0, st.v0), fr.toXY(st.u1, st.v0), fr.toXY(st.u1, st.v1), fr.toXY(st.u0, st.v1)];
+      const c = fr.toXY((st.u0 + st.u1) / 2, (st.v0 + st.v1) / 2);
+      const host = g.rooms.find((o) => o !== r && insideRing(c, o.ring));
+      if (!host) continue;
+      // (an einer schiefen Fassade ragt der Streifen mit einer Spitze aus dem Haus: nur der Teil im Raum dahinter)
+      const piece = clipTo(strip, host.ring);
+      const sa = ra(st), pa = piece ? Math.abs(area(piece)) : 0;
+      if (!piece || piece.length < 3 || pa < 0.85 * sa) continue;
+      const cut = subtract(host.ring, piece);
+      if (!cut || cut.length < 3 || Math.abs(Math.abs(area(cut)) - (Math.abs(area(host.ring)) - pa)) > 0.02) continue;
+      const grown = pa > sa - 0.01 ? [fr.toXY(nb.u0, nb.v0), fr.toXY(nb.u1, nb.v0), fr.toXY(nb.u1, nb.v1), fr.toXY(nb.u0, nb.v1)] as Ring : unionSolid(r.ring, piece);
+      if (!grown) continue;
+      host.ring = cleanRing(cut);
+      host.area = Math.abs(area(host.ring));
+      r.ring = cleanRing(grown);
+      r.area = Math.abs(area(r.ring));
+      // (kein Rechteck mehr: weitere Seiten bleiben)
+      if (r.ring.length !== 4) break;
+    }
+  }
 }
 
 /**
@@ -1291,13 +1549,25 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
   if (inner.length < 3) return null;
   const dRing = (p: P, r: Ring) => (insideRing(p, r) ? 0 : Math.min(...r.map((a, i) => distSeg(p, a, r[(i + 1) % r.length]!))));
   const others = v.cores.filter((k) => k !== c).map(innerOf).filter((r) => r.length >= 3);
-  const ws = (v.walls ?? []).filter((w) => {
-    if (w.kind !== 'core') return false;
+  // Kernwände aus dem Bauteilmodell, wie das Regelgeschoss sie zeichnet (Nutzer 12.12.2026: an der schiefen Ecke weicht die Liste
+  // `walls` um einige Grad vom Modell ab, EG und UG standen neben dem Kern darüber), samt Schachtwand an der Rückseite; ohne Modell `walls`
+  const fromModel = (parseFpModel(v) ?? []).flatMap((part) =>
+    part.walls
+      .filter((w) => w.kind === 'kern' || (w.kind === 'schacht' && w.thickness > 0))
+      .map((w) => {
+        const a = fpModelToBuilding(part.frame, w.a), b = fpModelToBuilding(part.frame, w.b);
+        return { a: { x: a.x, y: a.y }, b: { x: b.x, y: b.y }, thicknessM: w.thickness, kind: w.kind === 'kern' ? 'core' : 'shaft' };
+      }),
+  );
+  const pool = fromModel.some((w) => w.kind === 'core') ? fromModel : (v.walls ?? []).map((w) => ({ a: w.a, b: w.b, thicknessM: w.thicknessM, kind: w.kind as string }));
+  const ws = pool.filter((w) => {
+    if (w.kind !== 'core' && w.kind !== 'shaft') return false;
     const m: P = [(w.a.x + w.b.x) / 2, (w.a.y + w.b.y) / 2];
     const d = dRing(m, inner);
+    if (w.kind === 'shaft') return d < 1 && others.every((o) => dRing(m, o) > d) && pool.some((c) => c.kind === 'core' && [c.a, c.b].some((q) => [w.a, w.b].some((e) => Math.hypot(q.x - e.x, q.y - e.y) < 0.05)));
     return d < 3 && others.every((o) => dRing(m, o) > d);
   });
-  const ts = ws.map((w) => w.thicknessM).sort((a, b) => a - b);
+  const ts = ws.filter((w) => w.kind === 'core').map((w) => w.thicknessM).sort((a, b) => a - b);
   const t = ts.length ? ts[Math.floor(ts.length / 2)]! : 0.25;
   const segs = ws.map((w) => [[w.a.x, w.a.y] as P, [w.b.x, w.b.y] as P] as [P, P]);
   if (segs.length >= 2) {
@@ -1340,6 +1610,7 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
         let d = Math.abs(a2 - a1); if (d > Math.PI) d = 2 * Math.PI - d;
         if (d < (3 * Math.PI) / 180) ring.splice(k, 1); else k++;
       }
+      ring = rectifyCore(ring, c);
       const open: [P, P][] = [];
       for (let i = 0; i < ring.length; i++) {
         const A = ring[i]!, B = ring[(i + 1) % ring.length]!;
@@ -1350,6 +1621,48 @@ export function coreAxis(v: FpVariant, c: FpVariant['cores'][number]): { ring: R
   }
   const ring = offsetConvex(inner, t / 2);
   return { ring, t, open: ring.map((a, i) => [a, ring[(i + 1) % ring.length]!] as [P, P]) };
+}
+
+/** Viereck mit zwei benachbarten rechten Ecken, die beiden anderen bis 12° schief: Kern mit einer schrägen Seite (Rückwand) */
+export function oneSkewSide(ring: readonly P[]): boolean {
+  if (ring.length !== 4) return false;
+  const ang = (a: P, b: P) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const dev = ring.map((p, i) => {
+    const q = ring[(i + 1) % 4]!, r = ring[(i + 2) % 4]!;
+    const d = Math.abs(ang(p, q) - ang(q, r)) % Math.PI;
+    return Math.abs(d - Math.PI / 2);
+  });
+  const ok = (Math.PI * 1.5) / 180, max = (Math.PI * 12) / 180;
+  return dev.some((d, i) => d < ok && dev[(i + 1) % 4]! < ok && dev[(i + 2) % 4]! < max && dev[(i + 3) % 4]! < max);
+}
+
+/**
+ * Kernumriss als Rechteck in der Richtung von Podest und Lauf (Nutzer 11.12.2026: „Treppenhaus im EG hat merkwürdige Nischen statt
+ * ein einfaches Rechteck“, „Trapez Treppenhaus im UG“): steht eine Kernwand schief (Ausgleich einer schiefen Ecke in Stufe 3), umfasst
+ * das Rechteck alle Achspunkte – EG und UG zeichnen den Kern rechtwinklig. Rechtwinklige Umrisse bleiben unverändert.
+ */
+function rectifyCore(ring: Ring, c: FpVariant['cores'][number]): Ring {
+  if (ring.length < 3) return ring;
+  const ang = (a: P, b: P) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const right = ring.length === 4 && ring.every((p, i) => {
+    const q = ring[(i + 1) % 4]!, r = ring[(i + 2) % 4]!;
+    let d = Math.abs(ang(p, q) - ang(q, r)) % Math.PI;
+    d = Math.abs(d - Math.PI / 2);
+    return d < (1.5 * Math.PI) / 180;
+  });
+  if (right) return ring;
+  // nur eine Seite schräg (Rückwand am Podest bzw. Schacht, Nutzer 12.12.2026: „dürfen schräg sein, alle anderen Wände der Kerne immer
+  // rechtwinklig“): der Kern bleibt wie im Regelgeschoss – ein umschließendes Rechteck stünde als zweite Wand neben der schrägen
+  if (oneSkewSide(ring)) return ring;
+  const src = (c.landing?.length >= 3 ? c.landing : c.stair).map((p) => [p.x, p.y] as P);
+  let best = 0, th = 0;
+  for (let i = 0; i < src.length; i++) { const a = src[i]!, b = src[(i + 1) % src.length]!; const l = Math.hypot(b[0] - a[0], b[1] - a[1]); if (l > best) { best = l; th = ang(a, b); } }
+  const ux = Math.cos(th), uy = Math.sin(th);
+  const us = ring.map((p) => p[0] * ux + p[1] * uy), vs = ring.map((p) => -p[0] * uy + p[1] * ux);
+  const u0 = Math.min(...us), u1 = Math.max(...us), v0 = Math.min(...vs), v1 = Math.max(...vs);
+  const at = (u: number, v: number): P => [u * ux - v * uy, u * uy + v * ux];
+  const out: Ring = [at(u0, v0), at(u1, v0), at(u1, v1), at(u0, v1)];
+  return area(out) * area(ring) < 0 ? out.reverse() : out;
 }
 
 const distSeg = (p: P, a: P, b: P): number => {

@@ -14,7 +14,7 @@ const GEOM = JSON.parse(readFileSync(new URL('./__fixtures__/eck84-o84-70.json',
 describe('spitze 84°-Ecke', () => {
   it('Bauteilmodell statt Übergang: keine geknickten Wände, keine Löcher, Möbel rechtwinklig', () => {
     initData();
-    const g = blockToGenInputs(GEOM, { state: 'SN', effort: 'normal' });
+    const g = blockToGenInputs(GEOM, { state: 'SN', effort: 'normal', skewCoreInner: false }); // wie der Rückfall des Servers: an der 84°-Ecke plant der angerückte Eckkern nicht
     expect(g.ok).toBe(true);
     if (!g.ok) return;
     const p = g.parts[0]!;
