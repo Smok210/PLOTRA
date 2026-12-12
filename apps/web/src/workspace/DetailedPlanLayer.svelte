@@ -277,9 +277,11 @@
           {#if editing}<path data-fp-lock="noref" d={x.k === 'poly' ? d(x.p) : line(x.p)} fill="none" stroke="transparent" stroke-width="6" vector-effect="non-scaling-stroke" pointer-events="stroke" />{/if}
         {/each}
       {/if}
-      <!-- Wände: weiß mit Kontur (erst Konturen aller Stücke, dann die weißen Flächen); Stücke je Bauteil mit Kennung -->
-      {#each M.walls as w, i (i)}<path d={d(w.ring)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(w.dark)} stroke-linejoin="miter" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
-      {#each M.extraWalls as x, i (i)}<path d={d(x.p)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(DARK.has(x.s))} stroke-linejoin="miter" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+      <!-- Wände: weiß mit Kontur (erst Konturen aller Stücke, dann die weißen Flächen); Stücke je Bauteil mit Kennung. Gehrung bis 2:
+           rechte Winkel bleiben scharf, an spitzen Ecken (schräg endende Wand) ragte die Spitze der Kontur sichtbar aus der Wand -->
+      {#each M.walls as w, i (i)}<path d={d(w.ring)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(w.dark)} stroke-linejoin="miter" stroke-miterlimit="2" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+      {#each M.extraWalls as x, i (i)}<path d={d(x.p)} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(DARK.has(x.s))} stroke-linejoin="miter" stroke-miterlimit="2" vector-effect="non-scaling-stroke" pointer-events="none" />{/each}
+      {#each M.fills ?? [] as f, i (i)}<path d={f.map(d).join(' ')} fill={PAL.white} fill-rule="evenodd" stroke="none" pointer-events="none" />{/each}
       {#each M.walls as w, i (i)}<path data-fp={w.id} data-fp-lock={pieceLock(w.kind)} d={d(w.ring)} fill={PAL.white} stroke="none" />{/each}
       {#each M.extraWalls as x, i (i)}<path data-fp={x.e} data-fp-lock={extraLock(itemIndex, x.e)} d={d(x.p)} fill={PAL.white} stroke="none" />{/each}
       {#if editing}

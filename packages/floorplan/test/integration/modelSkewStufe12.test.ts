@@ -88,7 +88,9 @@ describe('Bauteilmodell im Gebäuderahmen in Stufe 1 und 2 (Dok. 53 E5)', () => 
         };
         for (const r of md.rooms) if (!rings.some((ring) => inside({ x: r.at[0], y: r.at[1] }, ring))) bad.push(`#${i} Raum ${r.id} ${r.type}: Punkt außerhalb aller Räume`);
       });
-      expect(checked, `keine Variante in Stufe ${stage}: ${placed.variants.map((v) => v.skewStage).join(',')}`).toBeGreaterThan(0);
+      // Mickten seit 12.12.2026 im Bauteilmodell (Stufe 4): ohne keilförmige Wand nähme in Stufe 2 das WC den Keil auf (TRAPEZ)
+      if (stage === 2 && !checked) expect(placed.variants.every((v) => v.skewStage === 4), placed.variants.map((v) => v.skewStage).join(',')).toBe(true);
+      else expect(checked, `keine Variante in Stufe ${stage}: ${placed.variants.map((v) => v.skewStage).join(',')}`).toBeGreaterThan(0);
       expect(bad, bad.slice(0, 25).join('\n')).toEqual([]);
     }, 900_000);
   }

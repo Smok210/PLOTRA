@@ -321,7 +321,15 @@ const PACKAGE_VERSION = '0.1.0';
 /* 70 (Nutzer 12.12.2026: „Knicke aus Kernwand entfernen bzw. Podest“) = Stufe 3: Podest, Treppe (Zwischenpodest) und Schacht der
  *    Zeichnung rücken bis an die Innenseite der schrägen Kern-/Schachtwand (model.ts alignToBackWall).
  */
-const DTO_REVISION = 70;
+/* 71 (Nutzer 12.12.2026: „Teste die rechtwinkliche Ecklösung und rutsche den Kern weiter zur Straße. Podesttiefe sollte gleich
+ *    Treppenbreite sein“) = schiefe Ecke mit festem Eckkern: der Kern rückt an die Innenkante beider Fassaden (GenInput.coreInnerFlush,
+ *    gen/floor/plate.ts snapCoreToFacadeInner), quer zum Podest als Ganzes, das Podest wird bis auf die Laufbreite kürzer. Die
+ *    Kernwandachse liegt eine halbe Kernwand vor der Innenkante: die Kernwände setzen die Fassadenwände gerade fort, Schachtecke und
+ *    Innenecke der Fassade treffen sich („Die beiden rot markierten Ecken müssen sich treffen“). Der Kern bleibt beim Zurückdrehen
+ *    rechtwinklig (Stufe 1, skew.ts: Kernecke auf die zurückgedrehte Fassade, Wandköpfe als Ganzes, Fassadenecke nur von Fassaden
+ *    verlängert), den Keil nehmen die Wohnungen dahinter auf.
+ */
+const DTO_REVISION = 71;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';
@@ -589,7 +597,9 @@ function skewTryStage(v: unknown, skew: readonly SkewBend[], rules: SkewRules | 
   const violations = [...c.violations];
   const before = countByRule(checkPlanDTO(v as FloorPlanVariantDTO));
   const nowAll = checkPlanDTO(after as FloorPlanVariantDTO);
-  const trapezDiele = stage === 2 ? nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code)) : [];
+  // Diele und Flur dürfen auch in Stufe 1 trapezförmig werden: den Keil nimmt der Raum auf, nicht eine keilförmige Wand (Nutzer
+  // 12.12.2026: „Diele wird schief“, wo ein Abstell zwischen Kern und Diele liegt); die Keilbreite begrenzt skew.ts (SERVICE_WEDGE_MAX)
+  const trapezDiele = nowAll.filter((x) => x.rule === 'TRAPEZ' && STAGE2_TRAPEZ.has(x.code));
   const now = nowAll.filter((x) => !trapezDiele.includes(x));
   const cnt = countByRule(now);
   for (const r of SKEW_DTO_RULES) {

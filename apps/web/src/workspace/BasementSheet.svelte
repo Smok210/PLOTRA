@@ -323,7 +323,7 @@
           <mask id="ug-no-core-walls" maskUnits="userSpaceOnUse" x={box.minX - 100} y={box.minY - 100} width={box.maxX - box.minX + 200} height={box.maxY - box.minY + 200}>
             <rect x={box.minX - 100} y={box.minY - 100} width={box.maxX - box.minX + 200} height={box.maxY - box.minY + 200} fill="white" />
             {#each [...lv.cores, ...lv.otherCores] as r, i (i)}
-              <path d={d(r)} fill="black" stroke="black" stroke-width={WALL + 2 * WALL_EDGE + 0.1} stroke-linejoin="miter" />
+              <path d={d(r)} fill="black" stroke="black" stroke-width={WALL + 2 * WALL_EDGE + 0.1} stroke-linejoin="miter" stroke-miterlimit="2" />
             {/each}
           </mask>
         </defs>
@@ -383,10 +383,10 @@
           {/each}
           <g mask="url(#ug-no-core-walls)">
             {#each areas as r, i (i)}
-              <path d={d(r.ring)} fill="none" stroke={PAL.graphite100} stroke-width={WALL + 2 * WALL_EDGE} stroke-linejoin="miter" />
+              <path d={d(r.ring)} fill="none" stroke={PAL.graphite100} stroke-width={WALL + 2 * WALL_EDGE} stroke-linejoin="miter" stroke-miterlimit="2" />
             {/each}
             {#each areas as r, i (i)}
-              <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" />
+              <path d={d(r.ring)} fill="none" stroke={PAL.white} stroke-width={WALL} stroke-linejoin="miter" stroke-miterlimit="2" />
             {/each}
           </g>
           {#each doors as dr, i (i)}

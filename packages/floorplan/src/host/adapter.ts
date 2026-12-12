@@ -133,6 +133,8 @@ export interface ProjectSettings {
    * ersten Schenkels nur ohne Reserve planbar). Die Regelprüfung nach dem Zurückdrehen (skewAcceptor) bleibt in beiden Fällen.
    */
   skewReserve?: boolean;
+  /** false: Eckkern an schiefen Ecken nicht an die Fassadeninnenkante (Rückfall des Servers, wenn mit angerücktem Kern nichts plant) */
+  skewCoreInner?: boolean;
   /**
    * Schiefe Ecken: Gelenkdaten an den Generator (GenInput.skewJoints, Kosten gegen Ketten aus Nebenräumen, gen/unit/skewJoint.ts).
    * Standard: aus. Grund (Prüfung 17.11.2026): die so erreichten Pläne der Stufe 2 haben an 96°-Ecken Löcher zwischen Eckraum und
@@ -1210,7 +1212,8 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
       const k = pi === 0 ? skewRoomMinScale(lg.bends) : 1;
       const reserve = k > 1 && project.skewReserve !== false;
       if (reserve) reserved = true;
-      const { coreFacadeFlush: _flush, ...plain } = a.input; // zurückgedrehte Ecke: Kern wie in der Teilung (die Stufen rechnen mit ihm)
+      const { coreFacadeFlush: _flush, ...plain0 } = a.input; // zurückgedrehte Ecke: Kern an die Fassadeninnenkante (Nutzer 12.12.2026)
+      const plain = _flush && process.env['SKEW_CORE_INNER'] !== '0' && project.skewCoreInner !== false ? { ...plain0, coreInnerFlush: true } : plain0;
       const input0 = reserve ? { ...plain, options: { ...(plain.options ?? {}), skewRoomMinScale: k } } : plain;
       const joints = project.skewChains === true ? skewJointsOf(lg.bends, a.frame) : [];
       const input = joints.length ? { ...input0, skewJoints: joints } : input0;
@@ -1248,7 +1251,8 @@ export function blockToGenInputs(block: BlockGeometry, project: ProjectSettings)
         // spitzes Gelenk: Reserve auf die Mindestmaße der Räume (sie schrumpfen beim Zurückdrehen), siehe skewRoomMinScale
         const k = skewRoomMinScale(r.bends);
         const reserve = k > 1 && project.skewReserve !== false;
-        const { coreFacadeFlush: _flush, ...plain } = a.input; // zurückgedrehte Ecke: Kern wie in der Teilung (die Stufen rechnen mit ihm)
+        const { coreFacadeFlush: _flush, ...plain0 } = a.input; // zurückgedrehte Ecke: Kern an die Fassadeninnenkante (Nutzer 12.12.2026)
+      const plain = _flush && process.env['SKEW_CORE_INNER'] !== '0' && project.skewCoreInner !== false ? { ...plain0, coreInnerFlush: true } : plain0;
         const input0 = reserve ? { ...plain, options: { ...(plain.options ?? {}), skewRoomMinScale: k } } : plain;
         const joints = project.skewChains === true ? skewJointsOf(r.bends, a.frame) : [];
         const input = joints.length ? { ...input0, skewJoints: joints } : input0;

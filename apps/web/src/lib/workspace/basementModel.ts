@@ -264,6 +264,107 @@ export function straighten(r: readonly (readonly number[])[], tol: number, ang =
  * Grad gegeneinander drehen (gezeichneter Garagenumriss neben der Hausflucht), entfällt, wenn er höchstens 1 m neben der Geraden
  * seiner Nachbarn liegt und Häuser und Kerne innerhalb bleiben
  */
+/** halbe Mindestbreite eines Raumteils: schmalere Streifen entfallen */
+const THIN_HALF = 0.3;
+const mm3 = (x: number): number => Math.round(x * 1000) / 1000;
+/** geschlossen, auf mm gerundet, ohne doppelte Nachbarpunkte (polygon-clipping scheitert sonst an Kanten der Länge 0) */
+function closedMM(r: readonly (readonly number[])[]): Polygon {
+  const q = r.map((p) => [mm3(p[0]!), mm3(p[1]!)] as [number, number]).filter((p, i, a) => { const o = a[(i + a.length - 1) % a.length]!; return p[0] !== o[0] || p[1] !== o[1]; });
+  return q.length ? [[...q, [q[0]![0], q[0]![1]]]] : [[]];
+}
+/** Band der Breite 2d um jede Kante samt Ecken (Achteck) */
+function edgeBand(r: readonly (readonly number[])[], d: number): Polygon[] {
+  const out: Polygon[] = [];
+  for (let i = 0; i < r.length; i++) {
+    const a = r[i]!, b = r[(i + 1) % r.length]!;
+    const L = Math.hypot(b[0]! - a[0]!, b[1]! - a[1]!);
+    if (L > 1e-6) {
+      const nx = (-(b[1]! - a[1]!) / L) * d, ny = ((b[0]! - a[0]!) / L) * d;
+      out.push(closedMM([[a[0]! + nx, a[1]! + ny], [b[0]! + nx, b[1]! + ny], [b[0]! - nx, b[1]! - ny], [a[0]! - nx, a[1]! - ny]]));
+    }
+    out.push(closedMM(Array.from({ length: 8 }, (_, k) => [a[0]! + d * Math.cos((k * Math.PI) / 4), a[1]! + d * Math.sin((k * Math.PI) / 4)])));
+  }
+  return out;
+}
+/**
+ * Raum ohne Teile schmaler als 2d (Öffnung: um d schrumpfen, um d wachsen, auf den Raum begrenzt; der größte Teil bleibt). Unverändert,
+ * wenn nichts Nennenswertes entfällt, mehr als ein Drittel entfiele oder das Verschneiden scheitert.
+ */
+export function dropThin(r: Ring, d: number): Ring {
+  try {
+    const R = closedMM(r);
+    const pc = polygonClipping;
+    // schrittweise vereinigt und nach jedem Schritt auf mm gerundet: in einem Zug scheitert polygon-clipping an fast gleichen Punkten
+    const rnd = (mp: Polygon[]): Polygon[] => mp.map((pg) => pg.map((ring) => closedMM(ring.slice(0, -1))[0]!).filter((x) => x.length >= 4)).filter((pg) => pg.length);
+    const unite = (ps: Polygon[]): Polygon[] => ps.reduce<Polygon[]>((acc, p) => rnd(acc.length ? pc.union(acc as never, p) : [p]), []);
+    const eroded = rnd(pc.difference(R, unite(edgeBand(r, d)) as never));
+    if (!eroded.length) return r;
+    const grown = unite([...eroded, ...eroded.flatMap((pg) => pg.flatMap((ring) => edgeBand(ring.slice(0, -1), d)))]);
+    const best = pc.intersection(R, grown as never).map((pg) => pg[0]!).sort((x, y) => Math.abs(area2(y)) - Math.abs(area2(x)))[0];
+    if (!best || best.length < 4) return r;
+    const a0 = Math.abs(area2(r)), a1 = Math.abs(area2(best));
+    if (a1 < (2 / 3) * a0 || a0 - a1 < 0.3) return r;
+    const pts = best.slice(0, -1).map((x) => rp([x[0], x[1]]));
+    return (area2(pts) < 0 ? pts.reverse() : pts) as Ring;
+  } catch {
+    return r;
+  }
+}
+
+/** längste Kante einer Zickzack-Kette an einer Ecke (m) und größte Länge der ganzen Kette */
+const ZIG_EDGE = 0.45, ZIG_CHAIN = 0.9;
+/**
+ * Zickzack aus kurzen Kanten zwischen zwei langen Kanten (Nutzer 12.12.2026: „Solche unsauberen Anschlüsse müssen vermieden werden“ –
+ * an der Innenecke einer schiefen Ecke trat der Kern um eine Wandstärke vor den begradigten Umriss, das Vereinen ließ drei schräge
+ * Stummel stehen). Laufen beide langen Kanten parallel, wird die Kette ein rechtwinkliger Absatz (erste Kante bis zum Lot vom Anfang
+ * der zweiten), sonst der Schnittpunkt beider Kanten. Nur wenn sich die Fläche dabei um höchstens 0,3 m² ändert.
+ */
+export function squareZigzags(r: Ring): Ring {
+  let pts = [...r] as Pt[];
+  for (let it = 0; it < 8; it++) {
+    const n = pts.length;
+    if (n < 5) break;
+    const L = (i: number) => len(sub(pts[(i + 1) % n]!, pts[i % n]!));
+    let done = false;
+    for (let i = 0; i < n && !done; i++) {
+      // Kante i lang, dann k ≥ 2 kurze Kanten, dann Kante i+k+1 lang
+      if (L(i) < 1) continue;
+      let k = 0, sum = 0;
+      while (k < n - 3 && L(i + 1 + k) < ZIG_EDGE) { sum += L(i + 1 + k); k++; }
+      if (k < 2 || sum > ZIG_CHAIN || L(i + 1 + k) < 1) continue;
+      const a0 = pts[i % n]!, a1 = pts[(i + 1) % n]!, b0 = pts[(i + 1 + k) % n]!, b1 = pts[(i + 2 + k) % n]!;
+      const u = sub(a1, a0), v = sub(b1, b0);
+      const lu = len(u), lv = len(v);
+      const du: Pt = [u[0] / lu, u[1] / lu], dv: Pt = [v[0] / lv, v[1] / lv];
+      const cr = cross(du, dv);
+      let repl: Pt[];
+      if (Math.abs(cr) < 0.035) {
+        // parallel: Lot von b0 auf die Linie a0–a1
+        const t = dot(sub(b0, a0), du);
+        const X: Pt = [a0[0] + du[0] * t, a0[1] + du[1] * t];
+        if (t < lu - 0.05 || len(sub(X, b0)) < 0.02) continue;
+        repl = [X, b0];
+      } else {
+        const t = cross(sub(b0, a0), dv) / cross(du, dv);
+        const X: Pt = [a0[0] + du[0] * t, a0[1] + du[1] * t];
+        if (len(sub(X, a1)) > ZIG_CHAIN || len(sub(X, b0)) > ZIG_CHAIN) continue;
+        repl = [X];
+      }
+      const idx = new Set(Array.from({ length: k + 1 }, (_, j) => (i + 1 + j) % n));
+      const next: Pt[] = [];
+      for (let j = 0; j < n; j++) {
+        if (j === (i + 1) % n) next.push(...repl);
+        if (!idx.has(j)) next.push(pts[j]!);
+      }
+      if (Math.abs(Math.abs(area2(next)) - Math.abs(area2(pts))) > 0.3) continue;
+      pts = next;
+      done = true;
+    }
+    if (!done) break;
+  }
+  return pts.length === r.length && pts.every((p, i) => p === r[i]) ? r : (pts as Ring);
+}
+
 export function flattenKnicks(r: Ring, keep: readonly Ring[]): Ring {
   let pts = [...r] as Pt[];
   const inside = keep.flatMap((k) => (k as Pt[]).filter((p) => pointInRing(p as P, r)));
@@ -322,6 +423,21 @@ function snapRooms(lv: BasementLevel): BasementLevel {
     try { const c = biggest(polygonClipping.intersection(closed(room.ring), closed(outline[0]!))); return c ? { ...room, ring: c } : room; } catch { return room; }
   };
   lv = { ...lv, rooms: lv.rooms.map(clip), otherRooms: lv.otherRooms.map(clip) };
+  // schmale Arme der Nebenräume (Nutzer 12.12.2026: „Im UG den dünnen Raumstreifen neben dem Kern löschen“): Teile unter 0,6 m Breite
+  // entfallen, z. B. ein 20 cm breiter Streifen zwischen gedrehtem Kern und Fassadenflucht
+  lv = { ...lv, rooms: lv.rooms.map((r) => { const t = dropThin(r.ring, THIN_HALF); return t === r.ring ? r : { ...r, ring: t, area: Math.abs(area2(t as never)) }; }) };
+  // Zickzack an Ecken (Kern vor der Außenwand) rechtwinklig
+  const sq = <T extends { ring: Ring }>(x: T): T => { const t = squareZigzags(x.ring); return t === x.ring ? x : { ...x, ring: t, ...('area' in x ? { area: Math.abs(area2(t as never)) } : {}) }; };
+  // Punkte in der Flucht (Rest eines versetzten Kerns, wenige Zentimeter) entfallen – sonst eine Spitze an der Gehrung der kurzen Wand
+  const inLine = (r: Ring): Ring => {
+    const pts = (r as Pt[]).filter((p, i, a) => {
+      const q = a[(i - 1 + a.length) % a.length]!, n = a[(i + 1) % a.length]!;
+      const u = sub(p, q), v = sub(n, p);
+      return !(len(u) > 1e-9 && len(v) > 1e-9 && Math.abs(cross(u, v)) / (len(u) * len(v)) < 0.02 && dot(u, v) > 0);
+    });
+    return pts.length === r.length || pts.length < 3 ? r : (pts as Ring);
+  };
+  lv = { ...lv, outline: lv.outline.map((r) => inLine(squareZigzags(r))), cores: lv.cores.map(inLine), rooms: lv.rooms.map(sq), otherRooms: lv.otherRooms.map(sq) };
   const targets: Ln[] = [...outline.flatMap((r) => linesOf(r)), ...lv.cores.flatMap((r) => linesOf(r))];
   const flush: Ln[] = lv.coreDraw.some((c) => c.style === 'wallCore') ? lv.cores.flatMap((r) => linesOf(inset(r, CORE_WALL))) : [];
   const snapRing = (r: Ring, withFlush = true): Ring => {
@@ -542,6 +658,31 @@ function buildVariant(lv0: BasementLevel, wallT: number, fixedSpots: readonly Ri
    return any;
   };
   pruneStubs();
+  // zwei Stücke derselben Art in einer Flucht, deren gemeinsames Ende keine weitere Wand trifft, werden eins (Nutzer 12.12.2026: „Auf
+  // den Bildern sieht es immer noch nicht richtig aus“ – ein 4 cm langes Stück an der Kernecke stand mit seiner Gehrung als Spitze vor)
+  for (let it = 0; it < 50; it++) {
+    const near = (p: Pt, q: Pt) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.005;
+    let found: [FpModelWall, FpModelWall, Pt] | null = null;
+    for (const x of walls0) {
+      if (x.id.startsWith('w')) continue;
+      for (const y of walls0) {
+        if (y === x || y.id.startsWith('w') || y.kind !== x.kind || Math.abs(y.thickness - x.thickness) > 1e-6) continue;
+        const p = near(x.b, y.a) || near(x.b, y.b) ? x.b : near(x.a, y.a) || near(x.a, y.b) ? x.a : null;
+        if (!p) continue;
+        const u = sub(x.b, x.a), v = sub(y.b, y.a);
+        if (Math.abs(cross(u, v)) / (len(u) * len(v) || 1) > 0.005) continue;
+        const touches = walls0.some((o) => o !== x && o !== y && (near(o.a, p) || near(o.b, p) || (() => { const l = lineDist(p, o.a, o.b); return l.d < 0.01 && l.s > 0 && l.s < 1; })()));
+        if (touches) continue;
+        found = [x, y, p];
+        break;
+      }
+      if (found) break;
+    }
+    if (!found) break;
+    const [x, y, p] = found;
+    const a = near(x.a, p) ? x.b : x.a, b = near(y.a, p) ? y.b : y.a;
+    walls0 = walls0.filter((w) => w !== y).map((w) => (w === x ? { ...w, a, b } : w));
+  }
   // Innenwände dicht neben einer Außenwand (Raumkante des Bands 20 cm neben der Fassade): der Streifen dazwischen hat keine lichte
   // Fläche, sein Raum fand im Graphen keine Fläche, und der Editor lehnte im ganzen UG jede Änderung ab (Nutzer 11.12.2026: „Wände im
   // UG lassen sich nicht löschen“) – solche Wände entfallen, wenn sie auf ganzer Länge an Außenwänden liegen

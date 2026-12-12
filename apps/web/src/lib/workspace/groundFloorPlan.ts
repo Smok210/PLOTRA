@@ -302,7 +302,27 @@ function wingOnce(v: FpVariant, needs: GroundFloorNeeds, share: number, opts: { 
   // (die Schächte bestimmen nur das Band am Kern; gezeichnet werden sie im EG nicht, ihre Fläche geht an den Raum daneben)
   const shaftR = v.shafts.map((s) => bboxUV(uv(s)));
   let cores: R[] = v.cores.map((c) => bboxUV(uv([...c.stair, ...c.landing, ...(c.lift ?? [])])));
-  for (let i = 0; i < cores.length; i++) for (const s of shaftR) if (near(cores[i]!, s, 0.6)) cores[i] = union(cores[i]!, s);
+  // nur Schächte ganz neben dem Kern (zu 90 % in seiner Breite bzw. Tiefe); ein Schacht hinter der Kernecke auf der Achse der
+  // Trennwand vergrößerte das Kernrechteck in beide Richtungen, die Wand daneben sprang um 12,5 cm (Nutzer 12.12.2026: „Versatz der Wand an
+  // der anderen Ecke“)
+  // (geprüft im Raster des Kerns: an einer schiefen Ecke steht er gedreht im Raster des Flügels)
+  const beside = (core: readonly PtM[], sh: readonly PtM[]): boolean => {
+    let best = 0, ex = 1, ey = 0;
+    for (let k = 0; k < core.length; k++) {
+      const a = core[k]!, b = core[(k + 1) % core.length]!;
+      const l = Math.hypot(b.x - a.x, b.y - a.y);
+      if (l > best) { best = l; ex = (b.x - a.x) / l; ey = (b.y - a.y) / l; }
+    }
+    const span = (pts: readonly PtM[], fx: number, fy: number) => { const t = pts.map((q) => q.x * fx + q.y * fy); return [Math.min(...t), Math.max(...t)] as const; };
+    // Anteil der Schachtbreite, der neben dem Kern liegt
+    const ov = (fx: number, fy: number) => { const [a0, a1] = span(core, fx, fy), [b0, b1] = span(sh, fx, fy); return (Math.min(a1, b1) - Math.max(a0, b0)) / (b1 - b0 || 1); };
+    return ov(ex, ey) >= 0.9 || ov(-ey, ex) >= 0.9;
+  };
+  for (let i = 0; i < cores.length; i++) {
+    const c = v.cores[i]!;
+    const pts = [...c.landing, ...c.stair, ...(c.lift ?? [])];
+    v.shafts.forEach((sp, k) => { if (near(cores[i]!, shaftR[k]!, 0.6) && beside(pts, sp)) cores[i] = union(cores[i]!, shaftR[k]!); });
+  }
   // überlappende Kerne zusammenfassen
   for (let merged = true; merged;) {
     merged = false;

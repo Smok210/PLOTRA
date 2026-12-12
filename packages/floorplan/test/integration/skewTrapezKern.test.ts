@@ -54,7 +54,9 @@ describe('Leipziger 1 B0: Trapezkern auch außerhalb des Gelenks', () => {
         // Nebenräume überall, in der Wohnung aus Bild 1 jeder Raum außer dem Schlafen an der schiefen Fassade
         // seit 11.12.2026 kein Trapezkern mehr (Nutzer: „Alle Ecktreppenhäuser komplett rechtwinklig“): den Keil nehmen Aufenthaltsräume
         // an der schiefen Fassade (hier die Wohnküche), Bäder, Abstellräume und Diele bleiben rechtwinklig
-        const strict = /^(BAD|ABSTELL|HWR)$/.test(r.type) || (pid === 'Z2-2Zi-STREIFEN_TIEF-a' && !/^(SCHLAFEN|WOHNKUECHE)$/.test(r.type));
+        // seit 12.12.2026 keine keilförmigen Wände mehr: liegt ein Abstell zwischen Kern und Diele, nimmt die Diele den Keil auf
+        // (Nutzer: „Diele wird schief“)
+        const strict = /^(BAD|ABSTELL|HWR)$/.test(r.type) || (pid === 'Z2-2Zi-STREIFEN_TIEF-a' && !/^(SCHLAFEN|WOHNKUECHE|DIELE|FLUR)$/.test(r.type));
         if (!strict) continue;
         const s = skewedAngles(r.polygon);
         if (s.length) bad.push(`${pid} ${r.type} ${r.areaM2.toFixed(1)} [${s.join(', ')}]`);

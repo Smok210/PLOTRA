@@ -195,6 +195,8 @@ export interface BlockJob {
   reserved?: boolean;
   /** Lauf ohne diese Reserve schon versucht */
   noReserveTried?: boolean;
+  /** Rückfall ohne angerückten Eckkern (skewCoreInner false) versucht */
+  coreInnerTried?: boolean;
   /**
    * bester bisheriger Plan der Kette, solange weitere Ersatzteilungen gerechnet werden: ein regelkonformer vor einem nicht
    * regelkonformen; unter regelkonformen der mit dem kleinsten Erschließungsanteil, unter nicht regelkonformen der erste (er passt zur
@@ -619,6 +621,12 @@ export class FloorplanService {
     if (b.reserved && !b.noReserveTried && b.geom0 && !b.plan?.notice_de?.startsWith('SKEW-UNSAFE')) {
       b.noReserveTried = true;
       if (restart(b.envTried ? withoutEnvironmentValues(b.geom0, b.geomUser) : b.geom0, { ...settings, skewReserve: false })) return true;
+    }
+    // schiefe Ecke ohne Variante: noch einmal ohne den an die Fassadeninnenkante gerückten Eckkern (Nutzer 12.12.2026; an der spitzen
+    // 84°-Ecke plante der Generator mit ihm nicht)
+    if (!b.plan?.variants.length && !b.coreInnerTried && settings['skewCoreInner'] !== false && (b.geom?.centerline.length ?? 0) >= 3) {
+      b.coreInnerTried = true;
+      if (restart(b.geom ?? b.geom0!, { ...settings, skewCoreInner: false })) return true;
     }
     if (this.needsSplit(b, settings)) {
       b.retried = true;
