@@ -686,8 +686,9 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
   const find = (i: number): number => (parent[i] === i ? i : (parent[i] = find(parent[i]!)));
   for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) {
     const x = old[i]!, y = old[j]!;
-    // nur Innenwände: Kern-, Trenn- und Außenwände gehen starr mit ihrer Lage (Kern, Fassade)
-    if (x.virt || y.virt || kinds[i] !== 'innen' || kinds[j] !== 'innen') continue;
+    // Außenwände gehen starr mit ihrer Fassade. Kern-, Schacht- und Trennwände dürfen in einer Linie liegen – die Ecken eines Kerns
+    // bleiben dabei fest (siehe unten)
+    if (x.virt || y.virt || !STRAIGHT_KINDS.has(kinds[i]!) || !STRAIGHT_KINDS.has(kinds[j]!)) continue;
     const dx = unit2(x.a, x.b), dy = unit2(y.a, y.b);
     if (Math.abs(cross2(dx, dy)) > 1e-3) continue;
     if (!(same(x.a, y.a) || same(x.a, y.b) || same(x.b, y.a) || same(x.b, y.b))) continue;
@@ -711,6 +712,12 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
       return { x, to: { x: A.x + dn.x * t, y: A.y + dn.y * t }, from: old[x.i]![x.e] };
     });
     if (onLine.some((o) => { const q = cur[o.x.i]![o.x.e]; return Math.hypot(q.x - o.to.x, q.y - o.to.y) > STRAIGHT_MAX_M; })) continue;
+    // Linie mit Kern-, Schacht- oder Trennwand (Nutzer 11.12.2026: „Vor- und Rücksprünge“, obere Kernwand am Eckkern knickte um 14 cm
+    // am Anschluss der Schachtwand): eine Kernecke – dort endet eine quer stehende Kernwand – bleibt, wo der Kern sie hinlegt
+    if (ids.some((i) => kinds[i] !== 'innen')) {
+      const corner = (q: XY): boolean => old.some((w, k) => kinds[k] === 'kern' && !w.virt && Math.abs(cross2(d, unit2(w.a, w.b))) > 0.3 && (same(w.a, q) || same(w.b, q)));
+      if (onLine.some((o) => corner(o.from) && Math.hypot(cur[o.x.i]![o.x.e].x - o.to.x, cur[o.x.i]![o.x.e].y - o.to.y) > 0.02)) continue;
+    }
     for (const o of onLine) moves.push({ from: o.from, to: o.to });
   }
   if (!moves.length) return;
@@ -719,6 +726,8 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
     if (m) cur[i]![e] = { ...m.to };
   }
 }
+/** Wandarten, die straightenLines in eine Linie legt (Außenwände nie) */
+const STRAIGHT_KINDS: ReadonlySet<ModelWallKind> = new Set<ModelWallKind>(['innen', 'kern', 'schacht', 'trenn']);
 /** größte Verschiebung eines inneren Knotens beim Geraderichten einer Wandlinie (straightenLines) */
 const STRAIGHT_MAX_M = 0.25;
 /** größter Weg, um den ein T-Stoß nach dem Rückdrehen wieder an seine Wand rückt (Gelenk: bis etwa Tiefe · tan Δ) */
