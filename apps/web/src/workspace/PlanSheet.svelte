@@ -1867,7 +1867,11 @@
   function commitRamp(parkingId: string, ramp: { x: number; y: number }[]) {
     ws.update(parkingId, (x) => {
       const q = x as ParkingObject;
-      return { ...q, properties: { ...q.properties, garage: { ...q.properties.garage!, ramp: rampToLocal(q, ramp) } } } as typeof x;
+      // Stellplatzordnung (Nutzer 13.12.2026: nach dem Verschieben „automatische Neuberechnung der Stellplätze und Stellplatzordnung“):
+      // eine fest gewählte Aufstellung und der Hinweis der Generierung gelten für die alte Rampe – zurück auf „Automatisch“, die Engine
+      // wählt die Aufstellung mit den meisten Plätzen für die neue Lage
+      const { arrangement: _a, hint: _h, ...g } = q.properties.garage! as typeof q.properties.garage & { arrangement?: unknown; hint?: unknown };
+      return { ...q, properties: { ...q.properties, garage: { ...g, ramp: rampToLocal(q, ramp) } } } as typeof x;
     });
   }
   function toPlan(clientX: number, clientY: number): { x: number; y: number } | null {
