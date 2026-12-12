@@ -216,7 +216,11 @@ export function carryUserTeilung(before: readonly Block[], out: Building): { bui
   const blocks = det.blocks.map((bl, i) => {
     const old = before[i];
     if (!old?.teilung?.user) return bl;
-    if (!sameSection(old, bl)) {
+    // Handteilung einer anderen Typologie als der des Abschnitts (Darmstadt Haus 1, 12.12.2026: nach dem Umstellen des
+    // Teilungsvorschlags blieb die alte Handteilung am Abschnitt hängen – Wohnungen und Felder passten nicht mehr zueinander,
+    // „Diese Wohnung lässt sich nicht bearbeiten“): sie gilt als verloren, der Abschnitt bekommt die Teilung seiner Typologie
+    const stale = !!old.teilung.typologyId && old.teilung.typologyId !== bl.typologyId;
+    if (stale || !sameSection(old, bl)) {
       lost.push(i);
       return bl;
     }
