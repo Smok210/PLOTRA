@@ -13,9 +13,21 @@
   const scenes = {};
   const sceneOf = (k) => scenes[k] || (scenes[k] = { key: k, st: 0, R: null, V: null, BASE: null, OPTS: null, BASE_RELIEF: null, raf: 0, objKey: '', modKey: '', modBox: null, aoT: 0, cards: new Set(), waiting: [] });
 
+  /* Atempause beim Laden: ein Bild abwarten; solange keine Karte der Szene zu sehen ist (Vorladen), zusätzlich
+     warten, bis die Seite nicht mehr rollt – so fällt kein Ladeschritt in eine Scrollbewegung */
+  let rolled = 0;
+  addEventListener('scroll', () => { rolled = performance.now(); }, { passive: true });
+  const frame = () => new Promise((r) => { let d = 0; const go = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); });
+  const seen = (S) => { let v = false; S.cards.forEach((c) => { if (c.visible) v = true; }); return v; };
+  async function pause(S) {
+    await frame();
+    for (let i = 0; i < 30 && !seen(S) && performance.now() - rolled < 220; i++) await new Promise((r) => setTimeout(r, 100));
+  }
+
   function load(S) {
     if (S.st) return;
     S.st = 1;
+    const dk0 = document.documentElement.dataset.theme === 'dark';
     const root = document.querySelector('script[src*="assets/js/plotra.js"], script[src*="feat-3d.js"]').src.replace(/assets\/js\/.*$/, ''); // einzeln oder im Bündel
     const mod = new URL('assets/scene/', root).href, base = new URL(DIRS[S.key], root).href;
     const host = document.createElement('div');
@@ -24,7 +36,15 @@
     document.body.appendChild(host);
     const v = (document.querySelector('[data-v]') || {}).dataset?.v || '1';
     import(mod + 'plotra-scene.js?v=' + v)
-      .then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096 }))
+      .then((m) => m.mount(host, base, {
+        maxTexture: small ? 2048 : 4096,
+        // Laden in Schritten: zwischen den aufgezeichneten Aufrufen der App bekommt der Browser ein Bild (pause),
+        // sonst steht die Seite beim Aufbau der Szene über eine Sekunde am Stück
+        step: () => pause(S),
+        // Dunkelmodus gleich mit dunklen Kartenbildern aufbauen statt hell und danach ein zweites Mal
+        args: (k, a) => (k === 'setTheme' ? [dk0] : a),
+        rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n),
+      }))
       .then((r) => {
         const V = r.view;
         S.R = r; S.V = V;
@@ -44,17 +64,21 @@
         const canv = (n) => GR[n] || (GR[n] = new Promise((res) => { const i = new Image(); i.onerror = () => res(null);
           i.onload = () => { const k = Math.min(1, mx / i.width), c = document.createElement('canvas'); c.width = Math.round(i.width * k); c.height = Math.round(i.height * k); c.getContext('2d').drawImage(i, 0, 0, c.width, c.height); res(c); };
           i.src = base + n; }));
-        let thm = false;
+        let thm = dk0;
         const theme = () => { const dk = document.documentElement.dataset.theme === 'dark'; if (dk === thm) return; thm = dk; V.setTheme(dk);
           const redo = () => { V.renderer.shadowMap.needsUpdate = true; S.cards.forEach((c) => (c.dirty = true)); kick(S); };
           ['setGround', 'setSurround'].forEach((fn) => { const a = call(fn); if (!a || !a[2] || !a[2].__canvas) return;
             canv(a[2].__canvas.replace('.webp', dk ? '-dunkel.webp' : '.webp')).then((c) => { if (!c || thm !== dk) return; V[fn](a[0], a[1], c, a[3]); redo(); }); });
           redo(); };
         theme(); addEventListener('plotra:theme', theme);
-        S.st = 2;
-        S.cards.forEach((c) => (c.dirty = true));
-        S.waiting.splice(0).forEach((f) => f(true));
-        kick(S);
+        // Shader vorab übersetzen lassen (parallel im Grafiktreiber), damit das erste Bild nicht daran hängt
+        const fin = () => {
+          S.st = 2;
+          S.cards.forEach((c) => (c.dirty = true));
+          S.waiting.splice(0).forEach((f) => f(true));
+          kick(S);
+        };
+        return V.renderer.compileAsync ? V.renderer.compileAsync(V.scene, V.camera).then(fin, fin) : fin();
       })
       .catch((e) => { S.st = -1; console.warn('[PLOTRA] 3D-Szene der Karten nicht geladen', e); S.waiting.splice(0).forEach((f) => f(false)); });
   }
@@ -280,6 +304,24 @@
         return [(v.x + 1) / 2, (1 - v.y) / 2];
       },
     };
+  }
+
+  /* Vorladen: die Szenen nacheinander aufbauen, während oben gelesen wird – nicht erst, wenn die Karten ins Bild
+     rollen. Jeder Schritt wartet, bis die Seite still steht (pause). Auf kleinen Geräten und im Sparmodus bleibt es
+     beim Laden kurz vor der Karte. */
+  const idle = (f) => ('requestIdleCallback' in window ? requestIdleCallback(f, { timeout: 4000 }) : setTimeout(f, 800));
+  function preload() {
+    const list = Object.values(scenes).filter((S) => S.cards.size);
+    const next = () => {
+      const S = list.shift();
+      if (!S) return;
+      idle(() => { load(S); const done = () => setTimeout(next, 500); if (S.st === 2 || S.st === -1) done(); else S.waiting.push(done); });
+    };
+    next();
+  }
+  if (!small && !(navigator.connection && navigator.connection.saveData) && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+    const arm = () => setTimeout(preload, 2500);
+    if (document.readyState === 'complete') arm(); else addEventListener('load', arm, { once: true });
   }
 
   window.PlotraFeat3D = {
