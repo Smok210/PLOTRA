@@ -1055,7 +1055,18 @@
     overflow-x: hidden;
     overflow-y: auto;
   }
-  header { display: flex; align-items: center; gap: 8px; }
+  /* Kopf mit dem X bleibt beim Rollen stehen (Nutzer 12.12.2026): über den Innenabstand der Karte gezogen */
+  header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin: -12px -16px -8px;
+    padding: 12px 16px 8px;
+    background: var(--white);
+  }
   /* einfache Ansicht: schmale Spalte, die Szene bleibt groß */
   .fe.simple { width: 372px; min-width: 340px; gap: 12px; }
   /* Auswahlfelder (Select) füllen ihren Wrapper; Breiten legen die Wrapper fest */

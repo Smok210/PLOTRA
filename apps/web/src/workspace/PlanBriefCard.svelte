@@ -190,6 +190,11 @@
     }
   }
   header {
+    /* Kopf mit dem X bleibt beim Rollen stehen (Nutzer 12.12.2026) */
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--w, var(--white));
     display: flex;
     align-items: center;
     justify-content: space-between;
