@@ -378,10 +378,10 @@ const planWall = () => sceneTheme.planWall;
 /** Brauner Linienton der Karte (zum Ahorn der Baukörper) */
 const MAP_PLAN_LINE = 0x6b5232;
 /**
- * Linienfarbe eines Baukörpers: weiße Gebäude bekommen in der Karte Blau statt des braunen Tons, der zum Holz gehört
+ * Linienfarbe eines Baukörpers: weiße Gebäude bekommen in der Karte Petrol statt des braunen Tons, der zum Holz gehört
  * (Nutzer 12.12.2026); die Modellarten behalten ihre Linienfarbe.
  */
-const planLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.blue800 : sceneTheme.planLine);
+const planLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.petrol100 : sceneTheme.planLine);
 const planRoof = () => sceneTheme.planRoof;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
 const SHADOW_MAP = 4096;
