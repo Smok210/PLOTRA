@@ -310,7 +310,12 @@ const PACKAGE_VERSION = '0.1.0';
 /* 67 (Nutzer 11.12.2026: „Immer noch viele Vor- und Rücksprünge“) = Stufe 3: fluchtende Kern-, Schacht- und Trennwände liegen nach
  *    dem Rückdrehen wieder auf einer Geraden (model.ts straightenLines, vorher nur Innenwände); Kernecken bleiben fest.
  */
-const DTO_REVISION = 67;
+/* 68 (Nutzer 12.12.2026: „Die Rückseite des Kerns am Treppenpodest und Schacht dürfen schräg sein, alle anderen Wände der Kerne immer
+ *    rechtwinklig“) = Stufe 3: Kernwände an einer starren Kernecke exakt rechtwinklig (model.ts squareCoreWalls), das freie Ende
+ *    rutscht auf der schrägen Rückwand. Wohnungs-Engine: Kostenterm 'jog' (JOG_W je Paar) für Querwände, die von beiden Seiten
+ *    6 cm bis 1 m versetzt auf dieselbe Innenwand treffen (geom innerJogs) – die Feinjustierung legt sie in eine Flucht.
+ */
+const DTO_REVISION = 68;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

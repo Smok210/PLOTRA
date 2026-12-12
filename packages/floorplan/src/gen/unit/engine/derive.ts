@@ -19,7 +19,7 @@ import type {
 } from '@/model';
 import { fmtM, fmtNum, fnv1a32, makeId, rejection, roundScore, trace, workCounter, type WorkCounter } from '@/core';
 import type { Mm } from '@/model';
-import { areaMm2, bboxOf, intersection, sharedSegment, sharedLength } from '@/geom';
+import { areaMm2, bboxOf, innerJogs, intersection, sharedSegment, sharedLength } from '@/geom';
 import { furnitureCost, HARD_IN_BF, runProbesP, type ProbeRoom } from '../probes';
 import { buildConstraintsT, slack, type FastCon } from './constraints';
 import { compilePattern, type CPattern } from './extents';
@@ -244,6 +244,9 @@ let polishing = false;
 const LOGGIA_ARM_MIN: Mm = 1500;
 
 /** Exact evaluation of a fixed geometry: room hard checks (on unions), intents, probes (hard in BF/R), full cost. */
+/** Kosten je versetztem Querwandpaar (geom innerJogs), in der Größenordnung von ALIGN_NEAR_W */
+export const JOG_W = 0.05;
+
 export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: UnitParams, zimmer: number, intents: readonly DoorIntent[], nonRoom: ReadonlySet<string>, patternId = ''): EvalOk | EvalFail {
   const rooms = rectsByTag(topo, vals);
   const terms: CostTerms = {};
@@ -617,6 +620,12 @@ export function evaluate(topo: Topo, vals: readonly number[], f: FCtx, params: U
       terms['align'] = ac;
       cost += ac;
     }
+  }
+  // versetzte Querwände in der Wohnung (Nutzer 11.12.2026: „Immer noch viele Vor- und Rücksprünge“)
+  const jogs = innerJogs(list, f.box);
+  if (jogs > 0) {
+    terms['jog'] = jogs * JOG_W;
+    cost += jogs * JOG_W;
   }
   const sorted: CostTerms = {};
   for (const k of Object.keys(terms).sort()) sorted[k] = roundScore(terms[k] as number);

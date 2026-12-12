@@ -640,6 +640,7 @@ export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly Probe
   const old = segsOf(md);
   const cur = probe.map((p) => ({ a: { ...p![0]!.a }, b: { ...p![p!.length - 1]!.b } }));
   straightenLines(old, cur, md.walls.map((w) => w.kind));
+  squareCoreWalls(old, cur, md.walls.map((w) => w.kind));
   // T-Stöße schließen (zweimal: eine Wand, die selbst an einer anderen endet, liegt danach richtig)
   for (let pass = 0; pass < 2; pass++) {
     old.forEach((w, i) => {
@@ -726,6 +727,70 @@ function straightenLines(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: r
     if (m) cur[i]![e] = { ...m.to };
   }
 }
+/**
+ * Kernwände rechtwinklig (Nutzer 12.12.2026: „Die Rückseite des Kerns am Treppenpodest und Schacht dürfen schräg sein, alle anderen
+ * Wände der Kerne immer rechtwinklig“): eine Kernwand, die an einer Ecke mit einer starr gedrehten Kernwand hängt, aber selbst um
+ * einige Zehntelgrad abweicht (ihr anderes Ende liegt an der schrägen Rückwand und folgt dem Gelenk), wird um diese Ecke exakt
+ * rechtwinklig gestellt. Ihr freies Ende rutscht dabei auf der Wand, an der es endet (die Rückwand bleibt schräg); weiter als
+ * SQUARE_MAX_M wandert es nie.
+ */
+function squareCoreWalls(old: readonly Seg2[], cur: { a: XY; b: XY }[], kinds: readonly ModelWallKind[]): void {
+  const same = (p: XY, q: XY): boolean => Math.hypot(p.x - q.x, p.y - q.y) < 0.005;
+  const ids = old.map((_, i) => i).filter((i) => kinds[i] === 'kern' && !old[i]!.virt);
+  if (ids.length < 2) return;
+  const ang = (s: { a: XY; b: XY }): number => Math.atan2(s.b.y - s.a.y, s.b.x - s.a.x);
+  const wrap = (x: number): number => Math.atan2(Math.sin(x), Math.cos(x));
+  // Drehung jeder Kernwand durch das Rückdrehen; zusammenhängende Kernwände (gemeinsame Ecken) bilden einen Kern
+  const th = new Map(ids.map((i) => [i, wrap(ang(cur[i]!) - ang(old[i]!))]));
+  const parent = new Map(ids.map((i) => [i, i]));
+  const find = (i: number): number => (parent.get(i) === i ? i : find(parent.get(i)!));
+  for (const i of ids) for (const j of ids) {
+    if (j <= i) continue;
+    const x = old[i]!, y = old[j]!;
+    if (same(x.a, y.a) || same(x.a, y.b) || same(x.b, y.a) || same(x.b, y.b)) parent.set(find(i), find(j));
+  }
+  const L = (i: number): number => Math.hypot(old[i]!.b.x - old[i]!.a.x, old[i]!.b.y - old[i]!.a.y);
+  const MIN = (0.02 * Math.PI) / 180, MAX = (3 * Math.PI) / 180, EQ = (0.01 * Math.PI) / 180;
+  const groups = new Map<number, number[]>();
+  for (const i of ids) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+  for (const g of groups.values()) {
+    // Kerndrehung: die Drehung, die die größte Wandlänge gemeinsam hat (starr gedrehte Kernwände)
+    let tc = 0, best = -1;
+    for (const i of g) {
+      const w = g.filter((j) => Math.abs(wrap(th.get(j)! - th.get(i)!)) < EQ).reduce((t, j) => t + L(j), 0);
+      if (w > best) { best = w; tc = th.get(i)!; }
+    }
+    const rigidAt = (q: XY, not: number): boolean => g.some((j) => j !== not && Math.abs(wrap(th.get(j)! - tc)) < EQ && (same(old[j]!.a, q) || same(old[j]!.b, q)));
+    for (const i of g) {
+      const e = Math.abs(wrap(th.get(i)! - tc));
+      if (e < MIN || e > MAX) continue;
+      for (const end of ['a', 'b'] as const) {
+        const other = end === 'a' ? 'b' : 'a';
+        if (!rigidAt(old[i]![end], i) || rigidAt(old[i]![other], i)) continue;
+        const od = unit2(old[i]![end], old[i]![other]);
+        const td = { x: od.x * Math.cos(tc) - od.y * Math.sin(tc), y: od.x * Math.sin(tc) + od.y * Math.cos(tc) };
+        const A = cur[i]![end];
+        const freeOld = old[i]![other];
+        const len = Math.hypot(cur[i]![other].x - A.x, cur[i]![other].y - A.y);
+        // freies Ende: auf der Wand, an der es endet (nicht fluchtend), sonst auf gleicher Länge
+        let q: XY | null = null;
+        for (let k = 0; k < old.length && !q; k++) {
+          if (k === i || old[k]!.virt || !(same(old[k]!.a, freeOld) || same(old[k]!.b, freeOld))) continue;
+          const kd = unit2(cur[k]!.a, cur[k]!.b);
+          if (Math.abs(cross2(kd, td)) < 0.3) continue;
+          q = lineX2(A, td, cur[k]!.a, kd);
+        }
+        q ??= { x: A.x + td.x * len, y: A.y + td.y * len };
+        const from = cur[i]![other];
+        if (Math.hypot(q.x - from.x, q.y - from.y) > SQUARE_MAX_M) continue;
+        for (let k = 0; k < old.length; k++) for (const ee of ['a', 'b'] as const) if (same(old[k]![ee], freeOld)) cur[k]![ee] = { ...q };
+        break;
+      }
+    }
+  }
+}
+const SQUARE_MAX_M = 0.25;
+
 /** Wandarten, die straightenLines in eine Linie legt (Außenwände nie) */
 const STRAIGHT_KINDS: ReadonlySet<ModelWallKind> = new Set<ModelWallKind>(['innen', 'kern', 'schacht', 'trenn']);
 /** größte Verschiebung eines inneren Knotens beim Geraderichten einer Wandlinie (straightenLines) */
