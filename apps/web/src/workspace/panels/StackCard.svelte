@@ -33,7 +33,8 @@
   const disabled = $derived(locked || floors < 2);
 
   const DEFAULTS: { [K in Kind]: () => OpOf<K> } = {
-    staffel: () => ({ type: 'staffel', floors: 1, depth: 2 }),
+    // Vorgabe „Treppenhausseite bündig“ (Nutzer 12.12.): nur so bekommen Zeile und Laubengang volle Staffel-Grundrisse
+    staffel: () => ({ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }),
     ruecksprung: () => ({ type: 'ruecksprung', fromFloor: Math.max(1, floors - 2), depth: 1.5 }),
     auskragung: () => ({ type: 'auskragung', fromFloor: 1, depth: 1.5 }),
     drehung: () => ({ type: 'drehung', degPerFloor: 3, fromFloor: 1 })

@@ -89,6 +89,25 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
     expect(staffelJobs(mod, { building: plain }, geoms, null, {}).jobs).toEqual([]);
   });
 
+  it('Treppenhausseite bündig: der Generator erfährt, dass es ein Staffelgeschoss ist (schmalere Hinterzone, Dok. 119)', async () => {
+    const mod = (await loadFloorplan())!;
+    const b = riegel();
+    b.properties.stack = [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }];
+    const geoms = mod.blocksOfBuilding(b);
+    const r = staffelJobs(mod, { building: b }, geoms, null, { state: 'SN' });
+    expect(r.jobs.length).toBeGreaterThan(0);
+    for (const j of r.jobs) {
+      // nur eine Längsseite springt zurück: 13 − 2 m
+      expect(j.geom.width).toBeCloseTo(geoms[j.blockIndex - STAFFEL_BLOCK]!.width - 2, 3);
+      const a = mod.blockToGenInputs(j.geom, { state: 'SN' });
+      expect(a.ok).toBe(true);
+      if (a.ok) expect((a.parts[0]!.input as { staffelFloor?: boolean }).staffelFloor).toBe(true);
+    }
+    // Regelgeschoss: ohne das Kennzeichen
+    const a0 = mod.blockToGenInputs(geoms[0]!, { state: 'SN' });
+    if (a0.ok) expect((a0.parts[0]!.input as { staffelFloor?: boolean }).staffelFloor).toBeUndefined();
+  });
+
   it('zu tiefer Rücksprung: Block mit Grund statt Grundriss', async () => {
     const mod = (await loadFloorplan())!;
     const b = riegel();

@@ -18,7 +18,7 @@ const SIDES = ['N', 'E', 'S', 'W'] as const;
 const pt = z.object({ x: z.number().finite(), y: z.number().finite() }).strict();
 
 export const stackOpSchema = z.discriminatedUnion('type', [
-  z.object({ type: z.literal('staffel'), floors: z.number().int().min(1).max(10), depth: z.number().min(0.3).max(20), sides: z.array(z.enum(SIDES)).max(4).optional() }).strict(),
+  z.object({ type: z.literal('staffel'), floors: z.number().int().min(1).max(10), depth: z.number().min(0.3).max(20), sides: z.array(z.enum(SIDES)).max(4).optional(), keepCoreSide: z.boolean().optional() }).strict(),
   z.object({ type: z.literal('ruecksprung'), fromFloor: z.number().int().min(1).max(100), depth: z.number().min(0.3).max(20), sides: z.array(z.enum(SIDES)).max(4).optional() }).strict(),
   z.object({ type: z.literal('auskragung'), fromFloor: z.number().int().min(1).max(100), depth: z.number().min(0.3).max(10), sides: z.array(z.enum(SIDES)).max(4).optional() }).strict(),
   z.object({ type: z.literal('drehung'), degPerFloor: z.number().min(-45).max(45), fromFloor: z.number().int().min(0).max(100).optional() }).strict(),
@@ -72,6 +72,7 @@ export const stackJson = {
       toFloor: { type: 'integer', description: 'polygon: last floor (default: top).' },
       depth: { type: 'number', description: 'staffel/ruecksprung/auskragung: metres.' },
       sides: sideJson,
+      keepCoreSide: { type: 'boolean', description: 'staffel: the facade with the stair core stays flush (no set-back there), so the set-back floor gets floor plans. Set true unless the user explicitly wants the set-back on every side.' },
       degPerFloor: { type: 'number', description: 'drehung: degrees per floor, −45…45 (2–6 is a typical twist).' },
       polygon: { type: 'array', items: ptJson, description: 'polygon: outline points in metres.' },
     },

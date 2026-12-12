@@ -993,6 +993,11 @@ export interface GenInput {
    */
   coresInsideOutline?: boolean;
   /**
+   * Staffelgeschoss (Dok. 118/119): Der Treppenkern läuft aus dem Regelgeschoss durch, das Geschoss ist aber weniger tief. Hinter dem
+   * Kern genügen dem Zweispänner dann STAFFEL_BEHIND_MIN_MM statt 2,50 m (Bad oder Flur der Wohnung, kein Aufenthaltsraum).
+   */
+  staffelFloor?: boolean;
+  /**
    * Knotenmodul „Kern im Keil“ (Dok. 70, host/keil.ts): Nutzfläche (m²) der echten Platte, wenn der Host den rechtwinklig geplanten
    * Grundriss danach auf eine größere Fläche setzt (Eckwohnung im Keil: die Schrägen nimmt der Wohnraum auf). Gilt nur für D-11
    * (Summe der Mindestflächen ≤ 95 % NUF); fehlt = Schätzung aus dem Umriss.

@@ -20,7 +20,8 @@ import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, s
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
 import { cornerFieldType } from './cornerDivision.js';
 import { UNIT_SIZES } from './typologies.js';
-import { blockOutline, coreSideEdges, floorOutlines, footprintOutline, stackOps, staffelOnly, withCores } from './stack.js';
+import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
+export { STAFFEL_MIN_ROOM_DEPTH };
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
 import { planBlock } from './floorplan.js';
@@ -28,6 +29,7 @@ import { getVariant } from './typologies.js';
 import { DEFAULT_BLOCK_PLAN_CONFIG } from './defaults.js';
 import { hasMitre } from './mitre.js';
 import { fanDivision } from './fan.js';
+import { FUGE_ID, unitTypeForArea } from './knot.js';
 
 /** Abschnittsnummer des Staffelgeschosses: STAFFEL_BLOCK + Abschnitt (Grundriss-Auftrag, Bearbeitung), wie EG 1000 und UG 2000 */
 export const STAFFEL_BLOCK = 3000;
@@ -36,8 +38,6 @@ export const isStaffelBlock = (blockIndex: number): boolean => blockIndex >= STA
 /** kleinste Tiefe und Länge eines Staffelgeschosses mit Wohnungen (m) */
 export const STAFFEL_MIN_DEPTH = 7.5;
 export const STAFFEL_MIN_LENGTH = 6;
-/** kleinste Raumtiefe zwischen innenliegendem Treppenkern und Fassade des Staffelgeschosses (m) */
-export const STAFFEL_MIN_ROOM_DEPTH = 4.5;
 /** Wohnungen im Staffelgeschoss: Felder unter dieser Bruttofläche werden mit dem Nachbarn zusammengelegt (m²) */
 const MIN_FIELD_M2 = 55;
 
@@ -95,7 +95,7 @@ const SKIP_DE: Record<StaffelSkip['reason'], string> = {
   covered: 'Das Staffelgeschoss dieses Abschnitts gehört zum Grundriss des Nachbarabschnitts mit dem Treppenhaus.',
   'no-teilung': 'Der Abschnitt hat keine Wohnungsteilung.',
   'too-small': `Das Staffelgeschoss ist zu schmal oder zu kurz für Wohnungen (mindestens ${STAFFEL_MIN_DEPTH.toLocaleString('de-DE')} m tief und ${STAFFEL_MIN_LENGTH} m lang).`,
-  'core-ring': `Um den Treppenkern bleiben im Staffelgeschoss auf keiner Seite ${STAFFEL_MIN_ROOM_DEPTH.toLocaleString('de-DE')} m Raumtiefe – zu wenig für Wohnräume. Weniger tief zurücksetzen oder eine Seite ohne Rücksprung lassen.`,
+  'core-ring': `Um den Treppenkern bleiben im Staffelgeschoss auf keiner Seite ${STAFFEL_MIN_ROOM_DEPTH.toLocaleString('de-DE')} m Raumtiefe – zu wenig für Wohnräume. Weniger tief zurücksetzen, nur zwei gegenüberliegende Seiten zurücksetzen oder „Treppenhausseite bündig“ einschalten.`,
   'corner-compact': 'Die Ecke des Staffelgeschosses ist zu kompakt: Der Treppenkern ragt in die Hofterrasse, und neben ihm bleiben nur kurze Schenkel ohne Erschließung. Die Hofseite nicht zurücksetzen oder weniger tief.',
   'fan-core': 'Der kleinere Umriss des Staffelgeschosses lässt sich nicht um dasselbe Treppenhaus in Wohnungen teilen.',
   stack: 'Grundrisse gibt es bisher nur für Staffelgeschosse ohne weitere Stapel-Operationen (Rücksprung, Auskragung, Drehung).',
@@ -498,15 +498,41 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
     if (!t) return out.skipped.push(skip(bi, 'no-teilung'));
     const others = outlines.filter((_, j) => j !== bi);
     const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
-    const keepCore = st.keepCoreSide ? coreSideEdges(ensureCCW(outlines[bi]!), t.cores.map((c) => c.rect)) : null;
+    const keepCore = st.keepCoreSide ? staffelKeptEdges(outlines[bi]!, t, st, rot, party) : null;
     const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
     // derselbe Umriss wie in 3D und Kennzahlen (stackParts), ohne die Kerne
     const r = floorOutlines(outlines[bi]!, bl.numberOfFloors, [st], rot, fixed);
     const poly = r.polygons[floors[0]!];
     if (!poly || poly.length < 3 || polygonArea(poly) < 1) return out.skipped.push(skip(bi, 'too-small'));
     polyOf[bi] = ensureCCW(poly);
+    // alle Kanten stehen (Trennwände, bündige Seiten, Knotenmodul): das Geschoss ist das Regelgeschoss, dessen Grundriss gilt weiter
+    const base = ensureCCW(outlines[bi]!);
+    if (Math.abs(polygonArea(polyOf[bi]!) - polygonArea(base)) < 0.01 && polyOf[bi]!.every((p) => onBoundary(p, base, 1e-3))) {
+      polyOf[bi] = null;
+      return out.skipped.push(skip(bi, 'no-staffel'));
+    }
     const w0 = bl.widths?.[0] ?? width;
     const straight = bl.centerline.length === 2 && !bl.relief?.length && !hasMitre(bl.mitre) && !t.knot && !t.eckkern && !t.externalCores?.length && !(bl.widths ?? []).some((w) => Math.abs(w - w0) > 0.01);
+    // Fugenabschnitt B eines Knotens (eine durchgesteckte Wohnung am Treppenhaus im Keil): dieselbe Wohnung im zurückgesetzten Rechteck
+    const f0 = t.fields[0];
+    if (bl.typologyId === FUGE_ID && !t.knot && !t.cores.length && t.externalCores?.length && t.fields.length === 1 && f0 && bl.centerline.length === 2) {
+      const [c0, c1] = bl.centerline as [V, V];
+      const ex = norm(sub(c1, c0));
+      const ey = { x: -ex.y, y: ex.x };
+      const rc = rectIn(polyOf[bi]!, c0, ex, ey);
+      if (rc && rc.v1 - rc.v0 >= STAFFEL_MIN_DEPTH - 1e-6 && rc.u1 - rc.u0 >= STAFFEL_MIN_LENGTH - 1e-6) {
+        const P = (u: number, v: number): V => add(c0, add(mul(ex, u), mul(ey, v)));
+        const vm = (rc.v0 + rc.v1) / 2;
+        const rect = [P(rc.u0, rc.v0), P(rc.u1, rc.v0), P(rc.u1, rc.v1), P(rc.u0, rc.v1)];
+        // Typ nach der Fläche wie fugeTeilung (knot.ts)
+        const unitType = unitTypeForArea((rc.u1 - rc.u0 - 0.35) * (rc.v1 - rc.v0 - 0.7) * 0.85);
+        const teilung: Teilung = { ...t, fields: [{ ...f0, unitType, rects: [rect], nominalAreaM2: UNIT_SIZES[unitType].nominal }] };
+        for (const k of ['alt', 'user', 'axisGrid', 'noise', 'sun'] as const) delete (teilung as unknown as Record<string, unknown>)[k];
+        delete teilung.fields[0]!.upType;
+        out.blocks.push({ blockIndex: bi, floors, centerline: [P(rc.u0, vm), P(rc.u1, vm)], width: rc.v1 - rc.v0, teilung, cores: [], outline: rect, mode: 'rect', party: [], covers: [] });
+        return;
+      }
+    }
     if (!t.cores.length) return void coreless.push({ bi, poly: polyOf[bi]!, floors, t });
     if (straight) {
       const [c0, c1] = bl.centerline as [V, V];

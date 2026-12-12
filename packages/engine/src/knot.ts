@@ -153,7 +153,7 @@ function minExtension(theta: number): number {
 /**
  * Geometrie bei gegebener Verlängerung `s` (≥ der kleinsten, sonst null); null auch, wenn die Eckwohnung zu klein bleibt.
  */
-export function keilGeomAt(K: V, dA: V, dB: V, w: number, s: number, coreD: number, strict = true): KeilGeom | null {
+export function keilGeomAt(K: V, dA: V, dB: V, w: number, s: number, coreD: number, strict = true, slideFixed?: number): KeilGeom | null {
   const theta = Math.acos(Math.max(-1, Math.min(1, dot(dA, dB))));
   const sg = cross(dA, dB) > 0 ? 1 : -1;
   const nA = mul(perp(dA), sg);
@@ -181,8 +181,9 @@ export function keilGeomAt(K: V, dA: V, dB: V, w: number, s: number, coreD: numb
     return { Pis, P1, P2, P3, P2s: at(P1, nBa, -Ds), P3s: at(Pis, nBa, -Ds), E };
   };
   // so weit verschieben, wie die Eckwohnung 2 Zi bleibt (KEIL_E_2ZI); ist sie schon unverschoben kleiner, bleibt der Block an der Ecke
-  let slide = 0;
-  while (polyArea(blockAt(slide + GRID).E) >= KEIL_E_2ZI && blockAt(slide + GRID).P2.y >= KEIL_FOOT_MIN_Y && slide < w) slide += GRID;
+  // slideFixed (Staffelgeschoss, Dok. 119): der Block steht, wo ihn das Regelgeschoss hingestellt hat
+  let slide = slideFixed ?? 0;
+  while (slideFixed === undefined && polyArea(blockAt(slide + GRID).E) >= KEIL_E_2ZI && blockAt(slide + GRID).P2.y >= KEIL_FOOT_MIN_Y && slide < w) slide += GRID;
   const { Pis, P1, P2, P3, P2s, P3s, E } = blockAt(slide);
   if (P1.x < -s + 0.25 - 1e-6 || P2.y < KEIL_FOOT_MIN_Y) return null;
   const footX = P2.x;

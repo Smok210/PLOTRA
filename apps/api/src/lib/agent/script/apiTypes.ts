@@ -116,7 +116,7 @@ return scene.stats();
 
 // 2) Set-back top floor on every building with more than 6 floors
 for (const bl of scene.buildings({ minFloors: 7 })) {
-  if (!bl.locked) build.update(bl.id, { stack: [{ type: 'staffel', floors: 1, depth: 2 }] });
+  if (!bl.locked) build.update(bl.id, { stack: [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }] });
 }
 
 // 3) Slab along the longest street edge, tower 12 m beside its east end

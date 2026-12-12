@@ -223,7 +223,10 @@ export function floorOutlines(baseIn: V[], nFloors: number, ops: StackOp[], rot:
         if (!on) continue;
         const sign = op.type === 'auskragung' ? -1 : 1;
         const sides = op.sides?.length ? op.sides : COMPASS;
-        next = offsetEdges(poly, (_i, a, b) => (fixed(a, b) || !sides.includes(edgeCompass(a, b, rot)) ? 0 : sign * op.depth));
+        const depthOf = (_i: number, a: V, b: V) => (fixed(a, b) || !sides.includes(edgeCompass(a, b, rot)) ? 0 : sign * op.depth);
+        // keine Kante bewegt sich (alle fest oder abgewählt): der Umriss bleibt Punkt für Punkt der alte (kein „verändertes“ Geschoss)
+        if (poly.every((a, i) => depthOf(i, a, poly[(i + 1) % poly.length]!) === 0)) continue;
+        next = offsetEdges(poly, depthOf);
         if (!next) warnings.push(`${op.type}: Umriss von Geschoss ${k} lässt sich nicht um ${op.depth} m versetzen`);
       } else if (op.type === 'drehung') {
         const from = op.fromFloor ?? 1;
@@ -299,7 +302,7 @@ export function blockOutline(bl: { centerline: V[]; widths?: number[]; mitre?: M
  * Dok. 118 §9: Kanten des Umrisses, die je Treppenkern am nächsten liegen (die Kernseite). Bei keepCoreSide springen sie im
  * Staffelgeschoss nicht zurück – der Kern bleibt an der Fassade, daneben bleibt Raumtiefe für Wohnungen.
  */
-export function coreSideEdges(poly: readonly V[], cores: readonly (readonly V[])[]): (a: V, b: V) => boolean {
+export function coreSideEdges(poly: readonly V[], cores: readonly (readonly V[])[], skip: (a: V, b: V) => boolean = () => false): (a: V, b: V) => boolean {
   const keep: [V, V][] = [];
   for (const c of cores) {
     if (!c.length) continue;
@@ -308,7 +311,7 @@ export function coreSideEdges(poly: readonly V[], cores: readonly (readonly V[])
     let bd = Infinity;
     poly.forEach((a, i) => {
       const d0 = distPointSegment(cc, a, poly[(i + 1) % poly.length]!);
-      if (d0 < bd - 1e-6) { bd = d0; best = i; }
+      if (d0 < bd - 1e-6 && !skip(a, poly[(i + 1) % poly.length]!)) { bd = d0; best = i; }
     });
     if (best >= 0) keep.push([poly[best]!, poly[(best + 1) % poly.length]!]);
     // Eckkern: liegt an zwei Hofkanten – jede Kante, die der Kern auf ≤ 1 m berührt, bleibt stehen
@@ -322,6 +325,61 @@ export function coreSideEdges(poly: readonly V[], cores: readonly (readonly V[])
 }
 
 const onBoundary = (p: V, poly: V[], tol = 0.05): boolean => poly.some((a, i) => distPointSegment(p, a, poly[(i + 1) % poly.length]) < tol);
+
+/** kleinste Raumtiefe zwischen innenliegendem Treppenkern und Fassade des Staffelgeschosses (m) */
+export const STAFFEL_MIN_ROOM_DEPTH = 4.5;
+
+/** Angaben der Teilung, die die bündigen Kanten bestimmen (Kerne, Kerne des Nachbarn, Knotenmodul) */
+export type StaffelTeilung = { cores?: readonly { rect: readonly V[] }[]; externalCores?: readonly { rect: readonly V[] }[]; knot?: unknown };
+
+/**
+ * Kanten, die bei „Treppenhausseite bündig“ (keepCoreSide) im Staffelgeschoss stehen bleiben – dieselbe Regel für 3D, Kennzahlen und
+ * Grundriss. Regelfall: die Kernseite (coreSideEdges). Mittelkern (Punkthaus): Der Kern steht ringsum innen, und nach dem Rücksprung
+ * bliebe auf keiner Seite STAFFEL_MIN_ROOM_DEPTH. Dann springen nur zwei gegenüberliegende Seiten zurück – die mit der Südseite –, die
+ * beiden anderen bleiben bündig (Prüfung 12.12.2026: gegenüberliegende Seiten ergeben Grundrisse, benachbarte nicht).
+ */
+export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undefined, op: Extract<StackOp, { type: 'staffel' }>, rot: number, party: (a: V, b: V) => boolean = () => false): (a: V, b: V) => boolean {
+  const poly = ensureCCW([...polyIn]);
+  // Knotenmodul „Kern im Keil“ (Dok. 70): Keil und Fugenwohnung A (mit Fuß unter dem Treppenhaus) bleiben in voller Höhe – die
+  // Eckwohnung wäre zurückgesetzt nur 3,7 m tief (Prüfung 12.12.2026), ihr Regelgrundriss gilt weiter (Eckbetonung)
+  if (t?.knot) return () => true;
+  const own = (t?.cores ?? []).map((c) => c.rect);
+  // Fugenabschnitt ohne eigenen Kern: die Seite des Treppenhauses im Keil (Hofseite) bleibt bündig
+  if (!own.length && t?.externalCores?.length) return coreSideEdges(poly, t.externalCores.map((c) => c.rect), party);
+  const cores = own;
+  const cs = cores.filter((c) => c.length >= 3);
+  if (poly.length === 4 && cs.length === 1) {
+    const sides = op.sides?.length ? op.sides : COMPASS;
+    const edges = poly.map((a, i) => {
+      const b = poly[(i + 1) % 4]!;
+      const raw = Math.min(...cs[0]!.map((p) => distPointSegment(p, a, b)));
+      const back = !party(a, b) && sides.includes(edgeCompass(a, b, rot));
+      const d = norm(sub(b, a));
+      // Außennormale in Weltkoordinaten: je kleiner y, desto südlicher
+      return { a, b, raw, back, south: -rotate({ x: d.y, y: -d.x }, rot).y };
+    });
+    const ring = edges.every((e) => e.raw > 0.3 && e.raw - (e.back ? op.depth : 0) < STAFFEL_MIN_ROOM_DEPTH);
+    if (ring) {
+      // Paare gegenüberliegender Kanten, die bündig genug Raumtiefe lassen; bündig bleibt das Paar ohne die Südseite
+      const pairs = [[0, 2], [1, 3]].filter((pr) => pr.every((i) => edges[i]!.raw >= STAFFEL_MIN_ROOM_DEPTH) && pr.some((i) => edges[i]!.back));
+      const best = pairs.sort((x, y) => Math.max(...x.map((i) => edges[i]!.south)) - Math.max(...y.map((i) => edges[i]!.south)))[0];
+      if (best) {
+        const keep = best.map((i) => [edges[i]!.a, edges[i]!.b] as [V, V]);
+        const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+        return (a, b) => keep.some(([p, q]) => (near(a, p) && near(b, q)) || (near(a, q) && near(b, p)));
+      }
+      // kein solches Paar (kurzer Endabschnitt mit Querkern an der Hofseite): zur Kernseite bleibt die Seite mit der größten Raumtiefe
+      // bündig – daneben passt wieder eine Wohnung
+      const wide = edges.filter((e) => e.back && e.raw >= STAFFEL_MIN_ROOM_DEPTH).sort((x, y) => y.raw - x.raw)[0];
+      if (wide) {
+        const side = coreSideEdges(poly, cores);
+        const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+        return (a, b) => side(a, b) || (near(a, wide.a) && near(b, wide.b)) || (near(a, wide.b) && near(b, wide.a));
+      }
+    }
+  }
+  return coreSideEdges(poly, cores);
+}
 
 /**
  * Gestapelte Teile eines Gebäudes, oder null ohne Stapel. Basic: Höhen je Geschoss; Volume: Geschosse zu je 3 m
@@ -348,7 +406,8 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
       const heights = Array.from({ length: bl.numberOfFloors }, (_, f) => (f === 0 ? bl.firstFloorHeight : bl.floorHeight));
       const others = outlines.filter((_, j) => j !== bi);
       const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
-      const keepCore = ops.some((o) => o.type === 'staffel' && o.keepCoreSide) ? coreSideEdges(ensureCCW(outlines[bi]), (bl.teilung?.cores ?? []).map((c) => c.rect)) : null;
+      const keepOp = ops.find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel' && !!o.keepCoreSide);
+      const keepCore = keepOp ? staffelKeptEdges(outlines[bi], bl.teilung, keepOp, rot, party) : null;
       const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
       const r = floorOutlines(outlines[bi], heights.length, ops, rot, fixed, pivot);
       warnings.push(...r.warnings);

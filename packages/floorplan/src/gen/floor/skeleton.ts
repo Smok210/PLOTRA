@@ -28,6 +28,8 @@ import {
 
 /** kürzeste Galerie je Laubengangkern in Baukörpern der Engine (mm), wie der kürzeste Laubengang-Abschnitt der Engine (17,5 m) */
 export const LG_MIN_GALLERY_PER_CORE_MM = 17_500;
+/** Staffelgeschoss mit festem Kern: kleinste Hinterzone des Zweispänners (Bad/Flur statt Aufenthaltsraum; kleines O 16 × 13 m: 2,30 m) */
+export const STAFFEL_BEHIND_MIN_MM = 2200;
 const ESCAPE_REF_KEYS = ['law.escape.maxDistance'] as const;
 
 interface CoreDraft {
@@ -326,7 +328,7 @@ function armOptions(env: ArmEnv, arm: Arm, armProd: FloorProduction): ArmOption[
         const cbN = mgCoreDepth(cb);
         const rest = D - cb.d;
         if (t === 'Mittelgang' && cbN > MG_CORE_MAX_DEPTH_MM) continue;
-        const needRest = t === 'Dreispaenner' || t === 'Vierspaenner' ? 5000 : t === 'Mittelgang' ? Math.max(0, MG_NORTH_MIN_MM - cbN) + MG_CORRIDOR_MM + MG_SOUTH_MIN_MM - (cb.d - cbN) : 2500;
+        const needRest = t === 'Dreispaenner' || t === 'Vierspaenner' ? 5000 : t === 'Mittelgang' ? Math.max(0, MG_NORTH_MIN_MM - cbN) + MG_CORRIDOR_MM + MG_SOUTH_MIN_MM - (cb.d - cbN) : input.staffelFloor && fixedHere.length ? STAFFEL_BEHIND_MIN_MM : 2500;
         if (rest < needRest) {
           env.rejections.push(
             rejection('skeleton', `${arm.id}|${t}|${kind}`, 'A-14', `${t} verworfen: Kern (${fmtM(cb.d)} tief) lässt bei Tiefe ${fmtM(D)} nur ${fmtM(rest)} Hinterzone`, {

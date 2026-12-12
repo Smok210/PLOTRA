@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { adoptFloorplan } from '../src/adoptFloorplan.js';
 import { dot, norm, polygonArea, sub, type V } from '../src/geometry.js';
-import { coreSideEdges, floorOutlines, stackAdjustedMeshes, stackOps, stackParts } from '../src/stack.js';
+import { coreSideEdges, floorOutlines, stackAdjustedMeshes, stackOps, stackParts, staffelKeptEdges } from '../src/stack.js';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL, isStaffelBlock, staffelBlocks, staffelCenterline, staffelFloors, staffelMixFor, staffelPlanBuilding } from '../src/staffel.js';
 import { generateOnParcel } from '../src/index.js';
+import { FUGE_ID, KEIL_ID } from '../src/knot.js';
 import type { Building } from '../src/types.js';
 import { rect, run } from './helpers.js';
 
@@ -219,5 +220,72 @@ describe('Staffelgeschoss: Treppenhausseite bündig (keepCoreSide, Dok. 118 §9)
     expect(Math.max(...top.map((p) => p.y))).toBeCloseTo(10);
     expect(Math.min(...top.map((p) => p.y))).toBeCloseTo(2);
     expect(stackOps({ properties: { stack: [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }] } })[0]).toMatchObject({ keepCoreSide: true });
+  });
+});
+
+describe('Staffelgeschoss bündig: Mittelkern, Endabschnitt und Knotenmodul (Dok. 119)', () => {
+  const NONE = { pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false };
+  const gen = (polygon: V[], typ: Record<string, boolean>) => {
+    const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'z' } };
+    const res = generateOnParcel({ generativeZone: zone, inputs: { targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 7, maxHeight: 100, ...NONE, ...typ }, plotraObjects: [], seed: 1, variation: 0.12 } as never);
+    return res.plotraObjects.filter((o) => o.type === 'building') as Building[];
+  };
+  const KEEP = [{ type: 'staffel', floors: 1, depth: 2, keepCoreSide: true }];
+
+  it('Mittelkern (Punkthaus): nur zwei gegenüberliegende Seiten springen zurück – die mit der Südseite; drehen dreht mit', () => {
+    const poly = [{ x: 0, y: 0 }, { x: 18, y: 0 }, { x: 18, y: 19 }, { x: 0, y: 19 }];
+    const core = [{ x: 5, y: 5 }, { x: 13, y: 5 }, { x: 13, y: 14 }, { x: 5, y: 14 }];
+    const op = { type: 'staffel' as const, floors: 1, depth: 2 };
+    const keep = staffelKeptEdges(poly, { cores: [{ rect: core }] }, op, 0);
+    // Süd (0→1) und Nord (2→3) springen zurück, Ost und West bleiben
+    expect([0, 1, 2, 3].map((i) => keep(poly[i]!, poly[(i + 1) % 4]!))).toEqual([false, true, false, true]);
+    const top = floorOutlines(poly, 3, [op], 0, keep).polygons[2]!;
+    expect(polygonArea(top)).toBeCloseTo(18 * 15);
+    const rot = staffelKeptEdges(poly, { cores: [{ rect: core }] }, op, 90);
+    expect([0, 1, 2, 3].map((i) => rot(poly[i]!, poly[(i + 1) % 4]!))).toEqual([true, false, true, false]);
+    // Kern an der Fassade: wie bisher nur die Kernseite
+    const side = staffelKeptEdges(poly, { cores: [{ rect: [{ x: 5, y: 11 }, { x: 13, y: 11 }, { x: 13, y: 19 }, { x: 5, y: 19 }] }] }, op, 0);
+    expect([0, 1, 2, 3].map((i) => side(poly[i]!, poly[(i + 1) % 4]!))).toEqual([false, false, true, false]);
+  });
+
+  it('Punkthaus rundum mit „bündig“: Grundriss statt core-ring; 3D-Umriss und Plan-Umriss stimmen überein', () => {
+    const p = withStack(gen([{ x: -50, y: -40 }, { x: 50, y: -40 }, { x: 50, y: 40 }, { x: -50, y: 40 }], { pointHouseBuildings: true })[0]!, KEEP);
+    const r = staffelBlocks(p)!;
+    expect(r.skipped).toEqual([]);
+    expect(r.blocks.length).toBe(1);
+    const part = stackParts(p)!.parts.find((x) => x.modified)!;
+    expect(polygonArea(part.polygon)).toBeCloseTo(polygonArea(r.blocks[0]!.outline), 1);
+  });
+
+  it('kurzer Endabschnitt mit Querkern (kleines Winkelgebäude): zur Kernseite bleibt die tiefste Seite bündig', () => {
+    const b = withStack(gen([{ x: -20, y: -15 }, { x: 20, y: -15 }, { x: 20, y: 15 }, { x: -20, y: 15 }], { lShapedBuildings: true })[0]!, KEEP);
+    expect(staffelBlocks(b)!.skipped.map((x) => x.reason)).not.toContain('core-ring');
+  });
+
+  it('Knoten „Kern im Keil“: Keil und Fugenwohnung A bleiben Regelgeschoss, Fugenabschnitt B bekommt seine Wohnung im Rechteck', () => {
+    const bs = gen([{ x: -60, y: -40 }, { x: 60, y: -40 }, { x: 35, y: 40 }, { x: -45, y: 40 }], { lShapedBuildings: true });
+    const b0 = bs.find((x) => x.detailing.type === 'detailed' && x.detailing.blocks.some((bl) => bl.typologyId === KEIL_ID))!;
+    expect(b0).toBeTruthy();
+    const b = withStack(b0, KEEP);
+    if (b.detailing.type !== 'detailed') throw new Error('nicht detailliert');
+    const blocks = b.detailing.blocks;
+    const keil = blocks.findIndex((bl) => bl.typologyId === KEIL_ID);
+    const fugeA = blocks.findIndex((bl) => bl.typologyId === FUGE_ID && bl.teilung?.knot);
+    const fugeB = blocks.findIndex((bl) => bl.typologyId === FUGE_ID && !bl.teilung?.knot);
+    const r = staffelBlocks(b)!;
+    for (const i of [keil, fugeA]) expect(r.skipped.find((x) => x.blockIndex === i)?.reason).toBe('no-staffel');
+    const sb = r.blocks.find((x) => x.blockIndex === fugeB)!;
+    expect(sb.mode).toBe('rect');
+    expect(sb.width).toBeCloseTo(11);
+    expect(sb.teilung.fields.length).toBe(1);
+    expect(sb.teilung.externalCores?.length).toBe(1);
+    expect(sb.covers).toEqual([]);
+    // 3D: Keil und Fugenwohnung A unverändert, Fugenabschnitt B verändert
+    const fm = stackParts(b)!.firstModified;
+    expect(fm.has(keil)).toBe(false);
+    expect(fm.has(fugeA)).toBe(false);
+    expect(fm.has(fugeB)).toBe(true);
+    // kein Abschnitt hängt mehr als Vieleck am Keil
+    expect(r.blocks.every((x) => !x.covers.length)).toBe(true);
   });
 });

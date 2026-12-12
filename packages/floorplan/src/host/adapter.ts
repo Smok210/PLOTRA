@@ -609,6 +609,8 @@ export function blockToGenInput(blockIn: BlockGeometry, project: ProjectSettings
     input.noFreeFallback = !project.freeFallback;
     input.anchoredDivision = { fields: [], tolMm: AXIS_GRID_MM };
   }
+  // Staffelgeschoss: der Generator darf hinter dem durchlaufenden Kern eine schmalere Hinterzone hinnehmen (skeleton.ts A-14)
+  if (block.staffel) input.staffelFloor = true;
   if (block.staffel?.outline || block.staffel?.cores.length) {
     // herausragende Kerne nur, wenn die Teilung sie so führt: die letzte Ersatzteilung der Engine schneidet die Kerne auf den Umriss
     // des Staffelgeschosses zu (Schwerpunkt verschoben → kein Anbau)
@@ -883,7 +885,7 @@ export function blocksOfBuilding(b: EngineBuildingLike): BlockGeometry[] {
     buildingRotationDeg: b.transformation?.rotation ?? 0,
     ...(bl.teilung ? { teilung: bl.teilung } : {}),
     // Staffelgeschoss (Dok. 118, Engine staffelPlanBuilding): herausragende Kerne
-    ...(bl.staffelCores?.length || bl.staffelOutline?.length
+    ...(bl.staffelCores || bl.staffelOutline?.length
       ? {
           staffel: {
             cores: (bl.staffelCores ?? []).map((c) => c.map((p) => ({ x: p.x, y: p.y }))),
