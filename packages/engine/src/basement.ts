@@ -3896,7 +3896,11 @@ function zoneDoors(rooms: GarageRoom[], o: { cores: V[][]; slots: { K: V[]; segs
       // am Podest (Nutzer 02.12.2026), möglichst bündig an der Wand des Treppenraums (Prüfung ug.airlockPath: Tür in der Kernwand)
       const atWall = (c: Cand) => o.cores.some((K) => [toV(c.at[0]), c.mid, toV(c.at[1])].every((p) => segDistMin(p, K) < 0.25));
       const coreAll = sl ? cs.filter((c) => toCore(sl)(c) && atWall(c)) : [];
-      const coreCs = (coreAll.length ? coreAll : sl ? cs.filter(toCore(sl)) : []).sort((x, y) => x.off - y.off);
+      // keine Tür bündig am Podest in der Kernwand (das Podest ragt über den Garagenumriss, die Schleuse erreicht nur sein Ende): dann
+      // in der Kernwand so nah wie möglich am Podest – nicht um die Ecke durch die Außenwand (Fixtures Hochhaus, Drehlage 3, 12.12.2026)
+      const nearL = (c: Cand) => (sl ? Math.min(...sl.segs.map(([a, b]) => segDist(c.mid, a, b))) : Infinity);
+      const wallNear = !coreAll.length && sl?.segs.length ? cs.filter((c) => atWall(c) && nearL(c) <= AIRLOCK_REACH).sort((x, y) => nearL(x) - nearL(y)) : [];
+      const coreCs = coreAll.length ? coreAll.sort((x, y) => x.off - y.off) : wallNear.length ? wallNear : (sl ? cs.filter(toCore(sl)) : []).sort((x, y) => x.off - y.off);
       const garageOk = (c: Cand) => toFloor(c) && !(sl && toCore(sl)(c)) && !atWall(c);
       const garCs = cs.filter(garageOk).sort((x, y) => x.off - y.off);
       // Tür zum Treppenraum und Garagentür als Paar ohne Kollision der Türblätter (Nutzer 09.12.2026), die Garagentür bevorzugt in
