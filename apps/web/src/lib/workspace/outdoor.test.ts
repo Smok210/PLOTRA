@@ -247,8 +247,23 @@ describe('Außenanlagen', () => {
       const p = net(zeile(58, 70));
       const len = p.network!.reduce((a, s) => a + Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y), 0);
       // einzeln geführt wären es je Tür rund 60 m (ums Haus zur Straße) plus die Wege zum Platz
-      expect(len).toBeLessThan(175);
+      expect(len).toBeLessThan(200);
       expect(Math.max(...p.network!.map((s) => s.use))).toBeGreaterThanOrEqual(6);
+    });
+
+    it('alle Türen zur Straße: trotzdem ein Netz zwischen den Häusern mit Platz (Nutzer 12.12.2026)', () => {
+      // drei Häuser ohne Teilung, Straßen ringsum: jede Tür kommt geradeaus zur Straße
+      const z = plot({ layout: 'network' });
+      z.properties.streetHalfWidths = [6, 6, 6, 6];
+      const p = net([z, house('a', rect(10, 10, 45, 22)), house('b', rect(55, 10, 90, 22)), house('c', rect(10, 55, 90, 67))]);
+      // Wege im Raum zwischen den Häusern (y 26–51), nicht nur Stiche zur Straße
+      const inner = p.network!.filter((s) => {
+        const m = { x: (s.a.x + s.b.x) / 2, y: (s.a.y + s.b.y) / 2 };
+        return m.y > 26 && m.y < 51 && m.x > 10 && m.x < 90;
+      });
+      expect(inner.reduce((a, s) => a + Math.hypot(s.a.x - s.b.x, s.a.y - s.b.y), 0)).toBeGreaterThan(40);
+      // und das Netz hängt an der Straße: eine zusammenhängende befestigte Fläche
+      expect(p.paved.length).toBe(1);
     });
 
     it('gleiche Lage, gleiche Wege; verschobenes Haus, verschobene Wege', () => {

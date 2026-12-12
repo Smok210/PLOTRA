@@ -72,7 +72,7 @@ export const COLORS = {
   /** selected context building: blue contour only, the volume keeps its colour */
   contextSelectedEdge: PALN.graphite100, // Auswahl Graphite (Stufe 5)
   /** hovered context building contour: a clear lilac (Nutzer 11.11.2026: das bisherige #eeeeee war zu hell) */
-  contextHoverEdge: PALN.graphite50,
+  contextHoverEdge: PALN.fog150, // Mouseover: derselbe Grünstich wie die ruhende Kontur (fog75), zwei Stufen dunkler; Auswahl Graphite
   generative: PALN.parcel100, // Stufe 5: Zone/Grundstück Lavendel (Nutzer 25.11.)
   /** generative zone fill: #b8b8b8 at 20 % opacity over the ground */
   generativeFill: PALN.parcel25,
@@ -139,7 +139,7 @@ const SCENE_LIGHT = {
   context: PALN.white,
   contextEdge: PALN.fog75,
   contextSelectedEdge: PETROL,
-  contextHoverEdge: PALN.graphite50,
+  contextHoverEdge: PALN.fog150,
   tree: PALN.mapGreen,
   trunk: PALN.graphite50,
   /** Außenanlagen und Freiflächen auf der Karte: Wege wie die Straßen der Karte, Grün wie ihre Parks */
@@ -318,7 +318,9 @@ function composeTheme(dark: boolean, style: ModelStyle, trees: ModelTrees): Scen
       : { ...SCENE_LIGHT, ...MODEL_THEMES[style], ...(style === 'white' && trees === 'white' ? TREE_WHITE : style === 'presentation' ? (trees === 'white' ? TREE_WHITE : TREE_NATURAL) : {}), ...(dark ? MODEL_DARK_SKY : {}) };
   // Auswahl ohne eigene Farbe (Nutzer 26.11.: Petrol passt nicht zu jedem Material): Kantenfarbe des Baukörpers, kräftigerer Strich
   t.lineSel = t.lineSelHov = t.lineHov = t.planLine;
-  t.contextSelectedEdge = dark && style === 'map' ? 0xc8cbcc : PALN.graphite100;
+  // Bestandsgebäude: neutrale Grautöne in drei Stufen (ruhend fog75 → Mouseover fog150 → Auswahl Graphite); im Dunkeln hell
+  // (Mouseover #C8CBCC, Auswahl #E6E8E8 – vorher beide gleich)
+  t.contextSelectedEdge = dark && style === 'map' ? 0xe6e8e8 : PALN.graphite100;
   return t;
 }
 
@@ -384,6 +386,11 @@ const MAP_PLAN_LINE = 0x6b5232;
  */
 /** Auswahlkontur: weiße Gebäude tragen Petrol schon als Kontur – ihre Auswahl ist blau (Nutzer 12.12.2026) */
 const selLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.blue800 : sceneTheme.lineSel);
+/**
+ * Mouseover-Kontur: weiße Gebäude bleiben in ihrem Petrol und bekommen nur den kräftigeren Strich – sonst sprang die Kontur beim
+ * Überfahren auf den braunen Ton der Holzgebäude (Nutzer 12.12.2026). Drei Zustände: Petrol fein → Petrol kräftig → Blau kräftig.
+ */
+const hovLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.petrol100 : sceneTheme.lineHov);
 const planLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.petrol100 : sceneTheme.planLine);
 const planRoof = () => sceneTheme.planRoof;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
@@ -3510,7 +3517,7 @@ export class SceneView {
         // Konzeptmodell: Baukörper wie aus Schaum geschnitten, ohne Geschoss- und Wohnungslinien
         o.visible = false;
       } else if ((sel || hov) && style === 'edge') {
-        m.color.setHex(sel ? selLineOf(grp) : sceneTheme.lineHov);
+        m.color.setHex(sel ? selLineOf(grp) : hovLineOf(grp));
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
         o.visible = true;
@@ -3549,7 +3556,7 @@ export class SceneView {
       for (const o of f.children) {
         if (o.userData.category !== 'facade-outline') continue;
         const m = (o as LineSegments2).material as LineMaterial;
-        m.color.setHex(sel ? selLineOf(grp) : hov ? sceneTheme.lineHov : planLineOf(grp));
+        m.color.setHex(sel ? selLineOf(grp) : hov ? hovLineOf(grp) : planLineOf(grp));
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
         m.opacity = sel || hov ? 1 : st.opacity * sceneTheme.planEdgeScale;
       }
@@ -4489,7 +4496,7 @@ export class SceneView {
       if (o.userData.lineStyle !== 'edge') return;
       const m = (o as LineSegments2).material as LineMaterial;
       if (sel || hov) {
-        m.color.setHex(sel ? selLineOf(grp) : sceneTheme.lineHov);
+        m.color.setHex(sel ? selLineOf(grp) : hovLineOf(grp));
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
       } else {

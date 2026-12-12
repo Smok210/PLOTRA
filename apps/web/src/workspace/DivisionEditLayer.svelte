@@ -19,7 +19,9 @@
     px,
     fs,
     oncommit,
-    onerror
+    onerror,
+    cutting = false,
+    oncut
   }: {
     building: BuildingObject;
     blocks: number[];
@@ -30,7 +32,38 @@
     fs: number;
     oncommit: (blockIndex: number, teilung: Teilung) => void;
     onerror: (reason: string) => void;
+    /** Werkzeug Schnittlinie: eine Linie über eine Wohnung ziehen teilt sie dort */
+    cutting?: boolean;
+    oncut?: (a: Point2, b: Point2) => void;
   } = $props();
+
+  let cut = $state<{ a: Point2; b: Point2; id: number } | null>(null);
+  function cutBegin(e: PointerEvent) {
+    if (e.button !== 0) return;
+    const p = toPlan(e.clientX, e.clientY);
+    if (!p) return;
+    e.stopPropagation();
+    e.preventDefault();
+    (e.currentTarget as Element).setPointerCapture(e.pointerId);
+    cut = { a: p, b: p, id: e.pointerId };
+  }
+  function cutMove(e: PointerEvent) {
+    if (!cut || e.pointerId !== cut.id) return;
+    e.stopPropagation();
+    const p = toPlan(e.clientX, e.clientY);
+    if (!p) return;
+    // mit Umschalt: waagrecht oder senkrecht auf dem Blatt
+    const q = e.shiftKey ? (Math.abs(p.x - cut.a.x) > Math.abs(p.y - cut.a.y) ? { x: p.x, y: cut.a.y } : { x: cut.a.x, y: p.y }) : p;
+    cut = { ...cut, b: q };
+  }
+  function cutEnd(e: PointerEvent) {
+    if (!cut || e.pointerId !== cut.id) return;
+    e.stopPropagation();
+    const c = cut;
+    cut = null;
+    if (e.type === 'pointercancel') return;
+    oncut?.(unrot(c.a.x, c.a.y), unrot(c.b.x, c.b.y));
+  }
 
   const segments = $derived(blocks.flatMap((k) => divisionSegments(building, k)));
   const vertices = $derived(divisionVertices(segments));
@@ -136,7 +169,27 @@
       <text x={failed.at[0] + px * 12 + fs * 0.25} y={failed.at[1] - fs * 0.2} font-size={fs * 0.68} fill={PAL.graphite100}>{(REASON[failed.reason] ?? REASON['no-boundary']!)()}</text>
     </g>
   {/if}
-  {#each segments as s (s.key)}
+  {#if cutting}
+    <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
+    <rect
+      x={-100000}
+      y={-100000}
+      width={200000}
+      height={200000}
+      fill="transparent"
+      style:cursor="crosshair"
+      data-testid="division-cut-area"
+      onpointerdown={cutBegin}
+      onpointermove={cutMove}
+      onpointerup={cutEnd}
+      onpointercancel={cutEnd}
+      onclick={(e) => e.stopPropagation()}
+    />
+    {#if cut}
+      <line x1={cut.a.x} y1={cut.a.y} x2={cut.b.x} y2={cut.b.y} stroke={PAL.petrol100} stroke-width={px * 2} stroke-dasharray={`${px * 6} ${px * 4}`} pointer-events="none" />
+    {/if}
+  {/if}
+  {#each cutting ? [] : segments as s (s.key)}
     {@const [ax, ay] = P(s.a)}
     {@const [bx, by] = P(s.b)}
     <line x1={ax} y1={ay} x2={bx} y2={by} stroke={hover === s.key || (drag?.d.kind === 'seg' && drag.d.seg.key === s.key) ? PAL.petrol100 : 'transparent'} stroke-width={px * 3} pointer-events="none" />
@@ -160,7 +213,7 @@
       onclick={(e) => e.stopPropagation()}
     />
   {/each}
-  {#each vertices as v (v.key)}
+  {#each cutting ? [] : vertices as v (v.key)}
     {@const [x, y] = P(v.p)}
     <!-- svelte-ignore a11y_no_static_element_interactions, a11y_click_events_have_key_events -->
     <rect

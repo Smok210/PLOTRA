@@ -43,19 +43,23 @@ export interface NetworkResult {
   places: { c: Point2; r: number }[];
 }
 
-/** Umwegbereitschaft je Art des Wegs: täglicher Weg zur Straße, Durchwegung, Hofplatz, übrige Straßen */
+/** Umwegbereitschaft je Art des Wegs: täglicher Weg zur Straße, Durchwegung, Platz, übrige Straßen */
 const RHO = { street: 0.77, through: 0.7, place: 0.6, other: 0.55 };
 /** einen neuen Zugang an der Straße öffnen kostet so viel wie diese Meter Weg: Zugänge werden geteilt */
 const GATE_COST = 8;
-/** Hofplatz erst ab diesem freien Radius (m); Platzradius 3–5 m */
-const PLACE_FREE = 9;
+/** Platz erst ab diesem freien Radius (m), höchstens so viele je Grundstück, mit diesem Abstand; Platzradius 2,5–5 m */
+const PLACE_FREE = 7;
+const PLACE_MAX = 3;
+const PLACE_APART = 30;
+/** ein Platz hängt nur an Straßen, die er ohne großen Bogen erreicht: Weg ≤ 1,4 × Luftlinie */
+const PLACE_DIRECT = 1.4;
 const PLACE_EDGE = 0.6;
 /** Zwickel zwischen zwei Wegen bis zu dieser Weite ausrunden (m) */
 const FILLET = 1.5;
 /** Stützpunkte auf gelegten Wegen (m): dort können spätere Wege einmünden */
-const SAMPLE = 2.5;
+const SAMPLE = 3;
 /** mögliche Zugänge an der Straße (m) */
-const GATE_STEP = 3;
+const GATE_STEP = 4;
 
 const PREC = 3;
 const toPath = (r: Point2[]): PathD => r.map((p) => ({ x: p.x, y: p.y }));
@@ -185,7 +189,7 @@ class Graph {
     }
   }
   /** billigste Führung von `from` zu einem der Ziele; gelegte Wege kosten ρ je Meter */
-  route(from: number, targets: Set<number>, rho: number): { path: number[]; cost: number; len: number } | null {
+  route(from: number, targets: Set<number>, rho: number, inner = false): { path: number[]; cost: number; len: number } | null {
     const n = this.pts.length;
     // letzter Platz: gedachtes Ziel hinter allen Zielen (ein noch nicht geöffneter Zugang kostet GATE_COST)
     const SINK = n;
@@ -225,6 +229,8 @@ class Graph {
       for (const e of this.adj[u]) {
         // wer an der Straße angekommen ist, bleibt auf dem Gehweg: kein Abkürzen über die Grundstücksecke
         if (uGate && !e.trail?.pub && (u !== from || this.gate.has(e.to))) continue;
+        // Wege im Inneren (zum Platz, zwischen den Häusern) nehmen den Gehweg nicht zu Hilfe
+        if (inner && e.trail?.pub) continue;
         const c = best + e.len * (e.trail ? rho : 1);
         if (c < cost[e.to] - 1e-9) {
           cost[e.to] = c;
@@ -259,39 +265,38 @@ class Graph {
   }
 }
 
-/** Mitte des größten freien Kreises (Raster 2 m) */
-function heart(dom: Domain, plot: Point2[], doors: Point2[]): { c: Point2; r: number } | null {
+/**
+ * Plätze: je freiem Raum zwischen den Häusern einer – die Stellen, die von Häusern und Grenze am weitesten weg sind
+ * (örtlich größter freier Kreis, Raster 2 m), ab PLACE_FREE Radius, höchstens PLACE_MAX, untereinander auf Abstand.
+ * Der Platz liegt nicht genau in der Mitte: er rückt nach Norden (Sonne von Süden, der Rasen bleibt am Stück), solange
+ * dort noch PLACE_EDGE des Kreises frei ist.
+ */
+function hearts(dom: Domain, plot: Point2[], max: number): { c: Point2; r: number }[] {
   let minX = Infinity, minY = Infinity, maxX = -Infinity, maxY = -Infinity;
   for (const p of plot) {
     minX = Math.min(minX, p.x); minY = Math.min(minY, p.y); maxX = Math.max(maxX, p.x); maxY = Math.max(maxY, p.y);
   }
   const step = Math.max(2, Math.sqrt(((maxX - minX) * (maxY - minY)) / 4000));
   const all: { c: Point2; r: number }[] = [];
-  let rMax = 0;
   for (let y = minY + step / 2; y < maxY; y += step)
     for (let x = minX + step / 2; x < maxX; x += step) {
       const c = { x, y };
       if (!dom.inside(c)) continue;
       const r = dom.clearance(c);
-      all.push({ c, r });
-      rMax = Math.max(rMax, r);
+      if (r >= PLACE_FREE * PLACE_EDGE) all.push({ c, r });
     }
-  if (rMax < PLACE_FREE) return null;
-  // nicht in die Mitte: der Platz rückt nach Norden (Sonne von Süden, der Rasen bleibt am Stück), solange dort noch
-  // PLACE_EDGE des größten Kreises frei ist – aber nicht weiter von den Haustüren weg, als er dabei an Sonne gewinnt
-  const need = Math.max(PLACE_FREE * 0.75, rMax * PLACE_EDGE);
-  let best: { c: Point2; r: number } | null = null;
-  let bs = -Infinity;
-  for (const a of all) {
-    if (a.r < need) continue;
-    const far = doors.reduce((sum, d) => sum + dist(a.c, d), 0) / Math.max(1, doors.length);
-    const score = a.c.y * 0.6 - far + a.r * 1e-3;
-    if (score > bs + 1e-9) {
-      bs = score;
-      best = a;
-    }
+  const peaks = all.filter((a) => a.r >= PLACE_FREE).sort((a, b) => b.r - a.r || a.c.y - b.c.y || a.c.x - b.c.x);
+  const out: { c: Point2; r: number }[] = [];
+  const tops: { c: Point2; r: number }[] = [];
+  for (const a of peaks) {
+    if (out.length >= max) break;
+    if (tops.some((t) => dist(t.c, a.c) < Math.max(PLACE_APART, t.r + a.r))) continue;
+    tops.push(a);
+    let best = a;
+    for (const q of all) if (q.r >= a.r * PLACE_EDGE && dist(q.c, a.c) <= a.r * 0.5 && q.c.y > best.c.y + 1e-6) best = q;
+    out.push(best);
   }
-  return best;
+  return out;
 }
 
 export function pathNetwork(inp: NetworkInput): NetworkResult {
@@ -391,17 +396,64 @@ export function pathNetwork(inp: NetworkInput): NetworkResult {
     if (r) g.lay(r.path, use, main);
   };
   /** Wege einer Art: erst die langen (sie werden die Rücken, an die sich die kurzen hängen) */
-  const run = (jobs: { from: number; to: Set<number> }[], rho: number, use: number, main: boolean) => {
-    const sized = jobs.map((j) => ({ j, len: g.route(j.from, j.to, 1)?.len ?? -1 })).filter((x) => x.len >= 0);
+  const run = (jobs: { from: number; to: Set<number> }[], rho: number, use: number, main: boolean, inner = false) => {
+    // Länge nach Luftlinie zum nächsten Ziel: reicht für die Reihenfolge und spart die halbe Rechenzeit
+    const sized = jobs.map((j) => {
+      let len = Infinity;
+      for (const t of j.to) len = Math.min(len, dist(g.pts[j.from], g.pts[t]));
+      return { j, len };
+    });
     sized.sort((a, b) => b.len - a.len);
-    for (const { j } of sized) take(g.route(j.from, j.to, rho), use, main);
+    for (const { j } of sized) take(g.route(j.from, j.to, rho, inner), use, main);
   };
 
   // A  Haustür → nächste Straße
   run(doorNodes.filter((d) => !direct.has(d)).map((from) => ({ from, to: allGates })), RHO.street, 3, true);
 
-  // B  Durchwegung: Straße → Straße, je Paar nicht benachbarter Straßenkanten von Kantenmitte zu Kantenmitte. Der Gehweg
-  //    außen herum zählt als gelegter Weg: quer übers Grundstück geht es nur, wenn das kürzer ist als ρ × außen herum.
+  // B  Plätze zwischen den Häusern. Jeder Platz hängt an den zwei nächsten Straßenkanten (so entsteht die Durchwegung
+  //    über den Platz), die Plätze untereinander als Kette, jede Haustür am nächsten Platz. Diese Wege laufen im Inneren:
+  //    der Gehweg hilft ihnen nicht.
+  const places: { c: Point2; r: number }[] = [];
+  const placeNodes: number[] = [];
+  // nicht mehr Plätze als Häuser: ein einzelnes Haus bekommt einen Platz, nicht drei
+  const houses = inp.buildings.filter((b) => Clipper.areaD(b) > 0).length;
+  for (const h of hearts(dom, inp.plot, Math.min(PLACE_MAX, Math.max(1, houses)))) {
+    placeNodes.push(g.add(h.c));
+    places.push({ c: h.c, r: Math.max(2.5, Math.min(5, h.r - 4)) });
+  }
+  const toStreet: { from: number; to: Set<number> }[] = [];
+  for (const from of placeNodes) {
+    const near = gates
+      .map((set, ei) => ({ set, air: set.size ? dist(g.pts[from], closestOnSegment(g.pts[from], inp.streets[ei][0], inp.streets[ei][1])) : Infinity }))
+      .filter((x) => x.air < Infinity)
+      .sort((a, b) => a.air - b.air);
+    // ein einzelner Platz hängt an zwei Straßen, mehrere Plätze bilden die Kette und hängen je an einer
+    for (const x of near.slice(0, placeNodes.length > 1 ? 1 : 2)) {
+      const r = g.route(from, x.set, 1, true);
+      if (r && r.len <= Math.max(x.air * PLACE_DIRECT, x.air + 6)) toStreet.push({ from, to: x.set });
+    }
+  }
+  run(toStreet, RHO.through, 2, true, true);
+  // Kette der Plätze: kürzester Baum (Prim) über die Wege im Inneren
+  if (placeNodes.length > 1) {
+    const inTree = new Set([placeNodes[0]]);
+    while (inTree.size < placeNodes.length) {
+      let best: { from: number; to: number; len: number } | null = null;
+      for (const a of inTree)
+        for (const b of placeNodes) {
+          if (inTree.has(b)) continue;
+          const len = dist(g.pts[a], g.pts[b]);
+          if (!best || len < best.len) best = { from: a, to: b, len };
+        }
+      if (!best) break;
+      inTree.add(best.to);
+      take(g.route(best.from, new Set([best.to]), RHO.place, true), 1, false);
+    }
+  }
+  if (placeNodes.length) run(doorNodes.map((from) => ({ from, to: new Set(placeNodes) })), RHO.place, 1, false, true);
+
+  // C  Durchwegung: Straße → Straße von Kantenmitte zu Kantenmitte. Der Gehweg außen herum zählt als gelegter Weg: quer
+  //    übers Grundstück geht es nur, wenn das kürzer ist als ρ × außen herum.
   const mids = inp.streets.map(([a, b], ei) => {
     const L = dist(a, b);
     let best = -1, bd = Infinity;
@@ -418,22 +470,19 @@ export function pathNetwork(inp: NetworkInput): NetworkResult {
   for (let i = 0; i < mids.length; i++)
     for (let j = i + 1; j < mids.length; j++) {
       if (mids[i] < 0 || mids[j] < 0) continue;
+      // Kanten, die sich an einer Ecke treffen: nur bei spitzer Ecke (Keil), sonst wäre es ein Abschneiden der Ecke
       const [a0, a1] = inp.streets[i];
       const [b0, b1] = inp.streets[j];
-      if ([a0, a1].some((p) => [b0, b1].some((q) => dist(p, q) < 0.5))) continue;
+      const corner = [a0, a1].find((p) => [b0, b1].some((q) => dist(p, q) < 0.5));
+      if (corner) {
+        const pa = dist(corner, a0) < 0.5 ? a1 : a0;
+        const pb = dist(corner, b0) < 0.5 ? b1 : b0;
+        const cos = ((pa.x - corner.x) * (pb.x - corner.x) + (pa.y - corner.y) * (pb.y - corner.y)) / (dist(pa, corner) * dist(pb, corner) || 1);
+        if (cos < Math.cos((75 * Math.PI) / 180)) continue;
+      }
       through.push({ from: mids[i], to: new Set([mids[j]]) });
     }
   run(through, RHO.through, 2, true);
-
-  // C  Hofplatz: Mitte des größten freien Raums, Ziel aller Türen
-  const places: { c: Point2; r: number }[] = [];
-  const h = heart(dom, inp.plot, inp.doors.map((d) => d.out));
-  if (h) {
-    const id = g.add(h.c);
-    const before = g.pts.length;
-    run(doorNodes.map((from) => ({ from, to: new Set([id]) })), RHO.place, 1, false);
-    if (g.adj[id].some((e) => e.trail) || g.pts.length > before) places.push({ c: h.c, r: Math.max(3, Math.min(5, h.r - 4)) });
-  }
 
   // D  Haustür → jede weitere Straße (Nebenweg, großer Umweg zulässig)
   const others: { from: number; to: Set<number> }[] = [];

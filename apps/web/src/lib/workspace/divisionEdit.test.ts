@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { BuildingObject } from '../types';
-import { divisionSegments, divisionVertices, offsetAcross, previewMoves, retypeOutOfRange, snapDivision, vertexMoves } from './divisionEdit';
+import { cutUnit, splitUnit, divisionSegments, divisionVertices, offsetAcross, previewMoves, retypeOutOfRange, snapDivision, vertexMoves } from './divisionEdit';
 
 const R = (x0: number, y0: number, x1: number, y1: number) => [{ x: x0, y: y0 }, { x: x1, y: y0 }, { x: x1, y: y1 }, { x: x0, y: y1 }];
 // drei Wohnungen: a 0–6, b 6–12 (unten), c oben über a und b, mit 0,5 m Streifen (Eckabschnitt) zwischen unten und oben
@@ -115,5 +115,36 @@ describe('Wohnungsteilung bearbeiten', () => {
   it('Raster 12,5 cm, mit Alt 1 cm', () => {
     expect(snapDivision(0.33)).toBe(0.375);
     expect(snapDivision(0.333, true)).toBeCloseTo(0.33, 9);
+  });
+
+  // Eckabschnitt (Nutzer 12.12.2026): Wohnung mit schrägen Kacheln – Grenze verschieben, teilen und Schnittlinie gehen trotzdem
+  const corner = (): BuildingObject => {
+    const b = building() as unknown as { detailing: { blocks: { teilung: { fields: { id: string; rects: { x: number; y: number }[][]; unitType: string; coreId: string; nominalAreaM2: number }[] } }[] } };
+    b.detailing.blocks[0]!.teilung.fields = [
+      { id: 'a', coreId: '', unitType: '2-bed', rects: [[{ x: 0, y: 0 }, { x: 8, y: 0 }, { x: 10, y: 9 }, { x: 0, y: 9 }]], nominalAreaM2: 80 },
+      { id: 'b', coreId: '', unitType: '4-bed', rects: [[{ x: 8, y: 0 }, { x: 24, y: 0 }, { x: 22, y: 9 }, { x: 10, y: 9 }]], nominalAreaM2: 126 }
+    ];
+    return b as unknown as BuildingObject;
+  };
+
+  it('schräge Grenze am Eckabschnitt lässt sich verschieben', () => {
+    const b = corner();
+    const seg = divisionSegments(b, 0)[0]!;
+    expect(seg).toBeTruthy();
+    const r = previewMoves(b, 0, [{ a: seg.a, b: seg.b, offset: 1 }]);
+    const back = previewMoves(b, 0, [{ a: seg.a, b: seg.b, offset: -1 }]);
+    expect('error' in back, JSON.stringify(back).slice(0, 200)).toBe(false);
+    expect('error' in r, JSON.stringify(r).slice(0, 200)).toBe(false);
+  });
+
+  it('Wohnung mit schrägen Kacheln teilen und per Schnittlinie schneiden', () => {
+    const b = corner();
+    const r = splitUnit(b, 0, 1);
+    expect('error' in r, JSON.stringify(r).slice(0, 200)).toBe(false);
+    if (!('error' in r)) expect(r.teilung.fields).toHaveLength(3);
+    const c = cutUnit(b, [0], { x: 16, y: -1 }, { x: 16, y: 10 });
+    expect('error' in c, JSON.stringify(c).slice(0, 200)).toBe(false);
+    if (!('error' in c)) expect(c.teilung.fields).toHaveLength(3);
+    expect(cutUnit(b, [0], { x: 9.4, y: -1 }, { x: 9.6, y: 10 })).toHaveProperty('error');
   });
 });
