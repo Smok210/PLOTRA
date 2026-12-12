@@ -134,6 +134,18 @@
     justify-content: space-between;
     gap: 16px;
     margin-bottom: 16px;
+    /* Kopf mit dem X bleibt beim Rollen stehen (Nutzer 12.12.2026) */
+    position: sticky;
+    top: 0;
+    z-index: 2;
+    background: var(--white);
+  }
+  :global(.modal-flaeche.padded) > .modal-kopf {
+    margin: -24px -24px 4px;
+    padding: 24px 24px 12px;
+  }
+  :global(.modal-flaeche.lightbox) > .modal-kopf {
+    background: transparent;
   }
   :global(.modal-titel) {
     font-size: var(--p-schrift-20);
@@ -154,11 +166,19 @@
     margin-top: 8px;
     text-wrap: pretty;
   }
+  /* ohne Titel: das X klebt oben rechts, nimmt keine Höhe ein und rollt nicht mit weg */
   .modal-schliessen {
-    position: absolute;
-    right: 12px;
+    position: sticky;
     top: 12px;
     z-index: 2;
+    height: 0;
+    display: flex;
+    justify-content: flex-end;
+    padding-right: 12px;
+  }
+  :global(.modal-flaeche.padded) > .modal-schliessen {
+    margin: -12px -12px 12px 0;
+    padding-right: 0;
   }
   .modal-fuss {
     display: flex;

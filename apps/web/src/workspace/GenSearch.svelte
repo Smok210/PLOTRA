@@ -84,6 +84,7 @@
       <span class="muted">{t('{n} arrangements tested', { n: formatNumber(alt.tested, 0) })}</span>
       <button type="button" class="x" aria-label={t('Close')} onclick={() => { ws.peekAlternative(null); ws.genAlternatives = null; }}><Icon name="x" size={13} /></button>
     </header>
+    <div class="body">
     <ol>
       {#each alt.entries as e (e.form)}
         {@const f = figs(e)}
@@ -120,6 +121,7 @@
       {/each}
     </ol>
     <p class="note">{t('Ranked by closeness to the target, setback areas and footprint. Each alternative is completed in the background with height staggering and floor plans; values marked ≈ are still estimates.')}</p>
+    </div>
   </section>
 {/if}
 
@@ -217,19 +219,30 @@
     z-index: 19;
     width: min(300px, calc(100% - var(--ws-right, 0px) - var(--ws-left, 0px) - 96px));
     max-height: calc(100% - 230px);
-    overflow: auto;
+    /* Kopf mit dem X bleibt stehen, nur die Liste rollt (Nutzer 12.12.2026) */
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
     background: var(--white);
     border-radius: var(--r-panel, var(--p-radius-flaeche));
     box-shadow: var(--ui-float-shadow, var(--shadow-md));
-    padding: 12px 12px 8px;
+    padding: 12px 0 0;
     font-size: var(--ui-fs-1, 12px);
     color: var(--tinte);
   }
   .ranking header {
+    flex: none;
     display: flex;
     align-items: baseline;
     gap: 8px;
-    padding: 0 2px 8px;
+    padding: 0 14px 8px;
+  }
+  .body {
+    flex: 1 1 auto;
+    min-height: 0;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 0 12px 8px;
   }
   .ranking header .muted {
     color: var(--grey-500);
