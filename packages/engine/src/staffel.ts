@@ -41,6 +41,9 @@ export const STAFFEL_MIN_LENGTH = 6;
 /** Wohnungen im Staffelgeschoss: Felder unter dieser Bruttofläche werden mit dem Nachbarn zusammengelegt (m²) */
 const MIN_FIELD_M2 = 55;
 
+/** größtes zusammengelegtes Feld (m² Achsmaß): die größte Wohnung (5 Zi) plus 10 % für Wände – die Felder zählen brutto */
+const MERGE_MAX_M2 = UNIT_SIZES['4-bed'].max * 1.1;
+
 /** Wohnungsmix des Staffelgeschosses: größere Wohnungen (Engine-Typen: 2-bed = 3 Zi, 3-bed = 4 Zi) */
 export const STAFFEL_MIX: Record<string, number> = { '1-bed': 0.15, '2-bed': 0.45, '3-bed': 0.4 };
 /** Mix kleiner Staffelgeschosse: je Kern weniger als STAFFEL_SMALL_M2 Wohnfläche – zwei große Wohnungen passen dort nicht */
@@ -141,14 +144,17 @@ function mergeSmall(t: Teilung, n0: number): Teilung {
   for (let guard = 0; guard < 20 && cur.fields.length > 1; guard++) {
     const fs = [...cur.fields].sort((a, b) => fieldArea(a) - fieldArea(b));
     if (cur.fields.length <= target && fieldArea(fs[0]!) >= MIN_FIELD_M2) break;
+    // nie auf eine einzige Wohnung am Kern: dafür hat der Generator kein Grundgerüst (ANCHOR-INCOMPATIBLE, kleiner Riegel 12.12.2026)
+    if (cur.fields.length <= 2) break;
     let merged: Teilung | null = null;
     for (const a of fs) {
       const ns = cur.fields
         .filter((b) => b.id !== a.id && (b.coreId ?? null) === (a.coreId ?? null) && sharedEdgeLength(a, b) >= 1.5)
         .sort((x, y) => fieldArea(x) - fieldArea(y));
       for (const b of ns) {
-        // nicht größer als eine 4-Zimmer-Wohnung (sonst passt kein Wohnungstyp)
-        if (fieldArea(a) + fieldArea(b) > UNIT_SIZES['3-bed'].max) continue;
+        // nicht größer als die größte Wohnung (5 Zi). Bis 12.12.2026 lag die Grenze bei 4 Zi: die 4,35 m tiefe Mittelwohnung hinter dem
+        // Kern blieb dann stehen und Stufe A scheiterte (Dreispänner 22 m: jetzt zwei 3-Zi-Wohnungen in 6 s statt Stufe B in 29 s)
+        if (fieldArea(a) + fieldArea(b) > MERGE_MAX_M2) continue;
         const r = mergeTeilungFields(cur, a.id, b.id);
         if ('teilung' in r) {
           merged = r.teilung;

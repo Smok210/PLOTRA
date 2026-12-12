@@ -244,8 +244,12 @@ describe('Staffelgeschoss bündig: Mittelkern, Endabschnitt und Knotenmodul (Dok
     const rot = staffelKeptEdges(poly, { cores: [{ rect: core }] }, op, 90);
     expect([0, 1, 2, 3].map((i) => rot(poly[i]!, poly[(i + 1) % 4]!))).toEqual([true, false, true, false]);
     // Kern an der Fassade: wie bisher nur die Kernseite
-    const side = staffelKeptEdges(poly, { cores: [{ rect: [{ x: 5, y: 11 }, { x: 13, y: 11 }, { x: 13, y: 19 }, { x: 5, y: 19 }] }] }, op, 0);
-    expect([0, 1, 2, 3].map((i) => side(poly[i]!, poly[(i + 1) % 4]!))).toEqual([false, false, true, false]);
+    const long = [{ x: 0, y: 0 }, { x: 30, y: 0 }, { x: 30, y: 13 }, { x: 0, y: 13 }];
+    const side = staffelKeptEdges(long, { cores: [{ rect: [{ x: 12, y: 7 }, { x: 17, y: 7 }, { x: 17, y: 12.5 }, { x: 12, y: 12.5 }] }] }, op, 0);
+    expect([0, 1, 2, 3].map((i) => side(long[i]!, long[(i + 1) % 4]!))).toEqual([false, false, true, false]);
+    // Kern nah am Giebel: dieser Giebel bleibt bündig (5 m − 2 m wären zu schmal für die Endwohnung), der ferne springt zurück
+    const end = staffelKeptEdges(long, { cores: [{ rect: [{ x: 5, y: 7 }, { x: 10, y: 7 }, { x: 10, y: 12.5 }, { x: 5, y: 12.5 }] }] }, op, 0);
+    expect([0, 1, 2, 3].map((i) => end(long[i]!, long[(i + 1) % 4]!))).toEqual([false, false, true, true]);
   });
 
   it('Punkthaus rundum mit „bündig“: Grundriss statt core-ring; 3D-Umriss und Plan-Umriss stimmen überein', () => {

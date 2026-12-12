@@ -376,6 +376,18 @@ export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undef
         const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
         return (a, b) => side(a, b) || (near(a, wide.a) && near(b, wide.b)) || (near(a, wide.b) && near(b, wide.a));
       }
+    } else {
+      // Kern nah am Giebel (kurzer Riegel, Laubengang mit Endkern): Springt der Giebel zurück, wird die Endwohnung neben dem Kern
+      // schmaler als STAFFEL_MIN_ROOM_DEPTH – dann bleibt er bündig (Prüfung 12.12.2026: 3,2 m neben dem Kern planen nicht)
+      const cc = { x: cs[0]!.reduce((a, p) => a + p.x, 0) / cs[0]!.length, y: cs[0]!.reduce((a, p) => a + p.y, 0) / cs[0]!.length };
+      let best = 0;
+      edges.forEach((e, i) => { if (distPointSegment(cc, e.a, e.b) < distPointSegment(cc, edges[best]!.a, edges[best]!.b) - 1e-6) best = i; });
+      const gables = [(best + 1) % 4, (best + 3) % 4].map((i) => edges[i]!).filter((e) => e.back && e.raw >= STAFFEL_MIN_ROOM_DEPTH && e.raw - op.depth < STAFFEL_MIN_ROOM_DEPTH);
+      if (gables.length) {
+        const side = coreSideEdges(poly, cores);
+        const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+        return (a, b) => side(a, b) || gables.some((g) => (near(a, g.a) && near(b, g.b)) || (near(a, g.b) && near(b, g.a)));
+      }
     }
   }
   return coreSideEdges(poly, cores);
