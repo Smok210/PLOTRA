@@ -235,6 +235,20 @@ export class WorkspaceStore {
     storage.set('modelTrees', v);
   }
   /**
+   * Baukörper in 3D (Nutzer 12.12.2026): für alle Gebäude gleich – gezeichnet, frei gezeichnet oder generiert. Farbe „weiß“ oder
+   * „Holz“ (Farbe der Modellart), Wohnungsteilung als feine Linie ein oder aus. Pro Browser gemerkt.
+   */
+  buildingColor = $state<'white' | 'wood'>(storage.get<'white' | 'wood'>('buildingColor', 'white'));
+  showDivision = $state<boolean>(storage.get('showDivision', true));
+  setBuildingColor(v: 'white' | 'wood') {
+    this.buildingColor = v;
+    storage.set('buildingColor', v);
+  }
+  setShowDivision(v: boolean) {
+    this.showDivision = v;
+    storage.set('showDivision', v);
+  }
+  /**
    * Materialstruktur der Modelle (Stufe 3, 26.11.2026): Holzmaserung auf Ahorn, Finnpappe-/Papierstruktur der Platte, Modellbäume
    * (Holzkugeln, Schwammkronen). Aus = Bild wie vor Stufe 3. Pro Browser gemerkt, Standard an.
    */
