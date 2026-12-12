@@ -24,6 +24,8 @@
     for (let i = 0; i < 30 && !seen(S) && performance.now() - rolled < 220; i++) await new Promise((r) => setTimeout(r, 100));
   }
 
+  const DECKS = { feat: ['w370416702', 'w370416701', 'w370416700'] }; // Bahnbrücken bis 100 m um das Grundstück
+
   function load(S) {
     if (S.st) return;
     S.st = 1;
@@ -44,6 +46,9 @@
         // Dunkelmodus gleich mit dunklen Kartenbildern aufbauen statt hell und danach ein zweites Mal
         args: (k, a) => (k === 'setTheme' ? [dk0] : a),
         rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n),
+        // nur die Brücken im Blickfeld der Karten: die übrigen (zwei Marienbrücken, 300 m entfernt) kosteten
+        // 0,5 s Aufbau und 140 000 Dreiecke in jedem Bild, ohne je im Bild zu sein
+        decks: (d) => !DECKS[S.key] || DECKS[S.key].includes(d.id),
       }))
       .then((r) => {
         const V = r.view;
