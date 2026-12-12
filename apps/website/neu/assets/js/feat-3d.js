@@ -14,14 +14,14 @@
   const sceneOf = (k) => scenes[k] || (scenes[k] = { key: k, st: 0, R: null, V: null, BASE: null, OPTS: null, BASE_RELIEF: null, raf: 0, objKey: '', modKey: '', modBox: null, aoT: 0, cards: new Set(), waiting: [] });
 
   /* Atempause beim Laden: ein Bild abwarten; solange keine Karte der Szene zu sehen ist (Vorladen), zusätzlich
-     warten, bis die Seite nicht mehr rollt – so fällt kein Ladeschritt in eine Scrollbewegung */
+     warten, bis die Seite nicht mehr rollt – so fällt kein Ladeschritt in eine Scrollbewegung. Das gilt auch, wenn
+     die Karte schon im Bild ist: bis die Seite steht, zeigt sie ihren Lageplan (höchstens 30 s Warten je Schritt). */
   let rolled = 0, fast = 0, lastY = scrollY;
   addEventListener('scroll', () => { rolled = performance.now(); const y = scrollY; if (Math.abs(y - lastY) >= 2) fast = rolled; lastY = y; }, { passive: true });
   const frame = () => new Promise((r) => { let d = 0; const go = () => { if (!d) { d = 1; r(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); });
-  const seen = (S) => { let v = false; S.cards.forEach((c) => { if (c.visible) v = true; }); return v; };
   async function pause(S) {
     await frame();
-    for (let i = 0; i < 30 && !seen(S) && performance.now() - rolled < 220; i++) await new Promise((r) => setTimeout(r, 100));
+    for (let i = 0; i < 300 && performance.now() - rolled < 500; i++) await new Promise((r) => setTimeout(r, 100));
   }
 
   const DECKS = { feat: ['w370416702', 'w370416701', 'w370416700'] }; // Bahnbrücken bis 100 m um das Grundstück
@@ -43,6 +43,9 @@
         // Laden in Schritten: zwischen den aufgezeichneten Aufrufen der App bekommt der Browser ein Bild (pause),
         // sonst steht die Seite beim Aufbau der Szene über eine Sekunde am Stück
         step: () => pause(S),
+        // die eigene Zeichenschleife des Betrachters sofort anhalten: sie rechnet sonst schon beim Aufbau Bilder der
+        // halbfertigen Szene (bis 470 ms je Bild) – gezeichnet wird hier nur über tick()
+        view: (V) => cancelAnimationFrame(V.raf),
         // Dunkelmodus gleich mit dunklen Kartenbildern aufbauen statt hell und danach ein zweites Mal
         args: (k, a) => (k === 'setTheme' ? [dk0] : a),
         rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n),
@@ -254,7 +257,7 @@
     if (next && t - (next.last || 0) < GAP) { kick(S); return; }
     // Solange die Seite rollt, wird nicht gezeichnet: ein Bild der Szene kostet 6–10 ms, bei 120 Hz bleiben dem
     // Scrollen (Lenis, Hauptthread) nur 8 ms je Bild. Die Karten holen den Stand nach, sobald die Seite steht.
-    if (next && next.shown && performance.now() - fast < 140) { kick(S); return; }
+    if (next && performance.now() - fast < 140) { kick(S); return; }
     const objs = [];
     cards.forEach((c) => { const o = c.objects ? c.objects() : null; if (o) objs.push(...o); });
     // Geländemodellierung der Karten: neue Höhenfunktion, Boden neu angehoben (previewGround), aufgelegte Flächen neu gebaut
@@ -323,7 +326,7 @@
     const next = () => {
       const S = list.shift();
       if (!S) return;
-      idle(() => { load(S); const done = () => setTimeout(next, 500); if (S.st === 2 || S.st === -1) done(); else S.waiting.push(done); });
+      idle(async () => { for (let i = 0; i < 300 && performance.now() - rolled < 500; i++) await new Promise((r) => setTimeout(r, 100)); load(S); const done = () => setTimeout(next, 500); if (S.st === 2 || S.st === -1) done(); else S.waiting.push(done); });
     };
     next();
   }

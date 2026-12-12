@@ -99,13 +99,19 @@
       // Aufbau in Schritten (je Schritt ein Bild Pause; solange der Ablauf nicht im Bild ist, zusätzlich warten, bis die Seite
       // steht) und im Dunkelmodus gleich mit dunklen Kartenbildern – sonst steht die Seite beim Heranscrollen 0,4–1 s
       dk0 = DK();
-      const inView = () => { const r = o.el.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
       const step = async () => {
         await new Promise((res) => { let d = 0; const go = () => { if (!d) { d = 1; res(); } }; requestAnimationFrame(() => setTimeout(go, 0)); setTimeout(go, 150); });
-        for (let i = 0; i < 30 && !inView() && performance.now() - rolled < 220; i++) await new Promise((res) => setTimeout(res, 100));
+        for (let i = 0; i < 300 && performance.now() - rolled < 500; i++) await new Promise((res) => setTimeout(res, 100));
       };
-      import(base + 'plotra-scene.js?v=' + (o.el.dataset.v || '1')).then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096, step,
-        args: (k, a) => (k === 'setTheme' ? [dk0] : a), rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n) })).then((r) => {
+      // die Zeichenschleife des Betrachters ruht, bis die Szene steht (sonst rechnet sie Bilder der halbfertigen Szene)
+      const hold = (V) => { if (V.loop) { V.held = true; cancelAnimationFrame(V.raf); } };
+      import(base + 'plotra-scene.js?v=' + (o.el.dataset.v || '1')).then((m) => m.mount(host, base, { maxTexture: small ? 2048 : 4096, step, view: hold,
+        args: (k, a) => (k === 'setTheme' ? [dk0] : a), rename: (n) => (dk0 ? n.replace('.webp', '-dunkel.webp') : n) })).then(async (r) => {
+        // Shader vorab übersetzen, dann erst – bei stehender Seite – die Zeichenschleife starten
+        const V = r.view;
+        if (V.held) { await step(); try { await V.renderer.compileAsync(V.scene, V.camera); } catch (e) { /* ohne Vorübersetzung */ } await step(); V.held = false; V.loop(); }
+        return r;
+      }).then((r) => {
         api = r.api; view = r.view; extend(r); window.__a3 = api; if (small) api.quality(true); st = 2;
         ALL.forEach((q) => q.ask()); requestAnimationFrame(() => requestAnimationFrame(() => host.classList.add('on')));
       }).catch((e) => { st = -1; console.warn('[PLOTRA] 3D-Szene nicht geladen', e); });
@@ -160,7 +166,7 @@
     if (stacked) addEventListener('scroll', pick, { passive: true });
     // Vorladen: die Szene im Leerlauf aufbauen, während oben gelesen wird – nicht erst, wenn der Ablauf ins Bild rollt
     if (!small && !stacked && !(navigator.connection && navigator.connection.saveData)) {
-      const warm = () => { armed = true; if (!st && ALL[0]) start(ALL[0]); };
+      const warm = async () => { for (let i = 0; i < 300 && performance.now() - rolled < 500; i++) await new Promise((res) => setTimeout(res, 100)); armed = true; if (!st && ALL[0]) start(ALL[0]); };
       const arm = () => setTimeout(() => ('requestIdleCallback' in window ? requestIdleCallback(warm, { timeout: 3000 }) : warm()), 1200);
       if (document.readyState === 'complete') arm(); else addEventListener('load', arm, { once: true });
     }
@@ -289,7 +295,8 @@
   const DK = () => document.documentElement.dataset.theme === 'dark';
   const DN = () => (DK() ? '-dunkel' : '');
   const PIC = {};
-  const pic = (url, ask) => { const c = PIC[url]; if (c) return c.ok ? c.i : null; const i = new Image(); i.decoding = 'async'; PIC[url] = { i, ok: false }; i.onload = () => { PIC[url].ok = true; ask(); }; i.src = url; return null; };
+  // Bilder erst dekodieren (abseits des Hauptthreads), dann zeichnen: drawImage dekodiert sonst im Bild
+  const pic = (url, ask) => { const c = PIC[url]; if (c) return c.ok ? c.i : null; const i = new Image(); i.decoding = 'async'; PIC[url] = { i, ok: false }; i.onload = () => { const ok = () => { PIC[url].ok = true; ask(); }; i.decode ? i.decode().then(ok, ok) : ok(); }; i.src = url; return null; };
   const TB = (l, d = '#15191a') => (DK() ? d : l);
   // Karten doppelt aufgelöst, sobald die Zeichenfläche mehr als ~1900 Gerätepixel breit ist (große Bildschirme, 4K)
   const HI = (el) => ((el.clientWidth || 0) * Math.min(2, window.devicePixelRatio || 1) > 1900 ? '-2x' : '');
