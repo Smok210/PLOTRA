@@ -695,10 +695,6 @@ export class FloorplanService {
     b.plan = mod.combinePlans(plans, { buildingId, blockIndex: b.blockIndex, attribution: mod.attributionText() });
     // Staffelgeschoss (Nutzer 12.12.2026: „keine einzelnen Balkone zeichnen“): der Rücksprung ist die Dachterrasse
     if (b.blockIndex >= STAFFEL_BLOCK) b.plan = withoutBalconies(b.plan);
-    // Staffelgeschoss mit Schächten von unten (Nutzer 12.12.2026: „warum hat die beste Variante das Bad an einer anderen Stelle?“):
-    // unter den regelkonformen Varianten steht die vorn, die die meisten Schächte des Regelgeschosses weiterführt
-    const below = (b.geom as { fixedShafts?: { x: number; y: number }[][] } | undefined)?.fixedShafts;
-    if (b.blockIndex >= STAFFEL_BLOCK && below?.length && b.plan.variants.length > 1) b.plan = { ...b.plan, variants: byShaftMatch(b.plan.variants, below) };
     // Eckteilung aus einer älteren Engine-Version (vor Revision 2: Wohnungen über beliebige Kernseiten erschlossen) ohne Grundriss:
     // Hinweis, den Baukörper neu zu generieren (Nutzer 13.11.2026: Eingänge nur am Geschosspodest, Eckkern mit Stichflur)
     const rev = (b.geom?.['teilung'] as { revision?: number } | undefined)?.revision;
@@ -752,8 +748,17 @@ export class FloorplanService {
     const runs = new Map<number, Promise<void>>();
     const start = (b: BlockJob): Promise<void> => {
       let p = runs.get(b.blockIndex);
-      if (!p) runs.set(b.blockIndex, (p = runBlock(b)));
+      if (!p) runs.set(b.blockIndex, (p = runBlock(b).then(() => frontByShafts(b))));
       return p;
+    };
+    // Staffelgeschoss (Nutzer 12.12.2026: „warum hat die beste Variante das Bad an einer anderen Stelle?“): am Ende – nach allen
+    // Rückfallstufen, die die erste Variante bewerten – steht unter den regelkonformen Varianten die vorn, die die meisten Schächte
+    // des Regelgeschosses weiterführt
+    const frontByShafts = (b: BlockJob): void => {
+      if (b.blockIndex < STAFFEL_BLOCK || (b.plan?.variants.length ?? 0) < 2) return;
+      const below = job.blocks.find((x) => x.blockIndex === b.blockIndex - STAFFEL_BLOCK)?.plan;
+      const sh = (below?.variants.find((v) => v.conform !== false) ?? below?.variants[0])?.['shafts'] as { x: number; y: number }[][] | undefined;
+      if (sh?.length) b.plan = { ...b.plan!, variants: byShaftMatch(b.plan!.variants, sh) };
     };
     const runBlock = async (b: BlockJob): Promise<void> => {
       // Staffelgeschoss (Nutzer 12.12.2026: Bad über dem Bad des Regelgeschosses): die Schächte der ersten Variante darunter als
