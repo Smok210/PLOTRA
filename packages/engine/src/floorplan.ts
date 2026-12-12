@@ -285,6 +285,8 @@ export interface PlanBlockInput {
   axisGridM?: number;
   /** intern: in schiefen Ecken kein 4-Zi-Eckmuster (für die Ersatzteilung Teilung.alt) */
   noL4Skew?: boolean;
+  /** intern: Punkthaus-Windrad mit höchstens 2 Zi in Feldern schmaler als 7,5 m (Ersatzteilung Teilung.alt) */
+  pointNarrowCap?: boolean;
   /** intern: Eckmodul – diese Feldaufteilungen nicht wählen (PlanBlockResult.cornerSig; Ersatzteilung Teilung.alt) */
   excludeCorner?: string[];
   /**
@@ -2621,6 +2623,12 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     const bySize = cyc.map((t, i) => ({ t, i })).sort((a, b) => UNIT_SIZES[b.t].nominal - UNIT_SIZES[a.t].nominal || a.i - b.i).map((x) => x.t);
     const out = [...cyc];
     order.forEach((tile, k) => { out[tile] = bySize[k]; });
+    // Ersatzteilung (Nutzer 11.12.2026, Freiformen: tiefes Punkthaus 16 × 22 m, 3 Zi in 7,28 × 10,28 m ohne Grundriss): schmale Felder 2 Zi
+    if (input.pointNarrowCap)
+      l.tiles.forEach((ps, i) => {
+        const wMin = Math.min(...ps.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0)));
+        if (wMin < 7.5 && UNIT_SIZES[out[i]].nominal > UNIT_SIZES['1-bed'].nominal) out[i] = '1-bed';
+      });
     return out;
   };
   // Dok. 78 G3: Punkthaus-Hochhaus – die flachen Endfelder neben dem Ring (rund 9,4 × 5,3 m, eine Fassade, Eingang über die ganze Breite)

@@ -4,7 +4,7 @@
  */
 import { isBigPointBlock, isDeepPointBlock, isEckkernLgId, UNIT_SIZES, type UnitType } from './typologies.js';
 import { signedArea } from './geometry.js';
-import { courtyardBars, courtyardL, courtyardRing, courtyardU, taperPieces } from './courtyard.js';
+import { courtyardBars, courtyardL, courtyardRing, courtyardU, mitreSplit, taperPieces, triangleCut } from './courtyard.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -3075,6 +3075,12 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
     // der Linie (isPointBlock, Länge ≤ 1,8 × Tiefe): kompakt → Mittelkern mit bevorzugt vier Wohnungen (Kreuz/Windmühle mit Grundrissen)
     // (Nutzer 30.11.2026, „Rechteckfelder ausbauen“): bis 24,5 m Tiefe und 28 m Länge das Punkthaus aus der Linie mit vier Rechteckfeldern
     // um den Kern (typologies.isDeepPointBlock, weiter unten im Linienzweig); sonst der Mittelkern der Fächerteilung
+    // Dreieck in Punkthausgröße (courtyard.triangleCut): Riegel an der längsten Seite, die Spitze als Knoten ohne Wohnungen
+    const tri = polyIn.length === 3 && polygonArea(polyIn) <= 600 ? triangleCut(polyIn) : null;
+    if (tri) {
+      const rt = complexOf({ parts: [{ kind: 'line' as const, polygon: tri.bar.polygon, line: tri.bar.line }, { kind: 'hub' as const, polygon: tri.tip }], chords: [], jogs: [], runs: [] });
+      return { ...rt, messages: [{ message: `The acute corners of this triangle carry no flats, so it was divided into a bar ${tri.bar.line.width} m deep with slanted gables along the longest side and a common room in the tip.` }, ...(rt.messages ?? [])] };
+    }
     const deepConv = conv && conv.footprint.points.length === 2 && conv.footprint.width > DEEP_LINE_MAX + 1e-6 ? conv.footprint : null;
     if (deepConv && !isDeepPointBlock(deepConv.width, dist(deepConv.points[0]!, deepConv.points[1]!))) {
       const len = dist(deepConv.points[0]!, deepConv.points[1]!);
@@ -3122,6 +3128,20 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
         messages: [{ message: 'This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.' }],
         success: false,
       };
+    }
+    // stumpfer Knick 125–150° (Nutzer 11.12.2026, Freiformen: Winkel 135°): das Knotenmodul plant die Eckwohnung im Keil dort nicht (Bad
+    // nach dem Setzen auf die Schräge zu schmal, Dok. 97 offen) – als Verbund zweier Riegel mit Fuge, wenn die Zerlegung ihn trägt
+    const obtuse = conv.footprint.points.some((p, i, a) => {
+      if (i === 0 || i === a.length - 1) return false;
+      const u = norm(sub(p, a[i - 1]!));
+      const v = norm(sub(a[i + 1]!, p));
+      const dev = (Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y))) * 180) / Math.PI;
+      return dev >= 30 && dev <= 55;
+    });
+    const ms = obtuse ? mitreSplit(polyIn, conv.footprint) : null;
+    if (ms) {
+      const rm = complexOf({ parts: ms.map((q) => ({ kind: 'line' as const, polygon: q.polygon, line: q.line })), chords: [], jogs: [], runs: [] });
+      return { ...rm, messages: [{ message: 'The obtuse bend of this outline was divided on the mitre into two wings with slanted gables.' }, ...(rm.messages ?? [])] };
     }
     b = { ...b, footprint: conv.footprint };
     fpIn = conv.footprint;

@@ -242,3 +242,62 @@ export function taperPieces(poly: V[]): { polygon: V[]; line: PolylineFootprint 
   }
   return null;
 }
+
+/**
+ * Stumpfer Knick (Nutzer 11.12.2026, Freiformen: Winkel 135°): das Knotenmodul plant die Eckwohnung im Keil nicht – der Umriss wird auf
+ * Gehrung geteilt (Schnitt durch den Knickpunkt der Mittellinie, senkrecht zur Winkelhalbierenden), jedes Stück ein Riegel mit schrägem
+ * Giebel, der Schnitt als verdeckte Strecke.
+ */
+export function mitreSplit(poly: V[], line: PolylineFootprint): { polygon: V[]; line: PolylineFootprint }[] | null {
+  if (line.points.length !== 3) return null;
+  const [a, k, c] = line.points as [V, V, V];
+  const u = norm(sub(k, a));
+  const v = norm(sub(c, k));
+  const bis = norm(add(u, v));
+  const d = { x: -bis.y, y: bis.x };
+  const BIG = 1e3;
+  const half = (s0: number): V[] => [add(add(k, mul(d, -BIG)), mul(bis, 0)), add(k, mul(d, BIG)), add(add(k, mul(d, BIG)), mul(bis, s0 * BIG)), add(add(k, mul(d, -BIG)), mul(bis, s0 * BIG))];
+  const out: { polygon: V[]; line: PolylineFootprint }[] = [];
+  for (const s0 of [-1, 1]) {
+    const piece = cleanPolygon(clipPolygon(ensureCCW(poly), ensureCCW(half(s0))));
+    if (piece.length < 4) return null;
+    const l = polygonToLine(piece, { minIou: 0.9 });
+    if (!l || l.footprint.points.length !== 2) return null;
+    const on = piece.filter((p) => Math.abs(dot(sub(p, k), bis)) < 0.05);
+    if (on.length < 2) return null;
+    const byD = [...on].sort((p, q) => dot(p, d) - dot(q, d));
+    out.push({ polygon: piece, line: { ...l.footprint, covered: [{ a: byD[0]!, b: byD[byD.length - 1]! }] } });
+  }
+  return out;
+}
+
+
+/**
+ * Dreieck (Nutzer 11.12.2026, Freiformen): im Fächer trägt die Wohnung in der spitzen Ecke (60°, 13 m lang) in keiner Größe einen
+ * Grundriss, für zwei Flügel um einen Hof ist es zu klein (30 m). Abgeleitet vom Trapez (plant): ein Riegel mit schrägen Giebeln an der
+ * längsten Seite, die Spitze als Knoten ohne Wohnungen (Gemeinschaftsraum, wie der Knoten im Y). Tiefe: die größte, deren Trapez als
+ * Linie deckt.
+ */
+export function triangleCut(poly: V[]): { bar: { polygon: V[]; line: PolylineFootprint }; tip: V[] } | null {
+  const P = ensureCCW(poly);
+  if (P.length !== 3) return null;
+  let k = 0;
+  for (let i = 1; i < 3; i++) if (dist(P[i]!, P[(i + 1) % 3]!) > dist(P[k]!, P[(k + 1) % 3]!)) k = i;
+  const A = P[k]!;
+  const B = P[(k + 1) % 3]!;
+  const e = norm(sub(B, A));
+  const n = { x: -e.y, y: e.x };
+  const BIG = 1e3;
+  for (const d of [14, 13.5, 13, 12.5, 12]) {
+    const band = (a: number, b: number): V[] => [add(add(A, mul(e, -BIG)), mul(n, a)), add(add(A, mul(e, BIG)), mul(n, a)), add(add(A, mul(e, BIG)), mul(n, b)), add(add(A, mul(e, -BIG)), mul(n, b))];
+    const bar = cleanPolygon(clipPolygon(P, band(0, d)));
+    const tip = cleanPolygon(clipPolygon(P, band(d, BIG)));
+    if (bar.length !== 4 || tip.length !== 3 || polygonArea(tip) < 20) continue;
+    const l = polygonToLine(bar, { minIou: 0.9 });
+    if (!l || l.footprint.points.length !== 2) continue;
+    const on = bar.filter((p) => Math.abs(dot(sub(p, A), n) - d) < 0.05);
+    if (on.length !== 2) continue;
+    return { bar: { polygon: bar, line: { ...l.footprint, covered: [{ a: on[0]!, b: on[1]! }] } }, tip };
+  }
+  return null;
+}

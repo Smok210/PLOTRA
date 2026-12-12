@@ -58,7 +58,7 @@ describe.skipIf(!sel && !withPlans)('Prüfstand Freiformen', () => {
             else {
               const sc = planServerChain(g, i);
               ok = !!sc.plan;
-              why = sc.runs.map((x) => `${x.stage}:${x.notice.slice(0, 70)}`).join(' | ');
+              why = sc.runs.map((x) => `${x.stage}:${x.notice.slice(0, process.env.FREIFORM_LONG ? 600 : 70)}`).join(' | ');
             }
             if (ok) planned++;
             else fails.push(`${kinds[bs.indexOf(b)]} Block ${i}${why ? ` [${g.typologyId ?? ''} ${why}]` : ''}`);

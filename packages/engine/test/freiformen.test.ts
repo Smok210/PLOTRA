@@ -109,4 +109,22 @@ describe('Freiformen (Nutzer 11.12.2026)', () => {
     const bs = r.plotraObjects.filter((o) => o.type === 'building');
     expect(bs.every((b) => b.detailing.type === 'detailed')).toBe(true);
   });
+
+  it('Dreieck 30 m: Riegel mit schrägen Giebeln an der längsten Seite, Spitze als Knoten ohne Wohnungen', () => {
+    const r0 = 17.3;
+    const tri = [0, 1, 2].map((i) => ({ x: r0 * Math.cos(Math.PI / 2 + (2 * Math.PI * i) / 3), y: r0 * Math.sin(Math.PI / 2 + (2 * Math.PI * i) / 3) }));
+    const r = regen(tri);
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs.filter((b) => b.detailing.type === 'detailed')).toHaveLength(1);
+    expect(bs.filter((b) => b.properties.hub)).toHaveLength(1);
+  });
+
+  it('Winkel 135°: auf Gehrung in zwei Flügel geteilt, der Schnitt verdeckt', () => {
+    const r = regen(P([[0, 0], [35, 0], [35 + 23.3, 23.3], [35 + 23.3 - 9.55, 23.3 + 9.55], [35 - 5.6, 13.5], [0, 13.5]]));
+    expect(r.success).toBe(true);
+    const bs = r.plotraObjects.filter((o) => o.type === 'building');
+    expect(bs).toHaveLength(2);
+    expect(bs.every((b) => b.detailing.type === 'detailed' && b.footprint.points.length === 2 && b.footprint.covered?.length === 1)).toBe(true);
+  });
 });
