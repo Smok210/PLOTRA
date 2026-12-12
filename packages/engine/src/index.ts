@@ -42,7 +42,7 @@ export { planBlock, blockHeight, coreContact, buildTeilung, TEILUNG_SCHEMA, TEIL
 export type { Teilung, TeilungCore, TeilungField, TeilungPt } from './floorplan.js';
 export { chooseCoreSide, adoptTeilungAlternatives, type TeilungAltPick } from './building.js';
 export { moveTeilungBoundaries, releaseUserTeilung, carryUserTeilung, type TeilungUser, type BoundaryMove, type BoundaryMoveOptions, type BoundaryMoveResult } from './userTeilung.js';
-export { splitTeilungField, mergeTeilungFields, sweepTeilungBoundary, type SweepError, setTeilungFieldType, applyTeilungVolumes, markUserFields, fieldArea, fieldOutline, sharedEdgeLength, unitTypeForArea, teilungNiaRatio, teilungAreaFactors, extendToOutline, legNeckMin, fieldNeck, narrowedNecks, keepLegsPlanable, type HandTeilungResult, type HandTeilungError } from './handTeilung.js';
+export { splitTeilungField, cutTeilungField, sweepTeilungPolygon, teilungFieldAt, mergeTeilungFields, sweepTeilungBoundary, type SweepError, setTeilungFieldType, applyTeilungVolumes, markUserFields, fieldArea, fieldOutline, sharedEdgeLength, unitTypeForArea, teilungNiaRatio, teilungAreaFactors, extendToOutline, legNeckMin, fieldNeck, narrowedNecks, keepLegsPlanable, type HandTeilungResult, type HandTeilungError } from './handTeilung.js';
 export { adoptFloorplan, ZI_TO_UNIT_TYPE, type AdoptFloorplanRequest, type AdoptFloorplanBlock } from './adoptFloorplan.js';
 export { groundFloorHeightFor, groundFloorHeightOnUseChange, AUTO_COMMERCIAL_GROUND_FLOOR_HEIGHTS } from './groundFloorHeight.js';
 export { DEFAULT_INPUTS, DEFAULT_BLOCK_PLAN_CONFIG, DEFAULT_PARKING_CONFIG, DEFAULT_UNIT_DISTRIBUTION, resolveInputs, resolveGlobalInputs } from './defaults.js';

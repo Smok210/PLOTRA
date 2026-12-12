@@ -189,7 +189,7 @@ export function keepLegsPlanable<R extends { teilung: Teilung; moved: string[] }
   return best;
 }
 
-export type HandTeilungError = 'not-found' | 'too-small' | 'not-adjacent' | 'not-rectangular';
+export type HandTeilungError = 'not-found' | 'too-small' | 'not-adjacent' | 'not-rectangular' | 'split';
 export interface HandTeilungResult {
   teilung: Teilung;
   /** neue bzw. geänderte Felder */
@@ -263,6 +263,147 @@ export function splitTeilungField(t: Teilung, fieldId: string, dir: TeilungPt, o
   delete fb.upType;
   const fields = [...t.fields.slice(0, fi), fa, fb, ...t.fields.slice(fi + 1)];
   return { teilung: markUserFields({ ...t, fields }, [f.id, nb]), fields: [f.id, nb] };
+}
+
+// ── Teilung mit beliebigen Flächen (Nutzer 12.12.2026) ─────────────────────────────────────────────────────────────────────────────
+// Eckabschnitte und schiefe Abschnitte haben Wohnungen, deren Kacheln im Rahmen einer Grenze keine Rechtecke sind – die Kachel-
+// Operationen (moveTeilungBoundaries, sweepTeilungBoundary, splitTeilungField) lehnten sie ab („Diese Grenze lässt sich nicht
+// verschieben“, „Diese Wohnung lässt sich hier nicht teilen“). Die folgenden Operationen rechnen mit den Flächen selbst
+// (polygon-clipping): unberührte Kacheln bleiben, geschnittene werden zu Vielecken.
+
+type PcRing = [number, number][];
+type PcPoly = PcRing[];
+const pcOf = (r: readonly TeilungPt[]): PcPoly => [[...r, r[0]!].map((p) => [p.x, p.y] as [number, number])];
+const ringsFrom = (mp: PcPoly[], minArea = 0.02): TeilungPt[][] =>
+  mp
+    .map((p) => p[0]!.slice(0, -1).map(([x, y]) => ({ x: round(x), y: round(y) })))
+    .filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > minArea)
+    .map((r) => (signedArea(r) < 0 ? [...r].reverse() : r));
+const validRings = (rs: readonly TeilungPt[][]): TeilungPt[][] => rs.filter((r) => r.length >= 3 && Math.abs(signedArea(r)) > EPS);
+/** Zahl der getrennten Stücke einer Fläche (Kacheln, die sich nur in einem Punkt berühren, zählen getrennt) */
+function pieces(rs: readonly TeilungPt[][]): number {
+  const v = validRings(rs);
+  if (!v.length) return 0;
+  try {
+    const [first, ...rest] = v.map(pcOf);
+    return polygonClipping.union(first!, ...rest).length;
+  } catch {
+    return 1;
+  }
+}
+const pointInRing = (q: TeilungPt, r: readonly TeilungPt[]): boolean => {
+  let c = false;
+  for (let i = 0, j = r.length - 1; i < r.length; j = i++) {
+    const a = r[i]!, b = r[j]!;
+    if (a.y > q.y !== b.y > q.y && q.x < ((b.x - a.x) * (q.y - a.y)) / (b.y - a.y) + a.x) c = !c;
+  }
+  return c;
+};
+/** Feld, in dem ein Punkt liegt (Index, −1: keines) */
+export function teilungFieldAt(t: Teilung, q: TeilungPt): number {
+  return t.fields.findIndex((f) => f.rects.some((r) => pointInRing(q, r)));
+}
+
+/**
+ * Wohnung an einer frei gezogenen Schnittlinie teilen (Nutzer 12.12.2026: „Funktion zum eigenständigen Teilen per Schnittlinie /
+ * Wand“): die Gerade durch a → b teilt das Feld; links von ihr bleibt das Feld, rechts entsteht ein neues. Beide Teile müssen
+ * zusammenhängen und mindestens `minArea` m² groß sein. Typen nach Fläche.
+ */
+export function cutTeilungField(t: Teilung, fieldId: string, a: TeilungPt, b: TeilungPt, opts: { niaRatio?: number; minArea?: number } = {}): HandTeilungResult | { error: HandTeilungError } {
+  const fi = t.fields.findIndex((f) => f.id === fieldId);
+  const f = t.fields[fi];
+  if (!f) return { error: 'not-found' };
+  const len = Math.hypot(b.x - a.x, b.y - a.y);
+  if (!(len > 0.05)) return { error: 'too-small' };
+  const u = { x: (b.x - a.x) / len, y: (b.y - a.y) / len };
+  const n = { x: -u.y, y: u.x };
+  const FAR = 2000;
+  const half: PcPoly = [[
+    [a.x - u.x * FAR, a.y - u.y * FAR],
+    [a.x + u.x * FAR, a.y + u.y * FAR],
+    [a.x + u.x * FAR + n.x * FAR, a.y + u.y * FAR + n.y * FAR],
+    [a.x - u.x * FAR + n.x * FAR, a.y - u.y * FAR + n.y * FAR],
+    [a.x - u.x * FAR, a.y - u.y * FAR],
+  ]];
+  const left: TeilungPt[][] = [];
+  const right: TeilungPt[][] = [];
+  try {
+    for (const r of validRings(f.rects)) {
+      left.push(...ringsFrom(polygonClipping.intersection(pcOf(r), half)));
+      right.push(...ringsFrom(polygonClipping.difference(pcOf(r), half)));
+    }
+  } catch {
+    return { error: 'not-rectangular' };
+  }
+  const minArea = opts.minArea ?? SWEEP_MIN_AREA;
+  if (fieldArea({ rects: left }) < minArea || fieldArea({ rects: right }) < minArea) return { error: 'too-small' };
+  if (pieces(left) !== 1 || pieces(right) !== 1) return { error: 'split' };
+  const k = opts.niaRatio ?? 0.8;
+  const ids = new Set(t.fields.map((g) => g.id));
+  let m = 2;
+  while (ids.has(`${f.id}.${m}`)) m++;
+  const nb = `${f.id}.${m}`;
+  const typeA = unitTypeForArea(fieldArea({ rects: left }) * k);
+  const typeB = unitTypeForArea(fieldArea({ rects: right }) * k);
+  const fa: TeilungField = { ...f, rects: left, unitType: typeA, nominalAreaM2: UNIT_SIZES[typeA].nominal };
+  const fb: TeilungField = { ...f, id: nb, rects: right, unitType: typeB, nominalAreaM2: UNIT_SIZES[typeB].nominal };
+  delete fa.upType;
+  delete fb.upType;
+  const fields = [...t.fields.slice(0, fi), fa, fb, ...t.fields.slice(fi + 1)];
+  return { teilung: markUserFields({ ...t, fields }, [f.id, nb]), fields: [f.id, nb] };
+}
+
+/**
+ * Grenze verschieben, wenn die Kacheln keine Rechtecke im Rahmen der Grenze sind (Eckabschnitt): der Streifen längs der Grenze
+ * (a → b, bis `offset` längs der linken Normalen) wechselt von der Wohnung, in die die Grenze wandert, an die Wohnung dahinter.
+ * Die abgebende Wohnung bleibt zusammenhängend und mindestens SWEEP_MIN_AREA groß.
+ */
+export function sweepTeilungPolygon(t: Teilung, mv: { a: TeilungPt; b: TeilungPt; offset: number }): { teilung: Teilung; moved: string[] } | { error: SweepError } {
+  const len = Math.hypot(mv.b.x - mv.a.x, mv.b.y - mv.a.y);
+  if (!(len > 0.05) || !Number.isFinite(mv.offset)) return { error: 'no-boundary' };
+  if (Math.abs(mv.offset) < 0.005) return { error: 'nothing' };
+  const u = { x: (mv.b.x - mv.a.x) / len, y: (mv.b.y - mv.a.y) / len };
+  const s = mv.offset > 0 ? 1 : -1;
+  const n = { x: -u.y * s, y: u.x * s };
+  const off = Math.abs(mv.offset);
+  // Wohnungen beiderseits: an mehreren Stellen längs der Grenze abtasten (Kacheln schräg zur Grenze)
+  const side = (d: number): number => {
+    const votes = new Map<number, number>();
+    for (const k of [0.5, 0.25, 0.75, 0.1, 0.9]) {
+      const q = { x: mv.a.x + u.x * len * k + n.x * d, y: mv.a.y + u.y * len * k + n.y * d };
+      const i = teilungFieldAt(t, q);
+      if (i >= 0) votes.set(i, (votes.get(i) ?? 0) + 1);
+    }
+    return [...votes].sort((x, y) => y[1] - x[1])[0]?.[0] ?? -1;
+  };
+  const li = side(0.3), gi = side(-0.3);
+  if (li < 0 || gi < 0 || li === gi) return { error: 'no-boundary' };
+  const loser = t.fields[li]!, gainer = t.fields[gi]!;
+  const back = 0.02;
+  const strip: PcPoly = [[
+    [mv.a.x - n.x * back, mv.a.y - n.y * back],
+    [mv.b.x - n.x * back, mv.b.y - n.y * back],
+    [mv.b.x + n.x * off, mv.b.y + n.y * off],
+    [mv.a.x + n.x * off, mv.a.y + n.y * off],
+    [mv.a.x - n.x * back, mv.a.y - n.y * back],
+  ]];
+  const kept: TeilungPt[][] = [];
+  const gained: TeilungPt[][] = [];
+  try {
+    for (const r of validRings(loser.rects)) {
+      kept.push(...ringsFrom(polygonClipping.difference(pcOf(r), strip)));
+      gained.push(...ringsFrom(polygonClipping.intersection(pcOf(r), strip)));
+    }
+  } catch {
+    return { error: 'no-boundary' };
+  }
+  if (!gained.length) return { error: 'nothing' };
+  if (fieldArea({ rects: kept }) < SWEEP_MIN_AREA) return { error: 'too-small' };
+  if (pieces(kept) !== 1) return { error: 'split' };
+  const gRects = [...gainer.rects, ...gained];
+  if (pieces(gRects) !== 1) return { error: 'no-boundary' };
+  const fields = t.fields.map((f, i) => (i === li ? { ...f, rects: kept } : i === gi ? { ...f, rects: gRects } : f));
+  return { teilung: markUserFields({ ...t, fields }, [loser.id, gainer.id]), moved: [loser.id, gainer.id] };
 }
 
 /** gemeinsame Kantenlänge zweier Felder (m): kollineare, gegenläufige Kanten ihrer Kacheln */

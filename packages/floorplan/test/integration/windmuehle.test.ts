@@ -9,6 +9,7 @@ import { describe, expect, it } from 'vitest';
 import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 // @ts-ignore – Workspace-Paket ohne Typ-Abhängigkeit in diesem Paket
 import { applyPlanOps, checkPlanEdit, parseFpModel } from '@plotra/planedit';
+import { modelToBuilding } from '@/host/model';
 import { blockToGenInputs, blocksOfBuilding, generate, IDENTITY_FRAME, newCaches, placeDTO, resetDeriveMemo, resultToDTO, type FloorPlanDTO } from '@/host';
 
 const oct = (a: number) => Array.from({ length: 8 }, (_, i) => { const t = (Math.PI / 8) * (2 * i + 1); const r = a / Math.cos(Math.PI / 8); return { x: r * Math.cos(t), y: r * Math.sin(t) }; });
@@ -145,6 +146,29 @@ describe('Windmühle (Dok. 69 §13)', () => {
         expect(v.drawing.some((d) => d.s === 'core')).toBe(i === 0);
         console.log(`[windmühle] ${name} W${i + 1}: Versuch ${tried} (${hit.spec.unitType}, Platte ${hit.spec.plateAreaF}), Wohnfläche ${v.units[0]!.woflvM2 ?? '?'} m² auf ${Math.round(ringArea(v.outline))} m² brutto`);
       });
+      // Aufzugswände schließen an die Kernwände an (Nutzer 12.12.2026): jedes Ende einer Schachtwand liegt in einer Kern-/Trennwand
+      // des Modells (irgendeiner Wohnung) oder an einer anderen Schachtwand
+      {
+        const axes = shown.flatMap((v) => (((v as any).model ?? []) as any[]).flatMap((md) => md.walls.filter((w: any) => w.thickness > 0 && (w.kind === 'kern' || w.kind === 'aussen')).map((w: any) => [modelToBuilding(md.frame, w.a), modelToBuilding(md.frame, w.b)])));
+        const lift = shown.flatMap((v) => v.drawing.filter((d: any) => d.s === 'wallCore' && d.k === 'poly' && !d.e)) as { p: { x: number; y: number }[] }[];
+        const dSeg = (q: { x: number; y: number }, A: { x: number; y: number }, B: { x: number; y: number }): number => {
+          const vx = B.x - A.x, vy = B.y - A.y;
+          const t = Math.max(0, Math.min(1, ((q.x - A.x) * vx + (q.y - A.y) * vy) / (vx * vx + vy * vy || 1)));
+          return Math.hypot(q.x - A.x - t * vx, q.y - A.y - t * vy);
+        };
+        for (const w of lift) {
+          for (let k = 0; k < w.p.length; k++) {
+            const p = w.p[k]!, q = w.p[(k + 1) % w.p.length]!;
+            const L = Math.hypot(q.x - p.x, q.y - p.y);
+            const longest = Math.max(...w.p.map((a, j) => Math.hypot(w.p[(j + 1) % w.p.length]!.x - a.x, w.p[(j + 1) % w.p.length]!.y - a.y)));
+            if (L > 0.26 || longest < 1) continue;
+            const m = { x: (p.x + q.x) / 2, y: (p.y + q.y) / 2 };
+            const atWall = axes.some(([A, B]) => dSeg(m, A, B) < 0.14);
+            const atLift = lift.some((o) => o !== w && o.p.some((c, j) => dSeg(m, c, o.p[(j + 1) % o.p.length]!) < 0.14));
+            expect(atWall || atLift, `Aufzugswand endet frei bei (${m.x.toFixed(2)}, ${m.y.toFixed(2)})`).toBe(true);
+          }
+        }
+      }
       // Zeichnung zum Ansehen (WINDMUEHLE_SVG=Ordner)
       if (process.env.WINDMUEHLE_SVG) fs.writeFileSync(`${process.env.WINDMUEHLE_SVG}/${name.replace(/[^\w]+/g, '_')}.svg`, svgOf(shown, poly));
       expect(fails, fails.join('\n')).toEqual([]);
