@@ -112,6 +112,16 @@ export interface BuildingSpec {
  * + 0.5 if it faces the courtyard. Northern hemisphere assumed (no latitude in the engine).
  */
 export function chooseCoreSide(centerline: V[], buildingPoints: V[], rotationDeg = 0, courtyardHint?: V, opts: { gallery?: boolean; courtGallery?: boolean } = {}): boolean {
+  // Eckabschnitt (Nutzer 12.12.2026, „Treppenkern außenliegend statt an der Innenecke“): der Kern gehört in die Innenecke – die
+  // Außenecke ist die Fassade mit zwei Richtungen und bleibt den Wohnungen. Vorher überstimmte die Nordlage (Gewicht 1) am offenen,
+  // geknickten Baukörper die Innenseite (Gewicht 0,5), der Eckkern lag dann je nach Himmelsrichtung außen. Laubengang-Ecken haben
+  // ihre eigene Regel (LG-7a); Lärm kann den Kern danach weiter an die laute Seite legen (UMW-L12).
+  if (!opts.gallery && centerline.length === 3) {
+    const dA = norm(sub(centerline[1], centerline[0]));
+    const dB = norm(sub(centerline[2], centerline[1]));
+    const turn = dA.x * dB.y - dA.y * dB.x;
+    if (Math.abs(turn) > 0.2) return turn > 0;
+  }
   // longest segment defines the block orientation
   let dir: V = { x: 1, y: 0 };
   let mid: V = centerline[0] ?? { x: 0, y: 0 };
