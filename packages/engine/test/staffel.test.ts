@@ -141,6 +141,12 @@ describe('Staffelgeschoss mit Grundriss (Dok. 118)', () => {
 });
 
 // Winkelbau aus dem Generator (Eckabschnitt mit Kern in der Innenecke, Dok. 118 §7)
+/** letzte Stufe der Ersatzkette (nur Kerne) */
+const lastAlt = (t: { alt?: unknown }): { fields: unknown[] } | undefined => {
+  let c = t.alt as { alt?: unknown; fields: unknown[] } | undefined;
+  while (c?.alt) c = c.alt as { alt?: unknown; fields: unknown[] };
+  return c;
+};
 const winkel = (): Building => {
   const NONE = { pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: true, uShapedBuildings: false, oShapedBuildings: false };
   const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon: [{ x: -50, y: -40 }, { x: 50, y: -40 }, { x: 50, y: 40 }, { x: -50, y: 40 }] }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'z' } };
@@ -169,7 +175,7 @@ describe('Staffelgeschoss an Ecken und Verbindern (Dok. 118 §7)', () => {
       const s = staffelBlocks(withStack(b0, [{ type: 'staffel', floors: 1, depth: 2, sides: [side] }]))!.blocks.find((x) => x.blockIndex === ci)!;
       expect(s.teilung.fields.length, side).toBeGreaterThanOrEqual(2);
       expect(s.teilung.cores[0]!.rect).toEqual(det0.blocks[ci]!.teilung!.cores[0]!.rect);
-      expect(s.teilung.alt?.fields).toEqual([]);
+      expect(lastAlt(s.teilung)?.fields).toEqual([]);
       // Felder liegen im Staffelvieleck (Toleranz Wandstärke)
       const area = s.teilung.fields.reduce((a, f) => a + f.rects.reduce((b, r) => b + polygonArea(r), 0), 0);
       expect(area).toBeLessThanOrEqual(polygonArea(s.outline) + 1);
@@ -291,5 +297,71 @@ describe('Staffelgeschoss bündig: Mittelkern, Endabschnitt und Knotenmodul (Dok
     expect(fm.has(fugeB)).toBe(true);
     // kein Abschnitt hängt mehr als Vieleck am Keil
     expect(r.blocks.every((x) => !x.covers.length)).toBe(true);
+  });
+});
+
+describe('Staffelgeschoss verfeinert: Ecke, Laubengang, Rücksprungtiefe (Dok. 119, 12.12. nachmittags)', () => {
+  const NONE = { pointHouseBuildings: false, slabBuildings: false, lShapedBuildings: false, uShapedBuildings: false, oShapedBuildings: false };
+  const gen = (polygon: V[], typ: Record<string, boolean>) => {
+    const zone = { id: 'z', type: 'zone', footprint: { type: 'polygon', polygon }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, properties: { isLocked: true, isVisible: true, type: 'generative-zone', name: 'z' } };
+    const res = generateOnParcel({ generativeZone: zone, inputs: { targetFloorAreaRatio: 1.6, averageNumberOfFloorsMin: 4, averageNumberOfFloorsMax: 7, maxHeight: 100, ...NONE, ...typ }, plotraObjects: [], seed: 1, variation: 0.12 } as never);
+    return res.plotraObjects.filter((o) => o.type === 'building') as Building[];
+  };
+  const keep = (depth: number) => [{ type: 'staffel', floors: 1, depth, keepCoreSide: true }];
+  const GROSS = [{ x: -50, y: -40 }, { x: 50, y: -40 }, { x: 50, y: 40 }, { x: -50, y: 40 }];
+  const KLEIN = [{ x: -20, y: -15 }, { x: 20, y: -15 }, { x: 20, y: 15 }, { x: -20, y: 15 }];
+
+  it('Ecke bei 2 m: drei Felder um den Eckkern (kein U mit drei Rechtecken), kleine Felder als 1-Zimmer-Wohnung', () => {
+    const b = winkel();
+    const s = staffelBlocks(withStack(b, keep(2)))!.blocks.filter((x) => x.mode === 'poly');
+    expect(s.length).toBeGreaterThan(0);
+    for (const x of s) {
+      expect(x.teilung.fields.length).toBe(3);
+      expect(x.teilung.fields.every((f) => f.rects.length <= 2)).toBe(true);
+      for (const f of x.teilung.fields) {
+        const gross = f.rects.reduce((a, r) => a + polygonArea(r), 0);
+        if (gross < 55) expect(f.unitType).toBe('Studio');
+      }
+      // Ersatz bleibt die freie Suche um den Kern
+      expect(lastAlt(x.teilung)?.fields).toEqual([]);
+    }
+  });
+
+  it('Ecke bei 3 m: neben dem Eckkern bliebe zu wenig – die Ecke steht in voller Höhe, die Riegel springen zurück', () => {
+    const b = winkel();
+    const det = b.detailing as Extract<Building['detailing'], { type: 'detailed' }>;
+    const corners = det.blocks.map((bl, i) => (bl.centerline.length > 2 ? i : -1)).filter((i) => i >= 0);
+    expect(corners.length).toBeGreaterThan(0);
+    const r = staffelBlocks(withStack(b, keep(3)))!;
+    for (const ci of corners) {
+      expect(r.blocks.some((x) => x.blockIndex === ci)).toBe(false);
+      expect(r.skipped.find((x) => x.blockIndex === ci)?.reason).toBe('no-staffel');
+    }
+    expect(r.blocks.length).toBeGreaterThan(0);
+    // 3D: die Ecke gilt nicht als verändert
+    const parts = stackParts(withStack(b, keep(3)));
+    for (const ci of corners) expect(parts!.firstModified.has(ci)).toBe(false);
+  });
+
+  it('kurzer Laubengang (leere erste Teilung, Kern in alt): geplant mit Feldern, beide Giebel bündig', () => {
+    const bs = gen(KLEIN, { slabBuildings: true, laubengang: true });
+    expect(bs.length).toBeGreaterThan(0);
+    for (const b of bs) {
+      const r = staffelBlocks(withStack(b, keep(2)))!;
+      expect(r.skipped).toEqual([]);
+      const s = r.blocks[0]!;
+      expect(s.teilung.fields.length).toBeGreaterThanOrEqual(2);
+      expect(s.teilung.cores.length).toBe(1);
+      const len = Math.hypot(s.centerline[1].x - s.centerline[0].x, s.centerline[1].y - s.centerline[0].y);
+      expect(len).toBeGreaterThan(15.9);
+    }
+  });
+
+  it('Laubengang: bis 2,3 m Rücksprung geplant, bei 3 m Grund gallery-depth statt Generatorlauf ohne Ergebnis', () => {
+    const b = gen(GROSS, { slabBuildings: true, laubengang: true })[0]!;
+    expect(staffelBlocks(withStack(b, keep(2.3)))!.skipped).toEqual([]);
+    const r = staffelBlocks(withStack(b, keep(3)))!;
+    expect(r.blocks).toEqual([]);
+    expect(r.skipped.every((x) => x.reason === 'gallery-depth' && /Laubengang/.test(x.reason_de))).toBe(true);
   });
 });

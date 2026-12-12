@@ -328,9 +328,22 @@ const onBoundary = (p: V, poly: V[], tol = 0.05): boolean => poly.some((a, i) =>
 
 /** kleinste Raumtiefe zwischen innenliegendem Treppenkern und Fassade des Staffelgeschosses (m) */
 export const STAFFEL_MIN_ROOM_DEPTH = 4.5;
+/** Endwohnung zwischen Kern und Giebel: unter dieser Breite (Achsmaß, m) bleibt der Giebel bündig – 4,5 m Raum plus Wände; bei
+ *  4,51 m fand der Generator am kurzen Laubengang (16 m) nichts */
+export const STAFFEL_MIN_END_WIDTH = 5;
+/** schmalster Streifen neben dem Eckkern (Achsmaß, m), mit dem die Ecke im Staffelgeschoss noch Wohnungen trägt */
+export const STAFFEL_MIN_CORNER_STRIP = 3.75;
 
 /** Angaben der Teilung, die die bündigen Kanten bestimmen (Kerne, Kerne des Nachbarn, Knotenmodul) */
 export type StaffelTeilung = { cores?: readonly { rect: readonly V[] }[]; externalCores?: readonly { rect: readonly V[] }[]; knot?: unknown };
+
+/** Teilung, nach der das Staffelgeschoss rechnet: die erste Stufe der Kette (`alt`), die Kern oder Felder trägt. Kurze Laubengänge
+ *  (LG2_a, 16 m) haben eine leere erste Stufe; das Regelgeschoss plant dort ebenfalls nach `alt`. */
+export function staffelBaseTeilung<T extends { cores?: readonly unknown[]; fields?: readonly unknown[]; externalCores?: readonly unknown[]; alt?: unknown }>(t: T | undefined): T | undefined {
+  let cur = t;
+  while (cur && !cur.cores?.length && !cur.fields?.length && !cur.externalCores?.length && cur.alt) cur = cur.alt as T;
+  return cur;
+}
 
 /**
  * Kanten, die bei „Treppenhausseite bündig“ (keepCoreSide) im Staffelgeschoss stehen bleiben – dieselbe Regel für 3D, Kennzahlen und
@@ -348,6 +361,24 @@ export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undef
   if (!own.length && t?.externalCores?.length) return coreSideEdges(poly, t.externalCores.map((c) => c.rect), party);
   const cores = own;
   const cs = cores.filter((c) => c.length >= 3);
+  // Eckabschnitt (Winkel um den Eckkern): bliebe neben dem Kern weniger als STAFFEL_MIN_CORNER_STRIP, steht die Ecke in voller Höhe
+  // (Eckbetonung) – bis 2,5 m Rücksprung plant der Generator die Ecke, ab 2,75 m nicht mehr (Messung 12.12.2026, Tiefe 13 m)
+  if (poly.length > 4 && cs.length === 1) {
+    const sides = op.sides?.length ? op.sides : COMPASS;
+    const n = poly.length;
+    const raws = poly.map((a, i) => Math.min(...cs[0]!.map((p) => distPointSegment(p, a, poly[(i + 1) % n]!))));
+    const back = (i: number) => !party(poly[i]!, poly[(i + 1) % n]!) && sides.includes(edgeCompass(poly[i]!, poly[(i + 1) % n]!, rot));
+    // Giebel des Eckabschnitts (Gebäudeende): grenzt an die Hofkante, an der der Kern steht
+    const isGable = (i: number) => raws[(i + 1) % n]! < 0.6 || raws[(i + n - 1) % n]! < 0.6;
+    if (poly.some((_, i) => back(i) && !isGable(i) && raws[i]! > 0.3 && raws[i]! - op.depth < STAFFEL_MIN_CORNER_STRIP - 1e-6)) return () => true;
+    // nur der Giebel zu nah am Kern: er allein bleibt bündig (wie am geraden Riegel), die Längsseiten springen zurück
+    const gables = poly.map((_, i) => i).filter((i) => back(i) && isGable(i) && raws[i]! > 0.3 && raws[i]! - op.depth < STAFFEL_MIN_END_WIDTH - 1e-6);
+    if (gables.length) {
+      const side = coreSideEdges(poly, cores);
+      const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
+      return (a, b) => side(a, b) || gables.some((g) => (near(a, poly[g]!) && near(b, poly[(g + 1) % n]!)) || (near(a, poly[(g + 1) % n]!) && near(b, poly[g]!)));
+    }
+  }
   if (poly.length === 4 && cs.length === 1) {
     const sides = op.sides?.length ? op.sides : COMPASS;
     const edges = poly.map((a, i) => {
@@ -358,7 +389,8 @@ export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undef
       // Außennormale in Weltkoordinaten: je kleiner y, desto südlicher
       return { a, b, raw, back, south: -rotate({ x: d.y, y: -d.x }, rot).y };
     });
-    const ring = edges.every((e) => e.raw > 0.3 && e.raw - (e.back ? op.depth : 0) < STAFFEL_MIN_ROOM_DEPTH);
+    // frei stehend heißt: mehr als 1 m von jeder Kante (der Laubengangkern liegt 0,5 m hinter der Galeriekante und steht an der Fassade)
+    const ring = edges.every((e) => e.raw > 1 && e.raw - (e.back ? op.depth : 0) < STAFFEL_MIN_ROOM_DEPTH);
     if (ring) {
       // Paare gegenüberliegender Kanten, die bündig genug Raumtiefe lassen; bündig bleibt das Paar ohne die Südseite
       const pairs = [[0, 2], [1, 3]].filter((pr) => pr.every((i) => edges[i]!.raw >= STAFFEL_MIN_ROOM_DEPTH) && pr.some((i) => edges[i]!.back));
@@ -382,7 +414,7 @@ export function staffelKeptEdges(polyIn: readonly V[], t: StaffelTeilung | undef
       const cc = { x: cs[0]!.reduce((a, p) => a + p.x, 0) / cs[0]!.length, y: cs[0]!.reduce((a, p) => a + p.y, 0) / cs[0]!.length };
       let best = 0;
       edges.forEach((e, i) => { if (distPointSegment(cc, e.a, e.b) < distPointSegment(cc, edges[best]!.a, edges[best]!.b) - 1e-6) best = i; });
-      const gables = [(best + 1) % 4, (best + 3) % 4].map((i) => edges[i]!).filter((e) => e.back && e.raw >= STAFFEL_MIN_ROOM_DEPTH && e.raw - op.depth < STAFFEL_MIN_ROOM_DEPTH);
+      const gables = [(best + 1) % 4, (best + 3) % 4].map((i) => edges[i]!).filter((e) => e.back && e.raw > 0.3 && e.raw - op.depth < STAFFEL_MIN_END_WIDTH);
       if (gables.length) {
         const side = coreSideEdges(poly, cores);
         const near = (p: V, q: V) => Math.abs(p.x - q.x) < 1e-6 && Math.abs(p.y - q.y) < 1e-6;
@@ -419,12 +451,14 @@ export function stackParts(b: Pick<Building, 'footprint' | 'detailing' | 'proper
       const others = outlines.filter((_, j) => j !== bi);
       const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
       const keepOp = ops.find((o): o is Extract<StackOp, { type: 'staffel' }> => o.type === 'staffel' && !!o.keepCoreSide);
-      const keepCore = keepOp ? staffelKeptEdges(outlines[bi], bl.teilung, keepOp, rot, party) : null;
+      // Knotenmodul „Kern im Keil“: bleibt auch ohne „Treppenhausseite bündig“ in voller Höhe – zurückgesetzt ist die Eckwohnung nicht planbar
+      const knot = !!(staffelBaseTeilung(bl.teilung) as StaffelTeilung | undefined)?.knot && ops.some((o) => o.type === 'staffel');
+      const keepCore = keepOp ? staffelKeptEdges(outlines[bi], staffelBaseTeilung(bl.teilung), keepOp, rot, party) : knot ? () => true : null;
       const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
       const r = floorOutlines(outlines[bi], heights.length, ops, rot, fixed, pivot);
       warnings.push(...r.warnings);
       // reiner Staffel-Stapel: veränderte Geschosse ∪ Kerne der Teilung (Treppe läuft durch, Dok. 118)
-      const cores = staffelOnly(ops) ? (bl.teilung?.cores ?? []).map((c) => c.rect) : [];
+      const cores = staffelOnly(ops) ? (staffelBaseTeilung(bl.teilung)?.cores ?? []).map((c) => c.rect) : [];
       if (cores.length) {
         const base = ensureCCW(outlines[bi]);
         r.polygons = r.polygons.map((p) => (samePoly(p, base) ? p : withCores(p, cores)));

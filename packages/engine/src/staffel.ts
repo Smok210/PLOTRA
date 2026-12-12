@@ -20,7 +20,7 @@ import { add, dist, dot, ensureCCW, mul, norm, pointInPolygonTol, polygonArea, s
 import { mergeTeilungFields, sharedEdgeLength } from './handTeilung.js';
 import { cornerFieldType } from './cornerDivision.js';
 import { UNIT_SIZES } from './typologies.js';
-import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
+import { blockOutline, floorOutlines, footprintOutline, stackOps, staffelBaseTeilung, staffelKeptEdges, staffelOnly, STAFFEL_MIN_ROOM_DEPTH, withCores } from './stack.js';
 export { STAFFEL_MIN_ROOM_DEPTH };
 import type { Teilung, TeilungField } from './floorplan.js';
 import type { Building } from './types.js';
@@ -41,6 +41,15 @@ export const STAFFEL_MIN_LENGTH = 6;
 /** Wohnungen im Staffelgeschoss: Felder unter dieser Bruttofläche werden mit dem Nachbarn zusammengelegt (m²) */
 const MIN_FIELD_M2 = 55;
 
+/** Laubengang: Achsmaß zwischen Kernrückseite und zurückgesetzter Fassade, ab dem der Generator hinter dem Kern plant (2,20 m licht +
+ *  Wände + Kernzuschlag; 10,5 m tiefer Laubengang: bis 2,35 m Rücksprung) */
+const GALLERY_BEHIND_MIN = 3.05;
+/** kleinste Wohnung als Feld (m² Achsmaß): 41 m² (3,75 × 11 m) plant der Generator, 37,5 m² (3,75 × 10 m) nicht */
+const MIN_UNIT_GROSS_M2 = 40;
+/** … und im größten Rechteck schmaler als diese Breite (m) */
+const MIN_UNIT_WIDTH = 4;
+/** Wohnfläche je m² Feld (Achsmaß): Wände und Schächte abgezogen – danach richtet sich der Wohnungstyp eines Felds */
+const NET_SHARE = 0.82;
 /** größtes zusammengelegtes Feld (m² Achsmaß): die größte Wohnung (5 Zi) plus 10 % für Wände – die Felder zählen brutto */
 const MERGE_MAX_M2 = UNIT_SIZES['4-bed'].max * 1.1;
 
@@ -83,7 +92,7 @@ export interface StaffelBlock {
 
 export interface StaffelSkip {
   blockIndex: number;
-  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered' | 'fan-core' | 'core-ring' | 'corner-compact';
+  reason: 'no-staffel' | 'shape' | 'no-teilung' | 'too-small' | 'stack' | 'covered' | 'fan-core' | 'core-ring' | 'corner-compact' | 'gallery-depth';
   reason_de: string;
 }
 
@@ -97,8 +106,9 @@ const SKIP_DE: Record<StaffelSkip['reason'], string> = {
   shape: 'Der Umriss des Staffelgeschosses lässt sich nicht als ein zusammenhängendes Geschoss planen.',
   covered: 'Das Staffelgeschoss dieses Abschnitts gehört zum Grundriss des Nachbarabschnitts mit dem Treppenhaus.',
   'no-teilung': 'Der Abschnitt hat keine Wohnungsteilung.',
-  'too-small': `Das Staffelgeschoss ist zu schmal oder zu kurz für Wohnungen (mindestens ${STAFFEL_MIN_DEPTH.toLocaleString('de-DE')} m tief und ${STAFFEL_MIN_LENGTH} m lang).`,
+  'too-small': `Das Staffelgeschoss ist zu schmal oder zu kurz für Wohnungen (mindestens ${STAFFEL_MIN_DEPTH.toLocaleString('de-DE')} m tief und ${STAFFEL_MIN_LENGTH} m lang, neben dem Treppenhaus mindestens ${MIN_UNIT_WIDTH} m breit). Weniger tief oder an weniger Seiten zurücksetzen.`,
   'core-ring': `Um den Treppenkern bleiben im Staffelgeschoss auf keiner Seite ${STAFFEL_MIN_ROOM_DEPTH.toLocaleString('de-DE')} m Raumtiefe – zu wenig für Wohnräume. Weniger tief zurücksetzen, nur zwei gegenüberliegende Seiten zurücksetzen oder „Treppenhausseite bündig“ einschalten.`,
+  'gallery-depth': `Laubengang: Hinter dem Treppenhaus bleiben im Staffelgeschoss weniger als ${GALLERY_BEHIND_MIN.toLocaleString('de-DE')} m – zu wenig für eine Wohnung. Weniger tief zurücksetzen.`,
   'corner-compact': 'Die Ecke des Staffelgeschosses ist zu kompakt: Der Treppenkern ragt in die Hofterrasse, und neben ihm bleiben nur kurze Schenkel ohne Erschließung. Die Hofseite nicht zurücksetzen oder weniger tief.',
   'fan-core': 'Der kleinere Umriss des Staffelgeschosses lässt sich nicht um dasselbe Treppenhaus in Wohnungen teilen.',
   stack: 'Grundrisse gibt es bisher nur für Staffelgeschosse ohne weitere Stapel-Operationen (Rücksprung, Auskragung, Drehung).',
@@ -138,14 +148,14 @@ function rectIn(poly: V[], o: V, ex: V, ey: V): { u0: number; u1: number; v0: nu
 const fieldArea = (f: TeilungField): number => f.rects.reduce((s, q) => s + polygonArea(q), 0);
 
 /** weniger, größere Wohnungen: kleinstes Feld mit seinem kleinsten Nachbarn am selben Kern zusammenlegen */
-function mergeSmall(t: Teilung, n0: number): Teilung {
+function mergeSmall(t: Teilung, n0: number, minFields = 2): Teilung {
   let cur = t;
   const target = Math.max(1, Math.ceil((n0 * 2) / 3));
   for (let guard = 0; guard < 20 && cur.fields.length > 1; guard++) {
     const fs = [...cur.fields].sort((a, b) => fieldArea(a) - fieldArea(b));
     if (cur.fields.length <= target && fieldArea(fs[0]!) >= MIN_FIELD_M2) break;
     // nie auf eine einzige Wohnung am Kern: dafür hat der Generator kein Grundgerüst (ANCHOR-INCOMPATIBLE, kleiner Riegel 12.12.2026)
-    if (cur.fields.length <= 2) break;
+    if (cur.fields.length <= minFields) break;
     let merged: Teilung | null = null;
     for (const a of fs) {
       const ns = cur.fields
@@ -399,7 +409,8 @@ export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom:
   if (!units.length) return null;
   const c = (r0: readonly V[]) => ({ x: r0.reduce((s0, p) => s0 + p.x, 0) / r0.length, y: r0.reduce((s0, p) => s0 + p.y, 0) / r0.length });
   const matches = (t: Teilung | undefined): t is Teilung =>
-    !!t && t.fields.length > 0 && t.cores.length === cores.length &&
+    // höchstens zwei Rechtecke je Feld: ein U um den Eckkern (zwei Wohnungen an der Ecke) kann der Generator nicht übernehmen
+    !!t && t.fields.length > 0 && t.fields.every((f) => f.rects.length <= 2) && t.cores.length === cores.length &&
     t.cores.every((k) => cores.some((o) => dist(c(k.rect), c(o)) <= 0.3 && Math.abs(polygonArea(k.rect) - polygonArea(o as V[])) <= 0.1 * polygonArea(o as V[])));
   const w0 = geom.widths[0]!;
   const tries: { cl: V[]; ws: number[]; g: { start: boolean; end: boolean }; flipped: boolean }[] = [];
@@ -410,7 +421,10 @@ export function virtualTeilung(b: Pick<Building, 'detailing'>, bi: number, geom:
   }
   // Wohnungszahl: zuerst eine weniger als im Regelgeschoss (kleinerer Umriss, größere Wohnungen), dann gleich viele; die Typen legt die
   // Eckteilung nach der Feldfläche fest
-  const lists = [units.length - 1, units.length].filter((k) => k >= 2).map((k) => Array.from({ length: k }, (_, i) => (i % 3 === 0 ? '3-bed' : '2-bed')));
+  // Eckabschnitt (Mittellinie mit Knick): zuerst gleich viele – zwei Wohnungen hieße eine U-förmige um den Eckkern, die kein Grundgerüst trägt
+  // (bei vier Wohnungen im Regelgeschoss zuerst drei)
+  const counts = geom.centerline.length > 2 ? (units.length > 3 ? [units.length - 1, units.length] : [units.length, units.length - 1]) : [units.length - 1, units.length];
+  const lists = counts.filter((k) => k >= 2).map((k) => Array.from({ length: k }, (_, i) => (i % 3 === 0 ? '3-bed' : '2-bed')));
   for (const ul of lists) for (const tr of tries) {
     // gerade Spänner: Kernmitte längs der Mittellinie wie im Regelgeschoss
     const coreAt = tr.cl.length === 2 && cores.length === 1 ? dot(sub(c(cores[0]!), tr.cl[0]!), norm(sub(tr.cl[1]!, tr.cl[0]!))) : undefined;
@@ -500,11 +514,13 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
     floorsOf[bi] = floors;
     polyOf[bi] = null;
     if (!floors.length) return out.skipped.push(skip(bi, 'no-staffel'));
-    const t = bl.teilung;
+    // leere erste Teilung (kurzer Laubengang LG2_a 16 m: Variante passt nicht, Kern und Felder stehen in `alt`): die erste
+    // Stufe der Kette nehmen, die einen Kern trägt – so plant auch das Regelgeschoss (12.12.2026)
+    const t = staffelBaseTeilung(bl.teilung);
     if (!t) return out.skipped.push(skip(bi, 'no-teilung'));
     const others = outlines.filter((_, j) => j !== bi);
     const party = (a: V, c: V) => others.some((o) => onBoundary(mul(add(a, c), 0.5), o));
-    const keepCore = st.keepCoreSide ? staffelKeptEdges(outlines[bi]!, t, st, rot, party) : null;
+    const keepCore = st.keepCoreSide ? staffelKeptEdges(outlines[bi]!, t, st, rot, party) : (t as { knot?: unknown }).knot ? () => true : null;
     const fixed = keepCore ? (a: V, c: V) => party(a, c) || keepCore(a, c) : party;
     // derselbe Umriss wie in 3D und Kennzahlen (stackParts), ohne die Kerne
     const r = floorOutlines(outlines[bi]!, bl.numberOfFloors, [st], rot, fixed);
@@ -565,6 +581,11 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
           return gaps.every((g) => g > 0.3 && g < STAFFEL_MIN_ROOM_DEPTH);
         })() : false;
         if (ring) return out.skipped.push(skip(bi, 'core-ring'));
+        if (t.access && t.cores.length) {
+          const cv = t.cores.flatMap((c) => c.rect.map((p) => dot(sub(p, c0), ey)));
+          const coreDepth = Math.min(Math.max(...cv), rc.v1) - Math.max(Math.min(...cv), rc.v0);
+          if (rc.v1 - rc.v0 - coreDepth < GALLERY_BEHIND_MIN - 1e-6) return out.skipped.push(skip(bi, 'gallery-depth'));
+        }
         const stageC = out1.length ? clippedCores(t, rect) : null;
         const stageB: Teilung = { ...coresOnly(t), ...(stageC ? { alt: stageC } : {}) };
         let teilung: Teilung = stageB;
@@ -578,7 +599,28 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
             for (const k of ['alt', 'axisGrid'] as const) delete (clean as unknown as Record<string, unknown>)[k];
             teilung = { ...clean, alt: stageB };
           }
+        } else {
+          // Laubengang: Felder des Regelgeschosses beschnitten, Wohnungstyp nach der verbleibenden Fläche. Ohne Felder fand die freie
+          // Suche am kurzen Laubengang (16 m, Kern mittig) nichts (A-04), mit ihnen in unter 1 s (12.12.2026)
+          const space = fieldSpace(rect, [outlines[bi]!]);
+          const fields = t.fields.map((f) => clipFieldPoly(f, space, c0, ex, ey)).filter((f): f is TeilungField => !!f);
+          if (fields.length) {
+            const clean: Teilung = { ...mergeSmall({ ...t, fields }, fields.length) };
+            for (const k of ['alt', 'axisGrid'] as const) delete (clean as unknown as Record<string, unknown>)[k];
+            teilung = { ...clean, alt: stageB };
+          }
         }
+        // zwei Wohnungen beiderseits des Kerns, eine davon unter MIN_UNIT_GROSS_M2: Sie lässt sich weder zusammenlegen noch verschieben
+        // (Querkern 12 × 10 m bei 3 m Rücksprung: 3,75 × 10 m) – Grund statt Generatorlauf ohne Ergebnis
+        const narrow = (f: TeilungField): boolean => {
+          if (fieldArea(f) >= MIN_UNIT_GROSS_M2) return false;
+          // größtes Rechteck des Felds (der Rest ist der Streifen vor dem Kern)
+          const big = [...f.rects].sort((x, y) => polygonArea(y as V[]) - polygonArea(x as V[]))[0]!;
+          const us = big.map((p) => dot(sub(p, c0), ex));
+          const vs = big.map((p) => dot(sub(p, c0), ey));
+          return Math.min(Math.max(...us) - Math.min(...us), Math.max(...vs) - Math.min(...vs)) < MIN_UNIT_WIDTH;
+        };
+        if (!t.access && teilung.fields.length === 2 && teilung.fields.some(narrow)) return out.skipped.push(skip(bi, 'too-small'));
         out.blocks.push({ blockIndex: bi, floors, centerline, width: rc.v1 - rc.v0, teilung, cores: out1, outline: out1.length ? withCores(rect, out1) : rect, mode: 'rect', party: [], covers: [] });
         return;
       }
@@ -664,16 +706,31 @@ export function staffelBlocks(b: Pick<Building, 'footprint' | 'detailing' | 'pro
         continue;
       }
     }
+    // zwei oder mehr Felder unter MIN_FIELD_M2 (kompakte Ecke 13 × 16 m: 47/68/48 m²): so viele Wohnungen trägt das Geschoss nicht –
+    // der Generator suchte 13–27 s vergeblich. Dann gleich die freie Suche um die Kerne (Stufe B: zwei große Wohnungen; Nutzer
+    // 12.12.2026: im Staffelgeschoss dürfen auch wenige große Wohnungen liegen)
     if (vt) {
-      const clean: Teilung = { ...vt };
-      for (const k of ['alt', 'axisGrid', 'noise', 'sun', 'user'] as const) delete (clean as unknown as Record<string, unknown>)[k];
-      teilung = { ...clean, cores: pt.cores.map((k) => ({ ...k })), alt: stageB };
+      // Typen der Eckteilung nach dem Achsmaß; bei zwei oder mehr kleinen Feldern (kompakte Ecke 13 × 16 m: 47/68/48 m²) zuerst nach der
+      // Nettofläche (1 Zi statt 2 Zi) – mit den Achsmaß-Typen suchte der Generator dort 13–27 s vergeblich. Die andere Fassung ist Ersatz.
+      const strip = (x: Teilung): Teilung => {
+        const c: Teilung = { ...x, cores: pt.cores.map((k) => ({ ...k })) };
+        for (const k of ['alt', 'axisGrid', 'noise', 'sun', 'user'] as const) delete (c as unknown as Record<string, unknown>)[k];
+        return c;
+      };
+      const gross = strip(vt);
+      const net = strip({ ...vt, fields: vt.fields.map((f) => ({ ...f, unitType: unitTypeForArea(fieldArea(f) * NET_SHARE), nominalAreaM2: fieldArea(f) * NET_SHARE })) });
+      const same = gross.fields.every((f, k) => f.unitType === net.fields[k]!.unitType);
+      const small = vt.fields.filter((f) => fieldArea(f) < MIN_FIELD_M2).length >= 2;
+      const [first, second] = small ? [net, gross] : [gross, net];
+      teilung = { ...first, alt: same ? stageB : { ...second, alt: stageB } };
     } else if (!pt.access) {
       const src = [pt, ...cov.map((j) => d.blocks[j]!.teilung!)];
       const space = fieldSpace(merged, [pd.bi, ...cov].map((j) => outlines[j]!));
       const fields = src.flatMap((tt, k) => tt.fields.map((f) => clipFieldPoly(k ? { ...f, id: `${f.id}-s${cov[k - 1]}` } : f, space, cl[0]!, ex, ey))).filter((f): f is TeilungField => !!f);
       if (fields.length) {
-        const a = mergeSmall({ ...coresOnly(pt), fields }, fields.length);
+        // Ecke: nicht unter drei Felder (sonst U um den Eckkern), Typ nach der Nettofläche
+        const a0 = mergeSmall({ ...coresOnly(pt), fields }, fields.length, cl.length > 2 ? 3 : 2);
+        const a: Teilung = cl.length > 2 ? { ...a0, fields: a0.fields.map((f) => ({ ...f, unitType: unitTypeForArea(fieldArea(f) * NET_SHARE), nominalAreaM2: fieldArea(f) * NET_SHARE })) } : a0;
         teilung = { ...a, alt: stageB };
       }
     }
