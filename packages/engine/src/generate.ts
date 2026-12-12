@@ -2,7 +2,7 @@
  * Public compute functions: generateOnParcel, regenerateBuilding, generateOnBlock,
  * createDetailedBuilding, createStreetNetwork.
  */
-import { isDeepPointBlock, isEckkernLgId } from './typologies.js';
+import { isBigPointBlock, isDeepPointBlock, isEckkernLgId } from './typologies.js';
 import { polygonToLine } from './polygonLine.js';
 import { HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M } from './coreDepth.js';
 import { isPointBlock } from './floorplan.js';
@@ -2953,6 +2953,7 @@ function relayoutBuilding(
   const fp = res.footprint as PolylineFootprint;
   // Fugen und verdeckte Strecken eines Verbundteils bleiben (Dok. 69)
   if (b.footprint.type === 'polyline' && b.footprint.joints) fp.joints = { ...b.footprint.joints };
+  if (b.footprint.type === 'polyline' && b.footprint.gableMitre) fp.gableMitre = { ...b.footprint.gableMitre };
   if (b.footprint.type === 'polyline' && b.footprint.covered?.length) fp.covered = b.footprint.covered.map((c) => ({ a: { ...c.a }, b: { ...c.b } }));
   if (b.footprint.type === 'polyline' && b.footprint.facadeRuns?.length) fp.facadeRuns = b.footprint.facadeRuns.map((r) => ({ a: { ...r.a }, b: { ...r.b }, d: r.d }));
   if (b.footprint.type === 'polyline' && b.footprint.alignment !== 'center') {
@@ -2970,7 +2971,9 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
   const opts = req.options ?? {};
   const cp = opts.changedParameter;
   let fpIn = (opts.editedFootprint ?? b.footprint) as Footprint;
+  let polygonFallback: (() => ComputeResult | null) | null = null;
   if (fpIn?.type === 'polygon') {
+    const polyIn = fpIn.polygon;
     // Polygon-Gebäude (Dok. 68 §5.2): riegelartige Umrisse werden zum Liniengebäude (Mittellinie, Tiefe je Schenkel)
     const conv = polygonToLine(fpIn.polygon);
     const basicFl = b.detailing?.type === 'basic' && b.detailing.floors?.length ? b.detailing.floors.map((f) => f.height) : undefined;
@@ -2999,11 +3002,46 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const ratio = Math.max(len, w) / Math.min(len, w);
       if (ratio <= POINT_MAX_RATIO + 1e-6) {
         const fan = fanDivision(fpIn.polygon, mixIn, basicFl, { preferFour: true });
-        if (fan) return fanResult(fan);
-        return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
+        // großes Punkthaus mit Flurring (typologies.isBigPointBlock, Nutzer 11.12.2026): vor dem Fächer ohne Grundrisse
+        const big = isBigPointBlock(w, len);
+        if (fan && (fan.layout || !big)) return fanResult(fan);
+        if (!big) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too large for a point house around one core, so it cannot be divided yet. It stays a massing.' }], success: false };
       }
-      return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
+      if (ratio > POINT_MAX_RATIO + 1e-6 || !isBigPointBlock(w, len)) return { plotraObjects: [b], messages: [{ message: 'This outline is deeper than 18.5 m and too elongated for a point house, so it cannot be divided yet. It stays a massing. Make it narrower or more compact.' }], success: false };
     }
+    // Verbund aus den Teilen einer Zerlegung (Dok. 69 Schritt 1): jedes Teil ein Gebäude, mit derselben complexId
+    const complexOf = (dec: NonNullable<ReturnType<typeof decomposePolygon>>): ComputeResult => {
+      const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
+      const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
+      const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
+      const { editedFootprint: _ef, ...restOpts } = opts;
+      void _ef;
+      const out: Building[] = [];
+      let planned = 0;
+      dec.parts.forEach((part, k) => {
+        const pb: Building = {
+          ...b,
+          id: k === 0 ? b.id : `${b.id}~${k}`,
+          footprint: part.kind === 'line' ? part.line! : { type: 'polygon', polygon: part.polygon },
+          detailing: { type: 'basic', floors: floors.map((f) => ({ ...f })), niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}) },
+          properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'],
+        };
+        const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
+        const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
+        if (rb) planned++;
+        out.push(rb ?? pb);
+      });
+      return {
+        plotraObjects: out,
+        messages: [{ message: `Divided into ${dec.parts.length} parts of one building complex (${planned} with a unit division).` }],
+        success: true,
+      };
+    };
+    polygonFallback = (): ComputeResult | null => {
+      // Linie aus dem Vieleck ließ sich nicht in Abschnitte teilen (z. B. kurzer Steg zwischen zwei versetzten Riegeln): zerlegen
+      const dec = decomposePolygon(polyIn, { split: true });
+      return dec && dec.parts.length > 1 ? complexOf(dec) : null;
+    };
     if (!conv) {
       // kompakter Umriss (Vieleck, Rundbau, unregelmäßiger Turm): Fächerteilung um einen Mittelkern (Dok. 68 §5.3)
       // vier Wohnungen bevorzugt (Kreuz/Windmühle haben Grundrisse, Nutzer 30.11.2026); passen sie nicht, der Fächer mit 3–6 Wohnungen
@@ -3011,33 +3049,7 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       if (fan) return fanResult(fan);
       // verzweigter Umriss (T, X, Y, Riegel mit Kopfbau): in Teile zerlegen, jedes Teil ein Gebäude des Verbunds (Dok. 69 Schritt 1)
       const dec = decomposePolygon(fpIn.polygon);
-      if (dec && dec.parts.length > 1) {
-        const complexId = ((b.properties as { complexId?: string } | undefined)?.complexId ?? b.id) as string;
-        const basicIn = b.detailing?.type === 'basic' ? b.detailing : null;
-        const floors = basicIn?.floors?.length ? basicIn.floors : Array.from({ length: 5 }, (_, i) => ({ height: i === 0 ? 4 : 3, functionId: i === 0 ? 'commercial' : 'apartments' }));
-        const { editedFootprint: _ef, ...restOpts } = opts;
-        void _ef;
-        const out: Building[] = [];
-        let planned = 0;
-        dec.parts.forEach((part, k) => {
-          const pb: Building = {
-            ...b,
-            id: k === 0 ? b.id : `${b.id}~${k}`,
-            footprint: part.kind === 'line' ? part.line! : { type: 'polygon', polygon: part.polygon },
-            detailing: { type: 'basic', floors: floors.map((f) => ({ ...f })), niaToGfaRatio: basicIn?.niaToGfaRatio ?? 0.8, ...(basicIn?.roof ? { roof: basicIn.roof } : {}) },
-            properties: { ...(b.properties ?? { isLocked: false, isVisible: true }), complexId } as Building['properties'],
-          };
-          const r = regenerateBuilding({ ...req, building: pb, blockPlanGenerationParamsList: [{ blockIndex: 0, isStartGable: true, isEndGable: true } as never], options: restOpts });
-          const rb = r.success ? (r.plotraObjects.find((o) => o.type === 'building') as Building | undefined) : undefined;
-          if (rb) planned++;
-          out.push(rb ?? pb);
-        });
-        return {
-          plotraObjects: out,
-          messages: [{ message: `Divided into ${dec.parts.length} parts of one building complex (${planned} with a unit division).` }],
-          success: true,
-        };
-      }
+      if (dec && dec.parts.length > 1) return complexOf(dec);
       return {
         plotraObjects: [b],
         messages: [{ message: 'This outline is not a line building (e.g. point house, polygon or very deep), so it cannot be divided yet. It stays a massing.' }],
@@ -3113,12 +3125,18 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       ...({ firstFloorHeight: heights.first, floorHeight: heights.floor } as Partial<BlockSpec>),
     }, undefined, widths, mergeLegacyLaubengang(lgSides, legacyLaubengangSides(centerline, blocks)), b.transformation.rotation ?? 0, opts.galleryCourt, mgSides, !!(fp as PolylineFootprint).eckkern, opts.keepLength !== false);
     if (!specs) {
+      const fb = polygonFallback?.();
+      if (fb) return fb;
       return { plotraObjects: [b], messages: [{ message: 'The building is too short for a block plan.' }], success: false };
     }
     // schräge Fuge: Gehrung am ersten/letzten Abschnitt (Übergangsfeld, mitre.ts)
     if (jt?.start && specs[0] && specs[0].centerline.length === 2) specs[0] = { ...specs[0], startGable: false, mitre: { ...(specs[0].mitre ?? {}), start: jt.start } };
     const sl = specs.length - 1;
     if (jt?.end && specs[sl] && specs[sl]!.centerline.length === 2) specs[sl] = { ...specs[sl]!, endGable: false, mitre: { ...(specs[sl]!.mitre ?? {}), end: jt.end } };
+    // schräger Giebel: Gehrung am ersten/letzten Abschnitt, der Giebel bleibt (Fenster)
+    const gm = (fp as PolylineFootprint).gableMitre;
+    if (gm?.start && jt?.start === undefined && specs[0] && specs[0].centerline.length === 2) specs[0] = { ...specs[0], mitre: { ...(specs[0].mitre ?? {}), start: gm.start } };
+    if (gm?.end && jt?.end === undefined && specs[sl] && specs[sl]!.centerline.length === 2) specs[sl] = { ...specs[sl]!, mitre: { ...(specs[sl]!.mitre ?? {}), end: gm.end } };
     // Fugenenden (auch rechtwinklige, ohne Gehrung) für den Abstand der Fassadensprünge
     if (jt?.start !== undefined && specs[0]) specs[0] = { ...specs[0], jointEnds: { ...(specs[0].jointEnds ?? {}), start: true } };
     if (jt?.end !== undefined && specs[sl]) specs[sl] = { ...specs[sl]!, jointEnds: { ...(specs[sl]!.jointEnds ?? {}), end: true } };

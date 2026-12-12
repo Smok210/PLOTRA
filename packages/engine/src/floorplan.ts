@@ -10,7 +10,7 @@ import { PLAN } from './defaults.js';
 import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
-import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isEckkernLgId, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
+import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isBigPointBlock, isEckkernLgId, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
 import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
@@ -2232,6 +2232,8 @@ function layoutPoint(s: Strip, y0: number, y1: number, coreW: number, coreD: num
 /** Punkthaus-Hochhaus: Zielbreite einer Wohnung in den Bändern vor und hinter dem U (m) und Mindestlänge ihres Eingangs am U (m) */
 /** Zielfläche einer Bandwohnung (Feld, m²) und Größe, ab der ein Endfeld zwei Wohnungen trägt (m²) */
 const HH_POINT_UNIT_M2 = 58;
+/** großes Punkthaus unter der Hochhausgrenze: Breite des Flurrings um den Kern (notwendiger Flur, barrierefrei 1,50 m) */
+const BIG_POINT_FLUR_M = 1.5;
 const HH_POINT_END_SPLIT_M2 = 75;
 const HH_POINT_ENTRY_M = 1.5;
 /** Mindesttiefe der Endfelder neben dem Ring bzw. der Bänder vor und hinter ihm, Mindestbreite einer Bandwohnung (m) */
@@ -2446,11 +2448,13 @@ function hhGenericPoint(input: PlanBlockInput): PlanBlockInput | null {
   if (input.typologyId !== GENERIC_ID && input.units.length) return null;
   const floors = Math.max(0, Math.round(input.numberOfFloors));
   const top = floors <= 1 ? 0 : input.firstFloorHeight + (floors - 2) * input.floorHeight;
-  if (!(floors > 1 && top > HOCHHAUS_ABOVE_M + 1e-9) || input.centerline.length !== 2) return null;
+  if (input.centerline.length !== 2) return null;
   const [a, b] = input.centerline as [V, V];
   const len = Math.hypot(b.x - a.x, b.y - a.y);
   const w = input.widths?.[0] ?? input.width;
   if (!isPointBlock(1, len, w, !!input.startGable, !!input.endGable)) return null;
+  // unter der Hochhausgrenze nur das große Punkthaus (Flurring, typologies.isBigPointBlock)
+  if (!(floors > 1 && top > HOCHHAUS_ABOVE_M + 1e-9) && !isBigPointBlock(w, len)) return null;
   return { ...input, typologyId: 'AO4_a', units: [...HH_POINT_GENERIC_UNITS] };
 }
 
@@ -2603,7 +2607,9 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Schacht, Türen an den Stirnseiten zu gegenüberliegenden Ringseiten); passt er nicht, Weg B wie bisher
   const ptOk = hochhaus && !generic && !lg && !mgBlock && !corner && !!s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable);
   const hhPointC = ptOk && s0 && wegC && stairRun(input.floorHeight).risers <= HH_POINT_C_MAX_RISERS ? layoutPointHH(s0, y0, y1, hhSchere.w, hhSchere.d, hhSchere.flur) : null;
-  const hhPoint = ptOk && s0 ? hhPointC ?? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : null;
+  // großes Punkthaus unter der Hochhausgrenze (typologies.isBigPointBlock): der gewöhnliche Kern im Flurring
+  const bigPt = !hochhaus && !generic && !lg && !mgBlock && !corner && !!s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) && isBigPointBlock(w, s0.len);
+  const hhPoint = ptOk && s0 ? hhPointC ?? layoutPointHH(s0, y0, y1, hhCore.w, hhCore.d, hhCore.flur) : bigPt && s0 ? layoutPointHH(s0, y0, y1, coreW, coreD, BIG_POINT_FLUR_M) : null;
   const point = hhPoint ?? (!generic && !lg && !mgBlock && !corner && s0 && isPointBlock(strips.length, s0.len, w, input.startGable, input.endGable) ? layoutPoint(s0, y0, y1, eckW, coreD) ?? layoutPoint(s0, y0, y1, coreW, coreD) : null);
   // Punkthaus: Typ je Feld nach Fläche (wie Regel B der Eckteilung) – die größeren Typen der Variante in die größeren Felder. Mit dem
   // Eckkern sind die Felder an den Kern-Längsseiten breiter (z. B. 12,4 × 5,9 m) als die an den Schmalseiten (5,6 × 11,1 m); ein
@@ -2628,6 +2634,12 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     // flache Endfelder (unter 50 m²) bleiben 1 Zi; größere stuft die Fläche
     const areaOf = (i: number): number => (shr[i] ?? []).reduce((a, q) => a + (q.x1 - q.x0) * (q.y1 - q.y0), 0);
     for (const i of l.endTiles) if (ts[i] && areaOf(i) < 50) ts[i] = 'Studio';
+    // großes Punkthaus (bigPt): Endfelder schmaler als 5,5 m tragen nur 1 Zi (27 × 27 m: 2 Zi in 5,13 × 9,78 m ohne Grundriss)
+    if (bigPt) for (const i of l.endTiles) {
+      const ps = shr[i] ?? [];
+      const wMin = ps.length ? Math.min(...ps.map((q) => Math.min(q.x1 - q.x0, q.y1 - q.y0))) : 0;
+      if (ts[i] && wMin < 5.5) ts[i] = 'Studio';
+    }
     // Obergrenzen (Turm-Matrix 24.11.2026): Endfelder mit einer Fassade höchstens 2 Zi, Bandfelder höchstens 3 Zi – größere Typen
     // fanden dort keinen Grundriss (3 Zi 7,4 × 9,4 m, 4 Zi 11,9 × 7,0 m)
     const capT = (t: UnitType, max: UnitType): UnitType => (UNIT_SIZES[t].nominal > UNIT_SIZES[max].nominal ? max : t);

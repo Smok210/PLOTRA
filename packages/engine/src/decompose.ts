@@ -379,29 +379,35 @@ function split(P: V[], i: number, j: number, s: number, q: V): [V[], V[]] {
   return [walk(ri, qi), walk(qi, ri)];
 }
 
-type Eval = { parts: V[][]; kinds: ('line' | 'fan')[]; straight: number; iou: number } | null;
+/** planless: Fächer-Teile ohne Kreuz/Windmühle (keine Grundrisse) – die Zerlegung meidet sie (Nutzer 11.12.2026) */
+type Eval = { parts: V[][]; kinds: ('line' | 'fan')[]; straight: number; iou: number; planless: number } | null;
 
 function classify(P: V[]): Eval {
   if (polygonArea(P) < MIN_PART_AREA) return null;
   const l = polygonToLine(P);
-  if (l) return { parts: [P], kinds: ['line'], straight: l.footprint.points.length, iou: l.iou };
-  if (isCompactOutline(P) && fanDivision(P, [{ name: '2-bed', percentage: 100 }])) return { parts: [P], kinds: ['fan'], straight: 3, iou: 1 };
+  if (l) return { parts: [P], kinds: ['line'], straight: l.footprint.points.length, iou: l.iou, planless: 0 };
+  if (!isCompactOutline(P)) return null;
+  // wie regenerateBuilding: vier Wohnungen bevorzugt (Kreuz/Windmühle mit Grundrissen)
+  const fan = fanDivision(P, [{ name: '1-bed', percentage: 40 }, { name: '2-bed', percentage: 40 }, { name: '3-bed', percentage: 20 }], undefined, { preferFour: true });
+  if (fan) return { parts: [P], kinds: ['fan'], straight: 3, iou: 1, planless: fan.layout ? 0 : 1 };
   return null;
 }
 
 const better = (a: Eval, b: Eval): boolean => {
   if (!a) return false;
   if (!b) return true;
+  if (a.planless !== b.planless) return a.planless < b.planless;
   if (a.parts.length !== b.parts.length) return a.parts.length < b.parts.length;
   if (a.straight !== b.straight) return a.straight < b.straight;
   return a.iou > b.iou + 1e-6;
 };
 
-function solve(P: V[], depth: number, memo: Map<string, Eval>): Eval {
-  const k = `${depth}:${key(P)}`;
+function solve(P: V[], depth: number, memo: Map<string, Eval>, noWhole = false): Eval {
+  const k = `${depth}:${noWhole ? 's' : ''}${key(P)}`;
   if (memo.has(k)) return memo.get(k)!;
-  let best = classify(P);
-  if (!best && depth > 0) {
+  // noWhole: das ganze Polygon nicht als ein Teil (die Linie daraus ließ sich nicht teilen), nur Zerlegungen
+  let best = noWhole ? null : classify(P);
+  if ((!best || best.planless) && depth > 0) {
     for (const c of chords(P)) {
       const [A, B] = split(P, c.i, c.j, c.s, c.q).map(clean);
       if (A!.length < 3 || B!.length < 3) continue;
@@ -409,7 +415,7 @@ function solve(P: V[], depth: number, memo: Map<string, Eval>): Eval {
       if (!ea) continue;
       const eb = solve(B!, depth - 1, memo);
       if (!eb || ea.parts.length + eb.parts.length > MAX_PARTS) continue;
-      const cand: Eval = { parts: [...ea.parts, ...eb.parts], kinds: [...ea.kinds, ...eb.kinds], straight: ea.straight + eb.straight, iou: Math.min(ea.iou, eb.iou) };
+      const cand: Eval = { parts: [...ea.parts, ...eb.parts], kinds: [...ea.kinds, ...eb.kinds], straight: ea.straight + eb.straight, iou: Math.min(ea.iou, eb.iou), planless: ea.planless + eb.planless };
       if (better(cand, best)) best = cand;
     }
   }
@@ -510,18 +516,18 @@ function annotate(line: PolylineFootprint, chordsHere: { a: V; b: V }[]): Polyli
  * Zerlegung eines Polygons (lokale Koordinaten) in Linien- und Fächerteile, oder null. Ein Polygon, das schon selbst Linie oder
  * Fächer ist, gibt ein einzelnes Teil zurück.
  */
-export function decomposePolygon(poly: V[]): Decomposition | null {
+export function decomposePolygon(poly: V[], opts: { split?: boolean } = {}): Decomposition | null {
   // erst ohne Glättung (gezeichnete Formen sind meist sauber), sonst mit geglätteten Sprüngen
   const P0 = clean(poly);
   if (P0.length < 4 || P0.length > 60) return null;
   let P = P0;
   let jogs: FlattenedJog[] = [];
-  let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map()) : null;
+  let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map(), !!opts.split) : null;
   // mit geglätteten Sprüngen, wenn es ohne nicht geht oder mit weniger Teilen geht (sonst würde z. B. ein 1,5-m-Vorsprung ein eigenes
   // Teil); die Sprünge zeigt die Fassade wieder (facadeRuns)
   const f = flattenJogs(P0);
   if (f.jogs.length && f.polygon.length <= 40) {
-    const flat = solve(f.polygon, MAX_PARTS - 1, new Map());
+    const flat = solve(f.polygon, MAX_PARTS - 1, new Map(), !!opts.split);
     if (flat && (!best || flat.parts.length < best.parts.length)) {
       best = flat;
       P = f.polygon;

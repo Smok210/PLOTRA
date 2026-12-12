@@ -65,12 +65,14 @@ export function rotateObjects(objects: PlotraObject[], ids: Iterable<string>, pi
 export function partOutline(b: BuildingObject): Point2[] {
   const fp = b.footprint;
   const P = footprintPolygon(fp);
-  if (fp.type !== 'polyline' || !fp.joints || P.length < 4) return P;
-  const { start, end } = fp.joints;
+  if (fp.type !== 'polyline' || (!fp.joints && !fp.gableMitre) || P.length < 4) return P;
+  // Fuge vor schrägem Giebel (gableMitre: freier Giebel schräg wie gezeichnet, Engine polygonLine.ts)
+  const start = fp.joints?.start ?? fp.gableMitre?.start;
+  const end = fp.joints?.end ?? fp.gableMitre?.end;
   const pts = fp.points;
   const n = pts.length;
   if (n < 2 || (!start && !end)) return P;
-  if (n === 2) return P.map(mitreWarp(pts[0], pts[1], fp.joints));
+  if (n === 2) return P.map(mitreWarp(pts[0], pts[1], { start, end }));
   // polylineToPolygon: [linke Versätze 0…n−1, rechte Versätze n−1…0] – Kappen am Anfang (0, 2n−1) und am Ende (n−1, n)
   const ws = start ? mitreWarp(pts[0], pts[1], { start }) : null;
   const we = end ? mitreWarp(pts[n - 2], pts[n - 1], { end }) : null;

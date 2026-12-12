@@ -26,6 +26,37 @@ export interface PolygonLineOptions {
   maxSkewDeg?: number;
 }
 
+/** schräger Giebel höchstens so steil (Grad gegen die Querrichtung); steiler bleibt das Ende rechtwinklig */
+const GABLE_MITRE_MAX_DEG = 40;
+
+/** Umriss mit schrägen Giebeln (gableMitre) und Fugen (joints): Kappen an Anfang und Ende geschert wie mitre.ts */
+export function lineOutline(fp: PolylineFootprint): V[] {
+  const P = footprintOutline(fp);
+  const n = fp.points.length;
+  const s = fp.joints?.start ?? fp.gableMitre?.start;
+  const e = fp.joints?.end ?? fp.gableMitre?.end;
+  if (n < 2 || P.length !== 2 * n || (!s && !e)) return P;
+  const shift = (p: V, c: V, d: V, tanv: number, sign: 1 | -1): V => {
+    const nn = { x: -d.y, y: d.x };
+    const v = dot(sub(p, c), nn);
+    return add(p, mul(d, sign * v * tanv));
+  };
+  const out = P.map((p) => ({ ...p }));
+  if (s) {
+    const d = norm(sub(fp.points[1]!, fp.points[0]!));
+    const t = Math.tan((s * Math.PI) / 180);
+    out[0] = shift(P[0]!, fp.points[0]!, d, t, 1);
+    out[2 * n - 1] = shift(P[2 * n - 1]!, fp.points[0]!, d, t, 1);
+  }
+  if (e) {
+    const d = norm(sub(fp.points[n - 1]!, fp.points[n - 2]!));
+    const t = Math.tan((e * Math.PI) / 180);
+    out[n - 1] = shift(P[n - 1]!, fp.points[n - 1]!, d, t, -1);
+    out[n] = shift(P[n]!, fp.points[n - 1]!, d, t, -1);
+  }
+  return out;
+}
+
 const DEFAULTS: Required<PolygonLineOptions> = { minDepth: 7, maxDepth: 25, minIou: 0.93, maxSkewDeg: 12 };
 
 /** Doppelte Punkte und (fast) gerade Ecken (< 2,5°, wie die Begradigung der Segmentierung unter 2°) entfernen */
@@ -135,7 +166,22 @@ function candidate(P: V[], i: number, j: number, o: Required<PolygonLineOptions>
   const widths = legs.map((l) => Math.round(l.w * 100) / 100);
   const width = Math.max(...widths);
   const same = widths.every((w) => Math.abs(w - widths[0]) < 0.05);
-  return { type: 'polyline', points: pts.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), width, alignment: 'center', ...(same ? {} : { widths }) };
+  // schräge Giebel (Nutzer 11.12.2026: Trapez, Parallelogramm, Keil): Gehrungswinkel aus der Giebelkante (mitre.ts: Anfang u = v·tan,
+  // Ende u = L − v·tan; u längs, v quer nach links)
+  const slant = (e: readonly [V, V], c: V, d: V, sign: 1 | -1): number => {
+    const nn = { x: -d.y, y: d.x };
+    const [a, b] = e;
+    const dv = dot(sub(a, c), nn) - dot(sub(b, c), nn);
+    if (Math.abs(dv) < 1e-6) return 0;
+    const t = (sign * (dot(sub(a, c), d) - dot(sub(b, c), d))) / dv;
+    return (Math.atan(t) * 180) / Math.PI;
+  };
+  const sDeg = slant(edge(i), pts[0], legs[0].d, 1);
+  const eDeg = slant(edge(j), pts[pts.length - 1], legs[legs.length - 1].d, -1);
+  const gm: { start?: number; end?: number } = {};
+  if (Math.abs(sDeg) >= 3 && Math.abs(sDeg) <= GABLE_MITRE_MAX_DEG) gm.start = Math.round(sDeg * 10) / 10;
+  if (Math.abs(eDeg) >= 3 && Math.abs(eDeg) <= GABLE_MITRE_MAX_DEG) gm.end = Math.round(eDeg * 10) / 10;
+  return { type: 'polyline', points: pts.map((p) => ({ x: Math.round(p.x * 1000) / 1000, y: Math.round(p.y * 1000) / 1000 })), width, alignment: 'center', ...(same ? {} : { widths }), ...(gm.start !== undefined || gm.end !== undefined ? { gableMitre: gm } : {}) };
 }
 
 /**
@@ -153,7 +199,7 @@ export function polygonToLine(poly: V[], opts: PolygonLineOptions = {}): Polygon
       if (i === 0 && j === n - 1) continue;
       const fp = candidate(P, i, j, o);
       if (!fp) continue;
-      const out = footprintOutline(fp);
+      const out = lineOutline(fp);
       if (out.length < 4) continue;
       const iou = rasterIou(P, out);
       // bei gleicher Deckung die längere Achse (ein 12 × 23 m großes Rechteck ist ein 23 m langer Riegel, nicht ein 12 m langer,

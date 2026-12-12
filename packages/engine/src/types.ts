@@ -60,6 +60,11 @@ export interface PolylineFootprint {
    * 0 = rechtwinklig, Vorzeichen wie mitre.ts)
    */
   joints?: { start?: number; end?: number };
+  /**
+   * Schräger Giebel (Nutzer 11.12.2026: Trapez, Parallelogramm, Keil): das freie Ende verläuft schräg – Giebel mit Fenstern wie sonst,
+   * der Abschnitt wird rechtwinklig geplant und am Ende geschert (Gehrungswinkel in Grad wie `joints`, mitre.ts)
+   */
+  gableMitre?: { start?: number; end?: number };
   /** verdeckte Fassadenstrecken (lokal, a–b auf der Fassade): dort stößt ein anderes Teil an – keine Fenster, keine Freisitze */
   covered?: { a: Point2; b: Point2 }[];
   /** Verbund (Dok. 69): bei der Zerlegung geglättete Fassadensprünge (Strecke a→b, Versatz d m; + = vor) – die Fassade zeigt sie wieder (relief.ts reliefFromRuns) */
