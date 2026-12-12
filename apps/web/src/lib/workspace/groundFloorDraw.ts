@@ -344,9 +344,12 @@ export function groundFloorDrawing(gp: GroundFloorPlan, plans: Plans, wallT: num
   }
   const openM = unionAll(openings);
 
-  const heavyM = diff(inter(unionAll([...heavyP, ...bandM.map((pg) => pg)]), houseM), openM);
+  // (Umrisse zweier Abschnitte liegen an der Fuge bis 10 cm auseinander: der Spalt gehört zum Haus, sonst schnitte er die Wand dort
+  // längs auf – Nutzer 12.12.2026: Doppelwand an der Fuge)
+  const houseJ = joints.length ? unionAll([...houseM, ...joints]) : houseM;
+  const heavyM = diff(inter(unionAll([...heavyP, ...bandM.map((pg) => pg)]), houseJ), openM);
   const heavyAll = unionAll([...heavyM, ...diff(coreWallM, openM)]);
-  const lightM = diff(diff(inter(unionAll(lightP), houseM), heavyAll), openM);
+  const lightM = diff(diff(inter(unionAll(lightP), houseJ), heavyAll), openM);
   return {
     core,
     heavy: toRings(heavyAll),

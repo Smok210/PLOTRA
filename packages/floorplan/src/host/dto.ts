@@ -56,7 +56,7 @@ export interface FloorPlanWindowDTO extends FloorPlanOpeningDTO { sillM: number;
  * Linienzüge aufgelöst. Schächte werden nicht gezeichnet (Lagehinweis, Nutzer 11.11.2026).
  */
 /** 'escape' (Rettungsweg im Hochhauskern), 'gap' (Türöffnung in einer Kernwand), 'shaft' und 'label' (Kernbeschriftung): Dok. 81 Phase B */
-export type FloorPlanDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture' | 'escape' | 'gap' | 'shaft' | 'label';
+export type FloorPlanDrawStyle = 'wallOuter' | 'wallParty' | 'wallCore' | 'wallInner' | 'window' | 'door' | 'doorSwing' | 'core' | 'furniture' | 'escape' | 'gap' | 'coreBase' | 'shaft' | 'label';
 export interface FloorPlanDrawDTO {
   s: FloorPlanDrawStyle;
   /** 'text': Beschriftung im Kern (`t`, ein Punkt in `p`) */
@@ -192,7 +192,7 @@ function finding(f: Finding, severity: 'hard' | 'warning'): FloorPlanFindingDTO 
   return { severity, category: f.category, title: f.title_de, message: f.message_de, refs: [...f.refs] };
 }
 
-const DRAW_STYLES = new Set<string>(['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'window', 'door', 'doorSwing', 'core', 'furniture', 'escape', 'gap', 'shaft', 'label']);
+const DRAW_STYLES = new Set<string>(['wallOuter', 'wallParty', 'wallCore', 'wallInner', 'window', 'door', 'doorSwing', 'core', 'furniture', 'escape', 'gap', 'coreBase', 'shaft', 'label']);
 
 /** Bogen (mm, Grad gegen den Uhrzeigersinn) → Punkte, ≈ 10° je Segment */
 function arcPoints(c: Vec2, r: number, a0: number, a1: number): Vec2[] {

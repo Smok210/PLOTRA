@@ -164,7 +164,21 @@ function coresOnAxis(lv: BasementLevel, wallT: number): BasementLevel {
   const axes = cores.map((c) => inset(c, d, c.map((a, i) => (onOutline(a) && onOutline(c[(i + 1) % c.length]!) ? wallT / 2 : d))));
   const onAxis = (p: Pt) => axes.some((c) => c.some((a, i) => { const q = lineDist(p, a, c[(i + 1) % c.length]!); return q.d < d / 2 + 0.01 && q.s > -0.05 && q.s < 1.05; }));
   const centre = (pts: readonly (readonly number[])[]): Pt => [pts.reduce((t, q) => t + q[0]!, 0) / pts.length, pts.reduce((t, q) => t + q[1]!, 0) / pts.length];
-  return { ...lv, cores: axes as Ring[], rooms, otherRooms, coreDraw: lv.coreDraw.filter((c) => c.style !== 'wallCore' || !onAxis(centre(c.pts))) };
+  // schräge Kernwand des Regelgeschosses (Rückwand am Podest bzw. Schacht einer schiefen Ecke, Nutzer 12.12.2026): sie liegt bis 45 cm
+  // neben der Achse des Kernrechtecks – dort zeichnet das Modell die Wand schon; sonst stünden zwei Wände nebeneinander. Ebenso kleine
+  // Eckstücke dieser Wand
+  const beside = (pts: readonly (readonly number[])[]): boolean => {
+    const P = pts.map((q) => [q[0]!, q[1]!] as Pt);
+    let far = 0, dir: Pt = [1, 0];
+    for (let i = 0; i < P.length; i++) { const v = sub(P[(i + 1) % P.length]!, P[i]!); if (len(v) > far) { far = len(v); dir = [v[0] / len(v), v[1] / len(v)]; } }
+    return axes.some((c) => c.some((a, i) => {
+      const b = c[(i + 1) % c.length]!, e = sub(b, a), L = len(e);
+      if (L < 0.3) return false;
+      if (far >= 0.5 && Math.abs(cross(dir, [e[0] / L, e[1] / L])) > 0.14) return false;
+      return P.every((q) => { const x = lineDist(q, a, b); return x.d < 0.45 && x.s > -0.05 && x.s < 1.05; });
+    }));
+  };
+  return { ...lv, cores: axes as Ring[], rooms, otherRooms, coreDraw: lv.coreDraw.filter((c) => c.style !== 'wallCore' || !(onAxis(centre(c.pts)) || beside(c.pts))) };
 }
 
 /** Ring als Folge von Linien (Punkt + Einheitsrichtung) und zurück (Ecken = Schnitt aufeinanderfolgender Linien) */

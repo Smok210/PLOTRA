@@ -592,6 +592,13 @@ export function markModelSkew<T>(after: T, before: T, bends: readonly { P: PtM; 
     const { [MODEL_PROBE_KEY]: _probe, ...rest } = v as Record<string, unknown>;
     return rest as typeof v;
   }).map((v) => {
+    // Stufe 3: Kern mit schräger Rückwand – Grundfläche darunter (coreBaseFills)
+    const dr = (v as { drawing?: unknown[] }).drawing;
+    if (v.skewStage !== 3 || !v.model?.length || !Array.isArray(dr)) return v;
+    const rooms = ((v as { units?: { rooms?: { polygon?: XY[] }[] }[] }).units ?? []).flatMap((u) => (u.rooms ?? []).map((r) => r.polygon ?? []));
+    const fills = v.model.filter((p) => p.skew && !p.skew.rectified).flatMap((p) => coreBaseFills(p, rooms));
+    return fills.length ? { ...v, drawing: [...fills, ...dr] } : v;
+  }).map((v) => {
     // Vorsatzschalen der Zeichnung: Verweis auf ihr Bauteil im Modell (gleiche Reihenfolge, nur bei einem Modell je Variante)
     const lin = v.model?.length === 1 ? v.model[0]!.linings : undefined;
     const dr = (v as { drawing?: { art?: string; e?: string }[] }).drawing;
@@ -672,6 +679,55 @@ export function rectifyModelByProbe(md: FloorPlanModelDTO, probe: readonly Probe
   // Trapezkern: das Rückdrehen stellt der Erschließung Keilflächen voran – zugeordnet wird das Ende der Liste
   const circ = after.circulation.slice(Math.max(0, after.circulation.length - before.circulation.length));
   return rectifyModel(md, { ...before, walls: wallsBefore }, { ...after, walls: wallsAfter, circulation: circ });
+}
+/**
+ * Grundfläche eines Kerns, dessen Wände nicht alle rechtwinklig stehen (Stufe 3, Nutzer 12.12.2026: die Rückwand am Podest und am
+ * Schacht darf schräg sein). Treppe und Podest drehen starr mit dem Kern, die schräge Rückwand nicht – zwischen beiden bliebe ein
+ * weißer Keil, das Podest endete vor der Wand. Die konvexe Hülle der Kernwände (Achsen, mit anschließenden Schachtwänden) kommt als
+ * Fläche `coreBase` unter die übrige Kernzeichnung; die Wände liegen darüber. Nur, wenn kein Raum einer Wohnung in die Hülle ragt.
+ */
+export function coreBaseFills(md: FloorPlanModelDTO, rooms: readonly (readonly XY[])[]): { s: 'coreBase'; k: 'poly'; p: XY[] }[] {
+  const B = (q: ModelPt): XY => modelToBuilding(md.frame, q);
+  const segs = md.walls.map((w) => ({ a: B(w.a), b: B(w.b), kind: w.kind }));
+  const near = (p: XY, q: XY, d: number): boolean => Math.hypot(p.x - q.x, p.y - q.y) < d;
+  const kern = segs.map((w, i) => (w.kind === 'kern' ? i : -1)).filter((i) => i >= 0);
+  const parent = new Map<number, number>(kern.map((i) => [i, i]));
+  const find = (i: number): number => (parent.get(i) === i ? i : find(parent.get(i)!));
+  for (const i of kern) for (const j of kern) {
+    if (j <= i) continue;
+    const x = segs[i]!, y = segs[j]!;
+    if ([x.a, x.b].some((p) => [y.a, y.b].some((q) => near(p, q, 0.02)))) parent.set(find(i), find(j));
+  }
+  const groups = new Map<number, number[]>();
+  for (const i of kern) groups.set(find(i), [...(groups.get(find(i)) ?? []), i]);
+  const out: { s: 'coreBase'; k: 'poly'; p: XY[] }[] = [];
+  for (const ids of groups.values()) {
+    if (ids.length < 3) continue;
+    const ends = ids.flatMap((i) => [segs[i]!.a, segs[i]!.b]);
+    const shafts = segs.filter((w) => w.kind === 'schacht' && [w.a, w.b].some((p) => ends.some((q) => near(p, q, 0.5))));
+    const pts = [...ends, ...shafts.flatMap((w) => [w.a, w.b])];
+    // nur, wenn eine Wand des Kerns schräg steht
+    const ang = (w: { a: XY; b: XY }): number => { const a = Math.atan2(w.b.y - w.a.y, w.b.x - w.a.x); return ((a % (Math.PI / 2)) + Math.PI / 2) % (Math.PI / 2); };
+    const ref = ids.reduce((m, i) => (Math.hypot(segs[i]!.b.x - segs[i]!.a.x, segs[i]!.b.y - segs[i]!.a.y) > Math.hypot(segs[m]!.b.x - segs[m]!.a.x, segs[m]!.b.y - segs[m]!.a.y) ? i : m));
+    const dev = (w: { a: XY; b: XY }): number => { const d = Math.abs(ang(w) - ang(segs[ref]!)); return Math.min(d, Math.PI / 2 - d); };
+    if (![...ids.map((i) => segs[i]!), ...shafts].some((w) => dev(w) > (0.2 * Math.PI) / 180)) continue;
+    const hull = convexHull(pts);
+    if (hull.length < 3) continue;
+    // Tiefe eines Punkts in der Hülle (gegen den Uhrzeigersinn): kleinster Abstand zu den Kanten, negativ außerhalb
+    const depth = (p: XY): number => Math.min(...hull.map((a, k) => { const b = hull[(k + 1) % hull.length]!; const l = Math.hypot(b.x - a.x, b.y - a.y) || 1; return ((b.x - a.x) * (p.y - a.y) - (b.y - a.y) * (p.x - a.x)) / l; }));
+    if (rooms.some((r) => r.some((p) => depth(p) > 0.2))) continue;
+    out.push({ s: 'coreBase', k: 'poly', p: hull });
+  }
+  return out;
+}
+/** konvexe Hülle (gegen den Uhrzeigersinn) */
+function convexHull(ps: readonly XY[]): XY[] {
+  const p = [...ps].sort((a, b) => a.x - b.x || a.y - b.y);
+  const cr = (o: XY, a: XY, b: XY): number => (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x);
+  const lo: XY[] = [], hi: XY[] = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2]!, lo[lo.length - 1]!, q) <= 1e-9) lo.pop(); lo.push(q); }
+  for (const q of [...p].reverse()) { while (hi.length >= 2 && cr(hi[hi.length - 2]!, hi[hi.length - 1]!, q) <= 1e-9) hi.pop(); hi.push(q); }
+  return [...lo.slice(0, -1), ...hi.slice(0, -1)].map((q) => ({ x: q.x, y: q.y }));
 }
 /**
  * Durchlaufende Wandlinien wieder gerade (Stufe 3): fluchtende Wände, die sich im rechtwinkligen Modell einen Knoten teilen, knickt die

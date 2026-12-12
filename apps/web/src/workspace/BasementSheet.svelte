@@ -168,7 +168,7 @@
   const generated = $derived(!!lv?.generated);
   const cellars = $derived(allRooms.filter((r) => r.kind === 'cellar'));
   /** Kern aus dem generierten Grundriss (wie DetailedPlanLayer): Treppenraum und Kern hell, Öffnungen weiß, Schächte Nebel */
-  const CORE_FILL: Record<string, string> = { core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10, wallCore: PAL.graphite100 };
+  const CORE_FILL: Record<string, string> = { coreBase: PAL.graphite10, core: PAL.graphite10, escape: PAL.graphite10, gap: PAL.white, shaft: PAL.fog10, wallCore: PAL.graphite100 };
   const coreDraw = $derived(generated ? (lv?.coreDraw ?? []) : []);
   // Kerne der Nachbarhäuser: gezeichnet, sobald deren Grundrisse generiert sind (unabhängig vom eigenen Stand)
   const otherCoreDraw = $derived(lv?.otherCoreDraw ?? []);
@@ -446,7 +446,7 @@
         {/each}
         {#each [...coreDraw, ...otherCoreDraw] as x, i (i)}
           {#if x.kind === 'poly'}
-            <path d={d(x.pts)} fill={CORE_FILL[x.style] ?? PAL.white} stroke={x.style === 'gap' ? 'none' : PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
+            <path d={d(x.pts)} fill={CORE_FILL[x.style] ?? PAL.white} stroke={x.style === 'gap' || x.style === 'coreBase' ? 'none' : PAL.graphite100} stroke-width="0.6" vector-effect="non-scaling-stroke" />
           {:else}
             <path d={x.pts.map(([px, py], k) => { const [X, Y] = rot(px, py); return `${k ? 'L' : 'M'}${X.toFixed(2)} ${Y.toFixed(2)}`; }).join(' ')} fill="none" stroke={PAL.graphite100} stroke-width="0.45" vector-effect="non-scaling-stroke" />
           {/if}

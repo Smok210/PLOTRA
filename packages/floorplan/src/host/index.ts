@@ -315,7 +315,10 @@ const PACKAGE_VERSION = '0.1.0';
  *    rutscht auf der schrägen Rückwand. Wohnungs-Engine: Kostenterm 'jog' (JOG_W je Paar) für Querwände, die von beiden Seiten
  *    6 cm bis 1 m versetzt auf dieselbe Innenwand treffen (geom innerJogs) – die Feinjustierung legt sie in eine Flucht.
  */
-const DTO_REVISION = 68;
+/* 69 (Nutzer 12.12.2026: weiße Keile am Kern mit schräger Rückwand) = Stufe 3: Grundfläche `coreBase` (konvexe Hülle der Kernwände)
+ *    unter der Kernzeichnung (model.ts coreBaseFills) – Podest und Treppe reichen bis an die schräge Rückwand.
+ */
+const DTO_REVISION = 69;
 declare const __FLOORPLAN_BUILD_HASH__: string | undefined;
 /** Hash der gebündelten Quellen (vom Build gesetzt); 'dev' beim Lauf aus den Quellen (Tests). */
 export const BUILD_HASH: string = typeof __FLOORPLAN_BUILD_HASH__ === 'string' ? __FLOORPLAN_BUILD_HASH__ : 'dev';

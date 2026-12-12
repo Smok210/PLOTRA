@@ -4044,7 +4044,22 @@ export function planCoresOf(b: { properties?: unknown }): P[][] {
   const e = (b.properties as { planCores?: unknown } | undefined)?.planCores;
   // je Treppenraum ein Rechteck (Nutzer 07.12.2026 (3): „einfaches Rechteck statt merkwürdiger Geometrie“) – auch für früher
   // gespeicherte, gezackte Umrisse
-  return Array.isArray(e) ? (e.filter((x) => Array.isArray(x) && x.length >= 3) as P[][]).map(coreRect) : [];
+  // Ausnahme: Kern mit einer schrägen Seite (Rückwand am Podest bzw. Schacht einer schiefen Ecke, Nutzer 12.12.2026: „dürfen schräg
+  // sein“) bleibt wie im Regelgeschoss – das Rechteck an der längsten (schrägen) Kante stand im UG verdreht
+  return Array.isArray(e) ? (e.filter((x) => Array.isArray(x) && x.length >= 3) as P[][]).map((r) => (oneSkewSide(r) ? r.map((p) => [p[0], p[1]] as P) : coreRect(r))) : [];
+}
+
+/** Viereck mit zwei benachbarten rechten Ecken, die beiden anderen bis 12° schief: Kern mit einer schrägen Seite */
+export function oneSkewSide(ring: readonly P[]): boolean {
+  if (ring.length !== 4) return false;
+  const ang = (a: P, b: P) => Math.atan2(b[1] - a[1], b[0] - a[0]);
+  const dev = ring.map((p, i) => {
+    const q = ring[(i + 1) % 4]!, r = ring[(i + 2) % 4]!;
+    const d = Math.abs(ang(p, q) - ang(q, r)) % Math.PI;
+    return Math.abs(d - Math.PI / 2);
+  });
+  const ok = (Math.PI * 1.5) / 180, max = (Math.PI * 12) / 180;
+  return dev.some((d, i) => d < ok && dev[(i + 1) % 4]! < ok && dev[(i + 2) % 4]! < max && dev[(i + 3) % 4]! < max);
 }
 
 /** umschließendes Rechteck eines Kernumrisses (gegen den Uhrzeigersinn), ausgerichtet an seiner längsten Kante */

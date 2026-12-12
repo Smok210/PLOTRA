@@ -777,7 +777,7 @@ function symbolOf(f: FpModelFurniture, ax: Axis, B: (p: FpModelPt) => PtM, ds: r
 const spanOf = (p: readonly FpModelPt[], k: 0 | 1): number => Math.max(...p.map((q) => q[k])) - Math.min(...p.map((q) => q[k]));
 
 /** Zeichenstile des Kerns: Treppe/Aufzug, Rettungsweg im Hochhauskern, Türöffnungen, Schächte, Beschriftung (Dok. 81) */
-export const CORE_STYLES: ReadonlySet<string> = new Set(['core', 'escape', 'gap', 'shaft', 'label']);
+export const CORE_STYLES: ReadonlySet<string> = new Set(['coreBase', 'core', 'escape', 'gap', 'shaft', 'label']);
 
 /**
  * Versatz der Kernzeichnung nach core.move: je Teilstück die Schritte, die die Bearbeitung zu `coreMoves` hinzugefügt hat; eine Form,

@@ -20,7 +20,7 @@ import { lanesFromDrives } from './garageMarks';
 import { plannedGarageLevels } from './parkingLayout';
 import type { FpDraw, FpVariant } from './floorPlanDto';
 import { CORE_STYLES, drawFromModel } from './planModelDraw';
-import { coreAxis, offsetConvex } from './groundFloorPlan';
+import { coreAxis, offsetConvex, oneSkewSide } from './groundFloorPlan';
 
 export { BIKE_M2, BIKES_PER_UNIT, CELLAR_M2, CELLAR_W, CORRIDOR_W, AISLE_W, UTILITY_M2, technicalM2, type BasementRoom, type BasementRoomKind, type HighRiseBasement } from '@plotra/engine/basement';
 import { CELLAR_M2 } from '@plotra/engine/basement';
@@ -490,7 +490,8 @@ export function planCoreRings(detailed: readonly { variant: FpVariant }[]): Ring
       const a = coreAxis(v, c);
       if (!a || a.ring.length < 3) return null;
       const g = offsetConvex(a.ring, CORE_WALL);
-      const r = gridRect(g, [[closeRing(g)]]);
+      // (Kern mit schräger Rückwand wie im Regelgeschoss, Nutzer 12.12.2026 – sonst das Rechteck im Raster)
+      const r = oneSkewSide(a.ring) ? g : gridRect(g, [[closeRing(g)]]);
       // Gegenprobe: Podest, Treppe und Aufzug liegen im Umriss
       const inner = [c.landing, c.stair, ...(c.lift?.length ? [c.lift] : [])].flatMap((q) => ring(q));
       return inner.every((p) => pointInRing(p, r) || r.some((q, i) => segDist(p, q, r[(i + 1) % r.length]!) < 0.05)) ? r : null;
