@@ -381,6 +381,8 @@ const MAP_PLAN_LINE = 0x6b5232;
  * Linienfarbe eines Baukörpers: weiße Gebäude bekommen in der Karte Petrol statt des braunen Tons, der zum Holz gehört
  * (Nutzer 12.12.2026); die Modellarten behalten ihre Linienfarbe.
  */
+/** Auswahlkontur: weiße Gebäude tragen Petrol schon als Kontur – ihre Auswahl ist blau (Nutzer 12.12.2026) */
+const selLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.blue800 : sceneTheme.lineSel);
 const planLineOf = (grp: THREE.Object3D): number => (grp.userData.plainWhite && sceneTheme.planLine === MAP_PLAN_LINE ? PALN.petrol100 : sceneTheme.planLine);
 const planRoof = () => sceneTheme.planRoof;
 const SEL_CORE = PAL.fog50; // Treppenhaus der Auswahl: Frost soft (Redesign 25.11.)
@@ -3507,7 +3509,7 @@ export class SceneView {
         // Konzeptmodell: Baukörper wie aus Schaum geschnitten, ohne Geschoss- und Wohnungslinien
         o.visible = false;
       } else if ((sel || hov) && style === 'edge') {
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
+        m.color.setHex(sel ? selLineOf(grp) : sceneTheme.lineHov);
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
         o.visible = true;
@@ -3546,7 +3548,7 @@ export class SceneView {
       for (const o of f.children) {
         if (o.userData.category !== 'facade-outline') continue;
         const m = (o as LineSegments2).material as LineMaterial;
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : hov ? sceneTheme.lineHov : planLineOf(grp));
+        m.color.setHex(sel ? selLineOf(grp) : hov ? sceneTheme.lineHov : planLineOf(grp));
         m.linewidth = sel || hov ? this.selLineWidth(sel) : st.width;
         m.opacity = sel || hov ? 1 : st.opacity * sceneTheme.planEdgeScale;
       }
@@ -3606,7 +3608,7 @@ export class SceneView {
     if (edges.length) {
       const l = this.lineSegments(edges, 'edge');
       const m = (l as LineSegments2).material as LineMaterial;
-      m.color.setHex(sceneTheme.lineSel);
+      m.color.setHex(selLineOf(grp));
       m.linewidth = this.selLineWidth(true);
       m.opacity = 1;
       l.userData.lineStyle = undefined;
@@ -4479,7 +4481,7 @@ export class SceneView {
       if (o.userData.lineStyle !== 'edge') return;
       const m = (o as LineSegments2).material as LineMaterial;
       if (sel || hov) {
-        m.color.setHex(sel && hov ? sceneTheme.lineSelHov : sel ? sceneTheme.lineSel : sceneTheme.lineHov);
+        m.color.setHex(sel ? selLineOf(grp) : sceneTheme.lineHov);
         m.linewidth = this.selLineWidth(sel);
         m.opacity = 1;
       } else {
