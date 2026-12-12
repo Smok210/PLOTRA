@@ -3863,7 +3863,9 @@ export function planGarageNet(zone: V[], buildingParts: V[][], cores: V[][], str
   const block = clipTo(hullOf(buildingParts.flat()), Z);
   /** `clip`: Ausschnitt, auf den die Garage gekürzt ist – nur die Hausteile darin liegen auf der Garage */
   const tryIn = (area: V[], clip?: V[]): GaragePlan | null => {
-    const n = garageNet(area, cores, [Z, ...buildingParts], netProps, { streets, buildings: buildingParts });
+    // Raster an den Häusern ausgerichtet (Prüfstand Neustadt 12.12.2026: am Grundstück ausgerichtet standen die Plätze schräg zu den
+    // Treppenhäusern, in verstreuten Gruppen); ohne Häuser am Grundstück
+    const n = garageNet(area, cores, buildingParts.length ? buildingParts : [Z], netProps, { streets, buildings: buildingParts });
     if (!n?.ramp || !n.spots.length) return null;
     const houses = clip ? buildingParts.map((q) => clipTo(q, clip)).filter((q): q is V[] => !!q) : buildingParts;
     const polygon = clipTo(hullOf([...n.spots, ...n.aisles, ...n.cross, n.ramp, ...houses].flat()), Z);
