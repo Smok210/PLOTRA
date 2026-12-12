@@ -2970,10 +2970,8 @@
           <span class="mode mode-interim busy"><span class="pulse" aria-hidden="true"></span>{t('Calculating floor plans …')}</span>
         {/if}
       {:else}
-        {#if allBuildings.length > 1}
-          <button class="back" type="button" onclick={() => (plan.buildingId = null, (ws.selectedId = null))} title={t('All houses')}><Icon name="chevron-left" size={14} />{t('All houses')}</button>
-        {/if}
-        <span class="title">{objectLabel(building)}</span>
+        <!-- Nutzer 12.12.2026: keine Ansicht je Haus mehr – ein Blatt für alle, die Wahl eines Hauses dreht nur den Plan -->
+        <span class="title">{allBuildings.length > 1 ? t('All houses') : objectLabel(building)}</span>
         <span class="floor">{floorLabel(plan.floor)}</span>
         <span class="mode mode-{mode}" class:busy={calculating}>
           {#if calculating}<span class="pulse" aria-hidden="true"></span>{/if}
@@ -3065,7 +3063,9 @@
               {@const hfp = h.fp}
               <!-- svelte-ignore a11y_click_events_have_key_events -->
               <g class="house" role="button" tabindex="0" aria-label={objectLabel(h.b)} onclick={() => openHouse(h.b.id)} onkeydown={(e) => e.key === 'Enter' && openHouse(h.b.id)} onmouseenter={() => (hoverHouse = h.b.id)} onmouseleave={() => hoverHouse === h.b.id && (hoverHouse = null)} onfocus={() => (hoverHouse = h.b.id)} onblur={() => hoverHouse === h.b.id && (hoverHouse = null)}>
-                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
+                <!-- Dachaufsicht wie beim gewählten Haus (Nutzer 12.12.2026: „die Dachaufsicht ist nur in der Ansicht des jeweiligen Gebäudes sichtbar“) -->
+                {#each hfp.roofs ?? [] as r, i (i)}<path class="roof-below" d={dTf(r, h.tf)} fill="url(#roof-hatch)" stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" pointer-events="none"><title>{t('Roof terrace')}</title></path>{/each}
+                <path d={hfp.outline.map((r) => dTf(r, h.tf)).join(' ')} fill={SK.white} fill-rule="evenodd" stroke={SK.graphite100} stroke-width="1.6" vector-effect="non-scaling-stroke" />
                 {#each hfp.units.filter((u) => !h.done.has(u.blockIndex)) as u, ui (u.key)}
                   <path d={u.rings.map((r) => dTf(r, h.tf)).join(' ')} fill={unitTypeColor(u.type, order)} fill-opacity={unitOp} stroke={SK.graphite100} stroke-width="0.8" vector-effect="non-scaling-stroke" />
                   {#if h.busy}
