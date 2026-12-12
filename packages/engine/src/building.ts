@@ -5,7 +5,7 @@ import { applyRelief, mergeRelief, planRelief, plasticityOf, type Relief } from 
 import { MITRE_TRANSITION_M } from './mitre.js';
 import { FUGE_ID, KEIL_ID, keilCoreDepth, keilGeom, keilNeighbour, planKnotBlock } from './knot.js';
 import { pushPrism } from './adoptFloorplan.js';
-import { coreContact, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
+import { coreContact, isPointBlock, planBlock, type PlanBlockResult, type Teilung } from './floorplan.js';
 import { bbox, dist, norm, perp, polylineLength, rotate, round, roundPt, signedArea, sub, type V } from './geometry.js';
 import type { SegBlock } from './segmentation.js';
 import { teilungInfeasibleFields } from './teilungCheck.js';
@@ -191,6 +191,8 @@ export function adjustFloorFunctions(ids: string[] | undefined, floors: number):
 
 /** längste Kette von Ersatzteilungen (Teilung.alt → alt.alt …) der Tiefe je Schenkel; der Server versucht bis zu MAX_ALT = 4 (apps/api floorplans.ts, Laubengang-Ecke) */
 const MAX_ALT_CHAIN = 3;
+/** Σ Mindestflächen der Feldtypen über diesem Anteil der Feldfläche: Ersatzteilung mit einer Wohnung weniger (D-11 mit Spielraum) */
+const TIGHT_FIELDS_RATIO = 0.93;
 
 export interface AssembledBuilding {
   building: Building;
@@ -471,6 +473,16 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
           numberOfFloors: floors, firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds: ffIds,
           buildingId: spec.id, blockIndex: index, cfg: spec.cfg, zOffset: bs.zOffset ?? 0,
         });
+        // Keil am stumpfen Knick (Nutzer 11.12.2026, Freiformen: Winkel 135°, „Eckwohnung im Keil: kein Grundriss hält nach dem Setzen
+        // auf die Schräge“): Ersatz mit derselben Feldaufteilung, jede Wohnung eine Stufe kleiner
+        if (plan.teilung?.fields.length && !plan.teilung.alt && bs.typologyId === KEIL_ID) {
+          const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+          const fields = plan.teilung.fields.map((f) => {
+            const k = ORDER.indexOf(f.unitType as UnitType);
+            return k > 0 ? { ...f, unitType: ORDER[k - 1]! } : f;
+          });
+          if (fields.some((f, i) => f.unitType !== plan.teilung!.fields[i]!.unitType)) plan.teilung.alt = { ...plan.teilung, fields } as Teilung;
+        }
         for (const u of plan.units) if (u.floor > 0) counter[u.type] += 1;
         plans.push(plan);
         meshDatas.push(...plan.meshDatas);
@@ -796,6 +808,93 @@ function assembleOnce(spec: BuildingSpec, keepNoiseTypes?: ReadonlySet<number>, 
         tail = copy;
         n++;
       }
+    }
+    // knapp gefüllte gerade Abschnitte (Nutzer 11.12.2026, Freiformen: 30 × 12-m-Riegel, Zeilenpaare): die Typen der Felder ergeben
+    // sich aus ihrer Fläche, ihre Mindestflächen liegen dann oft über 0,95 · NUF (Generatorregel D-11) – der Abschnitt bekam keinen
+    // Grundriss. Ersatz am Ende der Kette: dieselbe Länge mit einer Wohnung weniger
+    if (plan.teilung?.fields.length && !bs.corner && plan.teilung.access !== 'laubengang' && centerline.length === 2) {
+      const fs = plan.teilung.fields;
+      const area = fs.reduce((s0, f) => s0 + f.rects.reduce((s1, r) => s1 + Math.abs(signedArea(r)), 0), 0);
+      const minSum = fs.reduce((s0, f) => s0 + (UNIT_SIZES[f.unitType as UnitType]?.min ?? 0), 0);
+      // ohne andere Ersatzteilung immer (Z: AF3 20,4 m 1/2/2 Zi ohne Grundriss), Zweispänner mit der kleinsten Folge zweier Wohnungen
+      const target = fs.length >= 3 ? fs.length - 1 : 2;
+      if (fs.length >= 2 && (minSum > TIGHT_FIELDS_RATIO * area || !plan.teilung.alt)) {
+        const length = polylineLength(centerline);
+        const ctx = { width: bw, length, startGable: bs.startGable, endGable: bs.endGable, corner: false };
+        let pick: { typologyId: string; variantId: string; units: UnitType[] } | null = null;
+        // Familien mit einer Spanne weniger, die zur Tiefe passen (die Länge liegt oft über ihrem Fenster: 26 m für drei Wohnungen),
+        // je Familie die Folge mit der kleinsten Summe der Mindestflächen
+        const minOf = (us: readonly UnitType[]) => us.reduce((s0, u) => s0 + UNIT_SIZES[u].min, 0);
+        let pickMin = Infinity;
+        for (const f of [...feasibleFamilies(ctx, spec.cfg), ...FAMILIES]) {
+          if (f.spans !== target || f.laubengang || f.mittelgang || f.corner) continue;
+          if (!f.ranges.some((r) => bw >= r.w[0] - 1e-6 && bw <= r.w[1] + 1e-6)) continue;
+          for (const v of rankVariants(f.id, familyNia(f, ctx, spec.cfg), floors - 1, counter, shares, { length, width: bw, cfg: spec.cfg })) {
+            const m = minOf(v.units);
+            if (m < pickMin - 1e-9) {
+              pickMin = m;
+              pick = { typologyId: v.typologyId, variantId: v.variantId, units: [...v.units] };
+            }
+          }
+          if (pick) break;
+        }
+        const alt = pick
+          ? planBlock({
+              centerline, width: bw, widths, typologyId: pick.typologyId, variantId: pick.variantId, units: pick.units, numberOfFloors: floors,
+              firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: bs.startGable, endGable: bs.endGable,
+              blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, ...noiseIn,
+            }).teilung
+          : undefined;
+        if (alt?.fields.length && (alt.fields.length < fs.length || alt.fields.map((f) => f.unitType).join() !== fs.map((f) => f.unitType).join())) {
+          let tail: Teilung = plan.teilung;
+          let n = 0;
+          while (tail.alt) {
+            tail = tail.alt;
+            n++;
+          }
+          if (n < MAX_ALT_CHAIN + 1) {
+            const copy: Teilung = { ...alt };
+            delete copy.alt;
+            tail.alt = copy;
+          }
+        }
+      }
+    }
+    // Punkthaus (Windrad um den Kern): Ersatz mit höchstens 2 Zi in schmalen Feldern (Nutzer 11.12.2026, Freiformen: tiefes Punkthaus
+    // 16 × 22 m – das 3-Zi-Feld 7,3 × 10,3 m plant nicht; ein gerader Dreispänner bei 16 m Tiefe auch nicht)
+    if (plan.teilung?.fields.length && !bs.corner && bs.startGable && bs.endGable && centerline.length === 2 && plan.teilung.access !== 'laubengang' && isPointBlock(1, polylineLength(centerline), bw, true, true)) {
+      const alt = planBlock({
+        centerline, width: bw, widths, typologyId, variantId, units, numberOfFloors: floors,
+        firstFloorHeight: spec.firstFloorHeight, floorHeight: spec.floorHeight, floorFunctionIds, startGable: true, endGable: true,
+        blockIndex: index, buildingId: spec.id, cfg: spec.cfg, zOffset: bs.zOffset ?? 0, flipped, covered: bs.covered, pointNarrowCap: true, ...noiseIn,
+      }).teilung;
+      if (alt?.fields.length && JSON.stringify(alt.fields) !== JSON.stringify(plan.teilung.fields)) {
+        const copy: Teilung = { ...alt, ...(plan.teilung.alt ? { alt: plan.teilung.alt } : {}) };
+        if (!plan.teilung.alt) delete copy.alt;
+        plan.teilung.alt = copy;
+      }
+    }
+    // 5 Zi in einem Feld (Nutzer 11.12.2026, Freiformen: Parallelogramm, 5 Zi 7,90 × 13,30 m am schrägen Giebel; Z, Ersatz mit zwei
+    // Wohnungen auf 20 m, 5 Zi 10,9 × 12,8 m – ohne Grundriss): hinter jede Teilung der Kette mit 5 Zi dieselben Felder, 5 Zi als 4 Zi
+    if (plan.teilung && !bs.corner && plan.teilung.access !== 'laubengang') {
+      const chain: Teilung[] = [];
+      for (let t: Teilung | undefined = plan.teilung; t; t = t.alt) chain.push(t);
+      for (const t of chain) {
+        if (!t.fields.some((f) => f.unitType === '4-bed')) continue;
+        const { alt: rest, ...base } = t;
+        const down = { ...base, fields: t.fields.map((f) => (f.unitType === '4-bed' ? { ...f, unitType: '3-bed' as UnitType } : f)) } as Teilung;
+        if (rest) down.alt = rest;
+        t.alt = down;
+      }
+    }
+    // gerader Abschnitt ganz ohne Ersatz (U: Zweispänner 13,8 m mit 2 × 3 Zi ohne Grundriss): dieselben Felder je eine Stufe kleiner
+    if (plan.teilung?.fields.length && !plan.teilung.alt && !bs.corner && plan.teilung.access !== 'laubengang') {
+      const ORDER: UnitType[] = ['Studio', '1-bed', '2-bed', '3-bed', '4-bed'];
+      const fields = plan.teilung.fields.map((f) => {
+        const k = ORDER.indexOf(f.unitType as UnitType);
+        return k > 1 ? { ...f, unitType: ORDER[k - 1]! } : f;
+      });
+      if (fields.some((f, i) => f.unitType !== plan.teilung!.fields[i]!.unitType)) plan.teilung.alt = { ...plan.teilung, fields } as Teilung;
     }
     if (lgAltPick && plan.teilung?.access === 'laubengang' && !plan.teilung.alt) {
       let last = plan.teilung;

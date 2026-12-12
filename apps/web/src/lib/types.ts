@@ -25,6 +25,8 @@ export interface PolylineFootprint {
   mittelgang?: (boolean | null)[];
   /** Fugen an den Enden (Dok. 69): Ende stößt an ein anderes Teil des Verbunds, Wert = Gehrungswinkel (Grad) */
   joints?: { start?: number; end?: number };
+  /** schräger freier Giebel (Engine polygonLine.ts): Gehrungswinkel (Grad) am Anfang/Ende, Giebel behält seine Fenster */
+  gableMitre?: { start?: number; end?: number };
   /** verdeckte Fassadenstrecken (Dok. 69): dort stößt ein anderes Teil an */
   covered?: { a: Point2; b: Point2 }[];
 }

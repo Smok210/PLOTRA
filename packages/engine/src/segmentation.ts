@@ -4,7 +4,7 @@
  */
 import { PLAN } from './defaults.js';
 import { add, dist, mul, norm, signedArea, sub, type V } from './geometry.js';
-import { CORNER_IDS, GENERIC_ID, chooseFamily, isDeepPointBlock, isLaubengangId, usesGeneric } from './typologies.js';
+import { CORNER_IDS, GENERIC_ID, chooseFamily, isBigPointBlock, isDeepPointBlock, isLaubengangId, usesGeneric } from './typologies.js';
 import { lgSectionPlannable } from './laubengang.js';
 import { lgSectionGreen } from './lgGreen.js';
 import type { BlockPlanConfig } from './types.js';
@@ -585,7 +585,7 @@ export function spaennerLegsPlannable(cl: readonly V[], width: number): boolean 
 /** segmentRun; `lgButt`: Stoß-Ecken eines Laubengangs auch ab 11 m Tiefe (Regel LG-2d) */
 function segmentRunWith(pts: V[], closed: boolean, width: number, cfg: BlockPlanConfig, gables: { start: boolean; end: boolean }, opts: { laubengang?: boolean; north?: V; galleryCourt?: readonly (boolean | null | undefined)[]; keepEnds?: boolean }, lgButtDeep: boolean): SegBlock[] | null {
   // tiefes Punkthaus (typologies.isDeepPointBlock): ein gerader Abschnitt mit zwei Giebeln bleibt ein Abschnitt mit Teilung
-  const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && isDeepPointBlock(width, dist(pts[0]!, pts[1]!));
+  const deepPoint = !closed && pts.length === 2 && gables.start && gables.end && !opts.laubengang && (isDeepPointBlock(width, dist(pts[0]!, pts[1]!)) || isBigPointBlock(width, dist(pts[0]!, pts[1]!)));
   const generic = usesGeneric(width) && !deepPoint;
   // Laubengang (14.11.2026): gerade Abschnitte als Laubengang-Familien mit eigener Abschnittslänge; Ecken ab 11 m Tiefe bleiben
   // Eckmodule (Spänner), darunter Laubengang-Ecken mit langen Schenkeln (LG_CORNER_LEG, Familien LG4–6_corner: je Arm Galerie zum

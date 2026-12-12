@@ -606,6 +606,16 @@ export function isDeepPointBlock(width: number, length: number): boolean {
   return width > 18.5 + 1e-6 && width <= POINT_DEEP_MAX + 1e-6 && length <= pointDeepMaxLength(width) + 1e-6;
 }
 
+/**
+ * Großes Punkthaus (Nutzer 11.12.2026, Freiformen; Referenz „Bauen mit Holz“ Teilprojekt 1: Punkthaus 27 × 27 m, Treppenhaus mit
+ * notwendigem Flur, 6–7 Wohnungen): ein gerader Abschnitt mit zwei Giebeln, tiefer als 18,5 m und zu groß für vier Felder um den Kern
+ * (isDeepPointBlock) – Kern im Flurring, Wohnungen in Bändern davor und dahinter und an den Seiten (floorplan.layoutPointHH).
+ */
+export const POINT_BIG_MAX = 32;
+export function isBigPointBlock(width: number, length: number): boolean {
+  return width > 18.5 + 1e-6 && width <= POINT_BIG_MAX + 1e-6 && length >= 18.5 - 1e-6 && length <= Math.min(1.8 * width, POINT_BIG_MAX + 4) + 1e-6 && !isDeepPointBlock(width, length);
+}
+
 /** Generic fallback (no unit layout) is used for depths outside the catalogue (e.g. 10 m). */
 export function usesGeneric(width: number): boolean {
   return width < THROUGH_MIN_DEPTH - 1e-6 || width > 18.5 + 1e-6;
@@ -616,7 +626,7 @@ const familyChoiceCache = new Map<string, string>();
 /** Best family (by unit fit + prior) for a block; Generic_straight if none fits. */
 export function chooseFamily(ctx: BlockContext, cfg: BlockPlanConfig = DEFAULT_BLOCK_PLAN_CONFIG): string {
   // tiefes Punkthaus: eigene Teilung (vier Rechteckfelder um den Kern), die Spänner-Familie liefert nur die Wohnungsfolge
-  if (ctx.startGable && ctx.endGable && !ctx.corner && !ctx.laubengang && !ctx.mittelgang && isDeepPointBlock(ctx.width, ctx.length)) return POINT_DEEP_FAMILY;
+  if (ctx.startGable && ctx.endGable && !ctx.corner && !ctx.laubengang && !ctx.mittelgang && (isDeepPointBlock(ctx.width, ctx.length) || isBigPointBlock(ctx.width, ctx.length))) return POINT_DEEP_FAMILY;
   if (usesGeneric(ctx.width) && !ctx.laubengang && !ctx.mittelgang) return GENERIC_ID;
   const key = `${ctx.width.toFixed(2)}|${ctx.length.toFixed(2)}|${ctx.startGable}|${ctx.endGable}|${ctx.corner}|${!!ctx.laubengang}|${!!ctx.mittelgang}|${!!ctx.hochhausC}|${!!ctx.eckkern}|${cfg.outerWallThickness}|${(cfg.customFamilies ?? []).join(',')}|${cfg.onlyCustomFamilies ? 1 : 0}`;
   const hit = familyChoiceCache.get(key);

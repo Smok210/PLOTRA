@@ -1137,7 +1137,9 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
   const rw = R.x1 - R.x0;
   const rh = R.y1 - R.y0;
   // Dok. 78 G3: Punkthaus-Hochhaus – Hochhauskern K2-F2 mit seinem Flurstreifen, dazu die beiden Flurstreifen der Teilung (U-Flur)
-  const hhFlur = !!pre.hochhaus?.built && input.anchoredDivision?.access === 'Flur';
+  // großes Punkthaus unter der Hochhausgrenze (Nutzer 11.12.2026, Engine isBigPointBlock): gewöhnlicher Kern, Podest am Flurring
+  const flurRing = input.anchoredDivision?.access === 'Flur' && !!input.anchoredDivision.corridors?.length;
+  const hhFlur = !!pre.hochhaus?.built && flurRing;
   // Dok. 81 §22: Weg C mit einem Kern im Ring = K3-S (Scherentreppenhaus, zwei Treppenräume)
   const scissor = !!pre.hochhaus?.built && pre.hochhaus.route === 'C' && hhFlur && plate.fixedCoresLocal.length === 1;
   const kind: CoreKind = hhFlur ? (scissor ? 'stairHH-CS' : 'stairHH-flach') : Math.max(rw, rh) > 6000 ? 'stairEck+lift' : 'stairQuer+lift';
@@ -1184,7 +1186,7 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
       };
       const sk = buildSkeleton(plate, P, [option], [], draft);
       const ext = sk.cores[0]?.landingExt;
-      if (hhFlur) {
+      if (flurRing) {
         // Flurstreifen der Teilung (Plan → LOCAL); nur ein Skelett, dessen Kernflur (Podest) beide Streifen verbindet
         const strips = (input.anchoredDivision?.corridors ?? []).map((pg) => polygonBBox(toLocal(pg, plate.frameRotationDeg, plate.frameOrigin)));
         const land = sk.cores[0]!.landing;
@@ -1203,7 +1205,9 @@ function fixedInnerCoreSkeletons(env: ArmEnv): Skeleton[] {
           ...sk,
           key: `${sk.key}|HH-Flur`,
           circulation: [...sk.circulation, ...strips.map((q, i): CirculationSpace => ({ id: makeId('circ', 'corridor', 'hh', i), kind: 'CORRIDOR', rect: q, coreId: sk.cores[0]!.id }))],
-          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', scissor
+          trace: [...sk.trace, trace('skeleton', 'CORE_POSITION', !hhFlur
+            ? 'Großes Punkthaus: Podest des Kerns verbindet die beiden Seitenstreifen des Flurrings, Wohnungen in Bändern davor und dahinter (Nutzer 11.12.2026)'
+            : scissor
             ? 'Punkthaus-Hochhaus mit Weg C: Kern K3-S (Scherentreppenhaus) im Flurring, Treppenraumtüren an den Stirnseiten zu den Seitenstreifen (Dok. 81 §22)'
             : 'Punkthaus-Hochhaus: Hochhauskern K2-F2, sein Flurstreifen verbindet die beiden Flurstreifen der Teilung (U-förmiger notwendiger Flur, Dok. 78 G3)', ['A-16'], {})],
         });

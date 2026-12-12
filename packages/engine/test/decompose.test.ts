@@ -242,3 +242,15 @@ describe('gezeichnete Fassadensprünge in der Fassade (Dok. 69 §10)', () => {
     expect(reliefs.some((j: any) => Math.abs(Math.abs(j.d) - 1.5) < 0.05)).toBe(true);
   });
 });
+
+describe('Riegel mit schräg angesetztem Kopf (Nutzer 11.12.2026)', () => {
+  it('wird Zeile + Punkthaus mit rechtwinkliger Fuge statt Massenmodell', () => {
+    // Darmstadt: Riegel 13,5 m tief, oben ein breiterer, schräg abgeknickter Kopf
+    const P = [[-8.298, -38.416], [5.006, -40.712], [15.985, 22.886], [1.545, 33.939], [-13.206, 18.631], [-1.033, 3.672]].map(([x, y]) => ({ x: x!, y: y! }));
+    const d = decomposePolygon(P);
+    expect(d?.parts.map((p) => p.kind).sort()).toEqual(['fan', 'line']);
+    const bar = d!.parts.find((p) => p.kind === 'line')!;
+    expect(bar.line!.width).toBeCloseTo(13.5, 0);
+    expect(Object.values(bar.line!.joints ?? {})).toEqual([0]);
+  });
+});

@@ -65,10 +65,12 @@ describe('Gelenk an flachen Knicken (Dok. 68 Stufe 3)', () => {
     expect(b.detailing.blocks.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('weder Linie noch Punkthaus (sehr groß, 60 × 60 m): verständliche Meldung, bleibt Baukörper', () => {
+  it('weder Linie noch Punkthaus (sehr groß, 60 × 60 m): Ring um einen Hof (courtyard.ts, Nutzer 11.12.2026)', () => {
     const sq = [{ x: -30, y: -30 }, { x: 30, y: -30 }, { x: 30, y: 30 }, { x: -30, y: 30 }];
     const r: any = regen(basic({ type: 'polygon', polygon: sq }));
-    expect(r.success).toBe(false);
-    expect(r.messages[0].message).toMatch(/not a line building/);
+    expect(r.success).toBe(true);
+    expect(r.messages[0].message).toMatch(/courtyard/);
+    const b = r.plotraObjects.find((o: any) => o.type === 'building');
+    expect(b.detailing.type).toBe('detailed');
   });
 });

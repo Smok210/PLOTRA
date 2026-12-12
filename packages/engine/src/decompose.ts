@@ -20,7 +20,8 @@ export interface LineJoints {
 }
 export interface DecompPart {
   polygon: V[];
-  kind: 'line' | 'fan';
+  /** hub: Knoten, an dem drei Arme zusammentreffen (Y mit 120°) – gemeinsame Eingangshalle ohne Wohnungen, die Arme stoßen mit Fugen an */
+  kind: 'line' | 'fan' | 'hub';
   /**
    * Liniengebäude mit Fugen (`joints`) und verdeckten Strecken (`covered`), kind = line; `facadeRuns` = geglättete Vor- und
    * Rücksprünge an seinem Umriss (gleiche Koordinaten wie `covered`), für die plastische Fassade (relief.ts `reliefFromRuns`)
@@ -39,6 +40,8 @@ export interface Decomposition {
 }
 
 const MIN_PART_AREA = 60;
+/** größter Knoten (Dreieck zwischen drei Armen, m²) */
+const HUB_MAX_AREA = 150;
 const MAX_PARTS = 4;
 const KNOT_MIN_DEG = 60;
 
@@ -331,7 +334,11 @@ function chords(P: V[]): { i: number; j: number; s: number; q: V }[] {
     const c = P[(i + 1) % n]!;
     const cr = (r.x - a.x) * (c.y - r.y) - (r.y - a.y) * (c.x - r.x);
     if (cr >= -1e-9) continue; // nicht einspringend (CCW: einspringend = Rechtsdrehung)
-    for (const d of [norm(sub(r, a)), norm(sub(r, c))]) {
+    // Kanten über die Ecke verlängert, dazu rechtwinklig zu den anliegenden Kanten (Nutzer 11.12.2026: Riegel mit schräg angesetztem
+    // Kopf – die Verlängerung ließ ein schräges Riegelende bzw. einen unförmigen Kopf; rechtwinklig: Zeile + Punkthaus)
+    const ea = norm(sub(r, a));
+    const ec = norm(sub(c, r));
+    for (const d of [ea, norm(sub(r, c)), { x: -ea.y, y: ea.x }, { x: ec.y, y: -ec.x }, { x: ea.y, y: -ea.x }, { x: -ec.y, y: ec.x }]) {
       let best: { j: number; t: number; s: number } | null = null;
       for (let j = 0; j < n; j++) {
         if (j === i || (j + 1) % n === i) continue; // Kanten an r
@@ -344,6 +351,29 @@ function chords(P: V[]): { i: number; j: number; s: number; q: V }[] {
       out.push({ i, j: best.j, s: best.s, q });
     }
   }
+  // Diagonalen zwischen zwei Ecken rechtwinklig zu einer anliegenden Kante (Nutzer 11.12.2026, Y mit 120°: nach dem ersten Schnitt sind
+  // die Ecken am Knoten nicht mehr einspringend; der Knoten löst sich nur über Ecke-zu-Ecke-Schnitte quer zu den Armen)
+  for (let i = 0; i < n; i++)
+    for (let j = i + 2; j < n; j++) {
+      if (i === 0 && j === n - 1) continue;
+      const a = P[i]!;
+      const b = P[j]!;
+      const L = dist(a, b);
+      if (L < 3 || L > 40) continue;
+      const d = norm(sub(b, a));
+      // quer zu einem Arm: die anliegende Kante steht rechtwinklig und ist länger als die Diagonale (Arm länger als breit)
+      const perp = (e: V) => Math.abs(dot(d, norm(e))) < 0.05 && Math.hypot(e.x, e.y) >= L;
+      if (!perp(sub(P[(i + 1) % n]!, a)) && !perp(sub(a, P[(i - 1 + n) % n]!)) && !perp(sub(P[(j + 1) % n]!, b)) && !perp(sub(b, P[(j - 1 + n) % n]!))) continue;
+      // ganz im Umriss: Proben auf der Diagonale innen, kein Schnitt mit einer Kante
+      if (![0.25, 0.5, 0.75].every((t) => pointInPolygon(add(a, mul(d, L * t)), P))) continue;
+      let crosses = false;
+      for (let e = 0; e < n && !crosses; e++) {
+        if (e === i || e === j || (e + 1) % n === i || (e + 1) % n === j) continue;
+        const h = rayEdge(a, d, P[e]!, P[(e + 1) % n]!);
+        if (h && h.t < L - 1e-6) crosses = true;
+      }
+      if (!crosses) out.push({ i, j, s: 0, q: b });
+    }
   return out;
 }
 
@@ -375,29 +405,37 @@ function split(P: V[], i: number, j: number, s: number, q: V): [V[], V[]] {
   return [walk(ri, qi), walk(qi, ri)];
 }
 
-type Eval = { parts: V[][]; kinds: ('line' | 'fan')[]; straight: number; iou: number } | null;
+/** planless: Fächer-Teile ohne Kreuz/Windmühle (keine Grundrisse) – die Zerlegung meidet sie (Nutzer 11.12.2026) */
+type Eval = { parts: V[][]; kinds: ('line' | 'fan' | 'hub')[]; straight: number; iou: number; planless: number } | null;
 
 function classify(P: V[]): Eval {
   if (polygonArea(P) < MIN_PART_AREA) return null;
   const l = polygonToLine(P);
-  if (l) return { parts: [P], kinds: ['line'], straight: l.footprint.points.length, iou: l.iou };
-  if (isCompactOutline(P) && fanDivision(P, [{ name: '2-bed', percentage: 100 }])) return { parts: [P], kinds: ['fan'], straight: 3, iou: 1 };
+  if (l) return { parts: [P], kinds: ['line'], straight: l.footprint.points.length, iou: l.iou, planless: 0 };
+  // Knoten eines Y (Nutzer 11.12.2026): kleines Dreieck zwischen drei Armen – keine Wohnungen, die Arme werden gerade Riegel
+  if (P.length === 3 && polygonArea(P) <= HUB_MAX_AREA && P.every((p, i) => dist(p, P[(i + 1) % 3]!) >= 6)) return { parts: [P], kinds: ['hub'], straight: 2, iou: 1, planless: 0 };
+  if (!isCompactOutline(P)) return null;
+  // wie regenerateBuilding: vier Wohnungen bevorzugt (Kreuz/Windmühle mit Grundrissen)
+  const fan = fanDivision(P, [{ name: '1-bed', percentage: 40 }, { name: '2-bed', percentage: 40 }, { name: '3-bed', percentage: 20 }], undefined, { preferFour: true });
+  if (fan) return { parts: [P], kinds: ['fan'], straight: 3, iou: 1, planless: fan.layout ? 0 : 1 };
   return null;
 }
 
 const better = (a: Eval, b: Eval): boolean => {
   if (!a) return false;
   if (!b) return true;
+  if (a.planless !== b.planless) return a.planless < b.planless;
   if (a.parts.length !== b.parts.length) return a.parts.length < b.parts.length;
   if (a.straight !== b.straight) return a.straight < b.straight;
   return a.iou > b.iou + 1e-6;
 };
 
-function solve(P: V[], depth: number, memo: Map<string, Eval>): Eval {
-  const k = `${depth}:${key(P)}`;
+function solve(P: V[], depth: number, memo: Map<string, Eval>, noWhole = false): Eval {
+  const k = `${depth}:${noWhole ? 's' : ''}${key(P)}`;
   if (memo.has(k)) return memo.get(k)!;
-  let best = classify(P);
-  if (!best && depth > 0) {
+  // noWhole: das ganze Polygon nicht als ein Teil (die Linie daraus ließ sich nicht teilen), nur Zerlegungen
+  let best = noWhole ? null : classify(P);
+  if ((!best || best.planless) && depth > 0) {
     for (const c of chords(P)) {
       const [A, B] = split(P, c.i, c.j, c.s, c.q).map(clean);
       if (A!.length < 3 || B!.length < 3) continue;
@@ -405,7 +443,7 @@ function solve(P: V[], depth: number, memo: Map<string, Eval>): Eval {
       if (!ea) continue;
       const eb = solve(B!, depth - 1, memo);
       if (!eb || ea.parts.length + eb.parts.length > MAX_PARTS) continue;
-      const cand: Eval = { parts: [...ea.parts, ...eb.parts], kinds: [...ea.kinds, ...eb.kinds], straight: ea.straight + eb.straight, iou: Math.min(ea.iou, eb.iou) };
+      const cand: Eval = { parts: [...ea.parts, ...eb.parts], kinds: [...ea.kinds, ...eb.kinds], straight: ea.straight + eb.straight, iou: Math.min(ea.iou, eb.iou), planless: ea.planless + eb.planless };
       if (better(cand, best)) best = cand;
     }
   }
@@ -506,18 +544,18 @@ function annotate(line: PolylineFootprint, chordsHere: { a: V; b: V }[]): Polyli
  * Zerlegung eines Polygons (lokale Koordinaten) in Linien- und Fächerteile, oder null. Ein Polygon, das schon selbst Linie oder
  * Fächer ist, gibt ein einzelnes Teil zurück.
  */
-export function decomposePolygon(poly: V[]): Decomposition | null {
+export function decomposePolygon(poly: V[], opts: { split?: boolean } = {}): Decomposition | null {
   // erst ohne Glättung (gezeichnete Formen sind meist sauber), sonst mit geglätteten Sprüngen
   const P0 = clean(poly);
   if (P0.length < 4 || P0.length > 60) return null;
   let P = P0;
   let jogs: FlattenedJog[] = [];
-  let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map()) : null;
+  let best = P0.length <= 40 ? solve(P0, MAX_PARTS - 1, new Map(), !!opts.split) : null;
   // mit geglätteten Sprüngen, wenn es ohne nicht geht oder mit weniger Teilen geht (sonst würde z. B. ein 1,5-m-Vorsprung ein eigenes
   // Teil); die Sprünge zeigt die Fassade wieder (facadeRuns)
   const f = flattenJogs(P0);
   if (f.jogs.length && f.polygon.length <= 40) {
-    const flat = solve(f.polygon, MAX_PARTS - 1, new Map());
+    const flat = solve(f.polygon, MAX_PARTS - 1, new Map(), !!opts.split);
     if (flat && (!best || flat.parts.length < best.parts.length)) {
       best = flat;
       P = f.polygon;
@@ -530,8 +568,8 @@ export function decomposePolygon(poly: V[]): Decomposition | null {
   const parts: DecompPart[] = [];
   for (let i = 0; i < best.parts.length; i++) {
     const polygon = best.parts[i]!;
-    if (best.kinds[i] === 'fan') {
-      parts.push({ polygon, kind: 'fan' });
+    if (best.kinds[i] === 'fan' || best.kinds[i] === 'hub') {
+      parts.push({ polygon, kind: best.kinds[i] as 'fan' | 'hub' });
       continue;
     }
     const l = polygonToLine(polygon)!;
