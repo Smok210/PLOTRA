@@ -58,7 +58,7 @@
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
   import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
-  import { clampBalconyT, isRecess, LOGGIA_DEPTH_M, loggiaResize, snapLoggia, wallOutside } from '@plotra/planedit/planBalcony';
+  import { applyBalconyOp, balconyPolygon, clampBalconyT, isRecess, LOGGIA_DEPTH_M, loggiaResize, snapLoggia, wallOutside, type BalconyOp } from '@plotra/planedit/planBalcony';
   import { LOGGIA_PULL_IN_M, LOGGIA_PULL_OUT_M } from '../lib/workspace/facadeEditModel';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
@@ -90,7 +90,7 @@
   import PlanRasterLayer from './PlanRasterLayer.svelte';
   import { rasterSpecFor, rasterTicks } from '../lib/workspace/facadeRaster';
   import type { FacadeDesign } from '../lib/scene/facadeDesign';
-  import { snapWindowRaster, stepWindowRaster, wallRaster } from '@plotra/planedit/planRaster';
+  import { snapSpanRaster, snapToRaster, snapWindowRaster, stepWindowRaster, wallRaster } from '@plotra/planedit/planRaster';
   import PlanSnapBar from './PlanSnapBar.svelte';
   import PlanDimInput from './PlanDimInput.svelte';
   import { DIM_OPEN_KEY, dimKey } from '../lib/workspace/planDimKeys';
@@ -466,6 +466,12 @@
     const blockIndex = shown.find((x) => planEditKey(building.id, x.blockIndex) === s.key)?.blockIndex;
     const parts = blockIndex === undefined ? null : partsOf(blockIndex);
     if (!parts || blockIndex === undefined) return null;
+    if (s.kind === 'balcony') {
+      // Balkon bzw. Loggia (Nutzer 13.12.2026): gewählt wie ein Raum, Rahmen und Marke in DetailedPlanLayer
+      const part = parts.find((p) => p.balconies.some((b) => b.id === s.id));
+      const b = part?.balconies.find((x) => x.id === s.id);
+      return part && b ? { kind: 'balcony' as const, blockIndex, part, b } : null;
+    }
     if (s.kind === 'furniture') { const part = partOfFurniture(parts, s.id); const f = part?.furniture.find((x) => x.id === s.id); return part && f ? { kind: 'furniture' as const, blockIndex, part, f } : null; }
     if (s.kind === 'door') {
       const part = partOfDoor(parts, s.id);
@@ -766,7 +772,8 @@
   /** gewählte Bauteile eines Abschnitts (Mehrfachauswahl oder einzeln) */
   const chosen = $derived.by((): { blockIndex: number; kind: PlanFocusItem['kind']; ids: string[] } | null => {
     const s = planEditor.selection;
-    if (!s || !building || !editing) return null;
+    // Balkone kennt der Assistent nicht als Bauteil
+    if (!s || !building || !editing || s.kind === 'balcony') return null;
     const blockIndex = shown.find((x) => planEditKey(building.id, x.blockIndex) === s.key)?.blockIndex;
     if (blockIndex === undefined) return null;
     const ids = multi && multi.blockIndex === blockIndex && multi.kind === s.kind && multi.ids.includes(s.id) ? multi.ids : [s.id];
@@ -1041,16 +1048,43 @@
     editBlock = bi;
     planEditor.pushGroup(building.id, bi, withAuto(bi, [rename, ...furn]), 'furnish');
   }
-  /** Raum neu einrichten (planFurnish.ts): Möbel des Raums durch die beste geprüfte Standardeinrichtung seiner Raumart ersetzen */
+  /** Räume, die „Raum neu einrichten“ erfasst: die Mehrfachauswahl (⌘/Strg + Klick, Nutzer 13.12.2026) bzw. der gewählte Raum – nur
+   *  Räume mit Möbelprogramm ihrer Raumart */
+  const refurnishIds = $derived.by((): string[] => {
+    if (sel?.kind !== 'room' || sel.common) return [];
+    const ids = multiIds(sel.blockIndex, 'room');
+    const parts = partsOf(sel.blockIndex) ?? [];
+    return (ids.length > 1 ? ids : [sel.id]).filter((id) => {
+      const part = partOfRoom(parts, id);
+      const room = part?.rooms.find((r) => r.id === id);
+      return !!room && !!FURNISH_PROGRAMMES[room.type];
+    });
+  });
+  /** Raum neu einrichten (planFurnish.ts): Möbel der Räume durch die beste geprüfte Standardeinrichtung ihrer Raumart ersetzen, ein Schritt */
   function refurnishSel() {
     if (sel?.kind !== 'room' || sel.common || !building) return;
-    const it = shown.find((x) => x.blockIndex === sel.blockIndex);
-    const room = it ? dtoRoomOf(it.live?.res.variant ?? it.variant, sel.part, sel.id) : null;
-    const r = room ? refurnishRoom(sel.part, room.room.polygon, sel.id, sel.room.type, (k) => newId(sel.blockIndex, 'nf', `furniture:re:${sel.id}:${k}`)) : null;
-    if (!r) { noteRoom(t('No standard furnishing fits this room.')); return; }
-    editBlock = sel.blockIndex;
-    if (!planEditor.pushGroup(building.id, sel.blockIndex, r.all, 'furnish')) return;
-    noteRoom(r.errors ? t('Furnished with the best arrangement found; {n} clearance(s) remain short.', { n: r.errors }) : t('Furnished with the best arrangement found.'));
+    const bi = sel.blockIndex;
+    const it = shown.find((x) => x.blockIndex === bi);
+    const parts = partsOf(bi);
+    if (!it || !parts) return;
+    const variant = it.live?.res.variant ?? it.variant;
+    const ops: PlanOp[] = [];
+    let done = 0, failed = 0, errors = 0;
+    for (const id of refurnishIds) {
+      const part = partOfRoom(parts, id);
+      const type = part?.rooms.find((r) => r.id === id)?.type;
+      const room = part ? dtoRoomOf(variant, part, id) : null;
+      const r = part && type && room ? refurnishRoom(part, room.room.polygon, id, type, (k) => newId(bi, 'nf', `furniture:re:${id}:${k}`)) : null;
+      if (!r) { failed++; continue; }
+      ops.push(...r.all);
+      done++;
+      errors += r.errors;
+    }
+    if (!done) { noteRoom(refurnishIds.length > 1 ? t('No standard furnishing fits these rooms.') : t('No standard furnishing fits this room.')); return; }
+    editBlock = bi;
+    if (!planEditor.pushGroup(building.id, bi, ops, 'furnish')) return;
+    if (refurnishIds.length > 1) noteRoom(t('Refurnished {n} rooms.', { n: done }) + (failed ? ' ' + t('{n} room(s) without a fitting standard furnishing.', { n: failed }) : '') + (errors ? ' ' + t('{n} clearance(s) remain short.', { n: errors }) : ''));
+    else noteRoom(errors ? t('Furnished with the best arrangement found; {n} clearance(s) remain short.', { n: errors }) : t('Furnished with the best arrangement found.'));
   }
   /** Raumart-Vorschlag eines leeren Raums (planFurnish.ts suggestRoomType): nur, wenn er von der jetzigen Art abweicht */
   const suggested = $derived.by(() => {
@@ -1998,6 +2032,25 @@
     | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt })
     | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean; /** Wand der eingezogenen Loggia: Rückwand → Tiefe, Seitenwand → Breite */ edge?: 'back' | 'a' | 'b' });
   let grab: Grab | null = null;
+  /** Balkon bzw. Loggia verschieben wie einen Raum (Nutzer 13.12.2026): Quelle, Fläche am Zeiger, Endlage gestrichelt; das Modell
+   *  ändert sich erst beim Loslassen */
+  let balconyDragShapes = $state<RoomDragShape[]>([]);
+  function balconyShapes(g: Extract<Grab, { kind: 'balcony' }>, q: FpModelPt): RoomDragShape[] {
+    const src = balconyPolygon(g.part, g.b);
+    if (!src) return [];
+    const B = (p: FpModelPt) => fpModelToBuilding(g.part.frame, p);
+    const a = B(g.p0), z = B(q), dx = z.x - a.x, dy = z.y - a.y;
+    const out: RoomDragShape[] = [{ ring: src, kind: 'source', active: false }, { ring: src.map((p) => ({ x: p.x + dx, y: p.y + dy })), kind: 'ghost', active: false }];
+    if (g.op) {
+      const parts = [structuredClone($state.snapshot(g.part)) as FpModel];
+      if (applyBalconyOp(parts, g.op as BalconyOp, new Set())) {
+        const nb = parts[0]!.balconies.find((x) => x.id === g.id);
+        const ring = nb ? balconyPolygon(parts[0]!, nb) : null;
+        if (nb && ring) out.push({ ring, kind: 'move', active: true, label: `${t(nb.kind === 'loggia' ? 'Loggia' : 'Balcony')} ${formatNumber(nb.width * nb.depth, 1)} m²` });
+      }
+    }
+    return out;
+  }
 
   // ---- E1: Fang und Maßeingabe (Dok. 57) ----
   const snapInit = loadSnapSettings();
@@ -2422,6 +2475,7 @@
       const w = b?.facadeWallId ? part?.walls.find((x) => x.id === b.facadeWallId) : undefined;
       const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
       if (!part || !b || !w || !p0) return true;
+      planEditor.selection = { key: planEditKey(building.id, blockIndex), kind: 'balcony', id };
       // Wand der Loggia (Nutzer 13.12.2026: „wie andere Räume auch“): Rückwand bzw. Seitenwand ziehen
       const edge = kind === 'loggiaWall' && isRecess(b) ? (el.dataset.fpEdge as 'back' | 'a' | 'b' | undefined) : undefined;
       grab = { kind: 'balcony', id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null, ...(edge ? { edge } : {}) };
@@ -2709,11 +2763,15 @@
       // Versatz längs der Wand und nach innen (Normale links von a→b, Innenseite = Gegenseite von wallOutside)
       const along = mx * ex + my * ey;
       const inward = -wallOutside(grab.part, w) * (mx * -ey + my * ex);
-      const want = b.t + along;
+      // Fassadenraster der Seite (Nutzer 13.12.2026: auch bei Balkonen und Loggien eingeblendet, die Kanten rasten ein); Alt: frei
+      const spec = rasterSpecFor(building.properties?.facadeDesign as FacadeDesign | undefined, building.transformation.rotation ?? 0, grab.part, w.id);
+      const wr = so.free ? null : wallRaster(grab.part, w.id, spec);
+      if (grab.edge !== 'back' && (!rasterFb || rasterFb.wallId !== w.id)) rasterFb = { wallId: w.id, ticks: rasterTicks(grab.part, w.id, spec) };
+      const want = wr && !grab.edge ? snapSpanRaster(wr, b.t + along, b.width) : b.t + along;
       grab.blocked = false;
       if (grab.edge) {
         // Rückwand nach innen → tiefer; Seitenwand längs der Fassade → breiter bzw. schmaler (Raster, Raumseiten, Grenzen: loggiaResize)
-        const r = loggiaResize(grab.part, b, grab.edge, grab.edge === 'back' ? inward : along);
+        const r = loggiaResize(grab.part, b, grab.edge, grab.edge === 'back' ? inward : along, wr && grab.edge !== 'back' ? (x) => snapToRaster(wr, x) : undefined);
         grab.op = !r || (Math.abs(r.depth - b.depth) < 0.001 && Math.abs(r.width - b.width) < 0.001 && Math.abs(r.t - b.t) < 0.001) ? null : { op: 'balcony.set', id: grab.id, kind: 'loggia', ...r };
       } else if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
         const sn = snapLoggia(grab.part, b, want, Math.max(b.depth, LOGGIA_DEPTH_M));
@@ -2766,7 +2824,11 @@
       }
     }
     showSnap(grab.part, snap);
-    planEditor.setPreview(building.id, grab.blockIndex, grab.op, grab.pre);
+    if (grab.kind === 'balcony' && !grab.edge) {
+      // verschieben: Endlage gestrichelt statt Vorschau im Modell (wie Räume)
+      balconyDragShapes = balconyShapes(grab, q);
+      planEditor.setPreview(building.id, grab.blockIndex, null);
+    } else planEditor.setPreview(building.id, grab.blockIndex, grab.op, grab.pre);
     // Live-Werte am Zeiger (Versatz, Tiefen, Länge, Winkel, Pfeiler); eine Zahl macht daraus die Eingabe
     const live = dimOfGrab(grab);
     dim = live && live.fields.length ? { ...live, texts: [], active: 0, changed: 0, editing: false, x: lastPtr.x, y: lastPtr.y } : null;
@@ -2855,7 +2917,7 @@
     }
     if (!grab || !building) return false;
     const g = grab;
-    grab = null; rasterFb = null;
+    grab = null; rasterFb = null; balconyDragShapes = [];
     dragging = false;
     snapFb = null;
     if (dim && !dim.editing) dim = null;
@@ -2998,7 +3060,7 @@
         if (furnGroupGrab) { const fg = furnGroupGrab; furnGroupGrab = null; dragging = false; moved = true; planEditor.setPreview(building.id, fg.blockIndex, null); }
         if (multiGrab) { const mg = multiGrab; multiGrab = null; dragging = false; moved = true; dim = null; previewReason = null; planEditor.setPreview(building.id, mg.blockIndex, null); }
         else if (nodeGrab) { const ng = nodeGrab; nodeGrab = null; dragging = false; moved = true; snapFb = null; dim = null; previewReason = null; planEditor.setPreview(building.id, ng.blockIndex, null); }
-        else if (grab) { const g = grab; grab = null; rasterFb = null; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
+        else if (grab) { const g = grab; grab = null; rasterFb = null; balconyDragShapes = []; dragging = false; moved = true; snapFb = null; dim = null; planEditor.setPreview(building.id, g.blockIndex, null); }
         else if (endGrab) { const eg = endGrab; endGrab = null; dragging = false; moved = true; dim = null; planEditor.setPreview(building.id, eg.blockIndex, null); }
         else if (rotMode.active) cancelRotate();
         else if (tool) cancelTool();
@@ -3389,6 +3451,7 @@
             {#if clearance.length}<PlanClearanceLayer shapes={clearance} tf={rot} {px} />{/if}
             {#if dims.length}<PlanLiveDims {dims} tf={rot} {fs} />{/if}
             {#if roomDragShapes.length}<PlanRoomDragLayer shapes={roomDragShapes} tf={rot} {fs} />{/if}
+            {#if balconyDragShapes.length}<PlanRoomDragLayer shapes={balconyDragShapes} tf={rot} {fs} />{/if}
             {#if editing && (rotHandle() || rotMode.active || furnEnds)}<PlanRotateLayer handle={rotHandle()} ends={furnEnds} rotating={rotMode.feedback()} tf={rot} {px} />{/if}
             {#if roomHandles}<PlanRoomHandles blockIndex={roomHandles.blockIndex} corners={roomHandles.corners} edges={roomHandles.edges} centre={roomHandles.centre} tf={rot} {px} />{/if}
             {#if editing}<PlanDrawLayer pieces={draw.pieces} lines={drawLines} guides={draw.guides.filter((g) => shown.some((x) => x.blockIndex === g.blockIndex))} measure={draw.measure} handles={nodeHandles?.handles ?? []} mid={nodeHandles?.mid ?? null} wallId={nodeHandles && sel?.kind === 'wall' ? sel.id : null} blockIndex={nodeHandles && sel?.kind === 'wall' ? sel.blockIndex : null} axis={wallAxisFb} tf={rot} {px} />{/if}
@@ -3506,6 +3569,7 @@
             {@const n = multiIds(sel.blockIndex, sel.kind).length}
             <span class="wall-label">{sel.kind === 'room' ? t('{n} rooms selected', { n }) : t('{n} pieces of furniture selected', { n })}</span>
             {#if sel.kind === 'room'}<Button size="small" variant="secondary" onclick={mergeRoomsSel}>{t('Join rooms')}</Button>{/if}
+            {#if sel.kind === 'room' && refurnishIds.length}<IconButton size="small" icon="furniture" label={t('Refurnish {n} rooms', { n: refurnishIds.length })} description={t('Replaces the furniture of the selected rooms with the best checked standard furnishing for each room type')} placement="bottom" onclick={refurnishSel} />{/if}
             <IconButton size="small" icon="trash" label={t('Delete')} description={sel.kind === 'room' ? t('Each room is joined with its neighbour · Del') : t('Del')} placement="bottom" onclick={() => removeMultiSel()} />
             <span class="hint">{sel.kind === 'room' ? t('⌘ + click adds or removes rooms. Join rooms removes the walls between them.') : t('⌘ + click adds or removes furniture. Drag or use the arrow keys to move all of them.')}</span>
           {:else if sel?.kind === 'furniture'}

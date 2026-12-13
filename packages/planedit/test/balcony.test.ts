@@ -5,6 +5,7 @@ import { applyPlanOps, withEditedMetrics, type FpModel, type FpVariant, type Pla
 import { balconyPolygon, balconyStretch, balconyWindows, clampBalconyT, isRecess, LOGGIA_BESIDE_MIN_M, LOGGIA_HAND_CLEAR_M, LOGGIA_MIN_WIDTH_M, LOGGIA_ROOM_REST_M, loggiaMaxDepth, loggiaResize, loggiaRoomDepth, loggiaRoomLoss, loggiaSideWalls, loggiaSnaps, snapLoggia } from '../src/planBalcony.js';
 import { clampOpeningT, OPENING_PIER_M, recessEdges, windowPartner } from '../src/planOpening.js';
 import type { FpModelWindow } from '../src/floorPlanDto.js';
+import { dtoRoomAt } from '../src/planWall.js';
 
 const BASE = JSON.parse(readFileSync(new URL('../../../apps/web/src/lib/workspace/__fixtures__/planModel-laubengang.json', import.meta.url), 'utf8')) as FpVariant;
 const P = (BASE.model as FpModel[])[0]!;
@@ -147,6 +148,21 @@ describe('Fenster und Loggia überlagern sich nie (Nutzer 13.12.)', () => {
   });
 });
 
+describe('Raumgrenze folgt der Loggia (Nutzer 13.12.)', () => {
+  it('nach dem Einziehen liegt die Loggia nicht mehr im Raumumriss, der Raum bleibt auffindbar', () => {
+    const snap = loggiaSnaps(P, B0)[0]!;
+    const r = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }]);
+    const b = r.p.balconies.find((x) => x.id === B0.id)!;
+    const lg = mid(balconyPolygon(r.p, b)!);
+    const inRing = (q: { x: number; y: number }, ring: { x: number; y: number }[]) => ring.reduce((c, a, i) => { const z = ring[(i + 1) % ring.length]!; return (a.y > q.y) !== (z.y > q.y) && q.x < ((z.x - a.x) * (q.y - a.y)) / (z.y - a.y) + a.x ? !c : c; }, false);
+    expect(r.v.units.flatMap((u) => u.rooms).some((x) => x.polygon.length >= 3 && inRing(lg, x.polygon))).toBe(false);
+    const room = r.p.rooms.find((x) => x.id === b.roomId)!;
+    const before = BASE.units.flatMap((u) => u.rooms).find((x) => x.label && inRing(lg, x.polygon));
+    expect(before).toBeDefined();
+    expect(dtoRoomAt(r.v.units, r.p.frame, room.at)).not.toBeNull();
+  });
+});
+
 describe('Loggia an ihren Wänden ändern wie einen Raum (Nutzer 13.12.)', () => {
   const snap = loggiaSnaps(P, B0)[0]!;
   const toLoggia: PlanOp = { op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth };
@@ -220,5 +236,20 @@ describe('Einziehen: Maße und Lage passen zum Raum, Restflächen bleiben möbli
       }
     }
     expect(n).toBeGreaterThan(0);
+  });
+});
+
+describe('Balkon und Loggia rasten am Fassadenraster ein (Nutzer 13.12.)', () => {
+  it('snapSpanRaster legt die nähere Kante auf eine Rasterlinie; loggiaResize nimmt die Rasterkante', async () => {
+    const { snapSpanRaster, snapToRaster } = await import('../src/planRaster.js');
+    const r = { major: 3.75, minor: 1.25, origin: 0.4, lo: 0, hi: 30 };
+    const t = snapSpanRaster(r, 5.1, 2.4);
+    const lo = t - 1.2, hi = t + 1.2;
+    expect(Math.min(Math.abs(lo - snapToRaster(r, lo)), Math.abs(hi - snapToRaster(r, hi)))).toBeLessThan(1e-6);
+    const snap = loggiaSnaps(P, B0)[0]!;
+    const L = run([{ op: 'balcony.set', id: B0.id, kind: 'loggia', t: snap.t, width: snap.width, depth: snap.depth }]).p;
+    const b = L.balconies.find((x) => x.id === B0.id)!;
+    const res = loggiaResize(L, b, 'b', -0.9, (x) => snapToRaster(r, x));
+    if (res && res.t + res.width / 2 < (balconyStretch(L, b)?.[1] ?? 0) - 0.25) expect(Math.abs(res.t + res.width / 2 - snapToRaster(r, res.t + res.width / 2))).toBeLessThan(0.002);
   });
 });

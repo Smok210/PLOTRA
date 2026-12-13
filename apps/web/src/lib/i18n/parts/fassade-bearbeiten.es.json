@@ -45,5 +45,11 @@
  "Grid of this side": "Retícula de esta fachada",
  "Fine grid": "Retícula fina",
  "Drag to change the depth of the loggia": "Arrastrar cambia la profundidad de la logia",
- "Drag to change the width of the loggia": "Arrastrar cambia el ancho de la logia"
+ "Drag to change the width of the loggia": "Arrastrar cambia el ancho de la logia",
+ "Refurnish {n} rooms": "Amueblar de nuevo {n} estancias",
+ "Replaces the furniture of the selected rooms with the best checked standard furnishing for each room type": "Sustituye el mobiliario de las estancias elegidas por el mejor amueblamiento estándar comprobado para cada tipo",
+ "No standard furnishing fits these rooms.": "Ningún amueblamiento estándar cabe en estas estancias.",
+ "Refurnished {n} rooms.": "{n} estancias amuebladas de nuevo.",
+ "{n} room(s) without a fitting standard furnishing.": "{n} estancia(s) sin amueblamiento estándar adecuado.",
+ "{n} clearance(s) remain short.": "{n} espacio(s) de uso siguen siendo escasos."
 }

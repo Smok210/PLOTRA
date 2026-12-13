@@ -45,5 +45,11 @@
  "Grid of this side": "Siatka tej strony",
  "Fine grid": "Siatka drobna",
  "Drag to change the depth of the loggia": "Przeciągnij, aby zmienić głębokość loggii",
- "Drag to change the width of the loggia": "Przeciągnij, aby zmienić szerokość loggii"
+ "Drag to change the width of the loggia": "Przeciągnij, aby zmienić szerokość loggii",
+ "Refurnish {n} rooms": "Umebluj ponownie {n} pomieszczeń",
+ "Replaces the furniture of the selected rooms with the best checked standard furnishing for each room type": "Zastępuje meble wybranych pomieszczeń najlepszym sprawdzonym standardowym umeblowaniem dla każdego typu",
+ "No standard furnishing fits these rooms.": "Żadne standardowe umeblowanie nie pasuje do tych pomieszczeń.",
+ "Refurnished {n} rooms.": "Ponownie umeblowano {n} pomieszczeń.",
+ "{n} room(s) without a fitting standard furnishing.": "{n} pomieszczeń bez pasującego standardowego umeblowania.",
+ "{n} clearance(s) remain short.": "{n} powierzchni ruchu pozostaje za ciasnych."
 }

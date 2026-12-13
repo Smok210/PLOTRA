@@ -182,6 +182,20 @@
           });
         })
   );
+  /** gewählter Balkon bzw. Loggia im Bearbeitungsmodus: Auswahlrahmen mit Marke wie ein Raum (Nutzer 13.12.2026) */
+  const balconyPick = $derived.by(() => {
+    if (!editing) return null;
+    for (const { blockIndex, variant } of items) {
+      const id = selIn(blockIndex);
+      if (!id) continue;
+      for (const part of parseFpModel(variant) ?? []) {
+        const b = part.balconies.find((x) => x.id === id);
+        const poly = b ? balconyPolygon(part, b) : null;
+        if (b && poly) return { polygon: poly, label: t(b.kind === 'loggia' ? 'Loggia' : 'Balcony'), area: b.width * b.depth };
+      }
+    }
+    return null;
+  });
   /** Wohnungstyp kurz für die Marke: „2 Zi“ (Nutzer 10.12.2026: „W2 · 2 Zi · 61 m²“) */
   const typeShort = (u: { unitType: keyof typeof ZI_TO_UNIT; name?: string }): string => u.name ?? t(ZI_TO_UNIT[u.unitType]).replace(/\.$/, '').replace('-', ' ');
   /** einzeln gewählter Raum im Bearbeitungsmodus: Auswahlrahmen mit Marke „R 2.1 · Bad · 6 m²“ */
@@ -375,24 +389,6 @@
       {/each}
     {/if}
 
-    <!-- eingezogene Loggien (Fassadenwerkzeug): über Fassadenwand und Raum, mit Rück- und Seitenwänden, Brüstung und Tür -->
-    {#each variantLoggias(v) as lg (lg.id)}
-      <g class="fp-loggia" pointer-events="none" data-fp-loggia={lg.id}>
-        <path d={d(lg.floor)} fill={OUTDOOR_FILL} stroke="none" />
-        {#each lg.walls as ring, k (k)}<path d={d(ring)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
-        {#each lg.doors as dr, k (k)}
-          <path d={d(dr.gap)} fill={PAL.white} stroke="none" />
-          {#each dr.jambs as j, q (q)}<path d={`M${P(j[0]).map((n) => n.toFixed(3)).join(' ')}L${P(j[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
-          <path d={`M${P(dr.glass[0]).map((n) => n.toFixed(3)).join(' ')}L${P(dr.glass[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
-        {/each}
-        <path d={`M${P(lg.parapet[0]).map((n) => n.toFixed(3)).join(' ')}L${P(lg.parapet[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
-        {#if labels}
-          {@const [lx, ly] = P(lg.at)}
-          <text x={lx} y={ly} text-anchor="middle" dominant-baseline="middle" font-size={fs * 0.5} fill={PAL.graphite75}>{t('Loggia')} {formatNumber(lg.areaM2, 1)} m²</text>
-        {/if}
-      </g>
-    {/each}
-
     <!-- Balkone und eingezogene Loggien greifbar (Nutzer 13.12.2026): in die Wohnung ziehen → Loggia, hinaus → Balkon, längs → verschieben -->
     {#if editing}
       {#each parseFpModel(v) ?? [] as part, pi (pi)}
@@ -461,7 +457,32 @@
 {#if jointRings.length}
   <g pointer-events="none">{#each jointRings as r, i (i)}<path d={d(r)} fill={PAL.white} stroke="none" />{/each}</g>
 {/if}
+<!-- eingezogene Loggien nach der Gebäudefuge: deren weiße Flächen deckten sonst eine Loggia an der Fuge ab -->
+{#each items as { variant: v } (v)}
+<!-- eingezogene Loggien (Fassadenwerkzeug): über Fassadenwand und Raum, mit Rück- und Seitenwänden, Brüstung und Tür -->
+{#each variantLoggias(v) as lg (lg.id)}
+  <g class="fp-loggia" pointer-events="none" data-fp-loggia={lg.id}>
+    <path d={d(lg.floor)} fill={OUTDOOR_FILL} stroke="none" />
+    <path d={d(lg.cover)} fill={PAL.white} stroke="none" />
+    {#each lg.cuts as c, k (k)}<path d={`M${P(c[0]).map((n) => n.toFixed(3)).join(' ')}L${P(c[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={WALL_STROKE} stroke-width={wallOutline(true)} vector-effect="non-scaling-stroke" />{/each}
+    {#each lg.walls as ring, k (k)}<path d={d(ring)} fill={PAL.white} stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
+    {#each lg.doors as dr, k (k)}
+      <path d={d(dr.gap)} fill={PAL.white} stroke="none" />
+      {#each dr.jambs as j, q (q)}<path d={`M${P(j[0]).map((n) => n.toFixed(3)).join(' ')}L${P(j[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />{/each}
+      <path d={`M${P(dr.glass[0]).map((n) => n.toFixed(3)).join(' ')}L${P(dr.glass[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="0.9" vector-effect="non-scaling-stroke" />
+    {/each}
+    <path d={`M${P(lg.parapet[0]).map((n) => n.toFixed(3)).join(' ')}L${P(lg.parapet[1]).map((n) => n.toFixed(3)).join(' ')}`} fill="none" stroke={PAL.graphite100} stroke-width="1.4" vector-effect="non-scaling-stroke" />
+    {#if labels}
+      {@const [lx, ly] = P(lg.at)}
+      <text x={lx} y={ly} text-anchor="middle" dominant-baseline="middle" font-size={fs * 0.5} fill={PAL.graphite75}>{t('Loggia')} {formatNumber(lg.areaM2, 1)} m²</text>
+    {/if}
+  </g>
+{/each}
+{/each}
 <!-- Auswahlrahmen wie auf plotra.ai (violette Kante, Ringgriffe, Wertmarke) zuletzt, damit kein Abschnitt darüber liegt -->
+{#if balconyPick}
+  <PlanSelection rings={[balconyPick.polygon.map(P)]} name={balconyPick.label} value={`${formatNumber(balconyPick.area, 1)} m²`} px={px ?? fs * 0.1} />
+{/if}
 {#if roomPick}
   <PlanSelection rings={[roomPick.polygon.map(P)]} name={`${roomPick.name} · ${roomPick.label}`} value={`${formatNumber(roomPick.area, 1)} m²`} px={px ?? fs * 0.1} />
 {/if}

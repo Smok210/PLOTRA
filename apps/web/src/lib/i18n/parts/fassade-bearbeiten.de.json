@@ -45,5 +45,11 @@
  "Grid of this side": "Raster dieser Seite",
  "Fine grid": "Feinraster",
  "Drag to change the depth of the loggia": "Ziehen ändert die Tiefe der Loggia",
- "Drag to change the width of the loggia": "Ziehen ändert die Breite der Loggia"
+ "Drag to change the width of the loggia": "Ziehen ändert die Breite der Loggia",
+ "Refurnish {n} rooms": "{n} Räume neu einrichten",
+ "Replaces the furniture of the selected rooms with the best checked standard furnishing for each room type": "Ersetzt die Möbel der gewählten Räume durch die beste geprüfte Standardeinrichtung ihrer Raumart",
+ "No standard furnishing fits these rooms.": "Für diese Räume passt keine Standardeinrichtung.",
+ "Refurnished {n} rooms.": "{n} Räume neu eingerichtet.",
+ "{n} room(s) without a fitting standard furnishing.": "{n} Raum/Räume ohne passende Standardeinrichtung.",
+ "{n} clearance(s) remain short.": "{n} Bewegungsfläche(n) bleiben zu knapp."
 }

@@ -102,7 +102,7 @@ class PlanEditor {
   /** Vorschau beim Ziehen: die gezogene Operation `op`, davor ggf. mitgeschobene Wände (`pre`, Raum bearbeiten) */
   preview = $state<{ key: string; op: PlanOp; pre?: PlanOp[] } | null>(null);
   /** ausgewähltes Bauteil im Bearbeitungsmodus */
-  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window'; id: string } | null>(null);
+  selection = $state<{ key: string; kind: 'furniture' | 'door' | 'room' | 'wall' | 'window' | 'balcony'; id: string } | null>(null);
   readOnly = $state(false);
   /**
    * Rampe der Tiefgarage verschoben (Nutzer 13.12.2026: „Beim Verschieben der Rampe im UG sollten automatisch die Stellplätze neu

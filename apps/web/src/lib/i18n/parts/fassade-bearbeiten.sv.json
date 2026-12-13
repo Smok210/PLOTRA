@@ -45,5 +45,11 @@
  "Grid of this side": "Raster för denna sida",
  "Fine grid": "Finraster",
  "Drag to change the depth of the loggia": "Dra för att ändra loggians djup",
- "Drag to change the width of the loggia": "Dra för att ändra loggians bredd"
+ "Drag to change the width of the loggia": "Dra för att ändra loggians bredd",
+ "Refurnish {n} rooms": "Möblera om {n} rum",
+ "Replaces the furniture of the selected rooms with the best checked standard furnishing for each room type": "Ersätter möblerna i de valda rummen med den bästa kontrollerade standardmöbleringen för varje rumstyp",
+ "No standard furnishing fits these rooms.": "Ingen standardmöblering passar i dessa rum.",
+ "Refurnished {n} rooms.": "{n} rum möblerade om.",
+ "{n} room(s) without a fitting standard furnishing.": "{n} rum utan passande standardmöblering.",
+ "{n} clearance(s) remain short.": "{n} rörelseyta/-ytor är fortfarande för snäva."
 }

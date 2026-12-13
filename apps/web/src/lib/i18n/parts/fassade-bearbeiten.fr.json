@@ -45,5 +45,11 @@
  "Grid of this side": "Trame de cette façade",
  "Fine grid": "Trame fine",
  "Drag to change the depth of the loggia": "Faire glisser modifie la profondeur de la loggia",
- "Drag to change the width of the loggia": "Faire glisser modifie la largeur de la loggia"
+ "Drag to change the width of the loggia": "Faire glisser modifie la largeur de la loggia",
+ "Refurnish {n} rooms": "Réaménager {n} pièces",
+ "Replaces the furniture of the selected rooms with the best checked standard furnishing for each room type": "Remplace le mobilier des pièces choisies par le meilleur aménagement standard vérifié pour chaque type de pièce",
+ "No standard furnishing fits these rooms.": "Aucun aménagement standard ne convient à ces pièces.",
+ "Refurnished {n} rooms.": "{n} pièces réaménagées.",
+ "{n} room(s) without a fitting standard furnishing.": "{n} pièce(s) sans aménagement standard adapté.",
+ "{n} clearance(s) remain short.": "{n} surface(s) de mouvement restent trop justes."
 }

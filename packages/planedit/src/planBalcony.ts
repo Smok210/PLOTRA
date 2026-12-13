@@ -221,7 +221,7 @@ export function loggiaMaxDepth(part: FpModel, b: FpModelBalcony): number {
  * wie gewünscht (Nutzer 13.12.2026): Breite ≥ 1,50 m und ≥ Fenstertür samt Pfeilern bis zur ganzen Breite des Raumabschnitts, Tiefe
  * ≥ 1,25 m bis kurz vor die Gegenwand (loggiaMaxDepth). Null, wenn es nicht geht.
  */
-export function loggiaResize(part: FpModel, b: FpModelBalcony, edge: 'back' | 'a' | 'b', delta: number): { t: number; width: number; depth: number } | null {
+export function loggiaResize(part: FpModel, b: FpModelBalcony, edge: 'back' | 'a' | 'b', delta: number, /** Seitenkante einrasten (Fassadenraster), sonst 6,25-cm-Raster */ snapEdge?: (t: number) => number): { t: number; width: number; depth: number } | null {
   if (!isRecess(b) || !Number.isFinite(delta)) return null;
   const s = balconyStretch(part, b);
   if (!s) return null;
@@ -236,11 +236,11 @@ export function loggiaResize(part: FpModel, b: FpModelBalcony, edge: 'back' | 'a
   // die Fenstertüren passen mit ihren Pfeilern hinein
   const minW = Math.max(LOGGIA_MIN_WIDTH_M, ...balconyWindows(part, b).map((f) => f.width + 2 * OPENING_PIER_M));
   if (edge === 'a') {
-    t0 = grid(t0 + delta);
+    t0 = (snapEdge ?? grid)(t0 + delta);
     if (Math.abs(t0 - s[0]) <= LOGGIA_SIDE_SNAP_M || t0 < s[0]) t0 = s[0];
     t0 = Math.min(t0, t1 - minW);
   } else {
-    t1 = grid(t1 + delta);
+    t1 = (snapEdge ?? grid)(t1 + delta);
     if (Math.abs(t1 - s[1]) <= LOGGIA_SIDE_SNAP_M || t1 > s[1]) t1 = s[1];
     t1 = Math.max(t1, t0 + minW);
   }
@@ -415,6 +415,22 @@ export function finishBalconies(parts: FpModel[], baseParts: readonly FpModel[],
         if (hit) {
           const r = own()[hit.ui]!.rooms[hit.ri]!;
           r.areaM2 = r2(Math.max(0, r.areaM2 - loss));
+        }
+      }
+      // Raumgrenze hinter der Loggia (Nutzer 13.12.2026: „Die Raumgrenzen sollten sich … anpassen“): Umriss ohne Loggia samt Wänden
+      if (room && isRecess(b)) {
+        const hit = dtoRoomAt(units, part.frame, room.at);
+        const cut = roomBehindFreisitz(part, units, b);
+        if (hit && cut) {
+          own()[hit.ui]!.rooms[hit.ri]!.polygon = cut;
+          // Bezugspunkt des Raums in der Loggia: hinter die Loggia setzen, sonst fände ihn dtoRoomAt nicht mehr
+          const w = part.walls.find((x) => x.id === b.facadeWallId);
+          if (w && dtoRoomAt(out, part.frame, room.at)?.ri !== hit.ri) {
+            const o = wallOutside(part, w);
+            const at = fpWallPoint(w, b.t, (o * w.thickness) / 2 - o * (b.depth + loggiaWall(w) + 0.6));
+            const h2 = dtoRoomAt(out, part.frame, at);
+            if (h2 && h2.ui === hit.ui && h2.ri === hit.ri) room.at = [r3(at[0]), r3(at[1])];
+          }
         }
       }
     }

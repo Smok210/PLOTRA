@@ -12,6 +12,11 @@ export interface LoggiaDrawing {
   walls: PtM[][];
   /** dieselben Wände mit ihrer Rolle (Editor: Rückwand → Tiefe, Seitenwand a/b → Breite, planBalcony loggiaResize) */
   edges: { ring: PtM[]; edge: 'back' | 'a' | 'b' }[];
+  /** weißer Streifen vor der Außenfläche: deckt die Kontur der abgedeckten Fassadenwand */
+  cover: PtM[];
+  /** Kanten ohne eigene Seitenwand (bündig an der Raumwand): Schnitt durch die Außenwand und Raumwandkante, die die Bodenfläche
+   *  sonst halb überdeckt (Nutzer 13.12.2026: „Außenwände … korrekt dargestellt und mit Kontur“) */
+  cuts: [PtM, PtM][];
   /** Brüstung in der Außenebene */
   parapet: [PtM, PtM];
   /** Türen in der Rückwand: Öffnung (weiß) und Glaslinie */
@@ -47,7 +52,8 @@ export function loggiaDrawings(part: FpModel): LoggiaDrawing[] {
       jambs: [f.t - f.width / 2, f.t + f.width / 2].map((t) => [B(t, back), B(t, back - o * th)] as [PtM, PtM]),
       windowId: f.id,
     }));
-    out.push({ id: b.id, floor: rect(t0, t1, front + o * 0.02, back), walls, edges, parapet: [B(t0, front - o * 0.06), B(t1, front - o * 0.06)], doors, at: B(b.t, (front + back) / 2), areaM2: Math.round(b.width * b.depth * 100) / 100 });
+    const cuts: [PtM, PtM][] = [...(sideA ? [] : [t0]), ...(sideB ? [] : [t1])].map((t) => [B(t, front), B(t, back)]);
+    out.push({ id: b.id, floor: rect(t0, t1, front, back), cover: rect(t0, t1, front + o * 0.03, front), cuts, walls, edges, parapet: [B(t0, front - o * 0.06), B(t1, front - o * 0.06)], doors, at: B(b.t, (front + back) / 2), areaM2: Math.round(b.width * b.depth * 100) / 100 });
   }
   return out;
 }

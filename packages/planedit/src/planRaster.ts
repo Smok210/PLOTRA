@@ -88,6 +88,22 @@ export function rasterLines(r: WallRaster, from: number, to: number): { t: numbe
   return out;
 }
 
+/** nächste Linie des untergeordneten Rasters */
+export function snapToRaster(r: WallRaster, t: number): number {
+  const o = mod(r.origin, r.minor);
+  return r3(o + Math.round((t - o) / r.minor) * r.minor);
+}
+
+/**
+ * Balkon bzw. Loggia verschieben (Nutzer 13.12.2026: „Raster eingeblendet … und die Kanten einrasten“): Mitte so, dass die näher am
+ * Raster liegende Kante (t ± Breite/2) auf einer Rasterlinie liegt
+ */
+export function snapSpanRaster(r: WallRaster, t: number, width: number): number {
+  const lo = t - width / 2, hi = t + width / 2;
+  const d1 = snapToRaster(r, lo) - lo, d2 = snapToRaster(r, hi) - hi;
+  return r3(t + (Math.abs(d1) <= Math.abs(d2) ? d1 : d2));
+}
+
 const ids = (part: FpModel, f: FpModelWindow): Set<string> => {
   const p = windowPartner(part, f);
   return new Set(p ? [f.id, p.id] : [f.id]);
