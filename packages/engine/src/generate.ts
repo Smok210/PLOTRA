@@ -17,6 +17,8 @@ const ATTACH_REACH = 8;
 const KNICK_SPLIT_MAX_DEG = 30;
 /** Eckabschnitt mit kleinerer Drehung (Grad) plant die Grundrissplanung nicht (host/skew.ts: 90° − MAX_OBTUSE_SKEW_DEG) */
 const FLAT_CORNER_MAX_TURN_DEG = 78;
+/** spitze Ecken bis 30° Abweichung (Innenwinkel ab 60°) plant die Grundrissplanung mit Ecktreppenhaus (Nutzer 13.12.2026), erst darüber Stoß */
+const ACUTE_CORNER_MAX_DEV_DEG = 30.01;
 /** steilste Gehrung für diese Teilung (halbe Drehung; bis 39° = Drehung 78°) */
 const FLAT_CORNER_MITRE_MAX_DEG = 39;
 /** tiefster Riegel mit Wohnungsschnitt (Spänner und Mittelgang, typologies.usesGeneric) */
@@ -3595,10 +3597,10 @@ export function regenerateBuilding(req: RegenerateBuildingRequest): ComputeResul
       const [p0, p1, p2] = sp.centerline as [V, V, V];
       const u = norm(sub(p1, p0));
       const v = norm(sub(p2, p1));
-      return (Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y))) * 180) / Math.PI > 180 - FLAT_CORNER_MAX_TURN_DEG;
+      return (Math.acos(Math.max(-1, Math.min(1, u.x * v.x + u.y * v.y))) * 180) / Math.PI > 90 + ACUTE_CORNER_MAX_DEV_DEG;
     });
     if (acuteCorner) {
-      const bs = buttSplit(180 - FLAT_CORNER_MAX_TURN_DEG, 90 + FLAT_CORNER_MITRE_MAX_DEG);
+      const bs = buttSplit(90 + ACUTE_CORNER_MAX_DEV_DEG, 90 + FLAT_CORNER_MITRE_MAX_DEG);
       if (bs) return bs;
     }
     if (!specs) {

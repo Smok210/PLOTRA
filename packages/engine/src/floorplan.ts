@@ -1833,7 +1833,8 @@ export interface CornerSkew {
 /** halbe Kernwandstärke: so weit liegt die Kernkante hinter der Flucht der Außenwand an der Innenecke (Außenflächen bündig) */
 const CORE_FLUSH_INSET = 0.125;
 const SKEW_MIN_DEG = 1;
-const SKEW_MAX_DEG = 12;
+/** spitze Ecken (Innenwinkel ab 60°, Nutzer 13.12.2026: Ecktreppenhaus statt Stoß) – wie host/skew.ts MAX_SKEW_DEG */
+const SKEW_MAX_DEG = 30;
 /** Knotenmodul (Dok. 69 §10): stumpfe Ecken bis 150° Innenwinkel rechtwinklig teilen und zurückdrehen (wie host/skew.ts MAX_OBTUSE_SKEW_DEG) */
 // abgeschaltet wie host/skew.ts MAX_OBTUSE_SKEW_DEG (21.11.2026, Dok. 69 §11); wieder einschalten: 60
 const SKEW_MAX_OBTUSE_DEG = 12;
@@ -1850,7 +1851,7 @@ function cornerSkew(cl: V[], ws: readonly number[], cfg: BlockPlanConfig, startG
   const dB = norm(sub(cl[2], K));
   const turnDeg = (Math.acos(Math.max(-1, Math.min(1, dot(dA, dB)))) * 180) / Math.PI;
   const dev = Math.abs(turnDeg - 90);
-  if (turnDeg < Math.min(45, 90 - SKEW_MAX_OBTUSE_DEG - 1e-6) || dev < SKEW_MIN_DEG || dev > (turnDeg < 90 ? SKEW_MAX_OBTUSE_DEG : SKEW_MAX_DEG)) return null;
+  if (turnDeg < Math.min(45, 90 - SKEW_MAX_OBTUSE_DEG - 1e-6) || dev < SKEW_MIN_DEG || dev > (turnDeg < 90 ? SKEW_MAX_OBTUSE_DEG : SKEW_MAX_DEG) + 0.01) return null;
   const sgn = dA.x * dB.y - dA.y * dB.x > 0 ? 1 : -1;
   const dBrect = { x: -sgn * dA.y, y: sgn * dA.x };
   const delta = Math.atan2(dBrect.x * dB.y - dBrect.y * dB.x, dot(dBrect, dB));
@@ -1965,7 +1966,8 @@ function layoutCorner(
   if (access.exclude?.length) geom.exclude = access.exclude;
   const tools = skew ? skewTools(skew) : null;
   // Knotenmodul (Dok. 69 §10): über KNOT_MIN_DEV_DEG hinaus (stumpfe Ecke) geht die Teilung rechtwinklig an den Host
-  const wideSkew = !!skew && Math.abs(skew.delta) > (KNOT_MIN_DEV_DEG * Math.PI) / 180 + 1e-6;
+  // nur stumpf (host/skew.ts: knot nur bei turnDeg < 90) – spitze Ecken über 12° dreht der Host wie die leicht schiefen
+  const wideSkew = !!skew && skew.turnDeg < 90 && Math.abs(skew.delta) > (KNOT_MIN_DEV_DEG * Math.PI) / 180 + 1e-6;
   const mirrored = cross < 0;
   // Eckkern mit Stichflur: das Feld im zweiten Arm reicht bis an die Kernoberkante (Wandzone der Innenfassade des ersten
   // Strips, Breite w/2 − y1), damit es den Stichflur berührt – sonst endet es eine Wandstärke davor und hat keinen Eingang

@@ -40,6 +40,8 @@ export const GEZEICHNET: [string, Pt[], number, 'center' | 'left' | 'right'][] =
   ['Knick 75° 30/30 × 12', arms([30, 30], [105]), 12, 'center'],
   ['Knick 150° flach 30/30', arms([30, 30], [30]), 12, 'center'],
   ['Knick 70° rechts 30/30', arms([30, 30], [-110]), 12, 'right'],
+  ['Knick 65° 30/30 × 12', arms([30, 30], [115]), 12, 'center'],
+  ['Knick 60° 30/30 × 12', arms([30, 30], [120]), 12, 'center'],
   ['Knick 55° 35/30 × 13', arms([35, 30], [125]), 13, 'center'],
   ['Z 2 Knicke 25/20/25', arms([25, 20, 25], [90, -90]), 12, 'center'],
   ['U 40/25/40 × 12', arms([40, 25, 40], [90, 90]), 12, 'center'],

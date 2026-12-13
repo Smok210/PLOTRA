@@ -24,17 +24,17 @@ const drawn = (points: P[], width = 12, alignment = 'center') => {
 };
 
 describe('Stoß an Knicken ohne planbaren Eckabschnitt', () => {
-  it('spitzer Knick (Innenwinkel 75°): durchlaufender Flügel mit verdeckter Strecke, anstoßender mit Gehrung 15°', () => {
-    const r = drawn(arms([30, 30], [105]));
+  it('sehr spitzer Knick (Innenwinkel 55°, über 30° Abweichung): durchlaufender Flügel mit verdeckter Strecke, anstoßender mit Gehrung 35°', () => {
+    const r = drawn(arms([30, 30], [125]));
     expect(r.success).toBe(true);
     const bs = r.plotraObjects.filter((o: any) => o.type === 'building');
     expect(bs.length).toBe(2);
     const [t, s] = bs;
-    // durchlaufend: bis zur Außenfassade des anderen (30 + 6/sin 75° … ≈ 34,6 m)
-    expect(t.footprint.points.at(-1).x).toBeCloseTo(34.6, 1);
+    // durchlaufend: bis zur Außenfassade des anderen (30 + 6/sin 55° − 6/tan 55° ≈ 33,1 m)
+    expect(t.footprint.points.at(-1).x).toBeCloseTo(33.12, 1);
     expect(t.footprint.covered).toHaveLength(1);
     expect(t.footprint.joints).toBeUndefined();
-    expect(s.footprint.joints.start).toBeCloseTo(15, 1);
+    expect(s.footprint.joints.start).toBeCloseTo(35, 1);
     // Stirnseite des anstoßenden Flügels liegt auf der Innenfassade des durchlaufenden (y = 6)
     expect(s.footprint.points[0].y).toBeCloseTo(6, 2);
     expect(new Set(bs.map((b: any) => b.properties.complexId)).size).toBe(1);
@@ -42,11 +42,19 @@ describe('Stoß an Knicken ohne planbaren Eckabschnitt', () => {
   });
 
   it('Rechtsdrehung: Gehrung mit umgekehrtem Vorzeichen', () => {
-    const r = drawn(arms([30, 30], [-110]));
+    const r = drawn(arms([30, 30], [-125]));
     const bs = r.plotraObjects.filter((o: any) => o.type === 'building');
     expect(bs.length).toBe(2);
-    expect(bs[1].footprint.joints.start).toBeCloseTo(-20, 1);
+    expect(bs[1].footprint.joints.start).toBeCloseTo(-35, 1);
     expect(bs[1].footprint.points[0].y).toBeCloseTo(-6, 2);
+  });
+
+  it('spitzer Knick bis 60° Innenwinkel (Nutzer 13.12.2026): Eckabschnitt mit Ecktreppenhaus statt Stoß', () => {
+    for (const turn of [105, -110, 120]) {
+      const bs = drawn(arms([30, 30], [turn])).plotraObjects.filter((o: any) => o.type === 'building');
+      expect(bs.length).toBe(1);
+      expect(bs[0].detailing.blocks.some((bl: any) => bl.centerline.length === 3)).toBe(true);
+    }
   });
 
   it('Z mit kurzem Mittelschenkel (25/20/25): statt „zu kurz“ ein Stoß', () => {
