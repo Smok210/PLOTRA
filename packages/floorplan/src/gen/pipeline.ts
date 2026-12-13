@@ -36,6 +36,13 @@ import { assembleFloor, canonicalToFloor, toFloorFrame, type DerivedSlot } from 
 import { detailFloor } from '@/gen/detail';
 import { computeMetrics, resolveWeights, scoreVariant, selectVariants, SKEW_TRACE, type SelectOptions } from '@/score';
 
+/**
+ * Innentiefe der Ecke (mm), über der die Eckteilung der Engine keine belichteten Wohnungen mehr findet: bis 15 m Gebäudetiefe (innen 14,3 m)
+ * wächst der Eckkern mit der Tiefe (engine ECK_BAND_MAX), ab 16 m (innen 15,3 m) scheitern die durchgesteckten Schenkelwohnungen an der
+ * Fensterregel der Eckteilung (zwei Fassadenenden für 15 m Tiefe). Messung 13.12.2026.
+ */
+const DEEP_CORNER_MM = 14_800;
+
 // =====================================================================================================================
 // caches
 // =====================================================================================================================
@@ -184,8 +191,16 @@ export function prepare(input: GenInput, init: WorkerInitData, token: number, ti
         partitionSkeleton(sk, plate, P, input.mix, { K: budget.maxPartitionsPerSkeleton, pass: 1, anchor: div, anchorDeviate: true }).partitions.length > 0));
       skeletons = compatible ? [compatible] : [];
       if (!compatible && r.skeletons.length) {
+        // Ecke tiefer als rund 14 m (Messung 13.12.2026, Dok. 119 Nachtrag 3): die Engine findet dort keine Teilung mit Eingängen am
+        // Podest/Stichflur – die Wohnung vor dem Kern wäre über 8 m tief mit nur einer Fassade (Fensterfläche < 1/8) – und schickt die
+        // alte Teilung, die kein Grundgerüst trägt. Der Grund gehört in die Meldung, sonst sucht der Nutzer den Fehler bei den Feldern.
+        // Tiefe am Eckquadrat ablesen (die Arme eines Eckabschnitts sind kurze Stummel, ihre Längsachse liegt quer)
+        const deepCorner = Math.max(0, ...plate.joints.map((j) => Math.min(j.rect.x1 - j.rect.x0, j.rect.y1 - j.rect.y0)));
+        const deepHint = deepCorner > DEEP_CORNER_MM
+          ? ` Die Ecke ist innen ${(deepCorner / 1000).toFixed(1).replace('.', ',')} m tief: Die Wohnungen an der Ecke bekämen zu wenig Fensterfläche. Bis 15 m Gebäudetiefe plant PLOTRA die Ecke.`
+          : '';
         rejections = [...rejections, rejection('skeleton', 'anchoredDivision', 'ANCHOR-INCOMPATIBLE', input.noFreeFallback
-          ? 'Kein Grundgerüst trägt die Teilung dieses Abschnitts (Kern oder Felder passen nicht zum Umriss) – nicht geplant'
+          ? `Kein Grundgerüst trägt die Teilung dieses Abschnitts (Kern oder Felder passen nicht zum Umriss) – nicht geplant.${deepHint}`
           : 'Kein Grundgerüst trägt die verankerte Teilung (keine Aufteilung innerhalb der Felder ±tol) – freie Suche als Rückfall')];
       }
     } else {

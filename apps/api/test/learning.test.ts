@@ -445,10 +445,15 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     const baths = (settings: Record<string, unknown>) => {
       const a = real.blockToGenInputs(block, { state: 'SN', effort: 'fast', nVariants: 5, mix: { '2Zi': 1 }, ...settings });
       const r = real.generate(a.parts[0].input);
-      const areas: number[] = [];
+      // je Wohnungszahl der Variante: die Präferenz verschiebt auch, welche Varianten gewinnen (13.12.2026: mit Bad ×1,1 kam eine
+      // Variante mit drei statt zwei Wohnungen in die Auswahl – der Mittelwert über alle Bäder sank, obwohl jedes Bad größer wurde)
+      const areas = new Map<number, number[]>();
       for (const v of r.variants) {
         const dto = real.resultToDTO({ ...r, variants: [v] }, real.IDENTITY_FRAME, { buildingId: 'b', blockIndex: 0, attribution: null });
-        for (const u of dto.variants[0]?.units ?? []) for (const room of u.rooms) if (room.type === 'BAD') areas.push(room.areaM2);
+        const us = dto.variants[0]?.units ?? [];
+        const list = areas.get(us.length) ?? [];
+        for (const u of us) for (const room of u.rooms) if (room.type === 'BAD') list.push(room.areaM2);
+        areas.set(us.length, list);
       }
       return areas;
     };
@@ -456,11 +461,15 @@ describe('Ende zu Ende: Bearbeitungen → Präferenz → Generator', () => {
     const before = baths({});
     const after = baths({ learned });
     const mean = (xs: number[]) => xs.reduce((s, x) => s + x, 0) / xs.length;
-    console.log(`[learning] echter Generator: ${((Date.now() - t0) / 1000).toFixed(1)} s; Bäder ohne ${before.length} × Ø ${mean(before).toFixed(2)} m², mit Bad ×1,1 ${after.length} × Ø ${mean(after).toFixed(2)} m²`);
-    expect(before.length).toBeGreaterThan(0);
-    expect(after.length).toBeGreaterThan(0);
-    expect(mean(after)).toBeGreaterThan(mean(before) + 0.1);
-  }, 120_000);
+    // verglichen wird Gleiches mit Gleichem: Varianten mit derselben Wohnungszahl
+    const shared = [...before.keys()].filter((n) => after.has(n) && before.get(n)!.length && after.get(n)!.length).sort((x, y) => before.get(y)!.length + after.get(y)!.length - before.get(x)!.length - after.get(x)!.length);
+    console.log(`[learning] echter Generator: ${((Date.now() - t0) / 1000).toFixed(1)} s; ${shared.map((n) => `${n} WE: Bäder ohne ${before.get(n)!.length} × Ø ${mean(before.get(n)!).toFixed(2)} m², mit Bad ×1,1 ${after.get(n)!.length} × Ø ${mean(after.get(n)!).toFixed(2)} m²`).join('; ')}`);
+    expect(shared.length).toBeGreaterThan(0);
+    // die häufigste Wohnungszahl: deutlich größer; keine wird kleiner
+    expect(mean(after.get(shared[0]!)!)).toBeGreaterThan(mean(before.get(shared[0]!)!) + 0.1);
+    for (const n of shared) expect(mean(after.get(n)!)).toBeGreaterThanOrEqual(mean(before.get(n)!) - 0.01);
+    // einzeln 32 s, neben anderen Testdateien 100 s (Messung 13.12.2026)
+  }, 300_000);
 
   it('Admin-Routen: Meldungen, Versionen, Rücknahme auf den Standard; Belege danach verworfen', async () => {
     await request(app).get('/api/admin/learning/notices').set(b1.h).expect(403);

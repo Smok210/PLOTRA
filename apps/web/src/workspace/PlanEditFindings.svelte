@@ -1,11 +1,12 @@
 <script lang="ts">
   // Befunde der Server-Prüfung im Bearbeitungsmodus (Dok. 52 E3): unter der Bearbeitungsleiste des Plan-Blatts, gruppiert nach
   // Gesetz/Hausregel und Fehler/Warnung. Gezeigt werden die Befunde, die durch die Bearbeitung entstanden sind; die der
-  // Ausgangsfassung nur als Zahl. Ein Klick wählt das Bauteil des Befunds im Editor (planEditor.selection).
+  // Ausgangsfassung nur als Zahl. Ein Klick wählt das Bauteil des Befunds im Editor (planEditor.selection). Der Haken daneben hakt den
+  // Befund ab: er verschwindet aus Liste, Hinweiszeile und Hervorhebung (Nutzer 13.12.2026); „wieder zeigen“ holt alle zurück.
   import Icon from '../components/ui/Icon.svelte';
   import { t } from '../lib/i18n/index.svelte';
   import { formatNumber } from '../lib/util/math';
-  import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
+  import { findingKey, planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import { groupFindings, isEditFinding, selectableOf, type PlanFinding } from '../lib/workspace/planCheck';
 
   interface Props {
@@ -21,8 +22,9 @@
   const failed = $derived(states.some((x) => x.c.status === 'error'));
   type Item = PlanFinding & { blockIndex: number };
   const items = $derived(states.flatMap((x) => (x.c.result?.findings ?? []).map((f): Item => ({ ...f, blockIndex: x.blockIndex }))));
-  const fromEdit = $derived(items.filter(isEditFinding));
-  const inBase = $derived(items.length - fromEdit.length);
+  const fromEdit = $derived(items.filter((f) => isEditFinding(f) && !planEditor.isDismissed(buildingId, f.blockIndex, findingKey(f))));
+  const dismissedN = $derived(planEditor.dismissedCount(buildingId, blocks));
+  const inBase = $derived(items.filter((f) => !isEditFinding(f)).length);
   const groups = $derived(groupFindings(fromEdit) as { category: 'law' | 'norm' | 'design'; severity: 'error' | 'warning'; items: Item[] }[]);
   const errors = $derived(fromEdit.filter((f) => f.severity === 'error').length);
   /** Wohnfläche gesamt und Abweichung gegenüber der Ausgangsfassung (Server) */
@@ -63,11 +65,12 @@
             <span class="g-title" class:law={g.category === 'law'} class:err={g.severity === 'error'}>{groupTitle(g)}</span>
             <ul>
               {#each g.items as f, i (i)}
-                <li>
+                <li class="row">
                   <button type="button" class="item" class:sel={!!selectedId && f.ids.includes(selectedId)} onclick={() => pick(f)} title={f.ref ?? ''}>
                     <span class="dot" class:err={f.severity === 'error'}></span>
                     <span class="msg" lang="de">{f.message_de}{#if blocks.length > 1} <span class="muted">· {t('Section {n}', { n: f.blockIndex + 1 })}</span>{/if}{#if f.ref} <span class="ref">{f.ref}</span>{/if}</span>
                   </button>
+                  <button type="button" class="tick" aria-label={t('Dismiss finding')} title={t('Dismiss finding')} onclick={() => planEditor.dismiss(buildingId, f.blockIndex, findingKey(f))}><Icon name="check" size={14} /></button>
                 </li>
               {/each}
             </ul>
@@ -76,6 +79,7 @@
         {#if area}
           <p class="foot">
             {t('Living area')}: <span class="hk-num">{formatNumber(area.wf, 1)}</span> m²{#if Math.abs(area.delta) >= 0.005} ({area.delta > 0 ? '+' : ''}<span class="hk-num">{formatNumber(area.delta, 2)}</span> m²){/if}
+            {#if dismissedN}<br /><span class="muted">{dismissedN === 1 ? t('1 finding dismissed') : t('{n} findings dismissed', { n: dismissedN })}</span> <button type="button" class="restore" onclick={() => planEditor.restoreDismissed(buildingId, blocks)}>{t('Show again')}</button>{/if}
             {#if inBase}<br /><span class="muted">{inBase === 1 ? t('1 finding already in the original plan') : t('{n} findings already in the original plan', { n: inBase })}</span>{/if}
           </p>
         {/if}
@@ -176,6 +180,36 @@
     background: var(--ui-hover, color-mix(in srgb, var(--zustand) 5%, transparent));
   }
 }
+  .row {
+    display: flex;
+    align-items: flex-start;
+    gap: 2px;
+  }
+  .tick {
+    flex: none;
+    display: grid;
+    place-items: center;
+    width: 24px;
+    height: 24px;
+    border-radius: var(--r-knopf-s);
+    color: var(--ui-text-2);
+  }
+  .restore {
+    color: var(--ui-text);
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+  @media (hover: hover) and (pointer: fine) {
+    .tick:hover {
+      color: var(--ui-text);
+      background: var(--ui-hover, color-mix(in srgb, var(--zustand) 5%, transparent));
+    }
+  }
+  .tick:focus-visible,
+  .restore:focus-visible {
+    outline: 2px solid var(--ui-focus, currentColor);
+    outline-offset: 1px;
+  }
   .dot {
     flex: none;
     width: 7px;

@@ -9,7 +9,7 @@ import { furnitureBack, furnitureRect, placeFurniture, rectsOverlap } from './pl
 import { toLocal } from './planWall.js';
 import { STELLMASSE, checkClearances } from '@plotra/engine/clearances';
 
-export type FurnitureFamily = 'bed' | 'wardrobe' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer' | 'parking';
+export type FurnitureFamily = 'bed' | 'wardrobe' | 'storage' | 'desk' | 'dining' | 'sofa' | 'armchair' | 'coffee' | 'kitchen' | 'island' | 'bar' | 'wc' | 'basin' | 'shower' | 'tub' | 'washer' | 'parking';
 export interface CatalogEntry {
   key: string;
   type: string;
@@ -29,11 +29,17 @@ const CHAIR_GAP_M = STELLMASSE.esstisch.stuhlAbstand;
 const TABLE_DEPTH_M = STELLMASSE.esstisch.tiefe;
 const BED_L = STELLMASSE.bett.laenge;
 const TABLE_L = STELLMASSE.esstisch.laenge;
+/** Sitzgruppe: Sofa 0,85 m, 0,35 m Gang, Couchtisch 0,55 m, 0,20 m, zwei Sessel 0,75 m gegenüber */
+const SITZGRUPPE_D = 2.7;
+/** Bartresen: Platte 0,60 m, davor Barhocker (Ø 0,36 m) */
+const BAR_TOP_M = 0.6;
 /** Tiefe eines Essplatzes: Tisch 0,80 m plus Stühle auf beiden Längsseiten */
 const DINING_D = TABLE_DEPTH_M + 2 * (CHAIR_M + CHAIR_GAP_M);
 
 export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('bett-90', 'bett-einzel', 0.9, BED_L, 'bed', 'Single bed {w} cm', { w: 90 }),
+  e('bett-100', 'bett-einzel', 1, BED_L, 'bed', 'Single bed {w} cm', { w: 100 }),
+  e('bett-120', 'bett-einzel', 1.2, BED_L, 'bed', 'Single bed {w} cm', { w: 120 }),
   e('bett-140', 'bett-doppel', 1.4, BED_L, 'bed', 'Double bed {w} cm', { w: 140 }),
   e('bett-160', 'bett-doppel', 1.6, BED_L, 'bed', 'Double bed {w} cm', { w: 160 }),
   e('bett-180', 'bett-doppel', 1.8, BED_L, 'bed', 'Double bed {w} cm', { w: 180 }),
@@ -45,6 +51,10 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('schrank-200', 'kleiderschrank', 2, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 200 }),
   e('schrank-220', 'kleiderschrank', 2.2, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 220 }),
   e('schrank-240', 'kleiderschrank', 2.4, 0.6, 'wardrobe', 'Wardrobe {w} cm', { w: 240 }),
+  e('sideboard-160', 'sideboard', 1.6, 0.45, 'storage', 'Sideboard {w} cm', { w: 160 }),
+  e('kommode-100', 'kommode', 1, 0.5, 'storage', 'Chest of drawers {w} cm', { w: 100 }),
+  e('regal-100', 'regal', 1, 0.35, 'storage', 'Shelf {w} cm', { w: 100 }),
+  e('nachttisch', 'nachttisch', 0.45, 0.4, 'storage', 'Bedside table'),
   e('schreibtisch-100', 'schreibtisch', 1, 0.6, 'desk', 'Desk {w} cm', { w: 100 }),
   e('schreibtisch-120', 'schreibtisch', 1.2, 0.6, 'desk', 'Desk {w} cm', { w: 120 }),
   e('tisch-2', 'esstisch', TABLE_L[2], DINING_D, 'dining', 'Dining table for {n}', { n: 2 }),
@@ -53,6 +63,9 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('sofa-160', 'sofa', 1.6, 0.85, 'sofa', 'Sofa {w} cm', { w: 160 }),
   e('sofa-200', 'sofa', 2, 0.85, 'sofa', 'Sofa {w} cm', { w: 200 }),
   e('sofa-240', 'sofa', 2.4, 0.85, 'sofa', 'Sofa {w} cm', { w: 240 }),
+  e('ecksofa-240', 'ecksofa', 2.4, 1.6, 'sofa', 'Corner sofa {w} cm', { w: 240 }),
+  e('ecksofa-280', 'ecksofa', 2.8, 1.8, 'sofa', 'Corner sofa {w} cm', { w: 280 }),
+  e('sitzgruppe', 'sitzgruppe', 2.2, SITZGRUPPE_D, 'sofa', 'Seating group with sofa, coffee table and armchairs'),
   e('sessel', 'sessel', 0.8, 0.8, 'armchair', 'Armchair'),
   e('couchtisch', 'couchtisch', 0.8, 0.6, 'coffee', 'Coffee table'),
   e('kueche-210', 'kuechenzeile', 2.1, 0.6, 'kitchen', 'Kitchen run {w} cm', { w: 210 }),
@@ -60,6 +73,8 @@ export const FURNITURE_CATALOG: readonly CatalogEntry[] = [
   e('kueche-330', 'kuechenzeile', 3.3, 0.6, 'kitchen', 'Kitchen run {w} cm', { w: 330 }),
   e('kochinsel-180', 'kochinsel', 1.8, 0.9, 'island', 'Kitchen island {w} cm', { w: 180 }),
   e('kochinsel-240', 'kochinsel', 2.4, 0.9, 'island', 'Kitchen island {w} cm', { w: 240 }),
+  e('bartresen-180', 'bartresen', 1.8, 1.1, 'bar', 'Bar counter with stools {w} cm', { w: 180 }),
+  e('bartresen-240', 'bartresen', 2.4, 1.1, 'bar', 'Bar counter with stools {w} cm', { w: 240 }),
   e('wc', 'wc', 0.4, 0.6, 'wc', 'WC'),
   e('waschtisch', 'waschtisch', STELLMASSE.waschtisch[0], STELLMASSE.waschtisch[1], 'basin', 'Washbasin'),
   e('handwaschbecken', 'handwaschbecken', STELLMASSE.handwaschbecken[0], STELLMASSE.handwaschbecken[1], 'basin', 'Hand basin'),
@@ -77,11 +92,19 @@ export const catalogFor = (basement: boolean): CatalogEntry[] => FURNITURE_CATAL
 
 const FAMILY_OF_TYPE: Record<string, FurnitureFamily> = {
   'bett-einzel': 'bed', 'bett-doppel': 'bed', kleiderschrank: 'wardrobe', einbauschrank: 'wardrobe', schreibtisch: 'desk', esstisch: 'dining', sofa: 'sofa', sessel: 'armchair',
+  ecksofa: 'sofa', sitzgruppe: 'sofa', sideboard: 'storage', kommode: 'storage', regal: 'storage', nachttisch: 'storage', bartresen: 'bar',
   couchtisch: 'coffee', kuechenzeile: 'kitchen', kochinsel: 'island', wc: 'wc', waschtisch: 'basin', handwaschbecken: 'basin', dusche: 'shower', badewanne: 'tub', waschmaschine: 'washer', STELLPLATZ: 'parking'
 };
 export const familyOf = (type: string): FurnitureFamily | null => FAMILY_OF_TYPE[type] ?? null;
-/** Katalogeinträge, gegen die sich ein Möbel tauschen lässt (gleiche Familie) */
-export const swapOptions = (f: Pick<FpModelFurniture, 'type'>): CatalogEntry[] => { const fam = familyOf(f.type); return fam ? FURNITURE_CATALOG.filter((x) => x.family === fam) : []; };
+/**
+ * Tauschgruppen über die Familie hinaus (Nutzer 13.12.2026: „Duschen sollten zu Badewannen geändert werden können und umgekehrt …
+ * Sofas auch zu Ecksofas“): Dusche ↔ Badewanne, Sofa ↔ Ecksofa ↔ Sitzgruppe (Familie sofa), Einzel- ↔ Doppelbett (Familie bed),
+ * Schränke ↔ Sideboard/Kommode/Regal, Esstisch ↔ Bartresen.
+ */
+const SWAP_GROUP: Partial<Record<FurnitureFamily, string>> = { shower: 'wet', tub: 'wet', wardrobe: 'store', storage: 'store', dining: 'eat', bar: 'eat' };
+const swapGroup = (fam: FurnitureFamily): string => SWAP_GROUP[fam] ?? fam;
+/** Katalogeinträge, gegen die sich ein Möbel tauschen lässt (gleiche Tauschgruppe) */
+export const swapOptions = (f: Pick<FpModelFurniture, 'type'>): CatalogEntry[] => { const fam = familyOf(f.type); if (!fam) return []; const g = swapGroup(fam); return FURNITURE_CATALOG.filter((x) => swapGroup(x.family) === g); };
 /** passender Katalogeintrag eines Möbels (gleiche Art und Größe), sonst null */
 export const entryOf = (f: Pick<FpModelFurniture, 'type' | 'w' | 'd'>): CatalogEntry | null => FURNITURE_CATALOG.find((x) => x.type === f.type && Math.abs(x.w - f.w) < 0.005 && Math.abs(x.d - f.d) < 0.005) ?? null;
 
@@ -92,10 +115,38 @@ const seg = (x0: number, y0: number, x1: number, y1: number): Shape => ({ closed
 const circle = (cx: number, cy: number, r: number, n = 16): Shape => ({ closed: true, p: Array.from({ length: n }, (_, k) => [cx + r * Math.cos((2 * Math.PI * k) / n), cy + r * Math.sin((2 * Math.PI * k) / n)] as FpModelPt) });
 const hob = (cx: number, cy: number): Shape[] => ([[-0.14, -0.125], [0.14, -0.125], [-0.14, 0.125], [0.14, 0.125]] as const).map(([dx, dy]) => circle(cx + dx, cy + dy, 0.085, 12));
 
-/** Symbol eines Möbels nach Art und Maß (Länge w längs x um 0, Tiefe d längs y ab der Rückseite) */
-export function furnitureShapes(type: string, w: number, d: number): Shape[] {
+/**
+ * Stöße einer Küchenzeile an andere Zeilen (Nutzer 13.12.2026: „Küchen über Eck sollten keine Trennlinie besitzen“): offene Stirnseite
+ * am Anfang (−x) bzw. Ende (+x) und Strecken der Vorderkante (x-Bereiche), an denen ein Schenkel anschließt – dort entfällt die Kontur.
+ */
+export interface ShapeJoins { start?: boolean; end?: boolean; front?: [number, number][] }
+/** Umriss w × d ohne die offenen Kanten der Stöße (offene Linienzüge statt Rechteck) */
+function outline(h: number, d: number, j: ShapeJoins): Shape[] {
+  const out: Shape[] = [seg(-h, 0, h, 0)];
+  if (!j.end) out.push(seg(h, 0, h, d));
+  if (!j.start) out.push(seg(-h, d, -h, 0));
+  // Vorderkante von +h nach −h, die Lücken ausgespart
+  const gaps = (j.front ?? []).map(([a, b]) => [Math.max(-h, Math.min(a, b)), Math.min(h, Math.max(a, b))] as [number, number]).filter(([a, b]) => b - a > 1e-6).sort((x, y) => y[1] - x[1]);
+  let x = h;
+  for (const [a, b] of gaps) { if (b < x - 1e-6) out.push(seg(x, d, b, d)); x = Math.min(x, a); }
+  if (x > -h + 1e-6) out.push(seg(x, d, -h, d));
+  return out;
+}
+
+/** Sitzbreite eines Sofaplatzes (m): Zahl der Plätze = Sitzfläche / 0,60 m, gerundet, mindestens 1 */
+export const SEAT_M = 0.6;
+/** Teilung der Sitzfläche zwischen x0 und x1 in gleich breite Plätze: Trennlinien von der Lehne (y0) bis zur Vorderkante (y1) */
+export const seatCount = (len: number): number => Math.max(1, Math.round(len / SEAT_M));
+function seatLines(x0: number, x1: number, y0: number, y1: number): Shape[] {
+  const n = seatCount(x1 - x0);
+  return Array.from({ length: n - 1 }, (_, k) => { const x = x0 + ((x1 - x0) * (k + 1)) / n; return seg(x, y0, x, y1); });
+}
+
+/** Symbol eines Möbels nach Art und Maß (Länge w längs x um 0, Tiefe d längs y ab der Rückseite); `joins` nur für Küchenzeilen */
+export function furnitureShapes(type: string, w: number, d: number, joins?: ShapeJoins): Shape[] {
   const h = w / 2;
   const out: Shape[] = [rect(-h, 0, h, d)];
+  if (joins && (joins.start || joins.end || joins.front?.length)) out.splice(0, 1, ...outline(h, d, joins));
   switch (type) {
     case 'bett-einzel':
     case 'bett-doppel':
@@ -120,11 +171,52 @@ export function furnitureShapes(type: string, w: number, d: number): Shape[] {
       break;
     }
     case 'sofa':
-      out.push({ closed: false, p: [[-h + 0.1, d], [-h + 0.1, 0.15], [h - 0.1, 0.15], [h - 0.1, d]] });
+      // Sitzplätze teilen sich mit der Länge (Nutzer 13.12.2026: „Sofas dürfen ziehbar sein, wenn die Teilung der Sitzplätze sich anpasst“)
+      out.push({ closed: false, p: [[-h + 0.1, d], [-h + 0.1, 0.15], [h - 0.1, 0.15], [h - 0.1, d]] }, ...seatLines(-h + 0.1, h - 0.1, 0.15, d));
       break;
     case 'sessel':
       out.push({ closed: false, p: [[-h + 0.12, d], [-h + 0.12, 0.18], [h - 0.12, 0.18], [h - 0.12, d]] });
       break;
+    case 'ecksofa': {
+      // L-Form: Sitzbank an der Rückseite (0,90 m), Récamiere am Ende (+x) über die ganze Tiefe
+      const b = Math.min(0.9, d), c = Math.min(0.9, w / 2);
+      out.length = 0;
+      out.push({ closed: true, p: [[-h, 0], [h, 0], [h, d], [h - c, d], [h - c, b], [-h, b]] });
+      out.push({ closed: false, p: [[-h + 0.1, b], [-h + 0.1, 0.15], [h - 0.15, 0.15], [h - 0.15, d]] });
+      // Plätze der Bank bis zur Récamiere, Récamiere ein Platz
+      out.push(...seatLines(-h + 0.1, h - c, 0.15, b));
+      break;
+    }
+    case 'sitzgruppe': {
+      // Sofa an der Rückseite, Couchtisch davor, zwei Sessel gegenüber (Rücken zur Vorderkante)
+      out.length = 0;
+      const sd = 0.85, ty0 = sd + 0.35, ty1 = ty0 + 0.55, cw = 0.75, ay0 = d - cw, tw = Math.min(1.2, w - 0.6);
+      out.push(rect(-h, 0, h, sd), { closed: false, p: [[-h + 0.1, sd], [-h + 0.1, 0.15], [h - 0.1, 0.15], [h - 0.1, sd]] }, ...seatLines(-h + 0.1, h - 0.1, 0.15, sd));
+      out.push(rect(-tw / 2, ty0, tw / 2, ty1));
+      for (const cx of [-Math.min(0.55, h - cw / 2), Math.min(0.55, h - cw / 2)]) {
+        out.push(rect(cx - cw / 2, ay0, cx + cw / 2, d), { closed: false, p: [[cx - cw / 2 + 0.1, ay0], [cx - cw / 2 + 0.1, d - 0.15], [cx + cw / 2 - 0.1, d - 0.15], [cx + cw / 2 - 0.1, ay0]] });
+      }
+      break;
+    }
+    case 'bartresen': {
+      // Tresen an der Rückseite, Barhocker davor
+      out.length = 0;
+      const top = Math.min(BAR_TOP_M, d);
+      out.push(rect(-h, 0, h, top));
+      const n = Math.max(1, Math.floor(w / 0.6));
+      for (let k = 0; k < n; k++) out.push(circle(-h + (w * (k + 0.5)) / n, Math.min(d - 0.18, top + 0.3), 0.18, 14));
+      break;
+    }
+    case 'sideboard':
+    case 'kommode':
+      out.push(seg(-h, d - 0.03, h, d - 0.03));
+      if (w >= 0.8) out.push(seg(0, 0, 0, d - 0.03));
+      break;
+    case 'regal': {
+      const n = Math.max(1, Math.round(w / 0.8));
+      for (let k = 1; k < n; k++) out.push(seg(-h + (w * k) / n, 0, -h + (w * k) / n, d));
+      break;
+    }
     case 'kuechenzeile':
       if (w >= 0.8) out.push(rect(-h + 0.2, 0.1, -h + 0.6, 0.5));
       // Kochfeld ab 1,20 m (frei gezogene Längen, planFurnitureResize.ts): neben der Spüle, höchstens bis 0,30 m vor das Ende
@@ -264,4 +356,38 @@ export function swapPlacement(part: FpModel, f: FpModelFurniture, w: number, d: 
   const k = atWall ? 0 : (f.d - d) / 2;
   const nb: FpModelPt = [back[0] - Math.sin(r) * k, back[1] + Math.cos(r) * k];
   return placeFurniture(part, { ...f, w, d }, nb, f.rotation);
+}
+
+/** Toleranz (m), mit der zwei Küchenzeilen als gestoßen gelten */
+const JOIN_TOL_M = 0.02;
+/**
+ * Stöße der Küchenzeile `f` an andere Küchenzeilen (L-, U-Küche, Zeilen in Flucht) im Rahmen von `f`: Schenkel vor der Vorderkante an
+ * einem Ende → Lücke in der Vorderkante; andere Zeile unmittelbar hinter einer Stirnseite über die ganze Tiefe → offene Stirnseite.
+ */
+export function kitchenJoins(part: FpModel, f: FpModelFurniture): ShapeJoins | undefined {
+  if (f.type !== 'kuechenzeile') return undefined;
+  const back = furnitureBack(part, f);
+  if (!back) return undefined;
+  const r = (f.rotation * Math.PI) / 180, ux = Math.cos(r), uy = Math.sin(r);
+  const h = f.w / 2, tol = JOIN_TOL_M;
+  const j: ShapeJoins = {};
+  for (const o of part.furniture) {
+    if (o.id === f.id || o.type !== 'kuechenzeile' || (o.group !== undefined && o.group !== o.id)) continue;
+    const rect = furnitureRect(part, o);
+    if (!rect) continue;
+    const loc = rect.map((p): FpModelPt => { const dx = p[0] - back[0], dy = p[1] - back[1]; return [dx * ux + dy * uy, -dx * uy + dy * ux]; });
+    const u0 = Math.min(...loc.map((p) => p[0])), u1 = Math.max(...loc.map((p) => p[0]));
+    const v0 = Math.min(...loc.map((p) => p[1])), v1 = Math.max(...loc.map((p) => p[1]));
+    // Schenkel vor der Vorderkante, bündig mit einer Stirnseite
+    if (Math.abs(v0 - f.d) <= tol && u0 >= -h - tol && u1 <= h + tol && (Math.abs(u0 + h) <= tol || Math.abs(u1 - h) <= tol)) {
+      (j.front ??= []).push([Math.max(-h, u0), Math.min(h, u1)]);
+      continue;
+    }
+    // andere Zeile hinter einer Stirnseite, deckt die Tiefe ganz
+    if (v0 <= tol && v1 >= f.d - tol) {
+      if (Math.abs(u0 - h) <= tol) j.end = true;
+      else if (Math.abs(u1 + h) <= tol) j.start = true;
+    }
+  }
+  return j.start || j.end || j.front?.length ? j : undefined;
 }

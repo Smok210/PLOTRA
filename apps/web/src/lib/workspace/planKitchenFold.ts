@@ -80,7 +80,7 @@ function foldAt(rest: FpModel, f: FpModelFurniture, free: FpModelFurniture, tota
   const main: FpModelFurniture = { ...free, id: f.id, w: free.w };
   const mBack = furnitureBack(rest, main);
   if (!mBack) return null;
-  const u = unit(main.rotation), n: FpModelPt = [-u[1], u[0]];
+  const u = unit(main.rotation);
   const along = (p: FpModelPt): number => (p[0] - mBack[0]) * u[0] + (p[1] - mBack[1]) * u[1];
   const ends: (0 | 1)[] = only ?? (along(back) >= 0 ? [1, 0] : [0, 1]);
   let left = total - main.w;
@@ -88,28 +88,8 @@ function foldAt(rest: FpModel, f: FpModelFurniture, free: FpModelFurniture, tota
   let cur: FpModel = { ...rest, furniture: [...rest.furniture, main] };
   for (const E of ends) {
     if (left < KITCHEN_LEG_MIN_M - 1e-6) break;
-    const s = E === 1 ? 1 : -1;
-    // Ecke an der Stirnseite E: Rückseite des Schenkels an der Querwand, er beginnt vor der Front der Zeile
-    const corner: FpModelPt = [mBack[0] + u[0] * s * (main.w / 2), mBack[1] + u[1] * s * (main.w / 2)];
-    const dirL: FpModelPt = E === 1 ? n : [-n[0], -n[1]];
-    const deg = (Math.atan2(dirL[1], dirL[0]) * 180) / Math.PI;
-    const gap = main.d + 0.002;
-    const foot: FpModelPt = [corner[0] + n[0] * (gap + SEED_M / 2), corner[1] + n[1] * (gap + SEED_M / 2)];
-    const legProbe: FpModelFurniture = { id: newId(legs.length), type: 'kuechenzeile', roomId: main.roomId, refWallId: null, t: 0, offset: 0, rotation: deg, w: SEED_M, d: main.d };
-    const lp = placeFurniture(cur, legProbe, foot, deg, { faceSnap: true });
-    if (!lp.refWallId) continue;
-    let leg: FpModelFurniture = { ...legProbe, t: lp.t, offset: lp.offset, rotation: lp.rotation, refWallId: lp.refWallId };
-    // der Schenkel steht wirklich an der Querwand in der Ecke (Rückseite in der Flucht der Stirnseite, gleiche Ausrichtung)
-    const lb = furnitureBack(cur, leg);
-    if (!lb || Math.abs(along(lb) - s * (main.w / 2)) > 0.03 || Math.abs(((lp.rotation - deg + 540) % 360) - 180) > 1) continue;
-    const lr = furnitureRect(cur, leg);
-    if (!lr || cur.furniture.some((o) => { const r = furnitureRect(cur, o); return !!r && rectsOverlap(lr, r, 0.005); })) continue;
-    // Länge: das Ende an der Zeile bleibt, das ferne wächst bis zum Rest bzw. zum ersten Hindernis
-    const nearEnd: 0 | 1 = E === 1 ? 0 : 1;
-    const withLeg: FpModel = { ...cur, furniture: [...cur.furniture, leg] };
-    const g = resizeTo(withLeg, leg, nearEnd === 0 ? 1 : 0, left, ro);
-    if (!g || g.w < KITCHEN_LEG_MIN_M - 1e-6) continue;
-    leg = g.f;
+    const leg = placeLeg(cur, main, E, left, ro, newId(legs.length));
+    if (!leg) continue;
     legs.push(leg);
     left = r4(left - leg.w);
     cur = { ...cur, furniture: [...cur.furniture, leg] };
@@ -122,4 +102,128 @@ function foldAt(rest: FpModel, f: FpModelFurniture, free: FpModelFurniture, tota
     ...legs.map((l): PlanOp => ({ op: 'furniture.add', id: l.id, type: l.type, w: r4(l.w), d: l.d, t: l.t, offset: l.offset, rotation: l.rotation, refWallId: l.refWallId }))
   ];
   return { main, legs, ops, lost: Math.max(0, left) };
+}
+
+/**
+ * Schenkel an der Stirnseite `E` der Zeile `main` (in `cur` enthalten): Rückseite an der Querwand in der Ecke, beginnt vor der Front der
+ * Zeile, wächst vom Eck weg bis `want` bzw. zum ersten Hindernis; null, wenn dort keine Querwand steht oder kein Unterschrank Platz hat.
+ */
+function placeLeg(cur: FpModel, main: FpModelFurniture, E: 0 | 1, want: number, ro: { rooms?: readonly (readonly PtM[])[] }, id: string): FpModelFurniture | null {
+  const mBack = furnitureBack(cur, main);
+  if (!mBack) return null;
+  const u = unit(main.rotation), n: FpModelPt = [-u[1], u[0]];
+  const along = (p: FpModelPt): number => (p[0] - mBack[0]) * u[0] + (p[1] - mBack[1]) * u[1];
+  const s = E === 1 ? 1 : -1;
+  // Ecke an der Stirnseite E: Rückseite des Schenkels an der Querwand, er beginnt vor der Front der Zeile
+  const corner: FpModelPt = [mBack[0] + u[0] * s * (main.w / 2), mBack[1] + u[1] * s * (main.w / 2)];
+  const dirL: FpModelPt = E === 1 ? n : [-n[0], -n[1]];
+  const deg = (Math.atan2(dirL[1], dirL[0]) * 180) / Math.PI;
+  const gap = main.d + 0.002;
+  const foot: FpModelPt = [corner[0] + n[0] * (gap + SEED_M / 2), corner[1] + n[1] * (gap + SEED_M / 2)];
+  const legProbe: FpModelFurniture = { id, type: 'kuechenzeile', roomId: main.roomId, refWallId: null, t: 0, offset: 0, rotation: deg, w: SEED_M, d: main.d };
+  const lp = placeFurniture(cur, legProbe, foot, deg, { faceSnap: true });
+  if (!lp.refWallId) return null;
+  const leg: FpModelFurniture = { ...legProbe, t: lp.t, offset: lp.offset, rotation: lp.rotation, refWallId: lp.refWallId };
+  // der Schenkel steht wirklich an der Querwand in der Ecke (Rückseite in der Flucht der Stirnseite, gleiche Ausrichtung)
+  const lb = furnitureBack(cur, leg);
+  if (!lb || Math.abs(along(lb) - s * (main.w / 2)) > 0.03 || Math.abs(((lp.rotation - deg + 540) % 360) - 180) > 1) return null;
+  const lr = furnitureRect(cur, leg);
+  if (!lr || cur.furniture.some((o) => { const r = furnitureRect(cur, o); return !!r && rectsOverlap(lr, r, 0.005); })) return null;
+  // Länge: das Ende an der Zeile bleibt, das ferne wächst bis `want` bzw. zum ersten Hindernis
+  const nearEnd: 0 | 1 = E === 1 ? 0 : 1;
+  const withLeg: FpModel = { ...cur, furniture: [...cur.furniture, leg] };
+  const g = resizeTo(withLeg, leg, nearEnd === 0 ? 1 : 0, want, ro);
+  if (!g || g.w < KITCHEN_LEG_MIN_M - 1e-6) return null;
+  return g.f;
+}
+
+// ---- Küchenform wählen (Nutzer 13.12.2026: „Küchen sollten in der Vorauswahl … in der Form (L, U etc) geändert werden können“) ----
+
+export type KitchenShape = 'I' | 'L' | 'U';
+/** Länge eines neuen Schenkels (m), höchstens bis zum ersten Hindernis */
+export const KITCHEN_LEG_M = 1.8;
+const JOIN_TOL_M = 0.02;
+
+/** Zeile und ihre Schenkel (Küchenzeilen bündig vor der Front an einem Ende); ist `f` selbst ein Schenkel, die Zeile dazu */
+export function kitchenAssembly(part: FpModel, f: FpModelFurniture): { main: FpModelFurniture; legs: { leg: FpModelFurniture; end: 0 | 1 }[] } | null {
+  if (f.type !== 'kuechenzeile') return null;
+  const legsOf = (m: FpModelFurniture): { leg: FpModelFurniture; end: 0 | 1 }[] => {
+    const back = furnitureBack(part, m);
+    if (!back) return [];
+    const u = unit(m.rotation), h = m.w / 2, tol = JOIN_TOL_M;
+    const out: { leg: FpModelFurniture; end: 0 | 1 }[] = [];
+    for (const o of part.furniture) {
+      if (o.id === m.id || o.type !== 'kuechenzeile') continue;
+      const r = furnitureRect(part, o);
+      if (!r) continue;
+      const loc = r.map((p) => { const dx = p[0] - back[0], dy = p[1] - back[1]; return [dx * u[0] + dy * u[1], -dx * u[1] + dy * u[0]] as const; });
+      const u0 = Math.min(...loc.map((p) => p[0])), u1 = Math.max(...loc.map((p) => p[0])), v0 = Math.min(...loc.map((p) => p[1]));
+      if (Math.abs(v0 - m.d) > tol || u0 < -h - tol || u1 > h + tol) continue;
+      if (Math.abs(u1 - h) <= tol) out.push({ leg: o, end: 1 });
+      else if (Math.abs(u0 + h) <= tol) out.push({ leg: o, end: 0 });
+    }
+    return out;
+  };
+  const own = legsOf(f);
+  if (own.length) return { main: f, legs: own };
+  for (const o of part.furniture) {
+    if (o.id === f.id || o.type !== 'kuechenzeile') continue;
+    const l = legsOf(o);
+    if (l.some((x) => x.leg.id === f.id)) return { main: o, legs: l };
+  }
+  return { main: f, legs: [] };
+}
+
+export const kitchenShapeOf = (part: FpModel, f: FpModelFurniture): KitchenShape | null => {
+  const a = kitchenAssembly(part, f);
+  return !a ? null : a.legs.length >= 2 ? 'U' : a.legs.length === 1 ? 'L' : 'I';
+};
+
+/**
+ * Operationen, die die Küche von `f` in die Form `shape` bringen: Zeile = Schenkel entfernen; L/U = fehlende Schenkel an den Enden
+ * (die Zeile rückt dazu bis an die nächste Querwand, ihre Länge bleibt). null, wenn die Form schon besteht oder kein Eck erreichbar ist.
+ */
+export function kitchenShapeOps(part: FpModel, f: FpModelFurniture, shape: KitchenShape, opts: { rooms?: readonly (readonly PtM[])[]; newId: (k: number) => string }): PlanOp[] | null {
+  const a = kitchenAssembly(part, f);
+  if (!a) return null;
+  const want = shape === 'U' ? 2 : shape === 'L' ? 1 : 0;
+  const have = a.legs.length;
+  if (want === have) return null;
+  const ro = { rooms: opts.rooms };
+  if (want < have) {
+    // kürzere Schenkel zuerst weg
+    const drop = [...a.legs].sort((x, y) => x.leg.w - y.leg.w).slice(0, have - want);
+    return drop.map((x): PlanOp => ({ op: 'furniture.remove', id: x.leg.id }));
+  }
+  const taken = new Set(a.legs.map((x) => x.end));
+  const free: (0 | 1)[] = ([1, 0] as const).filter((e) => !taken.has(e));
+  // Reihenfolge der Enden: je Kombination versuchen, die erste, die die gewünschte Zahl Schenkel ergibt
+  const orders: (0 | 1)[][] = want - have === 2 ? [[1, 0]] : free.map((e) => [e]);
+  const rest: FpModel = { ...part, furniture: part.furniture.filter((o) => o.id !== a.main.id) };
+  for (const ends of orders) {
+    let main = a.main;
+    let cur: FpModel = { ...rest, furniture: [...rest.furniture, main] };
+    const legs: FpModelFurniture[] = [];
+    for (const E of ends) {
+      // ohne Schenkel am anderen Ende rückt die Zeile bis an die Querwand bzw. das nächste Hindernis am Ende E
+      const fixedOther = have > 0 || legs.length > 0;
+      let moved = main;
+      if (!fixedOther) {
+        const g = resizeTo(cur, main, E, 12, ro);
+        if (g) moved = withLength({ ...cur, furniture: cur.furniture.map((o) => (o.id === main.id ? g.f : o)) }, g.f, E === 1 ? 0 : 1, main.w) ?? main;
+      }
+      const tryCur: FpModel = { ...cur, furniture: cur.furniture.map((o) => (o.id === main.id ? moved : o)) };
+      const leg = placeLeg(tryCur, moved, E, KITCHEN_LEG_M, ro, opts.newId(legs.length));
+      if (!leg) continue;
+      main = moved;
+      legs.push(leg);
+      cur = { ...tryCur, furniture: [...tryCur.furniture, leg] };
+    }
+    if (legs.length !== want - have) continue;
+    const ops: PlanOp[] = [];
+    if (main !== a.main) ops.push({ op: 'furniture.swap', id: main.id, type: main.type, w: main.w, d: main.d, t: main.t, offset: main.offset, rotation: main.rotation, refWallId: main.refWallId });
+    for (const l of legs) ops.push({ op: 'furniture.add', id: l.id, type: l.type, w: r4(l.w), d: l.d, t: l.t, offset: l.offset, rotation: l.rotation, refWallId: l.refWallId });
+    return ops;
+  }
+  return null;
 }

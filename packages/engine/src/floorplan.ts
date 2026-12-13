@@ -11,7 +11,7 @@ import { annotateTeilungFit, sectionRange } from './teilungCheck.js';
 import type { TeilungUser } from './userTeilung.js';
 import { add, dist, dot, mul, norm, perp, round, sub, type V } from './geometry.js';
 import { GENERIC_ID, UNIT_SIZES, UNIT_TYPES, isBigPointBlock, isEckkernLgId, isLaubengangCId, isLaubengangId, isMittelgangId, type UnitType } from './typologies.js';
-import { ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
+import { ECK_BAND_MAX, ECK_SIDE_BAND_MAX, ECK_STICH, HOCHHAUS_ABOVE_M, HOCHHAUS_C_MAX_M, hochhausCore, sharedCoreDepth, sharedGalleryDepth, sharedLandingDepth, sharedMittelgang, stairRun } from './coreDepth.js';
 import { bedroomsOf, cornerCoreRect, cornerFieldType, cornerQuietBound, divideCorner, divisionSignature, fieldViolations, loudBedrooms, quietFacade, type CornerGeom, type CRect } from './cornerDivision.js';
 import { blockNoisePlan, type BlockNoisePlan, type SideNoiseMap, type TeilungNoise } from './noiseDivision.js';
 import { blockSunPlan, teilungSunOf, type SunSides, type TeilungSun } from './sunDivision.js';
@@ -2547,9 +2547,17 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
   // Regel BES-T1: dunkle Längsseite wie die laute Seite (nur ohne Lärmlage)
   const sunPlan = generic || lawNoisePlan ? null : blockSunPlan(input.sunSides);
   const noisePlan = lawNoisePlan ?? sunPlan;
+  // tiefe Ecke (Dok. 119 Nachtrag 3, 13.12.2026): ab rund 15 m Gebäudetiefe wäre die Wohnung vor dem Eckkern über 8 m tief mit nur einer
+  // Fassade (Fensterfläche < 1/8, cornerDivision FACADE_PER_AREA) – der Eckkern mit Stichflur wird so tief, dass sie höchstens
+  // ECK_BAND_MAX tief ist; das Podest nimmt die Mehrtiefe auf (Generator: skeleton.ts FIXED_CORE_DEEP_MM). Bis 14 m unverändert; ab 16 m
+  // scheitern die durchgesteckten Schenkelwohnungen an derselben Regel (pipeline.ts DEEP_CORNER_MM nennt es)
+  const eckCoreD = Math.max(coreD, innerDepth - ECK_BAND_MAX);
   const lc = (cw: number, acc: { landD?: number; stich?: number; noLegacy?: boolean; legacyOnly?: boolean }) =>
-    layoutCorner(strips, shares, w, y0, y1, cw, coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? (input.noiseMeasureOnly ? { noise: noisePlan, noiseMeasureOnly: true } : { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport, noiseHoldMix: !!input.noiseHoldMix }) : {}) });
+    layoutCorner(strips, shares, w, y0, y1, cw, cw > coreW ? eckCoreD : coreD, cfg.shaftWallThickness, !!input.startGable, !!input.endGable, skew, { ...acc, noL4Skew: !!input.noL4Skew, ...(input.excludeCorner?.length ? { exclude: input.excludeCorner } : {}), ...(noisePlan ? (input.noiseMeasureOnly ? { noise: noisePlan, noiseMeasureOnly: true } : { noise: noisePlan, noiseKeep: !!input.noiseKeepTypes, noiseReport: !!input.noiseReport, noiseHoldMix: !!input.noiseHoldMix }) : {}) });
+  // … und (nur an der Ecke; Punkthaus und Staffel-Punkthaus behalten eckW) so breit, dass die Wohnung neben dem Stichflur (bis zur
+  // Außenfassade des zweiten Arms) höchstens ECK_SIDE_BAND_MAX tief ist
   const eckW = coreW + ECK_STICH;
+  const eckCornerW = strips.length === 2 ? Math.max(eckW, (w + innerDepth) / 2 - ECK_SIDE_BAND_MAX) : eckW;
   // Laubengang (14.11.2026): gerade Abschnitte einer Laubengang-Familie – Galerie an der Kernfassade, Laubengangkern
   // Laubengang-Ecke (Regel LG-2): zwei Strips, Galerie an der Hofseite beider Arme
   const lgCorner = !generic && isLaubengangId(input.typologyId) && strips.length === 2 && !!s0;
@@ -2591,10 +2599,10 @@ function planBlockRect(input0: PlanBlockInput): PlanBlockResult {
     : shares.length >= 4
       ? // Vier-/Fünfspänner in der Innenecke nur mit dem Eckkern (Stichflur) – mit dem Querkern bräuchte die Wohnung im zweiten Arm
         // einen langen Zugangsflur neben dem Kern (Staging-Ring 3,0 m: Diele 14,5 m² und Abstellstreifen); sonst die alte Teilung
-        lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD, legacyOnly: true })
+        lc(eckCornerW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD, legacyOnly: true })
       : shares.length === 3
-      ? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
-      : lc(coreW, { landD, noLegacy: true }) ?? lc(eckW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
+      ? lc(eckCornerW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD })
+      : lc(coreW, { landD, noLegacy: true }) ?? lc(eckCornerW, { landD, stich: ECK_STICH, noLegacy: true }) ?? lc(coreW, { landD });
   // Knotenmodul (stumpfe Ecke über KNOT_MIN_DEV_DEG): ohne Eckteilung bliebe nur die gerade Teilung über den echten, stumpfen Umriss –
   // ihre Felder kämen schief beim Generator an (kein Grundriss). Sie zählt deshalb wie verletzte Eckregeln je Wohnung, damit die
   // Variantenwahl (building.ts) eine Variante mit Eckteilung vorzieht

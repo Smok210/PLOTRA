@@ -32,7 +32,7 @@
   import { commonFrame, fpVariantShape, mainAxisAngle, orient, shapeBounds, type ThumbShape } from '../../lib/workspace/planThumbs';
   import { effectivePlans } from '../../lib/workspace/effectivePlans.svelte';
   import { STAFFEL_BLOCK, isStaffelBlock } from '../../lib/workspace/groundBlock';
-  import { planEditor } from '../../lib/workspace/planEditor.svelte';
+  import { findingKey, planEditor } from '../../lib/workspace/planEditor.svelte';
   import { isEditFinding } from '../../lib/workspace/planCheck';
   import { pinwheelFan, planBlockCount } from '../../lib/workspace/floorPlan';
 
@@ -59,9 +59,9 @@
   const selected = $derived(effectivePlans(building));
   const anyEdited = $derived(selected.some((s) => s.edited));
   const editedBlock = (i: number) => selected.find((s) => s.blockIndex === i && s.edited) ?? null;
-  /** Befunde der Server-Prüfung, die durch die Bearbeitung entstanden sind (Dok. 52 E3) */
+  /** Befunde der Server-Prüfung, die durch die Bearbeitung entstanden sind (Dok. 52 E3); abgehakte nicht */
   const editFindings = $derived(
-    selected.flatMap((s) => (s.edited ? (planEditor.checkOf(building.id, s.blockIndex)?.result?.findings ?? []).filter(isEditFinding).map((f) => ({ ...f, blockIndex: s.blockIndex })) : []))
+    selected.flatMap((s) => (s.edited ? (planEditor.checkOf(building.id, s.blockIndex)?.result?.findings ?? []).filter((f) => isEditFinding(f) && !planEditor.isDismissed(building.id, s.blockIndex, findingKey(f))).map((f) => ({ ...f, blockIndex: s.blockIndex })) : []))
   );
   // Grundriss → 3D und Kennzahlen: übernimmt der Arbeitsbereich (Workspace.svelte), auch wenn diese Karte nicht angezeigt wird
   /** Zwischenstände während der Berechnung (beste Variante bisher je Abschnitt) */
@@ -439,7 +439,7 @@
             <button type="button" class="sec-row" class:on={focus === b.blockIndex} aria-pressed={focus === b.blockIndex} onclick={() => toggleSection(b.blockIndex)}>
               <span class="sec">{blockName(b.blockIndex)}{#if editedBlock(b.blockIndex)}<span class="edited-tag small">{t('Edited')}</span>{/if}{#if b.split}<span class="approx" title={t('Oblique corner: planned as two straight arms, the wedge at the outer corner stays free.')}> · {t('corner split')}</span>{/if}</span>
               {#if b.plan?.variants.length}
-                <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}</span>
+                <span class="muted">{t('Variant {i} of {n}', { i: ci + 1, n: b.plan.variants.length })}{#if b.plan.variants[ci] && !b.plan.variants[ci].conform} · <span class="bad">{t('not compliant')}</span>{/if}{#if b.gapM2}<span title={t('{n} m² of this storey stay without an apartment: no floor plan covers the whole outline.', { n: b.gapM2 })}> · {t('{n} m² unplanned', { n: b.gapM2 })}</span>{/if}</span>
               {:else}
                 <span class="muted">{statusText(b.status)}</span>
               {/if}

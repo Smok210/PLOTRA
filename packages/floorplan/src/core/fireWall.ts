@@ -25,9 +25,26 @@ export interface FireWallCut {
 
 const TOL = 50;
 
-/** Axis length of the plate (Σ arm lengths + joint widths). */
+/**
+ * Länge eines Arms entlang der Gebäudeachse: von der Gelenkkante weg gemessen. Ein Stummel am Eckquadrat (kürzer als tief, z. B.
+ * der Eckabschnitt einer 15 m tiefen Ecke: 4,4 m × 14,3 m) hat seine Längsachse quer zum Bau – `a.length` wäre dort die Gebäudetiefe
+ * (Messung 13.12.2026: drei Mal 14,3 m = 42,9 m > 40 m, jede Ecke ab 14,5 m Tiefe scheiterte an LBO-BRANDWAND-ECKE). Ohne Gelenk: `a.length`.
+ */
+function armAxisLength(a: Arm, joints: readonly JointCell[]): Mm {
+  const r = a.rect;
+  for (const j of joints) {
+    const q = j.rect;
+    const overY = Math.min(r.y1, q.y1) - Math.max(r.y0, q.y0) > TOL;
+    const overX = Math.min(r.x1, q.x1) - Math.max(r.x0, q.x0) > TOL;
+    if (overY && (Math.abs(r.x0 - q.x1) <= TOL || Math.abs(r.x1 - q.x0) <= TOL)) return r.x1 - r.x0;
+    if (overX && (Math.abs(r.y0 - q.y1) <= TOL || Math.abs(r.y1 - q.y0) <= TOL)) return r.y1 - r.y0;
+  }
+  return a.length;
+}
+
+/** Axis length of the plate (Σ arm lengths along the building axis + joint widths). */
 export function plateAxisLength(plate: FireWallPlate): Mm {
-  return plate.arms.reduce((t, a) => t + a.length, 0) + plate.joints.reduce((t, j) => t + Math.min(j.rect.x1 - j.rect.x0, j.rect.y1 - j.rect.y0), 0);
+  return plate.arms.reduce((t, a) => t + armAxisLength(a, plate.joints), 0) + plate.joints.reduce((t, j) => t + Math.min(j.rect.x1 - j.rect.x0, j.rect.y1 - j.rect.y0), 0);
 }
 
 /** The two arms of a plain L (one joint, one x-arm and one y-arm, rectilinear), else null. */

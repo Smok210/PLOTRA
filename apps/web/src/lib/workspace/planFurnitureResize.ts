@@ -16,8 +16,33 @@ export const RESIZABLE: Readonly<Record<string, { min: number; step: number }>> 
   kochinsel: { min: 1.2, step: 0.3 },
   // Schränke (Nutzer 11.12.2026: „Schränke sollten sich in der Länge flexibel verlängern lassen wie Küchen“): Türbreite 0,50 m
   kleiderschrank: { min: 0.5, step: 0.5 },
-  einbauschrank: { min: 0.5, step: 0.5 }
+  einbauschrank: { min: 0.5, step: 0.5 },
+  // alle übrigen Möbel (Nutzer 13.12.2026: „Alle Möbel sollten sich in ihrer Länge anpassen lassen“): Länge = Maß längs der Wand
+  'bett-einzel': { min: 0.8, step: 0.1 },
+  'bett-doppel': { min: 0.8, step: 0.1 },
+  schreibtisch: { min: 0.6, step: 0.2 },
+  esstisch: { min: 0.6, step: 0.2 },
+  sofa: { min: 1.2, step: 0.2 },
+  ecksofa: { min: 1.8, step: 0.2 },
+  sitzgruppe: { min: 1.8, step: 0.2 },
+  sessel: { min: 0.6, step: 0.1 },
+  couchtisch: { min: 0.4, step: 0.1 },
+  bartresen: { min: 0.6, step: 0.3 },
+  sideboard: { min: 0.6, step: 0.2 },
+  kommode: { min: 0.4, step: 0.2 },
+  regal: { min: 0.4, step: 0.2 },
+  nachttisch: { min: 0.3, step: 0.05 },
+  dusche: { min: 0.7, step: 0.1 },
+  badewanne: { min: 1.4, step: 0.1 },
+  waschtisch: { min: 0.4, step: 0.1 },
+  handwaschbecken: { min: 0.35, step: 0.05 },
+  wc: { min: 0.35, step: 0.05 }
 };
+/** Möbel, die vor einem niedrigen Fenster enden (Arbeitsplatte, hohe Schränke); Betten, Sofas, Tische dürfen davor stehen */
+const STOP_AT_LOW_WINDOW = new Set(['kuechenzeile', 'kochinsel', 'kleiderschrank', 'einbauschrank', 'regal', 'bartresen']);
+/** Bett ab 1,40 m Breite = Doppelbett (Katalog: Einzelbetten 0,90–1,20 m, Doppelbetten 1,40–1,80 m) */
+const DOUBLE_BED_M = 1.4;
+const typeForLength = (type: string, w: number): string => (type === 'bett-einzel' || type === 'bett-doppel' ? (w >= DOUBLE_BED_M - 1e-9 ? 'bett-doppel' : 'bett-einzel') : type);
 /** Arbeitshöhe (m): Fenster mit niedrigerer Brüstung begrenzen die Zeile (die Arbeitsplatte liefe vor das Glas) */
 export const WORKTOP_M = 0.9;
 /** Abstand der Zeile zur Türleibung (DIN 18022 3.5) */
@@ -81,7 +106,7 @@ function obstacles(part: FpModel, f: FpModelFurniture): FpModelPt[][] {
     if (r) out.push(r);
   }
   // Fenster mit Brüstung unter der Arbeitshöhe (auch Fenstertüren): Fläche vor dem Fenster 0,10 m tief
-  for (const win of part.windows) {
+  for (const win of STOP_AT_LOW_WINDOW.has(f.type) ? part.windows : []) {
     if (!(win.sill < WORKTOP_M)) continue;
     const w = part.walls.find((x) => x.id === win.wallId);
     if (!w) continue;
@@ -134,7 +159,8 @@ export function resizeTo(part: FpModel, f: FpModelFurniture, end: 0 | 1, want: n
   }
   const g = withLength(part, f, end, w);
   if (!g) return null;
-  return { w, f: g, limited, op: { op: 'furniture.swap', id: f.id, type: f.type, w, d: f.d, t: g.t, offset: g.offset, rotation: f.rotation, refWallId: f.refWallId } };
+  const type = typeForLength(f.type, w);
+  return { w, f: { ...g, type }, limited, op: { op: 'furniture.swap', id: f.id, type, w, d: f.d, t: g.t, offset: g.offset, rotation: f.rotation, refWallId: f.refWallId } };
 }
 
 /** Länge aus der Zeigerlage `q` (Modellrahmen): Abstand der festen Stirnseite zur Projektion des Zeigers auf die Längsachse */

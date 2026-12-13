@@ -36,9 +36,10 @@ describe('Schrank am Ende ziehen (Nutzer 11.12.2026)', () => {
 });
 
 describe('Küchenzeile am Ende ziehen', () => {
-  it('nur Küchenzeile und Kochinsel mit Bezugswand', () => {
+  it('Möbel mit Bezugswand (seit 13.12.2026 alle Katalogmöbel außer Waschmaschine und Stellplatz)', () => {
     expect(resizable(m4)).toBe(true);
-    expect(resizable({ ...m4, type: 'sofa' })).toBe(false);
+    expect(resizable({ ...m4, type: 'sofa' })).toBe(true);
+    expect(resizable({ ...m4, type: 'waschmaschine' })).toBe(false);
     expect(resizable({ ...m4, type: 'kochinsel' })).toBe(true);
     // Schränke ebenso (Nutzer 11.12.2026)
     expect(resizable({ ...m4, type: 'kleiderschrank' })).toBe(true);
@@ -157,4 +158,19 @@ describe('Küchenzeile am Ende ziehen', () => {
     }
     expect(server.mod.replayPlanEdit(base, [r1.op, r2.op]).skipped).toBe(0);
   }, 60_000);
+});
+
+describe('alle Möbel in der Länge ziehen (Nutzer 13.12.2026)', () => {
+  it('jedes Katalogmöbel außer Waschmaschine und Stellplatz ist ziehbar; Bett wechselt bei 1,40 m zum Doppelbett', async () => {
+    const { FURNITURE_CATALOG } = await import('./planFurniture');
+    const { RESIZABLE } = await import('./planFurnitureResize');
+    const missing = [...new Set(FURNITURE_CATALOG.map((e) => e.type))].filter((t) => !RESIZABLE[t] && t !== 'waschmaschine' && t !== 'STELLPLATZ');
+    expect(missing).toEqual([]);
+    const bed = part.furniture.find((x) => x.type === 'bett-einzel' || x.type === 'bett-doppel');
+    if (!bed) return;
+    for (const end of [0, 1] as const) {
+      const r = resizeTo(part, { ...bed, type: 'bett-einzel', w: 0.9 }, end, 1.6);
+      if (r && r.w >= 1.4) { expect(r.op.op === 'furniture.swap' && r.op.type).toBe('bett-doppel'); return; }
+    }
+  });
 });

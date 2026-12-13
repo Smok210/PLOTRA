@@ -50,11 +50,13 @@
   import { floorName } from '../lib/workspace/floorName';
   import { blockFloors } from '../lib/scene/facade3d';
   import { t } from '../lib/i18n/index.svelte';
-  import { planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
+  import { issueKey, planEditor, planEditKey } from '../lib/workspace/planEditor.svelte';
   import SheetViewControls from './SheetViewControls.svelte';
   import { planEditApiFor } from '../lib/workspace/planEditApi';
   import { applyPlanOps, clampDoorT, dtoRoomOf, freeDoorT, furnitureBack, partOfDoor, partOfFurniture, partOfRoom, placeFurniture, rotateFurniture, toModel, type PlanIssue, type PlanOp } from '../lib/workspace/planEdit';
-  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit } from '../lib/workspace/floorPlanDto';
+  import { fpModelToBuilding, parseFpModel, type FpModel, type FpModelDoor, type FpModelFurniture, type FpModelPt, type FpModelWall, type FpModelWindow, type FpUnit, type FpModelBalcony } from '../lib/workspace/floorPlanDto';
+  import { clampBalconyT, isRecess, LOGGIA_DEPTH_M, snapLoggia, wallOutside } from '@plotra/planedit/planBalcony';
+  import { LOGGIA_PULL_IN_M, LOGGIA_PULL_OUT_M } from '../lib/workspace/facadeEditModel';
   import { editableParts } from '@plotra/planedit/planSharedRooms';
   import { WALL_GRID_M, roomDepths, toLocal, wallChain, wallCollapses, wallMoveRange, type WallChain, type WallCollapse } from '../lib/workspace/planWall';
   import { NEW_DOOR } from '../lib/workspace/planRoomEdit';
@@ -64,7 +66,7 @@
   import { furnishRoom, refurnishRoom, suggestRoomType, FURNISH_PROGRAMMES } from '../lib/workspace/planFurnish';
   import { autoFinish } from '../lib/workspace/planComplete';
   import { RESIZABLE, furnitureEnds, resizable, resizeAt, resizeTo } from '../lib/workspace/planFurnitureResize';
-  import { foldKitchen } from '../lib/workspace/planKitchenFold';
+  import { foldKitchen, kitchenShapeOf, kitchenShapeOps, type KitchenShape } from '../lib/workspace/planKitchenFold';
   import { DOOR_WIDTHS, HABITABLE, WINDOW_AXIS_M, WINDOW_MIN_HEIGHT_M, WINDOW_RATIO, clampOpeningT, clampWindowT, placeNewWindow, rehostTarget, roomDaylight, snapWindowT, snapWindowWidthOkta, stepWindowT, stepWindowWidthOkta, windowPartner, windowWidthChoices } from '../lib/workspace/planOpening';
   import { liveDims } from '../lib/workspace/planLiveDims';
   import { LOCK_TEXT, wallLock, type LockReason } from '../lib/workspace/planLock';
@@ -306,7 +308,8 @@
     for (const x of detailed) { const s = planEditor.shown(building.id, x.blockIndex); if (s && 'pending' in s) void planEditor.ensureBase(building.id, x.blockIndex); }
   });
   const editMap = $derived(Object.fromEntries(shown.flatMap((x) => (x.live ? [[x.blockIndex, { base: x.live.base, edit: { parts: x.live.res.parts!, touchedWalls: x.live.res.touchedWalls, removed: x.live.res.removed } }]] : []))));
-  const issues = $derived(shown.flatMap((x) => x.live?.issues ?? []));
+  // abgehakte Befunde (planEditor.dismissed) erscheinen weder in der Hinweiszeile noch als Hervorhebung
+  const issues = $derived(shown.flatMap((x) => (building ? (x.live?.issues ?? []).filter((i) => !planEditor.isDismissed(building.id, x.blockIndex, issueKey(i))).map((i) => ({ ...i, blockIndex: x.blockIndex })) : [])));
   // Hinweise (Bewegungsfläche unter der Empfehlung) markieren kein Bauteil
   const flagged = $derived(new Set([...issues.filter((i) => i.severity !== 'hint').map((i) => i.id), ...(building ? planEditor.checkIds(building.id) : [])]));
   /**
@@ -1667,6 +1670,17 @@
     const pl = swapPlacement(sel.part, sel.f, e.w, e.d);
     if (pl) pushOp(sel.blockIndex, { op: 'furniture.swap', id: sel.f.id, type: e.type, w: e.w, d: e.d, t: pl.t, offset: pl.offset, rotation: pl.rotation, refWallId: pl.refWallId });
   }
+  /** Küchenform wählen (Nutzer 13.12.2026): Zeile, L- oder U-Küche; Hinweis, wenn in keiner Ecke ein Schenkel Platz hat */
+  let shapeNote = $state<{ id: string; text: string } | null>(null);
+  function setKitchenShape(v: string) {
+    if (sel?.kind !== 'furniture' || !building || (v !== 'I' && v !== 'L' && v !== 'U')) return;
+    const bi = sel.blockIndex, fid = sel.f.id;
+    const ops = kitchenShapeOps(sel.part, sel.f, v as KitchenShape, { rooms: roomPolys(bi), newId: (k) => newId(bi, 'm', `shape:${fid}:${v}:${k}`) });
+    if (!ops) { shapeNote = { id: fid, text: t('No free corner for this kitchen shape.') }; return; }
+    shapeNote = null;
+    editBlock = bi;
+    planEditor.pushGroup(building.id, bi, ops);
+  }
   const entryName = (e: CatalogEntry) => t(e.name, e.values ? Object.fromEntries(Object.entries(e.values).map(([k, v]) => [k, String(v)])) : undefined);
 
   /** Maßeingabe: neue lichte Tiefe des Raums links (+1) bzw. rechts (−1) der Wand → Versatz (ohne Raster, begrenzt) */
@@ -1921,7 +1935,8 @@
     | (GrabCommon & { kind: 'furniture'; f: FpModelFurniture; back0: FpModelPt; p0: FpModelPt })
     | (GrabCommon & { kind: 'door'; d: FpModelDoor; s0: number })
     | (GrabCommon & { kind: 'window'; f: FpModelWindow; s0: number })
-    | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt });
+    | (GrabCommon & { kind: 'wall'; chain: WallChain; p0: FpModelPt })
+    | (GrabCommon & { kind: 'balcony'; b: FpModelBalcony; w: FpModelWall; p0: FpModelPt; blocked?: boolean });
   let grab: Grab | null = null;
 
   // ---- E1: Fang und Maßeingabe (Dok. 57) ----
@@ -2013,6 +2028,7 @@
   }
   /** Maßeingabe zum laufenden Ziehen (nur Anzeige) */
   function dimOfGrab(g: Grab): Pick<DimSession, 'blockIndex' | 'fields' | 'apply'> | null {
+    if (g.kind === 'balcony') return null;
     if (g.kind === 'wall') return dimFor({ kind: 'wall', blockIndex: g.blockIndex, part: g.part, variant: g.variant, id: g.id, chain: g.chain }, g.op);
     if (g.kind === 'furniture') return dimFor({ kind: 'furniture', blockIndex: g.blockIndex, part: g.part, variant: g.variant, f: g.f }, g.op);
     if (g.kind === 'door') return g.op?.op === 'door.rehost' ? null : dimFor({ kind: 'door', blockIndex: g.blockIndex, part: g.part, d: g.d }, g.op);
@@ -2274,7 +2290,7 @@
       target.setPointerCapture(pid);
       return true;
     }
-    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window';
+    const kind = el.dataset.fpKind as 'furniture' | 'door' | 'wall' | 'window' | 'balcony';
     const id = el.dataset.fp ?? '';
     const blockIndex = Number(el.dataset.block);
     const item = detailed.find((x) => x.blockIndex === blockIndex);
@@ -2337,6 +2353,14 @@
       if (!part || !f || !p0) return true;
       planEditor.selection = { key: planEditKey(building.id, blockIndex), kind, id };
       grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), f, s0: alongWall(part, f, p0), x: e.clientX, y: e.clientY, moved: false, op: null };
+    } else if (kind === 'balcony') {
+      // Balkon bzw. eingezogene Loggia (Nutzer 13.12.2026): in die Wohnung ziehen → Loggia, hinaus → Balkon, längs → verschieben
+      const part = parts.find((p) => p.balconies.some((b) => b.id === id));
+      const b = part?.balconies.find((x) => x.id === id);
+      const w = b?.facadeWallId ? part?.walls.find((x) => x.id === b.facadeWallId) : undefined;
+      const p0 = part ? modelPoint(part, e.clientX, e.clientY) : null;
+      if (!part || !b || !w || !p0) return true;
+      grab = { kind, id, blockIndex, part, variant, geom: snapGeometry(part, variant.units), b, w, p0, x: e.clientX, y: e.clientY, moved: false, op: null };
     } else {
       const part = partOfDoor(parts, id);
       const d = part?.doors.find((x) => x.id === id);
@@ -2604,6 +2628,25 @@
           if (!hadAbsorb) noteRoom(plan.sliver ? t('Release to add the narrow strip of the {from} to the {into}.', { from: plan.fromLabel, into: plan.intoLabel }) : t('Release to add the {from} to the {into}: a wall with a door closes off the rest of the hallway.', { from: plan.fromLabel, into: plan.intoLabel }));
         }
       }
+    } else if (grab.kind === 'balcony') {
+      const { b, w } = grab;
+      const dx = w.b[0] - w.a[0], dy = w.b[1] - w.a[1], l = Math.hypot(dx, dy) || 1;
+      const ex = dx / l, ey = dy / l;
+      const mx = q[0] - grab.p0[0], my = q[1] - grab.p0[1];
+      // Versatz längs der Wand und nach innen (Normale links von a→b, Innenseite = Gegenseite von wallOutside)
+      const along = mx * ex + my * ey;
+      const inward = -wallOutside(grab.part, w) * (mx * -ey + my * ex);
+      const want = b.t + along;
+      grab.blocked = false;
+      if (!isRecess(b) && inward > LOGGIA_PULL_IN_M) {
+        const sn = snapLoggia(grab.part, b, want, Math.max(b.depth, LOGGIA_DEPTH_M));
+        grab.op = sn ? { op: 'balcony.set', id: grab.id, kind: 'loggia', t: sn.t, width: sn.width, depth: sn.depth } : null;
+        grab.blocked = !sn;
+      } else if (isRecess(b) && inward < -LOGGIA_PULL_OUT_M) grab.op = { op: 'balcony.set', id: grab.id, kind: 'balcony', t: Math.round(want * 1000) / 1000 };
+      else {
+        const tt = clampBalconyT(grab.part, b, want);
+        grab.op = tt === null || Math.abs(tt - b.t) < 0.001 ? null : { op: 'balcony.move', id: grab.id, t: tt };
+      }
     } else if (grab.kind === 'window') {
       const partner = windowPartner(grab.part, grab.f);
       // Mitte auf dem Achsraster der Fassade nach der Generatorregel (Alt: frei wie bisher, mit den Fängen)
@@ -2729,6 +2772,11 @@
     dragging = false;
     snapFb = null;
     if (dim && !dim.editing) dim = null;
+    if (g.kind === 'balcony' && g.moved && !g.op) {
+      planEditor.setPreview(building.id, g.blockIndex, null);
+      if (g.blocked) noteRoom(t('No room for a loggia here: the room behind is too narrow.'));
+      return true;
+    }
     if (g.moved && g.op && g.absorb) {
       editBlock = g.blockIndex;
       if (planEditor.pushGroup(building.id, g.blockIndex, [...(g.pre ?? []), g.op], 'absorb')) noteRoom(t('{into} now reaches the wall ({area} m²); the {from} keeps a door to it.', { into: g.absorb.intoLabel, from: g.absorb.fromLabel, area: formatNumber(g.absorb.areaM2, 1) }));
@@ -3362,9 +3410,14 @@
             {#if opts.length > 1}
               <div class="sel" use:tooltip={t('Replace with …')}><Select stretch size="small" ariaLabel={t('Replace with …')} value={cur?.key ?? ''} placeholder={t('Replace with …')} options={opts.map((o) => ({ value: o.key, label: entryName(o) }))} onchange={(v) => swapFurniture(v)} /></div>
             {/if}
+            {#if sel.f.type === 'kuechenzeile'}
+              {@const shape = kitchenShapeOf(sel.part, sel.f)}
+              <div class="sel" use:tooltip={t('Kitchen shape')}><Select stretch size="small" ariaLabel={t('Kitchen shape')} value={shape ?? ''} options={[{ value: 'I', label: t('Single-run kitchen') }, { value: 'L', label: t('L-shaped kitchen') }, { value: 'U', label: t('U-shaped kitchen') }]} onchange={(v) => setKitchenShape(v)} /></div>
+              {#if shapeNote && shapeNote.id === sel.f.id}<span class="hint" role="status">{shapeNote.text}</span>{/if}
+            {/if}
             {#if endGrab?.limited === 'max'}<span class="hint" role="status">{t('The run stops at the next wall, door, low window or piece of furniture.')}</span>
             {:else if endGrab?.limited === 'min'}<span class="hint" role="status">{t('The minimum length is {n} m.', { n: formatNumber(RESIZABLE[endGrab.f.type]?.min ?? 0, 2) })}</span>
-            {:else if furnEnds || endGrab}<span class="hint" title={t('Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to 30 cm units), the other end stays. Type a number while dragging for an exact length.')}>{t('Drag an end to change the length (Shift: 30 cm units), the middle to move it.')}</span>
+            {:else if furnEnds || endGrab}<span class="hint" title={t('Drag an end to lengthen or shorten it to any length (1 cm steps; Shift snaps to the module), the other end stays. Type a number while dragging for an exact length.')}>{t('Drag an end to change the length (Shift: {n} cm steps), the middle to move it.', { n: String(Math.round((RESIZABLE[(endGrab?.f ?? sel.f).type]?.step ?? 0.3) * 100)) })}</span>
             {:else}<span class="hint" title={t('Drag to move or type a value. R rotates freely, Del removes.')}>{t('Drag to move or type a value. R rotates freely, Del removes.')}</span>{/if}
           {:else if sel?.kind === 'door'}
             <IconButton size="small" icon="swap" label={t('Flip hinge side')} placement="bottom" onclick={flipHinge} />
@@ -3479,7 +3532,7 @@
           <span use:tooltip={t('Check clearance zones for barrier-free use (DIN 18040-2)')}><Checkbox checked={planEditor.clearanceMode !== 'standard'} label={t('Barrier-free')} onchange={(v) => planEditor.setClearanceMode(v ? 'BF' : 'standard')} /></span>
           {#if baseNotes.length}<span class="warn soft" role="status" title={baseNotes.map(baseNoteText).join(' · ')}>{baseNoteText(baseNotes[0]!)}{baseNotes.length > 1 ? ` (+${baseNotes.length - 1})` : ''}</span>{/if}
           {#if adjustNotes.length}<span class="warn soft" role="status" title={adjustNotes.map(adjustNoteText).join(' · ')}>{adjustNoteText(adjustNotes[0]!)}{adjustNotes.length > 1 ? ` (+${adjustNotes.length - 1})` : ''}</span>{/if}
-          {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span>{/if}
+          {#if issues.length}<span class="warn" class:soft={issues[0].severity === 'hint'} class:err={issues[0].severity === 'error'} title={issues.map(issueText).join(' · ')}>{issueText(issues[0])}{issues.length > 1 ? ` (+${issues.length - 1})` : ''}</span><IconButton size="small" icon="check" label={t('Dismiss finding')} placement="bottom" onclick={() => building && planEditor.dismiss(building.id, issues[0]!.blockIndex, issueKey(issues[0]!))} />{/if}
           <span class="state" class:err={activeEntry?.save === 'error'}>{activeEntry?.save === 'saving' || activeEntry?.save === 'dirty' ? t('Saving …') : activeEntry?.save === 'error' ? (activeEntry.error === 'conflict' ? t('Not saved – someone else edited this section. Reload the page.') : activeEntry.error === 'skipped' ? t('Not saved – the server could not apply the last step. Undo it and try again.') : activeEntry.error === 'replay-time' || activeEntry.error === 'replay-ops' ? t('Not saved – the edit has become too large to check. Reset part of it.') : t('Not saved')) : activeEntry?.save === 'saved' ? t('Saved') : ''}</span>
           {#if activeEntry && (activeEntry.ops.length || activeEntry.revision > 0)}<IconButton size="small" icon="eraser" label={t('Reset edits')} placement="bottom" onclick={resetEdits} />{/if}
           <Button variant="primary" size="small" onclick={stopEditing}>{t('Done')}</Button>

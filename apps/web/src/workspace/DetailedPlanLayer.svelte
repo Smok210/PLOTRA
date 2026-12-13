@@ -1,5 +1,6 @@
 <script lang="ts">
   import { variantLoggias } from '../lib/workspace/loggiaDraw';
+  import { balconyEditable, balconyPolygon } from '@plotra/planedit/planBalcony';
   import { PAL } from '../lib/palette.gen';
   // Detaillierter Grundriss (Ergebnis des Grundrissgenerators auf dem Server) im Plan-Blatt.
   // Koordinaten: gebäudelokale Meter; `tf` bildet sie auf das (gedrehte) Blatt ab, wie im übrigen PlanSheet.
@@ -379,6 +380,16 @@
         {/if}
       </g>
     {/each}
+
+    <!-- Balkone und eingezogene Loggien greifbar (Nutzer 13.12.2026): in die Wohnung ziehen → Loggia, hinaus → Balkon, längs → verschieben -->
+    {#if editing}
+      {#each parseFpModel(v) ?? [] as part, pi (pi)}
+        {#each part.balconies.filter(balconyEditable) as b (b.id)}
+          {@const poly = balconyPolygon(part, b)}
+          {#if poly}<path class="fp-balcony pick" data-fp={b.id} data-fp-kind="balcony" data-block={blockIndex} d={d(poly)} fill="transparent" stroke="none" pointer-events="all" />{/if}
+        {/each}
+      {/each}
+    {/if}
 
     <!-- Beschriftung -->
     {#if labels}

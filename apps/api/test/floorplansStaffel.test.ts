@@ -7,7 +7,7 @@ import { DEFAULT_UNIT_DISTRIBUTION, regenerateBuilding } from '@plotra/engine';
 import { STAFFEL_BLOCK, STAFFEL_MIX, STAFFEL_MIX_SMALL } from '@plotra/engine/staffel';
 import { closeContext, createApp, createContext } from '../src/app.js';
 import type { Ctx } from '../src/context.js';
-import { betterStage, byShaftMatch, loadFloorplan, planArea, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
+import { betterStage, byShaftMatch, loadFloorplan, planArea, staffelGap, staffelJobs, withoutBalconies } from '../src/lib/floorplans.js';
 import { DEMO_EMAIL } from '../src/seed.js';
 
 const PASSWORD = 'demo-password-123';
@@ -132,6 +132,31 @@ describe('Staffelgeschoss im Grundriss-Auftrag (Dok. 118)', () => {
     expect(r.skipped[0]!.reason_de).toMatch(/schmal|kurz/);
   });
 
+  it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: Ecke bis 15 m Tiefe wird geplant, ab 16 m nennt sie den Grund (Belichtung)', async () => {
+    const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
+    ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
+    const projectId = (ctx.db.prepare('SELECT project_id AS id FROM project_members WHERE user_id = ? LIMIT 1').get(userId) as { id: string }).id;
+    const login = await request(app).post('/api/auth/login').send({ email: DEMO_EMAIL, password: PASSWORD }).expect(200);
+    const h = { Authorization: `Bearer ${login.body.accessToken as string}` };
+    const corner = async (width: number) => {
+      const basic = { id: `eck${width}`, type: 'building', footprint: { type: 'polyline', points: [{ x: 0, y: -30 }, { x: 0, y: 0 }, { x: 34, y: 0 }], width, alignment: 'center' }, detailing: { type: 'basic', floors: Array.from({ length: 5 }, () => ({ height: 3, functionId: 'apartments' })), niaToGfaRatio: 0.8 }, transformation: { position: { x: 0, y: 0 }, rotation: 0 }, targets: { targetUnitDistribution: structuredClone(DEFAULT_UNIT_DISTRIBUTION) }, properties: { isLocked: false, isVisible: true } };
+      const building = regenerateBuilding({ building: basic as never }).plotraObjects[0] as any;
+      const r = await request(app).post('/api/compute/floor-plans').set(h).send({ projectId, building, effort: 'fast' }).expect(202);
+      let job = r.body;
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((res) => setTimeout(res, 500));
+        job = (await request(app).get(`/api/compute/floor-plans/${r.body.id}`).set(h).expect(200)).body;
+      }
+      const bi = building.detailing.blocks.findIndex((k: any) => k.centerline.length === 3);
+      return job.blocks.find((b: any) => b.blockIndex === bi);
+    };
+    // bis 15 m Tiefe wächst der Eckkern mit (Dok. 119, 13.12.2026); 14 m bleibt wie bisher
+    for (const width of [14, 15]) expect((await corner(width)).plan?.variants?.length ?? 0, `Tiefe ${width}`).toBeGreaterThan(0);
+    const deep = await corner(16);
+    expect(deep.plan?.variants?.length ?? 0).toBe(0);
+    expect(`${deep.plan?.notice_de ?? ''} ${deep.reason ?? ''}`).toMatch(/zu wenig Fensterfläche/);
+  }, 900_000);
+
   it.skipIf(!process.env.REAL_FLOORPLAN)('echter Generator: Staffelgeschoss bekommt Wohnungen im zurückgesprungenen Umriss', async () => {
     const userId = (ctx.db.prepare('SELECT id FROM users WHERE email = ?').get(DEMO_EMAIL) as { id: string }).id;
     ctx.db.prepare("UPDATE users SET plan_type = 'STUDIO', credits_license = 500 WHERE id = ?").run(userId);
@@ -189,6 +214,17 @@ describe('Staffelgeschoss: Reihenfolge der Varianten nach den Schächten von unt
     expect(out.map((v) => v.key)).toEqual(['c', 'a', 'd', 'b']);
     expect(out.map((v) => v.rank)).toEqual([1, 2, 3, 4]);
   });
+
+  it('bei gleich vielen Schächten: Bad/WC am Schacht vor Bad fern vom Schacht (C-H8, 13.12.2026)', () => {
+    const far = { severity: 'warning', title: 'Nassräume am Schacht', refs: ['C-H8'] };
+    const other = { severity: 'warning', title: 'Seitenverhältnis je Raum', refs: ['B-02'] };
+    const vs = [
+      { key: 'a', rank: 1, conform: true, shafts: [sq(0, 0)], findings: [far, far, other] },
+      { key: 'b', rank: 2, conform: true, shafts: [sq(0, 0)], findings: [other, other] },
+      { key: 'c', rank: 3, conform: true, shafts: [sq(0, 0), sq(0, 5)], findings: [far] },
+    ];
+    expect(byShaftMatch(vs, below).map((v) => v.key)).toEqual(['c', 'b', 'a']);
+  });
 });
 
 /** Winkelbau 24 + 30 m, 13 m tief, 5 Geschosse; Staffelgeschoss 2 m, Treppenhausseite bündig */
@@ -245,4 +281,18 @@ describe('Staffelgeschoss am Winkelbau: kein ausgelassener Schenkel', () => {
     expect(v.outline.length).toBeGreaterThan(4);
     expect(v.units.length).toBe(3);
   }, 1_200_000);
+});
+
+describe('Staffelgeschoss: Fläche ohne Wohnung wird gemeldet', () => {
+  const sq = (w: number, h: number) => [{ x: 0, y: 0 }, { x: w, y: 0 }, { x: w, y: h }, { x: 0, y: h }];
+  const plan = (o: { x: number; y: number }[]) => ({ schema: 'plotra-floorplan/1', buildingId: 'b', blockIndex: 3001, variants: [{ outline: o }], notice_de: null, attribution: null }) as never;
+  // L-Umriss 276 m² (15 m tiefer Winkel, Formenmatrix 13.12.2026), beplant nur das Rechteck 17,125 × 13 m
+  const L = [{ x: 0, y: 4.125 }, { x: 4.125, y: 4.125 }, { x: 4.125, y: 0 }, { x: 17.125, y: 0 }, { x: 17.125, y: 17.125 }, { x: 0, y: 17.125 }];
+  it('Lücke über der Toleranz: gerundete Quadratmeter; voller Plan, gerader Abschnitt und Abschnitt ohne Plan: null', () => {
+    const geom = { centerline: [], width: 13, staffel: { cores: [], outline: L } } as never;
+    expect(staffelGap(geom, plan(sq(17.125, 13)))).toBe(54);
+    expect(staffelGap(geom, plan(L))).toBeNull();
+    expect(staffelGap({ centerline: [], width: 13 } as never, plan(sq(17.125, 13)))).toBeNull();
+    expect(staffelGap(geom, { schema: 'x', buildingId: 'b', blockIndex: 3001, variants: [], notice_de: null, attribution: null } as never)).toBeNull();
+  });
 });
