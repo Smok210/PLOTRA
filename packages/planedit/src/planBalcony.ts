@@ -13,7 +13,7 @@
 
 import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelBalcony, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto.js';
 import type { PlanOp } from './planEditTypes.js';
-import { clampOpeningT, markLightRoom, wallInside, wallJoints, wallStretch, windowPartner } from './planOpening.js';
+import { clampOpeningT, markLightRoom, OPENING_PIER_M, recessEdges, wallInside, wallJoints, wallStretch, windowPartner } from './planOpening.js';
 import { dtoRoomAt } from './planWall.js';
 
 export type BalconyOp = Extract<PlanOp, { op: 'balcony.move' | 'balcony.set' }>;
@@ -204,10 +204,12 @@ export function applyBalconyOp(parts: FpModel[], op: BalconyOp, touchedWalls: Se
     if (!b.was) b.was = { width: b.width, depth: b.depth, offset: b.offset, areaM2: b.areaM2 };
     const share = freisitzShare(b.was);
     // Fenstertüren in die Loggia holen (Mitte der Loggia, wenn sie sonst daneben lägen)
+    // (mit Pfeiler zu den Seitenwänden der Loggia)
     for (const f of wins) {
-      if (Math.abs(f.t - t) <= width / 2 - f.width / 2 + EPS) continue;
+      const room = width / 2 - f.width / 2 - OPENING_PIER_M;
+      if (Math.abs(f.t - t) <= room + EPS) continue;
       const p = windowPartner(part, f);
-      f.t = r3(Math.max(t - width / 2 + f.width / 2, Math.min(t + width / 2 - f.width / 2, f.t)));
+      f.t = room >= 0 ? r3(Math.max(t - room, Math.min(t + room, f.t))) : r3(t);
       if (p) p.t = f.t;
     }
     b.kind = 'loggia'; b.recess = true; b.t = r3(t); b.width = width; b.depth = depth; b.offset = 0;
@@ -225,9 +227,43 @@ export function applyBalconyOp(parts: FpModel[], op: BalconyOp, touchedWalls: Se
     b.kind = 'balcony'; delete b.recess; delete b.was;
     b.t = wins.length && hi - lo <= was.width ? tc : t; b.width = was.width; b.depth = was.depth; b.offset = was.offset; b.areaM2 = was.areaM2;
   }
+  clearRecessEdges(parts, part, w.id);
   touchedWalls.add(w.id);
   markLightRoom(parts, b.roomId);
   return true;
+}
+
+/**
+ * Fenster, die über der Kante einer eingezogenen Loggia lägen (recessEdges), rücken auf die nächste freie Lage in ihrem Raumabschnitt –
+ * ganz in die Loggia oder ganz daneben; passt es nirgends, entfällt das Fenster (eine Balkontür bleibt in der Loggia).
+ */
+export function clearRecessEdges(parts: FpModel[], part: FpModel, wallId: string): void {
+  const edges = recessEdges(part, wallId);
+  if (!edges.length) return;
+  const P = OPENING_PIER_M;
+  const over = (f: FpModelWindow) => edges.some((e) => f.t + f.width / 2 > e.lo - P + EPS && f.t - f.width / 2 < e.hi + P - EPS);
+  // 1. Balkontüren bleiben am Freisitz: über einer Kante rücken sie ganz in ihre Loggia
+  for (const f of part.windows) {
+    const p = windowPartner(part, f);
+    if (f.wallId !== wallId || !p || !over(f)) continue;
+    const b = part.balconies.find((x) => isRecess(x) && x.facadeWallId === wallId && Math.abs(x.t - f.t) <= x.width / 2 + EPS);
+    if (!b) continue;
+    const room = b.width / 2 - f.width / 2 - P;
+    f.t = p.t = room >= 0 ? r3(Math.max(b.t - room, Math.min(b.t + room, f.t))) : r3(b.t);
+    markLightRoom(parts, f.roomId);
+  }
+  // 2. übrige Fenster über einer Kante oder ohne Pfeiler zu einer anderen Öffnung: nächste freie Lage im Raumabschnitt, sonst entfällt es
+  const openings = () => [...part.doors, ...part.windows, ...(part.openings ?? [])].filter((o) => o.wallId === wallId);
+  for (const f of [...part.windows]) {
+    if (f.wallId !== wallId || windowPartner(part, f)) continue;
+    const tight = openings().some((o) => o.id !== f.id && Math.abs(o.t - f.t) < (o.width + f.width) / 2 + P - EPS);
+    if (!over(f) && !tight) continue;
+    const s = wallStretch(part, wallId, f.t);
+    const t = s ? clampOpeningT(part, wallId, f.width, f.t, new Set([f.id]), s) : null;
+    if (t !== null) f.t = t;
+    else part.windows = part.windows.filter((x) => x.id !== f.id);
+    markLightRoom(parts, f.roomId);
+  }
 }
 
 const centroid = (r: readonly PtM[]): PtM => r.reduce((s, p) => ({ x: s.x + p.x / r.length, y: s.y + p.y / r.length }), { x: 0, y: 0 });

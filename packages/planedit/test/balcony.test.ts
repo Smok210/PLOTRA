@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { applyPlanOps, withEditedMetrics, type FpModel, type FpVariant, type PlanOp } from '../src/index.js';
 import { balconyPolygon, balconyStretch, balconyWindows, clampBalconyT, isRecess, loggiaRoomLoss, loggiaSnaps, snapLoggia } from '../src/planBalcony.js';
-import { windowPartner } from '../src/planOpening.js';
+import { clampOpeningT, recessEdges, windowPartner } from '../src/planOpening.js';
+import type { FpModelWindow } from '../src/floorPlanDto.js';
 
 const BASE = JSON.parse(readFileSync(new URL('../../../apps/web/src/lib/workspace/__fixtures__/planModel-laubengang.json', import.meta.url), 'utf8')) as FpVariant;
 const P = (BASE.model as FpModel[])[0]!;
@@ -99,5 +100,45 @@ describe('balcony.set: Balkon → Loggia → Balkon', () => {
       expect(r.skipped).toBe(0);
       expect(r.p.balconies.find((x) => x.id === B0.id)!.t).toBeCloseTo(other.t, 3);
     }
+  });
+});
+
+describe('Fenster und Loggia überlagern sich nie (Nutzer 13.12.)', () => {
+  const overEdge = (p: FpModel, wallId: string) => {
+    const edges = recessEdges(p, wallId);
+    return p.windows.filter((f) => f.wallId === wallId && edges.some((e) => f.t + f.width / 2 > e.lo - 1e-6 && f.t - f.width / 2 < e.hi + 1e-6));
+  };
+  const cases = P.balconies.filter((b) => b.kind === 'balcony' && b.facadeWallId).flatMap((b) => {
+    const s = balconyStretch(P, b);
+    const snaps = loggiaSnaps(P, b);
+    // auch frei im Raum: Mitte und Viertel des Raumabschnitts
+    const free = s && snaps[0] ? [0.3, 0.5, 0.7].map((q) => snapLoggia(P, b, s[0] + q * (s[1] - s[0]))).filter((x): x is NonNullable<typeof x> => !!x) : [];
+    return [...snaps, ...free].map((c) => ({ b, c }));
+  });
+  it('es gibt Fälle', () => expect(cases.length).toBeGreaterThan(3));
+  it('nach dem Einziehen liegt kein Fenster über einer Loggiakante', () => {
+    for (const { b, c } of cases) {
+      const r = applyPlanOps(BASE, [{ op: 'balcony.set', id: b.id, kind: 'loggia', t: c.t, width: c.width, depth: c.depth }]);
+      if (r.skipped) continue;
+      expect(overEdge(r.parts![0]!, b.facadeWallId!)).toEqual([]);
+    }
+  });
+  it('ein Fenster über der Kante rückt beim Einziehen weg; ziehen und einfügen rasten nicht über der Kante ein', () => {
+    const { b, c } = cases.find(({ c }) => c.at !== 'full')!;
+    const r0 = applyPlanOps(BASE, [{ op: 'balcony.set', id: b.id, kind: 'loggia', t: c.t, width: c.width, depth: c.depth }]);
+    const p = r0.parts![0]!;
+    const lb = p.balconies.find((x) => x.id === b.id)!;
+    const edge = c.at === 'a' ? lb.t + lb.width / 2 : lb.t - lb.width / 2;
+    // Fenster genau auf die Kante gesetzt, danach Loggia erneut eingezogen
+    const ops: PlanOp[] = [
+      { op: 'balcony.set', id: b.id, kind: 'loggia', t: c.t, width: c.width, depth: c.depth },
+      { op: 'window.add', id: 'fx', wallId: b.facadeWallId!, t: edge, width: 0.885 },
+      { op: 'balcony.set', id: b.id, kind: 'loggia', t: c.t, width: c.width, depth: c.depth + 0.25 }
+    ];
+    const r = applyPlanOps(BASE, ops);
+    expect(overEdge(r.parts![0]!, b.facadeWallId!)).toEqual([]);
+    const f = { id: 'fy', wallId: b.facadeWallId!, t: edge, width: 0.885, height: 1.3, sill: 0.9, roomId: lb.roomId ?? null, frenchDoor: false } as FpModelWindow;
+    const t = clampOpeningT(p, f.wallId, f.width, edge, new Set([f.id]));
+    if (t !== null) expect(overEdge({ ...p, windows: [...p.windows, { ...f, t }] }, f.wallId).map((x) => x.id)).not.toContain('fy');
   });
 });
