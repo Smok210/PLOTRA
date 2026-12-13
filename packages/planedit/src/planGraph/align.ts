@@ -18,6 +18,8 @@ const MIN_DEV_M = 0.02;
 const MAX_DEV_M = 0.6;
 /** Flächen beider Ringe: höchstens so weit auseinander */
 const AREA_REL = 0.08;
+/** kleine Räume (Abstellraum 1,9 m², Nutzer 13.12.2026): Abweichung bis zu dieser Fläche zulässig, auch über AREA_REL */
+const AREA_ABS_M2 = 0.4;
 
 const ptsOf = (r: readonly PtM[]): Pt[] => r.map((q) => [q.x, q.y] as Pt);
 const areaOf = (r: readonly PtM[]): number => Math.abs(signedArea(ptsOf(r)));
@@ -65,7 +67,7 @@ export function alignRoomPolygons<V extends Pick<FpVariant, 'model' | 'units'>>(
       try { poly = ringB(md.frame, minusLinings(md, f).ring); } catch { continue; }
       if (poly.length < 3) continue;
       const a0 = areaOf(old), a1 = areaOf(poly);
-      if (!(a0 > 0) || Math.abs(a1 - a0) / a0 > AREA_REL) continue;
+      if (!(a0 > 0) || Math.abs(a1 - a0) > Math.max(AREA_REL * a0, AREA_ABS_M2)) continue;
       const dev = deviation(old, poly);
       if (dev < MIN_DEV_M || dev > MAX_DEV_M) continue;
       if (!units) units = v.units.map((u) => ({ ...u, rooms: u.rooms.slice() }));

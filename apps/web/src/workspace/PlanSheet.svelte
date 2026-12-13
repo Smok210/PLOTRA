@@ -81,6 +81,7 @@
   import RampEditLayer from './RampEditLayer.svelte';
   import { rampBendOf, rampToLocal } from '../lib/workspace/garageRamp';
   import GroundFloorLayer from './GroundFloorLayer.svelte';
+  import { alignRoomPolygons } from '@plotra/planedit/planGraph/align';
   import { drawFromModel } from '../lib/workspace/planModelDraw';
   import { groundFloorOf, hasGroundFloorPlan } from '../lib/workspace/groundFloorOf';
   import { outerWallThickness as wallOf } from '../lib/workspace/outerWall';
@@ -308,6 +309,9 @@
     }
     return out;
   });
+  /** EG: Garagen des 1. UG, deren Rampe sich hier ziehen lässt (Nutzer 13.12.2026: „Sogar die Rampe sollte sich bearbeiten lassen und der
+   * UG-Grundriss daraufhin anpassen“) – commitRamp plant das UG neu */
+  const egGarages = $derived(groundGp && building && !ws.readOnly ? (ugPlansOf(building, ws.objects, 1)?.lv.garages.filter((g) => !!g.ramp) ?? []) : []);
   /** EG-Abschnitte ohne bearbeitbares Modell (schiefe Ecke): als gesperrte Ebene gezeichnet, die übrigen bearbeitet der Editor */
   const groundRest = $derived.by(() => {
     if (!groundGp || !groundPlans || !building) return null;
@@ -336,7 +340,9 @@
   /** je Abschnitt: berechneter Plan oder – mit Bearbeitung – die bearbeitete Fassung */
   const shown = $derived(detailed.map((x) => {
     const live = building && mode === 'final' ? planEditor.shown(building.id, x.blockIndex) : null;
-    return live && 'res' in live && live.res.parts ? { ...x, variant: live.res.variant, live } : { ...x, live: null };
+    // Raumgrenzen auf den Modellwänden auch beim Bearbeiten (Nutzer 13.12.2026: „Die Wände auf den Raumgrenzen bei verzerrten /
+    // gedrehten Grundrissen hat noch nicht geklappt“ – alignRoomPolygons lief nur in effectivePlans, nicht auf dem Ergebnis des Editors)
+    return live && 'res' in live && live.res.parts ? { ...x, variant: alignRoomPolygons(live.res.variant), live } : { ...x, live: null };
   }));
   // gespeicherte Bearbeitung ohne geladene Ausgangsfassung: nachladen
   $effect(() => {
@@ -3398,6 +3404,9 @@
                 <!-- Rampe ziehen (Nutzer 11.12.2026: „Mache die Rampe beweglich … im Editor“) -->
                 <RampEditLayer {building} objects={ws.objects} garages={groundLv.garages} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitRamp} />
               {/if}
+            {/if}
+            {#if editing && egGarages.length && building}
+              <RampEditLayer {building} objects={ws.objects} garages={egGarages} {rot} {unrot} {toPlan} {px} {fs} oncommit={commitRamp} />
             {/if}
             {#if groundRest}
               <!-- EG-Abschnitte mit schiefer Ecke: nur Anzeige, Klick nennt den Grund -->
