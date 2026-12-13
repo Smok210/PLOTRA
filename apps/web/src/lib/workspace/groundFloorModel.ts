@@ -187,7 +187,9 @@ function groundVariant(bl: GroundFloorPlan['blocks'][number], upper: FpVariant, 
   const roomAtWall = (wallId: string) => walls.find((w) => w.id === wallId)?.roomRight ?? walls.find((w) => w.id === wallId)?.roomLeft ?? null;
   const windows: FpModelWindow[] = [
     ...part.windows.filter((f) => keepWin.has(f.id) && outer.some((o) => o.id === f.wallId)).map((f) => ({ ...f, roomId: roomAtWall(f.wallId) })),
-    ...part.doors.filter((d) => d.kind === 'freisitz' && keepWin.has(d.id) && outer.some((o) => o.id === d.wallId)).map((d): FpModelWindow => ({ id: d.id, wallId: d.wallId, t: d.t, width: d.width, height: 2.135, sill: 0, roomId: roomAtWall(d.wallId), frenchDoor: true }))
+    // Freisitztüren nur ohne deckungsgleiche Fenstertür (sonst zwei Fenster übereinander, die einander jedes Verschieben sperren –
+    // Browserprüfung 13.12.2026)
+    ...part.doors.filter((d) => d.kind === 'freisitz' && keepWin.has(d.id) && outer.some((o) => o.id === d.wallId) && !part.windows.some((f) => keepWin.has(f.id) && f.wallId === d.wallId && Math.abs(f.t - d.t) < 0.05)).map((d): FpModelWindow => ({ id: d.id, wallId: d.wallId, t: d.t, width: d.width, height: 2.135, sill: 0, roomId: roomAtWall(d.wallId), frenchDoor: true }))
   ];
 
   // Türen aus der Zeichnung des EG (Angel und geschlossenes Blattende): auf die Wand, deren Achse sie quert

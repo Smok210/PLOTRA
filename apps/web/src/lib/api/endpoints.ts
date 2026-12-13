@@ -196,7 +196,7 @@ export const floorPlanApi = {
     /** Projekteinstellungen der Engine für die Teilung nach Lärm (Regel UMW-L12) */
     userProjectDefaults?: unknown;
     /** Fassadenraster aus der Fassadengestaltung (Dok. 94 §7 Schritt 1) */
-    facadeGrid?: { fieldMm: number; widthsMm: number[] };
+    facadeGrid?: { fieldMm: number; widthsMm: number[]; sides?: Partial<Record<'N' | 'E' | 'S' | 'W', { fieldMm: number; widthsMm: number[] } | null>> };
   }) =>
     http.post<import('../workspace/floorPlanDto').FpJob & { building?: unknown; alternativeBuilding?: unknown }>('/compute/floor-plans', body, { timeout: TIMEOUT.long }).then(jobWithModelAreas),
   // Raumflächen aus dem Bauteilmodell (Dok. 56 G3, planAreas.ts): Beschriftung, Wohnflächen und Kennzahlen folgen dem Modell

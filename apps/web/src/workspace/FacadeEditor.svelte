@@ -696,7 +696,7 @@
   {#if !building}
     <p class="empty">{t('No building with sections yet. Generate or draw a building first.')}</p>
   {:else if mode === 'edit'}
-    {#key building.id}<FacadeEdit {building} readOnly={ws.readOnly} />{/key}
+    {#key building.id}<FacadeEdit {building} readOnly={ws.readOnly} onDesign={(p) => patch(p)} />{/key}
   {:else if mode === 'simple'}
     {#if buildings.length > 1}
       <SegmentedControl stretch label={t('Applies to')} value={allBuildings ? 'all' : 'one'} options={[{ value: 'all', label: t('All buildings'), disabled: ws.readOnly && !allBuildings }, { value: 'one', label: t('This building only') }]} onchange={(v) => { if (v === 'all') { if (ws.readOnly) return; allBuildings = true; if (!sameEverywhere()) applyToAll(); } else allBuildings = false; }} />

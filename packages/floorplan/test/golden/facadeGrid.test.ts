@@ -6,7 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import type { FacadeEdge, GenInput, GenResult, Variant, WorkerInitData } from '@/model';
 import { resolveProjectOptions } from '@/core';
-import { fieldCentres } from '@/gen/detail/windows';
+import { fieldCentres, gridOfFacade, gridSideOf } from '@/gen/detail/windows';
 import { makeProfileView, makeRulesJson, makeStateProfiles } from '../fixtures/builders';
 import { PIPELINE_READY } from '../integration/ready';
 import { goldenCase } from './fixtures';
@@ -61,6 +61,20 @@ describe('Fassadenraster: Feldmitten (Dok. 94 P1, P9)', () => {
     expect(resolveProjectOptions({}).facadeGrid).toBeUndefined();
     expect(resolveProjectOptions({ facadeGrid: { fieldMm: 900, widthsMm: [1135] } }).facadeGrid).toBeUndefined();
     expect(resolveProjectOptions({ facadeGrid: { fieldMm: 2500, widthsMm: [1760, 1135, 1135] } }).facadeGrid).toEqual({ fieldMm: 2500, widthsMm: [1135, 1760] });
+  });
+  it('Raster je Seite (Nutzer 13.12.2026): eigene Seite vor dem allgemeinen, null = kein Raster, ohne beides keins', () => {
+    const W = { fieldMm: 3750, widthsMm: [1510, 2510] };
+    const o = resolveProjectOptions({ facadeGrid: { ...GRID, sides: { S: W, N: null, E: { fieldMm: 900, widthsMm: [1135] } } } }).facadeGrid!;
+    expect(o.sides).toEqual({ S: W, N: null });
+    expect(gridOfFacade(o, 180)).toEqual({ fieldMm: 3750, family: [1510, 2510] });
+    expect(gridOfFacade(o, 0)).toBeNull();
+    expect(gridOfFacade(o, 90)).toEqual({ fieldMm: 2500, family: [1135, 1760] });
+    // nur Seiten, kein allgemeines Raster
+    const only = resolveProjectOptions({ facadeGrid: { fieldMm: 0, widthsMm: [], sides: { W } } }).facadeGrid!;
+    expect(gridOfFacade(only, 270)).toEqual({ fieldMm: 3750, family: [1510, 2510] });
+    expect(gridOfFacade(only, 90)).toBeNull();
+    expect(resolveProjectOptions({ facadeGrid: { fieldMm: 0, widthsMm: [] } }).facadeGrid).toBeUndefined();
+    expect([0, 44, 46, 135, 225, 359].map(gridSideOf)).toEqual(['N', 'N', 'E', 'S', 'W', 'N']);
   });
 });
 

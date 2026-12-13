@@ -5627,5 +5627,9 @@ const dict: Record<string, string> = {
   "Regular case (DIN 277): floor areas enclosed on all sides up to full height. The BGF without loggias.": "Normalfall (DIN 277): golvytor som är omslutna på alla sidor i full höjd. BGF utan loggior.",
   "Special case (DIN 277): floor areas not enclosed on all sides – balconies and loggias from the floor plans. Balconies are not part of the BGF above; without floor plans the value is 0.": "Specialfall (DIN 277): golvytor som inte är omslutna på alla sidor – balkonger och loggior från planlösningarna. Balkonger ingår inte i BGF ovan; utan planlösningar är värdet 0.",
   "Living area of the apartments. With floor plans according to WoFlV: rooms in full, balconies and loggias with their share (usually a quarter); otherwise approximated from the division.": "Lägenheternas boarea. Med planlösningar enligt WoFlV: rum helt, balkonger och loggior med sin andel (vanligen en fjärdedel); annars uppskattad från indelningen.",
+  "Bays 3.125 m": "Fack 3,125 m",
+  "No grid": "Inget raster",
+  "Grid of this side": "Raster för denna sida",
+  "Fine grid": "Finraster",
 };
 export default dict;

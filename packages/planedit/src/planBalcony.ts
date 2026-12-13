@@ -14,7 +14,8 @@
 import { fpModelToBuilding, fpWallPoint, type FpModel, type FpModelBalcony, type FpModelWall, type FpModelWindow, type FpUnit, type PtM } from './floorPlanDto.js';
 import type { PlanOp } from './planEditTypes.js';
 import { clampOpeningT, markLightRoom, OPENING_PIER_M, recessEdges, wallInside, wallJoints, wallStretch, windowPartner } from './planOpening.js';
-import { dtoRoomAt } from './planWall.js';
+import { dtoRoomAt, fromRing, robustClip } from './planWall.js';
+import polygonClipping from 'polygon-clipping';
 
 export type BalconyOp = Extract<PlanOp, { op: 'balcony.move' | 'balcony.set' }>;
 export const isBalconyOp = (op: PlanOp): op is BalconyOp => op.op === 'balcony.move' || op.op === 'balcony.set';
@@ -320,3 +321,25 @@ export function finishBalconies(parts: FpModel[], baseParts: readonly FpModel[],
 /** Anstoßende Innenwände im Bereich der Loggia (sie verböten den Einschnitt): keine, weil die Loggia im Raumabschnitt bleibt */
 export const loggiaJoints = (part: FpModel, b: FpModelBalcony): number =>
   wallJoints(part, b.facadeWallId ?? '').filter((j) => j.at > b.t - b.width / 2 + 0.05 && j.at < b.t + b.width / 2 - 0.05).length;
+
+/**
+ * Umriss des Raums hinter dem Freisitz (gebäudelokal) zum Neu-Einrichten (Nutzer 13.12.2026: „Möbel hinter der Loggia auch umstellen“):
+ * Raumpolygon der Variante, bei einer Loggia ohne ihre Fläche samt Seiten- und Rückwand. Null ohne Raum.
+ */
+export function roomBehindFreisitz(part: FpModel, units: readonly FpUnit[], b: FpModelBalcony): PtM[] | null {
+  const room = b.roomId ? part.rooms.find((r) => r.id === b.roomId) : undefined;
+  const w = part.walls.find((x) => x.id === b.facadeWallId);
+  const hit = room ? dtoRoomAt(units, part.frame, room.at) : null;
+  const poly = hit ? units[hit.ui]?.rooms[hit.ri]?.polygon : undefined;
+  if (!room || !w || !poly || poly.length < 3) return null;
+  if (!isRecess(b)) return poly.map((p) => ({ ...p }));
+  const out = wallOutside(part, w), T = loggiaWall(w);
+  const o0 = out * (w.thickness / 2 + 0.05), o1 = (out * w.thickness) / 2 - out * (b.depth + T);
+  const B = (t: number, off: number) => fpModelToBuilding(part.frame, fpWallPoint(w, t, off));
+  const lo = b.t - b.width / 2 - T, hi = b.t + b.width / 2 + T;
+  const cut = [B(lo, o0), B(hi, o0), B(hi, o1), B(lo, o1)];
+  const res = robustClip((ring) => polygonClipping.difference([ring(poly)], [ring(cut)]));
+  const rings = res.map((pg) => fromRing(pg[0]!)).filter((r) => r.length >= 3);
+  const area = (r: readonly PtM[]) => Math.abs(r.reduce((s, p, i) => s + p.x * r[(i + 1) % r.length]!.y - r[(i + 1) % r.length]!.x * p.y, 0)) / 2;
+  return rings.sort((a, c) => area(c) - area(a))[0] ?? null;
+}

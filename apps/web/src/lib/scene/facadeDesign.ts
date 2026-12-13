@@ -324,15 +324,23 @@ export const PHI_MINOR = 0.382;
  * nächsten Berechnen der Grundrisse. Kein Stil setzt es von selbst (ein Stilwechsel soll die Grundrisse nicht veralten lassen).
  *  - `plan`: wie bisher (Achse nächst der Raummitte, Breite nach Bedarf)
  *  - `narrow`: Feld 2,50 m, Fenster 1,135 / 1,76 m
+ *  - `medium`: Feld 3,125 m, Fenster 1,26 / 2,01 m
  *  - `wide`: Feld 3,75 m, Fenster 1,51 / 2,51 m
  */
-export type FacadeGrid = 'plan' | 'narrow' | 'wide';
-export const FACADE_GRIDS: readonly FacadeGrid[] = ['plan', 'narrow', 'wide'];
-export const FACADE_GRID_LABEL: Readonly<Record<FacadeGrid, string>> = { plan: 'As in the floor plan', narrow: 'Bays 2.50 m', wide: 'Bays 3.75 m' };
-const GRID_SPEC: Readonly<Record<Exclude<FacadeGrid, 'plan'>, { fieldMm: number; widthsMm: number[] }>> = {
+export type FacadeGrid = 'plan' | 'narrow' | 'medium' | 'wide';
+export const FACADE_GRIDS: readonly FacadeGrid[] = ['plan', 'narrow', 'medium', 'wide'];
+export const FACADE_GRID_LABEL: Readonly<Record<FacadeGrid, string>> = { plan: 'As in the floor plan', narrow: 'Bays 2.50 m', medium: 'Bays 3.125 m', wide: 'Bays 3.75 m' };
+export const GRID_SPEC: Readonly<Record<Exclude<FacadeGrid, 'plan'>, { fieldMm: number; widthsMm: number[] }>> = {
   narrow: { fieldMm: 2500, widthsMm: [1135, 1760] },
+  medium: { fieldMm: 3125, widthsMm: [1260, 2010] },
   wide: { fieldMm: 3750, widthsMm: [1510, 2510] },
 };
+/**
+ * Untergeordnetes Raster (Nutzer 13.12.2026): Teilung der Felder, auf der Fenster beim Verschieben einrasten – 31,25 oder 62,5 cm
+ * (beide teilen jedes Feldmaß ohne Rest)
+ */
+export const MINOR_GRIDS: readonly number[] = [0.3125, 0.625];
+export const DEFAULT_MINOR_GRID = 0.625;
 /** Vorgabe an den Grundrissgenerator (ProjectOptions.facadeGrid); null = wie bisher */
 export function facadeGridOption(d: { grid?: FacadeGrid } | null | undefined): { fieldMm: number; widthsMm: number[] } | null {
   const g = d?.grid;
@@ -342,8 +350,25 @@ export function facadeGridOption(d: { grid?: FacadeGrid } | null | undefined): {
 /** Vorgabe des Rasters, wenn die Gestaltung keins nennt: gleichmäßige Felder wie bei Baukörpern ohne Grundriss (Nutzer 13.12.2026) */
 export const DEFAULT_FACADE_GRID: FacadeGrid = 'narrow';
 /** Raster für neue Grundrisse: die Wahl der Gestaltung, sonst die Vorgabe; `plan` schaltet es ab */
-export const planGridOption = (d: { grid?: FacadeGrid } | null | undefined): { fieldMm: number; widthsMm: number[] } | null =>
-  facadeGridOption({ grid: d?.grid ?? DEFAULT_FACADE_GRID });
+export function planGridOption(d: { grid?: FacadeGrid; gridSides?: Partial<Record<Side, FacadeGrid>> } | null | undefined): PlanGridOption | null {
+  const base = facadeGridOption({ grid: d?.grid ?? DEFAULT_FACADE_GRID });
+  const sides: NonNullable<PlanGridOption['sides']> = {};
+  for (const s of SIDES) {
+    const g = d?.gridSides?.[s];
+    if (g && FACADE_GRIDS.includes(g)) sides[s] = facadeGridOption({ grid: g });
+  }
+  if (!Object.keys(sides).length) return base;
+  return { ...(base ?? { fieldMm: 0, widthsMm: [] }), sides };
+}
+/** Raster an den Grundrissgenerator: allgemein (fieldMm 0 = keins) und je Seite (null = keins) */
+export interface PlanGridOption { fieldMm: number; widthsMm: number[]; sides?: Partial<Record<Side, { fieldMm: number; widthsMm: number[] } | null>> }
+/** übergeordnetes Raster einer Seite (m); null = ohne Raster („wie im Grundriss“) */
+export function majorGridOf(d: { grid?: FacadeGrid; gridSides?: Partial<Record<Side, FacadeGrid>> } | null | undefined, side: Side | null): number | null {
+  const g = (side ? d?.gridSides?.[side] : undefined) ?? d?.grid ?? DEFAULT_FACADE_GRID;
+  return g === 'plan' || !(g in GRID_SPEC) ? null : GRID_SPEC[g as Exclude<FacadeGrid, 'plan'>].fieldMm / 1000;
+}
+/** untergeordnetes Raster (m) der Gestaltung */
+export const minorGridOf = (d: { gridMinor?: number } | null | undefined): number => (d?.gridMinor && MINOR_GRIDS.includes(d.gridMinor) ? d.gridMinor : DEFAULT_MINOR_GRID);
 
 export type Railing = 'glass' | 'bars' | 'solid';
 export const RAILINGS: readonly Railing[] = ['glass', 'bars', 'solid'];
@@ -463,6 +488,10 @@ export interface FacadeDesign {
   division?: Division;
   /** Fassadenraster für den Grundrissgenerator (Dok. 94 §7 Schritt 1); ohne Angabe wie bisher */
   grid?: FacadeGrid;
+  /** übergeordnetes Raster je Seite (Himmelsrichtung); ohne Angabe das allgemeine (Nutzer 13.12.2026: „je Achse“) */
+  gridSides?: Partial<Record<Side, FacadeGrid>>;
+  /** untergeordnetes Raster (m), auf dem Fenster einrasten; ohne Angabe DEFAULT_MINOR_GRID */
+  gridMinor?: number;
   /**
    * Fassadenordnung (Dok. 94 §7 Schritt 5, facadeOrders.ts): Format, Teilung, Muster und Gliederung der Ordnung gelten, wo die
    * Gestaltung selbst nichts nennt (eigene Wahl vor Ordnung vor Stil); das Material bleibt beim Stil

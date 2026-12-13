@@ -5627,5 +5627,9 @@ const dict: Record<string, string> = {
   "Regular case (DIN 277): floor areas enclosed on all sides up to full height. The BGF without loggias.": "Caso regular (DIN 277): superficies cerradas por todos los lados en toda su altura. La BGF sin logias.",
   "Special case (DIN 277): floor areas not enclosed on all sides – balconies and loggias from the floor plans. Balconies are not part of the BGF above; without floor plans the value is 0.": "Caso especial (DIN 277): superficies no cerradas por todos los lados: balcones y logias de las plantas. Los balcones no forman parte de la BGF anterior; sin plantas el valor es 0.",
   "Living area of the apartments. With floor plans according to WoFlV: rooms in full, balconies and loggias with their share (usually a quarter); otherwise approximated from the division.": "Superficie de las viviendas. Con plantas según la WoFlV: estancias completas, balcones y logias con su parte (por lo general un cuarto); si no, aproximación a partir de la división.",
+  "Bays 3.125 m": "Crujías de 3,125 m",
+  "No grid": "Sin retícula",
+  "Grid of this side": "Retícula de esta fachada",
+  "Fine grid": "Retícula fina",
 };
 export default dict;
